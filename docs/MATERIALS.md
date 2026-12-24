@@ -199,8 +199,9 @@ changes.
 | Switch and socket | Beside each door, and low on a long wall |
 | Tiles | Bathroom walls, and from a worktop to the cupboards |
 | Mirror and towels | Over the basin (unless the plan has a mirror), and on a free wall |
+| A shelf with bottles, rolled towels and a towel under it | A free stretch of a bathroom's wall |
 | Coats | In a hallway, over the bench or near the front door |
-| Pictures | One wall of each living room, bedroom, office and hallway |
+| Pictures | One wall of each living room, bedroom, office and hallway; smaller ones on up to two more stretches of a living or dining room of 22 m² or more |
 
 Everything hangs in its wall's own group, so it sinks with the wall in the dollhouse view and rises with it in the tour. It
 is marked `userData.dressing`: no shadow, no pointing at it, no size, and it shows in the real look only.
@@ -210,8 +211,9 @@ is marked `userData.dressing`: no shadow, no pointing at it, no size, and it sho
 All eleven types have their real parts: opal glass in a brass ring, a rose and a cord, a can on its bracket, a rail with
 heads, curved arms with small bulbs, a turned ceramic foot, an aluminium channel.
 
-A shade is cloth or opal glass in exactly the owner's colour. Lit, it glows most near its bulb. The bulb itself glows too,
-so you see it from under a shade. No lamp's drawing changes where its light comes from (`sourceOffset`).
+A shade is cloth or opal glass in exactly the owner's colour. It is solid: neither the bulb nor its own far side shows
+through it. Lit, it glows through its weave, most at the bulb's height and less towards both hems. The bulb itself glows
+too, so you see it from under a shade. No lamp's drawing changes where its light comes from (`sourceOffset`).
 
 A cord reaches the ceiling, so a hanging lamp is built again when the walls get higher.
 

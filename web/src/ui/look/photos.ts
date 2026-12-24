@@ -37,18 +37,20 @@ export function startPhotos(store: Store, house: House, quality: Quality): () =>
   const studio = house.photos;
   if (!studio?.able || wish() === 'off' || (!wish() && studio.weak)) return () => {};
   const quick = wish() === 'quick', phone = matchesNow(PHONE_QUERY);
-  const [w, h] = quick ? [360, 240] : phone ? [660, 440] : [720, 480];
+  const [w, h] = quick ? [360, 240] : phone ? [660, 440] : [1080, 720];
+  // The real street outside; a phone is spared it, and has the made-up yard.
+  const wantsStreet = !quick && !phone && quality === 'high', street = () => wantsStreet && !!studio.street?.on;
   const care = quick ? 0.12 : phone || quality === 'low' ? 0.6 : 1;
 
   /** Key to address: every photograph this visit has seen. */
   const ready = new Map<string, string>();
   /** What each card shows, by key. */
   const shows = new Map<string, string>();
-  let session: { id: string; s: PhotoSession } | null = null, keep: ReturnType<typeof setTimeout> | undefined;
+  let session: { id: string; out: boolean; layout: unknown; s: PhotoSession } | null = null, keep: ReturnType<typeof setTimeout> | undefined;
   let stopped = false, running = false, again = false, soon: ReturnType<typeof setTimeout> | undefined;
   let lastTouch = 0, held = false, frames = -1, lastFrame = 0, slow = 0, busy = 0, misses = 0;
 
-  const drop = () => { session?.s.close(); session = null; };
+  const drop = (next = false) => { session?.s.close(next); session = null; };
   const remember = (key: string, photo: Blob) => {
     const url = URL.createObjectURL(photo);
     ready.set(key, url);
@@ -62,7 +64,7 @@ export function startPhotos(store: Store, house: House, quality: Quality): () =>
     const s = store.get();
     if (s.status !== 'ready' || !s.home) return [];
     const picked = s.focusRoom ? { roomId: s.focusRoom, hueRoomId: store.hueRoomFor(s.focusRoom) } : null;
-    const input = { layout: s.layout, home: s.home, scenes: store.scenes, sky: skyLight(s), picked, size: `${w}x${h}${quick ? 'q' : ''}` };
+    const input = { layout: s.layout, home: s.home, scenes: store.scenes, sky: skyLight(s), picked, size: `${w}x${h}${quick ? 'q' : ''}${street() ? 's' : ''}` };
     const out: PhotoSpec[] = [];
     for (const name of askedPhotos()) {
       const spec = photoSpec(name, input);
@@ -114,8 +116,8 @@ export function startPhotos(store: Store, house: House, quality: Quality): () =>
   async function make(spec: PhotoSpec): Promise<boolean> {
     const layout = store.get().layout, view = roomView(layout, spec.roomId);
     if (!view) return true;
-    const id = `${layoutKey(layout)}.${spec.roomId}`;
-    if (session?.id !== id || session.s.over) { drop(); session = { id, s: studio!.open({ roomId: spec.roomId, spot: view.spot, world: view.world, width: w, height: h, care }) }; }
+    const id = `${layoutKey(layout)}.${spec.roomId}`, out = street();
+    if (session?.id !== id || session.out !== out || session.s.over) { drop(session?.layout === layout); session = { id, out, layout, s: studio!.open({ roomId: spec.roomId, spot: view.spot, world: view.world, width: w, height: h, street: out, care }) }; }
     const mine = session, sky = photoSky(spec.sky);
     if (!(await work(mine.s, mine.s.draw({ sky: sky.day > 0.02 ? 'day' : 'night', sun: sky.sun ? sky.dir : null, lamps: [...spec.lamps.keys()] })))) return false;
     if (session !== mine || stopped) return false;
@@ -143,6 +145,7 @@ export function startPhotos(store: Store, house: House, quality: Quality): () =>
           if (kept) put(spec, remember(spec.key, kept));
         }
         // A home brings in its surfaces and its furniture after its first picture: a new photograph waits for them.
+        if (wantsStreet && todo().length) studio!.street?.want();
         if (todo().length) while (studio!.finer() === 'coming') { drop(); await wait(250); if (stopped) return; }
         // Then one new one, the room at hand first; what is wanted may have changed by the time it is done.
         const next = todo();

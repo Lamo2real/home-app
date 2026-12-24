@@ -90,7 +90,7 @@ test('a longer outer wall keeps the house square: the top wall stays level and t
   }).toBe(len + 40);
   const top = (await layout(page)).walls[0]!;
   expect(Math.abs(top.a[1] - top.b[1])).toBeLessThan(1e-6);
-  await expect(page.locator('[data-wall-label="0"]')).toHaveText('1040');
+  await expect(page.locator('[data-wall-label="0"]')).toHaveText('10.4 m');
   // Keep the end instead: the other end moves.
   await page.getByRole('button', { name: 'End', exact: true }).click();
   await length.fill(String(len));

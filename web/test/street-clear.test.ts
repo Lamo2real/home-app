@@ -1,0 +1,36 @@
+/** Houses in the way of the home (docs/STREET.md "Seen from outside"): which go, when they come back, and how. */
+import * as THREE from 'three';
+import { describe, expect, it } from 'vitest';
+import { Clearing, lastInside } from '../src/engine/street/clear';
+import { readStreet } from '../src/lib/street-spec';
+
+const box = (w: number, s: number, e: number, n: number) => [[w, s], [e, s], [e, n], [w, n]];
+const house = (w: number, s: number, e: number, n: number) => ({ outline: box(w, s, e, n), eaves: 18, wall: { look: 'plaster' }, windows: { style: 'cross', floors: 5 } });
+// The home in the middle; one house south of it, one north, one far to the side.
+const spec = readStreet({ v: 1, home: { outline: box(-10, -8, 10, 8), holes: [], top: 18, yard: [] }, houses: [house(-12, -40, 12, -24), house(-12, 24, 12, 40), house(60, -40, 80, -24)] }).spec;
+/** South, north, side: the reader keeps the houses in an order of its own. */
+const ORDER = [[-12, -40], [-12, 24], [60, -40]].map(([e, n]) => spec.houses.findIndex((h) => h.outline.some((p) => p[0] === e && p[1] === n)));
+const gone = (c: Clearing) => ORDER.map((i) => (c.texture.image.data as Uint8Array)[i]);
+/** The eye 80 m south of the home, 45 m up: z is south. */
+const SOUTH = new THREE.Vector3(0, 45, 80), HIGH = new THREE.Vector3(0, 200, 20);
+
+describe('houses in the way of the home', () => {
+  it('only the one between the eye and the home goes, and it comes back when the eye is elsewhere', () => {
+    const c = new Clearing(spec, () => 0);
+    c.set(true, true);
+    expect(c.look(SOUTH, 0)).toBe(false); expect(gone(c)).toEqual([255, 0, 0]);
+    c.look(HIGH, 1); expect(gone(c)).toEqual([0, 0, 0]);
+    c.look(SOUTH, 2); c.set(false, true); c.look(SOUTH, 3); expect(gone(c)).toEqual([0, 0, 0]);
+  });
+  it('fades in a quarter of a second and then asks for no more pictures; before it is asked for, nothing goes', () => {
+    const c = new Clearing(spec, () => 0);
+    expect(c.look(SOUTH, 0)).toBe(false); expect(gone(c)).toEqual([0, 0, 0]);
+    c.set(true, false);
+    let t = 16, frames = 0; while (c.look(SOUTH, (t += 16))) frames++;
+    expect(frames).toBeGreaterThan(8); expect(frames).toBeLessThan(25); expect(gone(c)[0]).toBe(255); expect(c.look(SOUTH, t + 16)).toBe(false);
+  });
+  it('knows where a line leaves an outline', () => {
+    const r = box(4, -1, 6, 1) as [number, number][];
+    expect(lastInside(r, [0, 0], [10, 0])).toBeCloseTo(0.6); expect(lastInside(r, [0, 5], [10, 5])).toBe(-1);
+  });
+});

@@ -137,7 +137,14 @@ wall). The numbers are `OPEN` in `web/src/lib/walk-walls.ts`.
 - **A whole stretch goes,** from corner to corner, not a hole: when it hides you, or when the camera has passed it and
   you are more than 0.5 m into your room, or stand still for a third of a second. Its door, window glass, skirting and
   what hangs on it go along. Where one wall is shared by two stretches it is cut straight at the corner.
-- **Furniture and lamps** go when they are between the camera and you, when the camera is about to be in them, or when
+- **The clear shoulder.** Of the places beside you the camera leaves those from where a wall that stays would fill the front
+  of the picture: the hall's wall next to the open bathroom, or a side wall seen end on. It moves over to your other shoulder,
+  or comes in softly to 1.85 m until that wall is out of the picture. It keeps its shoulder as you turn.
+- **A little higher.** It looks from 0.08 m over your eyes, and from up to 0.28 m over them within half a metre of a door, so
+  you see the way through over your own head; never up into the ceiling. Walking across the picture it leads you by a tenth
+  of a second. With walls that stop it, it does neither.
+- **Furniture and lamps** go when they stand nearer to the camera than you do and within a metre of the way to you (a lamp, a
+  plant or a chair in the front of the picture), when they are between the camera and you, when the camera is about to be in them, or when
   they stand against a wall that has gone and you would see their backs. A lamp's light and its pool on the floor stay.
 - It goes in 0.16 s, evenly, without grain, and comes back half a second after it was last in the way, so it never
   flickers; at once when the camera is well clear of it, with you both on one side. So the wall you turn to look at is
@@ -181,6 +188,9 @@ is at rest, or as you walk in, never before the first view, and is not kept by t
   `dispose`. Its feet are at the origin and it faces −z, and `Legs` in `gait.ts` says how long its legs are. A recorded
   walk fits only the speed it was made for; one that is played anyway has to be at `Figure.phase` (0: the left heel
   lands, 0.5: the right one).
+
+It breathes, calmly, one breath in four seconds, but only in frames that the camera's own moving asks for (`breath` in
+`engine/walk-rig.ts`): standing still, nothing is drawn for it, and the still picture that builds up at rest stays sharp.
 
 ## Lamps
 

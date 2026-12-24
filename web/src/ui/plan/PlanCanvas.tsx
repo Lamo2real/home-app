@@ -19,12 +19,13 @@ import type { Store } from '../../state/store';
 import { navigate } from '../context';
 import { CmField, TextField } from './fields';
 import { isTouchNow } from './input';
+import { aroundOf, type Around } from '../../engine/furniture/context';
 import { FloorLayer, FrontDoorMarks, FurnitureArt, furnitureBoxes, FurnitureShadows, LightLayer, LookDefs, lowEnd, PlanBackdrop, UnderLayer } from './look';
 import { gridShown, hasDrawing, innerWall } from '../../lib/plan-look';
 import { dimBox, labelBox, overlaps, placeLabel, type Rect } from './labels';
 import { along, chandelierReach, facing, fixtureBounds, isLineKind, lineEnds, rotationAlong, WALL_PLATE } from './lamps';
 import type { Draft, Tool, ToolOptions } from './types';
-import { cm, fmtArea, fmtCm, MINOR_GRID_SCALE, toPlan, toScreen, zoomAt, type Size, type View } from './viewport';
+import { cm, fmtArea, fmtLen, MINOR_GRID_SCALE, toPlan, toScreen, zoomAt, type Size, type View } from './viewport';
 
 /** Radius (px) of the target round an end handle: 48 px across, the smallest a finger should get. */
 const END_HIT = 24;
@@ -136,6 +137,8 @@ type Props = {
   layers?: LayerView;
   warnings: LayoutWarning[];
   lightNames: Map<string, string>;
+  /** The Hue lights that are on now: only their lamps glow. */
+  lightsOn: ReadonlySet<string>;
   children?: ReactNode;
   /** The owner's plan picture, drawn faintly under everything for tracing (docs/LAYOUT-IMPORT.md). */
   /** `offset`: the picture's top-left corner on the plan, metres. */
@@ -1146,7 +1149,7 @@ export function PlanCanvas(p: Props) {
     let ang = (Math.atan2(w.b[1] - w.a[1], w.b[0] - w.a[0]) * 180) / Math.PI;
     if (ang > 90) ang -= 180;
     if (ang <= -90) ang += 180;
-    const text = fmtCm(len);
+    const text = fmtLen(len);
     // The other side of the wall when this one would sit on a piece of furniture and that one would not.
     const side = (k: number) => { const at: Point = [m[0] + n[0] * off * k, m[1] + n[1] * off * k]; return { at, box: dimBox(at, text, ang) }; };
     const onFurn = (b: Rect) => furnBoxes.some((f) => overlaps(f, b));
@@ -1176,13 +1179,19 @@ export function PlanCanvas(p: Props) {
   const labelAt = new Map<string, { at: Point; half: number; lines: 1 | 2 }>();
   const rugBoxes = furnitureBoxes(layout.furniture.filter((f) => f.kind === 'rug'), view, furnitureSize, true);
   const labelLines: 1 | 2 = phone ? 1 : 2;
+  // The straight walls themselves: a name plate stands on the floor, not half on a wall.
+  const wallBoxes: Rect[] = layout.walls.filter((w) => Math.min(Math.abs(w.a[0] - w.b[0]), Math.abs(w.a[1] - w.b[1])) < 0.01).map((w) => {
+    const a = S(w.a), b = S(w.b), t = wallPx(w, s) / 2;
+    return { l: Math.min(a[0], b[0]) - t, r: Math.max(a[0], b[0]) + t, t: Math.min(a[1], b[1]) - t, b: Math.max(a[1], b[1]) + t };
+  });
+  const standing = [...furnBoxes, ...wallBoxes];
   for (const r of layout.rooms) {
     const pts = r.polygon.map(S);
     const xs = pts.map((q) => q[0]);
     if (!pts.length || Math.max(...xs) - Math.min(...xs) <= 64) continue;
     // The name's half width: on phones the name alone in its smaller type, else the wider of name and area.
-    const half = phone ? Math.max(r.name.length * 3.5, 16) + 3 : Math.max(r.name.length * 3.9, 34) + 4;
-    const spot = placeLabel(S(polygonCentroid(r.polygon)), half, pts, { dims: dimBoxes, labels: [...cover, ...placedLabels], circles: lampCircles, furniture: furnBoxes, rugs: rugBoxes }, labelLines);
+    const half = phone ? Math.max(r.name.length * 2.85, 14) + 4 : Math.max(r.name.length * 3.6, 30) + 7;
+    const spot = placeLabel(S(polygonCentroid(r.polygon)), half, pts, { dims: dimBoxes, labels: [...cover, ...placedLabels], circles: lampCircles, furniture: standing, rugs: rugBoxes }, labelLines);
     placedLabels.push(labelBox(spot.at, half, spot.lines));
     labelAt.set(r.id, { ...spot, half });
   }
@@ -1212,10 +1221,10 @@ export function PlanCanvas(p: Props) {
       const sideTags = (dir: number) => {
         const off = (t / 2 + 20) * dir;
         const at = (q: Point): Point => [q[0] + nrm[0] * off, q[1] + nrm[1] * off];
-        const wide = tagPlace(at(m), `${cm(o.width)} wide`);
+        const wide = tagPlace(at(m), `${fmtLen(o.width)} wide`);
         const gaps = [
-          gapA * s > 34 ? tagPlace(at(S(pointOnWall(w, gapA / 2))), fmtCm(gapA)) : null,
-          gapB * s > 34 ? tagPlace(at(S(pointOnWall(w, len - gapB / 2))), fmtCm(gapB)) : null,
+          gapA * s > 34 ? tagPlace(at(S(pointOnWall(w, gapA / 2))), fmtLen(gapA)) : null,
+          gapB * s > 34 ? tagPlace(at(S(pointOnWall(w, len - gapB / 2))), fmtLen(gapB)) : null,
         ];
         return { wide, gaps };
       };
@@ -1236,10 +1245,13 @@ export function PlanCanvas(p: Props) {
     const under = (!!selBox && c[0] + half > selBox[0] && c[0] - half < selBox[2] && c[1] + 22 > selBox[1] && c[1] - 18 < selBox[3])
       || (!!wideBox && overlaps(wideBox, labelBox(c, half, placed.lines)));
     return (
-      <text key={r.id} className="pl-room-label" data-under={under} data-room-label={r.id} x={c[0]} y={c[1]} textAnchor="middle">
-        <tspan x={c[0]} dy="-0.2em">{r.name}</tspan>
+      <g key={r.id} className="pl-room-tag" data-under={under}>
+      <rect className="pl-room-plate" x={c[0] - half} y={c[1] - 14} width={half * 2} height={placed.lines === 2 ? 34 : 17} rx={phone ? 4 : 6} />
+      <text className="pl-room-label" data-room-label={r.id} x={c[0]} y={c[1]} textAnchor="middle">
+        <tspan x={c[0]} dy={placed.lines === 2 ? '-0.05em' : '-0.14em'}>{r.name}</tspan>
         {placed.lines === 2 && <tspan x={c[0]} dy="1.3em" className="pl-room-area">{fmtArea(polygonArea(r.polygon))} m²</tspan>}
       </text>
+      </g>
     );
   });
 
@@ -1274,7 +1286,7 @@ export function PlanCanvas(p: Props) {
     return (
       <rect key={`dh${d.i}`} className="pl-hit-area" x={d.at[0] - hitW / 2} y={d.at[1] - 16} width={hitW} height={32}
         transform={`rotate(${d.ang} ${d.at[0]} ${d.at[1]})`} data-hit={d.selected ? 'wlen' : 'wall'} data-i={d.i}>
-        <title>{d.selected ? 'Type this wall’s length' : `Wall, ${d.text} cm`}</title>
+        <title>{d.selected ? 'Type this wall’s length' : `Wall, ${d.text}`}</title>
       </rect>
     );
   });
@@ -1286,7 +1298,7 @@ export function PlanCanvas(p: Props) {
       <g key={`w${i}`}>
         <line className="pl-wall" x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} strokeWidth={t} />
         <line className="pl-hit" x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} strokeWidth={Math.max(16, t)} data-hit="wall" data-i={i}>
-          <title>{`Wall, ${fmtCm(wallLength(w))} cm`}</title>
+          <title>{`Wall, ${fmtLen(wallLength(w))}`}</title>
         </line>
       </g>
     );
@@ -1297,8 +1309,11 @@ export function PlanCanvas(p: Props) {
       selected={sel?.type === 'opening' && sel.wall === wi && sel.index === oi} warn={isWarned({ type: 'opening', wall: wi, index: oi })} />
   )));
 
+  // What stands round a piece decides its look, as in the 3D home: a chair at a desk, the counter with the sink.
+  const arounds = useMemo(() => new Map(layout.furniture.filter((f) => f.kind === 'chair' || f.kind === 'counter').map((f) => [f.id, aroundOf(f, layout)])), [layout]);
   const furnitureNode = (f: Furniture, lifted = false) => {
     const [w, , d] = furnitureSize(f);
+    const around: Around = arounds.get(f.id) ?? {};
     const c = S([f.position[0], f.position[2]]);
     const rot = f.rotation ?? 0;
     const W = Math.max(3, w * s), D = Math.max(3, d * s);
@@ -1321,7 +1336,7 @@ export function PlanCanvas(p: Props) {
     return (
       <g key={lifted ? `lift-${f.id}` : f.id} pointerEvents={lifted ? 'none' : undefined}>
         <g transform={`translate(${c[0]} ${c[1]}) rotate(${-rot})`}>
-          <FurnitureArt kind={f.kind} w={w} d={d} scale={s} />
+          <FurnitureArt kind={f.kind} w={w} d={d} scale={s} atDesk={around.atDesk} sink={around.counter?.sink} hob={around.counter?.hob} />
           <rect
             className="pl-furn" data-kind={f.kind} data-selected={selected} data-warn={isWarned({ type: 'furniture', id: f.id })}
             data-lifted={lifted || undefined}
@@ -1347,7 +1362,7 @@ export function PlanCanvas(p: Props) {
     const title = name ?? `${lampKind(f.kind).label} (not linked)`;
     return (
       <g key={f.id} className="pl-fixture" data-kind={f.kind} data-id={f.id}>
-        <FixtureSymbol f={f} view={view} linked={!!f.hueLightId} selected={selected} warn={isWarned({ type: 'fixture', id: f.id })} />
+        <FixtureSymbol f={f} view={view} linked={!!f.hueLightId} lit={!!f.hueLightId && p.lightsOn.has(f.hueLightId)} selected={selected} warn={isWarned({ type: 'fixture', id: f.id })} />
         {line ? (
           <line className="pl-hit" x1={line[0][0]} y1={line[0][1]} x2={line[1][0]} y2={line[1][1]} strokeWidth={22} strokeLinecap="round" data-hit="fixture" data-id={f.id}>
             <title>{title}</title>
@@ -1405,7 +1420,7 @@ export function PlanCanvas(p: Props) {
     if (activeEnd?.kind === 'end' && activeEnd.wall === sel.index) {
       // While an end is dragged: the length on the wall, and its angle when it is not straight.
       const n = unitNormal(a, b);
-      overlay.push(<SizeTag key="dlen" at={[(a[0] + b[0]) / 2 + n[0] * 24, (a[1] + b[1]) / 2 + n[1] * 24]} text={fmtCm(wallLength(w))} />);
+      overlay.push(<SizeTag key="dlen" at={[(a[0] + b[0]) / 2 + n[0] * 24, (a[1] + b[1]) / 2 + n[1] * 24]} text={fmtLen(wallLength(w))} />);
       const deg = wallAngle(w);
       if (!isSquareAngle(deg)) {
         const fixed = activeEnd.end === 'a' ? b : a;
@@ -1440,7 +1455,7 @@ export function PlanCanvas(p: Props) {
         const m: Point = [(q[0] + nq[0]) / 2, (q[1] + nq[1]) / 2];
         let n: Point = [-(nq[1] - q[1]) / len, (nq[0] - q[0]) / len];
         if ((m[0] + n[0] - mid[0]) ** 2 + (m[1] + n[1] - mid[1]) ** 2 < (m[0] - n[0] - mid[0]) ** 2 + (m[1] - n[1] - mid[1]) ** 2) n = [-n[0], -n[1]];
-        overlay.push(<SizeTag key={`e${i}`} at={[m[0] + n[0] * 26, m[1] + n[1] * 26]} text={fmtCm(distance(r.polygon[i]!, r.polygon[(i + 1) % r.polygon.length]!))} edge
+        overlay.push(<SizeTag key={`e${i}`} at={[m[0] + n[0] * 26, m[1] + n[1] * 26]} text={fmtLen(distance(r.polygon[i]!, r.polygon[(i + 1) % r.polygon.length]!))} edge
           hit={{ hit: 'edge', id: r.id, i }} label={`Type the length of side ${i + 1} to ${((i + 1) % pts.length) + 1}`} />);
       });
       pts.forEach((q, i) => {
@@ -1502,7 +1517,7 @@ export function PlanCanvas(p: Props) {
         overlay.push(<line key="sel" className="pl-sel-glow" x1={A[0]} y1={A[1]} x2={B[0]} y2={B[1]} />);
         const r = resolveFixture(f);
         const n: Point = [-along(r.rotation)[1], along(r.rotation)[0]];
-        overlay.push(<SizeTag key="size" at={[(A[0] + B[0]) / 2 + n[0] * 22, (A[1] + B[1]) / 2 + n[1] * 22]} text={fmtCm(r.length)} />);
+        overlay.push(<SizeTag key="size" at={[(A[0] + B[0]) / 2 + n[0] * 22, (A[1] + B[1]) / 2 + n[1] * 22]} text={fmtLen(r.length)} />);
         // Each end is a handle: drag it to make the strip longer or shorter, or to turn it; the other end stays.
         // The 48 px target sits mostly outside the line, reaching at most a quarter of the way in, so a
         // drag from the middle of even a short strip still moves it.
@@ -1599,7 +1614,7 @@ export function PlanCanvas(p: Props) {
         guides.push(
           <g key={k} className="pl-guide" data-dir={k}>
             <line x1={A[0]} y1={A[1]} x2={B[0]} y2={B[1]} />
-            <SizeTag at={[(A[0] + B[0]) / 2, (A[1] + B[1]) / 2]} text={fmtCm(dd)} quiet />
+            <SizeTag at={[(A[0] + B[0]) / 2, (A[1] + B[1]) / 2]} text={fmtLen(dd)} quiet />
           </g>,
         );
       }
@@ -1638,7 +1653,7 @@ export function PlanCanvas(p: Props) {
       const C = S(cursor);
       preview.push(<line key="l" className="pl-draft-line" x1={F[0]} y1={F[1]} x2={C[0]} y2={C[1]} strokeWidth={Math.max(2, WALL_DEFAULTS.thickness * s)} />);
       const len = distance(from, cursor);
-      if (len > 0) preview.push(<SizeTag key="len" at={[(F[0] + C[0]) / 2, (F[1] + C[1]) / 2 - 18]} text={fmtCm(len)} />);
+      if (len > 0) preview.push(<SizeTag key="len" at={[(F[0] + C[0]) / 2, (F[1] + C[1]) / 2 - 18]} text={fmtLen(len)} />);
     }
   }
   if (tool === 'room' && draft?.kind === 'polygon') {
@@ -1649,7 +1664,7 @@ export function PlanCanvas(p: Props) {
     if (cursor && draft.points.length) {
       const last = draft.points[draft.points.length - 1]!;
       const L = S(last), C = S(cursor);
-      preview.push(<SizeTag key="len" at={[(L[0] + C[0]) / 2, (L[1] + C[1]) / 2 - 18]} text={fmtCm(distance(last, cursor))} />);
+      preview.push(<SizeTag key="len" at={[(L[0] + C[0]) / 2, (L[1] + C[1]) / 2 - 18]} text={fmtLen(distance(last, cursor))} />);
     }
   }
   if (rect) {
@@ -1657,8 +1672,8 @@ export function PlanCanvas(p: Props) {
     const A = S([Math.min(a[0], b[0]), Math.min(a[1], b[1])]);
     const B = S([Math.max(a[0], b[0]), Math.max(a[1], b[1])]);
     preview.push(<rect key="rect" className="pl-draft-rect" x={A[0]} y={A[1]} width={B[0] - A[0]} height={B[1] - A[1]} />);
-    preview.push(<SizeTag key="w" at={[(A[0] + B[0]) / 2, A[1] - 14]} text={fmtCm(Math.abs(b[0] - a[0]))} />);
-    preview.push(<SizeTag key="h" at={[B[0] + 26, (A[1] + B[1]) / 2]} text={fmtCm(Math.abs(b[1] - a[1]))} />);
+    preview.push(<SizeTag key="w" at={[(A[0] + B[0]) / 2, A[1] - 14]} text={fmtLen(Math.abs(b[0] - a[0]))} />);
+    preview.push(<SizeTag key="h" at={[B[0] + 26, (A[1] + B[1]) / 2]} text={fmtLen(Math.abs(b[1] - a[1]))} />);
   }
   if (cursor && !rect && (tool === 'door' || tool === 'window')) {
     const hw = wallUnder(layout, cursor, s, 48);
@@ -1684,7 +1699,7 @@ export function PlanCanvas(p: Props) {
     const ok = !!range && len >= range[0] - 1e-9 && len <= range[1] + 1e-9;
     preview.push(<line key="line" className="pl-ghost-line" data-kind={k} data-ok={ok} x1={A[0]} y1={A[1]} x2={B[0]} y2={B[1]} />);
     preview.push(<circle key="start" className="pl-draft-dot" cx={A[0]} cy={A[1]} r={4.5} />);
-    preview.push(<SizeTag key="len" at={[(A[0] + B[0]) / 2, (A[1] + B[1]) / 2 - 18]} text={fmtCm(len)} warn={!ok} />);
+    preview.push(<SizeTag key="len" at={[(A[0] + B[0]) / 2, (A[1] + B[1]) / 2 - 18]} text={fmtLen(len)} warn={!ok} />);
   } else if (cursor && tool === 'lamp') {
     const k = options.lampKind;
     if (isLineKind(k)) {
@@ -1696,7 +1711,7 @@ export function PlanCanvas(p: Props) {
     } else if (k === 'wall') {
       const mount = wallMount(layout, cursor, snapLen);
       const ghost: Fixture = { id: 'ghost', kind: 'wall', roomId: '', position: mount ? [mount.at[0], 0, mount.at[1]] : [cursor[0], 0, cursor[1]], rotation: mount?.rotation ?? 0 };
-      preview.push(<g key="ghost" className="pl-ghost-fixture"><FixtureSymbol f={ghost} view={view} linked={false} selected={false} warn={false} /></g>);
+      preview.push(<g key="ghost" className="pl-ghost-fixture"><FixtureSymbol f={ghost} view={view} linked={false} lit={false} selected={false} warn={false} /></g>);
     } else {
       const C = S(cursor);
       preview.push(<circle key="ghost" className="pl-ghost" cx={C[0]} cy={C[1]} r={Math.max(7, symbolRadius({ id: 'ghost', kind: k, roomId: '', position: [0, 0, 0] }, s))} />);
@@ -1776,7 +1791,6 @@ export function PlanCanvas(p: Props) {
       <div className="plan-scale" aria-hidden="true">
         <span className="plan-scale-bar" style={{ width: bar.m * s }} />
         <span>{bar.label}</span>
-        <span className="plan-scale-unit">Sizes in cm</span>
       </div>
       {hint && <div className="plan-hint glass" role="status">{hint}</div>}
       {barList.length > 0 && (
@@ -1928,16 +1942,17 @@ function symbolRadius(f: Fixture, scale: number): number {
  * line of its real length, a wall light a half-disc against its wall, a chandelier shows its arms,
  * and a shade's diameter is the circle round the lamp that has one. Tiny sizes keep a few pixels.
  */
-function FixtureSymbol({ f, view, linked, selected, warn }: { f: Fixture; view: View; linked: boolean; selected: boolean; warn: boolean }) {
+/** A lamp from above: warm and glowing while its light is on, a plain grey symbol while it is off, dashed with no light. */
+function FixtureSymbol({ f, view, linked, lit, selected, warn }: { f: Fixture; view: View; linked: boolean; lit: boolean; selected: boolean; warn: boolean }) {
   const s = view.scale;
   const r = resolveFixture(f);
   const c = toScreen(view, [f.position[0], f.position[2]]);
-  const core = { className: 'pl-lamp', 'data-linked': linked, 'data-selected': selected, 'data-warn': warn };
+  const core = { className: 'pl-lamp', 'data-linked': linked, 'data-lit': lit, 'data-selected': selected, 'data-warn': warn };
   const shadeCircle = (cx: number, cy: number, key = 'shade') => r.shade && (
     <circle key={key} className="pl-shade" cx={cx} cy={cy} r={Math.max(2.5, (r.shade.diameter / 2) * s)}
-      style={{ fill: r.shade.color }} data-style={r.shade.style} />
+      style={lit ? { fill: r.shade.color } : undefined} data-lit={lit} data-style={r.shade.style} />
   );
-  const glow = linked ? <circle className="pl-lamp-glow" cx={c[0]} cy={c[1]} r={Math.max(14, symbolRadius(f, s) + 6)} data-linked /> : null;
+  const glow = lit ? <circle className="pl-lamp-glow" cx={c[0]} cy={c[1]} r={Math.max(14, symbolRadius(f, s) + 6)} data-lit /> : null;
   /** A short tick the way a spot or the track's heads aim, longer the further from straight down. */
   const aim = (x: number, y: number, key: string) => {
     if (r.tilt >= 89.95) return null;
@@ -1952,9 +1967,9 @@ function FixtureSymbol({ f, view, linked, selected, warn }: { f: Fixture; view: 
       if (f.kind === 'strip') {
         return (
           <g>
-            <line className="pl-strip-glow" data-linked={linked} x1={A[0]} y1={A[1]} x2={B[0]} y2={B[1]} />
+            <line className="pl-strip-glow" data-lit={lit} x1={A[0]} y1={A[1]} x2={B[0]} y2={B[1]} />
             <line {...core} className="pl-strip" x1={A[0]} y1={A[1]} x2={B[0]} y2={B[1]} />
-            <circle className="pl-strip-start" cx={A[0]} cy={A[1]} r={3} />
+            <circle className="pl-strip-start" data-lit={lit} cx={A[0]} cy={A[1]} r={3} />
           </g>
         );
       }
@@ -1964,7 +1979,7 @@ function FixtureSymbol({ f, view, linked, selected, warn }: { f: Fixture; view: 
       });
       return (
         <g>
-          {linked && <line className="pl-strip-glow" data-linked x1={A[0]} y1={A[1]} x2={B[0]} y2={B[1]} />}
+          {lit && <line className="pl-strip-glow" data-lit x1={A[0]} y1={A[1]} x2={B[0]} y2={B[1]} />}
           <line {...core} className="pl-track" x1={A[0]} y1={A[1]} x2={B[0]} y2={B[1]} />
           {heads.map((h, i) => aim(h[0], h[1], `a${i}`))}
           {heads.map((h, i) => <circle key={i} {...core} className="pl-lamp pl-head" cx={h[0]} cy={h[1]} r={3.5} />)}
@@ -1983,8 +1998,8 @@ function FixtureSymbol({ f, view, linked, selected, warn }: { f: Fixture; view: 
         <g>
           {glow}
           <path {...core} className="pl-lamp pl-wall-lamp" d={`M${A[0]} ${A[1]} A${rad} ${rad} 0 0 ${sweep} ${B[0]} ${B[1]} Z`}
-            style={r.shade ? { fill: r.shade.color } : undefined} data-shade={!!r.shade} />
-          <circle className="pl-lamp-dot" cx={c[0] + n[0] * rad * 0.45} cy={c[1] + n[1] * rad * 0.45} r={2.2} data-linked={linked} />
+            style={r.shade && lit ? { fill: r.shade.color } : undefined} data-shade={!!r.shade} />
+          <circle className="pl-lamp-dot" cx={c[0] + n[0] * rad * 0.45} cy={c[1] + n[1] * rad * 0.45} r={2.2} data-lit={lit} />
         </g>
       );
     }
@@ -1999,7 +2014,7 @@ function FixtureSymbol({ f, view, linked, selected, warn }: { f: Fixture; view: 
         <g>
           {glow}
           {tips.map((q, i) => <line key={`l${i}`} className="pl-arm" x1={c[0]} y1={c[1]} x2={q[0]} y2={q[1]} />)}
-          {tips.map((q, i) => (r.shade ? shadeCircle(q[0], q[1], `s${i}`) : <circle key={`s${i}`} className="pl-lamp-dot" cx={q[0]} cy={q[1]} r={2.5} data-linked={linked} />))}
+          {tips.map((q, i) => (r.shade ? shadeCircle(q[0], q[1], `s${i}`) : <circle key={`s${i}`} className="pl-lamp-dot" cx={q[0]} cy={q[1]} r={2.5} data-lit={lit} />))}
           <circle {...core} cx={c[0]} cy={c[1]} r={5} />
         </g>
       );
@@ -2028,7 +2043,7 @@ function FixtureSymbol({ f, view, linked, selected, warn }: { f: Fixture; view: 
         <g>
           {glow}
           <circle {...core} className="pl-lamp pl-ceiling" cx={c[0]} cy={c[1]} r={Math.max(6, 0.15 * s)} />
-          <circle className="pl-lamp-dot" cx={c[0]} cy={c[1]} r={2.5} data-linked={linked} />
+          <circle className="pl-lamp-dot" cx={c[0]} cy={c[1]} r={2.5} data-lit={lit} />
         </g>
       );
     case 'bulb':

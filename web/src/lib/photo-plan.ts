@@ -1,7 +1,7 @@
 /**
  * What each photograph shows, and the key it is kept under (docs/LOOK.md "Photographs"). A room card shows the room as its
  * lamps and the sky are now, from what Hue has confirmed. A scene always shows after dark, so scenes can be compared:
- * in the room you picked, or the living room. The key holds everything the picture depends on, so a photograph is made
+ * in the room you picked, or else each in the room it is made for (ROOM_OF). The key holds everything the picture depends on, so a photograph is made
  * once and only again when it would look different. Pure.
  */
 import type { AppScene, HomeLayout, HomeState, Light, LightTarget } from '../../../shared/contract';
@@ -14,7 +14,7 @@ import { matchRooms } from './placement';
 import { planScene } from './scenes';
 
 /** Change this when the pictures come out differently: old ones are then made again. */
-export const PHOTO_VERSION = 3;
+export const PHOTO_VERSION = 5;
 
 export type LampShown = { rgb: RGB3; level: number };
 export type PhotoSpec = {
@@ -48,6 +48,16 @@ const area = (p: readonly (readonly [number, number])[]) => Math.abs(p.reduce((a
 export function mainRoom(l: HomeLayout): string | null {
   const lit = l.rooms.filter((r) => r.polygon.length > 2 && l.fixtures.some((f) => f.roomId === r.id));
   return [...lit].sort((a, b) => Number(b.archetype === 'living_room') - Number(a.archetype === 'living_room') || area(b.polygon) - area(a.polygon))[0]?.id ?? null;
+}
+
+/** The room each scene of the whole home is shown in: the one it is made for. Any other scene: the living room. */
+const ROOM_OF: Record<string, readonly string[]> = {
+  'idea:reading': ['bedroom'], 'idea:deep-work': ['office'], 'idea:evening-work': ['dining'], 'idea:late-night-work': ['office'], 'idea:night': ['bedroom'], 'idea:daylight': ['kitchen'],
+  'scene:work': ['office'], 'scene:evening': ['bedroom'], 'scene:dinner': ['dining', 'kitchen'], 'scene:night': ['hallway', 'bedroom'],
+};
+export function sceneRoom(l: HomeLayout, scene: string): string | null {
+  for (const kind of ROOM_OF[scene] ?? []) { const r = l.rooms.find((x) => x.archetype === kind && x.polygon.length > 2 && l.fixtures.some((f) => f.roomId === x.id)); if (r) return r.id; }
+  return mainRoom(l);
 }
 
 const views = new WeakMap<HomeLayout, Map<string, RoomView | null>>();
@@ -111,7 +121,7 @@ export function photoSpec(name: string, s: PlanInput): PhotoSpec | null {
     const idea = kind === 'idea' ? SUGGESTIONS.find((x) => x.key === id) : undefined;
     const scene = idea ? suggestionScene(idea, s.home, s.layout, 'idea') : kind === 'scene' ? s.scenes.find((x) => x.id === id) : undefined;
     if (!scene) return null;
-    roomId = into?.roomId ?? mainRoom(s.layout);
+    roomId = into?.roomId ?? sceneRoom(s.layout, `${kind}:${id}`);
     sky = skyStep({ altitude: -20, dir: [0, 1, 0], direct: 0 });
     const by = new Map(s.home.lights.map((l) => [l.id, l]));
     for (const [lid, t] of planScene(scene, s.home, into?.hueRoomId ?? null).expected) { const l = by.get(lid); if (l && t.on) lamps.set(lid, asLight(t, l)); }

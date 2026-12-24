@@ -173,7 +173,8 @@ test('you see yourself from behind; V or the button shows it through your own ey
   const phone = isPhone(info);
   await page.evaluate(() => window.__lumen!.house!.walk('living'));
   await settled(page);
-  await aimFrom(page, BY_THE_SOFA, READING, -0.07);
+  // On a tall screen the camera goes over the shoulder with more room, so there you stand a step further from the bookcase.
+  await aimFrom(page, phone ? [BY_THE_SOFA[0], BY_THE_SOFA[1] - 0.4] : BY_THE_SOFA, READING, -0.07);
   const lamp = page.locator('.walk-aim-name');
   await expect(lamp).toHaveText('Reading lamp');
   await settled(page);
@@ -185,7 +186,9 @@ test('you see yourself from behind; V or the button shows it through your own ey
   const x = f.eye[0] - f.pos[0], z = f.eye[2] - f.pos[1];
   expect(x * Math.sin(yaw) + z * Math.cos(yaw)).toBeCloseTo(f.arm * Math.cos(pitch), 6);
   expect(x * Math.cos(yaw) - z * Math.sin(yaw)).toBeCloseTo(f.side, 6);
-  expect(f.eye[1]).toBeCloseTo(1.6 - f.arm * Math.sin(pitch), 6);
+  expect(f.eye[1]).toBeCloseTo(1.6 + f.up - f.arm * Math.sin(pitch), 6);
+  expect(f.up).toBeGreaterThan(0.05); // a little over your eyes, more by a door
+  expect(f.up).toBeLessThan(0.3);
   await page.screenshot({ path: `${SHOTS}/walk-behind-${info.project.name}.png` });
 
   const button = page.locator('.walk-view');

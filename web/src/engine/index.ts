@@ -376,6 +376,7 @@ export async function createHouse(
     camera, size: () => canvasSize(), heading: () => homeAngles().azimuth, bounds: () => model.bounds,
     room: (id) => model.layout.rooms.find((r) => r.id === id)?.polygon, goal: () => cameraTween && { pos: cameraTween.p1, target: cameraTween.t1v },
     taken: () => (tourRun ? 'tour' : walkState ? 'walk' : null), redraw: () => { anchorsDirty = true; requestRender(); },
+    steady: (c) => light.still?.steady(c),
   });
   const controls = new OrbitControls(camera, canvas);
   controls.enableDamping = true;
@@ -659,6 +660,7 @@ export async function createHouse(
       return;
     }
     figureShadow.update(walkRig.castsNew, walkRig.casts, camera);
+    if (building) building.mark.visible = view === 'building' && !tourRun;
     renderer.render(scene, camera);
     if (lampLine.draw(camera, now, reducedMotion())) more = true;
     frames++;
@@ -668,6 +670,8 @@ export async function createHouse(
     if (anchorsDirty) { anchorsDirty = false; emit('anchors', computeAnchors()); }
     // A sky that came while the camera flew to a room on Home: taken now it has landed.
     if (!more && tourRun?.sky && !skyWaits()) { const sky = tourRun.sky; tourRun.sky = undefined; sky(); }
+    // On a slow device what moves is drawn with fewer points; the picture that stays has all of them.
+    if (still && !light.aside && light.pace.still(!more && atRest())) { resizeDue = true; if (!more) { light.pace.rest(); requestRender(); return; } }
     if (more) { if (!light.aside) light.pace.frame(now); requestRender(); return; }
     light.pace.rest();
     if (still && !asked && !light.aside && active && atRest() && !prewarming) {
@@ -766,7 +770,7 @@ export async function createHouse(
     // Shades keep their own colour and glow through it, tinted by the lamp.
     for (const m of v.shades) {
       m.emissive.copy(lit).multiply(m.color);
-      m.emissiveIntensity = (intensity > 0 ? 0.2 + intensity * 1.4 : 0) * k.shade;
+      m.emissiveIntensity = (intensity > 0 ? 0.35 + intensity * 2.5 : 0) * k.shade;
     }
     if (v.light) {
       v.light.color.copy(lit);
@@ -1018,9 +1022,13 @@ export async function createHouse(
    * The street shows wherever its building does, and while you walk; never in the tour's blueprint look. It brings its own ground, so
    * the building's plate, photo and shadows and the home's own disc are not drawn then (docs/STREET.md "In the app").
    */
+  /** The photos of the ground that are off the graphics card, because the street stands there. */
+  let photosRest: object | null = null;
   function showStreet() {
     street.show(!!building && !light.aside);
     const mask = street.stats.shown ? 0 : 1;
+    if (!mask && building && photosRest !== building.photosNow) { photosRest = building.photosNow; building.restPhotos(); }
+    if (mask) photosRest = null;
     light.surfaces.far.visible = !light.aside && !!mask;
     ground.layers.mask = mask;
     for (const o of building?.root.children ?? []) if (/^(ground|building-grid|sun-shadow|contact-shadow)/.test(o.name)) o.layers.mask = mask;
@@ -1079,8 +1087,9 @@ export async function createHouse(
   function applyFade(s: number) {
     fade = s;
     light.surfaces.slice(s);
+    street.clearView(s > 0.5);
     if (building) building.root.visible = !light.aside;
-    const whole = !!building && (light.aside ? s >= 0.999 : s > 0.001 && light.surfaces.cutAt > model.bounds.max.y + 0.25);
+    const whole = !!building && (light.aside ? s >= 0.999 : building.hidesHome);
     world.visible = !whole;
     ground.visible = !whole && light.aside;
     if (building) renderer.shadowMap.needsUpdate = true;
@@ -1166,10 +1175,10 @@ export async function createHouse(
       const compiled = compileAndWait(renderer as unknown as Compiler, scene, camera, () => !disposed && gen === prewarmGen);
       applyFade(fade);
       prewarming = true;
-      void compiled.then((ready) => (ready && gen === prewarmGen ? prewarmFlight() : undefined)).then(() => {
+      void compiled.then((ready) => (ready && gen === prewarmGen ? prewarmFlight() : undefined)).catch((e: unknown) => console.warn('Lumen: could not prepare the fly-in', e)).then(() => {
         if (gen !== prewarmGen || disposed) return;
         prewarming = false;
-        if (light.still) requestRender();
+        if (light.still && !light.still.done) requestRender(); // a finished picture stays
       });
     }, ms);
   }
@@ -1963,7 +1972,10 @@ export async function createHouse(
       const [x, z] = roomLabelAt(r.polygon);
       out[`room:${r.id}`] = inside(new THREE.Vector3(x, 0.05, z));
     }
-    if (view === 'building' && building && !tourRun) out['building:home'] = project(building.facadeToward(camera.position));
+    if (view === 'building' && building && !tourRun) {
+      out['building:home'] = project(building.facadeToward(camera.position));
+      out['building:roof'] = project(building.overHome());
+    }
     // The tour's dimension lines run along the home's box on the plan (docs/TOUR.md "00 Floor plan").
     if (tourRun) {
       const hb = homeBox(model.layout);
@@ -3152,7 +3164,7 @@ export async function createHouse(
     const seen = new Set<THREE.Texture>();
     scene.traverse((o) => {
       const m = (o as THREE.Mesh).material;
-      if (!m || !o.visible) return;
+      if (!m || !o.visible || (!o.layers.mask && o.name.startsWith('ground-photo'))) return;
       for (const mat of Array.isArray(m) ? m : [m]) {
         for (const v of Object.values(mat as unknown as Record<string, unknown>)) {
           if (v instanceof THREE.Texture && !seen.has(v) && v.image) { seen.add(v); renderer.initTexture?.(v); }
@@ -3302,7 +3314,7 @@ export async function createHouse(
 
   const house: House = {
     ui,
-    photos: createStudio(renderer, () => model, () => disposed, { begin: furnish, state: () => (roomsLoading() ? 'coming' : 'here') }),
+    photos: createStudio(renderer, () => model, () => disposed, { begin: furnish, state: () => (roomsLoading() || street.coming ? 'coming' : 'here') }, street),
     setLayout(next) {
       // Rebuilding under a dragged item would drop it from the pointer: apply on release.
       if (dragging) { queuedLayout = next; return; }
@@ -3435,10 +3447,10 @@ export async function createHouse(
       return () => set.delete(fn);
     },
     get frames() { return frames; },
-    get drawing() { return raf !== 0 || !!tourRun?.warming || !!hold || roomsLoading(); },
+    get drawing() { return raf !== 0 || !!tourRun?.warming || !!hold || roomsLoading() || street.stats.making || prewarming; },
     get light() {
       const { still, pace } = light;
-      return { still: !still ? 'none' as const : still.running ? 'working' as const : still.done ? 'done' as const : 'waiting' as const, pictures: still?.n ?? 0, level: pace.level, exposure: renderer.toneMappingExposure, aside: light.aside };
+      return { still: !still ? 'none' as const : still.running ? 'working' as const : still.done ? 'done' as const : still.resigned ? 'none' as const : 'waiting' as const, pictures: still?.n ?? 0, level: pace.level, exposure: renderer.toneMappingExposure, aside: light.aside };
     },
     get groundGrid() {
       return { shown: !!groundGrid?.visible, opacity: groundGrid ? (groundGrid.material as THREE.LineBasicMaterial).opacity : 0 };

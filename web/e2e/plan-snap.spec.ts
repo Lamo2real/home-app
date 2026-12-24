@@ -4,8 +4,8 @@ import { isPhone, layout, openPlan, SHOTS, stopsMoving } from './helpers';
 
 // The owner's words: a strip's end can be dragged to make it longer or shorter, and a drag "should
 // jump into a point if it's a corner, if it's a wall ... like draw.io" (docs/LAYOUT-EDITOR.md "Line
-// lamps" and "Smart snapping"). The demo kitchen's under-cabinet strip runs 1 m right from (4.1, -3.45);
-// the kitchen's inside corner, where the top and right walls meet, is at (5.1, -3.7).
+// lamps" and "Smart snapping"). The demo kitchen's under-cabinet strip is put 1 m right from (4.1, -3.45), clear of
+// the worktops; the kitchen's inside corner, where the top and right walls meet, is at (5.1, -3.7).
 
 const STRIP = 'f-kitchen-strip';
 const CORNER: [number, number] = [5.1, -3.7];
@@ -38,7 +38,10 @@ async function dragFrom(page: Page, from: { x: number; y: number }, to: { x: num
   await page.mouse.up();
 }
 
-test.beforeEach(async ({ page }) => { await openPlan(page); });
+test.beforeEach(async ({ page }) => {
+  await openPlan(page);
+  await page.evaluate((id) => window.__lumenStore!.editLayout((l) => ({ ...l, fixtures: l.fixtures.map((f) => (f.id === id ? { ...f, position: [4.1, f.position[1], -3.45], length: undefined } : f)) })), STRIP);
+});
 
 test('dragging a strip end makes it longer or shorter and snaps it into the wall corner', async ({ page }, info) => {
   const { A, B, ppm } = await handles(page);
@@ -85,7 +88,7 @@ test('dragging a strip end makes it longer or shorter and snaps it into the wall
   expect(Math.abs(endOf(g)[0] - 5.1)).toBeLessThan(1e-6);
 });
 
-test('Alt drags freely, and Stick off uses only the grid', async ({ page }) => {
+test('Alt drags freely, and with jumping to walls off only the grid is used', async ({ page }) => {
   const { B, ppm } = await handles(page);
   const near = { x: B.x + 2, y: B.y - 0.25 * ppm + 2 };
   await page.keyboard.down('Alt');
@@ -96,10 +99,14 @@ test('Alt drags freely, and Stick off uses only the grid', async ({ page }) => {
   expect(Number.isInteger(Math.round(f.length! * 1e6) / 1e4)).toBe(true); // whole centimetres
   await page.evaluate(() => window.__lumenStore!.undoLayout());
 
-  const stick = page.getByRole('button', { name: 'Stick to walls and corners' });
-  await expect(stick).toHaveAttribute('aria-pressed', 'true');
+  const magnet = page.getByRole('button', { name: /^Magnet:/ }), stick = page.getByRole('switch', { name: 'Jump to walls and corners' });
+  await magnet.click();
+  await expect(stick).toHaveAttribute('aria-checked', 'true');
+  await expect(page.getByRole('dialog', { name: 'Magnet' }).getByRole('button')).toHaveText(['None', '1 cm', '5 cm', '10 cm']);
   await stick.click();
-  await expect(stick).toHaveAttribute('aria-pressed', 'false');
+  await expect(stick).toHaveAttribute('aria-checked', 'false');
+  await page.keyboard.press('Escape');
+  await expect(stick).toHaveCount(0);
   const h = await handles(page);
   await dragFrom(page, h.B, { x: h.B.x + 2, y: h.B.y - 0.25 * h.ppm + 2 }, async () => {
     await expect(page.locator('.pl-snap-mark')).toHaveCount(0);
@@ -107,5 +114,6 @@ test('Alt drags freely, and Stick off uses only the grid', async ({ page }) => {
   f = await strip(page);
   expect(Math.round(f.length! * 1e4) % 500).toBe(0); // a 5 cm step
   expect(Math.round(f.rotation! * 10)).toBe(f.rotation! * 10); // one decimal
+  await magnet.click();
   await stick.click();
 });

@@ -10,6 +10,7 @@ import type { GroundPhoto } from '../../lib/aerial';
 import { enuToPlan, type P2 } from '../../lib/building';
 import { readItem } from '../../lib/storage';
 import type { GroundWeather, Season, StreetSpec } from '../../lib/street-spec';
+import { lt } from '../light/shared';
 import type { Quality, Street, StreetSky } from './index';
 
 export type StreetWeather = { ground: GroundWeather; season: Season };
@@ -32,7 +33,19 @@ const drawnBySoftware = (r: Needs['renderer']) => noCard(r.getContext?.() as Web
 /** Phones get the small set, however fast they are. */
 const isPhone = () => typeof matchMedia === 'function' && matchMedia('(max-width: 767px), (max-height: 499px)').matches;
 
+const stillWished = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+/** Haze over the town, per metre: a little at 150 m, a third of the way to the sky's colour at 400 m. */
+const AIR = 0.0014;
+
 const rest = () => new Promise<void>((go) => { if (typeof requestIdleCallback === 'function') requestIdleCallback(() => go(), { timeout: 120 }); else setTimeout(go, 12); });
+
+/** By day the houses outside are brighter than the room, as from inside while you walk. */
+const DAY_LIFT = 2.2;
+/** The street in the photograph of a scene: every one of them is taken at night. */
+const NIGHT: StreetSky = {
+  direction: { x: 0.35, y: 0.8, z: 0.45 }, sunColor: '#a9bbdc', sunIntensity: 0.05, hemiSky: '#64759c', hemiGround: '#2a2620', hemiIntensity: 0.16,
+  lampGain: 1, exposure: 1, haze: [0.02, 0.022, 0.032], zenith: [0.006, 0.009, 0.02], air: 0,
+};
 
 export class StreetHost {
   readonly root = new THREE.Group();
@@ -45,6 +58,8 @@ export class StreetHost {
   /** Goes up with every other street: what is still being made for the one before is thrown away. */
   private turn = 0;
   private making = false;
+  private clear = false;
+  private wanted = false;
   /** This one could not be made: it is not tried again on every picture. */
   private failed = false;
   private readonly quality: Quality;
@@ -114,6 +129,47 @@ export class StreetHost {
     if (this.spec && !this.spec.photos.length) this.street?.setPhotos(this.photos);
   }
 
+  /** The building is looked at from outside: houses in the way of it go (street/clear.ts). */
+  clearView(on: boolean): void {
+    if (on === this.clear) return;
+    this.clear = on;
+    this.street?.clearView(on, stillWished());
+    if (this.root.visible) this.o.wake();
+  }
+
+  /** A photograph out of a window wants it (engine/photo): it is made now, seen or not. */
+  want(): void { this.wanted = true; this.start(); }
+  /** It is wanted, and still being made or loading its pictures. */
+  get coming(): boolean { return this.wanted && this.making; }
+
+  /**
+   * Lends the street to a photograph: `use` gets a scene with only the street in it, lit as it is now or as on any night,
+   * and how much to lift the picture. The home's own scene has it back, as it was, right after. False: no street.
+   */
+  lend(night: boolean, use: (scene: THREE.Scene, lift: number) => void): boolean {
+    const s = this.street, now = this.sky, home = this.root.parent;
+    if (!s || !now || !home) return false;
+    const sky = night ? NIGHT : now, scene = new THREE.Scene(), was = this.root.visible, out = lt.ltOut.value.slice(), walking = lt.ltHome.value[3]!;
+    const sun = new THREE.DirectionalLight(sky.sunColor, sky.sunIntensity), hemi = new THREE.HemisphereLight(sky.hemiSky, sky.hemiGround, sky.hemiIntensity);
+    sun.position.set(sky.direction.x, sky.direction.y, sky.direction.z);
+    try {
+      scene.add(sun, hemi, this.root);
+      this.root.visible = s.dome.visible = true;
+      // A night outside looks the same in every photograph, whatever the home's own picture is set for now.
+      if (night) { s.setSky({ ...sky, ...this.weather }); lt.ltOut.value.set([0.6, 0.6, 0.6, 1]); lt.ltHome.value[3] = 0; }
+      if (this.clear) s.clearView(false, true); // whatever steps aside in the building view stands in a window
+      use(scene, (sky.exposure ?? 1) * (night ? 1 : DAY_LIFT));
+    } finally {
+      home.add(this.root);
+      this.root.visible = was; s.dome.visible = false;
+      if (night) this.light();
+      if (this.clear) s.clearView(true, true);
+      lt.ltOut.value.set(out); lt.ltHome.value[3] = walking;
+      sun.dispose(); hemi.dispose();
+    }
+    return true;
+  }
+
   /** Whether it would be seen now. The first time it would, it is made. */
   show(on: boolean): void {
     this.root.visible = on && !!this.spot;
@@ -130,10 +186,10 @@ export class StreetHost {
     this.light();
   }
 
-  private light(): void { if (this.street && this.sky) this.street.setSky({ ...this.sky, ...this.weather }); }
+  private light(): void { if (this.street && this.sky) this.street.setSky({ ...this.sky, air: this.sky.air || AIR, ...this.weather }); }
 
   private start(): void {
-    if (this.never || this.failed || this.street || this.making || !this.spec || !this.spot || !this.sky || !this.root.visible) return;
+    if (this.never || this.failed || this.street || this.making || !this.spec || !this.spot || !this.sky || !(this.root.visible || this.wanted)) return;
     this.making = true;
     void this.make(this.spec, this.turn);
   }
@@ -150,6 +206,7 @@ export class StreetHost {
       await this.o.compile(made.group);
       if (!current()) { made.dispose(); return; }
       made.dome.visible = false; // the home's own sky stands behind it
+      made.clearView(this.clear, true);
       this.street = made;
       this.root.add(made.group);
       this.put();

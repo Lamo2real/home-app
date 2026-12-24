@@ -43,15 +43,15 @@ cut open at its floor, with the street round it: the navy grid is only in the to
   scale, staying high over the roof until halfway: there it is over your home, about 1.3 times the building's height
   up (never less than 6 m over its top), and only then drops in. The distance and the target run through that point
   on a monotone cubic, so nothing overshoots.
-- **The house opens from the top down** (`flightFade`, `fadeParts`, on the same eased clock). A cut comes down through it,
-  and everything over the cut is pressed flat onto it, so the roof rides down like the lid of a doll's house. On its way
-  it turns into a pale bare floor with the cut walls as a darker band. When the cut has come down to your ceiling your
-  home is drawn, and the cut sinks past it to your floor: your home stands on the open house. Then what is left (the
-  photo first, then the floors below and the ground) fades out under it. Going out runs it backwards: the floors
-  above come back only once the camera is over the roof.
-- **Nothing sticks through:** below the lid the house is hidden while it fades (the parts are drawn from the top down), and
-  things that stand on the roof sink a little further than the roof itself.
-- **The sun follows:** the house's shadow is cut with it, and once your home is open the sun shines into it.
+- **The house opens in one piece** (`BuildingView.setFade`, `HouseModel.setOpen`). The real roof with its chimneys stays on
+  until the camera is near (about 1 s in). Then all from your floor's line up, whole windows, balconies and roof, goes 5 m up
+  and fades in half a second. There is no height in between, so nothing is ever cut through. A house lower than your floor
+  keeps its roof. Only the outside of what fades shows (a depth picture of it is drawn just before: five more draw calls
+  for that half second). Going out runs it backwards. Reduce Motion: at once.
+- **What you see then is a section** (`house/section.ts`): the walls end in one soft dark cut, and behind them lie the
+  neighbours' rooms, half a metre lower, with a plain floor, a bed, a sofa or a table. They are made up from the outline
+  alone. They are dim, so your lit home stands out. One draw call, in the place of the five of what lifted off.
+- **The sun follows:** the shadow of what lifts off thins out with it, and once your home is open the sun shines into it.
 - **It can stay instead of fading out** (`BuildingView.stays`): then your home stands on the open house, on its ground. While
   you are inside at eye height, `lookOut` lets the whole building stand round you, but for the piece of wall right before
   your rooms, with its windows: so your windows look at the wing or the house across the yard, and the sun comes in by them
@@ -98,13 +98,16 @@ Needs the home's place (Settings → Sun and weather). Without it the screen say
    "1 floor up", "2 floors up"… (the same in every country, unlike "first floor"). Each is a − / + pair of 48 px
    buttons around the number.
 3. **Put your home in place.** Your home's rooms are drawn on the map in the accent colour. Drag them (mouse or
-   one finger), or use the arrow buttons (50 cm a press) and **Turn left / Turn right** (5° a press), until they
+   one finger), or use the arrow buttons (50 cm a press) and **Turn left / Turn right** (5° a press, less when
+   your walls come level with the building's longest wall on the way: a compass is easily some degrees off), until they
    sit where your home really is in the building. Turning starts from the north already set (Settings → Sun and
    weather, or the Plan's compass) and is the same thing: turning here sets north too.
 4. **Save my building** keeps it (Droplet). **Remove the building** asks first, then forgets it; Undo brings it
    back (Ctrl/Cmd+Z, like any layout edit).
 5. **When Lumen opens, show** *The whole building* (default) or *Just my home*. Kept on this device only
    (`lumen.startView`), like the sky choice.
+6. **Find the street around my home** asks OpenStreetMap for the houses, streets and trees around it, once, after a
+   press (docs/STREET.md "From the map"). **Forget the street** takes that back.
 
 Errors, in plain words, with Step down: "Lumen couldn't reach the building map. Check the internet and try again."
 (network, timeout, a busy Overpass), and "No buildings were found right here. Check that the pin in Sun and weather
@@ -115,7 +118,7 @@ sits on your building." (none within 60 m).
 | What | From | When | Kept |
 |---|---|---|---|
 | Building outlines, floors, height, roof shape | OpenStreetMap, through the Overpass API (`overpass-api.de`, ODbL) | Only when **Find my building** is pressed | The chosen outline, in plan metres, in the layout (below). Names and addresses from the map are never kept |
-| The street round the building (docs/STREET.md) | OpenStreetMap, the same server | By itself, once the 3D view is there: once for a saved building whose place pack brings no street | On this device for 90 days, without names or addresses |
+| The street round the building (docs/STREET.md) | OpenStreetMap, the same server | Only after **Find the street around my home** is pressed (shown when no place pack brings a street). The yes is kept on this device, for that building | On this device for 90 days, without names or addresses |
 | The photo from above | Esri World Imagery tiles (`server.arcgisonline.com`) | Settings map, and once per app start in the building view | Not by Lumen (the browser's own cache) |
 | How sharp Esri's photo is there | Esri's source table (`World_Imagery/MapServer/identify`, the same host) | Once per app start in the building view | Not kept |
 
@@ -153,7 +156,7 @@ Keeping things in step:
   middle of your home by the same angle: the building stays put in the real world and your home turns inside it.
 - Moving the home's pin moves `origin` with it, so the photo still lies under the outline.
 - Once saved, the building needs no further Overpass call: the outline is in the layout. The street round it is asked for
-  once more by itself (docs/STREET.md "Where it comes from"). Picking another building
+  only when its own button is pressed (docs/STREET.md "From the map"). Picking another building
   asks Overpass again.
 
 ## How it is drawn
@@ -179,8 +182,9 @@ Keeping things in step:
   photo: then what stands on it is what really stands there.
 - **Credit:** Esri's credit and the outline's sit on a quiet, nearly solid plate at the bottom left, readable
   (4.5:1 or better) over any part of the photo.
-- **Your home button** sits on the wall between the middle of your rooms and the camera, so it marks the part of the
-  building you can see. The camera looks at the building from your home's side.
+- **Your home button** stands over the roof. A thin stem comes down from it to the wall between the middle of your
+  rooms and the camera, on your own floor. A soft line runs round that floor beside your rooms (`engine/home-mark.ts`); it
+  is in the scene, so what stands in front covers it. The camera looks at the building from your home's side.
 
 ### How it is built
 
@@ -325,7 +329,7 @@ is never laid on the roof.
 - `web/src/lib/flight.ts`: the fly-in's two stages, its curve and its fade. Tested in `web/test/flight.test.ts`.
 - `web/src/lib/demo-ground.ts`: the demo's made-up street.
 - `web/src/engine/building.ts`: the house on its ground, the cut of the fly-in. `web/src/engine/house/`: `index.ts` (the
-  house in the scene), `build.ts` and `mesh.ts` (spec to triangles), `material.ts` (how walls and windows look),
+  house in the scene), `build.ts` and `mesh.ts` (spec to triangles), `section.ts` (the open house from above), `material.ts` (how walls and windows look),
   `pictures.ts` (the materials' pictures), `auto.ts` and `demo-house.ts`. `web/src/engine/index.ts`: the view, the fly-in,
   taps on your home. Tested in `web/test/engine-building.test.ts`, `web/test/house-build.test.ts`,
   `web/test/house-material.test.ts` and `web/test/engine-flyin.test.ts`.

@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import type { GroundPhoto } from '../../lib/aerial';
 import type { StreetSpec } from '../../lib/street-spec';
+import { Clearing } from './clear';
 import { buildCrowd } from './crowd';
 import { buildFar } from './far';
 import { buildGround } from './ground';
@@ -30,6 +31,8 @@ export type Street = {
   setPhotos: (photos: readonly GroundPhoto[]) => void;
   /** Loads the pictures and models. The street is whole before, only plainer. */
   load: () => Promise<void>;
+  /** In the building view houses that hide the home go; `instant`: without a fade. */
+  clearView: (on: boolean, instant: boolean) => void;
   /** A plain sky behind the street, for a scene that has none of its own. */
   dome: THREE.Mesh;
   /** Metres from the home to the street's far rim. */
@@ -58,17 +61,21 @@ function* streetInPieces({ spec, sky, quality, wake = () => {}, anisotropy = 8 }
   const group = new THREE.Group();
   group.name = 'street';
   const dome = skyDome();
-  let q = quality, now = sky, photos: readonly GroundPhoto[] = [], loading = false;
+  let q = quality, now = sky, photos: readonly GroundPhoto[] = [], loading = false, clear = false, instant = false;
 
   function* build(quality: Quality) {
     const bases = spec.houses.map((h) => baseOf(spec, h)), light = new StreetLight(quality);
     yield* light.bake(spec, (i) => bases[i]!);
     const ground = yield* buildGround(spec, light, quality);
     yield;
-    const limit = STREET_LIMIT[quality], houses = buildHouses(spec, light, quality, limit * HOUSE_SHARE - ground.triangles);
+    const limit = STREET_LIMIT[quality], clearing = new Clearing(spec, (i) => bases[i]!), houses = buildHouses(spec, light, quality, limit * HOUSE_SHARE - ground.triangles, clearing);
     yield;
     const fixed = ground.triangles + houses.triangles, far = buildFar(spec, light, Math.max(0, Math.min(FAR_SHARE[quality], limit * 0.7 - fixed)));
     const crowd = buildCrowd(spec, light, quality, Math.max(0, limit - fixed - far.triangles), ground.roads, wake), parts = [ground.group, houses.group, ...(far.mesh ? [far.mesh] : []), crowd];
+    // The crowd is asked before every picture where the camera is: so are the houses in its way.
+    const look = crowd.update, eye = new THREE.Vector3(), inv = new THREE.Matrix4();
+    clearing.set(clear, true);
+    crowd.update = (camera: THREE.Camera) => { look(camera); eye.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(inv.copy(crowd.matrixWorld).invert()); if (clearing.look(eye, performance.now())) void Promise.resolve().then(wake); };
     // Solid parts are drawn after the home's own rooms, so what walls hide costs nothing; see-through ones before the
     // window glass, which they lie behind. Only the meshes: three sorts by a group's order before it looks at a mesh's.
     for (const p of parts) p.traverse((o) => {
@@ -78,9 +85,9 @@ function* streetInPieces({ spec, sky, quality, wake = () => {}, anisotropy = 8 }
     });
     dome.material.uniforms.stHaze = light.uniforms.stHaze; dome.material.uniforms.stZenith = light.uniforms.stZenith; dome.material.uniforms.stNight = light.uniforms.stNight;
     return {
-      light, fixed: fixed + far.triangles, crowd, houses, ground, parts,
+      light, clearing, fixed: fixed + far.triangles, crowd, houses, ground, parts,
       async load() { await Promise.allSettled([ground.load(anisotropy).then(wake), houses.load(anisotropy).then(wake), crowd.load(anisotropy).then(wake)]); },
-      dispose() { for (const p of parts) p.removeFromParent(); crowd.dispose(); ground.dispose(); houses.dispose(); far.dispose(); light.dispose(); },
+      dispose() { for (const p of parts) p.removeFromParent(); crowd.dispose(); ground.dispose(); houses.dispose(); far.dispose(); light.dispose(); clearing.dispose(); },
     };
   }
   let built = yield* build(q);
@@ -91,6 +98,7 @@ function* streetInPieces({ spec, sky, quality, wake = () => {}, anisotropy = 8 }
   light();
   return {
     group, dome, reach: 1700,
+    clearView(on, now2) { clear = on; instant = now2; built.clearing.set(clear, instant); },
     setSky(s) { now = { ...now, ...s }; light(); },
     setQuality(next) {
       if (next === q) return;

@@ -68,6 +68,15 @@ export function cutPiece(geometry: THREE.BufferGeometry, into: THREE.Matrix4, lo
   const g = geometry.index ? geometry.toNonIndexed() : geometry.clone(), back = into.clone().invert();
   const pos = g.getAttribute('position') as THREE.BufferAttribute, uvs = ['uv', 'uv1', 'uv2'].map((k) => g.getAttribute(k) as THREE.BufferAttribute | undefined).filter((a) => a !== undefined);
   const v = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()], e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), way = new THREE.Vector3(1, 0, 0);
+  // A part of its own that is wholly past the cut (a door's frame, another picture) belongs to the other piece: pushed onto the
+  // cut it would stand there as a thin upright line.
+  const starts = (geometry.userData as { parts?: number[] }).parts ?? [];
+  starts.forEach((from, n) => {
+    const to = starts[n + 1] ?? pos.count;
+    let a = Infinity, b = -Infinity;
+    for (let i = from; i < to; i++) { const { x } = v[0]!.fromBufferAttribute(pos, i).applyMatrix4(into); a = Math.min(a, x); b = Math.max(b, x); }
+    if (a >= hi || b <= lo) for (let i = from + 1; i < to; i++) pos.setXYZ(i, pos.getX(from), pos.getY(from), pos.getZ(from));
+  });
   for (let i = 0; i + 2 < pos.count; i += 3) {
     v.forEach((p, k) => p.fromBufferAttribute(pos, i + k).applyMatrix4(into));
     const moves = v.map((p) => THREE.MathUtils.clamp(p.x, lo, hi) - p.x);

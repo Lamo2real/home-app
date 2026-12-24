@@ -112,12 +112,14 @@ Tour, Move, Whole home, Whole building; below, the shelf of scenes.
   scenes by name, the sky at the right.
 - A room's name is a small plate. Press it to go to the room.
 
-### Names never cover a lamp
+### A name stands in its own room
 
-`look/places.ts`. The lamps are placed first. Then each name takes the nearest free place round its room: 18 px or more
-from every lamp's middle, not on another name, not under a key, the shelf or a panel, and nearer to its own room than to
-any other. A name with no free place steps out until there is one. While the home turns, a name keeps its place as long
-as it can, so names do not jump.
+`lib/room-sight.ts`. A room's floor is partly behind its walls, so the middle of the floor is often drawn over another
+room. So the name asks what the eye sees: from the camera through a spot of the picture, past the wall tops, down to the
+first wall or floor. A name stands where every spot under it is its own room, as near the middle of the floor you can see
+as it can, and never on a lamp, another name, a key, the shelf or a panel. Where it does not fit, it stands just outside
+the home, with a thin line to its room. While the home turns, a name keeps its place as long as it can, so names do not
+jump. A lamp that is on is a ball; one that is off is a small dot, so the lamp itself shows.
 
 ### The home makes room
 
@@ -149,8 +151,9 @@ played (docs/BUILDING.md "The fly-in").
 `pages.css`, `ui/Pages.tsx`.
 
 - **Rooms**: a plate for each room with its photograph, switch, dimmer and lamps.
-- **Scenes**: every scene is a photograph of your own living room (or the room you pick there) in that light. The one
-  that is on has a blue frame and says so. An idea has a plus on its corner.
+- **Scenes**: every scene is a photograph of your own home in that light: the room it is made for, or the one you pick
+  there. The one that is on has a blue frame and says so. An idea says "Add" under its words. On the screen the word is
+  always "scene"; "mode" is only a name in the code and the API.
 - **The mode editor** (`modes.css`): a plate on a computer, a sheet from below on a phone.
 
 ## Settings
@@ -186,13 +189,15 @@ Room and scene cards show the person's own 3D home. The app takes the pictures i
 **What each shows** (`lib/photo-plan.ts`)
 - A room: as its lamps are now (only what Hue has confirmed) under the sky of now.
 - A scene or an idea: always after dark, so scenes can be compared, in the room you picked (on Scenes, the one picked
-  there) or the living room. A room that is not on the plan has no picture.
+  there). For the whole home each shows in the room it is made for (`ROOM_OF`: work in the office, dinner at the table),
+  the rest in the living room. A room that is not on the plan has no picture.
 - A photograph has a key made of everything that can be seen in it. It is made again only when the key changes: a lamp,
   the furniture, a wall, or 5° of sun (about 20 minutes), a step of cloud. The whole night is one light.
 
 **Where the camera stands** (`lib/photo-spot.ts`): in a corner or a doorway, 1.45 m up. Every spot is tried with a
 coarse picture of plain blocks (`lib/photo-rays.ts`). The best one shows depth, the room's own things and its lamps, has
-nothing right in front, and no bare wall or tall cupboard in the middle.
+nothing right in front, and no bare wall or tall cupboard in the middle. The room's main piece (`MAIN`: the table, the bed,
+the desk, the worktop, the bath) stands whole in it, and the next room's things count against it.
 
 **How it is taken** (`engine/photo/`)
 - The room is drawn from a scene of its own, in the renderer Home already has: whole walls, ceilings, shut outer doors.
@@ -200,7 +205,12 @@ nothing right in front, and no bare wall or tall cupboard in the middle.
   lamp with its glow. Light that bounces off walls and floors is followed with a few hundred rays and added.
 - Every scene is then only a sum of those layers, each times its colour and brightness. Fifteen scenes cost hardly more
   than one.
-- The sum is lifted, white-balanced and curved like a camera does it, and kept as a JPEG of about 25 kB.
+- The sum is lifted, white-balanced and curved like a camera does it, and kept as a JPEG of about 50 to 100 kB.
+- Out of the windows stands the real street (docs/STREET.md), lent for a few drawings (`StreetHost.lend`) and lit as it is
+  now, or as at night for a scene. Phones, and homes without a street, have a made-up yard instead (`yard` in `prints.ts`).
+- Every drawing is a hair off to one side, by chance: in step with the lights, edges stay jagged. Floors mirror less than
+  in the 3D view, or a few hundred single directions of sky would bleach them.
+- 1080 by 720 on a computer, 660 by 440 on a phone.
 - Half-float targets, which iPhones can blend.
 
 **When** (`ui/look/photos.ts`)

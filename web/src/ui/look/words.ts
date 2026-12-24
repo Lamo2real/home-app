@@ -26,3 +26,12 @@ export function lightWord(l: { xy?: XY | null; mirek?: number | null }): string 
   if (!l.mirek) return null;
   return l.mirek > 350 ? 'warm white' : l.mirek > 220 ? 'soft white' : 'cool white';
 }
+
+/** The warmth of a white in one word; the number stands small beside it. */
+export const warmthWord = (kelvin: number): 'Warm' | 'Soft' | 'Cool' => {
+  const m = 1e6 / kelvin;
+  return m > 350 ? 'Warm' : m > 220 ? 'Soft' : 'Cool';
+};
+
+/** Where a lamp is, from its height in cm. */
+export const placeWord = (cm: number): string => (cm <= 2 ? 'Stands on the floor' : `${cm} cm above the floor`);

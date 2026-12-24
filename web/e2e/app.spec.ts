@@ -1,4 +1,5 @@
 import { expect, test, type Page } from './test';
+import { seeRooms } from '../src/lib/room-sight';
 import { goTo, isPhone, settled, SHOTS, stopsMoving, tabs, watchErrors } from './helpers';
 
 type Snapshot = { pending: number; failed: number; on: number; total: number };
@@ -98,7 +99,7 @@ test('tap a lamp: card opens, toggle shows pending, then the lamp confirms', asy
   await expect(card.getByText('Waiting for the lamp')).toBeVisible();
   await lampsSettled(page);
   await expect(toggle).toHaveAttribute('aria-checked', 'false');
-  await expect(card.getByText('Off', { exact: true })).toBeVisible();
+  await expect(card.locator('.state-line')).toHaveText('Off');
 });
 
 test('idle draws nothing', async ({ page }) => {
@@ -187,34 +188,33 @@ test('Arrange: a lamp follows the finger, and a tap saves nothing', async ({ pag
   expect(after[1]).toBe(before[1]);
 });
 
-test('room names stand by their own room, never on a lamp and never on each other', async ({ page }) => {
+test('room names stand on their own room, or beside the home with a line to it, never on a lamp or on each other', async ({ page }) => {
   await lampsSettled(page);
   await settled(page);
-  const { rooms, canvas } = await page.evaluate(() => new Promise<{ rooms: Record<string, { x: number; y: number }>; canvas: { x: number; y: number } }>((res) => {
-    const h = window.__lumen!.house!;
-    const off = h.on('anchors', (a) => {
-      off();
-      const r = document.querySelector('.canvas-host canvas')!.getBoundingClientRect();
-      res({ rooms: Object.fromEntries(Object.entries(a).filter(([k]) => k.startsWith('room:')).map(([k, v]) => [k.slice(5), { x: v.x, y: v.y }])), canvas: { x: r.left, y: r.top } });
-    });
-    h.setActive(true);
-  }));
-  await settled(page);
   await stopsMoving(page.locator('.room-tag', { hasText: 'Kitchen' }));
+  const { layout, sight, canvas } = await page.evaluate(() => {
+    const r = document.querySelector('.canvas-host canvas')!.getBoundingClientRect();
+    return { layout: window.__lumenStore!.get().layout, sight: window.__lumen!.house!.ui.sight()!, canvas: { x: r.left, y: r.top, w: r.width, h: r.height } };
+  });
+  const map = seeRooms(layout, sight, canvas.w, canvas.h)!;
   const names = await page.evaluate(() => {
     const ids = window.__lumenStore!.get().layout.rooms;
     return [...document.querySelectorAll<HTMLElement>('.overlay .room-tag:not(.building-home)')].filter((e) => e.style.visibility !== 'hidden').map((e) => {
       const r = e.querySelector('.room-tag-pill')!.getBoundingClientRect();
-      return { id: ids.find((x) => x.name === e.textContent)!.id, l: r.left, r: r.right, t: r.top, b: r.bottom };
+      return { id: ids.find((x) => x.name === e.textContent)!.id, lead: e.hasAttribute('data-lead'), l: r.left, r: r.right, t: r.top, b: r.bottom };
     });
   });
   expect(names.length).toBeGreaterThanOrEqual(3);
-  const lamps = await page.locator('.hotspot').evaluateAll((els) => els.filter((e) => getComputedStyle(e).visibility !== 'hidden').map((e) => { const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, name: e.getAttribute('aria-label') }; }));
+  const lamps = await page.locator('.hotspot').evaluateAll((els) => els.filter((e) => getComputedStyle(e).visibility !== 'hidden').map((e) => { const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, on: (e as HTMLElement).dataset.on === 'true', name: e.getAttribute('aria-label') }; }));
   for (const n of names) {
-    const x = (n.l + n.r) / 2, y = (n.t + n.b) / 2, far = (id: string) => Math.hypot(x - canvas.x - rooms[id]!.x, y - canvas.y - rooms[id]!.y);
-    for (const id of Object.keys(rooms)) if (id !== n.id) expect(far(n.id), `${n.id} stands nearer to ${id}`).toBeLessThanOrEqual(far(id) + 1);
-    // 14 px: a lamp's ball stays whole.
-    for (const p of lamps) expect(Math.hypot(Math.max(n.l - p.x, p.x - n.r, 0), Math.max(n.t - p.y, p.y - n.b, 0)), `${n.id} covers ${p.name}`).toBeGreaterThanOrEqual(14);
+    // What the eye sees under each corner and the middle: its own room, or nothing of the home at all.
+    for (const [x, y] of [[n.l + 2, n.t + 2], [n.r - 2, n.t + 2], [n.l + 2, n.b - 2], [n.r - 2, n.b - 2], [(n.l + n.r) / 2, (n.t + n.b) / 2]] as const) {
+      const i = Math.floor((x - canvas.x - map.l) / map.cell), j = Math.floor((y - canvas.y - map.t) / map.cell);
+      const seen = i < 0 || j < 0 || i >= map.cols || j >= map.rows ? undefined : map.ids[map.at[j * map.cols + i]!];
+      expect(seen, `${n.id} at ${x}, ${y}`).toBe(n.lead ? undefined : n.id);
+    }
+    // A lamp's ball stays whole (14 px), and so does the dot of one that is off (7 px).
+    for (const p of lamps) expect(Math.hypot(Math.max(n.l - p.x, p.x - n.r, 0), Math.max(n.t - p.y, p.y - n.b, 0)), `${n.id} covers ${p.name}`).toBeGreaterThanOrEqual(p.on ? 14 : 7);
     for (const o of names) if (o !== n) expect(o.l >= n.r || o.r <= n.l || o.t >= n.b || o.b <= n.t, `${n.id} covers ${o.id}`).toBe(true);
   }
 });

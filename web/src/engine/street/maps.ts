@@ -68,10 +68,41 @@ export function groundMap(spec: StreetSpec, a: Area): Float32Array {
   return out;
 }
 
-/** Everything that stands in the light's way, heights in the street's own zero: the ground, the houses, the home. */
-export function heightMap(spec: StreetSpec, a: Area, ground: Float32Array, houseBase: (i: number) => number): Float32Array {
+/** How much of a cell a house has to cover to throw its shadow from there. */
+const RIM = 0.25;
+/** As `fillRing`, for every cell the ring covers a part of: `put` gets that part, 0..1. Four lines a row, each cut exactly. */
+export function coverRing(a: Area, rings: readonly (readonly P2[])[], put: (i: number, part: number) => void): void {
+  let lo = Infinity, hi = -Infinity;
+  for (const r of rings) for (const p of r) { lo = Math.min(lo, p[1]); hi = Math.max(hi, p[1]); }
+  const n = a.cells, j0 = Math.max(0, Math.floor((lo - a.y0) / a.cell)), j1 = Math.min(n - 1, Math.floor((hi - a.y0) / a.cell)), row = new Float32Array(n), xs: number[] = [];
+  for (let j = j0; j <= j1; j++) {
+    row.fill(0);
+    for (let s = 0; s < 4; s++) {
+      const y = a.y0 + (j + (s + 0.5) / 4) * a.cell;
+      xs.length = 0;
+      for (const r of rings) for (let k = 0; k < r.length; k++) {
+        const p = r[k]!, q = r[(k + 1) % r.length]!;
+        if (p[1] <= y !== q[1] <= y) xs.push((p[0] + ((y - p[1]) / (q[1] - p[1])) * (q[0] - p[0]) - a.x0) / a.cell);
+      }
+      xs.sort((m, o) => m - o);
+      for (let k = 0; k + 1 < xs.length; k += 2) {
+        const from = Math.max(0, xs[k]!), to = Math.min(n, xs[k + 1]!);
+        for (let i = Math.floor(from); i < to; i++) row[i]! += (Math.min(to, i + 1) - Math.max(from, i)) / 4;
+      }
+    }
+    for (let i = 0; i < n; i++) if (row[i]! > 0) put(j * n + i, Math.min(1, row[i]!));
+  }
+}
+
+/**
+ * Everything that stands in the light's way, heights in the street's own zero: the ground, the houses, the home. `rim`
+ * gets how far each house's edge lies past the middle of its cells, in cells, so a shadow's edge is a line and no staircase.
+ */
+export function heightMap(spec: StreetSpec, a: Area, ground: Float32Array, houseBase: (i: number) => number, rim?: Float32Array): Float32Array {
   const h = ground.slice();
-  const up = (rings: P2[][], top: number) => fillRing(a, rings, (i) => { if (top > h[i]!) h[i] = top; });
+  const up = (rings: P2[][], top: number) => (rim
+    ? coverRing(a, rings, (i, part) => { if (part >= RIM && top > h[i]!) { h[i] = top; rim[i] = part - 0.5; } })
+    : fillRing(a, rings, (i) => { if (top > h[i]!) h[i] = top; }));
   spec.houses.forEach((o, i) => {
     const base = houseBase(i);
     up([o.outline, ...o.holes], base + (o.roof.kind === 'flat' ? o.eaves : o.eaves + (o.roof.top - o.eaves) * 0.55));
@@ -81,11 +112,22 @@ export function heightMap(spec: StreetSpec, a: Area, ground: Float32Array, house
 }
 
 /**
+ * The lowest of each cell and the eight round it: every house a cell smaller all round. A wall that runs slantwise to the
+ * map is a staircase in it, and in low sun along the wall every step that sticks out throws a dark scallop on the lit ground.
+ */
+export function drawnIn(h: Float32Array, a: Area): Float32Array {
+  const n = a.cells, rows = new Float32Array(n * n), out = new Float32Array(n * n);
+  for (let j = 0; j < n; j++) for (let i = 0, k = j * n; i < n; i++, k++) rows[k] = Math.min(h[k]!, i ? h[k - 1]! : Infinity, i < n - 1 ? h[k + 1]! : Infinity);
+  for (let j = 0; j < n; j++) for (let i = 0, k = j * n; i < n; i++, k++) out[k] = Math.min(rows[k]!, j ? rows[k - n]! : Infinity, j < n - 1 ? rows[k + n]! : Infinity);
+  return out;
+}
+
+/**
  * Below which height each cell is in the shade: walks away from the sun, one line of cells at a time, and carries the
  * highest thing so far down with the sun's slope. `to`: the way to the sun on the ground (east, north), `rise`: how
  * much it climbs per metre. One look per cell, however long the shadows are.
  */
-export function shadeMap(h: Float32Array, a: Area, to: P2, rise: number, out: Float32Array): Float32Array {
+export function shadeMap(h: Float32Array, a: Area, to: P2, rise: number, out: Float32Array, rim?: Float32Array): Float32Array {
   const n = a.cells, len = Math.hypot(to[0], to[1]) || 1, ex = to[0] / len, ey = to[1] / len;
   const alongX = Math.abs(ex) >= Math.abs(ey), main = alongX ? ex : ey, side = (alongX ? ey : ex) / Math.abs(main || 1);
   const drop = (a.cell / Math.abs(main || 1)) * rise, s = main > 0 ? 1 : -1;
@@ -96,7 +138,8 @@ export function shadeMap(h: Float32Array, a: Area, to: P2, rise: number, out: Fl
       const i = at(line, k);
       if (before < 0 || before >= n) { out[i] = h[i]! - 3; continue; }
       const f = Math.min(n - 1, Math.max(0, k + side)), k0 = Math.min(n - 2, Math.floor(f)), t = f - k0, p = at(before, k0), q = at(before, k0 + 1);
-      const v = Math.max(h[p]!, out[p]!) * (1 - t) + Math.max(h[q]!, out[q]!) * t - drop;
+      const hp = rim ? h[p]! + rim[p]! * drop : h[p]!, hq = rim ? h[q]! + rim[q]! * drop : h[q]!;
+      const v = Math.max(hp, out[p]!) * (1 - t) + Math.max(hq, out[q]!) * t - drop;
       // Never far below the ground, or a shadow's edge would creep where the map is read between two cells.
       out[i] = Math.max(v, h[i]! - 3);
     }
@@ -149,12 +192,29 @@ export function lampMap(spec: StreetSpec, a: Area, h: Float32Array, ground: Floa
       }
       if (!clear) continue;
       // Soft to nothing at the rim, so no lamp ends in a ring.
-      const edge = 1 - d2 / (reach * reach), fade = edge * edge, down = (power * up * Math.pow(up, 0.7)) / Math.pow(d2 + up * up, 1.85); // most of a lamp's light falls straight down: each has a pool of its own
+      const edge = 1 - d2 / (reach * reach), fade = edge * edge, down = (power * up * Math.pow(up, 2.2)) / Math.pow(d2 + up * up, 2.6); // most of a lamp's light falls straight down: each has a pool of its own
       flat[k]! += down * fade;
       const u5 = up - 5, d5 = Math.pow(d2 + u5 * u5 + 1.5, 1.5);
       east[k]! += (power * dx * fade) / d5; north[k]! += (power * dy * fade) / d5;
     }
   }
+  // Shop windows and doorways light the pavement right before them.
+  const spill = (ring: readonly P2[], power: number) => {
+    for (let k = 0; k < ring.length; k++) {
+      const p = ring[k]!, q = ring[(k + 1) % ring.length]!, l = Math.hypot(q[0] - p[0], q[1] - p[1]), many = Math.floor(l / 4);
+      for (let m = 0; m < many; m++) for (const side of [1, -1]) {
+        const t = (m + 0.5) / many, x = p[0] + (q[0] - p[0]) * t + (side * (q[1] - p[1])) / l, y = p[1] + (q[1] - p[1]) * t - (side * (q[0] - p[0])) / l;
+        const ci = (x - a.x0) / a.cell - 0.5, cj = (y - a.y0) / a.cell - 0.5, r = Math.ceil(6 / a.cell), mi = Math.round(ci), mj = Math.round(cj), at = mj * n + mi;
+        if (mi < r || mj < r || mi >= n - r || mj >= n - r || h[at]! > ground[at]! + 0.5) continue;
+        for (let j = mj - r; j <= mj + r; j++) for (let i = mi - r; i <= mi + r; i++) {
+          const d2 = ((ci - i) ** 2 + (cj - j) ** 2) * a.cell * a.cell, edge = 1 - d2 / 36, o = j * n + i;
+          if (edge > 0 && h[o]! <= ground[o]! + 0.5) flat[o]! += (power * edge * edge) / (1 + d2 / 3);
+        }
+      }
+    }
+  };
+  for (const o of spec.houses) if (o.shops) spill(o.outline, 0.3);
+  if (spec.home) spill(spec.home.outline, 0.22);
   return { flat, east, north };
 }
 

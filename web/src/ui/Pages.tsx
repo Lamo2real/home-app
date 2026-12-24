@@ -137,7 +137,7 @@ export function ScenesPage() {
   const [editing, setEditing] = useState<Editing | null>(null);
   const [saving, setSaving] = useState(false);
   const [adding, setAdding] = useState<string | null>(null);
-  // Deleting a saved mode asks first: it can't be brought back.
+  // Deleting a saved scene asks first: it can't be brought back.
   const [deleting, setDeleting] = useState<{ id: string; name: string } | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteFailed, setDeleteFailed] = useState(false);
@@ -188,8 +188,8 @@ export function ScenesPage() {
           </div>
           <div className="page-head-actions">
             <button className="btn primary" disabled={!home || full}
-              onClick={() => home && setEditing({ draft: newDraft(home), saved: false })}><Plus size={18} aria-hidden="true" /> New mode</button>
-            <button className="btn" onClick={() => setNaming('')} disabled={!hasLights || full}><Check size={18} aria-hidden="true" /> Save how the lights are now</button>
+              onClick={() => home && setEditing({ draft: newDraft(home), saved: false })}><Plus size={18} aria-hidden="true" /> New scene</button>
+            <button className="btn" onClick={() => setNaming('')} disabled={!hasLights || full}><Check size={18} aria-hidden="true" /> <span>Save<span className="wide-words"> how</span> the lights<span className="wide-words"> are now</span></span></button>
           </div>
         </header>
 
@@ -208,7 +208,7 @@ export function ScenesPage() {
               if (!name) return;
               if (await store.saveCustomScene(store.captureScene(name, scope))) setNaming(null);
             }}>
-            <input className="input" autoFocus placeholder={`Name this mode for ${scopeName}`} value={naming} onChange={(e) => setNaming(e.target.value)} aria-label="Scene name" maxLength={MODE_LIMITS.nameMax} />
+            <input className="input" autoFocus placeholder={`Name this scene for ${scopeName}`} value={naming} onChange={(e) => setNaming(e.target.value)} aria-label="Scene name" maxLength={MODE_LIMITS.nameMax} />
             <button className="btn primary" type="submit" disabled={!naming.trim()}><Check size={18} aria-hidden="true" /> Save</button>
             <button className="btn ghost" type="button" onClick={() => setNaming(null)}>Cancel</button>
           </form>
@@ -218,16 +218,18 @@ export function ScenesPage() {
           : !home ? <div className="empty">Loading your lights…</div>
           : !hasLights && <NoLamps room={!!scope} />}
 
-        <section className="section" aria-labelledby="your-modes">
-          <div className="section-head">
-            <div>
-              <h2 className="section-title" id="your-modes">Your modes</h2>
-              <p className="section-sub">{custom.length ? 'Tap one to switch. Tap the pencil to change it.' : 'Make your own with New mode, or add an idea below.'}</p>
+        {custom.length > 0 && (
+          <section className="section" aria-labelledby="your-modes">
+            <div className="section-head">
+              <div>
+                <h2 className="section-title" id="your-modes">Your scenes</h2>
+                <p className="section-sub">Tap one to switch. Tap the pencil to change it.</p>
+              </div>
             </div>
-          </div>
-          {custom.length > 0 && <div className="scene-grid">{custom.map((s) => card(s, describeMode(s, home)))}</div>}
-          {full && <p className="section-sub">You have {MODE_LIMITS.maxModes} modes, the most Lumen keeps. Delete one to make a new one.</p>}
-        </section>
+            <div className="scene-grid">{custom.map((s) => card(s, describeMode(s, home)))}</div>
+            {full && <p className="section-sub">You have {MODE_LIMITS.maxModes} scenes, the most Lumen keeps. Delete one to make a new one.</p>}
+          </section>
+        )}
 
         {ideas.length > 0 && home && !full && (
           <section className="section" aria-labelledby="mode-ideas">
@@ -245,11 +247,12 @@ export function ScenesPage() {
                     await store.saveCustomScene(suggestionScene(idea, home, layout));
                     setAdding(null);
                   }}>
-                  <Photo of={{ kind: 'idea', id: idea.key, room: photoRoom }} light={suggestionScene(idea, home, layout).swatch}><span className="idea-plus" aria-hidden="true"><Plus size={22} /></span></Photo>
+                  <Photo of={{ kind: 'idea', id: idea.key, room: photoRoom }} light={suggestionScene(idea, home, layout).swatch} />
                   <span className="scene-card-text">
                     <span className="scene-card-name">{idea.name}</span>
-                    <span className="scene-card-meta">{adding === idea.key ? 'Adding…' : idea.about}</span>
+                    <span className="scene-card-meta">{idea.about}</span>
                   </span>
+                  <span className="idea-add" aria-hidden="true"><Plus size={18} /> {adding === idea.key ? 'Adding…' : 'Add'}</span>
                 </button>
               ))}
             </div>
@@ -286,7 +289,7 @@ export function ScenesPage() {
 
         {deleting && (
           <ConfirmDialog
-            title={`Delete the mode “${deleting.name}”?`}
+            title={`Delete the scene “${deleting.name}”?`}
             confirmLabel="Delete"
             busy={deleteBusy}
             error={deleteFailed ? 'Lumen couldn’t delete it. Check your internet and try again.' : null}

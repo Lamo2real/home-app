@@ -24,7 +24,7 @@ const clamp = (v: number, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 const smooth = (a: number, b: number, v: number) => { const t = clamp((v - a) / (b - a)); return t * t * (3 - 2 * t); };
 /** A town at night: its street lamps warm the sky a little. */
 const NIGHT = { zenith: [0.0078, 0.0072, 0.0068], horizon: [0.026, 0.022, 0.018], ground: [0.02, 0.014, 0.007], amb: [0.03, 0.024, 0.017] } as const;
-const DAY = { zenith: [9, 12, 17], horizon: [15, 17, 19], ground: [4.2, 4, 3.4], amb: [1.2, 1.18, 1.13] } as const;
+const DAY = { zenith: [9, 12, 17], horizon: [9.6, 10.8, 12], ground: [4.2, 4, 3.4], amb: [1.2, 1.18, 1.13] } as const;
 /** Below this the whole night is one light, degrees. */
 export const NIGHT_BELOW = -6;
 
@@ -62,7 +62,7 @@ export function photoSky(s: SkyIn): PhotoSky {
  */
 export function exposure(average: number, day: number, lit = 1): number {
   const a = Math.log(Math.max(1e-4, average));
-  return Math.exp((Math.log(0.2 + 0.24 * lit) - 0.54 * a) * (1 - day) + (Math.log(0.4) - a) * day);
+  return Math.exp((Math.log(0.2 + 0.24 * lit) - 0.42 * a) * (1 - day) + (Math.log(0.4) - a) * day);
 }
 /** What counts as white: lamplight after dark, daylight by day. */
 export const whiteBalance = (day: number): RGB3 => [0.66 + 0.34 * day, 1, 2.05 - 1.03 * day];

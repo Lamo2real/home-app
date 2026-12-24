@@ -4,8 +4,8 @@
  * the OpenStreetMap outline (house/auto.ts); either way seven draw calls (house/index.ts). Round it lies the ground,
  * with the photo from above when there is one, and a soft contact shadow at the walls' foot.
  *
- * `setFade` runs the fly-in: the house is cut from the top down, the roof riding down as its lid, until the home stands
- * open; then what is left goes. `setGlow` turns on the lamps in the rooms and in the street.
+ * `setFade` runs the fly-in: all from the home's floor up lifts off as one piece and fades, until the home stands open among
+ * its neighbours' rooms (house/section.ts); then what is left goes, unless it stays. `setGlow` turns on the lamps in the rooms and in the street.
  */
 import * as THREE from 'three';
 import type { Building, LayoutRoom } from '../../../shared/contract';
@@ -18,8 +18,9 @@ import { plateAlpha } from './blueprint';
 import { disposeObject } from './build';
 import { HouseModel, lampsRound } from './house';
 import { autoHouse, ROOF_LID } from './house/auto';
+import { homeMark, markNight } from './home-mark';
 import { groundMaterial } from './house/material';
-import { CUT_FLOOR, cutHeight } from './light/cut';
+import { CUT_FLOOR } from './light/cut';
 
 /** How far the contact shadow reaches from the walls, metres, and how dark it is at the wall's foot. */
 const SHADOW_REACH = 5.5;
@@ -36,6 +37,10 @@ const ROOM_LIGHT = 1.5;
 const STREET_LIGHT = 30;
 /** Where the cut ends: flush with the home's floor, metres. */
 const CUT_END = CUT_FLOOR;
+/** Between which shares of the building standing its upper piece lifts off: when the open house stays, and when it goes too. */
+const OPENS = { stays: [0.3, 0], goes: [0.62, 0.17] } as const;
+/** How far it goes up while it fades, metres. */
+const LIFT_M = 5;
 /** A window is the home's own when one of its rooms comes this near to it (an outside wall and a little). */
 const OWN_M = 1.05;
 
@@ -160,6 +165,8 @@ export class BuildingView {
   lookOut = false;
   /** The house stands up to here now, metres; far above everything while it is whole. */
   cutAt = Infinity;
+  /** The upper piece is on its way, or away: the home shows. */
+  opening = false;
   /**
    * Where the house's shadow is cut; null while the building is away. The sun's shadow must be drawn again when it
    * changes. Once the cut is down at the home its shadow is already that of the open house, so the home stands in the sun
@@ -172,11 +179,15 @@ export class BuildingView {
   private readonly tallest: number;
   private readonly plate: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
   private readonly shadow: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
+  /** The soft line round the home's floor: shown while you look at the whole building. */
+  readonly mark: ReturnType<typeof homeMark>;
   /** The yards' ground, until a real photo from above shows them. */
   private readonly yard: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial> | null = null;
   private readonly fadeMap = edgeFadeTexture();
   private readonly lid: number;
   private photos: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>[] = [];
+  /** The one of them that lies on the roof too. */
+  private roofPhoto: THREE.Texture | null = null;
   private photoReach = 0;
   private fade = 1;
   private night = 0;
@@ -195,7 +206,7 @@ export class BuildingView {
     const mine = (x: number, z: number) => shapes.some((r) => outsideBy([x, z], r) < OWN_M);
     const place = seat ?? housePlace(spec, northDeg, building.origin), seen = spec.home.seen;
     if (seen && Math.hypot(...seen) > 1e-6) this.seenFrom = [place.x[0] * seen[0] + place.y[0] * seen[1], place.x[1] * seen[0] + place.y[1] * seen[1]];
-    const house = this.house = new HouseModel(spec, place, { anisotropy, small: o.small || onPhone(), mine, was: o.was?.house });
+    const house = this.house = new HouseModel(spec, place, { anisotropy, small: o.small || onPhone(), mine, was: o.was?.house, rooms: shapes });
     if (o.onChange) house.load(o.onChange);
     this.root.add(house.root);
     for (const m of house.homeFloor) { m.userData = { kind: 'building-home' }; this.pickables.push(m); }
@@ -211,6 +222,8 @@ export class BuildingView {
     // The house's soft shadow on the ground at its foot: a strip of bands, not a picture, so it is as sharp at 300 m as
     // up close.
     this.shadow = new THREE.Mesh(contactShadowGeometry(house.rings.map((r) => [r.outline, ...r.holes]), h.ground - 0.01), new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, toneMapped: false }));
+    this.mark = homeMark([house.rings[0]!.outline, ...house.rings[0]!.holes], shapes, h.home[0], h.home[1]);
+    this.root.add(this.mark);
     this.shadow.name = 'contact-shadow';
     this.shadow.renderOrder = ORDER.shadow;
     this.root.add(this.shadow);
@@ -253,6 +266,9 @@ export class BuildingView {
     return best === Infinity ? new THREE.Vector3(mx, y, mz) : new THREE.Vector3(mx + dx * best, y, mz + dz * best);
   }
 
+  /** Over the roof above the rooms: how high the Your home button stands. */
+  overHome(): THREE.Vector3 { return new THREE.Vector3(this.home[0], this.house.tallest + 2, this.home[1]); }
+
   /** The middle of the rooms, for the camera to look from the home's own side. */
   get homeMiddle(): P2 { return this.home; }
 
@@ -268,6 +284,11 @@ export class BuildingView {
     return h.ground + (Math.min(this.cutAt, h.top) - h.ground) * rest;
   }
 
+  /** The street stands where the photos lay, and nobody sees them: they leave the graphics card, and come back by themselves when they are drawn. */
+  restPhotos() { for (const { material: { map } } of this.photos) if (map !== this.roofPhoto) map?.dispose(); }
+  /** Changes with every new set of photos. */
+  get photosNow(): object { return this.photos; }
+
   /**
    * The photo from above, pinned at the building's origin and turned by north: a wide layer and a sharp one over it
    * (any order), each fading into the sky at its edge. A real photo is also laid on the flat roof of a house worked out
@@ -281,6 +302,7 @@ export class BuildingView {
       this.root.remove(mesh);
     }
     this.photos = [];
+    this.roofPhoto = null;
     this.photoReach = 0;
     this.plate.scale.set(1, 1, 1);
     if (this.lid >= 0) this.house.setPhoto(null, this.lid);
@@ -314,7 +336,8 @@ export class BuildingView {
       // Where a point of the plan lies on the picture is a plain slope along x and along z: three points give it.
       const at = (x: number, z: number): P2 => { const [e, n] = planToEnu([x, z], northDeg, this.building.origin); return [(e - p.west) / (p.east - p.west), (n - p.south) / (p.north - p.south)]; };
       const o = at(0, 0), x = at(1, 0), z = at(0, 1);
-      this.house.setPhoto(this.photos[i]!.material.map, this.lid, [x[0] - o[0], z[0] - o[0], o[0]], [x[1] - o[1], z[1] - o[1], o[1]]);
+      this.roofPhoto = this.photos[i]!.material.map;
+      this.house.setPhoto(this.roofPhoto, this.lid, [x[0] - o[0], z[0] - o[0], o[0]], [x[1] - o[1], z[1] - o[1], o[1]]);
       break;
     }
     // The plain ground reaches past the widest photo, so its faded rim lies on ground, not on nothing.
@@ -323,22 +346,26 @@ export class BuildingView {
     this.setFade(this.fade);
   }
 
+  /** The home is inside a solid house, so nothing of it is drawn. Not when it lies open, nor while you walk in it (`lookOut`). */
+  get hidesHome(): boolean { return this.fade > 0.001 && !this.opening; }
+
   /** Whether the flat roof shows the photo from above now (tests). */
   get roofShowsPhoto(): boolean { return this.house.uniforms.hsPhotoU.value.w > 0; }
 
   /**
-   * 1: the whole building; 0: the home stands free (or, with `stays`, on the open house). On the way the house is cut off
-   * from the top down (lib/flight.ts fadeParts): its roof rides down as a lid that turns into the bare cut as it nears
-   * the home.
+   * 1: the whole building; 0: the home stands free (or, with `stays`, on the open house). On the way
+   * the roof stays on at first; then all from the home's floor up goes up and away as one piece, so nothing is ever cut through.
    */
   setFade(s: number) {
     this.fade = s;
-    const h = this.house.heights, ceiling = h.home[1], out = this.stays && this.lookOut, whole = out || s >= 0.999, p = fadeParts(s);
+    const out = this.stays && this.lookOut, whole = out || s >= 0.999, p = fadeParts(s);
+    // The roof stays on until the camera is near; then all over the home's floor goes up and away as one piece.
+    const [from, to] = this.stays ? OPENS.stays : OPENS.goes, gone = clamp01((from - s) / (from - to));
     this.cutAt = whole ? Infinity
-      : this.stays ? cutHeight(s, this.tallest)
-      : CUT_END + (ceiling - CUT_END) * p.home + (this.tallest + 0.06 - ceiling) * p.above;
-    const cast = this.cutAt > ceiling + 0.25 ? this.cutAt : CUT_END;
-    this.house.setCut(Math.min(1e6, this.cutAt), whole ? 0 : 1 - smooth(ceiling + 0.4, ceiling + 4, this.cutAt), Math.min(1e6, cast));
+      : CUT_END + (this.tallest + 0.06 - CUT_END) * (1 - smooth(0.15, 1, gone));
+    const lift = whole ? 0 : LIFT_M * gone * gone * (3 - 2 * gone), k = whole ? 1 : 1 - smooth(0.12, 1, gone);
+    this.opening = !whole && gone > 0;
+    this.house.setOpen(k, lift, CUT_END);
     this.house.setLookOut(out);
     const rest = this.stays ? 1 : p.rest;
     this.house.setOpacity(rest);
@@ -347,7 +374,7 @@ export class BuildingView {
     this.plate.material.opacity = this.stays ? 1 : p.plate;
     if (this.yard) this.yard.material.opacity = rest;
     this.root.visible = this.stays || s > 0.001;
-    this.shadowCut = this.root.visible ? cast : null;
+    this.shadowCut = !this.root.visible ? null : this.opening ? CUT_END : Infinity;
   }
 
   /**
@@ -359,6 +386,7 @@ export class BuildingView {
     this.bright = { room, street };
     const k = clamp01(g / 0.9);
     this.house.setNight(k, room, street * smooth(0.5, 0.85, k));
+    markNight(this.mark, k);
   }
 
   /** Where the street lamps' heads are (plan x, height, plan z); none: eight along the pavement round the house. */

@@ -1,5 +1,5 @@
 // The 3D street round the home (docs/STREET.md): it stands round the building and outside the windows while you walk, never
-// in the tour; the sample home asks nobody for it, a home from the map asks the map once. Here the processor draws it, so
+// in the tour; the sample home asks nobody for it, a home from the map asks the map once, and only after the button in Settings. Here the processor draws it, so
 // every test draws as few pictures as it can: Reduce Motion cuts the flights. Made-up places only.
 
 import { readFileSync } from 'node:fs';
@@ -51,9 +51,9 @@ test('the sample home stands in a made-up street: round the building and outside
   const s = await street(page);
   expect(s.triangles).toBeGreaterThan(20_000);
   expect(s.triangles).toBeLessThanOrEqual(phone ? 200_000 : 600_000);
-  // The phone's own small set, or the computer's; all from Lumen itself.
+  // The phone's own small set, or the computer's (whose bumps come from the small set too); all from Lumen itself.
   expect(files.some((f) => f.includes(phone ? '/lo/' : '/hi/'))).toBe(true);
-  expect(files.filter((f) => f.includes(phone ? '/hi/' : '/lo/'))).toEqual([]);
+  expect(files.filter((f) => f.includes(phone ? '/hi/' : '/lo/') && !(!phone && f.endsWith('-n.webp')))).toEqual([]);
   expect(elsewhere).toEqual([]);
   // Standing still draws nothing.
   const still = await page.evaluate(() => window.__lumen!.frames());
@@ -78,7 +78,7 @@ test('the street stands round the open home, and you see it out of your windows 
   await page.screenshot({ path: `${SHOTS}/street-window-${info.project.name}.png` });
 });
 
-test('a home from the map: the map is asked once, thanked, and not asked again on the next visit', async ({ page }, info) => {
+test('a home from the map: the map is asked only after a press in Settings, once, thanked, and not again on the next visit', async ({ page }, info) => {
   const asked: string[] = [], layout: HomeLayout = { ...structuredClone(SAMPLE), placeholder: false, version: 3, site: FAKE_SITE, building: { footprint: FOOTPRINT, origin: [0, 0], levels: 5, floor: 2, levelHeight: 3, roof: 'flat', osmId: 'way/101' } as Building };
   await signedIn(page);
   await page.route('**/api/home', (r) => r.fulfill({ json: homeFor(layout) }));
@@ -91,6 +91,18 @@ test('a home from the map: the map is asked once, thanked, and not asked again o
   await page.route('https://server.arcgisonline.com/**', (r) => (r.request().url().includes('/identify') ? r.fulfill({ json: { results: [] }, headers: open }) : r.fulfill({ body: TILE, contentType: 'image/png', headers: open })));
   await withStreet(page, 'building');
   await page.goto('/');
+  await page.waitForFunction(() => (window.__lumen?.frames() ?? 0) > 0 && window.__lumenStore?.get().placeStatus !== 'loading');
+  await settled(page, 1500, 120_000);
+  expect(asked, 'nothing goes out by itself').toHaveLength(0);
+  await page.goto('/settings/building');
+  const card = page.getByTestId('street-around'), find = card.getByRole('button', { name: 'Find the street around my home' });
+  await expect(card).toContainText('your home’s place on the map is sent to OpenStreetMap’s free map server');
+  expect((await find.boundingBox())!.height).toBeGreaterThanOrEqual(47.5);
+  expect(asked).toHaveLength(0);
+  await card.screenshot({ path: `${SHOTS}/street-ask-${info.project.name}.png`, animations: 'disabled' });
+  await find.click();
+  await expect(card.getByRole('status')).toContainText('Lumen has your street.');
+  await card.getByRole('button', { name: 'See it' }).click();
   await stands(page);
   expect(asked).toHaveLength(1);
   expect(asked[0]).toContain('around:260,46.50000,8.25000');
@@ -100,4 +112,10 @@ test('a home from the map: the map is asked once, thanked, and not asked again o
   await page.reload();
   await stands(page);
   expect(asked, 'the street is kept on this device').toHaveLength(1);
+
+  // The yes can be taken back: the street goes, and the button is there again.
+  await page.goto('/settings/building');
+  await card.getByRole('button', { name: 'Forget the street' }).click();
+  await expect(find).toBeVisible();
+  expect(asked).toHaveLength(1);
 });

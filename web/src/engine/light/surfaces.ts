@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import type { GroundPhoto } from '../../lib/aerial';
 import type { BuildingView } from '../building';
-import { lampsRound } from '../house';
+import { lampPower, lampsRound } from '../house';
 import { plainGround } from '../house/material';
 import { clamp01 } from './ease';
 import { registerMaterial } from './materials';
@@ -32,7 +32,7 @@ const inWorld = (vertex: string) => vertex
 const OPENS_M = 0.5;
 /** A lit room behind the glass, and a street lamp, as the picture shows them whatever its exposure is. */
 const ROOM_LIGHT = 1.9;
-const STREET_LAMP = 13;
+const STREET_LAMP = 11;
 
 /** The ground past the photo: what the photo shows at its rim goes on, evens out, and gets a grain of its own. */
 type FarUniforms = { faMap: { value: THREE.Texture | null }; faBox: { value: THREE.Vector4 }; faTurn: { value: THREE.Vector2 }; faMean: { value: THREE.Color }; faLawn: { value: number } };
@@ -213,7 +213,7 @@ export class Surfaces {
     const near = [...(at ?? [])].sort((p, q) => Math.hypot(p[0] - c.x, p[2] - c.z) - Math.hypot(q[0] - c.x, q[2] - c.z)).slice(0, MAX_STREET_LAMPS);
     for (let i = 0; i < MAX_STREET_LAMPS; i++) {
       const p = near[i];
-      put('ltStreet', p?.[0] ?? 0, p?.[1] ?? 0, p?.[2] ?? 0, p ? street * STREET_LAMP : 0, i);
+      put('ltStreet', p?.[0] ?? 0, p?.[1] ?? 0, p?.[2] ?? 0, p ? street * STREET_LAMP * lampPower(p[1] - (b?.min.y ?? 0)) : 0, i);
     }
     put('ltStreetTint', 1, 0.72, 0.44, near.length && street > 0 ? 1 : 0);
     // The house adds its lamps up itself: with what the lit street sends back up its walls.

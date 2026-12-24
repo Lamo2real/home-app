@@ -16,7 +16,7 @@ vi.mock('../src/engine/street/index', () => ({
     if (!(await rest())) return null;
     if (fails) throw new Error('no');
     const s = { o, group: new THREE.Group(), dome: new THREE.Mesh(), gone: false, skies: [o.sky], shown: [], reach: 1700, triangles: () => 5, load: async () => {}, setQuality() {} } as unknown as Made;
-    s.setSky = (k) => { s.skies.push(k); }; s.setPhotos = (p) => { s.shown.push(p); }; s.dispose = () => { s.gone = true; };
+    s.setSky = (k) => { s.skies.push(k); }; s.setPhotos = (p) => { s.shown.push(p); }; s.clearView = () => {}; s.dispose = () => { s.gone = true; };
     made.push(s);
     return s;
   },

@@ -34,11 +34,13 @@ async function openDemo(page: Page) {
   await settled(page);
 }
 
-/** A tap on the 3D view itself where the Your home button sits (the buttons are let through). */
+/** A tap on the 3D view itself, on the home's floor: where the Your home button's stem ends (the buttons are let through). */
 async function tapHomeOnCanvas(page: Page, phone: boolean) {
-  const box = (await page.getByRole('button', { name: 'Your home', exact: true }).boundingBox())!;
+  const button = page.getByRole('button', { name: 'Your home', exact: true }), box = (await button.boundingBox())!;
+  const stem = await button.evaluate((e) => parseFloat(e.style.getPropertyValue('--lead')));
+  expect(stem).toBeGreaterThan(box.height / 2); // it stands over the roof, not on the wall
   await page.addStyleTag({ content: '.overlay, .overlay * { pointer-events: none !important; }' });
-  const x = box.x + box.width / 2, y = box.y + box.height / 2;
+  const x = box.x + box.width / 2, y = box.y + box.height / 2 + stem;
   if (phone) await page.touchscreen.tap(x, y); else await page.mouse.click(x, y);
 }
 

@@ -11,6 +11,8 @@ export const MAX_ROOMS = 12;
 /** Lamps that light by themselves (engine/index.ts maxLights), and street lamps. */
 export const MAX_POINTS = 16;
 export const MAX_STREET_LAMPS = 12;
+/** Windows that light the rooms you see while you walk. */
+export const MAX_WINDOWS = 8;
 
 const vec = () => ({ value: new Float32Array(4) });
 const vecs = (n: number) => ({ value: new Float32Array(4 * n) });
@@ -29,12 +31,20 @@ export const lt = {
   ltOut: vec(),
   /** The picture's white balance, rgb. */
   ltWb: vec(),
+  /** On a sunny day: how much more of the sky's light, rgb, the shade outside gets than the sky alone gives (0: none); w: the warm light the pavement throws up a wall. */
+  ltFill: vec(),
   /** The sky's strength and tint inside the open home, rgb; w: how high the ground outside is. */
   ltSkyIn: vec(),
   /** Only while the still view is made: what its curve multiplies light by (rgb), and that it is on (w). For finished pictures. */
   ltBack: vec(),
   /** The home: its lowest and highest point, 1 when its rooms have their light, and how shut it is (0 seen from above, 1 inside). */
   ltHome: vec(),
+  /** Standing in a room: x: how much of the sun's own light its patches show; y: daylight behind the curtains, 0 .. 1. */
+  ltInside: vec(),
+  /** While you walk: the light of a square metre of window, rgb, and how many there are; each one's middle and size, m²; the way it looks into the room (x, z) and its space, counted from 1. */
+  ltDay: vec(),
+  ltWindow: vecs(MAX_WINDOWS),
+  ltWindowTo: vecs(MAX_WINDOWS),
   /** The home on the plan: min x, min z, max x, max z. */
   ltPlan: vec(),
   /** Per space: its box (min x, min z, max x, max z), the light that comes round and how large it is, the middle of its light and how one-sided it is. */

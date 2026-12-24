@@ -35,7 +35,8 @@ The engine's part is `setStreet(spec | null)`, `setWeather({ ground, season })` 
    app has the building: most corners must match, or size and place must be alike. It may have been measured from
    another point than the home's pin; then the whole street is moved.
 2. **The sample home:** its made-up street. It never asks the internet.
-3. **A building found on the map** (Settings, Your building): what OpenStreetMap knows around it.
+3. **A building found on the map** (Settings, Your building): what OpenStreetMap knows around it, but only after the
+   owner pressed **Find the street around my home** there. Until then the building stands on its own ground.
 4. **Anything else:** no street. A building drawn by hand is no reason to ask a map about somebody's home.
 
 ## From the map
@@ -43,6 +44,10 @@ The engine's part is `setStreet(spec | null)`, `setWeather({ ground, season })` 
 `lib/street-osm.ts`. One question to the same Overpass server that finds the building's outline: houses, streets,
 parks, trees, lamps, crossings, benches within 260 m, and only houses up to 700 m for the skyline.
 
+- **When:** never by itself. Settings, Your building has the button **Find the street around my home**, with one line
+  that says what is sent and to whom. It shows for a building from the map when no place pack brings a street. The yes is
+  kept on this device (`lumen.streetYes`, `lib/street-yes.ts`) for that one building; another building is asked about
+  anew, and **Forget the street** takes the yes and the kept street away. Somebody else signing in clears both.
 - **What goes out:** the home's place to five decimals, as the building search already sends it. No cookies, no name.
 - **What is kept:** shapes and kinds. Names, addresses and house numbers are never read into the street.
 - **How often:** once. The street is kept on this device (IndexedDB `lumen-street`) for 90 days and is forgotten when
@@ -100,13 +105,18 @@ is flat.
 `light.ts`, `maps.ts`. The street uses the engine's sun and sky, so it always fits the home's own light. Everything
 else comes from flat maps seen from above, worked out in the browser:
 
-- **The sun's shade** is swept over a map of heights, again only when the sun has moved by about half a degree.
+- **The sun's shade** is swept over a map of heights, again only when the sun has moved by about half a degree. The map
+  knows how far each house's edge reaches into its cells, so a shadow's edge is a straight line, never a staircase.
+  Houses are two cells smaller in it, or a wall slantwise to the map throws a row of scallops along its foot.
 - **How much sky** each place sees, worked out once: narrow streets and courtyards are darker.
 - **The street lamps** are one picture of light, worked out once, with houses in the way. From dusk it fades in. No
   real light is added, however many lamps there are. Each lamp has a pool of its own, and half way to the next one is dim.
-- **Night** is dark over the roofs and lit below: a yard or a lane also gets a little warm light from the windows round it.
+  Shop windows, and the home's own building, light the pavement right before them.
+- **Night** is dark over the roofs and lit below: a yard or a lane also gets a little light from the windows round it. What no lamp
+  reaches has only cool moonlight.
 - **Lit windows** glow from dusk on, about a third of them, each a room with its own lamp behind the glass.
-- **Haze** goes in before the tone curve, so far houses sink into the sky's own colour.
+- **Haze** goes in before the tone curve, so far houses sink into the sky's own colour. In the home's scene it is thin (`AIR`
+  in `in-home.ts`).
 
 `setSky` takes the engine's sky. A scene with a real sky behind it passes its colours (`haze`, `zenith`), its
 exposure, and `air: 0` when it draws its own haze.
@@ -119,7 +129,7 @@ exposure, and `air: 0` when it draws its own haze.
 ## The ground
 
 `ground.ts`. The carriageway, a pavement 12 cm above it and a granite kerb between them, with painted lines, drains and
-covers. Where the road ends is a map of distances, so its edge stays a clean curve up close.
+covers. Wheels wear it pale, old trenches lie darker in it, and short dashes mark where cars park. Where the road ends is a map of distances, so its edge stays a clean curve up close.
 
 Tiling pictures cover the ground near you. **A photo from above** takes over between 26 and 70 m over the street, when
 there is one: at street height a photo's painted cars and shadows would look wrong. A street without its own photo uses
@@ -144,6 +154,19 @@ drawn on a flat pane; where they are finer than a pixel, every third column of p
 Shops have wide panes on the ground floor, a name board, and some an awning. Three panes make one shop, and each shop has a
 trade: clothes, books, flowers, bread, or an office with a frosted band. What stands in the window and the shelves
 behind it are worked out for every pixel too.
+
+**A face of its own.** By its own number each older house gets bands between the floors, corner stones or pilasters, a
+frieze, little gables over the best floor's windows, a ground floor of another colour, wider windows in the middle or
+slimmer ones at the ends, and more or less dirt. Newer ones get coloured panels and slab edges. All of it is worked out
+for every pixel. Some fronts also have bays that stand out, over which the wall's own windows simply go on. Roofs near
+the home carry panes, pipes, boxes, aerials, rails and walks (`roofKit`), and show welds, patches and moss.
+
+## Seen from outside
+
+`clear.ts`. In the building view a house that hides more than a tenth of the near walls of the home's own house goes, and
+comes back when it hides less than a twentieth. It fades in a quarter of a second as a fine grain; with Reduce Motion it
+is simply gone. Its plot of ground stays. While you fly in, walk or look out of a window every house stands. The lamps'
+wires fade out when you look down on them, and beyond 80 m.
 
 ## Trees, cars and small things
 

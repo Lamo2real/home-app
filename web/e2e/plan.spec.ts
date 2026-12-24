@@ -31,7 +31,7 @@ test('the Plan tab sits between Rooms and Scenes and shows the sample home', asy
   expect(names.map((n) => n.trim())).toEqual(['Home', 'Rooms', 'Plan', 'Scenes', 'Settings']);
   await expect(nav.getByRole('button', { name: 'Plan' })).toHaveAttribute('aria-current', 'page');
   await expect(page.locator('.pl-hit[data-hit="wall"]')).toHaveCount(11);
-  await expect(page.locator('[data-wall-label="0"]')).toHaveText('1040');
+  await expect(page.locator('[data-wall-label="0"]')).toHaveText('10.4 m');
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(overflow).toBeLessThanOrEqual(0);
   expect(errors).toEqual([]);
@@ -50,25 +50,25 @@ test('draw a wall and type its exact length', async ({ page }) => {
   await expect(length).toBeVisible();
   await length.fill('347');
   await length.press('Enter');
-  await expect(page.locator('[data-wall-label="0"]')).toHaveText('347');
+  await expect(page.locator('[data-wall-label="0"]')).toHaveText('3.47 m');
   const w = (await layout(page)).walls[0]!;
   expect(Math.round(Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]) * 1e6) / 1e6).toBe(3.47);
 
   // Metres are understood and turned into centimetres; only text that is no number is refused.
   await length.fill('3.5m');
   await length.press('Enter');
-  await expect(page.locator('[data-wall-label="0"]')).toHaveText('350');
+  await expect(page.locator('[data-wall-label="0"]')).toHaveText('3.5 m');
   await expect(page.getByText('That is 350 cm.')).toBeVisible();
   await length.fill('long');
   await length.press('Enter');
   await expect(page.getByText('Type a number of centimetres, like 81.')).toBeVisible();
-  await expect(page.locator('[data-wall-label="0"]')).toHaveText('350');
+  await expect(page.locator('[data-wall-label="0"]')).toHaveText('3.5 m');
 
   // Arrow keys step a centimetre (Shift: ten).
   await length.fill('347');
   await length.press('ArrowUp');
   await length.press('Shift+ArrowUp');
-  await expect(page.locator('[data-wall-label="0"]')).toHaveText('358');
+  await expect(page.locator('[data-wall-label="0"]')).toHaveText('3.58 m');
 });
 
 test('add a room by dragging a rectangle and name it', async ({ page }) => {
@@ -403,7 +403,7 @@ test('a door is made wider by dragging its square end; − and + change it 1 cm 
   const after = (await layout(page)).walls[4]!.openings![0]!;
   expect(after.width).toBeGreaterThan(before.width);
   expect(after.at - after.width / 2).toBeCloseTo(startEdge, 6); // the other end stayed put
-  await expect(page.locator('.pl-tag', { hasText: `${Math.round(after.width * 100)} wide` })).toBeVisible();
+  await expect(page.locator('.pl-tag', { hasText: after.width < 1 ? `${Math.round(after.width * 100)} cm wide` : `${Math.round(after.width * 100) / 100} m wide` })).toBeVisible();
 
   const width = page.getByLabel('Width', { exact: true });
   const shown = Number(await width.inputValue());

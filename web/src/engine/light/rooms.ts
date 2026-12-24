@@ -19,6 +19,8 @@ export type RoomShape = Space & {
   doors: { to: number; area: number; at: [number, number] }[];
   /** Windows in outside walls; `normal` points into the room, `deep` is half the wall. */
   windows: RoomWindow[];
+  /** A bathroom: white tiles send most of the light back, again and again. */
+  tiled: boolean;
 };
 /** The home's spaces with all this needs of them, and what is where. */
 export type Rooms = { list: RoomShape[]; at: Home['at']; home: Home };
@@ -29,10 +31,18 @@ export type RoomLamp = { source: THREE.Vector3; light: THREE.PointLight | THREE.
 /** How high rooms are taken to be, metres. */
 const HIGH = 2.6;
 
+/** Standing in a room its windows are what lights it: how much of what a wall outside gets they give, most by day. */
+const WINDOW_KEY = { night: 1.08, day: 3.6 } as const;
+export const windowKey = (day: number) => WINDOW_KEY.night + (WINDOW_KEY.day - WINDOW_KEY.night) * day;
+
+/** The colour of that light. At night the eye is set for warm lamps (`wb`): most of that is taken out again, or moonlight on a desk is a bright blue spot. */
+export const windowLight = (sky: Readonly<Rgb>, wb: ArrayLike<number>, day: number): Rgb =>
+  sky.map((v, i) => v * Math.pow(Math.max(0.05, wb[i] || 1), -0.8 * (1 - day))) as Rgb;
+
 /** The spaces with their windows and doorways, from the layout. */
 export function roomShapes(layout: HomeLayout): Rooms {
   const home = planHome(layout), at = home.at;
-  const list: RoomShape[] = home.spaces.map((s) => ({ ...s, area: Math.max(4, 2 * s.floor + s.round * HIGH), windows: [], doors: [] }));
+  const list: RoomShape[] = home.spaces.map((s) => ({ ...s, area: Math.max(4, 2 * s.floor + s.round * HIGH), windows: [], doors: [], tiled: s.ids.every((id) => layout.rooms.some((r) => r.id === id && r.archetype === 'bathroom')) }));
   for (const wall of layout.walls) {
     const [ax, az] = wall.a, [bx, bz] = wall.b;
     const len = Math.hypot(bx - ax, bz - az);
@@ -67,6 +77,10 @@ export function roomShapes(layout: HomeLayout): Rooms {
 
 /** How much of the light the room's surfaces send back, over what they keep: grey walls 1, white ones 1.5. */
 const ROUND = 1.35;
+/** That much more in a room of white tiles. */
+const TILED = 2.2;
+/** How much of the sun's patch on a floor comes back up. */
+const PATCH = 0.45;
 /** How one-sided the light that comes round is: it leans to where the lamp or the window is. */
 export const LEAN = 0.6;
 
@@ -81,7 +95,7 @@ export type RoomsLight = {
  * Works the rooms' light out and writes it for the shaders. `sky`: the light on a wall outside, which comes in by the
  * windows; `open`: what falls in from above while the home is seen without its ceilings (black when it is shut).
  */
-export function lightRooms({ list: rooms, at: roomOf }: Rooms, lamps: Iterable<RoomLamp>, points: readonly THREE.PointLight[], sky: THREE.Color, open: THREE.Color): RoomsLight {
+export function lightRooms({ list: rooms, at: roomOf }: Rooms, lamps: Iterable<RoomLamp>, points: readonly THREE.PointLight[], sky: THREE.Color, open: THREE.Color, sun?: { to: THREE.Vector3; light: THREE.Color }): RoomsLight {
   const light: Rgb[] = rooms.map(() => [0, 0, 0]);
   /** The same with every lamp in its own colour: what the eye gets used to. */
   const own: Rgb[] = rooms.map(() => [0, 0, 0]);
@@ -102,7 +116,13 @@ export function lightRooms({ list: rooms, at: roomOf }: Rooms, lamps: Iterable<R
     add(i, [l.color.r * k, l.color.g * k, l.color.b * k], source.x, source.y, source.z, [t.r * k, t.g * k, t.b * k]);
   }
   rooms.forEach((r, i) => {
-    for (const w of r.windows) { const a = w.w * w.h * 1.15; add(i, [sky.r * a, sky.g * a, sky.b * a], w.at.x, w.at.y, w.at.z); }
+    for (const w of r.windows) { const a = w.w * w.h * 1.15; add(i, [sky.r * a, sky.g * a, sky.b * a], w.at.x, w.at.y, w.at.z);
+      // The sun's patch lights the room from where it falls: on the floor, or on the wall across.
+      const q = sun ? -w.normal.dot(sun.to) * w.w * w.h * PATCH : 0;
+      if (!sun || !(q > 0)) continue;
+      const far = Math.min(w.at.y / Math.max(0.05, sun.to.y), 3), x = Math.min(r.box[2], Math.max(r.box[0], w.at.x - sun.to.x * far)), z = Math.min(r.box[3], Math.max(r.box[1], w.at.z - sun.to.z * far));
+      add(i, [sun.light.r * q, sun.light.g * q, sun.light.b * q], x, Math.max(0.1, w.at.y - sun.to.y * far), z);
+    }
   });
   // What goes round in one room comes through its doorways into the next, twice over (a hall between two rooms).
   for (let turn = 0; turn < 2; turn++) {
@@ -119,7 +139,7 @@ export function lightRooms({ list: rooms, at: roomOf }: Rooms, lamps: Iterable<R
     const f = light[i]!, m = from[i]!;
     const top = r.floor * 0.55;
     // Without its ceiling less of a lamp's light comes back. The walls are a little warm: what comes round is too.
-    const k = ((shut ? 1 : 0.72) * ROUND) / r.area;
+    const k = ((shut ? 1 : 0.72) * ROUND * (r.tiled ? TILED : 1)) / r.area;
     const c: Rgb = [(f[0] + open.r * top) * k * 1.04, (f[1] + open.g * top) * k, (f[2] + open.b * top) * k * 0.93];
     round.push(c);
     put('ltRoomBox', r.box[0], r.box[1], r.box[2], r.box[3], i);

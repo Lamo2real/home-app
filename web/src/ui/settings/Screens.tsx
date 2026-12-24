@@ -452,7 +452,7 @@ export function HelpScreen() {
     },
     {
       q: '7. Try a scene', Icon: Lightbulb,
-      a: 'Open Scenes and tap one. All the lamps change together. You can make your own modes there too.',
+      a: 'Open Scenes and tap one. All the lamps change together. You can make your own scenes there too.',
       button: { label: 'Open Scenes', go: () => navigate('/scenes') },
     },
     {

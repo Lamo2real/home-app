@@ -29,6 +29,8 @@ export class Pace {
   private last = 0;
   private was = 0;
   private settled = false;
+  /** The picture stands still and has every point the screen has, however slow the device: only what moves is drawn with fewer. */
+  private sharp = false;
 
   constructor(private readonly to: (level: PaceLevel) => void, public level = 0) {}
 
@@ -61,6 +63,16 @@ export class Pace {
     this.last = 0;
     // Too few to tell: a short move does not add up with the next one.
     if (this.times.length < 6) this.times = [];
+  }
+
+  /** The picture's points now, against what the screen has. */
+  get points() { return this.sharp ? 1 : PACE[this.level]!.points; }
+
+  /** It moves (false) or came to rest (true). True when its number of points changed with that: it is drawn in its new size. */
+  still(on: boolean): boolean {
+    const was = this.points;
+    this.sharp = on;
+    return this.points !== was;
   }
 
   /** From now on it stays at this level, whatever comes. */

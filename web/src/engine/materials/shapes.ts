@@ -208,9 +208,12 @@ export class Kit {
       use(mat);
       const mixed = list.some((g) => !g.index) && list.some((g) => g.index);
       const same = mixed ? list.map((g) => (g.index ? g.toNonIndexed() : g)) : list;
+      const sizes = new Map(same.map((g) => [g, g.index?.count ?? g.getAttribute('position').count]));
       const geo = same.length === 1 ? same[0]! : mergeGeometries(same)!;
       if (same.length > 1 || mixed) for (const g of new Set([...list, ...same])) if (g !== geo) g.dispose();
       const m = new THREE.Mesh(geo, mat);
+      // Where each part begins, for a wall that is cut while you walk (walk-open.ts `cutPiece`).
+      if (same.length > 1) { let at = 0; geo.userData = { ...geo.userData, parts: same.map((g) => { const was = at; at += sizes.get(g)!; return was; }) }; }
       m.castShadow = kind === M.trim ? plain.some((q) => !this.quiet.has(q)) : !this.quiet.has(mat);
       m.receiveShadow = true;
       into.add(m);
