@@ -13,9 +13,13 @@ test.beforeEach(async ({ page }) => {
 const LONG = process.env.CI ? 150_000 : 60_000;
 
 const shown = (page: Page) => page.locator('.page .photo').evaluateAll((els) => els.map((e) => { const i = e.querySelector<HTMLImageElement>('img:last-of-type'); return i?.complete && i.naturalWidth ? { src: i.src, w: i.naturalWidth, h: i.naturalHeight } : null; }));
-/** Waits until every card on the screen has its picture. */
+/** Waits until every card on the screen has its picture, for as long as new ones keep coming: a slow machine needs half a minute for a room. */
 async function all(page: Page) {
-  await expect.poll(async () => (await shown(page)).filter((p) => !p).length, { timeout: LONG, intervals: [400] }).toBe(0);
+  const missing = async () => (await shown(page)).filter((p) => !p).length;
+  for (let left = Infinity; left > 0; left = await missing()) {
+    const was = left;
+    await expect.poll(missing, { timeout: LONG, intervals: [400] }).toBeLessThan(was);
+  }
   return (await shown(page)).map((p) => p!);
 }
 /** The average colour and how much there is to see (the spread of brightness) of the first card's picture. */
@@ -33,7 +37,7 @@ const look = (page: Page, sel: string) => page.locator(sel).first().evaluate(asy
 });
 
 test('Scenes: every card shows the home in that light, taken here, and then nothing is drawn', async ({ page }, info) => {
-  test.setTimeout(LONG * 2);
+  test.setTimeout(LONG * 3);
   const errors = watchErrors(page), sent: string[] = [];
   page.on('request', (r) => { if (r.method() !== 'GET' && !r.url().startsWith('blob:')) sent.push(r.url()); });
   await page.goto('/scenes?demo=1');

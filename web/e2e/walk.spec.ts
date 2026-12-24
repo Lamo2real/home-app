@@ -757,7 +757,7 @@ test('a browser that never answers the lock (neither grants nor refuses it) fall
   await page.evaluate(() => window.__lumenStore!.setFocusRoom('living'));
   await page.getByRole('button', { name: 'Walk around Living room' }).click();
   expect(await page.evaluate(() => (window as unknown as { __asked: number }).__asked)).toBe(1);
-  await expect.poll(() => page.evaluate(() => window.__lumen!.house!.walkMouse.supported), { timeout: 5000 }).toBe(false);
+  await expect.poll(() => page.evaluate(() => window.__lumen!.house!.walkMouse.supported)).toBe(false);
   expect(await page.evaluate(() => window.__lumen!.house!.walkMouse.asking)).toBe(false);
   await expect(page.locator('.walk-free')).toHaveCount(0);
   await hoverTurns(page);

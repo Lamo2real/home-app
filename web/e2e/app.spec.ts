@@ -43,7 +43,9 @@ test.beforeEach(async ({ page }) => {
 
 test('boots the demo home with no errors and no horizontal scroll', async ({ page }, info) => {
   // The first page has all its files: the reload would cut off those still on their way, and they would count as failed.
+  // Those it fetches while it is idle (the figure that walks) come after the last picture.
   await page.waitForFunction(() => !window.__lumen!.house!.drawing, undefined, { timeout: 60_000 });
+  await page.waitForLoadState('networkidle');
   const errors = watchErrors(page, { failedRequests: true });
   await page.reload();
   await expect(page.getByRole('navigation', { name: 'Scenes' })).toBeVisible();
@@ -248,6 +250,8 @@ test('the model redraws after the GPU context is lost and restored', async ({ pa
 test('the canvas follows the screen pixel density when the window changes screens', async ({ page }) => {
   // Browsers can't move a test window between screens, so stand in for it: record the
   // resolution media queries the engine watches, then change devicePixelRatio and fire them.
+  // A small window: a big one at twice its points takes a machine without a graphics card over ten seconds.
+  await page.setViewportSize({ width: 1024, height: 700 });
   await page.addInitScript(() => {
     // Keep the engine on its high-quality pixel cap whatever the test machine's core count.
     Object.defineProperty(navigator, 'hardwareConcurrency', { value: 8, configurable: true });

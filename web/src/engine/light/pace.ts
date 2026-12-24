@@ -24,13 +24,20 @@ export const PACE: readonly PaceLevel[] = [
   { points: 1, shadow: 1, still: 1 }, { points: 0.75, shadow: 1, still: 0.75 }, { points: 0.62, shadow: 0.5, still: 0.5 }, { points: 0.5, shadow: 0.5, still: 0.375 },
 ];
 
+/** The most points a picture has without a graphics card: a big screen's three million took four seconds and more. */
+export const SOFT_POINTS = 1e6;
+/** And while something moves there: a rough picture that follows you beats a fine one that is late. */
+export const SOFT_MOVING = 3.5e5;
+/** Points for each CSS px without a graphics card, on a canvas of `area` CSS px. */
+export const softRatio = (ratio: number, area: number, moving: boolean) => Math.min(ratio, Math.sqrt((moving ? SOFT_MOVING : SOFT_POINTS) / area));
+
 export class Pace {
   private times: number[] = [];
   private last = 0;
   private was = 0;
   private settled = false;
   /** The picture stands still and has every point the screen has, however slow the device: only what moves is drawn with fewer. */
-  private sharp = false;
+  sharp = false;
 
   constructor(private readonly to: (level: PaceLevel) => void, public level = 0) {}
 

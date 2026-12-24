@@ -20,7 +20,7 @@ import { smoothstep } from './ease';
 import { clearGlass, glassThings, reflect, reflectYou, type Thing } from './glass';
 import { adaptTo, balance, EXPOSURE, lampLight, liveMood, lum, whiteOf, moodStep, MOODS, PRESET_SUN, type Mood, type Rgb } from './moods';
 import { drawPlain, noCard } from './no-card';
-import { Pace, PACE, type PaceLevel } from './pace';
+import { Pace, PACE, softRatio, type PaceLevel } from './pace';
 import { LEAN, lightRooms, NO_ROOMS, roomShapes, sunInto, sunShare, windowKey, windowLight, type Rooms, type RoomsLight } from './rooms';
 import { installLight, installPlain } from './shaders';
 import { joinEngine, lt, MAX_ROOMS, MAX_WINDOWS, put, sky as state, skyChanged } from './shared';
@@ -28,9 +28,6 @@ import { SkyView } from './sky';
 import { StillView, type Place } from './still';
 import { Surfaces } from './surfaces';
 import { Warmer } from './warm';
-
-/** The most points a picture has without a graphics card: a big screen's three million took four seconds and more. */
-const SOFT_POINTS = 1e6;
 
 export type LightHost = {
   renderer: THREE.WebGLRenderer; scene: THREE.Scene; camera: THREE.PerspectiveCamera;
@@ -216,10 +213,11 @@ export class HomeLight {
   }
 
   /** The picture's points and the shadow map's side for how fast this device is. The tour keeps all of them. */
-  /** `area`: the canvas's, in CSS px. A processor alone never draws more than SOFT_POINTS (unless a test fixed the step). */
+  /** `area`: the canvas's, in CSS px. A processor alone draws fewer still, and fewest on the move (softRatio; unless a test fixed the step). */
   pixelRatio(full: number, area = 0) {
-    const pr = this.aside ? full : Math.max(Math.min(full, 1), full * this.pace.points);
-    return this.software && area && this.pace.level === PACE.length - 1 ? Math.min(pr, Math.sqrt(SOFT_POINTS / area)) : pr;
+    const soft = this.software && area > 0 && this.pace.level === PACE.length - 1;
+    const pr = this.aside ? full : Math.max(Math.min(full, 1), full * (soft ? this.level.points : this.pace.points));
+    return soft ? softRatio(pr, area, !this.aside && !this.pace.sharp) : pr;
   }
   shadowSize(full: number) { return this.aside ? full : full * this.level.shadow; }
 
