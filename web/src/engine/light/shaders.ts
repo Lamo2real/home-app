@@ -99,14 +99,15 @@ void ltPlace(vec3 viewPos, vec3 viewNormal) {
       ltDoorU = mat3(viewMatrix) * vec3(cos(door.z), 0.0, sin(door.z));
       ltDoorN = mat3(viewMatrix) * vec3(-sin(door.z), 0.0, cos(door.z));
     }
-    if (ltWn.y > 0.7 && ltW.y < 0.12) ltUnder = 1.0 - texture2D(ltFloorMap, uv).r;
+    // (The floor and a rug on it, 6 cm up as all of this is: not the foot of a pot, which would get a dark band.)
+    if (ltWn.y > 0.7 && ltW.y < 0.1) ltUnder = 1.0 - (1.0 - smoothstep(0.078, 0.1, ltW.y)) * texture2D(ltFloorMap, uv).r;
     if (ltSpace.x >= 0.0) ltWhose = vec4(0.0, ltSpace.xy + 1.0, min(1.0, 2.0 * ltSpace.z));
     // Standing inside, what is in no space is the street's side of an outside wall (past a window's glass): the sky lights it.
     else if (ltHome.w > 0.5) { ltIn = 0.0; ltFar = 1.0; }
   }
   // A lamp in space number n - 1 keeps to it while the view moves (nothing shades it then), and shines through a doorway as far
   // as it can be seen through it. What it throws out of a window is as bright, and of the same colour, as the lamp itself looks in the picture.
-  ltLamp = vec3(mix(1.0, ltUnder, 0.7 * step(ltShade.x, 0.5))) / mix(vec3(1.0), max(ltOut.rgb, vec3(0.05)), ltFar * step(0.5, ltOut.w));
+  ltLamp = vec3(mix(1.0, ltUnder, 0.72 + 0.13 * step(0.5, ltShade.x))) / mix(vec3(1.0), max(ltOut.rgb, vec3(0.05)), ltFar * step(0.5, ltOut.w));
 }
 // All sums, no choices: this is worked out for every lamp there is.
 vec3 ltReach(float room, vec3 lamp, vec3 at) {
@@ -139,8 +140,21 @@ vec3 ltMirrored(vec3 viewDir, vec3 viewNormal, float rough, float metal) {
   vec3 all_ = max(ltRoomLight(), vec3(0.0)) * RECIPROCAL_PI;
   float own = (1.0 - smoothstep(0.3, 0.62, rough)) * ltHome.w;
   if (own <= 0.0 || ltSpace.x < 0.0) return all_;
-  vec3 d = normalize(reflect(-viewDir, viewNormal) * mat3(viewMatrix)) + 1e-5;
   vec4 b = ltRoomBox[int(ltSpace.x)];
+  float glaze = ltGlazed(rough, metal);
+  vec3 face_ = viewNormal;
+  #ifdef USE_MAP
+  // Tiles on a wall (their picture is eight by eight) were set by hand: each hangs a hair off its neighbour, and a window breaks up in them from one to the next.
+  if (glaze > 0.0 && abs(ltWn.y) < 0.4) {
+    vec2 edge_ = min(ltW.xz - b.xy, b.zw - ltW.xz);
+    if (min(edge_.x, edge_.y) < 0.09) {
+      vec2 tile = floor(vMapUv * 8.0 + 1e-3);
+      vec3 off_ = fract(sin(vec3(dot(tile, vec2(12.99, 78.23)), dot(tile, vec2(39.35, 11.14)), dot(tile, vec2(73.16, 52.24)))) * 43758.55) - 0.5;
+      face_ = normalize(face_ + 0.05 * off_);
+    }
+  }
+  #endif
+  vec3 d = normalize(reflect(-viewDir, face_) * mat3(viewMatrix)) + 1e-5;
   vec3 lo = vec3(b.x, 0.0, b.y), hi = vec3(b.z, ltHome.y - 0.1, b.w), p = clamp(ltW, lo + 0.01, hi - 0.01);
   vec3 to = max((lo - p) / d, (hi - p) / d);
   float t = min(to.x, min(to.y, to.z)), blur = 0.1 + 0.9 * rough * t;
@@ -148,8 +162,8 @@ vec3 ltMirrored(vec3 viewDir, vec3 viewNormal, float rough, float metal) {
   float up = smoothstep(-blur, blur, q.y - hi.y + blur * 0.5), down = 1.0 - smoothstep(0.0, blur, q.y - lo.y);
   float k = mix(0.72 + 0.34 * clamp(q.y / hi.y, 0.0, 1.0), 0.42, down);
   k = mix(k, 1.2, up) * (1.0 - 0.3 * exp(-(e.x + e.y + e.z - min(e.x, min(e.y, e.z)) - max(e.x, max(e.y, e.z))) / (0.12 + blur)));
-  float glaze = ltGlazed(rough, metal), glass = mix(1.0 - step(0.5, ltMode.z), 1.0, glaze);
-  k = max(0.0, 1.0 + (k - 1.0) * (1.0 + glaze)) * (1.0 + 1.5 * glaze);
+  float glass = mix(1.0 - step(0.5, ltMode.z), 1.0, glaze);
+  k = max(0.0, 1.0 + (k - 1.0) * (1.0 + 1.5 * glaze)) * (1.0 + 2.8 * glaze);
   vec3 c = all_ * k;
   if (glass > 0.0) for (int i = 0; i < ${MAX_WINDOWS}; i++) {
     if (float(i) >= ltDay.w) break;
@@ -157,9 +171,9 @@ vec3 ltMirrored(vec3 viewDir, vec3 viewNormal, float rough, float metal) {
     float along = d.x * n.x + d.z * n.y, far = dot(w.xz - p.xz, n.xy) / along;
     if (along > -1e-3 || far < 0.0 || n.z != ltWhose.y) continue;
     vec3 h = p + d * far - w.xyz;
-    vec2 size = 0.5 * vec2(n.w, w.w / max(n.w, 0.01)), soft_ = vec2(0.03 + 0.8 * rough * far), g = abs(vec2(h.z * n.x - h.x * n.y, h.y));
+    vec2 size = 0.5 * vec2(n.w, w.w / max(n.w, 0.01)), soft_ = vec2(0.03 + mix(0.8, 0.3, glaze) * rough * far), g = abs(vec2(h.z * n.x - h.x * n.y, h.y));
     vec2 s = 1.0 - smoothstep(size - soft_, size + soft_, g), fill = min(vec2(1.0), size / soft_);
-    c += glass * ltDay.rgb * s.x * s.y * fill.x * fill.y;
+    c += glass * (1.0 - 0.2 * glaze) * ltDay.rgb * s.x * s.y * fill.x * fill.y;
   }
   return mix(all_, c, own);
 }
@@ -238,6 +252,12 @@ const SOFT = /* glsl */ `
     if (ltStreetTint.w > 0.5 && ltFar + ltCut > 0.5) iblIrradiance += ltStreetLight() * (ltFar > 0.5 ? vec3(1.0) : ltOut.rgb);`;
 
 /**
+ * A number 0..1 that differs from point to point and moves on by `step` with every picture. Added, never multiplied in: a light
+ * that has only every fifth picture must not get the same number each time, or its shadow's grain stays.
+ */
+const SPUN = /* glsl */ `float ltSpun( float by ) { return fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) + by * ltShade.x ); }`;
+
+/**
  * One look at the sun's shadow, three times over: a turning disc of taps for the still view's sun, rays into a piece of the
  * sky for its soft light, and a tent of 4 x 4 for the moving view.
  */
@@ -247,7 +267,7 @@ const SHADOW = /* glsl */ `
 				// This light stands for a whole piece of the sky. Five rays into that piece, others at every pixel and every
 				// picture: how far off is what lies that way, and is it still in the way where the ray passes it? So a shadow is
 				// sharp at a thing's foot and soft far from it, and no single direction leaves a mark on a wall.
-				float a = 6.2831853 * fract( 52.9829189 * fract( dot( gl_FragCoord.xy + 5.588238 * mod( ltShade.x, 64.0 ), vec2( 0.06711056, 0.00583715 ) ) ) );
+				float a = 6.2831853 * ltSpun( 0.618034 );
 				float gap = shadowCoord.z - unpackRGBAToDepth( texture2D( shadowMap, shadowCoord.xy ) ), s = 0.0;
 				for ( int k = 0; k < 5; k ++ ) {
 					float r = sqrt( fract( ( float( k ) + 0.5 ) / 5.0 + a * 0.38 ) ), b = a + float( k ) * 2.39996323, d = gap;
@@ -271,15 +291,16 @@ const SHADOW = /* glsl */ `
 				return mix( 1.0, s / 5.0, shadowIntensity );
 			}
 			if ( ltShade.x > 0.0 ) {
-				// The sun itself: a small disc of taps, turned a little further at every pixel and every picture.
+				// The sun itself, and a lamp or a window: a small disc of taps, turned further and moved in or out at every pixel and every
+				// picture. A lamp has only one picture in so many, and in glossy wood its few taps count for a lot: it gets more of them.
 				vec2 t = shadowRadius / shadowMapSize;
-				float a = 6.2831853 * fract( 52.9829189 * fract( dot( gl_FragCoord.xy + 5.588238 * mod( ltShade.x, 64.0 ), vec2( 0.06711056, 0.00583715 ) ) ) );
-				float s = 0.0;
-				for ( int k = 0; k < 5; k ++ ) {
-					float r = sqrt( ( float( k ) + 0.5 ) / 5.0 ), b = a + float( k ) * 2.39996323;
+				float a = 6.2831853 * ltSpun( 0.618034 );
+				float s = 0.0, n = shadowRadius < 2.0 ? 5.0 : 18.0, out_ = ltSpun( 0.7548777 );
+				for ( float k = 0.0; k < n; k ++ ) {
+					float r = sqrt( ( k + out_ ) / n ), b = a + k * 2.39996323;
 					s += texture2DCompare( shadowMap, shadowCoord.xy + vec2( cos( b ), sin( b ) ) * r * t, shadowCoord.z );
 				}
-				return mix( 1.0, s / 5.0, shadowIntensity );
+				return mix( 1.0, s / n, shadowIntensity );
 			}
 			if ( ltShade.y > 0.5 ) {
 				// Each tap weighs as much as it lies under the pixel: the edge slides evenly from texel to texel, never in steps.
@@ -325,7 +346,11 @@ const AIR = /* glsl */ `
   }
   #endif
   // By day paint, brick and leaves keep the colour that so much light and the tone curve take from them. (Light in, light out: the still view adds up the same.)
-  if (ltFar > 0.5) gl_FragColor.rgb = max(vec3(0.0), mix(vec3(dot(gl_FragColor.rgb, vec3(0.2126, 0.7152, 0.0722))), gl_FragColor.rgb, 1.0 + (0.14 + 0.3 * ltHome.w) * ltHaze.w));
+  // What is strongly coloured already (red brick) gets hardly more: it would look painted.
+  if (ltFar > 0.5) {
+    float ltMost = max(gl_FragColor.r, max(gl_FragColor.g, gl_FragColor.b)), ltStrong = 1.0 - min(gl_FragColor.r, min(gl_FragColor.g, gl_FragColor.b)) / max(ltMost, 1e-4);
+    gl_FragColor.rgb = max(vec3(0.0), mix(vec3(dot(gl_FragColor.rgb, vec3(0.2126, 0.7152, 0.0722))), gl_FragColor.rgb, 1.0 + ((0.14 + 0.3 * ltHome.w) - (0.24 + 0.36 * ltHome.w) * smoothstep(0.42, 0.72, ltStrong)) * ltHaze.w));
+  }
   if (ltOut.w > 0.5 && ltFar > 0.5) gl_FragColor.rgb *= ltOut.rgb;
 #elif defined( LT_OUTSIDE )
   if (ltOut.w > 0.5) gl_FragColor.rgb *= ltOut.rgb;
@@ -457,7 +482,7 @@ export function installLight() {
 		ltMirror = mix( ltMirror, vec3( dot( ltMirror, vec3( 0.2126, 0.7152, 0.0722 ) ) ), 0.65 * metalnessFactor );
 		radiance += mix(1.0, mix(0.3, 0.0, ltHome.w), ltIn) * ltMirror;
 		if ( ltIn > 0.5 ) radiance += ltMirrored( geometryViewDir, geometryNormal, material.roughness, metalnessFactor ) * ltUnder;`);
-  C.shadowmap_pars_fragment = C.shadowmap_pars_fragment!.replace('#ifdef USE_SHADOWMAP', '#ifdef USE_SHADOWMAP\n#ifndef LT_LIT\nuniform vec4 ltShade;\n#endif');
+  C.shadowmap_pars_fragment = C.shadowmap_pars_fragment!.replace('#ifdef USE_SHADOWMAP', `#ifdef USE_SHADOWMAP\n#ifndef LT_LIT\nuniform vec4 ltShade;\n#endif\n${SPUN}`);
   swap(C, 'shadowmap_pars_fragment', '#if defined( SHADOWMAP_TYPE_PCF )', `#if defined( SHADOWMAP_TYPE_PCF )${SHADOW}`);
   // The street, the roofs and the walls outside do not work out the home's lamps for every pixel; the still view's one lamp
   // at a time still reaches them.
@@ -465,7 +490,7 @@ export function installLight() {
     swap(C, 'lights_fragment_begin', `#if ( NUM_${kind}_LIGHTS > 0 ) && defined( RE_Direct )`,
       `#if ( NUM_${kind}_LIGHTS > 0 ) && defined( RE_Direct ) && ( ! defined( LT_OUTSIDE ) || ( defined( STANDARD ) && ! defined( USE_ENVMAP ) ) || NUM_${kind}_LIGHTS < 3 )`);
   }
-  swap(C, 'lights_fragment_begin', 'IncidentLight directLight;', '#ifdef LT_LIT\nltPlace( vViewPosition, geometryNormal );\nvec3 ltF0 = material.specularColor; float ltF90 = material.specularF90;\n#endif\nIncidentLight directLight;');
+  swap(C, 'lights_fragment_begin', 'IncidentLight directLight;', '#ifdef LT_LIT\nltPlace( vViewPosition, geometryNormal );\nvec3 ltF0 = material.specularColor; float ltF90 = material.specularF90, ltR0 = material.roughness;\n#endif\nIncidentLight directLight;');
   swap(C, 'lights_fragment_begin', 'getPointLightInfo( pointLight, geometryPosition, directLight );', `getPointLightInfo( pointLight, geometryPosition, directLight );
 		#ifdef LT_LIT
 		directLight.color *= ltReach( ltLampRoom[ i ].x, pointLight.position, geometryPosition );
@@ -481,6 +506,8 @@ export function installLight() {
 			// Glaze mirrors the whole window at once (ltMirrored), not this one point of it.
 			float ltOwn = 1.0 - ltGlazed( material.roughness, metalnessFactor );
 			material.specularColor = ltF0 * ltOwn; material.specularF90 = ltF90 * ltOwn;
+			// Wide enough for the points that stand for the window to run into one sheen.
+			material.roughness = min( 1.0, ltR0 + 0.1 * ltOwn * ( 1.0 - metalnessFactor ) );
 			#ifdef LT_SHEER
 			// A curtain hangs a hand from the glass: lit by the whole pane, never by the nearest point of it.
 			directLight.color *= ltD / ( ltD + 0.8 );
@@ -493,7 +520,7 @@ export function installLight() {
   swap(C, 'lights_fragment_begin', 'getDirectionalLightInfo( directionalLight, directLight );', `getDirectionalLightInfo( directionalLight, directLight );
 		#if defined( LT_LIT ) && UNROLLED_LOOP_INDEX == 0
 		vec3 ltShine = reflectedLight.directSpecular;
-		material.specularColor = ltF0; material.specularF90 = ltF90;
+		material.specularColor = ltF0; material.specularF90 = ltF90; material.roughness = ltR0;
 		if ( ltMode.y > 0.5 ) directLight.color = mix( directLight.color, ltMode.z > 0.5
 			? max( ltRoomLight(), vec3( 0.0 ) ) * ltTurned() * ltCorner() * mix( 1.0, ltUnder, mix( 0.6, 0.85, ltHaze.w ) ) * RECIPROCAL_PI * ltMode.w : directLight.color * ltSkyIn.rgb * ( 1.0 - ltHome.w ), ltIn ) * ltFront();
 		// The sun's patch in a room: never so bright that the floor or the tiles under it are gone.

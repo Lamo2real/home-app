@@ -20,7 +20,11 @@ type Model = { parts: { geometry: THREE.BufferGeometry; material: THREE.MeshStan
 export const STRETCH = 1.25;
 
 /** Worn leather: duller than its picture says, its creases half as deep. Else every crease shows a window, like chrome. */
-const WORN: Partial<Record<PieceId, Record<string, { rough: number; relief: number }>>> = { armchair: { pillow: { rough: 1.6, relief: 0.5 } } };
+const WORN: Partial<Record<PieceId, Record<string, { rough: number; relief: number }>>> = {
+  armchair: { pillow: { rough: 1.6, relief: 0.5 } },
+  // A sofa's cloth is coarser than its picture shows from across the room.
+  sofa: { fabric: { rough: 1, relief: 2.6 } }, sofa_small: { fabric: { rough: 1, relief: 2.6 } },
+};
 
 const ready = new Map<PieceId, Model>();
 const asked = new Set<PieceId>();
