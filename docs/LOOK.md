@@ -278,7 +278,8 @@ home's own first picture and is then done one room at a time, between frames.
   lamp with its glow. Light that bounces off walls and floors is followed with a few hundred rays and added.
 - Every scene is then only a sum of those layers, each times its colour and brightness. Fifteen scenes cost hardly more
   than one.
-- The sum is lifted, white-balanced and curved like a camera does it, and kept as a JPEG of about 50 to 100 kB.
+- The sum is lifted, white-balanced and curved like a camera does it, and kept as a JPEG of about 50 to 100 kB. By day the window is held back as a
+  photographer does it: a front in the sun out there keeps its colour and its drawing, and what is in the shade stays as it was.
 - Out of the windows stands what you see when you walk there: the home's own building round its yard (`BuildingView.lend`),
   and behind it the real street (docs/STREET.md) and the sky, all lent for a few drawings (`StreetHost.lend`) and lit as
   they are now, or as at night for a scene. A phone has the building without the street; where that leaves a gap, and for a

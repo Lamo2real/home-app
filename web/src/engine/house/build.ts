@@ -14,7 +14,7 @@ import { hash32, insideBy, outsideBy } from '../../lib/facade';
 import { drawsPlain } from '../light/no-card';
 import { cutRound, hasLowRoof, lowBody } from './low-roof';
 import { insetRing } from './rings';
-import { AJAR, cross, dot, OPEN, Panes, Solid, sub, unit, Wall, type PaneInfo, type V3 } from './mesh';
+import { AJAR, cross, dot, OPEN, Panes, Solid, sub, TEAR, TEARS, unit, Wall, type PaneInfo, type V3 } from './mesh';
 
 export { insetRing };
 export const PIECES = ['below', 'home', 'above', 'roof'] as const;
@@ -45,6 +45,10 @@ const NOOK = 1.5;
 const CONTACT = 0.012;
 /** What keeps daylight off the wall under it: a balcony, a sill. How far down, and how much of the light right below it. */
 type Over = { x0: number; x1: number; z: number; reach: number; k: number; side: number };
+/** Where rain runs down a wall: from `z` down, how wide, how long, how strong (0..1). `line`: only a ledge at that height, which ends a run. */
+type Drip = { x: number; z: number; width: number; long: number; k: number; line?: boolean };
+/** Numbers 0..1, always the same ones for the same start. */
+function roll(...of: number[]): () => number { let i = 0; const a = hash32(of[0]!, of[1]!, of[2]! * 64 + (of[3] ?? 0)); return () => (hash32(a & 0xffff, a >>> 16, ++i) % 4096) / 4095; }
 /** Every cut once, in order. */
 function cuts(from: number, to: number, at: number[]): number[] {
   const all = [from, ...at.filter((v) => v > from + EPS && v < to - EPS), to].sort((a, b) => a - b), out: number[] = [];
@@ -193,14 +197,14 @@ class Builder {
   }
 
   /** A flat piece of wall with everything in it. */
-  private face(w: Wall, z0: number, z1: number, face: HouseFace, other: Hole[] = [], o: { edge?: number; at?: number; roofed?: boolean; dim?: number; stains?: boolean; over?: Over[]; nooks?: [boolean, boolean] } = {}) {
+  private face(w: Wall, z0: number, z1: number, face: HouseFace, other: Hole[] = [], o: { edge?: number; at?: number; roofed?: boolean; dim?: number; stains?: boolean; over?: Over[]; drips?: Drip[]; nooks?: [boolean, boolean] } = {}) {
     const wins = this.holesOf(face), holes: Hole[] = [...wins, ...other], panels = face.panels ?? [], dim = o.dim ?? 1;
     const mids = wins.filter((h) => { const t = this.spec.windows[h.window]!; return t.head && t.head !== 'flat'; }).map((h) => (h.x0 + h.x1) / 2);
     const xs = cuts(0, w.length, [...holes.flatMap((h) => [h.x0, h.x1]), ...panels.flatMap((p) => p.x), ...mids, ...this.homeEnds(w),
       ...(o.over ?? []).flatMap((v) => [v.x0 - v.side, v.x0, v.x1, v.x1 + v.side]), ...(o.nooks?.[0] ? [NOOK] : []), ...(o.nooks?.[1] ? [w.length - NOOK] : [])]);
     const shadeZ = z1 - 0.7;
     // Rain runs off the ends of a sill and leaves the wall under it a little darker (the shader draws the runs).
-    const over: Over[] = [...(o.over ?? []), ...(o.stains ? wins.flatMap((h) => (this.spec.windows[h.window]!.sill ? [{ x0: h.x0, x1: h.x1, z: h.z0, reach: 1.1, k: 0.24, side: 0 }] : [])) : [])];
+    const over: Over[] = [...(o.over ?? []), ...(o.stains ? wins.flatMap((h) => (this.spec.windows[h.window]!.sill ? [{ x0: h.x0, x1: h.x1, z: h.z0, reach: 0.8, k: 0.16, side: 0 }] : [])) : [])];
     const light = (x: number, z: number, xm: number, zm: number): number => {
       let l = 1;
       for (const v of over) {
@@ -228,10 +232,50 @@ class Builder {
       }
       s.before = false;
     }
+    if (o.stains && !this.bare) {
+      const lit = (x: number, z: number, xm: number, zm: number) => dim * light(x, z, xm, zm) * (o.roofed ? 1 - 0.4 * Math.max(0, (z - shadeZ) / 0.7) : 1);
+      const bends = [...this.band, ...(o.roofed ? [shadeZ] : []), ...face.walls.flatMap((b) => (b.to === undefined ? [] : [b.to]))], lines = (o.drips ?? []).flatMap((d) => (d.line ? [d.z] : []));
+      // The end of a sill now and then, never both the same; what the caller names (the cornice, pipes, balconies).
+      const drips = [...(o.drips ?? []).filter((d) => !d.line), ...wins.flatMap((h, i): Drip[] => {
+        const t = this.spec.windows[h.window]!, e = t.sill, r = roll(this.body, o.edge ?? 99, i, Math.round(h.z0 * 10)), side = t.surround ? t.surround.width * 0.6 : 0.05;
+        return e ? [h.x0 - side + 0.04, h.x1 + side - 0.04].flatMap((x) => (r() < 0.14 ? [{ x, z: h.z0 - e.height, width: 0.14 + 0.24 * r(), long: 0.3 + 1.9 * r() * r(), k: 0.35 + 0.6 * r() }] : (r(), r(), r(), r(), []))) : [];
+      })];
+      drips.forEach((d, i) => this.tear(w, d, holes, lines, bends, lit, materialAt, z0, hash32(this.body, i, Math.round(d.x * 50))));
+    }
     for (const h of wins) {
       const wall = materialAt(h.x0 - 1e-3, (h.z0 + h.z1) / 2);
       this.opening(w, h.window, h.x0, h.z0, wall, o.edge, dim, o.at);
       if (o.stains && !this.bare) this.contact(w, h, wall, (x, z, xm, zm) => dim * light(x, z, xm, zm) * (o.roofed ? 1 - 0.4 * Math.max(0, (z - shadeZ) / 0.7) : 1), (x, z) => materialAt(x, z) === wall && x > 0 && x < w.length && z > z0);
+    }
+  }
+
+  /**
+   * One run of dirt down a wall: a narrow strip of the same plaster just proud of it, thin where it begins and running out to nothing at
+   * its sides and its foot. It ends over the next window or ledge, and where the wall is of something else.
+   */
+  private tear(w: Wall, d: Drip, holes: Hole[], lines: number[], zs: number[], lit: (x: number, z: number, xm: number, zm: number) => number, materialAt: (x: number, z: number) => number, foot: number, seed: number) {
+    const half = d.width / 2, x0 = d.x - half, x1 = d.x + half, top = d.z;
+    if (x0 < 0.04 || x1 > w.length - 0.04) return;
+    let low = Math.max(top - d.long, foot + 0.05);
+    for (const l of lines) if (l < top - 0.3) low = Math.max(low, l);
+    for (const h of holes) if (h.x1 > x0 - 0.12 && h.x0 < x1 + 0.12 && h.z0 < top - 0.02) { if (h.z1 > top - 0.05) { if (h.x1 > x0 && h.x0 < x1) return; } else low = Math.max(low, h.z1 + 0.3); }
+    const long = top - low, m = materialAt(d.x, top - 0.02), f = w.shift;
+    if (long < 0.25) return;
+    // How strong down its length, how far it leans, and where in its width the most of it runs.
+    const line = [[0, 0.8], [0.12, 1], [0.45, 0.55], [1, 0]] as const, lean = ((seed & 15) / 15 - 0.5) * 0.5 * d.width, core = 0.25 + 0.5 * (((seed >>> 4) & 15) / 15);
+    const much = (t: number) => { const i = Math.max(1, line.findIndex(([a]) => a >= t - 1e-6)), [a, p] = line[i - 1]!, [b, q] = line[i]!; return p + ((q - p) * (t - a)) / (b - a); };
+    const rows = cuts(low, top, [...zs.filter((z) => z > low + 0.05 && z < top - 0.05), ...line.map(([t]) => top - t * long)]);
+    for (let j = 0; j < rows.length - 1; j++) {
+      const a = rows[j]!, b = rows[j + 1]!, zm = (a + b) / 2;
+      if (materialAt(d.x, zm) !== m || materialAt(x0, zm) !== m || materialAt(x1, zm) !== m) continue;
+      const piece = this.piece(zm), s = this.solid[piece], at = (z: number) => { const t = (top - z) / long, n = half * (1 - 0.5 * t), c = d.x + lean * t; return { xs: [c - n, c - n + 2 * n * core, c + n], k: Math.round(TEARS * d.k * much(t)) }; };
+      s.before = this.before(w, d.x, piece);
+      const p = at(a), q = at(b);
+      for (let i = 0; i < 2; i++) {
+        const on = [i > 0, i < 1], c: [number, number, number][] = [[p.xs[i]!, a, on[0] ? p.k : 0], [p.xs[i + 1]!, a, on[1] ? p.k : 0], [q.xs[i + 1]!, b, on[1] ? q.k : 0], [q.xs[i]!, b, on[0] ? q.k : 0]];
+        s.face(c.map(([x, z]) => w.at(x, z, 0.006)), c.map(([x, z, k]): HousePoint => [x + f + TEAR * k, z]), m, c.map(([x, z]) => lit(x, z, d.x, zm)), w.way(0, 0, 1));
+      }
+      s.before = false;
     }
   }
 
@@ -367,9 +411,13 @@ class Builder {
       const e = Math.hypot(a[i + 1]![0] - a[i]![0], a[i + 1]![1] - a[i]![1]), h = Math.hypot(zb - za, (a[i]![1] + a[i + 1]![1] - b[i]![1] - b[i + 1]![1]) / 2);
       const uv: HousePoint[] = [[run, 0], [run + e, 0], [run + e, h], [run, h]], turned = (n: V3): V3 => (n[1] * up < 0 ? [-n[0], -n[1], -n[2]] : n);
       const way = (i0: number, i1: number, i2: number) => cross(sub(p[i1]!, p[i0]!), sub(p[i2]!, p[i0]!)), one = way(0, 1, 2), two = way(0, 2, 3), bent = Math.hypot(...one) > 1e-6 && Math.hypot(...two) > 1e-6 && dot(unit(one), unit(two)) < 0.98;
+      // Where it runs into the wall nothing of it lies on the wall itself: the two would flicker through each other.
+      const flat = [a[i]![1], a[i + 1]![1], b[i + 1]![1], b[i]![1]].map((d) => Math.abs(d) < 1e-6);
+      if (flat.every(Boolean)) { run += e; continue; }
       // A strip that twists is two flat triangles, as a roofer would fold it.
-      if (bent) for (const [t, n] of [[[0, 1, 2], one], [[0, 2, 3], two]] as const) s.face(t.map((k) => p[k]!), t.map((k) => uv[k]!), m, shade, turned(unit(n)));
-      else s.face(p, uv, m, shade, turned(unit(cross(sub(p[2]!, p[0]!), sub(p[3]!, p[1]!)))));
+      if (bent) {
+        for (const [t, n] of [[[0, 1, 2], one], [[0, 2, 3], two]] as const) if (!t.every((k) => flat[k])) s.face(t.map((k) => p[k]!), t.map((k) => uv[k]!), m, shade, turned(unit(n)));
+      } else s.face(p, uv, m, shade, turned(unit(cross(sub(p[2]!, p[0]!), sub(p[3]!, p[1]!)))));
       run += e;
     }
   }
@@ -777,6 +825,7 @@ class Builder {
       wall(w / 2, d / 2, low, z + h, m, 0.85, 1);
       prism(ring(w / 2 + 0.08, d / 2 + 0.08), z + h, z + h + (t.kind === 'box' ? 0.12 : 0.05), cap, { under: true });
       if (Math.min(w, d) > 0.5) skirt(w / 2, d / 2, cap);
+      if (!this.bare && body.floors.length < 11) this.boxKit(t, ring, z, m, cap, turned);
     } else if (t.kind === 'walkway') {
       // Two rails with bars across that you see the roof between, on feet of bent iron; under it the felt sees less of the sky.
       const y = z + h, turnedWall = (x0: number, x1: number, v: number) => this.edgeWall(at(x0, v), at(x1, v));
@@ -801,6 +850,73 @@ class Builder {
       turned(t.at[0], t.at[1], [[R * 2.1, z - 0.01], [R * 1.05, z + 0.12]], cap, 0.9);
       turned(t.at[0], t.at[1], [[R, low], [R, z + h - 0.05], [R * 1.25, z + h - 0.05], [R * 1.25, z + h], [R * 0.8, z + h], [R * 0.75, z + h - 0.15], [0, z + h - 0.15]], m, [0.8, 1, 1, 1, 0.7, 0.1, 0.05]);
     } else prism(ring(w / 2, d / 2, 4), low, z + h, m);
+  }
+
+  /**
+   * What makes a box on a roof a thing with a use. A big one is the lift's house: sheets with a rib over every joint, a door with its frame and step,
+   * a grille for the air on the sides without, a low roof of sheet metal with a gutter's edge and a vent on it. A small one is an air box: slats all
+   * round. A hatch has a pane in its lid.
+   */
+  private boxKit(t: HouseThing, ring: (rx: number, ry: number) => HousePoint[], z: number, m: number, cap: number, turned: (cx: number, cy: number, line: HousePoint[], mat: number, shade?: number | number[], sides?: number) => void) {
+    const s = this.crown, [w, d, h] = t.size, corners = ring(w / 2, d / 2), lying = (p: HousePoint, y: number): V3 => { const q = this.plan(p); return [q[0], y - this.heights.zero, q[1]]; };
+    const walls = corners.map((p, i) => this.edgeWall(p, corners[(i + 1) % 4]!));
+    // A hole with slats in it that shed the rain: each catches the light on top and leaves the dark under it.
+    const grille = (e: Wall, x0: number, x1: number, z0: number, z1: number) => {
+      const n = Math.max(3, Math.round((z1 - z0) / 0.11)), step = (z1 - z0) / n;
+      this.rect(s, e, x0, x1, z0, z1, 0.006, cap, 0.12);
+      for (let k = 0; k < n; k++) { const y = z0 + k * step; s.face([e.at(x0, y, 0.055), e.at(x1, y, 0.055), e.at(x1, y + step * 0.7, 0.008), e.at(x0, y + step * 0.7, 0.008)], [[x0, 0], [x1, 0], [x1, 0.08], [x0, 0.08]], cap, 0.9); }
+      for (const [a, b, c, q] of [[x0 - 0.045, x0, z0 - 0.045, z1 + 0.045], [x1, x1 + 0.045, z0 - 0.045, z1 + 0.045], [x0, x1, z0 - 0.045, z0], [x0, x1, z1, z1 + 0.045]] as const) this.box(s, e, a, b, c, q, 0, 0.07, cap);
+    };
+    if (t.kind === 'hatch') {
+      const y = z + h + 0.052, p = ring(w / 2 - 0.07, d / 2 - 0.07);
+      s.face(p.map((q) => lying(q, y)), p.map(([a, b]): HousePoint => [a, b]), cap, 0.3, [0, 1, 0]);
+      return;
+    }
+    if (Math.min(w, d) < 1.5 || h < 1.2) {
+      // Its slats are one leaf each: small, and seen from far off.
+      const z0 = z + 0.18, step = (h - 0.25) / 2;
+      for (const e of walls) if (e.length > Math.max(0.4, Math.min(w, d) + 0.01) && h > 0.35) {
+        const a = 0.09, b = e.length - 0.09;
+        this.rect(s, e, a, b, z0, z + h - 0.07, 0.006, cap, 0.15);
+        for (let k = 0; k < 2; k++) { const y = z0 + k * step; s.face([e.at(a, y, 0.05), e.at(b, y, 0.05), e.at(b, y + step * 0.7, 0.008), e.at(a, y + step * 0.7, 0.008)], [[a, 0], [b, 0], [b, 0.08], [a, 0.08]], cap, 0.95); }
+      }
+      return;
+    }
+    const door = (hash32(this.body, Math.round(t.at[0] * 10), 3) & 1) * 2 + (w >= d ? 0 : 1), top = z + h;
+    walls.forEach((e, i) => {
+      const L = e.length, sheets = Math.max(2, Math.round(L / 0.72)), mid = L / 2, half = i === door ? 0.5 : Math.min(0.55, L * 0.24), z1 = i === door ? Math.min(top - 0.12, z + 1.95) : top - 0.28, z0 = i === door ? z + 0.12 : top - 0.95;
+      // The corner's own edge, then a rib over each joint, cut where the door or the grille is.
+      for (let k = 0; k <= sheets; k++) {
+        const x = Math.min(Math.max((L * k) / sheets, 0.035), L - 0.035), r = k === 0 || k === sheets ? 0.035 : 0.016, clear = Math.abs(x - mid) > half + 0.09;
+        for (const [a, b] of clear ? [[z, top]] : [[z, z0 - 0.06], [z1 + 0.06, top]]) if (b! - a! > 0.06) this.box(s, e, x - r, x + r, a!, b!, 0, r < 0.03 ? 0.035 : 0.022, m, { shade: 0.95 });
+      }
+      this.rect(s, e, 0, L, top - 0.16, top, 0.004, m, [0.95, 0.95, 0.45, 0.45]);
+      if (i !== door) { grille(e, mid - half, mid + half, z0, z1); return; }
+      for (const [a, b, c, q] of [[mid - half - 0.07, mid - half, z0, z1 + 0.07], [mid + half, mid + half + 0.07, z0, z1 + 0.07], [mid - half, mid + half, z1, z1 + 0.07]] as const) this.box(s, e, a, b, c, q, 0, 0.06, cap);
+      this.rect(s, e, mid - half, mid + half, z0, z1, 0.012, cap, [0.62, 0.62, 0.42, 0.42]);
+      this.box(s, e, mid + half - 0.13, mid + half - 0.09, z0 + 0.82, z0 + 1, 0.012, 0.06, cap);
+      for (let k = 0; k < 2; k++) this.box(s, e, mid - half + 0.16, mid + half - 0.16, z0 + 0.2 + k * 0.07, z0 + 0.22 + k * 0.07, 0.012, 0.03, cap, { ends: false, shade: 0.8 });
+      this.box(s, e, mid - half - 0.1, mid + half + 0.1, z - 0.02, z0, 0, 0.42, cap);
+    });
+    // The roof: four slopes of sheet metal up to a short ridge, over the slab that is there.
+    const y0 = top + 0.12, rise = 0.2, long = w >= d, k = (Math.max(w, d) - Math.min(w, d)) / 2, eave = ring(w / 2 + 0.11, d / 2 + 0.11), ridge = long ? ring(k, 0) : ring(0, k);
+    eave.forEach((a, i) => {
+      const b = eave[(i + 1) % 4]!, p = ridge[i]!, q = ridge[(i + 1) % 4]!, c = [lying(a, y0 + 0.05), lying(b, y0 + 0.05), lying(q, y0 + rise), lying(p, y0 + rise)], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      const u = unit(sub(c[1]!, c[0]!)), run = (v: V3): HousePoint => { const o = sub(v, c[0]!), x = dot(o, u); return [x, Math.hypot(...sub(o, [u[0] * x, u[1] * x, u[2] * x]))]; };
+      const same = Math.hypot(p[0] - q[0], p[1] - q[1]) < 1e-4, f = same ? c.slice(0, 3) : c, n = unit(cross(sub(f[1]!, f[0]!), sub(f[2]!, f[0]!)));
+      s.face(f, f.map(run), cap, 1, n[1] < 0 ? [-n[0], -n[1], -n[2]] : n);
+      const e = this.edgeWall(a, b);
+      this.rect(s, e, 0, L, y0 - 0.06, y0 + 0.05, 0, cap, 0.9);
+      for (let g = 1, sheets = Math.round(L / 0.6); g < sheets; g++) {
+        // The standing seams, up the slope to the ridge or the hip.
+        const x = (L * g) / sheets, deep = Math.min(x, L - x, Math.min(w, d) / 2 + 0.11), up = (deep / (Math.min(w, d) / 2 + 0.11)) * (rise - 0.05), at = (o: number, v: number, y: number): V3 => e.at(x + o, y0 + 0.05 + y, -v);
+        s.face([at(-0.012, 0, 0.03), at(0.012, 0, 0.03), at(0.012, deep, up + 0.03), at(-0.012, deep, up + 0.03)], [[0, 0], [0.02, 0], [0.02, deep], [0, deep]], cap, 1, [0, 1, 0]);
+        for (const side of [-0.012, 0.012]) { const f2 = [at(side, 0, 0), at(side, 0, 0.03), at(side, deep, up + 0.03), at(side, deep, up)]; s.face(f2, [[0, 0], [0.03, 0], [0.03, deep], [0, deep]], cap, 0.7, e.way(Math.sign(side), 0, 0)); }
+      }
+    });
+    const v = ring(w * 0.2, 0)[1]!;
+    turned(v[0], v[1], [[0.13, y0 + rise - 0.12], [0.13, y0 + rise + 0.22]], cap, 0.8, 12);
+    turned(v[0], v[1], [[0, y0 + rise + 0.27], [0.24, y0 + rise + 0.25], [0.24, y0 + rise + 0.3], [0, y0 + rise + 0.42]], cap, [0.3, 0.5, 1, 1], 12);
   }
 
   /**
@@ -917,9 +1033,20 @@ class Builder {
           const out = Math.max(...t.profile.map(([o]) => o));
           if (out > 0.12 && (!t.edges || t.edges.includes(e))) over.push({ x0: 0, x1: w.length, z: t.z + Math.min(...t.profile.map(([, u]) => u)), reach: 0.3 + 3 * out, k: Math.min(0.55, 0.3 + 0.6 * out), side: 0 });
         }
+        // The cornice leaks at a few of its joints, a ledge now and then; a pipe where it is clipped together; a balcony at its ends.
+        const r = roll(this.body, e, 5), drips: Drip[] = [];
+        for (const t of b.trims ?? []) {
+          const out = Math.max(...t.profile.map(([o]) => o)), us = t.profile.map(([, u]) => u);
+          if (out < 0.04 || (t.edges && !t.edges.includes(e))) continue;
+          drips.push({ x: 0, z: t.z + Math.max(...us), width: 0, long: 0, k: 0, line: true });
+          const big = out > 0.2, z = t.z + Math.min(...us);
+          for (let x = 1 + 5 * r(); x < w.length; x += big ? 3 + 8 * r() : 11 + 14 * r()) for (let k = 0, n = big ? 1 + Math.floor(2.4 * r() * r()) : 1; k < n; k++) drips.push({ x: x + k * (0.16 + 0.3 * r()), z, width: 0.16 + 0.5 * r() * r(), long: (big ? 0.6 : 0.25) + (big ? 3 : 0.9) * r() ** 2, k: (big ? 0.35 : 0.25) + 0.6 * r() });
+        }
+        for (const p of b.pipes ?? []) if (p.edge === e && r() < 0.6) drips.push({ x: p.x + (r() < 0.5 ? -0.09 : 0.09), z: p.z[0] + (p.z[1] - p.z[0]) * (0.25 + 0.7 * r()), width: 0.26 + 0.26 * r(), long: 1.2 + 2.6 * r(), k: 0.45 + 0.4 * r() });
+        for (const y of f.balconies ?? []) if (y.out > 0.3) for (const z of y.z) for (const x of [y.x[0] + 0.08, y.x[1] - 0.08]) if (r() < 0.4) drips.push({ x, z: z - y.slab.thick, width: 0.12 + 0.18 * r(), long: 0.5 + 1.4 * r(), k: 0.4 + 0.5 * r() });
         const ring = edges.filter((q) => q.ring === edges[e]!.ring), nook = (a: HouseEdge, c: HouseEdge) => (a.b[0] - a.a[0]) * (c.b[1] - c.a[1]) - (a.b[1] - a.a[1]) * (c.b[0] - c.a[0]) < -0.3 * a.length * c.length && a.length > 3 && c.length > 3;
         const me = edges[e]!, n = ring.length, nooks: [boolean, boolean] = [nook(ring[(me.at + n - 1) % n]!, me), nook(me, ring[(me.at + 1) % n]!)];
-        this.face(w, b.foot, b.top, f, taken, { edge: e, roofed: true, over, nooks, stains: b.floors.length < 11 });
+        this.face(w, b.foot, b.top, f, taken, { edge: e, roofed: true, over, drips, nooks, stains: b.floors.length < 11 });
         for (const y of f.bays ?? []) this.bay(w, y, e);
         for (const y of f.balconies ?? []) for (const z of y.z) this.balcony(w, y, z);
       }
