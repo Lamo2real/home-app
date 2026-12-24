@@ -116,6 +116,7 @@ else comes from flat maps seen from above, worked out in the browser:
   machine without a graphics card has neither: there the cars' shade is in the map, as before.
 - **The sun's shade** is swept over a map of heights, again only when the sun has moved by about half a degree. The map
   knows how far each house's edge reaches into its cells, so a shadow's edge is a straight line, never a staircase.
+  On the ground its edge is softer the further off the roof that throws it (`FAR_EDGE`), and the shade there is a grey, with most of the sky's blue taken out (`SHADE`).
   Houses are two cells smaller in it, or a wall slantwise to the map throws a row of scallops along its foot.
 - **How much sky** each place sees, worked out once: narrow streets and courtyards are darker.
 - **The street lamps** are one picture of light, worked out once, with houses in the way. From dusk it fades in. No
@@ -140,7 +141,7 @@ exposure, and `air: 0` when it draws its own haze.
 ## The ground
 
 `ground.ts`. The carriageway, a pavement 12 cm above it and a granite kerb between them, with painted lines, drains and
-covers. Wheels wear it pale in uneven lanes, squares of newer asphalt and old trenches lie in it, no stains, fine nets of hair cracks show from close by, and a row of small stones runs along the kerb on both sides. Dashes run in the middle of the road only. Every parked car has a place of its own at the kerb: a line across at both ends with a short foot (`spec.cars`), never a line along or under it. Hatches lie in the pavement. Where the road ends is a map of distances, so its edge stays a clean curve up close.
+covers. It has the grain of its stone chips, wheels wear it pale in long streaks along the way (`WORN`; the map of distances to the kerb says which way that is), squares of newer asphalt and old trenches lie in it, dirt gathers by the kerb, covers lie every dozen metres, fine nets of hair cracks show from close by, and a row of small stones runs along the kerb on both sides. Dashes run in the middle of the road only. Every parked car has a place of its own at the kerb: a line across at both ends with a short foot (`spec.cars`), never a line along or under it. Hatches lie in the pavement. Where the road ends is a map of distances, so its edge stays a clean curve up close.
 
 Tiling pictures cover the ground near you. **A photo from above** takes over between 26 and 70 m over the street, when
 there is one: at street height a photo's painted cars and shadows would look wrong. A street without its own photo uses
@@ -181,7 +182,10 @@ the home carry panes, pipes, boxes, aerials, rails and walks (`roofKit`), and sh
 **Up close it stands out for real.** On a computer, within 95 m, each window has a real sill and the best floors real hoods or little
 gables (`trims`), exactly where the shader draws the window; none where a balcony hangs right above. Roofs near the home have
 ridge tiles, a snow rail (`ridges`) and dormers with a gable, cheeks, valleys and a white frame (`dormers`); pots and vents are round (`tube`). On a phone the houses within 50 m have
-real sills and hoods too (`trims`). They are all part of the one `bits`
+real sills and hoods too (`trims`). The first ring (66 m, `CARVED`, a computer only)
+also has a stone frame round every old window, a ledge at each floor and a row of blocks under the roof (`carve`, `surround`), pipes with a hopper, and here and there a box of flowers.
+On every size old windows sit 36 cm deep (`REVEAL`), their sides darker toward the frame, and years lie on the paint (`WEATHER`): bleached fields, runs under sills and gutters, dirt at the foot; a machine without a graphics card leaves that out.
+They are all part of the one `bits`
 mesh, so they cost triangles but no draw calls.
 
 ## Seen from outside
@@ -205,7 +209,7 @@ Limes, cherries, bushes, pines; parked cars; bicycles, benches, tables, hedges, 
 lamps, each kind drawn in one go. The four kinds of car are one model, stretched. A car far off is a rounded one made by code (`farCar`), with bonnet, glass, pillars, wheels and lights; only past 240 m is it a plain one (a phone draws at most 80 of the rounded ones). A car's windows are dark and have no colour of their own: what they mirror of the houses loses its brown.
 **People** stand still, upright and calm: a man in a jumper, a woman in a coat with a bag and someone with a backpack
 walk; somebody in a long coat and a scarf and a woman in a skirt stand (a phone has three of the five). Coat, trousers,
-hair, skin, bag, height and build differ from one to the next. About 1000 triangles each across the street, a few simple
+hair, skin, bag, height and build differ from one to the next. The drawing itself bends each one (`bodyShape`): six steps of a walk in turn, slighter or stouter, short or long hair, a knot or a hat; it costs no model and no draw. About 1000 triangles each across the street, a few simple
 shapes far away (`farPerson`, one draw for all of them, seen up to 460 m off, on a phone too; bikes and café tables have such a
 plain shape as well: `farBike`, `farCafe`). A street whose data has none gets a few on its pavements (`passersBy`); a `caller` stands like anybody
 else. The demo keeps the pavement right under the home empty: there the eye is on the rooms. Round the home somebody is on every crossing, and people meet under the lamps. **Cafés** put tables under parasols on the pavement. Lamps hang on wires over the street, stand on

@@ -216,6 +216,18 @@ vec3 stSkyTo(vec3 d, float open) {
 }
 `;
 
+/** On the ground a shadow's edge is seen from close by and from the air: read in five places it is soft, and the map's own cells do not show in it. */
+const EDGE = /* glsl */ `{ vec2 o = vec2(0.52, 0.22) * stMap.z, q = vec2(-o.y, o.x); vec4 d = vec4(texture2D(stSunMap, stUv + o).g, texture2D(stSunMap, stUv - o).g, texture2D(stSunMap, stUv + q).g, texture2D(stSunMap, stUv - q).g);
+    stLit = 0.2 * (stLit + dot(smoothstep(vec4(-stMap.w), vec4(stMap.w), stAt.y - d), vec4(1.0))); }`;
+/** The same with a graphics card: the further the roof that throws it, the softer its edge. A shadow gets higher toward its roof as fast as the sun stands high, and no further than the roof: asked at two places on the way there. */
+const FAR_EDGE = /* glsl */ `{ vec2 to = vec2(stSunTo.x, -stSunTo.z); float run = max(length(to), 1e-3), up = stSunTo.y / run; to /= run;
+    float near1 = max(stDark, texture2D(stSunMap, stUv + to * 1.2 * stMap.z).g), a1 = texture2D(stSunMap, stUv + to * 6.0 * stMap.z).g, a2 = texture2D(stSunMap, stUv + to * 13.0 * stMap.z).g;
+    float off_ = 0.5 * smoothstep(1.0, 4.0, a1 - stAt.y) * step(near1 - 0.5, a1) + 0.5 * smoothstep(3.0, 9.0, a2 - stAt.y) * step(near1 - 0.5, a2), wide = mix(0.45, 1.35, off_), w = stMap.w * (1.0 + 1.6 * off_), turn = 6.2832 * stHash(floor(gl_FragCoord.xy)), sum = stLit;
+    for (int i = 0; i < 8; i++) { float k = (float(i) + 0.5) / 8.0, at = float(i) * 2.39996 + 0.5 * turn; sum += smoothstep(-w, w, stAt.y - texture2D(stSunMap, stUv + vec2(cos(at), sin(at)) * sqrt(k) * wide * stMap.z).g); }
+    stLit = sum / 9.0; }`;
+/** Shade on the ground by day: a clear sky is blue, but walls, dust and the eye itself take most of that out of it, and far off the air between adds blue of its own. */
+const SHADE = /* glsl */ `{ vec3 own = reflectedLight.indirectDiffuse; float l = dot(own, vec3(0.2126, 0.7152, 0.0722)), dim = (1.0 - stNight) * (1.0 - 0.92 * stLit); reflectedLight.indirectDiffuse = mix(own, l * 1.12 * diffuseColor.rgb / max(dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)), 1e-3) * mix(vec3(1.02, 1.0, 0.97), vec3(1.2, 1.02, 0.74), smoothstep(40.0, 130.0, length(vViewPosition))), 0.85 * dim); float g = dot(reflectedLight.indirectSpecular, vec3(0.2126, 0.7152, 0.0722)); reflectedLight.indirectSpecular = mix(reflectedLight.indirectSpecular, vec3(0.75 * g), 0.85 * dim); }`;
+
 /** Adds the street's light to one of three's standard materials. */
 export function outside(m: THREE.MeshStandardMaterial, light: StreetLight, p: Patch): THREE.MeshStandardMaterial {
   m.onBeforeCompile = (shader) => {
@@ -248,9 +260,7 @@ export function outside(m: THREE.MeshStandardMaterial, light: StreetLight, p: Pa
   vec2 stUv = (vec2(stAt.x, -stAt.z) - stMap.xy) * stMap.z;
   float stDark = texture2D(stSunMap, stUv).${p.cars ? 'g' : 'r'};
   float stLit = smoothstep(-stMap.w, stMap.w, stAt.y - stDark);
-  ${p.cars ? `// On the ground a shadow's edge is seen from close by and from the air: read in five places it is soft, and the map's own cells do not show in it.
-  { vec2 o = vec2(0.52, 0.22) * stMap.z, q = vec2(-o.y, o.x); vec4 d = vec4(texture2D(stSunMap, stUv + o).g, texture2D(stSunMap, stUv - o).g, texture2D(stSunMap, stUv + q).g, texture2D(stSunMap, stUv - q).g);
-    stLit = 0.2 * (stLit + dot(smoothstep(vec4(-stMap.w), vec4(stMap.w), stAt.y - d), vec4(1.0))); }` : ''}
+  ${p.cars ? (drawsPlain() ? EDGE : FAR_EDGE) : ''}
   vec4 stS = texture2D(stStill, stUv);
   float stLift = clamp(vStRise / 24.0, 0.0, 1.0);
   float stOpen = mix(stS.r, 1.0, stLift * stLift * (3.0 - 2.0 * stLift)), stSide = 1.0 - abs(vStN.y);
@@ -288,6 +298,7 @@ export function outside(m: THREE.MeshStandardMaterial, light: StreetLight, p: Pa
   // What mirrors the street does it itself, just below: the houses across stand in it, which no map of the sky knows.
   radiance *= ${p.mirror ? `1.0 - min(1.0, ${p.mirror})` : 'stOpen * stOpen'};
   #include <lights_fragment_end>
+  ${p.cars ? SHADE : ''}
   ${p.last ?? ''}
   ${p.mirror ? `{ vec3 stR = inverseTransformDirection(reflect(-geometryViewDir, geometryNormal), viewMatrix);
     vec3 stIn = stSkyTo(stR, stOpen);
