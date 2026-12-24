@@ -47,7 +47,7 @@ const sorts = (q: Quality): Sort[] => {
     { name: 'bench', looks: [{ file: 'things', mesh: 'bench', stand: none, upTo: 20 * f }, { file: 'things', mesh: 'bench-far', stand: none, upTo: 90 * f }] },
     { name: 'bin', looks: [{ stand: bin, upTo: 90 * f }] }, { name: 'box', looks: [{ stand: cabinet, upTo: 110 * f }] }, { name: 'bollard', looks: [{ stand: bollard, upTo: 70 * f }] },
     { name: 'sign', looks: [{ stand: sign, upTo: 120 * f }] }, { name: 'signal', looks: [{ stand: signal, upTo: 160 * f }] }, 
-    { name: 'hedge', wood: true, looks: [{ stand: () => hedge(210), upTo: 18 * f, most: q === 'high' ? 14 : 5 }, { stand: () => hedge(120), upTo: 52 * f, most: q === 'high' ? 60 : 20 }, { stand: () => hedge(0), upTo: 220 * f }] },
+    { name: 'hedge', wood: true, looks: [{ stand: () => hedge(210), upTo: 18 * f, most: q === 'high' ? 14 : 5 }, { stand: () => hedge(120), upTo: 52 * f, most: q === 'high' ? 60 : 20 }, { stand: () => hedge(q === 'high' ? 44 : 0), upTo: 220 * f }] },
     { name: 'table', looks: [{ stand: table, upTo: 90 * f }] }, { name: 'shelter', looks: [{ stand: shelter, upTo: 260 * f }] }, { name: 'dome', looks: [{ stand: dome, upTo: 160 * f }] },
   ];
 };
@@ -64,8 +64,8 @@ export const SHEET = {
 
 /** What the season does to the colour of a leaf: lime, cherry, bush (times the leaf picture's own green). */
 const LEAVES: Record<Season, readonly [Rgb, Rgb, Rgb]> = {
-  winter: [[1, 1, 1], [1, 1, 1], [1.5, 0.8, 1.4]], spring: [[1.25, 1.25, 1.0], [1.35, 1.15, 1.1], [1.2, 1.2, 1.0]],
-  summer: [[1, 1, 1], [1, 1, 1], [1, 1, 1]], autumn: [[3.0, 1.45, 0.7], [3.3, 0.8, 0.8], [1.8, 0.95, 0.8]],
+  winter: [[1, 1, 1], [1, 1, 1], [0.98, 0.72, 0.95]], spring: [[1.25, 1.25, 1.0], [1.35, 1.15, 1.1], [1.2, 1.2, 1.0]],
+  summer: [[1.03, 0.94, 1.12], [1.03, 0.95, 1.1], [1.03, 0.94, 1.12]], autumn: [[3.0, 1.45, 0.7], [3.3, 0.8, 0.8], [1.8, 0.95, 0.8]],
 };
 type Rgb = readonly [number, number, number];
 
@@ -73,9 +73,9 @@ export type Crowd = THREE.LOD & { stats: () => number; still: number; load: (ani
 
 export function buildCrowd(spec: StreetSpec, light: StreetLight, quality: Quality, room: number, roads: { map: Float32Array; area: Area }, wake: () => void): Crowd {
   const list = sorts(quality), of = (n: string) => list.findIndex((s) => s.name === n), items: Item[] = [], shadows: { at: THREE.Vector3; w: number; h: number; name: 'lime' | 'cherry'; slope: [number, number] }[] = [];
-  const dark = new Solid({ blob: 3 }), wires: number[] = [], onRoad = (e: number, n: number) => (Math.abs(e) < roads.area.size / 2 && Math.abs(n) < roads.area.size / 2 ? readMap(roads.map, roads.area, e, n) < 0 : spec.streets.some((s) => hasKerb(s) && toLine(s.line, e, n).d < s.width / 2));
+  const dark = new Solid({ blob: 4 }), wires: number[] = [], onRoad = (e: number, n: number) => (Math.abs(e) < roads.area.size / 2 && Math.abs(n) < roads.area.size / 2 ? readMap(roads.map, roads.area, e, n) < 0 : spec.streets.some((s) => hasKerb(s) && toLine(s.line, e, n).d < s.width / 2));
   const y = (e: number, n: number) => groundAt(spec.ground, e, n) + (onRoad(e, n) ? 0 : KERB_M);
-  const blob = (e: number, n: number, l: number, w: number, turn: number, k: number, round = 0) => { const c = Math.cos(turn), q = Math.sin(turn), Y = y(e, n) + 0.02, v = ([[-1, -1], [1, -1], [1, 1], [-1, 1]] as const).map(([a, b]) => { const x = a * w, z = b * l, ex = e + c * x + q * z, no = n - (-q * x + c * z); return dark.corner(ex, Math.max(Y, groundAt(spec.ground, ex, no) + 0.02 + (Y - 0.02 - groundAt(spec.ground, e, n))), -no, 0, 1, 0, [a, b, round ? -k : k]); }); dark.tri(v[0]!, v[2]!, v[1]!); dark.tri(v[0]!, v[3]!, v[2]!); };
+  const blob = (e: number, n: number, l: number, w: number, turn: number, k: number, round = 0, until = 1e4) => { const c = Math.cos(turn), q = Math.sin(turn), Y = y(e, n) + 0.02, v = ([[-1, -1], [1, -1], [1, 1], [-1, 1]] as const).map(([a, b]) => { const x = a * w, z = b * l, ex = e + c * x + q * z, no = n - (-q * x + c * z); return dark.corner(ex, Math.max(Y, groundAt(spec.ground, ex, no) + 0.02 + (Y - 0.02 - groundAt(spec.ground, e, n))), -no, 0, 1, 0, [a, b, round ? -k : k, until]); }); dark.tri(v[0]!, v[2]!, v[1]!); dark.tri(v[0]!, v[3]!, v[2]!); };
   const add = (name: string, e: number, h: number, n: number, turn: number, scale: [number, number, number], r: number, color = '#ffffff', body: Item['body'] = [1, 0, 0, 0]) => {
     const at = new THREE.Vector3(e, h, -n), m = new THREE.Matrix4().compose(at, new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), turn), new THREE.Vector3(...scale));
     items.push({ sort: of(name), m, at, r, color: new THREE.Color(color), body });
@@ -110,7 +110,7 @@ export function buildCrowd(spec: StreetSpec, light: StreetLight, quality: Qualit
     else { const w = (l.angle * Math.PI) / 180, pe = e - Math.sin(w) * 0.9, pn = n - Math.cos(w) * 0.9; add('post', e, y(pe, pn), n, facing(l.angle) - Math.PI / 2, [1, 1, 1], l.height, '#ffffff', [0, 0, 0, l.height]); blob(pe, pn, 0.3, 0.3, 0, 0.6); }
   });
   const THING: Record<ThingKind, [string, number, number]> = { bin: ['bin', 0.4, 0.4], bench: ['bench', 0.5, 1.15], bike: ['bike', 0.85, 0.3], stand: ['stand', 0.12, 0.5], sign: ['sign', 0.14, 0.14], box: ['box', 0.32, 0.6], bollard: ['bollard', 0.12, 0.12], signal: ['signal', 0.18, 0.18], hedge: ['hedge', 0.5, 1.2], table: ['table', 0.95, 1.0], shelter: ['shelter', 1.75, 1.75], dome: ['dome', 0.75, 0.75] };
-  spec.things.forEach((t, i) => { const [e, n] = t.at, [name, l, w] = THING[t.kind], turn = facing(t.angle); add(name, e, y(e, n), n, turn, [1, 1, 1], t.kind === 'shelter' ? 3 : 1.6, t.kind === 'bike' ? ['#1c2b27', '#5a1d1a', '#22303f', '#8e9396', '#2a2a2c'][Math.floor(chance(i, 4) * 5)] : '#ffffff'); blob(e, n, l, w, turn, 0.75); });
+  spec.things.forEach((t, i) => { const [e, n] = t.at, [name, l, w] = THING[t.kind], turn = facing(t.angle); add(name, e, y(e, n), n, turn, [1, 1, 1], t.kind === 'shelter' ? 3 : 1.6, t.kind === 'bike' ? ['#1c2b27', '#5a1d1a', '#22303f', '#8e9396', '#2a2a2c'][Math.floor(chance(i, 4) * 5)] : '#ffffff'); blob(e, n, l, w, turn, 0.75, 0, list[of(name)]!.looks.at(-1)!.upTo); });
 
   // ---------- materials
   const lod = new THREE.LOD() as Crowd, drop: { dispose: () => void }[] = [];
@@ -161,6 +161,7 @@ export function buildCrowd(spec: StreetSpec, light: StreetLight, quality: Qualit
       a = stSoft > 0.5 ? clamp((a - ${CUT}) / max(fwidth(a), 0.02) + 0.5, 0.0, 1.0) : step(${CUT}, a); if (a < 0.02) discard;
       diffuseColor.a = a; c = vTone * l.rgb * stLeafTint * (0.92 + 0.16 * vTree); stThin = 1.0; }
     else if (vKind > 5.5) { vec3 b = textureGrad(stBark, vLeafUv, dx, dy).rgb * vTone; c = mix(vec3(dot(b, vec3(0.3, 0.6, 0.1))) * vec3(1.06, 1.0, 0.93), b, 0.22) * 1.9; }
+    else c *= stLeafTint * (0.65 + 0.7 * stNoise(vStP.xz * 5.0 + vStP.y * 3.7)); // what lies behind the leaves of a bush or a hedge
     c *= 1.0 - 0.3 * stWet;
     c = mix(c, vec3(0.8, 0.83, 0.88), stSnow * smoothstep(0.35, 0.8, vStN.y * (gl_FrontFacing ? 1.0 : -1.0)) * 0.75);
     diffuseColor.rgb = c; }`,
@@ -175,7 +176,7 @@ export function buildCrowd(spec: StreetSpec, light: StreetLight, quality: Qualit
     stLit *= vSelf;
     // A lamp's light falls on the leaves round it: most on those that turn to it, some comes through, and none is left high over it.
     float under = 1.0 - smoothstep(4.6, 8.0, vStRise), side = length(stTo);
-    stLamps = stLamps * 0.55 + vec3(1.0, 0.92, 0.95) * stLamp * under * (0.07 * stFlat + 0.2 * side * (0.55 + 0.45 * dot(vStN.xz, vec2(stTo.x, -stTo.y) / max(side, 1e-3))));
+    stLamps = stLamps * 0.55 + vec3(1.0, 0.92, 0.95) * stLamp * under * ((0.1 + 0.12 * max(0.0, 0.4 - vStN.y)) * stFlat + 0.2 * side * (0.55 + 0.45 * dot(vStN.xz, vec2(stTo.x, -stTo.y) / max(side, 1e-3))));
     #if NUM_DIR_LIGHTS > 0
     { float one = 1.0;
       #ifdef LT_LIT
@@ -185,6 +186,12 @@ export function buildCrowd(spec: StreetSpec, light: StreetLight, quality: Qualit
       stLamps += one * directionalLights[0].color * stLit * (1.0 - 0.85 * stBare) * (0.06 + 0.26 * away + 0.36 * through) * vec3(1.1, 1.12, 0.72); }
     #endif
   }`, rough: 'roughnessFactor = 0.9;',
+    // A crown under a blue sky stays one green: the sky's blue is dulled on it, and it has next to no shine.
+    last: /* glsl */ `if (stThin > 0.5) {
+    vec3 own = diffuseColor.rgb / max(diffuseColor.g, 1e-4) * vec3(1.02, 1.0, 1.12);
+    vec3 a = reflectedLight.directDiffuse, b = reflectedLight.indirectDiffuse;
+    reflectedLight.directDiffuse = vec3(max(a.r, a.g * own.r), a.g, min(a.b, a.g * own.b)); reflectedLight.indirectDiffuse = vec3(max(b.r, b.g * own.r), b.g, min(b.b, b.g * own.b));
+    reflectedLight.directSpecular *= 0.35; reflectedLight.indirectSpecular *= 0.35; }`,
   });
 
   // ---------- one draw for every kind and level
@@ -213,7 +220,7 @@ export function buildCrowd(spec: StreetSpec, light: StreetLight, quality: Qualit
   // ---------- soft dark under everything that stands, the trees' shadows, the lamps' wires
   let still = 0;
   if (dark.triangles) {
-    const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6, vertexShader: 'attribute vec3 blob; varying vec3 vB; void main() { vB = blob; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: 'varying vec3 vB; void main() { vec2 q = abs(vB.xy); float a = vB.z < 0.0 ? 1.0 - smoothstep(0.1, 1.0, length(q)) : (1.0 - smoothstep(0.45, 1.0, q.x)) * (1.0 - smoothstep(0.62, 1.0, q.y)); gl_FragColor = vec4(0.0, 0.0, 0.0, 0.76 * abs(vB.z) * a * a); }' });
+    const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6, vertexShader: 'attribute vec4 blob; varying vec3 vB; void main() { vec4 p = modelViewMatrix * vec4(position, 1.0); vB = vec3(blob.xy, blob.z * (1.0 - smoothstep(0.9, 1.0, length(p.xyz) / blob.w))); gl_Position = projectionMatrix * p; }', fragmentShader: 'varying vec3 vB; void main() { vec2 q = abs(vB.xy); float a = vB.z < 0.0 ? 1.0 - smoothstep(0.1, 1.0, length(q)) : (1.0 - smoothstep(0.45, 1.0, q.x)) * (1.0 - smoothstep(0.62, 1.0, q.y)); gl_FragColor = vec4(0.0, 0.0, 0.0, 0.76 * abs(vB.z) * a * a); }' });
     const g = dark.geometry(), mesh = new THREE.Mesh(g, m); mesh.name = 'street-under'; mesh.renderOrder = 2; lod.add(mesh); drop.push(g, m); still += dark.triangles;
   }
   if (shadows.length) {

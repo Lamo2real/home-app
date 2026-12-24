@@ -167,6 +167,8 @@ export type Patch = {
   color?: string; rough?: string; normal?: string; glow?: string;
   /** Lines right before the light is added up: `stLit` (sun 0..1), `stOpen` (sky 0..1) may change. */
   light?: string;
+  /** Lines after the light is added up (`reflectedLight`). */
+  last?: string;
   /** How far in front of the surface the maps are read, metres. */
   off?: number;
   /** Reads the shade with the cars in it: the ground only. */
@@ -253,6 +255,7 @@ export function outside(m: THREE.MeshStandardMaterial, light: StreetLight, p: Pa
   // What mirrors the street does it itself, just below: the houses across stand in it, which no map of the sky knows.
   radiance *= ${p.mirror ? `1.0 - min(1.0, ${p.mirror})` : 'stOpen * stOpen'};
   #include <lights_fragment_end>
+  ${p.last ?? ''}
   ${p.mirror ? `{ vec3 stR = inverseTransformDirection(reflect(-geometryViewDir, geometryNormal), viewMatrix);
     reflectedLight.indirectSpecular += (${p.mirror}) * (0.04 + 0.96 * pow(1.0 - saturate(dot(geometryNormal, geometryViewDir)), 5.0)) * stSkyTo(stR, stOpen); }` : ''}`)
       .replace('#include <tonemapping_fragment>', `

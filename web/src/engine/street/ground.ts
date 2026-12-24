@@ -212,7 +212,7 @@ vec3 stMirrored(vec2 from, vec3 d) {
     if (stA == 4) {
       // A lawn is a dull green, straw-coloured in winter. Nothing that grows is one tone: paler where it is dry, darker
       // where clover took over, tufts, a trodden way across it, and a rim where the mower does not reach and earth shows.
-      float g = dot(stC, vec3(0.3, 0.6, 0.1)); stC = mix(stC, g * vec3(1.1, 1.14, 0.66), 0.5); stC = mix(stC, g * vec3(1.5, 1.2, 0.62), 0.6 * stBare);
+      float g = dot(stC, vec3(0.3, 0.6, 0.1)); stC = mix(stC, g * vec3(1.1, 1.14, 0.66), 0.5); stC = mix(stC, g * vec3(1.3, 1.12, 0.74), 0.8 * stBare);
       float wide = stNoise(stG * 0.28 + 3.0), mid = stNoise(stG * 0.85 + 13.0), tuft = stNoise(stG * 3.7 + 23.0), blade = stNoise(stG * 11.0 + 2.0), dry = smoothstep(0.35, 0.8, 0.55 * wide + 0.45 * mid), clover = smoothstep(0.54, 0.66, 0.4 * stNoise(stG * 0.5 + 51.0) + 0.6 * stNoise(stG * 1.5 + 61.0));
       stC *= mix(vec3(0.94, 1.0, 0.96), vec3(1.24, 1.18, 1.06), dry);
       stC = mix(stC, stC * vec3(0.8, 0.9, 0.86), 0.7 * clover);

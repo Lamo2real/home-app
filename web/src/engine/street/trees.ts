@@ -73,7 +73,7 @@ export function grownTree(name: TreeName, fine: 0 | 1 | 2 | 3): THREE.BufferGeom
     });
   }
   // ---- sprays: they start in the middle of a tuft and point out of it, up on top and hanging a little below
-  const count = [34, 16, 2, 1][fine]!, size = [0.92, 1.06, 2.1, 2.8][fine]!, d = V(0, 0, 0), out = V(0, 0, 0), way = V(0, 0, 0), side = V(0, 0, 0), foot = V(0, 0, 0), N = V(0, 0, 0);
+  const count = [25, 12, 2, 1][fine]!, size = [0.92, 1.06, 2.1, 2.8][fine]!, d = V(0, 0, 0), out = V(0, 0, 0), way = V(0, 0, 0), side = V(0, 0, 0), foot = V(0, 0, 0), N = V(0, 0, 0);
   all.forEach((c, i) => {
     out.set(c.at.x / wide, (c.at.y - mid) / tall, c.at.z / wide); // from the middle of the crown to the tuft
     // One green for the whole tree: a tuft is only a little warmer or lighter than the next, and those deep in the crown are darker.
@@ -108,7 +108,7 @@ export const CUT = 0.42;
  * or far trees would thin out to a ragged net.
  */
 export function spraySheet(bare = false): THREE.DataTexture {
-  const n = 512, half = n / 2, d = new Uint8Array(n * n * 4), wood = [92, 80, 66];
+  const n = 512, half = n / 2, d = new Uint8Array(n * n * 4), wood = [108, 98, 86];
   for (let i = 0; i < d.length; i += 4) { const c = bare ? wood : [82, 91, 58]; d[i] = c[0]!; d[i + 1] = c[1]!; d[i + 2] = c[2]!; }
   const dot = (x: number, y: number, c: readonly number[], X: number, Y: number) => { if (x < X + 2 || y < Y || x > X + half - 3 || y > Y + half - 3) return; const o = ((y | 0) * n + (x | 0)) * 4; d[o] = c[0]!; d[o + 1] = c[1]!; d[o + 2] = c[2]!; d[o + 3] = 255; };
   for (let cell = 0; cell < 4; cell++) {
