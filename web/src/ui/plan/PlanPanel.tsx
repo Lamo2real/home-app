@@ -284,8 +284,8 @@ export function PlanPanel(p: Props) {
             <button className="insp-close" onClick={() => p.onSelect(null)} aria-label="Clear the selection"><X size={18} /></button>
           </div>
         ) : (
-          <button className="insp-close plan-panel-chevron" onClick={p.onToggle} aria-hidden="true" tabIndex={-1}>
-            {p.open ? <ChevronDown size={18} /> : <ChevronUp size={18} />}
+          <button className="btn plan-panel-more" onClick={p.onToggle} aria-hidden="true" tabIndex={-1}>
+            {p.open ? 'Close' : 'More'} {p.open ? <ChevronDown size={18} /> : <ChevronUp size={18} />}
           </button>
         )}
       </div>

@@ -30,6 +30,21 @@
   .stage[data-panel] .views { display: none; }
 }
 
+/* A phone held upright: one row. How you are connected, Tour and More on the left, the time of day on the right. */
+@media (max-width: 479px) {
+  .topbar:has(.views[data-fold]) { gap: 8px 6px; }
+  .topbar:has(.views[data-fold]) > :is(.spacer, .tod) { order: 1; }
+  .topbar:has(.views[data-fold]) > .walk-in { order: 2; }
+  .topbar:has(.views[data-fold]) > .status { max-width: calc(100vw - 268px); min-width: var(--tap); padding: 0 10px; gap: 7px; }
+  .topbar .views[data-fold] { flex: 0 0 auto; gap: 6px; }
+  .views[data-fold] .chip { flex: none; min-width: 50px; min-height: var(--tap); gap: 1px; padding: 2px 7px 0; }
+  .topbar:has(.views[data-fold]) .tod-pill { min-width: 0; padding: 0 13px 0 11px; gap: 7px; }
+  .topbar:has(.views[data-fold]) .tod-chev { display: none; }
+}
+/* Its list hangs from the row of keys, not from the key, so it is wholly on the narrowest screen. */
+.topbar .more-list { right: var(--gutter-p); width: 256px; }
+.topbar .more-list .tod-row { min-height: 56px; }
+
 /* The time of day, and its menu. */
 .tod { position: relative; }
 .tod-pill { min-width: 136px; padding-right: 12px; justify-content: flex-start; }
@@ -163,12 +178,26 @@
 .scene-ind { width: var(--iw); height: var(--ih); transform: translate(var(--ix), var(--iy)); border-radius: 9px; background: var(--mat-enamel); box-shadow: inset 0 0 0 1px var(--enamel-lit); }
 @media (max-width: 767px) {
   .scenebar-wrap { bottom: 12px; padding: 0 var(--gutter-p); }
-  .scene-row { padding: 6px; gap: 4px; }
   .scenebar-wrap > .scene-for { max-width: 138px; }
+  .scene-row { padding: 6px; gap: 4px; }
   .scene-chip { width: 98px; padding: 4px 4px 5px; }
   .scene-chip .photo { height: 52px; }
   .stage[data-panel] .scenebar-wrap { display: none; }
 }
+@media (max-width: 767px) and (min-height: 501px) {
+  /* Whole cards only: as many as fit, and it never comes to rest between two. A small arrow beside them says there are more. */
+  .scenebar { position: relative; width: 100%; padding: 0 20px; }
+  .scene-row { --cards: 4; padding: 6px 0; gap: 4px; scroll-snap-type: x mandatory; scroll-padding-inline: 0; }
+  .scene-row:is([data-more-l], [data-more-r]) { mask-image: none; }
+  .scenebar:has([data-more-l])::before, .scenebar:has([data-more-r])::after {
+    content: ''; position: absolute; top: 50%; width: 8px; height: 8px; margin-top: -5px; border: solid var(--ink); border-width: 2.25px 2.25px 0 0; pointer-events: none;
+  }
+  .scenebar::before { left: 9px; rotate: -135deg; }
+  .scenebar::after { right: 9px; rotate: 45deg; }
+  .scene-chip { width: calc((100% - (var(--cards) - 1) * 4px) / var(--cards)); padding: 4px 3px 5px; scroll-snap-align: start; }
+}
+@media (max-width: 379px) { .scene-row { --cards: 3; } }
+@media (min-width: 480px) and (max-width: 767px) { .scene-row { --cards: 5; } }
 /* The shelf stands clear of a panel on a computer. */
 @media (min-width: 768px) {
   .stage[data-panel] .scenebar-wrap { right: calc(var(--panel-w) + var(--gutter)); }

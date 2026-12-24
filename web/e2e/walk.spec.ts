@@ -1,5 +1,5 @@
 import { expect, test, type Page } from './test';
-import { isPhone, settled, SHOTS, stubPointerLock } from './helpers';
+import { isPhone, settled, SHOTS, stubPointerLock, viewKey } from './helpers';
 
 // Walking inside a room (docs/WALK.md): double-tap a room to stand in it, look and walk like a game, seen from behind
 // (as every walk starts) or through your own eyes, switch lamps from where you stand, and leave. Demo home: nothing
@@ -496,7 +496,7 @@ test('the Walk in button, Leave, and no walking while arranging', async ({ page 
   await expect(page.locator('.walk-room')).toHaveCount(0);
   // You leave to the room's own view on Home; arranging is a button of the whole home.
   await page.getByRole('button', { name: 'Back to the whole home' }).click();
-  await page.getByRole('button', { name: 'Arrange lamps and furniture' }).click();
+  await (await viewKey(page, 'Arrange lamps and furniture')).click();
   await expect(page.getByRole('button', { name: /^Walk around/ })).toHaveCount(0);
   expect(await page.evaluate(() => window.__lumen!.house!.walk('living'))).toBe(false);
 });

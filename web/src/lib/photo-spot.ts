@@ -84,7 +84,7 @@ export function scoreSpot(w: PhotoWorld, s: PhotoSpot, lamps: readonly P3[], roo
     if (k.startsWith('thing')) { things += (own.has(k) ? 1 : 0.35) * (n / all); if (n / all > 0.012) pieces += own.has(k) ? 1 : 0.2; }
     else wall = Math.max(wall, n / all);
   }
-  const lit = lamps.filter((p) => { const q = inPicture(s, p); return q && Math.abs(q.u) < 0.94 && Math.abs(q.v) < 0.94 && sees(w, s.pos, p); }).length;
+  const lit = lamps.filter((p) => { const q = inPicture(s, p); return q && Math.abs(q.u) < 0.94 && Math.abs(q.v) < (ofLamps ? 0.78 : 0.94) && sees(w, s.pos, p); }).length; // a picture of a lamp has all of it
   const share = windows / all, bare = Math.max(0, ...middle.values()) / Math.max(1, mid), bulk = Math.max(0, ...tall.values()) / Math.max(1, mid);
   // The main piece stands whole in the picture, not cut off at its edge: its top corners are all in it.
   let corners = 0, inside = 0;

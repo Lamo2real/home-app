@@ -15,8 +15,9 @@
   width: 100%; min-height: 66px; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 14px; align-items: center;
   padding: 10px 12px 10px 10px; text-align: left; border-radius: var(--r2);
 }
-.set-list > li + li > .set-row-btn:not([aria-current='page']) { box-shadow: var(--sh-row); }
-.set-list > li:has(> [aria-current='page']) + li > .set-row-btn { box-shadow: none; }
+/* The groove is the line's, not the key's: a key has round corners, and its ends would curl. */
+.set-list > li + li:not(:has(> [aria-current='page'])) { box-shadow: var(--sh-row); }
+.set-list > li:has(> [aria-current='page']) + li { box-shadow: none; }
 @media (hover: hover) { .set-row-btn:not([aria-current='page']):hover { background: var(--groove-lit); } }
 .set-row-icon { width: 40px; height: 40px; border-radius: 9px; display: grid; place-items: center; flex: none; background: var(--slot); box-shadow: var(--cut-rim), var(--cut); color: var(--ink); }
 .set-row-text { display: grid; gap: 2px; min-width: 0; }
@@ -54,16 +55,16 @@
 .set-label { font-weight: 600; }
 .set-help { color: var(--ink-2); font-size: var(--fs-m); line-height: 1.45; max-width: 66ch; }
 
-/* Every lamp, room by room, in the room there is on a computer. */
-.lamps-now { display: grid; gap: 14px; margin-top: 8px; padding-top: 16px; box-shadow: var(--sh-row); }
-.lamps-now-rooms { columns: 2 300px; column-gap: 40px; }
-.lamps-now-room { break-inside: avoid; padding-bottom: 20px; }
-.lamps-now ul { list-style: none; margin: 4px 0 0; padding: 0; }
-.lamps-now li { display: flex; align-items: center; gap: 12px; min-height: 40px; font-size: var(--fs-m); }
-.lamps-now li + li { box-shadow: var(--sh-row); }
-.lamps-now .opal { width: 20px; height: 20px; margin: 0 4px; }
-.lamps-now-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.lamps-now-is { color: var(--ink-2); }
+/* What the lamps do now, a line of words a room: only to read, so nothing in it looks like a key. The key is under it. */
+.lamps-now { display: grid; gap: 14px; margin-top: 8px; padding-top: 20px; box-shadow: var(--sh-row); }
+.lamps-now .set-sub { margin: 0; }
+.lamps-now-rooms { display: grid; gap: 13px; margin: 0; font-size: var(--fs-m); line-height: 1.4; }
+.lamps-now-rooms > div { display: grid; grid-template-columns: minmax(96px, 24%) minmax(0, 1fr); column-gap: 20px; }
+.lamps-now-rooms dt { font-weight: 600; }
+.lamps-now-rooms dd { grid-column: 2; display: flex; justify-content: space-between; gap: 24px; margin: 0; }
+.lamps-now-rooms dd > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.lamps-now-rooms .num { flex: none; color: var(--ink-2); }
+.lamps-now .btn { justify-self: start; margin-top: 4px; }
 
 /* A part of a screen: a groove above it, no plate of its own. */
 .set-screen .set-card { display: grid; gap: 14px; align-content: start; padding: 20px 0 0; background: none; border-radius: 0; box-shadow: var(--sh-row); }

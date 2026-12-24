@@ -170,8 +170,9 @@ and warning stays and works as before. The drawing sheet is `docs/drawings/plan-
   the very doors of the 3D home (`doorSwings` in `engine/furniture/wall-plan.ts`): each opens to the side where it is
   clear of walls and furniture, a front door wider than 1.3 m has two leaves, and a doorway inside the home wider than
   1.05 m is an open passage with no door. Nothing of this is saved. Names keep off an open door. A
-  door in an outside wall also gets a small arrow and the words "Front door", written along the wall. Where
-  the screen ends too soon for both, the words stand in the arrow's place: an arrow alone says nothing.
+  door in an outside wall also gets a small arrow outside it, and the words "Front door" on a dark tag on the floor just
+  inside it (`placeDoorTag` in `ui/plan/labels.ts`): always level, clear of lamps, furniture, walls and the open door, on
+  two lines where the hallway is narrow. The room's own name then finds a place clear of the tag.
 - **Light (lib/plan-light.ts, ui/plan/lightmap.ts):** one still sun from the top left of the screen.
   Each outside window that faces it throws one broad sunlit patch about 2.6 m along the light (a little
   more or less per window, and a little brighter or dimmer), widening and fading as it goes, with wide

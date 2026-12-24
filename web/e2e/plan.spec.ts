@@ -1,5 +1,5 @@
 import { expect, test, type Page } from './test';
-import { isPhone, layout, openPanel, openPlan, settled, SHOTS, stopsMoving, tabs, tool, watchErrors } from './helpers';
+import { isPhone, layout, openPanel, openPlan, settled, SHOTS, stopsMoving, tabs, tool, watchErrors, viewKey } from './helpers';
 
 /** The part of the canvas no toolbar or sheet covers, in page pixels. */
 async function freeArea(page: Page) {
@@ -255,7 +255,7 @@ test('phone: the inspector is a bottom sheet inside the screen; desktop: a colum
 test('tapping furniture while arranging in 3D opens its sizes there, and Open in Plan takes it to the Plan', async ({ page }) => {
   await page.goto('/?demo=1');
   await page.waitForFunction(() => (window.__lumen?.frames() ?? 0) > 0);
-  await page.getByRole('button', { name: 'Arrange lamps and furniture' }).click();
+  await (await viewKey(page, 'Arrange lamps and furniture')).click();
   await settled(page);
   // Find a spot on the canvas where the engine has a piece of furniture and nothing covers it.
   const spot = await page.evaluate(() => {
