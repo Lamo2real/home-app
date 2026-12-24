@@ -93,6 +93,8 @@ export function houseUniforms(materials: HouseMaterial[], windows: HouseWindow[]
     hsHomeWay: { value: new THREE.Vector4(1, 0, 0, 1) },
     /** 0 by day .. 1 at night: how many lamps are on indoors; and how bright they look next to the daylight. */
     hsLit: { value: 0 }, hsGain: { value: 1 },
+    /** 0 until it is really night .. 1: the moon and the sky over a town, on the roofs. */
+    hsMoon: { value: 0 },
     /** Street lamps: where (y in the engine) and how strong; their colour. */
     hsLamps: { value: Array.from({ length: LAMPS }, () => new THREE.Vector4(0, -1e4, 0, 0)) }, hsLampTint: { value: new THREE.Color('#ffd9b0') },
     /** Metres to the houses across the street, and how high they stand. */
@@ -105,7 +107,7 @@ export function houseUniforms(materials: HouseMaterial[], windows: HouseWindow[]
 const COMMON = /* glsl */ `
 #define HS_MATS HS_MAT_COUNT
 #define HS_WINS HS_WIN_COUNT
-uniform float hsCut; uniform float hsLit; uniform float hsGain; uniform float hsGround; uniform float hsFade; uniform float hsCutOpen;
+uniform float hsCut; uniform float hsLit; uniform float hsGain; uniform float hsMoon; uniform float hsGround; uniform float hsFade; uniform float hsCutOpen;
 uniform vec4 hsLamps[${LAMPS}]; uniform vec3 hsLampTint;
 varying vec3 vHsP; varying vec3 vHsN;
 float hsHash(float n) { return fract(sin(n * 12.9898 + 4.1414) * 43758.5453); }
@@ -125,6 +127,9 @@ vec3 hsStreet(vec3 p, vec3 n) {
   float high = max(p.y - hsGround, 0.0) / 9.0;
   return hsLampTint * (e + all * 0.0016 * (0.75 - 0.6 * n.y) / (1.0 + high * high)) + all * vec3(0.0012, 0.0016, 0.0024) * (0.75 + 0.5 * n.y);
 }
+// What the moon and the sky over a town leave on a roof (n: its face, m: toward the moon): the slopes toward it paler than those away from it, so
+// a roof keeps its own colour, its seams and its shape in the dark. Well under any lit window.
+vec3 hsMoonlit(vec3 n, vec3 m) { return hsMoon * vec3(0.93, 1.0, 1.12) * (0.055 + 0.04 * max(n.y, 0.0) + 0.1 * max(dot(n, m), 0.0)); }
 vec3 hsGrey(vec3 e, float k) { return mix(e, vec3(dot(e, vec3(0.2126, 0.7152, 0.0722))) * vec3(0.97, 1.0, 1.06), k); }
 // After dark the eye sees hardly any colour where no lamp reaches: walls and roofs under the night sky are grey, a little of their own left in them.
 vec3 hsDim(vec3 light, vec3 c, vec3 n) {
@@ -185,7 +190,7 @@ uniform highp sampler2DArray hsTone; uniform highp sampler2DArray hsRelief; unif
 uniform sampler2D hsPhoto; uniform vec4 hsPhotoU; uniform vec4 hsPhotoV;
 flat varying float vHsMat; varying vec2 vHsUv; varying float vHsShade; varying float vHsY; varying float vHsOver; flat varying float vHsRim;
 float hwBand(float p, float a, float b, float w) { return smoothstep(a - w, a + w, p) * (1.0 - smoothstep(b - w, b + w, p)); }
-vec3 hsColour; vec3 hsBump; float hsRough; float hsMetal; float hsOpen; float hsFlat;
+vec3 hsColour; vec3 hsBump; float hsRough; float hsMetal; float hsOpen; float hsFlat; float hsSheet; float hsPale;
 void hsSurface() {
   int i = int(vHsMat + 0.5);
   vec4 A = hsMatA[i], B = hsMatB[i], C = hsMatC[i], D = hsMatD[i];
@@ -216,6 +221,8 @@ void hsSurface() {
   c *= mix(vec3(1.0), (0.8 + 0.4 * hsNoise(vec2(vHsUv.x * 1.7, vHsUv.y * 0.3) + 5.0)) * mix(vec3(1.0), vec3(0.97, 0.99, 1.02), hsNoise(vHsP.xz * 0.23 + 9.0)) , roof * D.y);
   vec2 seam = vec2(0.0);
   float laid = hsRoof[i];
+  hsSheet = max(step(0.5, laid), 0.4 * smoothstep(6.0, 9.0, high) * smoothstep(0.1, 0.5, vHsN.y));
+  hsPale = dot(A.rgb, vec3(0.2126, 0.7152, 0.0722));
   if (laid > 0.5 && laid < 1.5) {
     // Sheet metal: lengths as wide as the picture's, a standing seam between every two that catches the light on one side and throws a shade on the other; each length its own age, folded across here and there.
     float W = 0.25 / C.x, l = vHsUv.x / W, lane = floor(l), to = (fract(l + 0.5) - 0.5) * W, w = fwidth(vHsUv.x) * 0.6, w2 = fwidth(vHsUv.y) * 0.6, near = 1.0 - smoothstep(0.1, 0.3, w);
@@ -583,7 +590,10 @@ reflectedLight.indirectDiffuse = hsMild(reflectedLight.indirectDiffuse, material
 reflectedLight.indirectDiffuse = hsDim(reflectedLight.indirectDiffuse, material.diffuseColor, vHsN); reflectedLight.indirectSpecular *= 1.0 - 0.5 * hsLit;
 { float up = 0.75 * hsLit * smoothstep(0.15, 0.5, vHsN.y); reflectedLight.indirectSpecular = hsGrey(reflectedLight.indirectSpecular, up); reflectedLight.directDiffuse = hsGrey(reflectedLight.directDiffuse, up); reflectedLight.directSpecular = hsGrey(reflectedLight.directSpecular, up); } // the roofs' moonlight, and the night sky they mirror
 reflectedLight.indirectDiffuse *= hsOpen; reflectedLight.indirectSpecular *= hsOpen * hsOpen; reflectedLight.directDiffuse *= mix(1.0, hsOpen, 0.5);
-reflectedLight.directDiffuse += BRDF_Lambert(material.diffuseColor) * (hsStreet(vHsP, inverseTransformDirection(normal, viewMatrix)) + hsYard(vHsP, inverseTransformDirection(normal, viewMatrix))) * hsOpen;`)
+// Pale walls in the sun: a photographer holds them back, or their plaster burns out to white; what the tone curve then takes from their stains and grain is given back.
+{ float over = max(hsPale - 0.34, 0.0), own = dot(hsColour, vec3(0.2126, 0.7152, 0.0722)) / max(hsPale, 0.05); reflectedLight.directDiffuse *= pow(clamp(own, 0.4, 1.4), 2.4 * over) / (1.0 + 1.9 * over); }
+reflectedLight.directDiffuse += BRDF_Lambert(material.diffuseColor) * (hsStreet(vHsP, inverseTransformDirection(normal, viewMatrix)) + hsYard(vHsP, inverseTransformDirection(normal, viewMatrix))) * hsOpen;
+{ vec3 to, e; hsSun(to, e); reflectedLight.directDiffuse += RECIPROCAL_PI * hsColour * hsMoonlit(inverseTransformDirection(normal, viewMatrix), to) * hsSheet * mix(1.0, hsOpen, 0.6) / (1.0 + 2.0 * hsPale); }`)
       .replace('#include <opaque_fragment>', FADED);
   };
   m.customProgramCacheKey = () => counts('house-walls HS_MAT_COUNT HS_LAYERS', u);

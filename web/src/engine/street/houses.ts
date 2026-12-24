@@ -367,11 +367,11 @@ export function buildHouses(spec: StreetSpec, light: StreetLight, quality: Quali
     c = mix(c, vec3(0.8, 0.83, 0.88), stSnow * smoothstep(0.55, 0.85, vStN.y + 0.18 * (n - 0.5)) * 0.95);
     diffuseColor.rgb = c; }`,
       normal: 'normal = normalize(normal * max(stBump.z, 0.2) + (vStT * stBump.x + vStY * stBump.y) * (1.0 - 0.8 * stSnow));',
-      rough: `roughnessFactor = mix(${k.rough.toFixed(2)}, 0.3, stSoak);`, light: 'stLit = smoothstep(-stMap.w, stMap.w, stAt.y + vOwn - stDark); stOpen = mix(stOpen, 1.0, 0.7);', mirror: look === 'seam' ? 'max(stSoak, 0.35)' : 'stSoak',
+      rough: `roughnessFactor = mix(${k.rough.toFixed(2)}, 0.3, stSoak);`, light: 'stLit = smoothstep(-stMap.w, stMap.w, stAt.y + vOwn - stDark); stOpen = mix(stOpen, 1.0, 0.7); stLamps += stMoonlit() / (1.0 + 2.0 * dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)));', mirror: look === 'seam' ? 'max(stSoak, 0.35)' : 'stSoak',
     }), `roof-${look}`);
   }
   add(bits, outside(new THREE.MeshStandardMaterial({ side: THREE.DoubleSide }), light, {
-    key: 'bits', rise: '12.0', off: 0.7, uniforms: gone$, vertexHead: CLEAR.vertexHead + 'attribute float who; attribute vec4 tone; varying vec4 vTone;', vertex: CLEAR.vertex('who') + 'vTone = tone;', fragmentHead: CLEAR.fragmentHead + 'varying vec4 vTone;',
+    key: 'bits', rise: '12.0', off: 0.7, uniforms: gone$, light: 'stLamps += 0.6 * stMoonlit() / (1.0 + 2.0 * dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)));', vertexHead: CLEAR.vertexHead + 'attribute float who; attribute vec4 tone; varying vec4 vTone;', vertex: CLEAR.vertex('who') + 'vTone = tone;', fragmentHead: CLEAR.fragmentHead + 'varying vec4 vTone;',
     // A bar is never thinner than a pixel; where bars and gaps no longer fit on pixels, every third column of pixels stays: still upright bars, and no speckle.
     color: CLEAR.color + `if (vTone.a > 1.5) { float s = dot(vStP.xz, vec2(-vStN.z, vStN.x)) / 0.13, w = fwidth(s); if (w < 0.45 ? abs(fract(s) - 0.5) > clamp(0.55 * w, 0.075, 0.2) : mod(floor(gl_FragCoord.x), 3.0) > 0.5) discard; }
   ` + 'diffuseColor.rgb = vTone.rgb * (0.9 + 0.2 * stNoise(vStP.xz * 1.7 + vStP.y)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.8, 0.83, 0.88), stSnow * smoothstep(0.7, 0.9, vStN.y) * 0.9);', rough: `roughnessFactor = vTone.a > 1.5 ? vTone.a - ${BARS.toFixed(1)} : vTone.a;`,
