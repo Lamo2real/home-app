@@ -47,7 +47,7 @@ const OWN_PITCH = -0.06;
  * darker one right under each shoe, `long` and `wide`, that goes with it and is gone when the shoe is `off` the floor. And a long
  * faint one away from where the room's light comes from (`away`): his body stands in it. As `long` as he is tall in that light, m, `least` to `most`.
  */
-const SHADE = { y: 0.018, wide: [0.92, 0.84, 0.78], shoe: { wide: 0.24, long: 0.46, dark: 1, off: 0.09 }, away: { wide: 0.62, dark: 0.5, tall: 1.3, least: 0.25, most: 1.25 } } as const;
+const SHADE = { y: 0.018, wide: [0.92, 0.84, 0.78], shoe: { wide: 0.29, long: 0.52, dark: 1, off: 0.09 }, away: { wide: 0.66, dark: 0.62, tall: 1.3, least: 0.25, most: 1.25 } } as const;
 /** Where the middle of each shoe is when a figure does not say: to the right, ahead, m. */
 const FEET: readonly Sole[] = [{ x: -0.115, z: -0.12, up: 0, turn: 0.3 }, { x: 0.088, z: -0.06, up: 0, turn: -0.12 }];
 
@@ -98,7 +98,7 @@ function underFoot(m: ReturnType<typeof makeShade>, soles: readonly Sole[], ligh
   });
   const { away } = SHADE, far = light ? Math.hypot(light[0], light[1]) : 0;
   if (light && far > 0.05) {
-    const reach = Math.min(away.most, Math.max(away.least, (away.tall * far) / Math.max(0.4, light[2]))), k = -reach / 2 / far;
+    const reach = Math.min(away.most, Math.max(away.least, (away.tall * far) / Math.max(0.4, light[2]))), k = (-0.42 * reach) / far;
     lay(3, (l.x + r.x) / 2 + light[0] * k, (l.z + r.z) / 2 + light[1] * k, away.wide, reach + away.wide, Math.atan2(light[0], light[1]), away.dark);
   } else lay(3, 0, 0, 0, 0, 0, 0);
   pos.needsUpdate = dark.needsUpdate = true;

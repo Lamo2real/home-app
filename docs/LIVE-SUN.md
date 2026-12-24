@@ -192,7 +192,8 @@ At night the window glass mirrors the lit room, moving and at rest: docs/WINDOW-
 - **At the foot of furniture** the floor is darker, whatever the light (`contact.ts`), in the still view too: its shadow maps are too coarse for the last
   hand's width under a sofa or round a pot. How it is made: looked at from below once per plan,
   and again when furniture fades out of the camera's way or comes back while you walk (`leaveOut` in `caster.ts`): what has gone
-  leaves no dark patch on the floor.
+  leaves no dark patch on the floor. A polished floor shows it too: at a thing's foot the sheen is that thing and not the
+  bright room behind it (`ltStood` in `shaders.ts`, the same picture looked up where the mirrored ray passes), so a pot has a faint dark reflection.
 - **On tiles** the wall is darker round what stands or hangs close to it: the bath, the shelf, a towel, the mirror. That is on
   the tiles' own corners (`shaded` in `furniture/wall-dressing.ts`, docs/MATERIALS.md "On the walls").
 - **Grain**: each picture of the still view looks at a lamp's or a window's shadow in other places, by a number that is *added* on

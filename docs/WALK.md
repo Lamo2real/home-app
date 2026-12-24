@@ -218,19 +218,21 @@ is at rest, or as you walk in, never before the first view, and is not kept by t
   moves.
 - **His shadow** in the sun is his own: the home's is kept, and only his is drawn again for each step ("Cheap"). Under
   him is a wide soft patch of shade and a darker one right under each shoe, which goes with that shoe and is gone when it
-  is 9 cm off the floor (`underFoot` in `engine/walk-rig.ts`, one mesh): so he stands on the floor also where there is no sun.
+  is 9 cm off the floor (`underFoot` in `engine/walk-rig.ts`, one mesh), and a long faint one away from where the room's light comes from (`HomeLight.comesFrom`): so he stands on the floor also where there is no sun.
 - **He is never a black shape.** He has a little light of his own, more of it on the jeans and the hair (`OWN_MORE` in
-  `engine/person.ts`), so you see him from head to foot at night with every lamp off. And cloth, skin and hair are fuzzy: where
-  you look along them they catch the light that falls there (`FUZZ`), so lamps in front of him draw a soft edge round him.
-  That is light the room has, none is added.
+  `engine/person.ts`), so you see him from head to foot at night with every lamp off.
+- **He is lit as the room is** (`LIGHT` in `engine/person.ts`). A room's light comes from a side: its windows by day, its lamps
+  in the evening (`ltRoomFrom`). What of him faces it gets more of all light, the far side and the folds that lean from it much
+  less. His own arms, the hem of his sweater and his legs keep light off what is beside and under them, and there is less down at the floor:
+  worked out once for each point, as he stands (`pits`). Cloth has no sheen when you look along it: no pale line runs round him.
 - He comes and goes in 0.14 s, grain by grain (not see-through: half gone, you never see into his head), and is gone
   before the camera is 0.2 m from his head. His hair is cut out of a picture and stays a cut-out:
   grain by grain it would look grainy for good. When you change eyes he walks on until he is gone.
 - **At ease** he stands on his right leg: his hips over it and tipped, his shoulders tipped the other way, the left leg eased
-  out with its toes turned, both arms hanging, the left one a little more bent (`LOOSE` in `lib/gait.ts`). No hand is in a
+  out with its toes turned, both arms hanging, the left one a little more bent (`LOOSE` in `lib/gait.ts`), and his head is turned a little to the right (`EASE` in `engine/person.ts`). No hand is in a
   pocket: it went through the cloth and looked cut off. The figure built from code stands straighter. His ears lie close to his head and are round, and his nape has its two cords with the hollow between them. His neck, the slope of his shoulders and his collar are put
   right as the file comes in (`NECK` in `web/src/engine/person.ts`).
-- **What he wears and his hair** are made by code, in the file. The sweater is stocking stitch, 5.6 mm a stitch, laid on
+- **What he wears and his hair** are made by code, in the file. The sweater is stocking stitch, 8.4 mm a stitch (`KNIT`: larger and darker than in the file, so you see it from the camera behind him), laid on
   pieces that are flattened without stretching them, with ribbed collar, cuffs and hem, and folds that are each put where cloth is pulled: round the elbows, down from the
   armpits, over the hem, no two sides alike. The folds are not painted: one picture for the whole sweater (the file's
   occlusion picture) says how the cloth leans at each place (green, blue) and how deep it lies (red, for the light from all

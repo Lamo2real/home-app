@@ -150,6 +150,15 @@ float ltTurned() { return 0.92 - 0.18 * ltWn.y + 0.2 * ltHaze.w * max(0.0, -ltWn
 // How a window shines, by how far to its side a spot is (the cosine) and how far under it (1: straight down): evenly from all of its
 // pane, and more of it down to the floor, from the sky, than up to the ceiling, from the ground.
 float ltPane(float c, float down) { return c * smoothstep(0.19, 0.34, c) * (0.95 + 0.6 * down); }
+// Polished wood shows what stands on it: looked along, the sheen at the foot of a thing is the thing and not the bright room behind
+// it, further out for what is higher up. (The picture of what stands on the floor, looked up where the mirrored ray passes.)
+float ltStood(vec3 viewDir, vec3 viewNormal) {
+  if (ltWn.y < 0.7 || ltW.y > 0.1 || ltHome.w < 0.5) return 1.0;
+  vec3 d = reflect(-viewDir, viewNormal) * mat3(viewMatrix);
+  vec2 way = d.xz / max(d.y, 0.2) * ltMapBox.zw, uv = (ltW.xz - ltMapBox.xy) * ltMapBox.zw;
+  float k = max(texture2D(ltFloorMap, uv + 0.12 * way).r, max(0.85 * texture2D(ltFloorMap, uv + 0.3 * way).r, 0.6 * texture2D(ltFloorMap, uv + 0.55 * way).r));
+  return 1.0 - 0.95 * smoothstep(0.1, 0.7, k);
+}
 // How much of a mirror glaze is (tiles, a bath): 1 smooth, 0 rough or metal.
 float ltGlazed(float rough, float metal) { return (1.0 - smoothstep(0.14, 0.34, rough)) * (1.0 - metal); }
 // What glaze and polish mirror of the room this spot is in: the ceiling lighter, the floor darker, its corners soft, and while the
@@ -535,7 +544,7 @@ export function installLight() {
 		// Metal has only this to show: all of a sky's blue in it looks like paint.
 		ltMirror = mix( ltMirror, vec3( dot( ltMirror, vec3( 0.2126, 0.7152, 0.0722 ) ) ), 0.65 * metalnessFactor );
 		radiance += mix(1.0, mix(0.3, 0.0, ltHome.w), ltIn) * ltMirror;
-		if ( ltIn > 0.5 ) radiance += ltMirrored( geometryViewDir, geometryNormal, material.roughness, metalnessFactor ) * ltUnder;`);
+		if ( ltIn > 0.5 ) radiance += ltMirrored( geometryViewDir, geometryNormal, material.roughness, metalnessFactor ) * ltUnder * ltStood( geometryViewDir, geometryNormal );`);
   C.shadowmap_pars_fragment = C.shadowmap_pars_fragment!.replace('#ifdef USE_SHADOWMAP', `#ifdef USE_SHADOWMAP\n#ifndef LT_LIT\nuniform vec4 ltShade;\n#endif\n${SPUN}`);
   swap(C, 'shadowmap_pars_fragment', '#if defined( SHADOWMAP_TYPE_PCF )', `#if defined( SHADOWMAP_TYPE_PCF )${SHADOW(smallScreen() ? 9 : 5)}`);
   // The street, the roofs and the walls outside do not work out the home's lamps for every pixel; the still view's one lamp

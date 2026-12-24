@@ -37,7 +37,7 @@ const OWN_MORE: Record<string, number> = { jeans: 1.6, hair: 8, fade: 8 };
  * faces it gets more of it, the far side and the folds that lean from it much less. `pit`: what his own arms, hem and legs keep off
  * (`pits`). Cloth has no sheen: looked along it is as dark as it is, no pale line runs round him.
  */
-const SIDES = { far: 0.42, near: 1.3 } as const;
+const SIDES = { far: 0.5, near: 1.3 } as const;
 /** How much deeper than in the file: the folds' slopes, and the contrast of the knit about its own middle grey. */
 const DEEPER = { folds: 1.35, knit: 1.7 } as const;
 /** How much of a mirror each thing is, looked along. */
@@ -51,6 +51,7 @@ const KNIT = { larger: 1.5, darker: 0.7 } as const;
 const FOLDS = `#include <normal_fragment_maps>
   #ifdef USE_AOMAP
     vec2 leans = folds * ( texture2D( aoMap, vAoMapUv ).gb * 255.0 - 128.0 ) / 127.0;
+    leans /= sqrt( 1.0 + 1.6 * dot( leans, leans ) ); // no fold so steep that it is a bright line
     mat3 cloth = getTangentFrame( - vViewPosition, nonPerturbedNormal, vAoMapUv );
     normal = normalize( normal - cloth[ 0 ] * leans.x - cloth[ 1 ] * leans.y );
   #endif`;
@@ -78,7 +79,7 @@ const inTheRoom = (m: THREE.MeshStandardMaterial) => {
     s.fragmentShader = `uniform float folds;\nuniform float knit;\nuniform float sheen_;\nvarying float vPit;\n${s.fragmentShader}`.replace('#include <normal_fragment_maps>', FOLDS)
       .replace('#include <map_fragment>', `#ifdef USE_MAP
     vec4 sampledDiffuseColor = texture2D( map, vMapUv );
-    if ( knit > 1.0 ) { float mid = max( 0.01, dot( textureLod( map, vMapUv, 7.0 ).rgb, vec3( 0.333 ) ) ); sampledDiffuseColor.rgb = mid * pow( sampledDiffuseColor.rgb / mid, vec3( knit ) ); }
+    if ( knit > 1.0 ) { float mid = max( 0.01, dot( textureLod( map, vMapUv, 7.0 ).rgb, vec3( 0.333 ) ) ); sampledDiffuseColor.rgb *= pow( max( 0.01, dot( sampledDiffuseColor.rgb, vec3( 0.333 ) ) ) / mid, knit - 1.0 ); }
     diffuseColor *= sampledDiffuseColor;
   #endif`)
       // his own light too is the colour painted on his corners: a dark belt stays dark
@@ -228,8 +229,9 @@ export class Person implements Avatar {
       m.applyBoneTransform(i, n.fromBufferAttribute(g.getAttribute('normal'), i).multiplyScalar(0.01).add(d.fromBufferAttribute(g.getAttribute('position'), i)));
       m.localToWorld(p); m.localToWorld(n).sub(p).normalize();
     };
-    let hem = Infinity;
-    for (const m of this.meshes) if ((m.material as THREE.Material).name === 'rib') for (let i = 0; i < m.geometry.getAttribute('position').count; i++) { placed(m, i); if (Math.abs(p.x) < 0.1 && p.y > 0.8) hem = Math.min(hem, p.y); }
+    // His hem hangs lower on one side than on the other: in front, behind.
+    const hem = [Infinity, Infinity];
+    for (const m of this.meshes) if ((m.material as THREE.Material).name === 'rib') for (let i = 0; i < m.geometry.getAttribute('position').count; i++) { placed(m, i); if (Math.abs(p.x) < 0.1 && p.y > 0.8) hem[+(p.z > 0)] = Math.min(hem[+(p.z > 0)]!, p.y); }
     for (const m of this.meshes) {
       const { name } = m.material as THREE.Material, many = m.geometry.getAttribute('position').count, out = new Float32Array(many).fill(1);
       if (!/^(hair|fade|eye)$/.test(name)) for (let i = 0; i < many; i++) {
@@ -240,8 +242,8 @@ export class Person implements Avatar {
           const far = d.length();
           if (far > r) k *= 1 - 0.85 * Math.max(0, d.dot(n) / far * 0.8 + 0.2) * (r / far) ** 2;
         }
-        if (name === 'jeans') k *= 0.42 + 0.58 * smooth(hem - p.y, 0, 0.11);
-        out[i] = k * (0.62 + 0.38 * smooth(p.y, 0, 0.42));
+        if (name === 'jeans') k *= 0.42 + 0.58 * smooth(hem[+(p.z > 0)]! - p.y, 0, 0.09);
+        out[i] = k * (0.7 + 0.3 * smooth(p.y, 0, 0.42));
       }
       m.geometry.setAttribute('pit', new THREE.BufferAttribute(out, 1));
     }
