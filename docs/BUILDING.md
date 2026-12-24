@@ -49,8 +49,8 @@ cut open at its floor, with the street round it: the navy grid is only in the to
   keeps its roof. Only the outside of what fades shows (a depth picture of it is drawn just before: five more draw calls
   for that half second). Going out runs it backwards. Reduce Motion: at once.
 - **What you see then is a roof** (`house/section.ts`): the rest of the house is closed at your floor's line with a flat roof of
-  its own, felt in welded lengths, a low stone edge round it and one fine line where a wall between two flats runs. No rooms and no
-  walls stand there, so only your home is open and the eye goes to it. It wears the tone of the house's own roof, and its lines go
+  its own, felt in welded lengths, a low stone edge round it and one fine line where a wall between two flats runs, and on each
+  flat's piece a low rooflight and a pipe, never higher than the edge. No rooms and no walls stand there, so only your home is open and the eye goes to it. It wears the tone of the house's own roof, and its lines go
   quiet away from the home; at night it is dim but never black (`house/material.ts` `SECTION`, `SOFT`). It is made up from the
   outline alone. One mesh, a few hundred triangles; without a graphics card the same, in plain colours.
 - **The tops of the home's own walls** are drawn in the sky's even light alone (`materials/palette.ts`, `M.wall`), never in the

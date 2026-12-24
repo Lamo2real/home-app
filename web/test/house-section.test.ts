@@ -32,13 +32,18 @@ describe('the open house from above', () => {
 
 describe('the roof next door', () => {
   const g = sectionGeometry([{ outline, holes: [hole], top: 9 }], [home])!, p = g.getAttribute('position'), n = g.getAttribute('normal'), k = g.getAttribute('hsKind');
-  it('is closed: every upright side is the stone edge\'s or the home\'s own floor, never a wall between', () => {
+  it('is closed: no wall stands on it, only the stone edge, the home\'s own floor and a few low rooflights under the edge\'s height', () => {
     expect([...new Set(k.array)].sort()).toEqual(Object.values(KIND).sort());
-    for (let i = 0; i < p.count; i++) {
-      if (n.getY(i) !== 0) continue;
-      const at: P2 = [p.getX(i), p.getZ(i)];
-      expect(outsideBy(at, home) < 0.5 || insideBy(at, outline, [hole]) < 0.52, String(at)).toBe(true);
+    let small = 0;
+    for (let i = 0; i < p.count; i += 4) {
+      const at = [0, 1, 2, 3].map((q): P2 => [p.getX(i + q), p.getZ(i + q)]);
+      if (n.getY(i) !== 0 || at.some((q) => outsideBy(q, home) < 0.5 || insideBy(q, outline, [hole]) < 0.52)) continue;
+      small++;
+      expect(Math.max(...[0, 1, 2, 3].map((q) => p.getY(i + q)))).toBeLessThan(SECTION_Y);
+      expect(Math.hypot(at[1]![0] - at[0]![0], at[1]![1] - at[0]![1])).toBeLessThan(1.6);
     }
+    expect(small % 4).toBe(0);
+    expect(small).toBeLessThan(120);
   });
   it('has fine lines where walls run, each from edge to edge or to the home, none loose', () => {
     let lines = 0;

@@ -1,11 +1,11 @@
 /**
  * What the open house looks like from above (docs/BUILDING.md "The fly-in"): the rest of the house is closed at the home's
  * floor line with a flat roof of its own, a low stone edge round it and one fine welded line where a wall between two flats
- * runs. No rooms and no loose walls: only the home is open. Further from the home it goes quiet (house/material.ts). Made
+ * runs, a low rooflight here and there. No rooms and no loose walls: only the home is open. Further from the home it goes quiet (house/material.ts). Made
  * up from the outline alone. One mesh, numbers only.
  */
 import * as THREE from 'three';
-import { facing, insideBy, offsetRing, outsideBy } from '../../lib/facade';
+import { facing, hash32, insideBy, offsetRing, outsideBy } from '../../lib/facade';
 
 type P2 = [number, number];
 type Ring = { outline: P2[]; holes: P2[][]; top: number };
@@ -15,7 +15,7 @@ export const ROOF_DEEP = 0.24;
 /** How wide the stone edge is, the ground the home stands on past its rooms, and a welded line. */
 const EDGE = 0.36, SKIN = 0.32, LINE = 0.16;
 /** The edge's stone, its inner side, the roof, and the lines on it. */
-const STONE = '#8f8a82', SIDE = '#7d7972', ROOF = '#73736f', WELD = '#5f5f5c';
+const STONE = '#8f8a82', SIDE = '#7d7972', ROOF = '#73736f', WELD = '#5f5f5c', CURB = '#77756f', GLASS = '#30373c', PIPE = '#6b6a66';
 /** What the shader does with a face: plain, the roof's felt, the stone edge, a welded line. */
 export const KIND = { plain: 0, roof: 1, edge: 2, line: 3 } as const;
 /** About as wide as a flat, metres; a line never runs nearer than this along a wall. */
@@ -90,6 +90,23 @@ export function sectionGeometry(rings: readonly Ring[], mine: readonly P2[][]): 
     };
     for (const k of S.slice(1, -1)) line(false, k, T[0]!, T.at(-1)!);
     for (const k of T.slice(1, -1)) line(true, k, S[0]!, S.at(-1)!);
+    // On each flat's piece of roof one low rooflight and a pipe, all under the edge's height and clear of it, the lines and the home.
+    const box = (s: number, t: number, w: number, d: number, y1: number, colour: string, top: string, frame: number) => {
+      const q = ([[-w, -d], [w, -d], [w, d], [-w, d]] as const).map(([i, j]) => at(s + i / 2, t + j / 2));
+      if (!q.every((p) => insideBy(p, outline, holes) > 0.9 && off(p) > 1.4)) return;
+      const v: P2 = [-u[1], u[0]], up = (p: readonly P2[], y: number) => p.map((c) => [c[0], y, c[1]] as const);
+      side(q[0]!, q[1]!, [-v[0], -v[1]], low, y1, colour); side(q[2]!, q[3]!, v, low, y1, colour);
+      side(q[1]!, q[2]!, u, low, y1, colour); side(q[3]!, q[0]!, [-u[0], -u[1]], low, y1, colour);
+      quad(up(q, y1), [0, 1, 0], colour);
+      if (frame) quad(up(([[-1, -1], [1, -1], [1, 1], [-1, 1]] as const).map(([i, j]) => at(s + i * (w / 2 - frame), t + j * (d / 2 - frame))), y1 + 0.004), [0, 1, 0], top);
+    };
+    for (let i = 0; i + 1 < S.length; i++) for (let j = 0; j + 1 < T.length; j++) {
+      const w = S[i + 1]! - S[i]!, d = T[j + 1]! - T[j]!, h = hash32(which + 11, i, j);
+      if (w < 3 || d < 3) continue;
+      const s = S[i]! + w * (0.3 + 0.4 * ((h % 97) / 97)), t = T[j]! + d * (0.35 + 0.3 * (((h >>> 9) % 97) / 97));
+      box(s, t, 1.5, 1, low + 0.17, CURB, GLASS, 0.1);
+      box(s + (h % 2 ? 2.1 : -2.1), t + 0.9, 0.3, 0.3, low + 0.21, PIPE, PIPE, 0);
+    }
     // The floor the home stands on, out to the middle of its walls, never past the front.
     if (!which) for (const r of mine) {
       const room = facing(r, false), wide = offsetRing(room, SKIN).map((p, i): P2 => (insideBy(p, outline, holes) > 0.03 ? p : room[i]!));

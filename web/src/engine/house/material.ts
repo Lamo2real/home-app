@@ -668,7 +668,7 @@ float hsAway = smoothstep(0.0, 24.0, length(vHsP.xz - hsHomeAt.xy) - hsHomeAt.z)
 {
   vec2 at = vHsAlong; float px = max(fwidth(at.x), fwidth(at.y)), mid = (1.0 - smoothstep(0.03, 0.16, px)) * (1.0 - 0.6 * hsAway);
   if (vHsKind > 0.5 && vHsKind < 1.5) {
-    float lane = floor(at.y), own = hsHash(lane + 3.0), end_ = at.x / 6.5 + own * 5.0, near = (0.5 - abs(fract(at.y) - 0.5)), across = (0.5 - abs(fract(end_) - 0.5)) * 6.5;
+    float lane = floor(at.y), own = hsHash(lane + 3.0), end_ = at.x / 9.0 + own * 5.0, near = (0.5 - abs(fract(at.y) - 0.5)), across = (0.5 - abs(fract(end_) - 0.5)) * 9.0;
     float weld = 1.0 - smoothstep(0.01, 0.02 + px, min(near, across)), pool = hsNoise(vHsP.xz * 0.36 + 21.0);
     vec3 c = hsFarTone * (0.92 + 0.1 * own + 0.07 * hsHash2(vec2(lane, floor(end_)))) * (1.0 - 0.26 * weld * mid);
     c *= 1.0 - (0.1 * (1.0 - smoothstep(0.0, 0.04, abs(pool - 0.58))) + 0.08 * smoothstep(0.58, 0.72, pool)) * (1.0 - 0.5 * hsAway);
@@ -676,7 +676,7 @@ float hsAway = smoothstep(0.0, 24.0, length(vHsP.xz - hsHomeAt.xy) - hsHomeAt.z)
   } else if (vHsKind > 2.5) diffuseColor.rgb = hsFarTone * 0.7;
   else diffuseColor.rgb *= 0.95 + 0.1 * hsNoise(vHsP.xz * 0.7);
   // In full sun it stays quieter than the home: the home is what you look at.
-  diffuseColor.rgb *= mix(0.62, 1.0, hsLit);
+  diffuseColor.rgb *= mix(0.5, 1.0, hsLit) * (1.0 - 0.14 * hsAway);
 }`;
 /** At night it stays a dim model you can read, strongest round the home, never a black hole. `hsGain` is in step with the eye. */
 const SOFT = '\nreflectedLight.directDiffuse += (diffuseColor.rgb + 0.012) * vec3(1.0, 0.95, 0.88) * mix(0.055, 0.026, hsAway) * hsLit * hsGain;';
