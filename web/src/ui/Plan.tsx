@@ -501,8 +501,11 @@ export function PlanPage() {
     const away = (e: PointerEvent) => {
       if (!magnetCard.current?.contains(e.target as Node) && !magnetRef.current?.contains(e.target as Node)) setMagnet(null);
     };
+    // Heard by the page, not the card: Safari puts no focus on a pressed button, so the card would hear no key.
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setMagnet(null); magnetRef.current?.focus(); } };
     addEventListener('pointerdown', away, true);
-    return () => removeEventListener('pointerdown', away, true);
+    addEventListener('keydown', esc, true);
+    return () => { removeEventListener('pointerdown', away, true); removeEventListener('keydown', esc, true); };
   }, [magnet]);
   const toggleStick = () => {
     const on = !stick;
@@ -683,8 +686,7 @@ export function PlanPage() {
           )}
         </div>
         {magnet !== null && (
-          <div className="plan-magnet-card glass" role="dialog" aria-label="Magnet" ref={magnetCard} style={{ left: magnet.x, top: magnet.y }}
-            onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); openMagnet(false); magnetRef.current?.focus(); } }}>
+          <div className="plan-magnet-card glass" role="dialog" aria-label="Magnet" ref={magnetCard} style={{ left: magnet.x, top: magnet.y }}>
             <button type="button" className="plan-magnet-row" role="switch" aria-checked={stick} onClick={toggleStick} aria-label="Jump to walls and corners">
               <span>Jump to walls and corners</span><span className="switch" aria-hidden="true" data-on={stick} />
             </button>
