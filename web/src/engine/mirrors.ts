@@ -1,0 +1,173 @@
+/**
+ * The real reflection in a mirror (docs/MATERIALS.md "Mirrors"): the room and you, drawn once more from behind the glass. Only
+ * while you walk and stand before one, only the nearest, only the piece of the picture the glass covers, and only when the
+ * picture itself is drawn: at rest nothing is.
+ *
+ * It is drawn just before the picture, with the same lights and the same shaders, so no shader is ever built for it. The moving
+ * view's is a finished picture like the canvas; the still view's is plain light, one for each of its pictures, so in the
+ * average it has the same soft shadows and clean edges as the room.
+ */
+import * as THREE from 'three';
+import { glasses, type Glass } from './furniture/mirror';
+import { smallScreen } from './light/pace';
+
+/** How fine the reflection is beside the picture round it, and the most points it has each way. */
+const SHARE = { screen: 0.6, light: 0.75 }, MOST = { big: 1024, small: 384 };
+/** A mirror further away than this keeps its plain picture, m; so does one when you stand this far outside its room. */
+const NEAR = 6, OUTSIDE = 0.9;
+
+export type Look = keyof typeof SHARE;
+const flip = new THREE.Matrix4().makeScale(-1, 1, 1), HALF = new THREE.Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1);
+
+/** A camera as the mirror has it: as far behind the plane through `at` facing `n`, turned round, right and left changed over. */
+export function behindGlass(from: THREE.PerspectiveCamera, at: THREE.Vector3, n: THREE.Vector3, to: THREE.PerspectiveCamera) {
+  const d = at.dot(n), { x, y, z } = n;
+  to.matrixWorld.set(
+    1 - 2 * x * x, -2 * x * y, -2 * x * z, 2 * d * x,
+    -2 * x * y, 1 - 2 * y * y, -2 * y * z, 2 * d * y,
+    -2 * x * z, -2 * y * z, 1 - 2 * z * z, 2 * d * z,
+    0, 0, 0, 1,
+  ).multiply(from.matrixWorld).multiply(flip);
+  to.matrixWorldInverse.copy(to.matrixWorld).invert();
+  to.projectionMatrix.copy(flip).multiply(from.projectionMatrix).multiply(flip);
+}
+
+/** The part of a picture the glass covers, -1 to 1: left, right, foot, top. Null when it is out of sight. */
+export function covers(cam: THREE.PerspectiveCamera, world: THREE.Matrix4, w: number, h: number): [number, number, number, number] | null {
+  const v = new THREE.Vector4(), box: [number, number, number, number] = [Infinity, -Infinity, Infinity, -Infinity];
+  for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) {
+    v.set((x * w) / 2, (y * h) / 2, 0, 1).applyMatrix4(world).applyMatrix4(cam.matrixWorldInverse).applyMatrix4(cam.projectionMatrix);
+    if (v.w < 0.02) return [-1, 1, -1, 1]; // a corner is beside or behind you: all of it
+    const a = v.x / v.w, b = v.y / v.w;
+    box[0] = Math.min(box[0], a); box[1] = Math.max(box[1], a); box[2] = Math.min(box[2], b); box[3] = Math.max(box[3], b);
+  }
+  const cut = box.map((e) => THREE.MathUtils.clamp(e, -1, 1)) as typeof box;
+  return cut[1] - cut[0] > 1e-3 && cut[3] - cut[2] > 1e-3 ? cut : null;
+}
+
+/** Nothing between the eye and the glass is drawn: the near side of what `cam` sees is the glass itself (Lengyel's way). */
+function cutAtGlass(cam: THREE.PerspectiveCamera, at: THREE.Vector3, n: THREE.Vector3) {
+  const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(n, at).applyMatrix4(cam.matrixWorldInverse), e = cam.projectionMatrix.elements;
+  const c = new THREE.Vector4(plane.normal.x, plane.normal.y, plane.normal.z, plane.constant);
+  c.multiplyScalar(2 / c.dot(new THREE.Vector4((Math.sign(c.x) + e[8]!) / e[0]!, (Math.sign(c.y) + e[9]!) / e[5]!, -1, (1 + e[10]!) / e[14]!)));
+  e[2] = c.x; e[6] = c.y; e[10] = c.z + 1; e[14] = c.w;
+}
+
+const round = (v: number) => Math.ceil(v / 128) * 128;
+
+export class Mirrors {
+  /** How often one was drawn. */
+  drawn = 0;
+  private readonly cam = new THREE.PerspectiveCamera();
+  /** Far from everything, and it sees no further than its nose. */
+  private readonly away = new THREE.PerspectiveCamera(1, 1, 0.01, 0.02);
+  private readonly made: Partial<Record<Look, THREE.WebGLRenderTarget>> = {};
+  private readonly size = new THREE.Vector2();
+  private readonly most = smallScreen() ? MOST.small : MOST.big;
+
+  /** `whole`: all of you and of the walls, or as they were: what is not drawn for the camera's sake still stands in a mirror. */
+  constructor(private readonly renderer: THREE.WebGLRenderer, private readonly scene: THREE.Scene, private readonly camera: THREE.PerspectiveCamera, private readonly whole: (on: boolean) => void,
+    /** The windows of the room you are in, and what is out of them: that is drawn only when one of them is in the mirror. */
+    private readonly windows: () => readonly { at: THREE.Vector3; w: number; h: number }[], private readonly outside: () => (THREE.Object3D | null)[],
+    /** What only throws a shadow: nothing of it shows, so once the shadows are made it is left out. */
+    private readonly unseen: () => (THREE.Object3D | null)[] = () => []) {
+    this.away.position.set(0, -1e5, 0);
+    this.cam.matrixAutoUpdate = this.cam.matrixWorldAutoUpdate = false;
+  }
+
+  /** Just before a picture is drawn. `stand`: where you stand on the plan, while you walk in the home. `turn`: which of the still view's pictures this is. */
+  before(look: Look, stand: readonly [number, number] | null, turn = -1) {
+    for (const g of glasses.values()) g.uniforms.mrOn.value = 0;
+    if (!stand) { this.free(); return; }
+    if (!glasses.size || typeof this.renderer.getDrawingBufferSize !== 'function') return; // (tests draw with a stand-in)
+    const { camera } = this;
+    camera.updateMatrixWorld();
+    const best = this.nearest(stand);
+    if (best) this.draw(best[0], best[1], look, turn);
+  }
+
+  /** The glass before you: seen from its front, near, and you are in its own room or its doorway (the camera may be further back). */
+  private nearest(stand: readonly [number, number]): [THREE.Mesh, Glass] | null {
+    const eye = new THREE.Vector3(), me = new THREE.Vector3();
+    let best: [THREE.Mesh, Glass] | null = null, gap = NEAR;
+    for (const [o, g] of glasses) {
+      let top: THREE.Object3D = o, seen = o.visible;
+      while (top.parent) { top = top.parent; seen &&= top.visible; }
+      if (!seen || top !== this.scene) continue;
+      o.updateWorldMatrix(true, false);
+      o.worldToLocal(eye.setFromMatrixPosition(this.camera.matrixWorld));
+      o.worldToLocal(me.set(stand[0], 0, stand[1]));
+      const { room } = g, d = eye.length();
+      if (d >= gap || eye.z < 0.05 || me.z < 0 || me.z > room.deep + OUTSIDE || me.x < room.x0 - OUTSIDE || me.x > room.x1 + OUTSIDE) continue;
+      if (!covers(this.camera, o.matrixWorld, g.w, g.h)) continue;
+      best = [o, g]; gap = d;
+    }
+    return best;
+  }
+
+  private draw(o: THREE.Mesh, g: Glass, look: Look, turn: number) {
+    const { renderer, scene, cam } = this, n = new THREE.Vector3().setFromMatrixColumn(o.matrixWorld, 2).normalize(), at = new THREE.Vector3().setFromMatrixPosition(o.matrixWorld);
+    behindGlass(this.camera, at, n, cam);
+    cam.near = this.camera.near; cam.far = this.camera.far; cam.layers.mask = this.camera.layers.mask;
+    const box = covers(cam, o.matrixWorld, g.w, g.h);
+    if (!box) return;
+    renderer.getDrawingBufferSize(this.size);
+    const [l, r, b, t] = box, px = (share: number, all: number) => Math.max(8, Math.min(this.most, Math.ceil((share / 2) * all * SHARE[look])));
+    const w = px(r - l, this.size.x), h = px(t - b, this.size.y), to = this.target(look, w, h);
+    // Only the part of the picture with the glass in it, a point wider all round; each of the still view's is a part of a point aside.
+    const jx = turn < 0 ? 0 : ((0.5 + (turn + 1) * 0.7548776662466927) % 1) - 0.5, jy = turn < 0 ? 0 : ((0.5 + (turn + 1) * 0.5698402909980532) % 1) - 0.5;
+    const kx = (2 / (r - l)) * (1 - 4 / w), ky = (2 / (t - b)) * (1 - 4 / h);
+    const crop = new THREE.Matrix4().set(kx, 0, 0, (-kx * (l + r)) / 2 + (2 * jx) / w, 0, ky, 0, (-ky * (b + t)) / 2 + (2 * jy) / h, 0, 0, 1, 0, 0, 0, 0, 1);
+    cam.projectionMatrix.premultiply(crop);
+    const { mrAt, mrMap, mrOn } = g.uniforms;
+    mrAt.value.makeScale(w / to.width, h / to.height, 1).multiply(HALF).multiply(cam.projectionMatrix).multiply(cam.matrixWorldInverse).multiply(o.matrixWorld);
+    cutAtGlass(cam, at.addScaledVector(n, 0.002), n);
+    cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
+    to.viewport.set(0, 0, w, h);
+    const was = renderer.getRenderTarget(), sees = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
+    const shut = this.windows().some((q) => sees.intersectsSphere(new THREE.Sphere(q.at, Math.hypot(q.w, q.h) / 2))) ? [] : this.outside();
+    // The shadows are the picture's own: made first, while everything is still as it is there, by a camera that sees nothing.
+    if (renderer.shadowMap?.needsUpdate) {
+      this.away.layers.mask = cam.layers.mask;
+      renderer.setRenderTarget(to);
+      renderer.render(scene, this.away);
+    }
+    const out = [...shut, ...this.unseen()].filter((q) => q?.visible) as THREE.Object3D[];
+    for (const q of out) q.visible = false;
+    o.visible = false;
+    this.whole(true);
+    try {
+      renderer.setRenderTarget(to);
+      renderer.render(scene, cam);
+      mrMap.value = to.texture;
+      mrOn.value = 1;
+      this.drawn++;
+    } finally {
+      this.whole(false);
+      for (const q of out) q.visible = true;
+      o.visible = true;
+      renderer.setRenderTarget(was);
+    }
+  }
+
+  private target(look: Look, w: number, h: number): THREE.WebGLRenderTarget {
+    let t = this.made[look];
+    if (t && t.width >= w && t.height >= h) return t;
+    const W = Math.max(round(w), t?.width ?? 0), H = Math.max(round(h), t?.height ?? 0);
+    t?.dispose();
+    const screen = look === 'screen';
+    t = new THREE.WebGLRenderTarget(W, H, {
+      type: screen ? THREE.UnsignedByteType : THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false,
+      depthBuffer: true, stencilBuffer: true, samples: screen ? (this.most > 512 ? 4 : 2) : 0, colorSpace: screen ? THREE.SRGBColorSpace : THREE.NoColorSpace,
+    });
+    // three then draws into it just as onto the canvas, with the very same shaders (the tone curve and the screen's colours in them).
+    if (screen) { t.texture.internalFormat = 'RGBA8'; (t as unknown as { isXRRenderTarget: boolean }).isXRRenderTarget = true; }
+    return (this.made[look] = t);
+  }
+
+  /** You left the walk: its pictures go. */
+  free() {
+    for (const k of Object.keys(this.made) as Look[]) { this.made[k]!.dispose(); delete this.made[k]; }
+    for (const g of glasses.values()) { g.uniforms.mrMap.value = null; g.uniforms.mrOn.value = 0; }
+  }
+}

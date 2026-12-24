@@ -1,0 +1,312 @@
+/**
+ * Draws what dresses the walls (wall-plan.ts says what and where; docs/MATERIALS.md "On the walls"). It hangs in each
+ * wall's own group, so it sinks with the wall in the dollhouse view and rises with it in the tour, and shows in the
+ * real look only. One mesh for all painted woodwork of a wall, one for its curtains, one for its tiles.
+ */
+import * as THREE from 'three';
+import type { Opening } from '../../../../shared/contract';
+import { M, TRIM } from '../materials/palette';
+import { Kit, bothSides, dressing, roundBox, seeded } from '../materials/shapes';
+import { inMetres } from '../materials/uv';
+import { mirrorMesh } from './mirror';
+import { CASING, type Item, type Side } from './wall-plan';
+
+const OAK = '#a98962';
+
+/** A box on one side of a wall: from `off` out of its face, `deep` further. x is its middle, y its foot. */
+function on(k: Kit, mat: THREE.Material, t: number, s: Side, w: number, h: number, deep: number, x: number, y: number, off = 0, r = 0, colour?: string, steps = 1) {
+  k.box(mat, w, h, deep, x, y, s * (t / 2 + off + deep / 2), r, colour, steps);
+}
+
+/**
+ * A window's frame, set in the wall's middle: a fixed frame, the casement in it, and posts between the lights of a wide
+ * one. The pane (engine/build.ts) stands inside it.
+ */
+export function windowFrame(k: Kit, o: Pick<Opening, 'at' | 'width'>, y0: number, y1: number, room: Side) {
+  const x0 = o.at - o.width / 2, x1 = o.at + o.width / 2, w = o.width, h = y1 - y0, white = TRIM.white, F = 0.045, S = 0.04;
+  const bar = (bw: number, bh: number, deep: number, x: number, y: number, z = 0) => k.box(M.trim, bw, bh, deep, x, y, z, 0.004, white);
+  for (const x of [x0 + F / 2, x1 - F / 2]) bar(F, h, 0.09, x, y0);
+  for (const y of [y0, y1 - F]) bar(w - F * 2, F, 0.09, o.at, y);
+  const lights = Math.max(1, Math.round((w - 0.1) / 0.75)), each = (w - F * 2) / lights;
+  for (let i = 0; i < lights; i++) {
+    const a = x0 + F + each * i, b = a + each;
+    if (i) bar(0.05, h - F * 2, 0.08, a, y0 + F);
+    const ia = a + (i ? 0.022 : 0), ib = b - (i < lights - 1 ? 0.022 : 0), z = room * 0.008;
+    for (const x of [ia + S / 2, ib - S / 2]) bar(S, h - F * 2, 0.056, x, y0 + F, z);
+    for (const y of [y0 + F, y1 - F - S]) bar(ib - ia - S * 2, S, 0.056, (ia + ib) / 2, y, z);
+    // The handle, on the side that opens.
+    if (h > 0.6) k.box(M.trim, 0.018, 0.1, 0.02, i % 2 ? ia + S / 2 : ib - S / 2, y0 + h * 0.42, room * 0.052, 0.005, TRIM.steel);
+  }
+}
+
+/** How far a curtain and its rod hang from the wall's face, m: the folds stay clear of the window board and the frame. */
+const HANGS = 0.098;
+
+/** Cloth hanging in folds: `w` wide, from y0 to y1, its middle `z` from the wall's own middle. */
+function curtain(w: number, y0: number, y1: number, x: number, z: number, s: Side, seed: number): THREE.BufferGeometry {
+  const folds = Math.max(3, Math.round(w / 0.08)), n = folds * 10, rows = 5, h = y1 - y0, pos: number[] = [], uv: number[] = [], shade: number[] = [], index: number[] = [];
+  for (let j = 0; j <= rows; j++) {
+    const v = j / rows; // 0 at the foot
+    let along = 0, px = 0, pz = 0;
+    for (let i = 0; i <= n; i++) {
+      const u = i / n, wave = Math.sin(u * folds * Math.PI * 2 + seed + Math.sin(u * 5 + seed) * 0.5);
+      const deep = (0.03 + 0.006 * Math.sin(u * 9 + seed * 3)) * (0.78 + 0.22 * (1 - v)), gather = 1 - 0.07 * Math.sin(v * Math.PI) - 0.02 * v;
+      const X = (u - 0.5) * w * gather, Z = wave * deep;
+      if (i) along += Math.hypot(X - px, Z - pz);
+      px = X; pz = Z;
+      pos.push(x + X, y0 + v * h, s * (z + Z));
+      uv.push(along, v * h);
+      // Down between two folds less light gets in, seen from either side.
+      const k = 0.62 + 0.38 * Math.min(1, 0.5 + 0.5 * wave + 0.22);
+      shade.push(k, k * 0.99, k * 0.97);
+    }
+  }
+  for (let j = 0; j < rows; j++) for (let i = 0; i < n; i++) {
+    const a = j * (n + 1) + i, b = a + 1, c = a + n + 1, d = c + 1;
+    if (s > 0) index.push(a, b, d, a, d, c); else index.push(a, d, b, a, c, d);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(shade, 3));
+  g.setIndex(index);
+  g.computeVertexNormals();
+  return bothSides(inMetres(g));
+}
+
+/** A flat shape on a wall, facing the room. `z`: how far out of the wall's face. */
+const flat = (g: THREE.BufferGeometry, t: number, s: Side, x: number, y: number, z: number) => (s < 0 ? g.rotateY(Math.PI) : g).translate(x, y, s * (t / 2 + z));
+
+/** A made print: a few plain shapes in quiet colours. */
+function print(k: Kit, t: number, s: Side, x: number, y: number, w: number, h: number, n: number) {
+  const paper = ['#efe7d8', '#e8e2d6', '#f1ece1'][n % 3]!, z0 = 0.0135;
+  let z = z0;
+  const lay = (g: THREE.BufferGeometry, colour: string, dx = 0, dy = 0) => { z += 0.0008; k.add(M.small, flat(g, t, s, x + s * dx, y + dy, z), colour); };
+  lay(new THREE.PlaneGeometry(w, h), paper);
+  const hill = (up: number, amp: number, phase: number) => {
+    const g = new THREE.Shape([new THREE.Vector2(-w / 2, -h / 2)]);
+    for (let i = 0; i <= 14; i++) { const u = i / 14; g.lineTo(-w / 2 + u * w, -h / 2 + h * (up + amp * Math.sin(u * 4 + phase))); }
+    g.lineTo(w / 2, -h / 2);
+    return new THREE.ShapeGeometry(g);
+  };
+  const arch = (r: number, inner: number, foot: number) => {
+    const g = new THREE.Shape();
+    g.moveTo(-r, -foot); g.lineTo(-r, 0); g.absarc(0, 0, r, Math.PI, 0, true); g.lineTo(r, -foot); g.lineTo(inner, -foot); g.lineTo(inner, 0); g.absarc(0, 0, inner, 0, Math.PI, false); g.lineTo(-inner, -foot);
+    return new THREE.ShapeGeometry(g, 20);
+  };
+  switch (n % 6) {
+    case 0: lay(new THREE.CircleGeometry(w * 0.17, 28), '#c9724a', w * 0.12, h * 0.17); lay(hill(0.42, 0.06, 0.5), '#b9c0b4'); lay(hill(0.3, 0.07, 2.4), '#7f9086'); lay(hill(0.17, 0.05, 4), '#4a5b57'); break;
+    case 1: for (const [r, i, c] of [[0.36, 0.29, '#b8694a'], [0.27, 0.2, '#d8b48a'], [0.18, 0.11, '#6f7f78'], [0.09, 0.001, '#2f3f46']] as const) lay(arch(w * r, w * i, h * 0.24), c, 0, -h * 0.05); break;
+    case 2: lay(new THREE.CircleGeometry(w * 0.24, 32), '#d3a878', -w * 0.1, h * 0.12); lay(new THREE.CircleGeometry(w * 0.17, 32), '#53686b', w * 0.13, -h * 0.02); lay(new THREE.PlaneGeometry(w * 0.5, h * 0.012), '#3a3734', 0, -h * 0.26); break;
+    case 3: {
+      lay(new THREE.PlaneGeometry(w * 0.012, h * 0.66), '#4d5a45');
+      for (let i = 0; i < 9; i++) for (const q of [-1, 1]) {
+        const leaf = new THREE.CircleGeometry(w * (0.12 - i * 0.006), 14).scale(1, 0.32, 1).translate(w * 0.115, 0, 0).rotateZ(0.6);
+        lay(q < 0 ? leaf.rotateY(Math.PI).scale(1, 1, -1) : leaf, i % 2 ? '#66775a' : '#7c8c6e', 0, -h * 0.26 + i * h * 0.062);
+      }
+      break;
+    }
+    case 4: lay(new THREE.PlaneGeometry(w * 0.34, h * 0.5), '#5d6f78', -w * 0.13, h * 0.02); lay(new THREE.PlaneGeometry(w * 0.4, h * 0.22), '#c98f5c', w * 0.08, -h * 0.13); lay(new THREE.CircleGeometry(w * 0.11, 26), '#e2cfae', w * 0.12, h * 0.17); break;
+    default: lay(hill(0.52, 0.03, 1), '#cfd6d4'); lay(hill(0.38, 0.09, 3), '#a9b6b6'); lay(hill(0.24, 0.06, 5), '#6c7f83'); lay(hill(0.12, 0.05, 1.4), '#38474c');
+  }
+}
+
+/** One glazed tile up a wall, metres: the picture has eight of them in 1.2 m. */
+const TILE = 0.15;
+/** Every tile by itself: no two from the kiln are quite the same white, nor set quite as flat, so light plays over them. */
+function tileFaces(x0: number, x1: number, y0: number, y1: number, z: number, s: Side): THREE.BufferGeometry | null {
+  const a0 = Math.floor(x0 / TILE + 1e-6), a1 = Math.ceil(x1 / TILE - 1e-6), b0 = Math.floor(y0 / TILE + 1e-6), b1 = Math.ceil(y1 / TILE - 1e-6);
+  if ((a1 - a0) * (b1 - b0) > 3000) return null; // a wall typed in as long as a street stays plain
+  const pos: number[] = [], nor: number[] = [], col: number[] = [], index: number[] = [];
+  for (let b = b0; b < b1; b++) for (let a = a0; a < a1; a++) {
+    const rnd = seeded(((a * 7919 + b * 104729 + 1e6) % 65521) + 1);
+    for (let n = 0; n < 3; n++) rnd();
+    const k = 0.93 + 0.1 * rnd(), warm = (rnd() - 0.5) * 0.022, nx = (rnd() - 0.5) * 0.05, ny = (rnd() - 0.5) * 0.05, at = pos.length / 3;
+    const l = Math.max(x0, a * TILE), r = Math.min(x1, (a + 1) * TILE), d = Math.max(y0, b * TILE), u = Math.min(y1, (b + 1) * TILE);
+    for (const [x, y] of [[l, d], [r, d], [r, u], [l, u]] as const) { pos.push(x, y, z); nor.push(nx, ny, s); col.push(k * (1 + warm), k, k * (1 - warm)); }
+    if (s > 0) index.push(at, at + 1, at + 2, at, at + 2, at + 3); else index.push(at, at + 2, at + 1, at, at + 3, at + 2);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setIndex(index);
+  g.normalizeNormals();
+  g.userData.laid = true;
+  return g;
+}
+
+/** A coat on its peg: a body that widens to the hem, two sleeves, all in soft folds. */
+function coat(k: Kit, t: number, s: Side, x: number, y: number, long: number, colour: string, seed: number) {
+  const rows = 9, n = 26, pos: number[] = [], index: number[] = [];
+  for (let j = 0; j <= rows; j++) for (let i = 0; i <= n; i++) {
+    const v = j / rows, a = (i / n) * Math.PI * 2, wide = v < 0.12 ? 0.05 + (v / 0.12) * 0.12 : 0.17 + v * 0.045, deep = v < 0.12 ? 0.035 + v * 0.3 : 0.07 + v * 0.02;
+    const fold = 1 + (0.05 + 0.09 * v) * Math.sin(a * 6 + seed + v * 1.4);
+    pos.push(x + Math.cos(a) * wide * fold, y - v * long, s * (t / 2 + 0.075 + Math.sin(a) * deep * fold));
+  }
+  for (let j = 0; j < rows; j++) for (let i = 0; i < n; i++) { const a = j * (n + 1) + i, b = a + 1, c = a + n + 1, d = c + 1; if (s > 0) index.push(a, b, d, a, d, c); else index.push(a, d, b, a, c, d); }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(index);
+  g.computeVertexNormals();
+  k.add(M.small, g, colour);
+  for (const q of [-1, 1]) k.pipe(M.small, [[x + q * 0.13, y - long * 0.13, s * (t / 2 + 0.085)], [x + q * 0.2, y - long * 0.3, s * (t / 2 + 0.1)], [x + q * 0.215, y - long * 0.66, s * (t / 2 + 0.115)]], 0.042, 9, colour);
+}
+
+function draw(k: Kit, i: Item, t: number, seed: number) {
+  const white = TRIM.white;
+  switch (i.k) {
+    case 'skirt': {
+      const w = i.x1 - i.x0, x = (i.x0 + i.x1) / 2;
+      on(k, M.trim, t, i.s, w, 0.09, 0.014, x, 0, 0, 0.005, white);
+      return;
+    }
+    case 'casing': {
+      const w = i.x1 - i.x0, c = CASING, deep = 0.016, r = 0.004;
+      for (const x of [i.x0 - c / 2 + 0.006, i.x1 + c / 2 - 0.006]) on(k, M.trim, t, i.s, c, i.y1 - i.y0 + c - 0.006, deep, x, i.y0, 0, r, white);
+      on(k, M.trim, t, i.s, w - 0.012, c, deep, (i.x0 + i.x1) / 2, i.y1 - 0.006, 0, r, white);
+      return;
+    }
+    case 'lining': {
+      const w = i.x1 - i.x0, b = 0.014, deep = t + 0.004;
+      for (const x of [i.x0 + b / 2, i.x1 - b / 2]) k.box(M.trim, b, i.y1, deep, x, 0, 0, 0, white);
+      k.box(M.trim, w - b * 2, b, deep, (i.x0 + i.x1) / 2, i.y1 - b, 0, 0, white);
+      // Where two floors meet: an oak strip over the seam.
+      if (i.sill) k.box(M.trim, w - b * 2, 0.01, Math.min(deep, 0.12), (i.x0 + i.x1) / 2, 0, 0, 0.005, OAK);
+      return;
+    }
+    case 'leaf': {
+      const w = i.x1 - i.x0, x = (i.x0 + i.x1) / 2, off = 0.024, deep = 0.038, face = off + deep, rail = 0.105, r = 0.003, before = k.leaf;
+      k.leaf = Math.round(i.x0 * 100) * 2 + (i.s > 0 ? 1 : 0) + 100_000; // its own number in this wall
+      on(k, M.trim, t, i.s, w, i.y1 - 0.01, deep, x, 0.01, off, 0.002, white);
+      // Two panels in their frame.
+      for (const q of [-1, 1]) on(k, M.trim, t, i.s, rail, i.y1 - 0.01, 0.008, x + q * (w - rail) / 2, 0.01, face, r, white);
+      for (const [y, h] of [[0.01, 0.2], [0.86, 0.14], [i.y1 - rail, rail]] as const) on(k, M.trim, t, i.s, w - rail * 2, h, 0.008, x, y, face, r, white);
+      const lock = i.hinge === 'x0' ? i.x1 - 0.06 : i.x0 + 0.06, in_ = i.hinge === 'x0' ? -1 : 1, z = (d: number) => i.s * (t / 2 + face + 0.008 + d);
+      k.box(M.trim, 0.042, 0.19, 0.007, lock, 0.93, z(0.0035), 0.003, TRIM.steel);
+      k.bar(M.trim, [lock, 1.05, z(0)], [lock, 1.05, z(0.045)], 0.009, 10, TRIM.steel);
+      k.bar(M.trim, [lock, 1.05, z(0.043)], [lock + in_ * 0.12, 1.05, z(0.043)], 0.009, 10, TRIM.steel);
+      k.leaf = before;
+      return;
+    }
+    case 'board': {
+      const w = i.x1 - i.x0, x = (i.x0 + i.x1) / 2, thick = 0.028, from = 0.03, z = i.s * (from + t / 2) / 2;
+      k.box(M.trim, w, thick, Math.max(0.01, t / 2 - from), x, i.y - 0.002, z, 0, white);
+      on(k, M.trim, t, i.s, w + 0.14, thick, 0.05, x, i.y - 0.002, 0, 0.007, white);
+      on(k, M.trim, t, i.s, w + 0.1, 0.045, 0.013, x, i.y - 0.047, 0, 0.003, white);
+      return;
+    }
+    case 'radiator': {
+      const w = i.x1 - i.x0, h = i.y1 - i.y0, x = (i.x0 + i.x1) / 2, c = TRIM.radiator, n = Math.max(3, Math.round(w / 0.042));
+      on(k, M.trim, t, i.s, w, h, 0.05, x, i.y0, 0.03, 0.008, c);
+      for (let j = 0; j < n; j++) on(k, M.trim, t, i.s, 0.024, h - 0.05, 0.009, i.x0 + (w / n) * (j + 0.5), i.y0 + 0.025, 0.079, 0.0045, c);
+      on(k, M.trim, t, i.s, w - 0.03, 0.004, 0.034, x, i.y1, 0.038, 0, TRIM.line);
+      // Its valve and the pipe down to the floor.
+      const z = i.s * (t / 2 + 0.055), v = i.x1 + 0.03;
+      k.bar(M.trim, [i.x1 - 0.01, i.y0 + 0.045, z], [v, i.y0 + 0.045, z], 0.008, 8, TRIM.steel);
+      k.bar(M.trim, [v, 0, z], [v, i.y0 + 0.05, z], 0.0075, 8, c);
+      if (h > 0.2) k.box(M.trim, 0.036, 0.05, 0.036, v, i.y0 + 0.045, z, 0.01, white);
+      return;
+    }
+    case 'rod': {
+      const z = i.s * (t / 2 + HANGS);
+      k.bar(M.trim, [i.x0, i.y, z], [i.x1, i.y, z], 0.0095, 10, TRIM.black);
+      for (const x of [i.x0, i.x1]) k.add(M.trim, new THREE.SphereGeometry(0.017, 12, 8).translate(x, i.y, z), TRIM.black);
+      for (const x of [i.x0 + 0.05, i.x1 - 0.05]) k.bar(M.trim, [x, i.y, i.s * (t / 2)], [x, i.y, z], 0.006, 8, TRIM.black);
+      return;
+    }
+    case 'curtain': k.add(M.curtain, curtain(i.x1 - i.x0, i.y0, i.y1, (i.x0 + i.x1) / 2, t / 2 + HANGS, i.s, seed + i.x0 * 3.1)); return;
+    case 'switch':
+      on(k, M.trim, t, i.s, 0.082, 0.082, 0.009, i.x, i.y - 0.041, 0, 0.003, '#f7f5f1');
+      on(k, M.trim, t, i.s, 0.052, 0.052, 0.004, i.x, i.y - 0.026, 0.009, 0.0015, '#ffffff');
+      return;
+    case 'socket': {
+      on(k, M.trim, t, i.s, 0.155, 0.082, 0.009, i.x, i.y - 0.041, 0, 0.003, '#f7f5f1');
+      for (const q of [-1, 1]) {
+        k.add(M.trim, flat(new THREE.CircleGeometry(0.0205, 20), t, i.s, i.x + q * 0.036, i.y, 0.0095), '#d9d5cc');
+        for (const e of [-1, 1]) k.add(M.trim, flat(new THREE.CircleGeometry(0.0032, 8), t, i.s, i.x + q * 0.036 + e * 0.0095, i.y, 0.0102), '#3a3734');
+      }
+      return;
+    }
+    case 'tiles': {
+      const g = new THREE.BoxGeometry(i.x1 - i.x0, i.y1 - i.y0, 0.009).translate((i.x0 + i.x1) / 2, (i.y0 + i.y1) / 2, i.s * (t / 2 + 0.0045));
+      g.userData.laid = true;
+      k.add(M.tileWall, g);
+      const faces = tileFaces(i.x0, i.x1, i.y0, i.y1, i.s * (t / 2 + 0.0098), i.s);
+      if (faces) k.add(M.tileWall, faces);
+      return;
+    }
+    case 'art': {
+      const b = 0.018, frame = [TRIM.black, OAK, '#f1eee8'][i.n % 3]!, { x, y, w, h } = i;
+      for (const q of [-1, 1]) {
+        on(k, M.trim, t, i.s, b, h, 0.024, x + q * (w - b) / 2, y - h / 2, 0.002, 0.002, frame);
+        on(k, M.trim, t, i.s, w - b * 2, b, 0.024, x, y + q * (h - b) / 2 - b / 2, 0.002, 0.002, frame);
+      }
+      on(k, M.trim, t, i.s, w - b, h - b, 0.01, x, y - (h - b) / 2, 0.002, 0, '#f6f3ec');
+      print(k, t, i.s, x, y, w * 0.68, h * 0.72, i.n);
+      return;
+    }
+    case 'mirror':
+      on(k, M.trim, t, i.s, i.w, i.h, 0.02, i.x, i.y, 0.002, 0.003, TRIM.black);
+      return; // its glass: drawDressing
+    case 'towels': {
+      const z = i.s * (t / 2 + 0.07);
+      k.bar(M.chrome, [i.x - 0.29, i.y, z], [i.x + 0.29, i.y, z], 0.009, 10);
+      for (const q of [-1, 1]) k.bar(M.chrome, [i.x + q * 0.27, i.y, i.s * (t / 2)], [i.x + q * 0.27, i.y, z], 0.012, 10);
+      for (const [dx, w, long, colour] of [[-0.12, 0.27, 0.56, '#e8e3d9'], [0.15, 0.2, 0.42, '#8a9c98']] as const) {
+        for (const q of [-1, 1]) k.add(M.small, roundBox(w, long, 0.016, 0.007, 2).translate(i.x + dx, i.y - long / 2 + 0.008, z + q * 0.012), colour);
+        k.add(M.small, new THREE.CylinderGeometry(0.02, 0.02, w, 12).rotateZ(Math.PI / 2).translate(i.x + dx, i.y + 0.002, z), colour);
+      }
+      return;
+    }
+    case 'ledge': {
+      // An oak shelf on two brackets, with what stands by a bath; under it a rail with a towel over it.
+      const { x, y, w } = i, deep = 0.13, z = (d: number) => i.s * (t / 2 + 0.01 + d);
+      on(k, M.trim, t, i.s, w, 0.022, deep, x, y, 0.01, 0.004, OAK);
+      for (const q of [-1, 1]) on(k, M.trim, t, i.s, 0.014, 0.026, 0.1, x + q * (w / 2 - 0.07), y - 0.026, 0.01, 0.003, TRIM.black);
+      k.bar(M.trim, [x - w / 2 + 0.07, y - 0.045, z(0.085)], [x + w / 2 - 0.07, y - 0.045, z(0.085)], 0.007, 10, TRIM.black);
+      const top = y + 0.022, put = (dx: number, profile: [number, number][], colour: string, d = 0.065) => k.turned(M.small, profile, x + dx * w, top, z(d), 18, colour);
+      const bottle = (r: number, h: number): [number, number][] => [[0.001, 0], [r, 0.002], [r, h * 0.68], [r * 0.8, h * 0.75], [r * 0.34, h * 0.79], [r * 0.34, h * 0.86], [r * 0.5, h * 0.87], [r * 0.5, h], [0.001, h]];
+      put(-0.38, bottle(0.031, 0.2), '#6b4326'); put(-0.26, bottle(0.029, 0.165), '#e9e4d8', 0.075); put(-0.155, bottle(0.024, 0.13), '#8fa195', 0.06);
+      put(0.02, [[0.001, 0], [0.036, 0], [0.038, 0.085], [0.033, 0.085], [0.031, 0.01], [0.001, 0.01]], '#c9b9a2');
+      for (const [a, c] of [[-0.35, '#5c8d9c'], [0.3, '#e6e1d6']] as const) k.bar(M.small, [x + 0.02 * w, top + 0.02, z(0.065)], [x + 0.02 * w + a * 0.07, top + 0.17, z(0.075)], 0.0045, 8, c);
+      // Two rolled hand towels.
+      for (const [dx, dy, c] of [[0.24, 0.036, '#dcd5c6'], [0.375, 0.036, '#8a9c98'], [0.307, 0.095, '#e8e3d9']] as const) k.add(M.small, new THREE.CylinderGeometry(0.036, 0.036, 0.11, 20).rotateX(Math.PI / 2).translate(x + dx * w, top + dy, z(0.066)), c);
+      for (const q of [-1, 1]) k.add(M.small, roundBox(0.3, 0.46 - (q > 0 ? 0 : 0.06), 0.012, 0.005, 2).translate(x + 0.02, y - 0.045 - 0.22 + (q > 0 ? 0 : 0.03), z(0.085 + q * 0.012)), '#b9836a');
+      k.add(M.small, new THREE.CylinderGeometry(0.018, 0.018, 0.3, 14).rotateZ(Math.PI / 2).translate(x + 0.02, y - 0.043, z(0.085)), '#b9836a');
+      return;
+    }
+    case 'coats': {
+      on(k, M.trim, t, i.s, i.w, 0.09, 0.018, i.x, i.y - 0.045, 0, 0.004, OAK);
+      const n = Math.max(3, Math.round(i.w / 0.2));
+      const peg = (j: number) => i.x - i.w / 2 + (i.w / n) * (j + 0.5);
+      for (let j = 0; j < n; j++) k.bar(M.trim, [peg(j), i.y, i.s * (t / 2 + 0.016)], [peg(j), i.y + 0.012, i.s * (t / 2 + 0.075)], 0.009, 10, TRIM.black);
+      coat(k, t, i.s, peg(0) + 0.05, i.y + 0.01, 0.92, '#a98658', 1);
+      if (n > 3) coat(k, t, i.s, peg(2) + 0.02, i.y + 0.01, 0.78, '#35424e', 2.6);
+      // A cloth bag on the last one.
+      const bx = peg(n - 1), z = i.s * (t / 2 + 0.05);
+      k.pipe(M.small, [[bx - 0.09, i.y - 0.3, z], [bx - 0.05, i.y - 0.1, z], [bx, i.y + 0.02, z], [bx + 0.05, i.y - 0.1, z], [bx + 0.09, i.y - 0.3, z]], 0.008, 6, '#d8cdb8');
+      k.add(M.small, roundBox(0.3, 0.34, 0.07, 0.03, 2).translate(bx, i.y - 0.46, z), '#d8cdb8');
+    }
+  }
+}
+
+/** One wall's dressing as a group to hang in it; null when there is none. `t`: how thick the wall is. */
+export function drawDressing(items: readonly Item[], t: number, seed: number): THREE.Group | null {
+  if (!items.length) return null;
+  const k = new Kit(seed);
+  for (const i of items) {
+    k.with = i.k === 'leaf' ? (i.hinge === 'x0' ? i.x0 - 0.05 : i.x1 + 0.05) : null;
+    draw(k, i, t, seed);
+  }
+  const g = k.build();
+  for (const i of items) if (i.k === 'mirror') {
+    const glass = mirrorMesh(i.w - 0.016, i.h - 0.016, i.room);
+    glass.position.set(i.x, i.y + i.h / 2, i.s * (t / 2 + 0.024));
+    glass.rotation.y = i.s > 0 ? 0 : Math.PI;
+    g.add(glass);
+  }
+  g.name = 'dressing';
+  g.traverse((o) => { o.castShadow = false; });
+  return dressing(g);
+}

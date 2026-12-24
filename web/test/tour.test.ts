@@ -31,12 +31,12 @@ const contrast = (a: string, b: string) => { const [x, y] = [lum(a), lum(b)].sor
 // Vitest runs from web/.
 const fs = (await import(/* @vite-ignore */ ['node', 'fs'].join(':'))) as { readFileSync(path: string, enc: 'utf8'): string };
 const cwd = (globalThis as unknown as { process: { cwd(): string } }).process.cwd();
-const CSS = fs.readFileSync(`${cwd}/src/styles/app.css`, 'utf8');
+const CSS = fs.readFileSync(`${cwd}/src/styles/tour.css`, 'utf8');
 
-/** The colour tokens as app.css declares them in :root. */
+/** The blueprint's colour tokens as tour.css declares them, for /tour only. */
 function rootTokens(): Record<string, string> {
   const css = CSS;
-  const root = css.slice(css.indexOf(':root {'), css.indexOf('}', css.indexOf(':root {')));
+  const root = css.slice(css.indexOf('.shell[data-tour], .tour {'), css.indexOf('}', css.indexOf('.shell[data-tour], .tour {')));
   return Object.fromEntries([...root.matchAll(/(--[\w-]+):\s*(#[0-9a-f]{6})\s*;/gi)].map((m) => [m[1]!, m[2]!.toLowerCase()]));
 }
 

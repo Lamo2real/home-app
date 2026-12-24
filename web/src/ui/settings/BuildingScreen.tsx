@@ -8,7 +8,7 @@ import type { Building } from '../../../../shared/contract';
 import { BUILDING_LIMITS } from '../../../../shared/contract';
 import {
   BuildingSearchError, buildingFrom, DEFAULT_LEVELS, floorWords, homeMiddle, levelsOf, MOVE_STEP_M, moveHome,
-  outlineSize, readStartView, TURN_STEP_DEG, turnHome, writeStartView, type BuildingCandidate, type StartView,
+  outlineSize, readStartView, TURN_STEP_DEG, turnHome, turnStep, writeStartView, type BuildingCandidate, type StartView,
 } from '../../lib/building';
 import { playSound } from '../../lib/sound';
 import { BuildingMap } from '../BuildingMap';
@@ -16,7 +16,9 @@ import { deviceWord } from '../LocationSettings';
 import { navigate, useApp, useAppStore } from '../context';
 import { ConfirmDialog } from './ConfirmDialog';
 import { useHeading } from './headings';
+import { PlaceFile } from './PlaceFile';
 import { settingsPath } from './routes';
+import { StreetAround } from './StreetAround';
 
 type Draft = { building: Building; northDeg: number; pickedId: string | null; levelsKnown: boolean };
 
@@ -52,7 +54,7 @@ function Stepper({ label, value, min, max, words, onChange }: { label: string; v
 /**
  * Settings → Your building (docs/BUILDING.md "Settings → Your building"): find the building on a map, say how
  * many floors it has and which one the home is on, put the home in its place, and save. Nothing is kept until
- * Save my building; the map is asked only when Find my building is pressed.
+ * Save my building; the map is asked only when Find my building or Find the street around my home is pressed.
  */
 export function BuildingScreen() {
   const H = useHeading();
@@ -79,13 +81,14 @@ export function BuildingScreen() {
   }, [saved]);
 
   if (!site) {
-    return (
+    return (<>
       <section className="panel set-card" aria-labelledby={`${id}-h`}>
         <H className="section-title" id={`${id}-h`}>First, where is your home?</H>
         <p className="set-help">Lumen finds your building from your home’s place on the map. Set it in Sun and weather, then come back.</p>
         <div className="set-actions"><button className="btn primary" onClick={() => navigate(settingsPath('sun'))}>Go to Sun and weather</button></div>
       </section>
-    );
+      <PlaceFile />
+    </>);
   }
 
   const middle = homeMiddle(rooms);
@@ -126,7 +129,7 @@ export function BuildingScreen() {
   const setLevels = (levels: number) => edit((d) => ({ ...d, building: { ...d.building, levels, floor: Math.min(d.building.floor, levels - 1) } }));
   const setFloor = (floor: number) => edit((d) => ({ ...d, building: { ...d.building, floor } }));
   const move = (east: number, north: number) => edit((d) => ({ ...d, building: moveHome(d.building, d.northDeg, east, north) }));
-  const turnBy = (deg: number) => edit((d) => ({ ...d, ...turnHome(d.building, d.northDeg, deg, middle) }));
+  const turnBy = (deg: number) => edit((d) => ({ ...d, ...turnHome(d.building, d.northDeg, turnStep(d.building, deg), middle) }));
   const dirty = !!draft && (!saved || JSON.stringify(draft.building) !== JSON.stringify(saved) || draft.northDeg !== site.northDeg);
 
   const save = () => {
@@ -218,6 +221,9 @@ export function BuildingScreen() {
           <p className="set-help">Only on this {deviceWord()}.</p>
         </section>
       )}
+
+      <StreetAround />
+      <PlaceFile />
 
       {confirm && (
         <ConfirmDialog

@@ -18,20 +18,21 @@ export const DEMO_SITE: Site = { lat: 59.33, lon: 18.07, northDeg: 180 };
 
 /**
  * The demo home's building (docs/BUILDING.md "Demo"): a made-up six-floor block with a courtyard, not a real place.
- * Plan metres; the home is the top wing's middle, three floors up.
+ * Plan metres. The home is the wing at the back of the yard, three floors up: its living side looks into the yard.
  */
 export const DEMO_BUILDING: Building = {
-  footprint: [[-12, -4], [22, -4], [22, 22], [-12, 22]],
-  holes: [[[0, 8], [12, 8], [12, 16], [0, 16]]],
+  footprint: [[-17.2, -22], [16.8, -22], [16.8, 4], [-17.2, 4]],
+  holes: [[[-10.6, -14], [8.8, -14], [8.8, 0.4], [5.4, 0.4], [5.4, -4], [-5.4, -4], [-5.4, 0.4], [-10.6, 0.4]]],
   levels: 6,
   levelHeight: 3,
   floor: 3,
   roof: 'flat',
-  origin: [0, 0],
+  // The block's place on the map is fixed by the made-up streets round it; the home lies towards its back.
+  origin: [-5.2, -18],
 };
 
 /** A made-up neighbour for Find my building in the demo: four floors and a pitched roof. */
-const DEMO_NEIGHBOUR: P2[] = [[26, -4], [44, -4], [44, 14], [26, 14]];
+const DEMO_NEIGHBOUR: P2[] = [[20.8, -22], [38.8, -22], [38.8, -4], [20.8, -4]];
 
 /** The demo layout as the demo provider starts from: the sample home, with its site and its made-up building. */
 export function demoHomeLayout(): HomeLayout {

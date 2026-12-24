@@ -31,6 +31,26 @@ export function swVersion(): Plugin {
   };
 }
 
+/**
+ * Names the 3D home's own files in index.html (engine/home.ts), so they come together with the app and not after it, and the
+ * service worker keeps them for when there is no internet.
+ */
+export function preloadEngine(): Plugin {
+  return {
+    name: 'lumen-preload-engine',
+    apply: 'build',
+    transformIndexHtml: {
+      order: 'post',
+      handler(html, { bundle }) {
+        const chunks = Object.values(bundle ?? {}).flatMap((c) => (c.type === 'chunk' ? [c] : []));
+        const home = chunks.find((c) => !c.isEntry && c.moduleIds.some((id) => id.endsWith('/src/engine/index.ts')));
+        if (!home) throw new Error('the 3D home (src/engine/home.ts) has no file of its own');
+        return [home.fileName, ...home.imports].filter((f) => !html.includes(f)).map((f) => ({ tag: 'link', attrs: { rel: 'modulepreload', crossorigin: true, href: `/${f}` }, injectTo: 'head' as const }));
+      },
+    },
+  };
+}
+
 /** The build stamp shown in Settings → Me: UTC build time and the commit, "2026-12-10 14:05 · a1b2c3d". */
 function buildStamp(): string {
   const when = new Date().toISOString().slice(0, 16).replace('T', ' ');
@@ -42,7 +62,7 @@ function buildStamp(): string {
 }
 
 export default defineConfig({
-  plugins: [react(), swVersion()],
+  plugins: [react(), swVersion(), preloadEngine()],
   define: { __LUMEN_VERSION__: JSON.stringify(buildStamp()) },
   server: { port: 5173, strictPort: true, fs: { allow: ['..'] } },
   build: {

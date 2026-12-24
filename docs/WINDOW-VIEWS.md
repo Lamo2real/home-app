@@ -63,14 +63,20 @@ photos. Try again." Success plays Droplet, an error Step down (docs/SOUNDS-AND-C
 
 ## In 3D
 
-- Round each window with photos stands a curved wall of them, **6 m** out from the window, from 95° to the left to
+- Round each window with photos stands a curved wall of them, **20 m** out from the window, from 95° to the left to
   95° to the right, at eye height (1.6 m). Straight out shows the front photo over 35° either side; past that the
   left and right photos, blended over 10° where they meet. Each photo keeps its own shape (it is not stretched).
+- 20 m is about the other side of a street, so the view moves past the window as the real one does. It was 6 m: then
+  two windows side by side showed the same strip of the view twice, the more so from behind you, where the camera is
+  further back (docs/WALK.md "Seen from behind"). In the demo home that never happens now, wherever you stand, also in a
+  doorway with the camera in the next room.
+- The real view goes before anything built outside: a house or a tree **6 m** from the window or further is never in
+  front of its photos.
 - The wall is drawn **only through its own window's glass**: each window's glass marks the stencil with that
   window's number (1 to 255), and its photos draw only where that number is. So a view never shows inside another
   room or through the other window of the same room, and walls in front of the glass still hide it.
-- Drawn only **while walking**, once the camera has reached your eyes. From the dollhouse the windows look as
-  before.
+- Drawn only **while walking**, once the camera has reached you (behind you, or your own eyes: docs/WALK.md). From the
+  dollhouse the windows look as before.
 - **Day or night:** the day photos show at sunrise, afternoon and sunset; the night photos at blue hour and night.
   With Live (docs/LIVE-SUN.md) they follow the real sun: night once it is below the horizon, fading over the 3°
   round it. A change crossfades in 0.9 s (docs/MOTION.md: light takes a moment), at once with Reduce Motion. The
@@ -78,12 +84,48 @@ photos. Try again." Success plays Droplet, an error Step down (docs/SOUNDS-AND-C
   jumps in half-loaded.
 - **Cost:** photos load when a walk starts, only for the windows of the room you stand in (the current time's
   first, the other time only when it is needed), at most 2048 px on the long side (1024 px on quality "low"),
-  and are freed when you walk into another room or the walk ends. A view seen through a door, in the next room's
-  window, is not drawn: that window looks as before until you walk in. The view is still
-  drawn only while something moves: standing still costs nothing (0 frames). A window with no photos costs
-  nothing.
+  and are freed when you walk into another room or the walk ends. Seen from behind, the camera may still be in the
+  room you came from while you stand in the doorway: that room's windows keep their views too, until you walk into
+  another room, so a camera swinging in and out of a doorway loads nothing twice. A view seen through a door, in the
+  window of a room neither you nor the camera is in, is not drawn: that window looks as before until you walk in. The
+  view is still drawn only while something moves: standing still costs nothing (0 frames). A window with no photos
+  costs nothing.
 - The photos come from the private bucket with presigned links (15 minutes). While walking the app reads the
   list again once the links may have run out (every 10 minutes); a photo already loaded is kept.
+
+## The glass itself
+
+`web/src/engine/light/glass.ts`. Every window of the home has it, with photos or without.
+
+Clean glass has no colour of its own. By day you see out through it. At night, in a lit room, it is half a mirror: you see
+the yard and, over it, your own room.
+
+- **How much:** little when you look straight at it, more the more you look along it (two panes, four faces: about a
+  seventh of the light straight on, of which the picture shows 60 %). By day about a fifth of that: the outside outshines it.
+  In a dark room there is nothing to mirror, so the glass is clear.
+- **What:** one look into the room for each point of the glass. It finds the room's walls, floor and ceiling; the furniture as
+  soft boxes in its own rough colours; doorways, as light as the room behind them; the room's other windows, dark; every
+  lamp that is on, as a soft shade of its real size where it really hangs; and you, as a soft figure where you stand.
+  It is as bright as the room: lamps down, and it goes with them. Their colour is the lamps' colour.
+- **No glints:** a lamp in the glass is a soft shade, never a bright spot, and nothing in it moves unless you do.
+- **The same moving and at rest:** the lamps, furniture and you are numbers of its own (`mirrored`), not three.js's lights. The
+  still view (docs/LIVE-SUN.md "A still view gets better") puts those lights away and brings its own: read from there, the
+  lamps went out in the glass the moment you stood still.
+- **Over the photos too:** photos of a view are drawn after the glass and would cover what it mirrors, so the glass of such a
+  window is drawn once more over them.
+- **Cost:** no second drawing of the home and no picture kept: some sums for the points of the glass you see, at most
+  18 boxes and 10 lamps of the room you stand in and those next to it. The numbers are written when a lamp, the room or
+  the plan changes, and where you stand on each drawn frame. Standing still is 0 frames, as everywhere. One more draw for each window
+  that shows photos.
+- **Not there:** in the tour, which keeps its blueprint panes, and without a graphics card, where the window is three.js's own pale glass.
+
+**What is across at night.** Seen from a lit room, the walls of the yard and the street get the light of all the windows round
+them: warm, in broad soft patches, more low down, with a little of the town's grey light over it (`hsYard` in
+`engine/house/material.ts`, the last of `stLamps` in `engine/street/light.ts`). It is there only while you stand inside: from
+outside the houses are lit as docs/BUILDING.md and docs/STREET.md say. The night outside is a little bluer than the room, not navy
+(`NIGHT_OUT` in `engine/light/home-light.ts`).
+
+Tested in `web/test/engine-glass.test.ts`.
 
 ## Storage
 

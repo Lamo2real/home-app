@@ -38,12 +38,12 @@ export function SoundSettings() {
       <div className="sound-more" data-off={!on} inert={!on} aria-disabled={!on || undefined}>
         <div className="sound-volume-head">
           <label className="set-label" id={labelId} htmlFor={`${id}-vol`}>How loud</label>
-          <output className="sound-volume-value num" htmlFor={`${id}-vol`} aria-hidden="true">{volume} %</output>
+          <output className="value sound-volume-value" htmlFor={`${id}-vol`} aria-hidden="true">{volume} %</output>
         </div>
         <input
-          id={`${id}-vol`} className="sound-slider" type="range" min={0} max={100} step={5} value={volume}
+          id={`${id}-vol`} className="slider plain sound-slider" type="range" min={0} max={100} step={5} value={volume}
           disabled={!on} aria-valuetext={`${volume} %`}
-          style={{ ['--fill' as string]: `calc(20px + (100% - 40px) * ${volume / 100})` }}
+          style={{ ['--v' as string]: volume }}
           onChange={(e) => {
             const v = Number(e.target.value);
             setSoundSettings({ volume: v });

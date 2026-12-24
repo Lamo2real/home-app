@@ -2,9 +2,13 @@ import * as THREE from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { HomeLayout, WindowView, WindowViews } from '../../shared/contract';
 import { buildWalls, M } from '../src/engine/build';
+import demo from '../src/engine/demo-layout.json';
 import { WindowViewLayer, backdropGeometry, windowStencil } from '../src/engine/window-views';
-import { withWindowIds } from '../src/lib/layout-edit';
+import { withWindowIds, type Point } from '../src/lib/layout-edit';
 import { createImportApi, importErrorText } from '../src/lib/layoutImport';
+import { cameraAt, cameraWorld, moveRig, ownEyes, THIRD } from '../src/lib/third-person';
+import { isFree, walkRoomAt, walkWorld } from '../src/lib/walk';
+import { openWorld } from '../src/lib/walk-walls';
 import { ProviderError } from '../src/providers/types';
 import {
   ANGLE_DEG, BACKDROP, DAY_AT_NIGHT, FADE_MS, LIST_FRESH_MS, cachedWindowViews, findWindow, missingViews, nightAt, nightOf, refreshWindowViews, rememberAllWindowViews,
@@ -165,6 +169,48 @@ describe('the backdrop', () => {
     expect(Math.hypot(p.getX(mid), p.getZ(mid))).toBeCloseTo(BACKDROP.radius);
     g.dispose();
   });
+
+  it('two windows side by side never show the same strip of the view, through your own eyes or from behind you', () => {
+    const l = demo as unknown as HomeLayout, ground = walkWorld(l), solid = cameraWorld(l), open = openWorld(l);
+    const panes = l.walls.flatMap((w, wall) => (w.openings ?? []).flatMap((_, i) => {
+      const f = windowFrame(l, wall, i);
+      return f ? [{ ...f, wall, deep: (w.thickness ?? 0) / 2 }] : [];
+    }));
+    const pairs = panes.flatMap((a, i) => panes.slice(i + 1).filter((b) => b.wall === a.wall && b.roomId === a.roomId).map((b) => [a, b] as const));
+    expect(pairs.length).toBeGreaterThan(0);
+
+    /** The part of a window's own photos, `radius` away, that you see through it from `eye`: degrees from straight out. Both faces of the wall are in the way. */
+    const strip = (w: (typeof panes)[number], eye: Point, radius: number): [number, number] => {
+      const dx = eye[0] - w.center[0], dy = eye[1] - w.center[1];
+      const x = dy * w.out[0] - dx * w.out[1], z = dx * w.out[0] + dy * w.out[1]; // to the right as you look out, and out
+      const lands = (side: number, face: number) => {
+        const tx = (side * w.width) / 2 - x, tz = face * w.deep - z, a = tx * tx + tz * tz, b = x * tx + z * tz;
+        const k = (Math.sqrt(b * b - a * (x * x + z * z - radius ** 2)) - b) / a;
+        return (Math.atan2(x + tx * k, z + tz * k) * 180) / Math.PI;
+      };
+      return [Math.max(lands(-1, -1), lands(-1, 1)), Math.min(lands(1, -1), lands(1, 1))];
+    };
+    /** The widest strip any of the pairs shows twice, degrees, from anywhere in their room, looking their way. */
+    const twice = (radius: number, third: boolean, home = solid) => {
+      let most = 0;
+      for (const [a, b] of pairs) for (let x = -5.1; x < 5.3; x += 0.25) for (let y = -3.7; y < 3.8; y += 0.25) {
+        if (walkRoomAt(ground, [x, y]) !== a.roomId || !isFree(ground, [x, y])) continue;
+        for (const deg of third ? [-50, -30, -15, 0, 15, 30, 50] : [0]) for (const aspect of third ? [1.25, 0.46] : [1]) {
+          const yaw = Math.atan2(-a.out[0], -a.out[1]) + (deg * Math.PI) / 180;
+          const rig = moveRig(home, ground, ownEyes([x, y], yaw), [x, y], yaw, THIRD.pitch, { camera: third ? 'third' : 'first', aspect, dt: 0, instant: true });
+          const [ex, , ey] = cameraAt(rig, yaw, THIRD.pitch), s = strip(a, [ex, ey], radius), t = strip(b, [ex, ey], radius);
+          if (s[1] > s[0] && t[1] > t[0]) most = Math.max(most, Math.min(s[1], t[1]) - Math.max(s[0], t[0]));
+        }
+      }
+      return most;
+    };
+    expect(twice(BACKDROP.radius, false)).toBe(0);
+    expect(twice(BACKDROP.radius, true)).toBe(0);
+    expect(twice(BACKDROP.radius, true, open)).toBe(0); // walls open for the camera: it is further back in more places
+    // At a third of that they did, and more from behind you: the camera is further back.
+    expect(twice(BACKDROP.radius / 3, false)).toBeGreaterThan(5);
+    expect(twice(BACKDROP.radius / 3, true)).toBeGreaterThan(twice(BACKDROP.radius / 3, false));
+  });
 });
 
 describe('the backdrop layer (engine)', () => {
@@ -261,6 +307,22 @@ describe('the backdrop layer (engine)', () => {
     await settle();
     expect(l.stats).toMatchObject({ drawn: 1, loaded: 3 });
     l.setRoom(null);
+    expect(l.stats).toMatchObject({ drawn: 0, loaded: 0 });
+    l.dispose();
+  });
+
+  it('the camera behind you may be in another room: its windows show too, and stay while you do, so nothing loads twice', async () => {
+    const { l, load, loads } = layer();
+    l.setViews([all()]);
+    l.setRoom('b', 'a'); // you just stepped through the door, the camera is still in the living room
+    l.setShown(true);
+    loads.splice(0).forEach((x) => x.done(new THREE.Texture()));
+    await settle();
+    expect(l.stats).toMatchObject({ drawn: 1, loaded: 3 });
+    const n = load.mock.calls.length;
+    for (const camera of ['b', null, 'a', null, 'b']) { l.setRoom('b', camera); expect(l.stats.loaded).toBe(3); }
+    expect(load.mock.calls.length).toBe(n);
+    l.setRoom('c', 'c'); // on into the next room
     expect(l.stats).toMatchObject({ drawn: 0, loaded: 0 });
     l.dispose();
   });

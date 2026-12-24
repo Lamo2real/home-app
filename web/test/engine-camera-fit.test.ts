@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { BASE_FOV, boxCorners, centreOn, fitDistance, fitInsets, roomBox, viewFor } from '../src/engine/camera-fit';
+import { BASE_FOV, boxCorners, centreOn, fitDistance, fitHome, fitInsets, homeStance, roomBox, viewFor } from '../src/engine/camera-fit';
 
 describe('camera fit', () => {
   it('a room box is its middle and its longer side', () => {
@@ -17,6 +17,37 @@ describe('camera fit', () => {
     expect(fitInsets(390).b).toBeLessThan(fitInsets(1440).b);
   });
 
+  it('makes room for keys that take another row, and never less than for the usual ones', () => {
+    expect(fitInsets(320, 502, 100)).toEqual(fitInsets(320, 502));
+    expect(fitInsets(320, 502, 184).t).toBe(fitInsets(320, 502).t + 56);
+    expect(fitInsets(786, 402, 90).t).toBe(fitInsets(786, 402).t + 34);
+    // The home goes along: every corner of it stands under the taller keys.
+    const pts = boxCorners(new THREE.Box3(new THREE.Vector3(-6, 0, -4), new THREE.Vector3(6, 2.6, 4)));
+    const camera = new THREE.PerspectiveCamera(BASE_FOV, 320 / 502), { azimuth, polar } = homeStance({ x: 12, z: 8 }, 320, 502, 184);
+    const at = fitHome(camera, 320, 502, new THREE.Vector3(), polar, azimuth, 5, pts, 184);
+    camera.position.setFromSphericalCoords(at.dist, polar, azimuth).add(at.center); camera.lookAt(at.center); camera.updateMatrixWorld();
+    for (const p of pts) expect((-p.clone().project(camera).y * 0.5 + 0.5) * 502).toBeGreaterThan(fitInsets(320, 502, 184).t - 1);
+  });
+
+  it('stands the home in the free part when that lets it be bigger, and never under the bars', () => {
+    const pts = boxCorners(new THREE.Box3(new THREE.Vector3(-6, 0, -4), new THREE.Vector3(6, 2.6, 4))), mid = new THREE.Vector3();
+    const place = (w: number, h: number) => {
+      const camera = new THREE.PerspectiveCamera(BASE_FOV, w / h), polar = w < h ? 0.78 : 0.86, az = -0.62 + (w < h ? Math.PI / 2 : 0);
+      const old = fitDistance(camera, w, h, mid, polar, az, 5, pts), at = fitHome(camera, w, h, mid, polar, az, 5, pts), ins = fitInsets(w, h);
+      camera.position.setFromSphericalCoords(at.dist, polar, az).add(at.center);
+      camera.lookAt(at.center); camera.updateMatrixWorld();
+      for (const p of pts) {
+        const v = p.clone().project(camera), x = (v.x * 0.5 + 0.5) * w, y = (-v.y * 0.5 + 0.5) * h;
+        expect(x, `${w}x${h}`).toBeGreaterThan(ins.l - 1); expect(x, `${w}x${h}`).toBeLessThan(w - ins.r + 1);
+        expect(y, `${w}x${h}`).toBeGreaterThan(ins.t - 1); expect(y, `${w}x${h}`).toBeLessThan(h - ins.b + 1);
+      }
+      return { ...at, old };
+    };
+    // Tall enough: as it was, round its own middle. Short, or a phone held sideways: moved, and bigger for it.
+    expect(place(402, 808).center).toBe(mid);
+    for (const [w, h] of [[375, 601], [320, 502], [786, 402]] as const) { const at = place(w, h); expect(at.dist, `${w}x${h}`).toBeLessThan(at.old * 0.97); }
+  });
+
   it('moves back until every point is inside the free area, and never closer than the guess', () => {
     const camera = new THREE.PerspectiveCamera(BASE_FOV, 390 / 844);
     const center = new THREE.Vector3();
@@ -25,6 +56,10 @@ describe('camera fit', () => {
     const d = fitDistance(camera, 390, 844, center, 0.86, -0.62, guess, pts);
     expect(d).toBeGreaterThan(guess);
     expect(fitDistance(camera, 390, 844, center, 0.86, -0.62, d * 2, pts)).toBe(d * 2);
+    // A far plane nearer than the fit needs never makes the search run away (a big building on a narrow phone).
+    const short = camera.clone();
+    short.far = 5;
+    expect(fitDistance(short, 390, 844, center, 0.86, -0.62, guess, pts)).toBeCloseTo(d, 3);
     // No size yet: the guess stands.
     expect(fitDistance(camera, 0, 0, center, 0.86, -0.62, guess, pts)).toBe(guess);
   });
@@ -50,5 +85,34 @@ describe('camera fit', () => {
     expect(c.y).toBe(0);
     // No size: as it was.
     expect(centreOn(camera, 0, 0, floorMid, polar, az, d, pts, ins)).toEqual(floorMid);
+  });
+});
+
+describe('homeStance', () => {
+  const size = { x: 10.6, z: 7.8 };
+  /** How much of the free height and width the home fills. */
+  const fills = (w: number, h: number, st: { polar: number; azimuth: number; near: number }) => {
+    const camera = new THREE.PerspectiveCamera(BASE_FOV, w / h), mid = new THREE.Vector3(), ins = fitInsets(w, h);
+    const pts = boxCorners(new THREE.Box3(new THREE.Vector3(-size.x / 2, 0, -size.z / 2), new THREE.Vector3(size.x / 2, 1.35, size.z / 2)));
+    const base = viewFor(w / h, mid, Math.hypot(size.x, size.z) * 0.86, st.polar, st.azimuth).pos.length() * st.near;
+    const at = fitHome(camera, w, h, mid, st.polar, st.azimuth, base, pts);
+    camera.position.setFromSphericalCoords(at.dist, st.polar, st.azimuth).add(at.center);
+    camera.lookAt(at.center);
+    camera.updateMatrixWorld();
+    const q = pts.map((p) => p.clone().project(camera)), ys = q.map((p) => (0.5 - p.y / 2) * h), xs = q.map((p) => (p.x / 2 + 0.5) * w);
+    expect(Math.min(...ys)).toBeGreaterThanOrEqual(ins.t - 1);
+    expect(Math.max(...ys)).toBeLessThanOrEqual(h - ins.b + 1);
+    return { tall: (Math.max(...ys) - Math.min(...ys)) / (h - ins.t - ins.b), wide: (Math.max(...xs) - Math.min(...xs)) / (w - ins.l - ins.r) };
+  };
+  it('on a tall phone the home fills the free height, much more than it did', () => {
+    const now = fills(402, 790, homeStance(size, 402, 790)), old = fills(402, 790, { polar: 0.78, azimuth: -0.62 + Math.PI / 2, near: 1 });
+    expect(old.tall).toBeLessThan(0.66);
+    expect(now.tall).toBeGreaterThan(0.8);
+    expect(now.wide).toBeGreaterThan(0.9);
+  });
+  it('a short phone and a computer keep the view they had, and the long side runs up an upright screen', () => {
+    expect(homeStance(size, 375, 583)).toEqual({ portrait: true, azimuth: -0.62 + Math.PI / 2, polar: 0.78, near: 1 });
+    expect(homeStance(size, 1512, 982)).toEqual({ portrait: false, azimuth: -0.62, polar: 0.86, near: 1 });
+    expect(homeStance({ x: 7, z: 11 }, 402, 790).azimuth).toBeCloseTo(-0.3, 5);
   });
 });

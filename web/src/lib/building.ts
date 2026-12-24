@@ -311,6 +311,20 @@ export function turnHome(b: Building, northDeg: number, deg: number, about: P2):
 }
 
 /**
+ * How far one press of Turn goes: `step`, or less when the home's walls come level with the building's longest wall on
+ * the way. A compass is easily some degrees off, and by steps alone the home would never stand straight in its house.
+ */
+export function turnStep(b: Building, step: number): number {
+  let long = 0, off = 0;
+  b.footprint.forEach((p, i) => {
+    const q = b.footprint[(i + 1) % b.footprint.length]!, l = Math.hypot(q[0] - p[0], q[1] - p[1]);
+    if (l > long + 0.01) { long = l; off = Math.atan2(q[1] - p[1], q[0] - p[0]) / RAD; }
+  });
+  off -= 90 * Math.round(off / 90);
+  return Math.abs(off) > 0.05 && Math.sign(off) === Math.sign(step) && Math.abs(off) < Math.abs(step) ? off : step;
+}
+
+/**
  * The building after the home's site changed from `from` to `to`: a north turned by d turns the building by d about
  * the home's middle (the building stays put in the world, the home turns in it); a moved pin moves the photo's pin
  * (`origin`) with it, so the photo stays under the outline.
@@ -354,7 +368,13 @@ export function cleanBuilding(v: unknown): Building | undefined {
 
 // ---------- how it is drawn ----------
 
-/** Heights (y, metres) of the building's parts: floors are counted from the underside of the home's slab. */
+/** With three floors or more the ground floor stands this much taller than the others (shops, a hall). */
+export const TALL_GROUND = 1.3;
+
+/**
+ * Heights (y, metres) of the building's parts: floors are counted from the underside of the home's slab. With three
+ * floors or more the ground floor is TALL_GROUND times a floor (docs/BUILDING.md "How it is drawn").
+ */
 export type BuildingHeights = {
   ground: number;
   below: P2 | null;   // the floors under the home
@@ -362,13 +382,15 @@ export type BuildingHeights = {
   above: P2 | null;   // the floors over it
   eaves: number;      // where the walls stop
   top: number;        // the roof's highest point
+  groundFloor: number; // how tall the ground floor is, metres
 };
 
 export function buildingHeights(b: Building): BuildingHeights {
   const h = b.levelHeight;
-  const ground = -SLAB_M - b.floor * h;
-  const homeTop = -SLAB_M + h;
-  const eaves = ground + b.levels * h;
+  const g0 = b.levels >= 3 ? h * TALL_GROUND : h;
+  const ground = -SLAB_M - (b.floor > 0 ? (b.floor - 1) * h + g0 : 0);
+  const homeTop = -SLAB_M + (b.floor === 0 ? g0 : h);
+  const eaves = ground + g0 + (b.levels - 1) * h;
   return {
     ground,
     below: b.floor > 0 ? [ground, -SLAB_M] : null,
@@ -376,6 +398,7 @@ export function buildingHeights(b: Building): BuildingHeights {
     above: b.levels - 1 > b.floor ? [homeTop, eaves] : null,
     eaves,
     top: eaves + (b.roof === 'pitched' ? b.roofHeight ?? DEFAULT_ROOF_HEIGHT : 0),
+    groundFloor: g0,
   };
 }
 

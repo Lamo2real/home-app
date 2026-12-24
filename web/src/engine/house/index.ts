@@ -1,0 +1,224 @@
+/**
+ * One house, ready to draw (docs/BUILDING.md "How it is built"): its four pieces as meshes, seven draw calls in all, and the home's own front,
+ * with two materials that share one set of numbers. `setCut` opens it for the fly-in, `setNight` turns the lamps on
+ * indoors and in the street.
+ */
+import * as THREE from 'three';
+import type { HousePlace, HousePoint, HouseSpec } from '../../lib/house-spec';
+import { buildHouse, materialList, PIECES, windowList, type HouseMesh, type Piece } from './build';
+import { drawsPlain } from '../light/no-card';
+import { groundMaterial, houseUniforms, LAMPS, paneMaterial, shadowMaterial, wallMaterial, type HouseUniforms } from './material';
+import { FRONTS, frontTops, homeFront, type HomeFront } from './front';
+import { HousePictures } from './pictures';
+import { sectionGeometry } from './section';
+
+/** The pieces' names in the scene. */
+export const PIECE_NAMES: Record<Piece, string> = { below: 'below', home: 'home-floor', above: 'above', roof: 'roof' };
+
+/** The piece that lifts off is drawn after everything it is seen through. */
+const VEIL = 20;
+
+export class HouseModel {
+  readonly root = new THREE.Group();
+  readonly uniforms: HouseUniforms;
+  readonly pictures: HousePictures;
+  readonly heights: HouseMesh['heights'];
+  readonly rings: HouseMesh['rings'];
+  readonly windows: number;
+  readonly triangles: number;
+  /** The top of the highest thing on the roof. */
+  readonly tallest: number;
+  /** The home's floor: its walls and its windows. */
+  readonly homeFloor: THREE.Mesh[] = [];
+  private readonly meshes: { piece: Piece; mesh: THREE.Mesh }[] = [];
+  private readonly walls: HouseMesh['walls'];
+  /** The home's floor, the floors over it and the roof: the fly-in lifts them off as one piece. */
+  private readonly upper: THREE.Mesh[] = [];
+  /** The same again as depth alone, drawn just before while they fade: only their outside shows, never the walls behind. */
+  private readonly veil: THREE.Mesh[] = [];
+  private readonly veilMaterial = new THREE.MeshBasicMaterial({ colorWrite: false, transparent: true, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2 });
+  /** What the upper piece's shaders read of their own: it is never cut. */
+  private readonly upperOwn = { hsCut: { value: 1e6 }, hsShadowCut: { value: 1e6 }, hsLid: { value: 0 }, hsFade: { value: 1 }, hsShadowFade: { value: 1 } };
+  /** The open house seen from above (section.ts). */
+  readonly section: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial> | null;
+
+  /** The home's own front, standing round its rooms once the house is open (front.ts); its walls, where they face, and what its shaders read. */
+  private readonly front: THREE.Mesh[] = [];
+  private readonly ways: HomeFront['ways'] = [];
+  private readonly frontOwn = { hsCut: { value: 1e6 }, hsLid: { value: 0 }, hsFade: { value: 1 }, hsFront: { value: 1 }, hsTops: { value: new Float32Array(FRONTS * 2).fill(1) } };
+
+  /** `was`: the house this one takes the place of, not yet disposed of: its pictures are used again when they fit. */
+  constructor(spec: HouseSpec, place: HousePlace, o: { anisotropy?: number; small?: boolean; mine?: (x: number, z: number) => boolean; was?: HouseModel; rooms?: HousePoint[][]; wall?: number } = {}) {
+    this.root.name = 'house';
+    const built = buildHouse(spec, place, o.mine), materials = materialList(spec);
+    this.heights = built.heights;
+    this.rings = built.rings;
+    this.walls = built.walls;
+    this.windows = built.windows;
+    this.triangles = built.triangles;
+    this.tallest = built.tallest;
+    const kinds = materials.map((m) => m.kind), small = !!o.small;
+    this.pictures = o.was?.pictures.share(kinds, small) ?? new HousePictures(kinds, small, o.anisotropy ?? 1);
+    this.uniforms = houseUniforms(materials, windowList(spec), this.pictures, built.heights.ground);
+    this.uniforms.hsTop.value = built.tallest;
+    const walls = wallMaterial(this.uniforms), panes = paneMaterial(this.uniforms), shadow = { walls: shadowMaterial(this.uniforms, 'walls'), panes: shadowMaterial(this.uniforms, 'panes') };
+    const own = { ...this.uniforms, ...this.upperOwn }, over = { walls: wallMaterial(own), panes: paneMaterial(own), shadow: { walls: shadowMaterial(own, 'walls'), panes: shadowMaterial(own, 'panes') } };
+    const add = (piece: Piece, geometry: THREE.BufferGeometry, material: THREE.Material, name: string) => {
+      const mesh = new THREE.Mesh(geometry, material);
+      mesh.name = name;
+      mesh.castShadow = mesh.receiveShadow = true;
+      // From the top down: while the fly-in fades it, the cut's lid hides what is under it.
+      mesh.renderOrder = -1 - 0.1 * PIECES.indexOf(piece);
+      mesh.customDepthMaterial = material === walls ? shadow.walls : material === panes ? shadow.panes : material === over.walls ? over.shadow.walls : over.shadow.panes;
+      mesh.onBeforeRender = (renderer, _scene, camera) => {
+        if (!drawsPlain()) this.pictures.upload(renderer as THREE.WebGLRenderer);
+        if (this.uniforms.hsOut.value) this.lookFrom(camera.matrixWorld.elements[12]!, camera.matrixWorld.elements[14]!);
+      };
+      this.meshes.push({ piece, mesh });
+      if (piece === 'home') this.homeFloor.push(mesh);
+      this.root.add(mesh);
+      if (piece === 'below') return;
+      this.upper.push(mesh);
+      const veil = new THREE.Mesh(geometry, this.veilMaterial);
+      veil.name = 'veil';
+      veil.renderOrder = VEIL;
+      veil.visible = false;
+      veil.raycast = () => {};
+      this.veil.push(veil);
+      this.root.add(veil);
+    };
+    for (const p of PIECES) if (built.solid[p].triangles) add(p, built.solid[p].geometry(), p === 'below' ? walls : over.walls, PIECE_NAMES[p]);
+    for (const p of ['below', 'home', 'above'] as const) if (built.panes[p].triangles) add(p, built.panes[p].geometry(), p === 'below' ? panes : over.panes, `${PIECE_NAMES[p]}-windows`);
+    const cut = sectionGeometry(built.rings, o.rooms ?? []);
+    this.section = cut && new THREE.Mesh(cut, groundMaterial(this.uniforms, { vertexColors: true, transparent: false, depthWrite: true }, 'section'));
+    if (this.section) {
+      this.section.name = 'section';
+      this.section.renderOrder = -1.4;
+      this.section.castShadow = this.section.receiveShadow = true;
+      this.section.visible = false;
+      this.root.add(this.section);
+    }
+    // Without a graphics card the home keeps its plain walls: nothing more is built or drawn.
+    const front = o.rooms && o.wall && !drawsPlain() ? homeFront(built.solid.home, built.panes.home, built.walls, o.rooms) : null;
+    if (!front) return;
+    this.ways = front.ways;
+    const mine = { ...this.uniforms, ...this.frontOwn }, high = o.wall!;
+    for (const [list, material] of [[front.solid, wallMaterial(mine)], [front.panes, paneMaterial(mine)]] as const) {
+      const mesh = new THREE.Mesh(list.geometry(), material);
+      mesh.name = 'home-front';
+      mesh.receiveShadow = true; // its shadow is the home's own walls'
+      mesh.visible = mesh.frustumCulled = false;
+      mesh.raycast = () => {};
+      mesh.onBeforeRender = (renderer, _scene, camera) => {
+        this.pictures.upload(renderer as THREE.WebGLRenderer);
+        const m = camera.matrixWorld.elements, l = Math.hypot(m[8]!, m[10]!);
+        if (l > 1e-3) frontTops(this.ways, m[8]! / l, m[10]! / l, high, this.frontOwn.hsTops.value);
+      };
+      this.front.push(mesh);
+      this.root.add(mesh);
+    }
+  }
+
+  /** Fetches the materials' pictures; `changed` is called whenever the house should be drawn again. */
+  load(changed: () => void) {
+    if (drawsPlain()) return; // flat colours: no pictures to fetch
+    this.pictures.onReady = changed;
+    this.pictures.load();
+  }
+
+  /**
+   * Opens the house on the home's floor line: all from there up, whole windows, balconies and roof, is one piece that goes
+   * `lift` metres up and shows for `k` (1 it stands, 0 it is away). `y`: the line; what little of the floors below stands over it is pressed onto it.
+   */
+  setOpen(k: number, lift: number, y: number) {
+    const open = k < 1 || lift > 0;
+    this.uniforms.hsCut.value = this.uniforms.hsShadowCut.value = open ? y : 1e6;
+    this.uniforms.hsLid.value = open ? 1 : 0;
+    this.upperOwn.hsFade.value = k;
+    this.upperOwn.hsShadowFade.value = Math.min(1, Math.max(0, (k - 0.3) / 0.3));
+    if (this.section) this.section.visible = open;
+    for (const m of this.front) m.visible = open;
+    for (const m of this.upper) {
+      m.visible = k > 0.004;
+      m.position.y = lift;
+      m.renderOrder = k < 1 ? VEIL + 1 : -1.1;
+      (m.material as THREE.Material).transparent = k < 1;
+    }
+    for (const m of this.veil) { m.visible = k < 1 && k > 0.004; m.position.y = lift; }
+  }
+
+  /** For the view out of the home's windows: leaves out the wall right before its rooms and every wall you are behind, or puts them back. */
+  setLookOut(on: boolean) { this.uniforms.hsOut.value = on ? 1 : 0; }
+
+  /** Marks the walls that an eye at x, z on the plan is behind. */
+  private lookFrom(x: number, z: number) {
+    const bits = this.uniforms.hsBehind.value.fill(0);
+    this.walls.forEach(([nx, nz, c], i) => { if (nx * x + nz * z < c && i < 255) bits[(i + 1) >> 5]! |= 1 << ((i + 1) & 31); });
+  }
+
+  /** How much of it shows, 0..1: below 1 it is see-through, for the last moment of the fly-in. */
+  setOpacity(k: number) {
+    this.uniforms.hsFade.value = k;
+    for (const { mesh, piece } of this.meshes) if (piece === 'below') (mesh.material as THREE.Material).transparent = k < 1;
+    this.frontOwn.hsFade.value = k;
+    for (const m of this.front) (m.material as THREE.Material).transparent = k < 1;
+    if (this.section) { this.section.material.transparent = k < 1; this.section.material.opacity = k; }
+  }
+
+  /** `lit`: 0 by day .. 1 at night (how many lamps are on indoors); `gain`: how bright they look; `street`: the street lamps. */
+  setNight(lit: number, gain: number, street: number) {
+    this.uniforms.hsLit.value = lit;
+    this.uniforms.hsGain.value = gain;
+    for (const l of this.uniforms.hsLamps.value) l.w = l.y > -1e3 ? street * lampPower(l.y - this.uniforms.hsGround.value) : 0;
+  }
+
+  /** Where the street lamps' heads are (x, y, z in the engine), at most eight: the nearest ones count. */
+  setLamps(at: readonly (readonly [number, number, number])[]) {
+    this.uniforms.hsLamps.value.forEach((l, i) => { const p = i < LAMPS ? at[i] : undefined; if (p) l.set(p[0], p[1], p[2], l.w); else l.set(0, -1e4, 0, 0); });
+  }
+
+  /** The photo from above on the roof's flat top: plan x, z → u, v. Null takes it away. `material`: the roof's own. */
+  setPhoto(tex: THREE.Texture | null, material: number, u?: [number, number, number], v?: [number, number, number]) {
+    const k = this.uniforms;
+    k.hsPhoto.value = tex;
+    k.hsPhotoU.value.set(u?.[0] ?? 0, u?.[1] ?? 0, u?.[2] ?? 0, tex ? 1 : 0);
+    k.hsPhotoV.value.set(v?.[0] ?? 0, v?.[1] ?? 0, v?.[2] ?? 0, 0);
+    if (k.hsMatD.value[material]) k.hsMatD.value[material]!.z = tex ? 1 : 0;
+  }
+
+  /** The materials' and openings' textures and triangles go with the house. */
+  dispose() {
+    this.pictures.dispose();
+    const seen = new Set<THREE.Material>();
+    for (const { mesh } of this.meshes) {
+      mesh.geometry.dispose();
+      seen.add(mesh.material as THREE.Material).add(mesh.customDepthMaterial!);
+    }
+    for (const m of this.front) { m.geometry.dispose(); seen.add(m.material as THREE.Material); }
+    this.section?.geometry.dispose();
+    this.section?.material.dispose();
+    this.veilMaterial.dispose();
+    for (const m of seen) m.dispose();
+    this.root.clear();
+  }
+}
+
+/** A low lamp in a yard is a weak one: what it lights is as bright as under a street lamp, not blown out. */
+export const lampPower = (height: number) => Math.min(1, Math.max(0.1, (height / 7.5) ** 2));
+
+/** Eight lamps along the pavement round the house, 7 m up and 5 m from its walls: what lights it until a real street does. */
+export function lampsRound(outline: readonly HousePoint[], ground: number): [number, number, number][] {
+  let round = 0;
+  const edges = outline.map((a, i) => { const b = outline[(i + 1) % outline.length]!, l = Math.hypot(b[0] - a[0], b[1] - a[1]); round += l; return { a, b, l }; });
+  const step = round / LAMPS, out: [number, number, number][] = [];
+  let at = step / 2, done = 0;
+  for (const { a, b, l } of edges) {
+    for (; at <= done + l && out.length < LAMPS; at += step) {
+      const t = l ? (at - done) / l : 0, u: HousePoint = [(b[0] - a[0]) / (l || 1), (b[1] - a[1]) / (l || 1)];
+      // The outside is on the left of a→b on the plan (x right, z down).
+      out.push([a[0] + (b[0] - a[0]) * t - u[1] * 5, ground + 7, a[1] + (b[1] - a[1]) * t + u[0] * 5]);
+    }
+    done += l;
+  }
+  return out;
+}

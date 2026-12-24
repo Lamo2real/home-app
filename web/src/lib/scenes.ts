@@ -150,6 +150,12 @@ function planAll(scene: AppScene, home: HomeState, roomId: string | null): Scene
   return { commands, expected };
 }
 
+/** Whether a scene leaves no lamp on there: in one room, or (null) in the whole home. Its card says so in words. */
+export function goesDark(scene: AppScene, home: HomeState, roomId: string | null = null): boolean {
+  const { expected } = planAll(scene, home, roomId);
+  return expected.size > 0 && [...expected.values()].every((t) => !t.on);
+}
+
 export function toCommand(target: LightCommand['target'], t: LightTarget, transitionMs = 600): LightCommand {
   const c: LightCommand = { target, on: t.on, transitionMs };
   if (t.on) {

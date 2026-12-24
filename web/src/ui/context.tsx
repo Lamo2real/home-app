@@ -1,7 +1,8 @@
 import { createContext, useContext, useEffect, useRef } from 'react';
 import type { Light, LightTarget, Room } from '../../../shared/contract';
-import { lightRgb, mirekToKelvin, rgbToHex, xyToRgb, mirekToRgb } from '../lib/color';
+import { lightRgb, rgbToHex, xyToRgb, mirekToRgb } from '../lib/color';
 import { useStore, type AppState, type Store } from '../state/store';
+import { lightWord } from './look/words';
 
 export const StoreContext = createContext<Store | null>(null);
 
@@ -57,12 +58,18 @@ export function viewLight(s: Pick<AppState, 'home' | 'pending' | 'failed'>, id: 
   };
 }
 
+/** "55 %, warm white", or "Off" (docs/LOOK.md "Words"). The exact kelvin is in the lamp's own panel. */
 export function describeShown(v: LightView): string {
   if (!v.shown.on) return 'Off';
-  const parts = [`${Math.round(v.shown.brightness)}%`];
-  if (v.shown.xy) parts.push('Colour');
-  else if (v.shown.mirek) parts.push(`${Math.round(mirekToKelvin(v.shown.mirek) / 100) * 100} K`);
-  return parts.join(' · ');
+  return [`${Math.round(v.shown.brightness)} %`, lightWord(v.shown)].filter(Boolean).join(', ');
+}
+
+/** A lamp's line in a list: what it does now, or what is wrong with it. */
+export function describeLamp(v: LightView): string {
+  if (v.state === 'pending') return 'Waiting for the lamp';
+  if (!v.light.reachable) return 'Not responding';
+  if (v.state === 'failed') return 'Not confirmed';
+  return describeShown(v);
 }
 
 export const REASONS: Record<string, string> = {

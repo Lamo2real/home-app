@@ -17,7 +17,7 @@ There are two exceptions:
   itself for this (no `cursor:` in CSS, no `style.cursor` in JS): hiding it is the browser's part of Pointer Lock.
 
 How:
-- A global rule in `web/src/styles/app.css`:
+- A global rule in `web/src/styles/base.css`:
   - `*, *::before, *::after { cursor: default !important; }`
   - `input:not([type=range]):not([type=checkbox]):not([type=radio]):not([type=color]), textarea, [contenteditable=true] { cursor: text !important; }`
 - Remove every other `cursor:` declaration in the CSS.

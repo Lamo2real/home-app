@@ -1,12 +1,21 @@
 /**
- * Walking inside a room (docs/WALK.md): the dot in the middle that names the lamp you look at,
- * the hint (and on a computer the note when the mouse is free), and the phone's stick; and the card a tapped window opens (docs/WINDOW-VIEWS.md "Where to find it").
+ * Walking inside a room (docs/WALK.md): the dot in the middle and the name of the lamp you would switch, with the key or
+ * the button that does it; the hint (and on a computer the note when the mouse is free); the button between your own eyes
+ * and the camera behind you; the small map, your steps, the walk's own settings and a game controller; and the phone's
+ * stick. And the card a tapped window opens (docs/WINDOW-VIEWS.md "Where to find it").
  * The engine does the walking; this only shows and forwards.
  */
-import { HelpCircle, Mountain, X } from 'lucide-react';
-import { useEffect, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
+import { BrickWall, Eye, Footprints, HelpCircle, Lightbulb, LightbulbOff, Map as MapIcon, Mountain, PersonStanding, SlidersHorizontal, X } from 'lucide-react';
+import { useEffect, useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from 'react';
 import type { House, WalkMouse } from '../engine';
+import { playStep, setStepsOn, useStepsOn } from '../lib/footsteps';
+import { useSoundSettings } from '../lib/sound';
+import { readWalkMap, rememberWalkMap } from '../lib/walk-map';
+import { rememberWalkWalls } from '../lib/walk-walls';
 import { useWindowViews, viewsLine, windowViewsUrl } from '../lib/window-views';
+import { scenesByPad, useWalkPad } from './walk-pad';
+import { WalkMap } from './WalkMap';
+import '../styles/walk-play.css';
 import { navigate } from './context';
 import { COARSE_QUERY, useMediaQuery } from './media';
 
@@ -16,12 +25,14 @@ export const useCoarsePointer = () => useMediaQuery(COARSE_QUERY);
 /** How long the hint stays after walking in, ms. */
 const HINT_MS = 6000;
 
-export function WalkHud({ house, aim, coarse, stick, sheet }: {
+export function WalkHud({ house, aim, coarse, stick, sheet, room = 'your home' }: {
   house: House | null;
+  /** The room you are in, by name. */
+  room?: string;
   /** The lamp under the dot: its name, whether it is (or is being turned) on, and whether Hue can reach it; null when none. */
   aim: { name: string; on: boolean; reachable: boolean; pending: boolean } | null;
   coarse: boolean;
-  /** The phone's stick shows (not while a wall's sheet covers its place). */
+  /** The phone's stick and the camera button show (not while a wall's sheet covers their place). */
   stick: boolean;
   /** A wall's sheet or a window's card is open: it has the mouse, so no note asks for a click on the view. */
   sheet: boolean;
@@ -43,26 +54,83 @@ export function WalkHud({ house, aim, coarse, stick, sheet }: {
   }, [house]);
   const locks = !coarse && !!mouse?.supported;
 
+  // Whose eyes: a camera behind you, or your own. Changed here or with the V key; `said` is read out once it changed.
+  const [camera, setCamera] = useState(() => house?.walkCamera ?? 'third');
+  const [said, setSaid] = useState('');
+  useEffect(() => {
+    if (!house) return;
+    setCamera(house.walkCamera);
+    const off = house.on('walkcamera', (e) => {
+      setCamera(e.camera);
+      setSaid(e.camera === 'third' ? 'You see yourself from behind.' : 'You see through your own eyes.');
+    });
+    return () => { off(); };
+  }, [house]);
+  const third = camera === 'third';
+  const vKey = third ? 'V to see through your own eyes.' : 'V to see yourself from behind.';
+
+  // The lamp may be one beside you, not under the dot: then the dot stays empty.
+  const [near, setNear] = useState(false);
+  useEffect(() => {
+    const off = house?.on('aim', (e) => setNear(!!e.near));
+    return () => { off?.(); };
+  }, [house]);
+  useEffect(() => {
+    const off = house?.on('step', (e) => playStep(e.floor, e.run, e.left));
+    return () => { off?.(); };
+  }, [house]);
+
+  // The small map, and what else belongs to walking.
+  const [map, setMap] = useState(() => readWalkMap(coarse)), [settings, setSettings] = useState(false);
+  const showMap = (on: boolean) => { setMap(on); rememberWalkMap(on); setSaid(on ? 'The map shows.' : 'The map is hidden.'); };
+  const press = useRef(showMap);
+  press.current = showMap;
+  const mapShown = useRef(map);
+  mapShown.current = map;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as Element | null;
+      if (e.code !== 'KeyM' || e.repeat || e.metaKey || e.ctrlKey || e.altKey || t?.closest?.('input, textarea, select, [contenteditable], [role=listbox], [role=menu]')) return;
+      press.current(!mapShown.current);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+  const narrow = useMediaQuery('(max-width: 1040px)'); // the hint takes the map's place while it shows
+  const pad = useWalkPad(house, (p) => {
+    if (p === 'use') { if (!scenesByPad('use')) house?.walkUse(); }
+    else if (p === 'before' || p === 'after') scenesByPad(p);
+    else if (p === 'measure') house?.walkMeasure();
+    else if (p === 'eyes') house?.setWalkCamera(third ? 'first' : 'third');
+    else if (p === 'level') house?.walkLevel();
+    else if (p === 'map') showMap(!map);
+    else if (!scenesByPad('off')) house?.leaveWalk();
+  });
+
   const words = coarse
     ? 'Drag to look around. Use the stick to walk. Tap a lamp to turn it on or off. Tap a wall to measure it.'
     : locks
-      ? 'Move the mouse to look around. W A S D to walk. Click a lamp under the dot, or press Enter, to turn it on or off. Click a wall to measure it. Esc frees the mouse; Esc again to leave.'
-      : 'Move the mouse to look. Keep it near an edge to turn round. W A S D to walk. Click a lamp, or press Enter, to turn it on or off. Click a wall to measure it. Esc to leave.';
+      ? `Move the mouse to look around. W A S D to walk. Click a lamp under the dot, or press E, to turn it on or off. Click a wall to measure it. ${vKey} Esc frees the mouse; Esc again to leave.`
+      : `Move the mouse to look. Keep it near an edge to turn round. W A S D to walk. Click a lamp, or press E, to turn it on or off. Click a wall to measure it. ${vKey} Esc to leave.`;
   // Freed mid-walk (Esc, another window): a click on the view locks it again.
   const freed = locks && !mouse!.locked && !mouse!.asking && !sheet;
   // The note takes the hint's place at once (the "?" still shows the hint).
   useEffect(() => { if (freed) setHint(false); }, [freed]);
 
+  /** The settings card is open: on a phone it lies over the lamp's name, which would shine through its words. */
+  const card = settings && stick && !sheet;
+
   return (
     <>
-      <div className="walk-dot" data-aim={!!aim} aria-hidden="true" />
+      <div className="walk-dot" data-aim={!!aim && !near} aria-hidden="true" />
       {/* Always there, so a screen reader hears each lamp as it comes under the dot. */}
       <div className="walk-aim-live" role="status" aria-live="polite">
-        {aim && (
+        {aim && !card && (
           <p className="walk-aim glass">
             <span className="walk-aim-name">{aim.name}</span>
             <span className="walk-aim-state">
-              {!aim.reachable ? 'Can’t reach this lamp' : aim.pending ? (aim.on ? 'Turning on…' : 'Turning off…') : `${aim.on ? 'On' : 'Off'} · ${coarse ? 'tap' : 'click'} to switch`}
+              {!aim.reachable ? 'Can’t reach this lamp' : aim.pending ? (aim.on ? 'Turning on…' : 'Turning off…') : aim.on ? 'On' : 'Off'}
+              {aim.reachable && !aim.pending && <> · {coarse && !pad ? 'tap' : <><kbd className="walk-key">{pad ? 'A' : 'E'}</kbd>{near || pad ? '' : ' or click'}</>} to turn {aim.on ? 'off' : 'on'}</>}
             </span>
           </p>
         )}
@@ -73,12 +141,66 @@ export function WalkHud({ house, aim, coarse, stick, sheet }: {
         <>
           {freed && <p className="walk-hint glass walk-free" role="status">Click the view to look around.</p>}
           <button className="chip glass icon walk-help" onClick={() => setHint(true)} aria-label="How to walk around" title="How to walk around">
-            <HelpCircle size={18} strokeWidth={1.8} />
+            <HelpCircle size={18} strokeWidth={1.8} aria-hidden="true" /><span className="chip-text">How to walk</span>
           </button>
+          {stick && (
+            <button className="chip glass icon walk-set" onClick={() => setSettings((v) => !v)} aria-expanded={settings} aria-label="Walk settings" title="Walk settings">
+              <SlidersHorizontal size={18} strokeWidth={1.8} aria-hidden="true" /><span className="chip-text">Settings</span>
+            </button>
+          )}
         </>
       )}
+      {map && !((coarse || narrow) && hint) && <WalkMap house={house} here={room} />}
+      {coarse && stick && aim?.reachable && (
+        // A lamp beside you is hard to hit with a finger: this one is by the right thumb.
+        <button className="chip glass walk-hand" onClick={() => house?.walkUse()} aria-label={`Turn ${aim.on ? 'off' : 'on'} ${aim.name}`} data-on={aim.on}>
+          {aim.on ? <LightbulbOff size={26} strokeWidth={1.7} aria-hidden="true" /> : <Lightbulb size={26} strokeWidth={1.7} aria-hidden="true" />}
+        </button>
+      )}
+      {card && <WalkSettings house={house} map={map} onMap={showMap} coarse={coarse} pad={pad} onClose={() => setSettings(false)} />}
+      {stick && (
+        // Clicked, it lets go of the keyboard: Enter is the lamp's under the dot again.
+        <button className="chip glass labelled walk-view" onClick={(e) => { if (e.detail) e.currentTarget.blur(); house?.setWalkCamera(third ? 'first' : 'third'); }}
+          aria-label={third ? 'See through my eyes' : 'See me from behind'} title={`${third ? 'See through my eyes' : 'See me from behind'}${coarse ? '' : ' (V)'}`}>
+          {third ? <Eye size={18} strokeWidth={1.8} aria-hidden="true" /> : <PersonStanding size={18} strokeWidth={1.8} aria-hidden="true" />}
+          <span className="chip-text">{third ? 'My eyes' : 'From behind'}</span>
+        </button>
+      )}
+      <p className="sr-only" role="status">{said}</p>
       {coarse && stick && <Stick house={house} />}
     </>
+  );
+}
+
+/** One thing on or off: all of the row can be pressed. */
+function Row({ icon, name, state, on, disabled, onToggle }: { icon: ReactNode; name: ReactNode; state: string; on: boolean; disabled?: boolean; onToggle: () => void }) {
+  return (
+    <button type="button" className="walk-row" role="switch" aria-checked={on} disabled={disabled} onClick={onToggle}>
+      {icon}
+      <span className="walk-row-text"><span className="walk-row-name">{name}</span><span className="walk-row-state">{state}</span></span>
+      <span className="switch small" aria-hidden="true" aria-checked={on} />
+    </button>
+  );
+}
+
+/** What belongs to walking alone, kept on this device. */
+function WalkSettings({ house, map, onMap, coarse, pad, onClose }: { house: House | null; map: boolean; onMap: (on: boolean) => void; coarse: boolean; pad: boolean; onClose: () => void }) {
+  const steps = useStepsOn(), { on: sounds, volume } = useSoundSettings(), silent = !sounds || !volume;
+  const [walls, setWalls] = useState(() => house?.walkWalls ?? 'open'), open = walls === 'open';
+  const first = useRef<HTMLButtonElement>(null);
+  useEffect(() => { first.current?.focus({ preventScroll: true }); }, []);
+  return (
+    <section className="walk-settings glass" role="dialog" aria-label="Walk settings" onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}>
+      <div className="walk-window-head">
+        <h2 className="walk-window-title">Walk settings</h2>
+        <button ref={first} className="btn ghost rp-close" onClick={onClose} aria-label="Close"><X size={18} aria-hidden="true" /></button>
+      </div>
+      <Row icon={<MapIcon size={20} strokeWidth={1.8} aria-hidden="true" />} name={<>Small map{!coarse && <kbd className="walk-key">M</kbd>}</>} state="Where you are, and what is lit." on={map} onToggle={() => onMap(!map)} />
+      <Row icon={<BrickWall size={20} strokeWidth={1.8} aria-hidden="true" />} name="Walls open for you" state="You see yourself in small rooms too." on={open}
+        onToggle={() => { const w = open ? 'solid' : 'open'; setWalls(w); house?.setWalkWalls(w); rememberWalkWalls(w); }} />
+      <Row icon={<Footprints size={20} strokeWidth={1.8} aria-hidden="true" />} name="Footsteps" state={silent ? 'All sounds are off in Settings.' : 'You hear each step.'} on={steps && !silent} disabled={silent} onToggle={() => setStepsOn(!steps)} />
+      {pad && <p className="walk-pad-help">Your controller: left stick walks, right stick looks. Press the left stick to run. <kbd className="walk-key">A</kbd> lamp, <kbd className="walk-key">X</kbd> measure a wall, <kbd className="walk-key">Y</kbd> change eyes, <kbd className="walk-key">LB</kbd> <kbd className="walk-key">RB</kbd> scenes, <kbd className="walk-key">Menu</kbd> leave.</p>}
+    </section>
   );
 }
 

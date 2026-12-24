@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Fixture, FixtureKind, HomeLayout, ShadeStyle } from '../../shared/contract';
 import {
-  CONE, aimVector, aimedPool, buildFixture, chandelierArmEnds, chandelierRadius, directionOf, disposeObject, drawnFixture,
+  CONE, aimVector, aimedPool, buildFixture, buildFurnitureItem, chandelierArmEnds, chandelierRadius, directionOf, disposeObject, drawnFixture,
   fixtureShapeKey, isSharedMaterial, shadeProfile, sourceOffset, stripEnds, trackHeadOffsets,
 } from '../src/engine/build';
 import { LayoutView } from '../src/engine/layout-view';
@@ -64,7 +64,7 @@ describe('engine fixtures: every type has its own model and light', () => {
     expect(from.distanceTo(v.source)).toBeLessThan(1e-9);
   });
 
-  it('the light sits at the source the anchors use', () => {
+  it('the light sits at the source of the lamp', () => {
     for (const kind of kinds) {
       const f = lamp(kind, kind === 'wall' || kind === 'strip' || kind === 'spot' || kind === 'track' ? { rotation: 37 } : {});
       const v = buildFixture(f, true);
@@ -73,6 +73,22 @@ describe('engine fixtures: every type has its own model and light', () => {
       close(at.toArray(), v.source.toArray());
       close(v.sourceDelta.toArray(), sourceOffset(f));
     }
+  });
+
+  it('its button stands in the middle of its own shade or glass', () => {
+    const middle = (f: Fixture) => buildFixture(f, true).middleDelta.toArray();
+    for (const kind of ['floor_lamp', 'table_lamp', 'pendant'] as const) {
+      const v = buildFixture(lamp(kind), true), box = new THREE.Box3();
+      v.group.updateMatrixWorld(true);
+      for (const m of meshes(v.group, (q) => v.shades.includes(q.material as THREE.MeshStandardMaterial))) box.expandByObject(m);
+      expect(box.isEmpty(), kind).toBe(false);
+      close(v.group.position.clone().add(v.middleDelta).toArray(), box.getCenter(new THREE.Vector3()).toArray(), 3);
+    }
+    // A ceiling lamp's glass is over where its light comes from; a strip's middle is half-way along it, whichever way it lies.
+    expect(middle(lamp('ceiling'))[1]).toBeGreaterThan(buildFixture(lamp('ceiling'), true).sourceDelta.y);
+    const [dx, dz] = directionOf(90), at = middle(lamp('strip', { rotation: 90, length: 2 }));
+    expect(at[0]).toBeCloseTo(dx, 2);
+    expect(at[2]).toBeCloseTo(dz, 2);
   });
 
   it('every type is pickable straight down onto its body', () => {
@@ -229,6 +245,13 @@ describe('engine fixtures: geometry', () => {
     expect(aimedPool(0, 90, 0.3)).toBeNull();
   });
 
+  it('a pool of light on a rug lies on top of it, as high as it, and is always drawn in front: no stripes that flicker as you walk', () => {
+    const { pool } = buildFixture(lamp('ceiling'), true), rug = buildFurnitureItem({ id: 'rug', kind: 'rug', roomId: 'a', position: [2, 0, 1.5] });
+    const m = pool.material as THREE.MeshBasicMaterial, top = new THREE.Box3().setFromObject(rug).max.y;
+    pool.updateWorldMatrix(true, false);
+    expect(pool.getWorldPosition(new THREE.Vector3()).y).toBeGreaterThanOrEqual(top - 1e-6);
+    expect([m.polygonOffset, m.polygonOffsetFactor < 0, m.polygonOffsetUnits < 0, m.depthWrite]).toEqual([true, true, true, false]);
+  });
   it('the glow is pure white in every pixel and only its transparency fades, so no browser can tint it', () => {
     const map = (buildFixture(lamp('ceiling'), false).pool.material as THREE.MeshBasicMaterial).map as THREE.DataTexture;
     expect(map.isDataTexture).toBe(true);
@@ -268,7 +291,8 @@ describe('engine fixtures: shades', () => {
     for (const kind of ['pendant', 'wall', 'floor_lamp', 'table_lamp'] as FixtureKind[]) {
       const def = buildFixture(lamp(kind), false);
       expect(def.shades, kind).toHaveLength(1);
-      expect(def.shades[0]!.transparent).toBe(true);
+      // Solid: neither the bulb nor the shade's far side shows through it.
+      expect(def.shades[0]!.transparent).toBe(false);
       expect(buildFixture(lamp(kind, { shade: null }), false).shades).toHaveLength(0);
     }
     const v = buildFixture(lamp('pendant', { shade: { style: 'cone', color: '#336699', diameter: 0.5, height: 0.3 } }), false);
@@ -329,6 +353,36 @@ describe('engine fixtures: the 3D view follows every edit', () => {
       expect(r.fixtures.has(f.id), `${kind} ${JSON.stringify(patch)}`).toBe(true);
       expect(v.fixtures.get(f.id)).not.toBe(before);
       expect(before.group.parent).toBeNull();
+    }
+  });
+
+  it('a cord reaches the ceiling: a lamp that hangs is drawn again when the walls grow, one that stands is not', () => {
+    const at = (kind: FixtureKind, height: number): HomeLayout => ({ ...layout(lamp(kind)), walls: [{ a: [0, 0], b: [4, 0], height }] });
+    for (const [kind, hangs] of [['pendant', true], ['chandelier', true], ['bulb', true], ['floor_lamp', false], ['table_lamp', false], ['wall', false], ['strip', false]] as const) {
+      const v = new LayoutView(at(kind, 2.5), 16), before = v.fixtures.get(`f-${kind}`)!, top = () => new THREE.Box3().setFromObject(v.fixtures.get(`f-${kind}`)!.group).max.y;
+      v.sync(at(kind, 3.1));
+      expect(v.fixtures.get(`f-${kind}`) !== before, kind).toBe(hangs);
+      if (hangs) expect(top(), kind).toBeCloseTo(3.1, 1);
+    }
+  });
+
+  it('a lit cloth or glass shade is brightest near its bulb, and keeps the owner’s colour when off', () => {
+    for (const style of ['dome', 'drum', 'cone', 'globe'] as ShadeStyle[]) {
+      const v = buildFixture(lamp('pendant', { shade: { style, color: '#3366aa', diameter: 0.35, height: 0.22 } }), true);
+      const shade = meshes(v.group, (m) => (m.material as THREE.MeshStandardMaterial).emissiveMap !== null && !!(m.material as THREE.MeshStandardMaterial).emissiveMap && !m.userData.decor)[0]!;
+      const m = shade.material as THREE.MeshStandardMaterial;
+      expect(m.color.getHexString(), style).toBe('3366aa');
+      expect(m.emissiveMap!.channel).toBe(1);
+      expect(shade.geometry.getAttribute('uv1')).toBeDefined();
+      disposeObject(v.group);
+    }
+  });
+
+  it('a glow that lies on the floor is drawn in front of it; a strip’s halo hangs free and stays behind what is before it', () => {
+    for (const kind of LAMP_KINDS.map((k) => k.kind)) {
+      const v = buildFixture(lamp(kind), true);
+      expect((v.pool.material as THREE.MeshBasicMaterial).polygonOffset, kind).toBe(kind !== 'strip');
+      disposeObject(v.group);
     }
   });
 

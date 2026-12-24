@@ -34,7 +34,7 @@ const IN_DELAY_MS = 120;
 
 const clockNow = () => performance.now();
 
-function useWindowSize() {
+export function useWindowSize() {
   const [size, setSize] = useState(() => ({ w: window.innerWidth, h: window.innerHeight }));
   useEffect(() => {
     const on = () => setSize({ w: window.innerWidth, h: window.innerHeight });
@@ -416,7 +416,7 @@ function Rows({ rows }: { rows: TourStat[] }) {
   );
 }
 
-function Hud({ view, vis, walls, barRef, pctRef }: {
+export function Hud({ view, vis, walls, barRef, pctRef }: {
   view: StepView; vis: 'in' | 'out'; walls: boolean;
   barRef: React.RefObject<HTMLSpanElement | null>; pctRef: React.RefObject<HTMLSpanElement | null>;
 }) {
@@ -440,9 +440,9 @@ function Hud({ view, vis, walls, barRef, pctRef }: {
 
 // ---------- the cards ----------
 
-type ChartSize = { w: number; h: number; ring: number };
+export type ChartSize = { w: number; h: number; ring: number };
 
-function RoomCard({ view, vis, chart, reduced }: { view: Extract<StepView, { kind: 'room' }>; vis: 'in' | 'out'; chart: ChartSize; reduced: boolean }) {
+export function RoomCard({ view, vis, chart, reduced }: { view: Extract<StepView, { kind: 'room' }>; vis: 'in' | 'out'; chart: ChartSize; reduced: boolean }) {
   const c = view.card;
   const accent = view.accent!;
   return (

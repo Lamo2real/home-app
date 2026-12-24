@@ -74,6 +74,17 @@ describe('Scenes page (findings 26, 15)', () => {
     expect(buttons(/Save how the lights are now/)[0]!.disabled).toBe(true);
   });
 
+  it('the scenes that work with one tap come first, the ideas to add last, each with a raised key', async () => {
+    await render(await bootStore(new FakeHue()), () => createElement(ScenesPage));
+    const titles = [...el.querySelectorAll('.section-title')].map((e) => e.textContent);
+    expect(titles[0]).toBe('Ready-made');
+    expect(titles.at(-1)).toBe('Ideas');
+    const adds = [...el.querySelectorAll('.idea-card .idea-add')];
+    expect(adds.length).toBeGreaterThan(4);
+    expect(adds.every((e) => e.classList.contains('btn'))).toBe(true);
+    expect(el.querySelectorAll('.photo-off').length).toBe(1);
+  });
+
   it('unlinked: points to Settings and hides the Hue scenes section', async () => {
     const p = new FakeHue();
     p.linked = false;
@@ -124,7 +135,7 @@ describe('Scenes page: deleting a saved mode asks first', () => {
     const { p, s } = await withCozy();
     await openDelete();
     const dialog = document.querySelector('[role="alertdialog"]')!;
-    expect(dialog.textContent).toContain('Delete the mode “Cozy”?');
+    expect(dialog.textContent).toContain('Delete the scene “Cozy”?');
     expect(dialog.textContent).toContain('You can\'t get it back.');
     expect(p.calls.deleteScene ?? 0).toBe(0);
     await act(async () => anyButton(/^Cancel$/)!.click());

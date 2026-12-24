@@ -1,4 +1,4 @@
-import { ArrowLeft, Building2, ChevronRight, CircleHelp, Download, House, Lightbulb, ListChecks, Sun, UserRound, Users, type LucideIcon } from 'lucide-react';
+import { ArrowLeft, Building2, ChevronRight, CircleHelp, Download, HeartHandshake, House, Lightbulb, ListChecks, Sun, UserRound, Users, type LucideIcon } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { buildingStatus } from '../../lib/building';
 import { putOnLine, useInstall } from '../../lib/install';
@@ -8,13 +8,14 @@ import { navigate, useApp } from '../context';
 import { useMediaQuery, WIDE_QUERY } from '../media';
 import { AppScreen, HelpScreen, HomeScreen, LightsScreen, MeScreen, StatusText, SunScreen, type SettingsProps, type Tone } from './Screens';
 import { BuildingScreen } from './BuildingScreen';
+import { CreditsScreen } from './Credits';
 import { PeopleScreen } from './People';
 import { SetupScreen, useSetup } from '../setup/Checklist';
-import { Eyebrow, SCREEN_EYEBROW, SubHeadingLevel } from './headings';
+import { SubHeadingLevel } from './headings';
 import { SETTINGS, screenLabel, settingsPath, visibleScreens, type ScreenId } from './routes';
 
 const ICON: Record<ScreenId, LucideIcon> = {
-  start: ListChecks, lights: Lightbulb, home: House, sun: Sun, building: Building2, app: Download, people: Users, me: UserRound, help: CircleHelp,
+  start: ListChecks, lights: Lightbulb, home: House, sun: Sun, building: Building2, app: Download, people: Users, me: UserRound, help: CircleHelp, credits: HeartHandshake,
 };
 
 /** Desktop (the sidebar's breakpoint): the list on the left, the chosen screen on the right. */
@@ -55,6 +56,7 @@ function useStatuses(setup: ReturnType<typeof useSetup>, email?: string): Record
     people: { tone: 'info', text: 'Who can use Lumen' },
     me: mode === 'demo' ? { tone: 'info', text: 'Demo · not signed in' } : { tone: 'info', text: email ?? me?.user.email ?? 'Signed in' },
     help: { tone: 'info', text: 'Something not working?' },
+    credits: { tone: 'info', text: 'Who made the pieces' },
   };
 }
 
@@ -99,7 +101,6 @@ export function SettingsPage({ screen: asked, ...props }: SettingsProps & { scre
         {(wide || !open) && (
           <header className="page-head">
             <div>
-              <Eyebrow>Your app</Eyebrow>
               <h1 className="page-title">Settings</h1>
               <p className="page-sub">{mode === 'demo' ? 'You are trying the demo home.' : 'Pick what you want to change.'}</p>
             </div>
@@ -116,7 +117,7 @@ export function SettingsPage({ screen: asked, ...props }: SettingsProps & { scre
                     <li key={id}>
                       <button className="set-row-btn" data-screen={id} aria-current={shown === id ? 'page' : undefined}
                         onClick={() => navigate(settingsPath(id))}>
-                        <span className="set-row-icon" data-screen={id}><Icon size={22} strokeWidth={1.8} aria-hidden="true" /></span>
+                        <span className="set-row-icon" data-screen={id}><Icon size={22} aria-hidden="true" /></span>
                         <span className="set-row-text">
                           <span className="set-row-name">{screenLabel(id)}</span>
                           <StatusText tone={s.tone}>{s.text}</StatusText>
@@ -135,12 +136,7 @@ export function SettingsPage({ screen: asked, ...props }: SettingsProps & { scre
                 <button className="btn ghost set-back" aria-label="Back to Settings" onClick={() => navigate(SETTINGS)}>
                   <ArrowLeft size={20} /> Settings
                 </button>
-              ) : wide && (
-                // Desktop keeps the Back slot even with nothing to go back to, so the title sits at the
-                // same y whether the screen opened by default or by a click (docs/drawings/settings.html M1).
-                <span className="set-back-slot" aria-hidden="true" />
-              )}
-              <Eyebrow>{SCREEN_EYEBROW[shown]}</Eyebrow>
+              ) : null}
               <Title className="set-screen-title" id="set-screen-h" tabIndex={-1} ref={heading}>{screenLabel(shown)}</Title>
               <SubHeadingLevel value={wide ? 3 : 2}>
                 <Screen id={shown} {...props} />
@@ -164,6 +160,7 @@ function Screen({ id, ...props }: SettingsProps & { id: ScreenId }) {
     case 'people': return <PeopleScreen />;
     case 'me': return <MeScreen {...props} />;
     case 'help': return <HelpScreen />;
+    case 'credits': return <CreditsScreen />;
   }
 }
 

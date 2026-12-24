@@ -1,0 +1,387 @@
+/** What opens for the camera behind you (docs/WALK.md "Walls open for the camera"): walls from corner to corner, furniture and lamps in the way, and when. */
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { HomeLayout } from '../../shared/contract';
+import demo from '../src/engine/demo-layout.json';
+import type { Point } from '../src/lib/layout-edit';
+import { aimPast, cameraAt, moveRig, ownEyes, THIRD, type Vec3 } from '../src/lib/third-person';
+import { isFree, WALK, walkRoomAt, walkWorld } from '../src/lib/walk';
+import {
+  allShut, gapTo, meets, moveOpen, OPEN, openPlan, openWorld, readWalkWalls, rememberWalkWalls, stillHides, wallsInTheWay, type OpenState, type Sight,
+} from '../src/lib/walk-walls';
+import { memoryStorage } from './fake-provider';
+
+const home = demo as unknown as HomeLayout;
+const DESKTOP = 1512 / 982, PHONE = 402 / 874;
+const UP = 0, LEFT = Math.PI / 2, RIGHT = -Math.PI / 2, DOWN = Math.PI;
+
+/** Standing somewhere and looking a way: the camera behind you, and all that is open for it once you stand still. */
+function stand(l: HomeLayout, me: Point, yaw: number, { pitch = THIRD.pitch as number, aspect = DESKTOP, still = 1 } = {}) {
+  const ground = walkWorld(l), plan = openPlan(l);
+  const rig = moveRig(openWorld(l), ground, ownEyes(me, yaw), me, yaw, pitch, { camera: 'third', aspect, dt: 0, instant: true });
+  const cam = cameraAt(rig, yaw, pitch), state = allShut(plan);
+  const sight: Sight = { me, room: walkRoomAt(ground, me), cam, on: cam, yaw: yaw + rig.toe, pitch: pitch - rig.dip, arm: rig.arm, still };
+  moveOpen(plan, state, sight, 0, true);
+  return { plan, state, sight, rig, cam };
+}
+const wallsOpen = ({ plan, state }: { plan: ReturnType<typeof openPlan>; state: OpenState }) => plan.stretches.filter((_, i) => state.stretches[i]!.shown === 0).map((s) => s.wall);
+const thingsOpen = ({ plan, state }: { plan: ReturnType<typeof openPlan>; state: OpenState }) => plan.things.filter((_, i) => state.things[i]!.shown === 0).map((t) => t.id);
+
+/** The same numbers every time: a Lehmer generator. */
+const seeded = (seed: number) => () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+
+/** An L: a wide room on top, a narrow one hanging down on its left, and nothing in the corner between them. */
+const ell: HomeLayout = {
+  version: 1, name: 'L', placeholder: false, fixtures: [], furniture: [],
+  rooms: [
+    { id: 'top', name: 'Top', archetype: 'living_room', polygon: [[0, 0], [8, 0], [8, 3], [0, 3]] },
+    { id: 'leg', name: 'Leg', archetype: 'bedroom', polygon: [[0, 3], [3, 3], [3, 8], [0, 8]] },
+  ],
+  walls: [
+    { a: [0, 0], b: [8, 0], thickness: 0.2 }, { a: [8, 0], b: [8, 3], thickness: 0.2 }, { a: [8, 3], b: [3, 3], thickness: 0.2 },
+    { a: [3, 3], b: [3, 8], thickness: 0.2 }, { a: [3, 8], b: [0, 8], thickness: 0.2 }, { a: [0, 8], b: [0, 0], thickness: 0.2 },
+    { a: [0, 3], b: [3, 3], thickness: 0.12, openings: [{ at: 1.5, width: 0.9, kind: 'door' }] },
+  ],
+};
+
+describe('the choice', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  it('walls open until someone chooses, and this device remembers', () => {
+    vi.stubGlobal('localStorage', memoryStorage());
+    expect(readWalkWalls()).toBe('open');
+    rememberWalkWalls('solid');
+    expect(readWalkWalls()).toBe('solid');
+    rememberWalkWalls('open');
+    expect(readWalkWalls()).toBe('open');
+  });
+});
+
+describe('a home in stretches of wall', () => {
+  const { stretches, faces, faceOf } = openPlan(home);
+  const face = (wall: number, along: number, room: string) => {
+    const i = stretches.findIndex((s) => s.wall === wall && along > s.from && along < s.to);
+    return faces[faceOf[i]!.find((k) => faces[k]!.rooms.has(room))!]!;
+  };
+
+  it('cuts a wall where another meets it, and knows the rooms on both sides', () => {
+    // The wall between the living room and the bedroom and office: the bedroom's side wall meets it 4 m along.
+    const s = stretches.filter((w) => w.wall === 4);
+    expect(s.map((w) => [w.from, w.to].map((v) => +v.toFixed(2)))).toEqual([[-0.06, 4], [4, 5.86]]);
+    expect(s.map((w) => w.rooms.map((r) => [...r].sort()))).toEqual([[['bedroom'], ['living']], [['office'], ['living']]]);
+  });
+  it('is one wall, corner to corner, for whoever stands in front of it', () => {
+    // From the living room both stretches are one wall; from the bedroom only its own.
+    expect(face(4, 1, 'living').stretches.map((i) => stretches[i]!.from)).toHaveLength(2);
+    expect(face(4, 1, 'bedroom').stretches).toHaveLength(1);
+    // The office's wall runs on over two walls of the plan that meet end to end.
+    expect(new Set(face(4, 5, 'office').stretches.map((i) => stretches[i]!.wall))).toEqual(new Set([4, 5]));
+    // And a wall no other wall meets is one wall over three rooms that are open to each other.
+    expect([...face(0, 1, 'living').rooms].sort()).toEqual(['dining', 'kitchen', 'living']);
+  });
+  it('an open door is no wall, the piece over it is; a window and a door that leads out are wall', () => {
+    const at = (wall: number, along: number, y: number) => stretches.some((s) => {
+      const p: Vec3 = [s.a[0] + s.u[0] * along, y, s.a[1] + s.u[1] * along];
+      return s.wall === wall && s.solid.some((b) => gapTo(b, p) === 0);
+    });
+    expect([at(4, 3, 1), at(4, 3, 2.3)]).toEqual([false, true]); // the bedroom's door
+    expect(at(0, 1.6, 1.5)).toBe(true); // a window
+    expect(at(1, 5.9, 1)).toBe(true); // the front door
+  });
+});
+
+describe('from anywhere in the home', () => {
+  it('nine times out of ten and more the camera is 1.8 m away or further and you see yourself: 1,500 places and ways, on a desktop and a phone', () => {
+    const ground = walkWorld(home), rnd = seeded(7);
+    for (const aspect of [DESKTOP, PHONE]) {
+      let good = 0, far = 0, nearest = Infinity;
+      for (let n = 0; n < 1500;) {
+        const me: Point = [-5.2 + rnd() * 10.4, -3.8 + rnd() * 7.6], yaw = rnd() * 2 * Math.PI;
+        if (!isFree(ground, me) || !walkRoomAt(ground, me)) continue;
+        n++;
+        const s = stand(home, me, yaw, { aspect });
+        nearest = Math.min(nearest, s.rig.arm);
+        // In a doorway, looking through it, the camera comes close over your shoulder on purpose.
+        const well = s.rig.arm >= 1.8 - s.rig.door * (1.8 - THIRD.doorway.arm);
+        if (well) far++;
+        if (well && !stillHides(s.plan, s.state, me, s.cam).length) good++;
+      }
+      expect(good / 1500).toBeGreaterThan(0.95);
+      expect(far / 1500).toBeGreaterThan(0.95);
+      expect(nearest).toBeGreaterThan(1); // your back against an outer wall, or a doorway
+    }
+  });
+  it('never more than a metre out of the home, nor over its ceiling', () => {
+    const ground = walkWorld(home), rnd = seeded(11);
+    for (let n = 0; n < 600;) {
+      const me: Point = [-5.2 + rnd() * 10.4, -3.8 + rnd() * 7.6];
+      if (!isFree(ground, me)) continue;
+      n++;
+      const { cam } = stand(home, me, rnd() * 2 * Math.PI, { pitch: rnd() * 2.4 - 1.2 });
+      expect(Math.max(Math.abs(cam[0]) - 5.1, Math.abs(cam[2]) - 3.7)).toBeLessThanOrEqual(OPEN.outside + 1e-6);
+      expect(cam[1]).toBeLessThanOrEqual(2.5 - THIRD.margin + 1e-6);
+      expect(cam[1]).toBeGreaterThanOrEqual(THIRD.low - 1e-6);
+    }
+  });
+});
+
+describe('in a doorway', () => {
+  const DOOR: Point = [-0.1, 0.75]; // before the office's door, 5 cm from its wall's middle
+  const world = openWorld(home), look = (r: { toe: number; dip: number }, yaw: number, pitch: number): Vec3 => {
+    const y = yaw + r.toe, p = pitch - r.dip;
+    return [-Math.sin(y) * Math.cos(p), Math.sin(p), -Math.cos(y) * Math.cos(p)];
+  };
+  it('is one when you look through it, not beside it, along it, away from it or well past it', () => {
+    expect(world.through!(DOOR, DOWN)).toBe(1);
+    expect(world.through!([-0.1, 0.2], UP)).toBe(0); // the living room, the door well behind you
+    expect(world.through!(DOOR, LEFT)).toBe(0);
+    expect(world.through!([-1.4, 0.4], DOWN)).toBe(0); // the wall between two doors
+    expect(world.through!([-0.1, -0.8], DOWN)).toBe(0);
+    expect(world.through!([-0.1, 1.4], DOWN)).toBe(0);
+    expect(world.through!([4.9, 1.9], RIGHT)).toBe(0); // the front door is shut
+  });
+  it('the camera is close over one shoulder, a little down, and the middle of the picture is in the next room, past you', () => {
+    for (const aspect of [DESKTOP, PHONE]) {
+      const { rig, cam } = stand(home, DOOR, DOWN, { aspect, pitch: -0.08 }), d = look(rig, DOWN, -0.08);
+      expect(rig.arm).toBeCloseTo(THIRD.doorway.arm);
+      expect(rig.dip).toBeCloseTo(THIRD.doorway.dip);
+      expect(rig.toe * rig.side).toBeGreaterThan(0); // turned in, to where you are
+      const through = cam[0] + (d[0] / d[2]) * (0.8 - cam[2]);
+      expect(Math.abs(through + 0.1)).toBeLessThan(0.45); // the door is 0.9 m wide
+      const you = cam[0] + (d[0] / d[2]) * (DOOR[1] - cam[2]);
+      expect(Math.abs(you - DOOR[0])).toBeGreaterThan(0.12); // not your head
+    }
+  });
+  it('walking up to it and through, the camera goes over to that softly and back', () => {
+    const ground = walkWorld(home), on = (rig: ReturnType<typeof ownEyes>, z: number, dt: number) => moveRig(world, ground, rig, [-0.1, z], DOWN, -0.1, { camera: 'third', aspect: DESKTOP, dt, vel: [0, 1.4], instant: !dt });
+    let r = on(ownEyes([-0.1, -1.2], DOWN), -1.2, 0), near = 9;
+    for (let z = -1.2; z < 2.4; z += 1.4 / 60) {
+      const n = on(r, z, 1 / 60);
+      expect(Math.abs(n.toe - r.toe)).toBeLessThan(0.02);
+      expect(Math.abs(n.arm - r.arm)).toBeLessThan(0.12);
+      near = Math.min(near, n.arm);
+      r = n;
+    }
+    expect(near).toBeLessThan(1.4);
+    expect(r.arm).toBeGreaterThan(1.5);
+  });
+  it('what you aim at can be put in the middle of that picture too', () => {
+    const { rig } = stand(home, DOOR, DOWN), p: Vec3 = [-0.4, 1.1, 3.4], a = aimPast(rig, p), c = cameraAt(rig, a.yaw, a.pitch), d = look(rig, a.yaw, a.pitch);
+    const far = Math.hypot(p[0] - c[0], p[1] - c[1], p[2] - c[2]);
+    p.forEach((v, i) => expect(c[i]! + d[i]! * far).toBeCloseTo(v, 2));
+  });
+});
+
+describe('on a phone held upright', () => {
+  it('you stand on the right, clear of the stick, and turning round by the bookcase never throws you to the other side', () => {
+    const ground = walkWorld(home), world = openWorld(home);
+    let flips = 0;
+    for (const me of [[-1.9, -0.1], [-1.5, 0.3], [-1.2, -0.2], [-2.2, 0.3], [-0.3, -1.7]] as Point[]) for (const way of [1, -1]) {
+      const go = (r: ReturnType<typeof ownEyes>, yaw: number, dt: number) => moveRig(world, ground, r, me, yaw, THIRD.pitch, { camera: 'third', aspect: PHONE, dt, instant: !dt });
+      let r = go(ownEyes(me, 0), 0, 0);
+      expect(r.side, `${me}`).toBeLessThan(0);
+      for (let i = 1; i <= 240; i++) { const n = go(r, (way * i * Math.PI) / 120, 1 / 60); if (n.side * r.side < 0) flips++; r = n; }
+    }
+    expect(flips).toBe(0);
+  });
+});
+
+describe('what opens', () => {
+  it('the wall behind you when the camera is through it, whole; and what is between the two', () => {
+    // In the bathroom, looking at its door: the camera is out past the bathroom's bottom wall.
+    const s = stand(home, [2.8, 2.6], UP);
+    expect(s.rig.arm).toBeGreaterThan(2.1);
+    expect(wallsOpen(s)).toContain(2);
+    expect(thingsOpen(s)).toContain('bath-tub'); // it stands between the camera and you
+  });
+  it('never the wall you look at, or what stands in front of you', () => {
+    const s = stand(home, [2.8, 2.6], DOWN);
+    expect(wallsOpen(s)).toEqual([5]); // the one behind you
+    expect(thingsOpen(s)).not.toContain('bath-tub');
+  });
+  it('nothing in the middle of a big room, and nothing in a doorway: you are seen through it', () => {
+    expect(wallsOpen(stand(home, [-2.2, 0.3], LEFT))).toEqual([]);
+    // In the office's door with the camera in the living room behind it.
+    expect(wallsOpen(stand(home, [-0.1, 0.8], DOWN, { still: 0 }))).toEqual([]);
+  });
+  it('beside a door the wall opens as soon as it hides any of you, not before', () => {
+    const at = (x: number, z: number) => wallsOpen(stand(home, [x, z], DOWN, { still: 0 }));
+    expect(at(-0.1, 1.0)).toEqual([]); // straight through the door
+    expect(at(0.35, 1.2)).toContain(4); // past its post
+  });
+  it('well inside the room every wall the camera has passed opens, and so it does when you stand still', () => {
+    // Just through the office's door, 0.2 m from its wall (4, and 5 where it carries on): it does not hide you, but half
+    // the picture is wall. Wall 9 stands between the camera and the right half of it.
+    const me: Point = [-0.1, 1.05];
+    expect(wallsOpen(stand(home, me, DOWN, { still: 0 }))).toEqual([]);
+    expect(wallsOpen(stand(home, me, DOWN, { still: OPEN.still }))).toEqual([4, 5, 9]);
+    expect(wallsOpen(stand(home, [-0.1, 1.5], DOWN, { still: 0 }))).toEqual([4, 5, 9, 10]); // and 10: with the camera further beside you the hall's wall is in between too
+  });
+  it('the camera takes the shoulder where no wall that stays fills the front of the picture', () => {
+    // In the bathroom, over the right shoulder, it would stand level with the wall to the office, beside the hall's wall.
+    for (const aspect of [DESKTOP, PHONE]) {
+      const { rig, cam } = stand(home, [2.75, 2.1], DOWN + 0.25, { aspect });
+      expect(rig.arm).toBeGreaterThan(1.8);
+      expect(cam[0] - 1.86).toBeGreaterThan(0.25);
+    }
+    expect(stand(home, [2.75, 2.1], DOWN + 0.25).rig.side).toBeLessThan(0);
+  });
+  it('a lamp beside the way to you, nearer to the camera than you, goes; one further off than you stays', () => {
+    expect(thingsOpen(stand(home, [-0.1, 0.75], DOWN, { pitch: -0.08 }))).toContain('f-living-reading');
+    expect(thingsOpen(stand(home, [-0.3, -1.7], 1.15, { pitch: -0.1 }))).not.toContain('living-plant');
+  });
+  it('by a door the camera is higher, and never up in the ceiling', () => {
+    const door = stand(home, [-0.1, 0.75], DOWN).rig.up, room = stand(home, [-2.2, -2.8], DOWN).rig.up;
+    expect(door).toBeGreaterThan(room + 0.1);
+    expect(stand(home, [-0.1, 0.75], DOWN, { pitch: -1.2 }).rig.up).toBe(0);
+  });
+  it('round the corner of an L-shaped room only what hides you: the camera is in that room too', () => {
+    // The hall goes round the bathroom. You are in its arm to the left, the camera in the arm down, both in the hall.
+    const plan = openPlan(home), me: Point = [4.4, -0.2], cam: Vec3 = [4.5, 1.9, 1.9];
+    const s: Sight = { me, room: 'hall', cam, on: cam, yaw: 0, pitch: THIRD.pitch, arm: 2.2, still: 1 };
+    expect(wallsInTheWay(plan, s).size).toBe(0);
+    const round: Sight = { ...s, me: [2.6, 0.1] }; // now the corner is between
+    expect(wallsInTheWay(plan, round).size).toBeGreaterThan(0);
+  });
+  it('furniture and lamps right by the camera or in front of you; a rug never', () => {
+    const s = stand(home, [-1.9, -0.1], RIGHT); // the bookcase stands behind you, where the camera is
+    expect(thingsOpen(s)).toEqual(['living-shelf']);
+    const lamp = stand(home, [-1.9, 0.05], LEFT); // the reading lamp stands between
+    expect(thingsOpen(lamp)).toContain('f-living-reading');
+    const rnd = seeded(5), ground = walkWorld(home);
+    for (let n = 0; n < 200;) {
+      const me: Point = [-5.2 + rnd() * 10.4, -3.8 + rnd() * 7.6];
+      if (!isFree(ground, me)) continue;
+      n++;
+      expect(thingsOpen(stand(home, me, rnd() * 7))).not.toContain('living-rug');
+    }
+  });
+  it('what hangs on a wall goes with it, and what stands on a thing goes with that', () => {
+    const tv = stand(home, [-4.0, 1.6], UP + 0.5); // in the bedroom, the camera outside
+    const { plan } = tv, hung = plan.things.find((t) => t.id === 'living-tv')!, lamp = plan.things.find((t) => t.id === 'f-office-desk')!;
+    expect(hung.hangs.map((i) => plan.stretches[i]!.wall)).toEqual([3]);
+    expect(lamp.on.map((i) => plan.things[i]!.id)).toEqual(['office-desk']);
+    // Wherever the desk has gone, its lamp has too: a lamp never floats.
+    const rnd = seeded(3), ground = walkWorld(home);
+    let gone = 0;
+    for (let n = 0; n < 400;) {
+      const me: Point = [-1.2 + rnd() * 3, 0.8 + rnd() * 3];
+      if (!isFree(ground, me)) continue;
+      n++;
+      const t = thingsOpen(stand(home, me, rnd() * 7));
+      if (t.includes('office-desk')) { gone++; expect(t).toContain('f-office-desk'); }
+    }
+    expect(gone).toBeGreaterThan(20);
+  });
+});
+
+describe('when', () => {
+  const plan = openPlan(home), away = stand(home, [-2.2, 0.3], LEFT).sight, near = stand(home, [2.8, 2.6], DOWN).sight;
+  const wall = plan.stretches.findIndex((s) => s.wall === 5 && s.from > 1);
+  /** Frames of 1/60 s for this long. */
+  const run = (state: OpenState, s: Sight | null, seconds: number) => { let more = true; for (let i = 0; i < Math.round(seconds * 60); i++) more = moveOpen(plan, state, s, 1 / 60); return more; };
+
+  it('a wall is gone in 0.2 s, stays away half a second after it was last in the way, and is back 0.2 s later', () => {
+    const state = allShut(plan), shown = () => state.stretches[wall]!.shown;
+    run(state, near, 0.1);
+    expect(shown()).toBeGreaterThan(0.3); expect(shown()).toBeLessThan(0.7);
+    expect(run(state, near, 0.12)).toBe(false); // open and at rest: nothing more to draw
+    expect(shown()).toBe(0);
+    expect(run(state, away, 0.4)).toBe(true);
+    expect(shown()).toBe(0);
+    run(state, away, 0.2);
+    expect(shown()).toBeGreaterThan(0);
+    expect(run(state, away, 0.3)).toBe(false);
+    expect(shown()).toBe(1);
+  });
+  it('at once with Reduce Motion', () => {
+    const state = allShut(plan);
+    moveOpen(plan, state, near, 1 / 60, true);
+    expect(state.stretches[wall]!.shown).toBe(0);
+    for (let t = 0; t < OPEN.hold + 0.02; t += 1 / 60) moveOpen(plan, state, away, 1 / 60, true);
+    expect(state.stretches[wall]!.shown).toBe(1);
+  });
+  it('a wall the camera is about to go through starts to open before it is there', () => {
+    // Backing up to the bathroom's top wall: 0.2 s before the camera reaches it.
+    const at = (z: number): Sight => { const cam: Vec3 = [3.2, 1.9, z - THIRD.arm]; return { ...near, me: [2.8, z], cam, on: cam, still: 0 }; };
+    const opens = [3.6, 3.4, 3.3, 3.2, 3.1, 3.05, 3].find((z) => wallsInTheWay(plan, at(z)).size > 0)!;
+    expect(opens - THIRD.arm - 0.86).toBeGreaterThan(0.1); // m before its near side
+  });
+});
+
+describe('turning round on the spot', () => {
+  /** Twice round, from many places: how much of the time the wall you look at is not all there, and for how long at a stretch. */
+  function spin(speed: number) {
+    const plan = openPlan(home), camera = openWorld(home), ground = walkWorld(home), dt = 1 / 60;
+    const ahead = (me: Point, yaw: number) => {
+      for (let d = 0.2; d < 12; d += 0.1) {
+        const i = plan.stretches.findIndex((w) => w.solid.some((b) => meets(b, [me[0], 1.2, me[1]], [me[0] - Math.sin(yaw) * d, 1.2, me[1] - Math.cos(yaw) * d])));
+        if (i >= 0) return i;
+      }
+      return -1;
+    };
+    let frames = 0, away = 0, longest = 0;
+    for (let x = -4.9; x < 5; x += 1.4) for (let z = -3.5; z < 3.6; z += 0.7) for (const way of [1, -1]) {
+      const me: Point = [x, z], room = walkRoomAt(ground, me), view = { camera: 'third', aspect: DESKTOP } as const;
+      if (!isFree(ground, me) || !room) continue;
+      let yaw = 0, rig = moveRig(camera, ground, ownEyes(me, yaw), me, yaw, THIRD.pitch, { ...view, dt: 0, instant: true }), was = cameraAt(rig, yaw, THIRD.pitch), run = 0;
+      const state = allShut(plan);
+      for (let t = 0; t < (4 * Math.PI) / speed; t += dt) {
+        rig = moveRig(camera, ground, rig, me, (yaw += way * speed * dt), THIRD.pitch, { ...view, dt });
+        const cam = cameraAt(rig, yaw, THIRD.pitch), on = cam.map((v, i) => v + Math.max(-1, Math.min(1, ((v - was[i]!) / dt) * OPEN.soon))) as Vec3;
+        was = cam;
+        moveOpen(plan, state, { me, room, cam, on, yaw, pitch: THIRD.pitch, arm: rig.arm, still: 1 + t }, dt);
+        const w = ahead(me, yaw), gone = w >= 0 && state.stretches[w]!.shown < 1;
+        frames++;
+        if (gone) away++;
+        longest = Math.max(longest, (run = gone ? run + dt : 0));
+      }
+    }
+    return { share: away / frames, longest };
+  }
+  it('the wall you look at is there: it opened behind you, and shuts as soon as the camera is well clear of it', () => {
+    const keys = spin(WALK.turn), quick = spin(5);
+    console.info(`turning round, the wall ahead is not all there: ${(100 * keys.share).toFixed(1)} % of the time with the keys (${keys.longest.toFixed(2)} s at most), ${(100 * quick.share).toFixed(1)} % with a quick mouse (${quick.longest.toFixed(2)} s)`);
+    expect(keys.share).toBeLessThan(0.05); expect(keys.longest).toBeLessThan(0.6);
+    expect(quick.share).toBeLessThan(0.15); expect(quick.longest).toBeLessThan(0.6);
+  });
+  it('a wall opens on your side, never first on the far side: the rooms beyond it stay shut', () => {
+    // In the bathroom, the camera inside and about to go out through its right wall: only that wall's bathroom side opens.
+    const plan = openPlan(home), me: Point = [2.8, 2.3], cam: Vec3 = [3.6, 1.9, 2.3], out: Vec3 = [4.2, 1.9, 2.3];
+    const opens = [...wallsInTheWay(plan, { me, room: 'bath', cam, on: out, yaw: Math.PI / 2, pitch: THIRD.pitch, arm: 0.8, still: 0 })];
+    expect(opens.length).toBeGreaterThan(0);
+    for (const i of opens) expect([...plan.faces[i]!.rooms]).toEqual(['bath']);
+  });
+});
+
+describe('homes of other shapes', () => {
+  it('by an inner corner of the home the camera has its metre outside too, and is never stopped in the middle of it', () => {
+    // In the top room, back to its bottom wall, just right of the leg: outside is the corner between the two.
+    for (const x of [3.9, 4.2, 4.6, 5.5, 7]) expect(stand(ell, [x, 2.6], UP).rig.arm).toBeGreaterThan(1.2);
+    for (const z of [4.1, 4.6, 5.5, 7]) expect(stand(ell, [2.6, z], LEFT).rig.arm).toBeGreaterThan(1.2);
+    // And from one leg into the other nothing stops it.
+    expect(stand(ell, [1.5, 3.6], DOWN).rig.arm).toBeCloseTo(THIRD.arm, 5);
+  });
+  it('a thick inner wall opens as a thin one does', () => {
+    const thick: HomeLayout = { ...home, walls: home.walls.map((w) => (w.thickness ? w : { ...w, thickness: 0.3 })) };
+    expect(stand(thick, [2.8, 2.6], DOWN).rig.arm).toBeCloseTo(THIRD.arm, 5);
+  });
+  it('a hall nobody drew as a room is still inside: the camera may go through it', () => {
+    const { rooms } = home, undrawn: HomeLayout = { ...home, rooms: rooms.filter((r) => r.id !== 'hall') };
+    expect(stand(undrawn, [2.8, 2.2], DOWN).rig.arm).toBeCloseTo(THIRD.arm, 5);
+  });
+  it('a home with no walls, or with numbers missing, opens nothing and breaks nothing', () => {
+    const none: HomeLayout = { ...home, walls: [] };
+    expect(openPlan(none).stretches).toHaveLength(0);
+    const odd = { ...home, walls: [...home.walls, { a: [NaN, 0], b: [1, 1] }, { a: [1, 1], b: [1, 1] }], furniture: [...home.furniture, { id: 'x', kind: 'sofa', roomId: 'living', position: [NaN, 0, 0] }] } as unknown as HomeLayout;
+    expect(openPlan(odd).stretches).toHaveLength(openPlan(home).stretches.length);
+  });
+});
+
+describe('meets', () => {
+  it('a straight way and a turned block', () => {
+    const b = { c: [2, 0] as Point, hw: 1, hd: 0.1, cos: Math.cos(Math.PI / 4), sin: Math.sin(Math.PI / 4), y0: 0, y1: 1 };
+    expect(meets(b, [0, 0.5, 0], [4, 0.5, 0])).toBe(true);
+    expect(meets(b, [0, 1.5, 0], [4, 1.5, 0])).toBe(false);
+    expect(meets(b, [0, 0.5, 0], [1.7, 0.5, 0])).toBe(false);
+    expect(meets(b, [0, 1.02, 0], [4, 1.02, 0], 0.05)).toBe(true);
+  });
+});

@@ -5,6 +5,7 @@ import type { RuntimeConfig } from '../../shared/contract';
 import { Auth } from './auth/auth';
 import { startInstallCapture } from './lib/install';
 import { readInvite } from './lib/invite';
+import { forgetPhotos } from './lib/photo-store';
 import { startSoundUnlock } from './lib/sound';
 import { startUpdates } from './lib/update';
 import { DemoProvider } from './providers/demo';
@@ -12,6 +13,7 @@ import { HueApiProvider } from './providers/hue-api';
 import { Store } from './state/store';
 import { BrandMark } from './ui/BrandMark';
 import { StoreContext, useAppStore, useApp } from './ui/context';
+import { firstLight, followSky } from './ui/look/light';
 import { Shell } from './ui/Shell';
 import { SignIn } from './ui/SignIn';
 import { SnapPage } from './ui/snap/SnapPage';
@@ -20,6 +22,8 @@ import './styles/app.css';
 
 // Before anything async: the browser may offer its install dialog (beforeinstallprompt) right away.
 startInstallCapture();
+// The page's light (docs/LOOK.md "One light"), before the first paint: the sky picked last time, or day and night by the clock.
+firstLight();
 // The click sounds' AudioContext starts inside the first tap or key press (iOS needs that).
 startSoundUnlock();
 
@@ -63,6 +67,7 @@ async function boot(): Promise<Boot> {
   const cfg = await loadConfig();
   if (!cfg) {
     const store = new Store(new DemoProvider(undefined, { fresh: sessionStorage.getItem(DEMO_NEW_KEY) === '1' }));
+    followSky(store);
     void store.boot();
     return { store, auth: null };
   }
@@ -71,6 +76,7 @@ async function boot(): Promise<Boot> {
   if (invited && auth.email?.toLowerCase() !== invited) auth.clear();
   const provider = new HueApiProvider(cfg.apiBase, () => auth.accessToken());
   const store = new Store(provider, { status: auth.hasSession ? 'booting' : 'signed_out' });
+  followSky(store);
   void store.boot();
   return { store, auth };
 }
@@ -104,7 +110,8 @@ function Gate({ auth }: { auth: Auth | null }) {
   const store = useAppStore();
   const status = useApp((s) => s.status);
   const message = useApp((s) => s.message);
-  const signOut = auth ? () => void auth.signOut() : undefined;
+  // Photographs of the home and its place pack never stay on a device you have signed out of (docs/LOOK.md "Photographs", docs/PLACE.md).
+  const signOut = auth ? () => { forgetPhotos(); void store.forgetPlace().then(() => auth.signOut()); } : undefined;
   const signIn = () => { store.signedOut(); history.replaceState(null, '', '/'); };
 
   if (status === 'signed_out' && auth) {

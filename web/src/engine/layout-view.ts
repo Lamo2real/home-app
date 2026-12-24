@@ -8,7 +8,12 @@ import {
   EMPTY_AREA, WALL_HEIGHT, buildFixture, buildFloors, buildFurnitureItem, buildGridHint, buildShadowRoof, buildWallShadows, buildWalls, disposeObject,
   fixtureShapeKey, placeFurniture, wallTop, type FixtureView,
 } from './build';
+import { aroundOf } from './furniture/context';
+import { modelsHere } from './furniture/pieces';
+import { drawDressing } from './furniture/wall-dressing';
+import { dressingPlan } from './furniture/wall-plan';
 import { pointInPolygon } from '../lib/layout-edit';
+import { registerMaterial } from './light/materials';
 
 /** Something in the model the owner can pick, drag and highlight. */
 export type EngineRef = { kind: 'fixture' | 'furniture'; id: string };
@@ -53,7 +58,8 @@ export function defaultBounds() {
 
 /**
  * Everything the layout draws, kept in step with the layout by diffing: an edit rebuilds only what
- * it touched (floors, walls, one piece of furniture, one lamp) and frees what it replaced.
+ * it touched (floors, walls, one piece of furniture, one lamp) and frees what it replaced. Syncing the same layout again
+ * puts in the furniture models that have come in since (docs/MATERIALS.md "Loading").
  * No renderer here, so it is unit-testable.
  */
 export class LayoutView {
@@ -103,12 +109,13 @@ export class LayoutView {
       structure = true;
     }
 
-    const wallsKey = JSON.stringify(walls);
+    // The walls' two sides are painted by which of them is a room.
+    const wallsKey = JSON.stringify([walls, rooms.map((r) => r.polygon)]);
     if (wallsKey !== this.wallsKey) {
       // The twins share the walls' geometry: unhook them first, the walls free it.
       this.wallShadows?.removeFromParent();
       this.drop(this.walls);
-      this.walls = buildWalls(walls);
+      this.walls = buildWalls(walls, rooms);
       this.root.add(this.walls);
       this.wallShadows = buildWallShadows(this.walls);
       this.root.add(this.wallShadows);
@@ -134,12 +141,13 @@ export class LayoutView {
       structure = true;
     }
 
-    // Furniture: a piece whose kind and size are unchanged is only moved, never rebuilt.
+    // Furniture: a piece whose kind, size and surroundings (furniture/context.ts) are unchanged is only moved, never
+    // rebuilt; one whose model has come in meanwhile is.
     const seen = new Set<string>();
     for (const f of next.furniture) {
       if (seen.has(f.id)) continue;
       seen.add(f.id);
-      const shape = JSON.stringify([f.kind, f.size ?? null]);
+      const around = aroundOf(f, next), shape = JSON.stringify([f.kind, f.size ?? null, around, modelsHere(f, around)]);
       const e = this.furniture.get(f.id);
       if (e && e.shape === shape) {
         if (JSON.stringify(e.item) !== JSON.stringify(f)) {
@@ -151,7 +159,7 @@ export class LayoutView {
         continue;
       }
       if (e) this.drop(e.obj);
-      const obj = buildFurnitureItem(f);
+      const obj = buildFurnitureItem(f, around);
       this.furnitureGroup.add(obj);
       this.furniture.set(f.id, { item: f, shape, obj });
       structure = true;
@@ -162,6 +170,8 @@ export class LayoutView {
       this.furniture.delete(id);
       structure = true;
     }
+
+    if (structure) this.dressWalls(next);
 
     // Lamps: same idea. The first `maxLights` cast real light; the rest glow only. A pendant's cord
     // and a chandelier's canopy reach the ceiling, the top of the walls.
@@ -337,6 +347,20 @@ export class LayoutView {
 
   // ---------- internals ----------
 
+  /** What hangs on each wall (furniture/wall-plan.ts): drawn again only where it changed. */
+  private dressWalls(layout: HomeLayout) {
+    if (!this.walls) return;
+    const plan = dressingPlan(layout);
+    for (const wall of this.walls.children) {
+      const index = wall.userData.index as number, items = plan.get(index) ?? [], key = JSON.stringify(items);
+      if (wall.userData.dressed === key) continue;
+      wall.userData.dressed = key;
+      this.drop(wall.children.find((c) => c.name === 'dressing') ?? null);
+      const w = layout.walls[index]!, made = drawDressing(items, w.thickness && w.thickness > 0 ? w.thickness : 0.12, index);
+      if (made) wall.add(made);
+    }
+  }
+
   private drop(o: THREE.Object3D | null) {
     if (!o) return;
     if (this.outline && isAncestor(o, this.outline)) this.clearOutline();
@@ -410,7 +434,7 @@ export function buildOutline(obj: THREE.Object3D, footprint: boolean): THREE.Gro
 
   const edges = new THREE.LineSegments(
     new THREE.EdgesGeometry(new THREE.BoxGeometry(size.x, size.y, size.z)),
-    new THREE.LineBasicMaterial({ color: HIGHLIGHT_COLOR, transparent: true, opacity: 0.95, depthTest: false, depthWrite: false, toneMapped: false }),
+    registerMaterial(new THREE.LineBasicMaterial({ color: HIGHLIGHT_COLOR, transparent: true, opacity: 0.95, depthTest: false, depthWrite: false, toneMapped: false }), { outside: false, finished: true }),
   );
   edges.position.copy(center);
   edges.renderOrder = 10;
@@ -419,7 +443,7 @@ export function buildOutline(obj: THREE.Object3D, footprint: boolean): THREE.Gro
   if (footprint) {
     const floor = new THREE.Mesh(
       new THREE.PlaneGeometry(size.x, size.z),
-      new THREE.MeshBasicMaterial({ color: HIGHLIGHT_COLOR, transparent: true, opacity: 0.2, depthWrite: false, toneMapped: false, side: THREE.DoubleSide }),
+      registerMaterial(new THREE.MeshBasicMaterial({ color: HIGHLIGHT_COLOR, transparent: true, opacity: 0.2, depthWrite: false, toneMapped: false, side: THREE.DoubleSide }), { outside: false, finished: true }),
     );
     floor.rotation.x = -Math.PI / 2;
     floor.position.set(center.x, box.min.y + 0.006, center.z);

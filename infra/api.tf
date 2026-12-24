@@ -77,6 +77,20 @@ resource "aws_iam_role_policy" "api" {
         Resource  = aws_s3_bucket.import.arn
         Condition = { StringLike = { "s3:prefix" = ["scans/*", "rooms/*", "gone/*", "windows/*", "underlay/*"] } }
       },
+      # The place pack (docs/PLACE.md): only this role reaches it. It is sent to gone/ and copied from there.
+      {
+        Sid      = "PlaceFiles"
+        Effect   = "Allow"
+        Action   = ["s3:PutObject", "s3:GetObject", "s3:DeleteObject"]
+        Resource = "${aws_s3_bucket.import.arn}/place/*"
+      },
+      {
+        Sid       = "PlaceList"
+        Effect    = "Allow"
+        Action    = ["s3:ListBucket"]
+        Resource  = aws_s3_bucket.import.arn
+        Condition = { StringLike = { "s3:prefix" = ["place/*"] } }
+      },
       {
         Sid      = "StartImportJob"
         Effect   = "Allow"

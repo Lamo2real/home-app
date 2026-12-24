@@ -1,4 +1,5 @@
 import { expect, test, type Page } from './test';
+import { seeRooms } from '../src/lib/room-sight';
 import { goTo, isPhone, settled, SHOTS, stopsMoving, tabs, watchErrors } from './helpers';
 
 type Snapshot = { pending: number; failed: number; on: number; total: number };
@@ -41,6 +42,10 @@ test.beforeEach(async ({ page }) => {
 });
 
 test('boots the demo home with no errors and no horizontal scroll', async ({ page }, info) => {
+  // The first page has all its files: the reload would cut off those still on their way, and they would count as failed.
+  // Those it fetches while it is idle (the figure that walks) come after the last picture.
+  await page.waitForFunction(() => !window.__lumen!.house!.drawing, undefined, { timeout: 60_000 });
+  await page.waitForLoadState('networkidle');
   const errors = watchErrors(page, { failedRequests: true });
   await page.reload();
   await expect(page.getByRole('navigation', { name: 'Scenes' })).toBeVisible();
@@ -96,7 +101,7 @@ test('tap a lamp: card opens, toggle shows pending, then the lamp confirms', asy
   await expect(card.getByText('Waiting for the lamp')).toBeVisible();
   await lampsSettled(page);
   await expect(toggle).toHaveAttribute('aria-checked', 'false');
-  await expect(card.getByText('Off', { exact: true })).toBeVisible();
+  await expect(card.locator('.state-line')).toHaveText('Off');
 });
 
 test('idle draws nothing', async ({ page }) => {
@@ -185,23 +190,35 @@ test('Arrange: a lamp follows the finger, and a tap saves nothing', async ({ pag
   expect(after[1]).toBe(before[1]);
 });
 
-test('room labels sit centred on their room', async ({ page }, info) => {
-  test.skip(isPhone(info), 'room tags are desktop-only');
+test('room names stand on their own room, or beside the home with a line to it, never on a lamp or on each other', async ({ page }) => {
   await lampsSettled(page);
   await settled(page);
-  const { anchor, canvas } = await page.evaluate(() => new Promise<{ anchor: { x: number; y: number }; canvas: { x: number; y: number } }>((res) => {
-    const h = window.__lumen!.house!;
-    const off = h.on('anchors', (a) => {
-      off();
-      const r = document.querySelector('.canvas-host canvas')!.getBoundingClientRect();
-      res({ anchor: a['room:kitchen']!, canvas: { x: r.left, y: r.top } });
-    });
-    h.setActive(true);
-  }));
   await stopsMoving(page.locator('.room-tag', { hasText: 'Kitchen' }));
-  const b = (await page.locator('.room-tag', { hasText: 'Kitchen' }).boundingBox())!;
-  expect(Math.abs(b.x + b.width / 2 - (canvas.x + anchor.x))).toBeLessThan(2);
-  expect(Math.abs(b.y + b.height / 2 - (canvas.y + anchor.y))).toBeLessThan(2);
+  const { layout, sight, canvas } = await page.evaluate(() => {
+    const r = document.querySelector('.canvas-host canvas')!.getBoundingClientRect();
+    return { layout: window.__lumenStore!.get().layout, sight: window.__lumen!.house!.ui.sight()!, canvas: { x: r.left, y: r.top, w: r.width, h: r.height } };
+  });
+  const map = seeRooms(layout, sight, canvas.w, canvas.h)!;
+  const names = await page.evaluate(() => {
+    const ids = window.__lumenStore!.get().layout.rooms;
+    return [...document.querySelectorAll<HTMLElement>('.overlay .room-tag:not(.building-home)')].filter((e) => e.style.visibility !== 'hidden').map((e) => {
+      const r = e.querySelector('.room-tag-pill')!.getBoundingClientRect();
+      return { id: ids.find((x) => x.name === e.textContent)!.id, lead: e.hasAttribute('data-lead'), l: r.left, r: r.right, t: r.top, b: r.bottom };
+    });
+  });
+  expect(names.length).toBeGreaterThanOrEqual(3);
+  const lamps = await page.locator('.hotspot').evaluateAll((els) => els.filter((e) => getComputedStyle(e).visibility !== 'hidden').map((e) => { const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, on: (e as HTMLElement).dataset.on === 'true', name: e.getAttribute('aria-label') }; }));
+  for (const n of names) {
+    // What the eye sees under each corner and the middle: its own room, or nothing of the home at all.
+    for (const [x, y] of [[n.l + 2, n.t + 2], [n.r - 2, n.t + 2], [n.l + 2, n.b - 2], [n.r - 2, n.b - 2], [(n.l + n.r) / 2, (n.t + n.b) / 2]] as const) {
+      const i = Math.floor((x - canvas.x - map.l) / map.cell), j = Math.floor((y - canvas.y - map.t) / map.cell);
+      const seen = i < 0 || j < 0 || i >= map.cols || j >= map.rows ? undefined : map.ids[map.at[j * map.cols + i]!];
+      expect(seen, `${n.id} at ${x}, ${y}`).toBe(n.lead ? undefined : n.id);
+    }
+    // A lamp's ball stays whole (14 px), and so does the dot of one that is off (7 px).
+    for (const p of lamps) expect(Math.hypot(Math.max(n.l - p.x, p.x - n.r, 0), Math.max(n.t - p.y, p.y - n.b, 0)), `${n.id} covers ${p.name}`).toBeGreaterThanOrEqual(p.on ? 14 : 7);
+    for (const o of names) if (o !== n) expect(o.l >= n.r || o.r <= n.l || o.t >= n.b || o.b <= n.t, `${n.id} covers ${o.id}`).toBe(true);
+  }
 });
 
 test('the model redraws after the GPU context is lost and restored', async ({ page }) => {
@@ -233,6 +250,8 @@ test('the model redraws after the GPU context is lost and restored', async ({ pa
 test('the canvas follows the screen pixel density when the window changes screens', async ({ page }) => {
   // Browsers can't move a test window between screens, so stand in for it: record the
   // resolution media queries the engine watches, then change devicePixelRatio and fire them.
+  // A small window: a big one at twice its points takes a machine without a graphics card over ten seconds.
+  await page.setViewportSize({ width: 1024, height: 700 });
   await page.addInitScript(() => {
     // Keep the engine on its high-quality pixel cap whatever the test machine's core count.
     Object.defineProperty(navigator, 'hardwareConcurrency', { value: 8, configurable: true });
@@ -243,6 +262,8 @@ test('the canvas follows the screen pixel density when the window changes screen
   });
   await page.reload();
   await page.waitForFunction(() => (window.__lumen?.frames() ?? 0) > 0);
+  // ... and at full speed whatever draws its pictures: a slow machine draws fewer points (docs/LIVE-SUN.md "A slow device").
+  await page.evaluate(() => window.__lumen!.house!.paceForTests(0));
   const ratio = () => page.evaluate(() => {
     const c = document.querySelector('.canvas-host canvas') as HTMLCanvasElement;
     return c.width / c.clientWidth;
@@ -257,14 +278,19 @@ test('the canvas follows the screen pixel density when the window changes screen
   await expect.poll(ratio).toBeCloseTo(next, 1);
 });
 
-test('topbar buttons keep a full tap target with a room focused', async ({ page }) => {
+test('every key keeps a full tap target with a room picked', async ({ page }) => {
   await page.evaluate(() => window.__lumenStore!.setFocusRoom('living'));
-  await expect(page.getByRole('button', { name: 'Leave Living room' })).toBeVisible();
+  const plate = page.getByRole('region', { name: 'Living room lights' });
+  await expect(plate).toBeVisible();
+  await expect(plate.getByRole('button', { name: 'Back to the whole home' })).toBeVisible();
+  await stopsMoving(plate);
   const vw = page.viewportSize()!.width;
-  for (const name of ['Arrange lamps', 'Show the whole home']) {
-    const b = (await page.getByRole('button', { name }).boundingBox())!;
-    expect(b.width, name).toBeGreaterThanOrEqual(35.5);
-    expect(b.x + b.width, name).toBeLessThanOrEqual(vw);
+  const keys = page.locator('.topbar button:visible, .room-view button:not([role="switch"]):visible');
+  expect(await keys.count()).toBeGreaterThanOrEqual(6);
+  for (const b of await keys.evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return { name: e.getAttribute('aria-label') ?? e.textContent, w: r.width, h: r.height, l: r.left, r: r.right }; }))) {
+    expect(Math.min(b.w, b.h), `${b.name}`).toBeGreaterThanOrEqual(47.5);
+    expect(b.l, `${b.name}`).toBeGreaterThanOrEqual(0);
+    expect(b.r, `${b.name}`).toBeLessThanOrEqual(vw);
   }
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(overflow).toBeLessThanOrEqual(0);

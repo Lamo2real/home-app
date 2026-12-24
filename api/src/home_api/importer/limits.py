@@ -1,5 +1,5 @@
 """Cost guards and fixed values for the layout import (docs/LAYOUT-IMPORT.md "Cost guards" and "## API", and
-docs/ROOM-PHOTOS.md "Limits and cost guards" for the kept room photos)."""
+docs/ROOM-PHOTOS.md "Limits and cost guards" for the kept room photos, docs/PLACE.md "Limits" for the place pack)."""
 
 from __future__ import annotations
 
@@ -52,6 +52,22 @@ MAX_UPLOAD_BYTES = 5 * 1024 * 1024
 UPLOAD_URL_SECONDS = 600
 VIEW_URL_SECONDS = 900  # presigned GET links: the underlay, kept photos and their thumbnails
 SCAN_TTL_SECONDS = 30 * 24 * 3600
+# The place pack (docs/PLACE.md "Limits"): PLACE_LIMITS in shared/contract.ts, checked in the browser before anything is
+# sent and here again. Keep the two in step.
+PLACE_BYTES = 40 * 1024 * 1024  # everything in one pack
+PLACE_DATA_BYTES = 8 * 1024 * 1024  # its JSON
+PLACE_VALUES = 1_000_000  # values in the JSON, of every kind: ground heights are most of them
+PLACE_DEPTH = 24
+PLACE_NUMBER = 2**53 - 1  # the largest a browser holds exactly
+PLACE_TEXT = 2000
+PLACE_FIELD = 100
+PLACE_PICTURES = 60
+PLACE_PICTURE_BYTES = 10 * 1024 * 1024
+PLACE_PICTURE_SIDE = 8192
+PLACE_PICTURE_PIXELS = 4096 * 4096
+PLACE_UPLOADS_PER_DAY = 20  # packs one home may start to send a UTC day
+PLACE_UPLOAD_SECONDS = 1800  # its upload links: 40 MB over a slow line takes a while
+PLACE_UPLOAD_TTL_SECONDS = 24 * 3600  # what was promised for one upload; its files go with the `gone-1-day` rule
 # Claude Fable 5.2 ($8 per million input tokens, $40 per million output). A photo as uploaded is at most ~4,800
 # tokens, one made smaller for a big request (1280 x 960 to 1600 x 1200) ~1,600-2,500: a room read of 10-20 photos
 # is ~50-100k tokens in ($0.40-0.80), one of 60 photos ~150k ($1.20), plus up to 24k out, thinking included (up to

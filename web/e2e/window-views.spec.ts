@@ -167,6 +167,8 @@ test('walking: the view shows through the glass, by day and by night, a tap on t
   const errors = watchErrors(page);
   const w = await deployed(page, (['day', 'night'] as const).flatMap((time) => (['left', 'front', 'right'] as const).map((angle) => ({ time, angle, file: `${time}-${angle}` }))));
   await seedImage(page, w);
+  // Something tall and wide built 10 m outside the window: it may not stand in front of the real view.
+  w.layout.furniture.push({ id: 'outside', kind: 'bookshelf', roomId: 'living', position: [-3.6, 0, -13.8], size: [6, 7, 1] });
   await page.goto('/');
   await page.waitForFunction(() => (window.__lumen?.frames() ?? 0) > 0 && window.__lumenStore?.get().status === 'ready');
   await page.evaluate(() => window.__lumenStore!.setTimeOfDay('afternoon'));
@@ -182,6 +184,16 @@ test('walking: the view shows through the glass, by day and by night, a tap on t
   await page.evaluate(() => window.__lumen!.house!.placeForTests([-3.6, -2.6], 0, 0));
   await settled(page);
   await shot(page, info, '3-day');
+  // A little over the dot, through the glass and under its frame: the photo's sky.
+  const view = (await page.locator('.stage canvas').boundingBox())!;
+  const sky = await page.screenshot({ clip: { x: view.x + view.width / 2 - 6, y: view.y + view.height * 0.45 - 6, width: 12, height: 12 } });
+  const colour = await page.evaluate(async (b64) => {
+    const img = await createImageBitmap(await (await fetch(`data:image/png;base64,${b64}`)).blob());
+    const g = new OffscreenCanvas(1, 1).getContext('2d')!;
+    g.drawImage(img, 0, 0, 1, 1);
+    return [...g.getImageData(0, 0, 1, 1).data.slice(0, 3)];
+  }, sky.toString('base64'));
+  [0x8f, 0xb6, 0xdc].forEach((c, i) => expect(Math.abs(colour[i]! - c), `the colour over the dot: ${colour}`).toBeLessThan(12));
 
   // Night: the night photos load, then fade in.
   await page.evaluate(() => window.__lumenStore!.setTimeOfDay('night'));

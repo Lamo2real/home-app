@@ -1,0 +1,240 @@
+/** What shows while you walk (docs/WALK.md "Lamps", "The small map", "Walk settings", "A game controller"; src/ui/Walk.tsx). */
+import { act, createElement } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { House } from '../src/engine';
+import * as footsteps from '../src/lib/footsteps';
+import { resetSoundForTests, setSoundSettings } from '../src/lib/sound';
+import { PAD } from '../src/lib/walk-pad';
+import type { Store } from '../src/state/store';
+import { StoreContext } from '../src/ui/context';
+import { WalkHud } from '../src/ui/Walk';
+import { hueHome, light, memoryStorage } from './fake-provider';
+import { hueStore } from './helpers';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+type Props = Parameters<typeof WalkHud>[0];
+const LAMP = { name: 'Reading lamp', on: true, reachable: true, pending: false };
+let root: Root, el: HTMLElement, store: Store, house: ReturnType<typeof fakeHouse>, coarse = false, tight = false;
+
+/** The bits of the engine this asks for, and a way to say what it says. */
+function fakeHouse() {
+  const on = new Map<string, Set<(e: unknown) => void>>();
+  return {
+    walkMouse: { locked: false, supported: false, asking: false }, walkCamera: 'third', walkWalls: 'open' as string,
+    walkSpot: { pos: [-1.5, 0.25] as [number, number], yaw: Math.PI / 2, pitch: 0, roomId: 'living' },
+    on(name: string, f: (e: unknown) => void) { if (!on.has(name)) on.set(name, new Set()); on.get(name)!.add(f); return () => { on.get(name)!.delete(f); }; },
+    say(name: string, e: unknown) { on.get(name)?.forEach((f) => f(e)); },
+    walkUse: vi.fn(), walkMeasure: vi.fn(), walkLevel: vi.fn(), leaveWalk: vi.fn(), walkInput: vi.fn(), setWalkCamera: vi.fn(), setWalkWalls: vi.fn(),
+  };
+}
+const draw = (p: Partial<Props> = {}) => act(async () => {
+  root.render(createElement(StoreContext.Provider, { value: store }, createElement(WalkHud, { house: house as unknown as House, aim: null, coarse, stick: true, sheet: false, room: 'Living room', ...p })));
+});
+const button = (name: string) => [...el.querySelectorAll('button')].find((b) => (b.getAttribute('aria-label') ?? b.textContent)!.startsWith(name));
+const click = (b: Element | undefined) => act(async () => { (b as HTMLElement).click(); });
+const press = (code: string, on: EventTarget = document.body, more: KeyboardEventInit = {}) => act(async () => { on.dispatchEvent(new KeyboardEvent('keydown', { code, key: code, bubbles: true, ...more })); });
+const pass = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+const words = () => el.querySelector('.walk-aim-state')?.textContent;
+const map = () => el.querySelector('.walk-map');
+
+beforeEach(async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame'] });
+  vi.stubGlobal('localStorage', memoryStorage());
+  vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('coarse') ? coarse : q.includes('max-width') && tight, media: q, addEventListener() {}, removeEventListener() {} }));
+  resetSoundForTests();
+  footsteps.resetFootstepsForTests();
+  coarse = tight = false;
+  const { s, p } = await hueStore(null);
+  p.home = hueHome(p.stored!.fixtures.flatMap((f) => (f.hueLightId ? [light(f.hueLightId, { on: f.roomId === 'kitchen' })] : [])));
+  await s.refresh?.();
+  store = s;
+  house = fakeHouse();
+  el = document.createElement('div');
+  document.body.append(el);
+  root = createRoot(el);
+});
+afterEach(async () => {
+  await act(async () => root.unmount());
+  document.body.replaceChildren();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+describe('the words under the dot', () => {
+  it('say which key switches the lamp; a click only when it is right under the dot', async () => {
+    await draw({ aim: LAMP });
+    expect(words()).toBe('On · E or click to turn off');
+    expect(el.querySelector('.walk-dot')!.getAttribute('data-aim')).toBe('true');
+    await act(async () => house.say('aim', { fixtureId: 'x', near: true }));
+    expect(words()).toBe('On · E to turn off');
+    expect(el.querySelector('.walk-dot')!.getAttribute('data-aim')).toBe('false');
+    await draw({ aim: { ...LAMP, on: false } });
+    expect(words()).toBe('Off · E to turn on');
+  });
+  it('are only the state while it changes, and when Hue can’t reach it', async () => {
+    await draw({ aim: { ...LAMP, pending: true } });
+    expect(words()).toBe('Turning on…');
+    await draw({ aim: { ...LAMP, reachable: false } });
+    expect(words()).toBe('Can’t reach this lamp');
+  });
+  it('on a phone say tap, with a button by your thumb that does it; none for a lamp that can’t be reached, none on a computer', async () => {
+    await draw({ aim: LAMP });
+    expect(button('Turn off Reading lamp')).toBeUndefined();
+    await draw({ aim: LAMP, coarse: true });
+    expect(words()).toBe('On · tap to turn off');
+    await click(button('Turn off Reading lamp'));
+    expect(house.walkUse).toHaveBeenCalledOnce();
+    await draw({ aim: { ...LAMP, reachable: false }, coarse: true });
+    expect(button('Turn')).toBeUndefined();
+  });
+});
+
+describe('the small map', () => {
+  it('is there on a computer: you, and the rooms that are lit; M hides it, and it stays hidden', async () => {
+    await draw();
+    expect(map()!.getAttribute('aria-label')).toBe('Map of your home. You are in Living room. Lights are on in Kitchen.');
+    expect([...el.querySelectorAll('.walk-map-room[data-lit=true]')]).toHaveLength(1);
+    expect(el.querySelector('.walk-map-you')!.getAttribute('transform')).toBe('translate(-1.500 0.250) rotate(-90.0)');
+    house.walkSpot = { ...house.walkSpot, pos: [2, 1], yaw: 0 };
+    house.say('anchors', {});
+    expect(el.querySelector('.walk-map-you')!.getAttribute('transform')).toBe('translate(2.000 1.000) rotate(0.0)');
+    await press('KeyM');
+    expect(map()).toBeNull();
+    expect(localStorage.getItem('lumen.walkMap')).toBe('off');
+    await press('KeyM', document.body, { repeat: true });
+    await press('KeyM', document.body, { metaKey: true });
+    const field = document.body.appendChild(document.createElement('input'));
+    await press('KeyM', field);
+    expect(map()).toBeNull();
+    await press('KeyM');
+    expect(map()).not.toBeNull();
+  });
+  it('waits until the hint has gone where there is little room, and on a phone until it is asked for', async () => {
+    tight = true;
+    await draw();
+    expect(map()).toBeNull();
+    await pass(6100);
+    expect(map()).not.toBeNull();
+    await act(async () => root.render(null));
+    localStorage.clear();
+    await draw({ coarse: true });
+    await pass(6100);
+    expect(map()).toBeNull();
+    await click(button('Walk settings'));
+    await click(button('Small map'));
+    expect(map()).not.toBeNull();
+  });
+});
+
+describe('Walk settings', () => {
+  const open = async (p: Partial<Props> = {}) => { await draw(p); await pass(6100); await click(button('Walk settings')); };
+  it('while the card is open no lamp is named: on a phone its name would shine through the card', async () => {
+    coarse = true;
+    await open({ aim: LAMP });
+    expect(el.querySelector('.walk-settings')).not.toBeNull();
+    expect(el.querySelector('.walk-aim')).toBeNull();
+    await click(button('Close'));
+    expect(words()).toBe('On · tap to turn off');
+  });
+  const row = (name: string) => [...el.querySelectorAll<HTMLButtonElement>('[role=switch]')].find((b) => b.textContent!.startsWith(name))!;
+
+  it('opens with the keyboard on Close; Escape shuts it and does not leave the walk', async () => {
+    await open();
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Close');
+    const heard = vi.fn();
+    window.addEventListener('keydown', heard);
+    await press('Escape', document.activeElement!, { key: 'Escape' });
+    window.removeEventListener('keydown', heard);
+    expect([el.querySelector('.walk-settings'), heard.mock.calls.length]).toEqual([null, 0]);
+  });
+  it('walls stop the camera instead, at once, and next time too', async () => {
+    await open();
+    expect(row('Walls open for you').getAttribute('aria-checked')).toBe('true');
+    await click(row('Walls open for you'));
+    expect(house.setWalkWalls).toHaveBeenCalledWith('solid');
+    expect([row('Walls open for you').getAttribute('aria-checked'), localStorage.getItem('lumen.walkWalls')]).toEqual(['false', 'solid']);
+  });
+  it('each foot that comes down is heard, by its floor; the switch turns that off; with the app’s sounds off it says so', async () => {
+    const step = vi.spyOn(footsteps, 'playStep');
+    await open();
+    house.say('step', { floor: 'tile', run: true, left: false });
+    expect(step).toHaveBeenCalledWith('tile', true, false);
+    await click(row('Footsteps'));
+    expect([row('Footsteps').getAttribute('aria-checked'), footsteps.stepsOn()]).toEqual(['false', false]);
+    await act(async () => setSoundSettings({ on: false }));
+    expect(row('Footsteps').disabled).toBe(true);
+    expect(row('Footsteps').textContent).toContain('All sounds are off in Settings.');
+  });
+  it('steps aside for a wall’s sheet', async () => {
+    await open();
+    await draw({ stick: false, sheet: true });
+    expect(el.querySelector('.walk-settings')).toBeNull();
+  });
+});
+
+describe('a game controller', () => {
+  let pad: { axes: number[]; down: number[] } | null = null;
+  beforeEach(() => {
+    pad = null;
+    Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: () => [pad && { connected: true, mapping: 'standard', axes: pad.axes, buttons: Array.from({ length: 17 }, (_, i) => ({ pressed: pad!.down.includes(i), value: 0 })) }] });
+  });
+  afterEach(() => { delete (navigator as { getGamepads?: unknown }).getGamepads; });
+  const now = async (axes: number[], ...down: number[]) => { pad = { axes, down }; await pass(PAD.every + 20); };
+  const REST = [0, 0, 0, 0];
+
+  it('is asked for only once there is one; then the words name its button, and each button does its own', async () => {
+    const asked = vi.spyOn(navigator, 'getGamepads');
+    await draw({ aim: LAMP });
+    await pass(1000);
+    expect(asked).toHaveBeenCalledTimes(1);
+    pad = { axes: REST, down: [] };
+    await act(async () => { window.dispatchEvent(new Event('gamepadconnected')); });
+    expect(words()).toBe('On · A to turn off');
+    for (const [b, done] of [[0, house.walkUse], [2, house.walkMeasure], [11, house.walkLevel], [9, house.leaveWalk]] as const) {
+      await now(REST, b);
+      await now(REST);
+      expect(done, String(b)).toHaveBeenCalledOnce();
+    }
+    await now(REST, 3);
+    expect(house.setWalkCamera).toHaveBeenCalledWith('first');
+    await now(REST);
+    expect(map()).not.toBeNull();
+    await now(REST, 8);
+    expect(map()).toBeNull();
+    expect(house.walkInput).toHaveBeenLastCalledWith(expect.objectContaining({ forward: 0, right: 0 }));
+  });
+  it('walks while its stick is pushed and lets go once; untouched it leaves the keys and the phone’s stick alone', async () => {
+    pad = { axes: REST, down: [] };
+    await draw();
+    await pass(500);
+    expect(house.walkInput).not.toHaveBeenCalled();
+    await now([0, -1, 0, 0]);
+    expect(house.walkInput).toHaveBeenLastCalledWith(expect.objectContaining({ forward: 1 }));
+    await now(REST);
+    const n = house.walkInput.mock.calls.length;
+    expect(house.walkInput).toHaveBeenLastCalledWith(expect.objectContaining({ forward: 0 }));
+    await pass(500);
+    expect(house.walkInput).toHaveBeenCalledTimes(n);
+  });
+  it('LB and RB go along the scenes and A picks one; then A is the lamp’s again', async () => {
+    const bar = document.body.appendChild(document.createElement('div')), picked = vi.fn();
+    bar.className = 'scenebar';
+    for (const name of ['Reading', 'Movie', 'Dinner']) { const b = bar.appendChild(document.createElement('button')); b.className = 'scene-chip'; b.textContent = name; b.setAttribute('aria-pressed', String(name === 'Reading')); b.onclick = () => picked(name); }
+    pad = { axes: REST, down: [] };
+    await draw({ aim: LAMP });
+    await now(REST, 5);
+    await now(REST);
+    expect(document.activeElement?.textContent).toBe('Movie');
+    await now(REST, 0);
+    expect([picked.mock.calls, house.walkUse.mock.calls.length]).toEqual([[['Movie']], 0]);
+    await now(REST);
+    await now(REST, 9); // the first press of Menu only lets go of the scene
+    expect([document.activeElement, house.leaveWalk.mock.calls.length]).toEqual([document.body, 0]);
+    await now(REST);
+    await now(REST, 0);
+    expect(house.walkUse).toHaveBeenCalledOnce();
+  });
+});

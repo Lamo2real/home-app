@@ -1,0 +1,194 @@
+/*
+ * One light (docs/LOOK.md "One light" and "Colours"). The whole interface is one plaster wall with solid parts on it, lit
+ * by the same sun as the home. By day the plates are light, after dark they are dark. ui/look/light.ts writes ten numbers
+ * and data-light on <html>; every colour, edge and shadow below follows from them. "Sunset" is the day set, warmed by
+ * --low-sun. The two sets, day and night, are never mixed. /tour keeps its own blueprint colours (tour.css).
+ */
+
+/* Registered, so a change of light fades over 600 ms instead of jumping. Where the browser can't, it changes at once. */
+@property --wall { syntax: '<color>'; inherits: true; initial-value: #dcd9d3; }
+@property --wall-2 { syntax: '<color>'; inherits: true; initial-value: #d1cdc6; }
+@property --shell { syntax: '<color>'; inherits: true; initial-value: #e4e0d9; }
+@property --plate { syntax: '<color>'; inherits: true; initial-value: #f4f2ee; }
+@property --plate-2 { syntax: '<color>'; inherits: true; initial-value: #ebe8e2; }
+@property --slot { syntax: '<color>'; inherits: true; initial-value: #cbc6be; }
+@property --channel { syntax: '<color>'; inherits: true; initial-value: #6b6359; }
+@property --channel-2 { syntax: '<color>'; inherits: true; initial-value: #574f46; }
+@property --cap-1 { syntax: '<color>'; inherits: true; initial-value: #ffffff; }
+@property --cap-2 { syntax: '<color>'; inherits: true; initial-value: #e6e2db; }
+@property --ink { syntax: '<color>'; inherits: true; initial-value: #211d19; }
+@property --ink-2 { syntax: '<color>'; inherits: true; initial-value: #4d463e; }
+@property --ink-3 { syntax: '<color>'; inherits: true; initial-value: #5b534a; }
+@property --lamps { syntax: '<number>'; inherits: true; initial-value: 0; }
+
+:root {
+  /* Where the light comes from (ui/look/ui-light.ts): these are a clear afternoon, until the app says otherwise. */
+  --lx: 0.87; --ly: 1; --reach: 0.15; --soft: 0.5; --spill: 0.28; --lamps: 0; --low-sun: 0%;
+
+  /* The wall and what stands on it. */
+  --wall: color-mix(in srgb, #dcd9d3, #dacbbf var(--low-sun));
+  --wall-2: color-mix(in srgb, #d1cdc6, #cebbad var(--low-sun));
+  --shell: color-mix(in srgb, #e4e0d9, #e4d6ca var(--low-sun));
+  --plate: color-mix(in srgb, #f4f2ee, #f5eae1 var(--low-sun));
+  --plate-2: color-mix(in srgb, #ebe8e2, #ecded2 var(--low-sun));
+  --plate-lit: color-mix(in srgb, #ffffff, #fffaf3 var(--low-sun));
+  /* Cut-outs: --slot is shallow, --channel is the deep one a cap slides in. */
+  --slot: color-mix(in srgb, #cbc6be, #c9b5a6 var(--low-sun));
+  --slot-2: color-mix(in srgb, #b7b1a7, #b49d8c var(--low-sun));
+  --channel: color-mix(in srgb, #6b6359, #6a5547 var(--low-sun));
+  --channel-2: color-mix(in srgb, #574f46, #574438 var(--low-sun));
+  --rim: color-mix(in srgb, #7a7166, #7a6453 var(--low-sun));
+  /* Porcelain. */
+  --cap-1: color-mix(in srgb, #ffffff, #fffaf3 var(--low-sun));
+  --cap-2: color-mix(in srgb, #e6e2db, #ecd7c5 var(--low-sun));
+  --cap-line: color-mix(in srgb, #b5aea3, #b99c86 var(--low-sun));
+  --cap-rim: color-mix(in srgb, rgba(58, 48, 38, 0.62), rgba(84, 54, 34, 0.62) var(--low-sun));
+  /* Opal glass with the lamp off. */
+  --glass-1: color-mix(in srgb, #c3bdb3, #c9b4a4 var(--low-sun));
+  --glass-2: color-mix(in srgb, #948c81, #9c8574 var(--low-sun));
+  --glass-3: color-mix(in srgb, #7b7368, #836d5d var(--low-sun));
+  /* Words. */
+  --ink: color-mix(in srgb, #211d19, #241912 var(--low-sun));
+  --ink-2: color-mix(in srgb, #4d463e, #533f33 var(--low-sun));
+  --ink-3: color-mix(in srgb, #5b534a, #604637 var(--low-sun));
+  /* A groove cut into a plate: its shadow, and its lit edge. */
+  --groove: color-mix(in srgb, rgba(58, 48, 38, 0.16), rgba(92, 54, 30, 0.2) var(--low-sun));
+  --groove-lit: color-mix(in srgb, rgba(255, 255, 255, 0.85), rgba(255, 247, 236, 0.75) var(--low-sun));
+  /* Blue enamel: where you are, and what to press next. Red enamel: takes something away. */
+  --enamel: color-mix(in srgb, #1f4fa8, #234c9c var(--low-sun));
+  --enamel-2: color-mix(in srgb, #1a4593, #1d4088 var(--low-sun));
+  --enamel-lit: color-mix(in srgb, #4d79c8, #6f86c4 var(--low-sun));
+  --on-enamel: #ffffff;
+  --red: #a92a1f;
+  --red-2: #912118;
+  /* Blue and red as words: a little darker than the enamel, so they can be read on the wall and in a cut-out too. */
+  --link: var(--enamel-2);
+  --bad: #8a1e14;
+  --focus: var(--enamel);
+  /* The small status lamps: always beside words. */
+  --led-ok: #2c8a50;
+  --led-warn: #b5670a;
+  --led-bad: #b3281c;
+  --led-off: #8d857b;
+  /* The mark for a lamp that is on, where it is a sign and not the lamp itself (walking's small map). */
+  --lamp: #a5620c;
+  /* Edges and shadows. */
+  --lit: color-mix(in srgb, rgba(255, 255, 255, 0.95), rgba(255, 238, 214, 0.95) var(--low-sun));
+  --unlit: color-mix(in srgb, rgba(60, 48, 36, 0.2), rgba(96, 58, 40, 0.28) var(--low-sun));
+  --shade-1: color-mix(in srgb, rgba(58, 47, 36, 0.22), rgba(84, 58, 70, 0.26) var(--low-sun));
+  --shade-2: color-mix(in srgb, rgba(58, 47, 36, 0.26), rgba(84, 58, 70, 0.3) var(--low-sun));
+  --relief: 0.55;
+  --pool: color-mix(in srgb, rgba(255, 255, 255, 0.34), rgba(255, 222, 184, 0.36) var(--low-sun));
+  --scrim: color-mix(in srgb, rgba(40, 34, 28, 0.34), rgba(56, 36, 28, 0.4) var(--low-sun));
+  color-scheme: light;
+}
+
+:root[data-light='night'] {
+  --wall: #212122; --wall-2: #19191a; --shell: #282829;
+  --plate: #343435; --plate-2: #2b2b2c; --plate-lit: #3c3c3e;
+  --slot: #161617; --slot-2: #0e0e0f; --channel: #161617; --channel-2: #0e0e0f; --rim: #8a847c;
+  --cap-1: #c4bdb4; --cap-2: #8a837b; --cap-line: #56504a; --cap-rim: rgba(0, 0, 0, 0.55);
+  --glass-1: #66615a; --glass-2: #46423d; --glass-3: #33302c;
+  --ink: #f6eee4; --ink-2: #d3c8bb; --ink-3: #b1a698;
+  --groove: rgba(0, 0, 0, 0.42); --groove-lit: rgba(255, 226, 190, 0.07);
+  --enamel: #2a58b4; --enamel-2: #224a9b; --enamel-lit: #6d93da;
+  --red: #b53a2c; --red-2: #9b2f23;
+  --link: #9dbcf5; --bad: #f3a596; --focus: #9dbcf5;
+  --led-ok: #6fce90; --led-warn: #f0a94a; --led-bad: #f08f78; --led-off: #7d756b;
+  --lit: rgba(255, 228, 192, 0.2); --unlit: rgba(0, 0, 0, 0.45);
+  --shade-1: rgba(0, 0, 0, 0.42); --shade-2: rgba(0, 0, 0, 0.46);
+  --relief: 0.3; --scrim: rgba(0, 0, 0, 0.55);
+  /* After dark the lamps light the wall: as many as are on. */
+  --pool: rgba(255, 206, 150, calc(0.02 + 0.095 * var(--lamps)));
+  --lamp: #f6c274;
+  color-scheme: dark;
+}
+/* Before the app has said which light it is: a dark phone starts dark, so the first moment never flashes. */
+@media (prefers-color-scheme: dark) { :root:not([data-light]) { --wall: #212122; --wall-2: #19191a; --ink: #f6eee4; --ink-2: #d3c8bb; color-scheme: dark; } }
+
+/* The first light is simply there; every later change fades. */
+:root[data-lit] {
+  transition: --wall 600ms ease-in-out, --wall-2 600ms ease-in-out, --shell 600ms ease-in-out, --plate 600ms ease-in-out,
+    --plate-2 600ms ease-in-out, --slot 600ms ease-in-out, --channel 600ms ease-in-out, --channel-2 600ms ease-in-out,
+    --cap-1 600ms ease-in-out, --cap-2 600ms ease-in-out, --ink 600ms ease-in-out, --ink-2 600ms ease-in-out, --ink-3 600ms ease-in-out,
+    --lamps 600ms ease-in-out;
+}
+
+:root {
+  /* What the light does to an edge and to the wall behind. The sun is on the right when --lx is above 0. */
+  --dx: calc(var(--lx) * -1px * (0.35 + var(--reach)));
+  --dy: calc(var(--ly) * 1px);
+  --sf: calc(1 + var(--soft));
+  --edge: inset calc(var(--lx) * -1px) 1px 0 var(--lit), inset calc(var(--lx) * 1px) -1px 0 var(--unlit);
+  --h1: calc(var(--dx) * 2) calc(var(--dy) * 2) calc(3px * var(--sf)) var(--shade-1), 0 1px 1px var(--shade-2);
+  --h2: calc(var(--dx) * 5) calc(var(--dy) * 5) calc(9px * var(--sf)) var(--shade-1), calc(var(--dx) * 1.5) calc(var(--dy) * 1.5) 3px var(--shade-2);
+  --h3: calc(var(--dx) * 18) calc(var(--dy) * 18) calc(30px * var(--sf)) var(--shade-1), calc(var(--dx) * 4) calc(var(--dy) * 4) 8px var(--shade-2);
+  --cut: inset calc(var(--dx) * 2.5) calc(var(--dy) * 2.5) calc(3px * var(--sf)) var(--shade-2), inset calc(var(--dx) * -1) -1px 0 var(--groove-lit), 0 1px 0 var(--groove-lit);
+  --cut-rim: inset 0 0 0 1px var(--rim);
+
+  /* Ready-made parts. */
+  --mat-plate: linear-gradient(calc(180deg + var(--lx) * -40deg), var(--plate), var(--plate-2));
+  --mat-lit: linear-gradient(calc(180deg + var(--lx) * -40deg), var(--plate-lit), var(--plate)); /* with the pointer on it */
+  --mat-enamel: linear-gradient(180deg, var(--enamel), var(--enamel-2));
+  --mat-red: linear-gradient(180deg, var(--red), var(--red-2));
+  --mat-channel: linear-gradient(180deg, var(--channel-2), var(--channel) 60%);
+  --sh-plate: var(--edge), var(--h2);
+  --sh-near: var(--edge), var(--h3);
+  --sh-key: var(--edge), var(--h1);
+  --sh-enamel: inset calc(var(--lx) * -1px) 1px 0 var(--enamel-lit), inset 0 -1px 0 rgba(0, 0, 0, 0.28), var(--h1);
+  --sh-row: inset 0 1px 0 var(--groove), inset 0 2px 0 var(--groove-lit);
+
+  /* Sizes. */
+  --r1: 6px; --r2: 10px; --r3: 14px; --r4: 20px;
+  --tap: 48px;                 /* the smallest touch target anywhere */
+  --ctl-h: 48px;
+  --font: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', system-ui, sans-serif;
+  --font-display: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Helvetica Neue', system-ui, sans-serif;
+  --fs-s: 0.8125rem;           /* 13: the smallest words */
+  --fs-m: 0.9375rem;           /* 15 */
+  --fs-l: 1.0625rem;           /* 17 */
+  --fs-xl: 1.25rem;            /* 20 */
+  --fs-2xl: 2rem;              /* 32, 28 on a phone */
+
+  --t-press: 100ms; --t-state: 220ms; --t-glide: 380ms;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-glide: cubic-bezier(0.32, 0.72, 0, 1);
+
+  --sidebar: 272px;
+  --safe-b: env(safe-area-inset-bottom, 0px);
+  --safe-t: env(safe-area-inset-top, 0px);
+  --topbar-h: calc(12px + var(--ctl-h));
+  --below-bar: calc(var(--safe-t) + 12px + var(--ctl-h) + 8px);
+  --shelf-h: 118px;            /* the shelf of scenes on Home; a phone's is lower */
+  --above-scenes: calc(16px + var(--shelf-h) + 8px);
+  --tabs-h: 0px;               /* a phone's bar of five keys, below the screen */
+  --gutter: 16px;
+  --gutter-p: 12px;
+  --panel-w: 356px;
+  --pad-panel: 16px;
+  --pad-card: 20px;
+
+  /* The names older parts of the app use (walking, the building screen). */
+  --bg: var(--wall); --bg-raised: var(--plate); --bg-sunken: var(--slot);
+  --glass: var(--plate); --glass-strong: var(--plate);
+  --text: var(--ink); --text-2: var(--ink-2); --text-3: var(--ink-3);
+  --line: var(--groove); --line-strong: var(--rim);
+  --accent: var(--link); --accent-ink: var(--on-enamel); --accent-soft: var(--groove);
+  --danger: var(--bad); --ok: var(--led-ok); --font-body: var(--font);
+  --radius-xs: var(--r1); --radius-s: var(--r2); --radius-m: var(--r2); --radius: var(--r2); --radius-l: var(--r3);
+  --fs-xs: var(--fs-s); --side-gap: 16px; --shadow: var(--sh-near);
+}
+@media (max-width: 767px) { :root { --fs-2xl: 1.75rem; --shelf-h: 92px; --above-scenes: calc(12px + var(--shelf-h) + 8px); --tabs-h: calc(66px + var(--safe-b)); } }
+/* A phone held sideways: every bar as low as a finger allows. */
+@media (min-width: 768px) and (max-height: 500px) {
+  :root {
+    --sidebar: calc(88px + env(safe-area-inset-left, 0px)); --below-bar: calc(var(--safe-t) + 8px + var(--ctl-h) + 8px);
+    --shelf-h: 60px; --above-scenes: calc(8px + var(--shelf-h) + 8px);
+  }
+}
+@media (min-width: 1440px) { :root { --sidebar: 288px; } }
+@media (min-width: 2200px) { :root { --sidebar: 320px; --panel-w: 380px; font-size: 17px; } }
+
+/* More contrast: hard edges, no plaster. */
+@media (prefers-contrast: more) { :root { --relief: 0; --groove: var(--ink-3); --rim: var(--ink-2); --ink-2: var(--ink); --ink-3: var(--ink); } }
+@media (prefers-reduced-motion: reduce) { :root[data-lit] { transition: none; } }

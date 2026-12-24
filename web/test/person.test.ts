@@ -1,0 +1,189 @@
+/** The person you walk with, from his own file (docs/WALK.md "The figure"; src/engine/person.ts): his size, his feet on the floor, how he turns and reaches. No graphics chip: his skin is worked out here. */
+import * as THREE from 'three';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import type { AvatarPose } from '../src/engine/avatar';
+import { loadPerson, PERSON_HIPS, PERSON_LEGS } from '../src/engine/person';
+import { PERSON_FILE } from '../src/engine/walk-rig';
+import { standAt, moveFigure, type Figure } from '../src/lib/third-person';
+import { WALK, type WalkInput, type WalkWorld } from '../src/lib/walk';
+
+// Node's own modules, as tour.test.ts gets them: the web's types know nothing of them.
+const node = <T,>(name: string) => import(/* @vite-ignore */ ['node', name].join(':')) as Promise<T>;
+const { readFileSync } = await node<{ readFileSync(path: string): Uint8Array }>('fs');
+const { gunzipSync } = await node<{ gunzipSync(b: Uint8Array): Uint8Array }>('zlib');
+const root = (globalThis as unknown as { process: { cwd(): string } }).process.cwd();
+const pose = (over: Partial<AvatarPose> = {}): AvatarPose => ({ pos: [0, 0], heading: 0, turn: 0, speed: 0, phase: 0, anim: 'idle', look: { yaw: 0, pitch: 0 }, ...over });
+
+beforeAll(() => {
+  // three.js asks with a tiny picture whether the browser knows WebP.
+  vi.stubGlobal('Image', class { height = 1; onload?: () => void; set src(_: string) { queueMicrotask(() => this.onload?.()); } });
+  vi.stubGlobal('createImageBitmap', async () => ({ width: 4, height: 4, close() {} }));
+  vi.stubGlobal('fetch', async (url: string) => {
+    const b = gunzipSync(readFileSync(`${root}/public${url}`)), file = new ArrayBuffer(b.length);
+    new Uint8Array(file).set(b);
+    return { ok: true, status: 200, arrayBuffer: async () => file };
+  });
+});
+afterAll(() => vi.unstubAllGlobals());
+
+const person = async () => (await loadPerson(PERSON_FILE.full)) as Awaited<ReturnType<typeof loadPerson>>;
+type Skin = { m: THREE.SkinnedMesh; name: string };
+const skins = (o: THREE.Object3D) => { const all: Skin[] = []; o.traverse((x) => { const m = x as THREE.SkinnedMesh; if (m.isSkinnedMesh) all.push({ m, name: (m.material as THREE.Material).name }); }); return all; };
+/** Points of his skin as his bones put them now, in the room: every `step`th. */
+function points(list: Skin[], step = 1) {
+  const out: THREE.Vector3[] = [];
+  for (const { m } of list) for (let i = 0; i < m.geometry.getAttribute('position').count; i += step) out.push(m.localToWorld(m.getVertexPosition(i, new THREE.Vector3())));
+  return out;
+}
+const bone = (o: THREE.Object3D, n: string) => o.getObjectByName(n)!.getWorldPosition(new THREE.Vector3());
+const open: WalkWorld = { segs: [], boxes: [], rooms: [] } as unknown as WalkWorld;
+
+describe('the person', () => {
+  it('is a grown-up whose eyes are where yours are, on legs as long as the gait is told', async () => {
+    const a = await person();
+    a.setPose(pose()); a.tick(10);
+    const y = points(skins(a.object)).map((p) => p.y);
+    expect(Math.max(...y)).toBeGreaterThan(1.68); expect(Math.max(...y)).toBeLessThan(1.78);
+    expect(Math.abs(Math.min(...y))).toBeLessThan(0.012);
+    const eyes = points(skins(a.object).filter((s) => s.name === 'eye')).map((p) => p.y);
+    expect(eyes.reduce((n, v) => n + v, 0) / eyes.length).toBeCloseTo(WALK.eye, 1);
+    const far = (p: string, q: string) => bone(a.object, p).distanceTo(bone(a.object, q));
+    expect([far('thigh_l', 'calf_l'), far('calf_r', 'foot_r'), far('thigh_l', 'thigh_r') / 2].map((v) => +v.toFixed(3))).toEqual([PERSON_LEGS.thigh, PERSON_LEGS.shin, PERSON_LEGS.hip]);
+    expect(bone(a.object, 'thigh_l').add(bone(a.object, 'thigh_r')).y / 2).toBeCloseTo(PERSON_HIPS, 2);
+  });
+  it.each([
+    ['strolling', { forward: 0.25, right: 0 }, 0], ['walking slowly', { forward: 0.5, right: 0 }, 0], ['walking', { forward: 1, right: 0 }, 0],
+    ['running slowly', { forward: 0.7, right: 0, run: true }, 0], ['running', { forward: 1, right: 0, run: true }, 0],
+    ['walking round a bend', { forward: 1, right: 0 }, 1], ['walking round a tight bend', { forward: 1, right: 0 }, 1.8], ['running round a tight bend', { forward: 1, right: 0, run: true }, 1.8],
+    ['turning on the spot', { forward: 0, right: 0, turn: 1 }, 1.8],
+  ] as [string, WalkInput, number][])('%s, no part of a sole that is on the floor slides a centimetre, nor goes 5 mm into it', async (_, input, turning) => {
+    const a = await person(), sole = skins(a.object).filter((s) => /sole|shoe/.test(s.name));
+    let f: Figure = standAt([0, 0], 0), yaw = 0, slide = 0, low = 0;
+    const step = () => { yaw += turning / 60; f = moveFigure(open, f, input, yaw, 1 / 60); a.setPose({ ...f, look: { yaw: 0, pitch: 0 } }); a.tick(1 / 60); };
+    for (let i = 0; i < 90; i++) step(); // on his way
+    /** Where each point of a sole came down to the floor (nearer than 4 mm), while it is there. */
+    const from: (THREE.Vector3 | null)[] = [];
+    for (let i = 0; i < 130; i++) {
+      step();
+      points(sole, 7).forEach((p, k) => {
+        low = Math.min(low, p.y);
+        if (p.y > 0.004) { from[k] = null; return; }
+        from[k] ??= p;
+        slide = Math.max(slide, Math.hypot(p.x - from[k]!.x, p.z - from[k]!.z));
+      });
+    }
+    expect(slide).toBeLessThan(0.01);
+    expect(low).toBeGreaterThan(-0.005);
+  });
+
+  // The view turned with the mouse or a thumb while you walk: far quicker than the arrow keys turn it.
+  it.each([
+    ['the view turned for a moment, quickly', (i, o) => (i > o && i < o + 50 ? 3 : 0), 0.01], ['the view swung to and fro', (i, o) => 4 * Math.sin((i + o) / 14), 0.01],
+    ['a quarter turn in a flick', (i, o) => (i > o && i < o + 12 ? (Math.PI / 2 / 11) * 60 : 0), 0.01], ['the view turned as fast as a hand goes', (i, o) => (i > o && i < o + 50 ? 5 : 0), 0.04],
+  ] as [string, (i: number, o: number) => number, number][])('walking, %s: a foot that is turned too far steps, it is not dragged', async (_, rate, most) => {
+    const a = await person(), sole = skins(a.object).filter((s) => /sole|shoe/.test(s.name));
+    for (const o of [0, 9, 18, 27]) {
+      let f: Figure = standAt([0, 0], 0), yaw = 0, slide = 0, low = 0;
+      const from: (THREE.Vector3 | null)[] = [];
+      a.setPose({ ...f, look: { yaw: 0, pitch: 0 } }); a.tick(10);
+      for (let i = 0; i < 190; i++) {
+        if (i < 160) yaw += rate(i - 60, o) / 60;
+        f = moveFigure(open, f, { forward: i < 160 ? 1 : 0, right: 0 }, yaw, 1 / 60); a.setPose({ ...f, look: { yaw: 0, pitch: 0 } }); a.tick(1 / 60);
+        points(sole, 9).forEach((p, k) => { low = Math.min(low, p.y); if (p.y > 0.004) { from[k] = null; return; } from[k] ??= p; slide = Math.max(slide, Math.hypot(p.x - from[k]!.x, p.z - from[k]!.z)); });
+      }
+      expect(slide, `${o} frames later`).toBeLessThan(most);
+      expect(low, `${o} frames later`).toBeGreaterThan(-0.006);
+    }
+  });
+
+  // In a home you start and stop all the time: a foot steps to its place then too, it is not pulled over the floor.
+  const W: WalkInput = { forward: 1, right: 0 }, NONE: WalkInput = { forward: 0, right: 0 }, BACK: WalkInput = { forward: -1, right: 0 };
+  it.each([
+    ['setting off and stopping', [[W, 70], [NONE, 60]]], ['a short press', [[W, 9], [NONE, 60]]], ['three short presses', [[W, 10], [NONE, 9], [W, 10], [NONE, 9], [W, 10], [NONE, 60]]],
+    ['setting off to the side', [[{ forward: 0, right: 1 }, 60], [NONE, 60]]], ['turning round and walking back', [[W, 50], [BACK, 80], [NONE, 70]]],
+    ['running off and stopping', [[{ ...W, run: true }, 70], [NONE, 70]]], ['half a turn on the spot, from rest to rest', [[{ ...NONE, turn: 1 }, 60, Math.PI], [NONE, 100]]],
+  ] as [string, [WalkInput, number, number?][]][])('%s: no sole on the floor slides a centimetre, no foot jumps, and then he stands', async (_, parts) => {
+    const turns = parts.some(([w]) => w.right || w.forward < 0), a = await person(), sole = skins(a.object).filter((s) => /sole|shoe/.test(s.name)), feet = () => ['foot_l', 'foot_r'].map((n) => bone(a.object, n));
+    for (const stop of [0, 7, 14, 21]) { // let go at another moment of the stride
+      let f: Figure = standAt([0, 0], 0), yaw = 0, slide = 0, low = 0, high = 0, leap = 0, swing = 0, busy = true;
+      const from: (THREE.Vector3 | null)[] = [], toes: (THREE.Vector3 | null)[] = [];
+      a.setPose({ ...f, look: { yaw: 0, pitch: 0 } }); a.tick(10);
+      let was = feet();
+      parts.forEach(([input, frames, by = 0], n) => {
+        const many = frames + (n === parts.length - 2 && frames > 30 ? stop : 0);
+        for (let i = 0; i < many; i++) {
+          yaw += by / many; f = moveFigure(open, f, input, yaw, 1 / 60); a.setPose({ ...f, look: { yaw: 0, pitch: 0 } }); busy = a.tick(1 / 60);
+          const all = points(sole, 9), lowest = Math.min(...all.map((p) => p.y)), now = feet();
+          low = Math.min(low, lowest);
+          if (!input.run && !(parts[n - 1]?.[0].run && i < 9)) high = Math.max(high, lowest); // running, both feet leave the floor for a moment
+          leap = Math.max(leap, ...now.map((p, k) => p.distanceTo(was[k]!)));
+          was = now;
+          // Turning as he goes, a foot goes round on its ball: then that is what stays, and the toes swing a little.
+          const stay = turns ? ['ball_l', 'ball_r'].map((n) => bone(a.object, n)) : all;
+          stay.forEach((p, k) => { if (p.y > (turns ? 0.02 : 0.004)) { from[k] = null; return; } from[k] ??= p; slide = Math.max(slide, Math.hypot(p.x - from[k]!.x, p.z - from[k]!.z)); });
+          if (turns) all.forEach((p, k) => { if (p.y > 0.004) { toes[k] = null; return; } toes[k] ??= p; swing = Math.max(swing, Math.hypot(p.x - toes[k]!.x, p.z - toes[k]!.z)); });
+        }
+      });
+      const say = `let go ${stop} frames later`;
+      expect(slide, say).toBeLessThan(turns ? 0.025 : 0.01);
+      expect(swing, say).toBeLessThan(0.06);
+      expect(low, say).toBeGreaterThan(-0.006);
+      expect(high, `${say}: a foot is always on the floor`).toBeLessThan(0.012);
+      expect(leap, say).toBeLessThan(0.16);
+      expect(busy, `${say}: he stands still`).toBe(false);
+    }
+  });
+
+  it('looks where you look with his head, a little with his shoulders, and his feet stay', async () => {
+    const a = await person(), way = (n: string) => new THREE.Vector3(0, 0, 1).applyQuaternion(a.object.getObjectByName(n)!.getWorldQuaternion(new THREE.Quaternion()));
+    const at = (yaw: number) => { a.setPose(pose({ look: { yaw, pitch: 0 } })); a.tick(10); return { head: way('Head'), chest: way('spine_03'), feet: ['foot_l', 'foot_r'].map((n) => bone(a.object, n)) }; };
+    const ahead = at(0), left = at(1);
+    expect(ahead.head.angleTo(left.head)).toBeCloseTo(1, 1);
+    expect(ahead.chest.angleTo(left.chest)).toBeGreaterThan(0.1); expect(ahead.chest.angleTo(left.chest)).toBeLessThan(0.25);
+    left.feet.forEach((f, i) => expect(f.distanceTo(ahead.feet[i]!)).toBeLessThan(0.001));
+  });
+  it.each([['a lamp on a table', [0.1, 0.8, -0.5]], ['a lamp as high as his chest', [0.05, 1.2, -0.6]], ['a lamp on a wall', [0.15, 1.75, -0.45]], ['one at his left', [-0.4, 1.15, -0.45]]] as [string, [number, number, number]][])(
+    'his fingers get to %s, and nothing else goes along but his shoulders', async (_, at) => {
+      const a = await person(), tips = () => ['index_03_r', 'middle_03_r'].map((n) => bone(a.object, n).distanceTo(new THREE.Vector3(...at)));
+      const rest = () => ['hand_l', 'foot_l', 'foot_r', 'pelvis'].map((n) => bone(a.object, n));
+      a.setPose(pose()); a.tick(10);
+      const before = rest(), far = Math.min(...tips());
+      a.setPose(pose({ reach: { at, k: 0.5 } })); a.tick(1 / 60);
+      const half = Math.min(...tips());
+      a.setPose(pose({ reach: { at, k: 1 } })); a.tick(1 / 60);
+      expect(half).toBeLessThan(far); expect(Math.min(...tips())).toBeLessThan(0.07); // the last joint of a finger: its tip is 3 cm on
+      rest().forEach((p, i) => expect(p.distanceTo(before[i]!)).toBeLessThan([0.14, 0.005, 0.005, 0.005][i]!));
+    });
+  it('is never a black shape: each colour of his gives a little light, dark cloth and hair more, without a glow of another colour', async () => {
+    for (const { m, name } of skins((await person()).object)) {
+      const x = m.material as THREE.MeshStandardMaterial;
+      expect(x.emissive.getHex(), name).toBe(x.color.getHex());
+      expect(x.emissiveMap, name).toBe(x.map);
+      expect(x.emissiveIntensity, name).toBeGreaterThan(0.04); expect(x.emissiveIntensity, name).toBeLessThan(/hair|fade|jeans/.test(name) ? 0.25 : 0.1);
+    }
+  });
+  it('is light enough for a phone: under 50 000 triangles, under 1.3 MB on the way, and his hair is cut out, not see-through', async () => {
+    const all = skins((await person()).object);
+    expect(all.reduce((n, { m }) => n + m.geometry.index!.count / 3, 0)).toBeLessThan(50_000);
+    for (const { m, name } of all) {
+      const { transparent, alphaTest, alphaToCoverage } = m.material as THREE.Material, hair = /hair|fade/.test(name);
+      expect([transparent, alphaTest > 0, alphaToCoverage], name).toEqual([false, hair, false]); // soft edges left light specks all over his hair
+    }
+    expect(readFileSync(`${root}/public${PERSON_FILE.full}`).length).toBeLessThan(1_300_000);
+    expect(readFileSync(`${root}/public${PERSON_FILE.small}`).length).toBeLessThan(850_000);
+    expect(readFileSync(`${root}/public/assets/person/CREDITS.txt`).length).toBeGreaterThan(300);
+  });
+  it('a file that is broken, or lacks a picture, is no person at all', async () => {
+    const ok = globalThis.fetch;
+    vi.stubGlobal('fetch', async () => ({ ok: false, status: 404 }));
+    await expect(loadPerson(PERSON_FILE.full)).rejects.toThrow();
+    vi.stubGlobal('fetch', async () => ({ ok: true, status: 200, arrayBuffer: async () => new ArrayBuffer(12) }));
+    await expect(loadPerson(PERSON_FILE.full)).rejects.toThrow();
+    vi.stubGlobal('fetch', ok);
+    const bitmap = globalThis.createImageBitmap;
+    vi.stubGlobal('createImageBitmap', async () => { throw new Error('no picture'); });
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    await expect(loadPerson(PERSON_FILE.full)).rejects.toThrow();
+    vi.stubGlobal('createImageBitmap', bitmap);
+  });
+});

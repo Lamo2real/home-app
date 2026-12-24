@@ -514,14 +514,20 @@ test('phone Plan: touch words, the sheet hides the scale bar, only the active to
   await expect(help).toContainText('Tap where a wall starts');
   await expect(help).not.toContainText(/click|Esc|Shift|double/i);
   await expect(page.locator('.plan-panel')).not.toContainText(/Esc\b|double-click|Shift/);
-  // The open sheet is solid and on top: the scale bar's "Sizes in cm" can't show through it.
-  const covered = await page.locator('.plan-scale-unit').evaluate((u) => {
+  // The open sheet is solid and on top: the scale bar can't show through it.
+  const covered = await page.locator('.plan-scale').evaluate((u) => {
     const r = u.getBoundingClientRect();
     const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
     return !!top?.closest('.plan-panel');
   });
   expect(covered).toBe(true);
-  expect(await page.locator('.plan-panel').evaluate((p) => getComputedStyle(p).backgroundColor)).toBe('rgb(27, 22, 18)');
+  // Solid: the plate's own colour (docs/LOOK.md "The parts"), with no see-through part in it.
+  expect(await page.locator('.plan-panel').evaluate((p) => {
+    const probe = document.body.appendChild(Object.assign(document.createElement('i'), { style: 'background: var(--plate)' }));
+    const [is, plate] = [getComputedStyle(p).backgroundColor, getComputedStyle(probe).backgroundColor];
+    probe.remove();
+    return is === plate && !/^rgba|\//.test(is);
+  })).toBe(true);
 
   for (const t of ['Door', 'Furniture', 'Lamp']) {
     await bar.getByRole('button', { name: t, exact: true }).click();

@@ -1,19 +1,20 @@
 # Your building
 
-Lumen opens on the real building your home is in: the whole block, drawn as a clean model on a photo of the
-ground from above, with your own floor glowing. Tap your home and the camera flies into it.
-Code comments cite this file as `docs/BUILDING.md`.
+Lumen opens on the real building your home is in: the whole house as you would see it from the street or from the air,
+with brick, plaster and stone, a roof with chimneys, and windows with rooms behind them that light up at night. Tap your
+home and the camera flies into it. Code comments cite this file as `docs/BUILDING.md`.
 
 **Drawing:** `docs/drawings/building.html` (UI-BD-001: the building view on a computer and a phone, the
 **Your home** button and **Go inside** chip, the **Whole building** chip, and the Settings → Your building
-screen; `building.png`) and the motion film `docs/drawings/building-motion.html` (the fly-in).
+screen; `building.png`) and the motion film `docs/drawings/building-motion.html` (the fly-in). They show the screens
+and the buttons; the house itself is drawn there in its first, plain look.
 
 ## What the owner sees
 
 | Where | What |
 |---|---|
-| Home tab, when the app opens | **The whole building** (the default view): its walls with a row of windows on every floor, its roof, the ground photo around it, and your floor as a band of glass with your home glowing inside it |
-| A tap on your home (the glowing part, the glass band, or the **Your home** button over it), or **Go inside** in the top bar | The fly-in (below), ending in today's 3D home |
+| Home tab, when the app opens | **The whole building** (the default view): the house itself, by day and by night, on the ground around it |
+| A tap on your home (its floor, walls or windows, or the **Your home** button over it), or **Go inside** in the top bar | The fly-in (below), ending in the 3D home |
 | **Whole building** in the top bar, inside your home | The same flight backwards |
 | Settings → **Your building** | Choose the building on a map, say how many floors it has and which one you live on, and put your home in the right place inside it |
 
@@ -24,13 +25,62 @@ In the building view the lamps' buttons, the room names, **Move**, **Walk in** a
 (they belong inside); the time of day, Live and the scene bar stay (a scene still lights the whole home).
 Choosing a room from the Rooms page while the building shows flies straight into that room.
 
+## Opening Home
+
+Once each time the app starts, Home opens like a film (`web/src/lib/home-show.ts`, `web/src/ui/HomeShow.tsx`): the
+building settles (2 s), the fly-in lands straight above the plan under a soft blue wash (2 s), the plan holds for half a
+second, the walls rise (2.4 s) and the rooms fill in as the camera comes to Home's own view (1.8 s). Without a building, or
+when Lumen opens on *Just my home*, it starts on the plan (held 0.9 s). A tap, a click or a key skips to the end. With
+**Reduce motion** there is none. The moves are the light part's (docs/LIVE-SUN.md "The fly-in"). Home ends in its own house,
+cut open at its floor, with the street round it: the navy grid is only in the tour (docs/TOUR.md).
+
 ## The fly-in
 
-- 1.2 s, `easeInOut` (the engine's camera curve; docs/MOTION.md "Timing": a moment, like a lamp's bloom, not a
-  state change). The camera flies from the building view to the home's own view while the floors above your home
-  fade away first (the first 60 %), then your floor's glass, the floors below and the ground (the last 60 %), so
-  you seem to drop through the roof into your home. Going out runs it backwards: the ground and the floors below
-  come back first, the floors above land last.
+- 2 s, one eased move (`web/src/lib/flight.ts`), like the owner's reference recording's eased 1.5 to 2.5 s
+  moves. It moves from the first frame and slows gently into the end (`flightEase`, CSS's
+  `cubic-bezier(0.25, 0.1, 0.25, 1)`). The camera turns and tilts evenly over the whole flight from the building
+  view's angles to the home view's (never down to straight down, never a late turn), and zooms at an even pace in
+  scale, staying high over the roof until halfway: there it is over your home, about 1.3 times the building's height
+  up (never less than 6 m over its top), and only then drops in. The distance and the target run through that point
+  on a monotone cubic, so nothing overshoots.
+- **The house opens in one piece** (`BuildingView.setFade`, `HouseModel.setOpen`). The real roof with its chimneys stays on
+  until the camera is near (about 1 s in). Then all from your floor's line up, whole windows, balconies and roof, goes 5 m up
+  and fades in half a second. There is no height in between, so nothing is ever cut through. A house lower than your floor
+  keeps its roof. Only the outside of what fades shows (a depth picture of it is drawn just before: five more draw calls
+  for that half second). Going out runs it backwards. Reduce Motion: at once.
+- **What you see then is a section** (`house/section.ts`): the walls end in one soft dark cut, and between them lies a plain,
+  matt floor, 40 cm lower, with a wall between flats now and then. Nothing stands on it, so only your home has an inside. It is
+  made up from the outline alone, nobody's real rooms.
+- **Your home keeps its piece of the front** (`house/front.ts`): the plaster, window trim, corner stones and glass of your floor
+  stand right before your own outside walls, as high as those: cut low towards you, whole on the far side. Two draw calls. Not
+  without a graphics card, and not while you walk inside.
+- **The Your home mark** goes along on the way in, as a mark you cannot press, until your floor lifts off.
+- **It can stay instead of fading out** (`BuildingView.stays`): then your home stands on the open house, on its ground. While
+  you are inside at eye height, `lookOut` lets the whole building stand round you, but for the piece of wall right before
+  your rooms, with its windows: so your windows look at the wing or the house across the yard, and the sun comes in by them
+  alone. The walls you are behind are not drawn either (of those only odd edges would show), so a window that your plan has
+  where the building has none looks past it, not at its insides. For the view from above `lookOut` is off, or the building
+  would hide your home.
+- The home's shaders are built ahead (`web/src/engine/compile-wait.ts`, not three's `compileAsync`, which throws
+  from its timer when a material it waits on is thrown away by a new building or photo).
+- **No jump:** the home view's zoom-out limit is lifted while the camera flies (kept, it pulled the camera in on
+  the flight's first frame) and set again when it lands.
+- **Another building:** choosing another one, or moving or resizing this one by more than a fifth, while the
+  building view shows frames it afresh.
+- **Never through a wall:** each frame the camera is lifted to at least 6 m over the walls that still show
+  (`flightFloor`, `web/src/lib/facade.ts`); outside the outline that floor falls away at 45°, so the path bends
+  smoothly over the parapet and never cuts through a wall or the roof.
+- **Lamp buttons and room names wait** until you are inside: they are hidden while the building still stands
+  round the home (fade over 0.12).
+- **No stall:** the flight's shaders are built before it (`compileAndWait`) and two moments of it are drawn once into a
+  corner of the canvas with nothing culled, the house solid and the house see-through (a graphics card builds code for
+  each), and again whenever the time of day, the building or the photo change (they change the shaders). Then the whole
+  house's own shadow is drawn again. Measured on a laptop with shaders it had never seen: no frame of the flight over
+  22 ms.
+- **The first flight out, when Lumen opened on *Just my home*:** the house has never been drawn, so its shaders are built
+  when it is asked for (`readyHouse`). The camera leaves at once; the house comes in as soon as it can be drawn (about a
+  third of a second), and on a slow device your home stays in view until then. That first time two or three frames take
+  0.1 to 0.2 s; after it every flight is even. The same when the light changed while you were inside (day to night).
 - A drag during the flight stops the camera there (as every flight does); the fade still finishes.
 - **Reduce motion:** no flight and no fade, a cut to the end.
 - The engine draws only while the camera or the fade moves: the building view, standing still, draws nothing
@@ -51,13 +101,16 @@ Needs the home's place (Settings → Sun and weather). Without it the screen say
    "1 floor up", "2 floors up"… (the same in every country, unlike "first floor"). Each is a − / + pair of 48 px
    buttons around the number.
 3. **Put your home in place.** Your home's rooms are drawn on the map in the accent colour. Drag them (mouse or
-   one finger), or use the arrow buttons (50 cm a press) and **Turn left / Turn right** (5° a press), until they
+   one finger), or use the arrow buttons (50 cm a press) and **Turn left / Turn right** (5° a press, less when
+   your walls come level with the building's longest wall on the way: a compass is easily some degrees off), until they
    sit where your home really is in the building. Turning starts from the north already set (Settings → Sun and
    weather, or the Plan's compass) and is the same thing: turning here sets north too.
 4. **Save my building** keeps it (Droplet). **Remove the building** asks first, then forgets it; Undo brings it
    back (Ctrl/Cmd+Z, like any layout edit).
 5. **When Lumen opens, show** *The whole building* (default) or *Just my home*. Kept on this device only
    (`lumen.startView`), like the sky choice.
+6. **Find the street around my home** asks OpenStreetMap for the houses, streets and trees around it, once, after a
+   press (docs/STREET.md "From the map"). **Forget the street** takes that back.
 
 Errors, in plain words, with Step down: "Lumen couldn't reach the building map. Check the internet and try again."
 (network, timeout, a busy Overpass), and "No buildings were found right here. Check that the pin in Sun and weather
@@ -68,10 +121,13 @@ sits on your building." (none within 60 m).
 | What | From | When | Kept |
 |---|---|---|---|
 | Building outlines, floors, height, roof shape | OpenStreetMap, through the Overpass API (`overpass-api.de`, ODbL) | Only when **Find my building** is pressed | The chosen outline, in plan metres, in the layout (below). Names and addresses from the map are never kept |
+| The street round the building (docs/STREET.md) | OpenStreetMap, the same server | Only after **Find the street around my home** is pressed (shown when no place pack brings a street). The yes is kept on this device, for that building | On this device for 90 days, without names or addresses |
 | The photo from above | Esri World Imagery tiles (`server.arcgisonline.com`) | Settings map, and once per app start in the building view | Not by Lumen (the browser's own cache) |
+| How sharp Esri's photo is there | Esri's source table (`World_Imagery/MapServer/identify`, the same host) | Once per app start in the building view | Not kept |
 
 - **Esri:** the World Imagery tiles may be shown in an app with their credit visible. Lumen shows
-  "Photo: Esri, Maxar, Earthstar Geographics" on the map and in the building view, and "Building outline ©
+  "Photo: Esri, Vantor, Earthstar Geographics, and the GIS User Community" (the credit Esri's item page gives
+  today) on the map and in the building view, and "Building outline ©
   OpenStreetMap contributors". Esri's terms are for the owner's own, non-commercial use here; a commercial
   Lumen would need an ArcGIS Location Platform key and is out of scope.
 - **Not Google.** Google Maps' and Google Earth's satellite images may not be downloaded, cached or used outside
@@ -83,6 +139,7 @@ sits on your building." (none within 60 m).
 - Nothing about the building is hard-coded or committed: it is fetched at run time from the owner's own saved
   place. The demo home's building (below) is made up.
 - Site rules: `img-src` allows `https://server.arcgisonline.com`, `connect-src` allows `https://overpass-api.de`
+  and `https://server.arcgisonline.com` (the source table)
   (`infra/site.tf`). The desktop app opens the live site, whose own policy applies; its offline page loads
   nothing from the network, so its policy is unchanged (docs/DESKTOP-APP.md).
 
@@ -101,35 +158,160 @@ Keeping things in step:
 - Turning north (Settings → Sun and weather, the Plan's compass) turns the building and its `origin` about the
   middle of your home by the same angle: the building stays put in the real world and your home turns inside it.
 - Moving the home's pin moves `origin` with it, so the photo still lies under the outline.
-- Once saved, the 3D view needs no further Overpass call: the outline is in the layout. Picking another building
+- Once saved, the building needs no further Overpass call: the outline is in the layout. The street round it is asked for
+  only when its own button is pressed (docs/STREET.md "From the map"). Picking another building
   asks Overpass again.
 
 ## How it is drawn
 
-- **Massing:** one wall mesh per part (floors below your home, your floor, floors above), each edge split into
-  window bays about 3 m wide and one row of windows a floor (a 32 px window texture repeated in metres). Edges
-  shorter than 1.5 m have no windows. Roof: flat (a lid) or pitched (the outline drawn up to a small ridge in its
-  middle; right for most houses, a fair guess for odd shapes). At dusk and night the windows glow faintly.
-- **Your floor:** its walls are glass tinted with the accent colour, outlined top and bottom, and your rooms stand
-  inside it as a glowing block. The floor heights are counted from your home's floor slab, so the home inside
-  never moves.
-- **Ground:** the photo, 3 to 5 tiles across (zoom 18 on a fast device, 17 on the low quality path), at most 25
-  tiles, on a navy disc that reaches past it, its rim fading into the page, with a faint 5 m grid round the
-  building (docs/TOUR.md "How the pages take it on"). Without a photo (demo, offline, tiles failed) the navy and
-  the grid alone.
-- **Cheap:** a dozen draw calls, no shadows from the building, the same render on demand. The building is built
-  from the layout when the engine starts, so it is in the first frame; the photo arrives after and never holds a
-  frame up. The low quality path uses the smaller photo and no anisotropic filtering.
-- **Ready to go in:** opening on the whole building, the home itself is not drawn, so its shaders are built just
-  after the first frame (`compileAsync`), not on the first frame of the fly-in, where they would stall it.
-- **Your home button** sits on the glass band of the wall between the middle of your rooms and the camera, so it
-  marks the part of the building you can see. The camera looks at the building from your home's side.
+`web/src/engine/building.ts` puts three things round your home: the house, the ground and a soft shadow where they meet.
+
+- **The house** (`web/src/engine/house/`) comes from a HouseSpec: a file that says what the house looks like. When your
+  home has one it is used; otherwise one is worked out from the outline on the map.
+- **The ground:** the photo from above, in two layers, on plain worn paving that reaches past them. A sharp one **centred
+  on the building**, at least 40 m past its corners and grown in 10 m steps while its tiles last (up to 230 m), at zoom 19
+  where Esri's own photo is finer than a zoom 18 pixel (city aerials, about 0.3 m and better), else zoom 18; when that
+  needs more tiles than it may have it keeps the zoom and covers what fits, never less than the building plus 10 m. A wide
+  one 420 m out, one zoom coarser and never coarser than 17 while it fits (`photoLayers`); it is sized first, the sharp one
+  takes the rest of the tiles. Esri's source table says how sharp its photo is (`photoZoom`); without an answer, zoom 18.
+  Each layer fades softly into the next and the wide one into the sky, with rounded corners, so there is no hard square
+  edge. Tiles (`TILE_BUDGET`): up to 64 sharp and 49 wide on a computer (113 in all), 36 and 49 on a phone (85 in all), 16
+  each (zoom 16 and a 300 m wide layer) on the low quality path. The far plane reaches past the widest ground from as far
+  out as you may zoom, so the ground never ends in a hard line.
+- **The ground is lit like the house**, by the same sun, sky and street lamps, and the house's shadow falls on it.
+- **Grounded:** a contact shadow round the foot, 0.48 dark at the wall and gone 5.5 m out (`contactStrip`: bands of a
+  strip, not a picture, so it is as sharp from 300 m as up close).
+- **A flat roof made from the map** wears the photo from above, when the sharpest layer that covers all of it is a real
+  photo: then what stands on it is what really stands there.
+- **Credit:** Esri's credit and the outline's sit on a quiet, nearly solid plate at the bottom left, readable
+  (4.5:1 or better) over any part of the photo.
+- **Your home button** stands over the roof. A thin stem comes down from it to the wall between the middle of your
+  rooms and the camera, on your own floor. Your own windows are warmer and brighter than any
+  neighbour's, by day a little too (`house/material.ts`, `mine`); nothing is drawn on the walls. The camera looks at the building from your home's side.
+
+### How it is built
+
+`build.ts` turns the spec into triangles once: 20 ms on a laptop for the demo house (31,000 triangles). Walls are cut round
+their openings, so a window really sits back in the wall; mouldings, sills, frames round the windows, corner stones, bay
+windows, balconies, dormers and chimneys are real shapes that throw real shadows. The house is four pieces (the floors below
+your home, your floor, the floors above, the roof), each with its walls and its openings: **seven draw calls** at most, nine
+with the ground and the contact shadow, before the photo's layers. Under 80,000 triangles, a tower and a huge block too
+(`web/test/house-build.test.ts` holds it to that).
+
+It is built anew when the building, the rooms, north or the house's data change. While another page shows (a drag on the Plan
+changes the rooms with every step) it waits and is built once, when Home shows again; the new one takes over the pictures of the one
+before, so nothing is fetched twice.
+
+The home's floor lies at y 0, as everywhere in the engine, so the home inside never moves.
+
+### The HouseSpec
+
+`web/src/lib/house-spec.ts` is the format, version 1, with its checks. It is plain data in metres, general enough for any
+European city house:
+
+| Part | What it says |
+|---|---|
+| `frame` | Where the outlines' zero lies and which way they point: on your plan, or on the map (metres east and north of the home's pin) |
+| `ground` | The pavement's height at the front door |
+| `materials` | Named surfaces: a kind (`plaster`, `render`, `brick`, `blocks`, `ashlar`, `rustic`, `granite`, `tiles`, `seam`, `felt`, `plain`), a colour, and for brick the joints' colour |
+| `windows` | Named openings: a window, shop, door, gate, garage or louvre, with its size, arch, sashes, bars, colour, the band round it and its sill |
+| `bodies` | The houses: a house on the street, its wings, one in the yard. Each has an outline, courtyards, the height of every floor, a front for every wall, mouldings, corner stones, a roof and what stands on it |
+| `home` | Which body your home is in, which windows are yours, and (`seen`) which way out to look at the house from at first. Your floor is the one saved in the app, never the file's |
+
+A **front** is bands of material from the foot up, panels over them, windows as grids (every x on every z), bay windows
+(square, slanted, pointed or round) and balconies (out from the wall or sunk into it, with bars, a metal sheet or a wall in
+front, a handrail over it and ends of their own make). Everything on a wall is placed as you see it standing in front of it: x
+from its left end, z up.
+
+`cleanHouse` checks a file before anything is built from it, whoever wrote it: it keeps only what the format knows, within
+limits (`HOUSE_LIMITS`: 8 houses, 3,000 windows), and answers in plain words what is wrong with the rest ("a window at x 4.10
+sticks out of a wall 3.90 m wide"). It never throws. `seatHouse` puts the house on the building picked in Settings: a house
+drawn on the map is moved onto that outline (a pin can be some metres off, the walls not); when the two are not the same
+building (30 % bigger or smaller, or 40 m apart) the spec is left out and the house is worked out from the outline.
+
+**A real home's file is private.** It says exactly where a home is and what it looks like, so it never goes into this
+repository: the app gets it at run time (`house.setHouse`, CONTRACT v1.24). Only the made-up demo house is in the code.
+
+### Without a HouseSpec
+
+`auto.ts` makes a believable house from what the map knows: outline, courtyards, floors and kind of roof. A number made
+from the outline picks the rest, so a house looks the same every time and its neighbours look different: old plaster with
+stone round the windows, brick, or a newer rendered block; shops on the ground floor of some; a small house with a tiled
+roof; a tower with big plain windows. An old street front of four floors or more is dressed by the same number: bay windows
+one in from its ends or one in its middle, an iron balcony over the door, stones at its corners, arches under the cornice. A
+newer house has balconies in columns, a plain oblong under a pitched roof mostly has gables, an old one dormers. The front door is on the street wall the first view looks at. A big block (700 windows
+or more) has plain windows without stone, and a huge one never more than about 1,500 windows. It is a guess: a believable
+house of that size, not your house.
+
+### The demo house
+
+`demo-house.ts`: a made-up block of about 1900 round a courtyard, on the demo building's outline. On the main street stands
+the front house: ochre plaster with cream stone round the windows, cut blocks and shops at the bottom, an arched front door
+under an iron balcony, bay windows with copper tops, a dark sheet-metal roof with dormers. The demo home is behind it, on
+the third floor of a six-floor wing at the back of the yard. Its living side looks across the yard at the lower front house and the
+sky over it, and every window of the home has its opening in the wall, on every floor (a test holds that). It is nobody's
+real house.
+
+The yard (`building.ts`, the mesh `ground-yard`): slabs along the walls, gravel and a round lawn, for every building with a
+courtyard, until a real photo from above shows it. The grain of the three is made in the shader and melts away with distance.
+
+### Materials
+
+Each kind has two pictures, its tone and its relief (`web/public/assets/facade/v1`, 1024 px, and 512 px in `s/` for phones
+and the low quality path); the house's own colours go on top. The shader (`material.ts`) adds what a photo of one square metre
+cannot: slow patches and rain marks over metres, dirt splashed up from the pavement, hollows that see less sky. Together
+they are 2.1 MB in the big size and 0.6 MB in the small one, and a house fetches only the kinds it has (the demo's eight:
+1.4 MB or 0.4 MB). They are fetched once the 3D view is there and go into the graphics card one a frame, so they never hold
+the first view or a flight up; a picture that does not come leaves its material the plain colour. They are plain `<img>`
+WebP from Lumen's own site, so the security header stays as it is, and the service worker does not fetch them ahead.
+
+All are free to use without conditions (CC0). Credits (also in `web/public/assets/facade/credits.txt`):
+
+| Kind | From |
+|---|---|
+| plaster | "White Stucco", Amal Kumar, Poly Haven |
+| render | "Plastered Wall", Amal Kumar, Poly Haven |
+| ashlar | "Stone Tile Wall", Charlotte Baglioni, Poly Haven |
+| rustic | "Stone Wall 05", Charlotte Baglioni, Poly Haven |
+| felt | "Tarred Gravel", Dimitrios Savva, Poly Haven |
+| granite | "Granite 002 B", ambientCG |
+| tiles | "Roofing Tiles 006", ambientCG |
+| seam | "Metal 038" (its grain; the seams are ours), ambientCG |
+| brick, blocks | made by code for Lumen |
+
+### Windows
+
+One flat pane fills each opening, and its shader draws the rest: the frame, sashes and bars, sharp at any distance; the
+glass; and **a room behind it** (one ray against a box: walls, floor, ceiling, furniture, a picture, a plant, curtains or a
+blind, a lamp). Every room is a little different, picked by a number of its own, and the same every time. A shop has shelves
+full of goods, a gate shows the passage and, past its end, the yard with the house across it, a door is a door. The glass mirrors the sky above, the houses across and
+the road below, softly. The sun and the lamps are never mirrored, so nothing glints.
+
+### At night
+
+Rooms light up one after another as it gets dark, about four in ten in the end, each with its own warm white, some behind
+drawn curtains; most shops stay lit. **Your own windows** (the ones the spec names, or those within 1.05 m of one of your
+rooms) come on first and stay on, so you can find your home from the street. They are lit like the others: what your lamps
+really do is not shown out there. Light from eight street lamps falls on the lower floors and the pavement (added up in the
+shader: no real lights, no extra draw calls). The lamps themselves are not drawn here; a street can say where its own stand
+(`setLamps`).
+
+### Cheap
+
+Seven draw calls for the house, nine with the ground, and one shadow picture that is drawn again only when the sun or the cut
+moves. 0 frames while still. The house is built from the layout when the engine starts, so it is in the first frame. Phones
+and the low quality path take the smaller pictures. When the graphics card throws everything out (a phone that slept), the
+pictures are put in again, one a frame; until they are back the materials are plain.
 
 ## Demo
 
-The demo home stands in a made-up six-floor block with a courtyard ("Demo block", not a real place), on the
-third floor up. In the demo, **Find my building** offers that block and a made-up neighbour without asking the
-internet, and the map shows no photo (the demo's place is only a rough area).
+The demo home stands in a made-up six-floor block round a courtyard ("Demo block", not a real place), on the third floor up,
+and wears the demo house above (`Stage.tsx` gives it to the engine; without it, or after another building was picked, the
+house is worked out from the outline). In the demo, **Find my building** offers that block and a made-up neighbour without asking
+the internet, and the map shows no photo (the demo's place is only a rough area). The block stands on a made-up street
+drawn from code (`web/src/lib/demo-ground.ts`, no downloaded picture): paving at its foot, pavements, a road with a faint
+centre line, lawns with trees and a lawn in the courtyard, fading into a blue-grey haze far off (150 m past the block). It
+is never laid on the roof.
 
 ## Words
 
@@ -141,10 +323,19 @@ internet, and the map shows no photo (the demo's place is only a rough area).
 
 - `web/src/lib/building.ts`: pure rules. The Overpass query and its answer, metres around a point, outline to plan,
   turning and moving, the camera's start view, `cleanBuilding`. Tested in `web/test/building.test.ts`.
-- `web/src/lib/aerial.ts`: which photo tiles cover an area and where they lie; loads them into one picture.
+- `web/src/lib/house-spec.ts`: the HouseSpec, its checks, where the house stands. Tested in `web/test/house-spec.test.ts`.
+- `web/src/lib/facade.ts`: which way walls face, where the front door is, the contact shadow, the flight's floor. Tested in
+  `web/test/facade.test.ts`.
+- `web/src/lib/aerial.ts`: which photo tiles cover an area and where they lie; loads them into one picture; how
+  sharp Esri's photo is there and which zoom to ask for; the two layers and their soft edge.
   Tested in `web/test/aerial.test.ts`.
-- `web/src/engine/building.ts`: the massing, your floor, the ground. `web/src/engine/index.ts`: the view, the fly-in,
-  taps on your home. Tested in `web/test/engine-building.test.ts`.
+- `web/src/lib/flight.ts`: the fly-in's two stages, its curve and its fade. Tested in `web/test/flight.test.ts`.
+- `web/src/lib/demo-ground.ts`: the demo's made-up street.
+- `web/src/engine/building.ts`: the house on its ground, the cut of the fly-in. `web/src/engine/house/`: `index.ts` (the
+  house in the scene), `build.ts` and `mesh.ts` (spec to triangles), `section.ts` (the open house from above), `front.ts` (your home's piece of the front then), `material.ts` (how walls and windows look),
+  `pictures.ts` (the materials' pictures), `auto.ts` and `demo-house.ts`. `web/src/engine/index.ts`: the view, the fly-in,
+  taps on your home. Tested in `web/test/engine-building.test.ts`, `web/test/house-build.test.ts`,
+  `web/test/house-material.test.ts` and `web/test/engine-flyin.test.ts`.
 - `web/src/ui/settings/BuildingScreen.tsx`, `web/src/ui/BuildingMap.tsx`: the Settings screen and its map.
 - `web/src/ui/Stage.tsx`: the chips and the **Your home** button.
 - `api/src/home_api/models.py` `Building`: validation and limits.

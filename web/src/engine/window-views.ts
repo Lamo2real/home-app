@@ -16,12 +16,18 @@ import { WALK } from '../lib/walk';
 import {
   ANGLE_DEG, ANGLES, BACKDROP, FADE_MS, findWindow, TIMES, viewSlots, viewWeights, windowFrame, type ViewSlot, type ViewSlots,
 } from '../lib/window-views';
+import { registerMaterial } from './light/materials';
+import { drawsPlain } from './light/no-card';
+import { M } from './materials/palette';
 
 /** Loads one photo as a texture, at most `maxSide` pixels on its long side. */
 export type LoadTexture = (slot: ViewSlot, maxSide: number) => Promise<THREE.Texture>;
 
 /** Drawn after the glass (renderOrder 0), so the stencil is set when the backdrops test it. */
 const AFTER_GLASS = 10;
+/** The glass once more, over the photos: what it mirrors of the lit room lies over the view as over anything outside. */
+const OVER_PHOTOS = AFTER_GLASS + 1;
+const PANE = new THREE.BoxGeometry(1, 1, 0.02);
 const stencils = new Map<string, number>();
 /**
  * The stencil number a window's glass writes and only its own view tests (1..255), so the view of one window never
@@ -32,6 +38,8 @@ export function windowStencil(id: string): number {
   if (n === undefined) { n = (stencils.size % 255) + 1; stencils.set(id, n); }
   return n;
 }
+/** As build.ts draws a window that does not say. */
+const WINDOW = { sill: 0.45, head: 2.15 } as const;
 /** Columns of the curved wall: one every 2.5 degrees, fine enough for the blend weights to be smooth. */
 const COLUMNS = 76;
 /** How far up and down the photos reach from eye height, degrees. */
@@ -48,6 +56,12 @@ void main() {
   vWeights = weights;
   vAt = at;
   gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  // It looks BACKDROP.radius metres away, but nothing built outside from BACKDROP.hides on may stand in front of the real
+  // view: its depth is that nearer place's, k of the way along the same line of sight.
+  vec2 cam = cameraPosition.xz - modelMatrix[3].xz, way = (modelMatrix * vec4(position, 1.0)).xz - cameraPosition.xz;
+  float a = dot(way, way), b = dot(cam, way);
+  float k = (sqrt(max(0.0, b * b - a * (dot(cam, cam) - ${(BACKDROP.hides ** 2).toFixed(1)}))) - b) / a;
+  gl_Position.z += projectionMatrix[3][2] * (1.0 / k - 1.0);
 }`;
 
 // Six photos: day left, front, right, then night. vAt.x: degrees from straight out; vAt.y: height above the eye
@@ -114,8 +128,9 @@ export class WindowViewLayer {
   private layout: HomeLayout;
   private views: WindowViews[] = [];
   private shown = false;
-  /** The room you stand in: only its windows' photos are loaded and drawn. */
+  /** The room you stand in, and the one the camera behind you is in: only their windows' photos are loaded and drawn. */
   private room: string | null = null;
+  private also: string | null = null;
   private night = 0;
   private target = 0;
   private fade: { from: number; t0: number | null } | null = null;
@@ -139,10 +154,15 @@ export class WindowViewLayer {
     this.request();
   }
 
-  /** The room you stand in now; the photos of the windows of the room you left are freed. */
-  setRoom(roomId: string | null) {
-    if (roomId === this.room) return;
+  /**
+   * The room you stand in now, and the one the camera is in. Another one than yours it looked from stays with yours, so a
+   * camera going in and out of a doorway loads nothing twice; the photos of a room you left are freed.
+   */
+  setRoom(roomId: string | null, camera: string | null = null) {
+    const also = camera && camera !== roomId ? camera : roomId === this.room ? this.also : null;
+    if (roomId === this.room && also === this.also) return;
     this.room = roomId;
+    this.also = also;
     this.rebuild();
   }
 
@@ -213,6 +233,8 @@ export class WindowViewLayer {
       b.roomId = frame.roomId;
       b.mesh.position.set(frame.center[0], 0, frame.center[1]);
       b.mesh.rotation.y = Math.atan2(frame.out[0], frame.out[1]);
+      const o = this.layout.walls[ref.wall]!.openings![ref.index]!, sill = o.sill ?? WINDOW.sill, head = o.head ?? WINDOW.head, pane = b.mesh.children[0];
+      if (pane) { pane.position.y = (sill + head) / 2; pane.scale.set(Math.max(0.01, o.width), Math.max(0.01, head - sill), 1); }
     }
     const used = this.usedKeys();
     for (const key of [...this.textures.keys()]) if (!used.has(key)) this.free(key);
@@ -223,15 +245,22 @@ export class WindowViewLayer {
   private makeMesh(stencil: number) {
     const uniforms: Record<string, THREE.IUniform> = { uAspect: { value: new Array(6).fill(1) }, uDim: { value: new Array(6).fill(1) }, uNight: { value: 0 } };
     for (let i = 0; i < 6; i++) uniforms[`t${i}`] = { value: null };
-    const m = new THREE.ShaderMaterial({
+    const m = registerMaterial(new THREE.ShaderMaterial({
       uniforms, vertexShader, fragmentShader, side: THREE.DoubleSide, transparent: true, depthWrite: false, toneMapped: false,
       stencilWrite: true, stencilRef: stencil, stencilFunc: THREE.EqualStencilFunc,
       stencilFail: THREE.KeepStencilOp, stencilZFail: THREE.KeepStencilOp, stencilZPass: THREE.KeepStencilOp,
-    });
+    }), { outside: false, finished: true });
     const mesh = new THREE.Mesh(this.geometry, m);
     mesh.renderOrder = AFTER_GLASS;
     mesh.frustumCulled = false;
     mesh.raycast = () => {};
+    if (!drawsPlain()) {
+      const pane = new THREE.Mesh(PANE, M.glass);
+      pane.renderOrder = OVER_PHOTOS;
+      pane.raycast = () => {};
+      pane.onBeforeRender = () => { M.glass.stencilRef = stencil; };
+      mesh.add(pane);
+    }
     return mesh;
   }
 
@@ -242,12 +271,12 @@ export class WindowViewLayer {
     return out;
   }
 
-  /** The backdrops of the windows of the room you stand in. */
+  /** The backdrops of the windows of the room you stand in (and of the camera's). */
   private here(): Backdrop[] {
     return [...this.backdrops.values()].filter((b) => this.isHere(b));
   }
 
-  private isHere(b: Backdrop) { return b.roomId !== null && b.roomId === this.room; }
+  private isHere(b: Backdrop) { return b.roomId !== null && (b.roomId === this.room || b.roomId === this.also); }
 
   private neededTimes(): WindowViewTime[] {
     const out: WindowViewTime[] = [];

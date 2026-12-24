@@ -124,6 +124,7 @@ to `/settings`.
 | **Get the app** | download | "Put Lumen on this Mac" | The Get the app page content. Hidden when installed. |
 | **Me** | person | the email | Who is signed in, and **Sign out** with a confirm. Demo mode: **Sign in**. |
 | **Help** | question mark | "Something not working?" | 5–7 short answers with a button each where possible. Topics: "A lamp doesn't turn on", "How do I add a new bulb?", "How do I add a lamp to the plan?", "The sun looks wrong", "I'm offline", "How do I get the app?" |
+| **Credits** | two hands and a heart | "Who made the pieces" | Who made the surfaces, furniture, skies, maps and code Lumen uses, with a link to each. The words are the root `CREDITS.md`, the one list of sources (`web/src/lib/credits.ts` reads it): add a new source there and nowhere else. |
 
 Sub-routes are `/settings/lights`, `/settings/home`, `/settings/sun`, `/settings/building`, `/settings/app`, `/settings/me`
 and `/settings/help`. They work with the browser's back and forward and with deep links (`navigate` and

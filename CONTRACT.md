@@ -710,9 +710,9 @@ Engine (§6), added:
 
 ```ts
 createHouse(el, { /* …as §6… */ startView?: 'building' | 'home' }); // with a building: where it opens (default 'building')
-house.setGround(photo: GroundPhoto | null): void;  // the photo from above, placed by layout.building.origin and site.northDeg
+house.setGround(photo: GroundPhoto | readonly GroundPhoto[] | null): void; // the photo from above, placed by layout.building.origin and site.northDeg (v1.19: layers, widest first)
 type GroundPhoto = { image: HTMLCanvasElement; west: number; east: number; south: number; north: number }; // metres from site
-house.goInside(roomId?: string): void;             // the fly-in (1.2 s); into one room when given
+house.goInside(roomId?: string): void;             // the fly-in (2 s, two stages); into one room when given
 house.showBuilding(): void;                        // the fly-out, back to the whole building
 readonly view: 'building' | 'home';                // 'home' whenever there is no building
 house.on('view', ({ view }) => {});                // at the start of each flight, and when a building comes or goes
@@ -910,3 +910,150 @@ group?: string;     // 1..64 chars; things with the same group are picked and mo
 Old layouts read as before (nothing locked, no groups). The API keeps both fields as given (`_In`, `extra="allow"`,
 and `models.py` names them). A group of one is the same as none. The layer view (which kinds are shown, hidden or
 locked on the Plan) is a choice on this device (`lumen.plan.layers`), not part of the layout.
+
+## v1.20 (2026-12-23) — the building outside, sharper
+
+No stored data and no HTTP route changes. Engine (§6): `house.setGround` also takes several photos, laid as layers
+(the widest under, the sharpest over, each fading at its edge). The fly-in keeps the camera over the walls, hides the
+lamp and room anchors while the building still stands round the home, and builds its shaders and first frame
+before it starts. The browser also asks Esri's `World_Imagery/MapServer/identify` (same host as the tiles, 4
+decimals, no credentials) how sharp its photo is there; the site's `connect-src` allows it (docs/BUILDING.md).
+
+## v1.21 (2026-12-23) — walk seen from behind
+
+Spec: `docs/WALK.md` ("Seen from behind", "The figure"). No data or HTTP change (`shared/contract.ts` and
+`api/src/home_api/models.py` are unchanged): whose eyes you walk with is a choice on this device
+(`lumen.walkCamera`), which the app reads and stores; the engine only takes it and says when it changed. Engine (§6),
+added:
+
+```ts
+type WalkCamera = 'third' | 'first';                         // a camera behind you, or your own eyes
+createHouse(el, { /* …as before… */ walkCamera?: WalkCamera });  // how you walk at first (default 'third')
+house.setWalkCamera(camera: WalkCamera): void;               // at any time; while walking the camera moves there
+readonly walkCamera: WalkCamera;
+house.on('walkcamera', ({ camera: WalkCamera }) => {});      // it changed: the V key, or setWalkCamera
+readonly walkFigure: WalkFigure | null;                      // tests: you and the camera now (engine/walk-rig.ts); null when not walking
+```
+
+Rules (what v1.10, v1.12 and v1.15 say about walking stays, with these changes):
+
+- `walkSpot` is where *you* stand, not where the camera is, and `yaw` and `pitch` are the way the camera looks. The room
+  in `walk`, `wall` and `walkSpot` is yours too. With `'third'` you speed up, turn and stop as a person does, so `pos`
+  still changes for a moment after the last key; with `'first'`, or Reduce Motion, you stop at once, as before.
+- `aim`, `select` and `wall` (the dot, a tap, a click, Enter) reach the first thing ahead of you: your own figure and
+  anything between the camera and you are passed over. `wall` is only for a wall's side that you are on.
+- V changes it while walking, where the walking keys are read, not as a repeat and not with Cmd, Ctrl or Alt. What is under the
+  dot stays there while the camera moves.
+- The windows of the room the camera is in show their views too (`setWindowViews`).
+- The figure is never in a pick, and is drawn only while walking with `'third'`. Still 0 frames when nothing moves.
+
+## v1.22 (2026-12-23) — the place pack
+
+Spec: `docs/PLACE.md`. What the real building and street around a home look like, as private data the app gets at run
+time: one JSON and its pictures, kept per home. Types: `PlaceSpec`, `PlaceData`, `PlaceFile`, `Place`, `PlaceResponse`,
+`PlaceUploads` and `PLACE_LIMITS` in `shared/contract.ts`; the Python mirror is `Place…` in `models.py` and `PLACE_…`
+in `importer/limits.py`. Nothing else in the app needs a pack: without one everything looks as before.
+
+```ts
+type PlaceData = { v: 1; house?: PlaceSpec; street?: PlaceSpec; files: string[] };  // the JSON; at least one of the two
+```
+
+`house` and `street` are opaque to the API and the store. Their size, depth, texts and numbers are checked; what they
+mean is checked by what draws them. `files` names the pack's pictures, and a spec points at a picture by that name.
+
+| Method | Path | Body | Response |
+| --- | --- | --- | --- |
+| GET | `/api/place` | | `PlaceResponse`: `{ place: Place \| null, expiresAt }`, with 15-minute links to the JSON and each picture |
+| POST | `/api/place/uploads` | `{ dataBytes, files: { name, bytes }[] }` | 201 `PlaceUploads`: an `id`, and one presigned PUT for the JSON (`application/json`) and for each picture (its own type), good for 30 minutes |
+| PUT | `/api/place` | `{ id }` | `PlaceResponse`: the files sent under `id` are checked and become the home's one pack, in place of the old one. Asking again with the same `id` gives the same answer |
+| DELETE | `/api/place` | | `{ deleted }`: how many files went |
+
+Errors: 400 `place_data` (the JSON), `place_picture` (its name is in the message), `place_too_big`; 404 `no_place_upload`
+(an unknown or day-old `id`); 409 `place_not_sent` (a file is missing or has another size), `place_busy` (another device
+changed the pack meanwhile: ask again); 429 `place_daily_limit`; 500 `place_not_removed` (ask again); 403 `not_owner`.
+
+Rules:
+
+- **Only the home's owner**, reading included: `household` people, who share the first home, get 403 `not_owner` on all
+  four routes. Everybody else owns their own home, and only that one.
+- A pack changes as a whole. Its `id` changes with it, and a file's content never changes under one `id`.
+- Deleting a person deletes their pack.
+
+## v1.23 (2026-12-23) — walk like in a game
+
+Spec: `docs/WALK.md` ("Walls open for the camera", "The figure", "Lamps", "Steps you hear", "The small map", "A game controller").
+No data or HTTP change (`shared/contract.ts` and `api/src/home_api/models.py` are unchanged). What is chosen while walking is kept on this
+device by the app (`lumen.walkWalls`, `lumen.walkMap`, `lumen.footsteps`). Engine (§6), added:
+
+```ts
+type WalkWalls = 'open' | 'solid';                           // what is in the way of the camera behind you opens for it, or stops it
+createHouse(el, { /* …as before… */
+  walkWalls?: WalkWalls;                                     // default 'solid' (as in v1.21); the app starts with 'open'
+  walkPerson?: boolean });                                   // a person from his file walks (assets/person); default false: the figure built from code
+house.setWalkWalls(walls: WalkWalls): void;                  // at any time
+readonly walkWalls: WalkWalls;
+house.on('aim', ({ fixtureId, near?: true }) => {});         // near: not under the dot, but beside you and within reach
+house.on('step', ({ floor, run, left }) => {});              // a foot came down on this floor ('wood' | 'tile' | 'stone' | 'carpet')
+house.walkInput({ forward, right, turn?, run?, look?: [yaw, pitch] });  // look: turning, rad/s, to the left and up
+house.walkUse(): void;                                       // switches the lamp of the last `aim`, as Enter does
+house.walkMeasure(): void;                                   // what a click on what is under the dot does, lamps left out
+house.walkLevel(): void;                                     // look straight ahead
+```
+
+Rules (what v1.21 says stays, with these changes):
+
+- `aim` names the lamp that Enter, E and `walkUse` switch: the one under the dot, else one beside you, else (a finger is the pointer) one
+  very near the dot. One with a Hue light gets a line round it. E still turns you when there is none.
+- What is open for the camera is never hit by the dot, a tap or a click. It still casts its shadow.
+- The app switches the lamp on `select`, as before; the figure's hand follows by itself.
+- `walkFigure` (tests) also says what is `open`, how much of the line is there (`outline`, 0..1), and whether the figure is the `person`.
+- Still 0 frames when nothing moves.
+
+## v1.24 (2026-12-23) — a real house
+
+Spec: `docs/BUILDING.md` ("How it is drawn"). No data or HTTP change (`shared/contract.ts` and
+`api/src/home_api/models.py` are unchanged). The building round the home can wear a HouseSpec: a file that says what the
+house looks like (`web/src/lib/house-spec.ts`, version 1). Engine (§6), added:
+
+```ts
+createHouse(el, { /* …as before… */ house?: HouseSpec | null });  // what the building looks like (default null)
+house.setHouse(spec: HouseSpec | null): void;                     // at any time; the building is drawn afresh
+```
+
+Rules:
+
+- Without a spec (null), the house is worked out from `HomeLayout.building`. A spec without a building shows nothing: the
+  building in the layout says whether there is one, and where.
+- The caller checks a spec that came from outside first (`cleanHouse`); the engine builds what it is given. A spec that is
+  not the picked building (30 % bigger or smaller, or 40 m away) is left out, and the house is worked out from the outline.
+- `home.seen` (optional, a direction in the spec's own plan) says from which side the building view first looks at the house;
+  without it, from the side the home is on.
+- A real home's spec is private: it is fetched at run time and never committed.
+- The pictures of the materials are fetched once the 3D view is there and go into the graphics card one a frame: they
+  never hold the first view or a flight up. Still 0 frames when nothing moves.
+
+## v1.25 (2026-12-23) — the street, the light and the photographs
+
+Specs: `docs/STREET.md`, `docs/LIVE-SUN.md`, `docs/LOOK.md`. No data or HTTP change. Engine (§6), added:
+
+```ts
+house.setStreet(street: StreetSpec | null): void;      // the street round the building and out of the windows
+house.setWeather(weather: StreetWeather): void;        // what lies on its ground, and which leaves its trees wear
+readonly street: StreetHost['stats'];                  // `able`: this device draws streets at all; the rest is for tests
+readonly light: { still; pictures; level; exposure; aside };  // tests: the still view and the tour's old look
+readonly ui: UiHooks;                                  // for the interface round the home
+readonly photos: Studio;                               // photographs of the home for the room and scene cards
+```
+
+Rules:
+
+- The street is a StreetSpec (`web/src/lib/street-spec.ts`, version 1), checked with `readStreet` before it is given. It
+  needs a building in the layout; without one nothing shows.
+- Where the house and the street come from, best first: the owner's place pack (v1.22), the demo's own made-up ones, and
+  for a street the map. The app checks both again before a pack is sent: one that can't be built is refused in plain
+  words, and the pack from before stays.
+- Home stands in its own house, cut open at the home's floor, with the street round it. Walking, the house stands whole,
+  so its walls and yard show through the windows. The navy blueprint look is only in the tour.
+- One sky lights the rooms, the house and the street. The street's lamps light all three; without a street there are eight
+  round the block.
+- Nothing waits for a street, a house or a photograph. 0 frames when nothing moves.

@@ -6,20 +6,40 @@ import * as THREE from 'three';
 
 /** The dollhouse camera's vertical field of view, degrees. Walking widens it to WALK.fov. */
 export const BASE_FOV = 32;
+/** The picture starts this far in front of the camera, m; walking has its own (lib/third-person.ts THIRD.near). */
+export const NEAR = 0.1;
 
 /** A camera spot and what it looks at. */
 export type CameraView = { pos: THREE.Vector3; target: THREE.Vector3 };
 
+/** A phone held sideways (styles/home.css "a phone held sideways"): one row of keys, scenes by name, the sky at the right. */
+const LOW = 500;
+
 /**
- * Where the home has to fit, in canvas pixels: under the top bar and the sky row, above the scene bar,
- * and 24 px in from every edge, so a 48 px lamp button centred on any lamp is whole and tappable.
+ * Where the home has to fit, in canvas pixels: under the keys at the top and the sky row, above the shelf of scenes,
+ * and 24 px in from every edge, so a 48 px lamp button centred on any lamp is whole and tappable (docs/LOOK.md "Home").
+ * `bar`: how far down the keys really reach, px, when that is known: on a narrow phone they can take a row more, and an
+ * installed app keeps them clear of the camera hole.
  */
-export function fitInsets(w: number) {
-  const phone = w < 768;
-  const top = 12 + 48 + 8 + 48 + 8; // S1 + top bar + S6 + sky row + S6
-  const bottom = phone ? 12 + 48 + 8 : 12 + 60 + 8; // S9 + scene bar (chips on the phone) + S6
+export function fitInsets(w: number, h = Infinity, bar = 0) {
   const m = 24;
+  if (h <= LOW && w > h) return { l: m, r: 240 + 16 + m, t: Math.max(8 + 48, bar) + 8 + m, b: 8 + 60 + 8 + m };
+  const phone = w < 768;
+  const top = Math.max(12 + 48 + (phone ? 8 + 60 : 0), bar) + 8 + 48 + 8; // the keys (two rows on a phone) and the sky row
+  const bottom = phone ? 12 + 92 + 8 : 16 + 118 + 8; // the shelf of scenes and the space round it
   return { l: m, r: m, t: top + m, b: bottom + m };
+}
+
+/**
+ * How the home stands: turned a little, so two walls show, and on an upright phone with its long side running up the
+ * screen. The taller the free space there, the straighter it stands and the more it is seen from above, so it fills the
+ * height instead of leaving bare wall above and below. `near`: how much nearer than viewFor's first guess it may come.
+ */
+export function homeStance(size: { x: number; z: number }, w: number, h: number, bar = 0) {
+  const portrait = w / h < 0.9, ins = fitInsets(w, h, bar);
+  const tall = portrait ? THREE.MathUtils.clamp(((h - ins.t - ins.b) / Math.max(1, w - ins.l - ins.r) - 0.75) / 0.4, 0, 1) : 0;
+  const turn = -0.62 + 0.32 * tall;
+  return { portrait, azimuth: portrait === (size.x >= size.z) ? turn + Math.PI / 2 : turn, polar: portrait ? 0.78 - 0.16 * tall : 0.86, near: 1 - 0.4 * tall };
 }
 
 /** Free space round the edges of the canvas, px: what fitDistance keeps the points out of. */
@@ -45,10 +65,13 @@ export function fitDistance(
   center: THREE.Vector3, polar: number, azimuth: number, base: number, pts: THREE.Vector3[], insets?: FitInsets,
 ): number {
   if (!w || !h) return base;
-  const ins = insets ?? fitInsets(w);
+  const ins = insets ?? fitInsets(w, h);
   if (w - ins.l - ins.r < 40 || h - ins.t - ins.b < 40) return base; // too small to fit anything: keep the old framing
   fitCam.copy(camera);
   fitCam.fov = BASE_FOV;
+  // Fitting may need to stand further off than the far plane is now (a big building on a narrow phone): never let
+  // the far plane say a point does not fit, or the search runs away to tens of kilometres.
+  fitCam.far = Math.max(camera.far, 1e6);
   fitCam.updateProjectionMatrix();
   const fits = (d: number) => {
     fitCam.position.setFromSphericalCoords(d, polar, azimuth).add(center);
@@ -101,6 +124,9 @@ export function centreOn(
   if (!w || !h || !pts.length || !(dist > 0)) return c;
   fitCam.copy(camera);
   fitCam.fov = BASE_FOV;
+  // Fitting may need to stand further off than the far plane is now (a big building on a narrow phone): never let
+  // the far plane say a point does not fit, or the search runs away to tens of kilometres.
+  fitCam.far = Math.max(camera.far, 1e6);
   fitCam.updateProjectionMatrix();
   const ppm = h / (2 * dist * Math.tan((BASE_FOV * Math.PI) / 360));
   const right = new THREE.Vector3(Math.cos(azimuth), 0, -Math.sin(azimuth));
@@ -124,4 +150,21 @@ export function centreOn(
     c.addScaledVector(right, dx / ppm).addScaledVector(ahead, -dy / (ppm * down));
   }
   return c;
+}
+
+/**
+ * The home in the free part of the screen: where to look and from how far. Round its own middle when that fits; where
+ * the bars take more on one side than the other (a short or a sideways phone), in the middle of what they leave, as
+ * soon as it can stand nearer, so bigger, that way.
+ */
+export function fitHome(
+  camera: THREE.PerspectiveCamera, w: number, h: number,
+  center: THREE.Vector3, polar: number, azimuth: number, base: number, pts: THREE.Vector3[], bar = 0,
+): { center: THREE.Vector3; dist: number } {
+  const ins = fitInsets(w, h, bar), dist = fitDistance(camera, w, h, center, polar, azimuth, base, pts, ins);
+  if (dist <= base || w - ins.l - ins.r < 40 || h - ins.t - ins.b < 40) return { center, dist };
+  let c = center, d = dist;
+  // Nearer changes how the walls lean, so the middle is found again from there.
+  for (let i = 0; i < 3; i++) { c = centreOn(camera, w, h, c, polar, azimuth, d, pts, ins); d = fitDistance(camera, w, h, c, polar, azimuth, base, pts, ins); }
+  return d < dist * 0.97 ? { center: c, dist: d } : { center, dist };
 }

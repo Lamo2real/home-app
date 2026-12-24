@@ -173,6 +173,14 @@ export function previewSound(volume: number): void {
   } catch { /* sound never breaks the app */ }
 }
 
+/** For the app's other sounds (lib/footsteps.ts): the one AudioContext and how loud they may be; null while sounds are off or the browser holds them back. */
+export function soundOut(): { ac: AudioContext; gain: number } | null {
+  const s = getSoundSettings();
+  if (!s.on || s.volume <= 0) return null;
+  const ac = context();
+  return ac?.state === 'running' ? { ac, gain: gainFor(s.volume) } : null;
+}
+
 let unlockStarted = false;
 /** When the last tap/key happened (performance clock), or -Infinity before the first one. */
 let lastGestureAt = -Infinity;

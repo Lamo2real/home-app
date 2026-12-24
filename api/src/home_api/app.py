@@ -9,7 +9,21 @@ from aws_lambda_powertools.utilities.typing import LambdaContext
 
 from home_api.errors import ApiError
 from home_api.log import logger
-from home_api.routes import consent, daylight, hue, importer, layout, pairing, rooms, sky, snap, system, users, windows
+from home_api.routes import (
+    consent,
+    daylight,
+    hue,
+    importer,
+    layout,
+    pairing,
+    place,
+    rooms,
+    sky,
+    snap,
+    system,
+    users,
+    windows,
+)
 from home_api.routes.common import json_response
 
 app = APIGatewayHttpResolver()
@@ -20,6 +34,7 @@ app.include_router(sky.router)
 app.include_router(importer.router)
 app.include_router(rooms.router)
 app.include_router(windows.router)
+app.include_router(place.router)
 app.include_router(pairing.router)
 app.include_router(snap.router)
 app.include_router(daylight.router)

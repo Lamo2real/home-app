@@ -212,7 +212,7 @@
     },
     {
      "id": "win-4",
-     "at": 9.2,
+     "at": 9.4,
      "width": 1.0,
      "kind": "window",
      "sill": 1.1
@@ -289,14 +289,14 @@
    "openings": [
     {
      "id": "win-9",
-     "at": 1.5,
-     "width": 1.2,
+     "at": 0.85,
+     "width": 1.1,
      "kind": "window"
     },
     {
      "id": "win-10",
-     "at": 5.4,
-     "width": 1.6,
+     "at": 3.65,
+     "width": 1.0,
      "kind": "window"
     }
    ]
@@ -479,11 +479,12 @@
    "kind": "strip",
    "roomId": "kitchen",
    "position": [
-    4.1,
-    1.45,
-    -3.45
+    3.75,
+    1.03,
+    -3.62
    ],
-   "hueLightId": "demo-kitchen-strip"
+   "hueLightId": "demo-kitchen-strip",
+   "length": 1.3
   },
   {
    "id": "f-hall-ceiling",
@@ -690,7 +691,7 @@
    "kind": "bookshelf",
    "roomId": "living",
    "position": [
-    -2.6,
+    -3.6,
     0,
     0.6
    ],
@@ -785,12 +786,12 @@
    "kind": "counter",
    "roomId": "kitchen",
    "position": [
-    4.2,
+    4.44,
     0,
     -3.45
    ],
    "size": [
-    2.0,
+    1.52,
     0.9,
     0.62
    ]
@@ -802,11 +803,11 @@
    "position": [
     4.86,
     0,
-    -1.9
+    -2.04
    ],
    "rotation": -90,
    "size": [
-    1.9,
+    2.18,
     0.9,
     0.62
    ]
@@ -847,11 +848,11 @@
    "kind": "bench",
    "roomId": "hall",
    "position": [
-    4.9,
+    4.48,
     0,
-    2.6
+    3.5
    ],
-   "rotation": 90,
+   "rotation": 180,
    "size": [
     1.2,
     0.45,
@@ -1001,15 +1002,16 @@
    "kind": "sink",
    "roomId": "bath",
    "position": [
-    3.5,
+    3.52,
     0,
-    1.15
+    1.2
    ],
    "size": [
     0.6,
     0.85,
     0.45
-   ]
+   ],
+   "rotation": -90
   },
   {
    "id": "bath-toilet",

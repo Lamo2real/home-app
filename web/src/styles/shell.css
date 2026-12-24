@@ -1,0 +1,98 @@
+/* The frame round every screen (docs/LOOK.md "The frame"): a side wall with keys on a computer, five keys below on a phone. */
+.shell { display: grid; height: 100%; grid-template-columns: 1fr; grid-template-rows: 1fr auto; }
+.main { position: relative; min-height: 0; min-width: 0; overflow: hidden; }
+
+/* ---------- phone: the bar of five keys ---------- */
+.tabbar {
+  position: relative; z-index: 30; display: grid; grid-template-columns: repeat(5, 1fr);
+  padding: 6px max(8px, env(safe-area-inset-right)) calc(6px + var(--safe-b)) max(8px, env(safe-area-inset-left));
+  background-color: var(--shell); box-shadow: inset 0 1px 0 var(--lit), 0 -4px 14px var(--shade-1);
+  clip-path: inset(-24px 0 0); /* its shadow falls up on the page, never down on what is left under it */
+}
+.tab {
+  position: relative; display: grid; justify-items: center; align-content: center; gap: 3px; min-height: 54px; min-width: 0;
+  border-radius: 12px; color: var(--ink-2); font-size: var(--fs-s); font-weight: 560; line-height: 1.2; transition: color var(--t-state);
+}
+.tab[aria-current='page'] { color: var(--on-enamel); }
+
+/* Installed on an iPhone the page can end above the screen's edge; the phone fills what is left with the root's colour. It
+   is the bar's own, so the bar goes down to the edge, however tall iOS says the page is (docs/LOOK.md). */
+@media (max-width: 767px) { :root:has(.shell:not([data-tour]) > .tabbar) { background: var(--shell); } }
+
+/* ---------- computer: the side ---------- */
+.sidebar { display: none; }
+@media (min-width: 768px) {
+  .shell { grid-template-columns: var(--sidebar) 1fr; grid-template-rows: 1fr; }
+  .tabbar { display: none; }
+  .sidebar {
+    position: relative; z-index: 20; display: flex; flex-direction: column; gap: 4px; min-height: 0; overflow-y: auto; scrollbar-width: none;
+    padding: calc(20px + var(--safe-t)) 14px 14px; background-color: var(--shell);
+    box-shadow: inset -1px 0 0 var(--unlit), 3px 0 12px var(--shade-1);
+  }
+  .sidebar::-webkit-scrollbar { display: none; }
+}
+
+.brand { display: flex; align-items: center; gap: 12px; padding: 0 8px 14px; }
+.brand-mark { flex: none; width: 34px; height: 34px; border-radius: 9px; }
+.brand-name { font: 650 var(--fs-l)/1.2 var(--font-display); letter-spacing: -0.01em; }
+.brand-sub { font-size: var(--fs-s); color: var(--ink-3); }
+
+.nav { position: relative; display: grid; gap: 2px; flex: none; }
+.nav-item {
+  position: relative; display: flex; align-items: center; gap: 12px; width: 100%; min-height: var(--tap); padding: 0 14px;
+  border-radius: var(--r2); color: var(--ink); font-weight: 560; text-align: left; transition: color var(--t-state);
+}
+.nav-item[aria-current='page'] { color: var(--on-enamel); }
+@media (hover: hover) { .nav-item:not([aria-current='page']):hover { background: var(--groove); } }
+
+/* The piece of blue enamel that slides to where you are (docs/MOTION.md "Sliding highlights"). */
+.nav-ind, .tab-ind {
+  width: var(--iw); height: var(--ih); transform: translate(var(--ix), var(--iy)); border-radius: var(--r2);
+  background: var(--mat-enamel); box-shadow: var(--sh-enamel);
+}
+.tab-ind { border-radius: 12px; }
+
+.side-section { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 120px; margin-top: 14px; }
+.side-title { padding: 0 8px 4px; font-size: var(--fs-m); font-weight: 620; letter-spacing: 0; }
+.side-list { display: grid; align-content: start; overflow: hidden auto; min-height: 0; margin: -18px -14px 0; padding: 18px 14px 0; scrollbar-width: none; }
+.side-list::-webkit-scrollbar { display: none; }
+.side-room { display: flex; align-items: center; min-height: 52px; border-radius: var(--r2); }
+.side-room[data-focused='true'] { background: var(--slot); box-shadow: var(--cut); }
+.side-room-btn { flex: 1; min-width: 0; min-height: var(--tap); padding: 0 4px 0 8px; display: flex; align-items: center; gap: 11px; text-align: left; border-radius: var(--r2); }
+.side-room-text { min-width: 0; }
+.side-room-name { display: block; font-weight: 560; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.side-room-meta { display: block; font-size: var(--fs-s); color: var(--ink-3); }
+.side-room[data-focused='true'] .side-room-meta { color: var(--ink-2); }
+
+.side-getapp { width: 100%; margin-top: 10px; }
+.side-installed, .side-downloaded { display: flex; align-items: center; gap: 9px; min-height: var(--tap); margin-top: 10px; padding: 0 8px; font-size: var(--fs-s); color: var(--ink-2); }
+.side-installed svg, .side-downloaded svg { color: var(--led-ok); }
+.side-downloaded-text { flex: 1; min-width: 0; white-space: nowrap; }
+.side-again { display: inline-flex; align-items: center; min-height: var(--tap); white-space: nowrap; }
+.side-foot { display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 4px 8px 0; font-size: var(--fs-s); color: var(--ink-2); }
+.side-email { margin-left: auto; max-width: 130px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-3); }
+
+/* A phone held sideways: the side is five small keys, like the bar below when it is held upright. */
+@media (min-width: 768px) and (max-height: 500px) {
+  .sidebar { padding: calc(8px + var(--safe-t)) 6px 8px calc(6px + env(safe-area-inset-left, 0px)); }
+  .main { padding-right: env(safe-area-inset-right, 0px); }
+  .brand, .side-section, .side-getapp, .side-installed, .side-downloaded, .side-foot { display: none; }
+  .nav-item { flex-direction: column; justify-content: center; gap: 3px; min-height: 60px; padding: 0 2px; font-size: var(--fs-s); line-height: 1.2; }
+}
+
+/* ---------- how Lumen is connected ---------- */
+.status { display: inline-flex; align-items: center; gap: 9px; }
+.status .status-dot { background: var(--led-ok); }
+.status[data-tone='bad'] .status-dot { background: var(--led-bad); }
+.status[data-tone='idle'] .status-dot { background: var(--led-off); }
+
+/* ---------- before the home is there: one plate on the wall ---------- */
+.splash { display: grid; place-items: center; min-height: 100%; padding: 24px; }
+.splash-card {
+  width: min(420px, 100%); display: grid; gap: 14px; justify-items: center; padding: 32px 26px 28px; text-align: center;
+  background: var(--mat-plate); border-radius: var(--r4); box-shadow: var(--sh-near);
+}
+.splash-card .brand-mark { width: 60px; height: 60px; border-radius: 15px; margin-bottom: 4px; }
+.splash-title { font-size: var(--fs-2xl); font-weight: 650; letter-spacing: -0.02em; line-height: 1.15; }
+.splash-text { max-width: 34ch; color: var(--ink-2); }
+.splash-actions { display: grid; gap: 10px; width: 100%; margin-top: 8px; }

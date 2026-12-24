@@ -1,5 +1,5 @@
 import {
-  AppWindow, BrickWall, SquareDashedMousePointer, Crosshair, DoorOpen, Image as ImageIcon, Lamp, Magnet, MousePointer2, Redo2, Scan, Sofa, Square, Undo2,
+  AppWindow, BrickWall, SquareDashedMousePointer, DoorOpen, Image as ImageIcon, Lamp, Magnet, MousePointer2, Redo2, Scan, Sofa, Square, Undo2,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
 import type { FurnitureCategory } from '../lib/catalog';
@@ -114,7 +114,10 @@ export function PlanPage() {
   const [barEnd, setBarEnd] = useState(true);
   const measureBar = useCallback(() => {
     const el = barRef.current;
-    if (el) setBarEnd(el.scrollLeft + el.clientWidth >= el.scrollWidth - 2);
+    if (!el) return;
+    setBarEnd(el.scrollLeft + el.clientWidth >= el.scrollWidth - 2);
+    // A narrow phone or wider letters put the tools on another row: what stands under the bar follows its real height.
+    if (el.offsetHeight) el.closest<HTMLElement>('.plan')?.style.setProperty('--plan-bar-h', `${el.offsetHeight}px`);
   }, []);
   useEffect(() => {
     measureBar();
@@ -133,6 +136,8 @@ export function PlanPage() {
 
   const warnings = useMemo(() => validate(layout), [layout]);
   const lightNames = useMemo(() => new Map((home?.lights ?? []).map((l) => [l.id, l.name])), [home]);
+  const onKey = (home?.lights ?? []).filter((l) => l.on).map((l) => l.id).join('|');
+  const lightsOn = useMemo(() => new Set(onKey.split('|')), [onKey]);
 
   // Free screen area of the canvas: the tool bar floats over its top, the phone's sheet over its bottom.
   // The bar's real height counts: on the phone its labelled tools make it taller than one row of icons.
@@ -174,15 +179,17 @@ export function PlanPage() {
   const panWaiting = useRef(false);
   /** How far the plan was moved to show the selection above the open sheet; moved back when it closes. */
   const sheetShift = useRef({ x: 0, y: 0 });
-  const latestView = useRef({ size, phone, insets });
-  latestView.current = { size, phone, insets };
+  const latestView = useRef({ size, phone, insets, pickingTool });
+  latestView.current = { size, phone, insets, pickingTool };
   const revealSelection = useCallback(() => {
-    const { size: sz, phone: ph, insets: ins } = latestView.current;
+    const { size: sz, phone: ph, insets: ins, pickingTool: choosing } = latestView.current;
     const sel = store.get().planSelection;
     const l = store.get().layout;
     // A lamp's box as drawn: a strip or track its whole length, a shade its diameter.
     const fx = sel?.type === 'fixture' ? l.fixtures.find((x) => x.id === sel.id) : undefined;
-    const b = fx ? fixtureBounds(fx) : sel ? elementBounds(l, sel) : null;
+    // On a phone, choosing a piece or a lamp from the sheet: the whole plan is where it can go, so all of it is in view.
+    const all = ph && choosing && l.walls.length ? layoutBounds(l) : null;
+    const b = fx ? fixtureBounds(fx) : sel ? elementBounds(l, sel) : all && ([all.x0, all.y0, all.x1, all.y1] as const);
     if (!b || !sz.w || !sz.h) return;
     const i = ins();
     const panel = planRef.current?.querySelector<HTMLElement>('.plan-panel');
@@ -468,7 +475,8 @@ export function PlanPage() {
   };
 
   const doConfirm = () => {
-    if (confirm === 'empty') store.clearLayout();
+    // The card that says where to start stands on the plan: the phone's sheet steps down for it.
+    if (confirm === 'empty') { store.clearLayout(); setSheetOpen(false); }
     if (confirm === 'sample') store.restoreSampleLayout();
     if (confirm) playSound('success');
     setConfirm(null);
@@ -477,6 +485,23 @@ export function PlanPage() {
     if (size.w && size.h) setView(fitView(layoutBounds(store.get().layout), size, insets()));
   };
 
+  // The magnet's card: under its button, inside the screen; a press anywhere else puts it away.
+  const magnetRef = useRef<HTMLButtonElement>(null), magnetCard = useRef<HTMLDivElement>(null);
+  const [magnet, setMagnet] = useState<{ x: number; y: number } | null>(null);
+  const cmStep = SNAP_STEPS.find((x) => x.value === snapStep)?.label ?? '';
+  const magnetSays = `${stick ? 'jumps to walls and corners' : 'does not jump to walls'}, ${snapStep ? `steps of ${cmStep}` : 'no steps'}`;
+  const openMagnet = (open: boolean) => {
+    const b = magnetRef.current?.getBoundingClientRect(), home = planRef.current?.getBoundingClientRect();
+    setMagnet(open && b && home ? { x: Math.max(8, Math.min(b.left - home.left, home.width - 280)), y: b.bottom - home.top + 10 } : null);
+  };
+  useEffect(() => {
+    if (!magnet) return;
+    const away = (e: PointerEvent) => {
+      if (!magnetCard.current?.contains(e.target as Node) && !magnetRef.current?.contains(e.target as Node)) setMagnet(null);
+    };
+    addEventListener('pointerdown', away, true);
+    return () => removeEventListener('pointerdown', away, true);
+  }, [magnet]);
   const toggleStick = () => {
     const on = !stick;
     setStick(on);
@@ -614,7 +639,7 @@ export function PlanPage() {
       <PlanCanvas
         store={store} layout={layout} view={v} size={size} onView={userView} onSize={setSize}
         tool={tool} options={options} snapStep={snapStep} stick={stick} selection={selection} onSelect={select}
-        draft={draft} onDraft={setDraft} onCreated={onCreated} warnings={warnings} lightNames={lightNames}
+        draft={draft} onDraft={setDraft} onCreated={onCreated} warnings={warnings} lightNames={lightNames} lightsOn={lightsOn}
         onGesture={onGesture} onTool={setTool} underlay={underlay}
         onAlsoHere={setAlsoHere} onTouchTap={onTouchTap} wallKeep={wallKeep}
         group={group} onGroup={pickGroup} many={many} canPaste={hasClip} layers={layers} coverKey={sheetOpen ? 'open' : 'shut'}
@@ -637,20 +662,13 @@ export function PlanPage() {
             <Redo2 size={18} strokeWidth={1.8} /><span className="plan-tool-label">Redo</span>
           </button>
           <span className="plan-sep" aria-hidden="true" />
-          <label className="plan-snap" title="Drags stop on this grid">
-            <Magnet size={18} strokeWidth={1.8} aria-hidden="true" />
-            <span className="plan-snap-label">Snap</span>
-            <select className="plan-snap-select" value={snapStep} onChange={(e) => changeSnap(Number(e.target.value))} aria-label="Snap">
-              {SNAP_STEPS.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
-            </select>
-          </label>
+          <button className="plan-tool plan-magnet" ref={magnetRef} aria-haspopup="dialog" aria-expanded={magnet !== null} onClick={() => openMagnet(magnet === null)}
+            aria-label={`Magnet: ${magnetSays}`} title="What things jump to while you drag them. Hold Alt (Option) to drag freely.">
+            <Magnet size={18} strokeWidth={1.8} aria-hidden="true" /><span className="plan-tool-label">Magnet: {stick ? 'on' : snapStep ? cmStep : 'off'}</span>
+          </button>
           <button className="plan-tool plan-tool-many" aria-pressed={many} onClick={() => { setMany((m) => !m); setTool('select'); playSound('success'); }}
             aria-label="Pick many" title="Pick many things: tap each one, or drag a box round them">
             <SquareDashedMousePointer size={18} strokeWidth={1.8} aria-hidden="true" /><span className="plan-tool-label">Many</span>
-          </button>
-          <button className="plan-tool" aria-pressed={stick} onClick={toggleStick} aria-label="Stick to walls and corners"
-            title="Drags stick to walls, corners and other things. Hold Alt (Option) to drag freely.">
-            <Crosshair size={18} strokeWidth={1.8} aria-hidden="true" /><span className="plan-tool-label">Stick</span>
           </button>
           <button className="plan-tool" onClick={fit} title="Show the whole plan" aria-label="Fit the plan to the screen">
             <Scan size={18} strokeWidth={1.8} /><span className="plan-tool-label">Show all</span>
@@ -662,6 +680,20 @@ export function PlanPage() {
             </button>
           )}
         </div>
+        {magnet !== null && (
+          <div className="plan-magnet-card glass" role="dialog" aria-label="Magnet" ref={magnetCard} style={{ left: magnet.x, top: magnet.y }}
+            onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); openMagnet(false); magnetRef.current?.focus(); } }}>
+            <button type="button" className="plan-magnet-row" role="switch" aria-checked={stick} onClick={toggleStick} aria-label="Jump to walls and corners">
+              <span>Jump to walls and corners</span><span className="switch" aria-hidden="true" data-on={stick} />
+            </button>
+            <h3 id="plan-steps">Move in steps of</h3>
+            <div className="plan-magnet-steps" role="group" aria-labelledby="plan-steps">
+              {SNAP_STEPS.map((x) => (
+                <button key={x.value} type="button" className="plan-tool" aria-pressed={snapStep === x.value} onClick={() => { changeSnap(x.value); playSound('success'); }}>{x.value ? x.label : 'None'}</button>
+              ))}
+            </div>
+          </div>
+        )}
         <NorthCompass store={store} layout={layout} />
         {tip && !goneNote && !drawing && (
           <div className="plan-drawing plan-tip glass" data-tip={tip}>

@@ -1,0 +1,12 @@
+The ground of the street: asphalt, paving slabs, granite setts, gravel and grass (docs/STREET.md "Files")
+
+Everything here is free of rights (CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/). No credit is needed; thank you anyway:
+
+- asphalt: "Asphalt023L" by ambientCG, https://ambientcg.com/a/Asphalt023L
+- slabs: "Concrete Pavement 02" by Charlotte Baglioni, Poly Haven, https://polyhaven.com/a/concrete_pavement_02
+- setts: "Cobblestone Square" by Rob Tuytel, Poly Haven, https://polyhaven.com/a/cobblestone_square
+- gravel: "Gravel Floor 02" by Jenelle van Heerden and Dimitrios Savva, Poly Haven, https://polyhaven.com/a/gravel_floor_02
+- grass: "Grass004" by ambientCG, https://ambientcg.com/a/Grass004
+
+All were made smaller, packed again and in part coloured anew for this app.
+"-c" is the colour, "-n" the bumps. "hi" is for computers, "lo" for phones.

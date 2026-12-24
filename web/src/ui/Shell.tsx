@@ -1,9 +1,9 @@
-import { Blinds, CircleCheck, Download, House, LayoutGrid, PencilRuler, Settings2 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+/** The frame round every screen (docs/LOOK.md "The frame"): the side wall with its keys on a computer, five keys along the bottom of a phone. */
+import { CircleCheck, Download, House, Lamp, LayoutGrid, PencilRuler, SlidersHorizontal } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { DOWNLOADS } from '../lib/downloads';
 import { getAppLabel, noteInstalledSeen, useInstall } from '../lib/install';
 import { playSound } from '../lib/sound';
-import { roomMarks } from '../lib/tour';
 import { BrandMark } from './BrandMark';
 import { navigate, useApp, useAppStore, viewLight } from './context';
 import { GetAppPage } from './GetApp';
@@ -11,6 +11,7 @@ import { RoomsPage, ScenesPage } from './Pages';
 import { ImportPage } from './import/ImportPage';
 import { RoomPhotosPage } from './import/RoomPhotosPage';
 import { WindowViewsPage } from './import/WindowViewsPage';
+import { Opal, useGlow } from './parts/lamp';
 import { PlanPage } from './Plan';
 import { screenFor, tabFor } from './settings/routes';
 import { SettingsPage } from './settings/SettingsPage';
@@ -24,8 +25,8 @@ const TABS = [
   { path: '/', label: 'Home', Icon: House },
   { path: '/rooms', label: 'Rooms', Icon: LayoutGrid },
   { path: '/plan', label: 'Plan', Icon: PencilRuler },
-  { path: '/scenes', label: 'Scenes', Icon: Blinds },
-  { path: '/settings', label: 'Settings', Icon: Settings2 },
+  { path: '/scenes', label: 'Scenes', Icon: Lamp },
+  { path: '/settings', label: 'Settings', Icon: SlidersHorizontal },
 ] as const;
 
 function usePath() {
@@ -77,7 +78,7 @@ export function Shell(props: { email?: string; onSignOut?: () => void; onSignIn?
           <Indicator className="nav-ind" box={navBox} still={navStill} />
           {TABS.map(({ path: p, label, Icon }) => (
             <button key={p} className="nav-item" aria-current={current === p ? 'page' : undefined} onClick={() => navigate(p)}>
-              <Icon size={18} strokeWidth={1.8} /> {label}
+              <Icon size={20} strokeWidth={1.9} aria-hidden="true" /> <span>{label}</span>
             </button>
           ))}
         </nav>
@@ -105,8 +106,9 @@ export function Shell(props: { email?: string; onSignOut?: () => void; onSignIn?
         )}
         {online && message && (
           <div className="toast glass" role="alert">
+            <span className="led warn" aria-hidden="true" />
             <span>{message}</span>
-            <button className="btn small ghost" onClick={() => store.dismissMessage()}>Dismiss</button>
+            <button className="btn" onClick={() => store.dismissMessage()}>Dismiss</button>
           </div>
         )}
       </main>
@@ -115,7 +117,7 @@ export function Shell(props: { email?: string; onSignOut?: () => void; onSignIn?
         <Indicator className="tab-ind" box={barBox} still={barStill} />
         {TABS.map(({ path: p, label, Icon }) => (
           <button key={p} className="tab" aria-current={tab === p ? 'page' : undefined} onClick={() => navigate(p)}>
-            <Icon size={22} strokeWidth={1.7} />
+            <Icon size={22} strokeWidth={1.8} aria-hidden="true" />
             {label}
           </button>
         ))}
@@ -130,17 +132,17 @@ function SideRooms() {
   const focus = useApp((s) => s.focusRoom);
   const state = useApp((s) => s);
   const [wave, startWave] = useWave<string>();
-  const layout = useApp((s) => s.layout);
-  // Each room's accent dot, as on the Rooms cards, in the tour and on the Home room tags.
-  const marks = useMemo(() => roomMarks(layout, home), [layout, home]);
+  const glow = useGlow();
   if (!home) return null;
   return (
     <section className="side-section" aria-label="Rooms">
-      <div className="side-head"><span className="side-title">Rooms</span></div>
+      <h2 className="side-title">Rooms</h2>
       <div className="side-list">
         {home.rooms.map((r) => {
           const views = r.lightIds.map((id) => viewLight(state, id)).filter((v) => !!v);
           const on = views.filter((v) => v.shown.on && v.light.reachable);
+          // The room shows the colour of its first lamp that is on.
+          const own = on[0] ? glow(on[0].shown) : undefined;
           const layoutRoom = store.layoutRoomFor(r.id);
           return (
             <div className="side-room" key={r.id} data-focused={!!layoutRoom && focus === layoutRoom} data-wave={wave === r.id || undefined}>
@@ -148,20 +150,14 @@ function SideRooms() {
                 aria-label={`Show ${r.name} in the model`} disabled={!layoutRoom && location.pathname === '/'}
                 title={layoutRoom ? undefined : `${r.name} isn’t on your floor plan yet. Match it in Settings, My home.`}
                 aria-describedby={layoutRoom ? undefined : `side-room-why-${r.id}`}>
-                <div className="side-room-name">
-                  <span className="side-room-dot" aria-hidden="true" style={{ ['--room' as string]: marks.get(r.id)?.accent }} />{r.name}
-                </div>
-                <div className="side-room-meta num">
-                  <span className="glow-dots" aria-hidden="true">
-                    {views.slice(0, 6).map((v, i) => (
-                      <span key={v.light.id} className="glow-dot" style={{ ['--i' as string]: i, ...(v.shown.on && v.light.reachable ? { background: v.color, boxShadow: `0 0 6px ${v.color}` } : {}) }} />
-                    ))}
-                  </span>
-                  {on.length ? `${on.length} on` : 'Off'}
-                </div>
+                <Opal on={on.length > 0} glow={own} />
+                <span className="side-room-text">
+                  <span className="side-room-name">{r.name}</span>
+                  <span className="side-room-meta num">{on.length ? `${on.length} on` : 'Off'}</span>
+                </span>
               </button>
               {!layoutRoom && <span className="sr-only" id={`side-room-why-${r.id}`}>{r.name} isn’t on your floor plan yet. Match it in Settings, My home.</span>}
-              <button className="switch small" role="switch" aria-checked={on.length > 0} aria-label={r.name}
+              <button className="switch" role="switch" aria-checked={on.length > 0} aria-label={r.name} style={own}
                 onClick={() => { startWave(r.id); store.setRoomOn(r.id, on.length === 0); }} />
             </div>
           );
@@ -189,7 +185,7 @@ function SideGetApp({ active }: { active: boolean }) {
     const d = DOWNLOADS[downloaded.os].main;
     return (
       <div className="side-downloaded" data-testid="side-downloaded">
-        <CircleCheck size={14} strokeWidth={1.8} aria-hidden="true" />
+        <CircleCheck size={18} strokeWidth={1.8} aria-hidden="true" />
         <span className="side-downloaded-text">On this computer</span>
         <a href={d.url} download={d.file} className="side-again" onClick={() => playSound('success')}>Download again</a>
       </div>
@@ -197,8 +193,8 @@ function SideGetApp({ active }: { active: boolean }) {
   }
   const label = getAppLabel(platform);
   return (
-    <button className="nav-item side-getapp" aria-current={active ? 'page' : undefined} onClick={() => navigate('/get-app')}>
-      <Download size={18} strokeWidth={1.8} aria-hidden="true" /> <span className="side-getapp-label">{label}</span>
+    <button className={active ? 'btn primary side-getapp' : 'btn side-getapp'} aria-current={active ? 'page' : undefined} onClick={() => navigate('/get-app')}>
+      <Download size={20} strokeWidth={1.8} aria-hidden="true" /> <span className="side-getapp-label">{label}</span>
     </button>
   );
 }
@@ -215,7 +211,7 @@ function SideFoot({ email }: { email?: string }) {
     <div className="side-foot">
       <span className="status" data-tone={mode === 'demo' ? 'demo' : notLinked ? 'idle' : failed ? 'bad' : 'ok'}>
         <span className="status-dot" />
-        {mode === 'demo' ? 'Demo · pretend lights' : notLinked ? 'Not connected' : failed ? `${failed} not responding` : ago !== null && ago < 20 ? 'Live' : 'Connected'}
+        {mode === 'demo' ? 'Demo, pretend lights' : notLinked ? 'Not connected' : failed ? `${failed} not responding` : ago !== null && ago < 20 ? 'Live' : 'Connected'}
       </span>
       {email && <span className="side-email">{email}</span>}
     </div>

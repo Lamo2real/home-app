@@ -1,0 +1,40 @@
+/**
+ * The small map while you walk (docs/WALK.md "The small map"): the home from above, you as an arrow, and which rooms and
+ * lamps are lit. The arrow moves by itself, with the picture; the rest is drawn again only when a lamp changes.
+ */
+import { useEffect, useMemo, useRef } from 'react';
+import type { House } from '../engine';
+import { walkMapOf } from '../lib/walk-map';
+import { useApp, viewLight } from './context';
+
+export function WalkMap({ house, here }: { house: House | null; /** The room you are in, by name. */ here: string }) {
+  const layout = useApp((s) => s.layout), home = useApp((s) => s.home), pending = useApp((s) => s.pending), failed = useApp((s) => s.failed);
+  const map = useMemo(() => walkMapOf(layout), [layout]);
+  const you = useRef<SVGGElement>(null);
+  useEffect(() => {
+    const place = () => {
+      const s = house?.walkSpot;
+      if (s) you.current?.setAttribute('transform', `translate(${s.pos[0].toFixed(3)} ${s.pos[1].toFixed(3)}) rotate(${((-s.yaw * 180) / Math.PI).toFixed(1)})`);
+    };
+    place();
+    const off = house?.on('anchors', place);
+    return () => { off?.(); };
+  }, [house, map]);
+
+  const lamps = map.lamps.map((l) => { const v = viewLight({ home, pending, failed }, l.light); return { ...l, on: !!v?.shown.on && v.light.reachable }; });
+  const lit = new Set(lamps.filter((l) => l.on).map((l) => l.roomId)), names = map.rooms.filter((r) => lit.has(r.id)).map((r) => r.name);
+  const [x, y, w, h] = map.box, unit = w / 100;
+  return (
+    <div className="walk-map glass" role="img" aria-label={`Map of your home. You are in ${here}. ${names.length ? `Lights are on in ${names.join(', ')}.` : 'No lights are on.'}`}>
+      <svg viewBox={map.box.join(' ')} aria-hidden="true" data-lit={[...lit].join(' ')}>
+        <clipPath id="walk-map-in"><rect x={x} y={y} width={w} height={h} /></clipPath>
+        <g clipPath="url(#walk-map-in)">
+          {map.rooms.map((r) => <path key={r.id} className="walk-map-room" data-lit={lit.has(r.id)} d={r.path} />)}
+          <path className="walk-map-walls" d={map.walls} strokeWidth={unit * 1.5} />
+          {lamps.map((l) => <circle key={l.id} className="walk-map-lamp" data-on={l.on} cx={l.at[0]} cy={l.at[1]} r={unit * 1.9} strokeWidth={unit * 0.8} />)}
+          <g ref={you} className="walk-map-you"><path d={`M0 ${-5.4 * unit}L${3.9 * unit} ${4.2 * unit}L0 ${2 * unit}L${-3.9 * unit} ${4.2 * unit}Z`} strokeWidth={unit * 1.3} /></g>
+        </g>
+      </svg>
+    </div>
+  );
+}

@@ -4,11 +4,13 @@
  * windows, a top-down drawing per furniture kind and the front-door mark. Geometry is in
  * lib/plan-look.ts; PlanCanvas only places these layers.
  */
-import { memo, useMemo, useState, useSyncExternalStore } from 'react';
+import { memo, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import type { Furniture, HomeLayout, LayoutRoom } from '../../../../shared/contract';
 import { pointOnWall, wallLength, type Point } from '../../lib/layout-edit';
 import { furnitureShadow } from '../../lib/plan-light';
 import { frontDoors, furnitureSymbol, homePlankAngle, pickBackdrop, TILE_M, type FloorKind, type SymbolShape } from '../../lib/plan-look';
+import { SURFACE_FILES } from '../../engine/materials/files';
+import { OVER, planTops } from '../../lib/plan-tops';
 import { PATTERN_M, useLightMap, useLookPatterns } from './lightmap';
 import { allCachedRoomPhotos, subscribeRoomPhotos } from '../../lib/room-photos';
 import { cachedWindowViews, subscribeWindowViews } from '../../lib/window-views';
@@ -16,15 +18,20 @@ import { useFloorTextures } from './textures';
 import type { Rect } from './labels';
 import { toScreen, type Size, type View } from './viewport';
 
-/** Small slow phones get the cheaper look (no shadows or daylight, small textures), as in the 3D view. */
-export const lowEnd = () => typeof matchMedia === 'function' && matchMedia('(max-width: 767px)').matches && (navigator.hardwareConcurrency ?? 8) < 6;
-
 const floorOf = (r: LayoutRoom): FloorKind => r.floor ?? 'wood';
+
+/** The 3D home's own wood floors (engine/materials/palette.ts `floorMaterial`): planks where you sleep, herringbone elsewhere. */
+const SLEEP = new Set<LayoutRoom['archetype']>(['bedroom', 'kids_bedroom', 'closet', 'balcony']);
+const woodOf = (r: LayoutRoom) => {
+  const wood = SURFACE_FILES[SLEEP.has(r.archetype) ? 'oak_plank' : 'oak_herringbone'];
+  return { url: `${(import.meta.env?.BASE_URL as string | undefined) ?? '/'}assets/room/${wood.small.color}`, size: wood.size };
+};
 
 /** The pattern defs and the textured floor of every room, under everything else. */
 export function FloorLayer({ rooms, view, uid, low }: { rooms: readonly LayoutRoom[]; view: View; uid: string; low: boolean }) {
   const s = view.scale;
   const tex = useFloorTextures(rooms.map(floorOf), s, low);
+  const photos = usePictures([...new Set(rooms.filter((r) => floorOf(r) === 'wood').map((r) => woodOf(r).url))].join('|'));
   // One plank direction through the whole home, as one floor laid through open rooms.
   const plank = useMemo(() => homePlankAngle(rooms) ?? 0, [rooms]);
   const angles = rooms.map((r) => (floorOf(r) === 'wood' ? plank : 0));
@@ -33,6 +40,15 @@ export function FloorLayer({ rooms, view, uid, low }: { rooms: readonly LayoutRo
       <defs>
         {rooms.map((r, i) => {
           const f = floorOf(r), t = tex[f];
+          if (f === 'wood' && photos) {
+            const wood = woodOf(r), W = wood.size * s;
+            return (
+              <pattern key={r.id} id={`${uid}-fl${i}`} patternUnits="userSpaceOnUse" width={W} height={W} patternTransform={`translate(${view.ox} ${view.oy}) rotate(${angles[i]})`}>
+                <image href={wood.url} width={W + 0.5} height={W + 0.5} preserveAspectRatio="none" />
+                <rect width={W + 0.5} height={W + 0.5} fill="#ffd0a0" fillOpacity="0.3" />
+              </pattern>
+            );
+          }
           if (!t) return null;
           const T = TILE_M[f];
           return (
@@ -46,7 +62,7 @@ export function FloorLayer({ rooms, view, uid, low }: { rooms: readonly LayoutRo
       {rooms.map((r, i) => {
         const f = floorOf(r);
         const pts = r.polygon.map((q) => toScreen(view, q).join(',')).join(' ');
-        const fill = tex[f] ? `url(#${uid}-fl${i})` : undefined;
+        const fill = tex[f] || (f === 'wood' && photos) ? `url(#${uid}-fl${i})` : undefined;
         // A hairline of the same floor round the edge closes the faint seam two rooms' edges leave between them.
         return <polygon key={r.id} className="pl-floor" data-floor={f} points={pts} fill={fill} stroke={fill} strokeWidth={fill ? 1.2 : undefined} />;
       })}
@@ -112,7 +128,8 @@ export function FurnitureShadows({ items, view, uid, sizeOf }: { items: readonly
     const W = w * s, D = d * s;
     const round = isRound(f.kind, w, d);
     const body = (grow: number) => round
-      ? <ellipse cx={0} cy={0} rx={W / 2 + grow} ry={D / 2 + grow} />
+      // A plant's leaves are open and stand clear of the floor: a smaller shadow than its full width.
+      ? <ellipse cx={0} cy={0} rx={(W / 2) * (f.kind === 'plant' ? 0.7 : 1) + grow} ry={(D / 2) * (f.kind === 'plant' ? 0.7 : 1) + grow} />
       : <rect x={-W / 2 - grow} y={-D / 2 - grow} width={W + grow * 2} height={D + grow * 2} rx={Math.min(W, D) * 0.12 + grow} />;
     return { f, c, rot, sh, body, tall: h >= 1.2 };
   });
@@ -198,10 +215,55 @@ function Shape({ sh }: { sh: SymbolShape }) {
   }
 }
 
-/** One piece drawn top-down at its real size, in its own box (centre 0,0, before its turn). */
-export const FurnitureArt = memo(function FurnitureArt({ kind, w, d, scale }: { kind: string; w: number; d: number; scale: number }) {
+/** Pictures that are here (true) or did not come (false): a piece never flashes from its drawing to nothing. */
+const pictures = new Map<string, boolean>();
+const waiting = new Map<string, Promise<boolean>>();
+function fetchPicture(url: string): Promise<boolean> {
+  let job = waiting.get(url);
+  if (!job) {
+    job = new Promise<boolean>((done) => {
+      const img = new Image();
+      img.onload = () => done(true);
+      img.onerror = () => done(false);
+      img.src = url;
+    }).then((ok) => { pictures.set(url, ok); return ok; });
+    waiting.set(url, job);
+  }
+  return job;
+}
+
+/** Whether all of these pictures (addresses joined by |) are here; asks for the ones that are not. */
+function usePictures(key: string): boolean {
+  const here = () => !!key && key.split('|').every((u) => pictures.get(u));
+  const [, again] = useState(0);
+  useEffect(() => {
+    if (!key || here()) return;
+    let live = true;
+    void Promise.all(key.split('|').map(fetchPicture)).then(() => { if (live) again((n) => n + 1); });
+    return () => { live = false; };
+  }, [key]);
+  return here();
+}
+
+/**
+ * One piece from above at its real size, in its own box (centre 0,0, before its turn): the picture of the 3D home's own
+ * model (lib/plan-tops.ts); until it is here, or where none fits, a drawing.
+ */
+export const FurnitureArt = memo(function FurnitureArt({ kind, w, d, scale, atDesk, sink, hob }: { kind: string; w: number; d: number; scale: number; atDesk?: boolean; sink?: number | null; hob?: number | null }) {
+  const tops = useMemo(() => planTops(kind, w, d, { atDesk, sink, hob }), [kind, w, d, atDesk, sink, hob]);
+  const ready = usePictures(tops?.map((t) => t.url).join('|') ?? '');
   const small = Math.min(w, d) * scale < 10;
   const shapes = useMemo(() => furnitureSymbol(kind, w, d, small ? 0 : Infinity), [kind, w, d, small]);
+  if (tops && ready) {
+    return (
+      <g className="pl-art" data-picture transform={`scale(${scale})`} pointerEvents="none">
+        {tops.map((t) => {
+          const W = t.w * (1 + t.over * 2), D = t.d * (1 + OVER * 2);
+          return <image key={t.url} href={t.url} x={t.x - W / 2} y={-D / 2} width={W} height={D} preserveAspectRatio="none" />;
+        })}
+      </g>
+    );
+  }
   return (
     <g className="pl-art" transform={`scale(${scale})`} pointerEvents="none">
       {shapes.map((sh, i) => <Shape key={i} sh={sh} />)}

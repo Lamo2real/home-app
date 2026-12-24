@@ -1,0 +1,111 @@
+/**
+ * The home's own piece of the building's front (docs/BUILDING.md "The fly-in"): once the house is open, the walls before the
+ * home's rooms stay, with their plaster, window trim and glass, so the home is a piece of its house and not a box on it.
+ * They stand as high as the home's own walls: cut low towards you, whole on the far side. The same triangles as the home's
+ * floor of the house, moved just in front of the home's walls, with a cap on the cut. Two draw calls. Numbers only.
+ */
+import type { HousePoint } from '../../lib/house-spec';
+import { Panes, Solid, type V3 } from './mesh';
+
+/** As many walls as may stand before one home. */
+export const FRONTS = 16;
+/** Its windows sit this deep: the home's own wall stands right behind. */
+const DEEP = 0.07;
+/** A wall is before the home's rooms when they come this near to it, and goes on this far past them. */
+const NEAR = 1.05, PAST = 0.2;
+/** How wide the cap on the cut is: over to the home's own wall. */
+const CAP = 0.34;
+/** The walls stand on the cut under them: from this far below the home's floor. */
+const FOOT = -0.03;
+/** A corner this high is on top of its wall, wherever that is cut (house/material.ts). */
+const TOP = 1000;
+/** The share of its height a wall towards you keeps (engine/index.ts, the dollhouse cut). */
+const LOW = 0.4;
+
+export type HomeFront = { solid: Solid; panes: Panes; ways: HousePoint[] };
+type Way = { w: number; n: HousePoint; u: HousePoint; c: number; a: number; b: number; mat: number };
+
+/** `walls`: the built walls (which way they face, and how far out they stand); `rooms`: the home on the plan. */
+export function homeFront(solid: Solid, panes: Panes, walls: readonly (readonly [number, number, number])[], rooms: readonly (readonly HousePoint[])[]): HomeFront | null {
+  const out: HomeFront = { solid: new Solid(), panes: new Panes(), ways: [] }, found: Way[] = [];
+  const corners = solid.pos.length / 3, reach = new Map<number, [number, number, number]>();
+  for (let i = 0; i < corners; i++) {
+    const w = solid.mat[i * 4 + 3]!, n = walls[w - 1];
+    if (!n || !(solid.mat[i * 4 + 2]! & 2)) continue;
+    const s = solid.pos[i * 3]! * n[1] - solid.pos[i * 3 + 2]! * n[0], r = reach.get(w);
+    if (!r) reach.set(w, [s, s, solid.mat[i * 4]!]); else { r[0] = Math.min(r[0], s); r[1] = Math.max(r[1], s); }
+  }
+  for (const [w, [from, to, mat]] of reach) {
+    const [nx, nz, c] = walls[w - 1]!;
+    let a = Infinity, b = -Infinity;
+    for (const r of rooms) for (const [x, z] of r) {
+      const d = nx * x + nz * z - c;
+      if (d < -NEAR || d > 0.4) continue;
+      a = Math.min(a, x * nz - z * nx); b = Math.max(b, x * nz - z * nx);
+    }
+    // To the wall's own end where that is near: round a corner the front goes on.
+    a = from > a - 0.6 ? from : a - PAST; b = to < b + 0.6 ? to : b + PAST;
+    if (b - a > 0.5 && found.length < FRONTS) found.push({ w, n: [nx, nz], u: [nz, -nx], c, a, b, mat });
+  }
+  if (!found.length) return null;
+  out.ways = found.map((f) => f.n);
+
+  /** Each triangle of a list that belongs to one of them, its corners [along, up, out] of that wall. */
+  const each = (from: { pos: number[]; nor: number[]; index: number[]; mat?: number[] }, put: (f: Way, k: number, i: number[], at: V3[]) => void) => {
+    for (let t = 0; t < from.index.length; t += 3) {
+      const i = [from.index[t]!, from.index[t + 1]!, from.index[t + 2]!];
+      // What was built onto a wall says so; a corner stone, a course or a pane goes with the wall it is nearest to.
+      const own = from.mat?.[i[0]! * 4 + 3] ?? 0;
+      let best = -1, least = own ? Infinity : 0.9, at: V3[] = [];
+      found.forEach((f, k) => {
+        if (own && own !== f.w) return;
+        const p = i.map((j): V3 => { const x = from.pos[j * 3]!, z = from.pos[j * 3 + 2]!; return [x * f.u[0] + z * f.u[1], from.pos[j * 3 + 1]!, x * f.n[0] + z * f.n[1] - f.c]; });
+        const past = Math.max(...p.map((q) => q[0])) < f.a || Math.min(...p.map((q) => q[0])) > f.b;
+        // What faces another way than any front (a corner's other side) belongs to the one it faces with.
+        const far = Math.abs(p[0]![2] + p[1]![2] + p[2]![2]) / 3 + 0.5 * (1 - Math.abs(from.nor[i[0]! * 3]! * f.n[0] + from.nor[i[0]! * 3 + 2]! * f.n[1]));
+        if (past || far >= least) return;
+        best = k; least = far; at = p;
+      });
+      if (best < 0) continue;
+      const f = found[best]!, q = at.map(([s, y, d]): V3 => [Math.min(f.b, Math.max(f.a, s)), Math.abs(y) < 0.005 ? FOOT : y, Math.max(-DEEP, d)]);
+      put(f, best, i, q);
+    }
+  };
+  const world = (f: Way, [s, y, d]: V3): V3 => [f.u[0] * s + f.n[0] * (f.c + d), y, f.u[1] * s + f.n[1] * (f.c + d)];
+  each(solid, (f, k, i, at) => {
+    const s = out.solid, first = s.pos.length / 3;
+    i.forEach((j, q) => {
+      s.pos.push(...world(f, at[q]!)); s.nor.push(solid.nor[j * 3]!, solid.nor[j * 3 + 1]!, solid.nor[j * 3 + 2]!); s.uv.push(solid.uv[j * 2]!, solid.uv[j * 2 + 1]!);
+      s.mat.push(solid.mat[j * 4]!, solid.mat[j * 4 + 1]!, 0, k);
+    });
+    s.index.push(first, first + 1, first + 2);
+  });
+  each(panes, (f, k, i, at) => {
+    const s = out.panes, first = s.pos.length / 3;
+    i.forEach((j, q) => {
+      s.pos.push(...world(f, [at[q]![0], at[q]![1], at[q]![2] + 0.002])); s.nor.push(panes.nor[j * 3]!, panes.nor[j * 3 + 1]!, panes.nor[j * 3 + 2]!); s.win.push(...panes.win.slice(j * 4, j * 4 + 4));
+      // No lamp of its own: whether a light is on in there, the home itself shows.
+      s.info.push(panes.info[j * 4]!, panes.info[j * 4 + 1]!, 255, k * 4);
+    });
+    s.index.push(first, first + 1, first + 2);
+  });
+  // The cut itself, and the two ends of each wall.
+  found.forEach((f, k) => {
+    out.solid.wall = k;
+    const face = (p: V3[], n: V3, shade: number) => out.solid.face(p.map((q) => world(f, q)), p.map(([s, y, d]) => [s, n[1] ? d : Math.min(y, 3)]), f.mat, shade, n);
+    face([[f.a, TOP, 0], [f.b, TOP, 0], [f.b, TOP, -CAP], [f.a, TOP, -CAP]], [0, 1, 0], 0.5);
+    out.solid.wall = k + FRONTS;
+    for (const [s, side] of [[f.a, -1], [f.b, 1]] as const) face([[s, FOOT, 0], [s, TOP, 0], [s, TOP, -CAP], [s, FOOT, -CAP]], [f.u[0] * side, 0, f.u[1] * side], 0.85);
+  });
+  return out;
+}
+
+/** How high each of them stands (and, from `FRONTS` on, its two ends: none where you see it from behind), seen by a camera that looks from `x, z` (level, one long): as the home's own walls behind them. */
+export function frontTops(ways: readonly HousePoint[], x: number, z: number, wall: number, tops: Float32Array): void {
+  // A hair under the dark cap of the home's own wall.
+  ways.forEach((n, k) => {
+    const to = n[0] * x + n[1] * z;
+    tops[k] = wall * (to > 0.3 ? LOW : 1) - 0.01;
+    tops[k + FRONTS] = to > 0 ? tops[k]! : FOOT;
+  });
+}

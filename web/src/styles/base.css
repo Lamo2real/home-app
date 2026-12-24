@@ -1,0 +1,45 @@
+/* The page under everything: reset, the one cursor, words, and the plaster wall (docs/LOOK.md "The wall"). */
+* { box-sizing: border-box; }
+html, body, #root { height: 100%; }
+html { background: var(--wall); }
+body {
+  margin: 0; background: var(--wall); color: var(--ink);
+  font: 400 var(--fs-m)/1.45 var(--font);
+  -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent; overscroll-behavior: none;
+}
+/*
+ * One cursor that never changes (docs/SOUNDS-AND-CURSOR.md): the default arrow everywhere, on buttons,
+ * the 3D view and the Plan, while dragging and when disabled. Only text fields keep the I-beam.
+ * These are the only cursor rules in Lumen.
+ */
+*, *::before, *::after { cursor: default !important; }
+input:not([type=range]):not([type=checkbox]):not([type=radio]):not([type=color]), textarea, [contenteditable=true] { cursor: text !important; }
+::selection { background: var(--enamel); color: var(--on-enamel); }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; border-radius: var(--r1); }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; }
+button:disabled { opacity: 0.5; }
+a { color: var(--link); text-underline-offset: 3px; }
+h1, h2, h3 { font-family: var(--font-display); margin: 0; letter-spacing: -0.01em; text-wrap: balance; }
+p { margin: 0; text-wrap: pretty; }
+svg { flex: none; }
+.num, output, .value { font-variant-numeric: tabular-nums; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+* { scrollbar-width: thin; scrollbar-color: var(--rim) transparent; }
+input, textarea { caret-color: var(--link); }
+
+/* The wall: plaster, with the light falling on it from its side. The texture is a layer of its own and never moves. */
+.shell, .splash, .snap {
+  position: relative; isolation: isolate; background-color: var(--wall);
+  background-image: radial-gradient(110% 80% at calc(50% + var(--lx) * 46%) -6%, var(--pool), transparent 70%), linear-gradient(180deg, transparent 40%, var(--wall-2));
+}
+.shell::before, .splash::before, .snap::before {
+  content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none; opacity: var(--relief); mix-blend-mode: soft-light;
+  background: url('/assets/ui/plaster-r-1.webp') 0 0 / 512px 512px;
+}
+/* The app's own frame never scrolls, and its plaster ends with it: under a phone's bar of keys is the bar's colour (shell.css). */
+.shell::before { position: absolute; }
+[data-side='left'] :is(.shell, .splash, .snap)::before { background-image: url('/assets/ui/plaster-l-1.webp'); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.001ms !important; transition-duration: 0.001ms !important; }
+}

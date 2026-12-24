@@ -34,11 +34,13 @@ async function openDemo(page: Page) {
   await settled(page);
 }
 
-/** A tap on the 3D view itself where the Your home button sits (the buttons are let through). */
+/** A tap on the 3D view itself, on the home's floor: where the Your home button's stem ends (the buttons are let through). */
 async function tapHomeOnCanvas(page: Page, phone: boolean) {
-  const box = (await page.getByRole('button', { name: 'Your home', exact: true }).boundingBox())!;
+  const button = page.getByRole('button', { name: 'Your home', exact: true }), box = (await button.boundingBox())!;
+  const stem = await button.evaluate((e) => parseFloat(e.style.getPropertyValue('--lead')));
+  expect(stem).toBeGreaterThan(box.height / 2); // it stands over the roof, not on the wall
   await page.addStyleTag({ content: '.overlay, .overlay * { pointer-events: none !important; }' });
-  const x = box.x + box.width / 2, y = box.y + box.height / 2;
+  const x = box.x + box.width / 2, y = box.y + box.height / 2 + stem;
   if (phone) await page.touchscreen.tap(x, y); else await page.mouse.click(x, y);
 }
 
@@ -63,6 +65,11 @@ test('opens on the whole building; a tap on your home flies in, Whole building f
   await settled(page);
   await expect(roomTags(page)).toBeVisible();
   await expect(page.getByText('A made-up building (demo)')).toBeHidden();
+  // Every room tag inside is a whole 48 px tap target.
+  for (const box of await page.locator('.room-tag:not(.building-home)').evaluateAll((els) => els.filter((e) => getComputedStyle(e).opacity !== '0').map((e) => e.getBoundingClientRect().toJSON() as DOMRect))) {
+    expect(box.width).toBeGreaterThanOrEqual(48);
+    expect(box.height).toBeGreaterThanOrEqual(48);
+  }
   await page.screenshot({ path: `${SHOTS}/building-inside-${info.project.name}.png` });
 
   await page.getByRole('button', { name: 'Show the whole building' }).click();
@@ -73,6 +80,46 @@ test('opens on the whole building; a tap on your home flies in, Whole building f
   await viewIs(page, 'home');
   await settled(page);
   await expect(page.getByRole('button', { name: 'Show the whole home' })).toBeVisible();
+});
+
+test('zoomed out as far as you may, the ground fades away: never cut off in a hard line', async ({ page }, info) => {
+  await startOnBuilding(page);
+  await openDemo(page);
+  // By day, where a cut-off ground shows most (light photo against the sky).
+  await page.getByRole('button', { name: /^Time of day:/ }).click();
+  await page.getByText('Afternoon', { exact: true }).first().click();
+  await page.keyboard.press('Escape');
+  await settled(page);
+  // Scroll the view out well past its limit (the wheel, as OrbitControls takes it).
+  await page.evaluate(() => {
+    const c = document.querySelector('.canvas-host canvas')!;
+    const r = c.getBoundingClientRect();
+    for (let i = 0; i < 60; i++) c.dispatchEvent(new WheelEvent('wheel', { deltaY: 400, clientX: r.x + r.width / 2, clientY: r.y + r.height / 2, bubbles: true, cancelable: true }));
+  });
+  await settled(page);
+  await page.addStyleTag({ content: 'body * { visibility: hidden !important; } .stage, .canvas-host, .canvas-host canvas { visibility: visible !important; }' });
+  const shot = await page.locator('.canvas-host canvas').screenshot({ path: `${SHOTS}/building-zoomed-out-${info.project.name}.png` });
+  // The mean brightness of each row of the middle half of the view's top half: no jump between neighbouring rows
+  // (a far plane cutting the ground makes one of 40 and more on a 0..255 scale).
+  const step = await page.evaluate(async (b64) => {
+    const img = await createImageBitmap(await (await fetch(`data:image/png;base64,${b64}`)).blob());
+    const c = new OffscreenCanvas(img.width, img.height);
+    const g = c.getContext('2d')!;
+    g.drawImage(img, 0, 0);
+    const x0 = Math.round(img.width / 4), w = Math.round(img.width / 2), h = Math.round(img.height / 2);
+    const d = g.getImageData(x0, 0, w, h).data;
+    const rows: number[] = [];
+    for (let y = 0; y < h; y++) {
+      let sum = 0;
+      for (let x = 0; x < w; x++) { const i = (y * w + x) * 4; sum += 0.2126 * d[i]! + 0.7152 * d[i + 1]! + 0.0722 * d[i + 2]!; }
+      rows.push(sum / w);
+    }
+    // Over 3 rows, so a fine photo detail does not count, only an edge across the whole view.
+    let most = 0;
+    for (let y = 3; y < h; y++) most = Math.max(most, Math.abs(rows[y]! - rows[y - 3]!));
+    return most;
+  }, shot.toString('base64'));
+  expect(step).toBeLessThan(20);
 });
 
 test('reduce motion: no flight, a cut straight in', async ({ page }) => {
@@ -154,7 +201,10 @@ const OVERPASS = {
 };
 
 async function linkedHome(page: Page) {
-  const api = { layout: { ...structuredClone(SAMPLE), placeholder: false, version: 3, site: { ...FAKE_SITE } } as HomeLayout, puts: [] as HomeLayout[], overpass: [] as string[], tiles: 0 };
+  const api = {
+    layout: { ...structuredClone(SAMPLE), placeholder: false, version: 3, site: { ...FAKE_SITE } } as HomeLayout,
+    puts: [] as HomeLayout[], overpass: [] as string[], tiles: 0, zooms: new Set<number>(), identify: [] as string[],
+  };
   await signedIn(page);
   await page.route('**/api/home', (r) => r.fulfill({ json: homeFor(api.layout) }));
   await page.route('**/api/scenes', (r) => r.fulfill({ json: { scenes: [] } }));
@@ -172,7 +222,18 @@ async function linkedHome(page: Page) {
     api.overpass.push(r.request().postData() ?? '');
     return r.fulfill({ json: OVERPASS, headers: { 'access-control-allow-origin': '*' } });
   });
-  await page.route('https://server.arcgisonline.com/**', (r) => { api.tiles++; return r.fulfill({ body: TILE, contentType: 'image/png', headers: { 'access-control-allow-origin': '*' } }); });
+  await page.route('https://server.arcgisonline.com/**', (r) => {
+    const url = new URL(r.request().url());
+    // Esri's source table: a made-up 10 cm photo here, so the 3D view asks for zoom 19.
+    if (url.pathname.endsWith('/identify')) {
+      api.identify.push(url.search);
+      return r.fulfill({ json: { results: [{ attributes: { 'RESOLUTION (M)': '0.1', MaxMapLevel: '20' } }] }, headers: { 'access-control-allow-origin': '*' } });
+    }
+    api.tiles++;
+    const z = /\/tile\/(\d+)\//.exec(url.pathname);
+    if (z) api.zooms.add(Number(z[1]));
+    return r.fulfill({ body: TILE, contentType: 'image/png', headers: { 'access-control-allow-origin': '*' } });
+  });
   return api;
 }
 
@@ -204,8 +265,15 @@ test('the real home: the outline from OpenStreetMap is kept in the layout, the p
 
   await goTo(page, 'Home', phone);
   await viewIs(page, 'building');
-  // The photo under the building is drawn from Esri's tiles (the Settings map may have put them in the cache).
-  await expect(page.getByText(/Photo: Esri, Maxar, Earthstar Geographics · Building outline © OpenStreetMap contributors/)).toBeVisible();
+  // The photo under the building is drawn from Esri's tiles (the Settings map may have put them in the cache), at zoom
+  // 19 where Esri's own photo is that sharp, with a wide layer two zooms coarser under it; Esri's credit as it is today.
+  await expect(page.getByText('Photo: Esri, Vantor, Earthstar Geographics, and the GIS User Community · Building outline © OpenStreetMap contributors')).toBeVisible();
+  await expect.poll(() => api.identify.length).toBe(1);
+  await expect.poll(() => api.zooms.has(17)).toBe(true);
+  expect(new URLSearchParams(api.identify[0]).get('geometry')).toBe('8.2500,46.5000');
+  expect(api.zooms.has(19)).toBe(true);
+  expect(api.zooms.has(17)).toBe(true);
+  await expect(page.getByText(/Maxar/)).toHaveCount(0);
   await settled(page);
   await page.screenshot({ path: `${SHOTS}/building-real-${info.project.name}.png` });
   expect(api.overpass).toHaveLength(2); // the 3D view never asks the map again

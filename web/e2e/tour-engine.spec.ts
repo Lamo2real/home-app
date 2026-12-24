@@ -111,8 +111,10 @@ test('no shader is built mid-tour, and no frame of a move stalls', async ({ page
   const linksAt = () => page.evaluate(() => (window as unknown as { __links: number }).__links);
   const before = await linksAt();
   await page.evaluate(() => {
-    const w = window as unknown as { __moves: number[]; __where: string[]; __phase: string; __at: string };
+    const w = window as unknown as { __moves: number[]; __where: string[]; __costs: number[]; __cost: number; __phase: string; __at: string };
     w.__moves = [];
+    w.__costs = [];
+    w.__cost = 0;
     w.__where = [];
     w.__phase = '';
     w.__at = '';
@@ -127,22 +129,40 @@ test('no shader is built mid-tour, and no frame of a move stalls', async ({ page
       const t = performance.now();
       // Frame to frame inside one move, once the camera moves: a move's first frame draws where it starts (after a
       // still, idle step), and its clock starts after it (docs/TOUR.md "Motion").
-      if (w.__phase === 'moving' && last) { w.__moves.push(t - last); w.__where.push(w.__at); }
+      if (w.__phase === 'moving' && last) { w.__moves.push(t - last); w.__where.push(w.__at); w.__costs.push(w.__cost); }
       last = w.__phase === 'moving' && progress > 0 ? t : 0;
     });
   });
-  for (const shot of [{ kind: 'plan' }, { kind: 'rise' }, { kind: 'room', roomId: 'living' }] as TourShot[]) await show(page, shot);
+  /** What a picture of this view costs with nothing moving: the middle of a few drawn one after the other. */
+  const costHere = () => page.evaluate(() => new Promise<void>((done) => {
+    const w = window as unknown as { __cost: number }, h = window.__lumen!.house!, at: number[] = [];
+    const off = h.on('frame', () => {
+      at.push(performance.now());
+      if (at.length < 7) { requestAnimationFrame(() => h.setActive(true)); return; }
+      off();
+      w.__cost = at.slice(3).map((t, i) => t - at[i + 2]!).sort((a, b) => a - b)[2]!;
+      done();
+    });
+    h.setActive(true);
+  }));
+  const showAll = async (shots: TourShot[]) => { for (const shot of shots) { await show(page, shot); await costHere(); } };
+  await showAll([{ kind: 'plan' }, { kind: 'rise' }, { kind: 'room', roomId: 'living' }]);
   expect(await linksAt()).toBe(before);
-  for (const shot of [{ kind: 'room', roomId: 'dining' }, { kind: 'room', roomId: 'kitchen' }, { kind: 'whole' }] as TourShot[]) await show(page, shot);
+  await showAll([{ kind: 'room', roomId: 'dining' }, { kind: 'room', roomId: 'kitchen' }, { kind: 'whole' }]);
   expect(await linksAt()).toBe(before);
-  const { moves, where } = await page.evaluate(() => {
-    const w = window as unknown as { __moves: number[]; __where: string[] };
-    return { moves: w.__moves, where: w.__where };
+  const { moves, where, costs } = await page.evaluate(() => {
+    const w = window as unknown as { __moves: number[]; __where: string[]; __costs: number[] };
+    return { moves: w.__moves, where: w.__where, costs: w.__costs };
   });
   const sorted = [...moves].sort((a, b) => a - b);
   const median = sorted[Math.floor(sorted.length / 2)]!;
-  const worst = moves.indexOf(sorted.at(-1)!);
-  info.annotations.push({ type: 'frames', description: `median ${median.toFixed(0)} ms, worst ${sorted.at(-1)!.toFixed(0)} ms (${where[worst]}), ${moves.length} frames` });
+  // Three times the median, and never less than 100 ms (in WebKit the median is the 17 ms of the screen, where one late
+  // frame is 67 ms). Without a graphics card a lit room close up costs about six times a blueprint frame, every frame
+  // until it has faded: so a move may also take twice what a picture of the view it leaves costs at rest. A shader built
+  // mid-move costs far more, and the link count above catches it anyway.
+  const limits = costs.map((c) => Math.max(3 * median, 100, 2 * c));
+  const over = moves.map((m, i) => m / limits[i]!), worst = over.indexOf(Math.max(...over));
+  info.annotations.push({ type: 'frames', description: `median ${median.toFixed(0)} ms, worst ${moves[worst]!.toFixed(0)} ms of ${limits[worst]!.toFixed(0)} allowed (${where[worst]}), ${moves.length} frames` });
   // Frame pacing can only be judged on a renderer that draws a move in enough frames: CI's software GL on a big screen
   // takes 0.3 to 1 s a frame (under 20 frames in all), where the link count above is the whole check.
   if (median > 100) {
@@ -151,10 +171,7 @@ test('no shader is built mid-tour, and no frame of a move stalls', async ({ page
     return;
   }
   expect(moves.length).toBeGreaterThan(20);
-  // Three times the median, and never less than 100 ms: on software GL a lit room's frames run up to about 2.1 times
-  // the median (more is drawn), and in WebKit the median is the 17 ms of the screen, where one late frame is 67 ms.
-  // A shader built mid-move costs far more, and the link count above catches it anyway.
-  expect(sorted.at(-1)!, `the worst frame, at ${where[worst]}`).toBeLessThanOrEqual(Math.max(3 * median, 100));
+  expect(moves[worst]!, `the worst frame, at ${where[worst]}`).toBeLessThanOrEqual(limits[worst]!);
   await page.evaluate(() => window.__lumen!.house!.tour.end());
 });
 

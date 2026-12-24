@@ -20,7 +20,7 @@ Try it without signing in: `npm run dev`, then open http://localhost:5173/?demo=
 | People | The owner adds people; each gets their own home | [docs/PEOPLE.md](docs/PEOPLE.md) |
 | Sign-up | Anyone can sign up; the price is the owner's emails | [docs/SIGNUP.md](docs/SIGNUP.md) |
 | Getting started | A new person sets everything up alone, step by step | [docs/GETTING-STARTED.md](docs/GETTING-STARTED.md) |
-| Home tour | Press **Tour** on Home: the plan in blueprint blue, the walls rise, then one room at a time with its real light and sizes; the app wears the same navy and grid | [docs/TOUR.md](docs/TOUR.md) |
+| Home tour | Press **Tour** on Home: the plan in blueprint blue, the walls rise, then one room at a time with its real light and sizes | [docs/TOUR.md](docs/TOUR.md) |
 
 ## Develop
 
@@ -34,6 +34,10 @@ cd api && uv run pytest     # API tests
 ```
 
 Every pull request runs the **Check** workflow (web unit and browser tests, API, scripts, Terraform). Pushes to `main` deploy through **Deploy**, which runs the same Check first and deploys only if it passes, through GitHub OIDC; no AWS keys are stored in GitHub. Sign-in is Lumen's own screen against Cognito (no hosted login page). Owner setup, the `awslab` MFA profile and connecting the bridge: [docs/DEPLOY.md](docs/DEPLOY.md).
+
+## Credits
+
+The surfaces, skies, furniture, maps and code Lumen is made with, and who made them: [CREDITS.md](CREDITS.md). The app shows the same list in Settings, Credits.
 
 ## Status
 

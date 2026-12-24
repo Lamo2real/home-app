@@ -12,11 +12,15 @@ import {
   gridSegments, GRID_REACH, isBlueprint, maskAt, PLAN_FURNITURE, PLATE_COLOR, plateAlpha, ringProfile, setBlueprintMask,
   setBlueprintMaskStrength, setBlueprintStrength, setFurnitureStrength, SOFT_EDGE_OPACITY,
 } from '../src/engine/blueprint';
+import { resetModelsForTests, setModelForTests, type PieceId } from '../src/engine/furniture/models';
+import { PIECE_FILES } from '../src/engine/materials/files';
+import { queue, resetRoomsForTests, roomsLoading } from '../src/engine/materials/library';
 import { roomWalls, tourRooms } from '../src/lib/tour';
 import { PLAN_WALL, TOUR_MS, type TourEvent, type TourShot } from '../src/lib/tour-shots';
 import { DEMO_BUILDING } from '../src/providers/demo';
+import { unzipped } from './files';
 
-type Render = { scene: THREE.Scene; camera: THREE.PerspectiveCamera };
+type Render = { scene: THREE.Scene; camera: THREE.PerspectiveCamera; points: number };
 const renders: Render[] = [];
 const compiles: THREE.Object3D[] = [];
 
@@ -34,17 +38,16 @@ vi.mock('three', async (importOriginal) => {
     setClearColor() {}
     setSize() {}
     dispose() {}
-    compile(scene: THREE.Object3D) { compiles.push(scene); }
+    compile() { return new Set<THREE.Material>(); }
     private scissorTest = false;
     getScissorTest() { return this.scissorTest; }
     setScissorTest(on: boolean) { this.scissorTest = on; }
     getScissor(v: THREE.Vector4) { return v; }
     setScissor() {}
-    compileAsync() { return Promise.resolve(); }
     render(scene: THREE.Scene, camera: THREE.PerspectiveCamera) {
       // compileTour draws each tour look into one pixel: counted apart from real frames.
       if (this.scissorTest) { compiles.push(scene); return; }
-      renders.push({ scene, camera });
+      renders.push({ scene, camera, points: this.pr });
       this.shadowMap.needsUpdate = false;
     }
   }
@@ -573,6 +576,22 @@ describe('house.tour (CONTRACT v1.18)', () => {
     h.dispose();
   });
 
+  it('keeps its own reach: which of the rug and the lamps\' pools of light shows hangs on the depth\'s last digit', async () => {
+    const { h } = await house({ ...layout, building: DEMO_BUILDING }, 'home');
+    const far = () => (renders.at(-1)!.camera as THREE.PerspectiveCamera).far;
+    const home = far();
+    h.tour.start(INSETS);
+    run(h, { kind: 'plan' });
+    expect(far()).toBeLessThan(home);
+    expect(far()).toBeLessThanOrEqual(700);
+    h.tour.end();
+    settle();
+    h.setTimeOfDay('sunset');
+    settle();
+    expect(far()).toBe(home);
+    h.dispose();
+  });
+
   it('draws nothing once a shot is still', async () => {
     const { h } = await house();
     h.tour.start(INSETS);
@@ -662,13 +681,15 @@ describe('the tour look (docs/TOUR.md "The real room", "01 … R, one room")', (
 
   it('a sky change while a step is read draws nothing; the newest one lands when the tour ends', async () => {
     const { h } = await house();
-    const night = hemi().intensity;
+    const sun = () => scene().children.find((o): o is THREE.DirectionalLight => (o as THREE.DirectionalLight).isDirectionalLight && o.castShadow)!;
+    const night = sun().intensity;
     h.setTimeOfDay('afternoon');
     settle();
-    const day = hemi().intensity;
-    expect(day).not.toBeCloseTo(night);
+    const day = sun().intensity;
+    expect(day).toBeGreaterThan(night + 1);
     h.setTimeOfDay('night');
     settle();
+    expect(sun().intensity).toBeCloseTo(night);
     h.tour.start(INSETS);
     run(h, { kind: 'room', roomId: 'kitchen' }, { instant: true });
     settle();
@@ -681,7 +702,29 @@ describe('the tour look (docs/TOUR.md "The real room", "01 … R, one room")', (
     expect(h.skyMode).toBe('preset');
     h.tour.end();
     settle();
-    expect(hemi().intensity).toBeCloseTo(day);
+    expect(sun().intensity).toBeCloseTo(day);
+    expect(h.light.aside).toBe(false);
+    h.dispose();
+  });
+
+  it('has every point and the full shadow map on a slow device too, as it always had; Home takes its step back after it', async () => {
+    vi.stubGlobal('devicePixelRatio', 2);
+    const { h } = await house();
+    const sun = scene().children.find((o): o is THREE.DirectionalLight => (o as THREE.DirectionalLight).isDirectionalLight && o.castShadow)!;
+    const now = () => [renders.at(-1)!.points, sun.shadow.mapSize.x];
+    const full = now();
+    h.paceForTests(3);
+    settle();
+    const slow = now();
+    expect(slow[0]).toBeLessThan(full[0]!);
+    expect(slow[1]).toBeLessThan(full[1]!);
+    h.tour.start(INSETS);
+    run(h, { kind: 'rise' }, { instant: true });
+    settle();
+    expect(now()).toEqual(full);
+    h.tour.end();
+    settle();
+    expect(now()).toEqual(slow);
     h.dispose();
   });
 
@@ -785,20 +828,69 @@ describe('the tour look (docs/TOUR.md "The real room", "01 … R, one room")', (
     h.tour.end();
     h.dispose();
   });
+
+  it('furniture whose model comes in during a flight is built at its end, not on the way (docs/MATERIALS.md "Loading")', async () => {
+    const { h } = await house();
+    const piece = (kind: string) => scene().getObjectByName(`furniture:${layout.furniture.find((f) => f.kind === kind)!.id}`)!;
+    /** A model is here, and the engine is told as it is when its files have come. */
+    const comes = async (id: PieceId) => {
+      await vi.waitFor(() => expect(roomsLoading()).toBe(false)); // the files it asked for after its first frame (there are none here)
+      setModelForTests(id, unzipped(`furniture/${PIECE_FILES[id].file}`));
+      queue(async () => true);
+      await vi.waitFor(() => expect(roomsLoading()).toBe(false));
+      await new Promise((r) => setTimeout(r, 0));
+    };
+    await new Promise((r) => setTimeout(r, 20)); // it asks for its files after its first frame
+    h.tour.start(INSETS);
+    run(h, { kind: 'plan' }, { instant: true });
+    const sofa = piece('sofa'), bed = piece('bed'), fridge = piece('fridge');
+    h.tour.show({ kind: 'rise' });
+    advance(TOUR_MS.rise / 2);
+    await comes('sofa');
+    frame();
+    expect(piece('sofa')).toBe(sofa);
+    settle();
+    expect(piece('sofa')).not.toBe(sofa);
+    expect(allBlueprint(piece('sofa'))).toBe(true); // it takes the look of the view at once
+    expect(piece('bed')).toBe(bed);
+    // The tour is left in the middle of a flight: what waited is built then.
+    h.tour.show({ kind: 'room', roomId: 'living' });
+    advance(200);
+    await comes('bed');
+    expect(piece('bed')).toBe(bed);
+    h.tour.end();
+    settle();
+    expect(piece('bed')).not.toBe(bed);
+    // With no tour on there is nothing to wait for.
+    await comes('fridge');
+    settle();
+    expect(piece('fridge')).not.toBe(fridge);
+    h.dispose();
+    resetModelsForTests();
+    resetRoomsForTests();
+  });
 });
 
 describe('the ground grid on Home (docs/TOUR.md "The grid backdrop", CONTRACT v1.18)', () => {
   const grid = () => scene().getObjectByName('ground-grid')!;
 
-  it('shows under the home by default, hides while walking and comes back after', async () => {
+  it('belongs to the blueprint look: never on Home or while walking, always on the tour, and gone again after it', async () => {
     const { h } = await house(layout, 'home');
-    expect(grid().visible).toBe(true);
+    expect(grid().visible).toBe(false);
+    expect(h.groundGrid.shown).toBe(false);
     expect(h.walk('living')).toBe(true);
     settle();
     expect(grid().visible).toBe(false);
     h.leaveWalk();
     settle();
+    expect(grid().visible).toBe(false);
+    h.tour.start(INSETS);
+    run(h, { kind: 'plan' }, { instant: true });
     expect(grid().visible).toBe(true);
+    expect(h.groundGrid).toMatchObject({ shown: true, opacity: 1 });
+    h.tour.end();
+    settle();
+    expect(grid().visible).toBe(false);
     h.dispose();
   });
 
@@ -814,16 +906,18 @@ describe('the ground grid on Home (docs/TOUR.md "The grid backdrop", CONTRACT v1
     h.dispose();
   });
 
-  it('the building view: the home grid fades out, the building has its navy plate and its own grid', async () => {
+  it('the building view: the home grid fades out, and the building stands on plain lit ground, not on a grid', async () => {
     const { h } = await house({ ...layout, building: DEMO_BUILDING }, 'building');
     expect(grid().visible).toBe(false);
     const b = scene().getObjectByName('building')!;
     const plate = b.getObjectByName('ground') as THREE.Mesh;
-    const mat = plate.material as THREE.MeshBasicMaterial;
-    expect(mat.isMeshBasicMaterial).toBe(true);
+    const mat = plate.material as THREE.MeshStandardMaterial;
+    expect(mat.isMeshStandardMaterial).toBe(true);
+    expect(plate.receiveShadow).toBe(true);
     expect(mat.depthWrite).toBe(false);
     expect(plate.renderOrder).toBeLessThan(0);
-    expect(b.getObjectByName('building-grid')).toBeTruthy();
+    // The blueprint look is the tour's alone (docs/TOUR.md).
+    expect(b.getObjectByName('building-grid')).toBeUndefined();
     h.dispose();
   });
 });

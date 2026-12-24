@@ -68,15 +68,25 @@ async function liveDrawn(page: Page) {
   await settled(page);
 }
 
+/** A bare piece of the demo home's bedroom floor, metres on the plan: between the door and the bed. */
+const BEDROOM_FLOOR = [-2.45, 1.25] as const;
+
 /**
- * Mean brightness (0..255) of a small patch of the 3D view next to a room's tag, from a screenshot
- * (the WebGL canvas cannot be read back). Hotspots and tags are hidden so only the model is measured.
+ * Mean brightness (0..255) of a small patch of the floor at a spot on the plan, from a screenshot (the WebGL canvas
+ * cannot be read back). The engine's own camera says where the spot is on the screen, so it is the same piece of floor
+ * on every screen, wherever the names stand. Lamp buttons and names are hidden so only the model is measured.
  */
-async function floorBrightness(page: Page, room: string): Promise<number> {
-  const tag = page.locator('.room-tag', { hasText: room });
-  const b = (await tag.boundingBox())!;
+async function floorBrightness(page: Page, [px, pz]: readonly [number, number]): Promise<number> {
+  const at = await page.evaluate(([x, z]) => {
+    const s = window.__lumen!.house!.ui.sight()!, host = document.querySelector('.canvas-host')!.getBoundingClientRect();
+    // eye + t (d + u dx + v dy) is the spot: three sums with three unknowns.
+    const cross = (a: number[], b: number[]) => [a[1]! * b[2]! - a[2]! * b[1]!, a[2]! * b[0]! - a[0]! * b[2]!, a[0]! * b[1]! - a[1]! * b[0]!];
+    const dot = (a: number[], b: number[]) => a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!;
+    const to = [x! - s.eye[0]!, -s.eye[1]!, z! - s.eye[2]!];
+    return { x: host.x - dot(s.d, cross(to, s.dy)) / dot(s.dx, cross(to, s.dy)), y: host.y - dot(s.d, cross(to, s.dx)) / dot(s.dy, cross(to, s.dx)) };
+  }, [px, pz]);
   await page.addStyleTag({ content: '.room-tag, .hotspot { visibility: hidden !important; }' });
-  const png = await page.screenshot({ clip: { x: b.x + b.width / 2 - 20, y: b.y + b.height + 14, width: 40, height: 40 }, animations: 'disabled' });
+  const png = await page.screenshot({ clip: { x: at.x - 8, y: at.y - 8, width: 16, height: 16 }, animations: 'disabled' });
   await page.evaluate(() => document.querySelectorAll('style').forEach((el) => { if (el.textContent?.includes('.room-tag, .hotspot')) el.remove(); }));
   return page.evaluate(async (b64) => {
     const img = await createImageBitmap(await (await fetch(`data:image/png;base64,${b64}`)).blob());
@@ -112,16 +122,15 @@ for (const scene of [
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     expect(overflow).toBeLessThanOrEqual(0);
     await shot(page, `${SHOTS}/live-${info.project.name}-${scene.name}.png`);
-    // (The phone shows no room tags to measure next to.)
     if (scene.name === 'midday-clear' && !isPhone(info)) {
       // The walls and roof block the sun: the bedroom (windows north and east, sun in the south)
       // stays in shade, clearly darker than under the fixed Afternoon mood, which has no roof and
       // sun on every floor. Without the shadow stand-ins Live lit it like Afternoon (ratio ~1).
-      const shaded = await floorBrightness(page, 'Bedroom');
+      const shaded = await floorBrightness(page, BEDROOM_FLOOR);
       await choose(page, 'Afternoon');
       await expect.poll(() => page.evaluate(() => window.__lumen?.house?.skyMode)).toBe('preset');
       await settled(page);
-      const open = await floorBrightness(page, 'Bedroom');
+      const open = await floorBrightness(page, BEDROOM_FLOOR);
       expect(shaded, `bedroom floor: live ${shaded.toFixed(1)} vs afternoon ${open.toFixed(1)}`).toBeLessThan(open * 0.9);
       await choose(page, 'Now');
       await liveDrawn(page);
@@ -221,9 +230,9 @@ test('Settings: the location from this device, only when asked for', async ({ pa
   await section.getByText('Or type the two numbers').click();
   await expect(section.getByLabel('Latitude')).toHaveValue('59.3293');
   await expect(section.getByLabel('Longitude')).toHaveValue('18.0686');
-  // The two number fields are as round as the Save location button beside them (R3, --radius-m: 8 px in the blueprint look).
+  // The two number fields are as round as the Save location button beside them (--r2, docs/LOOK.md "Sizes").
   for (const el of [section.getByLabel('Latitude'), section.getByLabel('Longitude'), section.getByRole('button', { name: 'Save location' })]) {
-    expect(await el.evaluate((e) => getComputedStyle(e).borderTopLeftRadius)).toBe('8px');
+    expect(await el.evaluate((e) => getComputedStyle(e).borderTopLeftRadius)).toBe('10px');
   }
   await expect(section).toContainText('59.3293, 18.0686');
   await expect(section.getByRole('status')).toContainText('Found you');

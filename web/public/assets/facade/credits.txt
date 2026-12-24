@@ -1,0 +1,12 @@
+The pictures in this folder: walls and roofs of the houses (docs/BUILDING.md "Materials").
+All are CC0 (free to use without conditions), changed for Lumen: made grey, evened out, packed as tone and relief.
+
+plaster  "White Stucco", Amal Kumar, polyhaven.com
+render   "Plastered Wall", Amal Kumar, polyhaven.com
+ashlar   "Stone Tile Wall", Charlotte Baglioni, polyhaven.com
+rustic   "Stone Wall 05", Charlotte Baglioni, polyhaven.com
+felt     "Tarred Gravel", Dimitrios Savva, polyhaven.com
+granite  "Granite 002 B", ambientcg.com
+tiles    "Roofing Tiles 006", ambientcg.com
+seam     "Metal 038" (its grain; the seams are Lumen's own), ambientcg.com
+brick, blocks   made by code for Lumen
