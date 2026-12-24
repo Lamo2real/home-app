@@ -92,7 +92,7 @@ export const M = {
 /** The walls' paint: towards the rooms, and towards the street. */
 export const WALL_COLOR = { inside: '#ebe4da', outside: '#c2b8a9' };
 /** A cut wall's top (build.ts `capOf`): its plaster, its bricks and the mortar between them. On the corners these are 2 more, which says it is a cut. */
-export const CUT = { plaster: '#e2d8ca', brick: '#b58f78', mortar: '#cfc1af', sill: '#ddd3c5', frame: '#f3f0ea', pane: '#93a3a6' };
+export const CUT = { plaster: '#e2d8ca', brick: '#b58f78', mortar: '#cfc1af', sill: '#dccbb0', frame: '#f8f6f1', line: '#8f897f', pane: '#a9c3c8' };
 /** What a cut wall's top gives of itself at night (light/surfaces.ts): in step with the eye, 0 by day. */
 export const capNight = { value: 0 };
 /** What makes that a warm grey for the eye as it is now (light/home-light.ts). */

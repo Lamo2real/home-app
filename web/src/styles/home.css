@@ -53,34 +53,41 @@
 .tod-row:focus-visible { outline-offset: -3px; }
 .tod-row[aria-selected='true']:focus-visible { outline-color: var(--on-enamel); }
 
-/* ---------- a lamp on the home: the lamp itself, with a thin ring round it ---------- */
-/* Lines, end dots and rims over the 3D home are light with a thin dark edge, by day and after dark. */
-.stage { --lead-ink: #f7f4ee; --lead-edge: rgba(28, 23, 18, 0.62); }
+/* ---------- a lamp on the home: one family of marks (docs/LOOK.md "Lamps") ---------- */
+/* Lines, end dots and marks over the 3D home are light with a thin dark edge, by day and after dark. */
+.stage { --lead-ink: #f7f4ee; --lead-edge: rgba(28, 23, 18, 0.72); }
 .hotspot {
   position: absolute; left: 0; top: 0; width: var(--tap); height: var(--tap); margin: calc(var(--tap) / -2) 0 0 calc(var(--tap) / -2);
   display: grid; place-items: center; border-radius: 50%; pointer-events: auto; touch-action: manipulation;
 }
-/* --ox, --oy: from the middle of the button to its lamp. */
-.hotspot > :is(.opal, .hotspot-bloom) { translate: var(--ox, 0px) var(--oy, 0px); }
-.hotspot .opal { transition: scale var(--t-press) ease-out; }
-/* On: hollow, so the lamp and its light are what you see; the ring has the light's own colour. */
-.stage .hotspot .opal[data-on='true'] {
-  width: 26px; height: 26px; background: radial-gradient(circle, color-mix(in srgb, var(--g-halo) 42%, transparent), color-mix(in srgb, var(--g-halo) 14%, transparent) 70%);
-  box-shadow: var(--mark), inset 0 0 0 1px rgba(28, 23, 18, 0.3), 0 0 0 2px var(--g-body), 0 0 0 3px var(--lead-edge), 0 0 12px 4px color-mix(in srgb, var(--g-halo) 55%, transparent);
-}
-/* Off: a small porcelain plate with a bulb on it, so it says "a lamp" and not "a screw". */
+/* --ox, --oy: from the middle of the button to its mark. --up: on a lamp that is on the bulb stands over it, not on it. */
+.hotspot > .hotspot-bloom { translate: var(--ox, 0px) var(--oy, 0px); }
+.hotspot .opal { translate: var(--ox, 0px) calc(var(--oy, 0px) - var(--up, 0px)); transition: scale var(--t-press) ease-out, width var(--t-press) ease-out, height var(--t-press) ease-out; }
 .hotspot .opal svg { display: none; }
-.stage .hotspot .opal[data-on='false'], .stage .hotspot[data-lifted]:not([aria-pressed='true'], [data-edit='true']) .opal[data-on='true'] { display: grid; place-items: center; width: 22px; height: 22px; }
-.stage .hotspot .opal[data-on='false'] { background: var(--mat-plate); color: var(--ink-2); box-shadow: var(--mark), 0 0 0 1px var(--lead-edge), 0 2px 4px rgba(20, 16, 12, 0.32); }
-.stage .hotspot:not([aria-pressed='true'], [data-edit='true']) .opal[data-on='false'] svg { display: block; }
-/* On, but behind a wall or gone with a cut one: there is no lamp to see in the ring, so the plate itself is lit. */
-.stage .hotspot[data-lifted]:not([aria-pressed='true'], [data-edit='true']) .opal[data-on='true'] { background: var(--g-core); color: #4a3410; }
-.stage .hotspot[data-lifted]:not([aria-pressed='true'], [data-edit='true']) .opal[data-on='true'] svg { display: block; }
-/* Too far away to press one by one: only a mark on each lamp, so a white disc says that it is a lamp. */
+/* Off: a small quiet dot just over the lamp. */
+.stage .hotspot .opal[data-on='false'] { width: 8px; height: 8px; background: var(--lead-ink); box-shadow: var(--mark), 0 0 0 1.5px var(--lead-edge); }
+/* On: the lamp shines by itself; round it only a breath of its own light, no line. */
+.stage .hotspot .opal[data-on='true'] { width: 30px; height: 30px; box-shadow: var(--mark); background: radial-gradient(circle closest-side, color-mix(in srgb, var(--g-core) 50%, transparent), color-mix(in srgb, var(--g-halo) 26%, transparent) 45%, transparent); }
+/* On, but behind a wall or gone with a cut one: the same dot, lit. */
+.stage .hotspot[data-lifted] .opal[data-on='true'] { width: 10px; height: 10px; background: radial-gradient(circle, var(--g-core) 20%, var(--g-body) 75%); box-shadow: var(--mark), 0 0 0 1.5px var(--lead-edge), 0 0 10px 5px color-mix(in srgb, var(--g-halo) 70%, transparent); }
+/* From far away on a small screen: only a mark, nothing to press. */
 .stage[data-grouped] .hotspot[data-mark] .opal { visibility: visible; pointer-events: none; transition: none; }
-.stage[data-grouped] .hotspot[data-mark] .opal[data-on='true'] { width: 14px; height: 14px; box-shadow: 0 0 0 1.5px var(--g-body), 0 0 0 2.25px var(--lead-edge), 0 0 8px 3px color-mix(in srgb, var(--g-halo) 55%, transparent); }
-.stage[data-grouped] .hotspot[data-mark] .opal[data-on='false'] { width: 15px; height: 15px; }
-.stage[data-grouped] .hotspot[data-mark] .opal svg { width: 10px; height: 10px; }
+.stage[data-grouped] .hotspot[data-mark] .opal[data-on='false'] { width: 5px; height: 5px; box-shadow: 0 0 0 1px var(--lead-edge); }
+.stage[data-grouped] .hotspot[data-mark] .opal[data-on='true'] { width: 24px; height: 24px; }
+/* The pointer is near, the keyboard is on it, its room is chosen, or it has something to say: the mark grows into a bulb. */
+.stage .hotspot:is(:focus-visible, [data-state='failed'], [data-state='pending']):not([aria-pressed='true'], [data-edit='true']) .opal,
+.stage[data-focus='true'] .hotspot:not([data-dim='true'], [aria-pressed='true'], [data-edit='true']) .opal,
+.stage[data-grouped][data-panel] .hotspot:not([data-mark], [aria-pressed='true'], [data-edit='true']) .opal { display: grid; place-items: center; width: 22px; height: 22px; background: var(--bulb, var(--lead-ink)); color: #3a2f22; box-shadow: var(--mark), 0 0 0 1px var(--lead-edge), var(--bulb-glow, 0 2px 4px rgba(20, 16, 12, 0.32)); }
+.stage .hotspot:is(:focus-visible, [data-state='failed'], [data-state='pending']):not([aria-pressed='true'], [data-edit='true']) .opal svg,
+.stage[data-focus='true'] .hotspot:not([data-dim='true'], [aria-pressed='true'], [data-edit='true']) .opal svg,
+.stage[data-grouped][data-panel] .hotspot:not([data-mark], [aria-pressed='true'], [data-edit='true']) .opal svg { display: block; }
+@media (hover: hover) {
+  .stage .hotspot:hover:not([aria-pressed='true'], [data-edit='true']) .opal { display: grid; place-items: center; width: 22px; height: 22px; background: var(--bulb, var(--lead-ink)); color: #3a2f22; box-shadow: var(--mark), 0 0 0 1px var(--lead-edge), var(--bulb-glow, 0 2px 4px rgba(20, 16, 12, 0.32)); }
+  .stage .hotspot:hover:not([aria-pressed='true'], [data-edit='true']) .opal svg { display: block; }
+}
+.stage .hotspot[data-on='true'] { --bulb: var(--g-core); --bulb-glow: 0 0 10px 3px color-mix(in srgb, var(--g-halo) 55%, transparent); }
+.stage .hotspot[data-on='true']:not([data-lifted], [aria-pressed='true'], [data-edit='true']):is(:hover, :focus-visible), .stage[data-focus='true'] .hotspot[data-on='true']:not([data-lifted], [data-dim='true'], [aria-pressed='true'], [data-edit='true']),
+.stage[data-grouped][data-panel] .hotspot[data-on='true']:not([data-mark], [data-lifted], [aria-pressed='true'], [data-edit='true']) { --up: 21px; }
 .hotspot[data-dim='true'] .opal { opacity: 0.5; }
 .hotspot:active .opal { scale: 0.9; }
 @media (hover: hover) { .hotspot:hover:not(:active) .opal { scale: 1.12; } }
@@ -109,8 +116,8 @@
 .room-tag[data-settle] { transition: transform var(--t-state) var(--ease-out); }
 .room-tag[data-hidden='true'] { display: none; }
 .room-tag-pill {
-  display: inline-block; max-width: 180px; padding: 5px 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  border-radius: 8px; background: var(--mat-plate); color: var(--ink); box-shadow: var(--edge), var(--h2); font-size: 0.875rem; font-weight: 600; line-height: 1.3;
+  display: inline-block; max-width: 180px; padding: 3px 9px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  border-radius: 7px; background: var(--mat-plate); color: var(--ink); box-shadow: var(--edge), var(--h2); font-size: var(--fs-s); font-weight: 600; line-height: 1.3;
 }
 /* Far away on a small screen the name stands for the room's lamps: a small light on it says some are on. */
 .tag-lit { display: none; width: 9px; height: 9px; margin-right: 6px; border-radius: 50%; background: radial-gradient(circle, #fff1d8 25%, #f5b65e); box-shadow: 0 0 0 1px var(--rim), 0 0 5px 1px rgba(245, 170, 70, 0.6); }
@@ -128,8 +135,6 @@
 .building-home:hover .room-tag-pill { background: var(--mat-enamel); }
 .building-home:disabled { opacity: 1; pointer-events: none; }
 /* A phone: names step aside while a panel is open. */
-/* A small screen shows a small home: smaller rings, so two lamps side by side stay two. */
-@media (max-width: 767px) { .stage .hotspot:not([aria-pressed='true'], [data-edit='true'], [data-lifted]) .opal[data-on='true'] { width: 20px; height: 20px; } }
 @media (max-width: 767px) { .stage[data-panel] .room-tag { display: none; } .room-tag-pill { max-width: 128px; padding: 2px 6px; border-radius: 6px; font-size: var(--fs-s); } .tag-lit { width: 8px; height: 8px; margin-right: 5px; } }
 
 /* ---------- the shelf of scenes ---------- */

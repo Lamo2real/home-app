@@ -236,10 +236,11 @@ export class HomeCut {
       wall.add(m); out.push(m);
     };
     for (const [p, q] of solidAt(w, y, x0, x1)) add(capOf(p, q, y, t, wall.userData.exterior as boolean, index));
-    // A window that is cut: its frame and its pane, between the plaster of the reveal.
+    // A window that is cut: its frame and its pane, before the stone of the reveal. (The wall's own +z is the street's side or the room's.)
+    const { nx, nz } = wall.userData as { nx: number; nz: number }, street = nz * (w.b[0] - w.a[0]) - nx * (w.b[1] - w.a[1]) > 0 ? 1 : -1;
     for (const o of w.openings ?? []) {
       const p = Math.max(x0, o.at - o.width / 2), q = Math.min(x1, o.at + o.width / 2);
-      if (o.kind === 'window' && q - p > 0.05 && y > (o.sill ?? 0.45) && y < (o.head ?? 2.15)) add(sashOf(p, q, y, t));
+      if (o.kind === 'window' && q - p > 0.05 && y > (o.sill ?? 0.45) && y < (o.head ?? 2.15)) add(sashOf(p, q, y, t, street));
     }
     // The ends of what still stands on both sides of the gap.
     if (gap !== 'all') for (const [x, way] of [[gap[0], 1], [gap[1], -1]] as const) {

@@ -203,9 +203,11 @@ const TURNS = 4;
 
 /** Covering furniture counts as this many px away from the middle of the room. */
 const COVER = 90;
+/** Lying on the mark of a lamp counts as this many. */
+const TOUCH = 120;
 /** What a kitchen and a bathroom are known by. In a small picture a name that would cover much of it stands beside the home instead. */
 const FITTED = new Set(['counter', 'island', 'fridge', 'sink', 'toilet', 'bathtub', 'shower', 'washing_machine']);
-const MOST = 0.2;
+const MOST = 0.7;
 
 /**
  * Where each room's name stands: wholly on its own room, clear of lamps, as near the middle of the floor you can see as it
@@ -221,6 +223,8 @@ export function standNames(
   const clear = (r: Box, hard = false) => r.l >= box.l && r.r <= box.r && r.t >= box.t && r.b <= box.b
     && [...blocks, ...taken].every((k) => r.l >= k.r || r.r <= k.l || r.t >= k.b || r.b <= k.t)
     && lamps.every((p) => (hard && p.soft) || Math.hypot(Math.max(r.l, Math.min(p.x, r.r)) - p.x, Math.max(r.t, Math.min(p.y, r.b)) - p.y) >= p.r);
+  /** How far a plate reaches over the marks it should keep off, each 0 .. 1. */
+  const touches = (r: Box) => lamps.reduce((sum, p) => sum + (p.soft ? Math.max(0, 1 - Math.hypot(Math.max(r.l, Math.min(p.x, r.r)) - p.x, Math.max(r.t, Math.min(p.y, r.b)) - p.y) / p.r) : 0), 0);
   const rect = (x: number, y: number, n: Name, pad = 0): Box => ({ l: x - n.w / 2 - pad, r: x + n.w / 2 + pad, t: y - n.h / 2 - pad, b: y + n.h / 2 + pad });
   const outside: Name[] = [];
   // How many busy spots up to here, as for the rooms below: of any furniture, and of what is fitted.
@@ -262,7 +266,7 @@ export function standNames(
         if (at[j * cols + i] !== id) continue;
         const x = l + (i + 0.5) * CELL, y = t + (j + 0.5) * CELL, d = Math.hypot(x - mid.x, y - mid.y);
         if (d >= far || !good(x, y)) continue;
-        const cost = d + COVER * (over(rect(x, y, n)) + (fitted ? over(rect(x, y, n), fitted) : 0));
+        const cost = d + COVER * (over(rect(x, y, n)) + (fitted ? over(rect(x, y, n), fitted) : 0)) + (h ? TOUCH * touches(rect(x, y, n)) : 0);
         if (cost < far) { far = cost; best = { x, y }; }
       }
     }

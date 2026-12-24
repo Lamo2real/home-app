@@ -220,13 +220,24 @@ export function capOf(x0: number, x1: number, y: number, t: number, exterior: bo
   return s.made();
 }
 
-/** The same through a window: the reveal's plaster, the frame, and the pane in it. */
-export function sashOf(x0: number, x1: number, y: number, t: number): THREE.BufferGeometry {
-  const s = new Section(), top = y + 0.01, half = t / 2, F = 0.045;
-  s.flat(x0, x1, -half, half, top, CUT.sill);
-  s.flat(x0, x1, -0.04, 0.04, top + 0.001, CUT.frame);
-  const lights = Math.max(1, Math.round((x1 - x0 - 0.1) / 0.75)), each = (x1 - x0) / lights;
-  for (let i = 0; i < lights; i++) s.flat(x0 + each * i + F, x0 + each * (i + 1) - F, -0.011, 0.011, top + 0.002, CUT.pane);
+/**
+ * The same through a window: the posts of its frame and the sashes in them, white, and the pane as one line of glass between.
+ * Towards the street (`street`: that side of the wall) the stone of the reveal; towards the room it is open, down to the window board.
+ */
+export function sashOf(x0: number, x1: number, y: number, t: number, street: 1 | -1 = 1): THREE.BufferGeometry {
+  const s = new Section(), top = y + 0.01, half = t / 2, F = 0.05, S = 0.042;
+  const across = (a: number, b: number, z0: number, z1: number, up: number, colour: string, by = 1) => s.flat(a, b, Math.min(z0 * street, z1 * street), Math.max(z0 * street, z1 * street), up, colour, by);
+  across(x0, x1, 0.03, half, top, CUT.sill, 1.12);
+  const lights = Math.max(1, Math.round((x1 - x0 - 0.1) / 0.75)), each = (x1 - x0 - F * 2) / lights;
+  // The shadow the frame stands in, so it reads as a thing of its own on the pale stone.
+  across(x0, x1, -0.034, 0.034, top + 0.0005, CUT.line);
+  for (let i = 0; i < lights; i++) across(x0 + F + each * i, x0 + F + each * (i + 1), -0.014, 0.014, top + 0.001, CUT.pane, 1.15);
+  for (let i = 0; i <= lights; i++) {
+    const x = i === 0 ? x0 : i === lights ? x1 - F : x0 + F + each * i - F / 2;
+    across(x, x + F, -0.05, 0.05, top + 0.003, CUT.frame, 1.3);
+    if (i) across(x - S, x, -0.034, 0.034, top + 0.002, CUT.frame, 1.12);
+    if (i < lights) across(x + F, x + F + S, -0.034, 0.034, top + 0.002, CUT.frame, 1.12);
+  }
   return s.made();
 }
 
