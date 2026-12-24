@@ -116,7 +116,7 @@ export const MOODS: Record<TimeOfDay, Mood> = {
   },
   night: {
     // The moon is a light of its own, cool and weak, with shadows: it is what gives roofs, walls and roads their shape.
-    sky: 'night', sun: linear('#c3cfe6'), sunE: 0.2, skyE: 0.036, tint: [0.92, 0.99, 1.11], sat: 0.22,
+    sky: 'night', sun: linear('#c3cfe6'), sunE: 0.17, skyE: 0.036, tint: [0.92, 0.99, 1.11], sat: 0.22,
     out: { exposure: 6.6, wb: balance([1, 0.62, 0.34], 0.14) },
     home: { exposure: 1.35, lamp: 1, wb: NONE, adapt: 0.85, sky: 3 },
     walk: { exposure: 2, lamp: 1, wb: NONE, adapt: 0.86, view: 0.36 },
@@ -131,7 +131,7 @@ const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
 /** Between two strengths of light, as the eye counts them: in equal steps of times, not of plus. */
 const geo = (a: number, b: number, k: number) => (a > 1e-4 && b > 1e-4 ? a * Math.pow(b / a, k) : lerp(a, b, k));
 const geo3 = (a: Rgb, b: Rgb, k: number): Rgb => [geo(a[0], b[0], k), geo(a[1], b[1], k), geo(a[2], b[2], k)];
-const mix3 = (a: Rgb, b: Rgb, k: number): Rgb => [lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], b[2], k)];
+export const mix3 = (a: Rgb, b: Rgb, k: number): Rgb => [lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], b[2], k)];
 
 /** One mood `k` of the way to another. The sky's picture is the nearer one's: a picture does not mix, the light does. */
 export function mixMood(a: Mood, b: Mood, k: number): Mood {

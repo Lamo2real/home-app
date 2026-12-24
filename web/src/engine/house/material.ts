@@ -144,7 +144,7 @@ vec3 hsStreet(vec3 p, vec3 n) {
 }
 // What the sky over a town leaves on a roof (n: its face): most of it on what faces up, so a roof keeps its own colour, its seams and its
 // shape in the dark. The moon itself is a real light with shadows; where there is none (Live does not know its place) the side toward it is a little paler.
-vec3 hsMoonlit(vec3 n) { return hsMoon * mix(vec3(0.92, 1.0, 1.12), vec3(0.9, 1.0, 1.18), hsOut) * (0.05 + 0.03 * (1.0 - abs(n.y)) + 0.1 * max(n.y, 0.0) + 0.1 * hsNoMoon * max(dot(n, hsBounceSun), 0.0)); }
+vec3 hsMoonlit(vec3 n) { return hsMoon * mix(vec3(0.92, 1.0, 1.12), vec3(0.9, 1.0, 1.18), hsOut) * (0.05 + 0.015 * (1.0 - abs(n.y)) + 0.1 * max(n.y, 0.0) + 0.1 * hsNoMoon * max(dot(n, hsBounceSun), 0.0)); }
 vec3 hsGrey(vec3 e, float k) { return mix(e, vec3(dot(e, vec3(0.2126, 0.7152, 0.0722))) * mix(vec3(1.0, 1.0, 1.02), vec3(0.95, 1.0, 1.1), hsOut * hsLit), k); }
 // A pale sill or cornice under a dark sky: nothing there to call it white by, so it stays near the wall it sits on (street/light.ts stHeld).
 // The night's blue is taken out of it too, and old copper keeps little of its green.
@@ -701,7 +701,7 @@ reflectedLight.directDiffuse += BRDF_Lambert(material.diffuseColor) * (hsStreet(
 }
 
 /**
- * The light the home's own windows let out at night (docs/BUILDING.md "At night"): as a camera sees it, a soft warm edge on the wall round
+ * The light the home's own windows let out at night (docs/BUILDING.md "At night"): light on the reveal, the sill and a hand's width of the wall round
  * each lit one, in the colour of its room's lamps. `glowAt`: metres from the window's middle and half its size; `glowIn`: a point in its room. One draw call.
  */
 export function windowGlowMaterial(u: HouseUniforms, on: { value: number }): THREE.ShaderMaterial {
@@ -721,7 +721,7 @@ void main() {
   // Outside the opening (d metres off) and inside it (e metres in): the reveal and the sill have most, the wall a little for a hand or two, the glass itself a faint bloom.
   vec2 q = abs(vAt.xy) - vAt.zw; float d = length(max(q, 0.0)), e = max(-max(q.x, q.y), 0.0), rim = 1.0 - smoothstep(0.6, 1.0, d / ${GLOW_REACH.toFixed(2)});
   float low = smoothstep(0.1, -0.1, vAt.y + vAt.w), high = smoothstep(-0.1, 0.1, vAt.y - vAt.w), way = mix(mix(0.6, 1.0, low), 0.4, high);
-  gl_FragColor = vec4(vGlow * rim * (way * 0.2 * exp(-d / 0.17) * step(1e-4, d) + step(d, 1e-4) * (0.014 + 0.16 * way * exp(-e / 0.07))), 1.0);
+  gl_FragColor = vec4(vGlow * rim * (way * 0.13 * exp(-d / 0.16) * step(1e-4, d) + step(d, 1e-4) * (0.014 + 0.1 * way * exp(-e / 0.07))), 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`,
@@ -729,14 +729,14 @@ void main() {
 }
 /** How far that light reaches past the window, metres. */
 export const GLOW_REACH = 0.6;
-/** Its shape: a flat piece a little in front of each window. */
+/** Its shape: a flat piece before each window, clear of the reveal and the sill (the pane is about 26 cm in). */
 export function windowGlow(windows: readonly { at: THREE.Vector3; n: readonly [number, number]; wide: number; tall: number }[]): THREE.BufferGeometry {
   const pos: number[] = [], at: number[] = [], room: number[] = [], index: number[] = [];
   windows.forEach((w, i) => {
     const [nx, nz] = w.n, hw = w.wide / 2, hh = w.tall / 2;
     for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) {
       const u = x * (hw + GLOW_REACH), v = y * (hh + GLOW_REACH);
-      pos.push(w.at.x + nz * u + nx * 0.2, w.at.y + v, w.at.z - nx * u + nz * 0.2);
+      pos.push(w.at.x + nz * u + nx * 0.4, w.at.y + v, w.at.z - nx * u + nz * 0.4);
       at.push(u, v, hw, hh); room.push(w.at.x - nx * 0.9, w.at.z - nz * 0.9);
     }
     index.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3);
