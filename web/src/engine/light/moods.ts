@@ -88,21 +88,21 @@ export function lampLight(c: Readonly<Rgb>, wb: Readonly<Rgb>): Rgb {
 export const MOODS: Record<TimeOfDay, Mood> = {
   sunrise: {
     sky: 'morning', sun: linear('#ffc490'), sunE: 1.9, skyE: 0.72, tint: [1, 0.97, 0.98], sat: 0.8,
-    out: { exposure: 1.35, wb: balance([1, 0.86, 0.72], 0.4) },
+    out: { exposure: 1.65, wb: balance([1, 0.86, 0.72], 0.4) },
     home: { exposure: 1.45, lamp: 0.35, wb: balance([1, 0.8, 0.62], 0.5), adapt: 0, sky: 1 },
     walk: { exposure: 9, lamp: 0.1, wb: balance([1, 0.8, 0.62], 0.5), adapt: 0, view: 2 },
     lit: 0.3, street: 0, haze: 0.0016, disc: 0.35,
   },
   afternoon: {
-    sky: 'day', sun: linear('#fff1de'), sunE: 3.6, skyE: 1.15, tint: [1.02, 1, 0.97], sat: 0.66,
-    out: { exposure: 1.36, wb: NONE },
+    sky: 'day', sun: linear('#ffecd2'), sunE: 7.2, skyE: 1.15, tint: [1.02, 1, 0.97], sat: 0.66,
+    out: { exposure: 1.72, wb: NONE },
     home: { exposure: 1.7, lamp: 0.16, wb: NONE, adapt: 0, sky: 1 },
-    walk: { exposure: 11, lamp: 0.012, wb: NONE, adapt: 0, view: 1.7 },
-    lit: 0, street: 0, haze: 0.0011, disc: 0.3,
+    walk: { exposure: 9.2, lamp: 0.014, wb: NONE, adapt: 0, view: 1.2 },
+    lit: 0, street: 0, haze: 0.0009, disc: 0.3,
   },
   sunset: {
     sky: 'golden', sun: linear('#ffa468'), sunE: 1.7, skyE: 0.62, tint: [1.05, 0.95, 0.95], sat: 0.85,
-    out: { exposure: 1.45, wb: balance([1, 0.8, 0.6], 0.3) },
+    out: { exposure: 1.68, wb: balance([1, 0.8, 0.6], 0.3) },
     home: { exposure: 1.4, lamp: 0.6, wb: balance([1, 0.7, 0.45], 0.45), adapt: 0, sky: 1 },
     walk: { exposure: 5, lamp: 0.22, wb: balance([1, 0.7, 0.45], 0.45), adapt: 0, view: 1.5 },
     lit: 0.55, street: 0.25, haze: 0.0016, disc: 0.35,
@@ -149,10 +149,13 @@ export function mixMood(a: Mood, b: Mood, k: number): Mood {
   };
 }
 
-/** A day mood with the camera opened up by `open`: a low sun is still day, there is only less of it. */
-const opened = (open: number, m: Partial<Mood>): Mood => {
+/**
+ * A day mood with the camera opened up by `open`: a low sun is still day, there is only less of it. Standing in a room it
+ * opens by `room`: the less sun there is on the ground outside, the less of it comes in at the window.
+ */
+const opened = (open: number, m: Partial<Mood>, room = open): Mood => {
   const A = MOODS.afternoon;
-  return { ...A, out: { ...A.out, exposure: A.out.exposure * open }, home: { ...A.home, exposure: A.home.exposure * open }, walk: { ...A.walk, exposure: A.walk.exposure * open }, ...m };
+  return { ...A, out: { ...A.out, exposure: A.out.exposure * open }, home: { ...A.home, exposure: A.home.exposure * open }, walk: { ...A.walk, exposure: A.walk.exposure * room }, ...m };
 };
 
 /** Clear skies by the sun's height, degrees; between two the light slides. */
@@ -160,11 +163,11 @@ const KEYS: { el: number; mood: (morning: boolean) => Mood }[] = [
   { el: -7, mood: () => MOODS.night },
   { el: -4.5, mood: () => ({ ...MOODS.blue_hour, skyE: 0.115, out: { ...MOODS.blue_hour.out, exposure: 3.4 } }) },
   { el: -1, mood: () => ({ ...MOODS.blue_hour, skyE: 0.28, out: { ...MOODS.blue_hour.out, exposure: 2.3 }, lit: 0.8, street: 0.5 }) },
-  { el: 1, mood: (am) => ({ ...(am ? MOODS.sunrise : MOODS.sunset), sunE: 0.5, lit: 0.35, street: 0.1 }) },
-  { el: 5, mood: () => opened(2.42, { sky: 'winter', skyE: 0.64, sunE: 1.8, sat: 0.8 }) },
-  { el: 12, mood: () => opened(2.06, { sky: 'winter', skyE: 0.69, sunE: 2.3, sat: 0.8 }) },
-  { el: 13, mood: () => opened(2, { sky: 'low', skyE: 0.7, sunE: 2.35, sat: 0.75 }) },
-  { el: 30, mood: () => opened(1.13, { sky: 'low', skyE: 0.9, sunE: 3 }) },
+  { el: 1, mood: (am) => { const m = am ? MOODS.sunrise : MOODS.sunset; return { ...m, sunE: 0.5, out: { ...m.out, exposure: 1.4 }, lit: 0.35, street: 0.1 }; } },
+  { el: 5, mood: () => opened(1.95, { sky: 'winter', skyE: 0.64, sunE: 1.9, sat: 0.8 }, 2.8) },
+  { el: 12, mood: () => opened(1.85, { sky: 'winter', skyE: 0.69, sunE: 3.9, sat: 0.8 }, 2.35) },
+  { el: 13, mood: () => opened(1.8, { sky: 'low', skyE: 0.7, sunE: 4, sat: 0.75 }, 2.27) },
+  { el: 30, mood: () => opened(1.08, { sky: 'low', skyE: 0.9, sunE: 5.6 }, 1.2) },
   { el: 42, mood: () => MOODS.afternoon },
 ];
 
@@ -194,7 +197,9 @@ export function liveMood(s: ResolvedSky, morning: boolean): Mood {
   const k = clamp01(el / 30);
   // The sun comes up from nothing over 4 degrees, so that no step of it shows: under the horizon it (and the moon, whose place Live does not know) throws no light.
   clear.sunE *= s.castShadow ? smoothstep(0, 4, el) : 0;
-  const cloudy = opened(1.32 + 0.9 * (1 - k), { sky: 'overcast', skyE: 0.55 + 0.7 * k, tint: NONE, sat: 0.5, sunE: 0.3 * s.sunIntensity, disc: 4, haze: 0.0022 });
+  const cloudy = opened(1.32 + 0.9 * (1 - k), { sky: 'overcast', skyE: 0.55 + 0.7 * k, tint: NONE, sat: 0.5, sunE: 0.3 * s.sunIntensity, disc: 4, haze: 0.0022 }, 1.2 * (1.32 + 0.9 * (1 - k)));
+  // (The clear day's exposure outside is made for the sun; under cloud there is none to make room for.)
+  cloudy.out = { ...cloudy.out, exposure: cloudy.out.exposure * 0.85 };
   cloudy.lit = lerp(0.3, 0.1, k);
   return mixMood({ ...clear, sun, sunE: clear.sunE * (1 - 0.5 * veil * own) }, { ...cloudy, sun }, grey);
 }
@@ -213,5 +218,5 @@ export function moodStep(a: Mood, b: Mood): number {
 
 /** Where a fixed mood's sun stands: degrees round from the way the building faces you, and up. It lights one of the two walls you see. */
 export const PRESET_SUN: Record<TimeOfDay, [number, number]> = {
-  sunrise: [-62, 9], afternoon: [-52, 42], sunset: [-58, 8], blue_hour: [-50, 40], night: [-35, 48],
+  sunrise: [-62, 9], afternoon: [-60, 41], sunset: [-58, 8], blue_hour: [-50, 40], night: [-35, 48],
 };

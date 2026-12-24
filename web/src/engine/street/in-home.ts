@@ -33,9 +33,6 @@ const drawnBySoftware = (r: Needs['renderer']) => noCard(r.getContext?.() as Web
 const isPhone = () => typeof matchMedia === 'function' && matchMedia('(max-width: 767px), (max-height: 499px)').matches;
 
 const stillWished = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-/** Haze over the town, per metre: a little at 150 m, a third of the way to the sky's colour at 400 m. */
-const AIR = 0.0014;
-
 const rest = () => new Promise<void>((go) => { if (typeof requestIdleCallback === 'function') requestIdleCallback(() => go(), { timeout: 120 }); else setTimeout(go, 12); });
 
 /** By day the houses outside are brighter than the room, as from inside while you walk. */
@@ -185,7 +182,7 @@ export class StreetHost {
     this.light();
   }
 
-  private light(): void { if (this.street && this.sky) this.street.setSky({ ...this.sky, air: this.sky.air || AIR, ...this.weather }); }
+  private light(): void { if (this.street && this.sky) this.street.setSky({ ...this.sky, ...this.weather }); }
 
   private start(): void {
     if (this.never || this.failed || this.street || this.making || !this.spec || !this.spot || !this.sky || !(this.root.visible || this.wanted)) return;

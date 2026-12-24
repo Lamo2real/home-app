@@ -294,7 +294,7 @@ export class HomeLight {
     put('ltHaze', m.haze, 0, 0);
     // What the sunlit town sends back into the shade; none under a grey sky, where all the light is the sky's already.
     const fill = daylight(m) * smoothstep(0.2, 1.8, m.sunE);
-    put('ltFill', 0.42 * fill, 0.46 * fill, 0.56 * fill, 0.22 * fill);
+    put('ltFill', -0.04 * fill, -0.02 * fill, 0.06 * fill, 0.6 * fill);
     Object.assign(state, { sunStrength: m.sunE, night: m.lit });
     state.direction.copy(this.toSun);
     state.sunColor.setRGB(...m.sun);

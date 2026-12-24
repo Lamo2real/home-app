@@ -117,8 +117,8 @@ else comes from flat maps seen from above, worked out in the browser:
 - **Night** is dark over the roofs and lit below: a yard or a lane also gets a little light from the windows round it. What no lamp
   reaches has only cool moonlight.
 - **Lit windows** glow from dusk on, about a third of them, each a room with its own lamp behind the glass.
-- **Haze** goes in before the tone curve, so far houses sink into the sky's own colour. In the home's scene it is thin (`AIR`
-  in `in-home.ts`).
+- **Haze** goes in before the tone curve, so far houses sink into the sky's own colour. In the home's scene the street adds
+  none (`air: 0`): engine/light draws the haze over everything there, and twice of it was a grey veil over the whole town.
 
 `setSky` takes the engine's sky. A scene with a real sky behind it passes its colours (`haze`, `zenith`), its
 exposure, and `air: 0` when it draws its own haze.
