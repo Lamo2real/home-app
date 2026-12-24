@@ -180,8 +180,9 @@ test('walking: the view shows through the glass, by day and by night, a tap on t
   await expect.poll(() => w.gets).toBe(1);
   await expect.poll(() => page.evaluate(() => window.__lumen!.house!.windowViews), { timeout: 20_000 })
     .toMatchObject({ windows: 1, drawn: 1, loaded: 3, night: 0 });
-  // Stand facing the window, the glass under the centre dot.
-  await page.evaluate(() => window.__lumen!.house!.placeForTests([-3.6, -2.6], 0, 0));
+  // Stand facing the window, the glass under the centre dot; looking up a little, for the camera behind you looks down on
+  // you (docs/WALK.md) and the sky would be far above the dot.
+  await page.evaluate(() => window.__lumen!.house!.placeForTests([-3.6, -2.6], 0, 0.2));
   await settled(page);
   await shot(page, info, '3-day');
   // A little over the dot, through the glass and under its frame: the photo's sky.
