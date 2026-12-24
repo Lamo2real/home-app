@@ -681,7 +681,7 @@ export async function createHouse(
     // A sky that came while the camera flew to a room on Home: taken now it has landed.
     if (!more && tourRun?.sky && !skyWaits()) { const sky = tourRun.sky; tourRun.sky = undefined; sky(); }
     // On a slow device what moves is drawn with fewer points; the picture that stays has all of them.
-    if (still && !light.aside && light.pace.still(!more && atRest())) { resizeDue = true; if (!more) { light.pace.rest(); requestRender(); return; } }
+    if ((still || light.software) && !light.aside && light.pace.still(!more && atRest())) { resizeDue = true; if (!more) { light.pace.rest(); requestRender(); return; } }
     if (more) { if (!light.aside) light.pace.frame(now); requestRender(); return; }
     light.pace.rest();
     if (!walkState) figureShadow.rest();

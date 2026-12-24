@@ -10,7 +10,7 @@ import {
   adaptTo, balance, clearMood, lampLight, liveMood, lum, mixMood, MOODS, moodStep, whiteOf, type Rgb, type SkyName,
 } from '../src/engine/light/moods';
 import { drawsWithoutCard, SLOW_MS, softwareDrawn } from '../src/engine/light/no-card';
-import { PACE, Pace, smallScreen } from '../src/engine/light/pace';
+import { PACE, Pace, smallScreen, SOFT_MOVING, SOFT_POINTS, softRatio } from '../src/engine/light/pace';
 import { CELLS, NOWHERE, planHome } from '../src/engine/light/plan-map';
 import { lightRooms, windowKey, windowLight, roomShapes } from '../src/engine/light/rooms';
 import { installLight } from '../src/engine/light/shaders';
@@ -299,6 +299,14 @@ describe('the rooms (docs/LIVE-SUN.md "The rooms")', () => {
 });
 
 describe('a slow device (docs/LIVE-SUN.md "A slow device")', () => {
+  it('draws fewest points on the move without a graphics card, and all it may once it rests', () => {
+    const area = 1512 * 982, points = (moving: boolean) => softRatio(1, area, moving) ** 2 * area;
+    expect(points(true)).toBeCloseTo(SOFT_MOVING, 0);
+    expect(points(false)).toBeCloseTo(SOFT_POINTS, 0);
+    // A small window has no more points than it asks for.
+    expect(softRatio(1, 400 * 300, true)).toBe(1);
+  });
+
   const run = (pace: Pace, ms: () => number, frames: number, from = 1000) => { let t = from; for (let i = 0; i < frames; i++) { pace.frame(t); t += ms(); } return t; };
 
   it('stays as it is while the picture keeps up', () => {

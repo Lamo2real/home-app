@@ -241,7 +241,8 @@ minute there and each moving one several seconds. So such a browser gets a plain
 - **The light** is three.js's own: the sun, a soft light from above and the lamps, with the sky's plain numbers from `sun.ts`,
   as on the tour. The lamps are one short loop in the shader instead of sixteen written out (`installPlain`), and one that is off
   is passed over. Edges are not smoothed. One colour stands for the sky. There is no light map, no contact shadow, no still view and nothing to warm up.
-  A picture has at most one million points, however big the screen is, in the tour too.
+  A picture has at most one million points, however big the screen is, in the tour too; while something moves on Home, in the
+  building or on a walk 350,000, and all of them again once it stands still.
 - **The house and the ground** have flat colours (`house/material.ts` `plainly`). The cut, the fade, the open rooms, what is
   left out when you look out, and the shadows are the same as ever. Street lamps do not light the walls.
 - **The demo's ground** is a quarter the size and painted straight into memory (`lib/demo-ground.ts`): its soft shadows alone took half a minute.
