@@ -14,7 +14,7 @@ import { matchRooms } from './placement';
 import { planScene } from './scenes';
 
 /** Change this when the pictures come out differently: old ones are then made again. */
-export const PHOTO_VERSION = 15;
+export const PHOTO_VERSION = 16;
 
 export type LampShown = { rgb: RGB3; level: number };
 export type PhotoSpec = {
