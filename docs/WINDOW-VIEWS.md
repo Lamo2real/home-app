@@ -101,7 +101,7 @@ Clean glass has no colour of its own. By day you see out through it. At night, i
 the yard and, over it, your own room.
 
 - **How much:** little when you look straight at it, more the more you look along it (two panes, four faces: about a
-  seventh of the light straight on; at night the picture shows two thirds of that, so the lamps in the pane hang in a room and do not float over the yard). By day it mirrors
+  seventh of the light straight on; at night the picture shows half of that, so the lamps in the pane hang in a room and do not float over the yard). By day it mirrors
   as much as glass really does, but only what is light in the room counts: no milky veil over the view.
   In a dark room there is nothing to mirror, so the glass is clear.
 - **What:** one look into the room for each point of the glass: its walls, its lighter ceiling and its floor, darker where they meet; the furniture and the
