@@ -5,7 +5,7 @@
  * cuts each shot in one frame; end() gives Home back. Screenshots of the 3D view alone go to web/review.
  */
 import { expect, test, type Page } from './test';
-import { SHOTS } from './helpers';
+import { drawnAtRest, SHOTS } from './helpers';
 import type { TourEvent, TourShot } from '../src/engine';
 
 declare global { interface Window { __tourEvents?: TourEvent[] } }
@@ -61,23 +61,15 @@ test('the tour shots: plan, rise, a room, the whole home; still between them and
     expect(events.at(-1)).toEqual({ shot, phase: 'still', progress: 1 });
     if (shot.kind === 'room') expect(events.some((e) => e.phase === 'filling')).toBe(true);
     // Reading a step costs nothing: no frames while it is still.
-    const f0 = await page.evaluate(() => window.__lumen!.frames());
-    await page.waitForTimeout(700);
-    expect(await page.evaluate(() => window.__lumen!.frames())).toBe(f0);
+    expect(await drawnAtRest(page, 700)).toBe(0);
     await shoot(page, `tour-engine-${name}-${info.project.name}`);
   }
 
   await page.evaluate(() => window.__lumen!.house!.tour.end());
   await page.waitForFunction(() => !window.__lumen!.house!.drawing);
   expect(await page.evaluate(() => window.__lumen!.house!.tour.running)).toBe(false);
-  // Home draws nothing by itself, but for Live's sun: a step every 30 s, one frame each (docs/LIVE-SUN.md). When a
-  // step falls in the half second, look again: the next is 30 s away.
-  const idle = () => page.evaluate(() => ({ frames: window.__lumen!.frames(), sun: window.__lumenStore!.get().now }));
-  let from = await idle();
-  await page.waitForTimeout(500);
-  let to = await idle();
-  if (to.sun !== from.sun) { from = await idle(); await page.waitForTimeout(500); to = await idle(); }
-  expect(to.frames).toBe(from.frames);
+  // Home draws nothing by itself.
+  expect(await drawnAtRest(page)).toBe(0);
 });
 
 test('Reduce motion: each shot is one frame', async ({ page }) => {

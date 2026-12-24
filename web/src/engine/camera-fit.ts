@@ -165,6 +165,14 @@ export function fitHome(
 ): { center: THREE.Vector3; dist: number } {
   const ins = fitInsets(w, h, bar), dist = fitDistance(camera, w, h, center, polar, azimuth, base, pts, ins);
   if (dist <= base || w - ins.l - ins.r < 40 || h - ins.t - ins.b < 40) return { center, dist };
+  if (h / 2 <= ins.t || h / 2 >= h - ins.b) {
+    // The middle of the canvas is under a bar (the smallest phone, its keys on three rows): looking at the home's middle it
+    // fits nowhere, and `dist` is hundreds of metres. So the nearest distance at which it fits in the middle of what is free.
+    const at = (far: number) => centreOn(camera, w, h, center, polar, azimuth, far, pts, ins);
+    let lo = base, hi = dist;
+    for (let i = 0; i < 24; i++) { const far = (lo + hi) / 2; if (fitDistance(camera, w, h, at(far), polar, azimuth, far, pts, ins) === far) hi = far; else lo = far; }
+    return { center: at(hi), dist: hi };
+  }
   let c = center, d = dist;
   // Nearer changes how the walls lean, so the middle is found again from there.
   for (let i = 0; i < 3; i++) { c = centreOn(camera, w, h, c, polar, azimuth, d, pts, ins); d = fitDistance(camera, w, h, c, polar, azimuth, base, pts, ins); }

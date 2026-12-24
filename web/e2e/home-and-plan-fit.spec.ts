@@ -8,7 +8,8 @@ import { isPhone, openPanel, openPlan, SHOTS, stopsMoving, storeReady, watchErro
 
 /**
  * Waits until the lamp buttons show and stop moving (the camera has framed the home). On a slow machine the
- * first frames can hold still before the framing starts, with every button still hidden: those don't count.
+ * first frames can hold still before the framing starts, with every button still hidden: those don't count. Nor does
+ * a moment between two slow frames of the way in, when only some of the names have come: nothing may be left to draw.
  */
 async function hotspotsSettled(page: Page) {
   await page.waitForFunction(() => (window.__lumen?.frames() ?? 0) > 0);
@@ -17,8 +18,9 @@ async function hotspotsSettled(page: Page) {
     const now = await page.locator('.hotspot, .room-tag:not(.building-home)').evaluateAll((els) => els
       .filter((e) => (e as HTMLElement).style.visibility !== 'hidden')
       .map((e) => (e as HTMLElement).style.transform).join('|'));
-    const same = now === last && now !== '';
-    last = now;
+    const drawing = await page.evaluate(() => !!window.__lumen!.house?.drawing);
+    const same = !drawing && now === last && now !== '';
+    last = drawing ? '' : now;
     return same;
   }, { intervals: [300, 300, 500, 500, 1000], timeout: 30_000 }).toBe(true);
 }
@@ -75,7 +77,11 @@ test('no bar covers a room’s name on any phone, upright or held sideways', asy
       const r = e.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2;
       return (e as HTMLElement).style.visibility !== 'hidden' && [[0, 0], [-d, 0], [d, 0], [0, -d], [0, d]].some(([dx, dy]) => !document.elementFromPoint(x + dx!, y + dy!)?.closest('.overlay'));
     }).map((e) => e.textContent), 12);
-    expect(await page.locator('.room-tag:not(.building-home)').evaluateAll((els) => els.filter((e) => (e as HTMLElement).style.visibility !== 'hidden').length)).toBeGreaterThanOrEqual(5);
+    const names = await page.locator('.room-tag:not(.building-home)').evaluateAll((els) => els.map((e) => ({
+      name: e.textContent, shown: (e as HTMLElement).style.visibility !== 'hidden', settled: e.hasAttribute('data-settle'), offscreen: (e as HTMLElement).dataset.offscreen, wide: (e.querySelector('.room-tag-pill') as HTMLElement | null)?.offsetWidth,
+    })));
+    const view = await page.evaluate(() => ({ frames: window.__lumen!.frames(), drawing: window.__lumen!.house?.drawing }));
+    expect(names.filter((n) => n.shown).length, `names shown at ${size.width} x ${size.height}: ${JSON.stringify({ view, names })}`).toBeGreaterThanOrEqual(5);
     expect(covered, `${size.width} x ${size.height}`).toEqual([]);
     if (size.height !== 320) continue;
     // A very small phone held sideways: every key is a whole 48 px at one side or the other, and none lies over the home between.

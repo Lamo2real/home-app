@@ -48,11 +48,13 @@ jobs:
           cache: npm
       - run: npm ci
       - name: Install browsers
-        # Retried: the apt mirrors behind --with-deps fail now and then.
+        # Retried: the apt mirrors behind --with-deps fail now and then, or crawl: 16 and 23 minutes for what takes 20 s,
+        # and the job ran out of time. After 3 minutes an attempt is given up; apt runs as root, so it is stopped by name.
         run: |
           for attempt in 1 2 3; do
-            npx playwright install --with-deps ${{ matrix.project == 'iphone-17' && 'webkit' || 'chromium' }} && exit 0
-            echo "Browser install failed (attempt $attempt), retrying"; sleep 20
+            timeout -k 10 180 npx playwright install --with-deps ${{ matrix.project == 'iphone-17' && 'webkit' || 'chromium' }} && exit 0
+            echo "Browser install failed or took too long (attempt $attempt), retrying"
+            sudo pkill -x apt-get || true; sleep 20; sudo dpkg --configure -a || true
           done
           exit 1
         working-directory: web
