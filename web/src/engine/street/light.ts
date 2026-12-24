@@ -222,6 +222,9 @@ export function outside(m: THREE.MeshStandardMaterial, light: StreetLight, p: Pa
   vec2 stUv = (vec2(stAt.x, -stAt.z) - stMap.xy) * stMap.z;
   float stDark = texture2D(stSunMap, stUv).${p.cars ? 'g' : 'r'};
   float stLit = smoothstep(-stMap.w, stMap.w, stAt.y - stDark);
+  ${p.cars ? `// On the ground a shadow's edge is seen from close by and from the air: read in five places it is soft, and the map's own cells do not show in it.
+  { vec2 o = vec2(0.52, 0.22) * stMap.z, q = vec2(-o.y, o.x); vec4 d = vec4(texture2D(stSunMap, stUv + o).g, texture2D(stSunMap, stUv - o).g, texture2D(stSunMap, stUv + q).g, texture2D(stSunMap, stUv - q).g);
+    stLit = 0.2 * (stLit + dot(smoothstep(vec4(-stMap.w), vec4(stMap.w), stAt.y - d), vec4(1.0))); }` : ''}
   vec4 stS = texture2D(stStill, stUv);
   float stLift = clamp(vStRise / 24.0, 0.0, 1.0);
   float stOpen = mix(stS.r, 1.0, stLift * stLift * (3.0 - 2.0 * stLift)), stSide = 1.0 - abs(vStN.y);

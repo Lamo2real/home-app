@@ -64,9 +64,8 @@ export function leafyTree(name: TreeName, fine: 0 | 1 | 2 | 3): THREE.BufferGeom
     });
   }
   // ---- leaves: twigs over the skin of every clump and some inside it
-  const count = [58, 23, 4, 3][fine]!, size = [0.62, 0.92, 1.62, 1.95][fine]!, d = V(0, 0, 0), out = V(0, 0, 0), n = V(0, 0, 0), side = V(0, 0, 0), high = V(0, 0, 0), p = V(0, 0, 0);
+  const count = [58, 23, 4, 3][fine]!, size = [0.62, 0.92, 1.7, 2.5][fine]!, d = V(0, 0, 0), out = V(0, 0, 0), n = V(0, 0, 0), side = V(0, 0, 0), high = V(0, 0, 0), p = V(0, 0, 0);
   all.forEach((c, i) => {
-    if (fine === 3 && i % 5 === 4) return;
     out.set(c.at.x / wide, (c.at.y - mid) / tall, c.at.z / wide); // from the middle of the crown to the clump
     // No two clumps are quite the same green, and those deep in the crown are darker.
     const warm = (chance(i, 41) - 0.5) * 0.3, light = (0.84 + 0.3 * chance(i, 42)) * (0.66 + 0.34 * Math.min(1, out.length())), off = chance(i, 43) * 6.28;
