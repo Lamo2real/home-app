@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import type { Opening } from '../../../../shared/contract';
 import { drawsPlain } from '../light/no-card';
 import { M, TRIM } from '../materials/palette';
-import { Kit, bothSides, dressing, roundBox, seeded } from '../materials/shapes';
+import { Kit, bothSides, dressing, seeded } from '../materials/shapes';
 import { inMetres } from '../materials/uv';
 import { mirrorMesh } from './mirror';
 import { CASING, type Item, type Near, type Side } from './wall-plan';
@@ -272,16 +272,17 @@ function tube(k: Kit, rows: number, n: number, s: Side, colour: string, at: (v: 
 
 /**
  * A coat hung by its collar on a peg: the shoulders fall, the cloth gathers under the peg and opens into deep uneven folds
- * towards a hem that is not level; a collar, a front that laps over with buttons, and two empty sleeves.
+ * towards a hem that is not level; a collar, a front that laps over with buttons, and two empty sleeves that lie on its front.
  */
 function coat(k: Kit, t: number, s: Side, x: number, y: number, long: number, colour: string, seed: number) {
   const ease = THREE.MathUtils.smoothstep, z0 = t / 2;
   /** Half its width and half its depth, `d` metres under the peg. */
   const wide = (d: number) => 0.045 + 0.045 * ease(d, 0, 0.05) + 0.075 * ease(d, 0.04, 0.24) - 0.016 * ease(d, 0.26, 0.5) + 0.04 * ease(d, 0.5, long);
-  const deep = (d: number) => 0.03 + 0.022 * ease(d, 0, 0.12) + 0.024 * ease(d, 0.2, long);
-  // Folds: a few, no two alike, running down and slowly wandering.
-  const fold = (a: number, d: number) => 0.55 * Math.sin(a * 3 + seed + d * 1.1) + 0.45 * Math.sin(a * 7 + seed * 2.7 - d * 1.7) + 0.28 * Math.sin(a * 12 + seed * 4.1 + d * 2.3);
-  tube(k, 34, 72, s, colour, (v, a) => {
+  const deep = (d: number) => 0.022 + 0.018 * ease(d, 0, 0.12) + 0.024 * ease(d, 0.2, long);
+  // Folds: a few, no two alike, running down and slowly wandering. Round on top and creased between, as heavy cloth hangs.
+  const round = (q: number) => 2 * Math.abs(Math.sin(q)) ** 0.65 - 1;
+  const fold = (a: number, d: number) => 0.6 * round(a * 1.5 + seed + d * 0.6) + 0.42 * round(a * 3.5 + seed * 2.7 - d * 0.9) + 0.2 * Math.sin(a * 11 + seed * 4.1 + d * 2.3);
+  tube(k, 28, 60, s, colour, (v, a) => {
     const d = v * long, c = Math.cos(a), q = Math.sin(a), f = fold(a, d), amp = 0.006 + 0.026 * ease(d, 0.1, long), front = q > 0;
     const w = wide(d), px = c * (w + f * amp * 0.7);
     // The front laps over: a step in the cloth a little to one side, and a shadow in it.
@@ -299,14 +300,19 @@ function coat(k: Kit, t: number, s: Side, x: number, y: number, long: number, co
     const z = 0.012 + 2 * deep(d) + 0.02;
     k.add(M.small, new THREE.CylinderGeometry(0.0105, 0.0105, 0.006, 14).rotateX(Math.PI / 2).translate(x - 0.008, y - d, s * (z0 + z)), '#2c241d');
   }
-  // The sleeves: empty, so flat, a little bent and creased at the elbow; one hangs further forward than the other.
+  // The sleeves: empty, so nearly flat. They come out of the shoulders and lie on the coat's own front all the way down, creased at
+  // the elbow; one hangs a little longer than the other.
   for (const q of [-1, 1]) {
-    const len = Math.min(0.58, long * 0.68), lean = q > 0 ? 0.016 : 0.004;
-    tube(k, 22, 24, s, colour, (v, a) => {
-      const c = Math.cos(a), o = Math.sin(a), top = ease(v, 0, 0.14), crease = Math.sin(v * 34 + seed + c * 1.6) * 0.0045 * Math.exp(-(((v - 0.52) / 0.2) ** 2)) + 0.004 * Math.sin(a * 3 + v * 5 + seed);
-      const r = (0.014 + 0.044 * top - 0.014 * v) * (v > 0.97 ? 0.94 : 1) + crease;
-      const cx = x + q * (0.105 + 0.063 * ease(v, 0, 0.26) + 0.012 * Math.sin(v * 2.6)), cz = z0 + 0.062 + lean + 0.026 * ease(v, 0.35, 1);
-      return [cx + c * r, y - 0.115 - v * len - (1 - Math.abs(c)) * 0.004, s * Math.max(z0 + 0.004, cz + o * r * 0.62), (0.84 + 0.16 * THREE.MathUtils.clamp(0.5 + crease * 90, 0, 1)) * (o < -0.2 ? 0.65 : 1) * (v > 0.96 ? 0.72 : 1)];
+    const len = Math.min(0.62, long * 0.72) + (q > 0 ? 0.015 : 0);
+    tube(k, 24, 20, s, colour, (v, a) => {
+      const c = Math.cos(a), o = Math.sin(a), d = 0.045 + v * len, w = wide(d);
+      const bend_ = Math.sin(v * 30 + seed + c * 2.2) * 0.006 * Math.exp(-(((v - 0.5) / 0.16) ** 2)) + 0.004 * Math.sin(a * 2 + v * 9 + seed);
+      const r = 0.022 + 0.036 * ease(v, 0, 0.2) - 0.014 * v + bend_, in_ = 0.05 + 0.082 * ease(v, 0, 0.3) + 0.01 * Math.sin(v * 3 + seed), px = in_ + c * r;
+      // Where the coat's front is behind this part of the sleeve.
+      const turn = Math.acos(Math.min(1, in_ / w)), out = Math.max(0, fold(q > 0 ? turn : Math.PI - turn, d)) * (0.006 + 0.026 * ease(d, 0.1, long));
+      const front = 0.016 + deep(d) * (1 + Math.sqrt(Math.max(0, 1 - (px / (w + 0.03)) ** 2))) + out;
+      const lit = (0.8 + 0.2 * THREE.MathUtils.clamp(0.5 + bend_ * 80, 0, 1)) * (1 - 0.4 * Math.exp(-(((Math.abs(c) - 1) / 0.12) ** 2))) * (o < 0 ? 0.7 : 1) * (v > 0.965 ? 0.7 : 1);
+      return [x + q * px, y - d - (1 - Math.abs(c)) * 0.004, s * (z0 + Math.max(0.004, front - 0.006 + (o > 0 ? o : o * 0.2) * r * 0.62 * ease(v, -0.05, 0.16))), lit];
     });
   }
 }
@@ -445,9 +451,16 @@ function draw(k: Kit, i: Item, t: number, seed: number, all: readonly Item[]) {
       coat(k, t, i.s, peg(0) + 0.05, i.y + 0.01, 0.92, '#a98658', 1);
       if (n > 3) coat(k, t, i.s, peg(2) + 0.02, i.y + 0.01, 0.78, '#35424e', 2.6);
       // A cloth bag on the last one.
-      const bx = peg(n - 1), z = i.s * (t / 2 + 0.05);
-      k.pipe(M.small, [[bx - 0.09, i.y - 0.3, z], [bx - 0.05, i.y - 0.1, z], [bx, i.y + 0.02, z], [bx + 0.05, i.y - 0.1, z], [bx + 0.09, i.y - 0.3, z]], 0.008, 6, '#d8cdb8');
-      k.add(M.small, roundBox(0.3, 0.34, 0.07, 0.03, 2).translate(bx, i.y - 0.46, z), '#d8cdb8');
+      const bx = peg(n - 1), z = i.s * (t / 2 + 0.05), ease = THREE.MathUtils.smoothstep;
+      k.pipe(M.small, [[bx - 0.09, i.y - 0.31, z], [bx - 0.045, i.y - 0.1, z], [bx, i.y + 0.02, z], [bx + 0.045, i.y - 0.1, z], [bx + 0.09, i.y - 0.31, z]], 0.007, 6, '#d8cdb8');
+      // Half empty: its mouth sags between the straps, it creases there, and what is in it lies at the bottom.
+      tube(k, 18, 40, i.s, '#cfc3ac', (v, a) => {
+        const c = Math.cos(a), q = Math.sin(a), side = Math.sign(c) * Math.abs(c) ** 0.45, full = ease(v, 0.25, 0.8) * (1 - ease(v, 0.86, 1));
+        const crease = (0.009 * Math.sin(c * 9 + v * 5) + 0.006 * Math.sin(c * 17 - v * 8 + 1)) * (1 - 0.6 * v) * ease(v, 0, 0.1);
+        const wide = 0.135 + 0.022 * v - 0.02 * ease(v, 0.9, 1), deep = 0.012 + 0.036 * full;
+        const sag = (0.026 * (1 - Math.min(1, Math.abs(Math.abs(side) - 0.62) * 2.4)) - 0.024) * (1 - v) + 0.012 * v * (1 - side * side);
+        return [bx + side * wide, i.y - 0.3 - v * 0.34 + sag, i.s * (t / 2 + Math.max(0.004, 0.05 + q * deep + (q > 0 ? crease : 0))), (0.84 + 0.16 * THREE.MathUtils.clamp(0.5 + crease * 60, 0, 1)) * (v < 0.04 ? 0.8 : 1) * (q < 0 ? 0.7 : 1)];
+      });
     }
   }
 }

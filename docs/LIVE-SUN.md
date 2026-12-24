@@ -180,11 +180,15 @@ At night the window glass mirrors the lit room, moving and at rest: docs/WINDOW-
 - **The sun's**, one map for everything. The home's walls and furniture are merged into two colourless shapes (`caster.ts`),
   so drawing it again costs two calls, and it can follow the fly-in's cut. Its edge is as soft as the real sun's at that
   distance, softer behind thin clouds.
-- **At the foot of furniture** the floor is darker, whatever the light (`contact.ts`): looked at from below once per plan,
+- **At the foot of furniture** the floor is darker, whatever the light (`contact.ts`), in the still view too: its shadow maps are too coarse for the last
+  hand's width under a sofa or round a pot. How it is made: looked at from below once per plan,
   and again when furniture fades out of the camera's way or comes back while you walk (`leaveOut` in `caster.ts`): what has gone
   leaves no dark patch on the floor.
 - **On tiles** the wall is darker round what stands or hangs close to it: the bath, the shelf, a towel, the mirror. That is on
   the tiles' own corners (`shaded` in `furniture/wall-dressing.ts`, docs/MATERIALS.md "On the walls").
+- **Grain**: each picture of the still view looks at a lamp's or a window's shadow in other places, by a number that is *added* on
+  from picture to picture (`ltSpun`). A window has one picture in five or so: multiplied in, that number came out the same each time, and
+  the grain stayed where a shadow meets the sheen of a window on the floor.
 - **What hangs on a wall and stands out from it** (curtains, radiators, open doors) is in that shape too, so it darkens the wall and
   the floor beside it. What lies flat on it (less than 3 cm: picture frames, trim) is not. An open door that goes for the camera
   takes its shadow along, as furniture does (`leafKey`).
