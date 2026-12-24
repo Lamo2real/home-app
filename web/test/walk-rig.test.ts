@@ -215,42 +215,50 @@ describe('the person from his file', () => {
     await soon();
     expect(walk.changed).toHaveBeenCalledTimes(1);
   });
-  it('a slow line: after a moment the figure built from code walks, and he takes over at the next walk, never in the middle of one', async () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  it('a slow line: nobody is drawn, never a cruder figure, and he fades in as soon as he is there', async () => {
     const { rig, frames } = await start();
     enter(rig);
-    await vi.dynamicImportSettled();
-    expect([walkers(rig), frames()]).toEqual([[], 0]);
-    vi.advanceTimersByTime(1600);
-    file.came();
-    vi.useRealTimers();
     await soon();
-    expect([walkers(rig), frames()]).toEqual([[''], 1]);
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    vi.advanceTimersByTime(20_000);
+    vi.useRealTimers();
+    expect([walkers(rig), frames()]).toEqual([[], 0]);
     him.came();
     await soon();
-    expect([walkers(rig), frames()]).toEqual([[''], 1]);
-    enter(rig); // looking about from where you stand: still the same walk
-    expect(walkers(rig)).toEqual(['']);
-    rig.leave(true);
-    frames();
-    enter(rig);
-    await soon();
+    const first = frames(2)!;
+    expect(first).toBeGreaterThan(0); expect(first).toBeLessThan(1);
     expect([walkers(rig), frames()]).toEqual([['him'], 1]);
   });
-  it('no file, no matter: the figure built from code walks, and nobody asks again and again', async () => {
+  it('no file: you walk without a figure, he is asked for again a little later, less and less often, and at the next walk', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {}), { rig, frames } = await start();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const flush = async () => { await vi.dynamicImportSettled(); for (let i = 0; i < 8; i++) await Promise.resolve(); };
     enter(rig);
-    await soon();
-    const mine = him;
+    await flush();
+    let mine = him;
     him.failed(new Error('404'));
-    await soon();
-    file.came();
-    await soon();
-    expect([walkers(rig), frames(), warn.mock.calls.length]).toEqual([[''], 1, 1]);
-    rig.leave(true);
-    enter(rig);
-    await rig.makeReady();
+    await flush();
+    expect([walkers(rig), frames(), warn.mock.calls.length]).toEqual([[], 0, 1]);
+    vi.advanceTimersByTime(2900); await flush();
     expect(him).toBe(mine);
+    vi.advanceTimersByTime(200); await flush();
+    expect(him).not.toBe(mine);
+    mine = him;
+    him.failed(new Error('404'));
+    await flush();
+    vi.advanceTimersByTime(3100); await flush();
+    expect(him).toBe(mine); // twice as long now
+    rig.leave(true);
+    vi.advanceTimersByTime(60_000); await flush();
+    expect(him).toBe(mine); // nobody walks: nobody asks
+    enter(rig);
+    await flush();
+    expect(him).not.toBe(mine);
+    him.came();
+    await flush();
+    vi.useRealTimers();
+    await soon();
+    expect([walkers(rig), frames()]).toEqual([['him'], 1]);
   });
   it('through your own eyes he is not fetched; and one that comes after the view is gone is let go of', async () => {
     const changed = vi.fn(), own = new WalkRig('first', () => false, changed, undefined, '/assets/person/y.bin'), was = him;

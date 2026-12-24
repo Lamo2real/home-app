@@ -14,6 +14,9 @@ import { AT_REST, hipJoint, LEG, moveOn, STAND, tipOf, type BodyPose, type Doing
 /** Where the figure is and what it does now, and where it looks: from the way its body faces, radians. */
 export type AvatarPose = Doing;
 
+/** Where the middle of a shoe is, on the body: to its right, behind it (z), how high its sole is over the floor, m, and turned to the left, radians. */
+export type Sole = { x: number; z: number; up: number; turn: number };
+
 export interface Avatar {
   /** Goes in the scene. Everything in it casts a shadow; its materials may be faded (opacity) from outside. */
   readonly object: THREE.Object3D;
@@ -24,6 +27,8 @@ export interface Avatar {
   setPose(pose: AvatarPose): void;
   /** `dt` seconds on, towards the pose: true while something still moves. */
   tick(dt: number): boolean;
+  /** His left and his right shoe as they are now; left out, he has them as one who stands. */
+  soles?(): readonly Sole[];
   dispose(): void;
 }
 
