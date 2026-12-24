@@ -41,6 +41,8 @@ type Hole = { x0: number; x1: number; z0: number; z1: number };
 const EPS = 1e-4;
 /** How far out of an inner corner two walls take each other's daylight, metres. */
 const NOOK = 1.5;
+/** How far out of the wall the shade round a surround, under a sill and behind a pipe begins, metres. */
+const CONTACT = 0.012;
 /** What keeps daylight off the wall under it: a balcony, a sill. How far down, and how much of the light right below it. */
 type Over = { x0: number; x1: number; z: number; reach: number; k: number; side: number };
 /** Every cut once, in order. */
@@ -226,7 +228,35 @@ class Builder {
       }
       s.before = false;
     }
-    for (const h of wins) this.opening(w, h.window, h.x0, h.z0, materialAt(h.x0 - 1e-3, (h.z0 + h.z1) / 2), o.edge, dim, o.at);
+    for (const h of wins) {
+      const wall = materialAt(h.x0 - 1e-3, (h.z0 + h.z1) / 2);
+      this.opening(w, h.window, h.x0, h.z0, wall, o.edge, dim, o.at);
+      if (o.stains && !this.bare) this.contact(w, h, wall, (x, z, xm, zm) => dim * light(x, z, xm, zm) * (o.roofed ? 1 - 0.4 * Math.max(0, (z - shadeZ) / 0.7) : 1), (x, z) => materialAt(x, z) === wall && x > 0 && x < w.length && z > z0);
+    }
+  }
+
+  /**
+   * Where an opening's surround and its sill meet the wall: a narrow strip of the same plaster, a finger's breadth proud of it at the
+   * surround and running out into it, in the dark of the corner there. `lit`: the wall's own daylight; `same`: the wall is of this material there.
+   */
+  private contact(w: Wall, h: Hole & { window: string }, wall: number, lit: (x: number, z: number, xm: number, zm: number) => number, same: (x: number, z: number) => boolean) {
+    const t = this.spec.windows[h.window]!, round = t.surround, e = t.sill, b = round?.width ?? 0, f = w.shift, s = this.solid[this.piece((h.z0 + h.z1) / 2)];
+    const strip = (p: HousePoint, q: HousePoint, q1: HousePoint, p1: HousePoint, dark: number) => {
+      const c = [p, q, q1, p1], xm = (p[0] + q[0] + q1[0] + p1[0]) / 4, zm = (p[1] + q[1] + q1[1] + p1[1]) / 4;
+      if (!c.every(([x, z]) => same(x, z))) return;
+      s.face(c.map(([x, z], i) => w.at(x, z, i < 2 ? CONTACT : 0.001)), c.map(([x, z]) => [x + f, z]), wall, c.map(([x, z], i) => lit(x, z, xm, zm) * (i < 2 ? dark : 1)), w.way(0, 0, 1));
+    };
+    s.before = this.before(w, (h.x0 + h.x1) / 2, this.piece((h.z0 + h.z1) / 2));
+    if (round) {
+      const line = openingLine(t), over = line.slice(1).concat([line[0]!]), near = beside(over, b), far = beside(over, b + 0.075), at = (p: HousePoint): HousePoint => [h.x0 + p[0], h.z0 + p[1]];
+      // Its two sides: over it the light comes in from above.
+      for (const i of [0, over.length - 2]) strip(at(near[i + 1]!), at(near[i]!), at(far[i]!), at(far[i + 1]!), 0.42);
+    }
+    if (e) {
+      const side = round ? b * 0.6 : 0.05, z = h.z0 - e.height, x0 = h.x0 - side, x1 = h.x1 + side, reach = Math.min(0.34, 0.12 + 1.4 * e.out);
+      strip([x1, z], [x0, z], [x0, z - reach], [x1, z - reach], 0.3);
+    }
+    s.before = false;
   }
 
   /** One opening: the hole's sides, what fills it, its surround and sill. */
@@ -830,6 +860,18 @@ class Builder {
         s.before = false;
       };
       for (const [z0, z1] of this.split(p.z)) tube(z0, z1, R);
+      // The dark line it draws on the wall it stands before.
+      const own = body.fronts.find((v) => v.edges.includes(p.edge))?.walls;
+      if (own && !this.bare) for (const [z0, z1] of this.split(p.z)) {
+        const at = cuts(z0, z1, own.flatMap((v) => (v.to === undefined ? [] : [v.to]))), s = this.solid[this.piece((z0 + z1) / 2)];
+        s.before = this.before(w, x, this.piece((z0 + z1) / 2));
+        for (let i = 0; i < at.length - 1; i++) {
+          const a = at[i]!, b = at[i + 1]!, m = this.m((own.find((v) => v.to === undefined || (a + b) / 2 < v.to) ?? own.at(-1)!).material);
+          for (const [q, r, d0, d1, k0, k1] of [[x - 0.17, x, 0.001, CONTACT, 1, 0.4], [x, x + 0.17, CONTACT, 0.001, 0.4, 1]] as const)
+            s.face([w.at(q, a, d0), w.at(r, a, d1), w.at(r, b, d1), w.at(q, b, d0)], [[q + w.shift, a], [r + w.shift, a], [r + w.shift, b], [q + w.shift, b]], m, [k0, k1, k1, k0], w.way(0, 0, 1));
+        }
+        s.before = false;
+      }
       for (let z = p.z[0] + 0.7; z < p.z[1] - 0.6; z += 1.9) tube(z, z + 0.05, R + 0.014);
       tube(p.z[1] - 0.34, p.z[1], R + 0.055);
     }

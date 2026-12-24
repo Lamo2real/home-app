@@ -56,7 +56,7 @@ cut open at its floor, with the street round it: the navy grid is only in the to
   shadow of the wall's own full height.
 - **Your home keeps its piece of the front** (`house/front.ts`): the plaster, window trim, corner stones and glass of your floor
   stand right before your own outside walls, as high as those: cut low towards you, whole on the far side. Their foot goes 12 cm
-  down over the wall under them, so there is no line between the two. At night a window there is lit when its room's lamps are on. Two draw calls. Not
+  down over the wall under them, so there is no line between the two. At night a window there is lit when its room's lamps are on. A course runs round it at its floor, with its shade on the wall below, and the low roof lies in a soft shade where it meets the home's walls. Two draw calls. Not
   without a graphics card, and not while you walk inside.
 - **The Your home mark** ends on one of the home's own windows (`BuildingView.markToward`): the one you see most of from where you
   stand, so a wide one that faces you, never a narrow one round the corner. It stays on that window as long as it shows, and it never
@@ -278,7 +278,9 @@ courtyard, until a real photo from above shows it. The grain of the three is mad
 Each kind has two pictures, its tone and its relief (`web/public/assets/facade/v1`, 1024 px, and 512 px in `s/` for phones
 and the low quality path); the house's own colours go on top. The shader (`material.ts`) adds what a photo of one square metre
 cannot: slow patches, mended plaster and rain marks over metres, a few dark runs under sills, balconies and gutters, each its own length, on some stretches of a
-front and not on others (where the triangles say less daylight comes), dirt splashed up from the pavement, hollows that see less sky, pale and warm fields metres wide with the hand that rubbed the plaster on, and less daylight low down between the houses. A pale sill or cornice in the shade
+front and not on others (where the triangles say less daylight comes), dirt splashed up from the pavement, hollows that see less sky, pale and warm fields metres wide and less daylight low down between the houses. Plaster is one coat: its colour hardly changes over a metre, what you see is its
+grain, in two sizes that go before they are smaller than a pixel; dirt runs in thin threads, only from under a ledge. Round every surround, under every sill and behind every rain pipe lies a narrow strip of
+the wall's own plaster in the dark of that corner (`house/build.ts` `contact`). A pale sill or cornice in the shade
 sees the walls round it (`hsOntoLedge`), or it would be dark blue. On a sheet-metal roof it draws the standing
 seams, broad soft weathering over all of it, runs of dirt from the laps and soot below the chimneys (`hsStacks`); one sheet is only a shade off the next, and from far off not even that; on felt the welds, patches and dried puddles. Together
 they are 2.1 MB in the big size and 0.6 MB in the small one, and a house fetches only the kinds it has (the demo's eight:
@@ -315,6 +317,8 @@ Looked at out of the home's own windows (`hsOut`) no opening across the yard is 
 the room behind is a grey depth, and the glass shows a bright piece of sky over the dark side of the yard, with clouds in it.
 
 ### At night
+
+Seen from outside, plaster, stone and woodwork lose the night's blue whatever way they face (warm paint and lamplight keep their colour), a pale surround is no lighter than its wall, and a window without a lamp is dark with a breath of sky in its upper half.
 
 Rooms light up one after another as it gets dark, a good third of them in the end, each with its own warm white, some behind
 drawn curtains; most shops stay lit. **Your own windows** (the ones the spec names, or those within 1.05 m of one of your
