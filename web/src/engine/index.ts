@@ -385,7 +385,8 @@ export async function createHouse(
   const camera = new THREE.PerspectiveCamera(BASE_FOV, 1, NEAR, 200);
   const ui = uiHooks({
     camera, size: () => canvasSize(), heading: () => homeAngles().azimuth, bounds: () => model.bounds,
-    room: (id) => model.layout.rooms.find((r) => r.id === id)?.polygon, goal: () => cameraTween && { pos: cameraTween.p1, target: cameraTween.t1v },
+    room: (id) => model.layout.rooms.find((r) => r.id === id)?.polygon, goal: () => (poseTween?.out ? { pos: poseTween.p1, target: new THREE.Vector3(0, 0, -1).applyQuaternion(poseTween.q1).add(poseTween.p1), fov: poseTween.f1 }
+      : cameraTween && { pos: cameraTween.p1, target: cameraTween.t1v }),
     taken: () => (tourRun ? 'tour' : walkState ? 'walk' : null), redraw: () => { anchorsDirty = true; requestRender(); },
     steady: (c) => light.still?.steady(c), bar: (px) => setBar(px), lamp: (id) => showLamp(id), halt: () => { if (light.still?.running) light.still.stop(); },
   });
@@ -1507,6 +1508,7 @@ export async function createHouse(
     if (!s) return false;
     const back = walkState?.back ?? roomId;
     walkState = { world: w, yaw: s.yaw, pitch: walkRig.startPitch, roomId: walkRoomAt(w, s.pos) ?? roomId, back, keys: new Set(), stick: { forward: 0, right: 0 }, last: 0, aim: null, near: false, thumb: coarsePointer(), hover: null, stood: 0 };
+    ui.move(null); // a walk fills the whole picture: no step aside for a panel is left over in its first one
     controls.enabled = false;
     fullWalls();
     updateGrid();

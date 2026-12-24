@@ -1,4 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import * as THREE from 'three';
+import { describe, expect, it, vi } from 'vitest';
+import { uiHooks } from '../src/engine/photo/ui-hooks';
 import { between, keepInSight, makeRoom, sameMove, shown, STAY, unmoved, type Move, type Rect } from '../src/lib/make-room';
 
 /** The home makes room for a panel (docs/LOOK.md "The home makes room"). */
@@ -47,5 +49,32 @@ describe('makeRoom', () => {
     expect(sameMove(between(STAY, to, 1), to)).toBe(true);
     expect(between(STAY, to, 0.5)).toEqual({ x: -60, y: 20, k: 0.9 });
     expect(sameMove(STAY, to)).toBe(false);
+  });
+});
+
+describe('the picture the engine shifts', () => {
+  const spot = { pos: new THREE.Vector3(0, 9, 12), target: new THREE.Vector3(0, 0, 0) };
+  const hooks = (camera: THREE.PerspectiveCamera, goal: () => (typeof spot & { fov?: number }) | null, taken: () => 'walk' | null = () => null) => uiHooks({
+    camera, goal, taken, size: () => ({ w: W, h: H }), heading: () => 0, bounds: () => new THREE.Box3(), room: () => [[-2, -2], [2, -2], [2, 2], [-2, 2]], redraw: vi.fn(),
+  });
+
+  it('a room is measured where the camera will stand with the lens it will have, on its way out of a walk', () => {
+    const there = new THREE.PerspectiveCamera(32, W / H, 0.1, 200), walking = new THREE.PerspectiveCamera(55, W / H, 0.1, 200);
+    there.position.copy(spot.pos); there.lookAt(spot.target);
+    walking.position.set(0, 1.6, 4);
+    const arrived = hooks(there, () => null).roomBox('a')!, leaving = hooks(walking, () => ({ ...spot, fov: 32 })).roomBox('a')!;
+    for (const k of ['l', 'r', 't', 'b'] as const) expect(leaving[k]).toBeCloseTo(arrived[k], 3);
+    expect(walking.fov).toBe(55); // only a copy of the camera is asked
+  });
+
+  it('a walk takes the step aside away at once', () => {
+    let on: 'walk' | null = null;
+    const camera = new THREE.PerspectiveCamera(32, W / H, 0.1, 200), ui = hooks(camera, () => null, () => on);
+    ui.move({ x: -186, y: 0, k: 0.95 });
+    expect(camera.view?.enabled).toBe(true);
+    on = 'walk';
+    ui.move(null);
+    expect(camera.view?.enabled).toBe(false);
+    expect(ui.moved).toBeNull();
   });
 });

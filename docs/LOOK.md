@@ -142,7 +142,9 @@ every button stands on its lamp. Lines, stems and end dots are light with a thin
 smaller only when it must (380 ms; at once with *Reduce motion*). Over a phone's sheet not every home fits: then the lamp
 you pressed is what stays in sight. Lamps behind the panel wait there; none is pushed out of its place. The
 engine only shifts the picture (`house.ui.move`), so the camera and what you can press are the same as before. While you
-move things (Move) it stands still, so nothing slips away from under your finger.
+move things (Move) it stands still, so nothing slips away from under your finger. The step is worked out before the next
+picture is drawn, for the place the camera is on its way to, so leaving a walk ends the same with and without *Reduce motion*;
+a walk begins without it, in its very first picture.
 
 ### The lamp panel
 

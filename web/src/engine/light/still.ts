@@ -123,7 +123,7 @@ export class StillView {
   private turn = 0;
   private sample: THREE.WebGLRenderTarget | null = null;
   private sum: THREE.WebGLRenderTarget | null = null;
-  /** The plain picture as it stood on the screen: the average fades in over it. */
+  /** The picture on the screen: the plain one the average fades in over, and once that is done the finished one, point for point. */
   private plain: THREE.FramebufferTexture | null = null;
   private readonly add: THREE.ShaderMaterial;
   private readonly show: THREE.ShaderMaterial;
@@ -168,9 +168,10 @@ export class StillView {
         }`,
     });
     this.show = new THREE.ShaderMaterial({
-      uniforms: { a: { value: null }, b: { value: null }, n: { value: 1 }, k: { value: 0 }, soft: { value: new THREE.Vector2() }, ltWb: lt.ltWb }, depthTest: false, depthWrite: false, vertexShader: FULL,
-      fragmentShader: `uniform sampler2D a; uniform sampler2D b; uniform float n; uniform float k; uniform vec2 soft; varying vec2 vUv; ${HASH}
+      uniforms: { asIs: { value: false }, a: { value: null }, b: { value: null }, n: { value: 1 }, k: { value: 0 }, soft: { value: new THREE.Vector2() }, ltWb: lt.ltWb }, depthTest: false, depthWrite: false, vertexShader: FULL,
+      fragmentShader: `uniform bool asIs; uniform sampler2D a; uniform sampler2D b; uniform float n; uniform float k; uniform vec2 soft; varying vec2 vUv; ${HASH}
         void main() {
+          if (asIs) { gl_FragColor = texture2D(a, vUv); return; }
           vec4 light = texture2D(b, vUv) / n;
           // Seen from outside, the sky's shadows keep a faint regular grain: points next to each other that are nearly alike share their light. An edge is not alike.
           if (soft.x > 0.0) {
@@ -207,33 +208,50 @@ export class StillView {
    * picture stays on the screen and the new one fades in over it, with no plain picture between.
    */
   begin(quiet = false) {
-    const from = quiet && this.done && this.sum ? this.n : 0;
+    const finished = quiet && this.done;
     this.stop();
-    const { renderer } = this.h;
     this.measure();
     const { x: w, y: h } = this.size;
     if (!w || !h || w * h > MAX_PIXELS || this.resigned) return;
-    const fits = this.fits(), kept = from > 0 && fits;
-    if (!fits || (this.plain && (this.plain.image.width !== w || this.plain.image.height !== h))) this.free();
+    if ((this.sum && !this.fits()) || (this.plain && !this.held())) this.free();
+    const kept = finished && this.held();
     this.target();
     this.sum ??= new THREE.WebGLRenderTarget(...this.whole, { ...HALF, depthBuffer: false });
     if (!this.plain) { this.plain = new THREE.FramebufferTexture(w, h); this.plain.colorSpace = THREE.NoColorSpace; }
-    renderer.setRenderTarget(null);
-    if (kept) this.draw(from, 1);
-    // three thinks another texture already sits in slot 0 and would leave slot 1 active: the copy would hit the wrong one.
-    renderer.state.activeTexture(this.gl.TEXTURE0);
-    renderer.copyFramebufferToTexture(this.plain);
+    if (kept) this.putBack(); else this.keep();
     this.n = 0; this.done = false; this.running = true; this.slow = 0;
     this.warm();
   }
 
   /** The finished picture once more, as it stands (the tab came back): nothing is worked out again. False without one. */
   redraw(): boolean {
-    if (!this.done || !this.sum) return false;
+    if (!this.done) return false;
     this.measure();
-    if (!this.fits()) return false;
-    this.draw(this.n, 1);
+    if (!this.held()) return false;
+    this.putBack();
     return true;
+  }
+
+  /** What stands on the screen, copied off it. */
+  private keep() {
+    const { renderer } = this.h;
+    renderer.setRenderTarget(null);
+    // three thinks another texture already sits in slot 0 and would leave slot 1 active: the copy would hit the wrong one.
+    renderer.state.activeTexture(this.gl.TEXTURE0);
+    renderer.copyFramebufferToTexture(this.plain!);
+  }
+  /** And the same points put back. */
+  private putBack() {
+    this.shown++;
+    const s = this.show.uniforms;
+    s.asIs!.value = true; s.a!.value = this.plain; s.b!.value = null;
+    this.toScreen();
+    s.asIs!.value = false;
+  }
+  private toScreen() {
+    this.h.renderer.setRenderTarget(null);
+    this.quad.material = this.show;
+    this.quad.render(this.h.renderer);
   }
 
   /** The canvas's size now, and what the average and each picture get of it. */
@@ -243,6 +261,8 @@ export class StillView {
     this.whole = [Math.round(x * k), Math.round(y * k)];
     this.each = [Math.round(x * k * share), Math.round(y * k * share)];
   }
+  /** Whether the kept picture is as large as the canvas. */
+  private held() { return this.plain?.image.width === this.size.x && this.plain.image.height === this.size.y; }
   private fits() { return this.sum?.width === this.whole[0] && this.sum.height === this.whole[1]; }
 
   /** Something changed: the picture that was being made, or was finished, no longer holds. */
@@ -251,7 +271,7 @@ export class StillView {
     this.done = false;
     this.n = 0;
     // While the view goes on moving nobody needs its working pictures.
-    if (this.leaving || !(this.sum || this.sample)) return;
+    if (this.leaving || !(this.sum || this.sample || this.plain)) return;
     if (this.rest) clearTimeout(this.rest);
     this.leaving = true;
     this.rest = window.setTimeout(() => { this.rest = 0; this.leaving = false; this.free(); }, MOVING_MS);
@@ -376,6 +396,7 @@ export class StillView {
     for (let i = 0; i < this.perStep && this.n < this.total; i++) { this.one(this.n++); if (performance.now() - t0 > FRAME_MS) break; }
     const last = this.n >= this.total;
     if (last || !this.h.reducedMotion()) this.draw(this.n, last ? 1 : smoothstep(this.total * 0.12, this.total * 0.9, this.n));
+    if (last) this.keep();
     this.sendOff();
     return true;
   }
@@ -410,14 +431,12 @@ export class StillView {
 
   /** The average of `n` pictures onto the screen, `k` of it over the plain one. */
   private draw(n: number, k: number) {
-    const s = this.show.uniforms, { renderer } = this.h;
+    const s = this.show.uniforms;
     this.shown++;
     s.a!.value = this.plain; s.b!.value = this.sum!.texture; s.n!.value = n; s.k!.value = k;
     const [w, h] = this.whole;
     if (this.h.place() === 'inside') (s.soft!.value as THREE.Vector2).set(0, 0); else (s.soft!.value as THREE.Vector2).set(1 / w, 1 / h);
-    renderer.setRenderTarget(null);
-    this.quad.material = this.show;
-    this.quad.render(renderer);
+    this.toScreen();
   }
 
   private clear() {
@@ -575,14 +594,14 @@ export class StillView {
     renderer.autoClear = auto;
   }
 
-  /** The working pictures go; the finished one stays for `redraw` and a quiet new start. */
+  /** The working pictures go; the finished one stays for `redraw` and a quiet new start, as it stands on the screen: half the memory of the sum. */
   private giveBack() {
-    this.sample?.dispose(); this.plain?.dispose();
-    this.sample = this.plain = null;
+    this.sample?.dispose(); this.sum?.dispose();
+    this.sample = this.sum = null;
     for (const { shadow } of [this.point, this.spot]) { shadow.map?.dispose(); shadow.map = null; }
   }
 
-  private free() { this.giveBack(); this.sum?.dispose(); this.sum = null; }
+  private free() { this.giveBack(); this.plain?.dispose(); this.plain = null; }
 
   dispose() {
     this.stop();
