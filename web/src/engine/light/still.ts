@@ -164,10 +164,20 @@ export class StillView {
         }`,
     });
     this.show = new THREE.ShaderMaterial({
-      uniforms: { a: { value: null }, b: { value: null }, n: { value: 1 }, k: { value: 0 }, ltWb: lt.ltWb }, depthTest: false, depthWrite: false, vertexShader: FULL,
-      fragmentShader: `uniform sampler2D a; uniform sampler2D b; uniform float n; uniform float k; varying vec2 vUv; ${HASH}
+      uniforms: { a: { value: null }, b: { value: null }, n: { value: 1 }, k: { value: 0 }, soft: { value: new THREE.Vector2() }, ltWb: lt.ltWb }, depthTest: false, depthWrite: false, vertexShader: FULL,
+      fragmentShader: `uniform sampler2D a; uniform sampler2D b; uniform float n; uniform float k; uniform vec2 soft; varying vec2 vUv; ${HASH}
         void main() {
           vec4 light = texture2D(b, vUv) / n;
+          // Seen from outside, the sky's shadows keep a faint regular grain: points next to each other that are nearly alike share their light. An edge is not alike.
+          if (soft.x > 0.0) {
+            vec4 sum = vec4(light.rgb, 1.0); float own = dot(light.rgb, vec3(0.3, 0.5, 0.2)) + 1e-4;
+            for (int j = -2; j <= 2; j++) for (int i = -2; i <= 2; i++) {
+              if (i == 0 && j == 0) continue;
+              vec3 c = texture2D(b, vUv + vec2(float(i), float(j)) * soft).rgb / n; float d = (dot(c, vec3(0.3, 0.5, 0.2)) - own) / own;
+              sum += vec4(c, 1.0) * exp(-d * d * 70.0 - 0.25 * float(i * i + j * j));
+            }
+            light.rgb = sum.rgb / sum.a;
+          }
           gl_FragColor = vec4(light.rgb, 1.0);
           ltKeep = light.a;
           #include <tonemapping_fragment>
@@ -392,6 +402,8 @@ export class StillView {
     const s = this.show.uniforms, { renderer } = this.h;
     this.shown++;
     s.a!.value = this.plain; s.b!.value = this.sum!.texture; s.n!.value = n; s.k!.value = k;
+    const [w, h] = this.whole;
+    if (this.h.place() === 'inside') (s.soft!.value as THREE.Vector2).set(0, 0); else (s.soft!.value as THREE.Vector2).set(1 / w, 1 / h);
     renderer.setRenderTarget(null);
     this.quad.material = this.show;
     this.quad.render(renderer);

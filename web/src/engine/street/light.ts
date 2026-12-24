@@ -240,7 +240,7 @@ export function outside(m: THREE.MeshStandardMaterial, light: StreetLight, p: Pa
       .replace('#include <lights_fragment_maps>', THREE.ShaderChunk.lights_fragment_maps.replace('ltStreetTint.w > 0.5', 'false'))
       .replace('#include <lights_fragment_end>', `
   // Roofs under a night sky are the darkest thing in a town: what is lit are its streets and windows.
-  float stDusk = 1.0 - 0.5 * stNight * stLift; irradiance *= stDusk; iblIrradiance *= stDusk;
+  float stDusk = 1.0 + 0.6 * stNight * stLift; irradiance *= stDusk; iblIrradiance *= stDusk;
   irradiance = irradiance * stOpen + stBounce * (1.0 - 0.85 * stOpen) * (1.0 + 1.2 * (1.0 - stOpen) * (1.0 - stOpen)) * mix(1.0, 0.8, stSide) + stLamps;
   iblIrradiance *= stOpen;
   // What mirrors the street does it itself, just below: the houses across stand in it, which no map of the sky knows.

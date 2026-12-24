@@ -813,6 +813,8 @@ export async function createHouse(
     const texel = Math.max(fit.right - fit.left, fit.top - fit.bottom) / side;
     sun.shadow.radius = shadowRadiusFor(currentSky.shadowSoftness, texel);
     sun.shadow.bias = shadowBiasFor(fit.near, fit.far);
+    // A wide shadow map (the whole building) has coarse steps: a moulding thinner than two of them would throw a row of dashes.
+    sun.shadow.normalBias = whole ? Math.max(0.02, 2 * texel) : 0.02;
   }
 
   /** Lamps not mid-fade take the new lamp gain at once (fading ones pick it up on their next frame). */
