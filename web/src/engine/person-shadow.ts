@@ -63,7 +63,9 @@ export class FigureShadow {
     if (!map || r.shadowMap.needsUpdate) return false;
     if (this.kept && this.kept.width !== map.width) { this.kept.dispose(); this.kept = null; }
     if (!this.kept) {
-      this.kept = new THREE.WebGLRenderTarget(map.width, map.height, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
+      // With the same kind of depth (light/still.ts `slimShadow`): WebGL copies no depth onto another kind, and then nothing at all.
+      const depth = map.depthTexture && new THREE.DepthTexture(map.width, map.height, map.depthTexture.type);
+      this.kept = new THREE.WebGLRenderTarget(map.width, map.height, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, ...(depth ? { depthTexture: depth } : {}) });
       r.initRenderTarget(this.kept);
     }
     this.copy(map, this.kept);
