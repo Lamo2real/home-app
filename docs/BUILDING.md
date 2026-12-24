@@ -48,20 +48,21 @@ cut open at its floor, with the street round it: the navy grid is only in the to
   and fades in half a second. There is no height in between, so nothing is ever cut through. A house lower than your floor
   keeps its roof. Only the outside of what fades shows (a depth picture of it is drawn just before: five more draw calls
   for that half second). Going out runs it backwards. Reduce Motion: at once.
-- **What you see then is a section** (`house/section.ts`), made like an architect's pale model: every wall ends in one crisp
-  cap, the storey's windows are drawn in the outside walls, and 50 cm lower lie empty rooms with doorways, faint boards or tiles
-  and now and then a stair. No furniture, so only your home has an inside. Away from the home it all goes over into the tone of
-  the house's own roof; at night it is a dim model you can still read (`house/material.ts` `SECTION`, `SOFT`). It is made up from
-  the outline alone, nobody's real rooms. One mesh. Without a graphics card there are only the walls between flats.
+- **What you see then is a roof** (`house/section.ts`): the rest of the house is closed at your floor's line with a flat roof of
+  its own, felt in welded lengths, a low stone edge round it and one fine line where a wall between two flats runs, and on each
+  flat's piece a low rooflight and a pipe, never higher than the edge. No rooms and no walls stand there, so only your home is open and the eye goes to it. It wears the tone of the house's own roof, and its lines go
+  quiet away from the home; at night it is dim grey felt, never navy (that look is the tour's) and never black (`house/material.ts` `SECTION`, `SOFT`). It is made up from the
+  outline alone. One mesh, a few hundred triangles; without a graphics card the same, in plain colours.
 - **The tops of the home's own walls** are drawn in the sky's even light alone (`materials/palette.ts`, `M.wall`), never in the
   shadow of the wall's own full height.
 - **Your home keeps its piece of the front** (`house/front.ts`): the plaster, window trim, corner stones and glass of your floor
   stand right before your own outside walls, as high as those: cut low towards you, whole on the far side. Their foot goes 12 cm
   down over the wall under them, so there is no line between the two. At night a window there is lit when its room's lamps are on. Two draw calls. Not
   without a graphics card, and not while you walk inside.
-- **The Your home mark** ends on one of the home's own windows (`BuildingView.markToward`): one that you see, that faces you
-  well, and that also shows half way in. It stays on that window as long as it shows, and never changes in a flight. If the way in would show that window from the side, the mark moves once, as the flight starts. It goes
-  along on the way in, as a mark you cannot press, until your floor lifts off.
+- **The Your home mark** ends on one of the home's own windows (`BuildingView.markToward`): the one you see most of from where you
+  stand, so a wide one that faces you, never a narrow one round the corner. It stays on that window as long as it shows, and it never
+  changes in a flight, nor as one starts. It goes along on the way in, as a mark you cannot press, until your floor lifts off or the camera
+  has turned so far round the corner that its window no longer shows.
 - **It can stay instead of fading out** (`BuildingView.stays`): then your home stands on the open house, on its ground. While
   you are inside at eye height, `lookOut` lets the whole building stand round you, but for the piece of wall right before
   your rooms, with its windows: so your windows look at the wing or the house across the yard, and the sun comes in by them

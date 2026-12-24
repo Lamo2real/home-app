@@ -278,6 +278,20 @@ describe('the building around the home (docs/BUILDING.md "How it is drawn")', ()
     v.dispose();
   });
 
+  it('from the corner of the street the mark ends on the wide lit windows of the yard side, not on a narrow one round the corner', () => {
+    const home = demoHomeLayout(), v = new BuildingView(DEMO_BUILDING, home.rooms, 1, home.site!.northDeg, { house: DEMO_HOUSE }), [x, z] = v.homeMiddle;
+    const from = new THREE.Vector3().setFromSphericalCoords(66, 1.1, -2.35).add(v.bounds.getCenter(new THREE.Vector3()));
+    // Half way in the camera sees the other side well: that must not pull the mark over there.
+    const at = v.markToward(from, false, () => [new THREE.Vector3(x - 30, 25, z)]), one = v.house.ownWindows.find((w) => w.at === at)!;
+    expect(one.n[1]).toBeCloseTo(-1, 5);
+    expect(one.wide).toBeGreaterThan(1.3);
+    // On the way in it stays there, and goes once the camera has turned round the corner: it never hangs on the wall's edge.
+    const round = new THREE.Vector3(x - 30, 25, z);
+    expect(v.markToward(round, true)).toBe(at);
+    expect([v.markShows(from), v.markShows(round)]).toEqual([true, false]);
+    v.dispose();
+  });
+
   it('has an opening before every window of the demo home, as wide, as high and in the same place', () => {
     const home = demoHomeLayout(), v = new BuildingView(DEMO_BUILDING, home.rooms, 1, 180, { house: DEMO_HOUSE }), g = mesh(v, 'home-floor-windows').geometry, pos = g.getAttribute('position'), info = g.getAttribute('hsInfo');
     const holes = Array.from({ length: pos.count / 4 }, (_, i) => new THREE.Box3().setFromPoints([0, 1, 2, 3].map((k) => new THREE.Vector3().fromBufferAttribute(pos, i * 4 + k)))).filter((_, i) => info.getW(i * 4) & 1);

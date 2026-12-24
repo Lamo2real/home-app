@@ -95,9 +95,9 @@ export function houseUniforms(materials: HouseMaterial[], windows: HouseWindow[]
     hsGround: { value: ground },
     /** What each of the home's rooms gets from its own lamps: its low windows at the front show it. */
     hsRoomLamps: roomLamps,
-    /** The open house (section.ts): the home's middle on the plan and how far its rooms reach; the tone it goes over into. */
+    /** The open house (section.ts): the home's middle on the plan and how far its rooms reach; the tone it is closed in. */
     hsHomeAt: { value: new THREE.Vector3(0, 0, 8) }, hsFarTone: { value: new THREE.Color('#77787a') },
-    /** The way its walls run on the plan, and across: its floors' boards lie so. */
+    /** The way its walls run on the plan, and across: the felt's lengths lie so. */
     hsHomeWay: { value: new THREE.Vector4(1, 0, 0, 1) },
     /** 0 by day .. 1 at night: how many lamps are on indoors; and how bright they look next to the daylight. */
     hsBounce: bounce, hsBounceSun: bounceSun, hsLit: { value: 0 }, hsGain: { value: 1 },
@@ -675,22 +675,23 @@ const YARD = /* glsl */ `
   else diffuseColor.rgb *= mix(vec3(1.0), vec3(1.18, 1.08, 0.8), clamp(0.5 + 1.4 * slow, 0.0, 1.0)) * (1.0 + 0.7 * fine * near + 0.4 * rough * mid);
 }`;
 
-/** The open house (section.ts): matt, with faint boards and tiles that melt away before they could flicker. Away from the home it all goes over into the roof's tone. */
+/** The open house (section.ts): a flat roof of felt in welded lengths behind a stone edge. Its lines melt away before they could flicker, and it goes quiet away from the home. */
 const SECTION = /* glsl */ `
 float hsAway = smoothstep(0.0, 24.0, length(vHsP.xz - hsHomeAt.xy) - hsHomeAt.z);
 {
-  vec2 at = vHsAlong; float px = max(fwidth(at.x), fwidth(at.y)), mid = 1.0 - smoothstep(0.02, 0.12, px);
+  vec2 at = vHsAlong; float px = max(fwidth(at.x), fwidth(at.y)), mid = (1.0 - smoothstep(0.03, 0.16, px)) * (1.0 - 0.6 * hsAway);
   if (vHsKind > 0.5 && vHsKind < 1.5) {
-    vec2 c = at / vec2(1.6, 0.18); c.x += hsHash(floor(c.y)); vec2 f = abs(fract(c) - 0.5) * vec2(1.6, 0.18); float joint = min(0.8 - f.x, 0.09 - f.y);
-    diffuseColor.rgb *= (1.0 + 0.1 * (hsHash2(floor(c)) - 0.5) * mid) * (1.0 - 0.2 * (1.0 - smoothstep(0.003, 0.008 + px, joint)) * mid);
-  } else if (vHsKind > 1.5 && vHsKind < 2.5) {
-    vec2 f = abs(fract(at / 0.4) - 0.5) * 0.4; float joint = 0.2 - max(f.x, f.y);
-    diffuseColor.rgb *= 1.0 - 0.2 * (1.0 - smoothstep(0.004, 0.01 + px, joint)) * mid;
-  }
-  diffuseColor.rgb *= 0.96 + 0.08 * hsNoise(vHsP.xz * 0.5);
-  diffuseColor.rgb = mix(diffuseColor.rgb, hsFarTone * (vHsKind > 2.5 ? 0.7 : 1.0), 0.8 * hsAway);
+    float lane = floor(at.y), own = hsHash(lane + 3.0), end_ = at.x / 9.0 + own * 5.0, near = (0.5 - abs(fract(at.y) - 0.5)), across = (0.5 - abs(fract(end_) - 0.5)) * 9.0;
+    float weld = 1.0 - smoothstep(0.01, 0.02 + px, min(near, across)), pool = hsNoise(vHsP.xz * 0.36 + 21.0);
+    vec3 c = hsFarTone * (0.92 + 0.1 * own + 0.07 * hsHash2(vec2(lane, floor(end_)))) * (1.0 - 0.26 * weld * mid);
+    c *= 1.0 - (0.1 * (1.0 - smoothstep(0.0, 0.04, abs(pool - 0.58))) + 0.08 * smoothstep(0.58, 0.72, pool)) * (1.0 - 0.5 * hsAway);
+    diffuseColor.rgb = c * (0.9 + 0.2 * hsNoise(vec2(at.x * 0.35, at.y * 2.1)) * (1.0 - 0.5 * hsAway)) * (0.95 + 0.1 * hsNoise(vHsP.xz * 9.0) * mid);
+  } else if (vHsKind > 2.5) diffuseColor.rgb = hsFarTone * 0.7;
+  else diffuseColor.rgb *= 0.95 + 0.1 * hsNoise(vHsP.xz * 0.7);
   // In full sun it stays quieter than the home: the home is what you look at.
-  diffuseColor.rgb *= mix(0.68, 1.0, hsLit);
+  diffuseColor.rgb *= mix(0.5, 1.0, hsLit) * (1.0 - 0.14 * hsAway);
+  // Under the moon felt is grey, not navy: some of the night's blue is taken out again.
+  diffuseColor.rgb *= mix(vec3(1.0), vec3(1.04, 0.9, 0.78), hsLit);
 }`;
 /** At night it stays a dim model you can read, strongest round the home, never a black hole. `hsGain` is in step with the eye. */
 const SOFT = '\nreflectedLight.directDiffuse += (diffuseColor.rgb + 0.012) * vec3(1.0, 0.95, 0.88) * mix(0.055, 0.026, hsAway) * hsLit * hsGain;';
