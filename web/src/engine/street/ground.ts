@@ -289,7 +289,7 @@ vec3 stMirrored(vec2 from, vec3 d) {
     rough: 'roughnessFactor = mix(0.93, 0.28, stSoak);',
     mirror: 'stShine',
     // The lamps stand at the crossings: under each the dark road shows its pool as plainly as the pale pavement does.
-    light: 'if (vLevel < 0.5) stLamps *= 1.0 + 1.3 * smoothstep(0.08, 0.7, stFlat);',
+    light: 'if (vLevel < 0.5) stLamps *= 1.9;',
     // Dry asphalt is worn smooth: looking along it toward a street lamp a long soft sheen lies on it, wider than the lamp's own pool.
     last: /* glsl */ `
   if (vLevel < 0.5 && stNight > 0.02) {

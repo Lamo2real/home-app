@@ -346,11 +346,18 @@ export class HomeLight {
     this.h.skyMade?.(this.streetSky());
   }
 
+  /** Where the town's sky is paler while no moon is up: the side it stands on in the fixed Night, seen from where you look. From street lamps half on, where it counts for nothing yet. */
+  private paler(): THREE.Vector3 | undefined {
+    if (this.mood.sunE > SUN_LEAST || this.mood.street <= 0.5) return undefined;
+    const [turn, up] = PRESET_SUN.night, a = this.azimuth() + (turn * Math.PI) / 180, e = (up * Math.PI) / 180;
+    return new THREE.Vector3(Math.sin(a) * Math.cos(e), Math.sin(e), Math.cos(a) * Math.cos(e));
+  }
+
   /** The same light, in the street's own words (engine/street/light.ts): it works out shade, lamps and what its windows mirror from it. */
   private streetSky(): StreetSky {
     const m = this.mood, f = this.sky.flatSky, max = Math.max(f.r, f.g, f.b, 1e-4), top = this.sky.toward(OVERHEAD, new THREE.Color()), css = (c: THREE.Color) => `#${c.getHexString()}`;
     return {
-      direction: this.toSun, sunColor: css(new THREE.Color().setRGB(...m.sun)), sunIntensity: m.sunE,
+      direction: this.toSun, side: this.paler(), sunColor: css(new THREE.Color().setRGB(...m.sun)), sunIntensity: m.sunE,
       hemiSky: css(new THREE.Color().setRGB(f.r / max, f.g / max, f.b / max)), hemiGround: css(this.surfaces.albedo), hemiIntensity: max,
       lampGain: 0.55 + 0.45 * m.street, exposure: m.out.exposure * EXPOSURE, haze: this.sky.horizon.toArray() as Rgb, zenith: top.toArray() as Rgb, air: 0,
     };
