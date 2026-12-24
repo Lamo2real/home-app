@@ -76,16 +76,16 @@ export const THIRD = {
   /**
    * In a doorway, looking through it, where the wall round the door has gone: this far behind you and beside you, m (on a tall and on a
    * wide screen), turned in past you towards the room you go into, and tipped down this much more, for it is higher there, radians.
+   * On a wide screen its lens is narrower, degrees: the picture is the room you go into, not the walls and the door round you.
    */
-  doorway: { back: [3.1, 3.2], shoulder: [0.4, 0.68], toe: [0.04, 0.08], dip: 0.03, rate: 5 },
+  doorway: { back: [3.1, 2.8], shoulder: [0.4, 0.55], toe: [0.04, 0.1], dip: [0.03, 0.05], lens: [0, -8], rate: 5 },
   /**
    * In a small room (a bathroom) the picture is another. The camera draws back through the open wall, `back` on a tall and on a
    * wide screen, m, and its lens is a little narrower (degrees more, on a wide and on a tall screen): tiles and a mirror at the side
    * keep their shape, and you, the bath and the mirror are in one picture. `toe`: turned in past you, radians, or a little away
-   * from you (less than 0). `up`: this much higher, m: lower on a wide screen, and hardly tipped down there (`dip`), so the room's window
-   * stands clear below the buttons at the top. The rate is slow: it changes as you walk in.
+   * from you (less than 0). From further back a wide screen shows the plaster beside the open wall, not more of the room. The rate is slow: it changes as you walk in.
    */
-  snug: { lens: [-9, -2], back: [4, 4], dip: [0.225, 0.06], up: [0, -0.3], shoulder: [0.4, 0.62], toe: [-0.015, 0.055], rate: 4 },
+  snug: { lens: [-14, -2], back: [4, 2.85], dip: [0.225, 0.24], shoulder: [0.4, 0.32], toe: [-0.015, -0.02], rate: 4 },
   /** Walking across the picture it leads you by this long, s: you see more of where you go. */
   lead: 0.1,
 } as const;
@@ -522,14 +522,14 @@ export const armFor = (aspect: number) => between(THIRD.back, wideness(aspect));
 export function tip(pitch: number, arm: number, door = 0, snug = 0, aspect = 1.6): number {
   const k = pitch > 0 ? 1 - pitch / 0.6 : 1 + Math.min(0, pitch + 0.25) / 0.8;
   const nearer = clamp((THIRD.doorway.back[1] - arm) / (THIRD.doorway.back[1] - NEARER.least), 0, 1);
-  const down = between(THIRD.dip, wideness(aspect)) + THIRD.doorway.dip * door + THIRD.dipNear * nearer;
+  const down = between(THIRD.dip, wideness(aspect)) + between(THIRD.doorway.dip, wideness(aspect)) * door + THIRD.dipNear * nearer;
   return (down + (between(THIRD.snug.dip, wideness(aspect)) - down) * snug) * smooth(k) * smooth(arm / THIRD.openUp);
 }
 
 /** The lens for a screen of this shape with this much room behind you, degrees up and down. */
-export function lensFor(aspect: number, arm: number, snug = 0): number {
+export function lensFor(aspect: number, arm: number, snug = 0, door = 0): number {
   const [wide, tall] = THIRD.lens;
-  const far = wide + (tall - wide) * clamp((1.4 - (finite(aspect) ? aspect : 1)) / 0.9, 0, 1) + between([THIRD.snug.lens[1], THIRD.snug.lens[0]], wideness(aspect)) * snug;
+  const far = wide + (tall - wide) * clamp((1.4 - (finite(aspect) ? aspect : 1)) / 0.9, 0, 1) + between([THIRD.snug.lens[1], THIRD.snug.lens[0]], wideness(aspect)) * snug + between(THIRD.doorway.lens, wideness(aspect)) * door;
   return WALK.fov + (far - WALK.fov) * smooth(arm / THIRD.openUp);
 }
 
@@ -619,7 +619,7 @@ export function moveRig(
   const far = home.crowd ? between([between([armFor(o.aspect), between(THIRD.snug.back, wide)], snug), between(doorway.back, wide)], framed) : THIRD.arm;
   // Higher where walls open, and more so by a door; never up into the ceiling.
   const door = third ? smooth(home.door?.(me) ?? 0) : 0;
-  const high = third && home.crowd ? clamp(home.top - THIRD.margin - WALK.eye + Math.sin(Math.min(pitch, 0)) * far, 0, THIRD.up + THIRD.door.up * door * (1 - framed * 0.4)) + (between(THIRD.snug.up, wide) - THIRD.door.up * door * wide) * snug : 0;
+  const high = third && home.crowd ? clamp(home.top - THIRD.margin - WALK.eye + Math.sin(Math.min(pitch, 0)) * far, 0, THIRD.up + THIRD.door.up * door * (1 - framed * 0.4)) : 0;
   const [up, upV] = o.instant || (o.calm && !dt) ? [high, 0] : ease(r.up, r.upV, high, THIRD.rise, dt);
   const w = { ...nearby(home, eye), up };
   const turn = o.instant || !dt ? 0 : turnBetween(r.yaw, yaw) / dt;
@@ -638,7 +638,7 @@ export function moveRig(
   const way: [Point, number][] = [[eye, yaw], [eye, yaw - SWAY], [eye, yaw + SWAY]];
   if (moves) for (const t of SOON) way.push([[eye[0] + eyeV[0] * t, eye[1] + eyeV[1] * t], yaw + clamp(turn * t, -AHEAD_TURN, AHEAD_TURN)]);
   const to = third ? wanted(w, way, yaw, pitch, o.aspect, r.side, o.instant ? far : r.arm, home.crowd ? between([between([thirdFor(o.aspect), between(THIRD.snug.shoulder, wide)], snug), between(doorway.shoulder, wide)], framed) : shoulderFor(o.aspect), home.crowd ? between(THIRD.aside, wide) * (1 - framed) * (1 - snug) : 0, snug, (at, look) => Math.min(reach(at, look), far)) : { side: 0, arm: 0 };
-  const zoom = lensFor(o.aspect, to.arm, snug), rest = moves || !o.calm ? 0 : Math.min(r.rest + dt, 1);
+  const zoom = lensFor(o.aspect, to.arm, snug, framed), rest = moves || !o.calm ? 0 : Math.min(r.rest + dt, 1);
   const poor = Math.abs(o.aspect - r.aspect) > 0.05 || Math.abs(to.side - r.side) > CALM.side || r.arm < to.arm * CALM.arm || Math.abs(zoom - r.lens) > CALM.lens;
   const stops = !o.instant && rest > CALM.rest, cut = o.instant || (stops && poor), stays = stops && !poor;
   const go = (x: number, v: number, there: number, rate: number, near?: number): [number, number] =>

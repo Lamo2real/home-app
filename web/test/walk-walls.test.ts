@@ -151,7 +151,7 @@ describe('in a doorway', () => {
       const half = Math.atan(Math.tan((rig.lens * Math.PI) / 360) * aspect);
       let blank = 0;
       for (let i = -10; i <= 10; i++) { const a = DOWN + rig.toe + (half * i) / 10, x = cam[0] + (Math.sin(a) / Math.cos(a)) * (0.8 - cam[2]); if (x < -1.2 || x > 1.8) blank++; }
-      expect(blank / 21).toBeLessThan(aspect === PHONE ? 0.2 : 0.4); // on a wide screen from further back, where he is no more than two fifths of it, more of the room he comes from is too
+      expect(blank / 21).toBeLessThan(0.2); // from further back, where he is in it from head to foot, a little of the hall is too
     }
   });
   it('one rule for the room you are in: the one you stand in, but from its doorway the one you look into', () => {
@@ -392,8 +392,7 @@ describe('in a small room', () => {
   it('the picture holds the room, and little of the plaster beside its open wall (engine/walk-open.ts WING); he is clear of the dot', () => {
     for (const aspect of [STAGE, PHONE]) for (const turn of [0, 0.25, -0.25]) for (const at of [[2.75, 2.1], [2.8, 2.3]] as Point[]) {
       const where = `${at} ${turn} ${aspect.toFixed(2)}`, { rig } = stand(home, at, DOWN + turn, { aspect });
-      // (On a wide screen from further back and lower: a little more plaster, and all of the room, its ceiling and its window. See below.)
-      expect(sees(home, at, DOWN + turn, aspect), where).toBeLessThan(aspect === PHONE ? 0.24 : 0.48);
+      expect(sees(home, at, DOWN + turn, aspect), where).toBeLessThan(aspect === PHONE ? 0.24 : 0.18);
       expect(rig.arm, where).toBeGreaterThan(1.84);
       expect(Math.abs(rig.side), where).toBeGreaterThan(0.3);
     }
@@ -404,16 +403,11 @@ describe('in a small room', () => {
     const flat = -x * Math.sin(y) - z * Math.cos(y), deep = flat * Math.cos(p) + up * Math.sin(p);
     return 0.5 - (up * Math.cos(p) - flat * Math.sin(p)) / deep / Math.tan((rig.lens * Math.PI) / 360) / 2;
   };
-  it('on a wide screen its window is below the buttons at the top, with some of its ceiling over it, and he stands over the scenes', () => {
-    const me: Point = [2.75, 2.1], see = (at: Vec3) => down(me, DOWN + 0.25, THIRD.pitch, at);
-    expect(see([2.8, 2.25, 3.7])).toBeGreaterThan(0.12); // the top of its frame; the buttons end at 0.06
-    expect(see([2.8, 2.5, 3.7])).toBeGreaterThan(0.08); // where the ceiling begins
-    expect(see([2.75, 0, 2.1])).toBeLessThan(0.88); // his shoes
-  });
-  it('he is about two fifths of the picture on a wide screen, not half of it: in a big room, a small one and a doorway', () => {
-    for (const [me, yaw, pitch] of [[[-0.3, -1.7], 1.15, -0.1], [[2.75, 2.1], DOWN + 0.25, -0.14], [[-0.1, 0.75], DOWN, -0.08]] as [Point, number, number][]) {
+  it('he is about two fifths of the picture on a wide screen, not half of it, where the room has the space; in a small room and a doorway it comes nearer, and he is still in it whole', () => {
+    for (const [me, yaw, pitch, most] of [[[-0.3, -1.7], 1.15, -0.1, 0.48], [[2.75, 2.1], DOWN + 0.25, -0.14, 0.7], [[-0.1, 0.75], DOWN, -0.08, 0.62]] as [Point, number, number, number][]) {
       const tall = down(me, yaw, pitch, [me[0], 0, me[1]]) - down(me, yaw, pitch, [me[0], 1.75, me[1]]);
-      expect(tall, `${me}`).toBeGreaterThan(0.33); expect(tall, `${me}`).toBeLessThan(0.48);
+      expect(tall, `${me}`).toBeGreaterThan(0.33); expect(tall, `${me}`).toBeLessThan(most);
+      expect(down(me, yaw, pitch, [me[0], 0, me[1]]), `${me}`).toBeLessThan(0.92); // his shoes, over the scenes
     }
   });
   it('one that runs on into the next has no such end: the camera stays all the way back in it', () => {

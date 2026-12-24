@@ -130,9 +130,9 @@ open for it ("Walls open for the camera"), and only the last two points and the 
 - Well inside your own room, on a wide screen, it goes 0.22 m further beside you (`THIRD.aside`): you stand in the first third of
   the picture and the room has the rest. Not where it would stand within 0.3 m of the room's edge (`withYou` in `lib/walk-walls.ts`).
 - **A small room** (its own walls all round, 6.5 m² and less wholly, from 8.5 m² not at all) has a picture of its own (`THIRD.snug`):
-  the camera draws back 4 m through the open wall and its lens is a little narrower, so tiles and a
-  mirror at the side keep their shape, and you, the bath and the mirror are in one picture. On a wide screen it is also 0.3 m lower and hardly tipped
-  down: the window stands clear below the buttons at the top, with the ceiling over it. It looks in through one wall, never past a corner through two. What would show past the ends of the room's side
+  the camera draws back through the open wall (2.85 m on a wide screen, 4 m on a phone) and its lens is a little narrower, so tiles and a
+  mirror at the side keep their shape, and you, the bath and the mirror are in one picture. From further back a wide screen shows the
+  plaster beside the open wall, not more of the room (tried, and three judges liked it less). A doorway is the same: 2.8 m, and a lens 8° narrower (`THIRD.doorway`). What would show past the ends of the room's side
   walls (the hall, a door's frame) is behind plain plaster in line with the open wall (`WING` in `web/src/engine/walk-open.ts`), as if you looked
   in through a wide opening. It is there only while the camera looks in through one wall of a small room. It changes softly as you walk in.
 - You start looking 8° down, and the camera is tipped down 11° more, 13° on a phone (`THIRD.dip`; a little more in a doorway and when it is close to you, so your shoes stand clear of the scenes): the room and you fill the picture, not the

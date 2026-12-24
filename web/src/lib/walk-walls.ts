@@ -389,7 +389,7 @@ function crowding(plan: OpenPlan, cam: Vec3, me: Point, yaw: number, pitch: numb
   const mine = plan.rooms.find((r) => r.id === room);
   const mouths = !mine || mine.runsOn || pointInPolygon(at, mine.polygon) ? [] : open.filter((f) => f.rooms.has(mine.id) && past(f, at) < 0);
   if (!stay.length && !mouths.length) return 0;
-  const lens = lensFor(aspect, arm, snug) / 2, wide = Math.atan(Math.tan((lens * Math.PI) / 180) * (finite(aspect) ? aspect : 1));
+  const lens = lensFor(aspect, arm, snug, door?.much ?? 0) / 2, wide = Math.atan(Math.tan((lens * Math.PI) / 180) * (finite(aspect) ? aspect : 1));
   // In a doorway it is turned in past you, away from the shoulder it is over.
   const beside = (cam[0] - me[0]) * Math.cos(yaw) - (cam[2] - me[1]) * Math.sin(yaw);
   const ahead = yaw + (door ? turnIn(aspect, beside) * smooth(door.much) : 0) + snugTurn(aspect, beside) * snug * (1 - smooth(door?.much ?? 0));
@@ -398,8 +398,7 @@ function crowding(plan: OpenPlan, cam: Vec3, me: Point, yaw: number, pitch: numb
     const a = ahead + (wide * i) / FAN, d: Point = [-Math.sin(a), -Math.cos(a)];
     full += 1 - Math.min(deep, ...stay.map((b) => wayTo(b, at, d, deep))) / deep;
   }
-  // Into a small room it looks through one wall: past a corner, through two, half the picture is the room next door.
-  return (mouths.length > 1 ? snug : 0) + Math.max(full / (2 * FAN + 1), beyond(mouths, at, ahead, Math.atan(Math.tan(wide) / BEYOND.low)) * (BEYOND.room + (BEYOND.door - BEYOND.room) * (door?.much ?? 0)));
+  return Math.max(full / (2 * FAN + 1), beyond(mouths, at, ahead, Math.atan(Math.tan(wide) / BEYOND.low)) * (BEYOND.room + (BEYOND.door - BEYOND.room) * (door?.much ?? 0)));
 }
 
 /**
