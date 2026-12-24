@@ -70,6 +70,8 @@ export class Mirrors {
   private readonly size = new THREE.Vector2();
   /** What a phone leaves out of this mirror, until the plan changes. */
   private apart: { glass: THREE.Mesh; list: THREE.Mesh[] } | null = null;
+  /** A TV's reflection stands from an earlier one of the still view's pictures. */
+  private kept = false;
   private readonly small = smallScreen();
   private readonly most = smallScreen() ? MOST.small : MOST.big;
 
@@ -87,6 +89,10 @@ export class Mirrors {
 
   /** Just before a picture is drawn. `stand`: where you stand on the plan, while you walk in the home. `turn`: which of the still view's pictures this is. */
   before(look: Look, stand: readonly [number, number] | null, turn = -1) {
+    // A TV's reflection is faint and soft: one in four of the still view's pictures draws it, the others keep it. Not every fourth one, or
+    // it would always be the same lamp's (each picture has one of them).
+    if (stand && look === 'light' && turn > 0 && this.kept && (turn * 0.6180339887) % 1 > 0.25) return;
+    this.kept = false;
     for (const g of glasses.values()) g.uniforms.mrOn.value = 0;
     if (!stand) { this.free(); return; }
     if (!glasses.size || typeof this.renderer.getDrawingBufferSize !== 'function') return; // (tests draw with a stand-in)
@@ -156,6 +162,7 @@ export class Mirrors {
       mrOn.value = 1;
       g.uniforms.mrLight.value = look === 'light' ? 1 : 0;
       this.drawn++;
+      this.kept = look === 'light' && !!g.faint;
     } finally {
       for (const q of out) q.visible = true;
       o.visible = true;
@@ -192,7 +199,7 @@ export class Mirrors {
   }
 
   /** The plan changed, or what stands for it while you walk. */
-  forget() { this.apart = null; }
+  forget() { this.apart = null; this.kept = false; }
 
   private target(look: Look, w: number, h: number): THREE.WebGLRenderTarget {
     let t = this.made[look];
@@ -211,6 +218,7 @@ export class Mirrors {
 
   /** You left the walk: its pictures go. */
   free() {
+    this.kept = false;
     this.apart = null;
     for (const k of Object.keys(this.made) as Look[]) { this.made[k]!.dispose(); delete this.made[k]; }
     for (const g of glasses.values()) { g.uniforms.mrMap.value = null; g.uniforms.mrOn.value = 0; }
