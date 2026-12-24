@@ -621,7 +621,7 @@ export async function createHouse(
     if (resizeDue && !waits) { resizeDue = false; sizeCanvas(); }
     if (quiet) {
       quiet = false;
-      if (still?.done && atRest() && (!walkState || !walkRig.tick(now, light.sunlit, camera.position))) {
+      if (still?.done && atRest() && (!walkState || !walkRig.tick(now, light.sunlit, camera.position, (x, z) => light.comesFrom(x, z)))) {
         light.frame(now, currentSky.exposure);
         still.begin(true);
         frames++;
@@ -679,7 +679,7 @@ export async function createHouse(
     windowViews.root.visible = !!walkState && !poseTween;
     windowViews.setRoom(walkState?.roomId ?? null, walkState && !poseTween ? walkRoomAt(walkState.world, [camera.position.x, camera.position.z]) : null);
     if (windowViews.tick(now)) more = true;
-    if (walkRig.tick(now, light.sunlit, camera.position)) more = true;
+    if (walkRig.tick(now, light.sunlit, camera.position, (x, z) => light.comesFrom(x, z))) more = true;
     if (openWalls(now)) more = true;
     if (walkState && !poseTween) walkHide.update(model.layout, model, camera.position, walkOpen.open.walls); else walkHide.show();
     hangLamps();

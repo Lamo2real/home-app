@@ -44,16 +44,17 @@ const TO_THE_SIDE = 1.05, GIVES_UP = 0.8;
 const OWN_PITCH = -0.06;
 /**
  * The shade under him, m over the floor (over a rug and the lamps' pools of light): a wide soft patch between his feet, and a
- * darker one right under each shoe, `long` and `wide`, that goes with it and is gone when the shoe is `off` the floor.
+ * darker one right under each shoe, `long` and `wide`, that goes with it and is gone when the shoe is `off` the floor. And a long
+ * faint one away from where the room's light comes from (`away`): his body stands in it. As `long` as he is tall in that light, m, `least` to `most`.
  */
-const SHADE = { y: 0.018, wide: [0.92, 0.84, 0.78], shoe: { wide: 0.24, long: 0.46, dark: 1, off: 0.09 } } as const;
+const SHADE = { y: 0.018, wide: [0.92, 0.84, 0.78], shoe: { wide: 0.24, long: 0.46, dark: 1, off: 0.09 }, away: { wide: 0.62, dark: 0.5, tall: 1.3, least: 0.25, most: 1.25 } } as const;
 /** Where the middle of each shoe is when a figure does not say: to the right, ahead, m. */
 const FEET: readonly Sole[] = [{ x: -0.115, z: -0.12, up: 0, turn: 0.3 }, { x: 0.088, z: -0.06, up: 0, turn: -0.12 }];
 
 const sameBody = (a: Figure, b: Figure | null) =>
   !!b && a.pos[0] === b.pos[0] && a.pos[1] === b.pos[1] && a.heading === b.heading && a.phase === b.phase && a.speed === b.speed && a.turn === b.turn;
 
-/** Three soft round patches in one mesh, dark in the middle, nothing at the edge: `underFoot` puts them where they belong. */
+/** Four soft round patches in one mesh, dark in the middle, nothing at the edge: `underFoot` puts them where they belong. */
 function makeShade(): THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> {
   const N = 32, data = new Uint8Array(N * N * 4);
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
@@ -64,10 +65,10 @@ function makeShade(): THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> 
   map.magFilter = map.minFilter = THREE.LinearFilter;
   map.needsUpdate = true;
   const g = new THREE.BufferGeometry(), at = (n: number, all: number[]) => new THREE.Float32BufferAttribute(all, n);
-  g.setAttribute('position', at(3, new Array(36).fill(0)));
-  g.setAttribute('color', at(4, new Array(48).fill(0)));
-  g.setAttribute('uv', at(2, [0, 1, 2].flatMap(() => [0, 0, 1, 0, 0, 1, 1, 1])));
-  g.setIndex([0, 1, 2].flatMap((k) => [0, 2, 1, 1, 2, 3].map((n) => n + k * 4)));
+  g.setAttribute('position', at(3, new Array(48).fill(0)));
+  g.setAttribute('color', at(4, new Array(64).fill(0)));
+  g.setAttribute('uv', at(2, [0, 1, 2, 3].flatMap(() => [0, 0, 1, 0, 0, 1, 1, 1])));
+  g.setIndex([0, 1, 2, 3].flatMap((k) => [0, 2, 1, 1, 2, 3].map((n) => n + k * 4)));
   const mat = new THREE.MeshBasicMaterial({ map, vertexColors: true, transparent: true, depthWrite: false });
   // It takes the same part of the light away in the plain picture, laid over colours that are made for the screen already, as in
   // the still view, laid over light: else it is a black smudge round his shoes while he walks.
@@ -78,8 +79,8 @@ function makeShade(): THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> 
   return m;
 }
 
-/** Puts the patches under two shoes. */
-function underFoot(m: ReturnType<typeof makeShade>, soles: readonly Sole[]) {
+/** Puts the patches under two shoes. `light`: where the room's light is from him, to his right, behind him and over the floor, m. */
+function underFoot(m: ReturnType<typeof makeShade>, soles: readonly Sole[], light: readonly [x: number, z: number, up: number] | null) {
   const pos = m.geometry.getAttribute('position') as THREE.BufferAttribute, dark = m.geometry.getAttribute('color') as THREE.BufferAttribute;
   const lay = (k: number, x: number, z: number, wide: number, long: number, turn: number, much: number) => {
     const c = Math.cos(turn), s = Math.sin(turn);
@@ -95,6 +96,11 @@ function underFoot(m: ReturnType<typeof makeShade>, soles: readonly Sole[]) {
     const down = 1 - Math.min(1, Math.max(0, f.up) / shoe.off);
     lay(i + 1, f.x, f.z, shoe.wide, shoe.long, f.turn, shoe.dark * down * down);
   });
+  const { away } = SHADE, far = light ? Math.hypot(light[0], light[1]) : 0;
+  if (light && far > 0.05) {
+    const reach = Math.min(away.most, Math.max(away.least, (away.tall * far) / Math.max(0.4, light[2]))), k = -reach / 2 / far;
+    lay(3, (l.x + r.x) / 2 + light[0] * k, (l.z + r.z) / 2 + light[1] * k, away.wide, reach + away.wide, Math.atan2(light[0], light[1]), away.dark);
+  } else lay(3, 0, 0, 0, 0, 0, 0);
   pos.needsUpdate = dark.needsUpdate = true;
 }
 
@@ -283,8 +289,8 @@ export class WalkRig {
     return this.rig.arm > 0 && inBetween(this.rig, this.look[0], this.look[1], [p.x, p.y, p.z]);
   }
 
-  /** One drawn frame: the figure where you are now, its shade under it, coming or going. `sun`: where it shines from, if it does. `from`: where the picture is taken. True while something still moves. */
-  tick(now: number, sun: THREE.Vector3 | null, from: THREE.Vector3): boolean {
+  /** One drawn frame: the figure where you are now, its shade under it, coming or going. `sun`: where it shines from, if it does. `from`: where the picture is taken. `light`: where a room's light is, for who stands there. True while something still moves. */
+  tick(now: number, sun: THREE.Vector3 | null, from: THREE.Vector3, light?: (x: number, z: number) => Readonly<Vec3> | null): boolean {
     const cut = this.cut || this.due;
     this.due = cut && this.on && !this.ready;
     this.cut = this.castsNew = false;
@@ -308,7 +314,8 @@ export class WalkRig {
       moves = this.avatar.tick(this.reduced() ? 10 : dt) || !!this.hand;
       this.shade.position.set(this.fig.pos[0], SHADE.y, this.fig.pos[1]);
       this.shade.rotation.y = this.fig.heading;
-      underFoot(this.shade, this.avatar.soles?.() ?? FEET);
+      const [x, z] = this.fig.pos, at = light?.(x, z), c = Math.cos(this.fig.heading), s = Math.sin(this.fig.heading);
+      underFoot(this.shade, this.avatar.soles?.() ?? FEET, at ? [(at[0] - x) * c - (at[2] - z) * s, (at[0] - x) * s + (at[2] - z) * c, at[1]] : null);
     }
     if (this.shown !== this.faded) this.fade();
     if (this.shown !== was || (this.root.visible && (moves || !sameBody(this.fig, this.drawn)))) {

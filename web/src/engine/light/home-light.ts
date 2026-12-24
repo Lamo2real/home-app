@@ -407,6 +407,13 @@ export class HomeLight {
     return shone.setRGB(...l);
   }
 
+  /** Where the middle of a room's light is (its windows by day, its lamps in the evening), for who stands here on the plan; null: no light of its own. */
+  comesFrom(x: number, z: number): readonly [number, number, number] | null {
+    if (this.plain) return null;
+    const i = this.rooms.at(x, z), f = lt.ltRoomFrom.value;
+    return i >= 0 && i < MAX_ROOMS && f[i * 4 + 3]! > 0 ? [f[i * 4]!, f[i * 4 + 1]!, f[i * 4 + 2]!] : null;
+  }
+
   /** Toward the sun when it shines (the figure's shadow follows it), else null. */
   get sunlit(): THREE.Vector3 | null { return this.h.sun.intensity > 0.05 ? this.toSun : null; }
 
