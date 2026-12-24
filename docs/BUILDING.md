@@ -48,10 +48,13 @@ cut open at its floor, with the street round it: the navy grid is only in the to
   and fades in half a second. There is no height in between, so nothing is ever cut through. A house lower than your floor
   keeps its roof. Only the outside of what fades shows (a depth picture of it is drawn just before: five more draw calls
   for that half second). Going out runs it backwards. Reduce Motion: at once.
-- **What you see then is a section** (`house/section.ts`): the walls end in one soft dark cut, and behind them lie the
-  neighbours' rooms, half a metre lower, with a plain floor, a bed, a sofa or a table. They are made up from the outline
-  alone. They are dim, so your lit home stands out. One draw call, in the place of the five of what lifted off.
-- **The sun follows:** the shadow of what lifts off thins out with it, and once your home is open the sun shines into it.
+- **What you see then is a section** (`house/section.ts`): the walls end in one soft dark cut, and between them lies a plain,
+  matt floor, 40 cm lower, with a wall between flats now and then. Nothing stands on it, so only your home has an inside. It is
+  made up from the outline alone, nobody's real rooms.
+- **Your home keeps its piece of the front** (`house/front.ts`): the plaster, window trim, corner stones and glass of your floor
+  stand right before your own outside walls, as high as those: cut low towards you, whole on the far side. Two draw calls. Not
+  without a graphics card, and not while you walk inside.
+- **The Your home mark** goes along on the way in, as a mark you cannot press, until your floor lifts off.
 - **It can stay instead of fading out** (`BuildingView.stays`): then your home stands on the open house, on its ground. While
   you are inside at eye height, `lookOut` lets the whole building stand round you, but for the piece of wall right before
   your rooms, with its windows: so your windows look at the wing or the house across the yard, and the sun comes in by them
@@ -183,8 +186,8 @@ Keeping things in step:
 - **Credit:** Esri's credit and the outline's sit on a quiet, nearly solid plate at the bottom left, readable
   (4.5:1 or better) over any part of the photo.
 - **Your home button** stands over the roof. A thin stem comes down from it to the wall between the middle of your
-  rooms and the camera, on your own floor. A soft line runs round that floor beside your rooms (`engine/home-mark.ts`); it
-  is in the scene, so what stands in front covers it. The camera looks at the building from your home's side.
+  rooms and the camera, on your own floor. Your own windows are warmer and brighter than any
+  neighbour's, by day a little too (`house/material.ts`, `mine`); nothing is drawn on the walls. The camera looks at the building from your home's side.
 
 ### How it is built
 
@@ -329,7 +332,7 @@ is never laid on the roof.
 - `web/src/lib/flight.ts`: the fly-in's two stages, its curve and its fade. Tested in `web/test/flight.test.ts`.
 - `web/src/lib/demo-ground.ts`: the demo's made-up street.
 - `web/src/engine/building.ts`: the house on its ground, the cut of the fly-in. `web/src/engine/house/`: `index.ts` (the
-  house in the scene), `build.ts` and `mesh.ts` (spec to triangles), `section.ts` (the open house from above), `material.ts` (how walls and windows look),
+  house in the scene), `build.ts` and `mesh.ts` (spec to triangles), `section.ts` (the open house from above), `front.ts` (your home's piece of the front then), `material.ts` (how walls and windows look),
   `pictures.ts` (the materials' pictures), `auto.ts` and `demo-house.ts`. `web/src/engine/index.ts`: the view, the fly-in,
   taps on your home. Tested in `web/test/engine-building.test.ts`, `web/test/house-build.test.ts`,
   `web/test/house-material.test.ts` and `web/test/engine-flyin.test.ts`.

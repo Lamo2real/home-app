@@ -104,6 +104,7 @@
 .room-tag:active .room-tag-pill { scale: 0.97; }
 .building-home .room-tag-pill { padding: 11px 18px; font-size: var(--fs-m); background: var(--mat-enamel); color: var(--on-enamel); box-shadow: inset calc(var(--lx) * -1px) 1px 0 var(--enamel-lit), var(--h3); }
 .building-home:hover .room-tag-pill { background: var(--mat-enamel); }
+.building-home:disabled { opacity: 1; pointer-events: none; }
 /* A phone: names step aside while a panel is open. */
 @media (max-width: 767px) { .stage[data-panel] .room-tag { display: none; } .room-tag-pill { max-width: 128px; padding: 4px 9px; font-size: var(--fs-s); } }
 

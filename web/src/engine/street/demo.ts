@@ -186,9 +186,20 @@ function ownYard(hole: P2[], areas: { ring: P2[]; kind: AreaKind }[], trees: Str
   const put = (x: number, y: number, kind: StreetThing['kind'], angle: number) => things.push({ at: [x, y], angle, kind }), box = (a: number, b: number, c: number, d: number): P2[] => [[a, b], [c, b], [c, d], [a, d]];
   const lawn: P2 = [w + (e - w) * 0.36, s + (n - s) * 0.44], lw = (e - w) * 0.26, ld = (n - s) * 0.27;
   areas.push({ ring: hole, kind: 'setts' }, { ring: rounded(lawn[0], lawn[1], lw + 0.25, ld + 0.25, 1.6), kind: 'slabs' }, { ring: rounded(lawn[0], lawn[1], lw, ld, 1.4), kind: 'grass' }, { ring: box(w + 0.5, n - 1.7, e - 2.6, n - 0.25), kind: 'bed' }, { ring: box(w + 0.25, s + 0.4, w + 1.1, n - 2.4), kind: 'bed' });
-  trees.push({ at: [lawn[0] - lw * 0.55, lawn[1] + ld * 0.45], kind: 'cherry', height: 4.7, crown: 1.9 });
-  for (let x = w + 1.2, k = 0; x < e - 3; x += 1.15, k++) trees.push({ at: [x, n - 0.85 - 0.25 * (k % 2)], kind: 'bush', height: between(chance(k, 811), 0.7, 1.7), crown: between(chance(k, 812), 0.5, 0.85) });
-  for (let y = s + 1.1, k = 0; y < n - 2.6; y += 1.2, k++) trees.push({ at: [w + 0.7, y], kind: 'bush', height: between(chance(k, 813), 0.6, 1.2), crown: between(chance(k, 814), 0.4, 0.6) });
+  // A round bed in the lawn with the old tree in it.
+  const bed: P2 = [lawn[0] - lw * 0.5, lawn[1] + ld * 0.35];
+  areas.push({ ring: Array.from({ length: 14 }, (_, i): P2 => { const v = (i / 14) * Math.PI * 2, r = 1.25 + 0.16 * Math.sin(v * 3); return [bed[0] + Math.cos(v) * r, bed[1] + Math.sin(v) * r]; }), kind: 'bed' });
+  trees.push({ at: bed, kind: 'lime', height: 7.2, crown: 2.3 }, { at: [w + 2, s + 1.6], kind: 'cherry', height: 3.6, crown: 1.4 });
+  for (const [k, v] of [0.7, 2.5, 4.4].entries()) trees.push({ at: [bed[0] + Math.cos(v) * 0.85, bed[1] + Math.sin(v) * 0.85], kind: 'bush', height: 0.45 + 0.12 * k, crown: 0.42 + 0.06 * k });
+  // Under the north wall no two alike: tall, wide and low ones, with gaps, and a piece of clipped hedge.
+  for (let x = w + 1.1, k = 0; x < e - 5.2; k++) {
+    const c = between(chance(k, 812), 0.38, 1.15), tall = chance(k, 811) ** 1.6;
+    x += c * 0.7;
+    trees.push({ at: [x, n - 0.6 - 0.7 * chance(k, 815)], kind: 'bush', height: between(tall, 0.45, 2.3), crown: c });
+    x += c * 0.7 + 0.9 * chance(k, 816) ** 2;
+  }
+  put(e - 4, n - 0.7, 'hedge', 180);
+  for (let y = s + 3.2, k = 0; y < n - 2.6; k++) { const c = between(chance(k, 814), 0.3, 0.66); y += c + 0.5 * chance(k, 817); trees.push({ at: [w + 0.68, y], kind: 'bush', height: between(chance(k, 813), 0.4, 1.5), crown: c }); y += c; }
   put(e - 2.6, s + (n - s) * 0.5, 'table', 90); put(lawn[0] + lw * 0.4, lawn[1] - ld * 0.35, 'bench', 0);
   for (let k = 0; k < 4; k++) put(e - 0.95, n - 0.9 - k * 0.62, k === 1 ? 'stand' : 'bike', 90);
   put(e - 0.6, s + 0.7, 'bin', 270); put(e - 1.3, s + 0.6, 'bin', 0);

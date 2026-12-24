@@ -18,7 +18,6 @@ import { plateAlpha } from './blueprint';
 import { disposeObject } from './build';
 import { HouseModel, lampsRound } from './house';
 import { autoHouse, ROOF_LID } from './house/auto';
-import { homeMark, markNight } from './home-mark';
 import { groundMaterial } from './house/material';
 import { CUT_FLOOR } from './light/cut';
 
@@ -136,6 +135,8 @@ export type BuildingOptions = {
   house?: HouseSpec | null;
   /** The smaller pictures, whatever the screen. */
   small?: boolean;
+  /** How high the home's own walls are, metres: once the house is open its front stands before them. Without it there is none. */
+  wall?: number;
   /** Called when a picture has arrived and the view should be drawn again. Without it no pictures are fetched. */
   onChange?: () => void;
   /** The building this one takes the place of, not yet disposed of: what still fits of it is used again. */
@@ -179,8 +180,6 @@ export class BuildingView {
   private readonly tallest: number;
   private readonly plate: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
   private readonly shadow: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
-  /** The soft line round the home's floor: shown while you look at the whole building. */
-  readonly mark: ReturnType<typeof homeMark>;
   /** The yards' ground, until a real photo from above shows them. */
   private readonly yard: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial> | null = null;
   private readonly fadeMap = edgeFadeTexture();
@@ -206,7 +205,7 @@ export class BuildingView {
     const mine = (x: number, z: number) => shapes.some((r) => outsideBy([x, z], r) < OWN_M);
     const place = seat ?? housePlace(spec, northDeg, building.origin), seen = spec.home.seen;
     if (seen && Math.hypot(...seen) > 1e-6) this.seenFrom = [place.x[0] * seen[0] + place.y[0] * seen[1], place.x[1] * seen[0] + place.y[1] * seen[1]];
-    const house = this.house = new HouseModel(spec, place, { anisotropy, small: o.small || onPhone(), mine, was: o.was?.house, rooms: shapes });
+    const house = this.house = new HouseModel(spec, place, { anisotropy, small: o.small || onPhone(), mine, was: o.was?.house, rooms: shapes, wall: o.wall });
     if (o.onChange) house.load(o.onChange);
     this.root.add(house.root);
     for (const m of house.homeFloor) { m.userData = { kind: 'building-home' }; this.pickables.push(m); }
@@ -222,8 +221,6 @@ export class BuildingView {
     // The house's soft shadow on the ground at its foot: a strip of bands, not a picture, so it is as sharp at 300 m as
     // up close.
     this.shadow = new THREE.Mesh(contactShadowGeometry(house.rings.map((r) => [r.outline, ...r.holes]), h.ground - 0.01), new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, toneMapped: false }));
-    this.mark = homeMark([house.rings[0]!.outline, ...house.rings[0]!.holes], shapes, h.home[0], h.home[1]);
-    this.root.add(this.mark);
     this.shadow.name = 'contact-shadow';
     this.shadow.renderOrder = ORDER.shadow;
     this.root.add(this.shadow);
@@ -386,7 +383,6 @@ export class BuildingView {
     this.bright = { room, street };
     const k = clamp01(g / 0.9);
     this.house.setNight(k, room, street * smooth(0.5, 0.85, k));
-    markNight(this.mark, k);
   }
 
   /** Where the street lamps' heads are (plan x, height, plan z); none: eight along the pavement round the house. */

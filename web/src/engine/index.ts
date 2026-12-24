@@ -25,7 +25,7 @@ import {
   maskStrength, ownWallCut, frontWallCut, pickPolar, polygonCentre, roomContext, ROOM_PAD, roomAzimuths, roomFramePoints, shotLevel, shotTime, SMALL_ROOM_M2,
   swingGain, unfillGlow, visibleShare, radiusAt, insetRects, stallSkip, typicalFrame, type MaskRect, wallScale, approach, type Block, type Occluder, type TourEvent, type TourInsets, type TourPhase, type TourShot, type TourStartOptions, TOUR_MS,
 } from '../lib/tour-shots';
-import { WALL_HEIGHT, SHADOW_LAYER, buildCeiling, buildShutDoors, disposeObject } from './build';
+import { WALL_HEIGHT, SHADOW_LAYER, buildCeiling, buildShutDoors, disposeObject, wallTop } from './build';
 import { dressFor, roomSkyOn, roomsFit, roomsLoading, startRooms, stopRooms, type RoomHost } from './materials/library';
 import {
   buildGroundGrid, buildRing, FOCUS_EDGE, FOCUS_FILL, FOCUS_FLOOR, lookOf, partEdges, setBlueprintStrength, setGlow, setGlowStrength, setLook,
@@ -660,7 +660,6 @@ export async function createHouse(
       return;
     }
     figureShadow.update(walkRig.castsNew, walkRig.casts, camera);
-    if (building) building.mark.visible = view === 'building' && !tourRun;
     renderer.render(scene, camera);
     if (lampLine.draw(camera, now, reducedMotion())) more = true;
     frames++;
@@ -992,7 +991,7 @@ export async function createHouse(
   // ---------- the building around the home (docs/BUILDING.md) ----------
 
   let building: BuildingView | null = null;
-  let builtFrom: { building: HomeLayout['building']; rooms: HomeLayout['rooms']; north: number; house: HouseSpec | null } | null = null;
+  let builtFrom: { building: HomeLayout['building']; rooms: HomeLayout['rooms']; north: number; house: HouseSpec | null; wall: number } | null = null;
   let houseSpec: HouseSpec | null = opts.house ?? null;
   let view: View = opts.layout.building && opts.startView !== 'home' ? 'building' : 'home';
   let fade = view === 'building' ? 1 : 0;
@@ -1268,20 +1267,20 @@ export async function createHouse(
 
   /** Brings the building in step with the layout: rebuilt when it, the rooms or north change. True when it was. */
   function syncBuilding(next: HomeLayout): boolean {
-    const north = next.site?.northDeg ?? 0;
-    if (builtFrom && builtFrom.building === next.building && builtFrom.rooms === next.rooms && builtFrom.north === north && builtFrom.house === houseSpec) return false;
+    const north = next.site?.northDeg ?? 0, wall = wallTop(next.walls);
+    if (builtFrom && builtFrom.wall === wall && builtFrom.building === next.building && builtFrom.rooms === next.rooms && builtFrom.north === north && builtFrom.house === houseSpec) return false;
     // On the Plan or in Settings nobody sees it, and every step of a drag there changes the rooms: it is built once, when
     // Home shows again (setActive).
     if (!active && building && next.building) return false;
     const first = !builtFrom, had = !!builtFrom?.building;
     const before = building ? building.bounds.clone() : null;
     const swapped = had && !!next.building && builtFrom!.building!.osmId !== next.building.osmId;
-    builtFrom = { building: next.building, rooms: next.rooms, north, house: houseSpec };
+    builtFrom = { building: next.building, rooms: next.rooms, north, house: houseSpec, wall };
     const was = building;
     if (was) scene.remove(was.root);
     building = null;
     if (next.building) {
-      building = new BuildingView(next.building, next.rooms, photoAnisotropy, north, { house: houseSpec, small: quality !== 'high', onChange: requestRender, was });
+      building = new BuildingView(next.building, next.rooms, photoAnisotropy, north, { house: houseSpec, small: quality !== 'high', wall, onChange: requestRender, was });
       // Cut open, what is left of the house and the street round it stay: the home stands in its own real house (docs/BUILDING.md).
       building.stays = true;
       if (groundPhoto) building.setGround(groundPhoto, north);
@@ -1972,7 +1971,8 @@ export async function createHouse(
       const [x, z] = roomLabelAt(r.polygon);
       out[`room:${r.id}`] = inside(new THREE.Vector3(x, 0.05, z));
     }
-    if (view === 'building' && building && !tourRun) {
+    // On the way in the mark stays on the home until its own floor lifts off.
+    if (building && !tourRun && !walkState && (view === 'building' || fade > 0.3)) {
       out['building:home'] = project(building.facadeToward(camera.position));
       out['building:roof'] = project(building.overHome());
     }

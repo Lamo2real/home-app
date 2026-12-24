@@ -15,6 +15,7 @@
 import * as THREE from 'three';
 import type { HouseKind, HouseMaterial, HouseWindow } from '../../lib/house-spec';
 import { drawsPlain } from '../light/no-card';
+import { FRONTS } from './front';
 import { CELLS } from '../light/plan-map';
 import { lt, maps } from '../light/shared';
 import type { HousePictures } from './pictures';
@@ -77,6 +78,8 @@ export function houseUniforms(materials: HouseMaterial[], windows: HouseWindow[]
     hsFade: { value: 1 }, hsShadowFade: { value: 1 },
     /** 1: the house is open: what lies pressed on the cut is plain and dark. */
     hsLid: { value: 0 },
+    /** The home's own front (house/front.ts), 0 for anything else: how high each of its walls stands. */
+    hsFront: { value: 0 }, hsTops: { value: new Float32Array(FRONTS * 2) },
     hsGround: { value: ground },
     /** 0 by day .. 1 at night: how many lamps are on indoors; and how bright they look next to the daylight. */
     hsLit: { value: 0 }, hsGain: { value: 1 },
@@ -152,7 +155,7 @@ const WALLS = /* glsl */ `
 uniform vec4 hsMatA[HS_MATS]; uniform vec4 hsMatB[HS_MATS]; uniform vec4 hsMatC[HS_MATS]; uniform vec4 hsMatD[HS_MATS];
 uniform highp sampler2DArray hsTone; uniform highp sampler2DArray hsRelief; uniform float hsReady[HS_LAYERS]; uniform float hsLid;
 uniform sampler2D hsPhoto; uniform vec4 hsPhotoU; uniform vec4 hsPhotoV;
-flat varying float vHsMat; varying vec2 vHsUv; varying float vHsShade; varying float vHsY; varying float vHsOver;
+flat varying float vHsMat; varying vec2 vHsUv; varying float vHsShade; varying float vHsY; varying float vHsOver; flat varying float vHsRim;
 vec3 hsColour; vec3 hsBump; float hsRough; float hsMetal; float hsOpen; float hsFlat;
 void hsSurface() {
   int i = int(vHsMat + 0.5);
@@ -335,7 +338,11 @@ Hw hwLook() {
   float on = kind > 2.5 ? step(0.02, hsLit) : step(rank, hsLit * (shop > 0.5 ? 0.75 : kind > 1.5 ? 0.9 : 0.42)) * step(0.02, hsLit);
   vec3 warm = mix(vec3(1.0, 0.58, 0.27), vec3(1.0, 0.78, 0.55), r.w); if (r.w > 0.93) warm = vec3(0.62, 0.78, 1.0); if (shop > 0.5) warm = vec3(1.0, 0.86, 0.68);
   vec3 lamp = warm * on * hsGain * look_ * (0.35 + 1.1 * r.y * r.y + 0.3 * r.x) * (shop > 0.5 ? 2.0 : 1.0);
+  // The home's own windows, seen from outside: a warm room in every one, brighter than any neighbour's, by day a little too.
+  float mine = step(vHwInfo.z, 0.5) * step(kind, 0.5);
+  warm = mix(warm, vec3(1.0, 0.66, 0.33), mine); lamp = mix(lamp, warm * hsGain * look_ * on * 2.1, mine);
   vec3 wallE = hsSky(N), upE = hsSky(vec3(0.0, 1.0, 0.0)), day = wallE * 0.75 + sunE * max(0.0, -sunTo.z) * 0.1;
+  lamp += mine * warm * dot(wallE + upE, vec3(0.16)) * 2.4 * (1.0 - on);
   vec3 ray = vec3(dot(V, T), V.y, vz);
   vec3 inside = kind > 2.5 ? hwPassage(p, ray, S, 11.0, wallE, upE * 0.95 + sunE * max(0.0, sunW.y) * 0.3 + hsStreet(vHsP, vec3(0.0, 1.0, 0.0)) * 0.6, lamp) : hwRoom(p, ray, S, r, C.w, deep, day, lamp, sunTo, sunE, shop);
   // ---- cloth behind the glass: side curtains, a net over it all, or a blind pulled half down
@@ -386,13 +393,14 @@ bool hsHidden(float wall) { uint w = uint(wall + 0.5); return ((hsBehind[w >> 5]
 `;
 
 const VERTEX_HEAD = /* glsl */ `
-uniform float hsCut; uniform float hsTop; uniform float hsOut;
+uniform float hsCut; uniform float hsTop; uniform float hsOut; uniform float hsFront; uniform float hsTops[${FRONTS * 2}];
 varying vec3 vHsP; varying vec3 vHsN;
 // What stands over the cut lies just under it, the highest on top.
 float hsSink(float y) { return y <= hsCut ? y : hsCut - 0.002 - max(hsTop - y, 0.0) * 0.008; }
 `;
 const VERTEX_BODY = /* glsl */ `
-vHsP = position; vHsN = normal;
+if (hsFront > 0.5) transformed.y = min(transformed.y, HS_TOP);
+vHsP = transformed; vHsN = normal;
 transformed.y = hsSink(transformed.y);
 `;
 
@@ -486,11 +494,11 @@ export function wallMaterial(u: HouseUniforms): THREE.MeshStandardMaterial {
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, u);
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', `#include <common>\n${VERTEX_HEAD}${BEHIND}\nattribute vec4 hsMat; uniform float hsLid; flat varying float vHsMat; varying vec2 vHsUv; varying float vHsShade; varying float vHsY; varying float vHsOver;`)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvHsMat = hsMat.x; vHsShade = hsMat.y / 255.0; vHsUv = uv; vHsY = position.y;\n${VERTEX_BODY}\nvHsOver = position.y > hsCut && abs(hsMat.z - 1.0) > 0.5 ? 1.0 : 0.0;\nif (position.y > hsCut) transformed.y = mix(transformed.y, vHsOver > 0.5 ? hsCut : hsCut - 0.025, hsLid);\n${leftOut(`(${BEFORE.walls} || hsHidden(hsMat.w))`)}`);
+      .replace('#include <common>', `#include <common>\n${VERTEX_HEAD}${BEHIND}\nattribute vec4 hsMat; uniform float hsLid; flat varying float vHsMat; varying vec2 vHsUv; varying float vHsShade; varying float vHsY; varying float vHsOver; flat varying float vHsRim;`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvHsMat = hsMat.x; vHsShade = hsMat.y / 255.0; vHsUv = uv; vHsY = hsFront > 0.5 && position.y > 900.0 ? 0.0 : position.y;\n${VERTEX_BODY.replace('HS_TOP', '(position.y > 900.0 ? hsTops[int(hsMat.w + 0.5)] : 1e6)')}\nvHsRim = hsFront > 0.5 ? hsTops[int(hsMat.w + 0.5)] : 1e6;\nvHsOver = position.y > hsCut && abs(hsMat.z - 1.0) > 0.5 ? 1.0 : 0.0;\nif (position.y > hsCut) transformed.y = mix(transformed.y, vHsOver > 0.5 ? hsCut : hsCut - 0.025, hsLid);\n${leftOut(`(${BEFORE.walls} || hsHidden(hsMat.w))`)}`);
     s.fragmentShader = s.fragmentShader
       .replace('#include <shadowmap_pars_fragment>', `#include <shadowmap_pars_fragment>\n${counts(COMMON + WALLS, u)}`)
-      .replace('#include <color_fragment>', `#include <color_fragment>\n${GONE}${OPEN_CUT}hsSurface();\ndiffuseColor.rgb = hsColour;`)
+      .replace('#include <color_fragment>', `#include <color_fragment>\nif (vHsY > vHsRim) discard;\n${GONE}${OPEN_CUT}hsSurface();\ndiffuseColor.rgb = hsColour;`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = hsRough;')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = hsMetal;')
       .replace('#include <normal_fragment_maps>', 'normal = normalize(mix(hsBumped(normal), (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz, hsFlat));')
@@ -517,7 +525,7 @@ export function paneMaterial(u: HouseUniforms): THREE.MeshStandardMaterial {
     Object.assign(s.uniforms, u);
     s.vertexShader = s.vertexShader
       .replace('#include <common>', `#include <common>\n${VERTEX_HEAD}\nattribute vec4 hsWin; attribute vec4 hsInfo; varying vec4 vHwAt; flat varying vec4 vHwInfo;`)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvHwAt = hsWin; vHwInfo = hsInfo;\n${VERTEX_BODY}\n${leftOut(BEFORE.panes)}`);
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvHwAt = hsWin; vHwInfo = hsInfo;\n${VERTEX_BODY.replace('HS_TOP', 'hsTops[int(hsInfo.w * 0.25 + 0.1)]')}\nvHwAt.y -= position.y - vHsP.y;\n${leftOut(BEFORE.panes)}`);
     s.fragmentShader = s.fragmentShader
       .replace('#include <shadowmap_pars_fragment>', `#include <shadowmap_pars_fragment>\n${counts(COMMON + OPENINGS_GLSL, u)}`)
       .replace('#include <color_fragment>', '#include <color_fragment>\nhw = hwLook();\ndiffuseColor.rgb = hw.colour;')
@@ -578,18 +586,8 @@ const YARD = /* glsl */ `
   else diffuseColor.rgb *= mix(vec3(1.0), vec3(1.18, 1.08, 0.8), clamp(0.5 + 1.4 * slow, 0.0, 1.0)) * (1.0 + 0.7 * fine * near + 0.4 * rough * mid);
 }`;
 
-/** The open house's rooms (section.ts): boards along or across, tiles, or plain; each a little different, and calm from far off. */
-const SECTION = /* glsl */ `
-{
-  vec2 at = vHsP.xz; float px = max(fwidth(at.x), fwidth(at.y)), near = 1.0 - smoothstep(0.02, 0.09, px);
-  diffuseColor.rgb *= 0.94 + 0.12 * hsNoise(at * 2.3);
-  if (vHsKind > 0.5 && vHsKind < 2.5 && vHsN.y > 0.5) {
-    vec2 size = vHsKind > 1.5 ? vec2(0.4) : vec2(1.3, 0.13), c = at / size;
-    c.x += vHsKind > 1.5 ? 0.0 : 0.37 * floor(c.y);
-    vec2 f = (0.5 - abs(fract(c) - 0.5)) * size; float joint = 1.0 - smoothstep(0.003, 0.008 + px, min(f.x, f.y));
-    diffuseColor.rgb *= 1.0 + near * ((vHsKind > 1.5 ? 0.08 : 0.26) * (hsHash2(floor(c)) - 0.5) - (vHsKind > 1.5 ? 0.16 : 0.26) * joint);
-  }
-}`;
+/** The open house (section.ts): matt, a little different from place to place. */
+const SECTION = '\ndiffuseColor.rgb *= 0.93 + 0.08 * hsNoise(vHsP.xz * 0.9) + 0.06 * hsNoise(vHsP.xz * 9.0);';
 /** At night a dark cut is soft dark, never a black hole. `hsGain` is in step with the eye. */
 const SOFT = '\nif (vHsKind > 2.5) reflectedLight.directDiffuse += vec3(1.0, 0.93, 0.86) * 0.011 * hsLit * hsGain;';
 
