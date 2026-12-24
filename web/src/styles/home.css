@@ -187,6 +187,37 @@
   .stage[data-panel] .scene-chip { width: auto; }
 }
 
+/* A very small phone held sideways: the keys stand left and right of the home, the scenes are one low row of names, and all
+   the height between is the home (engine/camera-fit.ts fitInsets). The time of day says the weather too, so the sky's own chip goes. */
+@media (max-width: 767px) and (max-height: 430px) and (orientation: landscape) {
+  .stage:not([data-walk='true'], [data-view='building']) .topbar:not([hidden]) {
+    display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-auto-rows: var(--tap); align-items: stretch; gap: 6px 8px; padding: calc(6px + var(--safe-t)) max(8px, env(safe-area-inset-right)) 0 max(8px, env(safe-area-inset-left));
+  }
+  .stage:not([data-walk='true'], [data-view='building']) .topbar {
+    & .spacer { display: none; }
+    & > :is(.status, .tod) { grid-row: 1; }
+    & > .status { grid-column: 1; }
+    & > .tod { grid-column: 3; margin: 0; }
+    & > :not(.status, .tod, .views) { grid-column: 2; justify-self: center; }
+    & .views { display: contents; }
+    & .chip { max-width: 120px; }
+    & .views .chip { flex-direction: row; justify-content: center; gap: 6px; min-height: var(--tap); padding: 0 10px; grid-column: 1; }
+    & .views .chip:nth-last-child(-n + 2) { grid-column: 3; }
+    & .views .chip:nth-last-child(2) { grid-row: 2; }
+    & .views .chip:last-child { grid-row: 3; }
+    & .views .chip-text { line-height: 1.12; padding: 0; text-align: left; }
+    & .tod-pill { width: 100%; min-width: 0; padding: 0 10px; gap: 7px; }
+    & .status { padding: 0 10px; font-size: var(--fs-s); }
+    & .status .chip-text { max-height: 2.4em; overflow: hidden; white-space: normal; text-align: left; line-height: 1.15; }
+  }
+  .stage[data-panel] .topbar .views { display: none !important; }
+  .stage:not([data-walk='true'], [data-view='building']) .sky-row { display: none; }
+  .scenebar-wrap { bottom: 6px; padding: 0 8px; }
+  .scene-row { padding: 4px; }
+  .stage .scene-chip { display: grid; place-items: center; align-content: center; width: auto; min-width: 66px; min-height: var(--tap); padding: 0 11px; }
+  .stage .scene-chip :is(.photo, .scene-tick) { display: none; }
+}
+
 /* ---------- notes over the home ---------- */
 .scope-note {
   display: inline-flex; align-items: center; gap: 10px; min-height: var(--tap); padding: 4px 6px 4px 16px; font-size: var(--fs-m); font-weight: 560; border-radius: var(--r3);
@@ -286,6 +317,14 @@ body:has(.tod[data-open='true']) .sky-row { visibility: hidden; }
   .inspector[data-arrange] .insp-place { display: none; }
   .room-view { max-height: min(434px, calc(100% - var(--safe-t) - 300px)); gap: 10px; }
   .room-view .light-row { min-height: 51px; }
+}
+/* A very small phone held sideways has no height for a sheet: the panel stands at the right, the home beside it. */
+@media (max-width: 767px) and (max-height: 430px) and (orientation: landscape) {
+  .inspector, .page .inspector, .page + .inspector, .room-view {
+    left: auto; right: max(8px, env(safe-area-inset-right)); top: 6px; bottom: 6px; width: min(312px, 56%); max-height: none; padding: 10px 14px; gap: 6px; border-radius: 18px;
+  }
+  .sheet-handle { display: none; }
+  .stage[data-panel] .topbar .tod { visibility: hidden; }
 }
 
 /* ---------- the opening ---------- */

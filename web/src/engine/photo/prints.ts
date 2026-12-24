@@ -38,21 +38,33 @@ void main() {
 
 const DEVELOP = `
 uniform sampler2D t; uniform vec3 wb; uniform float ev; uniform float day; uniform float low; uniform float punch;
-uniform sampler2D street; uniform float lift; uniform mat3 look; uniform vec2 lens; uniform vec3 eye; varying vec2 u;
+uniform sampler2D street; uniform float lift; uniform mat3 look; uniform vec2 lens; uniform vec3 eye; uniform vec2 px; varying vec2 u;
 float rnd(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
-/* A made-up yard, where the real street is not at hand: the houses across, 15 m away on every side, up to their roofs. */
-vec3 yard(vec2 p) {
-  vec3 d = normalize(look * vec3((p.x * 2.0 - 1.0) * lens.x, (p.y * 2.0 - 1.0) * lens.y, -1.0));
-  vec3 up = mix(vec3(0.010, 0.016, 0.034), mix(vec3(0.50, 0.68, 0.95), vec3(0.95, 0.58, 0.60), low), day);
-  vec3 edge = mix(vec3(0.030, 0.034, 0.048), mix(vec3(0.95, 1.04, 1.12), vec3(2.6, 1.1, 0.4), low), day);
-  vec2 far = (sign(d.xz) * 15.0 - eye.xz * 0.4) / (abs(d.xz) + 1e-5) * sign(d.xz);
-  bool side = far.x < far.y; float t = min(far.x, far.y), y = eye.y + d.y * t, s = side ? eye.z + d.z * t : eye.x + d.x * t + 40.0;
-  if (y > 8.2) return mix(edge, up, smoothstep(0.1, 0.8, d.y));
-  vec3 wall = mix(vec3(0.020, 0.019, 0.021), side ? vec3(0.50, 0.45, 0.36) : vec3(0.56, 0.52, 0.45), day) * mix(vec3(1.0), vec3(1.4, 0.92, 0.66), low);
-  if (y > 5.6) return mix(vec3(0.012, 0.012, 0.015), vec3(0.20, 0.17, 0.16), day) * (1.0 - 0.05 * (y - 5.6)); // the roof
-  if (y > 5.2) return wall * 1.25;
-  wall *= 1.0 - 0.10 * smoothstep(3.0, -8.0, y) + 0.02 * (rnd(floor(vec2(s, y) * 30.0)) - 0.5);
-  vec2 g = vec2(s / 2.7, (y + 9.6) / 3.1), q = (fract(g) - vec2(0.5, 0.56)) * vec2(2.7, 3.1); float n = rnd(floor(g));
+float puff(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(rnd(i), rnd(i + vec2(1.0, 0.0)), f.x), mix(rnd(i + vec2(0.0, 1.0)), rnd(i + 1.0), f.x), f.y); }
+/* The sky: deep overhead, pale at the edge, with soft clouds by day. */
+vec3 air(vec3 d) {
+  vec3 up = mix(vec3(0.010, 0.016, 0.034), mix(vec3(0.22, 0.46, 0.98), vec3(0.95, 0.58, 0.60), low), day);
+  vec3 edge = mix(vec3(0.030, 0.034, 0.048), mix(vec3(0.72, 0.98, 1.30), vec3(2.6, 1.1, 0.4), low), day);
+  float h = max(d.y, 0.0);
+  vec2 q = d.xz / (h + 0.12) * 1.3;
+  float c = puff(q) * 0.5 + puff(q * 2.3 + 7.0) * 0.27 + puff(q * 5.1 + 3.0) * 0.15 + puff(q * 11.0) * 0.08;
+  return mix(mix(edge, up, 1.0 - exp(-3.2 * h)), mix(vec3(1.45), vec3(1.9, 1.05, 0.72), low), smoothstep(0.5, 0.78, c) * 0.9 * day * smoothstep(0.02, 0.2, h));
+}
+/* A made-up yard, where the real street is not at hand: houses across, side by side, each of its own height and colour,
+   under the sky. 15 m away on every side; behind the home's own building they are the next houses, further off. */
+vec3 yard(vec3 d) {
+  float own = step(1e-6, lift), R = mix(15.0, 34.0, own);
+  vec2 far = (sign(d.xz) * R - eye.xz * 0.4) / (abs(d.xz) + 1e-5) * sign(d.xz);
+  bool side = far.x < far.y; float t = min(far.x, far.y), y = eye.y + d.y * t, s = side ? eye.z + d.z * t + 90.0 : eye.x + d.x * t + 40.0;
+  float house = floor(s / 13.0), tint = rnd(vec2(house, side ? 1.0 : 2.0)), x = fract(s / 13.0) * 13.0;
+  float eaves = mix(2.3, 0.4, own) + 1.6 * rnd(vec2(house, 5.0)), rise = 2.0;
+  if (abs(x - 3.0 - 5.0 * tint) < 0.45 && y > eaves && y < eaves + rise + 0.9) return mix(vec3(0.012), vec3(0.34, 0.20, 0.15), day); // a chimney
+  if (y > eaves + rise) return air(d);
+  vec3 wall = mix(vec3(0.020, 0.019, 0.021), mix(vec3(0.66, 0.52, 0.33), vec3(0.62, 0.57, 0.49), tint) * (side ? 0.9 : 1.05), day) * mix(vec3(1.0), vec3(1.4, 0.92, 0.66), low);
+  if (y > eaves) return mix(vec3(0.012, 0.012, 0.015), mix(vec3(0.33, 0.13, 0.085), vec3(0.17, 0.18, 0.19), step(0.55, tint)), day) * (0.92 + 0.12 * step(0.12, fract(s / 0.6))) * (1.0 + 0.1 * (y - eaves));
+  if (y > eaves - 0.35) return wall * 1.25;
+  wall *= (1.0 - 0.10 * smoothstep(3.0, -8.0, y) + 0.02 * (rnd(floor(vec2(s, y) * 30.0)) - 0.5)) * (1.0 - 0.35 * step(x, 0.12));
+  vec2 g = vec2(s / 2.6, (y - eaves + 24.8) / 3.1), q = (fract(g) - vec2(0.5, 0.56)) * vec2(2.6, 3.1); float n = rnd(floor(g));
   vec2 a = abs(q) - vec2(0.55, 0.80);
   if (max(a.x, a.y) > 0.09) return q.y < -0.89 && q.y > -0.97 && abs(q.x) < 0.72 ? wall * 1.2 : wall;
   vec3 paint = mix(vec3(0.035), vec3(0.72, 0.71, 0.67), day);
@@ -61,26 +73,37 @@ vec3 yard(vec2 p) {
   vec3 glass = mix(n > 0.66 ? lit : vec3(0.012, 0.014, 0.019), vec3(0.17, 0.20, 0.23) + 0.10 * smoothstep(-0.8, 0.8, q.y), day);
   return mix(glass, paint * 0.8, step(0.36, abs(q.x)) * step(0.45, rnd(floor(g) + 7.0)) * 0.8); // curtains
 }
-/* Where neither the street nor the home's own building stands, the made-up yard shows. */
+/* Where neither the street nor the home's own building stands, the made-up houses and the sky show. */
 vec3 outside(vec2 p) {
-  if (lift <= 0.0) return yard(p);
+  vec3 d = normalize(look * vec3((p.x * 2.0 - 1.0) * lens.x, (p.y * 2.0 - 1.0) * lens.y, -1.0));
+  if (lift <= 0.0) return yard(d);
   vec4 s = texture2D(street, p);
-  return min(s.rgb * lift, 6.0) + (s.a < 0.999 ? (1.0 - clamp(s.a, 0.0, 1.0)) * yard(p) : vec3(0.0));
+  return min(s.rgb * lift, 6.0) + (s.a < 0.999 ? (1.0 - clamp(s.a, 0.0, 1.0)) * yard(d) : vec3(0.0));
 }
 /* The film's curve (AgX's shape, fitted by a polynomial): lamps turn white gently instead of clipping. */
 vec3 curve(vec3 x) { vec3 a = x * x, b = a * a; return 15.5 * b * a - 40.14 * b * x + 31.96 * b - 6.868 * a * x + 0.4298 * a + 0.1191 * x - 0.00232; }
-void main() {
-  vec2 p = vec2(u.x, 1.0 - u.y);
-  vec4 s = texture2D(t, p);
-  float a = clamp(s.a, 0.0, 1.0);
-  vec3 c = max(s.rgb, 0.0) * wb * ev + (1.0 - a) * outside(p);
+vec3 film(vec3 c) {
   c = mat3(0.842479, 0.0423283, 0.0423757, 0.0784336, 0.8784686, 0.0784336, 0.0792237, 0.0791661, 0.879143) * c;
   c = clamp((log2(max(c, 1e-10)) + 12.47393) / 16.5, 0.0, 1.0);
   c = pow(max(curve(c), 0.0), vec3(punch));
   float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-  c = l + (c - l) * 1.04;
+  c = l + (c - l) * (1.04 + 0.12 * day);
   c = mat3(1.196879, -0.0528969, -0.0529716, -0.0980209, 1.1519031, -0.0980435, -0.0990297, -0.0989612, 1.1510737) * c;
-  gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0);
+  return clamp(c, 0.0, 1.0);
+}
+/* The room and what is outside go through the film apart: a bright sky added first would eat the edge of every window bar
+   and leave it in steps. */
+vec3 at(vec2 p) {
+  vec4 s = texture2D(t, p);
+  float a = clamp(s.a, 0.0, 1.0);
+  vec3 c = a > 0.004 ? film(max(s.rgb, 0.0) / a * wb * ev) : vec3(0.0);
+  return a < 0.996 ? mix(film(outside(p)), c, a) : c;
+}
+void main() {
+  vec2 p = vec2(u.x, 1.0 - u.y);
+  vec3 c = at(p), n = (at(p + vec2(px.x, 0.0)) + at(p - vec2(px.x, 0.0)) + at(p + vec2(0.0, px.y)) + at(p - vec2(0.0, px.y))) * 0.25;
+  // Averaging many drawings leaves a picture a little soft: a touch of sharpness, never enough for a rim round things.
+  gl_FragColor = vec4(clamp(c + clamp((c - n) * 0.8, -0.05, 0.05), 0.0, 1.0), 1.0);
 }`;
 
 /**
@@ -137,7 +160,7 @@ export function darkroom(renderer: THREE.WebGLRenderer) {
   const add = flat(ADD, { t: { value: null }, k: { value: new THREE.Vector3(1, 1, 1) }, ka: { value: 0 }, cap: { value: new THREE.Vector3() }, packed: { value: 0 } }, true);
   const pack = flat(PACK, { t: { value: null } });
   const meter = flat(METER, { t: { value: null } });
-  const develop = flat(DEVELOP, { t: { value: null }, wb: { value: new THREE.Vector3(1, 1, 1) }, ev: { value: 1 }, day: { value: 0 }, low: { value: 0 }, punch: { value: 1.2 }, street: { value: null }, lift: { value: 0 }, look: { value: new THREE.Matrix3() }, lens: { value: new THREE.Vector2() }, eye: { value: new THREE.Vector3() } });
+  const develop = flat(DEVELOP, { t: { value: null }, wb: { value: new THREE.Vector3(1, 1, 1) }, ev: { value: 1 }, day: { value: 0 }, low: { value: 0 }, punch: { value: 1.2 }, street: { value: null }, lift: { value: 0 }, look: { value: new THREE.Matrix3() }, lens: { value: new THREE.Vector2() }, px: { value: new THREE.Vector2() }, eye: { value: new THREE.Vector3() } });
   const smooth = flat(SMOOTH, { t: { value: null }, base: { value: null }, geo: { value: null }, px: { value: new THREE.Vector2() }, wide: { value: 1 }, keep: { value: 1 }, div: { value: 0 }, mul: { value: 0 } });
   const quad = new FullScreenQuad(add);
   let canvas: HTMLCanvasElement | null = null;
@@ -187,6 +210,7 @@ export function darkroom(renderer: THREE.WebGLRenderer) {
         own(() => {
           u.t!.value = sum.texture; u.ev!.value = o.lift(2 ** (s / Math.max(1, n))); u.day!.value = o.day; u.low!.value = o.low; u.punch!.value = 1.2 + 0.04 * o.day;
           (u.wb!.value as THREE.Vector3).set(...o.wb);
+          (u.px!.value as THREE.Vector2).set(1 / w, 1 / h);
           u.street!.value = o.street?.picture.texture ?? null; u.lift!.value = o.street?.lift ?? 0;
           const ty = Math.tan((o.cam.fov * Math.PI) / 360);
           (u.look!.value as THREE.Matrix3).setFromMatrix4(o.cam.matrixWorld); (u.lens!.value as THREE.Vector2).set(ty * o.cam.aspect, ty); (u.eye!.value as THREE.Vector3).copy(o.cam.position);

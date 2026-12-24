@@ -11,7 +11,7 @@ import {
 } from '../lib/modes';
 import { matchRooms } from '../lib/placement';
 import { photosUrl, roomPhotosSupported } from '../lib/room-photos';
-import { activeScene, goesDark, intendedHome } from '../lib/scenes';
+import { activeScene, goesDark, intendedHome, roomList, roomScenes, roomScenesText } from '../lib/scenes';
 import { navigate, useApp, useAppStore } from './context';
 import { Inspector } from './Inspector';
 import { ModeEditor } from './ModeEditor';
@@ -147,6 +147,8 @@ export function ScenesPage() {
   const builtIn = scenes.filter((s) => s.builtIn);
   const active = useMemo(() => (home ? activeScene(scenes, intendedHome(home, pending), scope) : null), [home, pending, scenes, scope]);
   const activeName = scenes.find((s) => s.id === active)?.name;
+  // No scene in the whole home: each room may still show one of its own, as the shelf says while you walk there.
+  const byRoom = useMemo(() => (home && !scope && !active ? roomScenes(scenes, intendedHome(home, pending)) : null), [home, pending, scenes, scope, active]);
   // The room chooser scrolls sideways on a phone: its ends fade where there is more, and the room picked is wholly in sight.
   const rowRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -178,6 +180,7 @@ export function ScenesPage() {
   const card = (s: AppScene, about: string) => {
     // In one room a scene can leave every lamp off: its card says so.
     const dark = !!home && !!scope && s.id !== 'off' && goesDark(s, home, scope), meta = dark ? 'This room goes dark' : about;
+    const partly = byRoom?.on.get(s.id);
     return (
     <div key={s.id} className="scene-cell">
       <button className="scene-card" aria-pressed={active === s.id} disabled={!hasLights} onClick={() => store.applyScene(s.id, scope)}>
@@ -185,7 +188,7 @@ export function ScenesPage() {
         {active === s.id && <span className="scene-tick" aria-hidden="true"><Check size={18} strokeWidth={3} /></span>}
         <span className="scene-card-text">
           <span className="scene-card-name">{s.name}</span>
-          <span className="scene-card-meta">{active === s.id ? <span className="scene-now">Showing now</span> : meta}</span>
+          <span className="scene-card-meta">{active === s.id ? <span className="scene-now">Showing now</span> : partly ? <span className="scene-partly">On in {roomList(partly)}</span> : meta}</span>
         </span>
       </button>
       {!s.builtIn && home && (
@@ -202,8 +205,8 @@ export function ScenesPage() {
         <header className="page-head">
           <div>
             <h1 className="page-title">Scenes</h1>
-            <p className="page-sub">One tap sets every light in {scope ? scopeName : 'the home'}.</p>
-            <p className="page-sub mode-now" role="status">{!hasLights ? '' : activeName ? `Showing now: ${activeName}` : 'No scene is on right now'}</p>
+            <p className="page-sub">One tap changes all the lights in {scope ? scopeName : 'your home'}.</p>
+            <p className="page-sub mode-now" role="status">{!hasLights ? '' : activeName ? `Showing now: ${activeName}` : (byRoom && roomScenesText(byRoom, scenes)) || 'These lights are your own mix'}</p>
           </div>
           <div className="page-head-actions">
             <button className="btn primary" disabled={!home || full}
@@ -256,7 +259,7 @@ export function ScenesPage() {
           <div className="section-head">
             <div>
               <h2 className="section-title" id="ready-made">Ready-made</h2>
-              <p className="section-sub">Lumen's own scenes.</p>
+              <p className="section-sub">Tap one, and the lights change.</p>
             </div>
           </div>
           <div className="scene-grid">{builtIn.map((s) => card(s, describeScene(s.id)))}</div>
@@ -290,7 +293,7 @@ export function ScenesPage() {
             <div className="section-head">
               <div>
                 <h2 className="section-title" id="mode-ideas">Ideas</h2>
-                <p className="section-sub">Add one with a tap, then change it any way you like.</p>
+                <p className="section-sub">Tap one to keep it. Then you can change it.</p>
               </div>
             </div>
             <div className="scene-grid">
@@ -356,12 +359,12 @@ export function ScenesPage() {
 
 function describeScene(id: string) {
   return ({
-    reading: 'Bright white light where you sit',
-    work: 'Cool, clear light for focus',
-    movie: 'Very low light, nearly dark',
-    evening: 'Warm white, softly through the home',
-    dinner: 'Warm over the table, the rest low',
-    night: 'A small warm light in the hall',
-    off: 'Every light off',
+    reading: 'Bright light for a book',
+    work: 'Cool, clear light for homework',
+    movie: 'Nearly dark, like a cinema',
+    evening: 'Soft golden light in every room',
+    dinner: 'Golden light over the table',
+    night: 'A tiny light to find your way',
+    off: 'Every light goes out',
   } as Record<string, string>)[id] ?? '';
 }

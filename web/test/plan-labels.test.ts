@@ -70,4 +70,11 @@ describe('room names on the Plan keep clear of lamps and wall lengths', () => {
     expect(spot.lines).toBe(1);
     expect(spot.at[0]).toBeGreaterThan(110);
   });
+  it('covers part of a big piece rather than hide a small one', () => {
+    // The only two places left: over a toilet, or over a corner of the bath.
+    const bath: Point[] = [[0, 0], [100, 0], [100, 80], [0, 80]];
+    const toilet = { l: 30, r: 70, t: 6, b: 36 }, tub = { l: 0, r: 100, t: 44, b: 80 };
+    const spot = placeLabel([50, 25], 40, bath, { dims: [], labels: [], circles: [], furniture: [toilet, tub] }, 1);
+    expect(spot.at[1]).toBeGreaterThan(40);
+  });
 });

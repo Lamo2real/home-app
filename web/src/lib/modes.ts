@@ -5,7 +5,7 @@
  */
 import type { AppScene, HomeLayout, HomeState, Light, LightTarget, Room, XY } from '../../../shared/contract';
 import { MODE_LIMITS } from '../../../shared/contract';
-import { clampKelvin, kelvinToContractMirek, kelvinToRgb, mirekToShownKelvin, rgbToHex } from './color';
+import { clampKelvin, kelvinToContractMirek, kelvinToRgb, mirekToShownKelvin, rgbToHex, whiteWord } from './color';
 import { resolveTarget } from './scenes';
 
 /** One lamp's (or one room's) setting in the editor. Kelvin as the owner sees it; `xy` only when captured from a colour lamp. */
@@ -260,9 +260,9 @@ export function openSuggestions(saved: AppScene[]): Suggestion[] {
   return SUGGESTIONS.filter((s) => !names.has(s.name.toLowerCase()));
 }
 
-/** Words for a mode card: "Whole home · 10 % · 2200 K", or "3 rooms" when it varies. */
+/** Words for a mode card: "Whole home · 10 % · warm white", or "3 rooms" when it varies. */
 export function describeMode(scene: AppScene, home: HomeState | null): string {
-  const one = (t: LightTarget) => (t.on ? `${Math.round(t.brightness ?? 100)}%${t.mirek ? ` · ${mirekToShownKelvin(t.mirek)} K` : ''}` : 'Off');
+  const one = (t: LightTarget) => (t.on ? `${Math.round(t.brightness ?? 100)} %${t.xy ? '' : t.mirek ? ` · ${whiteWord(t.mirek)}` : ''}` : 'Off');
   const rooms = Object.keys(scene.rooms ?? {}).length;
   const lights = Object.keys(scene.lights ?? {}).length;
   if (scene.default && !rooms && !lights) return `Whole home · ${one(scene.default)}`;

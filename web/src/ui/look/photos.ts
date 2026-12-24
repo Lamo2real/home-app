@@ -38,7 +38,7 @@ export function startPhotos(store: Store, house: House, quality: Quality): () =>
   if (!studio?.able || wish() === 'off' || (!wish() && studio.weak)) return () => {};
   const quick = wish() === 'quick', phone = matchesNow(PHONE_QUERY);
   type Size = readonly [number, number];
-  const full: Size = quick ? [360, 240] : phone ? [660, 440] : [1080, 720];
+  const full: Size = quick ? [360, 240] : phone ? [780, 520] : [1080, 720];
   /** Walking on a phone, only the small pictures of the shelf are asked for: a quarter of the memory. */
   const slim: Size = [330, 220];
   // The real street outside; a phone is spared it, and has the made-up yard.

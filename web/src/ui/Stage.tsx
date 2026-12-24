@@ -111,6 +111,9 @@ function houseFor({ mode, layout, place }: Pick<AppState, 'mode' | 'layout' | 'p
   return spec;
 }
 
+/** The keys stand in two columns, left and right of the home (styles/home.css "A very small phone held sideways"). */
+const keysAtSides = (bar: Element) => getComputedStyle(bar).display === 'grid';
+
 export function Stage({ visible, touring = false, onEngine }: { visible: boolean; touring?: boolean; onEngine?: (e: TourEngine) => void }) {
   const store = useAppStore();
   const quality = useRef<Quality>(lowEnd() ? 'low' : 'high').current;
@@ -379,7 +382,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
     // panel: what lies behind it stays there, or a phone's sheet would push half the home's lamps into one row.
     const wide = (b: Box) => b.r - b.l > host.clientWidth * 0.6;
     const bar = stage.querySelector('.topbar')?.getBoundingClientRect();
-    const top = bar && bar.height > 0 ? bar.bottom - f.top + 4 : 0;
+    const top = bar && bar.height > 0 && !keysAtSides(stage.querySelector('.topbar')!) ? bar.bottom - f.top + 4 : 0;
     const low = bars.filter((b) => b.t > host.clientHeight * 0.4 && wide(b)).reduce((n, b) => Math.min(n, b.t), host.clientHeight);
     roomFor.current = { at: performance.now(), blocks: panel ? [...bars, panel] : bars, panel, names: box, lamps: { l: 24, r: host.clientWidth - 24, t: Math.max(24, top + 24), b: Math.max(top + 60, low - 24) } };
     return roomFor.current;
@@ -517,8 +520,10 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
       const pad = parseFloat(getComputedStyle(bar).paddingTop) || 0;
       const high = bar.getBoundingClientRect().height, rows = high - pad;
       if (rows <= 0) return;
-      houseRef.current?.ui.bar(high);
-      root.setProperty('--topbar-h', `${Math.round(12 + rows)}px`);
+      // A very small phone held sideways has its keys at both sides (home.css): only the first row counts as a bar.
+      const sides = keysAtSides(bar);
+      houseRef.current?.ui.bar(sides ? -1 : high);
+      root.setProperty('--topbar-h', `${Math.round(12 + (sides ? 48 : rows))}px`);
       root.setProperty('--below-bar', 'calc(var(--safe-t) + var(--topbar-h) + 8px)');
     };
     apply();

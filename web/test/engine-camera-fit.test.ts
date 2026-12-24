@@ -20,6 +20,8 @@ describe('camera fit', () => {
   it('makes room for keys that take another row, and never less than for the usual ones', () => {
     expect(fitInsets(320, 502, 100)).toEqual(fitInsets(320, 502));
     expect(fitInsets(320, 502, 184).t).toBe(fitInsets(320, 502).t + 56);
+    // The keys at both sides of a very small phone held sideways: nothing above the home, and the middle for it.
+    expect(fitInsets(568, 268, -1)).toEqual({ l: 112, r: 124, t: 26, b: 70 });
     expect(fitInsets(786, 402, 90).t).toBe(fitInsets(786, 402).t + 34);
     // The home goes along: every corner of it stands under the taller keys.
     const pts = boxCorners(new THREE.Box3(new THREE.Vector3(-6, 0, -4), new THREE.Vector3(6, 2.6, 4)));

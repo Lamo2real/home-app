@@ -46,13 +46,17 @@ export function layoutBounds(l: HomeLayout): Bounds {
   return { x0, y0, x1, y1 };
 }
 
-/** The view that shows `b` whole inside the free part of the canvas. */
-export function fitView(b: Bounds, size: Size, insets: Insets, pad = 28): View {
+/**
+ * The view that shows `b` whole inside the free part of the canvas, in its middle. `under`: something stands along the
+ * bottom, this high: where there is height to spare the home moves up from it, never smaller for it.
+ */
+export function fitView(b: Bounds, size: Size, insets: Insets, pad = 28, under = 0): View {
   const w = Math.max(40, size.w - insets.left - insets.right - pad * 2);
   const h = Math.max(40, size.h - insets.top - insets.bottom - pad * 2);
   const scale = clamp(Math.min(w / (b.x1 - b.x0), h / (b.y1 - b.y0)), MIN_SCALE, MAX_SCALE);
   const cx = insets.left + pad + w / 2;
-  const cy = insets.top + pad + h / 2;
+  const spare = Math.max(0, h - (b.y1 - b.y0) * scale);
+  const cy = insets.top + pad + (h - Math.min(under, spare)) / 2;
   return { scale, ox: cx - ((b.x0 + b.x1) / 2) * scale, oy: cy - ((b.y0 + b.y1) / 2) * scale };
 }
 

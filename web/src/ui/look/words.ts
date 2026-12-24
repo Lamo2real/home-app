@@ -1,5 +1,6 @@
 /** What a lamp's light is called, in words an 8-year-old knows (docs/LOOK.md "Words"). Numbers stay in the lamp's own panel. */
 import type { XY } from '../../../../shared/contract';
+import { whiteWord } from '../../lib/color';
 
 /** The glass beads to pick a colour from, in the order of a rainbow, with the name each one is read out as. */
 export const BEADS: readonly { name: string; xy: XY }[] = [
@@ -24,7 +25,7 @@ export const isBead = (xy: XY | null | undefined, bead: XY) => !!xy && Math.hypo
 export function lightWord(l: { xy?: XY | null; mirek?: number | null }): string | null {
   if (l.xy) return nearestBead(l.xy).name.toLowerCase();
   if (!l.mirek) return null;
-  return l.mirek > 350 ? 'warm white' : l.mirek > 220 ? 'soft white' : 'cool white';
+  return whiteWord(l.mirek);
 }
 
 /** The warmth of a white in one word; the number stands small beside it. */

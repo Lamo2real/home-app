@@ -30,7 +30,8 @@ export function useHomeMakesRoom(
       const place = (sel: string) => { const e = stage?.querySelector<HTMLElement>(sel); return e?.offsetHeight ? { l: e.offsetLeft, t: e.offsetTop, b: e.offsetTop + e.offsetHeight } : null; };
       const panel = place('.inspector');
       if (!panel || !w || !hh) return STAY;
-      const phone = matchesNow(PHONE_QUERY);
+      // On a phone it is a sheet below the home; on a very small one held sideways it stands beside it, as on a computer.
+      const phone = matchesNow(PHONE_QUERY) && panel.l < w * 0.3;
       const bar = place('.topbar'), shelf = phone ? null : place('.scenebar-wrap');
       const top = bar ? bar.b + 8 : 16;
       const free: Rect = phone
