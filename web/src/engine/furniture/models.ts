@@ -5,6 +5,7 @@
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { LEAF_MARK } from '../light/shaders';
 import { PIECE_FILES } from '../materials/files';
 import { RELIEF, ask, follow, kindAt, picture, queue, shine, want, whole, type Picture } from '../materials/library';
 import { M, shareMaterial } from '../materials/palette';
@@ -137,7 +138,7 @@ function materialOf(mat: Mat, worn?: { rough: number; relief: number }): { mater
       alphaTest: mat.cut ?? 0,
     });
     // Leaves let most of the light through: what they send back is deep green, never pale, even in the sun.
-    if (mat.color?.[0].includes('leaves')) { m.color.setRGB(0.48, 0.62, 0.34); m.roughness *= 1.6; m.defines = { ...m.defines, LT_LEAF: '' }; }
+    if (mat.color?.[0].includes('leaves')) { m.color.setRGB(0.48, 0.62, 0.34); m.roughness *= 1.6; m.aoMapIntensity = LEAF_MARK; }
     if (worn) { m.roughness *= worn.rough; m.metalness = 0; m.normalScale.multiplyScalar(worn.relief); }
     whole(m);
     shine(m, mat.metal === 1 && !orm ? 2 : 1);

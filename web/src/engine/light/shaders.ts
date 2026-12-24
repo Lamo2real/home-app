@@ -136,9 +136,9 @@ vec3 ltRoomLight() {
   if (ltIn < 0.5) return vec3(0.0);
   if (ltSpace.x < 0.0) return vec3(-1.0);
   vec3 c = ltRound(int(ltSpace.x));
-  #ifdef LT_LEAF
-    // A leaf gets what comes round on both its faces, and lets half of it through.
-    c *= mix(3.6, 1.0, ltHaze.w);
+  #ifdef USE_AOMAP
+    // A leaf (LEAF_MARK) gets what comes round on both its faces, and lets half of it through.
+    if (aoMapIntensity > 1.005) c *= mix(3.6, 1.0, ltHaze.w);
   #endif
   if (ltSpace.z <= 0.004) return c;
   vec3 next = ltRound(int(ltSpace.y));
@@ -465,11 +465,13 @@ vec3 ltToLight( vec3 c ) {
 `;
 
 /**
- * A leaf (`LT_LEAF`) lets light through: what falls on its far side comes out on this one, yellower. Its own shadow is not asked: that is what it lets
- * through. A little less for the leaves before it.
+ * A leaf lets light through: what falls on its far side comes out on this one, yellower. Its own shadow is not asked: that is what it lets
+ * through. A little less for the leaves before it. It says it is a leaf by `aoMapIntensity` (LEAF_MARK, a change of one in a hundred that
+ * nobody sees) and not by a `#define`: all furniture runs on one shader (materials/library.ts `whole`), so a plant that comes in later builds none.
  */
-const LEAF = /* glsl */ `#ifdef LT_LEAF
-		reflectedLight.directDiffuse += 0.5 * BRDF_Lambert( material.diffuseColor * vec3( 1.35, 1.15, 0.7 ) ) * directLight.color * saturate( - dot( geometryNormal, directLight.direction ) );
+export const LEAF_MARK = 1.01;
+const LEAF = /* glsl */ `#ifdef USE_AOMAP
+		if ( aoMapIntensity > 1.005 ) reflectedLight.directDiffuse += 0.5 * BRDF_Lambert( material.diffuseColor * vec3( 1.35, 1.15, 0.7 ) ) * directLight.color * saturate( - dot( geometryNormal, directLight.direction ) );
 		#endif`;
 
 /**

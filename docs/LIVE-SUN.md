@@ -173,7 +173,7 @@ In the evening what comes round is held back too (`ROUND_NIGHT`): each lamp is a
 A room with its lamps on gets hardly any of the least light either: that would be one flat grey over the pools. **A lamp's shade shapes its
 light** while you stand in the room (`ltShaded`; `buildFixture` says which shade it is): a drum of cloth lets it out above and below and
 only a little to its sides, a hanging lamp shines down, a dish under the ceiling more down than along it. **Leaves let light through**
-(`LT_LEAF`): one with the lamp or the window behind it glows a little yellower, and none is black.
+(`LEAF_MARK`, on the one shader all furniture shares): one with the lamp or the window behind it glows a little yellower, and none is black.
 
 **A room of white tiles is brighter.** Its walls hand the light on again and again, so more of all its light comes round
 (`TILED` in `rooms.ts`; by day `ROUND_TILED`), its least light is higher (`WHITE_TILES`) and the eye opens a little wider for it
