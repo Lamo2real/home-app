@@ -1,7 +1,7 @@
 /**
  * Leaves out what walls hide while you walk (docs/WALK.md "Cheap"; lib/walk-seen.ts says what). Only what a thing looks
- * like goes, never its light, and never its shadow: shadows are drawn by the home's
- * one shadow mesh (light/caster.ts), and what still throws its own stays.
+ * like goes, never its light or its shadow: the home's one shadow mesh (light/caster.ts) draws those, and what still
+ * throws its own stays.
  */
 import * as THREE from 'three';
 import type { HomeLayout } from '../../../shared/contract';

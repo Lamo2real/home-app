@@ -1476,6 +1476,7 @@ export async function createHouse(
     const ws = walkState;
     if (!ws) return;
     walkState = null;
+    walkHide.show(); // now, not with the next frame: a hidden view draws none, and photographs copy what they find
     walkRig.leave();
     updateGrid();
     lockPress = null;
