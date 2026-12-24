@@ -87,9 +87,11 @@ const EYE = 9;
  */
 const LEAST = { night: 0.95, day: 1.4 } as const;
 /** Seen from above, with lit rooms beside them, less of it, and as good as grey (white tiles would turn it bright blue): a dark room is as much in the night as the street is, and what comes in by an open door shows. */
-const LEAST_ABOVE = 0.15, MOON_IN = 0.24, ABOVE: Readonly<Rgb> = [1.0, 1.0, 1.03], MOON_ABOVE: Readonly<Rgb> = [1.16, 1.05, 0.86];
+const LEAST_ABOVE = 0.17, MOON_IN = 0.24, ABOVE: Readonly<Rgb> = [0.96, 1.0, 1.07], MOON_ABOVE: Readonly<Rgb> = [1.05, 1.0, 0.95];
+/** Seen from above the moon's patches on the floors of the dark rooms are this much plainer: they and the open doors show which room is which. */
+const MOON_ROOMS = 3;
 /** Then the night comes in at the windows of the rooms that have no lamp on: this bright in the picture for a square metre of glass right before it, fading into the room. A cool grey, whatever the eye is used to. */
-const NIGHT_PANE = 0.9, NIGHT_COOL: Readonly<Rgb> = [0.97, 0.99, 1.07];
+const NIGHT_PANE = 1.5, NIGHT_COOL: Readonly<Rgb> = [0.97, 0.99, 1.07];
 /** By day, standing in a room with windows, so much of the light that comes round stays: the windows themselves are the light, strong near them and less across the room. White tiles pass it on from wall to wall: a bathroom is not grey. */
 const ROUND_DAY = 0.5, ROUND_TILED = 1.9;
 /** In the evening each lamp is a pool of light, and the wall between two of them darker: so much of what comes round stays; more in a room that only gets light through its door. */
@@ -599,7 +601,7 @@ export class HomeLight {
     put('ltDay', pane[0] * glass, pane[1] * glass, pane[2] * glass, seenNow.length);
     const least = LEAST_ABOVE * Math.pow(LEAST.night / LEAST_ABOVE, k);
     this.lift((least * Math.pow(LEAST.day / least, day)) / e, day);
-    const lampsOn = round ? smoothstep(0.3, 1, (lum(round) * e) / LEAST.night) : 0, moon = Math.pow(MOON_IN * (1 + (MOON_LAMPS - 1) * lampsOn * k), 1 - day), sheen = SHEEN.day * day + (1 + (SHEEN.lamps - 1) * lampsOn) * (1 - day);
+    const lampsOn = round ? smoothstep(0.3, 1, (lum(round) * e) / LEAST.night) : 0, moon = Math.pow(MOON_IN * Math.pow(MOON_ROOMS, 1 - k) * (1 + (MOON_LAMPS - 1) * lampsOn * k), 1 - day), sheen = SHEEN.day * day + (1 + (SHEEN.lamps - 1) * lampsOn) * (1 - day);
     put('ltMoonIn', ...(this.eye.map((v, i) => moon * Math.pow(Math.max(0.05, v), day - 1) * Math.pow(MOON_ABOVE[i]!, (1 - day) * (1 - k))) as Rgb), 1 + (sheen - 1) * k);
     this.patches(at, here, k * day * m.sunE * lt.ltInside.value[0]!);
     const seen = (m.out.exposure * Math.pow(m.walk.view * this.held, k)) / e;

@@ -272,7 +272,7 @@ export function outside(m: THREE.MeshStandardMaterial, light: StreetLight, p: Pa
   stOpen = mix(stOpen, min(1.0, stOpen * 1.75), stSide);
   // Lamps: on the ground as they fall, on walls from where they stand; above the lamps little is left.
   // Each lamp is a cone that points down: a pool on the ground, dim between two of them; on a wall it ends in a soft edge about the first floor.
-  float stFlat = 2.0 * stS.g * stS.g; stFlat *= 1.0 / (1.0 + 0.28 * stFlat); // brightest right under the head, and less with every metre: no rim anywhere
+  float stFlat = 2.0 * stS.g * stS.g; stFlat *= 1.0 / (1.0 + 0.2 * stFlat); // brightest right under the head, and less with every metre: no rim anywhere
   vec2 stTo = stS.ba * 2.0 - 1.0; stTo = sign(stTo) * stTo * stTo * 2.0;
   float stWall = max(0.0, dot(vStN.xz, vec2(stTo.x, -stTo.y))) + 0.08 * length(stTo); float stSpot = 1.35 * stWall * stWall / (stWall + 0.4);
   float stCone = mix(0.65, 1.0, smoothstep(0.0, 3.0, vStRise)) * (1.0 - smoothstep(3.0, 7.0, vStRise));
