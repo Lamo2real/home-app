@@ -151,6 +151,8 @@ export function autoHouse(b: Building, toward: P2 = [0, 1]): HouseSpec {
     old || small || !flat ? { kind: 'chimney', at, size: small ? [0.75, 0.6, 1.3] : [i % 2 ? 0.75 : 1.8, i % 2 ? 1.8 : 0.75, 1.35], material: 'chimney', cap: 'cap' }
       : i % 3 === 0 ? { kind: 'box', at, size: [2.6, 2.2, 1.9], material: 'wall', cap: 'cap' } : { kind: 'cowl', at, size: [0.55, 0.55, 0.9], material: 'cap' }));
 
+  const pipes = small ? [] : streets.filter((i) => edges[i]!.length > 6 && !(fronts[i]!.windows ?? []).some((g) => g.x.some((x) => x - types[g.window]!.width / 2 < 0.5))).map((edge) => ({ edge, x: 0.28, z: [0.3, round2(top - 0.5)] as [number, number], material: 'cap' }));
+
   return {
     version: HOUSE_VERSION,
     frame: { on: 'plan', at: [0, 0], turn: 0 },
@@ -164,6 +166,7 @@ export function autoHouse(b: Building, toward: P2 = [0, 1]): HouseSpec {
     windows: types,
     bodies: [{
       name: 'house', outline, ...(holes.length ? { holes } : {}), foot: -0.6, top, floors, fronts, ...(trims.length ? { trims } : {}), ...(dressed && pick(14, 3) ? { quoins: [{ edges: streets.filter((i) => edges[i]!.length > 4), material: 'trim', z: [round2(line + 0.06), round2(top - 0.46)], long: 0.6, short: 0.38, height: 0.38, out: 0.03 }] } : {}),
+      ...(pipes.length ? { pipes } : {}),
       roof: flat ? { material: 'lid', parapet: { height: PARAPET_M, thick: PARAPET_T, material: 'wall', cap: 'cap' } }
         : { material: 'lid', slopes: [{ in: round2(Math.max(0.5, deep * 0.985)), up: round2(rise - EAVES_M), material: 'slope' }], eaves: 0.35, ...(gables ? { edges: gables, gable: 'wall' } : {}), ...(dormers.length ? { dormers } : {}) },
       ...(things.length ? { things } : {}),

@@ -157,6 +157,9 @@ Shops have wide panes on the ground floor, a name board, and some an awning. Thr
 trade: clothes, books, flowers, bread, or an office with a frosted band. What stands in the window and the shelves
 behind it are worked out for every pixel too.
 
+**Roofs that do not repeat.** The picture of the clay tiles is eight by eight; every tile on a roof takes one of the 64 by lot.
+Sheet metal has its standing seams drawn by the shader.
+
 **A face of its own.** By its own number each older house gets bands between the floors, corner stones or pilasters, a
 frieze, little gables over the best floor's windows, a ground floor of another colour, wider windows in the middle or
 slimmer ones at the ends, and more or less dirt. Newer ones get coloured panels and slab edges. All of it is worked out

@@ -215,7 +215,7 @@ European city house:
 | `ground` | The pavement's height at the front door |
 | `materials` | Named surfaces: a kind (`plaster`, `render`, `brick`, `blocks`, `ashlar`, `rustic`, `granite`, `tiles`, `seam`, `felt`, `plain`), a colour, and for brick the joints' colour |
 | `windows` | Named openings: a window, shop, door, gate, garage or louvre, with its size, arch, sashes, bars, colour, the band round it and its sill |
-| `bodies` | The houses: a house on the street, its wings, one in the yard. Each has an outline, courtyards, the height of every floor, a front for every wall, mouldings, corner stones, a roof and what stands on it |
+| `bodies` | The houses: a house on the street, its wings, one in the yard. Each has an outline, courtyards, the height of every floor, a front for every wall, mouldings, corner stones, rain pipes (`pipes`), a roof and what stands on it |
 | `home` | Which body your home is in, which windows are yours, and (`seen`) which way out to look at the house from at first. Your floor is the one saved in the app, never the file's |
 
 A **front** is bands of material from the foot up, panels over them, windows as grids (every x on every z), bay windows
@@ -247,7 +247,7 @@ house of that size, not your house.
 
 `demo-house.ts`: a made-up block of about 1900 round a courtyard, on the demo building's outline. On the main street stands
 the front house: ochre plaster with cream stone round the windows, cut blocks and shops at the bottom, an arched front door
-under an iron balcony, bay windows with copper tops, a dark sheet-metal roof with dormers. The demo home is behind it, on
+under an iron balcony, bay windows with copper tops, a red-brown sheet-metal roof with dormers (the wing's is dark grey). The demo home is behind it, on
 the third floor of a six-floor wing at the back of the yard. Its living side looks across the yard at the lower front house and the
 sky over it, and every window of the home has its opening in the wall, on every floor (a test holds that). It is nobody's
 real house.
@@ -259,7 +259,9 @@ courtyard, until a real photo from above shows it. The grain of the three is mad
 
 Each kind has two pictures, its tone and its relief (`web/public/assets/facade/v1`, 1024 px, and 512 px in `s/` for phones
 and the low quality path); the house's own colours go on top. The shader (`material.ts`) adds what a photo of one square metre
-cannot: slow patches and rain marks over metres, dirt splashed up from the pavement, hollows that see less sky. Together
+cannot: slow patches, mended plaster and rain marks over metres, dark runs under sills and balconies (where the triangles say
+less daylight comes), dirt splashed up from the pavement, hollows that see less sky. On a sheet-metal roof it draws the standing
+seams, each length of its own age; on felt the welds, patches and dried puddles. Together
 they are 2.1 MB in the big size and 0.6 MB in the small one, and a house fetches only the kinds it has (the demo's eight:
 1.4 MB or 0.4 MB). They are fetched once the 3D view is there and go into the graphics card one a frame, so they never hold
 the first view or a flight up; a picture that does not come leaves its material the plain colour. They are plain `<img>`
@@ -285,7 +287,8 @@ One flat pane fills each opening, and its shader draws the rest: the frame, sash
 glass; and **a room behind it** (one ray against a box: walls, floor, ceiling, furniture, a picture, a plant, curtains or a
 blind, a lamp). Every room is a little different, picked by a number of its own, and the same every time. A shop has shelves
 full of goods, a gate shows the passage and, past its end, the yard with the house across it, a door is a door. The glass mirrors the sky above, the houses across and
-the road below, softly. The sun and the lamps are never mirrored, so nothing glints.
+the road below, softly. By day the rooms are dark, and the glass mirrors more the flatter you look along it; every pane hangs
+a hair its own way and has some of the sky in it, more near its top. The sun and the lamps are never mirrored, so nothing glints.
 
 ### At night
 
