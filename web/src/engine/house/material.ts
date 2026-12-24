@@ -736,7 +736,7 @@ reflectedLight.directDiffuse += BRDF_Lambert(material.diffuseColor) * (hsStreet(
 { float under = 1.0 - (0.45 - 0.2 * max(vHsN.y, 0.0)) * hsCutOpen * hsLit * (1.0 - hsOut); reflectedLight.directDiffuse *= under; reflectedLight.indirectDiffuse *= under; reflectedLight.indirectSpecular *= under; }
 // Under a night sky plaster and stone have the town's grey-brown, whatever way they face, and a pale trim is no lighter than the wall it is on: nothing there would light it.
 { float k = hsLit * (1.0 - hsOut) * (1.0 - step(0.2, hsRoof[int(vHsMat + 0.5)])) * (1.0 - metalnessFactor);
-  float less = mix(1.0, 1.18 - 0.52 * smoothstep(0.62, 0.8, hsPale), k); reflectedLight.indirectSpecular *= 1.0 - 0.6 * k; reflectedLight.directSpecular *= 1.0 - 0.6 * k;
+  float less = mix(1.0, 1.18 - 0.36 * smoothstep(0.62, 0.8, hsPale), k); reflectedLight.indirectSpecular *= 1.0 - 0.6 * k; reflectedLight.directSpecular *= 1.0 - 0.6 * k;
   reflectedLight.directDiffuse = hsTown(reflectedLight.directDiffuse, k) * less; reflectedLight.indirectDiffuse = hsTown(reflectedLight.indirectDiffuse, k) * less; }
 if (hsLow > 0.5) {
   float k = 0.15 * hsLit; vec3 w = vec3(0.2126, 0.7152, 0.0722), warm = vec3(1.07, 1.0, 0.9);
