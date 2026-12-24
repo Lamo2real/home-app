@@ -32,7 +32,7 @@ export type RoomLamp = { source: THREE.Vector3; light: THREE.PointLight | THREE.
 const HIGH = 2.6;
 
 /** Standing in a room its windows are what lights it: how much of what a wall outside gets they give, most by day. */
-const WINDOW_KEY = { night: 1.08, day: 6 } as const;
+const WINDOW_KEY = { night: 1.7, day: 6 } as const;
 export const windowKey = (day: number) => WINDOW_KEY.night + (WINDOW_KEY.day - WINDOW_KEY.night) * day;
 
 /** The colour of that light. At night the eye is set for warm lamps (`wb`): most of that is taken out again, or moonlight on a desk is a bright blue spot. */
@@ -126,9 +126,9 @@ export type RoomsLight = {
 
 /**
  * Works the rooms' light out and writes it for the shaders. `sky`: the light on a wall outside, which comes in by the
- * windows; `open`: what falls in from above while the home is seen without its ceilings (black when it is shut).
+ * windows, `seen` the same as this picture shows it; `open`: what falls in from above while the home is seen without its ceilings (black when it is shut).
  */
-export function lightRooms({ list: rooms, at: roomOf }: Rooms, lamps: Iterable<RoomLamp>, points: readonly THREE.PointLight[], sky: THREE.Color, open: THREE.Color, sun?: { to: THREE.Vector3; light: THREE.Color }): RoomsLight {
+export function lightRooms({ list: rooms, at: roomOf }: Rooms, lamps: Iterable<RoomLamp>, points: readonly THREE.PointLight[], sky: THREE.Color, open: THREE.Color, sun?: { to: THREE.Vector3; light: THREE.Color }, seen = sky): RoomsLight {
   const light: Rgb[] = rooms.map(() => [0, 0, 0]);
   /** The same with every lamp in its own colour: what the eye gets used to. */
   const own: Rgb[] = rooms.map(() => [0, 0, 0]);
@@ -152,7 +152,7 @@ export function lightRooms({ list: rooms, at: roomOf }: Rooms, lamps: Iterable<R
     add(i, [l.color.r * k, l.color.g * k, l.color.b * k], source.x, source.y, source.z, [t.r * k, t.g * k, t.b * k]);
   }
   rooms.forEach((r, i) => {
-    for (const w of r.windows) { const a = w.w * w.h * 1.15; add(i, [sky.r * a, sky.g * a, sky.b * a], w.at.x, w.at.y, w.at.z);
+    for (const w of r.windows) { const a = w.w * w.h * 1.15; add(i, [seen.r * a, seen.g * a, seen.b * a], w.at.x, w.at.y, w.at.z, [sky.r * a, sky.g * a, sky.b * a]);
       // The sun's patch lights the room from where it falls: on the floor, or on the wall across.
       const q = sun ? -w.normal.dot(sun.to) * w.w * w.h * PATCH : 0;
       if (!sun || !(q > 0)) continue;

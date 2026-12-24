@@ -19,6 +19,8 @@ export const MAX_DOORS = 14;
 const vec = () => ({ value: new Float32Array(4) });
 const vecs = (n: number) => ({ value: new Float32Array(4 * n) });
 
+/** How far the house is cut open over the home, 0 .. 1 (surfaces.ts): the street beside it is then held back (engine/street/light.ts). */
+export const homeOpen = { value: 0 };
 /** What each room of the home gets from its own lamps alone, three numbers a room (rooms.ts): for its windows, seen from outside. */
 export const roomLamps = { value: new Float32Array(MAX_ROOMS * 3) };
 export const lt = {

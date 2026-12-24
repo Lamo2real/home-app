@@ -534,7 +534,7 @@ export function installLight() {
     `vec3 ltMirror = getIBLRadiance( geometryViewDir, geometryNormal, material.roughness );
 		// Metal has only this to show: all of a sky's blue in it looks like paint.
 		ltMirror = mix( ltMirror, vec3( dot( ltMirror, vec3( 0.2126, 0.7152, 0.0722 ) ) ), 0.65 * metalnessFactor );
-		radiance += mix(1.0, mix(0.3, 0.0, ltHome.w), ltIn) * ltMirror;
+		radiance += mix(vec3(1.0), 0.3 * (1.0 - ltHome.w) * ltSkyIn.rgb / max(ltSkyIn.g, 0.01), ltIn) * ltMirror;
 		if ( ltIn > 0.5 ) radiance += ltMirrored( geometryViewDir, geometryNormal, material.roughness, metalnessFactor ) * ltUnder;`);
   C.shadowmap_pars_fragment = C.shadowmap_pars_fragment!.replace('#ifdef USE_SHADOWMAP', `#ifdef USE_SHADOWMAP\n#ifndef LT_LIT\nuniform vec4 ltShade;\n#endif\n${SPUN}`);
   swap(C, 'shadowmap_pars_fragment', '#if defined( SHADOWMAP_TYPE_PCF )', `#if defined( SHADOWMAP_TYPE_PCF )${SHADOW(smallScreen() ? 9 : 5)}`);
