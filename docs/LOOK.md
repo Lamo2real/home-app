@@ -118,8 +118,10 @@ Tour, Move, Whole home, Whole building; below, the shelf of scenes.
 room. So the name asks what the eye sees: from the camera through a spot of the picture, past the wall tops, down to the
 first wall or floor. A name stands where every spot under it is its own room, as near the middle of the floor you can see
 as it can, and never on a lamp, another name, a key, the shelf or a panel. Where it does not fit, it stands just outside
-the home, with a short thin line to the near side of its room, which passes no lamp, no name and no other line. While the home turns, a name keeps its place as long as it can, so names do not
-jump.
+the home, with a short thin line to the near side of its room, which passes no lamp, no name and no other line. When a
+name finds no place at all, the names outside are placed again with that one first, once the home stands still; and last
+of all it stands with its middle on its own room and its ends over the walls. On a phone the name is the way to a room's
+lamps, so it should not be missing. While the home turns, a name keeps its place as long as it can, so names do not jump.
 
 ### Lamps
 

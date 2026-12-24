@@ -173,10 +173,13 @@ export type Stand = { x: number; y: number; tip: { x: number; y: number } | null
 export type Lamp = { x: number; y: number; r: number; soft?: boolean };
 
 const LEAD = 260;
+/** How often the names beside the home are placed anew when one finds no place and the home stands still. */
+const TURNS = 4;
 
 /**
  * Where each room's name stands: wholly on its own room, clear of lamps, as near the middle of the floor you can see as it
- * goes; where it does not fit, just outside the home with a line to its room. A room that can't be seen has no name.
+ * goes; where it does not fit, just outside the home with a line to its room; where no line gets through, over its room and
+ * a little of the next. A room that can't be seen has no name.
  * `last`: where each name stood from its room's middle: kept while that still is a good place, so none jumps as the home turns.
  */
 export function standNames(
@@ -218,7 +221,7 @@ export function standNames(
     }
     if (best) { out.set(n.id, { ...best, tip: null }); taken.push(rect(best.x, best.y, n, 4)); } else outside.push(n);
   }
-  const lines: [number, number, number, number][] = [];
+  let lines: [number, number, number, number][] = [];
   /** Whether a line passes a lamp, another name or another name's line. */
   const crosses = (ax: number, ay: number, bx: number, by: number) => {
     const vx = bx - ax, vy = by - ay, q = vx * vx + vy * vy || 1;
@@ -227,7 +230,7 @@ export function standNames(
     const side = (ox: number, oy: number, px: number, py: number, qx: number, qy: number) => (px - ox) * (qy - oy) - (py - oy) * (qx - ox) > 0;
     return lines.some(([cx, cy, dx, dy]) => side(ax, ay, bx, by, cx, cy) !== side(ax, ay, bx, by, dx, dy) && side(cx, cy, dx, dy, ax, ay) !== side(cx, cy, dx, dy, bx, by));
   };
-  for (const n of outside) {
+  const beside = (n: Name): boolean => {
     const id = map.ids.indexOf(n.id), mid = map.mid[id]!;
     // Where its line may end: spots well inside the room. The nearest one keeps the line short.
     const ends: { x: number; y: number }[] = [], step = Math.max(1, Math.round(12 / CELL)), pad = Math.max(1, Math.round(8 / CELL));
@@ -254,6 +257,40 @@ export function standNames(
       if (got) { far = got.cost; best = { x, y, tip: got.tip }; }
     }
     if (best) { out.set(n.id, best); lines.push([best.x, best.y, best.tip!.x, best.tip!.y]); taken.push(rect(best.x, best.y, n, 4)); }
+    return !!best;
+  };
+  // One after another, the lines of the first can shut in the last. Then, once the home stands still, again with those
+  // left out going first, and the turn that names the most rooms counts.
+  const within = taken.length;
+  let turn = outside, most: { out: Map<string, Stand>; lines: typeof lines; taken: Box[]; left: Name[] } | null = null;
+  for (let k = 0; k < (last ? 1 : TURNS); k++) {
+    for (const n of outside) out.delete(n.id);
+    taken.length = within;
+    lines = [];
+    const left = turn.filter((n) => !beside(n));
+    if (!most || left.length < most.left.length) most = { out: new Map(out), lines, taken: [...taken], left };
+    if (!left.length) break;
+    turn = [...left, ...turn.filter((n) => !left.includes(n))];
+  }
+  if (!most?.left.length) return out;
+  // Still none: its plate stands with its middle on its own room, though its ends reach past the walls. A room with no
+  // name could not be opened from far away.
+  ({ lines } = most);
+  taken.splice(0, taken.length, ...most.taken);
+  for (const n of outside) { const p = most.out.get(n.id); if (p) out.set(n.id, p); else out.delete(n.id); }
+  const lined = (r: Box) => lines.some(([ax, ay, bx, by]) => { for (let i = 0; i <= 24; i++) { const x = ax + ((bx - ax) * i) / 24, y = ay + ((by - ay) * i) / 24; if (x > r.l && x < r.r && y > r.t && y < r.b) return true; } return false; });
+  for (const n of most.left) {
+    const id = map.ids.indexOf(n.id), mid = map.mid[id]!;
+    let best: Stand | null = null, far = Infinity;
+    const kept = last?.get(n.id), stay = kept && { x: mid.x + kept.dx, y: mid.y + kept.dy };
+    const on = stay && at[Math.floor((stay.y - t) / CELL) * cols + Math.floor((stay.x - l) / CELL)] === id;
+    if (stay && on && clear(rect(stay.x, stay.y, n), true) && !lined(rect(stay.x, stay.y, n))) best = { ...stay, tip: null };
+    else for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+      if (at[j * cols + i] !== id) continue;
+      const x = l + (i + 0.5) * CELL, y = t + (j + 0.5) * CELL, d = Math.hypot(x - mid.x, y - mid.y);
+      if (d < far && clear(rect(x, y, n), true) && !lined(rect(x, y, n))) { far = d; best = { x, y, tip: null }; }
+    }
+    if (best) { out.set(n.id, best); taken.push(rect(best.x, best.y, n, 4)); }
   }
   return out;
 }
