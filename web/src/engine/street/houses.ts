@@ -234,13 +234,18 @@ const WALL_COLOR = /* glsl */ `
       vec2 cp = g + par * 0.12 * close; float drawn = kind > 0.5 ? 0.0 : (s2 < 0.6 ? mix(0.12, 0.22, s3) : (s2 < 0.74 ? mix(0.3, 0.48, s3) : 0.0)) * 2.0 * hw;
       float cloth = max(1.0 - smoothstep(-hw + drawn - pw.x, -hw + drawn + pw.x, cp.x), smoothstep(hw - drawn - pw.x, hw - drawn + pw.x, cp.x)) * step(0.01, drawn);
       float blindY = kind < 0.5 && s2 > 0.74 && s2 < 0.88 ? mix(y0 + 0.35, y1 - 0.2, s3) : 1e3; cloth = max(cloth * 0.95, smoothstep(blindY - pw.y, blindY + pw.y, cp.y));
-      cloth = max(cloth, kind < 0.5 && s2 > 0.88 ? 0.6 : 0.0); cloth = mix(cloth, 0.35, away);
+      // A net in two halves that do not quite meet: thick in its pleats, thin between them, and drawn a little to one side.
+      if (kind < 0.5 && s2 > 0.88) { float gap = cp.x - (s3 - 0.5) * hw, pleat = 0.5 + 0.5 * sin(cp.x * 31.0 + 2.2 * sin(cp.x * 7.0 + s1 * 9.0)); cloth = max(cloth, mix(0.55, mix(0.3, 0.86, pleat), close) * smoothstep(0.1, 0.16, abs(gap) - 0.1 * smoothstep(y1, y0, cp.y))); } cloth = mix(cloth, 0.35, away);
       vec3 dye = mix(vec3(0.74, 0.72, 0.67), mix(vec3(0.55, 0.47, 0.37), vec3(0.42, 0.46, 0.49), s1), step(0.62, s4)) * (0.82 + 0.18 * sin(cp.x * 46.0 + s1 * 9.0) * close);
       vec3 behind = mix(room, dye * (lamp * 0.62 + day * 0.42), cloth);
       // ---- what the glass mirrors; no two panes hang quite true
       float cosv = clamp(vz, 0.0, 1.0), F = clamp(mix(0.17 + 0.83 * pow(1.0 - cosv, 3.6), 0.05 + 1.5 * pow(1.0 - cosv, 5.0), stNight), 0.0, 0.92);
       vec3 pn = normalize(N + (T * (s3 - 0.5) + vec3(0.0, s4 - 0.5, 0.0)) * mix(0.055, 0.025, stNight)), R = reflect(V, pn);
       float seen = mix(0.35, 0.8, clamp(v / 22.0, 0.0, 1.0)); vec3 mirror = stSkyTo(R, seen);
+      // Near by and by day the house across is in the pane, a little bent: its lit wall, its dark windows, the line of each floor.
+      float rn = max(abs(dot(R, N)), 0.2); vec2 fro = vec2(u + 30.0 * dot(R, T) / rn + 0.9 * step(0.0, g.x), v + 30.0 * R.y / rn) + 0.28 * (vec2(stNoise(g * 2.1 + s3 * 40.0), stNoise(g * 1.6 + s4 * 40.0 + 9.0)) - 0.5);
+      vec2 bayAt = abs(fract(fro / vec2(2.5, 3.2)) - vec2(0.5, 0.55)) * vec2(2.5, 3.2); float hole = (1.0 - smoothstep(0.46, 0.6, bayAt.x)) * (1.0 - smoothstep(0.76, 0.9, bayAt.y)) * (0.35 + 0.65 * smoothstep(0.02, 0.1, bayAt.x));
+      mirror *= mix(1.0, mix(1.3, 0.55, hole) * (1.0 - 0.3 * smoothstep(1.4, 1.56, bayAt.y)), close * (1.0 - stNight) * (1.0 - smoothstep(14.0, 17.0, fro.y)) * smoothstep(-2.0, 0.5, fro.y));
       // An old pane is never quite flat: some of the sky lies in every one by day, more near its top.
       float sheen = smoothstep(0.1, 1.15, (g.y - y0) / (y1 - y0) + 0.9 * (stH2(cell + step(0.0, g.x) * 3.3 + 23.0) - 0.5) + 0.35 * clamp(v / 18.0, 0.0, 1.0)) * (1.0 - stNight);
       mirror = mix(mirror, mix(stHaze, stZenith, 0.55 + 0.4 * abs(R.y)), 0.3 * sheen);

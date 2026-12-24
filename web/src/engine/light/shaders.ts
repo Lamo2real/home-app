@@ -162,7 +162,7 @@ vec3 ltMirrored(vec3 viewDir, vec3 viewNormal, float rough, float metal) {
   float k = mix(0.72 + 0.34 * clamp(q.y / hi.y, 0.0, 1.0), 0.42, down);
   k = mix(k, 1.2, up) * (1.0 - 0.3 * exp(-(e.x + e.y + e.z - min(e.x, min(e.y, e.z)) - max(e.x, max(e.y, e.z))) / (0.12 + blur)));
   float glass = mix(1.0 - step(0.5, ltMode.z), 1.0, glaze);
-  k = max(0.0, 1.0 + (k - 1.0) * (1.0 + glaze)) * (1.0 + 1.5 * glaze);
+  k = max(0.0, 1.0 + (k - 1.0) * (1.0 + 1.5 * glaze)) * (1.0 + 2.8 * glaze);
   vec3 c = all_ * k;
   if (glass > 0.0) for (int i = 0; i < ${MAX_WINDOWS}; i++) {
     if (float(i) >= ltDay.w) break;
@@ -172,7 +172,7 @@ vec3 ltMirrored(vec3 viewDir, vec3 viewNormal, float rough, float metal) {
     vec3 h = p + d * far - w.xyz;
     vec2 size = 0.5 * vec2(n.w, w.w / max(n.w, 0.01)), soft_ = vec2(0.03 + mix(0.8, 0.3, glaze) * rough * far), g = abs(vec2(h.z * n.x - h.x * n.y, h.y));
     vec2 s = 1.0 - smoothstep(size - soft_, size + soft_, g), fill = min(vec2(1.0), size / soft_);
-    c += glass * (1.0 + 1.3 * glaze) * ltDay.rgb * s.x * s.y * fill.x * fill.y;
+    c += glass * (1.0 - 0.2 * glaze) * ltDay.rgb * s.x * s.y * fill.x * fill.y;
   }
   return mix(all_, c, own);
 }

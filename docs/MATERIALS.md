@@ -239,7 +239,7 @@ changes.
 | Radiator | Under a window in an outside wall, not in a bathroom, when nothing stands in front of it |
 | Curtains on a rod | Living room, dining room, bedrooms, office. They end on a desk's top and give way to a wardrobe |
 | Switch and socket | Beside each door, and low on a long wall |
-| Tiles | Bathroom walls, and from a worktop to the cupboards. Each is a tile of its own with a 2.6 mm joint of light grey grout round it, a small edge that turns down to that, and a white and a slant a hair its own (`tileFaces`). Near the bath, a shelf, a towel or a mirror they grow darker (`shaded`). Without a graphics card they are one flat picture |
+| Tiles | Bathroom walls, and from a worktop to the cupboards. Each is a tile of its own with a 2.6 mm joint of light grey grout round it, a small edge that turns down to that, and a white and a slant a hair its own (`tileFaces`). The window shows in the glaze as a shape, broken from tile to tile (`ltMirrored` in `light/shaders.ts`). Near the bath, a shelf, a towel or a mirror they grow darker (`shaded`). Without a graphics card they are one flat picture |
 | Mirror and towels | Over the basin (unless the plan has a mirror), and on a free wall. A towel is cloth folded over its rail (`towel`): thick, nearly flat, with a straight hem and its woven band |
 | A shelf with bottles, rolled towels and a towel under it | A free stretch of a bathroom's wall |
 | Coats and a cloth bag | In a hallway, over the bench or near the front door. Empty sleeves lie on the coat's own front (`coat`) |
