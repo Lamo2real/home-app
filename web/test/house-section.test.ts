@@ -77,7 +77,8 @@ describe('the house\'s own roof round the open home', () => {
       // Next to the home only the low roof itself: no chimney hides a room.
       if (rooms.some((r) => outsideBy([x, z], r) < 1.2)) expect(Math.max(...at.map((i) => pos[i + 1]!))).toBeLessThan(LOW_RISE + 0.25);
     }
-    expect(index.length / 3).toBeLessThan(6000);
+    // The house's own round pots, vents and rolled hips (docs/BUILDING.md) are on the low roof too.
+    expect(index.length / 3).toBeLessThan(7000);
   });
   it('takes the place of the plain one; a house with a flat roof keeps that', () => {
     const rings = buildHouse(DEMO_HOUSE, place).rings, all = sectionGeometry(rings, rooms)!, own = sectionGeometry(rings, rooms, low.wears)!;
