@@ -33,7 +33,8 @@ shelf of scenes opens over that button, smaller than on Home, and shuts with it 
 own eyes or from behind, how to walk, and the walk's settings. Whether the lamps are connected shows on top only when one did
 not answer. By your left thumb is the stick, with "Push to walk" over it until it has been pushed once (`lumen.walkStick`, on
 this device); by your right thumb, while there is a lamp to switch, **Turn off** or **Turn on**. All are at least 48 px.
-On its side a phone has the layout of a computer, with the stick.
+On its side a phone has the layout of a computer, with the stick; there, and in any window to 1040 px wide, the keys on top have
+their picture over their word too, so all four stand in one row.
 
 ## Moving
 
@@ -348,7 +349,7 @@ down. Nothing moves on by itself. The figure's legs still step.
   do. After the change a screen reader hears "You see through your own eyes." or "You see yourself from behind."
 - With the mouse freed mid-walk (and no sheet or card open), a small note in the hint's place: "Click the view to
   look around.", until it is locked again (**How to walk** still shows the hint).
-- The hint and the note never lie over a button: in a narrow window they take the second row under the top one, and on a phone on its side the hint leaves the stick's width free.
+- The hint and the note never lie over a button: they stand under the row on top, and on a phone on its side the hint leaves the stick's width free.
 - Under a lamp's name: "On · E to turn off", "Off · E or click to turn on", on a phone "On · tap to turn off", with a
   controller "On · A to turn off"; "Turning on…", "Turning off…"; "Can’t reach this lamp".
 - Walk settings: **Small map** "Where you are, and what is lit.", **Walls open for you** "You see yourself in small rooms
