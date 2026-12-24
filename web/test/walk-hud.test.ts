@@ -1,5 +1,5 @@
 /** What shows while you walk (docs/WALK.md "Lamps", "The small map", "Walk settings", "A game controller"; src/ui/Walk.tsx). */
-import { act, createElement } from 'react';
+import { act, createElement, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { House } from '../src/engine';
@@ -269,5 +269,24 @@ describe('a game controller', () => {
     await now(REST);
     await now(REST, 0);
     expect(house.walkUse).toHaveBeenCalledOnce();
+  });
+  it('with the scenes folded into one button, as on a phone held upright, LB and RB open them and go on from the one that is on', async () => {
+    function Folded() {
+      const [open, setOpen] = useState(false);
+      return createElement('div', null, createElement('button', { className: 'walk-scenes', 'aria-expanded': open, onClick: () => setOpen(!open) }, 'Scenes'),
+        open && createElement('div', { className: 'scenebar' }, ['Reading', 'Movie', 'Dinner'].map((n) => createElement('button', { key: n, className: 'scene-chip', 'aria-pressed': n === 'Movie' }, n))));
+    }
+    const at = document.body.appendChild(document.createElement('div')), shelf = createRoot(at);
+    await act(async () => shelf.render(createElement(Folded)));
+    pad = { axes: REST, down: [] };
+    await draw();
+    await now(REST, 4);
+    expect(at.querySelector('.walk-scenes')!.getAttribute('aria-expanded')).toBe('true');
+    expect(document.activeElement?.textContent).toBe('Reading');
+    await now(REST);
+    await now(REST, 5);
+    expect(document.activeElement?.textContent).toBe('Movie');
+    await act(async () => shelf.unmount());
+    at.remove();
   });
 });

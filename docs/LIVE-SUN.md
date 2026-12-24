@@ -233,7 +233,8 @@ A phone closes a page that holds too much of it, so on a phone (the screen's sho
 the light keeps to about 40 MB, the sun's shadow map and the still view's working pictures included:
 
 - The still view's average has 1.1 million points at most, and each picture that goes into it 65 % of its width and height.
-  Every picture is taken a little aside and put back in its place, so together they fill the finer points.
+  Every picture is taken a little aside and put back in its place, so together they fill the finer points. The steps aside
+  are even in every second to eighth picture too, as the sun is only in one in four (`jitter`): edges in the sun are smooth.
 - Shadow maps: the sun's 1024, a lamp's 512 (spot) and 192 a side (all round). On every device their depth has 16 bits: it
   only sorts, the shadow itself is kept in full.
 - The map of the sky's light is made of cube sides of 128 instead of 256, from the small set of pictures.

@@ -11,6 +11,7 @@ import * as THREE from 'three';
 import { glasses, type Glass } from './furniture/mirror';
 import { SHADOW_LAYER } from './build';
 import { smallScreen } from './light/pace';
+import { jitter } from './light/still';
 import { M } from './materials/palette';
 
 /** How fine the reflection is beside the picture round it, and the most points it has each way. */
@@ -122,7 +123,7 @@ export class Mirrors {
     const [l, r, b, t] = box, px = (share: number, all: number) => Math.max(8, Math.min(this.most, Math.ceil((share / 2) * all * SHARE[look])));
     const w = px(r - l, this.size.x), h = px(t - b, this.size.y), to = this.target(look, w, h);
     // Only the part of the picture with the glass in it, a point wider all round; each of the still view's is a part of a point aside.
-    const jx = turn < 0 ? 0 : ((0.5 + (turn + 1) * 0.7548776662466927) % 1) - 0.5, jy = turn < 0 ? 0 : ((0.5 + (turn + 1) * 0.5698402909980532) % 1) - 0.5;
+    const [jx, jy] = turn < 0 ? [0, 0] : jitter(turn);
     const kx = (2 / (r - l)) * (1 - 4 / w), ky = (2 / (t - b)) * (1 - 4 / h);
     const crop = new THREE.Matrix4().set(kx, 0, 0, (-kx * (l + r)) / 2 + (2 * jx) / w, 0, ky, 0, (-ky * (b + t)) / 2 + (2 * jy) / h, 0, 0, 1, 0, 0, 0, 0, 1);
     cam.projectionMatrix.premultiply(crop);

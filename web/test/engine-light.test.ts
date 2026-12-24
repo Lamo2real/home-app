@@ -17,7 +17,7 @@ import { installLight } from '../src/engine/light/shaders';
 import { cutPlane, joinEngine, lt, put, skyChanged } from '../src/engine/light/shared';
 import { SKY_PICTURES, SKY_ROWS, SKY_TURNS } from '../src/engine/light/skies';
 import { paintedSky, SkyView } from '../src/engine/light/sky';
-import { nudged } from '../src/engine/light/still';
+import { jitter, nudged } from '../src/engine/light/still';
 import { Warmer } from '../src/engine/light/warm';
 import type { ResolvedSky } from '../src/engine/sun';
 import { kelvinToRgb, xyToRgb } from '../src/lib/color';
@@ -546,5 +546,15 @@ describe('the still view beside an open panel', () => {
     const was = at();
     c.setViewOffset(...nudged(c.view!, 2000, 1000, 0, 0));
     at().forEach((v, i) => expect(v).toBeCloseTo(was[i]!, 5));
+  });
+});
+
+describe('smooth edges in the still view', () => {
+  it('its pictures lie evenly over a point across and down, also when only every second to eighth has the sun or a lamp in it', () => {
+    for (let every = 1; every <= 8; every++) for (const k of [0, 1] as const) {
+      const at = Array.from({ length: Math.floor(128 / every) }, (_, i) => jitter(i * every)[k]).sort((a, b) => a - b), n = at.length;
+      const gaps = at.map((v, i) => (i ? v - at[i - 1]! : v + 1 - at[n - 1]!));
+      expect(Math.max(...gaps) * n, `every ${every}, ${k ? 'down' : 'across'}`).toBeLessThan(3.5);
+    }
   });
 });

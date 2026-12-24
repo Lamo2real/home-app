@@ -1,5 +1,5 @@
 /**
- * What opens for the camera behind you (docs/WALK.md "Walls open for the camera"): it stays about 2.2 m behind you, also
+ * What opens for the camera behind you (docs/WALK.md "Walls open for the camera"): it stays 2.5 to 2.8 m behind you, also
  * in a small room, and the walls, furniture and lamps that would hide you from it fade away. Pure, so vitest covers it;
  * engine/walk-open.ts fades what this names.
  *
@@ -345,8 +345,7 @@ function crowding(plan: OpenPlan, cam: Vec3, me: Point, yaw: number, pitch: numb
   const own = (i: number) => room !== null && plan.faceOf[i]!.some((k) => plan.faces[k]!.rooms.has(room) && past(plan.faces[k]!, at) > FRONT.wall);
   const stay = plan.stretches.flatMap((s, i) => (gone.has(i) || own(i) ? [] : s.solid.filter((b) => b.y0 < 1 && distance(b.c, at) < b.hw + b.hd + deep)));
   if (!stay.length) return 0;
-  // On a wide screen the lens is 52 degrees up and down, on a tall one 70.
-  const lens = door ? lensFor(aspect, arm) / 2 : aspect > 1.4 ? 26 : 35, wide = Math.atan(Math.tan((lens * Math.PI) / 180) * (finite(aspect) ? aspect : 1));
+  const lens = lensFor(aspect, arm) / 2, wide = Math.atan(Math.tan((lens * Math.PI) / 180) * (finite(aspect) ? aspect : 1));
   // In a doorway it is turned in past you, away from the shoulder it is over.
   const ahead = yaw + (door ? turnIn(aspect, (cam[0] - me[0]) * Math.cos(yaw) - (cam[2] - me[1]) * Math.sin(yaw)) * smooth(door.much) : 0);
   let full = 0;

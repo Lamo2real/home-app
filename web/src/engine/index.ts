@@ -1789,7 +1789,7 @@ export async function createHouse(
       const lamps = lampsHere(ws);
       id = lampBeside(lamps, walkRig.pos, ws.yaw, ws.near ? ws.aim : null);
       near = !!id;
-      if (!id && ws.thumb) id = lampsByDot(lamps, camera.position.toArray(), ws.yaw, ws.pitch).find((l) => seenLamp(l))?.id ?? null;
+      if (!id && ws.thumb) id = lampsByDot(lamps, camera.position.toArray(), ws.yaw + walkRig.turnedIn.toe, ws.pitch - walkRig.turnedIn.dip).find((l) => seenLamp(l))?.id ?? null;
     }
     const light = id ? lightOf(id) : undefined;
     const fresh = lampLine.show(light ? views.get(id!)!.group : null, light?.reachable);
