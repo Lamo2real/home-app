@@ -308,7 +308,7 @@ export function buildHouses(spec: StreetSpec, light: StreetLight, quality: Quali
         if (ridge) { const p: P2 = [a[0] + dx * ridge.t * L, a[1] + dy * ridge.t * L]; const v4 = at(p, ridge.t * L, ridge.y); S.tri(v3, v2, v4); }
         if (!near || touching || !free()) continue;
         // ---- what stands out from the wall
-        const stone = dressed ? stoneFace(tint, seed) : linear(h.wall.color, 1.06), wallTone = [...stone, 0.9], put = (from: number, to: number, y: number, hy: number, out: number, tone: number[], skip = 'k') => bits.box(mx + dx * ((from + to) / 2 - L / 2) + nx * out / 2, base + y, -(my + dy * ((from + to) / 2 - L / 2) + ny * out / 2), (to - from) / 2, hy, out / 2, dx, -dy, [tone], skip);
+        const stone = dressed ? stoneFace(tint, seed) : linear(h.wall.color, 1.06), wallTone = [...stone, 0.9], put = (from: number, to: number, y: number, hy: number, out: number, tone: number[], skip = 'k') => bits.box(mx + dx * ((from + to) / 2 - L / 2) + nx * out / 2, base + y, -(my + dy * ((from + to) / 2 - L / 2) + ny * out / 2), (to - from) / 2, hy, out / 2, dx, -dy, [onWall(tone, [nx, ny])], skip);
         if (dressed && L > 3 && h.roof.kind !== 'pitched') { put(-0.3, L + 0.3, h.eaves - 0.14, 0.14, 0.45, wallTone, ''); put(-0.12, L + 0.12, h.eaves - 0.42, 0.14, 0.2, wallTone, ''); put(-0.36, L + 0.36, h.eaves + 0.03, 0.055, 0.52, gutter, ''); }
         else if (L > 3) put(-0.1, L + 0.1, h.eaves - 0.08, 0.08, 0.16, [...linear('#7d8285'), 0.6], '');
         if (dressed && street && w.floors > 2) put(-0.05, L + 0.05, w.ground - 0.08, 0.1, 0.14, wallTone, '');
@@ -391,12 +391,13 @@ export function buildHouses(spec: StreetSpec, light: StreetLight, quality: Quali
     }), `roof-${look}`);
   }
   add(bits, outside(new THREE.MeshStandardMaterial({ side: THREE.DoubleSide }), light, {
-    key: 'bits', rise: '12.0', off: 0.7, uniforms: gone$, vertexHead: CLEAR.vertexHead + 'attribute float who; attribute vec4 tone; varying vec4 vTone;', vertex: CLEAR.vertex('who') + 'vTone = tone;', fragmentHead: CLEAR.fragmentHead + 'varying vec4 vTone;',
+    key: 'bits', rise: '12.0', off: 0.7, uniforms: gone$, vertexHead: CLEAR.vertexHead + 'attribute float who; attribute vec4 tone; varying vec4 vTone;', vertex: CLEAR.vertex('who') + 'vTone = tone;', fragmentHead: CLEAR.fragmentHead + 'varying vec4 vTone; float stRuf; float stFace;',
     // A bar is never thinner than a pixel; where bars and gaps no longer fit on pixels, every third column of pixels stays: still upright bars, and no speckle.
-    color: CLEAR.color + `float stLay = 1.0;
+    color: CLEAR.color + `float stLay = 1.0; stRuf = vTone.a; stFace = 1.0;
+  if (vTone.a < 0.0) { float k = ceil(-vTone.a * 0.1), way = (k - 1.0) * 0.0981748; stRuf = vTone.a + 10.0 * k; stFace = smoothstep(0.0, 0.08, dot(stSunTo, vec3(cos(way), 0.0, -sin(way)))); }
   if (abs(vTone.a - ${BRICKS}) < 0.004) { vec2 b = vec2(dot(vStP.xz, vec2(-vStN.z, vStN.x)), vStP.y) / vec2(0.26, 0.085); b.x += 0.5 * mod(floor(b.y), 2.0); vec2 f = abs(fract(b) - 0.5), w = fwidth(b); float seen = 1.0 - smoothstep(0.35, 0.8, w.y); stLay = mix(1.0, (0.78 + 0.44 * stHash(floor(b) + 7.0)) * mix(1.0, 1.35, max(smoothstep(0.42 - w.x, 0.46, f.x), smoothstep(0.36 - w.y * 0.5, 0.44, f.y))), seen) * (0.8 + 0.4 * stNoise(vec2(b.x * 0.4, vStP.y))); }
   if (vTone.a > 1.5) { float s = dot(vStP.xz, vec2(-vStN.z, vStN.x)) / 0.13, w = fwidth(s); if (w < 0.45 ? abs(fract(s) - 0.5) > clamp(0.55 * w, 0.075, 0.2) : mod(floor(gl_FragCoord.x), 3.0) > 0.5) discard; }
-  ` + 'diffuseColor.rgb = vTone.rgb * stLay * (0.9 + 0.2 * stNoise(vStP.xz * 1.7 + vStP.y)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.8, 0.83, 0.88), stSnow * smoothstep(0.7, 0.9, vStN.y) * 0.9);', rough: `roughnessFactor = vTone.a > 1.5 ? vTone.a - ${BARS.toFixed(1)} : vTone.a;`,
+  ` + 'diffuseColor.rgb = vTone.rgb * stLay * (0.9 + 0.2 * stNoise(vStP.xz * 1.7 + vStP.y)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.8, 0.83, 0.88), stSnow * smoothstep(0.7, 0.9, vStN.y) * 0.9);', rough: `roughnessFactor = stRuf > 1.5 ? stRuf - ${BARS.toFixed(1)} : stRuf;`, light: 'stLit *= stFace;',
   }), 'bits');
   return {
     group, triangles,
@@ -552,11 +553,16 @@ export function stoneFace(tint: readonly number[], seed: number): [number, numbe
   const pale = 0.2126 * tint[0]! + 0.7152 * tint[1]! + 0.0722 * tint[2]!, v = Math.min(1, Math.max(0, (pale - 0.52) / 0.14)), k = v * v * (3 - 2 * v);
   return [0.74 - 0.18 * k, 0.685 - 0.165 * k, 0.58 - 0.13 * k];
 }
+/** A ledge on a wall is in the shade whenever its wall is: the way the wall faces (one of 64) goes along under its roughness, as a number below nought. */
+export function onWall(tone: readonly number[], n: P2): number[] {
+  const way = ((Math.round((Math.atan2(n[1], n[0]) / (2 * Math.PI)) * 64) % 64) + 64) % 64;
+  return [tone[0]!, tone[1]!, tone[2]!, tone[3]! - 10 * (1 + way)];
+}
 /** What stands out round the windows of a near house: a sill under each, and a hood over the best floors, unless a balcony hangs there (`under`). They sit where the shader draws the windows (WALL_COLOR). */
 function trims(B: Solid, a: P2, d: P2, n: P2, L: number, base: number, w: StreetHouse['windows'], [floorH, winH]: [number, number], h: StreetHouse, seed: number, [street, door]: [boolean, number], stone: readonly number[], under: (col: number, row: number) => boolean, free: () => boolean): void {
   const dressed = w.style === 'cross' || w.style === 'two', cols = Math.floor((L - 0.7) / w.bay + 0.25), bay = L / Math.max(1, cols), face = (seed * 61.7) % 1, plan = (seed * 131.3) % 1;
   if (cols < 1 || L < 2.4) return;
-  const sill = (seed * 7.9) % 1 < 0.55 && dressed ? [...stone, 0.85] : [...linear('#6f7678'), 0.55], trim = [...stone, 0.9];
+  const sill = onWall((seed * 7.9) % 1 < 0.55 && dressed ? [...stone, 0.85] : [...linear('#6f7678'), 0.55], n), trim = onWall([...stone, 0.9], n);
   const put = (s: number, hl: number, y: number, hy: number, out: number, tone: number[]) => B.box(a[0] + d[0] * s + n[0] * out / 2, base + y, -(a[1] + d[1] * s + n[1] * out / 2), hl, hy, out / 2, d[0], -d[1], [tone], 'k');
   for (let row = 0; row < w.floors; row++) for (let c = 0; c < cols; c++) {
     if (row === 0 && street && (h.shops || c === door)) continue;
