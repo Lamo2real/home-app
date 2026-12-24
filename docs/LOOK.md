@@ -248,8 +248,8 @@ Room and scene cards show the person's own 3D home. The app takes the pictures i
   street outside, and they are made while the view you stand before is still getting finer (`house.refining`), the chosen scene's first. Until the
   last one is there all of them are the same plain mount (`usePhotosComing`), and then they come in together.
 - A scene with no lamp on in that room says "Goes dark" on its picture (`goesDark` in `lib/scenes.ts`); All off has a
-  power sign (`SceneMark`). On the shelf while you walk such a scene has no photograph, which would only be black: it
-  has a plain dark picture with a moon, and on a computer the words "Goes dark" under its name. A lamp of the room's own, however low, is always seen to be on (`exposure`).
+  power sign (`SceneMark`). On the shelf while you walk such a scene shows
+  the room with its lamps off (All off's own picture, shown a little lighter so the room can be made out; nothing more is taken) with a small moon in the corner, and on a computer the words "Goes dark" under its name. A lamp of the room's own, however low, is always seen to be on (`exposure`).
 - A photograph has a key made of everything that can be seen in it. It is made again only when the key changes: a lamp,
   the furniture, a wall, or 5° of sun (about 20 minutes), a step of cloud. The whole night is one light.
 

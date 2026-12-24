@@ -48,20 +48,24 @@
 @media (pointer: coarse) and (max-height: 500px) { .walk-hint { max-width: min(460px, calc(100% - 288px)); } }
 /* The phone's stick: bottom left, above the scene bar, a 120 px ring and a 52 px knob. */
 .walk-stick {
-  /* A dark dish with a light rim, so it is seen over white walls and dark floors alike; four small arrows say it goes every way. */
+  /* A plate like the keys, with a sunk well in it; four small arrows in the well say it goes every way. */
   position: absolute; left: max(16px, env(safe-area-inset-left)); z-index: 11;
   bottom: calc(var(--above-scenes) + 8px); width: 120px; height: 120px; border-radius: 50%;
   display: grid; place-items: center; touch-action: none;
 }
 .walk-knob {
-  position: relative; width: 52px; height: 52px; border-radius: 50%; background: radial-gradient(120% 120% at 50% 118%, #e9e6df, #fdfcf9 72%);
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.45), 0 5px 10px rgba(0, 0, 0, 0.5);
+  /* A cap like the slider's: raised, lit on its upper edge, dark on its lower one. */
+  position: relative; width: 56px; height: 56px; border-radius: 50%; background: linear-gradient(180deg, var(--cap-1), var(--cap-2)); outline: 1px solid var(--cap-rim);
+  box-shadow: inset calc(var(--lx) * -1px) 1.5px 0 var(--lit), inset 0 -2px 0 var(--unlit), 0 2px 2px var(--shade-2), 0 5px 9px rgba(0, 0, 0, 0.32);
 }
-.walk-stick.glass {
-  background: radial-gradient(circle at 50% 42%, #2b2c31 0 52%, #3a3b41 100%);
-  box-shadow: inset 0 0 0 3px #f4f1ea, inset 0 0 0 4px rgba(0, 0, 0, 0.5), inset 0 7px 12px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(0, 0, 0, 0.35), 0 4px 12px rgba(0, 0, 0, 0.3);
+/* A shallow dish in its top, where the thumb lies. */
+.walk-knob::after { content: ''; position: absolute; inset: 11px; border-radius: 50%; background: linear-gradient(180deg, var(--cap-2), var(--cap-1)); box-shadow: inset 0 1px 1px var(--unlit), 0 1px 0 var(--lit); }
+.walk-stick.glass { background: var(--mat-plate); box-shadow: var(--sh-near); border-radius: 50%; }
+.walk-stick.glass::before {
+  content: ''; position: absolute; inset: 7px; border-radius: 50%; background: var(--slot);
+  box-shadow: var(--cut-rim), inset 0 5px 8px var(--shade-2), inset 0 2px 3px var(--shade-2), inset 0 -1px 0 var(--groove-lit), 0 1px 0 var(--groove-lit);
 }
-.walk-stick-ways { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; stroke: #f4f1ea; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+.walk-stick-ways { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; stroke: var(--ink); stroke-width: 3.2; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
 .walk-stick:not([data-held='true']) .walk-knob { transition: transform 0.22s var(--ease-glide); }
 .walk-stick[data-held='true'] .walk-knob { outline: 3px solid var(--enamel); outline-offset: -3px; }
 

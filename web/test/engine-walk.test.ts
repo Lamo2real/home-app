@@ -790,7 +790,7 @@ describe('walls that open for the camera behind you', () => {
     expect(f.open.walls.length).toBeGreaterThan(0);
     expect(f.shown).toBe(1);
     expect(raf).toHaveLength(0);
-    h.placeForTests([-2.9, -0.6], SOUTH, THIRD.pitch);
+    h.placeForTests([-2.9, 0], SOUTH, THIRD.pitch);
     settle();
     expect(h.walkFigure!.open.walls).toEqual([]);
   });

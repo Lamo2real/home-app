@@ -33,9 +33,8 @@ const STICK_KEY = 'lumen.walkStick';
 /** How long the hint stays after walking in, ms. */
 const HINT_MS = 6000;
 
-export function WalkHud({ house, aim, coarse, stick, sheet, room = 'your home', mapRow = null }: {
+export function WalkHud({ house, aim, coarse, stick, sheet, room = 'your home' }: {
   /** The place in the top row for the small map. */
-  mapRow?: HTMLElement | null;
   house: House | null;
   /** The room you are in, by name. */
   room?: string;
@@ -161,7 +160,7 @@ export function WalkHud({ house, aim, coarse, stick, sheet, room = 'your home', 
           <Ellipsis size={20} strokeWidth={2} aria-hidden="true" /><span className="chip-text">More</span>
         </button>
       )}
-      {map && !((coarse || narrow) && hint) && <WalkMap house={house} here={room} row={coarse || narrow ? null : mapRow} />}
+      {map && !((coarse || narrow) && hint) && <WalkMap house={house} here={room} />}
       {coarse && stick && aim?.reachable && (
         // A lamp beside you is hard to hit with a finger: this one is by the right thumb.
         <button className="chip glass walk-hand" onClick={() => house?.walkUse()} aria-label={`Turn ${aim.on ? 'off' : 'on'} ${aim.name}`} data-on={aim.on}>

@@ -113,6 +113,24 @@ describe('walls', () => {
     expect(rest.length).toBeGreaterThan(0);
     for (const { m, to } of rest) { expect(to).toBeLessThanOrEqual(1.2); expect([M.wall, M.trim]).toContain(m.material); }
   });
+  it('a small room is looked into past plain plaster on both sides of its open wall: no hall, no ends of walls; nowhere else, and not in a mirror', () => {
+    const { model, open, run } = dressed(), wings = () => meshes(model.walls!).filter((m) => m.name === 'open-wing' && m.visible);
+    run(BEDROOM, 400);
+    expect(wings()).toHaveLength(0);
+    run(BATH, 400);
+    expect(wings()).toHaveLength(1);
+    const b = new THREE.Box3().setFromObject(wings()[0]!);
+    expect(b.max.z).toBeCloseTo(b.min.z, 5); // flat, in line with the open wall, on its far side
+    expect(b.min.z).toBeLessThan(0.8);
+    const xs = [...(wings()[0]!.geometry.getAttribute('position').array as Float32Array)].filter((_, i) => i % 3 === 0);
+    expect(xs.some((x) => x > 1.95 && x < 3.65)).toBe(false); // and nothing in the opening itself
+    open.whole(true);
+    expect(wings()).toHaveLength(0);
+    open.whole(false);
+    expect(wings()).toHaveLength(1);
+    run(null, 2000);
+    expect(wings()).toHaveLength(0);
+  });
   it('leave a beam under the ceiling, where two rooms with their own light meet; it goes when the wall is back', () => {
     const { model, run } = dressed();
     expect(shown(model, 5, true)).toHaveLength(0);

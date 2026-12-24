@@ -9,7 +9,7 @@
 import type { HomeLayout } from '../../../shared/contract';
 import { distance, DOOR_DEFAULTS, pointInPolygon, polygonArea, WALL_DEFAULTS, wallLength, type Point } from './layout-edit';
 import { readItem, writeItem } from './storage';
-import { lensFor, smooth, turnIn, ceilingOver, furnitureBlocks, lampBlocks, THIRD, turnBetween, within, type Block, type CameraWorld, type Span, type Vec3 } from './third-person';
+import { lensFor, smooth, snugTurn, turnIn, ceilingOver, furnitureBlocks, lampBlocks, THIRD, turnBetween, within, type Block, type CameraWorld, type Span, type Vec3 } from './third-person';
 import { doorsOut, walledIn } from './walk';
 
 /** Whether walls open for the camera behind you, or stop it. */
@@ -59,6 +59,8 @@ const CELL = 0.25;
 /** You stand in a doorway from this far before it, m, and wholly from `near`; until this far behind it. From `mine` of it the room ahead is the one you are in. */
 const THROUGH = { before: 0.75, near: 0.45, after: 0.45, mine: 0.5 } as const;
 const LIMIT = 0.05;
+/** Which side of you the room is on is felt out this far round to each side, radians, in steps of so many metres and no further than `far`. */
+const OUTLOOK = { at: [0.35, 0.7, 1.05], step: 0.25, far: 5 } as const;
 /** The camera is well inside your room this far from its edges, m. */
 const ROOMY = 0.3;
 /** A room this small is a small one (THIRD.snug), m²: wholly, and no more. */
@@ -67,7 +69,7 @@ const SNUG = { all: 6.5, none: 8.5 } as const;
 /** From where the camera might be, the picture is felt out on so many lines to each side; a line to a wall nearer than you counts for more the nearer it is. */
 const FAN = 5;
 /** Something this much nearer to the camera than you, m, and no further than this to the side of the way to you (nor than that and `lane` past you, on the camera's other side), stands in the foreground: it goes. Lower than `low` it is under the picture. A wall of your room is not in front from this far, m. */
-const FRONT = { by: 0.35, side: 1, lane: 0.4, low: 0.5, wall: 0.35 } as const;
+const FRONT = { by: 0.35, side: 1.6, lane: 0.4, low: 0.5, wall: 0.35 } as const;
 
 /** What shows past the ends of an open wall counts this much as a wall in front of the camera does: in your room, and in a doorway, where you stand between two rooms and some of the one behind is always seen. The end of a side
  * wall is this thick, m; and as the camera looks down, the foot of the picture sees further to the sides, by this. */
@@ -301,15 +303,30 @@ export function openWorld(layout: HomeLayout): CameraWorld {
   const small = rooms.filter((r) => !r.runsOn).map((r) => ({ r, much: 1 - ramp(polygonArea(r.polygon), SNUG.all, SNUG.none) })).filter((x) => x.much > 0);
   return {
     solid, top,
-    crowd: (cam, me, yaw, pitch, arm, aspect) => crowding(openPlan(layout), cam, me, yaw, pitch, arm, aspect),
+    crowd: (cam, me, yaw, pitch, arm, aspect) => crowding(openPlan(layout), cam, me, yaw, pitch, arm, aspect, small.find(({ r }) => pointInPolygon(me, r.polygon))?.much ?? 0),
     door: (me) => Math.max(0, ...doors.map((d) => Math.min(1, (off - distance(d.at, me)) / (off - near)))),
     through: (me, yaw) => lookThrough(plan, me, yaw)?.much ?? 0,
     withYou: (cam, me) => {
       const mine = rooms.find((r) => pointInPolygon(me, r.polygon));
       return !!mine && [[ROOMY, 0], [-ROOMY, 0], [0, ROOMY], [0, -ROOMY]].every(([x, z]) => rooms.some((r) => (r === mine || (r.runsOn && mine.runsOn)) && pointInPolygon([cam[0] + x!, cam[2] + z!], r.polygon)));
     },
+    outlook: (me, yaw) => {
+      const mine = rooms.find((r) => pointInPolygon(me, r.polygon));
+      if (!mine) return 0;
+      const all = mine.runsOn ? rooms.filter((r) => r.runsOn) : [mine];
+      const long = (s: number) => OUTLOOK.at.reduce((sum, a) => sum + sightIn(all, me, yaw - s * a, OUTLOOK.far), 0);
+      const right = long(1), left = long(-1);
+      return right + left > 0 ? (right - left) / (right + left) : 0;
+    },
     snug: (me) => small.find(({ r }) => pointInPolygon(me, r.polygon))?.much ?? 0,
   };
+}
+
+/** How far you can look from `p` before these rooms end, m, up to `max`. */
+function sightIn(rooms: readonly { polygon: Point[] }[], p: Point, yaw: number, max: number): number {
+  const dx = -Math.sin(yaw) * OUTLOOK.step, dz = -Math.cos(yaw) * OUTLOOK.step, n = Math.round(max / OUTLOOK.step);
+  for (let i = 1; i <= n; i++) if (!rooms.some((r) => pointInPolygon([p[0] + dx * i, p[1] + dz * i], r.polygon))) return (i - 1) * OUTLOOK.step;
+  return max;
 }
 
 const ramp = (v: number, none: number, all: number) => Math.max(0, Math.min(1, (v - none) / (all - none)));
@@ -357,7 +374,7 @@ function wayTo(b: Block, p: Point, d: Point, max: number): number {
  * How much of the picture walls that stay would fill from this place, nearer to the camera than you are: 0 to 1. A wall
  * beside an open one, or one seen end on, is a blank slab right in front of the camera.
  */
-function crowding(plan: OpenPlan, cam: Vec3, me: Point, yaw: number, pitch: number, arm: number, aspect: number): number {
+function crowding(plan: OpenPlan, cam: Vec3, me: Point, yaw: number, pitch: number, arm: number, aspect: number, snug: number): number {
   const at: Point = [cam[0], cam[2]], room = roomYours(plan, me, yaw);
   /** Looking into a room from its doorway the walls beside it are a little further off than you are, and as much in the way. */
   const door = lookThrough(plan, me, yaw), deep = arm + (door?.much ?? 0);
@@ -371,9 +388,10 @@ function crowding(plan: OpenPlan, cam: Vec3, me: Point, yaw: number, pitch: numb
   const mine = plan.rooms.find((r) => r.id === room);
   const mouths = !mine || mine.runsOn || pointInPolygon(at, mine.polygon) ? [] : open.filter((f) => f.rooms.has(mine.id) && past(f, at) < 0);
   if (!stay.length && !mouths.length) return 0;
-  const lens = lensFor(aspect, arm) / 2, wide = Math.atan(Math.tan((lens * Math.PI) / 180) * (finite(aspect) ? aspect : 1));
+  const lens = lensFor(aspect, arm, snug) / 2, wide = Math.atan(Math.tan((lens * Math.PI) / 180) * (finite(aspect) ? aspect : 1));
   // In a doorway it is turned in past you, away from the shoulder it is over.
-  const ahead = yaw + (door ? turnIn(aspect, (cam[0] - me[0]) * Math.cos(yaw) - (cam[2] - me[1]) * Math.sin(yaw)) * smooth(door.much) : 0);
+  const beside = (cam[0] - me[0]) * Math.cos(yaw) - (cam[2] - me[1]) * Math.sin(yaw);
+  const ahead = yaw + (door ? turnIn(aspect, beside) * smooth(door.much) : 0) + snugTurn(aspect, beside) * snug * (1 - smooth(door?.much ?? 0));
   let full = 0;
   for (let i = -FAN; i <= FAN; i++) {
     const a = ahead + (wide * i) / FAN, d: Point = [-Math.sin(a), -Math.cos(a)];
@@ -430,6 +448,17 @@ function between(f: Face, cam: Point, p: Point): boolean {
 function inFrontOf(f: Face, cam: Point, w: Stretch): boolean {
   for (let k = 0; k < 7; k++) if (between(f, cam, at(w, w.from + ((w.to - w.from) * (k + 0.5)) / 7, 0))) return true;
   return false;
+}
+
+/** This room is small enough to have a picture of its own, and has its own walls all round. */
+export const isSmall = (plan: OpenPlan, id: string) => plan.rooms.some((r) => r.id === id && !r.runsOn && polygonArea(r.polygon) < SNUG.none);
+
+/** You look into a small room (THIRD.snug) through this one open wall of it, the camera out behind it: which face, or -1. Through two walls at once, past a corner, it is none. */
+export function mouthOf(plan: OpenPlan, state: OpenState, s: Sight): number {
+  const mine = plan.rooms.find((r) => r.id === s.room), cam: Point = [s.cam[0], s.cam[2]];
+  if (!mine || !isSmall(plan, mine.id) || pointInPolygon(cam, mine.polygon)) return -1;
+  const open = plan.faces.flatMap((f, i) => (f.rooms.has(mine.id) && state.faces[i]!.rest < OPEN.hold && past(f, cam) < 0 ? [i] : []));
+  return open.length === 1 ? open[0]! : -1;
 }
 
 /** The faces that are in the way now: they hide you or the dot, the camera is all but in them, or they shut out a room you are well inside of. */

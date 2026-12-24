@@ -97,6 +97,9 @@ describe('the small map', () => {
     await draw();
     expect(map()!.getAttribute('aria-label')).toBe('Map of your home. You are in Living room. Lights are on in Kitchen.');
     expect([...el.querySelectorAll('.walk-map-room[data-lit=true]')]).toHaveLength(1);
+    // The room you are in is blue, one of them, and its name stands under it.
+    expect(el.querySelectorAll('.walk-map-room[data-here]')).toHaveLength(1);
+    expect(el.querySelector('.walk-map-name')!.textContent).toBe('Living room');
     expect(el.querySelector('.walk-map-you')!.getAttribute('transform')).toBe('translate(-1.500 0.250) rotate(-90.0)');
     house.walkSpot = { ...house.walkSpot, pos: [2, 1], yaw: 0 };
     house.say('anchors', {});
