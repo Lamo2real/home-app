@@ -25,7 +25,7 @@ export const LAMPS = 8;
 const KINDS: Record<HouseKind, { tile: [number, number]; rough: number; relief: number; stain: number; grain?: number }> = {
   plain: { tile: [2, 2], rough: 0.62, relief: 0, stain: 0.25 },
   plaster: { tile: [2, 2], rough: 0.92, relief: 0.9, stain: 1 },
-  render: { tile: [2, 2], rough: 0.94, relief: 1, stain: 1 },
+  render: { tile: [2, 2], rough: 0.94, relief: 1, stain: 0.7 },
   brick: { tile: [2.5, 1.8], rough: 0.88, relief: 1, stain: 0.6 },
   blocks: { tile: [2.4, 1.8], rough: 0.9, relief: 1, stain: 0.9 },
   ashlar: { tile: [3.2, 3.2], rough: 0.82, relief: 1, stain: 0.7 },
@@ -419,7 +419,8 @@ Hw hwLook() {
   // ---- cloth behind the glass: side curtains, a net over it all, or a blind pulled half down
   vec2 cp = p + par * 0.12 * fine; float cloth = 0.0; vec3 dye = vec3(0.0);
   if (kind < 0.5) {
-    float drawn = r.y < 0.5 ? mix(0.1, 0.2, r.z) : r.y < 0.66 ? mix(0.26, 0.44, r.z) : 0.0, cw = drawn * S.x, fold = 0.86 + 0.14 * sin(cp.x * 52.0 + r.x * 9.0) * fine;
+    float drawn = r.y < 0.62 ? mix(0.13, 0.24, r.z) : r.y < 0.75 ? mix(0.28, 0.42, r.z) : 0.0, cw = drawn * S.x, wave = sin(cp.x * 58.0 + r.x * 9.0 + 0.8 * sin(cp.x * 17.0 + r.z * 6.0)), fold = 0.8 + 0.2 * wave * fine;
+    cw *= 1.0 + 0.12 * sin(p.y * 2.1 + r.w * 6.0); fold *= mix(0.72, 1.0, smoothstep(S.y - 0.02, S.y - 0.16, p.y)); // gathered under its rail
     float cur = (1.0 - hwSpan(cp.x, cw, S.x - cw, a)) * step(0.001, drawn);
     float net = step(0.84, r.y), half_ = step(0.66, r.y) * step(r.y, 0.75);
     float blind = step(0.75, r.y) * step(r.y, 0.84) * hwIn(cp.y - mix(S.y * 0.3, S.y * 0.86, r.z), a), low = half_ * hwIn(S.y * 0.45 - cp.y, a);
@@ -431,24 +432,25 @@ Hw hwLook() {
     inside = mix(inside, vec3(0.035, 0.06, 0.025) * (day * 0.5 + lamp * 0.35), leaf * 0.9 * clear_ * (1.0 - cloth));
     float bulb = step(0.8, r.x) * on; vec2 lp = vec2((bx - 0.5) * S.x, p.y - 0.3); inside += warm * hsGain * look_ * bulb * (0.8 * hwIn(0.1 - length(lp * vec2(1.0, 1.15)), a + 0.006) + 0.10 / (0.12 + dot(lp, lp) * 5.0));
   }
-  vec3 behind = dye * (lamp * 0.24 + day * 0.035);
+  vec3 behind = dye * (lamp * 0.24 + day * mix(0.13, 0.035, hsLit));
   inside = mix(inside, behind, cloth);
   // ---- what it mirrors: the sky, the houses across, the road. Two panes: more than one, and each hangs a hair its own way.
-  float f = 0.04 + 0.96 * pow(1.0 - clamp(vz, 0.0, 1.0), 5.0), F = clamp(mix(0.19 + 0.81 * pow(1.0 - clamp(vz, 0.0, 1.0), 3.6), 4.0 * f / (1.0 + 3.0 * f), hsLit), 0.0, 0.94) * (kind > 2.5 ? 0.0 : 1.0);
+  float f = 0.04 + 0.96 * pow(1.0 - clamp(vz, 0.0, 1.0), 5.0), F = clamp(mix(0.13 + 0.87 * pow(1.0 - clamp(vz, 0.0, 1.0), 3.6), 4.0 * f / (1.0 + 3.0 * f), hsLit), 0.0, 0.94) * (kind > 2.5 ? 0.0 : 1.0);
   float side_ = floor(p.x / S.x * A.y) + (A.z > 0.0 && p.y > A.z ? 5.0 : 0.0);
   vec3 lean = T * (hsHash(s + side_ * 3.1) - 0.5) + vec3(0.0, hsHash(s + side_ * 5.7 + 2.0) - 0.5, 0.0);
   vec3 R = reflect(V, normalize(N + lean * mix(0.055, 0.018, hsLit)));
   float run = hsAcross.x / max(dot(R, N), 0.05), hit = vHsP.y - hsGround + R.y * run, along = dot(vHsP, T) + dot(R, T) * run, block = floor(along / 19.0);
   float eaves = hsAcross.y * (0.84 + 0.3 * hsHash(block + 3.0));
-  vec2 oc = vec2(along / 3.1, hit / 3.2), of = fract(oc); float owin = hwSpan(of.x, 0.3, 0.7, 0.08) * hwSpan(of.y, 0.28, 0.8, 0.08), olit = step(0.7, hsHash2(floor(oc) + 9.0)) * step(0.02, hsLit);
+  vec2 oc = vec2(along / 3.1, hit / 3.2), of = fract(oc); float soft = 0.015 + 0.5 * max(fwidth(oc.x), fwidth(oc.y)), owin = hwSpan(of.x, 0.3, 0.7, soft) * hwSpan(of.y, 0.28, 0.8, soft), olit = step(0.7, hsHash2(floor(oc) + 9.0)) * step(0.02, hsLit);
   vec3 face = mix(vec3(0.42, 0.36, 0.28), mix(vec3(0.3, 0.2, 0.15), vec3(0.4, 0.4, 0.38), hsHash(block + 8.0)), hsHash(block + 1.0));
   vec3 across = face * RECIPROCAL_PI * (hsSky(-N) + sunE * max(0.0, dot(sunW, -N)) + hsStreet(vHsP - N * 0.0, N) * 0.8) * (1.0 - 0.75 * owin) + vec3(1.0, 0.66, 0.36) * hsGain * owin * olit * 0.2;
   vec3 road = vec3(0.13, 0.13, 0.125) * RECIPROCAL_PI * (upE + sunE * max(0.0, sunW.y) * 0.6) + hsLampTint * hsLit * 0.012 * hsGain;
   vec3 mirror = mix(road, mix(across, hsSkyAt(vec3(R.x, max(R.y, 0.02), R.z)), smoothstep(eaves - 0.6, eaves + 0.6, hit)), smoothstep(-0.4, 0.4, hit));
   // By day an old pane is never quite flat: some of the sky over the roofs lies in every one, more near its top and higher up the house, each a little otherwise.
   float sheen = smoothstep(0.1, 1.15, p.y / S.y + 0.9 * (hsHash(s + side_ * 9.3) - 0.5) + 0.35 * clamp((vHsP.y - hsGround) / 18.0, 0.0, 1.0)) * (1.0 - hsLit);
-  mirror = mix(mirror, hsSkyAt(normalize(vec3(R.x, 0.16 + 0.5 * abs(R.y), R.z))), 0.7 * sheen);
-  o.glow = glass * ((1.0 - F) * inside + F * mirror);
+  mirror = mix(mirror, hsSkyAt(normalize(vec3(R.x, 0.3 + 0.5 * abs(R.y), R.z))), 0.28 * sheen);
+  float under = 1.0 - 0.45 * (hwSpan(pane.x - sash, -0.01, 0.035, a) + 0.5 * smoothstep(S.y - 0.3, S.y - 0.05, p.y)) * fine;
+  o.glow = glass * ((1.0 - F) * inside * under + F * mirror);
   o.colour = mix(mix(paint, paint * 0.5, edge), dye * cloth * 0.5 * (1.0 - F), glass);
   o.glass = glass; o.rough = mix(o.rough, 0.9, glass);
   o.open = mix(1.0, 0.8, glass);
