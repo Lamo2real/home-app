@@ -90,6 +90,7 @@
   .walk-settings .walk-row { min-height: 48px; padding-block: 2px; }
 }
 
+@media (min-width: 480px) and (max-width: 1040px) and (min-height: 501px) { .walk-map-box[data-big='true'] { width: 176px; height: 176px; } }
 /* A narrow window, a tablet, a phone on its side: the keys on top have their picture over their word, so all four stand in one row. */
 @media (min-width: 480px) and (max-width: 1040px) {
   .stage[data-walk='true'] { --more-w: 60px; }

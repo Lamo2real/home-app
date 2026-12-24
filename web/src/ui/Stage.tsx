@@ -577,7 +577,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
   const tallPhone = useTallPhone(), [shelfOpen, setShelfOpen] = useState(false), folds = isWalking && tallPhone, shelf = !folds || shelfOpen;
   // The scene highlight slides to the chosen scene and takes on its colour (docs/MOTION.md).
   const barShown = !selectedLight && !editMode && !notLinked && !noLamps && scenesHere;
-  const [sceneRef, sceneBox, sceneStill] = useIndicator<HTMLDivElement>(`${barShown}|${active}|${visible}|${shelf}`);
+  const [sceneRef, sceneBox, sceneStill] = useIndicator<HTMLDivElement>(`${barShown && !intro && !touring}|${active}|${visible}|${shelf}`);
   // The chosen scene is always wholly in sight: the row slides to it (docs/LOOK.md "The shelf").
   useEffect(() => {
     const row = sceneRef.current;
