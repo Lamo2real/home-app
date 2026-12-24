@@ -881,14 +881,14 @@ test('a real person walks in front of you, from his own file, under the live sit
     document.addEventListener('securitypolicyviolation', (e) => w.__refused.push(`${e.effectiveDirective} ${e.blockedURI}`));
   });
   const refused = () => page.evaluate(() => (window as unknown as { __refused: string[] }).__refused.splice(0));
-  const file = page.waitForResponse((r) => r.url().includes('/assets/person/')); // while Home is at rest
   const home = await page.goto('/?demo=1');
   expect(home!.headers()['content-security-policy']).toContain("script-src 'self';");
   await page.waitForFunction(() => (window.__lumen?.frames() ?? 0) > 0);
   // It is in force: a script made from words is refused (asked a moment later: what a test sends itself is let through).
   expect(await page.evaluate(() => new Promise((done) => { setTimeout(() => { try { done(new Function('return "let through"')()); } catch { done('refused'); } }); }))).toBe('refused');
   await refused();
-  await file;
+  // While Home is at rest. Asked of this page itself: the page before it (beforeEach) may ask for him just as it goes.
+  await page.waitForFunction(() => (window as unknown as { __early: unknown[] }).__early.length > 0, null, { timeout: 60_000 });
   // Never before the first picture.
   const early = await page.evaluate(() => (window as unknown as { __early: { file: string; pictures: number }[] }).__early);
   expect(early.every((e) => e.pictures > 0)).toBe(true);
