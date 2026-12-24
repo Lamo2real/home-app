@@ -319,11 +319,12 @@ the room behind is a grey depth, and the glass shows a bright piece of sky over 
 Rooms light up one after another as it gets dark, a good third of them in the end, each with its own warm white, some behind
 drawn curtains; most shops stay lit. **Your own windows** (the ones the spec names, or those within 1.05 m of one of your
 rooms) come on first and stay on, so you can find your home from the street. Each shows **its own room as it is really lit**:
-as bright as the lamps it has on (`hsMuch`), in their colour. What it lets out lies brightest on the reveal and the sill, and on the wall as one wide soft patch, more below than above, gone
-before the corner of the house, with no line round the frame (`windowGlow`, `GLOW_REACH`, one draw call, only at
+as bright as the lamps it has on (`hsMuch`), in their colour. Behind each pane is a room you can look into: side curtains, a lamp under the ceiling, walls that get darker away from it.
+What the window lets out lies on the reveal, on the sill and a little under it; the wall beside it gets nothing, because light leaves a window outward. A small bloom, a few points
+wide on the screen however far off you are, keeps your floor the warmest thing in the picture, on a phone too (`windowGlow`, `GLOW_REACH`, one draw call, only at
 night, none without a graphics card or once the house opens). In a room with its lamps off the window keeps only the faintest light. Pale
-sills, cornices and old copper are held back under the night sky (`hsHeld`; `stHeld` in the street), or they would look lit by themselves. Light from eight street lamps falls on the lower floors and the pavement (added up in the
-shader: no real lights). The lamps themselves are not drawn here; a street can say where its own stand
+sills, cornices and old copper are held back under the night sky (`hsHeld`; `stHeld` in the street), or they would look lit by themselves. Light from eight street lamps falls on the lower floors and the pavement, and what the lit
+pavement sends back fades over the lowest two floors (`hsStreet`; added up in the shader: no real lights). Over that a wall has the moon on one side and the town's cool sky on the others (`hsDim`). The lamps themselves are not drawn here; a street can say where its own stand
 (`setLamps`).
 
 ### Cheap

@@ -142,7 +142,7 @@ vec3 hsStreet(vec3 p, vec3 n) {
   for (int i = 0; i < ${LAMPS}; i++) {
     vec4 l = hsLamps[i];
     if (l.w <= 0.0) continue;
-    vec3 v = l.xyz - p; float inv = inversesqrt(dot(v, v) + 0.6); vec3 d = v * inv;
+    vec3 v = l.xyz - p; float inv = inversesqrt(dot(v, v) + 3.0); vec3 d = v * inv;
     e += l.w * max(0.0, dot(n, d)) * smoothstep(0.0, 0.7, d.y) * inv * inv; all += l.w; foot += l.w / (dot(v.xz, v.xz) + 26.0);
   }
   all /= ${LAMPS}.0;
@@ -494,15 +494,15 @@ Hw hwLook() {
   #endif
   float on = kind > 2.5 ? step(0.02, hsLit) : step(rank, hsLit * (shop > 0.5 ? 0.75 : kind > 1.5 ? 0.9 : mix(0.37, 0.42, hsOut))) * step(0.02, hsLit);
   vec3 warm = mix(vec3(1.0, 0.58, 0.27), vec3(1.0, 0.78, 0.55), r.w); if (r.w > 0.93) warm = vec3(0.62, 0.78, 1.0); if (shop > 0.5) warm = vec3(1.0, 0.86, 0.68);
-  vec3 lamp = warm * on * hsGain * look_ * (0.28 + 0.8 * r.y * r.y + 0.25 * r.x) * (shop > 0.5 ? 2.0 : 1.0);
+  vec3 lamp = warm * on * hsGain * look_ * mix(1.0, 0.72, hsLit * step(kind, 0.5) * (1.0 - hsOut)) * (0.28 + 0.8 * r.y * r.y + 0.25 * r.x) * (shop > 0.5 ? 2.0 : 1.0);
   // The home's own windows, seen from outside: a warm room in every one, brighter than any neighbour's, by day a little too.
   float own_on = 1.0;
-  warm = mix(warm, vec3(1.0, 0.69, 0.4), mine); 
+  warm = mix(warm, vec3(1.0, 0.64, 0.33), mine); 
   #ifdef LT_LIT
   // At night each shows its own room's lamps, their colour and whether they are on; a dark home keeps the faintest light, so it is still found.
   if (mine > 0.5 && hsLit > 0.02) { vec3 c = hsOwnRoom(vHsP, N); float l = dot(c, vec3(0.2126, 0.7152, 0.0722)); own_on = smoothstep(0.0005, 0.02, l / max(hsGain, 1e-3)); warm = mix(warm, c / max(l, 1e-5) * 0.7, 0.3 * own_on); own_on *= hsMuch(l / max(hsGain, 1e-3)); }
   #endif
-  lamp = mix(lamp, warm * hsGain * look_ * on * mix(0.05, 3.3, own_on), mine);
+  lamp = mix(lamp, warm * hsGain * look_ * on * mix(0.05, 5.0, own_on), mine);
   vec3 wallE = hsSky(N), upE = hsSky(vec3(0.0, 1.0, 0.0)), day = wallE * 0.75 + sunE * max(0.0, -sunTo.z) * 0.1;
   lamp += mine * warm * dot(wallE + upE, vec3(0.16)) * 1.8 * (1.0 - on);
   #ifdef LT_LIT
@@ -793,7 +793,7 @@ void main() {
   // The wall gets next to nothing: light leaves a window outward. The sill's own edge is lit, a little comes back up under it, and round the opening lies the
   // small bloom any eye or camera gives a bright pane: as wide as a few points on the screen, so far off the home is still found.
   float px = max(fwidth(p.x), fwidth(p.y)), wide = clamp(2.6 * px, 0.05, 0.3), under = down * (1.0 - smoothstep(-0.1, 0.12, abs(p.x) - h.x));
-  float light = 0.022 * exp(-dot(off, off) / (wide * wide)) + under * (0.03 * exp(-off.y / 0.07) + 0.012 * exp(-off.y / 0.3) * (1.0 - smoothstep(0.6, 1.0, off.y / ${GLOW_REACH.down.toFixed(2)})));
+  float light = 0.028 * exp(-dot(off, off) / (wide * wide)) + under * (0.03 * exp(-off.y / 0.07) + 0.012 * exp(-off.y / 0.3) * (1.0 - smoothstep(0.6, 1.0, off.y / ${GLOW_REACH.down.toFixed(2)})));
   if (off.x + off.y <= 0.0) {
     // In the opening: the look goes on to the glass, ${DEEP} m in. Past its rim it meets the reveal or the sill first, brightest close to the glass; the glass itself only blooms.
     vec2 q = p + vPar * ${DEEP.toFixed(2)}, to = (h * sign(vPar) - p) / (vPar + 1e-4 * sign(vPar) + 1e-6);
