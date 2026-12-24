@@ -110,8 +110,8 @@ export function hipJoint(h: BodyPose['hips'], i: 0 | 1, l: Legs = LEG): { x: num
   return { x: h.x + a * Math.cos(h.yaw), fwd: a * Math.sin(h.yaw), up: h.up + a * Math.sin(h.roll) };
 }
 
-/** Standing: the weight a little on the right leg, the left one eased forward, toes a little out. */
-const AT_EASE = [{ fwd: 0.035, x: -0.105, turn: 0.17 }, { fwd: -0.015, x: 0.09, turn: -0.14 }] as const;
+/** Standing: the weight on the right leg, the left one eased forward and out, its toes out further. */
+const AT_EASE = [{ fwd: 0.05, x: -0.115, turn: 0.3 }, { fwd: -0.012, x: 0.088, turn: -0.12 }] as const;
 /** Turning on the spot: how much of a stride a foot carries the body, and how far it turns under it (radians: a stride turns the body by TURN_STRIDE). */
 const ROUND = { down: 0.6, by: (TURN_STRIDE * 0.6) / 2 } as const;
 
@@ -145,10 +145,10 @@ function hipsAt(phase: number, stride: number, { go, run, turn }: Blend, l: Legs
   // The hips are lowest with both feet down walking, and on one leg running; they go with the leg in front.
   const bob = mix(-0.014 - 0.0175 * k * (1 + wave(2, 0.03)), -0.047 + 0.019 * wave(2, 0.43), run);
   return {
-    x: 0.008 * still - 0.014 * go * k * Math.sin(2 * Math.PI * phase) * (1 - run / 2),
+    x: 0.014 * still - 0.014 * go * k * Math.sin(2 * Math.PI * phase) * (1 - run / 2),
     up: hipsUp(l) + bob * go - 0.006 * turn * (1 - go),
     yaw: -mix(6, 9, run) * DEG * k * go * wave(1),
-    roll: (1.2 * still - 2.2 * go * k * Math.sin(2 * Math.PI * phase)) * DEG,
+    roll: (1.4 * still - 2.2 * go * k * Math.sin(2 * Math.PI * phase)) * DEG,
   };
 }
 
@@ -170,7 +170,7 @@ function lowerFor(l: Legs, hips: BodyPose['hips'], i: 0 | 1, at: FootAt, { along
  * `lower`: its hips are this much lower for them.
  */
 export function bodyPose(phase: number, speed: number, turning: number, b: Blend, l: Legs = LEG, moved: readonly [Shift, Shift] = [UNMOVED, UNMOVED], lower = 0): BodyPose {
-  const stride = strideLength(speed), k = Math.min(1, stride / 1.35), go = b.go, run = b.run;
+  const stride = strideLength(speed), k = Math.min(1, stride / 1.35), go = b.go, run = b.run, still = 1 - Math.max(go, b.turn);
   const wave = (n: number, at = 0) => Math.cos(2 * Math.PI * n * (phase - at));
   const hips = hipsAt(phase, stride, b, l);
   hips.up -= lower;
@@ -185,15 +185,16 @@ export function bodyPose(phase: number, speed: number, turning: number, b: Blend
     const w = (i ? 1 : -1) * wave(1), side = i ? 1 : -1;
     const walk = { swing: (1 + 21 * k * w) * DEG, elbow: (15 + 9 * k * w) * DEG, out: 2 * DEG, inward: 8 * DEG };
     const jog = { swing: (-4 + 36 * w) * DEG, elbow: (92 + 12 * w) * DEG, out: 11 * DEG, inward: (13 + 13 * w) * DEG };
-    const hang = { swing: (i ? 1 : 4) * DEG, elbow: (i ? 13 : 17) * DEG, out: 2 * DEG, inward: 10 * DEG };
+    const hang = { swing: (i ? -3 : 7) * DEG, elbow: (i ? 9 : 24) * DEG, out: 2 * DEG, inward: (i ? 6 : 16) * DEG };
     const at = (n: keyof typeof hang) => mix(hang[n], mix(walk[n], jog[n], run), go);
     return { swing: at('swing'), elbow: at('elbow'), out: side * at('out'), inward: side * at('inward') };
   }) as [ArmPose, ArmPose];
   return {
     hips, legs, arms,
     lean: mix(0.5, mix(2.5, 9, run), go) * DEG,
-    twist: mix(5, 9, run) * DEG * k * go * wave(1),
-    bank: clamp(turning * speed * 0.022, -0.1, 0.1) * go,
+    twist: mix(5, 9, run) * DEG * k * go * wave(1) - 2 * DEG * still,
+    // At ease the shoulders tip the other way from the hips.
+    bank: clamp(turning * speed * 0.022, -0.1, 0.1) * go - 2 * DEG * still,
   };
 }
 

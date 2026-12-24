@@ -19,7 +19,7 @@ function stand(l: HomeLayout, me: Point, yaw: number, { pitch = THIRD.pitch as n
   const ground = walkWorld(l), plan = openPlan(l);
   const rig = moveRig(openWorld(l), ground, ownEyes(me, yaw), me, yaw, pitch, { camera: 'third', aspect, dt: 0, instant: true });
   const cam = cameraAt(rig, yaw, pitch), state = allShut(plan);
-  const sight: Sight = { me, room: walkRoomAt(ground, me), cam, on: cam, yaw, pitch, arm: rig.arm, still };
+  const sight: Sight = { me, room: walkRoomAt(ground, me), cam, on: cam, yaw: yaw + rig.toe, pitch: pitch - rig.dip, arm: rig.arm, still };
   moveOpen(plan, state, sight, 0, true);
   return { plan, state, sight, rig, cam };
 }
@@ -99,12 +99,14 @@ describe('from anywhere in the home', () => {
         n++;
         const s = stand(home, me, yaw, { aspect });
         nearest = Math.min(nearest, s.rig.arm);
-        if (s.rig.arm >= 1.8) far++;
-        if (s.rig.arm >= 1.8 && !stillHides(s.plan, s.state, me, s.cam).length) good++;
+        // In a doorway, looking through it, the camera comes close over your shoulder on purpose.
+        const well = s.rig.arm >= 1.8 - s.rig.door * (1.8 - THIRD.doorway.arm);
+        if (well) far++;
+        if (well && !stillHides(s.plan, s.state, me, s.cam).length) good++;
       }
       expect(good / 1500).toBeGreaterThan(0.95);
       expect(far / 1500).toBeGreaterThan(0.95);
-      expect(nearest).toBeGreaterThan(1.1); // your back against an outer wall
+      expect(nearest).toBeGreaterThan(1); // your back against an outer wall, or a doorway
     }
   });
   it('never more than a metre out of the home, nor over its ceiling', () => {
@@ -141,16 +143,16 @@ describe('what opens', () => {
   });
   it('beside a door the wall opens as soon as it hides any of you, not before', () => {
     const at = (x: number, z: number) => wallsOpen(stand(home, [x, z], DOWN, { still: 0 }));
-    expect(at(-0.1, 1.2)).toEqual([]); // straight through the door
+    expect(at(-0.1, 1.0)).toEqual([]); // straight through the door
     expect(at(0.35, 1.2)).toContain(4); // past its post
   });
   it('well inside the room every wall the camera has passed opens, and so it does when you stand still', () => {
-    // Just through the office's door, 0.3 m from its wall (4, and 5 where it carries on): it does not hide you, but half
+    // Just through the office's door, 0.2 m from its wall (4, and 5 where it carries on): it does not hide you, but half
     // the picture is wall. Wall 9 stands between the camera and the right half of it.
-    const me: Point = [-0.1, 1.16];
+    const me: Point = [-0.1, 1.05];
     expect(wallsOpen(stand(home, me, DOWN, { still: 0 }))).toEqual([]);
     expect(wallsOpen(stand(home, me, DOWN, { still: OPEN.still }))).toEqual([4, 5, 9]);
-    expect(wallsOpen(stand(home, [-0.1, 1.5], DOWN, { still: 0 }))).toEqual([4, 5, 9]);
+    expect(wallsOpen(stand(home, [-0.1, 1.5], DOWN, { still: 0 }))).toEqual([4, 5, 9, 10]); // and 10: with the camera further beside you the hall's wall is in between too
   });
   it('the camera takes the shoulder where no wall that stays fills the front of the picture', () => {
     // In the bathroom, over the right shoulder, it would stand level with the wall to the office, beside the hall's wall.

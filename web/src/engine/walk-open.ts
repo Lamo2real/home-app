@@ -8,6 +8,7 @@
  *   there for the shadow map (`M.shadowOnly`). A lamp's body goes, never its light.
  * - The first fade must not stall: `wear` puts everything in its fading look for a moment, so the engine can have it
  *   compiled and drawn once beforehand (index.ts `warmWalk`). Until then things go and come at once.
+ * - A door that stands open against its wall goes on its own, whole, when it would fill more than a fifth of the picture (`LEAF`).
  * - Anything fixed to a wall belongs in that wall's group (`userData.wall`, `index`), so it opens with it.
  */
 import * as THREE from 'three';
@@ -25,6 +26,38 @@ type Mats = THREE.Material | THREE.Material[];
 /** One mesh that opens, and what it wears when it has not. */
 type Part = { mesh: THREE.Mesh; mat: Mats; fades?: Mats; /** gone as soon as it starts: glass, whose photo would hang in the air. */ glass: boolean };
 type Item = { parts: Part[]; /** A lamp's washes on the wall, and what they are seen by. */ glows: THREE.Object3D[]; wall: boolean; now: number };
+
+/** An open door goes when it fills this much of the picture, and is back when it would fill less than that. */
+const LEAF = { goes: 0.2, back: 0.14 } as const;
+/** One such door: the stretch of wall it is in, its corners in the home, whether it is away, and how much of it is there. */
+type Leaf = { item: Item; stretch: number; corners: THREE.Vector3[]; away: boolean; shown: number };
+
+/** How much of the picture a flat shape fills, 0 to 1. `m`: from the home to the picture. */
+export function shareOf(corners: readonly THREE.Vector3[], m: THREE.Matrix4): number {
+  let poly = corners.map((p) => new THREE.Vector4(p.x, p.y, p.z, 1).applyMatrix4(m));
+  const inside: ((p: THREE.Vector4) => number)[] = [(p) => p.w - 1e-3, (p) => p.w - p.x, (p) => p.w + p.x, (p) => p.w - p.y, (p) => p.w + p.y];
+  for (const f of inside) poly = poly.flatMap((p, i) => {
+    const q = poly[(i + 1) % poly.length]!, a = f(p), b = f(q);
+    return [...(a >= 0 ? [p] : []), ...(a * b < 0 ? [p.clone().lerp(q, a / (a - b))] : [])];
+  });
+  return Math.abs(poly.reduce((sum, p, i) => { const q = poly[(i + 1) % poly.length]!; return sum + (p.x / p.w) * (q.y / q.w) - (q.x / q.w) * (p.y / p.w); }, 0)) / 8;
+}
+
+/** The parts of a drawn piece that `which` picks, as a piece of its own. `starts`: where each part begins. */
+function pickParts(geometry: THREE.BufferGeometry, starts: readonly number[], which: (part: number) => boolean): THREE.BufferGeometry {
+  const all = geometry.index ? geometry.toNonIndexed() : geometry, count = all.getAttribute('position').count, g = new THREE.BufferGeometry();
+  const spans = starts.map((from, i) => [from, starts[i + 1] ?? count] as const).filter((_, i) => which(i)), n = spans.reduce((sum, [a, b]) => sum + b - a, 0);
+  for (const [name, a] of Object.entries(all.attributes) as [string, THREE.BufferAttribute][]) {
+    const out = new (a.array.constructor as Float32ArrayConstructor)(n * a.itemSize);
+    let at = 0;
+    for (const [from, to] of spans) { out.set(a.array.subarray(from * a.itemSize, to * a.itemSize) as Float32Array, at); at += (to - from) * a.itemSize; }
+    g.setAttribute(name, new THREE.BufferAttribute(out, a.itemSize, a.normalized));
+  }
+  let at = 0;
+  g.userData = { ...geometry.userData, leaves: undefined, parts: spans.map(([from, to]) => { const was = at; at += to - from; return was; }) };
+  if (all !== geometry) all.dispose();
+  return g;
+}
 
 const each = <T,>(m: Mats, f: (x: THREE.Material) => T): T[] => (Array.isArray(m) ? m.map(f) : [f(m)]);
 const swap = (m: Mats, f: (x: THREE.Material) => THREE.Material): Mats => (Array.isArray(m) ? m.map(f) : f(m));
@@ -104,6 +137,7 @@ export class WalkOpen {
   private state: OpenState | null = null;
   private stretches: Item[] = [];
   private things: Item[] = [];
+  private leaves: Leaf[] = [];
   /** Pieces that were cut, and what stands in for them. */
   private cut: { mesh: THREE.Mesh; copies: THREE.Mesh[] }[] = [];
   private readonly stretchOf = new Map<THREE.Object3D, number>();
@@ -117,6 +151,7 @@ export class WalkOpen {
   private was: OpenState | null = null;
   private last = 0;
   private readonly v = new THREE.Vector3();
+  private readonly m = new THREE.Matrix4();
 
   get on(): boolean { return !!this.plan; }
 
@@ -153,7 +188,7 @@ export class WalkOpen {
   undress() {
     if (!this.plan) return;
     this.was = this.state;
-    for (const item of [...this.stretches, ...this.things]) this.show(item, 1);
+    for (const item of this.items()) this.show(item, 1);
     for (const { mesh, copies } of this.cut) {
       mesh.visible = true;
       for (const c of copies) { c.removeFromParent(); c.geometry.dispose(); }
@@ -164,17 +199,28 @@ export class WalkOpen {
     this.cut = [];
     this.stretches = [];
     this.things = [];
+    this.leaves = [];
     this.stretchOf.clear();
     this.thingOf.clear();
     this.plan = this.state = null;
   }
 
-  /** One drawn frame. `s`: where you and the camera are; null when nothing need be open (through your own eyes, on the way out). True while there is more to draw. */
-  tick(s: Sight | null, now: number, instant: boolean): boolean {
+  /** One drawn frame. `s`: where you and the camera are; null when nothing need be open (through your own eyes, on the way out). `lens`: what the picture is taken with. True while there is more to draw. */
+  tick(s: Sight | null, now: number, instant: boolean, lens?: THREE.PerspectiveCamera): boolean {
     if (!this.plan || !this.state) return false;
     // With Reduce Motion the camera is in your eyes, or away, in one cut: what was open for it need not wait to shut.
     const dt = !s && instant ? OPEN.hold : this.last ? Math.min((now - this.last) / 1000, 0.1) : 0;
-    const more = moveOpen(this.plan, this.state, s, dt, instant || !this.warm);
+    let more = moveOpen(this.plan, this.state, s, dt, instant || !this.warm);
+    if (lens && this.leaves.length) {
+      lens.updateMatrixWorld();
+      this.m.multiplyMatrices(lens.projectionMatrix, lens.matrixWorldInverse);
+      for (const l of this.leaves) {
+        l.away = !!s && shareOf(l.corners, this.m) > (l.away ? LEAF.back : LEAF.goes);
+        const to = l.away ? 0 : 1, by = instant || !this.warm ? 1 : dt / OPEN.fade;
+        l.shown = to ? Math.min(1, l.shown + by) : Math.max(0, l.shown - by);
+        if (l.shown !== to) more = true;
+      }
+    }
     this.last = more ? now : 0;
     this.apply();
     return more;
@@ -182,7 +228,7 @@ export class WalkOpen {
 
   /** Nothing is open and nothing is on its way. */
   get shut(): boolean {
-    return !this.state || [...this.state.stretches, ...this.state.things].every((f) => f.shown === 1 && f.rest === Infinity);
+    return !this.state || ([...this.state.stretches, ...this.state.things].every((f) => f.shown === 1 && f.rest === Infinity) && this.leaves.every((l) => l.shown === 1));
   }
 
   /** This is open, or opening: you see past it, and it can't be aimed at. */
@@ -196,7 +242,7 @@ export class WalkOpen {
 
   /** Everything in its fading look, for the engine to compile and draw once; `false`: as it was. */
   wear(on: boolean) {
-    for (const item of [...this.stretches, ...this.things]) this.show(item, on ? 0.5 : item.now, on);
+    for (const item of this.items()) this.show(item, on ? 0.5 : item.now, on);
   }
 
   /** All of it has been drawn: one look of each shader is kept from now on, the rest may go. `props`: the renderer's, to tell which is which. */
@@ -225,23 +271,52 @@ export class WalkOpen {
     };
   }
 
+  private items(): Item[] { return [...this.stretches, ...this.things, ...this.leaves.map((l) => l.item)]; }
+
+  /** A copy of a mesh of the plan's with a shape of its own. */
+  private copyOf(m: THREE.Mesh, geometry: THREE.BufferGeometry): THREE.Mesh {
+    const c = new THREE.Mesh(geometry, m.material);
+    c.position.copy(m.position); c.quaternion.copy(m.quaternion); c.scale.copy(m.scale);
+    c.castShadow = m.castShadow; c.receiveShadow = m.receiveShadow; c.renderOrder = m.renderOrder;
+    c.layers.mask = m.layers.mask;
+    c.onBeforeRender = m.onBeforeRender;
+    c.userData = { ...m.userData };
+    if (Object.hasOwn(m, 'raycast')) c.raycast = m.raycast; // what hangs on a wall still lets a click through to it
+    m.parent!.add(c);
+    c.updateWorldMatrix(false, false);
+    return c;
+  }
+
+  /** The doors that stand open in a drawn piece become meshes of their own; what is left of it is given back. */
+  private takeLeaves(m: THREE.Mesh, into: THREE.Matrix4, mine: { s: Stretch; i: number }[]): THREE.Mesh {
+    const { leaves, parts } = m.geometry.userData as { leaves?: number[]; parts?: number[] };
+    if (!leaves || !parts) return m;
+    const copies = [...new Set(leaves)].filter(Boolean).map((id) => {
+      const c = this.copyOf(m, pickParts(m.geometry, parts, (i) => leaves[i] === id));
+      const [x0, x1] = along(c, into.clone().multiply(m.matrixWorld)), { min, max } = c.geometry.boundingBox!, z = (min.z + max.z) / 2, x = (x0 + x1) / 2;
+      const stretch = (mine.find(({ s }) => x > s.from && x < s.to) ?? mine[0]!).i;
+      const corners = [[min.x, min.y], [max.x, min.y], [max.x, max.y], [min.x, max.y]].map(([a, b]) => new THREE.Vector3(a, b, z).applyMatrix4(m.matrixWorld));
+      this.leaves.push({ item: { parts: [{ mesh: c, mat: c.material as Mats, glass: false }], glows: [], wall: true, now: 1 }, stretch, corners, away: false, shown: 1 });
+      this.stretchOf.set(c, stretch);
+      return c;
+    });
+    const rest = this.copyOf(m, pickParts(m.geometry, parts, (i) => !leaves[i]));
+    m.visible = false;
+    this.cut.push({ mesh: m, copies: [...copies, rest] });
+    return rest;
+  }
+
   private takeWall(wall: THREE.Object3D, mine: { s: Stretch; i: number }[]) {
     const into = wall.matrixWorld.clone().invert(), found: THREE.Mesh[] = [];
     wall.traverse((o) => { if ((o as THREE.Mesh).isMesh) found.push(o as THREE.Mesh); });
-    for (const m of found) {
+    for (const drawn of found) {
+      const m = this.takeLeaves(drawn, into, mine);
       const local = into.clone().multiply(m.matrixWorld), [x0, x1] = along(m, local);
       const over = mine.filter(({ s }) => Math.min(x1, s.to) - Math.max(x0, s.from) > 0.02);
       const best = over.length ? over : [mine.reduce((p, q) => (Math.abs((q.s.from + q.s.to - x0 - x1) / 2) < Math.abs((p.s.from + p.s.to - x0 - x1) / 2) ? q : p))];
       if (best.length === 1) { this.addPart(best[0]!.i, m); continue; }
       const copies = best.map(({ s, i }, k) => {
-        const c = new THREE.Mesh(cutPiece(m.geometry, local, k ? s.from : -Infinity, k < best.length - 1 ? s.to : Infinity), m.material);
-        c.position.copy(m.position); c.quaternion.copy(m.quaternion); c.scale.copy(m.scale);
-        c.castShadow = m.castShadow; c.receiveShadow = m.receiveShadow; c.renderOrder = m.renderOrder;
-        c.layers.mask = m.layers.mask;
-        c.onBeforeRender = m.onBeforeRender;
-        c.userData = { ...m.userData };
-        if (Object.hasOwn(m, 'raycast')) c.raycast = m.raycast; // what hangs on a wall still lets a click through to it
-        m.parent!.add(c);
+        const c = this.copyOf(m, cutPiece(m.geometry, local, k ? s.from : -Infinity, k < best.length - 1 ? s.to : Infinity));
         this.addPart(i, c);
         return c;
       });
@@ -273,6 +348,7 @@ export class WalkOpen {
     const { state } = this;
     if (!state) return;
     this.stretches.forEach((item, i) => { const k = state.stretches[i]!.shown; if (k !== item.now) { item.now = k; this.show(item, k); } });
+    for (const l of this.leaves) { const k = Math.min(l.shown, state.stretches[l.stretch]!.shown); if (k !== l.item.now) { l.item.now = k; this.show(l.item, k); } }
     this.things.forEach((item, i) => { const k = state.things[i]!.shown; if (k !== item.now || (k > 0 && k < 1)) { item.now = k; this.show(item, k); } });
   }
 

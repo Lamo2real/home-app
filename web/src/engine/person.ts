@@ -29,6 +29,55 @@ const OWN_LIGHT: Record<string, number> = { jeans: 0.24, hair: 0.24, fade: 0.24 
 const OWN = 0.07;
 /** How much further each finger bends when his hands hang, radians. */
 const CURL = [['index', 0.12], ['middle', 0.2], ['ring', 0.26], ['pinky', 0.3]] as const;
+/**
+ * His neck and shoulders as the file has them are a shop window dummy's: a long thin neck out of a wide collar, on shoulders like a coat
+ * hanger. So, in the file's own measure (1 is about 0.9 m; `y` up from his middle): the neck is this much thicker between the collar and
+ * the hair, the cloth beside it rises by `lift` at the neck, down to nothing at the shoulders, and the collar comes in by `collar` at the sides and stands off by `nape` behind.
+ */
+const NECK = { thick: 0.09, from: 0.62, full: 0.67, thins: 0.74, to: 0.82, lift: 0.03, collar: 0.02, nape: 0.012, near: 0.075, far: 0.19, axis: [[0.6, -0.055], [0.7, -0.03], [0.8, 0]] } as const;
+/** Under his hair the skin is this much darker, and that thins out down the neck: a barber's soft edge, not the end of a wig. */
+const STUBBLE = { dark: 0.62, full: 0.775, none: 0.725, behind: -0.02 } as const;
+const smooth = (v: number, from: number, to: number) => { const k = THREE.MathUtils.clamp((v - from) / (to - from), 0, 1); return k * k * (3 - 2 * k); };
+
+/** Where a point of him goes for that. `cloth`: of his sweater or its ribs, else of his skin and hair. */
+function shaped(x: number, y: number, z: number, cloth: boolean): [number, number, number] {
+  const [low, mid, top] = NECK.axis, k = THREE.MathUtils.clamp((y - low[0]) / 0.1, 0, 2);
+  const mz = k < 1 ? low[1] + (mid[1] - low[1]) * k : mid[1] + (top[1] - mid[1]) * (k - 1), dz = z - mz, r = Math.hypot(x, dz);
+  if (!cloth) {
+    const s = 1 + NECK.thick * smooth(y, NECK.from, NECK.full) * (1 - smooth(y, NECK.thins, NECK.to)) * (1 - smooth(r, 0.12, 0.17));
+    return [x * s, y, mz + dz * s];
+  }
+  const near = (1 - smooth(r, NECK.near, NECK.far)) * smooth(y, 0.5, 0.62), in_ = r ? near / r : 0;
+  // It rises beside and behind the neck, not at the throat.
+  return [x - x * in_ * NECK.collar, y + NECK.lift * near * (1 - smooth(dz, 0.01, 0.06)), z + Math.min(dz, 0) * in_ * NECK.nape];
+}
+
+/** Puts a mesh of him in that shape, once, as it comes from the file. */
+function shape(m: THREE.SkinnedMesh) {
+  const { name } = m.material as THREE.Material, cloth = /^(sweater|rib)$/.test(name);
+  if (!cloth && !/^(skin|hair|fade)$/.test(name)) return;
+  const g = m.geometry, from = g.getAttribute('position'), n = g.getAttribute('normal'), to = new Float32Array(from.count * 3), turned = new Float32Array(from.count * 3), e = 1e-3;
+  const j = new THREE.Matrix3(), v = new THREE.Vector3();
+  for (let i = 0; i < from.count; i++) {
+    const x = from.getX(i), y = from.getY(i), z = from.getZ(i), p = shaped(x, y, z, cloth);
+    to.set(p, i * 3);
+    v.fromBufferAttribute(n, i);
+    if (y > 0.45 && Math.hypot(x, z) < 0.35) {
+      const [a, b, c] = [shaped(x + e, y, z, cloth), shaped(x, y + e, z, cloth), shaped(x, y, z + e, cloth)].map((q) => q.map((w, k) => (w - p[k]!) / e)) as [number[], number[], number[]];
+      v.applyMatrix3(j.set(a[0]!, b[0]!, c[0]!, a[1]!, b[1]!, c[1]!, a[2]!, b[2]!, c[2]!).invert().transpose()).normalize();
+    }
+    v.toArray(turned, i * 3);
+  }
+  g.setAttribute('position', new THREE.BufferAttribute(to, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(turned, 3));
+  const shade = g.getAttribute('color');
+  if (name !== 'skin' || !shade) return;
+  for (let i = 0; i < from.count; i++) {
+    const k = 1 - STUBBLE.dark * smooth(from.getY(i), STUBBLE.none, STUBBLE.full) * (1 - smooth(from.getZ(i), STUBBLE.behind - 0.03, STUBBLE.behind));
+    if (k < 1) shade.setXYZ(i, shade.getX(i) * k, shade.getY(i) * k * (0.94 + 0.06 * k), shade.getZ(i) * k * (0.88 + 0.12 * k));
+  }
+}
+
 /** Too small to see in his shadow. */
 const NO_SHADOW = /^(eye|lace|fade)$/;
 
@@ -66,6 +115,7 @@ export class Person implements Avatar {
       if (!m.isSkinnedMesh) return;
       const material = m.material as THREE.MeshStandardMaterial;
       this.meshes.push(m);
+      shape(m);
       m.castShadow = !NO_SHADOW.test(material.name);
       m.receiveShadow = true;
       m.frustumCulled = false; // its box is that of the file's pose

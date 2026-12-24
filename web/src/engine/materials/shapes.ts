@@ -132,6 +132,8 @@ export class Kit {
   private readonly quiet = new Set<THREE.Material>();
   private readonly plain = new Set<THREE.Material>();
   private details: Kit | null = null;
+  /** What is added now belongs to this door that stands open (1, 2, ...; 0: to none): walking, it can go on its own (walk-open.ts). */
+  leaf = 0;
   /** Shifts the picture from part to part, so two boards never show the same grain. */
   private n = 0;
   /** `whole`: the tour shows the piece as one box, so its details need no meshes of their own. */
@@ -145,6 +147,7 @@ export class Kit {
    * its picture is laid by where it stands, so tiles carry on from one part to the next.
    */
   add(mat: THREE.Material, geo: THREE.BufferGeometry, colour?: string): this {
+    if (this.leaf) geo.userData.leaf = this.leaf;
     const metres = metresOf(mat);
     this.n++;
     if (metres && !plainOf(mat)) metreUv(geo, metres, geo.userData.laid ? [0, 0, 0] : [this.n * 0.377, this.n * 0.213, this.n * 0.591]);
@@ -214,6 +217,8 @@ export class Kit {
       const m = new THREE.Mesh(geo, mat);
       // Where each part begins, for a wall that is cut while you walk (walk-open.ts `cutPiece`).
       if (same.length > 1) { let at = 0; geo.userData = { ...geo.userData, parts: same.map((g) => { const was = at; at += sizes.get(g)!; return was; }) }; }
+      const leaves = same.map((g) => (g.userData.leaf as number | undefined) ?? 0);
+      if (leaves.some(Boolean) && same.length > 1) geo.userData = { ...geo.userData, leaves };
       m.castShadow = kind === M.trim ? plain.some((q) => !this.quiet.has(q)) : !this.quiet.has(mat);
       m.receiveShadow = true;
       into.add(m);

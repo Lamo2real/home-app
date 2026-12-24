@@ -169,7 +169,8 @@ function draw(k: Kit, i: Item, t: number, seed: number) {
       return;
     }
     case 'leaf': {
-      const w = i.x1 - i.x0, x = (i.x0 + i.x1) / 2, off = 0.024, deep = 0.038, face = off + deep, rail = 0.105, r = 0.003;
+      const w = i.x1 - i.x0, x = (i.x0 + i.x1) / 2, off = 0.024, deep = 0.038, face = off + deep, rail = 0.105, r = 0.003, before = k.leaf;
+      k.leaf = Math.round(i.x0 * 100) * 2 + (i.s > 0 ? 1 : 0) + 100_000; // its own number in this wall
       on(k, M.trim, t, i.s, w, i.y1 - 0.01, deep, x, 0.01, off, 0.002, white);
       // Two panels in their frame.
       for (const q of [-1, 1]) on(k, M.trim, t, i.s, rail, i.y1 - 0.01, 0.008, x + q * (w - rail) / 2, 0.01, face, r, white);
@@ -178,6 +179,7 @@ function draw(k: Kit, i: Item, t: number, seed: number) {
       k.box(M.trim, 0.042, 0.19, 0.007, lock, 0.93, z(0.0035), 0.003, TRIM.steel);
       k.bar(M.trim, [lock, 1.05, z(0)], [lock, 1.05, z(0.045)], 0.009, 10, TRIM.steel);
       k.bar(M.trim, [lock, 1.05, z(0.043)], [lock + in_ * 0.12, 1.05, z(0.043)], 0.009, 10, TRIM.steel);
+      k.leaf = before;
       return;
     }
     case 'board': {

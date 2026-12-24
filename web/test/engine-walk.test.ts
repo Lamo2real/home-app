@@ -309,7 +309,7 @@ describe('what the dot and a tap reach', () => {
     h.on('select', (e) => chosen.push(e));
     // Turn until your head is right in front of the lamp's shade.
     const f = h.walkFigure!, far = -0.9 + 3;
-    h.look(f.side / f.arm / WALK.lookPerPx, 0);
+    h.look(Math.atan2(f.side, f.arm) / WALK.lookPerPx, 0);
     settle();
     const shade = onScreen([LAMP.position[0], 1.45, LAMP.position[2]]), head = onScreen([-3, 1.62, -0.1]);
     expect(far).toBeGreaterThan(2);

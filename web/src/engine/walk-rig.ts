@@ -11,7 +11,7 @@ import * as THREE from 'three';
 import type { HomeLayout } from '../../../shared/contract';
 import { canTouch, handAt, REACH } from '../lib/gait';
 import {
-  aimAt, aside, cameraAt, cameraWorld, headLook, inBetween, inSun, moveFigure, moveRig, ownEyes, setsOff, standAt, standsStill, strideLength, THIRD, turnBetween, turnedTo,
+  aimPast, aside, cameraAt, cameraWorld, headLook, inBetween, inSun, moveFigure, moveRig, ownEyes, setsOff, standAt, standsStill, strideLength, THIRD, turnBetween, turnedTo,
   type Anim, type CameraWorld, type Figure, type Rig, type Vec3, type WalkCamera,
 } from '../lib/third-person';
 import { distance, type Point } from '../lib/layout-edit';
@@ -219,7 +219,7 @@ export class WalkRig {
     const move = () => { this.rig = moveRig(this.home, world, this.rig, this.fig.pos, yaw, pitch, { camera: this.eyes, aspect, dt, instant: this.cut, calm, vel: calm ? undefined : this.fig.vel }); };
     move();
     if (this.hold) {
-      const a = aimAt(this.rig.eye, this.rig.side, this.hold, this.rig.up);
+      const a = aimPast(this.rig, this.hold);
       yaw += turnBetween(yaw, a.yaw);
       pitch = clampPitch(a.pitch);
       if (this.cut) move(); // its place for the way you look now
@@ -233,11 +233,13 @@ export class WalkRig {
   view(yaw: number, pitch: number): { pos: THREE.Vector3; q: THREE.Quaternion; fov: number } {
     return {
       pos: new THREE.Vector3(...cameraAt(this.rig, yaw, pitch)),
-      q: new THREE.Quaternion().setFromEuler(this.euler.set(pitch, yaw, 0)),
+      q: new THREE.Quaternion().setFromEuler(this.euler.set(pitch - this.rig.dip, yaw + this.rig.toe, 0)),
       fov: this.rig.lens,
     };
   }
 
+  /** How far the camera is turned in past you and tipped down in a doorway, radians (THIRD.doorway). */
+  get turnedIn(): { toe: number; dip: number } { return this.rig; }
   /** How far the camera is behind you, m. */
   get arm(): number { return this.rig.arm; }
   /** The figure stands in the sun and is seen: it has a shadow. */

@@ -1553,7 +1553,7 @@ export async function createHouse(
     // Where it will be a moment on, going on as it does: what it is about to go through is open by then.
     const on = (was && dt > 0 && dt < 0.1 ? at.map((v, i) => v + THREE.MathUtils.clamp(((v - was[i]!) / dt) * OPEN.soon, -1, 1)) : at) as Sight['on'];
     openSight = behindYou()
-      ? { me: walkRig.pos, room: ws.roomId, cam: at, on, yaw: ws.yaw, pitch: ws.pitch, arm: walkRig.arm, still: ws.stood } : null;
+      ? { me: walkRig.pos, room: ws.roomId, cam: at, on, yaw: ws.yaw + walkRig.turnedIn.toe, pitch: ws.pitch - walkRig.turnedIn.dip, arm: walkRig.arm, still: ws.stood } : null;
   }
 
   /** Looks up what can open in the home as it is drawn now. `keep`: what is open stays so. */
@@ -1565,7 +1565,7 @@ export async function createHouse(
   /** One drawn frame of it; true while there is more to draw. */
   function openWalls(now: number): boolean {
     if (!walkOpen.on) return false;
-    const more = walkOpen.tick(openSight, now, reducedMotion());
+    const more = walkOpen.tick(openSight, now, reducedMotion(), camera);
     // The walk is over and all is shut: the plan's own meshes again.
     if (!walkState && !poseTween && walkOpen.shut) walkOpen.undress();
     return more;

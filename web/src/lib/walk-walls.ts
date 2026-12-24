@@ -56,12 +56,14 @@ const ON_WALL = { gap: 0.15, hung: 0.3, tall: 1.2 } as const;
 const FROM_BEHIND = 0.4;
 /** The limits outside an outer wall are laid in pieces this long, m, left out where there is home; this thick; and they go this far round a corner. */
 const CELL = 0.25;
+/** You stand in a doorway from this far before it, m, and wholly from `near`; until this far behind it. */
+const THROUGH = { before: 1.3, near: 0.75, after: 0.45 } as const;
 const LIMIT = 0.05;
 
 /** From where the camera might be, the picture is felt out on so many lines to each side; a line to a wall nearer than you counts for more the nearer it is. */
 const FAN = 5;
-/** Something this much nearer to the camera than you, m, and no further than this to the side of the way to you, stands in the foreground: it goes. Lower than `low` it is under the picture. A wall of your room is not in front from this far, m. */
-const FRONT = { by: 0.35, side: 1, low: 0.5, wall: 0.35 } as const;
+/** Something this much nearer to the camera than you, m, and no further than this to the side of the way to you (nor than that and `lane` past you, on the camera's other side), stands in the foreground: it goes. Lower than `low` it is under the picture. A wall of your room is not in front from this far, m. */
+const FRONT = { by: 0.35, side: 1, lane: 0.4, low: 0.5, wall: 0.35 } as const;
 
 const finite = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n);
 const dot = (a: Point, b: Point) => a[0] * b[0] + a[1] * b[1];
@@ -272,15 +274,26 @@ export function openWorld(layout: HomeLayout): CameraWorld {
       }
     }
   }
+  const shut = doorsOut(layout);
   const doors = layout.walls.flatMap((w) => {
     const len = [...(w.a ?? []), ...(w.b ?? [])].every(finite) ? wallLength(w) : 0;
-    return len > 1e-3 ? (w.openings ?? []).filter((o) => o.kind === 'door' && finite(o.at)).map((o): Point => [w.a[0] + ((w.b[0] - w.a[0]) * o.at) / len, w.a[1] + ((w.b[1] - w.a[1]) * o.at) / len]) : [];
+    if (len <= 1e-3) return [];
+    const u: Point = [(w.b[0] - w.a[0]) / len, (w.b[1] - w.a[1]) / len];
+    return (w.openings ?? []).filter((o) => o.kind === 'door' && finite(o.at)).map((o) => ({ at: [w.a[0] + u[0] * o.at, w.a[1] + u[1] * o.at] as Point, n: [-u[1], u[0]] as Point, u, half: finite(o.width) ? o.width / 2 : 0, opens: !shut.has(o) }));
   });
   const { near, far: off } = THIRD.door;
+  const ramp = (v: number, none: number, all: number) => Math.max(0, Math.min(1, (v - none) / (all - none)));
   return {
     solid, top,
     crowd: (cam, me, yaw, pitch, arm, aspect) => crowding(openPlan(layout), cam, me, yaw, pitch, arm, aspect),
-    door: (me) => Math.max(0, ...doors.map((d) => Math.min(1, (off - distance(d, me)) / (off - near)))),
+    door: (me) => Math.max(0, ...doors.map((d) => Math.min(1, (off - distance(d.at, me)) / (off - near)))),
+    through: (me, yaw) => Math.max(0, ...doors.map((d) => {
+      if (!d.opens) return 0;
+      const look: Point = [-Math.sin(yaw), -Math.cos(yaw)], from = less(d.at, me), across = dot(look, d.n), left = dot(from, d.n) * Math.sign(across);
+      // How far it still is (less than 0: you are through), how squarely you look at it, and how far beside its middle you go through.
+      const beside = Math.abs(dot(from, d.u) - (left > 0 ? (dot(look, d.u) / Math.max(Math.abs(across), 0.2)) * left : 0));
+      return Math.min(ramp(left, THROUGH.before, THROUGH.near), ramp(left, -THROUGH.after, -THROUGH.after / 3), ramp(Math.abs(across), 0.72, 0.9), ramp(beside, d.half + 0.35, d.half));
+    })),
   };
 }
 
@@ -317,7 +330,7 @@ function inFront(t: Thing, s: Sight): boolean {
   if (t.hangs.length || Math.max(...t.blocks.map((b) => b.y1)) < FRONT.low) return false;
   const x = t.at[0]![0] - s.cam[0], z = t.at[0]![1] - s.cam[2], sin = Math.sin(s.yaw), cos = Math.cos(s.yaw);
   const deep = -(x * sin + z * cos), side = x * cos - z * sin, you = (s.me[0] - s.cam[0]) * cos - (s.me[1] - s.cam[2]) * sin;
-  return deep > -0.2 && deep < s.arm * Math.cos(s.pitch) - FRONT.by && side > Math.min(0, you) - FRONT.side && side < Math.max(0, you) + FRONT.side;
+  return deep > -0.2 && deep < s.arm * Math.cos(s.pitch) - FRONT.by && side > Math.max(Math.min(0, you), you - FRONT.lane) - FRONT.side && side < Math.min(Math.max(0, you), you + FRONT.lane) + FRONT.side;
 }
 
 /** Where you and the camera are: `room` is the one you are in, `on` the camera a moment later (OPEN.soon), `still` how long you have stood still, s. */
