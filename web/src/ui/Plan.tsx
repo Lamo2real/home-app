@@ -48,13 +48,12 @@ const PLACING: Tool[] = ['room', 'door', 'window', 'furniture', 'lamp'];
 const PHONE_PAD = 30;
 /** On a computer: clear of the panel and the list of rooms, with its lengths well inside. */
 const WIDE_PAD = 48;
-/** On a phone a little more room on the side the front door is on: its words stand out there, by the arrow. */
+/** A little more room on the side the front door is on: its words stand out there, by the arrow. */
 function withDoors(l: HomeLayout, i: Insets, phone: boolean): Insets {
-  if (!phone) return i;
   const by = { ...i };
   for (const { wall, out } of frontDoors(l)) {
     const w = l.walls[wall]!, dx = -(w.b[1] - w.a[1]) * out, dz = (w.b[0] - w.a[0]) * out;
-    if (Math.abs(dx) > Math.abs(dz)) by[dx > 0 ? 'right' : 'left'] = 20;
+    if (Math.abs(dx) > Math.abs(dz)) by[dx > 0 ? 'right' : 'left'] = phone ? 20 : 30;
   }
   return by;
 }
