@@ -46,6 +46,13 @@ describe('the window glass', () => {
     expect(rows('lgLamp', MAX_SHINES).every((r) => r[3] === 0)).toBe(true);
   });
 
+  it('knows the room’s other windows from its furniture: by day they are bright in it', () => {
+    reflect(things, rooms, [], living, none);
+    const panes = rows('lgHigh', MAX_THINGS).filter((r) => r[3] === 1).length;
+    expect(panes).toBeGreaterThan(0);
+    expect(panes).toBeLessThan(rows('lgLow', MAX_THINGS).filter((r) => r[3]! > 0).length);
+  });
+
   it('a doorway is as light as the room behind it', () => {
     const lit = none.map((_, i) => (i === living ? [0, 0, 0] : [4, 4, 4]) as [number, number, number]), glow = () => rows('lgInk', MAX_THINGS).filter((r) => r[3] === 1).map((r) => r[0]!);
     reflect(things, rooms, [], living, none);
