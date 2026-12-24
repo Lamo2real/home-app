@@ -19,7 +19,7 @@ import type { RoomLamp, Rooms } from './rooms';
 
 export const MAX_THINGS = 18, MAX_SHINES = 10;
 /** A box in a space: x0 y0 z0, x1 y1 z1, its colour (linear), how much light it has of its own (a doorway), and the space it is in. */
-export type Thing = { lo: [number, number, number]; hi: [number, number, number]; colour: [number, number, number]; space: number; to?: number };
+export type Thing = { lo: [number, number, number]; hi: [number, number, number]; colour: [number, number, number]; space: number; to?: number; pane?: true };
 
 const vecs = (n: number) => ({ value: new Float32Array(4 * n) });
 /** Only the glass reads these. */
@@ -63,11 +63,11 @@ export function glassThings(layout: HomeLayout, rooms: Rooms): Thing[] {
     }
   }
   rooms.list.forEach((r, space) => {
-    // Another window of the room is a dark hole in its wall, a doorway as light as the room behind it.
+    // Another window of the room is a dark hole in its wall at night and the brightest thing in it by day, a doorway as light as the room behind it.
     for (const w of r.windows) {
       const x = Math.abs(w.normal.x) > 0.5 ? 0.08 : w.w / 2, z = Math.abs(w.normal.x) > 0.5 ? w.w / 2 : 0.08;
       const at = w.at.clone().addScaledVector(w.normal, w.deep);
-      out.push({ lo: [at.x - x, at.y - w.h / 2, at.z - z], hi: [at.x + x, at.y + w.h / 2, at.z + z], colour: [0.012, 0.013, 0.018], space });
+      out.push({ lo: [at.x - x, at.y - w.h / 2, at.z - z], hi: [at.x + x, at.y + w.h / 2, at.z + z], colour: [0.012, 0.013, 0.018], space, pane: true });
     }
     for (const d of r.doors) {
       const [x0, z0, x1, z1] = r.box, wide = d.area / 4.1, side = Math.min(Math.abs(d.at[0] - x0), Math.abs(d.at[0] - x1)) < Math.min(Math.abs(d.at[1] - z0), Math.abs(d.at[1] - z1));
@@ -98,7 +98,7 @@ export function reflect(things: readonly Thing[], rooms: Rooms, lamps: Iterable<
     const t = seen[i];
     if (!t) { set('lgLow', i, 0, 0, 0, 0); continue; }
     set('lgLow', i, ...t.lo, t.space + 1);
-    set('lgHigh', i, ...t.hi, 0);
+    set('lgHigh', i, ...t.hi, t.pane ? 1 : 0);
     // The room behind it has its own light, and some of this one's falls in.
     const light = t.to === undefined ? null : round[t.to];
     set('lgInk', i, ...(light ? t.colour.map((c, q) => (c * (light[q]! + 0.4 * round[t.space]![q]!)) / Math.PI) as [number, number, number] : t.colour), light ? 1 : 0);
@@ -117,13 +117,14 @@ export function reflect(things: readonly Thing[], rooms: Rooms, lamps: Iterable<
 export function reflectYou(at: readonly [number, number] | null) { set('lgYou', 0, at?.[0] ?? 0, at?.[1] ?? 0, 1.8, at ? 1 : 0); }
 
 const MIRROR = /* glsl */ `
+varying vec2 vLgAt; varying vec2 vLgHalf; varying vec3 vLgAlong;
 uniform vec4 lgLow[${MAX_THINGS}]; uniform vec4 lgHigh[${MAX_THINGS}]; uniform vec4 lgInk[${MAX_THINGS}];
 uniform vec4 lgLamp[${MAX_SHINES}]; uniform vec4 lgLight[${MAX_SHINES}]; uniform vec4 lgYou[1];
 vec3 ltGlass(vec3 toEye, vec3 n, out float share) {
   vec3 V = normalize(toEye), N = n * mat3(viewMatrix), D = -V * mat3(viewMatrix), R = reflect(D, N);
   float slant = 1.0 - clamp(dot(V, n), 0.0, 1.0), f = 0.04 + 0.96 * slant * slant * slant * slant * slant;
   // Two panes, four faces: a seventh of the light straight on, and the eye takes some of that away: it looks through. At night the yard stays the clearer of the two; by day the room is so much darker than the outside that only a slant shows it.
-  share = 4.0 * f / (1.0 + 3.0 * f) * mix(0.42, 0.55, ltHaze.w);
+  share = 4.0 * f / (1.0 + 3.0 * f) * mix(0.42, 1.0, ltHaze.w);
   vec3 P = cameraPosition - toEye * mat3(viewMatrix), at = P + N * 0.45;
   vec4 m = floor(texelFetch(ltPlanMap, ivec2(clamp((at.xz - ltMapBox.xy) * ltMapBox.zw, 0.001, 0.999) * ${CELLS}.0), 0) * 255.0 + 0.5);
   if (m.r > 249.0 || ltHome.w < 0.02) { share *= 0.15; return vec3(0.0); }
@@ -134,6 +135,8 @@ vec3 ltGlass(vec3 toEye, vec3 n, out float share) {
   // into its ceiling and its floor, and what stands in it is a soft dark shape: no line of it is laid over the houses across.
   vec3 q = P + R * run;
   vec3 own = mix(vec3(0.27, 0.15, 0.08), vec3(0.72, 0.68, 0.61), smoothstep(-0.1, 1.1, q.y + 0.25 * run * R.y));
+  // By day only what is light in the room comes through at all: its floor and its furniture leave the outside as it is, no veil.
+  own = mix(own, own * own * 0.9, ltHaze.w);
   vec3 glow = vec3(0.0); float dim = 0.8 + 0.2 * smoothstep(1.2, 2.5, q.y);
   for (int i = 0; i < ${MAX_THINGS}; i++) {
     if (lgLow[i].w != mine) continue;
@@ -142,7 +145,7 @@ vec3 ltGlass(vec3 toEye, vec3 n, out float share) {
     float t = clamp(dot(mid - P, R), 0.0, run);
     vec3 g = abs(P + R * t - mid) - half_;
     float in_ = 0.8 * smoothstep(0.32, -0.28, max(g.x, max(g.y, g.z))) * smoothstep(0.1, 0.6, t);
-    own = mix(own, lgInk[i].rgb * (1.0 - lgInk[i].w), in_); glow = mix(glow, lgInk[i].rgb * lgInk[i].w, in_);
+    own = mix(own, lgInk[i].rgb * (1.0 - lgInk[i].w), in_); glow = mix(glow, lgInk[i].rgb * lgInk[i].w + lgHigh[i].w * ltHaze.w * 3.2 * max(ltRoomAmb[room].rgb, vec3(0.0)), in_);
   }
   // You, facing the glass: legs, body with its shoulders, arms, neck and head, round where they are round and lit from where the lamps are.
   float rim = 0.0; vec3 at_ = q, face = vec3(0.0); float me = 0.0;
@@ -160,7 +163,7 @@ vec3 ltGlass(vec3 toEye, vec3 n, out float share) {
     // What is light behind you runs round your edge.
     glow = mix(glow, glow * (1.3 * cloth + 0.8 * rim * rim), me);
   }
-  vec3 light = max(ltRoomAmb[room].rgb, vec3(0.0)) * dim * mix(0.8, 2.6, ltHaze.w), lamps = vec3(0.0);
+  vec3 light = max(ltRoomAmb[room].rgb, vec3(0.0)) * dim * mix(0.8, 2.2, ltHaze.w), lamps = vec3(0.0);
   for (int i = 0; i < ${MAX_SHINES}; i++) {
     if (lgLamp[i].w != mine) continue;
     vec3 v = lgLamp[i].xyz - at_, c = lgLight[i].rgb; float d2 = dot(v, v) + 0.25;
@@ -173,7 +176,21 @@ vec3 ltGlass(vec3 toEye, vec3 n, out float share) {
     float in_ = smoothstep(blur, -blur, length(max(d, 0.0)) + min(max(d.x, d.y), 0.0)) * step(0.01, size.x);
     lamps += (1.0 - me * step(length(face.xz - P.xz), along)) * c * vec3(1.12, 0.94, 0.7) * (2.1 * in_ * (0.3 + 0.7 * exp(-1.1 * k.x * k.x - 1.6 * k.y * k.y)) + 0.05 * exp(-2.2 * length(max(d, 0.0))) / (0.12 + dot(o, o))) * RECIPROCAL_PI;
   }
-  return light * own * RECIPROCAL_PI + glow * mix(1.6, 1.0, ltHaze.w) + lamps;
+  // Where the pane sits in its sash (furniture/wall-dressing.ts windowFrame has the same measures).
+  vec2 half_ = vLgHalf; float n_ = max(1.0, floor((2.0 * half_.x - 0.1) / 0.75 + 0.5)), each_ = (2.0 * half_.x - 0.09) / n_, x_ = vLgAt.x + half_.x - 0.045, i_ = clamp(floor(x_ / each_), 0.0, n_ - 1.0);
+  x_ -= i_ * each_; float px_ = max(fwidth(vLgAt.x), fwidth(vLgAt.y));
+  vec2 lo_ = vec2(0.04 + 0.022 * step(0.5, i_), 0.085 - half_.y), hi_ = vec2(each_ - 0.04 - 0.022 * step(i_, n_ - 1.5), half_.y - 0.085), p_ = vec2(x_, vLgAt.y);
+  // Looked at from the side it mirrors its own white sash, and past that the reveal of the wall: close by, so with an edge.
+  vec2 go_ = vec2(dot(R, vLgAlong), R.y) / max(abs(dot(R, N)), 0.12), s_ = p_ + 0.034 * go_, w_ = abs(vLgAt + 0.17 * go_) - half_;
+  float sash = 1.0 - smoothstep(-px_, 0.004 + px_, min(min(s_.x - lo_.x, hi_.x - s_.x), min(s_.y - lo_.y, hi_.y - s_.y))), wall = smoothstep(-0.012, 0.012, max(w_.x, w_.y));
+  own = mix(own, vec3(0.62, 0.6, 0.56) * mix(1.0, 1.7, ltHaze.w), wall); own = mix(own, vec3(0.74, 0.73, 0.7) * mix(1.0, 1.5, ltHaze.w), sash);
+  glow *= (1.0 - wall) * (1.0 - sash); lamps *= (1.0 - wall) * (1.0 - sash);
+  vec3 seen = light * own * RECIPROCAL_PI + glow * mix(1.6, 1.0, ltHaze.w) + lamps;
+  // Along the sash the dark strip that holds its two sheets apart, and beside it the green of glass looked at through its edge.
+  float in_ = min(min(p_.x - lo_.x, hi_.x - p_.x), min(p_.y - lo_.y, hi_.y - p_.y));
+  float strip = 1.0 - smoothstep(0.009 - px_, 0.009 + px_, in_), green = 0.34 * exp(-max(in_ - 0.009, 0.0) / 0.014);
+  ltRim = max(strip * 0.88, green);
+  return (seen * share * (1.0 - ltRim) + light * RECIPROCAL_PI * mix(vec3(0.05, 0.16, 0.105) * green, vec3(0.13, 0.135, 0.13), strip));
 }`;
 
 /** Makes the home's window material into this glass. Never where there is no graphics card. */
@@ -186,19 +203,22 @@ export function clearGlass(m: THREE.MeshStandardMaterial) {
   m.blendDst = THREE.OneMinusSrcAlphaFactor;
   m.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, mirrored);
+    // A box's or a sheet's corners lie half its size from its middle: that is how each point knows how far the pane goes on.
+    shader.vertexShader = shader.vertexShader.replace('void main() {', `varying vec2 vLgAt; varying vec2 vLgHalf; varying vec3 vLgAlong;
+      void main() { vec2 lgBy = vec2(length(modelMatrix[0].xyz), length(modelMatrix[1].xyz)); vLgAt = position.xy * lgBy; vLgHalf = abs(vLgAt); vLgAlong = modelMatrix[0].xyz / lgBy.x;`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <lights_pars_begin>', '#include <lights_pars_begin>\nuniform vec4 ltBack;\n#ifdef LT_LIT\nfloat ltShare = -1.0;\n#endif')
+      .replace('#include <lights_pars_begin>', '#include <lights_pars_begin>\nuniform vec4 ltBack;\n#ifdef LT_LIT\nfloat ltShare = -1.0, ltRim = 0.0;\n#endif')
       .replace('void main() {', `#ifdef LT_LIT\n${MIRROR}\n#endif\nvoid main() {`)
       .replace('#include <opaque_fragment>', `#include <opaque_fragment>
       #ifdef LT_LIT
-      if (ltHome.z > 0.5) ltFar = 0.0, gl_FragColor.rgb = ltGlass(vViewPosition, normal, ltShare) * ltShare;
+      if (ltHome.z > 0.5) ltFar = 0.0, gl_FragColor.rgb = ltGlass(vViewPosition, normal, ltShare), ltShare = max(ltShare, ltRim);
       #endif`)
       .replace('#include <dithering_fragment>', `#include <dithering_fragment>
       #ifdef LT_LIT
       // Laid over a finished picture a dim light counts for more, and its colour too, than added up as light: evened out, so
       // that nothing changes in the glass when the still view comes in.
-      if (ltShare >= 0.0 && ltBack.w < 0.5) gl_FragColor.rgb = mix(vec3(dot(gl_FragColor.rgb, vec3(0.2126, 0.7152, 0.0722))), gl_FragColor.rgb, 0.85) * mix(1.0, 0.4, ltHaze.w);
-      if (ltShare >= 0.0) gl_FragColor.a = ltBack.w > 0.5 ? ltShare : max(0.5 * ltShare, max(gl_FragColor.r, max(gl_FragColor.g, gl_FragColor.b)) * 0.9);
+      if (ltShare >= 0.0 && ltBack.w < 0.5) gl_FragColor.rgb = mix(vec3(dot(gl_FragColor.rgb, vec3(0.2126, 0.7152, 0.0722))), gl_FragColor.rgb, 0.85) * mix(1.0, mix(0.4, 0.9, ltRim), ltHaze.w);
+      if (ltShare >= 0.0) gl_FragColor.a = ltBack.w > 0.5 ? ltShare : max(max(0.5 * ltShare, ltRim), max(gl_FragColor.r, max(gl_FragColor.g, gl_FragColor.b)) * 0.9);
       else gl_FragColor.rgb *= gl_FragColor.a;
       #else
       gl_FragColor.rgb *= gl_FragColor.a;

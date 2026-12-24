@@ -91,7 +91,9 @@ const LEAST_ABOVE = 0.26, MOON_IN = 0.45, ABOVE: Readonly<Rgb> = [1, 1.03, 1.01]
 /** By day, standing in a room with windows, so much of the light that comes round stays: the windows themselves are the light, strong near them and less across the room. White tiles pass it on from wall to wall: a bathroom is not grey. */
 const ROUND_DAY = 0.5, ROUND_TILED = 1.9;
 /** In the evening each lamp is a pool of light, and the wall between two of them darker: so much of what comes round stays; more in a room that only gets light through its door. */
-const ROUND_NIGHT = 0.18, ROUND_DIM = 0.3;
+const ROUND_NIGHT = 0.34, ROUND_DIM = 0.36;
+/** What comes round has been on white paint again and again and the eye is used to it: so much of the lamps' yellow is gone from it. A lamp's own pool stays warm; a coloured lamp keeps its colour everywhere. */
+const ROUND_WHITE = 0.6;
 /** A room with a window needs less of that by day: the window lights it. White tiles need more. */
 const WINDOWED = 0.12, WHITE_TILES = 1.35;
 /** How bright the sun's patch on a floor may be in the picture, as its light times the exposure. */
@@ -102,9 +104,9 @@ const DAY_WHITE = 0.7, DAY_WIDE = 0.2;
 /** With a high sun behind you the houses across stand in it, four times as bright as in the shade: the view is held back by so much. */
 const SUN_ACROSS = 0.42;
 /** With the sun over the houses across you look at their shady side: the eye opens for it, so the yard is a good stop brighter than the room (shaders.ts ltAgainst holds the sunny roofs). */
-const SHADE_ACROSS = 1.55;
+const SHADE_ACROSS = 1.12;
 /** Out of a room by day the air over the yard shows a little: haze per metre, on top of the mood's own. */
-const YARD_AIR = 0.0009;
+const YARD_AIR = 0.0005;
 /** White tiles all round are seen as white: wider still. */
 const TILED_WIDE = 1.2;
 /** The outside at night from a lit room: bluer. */
@@ -564,7 +566,8 @@ export class HomeLight {
     this.light!.round.slice(0, MAX_ROOMS).forEach((round, i) => {
       // Seen from above, what only the night sky lights is as grey as the night outside: the eye, used to warm lamps, would make it a bright blue.
       const only = (1 - day) * (1 - this.shut) * smoothstep(0, 0.25, 1 - round[0] / Math.max(1e-6, round[2])), night = cool.map((v, q) => v / Math.max(0.05, this.eye![q]!)) as Rgb;
-      const c = mix3(round, night.map((v) => (v * lum(round)) / lum(night)) as Rgb, only);
+      const plain = this.eye!.map((v) => 1 / Math.max(0.05, v)) as Rgb, white = ROUND_WHITE * evening * whiteOf(round).share;
+      const c = mix3(mix3(round, night.map((v) => (v * lum(round)) / lum(night)) as Rgb, only), plain.map((v) => (v * lum(round)) / lum(plain)) as Rgb, white);
       const r = this.rooms?.list[i], floor = least * (r?.tiled ? WHITE_TILES : r?.windows.length ? 1 + (WINDOWED - 1) * day : 1);
       const own = r?.windows.length ? 1 + ((r.tiled ? ROUND_TILED : ROUND_DAY) - 1) * day * this.shut : 1, warm = [1 - 0.05 * day, 1, 1 + 0.09 * day];
       // With its lamps on a room needs none of the moon: that would be one flat grey over their pools.
