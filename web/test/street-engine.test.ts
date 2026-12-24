@@ -369,3 +369,13 @@ describe('shadows of what stands on the ground', () => {
     s.dispose();
   });
 });
+
+it('things that come into view when a panel moves the picture aside are drawn, though the camera stands still', () => {
+  const s = createStreet({ spec: demoStreet(), sky: SKY, quality: 'high' }), cam = new THREE.PerspectiveCamera(30, 1.5, 0.1, 2600), crowd = s.group.getObjectByName('street-cast')!.parent as THREE.LOD;
+  cam.position.set(30, 30, 30); cam.lookAt(0, 0, 0); cam.updateMatrixWorld(); s.group.updateMatrixWorld(true);
+  const places = () => { crowd.update(cam); return crowd.children.flatMap((o) => { const m = o as THREE.InstancedMesh; return m.isInstancedMesh ? [...(m.instanceMatrix.array as Float32Array).slice(0, m.count * 16)].filter((_, i) => i % 16 === 12) : []; }).sort().join(); };
+  const before = places();
+  cam.setViewOffset(1500, 1000, 400, 0, 1500, 1000);
+  expect(places()).not.toBe(before);
+  s.dispose();
+});

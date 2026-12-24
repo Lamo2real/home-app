@@ -363,7 +363,8 @@ export function buildCrowd(spec: StreetSpec, light: StreetLight, quality: Qualit
     inv.copy(lod.matrixWorld).invert();
     eye.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(inv);
     way.set(0, 0, -1).transformDirection(camera.matrixWorld);
-    const f = (camera as THREE.PerspectiveCamera).fov ?? 0;
+    // The lens, and where the picture lies on the screen: an open panel moves it aside, and other things come into view.
+    const p = camera.projectionMatrix.elements, f = p[0]! + 7 * p[5]! + 31 * Math.round((p[8] ?? 0) * 50) + 977 * Math.round((p[9] ?? 0) * 50);
     if (!stale && eye.distanceToSquared(last) < 0.16 && way.dot(lastWay) > 0.9994 && f === fov) return;
     const moved = stale || eye.distanceToSquared(last) >= 0.16;
     stale = false; fov = f; last.copy(eye); lastWay.copy(way);
