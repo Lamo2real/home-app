@@ -65,6 +65,8 @@ export function startPhotos(store: Store, house: House, quality: Quality): () =>
     return url;
   };
   const put = (spec: PhotoSpec, url: string) => { shows.set(spec.name, spec.key); roomIn.set(spec.name, spec.roomId); setPhoto(spec.name, url); };
+  /** You may have gone to another room while it was made or read: then it waits for you, and is not shown. */
+  const putWanted = (spec: PhotoSpec, url: string) => { if (todo().some((x) => x.name === spec.name && x.key === spec.key)) put(spec, url); };
   const blank = (name: string) => { shows.delete(name); roomIn.delete(name); setPhoto(name, null); };
 
   /** The photographs to make now, the ones on the screen only. */
@@ -142,7 +144,7 @@ export function startPhotos(store: Store, house: House, quality: Quality): () =>
     if (session !== mine || stopped) return false;
     const photo = await mine.s.print({ sky, lamps: spec.lamps, lit: spec.lit });
     if (!photo || stopped) return false;
-    put(spec, remember(spec.key, photo));
+    putWanted(spec, remember(spec.key, photo));
     // With stand-ins in it, it is good for now: the next visit takes a better one.
     if (studio!.finer() === 'here') void keepPhoto(spec.key, photo);
     return true;
@@ -166,10 +168,10 @@ export function startPhotos(store: Store, house: House, quality: Quality): () =>
         // First what is there already: at once, however busy the person is.
         for (const spec of todo()) {
           const url = ready.get(spec.key);
-          if (url) { put(spec, url); continue; }
+          if (url) { putWanted(spec, url); continue; }
           const kept = await readPhoto(spec.key);
           if (stopped) return;
-          if (kept) put(spec, remember(spec.key, kept));
+          if (kept) putWanted(spec, remember(spec.key, kept));
         }
         // A home brings in its surfaces and its furniture after its first picture: a new photograph waits for them.
         if (wantsStreet && todo().length) studio!.street?.want();

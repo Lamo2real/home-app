@@ -40,7 +40,7 @@ describe('the photograph maker', () => {
     const { s } = await hueStore(null), f = fakeHouse(o);
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance', 'Date'] });
     ends.push(askPhoto(CARD), startPhotos(s, f.house, 'high'));
-    return f;
+    return { ...f, store: s };
   }
   let n = 0;
   beforeEach(() => {
@@ -109,6 +109,24 @@ describe('the photograph maker', () => {
     expect(keepPhoto).not.toHaveBeenCalled();
     expect(sittings).toHaveLength(1);
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('you went to another room while a photograph was being printed: a card never shows a room you are not in', async () => {
+    const hand: ((b: Blob) => void)[] = [], blob = () => new Blob(['x'], { type: 'image/jpeg' });
+    const { sittings, store } = await begin({ print: () => new Promise<Blob>((ok) => { hand.push(ok); }) as unknown as Blob });
+    const [a, b] = store.get().layout.rooms;
+    store.setFocusRoom(a!.id);
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(sittings.at(-1)).toMatchObject({ prints: 1 });
+    store.setFocusRoom(b!.id);
+    hand.at(-1)!(blob());
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(photoShown(CARD)).toBeNull(); // the first room's is kept for later; this one's is still being printed
+    hand.at(-1)!(blob());
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(photoShown(CARD)).toBe('blob:2');
+    store.setFocusRoom(a!.id);
+    expect(photoShown(CARD)).toBe('blob:1');
   });
 
   it('stops asking a device that cannot hand over a picture, and the card stays plain', async () => {
