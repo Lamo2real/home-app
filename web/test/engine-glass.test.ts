@@ -1,9 +1,9 @@
 /** What the window glass mirrors of the room (docs/WINDOW-VIEWS.md "The glass itself"): the numbers its shader reads. */
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import type { HomeLayout } from '../../shared/contract';
+import type { Fixture, HomeLayout } from '../../shared/contract';
 import demo from '../src/engine/demo-layout.json';
-import { clearGlass, glassThings, MAX_SHINES, MAX_THINGS, mirrored, reflect, reflectYou } from '../src/engine/light/glass';
+import { clearGlass, glassThings, MAX_SHINES, MAX_THINGS, mirrored, reflect, reflectYou, shapeOf } from '../src/engine/light/glass';
 import { roomShapes } from '../src/engine/light/rooms';
 
 const layout = demo as unknown as HomeLayout, rooms = roomShapes(layout), things = glassThings(layout, rooms);
@@ -44,6 +44,17 @@ describe('the window glass', () => {
     expect(row('lgLight', 0).slice(0, 3)).toEqual([2, 0, 0]);
     reflect(things, rooms, [], living, none);
     expect(rows('lgLamp', MAX_SHINES).every((r) => r[3] === 0)).toBe(true);
+  });
+
+  it('knows each lamp by its own shape: a shade on its post, a bowl under the ceiling, only light for a strip', () => {
+    const parts = (kind: Fixture['kind']) => { const v = shapeOf({ id: 'x', kind, position: [0, 0, 0] } as Fixture); return { look: Math.floor(v / 100) % 10, wide: Math.floor(v % 100), tall: v % 1 }; };
+    expect(parts('floor_lamp')).toEqual({ look: 1, wide: 23, tall: expect.closeTo(0.15, 5) });
+    expect(parts('ceiling')).toEqual({ look: 2, wide: 20, tall: expect.closeTo(0.04, 5) });
+    expect(parts('pendant').look).toBe(3);
+    expect(parts('table_lamp').look).toBe(4);
+    expect(shapeOf({ id: 'x', kind: 'strip', position: [0, 0, 0] } as Fixture)).toBe(0);
+    // The shader reads it from a 32-bit number.
+    for (const kind of ['floor_lamp', 'ceiling', 'pendant'] as const) { const v = shapeOf({ id: 'x', kind, position: [0, 0, 0] } as Fixture); expect(Math.fround(v)).toBeCloseTo(v, 2); }
   });
 
   it('knows the room’s other windows from its furniture: by day they are bright in it', () => {

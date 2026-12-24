@@ -26,7 +26,7 @@ const vecs = (n: number) => ({ value: new Float32Array(4 * n) });
 export const mirrored = {
   /** The furniture: its low corner and its space, counted from 1 (0: none); its high corner; its colour, w: 1 when that is light already. */
   lgLow: vecs(MAX_THINGS), lgHigh: vecs(MAX_THINGS), lgInk: vecs(MAX_THINGS),
-  /** The lamps: where, and the space; their light, and the shade's half width (whole centimetres) and half height (metres, under 1) in one number. */
+  /** The lamps: where, and the space; their light, and their shape in one number (`shapeOf`). */
   lgLamp: vecs(MAX_SHINES), lgLight: vecs(MAX_SHINES),
   /** You: x, z, how tall, 1 when you are there. */
   lgYou: vecs(1),
@@ -79,11 +79,20 @@ export function glassThings(layout: HomeLayout, rooms: Rooms): Thing[] {
   return out.filter((t) => t.hi[1] > 0.3).sort((a, b) => size(b) - size(a));
 }
 
-/** How large a lamp's own light shows: its shade, a bulb in its can; 0: a strip, whose light is all there is to see. */
-function shadeOf(f: Fixture | undefined): number {
+/** What a lamp looks like in the glass: 1 a shade on a post from the floor, 2 a bowl under the ceiling, 3 a shade on its cord, 4 a shade by itself. */
+const LOOK: Partial<Record<Fixture['kind'], number>> = { floor_lamp: 1, ceiling: 2, pendant: 3 };
+/** How narrow a shade is at its top, in tenths of its foot. */
+const TOP: Record<string, number> = { cylinder: 9, drum: 9, cone: 3, empire: 5, dome: 5, bell: 4, globe: 7 };
+
+/**
+ * A lamp's shape in one number, for the shader to take apart: its top (tenths) in thousands, its look in hundreds, half its width in whole
+ * centimetres, half its height (metres, under 1) after the point. 0: a strip, whose light is all there is to see.
+ */
+export function shapeOf(f: Fixture | undefined): number {
   if (f?.kind === 'strip') return 0;
-  const at = f && resolveFixture(f).shade, w = Math.min(0.3, Math.max(0.04, (at?.diameter ?? 0.12) / 2)), h = Math.min(0.2, Math.max(0.04, (at?.height ?? 0.12) / 2));
-  return Math.round(w * 100) + h;
+  if (f?.kind === 'ceiling') return 9220.04;
+  const at = f && resolveFixture(f).shade, w = Math.min(0.4, Math.max(0.04, (at?.diameter ?? 0.12) / 2)), h = Math.min(0.3, Math.max(0.04, (at?.height ?? 0.12) / 2));
+  return 1000 * (TOP[at?.style ?? ''] ?? 9) + 100 * ((f && LOOK[f.kind]) ?? 4) + Math.round(w * 100) + Math.round(h * 100) / 100;
 }
 
 const p = new THREE.Vector3();
@@ -103,7 +112,7 @@ export function reflect(things: readonly Thing[], rooms: Rooms, lamps: Iterable<
     const light = t.to === undefined ? null : round[t.to];
     set('lgInk', i, ...(light ? t.colour.map((c, q) => (c * (light[q]! + 0.4 * round[t.space]![q]!)) / Math.PI) as [number, number, number] : t.colour), light ? 1 : 0);
   }
-  const lit = [...lamps].flatMap(({ source, light: l, fixture }) => (l && l.intensity > 0 ? [{ source, l, shade: shadeOf(fixture), space: rooms.at(source.x, source.z) }] : []))
+  const lit = [...lamps].flatMap(({ source, light: l, fixture }) => (l && l.intensity > 0 ? [{ source, l, shade: shapeOf(fixture), space: rooms.at(source.x, source.z) }] : []))
     .filter((e) => e.space >= 0 && mine(e.space)).sort((a, b) => first(a, b) || b.l.intensity - a.l.intensity);
   for (let i = 0; i < MAX_SHINES; i++) {
     const e = lit[i];
@@ -115,6 +124,9 @@ export function reflect(things: readonly Thing[], rooms: Rooms, lamps: Iterable<
 }
 /** Where you stand (null: nobody is seen). */
 export function reflectYou(at: readonly [number, number] | null) { set('lgYou', 0, at?.[0] ?? 0, at?.[1] ?? 0, 1.8, at ? 1 : 0); }
+
+/** How bright a lamp's own cloth is in the glass, for its light. */
+const LAMP_SEEN = '4.8';
 
 const MIRROR = /* glsl */ `
 varying vec2 vLgAt; varying vec2 vLgHalf; varying vec3 vLgAlong;
@@ -163,22 +175,46 @@ vec3 ltGlass(vec3 toEye, vec3 n, out float share) {
     // What is light behind you runs round your edge.
     glow = mix(glow, glow * (1.3 * cloth + 0.8 * rim * rim), me);
   }
-  vec3 light = max(ltRoomAmb[room].rgb, vec3(0.0)) * dim * mix(0.8, 2.2, ltHaze.w), lamps = vec3(0.0);
+  // How wide a point of the picture is on the pane, and by how much more it is further on.
+  float px_ = max(fwidth(vLgAt.x), fwidth(vLgAt.y)), eye_ = max(length(toEye), 0.1);
+  vec3 light = max(ltRoomAmb[room].rgb, vec3(0.0)) * dim * mix(0.62, 2.2, ltHaze.w), lamps = vec3(0.0);
   for (int i = 0; i < ${MAX_SHINES}; i++) {
     if (lgLamp[i].w != mine) continue;
     vec3 v = lgLamp[i].xyz - at_, c = lgLight[i].rgb; float d2 = dot(v, v) + 0.25;
     // Each lamp's own pool on the wall and the ceiling behind it: that is the hint of the room.
     light += mix(0.6, 0.5, me) * c / (d2 + 0.45);
-    // The lamp itself, out of focus like all of it: a shade narrower at its top, brightest round the bulb, melting into the light round it.
-    float along = dot(lgLamp[i].xyz - P, R); vec3 o = P + R * clamp(along, 0.0, run + 0.3) - lgLamp[i].xyz;
-    vec2 size = vec2(floor(lgLight[i].w) * 0.01, fract(lgLight[i].w)), r = vec2(length(o.xz), o.y), k = r / max(size, vec2(0.01));
-    float blur = 0.03 + 0.012 * max(along, 0.0); vec2 d = abs(r) - size * vec2(1.0 - 0.16 * clamp(k.y, -1.0, 1.0), 1.0);
-    float in_ = smoothstep(blur, -blur, length(max(d, 0.0)) + min(max(d.x, d.y), 0.0)) * step(0.01, size.x);
-    lamps += (1.0 - me * step(length(face.xz - P.xz), along)) * c * vec3(1.12, 0.94, 0.7) * (2.1 * in_ * (0.3 + 0.7 * exp(-1.1 * k.x * k.x - 1.6 * k.y * k.y)) + 0.05 * exp(-2.2 * length(max(d, 0.0))) / (0.12 + dot(o, o))) * RECIPROCAL_PI;
+    // The lamp itself, as the pane shows it: its own shade, bright cloth between two darker hems, on its post or its cord. Each of the
+    // two sheets of glass gives a picture of it, a hair beside the other. Where it stands follows from where you stand.
+    float code = lgLight[i].w; if (code < 1.0) { lamps += c * 0.06 * exp(-2.2 * length(P + R * clamp(dot(v, R), 0.0, run) - lgLamp[i].xyz)) * RECIPROCAL_PI; continue; }
+    float tall = fract(code), wide = mod(floor(code), 100.0) * 0.01, look_ = mod(floor(code * 0.01), 10.0), top_ = floor(code * 0.001 + 1e-3) * 0.1;
+    float mid = look_ < 1.5 ? 0.2 * tall : look_ < 2.5 ? 0.055 : look_ < 3.5 ? -0.2 * tall : 0.0, flat2 = max(dot(R.xz, R.xz), 1e-4);
+    for (int side_ = 0; side_ < 2; side_++) {
+      vec3 o = P - N * 0.034 * float(side_) - lgLamp[i].xyz; o.y -= mid;
+      float t = -dot(o.xz, R.xz) / flat2; if (t < 0.1) break;
+      float off = abs(o.x * R.z - o.z * R.x) / sqrt(flat2), y = o.y + R.y * t, soft_ = 0.004 + px_ * (1.0 + t / eye_), up = clamp(0.5 + 0.5 * y / tall, 0.0, 1.0);
+      float r = wide * mix(1.0, top_, up), deep = sqrt(max(r * r - off * off, 0.0)) / sqrt(flat2);
+      // Its near side, and through the opening the inside of its far side.
+      float near_ = abs(o.y + R.y * (t - deep)) - tall, back_ = abs(o.y + R.y * (t + deep)) - tall, across = smoothstep(soft_, -soft_, off - r);
+      float front = across * smoothstep(soft_, -soft_, near_), in_ = max(front, across * smoothstep(soft_, -soft_, back_));
+      float hem = front * smoothstep(-0.014 - soft_, -0.012 + soft_, near_);
+      float cloth_ = (0.62 + 0.38 * exp(-3.0 * off * off / (wide * wide) - 1.2 * (y / tall + 0.2) * (y / tall + 0.2))) * (1.0 - 0.35 * smoothstep(0.55, 1.0, off / max(r, 0.01)) * front) * (1.0 - 0.55 * hem);
+      if (look_ > 1.5 && look_ < 2.5) {
+        // A bowl of opal glass: the lower half of a flat ball, all of it as bright.
+        vec3 size = vec3(wide, 2.0 * tall, wide), a = (o - vec3(0.0, tall, 0.0)) / size, b_ = R / size; float bb = dot(b_, b_), ab = dot(a, b_), miss = length(cross(a, b_)) / sqrt(bb);
+        in_ = smoothstep(1.0 + soft_ / wide, 1.0 - soft_ / wide, miss) * smoothstep(0.1, -0.1, a.y + b_.y * (-ab / bb - sqrt(max(1.0 - miss * miss, 0.0) / bb))); cloth_ = 1.0 - 0.25 * miss * miss;
+      }
+      float seen_ = mix(0.42, 0.58, float(1 - side_)) * (1.0 - me * step(length(face.xz - P.xz), t));
+      lamps += seen_ * c * vec3(1.1, 0.94, 0.79) * (${LAMP_SEEN} * in_ * cloth_ + 0.05 * exp(-3.0 * max(max(off - r, abs(y) - tall), 0.0)) / (0.3 + off * off + y * y)) * RECIPROCAL_PI;
+      // Its post, down to the foot on the floor, or its cord up to the ceiling: as much of a point of the picture as it fills.
+      float at_y = P.y + R.y * t, post = look_ < 1.5 ? step(y, -0.9 * tall) * step(0.0, at_y) : look_ > 2.5 && look_ < 3.5 ? step(0.9 * tall, y) * step(at_y, 2.55) : 0.0;
+      post *= smoothstep(soft_ + 0.009, 0.0, off) * min(1.0, 0.012 / soft_);
+      if (look_ < 1.5) post = max(post, smoothstep(soft_, -soft_, max(off - 0.14, abs(at_y - 0.012) - 0.014)));
+      own = mix(own, look_ < 1.5 && at_y > 0.05 ? vec3(0.75, 0.5, 0.22) : vec3(0.05), seen_ * post);
+    }
   }
   // Where the pane sits in its sash (furniture/wall-dressing.ts windowFrame has the same measures).
   vec2 half_ = vLgHalf; float n_ = max(1.0, floor((2.0 * half_.x - 0.1) / 0.75 + 0.5)), each_ = (2.0 * half_.x - 0.09) / n_, x_ = vLgAt.x + half_.x - 0.045, i_ = clamp(floor(x_ / each_), 0.0, n_ - 1.0);
-  x_ -= i_ * each_; float px_ = max(fwidth(vLgAt.x), fwidth(vLgAt.y));
+  x_ -= i_ * each_;
   vec2 lo_ = vec2(0.04 + 0.022 * step(0.5, i_), 0.085 - half_.y), hi_ = vec2(each_ - 0.04 - 0.022 * step(i_, n_ - 1.5), half_.y - 0.085), p_ = vec2(x_, vLgAt.y);
   // Looked at from the side it mirrors its own white sash, and past that the reveal of the wall: close by, so with an edge.
   vec2 go_ = vec2(dot(R, vLgAlong), R.y) / max(abs(dot(R, N)), 0.12), s_ = p_ + 0.034 * go_, w_ = abs(vLgAt + 0.17 * go_) - half_;
@@ -186,11 +222,11 @@ vec3 ltGlass(vec3 toEye, vec3 n, out float share) {
   own = mix(own, vec3(0.62, 0.6, 0.56) * mix(1.0, 1.7, ltHaze.w), wall); own = mix(own, vec3(0.74, 0.73, 0.7) * mix(1.0, 1.5, ltHaze.w), sash);
   glow *= (1.0 - wall) * (1.0 - sash); lamps *= (1.0 - wall) * (1.0 - sash);
   vec3 seen = light * own * RECIPROCAL_PI + glow * mix(1.6, 1.0, ltHaze.w) + lamps;
-  // Along the sash the dark strip that holds its two sheets apart, and beside it the green of glass looked at through its edge.
+  // Along the sash a hairline of shadow, where the sheet goes into its groove; the green of glass is only seen looking along it.
   float in_ = min(min(p_.x - lo_.x, hi_.x - p_.x), min(p_.y - lo_.y, hi_.y - p_.y));
-  float strip = 1.0 - smoothstep(0.009 - px_, 0.009 + px_, in_), green = 0.34 * exp(-max(in_ - 0.009, 0.0) / 0.014);
-  ltRim = max(strip * 0.88, green);
-  return (seen * share * (1.0 - ltRim) + light * RECIPROCAL_PI * mix(vec3(0.05, 0.16, 0.105) * green, vec3(0.13, 0.135, 0.13), strip));
+  float strip = 0.7 * (1.0 - smoothstep(0.003 - px_, 0.003 + px_, in_)), green = 0.12 * smoothstep(0.45, 0.8, slant) * exp(-max(in_ - 0.003, 0.0) / 0.004);
+  ltRim = max(strip, green);
+  return (seen * share * (1.0 - ltRim) + light * RECIPROCAL_PI * mix(vec3(0.05, 0.16, 0.105) * green, vec3(0.12), strip));
 }`;
 
 /** Makes the home's window material into this glass. Never where there is no graphics card. */

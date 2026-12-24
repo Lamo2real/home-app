@@ -108,6 +108,19 @@ export function sunShare(room: Pick<RoomShape, 'windows'>, to: THREE.Vector3): n
   return all ? sum / all : 0;
 }
 
+/** Where the sun that comes in by a room's windows falls on its floor (plan), the largest first; `size`: how much of it comes in, as m² square to it. */
+export function sunPatches(room: Pick<RoomShape, 'windows' | 'box'>, to: THREE.Vector3): { at: [number, number]; size: number }[] {
+  if (to.y < 0.05) return [];
+  const [x0, z0, x1, z1] = room.box;
+  return room.windows.map((w) => {
+    const far = w.at.y / to.y;
+    return {
+      at: [THREE.MathUtils.clamp(w.at.x - to.x * far, x0, x1), THREE.MathUtils.clamp(w.at.z - to.z * far, z0, z1)] as [number, number],
+      size: w.w * w.h * Math.max(0, -(w.normal.x * to.x + w.normal.z * to.z)),
+    };
+  }).filter((p) => p.size > 0.05).sort((a, b) => b.size - a.size);
+}
+
 /** How much of the light the room's surfaces send back, over what they keep: grey walls 1, white ones 1.5. */
 const ROUND = 1.35;
 /** That much more in a room of white tiles. */

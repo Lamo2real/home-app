@@ -17,6 +17,8 @@ export const MAX_WINDOWS = 8;
 export const MAX_DOORS = 14;
 
 const vec = () => ({ value: new Float32Array(4) });
+/** Patches of sun on the floor of the room you stand in. */
+export const MAX_PATCHES = 3;
 const vecs = (n: number) => ({ value: new Float32Array(4 * n) });
 
 /** How far the house is cut open over the home, 0 .. 1 (surfaces.ts): the street beside it is then held back (engine/street/light.ts). */
@@ -47,8 +49,11 @@ export const lt = {
   ltHome: vec(),
   /** Standing in a room: x: how much of the sun's own light its patches show; y: daylight behind the curtains, 0 .. 1. */
   ltInside: vec(),
-  /** What is left of the sun in the home: all of it by day; at night a little of the moon, in its own colour whatever the eye is used to. */
+  /** What is left of the sun in the home: all of it by day; at night a little of the moon, in its own colour whatever the eye is used to. w: how much the floor mirrors of the windows. */
   ltMoonIn: vec(),
+  /** Standing in a room the sun comes into: what its patches on the floor send back up, rgb, and the room's space, counted from 1; each patch's middle on the floor (x, z) and its size, m². */
+  ltPatchIn: vec(),
+  ltPatch: vecs(MAX_PATCHES),
   /** While you walk: the light of a square metre of window, rgb, and how many there are; each one's middle and size, m²; the way it looks into the room (x, z) and its space, counted from 1. */
   ltDay: vec(),
   ltWindow: vecs(MAX_WINDOWS),

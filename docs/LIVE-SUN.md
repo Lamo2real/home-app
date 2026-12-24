@@ -162,7 +162,7 @@ so bright that its colours go: they get a little back, and the sky more, so it k
 still view draws each window as a lamp of its size with real shadows; while you move the shader adds the same light without
 them (`ltWindows`, 8 windows at most). What comes round is less where surfaces meet (`ltCorner`: skirting, ceiling, corners),
 and curtains let the day through (`LT_SHEER`, and a window's own light goes past them); they hang a hand from the glass, so the whole pane lights them, never one point of it. The sun's patch is never so bright that the tiles under it are gone
-(`ltInside`), it lights the room from where it falls, and a bathroom's white tiles send more of it back.
+(`ltInside`, `PATCH_MOST`; a floor's own sheen of the sun and of the windows is held back by day, `SHEEN`, so the wood's grain shows in the patch), it lights the room from where it falls: the floor there sends warm light up at the wall, the radiator and the furniture beside it (`sunPatches`, `ltBounce`). A bathroom's white tiles send more of it back.
 
 **Out of a window by day** you mostly look toward the sun, at the shady side of the houses across. The eye opens for that (`SHADE_ACROSS`): the
 yard is brighter than the room, as in a photograph, and never so bright that its paint turns pale. The wall across is the nearest thing out
@@ -219,7 +219,7 @@ is lit as the ground it shows; it goes on past its edge as plain ground until th
 round it stands on a lawn. The light the ground sends back up is nearly grey, so grass never turns the walls green. Street
 lamps light the ground and the lower walls at night: the street's own, the 12 nearest to the building, or eight round the
 block when there is no street.
-**The moon of the fixed Night is a real light**: low, cool, with shadows, the key light of the picture while the sky only fills (`MOODS.night`), so every block has a lit and a dark side. It is on the house, the street and, a good deal weaker (`MOON_IN`), in the open home.
+**The moon of the fixed Night is a real light**: low, cool, with shadows, the key light of the picture while the sky only fills (`MOODS.night`), so every block has a lit and a dark side. It is on the house, the street and, a good deal weaker (`MOON_IN`), in the open home. Standing in a room with its lamps on there is as good as none of it (`MOON_LAMPS`), and the floor mirrors no window: next to lamplight nobody sees moonlight, it would be a grey patch on the wood that comes from nowhere.
 It gives roofs, walls and roads their shape. Live does not know where the moon is, so there no moon is drawn and nothing throws a shadow: the town's sky is only paler on one side, the side the fixed Night's moon is on (`StreetSky.side`, `hsNoMoon`, `stNoMoon`).
 Its colour is held back on the house (`hsGrey`), and the light over a yard is low, so that a lit room is always
 brighter than what is seen through its windows (`hsGrey`, `hsDim`, `hsYard` in `house/material.ts`). Beside the open home the walls
