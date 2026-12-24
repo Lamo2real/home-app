@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import type { GroundPhoto } from '../../lib/aerial';
 import { groundAt, ownHouses, type AreaKind, type P2, type StreetSpec } from '../../lib/street-spec';
+import { drawsPlain } from '../light/no-card';
 import { reliefZ } from '../pictures/squeeze';
 import { GROUND_FILES, layers, picture, plainLayers, setOf } from './assets';
 import { outside, type Quality, type StreetLight } from './light';
@@ -29,6 +30,21 @@ const mesh = (m: Mesh, name: string, size: number): THREE.BufferGeometry => {
   g.setIndex(m.i);
   return g;
 };
+
+/** What a road is made of and what years do to it: chips of stone in the tar, wheel lanes worn pale in long uneven streaks, broad old and newer stretches, grey-brown dirt that the rain leaves by the kerb. */
+const WORN = /* glsl */ `{
+      float chips = stNoise(stG * 29.0) - 0.5, grit = stNoise(stG * 11.0 + 3.0) - 0.5, clump = stNoise(stG * 4.3 + 17.0) - 0.5;
+      stC *= 1.0 + 0.34 * chips * (1.0 - smoothstep(0.012, 0.045, stPxm)) + 0.36 * grit * (1.0 - smoothstep(0.04, 0.12, stPxm)) + 0.2 * clump * (1.0 - smoothstep(0.1, 0.3, stPxm));
+      float broad = stNoise(stG * 0.11 + 33.0) * 0.6 + stNoise(stG * 0.43 + 5.0) * 0.4; stC *= 0.9 + 0.2 * broad;
+      stC *= mix(vec3(1.0), vec3(1.3, 1.28, 1.23), wheel * (0.5 + 0.7 * smoothstep(0.3, 0.75, stN1))); stC *= 1.0 - 0.14 * oil * smoothstep(0.35, 0.7, stNoise(stG * 0.7 + 21.0));
+      // Along the way the wheels drew it out: which way that is, the map of distances to the kerb knows.
+      vec2 e = vec2(0.8 * stFine.z, 0.0), across = vec2(texture2D(stRoad, stF + e).r - texture2D(stRoad, stF - e).r, texture2D(stRoad, stF + e.yx).r - texture2D(stRoad, stF - e.yx).r); float sure = smoothstep(0.7, 1.3, length(across));
+      vec2 way = normalize(across + 1e-4); way = vec2(-way.y, way.x); way *= way.x + way.y < 0.0 ? -1.0 : 1.0; vec2 run = vec2(dot(stG, way), along);
+      float drawn = stNoise(run * vec2(0.16, 3.1) + 7.0) * 0.55 + stNoise(run * vec2(0.42, 8.3) + 19.0) * 0.45; stC *= 1.0 + 0.42 * sure * (drawn - 0.5) * (1.0 - smoothstep(0.1, 0.3, stPxm));
+      float dirt = (1.0 - smoothstep(0.25, 1.5, along + 0.9 * (stN3 - 0.5) + 0.7 * (stN1 - 0.5))); stC = mix(stC, stC * vec3(0.64, 0.61, 0.57), 0.75 * dirt);
+      if (stA == 2) stC = mix(stC, vec3(dot(stC, vec3(0.3, 0.6, 0.1))) * vec3(1.02, 1.0, 0.98), 0.7); // the small stones by the kerb: grey granite
+      float drop = smoothstep(0.8, 0.86, stNoise(stG * 1.35 + 44.0)); stC *= 1.0 - 0.3 * drop * (1.0 - smoothstep(1.4, 2.6, along));
+    }`;
 
 export type Ground = { group: THREE.Group; triangles: number; load: (anisotropy: number) => Promise<void>; setPhotos: (photos: readonly GroundPhoto[], anisotropy: number) => void; dispose: () => void; roads: { map: Float32Array; area: Area } };
 
@@ -186,18 +202,19 @@ vec3 stMirrored(vec2 from, vec3 d) {
   // Old and new asphalt, oil where cars stand, dust along the kerb, slabs that were swapped one by one.
   if (stRoadHere) {
     float along = -stKerb, stPxm = max(length(stDx), length(stDy));
-    stC *= vec3(0.66, 0.67, 0.69) * (0.985 + 0.04 * (stN2 - 0.5) + 0.05 * (stN3 - 0.5)); // a cool dark grey, one tone for the whole street
+    stC *= vec3(0.695, 0.69, 0.682) * (0.985 + 0.04 * (stN2 - 0.5) + 0.05 * (stN3 - 0.5)); // a dark grey, neither blue nor brown
     // Where cars stand the asphalt is older and darker, with drips of oil.
     stC *= 1.0 - 0.1 * (1.0 - smoothstep(2.05, 2.05 + max(0.06, stPxm), along)) * (0.6 + 0.8 * stN1) - 0.12 * (1.0 - smoothstep(0.7, 1.5, abs(along - 1.1) * 2.0)) * smoothstep(0.62, 0.8, stN3);
     // Pieces laid anew: straight-edged, a little darker or paler than what lies round them, with a thin seam of tar.
     vec2 stLay = stG * vec2(0.094, 0.137) + vec2(3.3, 7.1), stLayF = fract(stLay), stLayId = floor(stLay);
     float laid = step(0.72, stHash(stLayId + 5.0)), a0 = 0.12 + 0.3 * stHash(stLayId), b0 = 0.1 + 0.35 * stHash(stLayId + 31.0), a1 = a0 + 0.2 + 0.32 * stHash(stLayId + 13.0), b1 = b0 + 0.18 + 0.3 * stHash(stLayId + 17.0);
     vec2 stIn2 = min(stLayF - vec2(a0, b0), vec2(a1, b1) - stLayF) / vec2(0.094, 0.137); float inLay = min(stIn2.x, stIn2.y);
-    stC *= 1.0 + laid * smoothstep(-stPxm, stPxm, inLay) * (stHash(stLayId + 41.0) < 0.7 ? -0.1 : 0.06);
-    stC *= 1.0 - 0.22 * laid * (1.0 - smoothstep(0.02, 0.035 + stPxm, abs(inLay))) * (1.0 - smoothstep(0.03, 0.09, stPxm));
+    stC *= 1.0 + laid * smoothstep(-stPxm, stPxm, inLay) * (stHash(stLayId + 41.0) < 0.6 ? -0.2 : 0.13);
+    stC *= 1.0 - 0.4 * laid * (1.0 - smoothstep(0.03, 0.045 + stPxm, abs(inLay))) * (1.0 - 0.6 * smoothstep(0.03, 0.12, stPxm));
     // Where wheels run it is polished a little paler, and between them a little darker, evenly along the way.
     float wheel = 1.0 - smoothstep(0.12, 0.62, abs(abs(along - 3.35) - 0.8)), oil = 1.0 - smoothstep(0.08, 0.6, abs(along - 3.35));
     stC *= 1.0 + 0.07 * wheel - 0.05 * oil;
+    ${drawsPlain() ? '' : WORN}
     // Old asphalt gives way where the wheels run: a net of hair cracks that branch and end. Finer than a pixel from the air, so there is none there.
     float tired = smoothstep(0.5, 0.72, stN1 * 0.55 + stNoise(stG * 0.19 + 2.0) * 0.45 + 0.1 * wheel) * (1.0 - smoothstep(0.006, 0.026, stPxm));
     if (tired > 0.01) {
@@ -208,8 +225,8 @@ vec3 stMirrored(vec2 from, vec3 d) {
     }
     // Trenches that were dug and closed again: long, straight, darker, with a seam round them.
     vec2 stCut = stG * vec2(0.055, 0.31) + 9.0, stCutF = fract(stCut); float stTrench = step(0.84, stHash(floor(stCut))) * stSpan2(stCutF.y, 0.2, 0.62, stPxm * 0.31) * stSpan2(stCutF.x, 0.1, 0.8, stPxm * 0.06);
-    stC *= 1.0 - 0.09 * stTrench;
-    stC = mix(stC, stC * vec3(1.16, 1.1, 1.0), (1.0 - smoothstep(0.0, 0.5, along)) * 0.8);
+    stC *= 1.0 - 0.16 * stTrench;
+    stC = mix(stC, stC * ${drawsPlain() ? 'vec3(1.16, 1.1, 1.0)' : 'vec3(1.06, 1.05, 1.03)'}, (1.0 - smoothstep(0.0, 0.5, along)) * 0.8);
   } else {
     stC *= 0.88 + 0.2 * stN2 + 0.12 * (stN1 - 0.5) + 0.06 * (stN3 - 0.5);
     if (stA == 1) { vec2 slab = floor(stG / 0.6); stC *= 0.94 + 0.12 * stHash(slab); stC *= 1.0 - 0.12 * smoothstep(0.62, 0.8, stN1); }
@@ -354,7 +371,7 @@ vec3 stMirrored(vec2 from, vec3 d) {
       const clear = (p: P2, m: number) => !far(p) && kerbs.every((o) => o === s || toLine(o.line, p[0], p[1]).d > o.width / 2 + m) && spec.crossings.every((z) => Math.hypot(z.at[0] - p[0], z.at[1] - p[1]) > z.width / 2 + 3);
       // The line runs in the middle of the way, and nowhere else: cars stand at the kerb, clear of it.
       while ((s.lanes || s.width >= 8.5) && next < run + l) { const p = on(next, 0); if (clear(p, 3)) quad(p, ux, uy, 1.6, 0.12, 0); next += 4.8; }
-      while (cover < run + l) { const p = on(cover, (cover % 2 > 1 ? 1 : -1) * s.width * 0.12); if (clear(p, 0)) quad(p, ux, uy, 0.68, 0.68, 1); cover += 19; }
+      while (cover < run + l) { const p = on(cover, (cover % 2 > 1 ? 1 : -1) * s.width * 0.12); if (clear(p, 0)) quad(p, ux, uy, 0.8, 0.8, 1); cover += 11 + (cover % 3) * 1.7; }
       while (drain < run + l) { for (const e of [1, -1]) { const p = on(drain + e * 3, e * (s.width / 2 - 0.26)); if (clear(p, 1.5)) quad(p, ux, uy, 0.46, 0.36, 2); } drain += 19; }
       while (lid < run + l) { const e = lid % 2 > 1 ? 1 : -1, p = on(lid, e * (s.width / 2 + s.pavement[e > 0 ? 0 : 1] * 0.55)); if (s.pavement[e > 0 ? 0 : 1] > 1.8 && clear(p, 4)) quad(p, ux, uy, 1.15, 0.72, 3, KERB_M); lid += 23.5; }
       run += l;
@@ -380,7 +397,7 @@ vec3 stMirrored(vec2 from, vec3 d) {
     color: /* glsl */ `
   { float n = stNoise(vStP.xz * 5.0), m = stNoise(vStP.xz * 24.0), a; vec3 c; float r = length(vMark.xy), px = fwidth(r);
     if (vMark.z < 0.5) { c = vec3(0.6, 0.6, 0.58) * (0.85 + 0.2 * n); a = 0.9 * mix(0.74, 1.0, smoothstep(0.1, 0.7, n * 0.6 + m * 0.4)); }
-    else if (vMark.z < 1.5) { float ring = smoothstep(0.86 - px, 0.86, r), knob = step(0.5, fract(vMark.x * 4.5)) * step(0.5, fract(vMark.y * 4.5)); c = mix(vec3(0.05, 0.048, 0.046) * (1.0 + 0.5 * knob * (1.0 - smoothstep(0.05, 0.2, px))), vec3(0.19, 0.185, 0.18), ring); a = 1.0 - smoothstep(1.0 - px, 1.0, r); }
+    else if (vMark.z < 1.5) { float ring = smoothstep(0.86 - px, 0.86, r), knob = step(0.5, fract(vMark.x * 4.5)) * step(0.5, fract(vMark.y * 4.5)); ring = smoothstep(0.8 - px, 0.8, r); c = mix(vec3(0.075, 0.07, 0.066) * (1.0 + 0.5 * knob * (1.0 - smoothstep(0.05, 0.2, px))), vec3(0.03), ring * (1.0 - smoothstep(0.88, 0.88 + px, r))); c = mix(c, vec3(0.2, 0.19, 0.175), smoothstep(0.88, 0.88 + px, r)); a = 1.0 - smoothstep(1.0 - px, 1.0, r); }
     else if (vMark.z > 2.5) { // a hatch in the pavement: slabs in an iron frame, or a ribbed plate
       vec2 e = (1.0 - abs(vMark.xy)) * vec2(0.575, 0.36); float rim = 1.0 - smoothstep(0.03, 0.045 + px * 0.3, min(e.x, e.y)), rib = step(0.5, fract(vMark.x * 9.0)) * (1.0 - smoothstep(0.02, 0.08, px));
       c = mix(vec3(0.15, 0.147, 0.142) * (0.9 + 0.25 * rib), vec3(0.055), rim); a = 0.95; }
