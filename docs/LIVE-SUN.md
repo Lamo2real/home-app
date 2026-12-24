@@ -178,7 +178,7 @@ At night the window glass mirrors the lit room, moving and at rest: docs/WINDOW-
 ## Shadows
 
 - **The sun's**, one map for everything. The home's walls and furniture are merged into two colourless shapes (`caster.ts`),
-  so drawing it again costs two calls, and it can follow the fly-in's cut. Its edge is as soft as the real sun's at that
+  so drawing it again costs two calls (none at night: a sun weaker than `SUN_LEAST` counts for nothing and throws no shadow), and it can follow the fly-in's cut. Its edge is as soft as the real sun's at that
   distance, softer behind thin clouds.
 - **At the foot of furniture** the floor is darker, whatever the light (`contact.ts`): looked at from below once per plan,
   and again when furniture fades out of the camera's way or comes back while you walk (`leaveOut` in `caster.ts`): what has gone

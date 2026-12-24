@@ -83,7 +83,7 @@ export const DEMO_HOUSE: HouseSpec = {
     yard: { kind: 'render', colour: '#d9ccb0' },
     roof: { kind: 'seam', colour: '#4d5254', rough: 0.62 },
     // The front house's roof is sheet metal too, painted the red-brown of its time and faded since.
-    sheet: { kind: 'seam', colour: '#61463c', rough: 0.7 },
+    sheet: { kind: 'seam', colour: '#664738', rough: 0.72 },
     sheetside: { kind: 'plain', colour: '#573e35', rough: 0.75 },
     pipe: { kind: 'plain', colour: '#8b8577', rough: 0.55 },
     patch: { kind: 'render', colour: '#cdc0a5' },

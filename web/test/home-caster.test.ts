@@ -65,3 +65,17 @@ it('an open door that goes for the camera takes its own shadow along, and nothin
   expect(c.leaveOut([])).toBe(true);
   expect([...pos.array]).toEqual(all);
 });
+
+it('is not drawn for a sun that gives no light, and always for a lamp', () => {
+  const home = new THREE.Group(), chair = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1));
+  chair.castShadow = true;
+  home.add(chair);
+  let shines = true;
+  const c = new HomeCaster(home, () => shines);
+  c.make([], []);
+  const from = (cam: THREE.Camera) => { (c.things!.onBeforeShadow as (...a: unknown[]) => void)(null, null, null, cam); return c.things!.geometry.drawRange.count; };
+  expect(from(new THREE.OrthographicCamera())).toBe(Infinity);
+  shines = false;
+  expect(from(new THREE.OrthographicCamera())).toBe(0);
+  expect(from(new THREE.PerspectiveCamera())).toBe(Infinity);
+});

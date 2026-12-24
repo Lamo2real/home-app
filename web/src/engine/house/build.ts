@@ -600,7 +600,11 @@ class Builder {
               if (y0 < za + (zq - za) * k0 - 0.01 || y1 < za + (zq - za) * k1 - 0.01) { s.face(pts.slice(0, 3), uv.slice(0, 3), rm, [1, 1, 0.75]); s.face([pts[0]!, pts[2]!, pts[3]!], [uv[0]!, uv[2]!, uv[3]!], rm, [1, 0.75, 0.75]); }
               else s.face(pts, uv, rm, [1, 1, 0.75, 0.75], n);
             }
-          } else if (Math.abs(q[0] - a[0]) > 1e-6) s.face([at(a[0], za, o), at(q[0], zq, o), at(q[0], yq, eq - 0.03), at(a[0], ya, ea - 0.03)], [[i * 0.6, 0], [(i + 1) * 0.6, 0], [(i + 1) * 0.6, o - eq], [i * 0.6, o - ea]], rm, [1, 1, 0.75, 0.75], n);
+          } else if (Math.abs(q[0] - a[0]) > 1e-6) {
+            const pts = [at(a[0], za, o), at(q[0], zq, o), at(q[0], yq, eq - 0.03), at(a[0], ya, ea - 0.03)], uv: HousePoint[] = [[i * 0.6, 0], [(i + 1) * 0.6, 0], [(i + 1) * 0.6, o - eq], [i * 0.6, o - ea]];
+            if (yq < zq - 0.01 || ya < za - 0.01) for (const c of [[0, 1, 2], [0, 2, 3]]) s.face(c.map((k) => pts[k]!), c.map((k) => uv[k]!), rm, c.map((k) => (k < 2 ? 1 : 0.75)));
+            else s.face(pts, uv, rm, [1, 1, 0.75, 0.75], n);
+          }
           else s.face([at(a[0], za, o), at(q[0], zq, o), at(q[0], yq, eq), at(a[0], ya, ea)], [[0, 0], [0.08, 0], [0.08, o - eq], [0, o - ea]], rm, 0.9, n);
           // The valley: a trough of the big roof's metal, laid where the two roofs meet.
           const outward = a[0] + q[0] < W ? -1 : 1;

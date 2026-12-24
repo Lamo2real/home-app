@@ -25,7 +25,7 @@ import { LEAN, lightRooms, NO_ROOMS, roomShapes, sunInto, sunShare, windowKey, w
 import { installLight, installPlain } from './shaders';
 import { joinEngine, lt, MAX_ROOMS, MAX_WINDOWS, put, sky as state, skyChanged } from './shared';
 import { SkyView } from './sky';
-import { StillView, type Place } from './still';
+import { StillView, SUN_LEAST, type Place } from './still';
 import { Surfaces } from './surfaces';
 import { Warmer } from './warm';
 
@@ -175,7 +175,7 @@ export class HomeLight {
     this.sky = new SkyView(renderer, scene, !h.high, () => { this.lightSky(); h.requestRender(); });
     scene.add(this.sky.dome);
     this.surfaces = new Surfaces(scene, () => { this.lightSky(); h.requestRender(); });
-    this.caster = new HomeCaster(h.world);
+    this.caster = new HomeCaster(h.world, () => h.sun.intensity > 0);
     this.contact = gl && !this.software ? new FloorContact(renderer) : null;
     this.still = gl && !this.software ? new StillView({
       renderer, scene, camera: h.camera, sun: h.sun, sky: this.sky,
@@ -277,7 +277,8 @@ export class HomeLight {
     if (!this.software) {
       hemi.intensity = 0;
       sun.color.setRGB(...m.sun);
-      sun.intensity = m.sunE;
+      // Below this the finished picture counts no sun either (light/still.ts): none at all, so its shadow need not be drawn.
+      sun.intensity = m.sunE > SUN_LEAST ? m.sunE : 0;
     }
     // It counts as a light with a shadow even when it is down: day and night share one set of shaders.
     sun.castShadow = true;
