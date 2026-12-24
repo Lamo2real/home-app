@@ -232,7 +232,7 @@ const FAR_EDGE = /* glsl */ `{ vec2 to = vec2(stSunTo.x, -stSunTo.z); float run 
 /** Shade on the ground by day: a clear sky is blue, but walls, dust and the eye itself take most of that out of it, and far off the air between adds blue of its own. */
 const SHADE = /* glsl */ `{ vec3 own = reflectedLight.indirectDiffuse; float l = dot(own, vec3(0.2126, 0.7152, 0.0722)), dim = (1.0 - stNight) * (1.0 - 0.92 * stLit); reflectedLight.indirectDiffuse = mix(own, l * 1.12 * diffuseColor.rgb / max(dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)), 1e-3) * mix(vec3(1.02, 1.0, 0.97), vec3(1.1, 1.01, 0.87), smoothstep(40.0, 130.0, length(vViewPosition))), 0.85 * dim); float g = dot(reflectedLight.indirectSpecular, vec3(0.2126, 0.7152, 0.0722)); reflectedLight.indirectSpecular = mix(reflectedLight.indirectSpecular, vec3(0.75 * g), 0.85 * dim); }`;
 
-/** Walls keep the town's grey-brown under a night sky, roofs half of it; nothing of it out of a room. */
+/** Walls keep the town's grey-brown under a night sky, roofs and the ground half of it; nothing of it out of a room. */
 const TOWN = /* glsl */ `{ float k = stMoon * mix(0.55, 1.0, stSide);
   #ifdef LT_LIT
   k *= 1.0 - ltHome.w;
@@ -311,7 +311,7 @@ export function outside(m: THREE.MeshStandardMaterial, light: StreetLight, p: Pa
   radiance *= ${p.mirror ? `1.0 - min(1.0, ${p.mirror})` : 'stOpen * stOpen'};
   #include <lights_fragment_end>
   ${p.cars ? SHADE : ''}
-  ${p.cars || drawsPlain() ? '' : TOWN}
+  ${drawsPlain() ? '' : TOWN}
   ${p.last ?? ''}
   ${p.mirror ? `{ vec3 stR = inverseTransformDirection(reflect(-geometryViewDir, geometryNormal), viewMatrix);
     vec3 stIn = stSkyTo(stR, stOpen);
