@@ -70,10 +70,18 @@
 /* Until the stick has been pushed once: what it is for. */
 .walk-stick-say { position: absolute; left: 50%; bottom: calc(100% + 8px); transform: translateX(-50%); padding: 3px 10px; border-radius: 7px; font-size: var(--fs-s); font-weight: 600; line-height: 1.4; white-space: nowrap; pointer-events: none; }
 
+/* The map in a phone's top row, in the empty end of the room's key. The name comes first: the map gets what is left. */
+.walk-room:has(> .walk-mini) { position: relative; }
+.walk-room > .chip-text { flex: 0 1 auto; }
+.walk-room > .walk-mini { flex: 0 1000 auto; min-width: 0; height: 38px; max-width: 62px; margin-left: auto; color: inherit; }
+.walk-mini-press { position: absolute; inset: 0; border-radius: inherit; }
+.walk-mini-press:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+
 @media (pointer: coarse) {
   .walk-map-box { --map: 104px; left: max(var(--gutter-p), env(safe-area-inset-left)); bottom: auto; top: calc(var(--below-bar) + 8px); }
   .walk-map-box[data-big='true'] { --map: 176px; }
 }
+@media (max-width: 479px) { .walk-map-box[data-big='true'] { --map: 222px; } }
 /* A phone held upright: the lamp's name stands over the dot and over your head; under the dot it lay on your shoulder. */
 @media (pointer: coarse) and (orientation: portrait) {
   .walk-aim-live .walk-aim:not([data-beside]) { top: auto; bottom: calc(50% + 34px); }
