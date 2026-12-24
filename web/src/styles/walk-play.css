@@ -90,7 +90,7 @@
   .stage[data-walk='true'] { --above-scenes: calc(12px + var(--tap)); }
   .stage[data-shelf='open'] { --above-scenes: calc(12px + var(--tap) + 8px + 84px); }
   .topbar:has(> .walk-room) { flex-wrap: nowrap; }
-  .topbar:has(> .walk-room) > .spacer, .topbar:has(> .walk-room) > .status:not([data-tone='bad']), .topbar:has(> .walk-room) .tod-chev { display: none; }
+  .topbar:has(> .walk-room) > .spacer, .topbar:has(> .walk-room) > .status:not([data-tone='bad']), .topbar:has(> .walk-room) :is(.tod-chev, .tod-weather) { display: none; }
   .topbar:has(> .walk-room) > .status { flex: none; width: var(--tap); padding: 0; justify-content: center; }
   .topbar:has(> .walk-room) > .status .chip-text { display: none; }
   .topbar:has(> .walk-room) > .walk-room { flex: 1 1 0; min-width: 0; max-width: none; justify-content: flex-start; }

@@ -152,6 +152,12 @@ test('double-tap a room to stand in it; the top bar names it, the lamp buttons s
 
 test('a phone held upright: one row on top, one at the bottom, each button with its word, and the room between them', async ({ page }, info) => {
   test.skip(!isPhone(info), 'the phone’s own layout');
+  // Always a bit cloudy: the demo's weather follows the clock, and its small cloud must not push the room's name out.
+  await page.evaluate(() => {
+    const st = window.__lumenStore! as unknown as { get(): { sky: object | null }; set(p: object): void };
+    st.set({ sky: { ...st.get().sky, condition: 'partly_cloudy' } });
+  });
+  await expect(page.locator('.tod-weather')).toBeVisible();
   await page.evaluate(() => window.__lumen!.house!.walk('living'));
   await settled(page);
   await expect(page.locator('.walk-hint')).toHaveCount(0, { timeout: 30_000 });
