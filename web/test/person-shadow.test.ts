@@ -1,6 +1,7 @@
 /** Your own shadow while you walk in the sun (docs/WALK.md "Cheap"; src/engine/person-shadow.ts): what is drawn again and when. That the picture is the same to the pixel was checked in Chromium and WebKit. */
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
+import { slimShadow } from '../src/engine/light/still';
 import { FigureShadow } from '../src/engine/person-shadow';
 
 /** A renderer that writes down what is drawn: the whole scene with the shadows (when due), or something into a map. */
@@ -13,6 +14,7 @@ function setup({ able = true, type = THREE.PCFShadowMap as THREE.ShadowMapType }
   scene.add(sun, figure);
   let target: THREE.WebGLRenderTarget | null = null;
   const gl = { READ_FRAMEBUFFER: 1, DRAW_FRAMEBUFFER: 2, COLOR_BUFFER_BIT: 4, DEPTH_BUFFER_BIT: 8, NEAREST: 9, blitFramebuffer: () => log.push('copy') }, bound: Record<number, unknown> = {};
+  const kept: THREE.WebGLRenderTarget[] = [];
   const worn: { side: THREE.Side; cutOut: boolean }[] = [];
   const r = {
     shadowMap: { needsUpdate: false, type }, autoClear: true,
@@ -27,12 +29,12 @@ function setup({ able = true, type = THREE.PCFShadowMap as THREE.ShadowMapType }
       }
       if (r.shadowMap.needsUpdate) { log.push(figure.visible ? 'all of it' : 'home alone'); sun.shadow.map ??= new THREE.WebGLRenderTarget(64, 64); r.shadowMap.needsUpdate = false; }
     },
-    ...(able ? { properties: { get: () => ({ __webglFramebuffer: {} }) }, getContext: () => gl, initRenderTarget() {}, state: { bindFramebuffer: (at: number, f: unknown) => { bound[at] = f; } } } : {}),
+    ...(able ? { properties: { get: () => ({ __webglFramebuffer: {} }) }, getContext: () => gl, initRenderTarget: (t: THREE.WebGLRenderTarget) => { kept.push(t); }, state: { bindFramebuffer: (at: number, f: unknown) => { bound[at] = f; } } } : {}),
   };
   const own = new FigureShadow(r as unknown as THREE.WebGLRenderer, scene, sun, figure), camera = new THREE.PerspectiveCamera();
   /** One drawn frame. */
   const frame = (moved: boolean, there: boolean) => { log.length = 0; own.update(moved, there, camera); r.render(scene); return [...log]; };
-  return { r, sun, figure, body, hair, cloth, sheet, shade, own, frame, bound, worn };
+  return { r, sun, figure, body, hair, cloth, sheet, shade, own, frame, bound, worn, kept };
 }
 
 describe('your shadow', () => {
@@ -70,6 +72,13 @@ describe('your shadow', () => {
     expect(bound).toEqual({ 1: null, 2: null });
     // The far side of a closed shape, both sides of a sheet, and hair cut out by its picture: as three.js would.
     expect(worn).toEqual([{ side: THREE.BackSide, cutOut: false }, { side: THREE.DoubleSide, cutOut: true }]);
+  });
+  it('is kept with the same kind of depth as the sun\'s own map: WebGL copies onto no other kind', () => {
+    const { frame, sun, kept } = setup();
+    slimShadow(sun);
+    frame(true, true);
+    expect(kept[0]!.depthTexture?.type).toBe(THREE.UnsignedShortType);
+    expect(kept[0]!.depthTexture).not.toBe(sun.shadow.map!.depthTexture);
   });
   it('a map of another size is kept anew', () => {
     const { frame, r, sun } = setup();
