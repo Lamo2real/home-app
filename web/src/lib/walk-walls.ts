@@ -65,8 +65,9 @@ const FAN = 5;
 /** Something this much nearer to the camera than you, m, and no further than this to the side of the way to you (nor than that and `lane` past you, on the camera's other side), stands in the foreground: it goes. Lower than `low` it is under the picture. A wall of your room is not in front from this far, m. */
 const FRONT = { by: 0.35, side: 1, lane: 0.4, low: 0.5, wall: 0.35 } as const;
 
-/** What shows past the ends of an open wall counts this much as a wall in front of the camera does: in your room, and in a doorway, where you stand between two rooms and some of the one behind is always seen. The end of a side wall is this thick, m. */
-const BEYOND = { room: 1, door: 0.2, edge: 0.16 } as const;
+/** What shows past the ends of an open wall counts this much as a wall in front of the camera does: in your room, and in a doorway, where you stand between two rooms and some of the one behind is always seen. The end of a side
+ * wall is this thick, m; and as the camera looks down, the foot of the picture sees further to the sides, by this. */
+const BEYOND = { room: 1, door: 0.2, edge: 0.16, low: 0.87 } as const;
 
 const finite = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n);
 const dot = (a: Point, b: Point) => a[0] * b[0] + a[1] * b[1];
@@ -367,7 +368,7 @@ function crowding(plan: OpenPlan, cam: Vec3, me: Point, yaw: number, pitch: numb
     const a = ahead + (wide * i) / FAN, d: Point = [-Math.sin(a), -Math.cos(a)];
     full += 1 - Math.min(deep, ...stay.map((b) => wayTo(b, at, d, deep))) / deep;
   }
-  return Math.max(full / (2 * FAN + 1), beyond(mouths, at, ahead, wide) * (BEYOND.room + (BEYOND.door - BEYOND.room) * (door?.much ?? 0)));
+  return Math.max(full / (2 * FAN + 1), beyond(mouths, at, ahead, Math.atan(Math.tan(wide) / BEYOND.low)) * (BEYOND.room + (BEYOND.door - BEYOND.room) * (door?.much ?? 0)));
 }
 
 /**

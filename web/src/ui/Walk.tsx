@@ -167,7 +167,7 @@ export function WalkHud({ house, aim, coarse, stick, sheet, room = 'your home' }
           <span className="chip-text">{aim.on ? 'Turn off' : 'Turn on'}</span>
         </button>
       )}
-      {card && <WalkSettings house={house} map={map} onMap={showMap} coarse={coarse} pad={pad} onClose={() => setSettings(false)}>
+      {card && <WalkSettings house={house} onEyes={eyes} map={map} onMap={showMap} coarse={coarse} pad={pad} onClose={() => setSettings(false)}>
           <button type="button" className="walk-row" aria-label={eyesName} title={`${eyesName}${coarse ? '' : ' (V)'}`} onClick={() => { setSettings(false); eyes(); }}>
             <EyesIcon size={20} strokeWidth={1.8} aria-hidden="true" />
             <span className="walk-row-text"><span className="walk-row-name">{third ? 'My eyes' : 'From behind'}{!coarse && <kbd className="walk-key">V</kbd>}</span><span className="walk-row-state">{third ? 'See the room as you would see it.' : 'See yourself walk.'}</span></span>
@@ -224,13 +224,17 @@ function Row({ icon, name, state, on, disabled, onToggle }: { icon: ReactNode; n
 }
 
 /** What belongs to walking alone, kept on this device. */
-function WalkSettings({ house, map, onMap, coarse, pad, onClose, children }: { children?: ReactNode; house: House | null; map: boolean; onMap: (on: boolean) => void; coarse: boolean; pad: boolean; onClose: () => void }) {
+function WalkSettings({ house, onEyes, map, onMap, coarse, pad, onClose, children }: { children?: ReactNode; house: House | null; onEyes: () => void; map: boolean; onMap: (on: boolean) => void; coarse: boolean; pad: boolean; onClose: () => void }) {
   const steps = useStepsOn(), { on: sounds, volume } = useSoundSettings(), silent = !sounds || !volume;
   const [walls, setWalls] = useState(() => house?.walkWalls ?? 'open'), open = walls === 'open';
   const first = useRef<HTMLButtonElement>(null);
   useEffect(() => { first.current?.focus({ preventScroll: true }); }, []);
   return (
-    <section className="walk-settings glass" role="dialog" aria-label="Walk settings" onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}>
+    <section className="walk-settings glass" role="dialog" aria-label="Walk settings" onKeyDown={(e) => {
+      if (e.key === 'Escape') { e.stopPropagation(); onClose(); }
+      // The engine leaves a card's keys alone, and V is written on it.
+      else if (e.code === 'KeyV' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) onEyes();
+    }}>
       <div className="walk-window-head">
         <h2 className="walk-window-title">Walking</h2>
         <button ref={first} className="btn ghost rp-close" onClick={onClose} aria-label="Close"><X size={18} aria-hidden="true" /></button>

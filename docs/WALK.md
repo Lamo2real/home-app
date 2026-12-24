@@ -43,11 +43,11 @@ On its side a phone has the layout of a computer, with the stick.
 | Walk | W A S D, or the up and down arrows | The round stick bottom-left |
 | Turn without the mouse | The left and right arrows, or Q and E (E switches a lamp instead while one has a line round it) | Drag |
 | Walk faster | Hold Shift | Push the stick all the way |
-| Your own eyes, or yourself from behind | V, or the button at the top right | **My eyes**, in the third row of buttons at the top |
+| Your own eyes, or yourself from behind | V, or **More**, then **My eyes** | **More**, then **My eyes** |
 | Turn a lamp on or off | Walk up to it, or put it under the dot in the middle, and press E or Enter; or click it ("Lamps") | Tap the lamp, or walk up to it and press the round lamp button by your thumb |
 | Fix a wall | Put it under the dot and click | Tap it |
 | Free the mouse | Esc (a click on the view locks it again) | |
-| Show or hide the small map | M | **Walk settings** |
+| Show or hide the small map | M, or **More** | **More** |
 | Leave | Esc with the mouse free (so Esc twice), or **Leave** | **Leave** |
 
 A game controller does all of it too ("A game controller").
@@ -118,13 +118,13 @@ pushed nearly straight at one you stand and face it, instead of creeping along i
 **The camera** is on an arm behind you. What follows is the arm itself; as you start, walls and furniture do not stop it but
 open for it ("Walls open for the camera"), and only the last two points and the lens are then left of what is in its way.
 
-- With nothing in the way it is 2.2 m behind your eyes, and where walls open for it 2.8 m on a wide screen and 2.5 m on a phone
+- With nothing in the way it is 2.2 m behind your eyes, and where walls open for it 2.8 m on a wide screen and 3.1 m on a phone
   held upright (`THIRD.arm`, `THIRD.back`), so you are in the picture from head to foot. It looks past your right shoulder (0.25 m beside you on a phone
-  held upright, up to 0.4 m on a wide screen; 0.58 m where walls open, so you stand a third of the way in and the room is
+  held upright, up to 0.4 m on a wide screen; 0.5 and 0.58 m where walls open, so you stand a third of the way in and the room is
   beside you), so the dot in the middle is never on your own head. On a phone held upright it is your left shoulder: you
   stand on the right, clear of the stick, and there it changes over only when it has to. With a wall on that
   side it looks past the left one. Walking up to a door it moves in behind you before the frame is beside you.
-- You start looking 8° down, and the camera is tipped down 11° more (`THIRD.dip`): the room and you fill the picture, not the
+- You start looking 8° down, and the camera is tipped down 13° more (`THIRD.dip`; a little more in a doorway and when it is close to you, so your shoes stand clear of the scenes): the room and you fill the picture, not the
   ceiling, and your feet stand clear of the scenes. Looking up, or far down, takes that back (`tip`).
 - The lens is 44° up and down on a wide screen and 60° on a tall one, so tiles at the picture's edges keep their shape. It opens
   to 70° as the camera comes near, so a tight corner still shows the room.
@@ -166,6 +166,10 @@ wall). The numbers are `OPEN` in `web/src/lib/walk-walls.ts`.
 - **The clear shoulder.** Of the places beside you the camera leaves those from where a wall that stays would fill the front
   of the picture: the hall's wall next to the open bathroom, or a side wall seen end on. It moves over to your other shoulder,
   or comes in softly to 1.85 m until that wall is out of the picture. It keeps its shoulder as you turn.
+- **The picture holds your room.** From out behind an open wall it would also show what is past that wall's ends: the end of
+  your side wall, its back, the floor next door. That counts as a wall in front of the camera does (`BEYOND`), so in a small room
+  it comes in, softly, until it is out of the picture, or to 1.85 m. In a doorway it counts less, and not at all in a room
+  that runs on into the next one without a wall.
 - **In a doorway** the wall round the door goes too, from corner to corner, at once: from 0.75 m before a door you look through
   until 0.45 m behind it (`lookThrough` in `web/src/lib/walk-walls.ts`). You stand in the room you go into and that room fills
   the picture, not a frame with your back in it. The camera is turned in past you (`THIRD.doorway`),
@@ -268,7 +272,7 @@ Walk settings turns them off alone (`lumen.footsteps`, on this device). Made by 
 
 ## The small map
 
-The home from above, top left under the room's name (148 px; 112 px on a phone, and beside the stick when it lies on its
+The home from above, top left under the room's name (124 px; 112 px on a phone, and beside the stick when it lies on its
 side): the rooms, the walls with their doors open, each lamp as a dot, and you as an arrow. A room with a lamp on is
 warm, and so is the lamp's dot. North is as on the Plan. It takes no clicks: you look round through it. **M**, or
 **Small map** in Walk settings, shows and hides it. A computer starts with it, a phone without it (`lumen.walkMap`, on
@@ -296,8 +300,10 @@ While one is there the words say A instead of E, and Walk settings lists its but
 
 ## Walk settings
 
-The button beside or under the **?** (on a phone held upright, behind **More**): Small map, Walls open for you, Footsteps. Each is one switch, kept on this device and never
-in the account. There are no goals, no points and no badges: walking is for looking at your lamps.
+Behind **More**, the last key on top (on a phone held upright, bottom right), on every screen: **My eyes** or **From behind**, **How to
+walk**, and the switches Small map, Walls open for you and Footsteps, each kept on this device and never in the account. So the
+keys over the room are only where you are, the time of day, **Leave** and **More**; how the lamps are connected shows on top
+only when something is wrong. V and M work without opening it. There are no goals, no points and no badges: walking is for looking at your lamps.
 
 ## Cheap
 
@@ -330,25 +336,26 @@ down. Nothing moves on by itself. The figure's legs still step.
 
 ## Words
 
-- Hint, shown for 6 s after walking in, and again on the **?** button: computer "Move the mouse to look around. W A S
+- Hint, shown for 6 s after walking in, and again from **More**, **How to walk**: computer "Move the mouse to look around. W A S
   D to walk. Click a lamp under the dot, or press E, to turn it on or off. Click a wall to measure it. V to see
   through your own eyes. Esc frees the mouse; Esc again to leave."; where the mouse can't be locked "Move the mouse to
   look. Keep it near an edge to turn round. W A S D to walk. Click a lamp, or press E, to turn it on or off. Click a
   wall to measure it. V to see through your own eyes. Esc to leave."; phone "Drag to look around. Use the stick to walk.
   Tap a lamp to turn it on or off. Tap a wall to measure it." With your own eyes the V sentence is "V to see yourself
   from behind."
-- The button: **My eyes** while you see yourself, **From behind** with your own eyes (to a screen reader "See through my
-  eyes" and "See me from behind"; on a computer the tip adds "(V)"). It says what it will show, as Leave says what it will
+- In **More**: **My eyes** while you see yourself, **From behind** with your own eyes (to a screen reader "See through my
+  eyes" and "See me from behind"; on a computer with its key, V). It says what it will show, as Leave says what it will
   do. After the change a screen reader hears "You see through your own eyes." or "You see yourself from behind."
 - With the mouse freed mid-walk (and no sheet or card open), a small note in the hint's place: "Click the view to
-  look around.", until it is locked again (the **?** still shows the hint).
-- The hint and the note never lie over a button: in a narrow window they take the row under the camera button (where
-  the **?** comes after them), and on a phone on its side the hint leaves the stick's width free.
+  look around.", until it is locked again (**How to walk** still shows the hint).
+- The hint and the note never lie over a button: in a narrow window they take the second row under the top one, and on a phone on its side the hint leaves the stick's width free.
 - Under a lamp's name: "On · E to turn off", "Off · E or click to turn on", on a phone "On · tap to turn off", with a
   controller "On · A to turn off"; "Turning on…", "Turning off…"; "Can’t reach this lamp".
 - Walk settings: **Small map** "Where you are, and what is lit.", **Walls open for you** "You see yourself in small rooms
   too.", **Footsteps** "You hear each step." or, with the app's sounds off, "All sounds are off in Settings."
-- Top bar: the room's name and **Leave**.
+- Top bar: the room's name, the time of day, **Leave** and **More**.
+- Over the left end of the scenes: "For Office". A scene that leaves this room dark shows its own light on the mount and a
+  small moon, not one more black picture.
 
 ## Fix a wall from inside
 

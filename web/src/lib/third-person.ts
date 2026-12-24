@@ -58,7 +58,7 @@ export const THIRD = {
    */
   dip: 0.22,
   /** And this much more where it comes in nearer to you, so your feet are still in the picture. */
-  dipNear: 0.07,
+  dipNear: 0.09,
   /** With less room than this behind you the lens opens towards your own eyes' again, m: a tight corner still shows the room. */
   openUp: 1.7,
   /** 1/s: in when something comes between, back out when it has gone, over to the other shoulder, after you, and the lens. */
@@ -95,7 +95,7 @@ const ON_YOU = { side: 0.32, cost: 1 } as const;
 /** A picture full of a wall right by the camera is as bad as this much less room behind you, m. */
 const CROWDED = 5;
 /** For a clearer picture it also comes in this far, m, in steps; each metre must be worth this much of what is in the front of it, and so much to change what it has. */
-const NEARER = { least: 1.85, steps: 3, worth: 14, stay: 0.25 } as const;
+const NEARER = { least: 1.85, steps: 5, worth: 14, stay: 0.25 } as const;
 /** The places beside you it tries, on each side: all the way out, and nearer in, to look through a door. */
 const SIDES = [1, 0.6, 0.3] as const;
 /** A place is only as good as it is this much further round to either side, radians: not one that a small turn blocks. */

@@ -183,6 +183,18 @@ describe('Walk settings', () => {
     window.removeEventListener('keydown', heard);
     expect([el.querySelector('.walk-settings'), heard.mock.calls.length]).toEqual([null, 0]);
   });
+  it('has whose eyes and how to walk in it on a computer too, each with its key; V works while it is open', async () => {
+    await open();
+    expect(button('See through my eyes')!.textContent).toContain('My eyesV');
+    expect(button('How to walk around')).toBeDefined();
+    await press('KeyV', document.activeElement!);
+    expect(house.setWalkCamera).toHaveBeenCalledWith('first');
+    expect(el.querySelector('.walk-settings')).not.toBeNull();
+    await press('KeyV', document.activeElement!, { metaKey: true });
+    expect(house.setWalkCamera).toHaveBeenCalledOnce();
+    await click(button('How to walk around'));
+    expect([el.querySelector('.walk-settings'), !!el.querySelector('.walk-hint')]).toEqual([null, true]);
+  });
   it('walls stop the camera instead, at once, and next time too', async () => {
     await open();
     expect(row('Walls open for you').getAttribute('aria-checked')).toBe('true');
