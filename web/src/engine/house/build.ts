@@ -35,6 +35,10 @@ export type HouseMesh = {
 
 type Hole = { x0: number; x1: number; z0: number; z1: number };
 const EPS = 1e-4;
+/** How far out of an inner corner two walls take each other's daylight, metres. */
+const NOOK = 1.5;
+/** What keeps daylight off the wall under it: a balcony, a sill. How far down, and how much of the light right below it. */
+type Over = { x0: number; x1: number; z: number; reach: number; k: number; side: number };
 /** Every cut once, in order. */
 function cuts(from: number, to: number, at: number[]): number[] {
   const all = [from, ...at.filter((v) => v > from + EPS && v < to - EPS), to].sort((a, b) => a - b), out: number[] = [];
@@ -121,6 +125,7 @@ export function roofRoom(rings: HousePoint[][], on: (ring: number, edge: number)
   return a;
 }
 
+type HouseEdge = ReturnType<typeof houseEdges>[number];
 class Builder {
   readonly solid: Record<Piece, Solid> = { below: new Solid(), home: new Solid(), above: new Solid(), roof: new Solid() };
   readonly panes = { below: new Panes(), home: new Panes(), above: new Panes() };
@@ -195,12 +200,26 @@ class Builder {
   }
 
   /** A flat piece of wall with everything in it. */
-  private face(w: Wall, z0: number, z1: number, face: HouseFace, other: Hole[] = [], o: { edge?: number; at?: number; roofed?: boolean; dim?: number } = {}) {
+  private face(w: Wall, z0: number, z1: number, face: HouseFace, other: Hole[] = [], o: { edge?: number; at?: number; roofed?: boolean; dim?: number; stains?: boolean; over?: Over[]; nooks?: [boolean, boolean] } = {}) {
     const wins = this.holesOf(face), holes: Hole[] = [...wins, ...other], panels = face.panels ?? [], dim = o.dim ?? 1;
     const mids = wins.filter((h) => { const t = this.spec.windows[h.window]!; return t.head && t.head !== 'flat'; }).map((h) => (h.x0 + h.x1) / 2);
-    const xs = cuts(0, w.length, [...holes.flatMap((h) => [h.x0, h.x1]), ...panels.flatMap((p) => p.x), ...mids, ...this.homeEnds(w)]);
+    const xs = cuts(0, w.length, [...holes.flatMap((h) => [h.x0, h.x1]), ...panels.flatMap((p) => p.x), ...mids, ...this.homeEnds(w),
+      ...(o.over ?? []).flatMap((v) => [v.x0 - v.side, v.x0, v.x1, v.x1 + v.side]), ...(o.nooks?.[0] ? [NOOK] : []), ...(o.nooks?.[1] ? [w.length - NOOK] : [])]);
     const shadeZ = z1 - 0.7;
-    const zs = cuts(z0, z1, [...holes.flatMap((h) => [h.z0, h.z1]), ...panels.flatMap((p) => p.z), ...face.walls.flatMap((b) => (b.to === undefined ? [] : [b.to])), ...this.band, ...(o.roofed ? [shadeZ] : [])]);
+    // Rain runs off the ends of a sill and leaves the wall under it a little darker (the shader draws the runs).
+    const over: Over[] = [...(o.over ?? []), ...(o.stains ? wins.flatMap((h) => (this.spec.windows[h.window]!.sill ? [{ x0: h.x0, x1: h.x1, z: h.z0, reach: 0.95, k: 0.17, side: 0 }] : [])) : [])];
+    const light = (x: number, z: number, xm: number, zm: number): number => {
+      let l = 1;
+      for (const v of over) {
+        if (zm > v.z || zm < v.z - v.reach || xm < v.x0 - v.side || xm > v.x1 + v.side) continue;
+        const across = v.side ? Math.min(1, Math.max(0, Math.min(x - v.x0, v.x1 - x) / v.side + 1)) : 1;
+        l *= 1 - v.k * across * (1 - (v.z - z) / v.reach);
+      }
+      if (o.nooks?.[0] && xm < NOOK) l *= 0.68 + (0.32 * x) / NOOK;
+      if (o.nooks?.[1] && xm > w.length - NOOK) l *= 0.68 + (0.32 * (w.length - x)) / NOOK;
+      return l;
+    };
+    const zs = cuts(z0, z1, [...holes.flatMap((h) => [h.z0, h.z1]), ...panels.flatMap((p) => p.z), ...face.walls.flatMap((b) => (b.to === undefined ? [] : [b.to])), ...this.band, ...(o.roofed ? [shadeZ] : []), ...over.flatMap((v) => [v.z, v.z - v.reach])]);
     const materialAt = (x: number, z: number): number => {
       const p = panels.findLast((q) => x > q.x[0] && x < q.x[1] && z > q.z[0] && z < q.z[1]);
       return this.m(p ? p.material : (face.walls.find((b) => b.to === undefined || z < b.to) ?? face.walls.at(-1)!).material);
@@ -212,7 +231,7 @@ class Builder {
         const p = xs[i]!, q = xs[i + 1]!, xm = (p + q) / 2;
         if (row.some((h) => xm > h.x0 && xm < h.x1)) continue;
         s.before = this.before(w, xm, piece);
-        this.rect(s, w, p, q, a, b, 0, materialAt(xm, zm), [lo, lo, hi, hi]);
+        this.rect(s, w, p, q, a, b, 0, materialAt(xm, zm), [lo * light(p, a, xm, zm), lo * light(q, a, xm, zm), hi * light(q, b, xm, zm), hi * light(p, b, xm, zm)]);
       }
       s.before = false;
     }
@@ -242,7 +261,7 @@ class Builder {
       }
     }
     // What fills it.
-    const my = this.spec.home, at = w.at(x + W / 2, z, 0), home = piece === 'home' && this.body === my.body && (my.windows ? edge !== undefined && my.windows.some((h) => h.edge === edge && along > h.x[0] && along < h.x[1]) : !!this.mine?.(at[0], at[2]));
+    const my = this.spec.home, at = w.at(x + W / 2, z, 0), home = piece === 'home' && t.kind !== 'louvre' && this.body === my.body && (my.windows ? edge !== undefined && my.windows.some((h) => h.edge === edge && along > h.x[0] && along < h.x[1]) : !!this.mine?.(at[0], at[2]));
     const seed = hash32(this.seed++, this.body, Math.round(x * 8), Math.round(z * 8));
     this.panes[piece].pane(line.map((p) => w.at(x + p[0], z + p[1], -deep)), line, [W, H], w.way(0, 0, 1), { type: this.types[name]!, seed, rank: home ? 0 : 0.01 + 0.99 * (((seed >>> 8) & 1023) / 1023), home, before });
     // The band round it, standing out of the wall.
@@ -330,6 +349,8 @@ class Builder {
       s.face([w.at(x0, z + tall, -deep), w.at(x1, z + tall, -deep), w.at(x1, z + tall, 0), w.at(x0, z + tall, 0)], [[x0, 0], [x1, 0], [x1, deep], [x0, deep]], slab, [0.35, 0.35, 0.6, 0.6], [0, -1, 0]);
     }
     if (out > 0.02) this.box(s, w, x0, x1, z - t, z, 0, out, slab);
+    // What carries it: a stone or iron bracket at each end, and between them on a long one.
+    if (out > 0.6) { const n = Math.max(1, Math.round((x1 - x0 - 0.5) / 1.9)); for (let i = 0; i <= n; i++) { const x = x0 + 0.25 + ((x1 - x0 - 0.5) * i) / n; this.box(s, w, x - 0.07, x + 0.07, z - t - 0.13, z - t, 0, out * 0.78, slab, { shade: 0.72 }); this.box(s, w, x - 0.07, x + 0.07, z - t - 0.3, z - t - 0.13, 0, out * 0.36, slab, { shade: 0.72 }); } }
     if (deep) s.face([w.at(x0, z, 0), w.at(x1, z, 0), w.at(x1, z, -deep), w.at(x0, z, -deep)], [[x0, 0], [x1, 0], [x1, deep], [x0, deep]], slab, 0.6, [0, 1, 0]);
     // The rail runs along the front and back to the wall.
     const ends: [HousePoint, HousePoint][] = out > 0.12 ? [[[x0, 0], [x0, out]], [[x0, out], [x1, out]], [[x1, out], [x1, 0]]] : [[[x0, out], [x1, out]]];
@@ -479,7 +500,23 @@ class Builder {
       });
       level = next; inset = at; z = up;
     }
+    // Sheet metal turned up where the slope ends, all round the top; and the gutter that stands on the ledge over the cornice.
+    const curb = (at: number, wide: number, z0: number, h: number, m: number) => {
+      const a = rings.map((q, i) => insetRing(q, offsets(i, at))), b = rings.map((q, i) => insetRing(q, offsets(i, at + wide)));
+      a.forEach((q, i) => q.forEach((p, k) => {
+        if (!sloped.has(starts[i]! + k)) return;
+        this.on(starts[i]! + k);
+        const j = (k + 1) % q.length, w = this.edgeWall(rings[i]![k]!, rings[i]![j]!), c = b[i]!, L = Math.hypot(q[j]![0] - p[0], q[j]![1] - p[1]);
+        if (L < 0.3) return;
+        s.face([p3(p, z0 - 0.04), p3(q[j]!, z0 - 0.04), p3(q[j]!, z0 + h), p3(p, z0 + h)], [[0, 0], [L, 0], [L, h], [0, h]], m, 0.9, w.way(0, 0, 1));
+        s.face([p3(p, z0 + h), p3(q[j]!, z0 + h), p3(c[j]!, z0 + h), p3(c[k]!, z0 + h)], [[0, 0], [L, 0], [L, wide], [0, wide]], m, 1, [0, 1, 0]);
+        s.face([p3(c[j]!, z0 - 0.04), p3(c[k]!, z0 - 0.04), p3(c[k]!, z0 + h), p3(c[j]!, z0 + h)], [[0, 0], [L, 0], [L, h], [0, h]], m, 0.8, w.way(0, 0, -1));
+      }));
+    };
+    const ledge = slopes[0], edgeOf = this.m(slopes.at(-1)?.material ?? r.material);
+    if (ledge && ledge.in >= 0.2 && ledge.up < 0.12 && slopes.length > 1) curb(ledge.in - 0.12, 0.05, top + ledge.up * 0.7, 0.13, this.m(ledge.material));
     const area = level.reduce((t, q) => t + q.reduce((k, p, i) => { const n = q[(i + 1) % q.length]!; return k + p[0] * n[1] - n[0] * p[1]; }, 0), 0) / 2;
+    if (slopes.length && area > 30 && room > inset + 0.6) curb(inset, 0.2, z, 0.07, edgeOf);
     this.on(null);
     if (area > 0.5) s.flat(level[0]!.map((p) => p3(p, z)), level.slice(1).map((q) => q.map((p) => p3(p, z))), (p) => [p[0], -p[2]], this.m(r.material), true);
     const g = r.parapet;
@@ -562,19 +599,65 @@ class Builder {
     } else prism(ring(w / 2, d / 2, t.kind === 'mast' ? 4 : 8), low, z + h, m);
   }
 
+  /**
+   * Corner stones. They go round their corner whole: also onto a wall that has none of its own, and what is behind the
+   * joints stands out nearly as far, so a corner seen against the street is one clean line and no saw.
+   */
   private quoins(body: HouseBody) {
-    const edges = houseEdges(body);
-    for (const q of body.quoins ?? []) for (const i of q.edges) {
-      this.on(i);
-      const e = edges[i]!, w = this.edgeWall(e.a, e.b), m = this.m(q.material), n = Math.max(1, Math.round((q.z[1] - q.z[0]) / q.height)), h = (q.z[1] - q.z[0]) / n;
-      for (let k = 0; k < n; k++) {
-        const z = q.z[0] + k * h, a = k % 2 ? q.short : q.long, b = k % 2 ? q.long : q.short, s = this.solid[this.piece(z + h / 2)];
-        for (const [x0, x1, open] of [[-q.out, a, 1], [w.length - b, w.length + q.out, 0]] as const) {
-          this.box(s, w, x0, x1, z + 0.012, z + h - 0.012, 0, q.out, m, { ends: false });
-          const x = open ? x1 : x0;
-          s.face([w.at(x, z + 0.012, 0), w.at(x, z + 0.012, q.out), w.at(x, z + h - 0.012, q.out), w.at(x, z + h - 0.012, 0)], [[0, z], [q.out, z], [q.out, z + h], [0, z + h]], m, 0.85, w.way(open ? 1 : -1, 0, 0));
+    const edges = houseEdges(body), rings = [body.outline, ...(body.holes ?? [])], starts = rings.map((_, i) => rings.slice(0, i).reduce((k, q) => k + q.length, 0));
+    for (const q of body.quoins ?? []) {
+      const on = new Set(q.edges), m = this.m(q.material), n = Math.max(1, Math.round((q.z[1] - q.z[0]) / q.height)), h = (q.z[1] - q.z[0]) / n, back = q.out * 0.72;
+      edges.forEach((e, i) => {
+        const size = rings[e.ring]!.length, base = starts[e.ring]!, w = this.edgeWall(e.a, e.b);
+        this.on(i);
+        const wide = (w: string) => this.spec.windows[w]!.surround?.width ?? 0.06, front = body.fronts.find((f) => f.edges.includes(i));
+        const beside = [...(front ? houseHoles(front, this.spec.windows).filter((v) => v.z[1] > q.z[0] && v.z[0] < q.z[1]).map((v): HousePoint => [v.x[0] - wide(v.window), v.x[1] + wide(v.window)]) : []), ...(front?.bays ?? []).map((v) => v.x)];
+        for (const end of [false, true]) {
+          // They end before the first window's own frame.
+          const free = Math.max(0.12, Math.min(...beside.map(([x0, x1]) => (end ? w.length - x1 : x0) - 0.05), q.long));
+          const next = edges[base + (e.at + (end ? 1 : size - 1)) % size]!, j = edges.indexOf(next);
+          const [a, b] = end ? [e, next] : [next, e], turn = Math.atan2((a.b[0] - a.a[0]) * (b.b[1] - b.a[1]) - (a.b[1] - a.a[1]) * (b.b[0] - b.a[0]), (a.b[0] - a.a[0]) * (b.b[0] - b.a[0]) + (a.b[1] - a.a[1]) * (b.b[1] - b.a[1]));
+          // Only at a corner that stands out, and only where there is room for them.
+          if (turn < 0.3 || !(on.has(i) || on.has(j)) || e.length < q.long + 0.1) continue;
+          const over = Math.min(3, Math.tan(turn / 2)), put = (s: Solid, z0: number, z1: number, wide: number, out: number, shade: number) => {
+            // From the corner's own edge, mitred with the wall next door, to where the stone ends.
+            const c = out * over, far = end ? w.length - wide : wide, near = end ? w.length + c : -c, root = end ? w.length : 0, x = (v: number) => v + w.shift;
+            const quad = (p: V3[], uv: HousePoint[], k: number, way: V3) => (end ? s.face(p.slice().reverse(), uv.slice().reverse(), m, k, way) : s.face(p, uv, m, k, way));
+            quad([w.at(near, z0, out), w.at(far, z0, out), w.at(far, z1, out), w.at(near, z1, out)], [[x(near), z0], [x(far), z0], [x(far), z1], [x(near), z1]], shade, w.way(0, 0, 1));
+            quad([w.at(root, z0, 0), w.at(far, z0, 0), w.at(far, z0, out), w.at(near, z0, out)], [[0, 0], [wide, 0], [wide, out], [0, out]], 0.6 * shade, [0, -1, 0]);
+            quad([w.at(near, z1, out), w.at(far, z1, out), w.at(far, z1, 0), w.at(root, z1, 0)], [[0, 0], [wide, 0], [wide, out], [0, out]], shade, [0, 1, 0]);
+            quad([w.at(far, z0, out), w.at(far, z0, 0), w.at(far, z1, 0), w.at(far, z1, out)], [[out, z0], [0, z0], [0, z1], [out, z1]], 0.8 * shade, w.way(end ? -1 : 1, 0, 0));
+          };
+          for (const [z0, z1] of this.split(q.z)) put(this.solid[this.piece((z0 + z1) / 2)], z0, z1, Math.min(free, q.short) - 0.012, back, 0.72);
+          for (let k = 0; k < n; k++) { const z = q.z[0] + k * h; put(this.solid[this.piece(z + h / 2)], z + 0.008, z + h - 0.008, Math.min(free, (k % 2 === 0) !== end ? q.long : q.short), q.out, 0.94 + 0.06 * (hash32(this.body, i, k) % 2)); }
         }
-      }
+      });
+    }
+  }
+
+  /** A stretch of height in the pieces the house comes apart in. */
+  private split([z0, z1]: HousePoint): HousePoint[] { const at = cuts(z0, z1, this.band); return at.slice(1).map((z, i) => [at[i]!, z]); }
+
+  /** Rain pipes: round, on clips, a funnel at the top and a bend at the foot. */
+  private pipes(body: HouseBody) {
+    const edges = houseEdges(body), R = 0.055, off = 0.1;
+    for (const p of body.pipes ?? []) {
+      const e = edges[p.edge]!, w = this.edgeWall(e.a, e.b), m = this.m(p.material), x = Math.min(Math.max(p.x, 0.15), w.length - 0.15);
+      this.on(p.edge);
+      const tube = (z0: number, z1: number, r: number, shade = 1) => {
+        const s = this.solid[this.piece((z0 + z1) / 2)], n = 7;
+        s.before = this.before(w, x, this.piece((z0 + z1) / 2));
+        for (let i = 0; i < n; i++) {
+          const a0 = -0.5 + ((Math.PI + 1) * i) / n, a1 = -0.5 + ((Math.PI + 1) * (i + 1)) / n, mid = (a0 + a1) / 2, c = (a: number, z: number): V3 => w.at(x + Math.cos(a) * r, z, off + Math.sin(a) * r);
+          s.face([c(a1, z0), c(a0, z0), c(a0, z1), c(a1, z1)], [[0, z0], [0.05, z0], [0.05, z1], [0, z1]], m, (0.7 + 0.3 * Math.max(0, Math.sin(mid))) * shade, w.way(Math.cos(mid), 0, Math.sin(mid)));
+        }
+        const ring = Array.from({ length: 8 }, (_, i) => { const a = (i / 8) * Math.PI * 2; return w.at(x + Math.cos(a) * r, z1, off + Math.sin(a) * r); });
+        if (r > R) s.face(ring.reverse(), ring.map((_, i): HousePoint => [Math.cos(i), Math.sin(i)]), m, shade, [0, 1, 0]);
+        s.before = false;
+      };
+      for (const [z0, z1] of this.split(p.z)) tube(z0, z1, R);
+      for (let z = p.z[0] + 0.7; z < p.z[1] - 0.6; z += 1.9) tube(z, z + 0.05, R + 0.014);
+      tube(p.z[1] - 0.34, p.z[1], R + 0.055);
     }
   }
 
@@ -592,12 +675,16 @@ class Builder {
           ...(f.bays ?? []).map((y) => ({ x0: y.x[0], x1: y.x[1], z0: y.z[0], z1: y.z[1] })),
           ...(f.balconies ?? []).flatMap((y) => (y.deep ? y.z.map((z) => ({ x0: y.x[0], x1: y.x[1], z0: z, z1: z + (y.tall ?? 2.4) })) : [])),
         ];
-        this.face(w, b.foot, b.top, f, taken, { edge: e, roofed: true });
+        const over = (f.balconies ?? []).flatMap((y) => (y.out > 0.3 ? y.z.map((z): Over => ({ x0: y.x[0], x1: y.x[1], z: z - y.slab.thick, reach: 1.7, k: 0.5, side: 0.4 })) : []));
+        const ring = edges.filter((q) => q.ring === edges[e]!.ring), nook = (a: HouseEdge, c: HouseEdge) => (a.b[0] - a.a[0]) * (c.b[1] - c.a[1]) - (a.b[1] - a.a[1]) * (c.b[0] - c.a[0]) < -0.3 * a.length * c.length && a.length > 3 && c.length > 3;
+        const me = edges[e]!, n = ring.length, nooks: [boolean, boolean] = [nook(ring[(me.at + n - 1) % n]!, me), nook(me, ring[(me.at + 1) % n]!)];
+        this.face(w, b.foot, b.top, f, taken, { edge: e, roofed: true, over, nooks, stains: b.floors.length < 11 });
         for (const y of f.bays ?? []) this.bay(w, y, e);
         for (const y of f.balconies ?? []) for (const z of y.z) this.balcony(w, y, z);
       }
       for (const t of b.trims ?? []) this.trim(b, t);
       this.quoins(b);
+      this.pipes(b);
       this.on(null);
       // In this order: what closes the house comes before what stands on it (house/material.ts, the cut).
       const top = this.crown = b.top - this.heights.zero < 0 ? this.solid.below : this.solid.roof;

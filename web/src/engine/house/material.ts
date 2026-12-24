@@ -35,6 +35,8 @@ const KINDS: Record<HouseKind, { tile: [number, number]; rough: number; relief: 
   seam: { tile: [2.4, 2.4], rough: 0.46, relief: 1, stain: 0.6 },
   felt: { tile: [2.2, 2.2], rough: 0.92, relief: 0.8, stain: 0.8 },
 };
+/** Kinds the shader lays itself: sheet metal with upright seams, felt in welded lengths. */
+const ROOFS: Partial<Record<HouseKind, number>> = { seam: 1, felt: 2 };
 const OPENINGS: Record<HouseWindow['kind'], number> = { window: 0, shop: 1, door: 2, gate: 3, garage: 4, louvre: 5 };
 
 export type HouseUniforms = ReturnType<typeof houseUniforms>;
@@ -63,6 +65,8 @@ export function houseUniforms(materials: HouseMaterial[], windows: HouseWindow[]
     z[i]!.set(k.r, k.g, k.b, t.sash?.width ?? (t.kind === 'window' ? 0.042 : t.kind === 'shop' ? 0 : 0.05));
   });
   return {
+    /** Which roof the shader lays, for every material: 0 none, else ROOFS. */
+    hsRoof: { value: materials.map((m) => ROOFS[m.kind] ?? 0) },
     hsMatA: { value: a }, hsMatB: { value: b }, hsMatC: { value: c }, hsMatD: { value: d },
     hwA: { value: w }, hwB: { value: x }, hwC: { value: y }, hwD: { value: z },
     hsTone: { value: pictures.tone }, hsRelief: { value: pictures.relief }, hsReady: { value: pictures.ready },
@@ -170,10 +174,11 @@ void hsSun(out vec3 to, out vec3 e) {
 `;
 
 const WALLS = /* glsl */ `
-uniform vec4 hsMatA[HS_MATS]; uniform vec4 hsMatB[HS_MATS]; uniform vec4 hsMatC[HS_MATS]; uniform vec4 hsMatD[HS_MATS];
+uniform vec4 hsMatA[HS_MATS]; uniform vec4 hsMatB[HS_MATS]; uniform vec4 hsMatC[HS_MATS]; uniform vec4 hsMatD[HS_MATS]; uniform float hsRoof[HS_MATS];
 uniform highp sampler2DArray hsTone; uniform highp sampler2DArray hsRelief; uniform float hsReady[HS_LAYERS]; uniform float hsLid;
 uniform sampler2D hsPhoto; uniform vec4 hsPhotoU; uniform vec4 hsPhotoV;
 flat varying float vHsMat; varying vec2 vHsUv; varying float vHsShade; varying float vHsY; varying float vHsOver; flat varying float vHsRim;
+float hwBand(float p, float a, float b, float w) { return smoothstep(a - w, a + w, p) * (1.0 - smoothstep(b - w, b + w, p)); }
 vec3 hsColour; vec3 hsBump; float hsRough; float hsMetal; float hsOpen; float hsFlat;
 void hsSurface() {
   int i = int(vHsMat + 0.5);
@@ -194,15 +199,40 @@ void hsSurface() {
   float up = abs(vHsN.y), high = vHsP.y - hsGround;
   float patches = hsNoise(vHsUv * vec2(0.21, 0.27) + 3.7) * 0.6 + hsNoise(vHsUv * vec2(0.83, 0.61) + 11.0) * 0.4;
   float runs = hsNoise(vec2(vHsUv.x * 3.1, vHsUv.y * 0.16)) * (1.0 - up);
-  c *= 1.0 + D.y * (0.24 * (patches - 0.5) + 0.13 * (runs - 0.5));
+  c *= 1.0 + D.y * (0.3 * (patches - 0.5) + 0.17 * (runs - 0.5));
+  // Under a sill, a balcony or a moulding the rain leaves its runs; and here and there the plaster has been mended.
+  float wet = clamp((1.0 - vHsShade) * 3.0, 0.0, 1.0) * (1.0 - up), thin = hsNoise(vec2(vHsUv.x * 8.0, vHsUv.y * 0.4 + 2.0)) * 0.65 + hsNoise(vec2(vHsUv.x * 23.0, vHsUv.y * 0.8)) * 0.35;
+  c *= mix(vec3(1.0), vec3(0.6, 0.585, 0.56), D.y * wet * smoothstep(0.36, 0.72, thin));
+  float mend = smoothstep(0.71, 0.73, hsNoise(vHsUv * vec2(0.37, 0.52) + 31.0) + 0.05 * hsNoise(vHsUv * 5.0)) * step(0.9, D.y) * (1.0 - up);
+  c *= mix(vec3(1.0), vec3(1.075, 1.07, 1.05), mend);
   // A roof: rain has washed it in long runs down the slope, and it has been mended, sheet by sheet.
   float roof = smoothstep(0.25, 0.5, up) * smoothstep(6.0, 8.0, high);
-  c *= mix(vec3(1.0), (0.8 + 0.4 * hsNoise(vec2(vHsUv.x * 1.7, vHsUv.y * 0.3) + 5.0)) * mix(vec3(1.0), vec3(0.97, 0.99, 1.02), hsNoise(vHsP.xz * 0.23 + 9.0)) * (0.9 + 0.2 * hsHash2(floor(vHsUv / vec2(0.6, 2.4)))), roof * D.y);
+  c *= mix(vec3(1.0), (0.8 + 0.4 * hsNoise(vec2(vHsUv.x * 1.7, vHsUv.y * 0.3) + 5.0)) * mix(vec3(1.0), vec3(0.97, 0.99, 1.02), hsNoise(vHsP.xz * 0.23 + 9.0)) , roof * D.y);
+  vec2 seam = vec2(0.0);
+  float laid = hsRoof[i];
+  if (laid > 0.5 && laid < 1.5) {
+    // Sheet metal: lengths as wide as the picture's, a standing seam between every two that catches the light on one side and throws a shade on the other; each length its own age, folded across here and there.
+    float W = 0.25 / C.x, l = vHsUv.x / W, lane = floor(l), to = (fract(l + 0.5) - 0.5) * W, w = fwidth(vHsUv.x) * 0.6, w2 = fwidth(vHsUv.y) * 0.6, near = 1.0 - smoothstep(0.1, 0.3, w);
+    float own = hsHash(lane * 1.7), fold = (fract(vHsUv.y / 1.9 + own * 7.0) - 0.5) * 1.9, cell = hsHash2(vec2(lane, floor(vHsUv.y / 1.9 + own * 7.0)));
+    float rib = 1.0 - smoothstep(0.014, 0.016 + w, abs(to)), shade_ = hwBand(to, 0.012, 0.075, w), lap = 1.0 - smoothstep(0.008, 0.012 + w2, abs(fold));
+    c *= (0.87 + 0.17 * own + 0.12 * cell) * (1.0 + near * (0.42 * rib - 0.5 * shade_ * (1.0 - rib) - 0.16 * lap));
+    c = mix(c, c * vec3(1.14, 1.02, 0.88), 0.55 * smoothstep(0.62, 0.86, hsNoise(vec2(vHsUv.x * 2.3, vHsUv.y * 0.5) + 17.0)) * roof);
+    seam.x = near * (hwBand(to, 0.004, 0.02, w) - hwBand(to, -0.02, -0.004, w)) * 0.7 + 0.05 * (own - 0.5);
+    seam.y = 0.06 * (cell - 0.5);
+  } else if (laid > 1.5) {
+    // Felt in lengths a metre wide, welded over each other, patched, with the rims of dried puddles.
+    float w = max(fwidth(vHsUv.x), fwidth(vHsUv.y)) * 0.6, near = 1.0 - smoothstep(0.1, 0.4, w), lane = floor(vHsUv.x), own = hsHash(lane + 3.0), end_ = vHsUv.y / 6.5 + own * 5.0;
+    float weld = 1.0 - smoothstep(0.02, 0.03 + w, 0.5 - abs(fract(vHsUv.x) - 0.5));
+    weld = max(weld, 1.0 - smoothstep(0.02, 0.03 + w, (0.5 - abs(fract(end_) - 0.5)) * 6.5));
+    float pool = hsNoise(vHsP.xz * 0.36 + 21.0), rim = abs(pool - 0.58), piece = step(0.9, hsHash2(floor(vHsUv / vec2(2.7, 1.9)) + 5.0));
+    c *= (0.86 + 0.16 * own + 0.1 * hsHash2(vec2(lane, floor(end_)))) * (1.0 - 0.36 * weld * near) * (1.0 - 0.3 * piece) * (1.0 - 0.2 * (1.0 - smoothstep(0.0, 0.035, rim)) - 0.13 * smoothstep(0.58, 0.72, pool));
+    c = mix(c, c * vec3(0.95, 1.06, 0.8), 0.5 * smoothstep(0.62, 0.82, hsNoise(vHsP.xz * 0.21 + 40.0)));
+  }
   float splash = (1.0 - up) * smoothstep(1.1, 0.0, high + 0.35 * patches);
   c = mix(c, c * vec3(0.66, 0.62, 0.57), 0.55 * splash * D.y);
   hsRough = clamp(C.z + 0.12 * (0.45 - tone.g * 0.45) * D.y, 0.08, 1.0);
   hsMetal = C.w;
-  hsBump = vec3((rel.rg * 2.0 - 1.0) * D.x * on * (1.0 - smoothstep(0.012, 0.06, wide)), 1.0);
+  hsBump = vec3((rel.rg * 2.0 - 1.0) * D.x * on * (1.0 - smoothstep(0.012, 0.06, wide)) + seam, 1.0);
   hsOpen = vHsShade;
   // The photo from above on a flat roof (a material whose joint colour says so).
   if (D.z > 0.5 && hsPhotoU.w > 0.5) c = texture(hsPhoto, vec2(dot(hsPhotoU.xyz, vec3(vHsP.xz, 1.0)), dot(hsPhotoV.xyz, vec3(vHsP.xz, 1.0)))).rgb * 0.9 * mix(vec3(1.0), tone, 0.35);
@@ -365,7 +395,7 @@ Hw hwLook() {
   vec3 wallE = hsSky(N), upE = hsSky(vec3(0.0, 1.0, 0.0)), day = wallE * 0.75 + sunE * max(0.0, -sunTo.z) * 0.1;
   lamp += mine * warm * dot(wallE + upE, vec3(0.16)) * 2.4 * (1.0 - on);
   vec3 ray = vec3(dot(V, T), V.y, vz);
-  vec3 inside = kind > 2.5 ? hwPassage(p, ray, S, 11.0, wallE, upE * 0.95 + sunE * max(0.0, sunW.y) * 0.3 + hsStreet(vHsP, vec3(0.0, 1.0, 0.0)) * 0.6, lamp) : hwRoom(p, ray, S, r, C.w, deep, day, lamp, sunTo, sunE, shop);
+  vec3 inside = kind > 2.5 ? hwPassage(p, ray, S, 11.0, wallE, upE * 0.95 + sunE * max(0.0, sunW.y) * 0.3 + hsStreet(vHsP, vec3(0.0, 1.0, 0.0)) * 0.6, lamp) : hwRoom(p, ray, S, r, C.w, deep, day * mix(0.42, 1.0, max(hsLit, shop)), lamp, sunTo, sunE * 0.3, shop);
   // ---- cloth behind the glass: side curtains, a net over it all, or a blind pulled half down
   vec2 cp = p + par * 0.12 * fine; float cloth = 0.0; vec3 dye = vec3(0.0);
   if (kind < 0.5) {
@@ -384,10 +414,10 @@ Hw hwLook() {
   vec3 behind = dye * (lamp * 0.24 + day * 0.035);
   inside = mix(inside, behind, cloth);
   // ---- what it mirrors: the sky, the houses across, the road. Two panes: more than one, and each hangs a hair its own way.
-  float f = 0.04 + 0.96 * pow(1.0 - clamp(vz, 0.0, 1.0), 5.0), F = clamp(4.0 * f / (1.0 + 3.0 * f), 0.0, 0.94) * (kind > 2.5 ? 0.0 : 1.0);
+  float f = 0.04 + 0.96 * pow(1.0 - clamp(vz, 0.0, 1.0), 5.0), F = clamp(mix(0.19 + 0.81 * pow(1.0 - clamp(vz, 0.0, 1.0), 3.6), 4.0 * f / (1.0 + 3.0 * f), hsLit), 0.0, 0.94) * (kind > 2.5 ? 0.0 : 1.0);
   float side_ = floor(p.x / S.x * A.y) + (A.z > 0.0 && p.y > A.z ? 5.0 : 0.0);
   vec3 lean = T * (hsHash(s + side_ * 3.1) - 0.5) + vec3(0.0, hsHash(s + side_ * 5.7 + 2.0) - 0.5, 0.0);
-  vec3 R = reflect(V, normalize(N + lean * 0.018));
+  vec3 R = reflect(V, normalize(N + lean * mix(0.055, 0.018, hsLit)));
   float run = hsAcross.x / max(dot(R, N), 0.05), hit = vHsP.y - hsGround + R.y * run, along = dot(vHsP, T) + dot(R, T) * run, block = floor(along / 19.0);
   float eaves = hsAcross.y * (0.84 + 0.3 * hsHash(block + 3.0));
   vec2 oc = vec2(along / 3.1, hit / 3.2), of = fract(oc); float owin = hwSpan(of.x, 0.3, 0.7, 0.08) * hwSpan(of.y, 0.28, 0.8, 0.08), olit = step(0.7, hsHash2(floor(oc) + 9.0)) * step(0.02, hsLit);
@@ -395,8 +425,11 @@ Hw hwLook() {
   vec3 across = face * RECIPROCAL_PI * (hsSky(-N) + sunE * max(0.0, dot(sunW, -N)) + hsStreet(vHsP - N * 0.0, N) * 0.8) * (1.0 - 0.75 * owin) + vec3(1.0, 0.66, 0.36) * hsGain * owin * olit * 0.2;
   vec3 road = vec3(0.13, 0.13, 0.125) * RECIPROCAL_PI * (upE + sunE * max(0.0, sunW.y) * 0.6) + hsLampTint * hsLit * 0.012 * hsGain;
   vec3 mirror = mix(road, mix(across, hsSkyAt(vec3(R.x, max(R.y, 0.02), R.z)), smoothstep(eaves - 0.6, eaves + 0.6, hit)), smoothstep(-0.4, 0.4, hit));
+  // By day an old pane is never quite flat: some of the sky over the roofs lies in every one, more near its top and higher up the house, each a little otherwise.
+  float sheen = smoothstep(0.1, 1.15, p.y / S.y + 0.9 * (hsHash(s + side_ * 9.3) - 0.5) + 0.35 * clamp((vHsP.y - hsGround) / 18.0, 0.0, 1.0)) * (1.0 - hsLit);
+  mirror = mix(mirror, hsSkyAt(normalize(vec3(R.x, 0.16 + 0.5 * abs(R.y), R.z))), 0.7 * sheen);
   o.glow = glass * ((1.0 - F) * inside + F * mirror);
-  o.colour = mix(mix(paint, paint * 0.5, edge), dye * cloth * 0.62 * (1.0 - F), glass);
+  o.colour = mix(mix(paint, paint * 0.5, edge), dye * cloth * 0.5 * (1.0 - F), glass);
   o.glass = glass; o.rough = mix(o.rough, 0.9, glass);
   o.open = mix(1.0, 0.8, glass);
   return o;
@@ -529,7 +562,7 @@ export function wallMaterial(u: HouseUniforms): THREE.MeshStandardMaterial {
 reflectedLight.indirectDiffuse = hsMild(reflectedLight.indirectDiffuse, material.diffuseColor); reflectedLight.indirectSpecular = mix(hsMild(reflectedLight.indirectSpecular, vec3(1.0)), reflectedLight.indirectSpecular, metalnessFactor); // metal: light/shaders.ts did it
 reflectedLight.indirectDiffuse = hsDim(reflectedLight.indirectDiffuse, material.diffuseColor, vHsN); reflectedLight.indirectSpecular *= 1.0 - 0.5 * hsLit;
 { float up = 0.75 * hsLit * smoothstep(0.15, 0.5, vHsN.y); reflectedLight.indirectSpecular = hsGrey(reflectedLight.indirectSpecular, up); reflectedLight.directDiffuse = hsGrey(reflectedLight.directDiffuse, up); reflectedLight.directSpecular = hsGrey(reflectedLight.directSpecular, up); } // the roofs' moonlight, and the night sky they mirror
-reflectedLight.indirectDiffuse *= hsOpen; reflectedLight.indirectSpecular *= hsOpen * hsOpen; reflectedLight.directDiffuse *= mix(1.0, hsOpen, 0.3);
+reflectedLight.indirectDiffuse *= hsOpen; reflectedLight.indirectSpecular *= hsOpen * hsOpen; reflectedLight.directDiffuse *= mix(1.0, hsOpen, 0.5);
 reflectedLight.directDiffuse += BRDF_Lambert(material.diffuseColor) * (hsStreet(vHsP, inverseTransformDirection(normal, viewMatrix)) + hsYard(vHsP, inverseTransformDirection(normal, viewMatrix))) * hsOpen;`)
       .replace('#include <opaque_fragment>', FADED);
   };
