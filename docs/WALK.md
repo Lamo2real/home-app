@@ -279,7 +279,7 @@ walk and nothing is pressed, and that draws nothing; every frame while something
 | A (cross) | The lamp with the line, or the scene you are on |
 | X (square) | Measure the wall under the dot |
 | Y (triangle) | Your own eyes, or yourself from behind |
-| LB, RB | One scene back or on |
+| LB, RB | One scene back or on (on a phone they open the scenes first) |
 | View (share) | The small map |
 | Menu (options) | Leave |
 | Press the right stick | Look straight ahead |
