@@ -81,3 +81,9 @@ it('a point is found again where its line of sight went', () => {
   expect(inPicture(s, [s.pos[0] + Math.sin(s.yaw) * 2, 1.45, s.pos[2] + Math.cos(s.yaw) * 2])).toBeNull(); // behind you
   expect(PHOTO_ASPECT).toBe(1.5);
 });
+
+it('a picture of a room’s lamps has its lamp in it (Night light: docs/LOOK.md "Photographs")', () => {
+  const room = home.rooms.find((r) => r.archetype === 'hallway')!, s = photoSpot(home, room.id, photoWorld(home), true)!;
+  const shown = home.fixtures.filter((f) => f.roomId === room.id).map((f) => inPicture(s, [f.position[0], f.position[1], f.position[2]]));
+  expect(shown.some((q) => q && Math.abs(q.u) < 1 && Math.abs(q.v) < 1)).toBe(true);
+});

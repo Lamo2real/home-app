@@ -389,7 +389,7 @@ export async function createHouse(
     room: (id) => model.layout.rooms.find((r) => r.id === id)?.polygon, goal: () => (poseTween?.out ? { pos: poseTween.p1, target: new THREE.Vector3(0, 0, -1).applyQuaternion(poseTween.q1).add(poseTween.p1), fov: poseTween.f1 }
       : cameraTween && { pos: cameraTween.p1, target: cameraTween.t1v }),
     taken: () => (tourRun ? 'tour' : walkState ? 'walk' : null), redraw: () => { anchorsDirty = true; requestRender(); },
-    steady: (c) => light.still?.steady(c), bar: (px) => setBar(px), lamp: (id) => showLamp(id), halt: () => { if (light.still?.running) light.still.stop(); },
+    steady: (c) => light.still?.steady(c), bar: (px) => setBar(px), lamp: (id) => showLamp(id), low: () => lowWalls, halt: () => { if (light.still?.running) light.still.stop(); },
   });
   const controls = new OrbitControls(camera, canvas);
   controls.enableDamping = true;
@@ -726,6 +726,8 @@ export async function createHouse(
   // ---------- dollhouse cut: outer walls facing the camera drop to half height ----------
 
   const camDir = new THREE.Vector3();
+  /** The lamp whose panel is open (ui.lamp). By day the sun drowns a lamp: this one alone is drawn as strong as SHOWN. */
+  let shownLamp: string | null = null;
   function updateCutaway() {
     const walls = model.walls;
     if (!walls) return;
@@ -739,10 +741,43 @@ export async function createHouse(
       if (!u.wall || !u.exterior) return;
       o.scale.y = u.nx! * camDir.x + u.nz! * camDir.z > 0.3 ? 0.4 : 1;
     });
+    lowerWalls();
+  }
+
+  /**
+   * The walls between you and the lamp whose panel is open go down like the outer ones, so the lamp itself is what its ring
+   * is round (docs/LOOK.md "Lamps"). What hangs on them is put aside meanwhile. Up again when another lamp is picked.
+   */
+  let lowWalls: ReadonlySet<number> = new Set();
+  function lowerWalls(up = false) {
+    const v = up || !shownLamp ? undefined : views.get(shownLamp), next = new Set<number>();
+    if (v) {
+      const e = camera.position, side = new THREE.Vector3(-camDir.z, 0, camDir.x);
+      // Its middle and both its sides.
+      for (const k of [0, -0.3, 0.3]) {
+        const p = v.source.clone().addScaledVector(side, k), rx = e.x - p.x, rz = e.z - p.z;
+        model.layout.walls.forEach((w, i) => {
+          const ux = w.b[0] - w.a[0], uz = w.b[1] - w.a[1], den = rx * uz - rz * ux;
+          if (Math.abs(den) < 1e-9) return;
+          const dx = w.a[0] - p.x, dz = w.a[1] - p.z, t = (dx * uz - dz * ux) / den, s = (dx * rz - dz * rx) / den;
+          if (t > 0.002 && t < 1 && s >= -0.02 && s <= 1.02 && p.y + (e.y - p.y) * t < (w.height && w.height > 0 ? w.height : WALL_HEIGHT)) next.add(i);
+        });
+      }
+    }
+    if (!next.size && !lowWalls.size) return;
+    for (const o of model.walls?.children ?? []) {
+      const u = o.userData as { wall?: boolean; exterior?: boolean; index?: number }, low = next.has(u.index ?? -1);
+      if (!u.wall || (!low && !lowWalls.has(u.index ?? -1))) continue;
+      if (low) o.scale.y = 0.4; else if (!u.exterior && !tourRun) o.scale.y = 1;
+      const hung = o.children.find((c) => c.name === 'dressing');
+      if (hung) hung.visible = !low;
+    }
+    lowWalls = next;
   }
 
   /** Every outer wall at full height (walking inside: no dollhouse cut). */
   function fullWalls() {
+    lowerWalls(true);
     model.walls?.traverse((o) => { if ((o.userData as { wall?: boolean }).wall) o.scale.y = 1; });
     model.walls?.updateMatrixWorld(true); // a tap before the next picture already finds them standing
   }
@@ -777,11 +812,10 @@ export async function createHouse(
     return r.changed || rebuilt;
   }
 
-  /** The lamp whose panel is open (ui.lamp). By day the sun drowns a lamp: this one alone is drawn as strong as SHOWN. */
-  let shownLamp: string | null = null;
   function showLamp(id: string | null) {
     if (id === shownLamp) return;
     shownLamp = id;
+    if (tourRun || walkState) lowerWalls(true); else updateCutaway();
     reapplyLamps();
     requestRender();
   }

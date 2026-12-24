@@ -251,21 +251,64 @@ function under(k: Kit, board: string, x: number, y: number, z: number, r: number
   k.add(M.trim, g.translate(x, y, z));
 }
 
-/** A coat on its peg: a body that widens to the hem, two sleeves, all in soft folds. */
-function coat(k: Kit, t: number, s: Side, x: number, y: number, long: number, colour: string, seed: number) {
-  const rows = 9, n = 26, pos: number[] = [], index: number[] = [];
+/** Cloth in the round: `at(v, a)` is a point of it `v` (0..1) of the way down and `a` round it, and how much light reaches there. */
+function tube(k: Kit, rows: number, n: number, s: Side, colour: string, at: (v: number, a: number) => readonly [x: number, y: number, z: number, lit: number]) {
+  const pos: number[] = [], uv: number[] = [], col: number[] = [], index: number[] = [], ink = new THREE.Color(colour), linen = new THREE.Color('#f1ece3');
   for (let j = 0; j <= rows; j++) for (let i = 0; i <= n; i++) {
-    const v = j / rows, a = (i / n) * Math.PI * 2, wide = v < 0.12 ? 0.05 + (v / 0.12) * 0.12 : 0.17 + v * 0.045, deep = v < 0.12 ? 0.035 + v * 0.3 : 0.07 + v * 0.02;
-    const fold = 1 + (0.05 + 0.09 * v) * Math.sin(a * 6 + seed + v * 1.4);
-    pos.push(x + Math.cos(a) * wide * fold, y - v * long, s * (t / 2 + 0.075 + Math.sin(a) * deep * fold));
+    const [x, y, z, lit] = at(j / rows, (i / n) * Math.PI * 2);
+    pos.push(x, y, z);
+    uv.push((i / n) * 0.9, -y);
+    col.push((ink.r / linen.r) * lit, (ink.g / linen.g) * lit, (ink.b / linen.b) * lit);
+    if (j && i) { const p = j * (n + 1) + i, q = p - n - 1; if (s > 0) index.push(q - 1, q, p, q - 1, p, p - 1); else index.push(q - 1, p, q, q - 1, p - 1, p); }
   }
-  for (let j = 0; j < rows; j++) for (let i = 0; i < n; i++) { const a = j * (n + 1) + i, b = a + 1, c = a + n + 1, d = c + 1; if (s > 0) index.push(a, b, d, a, d, c); else index.push(a, d, b, a, c, d); }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   g.setIndex(index);
   g.computeVertexNormals();
-  k.add(M.small, g, colour);
-  for (const q of [-1, 1]) k.pipe(M.small, [[x + q * 0.13, y - long * 0.13, s * (t / 2 + 0.085)], [x + q * 0.2, y - long * 0.3, s * (t / 2 + 0.1)], [x + q * 0.215, y - long * 0.66, s * (t / 2 + 0.115)]], 0.042, 9, colour);
+  k.add(M.linen, inMetres(g));
+}
+
+/**
+ * A coat hung by its collar on a peg: the shoulders fall, the cloth gathers under the peg and opens into deep uneven folds
+ * towards a hem that is not level; a collar, a front that laps over with buttons, and two empty sleeves.
+ */
+function coat(k: Kit, t: number, s: Side, x: number, y: number, long: number, colour: string, seed: number) {
+  const ease = THREE.MathUtils.smoothstep, z0 = t / 2;
+  /** Half its width and half its depth, `d` metres under the peg. */
+  const wide = (d: number) => 0.045 + 0.045 * ease(d, 0, 0.05) + 0.075 * ease(d, 0.04, 0.24) - 0.016 * ease(d, 0.26, 0.5) + 0.04 * ease(d, 0.5, long);
+  const deep = (d: number) => 0.03 + 0.022 * ease(d, 0, 0.12) + 0.024 * ease(d, 0.2, long);
+  // Folds: a few, no two alike, running down and slowly wandering.
+  const fold = (a: number, d: number) => 0.55 * Math.sin(a * 3 + seed + d * 1.1) + 0.45 * Math.sin(a * 7 + seed * 2.7 - d * 1.7) + 0.28 * Math.sin(a * 12 + seed * 4.1 + d * 2.3);
+  tube(k, 34, 72, s, colour, (v, a) => {
+    const d = v * long, c = Math.cos(a), q = Math.sin(a), f = fold(a, d), amp = 0.006 + 0.026 * ease(d, 0.1, long), front = q > 0;
+    const w = wide(d), px = c * (w + f * amp * 0.7);
+    // The front laps over: a step in the cloth a little to one side, and a shadow in it.
+    const lap = front ? 0.009 * ease(px, -0.034, -0.028) : 0, seam = front && d > 0.16 ? Math.exp(-(((px + 0.034) / 0.006) ** 2)) : 0;
+    const pz = Math.max(0.004, 0.012 + deep(d) + q * deep(d) + (front ? f * amp : 0) + lap);
+    const hem = 0.018 * Math.sin(a * 2 + seed) + 0.008 * f;
+    return [x + px, y - d - hem * ease(d, long * 0.6, long), s * (z0 + pz), (0.8 + 0.2 * THREE.MathUtils.clamp(0.55 + f * 0.6, 0, 1)) * (front ? 1 : 0.6) * (1 - 0.5 * seam) * (v > 0.975 ? 0.8 : 1)];
+  });
+  // The collar, turned down round the neck and longer in front.
+  tube(k, 6, 40, s, colour, (v, a) => {
+    const c = Math.cos(a), q = Math.sin(a), point = q > 0 ? Math.abs(c) ** 0.7 * 0.055 * Math.min(1, q * 2) : 0, d = 0.012 + v * (0.055 + point), w = wide(d) + 0.006 + 0.012 * v;
+    return [x + c * w, y - d + 0.012, s * (z0 + 0.012 + deep(d) + q * (deep(d) + 0.008 + 0.006 * v)), (v > 0.9 ? 0.7 : 0.94)];
+  });
+  for (const d of [0.27, 0.4, 0.53]) if (d < long - 0.18) {
+    const z = 0.012 + 2 * deep(d) + 0.02;
+    k.add(M.small, new THREE.CylinderGeometry(0.0105, 0.0105, 0.006, 14).rotateX(Math.PI / 2).translate(x - 0.008, y - d, s * (z0 + z)), '#2c241d');
+  }
+  // The sleeves: empty, so flat, a little bent and creased at the elbow; one hangs further forward than the other.
+  for (const q of [-1, 1]) {
+    const len = Math.min(0.58, long * 0.68), lean = q > 0 ? 0.016 : 0.004;
+    tube(k, 22, 24, s, colour, (v, a) => {
+      const c = Math.cos(a), o = Math.sin(a), top = ease(v, 0, 0.14), crease = Math.sin(v * 34 + seed + c * 1.6) * 0.0045 * Math.exp(-(((v - 0.52) / 0.2) ** 2)) + 0.004 * Math.sin(a * 3 + v * 5 + seed);
+      const r = (0.014 + 0.044 * top - 0.014 * v) * (v > 0.97 ? 0.94 : 1) + crease;
+      const cx = x + q * (0.105 + 0.063 * ease(v, 0, 0.26) + 0.012 * Math.sin(v * 2.6)), cz = z0 + 0.062 + lean + 0.026 * ease(v, 0.35, 1);
+      return [cx + c * r, y - 0.115 - v * len - (1 - Math.abs(c)) * 0.004, s * Math.max(z0 + 0.004, cz + o * r * 0.62), (0.84 + 0.16 * THREE.MathUtils.clamp(0.5 + crease * 90, 0, 1)) * (o < -0.2 ? 0.65 : 1) * (v > 0.96 ? 0.72 : 1)];
+    });
+  }
 }
 
 function draw(k: Kit, i: Item, t: number, seed: number, all: readonly Item[]) {

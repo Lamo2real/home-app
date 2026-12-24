@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { exposure, photoSky, seenLamp, skyStep, whiteBalance, type SkyIn } from '../src/lib/photo-sky';
+import { dimness, exposure, photoSky, seenLamp, skyStep, whiteBalance, type SkyIn } from '../src/lib/photo-sky';
 
 /** The sky in a photograph (docs/LOOK.md "Photographs"). */
 const at = (altitude: number, direct = 1, way = 200): SkyIn => {
@@ -69,6 +69,16 @@ describe('how much the picture is lifted', () => {
     expect(shown(0.005)).toBeCloseTo(0.07);
     expect(shown(0.005)).toBeGreaterThan(3 * shown(0.005, 0));
     expect(shown(0.005)).toBeLessThan(0.5 * shown(0.3));
+  });
+  it('a scene with its lamps low has a darker, warmer picture; a bright one and the day are as before', () => {
+    expect(dimness(0)).toBe(0);
+    expect(dimness(0.8)).toBe(0);
+    expect(dimness(0.04)).toBe(1);
+    expect(dimness(0.2)).toBeGreaterThan(dimness(0.3));
+    expect(exposure(0.3, 0, 1, 1)).toBeLessThan(0.5 * exposure(0.3, 0, 1, 0));
+    const low = whiteBalance(0, 1), full = whiteBalance(0);
+    expect(low[0] / low[2]).toBeGreaterThan(full[0] / full[2]);
+    expect(whiteBalance(1, 1)).toEqual(whiteBalance(1));
   });
   it('white is lamplight after dark and daylight by day', () => {
     expect(whiteBalance(1)).toEqual([1, 1, expect.closeTo(1.02)]);

@@ -11,6 +11,7 @@ import { KELVIN_MAX, KELVIN_MIN, kelvinToRgb, rgbToHex } from '../lib/color';
 import {
   captureDraft, cleanTarget, draftHasTargets, sceneFromDraft, type DraftTarget, type ModeDraft, type RoomDraft, type RoomUse,
 } from '../lib/modes';
+import { warmthWord } from './look/words';
 import { useGlow } from './parts/lamp';
 import { IntField } from './plan/fields';
 import { dialogKey, dialogOpener, nextFocus } from './settings/ConfirmDialog';
@@ -207,7 +208,7 @@ function TargetFields({ label, value, onChange, light }: { label: string; value:
           <div className="mode-field">
             <input
               className="slider" data-all type="range" min={KELVIN_MIN} max={KELVIN_MAX} step={50} value={value.kelvin} disabled={noWarmth}
-              aria-label={`${label}: warmth`} aria-valuetext={`${value.kelvin} Kelvin`}
+              aria-label={`${label}: warmth`} aria-valuetext={`${warmthWord(value.kelvin)} white, ${value.kelvin} Kelvin`}
               style={{ ['--all' as string]: WARMTH_TRACK }}
               onChange={(e) => set({ kelvin: Number(e.target.value), xy: undefined })}
             />
@@ -215,7 +216,7 @@ function TargetFields({ label, value, onChange, light }: { label: string; value:
               onCommit={(k) => set({ kelvin: k, xy: undefined })} />
           </div>
           <p className="mode-hint">
-            {value.xy ? 'A colour from the Hue app. Move Warmth to make it white.' : noWarmth ? 'This lamp has one white only.' : 'Warm 2000 K · cool 6500 K'}
+            {value.xy ? 'A colour from the Hue app. Move Warmth to make it white.' : noWarmth ? 'This lamp has one white only.' : `${warmthWord(value.kelvin)} white. Left is like a candle, right is like daylight.`}
           </p>
         </>
       )}
