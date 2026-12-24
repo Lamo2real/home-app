@@ -142,6 +142,11 @@ export function demoStreet(): StreetSpec {
       for (const o of [1, -1] as const) if (w.lanes || c.lanes) things.push({ at: bend(at(v + s * 2, o * (w.width / 2 + 0.6))), angle: turned(v, 0, dir + (s > 0 ? 0 : 180)), kind: w.lanes && c.lanes ? 'signal' : 'sign' });
     }
   });
+  // One post on the home block's corners as well, where the crossings are: people cross in the light. Not on the corner that shows under an open lamp panel.
+  for (const [x, y] of [[-1, -1], [1, -1], [1, 1]] as const) {
+    const at: P2 = [x < 0 ? -25 + 1.6 : 15 - 1.6, y < 0 ? -7 + 1.6 : 25 - 1.6];
+    if (lamps.every((l) => Math.hypot(l.at[0] - at[0], l.at[1] - at[1]) > 6) && trees.every((t) => t.kind === 'bush' || Math.hypot(t.at[0] - at[0], t.at[1] - at[1]) > t.crown + 1.3)) lamps.push({ at, height: 5.6, kind: 'post', angle: (Math.atan2(x, y) * 180) / Math.PI });
+  }
   for (const l of lamps) if (l.kind === 'post' && l.height < 7) for (let i = cars.length; i--;) if (Math.hypot(cars[i]!.at[0] - l.at[0], cars[i]!.at[1] - l.at[1]) < 3) cars.splice(i, 1);
   // ---------- people, cafés and benches on the pavements round the home; everybody stands still, and nobody right under the home, where the eye is on its rooms, nor on the corner that shows under an open lamp panel
   const roomy = (p: P2, m: number) => things.every((t) => Math.hypot(t.at[0] - p[0], t.at[1] - p[1]) > (t.kind === 'cafe' ? m + 1.2 : m)) && lamps.every((l) => Math.hypot(l.at[0] - p[0], l.at[1] - p[1]) > m) && trees.every((t) => t.kind === 'bush' || Math.hypot(t.at[0] - p[0], t.at[1] - p[1]) > m) && cars.every((c) => Math.hypot(c.at[0] - p[0], c.at[1] - p[1]) > m + 1.4);

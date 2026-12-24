@@ -23,6 +23,27 @@ export function chooseFar(all: readonly FarBlock[], room: number): { block: FarB
   return out;
 }
 
+// Without a graphics card none of these three is drawn (light/no-card.ts).
+const ROW = /* glsl */ `
+    // A long block is a row of houses: every 15.5 m another one begins, with a colour of its own.
+    float own = floor(vAt.x / 15.5) + abs(vAt.z), edge = abs(fract(vAt.x / 15.5 + 0.5) - 0.5) * 15.5, px = max(fwidth(vAt.x), 1e-3);
+    vec3 tint = (0.78 + 0.42 * stHash(vec2(own, 3.0))) * mix(vec3(0.95, 1.0, 1.05), vec3(1.1, 0.97, 0.84), stHash(vec2(own, 8.0)));
+`, FRONT = /* glsl */ `
+      float shop = 1.0 - smoothstep(3.3 - px, 3.3 + px, vAt.y), wide = step(0.19, f.x) * (1.0 - step(0.79, f.x)) * step(0.17, f.y) * (1.0 - step(0.87, f.y)) * (1.0 - max(far.x, far.y));
+      c *= tint * (1.0 - 0.2 * shop) * (1.0 - 0.4 * (1.0 - smoothstep(0.08, 0.08 + px, edge)) / (1.0 + px));
+      c = mix(c, c * 0.8 + 0.12, 0.6 * wide * (1.0 - win));
+`, SLOPE = /* glsl */ `
+    } else if (vAt.z < -1.5) {
+      // The slope of a roof: a row of dormers with pale cheeks, or skylights, or neither; the further off the softer, down to their mean colour.
+      float q = vAt.x / 3.1, f = fract(q), w = max(fwidth(q), 1e-4), h = max(fwidth(vAt.y), 1e-3), far = smoothstep(0.35, 1.0, w), kind = stHash(vec2(own, 21.0)), n = stHash(vec2(floor(q), vAt.z));
+      float body = mix(smoothstep(0.24 - w, 0.24 + w, f) * (1.0 - smoothstep(0.76 - w, 0.76 + w, f)), 0.52, far) * smoothstep(0.5 - h, 0.5 + h, vAt.y) * (1.0 - smoothstep(2.4 - h, 2.4 + h, vAt.y)) * step(0.4, kind);
+      float pane = mix(smoothstep(0.35 - w, 0.35 + w, f) * (1.0 - smoothstep(0.65 - w, 0.65 + w, f)), 0.3, far) * smoothstep(0.8 - h, 0.8 + h, vAt.y) * (1.0 - smoothstep(2.0 - h, 2.0 + h, vAt.y)) * (kind > 0.4 ? 1.0 : step(kind, 0.25) * step(0.5, n));
+      c *= tint * (0.88 + 0.24 * stNoise(vec2(vAt.x * 0.7, vAt.y * 2.0))) * (1.0 - 0.45 * (1.0 - smoothstep(0.12, 0.12 + px, edge)) / (1.0 + px));
+      c = mix(c, vec3(0.36, 0.34, 0.31), 0.75 * body); c = mix(c, vec3(0.06, 0.07, 0.085) + 0.25 * stHaze, 0.86 * pane);
+      c = mix(c, vec3(0.8, 0.83, 0.88), stSnow * 0.9 * (1.0 - pane) * smoothstep(0.4, 0.8, vStN.y));
+      stGlow = pane * step(0.72, n) * stNight * vec3(1.0, 0.66, 0.34) * 0.42 * stGlowK;
+`;
+
 export function buildFar(spec: StreetSpec, light: StreetLight, room: number): { mesh: THREE.Mesh | null; triangles: number; dispose: () => void } {
   const S = new Solid({ tone: 3, at: 3 });
   for (const { block: b, shaped } of chooseFar(spec.far, room)) {
@@ -50,34 +71,20 @@ export function buildFar(spec: StreetSpec, light: StreetLight, room: number): { 
     for (const t of f.faces) S.tri(at[t[0]!]!, at[t[1]!]!, at[t[2]!]!);
   }
   if (!S.triangles) return { mesh: null, triangles: 0, dispose: () => {} };
-  const m = outside(new THREE.MeshStandardMaterial({ roughness: 0.9, side: THREE.DoubleSide }), light, {
-    key: 'far', rise: 'max(at.y, 6.0)', off: 1.5,
+  const rich = !drawsPlain(), m = outside(new THREE.MeshStandardMaterial({ roughness: 0.9, side: THREE.DoubleSide }), light, {
+    key: rich ? 'far' : 'far-plain', rise: 'max(at.y, 6.0)', off: 1.5,
     vertexHead: 'attribute vec3 tone; attribute vec3 at; varying vec3 vTone; varying vec3 vAt;', vertex: 'vTone = tone; vAt = at;', fragmentHead: 'varying vec3 vTone; varying vec3 vAt; vec3 stGlow;',
     color: /* glsl */ `
   { vec3 c = vTone; stGlow = vec3(0.0);
-    // A long block is a row of houses: every 15.5 m another one begins, with a colour of its own.
-    float own = floor(vAt.x / 15.5) + abs(vAt.z), edge = abs(fract(vAt.x / 15.5 + 0.5) - 0.5) * 15.5, px = max(fwidth(vAt.x), 1e-3);
-    vec3 tint = (0.78 + 0.42 * stHash(vec2(own, 3.0))) * mix(vec3(0.95, 1.0, 1.05), vec3(1.1, 0.97, 0.84), stHash(vec2(own, 8.0)));
-    if (vAt.z >= 0.0) {
+${rich ? ROW : ''}    if (vAt.z >= 0.0) {
       vec2 q = vec2(vAt.x / 3.1, vAt.y / 3.1), f = fract(q), w = max(fwidth(q), vec2(1e-4)); vec2 id = floor(q) + vAt.z;
       vec2 far = smoothstep(vec2(0.35), vec2(1.0), w);
       float win = mix(smoothstep(0.26 - w.x, 0.26 + w.x, f.x) * (1.0 - smoothstep(0.72 - w.x, 0.72 + w.x, f.x)), 0.46, far.x) * mix(smoothstep(0.26 - w.y, 0.26 + w.y, f.y) * (1.0 - smoothstep(0.8 - w.y, 0.8 + w.y, f.y)), 0.54, far.y);
       float n = stHash(id), pick = mix(step(0.7, n), 0.3, max(far.x, far.y));
-      float shop = 1.0 - smoothstep(3.3 - px, 3.3 + px, vAt.y), wide = step(0.19, f.x) * (1.0 - step(0.79, f.x)) * step(0.17, f.y) * (1.0 - step(0.87, f.y)) * (1.0 - max(far.x, far.y));
-      c *= tint * (1.0 - 0.2 * shop) * (1.0 - 0.4 * (1.0 - smoothstep(0.08, 0.08 + px, edge)) / (1.0 + px));
-      c = mix(c, c * 0.8 + 0.12, 0.6 * wide * (1.0 - win));
+      ${rich ? FRONT : 'c *= 0.94 + 0.12 * stHash(floor(q / 6.0) + vAt.z);'}
       c = mix(c, vec3(0.075, 0.085, 0.1) + 0.25 * stHaze, win * 0.86);
       stGlow = win * pick * stNight * mix(vec3(1.0, 0.6, 0.28), vec3(1.0, 0.8, 0.55), stHash(id + 3.0)) * 0.42 * stGlowK;
-    } else if (vAt.z < -1.5) {
-      // The slope of a roof: a row of dormers with pale cheeks, or skylights, or neither; the further off the softer, down to their mean colour.
-      float q = vAt.x / 3.1, f = fract(q), w = max(fwidth(q), 1e-4), h = max(fwidth(vAt.y), 1e-3), far = smoothstep(0.35, 1.0, w), kind = stHash(vec2(own, 21.0)), n = stHash(vec2(floor(q), vAt.z));
-      float body = mix(smoothstep(0.24 - w, 0.24 + w, f) * (1.0 - smoothstep(0.76 - w, 0.76 + w, f)), 0.52, far) * smoothstep(0.5 - h, 0.5 + h, vAt.y) * (1.0 - smoothstep(2.4 - h, 2.4 + h, vAt.y)) * step(0.4, kind);
-      float pane = mix(smoothstep(0.35 - w, 0.35 + w, f) * (1.0 - smoothstep(0.65 - w, 0.65 + w, f)), 0.3, far) * smoothstep(0.8 - h, 0.8 + h, vAt.y) * (1.0 - smoothstep(2.0 - h, 2.0 + h, vAt.y)) * (kind > 0.4 ? 1.0 : step(kind, 0.25) * step(0.5, n));
-      c *= tint * (0.88 + 0.24 * stNoise(vec2(vAt.x * 0.7, vAt.y * 2.0))) * (1.0 - 0.45 * (1.0 - smoothstep(0.12, 0.12 + px, edge)) / (1.0 + px));
-      c = mix(c, vec3(0.36, 0.34, 0.31), 0.75 * body); c = mix(c, vec3(0.06, 0.07, 0.085) + 0.25 * stHaze, 0.86 * pane);
-      c = mix(c, vec3(0.8, 0.83, 0.88), stSnow * 0.9 * (1.0 - pane) * smoothstep(0.4, 0.8, vStN.y));
-      stGlow = pane * step(0.72, n) * stNight * vec3(1.0, 0.66, 0.34) * 0.42 * stGlowK;
-    } else { c *= 0.85 + 0.3 * stNoise(vStP.xz * 0.2); c = mix(c, vec3(0.8, 0.83, 0.88), stSnow * 0.9 * smoothstep(0.4, 0.8, vStN.y)); }
+${rich ? SLOPE : ''}    } else { c *= 0.85 + 0.3 * stNoise(vStP.xz * 0.2); c = mix(c, vec3(0.8, 0.83, 0.88), stSnow * 0.9 * smoothstep(0.4, 0.8, vStN.y)); }
     diffuseColor.rgb = c; }`,
     glow: 'totalEmissiveRadiance += stGlow;', light: 'stOpen *= vAt.z < 0.0 ? 1.0 : mix(0.55, 1.0, clamp(vAt.y / 20.0, 0.0, 1.0));',
   });
