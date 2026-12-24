@@ -249,6 +249,8 @@ export type House = {
   readonly photos: Studio;
   on<K extends keyof EngineEvents>(event: K, fn: Handler<K>): () => void;
   readonly frames: number;
+  /** Nothing moves: the picture that stands is only getting finer. */
+  readonly refining: boolean;
   /** Tests: a frame is booked (something is still moving). */
   readonly drawing: boolean;
   /** Tests: the still view (none without a graphics card), how many pictures it has, how far a slow device stepped down (0: not), and the tour's old look. */
@@ -3605,6 +3607,7 @@ export async function createHouse(
       return () => set.delete(fn);
     },
     get frames() { return frames; },
+    get refining() { return !!light.still?.running && !asked; },
     get drawing() { return raf !== 0 || !!tourRun?.warming || !!hold || roomsLoading() || street.stats.making || prewarming; },
     get light() {
       const { still, pace } = light;

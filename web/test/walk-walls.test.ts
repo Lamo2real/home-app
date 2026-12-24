@@ -237,6 +237,18 @@ describe('what opens', () => {
     }
     expect(stand(home, [2.75, 2.1], DOWN + 0.25).rig.side).toBeLessThan(0);
   });
+  it('in a small room the lens is wider, and tipped down less than it would be; a room that runs on into the next is not small', () => {
+    const w = openWorld(home), bath = stand(home, [2.75, 2.1], DOWN + 0.25).rig, living = stand(home, [-0.3, -1.7], 1.15).rig;
+    expect(w.snug!([2.75, 2.1])).toBe(1);
+    expect([[4.1, -2], [-0.3, -1.7], [2.8, 0.1]].map((p) => w.snug!(p as Point))).toEqual([0, 0, 0]);
+    expect(bath.lens).toBeGreaterThan(living.lens + 8);
+    expect(bath.dip).toBeLessThan(tip(THIRD.pitch, bath.arm) - 0.03);
+  });
+  it('well inside your own room the camera goes further beside you, on a wide screen only; not where it would stand by a wall', () => {
+    expect(stand(home, [-0.3, -1.7], 1.15).rig.side).toBeCloseTo(THIRD.third[1] + THIRD.aside[1], 2);
+    expect(Math.abs(stand(home, [-0.3, -1.7], 1.15, { aspect: PHONE }).rig.side)).toBeLessThan(THIRD.third[0] + 0.01);
+    expect(Math.abs(stand(home, [-0.1, 1.5], DOWN).rig.side)).toBeLessThan(THIRD.third[1] + 0.01);
+  });
   it('a lamp beside the way to you, nearer to the camera than you, goes; one further off than you stays', () => {
     expect(thingsOpen(stand(home, [-0.1, 0.75], DOWN, { pitch: -0.08 }))).toContain('f-living-reading');
     expect(thingsOpen(stand(home, [-0.3, -1.7], 1.15, { pitch: -0.1 }))).not.toContain('living-plant');

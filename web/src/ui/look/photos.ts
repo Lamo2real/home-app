@@ -51,7 +51,7 @@ export function startPhotos(store: Store, house: House, quality: Quality): () =>
   const shows = new Map<string, string>();
   /** The room in the picture each card shows. */
   const roomIn = new Map<string, string>();
-  let session: { id: string; out: boolean; layout: unknown; s: PhotoSession } | null = null, keep: ReturnType<typeof setTimeout> | undefined;
+  let session: { id: string; out: boolean; tiny: boolean; layout: unknown; s: PhotoSession } | null = null, keep: ReturnType<typeof setTimeout> | undefined;
   let stopped = false, running = false, again = false, soon: ReturnType<typeof setTimeout> | undefined;
   /** Something changed since the drawing under way was asked for: it may not be wanted any more. */
   let doubt = false;
@@ -94,7 +94,8 @@ export function startPhotos(store: Store, house: House, quality: Quality): () =>
 
   const quiet = () => {
     const now = performance.now();
-    if (house.frames !== frames) { frames = house.frames; lastFrame = now; }
+    // Standing in a room, the picture only gets finer: the small ones of the shelf are made in between, not after it.
+    if (house.frames !== frames) { frames = house.frames; if (!(house.walking && house.refining)) lastFrame = now; }
     return !held && document.visibilityState === 'visible' && now - lastTouch > REST_MS && now - lastFrame > REST_MS;
   };
   const wait = (ms: number) => new Promise<void>((ok) => setTimeout(ok, ms));
@@ -104,7 +105,9 @@ export function startPhotos(store: Store, house: House, quality: Quality): () =>
 
   /** Runs the drawings a few at a time. False when it had to stop; 'stale' when nobody wants the picture any more. */
   async function work(s: PhotoSession, key: string, it: Generator<void | Promise<unknown>, void>): Promise<boolean | 'stale'> {
-    let most = 2;
+    // Tiny ones cost next to nothing each.
+    const tiny = s === session?.s && session.tiny, least = tiny ? 6 : 1;
+    let most = Math.max(2, least);
     for (;;) {
       if (!(await calm()) || s.over) return false;
       // You went to another room meanwhile: that one's pictures come first.
@@ -118,9 +121,9 @@ export function startPhotos(store: Store, house: House, quality: Quality): () =>
       await studio!.settled();
       const each = (performance.now() - t0) / n;
       // The graphics chip sets the pace: about one step's worth of drawings at a time.
-      most = Math.max(1, Math.min(24, Math.round(most * 0.5 + (STEP_MS / Math.max(0.2, each)) * 0.5)));
+      most = Math.max(least, Math.min(24, Math.round(most * 0.5 + (STEP_MS / Math.max(0.2, each)) * 0.5)));
       if (done) return true;
-      slow = each > TOO_SLOW_MS ? slow + 1 : 0;
+      slow = each > TOO_SLOW_MS && !house.refining ? slow + 1 : 0;
       if (slow > 12 && !quick) {
         if (++busy > BUSY_TRIES) { stopped = true; return false; }
         slow = 0; most = 1;
@@ -136,7 +139,7 @@ export function startPhotos(store: Store, house: House, quality: Quality): () =>
     if (!view) return true;
     const id = sessionId(spec), tiny = spec.size === slim, out = street() && !tiny, [w, h] = spec.size;
     doubt = false;
-    if (session?.id !== id || session.out !== out || session.s.over) { drop(session?.layout === layout); session = { id, out, layout, s: studio!.open({ roomId: spec.roomId, spot: view.spot, world: view.world, width: w, height: h, street: out, care: tiny ? Math.min(care, slimCare) : care }) }; }
+    if (session?.id !== id || session.out !== out || session.s.over) { drop(session?.layout === layout); session = { id, out, tiny, layout, s: studio!.open({ roomId: spec.roomId, spot: view.spot, world: view.world, width: w, height: h, street: out, care: tiny ? Math.min(care, slimCare) : care }) }; }
     const mine = session, sky = photoSky(spec.sky);
     const drawn = await work(mine.s, spec.key, mine.s.draw({ sky: sky.day > 0.02 ? 'day' : 'night', sun: sky.sun ? sky.dir : null, lamps: [...spec.lamps.keys()] }));
     // Half of its light is in: the next one begins afresh.

@@ -101,6 +101,12 @@ describe('the small map', () => {
     house.walkSpot = { ...house.walkSpot, pos: [2, 1], yaw: 0 };
     house.say('anchors', {});
     expect(el.querySelector('.walk-map-you')!.getAttribute('transform')).toBe('translate(2.000 1.000) rotate(0.0)');
+    // Small until it is pressed, and small again.
+    expect(el.querySelector('.walk-map-box')!.getAttribute('data-big')).toBe('false');
+    await click(button('Make the map bigger'));
+    expect(el.querySelector('.walk-map-box')!.getAttribute('data-big')).toBe('true');
+    await click(button('Make the map small'));
+    expect(el.querySelector('.walk-map-box')!.getAttribute('data-big')).toBe('false');
     await press('KeyM');
     expect(map()).toBeNull();
     expect(localStorage.getItem('lumen.walkMap')).toBe('off');

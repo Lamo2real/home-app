@@ -39,7 +39,8 @@ export function setMaking(on: boolean): void { if (making === on) return; making
 export const preferPhoto = (name: string | null): void => { favourite = name; };
 export const preferred = (): string | null => favourite;
 /** Whether some of these are still on their way: until none is, all of them wait, and then come in together. */
-export const usePhotosComing = (names: readonly string[]): boolean => useSyncExternalStore(subscribe, () => making && names.some((n) => !urls.has(n) && !never.has(n)), () => false);
+export const photosComing = (names: readonly string[]): boolean => making && names.some((n) => !urls.has(n) && !never.has(n));
+export const usePhotosComing = (names: readonly string[]): boolean => useSyncExternalStore(subscribe, () => photosComing(names), () => false);
 
 /** Asks for a photograph for as long as it is on the screen. Returns how to stop asking. */
 export function askPhoto(name: string): () => void {
