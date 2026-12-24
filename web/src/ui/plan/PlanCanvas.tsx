@@ -1071,6 +1071,7 @@ export function PlanCanvas(p: Props) {
   });
 
   // ----- the bar next to what is picked, and the menu behind More or a right-click -----
+  const phone = typeof matchMedia === 'function' && matchMedia('(max-width: 767px)').matches;
   const [barSize, setBarSize] = useState({ w: 0, h: 0 });
   const onBarSize = useCallback((n: { w: number; h: number }) => setBarSize((o) => (o.w === n.w && o.h === n.h ? o : n)), []);
   const [menu, setMenu] = useState<{ kind: 'more' | 'lineup' | 'context'; at: { x: number; y: number } } | null>(null);
@@ -1087,7 +1088,8 @@ export function PlanCanvas(p: Props) {
     const pad = manyPicked ? 16 : sel?.type === 'room' || sel?.type === 'wall' ? 44 : sel?.type === 'furniture' ? 34 : 16;
     return { l: Math.min(A[0], B[0]) - pad, t: Math.min(A[1], B[1]) - pad, r: Math.max(A[0], B[0]) + pad, b: Math.max(A[1], B[1]) + pad };
   }, [manyPicked, group, sel, layout, view]);
-  const barList = p.onAction && tool === 'select' && !draft && !editing && !busy && !pickBox
+  // Not while picking many on a phone: the bar would lie on the next thing to tap, and the sheet has the same buttons.
+  const barList = p.onAction && tool === 'select' && !draft && !editing && !busy && !pickBox && !(phone && p.many)
     ? barActions(layout, manyPicked ? null : sel, manyPicked ? group : []) : [];
   const placed = barList.length && pickedBox && barSize.w ? placeBar(pickedBox, size, barSize, cover) : null;
   // Hidden, not squeezed, when nothing near the selection is free (a phone with its sheet open has its own buttons).
@@ -1137,7 +1139,6 @@ export function PlanCanvas(p: Props) {
   // Phones show a room's area only in the panel (app.css hides it there too). The lengths of the walls
   // inside the home show only for the selected wall or the one under the mouse, as a thin dimension
   // line, so the picture is not covered in numbers; the outer lengths of the home always show.
-  const phone = typeof matchMedia === 'function' && matchMedia('(max-width: 767px)').matches;
   // Wall lengths, on the outside of the home where possible. Worked out first: room names keep clear of them.
   // Screen boxes of the standing furniture: names and lengths keep off them where they can.
   const furnBoxes = furnitureBoxes(layout.furniture, view, furnitureSize);
