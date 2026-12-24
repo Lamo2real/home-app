@@ -32,7 +32,7 @@ export type RoomLamp = { source: THREE.Vector3; light: THREE.PointLight | THREE.
 const HIGH = 2.6;
 
 /** Standing in a room its windows are what lights it: how much of what a wall outside gets they give, most by day. */
-const WINDOW_KEY = { night: 1.08, day: 3.6 } as const;
+const WINDOW_KEY = { night: 1.08, day: 6 } as const;
 export const windowKey = (day: number) => WINDOW_KEY.night + (WINDOW_KEY.day - WINDOW_KEY.night) * day;
 
 /** The colour of that light. At night the eye is set for warm lamps (`wb`): most of that is taken out again, or moonlight on a desk is a bright blue spot. */
@@ -73,6 +73,27 @@ export function roomShapes(layout: HomeLayout): Rooms {
   }
   setPlanMap(home.map.box, home.map.data);
   return { list, at, home };
+}
+
+/** A sun that comes into a room: how far to the side of the window's own way, and how high, radians. Its patch lies long and slanting on the floor. */
+const SUN_IN = { aside: 0.66, up: 0.75, enough: 0.6 } as const;
+/**
+ * Turns a fixed mood's sun so that it shines into this room by its windows (Live's never moves: it is the real one). It keeps
+ * its place when enough comes in already, and goes no further round than it must. `to`: toward the sun, changed in place.
+ */
+export function sunInto(room: Pick<RoomShape, 'windows'>, to: THREE.Vector3) {
+  const comes = (x: number, z: number) => room.windows.reduce((s, w) => s + w.w * w.h * Math.max(0, -(w.normal.x * x + w.normal.z * z)), 0);
+  const flat = Math.hypot(to.x, to.z) || 1, x0 = to.x / flat, z0 = to.z / flat;
+  let best = comes(x0, z0) / SUN_IN.enough, x = x0, z = z0;
+  for (const w of room.windows) for (const side of [1, -1]) {
+    const c = Math.cos(SUN_IN.aside), s = side * Math.sin(SUN_IN.aside), a = -w.normal.x * c + w.normal.z * s, b = -w.normal.z * c - w.normal.x * s;
+    // Of two that light the room as well, the one nearer to where it stood.
+    const in_ = comes(a, b) * (1 + 0.1 * (a * x0 + b * z0));
+    if (in_ > best + 1e-6) { best = in_; x = a; z = b; }
+  }
+  if (x === x0 && z === z0) return;
+  const up = Math.min(Math.asin(THREE.MathUtils.clamp(to.y, 0, 1)), SUN_IN.up);
+  to.set(x * Math.cos(up), Math.sin(up), z * Math.cos(up));
 }
 
 /** How much of the light the room's surfaces send back, over what they keep: grey walls 1, white ones 1.5. */

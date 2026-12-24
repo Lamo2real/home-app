@@ -21,7 +21,7 @@ import { clearGlass, glassThings, reflect, reflectYou, type Thing } from './glas
 import { adaptTo, balance, EXPOSURE, lampLight, liveMood, lum, whiteOf, moodStep, MOODS, PRESET_SUN, type Mood, type Rgb } from './moods';
 import { drawPlain, noCard } from './no-card';
 import { Pace, PACE, type PaceLevel } from './pace';
-import { LEAN, lightRooms, NO_ROOMS, roomShapes, windowKey, windowLight, type Rooms, type RoomsLight } from './rooms';
+import { LEAN, lightRooms, NO_ROOMS, roomShapes, sunInto, windowKey, windowLight, type Rooms, type RoomsLight } from './rooms';
 import { installLight, installPlain } from './shaders';
 import { joinEngine, lt, MAX_ROOMS, MAX_WINDOWS, put, sky as state, skyChanged } from './shared';
 import { SkyView } from './sky';
@@ -81,10 +81,12 @@ const EYE = 9;
  * way through the home into a hall with no window. And the colour of that light at night.
  */
 const LEAST = { night: 0.28, day: 1.4 } as const;
+/** By day, standing in a room with windows, so much of the light that comes round stays: the windows themselves are the light, strong near them and less across the room. White tiles pass it on from wall to wall: a bathroom is not grey. */
+const ROUND_DAY = 0.5, ROUND_TILED = 1.9;
 /** A room with a window needs less of that by day: the window lights it. White tiles need more. */
-const WINDOWED = 0.3, WHITE_TILES = 1.35;
+const WINDOWED = 0.12, WHITE_TILES = 1.35;
 /** How bright the sun's patch on a floor may be in the picture, as its light times the exposure. */
-const PATCH_MOST = 9.5;
+const PATCH_MOST = 30;
 const MOONLIT: Readonly<Rgb> = [0.9, 1, 1.13];
 /** By day the eye takes a room lit by a blue sky for white, this much of the way (a sunset stays warm); and white walls are seen as white, not grey: so much wider it opens. */
 const DAY_WHITE = 0.7, DAY_WIDE = 0.2;
@@ -256,6 +258,8 @@ export class HomeLight {
       if (!this.software) {
         const [turn, up] = PRESET_SUN[mode.time], a = this.azimuth() + (turn * Math.PI) / 180, e = (up * Math.PI) / 180;
         this.toSun.set(Math.sin(a) * Math.cos(e), Math.sin(e), Math.cos(a) * Math.cos(e));
+        const room = this.sunFor ? this.rooms.list.find((r) => r.ids.includes(this.sunFor!)) : undefined;
+        if (room && this.mood.sunE > 0.05) sunInto(room, this.toSun);
       }
     }
     if (this.aside) return;
@@ -272,6 +276,19 @@ export class HomeLight {
     this.lightSky();
     this.surfaces.light(m.street, m.lit, this.software ? 1 : m.out.exposure * EXPOSURE);
   }
+
+  /** Walked in, or out again: a fixed mood's sun comes in at the windows of the room you walked into, and stays there for the whole walk. */
+  private sunWalk(room: string | null | undefined) {
+    const next = room === undefined ? null : (this.sunFor ?? room);
+    if (next === this.sunFor) return;
+    this.sunFor = next;
+    if (this.software || this.mode.kind !== 'preset') return;
+    const was = this.toSun.clone(), eye = this.eye;
+    this.resky();
+    this.eye = eye;
+    if (was.distanceTo(this.toSun) > 1e-4) this.h.refit();
+  }
+  private sunFor: string | null = null;
 
   /** The way the building faces you: from its middle to the home's. */
   private azimuth() {
@@ -451,6 +468,7 @@ export class HomeLight {
     const target = room !== undefined ? 1 : 0;
     this.shut += (target - this.shut) * slide;
     if (Math.abs(this.shut - target) < 0.004) this.shut = target;
+    if (this.shut > 0.5 === (room !== undefined)) this.sunWalk(room);
     const k = this.shut, mix = (a: number, b: number) => a * Math.pow(b / a, k);
     const lamp = mix(m.home.lamp, m.walk.lamp);
     // A coloured lamp's light goes along with the balance, so its colour in the picture stays its own.
@@ -523,10 +541,11 @@ export class HomeLight {
     const a = lt.ltRoomAmb.value, from = lt.ltRoomFrom.value;
     this.light!.round.slice(0, MAX_ROOMS).forEach((c, i) => {
       const r = this.rooms?.list[i], base = least * (r?.tiled ? WHITE_TILES : r?.windows.length ? 1 + (WINDOWED - 1) * day : 1);
-      const l = lum(c), more = Math.hypot(l, base) - l;
+      const own = r?.windows.length ? 1 + ((r.tiled ? ROUND_TILED : ROUND_DAY) - 1) * day * this.shut : 1, warm = [1 - 0.05 * day, 1, 1 + 0.09 * day];
+      const l = own * lum(c), more = Math.hypot(l, base) - l;
       // What is added comes from everywhere: only the room's own light has a side.
       if (from[i * 4 + 3]! > 0) from[i * 4 + 3] = (LEAN * l) / Math.max(1e-6, l + more);
-      for (let q = 0; q < 3; q++) a[i * 4 + q] = c[q]! + (more * (MOONLIT[q]! + (1 - MOONLIT[q]!) * day)) / Math.max(0.05, this.eye![q]!);
+      for (let q = 0; q < 3; q++) a[i * 4 + q] = own * c[q]! * warm[q]! + (more * (MOONLIT[q]! + (1 - MOONLIT[q]!) * day)) / Math.max(0.05, this.eye![q]!);
     });
   }
 

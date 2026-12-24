@@ -85,6 +85,9 @@ vec3 ltRoomLight() {
 }
 // What faces up gets a little less of what comes round; a ceiling more, most by day: the light from the windows lands on the floor first.
 float ltTurned() { return 0.92 - 0.18 * ltWn.y + 0.2 * ltHaze.w * max(0.0, -ltWn.y); }
+// How a window shines, by how far to its side a spot is (the cosine) and how far under it (1: straight down): evenly from all of its
+// pane, and more of it down to the floor, from the sky, than up to the ceiling, from the ground.
+float ltPane(float c, float down) { return c * smoothstep(0.19, 0.34, c) * (0.95 + 0.6 * down); }
 // The windows' own light while the view moves: bright near the glass, less across the room. The still view does it with real shadows.
 vec3 ltWindows() {
   float s = 0.0;
@@ -95,7 +98,7 @@ vec3 ltWindows() {
     float d2 = dot(v, v) + 0.2 * w.w;
     vec3 d = v * inversesqrt(d2);
     float mine = min(1.0, float(to.z == ltWhose.y) + ltWhose.w * float(to.z == ltWhose.z));
-    s += mine * w.w * max(0.0, dot(ltWn, d)) * smoothstep(0.267, 1.0, -dot(to.xy, d.xz)) / d2;
+    s += mine * w.w * max(0.0, dot(ltWn, d)) * ltPane(-dot(to.xy, d.xz), d.y) / d2;
   }
   return ltDay.rgb * s;
 }
@@ -107,8 +110,10 @@ float ltCorner() {
   vec2 e = max(min(ltW.xz - b.xy, b.zw - ltW.xz), 0.0), n = abs(ltWn.xz);
   float side = 1.0 - abs(ltWn.y), c = 0.3 * exp(-max(ltW.y, 0.0) / 0.16) + 0.26 * exp(-max(ltHome.y - 0.05 - ltW.y, 0.0) / 0.25) + 0.3 * exp(-(n.x > n.y ? e.y : e.x) / 0.3);
   c = 1.0 - mix(0.26 * exp(-min(e.x, e.y) / 0.3), c, side);
+  // By day the windows are the light, and what comes round is what is left of it: the corners are plain to see.
+  c = mix(c, c * c, ltHaze.w * ltHome.w);
   #ifdef LT_SHEER
-    c *= 1.0 + 0.7 * ltInside.y;
+    c *= 1.0 + 1.6 * ltInside.y;
   #endif
   return c;
 }
@@ -183,7 +188,7 @@ const SHADOW = /* glsl */ `
 					float lit = step( d, 0.0 );
 					#ifdef LT_LIT
 					// What stands further off in a room sends light back itself.
-					if ( ltMode.z > 0.5 && ltIn > 0.5 ) lit = max( lit, 0.85 * smoothstep( 0.3 * ltShade.w, 1.2 * ltShade.w, d ) );
+					if ( ltMode.z > 0.5 && ltIn > 0.5 ) lit = max( lit, mix( 0.85, 0.6, ltHaze.w ) * smoothstep( 0.3 * ltShade.w, 1.2 * ltShade.w, d ) );
 					#endif
 					s += lit;
 				}
@@ -392,6 +397,16 @@ export function installLight() {
   swap(C, 'lights_fragment_begin', 'getSpotLightInfo( spotLight, geometryPosition, directLight );', `getSpotLightInfo( spotLight, geometryPosition, directLight );
 		#ifdef LT_LIT
 		directLight.color *= ltLamp;
+		// A window's light comes from all of it: right beside one of the points that stand for it there is no hot spot. It shines
+		// as a pane does (ltPane), not as a lamp's beam.
+		if ( ltLampRoom[ 0 ].y > 0.0 ) {
+			vec3 ltTo = spotLight.position - geometryPosition; float ltD = dot( ltTo, ltTo ), ltC = dot( directLight.direction, spotLight.direction );
+			directLight.color *= ltPane( ltC, dot( directLight.direction, viewMatrix[ 1 ].xyz ) ) / max( smoothstep( spotLight.coneCos, spotLight.penumbraCos, ltC ), 1e-3 ) * ltD / ( ltD + ltLampRoom[ 0 ].y );
+			#ifdef LT_SHEER
+			// A curtain hangs a hand from the glass: lit by the whole pane, never by the nearest point of it.
+			directLight.color *= ltD / ( ltD + 0.8 );
+			#endif
+		}
 		#endif`);
   // In the still view the sun stands in for a piece of the sky: in the open home that is as strong as the top lets it in;
   // standing in a room it is a piece of the room's own light, which only the furniture and you keep off. Even light has no
@@ -400,7 +415,7 @@ export function installLight() {
 		#if defined( LT_LIT ) && UNROLLED_LOOP_INDEX == 0
 		vec3 ltShine = reflectedLight.directSpecular;
 		if ( ltMode.y > 0.5 ) directLight.color = mix( directLight.color, ltMode.z > 0.5
-			? max( ltRoomLight(), vec3( 0.0 ) ) * ltTurned() * ltCorner() * mix( 1.0, ltUnder, 0.6 ) * RECIPROCAL_PI * ltMode.w : directLight.color * ltSkyIn.rgb * ( 1.0 - ltHome.w ), ltIn ) * ltFront();
+			? max( ltRoomLight(), vec3( 0.0 ) ) * ltTurned() * ltCorner() * mix( 1.0, ltUnder, mix( 0.6, 0.85, ltHaze.w ) ) * RECIPROCAL_PI * ltMode.w : directLight.color * ltSkyIn.rgb * ( 1.0 - ltHome.w ), ltIn ) * ltFront();
 		// The sun's patch in a room: never so bright that the floor or the tiles under it are gone.
 		else if ( ltIn > 0.5 ) directLight.color *= mix( 1.0, ltInside.x, ltHome.w );
 		#endif`);

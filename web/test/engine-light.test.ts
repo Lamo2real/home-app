@@ -12,7 +12,7 @@ import {
 import { drawsWithoutCard, SLOW_MS, softwareDrawn } from '../src/engine/light/no-card';
 import { PACE, Pace, smallScreen } from '../src/engine/light/pace';
 import { CELLS, NOWHERE, planHome } from '../src/engine/light/plan-map';
-import { lightRooms, windowKey, windowLight, roomShapes } from '../src/engine/light/rooms';
+import { lightRooms, windowKey, windowLight, roomShapes, sunInto } from '../src/engine/light/rooms';
 import { installLight } from '../src/engine/light/shaders';
 import { cutPlane, joinEngine, lt, put, skyChanged } from '../src/engine/light/shared';
 import { SKY_PICTURES, SKY_ROWS, SKY_TURNS } from '../src/engine/light/skies';
@@ -257,6 +257,25 @@ describe('the rooms (docs/LIVE-SUN.md "The rooms")', () => {
     // An eye set for warm lamps does not turn moonlight blue; by day the light is what it is.
     const wb = [0.8, 1, 2.2], night = windowLight([0.9, 1, 1.1], wb, 0).map((v, i) => v * wb[i]!);
     expect(night[2]! / night[0]!).toBeLessThan(1.6); expect(windowLight([0.9, 1, 1.1], wb, 1)).toEqual([0.9, 1, 1.1]);
+  });
+
+  it('a fixed mood’s sun comes in at the windows of the room you walk into, no higher than it stood; where it shines in already it stays', () => {
+    const rooms = roomShapes(layout).list.filter((r) => r.windows.length), into = (r: (typeof rooms)[number], to: THREE.Vector3) => Math.max(...r.windows.map((w) => -w.normal.dot(to)));
+    expect(rooms.length).toBeGreaterThan(2);
+    for (const r of rooms) for (let turn = 0; turn < 6; turn++) {
+      const to = new THREE.Vector3(Math.sin(turn) * 0.75, 0.66, Math.cos(turn) * 0.75).normalize(), y = to.y;
+      sunInto(r, to);
+      expect(to.length()).toBeCloseTo(1, 6);
+      expect(to.y).toBeLessThanOrEqual(y + 1e-9);
+      expect(into(r, to)).toBeGreaterThan(0.3);
+      const again = to.clone();
+      sunInto(r, again);
+      expect(again.distanceTo(to)).toBeLessThan(1e-9);
+    }
+    // No window: it stays where it was.
+    const still = new THREE.Vector3(0, 0.6, 0.8);
+    sunInto({ windows: [] }, still);
+    expect(still.toArray()).toEqual([0, 0.6, 0.8]);
   });
 
   it('between two doorways that lead to different rooms the light changes with no edge', () => {
