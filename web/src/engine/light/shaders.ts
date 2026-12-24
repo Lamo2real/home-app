@@ -243,6 +243,8 @@ const AIR = /* glsl */ `
     if (ltT < 0.998) gl_FragColor.rgb = mix(ltBehind(envMap, ltD, ltT), gl_FragColor.rgb, ltT);
   }
   #endif
+  // By day paint, brick and leaves keep the colour that so much light and the tone curve take from them. (Light in, light out: the still view adds up the same.)
+  if (ltFar > 0.5) gl_FragColor.rgb = max(vec3(0.0), mix(vec3(dot(gl_FragColor.rgb, vec3(0.2126, 0.7152, 0.0722))), gl_FragColor.rgb, 1.0 + 0.2 * ltHaze.w));
   if (ltOut.w > 0.5 && ltFar > 0.5) gl_FragColor.rgb *= ltOut.rgb;
 #elif defined( LT_OUTSIDE )
   if (ltOut.w > 0.5) gl_FragColor.rgb *= ltOut.rgb;

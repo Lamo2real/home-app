@@ -94,11 +94,11 @@ export const MOODS: Record<TimeOfDay, Mood> = {
     lit: 0.3, street: 0, haze: 0.0016, disc: 0.35,
   },
   afternoon: {
-    sky: 'day', sun: linear('#fff1de'), sunE: 3.6, skyE: 1.15, tint: [1.02, 1, 0.97], sat: 0.66,
-    out: { exposure: 1.36, wb: NONE },
+    sky: 'day', sun: linear('#ffe9cb'), sunE: 7.2, skyE: 1.15, tint: [1.02, 1, 0.97], sat: 0.66,
+    out: { exposure: 1.5, wb: NONE },
     home: { exposure: 1.7, lamp: 0.16, wb: NONE, adapt: 0, sky: 1 },
-    walk: { exposure: 11, lamp: 0.012, wb: NONE, adapt: 0, view: 1.7 },
-    lit: 0, street: 0, haze: 0.0011, disc: 0.3,
+    walk: { exposure: 9.2, lamp: 0.014, wb: NONE, adapt: 0, view: 1.35 },
+    lit: 0, street: 0, haze: 0.0009, disc: 0.3,
   },
   sunset: {
     sky: 'golden', sun: linear('#ffa468'), sunE: 1.7, skyE: 0.62, tint: [1.05, 0.95, 0.95], sat: 0.85,
@@ -161,10 +161,10 @@ const KEYS: { el: number; mood: (morning: boolean) => Mood }[] = [
   { el: -4.5, mood: () => ({ ...MOODS.blue_hour, skyE: 0.115, out: { ...MOODS.blue_hour.out, exposure: 3.4 } }) },
   { el: -1, mood: () => ({ ...MOODS.blue_hour, skyE: 0.28, out: { ...MOODS.blue_hour.out, exposure: 2.3 }, lit: 0.8, street: 0.5 }) },
   { el: 1, mood: (am) => ({ ...(am ? MOODS.sunrise : MOODS.sunset), sunE: 0.5, lit: 0.35, street: 0.1 }) },
-  { el: 5, mood: () => opened(2.42, { sky: 'winter', skyE: 0.64, sunE: 1.8, sat: 0.8 }) },
-  { el: 12, mood: () => opened(2.06, { sky: 'winter', skyE: 0.69, sunE: 2.3, sat: 0.8 }) },
-  { el: 13, mood: () => opened(2, { sky: 'low', skyE: 0.7, sunE: 2.35, sat: 0.75 }) },
-  { el: 30, mood: () => opened(1.13, { sky: 'low', skyE: 0.9, sunE: 3 }) },
+  { el: 5, mood: () => opened(2.42, { sky: 'winter', skyE: 0.64, sunE: 2.9, sat: 0.8 }) },
+  { el: 12, mood: () => opened(2.06, { sky: 'winter', skyE: 0.69, sunE: 3.9, sat: 0.8 }) },
+  { el: 13, mood: () => opened(2, { sky: 'low', skyE: 0.7, sunE: 4, sat: 0.75 }) },
+  { el: 30, mood: () => opened(1.13, { sky: 'low', skyE: 0.9, sunE: 5.6 }) },
   { el: 42, mood: () => MOODS.afternoon },
 ];
 
