@@ -32,9 +32,9 @@ export function RoomsPage() {
   const store = useAppStore();
   const rooms = home?.rooms ?? [];
   const unassigned = home?.lights.filter((l) => !l.roomId) ?? [];
-  // The rooms' own photographs first: the small ones of the scenes wait until those are there.
+  // The first rooms' own photographs come first: the small ones of the scenes wait until those are there.
   const layout = useApp((s) => s.layout);
-  const pictures = useMemo(() => (home ? [...matchRooms(layout, home).values()].map((r) => photoName({ kind: 'room', id: r.id })) : []), [layout, home]);
+  const pictures = useMemo(() => (home ? [...matchRooms(layout, home).values()].slice(0, 4).map((r) => photoName({ kind: 'room', id: r.id })) : []), [layout, home]);
   const roomsComing = usePhotosComing(pictures);
   const onCount = home?.lights.filter((l) => l.on && l.reachable).length ?? 0;
 

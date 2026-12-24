@@ -99,10 +99,11 @@
   .scenes-page .page-head > div { flex: 1 1 0; }
   .page-head > .scene-new { flex: none; padding-inline: 14px; }
   /* The end of the screen falls through a row of pictures, never through their words: 195 px stand over the first row,
-     each row has 85 px beside its picture, and a little over half of the last picture shows. --rows: whole rows before it. */
+     each row has 85 px beside its picture, and the top of the last picture shows (on a phone 874 px high each is 3 wide to 2 high). --rows: whole rows before it. */
   .scenes-page { --rows: 3; }
-  .scenes-page .scene-grid.all .photo { aspect-ratio: auto; height: clamp(72px, calc((100dvh - var(--tabs-h) - 203px - var(--rows) * 85px) / (var(--rows) + 0.55)), 132px); }
+  .scenes-page .scene-grid.all .photo { aspect-ratio: auto; height: clamp(72px, calc((100dvh - var(--tabs-h) - 203px - var(--rows) * 85px) / (var(--rows) + 0.22)), 132px); }
   .scenes-page .scene-grid.all .scene-card-meta { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .scenes-page .scene-grid.all .scene-card-meta:has(.scene-partly) { white-space: normal; }
 }
 
 @media (max-width: 479px) and (max-height: 800px) { .scenes-page { --rows: 2; } }
