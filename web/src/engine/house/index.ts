@@ -10,7 +10,7 @@ import { drawsPlain } from '../light/no-card';
 import { groundMaterial, houseUniforms, LAMPS, paneMaterial, shadowMaterial, wallMaterial, type HouseUniforms } from './material';
 import { FRONTS, frontTops, homeFront, type HomeFront } from './front';
 import { HousePictures } from './pictures';
-import { sectionGeometry } from './section';
+import { sectionGeometry, type SectionWindow } from './section';
 
 /** The pieces' names in the scene. */
 export const PIECE_NAMES: Record<Piece, string> = { below: 'below', home: 'home-floor', above: 'above', roof: 'roof' };
@@ -30,6 +30,8 @@ export class HouseModel {
   readonly tallest: number;
   /** The home's floor: its walls and its windows. */
   readonly homeFloor: THREE.Mesh[] = [];
+  /** The home's own windows: their middles, and the way they face on the plan. */
+  readonly ownWindows: { at: THREE.Vector3; n: HousePoint }[] = [];
   private readonly meshes: { piece: Piece; mesh: THREE.Mesh }[] = [];
   private readonly walls: HouseMesh['walls'];
   /** The home's floor, the floors over it and the roof: the fly-in lifts them off as one piece. */
@@ -89,7 +91,26 @@ export class HouseModel {
     };
     for (const p of PIECES) if (built.solid[p].triangles) add(p, built.solid[p].geometry(), p === 'below' ? walls : over.walls, PIECE_NAMES[p]);
     for (const p of ['below', 'home', 'above'] as const) if (built.panes[p].triangles) add(p, built.panes[p].geometry(), p === 'below' ? panes : over.panes, `${PIECE_NAMES[p]}-windows`);
-    const cut = sectionGeometry(built.rings, o.rooms ?? []);
+    const glass = built.panes.home, shown: SectionWindow[] = [];
+    // Every opening of the home's floor: its ends on the plan, and, of the home's own, where the Your home mark may point.
+    for (let t = 0, last = -1; t < glass.index.length; t += 3) {
+      const k = glass.index[t]!;
+      if (k === last) continue;
+      last = k;
+      const at = (i: number) => glass.pos.slice(i * 3, i * 3 + 3) as [number, number, number], [a, b] = [at(k), at(k + 1)];
+      shown.push([[a[0], a[2]], [b[0], b[2]]]);
+      if (glass.info[k * 4 + 3]! & 1) this.ownWindows.push({ at: new THREE.Vector3((a[0] + b[0]) / 2, a[1] + glass.win[k * 4 + 3]! / 2, (a[2] + b[2]) / 2), n: [glass.nor[k * 3]!, glass.nor[k * 3 + 2]!] });
+    }
+    const cut = sectionGeometry(built.rings, o.rooms ?? [], shown, !drawsPlain()), corners = (o.rooms ?? []).flat();
+    if (corners.length) {
+      const [x0, x1, z0, z1] = [Math.min(...corners.map((p) => p[0])), Math.max(...corners.map((p) => p[0])), Math.min(...corners.map((p) => p[1])), Math.max(...corners.map((p) => p[1]))];
+      this.uniforms.hsHomeAt.value.set((x0 + x1) / 2, (z0 + z1) / 2, Math.hypot(x1 - x0, z1 - z0) / 2);
+    }
+    const line = built.rings[0]?.outline ?? [], sides = line.map((a, i): HousePoint => { const b = line[(i + 1) % line.length]!; return [b[0] - a[0], b[1] - a[1]]; }).sort((a, b) => Math.hypot(...b) - Math.hypot(...a))[0], l = sides && Math.hypot(...sides);
+    if (sides && l) this.uniforms.hsHomeWay.value.set(sides[0] / l, sides[1] / l, -sides[1] / l, sides[0] / l);
+    // Away from the home the open house takes the tone of its own roof, a little paler: it belongs to the house you flew in to.
+    const roof = spec.bodies[spec.home.body]?.roof, tone = spec.materials[roof?.slopes?.[0]?.material ?? roof?.material ?? ''];
+    if (tone) this.uniforms.hsFarTone.value.set(tone.colour).lerp(new THREE.Color('#b9b5ad'), 0.3);
     this.section = cut && new THREE.Mesh(cut, groundMaterial(this.uniforms, { vertexColors: true, transparent: false, depthWrite: true }, 'section'));
     if (this.section) {
       this.section.name = 'section';

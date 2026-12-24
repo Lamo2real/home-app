@@ -1375,11 +1375,21 @@ export async function createHouse(
     return p;
   }
 
+  /** Where the camera flies to from the building, and half way there: the Your home mark picks a window seen from those too. */
+  function markAhead(): THREE.Vector3[] {
+    const most = controls.maxDistance, home = homeView().pos, mid = new THREE.Vector3(building!.homeMiddle[0], 0, building!.homeMiddle[1]);
+    controls.maxDistance = most;
+    // The flight turns, tilts and nears evenly round the home (lib/flight.ts), never straight through.
+    const [a, b] = [camera.position, home].map((p) => new THREE.Spherical().setFromVector3(p.clone().sub(mid))) as [THREE.Spherical, THREE.Spherical], turn = Math.atan2(Math.sin(b.theta - a.theta), Math.cos(b.theta - a.theta));
+    return [new THREE.Vector3().setFromSphericalCoords((a.radius + b.radius) / 2, (a.phi + b.phi) / 2, a.theta + turn / 2).add(mid), home];
+  }
+
   function showBuilding() {
     if (view === 'building' || !building || walkState || editMode || tourRun) return;
     setView('building');
     fadeTo(1, true);
     const to = buildingCamera();
+    building.markToward(to.pos, false, markAhead); // the mark comes in on the window it stays on
     flyTo(to, FLY_IN_MS, { via: null });
   }
 
@@ -2000,7 +2010,7 @@ export async function createHouse(
     }
     // On the way in the mark stays on the home until its own floor lifts off.
     if (building && !tourRun && !walkState && (view === 'building' || fade > 0.3)) {
-      out['building:home'] = project(building.facadeToward(camera.position));
+      out['building:home'] = project(building.markToward(camera.position, !!fadeTween, markAhead));
       out['building:roof'] = project(building.overHome());
     }
     // The tour's dimension lines run along the home's box on the plan (docs/TOUR.md "00 Floor plan").

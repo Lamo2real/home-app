@@ -241,9 +241,55 @@ export class BuildingView {
     }
   }
 
+  /** The window of the home that the mark points at now. */
+  private marked: HouseModel['ownWindows'][number] | null = null;
+  private markedFrom = new THREE.Vector3(Infinity, 0, 0);
+
+  /** Whether a window shows from there: it faces that way, and no wall or roof of the house stands between (the roofs as steep slopes up from the walls' tops). */
+  private shows(w: HouseModel['ownWindows'][number], from: THREE.Vector3): boolean {
+    const d = from.clone().sub(w.at), far = d.length(), step = d.clone().divideScalar(far);
+    if (w.n[0] * step.x + w.n[1] * step.z < 0.12) return false;
+    const p = new THREE.Vector3(), { rings } = this.house;
+    for (let s = 0.6; s < far; s += 0.6) {
+      p.copy(w.at).addScaledVector(step, s);
+      if (p.y > this.tallest) break;
+      for (const r of rings) {
+        const deep = p.y < r.top + 4 ? insideBy([p.x, p.z], r.outline, r.holes) : 0;
+        if (deep > 0.05 && p.y < r.top + Math.min(deep * 1.8, 3)) return false;
+      }
+    }
+    return true;
+  }
+
+  /**
+   * Where the Your home mark ends: on one of the home's own windows that the camera at `from` sees, and it stays on that one as
+   * long as it is seen. A new one is best also seen from `ahead`, where the camera flies to next. `keep` (a flight is under way):
+   * no other window then. A house whose spec has none of the home's: the wall between the home and the camera.
+   */
+  markToward(from: THREE.Vector3, keep = false, ahead: () => readonly THREE.Vector3[] = () => []): THREE.Vector3 {
+    const all = this.house.ownWindows;
+    if (!all.length) return this.facadeToward(from);
+    if (this.marked && (keep || this.markedFrom.distanceToSquared(from) < 0.04)) return this.marked.at;
+    this.markedFrom.copy(from);
+    if (this.marked && this.shows(this.marked, from)) return this.marked.at;
+    const next = ahead();
+    let best = -Infinity, pick: typeof this.marked = null;
+    for (const w of all) {
+      if (!this.shows(w, from)) continue;
+      // How squarely it faces the camera, now and on the way: a window seen from the side is only a line.
+      const square = (p: THREE.Vector3) => (this.shows(w, p) ? (w.n[0] * (p.x - w.at.x) + w.n[1] * (p.z - w.at.z)) / p.distanceTo(w.at) : 0), seen = [from, ...next].map(square);
+      const score = 2 * Math.min(...seen.slice(0, 2)) + seen.reduce((a, b) => a + b) - 0.02 * Math.hypot(w.at.x - this.home[0], w.at.z - this.home[1]);
+      if (score > best) { best = score; pick = w; }
+    }
+    // None of them shows (another wing stands before them): the one that faces the camera most.
+    pick ??= this.marked ?? all.reduce((a, b) => (a.n[0] * (from.x - a.at.x) + a.n[1] * (from.z - a.at.z) >= b.n[0] * (from.x - b.at.x) + b.n[1] * (from.z - b.at.z) ? a : b));
+    this.marked = pick;
+    return pick.at;
+  }
+
   /**
    * Where the home's floor shows on the outside, looking from `from` (the camera): the middle of the band on the first
-   * wall between the home and that side. Where the Your home button sits, and what a tap there meets.
+   * wall between the home and that side.
    */
   facadeToward(from: THREE.Vector3): THREE.Vector3 {
     const [mx, mz] = this.home, h = this.house.heights, y = (h.home[0] + h.home[1]) / 2;
