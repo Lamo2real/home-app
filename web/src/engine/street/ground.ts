@@ -159,7 +159,8 @@ vec3 stMirrored(vec2 from, vec3 d) {
   float stKerb = texture2D(stRoad, stF).r;
   if (vLevel > 0.5 ? stKerb < 0.2 : stKerb > 0.05) discard;
   vec4 stK = texture2D(stKinds, stF); vec3 stOv = texture2D(stOver, stF).rgb;
-  stK.g = max(min(stK.g, 0.002), stK.g - stOv.r); // the gravel under a bed is no rim round it
+  // The gravel under a bed is no rim round it: what lies next to it goes on up to its edge.
+  float stMown = stK.b; { float gone = min(stK.g - min(stK.g, 0.002), stOv.r); stK.g -= gone; if (stK.b >= stK.r) stK.b += gone; else stK.r += gone; stMown = mix(stMown, stK.b, 0.6); }
   float stW[5];
   if (vLevel > 0.5) { stW[0] = stK.a; stW[1] = max(0.0, 1.0 - stK.r - stK.g - stK.b - stK.a); stW[2] = stK.r; stW[3] = stK.g; stW[4] = stK.b; }
   else { stW[0] = 1.0 - stK.r; stW[1] = 0.0; stW[2] = stK.r; stW[3] = 0.0; stW[4] = 0.0; }
@@ -204,8 +205,6 @@ vec3 stMirrored(vec2 from, vec3 d) {
     // Trenches that were dug and closed again: long, straight, darker, with a seam round them.
     vec2 stCut = stG * vec2(0.055, 0.31) + 9.0, stCutF = fract(stCut); float stTrench = step(0.84, stHash(floor(stCut))) * stSpan2(stCutF.y, 0.2, 0.62, stPxm * 0.31) * stSpan2(stCutF.x, 0.1, 0.8, stPxm * 0.06);
     stC *= 1.0 - 0.09 * stTrench;
-    // A few drops of oil, no bigger than a plate, where cars stand.
-    stC *= 1.0 - 0.2 * smoothstep(0.8, 0.88, stNoise(stG * 2.2 + 90.0)) * smoothstep(0.5, 0.9, along) * (1.0 - smoothstep(1.5, 1.9, along));
     stC = mix(stC, stC * vec3(1.16, 1.1, 1.0), (1.0 - smoothstep(0.0, 0.5, along)) * 0.8);
   } else {
     stC *= 0.88 + 0.2 * stN2 + 0.12 * (stN1 - 0.5) + 0.06 * (stN3 - 0.5);
@@ -213,13 +212,13 @@ vec3 stMirrored(vec2 from, vec3 d) {
     if (stA == 4) {
       // A lawn is a dull green, straw-coloured in winter. Nothing that grows is one tone: paler where it is dry, darker
       // where clover took over, tufts, a trodden way across it, and a rim where the mower does not reach and earth shows.
-      float g = dot(stC, vec3(0.3, 0.6, 0.1)); stC = mix(stC, g * vec3(1.24, 1.1, 0.68), 0.5); stC = mix(stC, g * vec3(1.5, 1.2, 0.62), 0.6 * stBare);
+      float g = dot(stC, vec3(0.3, 0.6, 0.1)); stC = mix(stC, g * vec3(1.1, 1.14, 0.66), 0.5); stC = mix(stC, g * vec3(1.5, 1.2, 0.62), 0.6 * stBare);
       float wide = stNoise(stG * 0.28 + 3.0), mid = stNoise(stG * 0.85 + 13.0), tuft = stNoise(stG * 3.7 + 23.0), blade = stNoise(stG * 11.0 + 2.0), dry = smoothstep(0.35, 0.8, 0.55 * wide + 0.45 * mid), clover = smoothstep(0.54, 0.66, 0.4 * stNoise(stG * 0.5 + 51.0) + 0.6 * stNoise(stG * 1.5 + 61.0));
-      stC *= mix(vec3(0.9, 0.94, 0.92), vec3(1.4, 1.26, 1.1), dry);
-      stC = mix(stC, stC * vec3(0.68, 0.8, 0.78), 0.75 * clover);
+      stC *= mix(vec3(0.94, 1.0, 0.96), vec3(1.24, 1.18, 1.06), dry);
+      stC = mix(stC, stC * vec3(0.8, 0.9, 0.86), 0.7 * clover);
       stC *= (0.76 + 0.48 * tuft) * (0.82 + 0.36 * blade) * (0.9 + 0.2 * mid);
       vec3 earth = vec3(0.17, 0.135, 0.095) * (0.65 + 0.7 * tuft);
-      float trod = (1.0 - smoothstep(0.015, 0.1, abs(stNoise(stG * 0.17 + 7.0) - 0.5))) * smoothstep(0.25, 0.6, 0.5 * mid + 0.5 * stN3), rim = 1.0 - smoothstep(0.62, 0.97, stK.b + 0.16 * (tuft - 0.5)), thin = smoothstep(0.7, 0.86, 0.6 * stNoise(stG * 0.62 + 81.0) + 0.4 * tuft);
+      float trod = (1.0 - smoothstep(0.015, 0.1, abs(stNoise(stG * 0.17 + 7.0) - 0.5))) * smoothstep(0.25, 0.6, 0.5 * mid + 0.5 * stN3), rim = 1.0 - smoothstep(0.62, 0.97, stMown + 0.16 * (tuft - 0.5)), thin = smoothstep(0.7, 0.86, 0.6 * stNoise(stG * 0.62 + 81.0) + 0.4 * tuft);
       stC = mix(stC, mix(earth, stC * vec3(1.3, 1.16, 1.05), 0.45), 0.6 * trod * (1.0 - 0.5 * stBare));
       stC = mix(stC, earth, max(0.55 * rim, 0.5 * thin * (1.0 - stBare)));
       stC = mix(stC, vec3(0.1, 0.08, 0.055) * (0.7 + 0.6 * stN3), 0.55 * stBare * smoothstep(0.66, 0.84, stNoise(stG * 0.5 + 31.0)));
@@ -230,7 +229,7 @@ vec3 stMirrored(vec2 from, vec3 d) {
   float stGrit = dot(stC, vec3(0.34)), stFine2 = stNoise(stG * 5.3 + 7.0);
   if (stO.r > 0.01) {
     float plants = smoothstep(0.42, 0.62, stN3 * 0.55 + stFine2 * 0.45) * mix(0.85, 0.3, stBare);
-    vec3 bed = mix(vec3(0.125, 0.092, 0.066), mix(vec3(0.075, 0.115, 0.032), vec3(0.12, 0.105, 0.05), stBare), plants) * (0.35 + 1.9 * stGrit) * (0.75 + 0.5 * stFine2);
+    vec3 bed = mix(vec3(0.125, 0.092, 0.066), mix(vec3(0.078, 0.1, 0.044), vec3(0.12, 0.105, 0.05), stBare), plants) * (0.6 + 0.55 * stNoise(stG * 17.0)) * (0.75 + 0.5 * stFine2);
     stC = mix(stC, bed, stO.r);
   }
   if (stO.b > 0.01) {

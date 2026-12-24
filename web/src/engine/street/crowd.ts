@@ -175,7 +175,7 @@ export function buildCrowd(spec: StreetSpec, light: StreetLight, quality: Qualit
     stLit *= vSelf;
     // A lamp's light falls on the leaves round it: most on those that turn to it, some comes through, and none is left high over it.
     float under = 1.0 - smoothstep(4.6, 8.0, vStRise), side = length(stTo);
-    stLamps = stLamps * 0.55 + stLamp * under * (0.16 * stFlat + 0.5 * side * (0.55 + 0.45 * dot(vStN.xz, vec2(stTo.x, -stTo.y) / max(side, 1e-3))));
+    stLamps = stLamps * 0.55 + vec3(1.0, 0.92, 0.95) * stLamp * under * (0.07 * stFlat + 0.2 * side * (0.55 + 0.45 * dot(vStN.xz, vec2(stTo.x, -stTo.y) / max(side, 1e-3))));
     #if NUM_DIR_LIGHTS > 0
     { float one = 1.0;
       #ifdef LT_LIT

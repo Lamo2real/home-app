@@ -60,7 +60,7 @@ export function grownTree(name: TreeName, fine: 0 | 1 | 2 | 3): THREE.BufferGeom
       const reach = K.wide * (lime ? 0.66 * Math.sin(Math.PI * (0.3 + 0.6 * t)) : 0.62) * (0.85 + 0.3 * c(1)), rise = lime ? reach * (0.75 + 0.5 * c(2)) + 0.6 : reach * (0.5 + 0.5 * c(2)) + 0.5;
       const at = (q: number, off = 0) => V(a.x + Math.cos(w + off) * reach * q, a.y + rise * (0.65 * q + 0.35 * q * q), a.z + Math.sin(w + off) * reach * q);
       const line = [a, at(0.34, 0.09 * (c(3) - 0.5)), at(0.68, 0.3 * (c(4) - 0.5)), at(1)];
-      tube(s, fine ? [line[0]!, line[2]!, line[3]!] : line, K.trunk * (lime ? 0.5 - 0.2 * t : 0.56), K.trunk * 0.14, fine ? 3 : 6, 0.37);
+      tube(s, fine ? [line[0]!, line[2]!, line[3]!] : line, K.trunk * (lime ? 0.5 - 0.2 * t : 0.56), K.trunk * 0.14, fine ? 3 : 6, 0.31);
       return line;
     });
     all.forEach((c, i) => {
@@ -68,12 +68,12 @@ export function grownTree(name: TreeName, fine: 0 | 1 | 2 | 3): THREE.BufferGeom
       let from = lean(Math.min(up, Math.max(K.base * 0.9, c.at.y - c.at.length() * 0.12))), best = from.distanceTo(c.at) * (lime ? 1.15 : 1.5);
       for (const l of limbs) for (let k = 1; k < 4; k++) { const d = l[k]!.distanceTo(c.at) + Math.max(0, l[k]!.y - c.at.y) * 2; if (d < best) { best = d; from = l[k]!; } }
       const thick = K.trunk * (0.13 + 0.07 * chance(i, 33)), m = from.clone().lerp(c.at, 0.5); m.y -= best * 0.06; m.x += (chance(i, 31) - 0.5) * 0.25; m.z += (chance(i, 32) - 0.5) * 0.25;
-      tube(s, fine ? [from, c.at] : [from, m, c.at], thick, thick * 0.4, fine ? 3 : 4, 0.36);
+      tube(s, fine ? [from, c.at] : [from, m, c.at], thick, thick * 0.4, fine ? 3 : 4, 0.29);
       if (!fine) for (let k = 0; k < 3; k++) { const w = i + k * 2.1; tube(s, [m.clone().lerp(c.at, 0.25 + 0.25 * k), c.at.clone().add(V(Math.cos(w) * c.r * 0.6, c.r * (0.05 + 0.45 * chance(i, k, 34)), Math.sin(w) * c.r * 0.6))], thick * 0.5, thick * 0.16, 3, 0.34); }
     });
   }
   // ---- sprays: they start in the middle of a tuft and point out of it, up on top and hanging a little below
-  const count = [30, 12, 2, 1][fine]!, size = [0.98, 1.22, 2.2, 2.9][fine]!, d = V(0, 0, 0), out = V(0, 0, 0), way = V(0, 0, 0), side = V(0, 0, 0), foot = V(0, 0, 0), N = V(0, 0, 0);
+  const count = [34, 16, 2, 1][fine]!, size = [0.92, 1.06, 2.1, 2.8][fine]!, d = V(0, 0, 0), out = V(0, 0, 0), way = V(0, 0, 0), side = V(0, 0, 0), foot = V(0, 0, 0), N = V(0, 0, 0);
   all.forEach((c, i) => {
     out.set(c.at.x / wide, (c.at.y - mid) / tall, c.at.z / wide); // from the middle of the crown to the tuft
     // One green for the whole tree: a tuft is only a little warmer or lighter than the next, and those deep in the crown are darker.
@@ -123,17 +123,23 @@ export function spraySheet(bare = false): THREE.DataTexture {
     for (let k = 0; k < many; k++) {
       const t = 0.1 + 0.84 * ((k + 0.5 * c(k, 3)) / many), [x, y, a] = stem[Math.floor(t * (stem.length - 1))]!, s = k % 2 ? 1 : -1, long = 112 * Math.sin(Math.PI * (0.24 + 0.62 * t)) * (0.75 + 0.45 * c(k, 4));
       const arm = twig(x, y, a + s * (0.65 + 0.45 * c(k, 5)), long, bare ? 1.6 : 1, -s * 0.35);
-      const n2 = Math.max(3, Math.round(long / (bare ? 13 : 9)));
-      for (let j = 0; j < n2; j++) {
-        const [px, py, pa] = arm[Math.floor(((j + 0.7) / n2) * (arm.length - 1))]!, o = j % 2 ? 1 : -1;
-        if (bare) twig(px, py, pa + o * (0.5 + 0.5 * c(k, j, 6)), 16 + 26 * c(k, j, 7), 0.9, -o * 0.3);
-        else leaves.push([px, py, pa + o * (0.6 + 0.6 * c(k, j, 8)), c(k, j, 9)]);
-      }
+      if (bare) for (let j = 0, n2 = Math.max(3, Math.round(long / 13)); j < n2; j++) { const [px, py, pa] = arm[Math.floor(((j + 0.7) / n2) * (arm.length - 1))]!, o = j % 2 ? 1 : -1; twig(px, py, pa + o * (0.5 + 0.5 * c(k, j, 6)), 16 + 26 * c(k, j, 7), 0.9, -o * 0.3); }
     }
     if (bare) continue;
-    for (let j = 0; j < 9; j++) { const [px, py, pa] = stem[Math.floor((0.2 + 0.79 * (j / 8)) * (stem.length - 1))]!; leaves.push([px, py, pa + (j % 2 ? 0.8 : -0.8), c(j, 10)]); }
+    // Leaves sit together at the ends of the twigs, a dozen to a bunch, with air between the bunches: gaps this wide are
+    // still there when the tree is far away. Of a few places a bunch takes the one that is furthest from the rest.
+    const bunches: [number, number][] = [];
+    for (let k = 0; k < 21; k++) {
+      let best = -1, at: [number, number] = [0, 0];
+      for (let j = 0; j < 9; j++) {
+        const a = c(k, j, 20) * 6.283, r = Math.sqrt(c(k, j, 21)), x = half / 2 + Math.cos(a) * r * 99, y = half * 0.54 + Math.sin(a) * r * 104, d = bunches.reduce((m, l) => Math.min(m, Math.hypot(l[0] - x, l[1] - y)), 400);
+        if (d > best) { best = d; at = [x, y]; }
+      }
+      bunches.push(at);
+      for (let j = 0; j < 14; j++) { const a = j * 2.39996 + k, r = Math.sqrt((j + 0.5) / 14) * 17; leaves.push([at[0] + Math.cos(a) * r, at[1] + Math.sin(a) * r, a + (c(k, j, 22) - 0.5) * 1.6, 0.6 * c(k, 23) + 0.4 * c(k, j, 24)]); }
+    }
     leaves.sort((a, b) => a[3] - b[3]).forEach(([px, py, way, any], k) => {
-      const L = 8.5 + 4 * c(k, 11), W = L * (0.6 + 0.16 * c(k, 12)), ux = Math.cos(way), uy = Math.sin(way), x = px + ux * (L + 1.5), y = py + uy * (L + 1.5), rise = 0.84 + 0.3 * any, hue = (c(k, 13) - 0.5) * 9;
+      const L = 6.4 + 3 * c(k, 11), W = L * (0.6 + 0.16 * c(k, 12)), ux = Math.cos(way), uy = Math.sin(way), x = px, y = py, rise = 0.72 + 0.5 * any, hue = (c(k, 13) - 0.5) * 9;
       for (let u = -1; u <= 1; u += 0.06) for (let v = -1; v <= 1; v += 0.08) {
         const edge = Math.sqrt(1 - u * u) * (1 - 0.34 * u);
         if (Math.abs(v) > edge) continue;
