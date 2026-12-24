@@ -32,6 +32,8 @@ const LIGHT = /* glsl */ `
   vec3 quN = normal * mat3( viewMatrix ), quW = cameraPosition - vViewPosition * mat3( viewMatrix );
   vec3 quE = mix( quGround, quSky, 0.5 + 0.5 * quN.y );
   #ifdef LT_OUTSIDE
+  // At night the town's own glow is on every wall and roof, and hardly blue.
+  if ( ltStreetTint.w > 0.5 ) quE = 3.0 * mix( quE, vec3( 1.1, 1.0, 0.92 ) * dot( quE, vec3( 0.2126, 0.7152, 0.0722 ) ), 0.65 );
   for ( int i = 0; i < ${MAX_STREET_LAMPS}; i ++ ) {
     vec3 v = ltStreet[ i ].xyz - quW; float d2 = dot( v, v ) + 0.6; vec3 d = v * inversesqrt( d2 );
     quE += ltStreetTint.rgb * ltStreet[ i ].w * max( 0.0, dot( quN, d ) ) * smoothstep( -0.15, 0.55, d.y ) / d2;
@@ -152,7 +154,8 @@ void main() {
       // Only its depth counts: it stays as it is.
       if (list.every((m) => !m.colorWrite)) return;
       const next = list.map((m) => this.of(m));
-      if (next.some((q) => !q)) { hidden.push([o, o.layers.mask]); o.layers.mask = 0; return; }
+      // (Left out, and with a shader that is wanted anyway, so none is built for it.)
+      if (next.some((q) => !q)) { hidden.push([o, o.layers.mask]); o.layers.mask = 0; back.push([mesh, material]); mesh.material = this.over; return; }
       next.forEach((q, i) => { if (q !== this.dome) follow(q!, list[i]!); });
       back.push([mesh, material]);
       mesh.material = Array.isArray(material) ? next as THREE.Material[] : next[0]!;

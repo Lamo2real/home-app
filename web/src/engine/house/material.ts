@@ -685,7 +685,7 @@ diffuseColor.rgb = mix(hwB[hwK].rgb, vec3(0.055, 0.065, 0.075), hwPane);`,
   glow: 'totalEmissiveRadiance += hwOn * vec3(0.62, 0.4, 0.2);',
 };
 /** The same panes for the simple first picture (light/quick.ts): a lit room as bright as the eye sees it then. */
-const QUICK_PANES: PlainLook = { ...PLAIN_PANES, head: `${PLAIN_PANES.head} uniform float hsGain;`, glow: 'totalEmissiveRadiance += hwOn * vec3(0.62, 0.4, 0.2) * hsGain;' };
+const QUICK_PANES: PlainLook = { ...PLAIN_PANES, head: `${PLAIN_PANES.head} uniform float hsGain;`, glow: 'totalEmissiveRadiance += hwOn * vec3(0.62, 0.36, 0.16) * (0.25 + 0.5 * fract(vHwInfo.z * 0.137)) * hsGain;' };
 /** `light`: puts another light in than three's own two (light/quick.ts). */
 function plainly(m: THREE.MeshStandardMaterial, u: HouseUniforms, look: PlainLook, light?: typeof quickLight): THREE.MeshStandardMaterial {
   const p = new THREE.MeshLambertMaterial();

@@ -577,8 +577,9 @@ export async function createHouse(
   scene.add(darkLamps);
   function showWorld(on: boolean) {
     world.visible = on;
-    darkLamps.visible = !on;
-    if (on) return;
+    // (Without a graphics card every lamp costs time in every picture, and shaders are few: none there.)
+    darkLamps.visible = !on && light.warms;
+    if (!darkLamps.visible) return;
     const own = [...views.values()].flatMap((v) => v.light ?? []), spots = own.filter((l) => l instanceof THREE.SpotLight).length;
     const key = `${own.length - spots},${spots}`;
     if (darkLamps.name === key) return;
@@ -589,6 +590,8 @@ export async function createHouse(
 
   /** The simple first picture is on the screen (light/quick.ts), and when the full look began to come in over it (0: not yet). */
   let simple = false, softFrom = 0;
+  /** Told once the simple picture has been drawn. */
+  let simpleShown: (() => void) | null = null;
   /** What came while the first picture was being built (the photo of the ground, the street, the furniture): its shaders are still to be built. */
   let late = false;
   /** Has the shaders of all that shows built in the background; `all`: of the hidden home too. */
@@ -611,11 +614,13 @@ export async function createHouse(
     if (quick) await quick.with(() => compileAndWait(renderer as unknown as Compiler, scene, camera, here));
     if (!here()) return;
     const fresh = performance.now() - t0 > FRESH_MS;
+    const show = () => { simple = true; anchorsDirty = true; requestRender(); };
+    // Nothing saved: the simple picture first, by itself. What the graphics card has to build for the full one would only hold it up.
+    if (quick && fresh) { show(); await new Promise<void>((r) => { simpleShown = r; }); }
     let built = false;
-    const first = firstShaders().then(() => { built = true; });
-    if (quick) await (fresh ? null : Promise.race([first, new Promise((r) => setTimeout(r, GRACE_MS))]));
-    else await first;
-    if (!built && quick && here()) { simple = true; anchorsDirty = true; requestRender(); }
+    const first = firstShaders(simple).then(() => { built = true; });
+    if (quick && !simple) await Promise.race([first, new Promise((r) => setTimeout(r, GRACE_MS))]); else await first;
+    if (!built && here()) show();
     do {
       late = false;
       await firstShaders(simple);
@@ -625,7 +630,7 @@ export async function createHouse(
         if (open) { light.surfaces.slice(0); showWorld(true); } else if (building && fade === 1) slice.call(light.surfaces, 0.97);
         const more = inCorner(() => light.warmer.step(scene, camera, 'screen'));
         applyFade(fade);
-        if (simple) quick!.draw(camera); else renderer.clear();
+        if (simple) drawSimple(); else renderer.clear();
         return more;
       };
       // (While something moves in the simple picture nothing is built: it would stutter.)
@@ -758,7 +763,8 @@ export async function createHouse(
     if (hold) {
       if (hold === 'yes') buildFirst().catch((e: unknown) => { console.warn('Lumen: could not prepare the first picture', e); hold = ''; requestRender(); });
       if (simple) {
-        light.quick!.draw(camera);
+        drawSimple();
+        if (simpleShown) { setTimeout(simpleShown, 0); simpleShown = null; }
         frames++;
         if (frames === 1) setTimeout(furnish, 0);
         emit('frame', { count: frames, simple: true });
@@ -768,7 +774,7 @@ export async function createHouse(
       return;
     }
     const over = simple ? soft(now) : 0;
-    if (over > 0) { light.quick!.draw(camera); light.quick!.keep(); renderer.shadowMap.needsUpdate = true; }
+    if (over > 0) { drawSimple(); light.quick!.keep(); renderer.shadowMap.needsUpdate = true; }
     figureShadow.update(walkRig.castsNew, walkRig.casts, camera);
     mirrors.before('screen', walkState && walkRig.pos);
     drawHome();
@@ -1264,11 +1270,21 @@ export async function createHouse(
   function showStreet() {
     street.show(!!building && !light.aside);
     const mask = street.stats.shown ? 0 : 1;
-    if (!mask && building && photosRest !== building.photosNow) { photosRest = building.photosNow; building.restPhotos(); }
+    if (!mask && !simple && building && photosRest !== building.photosNow) { photosRest = building.photosNow; building.restPhotos(); }
     if (mask) photosRest = null;
+    ownGround(mask);
+  }
+  /** The ground the building brings along: there (1) or not (0). */
+  function ownGround(mask: number) {
     light.surfaces.far.visible = !light.aside && !!mask;
     ground.layers.mask = mask;
     for (const o of building?.root.children ?? []) if (/^(ground|building-grid|sun-shadow|contact-shadow)/.test(o.name)) o.layers.mask = mask;
+  }
+  /** The first visit's simple picture. A street that is there already waits for the full look, with which it comes in: the building's own ground lies there. */
+  function drawSimple() {
+    const { shown } = street.stats;
+    if (shown) { street.root.visible = false; ownGround(1); }
+    try { light.quick!.draw(camera); } finally { if (shown) { street.root.visible = true; ownGround(0); } }
   }
 
   /** The dark slab a home of its own sits on; inside its house the floor below is the house's (else a black band sticks out round the walls). */
