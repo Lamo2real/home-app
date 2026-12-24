@@ -12,7 +12,7 @@ import { ceilingHeight } from './tour';
 
 type V3 = readonly [number, number, number];
 /** The camera: a spot (x, y) px on the canvas looks from `eye` along d + x * dx + y * dy. */
-export type Sight = { eye: V3; d: V3; dx: V3; dy: V3; /** Walls cut to show the lamp whose panel is open (and those on your side), by their number: all of it, or a gap from here to there along it, m. */ low?: ReadonlyMap<number, readonly [number, number] | 'all'> };
+export type Sight = { eye: V3; d: V3; dx: V3; dy: V3; /** Walls cut to show the lamp whose panel is open (and those on your side), by their number: all of it, or a gap from here to there along it, m. */ low?: readonly (readonly [number, readonly [number, number] | 'all'])[] };
 
 /** Px between two spots looked through: closer on a small screen, where rooms are small. */
 const cellFor = (w: number) => (w < 768 ? 4 : 8);
@@ -51,13 +51,14 @@ function wallsSeen(layout: HomeLayout, s: Sight, w: number, h: number) {
   let bx = -(s.d[0] + (s.dx[0] * w + s.dy[0] * h) / 2), bz = -(s.d[2] + (s.dx[2] * w + s.dy[2] * h) / 2);
   const bl = Math.hypot(bx, bz) || 1;
   bx /= bl; bz /= bl;
+  const cuts = new Map(s.low);
   return layout.walls.flatMap((q, i) => {
     const ux = q.b[0] - q.a[0], uz = q.b[1] - q.a[1], len = Math.hypot(ux, uz);
     if (len < 0.01) return [];
     const nx = -uz / len, nz = ux / len, mx = (q.a[0] + q.b[0]) / 2, mz = (q.a[1] + q.b[1]) / 2;
     const one = roomAt(mx + nx * 0.25, mz + nz * 0.25) >= 0, two = roomAt(mx - nx * 0.25, mz - nz * 0.25) >= 0;
     const out = one === two ? 0 : one ? -1 : 1;
-    const high = q.height && q.height > 0 ? q.height : top, cut = s.low?.get(i), all = cut === 'all' || (out !== 0 && (nx * bx + nz * bz) * out > 0.3);
+    const high = q.height && q.height > 0 ? q.height : top, cut = cuts.get(i), all = cut === 'all' || (out !== 0 && (nx * bx + nz * bz) * out > 0.3);
     /** A stretch of it, `from` along it. */
     const part = (from: number, to: number, tall: number) => ({ q, from, x: q.a[0] + (ux / len) * from, z: q.a[1] + (uz / len) * from, ux: ux / len, uz: uz / len, nx, nz, len: to - from, half: (q.thickness || 0.12) / 2, top: tall });
     if (all || !cut) return [part(0, len, high * (all ? LOW : 1))];

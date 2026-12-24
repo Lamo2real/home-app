@@ -57,7 +57,7 @@ export function uiHooks(e: {
   bar?: (px: number) => void;
   lamp?: (id: string | null) => void;
   /** The walls that are cut now: those on your side, and the one before that lamp (engine/home-cut.ts). */
-  low?: () => Sight['low'];
+  low?: () => ReadonlyMap<number, readonly [number, number] | 'all'>;
   /** Whether this lamp's own wall is cut away, and the lamp with it. */
   cutAway?: (id: string) => boolean;
   /** Takes the still view's tiny moves out of a copy of the camera, so names stand where they stood. */
@@ -96,7 +96,7 @@ export function uiHooks(e: {
       const c = e.camera.clone();
       e.steady?.(c);
       const low = e.low?.();
-      return low?.size ? { ...sightOf(c, w, h), low } : sightOf(c, w, h);
+      return low?.size ? { ...sightOf(c, w, h), low: [...low] } : sightOf(c, w, h);
     },
     homeBox() {
       const { w, h } = e.size(), b = e.bounds();
