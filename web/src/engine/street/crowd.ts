@@ -380,6 +380,9 @@ export function buildCrowd(spec: StreetSpec, light: StreetLight, quality: Qualit
       vertexShader: 'uniform float stPx; uniform float stNight; void main() { vec4 p = modelViewMatrix * vec4(position, 1.0); p.z += 0.4; gl_Position = stNight > 0.02 ? projectionMatrix * p : vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = clamp(4.6 * stPx / max(0.1, -p.z), 5.0, 260.0); }',
       fragmentShader: `uniform float stNight; uniform float stGlowK; void main() {
         float r = length(gl_PointCoord - 0.5) * 2.0, soft = max(0.0, 1.0 - r);
+        #ifdef TONE_MAPPING
+          soft *= 0.72; // while the view moves it is added to a finished picture, where the same light looks twice as strong as in the still one
+        #endif
         gl_FragColor = vec4(vec3(1.0, 0.55, 0.23) * stNight * stGlowK * (1.05 * soft * soft * soft * soft + 0.16 * soft * soft + 3.0 * smoothstep(0.1, 0.02, r)), 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>

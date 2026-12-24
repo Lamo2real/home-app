@@ -281,6 +281,7 @@ export function outside(m: THREE.MeshStandardMaterial, light: StreetLight, p: Pa
   // Lamps: on the ground as they fall, on walls from where they stand; above the lamps little is left.
   // Each lamp is a cone that points down: a pool on the ground, dim between two of them; on a wall it ends in a soft edge about the first floor.
   float stFlat = 2.0 * stS.g * stS.g; stFlat *= 1.0 / (1.0 + 0.2 * stFlat); // brightest right under the head, and less with every metre: no rim anywhere
+  stFlat *= mix(0.6, 1.2, smoothstep(0.1, 1.2, stFlat));
   vec2 stTo = stS.ba * 2.0 - 1.0; stTo = sign(stTo) * stTo * stTo * 2.0;
   float stWall = max(0.0, dot(vStN.xz, vec2(stTo.x, -stTo.y))) + 0.08 * length(stTo); float stSpot = 1.35 * stWall * stWall / (stWall + 0.4);
   float stCone = mix(0.65, 1.0, smoothstep(0.0, 3.0, vStRise)) * (1.0 - smoothstep(3.0, 9.5, vStRise));
@@ -326,7 +327,7 @@ export function outside(m: THREE.MeshStandardMaterial, light: StreetLight, p: Pa
     f = f.replace('#include <color_fragment>', `#include <color_fragment>\n${p.color ?? ''}
   // Pale felt, lead and tin look blue under a night sky: in the dark they are plain grey roofs. Red tiles stay red.
   { float l = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)), up = stMoon * smoothstep(0.2, 0.5, vStN.y) * step(5.0, vStRise);
-    diffuseColor.rgb = mix(diffuseColor.rgb, l * vec3(1.05, 1.0, 0.92), 0.8 * up * smoothstep(0.0, 0.04, diffuseColor.b - diffuseColor.r)) * (1.0 - 0.45 * up * smoothstep(0.1, 0.4, l)); }
+    diffuseColor.rgb = mix(diffuseColor.rgb, l * vec3(1.05, 1.0, 0.92), up * max(0.8 * smoothstep(0.0, 0.04, diffuseColor.b - diffuseColor.r), 0.9 * smoothstep(0.95, 0.99, vStN.y) * smoothstep(0.0, 0.02, max(diffuseColor.g, diffuseColor.b) - diffuseColor.r))) * (1.0 - 0.45 * up * smoothstep(0.1, 0.4, l)); }
   #ifdef LT_LIT // out of a room by day: as the home's own house has it (engine/house/material.ts seen)
   diffuseColor.rgb = mix(diffuseColor.rgb, 1.22 * pow(max(diffuseColor.rgb, 0.0), vec3(1.3)), ltHome.w * ltHaze.w);
   #endif`);

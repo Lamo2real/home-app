@@ -506,7 +506,7 @@ Hw hwLook() {
   #endif
   float on = kind > 2.5 ? step(0.02, hsLit) : step(rank, hsLit * (shop > 0.5 ? 0.86 : kind > 1.5 ? 0.9 : 0.42)) * step(0.02, hsLit);
   vec3 warm = mix(vec3(1.0, 0.58, 0.27), vec3(1.0, 0.78, 0.55), r.w); if (shop > 0.5) warm = mix(vec3(1.0, 0.86, 0.68), vec3(1.0, 0.72, 0.44), hsLit);
-  vec3 lamp = warm * on * hsGain * look_ * mix(vec3(1.0), (shop > 0.5 ? vec3(8.0) : vec3(2.1) * mix(vec3(1.0, 0.9, 0.78), vec3(0.95, 1.0, 1.1), r.z * r.z)), hsLit * (1.0 - hsOut)) * mix(0.28 + 0.8 * r.y * r.y + 0.25 * r.x, 0.4 + 0.6 * r.z * r.z + 0.25 * r.x, hsLit * (1.0 - hsOut)) * (shop > 0.5 ? mix(2.0, 1.0, hsLit * (1.0 - hsOut)) : 1.0);
+  vec3 lamp = warm * on * hsGain * look_ * mix(vec3(1.0), (shop > 0.5 ? vec3(11.0) : vec3(2.1) * mix(vec3(1.0, 0.9, 0.78), vec3(0.95, 1.0, 1.1), r.z * r.z)), hsLit * (1.0 - hsOut)) * mix(0.28 + 0.8 * r.y * r.y + 0.25 * r.x, 0.4 + 0.6 * r.z * r.z + 0.25 * r.x, hsLit * (1.0 - hsOut)) * (shop > 0.5 ? mix(2.0, 1.0, hsLit * (1.0 - hsOut)) : 1.0);
   // The home's own windows, seen from outside: a warm room in every one, brighter than any neighbour's, by day a little too.
   float own_on = 1.0;
   warm = mix(warm, vec3(1.0, 0.64, 0.33), mine); 
@@ -532,6 +532,8 @@ Hw hwLook() {
   #endif
   vec3 ray = vec3(dot(V, T), V.y, vz);
   vec3 inside = kind > 2.5 ? hwPassage(p, ray, S, 11.0, wallE, upE * 0.95 + sunE * max(0.0, sunW.y) * 0.3 + hsStreet(vHsP, vec3(0.0, 1.0, 0.0)) * 0.6, lamp) : hwRoom(p, ray, S, r, C.w, deep, day * mix(mix(0.42, 0.2, hsOut), 1.0, max(hsLit, shop)), lamp, sunTo, sunE * 0.3, shop);
+  // By lamplight a shop's goods and paint are warm, whatever their colour is by day.
+  if (shop > 0.5) inside = mix(inside, dot(inside, vec3(0.2126, 0.7152, 0.0722)) * vec3(1.95, 1.2, 0.58), 0.6 * hsLit);
   // ---- cloth behind the glass: side curtains, a net over it all, or a blind pulled half down
   vec2 cp = p + par * 0.12 * fine; float cloth = 0.0, shut_ = 0.0; vec3 dye = vec3(0.0);
   if (kind < 0.5) {
@@ -747,7 +749,8 @@ reflectedLight.directDiffuse += BRDF_Lambert(material.diffuseColor) * (hsStreet(
   float less = mix(1.0, 0.96 - 0.26 * smoothstep(0.62, 0.8, hsPale), k); reflectedLight.indirectSpecular *= 1.0 - 0.6 * k; reflectedLight.directSpecular *= 1.0 - 0.6 * k;
   reflectedLight.directDiffuse = hsTown(reflectedLight.directDiffuse, material.diffuseColor, k) * less; reflectedLight.indirectDiffuse = hsTown(reflectedLight.indirectDiffuse, material.diffuseColor, k) * less; }
 // A roof under the moon is dark, but it is still its own copper, tile or zinc: only its brightness is the night's.
-{ float k = 0.8 * hsLit * (1.0 - hsOut) * step(0.2, hsRoof[int(vHsMat + 0.5)]) * (1.0 - 0.7 * hsLow); vec3 w = vec3(0.2126, 0.7152, 0.0722), own = mix(vec3(0.96, 1.0, 1.07), hsColour / max(dot(hsColour, w), 1e-3), 0.8);
+{ float k = (0.8 + 0.2 * smoothstep(0.985, 0.998, vHsN.y)) * hsLit * (1.0 - hsOut) * step(0.2, hsRoof[int(vHsMat + 0.5)]) * (1.0 - 0.7 * hsLow); vec3 w = vec3(0.2126, 0.7152, 0.0722), own = mix(vec3(0.96, 1.0, 1.07), hsColour / max(dot(hsColour, w), 1e-3), 0.8);
+  own = mix(own, vec3(1.03, 1.0, 0.95), max(0.65 * smoothstep(0.02, 0.3, own.b - own.r), smoothstep(0.985, 0.998, vHsN.y))); // tin and slate are grey in the dark, not blue
   reflectedLight.directDiffuse = mix(reflectedLight.directDiffuse, dot(reflectedLight.directDiffuse, w) * own, k); reflectedLight.indirectDiffuse = mix(reflectedLight.indirectDiffuse, dot(reflectedLight.indirectDiffuse, w) * own, k);
   reflectedLight.indirectSpecular = mix(reflectedLight.indirectSpecular, dot(reflectedLight.indirectSpecular, w) * mix(vec3(1.0), own, 0.6), k); reflectedLight.directSpecular = mix(reflectedLight.directSpecular, dot(reflectedLight.directSpecular, w) * mix(vec3(1.0), own, 0.6), k); }
 if (hsLow > 0.5) {

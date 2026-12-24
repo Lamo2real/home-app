@@ -428,7 +428,7 @@ export function buildHouses(spec: StreetSpec, light: StreetLight, quality: Quali
     c = mix(c, vec3(0.8, 0.83, 0.88), stSnow * smoothstep(0.55, 0.85, vStN.y + 0.18 * (n - 0.5)) * 0.95);
     diffuseColor.rgb = c; }`,
       normal: 'normal = normalize(normal * max(stBump.z, 0.2) + (vStT * stBump.x + vStY * stBump.y) * (1.0 - 0.8 * stSnow));',
-      rough: `roughnessFactor = mix(${k.rough.toFixed(2)}, 0.3, stSoak);`, light: 'stLit = smoothstep(-stMap.w, stMap.w, stAt.y + vOwn - stDark); stOpen = mix(stOpen, 1.0, 0.7); stLamps += stMoonlit(diffuseColor.rgb);', mirror: look === 'seam' ? 'max(stSoak, 0.35)' : 'stSoak',
+      rough: `roughnessFactor = mix(${k.rough.toFixed(2)}, 0.3, stSoak);`, light: 'stLit = smoothstep(-stMap.w, stMap.w, stAt.y + vOwn - stDark); stOpen = mix(stOpen, 1.0, 0.7); stLamps += stMoonlit(diffuseColor.rgb);', mirror: look === 'seam' ? 'max(stSoak, 0.35 - 0.28 * stMoon)' : 'stSoak',
     }), `roof-${look}`);
   }
   add(bits, outside(new THREE.MeshStandardMaterial({ side: THREE.DoubleSide }), light, {
@@ -438,7 +438,7 @@ export function buildHouses(spec: StreetSpec, light: StreetLight, quality: Quali
   if (vTone.a < 0.0) { float k = ceil(-vTone.a * 0.1), way = (k - 1.0) * 0.0981748; stRuf = vTone.a + 10.0 * k; stFace = smoothstep(0.0, 0.08, dot(stSunTo, vec3(cos(way), 0.0, -sin(way)))); }
   if (abs(vTone.a - ${BRICKS}) < 0.004) { vec2 b = vec2(dot(vStP.xz, vec2(-vStN.z, vStN.x)), vStP.y) / vec2(0.26, 0.085); b.x += 0.5 * mod(floor(b.y), 2.0); vec2 f = abs(fract(b) - 0.5), w = fwidth(b); float seen = 1.0 - smoothstep(0.35, 0.8, w.y); stLay = mix(1.0, (0.78 + 0.44 * stHash(floor(b) + 7.0)) * mix(1.0, 1.35, max(smoothstep(0.42 - w.x, 0.46, f.x), smoothstep(0.36 - w.y * 0.5, 0.44, f.y))), seen) * (0.8 + 0.4 * stNoise(vec2(b.x * 0.4, vStP.y))); }
   if (vTone.a > 1.5) { float s = dot(vStP.xz, vec2(-vStN.z, vStN.x)) / 0.13, w = fwidth(s); if (w < 0.45 ? abs(fract(s) - 0.5) > clamp(0.55 * w, 0.075, 0.2) : mod(floor(gl_FragCoord.x), 3.0) > 0.5) discard; }
-  ` + `diffuseColor.rgb = vTone.rgb * stLay * ${drawsPlain() ? '(0.9 + 0.2 * stNoise(vStP.xz * 1.7 + vStP.y))' : '(0.76 + 0.22 * stNoise(vStP.xz * 1.7 + vStP.y) + 0.16 * stNoise(vec2(vStP.x + vStP.z, vStP.y * 0.4) * 5.0))'};` + ' diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.8, 0.83, 0.88), stSnow * smoothstep(0.7, 0.9, vStN.y) * 0.9);', rough: `roughnessFactor = stRuf > 1.5 ? stRuf - ${BARS.toFixed(1)} : stRuf;`, light: 'stLit *= stFace; stLamps += 0.35 * stMoonlit(diffuseColor.rgb);',
+  ` + `diffuseColor.rgb = vTone.rgb * stLay * ${drawsPlain() ? '(0.9 + 0.2 * stNoise(vStP.xz * 1.7 + vStP.y))' : '(0.76 + 0.22 * stNoise(vStP.xz * 1.7 + vStP.y) + 0.16 * stNoise(vec2(vStP.x + vStP.z, vStP.y * 0.4) * 5.0))'};` + ' diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.8, 0.83, 0.88), stSnow * smoothstep(0.7, 0.9, vStN.y) * 0.9); diffuseColor.rgb *= mix(vec3(1.0), vec3(0.42, 0.36, 0.28), stMoon * smoothstep(0.01, 0.08, diffuseColor.b - diffuseColor.r));', rough: `roughnessFactor = stRuf > 1.5 ? stRuf - ${BARS.toFixed(1)} : stRuf;`, light: 'stLit *= stFace; stLamps += 0.35 * stMoonlit(diffuseColor.rgb);',
   }), 'bits');
   return {
     group, triangles,
