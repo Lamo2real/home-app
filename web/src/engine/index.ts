@@ -40,7 +40,7 @@ import { LayoutView, type EngineRef, type TourPart } from './layout-view';
 import type { HouseSpec } from '../lib/house-spec';
 import { cutEase, flyEase, FLY_MS } from './light/cut';
 import { HomeLight } from './light';
-import { noCard } from './light/no-card';
+import { drawPlain, noCard } from './light/no-card';
 import { smallScreen } from './light/pace';
 import { Mirrors } from './mirrors';
 import { slimShadow } from './light/still';
@@ -354,7 +354,9 @@ export async function createHouse(
   const newRenderer = (antialias: boolean) => new THREE.WebGLRenderer({ antialias, alpha: true, stencil: true, powerPreference: 'high-performance' });
   let made = newRenderer(true);
   // Without a graphics card (docs/LIVE-SUN.md) smooth edges cost as much as the picture: another one, without them.
-  if (noCard(made.getContext?.() as WebGL2RenderingContext | undefined)) { made.dispose(); made.forceContextLoss(); made = newRenderer(false); }
+  const plainly = noCard(made.getContext?.() as WebGL2RenderingContext | undefined);
+  if (plainly) { made.dispose(); made.forceContextLoss(); made = newRenderer(false); }
+  drawPlain(plainly); // before the home is built: its mirrors stay plain pictures there
   const renderer = made;
   renderer.setPixelRatio(pixelRatioFor(window.devicePixelRatio, quality));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
