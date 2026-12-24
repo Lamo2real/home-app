@@ -233,7 +233,8 @@ Room and scene cards show the person's own 3D home. The app takes the pictures i
   the picture of the room you left: until its own is ready it is a plain mount,
   and one finished after you left waits until you are back. On a phone these are 330 by 220.
 - A scene with no lamp on in that room says "Goes dark" on its picture (`goesDark` in `lib/scenes.ts`); All off has a
-  power sign (`SceneMark`). A lamp of the room's own, however low, is always seen to be on (`exposure`).
+  power sign (`SceneMark`). On the shelf while you walk such a scene has no photograph, which would only be black: it
+  shows its own light with the words. A lamp of the room's own, however low, is always seen to be on (`exposure`).
 - A photograph has a key made of everything that can be seen in it. It is made again only when the key changes: a lamp,
   the furniture, a wall, or 5° of sun (about 20 minutes), a step of cloud. The whole night is one light.
 
