@@ -77,6 +77,14 @@ test('no bar covers a room’s name on any phone, upright or held sideways', asy
     }).map((e) => e.textContent), 12);
     expect(await page.locator('.room-tag:not(.building-home)').evaluateAll((els) => els.filter((e) => (e as HTMLElement).style.visibility !== 'hidden').length)).toBeGreaterThanOrEqual(5);
     expect(covered, `${size.width} x ${size.height}`).toEqual([]);
+    if (size.height !== 320) continue;
+    // A very small phone held sideways: every key is a whole 48 px at one side or the other, and none lies over the home between.
+    const keys = await page.locator('.topbar button, .sky-row button').evaluateAll((els) => els.map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0).map((r) => ({ l: r.left, r: r.right, h: r.height })));
+    expect(keys.length).toBeGreaterThanOrEqual(5);
+    for (const k of keys) {
+      expect(k.h).toBeGreaterThanOrEqual(48);
+      expect(k.r < size.width * 0.25 || k.l > size.width * 0.75, JSON.stringify(k)).toBe(true);
+    }
   }
 });
 

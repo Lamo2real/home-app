@@ -113,7 +113,7 @@ Tour, Move, Whole home, Whole building; below, the shelf of scenes.
 - A very small phone held sideways (narrower than 768 px, not higher than 430) has its keys in two columns, left and right of
   the home, one row of scenes by name, and words beside the pictures in the bar of tabs. All the height between is the home,
   so at least five room names fit (`fitInsets` with a bar below 0). The time of day shows the weather there; the sky's own
-  chip steps out.
+  chip steps out. An open panel stands at the right, as high as the screen, and the home moves over beside it.
 - A room's name is a small plate. Press it to go to the room.
 
 ### A name stands in its own room

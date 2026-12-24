@@ -219,7 +219,8 @@ and warning stays and works as before. The drawing sheet is `docs/drawings/plan-
 - A **Plan** tab (route `/plan`) in the sidebar and phone tab bar, between Rooms and Scenes.
 - Desktop: plan canvas on the left, inspector on the right; tool bar on top.
 - Phone: plan canvas full screen, tool bar at the top, inspector as a bottom sheet. On a phone at least 780 px high the closed
-  sheet shows a key for each room (its name and size; a tap picks the room), and the home stands above it, clear of the compass. One finger drags
+  sheet shows a key for each room (its name and size; a tap picks the room), and the home stands above it, clear of the compass. It stays there when a
+  tool or a picked piece takes the keys away. What the tool does next stands under the home, not over its top wall. One finger drags
   the selected item or pans empty space; two fingers pinch-zoom and pan.
 - The 3D home shows the same layout. Its Arrange mode drags lamps and furniture (floor plane, keeps
   height; a wall light lands on the nearest wall face, facing into the room, as in the Plan) and tapping a piece of furniture in Arrange opens a sheet with its exact sizes and **Open in Plan**.
