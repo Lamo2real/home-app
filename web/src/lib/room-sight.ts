@@ -28,7 +28,7 @@ export type RoomMap = {
   at: Int8Array;
   /** The middle of each room's floor you can see, or of its walls where the floor is hidden, px. */
   mid: ({ x: number; y: number } | null)[];
-  /** 1 where a piece of furniture stands in the way of the floor: a name would rather stand beside it. 2: what makes a kitchen a kitchen. */
+  /** 1 where a piece of furniture stands in the way of the floor: a name would rather stand beside it. 2: what a room is known by. 3: what makes a kitchen a kitchen. */
   busy?: Uint8Array;
 };
 
@@ -146,7 +146,7 @@ export function seeRooms(layout: HomeLayout, s: Sight, w: number, h: number): Ro
     const shape = hull(furniturePoints(f).corners.flatMap(([x, z]) => [spotOf(s, [x, f.position[1], z]), spotOf(s, [x, tall, z])]));
     const span = (k: 0 | 1, from: number, most: number) => { const v = shape.map((p) => (p[k]! - from) / CELL); return [Math.max(0, Math.floor(Math.min(...v))), Math.min(most, Math.ceil(Math.max(...v)))] as const; };
     const [i0, i1] = span(0, l, cols), [j0, j1] = span(1, t, rows);
-    for (let j = j0; j < j1; j++) for (let i = i0; i < i1; i++) if (at[j * cols + i] === room && inside(l + (i + 0.5) * CELL, t + (j + 0.5) * CELL, shape)) busy[j * cols + i] = Math.max(busy[j * cols + i]!, FITTED.has(f.kind) ? 2 : 1);
+    for (let j = j0; j < j1; j++) for (let i = i0; i < i1; i++) if (at[j * cols + i] === room && inside(l + (i + 0.5) * CELL, t + (j + 0.5) * CELL, shape)) busy[j * cols + i] = Math.max(busy[j * cols + i]!, FITTED.has(f.kind) ? 3 : KNOWN.has(f.kind) ? 2 : 1);
   }
   return { cell: CELL, cols, rows, l, t, at, busy, ids: rooms.map((r) => r.id), mid: sum.map((m) => (m.f > 12 ? { x: m.fx / m.f, y: m.fy / m.f } : m.n ? { x: m.x / m.n, y: m.y / m.n } : null)) };
 }
@@ -201,17 +201,19 @@ const LEAD = 260;
 /** How often the names beside the home are placed anew when one finds no place and the home stands still. */
 const TURNS = 4;
 
-/** Covering furniture counts as this many px away from the middle of the room. */
-const COVER = 90;
+/** Covering furniture counts as this many px away from the middle of the room; what the room is known by, as many again. */
+const COVER = 400;
 /** Lying on the mark of a lamp counts as this many. */
-const TOUCH = 120;
+const TOUCH = 400;
 /** What a kitchen and a bathroom are known by. In a small picture a name that would cover much of it stands beside the home instead. */
 const FITTED = new Set(['counter', 'island', 'fridge', 'sink', 'toilet', 'bathtub', 'shower', 'washing_machine']);
 const MOST = 0.7;
+/** What the other rooms are known by. */
+const KNOWN = new Set(['dining_table', 'bed', 'sofa', 'desk', 'coffee_table', 'mirror', 'tv']);
 
 /**
- * Where each room's name stands: wholly on its own room, clear of lamps, as near the middle of the floor you can see as it
- * goes and off the furniture; where it does not fit, just outside the home with a line to its room; where no line
+ * Where each room's name stands: on its own room, its edge over the top of an outer wall at most and never on another room,
+ * clear of lamps, as near the middle of the floor you can see as it goes and off the furniture; where it does not fit, just outside the home with a line to its room; where no line
  * gets through, over its room and a little of the next. A room that can't be seen has no name.
  * `last`: where each name stood from its room's middle: kept while that still is a good place, so none jumps as the home turns.
  */
@@ -233,7 +235,7 @@ export function standNames(
     for (let j = 0; j < rows; j++) for (let i = 0, run = 0; i < cols; i++) { if (map.busy![j * cols + i]! >= least) run++; full[(j + 1) * (cols + 1) + i + 1] = full[j * (cols + 1) + i + 1]! + run; }
     return full;
   };
-  const full = map.busy && upTo(1), fitted = map.busy && CELL < 8 ? upTo(2) : undefined;
+  const full = map.busy && upTo(1), known = map.busy && upTo(2), fitted = map.busy && CELL < 8 ? upTo(3) : undefined;
   /** How much of a name's plate lies over it, 0 .. 1. */
   const over = (r: Box, of = full) => {
     if (!of) return 0;
@@ -244,13 +246,13 @@ export function standNames(
   for (const n of names) {
     const id = map.ids.indexOf(n.id), mid = map.mid[id];
     if (!mid || !n.w) continue;
-    // How many spots up to here are not this room: any rectangle is asked in four looks.
+    // How many spots up to here are another room: any rectangle is asked in four looks.
     const sums = new Int32Array((cols + 1) * (rows + 1));
-    for (let j = 0; j < rows; j++) for (let i = 0, run = 0; i < cols; i++) { if (at[j * cols + i] !== id) run++; sums[(j + 1) * (cols + 1) + i + 1] = sums[j * (cols + 1) + i + 1]! + run; }
+    for (let j = 0; j < rows; j++) for (let i = 0, run = 0; i < cols; i++) { if (at[j * cols + i]! >= 0 && at[j * cols + i] !== id) run++; sums[(j + 1) * (cols + 1) + i + 1] = sums[j * (cols + 1) + i + 1]! + run; }
     const own = (r: Box) => {
       // Every spot whose middle is in it: right to half a spot, which is the margin asked for below.
-      const i0 = Math.ceil((r.l - l) / CELL - 0.5), i1 = Math.floor((r.r - l) / CELL + 0.5), j0 = Math.ceil((r.t - t) / CELL - 0.5), j1 = Math.floor((r.b - t) / CELL + 0.5);
-      if (i0 < 0 || j0 < 0 || i1 > cols || j1 > rows) return false;
+      const on = (v: number, most: number) => Math.max(0, Math.min(most, v));
+      const i0 = on(Math.ceil((r.l - l) / CELL - 0.5), cols), i1 = on(Math.floor((r.r - l) / CELL + 0.5), cols), j0 = on(Math.ceil((r.t - t) / CELL - 0.5), rows), j1 = on(Math.floor((r.b - t) / CELL + 0.5), rows);
       const q = cols + 1;
       return sums[j1 * q + i1]! - sums[j0 * q + i1]! - sums[j1 * q + i0]! + sums[j0 * q + i0]! === 0;
     };
@@ -266,7 +268,7 @@ export function standNames(
         if (at[j * cols + i] !== id) continue;
         const x = l + (i + 0.5) * CELL, y = t + (j + 0.5) * CELL, d = Math.hypot(x - mid.x, y - mid.y);
         if (d >= far || !good(x, y)) continue;
-        const cost = d + COVER * (over(rect(x, y, n)) + (fitted ? over(rect(x, y, n), fitted) : 0)) + (h ? TOUCH * touches(rect(x, y, n)) : 0);
+        const cost = d + COVER * (over(rect(x, y, n)) + (known ? over(rect(x, y, n), known) : 0)) + (h ? TOUCH * touches(rect(x, y, n)) : 0);
         if (cost < far) { far = cost; best = { x, y }; }
       }
     }

@@ -45,7 +45,10 @@ describe('room names stand on their own rooms', () => {
         inside++;
         // Checked another way: a room seen from above fills its floor's shape and that of its ceiling, and what lies between.
         const room = layout.rooms.find((r) => r.id === n.id)!, own = Array.from({ length: 26 }, (_, i) => i / 25).map((k) => room.polygon.map(([x, z]) => spotOf(sight, [x, TOP * k, z])));
-        for (const [x, y] of corners) expect(own.some((shape) => inPoly(x, y, shape)), `${where}: inside its room`).toBe(true);
+        // Its edge may lie over the top of an outer wall and past it, where no other room is seen.
+        const other = (x: number, y: number) => { const i = Math.floor((x - map.l) / map.cell), j = Math.floor((y - map.t) / map.cell); return i >= 0 && j >= 0 && i < map.cols && j < map.rows && map.at[j * map.cols + i]! >= 0 && map.ids[map.at[j * map.cols + i]!] !== n.id; };
+        expect(own.some((shape) => inPoly(p.x, p.y, shape)), `${where}: its middle in its room`).toBe(true);
+        for (const [x, y] of corners) expect(own.some((shape) => inPoly(x, y, shape)) || !other(x, y), `${where}: never on another room`).toBe(true);
       }
       const out = [...placed.entries()].map(([id, p]) => ({ ...p, ...list.find((n) => n.id === id)! }));
       for (const a of out) for (const b of out) if (a !== b) expect(Math.abs(a.x - b.x) >= (a.w + b.w) / 2 || Math.abs(a.y - b.y) >= (a.h + b.h) / 2).toBe(true);

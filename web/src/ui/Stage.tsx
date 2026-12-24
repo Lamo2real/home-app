@@ -27,7 +27,7 @@ import { liveActive, liveSelected, type AppState } from '../state/store';
 import { navigate, useApp, useAppStore, useEscape, viewLight } from './context';
 import { Inspector } from './Inspector';
 import { setHomeHeading } from './look/light';
-import { LAMP_CLEAR, OFF_CLEAR, placeNames } from './look/places';
+import { LAMP_CLEAR, OFF_CLEAR, placeNames, tagLamps } from './look/places';
 import { doneOnce, Indicator, markMore, useIgnites, useIndicator } from './motion';
 import { Opal, useGlow } from './parts/lamp';
 import { DARK, Photo, SceneMark } from './parts/Photo';
@@ -78,6 +78,16 @@ function pillSize(el: HTMLElement): [number, number] {
   if (got && got.vw === window.innerWidth && got.text === text) return got.size;
   const size: [number, number] = pill ? [pill.offsetWidth, pill.offsetHeight] : [0, 0];
   if (size[0] > 0) pillSizes.set(el, { vw: window.innerWidth, text, size }); // not laid out yet: measure again
+  return size;
+}
+
+/** A lamp's name on its plate, measured once per size of the window. */
+const labelSizes = new WeakMap<HTMLElement, { vw: number; text: string; size: [number, number] }>();
+function labelSize(el: HTMLElement): [number, number] {
+  const text = el.textContent ?? '', got = labelSizes.get(el);
+  if (got && got.vw === window.innerWidth && got.text === text) return got.size;
+  const size: [number, number] = [el.offsetWidth, el.offsetHeight];
+  if (size[0] > 0) labelSizes.set(el, { vw: window.innerWidth, text, size });
   return size;
 }
 
@@ -468,7 +478,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
       const r = el.dataset.on === 'true' ? LAMP_CLEAR : OFF_CLEAR;
       if (shows) lamps.push({ x: at.x, y: at.y, r }, { x: m.x, y: m.y, r }, { x: a.x, y: a.y, r: m === a ? r : 6 });
       // No button, only a small mark that says it is a lamp: a name keeps off it where it can.
-      else if (marks.has(id)) lamps.push({ x: m.x, y: m.y, r: el.dataset.on === 'true' ? 11 : 6, soft: true }, { x: a.x, y: a.y, r: 6, soft: true });
+      else if (marks.has(id)) lamps.push({ x: m.x, y: m.y, r: el.dataset.on === 'true' ? 11 : 8, soft: true }, { x: a.x, y: a.y, r: 12, soft: true });
       // On quarters of a pixel, which the browser keeps exactly.
       el.style.transform = `translate3d(${Math.round(at.x * 4) / 4}px, ${Math.round(at.y * 4) / 4}px, 0)`;
       el.dataset.offscreen = String(!shows);
@@ -486,9 +496,23 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
       return { id, x: seen[id]!.x, y: seen[id]!.y, w, h };
     });
     const shown = names.filter((n) => seen[n.id]!.visible && n.w > 0);
-    // The picked lamp's own name is out: the rooms' names keep off it too.
-    const tag = picked && hotspotRefs.current.get(picked.id), label = tag?.querySelector<HTMLElement>('.hotspot-label'), on = picked && spread?.get(picked.id);
-    const blocks = label && on ? [...room.blocks, { l: on.x - label.offsetWidth / 2 - 4, r: on.x + label.offsetWidth / 2 + 4, t: on.y + 16, b: on.y + 24 + label.offsetHeight }] : room.blocks;
+    // The names of the picked lamp and of those in the chosen room stand beside their lamps; the rooms' names keep off them.
+    const chosen = store.get().focusRoom, blocks = [...room.blocks];
+    const named = arranging ? [] : ids.filter((id) => drawn.current.has(id) && (id === picked?.id || (!!chosen && plan.fixtures.find((f) => f.id === id)?.roomId === chosen)))
+      .sort((a, b) => Number(b === picked?.id) - Number(a === picked?.id));
+    const tags = tagLamps(named.flatMap((id) => {
+      const label = hotspotRefs.current.get(id)!.querySelector<HTMLElement>('.hotspot-label'), [w, h] = label ? labelSize(label) : [0, 0];
+      return w ? [{ id, ...drawn.current.get(id)!, w, h }] : [];
+    }), [...drawn.current].map(([id, p]) => ({ id, ...p })), room.blocks, room.names);
+    for (const id of ids) if (!id.startsWith('room:')) {
+      const el = hotspotRefs.current.get(id)!, t = tags.get(id), p = drawn.current.get(id), at = spread?.get(id), says = !!t && !!p && !!at && (t.clear || id === picked?.id);
+      if (!says) { el.removeAttribute('data-tag'); continue; }
+      el.dataset.tag = t.side;
+      el.style.setProperty('--tx', `${(p.x - at.x + t.dx).toFixed(1)}px`);
+      el.style.setProperty('--ty', `${(p.y - at.y + t.dy).toFixed(1)}px`);
+      const [w, h] = labelSize(el.querySelector<HTMLElement>('.hotspot-label')!), x = p.x + t.dx, y = p.y + t.dy;
+      blocks.push({ l: x - w / 2 - 4, r: x + w / 2 + 4, t: y - h / 2 - 4, b: y + h / 2 + 4 });
+    }
     const last = settled ? null : steps.current;
     const map = sight && shown.length && !store.get().focusRoom ? seeRooms(plan, sight, W, H) : null;
     const placed = new Map<string, Stand>();
@@ -559,6 +583,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
   const selectedFixture = selection?.kind === 'light' ? layout.fixtures.find((f) => f.hueLightId === selection.id)?.id ?? null : null;
   useHomeMakesRoom(houseRef, hostRef, anchorsRef, {
     on: visible && ready && !touring && !intro && !walking, lamp: selection?.kind === 'light' && !editMode ? selectedFixture ?? '' : null, room: roomPlate, view,
+    lampRoom: layout.fixtures.find((f) => f.id === selectedFixture)?.roomId ?? null,
   });
   // The lamp being changed lights its room as strongly as the eye needs to see it, by day too (engine ui.lamp).
   useEffect(() => { houseRef.current?.ui?.lamp(editMode || touring ? null : selectedFixture); }, [selectedFixture, editMode, touring, ready]);

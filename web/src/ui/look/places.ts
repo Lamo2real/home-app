@@ -58,3 +58,31 @@ export function placeNames(
   }
   return out;
 }
+
+export type Side = 'right' | 'left' | 'above' | 'below';
+/** Where a lamp's own name stands: its middle, from the lamp's. */
+export type LampTag = { dx: number; dy: number; side: Side; clear: boolean };
+/** From the middle of a lamp to its name, px: beside its shade, and over or under it. */
+export const TAG_OFF = 30;
+
+/**
+ * Names beside their lamps (docs/LOOK.md "Lamps"): right, left, over, then under, whichever is free of the other lamps,
+ * the names before it, the keys and an open panel. `clear` is false where no side is free: then the least bad one.
+ */
+export function tagLamps(tags: readonly NameSize[], lamps: readonly Spot[], blocks: readonly Box[], box: Box, off = TAG_OFF, clear = OFF_CLEAR): Map<string, LampTag> {
+  const out = new Map<string, LampTag>(), taken: Box[] = [];
+  for (const me of tags) {
+    let best: LampTag | null = null, least = Infinity, at: Box | null = null;
+    for (const side of ['right', 'left', 'above', 'below'] as const) {
+      const dx = side === 'right' ? off + me.w / 2 : side === 'left' ? -off - me.w / 2 : 0, dy = side === 'above' ? -off - me.h / 2 : side === 'below' ? off + me.h / 2 : 0;
+      const r = { l: me.x + dx - me.w / 2, r: me.x + dx + me.w / 2, t: me.y + dy - me.h / 2, b: me.y + dy + me.h / 2 };
+      let bad = r.l < box.l || r.r > box.r || r.t < box.t || r.b > box.b ? 50 : 0;
+      for (const k of [...blocks, ...taken]) if (r.l < k.r && r.r > k.l && r.t < k.b && r.b > k.t) bad += 20;
+      for (const p of lamps) if (p.id !== me.id && Math.hypot(Math.max(r.l - p.x, p.x - r.r, 0), Math.max(r.t - p.y, p.y - r.b, 0)) < clear) bad += 4;
+      if (bad < least) { least = bad; best = { dx, dy, side, clear: bad === 0 }; at = r; }
+      if (!bad) break;
+    }
+    if (best) { out.set(me.id, best); if (best.clear) taken.push({ l: at!.l - 4, r: at!.r + 4, t: at!.t - 4, b: at!.b + 4 }); }
+  }
+  return out;
+}

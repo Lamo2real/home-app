@@ -122,8 +122,10 @@ its own. Its shelf shows whole cards only and never rests between two; a small a
 
 `lib/room-sight.ts`. A room's floor is partly behind its walls, so the middle of the floor is often drawn over another
 room. So the name asks what the eye sees: from the camera through a spot of the picture, past the wall tops, down to the
-first wall or floor. A name stands where every spot under it is its own room, as near the middle of the floor you can see
-as it can and off the furniture, and never on a lamp, another name, a key, the shelf or a panel. Where it does not fit, it stands just outside
+first wall or floor. A name stands where no spot under it is another room, as near the middle of the floor you can see
+as it can and off the furniture, most of all off what the room is known by (a bed, a dining table, a worktop: `KNOWN`, `FITTED`).
+Its middle is always on its own room; its edge may lie over the top of an outer wall and past it. It is
+never on a lamp, another name, a key, the shelf or a panel. Where it does not fit, it stands just outside
 the home, with a short thin line to the near side of its room, which passes no lamp, no name and no other line. When a
 name finds no place at all, the names outside are placed again with that one first, once the home stands still; and last
 of all it stands with its middle on its own room and its ends over the walls. On a phone the name is the way to a room's
@@ -134,20 +136,21 @@ lamps, so it should not be missing. While the home turns, a name keeps its place
 One family of marks, so the home is a picture and not a map of pins. The lamp itself is what you see; its button of 48 px lies
 round it (`FixtureView.middleDelta`, measured from the drawn parts).
 
-- **Off**: a small pale dot with a dark edge, just over the lamp (`MARK_OVER`), so the fitting shows. The same dot by day and
-  after dark: light on dark, dark edge on light, always more than 3:1.
+- **Off**: a small hollow ring just over the lamp (`MARK_OVER`), so the fitting shows. Dark by day, a dim grey after dark, with a
+  hair of the other round it, so it is told from any wall (3:1) and never looks like a light.
 - **On**: no mark. The lamp shines, with only a breath of its own light round it.
 - **On, but not to be seen**: when a wall hides the lamp (`hiddenBy` in `lib/room-sight.ts`: doors, windows and the low walls on
-  your side are looked through), or it went with a wall that is cut (`house.ui.cutAway`), the same dot stands at its place, lit.
-- **Near**: the dot grows into a plate with a bulb on it, pale for off and lit for on, when the pointer is on its button, the
-  keyboard is on it, or its room is chosen (on touch too). Its name shows while the pointer or the keyboard is on it.
-- **Pressed**: a blue ring round the lamp itself, and its name; by day its light is drawn stronger (`house.ui.lamp`), so what the
+  your side are looked through), or it went with a wall that is cut (`house.ui.cutAway`), the ring at its place is filled with its light and glows a little.
+- **Near**: the mark grows into a plate with a bulb on it, plain for off and lit for on, when the pointer is on its button, the
+  keyboard is on it, or its room is chosen (on touch too). Its name shows while the pointer or the keyboard is on it, and in the chosen room wherever there is
+  a free side for it (`tagLamps` in `look/places.ts`: right, left, over, under).
+- **Pressed**: nothing lies over or round the lamp; its name stands beside it on a blue plate with a short line to it; by day its light is drawn stronger (`house.ui.lamp`), so what the
   panel does can be seen in the room. Only the picture: the real lamp does what the panel says.
 
 Two lamps closer than 48 px: only their buttons make room for each other, what is drawn stays with each lamp, and a press on a
 mark is always that lamp (`pressedMark` in `Stage.tsx`). While you move things (Move) every button stands on its lamp.
 On a phone, seen from far away (less than 44 px a metre), a room's name stands for its lamps, with a small light on it
-when some are on; come closer or go to the room, and each lamp has its button. From far away a lamp that is off has only the dot,
+when some are on; come closer or go to the room, and each lamp has its button. From far away a lamp that is off has only the ring,
 smaller (`data-mark`), nothing to press. The first time on Home one line says what to
 tap; it is gone for good once a lamp was opened or the line was put away.
 
@@ -169,8 +172,8 @@ whole shape (`userData.whole`). A machine with no graphics card makes nothing ne
 ### The home makes room
 
 `lib/make-room.ts`, `look/make-room.ts`. When a panel opens, the picture of the home moves out from under it, and gets
-smaller only when it must (380 ms; at once with *Reduce motion*). Over a phone's sheet not every home fits: then the lamp
-you pressed is what stays in sight. Lamps behind the panel wait there; none is pushed out of its place. The
+smaller only when it must (380 ms; at once with *Reduce motion*). Over a phone's sheet there is no place for a whole home: the
+room of the lamp you pressed fills it (up to 1.7 times as big), and the lamp always stays in sight. Lamps behind the panel wait there; none is pushed out of its place. The
 engine only shifts the picture (`house.ui.move`), so the camera and what you can press are the same as before. While you
 move things (Move) it stands still, so nothing slips away from under your finger. The step is worked out before the next
 picture is drawn, for the place the camera is on its way to, so leaving a walk ends the same with and without *Reduce motion*;

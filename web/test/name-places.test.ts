@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LAMP_CLEAR, placeNames, type NameSize, type Placed } from '../src/ui/look/places';
+import { LAMP_CLEAR, OFF_CLEAR, placeNames, TAG_OFF, tagLamps, type NameSize, type Placed } from '../src/ui/look/places';
 
 /** Names never cover a lamp (docs/LOOK.md "Names never cover a lamp"). */
 const BOX = { l: 8, t: 8, r: 394, b: 700 };
@@ -45,5 +45,25 @@ describe('placeNames', () => {
     const b = placeNames([name('a', 203, 302)], [{ x: 203, y: 302 }], [], BOX, undefined, last).get('a')!;
     expect(b.x - 203).toBeCloseTo(a.x - 200);
     expect(b.y - 302).toBeCloseTo(a.y - 300);
+  });
+});
+
+describe('tagLamps', () => {
+  const lamp = (id: string, x: number, y: number) => ({ id, x, y, w: 90, h: 26 });
+  it('puts a name beside its lamp, never over it', () => {
+    const t = tagLamps([lamp('a', 200, 300)], [{ id: 'a', x: 200, y: 300 }], [], BOX).get('a')!;
+    expect(t).toMatchObject({ side: 'right', clear: true, dy: 0 });
+    expect(t.dx - 45).toBe(TAG_OFF);
+  });
+  it('takes the other side at the edge, by another lamp or by a panel, and keeps names off each other', () => {
+    expect(tagLamps([lamp('a', 350, 300)], [], [], BOX).get('a')!.side).toBe('left');
+    expect(tagLamps([lamp('a', 200, 300)], [{ id: 'b', x: 260, y: 305 }], [], BOX).get('a')!.side).toBe('left');
+    expect(tagLamps([lamp('a', 200, 300)], [], [{ l: 230, r: 402, t: 0, b: 700 }], BOX).get('a')!.side).toBe('left');
+    const two = tagLamps([lamp('a', 200, 300), lamp('b', 200, 320)], [], [], BOX);
+    expect([two.get('a')!.side, two.get('b')!.side]).toEqual(['right', 'left']);
+    expect(OFF_CLEAR).toBeLessThan(TAG_OFF);
+  });
+  it('says when no side is free', () => {
+    expect(tagLamps([lamp('a', 200, 300)], [], [{ l: 0, r: 402, t: 0, b: 700 }], BOX).get('a')!.clear).toBe(false);
   });
 });

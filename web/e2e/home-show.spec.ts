@@ -109,16 +109,26 @@ test('with a lamp panel open every lamp stays by its own lamp; what is behind th
   // 48 px apart moves one aside a little, never across a room.
   expect(Math.max(...seen.map((s) => s.off))).toBeLessThan(48);
   await expect(first).toBeInViewport({ ratio: 0.999 }); // whole, but for a rounding in the browser's own sum
-  // The pressed lamp has its blue ring by day and after dark: its own light doesn't put it out.
-  const ring = (light: string) => first.locator('.opal').evaluate((e, l) => {
+  // The pressed lamp's name stands beside it on a blue plate, by day and after dark, and nothing lies over the lamp.
+  const plate = (light: string) => first.locator('.hotspot-label').evaluate((e, l) => {
     const root = document.documentElement, was = root.dataset.light;
     root.dataset.light = l;
-    const s = getComputedStyle(e).boxShadow;
+    const s = getComputedStyle(e), got = { ground: s.backgroundImage, seen: s.visibility, enamel: s.getPropertyValue('--enamel').trim() };
     root.dataset.light = was;
-    return s;
+    const probe = document.createElement('i');
+    probe.style.color = got.enamel;
+    document.body.append(probe);
+    const enamel = getComputedStyle(probe).color;
+    probe.remove();
+    return { ...got, enamel };
   }, light);
-  expect(await ring('day')).toContain('0px 0px 0px 7px');
-  expect(await ring('night')).toContain('0px 0px 0px 7px');
+  for (const light of ['day', 'night']) {
+    const p = await plate(light);
+    expect(p.seen).toBe('visible');
+    expect(p.ground).toContain(p.enamel);
+  }
+  const beside = await first.evaluate((e) => { const l = e.querySelector('.hotspot-label')!.getBoundingClientRect(), b = e.getBoundingClientRect(), x = b.left + b.width / 2, y = b.top + b.height / 2; return Math.hypot(Math.max(l.left - x, x - l.right, 0), Math.max(l.top - y, y - l.bottom, 0)); });
+  expect(beside).toBeGreaterThan(20);
   await page.screenshot({ path: `${SHOTS}/home-lamp-${info.project.name}.png` });
 
   // Closed again, all of them are back.
