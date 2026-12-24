@@ -467,15 +467,15 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
     const sel = store.get().selection, picked = sel?.kind === 'light' ? plan.fixtures.find((f) => f.hueLightId === sel.id) : undefined;
     const alone = (id: string) => !grouped.current || (!!picked && (picked.id === id || (!!picked.roomId && plan.fixtures.find((f) => f.id === id)?.roomId === picked.roomId)));
     const lifted = new Set<string>(), mine = ids.filter((id) => !id.startsWith('room:') && seen[id]?.visible && alone(id));
-    // A lamp you can't see, behind a wall or gone with a cut one: its mark stands in its very place (docs/LOOK.md "Lamps").
+    // A lamp you can't see, behind a wall or gone with a cut one: its mark stands in its very place, on a computer just under it, so what shows over the wall stays in sight (docs/LOOK.md "Lamps").
     if (sight && !arranging) {
       const at = mine.map((id) => seen[id]!.at ?? null), up = hiddenBy(plan, sight, W, H, at.map((p) => p ?? sight.eye));
       mine.forEach((id, i) => { if (at[i] && id !== picked?.id && (up[i] || houseRef.current?.ui?.cutAway(id))) lifted.add(id); });
     }
     // The others have it just over them, so the fitting shows; on a computer beside the shade. Two lamps close together: their marks stand side by side.
-    const bare = (id: string) => arranging || id === picked?.id || lifted.has(id);
+    const bare = (id: string) => arranging || id === picked?.id || (!quiet && lifted.has(id));
     const shades = new Map(mine.map((id) => [id, quiet ? shadePx(plan.fixtures.find((f) => f.id === id), seen[id]!.at, sight) : { half: 8, long: false }]));
-    const by = quiet ? besideLamps(mine.filter((id) => !bare(id)).map((id) => ({ id, x: seen[id]!.x, y: seen[id]!.y, ...shades.get(id)! })), mine.map((id) => ({ id, x: seen[id]!.x, y: seen[id]!.y, half: shades.get(id)!.half })), sides.current) : null;
+    const by = quiet ? besideLamps(mine.filter((id) => !bare(id)).map((id) => ({ id, x: seen[id]!.x, y: seen[id]!.y, ...shades.get(id)!, hidden: lifted.has(id) })), mine.map((id) => ({ id, x: seen[id]!.x, y: seen[id]!.y, half: shades.get(id)!.half })), sides.current) : null;
     const wanted = mine.map((id) => ({ id, x: seen[id]!.x + (by?.get(id)?.dx ?? 0), y: seen[id]!.y + (by?.get(id)?.dy ?? (bare(id) ? 0 : -MARK_OVER)) })), only = new Set(picked ? [picked.id] : []);
     const marksAt = arranging ? null : spreadSpots(wanted, quiet && !store.get().focusRoom ? QUIET_GAP : MARK_GAP, undefined, undefined, only);
     const markOf = (id: string) => marksAt?.get(id) ?? seen[id]!;

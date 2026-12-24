@@ -68,14 +68,14 @@ const WAYS = [[1, 0], [-1, 0], [0, -1], [0, 1]] as const;
 
 /**
  * Small marks beside their lamps (docs/LOOK.md "Lamps"): right of the shade, else left, over or under it, whichever is
- * free of the other lamps and their marks; a long low light has its mark over it. `last`: the side each had, kept while free.
+ * free of the other lamps and their marks; a long low light has its mark over it, one hidden by a wall under it. `last`: the side each had, kept while free.
  */
 export function besideLamps(
-  own: readonly (Spot & { half: number; long: boolean })[], all: readonly (Spot & { half: number })[], last?: Map<string, number>,
+  own: readonly (Spot & { half: number; long: boolean; hidden?: boolean })[], all: readonly (Spot & { half: number })[], last?: Map<string, number>,
 ): Map<string, { dx: number; dy: number }> {
   const out = new Map<string, { dx: number; dy: number }>(), taken: { x: number; y: number }[] = [];
   for (const me of own) {
-    const off = me.half + BESIDE, order = me.long ? [2, 3, 0, 1] : [0, 1, 2, 3], kept = last?.get(me.id);
+    const off = me.half + BESIDE, order = me.hidden ? [3, 0, 1, 2] : me.long ? [2, 3, 0, 1] : [0, 1, 2, 3], kept = last?.get(me.id);
     let best = order[0]!, least = Infinity;
     for (const w of kept === undefined ? order : [kept, ...order.filter((k) => k !== kept)]) {
       const x = me.x + WAYS[w]![0] * off, y = me.y + WAYS[w]![1] * off;

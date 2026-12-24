@@ -111,6 +111,8 @@
   & svg { opacity: 0; }
   &[data-on='true'] { width: 14px; height: 14px; box-shadow: var(--mark), 0 0 0 1.5px rgba(92, 58, 22, 0.8), 0 0 10px 3px color-mix(in srgb, var(--g-halo) 62%, transparent); }
 }
+/* After dark the dot of a lamp that is off has a light rim, or it would be lost in its dark room. */
+:root[data-light='night'] .stage[data-quiet] .hotspot:not(:hover, :focus-visible, [data-near], [aria-pressed='true']) .opal:not([data-on='true']) { background: #6b655d; box-shadow: var(--mark), 0 0 0 1.5px rgba(236, 226, 212, 0.75), 0 0 0 2.5px rgba(8, 6, 4, 0.55); }
 @media (prefers-reduced-motion: reduce) { .stage[data-quiet] .hotspot .opal, .stage[data-quiet] .hotspot .opal svg { transition: none; } }
 /* From far away on a small screen a room's name has the sign for its lamps: nothing lies over the rooms. */
 .hotspot[data-dim='true'] .opal { opacity: 0.5; }
