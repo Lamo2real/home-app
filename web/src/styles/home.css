@@ -30,6 +30,21 @@
   .stage[data-panel] .views { display: none; }
 }
 
+/* A phone held upright: one row. How you are connected, Tour and More on the left, the time of day on the right. */
+@media (max-width: 479px) {
+  .topbar:has(.views[data-fold]) { gap: 8px 6px; }
+  .topbar:has(.views[data-fold]) > :is(.spacer, .tod) { order: 1; }
+  .topbar:has(.views[data-fold]) > .walk-in { order: 2; }
+  .topbar:has(.views[data-fold]) > .status { max-width: calc(100vw - 268px); min-width: var(--tap); padding: 0 10px; gap: 7px; }
+  .topbar .views[data-fold] { flex: 0 0 auto; gap: 6px; }
+  .views[data-fold] .chip { flex: none; min-width: 50px; min-height: var(--tap); gap: 1px; padding: 2px 7px 0; }
+  .topbar:has(.views[data-fold]) .tod-pill { min-width: 0; padding: 0 13px 0 11px; gap: 7px; }
+  .topbar:has(.views[data-fold]) .tod-chev { display: none; }
+}
+/* Its list hangs from the row of keys, not from the key, so it is wholly on the narrowest screen. */
+.topbar .more-list { right: var(--gutter-p); width: 256px; }
+.topbar .more-list .tod-row { min-height: 56px; }
+
 /* The time of day, and its menu. */
 .tod { position: relative; }
 .tod-pill { min-width: 136px; padding-right: 12px; justify-content: flex-start; }
@@ -53,28 +68,42 @@
 .tod-row:focus-visible { outline-offset: -3px; }
 .tod-row[aria-selected='true']:focus-visible { outline-color: var(--on-enamel); }
 
-/* ---------- a lamp on the home: the lamp itself, with a thin ring round it ---------- */
-/* Lines, end dots and rims over the 3D home are light with a thin dark edge, by day and after dark. */
-.stage { --lead-ink: #f7f4ee; --lead-edge: rgba(28, 23, 18, 0.62); }
+/* ---------- a lamp on the home: one family of marks (docs/LOOK.md "Lamps") ---------- */
+/* Lines, end dots and marks over the 3D home are light with a thin dark edge, by day and after dark. */
+.stage { --lead-ink: #f7f4ee; --lead-edge: rgba(28, 23, 18, 0.72); }
 .hotspot {
   position: absolute; left: 0; top: 0; width: var(--tap); height: var(--tap); margin: calc(var(--tap) / -2) 0 0 calc(var(--tap) / -2);
   display: grid; place-items: center; border-radius: 50%; pointer-events: auto; touch-action: manipulation;
 }
-/* --ox, --oy: from the middle of the button to its lamp. */
-.hotspot > :is(.opal, .hotspot-bloom) { translate: var(--ox, 0px) var(--oy, 0px); }
-.hotspot .opal { transition: scale var(--t-press) ease-out; }
-/* On: hollow, so the lamp and its light are what you see; the ring has the light's own colour. */
-.stage .hotspot .opal[data-on='true'] {
-  width: 26px; height: 26px; background: radial-gradient(circle, color-mix(in srgb, var(--g-halo) 42%, transparent), color-mix(in srgb, var(--g-halo) 14%, transparent) 70%);
-  box-shadow: var(--mark), inset 0 0 0 1px rgba(28, 23, 18, 0.3), 0 0 0 2px var(--g-body), 0 0 0 3px var(--lead-edge), 0 0 12px 4px color-mix(in srgb, var(--g-halo) 55%, transparent);
+/* --ox, --oy: from the middle of the button to its mark. --up: on a lamp that is on the bulb stands over it, not on it. */
+.hotspot > .hotspot-bloom { translate: var(--ox, 0px) var(--oy, 0px); }
+.hotspot .opal { translate: var(--ox, 0px) calc(var(--oy, 0px) - var(--up, 0px)); transition: scale var(--t-press) ease-out, width var(--t-press) ease-out, height var(--t-press) ease-out; }
+.hotspot .opal svg { display: none; }
+/* Off: a small quiet dot just over the lamp. */
+.stage .hotspot .opal[data-on='false'] { width: 8px; height: 8px; background: var(--lead-ink); box-shadow: var(--mark), 0 0 0 1.5px var(--lead-edge); }
+/* On: the lamp shines by itself; round it only a breath of its own light, no line. */
+.stage .hotspot .opal[data-on='true'] { width: 30px; height: 30px; box-shadow: var(--mark); background: radial-gradient(circle closest-side, color-mix(in srgb, var(--g-core) 50%, transparent), color-mix(in srgb, var(--g-halo) 26%, transparent) 45%, transparent); }
+/* On, but behind a wall or gone with a cut one: the same dot, lit. */
+.stage .hotspot[data-lifted] .opal[data-on='true'] { width: 10px; height: 10px; background: radial-gradient(circle, var(--g-core) 20%, var(--g-body) 75%); box-shadow: var(--mark), 0 0 0 1.5px var(--lead-edge), 0 0 10px 5px color-mix(in srgb, var(--g-halo) 70%, transparent); }
+/* From far away on a small screen: only a mark, nothing to press. */
+.stage[data-grouped] .hotspot[data-mark] .opal { visibility: visible; pointer-events: none; transition: none; }
+.stage[data-grouped] .hotspot[data-mark] .opal[data-on='false'] { width: 5px; height: 5px; box-shadow: 0 0 0 1px var(--lead-edge); }
+.stage[data-grouped] .hotspot[data-mark]:not([data-lifted]) .opal[data-on='true'] { width: 24px; height: 24px; }
+.stage[data-grouped] .hotspot[data-mark][data-lifted] .opal[data-on='true'] { width: 7px; height: 7px; box-shadow: 0 0 0 1px var(--lead-edge), 0 0 7px 3px color-mix(in srgb, var(--g-halo) 70%, transparent); }
+/* The pointer is near, the keyboard is on it, its room is chosen, or it has something to say: the mark grows into a bulb. */
+.stage .hotspot:is(:focus-visible, [data-state='failed'], [data-state='pending']):not([aria-pressed='true'], [data-edit='true']) .opal,
+.stage[data-focus='true'] .hotspot:not([data-dim='true'], [aria-pressed='true'], [data-edit='true']) .opal { display: grid; place-items: center; width: 22px; height: 22px; background: var(--bulb, var(--lead-ink)); color: #3a2f22; box-shadow: var(--mark), 0 0 0 1px var(--lead-edge), var(--bulb-glow, 0 2px 4px rgba(20, 16, 12, 0.32)); }
+.stage .hotspot:is(:focus-visible, [data-state='failed'], [data-state='pending']):not([aria-pressed='true'], [data-edit='true']) .opal svg,
+.stage[data-focus='true'] .hotspot:not([data-dim='true'], [aria-pressed='true'], [data-edit='true']) .opal svg { display: block; }
+@media (hover: hover) {
+  .stage .hotspot:hover:not([aria-pressed='true'], [data-edit='true']) .opal { display: grid; place-items: center; width: 22px; height: 22px; background: var(--bulb, var(--lead-ink)); color: #3a2f22; box-shadow: var(--mark), 0 0 0 1px var(--lead-edge), var(--bulb-glow, 0 2px 4px rgba(20, 16, 12, 0.32)); }
+  .stage .hotspot:hover:not([aria-pressed='true'], [data-edit='true']) .opal svg { display: block; }
 }
-/* Off: a small quiet dot. */
-.stage .hotspot .opal[data-on='false'] { width: 7px; height: 7px; background: #6b645b; box-shadow: var(--mark), 0 0 0 1.5px var(--lead-ink), 0 0 0 2.25px var(--lead-edge); }
-/* Its lamp is behind a wall, at the end of the stem: then the light is the dot. */
-.stage .hotspot[data-lifted]:not([aria-pressed='true'], [data-edit='true']) .opal[data-on='true'] { width: 11px; height: 11px; background: var(--g-core); }
+.stage .hotspot[data-on='true'] { --bulb: var(--g-core); --bulb-glow: 0 0 10px 3px color-mix(in srgb, var(--g-halo) 55%, transparent); }
+.stage .hotspot[data-on='true']:not([data-lifted], [aria-pressed='true'], [data-edit='true']):is(:hover, :focus-visible), .stage[data-focus='true'] .hotspot[data-on='true']:not([data-lifted], [data-dim='true'], [aria-pressed='true'], [data-edit='true']) { --up: 21px; }
 .hotspot[data-dim='true'] .opal { opacity: 0.5; }
 .hotspot:active .opal { scale: 0.9; }
-@media (hover: hover) { .hotspot:hover:not(:active) .opal { scale: 1.12; } .hotspot:hover:not(:active) .opal[data-on='false'] { scale: 1.6; } }
+@media (hover: hover) { .hotspot:hover:not(:active) .opal { scale: 1.12; } }
 /* Its panel is open: a blue ring round the lamp, nothing over it. */
 .stage .hotspot[aria-pressed='true'] .opal { --mark: 0 0 0 3px var(--on-enamel), 0 0 0 7px var(--enamel), 0 2px 8px 6px var(--shade-2); width: 28px; height: 28px; background: none; }
 .hotspot[data-state='failed'] .opal { --mark: 0 0 0 2px var(--plate), 0 0 0 5px var(--red); }
@@ -100,8 +129,8 @@
 .room-tag[data-settle] { transition: transform var(--t-state) var(--ease-out); }
 .room-tag[data-hidden='true'] { display: none; }
 .room-tag-pill {
-  display: inline-block; max-width: 180px; padding: 5px 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  border-radius: 8px; background: var(--mat-plate); color: var(--ink); box-shadow: var(--edge), var(--h2); font-size: 0.875rem; font-weight: 600; line-height: 1.3;
+  display: inline-block; max-width: 180px; padding: 3px 9px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  border-radius: 7px; background: var(--mat-plate); color: var(--ink); box-shadow: var(--edge), var(--h2); font-size: var(--fs-s); font-weight: 600; line-height: 1.3;
 }
 /* Far away on a small screen the name stands for the room's lamps: a small light on it says some are on. */
 .tag-lit { display: none; width: 9px; height: 9px; margin-right: 6px; border-radius: 50%; background: radial-gradient(circle, #fff1d8 25%, #f5b65e); box-shadow: 0 0 0 1px var(--rim), 0 0 5px 1px rgba(245, 170, 70, 0.6); }
@@ -111,8 +140,7 @@
 .room-tag-pill { position: relative; }
 .lead { display: none; position: absolute; left: 50%; top: 50%; width: var(--lead); height: 2px; margin-top: -1px; transform-origin: 0 50%; transform: rotate(var(--lead-turn)); background: var(--lead-ink); box-shadow: 0 0 0 1px var(--lead-edge); pointer-events: none; }
 .lead::after { content: ''; position: absolute; right: -4px; top: -3px; width: 8px; height: 8px; border-radius: 50%; background: inherit; box-shadow: 0 0 0 1px var(--lead-edge); }
-:is(.room-tag, .hotspot)[data-lead] > .lead { display: block; }
-.hotspot > .lead::after { width: 6px; height: 6px; right: -3px; top: -2px; }
+.room-tag[data-lead] > .lead { display: block; }
 .building-home .lead { background: var(--on-enamel); }
 @media (hover: hover) { .room-tag:hover .room-tag-pill { background: var(--mat-lit); } }
 .room-tag:active .room-tag-pill { scale: 0.97; }
@@ -120,7 +148,7 @@
 .building-home:hover .room-tag-pill { background: var(--mat-enamel); }
 .building-home:disabled { opacity: 1; pointer-events: none; }
 /* A phone: names step aside while a panel is open. */
-@media (max-width: 767px) { .stage[data-panel] .room-tag { display: none; } .room-tag-pill { max-width: 128px; padding: 4px 9px; font-size: var(--fs-s); } }
+@media (max-width: 767px) { .stage[data-panel] .room-tag { display: none; } .room-tag-pill { max-width: 128px; padding: 2px 6px; border-radius: 6px; font-size: var(--fs-s); } .tag-lit { width: 8px; height: 8px; margin-right: 5px; } }
 
 /* ---------- the shelf of scenes ---------- */
 .scenebar-wrap {
@@ -151,12 +179,26 @@
 .scene-ind { width: var(--iw); height: var(--ih); transform: translate(var(--ix), var(--iy)); border-radius: 9px; background: var(--mat-enamel); box-shadow: inset 0 0 0 1px var(--enamel-lit); }
 @media (max-width: 767px) {
   .scenebar-wrap { bottom: 12px; padding: 0 var(--gutter-p); }
-  .scene-row { padding: 6px; gap: 4px; }
   .scenebar-wrap > .scene-for { max-width: 138px; }
+  .scene-row { padding: 6px; gap: 4px; }
   .scene-chip { width: 98px; padding: 4px 4px 5px; }
   .scene-chip .photo { height: 52px; }
   .stage[data-panel] .scenebar-wrap { display: none; }
 }
+@media (max-width: 767px) and (min-height: 501px) {
+  /* Whole cards only: as many as fit, and it never comes to rest between two. A small arrow beside them says there are more. */
+  .scenebar { position: relative; width: 100%; padding: 0 20px; }
+  .scene-row { --cards: 4; padding: 6px 0; gap: 4px; scroll-snap-type: x mandatory; scroll-padding-inline: 0; }
+  .scene-row:is([data-more-l], [data-more-r]) { mask-image: none; }
+  .scenebar:has([data-more-l])::before, .scenebar:has([data-more-r])::after {
+    content: ''; position: absolute; top: 50%; width: 8px; height: 8px; margin-top: -5px; border: solid var(--ink); border-width: 2.25px 2.25px 0 0; pointer-events: none;
+  }
+  .scenebar::before { left: 9px; rotate: -135deg; }
+  .scenebar::after { right: 9px; rotate: 45deg; }
+  .scene-chip { width: calc((100% - (var(--cards) - 1) * 4px) / var(--cards)); padding: 4px 3px 5px; scroll-snap-align: start; }
+}
+@media (max-width: 379px) { .scene-row { --cards: 3; } }
+@media (min-width: 480px) and (max-width: 767px) { .scene-row { --cards: 5; } }
 /* The shelf stands clear of a panel on a computer. */
 @media (min-width: 768px) {
   .stage[data-panel] .scenebar-wrap { right: calc(var(--panel-w) + var(--gutter)); }
@@ -177,12 +219,47 @@
   .stage[data-panel] .scene-chip { width: auto; }
 }
 
+/* A very small phone held sideways: the keys stand left and right of the home, the scenes are one low row of names, and all
+   the height between is the home (engine/camera-fit.ts fitInsets). The time of day says the weather too, so the sky's own chip goes. */
+@media (max-width: 767px) and (max-height: 430px) and (orientation: landscape) {
+  .stage:not([data-walk='true'], [data-view='building']) .topbar:not([hidden]) {
+    display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-auto-rows: var(--tap); align-items: stretch; gap: 6px 8px; padding: calc(6px + var(--safe-t)) max(8px, env(safe-area-inset-right)) 0 max(8px, env(safe-area-inset-left));
+  }
+  .stage:not([data-walk='true'], [data-view='building']) .topbar {
+    & .spacer { display: none; }
+    & > :is(.status, .tod) { grid-row: 1; }
+    & > .status { grid-column: 1; }
+    & > .tod { grid-column: 3; margin: 0; }
+    & > :not(.status, .tod, .views) { grid-column: 2; justify-self: center; }
+    & .views { display: contents; }
+    & .chip { max-width: 120px; }
+    & .views .chip { flex-direction: row; justify-content: center; gap: 6px; min-height: var(--tap); padding: 0 10px; grid-column: 1; }
+    & .views .chip:nth-last-child(-n + 2) { grid-column: 3; }
+    & .views .chip:nth-last-child(2) { grid-row: 2; }
+    & .views .chip:last-child { grid-row: 3; }
+    & .views .chip-text { line-height: 1.12; padding: 0; text-align: left; }
+    & .tod-pill { width: 100%; min-width: 0; padding: 0 10px; gap: 7px; }
+    & .status { padding: 0 10px; font-size: var(--fs-s); }
+    & .status .chip-text { max-height: 2.4em; overflow: hidden; white-space: normal; text-align: left; line-height: 1.15; }
+  }
+  .stage[data-panel] .topbar .views { display: none !important; }
+  .stage:not([data-walk='true'], [data-view='building']) .sky-row { display: none; }
+  .scenebar-wrap { bottom: 6px; padding: 0 8px; }
+  .scene-row { padding: 4px; }
+  .stage .scene-chip { display: grid; place-items: center; align-content: center; width: auto; min-width: 66px; min-height: var(--tap); padding: 0 11px; }
+  .stage .scene-chip :is(.photo, .scene-tick) { display: none; }
+}
+
 /* ---------- notes over the home ---------- */
 .scope-note {
   display: inline-flex; align-items: center; gap: 10px; min-height: var(--tap); padding: 4px 6px 4px 16px; font-size: var(--fs-m); font-weight: 560; border-radius: var(--r3);
 }
 .scope-note.wrap { padding: 10px 16px; max-width: 560px; }
 .arrange-note.scope-note { padding: 6px 6px 6px 16px; }
+.tap-hint-far, .stage[data-grouped] .tap-hint-near { display: none; }
+.stage[data-grouped] .tap-hint-far { display: inline; }
+/* No room for a tip on a very small or a low screen. */
+@media (max-height: 640px) { .tap-hint { display: none; } }
 .scope-link { min-height: var(--tap); color: var(--link); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
 .empty-note { display: grid; gap: 8px; justify-items: start; max-width: 470px; padding: 18px 20px; font-size: var(--fs-m); color: var(--ink-2); line-height: 1.45; }
 .empty-note strong { font-size: var(--fs-l); font-weight: 650; color: var(--ink); }
@@ -234,8 +311,9 @@ body:has(.tod[data-open='true']) .sky-row { visibility: hidden; }
 .insp-power { margin-block: -4px -8px; }
 .insp-foot[data-quiet] { min-height: 0; }
 .insp-place .btn { gap: 7px; padding: 0 12px; }
-.value:has(small) { display: inline-flex; align-items: baseline; gap: 7px; }
-.value small { font-size: var(--fs-s); font-weight: 500; color: var(--ink-2); }
+/* What the ends of the warmth slider look like, and the exact number small between them. */
+.warm-ends { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-top: -2px; font-size: var(--fs-s); color: var(--ink-2); }
+.warm-ends small { font-size: 0.75rem; color: var(--ink-3); }
 .insp-lamp { position: relative; flex: none; display: grid; }
 .insp-title { flex: 1; min-width: 0; }
 .insp-name { font-size: var(--fs-xl); font-weight: 650; letter-spacing: -0.01em; line-height: 1.2; overflow-wrap: anywhere; }
@@ -271,6 +349,14 @@ body:has(.tod[data-open='true']) .sky-row { visibility: hidden; }
   .inspector[data-arrange] .insp-place { display: none; }
   .room-view { max-height: min(434px, calc(100% - var(--safe-t) - 300px)); gap: 10px; }
   .room-view .light-row { min-height: 51px; }
+}
+/* A very small phone held sideways has no height for a sheet: the panel stands at the right, the home beside it. */
+@media (max-width: 767px) and (max-height: 430px) and (orientation: landscape) {
+  .inspector, .page .inspector, .page + .inspector, .room-view {
+    left: auto; right: max(8px, env(safe-area-inset-right)); top: 6px; bottom: 6px; width: min(312px, 56%); max-height: none; padding: 10px 14px; gap: 6px; border-radius: 18px;
+  }
+  .sheet-handle { display: none; }
+  .stage[data-panel] .topbar .tod { visibility: hidden; }
 }
 
 /* ---------- the opening ---------- */

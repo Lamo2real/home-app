@@ -4,7 +4,7 @@
  * by day only faintly: the outside outshines it.
  *
  * What it mirrors is worked out for each of its points and drawn nowhere else: one look into the room's own box, with its
- * furniture as plain soft boxes, its doorways and other windows, its lamps where they really hang, and you. All of that
+ * furniture as soft dark shapes, its doorways and other windows, its lamps where they really hang, and you. All of that
  * is numbers written here (`reflect`), never three's own lights: the still view puts those away and brings its own, and the
  * lamps would go out in the glass the moment you stand still.
  *
@@ -123,51 +123,57 @@ vec3 ltGlass(vec3 toEye, vec3 n, out float share) {
   vec3 V = normalize(toEye), N = n * mat3(viewMatrix), D = -V * mat3(viewMatrix), R = reflect(D, N);
   float slant = 1.0 - clamp(dot(V, n), 0.0, 1.0), f = 0.04 + 0.96 * slant * slant * slant * slant * slant;
   // Two panes, four faces: a seventh of the light straight on, and the eye takes some of that away: it looks through. At night the yard stays the clearer of the two; by day the room is so much darker than the outside that only a slant shows it.
-  share = 4.0 * f / (1.0 + 3.0 * f) * mix(0.36, 0.4, ltHaze.w);
+  share = 4.0 * f / (1.0 + 3.0 * f) * mix(0.42, 0.55, ltHaze.w);
   vec3 P = cameraPosition - toEye * mat3(viewMatrix), at = P + N * 0.45;
   vec4 m = floor(texelFetch(ltPlanMap, ivec2(clamp((at.xz - ltMapBox.xy) * ltMapBox.zw, 0.001, 0.999) * ${CELLS}.0), 0) * 255.0 + 0.5);
   if (m.r > 249.0 || ltHome.w < 0.02) { share *= 0.15; return vec3(0.0); }
   int room = int(m.r); vec4 b = ltRoomBox[room]; float mine = float(room + 1);
   vec3 lo = vec3(b.x, 0.0, b.y), hi = vec3(b.z, 2.55, b.w), inv = 1.0 / (abs(R) + 1e-4) * sign(R + 1e-6), far = max((lo - P) * inv, (hi - P) * inv);
   float run = max(0.0, min(far.x, min(far.y, far.z)));
-  // The room's own walls, ceiling and floor.
-  vec3 q = P + R * run, qn = run >= far.y ? vec3(0.0, -sign(R.y), 0.0) : run >= far.x ? vec3(-sign(R.x), 0.0, 0.0) : vec3(0.0, 0.0, -sign(R.z));
-  vec3 own = qn.y > 0.5 ? vec3(0.27, 0.15, 0.08) : vec3(0.72, 0.68, 0.61), e = min(q - lo, hi - q) + abs(qn) * 3.0;
-  vec3 glow = vec3(0.0); float dim = (0.6 + 0.4 * smoothstep(0.0, 0.5, e.x)) * (0.6 + 0.4 * smoothstep(0.0, 0.5, e.z)) * (0.7 + 0.3 * smoothstep(0.0, 0.4, e.y));
-  // What stands in it, soft at its edges.
+  // The room behind you, out of focus: the eye looks through the pane at what is far, never at the room in it. So its walls run
+  // into its ceiling and its floor, and what stands in it is a soft dark shape: no line of it is laid over the houses across.
+  vec3 q = P + R * run;
+  vec3 own = mix(vec3(0.27, 0.15, 0.08), vec3(0.72, 0.68, 0.61), smoothstep(-0.1, 1.1, q.y + 0.25 * run * R.y));
+  vec3 glow = vec3(0.0); float dim = 0.8 + 0.2 * smoothstep(1.2, 2.5, q.y);
   for (int i = 0; i < ${MAX_THINGS}; i++) {
     if (lgLow[i].w != mine) continue;
-    vec3 u = (lgLow[i].xyz - P) * inv, v = (lgHigh[i].xyz - P) * inv, a = min(u, v), z = max(u, v);
-    float from = max(a.x, max(a.y, a.z)), to = min(z.x, min(z.y, z.z)), in_ = smoothstep(0.0, 0.04, to - from) * step(0.12, from) * step(from, run);
-    if (in_ <= 0.0) continue;
-    // How far this point of it is from its own outline.
-    vec3 g = P + R * from, k = min(g - lgLow[i].xyz, lgHigh[i].xyz - g);
-    in_ *= smoothstep(0.0, 0.025, from == a.x ? min(k.y, k.z) : from == a.y ? min(k.x, k.z) : min(k.x, k.y));
-    own = mix(own, lgInk[i].rgb * (1.0 - lgInk[i].w), in_); glow = mix(glow, lgInk[i].rgb * lgInk[i].w, in_); dim = mix(dim, 1.0, in_);
-    if (in_ > 0.5) { run = from; qn = from == a.y ? vec3(0.0, -sign(R.y), 0.0) : from == a.x ? vec3(-sign(R.x), 0.0, 0.0) : vec3(0.0, 0.0, -sign(R.z)); }
+    // How near the look comes to the thing's middle, by its own size.
+    vec3 mid = 0.5 * (lgLow[i].xyz + lgHigh[i].xyz), half_ = 0.5 * (lgHigh[i].xyz - lgLow[i].xyz);
+    float t = clamp(dot(mid - P, R), 0.0, run);
+    vec3 g = abs(P + R * t - mid) - half_;
+    float in_ = 0.8 * smoothstep(0.32, -0.28, max(g.x, max(g.y, g.z))) * smoothstep(0.1, 0.6, t);
+    own = mix(own, lgInk[i].rgb * (1.0 - lgInk[i].w), in_); glow = mix(glow, lgInk[i].rgb * lgInk[i].w, in_);
   }
-  // You: legs, body, shoulders, neck and head round one upright line.
+  // You, facing the glass: legs, body with its shoulders, arms, neck and head, round where they are round and lit from where the lamps are.
+  float rim = 0.0; vec3 at_ = q, face = vec3(0.0); float me = 0.0;
   if (lgYou[0].w > 0.5) {
-    vec2 to = lgYou[0].xy - P.xz; float flat_ = max(dot(R.xz, R.xz), 1e-4), t = dot(to, R.xz) / flat_, off = length(to - R.xz * t), y = P.y + R.y * t;
-    float body = mix(0.15, 0.2, smoothstep(0.75, 1.0, y)) * smoothstep(1.52, 1.4, y), neck = 0.055 * step(y, 1.6), h = (y - 1.66) / 0.135, head = 0.092 * sqrt(max(0.0, 1.0 - h * h)), w = max(max(body, neck), head);
-    float in_ = smoothstep(w + 0.025, w - 0.025, off) * step(0.02, w) * step(0.25, t) * step(t, run + 0.2) * step(-0.02, y);
-    vec3 cloth = y > 1.72 ? vec3(0.035, 0.022, 0.014) : y > 1.48 ? vec3(0.42, 0.24, 0.16) : y > 0.95 ? vec3(0.24, 0.22, 0.2) : vec3(0.03, 0.035, 0.05);
-    own = mix(own, cloth, in_); glow *= 1.0 - in_; dim = mix(dim, 1.0, in_);
-    if (in_ > 0.5) { run = t; qn = -R; }
+    vec2 to = lgYou[0].xy - P.xz; float flat_ = max(dot(R.xz, R.xz), 1e-4), t = dot(to, R.xz) / flat_, y = P.y + R.y * t; vec2 o = R.xz * t - to;
+    float x = abs(dot(o, vec2(-R.z, R.x)) / sqrt(flat_));
+    float body = max(x - mix(0.16, 0.22, smoothstep(0.95, 1.36, y)) * sqrt(max(0.06, 1.0 - 38.0 * max(0.0, y - 1.38) * max(0.0, y - 1.38))), max(y - 1.55, 0.86 - y));
+    float arm = length(vec2(x - 0.255 - 0.03 * (1.4 - y), y - clamp(y, 0.8, 1.36))) - 0.05, leg = max(length(vec2(x - 0.095, 0.0)) - 0.078, y - 0.95);
+    float neck = max(x - 0.056, abs(y - 1.54) - 0.08), head = (length(vec2(x / 0.078, (y - 1.68) / 0.12)) - 1.0) * 0.085, d = min(min(body, arm), min(leg, min(neck, head)));
+    float away = 0.022 + 0.012 * t; me = smoothstep(away, -away, d) * step(0.25, t) * step(t, run + 0.2);
+    float hair = max(smoothstep(1.715, 1.745, y), smoothstep(0.055, 0.075, x) * step(1.64, y));
+    vec3 cloth = y > 1.5 ? mix(vec3(0.42, 0.29, 0.22) * (1.0 - 0.3 * smoothstep(0.03, 0.0, abs(y - 1.685)) * smoothstep(0.05, 0.02, abs(x - 0.03))), vec3(0.035, 0.022, 0.014), hair) : y > 0.93 ? vec3(0.27, 0.25, 0.23) * (0.7 + 0.3 * smoothstep(0.0, 0.05, abs(body - arm))) : vec3(0.035, 0.045, 0.075);
+    rim = me * smoothstep(-0.035, 0.0, d);
+    own = mix(own, cloth * (1.0 - 0.45 * rim), me); face = vec3(P.x + R.x * t, y, P.z + R.z * t); at_ = mix(q, face, me);
+    // What is light behind you runs round your edge.
+    glow = mix(glow, glow * (1.3 * cloth + 0.8 * rim * rim), me);
   }
-  q = P + R * run;
-  vec3 light = max(ltRoomAmb[room].rgb, vec3(0.0)) * dim, lamps = vec3(0.0);
+  vec3 light = max(ltRoomAmb[room].rgb, vec3(0.0)) * dim * mix(0.8, 2.6, ltHaze.w), lamps = vec3(0.0);
   for (int i = 0; i < ${MAX_SHINES}; i++) {
     if (lgLamp[i].w != mine) continue;
-    vec3 v = lgLamp[i].xyz - q, c = lgLight[i].rgb; float d2 = dot(v, v) + 0.25;
-    light += c * max(0.0, dot(qn, v)) * inversesqrt(d2) / d2;
-    // The lamp itself: its shade, narrower at the top, brightest in the middle, soft at its edge and never a hard spark; and a breath of light round it.
+    vec3 v = lgLamp[i].xyz - at_, c = lgLight[i].rgb; float d2 = dot(v, v) + 0.25;
+    // Each lamp's own pool on the wall and the ceiling behind it: that is the hint of the room.
+    light += mix(0.6, 0.5, me) * c / (d2 + 0.45);
+    // The lamp itself, out of focus like all of it: a shade narrower at its top, brightest round the bulb, melting into the light round it.
     float along = dot(lgLamp[i].xyz - P, R); vec3 o = P + R * clamp(along, 0.0, run + 0.3) - lgLamp[i].xyz;
-    vec2 size = vec2(floor(lgLight[i].w) * 0.01, fract(lgLight[i].w)), d = vec2(length(o.xz), abs(o.y)) - size * vec2(1.0 - 0.08 * clamp(o.y / max(size.y, 0.01), -1.0, 1.0), 1.0);
-    float in_ = smoothstep(0.012, -0.012, length(max(d + 0.012, 0.0)) - 0.012 + min(max(d.x, d.y) + 0.012, 0.0)) * step(0.01, size.x);
-    lamps += c * (1.5 * in_ * (1.0 - 0.35 * smoothstep(0.0, 1.0, abs(o.y) / max(size.y, 0.01))) + 0.012 / (0.08 + dot(o, o))) * RECIPROCAL_PI;
+    vec2 size = vec2(floor(lgLight[i].w) * 0.01, fract(lgLight[i].w)), r = vec2(length(o.xz), o.y), k = r / max(size, vec2(0.01));
+    float blur = 0.03 + 0.012 * max(along, 0.0); vec2 d = abs(r) - size * vec2(1.0 - 0.16 * clamp(k.y, -1.0, 1.0), 1.0);
+    float in_ = smoothstep(blur, -blur, length(max(d, 0.0)) + min(max(d.x, d.y), 0.0)) * step(0.01, size.x);
+    lamps += (1.0 - me * step(length(face.xz - P.xz), along)) * c * vec3(1.12, 0.94, 0.7) * (2.1 * in_ * (0.3 + 0.7 * exp(-1.1 * k.x * k.x - 1.6 * k.y * k.y)) + 0.05 * exp(-2.2 * length(max(d, 0.0))) / (0.12 + dot(o, o))) * RECIPROCAL_PI;
   }
-  return light * own * RECIPROCAL_PI + glow + lamps;
+  return light * own * RECIPROCAL_PI + glow * mix(1.6, 1.0, ltHaze.w) + lamps;
 }`;
 
 /** Makes the home's window material into this glass. Never where there is no graphics card. */
@@ -191,7 +197,7 @@ export function clearGlass(m: THREE.MeshStandardMaterial) {
       #ifdef LT_LIT
       // Laid over a finished picture a dim light counts for more, and its colour too, than added up as light: evened out, so
       // that nothing changes in the glass when the still view comes in.
-      if (ltShare >= 0.0 && ltBack.w < 0.5) gl_FragColor.rgb = mix(vec3(dot(gl_FragColor.rgb, vec3(0.2126, 0.7152, 0.0722))), gl_FragColor.rgb, 0.7) * mix(1.0, 0.25, ltHaze.w);
+      if (ltShare >= 0.0 && ltBack.w < 0.5) gl_FragColor.rgb = mix(vec3(dot(gl_FragColor.rgb, vec3(0.2126, 0.7152, 0.0722))), gl_FragColor.rgb, 0.85) * mix(1.0, 0.4, ltHaze.w);
       if (ltShare >= 0.0) gl_FragColor.a = ltBack.w > 0.5 ? ltShare : max(0.5 * ltShare, max(gl_FragColor.r, max(gl_FragColor.g, gl_FragColor.b)) * 0.9);
       else gl_FragColor.rgb *= gl_FragColor.a;
       #else

@@ -10,7 +10,6 @@ import { checkForUpdates } from '../../lib/update';
 import { APP_VERSION } from '../../lib/version';
 import { describeLamp, navigate, useApp, useAppStore, viewLight } from '../context';
 import { useMediaQuery, WIDE_QUERY } from '../media';
-import { Opal, useGlow } from '../parts/lamp';
 import { GetAppPanel } from '../GetApp';
 import { LocationSettings } from '../LocationSettings';
 import { useSetup } from '../setup/Checklist';
@@ -104,13 +103,19 @@ function NextStep() {
   );
 }
 
-/** On a computer there is room beside the list: every lamp Lumen knows, room by room, and what it does now. */
+/** Lamps of a room that do the same are said once: "Ceiling, Arc lamp" and what they do. */
+function alike(lamps: { name: string; is: string }[]): [is: string, names: string][] {
+  const by = new Map<string, string[]>();
+  for (const l of lamps) by.set(l.is, [...(by.get(l.is) ?? []), l.name]);
+  return [...by].map(([is, names]) => [is, names.join(', ')]);
+}
+
+/** On a computer there is room beside the list: every lamp, room by room, what it does now, and the way to change it. */
 function LampsNow() {
   const wide = useMediaQuery(WIDE_QUERY);
   const home = useApp((s) => s.home);
   const pending = useApp((s) => s.pending);
   const failed = useApp((s) => s.failed);
-  const glow = useGlow();
   const H = useHeading();
   if (!wide || !home?.lights.length) return null;
   const known = new Set(home.rooms.map((r) => r.id));
@@ -119,21 +124,17 @@ function LampsNow() {
   return (
     <section className="lamps-now" aria-labelledby="lamps-now-h">
       <H className="set-sub" id="lamps-now-h">Your lamps now</H>
-      <div className="lamps-now-rooms">
+      <dl className="lamps-now-rooms">
         {rooms.map((r) => (
-          <div key={r.id} className="lamps-now-room">
-            <p className="set-label">{r.name}</p>
-            <ul>
-              {r.lamps.map((l) => {
-                const v = viewLight({ home, pending, failed }, l.id)!, on = v.shown.on && l.reachable;
-                return (
-                  <li key={l.id}><Opal on={on} glow={on ? glow(v.shown) : undefined} /><span className="lamps-now-name">{l.name}</span><span className="lamps-now-is num">{describeLamp(v)}</span></li>
-                );
-              })}
-            </ul>
+          <div key={r.id}>
+            <dt>{r.name}</dt>
+            {alike(r.lamps.map((l) => ({ name: l.name, is: describeLamp(viewLight({ home, pending, failed }, l.id)!) }))).map(([is, names]) => (
+              <dd key={is}><span>{names}</span> <span className="num">{is}</span></dd>
+            ))}
           </div>
         ))}
-      </div>
+      </dl>
+      <button className="btn" onClick={() => navigate('/rooms')}>Change my lamps <ChevronRight size={18} aria-hidden="true" /></button>
     </section>
   );
 }

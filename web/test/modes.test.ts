@@ -109,7 +109,7 @@ describe('the editor draft', () => {
 
   it('describes a mode in a few words', () => {
     expect(describeMode({ id: 'x', name: 'C', builtIn: false, swatch: '#fff', default: { on: true, brightness: 10, mirek: 455 } }, home()))
-      .toBe('Whole home · 10% · 2200 K');
+      .toBe('Whole home · 10 % · warm white');
     expect(describeMode({ id: 'x', name: 'C', builtIn: false, swatch: '#fff', rooms: { bed: { on: false } } }, home())).toBe('Bedroom · Off');
     expect(describeMode({ id: 'x', name: 'C', builtIn: false, swatch: '#fff', rooms: { bed: { on: false } }, lights: { a: { on: false } } }, home())).toBe('2 rooms');
   });

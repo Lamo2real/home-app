@@ -28,7 +28,7 @@ export type WalkFigure = {
 };
 
 /** The person's file, with his pictures in full and at half the size. Hosted files are kept for a year: a new one gets a new name (scripts/person.mjs). */
-export const PERSON_FILE = { full: '/assets/person/person-2.bin', small: '/assets/person/person-2-small.bin' } as const;
+export const PERSON_FILE = { full: '/assets/person/person-6.bin', small: '/assets/person/person-6-small.bin' } as const;
 /** His file could not be had while you walk: it is asked for again after this long, ms, then twice as long, and so on up to the last. */
 const AGAIN_MS = { first: 3000, last: 60_000 } as const;
 /** The figure comes and goes in this long, s; and at once as the camera comes this near to its head (m: some of it goes, all of it has gone), so you never see into it. */
@@ -46,7 +46,7 @@ const OWN_PITCH = -0.06;
  * The shade under him, m over the floor (over a rug and the lamps' pools of light): a wide soft patch between his feet, and a
  * darker one right under each shoe, `long` and `wide`, that goes with it and is gone when the shoe is `off` the floor.
  */
-const SHADE = { y: 0.018, wide: [0.66, 0.62, 0.34], shoe: { wide: 0.17, long: 0.37, dark: 0.62, off: 0.09 } } as const;
+const SHADE = { y: 0.018, wide: [0.92, 0.84, 0.78], shoe: { wide: 0.24, long: 0.46, dark: 1, off: 0.09 } } as const;
 /** Where the middle of each shoe is when a figure does not say: to the right, ahead, m. */
 const FEET: readonly Sole[] = [{ x: -0.115, z: -0.12, up: 0, turn: 0.3 }, { x: 0.088, z: -0.06, up: 0, turn: -0.12 }];
 
@@ -58,7 +58,7 @@ function makeShade(): THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> 
   const N = 32, data = new Uint8Array(N * N * 4);
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
     const r2 = ((i + 0.5) / N - 0.5) ** 2 * 4 + ((j + 0.5) / N - 0.5) ** 2 * 4;
-    data[(j * N + i) * 4 + 3] = Math.round(255 * Math.max(0, 1 - r2) ** 2);
+    data[(j * N + i) * 4 + 3] = Math.round(255 * Math.max(0, 1 - r2) ** 1.5);
   }
   const map = new THREE.DataTexture(data, N, N);
   map.magFilter = map.minFilter = THREE.LinearFilter;
@@ -68,7 +68,11 @@ function makeShade(): THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> 
   g.setAttribute('color', at(4, new Array(48).fill(0)));
   g.setAttribute('uv', at(2, [0, 1, 2].flatMap(() => [0, 0, 1, 0, 0, 1, 1, 1])));
   g.setIndex([0, 1, 2].flatMap((k) => [0, 2, 1, 1, 2, 3].map((n) => n + k * 4)));
-  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map, vertexColors: true, transparent: true, depthWrite: false }));
+  const mat = new THREE.MeshBasicMaterial({ map, vertexColors: true, transparent: true, depthWrite: false });
+  // It takes the same part of the light away in the plain picture, laid over colours that are made for the screen already, as in
+  // the still view, laid over light: else it is a black smudge round his shoes while he walks.
+  mat.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <colorspace_fragment>', '#include <colorspace_fragment>\n  gl_FragColor.a = 1.0 - linearToOutputTexel(vec4(vec3(1.0 - gl_FragColor.a), 1.0)).r;'); };
+  const m = new THREE.Mesh(g, mat);
   m.frustumCulled = false; // it moves inside its own mesh
   m.renderOrder = 1; // after the floor's pools of light
   return m;

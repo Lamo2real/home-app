@@ -4,8 +4,8 @@
  * the OpenStreetMap outline (house/auto.ts); either way seven draw calls (house/index.ts). Round it lies the ground,
  * with the photo from above when there is one, and a soft contact shadow at the walls' foot.
  *
- * `setFade` runs the fly-in: all from the home's floor up lifts off as one piece and fades, until the home stands open among
- * its neighbours' rooms (house/section.ts); then what is left goes, unless it stays. `setGlow` turns on the lamps in the rooms and in the street.
+ * `setFade` runs the fly-in: all from the home's floor up lifts off as one piece and fades, until the home stands open on
+ * the roof the rest of the house is closed with (house/section.ts); then what is left goes, unless it stays. `setGlow` turns on the lamps in the rooms and in the street.
  */
 import * as THREE from 'three';
 import type { Building, LayoutRoom } from '../../../shared/contract';
@@ -39,7 +39,7 @@ const STREET_LIGHT = 30;
 /** Where the cut ends: flush with the home's floor, metres. */
 const CUT_END = CUT_FLOOR;
 /** Between which shares of the building standing its upper piece lifts off: when the open house stays, and when it goes too. */
-const OPENS = { stays: [0.3, 0], goes: [0.62, 0.17] } as const;
+const OPENS = { stays: [0.8, 0.42], goes: [0.62, 0.17] } as const;
 /** How far it goes up while it fades, metres. */
 const LIFT_M = 5;
 /** A window is the home's own when one of its rooms comes this near to it (an outside wall and a little). */
@@ -265,28 +265,36 @@ export class BuildingView {
 
   /**
    * Where the Your home mark ends: on one of the home's own windows that the camera at `from` sees, and it stays on that one as
-   * long as it shows and no other is plainly better. The best also shows from `ahead`, where the camera flies to next. `keep` (a flight is under way):
-   * no other window then. A house whose spec has none of the home's: the wall between the home and the camera.
+   * long as it shows and no other is plainly better: the one it sees most of. `ahead`: where the camera flies to next, half way first.
+   * `keep` (a flight is under way): no other window then. A house whose spec has none of the home's: the wall between the home and the camera.
    */
   markToward(from: THREE.Vector3, keep = false, ahead: () => readonly THREE.Vector3[] = () => []): THREE.Vector3 {
     const all = this.house.ownWindows;
     if (!all.length) return this.facadeToward(from);
     if (this.marked && (keep || (this.markedFrom.distanceToSquared(from) < 4 && this.shows(this.marked, from)))) return this.marked.at;
     this.markedFrom.copy(from);
-    const poses = [from, ...ahead()];
+    // How much of a window one sees from there: a window seen from the side is only a line.
+    const [mid] = ahead(), glass = (w: (typeof all)[number], p: THREE.Vector3) => (this.shows(w, p) ? (Math.min(w.wide, 1.6) * (w.n[0] * (p.x - w.at.x) + w.n[1] * (p.z - w.at.z))) / p.distanceTo(w.at) : 0);
     let best = -Infinity, pick: typeof this.marked = null;
     for (const w of all) {
-      if (!this.shows(w, from)) continue;
-      // How squarely it faces the camera, now and on the way: a window seen from the side is only a line.
-      const seen = poses.map((p) => (this.shows(w, p) ? (w.n[0] * (p.x - w.at.x) + w.n[1] * (p.z - w.at.z)) / p.distanceTo(w.at) : 0));
-      // The one it is on now stays unless another is plainly better.
-      const score = 2 * Math.min(...seen.slice(0, 2)) + seen.reduce((q, r) => q + r) - 0.02 * Math.hypot(w.at.x - this.home[0], w.at.z - this.home[1]) + (w === this.marked ? 0.35 : 0);
+      const now = glass(w, from);
+      if (!now) continue;
+      // What you see now decides; the way in only between windows that are about as good. The one it is on now stays unless another is plainly better.
+      const score = now + (mid ? 0.15 * glass(w, mid) : 0) - 0.02 * Math.hypot(w.at.x - this.home[0], w.at.z - this.home[1]) + (w === this.marked ? 0.12 : 0);
       if (score > best) { best = score; pick = w; }
     }
     // None of them shows (another wing stands before them): the one that faces the camera most.
     pick ??= this.marked ?? all.reduce((a, b) => (a.n[0] * (from.x - a.at.x) + a.n[1] * (from.z - a.at.z) >= b.n[0] * (from.x - b.at.x) + b.n[1] * (from.z - b.at.z) ? a : b));
     this.marked = pick;
     return pick.at;
+  }
+
+  /** How far the house is open, 0 .. 1: the mark goes with it. */
+  private get open(): number { return this.cutAt === Infinity ? 0 : 1 - clamp01((this.cutAt - CUT_END) / (this.tallest + 0.06 - CUT_END)); }
+
+  /** Where the mark ends now: on its window, and as the house opens it moves in to the middle of the rooms, so it never hangs on a wall's edge when the camera turns. */
+  markAt(from: THREE.Vector3, keep = false, ahead?: () => readonly THREE.Vector3[]): THREE.Vector3 {
+    return this.markToward(from, keep, ahead).clone().lerp(new THREE.Vector3(this.home[0], 0.6, this.home[1]), this.open);
   }
 
   /**
@@ -311,8 +319,8 @@ export class BuildingView {
     return best === Infinity ? new THREE.Vector3(mx, y, mz) : new THREE.Vector3(mx + dx * best, y, mz + dz * best);
   }
 
-  /** Over the roof above the rooms: how high the Your home button stands. */
-  overHome(): THREE.Vector3 { return new THREE.Vector3(this.home[0], this.house.tallest + 2, this.home[1]); }
+  /** Over the roof above the rooms: how high the Your home button stands. It comes down as the house opens, to just over the rooms. */
+  overHome(): THREE.Vector3 { return new THREE.Vector3(this.home[0], THREE.MathUtils.lerp(this.house.tallest + 2, 9.5, this.open), this.home[1]); }
 
   /** The middle of the rooms, for the camera to look from the home's own side. */
   get homeMiddle(): P2 { return this.home; }

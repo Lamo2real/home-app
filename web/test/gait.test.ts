@@ -1,6 +1,6 @@
 /** How the figure moves its body: feet that stay where they are put, hips, arms (docs/WALK.md "The figure"). */
 import { describe, expect, it } from 'vitest';
-import { bodyPose, hipJoint, hipsUp, LEG, STAND, type Blend, type BodyPose, type Legs } from '../src/lib/gait';
+import { bodyPose, hipJoint, hipsAtEase, LEG, type Blend, type BodyPose, type Legs } from '../src/lib/gait';
 import { strideLength } from '../src/lib/third-person';
 
 const STANDING: Blend = { go: 0, run: 0, turn: 0 };
@@ -98,7 +98,7 @@ describe('the feet', () => {
       expect(f.ankle.up).toBeCloseTo(L.ankle, 3);
       expect(f.pitch).toBeCloseTo(0, 6);
     }
-    expect(b.hips.up).toBeCloseTo(hipsUp(L), 9);
+    expect(b.hips.up).toBeCloseTo(hipsAtEase(L), 9);
     expect(r.ankle.x - l.ankle.x).toBeGreaterThan(0.15);
     for (const leg of b.legs) { expect(leg.knee).toBeGreaterThan(0.05); expect(leg.knee).toBeLessThan(0.35); }
     // It is the same wherever the stride stopped: the figure stands still, not in the middle of a step.
@@ -151,7 +151,7 @@ describe('the body', () => {
     expect(range(2.8, RUNNING)).toBeGreaterThan(0.025);
     expect(range(2.8, RUNNING)).toBeLessThan(0.08);
     expect(bodyPose(0, 2.8, 0, RUNNING).lean).toBeGreaterThan(bodyPose(0, 1.4, 0, WALKING).lean * 2);
-    expect(bodyPose(0, 0, 0, STANDING).hips.up).toBeCloseTo(STAND, 2);
+    expect(bodyPose(0, 0, 0, STANDING).hips.up).toBeCloseTo(hipsAtEase(LEG), 2);
     // Into a turn, never further than it could without falling.
     expect(bodyPose(0, 2.8, 2, RUNNING).bank).toBeGreaterThan(0);
     expect(bodyPose(0, 2.8, 50, RUNNING).bank).toBeLessThanOrEqual(0.1);

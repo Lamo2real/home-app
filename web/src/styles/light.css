@@ -179,6 +179,7 @@
   --fs-xs: var(--fs-s); --side-gap: 16px; --shadow: var(--sh-near);
 }
 @media (max-width: 767px) { :root { --fs-2xl: 1.75rem; --shelf-h: 92px; --above-scenes: calc(12px + var(--shelf-h) + 8px); --tabs-h: calc(66px + var(--safe-b)); } }
+@media (max-width: 767px) and (max-height: 430px) and (orientation: landscape) { :root { --shelf-h: 56px; --above-scenes: calc(6px + var(--shelf-h) + 8px); --tabs-h: calc(52px + var(--safe-b)); } }
 /* A phone held sideways: every bar as low as a finger allows. */
 @media (min-width: 768px) and (max-height: 500px) {
   :root {

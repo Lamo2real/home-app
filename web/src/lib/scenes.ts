@@ -208,3 +208,35 @@ export function activeScene(scenes: AppScene[], home: HomeState, roomId: string 
   }
   return null;
 }
+
+/** Which scene each room shows now, for a home that shows none as a whole. */
+export type RoomScenes = {
+  /** Scene id to the names of the rooms that show it; All off is not one of them. */
+  on: Map<string, string[]>;
+  /** Rooms with a light on that is no scene's. */
+  own: string[];
+  /** How many rooms have every light off. */
+  dark: number;
+};
+export function roomScenes(scenes: AppScene[], home: HomeState): RoomScenes {
+  const out: RoomScenes = { on: new Map(), own: [], dark: 0 };
+  for (const r of home.rooms) {
+    if (!home.lights.some((l) => r.lightIds.includes(l.id))) continue;
+    const id = activeScene(scenes, home, r.id);
+    if (id === 'off') out.dark++;
+    else if (id) out.on.set(id, [...(out.on.get(id) ?? []), r.name]);
+    else out.own.push(r.name);
+  }
+  return out;
+}
+
+/** "Living room", "Living room and Dining", "4 rooms". */
+export const roomList = (names: readonly string[]): string => (names.length > 3 ? `${names.length} rooms` : names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0] ?? '');
+
+/** The same in words: "Evening is on in Living room. Dining has its own light. 5 rooms are dark." */
+export function roomScenesText(r: RoomScenes, scenes: readonly AppScene[]): string {
+  const said = [...r.on].map(([id, rooms]) => `${scenes.find((s) => s.id === id)?.name ?? 'A scene'} is on in ${roomList(rooms)}.`);
+  if (r.own.length) said.push(`${roomList(r.own)} ${r.own.length > 1 ? 'have their' : 'has its'} own light.`);
+  if (r.dark && said.length) said.push(`${r.dark} ${r.dark > 1 ? 'rooms are' : 'room is'} dark.`);
+  return said.join(' ');
+}

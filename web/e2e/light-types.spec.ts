@@ -12,12 +12,13 @@ async function freeArea(page: Page) {
   const canvas = (await page.locator('.plan-svg').boundingBox())!;
   const bar = (await page.locator('.plan-toolbar').boundingBox())!;
   const panel = (await page.locator('.plan-panel').boundingBox())!;
-  // The pill under the tool bar ("Tap the plan to place the …") is not plan either.
+  // The pill ("Tap the plan to place the …") is not plan either: it stands under the tool bar, or on a phone under the home.
   const pill = page.locator('.plan-drawing');
   const pillBox = (await pill.isVisible()) ? await pill.boundingBox() : null;
-  const top = Math.max(bar.y + bar.height + 16, pillBox ? pillBox.y + pillBox.height + 12 : 0);
+  const pillLow = !!pillBox && pillBox.y > canvas.y + canvas.height / 2;
+  const top = Math.max(bar.y + bar.height + 16, pillBox && !pillLow ? pillBox.y + pillBox.height + 12 : 0);
   const sheetTop = panel.x < canvas.x + canvas.width - 1 ? panel.y : canvas.y + canvas.height;
-  const bottom = Math.min(canvas.y + canvas.height, sheetTop) - 40;
+  const bottom = Math.min(canvas.y + canvas.height, sheetTop, pillLow ? pillBox.y + 28 : Infinity) - 40;
   return { left: canvas.x + 40, right: canvas.x + canvas.width - 90, top, bottom, cx: canvas.x + canvas.width / 2, cy: (top + bottom) / 2 };
 }
 

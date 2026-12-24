@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { HomeState, Light } from '../../shared/contract';
-import { BUILT_IN_SCENES, activeScene, fitTarget, goesDark, intendedHome, matches, planScene } from '../src/lib/scenes';
+import { BUILT_IN_SCENES, activeScene, fitTarget, goesDark, intendedHome, matches, planScene, roomList, roomScenes, roomScenesText } from '../src/lib/scenes';
 import { light as fakeLight } from './fake-provider';
 
 const light = (id: string, roomId: string, extra: Partial<Light> = {}): Light => fakeLight(id, { roomId, mirekRange: [153, 454], ...extra });
@@ -100,5 +100,27 @@ describe('scenes', () => {
     expect(activeScene(BUILT_IN_SCENES, before)).toBe('off');
     expect(activeScene(BUILT_IN_SCENES, intendedHome(before, pending))).toBe('evening');
     expect(intendedHome(before, {})).toBe(before);
+  });
+});
+
+describe('what is on where', () => {
+  /** `ids` lights as the scene leaves them, the rest as given. */
+  const after = (h: HomeState, id: string, room?: string) => intendedHome(h, Object.fromEntries([...planScene(scene(id), h, room).expected].map(([k, target]) => [k, { target }])));
+  const dark: HomeState = { ...home, lights: home.lights.map((l) => ({ ...l, on: false })) };
+  it('names the scene of one room, and counts the dark ones', () => {
+    const r = roomScenes(BUILT_IN_SCENES, after(dark, 'evening', 'r-living'));
+    expect([...r.on]).toEqual([['evening', ['Living']]]);
+    expect(r).toMatchObject({ own: [], dark: 2 });
+    expect(roomScenesText(r, BUILT_IN_SCENES)).toBe('Evening is on in Living. 2 rooms are dark.');
+  });
+  it('says when a room has a light of its own', () => {
+    const own = { ...dark, lights: dark.lights.map((l) => (l.id === 'c' ? { ...l, on: true, brightness: 3 } : l)) };
+    expect(roomScenesText(roomScenes(BUILT_IN_SCENES, own), BUILT_IN_SCENES)).toBe('Dining has its own light. 2 rooms are dark.');
+  });
+  it('says nothing about a home that is all dark', () => {
+    expect(roomScenesText(roomScenes(BUILT_IN_SCENES, dark), BUILT_IN_SCENES)).toBe('');
+  });
+  it('lists up to three rooms by name', () => {
+    expect([['A'], ['A', 'B'], ['A', 'B', 'C'], ['A', 'B', 'C', 'D']].map(roomList)).toEqual(['A', 'A and B', 'A, B and C', '4 rooms']);
   });
 });

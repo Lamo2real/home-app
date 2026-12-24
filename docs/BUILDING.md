@@ -36,32 +36,33 @@ cut open at its floor, with the street round it: the navy grid is only in the to
 
 ## The fly-in
 
-- 2 s, one eased move (`web/src/lib/flight.ts`), like the owner's reference recording's eased 1.5 to 2.5 s
-  moves. It moves from the first frame and slows gently into the end (`flightEase`, CSS's
-  `cubic-bezier(0.25, 0.1, 0.25, 1)`). The camera turns and tilts evenly over the whole flight from the building
-  view's angles to the home view's (never down to straight down, never a late turn), and zooms at an even pace in
-  scale, staying high over the roof until halfway: there it is over your home, about 1.3 times the building's height
-  up (never less than 6 m over its top), and only then drops in. The distance and the target run through that point
-  on a monotone cubic, so nothing overshoots.
-- **The house opens in one piece** (`BuildingView.setFade`, `HouseModel.setOpen`). The real roof with its chimneys stays on
-  until the camera is near (about 1 s in). Then all from your floor's line up, whole windows, balconies and roof, goes 5 m up
-  and fades in half a second. There is no height in between, so nothing is ever cut through. A house lower than your floor
+- 2.4 s, one eased move (`web/src/lib/flight.ts`, `light/cut.ts`). It moves from the first frame and slows gently into the
+  end. **Your home is what you look at all the way:** the look is on it well before halfway and the zoom runs a little ahead,
+  while the camera keeps the building view's slant for longer (so walls stand upright) and turns evenly to the home view. The way
+  out is the same way back. The tour's own flight goes through a point high over the home instead (`hoverPose`).
+- **The house opens in one piece** (`BuildingView.setFade`, `HouseModel.setOpen`). You see the whole house for the first sixth
+  of the way (0.4 s). Then all from your floor's line up, whole windows, balconies and roof, goes 5 m up
+  and fades in half a second, so well before halfway your lit rooms lie open. There is no height in between, so nothing is ever cut through. A house lower than your floor
   keeps its roof. Only the outside of what fades shows (a depth picture of it is drawn just before: five more draw calls
   for that half second). Going out runs it backwards. Reduce Motion: at once.
-- **What you see then is a section** (`house/section.ts`), made like an architect's pale model: every wall ends in one crisp
-  cap, the storey's windows are drawn in the outside walls, and 50 cm lower lie empty rooms with doorways, faint boards or tiles
-  and now and then a stair. No furniture, so only your home has an inside. Away from the home it all goes over into the tone of
-  the house's own roof; at night it is a dim model you can still read (`house/material.ts` `SECTION`, `SOFT`). It is made up from
-  the outline alone, nobody's real rooms. One mesh. Without a graphics card there are only the walls between flats.
+- **What you see then is the same house, lower** (`house/low-roof.ts`): round your home stands the house's own roof, let down
+  onto your floor's line and pressed to under a metre. The same slopes in the same sheet metal, the same top and the same
+  chimneys, by the same shaders by day and by night, so the house seen from outside and the open one are one building. It is cut
+  out round your rooms; no dormers, no lift house, and nothing that stands on it comes nearer than 1.3 m to them. One mesh.
+  A house whose roof is flat has a flat one here too (`house/section.ts`): felt in welded lengths, a low stone edge and one fine line
+  where a wall between two flats runs, and on each flat's piece a low rooflight and a pipe. So has every house without a graphics
+  card, in plain colours.
 - **The tops of the home's own walls** are drawn in the sky's even light alone (`materials/palette.ts`, `M.wall`), never in the
   shadow of the wall's own full height.
 - **Your home keeps its piece of the front** (`house/front.ts`): the plaster, window trim, corner stones and glass of your floor
   stand right before your own outside walls, as high as those: cut low towards you, whole on the far side. Their foot goes 12 cm
   down over the wall under them, so there is no line between the two. At night a window there is lit when its room's lamps are on. Two draw calls. Not
   without a graphics card, and not while you walk inside.
-- **The Your home mark** ends on one of the home's own windows (`BuildingView.markToward`): one that you see, that faces you
-  well, and that also shows half way in. It stays on that window as long as it shows, and never changes in a flight. If the way in would show that window from the side, the mark moves once, as the flight starts. It goes
-  along on the way in, as a mark you cannot press, until your floor lifts off.
+- **The Your home mark** ends on one of the home's own windows (`BuildingView.markToward`): the one you see most of from where you
+  stand, so a wide one that faces you, never a narrow one round the corner. It stays on that window as long as it shows, and it never
+  changes in a flight, nor as one starts. It goes along on the way in, as a mark you cannot press: as the house opens it comes down
+  and ends in the middle of your rooms, and it stays until the lamps and the room names take over. The hint about clicking a lamp waits for
+  those too.
 - **It can stay instead of fading out** (`BuildingView.stays`): then your home stands on the open house, on its ground. While
   you are inside at eye height, `lookOut` lets the whole building stand round you, but for the piece of wall right before
   your rooms, with its windows: so your windows look at the wing or the house across the yard, and the sun comes in by them
@@ -92,6 +93,10 @@ cut open at its floor, with the street round it: the navy grid is only in the to
 - **Reduce motion:** no flight and no fade, a cut to the end.
 - The engine draws only while the camera or the fade moves: the building view, standing still, draws nothing
   (CONTRACT §6).
+
+On the way the camera stands up to 1.7 times as far off as it looks, with a lens as much longer (`lib/flight.ts` `flightLens`):
+the home is as large in the picture, but its walls stand up instead of leaning outward. At both ends it is the home's own lens.
+A room's name that has no place in its room yet stays away until the camera has landed, rather than hang far off on a line.
 
 ## Settings → Your building
 
@@ -198,9 +203,12 @@ Keeping things in step:
 
 ### How it is built
 
-`build.ts` turns the spec into triangles once: 20 ms on a laptop for the demo house (31,000 triangles). Walls are cut round
+`build.ts` turns the spec into triangles once: 20 ms on a laptop for the demo house (49,000 triangles). Walls are cut round
 their openings, so a window really sits back in the wall; mouldings, sills, frames round the windows, corner stones, bay
-windows, balconies, dormers and chimneys are real shapes that throw real shadows. The house is four pieces (the floors below
+windows, balconies, dormers and chimneys are real shapes that throw real shadows. A dormer is cut to the big roof where the two
+meet (`dormers`): valleys, metal turned up along its cheeks, boards along its gable; one too high for the roof falls to it towards the
+back. The sheets of a slope are laid in whole numbers from its corners, so their seams meet at the hip, under a rolled edge; along the flat top lies a cap folded from the same metal. Vents and
+chimney pots are turned shapes, smooth all round (a chimney's `pot`: what its pots are made of). The house is four pieces (the floors below
 your home, your floor, the floors above, the roof), each with its walls and its openings: **seven draw calls** at most, nine
 with the ground and the contact shadow, before the photo's layers. Under 80,000 triangles, a tower and a huge block too
 (`web/test/house-build.test.ts` holds it to that).
@@ -259,6 +267,9 @@ the third floor of a six-floor wing at the back of the yard. Its living side loo
 sky over it, and every window of the home has its opening in the wall, on every floor (a test holds that). It is nobody's
 real house.
 
+By day the walls in the shade are also lit by what the sunny ground and walls opposite send back (`setHouseBounce` in
+`house/material.ts`, set with every sky): less of it lower down in the yard, none at night, and none without a graphics card.
+
 The yard (`building.ts`, the mesh `ground-yard`): slabs along the walls, gravel and a round lawn, for every building with a
 courtyard, until a real photo from above shows it. The grain of the three is made in the shader and melts away with distance.
 
@@ -266,9 +277,9 @@ courtyard, until a real photo from above shows it. The grain of the three is mad
 
 Each kind has two pictures, its tone and its relief (`web/public/assets/facade/v1`, 1024 px, and 512 px in `s/` for phones
 and the low quality path); the house's own colours go on top. The shader (`material.ts`) adds what a photo of one square metre
-cannot: slow patches, mended plaster and rain marks over metres, dark runs under sills and balconies (where the triangles say
-less daylight comes), dirt splashed up from the pavement, hollows that see less sky. On a sheet-metal roof it draws the standing
-seams, each length of its own age; on felt the welds, patches and dried puddles. Together
+cannot: slow patches, mended plaster and rain marks over metres, a few dark runs under sills, balconies and gutters, each its own length, on some stretches of a
+front and not on others (where the triangles say less daylight comes), dirt splashed up from the pavement, hollows that see less sky. On a sheet-metal roof it draws the standing
+seams, broad soft weathering over all of it, runs of dirt from the laps and soot below the chimneys (`hsStacks`); one sheet is only a shade off the next, and from far off not even that; on felt the welds, patches and dried puddles. Together
 they are 2.1 MB in the big size and 0.6 MB in the small one, and a house fetches only the kinds it has (the demo's eight:
 1.4 MB or 0.4 MB). They are fetched once the 3D view is there and go into the graphics card one a frame, so they never hold
 the first view or a flight up; a picture that does not come leaves its material the plain colour. They are plain `<img>`
@@ -297,18 +308,23 @@ full of goods, a gate shows the passage and, past its end, the yard with the hou
 the road below, softly. By day the rooms are dark, and the glass mirrors more the flatter you look along it; every pane hangs
 a hair its own way and has some of the sky in it, more near its top. The sun and the lamps are never mirrored, so nothing glints.
 
+Looked at out of the home's own windows (`hsOut`) no opening across the yard is a bare hole: many have a thin net over the lower half,
+the room behind is a grey depth, and the glass shows a bright piece of sky over the dark side of the yard, with clouds in it.
+
 ### At night
 
-Rooms light up one after another as it gets dark, about four in ten in the end, each with its own warm white, some behind
+Rooms light up one after another as it gets dark, about three in ten in the end, each with its own warm white, some behind
 drawn curtains; most shops stay lit. **Your own windows** (the ones the spec names, or those within 1.05 m of one of your
-rooms) come on first and stay on, so you can find your home from the street. They are lit like the others: what your lamps
-really do is not shown out there. Light from eight street lamps falls on the lower floors and the pavement (added up in the
-shader: no real lights, no extra draw calls). The lamps themselves are not drawn here; a street can say where its own stand
+rooms) come on first and stay on, so you can find your home from the street. Each shows **its own room as it is really lit**:
+as bright as the lamps it has on (`hsMuch`), in their colour, with light on its reveal and sill that is gone from the wall after half a metre (`windowGlow`, one draw call, only at
+night, none without a graphics card or once the house opens). In a room with its lamps off the window keeps only the faintest light. Pale
+sills, cornices and old copper are held back under the night sky (`hsHeld`; `stHeld` in the street), or they would look lit by themselves. Light from eight street lamps falls on the lower floors and the pavement (added up in the
+shader: no real lights). The lamps themselves are not drawn here; a street can say where its own stand
 (`setLamps`).
 
 ### Cheap
 
-Seven draw calls for the house, nine with the ground, and one shadow picture that is drawn again only when the sun or the cut
+Seven draw calls for the house (eight at night), nine with the ground, and one shadow picture that is drawn again only when the sun or the cut
 moves. 0 frames while still. The house is built from the layout when the engine starts, so it is in the first frame. Phones
 and the low quality path take the smaller pictures. When the graphics card throws everything out (a phone that slept), the
 pictures are put in again, one a frame; until they are back the materials are plain.
@@ -342,7 +358,7 @@ is never laid on the roof.
 - `web/src/lib/flight.ts`: the fly-in's two stages, its curve and its fade. Tested in `web/test/flight.test.ts`.
 - `web/src/lib/demo-ground.ts`: the demo's made-up street.
 - `web/src/engine/building.ts`: the house on its ground, the cut of the fly-in. `web/src/engine/house/`: `index.ts` (the
-  house in the scene), `build.ts` and `mesh.ts` (spec to triangles), `section.ts` (the open house from above), `front.ts` (your home's piece of the front then), `material.ts` (how walls and windows look),
+  house in the scene), `build.ts` and `mesh.ts` (spec to triangles), `low-roof.ts` (the house's own roof, let down round the open home), `section.ts` (the same for a flat roof, and the floor under the home), `rings.ts` (moving an outline in and out), `front.ts` (your home's piece of the front then), `material.ts` (how walls and windows look),
   `pictures.ts` (the materials' pictures), `auto.ts` and `demo-house.ts`. `web/src/engine/index.ts`: the view, the fly-in,
   taps on your home. Tested in `web/test/engine-building.test.ts`, `web/test/house-build.test.ts`,
   `web/test/house-material.test.ts` and `web/test/engine-flyin.test.ts`.

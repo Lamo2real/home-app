@@ -7,7 +7,7 @@
  * bone's turn in it is what those angles are put on.
  */
 import * as THREE from 'three';
-import { AT_REST, hipsUp, moveOn, tipOf, type BodyPose, type Legs } from '../lib/gait';
+import { AT_REST, hipsAtEase, moveOn, tipOf, type BodyPose, type Legs } from '../lib/gait';
 import { STANDING, type Avatar, type AvatarPose, type Sole } from './avatar';
 import { readPerson, type PersonFile } from './person-file';
 import { reachTo, type Arm } from './person-reach';
@@ -16,7 +16,7 @@ type V = THREE.Vector3;
 type Turn = THREE.Quaternion;
 
 /** His legs, measured on his skin, m. */
-export const PERSON_LEGS: Legs = { thigh: 0.383, shin: 0.411, ankle: 0.099, heel: -0.066, ball: 0.141, toe: 0.219, hip: 0.085, joint: 0.0145 };
+export const PERSON_LEGS: Legs = { thigh: 0.383, shin: 0.411, ankle: 0.099, heel: -0.066, ball: 0.141, toe: 0.219, hip: 0.085, joint: 0.0145, loose: true };
 /** From his wrist to where his fingers touch, m. */
 const HAND = 0.15;
 /** His head and neck are held a little further back than the file has them, radians. */
@@ -25,8 +25,39 @@ const NECK_BACK = (7 * Math.PI) / 180;
  * The light of his own: this share of each colour. His back is to the lamps you walk towards, and at night they may all
  * be off: you never lose yourself. Dark cloth and hair need more of it to be seen at all.
  */
-const OWN_LIGHT: Record<string, number> = { jeans: 0.24, hair: 0.17, fade: 0.17 };
+const OWN_LIGHT: Record<string, number> = { jeans: 0.12, hair: 0.24, fade: 0.24 };
 const OWN = 0.07;
+/** In the home's light everything keeps the same small share of its colour (light/home-light.ts `own`); these this many times that. */
+const OWN_MORE: Record<string, number> = { jeans: 1.6, hair: 8, fade: 8 };
+/**
+ * Fine hairs stand off cloth, skin and hair, and catch the light of the room where you look along them: a soft edge, as bright as the
+ * light that falls there, this much of it. So he stands off a dark room too, and no light is added that the room does not have.
+ */
+const FUZZ: Record<string, number> = { sweater: 0.16, rib: 0.16, jeans: 0.12, hair: 0.05, fade: 0.03, skin: 0.1, shoe: 0.04 };
+/**
+ * The folds of his sweater are a relief in the file's occlusion picture: red is how deep a point lies (light from all round only), green
+ * and blue how the cloth leans there, height by width, right and down the picture. So light draws the folds, from whichever side it comes.
+ */
+const FOLDS = `#include <normal_fragment_maps>
+  #ifdef USE_AOMAP
+    vec2 leans = ( texture2D( aoMap, vAoMapUv ).gb * 255.0 - 128.0 ) / 127.0;
+    mat3 cloth = getTangentFrame( - vViewPosition, nonPerturbedNormal, vAoMapUv );
+    normal = normalize( normal - cloth[ 0 ] * leans.x - cloth[ 1 ] * leans.y );
+  #endif`;
+const fuzzy = (m: THREE.MeshStandardMaterial, much: number) => {
+  m.onBeforeCompile = (s) => {
+    s.uniforms.fuzz = { value: much };
+    s.fragmentShader = `uniform float fuzz;\n${s.fragmentShader}`.replace('#include <normal_fragment_maps>', FOLDS)
+      // his own light too is the colour painted on his corners: a dark belt stays dark
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  #ifdef USE_COLOR\n    totalEmissiveRadiance *= vColor.rgb;\n  #endif')
+      .replace('#include <aomap_fragment>', `#include <aomap_fragment>
+      reflectedLight.indirectDiffuse += ( reflectedLight.indirectDiffuse + reflectedLight.directDiffuse ) / max( diffuseColor.rgb, vec3( 0.01 ) )
+        * fuzz * pow( 1.0 - saturate( dot( nonPerturbedNormal, normalize( vViewPosition ) ) ), 3.0 );`);
+  };
+  m.customProgramCacheKey = () => 'lumen-fuzz';
+};
+/** His sleeves are thick: his arms hang this much further out than the gait has them, clear of his body, radians. */
+const ARMS_OUT = 0.015;
 /** How much further each finger bends when his hands hang, radians. */
 const CURL = [['index', 0.12], ['middle', 0.2], ['ring', 0.26], ['pinky', 0.3]] as const;
 /**
@@ -114,6 +145,9 @@ export class Person implements Avatar {
       material.emissive.copy(material.color);
       material.emissiveMap = material.map;
       material.emissiveIntensity = OWN_LIGHT[material.name] ?? OWN;
+      material.userData.own = OWN_MORE[material.name];
+      const fuzz = FUZZ[material.name];
+      if (fuzz) fuzzy(material, fuzz);
       material.alphaToCoverage = false; // his hair is cut out: with soft edges light specks showed all over it from a few steps away
     });
     this.skeleton = this.meshes[0]!.skeleton;
@@ -182,7 +216,7 @@ export class Person implements Avatar {
       set(`thigh_${s}`, hip); set(`calf_${s}`, knee); set(`foot_${s}`, foot); set(`ball_${s}`, foot.clone().multiply(about(AHEAD, l.toes)));
     });
     b.arms.forEach((a, i) => {
-      const s = i ? 'r' : 'l', shoulder = chest.clone().multiply(euler(a.swing, a.inward * 0.5, a.out, 'ZXY'));
+      const s = i ? 'r' : 'l', shoulder = chest.clone().multiply(euler(a.swing, a.inward * 0.5, a.out + (i ? ARMS_OUT : -ARMS_OUT), 'ZXY'));
       set(`upperarm_${s}`, shoulder); set(`lowerarm_${s}`, shoulder.clone().multiply(about(AHEAD, a.elbow)));
     });
     // His hands go along with his arms, loosely.
@@ -213,7 +247,7 @@ export class Person implements Avatar {
     for (const m of this.meshes) {
       const material = m.material as THREE.MeshStandardMaterial;
       m.geometry.dispose();
-      for (const t of [material.map, material.normalMap]) { t?.dispose(); (t?.image as ImageBitmap | undefined)?.close?.(); }
+      for (const t of [material.map, material.normalMap, material.aoMap]) { t?.dispose(); (t?.image as ImageBitmap | undefined)?.close?.(); }
       material.dispose();
     }
     this.skeleton.dispose();
@@ -221,7 +255,7 @@ export class Person implements Avatar {
 }
 
 /** How high his hips are when he stands, m: tests hold his bones to it. */
-export const PERSON_HIPS = hipsUp(PERSON_LEGS);
+export const PERSON_HIPS = hipsAtEase(PERSON_LEGS);
 
 /** Fetches him. Rejects when he can't be had, whole. */
 export const loadPerson = async (url: string): Promise<Avatar> => new Person(await readPerson(url));

@@ -8,10 +8,11 @@
 import * as THREE from 'three';
 import type { Furniture } from '../../../../shared/contract';
 import { M, RUG, TRIM } from '../materials/palette';
+import { drawsPlain } from '../light/no-card';
 import { Kit, block, bothSides, dressing, finite, mesh, roundBox, seeded } from '../materials/shapes';
 import { inMetres } from '../materials/uv';
 import type { Around } from './context';
-import { mirrorMesh } from './mirror';
+import { mirrorMesh, screenGlass } from './mirror';
 import { fitTo, haveModel, modelMeshes, type PieceId } from './models';
 
 type Make = (k: Kit, w: number, h: number, d: number, a: Around, rnd: () => number, dress: Dress) => void;
@@ -208,7 +209,10 @@ const FURNITURE: Record<string, Make> = {
     onConsole(dress, w, h, d, a, rnd);
   },
   tv: (k, w, h, d, a, _r, dress) => {
-    k.box(M.screen, w, h, Math.max(0.012, d * 0.45), 0, -h / 2, d / 2 - Math.max(0.012, d * 0.45) / 2, 0.004);
+    // Its glass lies in a thin frame, a little in front of it.
+    const thick = Math.max(0.012, d * 0.45), out = drawsPlain() ? 0 : 0.0012;
+    k.box(M.screen, w, h, thick - out, 0, -h / 2, d / 2 - out - (thick - out) / 2, 0.004);
+    if (out) dress.models.push(screenGlass(w - 0.014, h - 0.014, a.before ?? null).translateZ(d / 2));
     k.box(M.screen, w * 0.62, h * 0.6, d * 0.6, 0, -h * 0.34, -d / 2 + d * 0.3, 0.004);
     if (!a.foot) return;
     dress.kit.box(M.metal, 0.07, a.foot, 0.024, 0, -a.foot, -d / 2 + 0.012, 0.004);
@@ -272,10 +276,7 @@ const FURNITURE: Record<string, Make> = {
     k.box(M.woodLight, w, 0.02, d, 0, h - 0.02, 0, 0.002);
   },
   desk: (k, w, h, d, a, rnd, dress) => desk(k, w, h, d, a, rnd, dress),
-  bathtub: (k, w, h, d) => {
-    k.box(M.ceramic, w, h, d, 0, 0, 0, 0.05, undefined, 3);
-    k.box(M.water, w - 0.16, 0.01, d - 0.16, 0, h - 0.005, 0, 0.003).noShadow(M.water);
-  },
+  bathtub: (k, w, h, d, _a, _rnd, dress) => bathtub(k, dress.kit, w, h, d),
   sink: (k, w, h, d, _a, _rnd, dress) => {
     const top = Math.min(0.12, h * 0.2);
     k.box(M.woodLight, w - 0.02, Math.max(h - top - 0.1, 0.05), d - 0.03, 0, Math.min(0.1, h * 0.3), -0.01, 0.004);
@@ -440,6 +441,7 @@ function desk(k: Kit, w: number, h: number, d: number, _a: Around, rnd: () => nu
   // The screen stands at the back of a desk that faces the wall at +z: its picture looks at you, towards -z.
   const x = -0.15, z = d / 2 - 0.15;
   k.box(M.screen, 0.62, 0.36, 0.02, x, h + 0.12, z, 0.004);
+  if (!drawsPlain()) dress.models.push(screenGlass(0.604, 0.344, false).translateX(x).translateY(h + 0.3).translateZ(z - 0.0112).rotateY(Math.PI));
   const t = dress.kit;
   t.box(M.metal, 0.05, 0.22, 0.014, x, h + 0.02, z + 0.022, 0.003);
   t.box(M.metal, 0.24, 0.01, 0.18, x, h, z + 0.01, 0.003);
@@ -517,6 +519,48 @@ function kettle(k: Kit, x: number, y: number, z: number) {
   k.turned(M.small, [[0.016, 0], [0.014, 0.02], [0.001, 0.022]], x, y + 0.188, z, 14, TRIM.black);
 }
 
+/**
+ * A bath as one skin of enamel at any size: up its outside from a foot set back, over a rim you could lay a hand on, and down
+ * a steep inside to its floor. Less light gets in at the foot and down inside: that is on its corners. A tap on the rim's middle, at
+ * the wall, the overflow under it and the drain in the floor. `tap`: what only dresses it, as over a basin.
+ */
+function bathtub(k: Kit, tap: Kit, w: number, h: number, d: number) {
+  const N = drawsPlain() ? 24 : 72, RIM = Math.min(0.042, d * 0.08), deep = Math.max(h * 0.24, Math.min(h * 0.5, 0.11)), hw = w / 2, hd = d / 2;
+  // One ring each: how far in from the size at its ends and at its sides, how high, how square (a high number: squarer), how light.
+  const rings: [ends: number, sides: number, y: number, square: number, light: number][] = [];
+  const foot = Math.min(0.075, w * 0.05), slope = (y: number) => 1 - (y / h) ** 0.8;
+  for (const [y, light] of [[0, 0.42], [0.012, 0.56], [0.05, 0.76], [0.12, 0.9], [0.24, 0.97], [0.42, 1], [0.62, 1], [0.8, 1], [0.93, 1]] as const) rings.push([foot * slope(y * h) + 0.004, foot * 0.8 * slope(y * h) + 0.004, y * h, 3.6, light]);
+  const R = Math.min(0.011, RIM * 0.3);
+  for (let i = 0; i <= 5; i++) { const a = (i / 5) * Math.PI / 2; rings.push([R * (1 - Math.cos(a)), R * (1 - Math.cos(a)), h - R + R * Math.sin(a), 3.8, 1]); }
+  for (let i = 0; i <= 5; i++) { const a = (i / 5) * Math.PI / 2; rings.push([RIM + R * Math.sin(a) * 0.9, RIM + R * Math.sin(a) * 0.9, h - R + R * Math.cos(a), 3.8, 1 - 0.03 * i]); }
+  const steps = 9, bend = Math.min(0.1, (h - deep) * 0.4);
+  for (let i = 1; i <= steps; i++) { const q = i / steps, y = h - R - q * (h - R - deep - bend); rings.push([RIM + R + 0.1 * q * Math.min(1, w), RIM + R + 0.035 * q, y, 3.6, 0.9 - 0.2 * q]); }
+  for (let i = 1; i <= 6; i++) { const a = (i / 6) * Math.PI / 2; rings.push([RIM + R + 0.1 * Math.min(1, w) + bend * (1 - Math.cos(a)), RIM + R + 0.035 + bend * 0.9 * (1 - Math.cos(a)), deep + bend * (1 - Math.sin(a)), 3.4, 0.7 - 0.05 * Math.sin(a)]); }
+  const last = rings[rings.length - 1]!, pos: number[] = [], col: number[] = [], index: number[] = [], own = new THREE.Color('#f6f4f0');
+  for (const q of [0.55, 0.02]) rings.push([hw - (hw - last[0]) * q, hd - (hd - last[1]) * q, deep - 0.006 * (1 - q), 3, 0.72]);
+  rings.forEach(([ends, sides, y, square, light], j) => {
+    for (let i = 0; i < N; i++) {
+      const a = (i / N) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a), p = 2 / square;
+      pos.push((hw - ends) * Math.sign(c) * Math.abs(c) ** p, y, (hd - sides) * Math.sign(s) * Math.abs(s) ** p);
+      col.push(own.r * light, own.g * light, own.b * light);
+      if (j) { const b = j * N + i, e = j * N + ((i + 1) % N); index.push(b - N, b, e, b - N, e, e - N); }
+    }
+  });
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setIndex(index);
+  g.computeVertexNormals();
+  k.add(drawsPlain() ? M.ceramic : M.enamel, g);
+  if (w < 0.8 || d < 0.45 || h < 0.3) return;
+  k.post(M.chrome, 0.026, 0.005, 0, deep - 0.004, 0, 0.024, 24);
+  const z = -hd + RIM * 0.55;
+  k.add(M.chrome, new THREE.CylinderGeometry(0.03, 0.03, 0.008, 24).rotateX(Math.PI / 2 - 0.1).translate(0, h - 0.1, -hd + RIM + R + 0.012));
+  tap.post(M.chrome, 0.021, 0.006, 0, h, z, 0.021, 20);
+  tap.pipe(M.chrome, [[0, h, z], [0, h + 0.09, z], [0, h + 0.125, z + 0.03], [0, h + 0.128, z + 0.1], [0, h + 0.1, z + 0.125]], 0.0125, 14);
+  for (const s of [-1, 1]) { tap.post(M.chrome, 0.019, 0.045, s * 0.11, h, z, 0.016, 20); tap.bar(M.chrome, [s * 0.11, h + 0.04, z], [s * 0.155, h + 0.052, z], 0.0055, 10); }
+}
+
 // ---------- putting a piece together ----------
 
 /** A tray, then glass on the front and both sides; the riser and head stand at the back (-z). */
@@ -544,7 +588,7 @@ function shower(w: number, h: number, d: number): THREE.Object3D {
 /** Models that may stand for a kind: the one that has to be stretched least is taken. */
 const MODELS: Record<string, PieceId[]> = {
   sofa: ['sofa', 'sofa_small'], armchair: ['armchair'], coffee_table: ['coffee_table', 'coffee_table_round'], tv_console: ['tv_console'],
-  chair: ['chair'], nightstand: ['nightstand'], plant: ['plant', 'plant_low'], fridge: ['fridge'], bed: ['bed'], bathtub: ['bathtub'],
+  chair: ['chair'], nightstand: ['nightstand'], plant: ['plant', 'plant_low'], fridge: ['fridge'], bed: ['bed'],
   sink: ['sink'], toilet: ['toilet'], washing_machine: ['washing_machine'],
 };
 /** Models that may stand on a kind. */
@@ -588,48 +632,117 @@ function neutralBox(w: number, h: number, d: number) {
   return g;
 }
 
+/** What a finger feels of a model at a spot: how far off, which way is out, its picture's place there and the colour on its corners. */
+type Felt = { x: number; y: number; z: number; out: THREE.Vector3; uv: [number, number]; colour: [number, number, number]; material: THREE.Material };
+/** Feels a model from above (`y` left out) or from behind (`z` left out): the first of it that is met there. */
+type Feel = (x: number, at: { y: number } | { z: number }) => Felt | null;
 /**
- * A knitted throw over the back of a sofa, near one end: it follows whatever the sofa's own shape is, felt from above, and
- * hangs down behind it. `own`: the sofa as drawn.
+ * Its triangles are laid out once, in strips a hand wide from side to side, so a touch looks at a few hundred of them. (three's own
+ * raycaster looks at all of them every time: dressing one sofa would stop the page for a fifth of a second.)
  */
-function throwOver(dress: Dress, own: THREE.Object3D, w: number, d: number) {
-  if (w < 1.5) return;
+function feeler(own: THREE.Object3D): Feel {
   own.updateMatrixWorld(true);
-  const ray = new THREE.Raycaster(), down = new THREE.Vector3(0, -1, 0), at = w * 0.24, wide = 0.52, line: [z: number, y: number][] = [];
+  const WIDE = 0.05, strips = new Map<number, number[]>(), parts: THREE.Mesh[] = [], from: number[] = [], pts: number[] = [], v = new THREE.Vector3();
+  own.traverse((o) => {
+    const m = o as THREE.Mesh, p = m.geometry?.getAttribute('position'), index = m.geometry?.index;
+    if (!p) return;
+    const n = index ? index.count : p.count;
+    for (let i = 0; i + 2 < n; i += 3) {
+      const t = from.length / 4;
+      let lo = Infinity, hi = -Infinity;
+      from.push(parts.length);
+      for (let k = 0; k < 3; k++) {
+        const c = index ? index.getX(i + k) : i + k;
+        v.fromBufferAttribute(p, c).applyMatrix4(m.matrixWorld);
+        from.push(c); pts.push(v.x, v.y, v.z);
+        lo = Math.min(lo, v.x); hi = Math.max(hi, v.x);
+      }
+      for (let q = Math.floor(lo / WIDE); q <= Math.floor(hi / WIDE); q++) { const s = strips.get(q); if (s) s.push(t); else strips.set(q, [t]); }
+    }
+    parts.push(m);
+  });
+  return (x, at) => {
+    const above = 'z' in at, up = above ? at.z : at.y, k = above ? 2 : 1, deep = above ? 1 : 2;
+    let best = -1, near = above ? -Infinity : Infinity, bu = 0, bv = 0;
+    for (const t of strips.get(Math.floor(x / WIDE)) ?? []) {
+      const o = t * 9, ax = pts[o]!, ay = pts[o + k]!, bx = pts[o + 3]! - ax, by = pts[o + 3 + k]! - ay, cx = pts[o + 6]! - ax, cy = pts[o + 6 + k]! - ay, d = bx * cy - by * cx;
+      if (Math.abs(d) < 1e-12) continue;
+      const u = ((x - ax) * cy - (up - ay) * cx) / d, w = ((up - ay) * bx - (x - ax) * by) / d;
+      if (u < -1e-6 || w < -1e-6 || u + w > 1 + 1e-6) continue;
+      const far = pts[o + deep]! * (1 - u - w) + pts[o + 3 + deep]! * u + pts[o + 6 + deep]! * w;
+      if (above ? far > near : far < near) { near = far; best = t; bu = u; bv = w; }
+    }
+    if (best < 0) return null;
+    const o = best * 9, f = best * 4, m = parts[from[f]!]!, c = [from[f + 1]!, from[f + 2]!, from[f + 3]!], mix = [1 - bu - bv, bu, bv];
+    const out = new THREE.Vector3(pts[o + 3]! - pts[o]!, pts[o + 4]! - pts[o + 1]!, pts[o + 5]! - pts[o + 2]!).cross(v.set(pts[o + 6]! - pts[o]!, pts[o + 7]! - pts[o + 1]!, pts[o + 8]! - pts[o + 2]!)).normalize();
+    const of = (name: string, i: 0 | 1 | 2, none: number) => { const a = m.geometry.getAttribute(name); return a ? c.reduce((s, q, j) => s + a.getComponent(q, i) * mix[j]!, 0) : none; };
+    return { x, y: above ? near : up, z: above ? up : near, out, uv: [of('uv', 0, 0), of('uv', 1, 0)], colour: [of('color', 0, 1), of('color', 1, 1), of('color', 2, 1)], material: m.material as THREE.Material };
+  };
+}
+
+/**
+ * A woollen throw over the back of a sofa, near one end, a little askew: it lies on the back's own shape, felt from above, and
+ * falls from where that stands out furthest, in folds that open towards a fringed hem.
+ */
+function throwOver(dress: Dress, feel: Feel, w: number, d: number) {
+  if (w < 1.5) return;
+  const at = w * 0.24, wide = 0.56, line: [z: number, y: number][] = [];
   for (let i = 0; i <= 14; i++) {
-    const z = -d / 2 + 0.012 + i * 0.03;
-    ray.set(new THREE.Vector3(at, 3, z), down);
-    const y = ray.intersectObject(own, true)[0]?.point.y;
+    const z = -d / 2 + 0.012 + i * 0.03, y = feel(at, { z })?.y;
     if (y !== undefined) line.push([z, y]);
   }
   const back = line[0], crest = Math.max(...line.map((p) => p[1]));
   // It lies on the back only: from where that ends in front it would have to follow the seat.
   while (line.length && line[line.length - 1]![1] < crest - 0.3) line.pop();
   if (!back || line.length < 4 || crest < 0.5) return;
-  /** Where the sofa's back is at a height, felt from behind. */
-  const behind = (y: number) => {
-    let z = back[0];
-    for (const x of [at - wide / 2, at, at + wide / 2]) { ray.set(new THREE.Vector3(x, y, -d), new THREE.Vector3(0, 0, 1)); z = Math.min(z, ray.intersectObject(own, true)[0]?.point.z ?? z); }
-    return z - 0.014;
+  // From the hem up, over the back and down in front. Behind, wool does not go back in under what stands out: it falls straight.
+  const fall: [number, number][] = [];
+  let out = back[0];
+  for (let q = 0.03; q < Math.min(0.62, back[1] - 0.1); q += 0.035) {
+    for (const x of [at - wide / 2, at, at + wide / 2]) out = Math.min(out, feel(x, { y: back[1] - q })?.z ?? out);
+    fall.push([out - 0.006, back[1] - q]);
+  }
+  const path = [...fall.reverse(), ...line.map(([z, y]): [number, number] => [z, y + 0.008])], runs = [0];
+  for (let i = 1; i < path.length; i++) runs.push(runs[i - 1]! + Math.hypot(path[i]![0] - path[i - 1]![0], path[i]![1] - path[i - 1]![1]));
+  const all = runs[runs.length - 1]!, hangs = runs[fall.length]!;
+  /** The point `r` metres up from the lowest place, and which way is out from there. */
+  const along = (r: number) => {
+    let i = 1;
+    while (i < path.length - 1 && runs[i]! < r) i++;
+    const [z0, y0] = path[i - 1]!, [z1, y1] = path[i]!, l = Math.max(1e-4, runs[i]! - runs[i - 1]!), k = THREE.MathUtils.clamp((r - runs[i - 1]!) / l, 0, 1);
+    return { z: z0 + (z1 - z0) * k, y: y0 + (y1 - y0) * k, oz: -(y1 - y0) / l, oy: (z1 - z0) / l };
   };
-  const path: [number, number][] = [...[0.5, 0.36, 0.22, 0.09].map((q): [number, number] => [behind(back[1] - q), back[1] - q]), ...line.map(([z, y]): [number, number] => [z, y + 0.012])];
-  const cols = 28, pos: number[] = [], uv: number[] = [], col: number[] = [], index: number[] = [];
-  // The same wool as the cushions', in a quiet grey-brown, paler at its end: lighter and darker on its corners.
-  const wool = new THREE.Color('#b27e5c'), [brown, pale] = ['#7a7262', '#b9b09d'].map((c) => new THREE.Color(c)) as [THREE.Color, THREE.Color];
-  let run = 0;
-  path.forEach(([z, y], j) => {
-    if (j) run += Math.hypot(z - path[j - 1]![0], y - path[j - 1]![1]);
-    const hang = Math.max(0, 4 - j) / 4;
-    for (let i = 0; i <= cols; i++) {
-      const u = i / cols, fold = Math.sin(u * 19 + 0.6) * 0.5 + Math.sin(u * 8.3 + 2) * 0.5, x = at + (u - 0.5) * wide * (1 - 0.06 * hang) + 0.012 * Math.sin(j * 0.7);
-      const lift = 0.004 + 0.005 * (1 + fold);
-      pos.push(x, y + (j > 3 ? lift : 0) + (j ? 0 : 0.012 * Math.sin(u * 6)), z - (0.004 + 0.017 * hang * (1 + fold)));
-      const c = j ? brown : pale;
-      col.push(c.r / wool.r, c.g / wool.g, c.b / wool.b);
-      uv.push(u * wide, run);
+  // Folds: a few round ridges, no two as wide or as far from the next, that wander a little on their way down.
+  const RIDGES = [[0.07, 0.05, 0.9], [0.24, 0.075, 1.25], [0.43, 0.05, 0.75], [0.6, 0.085, 1.35], [0.79, 0.05, 0.85], [0.94, 0.06, 1.1]] as const;
+  const fold = (u: number, h: number) => RIDGES.reduce((s, [c, r, tall], i) => s + tall * Math.exp(-(((u - c - 0.035 * h * Math.sin(i * 2.4 + 1)) / r) ** 2)), 0);
+  // Its last 16 cm have a row every centimetre, for the stripes.
+  const cols = 56, rows = 54, pos: number[] = [], uv: number[] = [], col: number[] = [], index: number[] = [];
+  // The same wool as the cushions', in a quiet grey-brown with two pale stripes before its end: lighter and darker on its corners.
+  const wool = new THREE.Color('#b27e5c'), [brown, pale] = ['#7f7564', '#d3c9b6'].map((c) => new THREE.Color(c)) as [THREE.Color, THREE.Color];
+  const ink = (c: THREE.Color, lit: number) => col.push((c.r / wool.r) * lit, (c.g / wool.g) * lit, (c.b / wool.b) * lit);
+  const hem: [number, number, number][] = [];
+  for (let j = 0; j <= rows; j++) for (let i = 0; i <= cols; i++) {
+    // Askew: one corner of the hem hangs lower than the other.
+    const u = i / cols, low = 0.1 - 0.075 * u + 0.012 * Math.sin(u * 9), end = j < 16 ? j * 0.01 : 0.16 + (all - 0.26) * ((j - 16) / (rows - 16)), r = low + end, p = along(r), h = THREE.MathUtils.clamp((hangs - r) / hangs, 0, 1);
+    const f = fold(u, h), high = 0.003 + (0.004 + 0.028 * h ** 0.8) * f, rim = Math.min(u, 1 - u) * wide;
+    // Drawn together as it falls, and leaning with the way it was thrown.
+    const x = at + (u - 0.5) * wide * (1 - 0.13 * h) + 0.045 * (1 - h) + 0.006 * h * Math.sin(u * 21);
+    pos.push(x, p.y + p.oy * high, p.z + p.oz * high);
+    uv.push(u * wide, r);
+    const stripe = (end > 0.045 && end < 0.085) || (end > 0.105 && end < 0.125);
+    ink(stripe ? pale : brown, (0.66 + 0.34 * THREE.MathUtils.smoothstep(f, 0.05, 0.95)) * (1 - 0.18 * (rim < 0.012 ? 1 : 0)) * (h > 0 ? 1 : 1.04));
+    if (!j) hem.push([x, p.y + p.oy * high, p.z + p.oz * high]);
+  }
+  for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) { const a = j * (cols + 1) + i, b = a + 1, c = a + cols + 1; index.push(a, c, b, b, c, c + 1); }
+  // The fringe: threads knotted together, each bunch hanging its own way.
+  for (let i = 0; i <= cols; i += 2) {
+    const [x, y, z] = hem[i]!, lean = 0.007 * Math.sin(i * 2.7), long = 0.055 + 0.009 * Math.sin(i * 1.9 + 1), n = pos.length / 3;
+    for (const [q, half, lit] of [[-0.004, 0.0038, 0.95], [0.012, 0.0026, 0.7], [0.022, 0.0034, 1], [0.7, 0.0044, 0.95], [1, 0.004, 0.8]] as const) {
+      const v = q < 0.1 ? q : long * q;
+      for (const e of [-1, 1]) { pos.push(x + e * half + lean * (v / long), y - v, z - 0.002 - 0.004 * Math.sin(i * 1.3) * (v / long)); uv.push(x + e * half, v); ink(pale, lit); }
     }
-  });
-  for (let j = 0; j + 1 < path.length; j++) for (let i = 0; i < cols; i++) { const a = j * (cols + 1) + i, b = a + 1, c = a + cols + 1; index.push(a, c, b, b, c, c + 1); }
+    for (let k = 0; k < 4; k++) { const a = n + k * 2; index.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+  }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
@@ -637,6 +750,52 @@ function throwOver(dress: Dress, own: THREE.Object3D, w: number, d: number) {
   g.setIndex(index);
   g.computeVertexNormals();
   dress.kit.add(M.fabricWarm, bothSides(inMetres(g)));
+}
+
+/**
+ * The seams of a sofa's back, which its model has not: three down it, where one width of cloth ends, and one along its foot, each two
+ * rolled edges with a dark line between. One mesh, in the sofa's own cloth and with its own pattern running on, felt from the model.
+ */
+function seams(feel: Feel, w: number, h: number): THREE.Mesh | null {
+  const pos: number[] = [], uv: number[] = [], col: number[] = [], index: number[] = [];
+  let material: THREE.Material | null = null;
+  // Metres to the side, how far it stands out, and how light it is.
+  const HALF = 0.01, ACROSS = [[-HALF, 0.0005, 1], [-0.0046, 0.003, 1.02], [-0.0016, 0.0024, 0.78], [0, 0.0006, 0.4], [0.0016, 0.0024, 0.78], [0.0046, 0.003, 1.02], [HALF, 0.0005, 1]] as const;
+  const what = (q: Felt | null): number[] | null => {
+    material ??= q?.material ?? null;
+    return q && q.material === material ? [q.x, q.y, q.z, q.out.x, q.out.y, q.out.z, ...q.uv, ...q.colour] : null;
+  };
+  // Felt at both edges only ; what lies between them is between them.
+  const strip = (steps: number, at: (k: number, side: number) => Felt | null) => {
+    let before = false;
+    for (let j = 0; j <= steps; j++) {
+      const a = what(at(j / steps, -HALF)), b = what(at(j / steps, HALF));
+      if (a && b) {
+        for (const [side, up, lit] of ACROSS) {
+          const v = a.map((x, i) => x + (b[i]! - x) * (side / HALF + 1) * 0.5) as [number, number, number, number, number, number, number, number, number, number, number];
+          pos.push(v[0] + v[3] * up, v[1] + v[4] * up, v[2] + v[5] * up);
+          uv.push(v[6], v[7]);
+          col.push(v[8] * lit, v[9] * lit, v[10] * lit);
+        }
+        const n = ACROSS.length, p = pos.length / 3 - n;
+        if (before) for (let i = 0; i + 1 < n; i++) { const e = p - n + i, c = p + i; index.push(e, e + 1, c, e + 1, c + 1, c); }
+      }
+      before = !!a && !!b;
+    }
+  };
+  const top = h * 0.98;
+  for (const x of [-w * 0.26, 0, w * 0.26]) strip(18, (k, side) => feel(x - side, { y: 0.17 + (top - 0.17) * k ** 0.6 }));
+  strip(20, (k, side) => feel(-w * 0.405 + w * 0.81 * k, { y: 0.19 + side }));
+  if (!material || !index.length) return null;
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setIndex(index);
+  g.computeVertexNormals();
+  const m = new THREE.Mesh(g, material);
+  m.receiveShadow = true;
+  return m;
 }
 
 /** What stands on a model the code-built piece would have dressed the same. */
@@ -661,7 +820,11 @@ export function drawPiece(f: Furniture, a: Around = {}): { obj: THREE.Group; fin
   if (own) {
     obj.add(own);
     TOPPED[f.kind]?.(dress, w, h, d, a, rnd);
-    if (f.kind === 'sofa') throwOver(dress, own, w, d);
+    if (f.kind === 'sofa') {
+      const feel = feeler(own), sewn = seams(feel, w, h);
+      throwOver(dress, feel, w, d);
+      if (sewn) obj.add(sewn);
+    }
   } else {
     const k = new Kit(seed, FINE.has(f.kind));
     FURNITURE[f.kind]!(k, w, h, d, a, rnd, dress);

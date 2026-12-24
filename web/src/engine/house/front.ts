@@ -13,11 +13,11 @@ export const FRONTS = 16;
 const DEEP = 0.07;
 /** A wall is before the home's rooms when they come this near to it, and goes on this far past them. */
 const NEAR = 1.05, PAST = 0.2;
-/** How wide the cap on the cut is: over to the home's own wall. */
+/** How wide the cap on the cut is at most: over to the middle of the home's own wall, never past it, where it was a black line along the room. */
 const CAP = 0.34;
 /** The walls stand on the cut under them: from this far below the home's floor, so no gap shows. */
 const FOOT = -0.12;
-/** And, at their foot alone, a hair before it (more than the section's cap, section.ts LIP), so the two never fight for a pixel where they overlap. */
+/** And, at their foot alone, a hair before it (more than the roof's edge, section.ts LIP), so the two never fight for a pixel where they overlap. */
 const PROUD = 0.014;
 /** A corner this high is on top of its wall, wherever that is cut (house/material.ts). */
 const TOP = 1000;
@@ -25,7 +25,7 @@ const TOP = 1000;
 const LOW = 0.4;
 
 export type HomeFront = { solid: Solid; panes: Panes; ways: HousePoint[] };
-type Way = { w: number; n: HousePoint; u: HousePoint; c: number; a: number; b: number; mat: number };
+type Way = { w: number; n: HousePoint; u: HousePoint; c: number; a: number; b: number; mat: number; cap: number };
 
 /** `walls`: the built walls (which way they face, and how far out they stand); `rooms`: the home on the plan. */
 export function homeFront(solid: Solid, panes: Panes, walls: readonly (readonly [number, number, number])[], rooms: readonly (readonly HousePoint[])[]): HomeFront | null {
@@ -39,15 +39,16 @@ export function homeFront(solid: Solid, panes: Panes, walls: readonly (readonly 
   }
   for (const [w, [from, to, mat]] of reach) {
     const [nx, nz, c] = walls[w - 1]!;
-    let a = Infinity, b = -Infinity;
+    let a = Infinity, b = -Infinity, near = -Infinity;
     for (const r of rooms) for (const [x, z] of r) {
       const d = nx * x + nz * z - c;
       if (d < -NEAR || d > 0.4) continue;
+      near = Math.max(near, d);
       a = Math.min(a, x * nz - z * nx); b = Math.max(b, x * nz - z * nx);
     }
     // To the wall's own end where that is near: round a corner the front goes on.
     a = from > a - 0.6 ? from : a - PAST; b = to < b + 0.6 ? to : b + PAST;
-    if (b - a > 0.5 && found.length < FRONTS) found.push({ w, n: [nx, nz], u: [nz, -nx], c, a, b, mat });
+    if (b - a > 0.5 && found.length < FRONTS) found.push({ w, n: [nx, nz], u: [nz, -nx], c, a, b, mat, cap: Math.min(CAP, Math.max(DEEP, -near)) });
   }
   if (!found.length) return null;
   out.ways = found.map((f) => f.n);
@@ -96,9 +97,9 @@ export function homeFront(solid: Solid, panes: Panes, walls: readonly (readonly 
   found.forEach((f, k) => {
     out.solid.wall = k;
     const face = (p: V3[], n: V3, shade: number) => out.solid.face(p.map((q) => world(f, q)), p.map(([s, y, d]) => [s, n[1] ? d : Math.min(y, 3)]), f.mat, shade, n);
-    face([[f.a, TOP, 0], [f.b, TOP, 0], [f.b, TOP, -CAP], [f.a, TOP, -CAP]], [0, 1, 0], 0.5);
+    face([[f.a, TOP, 0], [f.b, TOP, 0], [f.b, TOP, -f.cap], [f.a, TOP, -f.cap]], [0, 1, 0], 0.5);
     out.solid.wall = k + FRONTS;
-    for (const [s, side] of [[f.a, -1], [f.b, 1]] as const) face([[s, FOOT, 0], [s, TOP, 0], [s, TOP, -CAP], [s, FOOT, -CAP]], [f.u[0] * side, 0, f.u[1] * side], 0.85);
+    for (const [s, side] of [[f.a, -1], [f.b, 1]] as const) face([[s, FOOT, 0], [s, TOP, 0], [s, TOP, -f.cap], [s, FOOT, -f.cap]], [f.u[0] * side, 0, f.u[1] * side], 0.85);
   });
   return out;
 }

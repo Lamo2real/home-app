@@ -55,19 +55,29 @@ export function photoSky(s: SkyIn): PhotoSky {
   };
 }
 
+/** How bright a room comes out by day: as the 3D home itself does, whose white walls are white. */
+export const DAY_LOOK = 0.52;
 /**
  * How much the picture is lifted, from its average brightness: a bright scene stays brighter, a night light stays dim.
  * `lit`: 1 with a lamp of the room itself on, 0.5 with only a light from the next room, 0 with none: after dark a room
  * with its lamps off has to look like one.
  */
-export function exposure(average: number, day: number, lit = 1): number {
+export function exposure(average: number, day: number, lit = 1, dim = 0): number {
   const a = Math.log(Math.max(1e-4, average));
   // A low lamp of the room's own is still seen to be on: a night light is dim, never black.
-  const dark = Math.max(Math.log(0.34 + 0.1 * lit) - 0.42 * a, lit === 1 ? Math.log(0.07) - a : -Infinity);
-  return Math.exp(dark * (1 - day) + (Math.log(0.4) - a) * day);
+  const dark = Math.max(Math.log(0.34 + 0.1 * lit) - 0.42 * a, lit === 1 ? Math.log(0.07) - a : -Infinity) + Math.log(1 - 0.52 * dim);
+  return Math.exp(dark * (1 - day) + (Math.log(DAY_LOOK) - a) * day);
 }
-/** What counts as white: lamplight after dark, daylight by day. */
-export const whiteBalance = (day: number): RGB3 => [0.66 + 0.34 * day, 1, 2.05 - 1.03 * day];
+/**
+ * How low a room's own lamps burn, 0 .. 1 (`level`: the strongest of them, 0 .. 1; none on: 0). Low light looks low in its
+ * picture: darker, and as warm as a small flame, where the eye gets used to a bright warm lamp and sees it as white.
+ */
+export const dimness = (level: number): number => (level > 0 ? 1 - smooth(0.08, 0.4, level) : 0);
+/**
+ * What counts as white: daylight by day; after dark only half way to lamplight, so a warm scene is golden, reading light is
+ * nearly white and work light is cool, side by side.
+ */
+export const whiteBalance = (day: number, dim = 0): RGB3 => { const k = dim * (1 - day); return [0.78 + 0.25 * day + 0.18 * k, 1, 1.6 - 0.64 * day - 0.25 * k]; };
 /** Where the eye pulls a very warm lamp to after dark. */
 const SOFT_WHITE: RGB3 = [1, 0.55, 0.26];
 /**

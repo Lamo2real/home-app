@@ -7,7 +7,7 @@ import {
   moveWallCarry, moveWallEnd, nearestWallDistances, newId, nextRoomName, pointOnWall, polygonArea, polygonCentroid, projectOnWall, r6,
   removeVertex, resizeFurniture, resizeOpeningEdge, rotateFurniture, sameRef, setFixtureLine, setFixtureRotation, setRoomEdgeLength, setWallLengthKeep,
   slideOpening, snap, snapPoint, snapToWallEnds, updateRoom, wallAngle, wallEndsAt, wallJoints, wallLength,
-  wallMount, WALL_DEFAULTS, type ElementRef, type LayoutWarning, type Point, type WallEndRef,
+  pointInPolygon, wallMount, WALL_DEFAULTS, type ElementRef, type LayoutWarning, type Point, type WallEndRef,
 } from '../../lib/layout-edit';
 import { furniturePoints, isSquareAngle, layoutSnapTargets, rotationBetween, snapMove, snapToTargets, SNAP_PX, SNAP_PX_TOUCH, stretchLine, type SnapResult, type SnapTargets } from '../../lib/snap';
 import { boundsOf, refKey, refsInBox, translateMany, unionBounds } from '../../lib/multi';
@@ -23,8 +23,8 @@ import { aroundOf, type Around } from '../../engine/furniture/context';
 import { doorSwings, type DoorSwing } from '../../engine/furniture/wall-plan';
 import { FloorLayer, FrontDoorMarks, FurnitureArt, furnitureBoxes, FurnitureShadows, LightLayer, LookDefs, PlanBackdrop, UnderLayer } from './look';
 import { lowEnd } from '../media';
-import { gridShown, hasDrawing, innerWall } from '../../lib/plan-look';
-import { dimBox, labelBox, overlaps, placeLabel, type Rect } from './labels';
+import { frontDoors, gridShown, hasDrawing, innerWall } from '../../lib/plan-look';
+import { dimBox, labelBox, overlaps, placeDoorTag, placeLabel, type DoorTag, type Rect } from './labels';
 import { along, chandelierReach, facing, fixtureBounds, isLineKind, lineEnds, rotationAlong, WALL_PLATE } from './lamps';
 import type { Draft, Tool, ToolOptions } from './types';
 import { cm, fmtArea, fmtLen, MINOR_GRID_SCALE, toPlan, toScreen, zoomAt, type Size, type View } from './viewport';
@@ -1071,6 +1071,7 @@ export function PlanCanvas(p: Props) {
   });
 
   // ----- the bar next to what is picked, and the menu behind More or a right-click -----
+  const phone = typeof matchMedia === 'function' && matchMedia('(max-width: 767px)').matches;
   const [barSize, setBarSize] = useState({ w: 0, h: 0 });
   const onBarSize = useCallback((n: { w: number; h: number }) => setBarSize((o) => (o.w === n.w && o.h === n.h ? o : n)), []);
   const [menu, setMenu] = useState<{ kind: 'more' | 'lineup' | 'context'; at: { x: number; y: number } } | null>(null);
@@ -1087,7 +1088,8 @@ export function PlanCanvas(p: Props) {
     const pad = manyPicked ? 16 : sel?.type === 'room' || sel?.type === 'wall' ? 44 : sel?.type === 'furniture' ? 34 : 16;
     return { l: Math.min(A[0], B[0]) - pad, t: Math.min(A[1], B[1]) - pad, r: Math.max(A[0], B[0]) + pad, b: Math.max(A[1], B[1]) + pad };
   }, [manyPicked, group, sel, layout, view]);
-  const barList = p.onAction && tool === 'select' && !draft && !editing && !busy && !pickBox
+  // Not while picking many on a phone: the bar would lie on the next thing to tap, and the sheet has the same buttons.
+  const barList = p.onAction && tool === 'select' && !draft && !editing && !busy && !pickBox && !(phone && p.many)
     ? barActions(layout, manyPicked ? null : sel, manyPicked ? group : []) : [];
   const placed = barList.length && pickedBox && barSize.w ? placeBar(pickedBox, size, barSize, cover) : null;
   // Hidden, not squeezed, when nothing near the selection is free (a phone with its sheet open has its own buttons).
@@ -1137,7 +1139,6 @@ export function PlanCanvas(p: Props) {
   // Phones show a room's area only in the panel (app.css hides it there too). The lengths of the walls
   // inside the home show only for the selected wall or the one under the mouse, as a thin dimension
   // line, so the picture is not covered in numbers; the outer lengths of the home always show.
-  const phone = typeof matchMedia === 'function' && matchMedia('(max-width: 767px)').matches;
   // Wall lengths, on the outside of the home where possible. Worked out first: room names keep clear of them.
   // Screen boxes of the standing furniture: names and lengths keep off them where they can.
   const furnBoxes = furnitureBoxes(layout.furniture, view, furnitureSize);
@@ -1200,6 +1201,18 @@ export function PlanCanvas(p: Props) {
     });
   });
   const standing = [...furnBoxes, ...wallBoxes, ...leafBoxes];
+  // The way in is named first, on the floor just inside it; the room's own name has the rest of the room to go to.
+  const doorTags = new Map<string, DoorTag>();
+  if (!layers.hidden.includes('openings')) for (const { wall, index, out } of frontDoors(layout)) {
+    const w = layout.walls[wall]!, len = wallLength(w), at = pointOnWall(w, w.openings![index]!.at);
+    const into: Point = [((w.b[1] - w.a[1]) / len) * out, (-(w.b[0] - w.a[0]) / len) * out];
+    const room = layout.rooms.find((r) => pointInPolygon([at[0] + into[0] * 0.4, at[1] + into[1] * 0.4], r.polygon));
+    if (!room) continue;
+    const tag = placeDoorTag(S(at), into, room.polygon.map(S), { rects: [...cover, ...standing], circles: lampCircles }, phone ? [{ half: 32, high: 18, lines: 1 }, { half: 18, high: 27, lines: 2 }] : [{ half: 40, high: 22, lines: 1 }, { half: 24, high: 34, lines: 2 }]);
+    if (!tag) continue;
+    doorTags.set(`${wall}-${index}`, tag);
+    placedLabels.push({ l: tag.at[0] - tag.half, r: tag.at[0] + tag.half, t: tag.at[1] - tag.high / 2, b: tag.at[1] + tag.high / 2 });
+  }
   for (const r of layout.rooms) {
     const pts = r.polygon.map(S);
     const xs = pts.map((q) => q[0]);
@@ -1792,7 +1805,7 @@ export function PlanCanvas(p: Props) {
         {shown('walls') && <g data-layer="walls" pointerEvents={off('walls')}>{wallNodes}</g>}
         {shown('walls') && <g pointerEvents={off('walls')}>{dimHits}</g>}
         {shown('openings') && <g data-layer="openings" pointerEvents={off('openings')}>{openingNodes}</g>}
-        {shown('openings') && <FrontDoorMarks layout={layout} view={view} size={size} />}
+        {shown('openings') && <FrontDoorMarks layout={layout} view={view} tags={doorTags} phone={phone} />}
         {!low && shown('furniture') && <FurnitureShadows items={layout.furniture} view={view} uid={uid} sizeOf={furnitureSize} />}
         {shown('furniture') && <g className="pl-furniture" data-layer="furniture" pointerEvents={off('furniture')}>{furnitureNodes}</g>}
         {shown('rooms') && <g pointerEvents="none">{roomLabels}</g>}

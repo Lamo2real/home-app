@@ -69,7 +69,9 @@
 .pl-door-leaf { stroke: var(--plan-ink); stroke-width: 2; stroke-linecap: round; pointer-events: none; }
 .pl-door-swing { fill: none; stroke: rgba(29, 26, 23, 0.5); stroke-width: 1; stroke-dasharray: 3 3; pointer-events: none; }
 .pl-front-arrow { fill: none; stroke: var(--ink); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.pl-front-label { fill: var(--ink); font: 600 12px var(--font); paint-order: stroke; stroke: var(--plan-wall-halo); stroke-width: 3px; stroke-linejoin: round; }
+.pl-front-plate { fill: var(--ink); }
+.pl-front-label { fill: var(--plate); font: 600 12px var(--font); }
+@media (max-width: 767px) { .pl-front-label { font-size: 10.5px; } }
 .pl-opening[data-warn='true'] .pl-win, .pl-opening[data-warn='true'] .pl-door-leaf { stroke: var(--plan-bad); }
 
 .pl-furn { fill: transparent; stroke: none; stroke-width: 1.5; transition: stroke var(--t-press), fill var(--t-press); }
@@ -314,7 +316,7 @@
 .plan-panel { position: relative; min-height: 0; display: flex; flex-direction: column; background: var(--plate); background-image: var(--mat-plate); box-shadow: var(--sh-plate); z-index: 6; }
 .plan-panel-head { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 8px; min-height: calc(66px + var(--safe-t)); padding: calc(9px + var(--safe-t)) 8px 9px 20px; }
 .plan-panel .insp-close { width: var(--tap); height: var(--tap); margin: 0; }
-.plan-panel-grab, .plan-panel-chevron { display: none; }
+.plan-panel-grab, .plan-panel-more { display: none; }
 .plan-panel-title { min-width: 0; display: flex; align-items: baseline; gap: 10px; }
 .plan-panel-title h2 { font-size: var(--fs-l); font-weight: 650; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .plan-panel-title span { color: var(--ink-2); white-space: nowrap; }
@@ -484,8 +486,9 @@
   .plan-toolbar { right: calc(var(--plan-inset) + var(--safe-r)); flex-wrap: wrap; justify-content: space-between; overflow: visible; row-gap: 4px; }
   /* The same room between every two words, so none touch; from edge to edge in both rows. */
   .plan-tools { flex-wrap: wrap; flex-basis: 100%; justify-content: space-between; }
-  /* The tools fill row 1; Undo starts row 2, so no divider is left dangling at the end of a row. */
-  .plan-tools + .plan-sep { display: none; }
+  /* The tools fill row 1. Row 2: every key as wide as the next, so the gaps are even and none touches the edge. */
+  .plan-toolbar > .plan-sep { display: none; }
+  .plan-toolbar > .plan-tool { flex: 1 1 0; }
   /* The bar keeps its rows: on a phone, "Pick more" in the sheet turns picking many on instead. */
   .plan-tool-many { display: none; }
   .plan-tool { padding: 0 8px; }
@@ -503,14 +506,13 @@
   .plan-panel-head { position: relative; padding: 18px 8px 8px 18px; min-height: 74px; }
   /* The grab spans the top of the sheet, title included, left of the keys: three keys and their gaps, 156 px. */
   .plan-panel-grab { display: block; position: absolute; left: 0; right: 156px; top: 0; bottom: 0; height: 100%; border-radius: 22px 0 0 0; }
-  .plan-panel:not(:has(.plan-panel-tools)) .plan-panel-grab { right: 64px; }
+  .plan-panel:not(:has(.plan-panel-tools)) .plan-panel-grab { right: 118px; }
   .plan-panel-grab:focus-visible { outline-offset: -3px; }
   .plan-panel-handle { position: absolute; top: 8px; left: calc(50vw - 18px); display: block; width: 36px; height: 5px; border-radius: 3px; background: var(--rim); }
   .plan-panel-title { pointer-events: none; }
   .plan-head-action { display: grid; }
   .plan-panel .plan-actions { display: none; }
-  .plan-panel-chevron { display: grid; transition: transform var(--t-state) var(--ease-out); }
-  .plan-panel[data-open='true'] .plan-panel-chevron { transform: rotate(180deg); }
+  .plan-panel-more { display: inline-flex; min-width: 104px; margin-right: 6px; padding: 0 12px 0 16px; }
   .plan-panel[data-open='false'] .plan-panel-body { display: none; }
   .plan-panel-body { padding: 14px max(18px, var(--safe-r)) calc(20px + var(--safe-b)) max(18px, var(--safe-l)); }
   /* Picking a piece or a lamp: one row to flick through, so the sheet is low and the plan it goes on stays in sight. */
@@ -524,6 +526,20 @@
   .plan-cat-name { margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
   .plan-keys { display: none; }
 }
+
+/* The rooms under the plan, on a phone with the height for them. */
+.plan-rooms { display: none; }
+@media (max-width: 767px) and (min-height: 780px) {
+  .plan-panel[data-rooms] .plan-rooms { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; max-height: 224px; overflow-y: auto; padding: 2px 14px 14px; scrollbar-width: none; }
+  .plan-rooms::-webkit-scrollbar { display: none; }
+  .plan-room-key:last-child:nth-child(odd) { grid-column: 1 / -1; }
+  /* What the tool does next stands just under the home: never over its top wall, nor low where a finger draws. */
+  .plan-drawing { top: auto; bottom: calc(var(--plan-sheet-collapsed) + var(--plan-inset) + 146px); }
+}
+.plan-room-key { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: var(--tap); min-width: 0; padding: 0 14px; border-radius: 11px; background: var(--mat-plate); box-shadow: var(--edge), var(--h1); color: var(--ink); font-weight: 600; text-align: left; }
+.plan-room-key > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.plan-room-key > .num { flex: none; color: var(--ink-2); font-weight: 500; font-size: var(--fs-s); }
+.plan-room-key:active { transform: translateY(1px); }
 
 /* ---------- which way is north ---------- */
 .plan-compass {

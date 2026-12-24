@@ -13,6 +13,8 @@ export const MAX_POINTS = 16;
 export const MAX_STREET_LAMPS = 12;
 /** Windows that light the rooms you see while you walk. */
 export const MAX_WINDOWS = 8;
+/** Doorways that let one space's light into the next. */
+export const MAX_DOORS = 14;
 
 const vec = () => ({ value: new Float32Array(4) });
 const vecs = (n: number) => ({ value: new Float32Array(4 * n) });
@@ -43,6 +45,8 @@ export const lt = {
   ltHome: vec(),
   /** Standing in a room: x: how much of the sun's own light its patches show; y: daylight behind the curtains, 0 .. 1. */
   ltInside: vec(),
+  /** What is left of the sun in the home: all of it by day; at night a little of the moon, in its own colour whatever the eye is used to. */
+  ltMoonIn: vec(),
   /** While you walk: the light of a square metre of window, rgb, and how many there are; each one's middle and size, m²; the way it looks into the room (x, z) and its space, counted from 1. */
   ltDay: vec(),
   ltWindow: vecs(MAX_WINDOWS),
@@ -55,6 +59,8 @@ export const lt = {
   ltRoomFrom: vecs(MAX_ROOMS),
   /** Per lamp, in three's own order: x: the space it lights, counted from 1 (0: everywhere). */
   ltLampRoom: vecs(MAX_POINTS),
+  /** Each doorway between two spaces: its middle on the plan (x, z), the way it runs (radians), and half its width in whole cm + a tenth of its height in metres. */
+  ltDoor: vecs(MAX_DOORS),
   /** What the picture of the spaces covers: min x, min z, and one over its width and depth. */
   ltMapBox: vec(),
   /** Street lamps: where, and how strong; their colour, w: any lit. */

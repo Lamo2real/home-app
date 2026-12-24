@@ -11,16 +11,18 @@ import type { HomeLayout, TimeOfDay } from '../../../../shared/contract';
 import type { GroundPhoto } from '../../lib/aerial';
 import type { BuildingView } from '../building';
 import { M } from '../build';
+import { capTint } from '../materials/palette';
 import type { LayoutView } from '../layout-view';
 import type { StreetSky } from '../street';
 import type { ResolvedSky } from '../sun';
+import { SHADOW_CELL } from '../lod';
 import { HomeCaster } from './caster';
 import { FloorContact } from './contact';
 import { smoothstep } from './ease';
 import { clearGlass, glassThings, reflect, reflectYou, type Thing } from './glass';
-import { adaptTo, balance, EXPOSURE, lampLight, liveMood, lum, whiteOf, moodStep, MOODS, PRESET_SUN, type Mood, type Rgb } from './moods';
+import { adaptTo, balance, EXPOSURE, lampLight, liveMood, lum, whiteOf, mix3, moodStep, MOODS, PRESET_SUN, SUN_LEAST, type Mood, type Rgb } from './moods';
 import { drawPlain, noCard } from './no-card';
-import { Pace, PACE, softRatio, type PaceLevel } from './pace';
+import { Pace, PACE, smallScreen, softRatio, type PaceLevel } from './pace';
 import { LEAN, lightRooms, NO_ROOMS, roomShapes, sunInto, sunShare, windowKey, windowLight, type Rooms, type RoomsLight } from './rooms';
 import { installLight, installPlain } from './shaders';
 import { joinEngine, lt, MAX_ROOMS, MAX_WINDOWS, put, sky as state, skyChanged } from './shared';
@@ -62,7 +64,9 @@ export type LightHost = {
   /** The room this walk began in; null when nobody walks. */
   walkedInto?(): string | null;
   /** What has faded away for the camera behind you (engine/walk-open.ts). */
-  gone?(): Iterable<THREE.Mesh>;
+  gone?(): Iterable<THREE.Mesh | string>;
+  /** What ends at a height, m, where the home is cut open (engine/home-cut.ts). */
+  low?(): Iterable<readonly [THREE.Mesh, number]>;
   /** Just before each of the still view's pictures is drawn (engine/mirrors.ts). */
   beforeStill?(i: number): void;
 };
@@ -81,9 +85,13 @@ const EYE = 9;
  * The least light a room is seen with, in the picture: at night as moonlight leaves it, by day as the light that finds its
  * way through the home into a hall with no window. And the colour of that light at night.
  */
-const LEAST = { night: 0.28, day: 1.4 } as const;
+const LEAST = { night: 0.6, day: 1.4 } as const;
+/** Seen from above, with lit rooms beside them, less of it, and as good as grey (white tiles would turn it bright blue): a dark room is as much in the night as the street is, and what comes in by an open door shows. */
+const LEAST_ABOVE = 0.26, MOON_IN = 0.45, ABOVE: Readonly<Rgb> = [1, 1.03, 1.01], MOON_ABOVE: Readonly<Rgb> = [1.12, 1.1, 0.6];
 /** By day, standing in a room with windows, so much of the light that comes round stays: the windows themselves are the light, strong near them and less across the room. White tiles pass it on from wall to wall: a bathroom is not grey. */
 const ROUND_DAY = 0.5, ROUND_TILED = 1.9;
+/** In the evening each lamp is a pool of light, and the wall between two of them darker: so much of what comes round stays; more in a room that only gets light through its door. */
+const ROUND_NIGHT = 0.18, ROUND_DIM = 0.3;
 /** A room with a window needs less of that by day: the window lights it. White tiles need more. */
 const WINDOWED = 0.12, WHITE_TILES = 1.35;
 /** How bright the sun's patch on a floor may be in the picture, as its light times the exposure. */
@@ -93,6 +101,10 @@ const MOONLIT: Readonly<Rgb> = [0.9, 1, 1.13];
 const DAY_WHITE = 0.7, DAY_WIDE = 0.2;
 /** With a high sun behind you the houses across stand in it, four times as bright as in the shade: the view is held back by so much. */
 const SUN_ACROSS = 0.42;
+/** With the sun over the houses across you look at their shady side: the eye opens for it, so the yard is a good stop brighter than the room (shaders.ts ltAgainst holds the sunny roofs). */
+const SHADE_ACROSS = 1.55;
+/** Out of a room by day the air over the yard shows a little: haze per metre, on top of the mood's own. */
+const YARD_AIR = 0.0009;
 /** White tiles all round are seen as white: wider still. */
 const TILED_WIDE = 1.2;
 /** The outside at night from a lit room: bluer. */
@@ -107,9 +119,6 @@ const LID_M = 0.03;
 const LID = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
 LID.shadowSide = THREE.DoubleSide;
 
-/** A cut wall's top: what is inside a wall, in the light of the room. */
-const CUT_WALL = new THREE.Color('#8b857b');
-let capColour: THREE.Color | null = null;
 
 /** 0 at night .. 1 by day. */
 const daylight = (m: Mood) => smoothstep(0.1, 0.55, m.skyE);
@@ -156,8 +165,6 @@ export class HomeLight {
   private readonly leave: () => void;
   private readonly open = new THREE.Color();
   private readonly flat = new THREE.Color();
-  /** The tops of the walls in the old look. */
-  private readonly cap: THREE.Color;
 
   constructor(private readonly h: LightHost, layout: HomeLayout) {
     const gl = this.gl();
@@ -165,7 +172,6 @@ export class HomeLight {
     drawPlain(this.software);
     if (this.software) installPlain();
     else { installLight(); clearGlass(M.glass); M.curtain.defines = { ...M.curtain.defines, LT_SHEER: '' }; }
-    this.cap = capColour ??= M.wallCap.color.clone();
     const { renderer, scene } = h;
     this.pace = new Pace((l) => { this.level = l; this.stepped(); }, this.software ? PACE.length - 1 : 0);
     this.level = PACE[this.pace.level]!;
@@ -173,12 +179,12 @@ export class HomeLight {
     this.sky = new SkyView(renderer, scene, !h.high, () => { this.lightSky(); h.requestRender(); });
     scene.add(this.sky.dome);
     this.surfaces = new Surfaces(scene, () => { this.lightSky(); h.requestRender(); });
-    this.caster = new HomeCaster(h.world);
+    this.caster = new HomeCaster(h.world, () => h.sun.intensity > 0, h.high && !smallScreen() ? SHADOW_CELL.big : SHADOW_CELL.small);
     this.contact = gl && !this.software ? new FloorContact(renderer) : null;
     this.still = gl && !this.software ? new StillView({
       renderer, scene, camera: h.camera, sun: h.sun, sky: this.sky,
       mood: () => this.mood, toSun: () => this.toSun, place: () => this.place(), boxes: () => this.boxes(), fixtures: () => h.model.fixtures.values(),
-      windows: () => this.seenWindows(), lid: () => h.model.roof,
+      windows: () => this.seenWindows(), tiled: () => !!this.here()?.tiled, lid: () => h.model.roof,
       things: () => [this.caster.things, h.figure], restWalls: (on) => { this.caster.wallsRest = on; }, reducedMotion: h.reducedMotion, warmer: this.warmer, before: h.beforeStill,
     }, this.stillCount(), () => { this.pace.worst(); h.requestRender(); }) : null;
     // (Lamps said before there was an engine come at once, before it can draw.)
@@ -275,7 +281,8 @@ export class HomeLight {
     if (!this.software) {
       hemi.intensity = 0;
       sun.color.setRGB(...m.sun);
-      sun.intensity = m.sunE;
+      // Below this the finished picture counts no sun either (light/still.ts): none at all, so its shadow need not be drawn.
+      sun.intensity = m.sunE > SUN_LEAST ? m.sunE : 0;
     }
     // It counts as a light with a shadow even when it is down: day and night share one set of shaders.
     sun.castShadow = true;
@@ -430,7 +437,6 @@ export class HomeLight {
     this.sky.dome.visible = !on && !plain;
     this.surfaces.far.visible = !on;
     ground.visible = on;
-    M.wallCap.color.copy(on ? this.cap : CUT_WALL);
     if (on) for (const k of ['ltMode', 'ltShade', 'ltHaze', 'ltOut', 'ltWb', 'ltSkyIn', 'ltHome', 'ltInside', 'ltDay', 'ltStreetTint', 'ltFill'] as const) put(k, 0, 0, 0, 0);
     else put('ltShade', 0, 1, 0);
   }
@@ -442,8 +448,7 @@ export class HomeLight {
    * the ceiling.
    */
   private fitWalls(old: boolean) {
-    const { walls, wallShadows, roof } = this.h.model;
-    walls?.traverse((o) => { if ((o as THREE.Mesh).material === M.wallCap) o.receiveShadow = old; });
+    const { wallShadows, roof } = this.h.model;
     for (const wall of wallShadows?.children ?? []) for (const piece of wall.children) piece.scale.z = old ? 1 : THIN;
     for (const lid of (roof?.children ?? []) as THREE.Mesh[]) {
       const y = (lid.userData.y ??= lid.position.y) as number, g = lid.geometry;
@@ -493,7 +498,7 @@ export class HomeLight {
     put('ltSkyIn', ...inHome, this.surfaces.far.position.y);
     // Walls outside get more of the sky from the sun's side of it, by day.
     const day = daylight(m), side = m.sunE > 0.05 ? day / (Math.hypot(this.toSun.x, this.toSun.z) || 1) : 0;
-    put('ltHaze', m.haze, this.toSun.x * side, this.toSun.z * side, day);
+    put('ltHaze', m.haze + YARD_AIR * day * k, this.toSun.x * side, this.toSun.z * side, day);
     this.flat.copy(this.sky.flatSun).multiplyScalar(model.roof?.visible ? 0 : 0.55);
     this.open.copy(this.sky.flatSky).multiply(new THREE.Color(...inHome)).add(this.flat).multiplyScalar(1 - k);
     if (!this.light || k !== target || !cut) {
@@ -501,7 +506,7 @@ export class HomeLight {
       this.light = lightRooms(this.rooms, model.fixtures.values(), this.points, this.sky.wallSky, this.open, k > 0.5 && m.sunE > 0.05 ? { to: this.toSun, light: state.sun } : undefined);
       this.glassFor = -2;
     }
-    const made = this.caster.make([...model.fixtures.values()].map((v) => v.group), [model.roof, this.h.shutIn()]), left = this.caster.leaveOut(this.h.gone?.() ?? []);
+    const made = this.caster.make([...model.fixtures.values()].map((v) => v.group), [model.roof, this.h.shutIn()]), left = this.caster.leaveOut(this.h.gone?.() ?? [], this.h.low?.());
     if (left) renderer.shadowMap.needsUpdate = true;
     if (made || left) this.contact?.draw(this.caster.things, this.rooms.home.map.box);
     // The light in the room you stand in, or in the whole open home: what comes round has its colour already.
@@ -515,7 +520,7 @@ export class HomeLight {
     const open = round ? Math.pow(Math.min(3, Math.max(1 + (at?.tiled ? TILED_WIDE : DAY_WIDE) * day, Math.pow((0.2 + 0.15 * day) / Math.max(1e-6, lum(round) * this.exposure(m, k)), 0.6))), k) : 1;
     const eye = wb.map((v, i) => v + (want[i]! - v) * ease) as Rgb;
     this.wide += (open - this.wide) * ease;
-    const hold = at ? 1 + (SUN_ACROSS - 1) * smoothstep(2, 6, m.sunE) * (1 - smoothstep(0, 0.4, sunShare(at, this.toSun))) : 1;
+    const into = at ? smoothstep(0, 0.4, sunShare(at, this.toSun)) : 0, hold = at ? 1 + (SUN_ACROSS + (SHADE_ACROSS - SUN_ACROSS) * into - 1) * smoothstep(2, 6, m.sunE) : 1;
     this.held += (hold - this.held) * ease;
     // Settled only once the sky's light was worked out with this same white balance: else one more frame.
     const still = k === target && Math.max(...eye.map((v, i) => Math.abs(v - want[i]!))) < 0.004 && Math.max(...eye.map((v, i) => Math.abs(v / wb[i]! - 1))) < 0.01 && Math.abs(this.wide / open - 1) < 0.01 && Math.abs(this.held / hold - 1) < 0.01;
@@ -528,6 +533,7 @@ export class HomeLight {
     const e = this.exposure(m, k) * this.wide;
     renderer.toneMappingExposure = e * EXPOSURE;
     put('ltWb', ...this.eye);
+    capTint.value.set(...([1.12, 1, 0.85].map((v, i) => (v * this.eye![1]) / Math.max(0.01, this.eye![i]!)) as Rgb));
     put('ltInside', Math.min(1, PATCH_MOST / Math.max(1e-3, m.sunE * e)), day * k, ((1.5 + day) * (1 - k)) / e);
     // The windows you see light their rooms: the same light as in the still view, without its shadows.
     const seenNow = k > 0 && at ? this.seenWindows().slice(0, MAX_WINDOWS) : [], glass = (k * windowKey(day)) / Math.PI, pane = windowLight([r, g, blue], this.eye, day);
@@ -536,28 +542,39 @@ export class HomeLight {
       put('ltWindowTo', w.normal.x, w.normal.z, rooms.findIndex((q) => q.windows.includes(w)) + 1, w.w, i);
     });
     put('ltDay', pane[0] * glass, pane[1] * glass, pane[2] * glass, seenNow.length);
-    this.lift((LEAST.night * Math.pow(LEAST.day / LEAST.night, day)) / e, day);
+    const least = LEAST_ABOVE * Math.pow(LEAST.night / LEAST_ABOVE, k);
+    this.lift((least * Math.pow(LEAST.day / least, day)) / e, day);
+    const moon = Math.pow(MOON_IN, 1 - day);
+    put('ltMoonIn', ...(this.eye.map((v, i) => moon * Math.pow(Math.max(0.05, v), day - 1) * Math.pow(MOON_ABOVE[i]!, (1 - day) * (1 - k))) as Rgb), 1);
     const seen = (m.out.exposure * Math.pow(m.walk.view * this.held, k)) / e;
     // Used to the lamps' warm light, the eye sees a night outside as blue.
     const out = [0, 1, 2].map((i) => (seen * m.out.wb[i]! * Math.pow(NIGHT_OUT[i]!, k * (1 - day))) / this.eye![i]!) as Rgb;
     put('ltOut', ...out, 1);
     state.outside.setRGB(...out);
     this.sky.dome.material.uniforms.uHeight!.value = Math.max(1.5, camera.position.y - this.surfaces.far.position.y);
-    if (k > 0.5) { this.sky.lookAt(); this.own(e * EXPOSURE); }
+    if (k > 0.5) { this.sky.lookAt(); this.own(e * EXPOSURE); } else M.screen.emissiveIntensity = 0;
     // A cut is one picture: what follows from the eye's new white balance is worked out at once, not in a second frame.
     return !still && (!cut || again || this.frame(now, exposure, true));
   }
 
   /** No room is darker than `least`; one with light of its own hardly gets any more. */
   private lift(least: number, day: number) {
+    const evening = this.shut * (1 - day), cool = MOONLIT.map((v, q) => v + (ABOVE[q]! - v) * (1 - this.shut)) as Rgb;
     const a = lt.ltRoomAmb.value, from = lt.ltRoomFrom.value;
-    this.light!.round.slice(0, MAX_ROOMS).forEach((c, i) => {
-      const r = this.rooms?.list[i], base = least * (r?.tiled ? WHITE_TILES : r?.windows.length ? 1 + (WINDOWED - 1) * day : 1);
+    this.light!.round.slice(0, MAX_ROOMS).forEach((round, i) => {
+      // Seen from above, what only the night sky lights is as grey as the night outside: the eye, used to warm lamps, would make it a bright blue.
+      const only = (1 - day) * (1 - this.shut) * smoothstep(0, 0.25, 1 - round[0] / Math.max(1e-6, round[2])), night = cool.map((v, q) => v / Math.max(0.05, this.eye![q]!)) as Rgb;
+      const c = mix3(round, night.map((v) => (v * lum(round)) / lum(night)) as Rgb, only);
+      const r = this.rooms?.list[i], floor = least * (r?.tiled ? WHITE_TILES : r?.windows.length ? 1 + (WINDOWED - 1) * day : 1);
       const own = r?.windows.length ? 1 + ((r.tiled ? ROUND_TILED : ROUND_DAY) - 1) * day * this.shut : 1, warm = [1 - 0.05 * day, 1, 1 + 0.09 * day];
-      const l = own * lum(c), more = Math.hypot(l, base) - l;
+      // With its lamps on a room needs none of the moon: that would be one flat grey over their pools.
+      const lamps = smoothstep(1, 3, (own * lum(c)) / Math.max(1e-6, floor)), base = floor * (1 - 0.75 * evening * lamps), far = own * (1 + (ROUND_DIM + (ROUND_NIGHT - ROUND_DIM) * lamps - 1) * evening);
+      const l = far * lum(c), more = Math.hypot(l, base) - l;
       // What is added comes from everywhere: only the room's own light has a side.
       if (from[i * 4 + 3]! > 0) from[i * 4 + 3] = (LEAN * l) / Math.max(1e-6, l + more);
-      for (let q = 0; q < 3; q++) a[i * 4 + q] = own * c[q]! * warm[q]! + (more * (MOONLIT[q]! + (1 - MOONLIT[q]!) * day)) / Math.max(0.05, this.eye![q]!);
+      // Where a lamp is on, it has that lamp's colour and not the moon's.
+      const lit = (1 - day) * Math.min(1, (1.5 * l) / Math.max(1e-6, base)), hue = 1 / Math.max(1e-6, lum(c));
+      for (let q = 0; q < 3; q++) a[i * 4 + q] = far * c[q]! * warm[q]! + more * (((1 - lit) * (cool[q]! + (1 - cool[q]!) * day)) / Math.max(0.05, this.eye![q]!) + lit * c[q]! * hue);
     });
   }
 
@@ -573,11 +590,14 @@ export class HomeLight {
   /** The figure keeps 5 % of its own colour in any light, as the picture shows it: never a black shape in a dark room. */
   private own(exposure: number) {
     const e = 0.05 / Math.max(0.05, exposure), wb = this.eye!;
+    // Nor is a screen that is off ever a hole in the picture: some of the room always lies in it.
+    M.screen.emissive.setRGB(1 / Math.max(0.05, wb[0]), 1.02 / Math.max(0.05, wb[1]), 1.1 / Math.max(0.05, wb[2]));
+    M.screen.emissiveIntensity = 0.32 * e;
     this.h.figure.traverse((o) => {
       const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
       if (!m?.isMeshStandardMaterial) return;
       m.emissive.setRGB(m.color.r / Math.max(0.05, wb[0]), m.color.g / Math.max(0.05, wb[1]), m.color.b / Math.max(0.05, wb[2]));
-      m.emissiveIntensity = e;
+      m.emissiveIntensity = e * ((m.userData.own as number | undefined) ?? 1); // dark hair needs more to be seen at all
     });
   }
 

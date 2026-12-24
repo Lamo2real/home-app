@@ -32,7 +32,7 @@ test('make, switch to, change, duplicate and delete light modes', async ({ page 
   await ideas.getByRole('button', { name: 'Add Cinema' }).click();
   const cinema = mine.getByRole('button', { name: /^Cinema/ });
   await expect(cinema).toBeVisible();
-  await expect(cinema).toContainText('Whole home · 10% · 2200 K, some lamps different'); // the lamp by the TV is off
+  await expect(cinema).toContainText('Whole home · 10 % · warm white, some lamps different'); // the lamp by the TV is off
   await expect(ideas.getByRole('button', { name: 'Add Cinema' })).toHaveCount(0);
   await expect.poll(async () => (await sounds(page)).length).toBeGreaterThan(before);
 

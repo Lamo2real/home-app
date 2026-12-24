@@ -355,7 +355,7 @@ describe('what the dot and a tap reach', () => {
     expect(walls[0]!.at[0]).toBeCloseTo(-5.1, 1);
     expect(walls[0]!.at[1]).toBeCloseTo(-0.6, 1);
     // Just inside the bathroom, looking in: the camera is still out in the hall, and sees the hall side of the wall you came through.
-    const hallSide: [number, number, number] = [3.32, 1.2, 0.74];
+    const hallSide: [number, number, number] = [2.3, 1.2, 0.74];
     h.placeForTests([2.8, 0.95], SOUTH, 0);
     settle();
     expect(camera().position.z).toBeLessThan(0.7);
@@ -790,7 +790,7 @@ describe('walls that open for the camera behind you', () => {
     expect(f.open.walls.length).toBeGreaterThan(0);
     expect(f.shown).toBe(1);
     expect(raf).toHaveLength(0);
-    h.placeForTests([-2.9, -1.0], SOUTH, THIRD.pitch);
+    h.placeForTests([-2.9, -0.6], SOUTH, THIRD.pitch);
     settle();
     expect(h.walkFigure!.open.walls).toEqual([]);
   });

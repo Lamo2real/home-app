@@ -23,7 +23,7 @@ describe('the small map', () => {
     expect(long(shut) - long(layout)).toBeGreaterThan(0.7 * 4);
   });
   it('a home not drawn yet is an empty map, not an error', () => {
-    expect(walkMapOf({ ...layout, rooms: [], walls: [], fixtures: [], furniture: [] })).toMatchObject({ box: [-0.5, -0.5, 1, 1], rooms: [], walls: '', lamps: [] });
+    expect(walkMapOf({ ...layout, rooms: [], walls: [], fixtures: [], furniture: [] })).toMatchObject({ box: [-0.5, -0.5, 1, 1], tight: [-0.5, -0.5, 1, 1], rooms: [], walls: '', lamps: [] });
   });
   it('is there on a computer and waits to be asked for on a phone; then as you left it', () => {
     expect([readWalkMap(false), readWalkMap(true)]).toEqual([true, false]);

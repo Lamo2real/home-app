@@ -43,7 +43,7 @@ void main() {
 const FRAGMENT = /* glsl */ `
 #include <cube_uv_reflection_fragment>
 uniform sampler2D tLight; uniform sampler2D tSky; uniform sampler2D tSharp; uniform float uSharp; uniform float uYaw; uniform vec3 uGain; uniform float uSat; uniform float uClamp; uniform float uMoon;
-uniform float uHeight; uniform vec3 uGround; uniform vec3 uCity; uniform vec4 ltHaze; uniform vec4 ltOut; uniform float uSeen;
+uniform float uHeight; uniform vec3 uGround; uniform vec3 uCity; uniform vec4 ltHaze; uniform vec4 ltOut; uniform vec4 ltHome; uniform float uSeen;
 varying vec3 vDir;
 vec2 at(vec3 d) { return vec2(atan(d.z, d.x) * 0.15915494309 + 0.5, asin(clamp(d.y, -1.0, 1.0)) * 0.31830988618 + 0.5); }
 vec3 skyAt(vec3 d) {
@@ -77,6 +77,8 @@ void main() {
     #endif
     col = mix(col, uGround, t);
   }
+  // Seen from a room by day the sky keeps its blue and the edges of its clouds: the picture is taken for the houses, and the sky is the brightest thing in it.
+  if (uSeen > 0.5) { float in_ = ltHome.w * ltHaze.w * step(0.0, d.y); col = max(vec3(0.0), mix(vec3(dot(col, vec3(0.2126, 0.7152, 0.0722))), col, 1.0 + 0.7 * in_)) * (1.0 - 0.45 * in_); }
   gl_FragColor = vec4(uSeen > 0.5 && ltOut.w > 0.5 ? col * ltOut.rgb : col, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -177,7 +179,7 @@ export class SkyView {
       uGround: { value: new THREE.Color() }, uCity: { value: new THREE.Color() },
     };
     const material = (o: Record<string, THREE.IUniform>, toneMapped: boolean) => new THREE.ShaderMaterial({
-      uniforms: { ...own, ltHaze: lt.ltHaze, ltOut: lt.ltOut, ltWb: lt.ltWb, ...o }, vertexShader: VERTEX, fragmentShader: FRAGMENT,
+      uniforms: { ...own, ltHaze: lt.ltHaze, ltOut: lt.ltOut, ltHome: lt.ltHome, ltWb: lt.ltWb, ...o }, vertexShader: VERTEX, fragmentShader: FRAGMENT,
       side: THREE.BackSide, depthWrite: false, depthTest: false, toneMapped,
     });
     this.dome = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 3), material({ uClamp: { value: 12 }, uHeight: { value: 60 }, uSeen: { value: 1 }, tLight: { value: null } }, true));

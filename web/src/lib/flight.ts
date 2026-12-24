@@ -83,15 +83,37 @@ export function flightPose(a: Pose, via: Pose | null, b: Pose, e: number): Pose 
   const phi = a.phi + (b.phi - a.phi) * e;
   const phiM = a.phi + (b.phi - a.phi) * VIA_AT;
   const lo = Math.min(a.radius, b.radius), hi = Math.max(a.radius, b.radius);
-  const mid: { target: Pose['target']; radius: number } = via
-    ? { target: via.target, radius: Math.min(hi, Math.max(lo, (poseHeight(via) - via.target[1]) / Math.max(0.05, Math.cos(phiM)))) }
-    : { target: [0, 1, 2].map((i) => (a.target[i]! + b.target[i]!) / 2) as Pose['target'], radius: Math.sqrt(a.radius * b.radius) };
+  if (!via) {
+    e = Math.min(1, Math.max(0, e));
+    // Straight for the home (or away from it): it is what you look at all the way. The look is on it well before halfway and the
+    // zoom runs a little ahead, while the camera stays at the building view's slant for longer, so walls stand upright.
+    const inward = a.radius >= b.radius, k = inward ? e : 1 - e, lead = (v: number) => (inward ? v : 1 - v);
+    const look = lead(1 - (1 - k) ** 3), near_ = lead(1 - (1 - k) ** 1.9), tilt = lead(k ** 1.4);
+    return {
+      target: [0, 1, 2].map((i) => a.target[i]! + (b.target[i]! - a.target[i]!) * look) as Pose['target'],
+      radius: Math.exp(Math.log(a.radius) + (Math.log(b.radius) - Math.log(a.radius)) * near_),
+      phi: a.phi + (b.phi - a.phi) * tilt,
+      theta: a.theta + (bt - a.theta) * e,
+    };
+  }
+  const mid: { target: Pose['target']; radius: number } = { target: via.target, radius: Math.min(hi, Math.max(lo, (poseHeight(via) - via.target[1]) / Math.max(0.05, Math.cos(phiM)))) };
   return {
     target: [0, 1, 2].map((i) => through(a.target[i]!, mid.target[i]!, b.target[i]!, e)) as Pose['target'],
     radius: Math.exp(through(Math.log(a.radius), Math.log(mid.radius), Math.log(b.radius), e)),
     phi,
     theta: a.theta + (bt - a.theta) * e,
   };
+}
+
+/** How many times as far off the camera is in the middle of a flight, its lens as much longer. */
+export const LENS = 1.7;
+/**
+ * How many times as far off the camera stands at `e` (0..1, eased) of a flight, 1 at both ends: looking down from near by,
+ * the open home's walls lean outward; from further off, seen as large, they stand. `inward`: from the building to the home.
+ */
+export function flightLens(e: number, inward: boolean): number {
+  const x = Math.min(1, Math.max(0, inward ? e : 1 - e)), s = (a: number, b: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  return LENS ** (s(0, 0.4) * (1 - s(0.72, 1)));
 }
 
 /**

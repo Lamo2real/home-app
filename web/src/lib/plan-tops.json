@@ -1,7 +1,7 @@
 [
   {"key":"sofa","kind":"sofa","w":2.3,"d":0.95,"file":"sofa.b19b6fe1.webp"},
   {"key":"sofa-2","kind":"sofa","w":1.6,"d":0.95,"file":"sofa-2.91dfe15b.webp"},
-  {"key":"armchair","kind":"armchair","w":0.85,"d":0.85,"file":"armchair.6f34f872.webp"},
+  {"key":"armchair","kind":"armchair","w":0.85,"d":0.85,"file":"armchair.eeff2e3c.webp"},
   {"key":"coffee_table","kind":"coffee_table","w":1.1,"d":0.6,"file":"coffee_table.2f76bb4f.webp"},
   {"key":"coffee_table-2","kind":"coffee_table","w":0.8,"d":0.8,"file":"coffee_table-2.b7f85fe5.webp"},
   {"key":"tv_console","kind":"tv_console","w":2,"d":0.42,"file":"tv_console.eb2a1f84.webp"},
@@ -35,7 +35,7 @@
   {"key":"desk","kind":"desk","w":1.5,"d":0.7,"file":"desk.9389877e.webp"},
   {"key":"desk-2","kind":"desk","w":1.05,"d":0.7,"file":"desk-2.93ad381f.webp"},
   {"key":"desk-3","kind":"desk","w":2.1,"d":0.7,"file":"desk-3.972de80b.webp"},
-  {"key":"bathtub","kind":"bathtub","w":1.7,"d":0.75,"file":"bathtub.7f5fb5f8.webp"},
+  {"key":"bathtub","kind":"bathtub","w":1.7,"d":0.75,"file":"bathtub.a27f96d3.webp"},
   {"key":"sink","kind":"sink","w":0.6,"d":0.45,"file":"sink.55c3f543.webp"},
   {"key":"toilet","kind":"toilet","w":0.4,"d":0.65,"file":"toilet.61907ea3.webp"},
   {"key":"mirror","kind":"mirror","w":0.6,"d":0.03,"file":"mirror.721a57db.webp"},

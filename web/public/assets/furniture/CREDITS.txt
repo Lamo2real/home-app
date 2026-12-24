@@ -21,4 +21,4 @@ Made for Lumen by code, in cloth from Poly Haven (rough_linen, poly_wool_herring
 sofa, sofa_small, bed
 
 Made for Lumen by code:
-fridge, bathtub, sink, toilet, washing_machine
+fridge, sink, toilet, washing_machine

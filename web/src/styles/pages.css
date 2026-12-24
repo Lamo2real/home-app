@@ -52,6 +52,7 @@
 @media (min-width: 1180px) {
   .room-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .room-panel { gap: 16px; padding: 14px 14px 12px; border-radius: 20px; }
+  /* One height for every photograph, so names, switches and sliders side by side stand on one line. */
   .room-print .photo { aspect-ratio: 16 / 10; }
 }
 
@@ -107,6 +108,8 @@
 .scene-card:disabled { opacity: 0.6; }
 /* "Showing now", on a tab of blue enamel. */
 .scene-now { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 7px; background: var(--mat-enamel); color: var(--on-enamel); font-weight: 600; }
+/* On in some rooms only: the same tab, not filled in. */
+.scene-partly { display: inline-block; padding: 2px 9px; border-radius: 7px; box-shadow: inset 0 0 0 1.5px var(--enamel); color: var(--ink); font-weight: 600; }
 /* Changing a mode of your own: a key on the corner of its photograph. */
 .scene-grid .card-actions { position: absolute; top: 14px; right: 14px; width: var(--tap); padding: 0; background: var(--mat-plate); color: var(--ink); box-shadow: var(--edge), var(--h2); }
 @media (min-width: 768px) { .scene-grid .card-actions { top: 20px; right: 20px; } }

@@ -31,6 +31,8 @@ export type Around = {
   window?: boolean;
   /** A TV in front of a window cannot hang: it stands on a foot this far under its middle, m. */
   foot?: number;
+  /** The room before a TV, from its middle, m: how far to its left and right, and how deep. Only from there is the room seen in its glass. */
+  before?: [x0: number, x1: number, deep: number];
 };
 
 const DEG = Math.PI / 180;
@@ -138,6 +140,10 @@ export function aroundOf(f: Furniture, layout: Pick<HomeLayout, 'furniture' | 'f
     }).map((o) => (o.position[1] || 0) + furnitureSize(o)[1]);
     const down = f.position[1] - Math.max(0, ...under.filter((y) => y < f.position[1]));
     if (down > furnitureSize(f)[1] / 2 + 0.02) out.foot = round(down);
+  }
+  if (f.kind === 'tv') {
+    const room = layout.rooms.find((r) => r.id === f.roomId), at = room?.polygon.map((p) => local(f, p));
+    if (at && at.length > 2) out.before = [round(Math.min(...at.map((p) => p[0]))), round(Math.max(...at.map((p) => p[0]))), round(Math.max(...at.map((p) => p[1])))];
   }
   if (TOPS.has(f.kind)) {
     const lamps = layout.fixtures.flatMap((l): [number, number][] => {

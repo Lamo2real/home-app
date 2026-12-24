@@ -5,6 +5,7 @@
  */
 import * as THREE from 'three';
 import type { LayoutRoom } from '../../../../shared/contract';
+import { BACKLIGHT, BACKLIGHT_PARS, backlight } from '../light/backlight';
 import { plain, shine, skin, tilesStand, together, whole } from './library';
 
 const std = (color: string, roughness = 0.8, extra: THREE.MeshStandardMaterialParameters = {}) =>
@@ -13,8 +14,6 @@ const std = (color: string, roughness = 0.8, extra: THREE.MeshStandardMaterialPa
 const PAINT = plain(together(), '#ffffff', 0.42), GLOSS = shine(together());
 /** A rug's own colour. */
 export const RUG = '#8a7867';
-/** The dark top edge of a wall, seen when the home is looked at from above. */
-export const CAP = '#3a322c';
 /** A material a little duller than its picture says: a lamp shows in it as a soft light, never as a glint. */
 const duller = <T extends THREE.MeshStandardMaterial>(m: T, by: number): T => { m.roughness *= by; return m; };
 
@@ -26,7 +25,6 @@ export const M = {
    *  draws every other plain thing of a piece with it (`plain`), or with `gloss` when one of them shines. */
   trim: PAINT,
   gloss: GLOSS,
-  wallCap: std(CAP, 0.9),
   slab: std('#2a2420', 0.95),
   // Floors.
   herringbone: skin(std('#9a7b5e', 0.62), 'oak_herringbone', { relief: 0.8 }),
@@ -34,7 +32,7 @@ export const M = {
   tile: skin(std('#d6d0c6', 0.4), 'tile_floor', { stand: tilesStand('#c9c0b2', 4) }),
   /** Grey stone tiles of 20 cm on a bathroom's floor, white glazed ones of 15 cm up its walls and behind a worktop. */
   tileBath: skin(std('#9fa09c', 0.45), 'tile_floor', { tint: '#a9aaa5', metres: 1.2, stand: tilesStand('#c9c0b2', 4) }),
-  tileWall: duller(skin(std('#f0eeea', 0.3), 'tile_wall', { metres: 1.2, gain: 0.92, relief: 0.35, stand: tilesStand('#ecebe8', 8) }), 2),
+  tileWall: duller(skin(std('#f0eeea', 0.3), 'tile_wall', { metres: 1.2, gain: 0.92, relief: 0.35, stand: tilesStand('#ecebe8', 8) }), 1.6),
   carpet: skin(std('#b7a993', 1), 'rug_wool', { tint: '#b7a993' }),
   stone: skin(std('#a89d8f', 0.75), 'tile_floor', { tint: '#a39a8e', metres: 3.2, stand: tilesStand('#c9c0b2', 4) }),
   // Wood.
@@ -53,13 +51,15 @@ export const M = {
   chrome: plain(shine(std('#d5d8da', 0.2, { metalness: 1 }), 2), '#d5d8da', 0.2, 1, true),
   // Kitchen and bath.
   ceramic: plain(shine(std('#f4f2ee', 0.2)), '#f4f2ee', 0.2, 0, true),
+  /** A bath's enamel (its own shader, below): the window is a clear shape in it. Its white is on its corners. */
+  enamel: shine(std('#ffffff', 0.08)),
   counterTop: shine(skin(std('#e8e4dc', 0.3), 'marble', { metres: 1.5 })),
   cabinet: std('#cfc3b1', 0.55),
   appliance: plain(shine(std('#f2f1ee', 0.35)), '#f2f1ee', 0.35, 0, true),
   /** A hob, an oven's door, a kettle: black glass that only the made room shows in, softly. */
   blackGlass: plain(shine(std('#101114', 0.24)), '#101114', 0.24, 0, true),
   // Matte: a glossy screen caught each lamp as a hot spot (the owner wants no glints).
-  screen: std('#0c0c0e', 0.92),
+  screen: std('#1a1b1e', 0.9),
   leaf: plain(std('#4f6b3a', 0.85), '#4f6b3a', 0.85),
   leafDark: plain(std('#3c5530', 0.85), '#3c5530', 0.85),
   pot: plain(std('#a46e4f', 0.9), '#a46e4f', 0.9),
@@ -92,24 +92,44 @@ export const M = {
 
 /** The walls' paint: towards the rooms, and towards the street. */
 export const WALL_COLOR = { inside: '#ebe4da', outside: '#c2b8a9' };
+/** A cut wall's top (build.ts `capOf`): its plaster, its bricks and the mortar between them. On the corners these are 2 more, which says it is a cut. */
+export const CUT = { plaster: '#e2d8ca', brick: '#b58f78', mortar: '#cfc1af', sill: '#dccbb0', frame: '#f8f6f1', line: '#8f897f', pane: '#a9c3c8' };
 /** What a cut wall's top gives of itself at night (light/surfaces.ts): in step with the eye, 0 by day. */
 export const capNight = { value: 0 };
+/** What makes that a warm grey for the eye as it is now (light/home-light.ts). */
+export const capTint = { value: new THREE.Vector3(1, 1, 1) };
 /**
  * The walls' tops are a cut, not a surface in a room: drawn in the sky's even light alone, without the shadow of the wall's own
- * full height or the dark of the room beside it, which made one half of them a black slit. Known by their colour (`CAP`).
+ * full height or the dark of the room beside it, which made one half of them a black slit. Known by their colour (`CUT`).
  */
 M.wall.onBeforeCompile = (s) => {
   s.uniforms.capNight = capNight;
-  s.fragmentShader = s.fragmentShader.replace('void main() {', 'uniform float capNight;\nvoid main() {').replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+  s.uniforms.capTint = capTint;
+  Object.assign(s.uniforms, backlight);
+  s.fragmentShader = s.fragmentShader.replace('void main() {', `uniform float capNight;\nuniform vec3 capTint;\n${BACKLIGHT_PARS}void main() {`).replace('#include <color_fragment>', `#ifdef USE_COLOR
+if ( vColor.r > 1.5 ) diffuseColor.rgb = vColor - 2.0; else diffuseColor.rgb *= vColor;
+#endif`).replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+${BACKLIGHT}
 #if defined( LT_LIT ) && defined( USE_COLOR ) && defined( USE_ENVMAP )
-if ( vColor.r < 0.06 && ltWn.y > 0.7 ) {
+if ( vColor.r > 1.5 ) {
   reflectedLight.directDiffuse = reflectedLight.directSpecular = reflectedLight.indirectSpecular = vec3( 0.0 );
   vec3 capSky = getIBLIrradiance( geometryNormal );
-  reflectedLight.indirectDiffuse = vColor.rgb * ( vec3( dot( capSky, vec3( 0.3333 ) ) ) * RECIPROCAL_PI * 1.9 + capNight * mix( vec3( 1.0 ), ltOut.rgb, step( 0.5, ltOut.w ) ) );
+  // At night it is a quiet warm grey whatever light the eye is used to (capTint): in the lamps' white it would shine blue.
+  vec3 capOwn = mix( diffuseColor.rgb, dot( diffuseColor.rgb, vec3( 0.3, 0.59, 0.11 ) ) * capTint, step( 0.001, capNight ) );
+  reflectedLight.indirectDiffuse = capOwn * ( vec3( dot( capSky, vec3( 0.3333 ) ) ) * RECIPROCAL_PI * 0.9 + 0.26 * capNight * mix( 1.0, ltOut.g, step( 0.5, ltOut.w ) ) );
 }
 #endif`);
 };
 M.wall.customProgramCacheKey = () => 'room-walls';
+/**
+ * Enamel is glass on iron, thick and wet to look at: it gives back several times what a glazed tile does, and has that much less white of its own, and shows the floor's tiles
+ * and the walls' as they are (light/shaders.ts `LT_ENAMEL`).
+ */
+M.enamel.defines = { ...M.enamel.defines, LT_ENAMEL: '' };
+M.enamel.onBeforeCompile = (s) => {
+  s.fragmentShader = s.fragmentShader.replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n\tmaterial.specularColor = vec3( 0.2 );\n\tmaterial.diffuseColor *= 0.86;');
+};
+M.enamel.customProgramCacheKey = () => 'enamel';
 /** The woodwork's white, its shadow lines, the steel and the black of small parts. */
 export const TRIM = { white: '#f3f0ea', line: '#8f887d', steel: '#a7a9aa', black: '#1d1c1b', radiator: '#f5f4f0' };
 

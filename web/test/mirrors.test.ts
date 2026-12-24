@@ -1,7 +1,7 @@
 /** The real reflection in a mirror: engine/mirrors.ts (docs/MATERIALS.md "Mirrors"). */
 import * as THREE from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { glasses, mirrorMesh, SOME_ROOM } from '../src/engine/furniture/mirror';
+import { glasses, mirrorMesh, screenGlass, SOME_ROOM } from '../src/engine/furniture/mirror';
 import { behindGlass, covers, Mirrors } from '../src/engine/mirrors';
 
 const eye = (at: [number, number, number], to: [number, number, number]) => {
@@ -95,6 +95,29 @@ describe('when it is drawn', () => {
     vi.unstubAllGlobals();
     expect(seen).toEqual([[true, false, true, false]]);
     expect(bed.visible && next.visible).toBe(true);
+  });
+  it('draws a TV’s faint reflection for a quarter of the still view’s pictures, a mirror’s for each', () => {
+    const { m, scene, glass, renderer } = set();
+    for (let i = 0; i < 40; i++) m.before('light', [0, 1.5], i);
+    expect(renderer.render).toHaveBeenCalledTimes(40);
+    glass.geometry.dispose(); glass.removeFromParent();
+    const tv = screenGlass(1.4, 0.8, [-2, 2, 4]), at: number[] = [];
+    scene.add(tv);
+    renderer.render.mockClear();
+    for (let i = 0; i < 40; i++) {
+      const n = renderer.render.mock.calls.length;
+      m.before('light', [0, 1.5], i);
+      if (renderer.render.mock.calls.length > n) at.push(i);
+      expect(glasses.get(tv)!.uniforms.mrOn.value).toBe(1);
+    }
+    expect(at.length).toBeGreaterThan(8);
+    expect(at.length).toBeLessThan(13);
+    expect(new Set(at.map((i) => i % 4)).size).toBe(4); // every lamp has its turn
+    m.before('screen', [0, 1.5]); // you move: drawn at once
+    expect(renderer.render).toHaveBeenCalledTimes(at.length + 1);
+    expect(glasses.get(tv)!.uniforms.mrLight.value).toBe(0);
+    m.before('screen', [0, 5.5]); // from the next room it is only dark glass
+    expect(glasses.get(tv)!.uniforms.mrOn.value).toBe(0);
   });
   it('gives its pictures back when you leave the walk', () => {
     const { m, glass } = set();

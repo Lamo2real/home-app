@@ -57,8 +57,8 @@ const dormers = (edge: number, x: number[], top: number, round = true) => ({
 });
 const slopes = [{ in: 0.3, up: 0.06, material: 'roof' }, { in: 1.1, up: 2.5, material: 'roof' }, { in: 1.45, up: 0.55, material: 'roof' }];
 /** The front house's roof is lower and its dormers small: from the home's windows one sees over it to the sky. */
-const FRONT_SLOPES = [{ in: 0.3, up: 0.06, material: 'sheet' }, { in: 0.8, up: 1.5, material: 'sheet' }, { in: 1.75, up: 0.18, material: 'sheet' }];
-const small = (edge: number, x: number[]) => ({ ...dormers(edge, x, FRONT_TOP, false), z: FRONT_TOP + 0.1, window: 'attic', width: 1.2, height: 1.32, back: 0.2, deep: 1.9, material: 'sheetside', roof: 'sheet', top: 'gable' as const });
+const FRONT_SLOPES = [{ in: 0.3, up: 0.06, material: 'sheet' }, { in: 0.8, up: 1.66, material: 'sheet' }, { in: 1.75, up: 0.3, material: 'sheet' }];
+const small = (edge: number, x: number[]) => ({ ...dormers(edge, x, FRONT_TOP, false), z: FRONT_TOP + 0.08, window: 'attic', width: 1.2, height: 1.24, back: 0.2, deep: 1.9, material: 'sheetside', roof: 'sheet', top: 'gable' as const });
 /** A window of the yard house: its stone band is plain, or has a hood on the first floor. */
 const flat = (width: number, height: number, parts: number, hood = false): HouseWindow => ({
   kind: 'window', width, height, parts, ...(height > 1.2 ? { transom: Math.round(height * 68) / 100 } : {}), colour: '#ece6d8', reveal: 0.22,
@@ -75,19 +75,19 @@ export const DEMO_HOUSE: HouseSpec = {
   frame: { on: 'map', at: [-5.2, 18], turn: 180 },
   ground: 0,
   materials: {
-    ochre: { kind: 'plaster', colour: '#c9b083' },
-    cream: { kind: 'plaster', colour: '#d9cfba', rough: 0.86 },
-    blocks: { kind: 'blocks', colour: '#c2b496' },
+    ochre: { kind: 'plaster', colour: '#e0cb9b' },
+    cream: { kind: 'plaster', colour: '#e6decc', rough: 0.86 },
+    blocks: { kind: 'blocks', colour: '#d0c5ab' },
     granite: { kind: 'granite', colour: '#6f6a66' },
     stone: { kind: 'ashlar', colour: '#8f8a80' },
-    yard: { kind: 'render', colour: '#cdc1a6' },
+    yard: { kind: 'render', colour: '#e3d9c1' },
     roof: { kind: 'seam', colour: '#4d5254', rough: 0.62 },
     // The front house's roof is sheet metal too, painted the red-brown of its time and faded since.
-    sheet: { kind: 'seam', colour: '#61463c', rough: 0.7 },
+    sheet: { kind: 'seam', colour: '#664738', rough: 0.72 },
     sheetside: { kind: 'plain', colour: '#573e35', rough: 0.75 },
     pipe: { kind: 'plain', colour: '#8b8577', rough: 0.55 },
-    patch: { kind: 'render', colour: '#c1b69d' },
-    plank: { kind: 'plain', colour: '#4f4a43', rough: 0.9 },
+    patch: { kind: 'render', colour: '#d9cfb8' },
+    plank: { kind: 'plain', colour: '#6c655a', rough: 0.9 },
     lid: { kind: 'felt', colour: '#4b4d4f' },
     copper: { kind: 'seam', colour: '#8b9a86', tile: [1.8, 1.8], rough: 0.78 },
     dormer: { kind: 'plain', colour: '#5d5e5f', rough: 0.75 },
@@ -95,6 +95,7 @@ export const DEMO_HOUSE: HouseSpec = {
     slab: { kind: 'plaster', colour: '#b5ad9c' },
     brick: { kind: 'brick', colour: '#8a6352', joint: '#9a8f83' },
     cap: { kind: 'plain', colour: '#66615a', rough: 0.8 },
+    pot: { kind: 'plain', colour: '#6f4a3b', rough: 0.9 },
     lift: { kind: 'render', colour: '#b3ab9c' },
   },
   windows: {
@@ -108,9 +109,9 @@ export const DEMO_HOUSE: HouseSpec = {
     bayside: { kind: 'window', width: 0.66, height: 1.9, parts: 1, transom: 1.3, colour: '#ece6d8', reveal: 0.12, surround: { material: 'cream', width: 0.08, out: 0.03 }, sill: { material: 'cream', out: 0.06, height: 0.08 } },
     shop: { kind: 'shop', width: 2.35, height: 2.7, head: 'segment', rise: 0.4, parts: 3, transom: 1.95, colour: '#2c3a34', reveal: 0.32, sill: { material: 'granite', out: 0.06, height: 0.14 } },
     portal: { kind: 'door', width: 1.9, height: 3.05, head: 'round', parts: 2, transom: 2.15, bars: [1, 3], colour: '#4a2f1c', reveal: 0.42, frame: 0.08, surround: { material: 'cream', width: 0.3, out: 0.12, top: 'key' } },
-    plain: { kind: 'window', width: 1.15, height: 1.55, parts: 2, transom: 1.05, colour: '#e6e0d1', reveal: 0.26, sill: { material: 'slab', out: 0.11, height: 0.08 } },
+    plain: { kind: 'window', width: 1.15, height: 1.55, parts: 2, transom: 1.05, colour: '#e6e0d1', reveal: 0.26, surround: { material: 'cream', width: 0.11, out: 0.03 }, sill: { material: 'slab', out: 0.11, height: 0.08 } },
     yarddoor: { kind: 'door', width: 1.05, height: 2.2, parts: 1, bars: [1, 3], colour: '#3f4f47', reveal: 0.2 },
-    balcony: { kind: 'window', width: 1.3, height: 2.15, parts: 2, transom: 1.6, colour: '#e6e0d1', reveal: 0.26, sill: { material: 'slab', out: 0.05, height: 0.05 } },
+    balcony: { kind: 'window', width: 1.3, height: 2.15, parts: 2, transom: 1.6, colour: '#e6e0d1', reveal: 0.26, surround: { material: 'cream', width: 0.11, out: 0.03 }, sill: { material: 'slab', out: 0.05, height: 0.05 } },
     french: { kind: 'window', width: 1.3, height: 2.35, parts: 2, transom: 1.72, colour: '#ece6d8', reveal: 0.17, surround: { material: 'cream', width: 0.17, out: 0.07, top: 'gable' } },
     vent: { kind: 'louvre', width: 0.3, height: 0.3, colour: '#8b8577', reveal: 0.03 },
     attic: { kind: 'window', width: 0.9, height: 1.05, parts: 2, transom: 0.72, colour: '#ece6d8', reveal: 0.08, surround: { material: 'cream', width: 0.08, out: 0.03 }, sill: { material: 'sheet', out: 0.05, height: 0.05 } },
@@ -160,8 +161,8 @@ export const DEMO_HOUSE: HouseSpec = {
       ],
       roof: { material: 'lid', slopes, dormers: [dormers(0, [2.2, 5.7, 11.9, 16.5, 20.2], TOP), dormers(1, [3, 7.4, 11.7, 16], TOP), dormers(3, [3, 7.2, 11.4], TOP, false), dormers(6, [1.9, 5.4, 8.9], TOP, false)] },
       things: [
-        { kind: 'chimney', at: [-1.2, 0.2], size: [2.2, 0.75, 1.6], material: 'brick', cap: 'cap' },
-        { kind: 'chimney', at: [12.9, 9.6], size: [0.75, 2.2, 1.5], material: 'brick', cap: 'cap' },
+        { kind: 'chimney', at: [-1.2, 0.2], size: [2.2, 0.75, 1.6], material: 'brick', cap: 'cap', pot: 'pot' },
+        { kind: 'chimney', at: [12.9, 9.6], size: [0.75, 2.2, 1.5], material: 'brick', cap: 'cap', pot: 'pot' },
         { kind: 'box', at: [11.8, -1], size: [2.6, 2.1, 1.7], material: 'lift', cap: 'cap' },
         { kind: 'hatch', at: [12.6, 4.6], size: [1, 1, 0.35], material: 'cap' },
         { kind: 'cowl', at: [2.4, -0.4], size: [0.42, 0.42, 0.85], material: 'cap' },
@@ -197,7 +198,7 @@ export const DEMO_HOUSE: HouseSpec = {
           balconies: [balcony([6, 8.4], [4.3, 7.3]), balcony([11.6, 14], [4.3, 7.3])],
         },
       ],
-      trims: [cornice(FRONT_TOP, [0, 3, 4, 5]), course(FRONT_TOP - 0.6, 0.24, 0.5, [1, 2], 'slab'), course(3.94, 0.17, 0.32, [0, 3, 4, 5]), plinth([0, 3, 4, 5])],
+      trims: [cornice(FRONT_TOP, [0, 3, 4, 5]), course(FRONT_TOP - 0.6, 0.24, 0.5, [1, 2], 'slab'), course(3.8, 0.07, 0.16, [1, 2]), course(6.94, 0.05, 0.14, [1, 2]), course(3.94, 0.17, 0.32, [0, 3, 4, 5]), plinth([0, 3, 4, 5])],
       quoins: [{ edges: [0, 3, 4, 5], material: 'cream', z: [4.34, FRONT_TOP - 0.85], long: 0.62, short: 0.4, height: 0.39, out: 0.035 }],
       pipes: [
         { edge: 4, x: 12.3, z: [0.35, 9.75], material: 'pipe' }, { edge: 4, x: 21.7, z: [0.35, 9.75], material: 'pipe' }, { edge: 5, x: 7.95, z: [0.35, 9.75], material: 'pipe' }, { edge: 5, x: 18.05, z: [0.35, 9.75], material: 'pipe' },
@@ -205,16 +206,16 @@ export const DEMO_HOUSE: HouseSpec = {
       ],
       roof: { material: 'lid', slopes: FRONT_SLOPES, dormers: [small(4, [1.9, 5.1, 8.5, 12.3, 17, 21.7, 25.5, 28.9, 32.1]), small(5, [2.6, 6.2, 9.6, 13, 16.4, 19.8, 23.4]), small(2, [4.4, 10, 15.6]), small(1, [6.5, 12.9])] },
       things: [
-        { kind: 'chimney', at: [-7.4, 18.2], size: [2.2, 0.75, 1.5], material: 'brick', cap: 'cap' },
-        { kind: 'chimney', at: [3.4, 18], size: [2.6, 0.75, 1.6], material: 'brick', cap: 'cap' },
-        { kind: 'chimney', at: [12.6, 18.2], size: [2.2, 0.75, 1.5], material: 'brick', cap: 'cap' },
-        { kind: 'chimney', at: [-13.9, 5], size: [0.75, 2, 1.5], material: 'brick', cap: 'cap' },
+        { kind: 'chimney', at: [-7.4, 18.2], size: [2.2, 0.75, 1.5], material: 'brick', cap: 'cap', pot: 'pot' },
+        { kind: 'chimney', at: [3.4, 18], size: [2.6, 0.75, 1.6], material: 'brick', cap: 'cap', pot: 'pot' },
+        { kind: 'chimney', at: [12.6, 18.2], size: [2.2, 0.75, 1.5], material: 'brick', cap: 'cap', pot: 'pot' },
+        { kind: 'chimney', at: [-13.9, 5], size: [0.75, 2, 1.5], material: 'brick', cap: 'cap', pot: 'pot' },
         { kind: 'hatch', at: [-1.6, 18.4], size: [1, 1, 0.35], material: 'cap' },
         { kind: 'cowl', at: [8.4, 17.6], size: [0.42, 0.42, 0.85], material: 'cap' },
         { kind: 'cowl', at: [-13.8, 11], size: [0.42, 0.42, 0.85], material: 'cap' },
         { kind: 'pipe', at: [0.6, 17.5], size: [0.16, 0.16, 0.9], material: 'cap' }, { kind: 'pipe', at: [-10.4, 17.4], size: [0.14, 0.14, 0.7], material: 'cap' }, { kind: 'pipe', at: [-14.6, 8.2], size: [0.14, 0.14, 0.7], material: 'cap' },
         // The sweep's boards from chimney to chimney, an air box, a hatch and a vent.
-        { kind: 'hatch', at: [-2, 17.4], size: [7, 0.26, 0.12], material: 'plank' }, { kind: 'hatch', at: [8, 17.4], size: [5.4, 0.26, 0.12], material: 'plank' },
+        { kind: 'hatch', at: [-2, 17.75], size: [7, 0.3, 0.05], material: 'plank' }, { kind: 'hatch', at: [8, 17.75], size: [5.4, 0.3, 0.05], material: 'plank' },
         { kind: 'box', at: [10, 18.7], size: [0.95, 0.75, 0.5], material: 'lift', cap: 'cap' }, { kind: 'hatch', at: [-5, 18.8], size: [0.8, 1.1, 0.3], material: 'cap' }, { kind: 'cowl', at: [-9.6, 19], size: [0.34, 0.34, 0.6], material: 'cap' },
       ],
     },

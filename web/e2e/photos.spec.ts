@@ -81,9 +81,11 @@ test('Walking: the shelf shows the room you stand in, in each light, and never t
   const errors = watchErrors(page);
   await page.goto('/?demo=1');
   await storeReady(page);
-  const strip = () => page.locator('.scenebar .photo').evaluateAll((els) => els.map((e) => e.querySelector<HTMLImageElement>('img:last-of-type')?.src ?? null));
+  // A scene that leaves this room dark shows its own light and says so, no photograph of a dark room (docs/LOOK.md).
+  const chips = page.locator('.scenebar .scene-chip');
+  const strip = () => page.locator('.scenebar .photo:not(.photo-mood)').evaluateAll((els) => els.map((e) => e.querySelector<HTMLImageElement>('img:last-of-type')?.src ?? null));
   const enter = (room: string) => page.evaluate((r) => window.__lumen!.house!.walk(r), room);
-  const taken = () => expect.poll(async () => { const s = await strip(); return s.length > 5 && s.every(Boolean); }, { timeout: LONG, intervals: [300] }).toBe(true);
+  const taken = () => expect.poll(async () => { const s = await strip(), dark = await page.locator('.scenebar .photo-mood .photo-dark').count(); return s.length > 3 && s.length + dark === await chips.count() && s.every(Boolean); }, { timeout: LONG, intervals: [300] }).toBe(true);
   await enter('bath');
   // On a phone held upright the shelf is folded into its button while you walk (docs/WALK.md "On a phone").
   const unfold = async () => { if (isPhone(info)) await page.locator('.walk-scenes[aria-expanded="false"]').click(); };
@@ -94,6 +96,8 @@ test('Walking: the shelf shows the room you stand in, in each light, and never t
   await page.screenshot({ path: `${SHOTS}/photos-walk-${info.project.name}.png` });
   // Two that leave the room dark say so; All off has its own sign.
   await expect(page.locator('.scene-chip', { hasText: 'Movie' }).locator('.photo-dark')).toHaveText('Goes dark');
+  await expect(page.locator('.scene-chip', { hasText: 'Movie' }).locator('.photo-mood img')).toHaveCount(0);
+  await expect(page.locator('.scenebar .photo-mood')).toHaveCount(2);
   await expect(page.locator('.scene-chip', { hasText: 'Night light' }).locator('.photo-dark')).toHaveCount(0);
   await expect(page.locator('.scene-chip', { hasText: 'All off' }).locator('.photo-off')).toBeVisible();
   // Standing still, nothing is drawn once they are ready.

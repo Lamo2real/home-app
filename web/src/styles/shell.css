@@ -15,6 +15,12 @@
 }
 .tab[aria-current='page'] { color: var(--on-enamel); }
 
+/* A very small phone held sideways: picture and word side by side, as low as a finger allows. */
+@media (max-width: 767px) and (max-height: 430px) and (orientation: landscape) {
+  .tabbar { padding-top: 2px; padding-bottom: calc(2px + var(--safe-b)); }
+  .tab { grid-auto-flow: column; justify-content: center; align-items: center; gap: 6px; min-height: var(--tap); }
+}
+
 /* Installed on an iPhone the page can end above the screen's edge; the phone fills what is left with the root's colour. It
    is the bar's own, so the bar goes down to the edge, however tall iOS says the page is (docs/LOOK.md). */
 @media (max-width: 767px) { :root:has(.shell:not([data-tour]) > .tabbar) { background: var(--shell); } }

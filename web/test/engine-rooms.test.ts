@@ -64,6 +64,30 @@ describe('real models in the owner’s sizes', () => {
     expect(meshes(drawPiece(item('sofa', [5, 0.8, 0.9])).obj).some((x) => x.material === M.fabric)).toBe(true);
   });
 
+  it('a sofa has seams in its own cloth, and a throw that never goes through its back', () => {
+    everything();
+    const all = meshes(drawPiece(item('sofa', [2.3, 0.8, 0.95])).obj, false);
+    const cloth = all.filter((x) => (x.material as THREE.MeshStandardMaterial).map && all.some((y) => y !== x && y.material === x.material));
+    // Two meshes of one material: the model's own cloth, and the seams felt from it, no further out than a rolled edge.
+    expect(cloth).toHaveLength(2);
+    const [body, seam] = [...cloth].sort((a, b) => b.geometry.getAttribute('position').count - a.geometry.getAttribute('position').count) as [THREE.Mesh, THREE.Mesh];
+    const box = new THREE.Box3().setFromObject(body), sewn = new THREE.Box3().setFromObject(seam);
+    expect(box.expandByScalar(0.004).containsBox(sewn)).toBe(true);
+    const wool = all.find((x) => x.material === M.fabricWarm)!, p = wool.geometry.getAttribute('position'), ray = new THREE.Raycaster();
+    body.updateWorldMatrix(true, false);
+    let behind = 0;
+    for (let i = 0; i < p.count; i += 97) {
+      const v = new THREE.Vector3().fromBufferAttribute(p, i);
+      if (v.z > -0.3) continue;
+      ray.set(new THREE.Vector3(v.x, v.y, -2), new THREE.Vector3(0, 0, 1));
+      const z = ray.intersectObject(body)[0]?.point.z;
+      if (z === undefined) continue;
+      behind++;
+      expect(v.z, `at ${v.y.toFixed(2)} m`).toBeLessThan(z + 0.02);
+    }
+    expect(behind).toBeGreaterThan(10);
+  });
+
   it('you walk into, and the camera keeps clear of, what is drawn: a model fills the same room as the piece it stands for', () => {
     everything();
     for (const f of [...home.furniture, ...FURNITURE_CATALOG.map((c) => item(c.kind, c.size))]) {
