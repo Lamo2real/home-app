@@ -163,7 +163,7 @@ behind it are worked out for every pixel too.
 Sheet metal has its standing seams drawn by the shader. A roof has one coat of paint: a sheet is only a shade off its neighbour, and from far off
 not even that; what shows is the weather, in broad soft patches, and thin runs of dirt down from the laps. Every roof out to 220 m (150 m on a
 phone, `ROOFED`) has a folded cap of its own metal or tiles on its ridge and hips (`crest`), gutters, boards along its gables, panes in its
-slopes, chimneys and dormers, a pitched one too; past the walls' own detail they are simpler shapes.
+slopes, chimneys and dormers, a pitched one too; past the walls' own detail they are simpler shapes. Without a graphics card none of this is added.
 
 **A face of its own.** By its own number each older house gets bands between the floors, corner stones or pilasters, a
 frieze, little gables over the best floor's windows, a ground floor of another colour, wider windows in the middle or

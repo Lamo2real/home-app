@@ -1,5 +1,6 @@
 /** The 3D street's engine (docs/STREET.md "Limits", "Light" and "Files"): its hard limits, its light maps, its files. */
 import * as THREE from 'three';
+import { drawPlain } from '../src/engine/light/no-card';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createStreet, createStreetSlowly, STREET_LIMIT, type Quality, type Street, type StreetSky } from '../src/engine/street';
 import { demoStreet } from '../src/engine/street/demo';
@@ -175,6 +176,12 @@ describe('roofs', () => {
   });
   it.each(['pitched', 'hipped', 'mansard'] as const)('nothing on a %s roof lies under it or hangs in the air', (kind) => {
     for (const look of ['seam', 'clay'] as const) for (const c of on(kind, look)) { expect(c.at[1]).toBeGreaterThan(-0.7); expect(c.at[1]).toBeLessThan(19.5); expect(Math.abs(c.at[0])).toBeLessThan(11.6); expect(Math.abs(c.at[2])).toBeLessThan(7.6); }
+  });
+  it('without a graphics card nothing more is built on them: no caps, dormers or gutters on a pitched one, nothing far off', () => {
+    const ridge = () => on('pitched', 'seam').filter((c) => Math.abs(c.at[0]) > 10.2 && c.at[1] > 13);
+    expect(ridge().length).toBeGreaterThan(20);
+    drawPlain(true);
+    try { expect(ridge()).toEqual([]); expect(on('pitched', 'seam', 110)).toEqual([]); } finally { drawPlain(false); }
   });
   it('are simpler further off, and still no plain prisms', () => {
     const near = on('pitched', 'seam').length, far = on('pitched', 'seam', 110).length;

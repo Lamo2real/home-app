@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { groundAt, ownHouses, type P2, type RoofLook, type StreetHouse, type StreetSpec, type WallLook } from '../../lib/street-spec';
 import { reliefZ } from '../pictures/squeeze';
+import { drawsPlain } from '../light/no-card';
 import { CLEAR, type Clearing } from './clear';
 import { STREET_FILES, plain, setOf, tile } from './assets';
 import { outside, type Quality, type StreetLight } from './light';
@@ -341,7 +342,8 @@ export function buildHouses(spec: StreetSpec, light: StreetLight, quality: Quali
       }
     });
     roofOf(h, base, roofs[h.roof.look], top, id);
-    if (Math.hypot(...middle(h.outline)) < ROOFED[quality]) { ridges(h, base, bits, top, free); roofKit(h, base, bits, top, id, free, !near); chimneys(h, base, bits, top, id, !near); dormers(h, base, bits, top, id, free, !near); }
+    // Without a graphics card a roof further off, and a pitched one, stays as plain as it was: nothing more is built.
+    if (drawsPlain() ? near : Math.hypot(...middle(h.outline)) < ROOFED[quality]) { ridges(h, base, bits, top, free); roofKit(h, base, bits, top, id, free, !near); chimneys(h, base, bits, top, id, !near); dormers(h, base, bits, top, id, free, !near); }
   });
 
   const tex = new THREE.DataTexture(table, 4, count, THREE.RGBAFormat, THREE.FloatType);
@@ -633,7 +635,7 @@ function pitchOf(h: StreetHouse, { a, u }: NonNullable<Heights['ridge']>) {
 /** Metal or tiles over the roof's edges, the gutter and the boards under them, and the rail over the eaves that holds the snow. */
 function ridges(h: StreetHouse, base: number, B: Solid, top: Heights, free: () => boolean): void {
   const rise = h.roof.top - h.eaves;
-  if (h.roof.kind === 'flat' || rise < 0.5) return;
+  if (h.roof.kind === 'flat' || rise < 0.5 || (h.roof.kind === 'pitched' && drawsPlain())) return;
   const tone = [...linear(h.roof.color, h.roof.look === 'clay' ? 0.92 : 0.95), 0.7], iron = [...linear('#4a4f52'), 0.6], at = (p: P2, y: number) => [p[0], base + y, -p[1]];
   if (top.ridge) {
     const pitch = pitchOf(h, top.ridge), rim = inset(h.outline, h.eaves > 5 ? -0.35 : -0.45), n = rim.length, ends: P2[] = [], board = [...linear('#d9d2c3'), 0.8], lead = [...linear('#6f777b'), 0.5];
@@ -666,7 +668,7 @@ function ridges(h: StreetHouse, base: number, B: Solid, top: Heights, free: () =
 /** Windows that stand out of the roof, each with cheeks, a white frame and a little gable of its own. */
 function dormers(h: StreetHouse, base: number, B: Solid, top: Heights, id: number, free: () => boolean, plain: boolean): void {
   const rise = h.roof.top - h.eaves, lead = [...linear(h.roof.color, 0.8), 0.7], roof = [...linear(h.roof.color, 0.95), 0.7], frame = [...linear('#e9e3d6'), 0.7];
-  if (h.roof.kind === 'flat' || (h.roof.kind === 'pitched' && !top.ridge) || rise < 2.9 || h.windows.floors < 2 || chance(id, 71) < 0.08) return;
+  if (h.roof.kind === 'flat' || (h.roof.kind === 'pitched' && (!top.ridge || drawsPlain())) || rise < 2.9 || h.windows.floors < 2 || chance(id, 71) < 0.08) return;
   const tall = 1.5, gable = 0.5, half = 0.68, pitch = top.ridge && pitchOf(h, top.ridge);
   if (0.75 + tall + gable > rise - 0.1) return;
   for (let i = 0; i < h.outline.length; i++) {
@@ -716,7 +718,7 @@ function roofKit(h: StreetHouse, base: number, B: Solid, top: Heights, id: numbe
     // The sweep's walk beside the ridge on some, panes that lie in the slopes, and pipes through them.
     const pitch = pitchOf(h, top.ridge), way = top.ridge.u, P = (p: P2, y: number) => [p[0], base + pitch.y(p) + y, -p[1]];
     if (chance(id, 107) < 0.3) for (const [o, y, hy, hw] of [[0.75, 0.05, 0.025, 0.15], [0.95, 0.45, 0.018, 0.018]] as const) { const p = spot(0, o); if (free()) B.box(p[0], base + pitch.y(p) + y, -p[1], box.hl * 0.7, hy, hw, ux, -uy, [zinc], ''); }
-    for (let k = 0; k < Math.min(8, 2 + Math.floor(box.hl / 3)) && free(); k++) {
+    if (!drawsPlain()) for (let k = 0; k < Math.min(8, 2 + Math.floor(box.hl / 3)) && free(); k++) {
       const p = spot((((k >> 1) + 0.5) / Math.ceil(Math.min(8, 2 + Math.floor(box.hl / 3)) / 2) - 0.5) * 1.5 * box.hl + 1.3, (k % 2 ? 1 : -1) * box.hw * 0.36);
       if (chance(id, k, 104) < 0.35 || !inRing(h.outline, p[0], p[1])) continue;
       const quad = (hs: number, ht: number, y: number, tone: number[]) => { const q = ([[-1, -1], [1, -1], [1, 1], [-1, 1]] as const).map(([s, t]) => P([p[0] + way[0] * s * hs - way[1] * t * ht, p[1] + way[1] * s * hs + way[0] * t * ht], y)); B.face(q, tone); };
@@ -726,7 +728,7 @@ function roofKit(h: StreetHouse, base: number, B: Solid, top: Heights, id: numbe
     return;
   }
   // Panes that lie in the slopes of a hipped roof, over the dormers' row.
-  if (h.roof.kind === 'hipped' && rise >= 0.5) {
+  if (h.roof.kind === 'hipped' && rise >= 0.5 && !drawsPlain()) {
     const deep = slopeDepth(h), k = rise / (deep + 0.3), lies = (t: number) => h.eaves + (t + 0.3) * k;
     h.outline.forEach((a, i) => {
       const b = h.outline[(i + 1) % h.outline.length]!, L = Math.hypot(b[0] - a[0], b[1] - a[1]), dx = (b[0] - a[0]) / L, dy = (b[1] - a[1]) / L, t = deep * 0.62, long = L - 2 * t - 2.4;
