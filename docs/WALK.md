@@ -26,7 +26,7 @@ the floor you stand on.)
 
 ## On a phone
 
-Held upright (to 479 px wide) the room has the screen. On top is one row: the room's name, the time of day, **Leave**. The last
+Held upright (to 479 px wide) the room has the screen. On top is one row: the room's name with a small map of the home at its end (the room you are in is blue; a press opens the large one), the time of day, **Leave**. The last
 two have their picture over their word, and the weather is only in the menu, so the room's name is never cut short. At the
 bottom is one row: **Scenes**, folded into a button that says which room they are for and which one is on, and **More**. The
 shelf of scenes opens over that button, smaller than on Home, and shuts with it again or as you leave. Behind **More**: your
@@ -293,8 +293,8 @@ Walk settings turns them off alone (`lumen.footsteps`, on this device). Made by 
 ## The small map
 
 The home from above, on a card 120 px wide at the lower left, over the scenes: there is floor there, no TV, mirror or window. The room you
-are in is blue, with its name under it, and two small arrows in the corner say that the card opens. On a phone the stick is there, so it lies
-under the top row, 104 px wide (beside the stick when a phone lies on its side). Pressed it is twice as big (236 px; 176 px on a phone), with
+are in is blue, with its name under it, and two small arrows in the corner say that the card opens. On a phone the stick is there: a still, small map lies in the room's
+own key in the top row, and that key opens the large one under it (`WalkMini`); shown by itself it lies under the top row, 104 px wide (beside the stick when a phone lies on its side). Pressed it is twice as big (236 px; 222 px on a phone), with
 the lamps, and pressed again it is small. With the mouse locked to the view, Esc frees it for that. It shows the rooms, the walls with their doors open, each lamp as a dot (the big one), and you as an arrow. A room with a lamp on is
 warm, and so is the lamp's dot. North is as on the Plan. **M**, or
 **Small map** in Walk settings, shows and hides it. A computer starts with it, a phone without it (`lumen.walkMap`, on

@@ -82,7 +82,7 @@ The Plan is made so a first-time owner cannot get it wrong (the owner's words: "
 - **Tools** show a short word under each icon (Select, Wall, Room, Door, Window, Furniture, Lamp, Undo,
   Redo, Magnet, Show all). After picking a piece or lamp, the sheet steps down and a pill says "Tap the
   plan to place the bed", with **Change** to pick again.
-- **The 3D home.** Top bar buttons have words ("Move", "Whole home"); the home name opens the lights
+- **The 3D home.** Top bar buttons have words ("Move things", "Inside", "Outside"); the home name opens the lights
   settings. A lamp's sheet says how high the lamp hangs and has **Change where it is**, which opens that
   lamp on the Plan; a swipe down on the sheet closes it; the welcome card steps aside while it is open.
   In Arrange ("Move"), tapping furniture opens a small sheet with its exact sizes and **Open in Plan**.
