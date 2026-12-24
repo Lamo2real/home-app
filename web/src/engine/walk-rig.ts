@@ -28,7 +28,7 @@ export type WalkFigure = {
 };
 
 /** The person's file, with his pictures in full and at half the size. Hosted files are kept for a year: a new one gets a new name (scripts/person.mjs). */
-export const PERSON_FILE = { full: '/assets/person/person-3.bin', small: '/assets/person/person-3-small.bin' } as const;
+export const PERSON_FILE = { full: '/assets/person/person-4.bin', small: '/assets/person/person-4-small.bin' } as const;
 /** His file could not be had while you walk: it is asked for again after this long, ms, then twice as long, and so on up to the last. */
 const AGAIN_MS = { first: 3000, last: 60_000 } as const;
 /** The figure comes and goes in this long, s; and at once as the camera comes this near to its head (m: some of it goes, all of it has gone), so you never see into it. */
@@ -46,7 +46,7 @@ const OWN_PITCH = -0.06;
  * The shade under him, m over the floor (over a rug and the lamps' pools of light): a wide soft patch between his feet, and a
  * darker one right under each shoe, `long` and `wide`, that goes with it and is gone when the shoe is `off` the floor.
  */
-const SHADE = { y: 0.018, wide: [0.66, 0.62, 0.34], shoe: { wide: 0.17, long: 0.37, dark: 0.62, off: 0.09 } } as const;
+const SHADE = { y: 0.018, wide: [0.8, 0.74, 0.4], shoe: { wide: 0.25, long: 0.5, dark: 0.82, off: 0.09 } } as const;
 /** Where the middle of each shoe is when a figure does not say: to the right, ahead, m. */
 const FEET: readonly Sole[] = [{ x: -0.115, z: -0.12, up: 0, turn: 0.3 }, { x: 0.088, z: -0.06, up: 0, turn: -0.12 }];
 
