@@ -68,7 +68,7 @@ export function WalkMini({ house, here, open, onOpen }: { house: House | null; h
       <svg className="walk-mini" viewBox={map.tight.join(' ')} aria-hidden="true">
         {map.rooms.map((r) => <path key={r.id} className="walk-map-room" data-here={r === inRoom || undefined} d={r.path} />)}
         <path className="walk-map-walls" d={map.walls} strokeWidth={w / 30} />
-        <g ref={you} className="walk-map-you"><path d={youPath(u * 2)} strokeWidth={u * 4} /></g>
+        <g ref={you} className="walk-mini-you"><path d={youPath(u * 2)} strokeWidth={u * 4} /></g>
       </svg>
       <Sign className="walk-mini-sign" size={16} strokeWidth={2.4} aria-hidden="true" />
       <button type="button" className="walk-mini-press" aria-label={open ? 'Close the map' : 'Open the map'} aria-expanded={open} onClick={onOpen} />
