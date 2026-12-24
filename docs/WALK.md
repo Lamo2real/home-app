@@ -130,12 +130,12 @@ open for it ("Walls open for the camera"), and only the last two points and the 
 - Well inside your own room, on a wide screen, it goes 0.22 m further beside you (`THIRD.aside`): you stand in the first third of
   the picture and the room has the rest. Not where it would stand within 0.3 m of the room's edge (`withYou` in `lib/walk-walls.ts`).
 - **A small room** (its own walls all round, 6.5 m² and less wholly, from 8.5 m² not at all) has a picture of its own (`THIRD.snug`):
-  the camera draws back through the open wall (2.85 m on a wide screen, 4 m on a phone) and its lens is a little narrower, so tiles and a
+  the camera draws back through the open wall (2.85 m on a wide screen, 2.7 m on a phone, so no wall's head crosses the top) and on a wide screen its lens is narrower, so tiles and a
   mirror at the side keep their shape, and you, the bath and the mirror are in one picture. From further back a wide screen shows the
-  plaster beside the open wall, not more of the room (tried, and three judges liked it less). A doorway is the same: 2.8 m, and a lens 8° narrower (`THIRD.doorway`). What would show past the ends of the room's side
+  plaster beside the open wall, not more of the room (tried, and three judges liked it less). A doorway is the same: 2.8 m, and a lens 8° narrower; 2.4 m and 4° on a phone (`THIRD.doorway`). What would show past the ends of the room's side
   walls (the hall, a door's frame) is behind plain plaster in line with the open wall (`WING` in `web/src/engine/walk-open.ts`), as if you looked
   in through a wide opening. It is there only while the camera looks in through one wall of a small room. It changes softly as you walk in.
-- You start looking 8° down, and the camera is tipped down 11° more, 13° on a phone (`THIRD.dip`; a little more in a doorway and when it is close to you, so your shoes stand clear of the scenes): the room and you fill the picture, not the
+- You start looking 8° down, and the camera is tipped down 8° more, 13° on a phone (`THIRD.dip`; on a wide screen, away from doors, it also looks from 0.2 m lower, `THIRD.lower`, so less bare floor is before you and no open wall's head juts in at the top; a little more in a doorway and when it is close to you, so your shoes stand clear of the scenes): the room and you fill the picture, not the
   ceiling, and your feet stand clear of the scenes. Looking up, or far down, takes that back (`tip`).
 - The lens is 56° up and down on a wide screen and 60° on a tall one, so tiles at the picture's edges keep their shape. It opens
   to 70° as the camera comes near, so a tight corner still shows the room.
@@ -172,7 +172,7 @@ wall). The numbers are `OPEN` in `web/src/lib/walk-walls.ts`.
 - **A whole stretch goes,** from corner to corner, not a hole: when it hides you, or when the camera has passed it and
   you are more than 0.5 m into your room, or stand still for a third of a second. Its door, window glass, skirting and
   what hangs on it go along. Where one wall is shared by two stretches it is cut straight at the corner.
-- **A beam stays** where the wall between two rooms was: its uppermost 0.12 m, across the ceiling (`BEAM` in
+- **A beam stays** where the wall between two rooms was: its uppermost 0.07 m, across the ceiling (`BEAM` in
   `web/src/engine/walk-open.ts`). Each room has its own light; without the beam their two ceilings would meet in a bare line.
 - **The clear shoulder.** Of the places beside you the camera leaves those from where a wall that stays would fill the front
   of the picture: the hall's wall next to the open bathroom, or a side wall seen end on. It moves over to your other shoulder,
@@ -192,7 +192,7 @@ wall). The numbers are `OPEN` in `web/src/lib/walk-walls.ts`.
   you see the way through over your own head; never up into the ceiling. Walking across the picture it leads you by a tenth
   of a second. With walls that stop it, it does neither.
 - **Furniture and lamps** go when they stand nearer to the camera than you do and within 1.6 m of the way to you (a lamp, a
-  plant or a chair in the front of the picture; a standing lamp also beside you, up to 0.25 m past you: its shade is large), when they are between the camera and you, when the camera is about to be in them, or when
+  plant or a chair in the front of the picture; a lamp only when it is 0.25 m nearer: beside you it stays, so its pool of light has its lamp), when they are between the camera and you, when the camera is about to be in them, or when
   they stand against a wall that has gone and you would see their backs. A lamp's light and its pool on the floor stay.
 - It goes in 0.16 s, evenly, without grain, and comes back half a second after it was last in the way, so it never
   flickers; at once when the camera is well clear of it, with you both on one side. So the wall you turn to look at is
