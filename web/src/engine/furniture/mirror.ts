@@ -150,10 +150,16 @@ export function screenGlass(w: number, h: number, real: false | readonly [x0: nu
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n\treflectedLight.directSpecular = vec3( 0.0 );\n\tif ( mrOn > 0.5 ) reflectedLight.indirectSpecular = vec3( 0.0 );')
       .replace('#include <dithering_fragment>', `#include <dithering_fragment>
 	if ( mrOn > 0.5 ) {
-		float mrBack = 0.6 * ${GLASS_BACK} + ${1 - GLASS_BACK} * pow( 1.0 - clamp( dot( normalize( vNormal ), normalize( vViewPosition ) ), 0.0, 1.0 ), 5.0 );
-		// A little soft: a screen is not polished as a mirror is.
-		vec2 mrUv = vMr.xy / vMr.w, mrDot = 3.0 / vec2( textureSize( mrMap, 0 ) );
-		vec3 mrSeen = 0.25 * ( texture2D( mrMap, mrUv + mrDot * vec2( 1.0, 0.4 ) ).rgb + texture2D( mrMap, mrUv + mrDot * vec2( -0.4, 1.0 ) ).rgb + texture2D( mrMap, mrUv - mrDot * vec2( 1.0, 0.4 ) ).rgb + texture2D( mrMap, mrUv - mrDot * vec2( -0.4, 1.0 ) ).rgb );
+		float mrBack = 0.42 * ${GLASS_BACK} + ${1 - GLASS_BACK} * pow( 1.0 - clamp( dot( normalize( vNormal ), normalize( vViewPosition ) ), 0.0, 1.0 ), 5.0 );
+		#ifdef USE_MAP
+		// Toward its edges it goes into the black of its frame.
+		vec2 mrEdge = smoothstep( vec2( 0.0 ), vec2( 0.2, 0.3 ), min( vMapUv, 1.0 - vMapUv ) );
+		mrBack *= 0.12 + 0.88 * mrEdge.x * mrEdge.y;
+		#endif
+		// Soft, evenly all round: a screen is dull beside a mirror.
+		vec2 mrUv = vMr.xy / vMr.w, mrDot = 7.0 / vec2( textureSize( mrMap, 0 ) );
+		vec3 mrSeen = vec3( 0.0 );
+		for ( int i = 0; i < 16; i ++ ) mrSeen += texture2D( mrMap, mrUv + mrDot * sqrt( ( float( i ) + 0.5 ) / 16.0 ) * vec2( cos( float( i ) * 2.39996323 ), sin( float( i ) * 2.39996323 ) ) ).rgb / 16.0;
 		gl_FragColor.rgb = mrLight > 0.5 ? gl_FragColor.rgb + mrBack * mrSeen : pow( pow( gl_FragColor.rgb, vec3( 2.2 ) ) + mrBack * pow( mrSeen, vec3( 2.2 ) ), vec3( 1.0 / 2.2 ) );
 	}`);
   };

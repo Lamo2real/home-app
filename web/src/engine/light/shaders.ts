@@ -169,7 +169,7 @@ vec3 ltMirrored(vec3 viewDir, vec3 viewNormal, float rough, float metal) {
     if (min(edge_.x, edge_.y) < 0.09) {
       vec2 tile = floor(vMapUv * 8.0 + 1e-3);
       vec3 off_ = fract(sin(vec3(dot(tile, vec2(12.99, 78.23)), dot(tile, vec2(39.35, 11.14)), dot(tile, vec2(73.16, 52.24)))) * 43758.55) - 0.5;
-      face_ = normalize(face_ + 0.05 * off_);
+      face_ = normalize(face_ + 0.07 * off_);
     }
   }
   #endif
@@ -196,13 +196,17 @@ vec3 ltMirrored(vec3 viewDir, vec3 viewNormal, float rough, float metal) {
     float along = d.x * n.x + d.z * n.y, far = dot(w.xz - p.xz, n.xy) / along;
     if (along > -1e-3 || far < 0.0 || n.z != ltWhose.y) continue;
     vec3 h = p + d * far - w.xyz;
-    vec2 size = 0.5 * vec2(n.w, w.w / max(n.w, 0.01)), soft_ = vec2(0.03 + mix(0.8, 0.3, glaze) * rough * far), g = abs(vec2(h.z * n.x - h.x * n.y, h.y));
+    vec2 size = 0.5 * vec2(n.w, w.w / max(n.w, 0.01)), soft_ = vec2(0.03 + mix(0.8, 0.12, glaze) * rough * far), g = abs(vec2(h.z * n.x - h.x * n.y, h.y));
     vec2 s = 1.0 - smoothstep(size - soft_, size + soft_, g), fill = min(vec2(1.0), size / soft_);
     #ifdef LT_ENAMEL
     soft_ *= 0.4;
     c += 1.6 * ltDay.rgb * (1.0 - smoothstep(size.x - soft_.x, size.x + soft_.x, g.x)) * (1.0 - smoothstep(size.y - soft_.y, size.y + soft_.y, g.y));
     #endif
-    c += glass * (1.0 - 0.2 * glaze) * ltDay.rgb * s.x * s.y * fill.x * fill.y;
+    // In glaze it is a window and no card of light: its sashes and the bar between them are dark in it, and so are the houses across low in its panes.
+    size -= 0.07;
+    float bar_ = max(smoothstep(size.x - 0.02, size.x + 0.02, g.x), max(smoothstep(size.y - 0.02, size.y + 0.02, g.y), step(0.9, n.w) * (1.0 - smoothstep(0.035, 0.065, g.x))));
+    float pane_ = mix(1.0, (1.0 - 0.8 * bar_) * mix(0.16, 0.75, smoothstep(-0.5 * size.y, 0.8 * size.y, h.y)), glaze);
+    c += glass * pane_ * ltDay.rgb * s.x * s.y * fill.x * fill.y;
   }
   return mix(all_, c, own);
 }

@@ -478,7 +478,7 @@ export async function createHouse(
     compile: (o) => compileAndWait(renderer as unknown as Compiler, o, camera, () => !disposed, scene),
   });
   scene.add(street.root);
-  const mirrors = new Mirrors(renderer, scene, camera, (on) => { walkRig.mirrored(on); walkOpen.whole(on); walkHide.whole(on); },
+  const mirrors = new Mirrors(renderer, scene, camera, (on, faint) => { if (!faint) walkRig.mirrored(on); else if (on) walkRig.root.visible = false; else walkRig.wear(false); walkOpen.whole(on); walkHide.whole(on); },
     () => light.windowsHere(), () => [street.root, building?.root ?? null, light.sky.dome], () => [model.wallShadows, model.roof], () => world, farShapes);
   /** Everything that shines (docs/LIVE-SUN.md): the sky, the sun, the rooms' light, the building in it and the still view. */
   const light = new HomeLight({

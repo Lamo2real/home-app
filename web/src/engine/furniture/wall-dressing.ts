@@ -115,9 +115,11 @@ function print(k: Kit, t: number, s: Side, x: number, y: number, w: number, h: n
 /** One glazed tile up a wall, metres: the picture has eight of them in 1.2 m. */
 const TILE = 0.15;
 /** The joint between two tiles and the rounded edge a tile has, m. */
-const JOINT = 0.0026, BEVEL = 0.0022;
-/** The joints' own light grey, against the tiles' white. */
-const GROUT = 0.56;
+const JOINT = 0.003, BEVEL = 0.0024;
+/** The joints' own grey, against the tiles' white: they lie deeper, where less light gets. */
+const GROUT = 0.42;
+/** How far a tile's glaze is domed: its middle is flat, its sides lean away. */
+const DOME = 0.018;
 /**
  * How much less light gets to a spot on a wall because of what stands or hangs close to it: most right at it, reaching furthest
  * down below it (the day and the lamps come from above) and least up over it, one running into the other round its corners.
@@ -144,29 +146,31 @@ function tileFaces(i: { x0: number; x1: number; y0: number; y1: number }, z: num
   for (let b = b0; b < b1; b++) for (let a = a0; a < a1; a++) {
     const rnd = seeded(((a * 7919 + b * 104729 + 1e6) % 65521) + 1);
     for (let n = 0; n < 3; n++) rnd();
-    const k = 0.965 + 0.05 * rnd(), warm = (rnd() - 0.5) * 0.016, nx = (rnd() - 0.5) * 0.028, ny = (rnd() - 0.5) * 0.028;
+    const k = 0.915 + 0.095 * rnd() ** 0.7, warm = (rnd() - 0.5) * 0.034, nx = (rnd() - 0.5) * 0.044, ny = (rnd() - 0.5) * 0.044;
     // Where the wall's piece ends in the middle of a tile there is no edge: the next piece carries on.
     const l0 = a * TILE, d0 = b * TILE, l = Math.max(x0, l0), r = Math.min(x1, l0 + TILE), d = Math.max(y0, d0), u = Math.min(y1, d0 + TILE), h = JOINT / 2;
     const own = [l > l0 + 1e-4 ? 0 : 1, r < l0 + TILE - 1e-4 ? 0 : 1, d > d0 + 1e-4 ? 0 : 1, u < d0 + TILE - 1e-4 ? 0 : 1] as const;
     const L = l + h * own[0], R = r - h * own[1], D = d + h * own[2], U = u - h * own[3];
     if (R - L < 0.004 || U - D < 0.004) continue;
     const near = by.filter((q) => l < q.x1 + 0.36 && r > q.x0 - 0.36 && d < q.y1 + 0.2 && u > q.y0 - 0.5);
+    // Right over the floor it is darker, as in any corner.
+    const foot = d < 0.14, fine = near.length || foot;
     const put = (x: number, y: number, zz: number, tx: number, ty: number, m: number) => {
-      const lit = m * (near.length ? shaded(near, x, y) : 1);
+      const lit = m * (near.length ? shaded(near, x, y) : 1) * (foot ? 1 - 0.34 * Math.exp(-y / 0.04) : 1);
       pos.push(x, y, zz); nor.push(nx + tx, ny + ty, s); col.push(lit * (1 + warm), lit, lit * (1 - warm));
       // Metres on the picture: the middle nine tenths of its tile that has the same place.
       uv.push(l0 + TILE / 2 + (x - l0 - TILE / 2) * 0.9, d0 + TILE / 2 + (y - d0 - TILE / 2) * 0.9);
       return pos.length / 3 - 1;
     };
-    const e = Math.min(BEVEL, (R - L) / 3, (U - D) / 3), il = L + e * own[0], ir = R - e * own[1], id = D + e * own[2], iu = U - e * own[3], n = near.length ? 4 : 1, grid: number[] = [];
-    for (let j = 0; j <= n; j++) for (let q = 0; q <= n; q++) grid.push(put(il + ((ir - il) * q) / n, id + ((iu - id) * j) / n, z, 0, 0, k));
+    const e = Math.min(BEVEL, (R - L) / 3, (U - D) / 3), il = L + e * own[0], ir = R - e * own[1], id = D + e * own[2], iu = U - e * own[3], n = fine ? 4 : 1, grid: number[] = [];
+    for (let j = 0; j <= n; j++) for (let q = 0; q <= n; q++) grid.push(put(il + ((ir - il) * q) / n, id + ((iu - id) * j) / n, z, DOME * ((2 * q) / n - 1), DOME * ((2 * j) / n - 1), k));
     for (let j = 0; j < n; j++) for (let q = 0; q < n; q++) { const p = j * (n + 1) + q; quad(grid[p]!, grid[p + 1]!, grid[p + n + 2]!, grid[p + n + 1]!); }
     // Its edge turns down to the joint.
     const inner = [grid[0]!, grid[n]!, grid[(n + 1) * (n + 1) - 1]!, grid[n * (n + 1)]!], low = z - s * 0.0014;
     const outer = ([[L, D, -1, -1], [R, D, 1, -1], [R, U, 1, 1], [L, U, -1, 1]] as const).map(([x, y, q, w]) => put(x, y, low, q * 0.5 * own[q < 0 ? 0 : 1], w * 0.5 * own[w < 0 ? 2 : 3], k * 0.9));
     for (let q = 0; q < 4; q++) quad(outer[q]!, outer[(q + 1) % 4]!, inner[(q + 1) % 4]!, inner[q]!);
     // The joint behind it, as dark as the tile it goes round (else it would shine in a shade).
-    if (near.length) {
+    if (fine) {
       const back: number[] = [];
       for (let j = 0; j <= n; j++) for (let q = 0; q <= n; q++) { back.push(put(l + ((r - l) * q) / n, d + ((u - d) * j) / n, z - s * 0.0013, 0, 0, GROUT)); }
       // (Nothing of it is seen behind the middle of the tile.)
