@@ -16,7 +16,7 @@ import {
 } from './furniture/lamps';
 import { drawPiece } from './furniture/pieces';
 import { windowFrame } from './furniture/wall-dressing';
-import { CAP, M, WALL_COLOR, disposeObject, floorMaterial, isSharedMaterial, shareMaterial } from './materials/palette';
+import { CUT, M, WALL_COLOR, disposeObject, floorMaterial, isSharedMaterial, shareMaterial } from './materials/palette';
 import { Kit, dressing, finite, mesh, paint } from './materials/shapes';
 
 export { M, disposeObject, finite, isSharedMaterial, shareMaterial };
@@ -105,7 +105,7 @@ export function buildGridHint() {
 /**
  * Walls with their openings. The drawn pieces cast no shadow: the dollhouse cut lowers the walls
  * that face the camera, and sunlight must not pour in over them. buildWallShadows makes the
- * full-height shadow-only twins that block the sun instead. A wall and its dark cap are one mesh; an outer wall has the
+ * full-height shadow-only twins that block the sun instead. A wall and its cut top (`capOf`) are one mesh; an outer wall has the
  * rooms' paint towards the rooms and its own towards the street (`rooms` tell which side is which). What else is on it
  * (skirting, door frames, curtains) hangs in the wall's group: furniture/wall-dressing.ts.
  */
@@ -183,7 +183,7 @@ export function buildWalls(walls: Wall[], rooms: LayoutRoom[] = []) {
         g.getAttribute('color').array.set(c, from * 3);
       }
       solid.push(g);
-      if (p.y1 >= h - 1e-3) solid.push(paint(new THREE.BoxGeometry(pw, 0.012, t + 0.002).translate(x, h + 0.006, 0), CAP));
+      if (p.y1 >= h - 1e-3) solid.push(capOf(p.x0, p.x1, h, t, exterior, index));
     }
     if (solid.length) {
       const m = mesh(joined(solid), M.wall, false, [index * 1.37, 0, index * 0.71]);
@@ -199,6 +199,58 @@ export function buildWalls(walls: Wall[], rooms: LayoutRoom[] = []) {
     group.add(wall);
   }
   return group;
+}
+
+/** A brick with its joint, m, along a wall; the joint; and how thick the plaster on both faces is. */
+const BRICK = 0.25, JOINT = 0.014, PLASTER = { outside: 0.022, room: 0.014 };
+/**
+ * The top of a cut wall, from x0 to x1 along it at height `y`: bricks in their mortar between two coats of plaster, as a
+ * saw would leave it. Where two walls meet, one lies a hair over the other, so they never fight for a pixel.
+ */
+export function capOf(x0: number, x1: number, y: number, t: number, exterior: boolean, index: number): THREE.BufferGeometry {
+  const top = y + 0.004 + (exterior ? 0.006 : 0) + (index % 7) * 0.0007, s = new Section();
+  const rim = exterior ? PLASTER.outside : PLASTER.room, half = t / 2, core = half - rim, rows = core * 2 > 0.13 ? 2 : 1, deep = (core * 2) / rows;
+  s.flat(x0, x1, -half, -core, top, CUT.plaster);
+  s.flat(x0, x1, core, half, top, CUT.plaster);
+  s.flat(x0, x1, -core, core, top, CUT.mortar);
+  for (let r = 0; r < rows; r++) for (let i = Math.floor(x0 / BRICK) - 1; i * BRICK < x1; i++) {
+    const a = (i + (r % 2) / 2) * BRICK + JOINT / 2, z = -core + r * deep, tone = 0.9 + (((i * 7 + r * 5 + index * 3) % 11 + 11) % 11) * 0.02;
+    s.flat(Math.max(x0, a), Math.min(x1, a + BRICK - JOINT), z + (r ? JOINT / 2 : 0), z + deep - (r < rows - 1 ? JOINT / 2 : 0), top + 0.0003, CUT.brick, tone);
+  }
+  return s.made();
+}
+
+/** The same through a window: the reveal's plaster, the frame, and the pane in it. */
+export function sashOf(x0: number, x1: number, y: number, t: number): THREE.BufferGeometry {
+  const s = new Section(), top = y + 0.01, half = t / 2, F = 0.045;
+  s.flat(x0, x1, -half, half, top, CUT.sill);
+  s.flat(x0, x1, -0.04, 0.04, top + 0.001, CUT.frame);
+  const lights = Math.max(1, Math.round((x1 - x0 - 0.1) / 0.75)), each = (x1 - x0) / lights;
+  for (let i = 0; i < lights; i++) s.flat(x0 + each * i + F, x0 + each * (i + 1) - F, -0.011, 0.011, top + 0.002, CUT.pane);
+  return s.made();
+}
+
+/** Flat pieces of a cut, side by side. */
+class Section {
+  private pos: number[] = [];
+  private col: number[] = [];
+  private c = new THREE.Color();
+  flat(a: number, b: number, z0: number, z1: number, up: number, colour: string, by = 1) {
+    if (b - a < 1e-4) return;
+    this.c.set(colour).multiplyScalar(by);
+    this.pos.push(a, up, z0, a, up, z1, b, up, z1, a, up, z0, b, up, z1, b, up, z0);
+    // Over 1: this is a cut (materials/palette.ts).
+    for (let i = 0; i < 6; i++) this.col.push(this.c.r + 2, this.c.g + 2, this.c.b + 2);
+  }
+  made(): THREE.BufferGeometry {
+    const g = new THREE.BufferGeometry(), n = this.pos.length / 3;
+    g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(Array.from({ length: n * 3 }, (_, i) => (i % 3 === 1 ? 1 : 0)), 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(n * 2), 2));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
+    g.setIndex(Array.from({ length: n }, (_, i) => i));
+    return g;
+  }
 }
 
 /**

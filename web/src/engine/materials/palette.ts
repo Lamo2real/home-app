@@ -13,8 +13,6 @@ const std = (color: string, roughness = 0.8, extra: THREE.MeshStandardMaterialPa
 const PAINT = plain(together(), '#ffffff', 0.42), GLOSS = shine(together());
 /** A rug's own colour. */
 export const RUG = '#8a7867';
-/** The dark top edge of a wall, seen when the home is looked at from above. */
-export const CAP = '#3a322c';
 /** A material a little duller than its picture says: a lamp shows in it as a soft light, never as a glint. */
 const duller = <T extends THREE.MeshStandardMaterial>(m: T, by: number): T => { m.roughness *= by; return m; };
 
@@ -26,7 +24,6 @@ export const M = {
    *  draws every other plain thing of a piece with it (`plain`), or with `gloss` when one of them shines. */
   trim: PAINT,
   gloss: GLOSS,
-  wallCap: std(CAP, 0.9),
   slab: std('#2a2420', 0.95),
   // Floors.
   herringbone: skin(std('#9a7b5e', 0.62), 'oak_herringbone', { relief: 0.8 }),
@@ -94,20 +91,29 @@ export const M = {
 
 /** The walls' paint: towards the rooms, and towards the street. */
 export const WALL_COLOR = { inside: '#ebe4da', outside: '#c2b8a9' };
+/** A cut wall's top (build.ts `capOf`): its plaster, its bricks and the mortar between them. On the corners these are 2 more, which says it is a cut. */
+export const CUT = { plaster: '#e2d8ca', brick: '#b58f78', mortar: '#cfc1af', sill: '#ddd3c5', frame: '#f3f0ea', pane: '#93a3a6' };
 /** What a cut wall's top gives of itself at night (light/surfaces.ts): in step with the eye, 0 by day. */
 export const capNight = { value: 0 };
+/** What makes that a warm grey for the eye as it is now (light/home-light.ts). */
+export const capTint = { value: new THREE.Vector3(1, 1, 1) };
 /**
  * The walls' tops are a cut, not a surface in a room: drawn in the sky's even light alone, without the shadow of the wall's own
- * full height or the dark of the room beside it, which made one half of them a black slit. Known by their colour (`CAP`).
+ * full height or the dark of the room beside it, which made one half of them a black slit. Known by their colour (`CUT`).
  */
 M.wall.onBeforeCompile = (s) => {
   s.uniforms.capNight = capNight;
-  s.fragmentShader = s.fragmentShader.replace('void main() {', 'uniform float capNight;\nvoid main() {').replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+  s.uniforms.capTint = capTint;
+  s.fragmentShader = s.fragmentShader.replace('void main() {', 'uniform float capNight;\nuniform vec3 capTint;\nvoid main() {').replace('#include <color_fragment>', `#ifdef USE_COLOR
+if ( vColor.r > 1.5 ) diffuseColor.rgb = vColor - 2.0; else diffuseColor.rgb *= vColor;
+#endif`).replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
 #if defined( LT_LIT ) && defined( USE_COLOR ) && defined( USE_ENVMAP )
-if ( vColor.r < 0.06 && ltWn.y > 0.7 ) {
+if ( vColor.r > 1.5 ) {
   reflectedLight.directDiffuse = reflectedLight.directSpecular = reflectedLight.indirectSpecular = vec3( 0.0 );
   vec3 capSky = getIBLIrradiance( geometryNormal );
-  reflectedLight.indirectDiffuse = vColor.rgb * ( vec3( dot( capSky, vec3( 0.3333 ) ) ) * RECIPROCAL_PI * 1.9 + capNight * mix( vec3( 1.0 ), ltOut.rgb, step( 0.5, ltOut.w ) ) );
+  // At night it is a quiet warm grey whatever light the eye is used to (capTint): in the lamps' white it would shine blue.
+  vec3 capOwn = mix( diffuseColor.rgb, dot( diffuseColor.rgb, vec3( 0.3, 0.59, 0.11 ) ) * capTint, step( 0.001, capNight ) );
+  reflectedLight.indirectDiffuse = capOwn * ( vec3( dot( capSky, vec3( 0.3333 ) ) ) * RECIPROCAL_PI * 0.9 + 0.26 * capNight * mix( 1.0, ltOut.g, step( 0.5, ltOut.w ) ) );
 }
 #endif`);
 };

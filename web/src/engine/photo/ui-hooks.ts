@@ -28,6 +28,8 @@ export type UiHooks = {
   bar(px: number): void;
   /** The lamp whose panel is open (a fixture's id): by day its light is drawn stronger, so what the panel does can be seen. */
   lamp(id: string | null): void;
+  /** Whether this lamp's own wall is cut away now, and the lamp with it: only its button says where it is. */
+  cutAway(id: string): boolean;
   /** The camera without the move, for framing. */
   plain(): THREE.PerspectiveCamera;
 };
@@ -54,8 +56,10 @@ export function uiHooks(e: {
   redraw: () => void;
   bar?: (px: number) => void;
   lamp?: (id: string | null) => void;
-  /** The walls lowered to show that lamp. */
-  low?: () => ReadonlySet<number>;
+  /** The walls that are cut now: those on your side, and the one before that lamp (engine/home-cut.ts). */
+  low?: () => ReadonlyMap<number, readonly [number, number] | 'all'>;
+  /** Whether this lamp's own wall is cut away, and the lamp with it. */
+  cutAway?: (id: string) => boolean;
   /** Takes the still view's tiny moves out of a copy of the camera, so names stand where they stood. */
   steady?: (c: THREE.PerspectiveCamera) => void;
   /** Ends a still view that is half made: it would put the camera's old frame back over the new one. */
@@ -84,6 +88,7 @@ export function uiHooks(e: {
     get moved() { return at; },
     bar: (px) => e.bar?.(px),
     lamp: (id) => e.lamp?.(id),
+    cutAway: (id) => e.cutAway?.(id) ?? false,
     plain: () => (at && !e.taken() ? still() : e.camera),
     sight() {
       const { w, h } = e.size();
@@ -91,7 +96,7 @@ export function uiHooks(e: {
       const c = e.camera.clone();
       e.steady?.(c);
       const low = e.low?.();
-      return low?.size ? { ...sightOf(c, w, h), low } : sightOf(c, w, h);
+      return low?.size ? { ...sightOf(c, w, h), low: [...low] } : sightOf(c, w, h);
     },
     homeBox() {
       const { w, h } = e.size(), b = e.bounds();

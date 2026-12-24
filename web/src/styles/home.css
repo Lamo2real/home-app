@@ -68,17 +68,22 @@
   width: 26px; height: 26px; background: radial-gradient(circle, color-mix(in srgb, var(--g-halo) 42%, transparent), color-mix(in srgb, var(--g-halo) 14%, transparent) 70%);
   box-shadow: var(--mark), inset 0 0 0 1px rgba(28, 23, 18, 0.3), 0 0 0 2px var(--g-body), 0 0 0 3px var(--lead-edge), 0 0 12px 4px color-mix(in srgb, var(--g-halo) 55%, transparent);
 }
-/* Off: a small quiet dot. */
-.stage .hotspot .opal[data-on='false'] { width: 7px; height: 7px; background: #6b645b; box-shadow: var(--mark), 0 0 0 1.5px var(--lead-ink), 0 0 0 2.25px var(--lead-edge); }
-/* Its lamp is behind a wall, at the end of the stem: then the light is the dot. */
-.stage .hotspot[data-lifted]:not([aria-pressed='true'], [data-edit='true']) .opal[data-on='true'] { width: 11px; height: 11px; background: var(--g-core); }
-/* Too far away to press one by one: only a small mark on each lamp, so a white disc says that it is a lamp. */
+/* Off: a small porcelain plate with a bulb on it, so it says "a lamp" and not "a screw". */
+.hotspot .opal svg { display: none; }
+.stage .hotspot .opal[data-on='false'], .stage .hotspot[data-lifted]:not([aria-pressed='true'], [data-edit='true']) .opal[data-on='true'] { display: grid; place-items: center; width: 22px; height: 22px; }
+.stage .hotspot .opal[data-on='false'] { background: var(--mat-plate); color: var(--ink-2); box-shadow: var(--mark), 0 0 0 1px var(--lead-edge), 0 2px 4px rgba(20, 16, 12, 0.32); }
+.stage .hotspot:not([aria-pressed='true'], [data-edit='true']) .opal[data-on='false'] svg { display: block; }
+/* On, but behind a wall or gone with a cut one: there is no lamp to see in the ring, so the plate itself is lit. */
+.stage .hotspot[data-lifted]:not([aria-pressed='true'], [data-edit='true']) .opal[data-on='true'] { background: var(--g-core); color: #4a3410; }
+.stage .hotspot[data-lifted]:not([aria-pressed='true'], [data-edit='true']) .opal[data-on='true'] svg { display: block; }
+/* Too far away to press one by one: only a mark on each lamp, so a white disc says that it is a lamp. */
 .stage[data-grouped] .hotspot[data-mark] .opal { visibility: visible; pointer-events: none; transition: none; }
 .stage[data-grouped] .hotspot[data-mark] .opal[data-on='true'] { width: 14px; height: 14px; box-shadow: 0 0 0 1.5px var(--g-body), 0 0 0 2.25px var(--lead-edge), 0 0 8px 3px color-mix(in srgb, var(--g-halo) 55%, transparent); }
-.stage[data-grouped] .hotspot[data-mark] .opal[data-on='false'] { width: 5px; height: 5px; box-shadow: 0 0 0 1.25px var(--lead-ink), 0 0 0 2px var(--lead-edge); }
+.stage[data-grouped] .hotspot[data-mark] .opal[data-on='false'] { width: 15px; height: 15px; }
+.stage[data-grouped] .hotspot[data-mark] .opal svg { width: 10px; height: 10px; }
 .hotspot[data-dim='true'] .opal { opacity: 0.5; }
 .hotspot:active .opal { scale: 0.9; }
-@media (hover: hover) { .hotspot:hover:not(:active) .opal { scale: 1.12; } .hotspot:hover:not(:active) .opal[data-on='false'] { scale: 1.6; } }
+@media (hover: hover) { .hotspot:hover:not(:active) .opal { scale: 1.12; } }
 /* Its panel is open: a blue ring round the lamp, nothing over it. */
 .stage .hotspot[aria-pressed='true'] .opal { --mark: 0 0 0 3px var(--on-enamel), 0 0 0 7px var(--enamel), 0 2px 8px 6px var(--shade-2); width: 28px; height: 28px; background: none; }
 .hotspot[data-state='failed'] .opal { --mark: 0 0 0 2px var(--plate), 0 0 0 5px var(--red); }
@@ -115,9 +120,7 @@
 .room-tag-pill { position: relative; }
 .lead { display: none; position: absolute; left: 50%; top: 50%; width: var(--lead); height: 2px; margin-top: -1px; transform-origin: 0 50%; transform: rotate(var(--lead-turn)); background: var(--lead-ink); box-shadow: 0 0 0 1px var(--lead-edge); pointer-events: none; }
 .lead::after { content: ''; position: absolute; right: -4px; top: -3px; width: 8px; height: 8px; border-radius: 50%; background: inherit; box-shadow: 0 0 0 1px var(--lead-edge); }
-:is(.room-tag, .hotspot)[data-lead] > .lead { display: block; }
-/* No dot at a lamp's end of the line: the lamp is there, and a second circle would look like a second lamp. */
-.hotspot > .lead::after { display: none; }
+.room-tag[data-lead] > .lead { display: block; }
 .building-home .lead { background: var(--on-enamel); }
 @media (hover: hover) { .room-tag:hover .room-tag-pill { background: var(--mat-lit); } }
 .room-tag:active .room-tag-pill { scale: 0.97; }
@@ -125,6 +128,8 @@
 .building-home:hover .room-tag-pill { background: var(--mat-enamel); }
 .building-home:disabled { opacity: 1; pointer-events: none; }
 /* A phone: names step aside while a panel is open. */
+/* A small screen shows a small home: smaller rings, so two lamps side by side stay two. */
+@media (max-width: 767px) { .stage .hotspot:not([aria-pressed='true'], [data-edit='true'], [data-lifted]) .opal[data-on='true'] { width: 20px; height: 20px; } }
 @media (max-width: 767px) { .stage[data-panel] .room-tag { display: none; } .room-tag-pill { max-width: 128px; padding: 2px 6px; border-radius: 6px; font-size: var(--fs-s); } .tag-lit { width: 8px; height: 8px; margin-right: 5px; } }
 
 /* ---------- the shelf of scenes ---------- */

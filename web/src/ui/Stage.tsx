@@ -2,7 +2,7 @@
  * Home: the 3D home and the few quiet parts round it (docs/LOOK.md "Home"): keys at the top, opal lamps on the lamps,
  * room names on small plates, the shelf of scenes. The engine draws the home; this file places the parts on it.
  */
-import { Building2, Check, ChevronUp, DoorOpen, Footprints, Hand, Lamp as LampIcon, LogOut, Maximize2, Play, X } from 'lucide-react';
+import { Building2, Check, ChevronUp, DoorOpen, Footprints, Hand, Lamp as LampIcon, Lightbulb, LogOut, Maximize2, Play, X } from 'lucide-react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent as RPointerEvent } from 'react';
 import type { Anchor, House, Quality, View } from '../engine';
 import { findImagerySource, IMAGERY_CREDIT, loadGroundPhoto, OUTLINE_CREDIT, photoLayers, photoZoom } from '../lib/aerial';
@@ -14,7 +14,7 @@ import { readWalkWalls } from '../lib/walk-walls';
 import { readWalkCamera, rememberWalkCamera } from '../lib/third-person';
 import { setWalkActive } from '../lib/activity';
 import { spreadSpots, type Box } from '../lib/hotspots';
-import { hiddenBy, metrePx, spotOf, homeOutline, seeRooms, standNames, type Lamp, type Stand } from '../lib/room-sight';
+import { hiddenBy, metrePx, homeOutline, seeRooms, standNames, type Lamp, type Stand } from '../lib/room-sight';
 import { furnitureLabel, furnitureSize } from '../lib/catalog';
 import { LIMITS, moveFurniture, resizeFurniture, rotateFurniture } from '../lib/layout-edit';
 import { importApiFor } from '../lib/layoutImport';
@@ -80,8 +80,8 @@ function pillSize(el: HTMLElement): [number, number] {
 }
 
 /** The thin line from the middle of a plate to what it names, px from there; none when it stands on it. */
-/** A lamp's button this far from its lamp gets a stem, px; behind a wall it goes up no more than STEM_MAX. */
-const STEM_FROM = 14, STEM_MAX = 44;
+/** A press this near a lamp's mark means that lamp, px, also where the button of the one beside it lies over it. */
+const MARK_PX = 13;
 /** On a small screen the lamps of a room are one, its name, until a metre of the home is this many px (and back again under the second). */
 const NEAR_PX = 48, FAR_PX = 44;
 function setLead(el: HTMLElement, to: { x: number; y: number } | null) {
@@ -387,12 +387,23 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
 
   /** Small screen, far away: each room's lamps are one, its name. */
   const grouped = useRef(false);
+  /** Where each lamp's mark is drawn, px. */
+  const drawn = useRef(new Map<string, { x: number; y: number }>());
   /** Each name's last step aside, px: kept while the home turns, so no name flickers from side to side. */
   const steps = useRef(new Map<string, { dx: number; dy: number }>());
   /** The anchors every name stands settled for. */
   const stoodAt = useRef<object | null>(null);
   const stillTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(stillTimer.current), []);
+
+  /** The lamp whose mark was pressed, when that is not the button's own. A key press has no place: null. */
+  function pressedMark(e: { clientX: number; clientY: number; detail: number }, own: string): string | null {
+    const host = hostRef.current?.getBoundingClientRect();
+    if (!host || !e.detail || editModeRef.current) return null;
+    let best: string | null = null, near = MARK_PX;
+    for (const [id, p] of drawn.current) { const d = Math.hypot(e.clientX - host.left - p.x, e.clientY - host.top - p.y); if (d < near) { near = d; best = id; } }
+    return best && best !== own ? store.get().layout.fixtures.find((f) => f.id === best)?.hueLightId ?? null : null;
+  }
 
   /** `settled`: the home has stopped, so every name takes its best place again. */
   function placeHotspots(settled = false) {
@@ -416,16 +427,13 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
     const alone = (id: string) => !grouped.current || (!!picked && (picked.id === id || (!!picked.roomId && plan.fixtures.find((f) => f.id === id)?.roomId === picked.roomId)));
     const lifted = new Set<string>();
     const spots = ids.filter((id) => !id.startsWith('room:') && seen[id]?.visible && alone(id)).map((id) => ({ id, x: seen[id]!.x, y: seen[id]!.y }));
-    // A lamp behind a wall: its button stands just over the wall, on a short stem down to the lamp (docs/LOOK.md "Lamps").
+    // A lamp you can't see, behind a wall or gone with a cut one: a lit plate says where it is (docs/LOOK.md "Lamps").
     if (sight && !arranging) {
       const at = spots.map((s) => seen[s.id]!.at ?? null), up = hiddenBy(plan, sight, W, H, at.map((p) => p ?? sight.eye));
       spots.forEach((s, i) => {
         const p = at[i];
-        if (!p || !up[i]) return;
-        // The one whose panel is open: the wall in front of it goes down (engine/index.ts lowerWalls), its ring stays round it.
-        if (s.id === picked?.id) return;
-        lifted.add(s.id);
-        s.y = Math.max(s.y - STEM_MAX, Math.min(s.y, spotOf(sight, [p[0], p[1] + up[i]!, p[2]])[1] - 13));
+        // The one whose panel is open: the wall in front of it is cut (engine/index.ts lampRays), its ring stays round it.
+        if (p && s.id !== picked?.id && (up[i] || houseRef.current?.ui?.cutAway(s.id))) lifted.add(s.id);
       });
     }
     const spread = arranging ? null : spreadSpots(spots, 48, room.lamps, undefined, new Set(picked ? [picked.id] : []));
@@ -451,14 +459,12 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
       el.style.transform = `translate3d(${Math.round(at.x * 4) / 4}px, ${Math.round(at.y * 4) / 4}px, 0)`;
       el.dataset.offscreen = String(!shows);
       el.style.visibility = shows ? '' : 'hidden';
-      // Beside its lamp, it says which one it is.
       const dx = a.x - at.x, dy = a.y - at.y;
-      const away = Math.hypot(dx, dy) > STEM_FROM;
-      setLead(el, !arranging && away && id !== picked?.id ? { x: dx, y: dy } : null);
-      // Nudged only a little: the ring stays round the lamp itself, inside its 48 px.
-      el.style.setProperty('--ox', !arranging && !away && id !== picked?.id ? `${dx.toFixed(1)}px` : '0px');
-      el.style.setProperty('--oy', !arranging && !away && id !== picked?.id ? `${dy.toFixed(1)}px` : '0px');
-      el.toggleAttribute('data-lifted', away || lifted.has(id));
+      // Only the button makes room for its neighbours: what is drawn stays on the lamp itself.
+      el.style.setProperty('--ox', !arranging && id !== picked?.id ? `${dx.toFixed(1)}px` : '0px');
+      el.style.setProperty('--oy', !arranging && id !== picked?.id ? `${dy.toFixed(1)}px` : '0px');
+      if (shows) drawn.current.set(id, a); else drawn.current.delete(id);
+      el.toggleAttribute('data-lifted', lifted.has(id));
     }
     // Then the names: each on its own room as it is seen from here, or beside the home with a line to it (lib/room-sight.ts).
     const names = ids.filter((id) => id.startsWith('room:') && seen[id]).map((id) => {
@@ -685,14 +691,15 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
               onPointerMove={onHotMove}
               onPointerUp={onHotUp}
               onPointerCancel={onHotUp}
-              onClick={() => {
+              onClick={(e) => {
                 if (dragRef.current?.moved) return;
+                const other = pressedMark(e, f.id);
+                if (other) { store.select(selectedLight === other ? null : { kind: 'light', id: other }); return; }
                 if (f.hueLightId) store.select(selectedLight === f.hueLightId ? null : { kind: 'light', id: f.hueLightId });
               }}
             >
-              <i className="lead" aria-hidden="true" />
               {lit > 0 && <span key={lit} className="hotspot-bloom" aria-hidden="true" onAnimationEnd={doneOnce} />}
-              <Opal className="hotspot-dot" on={on} />
+              <Opal className="hotspot-dot" on={on}><Lightbulb size={13} strokeWidth={2.2} aria-hidden="true" /></Opal>
               {v && <span className="hotspot-label">{v.light.name}</span>}
             </button>
           );
