@@ -123,7 +123,8 @@ class Builder {
   /** Where a body's roof goes: a house lower than the home's floor keeps its own when the rest is taken off. */
   private crown: Solid = this.solid.roof;
   private body = 0;
-  private seed = 1;
+  /** Every opening's own number comes from its turn; a vent takes none, so one more of them changes no window. This start leaves the demo's lit windows across the yard. */
+  private seed = 7;
   private readonly walls: HouseMesh['walls'] = [];
   /** How many walls came before this body's own; -1 while they are not counted. */
   private first = -1;
@@ -249,7 +250,7 @@ class Builder {
     }
     // What fills it.
     const my = this.spec.home, at = w.at(x + W / 2, z, 0), home = piece === 'home' && t.kind !== 'louvre' && this.body === my.body && (my.windows ? edge !== undefined && my.windows.some((h) => h.edge === edge && along > h.x[0] && along < h.x[1]) : !!this.mine?.(at[0], at[2]));
-    const hash = hash32(this.seed++, this.body, Math.round(x * 8), Math.round(z * 8));
+    const hash = hash32(t.kind === 'louvre' ? 0 : this.seed++, this.body, Math.round(x * 8), Math.round(z * 8));
     // Now and then somebody has a sash open. Its number says so to the shader (house/material.ts): OPEN and over, and AJAR for the sash itself.
     const ajar = t.kind === 'window' && t.parts === 2 && t.transom && piece !== 'home' && !home && W > 0.9 && (hash >>> 18) % 7 === 0, seed = (hash & ~255) | (ajar ? OPEN + (hash % 12) : (hash & 255) % AJAR);
     if (ajar) this.sash(w, x, z, deep, t, { type: this.types[name]!, seed: AJAR, rank: 1, home, before }, piece, 1.15 + 0.5 * (((hash >>> 12) & 31) / 31));
