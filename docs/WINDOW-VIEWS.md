@@ -101,8 +101,8 @@ Clean glass has no colour of its own. By day you see out through it. At night, i
 the yard and, over it, your own room.
 
 - **How much:** little when you look straight at it, more the more you look along it (two panes, four faces: about a
-  seventh of the light straight on, of which the picture shows 42 %, so the yard stays the clearer of the two). By day it is as
-  much of a room that is much darker than the outside, and the picture shows less of it (30 %): no milky veil over the view.
+  seventh of the light straight on, of which the picture shows 42 %, so the yard stays the clearer of the two). By day it mirrors
+  as much as glass really does, but only what is light in the room counts: no milky veil over the view.
   In a dark room there is nothing to mirror, so the glass is clear.
 - **What:** one look into the room for each point of the glass. The eye looks through the pane at what is far off, so the room in
   it is out of focus: light above and dark below, with no line where wall and ceiling meet; the furniture as
@@ -110,6 +110,9 @@ the yard and, over it, your own room.
   lamp that is on, as a soft warm glow of its shade's real size and shape where it really hangs, with its pool of light on the wall
   behind it; and you, where you stand: hair, face, shoulders, arms and legs, round, with a light edge when the light is behind you.
   It is as bright as the room: lamps down, and it goes with them. Their colour is the lamps' colour.
+- **Its edge:** along the sash runs the dark strip that holds the two panes apart, and beside it a little of the green of glass seen
+  through its edge. From the side the pane mirrors its own white sash and the reveal of the wall. Both follow the measures of `windowFrame`
+  (`furniture/wall-dressing.ts`): change them together. By day the room's other windows are bright in it, at night dark.
 - **No glints:** a lamp in the glass is a dim shade, never a bright spot, and nothing in it moves unless you do.
 - **The same moving and at rest:** the lamps, furniture and you are numbers of its own (`mirrored`), not three.js's lights. The
   still view (docs/LIVE-SUN.md "A still view gets better") puts those lights away and brings its own: read from there, the
