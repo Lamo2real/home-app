@@ -17,6 +17,8 @@ export const MAX_WINDOWS = 8;
 const vec = () => ({ value: new Float32Array(4) });
 const vecs = (n: number) => ({ value: new Float32Array(4 * n) });
 
+/** What each room of the home gets from its own lamps alone, three numbers a room (rooms.ts): for its windows, seen from outside. */
+export const roomLamps = { value: new Float32Array(MAX_ROOMS * 3) };
 export const lt = {
   /**
    * The still view: x: the sky's light comes from one shadowed direction after another, not from its map; y: this is one;

@@ -106,7 +106,7 @@ export function sectionGeometry(rings: readonly Ring[], mine: readonly P2[][], w
         const to = v - 0.05;
         if (to - from > 0.5) {
           const q = ([[from - 0.05, -1], [to, -1], [to, 1], [from - 0.05, 1]] as const).map(([w, d]) => p(w, (d * thick) / 2)), n: P2 = along ? [-u[1], u[0]] : [u[0], u[1]], e: P2 = along ? u : [-u[1], u[0]];
-          quad(q.map((c) => [c[0], SECTION_Y, c[1]]), [0, 1, 0], TOP, KIND.cap);
+          quad(q.map((c) => [c[0], SECTION_Y - 0.004, c[1]]), [0, 1, 0], TOP, KIND.cap); // a hair under the outside walls' cap, which it runs into
           side(q[0]!, q[1]!, [-n[0], -n[1]], low, SECTION_Y, SIDE); side(q[3]!, q[2]!, n, low, SECTION_Y, SIDE);
           side(q[1]!, q[2]!, e, low, SECTION_Y, SIDE); side(q[0]!, q[3]!, [-e[0], -e[1]], low, SECTION_Y, SIDE);
         }

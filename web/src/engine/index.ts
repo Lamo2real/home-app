@@ -1354,6 +1354,7 @@ export async function createHouse(
     setView('home');
     const to = (roomId ? roomView(roomId, 0.86, homeAngles().azimuth) : null) ?? homeView();
     if (instant) { fadeTween = null; applyFade(0); jumpTo(to); requestRender(); return; }
+    building.markToward(markAhead()[0]!); // the mark moves once, as the flight starts, if its window would be seen from the side on the way
     fadeTo(0, true);
     flyTo(to, FLY_IN_MS, { via: null });
   }

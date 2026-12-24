@@ -60,7 +60,7 @@ cut open at its floor, with the street round it: the navy grid is only in the to
   down over the wall under them, so there is no line between the two. At night a window there is lit when its room's lamps are on. Two draw calls. Not
   without a graphics card, and not while you walk inside.
 - **The Your home mark** ends on one of the home's own windows (`BuildingView.markToward`): one that you see, that faces you
-  well, and that also shows half way in. It stays on that window as long as it shows, and never changes in a flight. It goes
+  well, and that also shows half way in. It stays on that window as long as it shows, and never changes in a flight. If the way in would show that window from the side, the mark moves once, as the flight starts. It goes
   along on the way in, as a mark you cannot press, until your floor lifts off.
 - **It can stay instead of fading out** (`BuildingView.stays`): then your home stands on the open house, on its ground. While
   you are inside at eye height, `lookOut` lets the whole building stand round you, but for the piece of wall right before

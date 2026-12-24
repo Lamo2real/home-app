@@ -17,7 +17,7 @@ import type { HouseKind, HouseMaterial, HouseWindow } from '../../lib/house-spec
 import { drawsPlain } from '../light/no-card';
 import { FRONTS } from './front';
 import { CELLS } from '../light/plan-map';
-import { lt, maps } from '../light/shared';
+import { lt, maps, MAX_ROOMS, roomLamps } from '../light/shared';
 import type { HousePictures } from './pictures';
 
 export const LAMPS = 8;
@@ -81,6 +81,8 @@ export function houseUniforms(materials: HouseMaterial[], windows: HouseWindow[]
     /** The home's own front (house/front.ts), 0 for anything else: how high each of its walls stands. */
     hsFront: { value: 0 }, hsTops: { value: new Float32Array(FRONTS * 2) },
     hsGround: { value: ground },
+    /** What each of the home's rooms gets from its own lamps: its low windows at the front show it. */
+    hsRoomLamps: roomLamps,
     /** The open house (section.ts): the home's middle on the plan and how far its rooms reach; the tone it goes over into. */
     hsHomeAt: { value: new THREE.Vector3(0, 0, 8) }, hsFarTone: { value: new THREE.Color('#77787a') },
     /** The way its walls run on the plan, and across: its floors' boards lie so. */
@@ -228,7 +230,7 @@ vec3 hsBumped(vec3 n) {
 `;
 
 const OPENINGS_GLSL = /* glsl */ `
-uniform vec4 hwA[HS_WINS]; uniform vec4 hwB[HS_WINS]; uniform vec4 hwC[HS_WINS]; uniform vec4 hwD[HS_WINS]; uniform vec2 hsAcross; uniform float hsFront;
+uniform vec4 hwA[HS_WINS]; uniform vec4 hwB[HS_WINS]; uniform vec4 hwC[HS_WINS]; uniform vec4 hwD[HS_WINS]; uniform vec2 hsAcross; uniform float hsFront; uniform vec3 hsRoomLamps[${MAX_ROOMS}];
 varying vec4 vHwAt; flat varying vec4 vHwInfo;
 struct Hw { vec3 colour; vec3 glow; float glass; float rough; float open; };
 // How far below the opening's top edge q is.
@@ -376,8 +378,9 @@ Hw hwLook() {
     float room_ = floor(texelFetch(ltPlanMap, ivec2(clamp(at_, 0.001, 0.999) * ${CELLS}.0), 0).r * 255.0 + 0.5);
     if (room_ < 250.0) {
       lamp = max(ltRoomAmb[int(room_)].rgb, vec3(0.0)) * 1.5 / mix(vec3(1.0), max(ltOut.rgb, vec3(0.05)), step(0.5, ltOut.w)); // as bright as the room itself looks
-      // At night a window is what the eye picks out: with the room's own lamps on it stands out like any lit window of the house; what only comes in by a doorway leaves it dark.
-      float much = dot(lamp, vec3(0.2126, 0.7152, 0.0722)); lamp = mix(lamp, lamp / max(much, 1e-4) * hsGain * 1.1 * smoothstep(0.04, 0.24, much / max(hsGain, 1e-3)), hsLit);
+      // At night a window is what the eye picks out: with a lamp of its own room on, it stands out like any lit window of the house. What only comes in by a doorway leaves it dark.
+      vec3 own_ = hsRoomLamps[int(room_)]; float much = dot(own_, vec3(0.2126, 0.7152, 0.0722)) * lamp.g / max(ltRoomAmb[int(room_)].g, 1e-4);
+      lamp += own_ / max(dot(own_, vec3(0.2126, 0.7152, 0.0722)), 1e-4) * hsGain * 1.1 * hsLit * smoothstep(0.005, 0.1, much / max(hsGain, 1e-3));
     }
   }
   #endif
