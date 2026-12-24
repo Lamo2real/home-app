@@ -587,8 +587,8 @@ export class HomeLight {
     const evening = this.shut * (1 - day), cool = MOONLIT.map((v, q) => v + (ABOVE[q]! - v) * (1 - this.shut)) as Rgb;
     const a = lt.ltRoomAmb.value, from = lt.ltRoomFrom.value;
     this.light!.round.slice(0, MAX_ROOMS).forEach((round, i) => {
-      // Seen from above, what only the night sky lights is as grey as the night outside: the eye, used to warm lamps, would make it a bright blue.
-      const only = (1 - day) * (1 - this.shut) * smoothstep(0, 0.25, 1 - round[0] / Math.max(1e-6, round[2])), night = cool.map((v, q) => v / Math.max(0.05, this.eye![q]!)) as Rgb;
+      // Seen from above, what only the night sky lights (it is not warm in the picture) is as grey as the night outside: the eye, used to warm lamps, would make it a bright blue.
+      const only = (1 - day) * (1 - this.shut) * (1 - smoothstep(1.1, 1.6, (round[0] * this.eye![0]) / Math.max(1e-6, round[2] * this.eye![2]))), night = cool.map((v, q) => v / Math.max(0.05, this.eye![q]!)) as Rgb;
       const c = mix3(round, night.map((v) => (v * lum(round)) / lum(night)) as Rgb, only);
       const r = this.rooms?.list[i], floor = least * (r?.tiled ? WHITE_TILES : r?.windows.length ? 1 + (WINDOWED - 1) * day : 1);
       const own = r?.windows.length ? 1 + ((r.tiled ? ROUND_TILED : ROUND_DAY) - 1) * day * this.shut : 1, warm = [1 - 0.05 * day, 1, 1 + 0.09 * day];
