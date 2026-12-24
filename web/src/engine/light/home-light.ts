@@ -582,7 +582,7 @@ export class HomeLight {
       const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
       if (!m?.isMeshStandardMaterial) return;
       m.emissive.setRGB(m.color.r / Math.max(0.05, wb[0]), m.color.g / Math.max(0.05, wb[1]), m.color.b / Math.max(0.05, wb[2]));
-      m.emissiveIntensity = e;
+      m.emissiveIntensity = e * ((m.userData.own as number | undefined) ?? 1); // dark hair needs more to be seen at all
     });
   }
 
