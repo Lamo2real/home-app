@@ -16,6 +16,7 @@ import * as THREE from 'three';
 import type { HouseKind, HouseMaterial, HouseWindow } from '../../lib/house-spec';
 import { drawsPlain } from '../light/no-card';
 import { FRONTS } from './front';
+import { registerMaterial } from '../light/materials';
 import { CELLS } from '../light/plan-map';
 import { lt, maps, MAX_ROOMS, roomLamps } from '../light/shared';
 import type { HousePictures } from './pictures';
@@ -133,21 +134,27 @@ vec3 hsStreet(vec3 p, vec3 n) {
     vec4 l = hsLamps[i];
     if (l.w <= 0.0) continue;
     vec3 v = l.xyz - p; float inv = inversesqrt(dot(v, v) + 0.6); vec3 d = v * inv;
-    e += l.w * max(0.0, dot(n, d)) * smoothstep(-0.12, 0.66, d.y) * inv * inv; all += l.w;
+    e += l.w * max(0.0, dot(n, d)) * smoothstep(0.06, 0.62, d.y) * inv * inv; all += l.w;
   }
   all /= ${LAMPS}.0;
   float high = max(p.y - hsGround, 0.0) / 9.0;
-  return hsLampTint * (e + all * 0.0016 * (0.75 - 0.6 * n.y) / (1.0 + high * high)) + all * vec3(0.0012, 0.0016, 0.0024) * (0.75 + 0.5 * n.y);
+  return hsLampTint * (e + all * 0.0024 * (0.75 - 0.6 * n.y) / (1.0 + high * high)) + all * vec3(0.0012, 0.0016, 0.0024) * (0.75 + 0.5 * n.y);
 }
 // What the moon and the sky over a town leave on a roof (n: its face, m: toward the moon): the slopes toward it paler than those away from it, so
 // a roof keeps its own colour, its seams and its shape in the dark. Well under any lit window.
-vec3 hsMoonlit(vec3 n, vec3 m) { return hsMoon * vec3(0.93, 1.0, 1.12) * (0.055 + 0.04 * max(n.y, 0.0) + 0.1 * max(dot(n, m), 0.0)); }
-vec3 hsGrey(vec3 e, float k) { return mix(e, vec3(dot(e, vec3(0.2126, 0.7152, 0.0722))) * vec3(0.97, 1.0, 1.06), k); }
+vec3 hsMoonlit(vec3 n, vec3 m) { return hsMoon * vec3(0.98, 1.0, 1.05) * (0.055 + 0.04 * max(n.y, 0.0) + 0.1 * max(dot(n, m), 0.0)); }
+vec3 hsGrey(vec3 e, float k) { return mix(e, vec3(dot(e, vec3(0.2126, 0.7152, 0.0722))) * vec3(1.0, 1.0, 1.02), k); }
+// A pale sill or cornice under a dark sky: nothing there to call it white by, so it stays near the wall it sits on (street/light.ts stHeld).
+// The night's blue is taken out of it too, and old copper keeps little of its green.
+vec3 hsHeld(vec3 c) {
+  float l = dot(c, vec3(0.2126, 0.7152, 0.0722)), green = smoothstep(0.0, 0.06, c.g - max(c.r, c.b));
+  return mix(vec3(1.0), mix(vec3(1.0), 0.6 * mix(vec3(1.0), l / max(c, vec3(0.02)), 0.35) * vec3(1.05, 1.0, 0.8), green) * mix(vec3(1.0), vec3(1.13, 0.97, 0.88), smoothstep(0.2, 0.5, l)) * 1.35 / (1.0 + 4.2 * max(l - 0.12, 0.0)), hsMoon);
+}
 // After dark the eye sees hardly any colour where no lamp reaches: walls and roofs under the night sky are grey, a little of their own left in them.
 vec3 hsDim(vec3 light, vec3 c, vec3 n) {
   float moon = 0.0; for (int i = 0; i < ${LAMPS}; i++) moon += hsLamps[i].w;
   vec3 e = light + c * RECIPROCAL_PI * moon * vec3(0.00042, 0.00045, 0.0005) * (0.5 + 1.9 * max(n.y, 0.0));
-  return hsGrey(e, 0.62 * hsLit);
+  return hsGrey(e, 0.55 * hsLit) * hsHeld(c);
 }
 // Seen out of a lit room at night: what a yard full of lit windows gives its walls, warm and in broad soft patches, most of it
 // lower down; and a cooler rest of the town's light over all of it. Without it the wall across is one flat dark blue.
@@ -365,6 +372,14 @@ vec3 hwPassage(vec2 o, vec3 d, vec2 S, float deep, vec3 street, vec3 yard, vec3 
   vec3 out_ = yard * RECIPROCAL_PI * mix(vec3(0.19, 0.18, 0.165), wall, up) + vec3(1.0, 0.66, 0.36) * hsGain * 0.3 * some * pane * up;
   return mix(c, out_, back);
 }
+#ifdef LT_LIT
+// What the home's room behind a window has from its own lamps.
+vec3 hsOwnRoom(vec3 p, vec3 n) {
+  vec2 at = (p.xz - n.xz * 0.9 - ltMapBox.xy) * ltMapBox.zw; if (at.x < 0.0 || at.y < 0.0 || at.x > 1.0 || at.y > 1.0) return vec3(0.0);
+  float room = floor(texelFetch(ltPlanMap, ivec2(min(at, 0.999) * ${CELLS}.0), 0).r * 255.0 + 0.5);
+  return room < 250.0 ? hsRoomLamps[int(room)] : vec3(0.0);
+}
+#endif
 Hw hwLook() {
   int k = int(vHwInfo.x + 0.5); vec4 A = hwA[k], B = hwB[k], C = hwC[k], D = hwD[k];
   float kind = A.x, s = vHwInfo.y + vHwInfo.x * 31.0, rank = vHwInfo.z / 255.0;
@@ -416,12 +431,17 @@ Hw hwLook() {
   #ifdef LT_LIT
   look_ = mix(look_, vec3(5.6, 4.0, 2.5), ltHome.w);
   #endif
-  float on = kind > 2.5 ? step(0.02, hsLit) : step(rank, hsLit * (shop > 0.5 ? 0.75 : kind > 1.5 ? 0.9 : 0.42)) * step(0.02, hsLit);
+  float on = kind > 2.5 ? step(0.02, hsLit) : step(rank, hsLit * (shop > 0.5 ? 0.75 : kind > 1.5 ? 0.9 : 0.3)) * step(0.02, hsLit);
   vec3 warm = mix(vec3(1.0, 0.58, 0.27), vec3(1.0, 0.78, 0.55), r.w); if (r.w > 0.93) warm = vec3(0.62, 0.78, 1.0); if (shop > 0.5) warm = vec3(1.0, 0.86, 0.68);
-  vec3 lamp = warm * on * hsGain * look_ * (0.35 + 1.1 * r.y * r.y + 0.3 * r.x) * (shop > 0.5 ? 2.0 : 1.0);
+  vec3 lamp = warm * on * hsGain * look_ * (0.28 + 0.8 * r.y * r.y + 0.25 * r.x) * (shop > 0.5 ? 2.0 : 1.0);
   // The home's own windows, seen from outside: a warm room in every one, brighter than any neighbour's, by day a little too.
-  float mine = step(vHwInfo.z, 0.5) * step(kind, 0.5);
-  warm = mix(warm, vec3(1.0, 0.66, 0.33), mine); lamp = mix(lamp, warm * hsGain * look_ * on * 2.1, mine);
+  float mine = step(vHwInfo.z, 0.5) * step(kind, 0.5), own_on = 1.0;
+  warm = mix(warm, vec3(1.0, 0.66, 0.33), mine); 
+  #ifdef LT_LIT
+  // At night each shows its own room's lamps, their colour and whether they are on; a dark home keeps the faintest light, so it is still found.
+  if (mine > 0.5 && hsLit > 0.02) { vec3 c = hsOwnRoom(vHsP, N); float l = dot(c, vec3(0.2126, 0.7152, 0.0722)); own_on = smoothstep(0.0005, 0.02, l / max(hsGain, 1e-3)); warm = mix(warm, c / max(l, 1e-5) * 0.7, 0.45 * own_on); }
+  #endif
+  lamp = mix(lamp, warm * hsGain * look_ * on * mix(0.05, 3.4, own_on), mine);
   vec3 wallE = hsSky(N), upE = hsSky(vec3(0.0, 1.0, 0.0)), day = wallE * 0.75 + sunE * max(0.0, -sunTo.z) * 0.1;
   lamp += mine * warm * dot(wallE + upE, vec3(0.16)) * 2.4 * (1.0 - on);
   #ifdef LT_LIT
@@ -611,11 +631,14 @@ export function wallMaterial(u: HouseUniforms): THREE.MeshStandardMaterial {
 reflectedLight.indirectDiffuse = hsMild(reflectedLight.indirectDiffuse, material.diffuseColor); reflectedLight.indirectSpecular = mix(hsMild(reflectedLight.indirectSpecular, vec3(1.0)), reflectedLight.indirectSpecular, metalnessFactor); // metal: light/shaders.ts did it
 reflectedLight.indirectDiffuse = hsDim(reflectedLight.indirectDiffuse, material.diffuseColor, vHsN); reflectedLight.indirectSpecular *= 1.0 - 0.5 * hsLit;
 { float up = 0.75 * hsLit * smoothstep(0.15, 0.5, vHsN.y); reflectedLight.indirectSpecular = hsGrey(reflectedLight.indirectSpecular, up); reflectedLight.directDiffuse = hsGrey(reflectedLight.directDiffuse, up); reflectedLight.directSpecular = hsGrey(reflectedLight.directSpecular, up); } // the roofs' moonlight, and the night sky they mirror
+reflectedLight.directDiffuse = hsGrey(reflectedLight.directDiffuse, (0.55 + 0.2 * smoothstep(0.15, 0.5, vHsN.y)) * hsLit) * hsHeld(material.diffuseColor); // the moon; and in the still view the sky, a piece at a time
 reflectedLight.indirectDiffuse *= hsOpen; reflectedLight.indirectSpecular *= hsOpen * hsOpen; reflectedLight.directDiffuse *= mix(1.0, hsOpen, 0.5);
 // Pale walls in the sun: a photographer holds them back, or their plaster burns out to white; what the tone curve then takes from their stains and grain is given back.
-{ float over = max(hsPale - 0.34, 0.0), own = dot(hsColour, vec3(0.2126, 0.7152, 0.0722)) / max(hsPale, 0.05); reflectedLight.directDiffuse *= pow(clamp(own, 0.4, 1.4), 3.0 * over) / (1.0 + 2.5 * over); }
+{ float over = max(hsPale - 0.3, 0.0), own = dot(hsColour, vec3(0.2126, 0.7152, 0.0722)) / max(hsPale, 0.05); reflectedLight.directDiffuse *= pow(clamp(own, 0.4, 1.4), 3.6 * over) / (1.0 + 6.5 * over); }
 reflectedLight.directDiffuse += BRDF_Lambert(material.diffuseColor) * (hsStreet(vHsP, inverseTransformDirection(normal, viewMatrix)) + hsYard(vHsP, inverseTransformDirection(normal, viewMatrix)) + hsFromYard(vHsP, vHsN)) * hsOpen;
-{ vec3 to, e; hsSun(to, e); reflectedLight.directDiffuse += RECIPROCAL_PI * hsColour * hsMoonlit(inverseTransformDirection(normal, viewMatrix), to) * hsSheet * mix(1.0, hsOpen, 0.6) / (1.0 + 2.0 * hsPale); }
+{ vec3 to, e; hsSun(to, e); reflectedLight.directDiffuse += RECIPROCAL_PI * hsColour * hsMoonlit(inverseTransformDirection(normal, viewMatrix), to) * max(hsSheet, 0.85 * (1.0 - abs(vHsN.y))) * mix(1.0, hsOpen, 0.6) * hsHeld(hsColour) / (1.0 + 2.0 * hsPale); }
+// A flat roof of grey felt between red ones looks navy under a blue night: the blue is taken out.
+{ vec3 flat_ = mix(vec3(1.0), vec3(1.12, 0.97, 0.9), hsMoon * smoothstep(0.985, 0.998, vHsN.y)); reflectedLight.directDiffuse *= flat_; reflectedLight.indirectDiffuse *= flat_; reflectedLight.indirectSpecular *= flat_; reflectedLight.directSpecular *= flat_; }
 if (hsLow > 0.5) {
   float k = 0.78 * hsLit; vec3 w = vec3(0.2126, 0.7152, 0.0722), warm = vec3(1.07, 1.0, 0.9);
   reflectedLight.directDiffuse = mix(reflectedLight.directDiffuse, dot(reflectedLight.directDiffuse, w) * warm, k); reflectedLight.indirectDiffuse = mix(reflectedLight.indirectDiffuse, dot(reflectedLight.indirectDiffuse, w) * warm, k);
@@ -649,12 +672,55 @@ export function paneMaterial(u: HouseUniforms): THREE.MeshStandardMaterial {
       .replace('#include <lights_fragment_maps>', ownLamps())
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
 reflectedLight.indirectDiffuse = hsMild(reflectedLight.indirectDiffuse, material.diffuseColor);
-reflectedLight.indirectDiffuse *= 0.8 * hw.open; reflectedLight.indirectSpecular *= 0.7;
+reflectedLight.indirectDiffuse *= 0.8 * hw.open * hsHeld(material.diffuseColor); reflectedLight.directDiffuse *= hsHeld(material.diffuseColor); reflectedLight.indirectSpecular *= 0.7;
 reflectedLight.directDiffuse += BRDF_Lambert(material.diffuseColor) * (hsStreet(vHsP, vHsN) + hsYard(vHsP, vHsN) + hsFromYard(vHsP, vHsN)) * 0.8;`)
       .replace('#include <opaque_fragment>', FADED);
   };
   m.customProgramCacheKey = () => counts('house-panes HS_WIN_COUNT', u);
   return drawsPlain() ? plainly(m, u, PLAIN_PANES) : m;
+}
+
+/**
+ * The light the home's own windows let out at night (docs/BUILDING.md "At night"): as a camera sees it, a soft warm edge on the wall round
+ * each lit one, in the colour of its room's lamps. `glowAt`: metres from the window's middle and half its size; `glowIn`: a point in its room. One draw call.
+ */
+export function windowGlowMaterial(u: HouseUniforms, on: { value: number }): THREE.ShaderMaterial {
+  return registerMaterial(new THREE.ShaderMaterial({
+    name: 'house-window-glow', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    uniforms: { hsLit: u.hsLit, hsGain: u.hsGain, hsRoomLamps: u.hsRoomLamps, glowOn: on, ltMapBox: lt.ltMapBox, ltPlanMap: maps.ltPlanMap },
+    vertexShader: `attribute vec4 glowAt; attribute vec2 glowIn; uniform float hsLit; uniform float hsGain; uniform float glowOn; uniform vec3 hsRoomLamps[${MAX_ROOMS}]; uniform vec4 ltMapBox; uniform sampler2D ltPlanMap; varying vec4 vAt; varying vec3 vGlow;
+void main() {
+  vec2 at = (glowIn - ltMapBox.xy) * ltMapBox.zw; float room = all(greaterThan(at, vec2(0.0))) && all(lessThan(at, vec2(1.0))) ? floor(texelFetch(ltPlanMap, ivec2(at * ${CELLS}.0), 0).r * 255.0 + 0.5) : 255.0;
+  vec3 c = room < 250.0 ? hsRoomLamps[int(room)] : vec3(0.0); float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+  vAt = glowAt; vGlow = mix(vec3(1.0, 0.72, 0.42), c / max(l, 1e-5) * 0.7, 0.4) * hsGain * hsLit * glowOn * smoothstep(0.0005, 0.02, l / max(hsGain, 1e-3));
+  gl_Position = vGlow.r + vGlow.g + vGlow.b > 1e-4 ? projectionMatrix * modelViewMatrix * vec4(position, 1.0) : vec4(2.0, 2.0, 2.0, 1.0);
+}`,
+    fragmentShader: `varying vec4 vAt; varying vec3 vGlow;
+void main() {
+  vec2 q = abs(vAt.xy) - vAt.zw; float d = length(max(q, 0.0)), rim = 1.0 - smoothstep(0.75, 1.0, d / ${GLOW_REACH.toFixed(2)});
+  gl_FragColor = vec4(vGlow * rim * (vAt.y < 0.0 ? 1.0 : 0.8) * mix(0.02, 0.05 * exp(-d * 3.0) + 0.022 * exp(-d * 1.2), smoothstep(0.0, 0.3, d)), 1.0);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}`,
+  }));
+}
+/** How far that light reaches past the window, metres. */
+export const GLOW_REACH = 1.8;
+/** Its shape: a flat piece a little in front of each window. */
+export function windowGlow(windows: readonly { at: THREE.Vector3; n: readonly [number, number]; wide: number; tall: number }[]): THREE.BufferGeometry {
+  const pos: number[] = [], at: number[] = [], room: number[] = [], index: number[] = [];
+  windows.forEach((w, i) => {
+    const [nx, nz] = w.n, hw = w.wide / 2, hh = w.tall / 2;
+    for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) {
+      const u = x * (hw + GLOW_REACH), v = y * (hh + GLOW_REACH);
+      pos.push(w.at.x + nz * u + nx * 0.42, w.at.y + v, w.at.z - nx * u + nz * 0.42);
+      at.push(u, v, hw, hh); room.push(w.at.x - nx * 0.9, w.at.z - nz * 0.9);
+    }
+    index.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3);
+  });
+  const g = new THREE.BufferGeometry().setIndex(index);
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('glowAt', new THREE.Float32BufferAttribute(at, 4)); g.setAttribute('glowIn', new THREE.Float32BufferAttribute(room, 2));
+  return g;
 }
 
 /**
