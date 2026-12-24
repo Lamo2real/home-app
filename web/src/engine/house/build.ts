@@ -11,6 +11,7 @@ import {
 } from '../../lib/house-spec';
 import { pointInRing } from '../../lib/building';
 import { hash32, insideBy, outsideBy } from '../../lib/facade';
+import { drawsPlain } from '../light/no-card';
 import { cutRound, hasLowRoof, lowBody } from './low-roof';
 import { insetRing } from './rings';
 import { AJAR, cross, dot, OPEN, Panes, Solid, sub, unit, Wall, type PaneInfo, type V3 } from './mesh';
@@ -122,6 +123,8 @@ class Builder {
   private readonly band: [number, number];
   /** Where a body's roof goes: a house lower than the home's floor keeps its own when the rest is taken off. */
   private crown: Solid = this.solid.roof;
+  /** Without a graphics card: no open sashes, flowers, lamps on the wall or walkway (docs/LIVE-SUN.md "Without a graphics card"). */
+  private readonly bare = drawsPlain();
   private body = 0;
   /** Every opening's own number comes from its turn; a vent takes none, so one more of them changes no window. This start leaves the demo's lit windows across the yard. */
   private seed = 7;
@@ -252,7 +255,7 @@ class Builder {
     const my = this.spec.home, at = w.at(x + W / 2, z, 0), home = piece === 'home' && t.kind !== 'louvre' && this.body === my.body && (my.windows ? edge !== undefined && my.windows.some((h) => h.edge === edge && along > h.x[0] && along < h.x[1]) : !!this.mine?.(at[0], at[2]));
     const hash = hash32(t.kind === 'louvre' ? 0 : this.seed++, this.body, Math.round(x * 8), Math.round(z * 8));
     // Now and then somebody has a sash open. Its number says so to the shader (house/material.ts): OPEN and over, and AJAR for the sash itself.
-    const ajar = t.kind === 'window' && t.parts === 2 && t.transom && piece !== 'home' && !home && W > 0.9 && (hash >>> 18) % 7 === 0, seed = (hash & ~255) | (ajar ? OPEN + (hash % 12) : (hash & 255) % AJAR);
+    const ajar = !this.bare && t.kind === 'window' && t.parts === 2 && t.transom && piece !== 'home' && !home && W > 0.9 && (hash >>> 18) % 7 === 0, seed = (hash & ~255) | (ajar ? OPEN + (hash % 12) : (hash & 255) % AJAR);
     if (ajar) this.sash(w, x, z, deep, t, { type: this.types[name]!, seed: AJAR, rank: 1, home, before }, piece, 1.15 + 0.5 * (((hash >>> 12) & 31) / 31));
     this.panes[piece].pane(line.map((p) => w.at(x + p[0], z + p[1], -deep)), line, [W, H], w.way(0, 0, 1), { type: this.types[name]!, seed, rank: home ? 0 : 0.01 + 0.99 * (((seed >>> 8) & 1023) / 1023), home, before });
     // The band round it, standing out of the wall.
@@ -286,8 +289,8 @@ class Builder {
     if (e) this.box(s, w, x - (round ? round.width * 0.6 : 0.05), x + W + (round ? round.width * 0.6 : 0.05), z - e.height, z, -deep, e.out + out, this.m(e.material), { top: 0.02 });
     else if (t.kind !== 'door' && t.kind !== 'gate' && t.kind !== 'garage') s.face([w.at(x, z, 0), w.at(x + W, z, 0), w.at(x + W, z, -deep), w.at(x, z, -deep)], [[x, 0], [x + W, 0], [x + W, deep], [x, deep]], inside, [0.9 * dim, 0.9 * dim, 0.6 * dim, 0.6 * dim], [0, 1, 0]);
     else if (deep > 0.02) this.rect(s, w, x, x + W, z - 0.02, z, -deep, inside, 0.5);
-    if (t.flowers && e && !home && piece !== 'home' && (hash >>> 22) % 4 === 0) this.flowers(s, w, x + 0.06, x + W - 0.06, z, e.out + out, t.flowers, hash);
-    if (t.lamp) {
+    if (!this.bare && t.flowers && e && !home && piece !== 'home' && (hash >>> 22) % 4 === 0) this.flowers(s, w, x + 0.06, x + W - 0.06, z, e.out + out, t.flowers, hash);
+    if (t.lamp && !this.bare) {
       // An arm out of the wall, a shade like a plate, and the glass under it.
       const m = this.m(t.lamp), c = x + W / 2, y = z + H + 0.42;
       this.box(s, w, c - 0.06, c + 0.06, y - 0.09, y + 0.09, 0, 0.03, m);
@@ -696,6 +699,7 @@ class Builder {
   }
 
   private thing(body: HouseBody, t: HouseThing) {
+    if (this.bare && t.kind === 'walkway') return;
     const s = this.crown, z = this.roofAt(body, t.at), [w, d, h] = t.size, a = ((t.turn ?? 0) * Math.PI) / 180, m = this.m(t.material), cap = this.m(t.cap ?? t.material);
     const c = Math.cos(a), n = Math.sin(a), at = (x: number, y: number): HousePoint => [t.at[0] + x * c - y * n, t.at[1] + x * n + y * c];
     // It stands on a sloping roof: its walls start a little under it.

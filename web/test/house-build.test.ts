@@ -4,6 +4,7 @@ import { autoHouse } from '../src/engine/house/auto';
 import { buildHouse, insetRing, onRoofs, openingLine, PIECES, roofRoom, type HouseMesh } from '../src/engine/house/build';
 import { DEMO_HOUSE } from '../src/engine/house/demo-house';
 import { AJAR, OPEN, type Panes, type Solid } from '../src/engine/house/mesh';
+import { drawPlain } from '../src/engine/light/no-card';
 import { bayLine, cleanHouse, houseHoles, housePlace, type HousePoint, type HouseSpec } from '../src/lib/house-spec';
 import { DEMO_BUILDING } from '../src/providers/demo';
 import type { Building } from '../../shared/contract';
@@ -352,6 +353,17 @@ describe('the builder\'s tools', () => {
     for (const p of [m.panes.below, m.panes.above]) expect(p.info.filter((n, i) => i % 4 === 1 && n === AJAR).length % 8).toBe(0);
     const sashes = [m.panes.below, m.panes.above].reduce((n, p) => n + p.info.filter((v, i) => i % 4 === 1 && v === AJAR).length / 8, 0);
     expect(sashes).toBeGreaterThan(all / 40);
+  });
+
+  it('adds no open sash, no flowers, no lamp and no walkway without a graphics card', () => {
+    const names = Object.keys(DEMO_HOUSE.materials), used = (m: HouseMesh) => new Set(PIECES.flatMap((p) => m.solid[p].mat.filter((_, i) => i % 4 === 0).map((n) => names[n]!)));
+    expect([...used(build(DEMO_HOUSE))]).toEqual(expect.arrayContaining(['leaves', 'bloom', 'clay']));
+    drawPlain(true);
+    try {
+      const m = build(DEMO_HOUSE), mats = used(m);
+      for (const n of ['leaves', 'bloom', 'clay']) expect(mats.has(n), n).toBe(false);
+      for (const p of Object.values(m.panes)) expect(p.info.filter((n, i) => i % 4 === 1 && n >= AJAR)).toEqual([]);
+    } finally { drawPlain(false); }
   });
 
   it('lays the sweep\'s walkway over the roof, on feet, clear of all that stands there', () => {
