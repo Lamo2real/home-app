@@ -20,6 +20,22 @@ export class Shape {
     if (cap) { const t: number[] = []; for (let i = 0; i < n; i++) { const w = (i / n) * Math.PI * 2; t.push(this.s.corner(x + Math.cos(w) * r1, y1, z + Math.sin(w) * r1, 0, 1, 0, ...m)); } for (let i = 1; i + 1 < n; i++) this.s.tri(t[0]!, t[i + 1]!, t[i]!); }
     return this;
   }
+  /** A body out of oval rings from the bottom up: height, half its width, half its depth, how far forward. Round all over, with no edge between two rings. */
+  loft(rings: readonly (readonly [number, number, number, number?])[], c: Tone, rough: number, kind: number, n: number): this {
+    const m = this.more(c, rough, kind), v = rings.map(([y, rx, rz, z = 0], j) => {
+      const a = rings[Math.max(0, j - 1)]!, b = rings[Math.min(rings.length - 1, j + 1)]!, lean = -(b[1] - a[1]) / Math.max(1e-3, b[0] - a[0]);
+      return Array.from({ length: n + 1 }, (_, i) => { const w = (i / n) * Math.PI * 2, d = new THREE.Vector3(Math.cos(w) / rx, 0, Math.sin(w) / rz).normalize().setY(THREE.MathUtils.clamp(lean, -1.5, 1.5)).normalize(); return this.s.corner(Math.cos(w) * rx, y, z + Math.sin(w) * rz, d.x, d.y, d.z, ...m); });
+    });
+    for (let j = 0; j + 1 < v.length; j++) for (let i = 0; i < n; i++) { this.s.tri(v[j]![i]!, v[j + 1]![i]!, v[j + 1]![i + 1]!); this.s.tri(v[j]![i]!, v[j + 1]![i + 1]!, v[j]![i + 1]!); }
+    return this;
+  }
+  /** A thin rod with three sides from one place to another. */
+  rod(a: readonly [number, number, number], b: readonly [number, number, number], r: number, c: Tone, rough: number, kind: number = LOOK.plain): this {
+    const m = this.more(c, rough, kind), A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), to = B.clone().sub(A).normalize(), u = new THREE.Vector3().crossVectors(to, Math.abs(to.x) > 0.9 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(1, 0, 0)).normalize(), v = new THREE.Vector3().crossVectors(to, u);
+    const P = (o: THREE.Vector3, i: number) => { const w = (i / 3) * Math.PI * 2; return o.clone().addScaledVector(u, Math.cos(w) * r).addScaledVector(v, Math.sin(w) * r).toArray(); };
+    for (let i = 0; i < 3; i++) this.s.face([P(A, i), P(A, i + 1), P(B, i + 1), P(B, i)], ...m);
+    return this;
+  }
   /** A side view (length, height), as wide as `w`, its rim pulled in by `tuck`. */
   side(points: readonly [number, number][], w: number, tuck: number, c: Tone, rough: number, kind: number): this {
     const m = this.more(c, rough, kind), n = points.length;
@@ -92,12 +108,14 @@ export function farCar(plain = false): THREE.BufferGeometry {
 }
 /** Somebody a street away: legs, a coat, arms, a head. The person in the file takes over nearer by. */
 export function farPerson(walking: boolean): THREE.BufferGeometry {
-  const s = new Shape(), step = walking ? 0.17 : 0.02, W: Tone = [1, 1, 1];
+  const s = new Shape(), step = walking ? 0.2 : 0.03, W: Tone = [1, 1, 1];
   for (const k of [1, -1]) {
-    s.box(k * 0.09, 0.23, k * step * 1.25, 0.12, 0.46, 0.14, W, 0.9, LOOK.trousers).box(k * 0.09, 0.64, k * step * 0.5, 0.15, 0.42, 0.17, W, 0.9, LOOK.trousers).box(k * 0.09, 0.035, k * step * 1.25 + 0.05, 0.1, 0.07, 0.26, linear('#3a332e'), 0.9);
-    s.box(k * 0.235, 1.12, -k * step * 0.6, 0.09, 0.56, 0.11, W, 0.9, LOOK.cloth);
+    // A leg from hip to knee to ankle, a shoe, and an arm that swings the other way.
+    s.rod([k * 0.08, 0.86, 0], [k * 0.085, 0.47, k * step * 0.6], 0.088, W, 0.9, LOOK.trousers).rod([k * 0.085, 0.49, k * step * 0.6], [k * 0.085, 0.06, k * step], 0.068, W, 0.9, LOOK.trousers).box(k * 0.09, 0.04, k * step + 0.05, 0.085, 0.08, 0.24, linear('#2a2522'), 0.9);
+    s.rod([k * 0.185, 1.4, 0], [k * 0.22, 1.12, -k * step * 0.35], 0.056, W, 0.9, LOOK.cloth).rod([k * 0.22, 1.14, -k * step * 0.35], [k * 0.205, 0.84, -k * step * 0.7 + 0.05], 0.046, W, 0.9, LOOK.cloth);
   }
-  return s.pole(0, 0.8, 1.2, 0, 0.165, 0.2, W, 8, 0.9, LOOK.cloth, 0, false).pole(0, 1.2, 1.45, 0, 0.2, 0.08, W, 8, 0.9, LOOK.cloth).pole(0, 1.44, 1.62, 0.01, 0.075, 0.09, W, 7, 0.8, LOOK.skin, 0, false).pole(0, 1.6, 1.73, -0.01, 0.1, 0.055, W, 7, 0.9, LOOK.hair).done();
+  s.loft([[0.76, 0.165, 0.115], [1.02, 0.15, 0.105], [1.3, 0.195, 0.12], [1.42, 0.17, 0.1], [1.49, 0.06, 0.06]], W, 0.9, LOOK.cloth, 8);
+  return s.loft([[1.46, 0.05, 0.055], [1.53, 0.066, 0.08], [1.6, 0.077, 0.095], [1.66, 0.074, 0.092]], W, 0.8, LOOK.skin, 7).loft([[1.58, 0.083, 0.098, -0.022], [1.67, 0.088, 0.105, -0.012], [1.73, 0.05, 0.062, -0.005], [1.745, 0.004, 0.004, -0.005]], W, 0.9, LOOK.hair, 7).done();
 }
 /** A round table with three chairs under a parasol, as cafés put out in summer. The cloth has the colour of its own. */
 export function cafe(): THREE.BufferGeometry {
@@ -109,6 +127,22 @@ export function cafe(): THREE.BufferGeometry {
     s.box(x, 0.45, z, 0.4, 0.035, 0.4, wood, 0.8).box(bx, 0.72, bz, along ? 0.035 : 0.4, 0.26, along ? 0.4 : 0.035, wood, 0.8);
     for (const a of [-0.17, 0.17]) for (const b of [-0.17, 0.17]) s.box(x + a, 0.22, z + b, 0.028, 0.44, 0.028, iron, 0.6);
   }
+  return s.done();
+}
+/** The same table seen from the air: the parasol, the top and the chairs, for a third of the corners. */
+export function farCafe(): THREE.BufferGeometry {
+  const s = new Shape(), wood = linear('#9a7450'), W: Tone = [1, 1, 1];
+  s.pole(0, 0, 2.2, 0, 0.03, 0.03, linear('#c9c4b8'), 3, 0.6, LOOK.plain, 0, false).pole(0, 0.7, 0.74, 0, 0.36, 0.36, wood, 6);
+  s.pole(0, 2.02, 2.2, 0, 1.33, 1.3, W, 8, 0.95, LOOK.cloth, 0, false).pole(0, 2.2, 2.66, 0, 1.3, 0.04, W, 8, 0.95, LOOK.cloth, 0, false);
+  for (const w of [0.4, 2.5, 4.6]) { const x = Math.cos(w), z = Math.sin(w), along = Math.abs(x) > 0.7; s.box(x * 0.74, 0.3, z * 0.74, 0.36, 0.34, 0.36, wood, 0.8).box(x * 0.94, 0.66, z * 0.94, along ? 0.04 : 0.4, 0.38, along ? 0.4 : 0.04, wood, 0.8); }
+  return s.done();
+}
+/** A bicycle from the air: two wheels, a frame, a bar and a saddle, each a few thin rods. As long as the one in the file. */
+export function farBike(): THREE.BufferGeometry {
+  const s = new Shape(), tyre = linear('#17181a'), W: Tone = [1, 1, 1];
+  for (const z of [-0.53, 0.53]) { const at = (i: number): [number, number, number] => { const w = (i / 7) * Math.PI * 2; return [0, 0.34 + Math.sin(w) * 0.32, z + Math.cos(w) * 0.32]; }; for (let i = 0; i < 7; i++) s.rod(at(i), at(i + 1), 0.028, tyre, 0.9); }
+  s.rod([0, 0.34, -0.53], [0, 0.82, -0.2], 0.026, W, 0.4, LOOK.paint).rod([0, 0.34, 0.53], [0, 0.98, 0.36], 0.026, W, 0.4, LOOK.paint).rod([0, 0.76, -0.2], [0, 0.8, 0.4], 0.026, W, 0.4, LOOK.paint).rod([0, 0.3, -0.1], [0, 0.78, 0.4], 0.026, W, 0.4, LOOK.paint);
+  s.rod([-0.28, 0.99, 0.32], [0.28, 0.99, 0.32], 0.022, tyre, 0.7).rod([0, 0.88, -0.36], [0, 0.88, -0.1], 0.07, linear('#2b211b'), 0.8);
   return s.done();
 }
 export function bin(): THREE.BufferGeometry { return new Shape().pole(0, 0.12, 0.92, 0, 0.2, 0.24, GREEN, 12).pole(0, 0.92, 0.97, 0, 0.26, 0.26, DARK, 12).pole(0, 0, 0.12, 0, 0.12, 0.12, DARK, 8).done(); }

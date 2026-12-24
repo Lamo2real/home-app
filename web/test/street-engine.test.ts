@@ -295,7 +295,8 @@ describe('the sample street’s life', () => {
     expect(Math.min(...tables.flatMap((t) => s.streets.flatMap((w) => w.line.slice(1).map((b, i) => reach(t.at, w.line[i]!, b) - w.width / 2))))).toBeGreaterThan(1);
   });
   it('puts a few people on the pavements of a street that has none, never in a house, on the road or in a car', () => {
-    const bare = readStreet({ v: 1, streets: [{ line: [[-80, -14], [80, -14]], width: 8, pavement: [3, 3], paving: 'asphalt' }], houses: [{ outline: [[20, -10], [40, -10], [40, 5], [20, 5]] }], cars: [{ at: [0, -17], angle: 90, kind: 'hatch', color: '#223344' }] }).spec, all = passersBy(bare);
+    const bare = readStreet({ v: 1, streets: [{ line: [[-80, -14], [80, -14]], width: 8, pavement: [3, 3], paving: 'asphalt' }], houses: [{ outline: [[20, -10], [40, -10], [40, 5], [20, 5]], eaves: 16 }], cars: [{ at: [0, -17], angle: 90, kind: 'hatch', color: '#223344' }] }).spec, all = passersBy(bare);
+    expect(bare.houses.length, 'a house without a height is no house').toBe(1);
     expect(all.length).toBeGreaterThan(4); expect(passersBy(s)).toEqual([]);
     for (const p of all) { expect(Math.abs(p.at[1] + 14)).toBeGreaterThan(4.5); expect(p.at[0] > 20 && p.at[0] < 40 && p.at[1] > -10).toBe(false); }
   });

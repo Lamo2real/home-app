@@ -185,6 +185,8 @@ export type Patch = {
   mirror?: string;
   /** What it mirrors of the road below it, against what it mirrors of the houses across (1: as much). */
   road?: number;
+  /** What becomes of the light it mirrors: GLSL over `stIn`, that light. */
+  seen?: string;
   uniforms?: Record<string, THREE.IUniform>;
 };
 
@@ -284,7 +286,8 @@ export function outside(m: THREE.MeshStandardMaterial, light: StreetLight, p: Pa
   #include <lights_fragment_end>
   ${p.last ?? ''}
   ${p.mirror ? `{ vec3 stR = inverseTransformDirection(reflect(-geometryViewDir, geometryNormal), viewMatrix);
-    reflectedLight.indirectSpecular += (${p.mirror}) * (0.04 + 0.96 * pow(1.0 - saturate(dot(geometryNormal, geometryViewDir)), 5.0)) * stSkyTo(stR, stOpen)${p.road === undefined ? '' : ` * mix(${p.road.toFixed(2)}, 1.0, smoothstep(-0.55, -0.02, stR.y))`}; }` : ''}`)
+    vec3 stIn = stSkyTo(stR, stOpen);
+    reflectedLight.indirectSpecular += (${p.mirror}) * (0.04 + 0.96 * pow(1.0 - saturate(dot(geometryNormal, geometryViewDir)), 5.0)) * (${p.seen ?? 'stIn'})${p.road === undefined ? '' : ` * mix(${p.road.toFixed(2)}, 1.0, smoothstep(-0.55, -0.02, stR.y))`}; }` : ''}`)
       .replace('#include <tonemapping_fragment>', `
   { float stD = length(vViewPosition) * stFar; gl_FragColor.rgb = mix(stHaze, gl_FragColor.rgb, exp(-stD * stD - stD * 0.12)); }
   #include <tonemapping_fragment>`);
