@@ -77,6 +77,7 @@ export const DEMO_HOUSE: HouseSpec = {
   materials: {
     ochre: { kind: 'plaster', colour: '#eed1a3' },
     cream: { kind: 'plaster', colour: '#f0eadb', rough: 0.86 },
+    corner: { kind: 'plaster', colour: '#d3cab6', rough: 0.88 },
     blocks: { kind: 'blocks', colour: '#d0c5ab' },
     granite: { kind: 'granite', colour: '#6f6a66' },
     stone: { kind: 'ashlar', colour: '#8f8a80' },
@@ -157,7 +158,7 @@ export const DEMO_HOUSE: HouseSpec = {
         { edges: [7], walls: yardWalls, windows: [{ window: 'w10', x: [4.15], z: [1.2, ...on(LOW)] }, { window: 'w11', x: [6.95], z: on(LOW) }, { window: 'vent', x: [1.9], z: on(2.35) }] },
       ],
       trims: [cornice(TOP, [0, 1]), course(16.09, 0.24, 0.5, [2, 3, 4, 5, 6, 7], 'slab'), course(3.94, 0.17, 0.32, [0, 1]), course(3.8, 0.07, 0.16, [3, 4, 5, 6, 7]), course(6.94, 0.05, 0.14, [3, 4, 5, 6, 7]), course(9.92, 0.06, 0.16, [3, 4, 5, 6, 7]), plinth([0, 1])],
-      quoins: [{ edges: [0, 1], material: 'cream', z: [4.34, 15.84], long: 0.62, short: 0.4, height: 0.39, out: 0.035 }],
+      quoins: [{ edges: [0, 1], material: 'corner', z: [4.34, 15.84], long: 0.62, short: 0.4, height: 0.39, out: 0.05 }],
       pipes: [
         { edge: 0, x: 9.9, z: [0.35, 15.75], material: 'pipe' }, { edge: 1, x: 8.85, z: [0.35, 15.75], material: 'pipe' }, { edge: 2, x: 7.55, z: [10.8, 15.95], material: 'pipe' }, { edge: 3, x: 14.05, z: [0.3, 15.95], material: 'pipe' },
         { edge: 5, x: 0.4, z: [0.3, 15.95], material: 'pipe' }, { edge: 6, x: 5.12, z: [0.3, 15.95], material: 'pipe' }, { edge: 6, x: 10.45, z: [0.3, 15.95], material: 'pipe' }, { edge: 7, x: 0.45, z: [0.3, 15.95], material: 'pipe' },
@@ -202,7 +203,7 @@ export const DEMO_HOUSE: HouseSpec = {
         },
       ],
       trims: [cornice(FRONT_TOP, [0, 3, 4, 5]), course(FRONT_TOP - 0.6, 0.24, 0.5, [1, 2], 'slab'), course(3.8, 0.07, 0.16, [1, 2]), course(6.94, 0.05, 0.14, [1, 2]), course(3.94, 0.17, 0.32, [0, 3, 4, 5]), plinth([0, 3, 4, 5])],
-      quoins: [{ edges: [0, 3, 4, 5], material: 'cream', z: [4.34, FRONT_TOP - 0.85], long: 0.62, short: 0.4, height: 0.39, out: 0.035 }],
+      quoins: [{ edges: [0, 3, 4, 5], material: 'corner', z: [4.34, FRONT_TOP - 0.85], long: 0.62, short: 0.4, height: 0.39, out: 0.05 }],
       pipes: [
         { edge: 4, x: 12.3, z: [0.35, 9.75], material: 'pipe' }, { edge: 4, x: 21.7, z: [0.35, 9.75], material: 'pipe' }, { edge: 5, x: 7.95, z: [0.35, 9.75], material: 'pipe' }, { edge: 5, x: 18.05, z: [0.35, 9.75], material: 'pipe' },
         { edge: 1, x: 12.9, z: [0.3, 9.95], material: 'pipe' }, { edge: 2, x: 8.9, z: [0.3, 9.95], material: 'pipe' }, { edge: 2, x: 19.4, z: [0.3, 9.95], material: 'pipe' },

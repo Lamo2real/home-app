@@ -19,6 +19,14 @@ export const PIECE_NAMES: Record<Piece, string> = { below: 'below', home: 'home-
 /** The piece that lifts off is drawn after everything it is seen through. */
 const VEIL = 20;
 
+/** Where the home's house has its first floor over the ground floor, over the ground, and how high a floor is (material.ts hsFloors). */
+function storeys(spec: HouseSpec): [number, number] {
+  const f = spec.bodies[spec.home.body]!.floors, up = f.length > 2 ? (f.at(-1)! - f[1]!) / (f.length - 2) : 3;
+  return [(f[1] ?? 4) - (spec.ground ?? 0), up > 2 ? up : 3];
+}
+/** The sheet metal the house has on its roof, for the flashing on the open home's walls; -1 when it has none. */
+const metalOf = (spec: HouseSpec): number => { const all = Object.values(spec.materials), own = spec.bodies[spec.home.body]!.roof?.slopes?.at(-1)?.material, i = own ? Object.keys(spec.materials).indexOf(own) : -1; return all[i]?.kind === 'seam' ? i : all.findIndex((m) => m.kind === 'seam'); };
+
 export class HouseModel {
   readonly root = new THREE.Group();
   readonly uniforms: HouseUniforms;
@@ -69,7 +77,7 @@ export class HouseModel {
     this.tallest = built.tallest;
     const kinds = materials.map((m) => m.kind), small = !!o.small;
     this.pictures = o.was?.pictures.share(kinds, small) ?? new HousePictures(kinds, small, o.anisotropy ?? 1);
-    this.uniforms = houseUniforms(materials, windowList(spec), this.pictures, built.heights.ground, onRoofs(spec));
+    this.uniforms = houseUniforms(materials, windowList(spec), this.pictures, built.heights.ground, onRoofs(spec), storeys(spec));
     this.uniforms.hsTop.value = built.tallest;
     spec.bodies.flatMap((b) => (b.things ?? []).filter((t) => t.kind === 'chimney')).slice(0, STACKS).forEach((t, i) => { const p = housePoint(place, t.at); this.uniforms.hsStacks.value[i]!.set(p[0], p[1], Math.max(t.size[0], t.size[1]) / 2, 1); });
     const walls = wallMaterial(this.uniforms), panes = paneMaterial(this.uniforms), shadow = { walls: shadowMaterial(this.uniforms, 'walls'), panes: shadowMaterial(this.uniforms, 'panes') };
@@ -153,7 +161,7 @@ export class HouseModel {
       this.root.add(this.low);
     }
     // Without a graphics card the home keeps its plain walls: nothing more is built or drawn.
-    const front = o.rooms && o.wall && !drawsPlain() ? homeFront(built.solid.home, built.panes.home, built.walls, o.rooms) : null;
+    const front = o.rooms && o.wall && !drawsPlain() ? homeFront(built.solid.home, built.panes.home, built.walls, o.rooms, metalOf(spec)) : null;
     if (!front) return;
     this.ways = front.ways;
     const mine = { ...this.uniforms, ...this.frontOwn }, high = o.wall!;

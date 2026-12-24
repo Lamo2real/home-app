@@ -37,7 +37,7 @@ import { setHouseBounce } from './house/material';
 import { flightFloor } from '../lib/facade';
 import { flightLens, flightPose, hoverPose, type Pose } from '../lib/flight';
 import { compileAndWait, type Compiler } from './compile-wait';
-import { BASE_FOV, boxCorners, centreOn, fitDistance, fitHome, homeStance, NEAR, roomBox, viewFor, type CameraView, type FitInsets } from './camera-fit';
+import { aimDown, BASE_FOV, boxCorners, centreOn, fitDistance, fitHome, homeStance, LOWEST, NEAR, roomBox, viewFor, type CameraView, type FitInsets } from './camera-fit';
 import { LayoutView, type EngineRef, type TourPart } from './layout-view';
 import type { HouseSpec } from '../lib/house-spec';
 import { cutEase, flyEase, FLY_MS } from './light/cut';
@@ -408,7 +408,7 @@ export async function createHouse(
   controls.enableDamping = true;
   controls.dampingFactor = 0.09;
   controls.minPolarAngle = 0.12;
-  controls.maxPolarAngle = 1.22;
+  controls.maxPolarAngle = LOWEST.wide;
   controls.minDistance = 4;
   controls.maxDistance = 40;
   controls.screenSpacePanning = false;
@@ -668,6 +668,7 @@ export async function createHouse(
         if (k >= 1) endTween(); else more = true;
         anchorsDirty = true;
       }
+      aimOutside();
       if (controls.update()) { more = true; anchorsDirty = true; }
       updateCutaway();
     }
@@ -1233,6 +1234,19 @@ export async function createHouse(
     camera.updateProjectionMatrix();
   }
 
+  /** From how far the whole building fits, metres; and how far under its middle the camera looks now (null: it is on its way). */
+  let outsideFit = 0, aimed: number | null = null;
+  /** Outside the camera looks lower the nearer and the lower it is, so the building stands on its street and not on the scene bar (camera-fit.ts aimDown). */
+  function aimOutside() {
+    const out = view === 'building' && !!building && !cameraTween && outsideFit > 0;
+    controls.maxPolarAngle = view === 'building' && camera.aspect < 0.9 ? LOWEST.tall : LOWEST.wide;
+    if (!out) { aimed = null; return; }
+    const { min, max } = building!.bounds, at = camera.position.clone().sub(controls.target), far = at.length();
+    const down = aimDown(Math.acos(THREE.MathUtils.clamp(at.y / Math.max(far, 1e-3), -1, 1)), far, outsideFit, (max.y - min.y) / 2);
+    if (aimed !== null && Math.abs(down - aimed) > 1e-4) { camera.position.y += aimed - down; controls.target.y += aimed - down; anchorsDirty = true; }
+    aimed = down;
+  }
+
   /** The whole building on screen, from the home's own side (so its floor faces you), a little low so the walls show. */
   function buildingCamera() {
     const b = building!;
@@ -1245,6 +1259,8 @@ export async function createHouse(
     const polar = 0.98;
     const base = viewFor(camera.aspect, center, Math.max(Math.hypot(size.x, size.z), size.y) * 0.8, polar, azimuth).pos.distanceTo(center);
     const dist = fitFrom(center, polar, azimuth, base, boxCorners(b.bounds));
+    outsideFit = dist;
+    aimed = null;
     controls.maxDistance = Math.max(40, dist * 1.6, Math.min(450, b.reach * 0.75));
     return { pos: new THREE.Vector3().setFromSphericalCoords(dist, polar, azimuth).add(center), target: center };
   }
