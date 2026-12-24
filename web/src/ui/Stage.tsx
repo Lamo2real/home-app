@@ -2,7 +2,7 @@
  * Home: the 3D home and the few quiet parts round it (docs/LOOK.md "Home"): keys at the top, opal lamps on the lamps,
  * room names on small plates, the shelf of scenes. The engine draws the home; this file places the parts on it.
  */
-import { Building2, Check, DoorOpen, Footprints, Hand, LogOut, Maximize2, Play, X } from 'lucide-react';
+import { Building2, Check, ChevronUp, DoorOpen, Footprints, Hand, Lamp, LogOut, Maximize2, Play, X } from 'lucide-react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent as RPointerEvent } from 'react';
 import type { Anchor, House, Quality, View } from '../engine';
 import { findImagerySource, IMAGERY_CREDIT, loadGroundPhoto, OUTLINE_CREDIT, photoLayers, photoZoom } from '../lib/aerial';
@@ -33,7 +33,7 @@ import { Opal, useGlow } from './parts/lamp';
 import { DARK, Photo, SceneMark } from './parts/Photo';
 import { LivePrompt, SkyReadout } from './SkyReadout';
 import { TimeOfDayMenu } from './TimeOfDayMenu';
-import { useCoarsePointer, WalkHud, WalkWindowCard } from './Walk';
+import { useCoarsePointer, useTallPhone, WalkHud, WalkWindowCard } from './Walk';
 import { lowEnd, matchesNow, PHONE_QUERY } from './media';
 import { useStreet } from './useStreet';
 import { WallSheet, type WallPick } from './WallSheet';
@@ -521,9 +521,12 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
   /** In the room picked, or where you stand, this scene leaves every lamp off. */
   const darkHere = (s: (typeof scenes)[number]) => !!home && !!hueFocus && s.id !== 'off' && goesDark(s, home, hueFocus);
   const scenesHere = !unlinkedFocus || !!walking;
+  // Walking on a phone held upright the shelf is folded into one button, so the room fills the screen (docs/WALK.md "On a phone").
+  const tallPhone = useTallPhone(), [shelfOpen, setShelfOpen] = useState(false), folds = isWalking && tallPhone, shelf = !folds || shelfOpen;
+  useEffect(() => { if (!isWalking) setShelfOpen(false); }, [isWalking]);
   // The scene highlight slides to the chosen scene and takes on its colour (docs/MOTION.md).
   const barShown = !selectedLight && !editMode && !notLinked && !noLamps && scenesHere;
-  const [sceneRef, sceneBox, sceneStill] = useIndicator<HTMLDivElement>(`${barShown}|${active}|${visible}`);
+  const [sceneRef, sceneBox, sceneStill] = useIndicator<HTMLDivElement>(`${barShown}|${active}|${visible}|${shelf}`);
   // The chosen scene is always wholly in sight: the row slides to it (docs/LOOK.md "The shelf").
   useEffect(() => {
     const row = sceneRef.current;
@@ -535,7 +538,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
     const ro = new ResizeObserver(() => markMore(row));
     ro.observe(row);
     return () => ro.disconnect();
-  }, [barShown, active, visible, isWalking, scenes]);
+  }, [barShown, active, visible, isWalking, scenes, shelf]);
   const walkName = walking ? layout.rooms.find((r) => r.id === (walking.roomId ?? focusRoom))?.name ?? 'Your home' : null;
   const lights = { home, pending, failed: failedLights };
   const aimFixture = walking && aimId ? layout.fixtures.find((f) => f.id === aimId) : null;
@@ -584,7 +587,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
   };
 
   return (
-    <div className="stage" data-cinema={touring || intro || undefined} data-panel={!!(selectedLight || roomPlate || piece) || undefined} data-tod={sunView?.mood ?? timeOfDay} data-live={!!sunView} data-focus={!!focusRoom} data-walk={!!walking} data-view={view} data-tour={touring || undefined} hidden={!visible} aria-label="Your home in 3D">
+    <div className="stage" data-cinema={touring || intro || undefined} data-panel={!!(selectedLight || roomPlate || piece) || undefined} data-tod={sunView?.mood ?? timeOfDay} data-live={!!sunView} data-focus={!!focusRoom} data-walk={!!walking} data-shelf={folds ? (shelf ? 'open' : 'folded') : undefined} data-view={view} data-tour={touring || undefined} hidden={!visible} aria-label="Your home in 3D">
       <div className="canvas-host" ref={hostRef} onAnimationEnd={(e) => { if ((e.target as Element).tagName === 'CANVAS') e.currentTarget.dataset.drawn = ''; }} />
       {failed && (
         <div className="stage-fallback">
@@ -741,7 +744,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
               </p>
             )
           ) : notLinked ? null : walking ? (
-            unlinkedFocus && <p className="scope-note glass wrap" role="status">{focusName} isn't linked to a Hue room yet, so scenes change the whole home.</p>
+            unlinkedFocus && shelf && <p className="scope-note glass wrap" role="status">{focusName} isn't linked to a Hue room yet, so scenes change the whole home.</p>
           ) : unlinkedFocus ? (
             <p className="scope-note glass wrap" role="status">
               {focusName} isn't linked to a Hue room yet. Link it in Settings, or
@@ -789,6 +792,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
           )}
           {!editMode && !notLinked && !noLamps && scenesHere && (
             <>
+            {shelf && <>
             {walking && !unlinkedFocus && <p className="scene-for plate near">For <span>{walkName}</span></p>}
             <nav className="scenebar plate near" aria-label="Scenes">
               <div className="scene-row" ref={sceneRef} onScroll={(e) => markMore(e.currentTarget)}>
@@ -801,6 +805,14 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
               ))}
               </div>
             </nav>
+            </>}
+            {folds && (
+              <button className="chip glass walk-scenes" aria-expanded={shelf} onClick={() => setShelfOpen(!shelf)}>
+                <Lamp size={20} strokeWidth={1.8} aria-hidden="true" />
+                <span className="walk-scenes-text"><span className="walk-scenes-name">Scenes</span><span className="walk-scenes-now">{[unlinkedFocus ? 'Whole home' : walkName, scenes.find((s) => s.id === active)?.name].filter(Boolean).join(' · ')}</span></span>
+                <ChevronUp size={18} strokeWidth={1.8} aria-hidden="true" />
+              </button>
+            )}
             </>
           )}
         </div>

@@ -1,7 +1,7 @@
 /** Which lamp you mean while you walk (docs/WALK.md "Lamps"; src/lib/walk-aim.ts). */
 import { describe, expect, it } from 'vitest';
 import { canTouch } from '../src/lib/gait';
-import { BESIDE, lampBeside, lampsByDot, type Lamp } from '../src/lib/walk-aim';
+import { BESIDE, lampBeside, lampsByDot, wordsBeside, type Box, type Lamp } from '../src/lib/walk-aim';
 
 const DEG = Math.PI / 180;
 const table: Lamp = { id: 'table', at: [0.2, 0.9, -0.7] }, floor: Lamp = { id: 'floor', at: [-0.5, 1.5, -0.5] }, over: Lamp = { id: 'over', at: [0, 2.4, -0.2] }, far: Lamp = { id: 'far', at: [0, 1.2, -4] };
@@ -35,5 +35,25 @@ describe('a lamp near the dot, for a thumb', () => {
     expect(lampsByDot(lamps, [0, 1.6, 0], 0, 0).map((l) => l.id)).toEqual(['b', 'a']);
     expect(lampsByDot([{ id: 'up', at: [0, 1.6 + Math.tan(20 * DEG) * 3, -3] }], [0, 1.6, 0], 0, 20 * DEG).map((l) => l.id)).toEqual(['up']);
     expect(lampsByDot([{ id: 'left', at: [-3, 1.6, 0] }], [0, 1.6, 0], 90 * DEG, 0).map((l) => l.id)).toEqual(['left']);
+  });
+});
+
+describe('where a lamp’s words go', () => {
+  const area: Box = { x0: 12, y0: 12, x1: 390, y1: 796 }, size = [136, 50] as const;
+  const on = (a: Box, p: { x: number; y: number }) => p.x < a.x1 && p.x + size[0] > a.x0 && p.y < a.y1 && p.y + size[1] > a.y0;
+  it('beside it, on the side you are not on, and on neither of you', () => {
+    const lamp: Box = { x0: 168, y0: 360, x1: 210, y1: 500 }, you: Box = { x0: 180, y0: 390, x1: 305, y1: 700 };
+    const p = wordsBeside(size, lamp, you, area, []);
+    expect([p.side, on(lamp, p), on(you, p)]).toEqual(['left', false, false]);
+    expect(wordsBeside(size, { ...lamp, x0: 190, x1: 230 }, { ...you, x0: 60, x1: 180 }, area, []).side).toBe('right');
+  });
+  it('over or under one that fills the width, and clear of the buttons', () => {
+    const wide: Box = { x0: 20, y0: 300, x1: 380, y1: 400 }, p = wordsBeside(size, wide, null, area, [{ x0: 12, y0: 200, x1: 390, y1: 290 }]);
+    expect([p.side, on(wide, p)]).toEqual(['under', false]);
+  });
+  it('stays on its side while that is about as good', () => {
+    const lamp: Box = { x0: 180, y0: 360, x1: 220, y1: 500 };
+    expect(wordsBeside(size, lamp, null, area, []).side).toBe('left');
+    expect(wordsBeside(size, lamp, null, area, [], 'right').side).toBe('right');
   });
 });

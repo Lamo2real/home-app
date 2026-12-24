@@ -17,6 +17,23 @@ that room. When it is the middle that can't be stood on, as in an L-shaped room,
 one of its doorways. Seen from behind, you also face a way that leaves the camera room behind you. Walking is not offered
 while arranging (Move), and not on a home with no walls.
 
+## Which room is yours
+
+One rule for everything that is about "your room" (the name in the top bar, whose scenes they are, which lamps you can switch,
+the map's words): **the room you stand in; but in a doorway, the room you look into.** Turn round in the doorway and it is the
+other one. It is the same with your own eyes. (`roomOfWalk` in `web/src/lib/walk-walls.ts`. What you hear underfoot is always
+the floor you stand on.)
+
+## On a phone
+
+Held upright (to 479 px wide) the room has the screen. On top is one row: the room's name, the time of day, **Leave**. At the
+bottom is one row: **Scenes**, folded into a button that says which room they are for and which one is on, and **More**. The
+shelf of scenes opens over that button, smaller than on Home, and shuts with it again or as you leave. Behind **More**: your
+own eyes or from behind, how to walk, and the walk's settings. Whether the lamps are connected shows on top only when one did
+not answer. By your left thumb is the stick, with "Push to walk" over it until it has been pushed once (`lumen.walkStick`, on
+this device); by your right thumb, while there is a lamp to switch, **Turn off** or **Turn on**. All are at least 48 px.
+On its side a phone has the layout of a computer, with the stick.
+
 ## Moving
 
 | | Computer | Phone and tablet |
@@ -142,9 +159,11 @@ wall). The numbers are `OPEN` in `web/src/lib/walk-walls.ts`.
 - **The clear shoulder.** Of the places beside you the camera leaves those from where a wall that stays would fill the front
   of the picture: the hall's wall next to the open bathroom, or a side wall seen end on. It moves over to your other shoulder,
   or comes in softly to 1.85 m until that wall is out of the picture. It keeps its shoulder as you turn.
-- **In a doorway** it has a picture of its own (`THIRD.doorway`, `through` in `openWorld`): from 1.3 m before a door you look
-  through, until 0.45 m behind it, it comes close over your shoulder (1.05 m behind you), turned in past you and tipped
-  4° down. You see the room you go into, not the wall round its door. It goes there and back softly as you walk.
+- **In a doorway** the wall round the door goes too, from corner to corner, at once: from 0.75 m before a door you look through
+  until 0.45 m behind it (`lookThrough` in `web/src/lib/walk-walls.ts`). You stand in the room you go into and that room fills
+  the picture, not a frame with your back in it. The camera comes a little nearer (1.65 m, `THIRD.doorway`), turned in past you
+  and all but level, so what stands upright looks upright, over the shoulder where the walls that stay fill least of the
+  picture. It goes there and back softly as you walk. Looking along the wall, or at the wall beside the door, nothing opens.
 - **A door that stands open** against its wall goes, whole, when it would fill more than a fifth of the picture, and is back
   when it would fill less than 14 % (`LEAF` in `web/src/engine/walk-open.ts`).
 - **A little higher.** It looks from 0.08 m over your eyes, and from up to 0.28 m over them within half a metre of a door, so
@@ -218,7 +237,7 @@ Hue light behind them, and only in your room.
 
 **What you see.** A thin light line comes round it in 0.12 s, 2 px wide near and far, with a dark one outside it so it
 shows on a white wall too. It stands still: no pulse, no glow. Where you or a chair stand in front of the lamp there is
-no line: it would look printed on your back. Under the dot (on a phone on its side at the top, beside you) stands its name, whether it is on, and what to press: "On · E to turn off" (by mouse also "or
+no line: it would look printed on your back. Beside the lamp, on the side you are not on (on a phone on its side at the top, beside you), stands its name, whether it is on, and what to press: "On · E to turn off" (by mouse also "or
 click", with a controller "A", on a phone "tap"). A lamp Hue can't reach has a dull line and says "Can’t reach this
 lamp".
 
@@ -228,7 +247,7 @@ has, as everywhere in the app: in the demo about a second and a half after you p
 side and you stand still, you turn to it first; a ceiling lamp, or one across the room, you point at; walking away from
 it you leave your hand down. For a lamp Hue can't reach, with your own eyes, and with Reduce Motion the hand stays down.
 
-A finger is wider than a point: a tap up to 24 px beside a lamp is meant for it. And on a phone a round button (64 px)
+A finger is wider than a point: a tap up to 24 px beside a lamp is meant for it. And on a phone a button (56 px high) that says **Turn off** or **Turn on**
 by your right thumb switches the lamp with the line.
 
 ## Steps you hear
@@ -269,7 +288,7 @@ While one is there the words say A instead of E, and Walk settings lists its but
 
 ## Walk settings
 
-The button beside or under the **?**: Small map, Walls open for you, Footsteps. Each is one switch, kept on this device and never
+The button beside or under the **?** (on a phone held upright, behind **More**): Small map, Walls open for you, Footsteps. Each is one switch, kept on this device and never
 in the account. There are no goals, no points and no badges: walking is for looking at your lamps.
 
 ## Cheap

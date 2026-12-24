@@ -111,6 +111,10 @@ async function lockedMove(page: Page, dx: number, dy: number, buttons = 0) {
   }, [dx, dy, buttons] as const);
 }
 
+/** On a phone held upright the scenes, your eyes and the help are each behind a button at the bottom (docs/WALK.md "On a phone"). */
+const openScenes = async (page: Page, phone: boolean) => { if (phone) await page.locator('.walk-scenes[aria-expanded="false"]').click(); };
+const openMore = (page: Page) => page.getByRole('button', { name: 'More: walk settings' }).click();
+
 async function hold(page: Page, code: string, ms: number) {
   await page.evaluate(async ([c, t]) => {
     window.dispatchEvent(new KeyboardEvent('keydown', { code: c, key: c }));
@@ -126,14 +130,17 @@ test('double-tap a room to stand in it; the top bar names it, the lamp buttons s
   await expect(page.getByRole('button', { name: 'Leave and see the whole room' })).toBeVisible();
   // The hint shows for 6 s; a slow CI machine may get here after it has gone, and "?" brings it back.
   const help = page.getByRole('button', { name: 'How to walk around' });
-  await expect(page.locator('.walk-hint').or(help)).toBeVisible();
-  if (await help.isVisible()) await help.click();
+  if (phone) { await openMore(page); await help.click(); } else {
+    await expect(page.locator('.walk-hint').or(help)).toBeVisible();
+    if (await help.isVisible()) await help.click();
+  }
   await expect(page.locator('.walk-hint')).toContainText(phone ? 'Drag to look around' : 'W A S D to walk');
   await expect(page.locator('.overlay')).toBeHidden();
   await expect(page.locator('.walk-stick')).toHaveCount(phone ? 1 : 0);
   expect((await spot(page))!.roomId).toBe('living');
   expect((await figure(page)).camera).toBe('third'); // you see yourself
   // The scene bar stays, and scenes now change the room you stand in.
+  await openScenes(page, phone);
   await expect(page.getByRole('navigation', { name: 'Scenes' })).toBeVisible();
   expect(await page.evaluate(() => window.__lumenStore!.get().focusRoom)).toBe('living');
   await settled(page);
@@ -143,24 +150,43 @@ test('double-tap a room to stand in it; the top bar names it, the lamp buttons s
   await page.screenshot({ path: `${SHOTS}/walk-${info.project.name}.png` });
 });
 
-test('a phone held upright: the buttons are one grid, each with its word, and the stick is not over you', async ({ page }, info) => {
+test('a phone held upright: one row on top, one at the bottom, each button with its word, and the room between them', async ({ page }, info) => {
   test.skip(!isPhone(info), 'the phone’s own layout');
   await page.evaluate(() => window.__lumen!.house!.walk('living'));
   await settled(page);
   await expect(page.locator('.walk-hint')).toHaveCount(0, { timeout: 30_000 });
-  const box = async (s: string) => (await page.locator(s).boundingBox())!;
-  const rows = [['.topbar > .status', '.walk-room'], ['.topbar .tod-pill', '.walk-leave'], ['.walk-view', '.walk-help', '.walk-set']];
-  let under = 0;
-  for (const row of rows) {
+  const box = async (s: string) => (await page.locator(s).boundingBox())!, wide = page.viewportSize()!.width;
+  for (const row of [['.walk-room', '.topbar .tod-pill', '.walk-leave'], ['.walk-scenes', '.walk-set']]) {
     const b = await Promise.all(row.map(box)), last = b[b.length - 1]!;
-    for (const x of b) { expect(x.y).toBeCloseTo(b[0]!.y, 0); expect(x.width).toBeCloseTo(b[0]!.width, 0); expect(x.height).toBeGreaterThanOrEqual(48); }
+    b.forEach((x, i) => {
+      expect(x.y).toBeCloseTo(b[0]!.y, 0);
+      expect(Math.min(x.width, x.height)).toBeGreaterThanOrEqual(48);
+      if (i) expect(x.x).toBeGreaterThanOrEqual(b[i - 1]!.x + b[i - 1]!.width + 4);
+    });
     expect(b[0]!.x).toBeCloseTo(12, 0);
-    expect(last.x + last.width).toBeCloseTo(page.viewportSize()!.width - 12, 0);
-    expect(b[0]!.y).toBeGreaterThan(under);
-    under = b[0]!.y + b[0]!.height;
+    expect(last.x + last.width).toBeCloseTo(wide - 12, 0);
   }
-  await expect(page.locator('.walk-help')).toHaveText('How to walk');
-  await expect(page.locator('.walk-set')).toHaveText('Settings');
+  await expect(page.locator('.walk-room')).toHaveText('Living room');
+  expect(await page.locator('.walk-room .chip-text').evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true); // not cut short
+  await expect(page.locator('.walk-set')).toHaveText('More');
+  await expect(page.locator('.walk-scenes')).toContainText('Living room');
+  // Nothing else lies over the room but the stick, and the scenes only once they are asked for.
+  await expect(page.locator('.topbar > .status')).toBeHidden();
+  await expect(page.locator('.scenebar')).toHaveCount(0);
+  const [top, foot] = [await box('.walk-room'), await box('.walk-scenes')];
+  expect((foot.y - top.y - top.height) / page.viewportSize()!.height).toBeGreaterThan(0.7);
+  await openScenes(page, true);
+  await expect(page.locator('.scenebar')).toBeVisible();
+  const [bar, stick] = [await box('.scenebar'), await box('.walk-stick')];
+  expect(stick.y + stick.height).toBeLessThanOrEqual(bar.y);
+  await page.screenshot({ path: `${SHOTS}/walk-shelf-${info.project.name}.png` });
+  await page.locator('.walk-scenes').click();
+  await expect(page.locator('.scenebar')).toHaveCount(0);
+  await openMore(page);
+  await expect(page.getByRole('dialog', { name: 'Walk settings' })).toBeVisible();
+  await expect(page.locator('.walk-settings')).toHaveCSS('opacity', '1');
+  for (const row of await page.locator('.walk-settings button').all()) expect((await row.boundingBox())!.height).toBeGreaterThanOrEqual(48);
+  await page.screenshot({ path: `${SHOTS}/walk-more-${info.project.name}.png` });
   // The camera looks past your left shoulder: you are right of the middle.
   expect((await figure(page)).side).toBeLessThan(0);
 });
@@ -213,11 +239,13 @@ test('you see yourself from behind; V or the button shows it through your own ey
   expect(f.up).toBeLessThan(0.3);
   await page.screenshot({ path: `${SHOTS}/walk-behind-${info.project.name}.png` });
 
-  const button = page.locator('.walk-view');
-  await expect(button).toHaveAccessibleName('See through my eyes');
-  expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(48);
-  if (phone) await button.click(); else await page.keyboard.press('v');
-  await expect(button).toHaveAccessibleName('See me from behind');
+  const own1 = page.getByRole('button', { name: 'See through my eyes' }), behind = page.getByRole('button', { name: 'See me from behind' });
+  if (phone) await openMore(page);
+  await expect(own1).toBeVisible();
+  expect((await own1.boundingBox())!.height).toBeGreaterThanOrEqual(48);
+  if (phone) { await own1.click(); await openMore(page); } else await page.keyboard.press('v');
+  await expect(behind).toBeVisible();
+  if (phone) await page.getByRole('dialog', { name: 'Walk settings' }).getByRole('button', { name: 'Close' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'You see through your own eyes.' })).toHaveCount(1); // read out
   await settled(page);
   const own = await figure(page);
@@ -234,9 +262,10 @@ test('you see yourself from behind; V or the button shows it through your own ey
   await page.evaluate(() => window.__lumen!.house!.walk('living'));
   expect((await figure(page)).camera).toBe('first');
   await settled(page);
-  await button.click();
-  await expect(button).toHaveAccessibleName('See through my eyes');
-  await expect(button).not.toBeFocused(); // Enter is the lamp's under the dot again
+  if (phone) await openMore(page);
+  await behind.click();
+  if (phone) await expect(behind).toHaveCount(0); // the card has gone
+  else { await expect(own1).toBeVisible(); await expect(own1).not.toBeFocused(); } // Enter is the lamp's under the dot again
   await settled(page);
   expect(await figure(page)).toMatchObject({ camera: 'third', shown: 1, still: true });
   expect(await page.evaluate(() => localStorage.getItem('lumen.walkCamera'))).toBe('third');
@@ -299,21 +328,21 @@ test('the camera behind you stays in the home: in a small room, in a doorway, at
   }
 });
 
-test('walls open for the camera behind you: with your back to one, in the bathroom, you see yourself from two metres; in a doorway from close over your shoulder', async ({ page }, info) => {
+test('walls open for the camera behind you: with your back to one, in the bathroom, you see yourself from two metres; in a doorway you look into the next room, the wall round the door gone', async ({ page }, info) => {
   test.slow(!!process.env.CI);
   const ready = () => page.evaluate(() => window.__lumen!.house!.walkFigure?.shown === 1);
   await page.evaluate(() => window.__lumen!.house!.walk('bath'));
   await expect.poll(ready, { timeout: 30_000 }).toBe(true);
   await settled(page);
   for (const [name, pos, yaw, walls] of [
-    ['small-room', [2.8, 2.6], 180, 1], ['back-to-a-wall', [-1.15, 0.4], 0, 1], ['doorway', [2.8, 0.7], 0, 0], ['bedroom', [-3.9, 1.3], 200, 1],
+    ['small-room', [2.8, 2.6], 180, 1], ['back-to-a-wall', [-1.15, 0.4], 0, 1], ['doorway', [2.8, 0.7], 0, 1], ['bedroom', [-3.9, 1.3], 200, 1],
   ] as const) {
     await page.evaluate(([p, y]) => window.__lumen!.house!.placeForTests([...p], (y * Math.PI) / 180, -0.14), [pos, yaw] as const);
     await settled(page);
     const f = await figure(page);
-    // Looking through a doorway it comes close on purpose (docs/WALK.md "In a doorway").
-    expect(f.arm, name).toBeGreaterThanOrEqual(name === 'doorway' ? 1 : 1.8);
-    if (name === 'doorway') expect(f.door).toBe(1);
+    // Looking through a doorway it comes a little closer on purpose (docs/WALK.md "In a doorway").
+    expect(f.arm, name).toBeGreaterThanOrEqual(name === 'doorway' ? 1.6 : 1.8);
+    if (name === 'doorway') { expect(f.door).toBe(1); await expect(page.locator('.walk-room')).toHaveText('Hallway'); } // the room you look into
     expect(f.shown, name).toBe(1);
     expect(f.open.walls.length, name).toBeGreaterThanOrEqual(walls);
     // At most a metre outside the outer walls (x -5.2..5.2, z -3.8..3.8), over the floor and under the ceiling.
@@ -413,10 +442,12 @@ test('a lamp Hue can\'t reach says so under the dot, and Enter leaves it alone',
   expect(await page.evaluate(() => Object.keys(window.__lumenStore!.get().pending))).toEqual([]);
 });
 
-test('in a room no Hue room is linked to, the scene bar stays and says scenes change the whole home', async ({ page }) => {
+test('in a room no Hue room is linked to, the scene bar stays and says scenes change the whole home', async ({ page }, info) => {
   await page.evaluate(() => window.__lumenStore!.linkRoom('living', 'no-such-hue-room'));
   await page.evaluate(() => window.__lumen!.house!.walk('living'));
   await expect(page.locator('.walk-room')).toHaveText('Living room');
+  if (isPhone(info)) await expect(page.locator('.walk-scenes')).toContainText('Whole home');
+  await openScenes(page, isPhone(info));
   await expect(page.getByRole('navigation', { name: 'Scenes' })).toBeVisible();
   await expect(page.locator('.scope-note')).toHaveText('Living room isn\'t linked to a Hue room yet, so scenes change the whole home.');
 });
@@ -910,6 +941,11 @@ test('walk up to a lamp: it gets a line round it and a few words; E, or the butt
   const n = await frames(page);
   await page.waitForTimeout(400);
   expect(await frames(page)).toBe(n); // his hand is down again and nothing is drawn
+  // Its words stand beside it, not on you.
+  const card = (await page.locator('.walk-aim').boundingBox())!, stage = (await page.locator('.stage').boundingBox())!;
+  const boxes = await page.evaluate(() => window.__lumen!.house!.walkBoxes);
+  const x = card.x - stage.x, y = card.y - stage.y;
+  for (const b of [boxes.lamp!, boxes.you!]) expect(Math.max(b.x0 - x - card.width, x - b.x1, b.y0 - y - card.height, y - b.y1)).toBeGreaterThan(-6);
   await page.screenshot({ path: `${SHOTS}/walk-lamp-${info.project.name}.png` });
 });
 
@@ -923,6 +959,7 @@ test('the small map shows where you are and which rooms are lit; it can be hidde
   await expect(map).toHaveAccessibleName(/You are in Living room\. Lights are on in .*Living room/);
   const lit = page.locator('.walk-map svg');
   await expect(lit).toHaveAttribute('data-lit', /\bliving\b/);
+  await openScenes(page, phone);
   await page.locator('.scene-chip', { hasText: 'All off' }).click(); // the room you are in
   await expect(lit).not.toHaveAttribute('data-lit', /\bliving\b/);
   await expect(map).not.toHaveAccessibleName(/on in .*Living room/);
