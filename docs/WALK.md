@@ -222,15 +222,17 @@ is at rest, or as you walk in, never before the first view, and is not kept by t
   before the camera is 0.2 m from his head. His hair is cut out of a picture and stays a cut-out:
   grain by grain it would look grainy for good. When you change eyes he walks on until he is gone.
 - **At ease** he stands on his right leg: his hips over it and tipped, his shoulders tipped the other way, the left leg eased
-  out with its toes turned, the right arm hanging and the left hand in the pocket of his jeans (`LOOSE` in `lib/gait.ts`,
-  `POCKET` in `engine/person.ts`). The hand is out as soon as he sets off, and back within a second of standing still. The
-  figure built from code stands straighter, both arms hanging. His ears lie close to his head. His neck, the slope of his shoulders and his collar are put
+  out with its toes turned, both arms hanging, the left one a little more bent (`LOOSE` in `lib/gait.ts`). No hand is in a
+  pocket: it went through the cloth and looked cut off. The figure built from code stands straighter. His ears lie close to his head and are round, and his nape has its two cords with the hollow between them. His neck, the slope of his shoulders and his collar are put
   right as the file comes in (`NECK` in `web/src/engine/person.ts`).
 - **What he wears and his hair** are made by code, in the file. The sweater is stocking stitch, 5.6 mm a stitch, laid on
   pieces that are flattened without stretching them, with ribbed collar, cuffs and hem, and folds that are each put where cloth is pulled: round the elbows, down from the
-  armpits, over the hem, no two sides alike. A finger's width of a white shirt shows under it. The jeans have a picture of their
+  armpits, over the hem, no two sides alike. The folds are not painted: one picture for the whole sweater (the file's
+  occlusion picture) says how the cloth leans at each place (green, blue) and how deep it lies (red, for the light from all
+  round only), so the room's light draws them from whichever side it comes (`FOLDS` in `engine/person.ts`). Under the
+  hem his brown belt shows, in the loops of his jeans. The jeans have a picture of their
   own, drawn for each place on the legs: worn on the seat and thighs, creased behind the knees, stacked over the shoes, with side
-  seams that pucker and a sewn hem. A belt would be under the sweater, so there is none. His hair is short and dark: some 2,200 thin locks that each end in a point, lying the
+  seams that pucker and a sewn hem. His hair is short and dark: some 2,200 thin locks that each end in a point, lying the
   way hair grows (round from the crown, forward on top, down at the back), over a darker layer, so nothing pale shows
   between them. Down the neck the locks get finer and shorter and end over hairs painted on the skin: no hard lower edge.
 - He is not part of what can be tapped or picked, and he is not in Home, the tour or the Plan.

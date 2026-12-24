@@ -28,7 +28,7 @@ export type WalkFigure = {
 };
 
 /** The person's file, with his pictures in full and at half the size. Hosted files are kept for a year: a new one gets a new name (scripts/person.mjs). */
-export const PERSON_FILE = { full: '/assets/person/person-5.bin', small: '/assets/person/person-5-small.bin' } as const;
+export const PERSON_FILE = { full: '/assets/person/person-6.bin', small: '/assets/person/person-6-small.bin' } as const;
 /** His file could not be had while you walk: it is asked for again after this long, ms, then twice as long, and so on up to the last. */
 const AGAIN_MS = { first: 3000, last: 60_000 } as const;
 /** The figure comes and goes in this long, s; and at once as the camera comes this near to its head (m: some of it goes, all of it has gone), so you never see into it. */
