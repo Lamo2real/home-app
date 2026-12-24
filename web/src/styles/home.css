@@ -43,7 +43,10 @@
   .topbar:has(.views[data-fold]) .tod-chev { display: none; }
 }
 /* The narrowest: the time of day is its word alone, so all of them still stand in one row. */
-@media (max-width: 359px) { .topbar:has(.views[data-fold]) .tod-pill { padding: 0 11px; } .topbar:has(.views[data-fold]) .tod-pill > svg, .topbar:has(.views[data-fold]) > .status .chip-text { display: none; } .topbar:has(.views[data-fold]) > .status { justify-content: center; } }
+/* The empty stretch counts no gap of its own, so the row stays one row with wide letters too. */
+@media (max-width: 479px) { .topbar:has(.views[data-fold]) > .spacer { margin-left: -6px; } }
+@media (max-width: 379px) { .topbar:has(.views[data-fold]) .tod-pill { padding: 0 10px; } .topbar:has(.views[data-fold]) .tod-pill > svg { display: none; } }
+@media (max-width: 374px) { .topbar:has(.views[data-fold]) > .status .chip-text { display: none; } .topbar:has(.views[data-fold]) > .status { justify-content: center; } }
 /* Its list hangs from the row of keys, not from the key, so it is wholly on the narrowest screen. */
 .topbar .more-list { right: var(--gutter-p); width: 256px; }
 .topbar .more-list .tod-row { min-height: 56px; }
