@@ -19,6 +19,7 @@ uniform vec4 ltHome;
 uniform vec4 ltPlan;
 uniform vec4 ltInside;
 uniform vec4 ltDay;
+uniform vec4 ltMoonIn;
 uniform vec4 ltWindow[${MAX_WINDOWS}];
 uniform vec4 ltWindowTo[${MAX_WINDOWS}];
 uniform vec4 ltSkyIn;
@@ -124,7 +125,10 @@ vec3 ltRoomLight() {
   if (ltIn < 0.5) return vec3(0.0);
   if (ltSpace.x < 0.0) return vec3(-1.0);
   vec3 c = ltRound(int(ltSpace.x));
-  return ltSpace.z > 0.004 ? mix(c, ltRound(int(ltSpace.y)), ltSpace.z) : c;
+  if (ltSpace.z <= 0.004) return c;
+  vec3 next = ltRound(int(ltSpace.y));
+  // Seen from above in the evening a lit room next door throws a pool of its light in by the open door, and the far corners stay dark.
+  return mix(c, next, ltSpace.z) + 7.0 * ltSpace.z * (1.0 - ltHome.w) * (1.0 - ltHaze.w) * vec3(1.12, 1.0, 0.72) * max(next - c, vec3(0.0));
 }
 // What faces up gets a little less of what comes round; a ceiling more, most by day: the light from the windows lands on the floor first.
 float ltTurned() { return 0.92 - 0.18 * ltWn.y + 0.2 * ltHaze.w * max(0.0, -ltWn.y); }
@@ -201,7 +205,7 @@ float ltCorner() {
   c = 1.0 - mix(0.26 * exp(-min(e.x, e.y) / 0.3), c, side);
   // By day the windows are the light, and what comes round is what is left of it: the corners are plain to see.
   // In the evening it is what the lamps leave of it.
-  c = mix(c, c * c, ltHome.w);
+  c = mix(c, c * c, max(ltHome.w, 1.0 - ltHaze.w));
   #ifdef LT_SHEER
     c *= 1.0 + 1.6 * ltInside.y;
   #endif
@@ -524,7 +528,7 @@ export function installLight() {
 		if ( ltMode.y > 0.5 ) directLight.color = mix( directLight.color, ltMode.z > 0.5
 			? max( ltRoomLight(), vec3( 0.0 ) ) * ltTurned() * ltCorner() * mix( 1.0, ltUnder, mix( 0.6, 0.85, ltHaze.w ) ) * RECIPROCAL_PI * ltMode.w : directLight.color * ltSkyIn.rgb * ( 1.0 - ltHome.w ), ltIn ) * ltFront();
 		// The sun's patch in a room: never so bright that the floor or the tiles under it are gone.
-		else if ( ltIn > 0.5 ) directLight.color *= mix( 1.0, ltInside.x, ltHome.w );
+		else if ( ltIn > 0.5 ) directLight.color *= mix( 1.0, ltInside.x, ltHome.w ) * ltMoonIn.rgb;
 		#endif`);
   swap(C, 'lights_fragment_begin', '#if ( NUM_RECT_AREA_LIGHTS > 0 ) && defined( RE_Direct_RectArea )', `#if defined( LT_LIT ) && ( NUM_DIR_LIGHTS > 0 )
 	if ( ltMode.y > 0.5 && ltIn > 0.5 ) reflectedLight.directSpecular = ltShine;

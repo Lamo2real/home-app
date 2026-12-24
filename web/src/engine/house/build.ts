@@ -619,12 +619,12 @@ class Builder {
     }
   }
 
-  /** A rolled edge of sheet metal lying along a hip or a ridge, from `a` up to `b`. */
+  /** A rolled edge of sheet metal lying along a hip or a ridge, from `a` up to `b`. (Its place on the sheet is clear of the seam and the seam's shade.) */
   private roll(a: V3, b: V3, r: number, m: number) {
     const s = this.crown, d = unit(sub(b, a)), side = unit(cross(d, [0, 1, 0])), up = cross(side, d), L = Math.hypot(...sub(b, a));
     if (L < 0.08) return;
     const n = 4, put = (q: V3, k: number): V3 => { const t = (Math.PI * k) / n, c = Math.cos(t) * r * 1.5, h = (Math.sin(t) - 0.6) * r; return [q[0] + side[0] * c + up[0] * h, q[1] + side[1] * c + up[1] * h, q[2] + side[2] * c + up[2] * h]; };
-    for (let k = 0; k < n; k++) s.face([put(a, k), put(b, k), put(b, k + 1), put(a, k + 1)], [[0.05, 0], [0.05, L], [0.07, L], [0.07, 0]], m, [1, 1, 1, 1].map((v) => v * (k === 0 || k === n - 1 ? 0.8 : 1)));
+    for (let k = 0; k < n; k++) s.face([put(a, k), put(b, k), put(b, k + 1), put(a, k + 1)], [[0.2, 0], [0.2, L], [0.22, L], [0.22, 0]], m, [1, 1, 1, 1].map((v) => v * (k === 0 || k === n - 1 ? 0.8 : 1)));
   }
 
   /** How high the roof is over a point of the outline's plane. */

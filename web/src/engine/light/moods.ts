@@ -115,13 +115,17 @@ export const MOODS: Record<TimeOfDay, Mood> = {
     lit: 1, street: 0.8, haze: 0.0014, disc: 2,
   },
   night: {
-    sky: 'night', sun: linear('#c4c8d2'), sunE: 0.035, skyE: 0.03, tint: [0.93, 0.99, 1.09], sat: 0.22,
+    // The moon is a light of its own, cool and weak, with shadows: it is what gives roofs, walls and roads their shape.
+    sky: 'night', sun: linear('#c3cfe6'), sunE: 0.2, skyE: 0.036, tint: [0.92, 0.99, 1.11], sat: 0.22,
     out: { exposure: 6.6, wb: balance([1, 0.62, 0.34], 0.14) },
-    home: { exposure: 1.35, lamp: 1, wb: NONE, adapt: 0.85, sky: 5 },
+    home: { exposure: 1.35, lamp: 1, wb: NONE, adapt: 0.85, sky: 3 },
     walk: { exposure: 2, lamp: 1, wb: NONE, adapt: 0.86, view: 0.36 },
-    lit: 1, street: 1, haze: 0.0011, disc: 2,
+    lit: 1, street: 1, haze: 0.0011, disc: 4,
   },
 };
+
+/** A sun weaker than this is not worth a shadow: no picture counts it. */
+export const SUN_LEAST = 0.05;
 
 const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
 /** Between two strengths of light, as the eye counts them: in equal steps of times, not of plus. */

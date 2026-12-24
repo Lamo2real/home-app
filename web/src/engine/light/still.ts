@@ -16,7 +16,7 @@ import { SHADOW_LAYER } from '../build';
 import { resolveFixture } from '../../lib/catalog';
 import { compileAndWait, type Compiler } from '../compile-wait';
 import { smoothstep } from './ease';
-import type { Mood } from './moods';
+import { SUN_LEAST, type Mood } from './moods';
 import { smallScreen } from './pace';
 import { windowKey, windowLight, type RoomShape } from './rooms';
 import { lt, put } from './shared';
@@ -114,8 +114,6 @@ export function slimShadow(light: THREE.PointLight | THREE.SpotLight | THREE.Dir
 const FULL = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
 const HASH = 'float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }';
 
-/** A sun weaker than this (the moon of a fixed night) is not worth a shadow: no picture counts it. */
-export const SUN_LEAST = 0.05;
 
 export class StillView {
   /** Pictures drawn so far, and how many there will be. */

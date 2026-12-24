@@ -309,7 +309,7 @@ a hair its own way and has some of the sky in it, more near its top. The sun and
 Rooms light up one after another as it gets dark, about three in ten in the end, each with its own warm white, some behind
 drawn curtains; most shops stay lit. **Your own windows** (the ones the spec names, or those within 1.05 m of one of your
 rooms) come on first and stay on, so you can find your home from the street. Each shows **its own room as it is really lit**:
-bright, in the colour of that room's lamps, with a soft warm edge of light on the wall round it (`windowGlow`, one draw call, only at
+as bright as the lamps it has on (`hsMuch`), in their colour, with light on its reveal and sill that is gone from the wall after half a metre (`windowGlow`, one draw call, only at
 night, none without a graphics card or once the house opens). In a room with its lamps off the window keeps only the faintest light. Pale
 sills, cornices and old copper are held back under the night sky (`hsHeld`; `stHeld` in the street), or they would look lit by themselves. Light from eight street lamps falls on the lower floors and the pavement (added up in the
 shader: no real lights). The lamps themselves are not drawn here; a street can say where its own stand

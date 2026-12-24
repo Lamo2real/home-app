@@ -45,6 +45,8 @@ export const lt = {
   ltHome: vec(),
   /** Standing in a room: x: how much of the sun's own light its patches show; y: daylight behind the curtains, 0 .. 1. */
   ltInside: vec(),
+  /** What is left of the sun in the home: all of it by day; at night a little of the moon, in its own colour whatever the eye is used to. */
+  ltMoonIn: vec(),
   /** While you walk: the light of a square metre of window, rgb, and how many there are; each one's middle and size, m²; the way it looks into the room (x, z) and its space, counted from 1. */
   ltDay: vec(),
   ltWindow: vecs(MAX_WINDOWS),
