@@ -19,6 +19,8 @@ export type Legs = {
   hip: number;
   /** How high over the sole the joint of its toes is: the foot rolls over it. Left out, it is on the floor. */
   joint?: number;
+  /** It stands loosely: all its weight on one leg, a hand in its pocket. Left out, straighter, both arms hanging. */
+  loose?: boolean;
 };
 
 /** The code-built figure's: a grown-up whose eyes are WALK.eye over the floor. */
@@ -27,9 +29,11 @@ export const LEG: Legs = { thigh: 0.42, shin: 0.42, ankle: 0.08, heel: -0.055, b
 /** How high the hips are when a body with these legs stands: the knees are a little bent. */
 export const hipsUp = (l: Legs) => l.ankle + l.shin + l.thigh - 0.003;
 export const STAND = hipsUp(LEG);
+/** How high they are when it stands at ease: on one leg, the other knee loose. */
+export const hipsAtEase = (l: Legs) => hipsUp(l) - atEase(l).lower;
 
 /** How much of each way of moving is in it, 0 to 1. None: it stands. */
-export type Blend = { go: number; run: number; turn: number };
+export type Blend = { go: number; run: number; turn: number; /** How far his left hand is in its pocket; left out, as far as he stands. */ easy?: number };
 
 /** Angles from hanging straight down: swing ahead, out to the right, the knee bent back, the foot tipped up, the toes bent up from it; and which way the foot points, to the left. */
 export type LegPose = { swing: number; out: number; knee: number; foot: number; toes: number; turn: number };
@@ -43,6 +47,8 @@ export type BodyPose = {
   lean: number; twist: number; bank: number;
   /** Left, right. */
   legs: [LegPose, LegPose]; arms: [ArmPose, ArmPose];
+  /** How far his left hand is in its pocket, 0 to 1, for a figure that has one: engine/person.ts puts it there. */
+  pocket: number;
 };
 
 const DEG = Math.PI / 180;
@@ -110,8 +116,13 @@ export function hipJoint(h: BodyPose['hips'], i: 0 | 1, l: Legs = LEG): { x: num
   return { x: h.x + a * Math.cos(h.yaw), fwd: a * Math.sin(h.yaw), up: h.up + a * Math.sin(h.roll) };
 }
 
-/** Standing: the weight on the right leg, the left one eased forward and out, its toes out further. */
-const AT_EASE = [{ fwd: 0.06, x: -0.115, turn: 0.36 }, { fwd: -0.012, x: 0.088, turn: -0.12 }] as const;
+/**
+ * Standing: the weight on the right leg, the left one eased forward and out, its toes out further. The hips go `over` the leg it stands
+ * on, tip (`roll`), turn (`yaw`) and are this much `lower`, the shoulders tip the other way (`bank`): m, degrees.
+ */
+const STIFF = { feet: [{ fwd: 0.06, x: -0.115, turn: 0.36 }, { fwd: -0.012, x: 0.088, turn: -0.12 }], over: 0.01, roll: 1.5, yaw: 0, lower: 0, twist: 1.5, bank: 2.4 } as const;
+const LOOSE = { feet: [{ fwd: 0.09, x: -0.135, turn: 0.46 }, { fwd: -0.02, x: 0.078, turn: -0.12 }], over: 0.03, roll: 4.5, yaw: 5, lower: 0.012, twist: 3, bank: 5 } as const;
+const atEase = (l: Legs) => (l.loose ? LOOSE : STIFF);
 /** Turning on the spot: how much of a stride a foot carries the body, and how far it turns under it (radians: a stride turns the body by TURN_STRIDE). */
 const ROUND = { down: 0.6, by: (TURN_STRIDE * 0.6) / 2 } as const;
 
@@ -122,7 +133,7 @@ const UNMOVED: Shift = { fwd: 0, x: 0, turn: 0 };
 
 /** Where the gait puts a foot (0 left, 1 right) and how it holds it, whether it is down and carries the body, and how far through the air it is when not. */
 function footOf(i: 0 | 1, phase: number, stride: number, turning: number, b: Blend, l: Legs) {
-  const p = (phase + i / 2) % 1, side = i ? 1 : -1, rest = AT_EASE[i], g = inStride(l, p, stride, b.run), { go } = b;
+  const p = (phase + i / 2) % 1, side = i ? 1 : -1, rest = atEase(l).feet[i], g = inStride(l, p, stride, b.run), { go } = b;
   // On the spot: one foot carries it and turns under it, the other is lifted round.
   const q = clamp((p - ROUND.down) / (1 - ROUND.down), 0, 1), swivel = p < ROUND.down ? 1 - (2 * p) / ROUND.down : -Math.cos(Math.PI * q);
   const spin = Math.sign(turning) * b.turn * (1 - go), round = spin * swivel * ROUND.by, side0 = side * 0.1;
@@ -141,14 +152,14 @@ function footOf(i: 0 | 1, phase: number, stride: number, turning: number, b: Ble
 }
 
 function hipsAt(phase: number, stride: number, { go, run, turn }: Blend, l: Legs): BodyPose['hips'] {
-  const k = Math.min(1, stride / 1.35), still = 1 - Math.max(go, turn), wave = (n: number, at = 0) => Math.cos(2 * Math.PI * n * (phase - at));
+  const k = Math.min(1, stride / 1.35), still = 1 - Math.max(go, turn), ease = atEase(l), wave = (n: number, at = 0) => Math.cos(2 * Math.PI * n * (phase - at));
   // The hips are lowest with both feet down walking, and on one leg running; they go with the leg in front.
   const bob = mix(-0.014 - 0.0175 * k * (1 + wave(2, 0.03)), -0.047 + 0.019 * wave(2, 0.43), run);
   return {
-    x: 0.01 * still - 0.014 * go * k * Math.sin(2 * Math.PI * phase) * (1 - run / 2),
-    up: hipsUp(l) + bob * go - 0.006 * turn * (1 - go),
-    yaw: -mix(6, 9, run) * DEG * k * go * wave(1),
-    roll: (1.5 * still - 2.2 * go * k * Math.sin(2 * Math.PI * phase)) * DEG,
+    x: ease.over * still - 0.014 * go * k * Math.sin(2 * Math.PI * phase) * (1 - run / 2),
+    up: hipsUp(l) + bob * go - 0.006 * turn * (1 - go) - ease.lower * still,
+    yaw: -mix(6, 9, run) * DEG * k * go * wave(1) - ease.yaw * DEG * still,
+    roll: (ease.roll * still - 2.2 * go * k * Math.sin(2 * Math.PI * phase)) * DEG,
   };
 }
 
@@ -171,7 +182,7 @@ function lowerFor(l: Legs, hips: BodyPose['hips'], i: 0 | 1, at: FootAt, { along
  */
 export function bodyPose(phase: number, speed: number, turning: number, b: Blend, l: Legs = LEG, moved: readonly [Shift, Shift] = [UNMOVED, UNMOVED], lower = 0): BodyPose {
   const stride = strideLength(speed), k = Math.min(1, stride / 1.35), go = b.go, run = b.run, still = 1 - Math.max(go, b.turn);
-  const wave = (n: number, at = 0) => Math.cos(2 * Math.PI * n * (phase - at));
+  const wave = (n: number, at = 0) => Math.cos(2 * Math.PI * n * (phase - at)), easy = b.easy ?? still;
   const hips = hipsAt(phase, stride, b, l);
   hips.up -= lower;
   const legs = ([0, 1] as const).map((i) => {
@@ -191,11 +202,11 @@ export function bodyPose(phase: number, speed: number, turning: number, b: Blend
     return { swing: at('swing'), elbow: at('elbow'), out: side * at('out'), inward: side * at('inward') };
   }) as [ArmPose, ArmPose];
   return {
-    hips, legs, arms,
+    hips, legs, arms, pocket: l.loose ? easy * (1 - go) : 0,
     lean: mix(0.5, mix(2.5, 9, run), go) * DEG,
-    twist: mix(5, 9, run) * DEG * k * go * wave(1) - 1.5 * DEG * still,
+    twist: mix(5, 9, run) * DEG * k * go * wave(1) - atEase(l).twist * DEG * still,
     // At ease the shoulders tip the other way from the hips.
-    bank: clamp(turning * speed * 0.022, -0.1, 0.1) * go - 2.4 * DEG * still,
+    bank: clamp(turning * speed * 0.022, -0.1, 0.1) * go - atEase(l).bank * DEG * still,
   };
 }
 
@@ -229,8 +240,8 @@ type Planted = {
   step: { k: number; at: Point; way: number; shape: Shape; long: number; lift: number; /** Where it goes in the room, when that is not its place under the body. */ to: Point | null } | null;
 };
 /** A body between two poses: how much it walks, runs and turns, where its head looks, and its feet. */
-export type Moving = Record<'go' | 'run' | 'turn' | 'yaw' | 'pitch', Eased> & { feet: readonly [Planted, Planted] | null; /** How much lower its hips are for its feet, m. */ lower: number; was: Doing | null };
-export const AT_REST: Moving = { go: [0, 0], run: [0, 0], turn: [0, 0], yaw: [0, 0], pitch: [0, 0], feet: null, lower: 0, was: null };
+export type Moving = Record<'go' | 'run' | 'turn' | 'yaw' | 'pitch' | 'easy', Eased> & { feet: readonly [Planted, Planted] | null; /** How much lower its hips are for its feet, m. */ lower: number; was: Doing | null };
+export const AT_REST: Moving = { go: [0, 0], run: [0, 0], turn: [0, 0], yaw: [0, 0], pitch: [0, 0], easy: [1, 0], feet: null, lower: 0, was: null };
 
 /**
  * The hand touches what is this near, m, and between these heights; its shoulder is about this high. Anything else it
@@ -294,12 +305,14 @@ export function moveOn(m: Moving, d: Doing, dt: number, l: Legs = LEG): { moving
   const goes = d.anim === 'walk' || d.anim === 'run', stands = !goes && d.anim !== 'turn';
   const go = ease(m.go, goes ? 1 : 0, 14), run = ease(m.run, goes ? smooth((d.speed - 1.6) / 0.9) : 0, 10), turn = ease(m.turn, d.anim === 'turn' ? 1 : 0, 14);
   const yaw = ease(m.yaw, d.look.yaw, 12), pitch = ease(m.pitch, d.look.pitch, 12);
-  const blend = { go: go[0], run: run[0], turn: turn[0] }, whole = Math.max(blend.go, blend.turn) > 0.9;
+  // His hand is out of its pocket sooner than back in it.
+  const easy = l.loose ? ease(m.easy, stands ? 1 : 0, stands ? 12 : 18) : m.easy;
+  const rest = atEase(l).feet, blend = { go: go[0], run: run[0], turn: turn[0], easy: easy[0] }, whole = Math.max(blend.go, blend.turn) > 0.9;
   const before = dt < 1 && m.was && walkedThere(m.was, d) ? m.feet : null, both = !!before && before.every((f) => f.down);
   const gait = ([0, 1] as const).map((i) => footOf(i, d.phase, strideLength(d.speed), d.turn, blend, l));
   /** Where a foot is from the body, and the one that is furthest from its place while the body stands: it steps next. */
   const from = (at: Point, way: number): FootAt => ({ ...onBody(d, at), turn: turnBetween(d.heading, way) });
-  const astray = (i: number) => { const f = from(before![i]!.at, before![i]!.way), r = AT_EASE[i]!; return Math.hypot(f.fwd - r.fwd, f.x - r.x) + STEPS.turned * Math.abs(f.turn - r.turn); };
+  const astray = (i: number) => { const f = from(before![i]!.at, before![i]!.way), r = rest[i]!; return Math.hypot(f.fwd - r.fwd, f.x - r.x) + STEPS.turned * Math.abs(f.turn - r.turn); };
   const next = stands && both ? (astray(0) > astray(1) ? 0 : 1) : -1, steps = next >= 0 && astray(next) > STEPS.near ? next : -1;
   /** The way from an ankle to the ball of its foot, in the room. */
   const ballOf = (at: Point, way: number): Point => [at[0] - Math.sin(way) * l.ball, at[1] - Math.cos(way) * l.ball];
@@ -315,14 +328,14 @@ export function moveOn(m: Moving, d: Doing, dt: number, l: Legs = LEG): { moving
     /** It has to stay for now: the other foot takes a step of its own, or this one came down early. */
     const stays = !stands && was.down && !f.down && (was.early || !!before![1 - i]!.step);
     let step = stands || f.down || was.step?.long === STEPS.brakes ? was.step : i === drops ? sets(STEPS.brakes, 0.012, inRoom(d, { ...f.at, fwd: 0.05 + d.speed ** 2 / (2 * THIRD.brake) })) : null; // where the body comes to a stop
-    if (!step && stands) step = !was.down ? sets(STEPS.down, 0.01 + 0.15 * Math.min(0.2, Math.hypot(here.fwd - AT_EASE[i]!.fwd, here.x - AT_EASE[i]!.x))) : steps === i ? sets(STEPS.long, STEPS.lift) : null;
+    if (!step && stands) step = !was.down ? sets(STEPS.down, 0.01 + 0.15 * Math.min(0.2, Math.hypot(here.fwd - rest[i]!.fwd, here.x - rest[i]!.x))) : steps === i ? sets(STEPS.long, STEPS.lift) : null;
     if (!step && !stands && f.down && !was.down && !was.loose && far > 0.03 + (STEPS.quick + d.speed) * dt) step = sets(STEPS.down, 0.01 + 0.15 * Math.min(0.2, far)); // it did not get there in time
     const other = gait[1 - i]!, more = both && other.down ? 1 : other.air > HELD.lands ? Infinity : HELD.alone, away = HELD.by * more, round = HELD.turn * more;
     // Pulled too far by a body that goes on, or turned too far under it: it steps after it, it is not dragged. In the
     // quickest turns that is before the other foot is down: a little hop.
     if (!step && !stands && f.down && was.down && (far > away || Math.abs(twist) > round)) step = sets(STEPS.down, STEPS.lift);
     if (step) {
-      const k = Math.min(1, step.k + dt / step.long), s = smooth((k - 0.05) / 0.7), a = from(step.at, step.way), to = step.to ? { ...f.at, ...onBody(d, step.to) } : stands ? AT_EASE[i]! : f.at;
+      const k = Math.min(1, step.k + dt / step.long), s = smooth((k - 0.05) / 0.7), a = from(step.at, step.way), to = step.to ? { ...f.at, ...onBody(d, step.to) } : stands ? rest[i]! : f.at;
       busy = true;
       const at = { fwd: mix(a.fwd, to.fwd, s), x: mix(a.x, to.x, s), turn: a.turn + turnBetween(a.turn, to.turn) * s };
       const shape = mixShape(step.shape, onFloor(l, 0), smooth(k)); // over its place before it is down
@@ -370,5 +383,5 @@ export function moveOn(m: Moving, d: Doing, dt: number, l: Legs = LEG): { moving
     body.twist += k * clamp(0.3 - 0.4 * Math.atan2(x, fwd), -0.35, 0.6);
     if (away < REACH.within) body.lean += k * 0.4 * smooth((Math.hypot(away, d.reach.at[1] - REACH.shoulder) - 0.6) / 0.45);
   }
-  return { moving: { go, run, turn, yaw, pitch, feet, lower, was: d }, body, busy };
+  return { moving: { go, run, turn, yaw, pitch, easy, feet, lower, was: d }, body, busy };
 }

@@ -7,7 +7,7 @@
  * bone's turn in it is what those angles are put on.
  */
 import * as THREE from 'three';
-import { AT_REST, hipsUp, moveOn, tipOf, type BodyPose, type Legs } from '../lib/gait';
+import { AT_REST, hipsAtEase, moveOn, tipOf, type BodyPose, type Legs } from '../lib/gait';
 import { STANDING, type Avatar, type AvatarPose, type Sole } from './avatar';
 import { readPerson, type PersonFile } from './person-file';
 import { reachTo, type Arm } from './person-reach';
@@ -16,7 +16,7 @@ type V = THREE.Vector3;
 type Turn = THREE.Quaternion;
 
 /** His legs, measured on his skin, m. */
-export const PERSON_LEGS: Legs = { thigh: 0.383, shin: 0.411, ankle: 0.099, heel: -0.066, ball: 0.141, toe: 0.219, hip: 0.085, joint: 0.0145 };
+export const PERSON_LEGS: Legs = { thigh: 0.383, shin: 0.411, ankle: 0.099, heel: -0.066, ball: 0.141, toe: 0.219, hip: 0.085, joint: 0.0145, loose: true };
 /** From his wrist to where his fingers touch, m. */
 const HAND = 0.15;
 /** His head and neck are held a little further back than the file has them, radians. */
@@ -25,10 +25,31 @@ const NECK_BACK = (7 * Math.PI) / 180;
  * The light of his own: this share of each colour. His back is to the lamps you walk towards, and at night they may all
  * be off: you never lose yourself. Dark cloth and hair need more of it to be seen at all.
  */
-const OWN_LIGHT: Record<string, number> = { jeans: 0.24, hair: 0.24, fade: 0.24 };
+const OWN_LIGHT: Record<string, number> = { jeans: 0.12, hair: 0.24, fade: 0.24 };
 const OWN = 0.07;
+/** In the home's light everything keeps the same small share of its colour (light/home-light.ts `own`); these this many times that. */
+const OWN_MORE: Record<string, number> = { jeans: 1.6, hair: 8, fade: 8 };
+/**
+ * Fine hairs stand off cloth, skin and hair, and catch the light of the room where you look along them: a soft edge, as bright as the
+ * light that falls there, this much of it. So he stands off a dark room too, and no light is added that the room does not have.
+ */
+const FUZZ: Record<string, number> = { sweater: 0.16, rib: 0.16, jeans: 0.12, hair: 0.15, fade: 0.08, skin: 0.1 };
+const fuzzy = (m: THREE.MeshStandardMaterial, much: number) => {
+  m.onBeforeCompile = (s) => {
+    s.uniforms.fuzz = { value: much };
+    s.fragmentShader = `uniform float fuzz;\n${s.fragmentShader}`.replace('#include <aomap_fragment>', `#include <aomap_fragment>
+      reflectedLight.indirectDiffuse += ( reflectedLight.indirectDiffuse + reflectedLight.directDiffuse ) / max( diffuseColor.rgb, vec3( 0.01 ) )
+        * fuzz * pow( 1.0 - saturate( dot( normal, normalize( vViewPosition ) ) ), 3.0 );`);
+  };
+  m.customProgramCacheKey = () => 'lumen-fuzz';
+};
 /** His sleeves are thick: his arms hang this much further out than the gait has them, clear of his body, radians. */
-const ARMS_OUT = 0.03;
+const ARMS_OUT = 0.015;
+/**
+ * His left hand in the pocket of his jeans, from between his hip joints: where the wrist is (right, up, back, m), which way the hand
+ * points from there, and which way the elbow goes.
+ */
+const POCKET = { wrist: new THREE.Vector3(-0.186, 0.012, -0.022), hand: new THREE.Vector3(0.3, -1, -0.16).normalize(), elbow: new THREE.Vector3(-1, 0, 0.8) } as const;
 /** How much further each finger bends when his hands hang, radians. */
 const CURL = [['index', 0.12], ['middle', 0.2], ['ring', 0.26], ['pinky', 0.3]] as const;
 /**
@@ -116,6 +137,9 @@ export class Person implements Avatar {
       material.emissive.copy(material.color);
       material.emissiveMap = material.map;
       material.emissiveIntensity = OWN_LIGHT[material.name] ?? OWN;
+      material.userData.own = OWN_MORE[material.name];
+      const fuzz = FUZZ[material.name];
+      if (fuzz) fuzzy(material, fuzz);
       material.alphaToCoverage = false; // his hair is cut out: with soft edges light specks showed all over it from a few steps away
     });
     this.skeleton = this.meshes[0]!.skeleton;
@@ -135,6 +159,8 @@ export class Person implements Avatar {
       hang(`thigh_${s}`, `calf_${s}`, false); hang(`calf_${s}`, `foot_${s}`, false);
       hang(`upperarm_${s}`, `lowerarm_${s}`, true); hang(`lowerarm_${s}`, `hand_${s}`, true);
     }
+    // His hand is in line with his arm.
+    rest['hand_l straight'] = rest['lowerarm_l straight']!.clone().multiply(turned('lowerarm_l').invert()).multiply(turned('hand_l'));
     this.toHips = at('thigh_l').add(at('thigh_r')).multiplyScalar(0.5).sub(at('pelvis'));
     this.toPelvis = bones.pelvis!.parent!.matrixWorld.clone().invert();
     this.arm = { upper: at('upperarm_r').distanceTo(at('lowerarm_r')), lower: at('lowerarm_r').distanceTo(at('hand_r')), hand: HAND };
@@ -191,6 +217,7 @@ export class Person implements Avatar {
     b.arms.forEach((a, i) => bones[`hand_${i ? 'r' : 'l'}`]!.quaternion.copy(this.wrists[i]!).multiply(about(AHEAD, 0.05 + a.swing * 0.35)));
     for (const [bone, relaxed, reaching] of this.hand) { if (bone !== bones.hand_r) bone.quaternion.copy(relaxed); bone.quaternion.slerp(reaching, reach?.k ?? 0); }
     object.updateMatrixWorld(true);
+    if (b.pocket) this.pocket(b, hips, set);
     if (reach?.k) {
       const from = object.worldToLocal(bones.upperarm_r!.getWorldPosition(new THREE.Vector3())), at = object.worldToLocal(new THREE.Vector3(...reach.at));
       const [upper, lower] = reachTo(from, at, this.arm);
@@ -200,6 +227,21 @@ export class Person implements Avatar {
     }
     // The skin follows here and now (avatar.ts says why).
     this.skeleton.update();
+  }
+
+  /** His left arm goes to his pocket and the hand in it, as far as `b` says. */
+  private pocket(b: BodyPose, hips: Turn, set: (n: string, turn: Turn, rest?: Turn, share?: number) => void) {
+    const { bones, object, arm: { upper, lower } } = this, from = object.worldToLocal(bones.upperarm_l!.getWorldPosition(new THREE.Vector3()));
+    const way = POCKET.wrist.clone().applyQuaternion(hips).add(new THREE.Vector3(b.hips.x, b.hips.up, 0)).sub(from), far = Math.min(way.length(), upper + lower - 1e-3);
+    way.normalize();
+    // The elbow is off the straight line from shoulder to wrist, the way it bends.
+    const along = (upper * upper + far * far - lower * lower) / (2 * far), off = Math.sqrt(Math.max(0, upper * upper - along * along));
+    const side = POCKET.elbow.clone().addScaledVector(way, -POCKET.elbow.dot(way)).normalize(), elbow = way.clone().multiplyScalar(along).addScaledVector(side, off), fore = way.clone().multiplyScalar(far).sub(elbow).normalize();
+    const to = (d: V, roll: number) => about(d, roll).multiply(new THREE.Quaternion().setFromUnitVectors(DOWN, d));
+    set('upperarm_l', to(elbow.normalize(), 0), this.rest['upperarm_l straight'], b.pocket);
+    set('lowerarm_l', to(fore, 0), this.rest['lowerarm_l straight'], b.pocket);
+    set('hand_l', to(POCKET.hand.clone().applyQuaternion(hips), 0), this.rest['hand_l straight'], b.pocket);
+    bones.upperarm_l!.updateMatrixWorld(true);
   }
 
   soles(): readonly Sole[] {
@@ -223,7 +265,7 @@ export class Person implements Avatar {
 }
 
 /** How high his hips are when he stands, m: tests hold his bones to it. */
-export const PERSON_HIPS = hipsUp(PERSON_LEGS);
+export const PERSON_HIPS = hipsAtEase(PERSON_LEGS);
 
 /** Fetches him. Rejects when he can't be had, whole. */
 export const loadPerson = async (url: string): Promise<Avatar> => new Person(await readPerson(url));
