@@ -80,6 +80,22 @@ describe('when it is drawn', () => {
     expect(renderer.render).not.toHaveBeenCalled();
     expect(glasses.get(glass)!.uniforms.mrOn.value).toBe(0);
   });
+  it('on a phone a bathroom has only its own things in it', () => {
+    vi.stubGlobal('screen', { width: 402, height: 874 });
+    const scene = new THREE.Scene(), home = new THREE.Group(), room = { ...SOME_ROOM, tiled: true }, glass = mirrorMesh(0.6, 0.7, room), camera = eye([0, 0, 2], [0, 0, 0]);
+    const thing = (x: number, z: number) => { const m = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.4, 0.4)); m.position.set(x, 0, z); home.add(m); return m; };
+    const bath = thing(0, 1.5), bed = thing(0, room.deep + 1), wall = new THREE.Group();
+    wall.userData.wall = true;
+    const across = new THREE.Mesh(new THREE.BoxGeometry(3, 2, 0.05)), next = new THREE.Mesh(new THREE.BoxGeometry(0.05, 2, 3));
+    across.position.z = room.deep; next.position.set(room.x1 + 0.05, 0, room.deep + 1.6);
+    wall.add(across, next); home.add(wall); scene.add(home, glass);
+    const seen: boolean[][] = [], renderer = { getDrawingBufferSize: (v: THREE.Vector2) => v.set(800, 1700), getRenderTarget: () => null, setRenderTarget: vi.fn(), render: () => { seen.push([bath, bed, across, next].map((m) => m.visible)); } };
+    const m = new Mirrors(renderer as never, scene, camera, () => {}, () => [], () => [], () => [], () => home);
+    m.before('screen', [0, 1.5]);
+    vi.unstubAllGlobals();
+    expect(seen).toEqual([[true, false, true, false]]);
+    expect(bed.visible && next.visible).toBe(true);
+  });
   it('gives its pictures back when you leave the walk', () => {
     const { m, glass } = set();
     m.before('light', [0, 1.5], 3);

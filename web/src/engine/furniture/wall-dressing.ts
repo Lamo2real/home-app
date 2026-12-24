@@ -113,6 +113,8 @@ function print(k: Kit, t: number, s: Side, x: number, y: number, w: number, h: n
 
 /** One glazed tile up a wall, metres: the picture has eight of them in 1.2 m. */
 const TILE = 0.15;
+/** How wide a tile's rounded edge is, m. */
+const BEVEL = 0.009;
 /** Every tile by itself: no two from the kiln are quite the same white, nor set quite as flat, so light plays over them. */
 function tileFaces(x0: number, x1: number, y0: number, y1: number, z: number, s: Side): THREE.BufferGeometry | null {
   const a0 = Math.floor(x0 / TILE + 1e-6), a1 = Math.ceil(x1 / TILE - 1e-6), b0 = Math.floor(y0 / TILE + 1e-6), b1 = Math.ceil(y1 / TILE - 1e-6);
@@ -121,10 +123,19 @@ function tileFaces(x0: number, x1: number, y0: number, y1: number, z: number, s:
   for (let b = b0; b < b1; b++) for (let a = a0; a < a1; a++) {
     const rnd = seeded(((a * 7919 + b * 104729 + 1e6) % 65521) + 1);
     for (let n = 0; n < 3; n++) rnd();
-    const k = 0.93 + 0.1 * rnd(), warm = (rnd() - 0.5) * 0.022, nx = (rnd() - 0.5) * 0.05, ny = (rnd() - 0.5) * 0.05, at = pos.length / 3;
+    const k = 0.955 + 0.06 * rnd(), warm = (rnd() - 0.5) * 0.02, nx = (rnd() - 0.5) * 0.028, ny = (rnd() - 0.5) * 0.028, at = pos.length / 3;
     const l = Math.max(x0, a * TILE), r = Math.min(x1, (a + 1) * TILE), d = Math.max(y0, b * TILE), u = Math.min(y1, (b + 1) * TILE);
-    for (const [x, y] of [[l, d], [r, d], [r, u], [l, u]] as const) { pos.push(x, y, z); nor.push(nx, ny, s); col.push(k * (1 + warm), k, k * (1 - warm)); }
-    if (s > 0) index.push(at, at + 1, at + 2, at, at + 2, at + 3); else index.push(at, at + 2, at + 1, at, at + 3, at + 2);
+    // Its flat middle, and round it an edge that turns down to the grout, where less light gets in.
+    // Where the wall's piece ends in the middle of a tile there is no such edge: the next piece carries on.
+    const e = Math.min(BEVEL, (r - l) / 3, (u - d) / 3), own = [l > a * TILE + 1e-4 ? 0 : 1, r < (a + 1) * TILE - 1e-4 ? 0 : 1, d > b * TILE + 1e-4 ? 0 : 1, u < (b + 1) * TILE - 1e-4 ? 0 : 1] as const;
+    for (const edge of [0, 1]) for (const [q, w] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) {
+      const ax = own[q < 0 ? 0 : 1], ay = own[w < 0 ? 2 : 3], m = k * (edge && (ax || ay) ? 0.8 : 1), in_ = edge ? 0 : e;
+      pos.push(q < 0 ? l + in_ * ax : r - in_ * ax, w < 0 ? d + in_ * ay : u - in_ * ay, z - (edge && (ax || ay) ? s * 0.0006 : 0));
+      nor.push(nx + (edge ? q * 0.42 * ax : 0), ny + (edge ? w * 0.42 * ay : 0), s); col.push(m * (1 + warm), m, m * (1 - warm));
+    }
+    const face = (p: number, q: number, w: number, v: number) => { if (s > 0) index.push(at + p, at + q, at + w, at + p, at + w, at + v); else index.push(at + p, at + w, at + q, at + p, at + v, at + w); };
+    face(0, 1, 2, 3);
+    for (let i = 0; i < 4; i++) face(4 + i, 4 + ((i + 1) % 4), (i + 1) % 4, i);
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -134,6 +145,49 @@ function tileFaces(x0: number, x1: number, y0: number, y1: number, z: number, s:
   g.normalizeNormals();
   g.userData.laid = true;
   return g;
+}
+
+/**
+ * A towel folded in three and hung over a rail at height `y`: thick, round at its folds, hanging in soft waves that open towards
+ * the hem, with the flat woven band towels have. `front`, `back`: how far it hangs down on either side.
+ */
+function towel(k: Kit, x: number, y: number, z: number, w: number, front: number, back: number, s: Side, colour: string, seed: number) {
+  const R = 0.02, THICK = 0.0085, ROUND = 40, over = Math.PI * R, all = back + over + front, rows: number[] = [];
+  // Where along its length it is worked out: close together over the rail, at the band and at both hems.
+  const hem = [0, 0.004, 0.012, 0.03], BAND = [0.062, 0.066, 0.096, 0.1];
+  for (const v of [...hem, ...BAND]) rows.push(v, all - v);
+  for (let i = 0; i <= 8; i++) rows.push(back + (over * i) / 8);
+  for (let i = 1; i < 9; i++) rows.push(0.1 + ((back - 0.1) * i) / 9, back + over + ((front - 0.1) * i) / 9);
+  rows.sort((a, b) => a - b);
+  const pos: number[] = [], uv: number[] = [], col: number[] = [], index: number[] = [], ink = new THREE.Color(colour), linen = new THREE.Color('#f1ece3');
+  rows.forEach((at, j) => {
+    const up = at - back, side = up < 0 ? -1 : up > over ? 1 : 0, turn = THREE.MathUtils.clamp(up / over, 0, 1) * Math.PI;
+    const down = side < 0 ? -up : side > 0 ? up - over : 0, end = Math.min(at, all - at), low = down / front;
+    // The middle of the cloth here, and which way is out of it.
+    const cy = Math.sin(turn) * R - down, cz = -Math.cos(turn) * R * (1 - 0.3 * Math.min(1, down / 0.12)), ny = Math.sin(turn), nz = -Math.cos(turn);
+    const band = end > 0.064 && end < 0.098, thin = Math.sqrt(Math.min(1, end / 0.012)) * (band ? 0.8 : 1);
+    for (let i = 0; i <= ROUND; i++) {
+      const a = (i / ROUND) * Math.PI * 2, c = Math.cos(a), t = Math.sin(a), u = Math.sign(c) * Math.abs(c) ** 0.45;
+      // Two folds lie on top of each other near one edge: a step in the cloth; and it sways.
+      const step = 0.004 * (THREE.MathUtils.smoothstep(u, -0.52, -0.4) - THREE.MathUtils.smoothstep(u, 0.5, 0.56) * 0.6);
+      const wave = (0.0015 + 0.0085 * low) * (Math.sin(u * 4.2 + seed) + 0.55 * Math.sin(u * 8.6 + seed * 2.3 + low * 1.4)) * (side || 0.25);
+      const out = Math.sign(t) * Math.abs(t) ** 0.6 * (THICK + (t > 0 ? step : 0)) * thin + wave * (side ? side * nz : 1);
+      const wide = (w / 2) * (1 - 0.035 * Math.sin(Math.min(1, low * 1.1) * Math.PI) + 0.01 * Math.sin(low * 9 + seed));
+      pos.push(x + u * wide, y + cy + ny * out - 0.004 * Math.sin(u * 2.1 + seed) * low, z + s * (cz + nz * out));
+      uv.push(u * wide + (t < 0 ? 0.4 : 0), at);
+      // Less light in the hollows, at its edges and on the side to the wall.
+      const lit = (0.86 + 0.14 * THREE.MathUtils.clamp(0.5 + (wave * (side || 1)) / 0.012, 0, 1)) * (t < 0 ? 0.72 : 1) * (band ? 0.86 : 1) * (Math.abs(u + 0.46) < 0.05 && t > 0 ? 0.8 : 1);
+      col.push((ink.r / linen.r) * lit, (ink.g / linen.g) * lit, (ink.b / linen.b) * lit);
+      if (j && i) { const n = ROUND + 1, p = j * n + i, q = p - n; if (s > 0) index.push(q - 1, p - 1, p, q - 1, p, q); else index.push(q - 1, p, p - 1, q - 1, q, p); }
+    }
+  });
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setIndex(index);
+  g.computeVertexNormals();
+  k.add(M.linen, inMetres(g));
 }
 
 /** A coat on its peg: a body that widens to the hem, two sleeves, all in soft folds. */
@@ -253,10 +307,8 @@ function draw(k: Kit, i: Item, t: number, seed: number) {
       const z = i.s * (t / 2 + 0.07);
       k.bar(M.chrome, [i.x - 0.29, i.y, z], [i.x + 0.29, i.y, z], 0.009, 10);
       for (const q of [-1, 1]) k.bar(M.chrome, [i.x + q * 0.27, i.y, i.s * (t / 2)], [i.x + q * 0.27, i.y, z], 0.012, 10);
-      for (const [dx, w, long, colour] of [[-0.12, 0.27, 0.56, '#e8e3d9'], [0.15, 0.2, 0.42, '#8a9c98']] as const) {
-        for (const q of [-1, 1]) k.add(M.small, roundBox(w, long, 0.016, 0.007, 2).translate(i.x + dx, i.y - long / 2 + 0.008, z + q * 0.012), colour);
-        k.add(M.small, new THREE.CylinderGeometry(0.02, 0.02, w, 12).rotateZ(Math.PI / 2).translate(i.x + dx, i.y + 0.002, z), colour);
-      }
+      towel(k, i.x - 0.12, i.y, z, 0.27, 0.56, 0.47, i.s, '#eae3d5', 3);
+      towel(k, i.x + 0.155, i.y, z, 0.2, 0.42, 0.36, i.s, '#7f9a8f', 8);
       return;
     }
     case 'ledge': {
@@ -272,8 +324,7 @@ function draw(k: Kit, i: Item, t: number, seed: number) {
       for (const [a, c] of [[-0.35, '#5c8d9c'], [0.3, '#e6e1d6']] as const) k.bar(M.small, [x + 0.02 * w, top + 0.02, z(0.065)], [x + 0.02 * w + a * 0.07, top + 0.17, z(0.075)], 0.0045, 8, c);
       // Two rolled hand towels.
       for (const [dx, dy, c] of [[0.24, 0.036, '#dcd5c6'], [0.375, 0.036, '#8a9c98'], [0.307, 0.095, '#e8e3d9']] as const) k.add(M.small, new THREE.CylinderGeometry(0.036, 0.036, 0.11, 20).rotateX(Math.PI / 2).translate(x + dx * w, top + dy, z(0.066)), c);
-      for (const q of [-1, 1]) k.add(M.small, roundBox(0.3, 0.46 - (q > 0 ? 0 : 0.06), 0.012, 0.005, 2).translate(x + 0.02, y - 0.045 - 0.22 + (q > 0 ? 0 : 0.03), z(0.085 + q * 0.012)), '#b9836a');
-      k.add(M.small, new THREE.CylinderGeometry(0.018, 0.018, 0.3, 14).rotateZ(Math.PI / 2).translate(x + 0.02, y - 0.043, z(0.085)), '#b9836a');
+      towel(k, x + 0.02, y - 0.045, z(0.085), 0.3, 0.47, 0.38, i.s, '#c07a58', 5);
       return;
     }
     case 'coats': {

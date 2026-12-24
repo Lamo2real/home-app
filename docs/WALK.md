@@ -157,7 +157,7 @@ wall). The numbers are `OPEN` in `web/src/lib/walk-walls.ts`.
   flickers; at once when the camera is well clear of it, with you both on one side. So the wall you turn to look at is
   there. The camera looks a moment ahead: what it is about to go through is gone by then, and only your own side of it.
 - **Light and shadow stay.** What has gone still keeps the sun out and still throws its shadow, so no light comes in
-  through an open wall.
+  through an open wall. Furniture that has gone takes its shadow and the dark at its foot with it: a shadow of nothing looks wrong.
 - What is open can't be tapped or be under the dot. With your own eyes, and on Home, nothing is open.
 - **Walls open for you**, in Walk settings, turns it off (`lumen.walkWalls`: `open` or `solid`, on this device): walls
   then stop the camera, as "Seen from behind" says.

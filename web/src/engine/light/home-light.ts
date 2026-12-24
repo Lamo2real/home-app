@@ -62,6 +62,8 @@ export type LightHost = {
   reducedMotion(): boolean;
   /** Another sky: what the street outside is lit by (engine/street). */
   skyMade?(sky: StreetSky): void;
+  /** What has faded away for the camera behind you (engine/walk-open.ts). */
+  gone?(): Iterable<THREE.Mesh>;
   /** Just before each of the still view's pictures is drawn (engine/mirrors.ts). */
   beforeStill?(i: number): void;
 };
@@ -88,6 +90,8 @@ const PATCH_MOST = 9.5;
 const MOONLIT: Readonly<Rgb> = [0.9, 1, 1.13];
 /** By day the eye takes a room lit by a blue sky for white, this much of the way (a sunset stays warm); and white walls are seen as white, not grey: so much wider it opens. */
 const DAY_WHITE = 0.7, DAY_WIDE = 0.2;
+/** White tiles all round are seen as white: wider still. */
+const TILED_WIDE = 1.2;
 /** The outside at night from a lit room: bluer. */
 const NIGHT_OUT: Readonly<Rgb> = [0.8, 0.95, 1.24];
 /** Pictures in the still view. */
@@ -475,7 +479,9 @@ export class HomeLight {
       this.light = lightRooms(this.rooms, model.fixtures.values(), this.points, this.sky.wallSky, this.open, k > 0.5 && m.sunE > 0.05 ? { to: this.toSun, light: state.sun } : undefined);
       this.glassFor = -2;
     }
-    if (this.caster.make([...model.fixtures.values()].map((v) => v.group), [model.roof, this.h.shutIn()])) this.contact?.draw(this.caster.things, this.rooms.home.map.box);
+    const made = this.caster.make([...model.fixtures.values()].map((v) => v.group), [model.roof, this.h.shutIn()]), left = this.caster.leaveOut(this.h.gone?.() ?? []);
+    if (left) renderer.shadowMap.needsUpdate = true;
+    if (made || left) this.contact?.draw(this.caster.things, this.rooms.home.map.box);
     // The light in the room you stand in, or in the whole open home: what comes round has its colour already.
     const sum: Rgb = [0, 0, 0], rooms = this.rooms.list, at = this.here();
     rooms.forEach((r, i) => { const w = r === at ? 1 : 1 - k; for (let q = 0; q < 3; q++) sum[q]! += w * this.light!.own[i]![q]!; });
@@ -484,7 +490,7 @@ export class HomeLight {
     const want = look.map((v, i) => v * adapted[i]! * clean[i]!) as Rgb;
     // In a dark room the eye opens up, never all the way: dark stays dark, but you see where you are.
     const here = at ? rooms.indexOf(at) : -1, round = here < 0 ? null : this.light.round[here]!;
-    const open = round ? Math.pow(Math.min(3, Math.max(1 + DAY_WIDE * day, Math.pow((0.2 + 0.15 * day) / Math.max(1e-6, lum(round) * this.exposure(m, k)), 0.6))), k) : 1;
+    const open = round ? Math.pow(Math.min(3, Math.max(1 + (at?.tiled ? TILED_WIDE : DAY_WIDE) * day, Math.pow((0.2 + 0.15 * day) / Math.max(1e-6, lum(round) * this.exposure(m, k)), 0.6))), k) : 1;
     const eye = wb.map((v, i) => v + (want[i]! - v) * ease) as Rgb;
     this.wide += (open - this.wide) * ease;
     // Settled only once the sky's light was worked out with this same white balance: else one more frame.
@@ -503,7 +509,7 @@ export class HomeLight {
     const seenNow = k > 0 && at ? this.seenWindows().slice(0, MAX_WINDOWS) : [], glass = (k * windowKey(day)) / Math.PI, pane = windowLight([r, g, blue], this.eye, day);
     seenNow.forEach((w, i) => {
       put('ltWindow', w.at.x + w.normal.x * w.deep, w.at.y, w.at.z + w.normal.z * w.deep, w.w * w.h, i);
-      put('ltWindowTo', w.normal.x, w.normal.z, rooms.findIndex((q) => q.windows.includes(w)) + 1, 0, i);
+      put('ltWindowTo', w.normal.x, w.normal.z, rooms.findIndex((q) => q.windows.includes(w)) + 1, w.w, i);
     });
     put('ltDay', pane[0] * glass, pane[1] * glass, pane[2] * glass, seenNow.length);
     this.lift((LEAST.night * Math.pow(LEAST.day / LEAST.night, day)) / e, day);

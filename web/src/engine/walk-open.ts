@@ -4,8 +4,8 @@
  *
  * - A wall opens from corner to corner, with its lintels, window frames, glass and shut doors. A drawn piece that runs on
  *   past the corner is cut there while you walk (`split`); the plan's own meshes come back as they were when you leave.
- * - Shadows stay: the sun is stopped by the walls' shadow-only twins (build.ts), and furniture that has gone is still
- *   there for the shadow map (`M.shadowOnly`). A lamp's body goes, never its light.
+ * - The walls' shadows stay: the sun is stopped by their shadow-only twins (build.ts). Furniture that has gone is still
+ *   there without a colour (`M.shadowOnly`); its shadow goes with it (`gone`, light/caster.ts). A lamp's body goes, never its light.
  * - The first fade must not stall: `wear` puts everything in its fading look for a moment, so the engine can have it
  *   compiled and drawn once beforehand (index.ts `warmWalk`). Until then things go and come at once.
  * - A door that stands open against its wall goes on its own, whole, when it would fill more than a fifth of the picture (`LEAF`).
@@ -248,6 +248,9 @@ export class WalkOpen {
     }
     return false;
   }
+
+  /** The furniture that is not there at all now (light/caster.ts leaves its shadow out). */
+  *gone(): Generator<THREE.Mesh> { for (const t of this.things) if (t.now <= 0) for (const p of t.parts) yield p.mesh; }
 
   /** For a mirror (engine/mirrors.ts): the walls and things that are open for the camera stand in it as they are; `false`: open again. */
   whole(on: boolean) {
