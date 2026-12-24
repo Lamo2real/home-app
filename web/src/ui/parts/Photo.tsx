@@ -10,9 +10,9 @@ import { useHomePhoto, type PhotoOf } from '../../lib/photo-store';
 /** `ask`: false while the card is out of sight, so no picture is taken for it. */
 export function Photo({ of, light, ask = true, className = '', children }: { of: PhotoOf; light?: string; ask?: boolean; className?: string; children?: ReactNode }) {
   const url = useHomePhoto(of, ask);
-  // A new picture fades in over the old one, which goes once it is covered.
+  // A new picture fades in over the old one, which goes once it is covered. Taken away, both go: the card is of another room now.
   const [pair, setPair] = useState<{ top: string | null; under: string | null; ready: boolean }>({ top: url, under: null, ready: true });
-  if (url !== pair.top) setPair({ top: url, under: url && pair.ready ? pair.top : pair.under, ready: false });
+  if (url !== pair.top) setPair({ top: url, under: !url ? null : pair.ready ? pair.top : pair.under, ready: false });
   return (
     <span className={`photo ${className}`} data-empty={!pair.top || undefined} style={light ? { ['--light' as string]: light } as CSSProperties : undefined}>
       {pair.under && <img src={pair.under} alt="" draggable={false} />}

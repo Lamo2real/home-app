@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { House } from '../src/engine';
 import type { PhotoSession, Studio } from '../src/engine/photo/studio';
 import { keepPhoto } from '../src/lib/photo-cache';
-import { askedPhotos, askPhoto, forgetPhotos, photoShown } from '../src/lib/photo-store';
+import { askedPhotos, askPhoto, forgetPhotos, photoShown, setPhoto } from '../src/lib/photo-store';
 import { startPhotos } from '../src/ui/look/photos';
 import { Photo } from '../src/ui/parts/Photo';
 import { hueStore } from './helpers';
@@ -147,4 +147,21 @@ it('a card out of sight asks for no photograph; it asks when it is seen, and sto
   show(true); expect(askedPhotos()).toEqual(['scene:movie']);
   show(false); expect(askedPhotos()).toEqual([]);
   root.unmount();
+});
+
+it('a card whose picture is taken away shows none, not the one it had before: with Reduce Motion no fade ever ends', () => {
+  const el = document.createElement('div'), root = createRoot(el);
+  const set = (url: string | null) => flushSync(() => setPhoto(CARD, url));
+  const seen = () => [...el.querySelectorAll('img')].map((i) => i.getAttribute('src'));
+  flushSync(() => root.render(createElement(Photo, { of: { kind: 'scene', id: 'reading' } })));
+  set('blob:one');
+  flushSync(() => el.querySelector('img')!.dispatchEvent(new Event('load')));
+  set('blob:two'); // the old one stays under the new one until that has faded in
+  expect(seen()).toEqual(['blob:one', 'blob:two']);
+  set(null); // you went to another room
+  expect(seen()).toEqual([]);
+  set('blob:three');
+  expect(seen()).toEqual(['blob:three']);
+  root.unmount();
+  forgetPhotos();
 });
