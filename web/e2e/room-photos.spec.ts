@@ -464,7 +464,7 @@ test('walking: tap a wall, replace the photo nearest to your view, add one of th
   await page.goto('/');
   await page.waitForFunction(() => window.__lumenStore?.get().status === 'ready' && (window.__lumen?.frames() ?? 0) > 0);
   expect(await page.evaluate(() => window.__lumen!.house!.walk('bedroom'))).toBe(true);
-  await settled(page);
+  await settled(page, 600, 60_000); // the fly-in at the monitor's size, in software
   // In the bedroom, facing its east wall (the wardrobe stands against the west one).
   await page.evaluate(() => window.__lumen!.house!.placeForTests([-2.5, 1.4], -Math.PI / 2, 0));
   await settled(page);

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from './test';
 import { seeRooms } from '../src/lib/room-sight';
-import { goTo, isPhone, litLamp, settled, SHOTS, stopsMoving, tabs, watchErrors, viewKey } from './helpers';
+import { drawnAtRest, goTo, isPhone, litLamp, settled, SHOTS, stopsMoving, tabs, viewKey, watchErrors } from './helpers';
 
 type Snapshot = { pending: number; failed: number; on: number; total: number };
 
@@ -109,10 +109,7 @@ test('idle draws nothing', async ({ page }) => {
   // Let the opening camera ease and lamp fades finish (slow on software WebGL): wait for a
   // full second with no new frame, then a quiet page must draw nothing at all.
   await settled(page, 1000);
-  const a = await page.evaluate(() => window.__lumen!.frames());
-  await page.waitForTimeout(2000);
-  const b = await page.evaluate(() => window.__lumen!.frames());
-  expect(b - a).toBe(0);
+  expect(await drawnAtRest(page, 2000)).toBe(0);
 });
 
 test('room focus scopes scenes to that room', async ({ page }, info) => {

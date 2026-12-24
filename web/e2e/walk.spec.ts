@@ -1,5 +1,5 @@
 import { expect, test, type Page } from './test';
-import { isPhone, settled, SHOTS, stubPointerLock, viewKey } from './helpers';
+import { drawnAtRest, isPhone, settled, SHOTS, stubPointerLock, viewKey } from './helpers';
 
 // Walking inside a room (docs/WALK.md): double-tap a room to stand in it, look and walk like a game, seen from behind
 // (as every walk starts) or through your own eyes, switch lamps from where you stand, and leave. Demo home: nothing
@@ -266,9 +266,7 @@ test('you see yourself from behind; V or the button shows it through your own ey
   expect(own.pos).toEqual(f.pos);
   expect(own.eye).toEqual([f.pos[0], 1.6, f.pos[1]]);
   await expect(lamp).toHaveText('Reading lamp'); // still under the dot
-  const n = await frames(page);
-  await page.waitForTimeout(500);
-  expect(await frames(page)).toBe(n); // standing still draws nothing
+  expect(await drawnAtRest(page)).toBe(0); // standing still draws nothing
 
   // Another visit on this device starts with your own eyes; the button (here with a mouse or a finger) goes back.
   await reopen(page);
@@ -362,9 +360,7 @@ test('walls open for the camera behind you: with your back to one, in the bathro
     expect(Math.abs(f.eye[2]), name).toBeLessThan(4.91);
     expect(f.eye[1], name).toBeGreaterThan(0.7);
     expect(f.eye[1], name).toBeLessThan(2.4);
-    const n = await frames(page);
-    await page.waitForTimeout(400);
-    expect(await frames(page), name).toBe(n); // standing still draws nothing, open walls or not
+    expect(await drawnAtRest(page, 400), name).toBe(0); // standing still draws nothing, open walls or not
     await page.screenshot({ path: `${SHOTS}/walk-open-${name}-${info.project.name}.png` });
   }
   // From nine of ten places anywhere on the floor, looking anywhere (the same ones each time), it is as far away. Whether
@@ -955,9 +951,7 @@ test('walk up to a lamp: it gets a line round it and a few words; E, or the butt
   await expect(words).toHaveText(new RegExp(`^${before ? 'Off' : 'On'} · `), { timeout: 20_000 });
   expect((await spot(page))!.yaw).toBe(yaw);
   await settled(page);
-  const n = await frames(page);
-  await page.waitForTimeout(400);
-  expect(await frames(page)).toBe(n); // his hand is down again and nothing is drawn
+  expect(await drawnAtRest(page, 400)).toBe(0); // his hand is down again and nothing is drawn
   // Its words stand beside it, not on you.
   const card = (await page.locator('.walk-aim').boundingBox())!, stage = (await page.locator('.stage').boundingBox())!;
   const boxes = await page.evaluate(() => window.__lumen!.house!.walkBoxes);
@@ -1069,9 +1063,7 @@ test('a game controller walks, looks, runs, switches lamps and leaves', async ({
   await expect.poll(async () => from.yaw - (await spot(page))!.yaw, { intervals: [50] }).toBeGreaterThan(0.5);
   await pad([0, 0, 0, 0]);
   await settled(page);
-  const n = await frames(page);
-  await page.waitForTimeout(500);
-  expect(await frames(page)).toBe(n); // looked at now and then, and nothing drawn
+  expect(await drawnAtRest(page)).toBe(0); // looked at now and then, and nothing drawn
   // Held until it is seen: without a graphics card one picture can take longer than a quick press.
   await pad([0, 0, 0, 0], 3);
   await expect.poll(() => page.evaluate(() => window.__lumen!.house!.walkCamera)).toBe('first');

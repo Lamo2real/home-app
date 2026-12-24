@@ -6,7 +6,7 @@
  * (worked out here by lib/tour.ts from the store's own layout and lamps). Screenshots go to web/review.
  */
 import { expect, test, type Page } from './test';
-import { isPhone, SHOTS } from './helpers';
+import { drawnAtRest, isPhone, SHOTS } from './helpers';
 import type { HomeLayout, HomeState } from '../../shared/contract';
 import { tourFacts } from '../src/lib/tour';
 import { stepView } from '../src/lib/tour-play';
@@ -142,9 +142,7 @@ test('/tour?demo=1 opens straight in; keys step through it and read 0 frames whi
   expect(living.title).toBe('Living room');
   await expect(page.locator('.tour-card .bracket, .tour-card.bracket')).toHaveAttribute('data-bracket', 'on');
   // Reading a step costs nothing.
-  const f0 = await page.evaluate(() => window.__lumen!.frames());
-  await page.waitForTimeout(1500);
-  expect(await page.evaluate(() => window.__lumen!.frames())).toBe(f0);
+  expect(await drawnAtRest(page, 1500)).toBe(0);
   await page.screenshot({ path: `${SHOTS}/tour-room-${info.project.name}.png` });
 
   await page.keyboard.press('3');

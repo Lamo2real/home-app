@@ -4,7 +4,7 @@
  * them changes, and nothing is drawn once they are ready. Other specs leave them out (e2e/test.ts).
  */
 import { expect, test, type Page } from './test';
-import { isPhone, SHOTS, storeReady, watchErrors } from './helpers';
+import { drawnAtRest, isPhone, SHOTS, storeReady, watchErrors } from './helpers';
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('lumen.photos', 'quick'));
@@ -55,9 +55,7 @@ test('Scenes: every card shows the home in that light, taken here, and then noth
   await page.screenshot({ path: `${SHOTS}/photos-scenes-${info.project.name}.png` });
 
   // Then the home rests: not one frame, on the page and back on Home.
-  const f0 = await page.evaluate(() => window.__lumen!.frames());
-  await page.waitForTimeout(1500);
-  expect(await page.evaluate(() => window.__lumen!.frames())).toBe(f0);
+  expect(await drawnAtRest(page, 1500)).toBe(0);
   expect(sent).toEqual([]); // they never leave the device
   expect(errors).toEqual([]);
 
@@ -102,9 +100,7 @@ test('Walking: the shelf shows the room you stand in, in each light, and never t
   await expect(page.locator('.scene-chip', { hasText: 'All off' }).locator('.photo-off')).toBeVisible();
   // Standing still, nothing is drawn once they are ready.
   await page.waitForTimeout(600);
-  const f0 = await page.evaluate(() => window.__lumen!.frames());
-  await page.waitForTimeout(1200);
-  expect(await page.evaluate(() => window.__lumen!.frames())).toBe(f0);
+  expect(await drawnAtRest(page, 1200)).toBe(0);
   // Another room: the old pictures go at once, its own come.
   await page.evaluate(() => window.__lumen!.house!.leaveWalk());
   await enter('kitchen');
