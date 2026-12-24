@@ -117,7 +117,7 @@ test('a lamp lights the wall beside it in its own Hue colour', async ({ page }, 
   // The corner with the floor lamp, over his shoulder.
   await page.evaluate(() => {
     const p = window.__lumenStore!.get().layout.rooms.find((r) => r.id === 'living')!.polygon;
-    window.__lumen!.house!.placeForTests!([Math.min(...p.map((q) => q[0])) + 2.4, Math.min(...p.map((q) => q[1])) + 2.4], Math.PI / 4, -0.05);
+    window.__lumen!.house!.placeForTests!([Math.min(...p.map((q) => q[0])) + 2.1, Math.min(...p.map((q) => q[1])) + 2.1], Math.PI / 4, -0.05);
   });
   for (const [name, x, y] of [['red', 0.68, 0.31], ['green', 0.2, 0.68], ['blue', 0.155, 0.06], ['purple', 0.25, 0.1]] as const) {
     // Only the lamps that can show it are lit.

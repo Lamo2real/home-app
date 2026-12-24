@@ -19,12 +19,10 @@
 .views { display: contents; }
 /* Inside or outside: one switch, the one you see is blue. */
 .view-switch { display: flex; border-radius: var(--r2); background: var(--mat-plate); box-shadow: var(--edge), var(--h2); }
-.view-switch > button { position: relative; z-index: 0; display: inline-flex; align-items: center; gap: 8px; min-height: var(--tap); padding: 0 16px; font-weight: 600; color: var(--ink); }
-.view-switch > button::before { content: ''; position: absolute; z-index: -1; inset: 4px; border-radius: 7px; }
-.view-switch > button[aria-pressed='true'] { color: var(--on-enamel); }
-.view-switch > button[aria-pressed='true']::before { background: var(--mat-enamel); box-shadow: inset calc(var(--lx) * -1px) 1px 0 var(--enamel-lit); }
-@media (hover: hover) { .view-switch > button[aria-pressed='false']:hover::before { background: var(--mat-lit); } }
-@media (forced-colors: active) { .view-switch { border: 1px solid ButtonText; } .view-switch > button[aria-pressed='true']::before { background: Highlight; forced-color-adjust: none; } }
+.view-switch > button { display: inline-flex; align-items: center; gap: 8px; min-height: var(--tap); padding: 0 12px; border: 4px solid transparent; border-radius: 11px; font-weight: 600; color: var(--ink); }
+.view-switch > button[aria-pressed='true'] { background: var(--mat-enamel) padding-box; color: var(--on-enamel); }
+@media (hover: hover) { .view-switch > button[aria-pressed='false']:hover { background: var(--mat-lit) padding-box; } }
+@media (forced-colors: active) { .view-switch { border: 1px solid ButtonText; } .view-switch > button[aria-pressed='true'] { background: Highlight; forced-color-adjust: none; } }
 
 @media (max-width: 767px) {
   .topbar { gap: 8px; padding-inline: var(--gutter-p); }
