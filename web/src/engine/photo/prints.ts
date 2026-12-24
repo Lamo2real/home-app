@@ -10,8 +10,21 @@ import type { RGB3 } from '../../lib/photo-rays';
 const VERTEX = 'varying vec2 u; void main() { u = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
 
 const ADD = `
-uniform sampler2D t; uniform vec3 k; uniform float ka; uniform vec3 cap; varying vec2 u;
-void main() { vec4 c = texture2D(t, u); gl_FragColor = vec4(min(c.rgb, cap) * k, c.a * ka); }`;
+uniform sampler2D t; uniform vec3 k; uniform float ka; uniform vec3 cap; uniform float packed; varying vec2 u;
+void main() {
+  vec4 c = texture2D(t, u);
+  if (packed > 0.5) c = vec4(c.rgb * exp2(floor(c.a * 255.0 + 0.5) - 128.0), 0.0);
+  gl_FragColor = vec4(min(c.rgb, cap) * k, c.a * ka);
+}`;
+
+/** Light that is finished, in half the memory: 8 bits a colour and one step of brightness for all three. No share of the frame. */
+const PACK = `
+uniform sampler2D t; varying vec2 u;
+void main() {
+  vec3 c = max(texture2D(t, u).rgb, 0.0);
+  float e = ceil(log2(max(max(c.r, c.g), max(c.b, 1e-30))));
+  gl_FragColor = vec4(floor(c * exp2(-e) * 255.0 + 0.5) / 255.0, clamp(e + 128.0, 0.0, 255.0) / 255.0);
+}`;
 
 /** How bright, as a number an 8-bit picture can hold in two parts. Only what is inside the home counts. */
 const METER = `
@@ -116,7 +129,8 @@ export const NO_CAP: RGB3 = [1e4, 1e4, 1e4];
 
 export type Darkroom = ReturnType<typeof darkroom>;
 export function darkroom(renderer: THREE.WebGLRenderer) {
-  const add = flat(ADD, { t: { value: null }, k: { value: new THREE.Vector3(1, 1, 1) }, ka: { value: 0 }, cap: { value: new THREE.Vector3() } }, true);
+  const add = flat(ADD, { t: { value: null }, k: { value: new THREE.Vector3(1, 1, 1) }, ka: { value: 0 }, cap: { value: new THREE.Vector3() }, packed: { value: 0 } }, true);
+  const pack = flat(PACK, { t: { value: null } });
   const meter = flat(METER, { t: { value: null } });
   const develop = flat(DEVELOP, { t: { value: null }, wb: { value: new THREE.Vector3(1, 1, 1) }, ev: { value: 1 }, day: { value: 0 }, low: { value: 0 }, punch: { value: 1.2 }, street: { value: null }, lift: { value: 0 }, look: { value: new THREE.Matrix3() }, lens: { value: new THREE.Vector2() }, eye: { value: new THREE.Vector3() } });
   const smooth = flat(SMOOTH, { t: { value: null }, base: { value: null }, geo: { value: null }, px: { value: new THREE.Vector2() }, wide: { value: 1 }, keep: { value: 1 }, div: { value: 0 }, mul: { value: 0 } });
@@ -126,13 +140,21 @@ export function darkroom(renderer: THREE.WebGLRenderer) {
   /** Adds one picture to another: `k` times its colours, `ka` times how much of the frame it fills. */
   const addTo = (to: THREE.WebGLRenderTarget, from: THREE.WebGLRenderTarget, k: RGB3 | number, ka = 0, cap: RGB3 = NO_CAP) => {
     const u = add.uniforms;
-    u.t!.value = from.texture; u.ka!.value = ka;
+    u.t!.value = from.texture; u.ka!.value = ka; u.packed!.value = from.texture.type === THREE.UnsignedByteType ? 1 : 0;
     (u.k!.value as THREE.Vector3).set(...(typeof k === 'number' ? [k, k, k] as const : k));
     (u.cap!.value as THREE.Vector3).set(...cap);
     draw(add, to);
   };
   return {
     addTo,
+    /** The same light in half the memory, for `addTo` alone. The one it came from is given back. */
+    pack(light: THREE.WebGLRenderTarget): THREE.WebGLRenderTarget {
+      const to = print8(light.width, light.height);
+      pack.uniforms.t!.value = light.texture;
+      draw(pack, to);
+      light.dispose();
+      return to;
+    },
     /** Takes the grain out of `light` (in place), `steps` times wider. `keep`: how different in brightness still counts as the same light. */
     smooth(light: THREE.WebGLRenderTarget, base: THREE.WebGLRenderTarget, geo: THREE.WebGLRenderTarget, steps: number, keep: number) {
       const u = smooth.uniforms, other = paper(light.width, light.height);
@@ -176,6 +198,6 @@ export function darkroom(renderer: THREE.WebGLRenderer) {
         return await new Promise<Blob | null>((ok) => canvas!.toBlob(ok, 'image/jpeg', 0.88));
       } finally { small.dispose(); big.dispose(); }
     },
-    dispose() { add.dispose(); smooth.dispose(); meter.dispose(); develop.dispose(); quad.dispose(); canvas = null; },
+    dispose() { add.dispose(); pack.dispose(); smooth.dispose(); meter.dispose(); develop.dispose(); quad.dispose(); canvas = null; },
   };
 }

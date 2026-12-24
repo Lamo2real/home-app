@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import type { GroundPhoto } from '../../lib/aerial';
 import { groundAt, ownHouses, type AreaKind, type P2, type StreetSpec } from '../../lib/street-spec';
+import { reliefZ } from '../pictures/squeeze';
 import { GROUND_FILES, layers, picture, plainLayers, setOf } from './assets';
 import { outside, type Quality, type StreetLight } from './light';
 import { areaOf, contours, fillRing, hasKerb, readMap, roadMap, shareRing, simplify, toLine, type Area } from './maps';
@@ -169,10 +170,11 @@ vec3 stMirrored(vec2 from, vec3 d) {
   float stN1 = stNoise(stG * 0.31), stN2 = stNoise(stG * 0.07 + 11.0), stN3 = stNoise(stG * 1.9 + 5.0);
   float sa = stScale[stA], sb = stScale[stB], mixB = stW[stB] / max(stW[stA] + stW[stB], 1e-3);
   vec3 stC = textureGrad(stTiles, vec3(stG * sa, float(stA)), stDx * sa, stDy * sa).rgb * stTint[stA];
-  stBump = textureGrad(stBumps, vec3(stG * sa, float(stA)), stDx * sa, stDy * sa).xyz * 2.0 - 1.0;
+  stBump = textureGrad(stBumps, vec3(stG * sa, float(stA)), stDx * sa, stDy * sa).xyz * 2.0 - 1.0; ${reliefZ('stBump')}
   if (mixB > 0.02) {
     stC = mix(stC, textureGrad(stTiles, vec3(stG * sb, float(stB)), stDx * sb, stDy * sb).rgb * stTint[stB], mixB);
-    stBump = mix(stBump, textureGrad(stBumps, vec3(stG * sb, float(stB)), stDx * sb, stDy * sb).xyz * 2.0 - 1.0, mixB);
+    vec3 stBumpB = textureGrad(stBumps, vec3(stG * sb, float(stB)), stDx * sb, stDy * sb).xyz * 2.0 - 1.0; ${reliefZ('stBumpB')}
+    stBump = mix(stBump, stBumpB, mixB);
   }
   bool stRoadHere = vLevel < 0.5;
   // Old and new asphalt, oil where cars stand, dust along the kerb, slabs that were swapped one by one.

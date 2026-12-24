@@ -8,6 +8,7 @@
  */
 import * as THREE from 'three';
 import { noCard } from '../light/no-card';
+import { bare as bareTexture, squeeze, wear } from '../pictures/squeeze';
 import { SURFACE_FILES } from './files';
 import type { Grain } from './uv';
 
@@ -167,6 +168,7 @@ const dot = (r: number, g: number, b: number) => still(new Uint8ClampedArray([r,
 
 function blank(p: Picture) {
   p.tex.dispose();
+  bareTexture(p.tex);
   p.tex.image = p.stand;
   p.tex.needsUpdate = true;
   p.state = 'blank';
@@ -203,17 +205,18 @@ export function want(p: Picture): Promise<boolean> {
 async function bring(p: Picture) {
   p.state = 'coming';
   const small = !!host?.small, { signal } = gone;
-  const image = await decode(await (await ask(p.files[small ? 1 : 0])).blob());
+  const file = await (await ask(p.files[small ? 1 : 0])).blob(), tight = await squeeze(file, p.tex.colorSpace === THREE.SRGBColorSpace);
+  const image = tight ? null : await decode(file);
   await quiet();
   signal.throwIfAborted();
   p.tex.dispose(); // its one pixel: a texture's size cannot change on the GPU
-  p.tex.image = image;
+  if (tight) wear(p.tex, tight); else p.tex.image = image;
   p.tex.anisotropy = host?.anisotropy ?? 1;
   p.tex.needsUpdate = true;
   p.state = 'here';
   host?.upload(p.tex);
   // A phone keeps one copy, the GPU's.
-  if (small && host && 'close' in image) image.close();
+  if (small && host && image && 'close' in image) image.close();
 }
 
 async function decode(blob: Blob): Promise<ImageBitmap | HTMLImageElement> {

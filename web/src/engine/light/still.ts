@@ -60,7 +60,7 @@ type Lamp = {
 /** The page's own work in one frame, ms at most. */
 const FRAME_MS = 7;
 /** The working pictures are given back this long after the still view is done (the finished one stays). */
-const REST_MS = 1500;
+const REST_MS = 400;
 type Frame = { fullWidth: number; fullHeight: number; offsetX: number; offsetY: number; width: number; height: number };
 /**
  * The camera's window for a picture of `w` x `h` points, moved by a part of a point: moved aside and made smaller as it

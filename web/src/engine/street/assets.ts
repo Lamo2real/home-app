@@ -3,6 +3,7 @@
  * arrives, or if it never does, a plain stand-in of the same mean colour is used, so the street is always whole.
  */
 import * as THREE from 'three';
+import { squeezedLayers, squeezeFile, wear, type Squeezed } from '../pictures/squeeze';
 import { gunzip, readPack, type PackMesh } from './pack';
 
 /** A new folder number for every change: these files are kept for a year. */
@@ -42,7 +43,8 @@ export function plain(color: string | null): THREE.Texture {
   return t;
 }
 export async function tile(url: string, colour: boolean, anisotropy: number): Promise<THREE.Texture> {
-  const t = new THREE.Texture(await picture(url));
+  const tight = await squeezeFile(url, colour, { flip: true }), t = new THREE.Texture();
+  if (tight) wear(t, tight); else t.image = await picture(url);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.anisotropy = anisotropy;
   if (colour) t.colorSpace = THREE.SRGBColorSpace;
@@ -68,7 +70,15 @@ function layered(d: Uint8Array, size: number, n: number, colour: boolean, anisot
   t.needsUpdate = true;
   return t;
 }
-export async function layers(urls: readonly string[], size: number, colour: boolean, anisotropy: number): Promise<THREE.DataArrayTexture> {
+export async function layers(urls: readonly string[], size: number, colour: boolean, anisotropy: number): Promise<THREE.Texture> {
+  const tight = await Promise.all(urls.map((u) => squeezeFile(u, colour, { size })));
+  if (tight.every((s): s is Squeezed => !!s && s.way === tight[0]!.way)) {
+    const t = squeezedLayers(tight);
+    t.anisotropy = anisotropy;
+    if (colour) t.colorSpace = THREE.SRGBColorSpace;
+    t.needsUpdate = true;
+    return t;
+  }
   const d = new Uint8Array(size * size * 4 * urls.length), canvas = document.createElement('canvas');
   canvas.width = canvas.height = size;
   const c = canvas.getContext('2d', { willReadFrequently: true });

@@ -5,6 +5,7 @@
  */
 import * as THREE from 'three';
 import type { HouseKind } from '../../lib/house-spec';
+import { roomFor, setLayer, squeezeFile, type Squeezed } from '../pictures/squeeze';
 
 /** Changes when a picture changes: the files are kept for a year. */
 const FOLDER = '/assets/facade/v1';
@@ -16,10 +17,10 @@ export const pictureUrl = (kind: HouseKind, what: 'c' | 'd', small: boolean): st
 const pictured = (kinds: Iterable<HouseKind>): HouseKind[] => { const used = new Set(kinds); return PICTURED.filter((k) => used.has(k)); };
 
 /** One picture on its way into its layer of the tones or the reliefs. */
-type Picture = { layer: number; to: 'tone' | 'relief'; img: HTMLImageElement };
+type Picture = { layer: number; to: 'tone' | 'relief'; img: HTMLImageElement | Squeezed };
 
 export class HousePictures {
-  readonly tone: THREE.DataArrayTexture;
+  readonly tone: THREE.DataArrayTexture | THREE.CompressedArrayTexture;
   readonly relief: THREE.DataArrayTexture;
   /** 1 for every layer whose two pictures are in the graphics card. */
   readonly ready: number[];
@@ -54,7 +55,9 @@ export class HousePictures {
       t.needsUpdate = true;
       return t;
     };
-    this.tone = make(true);
+    const tight = roomFor(full, n);
+    if (tight) { tight.colorSpace = THREE.SRGBColorSpace; tight.anisotropy = anisotropy; tight.needsUpdate = true; }
+    this.tone = tight ?? make(true);
     this.relief = make(false);
   }
 
@@ -77,9 +80,14 @@ export class HousePictures {
     this.asked = true;
     this.kinds.forEach((kind, layer) => {
       void Promise.all((['c', 'd'] as const).map(async (what) => {
-        const img = new Image();
+        const url = pictureUrl(kind, what, this.small || what === 'd'), img = new Image();
+        if (what === 'c' && 'isCompressedArrayTexture' in this.tone) {
+          const tight = await squeezeFile(url, true, { size: this.small ? 512 : 1024 });
+          if (!tight) throw new Error(kind);
+          return tight;
+        }
         img.decoding = 'async';
-        img.src = pictureUrl(kind, what, this.small || what === 'd');
+        img.src = url;
         await img.decode();
         return img;
       })).then(([tone, relief]) => {
@@ -105,7 +113,8 @@ export class HousePictures {
     if (!next) return;
     // Room for the smaller copies is only made with the texture itself, before the first picture goes in.
     for (const t of [this.tone, this.relief]) renderer.initTexture(t);
-    renderer.copyTextureToTexture(new THREE.Texture(next.img), this[next.to], null, new THREE.Vector3(0, 0, next.layer));
+    if ('levels' in next.img) setLayer(this.tone as THREE.CompressedArrayTexture, next.layer, next.img);
+    else renderer.copyTextureToTexture(new THREE.Texture(next.img), this[next.to], null, new THREE.Vector3(0, 0, next.layer));
     this.inside.push(next);
     if (this.inside.filter((p) => p.layer === next.layer).length === 2) this.ready[next.layer] = 1;
     if (this.waiting.length) this.onReady?.();

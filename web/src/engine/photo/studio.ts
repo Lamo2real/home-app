@@ -104,7 +104,7 @@ export function createStudio(renderer: THREE.WebGLRenderer, home: () => HomeMode
     const dir = new THREE.DirectionalLight('#fff', 0), bulb = new THREE.PointLight('#fff', 0, 0, 2), beam = new THREE.SpotLight('#fff', 0, 0, 1, 0.6, 2), all = new THREE.HemisphereLight('#fff', '#fff', 0);
     all.groundColor.setRGB(0.75, 0.7, 0.65);
     for (const l of [dir, bulb, beam]) { l.castShadow = true; l.shadow.autoUpdate = false; l.shadow.camera.layers.enable(SHADOW_LAYER); }
-    dir.shadow.mapSize.setScalar(smallScreen() ? 1024 : 2048); slimShadow(dir); dir.shadow.normalBias = 0.0015; dir.shadow.radius = 0.8;
+    dir.shadow.mapSize.setScalar(smallScreen() ? 1024 : 2048); dir.shadow.normalBias = 0.0015; dir.shadow.radius = 0.8;
     bulb.shadow.mapSize.setScalar(512); bulb.shadow.camera.near = 0.03; bulb.shadow.camera.far = 30; bulb.shadow.bias = -0.004; bulb.shadow.normalBias = 0.03; bulb.shadow.radius = 2;
     beam.shadow.mapSize.setScalar(1024); beam.shadow.bias = -0.002; beam.shadow.normalBias = 0.02;
     const dimmed = () => { dir.intensity = bulb.intensity = beam.intensity = all.intensity = 0; };
@@ -114,6 +114,10 @@ export function createStudio(renderer: THREE.WebGLRenderer, home: () => HomeMode
       if (!l) { l = paper(W, H); renderer.setRenderTarget(l); renderer.clear(); layers.set(name, l); }
       return l;
     };
+    /** Nothing is added to these any more: they wait for the next photograph in half the memory. */
+    const packUp = (...names: string[]) => { for (const n of names) { const l = layers.get(n); if (l && l.texture.type !== THREE.UnsignedByteType) layers.set(n, dark!.pack(l)); } };
+    /** The lamps' shadow maps, given back between two photographs. */
+    const restShadows = () => { for (const { shadow } of [dir, bulb, beam]) { shadow.map?.dispose(); shadow.map = null; } };
     /** One drawing, a hair off to one side (that smooths the edges), added to its layers. */
     const pass = (k: number, to: readonly (readonly [string, number])[], ka = 0, cap: RGB3 = NO_CAP) => {
       // By chance, never in step with the lights: a light that only comes from one side would else always meet the same
@@ -206,7 +210,7 @@ export function createStudio(renderer: THREE.WebGLRenderer, home: () => HomeMode
       dimmed();
       const from = through(() => 1);
       if (from) yield* bounce(B, () => { const { q, p, flux } = from(), d = scatter([q.into[0], 0, q.into[1]]); return { p, d, c: Math.PI * flux, to: skyParts(-d[1]) }; });
-      for (const k of ['skyZ', 'skyH', 'skyG']) { settle(k, 5, 1.5); yield; }
+      for (const k of ['skyZ', 'skyH', 'skyG']) { settle(k, 5, 1.5); packUp(k); yield; }
     }
     function* sun(at: P3): Generator<void, void> {
       layers.get('sun')?.dispose(); layers.delete('sun'); layer('sun');
@@ -222,6 +226,7 @@ export function createStudio(renderer: THREE.WebGLRenderer, home: () => HomeMode
       const from = through((q) => { const k = -(D.x * q.into[0] + D.z * q.into[1]); return k > 0.02 ? k : 0; });
       if (from) yield* bounce(some(COUNT.sunBounce), () => { const { p, flux } = from(); return { p, d: [-D.x, -D.y, -D.z], c: flux, to: [['sunB', 1]] }; });
       settle('sunB', 5, 1.5, 'sun');
+      packUp('sun');
     }
     /** Whether a lamp can be seen, or lights anything that is: one two rooms away is left out. */
     const matters = (l: SetLamp): boolean => {
@@ -311,6 +316,7 @@ export function createStudio(renderer: THREE.WebGLRenderer, home: () => HomeMode
           yield (() => { renderer.setRenderTarget(tmp); return renderer.compileAsync(set!.scene, cam); })();
         }
         if (over()) return;
+        slimShadow(dir);
         if (!has.has('amb')) {
           has.add('amb');
           dimmed(); all.intensity = 1;
@@ -329,8 +335,10 @@ export function createStudio(renderer: THREE.WebGLRenderer, home: () => HomeMode
           if (has.has(id)) continue;
           has.add(id);
           for (const l of set.lamps) if (l.lightId === id && matters(l)) yield* lamp(l);
+          packUp(`lamp:${id}`, `glow:${id}`);
         }
         small(512);
+        restShadows();
       },
       async print({ sky: S, lamps, lit }) {
         if (over() || !dark || !able()) return null;

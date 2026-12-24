@@ -42,6 +42,7 @@ import { cutEase, flyEase, FLY_MS } from './light/cut';
 import { HomeLight } from './light';
 import { noCard } from './light/no-card';
 import { smallScreen } from './light/pace';
+import { squeezeFor } from './pictures/squeeze';
 import { slimShadow } from './light/still';
 import { fitSunShadow, resolveLiveSky, shadowBiasFor, shadowRadiusFor, type LiveSky, type ResolvedSky } from './sun';
 import { WalkOpen } from './walk-open';
@@ -1134,6 +1135,7 @@ export async function createHouse(
     },
   };
   dressFor(rooms);
+  squeezeFor(renderer);
   let furnitureWaits = false, furnished = false;
   /** Asks for them, once: after the first picture, or for a photograph taken before it (photo/studio.ts). */
   function furnish() {
