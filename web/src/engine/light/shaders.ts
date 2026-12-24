@@ -104,7 +104,8 @@ vec3 ltMirrored(vec3 viewDir, vec3 viewNormal, float rough, float metal) {
   float up = smoothstep(-blur, blur, q.y - hi.y + blur * 0.5), down = 1.0 - smoothstep(0.0, blur, q.y - lo.y);
   float k = mix(0.72 + 0.34 * clamp(q.y / hi.y, 0.0, 1.0), 0.42, down);
   k = mix(k, 1.2, up) * (1.0 - 0.3 * exp(-(e.x + e.y + e.z - min(e.x, min(e.y, e.z)) - max(e.x, max(e.y, e.z))) / (0.12 + blur)));
-  float glaze = (1.0 - smoothstep(0.14, 0.34, rough)) * (1.0 - metal), glass = 1.0 - step(0.5, ltMode.z) + 1.5 * glaze;
+  // (The still view has the windows as lamps already: glaze adds only a little to them, or a wall of tiles burns out white.)
+  float glaze = (1.0 - smoothstep(0.14, 0.34, rough)) * (1.0 - metal), glass = 1.0 - step(0.5, ltMode.z) + 0.3 * glaze;
   k = max(0.0, 1.0 + (k - 1.0) * (1.0 + glaze)) * (1.0 + 1.5 * glaze);
   vec3 c = all_ * k;
   if (glass > 0.0) for (int i = 0; i < ${MAX_WINDOWS}; i++) {

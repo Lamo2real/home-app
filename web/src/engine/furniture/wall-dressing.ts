@@ -10,7 +10,7 @@ import { M, TRIM } from '../materials/palette';
 import { Kit, bothSides, dressing, roundBox, seeded } from '../materials/shapes';
 import { inMetres } from '../materials/uv';
 import { mirrorMesh } from './mirror';
-import { CASING, type Item, type Side } from './wall-plan';
+import { CASING, type Item, type Near, type Side } from './wall-plan';
 
 const OAK = '#a98962';
 
@@ -114,50 +114,96 @@ function print(k: Kit, t: number, s: Side, x: number, y: number, w: number, h: n
 
 /** One glazed tile up a wall, metres: the picture has eight of them in 1.2 m. */
 const TILE = 0.15;
-/** How wide a tile's rounded edge is, m. */
-const BEVEL = 0.009;
-/** Every tile by itself: no two from the kiln are quite the same white, nor set quite as flat, so light plays over them. */
-function tileFaces(x0: number, x1: number, y0: number, y1: number, z: number, s: Side): THREE.BufferGeometry | null {
-  const a0 = Math.floor(x0 / TILE + 1e-6), a1 = Math.ceil(x1 / TILE - 1e-6), b0 = Math.floor(y0 / TILE + 1e-6), b1 = Math.ceil(y1 / TILE - 1e-6);
+/** The joint between two tiles and the rounded edge a tile has, m. */
+const JOINT = 0.0026, BEVEL = 0.0022;
+/** The joints' own light grey, against the tiles' white. */
+const GROUT = 0.56;
+/** How much less light gets to a spot on a wall because of what stands or hangs close to it: most right at it, and under it. */
+function shaded(by: readonly Near[], x: number, y: number): number {
+  let k = 1;
+  for (const b of by) {
+    const dx = Math.max(b.x0 - x, x - b.x1, 0), up = y - b.y1, down = b.y0 - y, d = Math.hypot(dx, Math.max(up, down, 0));
+    k *= 1 - (down > 0 ? 0.42 * Math.exp(-d / 0.11) : up > 0 ? 0.34 * Math.exp(-d / 0.06) : 0.42 * Math.exp(-d / 0.08));
+  }
+  return k;
+}
+/**
+ * Every tile by itself, with a real joint round it: no two from the kiln are quite the same white, nor set quite as flat, so the
+ * window in them breaks from tile to tile. The picture on it is the inside of one of its tiles: its own joints were drawn too
+ * small to stand close to. `by`: what is near; the tiles there are cut finer, to grow darker towards it.
+ */
+function tileFaces(i: { x0: number; x1: number; y0: number; y1: number }, z: number, s: Side, by: readonly Near[]): THREE.BufferGeometry | null {
+  const { x0, x1, y0, y1 } = i, a0 = Math.floor(x0 / TILE + 1e-6), a1 = Math.ceil(x1 / TILE - 1e-6), b0 = Math.floor(y0 / TILE + 1e-6), b1 = Math.ceil(y1 / TILE - 1e-6);
   if ((a1 - a0) * (b1 - b0) > 3000) return null; // a wall typed in as long as a street stays plain
-  const pos: number[] = [], nor: number[] = [], col: number[] = [], index: number[] = [];
-  // Without a graphics card a tile is flat, as it was: five times fewer corners to work out.
-  const bevel = drawsPlain() ? 0 : BEVEL, rings = bevel ? [0, 1] : [0];
+  const pos: number[] = [], nor: number[] = [], col: number[] = [], uv: number[] = [], index: number[] = [];
+  const quad = (p: number, q: number, w: number, v: number) => { if (s > 0) index.push(p, q, w, p, w, v); else index.push(p, w, q, p, v, w); };
   for (let b = b0; b < b1; b++) for (let a = a0; a < a1; a++) {
     const rnd = seeded(((a * 7919 + b * 104729 + 1e6) % 65521) + 1);
     for (let n = 0; n < 3; n++) rnd();
-    const k = 0.955 + 0.06 * rnd(), warm = (rnd() - 0.5) * 0.02, nx = (rnd() - 0.5) * 0.028, ny = (rnd() - 0.5) * 0.028, at = pos.length / 3;
-    const l = Math.max(x0, a * TILE), r = Math.min(x1, (a + 1) * TILE), d = Math.max(y0, b * TILE), u = Math.min(y1, (b + 1) * TILE);
-    // Its flat middle, and round it an edge that turns down to the grout, where less light gets in.
-    // Where the wall's piece ends in the middle of a tile there is no such edge: the next piece carries on.
-    const e = Math.min(bevel, (r - l) / 3, (u - d) / 3), own = [l > a * TILE + 1e-4 ? 0 : 1, r < (a + 1) * TILE - 1e-4 ? 0 : 1, d > b * TILE + 1e-4 ? 0 : 1, u < (b + 1) * TILE - 1e-4 ? 0 : 1] as const;
-    for (const edge of rings) for (const [q, w] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) {
-      const ax = own[q < 0 ? 0 : 1], ay = own[w < 0 ? 2 : 3], m = k * (edge && (ax || ay) ? 0.8 : 1), in_ = edge ? 0 : e;
-      pos.push(q < 0 ? l + in_ * ax : r - in_ * ax, w < 0 ? d + in_ * ay : u - in_ * ay, z - (edge && (ax || ay) ? s * 0.0006 : 0));
-      nor.push(nx + (edge ? q * 0.42 * ax : 0), ny + (edge ? w * 0.42 * ay : 0), s); col.push(m * (1 + warm), m, m * (1 - warm));
+    const k = 0.965 + 0.05 * rnd(), warm = (rnd() - 0.5) * 0.016, nx = (rnd() - 0.5) * 0.028, ny = (rnd() - 0.5) * 0.028;
+    // Where the wall's piece ends in the middle of a tile there is no edge: the next piece carries on.
+    const l0 = a * TILE, d0 = b * TILE, l = Math.max(x0, l0), r = Math.min(x1, l0 + TILE), d = Math.max(y0, d0), u = Math.min(y1, d0 + TILE), h = JOINT / 2;
+    const own = [l > l0 + 1e-4 ? 0 : 1, r < l0 + TILE - 1e-4 ? 0 : 1, d > d0 + 1e-4 ? 0 : 1, u < d0 + TILE - 1e-4 ? 0 : 1] as const;
+    const L = l + h * own[0], R = r - h * own[1], D = d + h * own[2], U = u - h * own[3];
+    if (R - L < 0.004 || U - D < 0.004) continue;
+    const near = by.filter((q) => l < q.x1 + 0.25 && r > q.x0 - 0.25 && d < q.y1 + 0.2 && u > q.y0 - 0.35);
+    const put = (x: number, y: number, zz: number, tx: number, ty: number, m: number) => {
+      const lit = m * (near.length ? shaded(near, x, y) : 1);
+      pos.push(x, y, zz); nor.push(nx + tx, ny + ty, s); col.push(lit * (1 + warm), lit, lit * (1 - warm));
+      // Metres on the picture: the middle nine tenths of its tile that has the same place.
+      uv.push(l0 + TILE / 2 + (x - l0 - TILE / 2) * 0.9, d0 + TILE / 2 + (y - d0 - TILE / 2) * 0.9);
+      return pos.length / 3 - 1;
+    };
+    const e = Math.min(BEVEL, (R - L) / 3, (U - D) / 3), il = L + e * own[0], ir = R - e * own[1], id = D + e * own[2], iu = U - e * own[3], n = near.length ? 5 : 1, grid: number[] = [];
+    for (let j = 0; j <= n; j++) for (let q = 0; q <= n; q++) grid.push(put(il + ((ir - il) * q) / n, id + ((iu - id) * j) / n, z, 0, 0, k));
+    for (let j = 0; j < n; j++) for (let q = 0; q < n; q++) { const p = j * (n + 1) + q; quad(grid[p]!, grid[p + 1]!, grid[p + n + 2]!, grid[p + n + 1]!); }
+    // Its edge turns down to the joint.
+    const inner = [grid[0]!, grid[n]!, grid[(n + 1) * (n + 1) - 1]!, grid[n * (n + 1)]!], low = z - s * 0.0014;
+    const outer = ([[L, D, -1, -1], [R, D, 1, -1], [R, U, 1, 1], [L, U, -1, 1]] as const).map(([x, y, q, w]) => put(x, y, low, q * 0.5 * own[q < 0 ? 0 : 1], w * 0.5 * own[w < 0 ? 2 : 3], k * 0.9));
+    for (let q = 0; q < 4; q++) quad(outer[q]!, outer[(q + 1) % 4]!, inner[(q + 1) % 4]!, inner[q]!);
+    // The joint behind it, as dark as the tile it goes round (else it would shine in a shade).
+    if (near.length) {
+      const back: number[] = [];
+      for (let j = 0; j <= n; j++) for (let q = 0; q <= n; q++) { back.push(put(l + ((r - l) * q) / n, d + ((u - d) * j) / n, z - s * 0.0013, 0, 0, GROUT)); }
+      for (let j = 0; j < n; j++) for (let q = 0; q < n; q++) { const p = j * (n + 1) + q; quad(back[p]!, back[p + 1]!, back[p + n + 2]!, back[p + n + 1]!); }
     }
-    const face = (p: number, q: number, w: number, v: number) => { if (s > 0) index.push(at + p, at + q, at + w, at + p, at + w, at + v); else index.push(at + p, at + w, at + q, at + p, at + v, at + w); };
-    face(0, 1, 2, 3);
-    if (bevel) for (let i = 0; i < 4; i++) face(4 + i, 4 + ((i + 1) % 4), (i + 1) % 4, i);
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   g.setIndex(index);
   g.normalizeNormals();
   g.userData.laid = true;
-  return g;
+  return inMetres(g);
+}
+/** The wall behind the tiles, in the joints' colour: one spot of the picture, the middle of a tile. */
+function joints(g: THREE.BufferGeometry): THREE.BufferGeometry {
+  const n = g.getAttribute('position').count;
+  g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(n * 2).fill(TILE / 2), 2));
+  g.setAttribute('color', new THREE.BufferAttribute(Float32Array.from({ length: n * 3 }, (_, i) => GROUT * [1, 0.985, 0.955][i % 3]!), 3));
+  return inMetres(g);
+}
+/** What of a wall's own things keeps light off the tiles round it. */
+function besideTiles(items: readonly Item[], s: Side): Near[] {
+  return items.flatMap((i): Near[] => {
+    if (!('s' in i) || i.s !== s) return [];
+    if (i.k === 'ledge') return [{ x0: i.x - i.w / 2, x1: i.x + i.w / 2, y0: i.y - 0.02, y1: i.y + 0.02 }, { x0: i.x - 0.1, x1: i.x + 0.14, y0: i.y - 0.46, y1: i.y - 0.05 }];
+    if (i.k === 'mirror') return [{ x0: i.x - i.w / 2, x1: i.x + i.w / 2, y0: i.y, y1: i.y + i.h }];
+    if (i.k === 'towels') return [{ x0: i.x - 0.24, x1: i.x + 0.24, y0: i.y - 0.42, y1: i.y }];
+    return [];
+  });
 }
 
 /**
- * A towel folded in three and hung over a rail at height `y`: thick, round at its folds, hanging in soft waves that open towards
- * the hem, with the flat woven band towels have. `front`, `back`: how far it hangs down on either side.
+ * A towel folded in three and hung over a rail at height `y`: thick, round at its folds, falling nearly flat as a folded one
+ * does, so its hem is one straight thick edge from every side, with the flat woven band towels have. `front`, `back`: how far it hangs down on either side.
  */
 function towel(k: Kit, x: number, y: number, z: number, w: number, front: number, back: number, s: Side, colour: string, seed: number) {
-  const R = 0.02, THICK = 0.0085, ROUND = 40, over = Math.PI * R, all = back + over + front, rows: number[] = [];
+  const R = 0.02, THICK = 0.0105, ROUND = 40, over = Math.PI * R, all = back + over + front, rows: number[] = [];
   // Where along its length it is worked out: close together over the rail, at the band and at both hems.
-  const hem = [0, 0.004, 0.012, 0.03], BAND = [0.062, 0.066, 0.096, 0.1];
+  const hem = [0, 0.0005, 0.004, 0.012, 0.03], BAND = [0.062, 0.066, 0.096, 0.1];
   for (const v of [...hem, ...BAND]) rows.push(v, all - v);
   for (let i = 0; i <= 8; i++) rows.push(back + (over * i) / 8);
   for (let i = 1; i < 9; i++) rows.push(0.1 + ((back - 0.1) * i) / 9, back + over + ((front - 0.1) * i) / 9);
@@ -168,15 +214,15 @@ function towel(k: Kit, x: number, y: number, z: number, w: number, front: number
     const down = side < 0 ? -up : side > 0 ? up - over : 0, end = Math.min(at, all - at), low = down / front;
     // The middle of the cloth here, and which way is out of it.
     const cy = Math.sin(turn) * R - down, cz = -Math.cos(turn) * R * (1 - 0.3 * Math.min(1, down / 0.12)), ny = Math.sin(turn), nz = -Math.cos(turn);
-    const band = end > 0.064 && end < 0.098, thin = Math.sqrt(Math.min(1, end / 0.012)) * (band ? 0.8 : 1);
+    const band = end > 0.064 && end < 0.098, thin = (0.55 + 0.45 * Math.sqrt(Math.min(1, end / 0.012))) * Math.min(1, end / 0.0005) * (band ? 0.8 : 1);
     for (let i = 0; i <= ROUND; i++) {
       const a = (i / ROUND) * Math.PI * 2, c = Math.cos(a), t = Math.sin(a), u = Math.sign(c) * Math.abs(c) ** 0.45;
       // Two folds lie on top of each other near one edge: a step in the cloth; and it sways.
       const step = 0.004 * (THREE.MathUtils.smoothstep(u, -0.52, -0.4) - THREE.MathUtils.smoothstep(u, 0.5, 0.56) * 0.6);
-      const wave = (0.0015 + 0.0085 * low) * (Math.sin(u * 4.2 + seed) + 0.55 * Math.sin(u * 8.6 + seed * 2.3 + low * 1.4)) * (side || 0.25);
+      const wave = (0.0012 + 0.0016 * low) * (Math.sin(u * 4.2 + seed) + 0.55 * Math.sin(u * 8.6 + seed * 2.3 + low * 1.4)) * (side || 0.25);
       const out = Math.sign(t) * Math.abs(t) ** 0.6 * (THICK + (t > 0 ? step : 0)) * thin + wave * (side ? side * nz : 1);
-      const wide = (w / 2) * (1 - 0.035 * Math.sin(Math.min(1, low * 1.1) * Math.PI) + 0.01 * Math.sin(low * 9 + seed));
-      pos.push(x + u * wide, y + cy + ny * out - 0.004 * Math.sin(u * 2.1 + seed) * low, z + s * (cz + nz * out));
+      const wide = (w / 2) * (1 - 0.02 * Math.sin(Math.min(1, low * 1.1) * Math.PI));
+      pos.push(x + u * wide, y + cy + ny * out, z + s * (cz + nz * out));
       uv.push(u * wide + (t < 0 ? 0.4 : 0), at);
       // Less light in the hollows, at its edges and on the side to the wall.
       const lit = (0.86 + 0.14 * THREE.MathUtils.clamp(0.5 + (wave * (side || 1)) / 0.012, 0, 1)) * (t < 0 ? 0.72 : 1) * (band ? 0.86 : 1) * (Math.abs(u + 0.46) < 0.05 && t > 0 ? 0.8 : 1);
@@ -191,6 +237,14 @@ function towel(k: Kit, x: number, y: number, z: number, w: number, front: number
   g.setIndex(index);
   g.computeVertexNormals();
   k.add(M.linen, inMetres(g));
+}
+
+/** The soft dark round the foot of something small that stands on a board of this colour. */
+function under(k: Kit, board: string, x: number, y: number, z: number, r: number, wide: number) {
+  const g = new THREE.RingGeometry(r * 0.9, r + wide, 20, 3).rotateX(-Math.PI / 2), p = g.getAttribute('position'), c = new THREE.Color(board), col: number[] = [];
+  for (let i = 0; i < p.count; i++) { const q = (Math.hypot(p.getX(i), p.getZ(i)) - r * 0.9) / (r * 0.1 + wide), m = 1 - 0.5 * (1 - q) ** 2; col.push(c.r * m, c.g * m, c.b * m); }
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  k.add(M.trim, g.translate(x, y, z));
 }
 
 /** A coat on its peg: a body that widens to the hem, two sleeves, all in soft folds. */
@@ -210,7 +264,7 @@ function coat(k: Kit, t: number, s: Side, x: number, y: number, long: number, co
   for (const q of [-1, 1]) k.pipe(M.small, [[x + q * 0.13, y - long * 0.13, s * (t / 2 + 0.085)], [x + q * 0.2, y - long * 0.3, s * (t / 2 + 0.1)], [x + q * 0.215, y - long * 0.66, s * (t / 2 + 0.115)]], 0.042, 9, colour);
 }
 
-function draw(k: Kit, i: Item, t: number, seed: number) {
+function draw(k: Kit, i: Item, t: number, seed: number, all: readonly Item[]) {
   const white = TRIM.white;
   switch (i.k) {
     case 'skirt': {
@@ -288,8 +342,9 @@ function draw(k: Kit, i: Item, t: number, seed: number) {
     case 'tiles': {
       const g = new THREE.BoxGeometry(i.x1 - i.x0, i.y1 - i.y0, 0.009).translate((i.x0 + i.x1) / 2, (i.y0 + i.y1) / 2, i.s * (t / 2 + 0.0045));
       g.userData.laid = true;
-      k.add(M.tileWall, g);
-      const faces = tileFaces(i.x0, i.x1, i.y0, i.y1, i.s * (t / 2 + 0.0098), i.s);
+      // Without a graphics card the tiles are the wall's own picture, as they were.
+      const faces = drawsPlain() ? null : tileFaces(i, i.s * (t / 2 + 0.0106), i.s, [...(i.by ?? []), ...besideTiles(all, i.s)]);
+      k.add(M.tileWall, faces ? joints(g) : g);
       if (faces) k.add(M.tileWall, faces);
       return;
     }
@@ -310,8 +365,8 @@ function draw(k: Kit, i: Item, t: number, seed: number) {
       const z = i.s * (t / 2 + 0.07);
       k.bar(M.chrome, [i.x - 0.29, i.y, z], [i.x + 0.29, i.y, z], 0.009, 10);
       for (const q of [-1, 1]) k.bar(M.chrome, [i.x + q * 0.27, i.y, i.s * (t / 2)], [i.x + q * 0.27, i.y, z], 0.012, 10);
-      towel(k, i.x - 0.12, i.y, z, 0.27, 0.56, 0.47, i.s, '#eae3d5', 3);
-      towel(k, i.x + 0.155, i.y, z, 0.2, 0.42, 0.36, i.s, '#7f9a8f', 8);
+      towel(k, i.x - 0.12, i.y, z, 0.27, 0.56, 0.545, i.s, '#eae3d5', 3);
+      towel(k, i.x + 0.155, i.y, z, 0.2, 0.42, 0.408, i.s, '#7f9a8f', 8);
       return;
     }
     case 'ledge': {
@@ -320,7 +375,10 @@ function draw(k: Kit, i: Item, t: number, seed: number) {
       on(k, M.trim, t, i.s, w, 0.022, deep, x, y, 0.01, 0.004, OAK);
       for (const q of [-1, 1]) on(k, M.trim, t, i.s, 0.014, 0.026, 0.1, x + q * (w / 2 - 0.07), y - 0.026, 0.01, 0.003, TRIM.black);
       k.bar(M.trim, [x - w / 2 + 0.07, y - 0.045, z(0.085)], [x + w / 2 - 0.07, y - 0.045, z(0.085)], 0.007, 10, TRIM.black);
-      const top = y + 0.022, put = (dx: number, profile: [number, number][], colour: string, d = 0.065) => k.turned(M.small, profile, x + dx * w, top, z(d), 18, colour);
+      const top = y + 0.022, put = (dx: number, profile: [number, number][], colour: string, d = 0.065) => {
+        k.turned(M.small, profile, x + dx * w, top, z(d), 18, colour);
+        under(k, OAK, x + dx * w, top + 0.0006, z(d), profile[1]![0], 0.02);
+      };
       const bottle = (r: number, h: number): [number, number][] => [[0.001, 0], [r, 0.002], [r, h * 0.68], [r * 0.8, h * 0.75], [r * 0.34, h * 0.79], [r * 0.34, h * 0.86], [r * 0.5, h * 0.87], [r * 0.5, h], [0.001, h]];
       put(-0.38, bottle(0.031, 0.2), '#6b4326'); put(-0.26, bottle(0.029, 0.165), '#e9e4d8', 0.075); put(-0.155, bottle(0.024, 0.13), '#8fa195', 0.06);
       put(0.02, [[0.001, 0], [0.036, 0], [0.038, 0.085], [0.033, 0.085], [0.031, 0.01], [0.001, 0.01]], '#c9b9a2');
@@ -329,7 +387,7 @@ function draw(k: Kit, i: Item, t: number, seed: number) {
       const roll = [[0.001, 0.052], [0.006, 0.054], [0.0085, 0.05], [0.011, 0.055], [0.016, 0.055], [0.0185, 0.05], [0.021, 0.055], [0.0265, 0.054], [0.0285, 0.049], [0.031, 0.053], [0.035, 0.05], [0.0368, 0.043]] as const;
       const profile = [...roll, ...[...roll].reverse().map(([r, v]) => [r, -v] as const)].reverse().map(([r, v]) => new THREE.Vector2(r, v));
       for (const [dx, dy, c, turn] of [[0.24, 0.036, '#e9dfcd', 0.4], [0.375, 0.036, '#8faea4', 2], [0.307, 0.097, '#fbf6ec', 1.1]] as const) k.add(M.linen, new THREE.LatheGeometry(profile, 24).rotateY(turn).rotateX(Math.PI / 2).translate(x + dx * w, top + dy, z(0.066)), c);
-      towel(k, x + 0.02, y - 0.045, z(0.085), 0.3, 0.47, 0.38, i.s, '#c07a58', 5);
+      towel(k, x + 0.02, y - 0.045, z(0.085), 0.3, 0.45, 0.438, i.s, '#b5836a', 5);
       return;
     }
     case 'coats': {
@@ -353,7 +411,7 @@ export function drawDressing(items: readonly Item[], t: number, seed: number): T
   const k = new Kit(seed);
   for (const i of items) {
     k.with = i.k === 'leaf' ? (i.hinge === 'x0' ? i.x0 - 0.05 : i.x1 + 0.05) : null;
-    draw(k, i, t, seed);
+    draw(k, i, t, seed, items);
   }
   const g = k.build();
   for (const i of items) if (i.k === 'mirror') {

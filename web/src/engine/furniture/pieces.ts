@@ -272,10 +272,7 @@ const FURNITURE: Record<string, Make> = {
     k.box(M.woodLight, w, 0.02, d, 0, h - 0.02, 0, 0.002);
   },
   desk: (k, w, h, d, a, rnd, dress) => desk(k, w, h, d, a, rnd, dress),
-  bathtub: (k, w, h, d) => {
-    k.box(M.ceramic, w, h, d, 0, 0, 0, 0.05, undefined, 3);
-    k.box(M.water, w - 0.16, 0.01, d - 0.16, 0, h - 0.005, 0, 0.003).noShadow(M.water);
-  },
+  bathtub: (k, w, h, d) => bathtub(k, w, h, d),
   sink: (k, w, h, d, _a, _rnd, dress) => {
     const top = Math.min(0.12, h * 0.2);
     k.box(M.woodLight, w - 0.02, Math.max(h - top - 0.1, 0.05), d - 0.03, 0, Math.min(0.1, h * 0.3), -0.01, 0.004);
@@ -517,6 +514,48 @@ function kettle(k: Kit, x: number, y: number, z: number) {
   k.turned(M.small, [[0.016, 0], [0.014, 0.02], [0.001, 0.022]], x, y + 0.188, z, 14, TRIM.black);
 }
 
+/**
+ * A bath as one skin of enamel at any size: up its outside from a foot set back, over a rim you could lay a hand on, and down
+ * a steep inside to its floor. Less light gets in at the foot and down inside: that is on its corners. A tap on the rim's middle, at
+ * the wall, the overflow under it and the drain in the floor.
+ */
+function bathtub(k: Kit, w: number, h: number, d: number) {
+  const N = 72, RIM = Math.min(0.042, d * 0.08), deep = Math.max(h * 0.24, Math.min(h * 0.5, 0.11)), hw = w / 2, hd = d / 2;
+  // One ring each: how far in from the size at its ends and at its sides, how high, how square (a high number: squarer), how light.
+  const rings: [ends: number, sides: number, y: number, square: number, light: number][] = [];
+  const foot = Math.min(0.075, w * 0.05), slope = (y: number) => 1 - (y / h) ** 0.8;
+  for (const [y, light] of [[0, 0.42], [0.012, 0.56], [0.05, 0.76], [0.12, 0.9], [0.24, 0.97], [0.42, 1], [0.62, 1], [0.8, 1], [0.93, 1]] as const) rings.push([foot * slope(y * h) + 0.004, foot * 0.8 * slope(y * h) + 0.004, y * h, 3.6, light]);
+  const R = Math.min(0.011, RIM * 0.3);
+  for (let i = 0; i <= 5; i++) { const a = (i / 5) * Math.PI / 2; rings.push([R * (1 - Math.cos(a)), R * (1 - Math.cos(a)), h - R + R * Math.sin(a), 3.8, 1]); }
+  for (let i = 0; i <= 5; i++) { const a = (i / 5) * Math.PI / 2; rings.push([RIM + R * Math.sin(a) * 0.9, RIM + R * Math.sin(a) * 0.9, h - R + R * Math.cos(a), 3.8, 1 - 0.03 * i]); }
+  const steps = 9, bend = Math.min(0.1, (h - deep) * 0.4);
+  for (let i = 1; i <= steps; i++) { const q = i / steps, y = h - R - q * (h - R - deep - bend); rings.push([RIM + R + 0.1 * q * Math.min(1, w), RIM + R + 0.035 * q, y, 3.6, 0.9 - 0.2 * q]); }
+  for (let i = 1; i <= 6; i++) { const a = (i / 6) * Math.PI / 2; rings.push([RIM + R + 0.1 * Math.min(1, w) + bend * (1 - Math.cos(a)), RIM + R + 0.035 + bend * 0.9 * (1 - Math.cos(a)), deep + bend * (1 - Math.sin(a)), 3.4, 0.7 - 0.05 * Math.sin(a)]); }
+  const last = rings[rings.length - 1]!, pos: number[] = [], col: number[] = [], index: number[] = [], own = new THREE.Color('#f6f4f0');
+  for (const q of [0.55, 0.02]) rings.push([hw - (hw - last[0]) * q, hd - (hd - last[1]) * q, deep - 0.006 * (1 - q), 3, 0.72]);
+  rings.forEach(([ends, sides, y, square, light], j) => {
+    for (let i = 0; i < N; i++) {
+      const a = (i / N) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a), p = 2 / square;
+      pos.push((hw - ends) * Math.sign(c) * Math.abs(c) ** p, y, (hd - sides) * Math.sign(s) * Math.abs(s) ** p);
+      col.push(own.r * light, own.g * light, own.b * light);
+      if (j) { const b = j * N + i, e = j * N + ((i + 1) % N); index.push(b - N, b, e, b - N, e, e - N); }
+    }
+  });
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setIndex(index);
+  g.computeVertexNormals();
+  k.add(M.enamel, g);
+  if (w < 0.8 || d < 0.45 || h < 0.3) return;
+  k.post(M.chrome, 0.026, 0.005, 0, deep - 0.004, 0, 0.024, 24);
+  const z = -hd + RIM * 0.55;
+  k.add(M.chrome, new THREE.CylinderGeometry(0.03, 0.03, 0.008, 24).rotateX(Math.PI / 2 - 0.1).translate(0, h - 0.1, -hd + RIM + R + 0.012));
+  k.post(M.chrome, 0.021, 0.006, 0, h, z, 0.021, 20);
+  k.pipe(M.chrome, [[0, h, z], [0, h + 0.09, z], [0, h + 0.125, z + 0.03], [0, h + 0.128, z + 0.1], [0, h + 0.1, z + 0.125]], 0.0125, 14);
+  for (const s of [-1, 1]) { k.post(M.chrome, 0.019, 0.045, s * 0.11, h, z, 0.016, 20); k.bar(M.chrome, [s * 0.11, h + 0.04, z], [s * 0.155, h + 0.052, z], 0.0055, 10); }
+}
+
 // ---------- putting a piece together ----------
 
 /** A tray, then glass on the front and both sides; the riser and head stand at the back (-z). */
@@ -544,7 +583,7 @@ function shower(w: number, h: number, d: number): THREE.Object3D {
 /** Models that may stand for a kind: the one that has to be stretched least is taken. */
 const MODELS: Record<string, PieceId[]> = {
   sofa: ['sofa', 'sofa_small'], armchair: ['armchair'], coffee_table: ['coffee_table', 'coffee_table_round'], tv_console: ['tv_console'],
-  chair: ['chair'], nightstand: ['nightstand'], plant: ['plant', 'plant_low'], fridge: ['fridge'], bed: ['bed'], bathtub: ['bathtub'],
+  chair: ['chair'], nightstand: ['nightstand'], plant: ['plant', 'plant_low'], fridge: ['fridge'], bed: ['bed'],
   sink: ['sink'], toilet: ['toilet'], washing_machine: ['washing_machine'],
 };
 /** Models that may stand on a kind. */
