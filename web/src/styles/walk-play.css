@@ -74,6 +74,8 @@
 .walk-room:has(> .walk-mini) { position: relative; }
 .walk-room:has(> .walk-mini) > .chip-text { flex: 0 0 auto; max-width: calc(100% - 40px); }
 .walk-room > .walk-mini { flex: 0 1000 auto; min-width: 0; height: 38px; max-width: 62px; margin-left: auto; color: inherit; }
+.walk-room > .walk-mini-sign { flex: none; margin-left: -4px; color: var(--ink-2); }
+@media (max-width: 379px) { .walk-room > .walk-mini-sign { display: none; } }
 .walk-mini-press { position: absolute; inset: 0; border-radius: inherit; }
 .walk-mini-press:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 

@@ -135,6 +135,13 @@
 .pl-shade[data-lit='false'] { fill: #c9c5bd; fill-opacity: 0.72; stroke: #6b665e; }
 .pl-lamp[data-warn='true'] { stroke: var(--plan-bad); }
 .pl-lamp-glow { fill: none; pointer-events: none; }
+/* The sign of a lamp, as on Home: a raised key with a bulb, grey while off, warm while on. */
+.pl-sign { pointer-events: none; }
+.pl-sign > circle { fill: #f3efe8; stroke: rgba(52, 42, 32, 0.72); stroke-width: 1.2; }
+.pl-sign > path { fill: none; stroke: #40372d; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.pl-sign[data-lit='true'] > circle { fill: #ffd591; stroke: rgba(92, 58, 22, 0.85); }
+.pl-sign[data-linked='false'] > circle { stroke-dasharray: 2.5 2; }
+.pl-sign[data-warn='true'] > circle { stroke: var(--plan-bad); }
 /* A warm pool of light on the floor round a linked lamp. */
 .pl-lamp-glow[data-lit='true'] { fill: url(#pl-g-lampglow); transform-box: fill-box; transform-origin: center; transform: scale(2.2); }
 .pl-lamp-dot { fill: rgba(36, 26, 18, 0.7); pointer-events: none; }
@@ -146,11 +153,8 @@
 .pl-ceiling[data-lit='false'] { fill: rgba(201, 197, 189, 0.72); }
 .pl-ceiling[data-lit='true'] { fill: rgba(255, 214, 150, 0.42); stroke: rgba(150, 92, 34, 0.55); }
 .pl-recessed { fill: rgba(42, 35, 29, 0.7); stroke-width: 1.2; }
-.pl-recessed-lens { fill: #0f0c0a; pointer-events: none; }
-.pl-spot-lens { fill: rgba(255, 246, 234, 0.85); pointer-events: none; }
 .pl-aim { stroke: color-mix(in srgb, var(--plan-mark) 75%, transparent); stroke-width: 1.5; stroke-linecap: round; }
 .pl-arm { stroke: rgba(36, 26, 18, 0.5); stroke-width: 1.3; stroke-linecap: round; }
-.pl-base { fill: rgba(36, 26, 18, 0.6); }
 .pl-shade { fill-opacity: 0.32; stroke: rgba(36, 26, 18, 0.4); stroke-width: 1; }
 .pl-wall-lamp[data-shade='true'] { fill-opacity: 0.85; }
 .pl-strip { stroke: #8b867e; stroke-width: 4; stroke-linecap: round; fill: none; }
