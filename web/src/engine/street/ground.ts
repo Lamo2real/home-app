@@ -164,6 +164,8 @@ vec3 stMirrored(vec2 from, vec3 d) {
   float stW[5];
   if (vLevel > 0.5) { stW[0] = stK.a; stW[1] = max(0.0, 1.0 - stK.r - stK.g - stK.b - stK.a); stW[2] = stK.r; stW[3] = stK.g; stW[4] = stK.b; }
   else { stW[0] = 1.0 - stK.r; stW[1] = 0.0; stW[2] = stK.r; stW[3] = 0.0; stW[4] = 0.0; }
+  // Small stones along the kerb on both sides: two rows of them where the rain runs, and a strip behind the kerbstone.
+  { float stEdge = 0.02 + 0.5 * fwidth(stKerb), stRow = vLevel > 0.5 ? 1.0 - smoothstep(0.72 - stEdge, 0.72 + stEdge, stKerb) : smoothstep(-0.36 - stEdge, -0.36 + stEdge, stKerb); int stFrom = vLevel > 0.5 ? 1 : 0; stW[2] += stW[stFrom] * stRow; stW[stFrom] *= 1.0 - stRow; }
   int stA = 0; for (int i = 1; i < 5; i++) if (stW[i] > stW[stA]) stA = i;
   int stB = stA == 0 ? 1 : 0; for (int i = 0; i < 5; i++) if (i != stA && stW[i] > stW[stB]) stB = i;
   vec2 stDx = dFdx(stG), stDy = dFdy(stG);
@@ -184,7 +186,9 @@ vec3 stMirrored(vec2 from, vec3 d) {
   // Old and new asphalt, oil where cars stand, dust along the kerb, slabs that were swapped one by one.
   if (stRoadHere) {
     float along = -stKerb, stPxm = max(length(stDx), length(stDy));
-    stC *= vec3(1.1, 1.06, 1.0) * (0.985 + 0.04 * (stN2 - 0.5) + 0.05 * (stN3 - 0.5)); // dry and grey, one tone for the whole street
+    stC *= vec3(0.8, 0.8, 0.815) * (0.985 + 0.04 * (stN2 - 0.5) + 0.05 * (stN3 - 0.5)); // a cool dark grey, one tone for the whole street
+    // Where cars stand the asphalt is older and darker, with drips of oil.
+    stC *= 1.0 - 0.1 * (1.0 - smoothstep(2.05, 2.05 + max(0.06, stPxm), along)) * (0.6 + 0.8 * stN1) - 0.12 * (1.0 - smoothstep(0.7, 1.5, abs(along - 1.1) * 2.0)) * smoothstep(0.62, 0.8, stN3);
     // Pieces laid anew: straight-edged, a little darker or paler than what lies round them, with a thin seam of tar.
     vec2 stLay = stG * vec2(0.094, 0.137) + vec2(3.3, 7.1), stLayF = fract(stLay), stLayId = floor(stLay);
     float laid = step(0.72, stHash(stLayId + 5.0)), a0 = 0.12 + 0.3 * stHash(stLayId), b0 = 0.1 + 0.35 * stHash(stLayId + 31.0), a1 = a0 + 0.2 + 0.32 * stHash(stLayId + 13.0), b1 = b0 + 0.18 + 0.3 * stHash(stLayId + 17.0);
@@ -318,11 +322,11 @@ vec3 stMirrored(vec2 from, vec3 d) {
 
   // ---- paint, covers and drains
   const marks: Mesh = { p: [], n: [], a: [], i: [] };
-  const quad = (c: P2, ux: number, uy: number, l: number, w: number, kind: number) => {
+  const quad = (c: P2, ux: number, uy: number, l: number, w: number, kind: number, up = 0) => {
     const v = marks.a.length / 3;
     for (const [s, t] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) {
       const e = c[0] + (ux * s * l - uy * t * w) / 2, o = c[1] + (uy * s * l + ux * t * w) / 2;
-      marks.p.push(e, y(e, o) + 0.012, -o); marks.n.push(0, 1, 0); marks.a.push(s, t, kind);
+      marks.p.push(e, y(e, o) + up + 0.012, -o); marks.n.push(0, 1, 0); marks.a.push(s, t, kind);
     }
     marks.i.push(v, v + 1, v + 2, v, v + 2, v + 3);
   };
@@ -334,17 +338,32 @@ vec3 stMirrored(vec2 from, vec3 d) {
   }
   const kerbs = spec.streets.filter(hasKerb);
   for (const s of kerbs) {
-    let next = 2, cover = 9, drain = 5, bay = 1, run = 0;
+    let next = 2, cover = 9, drain = 5, lid = 6, run = 0;
     for (let i = 0; i + 1 < s.line.length; i++) {
       const a = s.line[i]!, b = s.line[i + 1]!, l = Math.hypot(b[0] - a[0], b[1] - a[1]), ux = (b[0] - a[0]) / (l || 1), uy = (b[1] - a[1]) / (l || 1);
       const on = (t: number, off: number): P2 => [a[0] + ux * (t - run) - uy * off, a[1] + uy * (t - run) + ux * off];
       const clear = (p: P2, m: number) => !far(p) && kerbs.every((o) => o === s || toLine(o.line, p[0], p[1]).d > o.width / 2 + m) && spec.crossings.every((z) => Math.hypot(z.at[0] - p[0], z.at[1] - p[1]) > z.width / 2 + 3);
-      while (s.lanes && next < run + l) { const p = on(next, 0); if (clear(p, 3)) quad(p, ux, uy, 1.6, 0.12, 0); next += 4.8; }
-      // The edge of the parking lane: short dashes, so they fit whatever stands there. A stop line before a crossing.
-      if (s.width >= 8.5) while (bay < run + l) { for (const e of [1, -1]) { const p = on(bay, e * (s.width / 2 - 2.15)); if (clear(p, 4)) quad(p, ux, uy, 1, 0.1, 0); } bay += 2; }
-      while (cover < run + l) { const p = on(cover, (cover % 2 > 1 ? 1 : -1) * s.width * 0.12); if (clear(p, 0)) quad(p, ux, uy, 0.68, 0.68, 1); cover += 31; }
-      while (drain < run + l) { for (const e of [1, -1]) { const p = on(drain + e * 3, e * (s.width / 2 - 0.26)); if (clear(p, 1.5)) quad(p, ux, uy, 0.46, 0.36, 2); } drain += 27; }
+      // The line runs in the middle of the way, and nowhere else: cars stand at the kerb, clear of it.
+      while ((s.lanes || s.width >= 8.5) && next < run + l) { const p = on(next, 0); if (clear(p, 3)) quad(p, ux, uy, 1.6, 0.12, 0); next += 4.8; }
+      while (cover < run + l) { const p = on(cover, (cover % 2 > 1 ? 1 : -1) * s.width * 0.12); if (clear(p, 0)) quad(p, ux, uy, 0.68, 0.68, 1); cover += 19; }
+      while (drain < run + l) { for (const e of [1, -1]) { const p = on(drain + e * 3, e * (s.width / 2 - 0.26)); if (clear(p, 1.5)) quad(p, ux, uy, 0.46, 0.36, 2); } drain += 19; }
+      while (lid < run + l) { const e = lid % 2 > 1 ? 1 : -1, p = on(lid, e * (s.width / 2 + s.pavement[e > 0 ? 0 : 1] * 0.55)); if (s.pavement[e > 0 ? 0 : 1] > 1.8 && clear(p, 4)) quad(p, ux, uy, 1.15, 0.72, 3, KERB_M); lid += 23.5; }
       run += l;
+    }
+  }
+  // Each parked car stands in a place of its own: a line across at both ends, with a short foot toward the driving lane.
+  const ends: P2[] = [];
+  for (const c of spec.cars) {
+    if (Math.hypot(...c.at) > 130) continue;
+    const w = (c.angle * Math.PI) / 180, fx = Math.sin(w), fy = Math.cos(w), deep = (k: number) => readMap(road, fine, c.at[0] + fy * k, c.at[1] - fx * k), out = deep(1.2) < deep(-1.2) ? 1 : -1;
+    for (const k of [1, -1]) {
+      // Half way to the next car when there is one.
+      let p: P2 = [c.at[0] + fx * k * 2.87, c.at[1] + fy * k * 2.87];
+      const next = spec.cars.find((o) => o !== c && Math.hypot(o.at[0] - c.at[0] - fx * k * 5.75, o.at[1] - c.at[1] - fy * k * 5.75) < 1);
+      if (next) p = [(c.at[0] + next.at[0]) / 2, (c.at[1] + next.at[1]) / 2];
+      if (far(p) || ends.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < 1.6) || spec.cars.some((o) => Math.hypot(o.at[0] - p[0], o.at[1] - p[1]) < 2.4) || spec.crossings.some((z) => Math.hypot(z.at[0] - p[0], z.at[1] - p[1]) < z.width / 2 + 1)) continue;
+      ends.push(p);
+      quad([p[0] + fy * out * 0.1, p[1] - fx * out * 0.1], fy, -fx, 1.9, 0.09, 0); quad([p[0] + fy * out * 1.05, p[1] - fx * out * 1.05], fx, fy, 0.5, 0.09, 0);
     }
   }
   const paint = outside(new THREE.MeshStandardMaterial({ roughness: 0.75, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }), light, {
@@ -352,7 +371,10 @@ vec3 stMirrored(vec2 from, vec3 d) {
     color: /* glsl */ `
   { float n = stNoise(vStP.xz * 5.0), m = stNoise(vStP.xz * 24.0), a; vec3 c; float r = length(vMark.xy), px = fwidth(r);
     if (vMark.z < 0.5) { c = vec3(0.6, 0.6, 0.58) * (0.85 + 0.2 * n); a = 0.9 * mix(0.74, 1.0, smoothstep(0.1, 0.7, n * 0.6 + m * 0.4)); }
-    else if (vMark.z < 1.5) { float ring = smoothstep(0.86 - px, 0.86, r), knob = step(0.5, fract(vMark.x * 4.5)) * step(0.5, fract(vMark.y * 4.5)); c = mix(vec3(0.085, 0.08, 0.075) * (1.0 + 0.5 * knob * (1.0 - smoothstep(0.05, 0.2, px))), vec3(0.17, 0.165, 0.16), ring); a = 1.0 - smoothstep(1.0 - px, 1.0, r); }
+    else if (vMark.z < 1.5) { float ring = smoothstep(0.86 - px, 0.86, r), knob = step(0.5, fract(vMark.x * 4.5)) * step(0.5, fract(vMark.y * 4.5)); c = mix(vec3(0.05, 0.048, 0.046) * (1.0 + 0.5 * knob * (1.0 - smoothstep(0.05, 0.2, px))), vec3(0.19, 0.185, 0.18), ring); a = 1.0 - smoothstep(1.0 - px, 1.0, r); }
+    else if (vMark.z > 2.5) { // a hatch in the pavement: slabs in an iron frame, or a ribbed plate
+      vec2 e = (1.0 - abs(vMark.xy)) * vec2(0.575, 0.36); float rim = 1.0 - smoothstep(0.03, 0.045 + px * 0.3, min(e.x, e.y)), rib = step(0.5, fract(vMark.x * 9.0)) * (1.0 - smoothstep(0.02, 0.08, px));
+      c = mix(vec3(0.15, 0.147, 0.142) * (0.9 + 0.25 * rib), vec3(0.055), rim); a = 0.95; }
     else { float bar = smoothstep(0.3, 0.42, abs(fract(vMark.x * 3.5) - 0.5) * 2.0); c = mix(vec3(0.012), vec3(0.11, 0.105, 0.1), mix(bar, 0.5, smoothstep(0.05, 0.3, fwidth(vMark.x) * 3.5))); a = 1.0; }
     stSoak = stWet * 0.5; c *= 1.0 - 0.35 * stWet; a *= 1.0 - stSnow * 0.93;
     diffuseColor = vec4(c, a); }`,

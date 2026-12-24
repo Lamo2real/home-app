@@ -11,6 +11,8 @@ Everything here is free of rights (CC0 1.0, https://creativecommons.org/publicdo
 - bark-c: "Bark Willow 02" by Charlotte Baglioni, Poly Haven, https://polyhaven.com/a/bark_willow_02
 - the leaves in trees-leaf-cards: "LeafSet009" by ambientCG, https://ambientcg.com/a/LeafSet009
 - the bench in things-1: "Modular Street Seating" from Poly Haven, https://polyhaven.com/a/modular_street_seating
+- the people in people-1: the person you walk with (/assets/person/CREDITS.txt), head and hands from "Universal Base
+  Characters", in poses from "Universal Animation Library" 1 and 2, all by Quaternius, https://quaternius.com
 - the trees, the car, the bicycle, the bicycle stand and the street lamp: made by code for this app. The flat tree
   pictures ("-cards") are drawn from those trees.
 

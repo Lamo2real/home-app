@@ -143,7 +143,34 @@ export function demoStreet(): StreetSpec {
     }
   });
   for (const l of lamps) if (l.kind === 'post' && l.height < 7) for (let i = cars.length; i--;) if (Math.hypot(cars[i]!.at[0] - l.at[0], cars[i]!.at[1] - l.at[1]) < 3) cars.splice(i, 1);
+  // ---------- people, cafés and benches on the pavements round the home; everybody stands still
+  const roomy = (p: P2, m: number) => things.every((t) => Math.hypot(t.at[0] - p[0], t.at[1] - p[1]) > (t.kind === 'cafe' ? m + 1.2 : m)) && lamps.every((l) => Math.hypot(l.at[0] - p[0], l.at[1] - p[1]) > m) && trees.every((t) => t.kind === 'bush' || Math.hypot(t.at[0] - p[0], t.at[1] - p[1]) > m) && cars.every((c) => Math.hypot(c.at[0] - p[0], c.at[1] - p[1]) > m + 1.4);
+  all.forEach((w, wi) => {
+    const cross = w.along === 'n' ? EAST : NORTH, dir = w.along === 'n' ? 0 : 90, at = (along: number, off: number): P2 => bend(w.along === 'n' ? [w.at + off, along] : [along, w.at - off]), free = (v: number, m: number) => cross.every((c) => Math.abs(c.at - v) > c.width / 2 + m);
+    if (Math.abs(w.at) > 125) return;
+    for (const s of [1, -1] as const) {
+      const wall = w.width / 2 + w.walk, street = dir + (s > 0 ? -90 : 90), put = (v: number, off: number, kind: StreetThing['kind'], angle: number, m: number) => { const p = at(v, s * off), mid = at(v, 0); if (Math.hypot(p[0] - mid[0], p[1] - mid[1]) > w.width / 2 + (kind === 'cafe' ? 1.4 : 0.5) && Math.hypot(...p) < 135 && roomy(p, m)) things.push({ at: p, angle, kind }); };
+      // The home's own fronts keep their doors clear: tables stand across the street.
+      for (let v = -118, k = 0; v < 120; v += 13, k++) {
+        const r = (q: number) => chance(wi, s + 8, k, q), own = Math.abs(at(v, s * wall)[0] + 5) < 23 && Math.abs(at(v, s * wall)[1] - 8) < 20;
+        if (!free(v, w.walk + 4)) continue;
+        if (r(1) < 0.3 && !own) for (let q = 0; q < 2 + Math.floor(r(2) * 2); q++) if (free(v + q * 2.9, w.walk + 2)) put(v + q * 2.9, wall - 1.35, 'cafe', 90 * q + 20, 0.9);
+        else if (r(1) < 0.55) put(v + 1, wall - 0.5, 'bench', street, 1);
+      }
+      for (let v = -120, k = 0; v < 120; v += 6.5, k++) {
+        const r = (q: number) => chance(wi, s + 11, k, q);
+        if (r(1) > 0.5 || !free(v, 0.5)) continue;
+        const off = between(r(2), w.width / 2 + 0.8, wall - 0.75), way = dir + (r(3) < 0.5 ? 0 : 180);
+        if (r(4) < 0.16) { put(v, off, 'person', dir, 0.7); put(v + 0.95, off, r(5) < 0.3 ? 'caller' : 'person', dir + 180 + 14, 0.7); }
+        else if (r(4) < 0.26) put(v, off, 'caller', street, 0.8);
+        else { put(v, off, 'walker', way + (r(6) - 0.5) * 16, 0.8); if (r(7) < 0.3) put(v + 0.25, off + (off > wall - 1.5 ? -0.75 : 0.75), 'walker', way + (r(6) - 0.5) * 16, 0.6); }
+      }
+    }
+  });
+  crossings.forEach((c, i) => { if (Math.hypot(...c.at) > 110 || chance(i, 91) > 0.5) return; const a = (c.angle * Math.PI) / 180, t = (chance(i, 92) - 0.5) * c.length * 0.6; things.push({ at: [c.at[0] + Math.sin(a) * t, c.at[1] + Math.cos(a) * t], angle: c.angle + (chance(i, 93) < 0.5 ? 0 : 180), kind: 'walker' }); });
   things.push({ at: [-6, -7.6], angle: 90, kind: 'bike' }, { at: [-4.7, -7.6], angle: 92, kind: 'bike' }, { at: [-5.4, -7.6], angle: 90, kind: 'stand' }, { at: [5.5, -6.4], angle: 0, kind: 'bench' });
+  // Small things at the far end of the quarter are never drawn: left out, so the street keeps to its limits.
+  for (let i = things.length; i--;) if (Math.hypot(...things[i]!.at) > 160 && ['bike', 'stand', 'bin', 'box'].includes(things[i]!.kind)) things.splice(i, 1);
   // ---------- the town further out
   const far: StreetSpec['far'] = [];
   for (let gx = -15; gx <= 15; gx++) for (let gy = -15; gy <= 15; gy++) {
