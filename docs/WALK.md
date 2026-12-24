@@ -129,10 +129,13 @@ open for it ("Walls open for the camera"), and only the last two points and the 
   beside you, not behind your back. Walking up to a door it moves in behind you before the frame is beside you.
 - Well inside your own room, on a wide screen, it goes 0.22 m further beside you (`THIRD.aside`): you stand in the first third of
   the picture and the room has the rest. Not where it would stand within 0.3 m of the room's edge (`withYou` in `lib/walk-walls.ts`).
+- In a room that runs on into the next one, away from its doors, it is also turned 0.075 radians away from you on a wide screen
+  (`THIRD.away`): you stand in the outer third of the picture and hide little of what is ahead. It goes there and back softly.
 - **A small room** (its own walls all round, 6.5 m² and less wholly, from 8.5 m² not at all) has a picture of its own (`THIRD.snug`):
   the camera draws back through the open wall (2.85 m on a wide screen, 2.7 m on a phone, so no wall's head crosses the top) and on a wide screen its lens is narrower, so tiles and a
-  mirror at the side keep their shape, and you, the bath and the mirror are in one picture. From further back a wide screen shows the
-  plaster beside the open wall, not more of the room (tried, and three judges liked it less). A doorway is the same: 2.8 m, and a lens 8° narrower; 2.4 m and 4° on a phone (`THIRD.doorway`). What would show past the ends of the room's side
+  mirror at the side keep their shape, and you, the bath and the mirror are in one picture. It looks from lower down there (`up`: 0.22 m, 0.15 m on a phone)
+  and less steeply, so the walls stand straight, the window is clear of the buttons and the ceiling shows; on a phone it is turned a little away from you, towards the mirror. From further back a wide screen shows the
+  plaster beside the open wall, not more of the room (tried, and three judges liked it less). A doorway is the same: 2.8 m, and a lens 9° narrower; 2.7 m and 3° on a phone (`THIRD.doorway`). What would show past the ends of the room's side
   walls (the hall, a door's frame) is behind plain plaster in line with the open wall (`WING` in `web/src/engine/walk-open.ts`), as if you looked
   in through a wide opening. It is there only while the camera looks in through one wall of a small room. It changes softly as you walk in.
 - You start looking 8° down, and the camera is tipped down 8° more, 13° on a phone (`THIRD.dip`; on a wide screen, away from doors, it also looks from 0.16 m lower, `THIRD.lower`, so less bare floor is before you and no open wall's head juts in at the top; a little more in a doorway and when it is close to you, so your shoes stand clear of the scenes): the room and you fill the picture, not the
@@ -235,8 +238,10 @@ is at rest, or as you walk in, never before the first view, and is not kept by t
 - He comes and goes in 0.14 s, grain by grain (not see-through: half gone, you never see into his head), and is gone
   before the camera is 0.2 m from his head. His hair is cut out of a picture and stays a cut-out:
   grain by grain it would look grainy for good. When you change eyes he walks on until he is gone.
-- **At ease** he stands on his right leg: his hips over it and tipped, his shoulders tipped the other way, the left leg eased
-  out with its toes turned, both arms a little bent and clear of him, the left one more (`LOOSE` in `lib/gait.ts`), his chest is turned a little and his head more to the left, where the room is beside him (`EASE` in `engine/person.ts`), so you see his cheek. No hand is in a
+- **At ease** he stands in one of three ways (`LOOSE` in `lib/gait.ts`), chosen by where he stops (`wayToStand`: places a step or two apart have
+  their own): on his right leg with his right hand at the hip; on his left leg with his hands loosely together in front of him; or on his right leg with both
+  arms hanging. His hips go over the leg he stands on, his shoulders tip the other way, the other leg is eased out, and his head is turned to the left, where the room is beside
+  him, so you see his cheek. The way is chosen while he walks and he comes to it softly as he stops; standing, he never changes over, and nothing moves. No hand is in a
   pocket: it went through the cloth and looked cut off. The figure built from code stands straighter. His ears lie close to his head and are round, and his nape has its two cords with the hollow between them. His neck, the slope of his shoulders and his collar are put
   right as the file comes in (`NECK` in `web/src/engine/person.ts`), and the sweater goes in under the ribs of its collar, with a line of shade in the seam (`COLLAR`).
 - **What he wears and his hair** are made by code, in the file. The sweater is stocking stitch, 8.4 mm a stitch (`KNIT`: larger and darker than in the file, so you see it from the camera behind him), laid on
@@ -248,7 +253,7 @@ is at rest, or as you walk in, never before the first view, and is not kept by t
   own, drawn for each place on the legs: worn on the seat and thighs, creased behind the knees, stacked over the shoes, with side
   seams that pucker and a sewn hem. His hair is short and dark: some 2,200 thin locks that each end in a point, lying the
   way hair grows (round from the crown, forward on top, down at the back), over a darker layer, so nothing pale shows
-  between them. Down the neck the locks get finer and shorter and end over hairs painted on the skin: no hard lower edge.
+  between them. Down the neck the locks get finer and shorter and end over hairs painted on the skin, which get thinner softly (the only part of him that is drawn see-through): no hard lower edge, no specks at the temples.
 - He is not part of what can be tapped or picked, and he is not in Home, the tour or the Plan.
 - **While his file is on its way** (offline the first time, a slow line) nobody is drawn, never a cruder figure that is
   then swapped for him: you walk as always, and he fades in as soon as he is there. A file that can't be had is asked for

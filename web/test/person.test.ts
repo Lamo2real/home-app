@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { AvatarPose } from '../src/engine/avatar';
 import { loadPerson, PERSON_HIPS, PERSON_LEGS } from '../src/engine/person';
 import { PERSON_FILE } from '../src/engine/walk-rig';
+import { AT_REST, moveOn, wayToStand } from '../src/lib/gait';
 import { standAt, moveFigure, type Figure } from '../src/lib/third-person';
 import { WALK, type WalkInput, type WalkWorld } from '../src/lib/walk';
 
@@ -167,6 +168,30 @@ describe('the person', () => {
       expect(half).toBeLessThan(far); expect(Math.min(...tips())).toBeLessThan(0.07); // the last joint of a finger: its tip is 3 cm on
       rest().forEach((p, i) => expect(p.distanceTo(before[i]!)).toBeLessThan([0.14, 0.005, 0.005, 0.005][i]!));
     });
+  it('stands in one of three easy ways, by where he stops: both soles flat on the floor, his hands clear of his legs, and it is a still pose', async () => {
+    const a = await person(), sole = skins(a.object).filter((s) => /sole|shoe/.test(s.name)), ways = new Map<number, THREE.Vector3[]>();
+    for (const pos of [[0, 0], [-0.3, -1.7], [2.75, 2.1], [-0.1, 0.75], [-3, 1], [1.2, -2.6]] as [number, number][]) {
+      a.setPose(pose({ pos })); a.tick(10);
+      const hands = ['hand_l', 'hand_r'].map((n) => a.object.worldToLocal(bone(a.object, n)));
+      ways.set(wayToStand(pos), hands);
+      expect(Math.abs(Math.min(...points(sole, 3).map((p) => p.y))), `${pos}`).toBeLessThan(0.012);
+      expect(a.tick(1 / 60), `${pos}: nothing moves`).toBe(false);
+    }
+    expect([...ways.keys()].sort()).toEqual([0, 1, 2]);
+    const [hip, front, loose] = [0, 1, 2].map((k) => ways.get(k)!) as [THREE.Vector3[], THREE.Vector3[], THREE.Vector3[]];
+    expect(hip[1]!.y).toBeGreaterThan(hip[0]!.y + 0.08); // the right hand at the hip
+    expect(front[0]!.distanceTo(front[1]!)).toBeLessThan(0.25); expect(front[1]!.z).toBeLessThan(-0.12); // together in front of him
+    expect(loose[1]!.x - loose[0]!.x).toBeGreaterThan(0.35); // each at its side
+  });
+  it('keeps the way he stands until he walks on: standing, he never changes over', async () => {
+    const stand = { pos: [0, 0], heading: 0, turn: 0, speed: 0, phase: 0, anim: 'idle', look: { yaw: 0, pitch: 0 } } as const;
+    let m = moveOn(AT_REST, { ...stand, pos: [0, 0] }, 10, PERSON_LEGS).moving;
+    expect(m.stand).toBe(wayToStand([0, 0]));
+    m = moveOn(m, { ...stand, pos: [0.95, 0] }, 1 / 60, PERSON_LEGS).moving; // pushed by a change of the plan
+    expect(m.stand).toBe(wayToStand([0, 0]));
+    for (let i = 0; i < 60; i++) m = moveOn(m, { ...stand, pos: [0.95, -i / 45], speed: 1.33, phase: (i / 60) % 1, anim: 'walk' }, 1 / 60, PERSON_LEGS).moving;
+    expect(m.stand).toBe(wayToStand([0.95, -59 / 45]));
+  });
   it('is never a black shape: each colour of his gives a little light, dark cloth and hair more, without a glow of another colour', async () => {
     for (const { m, name } of skins((await person()).object)) {
       const x = m.material as THREE.MeshStandardMaterial;
@@ -192,12 +217,12 @@ describe('the person', () => {
     expect(mean('jeans', 0, 0.12)).toBeLessThan(0.95 * legs);
     expect(mean('sweater', 1.38, 1.5)).toBeGreaterThan(0.85);
   });
-  it('is light enough for a phone: under 50 000 triangles, under 1.3 MB on the way, and his hair is cut out, not see-through', async () => {
+  it('is light enough for a phone: under 50 000 triangles, under 1.3 MB on the way, and his hair is cut out, not see-through; only the short hairs painted on his skin get thinner softly', async () => {
     const all = skins((await person()).object);
     expect(all.reduce((n, { m }) => n + m.geometry.index!.count / 3, 0)).toBeLessThan(50_000);
     for (const { m, name } of all) {
-      const { transparent, alphaTest, alphaToCoverage } = m.material as THREE.Material, hair = /hair|fade/.test(name);
-      expect([transparent, alphaTest > 0, alphaToCoverage], name).toEqual([false, hair, false]); // soft edges left light specks all over his hair
+      const { transparent, alphaTest, alphaToCoverage } = m.material as THREE.Material, hair = /hair|fade/.test(name), fades = name === 'fade';
+      expect([transparent, alphaTest > 0, alphaToCoverage], name).toEqual([fades, hair, false]); // soft edges left light specks all over his hair
     }
     expect(readFileSync(`${root}/public${PERSON_FILE.full}`).length).toBeLessThan(1_300_000);
     expect(readFileSync(`${root}/public${PERSON_FILE.small}`).length).toBeLessThan(850_000);
