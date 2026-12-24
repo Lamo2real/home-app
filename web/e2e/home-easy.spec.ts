@@ -80,18 +80,18 @@ test('phone: the scene shelf shows whole pictures only, its arrow beside them; t
   await expect(sheet.getByText(/\d{4} K/)).toBeVisible();
 });
 
-test('computer: a lamp’s mark at rest is a small dot off its shade; it grows to the key under the pointer, for the keyboard and in the chosen room', async ({ page }, info) => {
+test('computer: a lamp’s mark at rest is a small bulb off its shade; it grows to the key under the pointer, for the keyboard and in the chosen room', async ({ page }, info) => {
   test.skip(isPhone(info), 'a phone has the names of the rooms, and whole keys in a room');
   await settled(page);
   const lamp = page.locator('.hotspot[data-fixture="f-living-arc"]'), mark = lamp.locator('.opal');
   const wide = () => mark.evaluate((e) => (e as HTMLElement).offsetWidth);
-  await expect.poll(wide).toBeLessThan(16);
+  await expect.poll(wide).toBeLessThan(22);
   const target = (await lamp.boundingBox())!;
   expect(Math.min(target.width, target.height)).toBeGreaterThanOrEqual(47.9);
   await lamp.hover();
   await expect.poll(wide).toBe(30);
   await page.mouse.move(2, 2);
-  await expect.poll(wide).toBeLessThan(16);
+  await expect.poll(wide).toBeLessThan(22);
   await page.keyboard.press('Tab'); // the keyboard is in use: focus shows
   await lamp.focus();
   await expect.poll(wide).toBe(30);

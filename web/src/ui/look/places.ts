@@ -14,9 +14,9 @@ export const LAMP_CLEAR = 18;
 /** The same for a lamp that is off: a small dot. */
 export const OFF_CLEAR = 11;
 /** The same for the small mark a lamp has at rest on a computer. */
-export const QUIET_CLEAR = 10;
+export const QUIET_CLEAR = 13;
 /** From the edge of a shade to the middle of its small mark, px. */
-const BESIDE = 11;
+const BESIDE = 14;
 const STEP = 6, FAR = 120, TURNS = 16;
 
 /** `last`: each name's step aside last time: kept while it still is a free place, so no name jumps as the home turns. */

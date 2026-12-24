@@ -69,8 +69,8 @@ const SNUG = { all: 6.5, none: 8.5 } as const;
 /** From where the camera might be, the picture is felt out on so many lines to each side; a line to a wall nearer than you counts for more the nearer it is. */
 const FAN = 5;
 /** Something this much nearer to the camera than you, m, and no further than this to the side of the way to you (nor than that and `lane` past you, on the camera's other side), stands in the foreground: it goes. Lower than `low` it is under the picture. A wall of your room is not in front from this far, m.
- * A lamp goes only when it is this much nearer: beside you it stays, or its light would lie on the floor and come from nothing. */
-const FRONT = { by: 0.35, side: 1.6, lane: 0.4, low: 0.5, wall: 0.35, lamp: 0.25 } as const;
+ * A standing lamp is tall, and its shade is large at the height you look at: it goes also beside you, and until it is this far past you. */
+const FRONT = { by: 0.35, side: 1.6, lane: 0.4, low: 0.5, wall: 0.35, lamp: -0.25 } as const;
 
 /** What shows past the ends of an open wall counts this much as a wall in front of the camera does: in your room, and in a doorway, where you stand between two rooms and some of the one behind is always seen. The end of a side
  * wall is this thick, m; and as the camera looks down, the foot of the picture sees further to the sides, by this. */

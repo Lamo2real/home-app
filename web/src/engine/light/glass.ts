@@ -258,6 +258,9 @@ vec3 ltGlass(vec3 toEye, vec3 n, out float share) {
     if (lgReal[i].w < 0.5 || dot(N.xz, lgReal[i].xy) < 0.95 || abs(dot(P.xz, lgReal[i].xy) - lgReal[i].z) > 0.12) continue;
     seen = (i == 0 ? texture2DProj(lgReal0, lgRealAt0 * vec4(P, 1.0)) : texture2DProj(lgReal1, lgRealAt1 * vec4(P, 1.0))).rgb;
   }
+  // At night the yard is what you look at: a wall or a shelf of the room is a hint over it, and only what shines (a lamp, the light round the TV) is seen as clearly as glass gives it.
+  float shine = dot(seen, vec3(0.2126, 0.7152, 0.0722)) / max(dot(light, vec3(0.2126, 0.7152, 0.0722)) * RECIPROCAL_PI, 1e-4);
+  share *= mix(mix(0.42, 1.0, smoothstep(0.9, 2.6, shine)), 1.0, ltHaze.w);
   // Along the sash a hairline of shadow, where the sheet goes into its groove; the green of glass is only seen looking along it.
   float in_ = min(min(p_.x - lo_.x, hi_.x - p_.x), min(p_.y - lo_.y, hi_.y - p_.y));
   float strip = 0.7 * (1.0 - smoothstep(0.003 - px_, 0.003 + px_, in_)), green = 0.12 * smoothstep(0.45, 0.8, slant) * exp(-max(in_ - 0.003, 0.0) / 0.004);

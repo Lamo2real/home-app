@@ -273,8 +273,8 @@ describe('what opens', () => {
     expect(thingsOpen(s)).not.toContain('living-sofa'); // beside you, not in front
     const lamp = stand(home, [-1.9, 0.05], LEFT); // the reading lamp stands between
     expect(thingsOpen(lamp)).toContain('f-living-reading');
-    const beside = thingsOpen(stand(home, [-0.3, -1.7], 1.15, { aspect: 1224 / 982, pitch: -0.1 })); // a lamp as far off as you are, beside you: the pool of light on the floor there has its lamp
-    expect(beside).not.toContain('f-living-reading');
+    const beside = thingsOpen(stand(home, [-0.3, -1.7], 1.15, { aspect: 1224 / 982, pitch: -0.1 })); // a tall lamp beside you: its shade would be the largest thing in the picture
+    expect(beside).toContain('f-living-reading');
     expect(beside).not.toContain('f-living-arc'); // the one at the far wall stays
     const rnd = seeded(5), ground = walkWorld(home);
     for (let n = 0; n < 200;) {

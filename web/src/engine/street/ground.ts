@@ -41,13 +41,13 @@ const WORN = /* glsl */ `{
       stC *= 1.0 + 0.42 * chips * (1.0 - smoothstep(0.012, 0.045, stPxm)) + 0.3 * grit * (1.0 - smoothstep(0.04, 0.12, stPxm));
       // Each stretch between two joints came out of another lorry: hardly another grey, with an edge.
       vec2 tileAt = stG * vec2(0.043, 0.031) + vec2(1.7, 5.3); stC *= 0.975 + 0.05 * stHash(floor(tileAt) + 61.0);
-      float dark = 0.0;
+      float dark = 0.0, far_ = 1.0 - 0.55 * smoothstep(0.02, 0.09, stPxm); // seen from the air they are hardly there
       // Long cracks across the way and along it, filled with a thin line of tar: each wanders a little and ends somewhere.
       for (int k = 0; k < 2; k++) {
         vec2 p = (k == 0 ? stG : stG.yx) + float(k) * 41.0, size = vec2(7.3, 11.9), f = fract(p / size), id = floor(p / size) + float(k) * 19.0;
         float bend_ = 1.5 * (stNoise(vec2(p.y * 0.33, id.x * 7.0 + 3.0)) - 0.5) + 0.34 * (stNoise(vec2(p.y * 1.9, id.x * 5.0)) - 0.5), off_ = abs((f.x - 0.3 - 0.4 * stHash(id + 2.0)) * size.x - bend_);
-        float ends_ = 0.06 + 0.3 * stHash(id + 7.0), last_ = 0.94 - 0.3 * stHash(id + 11.0);
-        dark = max(dark, step(0.48, stHash(id + 23.0)) * stLine(off_, 0.022, stPxm) * smoothstep(ends_, ends_ + 0.02, f.y) * (1.0 - smoothstep(last_ - 0.02, last_, f.y)));
+        float ends_ = 0.1 + 0.36 * stHash(id + 7.0), last_ = 0.92 - 0.36 * stHash(id + 11.0);
+        dark = max(dark, far_ * (0.25 + 0.4 * stNoise(vec2(p.y * 1.1, id.x * 3.0 + 8.0))) * step(0.6, stHash(id + 23.0)) * stLine(off_, 0.022, stPxm) * smoothstep(ends_, ends_ + 0.08, f.y) * (1.0 - smoothstep(last_ - 0.08, last_, f.y)));
       }
       // Where the parking lane was laid on its own, a joint runs along the street.
       dark = max(dark, 0.45 * smoothstep(0.42, 0.55, stN1) * stLine(abs(along - 2.12 - 0.05 * (stN3 - 0.5)), 0.014, stPxm));
@@ -55,7 +55,7 @@ const WORN = /* glsl */ `{
       // Small holes, cut square and closed again.
       vec2 cutAt = stG * vec2(0.17, 0.21) + vec2(8.1, 2.7), cutF = fract(cutAt), cutId = floor(cutAt); float cut = step(0.76, stHash(cutId + 3.0));
       vec2 lo = 0.08 + 0.4 * vec2(stHash(cutId + 9.0), stHash(cutId + 15.0)), hi = lo + 0.12 + 0.26 * vec2(stHash(cutId + 21.0), stHash(cutId + 27.0)), in2 = min(cutF - lo, hi - cutF) / vec2(0.17, 0.21); float inCut = min(in2.x, in2.y);
-      stC *= 1.0 + cut * smoothstep(-stPxm, stPxm, inCut) * (stHash(cutId + 33.0) < 0.65 ? -0.2 : 0.13); stC *= 1.0 - 0.24 * cut * stLine(abs(inCut), 0.02, stPxm);
+      stC *= 1.0 + cut * smoothstep(-stPxm, stPxm, inCut) * (stHash(cutId + 33.0) < 0.65 ? -0.11 : 0.08); stC *= 1.0 - 0.15 * cut * stLine(abs(inCut), 0.02, stPxm);
       float dirt = (1.0 - smoothstep(0.2, 0.95, along + 0.5 * (stN3 - 0.5) + 0.25 * grit)); stC = mix(stC, stC * vec3(0.76, 0.74, 0.71), (0.6 - 0.3 * stNight) * dirt);
       if (stA == 2) stC = mix(stC, vec3(dot(stC, vec3(0.3, 0.6, 0.1))) * vec3(1.02, 1.0, 0.98), 0.7); // the small stones by the kerb: grey granite
       // A few drips of oil where cars stand, no larger than a hand.

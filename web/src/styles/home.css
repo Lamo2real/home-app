@@ -101,17 +101,17 @@
   color: #3a2a18; background: radial-gradient(circle at 50% 42%, var(--g-core) 30%, var(--g-body) 88%);
   box-shadow: var(--mark), 0 0 0 1px rgba(92, 58, 22, 0.75), 0 2px 0 rgba(92, 58, 22, 0.75), 0 0 14px 5px color-mix(in srgb, var(--g-halo) 62%, transparent);
 }
-/* At rest on a computer a mark is a small dot beside its lamp, a little stronger when lit. It grows into the key, away
+/* At rest on a computer a mark is a small bulb beside its lamp, two thirds of the key, full of light when lit. It grows into the key, away
    from the lamp, when the pointer or the keyboard comes to it and in the room you chose (--gx, --gy: which way). */
-.stage[data-quiet] .hotspot .opal { --grow: 9px; transition: width 140ms ease-out, height 140ms ease-out, translate 140ms ease-out, scale var(--t-press) ease-out; }
-.stage[data-quiet] .hotspot .opal svg { transition: opacity 140ms ease-out; }
+.stage[data-quiet] .hotspot .opal { --grow: 5px; transition: width 140ms ease-out, height 140ms ease-out, translate 140ms ease-out, scale var(--t-press) ease-out; }
+.stage[data-quiet] .hotspot .opal svg { transition: width 140ms ease-out, height 140ms ease-out; }
 .stage[data-quiet] .hotspot:is(:hover, :focus-visible, [data-near]) .opal { translate: calc(var(--ox, 0px) + var(--gx, 0) * var(--grow)) calc(var(--oy, 0px) + var(--gy, 0) * var(--grow)); }
 .stage[data-quiet] .hotspot:not(:hover, :focus-visible, [data-near], [aria-pressed='true']) .opal {
-  width: 11px; height: 11px; box-shadow: var(--mark), 0 0 0 1.5px var(--key-rim), 0 1px 3px rgba(20, 16, 12, 0.4);
-  & svg { opacity: 0; }
-  &[data-on='true'] { width: 14px; height: 14px; box-shadow: var(--mark), 0 0 0 1.5px rgba(92, 58, 22, 0.8), 0 0 10px 3px color-mix(in srgb, var(--g-halo) 62%, transparent); }
+  width: 20px; height: 20px; box-shadow: var(--mark), 0 0 0 1.5px var(--key-rim), 0 1px 3px rgba(20, 16, 12, 0.4);
+  & svg { width: 13px; height: 13px; }
+  &[data-on='true'] { box-shadow: var(--mark), 0 0 0 1.5px rgba(92, 58, 22, 0.8), 0 0 10px 3px color-mix(in srgb, var(--g-halo) 62%, transparent); }
 }
-/* After dark the dot of a lamp that is off has a light rim, or it would be lost in its dark room. */
+/* After dark the bulb of a lamp that is off has a light rim, or it would be lost in its dark room. */
 :root[data-light='night'] .stage[data-quiet] .hotspot:not(:hover, :focus-visible, [data-near], [aria-pressed='true']) .opal:not([data-on='true']) { background: #6b655d; box-shadow: var(--mark), 0 0 0 1.5px rgba(236, 226, 212, 0.75), 0 0 0 2.5px rgba(8, 6, 4, 0.55); }
 @media (prefers-reduced-motion: reduce) { .stage[data-quiet] .hotspot .opal, .stage[data-quiet] .hotspot .opal svg { transition: none; } }
 /* From far away on a small screen a room's name has the sign for its lamps: nothing lies over the rooms. */

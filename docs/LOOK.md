@@ -143,10 +143,10 @@ room's outer wall before it lies on the furniture (`SMALL`). While the home turn
 One family of marks, so the home is a picture and not a map of pins. The lamp itself is what you see; its button of 48 px lies
 round it (`FixtureView.middleDelta`, measured from the drawn parts).
 
-- **On a computer, at rest: a small dot** beside the shade, never over it (`besideLamps` in `look/places.ts`: right, left, over,
-  under, whichever is free; under a lamp that a wall hides): 11 px while the lamp is off, 14 px in its own light while it is on
+- **On a computer, at rest: a small bulb** beside the shade, never over it (`besideLamps` in `look/places.ts`: right, left, over,
+  under, whichever is free; under a lamp that a wall hides): 20 px, two thirds of the key, grey while the lamp is off and in its own light while it is on
   (`data-quiet`). It grows into the round key, away from the lamp, when the pointer or the keyboard comes to it and in the room you
-  chose. The place to press is 48 px all the time, over the lamp and its dot both.
+  chose. The place to press is 48 px all the time, over the lamp and its small bulb both.
 - **A raised round key**, 30 px, with a light bulb on it: there on a phone, close over its lamp (`MARK_OVER`) so the fitting shows. It is made
   like the other keys: lit on its upper edge, a soft shadow under it. The Plan has the same sign on every lamp (`.pl-sign`).
 - **Off**: cream, with a dark bulb; after dark a dim grey, so it never looks like a light. **On**: filled with the lamp's own light, with a

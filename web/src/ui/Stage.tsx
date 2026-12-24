@@ -99,7 +99,7 @@ const MARK_PX = 16;
 /** How far over its lamp a mark stands, px: its key is 30 across, so the lamp itself shows under it. And how far marks keep from each other. */
 const MARK_OVER = 24, MARK_GAP = 33;
 /** On a computer the marks at rest are small: they keep this far from each other. */
-const QUIET_GAP = 22;
+const QUIET_GAP = 26;
 /** Half the width of a lamp's shade as it is drawn, px, and whether it is a long low light, whose mark goes over it. */
 function shadePx(f: Fixture | undefined, at: readonly [number, number, number] | null | undefined, s: Sight | null): { half: number; long: boolean } {
   if (!f || !at || !s) return { half: 10, long: false };
