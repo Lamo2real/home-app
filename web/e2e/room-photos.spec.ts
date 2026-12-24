@@ -458,13 +458,13 @@ test('the review asks for a photo: take it there, read the room again, and the n
 });
 
 test('walking: tap a wall, replace the photo nearest to your view, add one of this wall, and read the room again', async ({ page }, info) => {
-  test.setTimeout(120_000);
+  test.setTimeout(180_000);
   const errors = watchErrors(page, { ignore: /409|Conflict/ });
   const w = await deployed(page);
   await page.goto('/');
   await page.waitForFunction(() => window.__lumenStore?.get().status === 'ready' && (window.__lumen?.frames() ?? 0) > 0);
   expect(await page.evaluate(() => window.__lumen!.house!.walk('bedroom'))).toBe(true);
-  await settled(page);
+  await settled(page, 600, 60_000); // the fly-in at the monitor's size, in software
   // In the bedroom, facing its east wall (the wardrobe stands against the west one).
   await page.evaluate(() => window.__lumen!.house!.placeForTests([-2.5, 1.4], -Math.PI / 2, 0));
   await settled(page);
