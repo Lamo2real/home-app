@@ -568,8 +568,9 @@ test('tap a wall from inside: type the length you measured corner to corner, and
   await page.evaluate(() => window.__lumen!.house!.walk('living'));
   await settled(page);
   // Stand in the living room, facing the solid stretch of the west wall (no window there), the dot between the TV and the
-  // arc lamp. On a wide screen the camera looks further past you (lib/third-person.ts `aside`), so you stand that much along.
-  await page.evaluate((z) => window.__lumen!.house!.placeForTests([-2.6, z], Math.PI / 2, 0), phone ? -2.5 : -2.28);
+  // arc lamp. On a wide screen the camera looks further past you, on the side the room is on (lib/third-person.ts `aside`, `outlook`),
+  // so you stand that much along, and look up a little, over the armchair.
+  await page.evaluate(([z, pitch]) => window.__lumen!.house!.placeForTests([-2.6, z!], Math.PI / 2, pitch!), phone ? [-2.5, 0] : [-3.42, 0.12]);
   await settled(page);
   const sheet = page.getByTestId('wall-sheet');
   if (phone) {
@@ -974,7 +975,7 @@ test('the small map shows where you are and which rooms are lit; it can be hidde
   await expect(settings).toBeVisible({ timeout: 15_000 }); // once the hint has gone
   if (phone) { await expect(map).toHaveCount(0); await settings.click(); await toggle.click(); await page.getByRole('dialog', { name: 'Walk settings' }).getByRole('button', { name: 'Close' }).click(); }
   await expect(map).toHaveAccessibleName(/You are in Living room\. Lights are on in .*Living room/);
-  const lit = page.locator('.walk-map svg');
+  const lit = page.locator('.walk-map > svg'); // the map, not the small arrows that say it opens
   await expect(lit).toHaveAttribute('data-lit', /\bliving\b/);
   await openScenes(page, phone);
   await page.locator('.scene-chip', { hasText: 'All off' }).click(); // the room you are in
