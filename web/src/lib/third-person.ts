@@ -114,7 +114,7 @@ const STEPS_PER_S = 120;
 const finite = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n);
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 /** From 0 to 1 and no further, starting and ending softly. */
-const smooth = (v: number) => { const k = clamp(v, 0, 1); return k * k * (3 - 2 * k); };
+export const smooth = (v: number) => { const k = clamp(v, 0, 1); return k * k * (3 - 2 * k); };
 const DEG = Math.PI / 180;
 
 /** The turn from one direction to another the short way round, radians: more than -π, at most π. */
@@ -468,6 +468,9 @@ const thirdFor = (aspect: number) => clamp(0.07 + 0.39 * (finite(aspect) ? aspec
 const wideness = (aspect: number) => clamp(((finite(aspect) ? aspect : 1) - 0.5) / 0.7, 0, 1);
 const between = ([a, b]: readonly [number, number], k: number) => a + (b - a) * k;
 
+/** How far the camera is turned in past you in a doorway, this far beside you, radians: never past you to the other side. */
+export const turnIn = (aspect: number, side: number) => between(THIRD.doorway.toe, wideness(aspect)) * clamp(side / between(THIRD.doorway.shoulder, wideness(aspect)), -1, 1);
+
 /** The lens for a screen of this shape with this much room behind you, degrees up and down. */
 export function lensFor(aspect: number, arm: number): number {
   const [wide, tall] = THIRD.lens;
@@ -571,8 +574,9 @@ export function moveRig(
   };
   const way: [Point, number][] = [[eye, yaw], [eye, yaw - SWAY], [eye, yaw + SWAY]];
   if (moves) for (const t of SOON) way.push([[eye[0] + eyeV[0] * t, eye[1] + eyeV[1] * t], yaw + clamp(turn * t, -AHEAD_TURN, AHEAD_TURN)]);
-  const to = third ? wanted(w, way, yaw, pitch, o.aspect, r.side, o.instant ? THIRD.arm : r.arm, home.crowd ? between([thirdFor(o.aspect), between(doorway.shoulder, wide)], framed) : shoulderFor(o.aspect), reach) : { side: 0, arm: 0 };
-  to.arm = Math.min(to.arm, between([THIRD.arm, doorway.arm], framed));
+  /** In a doorway it is judged from where it will be there, not from further back. */
+  const nearest = between([THIRD.arm, doorway.arm], framed);
+  const to = third ? wanted(w, way, yaw, pitch, o.aspect, r.side, o.instant ? THIRD.arm : r.arm, home.crowd ? between([thirdFor(o.aspect), between(doorway.shoulder, wide)], framed) : shoulderFor(o.aspect), (at, look) => Math.min(reach(at, look), nearest)) : { side: 0, arm: 0 };
   const zoom = lensFor(o.aspect, to.arm), rest = moves || !o.calm ? 0 : Math.min(r.rest + dt, 1);
   const poor = Math.abs(to.side - r.side) > CALM.side || r.arm < to.arm * CALM.arm || Math.abs(zoom - r.lens) > CALM.lens;
   const stops = !o.instant && rest > CALM.rest, cut = o.instant || (stops && poor), stays = stops && !poor;
@@ -613,7 +617,7 @@ export function moveRig(
   if (arm > most) { arm = most; armV = Math.min(armV, 0); }
   const [lens, lensV] = go(r.lens, r.lensV, zoom, THIRD.zoom, 0.05);
   // Turned in only as far as it is out beside you: never past you to the other side.
-  const toe = between(doorway.toe, wide) * framed * clamp(side / between(doorway.shoulder, wide), -1, 1);
+  const toe = turnIn(o.aspect, side) * framed;
   return {
     me, eye, eyeV, side, sideV, arm, armV, up, upV, door: framed, doorV: framedV, toe, dip: clamp(pitch, -doorway.down, 0) * doorway.level * framed, lens, lensV, yaw, rest,
     seen: arm > (r.seen ? THIRD.hide : THIRD.show),

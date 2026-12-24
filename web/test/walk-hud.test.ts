@@ -123,9 +123,42 @@ describe('the small map', () => {
     await draw({ coarse: true });
     await pass(6100);
     expect(map()).toBeNull();
-    await click(button('Walk settings'));
+    await click(button('More')); // a phone held upright: behind the one button
     await click(button('Small map'));
     expect(map()).not.toBeNull();
+  });
+});
+
+describe('a phone held upright', () => {
+  beforeEach(() => { tight = coarse = true; });
+  it('has one button, More: your eyes, the help and the settings are behind it', async () => {
+    await draw({ coarse: true });
+    await pass(6100);
+    expect([...el.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['More']);
+    await click(button('More'));
+    await click(button('See through my eyes'));
+    expect(house.setWalkCamera).toHaveBeenCalledWith('first');
+    expect(el.querySelector('.walk-settings')).toBeNull();
+    await click(button('More'));
+    await click(button('How to walk around'));
+    expect(el.querySelector('.walk-hint')!.textContent).toContain('Use the stick to walk');
+  });
+  it('the lamp’s button says what a press does', async () => {
+    await draw({ aim: LAMP, coarse: true });
+    expect(button('Turn off Reading lamp')!.textContent).toBe('Turn off');
+    await draw({ aim: { ...LAMP, on: false }, coarse: true });
+    expect(button('Turn on Reading lamp')!.textContent).toBe('Turn on');
+  });
+  it('the stick says what it is for until it has been pushed, on this device', async () => {
+    await draw({ coarse: true });
+    const stick = el.querySelector<HTMLElement>('.walk-stick')!;
+    expect(stick.textContent).toBe('Push to walk');
+    stick.getBoundingClientRect = () => new DOMRect(0, 0, 120, 120);
+    const at = (type: string, y: number) => act(async () => { stick.dispatchEvent(new MouseEvent(type, { bubbles: true, clientX: 60, clientY: y })); });
+    await at('pointerdown', 60); // a touch in the middle walks nowhere: it still says so
+    expect(stick.textContent).toBe('Push to walk');
+    await at('pointerdown', 10);
+    expect([stick.textContent, localStorage.getItem('lumen.walkStick')]).toEqual(['', 'used']);
   });
 });
 

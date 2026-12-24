@@ -11,7 +11,7 @@ import { lightRgb } from '../lib/color';
 import { cameraWorld, glideAt, glideBetween, glideLook, sameSide, THIRD, type Facing, type Glide, type WalkCamera } from '../lib/third-person';
 import { canTouch, REACH } from '../lib/gait';
 import { clampPitch, edgeLook, keysInput, lockedLook, pushOut, standAfter, startSpot, walkRoomAt, walkWorld, WALK, WALK_KEYS, type WalkInput, type WalkWorld } from '../lib/walk';
-import { lampBeside, lampsByDot, type Lamp } from '../lib/walk-aim';
+import { lampBeside, lampsByDot, type Box, type Lamp } from '../lib/walk-aim';
 import { floorUnder, type StepFloor } from '../lib/footsteps';
 import { OPEN, roomOfWalk, type Sight, type WalkWalls } from '../lib/walk-walls';
 import type { GroundPhoto } from '../lib/aerial';
@@ -47,7 +47,7 @@ import { Mirrors } from './mirrors';
 import { slimShadow } from './light/still';
 import { fitSunShadow, resolveLiveSky, shadowBiasFor, shadowRadiusFor, type LiveSky, type ResolvedSky } from './sun';
 import { WalkOpen } from './walk-open';
-import { WalkOutline } from './walk-outline';
+import { partsOf, WalkOutline } from './walk-outline';
 import { FigureShadow } from './person-shadow';
 import { WalkHide } from './walk-hide';
 import { PERSON_FILE, WalkRig, type WalkFigure } from './walk-rig';
@@ -181,6 +181,8 @@ export type House = {
   walkInput(input: WalkInput): void;
   /** Walking: switches the lamp with the line round it, as Enter does; and what a click on the wall or window under the dot does. For a button or a game controller. */
   walkUse(): void;
+  /** Walking: where the lamp you would switch is on the view, and where you are when you see yourself (px from its top left); null when not in sight. */
+  readonly walkBoxes: { lamp: Box | null; you: Box | null };
   walkMeasure(): void;
   /** Walking: look straight ahead again, neither up nor down. */
   walkLevel(): void;
@@ -1972,6 +1974,18 @@ export async function createHouse(
     if (!p) { p = labelPoint(poly); labelAt.set(poly, p); }
     return p;
   };
+  /** The box round these places on the view, px, as much of it as shows; null when all are behind the camera or beside the view. */
+  function boxOnView(points: readonly THREE.Vector3[]): Box | null {
+    const w = canvas.clientWidth, h = canvas.clientHeight, b = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
+    for (const p of points) {
+      p.project(camera);
+      if (!(p.z < 1)) continue;
+      const x = (p.x * 0.5 + 0.5) * w, y = (-p.y * 0.5 + 0.5) * h;
+      b.x0 = Math.min(b.x0, x); b.x1 = Math.max(b.x1, x); b.y0 = Math.min(b.y0, y); b.y1 = Math.max(b.y1, y);
+    }
+    return b.x1 > 0 && b.y1 > 0 && b.x0 < w && b.y0 < h ? { x0: Math.max(b.x0, 0), y0: Math.max(b.y0, 0), x1: Math.min(b.x1, w), y1: Math.min(b.y1, h) } : null;
+  }
+
   function computeAnchors(): Record<string, Anchor> {
     const out: Record<string, Anchor> = {};
     const w = canvas.clientWidth;
@@ -3425,6 +3439,18 @@ export async function createHouse(
       walkState.stick = { forward: Number(input.forward) || 0, right: Number(input.right) || 0, run: !!input.run, look: [Number(yaw) || 0, Number(pitch) || 0] };
       if (yaw || pitch) walkState.thumb = true;
       requestRender();
+    },
+    get walkBoxes() {
+      const lamp = walkState?.aim ? views.get(walkState.aim)?.group : null, f = walkRig.figure;
+      const side = f && f.shown > 0 ? [Math.cos(walkState!.yaw) * 0.3, -Math.sin(walkState!.yaw) * 0.3] as const : null;
+      return {
+        lamp: lamp ? boxOnView(partsOf(lamp).flatMap((m) => {
+          if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
+          const { min, max } = m.geometry.boundingBox!;
+          return [min.x, max.x].flatMap((x) => [min.y, max.y].flatMap((y) => [min.z, max.z].map((z) => new THREE.Vector3(x, y, z).applyMatrix4(m.matrixWorld))));
+        })) : null,
+        you: side && boxOnView([-1, 1].flatMap((s) => [0.1, 1.78].map((y) => new THREE.Vector3(f!.pos[0] + side[0] * s, y, f!.pos[1] + side[1] * s)))),
+      };
     },
     walkUse() { if (walkState?.aim && lightOf(walkState.aim)) switchLamp(walkState.aim); },
     walkLevel() { if (walkState && !poseTween) turnBy(0, walkRig.startPitch - walkState.pitch); },

@@ -5,11 +5,13 @@
  * stick. And the card a tapped window opens (docs/WINDOW-VIEWS.md "Where to find it").
  * The engine does the walking; this only shows and forwards.
  */
-import { BrickWall, Eye, Footprints, HelpCircle, Lightbulb, LightbulbOff, Map as MapIcon, Mountain, PersonStanding, SlidersHorizontal, X } from 'lucide-react';
-import { useEffect, useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from 'react';
+import { BrickWall, Eye, Footprints, Ellipsis, HelpCircle, Lightbulb, LightbulbOff, Map as MapIcon, Mountain, PersonStanding, SlidersHorizontal, X } from 'lucide-react';
+import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from 'react';
 import type { House, WalkMouse } from '../engine';
 import { playStep, setStepsOn, useStepsOn } from '../lib/footsteps';
 import { useSoundSettings } from '../lib/sound';
+import { readItem, writeItem } from '../lib/storage';
+import { wordsBeside, type Box, type Side } from '../lib/walk-aim';
 import { readWalkMap, rememberWalkMap } from '../lib/walk-map';
 import { rememberWalkWalls } from '../lib/walk-walls';
 import { useWindowViews, viewsLine, windowViewsUrl } from '../lib/window-views';
@@ -21,6 +23,12 @@ import { COARSE_QUERY, useMediaQuery } from './media';
 
 /** A finger or a pen, not a mouse: the stick shows and the words say "drag". */
 export const useCoarsePointer = () => useMediaQuery(COARSE_QUERY);
+
+/** A phone held upright: one row on top, one at the bottom, and all that is not needed at every step behind "More". */
+export const useTallPhone = () => useMediaQuery('(max-width: 479px)');
+
+/** The stick has been pushed on this device: it needs no words any more. */
+const STICK_KEY = 'lumen.walkStick';
 
 /** How long the hint stays after walking in, ms. */
 const HINT_MS = 6000;
@@ -117,6 +125,11 @@ export function WalkHud({ house, aim, coarse, stick, sheet, room = 'your home' }
   // The note takes the hint's place at once (the "?" still shows the hint).
   useEffect(() => { if (freed) setHint(false); }, [freed]);
 
+  const tall = useTallPhone();
+  const eyes = () => house?.setWalkCamera(third ? 'first' : 'third');
+  const eyesName = third ? 'See through my eyes' : 'See me from behind', EyesIcon = third ? Eye : PersonStanding;
+  const named = useWordsBeside(house, aim?.name ?? null);
+
   /** The settings card is open: on a phone it lies over the lamp's name, which would shine through its words. */
   const card = settings && stick && !sheet;
 
@@ -126,7 +139,7 @@ export function WalkHud({ house, aim, coarse, stick, sheet, room = 'your home' }
       {/* Always there, so a screen reader hears each lamp as it comes under the dot. */}
       <div className="walk-aim-live" role="status" aria-live="polite">
         {aim && !card && (
-          <p className="walk-aim glass">
+          <p ref={named} className="walk-aim glass">
             <span className="walk-aim-name">{aim.name}</span>
             <span className="walk-aim-state">
               {!aim.reachable ? 'Can’t reach this lamp' : aim.pending ? (aim.on ? 'Turning on…' : 'Turning off…') : aim.on ? 'On' : 'Off'}
@@ -140,29 +153,44 @@ export function WalkHud({ house, aim, coarse, stick, sheet, room = 'your home' }
       ) : (
         <>
           {freed && <p className="walk-hint glass walk-free" role="status">Click the view to look around.</p>}
-          <button className="chip glass icon walk-help" onClick={() => setHint(true)} aria-label="How to walk around" title="How to walk around">
-            <HelpCircle size={18} strokeWidth={1.8} aria-hidden="true" /><span className="chip-text">How to walk</span>
-          </button>
-          {stick && (
-            <button className="chip glass icon walk-set" onClick={() => setSettings((v) => !v)} aria-expanded={settings} aria-label="Walk settings" title="Walk settings">
-              <SlidersHorizontal size={18} strokeWidth={1.8} aria-hidden="true" /><span className="chip-text">Settings</span>
+          {!tall && (
+            <button className="chip glass icon walk-help" onClick={() => setHint(true)} aria-label="How to walk around" title="How to walk around">
+              <HelpCircle size={18} strokeWidth={1.8} aria-hidden="true" /><span className="chip-text">How to walk</span>
             </button>
           )}
         </>
+      )}
+      {stick && (tall || !hint) && (
+        <button className="chip glass icon walk-set" onClick={() => setSettings((v) => !v)} aria-expanded={settings} aria-label={tall ? 'More: walk settings' : 'Walk settings'} title="Walk settings">
+          {tall ? <Ellipsis size={20} strokeWidth={2} aria-hidden="true" /> : <SlidersHorizontal size={18} strokeWidth={1.8} aria-hidden="true" />}
+          <span className="chip-text">{tall ? 'More' : 'Walk settings'}</span>
+        </button>
       )}
       {map && !((coarse || narrow) && hint) && <WalkMap house={house} here={room} />}
       {coarse && stick && aim?.reachable && (
         // A lamp beside you is hard to hit with a finger: this one is by the right thumb.
         <button className="chip glass walk-hand" onClick={() => house?.walkUse()} aria-label={`Turn ${aim.on ? 'off' : 'on'} ${aim.name}`} data-on={aim.on}>
-          {aim.on ? <LightbulbOff size={26} strokeWidth={1.7} aria-hidden="true" /> : <Lightbulb size={26} strokeWidth={1.7} aria-hidden="true" />}
+          {aim.on ? <LightbulbOff size={24} strokeWidth={1.7} aria-hidden="true" /> : <Lightbulb size={24} strokeWidth={1.7} aria-hidden="true" />}
+          <span className="chip-text">{aim.on ? 'Turn off' : 'Turn on'}</span>
         </button>
       )}
-      {card && <WalkSettings house={house} map={map} onMap={showMap} coarse={coarse} pad={pad} onClose={() => setSettings(false)} />}
-      {stick && (
+      {card && <WalkSettings house={house} map={map} onMap={showMap} coarse={coarse} pad={pad} onClose={() => setSettings(false)}>
+        {tall && <>
+          <button type="button" className="walk-row" aria-label={eyesName} onClick={() => { setSettings(false); eyes(); }}>
+            <EyesIcon size={20} strokeWidth={1.8} aria-hidden="true" />
+            <span className="walk-row-text"><span className="walk-row-name">{third ? 'My eyes' : 'From behind'}</span><span className="walk-row-state">{third ? 'See the room as you would see it.' : 'See yourself walk.'}</span></span>
+          </button>
+          <button type="button" className="walk-row" aria-label="How to walk around" onClick={() => { setSettings(false); setHint(true); }}>
+            <HelpCircle size={20} strokeWidth={1.8} aria-hidden="true" />
+            <span className="walk-row-text"><span className="walk-row-name">How to walk</span><span className="walk-row-state">Look round, walk and tap.</span></span>
+          </button>
+        </>}
+      </WalkSettings>}
+      {stick && !tall && (
         // Clicked, it lets go of the keyboard: Enter is the lamp's under the dot again.
-        <button className="chip glass labelled walk-view" onClick={(e) => { if (e.detail) e.currentTarget.blur(); house?.setWalkCamera(third ? 'first' : 'third'); }}
-          aria-label={third ? 'See through my eyes' : 'See me from behind'} title={`${third ? 'See through my eyes' : 'See me from behind'}${coarse ? '' : ' (V)'}`}>
-          {third ? <Eye size={18} strokeWidth={1.8} aria-hidden="true" /> : <PersonStanding size={18} strokeWidth={1.8} aria-hidden="true" />}
+        <button className="chip glass labelled walk-view" onClick={(e) => { if (e.detail) e.currentTarget.blur(); eyes(); }}
+          aria-label={eyesName} title={`${eyesName}${coarse ? '' : ' (V)'}`}>
+          <EyesIcon size={18} strokeWidth={1.8} aria-hidden="true" />
           <span className="chip-text">{third ? 'My eyes' : 'From behind'}</span>
         </button>
       )}
@@ -170,6 +198,35 @@ export function WalkHud({ house, aim, coarse, stick, sheet, room = 'your home' }
       {coarse && stick && <Stick house={house} />}
     </>
   );
+}
+
+/**
+ * The lamp's name stands beside the lamp, not on it nor on you: placed again each time the picture moves (docs/WALK.md
+ * "Lamps"). Where the engine can't say where the lamp is, and on a phone on its side, it stays where the styles put it.
+ */
+function useWordsBeside(house: House | null, name: string | null) {
+  const card = useRef<HTMLParagraphElement>(null), side = useRef<Side | null>(null), fixed = useMediaQuery('(pointer: coarse) and (max-height: 500px)');
+  const place = useRef(() => {});
+  place.current = () => {
+    const el = card.current, stage = el?.closest('.stage'), { lamp = null, you = null } = (!fixed && house?.walkBoxes) || {};
+    if (!el) return;
+    if (!stage || !lamp) { delete el.dataset.beside; el.style.translate = ''; return; }
+    const r = stage.getBoundingClientRect(), pad = 12;
+    const box = (e: Element): Box => { const b = e.getBoundingClientRect(); return { x0: b.left - r.left - 8, y0: b.top - r.top - 8, x1: b.right - r.left + 8, y1: b.bottom - r.top + 8 }; };
+    const taken = [...stage.querySelectorAll('.topbar > :not(.spacer), .walk-map, .walk-hint, .walk-view, .walk-help, .walk-set, .walk-stick, .walk-hand, .scenebar, .walk-scenes')].map(box);
+    taken.push({ x0: r.width / 2 - 14, y0: r.height / 2 - 14, x1: r.width / 2 + 14, y1: r.height / 2 + 14 }); // the dot
+    const at = wordsBeside([el.offsetWidth, el.offsetHeight], lamp, you, { x0: pad, y0: pad, x1: r.width - pad, y1: r.height - pad }, taken, side.current);
+    side.current = at.side;
+    el.dataset.beside = at.side;
+    el.style.translate = `${Math.round(at.x)}px ${Math.round(at.y)}px`;
+  };
+  useLayoutEffect(() => { side.current = null; }, [name]);
+  useLayoutEffect(() => place.current());
+  useEffect(() => {
+    const off = house?.on('anchors', () => place.current());
+    return () => { off?.(); };
+  }, [house]);
+  return card;
 }
 
 /** One thing on or off: all of the row can be pressed. */
@@ -184,7 +241,7 @@ function Row({ icon, name, state, on, disabled, onToggle }: { icon: ReactNode; n
 }
 
 /** What belongs to walking alone, kept on this device. */
-function WalkSettings({ house, map, onMap, coarse, pad, onClose }: { house: House | null; map: boolean; onMap: (on: boolean) => void; coarse: boolean; pad: boolean; onClose: () => void }) {
+function WalkSettings({ house, map, onMap, coarse, pad, onClose, children }: { children?: ReactNode; house: House | null; map: boolean; onMap: (on: boolean) => void; coarse: boolean; pad: boolean; onClose: () => void }) {
   const steps = useStepsOn(), { on: sounds, volume } = useSoundSettings(), silent = !sounds || !volume;
   const [walls, setWalls] = useState(() => house?.walkWalls ?? 'open'), open = walls === 'open';
   const first = useRef<HTMLButtonElement>(null);
@@ -192,9 +249,10 @@ function WalkSettings({ house, map, onMap, coarse, pad, onClose }: { house: Hous
   return (
     <section className="walk-settings glass" role="dialog" aria-label="Walk settings" onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}>
       <div className="walk-window-head">
-        <h2 className="walk-window-title">Walk settings</h2>
+        <h2 className="walk-window-title">Walking</h2>
         <button ref={first} className="btn ghost rp-close" onClick={onClose} aria-label="Close"><X size={18} aria-hidden="true" /></button>
       </div>
+      {children}
       <Row icon={<MapIcon size={20} strokeWidth={1.8} aria-hidden="true" />} name={<>Small map{!coarse && <kbd className="walk-key">M</kbd>}</>} state="Where you are, and what is lit." on={map} onToggle={() => onMap(!map)} />
       <Row icon={<BrickWall size={20} strokeWidth={1.8} aria-hidden="true" />} name="Walls open for you" state="You see yourself in small rooms too." on={open}
         onToggle={() => { const w = open ? 'solid' : 'open'; setWalls(w); house?.setWalkWalls(w); rememberWalkWalls(w); }} />
@@ -214,10 +272,12 @@ function Stick({ house }: { house: House | null }) {
   const base = useRef<HTMLDivElement>(null);
   const [knob, setKnob] = useState<[number, number]>([0, 0]);
   const active = useRef<number | null>(null);
+  const [known, setKnown] = useState(() => readItem(STICK_KEY) === 'used');
 
   const send = (x: number, y: number) => {
     const m = Math.hypot(x, y);
     const k = m < DEAD ? 0 : Math.min(1, (m - DEAD) / (1 - DEAD)) / (m || 1);
+    if (k && !known) { setKnown(true); writeItem(STICK_KEY, 'used'); }
     house?.walkInput({ forward: -y * k, right: x * k, run: m >= RUN_AT });
   };
   const at = (e: RPointerEvent) => {
@@ -247,6 +307,7 @@ function Stick({ house }: { house: House | null }) {
       onPointerMove={(e) => { if (active.current === e.pointerId) at(e); }}
       onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end}
     >
+      {!known && <span className="walk-stick-say plate">Push to walk</span>}
       <span className="walk-knob" style={{ transform: `translate(${(knob[0] * 34).toFixed(1)}px, ${(knob[1] * 34).toFixed(1)}px)` }} />
     </div>
   );

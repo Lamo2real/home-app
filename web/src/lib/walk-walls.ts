@@ -9,7 +9,7 @@
 import type { HomeLayout } from '../../../shared/contract';
 import { distance, DOOR_DEFAULTS, pointInPolygon, WALL_DEFAULTS, wallLength, type Point } from './layout-edit';
 import { readItem, writeItem } from './storage';
-import { ceilingOver, furnitureBlocks, lampBlocks, THIRD, within, type Block, type CameraWorld, type Span, type Vec3 } from './third-person';
+import { lensFor, smooth, turnIn, ceilingOver, furnitureBlocks, lampBlocks, THIRD, within, type Block, type CameraWorld, type Span, type Vec3 } from './third-person';
 import { doorsOut, walledIn } from './walk';
 
 /** Whether walls open for the camera behind you, or stop it. */
@@ -346,10 +346,12 @@ function crowding(plan: OpenPlan, cam: Vec3, me: Point, yaw: number, pitch: numb
   const stay = plan.stretches.flatMap((s, i) => (gone.has(i) || own(i) ? [] : s.solid.filter((b) => b.y0 < 1 && distance(b.c, at) < b.hw + b.hd + deep)));
   if (!stay.length) return 0;
   // On a wide screen the lens is 52 degrees up and down, on a tall one 70.
-  const wide = Math.atan(Math.tan(((aspect > 1.4 ? 26 : 35) * Math.PI) / 180) * (finite(aspect) ? aspect : 1));
+  const lens = door ? lensFor(aspect, arm) / 2 : aspect > 1.4 ? 26 : 35, wide = Math.atan(Math.tan((lens * Math.PI) / 180) * (finite(aspect) ? aspect : 1));
+  // In a doorway it is turned in past you, away from the shoulder it is over.
+  const ahead = yaw + (door ? turnIn(aspect, (cam[0] - me[0]) * Math.cos(yaw) - (cam[2] - me[1]) * Math.sin(yaw)) * smooth(door.much) : 0);
   let full = 0;
   for (let i = -FAN; i <= FAN; i++) {
-    const a = yaw + (wide * i) / FAN, d: Point = [-Math.sin(a), -Math.cos(a)];
+    const a = ahead + (wide * i) / FAN, d: Point = [-Math.sin(a), -Math.cos(a)];
     full += 1 - Math.min(...stay.map((b) => wayTo(b, at, d, deep))) / deep;
   }
   return full / (2 * FAN + 1);
