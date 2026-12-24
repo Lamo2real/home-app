@@ -75,8 +75,9 @@ test('navigation: tab bar on the phone, sidebar on desktop', async ({ page }, in
 test('every scene lands on every light', async ({ page }) => {
   const total = (await snapshot(page)).total;
   expect(total).toBeGreaterThan(10);
-  const chips = page.getByRole('navigation', { name: 'Scenes' }).getByRole('button');
+  const chips = page.getByRole('navigation', { name: 'Scenes' }).locator('button.scene-chip'); // not the phone's More scenes arrow beside them
   const names = await chips.allInnerTexts();
+  expect(names.at(-1)).toContain('All off');
   for (const name of names) {
     await chips.filter({ hasText: name }).first().click();
     await lampsSettled(page);
