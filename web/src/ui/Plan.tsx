@@ -42,6 +42,8 @@ const TOOLS: ToolDef[] = [
 ];
 /** Tools that put one thing down and hand back to Select, with it selected (a room too, once it is closed). */
 const PLACING: Tool[] = ['room', 'door', 'window', 'furniture', 'lamp'];
+/** Room left round the home on a phone, px: no less than showing a picked wall asks for (revealSelection: 8 + 16), so picking one never moves the plan. */
+const PHONE_PAD = 24;
 /** Tools that draw with taps on the plan: the phone's sheet stays down out of the way while they are on. */
 const DRAWING: Tool[] = ['wall', 'room', 'door', 'window'];
 
@@ -148,7 +150,7 @@ export function PlanPage() {
   }, [phone]);
   const fit = useCallback(() => {
     if (!size.w || !size.h) return;
-    setView(fitView(layoutBounds(store.get().layout), size, insets(), phone ? 23 : 28));
+    setView(fitView(layoutBounds(store.get().layout), size, insets(), phone ? PHONE_PAD : undefined));
   }, [size, insets, phone, store]);
 
   // First frame with a size: frame the whole home.
@@ -482,7 +484,7 @@ export function PlanPage() {
     setConfirm(null);
     setDraft(null);
     store.setPlanSelection(null);
-    if (size.w && size.h) setView(fitView(layoutBounds(store.get().layout), size, insets()));
+    if (size.w && size.h) setView(fitView(layoutBounds(store.get().layout), size, insets(), phone ? PHONE_PAD : undefined));
   };
 
   // The magnet's card: under its button, inside the screen; a press anywhere else puts it away.
