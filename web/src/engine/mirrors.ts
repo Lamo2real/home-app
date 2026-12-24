@@ -68,7 +68,9 @@ export class Mirrors {
   /** `whole`: all of you and of the walls, or as they were: what is not drawn for the camera's sake still stands in a mirror. */
   constructor(private readonly renderer: THREE.WebGLRenderer, private readonly scene: THREE.Scene, private readonly camera: THREE.PerspectiveCamera, private readonly whole: (on: boolean) => void,
     /** The windows of the room you are in, and what is out of them: that is drawn only when one of them is in the mirror. */
-    private readonly windows: () => readonly { at: THREE.Vector3; w: number; h: number }[], private readonly outside: () => (THREE.Object3D | null)[]) {
+    private readonly windows: () => readonly { at: THREE.Vector3; w: number; h: number }[], private readonly outside: () => (THREE.Object3D | null)[],
+    /** What only throws a shadow: nothing of it shows, so once the shadows are made it is left out. */
+    private readonly unseen: () => (THREE.Object3D | null)[] = () => []) {
     this.away.position.set(0, -1e5, 0);
     this.cam.matrixAutoUpdate = this.cam.matrixWorldAutoUpdate = false;
   }
@@ -123,14 +125,15 @@ export class Mirrors {
     cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
     to.viewport.set(0, 0, w, h);
     const was = renderer.getRenderTarget(), sees = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
-    const shut = this.windows().some((q) => sees.intersectsSphere(new THREE.Sphere(q.at, Math.hypot(q.w, q.h) / 2))) ? [] : this.outside().filter((q) => q?.visible);
+    const shut = this.windows().some((q) => sees.intersectsSphere(new THREE.Sphere(q.at, Math.hypot(q.w, q.h) / 2))) ? [] : this.outside();
     // The shadows are the picture's own: made first, while everything is still as it is there, by a camera that sees nothing.
     if (renderer.shadowMap?.needsUpdate) {
       this.away.layers.mask = cam.layers.mask;
       renderer.setRenderTarget(to);
       renderer.render(scene, this.away);
     }
-    for (const q of shut) q!.visible = false;
+    const out = [...shut, ...this.unseen()].filter((q) => q?.visible) as THREE.Object3D[];
+    for (const q of out) q.visible = false;
     o.visible = false;
     this.whole(true);
     try {
@@ -141,7 +144,7 @@ export class Mirrors {
       this.drawn++;
     } finally {
       this.whole(false);
-      for (const q of shut) q!.visible = true;
+      for (const q of out) q.visible = true;
       o.visible = true;
       renderer.setRenderTarget(was);
     }

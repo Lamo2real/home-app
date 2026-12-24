@@ -453,7 +453,7 @@ export async function createHouse(
   });
   scene.add(street.root);
   const mirrors = new Mirrors(renderer, scene, camera, (on) => { walkRig.mirrored(on); walkOpen.whole(on); },
-    () => light.windowsHere(), () => [street.root, building?.root ?? null]);
+    () => light.windowsHere(), () => [street.root, building?.root ?? null], () => [model.wallShadows, model.roof]);
   /** Everything that shines (docs/LIVE-SUN.md): the sky, the sun, the rooms' light, the building in it and the still view. */
   const light = new HomeLight({
     renderer, scene, camera, sun, hemi, ground, world, model, high: quality === 'high', figure: walkRig.root,
