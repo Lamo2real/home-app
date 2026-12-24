@@ -13,6 +13,7 @@ import * as THREE from 'three';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import type { FixtureView } from '../build';
 import { SHADOW_LAYER } from '../build';
+import { resolveFixture } from '../../lib/catalog';
 import { compileAndWait, type Compiler } from '../compile-wait';
 import { smoothstep } from './ease';
 import type { Mood } from './moods';
@@ -494,7 +495,7 @@ export class StillView {
         this.lamps.spot.push({ spot: true, pos, aim: sp.target.getWorldPosition(new THREE.Vector3()).sub(pos).normalize(), angle: Math.min(sp.angle, 1.35), penumbra: sp.penumbra, color: l.color.clone(), intensity: l.intensity, size: [0.03, 0.03, 0.03], distance: sp.distance });
       } else {
         // A floor lamp shines as large as its shade: no hard edge of its light on a ceiling, or past a door frame.
-        const wide = f.fixture.kind === 'floor_lamp' ? 0.17 : 0.09;
+        const wide = f.fixture.kind === 'floor_lamp' ? 0.17 : Math.min(0.2, Math.max(0.09, (resolveFixture(f.fixture).shade?.diameter ?? 0) / 2));
         this.lamps.point.push({ spot: false, pos, color: l.color.clone(), intensity: l.intensity, size: [wide, f.fixture.kind === 'floor_lamp' ? 0.12 : 0.07, wide], distance: (l as THREE.PointLight).distance });
       }
     }

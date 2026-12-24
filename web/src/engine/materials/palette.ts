@@ -61,7 +61,7 @@ export const M = {
   /** A hob, an oven's door, a kettle: black glass that only the made room shows in, softly. */
   blackGlass: plain(shine(std('#101114', 0.24)), '#101114', 0.24, 0, true),
   // Matte: a glossy screen caught each lamp as a hot spot (the owner wants no glints).
-  screen: std('#0c0c0e', 0.92),
+  screen: std('#34353a', 0.9),
   leaf: plain(std('#4f6b3a', 0.85), '#4f6b3a', 0.85),
   leafDark: plain(std('#3c5530', 0.85), '#3c5530', 0.85),
   pot: plain(std('#a46e4f', 0.9), '#a46e4f', 0.9),

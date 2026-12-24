@@ -132,6 +132,8 @@ function materialOf(mat: Mat, worn?: { rough: number; relief: number }): { mater
       roughnessMap: orm?.tex ?? null, metalnessMap: orm && mat.metal > 0 ? orm.tex : null, aoMap: mat.ao ? orm?.tex ?? null : null,
       alphaTest: mat.cut ?? 0,
     });
+    // Leaves let most of the light through: what they send back is deep green, never pale, even in the sun.
+    if (mat.color?.[0].includes('leaves')) m.color.setRGB(0.6, 0.7, 0.48);
     if (worn) { m.roughness *= worn.rough; m.metalness = 0; m.normalScale.multiplyScalar(worn.relief); }
     whole(m);
     shine(m, mat.metal === 1 && !orm ? 2 : 1);
