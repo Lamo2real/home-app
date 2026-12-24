@@ -140,6 +140,8 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
   const [view, setView] = useState<View>('home');
   const [photoShown, setPhotoShown] = useState(false);
   const homeButtonRef = useRef<HTMLButtonElement>(null);
+  /** The Your home mark is there: on the whole building, and on the way in until the home lies open. */
+  const [marked, setMarked] = useState(false);
   const api = useMemo(() => importApiFor(store.provider), [store]);
   const windowViews = useSyncExternalStore(subscribeWindowViews, cachedWindowViews, () => null);
 
@@ -187,8 +189,10 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
         if (h.photos) stopPhotos = startPhotos(store, h, quality);
         h.on('anchors', (a) => { anchorsRef.current = a; placeHotspots(); });
         setView(h.view);
+        setMarked(h.view === 'building');
         h.on('view', (e) => {
           setView(e.view);
+          if (e.view === 'building') setMarked(true);
           if (e.view === 'building' && store.get().selection) store.select(null);
         });
         h.on('walk', (e) => {
@@ -345,7 +349,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
     const home = homeButtonRef.current;
     const at = anchorsRef.current['building:home'];
     if (!home) return;
-    if (!at) { home.style.visibility = 'hidden'; return; }
+    if (!at) { home.style.visibility = 'hidden'; if (houseRef.current?.view !== 'building') setMarked(false); return; }
     // Never under the photo's credit (or the scene bar under it): the button's whole 48 px stays its own, 8 px over
     // the credit's top.
     // It stands over the roof, on a thin stem that comes down to the home's own floor.
@@ -526,7 +530,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
   const aim = aimView ? { name: aimView.light.name, on: aimView.shown.on, reachable: aimView.light.reachable, pending: aimView.state === 'pending' } : null;
   const inBuilding = view === 'building';
   // The Your home button can mount after the engine's last anchors (a still camera sends no more): place it now.
-  useLayoutEffect(() => { if (inBuilding) placeHomeButton(); }, [inBuilding]);
+  useLayoutEffect(() => { if (inBuilding) placeHomeButton(); }, [inBuilding, marked]);
   const credit = !layout.building ? ''
     : mode === 'demo' ? 'A made-up building (demo)'
     : [photoShown && IMAGERY_CREDIT, layout.building.osmId && OUTLINE_CREDIT, ...streetCredits].filter(Boolean).join(' · ');
@@ -576,7 +580,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
       )}
 
       {/* On the way in it goes along as a mark, no longer a button, until the home lies open. */}
-      {!touring && !walking && (
+      {marked && !touring && !walking && (
         <div className="overlay">
           <button ref={homeButtonRef} className="room-tag building-home" style={{ visibility: 'hidden' }} disabled={!inBuilding} aria-hidden={!inBuilding || undefined} onClick={() => houseRef.current?.goInside()}>
             <i className="lead" aria-hidden="true" /><span className="room-tag-pill">Your home</span>
