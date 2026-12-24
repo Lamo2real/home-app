@@ -184,9 +184,9 @@ test('walking: the view shows through the glass, by day and by night, a tap on t
   await page.evaluate(() => window.__lumen!.house!.placeForTests([-3.6, -2.6], 0, 0));
   await settled(page);
   await shot(page, info, '3-day');
-  // A little over the dot, through the glass: the photo's sky.
+  // A little over the dot, through the glass and under its frame: the photo's sky.
   const view = (await page.locator('.stage canvas').boundingBox())!;
-  const sky = await page.screenshot({ clip: { x: view.x + view.width / 2 - 6, y: view.y + view.height * 0.415 - 6, width: 12, height: 12 } });
+  const sky = await page.screenshot({ clip: { x: view.x + view.width / 2 - 6, y: view.y + view.height * 0.45 - 6, width: 12, height: 12 } });
   const colour = await page.evaluate(async (b64) => {
     const img = await createImageBitmap(await (await fetch(`data:image/png;base64,${b64}`)).blob());
     const g = new OffscreenCanvas(1, 1).getContext('2d')!;
