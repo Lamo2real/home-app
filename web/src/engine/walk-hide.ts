@@ -19,6 +19,8 @@ export class WalkHide {
   reset() { this.show(); this.things = null; }
   /** Everything is drawn again. */
   show() { for (const t of this.things ?? []) this.back(t); }
+  /** For a mirror (engine/mirrors.ts), which sees past the walls the camera does not: all of it stands there; `false`: as it was. */
+  whole(on: boolean) { for (const t of this.things ?? []) for (const m of t.off) m.visible = on; }
   /** Tests: how many things are left out now. */
   get count() { return (this.things ?? []).filter((t) => t.off.length).length; }
 

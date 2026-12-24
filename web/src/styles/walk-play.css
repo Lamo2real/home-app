@@ -77,3 +77,31 @@
   .walk-settings { bottom: calc(12px + var(--safe-b)); max-height: calc(100% - 24px - var(--safe-b)); overflow-y: auto; }
   .walk-settings .walk-row { min-height: 48px; padding-block: 2px; }
 }
+
+/* What the "?" and the sliders are for, in words: beside them on a wide screen, all three buttons as wide as each other. */
+.walk-help .chip-text, .walk-set .chip-text { display: none; }
+@media (pointer: fine) and (min-width: 1041px) {
+  .chip.walk-view, .chip.icon.walk-help, .chip.icon.walk-set { width: 156px; justify-content: flex-start; padding: 0 16px; }
+  .walk-help .chip-text, .walk-set .chip-text { display: block; }
+}
+/* A phone held upright: one grid. The place and the room, the time and Leave, then three buttons with their words under
+   them; the hint takes the last two of those while it shows. The stick has the bottom to itself, and you stand beside it. */
+@media (max-width: 479px) {
+  .stage { --third: calc((100% - 2 * var(--gutter-p) - 16px) / 3); --row-3: var(--below-bar); }
+  .topbar:has(> .walk-room) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .topbar:has(> .walk-room) > .spacer { display: none; }
+  .topbar:has(> .walk-room) > .chip, .topbar:has(> .walk-room) .tod-pill { width: 100%; max-width: none; justify-content: flex-start; }
+  .topbar:has(> .walk-room) .tod { margin-left: 0; min-width: 0; }
+  .topbar:has(> .walk-room) .tod-chev { margin-left: auto; }
+  .chip.walk-view, .chip.icon.walk-help, .chip.icon.walk-set {
+    top: var(--row-3); bottom: auto; right: auto; width: var(--third); height: 60px; padding: 0 4px;
+    display: flex; flex-direction: column; justify-content: center; gap: 4px; font-size: var(--fs-xs);
+  }
+  .chip.walk-view { left: var(--gutter-p); }
+  .chip.walk-help { left: calc(var(--gutter-p) + var(--third) + 8px); }
+  .chip.walk-set { left: calc(var(--gutter-p) + 2 * (var(--third) + 8px)); }
+  .walk-help .chip-text, .walk-set .chip-text { display: block; }
+  .walk-hint { top: var(--row-3); left: calc(var(--gutter-p) + var(--third) + 8px); right: var(--gutter-p); transform: none; width: auto; max-width: none; padding: 8px 12px; }
+  .walk-map { top: calc(var(--row-3) + 68px); }
+  .chip.walk-hand { bottom: calc(var(--above-scenes) + 8px); }
+}

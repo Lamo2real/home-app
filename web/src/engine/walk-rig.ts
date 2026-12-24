@@ -11,7 +11,7 @@ import * as THREE from 'three';
 import type { HomeLayout } from '../../../shared/contract';
 import { canTouch, handAt, REACH } from '../lib/gait';
 import {
-  aimAt, aside, cameraAt, cameraWorld, headLook, inBetween, inSun, moveFigure, moveRig, ownEyes, setsOff, standAt, standsStill, strideLength, THIRD, turnBetween, turnedTo,
+  aimPast, aside, cameraAt, cameraWorld, headLook, inBetween, inSun, moveFigure, moveRig, ownEyes, setsOff, standAt, standsStill, strideLength, THIRD, turnBetween, turnedTo,
   type Anim, type CameraWorld, type Figure, type Rig, type Vec3, type WalkCamera,
 } from '../lib/third-person';
 import { distance, type Point } from '../lib/layout-edit';
@@ -24,7 +24,7 @@ export type WalkStep = { world: WalkWorld; input: WalkInput; yaw: number; pitch:
 /** Tests: whose eyes, where you stand and what you do, the camera and its place beside, behind and over you, how much of the figure is drawn (0..1), and whether it is the person from his file. */
 export type WalkFigure = {
   camera: WalkCamera; pos: Point; heading: number; speed: number; anim: Anim;
-  eye: Vec3; side: number; arm: number; up: number; shown: number; still: boolean; person: boolean;
+  eye: Vec3; side: number; arm: number; up: number; /** How much of a doorway's own picture it has, 0..1. */ door: number; shown: number; still: boolean; person: boolean;
 };
 
 /** The person's file, with his pictures in full and at half the size. Hosted files are kept for a year: a new one gets a new name (scripts/person.mjs). */
@@ -219,7 +219,7 @@ export class WalkRig {
     const move = () => { this.rig = moveRig(this.home, world, this.rig, this.fig.pos, yaw, pitch, { camera: this.eyes, aspect, dt, instant: this.cut, calm, vel: calm ? undefined : this.fig.vel }); };
     move();
     if (this.hold) {
-      const a = aimAt(this.rig.eye, this.rig.side, this.hold, this.rig.up);
+      const a = aimPast(this.rig, this.hold);
       yaw += turnBetween(yaw, a.yaw);
       pitch = clampPitch(a.pitch);
       if (this.cut) move(); // its place for the way you look now
@@ -233,11 +233,13 @@ export class WalkRig {
   view(yaw: number, pitch: number): { pos: THREE.Vector3; q: THREE.Quaternion; fov: number } {
     return {
       pos: new THREE.Vector3(...cameraAt(this.rig, yaw, pitch)),
-      q: new THREE.Quaternion().setFromEuler(this.euler.set(pitch, yaw, 0)),
+      q: new THREE.Quaternion().setFromEuler(this.euler.set(pitch - this.rig.dip, yaw + this.rig.toe, 0)),
       fov: this.rig.lens,
     };
   }
 
+  /** How far the camera is turned in past you and tipped down in a doorway, radians (THIRD.doorway). */
+  get turnedIn(): { toe: number; dip: number } { return this.rig; }
   /** How far the camera is behind you, m. */
   get arm(): number { return this.rig.arm; }
   /** The figure stands in the sun and is seen: it has a shadow. */
@@ -288,8 +290,8 @@ export class WalkRig {
 
   get figure(): WalkFigure | null {
     if (!this.on) return null;
-    const { pos, heading, speed, anim } = this.fig, { side, arm, up, still } = this.rig;
-    return { camera: this.eyes, pos: [...pos], heading, speed, anim, eye: cameraAt(this.rig, ...this.look), side, arm, up, shown: this.shown, still, person: !!this.avatar?.person };
+    const { pos, heading, speed, anim } = this.fig, { side, arm, up, door, still } = this.rig;
+    return { camera: this.eyes, pos: [...pos], heading, speed, anim, eye: cameraAt(this.rig, ...this.look), side, arm, up, door, shown: this.shown, still, person: !!this.avatar?.person };
   }
 
   dispose() {

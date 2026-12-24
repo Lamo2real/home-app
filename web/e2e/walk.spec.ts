@@ -143,6 +143,28 @@ test('double-tap a room to stand in it; the top bar names it, the lamp buttons s
   await page.screenshot({ path: `${SHOTS}/walk-${info.project.name}.png` });
 });
 
+test('a phone held upright: the buttons are one grid, each with its word, and the stick is not over you', async ({ page }, info) => {
+  test.skip(!isPhone(info), 'the phone’s own layout');
+  await page.evaluate(() => window.__lumen!.house!.walk('living'));
+  await settled(page);
+  await expect(page.locator('.walk-hint')).toHaveCount(0, { timeout: 30_000 });
+  const box = async (s: string) => (await page.locator(s).boundingBox())!;
+  const rows = [['.topbar > .status', '.walk-room'], ['.topbar .tod-pill', '.walk-leave'], ['.walk-view', '.walk-help', '.walk-set']];
+  let under = 0;
+  for (const row of rows) {
+    const b = await Promise.all(row.map(box)), last = b[b.length - 1]!;
+    for (const x of b) { expect(x.y).toBeCloseTo(b[0]!.y, 0); expect(x.width).toBeCloseTo(b[0]!.width, 0); expect(x.height).toBeGreaterThanOrEqual(48); }
+    expect(b[0]!.x).toBeCloseTo(12, 0);
+    expect(last.x + last.width).toBeCloseTo(page.viewportSize()!.width - 12, 0);
+    expect(b[0]!.y).toBeGreaterThan(under);
+    under = b[0]!.y + b[0]!.height;
+  }
+  await expect(page.locator('.walk-help')).toHaveText('How to walk');
+  await expect(page.locator('.walk-set')).toHaveText('Settings');
+  // The camera looks past your left shoulder: you are right of the middle.
+  expect((await figure(page)).side).toBeLessThan(0);
+});
+
 test('W A S D walks, arrows turn, walls stop you, and you can walk into the next room', async ({ page }, info) => {
   test.skip(isPhone(info), 'keys are the computer’s');
   await page.evaluate(() => window.__lumen!.house!.walk('living'));
@@ -277,7 +299,7 @@ test('the camera behind you stays in the home: in a small room, in a doorway, at
   }
 });
 
-test('walls open for the camera behind you: with your back to one, in the bathroom and in a doorway you see yourself from two metres', async ({ page }, info) => {
+test('walls open for the camera behind you: with your back to one, in the bathroom, you see yourself from two metres; in a doorway from close over your shoulder', async ({ page }, info) => {
   test.slow(!!process.env.CI);
   const ready = () => page.evaluate(() => window.__lumen!.house!.walkFigure?.shown === 1);
   await page.evaluate(() => window.__lumen!.house!.walk('bath'));
@@ -289,7 +311,9 @@ test('walls open for the camera behind you: with your back to one, in the bathro
     await page.evaluate(([p, y]) => window.__lumen!.house!.placeForTests([...p], (y * Math.PI) / 180, -0.14), [pos, yaw] as const);
     await settled(page);
     const f = await figure(page);
-    expect(f.arm, name).toBeGreaterThanOrEqual(1.8);
+    // Looking through a doorway it comes close on purpose (docs/WALK.md "In a doorway").
+    expect(f.arm, name).toBeGreaterThanOrEqual(name === 'doorway' ? 1 : 1.8);
+    if (name === 'doorway') expect(f.door).toBe(1);
     expect(f.shown, name).toBe(1);
     expect(f.open.walls.length, name).toBeGreaterThanOrEqual(walls);
     // At most a metre outside the outer walls (x -5.2..5.2, z -3.8..3.8), over the floor and under the ceiling.
@@ -314,7 +338,8 @@ test('walls open for the camera behind you: with your back to one, in the bathro
       const s = h.walkSpot!;
       if (s.pos[0] !== p[0] || s.pos[1] !== p[1]) continue; // furniture stands there: you were moved out of it
       all++;
-      if (h.walkFigure!.arm >= 1.8) good++;
+      const { arm, door } = h.walkFigure!;
+      if (arm >= 1.8 - door * 0.8) good++;
     }
     return { good, all };
   });

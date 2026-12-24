@@ -31,8 +31,9 @@ export const THIRD = {
   pitch: -0.14,
   /** How far behind you the camera is when nothing is in the way, m. */
   arm: 2.2,
-  /** How far beside you it looks past, m: less on a tall, narrow screen. */
+  /** How far beside you it looks past, m: less on a tall, narrow screen; and where walls open, so that you stand about a third of the way in from the side of the picture. */
   shoulder: [0.25, 0.4],
+  third: [0.25, 0.58],
   /** Nothing solid comes nearer to the camera than this, m. The picture starts `near` in front of it while you walk, so its corners stay out of the wall. */
   margin: 0.12,
   near: 0.05,
@@ -59,6 +60,11 @@ export const THIRD = {
   up: 0.08,
   door: { up: 0.2, near: 0.5, far: 1.7 },
   rise: 5,
+  /**
+   * In a doorway, looking through it: this near behind you, m, this far beside you (on a tall and on a wide screen), turned in
+   * past you towards the room you go into, and tipped down, radians. So the picture is that room, not the wall round its door.
+   */
+  doorway: { arm: 1.05, shoulder: [0.26, 0.5], toe: [0.1, 0.25], dip: 0.07, rate: 5 },
   /** Walking across the picture it leads you by this long, s: you see more of where you go. */
   lead: 0.1,
 } as const;
@@ -67,6 +73,10 @@ export const THIRD = {
 const STAY = 0.5;
 /** The same where walls open: there is room behind you nearly everywhere, so it keeps its shoulder longer. */
 const STAY_OPEN = 1.2;
+/** And where walls open, going over to your other shoulder costs this much more, on a tall screen and on a wide one: on a phone you would jump from one side of the picture to the other. */
+const SWAPS = [3.2, 0.6] as const;
+/** On a phone held upright the left shoulder is worth this much more, m. */
+const LEFT = 0.8;
 /** A picture full of a wall right by the camera is as bad as this much less room behind you, m. */
 const CROWDED = 5;
 /** For a clearer picture it also comes in this far, m, in steps; each metre must be worth this much of what is in the front of it, and so much to change what it has. */
@@ -249,6 +259,8 @@ export type CameraWorld = {
   /** Where walls open (lib/walk-walls.ts): how much of the picture walls that stay would fill, close by, from this place (0 none, 1 all of it); and how near you are to a door, 0 to 1. */
   crowd?: (cam: Vec3, me: Point, yaw: number, pitch: number, arm: number, aspect: number) => number;
   door?: (me: Point) => number;
+  /** How much you stand in a doorway and look through it, 0 to 1. */
+  through?: (me: Point, yaw: number) => number;
 };
 
 /** A floor lamp's pole, as engine/build.ts draws it: its shade starts this high, and it is this thick, m. */
@@ -425,6 +437,11 @@ export type Rig = {
   /** How far over your eyes, m, and its speed. */
   up: number;
   upV: number;
+  /** How much of the doorway's own picture it has (THIRD.doorway), 0 to 1, and how fast that changes; and how far it is turned in past you (to the left) and tipped down for it, radians. */
+  door: number;
+  doorV: number;
+  toe: number;
+  dip: number;
   /** Its lens, degrees up and down, and how fast that changes. */
   lens: number;
   lensV: number;
@@ -440,10 +457,15 @@ export type Rig = {
 
 /** Your own eyes: the camera sits in the figure's head. */
 export const ownEyes = (at: Point, yaw = 0): Rig =>
-  ({ me: at, eye: at, eyeV: [0, 0], side: 0, sideV: 0, arm: 0, armV: 0, up: 0, upV: 0, lens: WALK.fov, lensV: 0, yaw, rest: 0, seen: false, still: false });
+  ({ me: at, eye: at, eyeV: [0, 0], side: 0, sideV: 0, arm: 0, armV: 0, up: 0, upV: 0, door: 0, doorV: 0, toe: 0, dip: 0, lens: WALK.fov, lensV: 0, yaw, rest: 0, seen: false, still: false });
 
 /** How far the camera looks past you on a screen of this shape (width over height), m. */
 export const shoulderFor = (aspect: number) => clamp(0.18 + 0.16 * (finite(aspect) ? aspect : 1), THIRD.shoulder[0], THIRD.shoulder[1]);
+/** The same where walls open for it. */
+const thirdFor = (aspect: number) => clamp(0.07 + 0.39 * (finite(aspect) ? aspect : 1), THIRD.third[0], THIRD.third[1]);
+/** 0 on a tall phone, 1 on a wide screen. */
+const wideness = (aspect: number) => clamp(((finite(aspect) ? aspect : 1) - 0.5) / 0.7, 0, 1);
+const between = ([a, b]: readonly [number, number], k: number) => a + (b - a) * k;
 
 /** The lens for a screen of this shape with this much room behind you, degrees up and down. */
 export function lensFor(aspect: number, arm: number): number {
@@ -459,14 +481,16 @@ export function lensFor(aspect: number, arm: number): number {
  */
 function wanted(w: CameraWorld, way: readonly [Point, number][], yaw: number, pitch: number, aspect: number, now: number, had: number, most: number, reach: (side: number, yaw: number) => number) {
   const eye = way[0]![0], back = backwards(yaw, pitch);
+  const swaps = between(SWAPS, wideness(aspect)), tall = aspect < 0.7;
   let side = 0, good = -Infinity;
-  for (const s of [1, -1] as const) {
+  // On a phone held upright it is the left one: you stand on the right, and your thumb's stick has the left.
+  for (const s of tall ? [-1, 1] as const : [1, -1] as const) {
     const room = clamp(Math.min(...way.map(([p, look]) => roomBeside(w, p, look, s, most + SLACK))) - SLACK, 0, most);
     for (const share of SIDES) {
       const at = s * room * share;
       const arm = Math.min(reach(at, yaw), reach(at, yaw - SWAY), reach(at, yaw + SWAY));
       const o = beside(eye, yaw, at, w.up), cam = o.map((v, i) => v + back[i]! * arm) as Vec3;
-      const score = arm + Math.abs(at) / most - Math.abs(at - now) * (w.crowd ? STAY_OPEN : STAY) - (w.crowd?.(cam, eye, yaw, pitch, arm, aspect) ?? 0) * CROWDED;
+      const score = arm + Math.abs(at) / most - Math.abs(at - now) * (w.crowd ? STAY_OPEN : STAY) - (w.crowd && at * now < 0 ? swaps : 0) + (w.crowd && tall && s < 0 ? LEFT : 0) - (w.crowd?.(cam, eye, yaw, pitch, arm, aspect) ?? 0) * CROWDED;
       if (score > good + 1e-6) { side = at; good = score; }
     }
   }
@@ -523,9 +547,12 @@ export function moveRig(
   }
   // Late, but never through the corner you just walked round.
   const eye = late[0] || late[1] ? pushOut(ground, [me[0] + late[0], me[1] + late[1]], THIRD.margin + 0.005) : me;
+  // In a doorway it has a picture of its own: close over your shoulder, into the next room.
+  const inDoor = third && home.crowd ? smooth(home.through?.(me, yaw) ?? 0) : 0, { doorway } = THIRD, wide = wideness(o.aspect);
+  const [framed, framedV] = o.instant || (o.calm && !dt) ? [inDoor, 0] : ease(r.door, r.doorV, inDoor, doorway.rate, dt);
   // Higher where walls open, and more so by a door; never up into the ceiling.
   const door = third ? smooth(home.door?.(me) ?? 0) : 0;
-  const high = third && home.crowd ? clamp(home.top - THIRD.margin - WALK.eye + Math.sin(Math.min(pitch, 0)) * THIRD.arm, 0, THIRD.up + THIRD.door.up * door) : 0;
+  const high = third && home.crowd ? clamp(home.top - THIRD.margin - WALK.eye + Math.sin(Math.min(pitch, 0)) * THIRD.arm, 0, THIRD.up + THIRD.door.up * door * (1 - framed * 0.4)) : 0;
   const [up, upV] = o.instant || (o.calm && !dt) ? [high, 0] : ease(r.up, r.upV, high, THIRD.rise, dt);
   const w = { ...nearby(home, eye), up };
   const turn = o.instant || !dt ? 0 : turnBetween(r.yaw, yaw) / dt;
@@ -543,7 +570,8 @@ export function moveRig(
   };
   const way: [Point, number][] = [[eye, yaw], [eye, yaw - SWAY], [eye, yaw + SWAY]];
   if (moves) for (const t of SOON) way.push([[eye[0] + eyeV[0] * t, eye[1] + eyeV[1] * t], yaw + clamp(turn * t, -AHEAD_TURN, AHEAD_TURN)]);
-  const to = third ? wanted(w, way, yaw, pitch, o.aspect, r.side, o.instant ? THIRD.arm : r.arm, shoulderFor(o.aspect), reach) : { side: 0, arm: 0 };
+  const to = third ? wanted(w, way, yaw, pitch, o.aspect, r.side, o.instant ? THIRD.arm : r.arm, home.crowd ? between([thirdFor(o.aspect), between(doorway.shoulder, wide)], framed) : shoulderFor(o.aspect), reach) : { side: 0, arm: 0 };
+  to.arm = Math.min(to.arm, between([THIRD.arm, doorway.arm], framed));
   const zoom = lensFor(o.aspect, to.arm), rest = moves || !o.calm ? 0 : Math.min(r.rest + dt, 1);
   const poor = Math.abs(to.side - r.side) > CALM.side || r.arm < to.arm * CALM.arm || Math.abs(zoom - r.lens) > CALM.lens;
   const stops = !o.instant && rest > CALM.rest, cut = o.instant || (stops && poor), stays = stops && !poor;
@@ -583,10 +611,12 @@ export function moveRig(
   const most = armAt(w, eye, side, yaw, pitch);
   if (arm > most) { arm = most; armV = Math.min(armV, 0); }
   const [lens, lensV] = go(r.lens, r.lensV, zoom, THIRD.zoom, 0.05);
+  // Turned in only as far as it is out beside you: never past you to the other side.
+  const toe = between(doorway.toe, wide) * framed * clamp(side / between(doorway.shoulder, wide), -1, 1);
   return {
-    me, eye, eyeV, side, sideV, arm, armV, up, upV, lens, lensV, yaw, rest,
+    me, eye, eyeV, side, sideV, arm, armV, up, upV, door: framed, doorV: framedV, toe, dip: doorway.dip * framed, lens, lensV, yaw, rest,
     seen: arm > (r.seen ? THIRD.hide : THIRD.show),
-    still: !moves && eye[0] === me[0] && eye[1] === me[1] && up === high && (stays || (side === to.side && arm === to.arm && lens === zoom)),
+    still: !moves && eye[0] === me[0] && eye[1] === me[1] && up === high && framed === inDoor && (stays || (side === to.side && arm === to.arm && lens === zoom)),
   };
 }
 
@@ -694,6 +724,17 @@ export function aimAt(eye: Point, side: number, p: Vec3, up = 0): { yaw: number;
   const far = Math.max(distance([p[0], p[2]], eye), Math.abs(side) + 0.05);
   const yaw = Math.atan2(eye[0] - p[0], eye[1] - p[2]) + Math.asin(side / far);
   return { yaw, pitch: Math.atan2(p[1] - WALK.eye - up, Math.sqrt(far * far - side * side)) };
+}
+
+/** The same for a camera that is turned in and tipped down in a doorway: the way to look so that what it sees in the middle is `p`. */
+export function aimPast(r: Rig, p: Vec3): { yaw: number; pitch: number } {
+  let { yaw, pitch } = aimAt(r.eye, r.side, p, r.up);
+  for (let i = 0; i < 5 && (r.toe || r.dip); i++) {
+    const c = cameraAt(r, yaw, pitch), x = c[0] - p[0], z = c[2] - p[2];
+    yaw += turnBetween(yaw + r.toe, Math.atan2(x, z));
+    pitch += Math.atan2(p[1] - c[1], Math.hypot(x, z)) - (pitch - r.dip);
+  }
+  return { yaw, pitch };
 }
 
 /** Where the sun is asked for: from your feet to your hair, and out to both arms, m. */

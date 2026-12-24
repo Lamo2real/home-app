@@ -141,11 +141,11 @@ export function WalkHud({ house, aim, coarse, stick, sheet, room = 'your home' }
         <>
           {freed && <p className="walk-hint glass walk-free" role="status">Click the view to look around.</p>}
           <button className="chip glass icon walk-help" onClick={() => setHint(true)} aria-label="How to walk around" title="How to walk around">
-            <HelpCircle size={18} strokeWidth={1.8} />
+            <HelpCircle size={18} strokeWidth={1.8} aria-hidden="true" /><span className="chip-text">How to walk</span>
           </button>
           {stick && (
             <button className="chip glass icon walk-set" onClick={() => setSettings((v) => !v)} aria-expanded={settings} aria-label="Walk settings" title="Walk settings">
-              <SlidersHorizontal size={18} strokeWidth={1.8} />
+              <SlidersHorizontal size={18} strokeWidth={1.8} aria-hidden="true" /><span className="chip-text">Settings</span>
             </button>
           )}
         </>

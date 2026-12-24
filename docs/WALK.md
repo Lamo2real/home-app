@@ -25,7 +25,7 @@ while arranging (Move), and not on a home with no walls.
 | Walk | W A S D, or the up and down arrows | The round stick bottom-left |
 | Turn without the mouse | The left and right arrows, or Q and E (E switches a lamp instead while one has a line round it) | Drag |
 | Walk faster | Hold Shift | Push the stick all the way |
-| Your own eyes, or yourself from behind | V, or the button at the top right | The button at the bottom right |
+| Your own eyes, or yourself from behind | V, or the button at the top right | **My eyes**, in the third row of buttons at the top |
 | Turn a lamp on or off | Walk up to it, or put it under the dot in the middle, and press E or Enter; or click it ("Lamps") | Tap the lamp, or walk up to it and press the round lamp button by your thumb |
 | Fix a wall | Put it under the dot and click | Tap it |
 | Free the mouse | Esc (a click on the view locks it again) | |
@@ -100,7 +100,9 @@ pushed nearly straight at one you stand and face it, instead of creeping along i
 open for it ("Walls open for the camera"), and only the last two points and the lens are then left of what is in its way.
 
 - With nothing in the way it is 2.2 m behind your eyes and looks past your right shoulder (0.25 m beside you on a phone
-  held upright, up to 0.4 m on a wide screen), so the dot in the middle is never on your own head. With a wall on that
+  held upright, up to 0.4 m on a wide screen; 0.58 m where walls open, so you stand a third of the way in and the room is
+  beside you), so the dot in the middle is never on your own head. On a phone held upright it is your left shoulder: you
+  stand on the right, clear of the stick, and there it changes over only when it has to. With a wall on that
   side it looks past the left one. Walking up to a door it moves in behind you before the frame is beside you.
 - You start looking 8° down. The lens is 52° up and down on a wide screen and 70° on a tall one, and opens to 70° as the
   camera comes near, so a tight corner still shows the room.
@@ -140,6 +142,11 @@ wall). The numbers are `OPEN` in `web/src/lib/walk-walls.ts`.
 - **The clear shoulder.** Of the places beside you the camera leaves those from where a wall that stays would fill the front
   of the picture: the hall's wall next to the open bathroom, or a side wall seen end on. It moves over to your other shoulder,
   or comes in softly to 1.85 m until that wall is out of the picture. It keeps its shoulder as you turn.
+- **In a doorway** it has a picture of its own (`THIRD.doorway`, `through` in `openWorld`): from 1.3 m before a door you look
+  through, until 0.45 m behind it, it comes close over your shoulder (1.05 m behind you), turned in past you and tipped
+  4° down. You see the room you go into, not the wall round its door. It goes there and back softly as you walk.
+- **A door that stands open** against its wall goes, whole, when it would fill more than a fifth of the picture, and is back
+  when it would fill less than 14 % (`LEAF` in `web/src/engine/walk-open.ts`).
 - **A little higher.** It looks from 0.08 m over your eyes, and from up to 0.28 m over them within half a metre of a door, so
   you see the way through over your own head; never up into the ceiling. Walking across the picture it leads you by a tenth
   of a second. With walls that stop it, it does neither.
@@ -180,6 +187,9 @@ is at rest, or as you walk in, never before the first view, and is not kept by t
 - He comes and goes in 0.14 s, grain by grain (not see-through: half gone, you never see into his head), and is gone
   before the camera is 0.2 m from his head. His hair is cut out of a picture and stays a cut-out:
   grain by grain it would look grainy for good. When you change eyes he walks on until he is gone.
+- **At ease** he stands on his right leg, the left one a little out, one arm bent more than the other. His neck, the slope of
+  his shoulders and his collar are put right as the file comes in (`NECK` in `web/src/engine/person.ts`), and the skin
+  under his hair is darker, thinning out down the neck.
 - He is not part of what can be tapped or picked, and he is not in Home, the tour or the Plan.
 - **Without his file** (offline the first time, or it takes more than a second and a half) the figure built from code
   walks: the same height and the same steps, 18 bones, about 31,000 triangles, no download. If the person comes later,
@@ -252,7 +262,7 @@ While one is there the words say A instead of E, and Walk settings lists its but
 
 ## Walk settings
 
-The button under the **?**: Small map, Walls open for you, Footsteps. Each is one switch, kept on this device and never
+The button beside or under the **?**: Small map, Walls open for you, Footsteps. Each is one switch, kept on this device and never
 in the account. There are no goals, no points and no badges: walking is for looking at your lamps.
 
 ## Cheap
