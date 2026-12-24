@@ -55,7 +55,7 @@ export const THIRD = {
   /** The lens, degrees up and down, on a wide screen and on a tall one: narrower than your own eyes' (WALK.fov), so you are not small in a far-off room. */
   lens: [56, 60],
   /**
-   * It is tipped down past the way you look by this much, radians: you stand in the picture from
+   * It is tipped down past the way you look by this much, radians, on a tall and on a wide screen: you stand in the picture from
    * head to foot, clear of the scenes, and the room fills it, not the ceiling. Looking up or far down takes it back (`tip`).
    */
   dip: [0.22, 0.2],
@@ -82,7 +82,8 @@ export const THIRD = {
    * In a small room (a bathroom) the picture is another. The camera draws back through the open wall, `back` on a tall and on a
    * wide screen, m, and its lens is a little narrower (degrees more, on a wide and on a tall screen): tiles and a mirror at the side
    * keep their shape, and you, the bath and the mirror are in one picture. `toe`: turned in past you, radians, or a little away
-   * from you (less than 0). The rate is slow: it changes as you walk in.
+   * from you (less than 0). `up`: this much higher, m: lower on a wide screen, and hardly tipped down there (`dip`), so the room's window
+   * stands clear below the buttons at the top. The rate is slow: it changes as you walk in.
    */
   snug: { lens: [-9, -2], back: [4, 4], dip: [0.225, 0.06], up: [0, -0.3], shoulder: [0.4, 0.62], toe: [-0.015, 0.055], rate: 4 },
   /** Walking across the picture it leads you by this long, s: you see more of where you go. */
