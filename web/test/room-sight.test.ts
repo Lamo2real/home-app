@@ -54,6 +54,20 @@ describe('room names stand on their own rooms', () => {
     expect(inside / all).toBeGreaterThan(0.5);
   });
 
+  it('stands off the furniture where the room has a free spot', () => {
+    const sight = sightOf(cameraAt(1224, 982, 0.7, 0.7, 17), 1224, 982), map = seeRooms(layout, sight, 1224, 982)!, list = names(0.8);
+    const covered = (m: typeof map) => {
+      let n = 0;
+      for (const [id, p] of standNames(list, m, homeOutline(layout, sight), [], [], { l: 0, t: 0, r: 1224, b: 982 })) {
+        const k = list.find((q) => q.id === id)!;
+        if (!p.tip) for (let j = 0; j < map.rows; j++) for (let i = 0; i < map.cols; i++) if (map.busy![j * map.cols + i] && Math.abs(map.l + (i + 0.5) * map.cell - p.x) < k.w / 2 && Math.abs(map.t + (j + 0.5) * map.cell - p.y) < k.h / 2) n++;
+      }
+      return n;
+    };
+    const { busy: _, ...plain } = map;
+    expect(covered(map)).toBeLessThan(0.6 * covered(plain));
+  });
+
   it('keeps a name where it stood while the home turns a little', () => {
     const list = names(1), at = (a: number, last: Map<string, { dx: number; dy: number }> | null) => {
       const sight = sightOf(cameraAt(1224, 982, a, 0.7, 17), 1224, 982), map = seeRooms(layout, sight, 1224, 982)!;

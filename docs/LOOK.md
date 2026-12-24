@@ -117,7 +117,7 @@ Tour, Move, Whole home, Whole building; below, the shelf of scenes.
 `lib/room-sight.ts`. A room's floor is partly behind its walls, so the middle of the floor is often drawn over another
 room. So the name asks what the eye sees: from the camera through a spot of the picture, past the wall tops, down to the
 first wall or floor. A name stands where every spot under it is its own room, as near the middle of the floor you can see
-as it can, and never on a lamp, another name, a key, the shelf or a panel. Where it does not fit, it stands just outside
+as it can and off the furniture, and never on a lamp, another name, a key, the shelf or a panel. Where it does not fit, it stands just outside
 the home, with a short thin line to the near side of its room, which passes no lamp, no name and no other line. While the home turns, a name keeps its place as long as it can, so names do not
 jump.
 
@@ -128,11 +128,14 @@ that is on has a thin ring in its own light's colour, hollow. One that is off is
 pointer or the keyboard is on it, and once it is pressed: then the ring is blue, and by day its light is drawn stronger
 (`house.ui.lamp`), so what the panel does can be seen in the room. Only the picture: the real lamp does what the panel says.
 On a phone, seen from far away (less than 44 px a metre), a room's name stands for its lamps, with a small light on it
-when some are on; come closer or go to the room, and each lamp has its button.
- When a wall hides the lamp (`hiddenBy` in `lib/room-sight.ts`: doors, windows and
+when some are on; come closer or go to the room, and each lamp has its button. From far away each lamp you can see has only a
+small mark (`data-mark`), so a white disc on the ceiling says that it is a lamp. The first time on Home one line says what to
+tap; it is gone for good once a lamp was opened or the line was put away.
+When a wall hides the lamp (`hiddenBy` in `lib/room-sight.ts`: doors, windows and
 the low walls on your side are looked through), its button comes out just over that wall, on a short stem down to the lamp.
 Buttons nudged 48 px apart get the same stem when they end up more than 14 px from their lamp. While you move things (Move)
-every button stands on its lamp. Lines, stems and end dots are light with a thin dark edge, by day and after dark.
+every button stands on its lamp. The lamp whose panel is open is never behind a wall: the walls in front of it go down
+(`lowerWalls` in `engine/index.ts`), and its ring stays round it. Lines, stems and end dots are light with a thin dark edge, by day and after dark.
 
 ### The home makes room
 
@@ -146,6 +149,7 @@ move things (Move) it stands still, so nothing slips away from under your finger
 
 `ui/Inspector.tsx`. The lamp's glass in its own light, its switch, brightness, warmth and glass beads for colour. The
 words under the name say what the lamp says it is doing: "Waiting for the lamp" until it has answered.
+Warmth is a word ("Warm white"), from "Like a candle" to "Like daylight"; the exact kelvin stands small between the two.
 
 ### A room on Home
 
@@ -231,6 +235,9 @@ the desk, the worktop, the bath, the bench in the hallway) stands whole in it, a
   home without a building, there is a made-up yard (`yard` in `prints.ts`).
 - After dark the eye gets used to warm lamps, the more the warmer they are (`seenLamp` in `lib/photo-sky.ts`): a night light
   is a soft amber, never an orange fog. Coloured lamps keep their colour.
+- A scene that sets its lamps low has a low picture (`dimness`): darker and warmer, as Movie really is. Night light is only one
+  small lamp, so its picture is of that lamp (`OF_LAMPS` in `lib/photo-plan.ts`), not of the furniture. By day a lit shade is
+  drawn stronger, or it would vanish before a white door.
 - Every drawing is a hair off to one side, by chance: in step with the lights, edges stay jagged. Floors mirror less than
   in the 3D view, or a few hundred single directions of sky would bleach them.
 - 1080 by 720 on a computer, 660 by 440 on a phone.
