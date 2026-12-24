@@ -107,6 +107,24 @@ describe('names beside the home and lamps with no button', () => {
       for (const q of lamps) for (let k = 0; k <= 20; k++) expect(Math.hypot(a.x + ((a.tip!.x - a.x) * k) / 20 - q.x, a.y + ((a.tip!.y - a.y) * k) / 20 - q.y)).toBeGreaterThanOrEqual(q.r - 0.01);
     });
   });
+  it('names nearly every room on the smallest phone, from every side, and none lies on another', () => {
+    const missed: string[] = [];
+    let all = 0;
+    for (let turn = 0; turn < 24; turn++) {
+      const s = sightOf(cameraAt(320, 568, (turn / 24) * Math.PI * 2, 0.6, 54), 320, 568), seen = seeRooms(layout, s, 320, 568)!, list = names(0.85);
+      // The keys at the top and the shelf below; the home stands between them, as the app frames it.
+      const bars = [{ l: 0, t: 0, r: 320, b: 185 }, { l: 0, t: 395, r: 320, b: 568 }];
+      const placed = standNames(list, seen, homeOutline(layout, s), [], bars, box);
+      const left = list.filter((n) => !placed.has(n.id)).map((n) => `${turn}: ${n.id}`);
+      expect(left.length, left.join()).toBeLessThanOrEqual(1);
+      missed.push(...left);
+      all += list.length;
+      const out = [...placed].map(([id, p]) => ({ ...p, ...list.find((n) => n.id === id)! }));
+      for (const a of out) for (const b of out) if (a !== b) expect(Math.abs(a.x - b.x) >= (a.w + b.w) / 2 || Math.abs(a.y - b.y) >= (a.h + b.h) / 2, `${turn}: ${a.id} on ${b.id}`).toBe(true);
+    }
+    // From a few sides there is truly no place left for one of them.
+    expect(missed.length / all, missed.join()).toBeLessThan(0.08);
+  });
   it('would rather cover a lamp that only shines than leave its room', () => {
     const big = sightOf(cameraAt(1224, 982, 0.7, 0.7, 17), 1224, 982), seen = seeRooms(layout, big, 1224, 982)!, at = seen.mid[seen.ids.indexOf('living')]!;
     const place = (soft: boolean) => standNames([{ id: 'living', w: 110, h: 32 }], seen, homeOutline(layout, big), [{ ...at, r: 400, soft }], [], { l: 0, t: 0, r: 1224, b: 982 }).get('living');
