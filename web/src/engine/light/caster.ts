@@ -29,7 +29,7 @@ export const leafKey = (m: THREE.Mesh, leaf: number) => `${m.uuid}:${leaf}`;
  * A curtain's shadow ends this far under its rod, m. A lamp standing close by shines up past it, and every fold would draw a grey scratch on the wall over the
  * rod; so it falls behind the cloth, where nobody sees it.
  */
-const UNDER_ROD = 0.3;
+const UNDER_ROD = 0.16;
 function lowerTop(g: THREE.BufferGeometry) {
   const p = (g.getAttribute('position') as THREE.BufferAttribute).array;
   let top = -Infinity;
