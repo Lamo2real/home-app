@@ -65,6 +65,10 @@ export type HouseWindow = {
   sill?: { material: string; out: number; height: number };
   /** What the sides of the hole are made of (default: the wall's own). */
   inside?: string;
+  /** Some of them, never all, have a box of flowers on the sill: what the box, the leaves and the flowers are made of. */
+  flowers?: { box: string; leaves: string; bloom: string };
+  /** A lamp on the wall over it: what its arm and shade are made of. */
+  lamp?: string;
 };
 
 /** Windows of one type: one at every x (its middle) on every z (its sill). */
@@ -132,7 +136,8 @@ export type HouseRoof = {
   parapet?: { height: number; thick: number; material: string; cap: string };
   dormers?: { edge: number; x: number[]; z: number; window: string; width: number; height: number; back: number; deep: number; material: string; roof: string; top?: 'flat' | 'gable' | 'round' }[];
 };
-export const HOUSE_THINGS = ['chimney', 'box', 'hatch', 'cowl', 'pipe', 'mast'] as const;
+/** `walkway`: a narrow bridge of metal grating on feet, for the chimney sweep. */
+export const HOUSE_THINGS = ['chimney', 'box', 'hatch', 'cowl', 'pipe', 'mast', 'walkway'] as const;
 export type HouseThing = {
   kind: (typeof HOUSE_THINGS)[number];
   at: HousePoint;
@@ -459,6 +464,8 @@ export function cleanHouse(raw: unknown): { spec: HouseSpec; error: null } | { s
         }),
         sill: maybe(w.sill, (s) => { const c = bag(s, `${at}.sill`); return { material: material(c.material, `${at}.sill.material`), out: num(c.out, `${at}.sill.out`, 0, 0.6), height: num(c.height, `${at}.sill.height`, 0.01, 0.5) }; }),
         inside: maybe(w.inside, (m) => material(m, `${at}.inside`)),
+        flowers: maybe(w.flowers, (f) => { const c = bag(f, `${at}.flowers`); return { box: material(c.box, `${at}.flowers.box`), leaves: material(c.leaves, `${at}.flowers.leaves`), bloom: material(c.bloom, `${at}.flowers.bloom`) }; }),
+        lamp: maybe(w.lamp, (m) => material(m, `${at}.lamp`)),
       });
       const rise = out.head === 'round' ? out.width / 2 : out.head === 'segment' ? out.rise ?? out.width / 8 : 0;
       if (rise > out.height - 0.05 || (out.head === 'segment' && rise > out.width / 2)) wrong(at, 'the arch is higher than the window');

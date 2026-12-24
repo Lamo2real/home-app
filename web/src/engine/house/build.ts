@@ -13,7 +13,7 @@ import { pointInRing } from '../../lib/building';
 import { hash32, insideBy, outsideBy } from '../../lib/facade';
 import { cutRound, hasLowRoof, lowBody } from './low-roof';
 import { insetRing } from './rings';
-import { cross, dot, Panes, Solid, sub, unit, Wall, type V3 } from './mesh';
+import { AJAR, cross, dot, OPEN, Panes, Solid, sub, unit, Wall, type PaneInfo, type V3 } from './mesh';
 
 export { insetRing };
 export const PIECES = ['below', 'home', 'above', 'roof'] as const;
@@ -235,8 +235,8 @@ class Builder {
     let run = 0;
     for (let i = 0; i < over.length - 1; i++) {
       const p = over[i]!, q = over[i + 1]!, l = Math.hypot(q[0] - p[0], q[1] - p[1]), n = w.way((p[1] - q[1]) / l, (q[0] - p[0]) / l, 0), m = round ? this.m(round.material) : inside;
-      const top = n[1] < -0.5 ? 0.62 : 0.85;
-      s.face([w.at(x + p[0], z + p[1], out), w.at(x + q[0], z + q[1], out), w.at(x + q[0], z + q[1], -deep), w.at(x + p[0], z + p[1], -deep)], [[0, run], [0, run + l], [deep + out, run + l], [deep + out, run]], m, [top * dim, top * dim, top * 0.55 * dim, top * 0.55 * dim], n);
+      const top = n[1] < -0.5 ? 0.5 : 0.8;
+      s.face([w.at(x + p[0], z + p[1], out), w.at(x + q[0], z + q[1], out), w.at(x + q[0], z + q[1], -deep), w.at(x + p[0], z + p[1], -deep)], [[0, run], [0, run + l], [deep + out, run + l], [deep + out, run]], m, [top * dim, top * dim, top * 0.42 * dim, top * 0.42 * dim], n);
       run += l;
     }
     // The wall round an arch: from its curve to the corners of the hole's box.
@@ -249,7 +249,10 @@ class Builder {
     }
     // What fills it.
     const my = this.spec.home, at = w.at(x + W / 2, z, 0), home = piece === 'home' && t.kind !== 'louvre' && this.body === my.body && (my.windows ? edge !== undefined && my.windows.some((h) => h.edge === edge && along > h.x[0] && along < h.x[1]) : !!this.mine?.(at[0], at[2]));
-    const seed = hash32(this.seed++, this.body, Math.round(x * 8), Math.round(z * 8));
+    const hash = hash32(this.seed++, this.body, Math.round(x * 8), Math.round(z * 8));
+    // Now and then somebody has a sash open. Its number says so to the shader (house/material.ts): OPEN and over, and AJAR for the sash itself.
+    const ajar = t.kind === 'window' && t.parts === 2 && t.transom && piece !== 'home' && !home && W > 0.9 && (hash >>> 18) % 7 === 0, seed = (hash & ~255) | (ajar ? OPEN + (hash % 12) : (hash & 255) % AJAR);
+    if (ajar) this.sash(w, x, z, deep, t, { type: this.types[name]!, seed: AJAR, rank: 1, home, before }, piece, 1.15 + 0.5 * (((hash >>> 12) & 31) / 31));
     this.panes[piece].pane(line.map((p) => w.at(x + p[0], z + p[1], -deep)), line, [W, H], w.way(0, 0, 1), { type: this.types[name]!, seed, rank: home ? 0 : 0.01 + 0.99 * (((seed >>> 8) & 1023) / 1023), home, before });
     // The band round it, standing out of the wall.
     if (round) {
@@ -282,7 +285,44 @@ class Builder {
     if (e) this.box(s, w, x - (round ? round.width * 0.6 : 0.05), x + W + (round ? round.width * 0.6 : 0.05), z - e.height, z, -deep, e.out + out, this.m(e.material), { top: 0.02 });
     else if (t.kind !== 'door' && t.kind !== 'gate' && t.kind !== 'garage') s.face([w.at(x, z, 0), w.at(x + W, z, 0), w.at(x + W, z, -deep), w.at(x, z, -deep)], [[x, 0], [x + W, 0], [x + W, deep], [x, deep]], inside, [0.9 * dim, 0.9 * dim, 0.6 * dim, 0.6 * dim], [0, 1, 0]);
     else if (deep > 0.02) this.rect(s, w, x, x + W, z - 0.02, z, -deep, inside, 0.5);
+    if (t.flowers && e && !home && piece !== 'home' && (hash >>> 22) % 4 === 0) this.flowers(s, w, x + 0.06, x + W - 0.06, z, e.out + out, t.flowers, hash);
+    if (t.lamp) {
+      // An arm out of the wall, a shade like a plate, and the glass under it.
+      const m = this.m(t.lamp), c = x + W / 2, y = z + H + 0.42;
+      this.box(s, w, c - 0.06, c + 0.06, y - 0.09, y + 0.09, 0, 0.03, m);
+      this.box(s, w, c - 0.013, c + 0.013, y, y + 0.026, 0.03, 0.24, m);
+      this.box(s, w, c - 0.13, c + 0.13, y - 0.05, y, 0.1, 0.36, m);
+      this.box(s, w, c - 0.05, c + 0.05, y - 0.15, y - 0.05, 0.18, 0.28, round ? this.m(round.material) : inside);
+    }
     s.before = false;
+  }
+
+  /** An open sash: the left one under the bar, swung out on its hinge, seen from both sides. */
+  private sash(w: Wall, x: number, z: number, deep: number, t: HouseWindow, info: PaneInfo, piece: 'below' | 'home' | 'above', turn: number) {
+    const f = t.frame ?? 0.065, x0 = f, x1 = t.width / 2 - f * 0.62, z0 = f, z1 = t.transom! - f * 0.55, c = Math.cos(turn), n = Math.sin(turn);
+    const at = (a: number, up: number, d: number): V3 => w.at(x + x0 + (a - x0) * c - n * d, z + up, -deep + (a - x0) * n + c * d), p: HousePoint[] = [[x0, z0], [x1, z0], [x1, z1], [x0, z1]], back = p.slice().reverse();
+    this.panes[piece].pane(p.map(([a, up]) => at(a, up, 0.012)), p, [t.width, t.height], w.way(-n, 0, c), info, false);
+    this.panes[piece].pane(back.map(([a, up]) => at(a, up, -0.012)), back, [t.width, t.height], w.way(n, 0, -c), info, false);
+  }
+
+  /** A box of flowers on a sill: leaves in small lumps, taller and lower, and flowers among them. */
+  private flowers(s: Solid, w: Wall, x0: number, x1: number, z: number, out: number, t: NonNullable<HouseWindow['flowers']>, hash: number) {
+    const d0 = out - 0.05, d1 = out + 0.13, box = this.m(t.box), leaves = this.m(t.leaves), bloom = this.m(t.bloom), n = Math.max(3, Math.round((x1 - x0) / 0.13));
+    this.box(s, w, x0, x1, z - 0.06, z + 0.11, d0, d1, box, { back: true });
+    const lump = (x: number, up: number, d: number, r: number, h: number, mat: number) => {
+      const ring = Array.from({ length: 5 }, (_, i) => { const a = (i / 5) * Math.PI * 2 + x * 9; return [Math.cos(a) * r, Math.sin(a) * r] as const; });
+      ring.forEach(([a, b], i) => {
+        const [p, q] = ring[(i + 1) % 5]!, m = [(a + p) / 2 / r, (b + q) / 2 / r] as const;
+        // Way out and up; drawn in the order that faces there.
+        s.face([w.at(x + p, up, d + q), w.at(x + a, up, d + b), w.at(x, up + h, d)], [[0, 0], [r, 0], [r / 2, h]], mat, [0.55, 0.55, 1]);
+        s.face([w.at(x + a, up, d + b), w.at(x + p, up, d + q), w.at(x + m[0] * r * 0.4, up - h * 0.7, d + m[1] * r * 0.4)], [[0, 0], [r, 0], [r / 2, h]], mat, [0.55, 0.55, 0.35]);
+      });
+    };
+    for (let i = 0; i < n; i++) {
+      const h = hash32(hash, i, 7), x = x0 + 0.05 + ((x1 - x0 - 0.1) * i) / (n - 1), r = 0.075 + 0.035 * ((h & 15) / 15), up = z + 0.13 + 0.05 * (((h >>> 4) & 15) / 15);
+      lump(x, up, (d0 + d1) / 2 + 0.05 * (((h >>> 8) & 15) / 15), r, r * 1.3, leaves);
+      if (h & 4096) lump(x + 0.03, up + 0.06, d1 - 0.03 + 0.03 * ((h >>> 13) & 1), 0.045, 0.06, bloom);
+    }
   }
 
   /** A strip between two lines at two heights (a bay's foot, its little roof). */
@@ -702,6 +742,19 @@ class Builder {
       wall(w / 2, d / 2, low, z + h, m, 0.85, 1);
       prism(ring(w / 2 + 0.08, d / 2 + 0.08), z + h, z + h + (t.kind === 'box' ? 0.12 : 0.05), cap, { under: true });
       if (Math.min(w, d) > 0.5) skirt(w / 2, d / 2, cap);
+    } else if (t.kind === 'walkway') {
+      // Two rails with bars across that you see the roof between, on feet of bent iron; under it the felt sees less of the sky.
+      const y = z + h, turnedWall = (x0: number, x1: number, v: number) => this.edgeWall(at(x0, v), at(x1, v));
+      const bar = (x0: number, x1: number, y0: number, y1: number, from: number, to: number, shade: number, ends = false) => this.box(s, turnedWall(x0, x1, y1), 0, x1 - x0, from, to, y0 - y1, 0, m, { back: true, shade, ends });
+      for (const v of [-d / 2, d / 2 - 0.03]) bar(-w / 2, w / 2, v, v + 0.03, y - 0.06, y, 1, true);
+      for (let k = 1, n = Math.round(w / 0.21); k < n; k++) { const x = -w / 2 + (w * k) / n, p = [at(x - 0.042, -d / 2 + 0.03), at(x + 0.042, -d / 2 + 0.03), at(x + 0.042, d / 2 - 0.03), at(x - 0.042, d / 2 - 0.03)].map((q): V3 => { const g = this.plan(q); return [g[0], y - 0.008 - this.heights.zero, g[1]]; }); s.face(p, [[0, 0], [0.04, 0], [0.04, d], [0, d]], m, 0.92, [0, 1, 0]); }
+      for (let k = 0, n = Math.max(1, Math.round(w / 3)); k <= n; k++) {
+        const x = -w / 2 + 0.12 + ((w - 0.24) * k) / n;
+        for (const v of [-d / 2, d / 2 - 0.04]) bar(x - 0.03, x + 0.03, v, v + 0.04, z - 0.02, y - 0.06, 0.8);
+        bar(x - 0.02, x + 0.02, -d / 2, d / 2, y - 0.1, y - 0.06, 0.7);
+      }
+      const felt = this.m(body.roof.material), lie = (x: number, v: number): V3 => { const q = this.plan(at(x, v)); return [q[0], z + 0.008 - this.heights.zero, q[1]]; }, from = [-d / 2 - 0.2, -d / 2 + 0.03, d / 2 - 0.03, d / 2 + 0.2];
+      for (let k = 0; k < 3; k++) { const p = [lie(-w / 2, from[k]!), lie(w / 2, from[k]!), lie(w / 2, from[k + 1]!), lie(-w / 2, from[k + 1]!)], a_ = k ? 0.4 : 1, b_ = k < 2 ? 0.4 : 1; s.face(p, p.map((q): HousePoint => [q[0], -q[2]]), felt, [a_, a_, b_, b_], [0, 1, 0]); }
     } else if (t.kind === 'cowl') {
       // A vent: its pipe, a collar at the foot, and a hat of sheet metal on it with a gap for the air.
       const R = Math.min(w, d) / 2, y = z + h;
