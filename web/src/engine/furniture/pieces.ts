@@ -8,6 +8,7 @@
 import * as THREE from 'three';
 import type { Furniture } from '../../../../shared/contract';
 import { M, RUG, TRIM } from '../materials/palette';
+import { drawsPlain } from '../light/no-card';
 import { Kit, block, bothSides, dressing, finite, mesh, roundBox, seeded } from '../materials/shapes';
 import { inMetres } from '../materials/uv';
 import type { Around } from './context';
@@ -520,7 +521,7 @@ function kettle(k: Kit, x: number, y: number, z: number) {
  * the wall, the overflow under it and the drain in the floor. `tap`: what only dresses it, as over a basin.
  */
 function bathtub(k: Kit, tap: Kit, w: number, h: number, d: number) {
-  const N = 72, RIM = Math.min(0.042, d * 0.08), deep = Math.max(h * 0.24, Math.min(h * 0.5, 0.11)), hw = w / 2, hd = d / 2;
+  const N = drawsPlain() ? 24 : 72, RIM = Math.min(0.042, d * 0.08), deep = Math.max(h * 0.24, Math.min(h * 0.5, 0.11)), hw = w / 2, hd = d / 2;
   // One ring each: how far in from the size at its ends and at its sides, how high, how square (a high number: squarer), how light.
   const rings: [ends: number, sides: number, y: number, square: number, light: number][] = [];
   const foot = Math.min(0.075, w * 0.05), slope = (y: number) => 1 - (y / h) ** 0.8;

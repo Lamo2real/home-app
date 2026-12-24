@@ -127,7 +127,7 @@ function shaded(by: readonly Near[], x: number, y: number): number {
   for (const b of by) {
     const dx = Math.max(b.x0 - x, x - b.x1, 0), up = Math.max(y - b.y1, 0), down = Math.max(b.y0 - y, 0), d = Math.hypot(dx, up + down);
     const under = d ? down / d : 0, over = d ? up / d : 0;
-    k *= 1 - (0.38 + 0.12 * under - 0.08 * over) * Math.exp(-d / (0.12 + 0.05 * under - 0.05 * over));
+    k *= 1 - (0.3 + 0.18 * under - 0.04 * over) * Math.exp(-d / (0.12 + 0.05 * under - 0.05 * over));
   }
   return k;
 }
