@@ -9,6 +9,7 @@ import { HIDDEN, pickLevels, type Kind } from '../src/engine/street/levels';
 import { areaOf, drawnIn, groundMap, heightMap, lampMap, openMap, roadMap, readMap, shadeMap, shareRing } from '../src/engine/street/maps';
 import { gunzip, LOOK, readPack } from '../src/engine/street/pack';
 import { cafe, dome, farCar, farPerson, hedge, shelter, table } from '../src/engine/street/shapes';
+import { outlineSheet } from '../src/engine/street/crowd';
 import { CUT, grownTree, spraySheet } from '../src/engine/street/trees';
 import { GROUND_FILES, STREET_FILES } from '../src/engine/street/assets';
 import { readStreet, STREET_MAX, type P2, type StreetSpec } from '../src/lib/street-spec';
@@ -191,7 +192,7 @@ describe('roofs', () => {
 
 describe('files', () => {
   it('reads every mesh file; a car is a car’s size and all corners are real', async () => {
-    for (const name of ['car-1', 'things-1', 'people-1']) {
+    for (const name of ['car-1', 'things-1', 'people-2']) {
       const all = readPack(await gunzip(shipped(`${STREET_FILES}${name}.pack`).buffer as ArrayBuffer));
       expect(all.size, name).toBeGreaterThan(0);
       for (const m of all.values()) { expect(m.triangles).toBe(m.index.length / 3); expect(Math.max(...m.index)).toBeLessThan(m.position.length / 3); expect(m.position.every(Number.isFinite)).toBe(true); }
@@ -379,4 +380,32 @@ describe('making a street', () => {
     expect(s.group.children.length).toBeGreaterThan(3);
     s.dispose();
   });
+});
+
+describe('shadows of what stands on the ground', () => {
+  const named = (s: Street, n: string) => s.group.getObjectByName(n) as THREE.Mesh<THREE.InstancedBufferGeometry> | undefined;
+  it('keeps every person’s outline from eight ways round: feet at the bottom, wider from the side when walking', () => {
+    const t = outlineSheet([farPerson(true), farPerson(false)]), { data, width, height } = t.image as { data: Uint8Array; width: number; height: number }, W = width / 8, H = height / 2;
+    const span = (row: number, way: number) => { let lo = W, hi = -1; for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (data[(row * H + y) * width + way * W + x]! > 100) { lo = Math.min(lo, x); hi = Math.max(hi, x); } return hi - lo; };
+    expect(span(0, 2)).toBeGreaterThan(span(1, 2)); // from the side: a step against feet together
+    expect(span(1, 0)).toBeGreaterThan(span(1, 2)); // shoulders are wider than a body is deep
+    for (let way = 0; way < 8; way++) { expect(data.subarray(way * W + 2 * width, way * W + 2 * width + W).some((v) => v > 0)).toBe(true); expect(data[(H - 1) * width + way * W + W / 2]).toBe(0); }
+  });
+  it('gives people, cars and lamps one draw each kind, and stands nobody right under the home', () => {
+    const spec = demoStreet(), s = createStreet({ spec, sky: SKY, quality: 'high' }), folk = spec.things.filter((t) => ['walker', 'person', 'caller'].includes(t.kind));
+    expect(named(s, 'street-people-shade')!.geometry.instanceCount).toBe(folk.length);
+    expect(named(s, 'street-cast')!.geometry.instanceCount).toBeGreaterThan(40);
+    expect(Math.min(...folk.map((t) => Math.hypot(...t.at)))).toBeGreaterThan(13);
+    s.dispose();
+  });
+});
+
+it('things that come into view when a panel moves the picture aside are drawn, though the camera stands still', () => {
+  const s = createStreet({ spec: demoStreet(), sky: SKY, quality: 'high' }), cam = new THREE.PerspectiveCamera(30, 1.5, 0.1, 2600), crowd = s.group.getObjectByName('street-cast')!.parent as THREE.LOD;
+  cam.position.set(30, 30, 30); cam.lookAt(0, 0, 0); cam.updateMatrixWorld(); s.group.updateMatrixWorld(true);
+  const places = () => { crowd.update(cam); return crowd.children.flatMap((o) => { const m = o as THREE.InstancedMesh; return m.isInstancedMesh ? [...(m.instanceMatrix.array as Float32Array).slice(0, m.count * 16)].filter((_, i) => i % 16 === 12) : []; }).sort().join(); };
+  const before = places();
+  cam.setViewOffset(1500, 1000, 400, 0, 1500, 1000);
+  expect(places()).not.toBe(before);
+  s.dispose();
 });

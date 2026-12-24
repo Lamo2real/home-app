@@ -97,7 +97,7 @@ export function farPerson(walking: boolean): THREE.BufferGeometry {
     s.box(k * 0.09, 0.23, k * step * 1.25, 0.12, 0.46, 0.14, W, 0.9, LOOK.trousers).box(k * 0.09, 0.64, k * step * 0.5, 0.15, 0.42, 0.17, W, 0.9, LOOK.trousers).box(k * 0.09, 0.035, k * step * 1.25 + 0.05, 0.1, 0.07, 0.26, linear('#3a332e'), 0.9);
     s.box(k * 0.235, 1.12, -k * step * 0.6, 0.09, 0.56, 0.11, W, 0.9, LOOK.cloth);
   }
-  return s.pole(0, 0.8, 1.2, 0, 0.165, 0.2, W, 8, 0.9, LOOK.cloth, 0, false).pole(0, 1.2, 1.45, 0, 0.2, 0.08, W, 8, 0.9, LOOK.cloth).pole(0, 1.44, 1.62, 0.01, 0.075, 0.09, linear('#cd9e84'), 7, 0.8, LOOK.plain, 0, false).pole(0, 1.6, 1.73, -0.01, 0.1, 0.055, W, 7, 0.9, LOOK.hair).done();
+  return s.pole(0, 0.8, 1.2, 0, 0.165, 0.2, W, 8, 0.9, LOOK.cloth, 0, false).pole(0, 1.2, 1.45, 0, 0.2, 0.08, W, 8, 0.9, LOOK.cloth).pole(0, 1.44, 1.62, 0.01, 0.075, 0.09, W, 7, 0.8, LOOK.skin, 0, false).pole(0, 1.6, 1.73, -0.01, 0.1, 0.055, W, 7, 0.9, LOOK.hair).done();
 }
 /** A round table with three chairs under a parasol, as cafés put out in summer. The cloth has the colour of its own. */
 export function cafe(): THREE.BufferGeometry {

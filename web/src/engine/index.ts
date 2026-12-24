@@ -27,7 +27,7 @@ import {
   swingGain, unfillGlow, visibleShare, radiusAt, insetRects, stallSkip, typicalFrame, type MaskRect, wallScale, approach, type Block, type Occluder, type TourEvent, type TourInsets, type TourPhase, type TourShot, type TourStartOptions, TOUR_MS,
 } from '../lib/tour-shots';
 import { WALL_HEIGHT, SHADOW_LAYER, buildCeiling, buildShutDoors, disposeObject, wallTop } from './build';
-import { dressFor, roomSkyOn, roomsFit, roomsLoading, startRooms, stopRooms, type RoomHost } from './materials/library';
+import { dressFor, rehearse, roomSkyOn, roomsFit, roomsLoading, startRooms, stopRooms, type RoomHost } from './materials/library';
 import {
   buildGroundGrid, buildRing, FOCUS_EDGE, FOCUS_FILL, FOCUS_FLOOR, lookOf, partEdges, setBlueprintStrength, setGlow, setGlowStrength, setLook,
   setWallSpan, wallGhost, wallSpanOf, setBlueprintMask, setBlueprintMaskStrength, setFurnitureStrength, PLAN_FURNITURE, type Look, type WallSpan,
@@ -1734,7 +1734,7 @@ export async function createHouse(
   async function warmWalk() {
     const key = lightsNow(), opens = walkRig.walls === 'open';
     if (!walkRests() || !warms() || warmFor === key) return;
-    const gen = ++warmGen, guest = !walkOpen.on, dress = () => { if (opens && guest) dressOpen(); }, undress = () => { if (opens && guest) walkOpen.undress(); };
+    const gen = ++warmGen, guest = !walkOpen.on, dress = () => { if (opens && guest) rehearse(dressOpen); }, undress = () => { if (opens && guest) walkOpen.undress(); };
     // On a connection that is paid for by the bit he is fetched when someone walks in.
     const person = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData ? null : walkRig.makeReady();
     dress();
@@ -1749,7 +1749,7 @@ export async function createHouse(
     dress();
     walkOpen.wear(true);
     walkRig.wear(true);
-    drawInCorner();
+    rehearse(drawInCorner);
     walkRig.wear(false);
     walkOpen.wear(false);
     walkOpen.keep((renderer as unknown as Compiler).properties);

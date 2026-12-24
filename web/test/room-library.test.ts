@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { haveModel, modelMeshes, resetModelsForTests } from '../src/engine/furniture/models';
 import { M, disposeObject } from '../src/engine/materials/palette';
-import { ROOM_SKY, resetRoomsForTests, roomPictures, roomsFit, roomsLoading, setRoomSky, startRooms, stopRooms, use, type RoomHost } from '../src/engine/materials/library';
+import { ROOM_SKY, rehearse, resetRoomsForTests, roomPictures, roomsFit, roomsLoading, setRoomSky, startRooms, stopRooms, use, type RoomHost } from '../src/engine/materials/library';
 import { unzipped } from './files';
 
 let asked: string[] = [], missing: (url: string) => boolean, host: RoomHost & { uploads: THREE.Texture[]; news: boolean[] };
@@ -49,6 +49,18 @@ describe('the rooms’ pictures', () => {
     use(M.counterTop); use(M.herringbone);
     await settled();
     expect(asked).toHaveLength(5);
+  });
+
+  it('what only a frame nobody sees has used comes in without drawing the home again', async () => {
+    startRooms(host);
+    rehearse(() => use(M.brass)); // the handles of the doors a walk may open
+    await settled();
+    expect(state('metal_brushed')).toEqual(['here', 'here']);
+    expect(host.news).toEqual([]);
+    // Something on the screen uses it too before it is here: then it does.
+    rehearse(() => use(M.counterTop)); use(M.counterTop);
+    await settled();
+    expect(host.news.length).toBeGreaterThan(0);
   });
 
   it('a surface has its shader and its colour from the start: a picture coming in changes neither', async () => {
