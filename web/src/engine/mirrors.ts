@@ -75,8 +75,11 @@ export class Mirrors {
   private readonly small = smallScreen();
   private readonly most = smallScreen() ? MOST.small : MOST.big;
 
-  /** `whole`: all of you and of the walls, or as they were: what is not drawn for the camera's sake still stands in a mirror. */
-  constructor(private readonly renderer: THREE.WebGLRenderer, private readonly scene: THREE.Scene, private readonly camera: THREE.PerspectiveCamera, private readonly whole: (on: boolean) => void,
+  /**
+   * `whole`: all of you and of the walls, or as they were: what is not drawn for the camera's sake still stands in a mirror. `faint`: a TV, and
+   * you are left out of it: it hangs at chest height, and would show a body without a head.
+   */
+  constructor(private readonly renderer: THREE.WebGLRenderer, private readonly scene: THREE.Scene, private readonly camera: THREE.PerspectiveCamera, private readonly whole: (on: boolean, faint: boolean) => void,
     /** The windows of the room you are in, and what is out of them: that is drawn only when one of them is in the mirror. */
     private readonly windows: () => readonly { at: THREE.Vector3; w: number; h: number }[], private readonly outside: () => (THREE.Object3D | null)[],
     /** What only throws a shadow: nothing of it shows, so once the shadows are made it is left out. */
@@ -151,7 +154,7 @@ export class Mirrors {
     }
     // (What only throws a shadow is on a layer of its own.)
     cam.layers.disable(SHADOW_LAYER);
-    this.whole(true);
+    this.whole(true, !!g.faint);
     const out = [...shut, ...this.unseen(), ...(this.small && g.room.tiled ? this.elsewhere(o, g) : [])].filter((q) => q?.visible) as THREE.Object3D[];
     for (const q of out) q.visible = false;
     o.visible = false;
@@ -166,7 +169,7 @@ export class Mirrors {
     } finally {
       for (const q of out) q.visible = true;
       o.visible = true;
-      this.whole(false);
+      this.whole(false, !!g.faint);
       renderer.setRenderTarget(was);
     }
   }
