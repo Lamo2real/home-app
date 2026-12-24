@@ -340,6 +340,8 @@ const HANDS_OFF_MS = 4000;
 const TOUCHES = ['pointerdown', 'keydown', 'input', 'wheel'] as const;
 /** The first picture (buildFirst): the simple look's few shaders took longer than this, so this machine has none saved, ms. */
 const FRESH_MS = 150;
+/** All of the full look's shaders built in less than this came out of the store, ms. */
+const SWIFT_MS = 700;
 /** Else the full look has this long to be ready, or the simple one shows first, ms. */
 const GRACE_MS = 400;
 /** The full look's shaders are waited for this long, ms: a simple picture stands and moves meanwhile. */
@@ -626,9 +628,13 @@ export async function createHouse(
     // Nothing saved: the simple picture first, by itself. What the graphics card has to build for the full one would only hold it up.
     if (quick && fresh) { show(); await new Promise<void>((r) => { simpleShown = r; }); }
     let built = false;
+    const t1 = performance.now();
     const all = firstShaders(simple).then(() => { built = true; });
     if (quick && !simple) await Promise.race([all, new Promise((r) => setTimeout(r, GRACE_MS))]); else await all;
     if (!built && here()) show();
+    await all;
+    // Built in no time: they were saved after all, this machine was only busy. Then nothing has to wait for a move to end.
+    const swift = performance.now() - t1 < SWIFT_MS;
     await light.prepare();
     if (!here()) return;
     do {
@@ -643,7 +649,7 @@ export async function createHouse(
         return more;
       };
       // (While something moves in the simple picture nothing is built: it would stutter.)
-      const rests = () => !simple || atRest();
+      const rests = () => !simple || swift || atRest();
       // The picture that comes, cut a little: what only the cut shows is drawn with too. Behind a simple picture there is time for
       // the way in or out as well: half open, and at its other end.
       const first: [number | null, boolean] = [building && fade === 1 ? 0.97 : null, false];
