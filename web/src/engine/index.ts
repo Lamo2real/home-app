@@ -253,6 +253,9 @@ export type House = {
   dispose(): void;
 };
 
+/** How strong the lamp whose panel is open is drawn in full sun, against a lamp at night. After dark it is drawn as it is. */
+const SHOWN = 3;
+
 export type SkyMode = 'preset' | 'live';
 
 type Sky = { sun: string; sunIntensity: number; sunDir: [number, number, number]; sky: string; ground: string; hemi: number; exposure: number; lampGain: number };
@@ -382,7 +385,7 @@ export async function createHouse(
     camera, size: () => canvasSize(), heading: () => homeAngles().azimuth, bounds: () => model.bounds,
     room: (id) => model.layout.rooms.find((r) => r.id === id)?.polygon, goal: () => cameraTween && { pos: cameraTween.p1, target: cameraTween.t1v },
     taken: () => (tourRun ? 'tour' : walkState ? 'walk' : null), redraw: () => { anchorsDirty = true; requestRender(); },
-    steady: (c) => light.still?.steady(c), bar: (px) => setBar(px),
+    steady: (c) => light.still?.steady(c), bar: (px) => setBar(px), lamp: (id) => showLamp(id), halt: () => { if (light.still?.running) light.still.stop(); },
   });
   const controls = new OrbitControls(camera, canvas);
   controls.enableDamping = true;
@@ -769,10 +772,20 @@ export async function createHouse(
     return r.changed || rebuilt;
   }
 
+  /** The lamp whose panel is open (ui.lamp). By day the sun drowns a lamp: this one alone is drawn as strong as SHOWN. */
+  let shownLamp: string | null = null;
+  function showLamp(id: string | null) {
+    if (id === shownLamp) return;
+    shownLamp = id;
+    reapplyLamps();
+    requestRender();
+  }
+
   function applyLamp(fixtureId: string, color: THREE.Color, intensity: number) {
     const v = views.get(fixtureId);
     if (!v) return;
-    const gain = GAIN[v.fixture.kind] ?? 4, k = light.lamp(currentSky.lampGain), lit = light.shine(color);
+    const all = light.lamp(currentSky.lampGain), by = Math.min(1, Math.max(0.05, all.light)), up = fixtureId === shownLamp && !light.plain ? 1 + (SHOWN / by - 1) * (1 - by) : 1;
+    const gain = GAIN[v.fixture.kind] ?? 4, k = { light: all.light * up, shade: all.shade * Math.sqrt(up), bulb: all.bulb * Math.sqrt(up) }, lit = light.shine(color);
     light.lampsChanged();
     for (const m of v.emitters) {
       m.emissive.copy(lit);

@@ -157,10 +157,20 @@ export function homeOutline(layout: HomeLayout, s: Sight): [number, number][] {
   return [...half(pts), ...half([...pts].reverse())];
 }
 
+/** How many px a metre of the home is on the canvas, level, in the middle of the home. */
+export function metrePx(layout: HomeLayout, s: Sight): number {
+  const pts = layout.rooms.flatMap((r) => r.polygon), k = Math.hypot(s.dx[0], s.dx[2]);
+  if (!pts.length || k < 1e-9) return Infinity;
+  const mid = (i: 0 | 1) => (Math.min(...pts.map((p) => p[i])) + Math.max(...pts.map((p) => p[i]))) / 2, x = mid(0), z = mid(1);
+  const a = spotOf(s, [x, 0, z]), b = spotOf(s, [x + s.dx[0] / k, 0, z + s.dx[2] / k]);
+  return Math.hypot(b[0] - a[0], b[1] - a[1]);
+}
+
 export type Name = { id: string; w: number; h: number };
 /** `tip`: the room it points at with a short line, where its name does not fit inside. */
 export type Stand = { x: number; y: number; tip: { x: number; y: number } | null };
-export type Lamp = { x: number; y: number; r: number };
+/** `soft`: a name keeps off it where it can, but would rather cover it than leave its room. */
+export type Lamp = { x: number; y: number; r: number; soft?: boolean };
 
 const LEAD = 260;
 
@@ -174,9 +184,9 @@ export function standNames(
   last: ReadonlyMap<string, { dx: number; dy: number }> | null = null,
 ): Map<string, Stand> {
   const { cell: CELL, cols, rows, l, t, at } = map, out = new Map<string, Stand>(), taken: Box[] = [];
-  const clear = (r: Box) => r.l >= box.l && r.r <= box.r && r.t >= box.t && r.b <= box.b
+  const clear = (r: Box, hard = false) => r.l >= box.l && r.r <= box.r && r.t >= box.t && r.b <= box.b
     && [...blocks, ...taken].every((k) => r.l >= k.r || r.r <= k.l || r.t >= k.b || r.b <= k.t)
-    && lamps.every((p) => Math.hypot(Math.max(r.l, Math.min(p.x, r.r)) - p.x, Math.max(r.t, Math.min(p.y, r.b)) - p.y) >= p.r);
+    && lamps.every((p) => (hard && p.soft) || Math.hypot(Math.max(r.l, Math.min(p.x, r.r)) - p.x, Math.max(r.t, Math.min(p.y, r.b)) - p.y) >= p.r);
   const rect = (x: number, y: number, n: Name, pad = 0): Box => ({ l: x - n.w / 2 - pad, r: x + n.w / 2 + pad, t: y - n.h / 2 - pad, b: y + n.h / 2 + pad });
   const outside: Name[] = [];
   for (const n of names) {
@@ -192,29 +202,58 @@ export function standNames(
       const q = cols + 1;
       return sums[j1 * q + i1]! - sums[j0 * q + i1]! - sums[j1 * q + i0]! + sums[j0 * q + i0]! === 0;
     };
-    const good = (x: number, y: number) => own(rect(x, y, n, CELL / 2)) && clear(rect(x, y, n));
+    let hard = false;
+    const good = (x: number, y: number) => own(rect(x, y, n, CELL / 2)) && clear(rect(x, y, n), hard);
     let best: { x: number; y: number } | null = null, far = Infinity;
     const kept = last?.get(n.id);
     if (kept && good(mid.x + kept.dx, mid.y + kept.dy)) best = { x: mid.x + kept.dx, y: mid.y + kept.dy };
     else if (good(mid.x, mid.y)) best = mid;
-    else for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
-      if (at[j * cols + i] !== id) continue;
-      const x = l + (i + 0.5) * CELL, y = t + (j + 0.5) * CELL, d = Math.hypot(x - mid.x, y - mid.y);
-      if (d < far && good(x, y)) { far = d; best = { x, y }; }
+    else for (const h of lamps.some((p) => p.soft) ? [false, true] : [false]) {
+      hard = h;
+      if (!best) for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+        if (at[j * cols + i] !== id) continue;
+        const x = l + (i + 0.5) * CELL, y = t + (j + 0.5) * CELL, d = Math.hypot(x - mid.x, y - mid.y);
+        if (d < far && good(x, y)) { far = d; best = { x, y }; }
+      }
     }
     if (best) { out.set(n.id, { ...best, tip: null }); taken.push(rect(best.x, best.y, n, 4)); } else outside.push(n);
   }
+  const lines: [number, number, number, number][] = [];
+  /** Whether a line passes a lamp, another name or another name's line. */
+  const crosses = (ax: number, ay: number, bx: number, by: number) => {
+    const vx = bx - ax, vy = by - ay, q = vx * vx + vy * vy || 1;
+    if (lamps.some((p) => { const u = Math.max(0, Math.min(1, ((p.x - ax) * vx + (p.y - ay) * vy) / q)); return Math.hypot(ax + vx * u - p.x, ay + vy * u - p.y) < p.r; })) return true;
+    for (let i = 0; i <= 12; i++) { const x = ax + (vx * i) / 12, y = ay + (vy * i) / 12; if (taken.some((k) => x > k.l && x < k.r && y > k.t && y < k.b)) return true; }
+    const side = (ox: number, oy: number, px: number, py: number, qx: number, qy: number) => (px - ox) * (qy - oy) - (py - oy) * (qx - ox) > 0;
+    return lines.some(([cx, cy, dx, dy]) => side(ax, ay, bx, by, cx, cy) !== side(ax, ay, bx, by, dx, dy) && side(cx, cy, dx, dy, ax, ay) !== side(cx, cy, dx, dy, bx, by));
+  };
   for (const n of outside) {
-    const mid = map.mid[map.ids.indexOf(n.id)]!;
-    const free = (x: number, y: number) => clear(rect(x, y, n)) && !meets(rect(x, y, n, 8), outline);
-    let best: { x: number; y: number } | null = null, far = LEAD;
-    const kept = last?.get(n.id);
-    if (kept && free(mid.x + kept.dx, mid.y + kept.dy)) best = { x: mid.x + kept.dx, y: mid.y + kept.dy };
-    else for (let y = mid.y - LEAD; y <= mid.y + LEAD; y += 12) for (let x = mid.x - LEAD; x <= mid.x + LEAD; x += 12) {
-      const d = Math.hypot(x - mid.x, y - mid.y);
-      if (d < far && free(x, y)) { far = d; best = { x, y }; }
+    const id = map.ids.indexOf(n.id), mid = map.mid[id]!;
+    // Where its line may end: spots well inside the room. The nearest one keeps the line short.
+    const ends: { x: number; y: number }[] = [], step = Math.max(1, Math.round(12 / CELL)), pad = Math.max(1, Math.round(8 / CELL));
+    for (let j = pad; j < rows - pad; j += step) for (let i = pad; i < cols - pad; i += step) {
+      if ([[0, 0], [-pad, 0], [pad, 0], [0, -pad], [0, pad]].every(([a, b]) => at[(j + b!) * cols + i + a!] === id)) ends.push({ x: l + (i + 0.5) * CELL, y: t + (j + 0.5) * CELL });
     }
-    if (best) { out.set(n.id, { ...best, tip: mid }); taken.push(rect(best.x, best.y, n, 4)); }
+    if (!ends.length) ends.push(mid);
+    /** From the plate's edge to the nearest such spot with nothing in the way; dearer the further from the room's middle it stands. */
+    const reach = (x: number, y: number, most: number) => {
+      let tip: { x: number; y: number } | null = null, cost = most;
+      for (const e of ends) {
+        const d = Math.hypot(Math.max(0, Math.abs(e.x - x) - n.w / 2), Math.max(0, Math.abs(e.y - y) - n.h / 2)) + 0.25 * Math.hypot(x - mid.x, y - mid.y);
+        if (d < cost && !crosses(x, y, e.x, e.y)) { cost = d; tip = e; }
+      }
+      return tip && { tip, cost };
+    };
+    const free = (x: number, y: number) => clear(rect(x, y, n)) && !meets(rect(x, y, n, 8), outline);
+    let best: Stand | null = null, far = LEAD;
+    const kept = last?.get(n.id), was = kept && free(mid.x + kept.dx, mid.y + kept.dy) ? reach(mid.x + kept.dx, mid.y + kept.dy, LEAD) : null;
+    if (kept && was) best = { x: mid.x + kept.dx, y: mid.y + kept.dy, tip: was.tip };
+    else for (let y = mid.y - LEAD; y <= mid.y + LEAD; y += 12) for (let x = mid.x - LEAD; x <= mid.x + LEAD; x += 12) {
+      if (Math.hypot(x - mid.x, y - mid.y) > LEAD || !free(x, y)) continue;
+      const got = reach(x, y, far);
+      if (got) { far = got.cost; best = { x, y, tip: got.tip }; }
+    }
+    if (best) { out.set(n.id, best); lines.push([best.x, best.y, best.tip!.x, best.tip!.y]); taken.push(rect(best.x, best.y, n, 4)); }
   }
   return out;
 }

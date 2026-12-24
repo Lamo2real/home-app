@@ -11,7 +11,7 @@ import { useAppStore, useApp } from '../context';
 import { ConfirmDialog } from './ConfirmDialog';
 import { useHeading } from './headings';
 
-const TONE: Record<Person['status'], string> = { active: 'ok', invited: 'warn', off: 'idle' };
+const TONE: Record<Person['status'], string> = { active: 'ok', invited: 'idle', off: 'idle' };
 
 /** What just happened, with a way back when there is one. */
 type Note = { text: string; undo?: () => void } | null;
@@ -128,7 +128,6 @@ export function PeopleScreen() {
                     <span className="person-name">{displayName(p)}</span>
                     <span className="person-email">{p.email}</span>
                     <span className="set-status" data-tone={TONE[p.status]}>
-                      <span className="set-status-dot" aria-hidden="true" />
                       <span>{STATUS_WORDS[p.status]}</span>
                     </span>
                   </span>

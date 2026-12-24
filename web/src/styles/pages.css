@@ -21,6 +21,7 @@
 .page-title { font: 660 var(--fs-2xl)/1.12 var(--font-display); letter-spacing: -0.02em; }
 .page-sub { margin-top: 5px; color: var(--ink-2); font-size: var(--fs-m); }
 .mode-now { display: flex; align-items: center; gap: 8px; min-height: 1.4em; color: var(--ink); font-weight: 600; }
+.page-sub.mode-now { margin-top: 2px; }
 .mode-now:empty { display: none; }
 
 .section { margin-top: 34px; }
@@ -61,8 +62,18 @@
 @media (hover: hover) { .light-row-btn:hover .light-row-name { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--ink-3); } }
 
 /* ---------- Scenes: photographs of your own home in each light ---------- */
-.scope-picker { display: flex; gap: 4px; margin-bottom: 22px; padding: 4px; max-width: 100%; width: fit-content; overflow-x: auto; scrollbar-width: none; border-radius: var(--r3); background: var(--slot); box-shadow: var(--cut-rim), var(--cut); }
-.scope-picker::-webkit-scrollbar { display: none; }
+.scope-picker { position: relative; margin-bottom: 22px; padding: 4px; max-width: 100%; width: fit-content; border-radius: var(--r3); background: var(--slot); box-shadow: var(--cut-rim), var(--cut); }
+.scope-row { position: relative; display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; border-radius: 11px; --fl: 0px; --fr: 0px; }
+.scope-row::-webkit-scrollbar { display: none; }
+/* More rooms that way: the words fade out, and a small arrow says so. */
+.scope-row[data-more-l] { --fl: 52px; }
+.scope-row[data-more-r] { --fr: 52px; }
+.scope-row:is([data-more-l], [data-more-r]) { mask-image: linear-gradient(90deg, transparent calc(var(--fl) * 0.4), #000 var(--fl), #000 calc(100% - var(--fr)), transparent calc(100% - var(--fr) * 0.4)); }
+.scope-picker:has([data-more-l])::before, .scope-picker:has([data-more-r])::after {
+  content: ''; position: absolute; top: 50%; width: 9px; height: 9px; margin-top: -5px; border: solid var(--ink); border-width: 2.5px 2.5px 0 0; pointer-events: none;
+}
+.scope-picker::before { left: 14px; rotate: -135deg; }
+.scope-picker::after { right: 14px; rotate: 45deg; }
 .scope-picker .chip { border-radius: 11px; }
 .scope-picker .chip:not([aria-pressed='true']) { background: none; box-shadow: none; }
 @media (hover: hover) { .scope-picker .chip:not([aria-pressed='true']):hover:not(:disabled) { background: var(--groove); } }
@@ -82,6 +93,8 @@
 @media (hover: hover) { .scene-card:hover:not(:disabled) { background: var(--mat-lit); } }
 .scene-card:active:not(:disabled) { transform: translateY(1px) scale(0.995); box-shadow: var(--edge), var(--h1); }
 .scene-card[aria-pressed='true'] { box-shadow: 0 0 0 3px var(--enamel), 0 0 0 4px var(--enamel-lit), var(--h2); }
+.scene-card { position: relative; }
+.scene-card .scene-tick { right: 18px; top: 18px; width: 32px; height: 32px; }
 .scene-card:disabled { opacity: 0.6; }
 /* "Showing now", on a tab of blue enamel. */
 .scene-now { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 7px; background: var(--mat-enamel); color: var(--on-enamel); font-weight: 600; }
