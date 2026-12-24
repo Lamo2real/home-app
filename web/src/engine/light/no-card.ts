@@ -12,7 +12,8 @@ const SOFTWARE = /swiftshader|llvmpipe|softpipe|software|basic render/i;
 /** A name that says nothing about the machine. */
 const HIDDEN = /^(apple gpu|webkit webgl|mozilla|)$/i;
 
-/** The sum: so many points, each with so many steps. A graphics card of ten years ago does it in about 10 ms, a processor in 40 and more. */
+/** The sum: so many points, each with so many steps. Measured: 2 ms on a new Mac's graphics chip, 21 ms on all of its
+ * processor's cores; a test machine has a few slow ones. In doubt it counts as a graphics card: nobody loses the full look by mistake. */
 const SIDE = 256, STEPS = 1024;
 /** Slower than this at its best, ms: no graphics card. */
 export const SLOW_MS = 25;
