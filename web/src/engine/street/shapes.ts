@@ -92,7 +92,7 @@ export function hedge(n: number): THREE.BufferGeometry {
   const s = new Solid({ tone: 4, look: 4, uv: 2 }), L = 1.12, H = 1.12, D = 0.31, sides: [area: number, at: (a: number, b: number) => number[], out: number[]][] = [
     [2 * L * H, (a, b) => [a * L, b * H, D], [0, 0, 1]], [2 * L * H, (a, b) => [a * L, b * H, -D], [0, 0, -1]], [4 * L * D, (a, b) => [a * L, H, (b * 2 - 1) * D], [0, 1, 0]], [2 * D * H, (a, b) => [L, b * H, a * D], [1, 0, 0]], [2 * D * H, (a, b) => [-L, b * H, a * D], [-1, 0, 0]],
   ], all = sides.reduce((v, q) => v + q[0], 0);
-  s.box(0, H / 2, 0, L, H / 2, D, 1, 0, [[...linear(n ? '#2f3522' : '#4a5038'), 1], [240, 0, LOOK.plain, 0], [0, 0]]);
+  s.box(0, H / 2, 0, L, H / 2, D, 1, 0, [[...linear(n > 100 ? '#2f3522' : '#434a33'), 1], [240, 0, LOOK.plain, 0], [0, 0]]);
   for (let i = 0; i < n; i++) {
     let v = ((i + 0.5) / n) * all, k = 0;
     while (v > sides[k]![0]) v -= sides[k++]![0];

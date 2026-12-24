@@ -73,13 +73,13 @@ export function grownTree(name: TreeName, fine: 0 | 1 | 2 | 3): THREE.BufferGeom
     });
   }
   // ---- sprays: they start in the middle of a tuft and point out of it, up on top and hanging a little below
-  const count = [25, 12, 2, 1][fine]!, size = [0.92, 1.06, 2.1, 2.8][fine]!, d = V(0, 0, 0), out = V(0, 0, 0), way = V(0, 0, 0), side = V(0, 0, 0), foot = V(0, 0, 0), N = V(0, 0, 0);
+  const count = [25, 12, 2, 1][fine]!, size = [0.92, 1.06, 2.1, 2.3][fine]!, d = V(0, 0, 0), out = V(0, 0, 0), way = V(0, 0, 0), side = V(0, 0, 0), foot = V(0, 0, 0), N = V(0, 0, 0);
   all.forEach((c, i) => {
     out.set(c.at.x / wide, (c.at.y - mid) / tall, c.at.z / wide); // from the middle of the crown to the tuft
     // One green for the whole tree: a tuft is only a little warmer or lighter than the next, and those deep in the crown are darker.
     const warm = (chance(i, 41) - 0.5) * 0.1, light = (0.93 + 0.14 * chance(i, 42)) * (0.68 + 0.32 * Math.min(1, out.length())), off = chance(i, 43) * 6.28;
-    for (let k = 0; k < count; k++) {
-      const q = (z: number) => chance(K.seed, i, k, z), h = 1 - (2 * (k + 0.5)) / count, w = k * 2.39996 + off, flat = Math.sqrt(Math.max(0, 1 - h * h));
+    for (let k = 0, m = fine === 3 && i % 3 ? count + 1 : count; k < m; k++) {
+      const q = (z: number) => chance(K.seed, i, k, z), h = 1 - (2 * (k + 0.5)) / m, w = k * 2.39996 + off, flat = Math.sqrt(Math.max(0, 1 - h * h));
       d.set(Math.cos(w) * flat, h * 0.85 + 0.1, Math.sin(w) * flat);
       if (fine > 1) d.set((q(1) - 0.5) * 0.8, 0.5, (q(2) - 0.5) * 0.8); // far off a tuft is one or two big sprays that stand up
       d.normalize();

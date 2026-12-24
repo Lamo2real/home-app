@@ -47,7 +47,7 @@ const sorts = (q: Quality): Sort[] => {
     { name: 'bench', looks: [{ file: 'things', mesh: 'bench', stand: none, upTo: 20 * f }, { file: 'things', mesh: 'bench-far', stand: none, upTo: 90 * f }] },
     { name: 'bin', looks: [{ stand: bin, upTo: 90 * f }] }, { name: 'box', looks: [{ stand: cabinet, upTo: 110 * f }] }, { name: 'bollard', looks: [{ stand: bollard, upTo: 70 * f }] },
     { name: 'sign', looks: [{ stand: sign, upTo: 120 * f }] }, { name: 'signal', looks: [{ stand: signal, upTo: 160 * f }] }, 
-    { name: 'hedge', wood: true, looks: [{ stand: () => hedge(210), upTo: 18 * f, most: q === 'high' ? 14 : 5 }, { stand: () => hedge(120), upTo: 52 * f, most: q === 'high' ? 60 : 20 }, { stand: () => hedge(q === 'high' ? 44 : 0), upTo: 220 * f }] },
+    { name: 'hedge', wood: true, looks: [{ stand: () => hedge(210), upTo: 18 * f, most: q === 'high' ? 14 : 5 }, { stand: () => hedge(120), upTo: 52 * f, most: q === 'high' ? 60 : 20 }, { stand: () => hedge(q === 'high' ? 96 : 0), upTo: 220 * f }] },
     { name: 'table', looks: [{ stand: table, upTo: 90 * f }] }, { name: 'shelter', looks: [{ stand: shelter, upTo: 260 * f }] }, { name: 'dome', looks: [{ stand: dome, upTo: 160 * f }] },
   ];
 };
@@ -176,7 +176,7 @@ export function buildCrowd(spec: StreetSpec, light: StreetLight, quality: Qualit
     stLit *= vSelf;
     // A lamp's light falls on the leaves round it: most on those that turn to it, some comes through, and none is left high over it.
     float under = 1.0 - smoothstep(4.6, 8.0, vStRise), side = length(stTo);
-    stLamps = stLamps * 0.55 + vec3(1.0, 0.92, 0.95) * stLamp * under * ((0.1 + 0.12 * max(0.0, 0.4 - vStN.y)) * stFlat + 0.2 * side * (0.55 + 0.45 * dot(vStN.xz, vec2(stTo.x, -stTo.y) / max(side, 1e-3))));
+    stLamps = stLamps * 0.55 + vec3(0.95, 0.9, 1.05) * stLamp * under * ((0.2 + 0.5 * max(0.0, 0.45 - vStN.y)) * stFlat + 0.2 * side * (0.55 + 0.45 * dot(vStN.xz, vec2(stTo.x, -stTo.y) / max(side, 1e-3))));
     #if NUM_DIR_LIGHTS > 0
     { float one = 1.0;
       #ifdef LT_LIT
