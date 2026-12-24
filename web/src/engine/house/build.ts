@@ -207,7 +207,7 @@ class Builder {
       ...(o.over ?? []).flatMap((v) => [v.x0 - v.side, v.x0, v.x1, v.x1 + v.side]), ...(o.nooks?.[0] ? [NOOK] : []), ...(o.nooks?.[1] ? [w.length - NOOK] : [])]);
     const shadeZ = z1 - 0.7;
     // Rain runs off the ends of a sill and leaves the wall under it a little darker (the shader draws the runs).
-    const over: Over[] = [...(o.over ?? []), ...(o.stains ? wins.flatMap((h) => (this.spec.windows[h.window]!.sill ? [{ x0: h.x0, x1: h.x1, z: h.z0, reach: 0.95, k: 0.17, side: 0 }] : [])) : [])];
+    const over: Over[] = [...(o.over ?? []), ...(o.stains ? wins.flatMap((h) => (this.spec.windows[h.window]!.sill ? [{ x0: h.x0, x1: h.x1, z: h.z0, reach: 1.1, k: 0.24, side: 0 }] : [])) : [])];
     const light = (x: number, z: number, xm: number, zm: number): number => {
       let l = 1;
       for (const v of over) {
@@ -675,7 +675,7 @@ class Builder {
           ...(f.bays ?? []).map((y) => ({ x0: y.x[0], x1: y.x[1], z0: y.z[0], z1: y.z[1] })),
           ...(f.balconies ?? []).flatMap((y) => (y.deep ? y.z.map((z) => ({ x0: y.x[0], x1: y.x[1], z0: z, z1: z + (y.tall ?? 2.4) })) : [])),
         ];
-        const over = (f.balconies ?? []).flatMap((y) => (y.out > 0.3 ? y.z.map((z): Over => ({ x0: y.x[0], x1: y.x[1], z: z - y.slab.thick, reach: 1.7, k: 0.5, side: 0.4 })) : []));
+        const over = (f.balconies ?? []).flatMap((y) => (y.out > 0.3 ? y.z.map((z): Over => ({ x0: y.x[0], x1: y.x[1], z: z - y.slab.thick, reach: 1.7, k: 0.5, side: 0.08 })) : []));
         const ring = edges.filter((q) => q.ring === edges[e]!.ring), nook = (a: HouseEdge, c: HouseEdge) => (a.b[0] - a.a[0]) * (c.b[1] - c.a[1]) - (a.b[1] - a.a[1]) * (c.b[0] - c.a[0]) < -0.3 * a.length * c.length && a.length > 3 && c.length > 3;
         const me = edges[e]!, n = ring.length, nooks: [boolean, boolean] = [nook(ring[(me.at + n - 1) % n]!, me), nook(me, ring[(me.at + 1) % n]!)];
         this.face(w, b.foot, b.top, f, taken, { edge: e, roofed: true, over, nooks, stains: b.floors.length < 11 });
