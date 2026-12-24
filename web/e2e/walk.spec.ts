@@ -275,10 +275,9 @@ test('you see yourself from behind; V or the button shows it through your own ey
   await page.evaluate(() => window.__lumen!.house!.walk('living'));
   expect((await figure(page)).camera).toBe('first');
   await settled(page);
-  if (phone) await openMore(page);
+  await openMore(page);
   await behind.click();
-  if (phone) await expect(behind).toHaveCount(0); // the card has gone
-  else { await expect(own1).toBeVisible(); await expect(own1).not.toBeFocused(); } // Enter is the lamp's under the dot again
+  await expect(behind).toHaveCount(0); // the card has gone
   await settled(page);
   expect(await figure(page)).toMatchObject({ camera: 'third', shown: 1, still: true });
   expect(await page.evaluate(() => localStorage.getItem('lumen.walkCamera'))).toBe('third');
