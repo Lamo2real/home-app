@@ -5,7 +5,7 @@
 import { readFileSync } from 'node:fs';
 import type { HomeLayout } from '../../shared/contract';
 import { fromEnu, type P2 } from '../src/lib/building';
-import { goTo, homeFor, isPhone, openHome, settled, SHOTS, signedIn, TILE } from './helpers';
+import { goTo, homeFor, isPhone, openHome, settled, SHOTS, signedIn, TILE, viewKey } from './helpers';
 import { expect, test, type Page } from './test';
 
 const SAMPLE = JSON.parse(readFileSync(new URL('../src/engine/demo-layout.json', import.meta.url), 'utf8')) as HomeLayout;
@@ -72,14 +72,14 @@ test('opens on the whole building; a tap on your home flies in, Whole building f
   }
   await page.screenshot({ path: `${SHOTS}/building-inside-${info.project.name}.png` });
 
-  await page.getByRole('button', { name: 'Show the whole building' }).click();
+  await (await viewKey(page, 'Show the whole building')).click();
   await viewIs(page, 'building');
   await settled(page);
   await expect(page.getByRole('button', { name: 'Your home', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Go inside your home' }).click();
   await viewIs(page, 'home');
   await settled(page);
-  await expect(page.getByRole('button', { name: 'Show the whole home' })).toBeVisible();
+  await expect(await viewKey(page, 'Show the whole home')).toBeVisible();
 });
 
 test('zoomed out as far as you may, the ground fades away: never cut off in a hard line', async ({ page }, info) => {
@@ -186,7 +186,7 @@ test('Settings → Your building: find, pick, floors, place, save, and remove wi
   await page.goto('/?demo=1');
   await page.waitForFunction(() => (window.__lumen?.frames() ?? 0) > 0);
   expect(await view(page)).toBe('home');
-  await expect(page.getByRole('button', { name: 'Show the whole building' })).toBeVisible();
+  await expect(await viewKey(page, 'Show the whole building')).toBeVisible();
 });
 
 // ---------- the real home, with OpenStreetMap and Esri stubbed ----------
@@ -242,7 +242,9 @@ test('the real home: the outline from OpenStreetMap is kept in the layout, the p
   const api = await linkedHome(page);
   await openHome(page);
   expect(await view(page)).toBe('home');
+  await expect(await viewKey(page, 'Show the whole home')).toBeVisible(); // the keys are there, that one is not
   await expect(page.getByRole('button', { name: 'Show the whole building' })).toBeHidden();
+  if (phone) await page.keyboard.press('Escape');
 
   await goTo(page, 'Settings', phone);
   await page.getByRole('navigation', { name: 'Settings' }).getByRole('button', { name: /Your building/ }).click();

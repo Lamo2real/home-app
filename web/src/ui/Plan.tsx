@@ -43,7 +43,9 @@ const TOOLS: ToolDef[] = [
 /** Tools that put one thing down and hand back to Select, with it selected (a room too, once it is closed). */
 const PLACING: Tool[] = ['room', 'door', 'window', 'furniture', 'lamp'];
 /** Room left round the home on a phone, px: no less than showing a picked wall asks for (revealSelection: 8 + 16), so picking one never moves the plan. */
-const PHONE_PAD = 24;
+const PHONE_PAD = 30;
+/** On a computer: clear of the panel and the list of rooms, with its lengths well inside. */
+const WIDE_PAD = 48;
 /** The compass and the scale stand in a row under the home on a tall phone, px: it moves up for them where it can. */
 const COMPASS_ROW = 84;
 /** Tools that draw with taps on the plan: the phone's sheet stays down out of the way while they are on. */
@@ -166,7 +168,7 @@ export function PlanPage() {
     const barBottom = bar ? bar.offsetTop + bar.offsetHeight + 8 : 0;
     return phone ? { top: Math.max(64, barBottom), right: 0, bottom: sheetDown.current.high - 2, left: 0 } : { top: Math.max(72, barBottom), right: 0, bottom: 36, left: 0 };
   }, [phone]);
-  const whole = useCallback(() => fitView(layoutBounds(store.get().layout), size, insets(), phone ? PHONE_PAD : undefined, phone && sheetDown.current.high > 100 ? COMPASS_ROW : 0), [size, insets, phone, store]);
+  const whole = useCallback(() => fitView(layoutBounds(store.get().layout), size, insets(), phone ? PHONE_PAD : WIDE_PAD, phone && sheetDown.current.high > 100 ? COMPASS_ROW : 0), [size, insets, phone, store]);
   const fit = useCallback(() => { if (size.w && size.h) setView(whole()); }, [size, whole]);
 
   // First frame with a size: frame the whole home.

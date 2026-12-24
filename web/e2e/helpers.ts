@@ -61,6 +61,16 @@ export async function openHome(page: Page) {
   await page.waitForFunction(() => (window.__lumen?.frames() ?? 0) > 0);
 }
 
+/**
+ * A key for the view on Home. On a phone held upright it is in the list under More (docs/LOOK.md "Home"), which is opened first.
+ */
+export async function viewKey(page: Page, name: 'Arrange lamps and furniture' | 'Show the whole home' | 'Show the whole building'): Promise<Locator> {
+  const key = page.getByRole('button', { name }), more = page.locator('.more-key[aria-expanded="false"]');
+  await expect(key.or(more).first()).toBeVisible();
+  if (await more.isVisible()) await more.click();
+  return key;
+}
+
 /** A home with no rooms and no lights, as the API returns it before any are set up. */
 export function emptyHome(): HomeState {
   return { source: 'hue', bridge: { id: 'b', name: 'Hue Bridge' }, rooms: [], lights: [], hueScenes: [], fetchedAt: new Date().toISOString() };

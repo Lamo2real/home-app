@@ -41,6 +41,7 @@ import { GetAppChip } from './Welcome';
 import { SetupChip } from './setup/Checklist';
 import type { TourEngine } from './Tour';
 import { HomeIntro } from './HomeShow';
+import { MoreKey } from './MoreKey';
 import { RoomView } from './RoomView';
 import { readItem, writeItem } from '../lib/storage';
 import { useHomeMakesRoom } from './look/make-room';
@@ -376,7 +377,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
     const boxes = (what: string): Box[] => [...stage.querySelectorAll<HTMLElement>(what)]
       .map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0)
       .map((r) => ({ l: r.left - f.left - 4, r: r.right - f.left + 4, t: r.top - f.top - 4, b: r.bottom - f.top + 4 }));
-    const bars = boxes('.topbar > :not(.spacer):not(.views), .topbar .views > *, .sky-row, .scenebar-wrap > *'), panel = boxes('.inspector')[0] ?? null;
+    const bars = boxes('.topbar > :not(.spacer):not(.views), .topbar .views > :not(.more), .more-key, .sky-row, .scenebar-wrap > *'), panel = boxes('.inspector')[0] ?? null;
     const box = { l: 8, t: 8, r: host.clientWidth - 8, b: host.clientHeight - 8 };
     // Lamps keep out of the bars that go all the way across: the keys at the top and the shelf below. Not out of an open
     // panel: what lies behind it stays there, or a phone's sheet would push half the home's lamps into one row.
@@ -615,6 +616,9 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
       <Play size={20} strokeWidth={1.8} aria-hidden="true" /><span className="chip-text">Tour</span>
     </button>
   );
+  const arrange = () => { store.setEditMode(!editMode); store.select(null); };
+  const wholeHome = () => { store.setFocusRoom(null); houseRef.current?.resetView(); };
+  const wholeBuilding = () => { store.setFocusRoom(null); houseRef.current?.showBuilding(); };
   const statusTone = mode === 'demo' ? 'demo' : notLinked ? 'idle' : Object.keys(failedLights).length ? 'bad' : 'ok';
   const statusFull = mode === 'demo' ? 'Demo home' : notLinked ? 'Not connected' : home?.bridge?.name?.trim() || 'Hue Bridge';
   // A long bridge name would crowd the bar: the chip says "Hue Bridge", the full name is in its label.
@@ -757,23 +761,25 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
             <Footprints size={20} strokeWidth={1.8} aria-hidden="true" /><span className="chip-text">Walk in</span>
           </button>
         )}
-        {/* The keys for the view itself: on a phone a row of their own under the others. */}
-        <div className="views">
+        {/* The keys for the view itself; on a phone held upright they are two, in the one row there is. */}
+        <div className="views" data-fold={tallPhone || undefined}>
           {canTour && tourChip}
+          {tallPhone ? <MoreKey arranging={editMode} onArrange={arrange} onHome={wholeHome} onBuilding={layout.building && !editMode ? wholeBuilding : undefined} /> : <>
           <button
-            className="chip glass labelled" aria-pressed={editMode} onClick={() => { store.setEditMode(!editMode); store.select(null); }}
+            className="chip glass labelled" aria-pressed={editMode} onClick={arrange}
             title={editMode ? 'Done arranging' : 'Arrange lamps and furniture'} aria-label={editMode ? 'Done arranging' : 'Arrange lamps and furniture'}
           >
             {editMode ? <Check size={20} strokeWidth={1.9} aria-hidden="true" /> : <Hand size={20} strokeWidth={1.8} aria-hidden="true" />}<span className="chip-text">{editMode ? 'Done' : 'Move'}</span>
           </button>
-          <button className="chip glass labelled" onClick={() => { store.setFocusRoom(null); houseRef.current?.resetView(); }} title="Whole home" aria-label="Show the whole home">
+          <button className="chip glass labelled" onClick={wholeHome} title="Whole home" aria-label="Show the whole home">
             <Maximize2 size={20} strokeWidth={1.8} aria-hidden="true" /><span className="chip-text">Whole home</span>
           </button>
           {layout.building && !editMode && (
-            <button className="chip glass labelled whole-building" onClick={() => { store.setFocusRoom(null); houseRef.current?.showBuilding(); }} aria-label="Show the whole building">
+            <button className="chip glass labelled whole-building" onClick={wholeBuilding} aria-label="Show the whole building">
               <Building2 size={20} strokeWidth={1.8} aria-hidden="true" /><span className="chip-text">Whole building</span>
             </button>
           )}
+          </>}
         </div>
         </>}
       </div>
