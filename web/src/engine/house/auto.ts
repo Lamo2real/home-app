@@ -148,7 +148,7 @@ export function autoHouse(b: Building, toward: P2 = [0, 1]): HouseSpec {
     return found;
   };
   if (!flat || !b.osmId) spots(small ? 1 : Math.min(8, 2 + Math.round(area / 160)), small ? 1.6 : 2.4).forEach((at, i) => things.push(
-    old || small || !flat ? { kind: 'chimney', at, size: small ? [0.75, 0.6, 1.3] : [i % 2 ? 0.75 : 1.8, i % 2 ? 1.8 : 0.75, 1.35], material: 'chimney', cap: 'cap' }
+    old || small || !flat ? { kind: 'chimney', at, size: small ? [0.75, 0.6, 1.3] : [i % 2 ? 0.75 : 1.8, i % 2 ? 1.8 : 0.75, 1.35], material: 'chimney', cap: 'cap', pot: 'pot' }
       : i % 3 === 0 ? { kind: 'box', at, size: [2.6, 2.2, 1.9], material: 'wall', cap: 'cap' } : { kind: 'cowl', at, size: [0.55, 0.55, 0.9], material: 'cap' }));
 
   const pipes = small ? [] : streets.filter((i) => edges[i]!.length > 6 && !(fronts[i]!.windows ?? []).some((g) => g.x.some((x) => x - types[g.window]!.width / 2 < 0.5))).map((edge) => ({ edge, x: 0.28, z: [0.3, round2(top - 0.5)] as [number, number], material: 'cap' }));
@@ -160,6 +160,7 @@ export function autoHouse(b: Building, toward: P2 = [0, 1]): HouseSpec {
     materials: {
       wall: style.wall, base: small ? { kind: 'ashlar', colour: '#8f8a82' } : style.base, trim: style.trim,
       lid: { kind: 'felt', colour: '#5d5b57' }, slope: roofTile, cap: { kind: 'plain', colour: old ? '#5f5b54' : '#7d7a74', rough: 0.8 }, bay: { kind: 'seam', colour: pick(12, 2) ? '#87988a' : '#625e57', rough: 0.8 }, iron: { kind: 'plain', colour: '#24272a', rough: 0.5 },
+      pot: { kind: 'plain', colour: '#6f4a3b', rough: 0.9 },
       chimney: { kind: 'brick', colour: '#86584a', joint: '#a0968a' },
       balcony: { kind: 'plain', colour: style.old ? '#24272a' : ['#8d9a94', '#b9b1a2', '#6b5647'][pick(13, 3)]!, rough: 0.7 },
     },
