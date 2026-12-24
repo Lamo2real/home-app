@@ -184,7 +184,7 @@ gables (`trims`), exactly where the shader draws the window; none where a balcon
 ridge tiles, a snow rail (`ridges`) and dormers with a gable, cheeks, valleys and a white frame (`dormers`); pots and vents are round (`tube`). On a phone the houses within 50 m have
 real sills and hoods too (`trims`). The first ring (66 m, `CARVED`, a computer only)
 also has a stone frame round every old window, a ledge at each floor and a row of blocks under the roof (`carve`, `surround`), pipes with a hopper, and here and there a box of flowers.
-On every size old windows sit 36 cm deep (`REVEAL`), their sides darker toward the frame, and years lie on the paint (`WEATHER`): bleached fields, runs under sills and gutters, dirt at the foot; a machine without a graphics card leaves that out.
+On every size old windows sit 36 cm deep (`REVEAL`), their sides darker toward the frame, and years lie on the paint (`WEATHER`): bleached fields, dirt at the foot, and here and there one run of dirt from a joint of the gutter or one end of a sill, each as wide, long and strong as it happens to be, with clean wall between; a lift's house on a flat roof has ribs, a door, a grille and a vent; a machine without a graphics card leaves that out.
 They are all part of the one `bits`
 mesh, so they cost triangles but no draw calls.
 

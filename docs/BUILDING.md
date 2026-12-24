@@ -208,7 +208,7 @@ their openings, so a window really sits back in the wall; mouldings, sills, fram
 windows, balconies, dormers and chimneys are real shapes that throw real shadows. A dormer is cut to the big roof where the two
 meet (`dormers`): valleys, metal turned up along its cheeks, boards along its gable; one too high for the roof falls to it towards the
 back. The sheets of a slope are laid in whole numbers from its corners, so their seams meet at the hip, under a rolled edge; along the flat top lies a cap folded from the same metal. Vents and
-chimney pots are turned shapes, smooth all round (a chimney's `pot`: what its pots are made of). A `walkway` is the sweep's narrow bridge of metal grating, on feet, with the shade it leaves on the felt. Without a graphics card there is no walkway, no open sash, no flowers and no lamp on the wall. The house is four pieces (the floors below
+chimney pots are turned shapes, smooth all round (a chimney's `pot`: what its pots are made of). A `walkway` is the sweep's narrow bridge of metal grating, on feet, with the shade it leaves on the felt. A `box` of 1.5 m and wider is the lift's house: ribs over the joints of its sheets, a door with a frame and a step, a grille on the other sides, a low roof of sheet metal with a vent (`boxKit`); a small one has slats, a hatch a pane in its lid. Without a graphics card there is none of that, no walkway, no open sash, no flowers and no lamp on the wall. The house is four pieces (the floors below
 your home, your floor, the floors above, the roof), each with its walls and its openings: **seven draw calls** at most, nine
 with the ground and the contact shadow, before the photo's layers. Under 80,000 triangles, a tower and a huge block too
 (`web/test/house-build.test.ts` holds it to that).
@@ -277,9 +277,9 @@ courtyard, until a real photo from above shows it. The grain of the three is mad
 
 Each kind has two pictures, its tone and its relief (`web/public/assets/facade/v1`, 1024 px, and 512 px in `s/` for phones
 and the low quality path); the house's own colours go on top. The shader (`material.ts`) adds what a photo of one square metre
-cannot: slow patches, mended plaster and rain marks over metres, a few dark runs under sills, balconies and gutters, each its own length, on some stretches of a
-front and not on others (where the triangles say less daylight comes), dirt splashed up from the pavement, hollows that see less sky, pale and warm fields metres wide and less daylight low down between the houses. Plaster is one coat: its colour hardly changes over a metre, what you see is its
-grain, in two sizes that go before they are smaller than a pixel; dirt runs in thin threads, only from under a ledge. Round every surround, under every sill and behind every rain pipe lies a narrow strip of
+cannot: slow patches, mended plaster over metres, dirt splashed up from the pavement, hollows that see less sky, pale and warm fields metres wide and less daylight low down between the houses. Plaster is one coat: its colour hardly changes over a metre, what you see is its
+grain, in two sizes that go before they are smaller than a pixel; what the pictures have wider than a hand is taken out, or it would come back as blotches every two metres. Rain leaves its dirt only where it runs: at a few joints
+of the cornice, one end of a sill now and then, a leaking pipe, the ends of a balcony. Each is a strip of its own (`house/build.ts` `tear`), as wide, long and strong as it happens to be; most of a front has none. Round every surround, under every sill and behind every rain pipe lies a narrow strip of
 the wall's own plaster in the dark of that corner (`house/build.ts` `contact`). A pale sill or cornice in the shade
 sees the walls round it (`hsOntoLedge`), or it would be dark blue. On a sheet-metal roof it draws the standing
 seams, broad soft weathering over all of it, runs of dirt from the laps and soot below the chimneys (`hsStacks`); one sheet is only a shade off the next, and from far off not even that; on felt the welds, patches and dried puddles. Together

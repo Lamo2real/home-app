@@ -15,7 +15,7 @@
 import * as THREE from 'three';
 import type { HouseKind, HouseMaterial, HouseWindow } from '../../lib/house-spec';
 import { drawsPlain } from '../light/no-card';
-import { AJAR, OPEN } from './mesh';
+import { AJAR, OPEN, TEAR, TEARS } from './mesh';
 import { FRONTS } from './front';
 import { registerMaterial } from '../light/materials';
 import { SUN_LEAST } from '../light/moods';
@@ -79,8 +79,8 @@ export function houseUniforms(materials: HouseMaterial[], windows: HouseWindow[]
     z[i]!.set(k.r, k.g, k.b, t.sash?.width ?? (t.kind === 'window' ? 0.042 : t.kind === 'shop' ? 0 : 0.05));
   });
   return {
-    /** Which roof the shader lays, for every material: 0 none, else ROOFS; 0.4 for what only stands on one (build.ts onRoofs). */
-    hsRoof: { value: materials.map((m, i) => ROOFS[m.kind] ?? (up[i] ? 0.4 : 0)) },
+    /** Which roof the shader lays, for every material: 0 none, else ROOFS; 0.4 for what only stands on one (build.ts onRoofs), -1 a wall's coat of plaster. */
+    hsRoof: { value: materials.map((m, i) => ROOFS[m.kind] ?? (up[i] ? 0.4 : m.kind === 'plaster' || m.kind === 'render' ? -1 : 0)) },
     hsMatA: { value: a }, hsMatB: { value: b }, hsMatC: { value: c }, hsMatD: { value: d },
     hwA: { value: w }, hwB: { value: x }, hwC: { value: y }, hwD: { value: z },
     hsTone: { value: pictures.tone }, hsRelief: { value: pictures.relief }, hsReady: { value: pictures.ready },
@@ -220,7 +220,7 @@ const WALLS = /* glsl */ `
 uniform vec4 hsMatA[HS_MATS]; uniform vec4 hsMatB[HS_MATS]; uniform vec4 hsMatC[HS_MATS]; uniform vec4 hsMatD[HS_MATS]; uniform float hsRoof[HS_MATS];
 uniform highp sampler2DArray hsTone; uniform highp sampler2DArray hsRelief; uniform float hsReady[HS_LAYERS]; uniform float hsLid;
 uniform vec3 hsHomeAt; uniform sampler2D hsPhoto; uniform vec4 hsPhotoU; uniform vec4 hsPhotoV; uniform vec4 hsStacks[${STACKS}];
-flat varying float vHsMat; varying vec2 vHsUv; varying float vHsShade; varying float vHsY; varying float vHsOver; flat varying float vHsRim;
+flat varying float vHsMat; varying vec2 vHsUv; varying float vHsShade; varying float vHsTear; varying float vHsY; varying float vHsOver; flat varying float vHsRim;
 float hwBand(float p, float a, float b, float w) { return smoothstep(a - w, a + w, p) * (1.0 - smoothstep(b - w, b + w, p)); }
 vec3 hsColour; vec3 hsBump; float hsRough; float hsMetal; float hsOpen; float hsFlat; float hsSheet; float hsPale;
 void hsSurface() {
@@ -234,6 +234,13 @@ void hsSurface() {
   float melt = 0.4 * B.w * smoothstep(0.012, 0.03, wide);
   vec3 tone = mix(vec3(1.0), texture(hsTone, at, melt).rgb * 2.5, on * D.w);
   vec3 rel = mix(vec3(0.5, 0.5, 1.0 - B.w), texture(hsRelief, at, melt).rgb, on);
+  // Plaster on a wall is one coat: what its pictures have wider than a hand would show as blotches metre after metre, so only their grain is kept.
+  float even = (1.0 - abs(vHsN.y)) * step(hsRoof[i], -0.5) * on;
+  if (even > 0.0) {
+    float broad_ = log2(float(textureSize(hsTone, 0).x)) - 4.0, bumps_ = log2(float(textureSize(hsRelief, 0).x)) - 4.0;
+    tone = mix(tone, tone * textureLod(hsTone, at, 12.0).rgb / max(textureLod(hsTone, at, broad_).rgb, vec3(0.08)), 0.85 * even);
+    rel.rg = mix(rel.rg, rel.rg - textureLod(hsRelief, at, bumps_).rg + 0.5, 0.85 * even);
+  }
   vec3 c = A.rgb * tone;
   // Brick: blue is the joint. Everything else: blue is how open a hollow is to the sky.
   c = mix(c, B.rgb * tone, B.w * rel.b);
@@ -242,14 +249,12 @@ void hsSurface() {
   float up = abs(vHsN.y), high = vHsP.y - hsGround;
   float patches = hsNoise(vHsUv * vec2(0.21, 0.27) + 3.7) * 0.6 + hsNoise(vHsUv * vec2(0.83, 0.61) + 11.0) * 0.4;
   float runs = hsNoise(vec2(vHsUv.x * 3.1, vHsUv.y * 0.16)) * (1.0 - up);
-  c *= 1.0 + D.y * (mix(0.24, 0.09, step(0.65, D.y) * (1.0 - up)) * (patches - 0.5) + 0.05 * (runs - 0.5));
-  // Under a sill, a balcony or a gutter the rain leaves its runs: a few, each as long as it happens to be, and most of a front has none (its own patches of
-  // it, by the way it faces). The shade there says how near the ledge is. And here and there the plaster has been mended.
-  float wet = clamp((1.0 - vHsShade) * 2.0, 0.0, 1.0) * (1.0 - up);
-  if (wet > 0.02) {
-    vec2 way = floor(vHsN.xz * 6.0 + 0.5); float at_ = vHsUv.x * 3.7 + 0.35 * hsNoise(vHsUv * vec2(2.0, 1.3)), one = floor(at_), in_ = at_ - one, lot = hsHash2(vec2(one, way.x * 7.0 + way.y + vHsMat));
-    float some = smoothstep(0.4, 0.62, hsNoise(vec2(vHsUv.x * 0.19 + way.x * 13.0 + way.y * 5.0, vHsUv.y * 0.13 + vHsMat))) * step(0.5, lot), ends = 0.04 + 0.5 * fract(lot * 37.0);
-    c *= mix(vec3(1.0), vec3(0.8, 0.785, 0.76), D.y * some * smoothstep(ends, ends + 0.3, wet) * smoothstep(0.0, 0.3, in_) * (1.0 - smoothstep(0.45, 1.0, in_)));
+  c *= 1.0 + D.y * (mix(0.24, 0.09, step(0.65, D.y) * (1.0 - up)) * (patches - 0.5) + 0.05 * (runs - 0.5) * step(0.45, hsRoof[i]));
+  // Rain leaves its dirt only where it really runs: from the end of a sill, a joint of the cornice, a leaking pipe. Each of those is a strip of its own
+  // (house/build.ts, tear), as wide, long and strong as it happens to be; here it only gets the threads and the ragged edge of a real one.
+  if (vHsTear > 0.002) {
+    float threads = hsNoise(vec2(vHsUv.x * 23.0, vHsUv.y * 0.55)) * 0.6 + hsNoise(vec2(vHsUv.x * 61.0, vHsUv.y * 1.1 + 7.0)) * 0.4, blot = hsNoise(vHsUv * vec2(7.0, 3.1) + 19.0);
+    c *= mix(vec3(1.0), vec3(0.5, 0.475, 0.43), min(1.0, 0.4 + 0.6 * D.y) * smoothstep(0.0, 0.62, vHsTear * (0.4 + 1.0 * threads + 0.5 * (blot - 0.5))));
   }
   float mend = smoothstep(0.71, 0.73, hsNoise(vHsUv * vec2(0.37, 0.52) + 31.0) + 0.05 * hsNoise(vHsUv * 5.0)) * step(0.9, D.y) * (1.0 - up);
   c *= mix(vec3(1.0), vec3(1.075, 1.07, 1.05), mend);
@@ -262,9 +267,6 @@ void hsSurface() {
     float field = hsNoise(vHsUv * vec2(0.085, 0.13) + 61.0) * 0.65 + hsNoise(vHsUv * vec2(0.31, 0.24) + 87.0) * 0.35;
     c = mix(c, vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))) * vec3(1.1, 1.03, 0.9), 0.16 * smoothstep(0.35, 0.75, field));
     c *= (0.98 + 0.1 * field) * (1.0 + (0.13 + 0.07 * hsLit) * grain * D.y) * (1.0 + 0.3 * hsLit * (field - 0.5));
-    // Dirt runs only where water does: from under a ledge down, in thin sharp threads of every length, thickest right below it.
-    float thread = smoothstep(0.52, 0.66, hsNoise(vec2(vHsUv.x * 11.0, vHsUv.y * 0.35 + 3.0)) * 0.7 + hsNoise(vec2(vHsUv.x * 29.0, vHsUv.y * 0.7)) * 0.3), last = hsNoise(vec2(vHsUv.x * 4.3 + 20.0, floor(vHsUv.y * 0.31))), few = smoothstep(0.42, 0.7, hsNoise(vec2(vHsUv.x * 0.9 + 6.0, floor(vHsUv.y * 0.31) * 3.0)));
-    c *= mix(vec3(1.0), vec3(0.72, 0.7, 0.665), D.y * thread * smoothstep(0.7 * last, 0.7 * last + 0.3, wet) * (0.12 + 0.68 * few));
     // Right under a ledge, and in the corner beside a surround, the sun and the wall opposite do not reach either.
     c *= mix(vec3(1.0), vec3(0.5, 0.48, 0.46), smoothstep(0.82, 0.3, vHsShade));
     // The street's dirt: strongest at the foot, its upper edge uneven.
@@ -710,8 +712,8 @@ export function wallMaterial(u: HouseUniforms): THREE.MeshStandardMaterial {
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, u);
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', `#include <common>\n${VERTEX_HEAD}${BEHIND}\nattribute vec4 hsMat; uniform float hsLid; flat varying float vHsMat; varying vec2 vHsUv; varying float vHsShade; varying float vHsY; varying float vHsOver; flat varying float vHsRim;`)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvHsMat = hsMat.x; vHsShade = hsMat.y / 255.0; vHsUv = uv; vHsY = hsFront > 0.5 && position.y > 900.0 ? 0.0 : position.y;\n${VERTEX_BODY.replace('HS_TOP', '(position.y > 900.0 ? hsTops[int(hsMat.w + 0.5)] : 1e6)')}\nvHsRim = hsFront > 0.5 ? hsTops[int(hsMat.w + 0.5)] : 1e6;\nvHsOver = position.y > hsCut && abs(hsMat.z - 1.0) > 0.5 ? 1.0 : 0.0;\nif (position.y > hsCut) transformed.y = mix(transformed.y, vHsOver > 0.5 ? hsCut : hsCut - 0.025, hsLid);\n${leftOut(`(${BEFORE.walls} || hsHidden(hsMat.w))`)}`);
+      .replace('#include <common>', `#include <common>\n${VERTEX_HEAD}${BEHIND}\nattribute vec4 hsMat; uniform float hsLid; flat varying float vHsMat; varying vec2 vHsUv; varying float vHsShade; varying float vHsTear; varying float vHsY; varying float vHsOver; flat varying float vHsRim;`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvHsMat = hsMat.x; vHsShade = hsMat.y / 255.0; vHsUv = uv; vHsTear = abs(normal.y) < 0.1 && uv.x > ${(TEAR * 0.75).toFixed(1)} ? floor(uv.x / ${TEAR.toFixed(1)} + 0.25) : 0.0; vHsUv.x -= ${TEAR.toFixed(1)} * vHsTear; vHsTear /= ${TEARS.toFixed(1)}; vHsY = hsFront > 0.5 && position.y > 900.0 ? 0.0 : position.y;\n${VERTEX_BODY.replace('HS_TOP', '(position.y > 900.0 ? hsTops[int(hsMat.w + 0.5)] : 1e6)')}\nvHsRim = hsFront > 0.5 ? hsTops[int(hsMat.w + 0.5)] : 1e6;\nvHsOver = position.y > hsCut && abs(hsMat.z - 1.0) > 0.5 ? 1.0 : 0.0;\nif (position.y > hsCut) transformed.y = mix(transformed.y, vHsOver > 0.5 ? hsCut : hsCut - 0.025, hsLid);\n${leftOut(`(${BEFORE.walls} || hsHidden(hsMat.w))`)}`);
     s.fragmentShader = s.fragmentShader
       .replace('#include <shadowmap_pars_fragment>', `#include <shadowmap_pars_fragment>\n${counts(COMMON + WALLS, u)}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\nif (vHsY > vHsRim) discard;\n${GONE}${OPEN_CUT}hsSurface();\ndiffuseColor.rgb = hsColour;`)
