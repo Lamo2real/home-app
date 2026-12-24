@@ -245,7 +245,7 @@ export function createStudio(renderer: THREE.WebGLRenderer, home: () => HomeMode
       const name = `lamp:${l.lightId}`, glow = `glow:${l.lightId}`, G = some(COUNT.glow), N = some(COUNT.lamp), power = POWER[l.kind] ?? 4;
       // Its own glass and shade, in white.
       for (const m of l.bulbs) { m.emissive.setRGB(1, 1, 1); m.emissiveIntensity = 1; }
-      for (const m of l.shades) { m.emissive.set('#ffd59a'); m.emissiveIntensity = 1 / 7.5; }
+      for (const m of l.shades) { m.emissive.set('#ffdc8a'); m.emissiveIntensity = 1 / 7.5; }
       try { for (let i = 0; i < G; i++) { pass(1 / G, [[glow, 1]]); yield; } } finally { for (const m of [...l.bulbs, ...l.shades]) m.emissive.setRGB(0, 0, 0); }
       const cap = l.casts, r = l.kind === 'ceiling' ? 0.16 : 0.09;
       if (cap) cap.castShadow = false;
@@ -349,8 +349,9 @@ export function createStudio(renderer: THREE.WebGLRenderer, home: () => HomeMode
             const put = (name: string, k: RGB3, ka = 0) => { const l = layers.get(name); if (l) dark!.addTo(sum, l, k, ka); };
             put('amb', S.amb, 1); put('skyZ', S.zenith); put('skyH', S.horizon); put('skyG', S.ground);
             if (S.sun) put('sun', S.sun);
+            // By day a lit shade must still look lit next to a sunny wall, so what glows is drawn stronger then.
             for (const [id, l] of lamps) {
-              const i = Math.max(0.1, l.level), a = i ** 1.15, g = 2 + 47 * i, c = seenLamp(l.rgb, S.day);
+              const i = Math.max(0.1, l.level), a = i ** 1.15, g = (2 + 47 * i) * (1 + 2.8 * S.day), c = seenLamp(l.rgb, S.day);
               put(`lamp:${id}`, [c[0] * a, c[1] * a, c[2] * a]); put(`glow:${id}`, [c[0] * g, c[1] * g, c[2] * g]);
             }
           });

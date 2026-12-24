@@ -356,7 +356,7 @@ export function ScenesPage() {
 
 function describeScene(id: string) {
   return ({
-    reading: 'Bright and neutral where you sit',
+    reading: 'Bright white light where you sit',
     work: 'Cool, clear light for focus',
     movie: 'Very low light, nearly dark',
     evening: 'Warm white, softly through the home',
