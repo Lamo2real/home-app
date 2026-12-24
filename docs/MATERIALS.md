@@ -177,7 +177,7 @@ shows an ordinary room, and shows the real one while you walk.
 
 A TV or a computer screen that is off is black glass in a thin frame (`screenGlass`, furniture/mirror.ts). While you walk within
 8 m of a TV the same way of drawing as a mirror's shows the real room in it, fainter than dark glass gives it back, and a little soft: under 4 % straight on,
-more from the side, and for only a quarter of the still view's pictures. The street behind the windows is left out of it. On a phone, and in a computer screen, it shows the room's walls,
+more from the side, and for only a quarter of the still view's pictures. The street behind the windows is left out of it, and so is furniture more than 5 m from the screen: that is lost in the dark. On a phone, and in a computer screen, it shows the room's walls,
 ceiling and windows instead, as glaze does, with nothing drawn twice. Lamps are never hot dots in it. Without a graphics card it is
 the plain dark box it was.
 

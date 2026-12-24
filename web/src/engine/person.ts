@@ -106,8 +106,12 @@ function shape(m: THREE.SkinnedMesh) {
 /** On a phone his shadow, and he in a mirror as wide as a thumb, are of a simpler shape: a corner may be so far off, m. */
 const FEWER = 0.012;
 function fewer(m: THREE.SkinnedMesh) {
-  const g = m.geometry, all = g.index, c = all && smallScreen() ? coarse(g, FEWER) : g;
-  if (!all || c === g || !c.index) return;
+  const g = m.geometry, all = g.index;
+  if (!all || !smallScreen()) return;
+  // (The file keeps some of its corners packed.)
+  const loose = (name: string) => { const a = g.getAttribute(name), out = new Float32Array(a.count * 3); for (let i = 0; i < a.count; i++) out.set([a.getX(i), a.getY(i), a.getZ(i)], i * 3); return new THREE.BufferAttribute(out, 3); };
+  const own = new THREE.BufferGeometry().setAttribute('position', loose('position')).setAttribute('normal', loose('normal')).setIndex(all), c = coarse(own, FEWER);
+  if (c === own || !c.index) return;
   // Both lists of triangles in one: which one is drawn is only a matter of where it begins.
   const n = all.count, some = c.index.count, ids = new Uint32Array(n + some), whole = () => g.setDrawRange(0, n), simple = () => g.setDrawRange(n, some);
   ids.set(all.array); ids.set(c.index.array, n);

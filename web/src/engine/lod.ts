@@ -28,34 +28,39 @@ function weld(pos: ArrayLike<number>, n: number): Uint32Array {
 
 /**
  * Which piece of the shape each corner belongs to, and how large that piece's own cells may be: a chair's leg, a rail or a
- * cord is thinner than a cell, and would be gone. A piece's surface over its length says how thick it is.
+ * cord is thinner than a cell, and would be gone. A piece's surface over its length says how thick it is. `sheets`: a leaf is a
+ * sheet, not a rod: it keeps its outline with far fewer corners across (for a shadow; its bend shows only in the light).
  */
-function pieces(pos: ArrayLike<number>, n: number, index: ArrayLike<number> | null, count: number, cell: number): { of: Uint32Array; cells: Float32Array } {
+function pieces(pos: ArrayLike<number>, n: number, index: ArrayLike<number> | null, count: number, cell: number, sheets = false): { of: Uint32Array; cells: Float32Array } {
   const up = weld(pos, n);
   const top = (i: number) => { while (up[i] !== i) { up[i] = up[up[i]!]!; i = up[i]!; } return i; };
   for (let i = 0; i + 2 < count; i += 3) {
     const a = top(index ? index[i]! : i), b = top(index ? index[i + 1]! : i + 1), c = top(index ? index[i + 2]! : i + 2), m = Math.min(a, b, c);
     up[a] = up[b] = up[c] = m;
   }
-  const ids = new Map<number, number>(), of = new Uint32Array(n), box: number[] = [], area: number[] = [];
+  const ids = new Map<number, number>(), of = new Uint32Array(n), box: number[] = [], area: number[] = [], way: number[] = [];
   for (let i = 0, p = 0; i < n; i++, p += 3) {
     const r = top(i);
     let id = ids.get(r);
-    if (id === undefined) { id = ids.size; ids.set(r, id); area.push(0); box.push(Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity); }
+    if (id === undefined) { id = ids.size; ids.set(r, id); area.push(0); way.push(0, 0, 0); box.push(Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity); }
     of[i] = id;
     for (let k = 0; k < 3; k++) { const v = pos[p + k]!, j = id * 6 + k; if (v < box[j]!) box[j] = v; if (v > box[j + 3]!) box[j + 3] = v; }
   }
   for (let i = 0; i + 2 < count; i += 3) {
     const a = (index ? index[i]! : i) * 3, b = (index ? index[i + 1]! : i + 1) * 3, c = (index ? index[i + 2]! : i + 2) * 3;
     const x = pos[b]! - pos[a]!, y = pos[b + 1]! - pos[a + 1]!, z = pos[b + 2]! - pos[a + 2]!, u = pos[c]! - pos[a]!, v = pos[c + 1]! - pos[a + 1]!, w = pos[c + 2]! - pos[a + 2]!;
-    area[of[a / 3]!]! += Math.hypot(y * w - z * v, z * u - x * w, x * v - y * u) / 2;
+    const id = of[a / 3]!, i0 = y * w - z * v, i1 = z * u - x * w, i2 = x * v - y * u;
+    area[id]! += Math.hypot(i0, i1, i2) / 2;
+    way[id * 3]! += i0 / 2; way[id * 3 + 1]! += i1 / 2; way[id * 3 + 2]! += i2 / 2;
   }
-  return { of, cells: Float32Array.from(area, (s, i) => Math.max(1e-4, Math.min(cell, s / (6 * Math.max(1e-6, Math.hypot(box[i * 6 + 3]! - box[i * 6]!, box[i * 6 + 4]! - box[i * 6 + 1]!, box[i * 6 + 5]! - box[i * 6 + 2]!)))))) };
+  // The sides of a closed shape look every way, and as much one way as the other; a sheet's look one way.
+  const open = (i: number, s: number) => Math.hypot(way[i * 3]!, way[i * 3 + 1]!, way[i * 3 + 2]!) > 0.6 * s;
+  return { of, cells: Float32Array.from(area, (s, i) => Math.max(1e-4, Math.min(cell, s / ((sheets && open(i, s) ? 2.2 : 6) * Math.max(1e-6, Math.hypot(box[i * 6 + 3]! - box[i * 6]!, box[i * 6 + 4]! - box[i * 6 + 1]!, box[i * 6 + 5]! - box[i * 6 + 2]!)))))) };
 }
 
 /** Which corners stand for which: for each, the one nearest the middle of those in its cell. `normals`: only those that face the same way are one. */
 function gather(pos: ArrayLike<number>, n: number, index: ArrayLike<number> | null, count: number, cell: number, normals: ArrayLike<number> | null): Uint32Array {
-  const part = pieces(pos, n, index, count, cell), cells = new Map<number, number>(), of = new Uint32Array(n), sum: number[] = [];
+  const part = pieces(pos, n, index, count, cell, !normals), cells = new Map<number, number>(), of = new Uint32Array(n), sum: number[] = [];
   for (let i = 0, p = 0; i < n; i++, p += 3) {
     let side = 0;
     if (normals) {

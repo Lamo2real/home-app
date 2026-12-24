@@ -230,7 +230,14 @@ phone, 1.2 cm on a computer) and face the same way are one, and triangles left w
 (a chair's leg, a rail) has smaller cells, so it never vanishes. It is only another list of triangles over the corners the
 graphics card has, put in just before a picture is drawn and taken out right after, and only when a cell is under about two
 points of that picture. The still view always draws the whole shapes. The home's one shadow (`light/caster.ts`) is made of
-such shapes too (4 cm on a phone, 1.2 cm on a computer). Without a graphics card none of this is made.
+such shapes too (4 cm on a phone, 1.2 cm on a computer); in it a leaf keeps its outline with few corners across. On a phone your
+own shadow, and you in a mirror, are simpler as well. Without a graphics card none of this is made.
+
+**Only the side you look at** (`engine/sectors.ts`). The street and the building stand all round the home in a few large shapes. Out of
+a window all of each was drawn for the little that shows. Their triangles lie in order round the home, in 48 slices like a cake's, and a
+picture draws the one run of slices it can see. It is still one draw, and nothing that shows is ever left out; a shadow has all of it.
+While you walk the outside shows only through the windows: `walk-hide.ts` finds the part of the picture they lie in, and the slices, the cars and the
+people outside it are left out too (all of it counts again when a wall to the outside opens for the camera). When only the shadows are asked for (before a mirror's picture, or for your own shadow), nothing else is drawn (`drawShadows`).
 
 ## The fly-in
 

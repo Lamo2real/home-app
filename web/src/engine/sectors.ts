@@ -10,7 +10,20 @@ const SLICES = 48;
 /** Not worth it for less than this many triangles. */
 const LEAST = 1500;
 
-const seen = new THREE.Frustum(), view = new THREE.Matrix4();
+const seen = new THREE.Frustum(), view = new THREE.Matrix4(), crop = new THREE.Matrix4();
+
+/**
+ * Walking, the outside shows only through the windows: the part of `camera`'s picture that all of them lie in (-1 to 1: left, right,
+ * foot, top), found by engine/walk-hide.ts. Null: anywhere in it. Any other camera (a mirror's) sees what it sees.
+ */
+export const outlook: { camera: THREE.Camera | null; box: readonly [number, number, number, number] | null } = { camera: null, box: null };
+/** What `camera` sees of the outside, as a projection; `to` is given back. */
+export function outward(camera: THREE.Camera, to: THREE.Matrix4): THREE.Matrix4 {
+  to.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+  if (outlook.camera !== camera || !outlook.box) return to;
+  const [l, r, b, t] = outlook.box, x = 2 / Math.max(1e-3, r - l), y = 2 / Math.max(1e-3, t - b);
+  return to.premultiply(crop.set(x, 0, 0, (-x * (l + r)) / 2, 0, y, 0, (-y * (b + t)) / 2, 0, 0, 1, 0, 0, 0, 0, 1));
+}
 
 /** The shortest run of slices, round the cake, that has every one that shows in it: the first, and how many. */
 export function run(shows: readonly boolean[]): [number, number] {
@@ -49,7 +62,7 @@ export function bySector(mesh: THREE.Mesh, x: number, z: number) {
   mesh.onBeforeRender = function (...a) {
     before.apply(this, a);
     const [, , camera] = a;
-    seen.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(mesh.matrixWorld));
+    seen.setFromProjectionMatrix(outward(camera, view).multiply(mesh.matrixWorld));
     const [from, many] = run(boxes.map((b) => !b.isEmpty() && seen.intersectsBox(b))), to = from + many;
     const start = size[from]!, stop = to <= SLICES ? size[to]! : n / 3 + size[to - SLICES]!;
     g.setDrawRange(start * 3, (stop - start) * 3);

@@ -54,6 +54,7 @@ import { partsOf, WalkOutline } from './walk-outline';
 import { FigureShadow } from './person-shadow';
 import { WalkHide } from './walk-hide';
 import { CELL, FarShapes } from './lod';
+import { outlook } from './sectors';
 import { onCeiling } from './furniture/lamps';
 import { CUT_SHARE, gapFor, HomeCut, type Cuts, type Gap } from './home-cut';
 import { PERSON_FILE, WalkRig, type WalkFigure } from './walk-rig';
@@ -682,6 +683,8 @@ export async function createHouse(
     if (walkRig.tick(now, light.sunlit, camera.position)) more = true;
     if (openWalls(now)) more = true;
     if (walkState && !poseTween) walkHide.update(model.layout, model, camera.position, walkOpen.open.walls); else walkHide.show();
+    outlook.camera = camera; // (the still view's pictures are taken with it too)
+    outlook.box = walkState && !poseTween && !tourRun && !light.software ? walkHide.outlook(model.layout, camera, walkOpen.open.walls) : null;
     hangLamps();
 
     for (const [id, tw] of tweens) {
