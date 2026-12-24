@@ -95,8 +95,8 @@
   .topbar:has(> .walk-room) > .status .chip-text { display: none; }
   .topbar:has(> .walk-room) > .walk-room { flex: 1 1 0; min-width: 0; max-width: none; justify-content: flex-start; }
   .topbar:has(> .walk-room) .tod { margin-left: 0; flex: none; }
-  .topbar:has(> .walk-room) .tod-pill { min-width: 0; }
-  .topbar:has(> .walk-room) > .walk-leave { flex: none; }
+  /* Picture over word, as the keys on Home: the longest time of day still leaves the room its whole name. */
+  .topbar:has(> .walk-room) :is(.tod-pill, .walk-leave) { flex: none; flex-direction: column; justify-content: center; gap: 1px; min-width: 60px; padding: 0 8px; font-size: var(--fs-s); line-height: 1.2; }
   .chip.icon.walk-set { top: auto; right: var(--gutter-p); bottom: 12px; z-index: 13; width: 104px; justify-content: center; }
   .walk-set .chip-text { display: block; }
   .chip.walk-scenes { justify-self: stretch; height: var(--tap); margin-right: 112px; padding: 0 12px; gap: 10px; justify-content: flex-start; text-align: left; }
