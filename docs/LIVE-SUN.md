@@ -122,8 +122,10 @@ different places to take a photograph (`out`, `home`, `walk`). Between two moods
 is the nearer one's.
 
 Afternoon's sun stands to one side of the building's front, so one street front is in the sun and the next in shade, and
-the front across the yard is sunlit when you look out of a yard window. It lies in patches on the floors on the street side;
-a room to the yard has none. On a sunny day the shade outside gets a little light on top of the sky's own (`ltFill`), so sun
+the front across the yard is sunlit when you look out of a yard window. It lies in patches on the floors on the street side.
+**Walking, a fixed mood's sun comes in at the windows of the room you walked into** (`sunInto` in `rooms.ts`): slanting, on the
+sill and the floor, no higher than the mood has it, and it stays there for the whole walk. Where enough of it came in already
+nothing moves. Going out puts it back. Live's sun is the real one and never moves for this. On a sunny day the shade outside gets a little light on top of the sky's own (`ltFill`), so sun
 and shade stay clearly apart; under a grey sky it gets none extra. Outside, the still view also smooths small grain between
 points that look alike (`soft` in `still.ts`); inside it does not.
 
@@ -144,10 +146,12 @@ window. A room with light of its own hardly gets any of it, and it has no side i
 of the sky's blue out of a room, so white walls and ceilings are white; a sunset stays warm. Between two doorways that lead to
 different rooms neither counts, so the light has no edge there (`plan-map.ts`).
 
-Standing in a room by day, its windows are what lights it: bright near the glass, about half as bright across the room. The
+Standing in a room by day, its windows are what lights it: bright near the glass, less than half as bright across the room, so
+what comes round from the walls is held back (`ROUND_DAY`) and corners and the feet of things are darker. A pane shines
+evenly to all sides, more down to the floor than up to the ceiling (`ltPane`). The outside is seen brighter than the room. The
 still view draws each window as a lamp of its size with real shadows; while you move the shader adds the same light without
 them (`ltWindows`, 8 windows at most). What comes round is less where surfaces meet (`ltCorner`: skirting, ceiling, corners),
-and curtains let the day through (`LT_SHEER`). The sun's patch is never so bright that the tiles under it are gone
+and curtains let the day through (`LT_SHEER`); they hang a hand from the glass, so the whole pane lights them, never one point of it. The sun's patch is never so bright that the tiles under it are gone
 (`ltInside`), it lights the room from where it falls, and a bathroom's white tiles send more of it back.
 
 At night the window glass mirrors the lit room, moving and at rest: docs/WINDOW-VIEWS.md "The glass itself".
