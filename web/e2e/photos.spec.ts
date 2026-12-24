@@ -72,6 +72,37 @@ test('Scenes: every card shows the home in that light, taken here, and then noth
   expect(Date.now() - t0).toBeLessThan(process.env.CI ? 15_000 : 6000);
 });
 
+test('Walking: the shelf shows the room you stand in, in each light, and never the last one', async ({ page }, info) => {
+  test.setTimeout(LONG * 3);
+  const errors = watchErrors(page);
+  await page.goto('/?demo=1');
+  await storeReady(page);
+  const strip = () => page.locator('.scenebar .photo').evaluateAll((els) => els.map((e) => e.querySelector<HTMLImageElement>('img:last-of-type')?.src ?? null));
+  const enter = (room: string) => page.evaluate((r) => window.__lumen!.house!.walk(r), room);
+  const taken = () => expect.poll(async () => { const s = await strip(); return s.length > 5 && s.every(Boolean); }, { timeout: LONG, intervals: [300] }).toBe(true);
+  await enter('bath');
+  await expect(page.locator('.scene-for')).toHaveText('For Bathroom');
+  await taken();
+  const bath = await strip();
+  await page.screenshot({ path: `${SHOTS}/photos-walk-${info.project.name}.png` });
+  // Two that leave the room dark say so; All off has its own sign.
+  await expect(page.locator('.scene-chip', { hasText: 'Movie' }).locator('.photo-dark')).toHaveText('Goes dark');
+  await expect(page.locator('.scene-chip', { hasText: 'Night light' }).locator('.photo-dark')).toHaveCount(0);
+  await expect(page.locator('.scene-chip', { hasText: 'All off' }).locator('.photo-off')).toBeVisible();
+  // Standing still, nothing is drawn once they are ready.
+  await page.waitForTimeout(600);
+  const f0 = await page.evaluate(() => window.__lumen!.frames());
+  await page.waitForTimeout(1200);
+  expect(await page.evaluate(() => window.__lumen!.frames())).toBe(f0);
+  // Another room: the old pictures go at once, its own come.
+  await page.evaluate(() => window.__lumen!.house!.leaveWalk());
+  await enter('kitchen');
+  await expect(page.locator('.scene-for')).toHaveText('For Kitchen');
+  await expect.poll(async () => (await strip()).some((s) => s && bath.includes(s)), { timeout: 5000 }).toBe(false);
+  await taken();
+  expect(errors).toEqual([]);
+});
+
 test('Rooms: a room’s photograph follows its lamps, and only its own', async ({ page }, info) => {
   test.setTimeout(LONG * 3);
   await page.goto('/rooms?demo=1');

@@ -342,7 +342,7 @@ export function createStudio(renderer: THREE.WebGLRenderer, home: () => HomeMode
             put('amb', S.amb, 1); put('skyZ', S.zenith); put('skyH', S.horizon); put('skyG', S.ground);
             if (S.sun) put('sun', S.sun);
             for (const [id, l] of lamps) {
-              const i = Math.max(0.04, l.level), a = i ** 1.15, g = 6 + 40 * i;
+              const i = Math.max(0.1, l.level), a = i ** 1.15, g = 6 + 40 * i;
               put(`lamp:${id}`, [l.rgb[0] * a, l.rgb[1] * a, l.rgb[2] * a]); put(`glow:${id}`, [l.rgb[0] * g, l.rgb[1] * g, l.rgb[2] * g]);
             }
           });

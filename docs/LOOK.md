@@ -191,13 +191,17 @@ Room and scene cards show the person's own 3D home. The app takes the pictures i
 - A scene or an idea: always after dark, so scenes can be compared, in the room you picked (on Scenes, the one picked
   there). For the whole home each shows in the room it is made for (`ROOM_OF`: work in the office, dinner at the table),
   the rest in the living room. A room that is not on the plan has no picture.
+- While you walk, the shelf shows the room you stand in: one camera for a room, only the light changes. A card never keeps
+  the picture of the room you left: until its own is ready it is a plain mount. On a phone these are 330 by 220.
+- A scene with no lamp on in that room says "Goes dark" on its picture (`goesDark` in `lib/scenes.ts`); All off has a
+  power sign (`SceneMark`). A lamp of the room's own, however low, is always seen to be on (`exposure`).
 - A photograph has a key made of everything that can be seen in it. It is made again only when the key changes: a lamp,
   the furniture, a wall, or 5° of sun (about 20 minutes), a step of cloud. The whole night is one light.
 
 **Where the camera stands** (`lib/photo-spot.ts`): in a corner or a doorway, 1.45 m up. Every spot is tried with a
 coarse picture of plain blocks (`lib/photo-rays.ts`). The best one shows depth, the room's own things and its lamps, has
 nothing right in front, and no bare wall or tall cupboard in the middle. The room's main piece (`MAIN`: the table, the bed,
-the desk, the worktop, the bath) stands whole in it, and the next room's things count against it.
+the desk, the worktop, the bath, the bench in the hallway) stands whole in it, and the next room's things count against it.
 
 **How it is taken** (`engine/photo/`)
 - The room is drawn from a scene of its own, in the renderer Home already has: whole walls, ceilings, shut outer doors.
@@ -215,8 +219,8 @@ the desk, the worktop, the bath) stands whole in it, and the next room's things 
 
 **When** (`ui/look/photos.ts`)
 - Only for cards on the screen (Home behind another page asks for none), only while nothing else goes on: 450 ms after
-  the last touch, in slices of 7 ms with a wait for the graphics card between them. Never while you walk, drag or the
-  page is hidden.
+  the last touch, in slices of 7 ms with a wait for the graphics card between them. Never while you take a step, drag or the
+  page is hidden; standing still in a room is fine. Go to another room, and a picture begun for the last one is dropped.
 - Then it stops: 0 frames.
 - What a home brings in after its first picture (the pictures of its surfaces, the models of its furniture) is waited for
   first, and asked for when Rooms was opened before Home (`Finer` in `studio.ts`). When some of it never comes, the

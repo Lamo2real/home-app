@@ -62,7 +62,9 @@ export function photoSky(s: SkyIn): PhotoSky {
  */
 export function exposure(average: number, day: number, lit = 1): number {
   const a = Math.log(Math.max(1e-4, average));
-  return Math.exp((Math.log(0.34 + 0.1 * lit) - 0.42 * a) * (1 - day) + (Math.log(0.4) - a) * day);
+  // A low lamp of the room's own is still seen to be on: a night light is dim, never black.
+  const dark = Math.max(Math.log(0.34 + 0.1 * lit) - 0.42 * a, lit === 1 ? Math.log(0.07) - a : -Infinity);
+  return Math.exp(dark * (1 - day) + (Math.log(0.4) - a) * day);
 }
 /** What counts as white: lamplight after dark, daylight by day. */
 export const whiteBalance = (day: number): RGB3 => [0.66 + 0.34 * day, 1, 2.05 - 1.03 * day];

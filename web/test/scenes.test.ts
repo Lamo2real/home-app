@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { HomeState, Light } from '../../shared/contract';
-import { BUILT_IN_SCENES, activeScene, fitTarget, intendedHome, matches, planScene } from '../src/lib/scenes';
+import { BUILT_IN_SCENES, activeScene, fitTarget, goesDark, intendedHome, matches, planScene } from '../src/lib/scenes';
 import { light as fakeLight } from './fake-provider';
 
 const light = (id: string, roomId: string, extra: Partial<Light> = {}): Light => fakeLight(id, { roomId, mirekRange: [153, 454], ...extra });
@@ -17,6 +17,22 @@ const home: HomeState = {
 home.lights[5]!.roomId = null;
 
 const scene = (id: string) => BUILT_IN_SCENES.find((s) => s.id === id)!;
+
+describe('a scene that leaves a room dark', () => {
+  const at = (id: string) => BUILT_IN_SCENES.find((s) => s.id === id)!;
+  const two: HomeState = { rooms: [
+    { id: 'l', name: 'Living', archetype: 'living_room', lightIds: ['a'], groupedLightId: 'g' }, { id: 'h', name: 'Hall', archetype: 'hallway', lightIds: ['b'], groupedLightId: 'h' },
+    { id: 'e', name: 'Empty', archetype: 'other', lightIds: [], groupedLightId: 'e' },
+  ], lights: [fakeLight('a', { roomId: 'l' }), fakeLight('b', { roomId: 'h' })] } as unknown as HomeState;
+  it('is told room by room; for the whole home only when every lamp goes off', () => {
+    expect(goesDark(at('night'), two, 'l')).toBe(true);
+    expect(goesDark(at('night'), two, 'h')).toBe(false);
+    expect(goesDark(at('night'), two)).toBe(false);
+    expect(goesDark(at('off'), two)).toBe(true);
+    expect(goesDark(at('evening'), two, 'l')).toBe(false);
+    expect(goesDark(at('off'), two, 'e')).toBe(false); // no lamps there, so nothing goes off
+  });
+});
 
 describe('scenes', () => {
   it('every built-in scene sets every light in the home', () => {

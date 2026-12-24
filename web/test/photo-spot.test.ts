@@ -11,7 +11,7 @@ const home = demo as unknown as HomeLayout;
 
 describe('photoSpot', () => {
   const world = photoWorld(home);
-  it.each([['dining', 'dining_table'], ['bedroom', 'bed'], ['office', 'desk'], ['living_room', 'sofa'], ['kitchen', 'counter'], ['bathroom', 'bathtub']])('%s: the picture is of its %s', (archetype, kind) => {
+  it.each([['dining', 'dining_table'], ['bedroom', 'bed'], ['office', 'desk'], ['living_room', 'sofa'], ['kitchen', 'counter'], ['bathroom', 'bathtub'], ['hallway', 'bench']])('%s: the picture is of its %s', (archetype, kind) => {
     const room = home.rooms.find((r) => r.archetype === archetype)!, s = photoSpot(home, room.id, world)!, main = mainPieces(home, room.id);
     expect([...main].map((i) => home.furniture[i]!.kind)).toContain(kind);
     let star = 0, sofa = 0, all = 0;

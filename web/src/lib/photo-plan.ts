@@ -53,7 +53,7 @@ export function mainRoom(l: HomeLayout): string | null {
 /** The room each scene of the whole home is shown in: the one it is made for. Any other scene: the living room. */
 const ROOM_OF: Record<string, readonly string[]> = {
   'idea:reading': ['bedroom'], 'idea:deep-work': ['office'], 'idea:evening-work': ['dining'], 'idea:late-night-work': ['office'], 'idea:night': ['bedroom'], 'idea:daylight': ['kitchen'],
-  'scene:work': ['office'], 'scene:evening': ['bedroom'], 'scene:dinner': ['dining', 'kitchen'], 'scene:night': ['hallway', 'bedroom'],
+  'scene:work': ['office'], 'scene:evening': ['bedroom'], 'scene:dinner': ['dining', 'kitchen'], 'scene:night': ['bathroom', 'hallway', 'bedroom'],
 };
 export function sceneRoom(l: HomeLayout, scene: string): string | null {
   for (const kind of ROOM_OF[scene] ?? []) { const r = l.rooms.find((x) => x.archetype === kind && x.polygon.length > 2 && l.fixtures.some((f) => f.roomId === x.id)); if (r) return r.id; }

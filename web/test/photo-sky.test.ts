@@ -65,6 +65,10 @@ describe('how much the picture is lifted', () => {
     expect(shown(1)).toBeGreaterThan(2 * shown(0.1));
     expect(shown(0.02, 0)).toBeLessThan(shown(0.02, 0.5));
     expect(shown(0.02, 0.5)).toBeLessThan(shown(0.02, 1));
+    // The faintest lamp of the room is still seen to be on, and stays well under an evening.
+    expect(shown(0.005)).toBeCloseTo(0.07);
+    expect(shown(0.005)).toBeGreaterThan(3 * shown(0.005, 0));
+    expect(shown(0.005)).toBeLessThan(0.5 * shown(0.3));
   });
   it('white is lamplight after dark and daylight by day', () => {
     expect(whiteBalance(1)).toEqual([1, 1, expect.closeTo(1.02)]);
