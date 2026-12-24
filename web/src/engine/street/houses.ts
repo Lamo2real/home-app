@@ -5,6 +5,7 @@
  */
 import * as THREE from 'three';
 import { groundAt, ownHouses, type P2, type RoofLook, type StreetHouse, type StreetSpec, type WallLook } from '../../lib/street-spec';
+import { reliefZ } from '../pictures/squeeze';
 import { CLEAR, type Clearing } from './clear';
 import { STREET_FILES, plain, setOf, tile } from './assets';
 import { outside, type Quality, type StreetLight } from './light';
@@ -117,7 +118,7 @@ const WALL_COLOR = /* glsl */ `
   // ---- the wall's own skin
   vec2 suv = vec2(u + seed * 7.3, v) / stSkinSize;
   vec3 skin = texture2D(stSkin, suv).rgb * stSkinInv;
-  stBump = texture2D(stSkinBump, suv).xyz * 2.0 - 1.0; stBump.xy *= 1.0 - smoothstep(0.012, 0.05, wide);
+  stBump = texture2D(stSkinBump, suv).xyz * 2.0 - 1.0; ${reliefZ('stBump')} stBump.xy *= 1.0 - smoothstep(0.012, 0.05, wide);
   float n1 = stNoise(vec2(u * 0.35 + seed * 31.0, v * 0.22)), n2 = stNoise(vec2(u * 2.6 + seed * 11.0, v * 0.35));
   vec3 wall = tint * skin * (0.93 + 0.14 * n1);
   // Rain and dust: streaks from the top, a darker foot.
@@ -341,7 +342,7 @@ export function buildHouses(spec: StreetSpec, light: StreetLight, quality: Quali
       vertex: CLEAR.vertex('who') + 'vCover = cover; vTone = tone.rgb; vOwn = tone.a; vec3 stAl = vec3(cover.z, 0.0, cover.w); vStT = normalMatrix * stAl; vStY = normalMatrix * cross(normal, stAl);',
       fragmentHead: CLEAR.fragmentHead + 'varying vec4 vCover; varying vec3 vTone; varying float vOwn; varying vec3 vStT; varying vec3 vStY; uniform sampler2D stSkin; uniform sampler2D stSkinBump; uniform vec3 stSkinInv; uniform vec2 stSkinSize; vec3 stBump; float stSoak;',
       color: CLEAR.color + /* glsl */ `
-  { vec2 q = vCover.xy * stSkinSize; vec3 c = texture2D(stSkin, q).rgb * stSkinInv * vTone; stBump = texture2D(stSkinBump, q).xyz * 2.0 - 1.0; stBump.xy *= 1.0 - smoothstep(0.02, 0.09, fwidth(vCover.x));
+  { vec2 q = vCover.xy * stSkinSize; vec3 c = texture2D(stSkin, q).rgb * stSkinInv * vTone; stBump = texture2D(stSkinBump, q).xyz * 2.0 - 1.0; ${reliefZ('stBump')} stBump.xy *= 1.0 - smoothstep(0.02, 0.09, fwidth(vCover.x));
     float n = stNoise(vStP.xz * 0.45), m = stNoise(vStP.xz * 0.09 + 7.0), o = stNoise(vStP.xz * 2.1 + 3.0); c *= 0.84 + 0.12 * n + 0.18 * m + 0.08 * o;
     float flatK = smoothstep(0.93, 0.99, vStN.y);
     { // Weather and mending: welded lengths, patches, puddle rims and grit on a flat roof; soot, moss and paler sheets on a slope.

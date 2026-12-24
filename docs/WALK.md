@@ -266,6 +266,8 @@ in the account. There are no goals, no points and no badges: walking is for look
 - **Only his own shadow is drawn again when he moves** (`web/src/engine/person-shadow.ts`): the sun's map of the home is
   kept without him, copied back for each step, and he is drawn over it. The picture is the same to the last pixel, with
   290 draw calls instead of 700.
+- **What walls hide is not drawn** (`lib/walk-seen.ts`, `engine/walk-hide.ts`): furniture and lamps in rooms the camera
+  cannot see into. Doors, windows and open walls let it see through. In doubt a thing is drawn. Its light and its shadow stay.
 
 ## Motion
 

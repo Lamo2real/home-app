@@ -120,9 +120,16 @@ export class FigureShadow {
     return d;
   }
 
-  dispose() {
-    this.kept?.dispose();
+  /** Nobody walks: the copy goes, as large as the sun's map itself. The next walk makes it again. */
+  rest() {
+    if (!this.kept) return;
+    this.kept.dispose();
     this.kept = null;
+    this.fresh = false;
+  }
+
+  dispose() {
+    this.rest();
     for (const d of this.made) d.dispose();
     if (this.able) Object.defineProperty(this.r.shadowMap, 'needsUpdate', { configurable: true, writable: true, value: this.r.shadowMap.needsUpdate });
   }

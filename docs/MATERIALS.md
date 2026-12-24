@@ -114,6 +114,21 @@ a relief 512, gloss 256; about half of that on a phone.
 `web/test/room-assets.test.ts` fails when the small set passes 120 MB. A phone keeps one copy, the graphics card's. The
 made sky is stored in half-size numbers, because iPhones cannot smooth pictures of 32-bit ones.
 
+## Graphics memory
+
+The files stay WebP. On their way in, a worker (`engine/pictures/`) turns each into the graphics card's own small format, so
+it takes a quarter or an eighth of the memory and is drawn quicker. The street's and the house's colours go the same way.
+
+| | Computer | Phone | Memory, against a plain picture |
+|---|---|---|---|
+| Colours | BC1 | ETC1 (every ETC2 card reads it) | an eighth |
+| Reliefs, and gloss with nothing in its third number | BC5 | two plain numbers | a quarter, half |
+
+The third number of a relief follows from the other two (`reliefZ`). As they are stay: a picture that is see-through (leaves), a
+relief smoothed so far that its third number says something of its own, gloss with three numbers, and everything where the
+browser has no such format or no graphics card. The smaller copies are mixed as light, as the card mixes them. On the demo
+home's fixed pictures no dot is more than 12 steps of 255 off, and the middle one less than one.
+
 **Without a graphics card** (a remote desktop, a test machine) the processor works out every dot, and the full look takes
 two and a half times as long to draw. There nothing comes in: the plain colours and the code-built furniture stay
 (`roomsFit`), and the materials look no picture up, not even one dot (`dressFor`): that alone saves a fifth of the time.
