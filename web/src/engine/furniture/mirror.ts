@@ -150,7 +150,7 @@ export function screenGlass(w: number, h: number, real: false | readonly [x0: nu
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n\treflectedLight.directSpecular = vec3( 0.0 );\n\tif ( mrOn > 0.5 ) reflectedLight.indirectSpecular = vec3( 0.0 );')
       .replace('#include <dithering_fragment>', `#include <dithering_fragment>
 	if ( mrOn > 0.5 ) {
-		float mrBack = 0.3 * ${GLASS_BACK} + ${1 - GLASS_BACK} * pow( 1.0 - clamp( dot( normalize( vNormal ), normalize( vViewPosition ) ), 0.0, 1.0 ), 5.0 );
+		float mrBack = 0.42 * ${GLASS_BACK} + ${1 - GLASS_BACK} * pow( 1.0 - clamp( dot( normalize( vNormal ), normalize( vViewPosition ) ), 0.0, 1.0 ), 5.0 );
 		#ifdef USE_MAP
 		// Toward its edges it goes into the black of its frame.
 		vec2 mrEdge = smoothstep( vec2( 0.0 ), vec2( 0.2, 0.3 ), min( vMapUv, 1.0 - vMapUv ) );

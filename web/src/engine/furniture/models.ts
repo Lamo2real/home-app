@@ -24,7 +24,7 @@ export const STRETCH = 1.25;
 const WORN: Partial<Record<PieceId, Record<string, { rough: number; relief: number }>>> = {
   armchair: { pillow: { rough: 1.6, relief: 0.5 } },
   // Fine cloth. (Any deeper and what a graphics card does to a picture to keep it small shows as rows of blocks under a lamp.)
-  sofa: { fabric: { rough: 1, relief: 0.7 } }, sofa_small: { fabric: { rough: 1, relief: 0.7 } },
+  sofa: { fabric: { rough: 1, relief: 1 } }, sofa_small: { fabric: { rough: 1, relief: 1 } },
 };
 
 const ready = new Map<PieceId, Model>();

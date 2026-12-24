@@ -176,8 +176,8 @@ shows an ordinary room, and shows the real one while you walk.
 ## Screens
 
 A TV or a computer screen that is off is black glass in a thin frame (`screenGlass`, furniture/mirror.ts). While you walk within
-8 m of a TV the same way of drawing as a mirror's shows the real room in it, fainter than dark glass gives it back, and a little soft: under 4 % straight on,
-more from the side, and for only a quarter of the still view's pictures. The street behind the windows is left out of it. On a phone, and in a computer screen, it shows the room's walls,
+8 m of a TV the same way of drawing as a mirror's shows the real room in it, fainter than dark glass gives it back, soft, and going out toward its edges: under 3 % straight on,
+more from the side, and for only a quarter of the still view's pictures. The street behind the windows is left out of it, and so are you: it hangs at chest height and would show a body without a head. On a phone, and in a computer screen, it shows the room's walls,
 ceiling and windows instead, as glaze does, with nothing drawn twice. Lamps are never hot dots in it. Without a graphics card it is
 the plain dark box it was.
 
@@ -187,7 +187,7 @@ The wall's own paint works that out, for two TVs at most: no light and no draw m
 ## Thresholds
 
 Where two rooms with different floors meet lies one flat oak strip, 7 cm wide and 9 mm high (`engine/thresholds.ts`), in the
-doorway and on under the wall, so no tile ends in a bare edge, also where a wall has opened for the camera. All of a home's strips are
+doorway and on under the wall, so no tile ends in a bare edge, also where a wall has opened for the camera. Two that meet at a corner are cut slantwise, one that runs into another's side stops at it (`endOf`). All of a home's strips are
 one draw. Tiles are laid from their room's own corner, so their first joint lies on it. They come with the slab: the tour never
 shows them in blueprint.
 
@@ -258,7 +258,7 @@ changes.
 | Radiator | Under a window in an outside wall, not in a bathroom, when nothing stands in front of it |
 | Curtains on a rod | Living room, dining room, bedrooms, office. They end on a desk's top and give way to a wardrobe |
 | Switch and socket | Beside each door, and low on a long wall |
-| Tiles | Bathroom walls, and from a worktop to the cupboards. Each is a tile of its own with a 2.6 mm joint of light grey grout round it, a small edge that turns down to that, and a white and a slant a hair its own (`tileFaces`). The window shows in the glaze as a shape, broken from tile to tile (`ltMirrored` in `light/shaders.ts`). Near the bath, a shelf, a towel or a mirror they grow darker (`shaded`). Without a graphics card they are one flat picture |
+| Tiles | Bathroom walls, and from a worktop to the cupboards. Each is a tile of its own with a 3 mm joint of grey grout round it, a small edge that turns down to that, a slightly domed glaze, and a white and a slant its own (`tileFaces`). The window shows in the glaze with its sashes and the dark houses low in its panes, broken from tile to tile (`ltMirrored` in `light/shaders.ts`). Right over the floor, near the bath, a shelf, a towel or a mirror they grow darker (`shaded`). Without a graphics card they are one flat picture |
 | Mirror and towels | Over the basin (unless the plan has a mirror), and on a free wall. A towel is cloth folded over its rail (`towel`): thick, nearly flat, with a straight hem and its woven band |
 | A shelf with bottles, rolled towels and a towel under it | A free stretch of a bathroom's wall |
 | Coats and a cloth bag | In a hallway, over the bench or near the front door. Empty sleeves lie on the coat's own front (`coat`) |

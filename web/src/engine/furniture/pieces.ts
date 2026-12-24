@@ -529,6 +529,9 @@ function bathtub(k: Kit, tap: Kit, w: number, h: number, d: number) {
   // One ring each: how far in from the size at its ends and at its sides, how high, how square (a high number: squarer), how light.
   const rings: [ends: number, sides: number, y: number, square: number, light: number][] = [];
   const foot = Math.min(0.075, w * 0.05), slope = (y: number) => 1 - (y / h) ** 0.8;
+  // Shut underneath: seen from below (light/contact.ts) it stands on the floor, and the floor is dark right round it.
+  // Its last ring is there twice, so the underside does not turn the side's own light at its foot.
+  rings.push([hw * 0.98, hd * 0.98, 0, 3.6, 0.3], [foot + 0.004, foot * 0.8 + 0.004, 0, 3.6, 0.3]);
   for (const [y, light] of [[0, 0.42], [0.012, 0.56], [0.05, 0.76], [0.12, 0.9], [0.24, 0.97], [0.42, 1], [0.62, 1], [0.8, 1], [0.93, 1]] as const) rings.push([foot * slope(y * h) + 0.004, foot * 0.8 * slope(y * h) + 0.004, y * h, 3.6, light]);
   const R = Math.min(0.011, RIM * 0.3);
   for (let i = 0; i <= 5; i++) { const a = (i / 5) * Math.PI / 2; rings.push([R * (1 - Math.cos(a)), R * (1 - Math.cos(a)), h - R + R * Math.sin(a), 3.8, 1]); }
