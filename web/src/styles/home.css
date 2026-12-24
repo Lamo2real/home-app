@@ -42,8 +42,8 @@
   .topbar:has(.views[data-fold]) .tod-chev { display: none; }
 }
 /* Its list hangs from the row of keys, not from the key, so it is wholly on the narrowest screen. */
-.more-list { right: var(--gutter-p); width: 256px; }
-.more-list .tod-row { min-height: 56px; }
+.topbar .more-list { right: var(--gutter-p); width: 256px; }
+.topbar .more-list .tod-row { min-height: 56px; }
 
 /* The time of day, and its menu. */
 .tod { position: relative; }
