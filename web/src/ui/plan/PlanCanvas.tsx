@@ -1189,14 +1189,14 @@ export function PlanCanvas(p: Props) {
   const wallBoxes: Rect[] = layout.walls.filter((w) => Math.min(Math.abs(w.a[0] - w.b[0]), Math.abs(w.a[1] - w.b[1])) < 0.01).map((w) => {
     const a = S(w.a), b = S(w.b), t = wallPx(w, s) / 2;
     return { l: Math.min(a[0], b[0]) - t, r: Math.max(a[0], b[0]) + t, t: Math.min(a[1], b[1]) - t, b: Math.max(a[1], b[1]) + t };
-  });
-  // The doors of the 3D home, turning the same way: a name keeps off the open leaf.
+  }).map((q) => ({ l: q.l - PLATE_AIR, r: q.r + PLATE_AIR, t: q.t - PLATE_AIR, b: q.b + PLATE_AIR }));
+  // The doors of the 3D home, turning the same way: a name keeps off the floor the leaf passes over.
   const swings = useMemo(() => doorSwings(layout), [layout]);
   const leafBoxes: Rect[] = [...swings].flatMap(([key, d]) => {
     const [wi, oi] = key.split('-').map(Number) as [number, number], w = layout.walls[wi]!, o = w.openings![oi]!, len = wallLength(w), deep = d.two ? o.width / 2 : o.width;
     const n: Point = [(-(w.b[1] - w.a[1]) / len) * d.s * deep, ((w.b[0] - w.a[0]) / len) * d.s * deep];
     return (d.two ? [-1, 1] : [d.hinge === 'x0' ? -1 : 1]).map((e) => {
-      const h = pointOnWall(w, o.at + (e * o.width) / 2), a = S(h), b = S([h[0] + n[0], h[1] + n[1]]);
+      const h = pointOnWall(w, o.at + (e * o.width) / 2), to = pointOnWall(w, o.at + (d.two ? 0 : (-e * o.width) / 2)), a = S(h), b = S([to[0] + n[0], to[1] + n[1]]);
       return { l: Math.min(a[0], b[0]) - 3, r: Math.max(a[0], b[0]) + 3, t: Math.min(a[1], b[1]) - 3, b: Math.max(a[1], b[1]) + 3 };
     });
   });
@@ -1959,6 +1959,9 @@ function OpeningShape({ wall: w, o, view, wi, oi, swing, selected, warn }: { wal
   );
 }
 
+/** Air between a room's name and a wall, px. */
+const PLATE_AIR = 3;
+
 /** Plan radius in px of a round lamp symbol as drawn (its shade, arms or plate), for hit areas and rings. */
 function symbolRadius(f: Fixture, scale: number): number {
   const r = resolveFixture(f);
@@ -1987,9 +1990,9 @@ function FixtureSymbol({ f, view, linked, lit, selected, warn }: { f: Fixture; v
     <circle key={key} className="pl-shade" cx={cx} cy={cy} r={Math.max(2.5, (r.shade.diameter / 2) * s)}
       style={lit ? { fill: r.shade.color } : undefined} data-lit={lit} data-style={r.shade.style} />
   );
- /** The sign every lamp has on Home too: a small round key with a bulb on it, grey while off, full of light while on. */
+  /** The sign every lamp has on Home too, small so the table and the bed under it show: a round key with a bulb on it, grey while off, full of light while on. */
   const sign = (x = c[0], y = c[1]) => {
-    const r = Math.min(10, Math.max(6.5, 0.13 * s)), k = (r * 1.24) / 24;
+    const r = Math.min(8, Math.max(5, 0.085 * s)), k = (r * 1.24) / 24;
     return (
       <g key="sign" className="pl-sign" data-lit={lit} data-linked={linked} data-warn={warn}>
         <circle cx={x} cy={y} r={r} />

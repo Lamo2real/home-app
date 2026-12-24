@@ -23,7 +23,7 @@ test('the top bar buttons have words, and the home name opens the lights setting
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(overflow).toBeLessThanOrEqual(0);
   if (isPhone(info)) {
-    // The list under More is wholly on the screen, each row a full target; Escape closes it.
+    // The list under Tools is wholly on the screen, each row a full target; Escape closes it.
     const list = (await page.locator('.more-list').boundingBox())!, wide = page.viewportSize()!.width;
     expect(list.x).toBeGreaterThanOrEqual(0);
     expect(list.x + list.width).toBeLessThanOrEqual(wide);
@@ -64,7 +64,7 @@ test('phone: the scene shelf shows whole pictures only, its arrow beside them; t
   const off = page.getByRole('navigation', { name: 'Scenes' }).getByRole('button', { name: 'All off' }), wide = page.viewportSize()!.width;
   const inSight = async () => { const o = (await off.boundingBox())!; expect(o.x).toBeGreaterThanOrEqual(a.x + a.width - 1); expect(o.x + o.width).toBeLessThanOrEqual(wide); expect(Math.min(o.width, o.height)).toBeGreaterThanOrEqual(48); };
   await inSight();
-  await expect(more).toHaveText('More');
+  await expect(more).toHaveText('Next');
   await more.click();
   await expect.poll(() => row.evaluate((el) => el.scrollLeft)).toBeGreaterThan(100);
   await expect.poll(whole).toEqual({ n: 3, cut: 0 });
@@ -153,7 +153,7 @@ test('Home: room names on solid plates, the Tour key with its word, no blueprint
   expect(await page.evaluate(() => window.__lumen!.house!.view)).toBe('home');
   expect(await page.evaluate(() => window.__lumen!.house!.groundGrid.shown)).toBe(false);
 
-  // The Tour key is in the top bar, and on a phone held upright in the list under More, with its word "Tour" (plain words, not a bare icon).
+  // The Tour key is in the top bar, and on a phone held upright in the list under Tools, with its word "Tour" (plain words, not a bare icon).
   const tour = await viewKey(page, 'Take a tour of your home');
   await expect(tour).toBeVisible();
   await expect(tour.locator('.chip-text, .tod-row-name')).toBeVisible();
@@ -169,13 +169,14 @@ test('Home: room names on solid plates, the Tour key with its word, no blueprint
   const seen = await tags.evaluateAll((els) => els.map((el) => {
     const pill = el.querySelector('.room-tag-pill') as HTMLElement, p = getComputedStyle(pill), box = el.getBoundingClientRect();
     return {
-      name: pill.textContent, size: parseFloat(p.fontSize), weight: Number(p.fontWeight), ground: p.backgroundImage, w: box.width, h: box.height,
+      name: pill.textContent, less: el.hasAttribute('data-less'), size: parseFloat(p.fontSize), weight: Number(p.fontWeight), ground: p.backgroundImage, w: box.width, h: box.height,
       shown: el.style.visibility !== 'hidden', root: parseFloat(getComputedStyle(document.documentElement).fontSize),
     };
   }));
   expect(seen.map((t) => t.name)).toEqual(rooms);
   for (const t of seen) {
-    expect(t.size).toBeGreaterThanOrEqual(0.8125 * t.root - 0.01); // 13 px at the usual size, more on a big screen
+    // 13 px at the usual size, more on a big screen; 12 on a phone where only that keeps a name inside its room.
+    expect(t.size).toBeGreaterThanOrEqual((phone && t.less ? 0.75 : 0.8125) * t.root - 0.01);
     expect(t.weight).toBeGreaterThanOrEqual(560);
     expect(t.ground).toMatch(/^linear-gradient\(/);
     expect(t.ground).not.toMatch(/rgba\([^)]*, 0?\.\d+\)|\/ 0?\.\d/); // solid: no colour in it is see-through
