@@ -10,8 +10,6 @@ import { checkForUpdates } from '../../lib/update';
 import { APP_VERSION } from '../../lib/version';
 import { describeLamp, navigate, useApp, useAppStore, viewLight } from '../context';
 import { useMediaQuery, WIDE_QUERY } from '../media';
-import { mainRoom } from '../../lib/photo-plan';
-import { Photo } from '../parts/Photo';
 import { GetAppPanel } from '../GetApp';
 import { LocationSettings } from '../LocationSettings';
 import { useSetup } from '../setup/Checklist';
@@ -105,46 +103,37 @@ function NextStep() {
   );
 }
 
-/** Lamps that do the same are said once: "All 4: 55 %, warm white", or "Ceiling: 80 %, warm white. Desk lamp: off." */
-function roomWords(lamps: { name: string; is: string }[]): string {
+/** Lamps of a room that do the same are said once: "Ceiling, Arc lamp" and what they do. */
+function alike(lamps: { name: string; is: string }[]): [is: string, names: string][] {
   const by = new Map<string, string[]>();
   for (const l of lamps) by.set(l.is, [...(by.get(l.is) ?? []), l.name]);
-  if (by.size === 1) { const is = [...by.keys()][0]!; return lamps.length === 1 || is === 'Off' ? is : `All ${lamps.length}: ${is}`; }
-  return `${[...by].map(([is, names]) => `${names.join(', ')}: ${is === 'Off' ? 'off' : is}`).join('. ')}.`;
+  return [...by].map(([is, names]) => [is, names.join(', ')]);
 }
 
-/** On a computer there is room beside the list: what the lamps do now, room by room, the way to change them, and a photograph of it. */
+/** On a computer there is room beside the list: every lamp, room by room, what it does now, and the way to change it. */
 function LampsNow() {
   const wide = useMediaQuery(WIDE_QUERY);
   const home = useApp((s) => s.home);
   const pending = useApp((s) => s.pending);
   const failed = useApp((s) => s.failed);
-  const layout = useApp((s) => s.layout);
   const H = useHeading();
   if (!wide || !home?.lights.length) return null;
-  // The first room with a lamp on; every lamp off: the living room, dark.
-  const onPlan = matchRooms(layout, home), lit = home.rooms.find((r) => onPlan.has(r.id) && home.lights.some((l) => l.roomId === r.id && l.on && l.reachable));
-  const seen = (lit && onPlan.get(lit.id)) ?? layout.rooms.find((r) => r.id === mainRoom(layout));
   const known = new Set(home.rooms.map((r) => r.id));
   const rooms = [...home.rooms, { id: '', name: 'No room' }]
     .map((r) => ({ ...r, lamps: home.lights.filter((l) => (r.id ? l.roomId === r.id : !l.roomId || !known.has(l.roomId))) })).filter((r) => r.lamps.length);
   return (
     <section className="lamps-now" aria-labelledby="lamps-now-h">
       <H className="set-sub" id="lamps-now-h">Your lamps now</H>
-      <div className="lamps-now-split">
       <dl className="lamps-now-rooms">
-        {rooms.map((r) => [
-          <dt key={`${r.id}-name`}>{r.name}</dt>,
-          <dd key={r.id} className="num">{roomWords(r.lamps.map((l) => ({ name: l.name, is: describeLamp(viewLight({ home, pending, failed }, l.id)!) })))}</dd>,
-        ])}
+        {rooms.map((r) => (
+          <div key={r.id}>
+            <dt>{r.name}</dt>
+            {alike(r.lamps.map((l) => ({ name: l.name, is: describeLamp(viewLight({ home, pending, failed }, l.id)!) }))).map(([is, names]) => (
+              <dd key={is}><span>{names}</span> <span className="num">{is}</span></dd>
+            ))}
+          </div>
+        ))}
       </dl>
-      {seen && (
-        <figure className="lamps-now-seen">
-          <Photo of={{ kind: 'room', id: seen.id }} />
-          <figcaption>{seen.name}, as it is now</figcaption>
-        </figure>
-      )}
-      </div>
       <button className="btn" onClick={() => navigate('/rooms')}>Change my lamps <ChevronRight size={18} aria-hidden="true" /></button>
     </section>
   );

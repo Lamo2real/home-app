@@ -101,7 +101,9 @@ key. A phone has the five pages at the bottom. The chosen page lies on a blue en
 ## Home
 
 `home.css`, `ui/Stage.tsx`. The home is the picture. The keys round it are few and quiet: which home, the time of day,
-Tour, Move, Whole home, Whole building; below, the shelf of scenes.
+Tour, Move, Whole home, Whole building; below, the shelf of scenes. A phone held upright has one row of keys: Move, Whole
+home and Whole building are in a short list under **More** (`ui/MoreKey.tsx`), and while you move things **Done** is a key of
+its own. Its shelf shows whole cards only and never rests between two; a small arrow says there are more.
 
 - Every lamp has a button of 48 px round it, never closer than 48 px to the next (`lib/hotspots.ts`), and never under
   the keys.
@@ -262,7 +264,7 @@ narrow hallway is only a wall. A picture of its lamps is taken from further off.
   is a soft amber, never an orange fog. Coloured lamps keep their colour.
 - The camera corrects a lamp's colour only half way, so a golden scene looks golden and Work looks cool beside it (`whiteBalance`).
 - A scene that sets its lamps low has a low picture (`dimness`): darker and warmer, as Movie really is. Night light is only one
-  small lamp, so its picture is of that lamp (`OF_LAMPS` in `lib/photo-plan.ts`), not of the furniture. By day a lit shade is
+  small lamp, so its picture is of that lamp, all of it, in the bathroom (`OF_LAMPS` in `lib/photo-plan.ts`), not of the furniture. By day a lit shade is
   drawn stronger, or it would vanish before a white door.
 - Every drawing is a hair off to one side, by chance: in step with the lights, edges stay jagged. Floors mirror less than
   in the 3D view, or a few hundred single directions of sky would bleach them.

@@ -58,15 +58,12 @@
 /* What the lamps do now, a line of words a room: only to read, so nothing in it looks like a key. The key is under it. */
 .lamps-now { display: grid; gap: 14px; margin-top: 8px; padding-top: 20px; box-shadow: var(--sh-row); }
 .lamps-now .set-sub { margin: 0; }
-.lamps-now-split { display: grid; gap: 24px; align-items: start; }
-@media (min-width: 1180px) { .lamps-now-split:has(.lamps-now-seen) { grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); } }
-@media (max-width: 1179px) { .lamps-now-seen { display: none; } }
-.lamps-now-seen { margin: 0; display: grid; gap: 8px; }
-.lamps-now-seen .photo { width: 100%; }
-.lamps-now-seen figcaption { font-size: var(--fs-s); color: var(--ink-2); }
-.lamps-now-rooms { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 10px 28px; margin: 0; font-size: var(--fs-m); line-height: 1.45; }
+.lamps-now-rooms { display: grid; gap: 13px; margin: 0; font-size: var(--fs-m); line-height: 1.4; }
+.lamps-now-rooms > div { display: grid; grid-template-columns: minmax(96px, 24%) minmax(0, 1fr); column-gap: 20px; }
 .lamps-now-rooms dt { font-weight: 600; }
-.lamps-now-rooms dd { margin: 0; color: var(--ink-2); overflow-wrap: anywhere; }
+.lamps-now-rooms dd { grid-column: 2; display: flex; justify-content: space-between; gap: 24px; margin: 0; }
+.lamps-now-rooms dd > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.lamps-now-rooms .num { flex: none; color: var(--ink-2); }
 .lamps-now .btn { justify-self: start; margin-top: 4px; }
 
 /* A part of a screen: a groove above it, no plate of its own. */

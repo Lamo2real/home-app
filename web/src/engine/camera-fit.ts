@@ -27,7 +27,7 @@ export function fitInsets(w: number, h = Infinity, bar = 0) {
   const m = 24;
   if (h <= LOW && w > h) return { l: m, r: 240 + 16 + m, t: Math.max(8 + 48, bar) + 8 + m, b: 8 + 60 + 8 + m };
   const phone = w < 768;
-  const top = Math.max(12 + 48, bar) + 8 + 48 + 8; // the keys (`bar` knows when they take a row more) and the sky row
+  const top = Math.max(12 + 48 + (phone ? 8 + 60 : 0), bar) + 8 + 48 + 8; // the keys (two rows on a phone) and the sky row
   const bottom = phone ? 12 + 92 + 8 : 16 + 118 + 8; // the shelf of scenes and the space round it
   return { l: m, r: m, t: top + m, b: bottom + m };
 }
