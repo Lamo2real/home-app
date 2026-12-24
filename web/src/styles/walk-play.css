@@ -105,6 +105,7 @@
   .walk-scenes-text { display: grid; min-width: 0; line-height: 1.25; }
   .walk-scenes-now { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-s); font-weight: 500; color: var(--text-2); }
   .stage[data-shelf] .scenebar-wrap { gap: 8px; }
+  .stage[data-shelf] .scene-for { display: none; } /* the Scenes button under it says which room */
   .stage[data-shelf] .scene-chip .photo { height: 42px; }
   .walk-hint { top: calc(var(--below-bar) + 4px); left: var(--gutter-p); right: var(--gutter-p); transform: none; width: auto; max-width: none; padding: 8px 12px; }
   .walk-map { top: calc(var(--below-bar) + 4px); }

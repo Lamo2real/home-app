@@ -731,7 +731,7 @@ const MG = 0.12; // kept from solids, m (THIRD.margin)
     hatch(ux + 0.24 * k, y0 + 1, 0.12 * k, h - 2); you(ux, uy); sees(ux, uy, -0.379, 2.178);
     dimH(ux - 0.379 * k, ux, uy + 1.2 * k, null, null, 'SH', { dx: -20 });
   });
-  cell(1, 'IN A DOORWAY: LESS TO THE SIDE', (ux, uy, x0) => {
+  cell(1, 'Doorway, walls kept: less to the side', (ux, uy, x0) => {
     const wy = uy + 0.49 * k, dw = 0.45 * k;
     hatch(x0 + 1, wy, ux - dw - x0 - 1, 0.12 * k); hatch(ux + dw, wy, x0 + w - 1 - ux - dw, 0.12 * k);
     you(ux, uy); sees(ux, uy, 0.228, 2.178);
@@ -824,7 +824,7 @@ const MG = 0.12; // kept from solids, m (THIRD.margin)
     'WHAT IS UNDER THE DOT STAYS UNDER IT WHEN THE EYES CHANGE',
     'THE CHOICE IS KEPT ON THE DEVICE · THE FIRST WALK: FROM BEHIND',
     'A WALL IS MEASURED ONLY FROM YOUR SIDE OF IT',
-    'THE ROOM IS THE ONE YOU STAND IN, WHEREVER THE CAMERA IS',
+    'The room is the one you stand in; in a doorway, the one you look into',
     'A SHEET OR CARD OPENS ON THE PHONE: STICK AND BUTTON STEP ASIDE',
     'STANDING STILL: NO FRAMES',
     'REDUCE MOTION: EVERY SPRING IS A CUT · THE LEGS STILL STEP',
@@ -894,7 +894,7 @@ title(30, 40, 'Notes', 'Walking like in a game · walls that open, lamps, map, s
 notes(30, 72, 392, [
   [0, 'Views A and B are in metres in the home, the rest in CSS px. The numbers are OPEN in lib/walk-walls.ts, LINE in engine/walk-outline.ts and styles/walk-play.css.'],
   [1, 'A wall between the camera and you goes as a whole stretch, from corner to corner, with its door, glass and what hangs on it. Only your own side of it opens first; what is beyond stays.'],
-  [2, 'More than IN inside a room, or standing still for SS, every wall the camera has passed is gone, so you see all of your room.'],
+  [2, 'More than IN inside a room, or standing still for SS, every wall the camera has passed is gone. In a doorway the wall round it goes too, and the camera is 1.65 back.'],
   [3, 'An outer wall lets the camera OU out and no further. The ceiling and the floor stop it as on sheet 3.'],
   [4, 'What has gone still keeps the sun out and throws its shadow. It can’t be tapped.'],
   [5, 'Lamp name card (sheet 1, detail A), with what to press: a key cap on a computer, "tap" on a phone, the button’s letter with a controller. Beside a lamp the dot stays empty: the line shows which lamp.'],

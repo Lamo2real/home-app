@@ -179,8 +179,14 @@ test('a phone held upright: one row on top, one at the bottom, each button with 
   await expect(page.locator('.scenebar')).toBeVisible();
   const [bar, stick] = [await box('.scenebar'), await box('.walk-stick')];
   expect(stick.y + stick.height).toBeLessThanOrEqual(bar.y);
+  await page.screenshot({ path: `${SHOTS}/walk-shelf-${info.project.name}.png` });
   await page.locator('.walk-scenes').click();
   await expect(page.locator('.scenebar')).toHaveCount(0);
+  await openMore(page);
+  await expect(page.getByRole('dialog', { name: 'Walk settings' })).toBeVisible();
+  await expect(page.locator('.walk-settings')).toHaveCSS('opacity', '1');
+  for (const row of await page.locator('.walk-settings button').all()) expect((await row.boundingBox())!.height).toBeGreaterThanOrEqual(48);
+  await page.screenshot({ path: `${SHOTS}/walk-more-${info.project.name}.png` });
   // The camera looks past your left shoulder: you are right of the middle.
   expect((await figure(page)).side).toBeLessThan(0);
 });
