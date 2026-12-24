@@ -458,7 +458,7 @@ test('the review asks for a photo: take it there, read the room again, and the n
 });
 
 test('walking: tap a wall, replace the photo nearest to your view, add one of this wall, and read the room again', async ({ page }, info) => {
-  test.setTimeout(120_000);
+  test.setTimeout(180_000);
   const errors = watchErrors(page, { ignore: /409|Conflict/ });
   const w = await deployed(page);
   await page.goto('/');

@@ -161,10 +161,11 @@ export async function goToSun(page: Page, phone: boolean) {
 /**
  * Waits until the engine draws nothing more for `quietMs`: rendering is on demand, so a frame count
  * that stops rising means the camera has landed (the phone's fly-in runs longest) and the sky is in.
+ * On CI a walk's first 15 to 20 frames took 1 to 4 s each on a slow runner, so the wait is longer there.
  * `timeout`: on CI's software GL one frame of a lamp fading in can take 7 s at macbook-16's size, so a step
  * that lit or dimmed lamps waits longer.
  */
-export async function settled(page: Page, quietMs = 600, timeout = 20_000) {
+export async function settled(page: Page, quietMs = 600, timeout = process.env.CI ? 60_000 : 20_000) {
   let last = -1;
   let since = Date.now();
   await expect.poll(async () => {
