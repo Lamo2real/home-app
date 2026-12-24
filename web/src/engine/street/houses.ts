@@ -358,6 +358,9 @@ export function buildHouses(spec: StreetSpec, light: StreetLight, quality: Quali
       vec2 pq = floor(r / vec2(3.1, 2.3)); float patch2 = step(0.86, stHash(pq + 5.0)) * step(0.12, fract(r.x / 3.1)) * step(0.2, fract(r.y / 2.3));
       vec3 level = c * (0.86 + 0.24 * sheet) * (1.0 - 0.42 * max(weld, cross2) * near); level = mix(level, level * vec3(0.62, 0.63, 0.66), patch2 * 0.8); level *= 1.0 - 0.22 * (1.0 - smoothstep(0.0, 0.035, rim)) - 0.14 * smoothstep(0.56, 0.7, stNoise(vStP.xz * 0.33 + 21.0)); level = mix(level, level * vec3(0.95, 1.05, 0.82), smoothstep(0.6, 0.8, m) * 0.5);
       vec3 slope2 = c * ${look === 'clay' ? '1.0' : '(0.9 + 0.2 * stHash(floor(r / vec2(0.6, 1.4))))'} * (1.0 - 0.24 * smoothstep(0.5, 0.8, stNoise(vec2(r.x * 0.9, r.y * 0.12) + 9.0))); slope2 = mix(slope2, slope2 * vec3(0.72, 0.84, 0.6), smoothstep(0.62, 0.8, n * 0.6 + o * 0.4) * 0.6);
+      ${look === 'seam' ? `// Sheet metal: a standing seam every 60 cm, light on one side and with its shade on the other; every length its own age.
+      { float lane = floor(r.x / 0.6), to = (fract(r.x / 0.6 + 0.5) - 0.5) * 0.6, a = fwidth(r.x) * 0.6, own = stHash(vec2(lane, 5.0)), seen = 1.0 - smoothstep(0.1, 0.3, a), rib = 1.0 - smoothstep(0.014, 0.016 + a, abs(to)), under = smoothstep(0.012 - a, 0.012 + a, to) * (1.0 - smoothstep(0.075 - a, 0.075 + a, to));
+        slope2 *= (0.88 + 0.2 * own) * (1.0 + seen * (0.4 * rib - 0.45 * under * (1.0 - rib))); stBump.x += (1.0 - flatK) * 0.05 * (own - 0.5); }` : ''}
       c = mix(slope2, level, flatK);
     }
     stSoak = stWet * mix(0.35, 0.8, flatK * smoothstep(0.5, 0.62, n)); c *= 1.0 - 0.35 * stWet;

@@ -196,6 +196,29 @@ describe('a house from its spec', () => {
     expect(kinds(m, 'roof')).toEqual([0, 1]);
   });
 
+  it('takes corner stones round the corner, also onto a wall that has none of its own, and never over a window', () => {
+    const stones = { edges: [0], material: 'trim', z: [1, 5] as HousePoint, long: 0.6, short: 0.4, height: 0.4, out: 0.04 };
+    const m = build(plain({ quoins: [stones] })), t = PIECES.flatMap((p) => [...triangles(m.solid[p])].filter((v) => m.solid[p].mat[v.first * 4] === 2));
+    // On the wall with stones, and round both its corners on the walls next door; seen along the wall, the joints are no gaps.
+    for (const [side, x] of [[1, 10], [-1, 0]] as const) {
+      expect(t.some((v) => v.said[0] * side > 0.99 && v.p.every((q) => Math.abs(q[0] - x - side * 0.04) < 1e-6))).toBe(true);
+      const back = t.filter((v) => v.said[0] * side > 0.99 && v.p.every((q) => Math.abs(q[0] - x) > 0.025 && Math.abs(q[0] - x) < 0.035 && q[2] < 0.04)).reduce((n, v) => n + v.area, 0);
+      expect(back).toBeGreaterThan(4 * 0.38);
+    }
+    // A window half a metre from the corner: the stones stop before its frame.
+    const near = build(plain({ quoins: [stones], fronts: [{ edges: [0], walls: [{ material: 'wall' }], windows: [{ window: 'w', x: [1.1], z: [0.8, 3.8] }] }, { edges: [1, 2, 3], walls: [{ material: 'wall' }] }] }));
+    for (const p of PIECES) for (const v of triangles(near.solid[p])) if (near.solid[p].mat[v.first * 4] === 2 && v.said[2] > 0.99) for (const q of v.p) if (q[0] < 5) expect(q[0]).toBeLessThan(0.5);
+  });
+
+  it('runs a rain pipe down the wall, in the pieces the house comes apart in', () => {
+    const pipe = { edge: 0, x: 9.5, z: [0.3, 5.8] as HousePoint, material: 'trim' }, m = build(plain({ pipes: [pipe] })), y0 = m.heights.home[0];
+    const of = (p: 'below' | 'home') => [...triangles(m.solid[p])].filter((v) => m.solid[p].mat[v.first * 4] === 2).flatMap((v) => v.p);
+    expect(of('below').length).toBeGreaterThan(20); expect(of('home').length).toBeGreaterThan(20);
+    for (const q of [...of('below'), ...of('home')]) { expect(Math.abs(q[0] - 9.5)).toBeLessThan(0.12); expect(q[2]).toBeGreaterThan(-0.02); expect(q[2]).toBeLessThan(0.22); }
+    expect(Math.max(...of('below').map((q) => q[1]))).toBeLessThan(y0 + 0.06);
+    expect(cleanHouse(structuredClone(plain({ pipes: [{ ...pipe, edge: 9 }] }))).error).toContain('pipes[0].edge');
+  });
+
   it('gives everything on a wall that wall\'s number, and a house apart none', () => {
     // The demo house: the flat pieces of a wall have its number, and what has a number is near that wall.
     const m = build(DEMO_HOUSE), edges = m.rings.reduce((n, r) => n + r.outline.length + r.holes.flat().length, 0);
