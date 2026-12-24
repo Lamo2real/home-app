@@ -896,10 +896,11 @@ test('a real person walks in front of you, from his own file, under the live sit
   // It is in force: a script made from words is refused (asked a moment later: what a test sends itself is let through).
   expect(await page.evaluate(() => new Promise((done) => { setTimeout(() => { try { done(new Function('return "let through"')()); } catch { done('refused'); } }); }))).toBe('refused');
   await refused();
-  // While Home is at rest. Asked of this page itself: the page before it (beforeEach) may ask for him just as it goes.
-  await page.waitForFunction(() => (window as unknown as { __early: unknown[] }).__early.length > 0, null, { timeout: 60_000 });
+  // This page asks for him while Home is at rest (its own note: an answer to the page before this one may still be on its way).
+  const asked = () => page.evaluate(() => (window as unknown as { __early: { file: string; pictures: number }[] }).__early);
+  await expect.poll(async () => (await asked()).length, { timeout: 30_000 }).toBeGreaterThan(0);
   // Never before the first picture.
-  const early = await page.evaluate(() => (window as unknown as { __early: { file: string; pictures: number }[] }).__early);
+  const early = await asked();
   expect(early.every((e) => e.pictures > 0)).toBe(true);
   // A slow machine may still be busy with him.
   await expect(async () => {
