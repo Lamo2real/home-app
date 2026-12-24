@@ -538,6 +538,8 @@ export async function createHouse(
   }
   const orbitAt = new THREE.Spherical();
   let anchorsDirty = true;
+  /** You stand somewhere else in one step: said once that picture is drawn. */
+  let walkNews = false;
   let pending = new Set<string>();
   const listeners: { [K in keyof EngineEvents]?: Set<Handler<K>> } = {};
   const emit = <K extends keyof EngineEvents>(k: K, e: EngineEvents[K]) => {
@@ -690,6 +692,7 @@ export async function createHouse(
     // The tour's shaders are still being built on the GPU: draw nothing until they are (tourStart). Nor does a move start
     // while the first picture is being built.
     const waits = !!tourRun && (tourRun.warming || (hold === 'building' && !(simple && showsHome(tourRun))));
+    if (walkWaits && walkState && !tourRun) return;
     if (resizeDue && !waits) { resizeDue = false; sizeCanvas(); }
     if (quiet) {
       quiet = false;
@@ -802,6 +805,7 @@ export async function createHouse(
     }
     if (simple && !over) { simple = false; light.quick!.dispose(); }
     emit('frame', { count: frames });
+    if (walkNews) { walkNews = false; emitWalk(); }
     if (anchorsDirty) { anchorsDirty = false; emit('anchors', computeAnchors()); }
     // A sky that came while the camera flew to a room on Home: taken now it has landed.
     if (!more && tourRun?.sky && !skyWaits()) { const sky = tourRun.sky; tourRun.sky = undefined; sky(); }
@@ -1715,6 +1719,23 @@ export async function createHouse(
     return p ? [p.x, p.z] : null;
   }
 
+  /**
+   * Walking in before what only walking shows was made ready (warmWalk): the picture that stands stays for the moment its shaders take
+   * in the background, and the way in starts then. Drawn with at once, each of them would hold the page up by itself.
+   */
+  let walkWaits = 0;
+  function waitForWalk() {
+    if (!light.warms || light.aside || hold || walkOpen.warm) return;
+    const mine = ++warmGen, t0 = performance.now(), glide = poseTween;
+    walkWaits = mine;
+    void compileAndWait(renderer as unknown as Compiler, scene, camera, () => !disposed && walkWaits === mine && !!walkState).then(() => {
+      if (walkWaits !== mine) return;
+      walkWaits = 0;
+      if (glide && poseTween === glide) glide.t0 += performance.now() - t0;
+      requestRender();
+    });
+  }
+
   function walk(roomId: string, at?: { clientX: number; clientY: number }, by?: string): boolean {
     if (editMode || dragging || disposed || view === 'building' || tourRun) return false;
     const w = walkWorld(model.layout);
@@ -1736,6 +1757,7 @@ export async function createHouse(
     renderer.shadowMap.needsUpdate = true;
     dressOpen();
     glideToYou(walkState, s.pos, 900);
+    waitForWalk();
     emitWalk();
     // A computer walking in from a mouse click or a key: the mouse is locked to the view at once (in that same
     // gesture). A finger or a pen, even on a laptop with a touch screen, locks nothing.
@@ -3782,7 +3804,7 @@ export async function createHouse(
       walkRig.enter(model.layout, walkState.world, pushOut(walkState.world, pos), yaw, walkState.pitch, camera.aspect, false);
       walkState.roomId = roomOfWalk(model.layout, walkRig.pos, walkState.yaw) ?? walkState.roomId;
       walkState.stood = OPEN.still;
-      emitWalk();
+      anchorsDirty = walkNews = true; // the page hears of it with the picture: its marks never stand in the new view over the old one
       requestRender();
     },
     tour: {
@@ -3803,7 +3825,7 @@ export async function createHouse(
     get frames() { return frames; },
     get simple() { return simple; },
     get refining() { return !!light.still?.running && !asked; },
-    get drawing() { return raf !== 0 || !!tourRun?.warming || !!hold || roomsLoading() || street.stats.making || prewarming; },
+    get drawing() { return raf !== 0 || !!tourRun?.warming || !!hold || roomsLoading() || street.stats.making || prewarming || !!walkWaits; },
     get light() {
       const { still, pace } = light;
       return { still: !still ? 'none' as const : still.running ? 'working' as const : still.done ? 'done' as const : still.resigned ? 'none' as const : 'waiting' as const, pictures: still?.n ?? 0, level: pace.level, exposure: renderer.toneMappingExposure, aside: light.aside };
