@@ -21,7 +21,7 @@ import { clearGlass, glassThings, reflect, reflectYou, type Thing } from './glas
 import { adaptTo, balance, EXPOSURE, lampLight, liveMood, lum, whiteOf, moodStep, MOODS, PRESET_SUN, type Mood, type Rgb } from './moods';
 import { drawPlain, noCard } from './no-card';
 import { Pace, PACE, type PaceLevel } from './pace';
-import { LEAN, lightRooms, NO_ROOMS, roomShapes, sunInto, windowKey, windowLight, type Rooms, type RoomsLight } from './rooms';
+import { LEAN, lightRooms, NO_ROOMS, roomShapes, sunInto, sunShare, windowKey, windowLight, type Rooms, type RoomsLight } from './rooms';
 import { installLight, installPlain } from './shaders';
 import { joinEngine, lt, MAX_ROOMS, MAX_WINDOWS, put, sky as state, skyChanged } from './shared';
 import { SkyView } from './sky';
@@ -62,6 +62,8 @@ export type LightHost = {
   reducedMotion(): boolean;
   /** Another sky: what the street outside is lit by (engine/street). */
   skyMade?(sky: StreetSky): void;
+  /** The room this walk began in; null when nobody walks. */
+  walkedInto?(): string | null;
   /** What has faded away for the camera behind you (engine/walk-open.ts). */
   gone?(): Iterable<THREE.Mesh>;
   /** Just before each of the still view's pictures is drawn (engine/mirrors.ts). */
@@ -88,10 +90,12 @@ const ROUND_DAY = 0.5, ROUND_TILED = 1.9;
 /** A room with a window needs less of that by day: the window lights it. White tiles need more. */
 const WINDOWED = 0.12, WHITE_TILES = 1.35;
 /** How bright the sun's patch on a floor may be in the picture, as its light times the exposure. */
-const PATCH_MOST = 30;
+const PATCH_MOST = 22;
 const MOONLIT: Readonly<Rgb> = [0.9, 1, 1.13];
 /** By day the eye takes a room lit by a blue sky for white, this much of the way (a sunset stays warm); and white walls are seen as white, not grey: so much wider it opens. */
 const DAY_WHITE = 0.7, DAY_WIDE = 0.2;
+/** With a high sun behind you the houses across stand in it, four times as bright as in the shade: the view is held back by so much. */
+const SUN_ACROSS = 0.42;
 /** White tiles all round are seen as white: wider still. */
 const TILED_WIDE = 1.2;
 /** The outside at night from a lit room: bluer. */
@@ -283,7 +287,7 @@ export class HomeLight {
 
   /** Walked in, or out again: a fixed mood's sun comes in at the windows of the room you walked into, and stays there for the whole walk. */
   private sunWalk(room: string | null | undefined) {
-    const next = room === undefined ? null : (this.sunFor ?? room);
+    const next = room === undefined ? null : (this.h.walkedInto?.() ?? this.sunFor ?? room);
     if (next === this.sunFor) return;
     this.sunFor = next;
     if (this.software || this.mode.kind !== 'preset') return;
@@ -293,6 +297,8 @@ export class HomeLight {
     if (was.distanceTo(this.toSun) > 1e-4) this.h.refit();
   }
   private sunFor: string | null = null;
+  /** How much the picture outside the windows is held back, 1: not at all. */
+  private held = 1;
 
   /** The way the building faces you: from its middle to the home's. */
   private azimuth() {
@@ -511,10 +517,12 @@ export class HomeLight {
     const open = round ? Math.pow(Math.min(3, Math.max(1 + (at?.tiled ? TILED_WIDE : DAY_WIDE) * day, Math.pow((0.2 + 0.15 * day) / Math.max(1e-6, lum(round) * this.exposure(m, k)), 0.6))), k) : 1;
     const eye = wb.map((v, i) => v + (want[i]! - v) * ease) as Rgb;
     this.wide += (open - this.wide) * ease;
+    const hold = at ? 1 + (SUN_ACROSS - 1) * smoothstep(2, 6, m.sunE) * (1 - smoothstep(0, 0.4, sunShare(at, this.toSun))) : 1;
+    this.held += (hold - this.held) * ease;
     // Settled only once the sky's light was worked out with this same white balance: else one more frame.
-    const still = k === target && Math.max(...eye.map((v, i) => Math.abs(v - want[i]!))) < 0.004 && Math.max(...eye.map((v, i) => Math.abs(v / wb[i]! - 1))) < 0.01 && Math.abs(this.wide / open - 1) < 0.01;
+    const still = k === target && Math.max(...eye.map((v, i) => Math.abs(v - want[i]!))) < 0.004 && Math.max(...eye.map((v, i) => Math.abs(v / wb[i]! - 1))) < 0.01 && Math.abs(this.wide / open - 1) < 0.01 && Math.abs(this.held / hold - 1) < 0.01;
     this.eye = still ? want : eye;
-    if (still) this.wide = open;
+    if (still) { this.wide = open; this.held = hold; }
     if (k > 0) {
       if (this.glassFor !== here) { this.glassFor = here; reflect(this.things, this.rooms, model.fixtures.values(), here, this.light.round); }
       reflectYou(this.h.stands?.() ?? [camera.position.x, camera.position.z]);
@@ -531,7 +539,7 @@ export class HomeLight {
     });
     put('ltDay', pane[0] * glass, pane[1] * glass, pane[2] * glass, seenNow.length);
     this.lift((LEAST.night * Math.pow(LEAST.day / LEAST.night, day)) / e, day);
-    const seen = (m.out.exposure * Math.pow(m.walk.view, k)) / e;
+    const seen = (m.out.exposure * Math.pow(m.walk.view * this.held, k)) / e;
     // Used to the lamps' warm light, the eye sees a night outside as blue.
     const out = [0, 1, 2].map((i) => (seen * m.out.wb[i]! * Math.pow(NIGHT_OUT[i]!, k * (1 - day))) / this.eye![i]!) as Rgb;
     put('ltOut', ...out, 1);

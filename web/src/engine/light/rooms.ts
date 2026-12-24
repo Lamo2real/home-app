@@ -96,6 +96,14 @@ export function sunInto(room: Pick<RoomShape, 'windows'>, to: THREE.Vector3) {
   to.set(x * Math.cos(up), Math.sin(up), z * Math.cos(up));
 }
 
+/** How squarely the sun stands before a room's windows, 0 (behind the house, or no window) .. 1. */
+export function sunShare(room: Pick<RoomShape, 'windows'>, to: THREE.Vector3): number {
+  const flat = Math.hypot(to.x, to.z) || 1;
+  let sum = 0, all = 0;
+  for (const w of room.windows) { sum += w.w * w.h * Math.max(0, -(w.normal.x * to.x + w.normal.z * to.z) / flat); all += w.w * w.h; }
+  return all ? sum / all : 0;
+}
+
 /** How much of the light the room's surfaces send back, over what they keep: grey walls 1, white ones 1.5. */
 const ROUND = 1.35;
 /** That much more in a room of white tiles. */

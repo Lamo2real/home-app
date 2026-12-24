@@ -469,7 +469,7 @@ export async function createHouse(
   const light = new HomeLight({
     renderer, scene, camera, sun, hemi, ground, world, model, high: quality === 'high', figure: walkRig.root, stands: () => { const f = walkRig.figure; return f?.camera === 'third' ? f.pos : null; },
     building: () => building, standing: () => (openForStill ? 0 : fade), facing: () => homeAngles().azimuth,
-    walkRoom: () => (walkState ? walkState.roomId : undefined), gliding: () => !!poseTween, shutIn: () => ceiling,
+    walkRoom: () => (walkState ? walkState.roomId : undefined), walkedInto: () => walkState?.back ?? null, gliding: () => !!poseTween, shutIn: () => ceiling,
     relight: () => reapplyLamps(), refit: () => { fitShadow(); renderer.shadowMap.needsUpdate = true; },
     requestRender: () => requestRender(), resize: () => { resizeDue = true; }, reducedMotion,
     skyMade: (sky) => street.setSky(sky), gone: () => walkOpen.gone(), beforeStill: (i) => mirrors.before('light', walkState && walkRig.pos, i),

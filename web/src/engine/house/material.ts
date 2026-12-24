@@ -676,6 +676,8 @@ float hsAway = smoothstep(0.0, 24.0, length(vHsP.xz - hsHomeAt.xy) - hsHomeAt.z)
   }
   diffuseColor.rgb *= 0.96 + 0.08 * hsNoise(vHsP.xz * 0.5);
   diffuseColor.rgb = mix(diffuseColor.rgb, hsFarTone * (vHsKind > 2.5 ? 0.7 : 1.0), 0.8 * hsAway);
+  // In full sun it stays quieter than the home: the home is what you look at.
+  diffuseColor.rgb *= mix(0.68, 1.0, hsLit);
 }`;
 /** At night it stays a dim model you can read, strongest round the home, never a black hole. `hsGain` is in step with the eye. */
 const SOFT = '\nreflectedLight.directDiffuse += (diffuseColor.rgb + 0.012) * vec3(1.0, 0.95, 0.88) * mix(0.055, 0.026, hsAway) * hsLit * hsGain;';

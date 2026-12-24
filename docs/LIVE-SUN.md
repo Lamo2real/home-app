@@ -125,7 +125,8 @@ Afternoon's sun stands to one side of the building's front, so one street front 
 the front across the yard is sunlit when you look out of a yard window. It lies in patches on the floors on the street side.
 **Walking, a fixed mood's sun comes in at the windows of the room you walked into** (`sunInto` in `rooms.ts`): slanting, on the
 sill and the floor, no higher than the mood has it, and it stays there for the whole walk. Where enough of it came in already
-nothing moves. Going out puts it back. Live's sun is the real one and never moves for this. The sun gives flat ground about
+nothing moves. Going out puts it back. Live's sun is the real one and never moves for this. With a high sun behind you the houses across
+stand in it, and the view out of the window is held back (`SUN_ACROSS`), so they are bright but not washed out. The sun gives flat ground about
 four times the sky's light, as on a real clear day: sunlit plaster is nearly white and the shade keeps its colour. In the
 shade the pavement throws a little warm light up the foot of a wall (`ltFill`); under a grey sky there is none of that. By day
 paint, brick and leaves outside get a little of the colour back that the tone curve takes (the end of `AIR` in `shaders.ts`).

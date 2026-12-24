@@ -12,7 +12,7 @@ import {
 import { drawsWithoutCard, SLOW_MS, softwareDrawn } from '../src/engine/light/no-card';
 import { PACE, Pace, smallScreen } from '../src/engine/light/pace';
 import { CELLS, NOWHERE, planHome } from '../src/engine/light/plan-map';
-import { lightRooms, windowKey, windowLight, roomShapes, sunInto } from '../src/engine/light/rooms';
+import { lightRooms, windowKey, windowLight, roomShapes, sunInto, sunShare } from '../src/engine/light/rooms';
 import { installLight } from '../src/engine/light/shaders';
 import { cutPlane, joinEngine, lt, put, skyChanged } from '../src/engine/light/shared';
 import { SKY_PICTURES, SKY_ROWS, SKY_TURNS } from '../src/engine/light/skies';
@@ -268,6 +268,8 @@ describe('the rooms (docs/LIVE-SUN.md "The rooms")', () => {
       expect(to.length()).toBeCloseTo(1, 6);
       expect(to.y).toBeLessThanOrEqual(y + 1e-9);
       expect(into(r, to)).toBeGreaterThan(0.3);
+      // The view out of the window is held back only while the sun is behind the house (home-light.ts SUN_ACROSS).
+      expect(sunShare(r, to)).toBeGreaterThan(0.1);
       const again = to.clone();
       sunInto(r, again);
       expect(again.distanceTo(to)).toBeLessThan(1e-9);
@@ -276,6 +278,7 @@ describe('the rooms (docs/LIVE-SUN.md "The rooms")', () => {
     const still = new THREE.Vector3(0, 0.6, 0.8);
     sunInto({ windows: [] }, still);
     expect(still.toArray()).toEqual([0, 0.6, 0.8]);
+    expect(sunShare({ windows: [] }, still)).toBe(0);
   });
 
   it('between two doorways that lead to different rooms the light changes with no edge', () => {
