@@ -86,7 +86,7 @@
   <div class="tb-row tb-vars">
     <div class="tb-cell"><b>T1</b> · touch-min 48</div>
     <div class="tb-cell"><b>H3</b> · ctl-h 48</div>
-    <div class="tb-cell"><b>TH</b> · top bar = s1 + h3 = 60 · phone s1 + 2·h3 + s3 = 116</div>
+    <div class="tb-cell"><b>TH</b> · top bar = s1 + h3 = 60 · phone the same, one row</div>
     <div class="tb-cell"><b>ZA</b> · aimed dot = 1.5·z1 = 15</div>
     <div class="tb-cell"><b>HA</b> · lamp card = 2·s11 + 2·b + ln + s13 + ls</div>
     <div class="tb-cell"><b>HH</b> · hint = 2·s14 + 2·b + n·ln</div>
@@ -213,12 +213,12 @@ notes(30, 72, 392, [
   [0, 'Every code resolves in the tables. Computer 1512 vw: stage FILL 1224 × 982 beside the 288 sidebar. Phone 402 vw: stage FILL 402 × 810 above the tab bar.'],
   [0, 'While walking the lamp buttons and room names are hidden; the scene bar stays. Nothing here takes a click except the chips, the help button and the stick.'],
   [1, 'Centre dot Z1 10, ring B1 1.5 and a 1 px outline. On a lamp it scales to ZA = 1.5·Z1 = 15 and fills. Never takes the pointer.'],
-  [2, 'Lamp name card: top = CY + S10, centred on the dot. HA = 2·S11 + 2·B + LN + S13 + LS = 12 + 2 + 18.85 + 1 + 17.4 = 51.25 (MEAS 51.2). Width HUG; max width of a long name [TBD].'],
-  [3, 'Hint: top = TH + S5 + S4 (76 computer, 132 phone), centred, ≤ MW. Shown 6 s, then the help button. In a window ≤ 1040 it goes one row down (132), so it never lies under the camera button.'],
-  [4, 'Phone: the hint takes MW, 370 at 402 vw (2 lines, HH 59.7). On its side (height ≤ 500) it is ≤ 100% − 288, so it stands beside the stick.'],
-  [5, 'Help: H3 × H3, I2 centred (H3 − I2) ÷ 2 = 15, right S2 (phone S2ᴾ). Top 132 on both: on a computer one row under the camera button, which is on sheet 3.'],
-  [6, 'Top bar while walking: STATUS · ROOM (HUG) · FLEX · TIME · LEAVE. It wraps on the phone. WALK IN shows only with a room chosen, not arranging, not walking.'],
-  [7, 'Stick: shown for a coarse pointer (not by width). Bottom S17 = 12 + 60 + 20 + safe-b = 92; left S16 = max(16, safe-left). Dead 0.12, hurry at 0.92 of the ring.'],
+  [2, 'Lamp name card: beside the lamp, S10 from it, on the side you are not on; else over or under it. HA = 2·S11 + 2·B + LN + S13 + LS = 51.25 (MEAS 51.2). Width HUG; max [TBD].'],
+  [3, 'Hint: top = TH + S5 + S4 (76), centred, ≤ MW. Shown 6 s, then the help button. In a window ≤ 1040 it goes one row down (132), so it never lies under the camera button.'],
+  [4, 'Phone: the hint takes W − 2·S2ᴾ = 378 at 402 vw, under the one row. On its side (height ≤ 500) it is ≤ 100% − 288, so it stands beside the stick.'],
+  [5, 'Help (computer): H3 × H3, I2 centred (H3 − I2) ÷ 2 = 15, right S2, one row under the camera button (sheet 3). Phone: the camera button, the help and the settings are all behind MORE.'],
+  [6, 'Top bar while walking: STATUS · ROOM (HUG) · FLEX · TIME · LEAVE. Phone: ROOM (FILL) · TIME · LEAVE; STATUS only when a lamp did not answer.'],
+  [7, 'Stick: shown for a coarse pointer (not by width). "Push to walk" until first pushed. Left S16 = max(16, safe-left). Dead 0.12, hurry at 0.92 of the ring.'],
 ]);
 
 // ---- Behaviour · timing (table, left column)
@@ -250,13 +250,14 @@ title(PX, 48, 'Plan view · computer', 'Scale 0.4:1 · stage 1224 × 982 at 1512
   // centre dot + lamp card
   line(X(612), Y(0) + 4, X(612), Y(H) - 4, 'cl'); line(X(0) + 4, Y(491), X(W) - 4, Y(491), 'cl');
   circ(X(612), Y(491), 5 * k * 1.4, 'objf', { 'stroke-width': 1 });
-  rect(X(545.5), Y(513), 133 * k, 51.2 * k, 6 * k, 'inset');
+  rect(X(640), Y(470), 60 * k, 220 * k, 2, 'ghost'); txt(X(670), Y(600), 'LAMP', 'sl', { 'text-anchor': 'middle', style: 'font-size:7px' });
+  rect(X(714), Y(513), 133 * k, 51.2 * k, 6 * k, 'inset');
   // scene bar
   rect(X(264.1), Y(910), 695.8 * k, 60 * k, 30 * k, 'inset');
   for (let i = 0; i < 7; i++) rect(X(270.1 + i * 98.5), Y(916), 92 * k, 48 * k, 24 * k, 'slot');
   txt(X(612), Y(985) + 12, 'SCENE BAR · STAYS', 'sl', { 'text-anchor': 'middle' });
   // notes
-  nb(X(612) + 14, Y(491) - 12, 1); nb(X(678.5) + 12, Y(540), 2); nb(X(842) + 12, Y(115), 3); nb(X(1162) - 10, Y(156), 5); nb(X(267.4) + 12, Y(36), 6);
+  nb(X(612) + 14, Y(491) - 12, 1); nb(X(847) + 12, Y(540), 2); nb(X(842) + 12, Y(115), 3); nb(X(1162) - 10, Y(156), 5); nb(X(267.4) + 12, Y(36), 6);
   // top chain
   dimH(X(0), X(14), Y(0) - 18, Y(0), Y(12), 'S2', { dx: -12 });
   dimH(X(1210), X(1224), Y(0) - 18, Y(12), Y(0), 'S2', { dx: 12 });
@@ -272,8 +273,8 @@ title(PX, 48, 'Plan view · computer', 'Scale 0.4:1 · stage 1224 × 982 at 1512
   // right chain: dot and lamp card
   const R = X(W) + 18;
   dimV(Y(0), Y(491), R, X(W), null, 'CY', { side: 'r' });
-  dimV(Y(491), Y(513), R, X(678.5), null, 'S10', { side: 'r' });
-  dimV(Y(513), Y(564.2), R, X(678.5), X(678.5), 'HA', { side: 'r', dy: 4 });
+  dimH(X(700), X(714), Y(500), Y(513), Y(513), 'S10', { dx: 14 });
+  dimV(Y(513), Y(564.2), R, X(847), X(847), 'HA', { side: 'r', dy: 4 });
   dimV(Y(910), Y(982), R, X(959.9), X(W), 'SB', { side: 'r' });
   // bottom: centre
   dimH(X(0), X(612), Y(H) + 20, Y(H), Y(491) + 30, 'CX', { below: true });
@@ -288,32 +289,35 @@ title(QX - 30, 48, 'Plan view · phone', 'Scale 0.42:1 · stage 402 × 810');
 {
   const W = 402, H = 810.1, X = v => QX + v * kp, Y = v => QY + v * kp;
   rect(X(0), Y(0), W * kp, H * kp, 0, 'obj');
-  const ch = (x, y, w, lab) => { rect(X(x), Y(y), w * kp, 48 * kp, 24 * kp, 'hug'); if (lab) txt(X(x + w / 2), Y(y + 24) + 3, lab, 'sl', { 'text-anchor': 'middle', style: 'font-size:7px' }); };
-  ch(12, 12, 115.1, 'STATUS'); ch(133.1, 12, 126.3, 'ROOM'); ch(290.5, 12, 99.5, 'TIME'); ch(304, 68, 86, 'LEAVE');
-  rect(X(16), Y(132), 370 * kp, 59.7 * kp, 6 * kp, 'inset'); txt(X(201), Y(162) + 3, 'HINT', 'sl', { 'text-anchor': 'middle', style: 'font-size:7px' });
-  circ(X(366), Y(156), 24 * kp, 'ghost');
-  rect(X(287.2), Y(670.1), 102.8 * kp, 48 * kp, 24 * kp, 'hug'); txt(X(338.6), Y(694.1) + 3, 'VIEW', 'sl', { 'text-anchor': 'middle', style: 'font-size:7px' });
+  // measured on the running build, 402 × 874: the room fills what the time and Leave leave
+  const ch = (x, y, w, lab, h = 48, cls = 'hug') => { rect(X(x), Y(y), w * kp, h * kp, 11 * kp, cls); if (lab) txt(X(x + w / 2), Y(y + h / 2) + 3, lab, 'sl', { 'text-anchor': 'middle', style: 'font-size:7px' }); };
+  ch(12, 12, 172, 'ROOM · FILL'); ch(192, 12, 94, 'TIME'); ch(294, 12, 96, 'LEAVE');
+  ch(12, 72, 378, 'HINT · 6 S, OR FROM MORE', 60, 'phantom');
   line(X(201), Y(0) + 4, X(201), Y(H) - 4, 'cl'); line(X(0) + 4, Y(405), X(W) - 4, Y(405), 'cl');
   circ(X(201), Y(405), 5 * kp * 1.4, 'objf', { 'stroke-width': 1 });
-  // stick
-  circ(X(76), Y(658.1), 60 * kp, 'inset'); circ(X(76), Y(658.1), 26 * kp, 'hug');
-  // scene chips (no bar on the phone)
-  for (let i = 0; i < 4; i++) rect(X(12 + i * 98), Y(750.1), 92 * kp, 48 * kp, 24 * kp, 'slot');
-  nb(X(120), Y(232), 4); nb(X(366), Y(200), 5); nb(X(390) + 12, Y(92), 6); nb(X(136) + 10, Y(610), 7);
+  // the lamp and its words beside it
+  ch(168, 370, 38, '', 26, 'ghost'); ch(12, 385, 136, 'LAMP CARD', 50, 'inset');
+  // stick and hand
+  ch(26, 588, 100, 'PUSH…', 23, 'inset');
+  circ(X(76), Y(674.1), 60 * kp, 'inset'); circ(X(76), Y(674.1), 26 * kp, 'hug');
+  ch(273, 676.1, 117, 'TURN OFF', 56);
+  // the one row at the bottom
+  ch(12, 750.1, 266, 'SCENES · ROOM · NAME'); ch(286, 750.1, 104, 'MORE');
+  nb(X(148) + 10, Y(372), 2); nb(X(201), Y(150), 4); nb(X(338), Y(738), 5); nb(X(390) + 12, Y(36), 6); nb(X(136) + 10, Y(626), 7);
   // dims
   dimV(Y(0), Y(12), X(0) - 14, X(0), null, 'S1', { side: 'l' });
-  dimV(Y(0), Y(116), X(0) - 44, X(0), null, 'TH');
-  dimV(Y(116), Y(132), X(0) - 14, null, null, 'S5+S4', { side: 'l', dy: 2 });
-  dimV(Y(132), Y(191.7), X(0) - 14, null, X(16), 'HH', { side: 'l' });
+  dimV(Y(0), Y(60), X(0) - 44, X(0), null, 'TH');
+  dimV(Y(12), Y(60), X(0) - 14, null, null, 'H3', { side: 'l' });
   dimV(Y(0), Y(H), X(0) - 66, X(0), X(0), 'H · STAGE FILL (REF 810)');
-  dimV(Y(718.1), Y(H), X(W) + 14, X(136), X(W), 'S17');
-  dimV(Y(598.1), Y(718.1), X(W) + 34, X(136), X(136), 'Z2');
-  dimH(X(0), X(16), Y(H) + 18, Y(H), Y(718.1), 'S16', { below: true, dx: -12 });
+  dimV(Y(60), Y(750.1), X(250), null, null, 'ROOM IN SIGHT 690');
+  dimV(Y(734.1), Y(H), X(W) + 14, X(136), X(W), 'S17');
+  dimV(Y(614.1), Y(734.1), X(W) + 34, X(136), X(136), 'Z2');
+  dimH(X(0), X(16), Y(H) + 18, Y(H), Y(734.1), 'S16', { below: true, dx: -12 });
+  dimH(X(286), X(390), Y(H) + 18, Y(798), Y(798), '104', { below: true });
   dimH(X(0), X(12), Y(0) - 16, Y(0), Y(12), 'S2ᴾ', { dx: -14 });
   dimH(X(390), X(402), Y(0) - 16, Y(12), Y(0), 'S2ᴾ', { dx: 14 });
   dimH(X(0), X(W), Y(0) - 40, Y(0), Y(0), 'W · FILL (REF 402)');
-  dimH(X(16), X(386), Y(191.7) + 34, Y(191.7), Y(191.7), 'MW 370', { below: true });
-  detailRef(X(76), Y(658.1), 34, 'DETAIL B', X(0) - 20, Y(H) + 44);
+  detailRef(X(76), Y(674.1), 34, 'DETAIL B', X(0) - 20, Y(H) + 44);
 }
 
 // ---- DETAIL C: top bar chips 1:1
@@ -369,7 +373,7 @@ title(QX - 30, 48, 'Plan view · phone', 'Scale 0.42:1 · stage 402 × 810');
   const py = ty + h + 46, pw = 370, ph = 59.7;
   card(py, pw, ph, 2);
   dimV(py, py + ph, x - 14, x, x, 'HH 59.7', { side: 'l' });
-  dimH(x, x + pw, py + ph + 14, py + ph, py + ph, 'MW 370 (PHONE, 402 VW)', { below: true });
+  dimH(x, x + pw, py + ph + 14, py + ph, py + ph, '378 (PHONE, 402 VW)', { below: true });
   nb(x + pw + 14, py + 8, 4); nb(x + w + 14, ty + 40, 3);
   txt(x, py + ph + 44, 'HH = 2·S14 + 2·B + n·LN · n = 3 → 78.55 · n = 2 → 59.7', 'sl');
 }
@@ -377,7 +381,7 @@ title(QX - 30, 48, 'Plan view · phone', 'Scale 0.42:1 · stage 402 × 810');
 // ---- DETAIL A: centre dot + lamp name card 2:1
 {
   const x = 990, y = 585, s = 2, cx = 1140;
-  title(x, y, 'Detail A · centre dot · lamp name', 'Scale 2:1 · aimed at a lamp');
+  title(x, y, 'Detail A · centre dot · lamp name', 'Scale 2:1 · the card stands beside the lamp, note 2');
   const cy = y + 52;
   circ(cx, cy, 5 * s, 'obj'); circ(cx, cy, 7.5 * s, 'ghost');
   line(cx - 40, cy, cx + 40, cy, 'cl'); line(cx, cy - 26, cx, cy + 156, 'cl');
@@ -388,7 +392,6 @@ title(QX - 30, 48, 'Plan view · phone', 'Scale 0.42:1 · stage 402 × 810');
   rect(x0, ty, w, h, 6 * s, 'inset');
   slot(cx - 66.5, ty + 7 * s, 133, 18.85 * s, 'NAME · HUG');
   slot(cx - 107, ty + (7 + 18.85 + 1) * s, 214, 17.4 * s, 'STATE · HUG');
-  dimV(cy, ty, x0 - 16, cx, x0, 'S10', { side: 'l' });
   const Rr = x0 + w + 16;
   dimV(ty, ty + 7 * s, Rr, x0 + w, null, 'S11+B', { side: 'r' });
   dimV(ty + 7 * s, ty + 25.85 * s, Rr, null, null, 'LN', { side: 'r' });
@@ -454,22 +457,22 @@ title(QX - 30, 48, 'Plan view · phone', 'Scale 0.42:1 · stage 402 × 810');
     ['S7', 'labelled pad-left', '12'],
     ['S8', 'room chip gap', '8'],
     ['S9', 'labelled gap', '6'],
-    ['S10', 'dot → lamp card', '22 (from centre)'],
+    ['S10', 'lamp → its card', '14, beside it'],
     ['S11', 'card pad-y', '6'],
     ['S12', 'card pad-x', '12'],
     ['S13', 'card line gap', '1'],
     ['S14', 'hint pad-y', '10'],
     ['S15', 'hint pad-x', '16'],
     ['S16', 'stick left', 'max(16, safe-left)'],
-    ['S17', 'stick bottom', '12+60+20+safe-b = 92'],
+    ['S17', 'stick bottom', '12+H3+16 = 76'],
   ], [40, 116, 124]);
   y = table(x, y, 'Size', [
     ['T1', 'touch-min', '48'],
     ['H3', 'ctl-h · chips, help', '48'],
-    ['TH', 'top bar', 'S1+H3 = 60 · P 116'],
+    ['TH', 'top bar', 'S1+H3 = 60'],
     ['CX', 'dot centre x', 'W ÷ 2'],
     ['CY', 'dot centre y', 'H ÷ 2'],
-    ['SB', 'scene bar block', '72 D · 60 P'],
+    ['SB', 'scene bar block', '72 D · 48 P, folded'],
     ['Z1', 'dot', '10'],
     ['ZA', 'dot on a lamp', '1.5·Z1 = 15'],
     ['B1', 'dot ring', '1.5'],
@@ -646,7 +649,7 @@ notes(30, 72, 392, [
   [3, 'It tries 1, 0.6 and 0.3 of SH on both sides and takes the one with the most room, the right one when they are as good. It changes only for a real gain. Walking, the room counts where you will be in AS.'],
   [4, 'Less than CL behind you: it comes in from the side too, down to your own eyes. Nearer than HD you are not drawn; you are again from SW.'],
   [5, 'The dot acts on what is ahead of you. Your figure is never in the way, and neither is anything between the camera and you.'],
-  [6, 'The button says what it will show. Computer: under the top bar, with the help button under it. Phone: by the right thumb, across from the stick.'],
+  [6, 'The button says what it will show. Computer: under the top bar, with the help button under it. Phone held upright: the first row behind MORE; on its side by the right thumb.'],
   [7, 'Standing, walking, running, turning on the spot: the legs move by the ground covered (ST), so a foot on the floor never slides.'],
 ]);
 
@@ -782,14 +785,13 @@ const MG = 0.12; // kept from solids, m (THIRD.margin)
   }
   {
     const k = 0.27, ox = 1118, oy = 796, W = 402, H = 810, X = (v) => ox + v * k, Y = (v) => oy + v * k;
-    rect(X(0), Y(0), W * k, H * k, 0, 'obj'); rect(X(0), Y(0), W * k, 116 * k, 0, 'phantom'); txt(X(201), Y(58) + 3, 'TOP BAR', 'sl', { 'text-anchor': 'middle', style: 'font-size:7px' });
-    rect(X(16), Y(132), 370 * k, 59.7 * k, 2, 'inset'); circ(X(201), Y(405), 2.5, 'objf');
-    circ(X(76), Y(658), 60 * k, 'inset'); circ(X(76), Y(658), 26 * k, 'hug');
-    rect(X(287.2), Y(670), 102.8 * k, 48 * k, 24 * k, 'hug');
-    for (let i = 0; i < 4; i++) rect(X(12 + i * 98), Y(750), 92 * k, 48 * k, 24 * k, 'slot');
-    dimV(Y(718), Y(H), X(W) + 14, X(390), X(W), 'S17', { side: 'r' });
-    dimH(X(390), X(402), Y(H) + 14, Y(718), Y(H), 'S2ᴾ', { below: true, dx: -4 });
-    nb(X(338), Y(650) - 2, 6);
+    rect(X(0), Y(0), W * k, H * k, 0, 'obj'); rect(X(0), Y(0), W * k, 60 * k, 0, 'phantom'); txt(X(201), Y(30) + 3, 'TOP BAR', 'sl', { 'text-anchor': 'middle', style: 'font-size:7px' });
+    rect(X(12), Y(72), 378 * k, 60 * k, 2, 'inset'); circ(X(201), Y(405), 2.5, 'objf');
+    circ(X(76), Y(674), 60 * k, 'inset'); circ(X(76), Y(674), 26 * k, 'hug');
+    rect(X(12), Y(750), 266 * k, 48 * k, 11 * k, 'slot'); rect(X(286), Y(750), 104 * k, 48 * k, 11 * k, 'hug'); txt(X(338), Y(774) + 3, 'MORE', 'sl', { 'text-anchor': 'middle', style: 'font-size:7px' });
+    dimV(Y(798), Y(H), X(W) + 14, X(390), X(W), '12', { side: 'r' });
+    dimH(X(390), X(402), Y(H) + 14, Y(798), Y(H), 'S2ᴾ', { below: true, dx: -4 });
+    nb(X(338), Y(730) - 2, 6);
   }
 }
 
@@ -880,7 +882,7 @@ const MG = 0.12; // kept from solids, m (THIRD.margin)
     ['QT', 'help, and low hint', 'VT + H3 + 8 = 132'],
     ['S2', 'right · computer', '14'],
     ['S2ᴾ', 'right · phone', '12'],
-    ['S17', 'bottom · phone', '12+60+20+safe-b = 92'],
+    ['S17', 'bottom · phone', 'upright: in MORE · side 76'],
     ['WH', 'narrow window', '1040'],
   ], w);
 }
@@ -898,8 +900,8 @@ notes(30, 72, 392, [
   [5, 'Lamp name card (sheet 1, detail A), with what to press: a key cap on a computer, "tap" on a phone, the button’s letter with a controller. Beside a lamp the dot stays empty: the line shows which lamp.'],
   [6, 'The line is drawn after the picture and does not move: L1 light, L2 dark outside it, just as wide near and far. Behind you or a chair it goes on, at LB.'],
   [7, 'Small map: a square, the home with 0.35 m of air round it. It takes no clicks. Rooms with a lamp on are tinted, their lamps filled. Phone: hidden until asked for.'],
-  [8, 'The hand button shows only while there is a lamp to switch: over the button that changes eyes; on a phone on its side beside it.'],
-  [9, 'Walk settings: its button under the help button, once the hint has gone. Esc or × closes only the card.'],
+  [8, 'The hand button shows only while there is a lamp to switch, and says TURN OFF or TURN ON: by the right thumb, over the bottom row; on a phone on its side beside it.'],
+  [9, 'Walk settings: its button under the help button, once the hint has gone. Phone held upright: MORE, with two rows first: MY EYES (or FROM BEHIND) and HOW TO WALK. Esc or × closes only the card.'],
 ]);
 
 // ---- A: a wall between the camera and you
@@ -953,7 +955,7 @@ notes(30, 72, 392, [
   nb(x + w - 10, y + 10, 5);
   txt(x, y + h + 46, 'PHONE: "TAP TO TURN OFF", AND THE HAND BUTTON', 'sl');
   // the hand button 1:1
-  const hx = x + 40, hy = 330; circ(hx, hy, 32, 'hug'); xbox(hx - 13, hy - 13, 26, 26); dimH(hx - 32, hx + 32, hy + 50, hy, hy, 'HB', { below: true }); txt(hx - 32, hy - 42, 'HAND BUTTON · 1:1', 'sl'); nb(hx + 40, hy - 24, 8);
+  const hx = x + 30, hy = 330; rect(hx - 32, hy - 28, 117, 56, 28, 'hug'); xbox(hx - 18, hy - 12, 24, 24); slot(hx + 14, hy - 9, 56, 18, 'TURN OFF'); dimV(hy - 28, hy + 28, hx - 44, hx - 32, hx - 32, 'HB', { side: 'l' }); txt(hx - 32, hy - 42, 'HAND BUTTON · 1:1', 'sl'); nb(hx - 22, hy + 48, 8);
   // the line round a lamp, a piece of its edge 10:1
   const lx = x + 122, ly = 296; txt(lx, ly - 8, 'THE LINE · 10:1', 'sl');
   hatch(lx, ly, 34, 70); rect(lx + 34, ly, 20, 70, 0, 'objf'); rect(lx + 54, ly, 10, 70, 0, 'hug', { style: 'fill:#777' });
@@ -1003,17 +1005,17 @@ notes(30, 72, 392, [
   }
   {
     const k = 0.24, ox = 816, oy = 836, W = 402, H = 810, X = (v) => ox + v * k, Y = (v) => oy + v * k;
-    rect(X(0), Y(0), W * k, H * k, 0, 'obj'); rect(X(0), Y(0), W * k, 116 * k, 0, 'phantom');
-    rect(X(12), Y(132), 112 * k, 112 * k, 2, 'inset'); txt(X(68), Y(188) + 3, 'MAP', 'sl', { 'text-anchor': 'middle', style: 'font-size:7px' }); circ(X(366), Y(156), 24 * k, 'slot'); circ(X(366), Y(212), 24 * k, 'hug');
-    circ(X(76), Y(658), 60 * k, 'slot'); rect(X(287.2), Y(670), 102.8 * k, 48 * k, 24 * k, 'slot'); circ(X(358), Y(624), 32 * k, 'hug');
+    rect(X(0), Y(0), W * k, H * k, 0, 'obj'); rect(X(0), Y(0), W * k, 60 * k, 0, 'phantom');
+    rect(X(12), Y(72), 112 * k, 112 * k, 2, 'inset'); txt(X(68), Y(128) + 3, 'MAP', 'sl', { 'text-anchor': 'middle', style: 'font-size:7px' });
+    circ(X(76), Y(674), 60 * k, 'slot'); rect(X(273), Y(678), 117 * k, 56 * k, 28 * k, 'hug'); rect(X(12), Y(750), 266 * k, 48 * k, 11 * k, 'slot'); rect(X(286), Y(750), 104 * k, 48 * k, 11 * k, 'hug');
     circ(X(201), Y(405), 2.5, 'objf');
-    dimV(Y(656), Y(H), X(W) + 14, X(390), X(W), 'HP', { side: 'r' });
+    dimV(Y(734), Y(H), X(W) + 14, X(390), X(W), 'HP', { side: 'r' });
   }
   {
     const k = 0.42, ox = 1000, oy = 880, W = 667, H = 311, X = (v) => ox + v * k, Y = (v) => oy + v * k;
     rect(X(0), Y(0), W * k, H * k, 0, 'obj'); rect(X(0), Y(0), W * k, 60 * k, 0, 'phantom');
     circ(X(76), Y(159), 60 * k, 'slot'); rect(X(148), Y(76), 112 * k, 112 * k, 3, 'inset'); txt(X(204), Y(132) + 3, 'MAP', 'sl', { 'text-anchor': 'middle', style: 'font-size:7px' });
-    circ(X(629), Y(100), 24 * k, 'slot'); circ(X(573), Y(100), 24 * k, 'hug'); rect(X(552), Y(171), 103 * k, 48 * k, 24 * k, 'slot'); circ(X(473), Y(195), 32 * k, 'hug');
+    circ(X(629), Y(100), 24 * k, 'slot'); circ(X(573), Y(100), 24 * k, 'hug'); rect(X(552), Y(171), 103 * k, 48 * k, 24 * k, 'slot'); rect(X(389), Y(163), 116 * k, 56 * k, 28 * k, 'hug');
     rect(X(12), Y(239), 640 * k, 60 * k, 30 * k, 'slot'); circ(X(333.5), Y(155.5), 2.5, 'objf');
     txt(X(0), Y(H) + 16, 'ON ITS SIDE: MAP BESIDE THE STICK, HAND BESIDE THE EYES', 'sl');
   }
@@ -1057,8 +1059,8 @@ title(30, 560, 'Behaviour', 'docs/WALK.md "Lamps", "The small map", "A game cont
     ['KR', 'its radius', '5'],
     ['KB', 'its border', '1 · bottom 2'],
     ['KT', 'its letter', '11 / 600'],
-    ['HB', 'hand button', '64 round'],
-    ['HP', 'its bottom, phone', '12+60+20+48+14 = 154'],
+    ['HB', 'hand button', '56 high · HUG ≥ 116'],
+    ['HP', 'its bottom, phone', '12+48+16 = 76'],
   ], w);
   y = table(x, y, 'Small map (px)', [
     ['MS', 'side', '148 · phone 112'],
@@ -1077,7 +1079,7 @@ title(30, 560, 'Behaviour', 'docs/WALK.md "Lamps", "The small map", "A game cont
     ['IC', 'icon column', '24'],
     ['IG', 'gap', '10'],
     ['GT', 'its button, top', '76 + 2·(48+8) = 188'],
-    ['S17', 'bottom', '92 · phone 224'],
+    ['S17', 'bottom', '92 · phone 12+48+8 = 68'],
   ], w);
 }
 </script>
