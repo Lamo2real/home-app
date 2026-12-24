@@ -498,13 +498,16 @@ Hw hwLook() {
   vec2 cp = p + par * 0.12 * fine; float cloth = 0.0; vec3 dye = vec3(0.0);
   if (kind < 0.5) {
     if (S.y > 2.05) r.y *= 0.6; // a balcony door always has its curtains
+    // Looked at from across the yard no window is a bare hole: many have a thin net over the lower half, a few over all of it.
+    float lace = hsOut * step(0.35, hsHash(s + 91.0)), over = step(0.8, hsHash(s + 57.0));
     float drawn = r.y < 0.62 ? mix(0.13, 0.24, r.z) : r.y < 0.75 ? mix(0.28, 0.42, r.z) : 0.0, cw = drawn * S.x, wave = sin(cp.x * 58.0 + r.x * 9.0 + 0.8 * sin(cp.x * 17.0 + r.z * 6.0)), fold = 0.8 + 0.2 * wave * fine;
     cw *= 1.0 + 0.12 * sin(p.y * 2.1 + r.w * 6.0); fold *= mix(0.72, 1.0, smoothstep(S.y - 0.02, S.y - 0.16, p.y)); // gathered under its rail
     float cur = (1.0 - hwSpan(cp.x, cw, S.x - cw, a)) * step(0.001, drawn);
     float net = step(0.84, r.y), half_ = step(0.66, r.y) * step(r.y, 0.75);
     float blind = step(0.75, r.y) * step(r.y, 0.84) * hwIn(cp.y - mix(S.y * 0.3, S.y * 0.86, r.z), a), low = half_ * hwIn(S.y * 0.45 - cp.y, a);
     cloth = clamp(max(max(cur * 0.96, blind * 0.98), max(net * 0.66, low * 0.7)), 0.0, 1.0);
-    dye = mix(vec3(0.8, 0.78, 0.73), mix(vec3(0.6, 0.5, 0.4), vec3(0.36, 0.42, 0.44), r.x), step(0.62, r.w) * (1.0 - net)) * fold;
+    float netted = lace * hwIn(mix(S.y * (A.z > 0.0 ? 0.62 : 0.55), S.y, over) - cp.y, a); cloth = max(cloth, netted * (0.6 + 0.14 * sin(cp.x * 74.0 + r.z * 9.0) * fine));
+    dye = mix(vec3(0.8, 0.78, 0.73), mix(vec3(0.6, 0.5, 0.4), vec3(0.36, 0.42, 0.44), r.x), step(0.62, r.w) * (1.0 - max(net, netted))) * fold;
     // Things on the sill: plants, now and then a small lamp.
     float bx = (p.x + par.x * 0.05 * fine) / S.x, n = floor(bx * 3.0), h = hsHash(n + s * 3.0), cx = (n + 0.5) / 3.0, top = (0.12 + 0.3 * hsHash(n + s)) * step(0.52, h);
     float leaf = step(0.001, top) * hwIn(top * (1.0 - 9.0 * (bx - cx) * (bx - cx) * (1.4 + sin(bx * 90.0 + h * 20.0) * 0.5)) + 0.0 - p.y, a + 0.01);
@@ -512,7 +515,9 @@ Hw hwLook() {
     float bulb = step(0.8, r.x) * on; vec2 lp = vec2((bx - 0.5) * S.x, p.y - 0.3); inside += warm * hsGain * look_ * bulb * (0.8 * hwIn(0.1 - length(lp * vec2(1.0, 1.15)), a + 0.006) + 0.10 / (0.12 + dot(lp, lp) * 5.0));
   }
   vec3 behind = dye * (lamp * 0.24 + day * mix(0.135, 0.035, hsLit));
-  inside = mix(inside, behind, cloth);
+  // By day a room over there is a grey depth, not a brown box: the eye is set on the wall round it.
+  inside = mix(inside, vec3(dot(inside, vec3(0.2126, 0.7152, 0.0722))) * vec3(0.94, 1.0, 1.07), 0.85 * hsOut * (1.0 - hsLit));
+  inside = mix(inside, behind * (1.0 + 0.9 * hsOut * (1.0 - hsLit)), cloth);
   // ---- what it mirrors: the sky, the houses across, the road. Two panes: more than one, and each hangs a hair its own way.
   float f = 0.04 + 0.96 * pow(1.0 - clamp(vz, 0.0, 1.0), 5.0), F = clamp(mix(0.13 + 0.87 * pow(1.0 - clamp(vz, 0.0, 1.0), 3.6), 4.0 * f / (1.0 + 3.0 * f), hsLit), 0.0, 0.94) * (kind > 2.5 ? 0.0 : 1.0);
   float side_ = floor(p.x / S.x * A.y) + (A.z > 0.0 && p.y > A.z ? 5.0 : 0.0);
@@ -532,9 +537,9 @@ Hw hwLook() {
   float yard = hsOut * (1.0 - hsLit); vec3 up_ = hsSkyAt(normalize(vec3(R.x, 0.3 + 0.5 * abs(R.y), R.z))); up_ = mix(up_ * vec3(0.72, 0.8, 0.9), up_ * vec3(1.42, 1.34, 1.22), cloud);
   mirror = mix(mirror, up_, clamp(sheen * mix(0.25, 1.15, drift), 0.0, 0.92) * (1.0 - yard)); F = mix(F, max(F, 0.42 * drift + 0.06), (1.0 - hsLit) * step(kind, 1.5) * (1.0 - 0.7 * mine) * (1.0 - yard));
   // Across a yard you look up at some of them and see the roofs' edge in each, bent by the old glass: bright sky over it, the dark side of the yard under it.
-  float bend = 0.07 * (hsNoise(vec2(p.x * 3.1, p.y * 1.3) + s * 3.0 + side_ * 5.0) - 0.5), edge_ = smoothstep(-0.05, 0.05, p.y / S.y - 0.66 + 0.34 * (hsHash(s + side_ * 2.3) - 0.5) + bend + 0.05 * step(0.5, fract(p.x * 0.8 + r.x * 3.0)));
-  mirror = mix(mirror, hsGrey(0.13 * across, 0.4), yard); F = mix(F, max(F, 0.26), yard * step(kind, 1.5));
-  vec3 over_ = hsSkyAt(normalize(vec3(R.x, 0.3 + 0.5 * abs(R.y), R.z))); mirror = mix(mirror, hsGrey(over_, 0.65), 0.9 * edge_ * yard);
+  float bend = 0.07 * (hsNoise(vec2(p.x * 3.1, p.y * 1.3) + s * 3.0 + side_ * 5.0) - 0.5), edge_ = smoothstep(-0.05, 0.05, p.y / S.y - 0.5 + 0.5 * (hsHash(s + side_ * 2.3) - 0.5) + bend + 0.05 * step(0.5, fract(p.x * 0.8 + r.x * 3.0)));
+  mirror = mix(mirror, hsGrey(0.13 * across, 0.4), yard); F = mix(F, max(F, mix(0.3, 0.5, edge_) * mix(0.75, 1.15, cloud)), yard * step(kind, 1.5));
+  vec3 over_ = hsSkyAt(normalize(vec3(R.x, 0.3 + 0.5 * abs(R.y), R.z))); mirror = mix(mirror, hsGrey(over_, 0.45) * mix(0.62, 1.15, cloud), 0.92 * edge_ * yard);
   float under = 1.0 - 0.45 * (hwSpan(pane.x - sash, -0.01, 0.035, a) + 0.5 * smoothstep(S.y - 0.3, S.y - 0.05, p.y)) * fine;
   o.glow = glass * ((1.0 - F) * inside * under + F * mirror);
   o.colour = mix(mix(paint, paint * 0.5, edge), dye * cloth * 0.5 * (1.0 - F), glass);
@@ -677,7 +682,7 @@ reflectedLight.directDiffuse = hsGrey(reflectedLight.directDiffuse, 0.35 * hsLit
 reflectedLight.indirectDiffuse *= hsOpen; reflectedLight.indirectSpecular *= hsOpen * hsOpen; reflectedLight.directDiffuse *= mix(1.0, hsOpen, 0.5);
 // Pale walls in the sun: a photographer holds them back, or their plaster burns out to white (more so beside the open home, whose rooms the picture is lit for); what the tone curve then takes from their stains and grain is given back.
 { float over = max(hsPale - 0.3, 0.0) * (1.0 - 0.6 * hsLit), own = dot(hsColour, vec3(0.2126, 0.7152, 0.0722)) / max(hsPale, 0.05); reflectedLight.directDiffuse *= pow(clamp(own, 0.4, 1.4), 3.0 * over) / (1.0 + mix(mix(2.4, 5.0, max(hsCutOpen, hsLit)), 2.0, hsOut) * over); }
-reflectedLight.directDiffuse += BRDF_Lambert(material.diffuseColor) * (hsStreet(vHsP, inverseTransformDirection(normal, viewMatrix)) + hsYard(vHsP, inverseTransformDirection(normal, viewMatrix)) + hsFromYard(vHsP, vHsN)) * hsOpen;
+reflectedLight.directDiffuse += BRDF_Lambert(material.diffuseColor) * (hsStreet(vHsP, inverseTransformDirection(normal, viewMatrix)) + hsYard(vHsP, inverseTransformDirection(normal, viewMatrix)) + hsFromYard(vHsP, vHsN) * (1.0 + 1.1 * hsOut)) * hsOpen;
 { reflectedLight.directDiffuse += RECIPROCAL_PI * hsColour * hsMoonlit(inverseTransformDirection(normal, viewMatrix)) * max(hsSheet, 0.85 * (1.0 - abs(vHsN.y))) * mix(1.0, hsOpen, 0.6) * hsHeld(hsColour) / (1.0 + 2.0 * hsPale); }
 // A flat roof of grey felt between red ones looks navy under a blue night: the blue is taken out.
 { vec3 flat_ = mix(vec3(1.0), vec3(1.12, 0.97, 0.9), hsMoon * smoothstep(0.985, 0.998, vHsN.y)); reflectedLight.directDiffuse *= flat_; reflectedLight.indirectDiffuse *= flat_; reflectedLight.indirectSpecular *= flat_; reflectedLight.directSpecular *= flat_; }

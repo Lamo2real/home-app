@@ -63,6 +63,8 @@ type Lamp = {
   spot: boolean; pos: THREE.Vector3; color: THREE.Color; intensity: number; distance: number;
   /** Half its size, metres, along x, y, z; or, for a window, along the wall and up. */
   size: [number, number, number]; along?: THREE.Vector3;
+  /** What its shade lets out (build.ts). */
+  shade?: number;
   aim?: THREE.Vector3; angle?: number; penumbra?: number;
   /** A window: how near one of its points may light a thing, m². */
   wide?: number;
@@ -497,7 +499,7 @@ export class StillView {
       } else {
         // A floor lamp shines as large as its shade: no hard edge of its light on a ceiling, or past a door frame.
         const wide = f.fixture.kind === 'floor_lamp' ? 0.17 : Math.min(0.2, Math.max(0.09, (resolveFixture(f.fixture).shade?.diameter ?? 0) / 2));
-        this.lamps.point.push({ spot: false, pos, color: l.color.clone(), intensity: l.intensity, size: [wide, f.fixture.kind === 'floor_lamp' ? 0.12 : 0.07, wide], distance: (l as THREE.PointLight).distance });
+        this.lamps.point.push({ spot: false, pos, color: l.color.clone(), intensity: l.intensity, size: [wide, f.fixture.kind === 'floor_lamp' ? 0.12 : 0.07, wide], distance: (l as THREE.PointLight).distance, shade: (l.userData.shade as number | undefined) ?? 0 });
       }
     }
     // Standing inside, each window is a lamp as large as its glass: its light is the sky and the houses across.
@@ -542,8 +544,8 @@ export class StillView {
       s.target.position.copy(s.position).add(e.aim!); s.target.updateMatrixWorld();
       s.shadow.camera.far = e.distance || 14;
       s.shadow.camera.userData.pane = !!e.wide;
-      put('ltLampRoom', 0, e.wide ?? 0, 0, 0, 0);
-    }
+      lt.ltLampRoom.value[1] = e.wide ?? 0;
+    } else lt.ltLampRoom.value[2] = e.shade ?? 0;
     l.updateMatrixWorld();
   }
 

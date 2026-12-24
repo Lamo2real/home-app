@@ -188,7 +188,7 @@ export function lightRooms({ list: rooms, at: roomOf }: Rooms, lamps: Iterable<R
   const p = new THREE.Vector3();
   for (let i = 0; i < MAX_POINTS; i++) {
     const l = points[i], k = l ? roomOf(l.getWorldPosition(p).x, p.z) : -1;
-    put('ltLampRoom', k + 1, 0, 0, 0, i);
+    put('ltLampRoom', k + 1, 0, (l?.userData.shade as number | undefined) ?? 0, 0, i);
   }
   return { own, round };
 }

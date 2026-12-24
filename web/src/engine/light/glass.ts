@@ -123,7 +123,7 @@ vec3 ltGlass(vec3 toEye, vec3 n, out float share) {
   vec3 V = normalize(toEye), N = n * mat3(viewMatrix), D = -V * mat3(viewMatrix), R = reflect(D, N);
   float slant = 1.0 - clamp(dot(V, n), 0.0, 1.0), f = 0.04 + 0.96 * slant * slant * slant * slant * slant;
   // Two panes, four faces: a seventh of the light straight on, and the eye takes some of that away: it looks through. At night the yard stays the clearer of the two; by day the room is so much darker than the outside that only a slant shows it.
-  share = 4.0 * f / (1.0 + 3.0 * f) * mix(0.42, 0.3, ltHaze.w);
+  share = 4.0 * f / (1.0 + 3.0 * f) * mix(0.42, 0.55, ltHaze.w);
   vec3 P = cameraPosition - toEye * mat3(viewMatrix), at = P + N * 0.45;
   vec4 m = floor(texelFetch(ltPlanMap, ivec2(clamp((at.xz - ltMapBox.xy) * ltMapBox.zw, 0.001, 0.999) * ${CELLS}.0), 0) * 255.0 + 0.5);
   if (m.r > 249.0 || ltHome.w < 0.02) { share *= 0.15; return vec3(0.0); }
@@ -160,7 +160,7 @@ vec3 ltGlass(vec3 toEye, vec3 n, out float share) {
     // What is light behind you runs round your edge.
     glow = mix(glow, glow * (1.3 * cloth + 0.8 * rim * rim), me);
   }
-  vec3 light = max(ltRoomAmb[room].rgb, vec3(0.0)) * dim * mix(0.8, 2.0, ltHaze.w), lamps = vec3(0.0);
+  vec3 light = max(ltRoomAmb[room].rgb, vec3(0.0)) * dim * mix(0.8, 2.6, ltHaze.w), lamps = vec3(0.0);
   for (int i = 0; i < ${MAX_SHINES}; i++) {
     if (lgLamp[i].w != mine) continue;
     vec3 v = lgLamp[i].xyz - at_, c = lgLight[i].rgb; float d2 = dot(v, v) + 0.25;

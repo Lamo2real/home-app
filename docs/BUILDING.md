@@ -308,6 +308,9 @@ full of goods, a gate shows the passage and, past its end, the yard with the hou
 the road below, softly. By day the rooms are dark, and the glass mirrors more the flatter you look along it; every pane hangs
 a hair its own way and has some of the sky in it, more near its top. The sun and the lamps are never mirrored, so nothing glints.
 
+Looked at out of the home's own windows (`hsOut`) no opening across the yard is a bare hole: many have a thin net over the lower half,
+the room behind is a grey depth, and the glass shows a bright piece of sky over the dark side of the yard, with clouds in it.
+
 ### At night
 
 Rooms light up one after another as it gets dark, about three in ten in the end, each with its own warm white, some behind
