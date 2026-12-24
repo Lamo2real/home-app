@@ -20,7 +20,7 @@ import { LIMITS, moveFurniture, resizeFurniture, rotateFurniture } from '../lib/
 import { importApiFor } from '../lib/layoutImport';
 import { cachedWindowViews, refreshWindowViews, subscribeWindowViews } from '../lib/window-views';
 import { CmField, DegField } from './plan/fields';
-import { activeScene, intendedHome } from '../lib/scenes';
+import { activeScene, goesDark, intendedHome } from '../lib/scenes';
 import { tourRooms } from '../lib/tour';
 import { liveView } from '../state/live';
 import { liveActive, liveSelected, type AppState } from '../state/store';
@@ -30,7 +30,7 @@ import { setHomeHeading } from './look/light';
 import { LAMP_CLEAR, placeNames } from './look/places';
 import { doneOnce, Indicator, useIgnites, useIndicator } from './motion';
 import { Opal, useGlow } from './parts/lamp';
-import { Photo } from './parts/Photo';
+import { Photo, SceneMark } from './parts/Photo';
 import { LivePrompt, SkyReadout } from './SkyReadout';
 import { TimeOfDayMenu } from './TimeOfDayMenu';
 import { useCoarsePointer, WalkHud, WalkWindowCard } from './Walk';
@@ -502,6 +502,8 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
   // Focused on a model room that no Hue room is linked to: a scene here would hit the whole home.
   const unlinkedFocus = !!focusRoom && !!home && !notLinked && !hueFocus;
   // Walking keeps the scene bar (docs/WALK.md); in an unlinked room its scenes change the whole home.
+  /** In the room picked, or where you stand, this scene leaves every lamp off. */
+  const darkHere = (s: (typeof scenes)[number]) => !!home && !!hueFocus && s.id !== 'off' && goesDark(s, home, hueFocus);
   const scenesHere = !unlinkedFocus || !!walking;
   // The scene highlight slides to the chosen scene and takes on its colour (docs/MOTION.md).
   const barShown = !selectedLight && !editMode && !notLinked && !noLamps && scenesHere;
@@ -774,8 +776,8 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
               <div className="scene-row" ref={sceneRef} onScroll={(e) => markMore(e.currentTarget)}>
               <Indicator className="scene-ind" box={sceneBox} still={sceneStill} />
               {scenes.map((s) => (
-                <button key={s.id} className="scene-chip" aria-pressed={active === s.id} onClick={() => store.applyScene(s.id, hueFocus)}>
-                  <Photo of={{ kind: 'scene', id: s.id }} light={s.swatch} ask={visible} />
+                <button key={s.id} className="scene-chip" aria-pressed={active === s.id} aria-description={darkHere(s) ? 'This room goes dark' : undefined} onClick={() => store.applyScene(s.id, hueFocus)}>
+                  <Photo of={{ kind: 'scene', id: s.id }} light={s.swatch} ask={visible}><SceneMark scene={s} dark={darkHere(s)} /></Photo>
                   <span className="scene-chip-name">{s.name}</span>
                 </button>
               ))}

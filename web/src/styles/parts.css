@@ -182,6 +182,11 @@
 }
 .photo > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 1; transition: opacity 220ms ease-out; }
 .photo > img[data-in='false'] { opacity: 0; }
+/* No light in this picture, and why: the power sign for All off, words where a scene leaves the room dark. */
+.photo-off, .photo-dark { position: absolute; z-index: 1; display: flex; align-items: center; color: #f6f1e8; }
+.photo-off { inset: 0; margin: auto; justify-content: center; height: 54%; max-height: 64px; aspect-ratio: 1; border-radius: 50%; background: rgba(24, 25, 29, 0.72); box-shadow: inset 0 0 0 1.5px rgba(246, 241, 232, 0.55); }
+.photo-off > svg { width: 56%; height: 56%; }
+.photo-dark { left: 50%; bottom: 5px; translate: -50% 0; gap: 4px; padding: 2px 7px 2px 5px; border-radius: 6px; background: rgba(24, 25, 29, 0.78); font-size: 0.75rem; font-weight: 600; line-height: 1.35; white-space: nowrap; }
 .photo::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.18), inset calc(var(--dx) * 1.5) calc(var(--dy) * 1.5) 4px var(--shade-2); pointer-events: none; }
 
 /* ---------- notes ---------- */

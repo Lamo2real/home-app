@@ -11,13 +11,13 @@ import {
 } from '../lib/modes';
 import { matchRooms } from '../lib/placement';
 import { photosUrl, roomPhotosSupported } from '../lib/room-photos';
-import { activeScene, intendedHome } from '../lib/scenes';
+import { activeScene, goesDark, intendedHome } from '../lib/scenes';
 import { navigate, useApp, useAppStore } from './context';
 import { Inspector } from './Inspector';
 import { ModeEditor } from './ModeEditor';
 import { useWave } from './motion';
 import { useGlow } from './parts/lamp';
-import { Photo } from './parts/Photo';
+import { Photo, SceneMark } from './parts/Photo';
 import { LampRow, RoomDimmer, RoomWords, useRoomSum } from './parts/room';
 import { ConfirmDialog } from './settings/ConfirmDialog';
 
@@ -161,10 +161,13 @@ export function ScenesPage() {
     if (ok) setEditing(null);
   };
 
-  const card = (s: AppScene, meta: string) => (
+  const card = (s: AppScene, about: string) => {
+    // In one room a scene can leave every lamp off: its card says so.
+    const dark = !!home && !!scope && s.id !== 'off' && goesDark(s, home, scope), meta = dark ? 'This room goes dark' : about;
+    return (
     <div key={s.id} className="scene-cell">
       <button className="scene-card" aria-pressed={active === s.id} disabled={!hasLights} onClick={() => store.applyScene(s.id, scope)}>
-        <Photo of={{ kind: 'scene', id: s.id, room: photoRoom }} light={s.swatch} />
+        <Photo of={{ kind: 'scene', id: s.id, room: photoRoom }} light={s.swatch}><SceneMark scene={s} dark={dark} /></Photo>
         <span className="scene-card-text">
           <span className="scene-card-name">{s.name}</span>
           <span className="scene-card-meta">{active === s.id ? <span className="scene-now">Showing now</span> : meta}</span>
@@ -175,7 +178,8 @@ export function ScenesPage() {
           aria-label={`Change ${s.name}`} onClick={() => setEditing({ draft: draftFromScene(s, home), saved: true })}><Pencil size={18} aria-hidden="true" /></button>
       )}
     </div>
-  );
+    );
+  };
 
   return (
     <div className="page">
@@ -189,7 +193,7 @@ export function ScenesPage() {
           <div className="page-head-actions">
             <button className="btn primary" disabled={!home || full}
               onClick={() => home && setEditing({ draft: newDraft(home), saved: false })}><Plus size={18} aria-hidden="true" /> New scene</button>
-            <button className="btn" onClick={() => setNaming('')} disabled={!hasLights || full}><Check size={18} aria-hidden="true" /> <span>Save<span className="wide-words"> how</span> the lights<span className="wide-words"> are now</span></span></button>
+            <button className="btn" onClick={() => setNaming('')} disabled={!hasLights || full}><Check size={18} aria-hidden="true" /> <span className="wide-words">Save how the lights are now</span><span className="narrow-words">Save lights as they are</span></button>
           </div>
         </header>
 
@@ -231,6 +235,39 @@ export function ScenesPage() {
           </section>
         )}
 
+        <section className="section" aria-labelledby="ready-made">
+          <div className="section-head">
+            <div>
+              <h2 className="section-title" id="ready-made">Ready-made</h2>
+              <p className="section-sub">Lumen's own scenes.</p>
+            </div>
+          </div>
+          <div className="scene-grid">{builtIn.map((s) => card(s, describeScene(s.id)))}</div>
+        </section>
+
+        {mode === 'hue' && !!home && (
+          <section className="section">
+            <div className="section-head">
+              <div>
+                <h2 className="section-title">From the Hue app</h2>
+                <p className="section-sub">Scenes saved on your bridge{scope ? ` for ${scopeName}` : ''}.</p>
+              </div>
+            </div>
+            {hueScenes.length === 0 ? <p className="section-sub">No Hue scenes {scope ? 'in this room' : 'yet'}.</p> : (
+              <div className="scene-grid">
+                {hueScenes.map((s) => (
+                  <button key={s.id} className="scene-card hue-card" onClick={() => store.recallHueScene(s.id)}>
+                    <span className="scene-card-text">
+                      <span className="scene-card-name">{s.name}</span>
+                      <span className="scene-card-meta">{home?.rooms.find((r) => r.id === s.roomId)?.name ?? 'Zone'}</span>
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </section>
+        )}
+
         {ideas.length > 0 && home && !full && (
           <section className="section" aria-labelledby="mode-ideas">
             <div className="section-head">
@@ -252,22 +289,12 @@ export function ScenesPage() {
                     <span className="scene-card-name">{idea.name}</span>
                     <span className="scene-card-meta">{idea.about}</span>
                   </span>
-                  <span className="idea-add" aria-hidden="true"><Plus size={18} /> {adding === idea.key ? 'Adding…' : 'Add'}</span>
+                  <span className="btn idea-add" aria-hidden="true"><Plus size={18} /> {adding === idea.key ? 'Adding…' : 'Add'}</span>
                 </button>
               ))}
             </div>
           </section>
         )}
-
-        <section className="section" aria-labelledby="ready-made">
-          <div className="section-head">
-            <div>
-              <h2 className="section-title" id="ready-made">Ready-made</h2>
-              <p className="section-sub">Lumen's own scenes.</p>
-            </div>
-          </div>
-          <div className="scene-grid">{builtIn.map((s) => card(s, describeScene(s.id)))}</div>
-        </section>
 
         {editing && home && (
           <ModeEditor
@@ -304,29 +331,6 @@ export function ScenesPage() {
           >
             <p>You can't get it back.</p>
           </ConfirmDialog>
-        )}
-
-        {mode === 'hue' && !!home && (
-          <section className="section">
-            <div className="section-head">
-              <div>
-                <h2 className="section-title">From the Hue app</h2>
-                <p className="section-sub">Scenes saved on your bridge{scope ? ` for ${scopeName}` : ''}.</p>
-              </div>
-            </div>
-            {hueScenes.length === 0 ? <p className="section-sub">No Hue scenes {scope ? 'in this room' : 'yet'}.</p> : (
-              <div className="scene-grid">
-                {hueScenes.map((s) => (
-                  <button key={s.id} className="scene-card hue-card" onClick={() => store.recallHueScene(s.id)}>
-                    <span className="scene-card-text">
-                      <span className="scene-card-name">{s.name}</span>
-                      <span className="scene-card-meta">{home?.rooms.find((r) => r.id === s.roomId)?.name ?? 'Zone'}</span>
-                    </span>
-                  </button>
-                ))}
-              </div>
-            )}
-          </section>
         )}
       </div>
     </div>

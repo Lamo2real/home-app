@@ -62,7 +62,7 @@ export function photoSky(s: SkyIn): PhotoSky {
  */
 export function exposure(average: number, day: number, lit = 1): number {
   const a = Math.log(Math.max(1e-4, average));
-  return Math.exp((Math.log(0.2 + 0.24 * lit) - 0.42 * a) * (1 - day) + (Math.log(0.4) - a) * day);
+  return Math.exp((Math.log(0.34 + 0.1 * lit) - 0.42 * a) * (1 - day) + (Math.log(0.4) - a) * day);
 }
 /** What counts as white: lamplight after dark, daylight by day. */
 export const whiteBalance = (day: number): RGB3 => [0.66 + 0.34 * day, 1, 2.05 - 1.03 * day];

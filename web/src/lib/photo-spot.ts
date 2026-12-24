@@ -42,6 +42,7 @@ export function inPicture(s: PhotoSpot, p: P3): { u: number; v: number } | null 
 /** The piece that makes a room that room: its picture is of this. */
 const MAIN: Record<string, readonly string[]> = {
   living_room: ['sofa'], dining: ['dining_table'], kitchen: ['stove', 'cooker', 'counter'], bedroom: ['bed'], kids_bedroom: ['bed'], office: ['desk'], bathroom: ['bathtub', 'shower', 'sink'],
+  hallway: ['bench', 'cabinet', 'wardrobe'],
 };
 /** Those pieces, by their number in the layout. */
 export function mainPieces(l: HomeLayout, roomId: string): Set<number> {
