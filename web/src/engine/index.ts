@@ -459,7 +459,7 @@ export async function createHouse(
   });
   scene.add(street.root);
   const mirrors = new Mirrors(renderer, scene, camera, (on) => { walkRig.mirrored(on); walkOpen.whole(on); walkHide.whole(on); },
-    () => light.windowsHere(), () => [street.root, building?.root ?? null], () => [model.wallShadows, model.roof]);
+    () => light.windowsHere(), () => [street.root, building?.root ?? null, light.sky.dome], () => [model.wallShadows, model.roof], () => world);
   /** Everything that shines (docs/LIVE-SUN.md): the sky, the sun, the rooms' light, the building in it and the still view. */
   const light = new HomeLight({
     renderer, scene, camera, sun, hemi, ground, world, model, high: quality === 'high', figure: walkRig.root, stands: () => { const f = walkRig.figure; return f?.camera === 'third' ? f.pos : null; },
@@ -467,7 +467,7 @@ export async function createHouse(
     walkRoom: () => (walkState ? walkState.roomId : undefined), gliding: () => !!poseTween, shutIn: () => ceiling,
     relight: () => reapplyLamps(), refit: () => { fitShadow(); renderer.shadowMap.needsUpdate = true; },
     requestRender: () => requestRender(), resize: () => { resizeDue = true; }, reducedMotion,
-    skyMade: (sky) => street.setSky(sky), beforeStill: (i) => mirrors.before('light', walkState && walkRig.pos, i),
+    skyMade: (sky) => street.setSky(sky), gone: () => walkOpen.gone(), beforeStill: (i) => mirrors.before('light', walkState && walkRig.pos, i),
   }, opts.layout);
 
   // ---------- render on demand ----------
@@ -747,6 +747,7 @@ export async function createHouse(
     const rebuilt = syncBuilding(next), dressed = walkOpen.on;
     walkOpen.undress(); // the plan's own meshes, before any of them is thrown away
     walkHide.reset();
+    mirrors.forget();
     const r = model.sync(next);
     for (const id of tweens.keys()) if (r.fixtures.has(id) || !views.has(id)) tweens.delete(id);
     if (r.changed) light.layoutChanged(model.layout, r.structure);
@@ -778,11 +779,13 @@ export async function createHouse(
       m.emissive.copy(lit);
       m.emissiveIntensity = (intensity > 0 ? 0.25 + intensity * 2.2 : 0) * k.bulb;
       m.color.set(intensity > 0 ? '#fffaf2' : ((m.userData.off as string | undefined) ?? '#d8d1c6'));
+      dullWhenOff(m, intensity > 0);
     }
     // Shades keep their own colour and glow through it, tinted by the lamp.
     for (const m of v.shades) {
       m.emissive.copy(lit).multiply(m.color);
       m.emissiveIntensity = (intensity > 0 ? 0.35 + intensity * 2.5 : 0) * k.shade;
+      dullWhenOff(m, intensity > 0);
     }
     if (v.light) {
       v.light.color.copy(lit);
@@ -796,6 +799,12 @@ export async function createHouse(
       // shows none either (docs/TOUR.md "01 … R, one room").
       p.visible = light.aside && intensity > 0.002 && weight > 0 && lookOfGroup(v.group) === 'real';
     }
+  }
+
+  /** A window shining in the glass of a lamp that is off looks as if the lamp were on: off, its glass is matt. */
+  function dullWhenOff(m: THREE.MeshStandardMaterial, on: boolean) {
+    const own = (m.userData.gloss ??= m.roughness) as number;
+    m.roughness = on ? own : Math.max(own, 0.92);
   }
 
   const lookOfGroup = (o: THREE.Object3D): Look => (o.userData.bpLook as Look | undefined) ?? 'real';
@@ -1597,6 +1606,7 @@ export async function createHouse(
   function dressOpen(keep = false) {
     if (walkRig.walls !== 'open') return;
     walkOpen.dress(model.layout, { walls: model.walls, doors: ceiling?.getObjectByName('shut-doors') ?? null, objectFor: (ref) => model.objectFor(ref) }, keep);
+    mirrors.forget();
   }
 
   /** One drawn frame of it; true while there is more to draw. */

@@ -143,6 +143,12 @@ made-up room (`makeSky`): light from above and from two windows. It is gentle: 0
 When the scene has surroundings of its own (`scene.environment`) before the first frame is drawn, shiny things show those
 and the made room is never built (`RoomHost.lit`).
 
+## Glaze
+
+In a room, what is smooth shows that room (`ltMirrored`, `light/shaders.ts`): the ceiling lighter, the floor darker, the corners
+soft, and the windows where they are. It is sums on the room's own box, no picture and no drawing. The rougher a thing is the
+softer it gets; past a roughness of 0.62 it is one even light. Baths, basins and tiles are glazed: they show more of it than paint.
+
 ## Mirrors
 
 While you walk, the mirror before you shows the real room and you (`engine/mirrors.ts`): the home is drawn once more from
@@ -151,6 +157,9 @@ behind the glass, just before the picture. It costs as little as it can:
 - only the nearest mirror, only when you stand in its room or its doorway, on its front side and within 6 m;
 - only the piece of the picture the glass covers, at 0.6 of its fineness while you move, 1024 dots each way at most, 384 on a phone;
 - the street and the building only when a window of the room is in the mirror: that is half of what there is to draw;
+- what only throws a shadow, and the sky, are never drawn into it;
+- on a phone a bathroom's mirror has only what is in that room and on the walls round it (its door is shut while you walk), and
+  not the walls behind its tiles;
 - only when the picture itself is drawn: at rest there are no frames;
 - with the same shaders as the picture, so none is built for it. The moving view's reflection is a finished picture, like the
   canvas; the still view's is plain light, one for each of its pictures, so it gets the same soft shadows and clean edges.
@@ -224,8 +233,8 @@ changes.
 | Radiator | Under a window in an outside wall, not in a bathroom, when nothing stands in front of it |
 | Curtains on a rod | Living room, dining room, bedrooms, office. They end on a desk's top and give way to a wardrobe |
 | Switch and socket | Beside each door, and low on a long wall |
-| Tiles | Bathroom walls, and from a worktop to the cupboards |
-| Mirror and towels | Over the basin (unless the plan has a mirror), and on a free wall |
+| Tiles | Bathroom walls, and from a worktop to the cupboards. Each has an edge that turns down to the grout, a white and a slant a hair its own (`tileFaces`) |
+| Mirror and towels | Over the basin (unless the plan has a mirror), and on a free wall. A towel is cloth folded over its rail (`towel`): thick, in soft waves, with its woven band |
 | A shelf with bottles, rolled towels and a towel under it | A free stretch of a bathroom's wall |
 | Coats | In a hallway, over the bench or near the front door |
 | Pictures | One wall of each living room, bedroom, office and hallway; smaller ones on up to two more stretches of a living or dining room of 22 m² or more |
@@ -243,6 +252,8 @@ through it. Lit, it glows through its weave, most at the bulb's height and less 
 too, so you see it from under a shade. No lamp's drawing changes where its light comes from (`sourceOffset`).
 
 A cord reaches the ceiling, so a hanging lamp is built again when the walls get higher.
+
+A lamp that is off has matt glass: a window shining in it looked as if the lamp were on (`dullWhenOff`, `engine/index.ts`).
 
 ## The furniture files
 

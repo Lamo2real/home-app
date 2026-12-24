@@ -88,6 +88,37 @@ float ltTurned() { return 0.92 - 0.18 * ltWn.y + 0.2 * ltHaze.w * max(0.0, -ltWn
 // How a window shines, by how far to its side a spot is (the cosine) and how far under it (1: straight down): evenly from all of its
 // pane, and more of it down to the floor, from the sky, than up to the ceiling, from the ground.
 float ltPane(float c, float down) { return c * smoothstep(0.19, 0.34, c) * (0.95 + 0.6 * down); }
+// What glaze and polish mirror of the room this spot is in: the ceiling lighter, the floor darker, its corners soft, and while the
+// view moves its windows (the still view has them as lamps). The rougher it is the more it is all one light.
+// A smooth surface that is no metal is glazed: it shows more of the room than paint does.
+vec3 ltMirrored(vec3 viewDir, vec3 viewNormal, float rough, float metal) {
+  vec3 all_ = max(ltRoomLight(), vec3(0.0)) * RECIPROCAL_PI;
+  float own = (1.0 - smoothstep(0.3, 0.62, rough)) * ltHome.w;
+  if (own <= 0.0 || ltSpace.x < 0.0) return all_;
+  vec3 d = normalize(reflect(-viewDir, viewNormal) * mat3(viewMatrix)) + 1e-5;
+  vec4 b = ltRoomBox[int(ltSpace.x)];
+  vec3 lo = vec3(b.x, 0.0, b.y), hi = vec3(b.z, ltHome.y - 0.1, b.w), p = clamp(ltW, lo + 0.01, hi - 0.01);
+  vec3 to = max((lo - p) / d, (hi - p) / d);
+  float t = min(to.x, min(to.y, to.z)), blur = 0.1 + 0.9 * rough * t;
+  vec3 q = p + d * t, e = min(q - lo, hi - q);
+  float up = smoothstep(-blur, blur, q.y - hi.y + blur * 0.5), down = 1.0 - smoothstep(0.0, blur, q.y - lo.y);
+  float k = mix(0.72 + 0.34 * clamp(q.y / hi.y, 0.0, 1.0), 0.42, down);
+  k = mix(k, 1.2, up) * (1.0 - 0.3 * exp(-(e.x + e.y + e.z - min(e.x, min(e.y, e.z)) - max(e.x, max(e.y, e.z))) / (0.12 + blur)));
+  float glaze = (1.0 - smoothstep(0.14, 0.34, rough)) * (1.0 - metal), glass = 1.0 - step(0.5, ltMode.z) + 1.5 * glaze;
+  k = max(0.0, 1.0 + (k - 1.0) * (1.0 + glaze)) * (1.0 + 1.5 * glaze);
+  vec3 c = all_ * k;
+  if (glass > 0.0) for (int i = 0; i < ${MAX_WINDOWS}; i++) {
+    if (float(i) >= ltDay.w) break;
+    vec4 w = ltWindow[i], n = ltWindowTo[i];
+    float along = d.x * n.x + d.z * n.y, far = dot(w.xz - p.xz, n.xy) / along;
+    if (along > -1e-3 || far < 0.0 || n.z != ltWhose.y) continue;
+    vec3 h = p + d * far - w.xyz;
+    vec2 size = 0.5 * vec2(n.w, w.w / max(n.w, 0.01)), soft_ = vec2(0.03 + 0.8 * rough * far), g = abs(vec2(h.z * n.x - h.x * n.y, h.y));
+    vec2 s = 1.0 - smoothstep(size - soft_, size + soft_, g), fill = min(vec2(1.0), size / soft_);
+    c += glass * ltDay.rgb * s.x * s.y * fill.x * fill.y;
+  }
+  return mix(all_, c, own);
+}
 // The windows' own light while the view moves: bright near the glass, less across the room. The still view does it with real shadows.
 vec3 ltWindows() {
   float s = 0.0;
@@ -380,7 +411,7 @@ export function installLight() {
 		// Metal has only this to show: all of a sky's blue in it looks like paint.
 		ltMirror = mix( ltMirror, vec3( dot( ltMirror, vec3( 0.2126, 0.7152, 0.0722 ) ) ), 0.65 * metalnessFactor );
 		radiance += mix(1.0, mix(0.3, 0.0, ltHome.w), ltIn) * ltMirror;
-		if ( ltIn > 0.5 ) radiance += max( ltRoomLight(), vec3( 0.0 ) ) * RECIPROCAL_PI * ltUnder;`);
+		if ( ltIn > 0.5 ) radiance += ltMirrored( geometryViewDir, geometryNormal, material.roughness, metalnessFactor ) * ltUnder;`);
   C.shadowmap_pars_fragment = C.shadowmap_pars_fragment!.replace('#ifdef USE_SHADOWMAP', '#ifdef USE_SHADOWMAP\n#ifndef LT_LIT\nuniform vec4 ltShade;\n#endif');
   swap(C, 'shadowmap_pars_fragment', '#if defined( SHADOWMAP_TYPE_PCF )', `#if defined( SHADOWMAP_TYPE_PCF )${SHADOW}`);
   // The street, the roofs and the walls outside do not work out the home's lamps for every pixel; the still view's one lamp

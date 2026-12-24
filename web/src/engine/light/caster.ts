@@ -25,6 +25,9 @@ export class HomeCaster {
   wallsRest = false;
   private made = false;
   private off: THREE.Mesh[] = [];
+  /** Where in `things` each part's corners are, and what has gone from it. */
+  private spans = new Map<THREE.Mesh, [number, number]>();
+  private gone = new Map<THREE.Mesh, Float32Array>();
 
   constructor(private readonly home: THREE.Object3D) {}
 
@@ -32,6 +35,8 @@ export class HomeCaster {
   clear() {
     for (const m of this.off) { m.castShadow = true; m.userData.casts = false; }
     this.off = [];
+    this.spans.clear();
+    this.gone.clear();
     for (const m of [this.things, this.walls]) if (m) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); m.removeFromParent(); }
     this.things = this.walls = null;
     this.made = false;
@@ -47,6 +52,7 @@ export class HomeCaster {
     this.home.updateMatrixWorld(true);
     const inv = this.home.matrixWorld.clone().invert(), at = new THREE.Matrix4();
     const parts: { things: THREE.BufferGeometry[]; walls: THREE.BufferGeometry[] } = { things: [], walls: [] };
+    let at0 = 0;
     this.home.traverse((o) => {
       const m = o as THREE.Mesh;
       if (!m.isMesh || !m.castShadow || own.some((a) => under(m, a))) return;
@@ -58,10 +64,33 @@ export class HomeCaster {
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', (src.getAttribute('position') as THREE.BufferAttribute).clone());
       if (src !== m.geometry) src.dispose();
-      parts[standIn(m) ? 'walls' : 'things'].push(g.applyMatrix4(at.multiplyMatrices(inv, m.matrixWorld)));
+      const wall = standIn(m), n = g.getAttribute('position').count;
+      if (!wall) { this.spans.set(m, [at0, n]); at0 += n; }
+      parts[wall ? 'walls' : 'things'].push(g.applyMatrix4(at.multiplyMatrices(inv, m.matrixWorld)));
     });
     this.things = this.merged('home-things', parts.things, () => true);
     this.walls = this.merged('home-shadow', parts.walls, (from) => !(this.wallsRest && (from as THREE.OrthographicCamera).isOrthographicCamera));
+    return true;
+  }
+
+  /**
+   * These have faded away for the camera (walk-open.ts): what is not seen darkens no floor. Their corners are folded into one
+   * point, and back when they are there again. True when that changed anything.
+   */
+  leaveOut(gone: Iterable<THREE.Mesh>): boolean {
+    const { things } = this;
+    if (!things) return false;
+    const now = new Set([...gone].filter((m) => this.spans.has(m)));
+    if (now.size === this.gone.size && [...now].every((m) => this.gone.has(m))) return false;
+    const a = things.geometry.getAttribute('position') as THREE.BufferAttribute, all = a.array as Float32Array;
+    for (const m of new Set([...now, ...this.gone.keys()])) {
+      const was = this.gone.get(m);
+      if (now.has(m) === !!was) continue;
+      const [from, n] = this.spans.get(m)!, start = from * 3, end = start + n * 3;
+      if (was) { all.set(was, start); this.gone.delete(m); } else { this.gone.set(m, all.slice(start, end)); all.fill(0, start, end); }
+      a.addUpdateRange(start, n * 3);
+    }
+    a.needsUpdate = true;
     return true;
   }
 
