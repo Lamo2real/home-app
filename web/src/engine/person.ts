@@ -27,6 +27,8 @@ const NECK_BACK = (7 * Math.PI) / 180;
  */
 const OWN_LIGHT: Record<string, number> = { jeans: 0.24, hair: 0.17, fade: 0.17 };
 const OWN = 0.07;
+/** His sleeves are thick: his arms hang this much further out than the gait has them, clear of his body, radians. */
+const ARMS_OUT = 0.03;
 /** How much further each finger bends when his hands hang, radians. */
 const CURL = [['index', 0.12], ['middle', 0.2], ['ring', 0.26], ['pinky', 0.3]] as const;
 /**
@@ -182,7 +184,7 @@ export class Person implements Avatar {
       set(`thigh_${s}`, hip); set(`calf_${s}`, knee); set(`foot_${s}`, foot); set(`ball_${s}`, foot.clone().multiply(about(AHEAD, l.toes)));
     });
     b.arms.forEach((a, i) => {
-      const s = i ? 'r' : 'l', shoulder = chest.clone().multiply(euler(a.swing, a.inward * 0.5, a.out, 'ZXY'));
+      const s = i ? 'r' : 'l', shoulder = chest.clone().multiply(euler(a.swing, a.inward * 0.5, a.out + (i ? ARMS_OUT : -ARMS_OUT), 'ZXY'));
       set(`upperarm_${s}`, shoulder); set(`lowerarm_${s}`, shoulder.clone().multiply(about(AHEAD, a.elbow)));
     });
     // His hands go along with his arms, loosely.

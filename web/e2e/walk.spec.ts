@@ -894,7 +894,7 @@ test('a real person walks in front of you, from his own file, under the live sit
     await settled(page);
     expect(await figure(page)).toMatchObject({ person: true, shown: 1 });
   }).toPass({ timeout: 60_000 });
-  expect(early.map((e) => e.file)).toEqual([isPhone(info) ? '/assets/person/person-2-small.bin' : '/assets/person/person-2.bin']);
+  expect(early.map((e) => e.file)).toEqual([isPhone(info) ? '/assets/person/person-3-small.bin' : '/assets/person/person-3.bin']);
   expect(await refused()).toEqual([]);
   await page.screenshot({ path: `${SHOTS}/walk-person-${info.project.name}.png` });
 });
