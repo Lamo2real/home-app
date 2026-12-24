@@ -126,6 +126,65 @@ function free(f: Frame, face: Face, y0: number, y1: number, reach: number, least
 
 const inside = (spans: readonly Span[], x0: number, x1: number) => spans.some(([a, b]) => a <= x0 + 1e-6 && b >= x1 - 1e-6);
 
+const roomAt = (c: Face, at: number) => c.rooms.find((r) => r.x0 < at && r.x1 > at)?.room;
+/** Bedrooms and the like first: a door opens into those. */
+const inwards = (sides: readonly Face[], at: number) => {
+  const own = (c: Face) => Number(PRIVATE.has(roomAt(c, at)!.archetype));
+  return [...sides].sort((a, b) => own(b) - own(a));
+};
+
+/** The door of a doorway, standing open against the wall beside it, on the side where there is room; null: there is none. */
+function hang(f: Frame, sides: readonly Face[], o: Frame['openings'][number]) {
+  const wide = o.width - 0.02;
+  for (const c of inwards(sides, o.at)) {
+    const spots = free(f, c, 0.02, o.y1, 0.12, wide), left: Span = [o.x0 - CASING - 0.02 - (wide - CASING), o.x0 - CASING - 0.02], right: Span = [o.x1 + CASING + 0.02, o.x1 + CASING + 0.02 + (wide - CASING)];
+    const at = inside(spots, ...right) ? 'x0' : inside(spots, ...left) ? 'x1' : null;
+    if (!at) continue;
+    const x0 = at === 'x0' ? o.x1 + 0.012 : o.x0 - 0.012 - wide, item: Item = { k: 'leaf', s: c.s, x0: cm(x0), x1: cm(x0 + wide), y1: cm(o.y1 - 0.012), hinge: at };
+    return { item, takes: { x0, x1: x0 + wide, y0: 0, y1: o.y1 }, face: c };
+  }
+  return null;
+}
+
+/** How a door turns, for the Plan. `s`: 1 to the left of a→b, -1 to the right. `hinge`: the end it hangs at ('x0' is nearer a). `two`: a pair, one at each end. */
+export type DoorSwing = { s: Side; hinge: 'x0' | 'x1'; two: boolean };
+/**
+ * The way every door turns, by `wall-opening`: the doors of the 3D home, so the Plan shows the same ones
+ * (docs/LAYOUT-EDITOR.md "How it looks"). Not in it: a wide doorway inside the home, which is an open passage. Where the
+ * 3D home has no room for a door to stand open, and for the ones that lead out, the way that meets the least.
+ */
+export function doorSwings(layout: HomeLayout): Map<string, DoorSwing> {
+  const out = new Map<string, DoorSwing>(), shut = doorsOut(layout);
+  layout.walls.forEach((w, index) => {
+    if (!w.openings?.some((o) => o.kind === 'door')) return;
+    const f = frameOf(w, index, layout);
+    if (!f) return;
+    w.openings.forEach((raw, i) => {
+      const o = f.openings.find((q) => q.kind === 'door' && q.at === raw.at && q.width === raw.width);
+      if (raw.kind !== 'door' || !o) return;
+      const inner = !f.outer && !shut.has(raw), sides = f.faces.filter((c) => roomAt(c, o.at));
+      if (inner && o.width > LEAF_MAX) return;
+      const leaf = inner ? hang(f, sides, o) : null;
+      if (leaf) {
+        const { item, takes, face } = leaf;
+        face.ways.push({ ...takes, near: 0, kind: 'leaf' });
+        if (item.k === 'leaf') out.set(`${index}-${i}`, { s: item.s, hinge: item.hinge, two: false });
+        return;
+      }
+      const two = o.width > 1.3, deep = two ? o.width / 2 : o.width;
+      // What a turning door meets on that side: how much of its way things take, the more the nearer they are to its hinge.
+      const meets = (c: Face, hinge: 'x0' | 'x1') => c.ways.filter((b) => b.y0 < 2 && b.y1 > 0.02 && b.near < deep).reduce((sum, b) => {
+        const wide = Math.min(b.x1, o.x1) - Math.max(b.x0, o.x0), from = hinge === 'x0' ? Math.max(b.x0, o.x0) - o.x0 : o.x1 - Math.min(b.x1, o.x1);
+        return wide > 0 ? sum + wide * (deep - Math.max(0, b.near)) * (1.5 - from / o.width) : sum;
+      }, 0);
+      const ways = inwards(sides, o.at).flatMap((c) => (['x0', 'x1'] as const).map((hinge) => ({ s: c.s, hinge, two, k: meets(c, hinge) })));
+      const best = ways.length ? ways.reduce((a, b) => (b.k < a.k - 1e-6 ? b : a)) : { s: 1 as Side, hinge: 'x0' as const, two };
+      out.set(`${index}-${i}`, { s: best.s, hinge: best.hinge, two });
+    });
+  });
+  return out;
+}
+
 /** Everything on every wall, by the wall's index in the layout. */
 export function dressingPlan(layout: HomeLayout): Map<number, Item[]> {
   const out = new Map<number, Item[]>(), frames = layout.walls.map((w, i) => frameOf(w, i, layout)).filter((f) => f !== null);
@@ -143,21 +202,12 @@ export function dressingPlan(layout: HomeLayout): Map<number, Item[]> {
     for (const o of doors(f)) {
       const sides = f.faces.filter((c) => c.rooms.some((r) => r.x0 < o.at && r.x1 > o.at)), y1 = cm(o.y1);
       if (!sides.length || o.y1 < 1.5) continue;
-      const roomOf = (c: Face) => c.rooms.find((r) => r.x0 < o.at && r.x1 > o.at)!.room;
+      const roomOf = (c: Face) => roomAt(c, o.at)!;
       put(f, { k: 'lining', x0: cm(o.x0), x1: cm(o.x1), y1, sill: sides.length < 2 || roomOf(sides[0]!).floor !== roomOf(sides[1]!).floor });
       for (const c of sides) put(f, { k: 'casing', s: c.s, x0: cm(o.x0), x1: cm(o.x1), y0: 0, y1 });
       if (o.width > LEAF_MAX || f.outer || [...shut.keys()].some((q) => q.at === o.at && f.w.openings!.includes(q))) continue;
-      // The door stands open against the wall beside it, on the side where there is room.
-      const order = [...sides].sort((a, b) => Number(PRIVATE.has(roomOf(b).archetype)) - Number(PRIVATE.has(roomOf(a).archetype)));
-      const wide = o.width - 0.02;
-      for (const c of order) {
-        const spots = free(f, c, 0.02, o.y1, 0.12, wide), left: Span = [o.x0 - CASING - 0.02 - (wide - CASING), o.x0 - CASING - 0.02], right: Span = [o.x1 + CASING + 0.02, o.x1 + CASING + 0.02 + (wide - CASING)];
-        const at = inside(spots, ...right) ? 'x0' : inside(spots, ...left) ? 'x1' : null;
-        if (!at) continue;
-        const x0 = at === 'x0' ? o.x1 + 0.012 : o.x0 - 0.012 - wide, item: Item = { k: 'leaf', s: c.s, x0: cm(x0), x1: cm(x0 + wide), y1: cm(o.y1 - 0.012), hinge: at };
-        put(f, item, { x0, x1: x0 + wide, y0: 0, y1: o.y1 });
-        break;
-      }
+      const leaf = hang(f, sides, o);
+      if (leaf) put(f, leaf.item, leaf.takes);
     }
 
     // ---------- windows ----------
