@@ -19,6 +19,8 @@ const CAP = 0.34;
 const FOOT = -0.12;
 /** And, at their foot alone, a hair before it (more than the roof's edge, section.ts LIP), so the two never fight for a pixel where they overlap. */
 const PROUD = 0.014;
+/** The course at the home's floor: from and to what height, and how far it stands out, metres. */
+const COURSE = [-0.2, 0.03, 0.065] as const;
 /** A corner this high is on top of its wall, wherever that is cut (house/material.ts). */
 const TOP = 1000;
 /** The share of its height a wall towards you keeps (engine/index.ts, the dollhouse cut). */
@@ -96,8 +98,16 @@ export function homeFront(solid: Solid, panes: Panes, walls: readonly (readonly 
   // The cut itself, and the two ends of each wall.
   found.forEach((f, k) => {
     out.solid.wall = k;
-    const face = (p: V3[], n: V3, shade: number) => out.solid.face(p.map((q) => world(f, q)), p.map(([s, y, d]) => [s, n[1] ? d : Math.min(y, 3)]), f.mat, shade, n);
+    const face = (p: V3[], n: V3, shade: number | number[]) => out.solid.face(p.map((q) => world(f, q)), p.map(([s, y, d]) => [s, n[1] ? d : Math.min(y, 3)]), f.mat, shade, n);
     face([[f.a, TOP, 0], [f.b, TOP, 0], [f.b, TOP, -f.cap], [f.a, TOP, -f.cap]], [0, 1, 0], 0.5);
+    // The floor's edge: a course round the home where its floor lies on the storey below, and the shade it throws on the wall there.
+    out.solid.wall = k;
+    const [y0, y1, d] = COURSE;
+    face([[f.a, y0, d], [f.b, y0, d], [f.b, y1, d], [f.a, y1, d]], [f.n[0], 0, f.n[1]], 1);
+    face([[f.a, y1, d], [f.b, y1, d], [f.b, y1 + 0.02, 0], [f.a, y1 + 0.02, 0]], [0, 1, 0], 1);
+    face([[f.a, y0, 0], [f.b, y0, 0], [f.b, y0, d], [f.a, y0, d]], [0, -1, 0], 0.4);
+    face([[f.a, y0 - 0.3, 0.001], [f.b, y0 - 0.3, 0.001], [f.b, y0, PROUD], [f.a, y0, PROUD]], [f.n[0], 0, f.n[1]], [1, 1, 0.35, 0.35]);
+    face([[f.a, y1, PROUD], [f.b, y1, PROUD], [f.b, y1 + 0.09, 0.001], [f.a, y1 + 0.09, 0.001]], [f.n[0], 0, f.n[1]], [0.6, 0.6, 1, 1]);
     out.solid.wall = k + FRONTS;
     for (const [s, side] of [[f.a, -1], [f.b, 1]] as const) face([[s, FOOT, 0], [s, TOP, 0], [s, TOP, -f.cap], [s, FOOT, -f.cap]], [f.u[0] * side, 0, f.u[1] * side], 0.85);
   });
