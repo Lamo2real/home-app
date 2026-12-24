@@ -163,7 +163,8 @@ played (docs/BUILDING.md "The fly-in").
 
 `pages.css`, `ui/Pages.tsx`.
 
-- **Rooms**: a plate for each room with its photograph, switch, dimmer and lamps.
+- **Rooms**: a plate for each room with its photograph, switch, dimmer and lamps: two plates side by side on a computer,
+  the photograph beside the lamps on a tablet. The room's own photos open from a key on its photograph.
 - **Scenes**: every scene is a photograph of your own home in that light: the room it is made for, or the one you pick
   there. The one that is on has a blue frame and says so. An idea says "Add" under its words. On the screen the word is
   always "scene"; "mode" is only a name in the code and the API.
@@ -224,8 +225,12 @@ the desk, the worktop, the bath, the bench in the hallway) stands whole in it, a
 - Every scene is then only a sum of those layers, each times its colour and brightness. Fifteen scenes cost hardly more
   than one.
 - The sum is lifted, white-balanced and curved like a camera does it, and kept as a JPEG of about 50 to 100 kB.
-- Out of the windows stands the real street (docs/STREET.md), lent for a few drawings (`StreetHost.lend`) and lit as it is
-  now, or as at night for a scene. Phones, and homes without a street, have a made-up yard instead (`yard` in `prints.ts`).
+- Out of the windows stands what you see when you walk there: the home's own building round its yard (`BuildingView.lend`),
+  and behind it the real street (docs/STREET.md) and the sky, all lent for a few drawings (`StreetHost.lend`) and lit as
+  they are now, or as at night for a scene. A phone has the building without the street; where that leaves a gap, and for a
+  home without a building, there is a made-up yard (`yard` in `prints.ts`).
+- After dark the eye gets used to warm lamps, the more the warmer they are (`seenLamp` in `lib/photo-sky.ts`): a night light
+  is a soft amber, never an orange fog. Coloured lamps keep their colour.
 - Every drawing is a hair off to one side, by chance: in step with the lights, edges stay jagged. Floors mirror less than
   in the 3D view, or a few hundred single directions of sky would bleach them.
 - 1080 by 720 on a computer, 660 by 440 on a phone.

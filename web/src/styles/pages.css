@@ -29,29 +29,38 @@
 .section-title { font: 640 var(--fs-l)/1.25 var(--font-display); }
 .section-sub { margin-top: 2px; font-size: var(--fs-m); color: var(--ink-2); }
 
-/* ---------- Rooms: one wide plate per room, its photograph on the left ---------- */
+/* ---------- Rooms: a plate per room, its photograph on top (beside its lamps on a tablet), two next to each other on a computer ---------- */
+.rooms-head > div { flex-basis: 9rem; }
 .room-grid { display: grid; gap: 20px; }
-.room-panel { display: grid; gap: 14px; padding: 12px 12px 14px; border-radius: 18px; }
+.room-panel { display: grid; align-content: start; gap: 14px; padding: 12px 12px 10px; border-radius: 18px; }
 .room-panel-body { display: grid; align-content: start; gap: 10px; min-width: 0; padding: 0 4px; }
-.room-panel .room-print { width: 100%; }
+.room-print { position: relative; display: grid; }
+.room-print .photo { width: 100%; }
+/* Its own photos are opened from its picture. */
+.room-photos-btn { position: absolute; right: 10px; bottom: 10px; }
 .room-panel-head { display: flex; align-items: center; gap: 14px; }
 .room-panel-head > div { flex: 1; min-width: 0; }
 .room-panel-name { font: 650 var(--fs-xl)/1.2 var(--font-display); letter-spacing: -0.01em; overflow-wrap: anywhere; }
 .room-panel-meta { margin-top: 2px; font-size: var(--fs-m); color: var(--ink-2); }
 .room-panel-bad { color: var(--bad); }
-.room-panel-foot { display: flex; justify-content: flex-end; padding-top: 10px; }
-@media (min-width: 768px) {
-  .room-grid { gap: 24px; }
-  .room-panel { grid-template-columns: minmax(0, 400px) minmax(0, 1fr); gap: 26px; padding: 18px 24px 18px 18px; }
+@media (min-width: 768px) { .room-grid { gap: 24px; } }
+@media (min-width: 768px) and (max-width: 1179px) {
+  .room-panel { grid-template-columns: minmax(0, 260px) minmax(0, 1fr); gap: 26px; padding: 18px 24px 18px 18px; }
   .room-panel[data-print='false'] { grid-template-columns: minmax(0, 1fr); padding-left: 24px; }
-  /* The picture is as tall as what stands beside it; it never makes the plate taller than its own 3 to 2 would. */
-  .room-panel .room-print { align-self: stretch; aspect-ratio: auto; min-height: 267px; }
+  .room-print .photo { aspect-ratio: auto; height: 100%; min-height: 174px; }
 }
-@media (min-width: 768px) and (max-width: 1080px) { .room-panel { grid-template-columns: minmax(0, 260px) minmax(0, 1fr); } }
+@media (min-width: 1180px) {
+  .room-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .room-panel { gap: 16px; padding: 14px 14px 12px; border-radius: 20px; }
+  .room-print .photo { aspect-ratio: 16 / 10; }
+}
 
 /* Lamps, one line each. */
 .light-rows { display: grid; grid-template-columns: minmax(0, 1fr); }
-@media (min-width: 1180px) { .room-panel .light-rows { grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 0 28px; } }
+@media (min-width: 1180px) {
+  .room-panel .light-rows { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0 24px; }
+  .room-panel .light-row:last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
 .light-row { display: flex; align-items: center; gap: 12px; min-height: 58px; box-shadow: var(--sh-row); }
 .room-view .light-row:first-child { box-shadow: none; }
 .light-row-btn { flex: 1; min-width: 0; min-height: var(--tap); display: flex; align-items: center; gap: 12px; text-align: left; border-radius: var(--r2); }

@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Furniture, HomeLayout, Wall } from '../../shared/contract';
 import demo from '../src/engine/demo-layout.json';
-import { CASING, dressingPlan, type Item } from '../src/engine/furniture/wall-plan';
+import { CASING, doorSwings, dressingPlan, type Item } from '../src/engine/furniture/wall-plan';
 import { furnitureParts } from '../src/lib/catalog';
 import { pointInPolygon } from '../src/lib/layout-edit';
 import { doorsOut } from '../src/lib/walk';
@@ -146,5 +146,51 @@ describe('what dresses the walls', () => {
     const l = room({ furniture: [{ id: 'x', kind: 'sofa', roomId: 'a', position: [NaN, 0, 1] }, put('counter', 1, 0.4, [0, -1, Infinity])] });
     l.walls.push({ a: [1, 1], b: [1, 1] }, { a: [NaN, 0], b: [1, 0] }, { a: [0, 2], b: [5, 2], openings: [{ kind: 'door', at: NaN, width: 1 }, { kind: 'window', at: 2, width: 40, sill: 3, head: 1 }] });
     for (const { i } of all(l)) for (const v of Object.values(i)) if (typeof v === 'number') expect(Number.isFinite(v)).toBe(true);
+  });
+});
+
+describe('how the doors turn on the Plan', () => {
+  /** Points of the quarter a door sweeps, in metres on the plan. */
+  const sweep = (l: HomeLayout, key: string) => {
+    const [wi, oi] = key.split('-').map(Number) as [number, number], w = l.walls[wi]!, o = w.openings![oi]!, turn = doorSwings(l).get(key)!;
+    const L = len(w), u = [(w.b[0] - w.a[0]) / L, (w.b[1] - w.a[1]) / L] as const, n = [-u[1] * turn.s, u[0] * turn.s] as const;
+    const from = turn.hinge === 'x0' ? o.at - o.width / 2 : o.at + o.width / 2, way = turn.hinge === 'x0' ? 1 : -1, out: [number, number][] = [];
+    for (let r = 0.3; r <= 1; r += 0.1) for (let a = 0.15; a < 1.5; a += 0.15) {
+      const x = from + way * Math.cos(a) * r * o.width, z = Math.sin(a) * r * o.width + (w.thickness ?? 0.12) / 2;
+      out.push([w.a[0] + u[0] * x + n[0] * z, w.a[1] + u[1] * x + n[1] * z]);
+    }
+    return out;
+  };
+  it('shows the doors of the 3D home, and no door in a wide passage', () => {
+    const swings = doorSwings(home);
+    for (const { wall, i } of all(home)) if (i.k === 'leaf') expect([...swings].some(([k, v]) => k.startsWith(`${wall}-`) && v.s === i.s && v.hinge === i.hinge), `wall ${wall}`).toBe(true);
+    home.walls.forEach((w, wi) => w.openings?.forEach((o, oi) => {
+      if (o.kind === 'door') expect(swings.has(`${wi}-${oi}`), `door ${wi}-${oi}`).toBe(o.width <= 1.05);
+      else expect(swings.has(`${wi}-${oi}`)).toBe(false);
+    }));
+  });
+  it('turns every door of the sample home inside one room, clear of the furniture', () => {
+    for (const key of doorSwings(home).keys()) {
+      const pts = sweep(home, key), room = home.rooms.find((r) => pointInPolygon(pts[0]!, r.polygon));
+      expect(room, key).toBeTruthy();
+      for (const p of pts) {
+        expect(pointInPolygon(p, room!.polygon), `${key} stays in its room`).toBe(true);
+        for (const f of home.furniture) {
+          if (f.kind === 'rug') continue;
+          const a = ((f.rotation ?? 0) * Math.PI) / 180, dx = p[0] - f.position[0], dz = p[1] - f.position[2];
+          const x = dx * Math.cos(a) - dz * Math.sin(a), z = dx * Math.sin(a) + dz * Math.cos(a);
+          expect(Math.abs(x) < f.size![0] / 2 && Math.abs(z) < f.size![2] / 2, `${key} meets ${f.id}`).toBe(false);
+        }
+      }
+    }
+  });
+  it('gives a wide front door two leaves, and turns a boxed-in door the way that meets the least', () => {
+    const l = room();
+    l.walls[4]!.openings = [{ kind: 'door', at: 2.5, width: 1.6 }];
+    expect(doorSwings(l).get('4-0')).toMatchObject({ two: true, s: -1 });
+    // Cupboards fill the wall on both sides of the door in both rooms: no place for it to stand open.
+    const boxed = room({ furniture: [put('wardrobe', 1.2, 3.6, [1.6, 2, 0.6]), put('wardrobe', 3.6, 3.6, [1.4, 2, 0.6]), put('wardrobe', 1, 4.4, [1.9, 2, 0.6]), put('wardrobe', 4, 4.4, [1.9, 2, 0.6])] });
+    expect(kinds(boxed, 1)).not.toContain('leaf');
+    expect(doorSwings(boxed).get('1-0')).toMatchObject({ two: false });
   });
 });

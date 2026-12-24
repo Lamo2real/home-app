@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from 'react';
+import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from 'react';
 import type { Fixture, Furniture, HomeLayout, Opening, Wall } from '../../../../shared/contract';
 import { catalogItem, furnitureLabel, furnitureSize, lampKind, lengthRange, resolveFixture, UNKNOWN_FURNITURE_SIZE } from '../../lib/catalog';
 import {
@@ -20,6 +20,7 @@ import { navigate } from '../context';
 import { CmField, TextField } from './fields';
 import { isTouchNow } from './input';
 import { aroundOf, type Around } from '../../engine/furniture/context';
+import { doorSwings, type DoorSwing } from '../../engine/furniture/wall-plan';
 import { FloorLayer, FrontDoorMarks, FurnitureArt, furnitureBoxes, FurnitureShadows, LightLayer, LookDefs, PlanBackdrop, UnderLayer } from './look';
 import { lowEnd } from '../media';
 import { gridShown, hasDrawing, innerWall } from '../../lib/plan-look';
@@ -1185,7 +1186,17 @@ export function PlanCanvas(p: Props) {
     const a = S(w.a), b = S(w.b), t = wallPx(w, s) / 2;
     return { l: Math.min(a[0], b[0]) - t, r: Math.max(a[0], b[0]) + t, t: Math.min(a[1], b[1]) - t, b: Math.max(a[1], b[1]) + t };
   });
-  const standing = [...furnBoxes, ...wallBoxes];
+  // The doors of the 3D home, turning the same way: a name keeps off the open leaf.
+  const swings = useMemo(() => doorSwings(layout), [layout]);
+  const leafBoxes: Rect[] = [...swings].flatMap(([key, d]) => {
+    const [wi, oi] = key.split('-').map(Number) as [number, number], w = layout.walls[wi]!, o = w.openings![oi]!, len = wallLength(w), deep = d.two ? o.width / 2 : o.width;
+    const n: Point = [(-(w.b[1] - w.a[1]) / len) * d.s * deep, ((w.b[0] - w.a[0]) / len) * d.s * deep];
+    return (d.two ? [-1, 1] : [d.hinge === 'x0' ? -1 : 1]).map((e) => {
+      const h = pointOnWall(w, o.at + (e * o.width) / 2), a = S(h), b = S([h[0] + n[0], h[1] + n[1]]);
+      return { l: Math.min(a[0], b[0]) - 3, r: Math.max(a[0], b[0]) + 3, t: Math.min(a[1], b[1]) - 3, b: Math.max(a[1], b[1]) + 3 };
+    });
+  });
+  const standing = [...furnBoxes, ...wallBoxes, ...leafBoxes];
   for (const r of layout.rooms) {
     const pts = r.polygon.map(S);
     const xs = pts.map((q) => q[0]);
@@ -1306,7 +1317,7 @@ export function PlanCanvas(p: Props) {
   });
 
   const openingNodes = layout.walls.flatMap((w, wi) => (w.openings ?? []).map((o, oi) => (
-    <OpeningShape key={`o${wi}-${oi}`} wall={w} o={o} view={view} wi={wi} oi={oi}
+    <OpeningShape key={`o${wi}-${oi}`} wall={w} o={o} view={view} wi={wi} oi={oi} swing={swings.get(`${wi}-${oi}`)}
       selected={sel?.type === 'opening' && sel.wall === wi && sel.index === oi} warn={isWarned({ type: 'opening', wall: wi, index: oi })} />
   )));
 
@@ -1771,7 +1782,7 @@ export function PlanCanvas(p: Props) {
         )}
         {grid && minor && <rect className="pl-grid" width={size.w} height={size.h} fill={`url(#${uid}-minor)`} pointerEvents="none" />}
         {grid && <rect className="pl-grid" width={size.w} height={size.h} fill={`url(#${uid}-major)`} pointerEvents="none" />}
-        <path className="pl-origin" d={`M${origin[0] - 8} ${origin[1]}h16M${origin[0]} ${origin[1] - 8}v16`} />
+        {grid && <path className="pl-origin" d={`M${origin[0] - 8} ${origin[1]}h16M${origin[0]} ${origin[1] - 8}v16`} />}
         {shown('rooms') && <g data-layer="rooms" pointerEvents={off('rooms')}>{roomNodes}</g>}
         {shown('furniture') && <g data-layer="furniture" pointerEvents={off('furniture')} filter={low ? undefined : `url(#${uid}-rugshadow)`}>{rugNodes}</g>}
         {shown('lamps') && <LightLayer layout={layout} view={view} low={low} />}
@@ -1880,7 +1891,7 @@ function SizeTag({ at: raw, text, quiet, edge, warn, hit, label }: {
 /** A wall's thickness on screen: its real thickness, never under 4 px (UI-PLAN-002 WT). */
 const wallPx = (w: Wall, s: number) => Math.max(4, (w.thickness ?? WALL_DEFAULTS.thickness) * s);
 
-function OpeningShape({ wall: w, o, view, wi, oi, selected, warn }: { wall: Wall; o: Opening; view: View; wi: number; oi: number; selected: boolean; warn: boolean }) {
+function OpeningShape({ wall: w, o, view, wi, oi, swing, selected, warn }: { wall: Wall; o: Opening; view: View; wi: number; oi: number; swing?: DoorSwing; selected: boolean; warn: boolean }) {
   const len = wallLength(w);
   if (len === 0) return null;
   const s = view.scale;
@@ -1890,7 +1901,7 @@ function OpeningShape({ wall: w, o, view, wi, oi, selected, warn }: { wall: Wall
   const u: Point = [(B[0] - A[0]) / Math.max(1e-9, Math.hypot(B[0] - A[0], B[1] - A[1])), (B[1] - A[1]) / Math.max(1e-9, Math.hypot(B[0] - A[0], B[1] - A[1]))];
   const n: Point = [-u[1], u[0]];
   const W = o.width * s;
-  let shape: ReactNode;
+  let shape: ReactNode = null;
   if (o.kind === 'window') {
     // The wall's two faces as hairline frames, one pale pane between them and a mullion across the middle.
     const k = t / 2 - 0.4, M: Point = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2];
@@ -1902,16 +1913,20 @@ function OpeningShape({ wall: w, o, view, wi, oi, selected, warn }: { wall: Wall
         {W > 24 && <line className="pl-win" x1={M[0] + n[0] * k} y1={M[1] + n[1] * k} x2={M[0] - n[0] * k} y2={M[1] - n[1] * k} />}
       </>
     );
-  } else {
-    // Hinged at the start side, swinging to the wall's left.
-    const L: Point = [A[0] + n[0] * W, A[1] + n[1] * W];
-    const cross = (B[0] - A[0]) * (L[1] - A[1]) - (B[1] - A[1]) * (L[0] - A[0]);
-    shape = (
-      <>
-        <line className="pl-door-leaf" x1={A[0]} y1={A[1]} x2={L[0]} y2={L[1]} />
-        <path className="pl-door-swing" d={`M ${B[0]} ${B[1]} A ${W} ${W} 0 0 ${cross > 0 ? 1 : 0} ${L[0]} ${L[1]}`} />
-      </>
-    );
+  } else if (swing) {
+    // Each leaf stands square to the wall, on the side it opens to, and its way there is dashed. A wide passage has none.
+    const R = swing.two ? W / 2 : W, M: Point = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2];
+    const leaf = (H: Point, F: Point) => {
+      const T: Point = [H[0] + n[0] * swing.s * R, H[1] + n[1] * swing.s * R];
+      const cross = (F[0] - H[0]) * (T[1] - H[1]) - (F[1] - H[1]) * (T[0] - H[0]);
+      return (
+        <Fragment key={H === A ? 'a' : 'b'}>
+          <line className="pl-door-leaf" x1={H[0]} y1={H[1]} x2={T[0]} y2={T[1]} />
+          <path className="pl-door-swing" d={`M ${F[0]} ${F[1]} A ${R} ${R} 0 0 ${cross > 0 ? 1 : 0} ${T[0]} ${T[1]}`} />
+        </Fragment>
+      );
+    };
+    shape = swing.two ? [leaf(A, M), leaf(B, M)] : swing.hinge === 'x0' ? leaf(A, B) : leaf(B, A);
   }
   return (
     <g data-selected={selected} data-warn={warn} className="pl-opening">

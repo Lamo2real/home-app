@@ -53,7 +53,7 @@ import { WalkHide } from './walk-hide';
 import { PERSON_FILE, WalkRig, type WalkFigure } from './walk-rig';
 import { StreetHost, type StreetWeather } from './street/in-home';
 import { WindowViewLayer } from './window-views';
-import { createStudio, type Studio } from './photo/studio';
+import { createStudio, type Outside, type Studio } from './photo/studio';
 import { uiHooks, type UiHooks } from './photo/ui-hooks';
 
 export type { EngineRef } from './layout-view';
@@ -3387,9 +3387,18 @@ export async function createHouse(
   try { ro.observe(el, { box: 'device-pixel-content-box' }); } catch { ro.observe(el); }
   onDprChange();
 
+  /** What a photograph sees out of the windows: the home's own building round its yard, and the street behind it. */
+  const outside: Outside = {
+    get on() { return street.on; },
+    get house() { return !!building && !light.plain && !light.aside; },
+    want: () => street.want(),
+    lend: (night, withStreet, use) => (building && outside.house
+      ? building.lend(night, withStreet && street.on, (root) => street.lend(night, use, { house: root, sky: light.sky.dome, alone: !withStreet })) : withStreet && street.lend(night, use)),
+  };
+
   const house: House = {
     ui,
-    photos: createStudio(renderer, () => model, () => disposed, { begin: furnish, state: () => (roomsLoading() || street.coming ? 'coming' : 'here') }, street),
+    photos: createStudio(renderer, () => model, () => disposed, { begin: furnish, state: () => (roomsLoading() || street.coming ? 'coming' : 'here') }, outside),
     setLayout(next) {
       // Rebuilding under a dragged item would drop it from the pointer: apply on release.
       if (dragging) { queuedLayout = next; return; }
