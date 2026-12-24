@@ -12,7 +12,7 @@ import { clamp01 } from './ease';
 import { capNight } from '../materials/palette';
 import { registerMaterial } from './materials';
 import { drawsPlain } from './no-card';
-import { cutPlane, MAX_STREET_LAMPS, put, type StreetLamps } from './shared';
+import { cutPlane, homeOpen, MAX_STREET_LAMPS, put, type StreetLamps } from './shared';
 
 const NOISE = /* glsl */ `
 float suHash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
@@ -145,7 +145,7 @@ export class Surfaces {
     this.far.position.set(mid?.x ?? 0, building ? building.bounds.min.y - 0.04 : groundY, mid?.z ?? 0);
     this.photo(photos, northDeg);
     this.placeLamps();
-    if (!building) { this.cutAt = 1e6; cutPlane.constant = 1e6; return; }
+    if (!building) { homeOpen.value = 0; this.cutAt = 1e6; cutPlane.constant = 1e6; return; }
     for (const o of building.root.children) this.part(o as THREE.Mesh);
     this.slice(this.standing);
   }
@@ -194,7 +194,7 @@ export class Surfaces {
     // A part of something else outside may go with it (`registerMaterial` with `cut`).
     cutPlane.constant = y;
     // Below the home's ceiling the cut is open over its rooms: you look down into them, never onto a lid.
-    b.house.uniforms.hsCutOpen.value = clamp01((this.ceiling - 0.04 - y) / OPENS_M);
+    b.house.uniforms.hsCutOpen.value = homeOpen.value = clamp01((this.ceiling - 0.04 - y) / OPENS_M);
   }
 
   /** Street lamps: where their heads are, metres, plan axes. None given: eight round the block, as most streets have. */
@@ -224,7 +224,7 @@ export class Surfaces {
   }
 
   dispose() {
-    this.building = null;
+    this.building = null; homeOpen.value = 0;
     this.shown = null;
     this.fa.faMap.value?.dispose();
     this.far.geometry.dispose();
