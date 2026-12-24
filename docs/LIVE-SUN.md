@@ -188,7 +188,9 @@ At night the window glass mirrors the lit room, moving and at rest: docs/WINDOW-
   the tiles' own corners (`shaded` in `furniture/wall-dressing.ts`, docs/MATERIALS.md "On the walls").
 - **Grain**: each picture of the still view looks at a lamp's or a window's shadow in other places, by a number that is *added* on
   from picture to picture (`ltSpun`). A window has one picture in five or so: multiplied in, that number came out the same each time, and
-  the grain stayed where a shadow meets the sheen of a window on the floor.
+  the grain stayed where a shadow meets the sheen of a window on the floor. A phone's still view has fewer pictures, so each sends
+  nine rays into its piece of the sky instead of five. In a room of white tiles what is near sends half of that light on by itself
+  (`ltLampRoom[0].z`), so the corner behind a bath is not a grainy dark patch.
 - **What hangs on a wall and stands out from it** (curtains, radiators, open doors) is in that shape too, so it darkens the wall and
   the floor beside it. What lies flat on it (less than 3 cm: picture frames, trim) is not. An open door that goes for the camera
   takes its shadow along, as furniture does (`leafKey`).

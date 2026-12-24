@@ -177,7 +177,7 @@ export class HomeLight {
     this.still = gl && !this.software ? new StillView({
       renderer, scene, camera: h.camera, sun: h.sun, sky: this.sky,
       mood: () => this.mood, toSun: () => this.toSun, place: () => this.place(), boxes: () => this.boxes(), fixtures: () => h.model.fixtures.values(),
-      windows: () => this.seenWindows(), lid: () => h.model.roof,
+      windows: () => this.seenWindows(), tiled: () => !!this.here()?.tiled, lid: () => h.model.roof,
       things: () => [this.caster.things, h.figure], restWalls: (on) => { this.caster.wallsRest = on; }, reducedMotion: h.reducedMotion, warmer: this.warmer, before: h.beforeStill,
     }, this.stillCount(), () => { this.pace.worst(); h.requestRender(); }) : null;
     // (Lamps said before there was an engine come at once, before it can draw.)

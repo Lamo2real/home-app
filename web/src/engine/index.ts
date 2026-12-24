@@ -44,6 +44,7 @@ import { cutEase, flyEase, FLY_MS } from './light/cut';
 import { HomeLight } from './light';
 import { drawPlain, noCard } from './light/no-card';
 import { smallScreen } from './light/pace';
+import { findBacklights, shineBack } from './light/backlight';
 import { squeezeFor } from './pictures/squeeze';
 import { Mirrors } from './mirrors';
 import { slimShadow } from './light/still';
@@ -288,6 +289,8 @@ export function presetSky(t: TimeOfDay): ResolvedSky {
   };
 }
 
+/** How bright a lit shade is against the walls round it: it is the brightest thing in the room but for the bulb itself. */
+const SHADE_LIT = 3.2;
 const GAIN: Record<string, number> = {
   ceiling: 7, pendant: 5, chandelier: 8, wall: 2.6, floor_lamp: 4.5, table_lamp: 2.4,
   spot: 4, track: 4.5, recessed: 5, strip: 2.6, bulb: 4,
@@ -445,6 +448,7 @@ export async function createHouse(
   const tweens = new Map<string, LampTween>();
   const maxLights = quality === 'high' ? 16 : 8;
   const model = new LayoutView(opts.layout, maxLights);
+  findBacklights(model.layout);
   world.add(model.root);
   const views = model.fixtures;
   const windowViews = new WindowViewLayer(opts.layout, loadViewTexture, quality === 'high' ? 2048 : 1024, () => requestRender());
@@ -815,7 +819,7 @@ export async function createHouse(
     homeCut.clear(); // and whole
     const r = model.sync(next);
     for (const id of tweens.keys()) if (r.fixtures.has(id) || !views.has(id)) tweens.delete(id);
-    if (r.changed) light.layoutChanged(model.layout, r.structure);
+    if (r.changed) { light.layoutChanged(model.layout, r.structure); findBacklights(model.layout); }
     if (r.structure) { fitShadow(); rebuildCeiling(); windowViews.setLayout(model.layout); rebuildGrid(); }
     if (tourRun && r.changed) retouchTour(r.structure);
     if (walkState && r.changed) {
@@ -847,7 +851,7 @@ export async function createHouse(
     const v = views.get(fixtureId);
     if (!v) return;
     const all = light.lamp(currentSky.lampGain), by = Math.min(1, Math.max(0.05, all.light)), up = fixtureId === shownLamp && !light.plain ? 1 + (SHOWN / by - 1) * (1 - by) : 1;
-    const gain = GAIN[v.fixture.kind] ?? 4, k = { light: all.light * up, shade: all.shade * Math.sqrt(up), bulb: all.bulb * Math.sqrt(up) }, lit = light.shine(color);
+    const gain = GAIN[v.fixture.kind] ?? 4, k = { light: all.light * up, shade: all.shade * (light.plain ? 1 : SHADE_LIT) * Math.sqrt(up), bulb: all.bulb * Math.sqrt(up) }, lit = light.shine(color);
     light.lampsChanged();
     for (const m of v.emitters) {
       m.emissive.copy(lit);
@@ -865,6 +869,7 @@ export async function createHouse(
       v.light.color.copy(lit);
       ((v.light.userData.own ??= new THREE.Color()) as THREE.Color).copy(color);
       v.light.intensity = Math.pow(intensity, 1.15) * gain * k.light;
+      if (v.fixture.kind === 'strip') shineBack(fixtureId, lit, v.light.intensity);
     }
     for (const p of [v.pool, ...v.glows]) {
       const weight = (p.userData.glow as number | undefined) ?? 1;

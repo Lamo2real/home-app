@@ -8,6 +8,7 @@
  * and always has the outside's own exposure. `LT_FINISHED`: a finished picture, that no curve may change.
  */
 import * as THREE from 'three';
+import { smallScreen } from './pace';
 import { CELLS } from './plan-map';
 import { lt, maps, MAX_DOORS, MAX_POINTS, MAX_ROOMS, MAX_STREET_LAMPS, MAX_WINDOWS } from './shared';
 
@@ -165,6 +166,12 @@ vec3 ltMirrored(vec3 viewDir, vec3 viewNormal, float rough, float metal) {
   float glass = mix(1.0 - step(0.5, ltMode.z), 1.0, glaze);
   k = max(0.0, 1.0 + (k - 1.0) * (1.0 + 1.5 * glaze)) * (1.0 + 2.8 * glaze);
   vec3 c = all_ * k;
+  #ifdef LT_ENAMEL
+  // Polished: the tiles of the floor and the walls (20 and 15 cm) are plain in it, a line of shadow where they meet, and the floor's own grey.
+  vec2 tile_ = down > 0.5 ? q.xz / 0.2 : vec2(to.x < to.z ? q.z : q.x, q.y) / 0.15, line_ = abs(fract(tile_) - 0.5);
+  float fine_ = (0.02 + 0.05 * t);
+  c *= (1.0 - 0.3 * smoothstep(0.5 - fine_, 0.5, max(line_.x, line_.y))) * mix(1.0, 0.62 + 0.22 * step(0.5, fract(0.5 * (floor(tile_.x) + floor(tile_.y)))), step(0.5, down)) * (1.0 - 0.5 * exp(-(q.y - lo.y) / 0.05) * (1.0 - step(0.5, down)));
+  #endif
   if (glass > 0.0) for (int i = 0; i < ${MAX_WINDOWS}; i++) {
     if (float(i) >= ltDay.w) break;
     vec4 w = ltWindow[i], n = ltWindowTo[i];
@@ -173,6 +180,10 @@ vec3 ltMirrored(vec3 viewDir, vec3 viewNormal, float rough, float metal) {
     vec3 h = p + d * far - w.xyz;
     vec2 size = 0.5 * vec2(n.w, w.w / max(n.w, 0.01)), soft_ = vec2(0.03 + mix(0.8, 0.3, glaze) * rough * far), g = abs(vec2(h.z * n.x - h.x * n.y, h.y));
     vec2 s = 1.0 - smoothstep(size - soft_, size + soft_, g), fill = min(vec2(1.0), size / soft_);
+    #ifdef LT_ENAMEL
+    soft_ *= 0.4;
+    c += 1.6 * ltDay.rgb * (1.0 - smoothstep(size.x - soft_.x, size.x + soft_.x, g.x)) * (1.0 - smoothstep(size.y - soft_.y, size.y + soft_.y, g.y));
+    #endif
     c += glass * (1.0 - 0.2 * glaze) * ltDay.rgb * s.x * s.y * fill.x * fill.y;
   }
   return mix(all_, c, own);
@@ -261,16 +272,16 @@ const SPUN = /* glsl */ `float ltSpun( float by ) { return fract( 52.9829189 * f
  * One look at the sun's shadow, three times over: a turning disc of taps for the still view's sun, rays into a piece of the
  * sky for its soft light, and a tent of 4 x 4 for the moving view.
  */
-const SHADOW = /* glsl */ `
+const SHADOW = (rays: number) => /* glsl */ `
 			// (A lamp's own shadow has a wider radius: it is not this light.)
 			if ( ltShade.x > 0.0 && ltShade.z > 0.0 && shadowRadius < 2.0 ) {
-				// This light stands for a whole piece of the sky. Five rays into that piece, others at every pixel and every
+				// This light stands for a whole piece of the sky. A few rays into that piece, others at every pixel and every
 				// picture: how far off is what lies that way, and is it still in the way where the ray passes it? So a shadow is
 				// sharp at a thing's foot and soft far from it, and no single direction leaves a mark on a wall.
 				float a = 6.2831853 * ltSpun( 0.618034 );
 				float gap = shadowCoord.z - unpackRGBAToDepth( texture2D( shadowMap, shadowCoord.xy ) ), s = 0.0;
-				for ( int k = 0; k < 5; k ++ ) {
-					float r = sqrt( fract( ( float( k ) + 0.5 ) / 5.0 + a * 0.38 ) ), b = a + float( k ) * 2.39996323, d = gap;
+				for ( int k = 0; k < ${rays}; k ++ ) {
+					float r = sqrt( fract( ( float( k ) + 0.5 ) / ${rays}.0 + a * 0.38 ) ), b = a + float( k ) * 2.39996323, d = gap;
 					vec2 u = vec2( cos( b ), sin( b ) ) * r * ltShade.z;
 					if ( gap > 0.0 ) d = shadowCoord.z - unpackRGBAToDepth( texture2D( shadowMap, shadowCoord.xy + u * gap ) );
 					else {
@@ -283,12 +294,12 @@ const SHADOW = /* glsl */ `
 					}
 					float lit = step( d, 0.0 );
 					#ifdef LT_LIT
-					// What stands further off in a room sends light back itself.
-					if ( ltMode.z > 0.5 && ltIn > 0.5 ) lit = max( lit, 0.6 * smoothstep( 0.3 * ltShade.w, 1.2 * ltShade.w, d ) );
+					// What stands further off in a room sends light back itself; in a room of white tiles so does all that is near.
+					if ( ltMode.z > 0.5 && ltIn > 0.5 ) lit = max( lit, max( 0.6 * smoothstep( 0.3 * ltShade.w, 1.2 * ltShade.w, d ), 0.5 * ltLampRoom[ 0 ].z ) );
 					#endif
 					s += lit;
 				}
-				return mix( 1.0, s / 5.0, shadowIntensity );
+				return mix( 1.0, s / ${rays}.0, shadowIntensity );
 			}
 			if ( ltShade.x > 0.0 ) {
 				// The sun itself, and a lamp or a window: a small disc of taps, turned further and moved in or out at every pixel and every
@@ -483,7 +494,7 @@ export function installLight() {
 		radiance += mix(1.0, mix(0.3, 0.0, ltHome.w), ltIn) * ltMirror;
 		if ( ltIn > 0.5 ) radiance += ltMirrored( geometryViewDir, geometryNormal, material.roughness, metalnessFactor ) * ltUnder;`);
   C.shadowmap_pars_fragment = C.shadowmap_pars_fragment!.replace('#ifdef USE_SHADOWMAP', `#ifdef USE_SHADOWMAP\n#ifndef LT_LIT\nuniform vec4 ltShade;\n#endif\n${SPUN}`);
-  swap(C, 'shadowmap_pars_fragment', '#if defined( SHADOWMAP_TYPE_PCF )', `#if defined( SHADOWMAP_TYPE_PCF )${SHADOW}`);
+  swap(C, 'shadowmap_pars_fragment', '#if defined( SHADOWMAP_TYPE_PCF )', `#if defined( SHADOWMAP_TYPE_PCF )${SHADOW(smallScreen() ? 9 : 5)}`);
   // The street, the roofs and the walls outside do not work out the home's lamps for every pixel; the still view's one lamp
   // at a time still reaches them.
   for (const kind of ['POINT', 'SPOT']) {

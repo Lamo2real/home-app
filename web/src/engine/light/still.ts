@@ -36,6 +36,8 @@ export type StillHost = {
   fixtures(): Iterable<FixtureView>;
   /** The windows of the rooms you see while standing in one. */
   windows(): RoomShape['windows'];
+  /** Whether you stand in a room of white tiles. */
+  tiled?(): boolean;
   /** The lid that keeps Live's sun out of the open home: the sky still comes in from above. */
   lid(): THREE.Object3D | null;
   /** What stands in the rooms with you: this alone keeps off the light that comes round from the walls. */
@@ -594,6 +596,7 @@ export class StillView {
     const { point, spot } = this.lamps;
     if (point.length) this.placeLamp(this.point, point[i % point.length]!, Math.floor(i / point.length), point.length);
     if (spot.length) this.placeLamp(this.spot, spot[i % spot.length]!, Math.floor(i / spot.length), spot.length);
+    lt.ltLampRoom.value[2] = this.inside && this.h.tiled?.() ? 1 : 0;
     renderer.shadowMap.needsUpdate = true;
     this.h.before?.(i);
     renderer.setRenderTarget(this.sample);

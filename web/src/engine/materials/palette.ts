@@ -5,6 +5,7 @@
  */
 import * as THREE from 'three';
 import type { LayoutRoom } from '../../../../shared/contract';
+import { BACKLIGHT, BACKLIGHT_PARS, backlight } from '../light/backlight';
 import { plain, shine, skin, tilesStand, together, whole } from './library';
 
 const std = (color: string, roughness = 0.8, extra: THREE.MeshStandardMaterialParameters = {}) =>
@@ -50,8 +51,8 @@ export const M = {
   chrome: plain(shine(std('#d5d8da', 0.2, { metalness: 1 }), 2), '#d5d8da', 0.2, 1, true),
   // Kitchen and bath.
   ceramic: plain(shine(std('#f4f2ee', 0.2)), '#f4f2ee', 0.2, 0, true),
-  /** A bath's enamel: smoother than a basin, so the window is a clear shape in it. */
-  enamel: plain(shine(std('#f6f4f0', 0.12)), '#f6f4f0', 0.12, 0, true),
+  /** A bath's enamel (its own shader, below): the window is a clear shape in it. Its white is on its corners. */
+  enamel: shine(std('#ffffff', 0.08)),
   counterTop: shine(skin(std('#e8e4dc', 0.3), 'marble', { metres: 1.5 })),
   cabinet: std('#cfc3b1', 0.55),
   appliance: plain(shine(std('#f2f1ee', 0.35)), '#f2f1ee', 0.35, 0, true),
@@ -104,9 +105,11 @@ export const capTint = { value: new THREE.Vector3(1, 1, 1) };
 M.wall.onBeforeCompile = (s) => {
   s.uniforms.capNight = capNight;
   s.uniforms.capTint = capTint;
-  s.fragmentShader = s.fragmentShader.replace('void main() {', 'uniform float capNight;\nuniform vec3 capTint;\nvoid main() {').replace('#include <color_fragment>', `#ifdef USE_COLOR
+  Object.assign(s.uniforms, backlight);
+  s.fragmentShader = s.fragmentShader.replace('void main() {', `uniform float capNight;\nuniform vec3 capTint;\n${BACKLIGHT_PARS}void main() {`).replace('#include <color_fragment>', `#ifdef USE_COLOR
 if ( vColor.r > 1.5 ) diffuseColor.rgb = vColor - 2.0; else diffuseColor.rgb *= vColor;
 #endif`).replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+${BACKLIGHT}
 #if defined( LT_LIT ) && defined( USE_COLOR ) && defined( USE_ENVMAP )
 if ( vColor.r > 1.5 ) {
   reflectedLight.directDiffuse = reflectedLight.directSpecular = reflectedLight.indirectSpecular = vec3( 0.0 );
@@ -118,6 +121,15 @@ if ( vColor.r > 1.5 ) {
 #endif`);
 };
 M.wall.customProgramCacheKey = () => 'room-walls';
+/**
+ * Enamel is glass on iron, thick and wet to look at: it gives back several times what a glazed tile does, and has that much less white of its own, and shows the floor's tiles
+ * and the walls' as they are (light/shaders.ts `LT_ENAMEL`).
+ */
+M.enamel.defines = { ...M.enamel.defines, LT_ENAMEL: '' };
+M.enamel.onBeforeCompile = (s) => {
+  s.fragmentShader = s.fragmentShader.replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n\tmaterial.specularColor = vec3( 0.2 );\n\tmaterial.diffuseColor *= 0.86;');
+};
+M.enamel.customProgramCacheKey = () => 'enamel';
 /** The woodwork's white, its shadow lines, the steel and the black of small parts. */
 export const TRIM = { white: '#f3f0ea', line: '#8f887d', steel: '#a7a9aa', black: '#1d1c1b', radiator: '#f5f4f0' };
 

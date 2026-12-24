@@ -18,6 +18,8 @@ import { M } from './materials/palette';
 const SHARE = { screen: 0.6, light: 0.75 }, MOST = { big: 1024, small: 384 };
 /** A mirror further away than this keeps its plain picture, m; so does one when you stand this far outside its room. */
 const NEAR = 6, OUTSIDE = 0.9;
+/** A TV is large, and seen from across a living room by a camera behind you: a little further, m. */
+const NEAR_TV = 8;
 
 export type Look = keyof typeof SHARE;
 const flip = new THREE.Matrix4().makeScale(-1, 1, 1), HALF = new THREE.Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1);
@@ -97,7 +99,7 @@ export class Mirrors {
   /** The glass before you: seen from its front, near, and you are in its own room or its doorway (the camera may be further back). */
   private nearest(stand: readonly [number, number]): [THREE.Mesh, Glass] | null {
     const eye = new THREE.Vector3(), me = new THREE.Vector3();
-    let best: [THREE.Mesh, Glass] | null = null, gap = NEAR;
+    let best: [THREE.Mesh, Glass] | null = null, gap = NEAR_TV;
     for (const [o, g] of glasses) {
       let top: THREE.Object3D = o, seen = o.visible;
       while (top.parent) { top = top.parent; seen &&= top.visible; }
@@ -105,8 +107,9 @@ export class Mirrors {
       o.updateWorldMatrix(true, false);
       o.worldToLocal(eye.setFromMatrixPosition(this.camera.matrixWorld));
       o.worldToLocal(me.set(stand[0], 0, stand[1]));
+      if (g.faint && this.small) continue; // too faint to draw a phone's room twice for
       const { room } = g, d = eye.length();
-      if (d >= gap || eye.z < 0.05 || me.z < 0 || me.z > room.deep + OUTSIDE || me.x < room.x0 - OUTSIDE || me.x > room.x1 + OUTSIDE) continue;
+      if (d >= gap || (!g.faint && d >= NEAR) || eye.z < 0.05 || me.z < 0 || me.z > room.deep + OUTSIDE || me.x < room.x0 - OUTSIDE || me.x > room.x1 + OUTSIDE) continue;
       if (!covers(this.camera, o.matrixWorld, g.w, g.h)) continue;
       best = [o, g]; gap = d;
     }
@@ -133,7 +136,7 @@ export class Mirrors {
     cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
     to.viewport.set(0, 0, w, h);
     const was = renderer.getRenderTarget(), sees = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
-    const shut = this.windows().some((q) => sees.intersectsSphere(new THREE.Sphere(q.at, Math.hypot(q.w, q.h) / 2))) ? [] : this.outside();
+    const shut = !g.faint && this.windows().some((q) => sees.intersectsSphere(new THREE.Sphere(q.at, Math.hypot(q.w, q.h) / 2))) ? [] : this.outside();
     // The shadows are the picture's own: made first, while everything is still as it is there, by a camera that sees nothing.
     if (renderer.shadowMap?.needsUpdate) {
       this.away.layers.mask = cam.layers.mask;
@@ -151,6 +154,7 @@ export class Mirrors {
       renderer.render(scene, cam);
       mrMap.value = to.texture;
       mrOn.value = 1;
+      g.uniforms.mrLight.value = look === 'light' ? 1 : 0;
       this.drawn++;
     } finally {
       for (const q of out) q.visible = true;
