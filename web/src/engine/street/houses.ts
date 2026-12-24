@@ -119,7 +119,9 @@ const WALL_COLOR = /* glsl */ `
   vec3 skin = texture2D(stSkin, suv).rgb * stSkinInv;
   stBump = texture2D(stSkinBump, suv).xyz * 2.0 - 1.0; stBump.xy *= 1.0 - smoothstep(0.012, 0.05, wide);
   float n1 = stNoise(vec2(u * 0.35 + seed * 31.0, v * 0.22)), n2 = stNoise(vec2(u * 2.6 + seed * 11.0, v * 0.35));
-  vec3 wall = tint * skin * (0.93 + 0.14 * n1);
+  // No two houses were painted in the same year: each its own depth, warmer or cooler, and paler where the weather gets at it.
+  float year = stH2(vec2(seed * 83.0, 5.0));
+  vec3 wall = tint * skin * (0.89 + 0.2 * n1) * mix(vec3(0.84, 0.86, 0.9), vec3(1.08, 1.05, 1.0), year);
   // Rain and dust: streaks from the top, a darker foot.
   wall *= 1.0 - 0.13 * smoothstep(0.45, 0.8, n2) * smoothstep(eaves - 5.0, eaves, v);
   wall *= mix(0.78, 1.0, smoothstep(0.1, 1.5, v + 0.5 * n2));

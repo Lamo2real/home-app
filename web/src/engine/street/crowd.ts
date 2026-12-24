@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { groundAt, ownHouses, seasonOf, type CarKind, type Season, type StreetSpec, type ThingKind } from '../../lib/street-spec';
 import { STREET_FILES, geometryOf, pack, plain, tile } from './assets';
 import { KERB_M } from './ground';
+import { drawsPlain } from '../light/no-card';
 import { registerMaterial } from '../light/materials';
 import { outside, type Quality, type StreetLight } from './light';
 import { hasKerb, readMap, toLine, type Area } from './maps';
@@ -220,7 +221,8 @@ export function buildCrowd(spec: StreetSpec, light: StreetLight, quality: Qualit
     l.onBeforeRender = (r, _s, c) => { px.value = r.getDrawingBufferSize(view).y * 0.5 * (c as THREE.PerspectiveCamera).projectionMatrix.elements[5]!; m.uniformsNeedUpdate = true; }; l.name = 'street-wires'; l.renderOrder = 4; lod.add(l); drop.push(g, m); }
 
   // The glow round each lamp's head at night: seen from the air too, where its hat hides the lamp itself. One draw call.
-  if (heads.length) {
+  // A machine without a graphics card does without it.
+  if (heads.length && !drawsPlain()) {
     const g = new THREE.BufferGeometry(), px = { value: 1 }, view = new THREE.Vector2(); g.setAttribute('position', new THREE.Float32BufferAttribute(heads, 3));
     const m = registerMaterial(new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { stPx: px, stNight: light.uniforms.stNight, stGlowK: light.uniforms.stGlowK },

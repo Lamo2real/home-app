@@ -10,8 +10,8 @@ type P = readonly [number, number];
 const OUT = 0.16, SOFT = 0.55, EDGE = 0.62;
 
 /** Its colour in the picture's own balance: after dark the picture is cooled, so a warm light is painted warmer. */
-const DAY = new THREE.Color('#ffedca'), NIGHT = new THREE.Color(0.75, 0.3, 0.06);
-export const markNight = (m: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>, night: number) => { m.material.color.lerpColors(DAY, NIGHT, night); m.material.opacity = 1 - 0.5 * night; };
+const DAY = new THREE.Color('#fff6e8'), NIGHT = new THREE.Color(0.75, 0.3, 0.06);
+export const markNight = (m: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>, night: number) => { m.material.color.lerpColors(DAY, NIGHT, night); m.material.opacity = 0.42 + 0.1 * night; };
 
 /** `rooms`: the home on the plan; only the walls beside it are marked. */
 export function homeMark(rings: readonly (readonly P[])[], rooms: readonly (readonly P[])[], foot: number, head: number): THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> {

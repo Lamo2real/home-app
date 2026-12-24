@@ -121,9 +121,11 @@ Each mood says how bright the street is seen, how the open home from above, and 
 different places to take a photograph (`out`, `home`, `walk`). Between two moods the light slides; the photograph of the sky
 is the nearer one's.
 
-Afternoon's sun stands where it rakes along the building's front and still lies in patches on the home's floors. On a
-sunny day the shade outside gets about twice the sky's own light (`ltFill`), warmest low on a wall, as the lit street
-and houses send it back; under a grey sky it gets none extra.
+Afternoon's sun stands to one side of the building's front, so one street front is in the sun and the next in shade, and
+the front across the yard is sunlit when you look out of a yard window. It lies in patches on the floors on the street side;
+a room to the yard has none. On a sunny day the shade outside gets a little light on top of the sky's own (`ltFill`), so sun
+and shade stay clearly apart; under a grey sky it gets none extra. Outside, the still view also smooths small grain between
+points that look alike (`soft` in `still.ts`); inside it does not.
 
 ## The rooms
 
