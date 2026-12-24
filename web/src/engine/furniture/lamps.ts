@@ -28,6 +28,9 @@ export const TABLE_SHADE_BASE = 0.24;
 export const TABLE_BARE = 0.3;
 /** A lamp this close under the ceiling is mounted on it, m; one further down hangs where it is. */
 const MOUNTED = 0.3;
+/** Whether a lamp is fixed right to the ceiling, which is this high. One on a cord hangs from it, and stays. */
+export const onCeiling = (f: Pick<Fixture, 'kind' | 'position'>, ceiling: number) =>
+  (f.kind === 'ceiling' || f.kind === 'recessed' || f.kind === 'spot' || f.kind === 'track') && f.position[1] >= ceiling - MOUNTED - 0.05;
 const DEG = Math.PI / 180;
 
 /** Where along the rail each track head sits (local x, centre 0), evenly spread with half a gap at each end. */

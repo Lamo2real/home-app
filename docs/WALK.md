@@ -327,6 +327,8 @@ only when something is wrong. V and M work without opening it. There are no goal
 - **What walls hide is not drawn** (`lib/walk-seen.ts`, `engine/walk-hide.ts`): furniture and lamps in rooms the camera
   cannot see into. Doors, windows and open walls let it see through. In doubt a thing is drawn. Its light and its shadow stay.
 
+What hangs on walls you cannot see (curtains, tiles, pictures) is left out the same way, for one picture at a time.
+
 ## Motion
 
 Going in, the camera glides from the dollhouse view down behind you (or to your own eyes) in 0.9 s while the view

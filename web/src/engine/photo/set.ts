@@ -84,8 +84,8 @@ export function* buildSet(home: HomeModel, top: number): Generator<void, PhotoSe
 
   /** Walks the model with sums of its own: the view may have lowered a wall to show what is behind it. */
   function* walk(o: THREE.Object3D, parent: THREE.Matrix4, into: Piece[], start = false): Generator<void, void> {
-    // What hangs on a wall that is lowered just now is only put aside (engine/index.ts lowerWalls).
-    if ((!o.visible && o.name !== 'dressing') || (!start && apart.has(o))) return;
+    // What hangs on a wall that is lowered just now is only put aside (engine/index.ts lowerWalls); so is a lamp on the ceiling (hangLamps).
+    if ((!o.visible && o.name !== 'dressing' && !o.userData.aloft) || (!start && apart.has(o))) return;
     const s = o.scale, full = (o.userData as { wall?: boolean }).wall ? new THREE.Vector3(s.x, 1, s.z) : s;
     const at = (o.matrixAutoUpdate ? new THREE.Matrix4().compose(o.position, o.quaternion, full) : o.matrix.clone()).premultiply(parent);
     const near = (o as THREE.LOD).isLOD ? (o as THREE.LOD).levels[0]?.object : null;

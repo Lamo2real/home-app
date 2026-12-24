@@ -30,6 +30,8 @@ export type UiHooks = {
   lamp(id: string | null): void;
   /** Whether this lamp's own wall is cut away now, and the lamp with it: only its button says where it is. */
   cutAway(id: string): boolean;
+  /** The camera flies in or out just now. */
+  flying(): boolean;
   /** The camera without the move, for framing. */
   plain(): THREE.PerspectiveCamera;
 };
@@ -60,6 +62,8 @@ export function uiHooks(e: {
   low?: () => ReadonlyMap<number, readonly [number, number] | 'all'>;
   /** Whether this lamp's own wall is cut away, and the lamp with it. */
   cutAway?: (id: string) => boolean;
+  /** The camera flies in or out just now. */
+  flying?: () => boolean;
   /** Takes the still view's tiny moves out of a copy of the camera, so names stand where they stood. */
   steady?: (c: THREE.PerspectiveCamera) => void;
   /** Ends a still view that is half made: it would put the camera's old frame back over the new one. */
@@ -89,6 +93,7 @@ export function uiHooks(e: {
     bar: (px) => e.bar?.(px),
     lamp: (id) => e.lamp?.(id),
     cutAway: (id) => e.cutAway?.(id) ?? false,
+    flying: () => e.flying?.() ?? false,
     plain: () => (at && !e.taken() ? still() : e.camera),
     sight() {
       const { w, h } = e.size();

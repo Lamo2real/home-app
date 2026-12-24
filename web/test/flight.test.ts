@@ -1,6 +1,6 @@
 /** lib/flight.ts: the fly-in's one eased move (docs/BUILDING.md "The fly-in"). */
 import { describe, expect, it } from 'vitest';
-import { easeInOutCubic, fadeParts, flightEase, flightFade, flightPose, FLIGHT_MS, HOVER, hoverPose, poseHeight, through, VIA_AT, type Pose } from '../src/lib/flight';
+import { easeInOutCubic, fadeParts, flightEase, flightFade, flightLens, flightPose, LENS, FLIGHT_MS, HOVER, hoverPose, poseHeight, through, VIA_AT, type Pose } from '../src/lib/flight';
 
 const far: Pose = { target: [0, 9, 0], radius: 500, phi: 0.98, theta: 0.4 };
 const home: Pose = { target: [3, 0, 5], radius: 22, phi: 0.86, theta: -0.62 };
@@ -115,6 +115,17 @@ describe('the flight (docs/BUILDING.md "The fly-in")', () => {
       // While any photo shows, the navy under it is whole.
       if (p.photo > 0) expect(p.plate).toBe(1);
       expect(p.above).toBeLessThanOrEqual(p.photo + 1e-9);
+    }
+  });
+});
+
+describe('the lens on the way', () => {
+  it('is the home\'s own at both ends and longer over the open home, the same way in and out', () => {
+    for (const e of [0, 1]) expect(flightLens(e, true)).toBeCloseTo(1, 9);
+    expect(flightLens(0.55, true)).toBeCloseTo(LENS, 9);
+    for (const e of [0.1, 0.3, 0.8, 0.95]) {
+      expect(flightLens(e, true)).toBeCloseTo(flightLens(1 - e, false), 9);
+      expect(flightLens(e, true)).toBeGreaterThan(1);
     }
   });
 });

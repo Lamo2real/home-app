@@ -158,7 +158,7 @@ function tileFaces(i: { x0: number; x1: number; y0: number; y1: number }, z: num
       uv.push(l0 + TILE / 2 + (x - l0 - TILE / 2) * 0.9, d0 + TILE / 2 + (y - d0 - TILE / 2) * 0.9);
       return pos.length / 3 - 1;
     };
-    const e = Math.min(BEVEL, (R - L) / 3, (U - D) / 3), il = L + e * own[0], ir = R - e * own[1], id = D + e * own[2], iu = U - e * own[3], n = near.length ? 5 : 1, grid: number[] = [];
+    const e = Math.min(BEVEL, (R - L) / 3, (U - D) / 3), il = L + e * own[0], ir = R - e * own[1], id = D + e * own[2], iu = U - e * own[3], n = near.length ? 4 : 1, grid: number[] = [];
     for (let j = 0; j <= n; j++) for (let q = 0; q <= n; q++) grid.push(put(il + ((ir - il) * q) / n, id + ((iu - id) * j) / n, z, 0, 0, k));
     for (let j = 0; j < n; j++) for (let q = 0; q < n; q++) { const p = j * (n + 1) + q; quad(grid[p]!, grid[p + 1]!, grid[p + n + 2]!, grid[p + n + 1]!); }
     // Its edge turns down to the joint.
@@ -169,7 +169,8 @@ function tileFaces(i: { x0: number; x1: number; y0: number; y1: number }, z: num
     if (near.length) {
       const back: number[] = [];
       for (let j = 0; j <= n; j++) for (let q = 0; q <= n; q++) { back.push(put(l + ((r - l) * q) / n, d + ((u - d) * j) / n, z - s * 0.0013, 0, 0, GROUT)); }
-      for (let j = 0; j < n; j++) for (let q = 0; q < n; q++) { const p = j * (n + 1) + q; quad(back[p]!, back[p + 1]!, back[p + n + 2]!, back[p + n + 1]!); }
+      // (Nothing of it is seen behind the middle of the tile.)
+      for (let j = 0; j < n; j++) for (let q = 0; q < n; q++) if (j === 0 || q === 0 || j === n - 1 || q === n - 1) { const p = j * (n + 1) + q; quad(back[p]!, back[p + 1]!, back[p + n + 2]!, back[p + n + 1]!); }
     }
   }
   const g = new THREE.BufferGeometry();

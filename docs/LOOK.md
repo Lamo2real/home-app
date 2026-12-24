@@ -143,6 +143,10 @@ with the bulb is lit in the lamp's colour, at the lamp's own place. No stems. Tw
 make room for each other, what is drawn stays on each lamp, and a press on a mark is always that lamp (`pressedMark` in
 `Stage.tsx`). While you move things (Move) every button stands on its lamp.
 
+A lamp fixed to the ceiling is not drawn when you look into the home from above: the ceiling is gone, and it would hang in
+mid-air. Its button says where it is, lit when it is on. It is there again when you walk, when its panel is open and while you
+arrange. One on a cord stays.
+
 ### The cut
 
 `engine/home-cut.ts`. The open home is cut as a model is cut, never squeezed: the outer walls on your side end at 0.4 of their

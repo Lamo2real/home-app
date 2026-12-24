@@ -5,11 +5,13 @@
  * picture. What hangs on the walls and stands out from them (curtains, radiators, open doors: `userData.leans`, how far
  * from the wall's middle that begins) is only in here,
  * and comes last: a window's own light (`userData.pane` on its shadow's camera) goes past it, as a curtain is no wall to it.
+ * Its shapes are a little simpler than what is drawn (engine/lod.ts): corners closer together than a point of the shadow are one.
  * Made again when the plan changes. The lamps are left out: their shades would shut their own light in.
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { SHADOW_LAYER } from '../build';
+import { coarseLoose, coarseSolid } from '../lod';
 
 const under = (o: THREE.Object3D | null, root: THREE.Object3D) => {
   for (let p = o; p; p = p.parent) if (p === root) return true;
@@ -42,8 +44,8 @@ export class HomeCaster {
   private spans = new Map<THREE.Mesh | string, [number, number]>();
   private gone = new Map<THREE.Mesh | string, { y: number; at: Float32Array }>();
 
-  /** `shines`: whether the light from far away (the sun, or a piece of the sky) gives any light now; at night there is no shadow of it to draw. */
-  constructor(private readonly home: THREE.Object3D, private readonly shines: () => boolean = () => true) {}
+  /** `cell`: how far a corner may move, m (engine/lod.ts). `shines`: whether the light from far away (the sun, or a piece of the sky) gives any light now; at night there is no shadow of it to draw. */
+  constructor(private readonly home: THREE.Object3D, private readonly shines: () => boolean = () => true, private readonly cell = 0) {}
 
   /** Throws the meshes away: the parts throw their own shadows again. */
   clear() {
@@ -76,13 +78,15 @@ export class HomeCaster {
       }
       if (skip.has(m)) return;
       const shape = (m.userData.whole as THREE.BufferGeometry | undefined) ?? m.geometry; // cut only for the eye (home-cut.ts)
-      const src = shape.index ? shape.toNonIndexed() : shape;
+      const thing = !m.userData.leans && !standIn(m), few = thing && this.cell ? coarseSolid(shape, this.cell) : shape;
+      const src = few.index ? few.toNonIndexed() : few;
       const { leaves, parts: starts } = shape.userData as { leaves?: number[]; parts?: number[] };
       // Open doors one by one (0: all the rest of what hangs on the wall).
       for (const leaf of m.userData.leans && leaves && starts ? [0, ...new Set(leaves.filter(Boolean))] : [0]) {
         const g = new THREE.BufferGeometry(), key = leaf ? leafKey(m, leaf) : m;
         g.setAttribute('position', (src.getAttribute('position') as THREE.BufferAttribute).clone());
         if (m.userData.leans) standsOut(g, m.userData.leans as number, (c) => !leaves || !starts || (leaves[starts.findLastIndex((s) => s <= c)] || 0) === leaf);
+        if (m.userData.leans && this.cell) g.setAttribute('position', new THREE.BufferAttribute(coarseLoose((g.getAttribute('position') as THREE.BufferAttribute).array as Float32Array, this.cell), 3));
         const kind = standIn(m) ? 'walls' : m.userData.leans ? 'leans' : 'things', n = g.getAttribute('position').count;
         if (kind !== 'walls') { this.spans.set(key, [corners[kind], n]); if (kind === 'leans') hung.push(key); corners[kind] += n; }
         if (n) parts[kind].push(g.applyMatrix4(at.multiplyMatrices(inv, m.matrixWorld)));
