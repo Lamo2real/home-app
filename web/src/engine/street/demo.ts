@@ -162,7 +162,7 @@ export function demoStreet(): StreetSpec {
         if (r(1) > 0.5 || !free(v, 0.5)) continue;
         const off = between(r(2), w.width / 2 + 0.8, wall - 0.75), way = dir + (r(3) < 0.5 ? 0 : 180);
         if (r(4) < 0.16) { put(v, off, 'person', dir, 0.7); put(v + 0.95, off, r(5) < 0.3 ? 'caller' : 'person', dir + 180 + 14, 0.7); }
-        else if (r(4) < 0.26) put(v, off, 'caller', street, 0.8);
+        else if (r(4) < 0.26) { const [x, y] = at(v, s * off); if (Math.abs(x + 5) > 23 || Math.abs(y - 8) > 20) put(v, off, 'caller', street, 0.8); } // round the home's own house nobody stands alone
         else { put(v, off, 'walker', way + (r(6) - 0.5) * 16, 0.8); if (r(7) < 0.3) put(v + 0.25, off + (off > wall - 1.5 ? -0.75 : 0.75), 'walker', way + (r(6) - 0.5) * 16, 0.6); }
       }
     }

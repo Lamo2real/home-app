@@ -170,6 +170,8 @@ export function buildCrowd(spec: StreetSpec, light: StreetLight, quality: Qualit
     stMirror *= 1.0 - 0.85 * stSnow * smoothstep(0.55, 0.85, vStN.y);
     diffuseColor.rgb = c; }`,
     rough: 'roughnessFactor = clamp(vLook.x / 255.0, 0.45, 1.0); metalnessFactor = vLook.y / 255.0 * 0.5;', glow: 'totalEmissiveRadiance += stGlow;', mirror: 'stMirror', road: 0.28,
+    // The sun on a door is a sheen, not a pale patch with a hard edge.
+    last: 'if (stMirror > 0.5) reflectedLight.directSpecular *= 0.35;',
   });
   // Every instanced draw brings its own colour; three only declares it for `vColor`, which is not wanted here.
   const seen = things.onBeforeCompile;
