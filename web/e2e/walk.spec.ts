@@ -793,20 +793,23 @@ test('the hint keeps clear of the buttons and the stick: in a narrow window, and
   // The longer of the button's two names reaches further under the hint: both are looked at.
   for (const button of ['See through my eyes', 'See me from behind']) {
     await expect(page.getByRole('button', { name: button })).toBeVisible();
-    await expect(hint.or(help)).toBeVisible();
-    if (await help.isVisible()) await help.click();
-    await expect(hint).toBeVisible();
-    // All read at one moment: the hint goes after 6 s.
-    expect(await page.evaluate(() => {
-      const box = (e: Element) => e.getBoundingClientRect();
-      const words = document.querySelector('.walk-hint');
-      if (!words) return ['the hint has gone'];
-      const h = box(words);
-      return [...document.querySelectorAll('.stage button, .walk-stick')].filter((e) => {
-        const b = box(e);
-        return b.width > 0 && Math.min(b.right, h.right) - Math.max(b.left, h.left) > 0.5 && Math.min(b.bottom, h.bottom) - Math.max(b.top, h.top) > 0.5;
-      }).map((e) => e.getAttribute('aria-label') ?? e.className);
-    })).toEqual([]);
+    // The hint goes after 6 s, which a slow machine can use up between two looks: then it is opened again.
+    await expect(async () => {
+      await expect(hint.or(help)).toBeVisible();
+      if (await help.isVisible()) await help.click();
+      await expect(hint).toBeVisible();
+      // All read at one moment: the hint goes after 6 s.
+      expect(await page.evaluate(() => {
+        const box = (e: Element) => e.getBoundingClientRect();
+        const words = document.querySelector('.walk-hint');
+        if (!words) return ['the hint has gone'];
+        const h = box(words);
+        return [...document.querySelectorAll('.stage button, .walk-stick')].filter((e) => {
+          const b = box(e);
+          return b.width > 0 && Math.min(b.right, h.right) - Math.max(b.left, h.left) > 0.5 && Math.min(b.bottom, h.bottom) - Math.max(b.top, h.top) > 0.5;
+        }).map((e) => e.getAttribute('aria-label') ?? e.className);
+      })).toEqual([]);
+    }).toPass({ timeout: 60_000 });
     await page.getByRole('button', { name: button }).click();
   }
 });
@@ -827,10 +830,16 @@ async function liveHeader(page: Page) {
 test('a real person walks in front of you, from his own file, under the live site’s security header; he is fetched after the first view', async ({ page }, info) => {
   test.slow();
   await liveHeader(page);
-  const asked: string[] = [];
-  page.on('request', (r) => { if (r.url().includes('/assets/person/')) asked.push(new URL(r.url()).pathname); });
   await page.addInitScript(() => {
-    const w = window as unknown as { __refused: string[] };
+    const w = window as unknown as { __refused: string[]; __early: { file: string; pictures: number }[] };
+    // How many pictures there were when his file was asked for, noted in that very moment: a slow test hears of it late.
+    w.__early = [];
+    const get = window.fetch;
+    window.fetch = (...a) => {
+      const url = a[0] instanceof Request ? a[0].url : String(a[0]);
+      if (url.includes('/assets/person/')) w.__early.push({ file: new URL(url, location.href).pathname, pictures: window.__lumen?.frames() ?? 0 });
+      return get(...a);
+    };
     w.__refused = [];
     document.addEventListener('securitypolicyviolation', (e) => w.__refused.push(`${e.effectiveDirective} ${e.blockedURI}`));
   });
@@ -839,11 +848,13 @@ test('a real person walks in front of you, from his own file, under the live sit
   const home = await page.goto('/?demo=1');
   expect(home!.headers()['content-security-policy']).toContain("script-src 'self';");
   await page.waitForFunction(() => (window.__lumen?.frames() ?? 0) > 0);
-  expect(asked).toEqual([]); // not before the first picture
   // It is in force: a script made from words is refused (asked a moment later: what a test sends itself is let through).
   expect(await page.evaluate(() => new Promise((done) => { setTimeout(() => { try { done(new Function('return "let through"')()); } catch { done('refused'); } }); }))).toBe('refused');
   await refused();
   await file;
+  // Never before the first picture.
+  const early = await page.evaluate(() => (window as unknown as { __early: { file: string; pictures: number }[] }).__early);
+  expect(early.every((e) => e.pictures > 0)).toBe(true);
   // A slow machine may still be busy with him: then the figure built from code walks this once, and he the next time.
   await expect(async () => {
     await page.evaluate(() => window.__lumen!.house!.leaveWalk());
@@ -852,7 +863,7 @@ test('a real person walks in front of you, from his own file, under the live sit
     await settled(page);
     expect(await figure(page)).toMatchObject({ person: true, shown: 1 });
   }).toPass({ timeout: 60_000 });
-  expect(asked).toEqual([isPhone(info) ? '/assets/person/person-1-small.bin' : '/assets/person/person-1.bin']);
+  expect(early.map((e) => e.file)).toEqual([isPhone(info) ? '/assets/person/person-1-small.bin' : '/assets/person/person-1.bin']);
   expect(await refused()).toEqual([]);
   await page.screenshot({ path: `${SHOTS}/walk-person-${info.project.name}.png` });
 });
@@ -1003,8 +1014,11 @@ test('a game controller walks, looks, runs, switches lamps and leaves', async ({
   const n = await frames(page);
   await page.waitForTimeout(500);
   expect(await frames(page)).toBe(n); // looked at now and then, and nothing drawn
-  await press(3);
-  expect(await page.evaluate(() => window.__lumen!.house!.walkCamera)).toBe('first');
-  await press(9);
+  // Held until it is seen: without a graphics card one picture can take longer than a quick press.
+  await pad([0, 0, 0, 0], 3);
+  await expect.poll(() => page.evaluate(() => window.__lumen!.house!.walkCamera)).toBe('first');
+  await pad([0, 0, 0, 0]);
+  await settled(page);
+  await pad([0, 0, 0, 0], 9);
   await expect(page.locator('.walk-room')).toHaveCount(0);
 });

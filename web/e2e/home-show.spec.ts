@@ -104,7 +104,7 @@ test('with a lamp panel open every lamp stays by its own lamp; what is behind th
   expect(seen.length).toBeGreaterThanOrEqual((await page.locator('.hotspot').count()) - 1);
   // 48 px apart moves one aside a little, never across a room.
   expect(Math.max(...seen.map((s) => s.off))).toBeLessThan(48);
-  await expect(first).toBeInViewport({ ratio: 1 });
+  await expect(first).toBeInViewport({ ratio: 0.999 }); // whole, but for a rounding in the browser's own sum
   // The pressed lamp has its blue ring by day and after dark: its own light doesn't put it out.
   const ring = (light: string) => first.locator('.opal').evaluate((e, l) => {
     const root = document.documentElement, was = root.dataset.light;

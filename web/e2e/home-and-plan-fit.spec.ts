@@ -190,6 +190,19 @@ test('room names on the Plan are not covered by lamps or wall lengths', async ({
   expect(clashes.out).toEqual([]);
 });
 
+test('on the narrowest phone the words under the Plan’s tools stand clear of them, however many rows the tools take', async ({ page }, info) => {
+  test.skip(!isPhone(info), 'the tools take rows on a phone');
+  await page.setViewportSize({ width: 320, height: 568 });
+  await openPlan(page);
+  await page.getByRole('toolbar', { name: 'Plan tools' }).getByRole('button', { name: 'Wall', exact: true }).click();
+  const bar = page.locator('.plan-toolbar'), words = page.locator('.plan-drawing');
+  await expect(words).toBeVisible();
+  const [b, w] = [(await bar.boundingBox())!, (await words.boundingBox())!];
+  expect(w.y).toBeGreaterThanOrEqual(b.y + b.height);
+  await words.getByRole('button', { name: 'Cancel' }).click();
+  await expect(words).toHaveCount(0);
+});
+
 test('Settings, My home: its buttons all fit their words', async ({ page }) => {
   await page.goto('/settings/home?demo=1');
   const own = page.getByRole('button', { name: 'Use my own floor plan' });

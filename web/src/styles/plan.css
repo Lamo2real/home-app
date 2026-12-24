@@ -309,7 +309,6 @@
   min-height: 32px; padding: 4px 12px; border-radius: var(--r1); background: var(--plate); box-shadow: var(--h1); font-size: var(--fs-s); pointer-events: none; font-variant-numeric: tabular-nums;
 }
 .plan-scale-bar { height: 6px; border: 1.5px solid var(--ink); border-top: 0; }
-.plan-scale-unit { margin-left: 4px; padding-left: 10px; color: var(--ink-2); box-shadow: inset 1px 0 0 var(--groove); }
 
 /* ---------- the panel: a plate on the right, a sheet from below on the phone ---------- */
 .plan-panel { position: relative; min-height: 0; display: flex; flex-direction: column; background: var(--plate); background-image: var(--mat-plate); box-shadow: var(--sh-plate); z-index: 6; }
@@ -479,7 +478,7 @@
   .plan {
     display: block; --plan-inset: 10px;
     --plan-sheet-collapsed: 74px;
-    --plan-bar-h: 110px;          /* two rows: 5 + 48 + 4 + 48 + 5 */
+    --plan-bar-h: 110px;          /* two rows: 5 + 48 + 4 + 48 + 5, until Plan.tsx has measured it */
   }
   /* Every tool stays in view: the bar takes a second row instead of hiding tools off-screen. */
   .plan-toolbar { flex-wrap: wrap; overflow: visible; row-gap: 4px; }
@@ -489,7 +488,7 @@
   /* The bar keeps its rows: on a phone, "Pick more" in the sheet turns picking many on instead. */
   .plan-tool-many { display: none; }
   .plan-tool { padding: 0 8px; }
-  .plan-tool:has(.plan-tool-label) { padding: 0 2px; }
+  .plan-tool:has(.plan-tool-label) { padding: 0; }
   .plan-tool-label { font-size: 0.75rem; letter-spacing: -0.02em; }
   .plan-scale { bottom: calc(var(--plan-sheet-collapsed) + var(--plan-inset)); }
   .plan-hint { bottom: calc(var(--plan-sheet-collapsed) + var(--plan-inset) + 4px); }

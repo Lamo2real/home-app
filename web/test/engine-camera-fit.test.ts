@@ -17,6 +17,18 @@ describe('camera fit', () => {
     expect(fitInsets(390).b).toBeLessThan(fitInsets(1440).b);
   });
 
+  it('makes room for keys that take another row, and never less than for the usual ones', () => {
+    expect(fitInsets(320, 502, 100)).toEqual(fitInsets(320, 502));
+    expect(fitInsets(320, 502, 184).t).toBe(fitInsets(320, 502).t + 56);
+    expect(fitInsets(786, 402, 90).t).toBe(fitInsets(786, 402).t + 34);
+    // The home goes along: every corner of it stands under the taller keys.
+    const pts = boxCorners(new THREE.Box3(new THREE.Vector3(-6, 0, -4), new THREE.Vector3(6, 2.6, 4)));
+    const camera = new THREE.PerspectiveCamera(BASE_FOV, 320 / 502), { azimuth, polar } = homeStance({ x: 12, z: 8 }, 320, 502, 184);
+    const at = fitHome(camera, 320, 502, new THREE.Vector3(), polar, azimuth, 5, pts, 184);
+    camera.position.setFromSphericalCoords(at.dist, polar, azimuth).add(at.center); camera.lookAt(at.center); camera.updateMatrixWorld();
+    for (const p of pts) expect((-p.clone().project(camera).y * 0.5 + 0.5) * 502).toBeGreaterThan(fitInsets(320, 502, 184).t - 1);
+  });
+
   it('stands the home in the free part when that lets it be bigger, and never under the bars', () => {
     const pts = boxCorners(new THREE.Box3(new THREE.Vector3(-6, 0, -4), new THREE.Vector3(6, 2.6, 4))), mid = new THREE.Vector3();
     const place = (w: number, h: number) => {
