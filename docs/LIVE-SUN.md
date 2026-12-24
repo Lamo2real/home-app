@@ -220,7 +220,7 @@ round it stands on a lawn. The light the ground sends back up is nearly grey, so
 lamps light the ground and the lower walls at night: the street's own, the 12 nearest to the building, or eight round the
 block when there is no street.
 **The moon of the fixed Night is a real light**: low, cool, with shadows, the key light of the picture while the sky only fills (`MOODS.night`), so every block has a lit and a dark side. It is on the house, the street and, a good deal weaker (`MOON_IN`), in the open home.
-It gives roofs, walls and roads their shape. Live does not know where the moon is, so there the sides are only told apart a little (`hsNoMoon`, `stNoMoon`).
+It gives roofs, walls and roads their shape. Live does not know where the moon is, so there no moon is drawn and nothing throws a shadow: the town's sky is only paler on one side, the side the fixed Night's moon is on (`StreetSky.side`, `hsNoMoon`, `stNoMoon`).
 Its colour is held back on the house (`hsGrey`), and the light over a yard is low, so that a lit room is always
 brighter than what is seen through its windows (`hsGrey`, `hsDim`, `hsYard` in `house/material.ts`). Beside the open home the walls
 outside get about half of that light, the roofs more, the street and its lit pavement about half (`homeOpen`, `stHush`), so the lit rooms are the brightest thing in the picture. From blue hour on the

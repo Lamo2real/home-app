@@ -7,6 +7,7 @@ import { demoStreet } from '../src/engine/street/demo';
 import { passersBy } from '../src/engine/street/crowd';
 import { HIDDEN, pickLevels, type Kind } from '../src/engine/street/levels';
 import { areaOf, drawnIn, groundMap, heightMap, lampMap, openMap, roadMap, readMap, shadeMap, shareRing } from '../src/engine/street/maps';
+import { StreetLight } from '../src/engine/street/light';
 import { gunzip, LOOK, readPack } from '../src/engine/street/pack';
 import { cafe, dome, farCar, farPerson, hedge, shelter, table } from '../src/engine/street/shapes';
 import { outlineSheet } from '../src/engine/street/crowd';
@@ -446,4 +447,16 @@ describe('the street seen from the air', () => {
     drawPlain(true);
     try { expect(slopes()).toBe(0); } finally { drawPlain(false); }
   });
+});
+
+it('with no moon up one side of the houses is a little paler, and still nothing throws a shadow', () => {
+  const l = new StreetLight('low'), u = l.uniforms, night: StreetSky = { ...SKY, direction: { x: 0, y: -0.5, z: -0.8 }, sunIntensity: 0, lampGain: 1 };
+  l.setSky({ ...night, side: { x: 2, y: 2, z: 0 } }, new THREE.Quaternion());
+  expect(u.stSunTo.value.x).toBeCloseTo(Math.SQRT1_2); expect(u.stSunTo.value.z).toBeCloseTo(0);
+  expect(u.stNoMoon.value).toBe(1); expect(u.stSunPart.value).toBe(0);
+  const dark = u.stSunMap.value!.image.data as unknown as Uint16Array;
+  expect(dark[dark.length / 2]).toBe(0x7bff); // all in the shade: no shadow has a side
+  l.setSky(night, new THREE.Quaternion());
+  expect(u.stSunTo.value.y).toBeLessThan(0);
+  l.dispose();
 });

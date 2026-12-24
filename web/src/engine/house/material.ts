@@ -44,9 +44,9 @@ const OPENINGS: Record<HouseWindow['kind'], number> = { window: 0, shop: 1, door
 
 /** What the sunny side of the street and of the yard sends back onto the walls in the shade: irradiance, the same for every house. */
 const bounce = { value: new THREE.Color(0, 0, 0) }, bounceSun = { value: new THREE.Vector3(0, 1, 0) }, noMoon = { value: 1 };
-export function setHouseBounce(s: { direction: { x: number; y: number; z: number }; sunColor: string; sunIntensity: number; hemiSky: string; hemiIntensity: number }): void {
+export function setHouseBounce(s: { direction: { x: number; y: number; z: number }; side?: { x: number; y: number; z: number }; sunColor: string; sunIntensity: number; hemiSky: string; hemiIntensity: number }): void {
   const sun = new THREE.Color(s.sunColor).multiplyScalar(0.42 * s.sunIntensity * Math.max(0, s.direction.y)), sky = new THREE.Color(s.hemiSky).multiplyScalar(0.55 * s.hemiIntensity);
-  bounceSun.value.set(s.direction.x, s.direction.y, s.direction.z);
+  const to = s.side ?? s.direction; bounceSun.value.set(to.x, to.y, to.z);
   noMoon.value = s.sunIntensity > SUN_LEAST ? 0 : 1;
   // Pale plaster and paving: warmer than what falls on them.
   bounce.value.copy(sun.add(sky)).multiply(new THREE.Color(0.112, 0.106, 0.096));
@@ -151,8 +151,8 @@ vec3 hsStreet(vec3 p, vec3 n) {
   return hsLampTint * (e + (all * 0.0003 / (1.0 + high * high) + foot * 0.3 * exp(-up / 4.2)) * (0.75 - 0.6 * n.y)) + all * vec3(0.0008, 0.001, 0.0014) * (0.75 + 0.5 * n.y);
 }
 // What the sky over a town leaves on a roof (n: its face): most of it on what faces up, so a roof keeps its own colour, its seams and its
-// shape in the dark. The moon itself is a real light with shadows; where there is none (Live does not know its place) the side toward it is a little paler.
-vec3 hsMoonlit(vec3 n) { return hsMoon * mix(vec3(0.92, 1.0, 1.12), vec3(0.9, 1.0, 1.18), hsOut) * (0.03 + 0.01 * (1.0 - abs(n.y)) + 0.08 * max(n.y, 0.0) + 0.2 * hsNoMoon * max(dot(n, hsBounceSun), 0.0)); }
+// shape in the dark. The moon itself is a real light with shadows; where there is none (Live does not know its place) one side is a little paler (StreetSky.side).
+vec3 hsMoonlit(vec3 n) { return hsMoon * mix(vec3(0.92, 1.0, 1.12), vec3(0.9, 1.0, 1.18), hsOut) * (0.03 + 0.01 * (1.0 - abs(n.y)) + (0.08 + 0.05 * hsNoMoon) * max(n.y, 0.0) + 0.7 * hsNoMoon * max(dot(n, hsBounceSun), 0.0)); }
 vec3 hsGrey(vec3 e, float k) { return mix(e, vec3(dot(e, vec3(0.2126, 0.7152, 0.0722))) * mix(vec3(1.0, 1.0, 1.02), vec3(0.93, 1.0, 1.12), hsLit), k); }
 // A pale sill or cornice under a dark sky: nothing there to call it white by, so it stays near the wall it sits on (street/light.ts stHeld).
 // The night's blue is taken out of it too, and old copper keeps little of its green.
@@ -164,7 +164,7 @@ vec3 hsHeld(vec3 c) {
 vec3 hsDim(vec3 light, vec3 c, vec3 n) {
   float moon = 0.0; for (int i = 0; i < ${LAMPS}; i++) moon += hsLamps[i].w;
   // The sky over a town, cool: it is what lights the sides no moon and no lamp reaches, or they would be a brown murk.
-  vec3 e = light + c * RECIPROCAL_PI * moon * vec3(0.0004, 0.00052, 0.00074) * (0.5 + 0.7 * max(n.y, 0.0)) * (1.0 + 0.7 * hsNoMoon);
+  vec3 e = light + c * RECIPROCAL_PI * moon * vec3(0.0004, 0.00052, 0.00074) * (0.5 + 0.7 * max(n.y, 0.0)) * (1.0 + 1.1 * hsNoMoon);
   return hsGrey(e, 0.72 * hsLit) * hsHeld(c);
 }
 // Seen out of a lit room at night: what a yard full of lit windows gives its walls, warm and in broad soft patches, most of it
