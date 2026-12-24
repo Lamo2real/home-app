@@ -73,6 +73,14 @@ test('the skies load under the live site’s security header, and nothing is ref
   page.on('response', (r) => { if (r.url().includes('/assets/sky/') && r.ok()) skies.add(new URL(r.url()).pathname.replace(/^.*\/assets\/sky\/(s\/)?/, '')); });
   await openDemo(page);
   await page.evaluate(() => window.__lumenStore!.setTimeOfDay('afternoon'));
+  // Without a graphics card everything is drawn plainly: no sky is fetched, not for a room either, and nothing is refused.
+  if ((await light(page)).still === 'none') {
+    await page.evaluate(() => { window.__lumen!.house!.goInside(); window.__lumen!.house!.walk('living'); });
+    await settled(page, 1200, 60_000);
+    expect([...skies]).toEqual([]);
+    expect(errors).toEqual([]);
+    return;
+  }
   await expect.poll(() => [...skies], { timeout: 30_000 }).toContain('day_env.jpg');
   await settled(page, 600, 60_000);
   // From above there is no sky to see: its picture is asked for only when you stand in a room.
