@@ -85,7 +85,8 @@ export type EngineEvents = {
   /** A lamp or piece of furniture dragged to a new place (edit mode, on release). Height is kept. */
   move: { kind: EngineRef['kind']; id: string; position: [number, number, number]; roomId: string | null };
   anchors: Record<string, Anchor>;
-  frame: { count: number };
+  /** A picture is on the screen. `simple`: in the plainer light of a first visit, until the full look is ready (docs/LIVE-SUN.md "A first visit"). */
+  frame: { count: number; simple?: boolean };
   /** Walking inside a room started, ended, or went into another room (docs/WALK.md). */
   walk: { on: boolean; roomId: string | null };
   /** While walking: the lamp under the dot in the middle of the view; or, `near`, one beside you that your hand can reach. Enter and E switch it. */
@@ -335,6 +336,14 @@ const WARM_MS = 1200;
 /** Without a graphics card it also waits this long after the last press or key, ms. */
 const HANDS_OFF_MS = 4000;
 const TOUCHES = ['pointerdown', 'keydown', 'input', 'wheel'] as const;
+/** The first picture (buildFirst): the simple look's few shaders took longer than this, so this machine has none saved, ms. */
+const FRESH_MS = 150;
+/** Else the full look has this long to be ready, or the simple one shows first, ms. */
+const GRACE_MS = 400;
+/** The full look's shaders are waited for this long, ms: a simple picture stands and moves meanwhile. */
+const PATIENCE_MS = 60_000;
+/** How long the full look takes to come in over the simple one, ms. */
+const SOFT_MS = 600;
 /** The corner of the canvas the tour's looks are drawn into once at start (compileTour), px (drawing buffer). */
 const PREWARM_PX = [192, 128] as const;
 /** `--bg` in app.css: the tour's background. */
@@ -496,6 +505,8 @@ export async function createHouse(
   // ---------- render on demand ----------
 
   let frames = 0;
+  /** The full look has been on the screen. */
+  let inFull = false;
   let raf = 0;
   let active = true;
   let disposed = false;
@@ -557,40 +568,82 @@ export async function createHouse(
   /** Nothing moves by itself: a still picture may be made. */
   const atRest = () => !poseTween && !cameraTween && !fadeTween && !tweens.size && !anchorsDirty && (!tourRun || (showsHome(tourRun) && tourRun.settled));
 
-  /** What came while the first picture was being built (the photo of the ground): its shaders, built alongside. */
-  let late: Promise<unknown> | null = null;
-  /** Has the shaders of all that shows built in the background. */
-  function firstShaders() {
-    // three's compile() also builds what is hidden, and then for the wrong number of lamps: the hidden home waits its turn (warmHome).
-    const aside = scene.children.filter((o) => !o.visible);
+  /**
+   * As many lamps as the home has, all dark: they stand in for its own while it is hidden. three.js writes the number of lamps into every
+   * shader, and without them the building seen from outside had shaders of its own, every one of them built again for the open home.
+   */
+  const darkLamps = new THREE.Group();
+  darkLamps.userData.painted = true; // (the still view has its own lamps: these rest with what else is only for the plain view)
+  scene.add(darkLamps);
+  function showWorld(on: boolean) {
+    world.visible = on;
+    darkLamps.visible = !on;
+    if (on) return;
+    const own = [...views.values()].flatMap((v) => v.light ?? []), spots = own.filter((l) => l instanceof THREE.SpotLight).length;
+    const key = `${own.length - spots},${spots}`;
+    if (darkLamps.name === key) return;
+    darkLamps.name = key;
+    darkLamps.clear();
+    for (const l of own) { const dark = l instanceof THREE.SpotLight ? new THREE.SpotLight('#fff', 0) : new THREE.PointLight('#fff', 0); darkLamps.add(dark); }
+  }
+
+  /** The simple first picture is on the screen (light/quick.ts), and when the full look began to come in over it (0: not yet). */
+  let simple = false, softFrom = 0;
+  /** What came while the first picture was being built (the photo of the ground, the street, the furniture): its shaders are still to be built. */
+  let late = false;
+  /** Has the shaders of all that shows built in the background; `all`: of the hidden home too. */
+  function firstShaders(all = false) {
+    const aside = all ? [] : scene.children.filter((o) => !o.visible);
     for (const o of aside) scene.remove(o);
-    const built = compileAndWait(renderer as unknown as Compiler, scene, camera, () => !disposed);
+    const built = compileAndWait(renderer as unknown as Compiler, scene, camera, () => !disposed && !!hold, undefined, PATIENCE_MS);
     for (const o of aside) scene.add(o);
     return built;
   }
 
   /**
    * The first picture's shaders, built in the background and then drawn with once, one after another (light/warm.ts); then it
-   * is drawn. The page stays quick meanwhile, and nothing half done shows.
+   * is drawn. The page stays quick meanwhile. A machine that has them saved shows it at once. One that does not gets the same home in a
+   * simpler light first, which moves and answers as it always does, and the full look comes in over it once all of it is ready.
    */
-  function buildFirst() {
+  async function buildFirst() {
     hold = 'building';
-    void firstShaders().then(() => late).then(() => light.warmer.all(() => {
-      // Cut a little: what only the cut shows is drawn with too.
-      if (building && fade === 1) light.surfaces.slice(0.97);
-      const more = inCorner(() => light.warmer.step(scene, camera, 'screen'));
-      applyFade(fade);
-      renderer.clear();
-      return more;
-    }, () => !disposed && !!hold)).then(() => {
-      if (disposed) return;
-      hold = '';
-      // A tour that waited meanwhile starts its move now, not somewhere in the middle of it.
-      if (tourRun?.shot && !tourRun.settled) tourRun.t0 = WARM_FRAME;
-      renderer.shadowMap.needsUpdate = true;
-      requestRender();
-    });
+    const { quick } = light, here = () => !disposed && !!hold, t0 = performance.now();
+    if (quick) await quick.with(() => compileAndWait(renderer as unknown as Compiler, scene, camera, here));
+    if (!here()) return;
+    const fresh = performance.now() - t0 > FRESH_MS;
+    let built = false;
+    const first = firstShaders().then(() => { built = true; });
+    if (quick) await (fresh ? null : Promise.race([first, new Promise((r) => setTimeout(r, GRACE_MS))]));
+    else await first;
+    if (!built && quick && here()) { simple = true; anchorsDirty = true; requestRender(); }
+    do {
+      late = false;
+      await firstShaders(simple);
+      const step = (open: boolean) => () => {
+        const { slice } = light.surfaces;
+        // Cut a little: what only the cut shows is drawn with too.
+        if (open) { light.surfaces.slice(0); showWorld(true); } else if (building && fade === 1) slice.call(light.surfaces, 0.97);
+        const more = inCorner(() => light.warmer.step(scene, camera, 'screen'));
+        applyFade(fade);
+        if (simple) quick!.draw(camera); else renderer.clear();
+        return more;
+      };
+      // (While something moves in the simple picture nothing is built: it would stutter.)
+      const rests = () => !simple || atRest();
+      if (!(await light.warmer.all(step(false), here, rests))) return;
+      if (simple && !world.visible && !(await light.warmer.all(step(true), here, rests))) return;
+    } while (late && here());
+    if (!here()) return;
+    hold = '';
+    // A tour that waited meanwhile starts its move now, not somewhere in the middle of it.
+    if (tourRun?.shot && !tourRun.settled && !simple) tourRun.t0 = WARM_FRAME;
+    softFrom = simple && !reducedMotion() ? performance.now() : 0;
+    renderer.shadowMap.needsUpdate = true;
+    requestRender();
   }
+
+  /** The simple picture's last moment: how much of it still lies over the full one, 1 .. 0. */
+  const soft = (now: number) => (softFrom ? Math.max(0, 1 - Math.max(0, now - softFrom) / SOFT_MS) : 0);
 
   /** Draws into a small corner of the canvas: for getting things ready, never to be seen (the caller draws over it at once). */
   function inCorner<T>(draw: () => T): T {
@@ -621,7 +674,7 @@ export async function createHouse(
     asked = false;
     // The tour's shaders are still being built on the GPU: draw nothing until they are (tourStart). Nor does a move start
     // while the first picture is being built.
-    const waits = !!tourRun && (tourRun.warming || hold === 'building');
+    const waits = !!tourRun && (tourRun.warming || (hold === 'building' && !(simple && showsHome(tourRun))));
     if (resizeDue && !waits) { resizeDue = false; sizeCanvas(); }
     if (quiet) {
       quiet = false;
@@ -703,17 +756,31 @@ export async function createHouse(
     fitFar();
     if (light.frame(now, currentSky.exposure)) more = true;
     if (hold) {
-      if (hold === 'yes') buildFirst();
+      if (hold === 'yes') buildFirst().catch((e: unknown) => { console.warn('Lumen: could not prepare the first picture', e); hold = ''; requestRender(); });
+      if (simple) {
+        light.quick!.draw(camera);
+        frames++;
+        if (frames === 1) setTimeout(furnish, 0);
+        emit('frame', { count: frames, simple: true });
+        if (anchorsDirty) { anchorsDirty = false; emit('anchors', computeAnchors()); }
+      }
       if (more) requestRender();
       return;
     }
+    const over = simple ? soft(now) : 0;
+    if (over > 0) { light.quick!.draw(camera); light.quick!.keep(); renderer.shadowMap.needsUpdate = true; }
     figureShadow.update(walkRig.castsNew, walkRig.casts, camera);
     mirrors.before('screen', walkState && walkRig.pos);
     drawHome();
+    if (over > 0) { light.quick!.fade(over); more = true; }
     if (lampLine.draw(camera, now, reducedMotion())) more = true;
     frames++;
-    if (frames === 1 && !world.visible) setTimeout(warmHome, 0);
-    if (frames === 1) setTimeout(furnish, 0);
+    if (!inFull) {
+      inFull = true;
+      if (!world.visible) setTimeout(warmHome, 0);
+      setTimeout(furnish, 0);
+    }
+    if (simple && !over) { simple = false; light.quick!.dispose(); }
     emit('frame', { count: frames });
     if (anchorsDirty) { anchorsDirty = false; emit('anchors', computeAnchors()); }
     // A sky that came while the camera flew to a room on Home: taken now it has landed.
@@ -1260,7 +1327,7 @@ export async function createHouse(
     street.clearView(s > 0.5);
     if (building) building.root.visible = !light.aside;
     const whole = !!building && (light.aside ? s >= 0.999 : building.hidesHome);
-    world.visible = !whole;
+    showWorld(!whole);
     ground.visible = !whole && light.aside;
     if (building) renderer.shadowMap.needsUpdate = true;
     updateGrid();
@@ -1334,12 +1401,13 @@ export async function createHouse(
   function schedulePrewarm(ms = 250) {
     if (disposed) return;
     stillReady = false;
+    if (hold) { late = true; return; } // the first picture is being built: this goes with it
     if (prewarmTimer) clearTimeout(prewarmTimer);
     prewarmTimer = window.setTimeout(() => {
       prewarmTimer = 0;
       if (disposed || tourRun || walkState || view !== 'building' || !building || world.visible) return;
       light.surfaces.slice(0);
-      world.visible = true;
+      showWorld(true);
       // Not three's compileAsync: it throws from its timer when a material it waits on is thrown away meanwhile
       // (a new building or photo). A newer prewarm makes this one stop waiting (compile-wait.ts).
       const gen = ++prewarmGen;
@@ -1369,7 +1437,7 @@ export async function createHouse(
       const culled: THREE.Object3D[] = [];
       try {
         light.surfaces.slice(0);
-        world.visible = true;
+        showWorld(true);
         if (last) {
           scene.traverse((o) => { if (o.frustumCulled) { culled.push(o); o.frustumCulled = false; } });
           uploadTextures();
@@ -1400,7 +1468,7 @@ export async function createHouse(
     const gen = prewarmGen;
     still.ahead((draw) => {
       light.surfaces.slice(0);
-      world.visible = true;
+      showWorld(true);
       openForStill = true;
       try { draw(); } finally { openForStill = false; applyFade(fade); }
     }, () => !disposed && gen === prewarmGen && view === 'building' && !world.visible && !cameraTween && !tourRun)
@@ -3351,7 +3419,7 @@ export async function createHouse(
     const culled: THREE.Object3D[] = [];
     // From the building the home is not drawn yet (fade 1): it is drawn for the compile too.
     const worldWas = world.visible;
-    world.visible = true;
+    showWorld(true);
     scene.traverse((o) => { if (o.frustumCulled) { culled.push(o); o.frustumCulled = false; } });
     const scissor = renderer.getScissorTest();
     const box = renderer.getScissor(new THREE.Vector4());
@@ -3383,7 +3451,7 @@ export async function createHouse(
     }
     for (const [g, was] of glowsWere) g.visible = was;
     ground.visible = groundWas;
-    world.visible = worldWas;
+    showWorld(worldWas);
     for (const p of walls) { setGlow(p, false); setWallSpan(p, null); }
     for (const p of parts) setGlow(p, false);
     if (tourRun) tourRun.lampsShown = lampsWere;
@@ -3605,7 +3673,7 @@ export async function createHouse(
       building?.setGround(photo, model.layout.site?.northDeg ?? 0);
       street.setPhotos(photo ? [photo].flat() : []);
       light.dress(photo, model.layout.site?.northDeg ?? 0);
-      if (hold === 'building') late = firstShaders();
+      if (hold === 'building') late = true;
       fitFar();
       if (frames > 0) schedulePrewarm();
       if (building && view === 'building') controls.maxDistance = Math.max(controls.maxDistance, Math.min(450, building.reach * 0.75));

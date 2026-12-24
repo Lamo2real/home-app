@@ -141,6 +141,8 @@ export class SkyView {
   readonly flatSun = new THREE.Color();
   /** Just over the horizon: the haze's colour. */
   readonly horizon = new THREE.Color();
+  /** The simple first picture is drawn (quick.ts): it needs no map of light, and is not the one the photographs wait for. */
+  resting = false;
   /** Counts the light maps made: a new one means a new picture is due. */
   made = 0;
   private table: Table | null = null;
@@ -192,10 +194,10 @@ export class SkyView {
     this.dome.renderOrder = -1000;
     this.dome.raycast = () => {};
     // The sky is the first thing drawn in every picture: the map is made here, once, however often the sky was set before.
-    this.dome.onBeforeRender = () => { if (this.due) this.make(); };
+    this.dome.onBeforeRender = () => { if (this.due && !this.resting) this.make(); };
     // (What is drawn into a corner to get things ready is not on the screen yet.)
     this.dome.onAfterRender = () => {
-      if (this.seen || this.renderer.getScissorTest()) return;
+      if (this.seen || this.resting || this.renderer.getScissorTest()) return;
       this.seen = true;
       setTimeout(() => { if (!this.gone && this.showing) this.ask(this.showing); });
     };

@@ -68,8 +68,9 @@ function compileCut(renderer: Compiler, scene: THREE.Object3D, camera: THREE.Cam
  * Builds `scene`'s shaders for `camera` now, then resolves true once the GPU has finished them all (or there was
  * nothing to wait for), false when `current()` turned false first (a newer build) or it took too long. Never rejects.
  * `lit`: the scene whose lights it stands in, when `scene` is only a part of it (your figure, docs/WALK.md).
+ * `patience`: longer than usual, where a simple picture stands meanwhile (light/quick.ts).
  */
-export function compileAndWait(renderer: Compiler, scene: THREE.Object3D, camera: THREE.Camera, current: () => boolean, lit?: THREE.Scene): Promise<boolean> {
+export function compileAndWait(renderer: Compiler, scene: THREE.Object3D, camera: THREE.Camera, current: () => boolean, lit?: THREE.Scene, patience = GIVE_UP_MS): Promise<boolean> {
   let left: Set<THREE.Material>;
   try {
     left = compileCut(renderer, scene, camera, lit);
@@ -92,7 +93,7 @@ export function compileAndWait(renderer: Compiler, scene: THREE.Object3D, camera
         left.clear();
       }
       if (!left.size) { resolve(true); return; }
-      if (Date.now() - t0 > GIVE_UP_MS) { resolve(false); return; }
+      if (Date.now() - t0 > patience) { resolve(false); return; }
       setTimeout(poll, POLL_MS);
     };
     poll();

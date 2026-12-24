@@ -15,6 +15,7 @@
 import * as THREE from 'three';
 import type { HouseKind, HouseMaterial, HouseWindow } from '../../lib/house-spec';
 import { drawsPlain } from '../light/no-card';
+import { quickLight } from '../light/quick';
 import { AJAR, OPEN, TEAR, TEARS } from './mesh';
 import { FRONTS } from './front';
 import { registerMaterial } from '../light/materials';
@@ -634,6 +635,15 @@ const counts = (src: string, u: HouseUniforms) => src.replace(/HS_MAT_COUNT/g, S
 
 /** Said on every material here: it is outdoors, and it lights itself from the scene (engine/light reads this). */
 const OUTSIDE = { LT_OUTSIDE: '' };
+/**
+ * See-through, or solid again. three.js builds a second shader for a solid material that is blended as usual, and these are the largest
+ * there are: the first fly-in would wait for them. Not blended at all, it is one shader for both.
+ */
+export function seeThrough(m: THREE.Material, on: boolean) {
+  m.transparent = on;
+  m.blending = on ? THREE.NormalBlending : THREE.NoBlending;
+}
+function oneShader<T extends THREE.Material>(m: T): T { seeThrough(m, m.transparent); return m; }
 /** Opaque unless the last moment of the fly-in fades it (HouseModel.setOpacity): one shader either way. */
 const FADED = '#include <opaque_fragment>\ngl_FragColor.a = hsFade;';
 
@@ -674,7 +684,10 @@ float hwOn = hwPane * step(0.02, hsLit) * step(vHwInfo.z / 255.0, 0.42 * hsLit);
 diffuseColor.rgb = mix(hwB[hwK].rgb, vec3(0.055, 0.065, 0.075), hwPane);`,
   glow: 'totalEmissiveRadiance += hwOn * vec3(0.62, 0.4, 0.2);',
 };
-function plainly(m: THREE.MeshStandardMaterial, u: HouseUniforms, look: PlainLook): THREE.MeshStandardMaterial {
+/** The same panes for the simple first picture (light/quick.ts): a lit room as bright as the eye sees it then. */
+const QUICK_PANES: PlainLook = { ...PLAIN_PANES, head: `${PLAIN_PANES.head} uniform float hsGain;`, glow: 'totalEmissiveRadiance += hwOn * vec3(0.62, 0.4, 0.2) * hsGain;' };
+/** `light`: puts another light in than three's own two (light/quick.ts). */
+function plainly(m: THREE.MeshStandardMaterial, u: HouseUniforms, look: PlainLook, light?: typeof quickLight): THREE.MeshStandardMaterial {
   const p = new THREE.MeshLambertMaterial();
   p.name = m.name;
   p.shadowSide = m.shadowSide;
@@ -688,10 +701,12 @@ function plainly(m: THREE.MeshStandardMaterial, u: HouseUniforms, look: PlainLoo
       .replace('#include <color_fragment>', `#include <color_fragment>\n${look.colour}`)
       .replace('#include <normal_fragment_maps>', look.normal ?? '')
       .replace('#include <emissivemap_fragment>', look.glow ?? '')
-      .replace('#include <lights_fragment_begin>', outside())
       .replace('#include <opaque_fragment>', FADED);
+    if (light) light(s);
+    else s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_begin>', outside());
   };
-  p.customProgramCacheKey = () => `plain-${m.customProgramCacheKey()}`;
+  if (light) p.defines = { ...p.defines, ...OUTSIDE };
+  p.customProgramCacheKey = () => `${light ? 'quick' : 'plain'}-${m.customProgramCacheKey()}`;
   return p as unknown as THREE.MeshStandardMaterial;
 }
 /** Ground of one colour, or a picture of it. */
@@ -758,7 +773,9 @@ if (hsLow > 0.5) {
       .replace('#include <opaque_fragment>', FADED);
   };
   m.customProgramCacheKey = () => counts('house-walls HS_MAT_COUNT HS_LAYERS', u);
-  return drawsPlain() ? plainly(m, u, PLAIN_WALLS) : m;
+  if (drawsPlain()) return plainly(m, u, PLAIN_WALLS);
+  m.userData.quick = () => plainly(m, u, PLAIN_WALLS, quickLight);
+  return oneShader(m);
 }
 
 /** What fills the openings. */
@@ -791,7 +808,9 @@ reflectedLight.directDiffuse += BRDF_Lambert(material.diffuseColor) * (hsStreet(
       .replace('#include <opaque_fragment>', FADED);
   };
   m.customProgramCacheKey = () => counts('house-panes HS_WIN_COUNT', u);
-  return drawsPlain() ? plainly(m, u, PLAIN_PANES) : m;
+  if (drawsPlain()) return plainly(m, u, PLAIN_PANES);
+  m.userData.quick = () => plainly(m, u, QUICK_PANES, quickLight);
+  return oneShader(m);
 }
 
 /**
@@ -941,5 +960,5 @@ export function groundMaterial(u: HouseUniforms, o: THREE.MeshStandardMaterialPa
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.indirectDiffuse = hsMild(reflectedLight.indirectDiffuse, material.diffuseColor);\nreflectedLight.directDiffuse += BRDF_Lambert(material.diffuseColor) * hsStreet(vHsP, vHsN);' + (kind === 'section' ? SOFT : ''));
   };
   m.customProgramCacheKey = () => m.name;
-  return drawsPlain() ? plainGround(o) : m;
+  return drawsPlain() ? plainGround(o) : oneShader(m);
 }

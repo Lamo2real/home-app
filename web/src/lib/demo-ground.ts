@@ -127,14 +127,16 @@ export function demoGround(building: Building, northDeg: number, PX = FULL_PX, o
       const a = (i / lobes) * Math.PI * 2 + rand(k, 9) * 6.3;
       return [x + Math.cos(a) * r * 0.48, y + Math.sin(a) * r * 0.48, r * (0.5 + rand(k, 10 + i) * 0.16)];
     };
-    // The shadow: the crown's shape moved north and softened.
-    ctx.save();
-    if ('filter' in ctx) ctx.filter = `blur(${Math.max(1, r * 0.35 * s)}px)`;
-    ctx.globalAlpha = 0.3;
-    ctx.fillStyle = '#1a2016';
-    blob(x + r * 0.15, y + r * 0.85, r * 0.95);
-    for (let i = 0; i < lobes; i++) { const [lx, ly, lr] = lobe(i); blob(lx + r * 0.15, ly + r * 0.85, lr); }
-    ctx.restore();
+    // The shadow: the crown's shape moved north and softened. (One soft spot each: a blur over every tree kept the graphics card
+    // busy for a second, right when the home's first picture was due.)
+    const sx = x + r * 0.15, sy = y + r * 0.85, dark = ctx.createRadialGradient?.(sx, sy, r * 0.55, sx, sy, r * 1.45);
+    if (dark) {
+      dark.addColorStop(0, 'rgba(26,32,22,0.3)');
+      dark.addColorStop(0.5, 'rgba(26,32,22,0.15)');
+      dark.addColorStop(1, 'rgba(26,32,22,0)');
+      ctx.fillStyle = dark;
+      blob(sx, sy, r * 1.45);
+    }
     // The crown: dark underneath, then each lobe lit on its south side.
     ctx.fillStyle = '#3b4c33';
     blob(x, y, r * 0.9);
@@ -164,5 +166,7 @@ export function demoGround(building: Building, northDeg: number, PX = FULL_PX, o
     ctx.fillStyle = haze;
     ctx.fillRect(0, 0, side, side);
   }
-  return { image: canvas, west: ext.west, east: ext.east, south: ext.south, north: ext.north, roof: false };
+  // (Its small copy is painted by itself, straight into memory; a picture that is there already is its own.)
+  const little = onProcessor ? canvas : demoGround(building, northDeg, 512, true)?.image;
+  return { image: canvas, ...(little && { little }), west: ext.west, east: ext.east, south: ext.south, north: ext.north, roof: false };
 }

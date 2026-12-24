@@ -29,6 +29,7 @@ import { joinEngine, lt, MAX_PATCHES, MAX_ROOMS, MAX_WINDOWS, put, sky as state,
 import { SkyView } from './sky';
 import { StillView, type Place } from './still';
 import { Surfaces } from './surfaces';
+import { QuickLook } from './quick';
 import { Warmer } from './warm';
 
 export type LightHost = {
@@ -151,6 +152,8 @@ export class HomeLight {
   readonly pace: Pace;
   /** Gets new shaders ready without a freeze. */
   readonly warmer: Warmer;
+  /** The simple first picture (quick.ts), until the full look's shaders are built. */
+  readonly quick: QuickLook | null;
   /** The old look is on (the tour's): nothing of this shows. */
   aside = false;
   private level: PaceLevel;
@@ -194,6 +197,7 @@ export class HomeLight {
     this.warmer = new Warmer(renderer);
     this.sky = new SkyView(renderer, scene, !h.high, () => { this.lightSky(); h.requestRender(); });
     scene.add(this.sky.dome);
+    this.quick = this.warms ? new QuickLook(renderer, scene, this.sky) : null;
     this.surfaces = new Surfaces(scene, () => { this.lightSky(); h.requestRender(); });
     this.caster = new HomeCaster(h.world, () => h.sun.intensity > 0, h.high && !smallScreen() ? SHADOW_CELL.big : SHADOW_CELL.small);
     this.contact = gl && !this.software ? new FloorContact(renderer) : null;
@@ -677,6 +681,7 @@ export class HomeLight {
 
   dispose() {
     this.leave();
+    this.quick?.dispose();
     this.still?.dispose();
     this.old(true);
     this.caster.clear();
