@@ -148,7 +148,7 @@ vec3 hsStreet(vec3 p, vec3 n) {
   all /= ${LAMPS}.0;
   float up = max(p.y - hsGround, 0.0), high = up / 9.0;
   // The lit pavement under each lamp sends warm light back up the lowest two floors, less and less with every metre; over them a wall has only the night.
-  return hsLampTint * (e + (all * 0.0003 / (1.0 + high * high) + foot * 0.3 * exp(-up / 4.2)) * (0.75 - 0.6 * n.y)) + all * vec3(0.0008, 0.001, 0.0014) * (0.75 + 0.5 * n.y);
+  return hsLampTint * (e + (all * 0.0003 / (1.0 + high * high) + foot * 0.55 * exp(-up / 4.6)) * (0.75 - 0.6 * n.y)) + all * vec3(0.0008, 0.001, 0.0014) * (0.75 + 0.5 * n.y);
 }
 // What the sky over a town leaves on a roof (n: its face): most of it on what faces up, so a roof keeps its own colour, its seams and its
 // shape in the dark. The moon itself is a real light with shadows; where there is none (Live does not know its place) one side is a little paler (StreetSky.side).
