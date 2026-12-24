@@ -48,6 +48,19 @@ describe('camera fit', () => {
     for (const [w, h] of [[375, 601], [320, 502], [786, 402]] as const) { const at = place(w, h); expect(at.dist, `${w}x${h}`).toBeLessThan(at.old * 0.97); }
   });
 
+  it('on the smallest phone with its keys on three rows the home fills what is left, not a dot far away', () => {
+    const w = 320, h = 502, bar = 184, ins = fitInsets(w, h, bar), mid = new THREE.Vector3(), st = homeStance({ x: 12, z: 8 }, w, h, bar), { polar, azimuth } = st;
+    expect(h / 2, 'the middle of the canvas is under the bars').toBeLessThan(ins.t);
+    const pts = boxCorners(new THREE.Box3(new THREE.Vector3(-6, 0, -4), new THREE.Vector3(6, 2.6, 4))), camera = new THREE.PerspectiveCamera(BASE_FOV, w / h);
+    // From the first guess the engine starts with (engine/index.ts homeView).
+    const base = viewFor(w / h, mid, Math.hypot(12, 8) * 0.86, polar, azimuth).pos.distanceTo(mid) * st.near;
+    const at = fitHome(camera, w, h, mid, polar, azimuth, base, pts, bar);
+    camera.position.setFromSphericalCoords(at.dist, polar, azimuth).add(at.center); camera.lookAt(at.center); camera.updateMatrixWorld();
+    const ys = pts.map((p) => (-p.clone().project(camera).y * 0.5 + 0.5) * h), top = Math.min(...ys), low = Math.max(...ys);
+    expect(top).toBeGreaterThan(ins.t - 1); expect(low).toBeLessThan(h - ins.b + 1);
+    expect(low - top).toBeGreaterThan((h - ins.t - ins.b) * 0.9);
+  });
+
   it('moves back until every point is inside the free area, and never closer than the guess', () => {
     const camera = new THREE.PerspectiveCamera(BASE_FOV, 390 / 844);
     const center = new THREE.Vector3();
