@@ -567,8 +567,9 @@ test('tap a wall from inside: type the length you measured corner to corner, and
   if (!phone) await withLock(page);
   await page.evaluate(() => window.__lumen!.house!.walk('living'));
   await settled(page);
-  // Stand in the living room, facing the solid stretch of the west wall (no window there), the dot beside the arc lamp.
-  await page.evaluate(() => window.__lumen!.house!.placeForTests([-2.6, -2.5], Math.PI / 2, 0));
+  // Stand in the living room, facing the solid stretch of the west wall (no window there), the dot between the TV and the
+  // arc lamp. On a wide screen the camera looks further past you (lib/third-person.ts `aside`), so you stand that much along.
+  await page.evaluate((z) => window.__lumen!.house!.placeForTests([-2.6, z], Math.PI / 2, 0), phone ? -2.5 : -2.28);
   await settled(page);
   const sheet = page.getByTestId('wall-sheet');
   if (phone) {

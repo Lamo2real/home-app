@@ -150,7 +150,7 @@ By day an upright wall outside gets more of the sky on the sun's side and less l
 `shaders.ts`), so walls in the shade are not one flat colour. Metal keeps about a third of the sky's blue.
 
 **No room is black.** Every space is seen with a least light (`LEAST` in `home-light.ts`): at night a dim, slightly cool
-one, as moonlight leaves a room with its lamps off (seen from above less of it, and cooler, `LEAST_ABOVE`: a dark room is as much in the night as the street, and an open door throws a warm pool in); by day the light that finds its way into a hall or a bathroom with no
+one, as moonlight leaves a room with its lamps off (seen from above less of it, `LEAST_ABOVE`, and grey rather than blue, the moon in it too, `MOON_ABOVE`: a dark room is as much in the night as the street, and an open door throws a warm pool in); by day the light that finds its way into a hall or a bathroom with no
 window. A room with light of its own hardly gets any of it, and it has no side it comes from. By day the eye also takes most
 of the sky's blue out of a room, so white walls and ceilings are white; a sunset stays warm. Between two doorways that lead to
 different rooms neither counts, so the light has no edge there (`plan-map.ts`).
@@ -217,7 +217,8 @@ block when there is no street.
 **The moon of the fixed Night is a real light**: weak, cool, with shadows, on the house, the street and, a good deal weaker (`MOON_IN`), in the open home.
 It gives roofs, walls and roads their shape. Live does not know where the moon is, so there the sides are only told apart a little (`hsNoMoon`, `stNoMoon`).
 Its colour is held back on the house (`hsGrey`), and the light over a yard is low, so that a lit room is always
-brighter than what is seen through its windows (`hsGrey`, `hsDim`, `hsYard` in `house/material.ts`). From blue hour on the
+brighter than what is seen through its windows (`hsGrey`, `hsDim`, `hsYard` in `house/material.ts`). Beside the open home the walls
+outside get about half of that light, the roofs more, so the lit rooms are the brightest thing in the picture. From blue hour on the
 lit sky over a town also reaches the roofs, most what faces up, the sides of dormers and the chimneys (`hsMoonlit`), and sheet metal mirrors it, so their own
 colour and seams can be read; the houses around get a little less (`stMoonlit` in `street/light.ts`). Pale walls in the sun
 are held back a little, so their plaster shows and does not turn white.
