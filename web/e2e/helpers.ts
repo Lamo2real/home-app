@@ -175,6 +175,24 @@ export async function settled(page: Page, quietMs = 600, timeout = 20_000) {
   }, { timeout, intervals: [100] }).toBeGreaterThanOrEqual(quietMs);
 }
 
+/**
+ * How many pictures are drawn in `ms` while nothing happens: none, but for Live's sun, a step every 30 s of one frame each
+ * (docs/LIVE-SUN.md). When a step falls in that time, look again: the next is 30 s away.
+ */
+export async function drawnAtRest(page: Page, ms = 500): Promise<number> {
+  const look = async () => {
+    const at = () => page.evaluate(() => ({ frames: window.__lumen!.frames(), sun: window.__lumenStore!.get().now }));
+    const from = await at();
+    await page.waitForTimeout(ms);
+    const to = await at();
+    return { drawn: to.frames - from.frames, stepped: to.sun !== from.sun };
+  };
+  const first = await look();
+  if (!first.stepped) return first.drawn;
+  await settled(page);
+  return (await look()).drawn;
+}
+
 /** Waits until an element stops moving: a sheet sliding up, or the plan panning above it. */
 export async function stopsMoving(target: Locator) {
   let last = '';
