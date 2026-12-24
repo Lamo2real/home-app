@@ -1,5 +1,5 @@
 /**
- * One house, ready to draw (docs/BUILDING.md "How it is built"): its four pieces as meshes, seven draw calls in all,
+ * One house, ready to draw (docs/BUILDING.md "How it is built"): its four pieces as meshes, seven draw calls in all, and the home's own front,
  * with two materials that share one set of numbers. `setCut` opens it for the fly-in, `setNight` turns the lamps on
  * indoors and in the street.
  */
@@ -8,6 +8,7 @@ import type { HousePlace, HousePoint, HouseSpec } from '../../lib/house-spec';
 import { buildHouse, materialList, PIECES, windowList, type HouseMesh, type Piece } from './build';
 import { drawsPlain } from '../light/no-card';
 import { groundMaterial, houseUniforms, LAMPS, paneMaterial, shadowMaterial, wallMaterial, type HouseUniforms } from './material';
+import { FRONTS, frontTops, homeFront, type HomeFront } from './front';
 import { HousePictures } from './pictures';
 import { sectionGeometry } from './section';
 
@@ -41,8 +42,13 @@ export class HouseModel {
   /** The open house seen from above (section.ts). */
   readonly section: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial> | null;
 
+  /** The home's own front, standing round its rooms once the house is open (front.ts); its walls, where they face, and what its shaders read. */
+  private readonly front: THREE.Mesh[] = [];
+  private readonly ways: HomeFront['ways'] = [];
+  private readonly frontOwn = { hsCut: { value: 1e6 }, hsLid: { value: 0 }, hsFade: { value: 1 }, hsFront: { value: 1 }, hsTops: { value: new Float32Array(FRONTS * 2).fill(1) } };
+
   /** `was`: the house this one takes the place of, not yet disposed of: its pictures are used again when they fit. */
-  constructor(spec: HouseSpec, place: HousePlace, o: { anisotropy?: number; small?: boolean; mine?: (x: number, z: number) => boolean; was?: HouseModel; rooms?: HousePoint[][] } = {}) {
+  constructor(spec: HouseSpec, place: HousePlace, o: { anisotropy?: number; small?: boolean; mine?: (x: number, z: number) => boolean; was?: HouseModel; rooms?: HousePoint[][]; wall?: number } = {}) {
     this.root.name = 'house';
     const built = buildHouse(spec, place, o.mine), materials = materialList(spec);
     this.heights = built.heights;
@@ -92,6 +98,25 @@ export class HouseModel {
       this.section.visible = false;
       this.root.add(this.section);
     }
+    // Without a graphics card the home keeps its plain walls: nothing more is built or drawn.
+    const front = o.rooms && o.wall && !drawsPlain() ? homeFront(built.solid.home, built.panes.home, built.walls, o.rooms) : null;
+    if (!front) return;
+    this.ways = front.ways;
+    const mine = { ...this.uniforms, ...this.frontOwn }, high = o.wall!;
+    for (const [list, material] of [[front.solid, wallMaterial(mine)], [front.panes, paneMaterial(mine)]] as const) {
+      const mesh = new THREE.Mesh(list.geometry(), material);
+      mesh.name = 'home-front';
+      mesh.receiveShadow = true; // its shadow is the home's own walls'
+      mesh.visible = mesh.frustumCulled = false;
+      mesh.raycast = () => {};
+      mesh.onBeforeRender = (renderer, _scene, camera) => {
+        this.pictures.upload(renderer as THREE.WebGLRenderer);
+        const m = camera.matrixWorld.elements, l = Math.hypot(m[8]!, m[10]!);
+        if (l > 1e-3) frontTops(this.ways, m[8]! / l, m[10]! / l, high, this.frontOwn.hsTops.value);
+      };
+      this.front.push(mesh);
+      this.root.add(mesh);
+    }
   }
 
   /** Fetches the materials' pictures; `changed` is called whenever the house should be drawn again. */
@@ -112,6 +137,7 @@ export class HouseModel {
     this.upperOwn.hsFade.value = k;
     this.upperOwn.hsShadowFade.value = Math.min(1, Math.max(0, (k - 0.3) / 0.3));
     if (this.section) this.section.visible = open;
+    for (const m of this.front) m.visible = open;
     for (const m of this.upper) {
       m.visible = k > 0.004;
       m.position.y = lift;
@@ -134,6 +160,8 @@ export class HouseModel {
   setOpacity(k: number) {
     this.uniforms.hsFade.value = k;
     for (const { mesh, piece } of this.meshes) if (piece === 'below') (mesh.material as THREE.Material).transparent = k < 1;
+    this.frontOwn.hsFade.value = k;
+    for (const m of this.front) (m.material as THREE.Material).transparent = k < 1;
     if (this.section) { this.section.material.transparent = k < 1; this.section.material.opacity = k; }
   }
 
@@ -166,6 +194,7 @@ export class HouseModel {
       mesh.geometry.dispose();
       seen.add(mesh.material as THREE.Material).add(mesh.customDepthMaterial!);
     }
+    for (const m of this.front) { m.geometry.dispose(); seen.add(m.material as THREE.Material); }
     this.section?.geometry.dispose();
     this.section?.material.dispose();
     this.veilMaterial.dispose();
