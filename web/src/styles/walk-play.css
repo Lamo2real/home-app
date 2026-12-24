@@ -120,7 +120,8 @@
   .stage[data-walk='true'] .scene-row { padding: 5px; gap: 4px; }
   .stage[data-walk='true'] .scene-chip { display: flex; align-items: center; gap: 8px; width: auto; min-height: var(--tap); padding: 4px 12px 4px 4px; }
   .stage[data-walk='true'] .scene-chip .photo { flex: none; width: 56px; height: 40px; }
-  .stage[data-walk='true'] :is(.scene-chip .photo-dark, .scene-tick) { display: none; }
+  .stage[data-walk='true'] .scene-tick { display: none; }
+  .stage[data-walk='true'] .scene-chip .photo-dark { bottom: 50%; translate: -50% 50%; gap: 0; padding: 4px; font-size: 0; }
   .stage[data-walk='true'] .scenebar-wrap { gap: 6px; }
   .stage[data-walk='true'] .scenebar-wrap > .scene-for { margin-bottom: 0; }
 }
