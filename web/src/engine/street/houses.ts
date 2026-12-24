@@ -193,6 +193,12 @@ const WALL_COLOR = () => /* glsl */ `
       // The best floor has the tallest windows, the one under the roof low ones; some fronts have a wide middle or slim ends.
       if (floors > 3.5 && row < 1.5) y1 = min(y1 + 0.24, floorH - 0.5); else if (floors > 3.5 && row > floors - 1.5) y1 -= 0.36;
       float mid = abs(col - (count - 1.0) * 0.5); if (plan > 0.6 && count > 3.5 && mid < 1.1) hw = min(hw * 1.38, B * 0.43); else if (plan < 0.35 && count > 3.5 && mid > count * 0.5 - 0.8) hw *= 0.76;
+      ${drawsPlain() ? '' : `// Town windows are wide for their bay, most in some houses; and the wall is darker where little of the sky gets: under each sill, over each ledge's foot, beside each opening.
+      hw = min(hw * mix(1.12, 1.34, stH2(vec2(seed * 29.0, 7.0))), B * 0.4);
+      { float dx = max(abs(x) - hw - 0.15, 0.0), under = y0 - 0.07 - y; stSkyK *= 1.0 - 0.34 * exp(-dx * 5.0) * step(0.0, under) * exp(-under * 2.6); wall *= 1.0 - 0.2 * exp(-dx * 6.0) * step(0.0, under) * exp(-under * 3.4) - 0.13 * exp(-dx * 4.5) * step(y0, y) * step(y, y1 + 0.17);
+        if (row > 1.5 || !street) wall *= 1.0 - 0.14 * smoothstep(0.75, 0.0, tall - y); }
+      // One front in three has panels of stone under its windows.
+      if (plan > 0.35 && plan < 0.7) wall = mix(wall, trim * 0.92, 0.7 * stSpan(x, -hw, hw, pw.x) * stSpan(y, 0.2, y0 - 0.16, pw.y) * (1.0 - 0.5 * away));`}
       if (face > 0.72 && street) { float p = B * 0.5 - abs(x); wall = mix(wall, trim * (0.96 - 0.3 * close * stSpan(p, 0.15, 0.19, pw.x)), (1.0 - smoothstep(0.17 - pw.x, 0.19 + pw.x, p)) * step(v, eaves - 1.05) * (1.0 - 0.5 * away)); }
       if (street && face > 0.22 && row < min(2.5, floors - 1.0)) {
         // Over the window: a little gable on the best floor, a straight hood over the next, and the shade they throw.
