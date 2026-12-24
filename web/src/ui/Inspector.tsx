@@ -139,17 +139,22 @@ export function Inspector({ lightId, onClose }: { lightId: string; onClose: () =
 
       {fixture && (
         <div className="insp-place">
-          <span className="insp-height num">{placeWord(Math.round(fixture.position[1] * 100))}</span>
+          <span className="insp-where">
+            <span className="insp-height num">{placeWord(Math.round(fixture.position[1] * 100))}</span>
+            {!editMode && <span className="insp-truth">{lampTruth(demo, light.reachable)}</span>}
+          </span>
           <button className="btn" onClick={() => { store.setPlanSelection({ type: 'fixture', id: fixture.id }); store.select(null); navigate('/plan'); }}>
             <MapPin size={18} aria-hidden="true" /> Change where it is
           </button>
         </div>
       )}
 
-      <div className="insp-foot" data-quiet={!editMode || undefined}>
-        <span className="insp-truth">{lampTruth(demo, light.reachable)}</span>
-        {editMode && <span className="insp-hint"><Move size={16} aria-hidden="true" /> Drag the dot to move</span>}
-      </div>
+      {(editMode || !fixture) && (
+        <div className="insp-foot" data-quiet={!editMode || undefined}>
+          <span className="insp-truth">{lampTruth(demo, light.reachable)}</span>
+          {editMode && <span className="insp-hint"><Move size={16} aria-hidden="true" /> Drag the dot to move</span>}
+        </div>
+      )}
     </section>
   );
 }

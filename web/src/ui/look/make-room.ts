@@ -11,14 +11,14 @@ const MS = 380;
 /** The app's glide curve, close enough in plain numbers (cubic-bezier(0.32, 0.72, 0, 1)). */
 const ease = (t: number) => 1 - Math.pow(1 - t, 3.4);
 
-/** `lamp`: the lamp whose panel is open ('' when it isn't on the plan); `room`: the room whose plate is open. */
+/** `lamp`: the lamp whose panel is open ('' when it isn't on the plan), `lampRoom` the room it is in; `room`: the room whose plate is open. */
 export function useHomeMakesRoom(
   house: RefObject<House | null>, host: RefObject<HTMLElement | null>, anchors: RefObject<Record<string, Anchor>>,
-  want: { on: boolean; lamp: string | null; room: string | null; view: string },
+  want: { on: boolean; lamp: string | null; lampRoom: string | null; room: string | null; view: string },
 ): void {
   const at = useRef<Move>(STAY);
   const raf = useRef(0);
-  const { on, lamp, room, view } = want;
+  const { on, lamp, lampRoom, room, view } = want;
   // Before the next picture is drawn: with Reduce motion the home is never seen in its old place first.
   useLayoutEffect(() => {
     const h = house.current, box = host.current;
@@ -41,8 +41,10 @@ export function useHomeMakesRoom(
         const shape = h.ui.roomBox(room);
         return shape ? makeRoom(shape, free, w, hh, 0.5) : STAY;
       }
-      const home = h.ui.homeBox(), m = home ? makeRoom(home, free, w, hh, phone ? 0.8 : undefined) : STAY;
-      // Over a phone's sheet not every home fits: then the lamp that was pressed is what stays in sight.
+      // Over a phone's sheet there is no place for a whole home: the room of the lamp fills it, so what the panel does can be seen.
+      const own = phone && lamp && lampRoom ? h.ui.roomBox(lampRoom) : null, home = own ?? h.ui.homeBox();
+      const m = home ? makeRoom(home, free, w, hh, phone ? 0.8 : undefined, own ? 1.7 : 1) : STAY;
+      // And the lamp that was pressed always stays in sight.
       const a = phone && lamp ? anchors.current?.[lamp] : null;
       return a ? keepInSight(m, unmoved(a, h.ui.moved ?? STAY, w, hh), free, w, hh, 44) : m;
     };
@@ -69,5 +71,5 @@ export function useHomeMakesRoom(
     ro?.observe(box);
     if (panel) ro?.observe(panel);
     return () => { ro?.disconnect(); cancelAnimationFrame(raf.current); };
-  }, [house, host, anchors, on, lamp, room, view]);
+  }, [house, host, anchors, on, lamp, lampRoom, room, view]);
 }

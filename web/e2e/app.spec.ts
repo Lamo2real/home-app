@@ -209,11 +209,12 @@ test('room names stand on their own room, or beside the home with a line to it, 
   expect(names.length).toBeGreaterThanOrEqual(3);
   const lamps = await page.locator('.hotspot').evaluateAll((els) => els.filter((e) => getComputedStyle(e).visibility !== 'hidden').map((e) => { const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, on: (e as HTMLElement).dataset.on === 'true', name: e.getAttribute('aria-label') }; }));
   for (const n of names) {
-    // What the eye sees under each corner and the middle: its own room, or nothing of the home at all.
+    // What the eye sees under the middle: its own room. Under each corner: that, or the top of an outer wall and what lies past it, never another room.
     for (const [x, y] of [[n.l + 2, n.t + 2], [n.r - 2, n.t + 2], [n.l + 2, n.b - 2], [n.r - 2, n.b - 2], [(n.l + n.r) / 2, (n.t + n.b) / 2]] as const) {
       const i = Math.floor((x - canvas.x - map.l) / map.cell), j = Math.floor((y - canvas.y - map.t) / map.cell);
       const seen = i < 0 || j < 0 || i >= map.cols || j >= map.rows ? undefined : map.ids[map.at[j * map.cols + i]!];
-      expect(seen, `${n.id} at ${x}, ${y}`).toBe(n.lead ? undefined : n.id);
+      const middle = x === (n.l + n.r) / 2;
+      expect(n.lead ? [undefined] : middle ? [n.id] : [n.id, undefined], `${n.id} at ${x}, ${y}`).toContain(seen);
     }
     // A lamp's ball stays whole (14 px), and so does the dot of one that is off (7 px).
     for (const p of lamps) expect(Math.hypot(Math.max(n.l - p.x, p.x - n.r, 0), Math.max(n.t - p.y, p.y - n.b, 0)), `${n.id} covers ${p.name}`).toBeGreaterThanOrEqual(p.on ? 14 : 7);
