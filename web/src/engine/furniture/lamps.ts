@@ -90,12 +90,19 @@ function shadeGlow(): THREE.DataTexture {
   // Each thread is a little thicker or thinner than the next, and thicker here and there along its way.
   const threads = (n: number) => Array.from({ length: n }, () => [rnd(), rnd() * Math.PI * 2, 1 + Math.floor(rnd() * 3)] as const);
   const up = threads(W / 2), across = threads(H / 2);
+  // Linen is spun by hand: here and there a thick thread runs on for a few centimetres, and lets less light through.
+  const slubs = Array.from({ length: 46 }, (_, n) => ({ up: n % 3 === 0, at: Math.floor(rnd() * 256), from: rnd(), long: 0.15 + 0.35 * rnd(), deep: 0.08 + 0.12 * rnd() }));
   for (let j = 0; j < H; j++) {
     const v = (j + 0.5) / H, near = Math.exp(-(((v - 0.42) / 0.33) ** 2)), hem = v < 0.022 || v > 0.978 ? 0.22 : 1;
     for (let i = 0; i < W; i++) {
       const [a, p, f] = up[i >> 1]!, [b, q, g] = across[j >> 1]!;
       const warp = a * 0.6 + 0.4 * Math.sin((j / H) * Math.PI * 2 * f + p), weft = b * 0.7 + 0.3 * Math.sin((i / W) * Math.PI * 2 * g + q);
-      const weave = 0.93 - 0.075 * warp - 0.1 * weft + ((i + j) & 1 ? 0.03 : -0.03), k = (j * W + i) * 4;
+      let slub = 0;
+      for (const s of slubs) {
+        const off = s.up ? i - (s.at % W) : j - s.at, run = ((s.up ? j / H : i / W) - s.from + 1) % 1;
+        if (off >= 0 && off < 3 && run < s.long) slub = Math.max(slub, s.deep * Math.sin((run / s.long) * Math.PI));
+      }
+      const weave = 0.98 - 0.13 * warp - 0.17 * weft - slub + ((i + j) & 1 ? 0.03 : -0.03), k = (j * W + i) * 4;
       data.fill(Math.round(255 * Math.min(1, (0.3 + 0.7 * near) * hem * weave)), k, k + 3);
       data[k + 3] = 255;
     }
@@ -133,9 +140,9 @@ function glowing<T extends THREE.MeshStandardMaterial>(m: T): T {
   if (drawsPlain()) return m;
   m.onBeforeCompile = (s) => {
     s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-	float shFace = abs( dot( normalize( vNormal ), normalize( vViewPosition ) ) ), shLit = mix( 0.42, 1.0, smoothstep( 0.1, 0.98, shFace ) );
+	float shFace = abs( dot( normalize( vNormal ), normalize( vViewPosition ) ) ), shLit = mix( 0.4, 1.0, smoothstep( 0.1, 0.98, shFace ) );
 	vec3 shHue = emissive / max( max( emissive.r, max( emissive.g, emissive.b ) ), 1e-4 );
-	totalEmissiveRadiance *= shLit * mix( vec3( 1.0 ), shHue, 0.45 * ( 1.0 - shLit * vEmissiveGlow ) );`.replace('vEmissiveGlow', 'emissiveColor.g'));
+	totalEmissiveRadiance *= shLit * pow( max( shHue, vec3( 0.02 ) ), vec3( 1.3 * ( 1.0 - shLit * vEmissiveGlow ) ) );`.replace('vEmissiveGlow', 'emissiveColor.g'));
   };
   m.customProgramCacheKey = () => 'lit-shade';
   return m;

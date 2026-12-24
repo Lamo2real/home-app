@@ -99,7 +99,7 @@ const ROUND_WHITE = 0.3;
 /** A room with a window needs less of that by day: the window lights it. White tiles need more. */
 const WINDOWED = 0.12, WHITE_TILES = 1.35;
 /** How bright the sun's patch on a floor may be in the picture, as its light times the exposure. */
-const PATCH_MOST = 20;
+const PATCH_MOST = 13;
 /** What a wooden floor sends back of the sun on it. */
 const FLOOR_BACK: Readonly<Rgb> = [0.5, 0.4, 0.29];
 /** So much of the windows' sheen a floor shows by day, and at night with the lamps on. */
@@ -108,11 +108,11 @@ const SHEEN = { day: 0.45, lamps: 0.06 } as const;
 const MOON_LAMPS = 0.02;
 const MOONLIT: Readonly<Rgb> = [0.9, 1, 1.13];
 /** By day the eye takes a room lit by a blue sky for white, this much of the way (a sunset stays warm); and white walls are seen as white, not grey: so much wider it opens. */
-const DAY_WHITE = 0.7, DAY_WIDE = 0.2;
+const DAY_WHITE = 0.7, DAY_WIDE = 0;
 /** With a high sun behind you the houses across stand in it, four times as bright as in the shade: the view is held back by so much. */
-const SUN_ACROSS = 0.42;
+const SUN_ACROSS = 0.55;
 /** With the sun over the houses across you look at their shady side: the eye opens for it, so the yard is a good stop brighter than the room (shaders.ts ltAgainst holds the sunny roofs). */
-const SHADE_ACROSS = 1.12;
+const SHADE_ACROSS = 1.6;
 /** Out of a room by day the air over the yard shows a little: haze per metre, on top of the mood's own. */
 const YARD_AIR = 0.0005;
 /** White tiles all round are seen as white: wider still. */
