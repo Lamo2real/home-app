@@ -1,8 +1,9 @@
 /** The light of the 3D scene, its pure parts (docs/LIVE-SUN.md): moods, lamp colours, the cut, the rooms, the pace, the first visit. */
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
-import type { HomeLayout } from '../../shared/contract';
+import type { Fixture, HomeLayout } from '../../shared/contract';
 import CREDITS from '../public/assets/sky/CREDITS.md?raw';
+import { buildFixture } from '../src/engine/build';
 import { onSky, registerMaterial, requestRender, setStreetLamps, skyState } from '../src/engine/light';
 import { CUT_FLOOR, cutEase, cutHeight, flyEase } from '../src/engine/light/cut';
 import { HomeLight } from '../src/engine/light/home-light';
@@ -241,6 +242,13 @@ describe('the rooms (docs/LIVE-SUN.md "The rooms")', () => {
     expect(Math.max(...others)).toBeGreaterThan(0);
     expect(round[at]![2]).toBeGreaterThan(8 * Math.max(...others));
     expect(lt.ltLampRoom.value[0]).toBe(home.at(0, 0) + 1);
+  });
+
+  it('the shaders know what each lamp’s shade makes of its light: a drum, a hanging one, a dish, or none', () => {
+    const shade = (kind: string) => buildFixture({ ...layout.fixtures[0]!, kind } as Fixture, true).light!, rooms = roomShapes(layout), dark = new THREE.Color(0, 0, 0);
+    const lamps = ['floor_lamp', 'pendant', 'ceiling', 'bulb'].map((k) => shade(k) as THREE.PointLight);
+    lightRooms(rooms, [], lamps, dark, dark);
+    expect(lamps.map((_, i) => lt.ltLampRoom.value[i * 4 + 2])).toEqual([1, 2, 3, 0]);
   });
 
   it('the sun’s patch lights the room it falls in, only through a window that faces the sun, and a room of white tiles most', () => {

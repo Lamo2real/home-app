@@ -777,6 +777,8 @@ export function buildFixture(f: Fixture, withLight: boolean, ceiling = WALL_HEIG
       light = spot;
     } else {
       light = new THREE.PointLight('#ffffff', 0, distance, 2);
+      // What its shade does to its light (engine/light/shaders.ts ltShaded): 1 open above and below, 2 open below only, 3 a dish under the ceiling.
+      light.userData.shade = d.kind === 'pendant' && d.shade ? 2 : (d.kind === 'floor_lamp' || d.kind === 'table_lamp') && d.shade ? 1 : d.kind === 'ceiling' ? 3 : 0;
     }
     light.position.set(...src);
     group.add(light);

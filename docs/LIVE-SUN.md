@@ -164,7 +164,16 @@ them (`ltWindows`, 8 windows at most). What comes round is less where surfaces m
 and curtains let the day through (`LT_SHEER`, and a window's own light goes past them); they hang a hand from the glass, so the whole pane lights them, never one point of it. The sun's patch is never so bright that the tiles under it are gone
 (`ltInside`), it lights the room from where it falls, and a bathroom's white tiles send more of it back.
 
+**Out of a window by day** you mostly look toward the sun, at the shady side of the houses across. The eye opens for that (`SHADE_ACROSS`): the
+yard is a good stop brighter than the room, as in a photograph. What the sun hits over there is held back (`ltAgainst` in `shaders.ts`),
+so a roof keeps its colour and its seams and never turns into a white strip. The air over the yard shows a little (`YARD_AIR`), and the
+still view sees the outside through a lens set on the room (`LENS`): a touch softer than the window's frame. That costs nothing, as each of its pictures stands on another point of the lens.
+
 In the evening what comes round is held back too (`ROUND_NIGHT`): each lamp is a pool of light and the wall between two lamps is darker.
+A room with its lamps on gets hardly any of the least light either: that would be one flat grey over the pools. **A lamp's shade shapes its
+light** while you stand in the room (`ltShaded`; `buildFixture` says which shade it is): a drum of cloth lets it out above and below and
+only a little to its sides, a hanging lamp shines down, a dish under the ceiling more down than along it. **Leaves let light through**
+(`LT_LEAF`): one with the lamp or the window behind it glows a little yellower, and none is black.
 
 **A room of white tiles is brighter.** Its walls hand the light on again and again, so more of all its light comes round
 (`TILED` in `rooms.ts`; by day `ROUND_TILED`), its least light is higher (`WHITE_TILES`) and the eye opens a little wider for it

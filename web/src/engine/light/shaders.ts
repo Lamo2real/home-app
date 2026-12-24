@@ -11,6 +11,9 @@ import * as THREE from 'three';
 import { CELLS } from './plan-map';
 import { lt, maps, MAX_DOORS, MAX_POINTS, MAX_ROOMS, MAX_STREET_LAMPS, MAX_WINDOWS } from './shared';
 
+/** How far the lens blurs what is outside, as a share of its distance. */
+const LENS_WIDE = '0.0011';
+
 const PLACE = /* glsl */ `
 #if defined( STANDARD ) && defined( USE_ENVMAP )
 #define LT_LIT
@@ -109,6 +112,13 @@ void ltPlace(vec3 viewPos, vec3 viewNormal) {
   // as it can be seen through it. What it throws out of a window is as bright, and of the same colour, as the lamp itself looks in the picture.
   ltLamp = vec3(mix(1.0, ltUnder, 0.72 + 0.13 * step(0.5, ltShade.x))) / mix(vec3(1.0), max(ltOut.rgb, vec3(0.05)), ltFar * step(0.5, ltOut.w));
 }
+// What a lamp's shade makes of its light, standing in the room (kind, build.ts: 1 a drum of cloth, open above and below, 2 a hanging one, open below, 3 a dish under the ceiling, which shines down more than along it): a bright
+// cone where it is open, so there is a pool with an edge to it on the wall beside it, and only what the cloth lets through to its sides.
+float ltShaded(float kind, vec3 to) {
+  float down = dot(to, viewMatrix[1].xyz);
+  float k = kind > 2.5 ? mix(0.5, 1.3, smoothstep(0.05, 0.75, down)) : kind > 1.5 ? mix(0.34, 1.9, smoothstep(0.26, 0.56, down)) : mix(0.55, 1.8, smoothstep(0.44, 0.68, abs(down)));
+  return mix(1.0, k, ltHome.w * step(0.5, kind));
+}
 // All sums, no choices: this is worked out for every lamp there is.
 vec3 ltReach(float room, vec3 lamp, vec3 at) {
   return ltLamp * min(1.0, ltWhose.x + float(room == 0.0) + float(room == ltWhose.y) + (ltNear > 0.0 && room == ltWhose.z ? ltThrough(lamp, at) : 0.0));
@@ -124,6 +134,10 @@ vec3 ltRoomLight() {
   if (ltIn < 0.5) return vec3(0.0);
   if (ltSpace.x < 0.0) return vec3(-1.0);
   vec3 c = ltRound(int(ltSpace.x));
+  #ifdef LT_LEAF
+    // A leaf gets what comes round on both its faces, and lets half of it through.
+    c *= mix(3.6, 1.0, ltHaze.w);
+  #endif
   return ltSpace.z > 0.004 ? mix(c, ltRound(int(ltSpace.y)), ltSpace.z) : c;
 }
 // What faces up gets a little less of what comes round; a ceiling more, most by day: the light from the windows lands on the floor first.
@@ -218,6 +232,9 @@ vec3 ltFront() {
   float own = mix(1.0, (0.86 + 0.22 * h) * (1.0 + 0.28 * dot(ltWn.xz, ltHaze.yz)), up * out_ * ltHaze.w);
   return own * (1.0 + out_ * (ltFill.rgb + ltFill.w * up * (1.0 - h) * (1.0 - h) * vec3(1.0, 0.74, 0.45)));
 }
+// How far you look toward the sun out of a room by day: the yard is then in its own shade and the roofs' far sides flare. An eye
+// set for the shade holds that light back, so a roof keeps its colour and its seams (home-light.ts SHADE_ACROSS).
+float ltAgainst() { return ltFar * ltHome.w * smoothstep(-0.1, 0.5, dot(normalize(ltW.xz - cameraPosition.xz + 1e-4), ltHaze.yz)); }
 // Street lamps as light that falls on what is outside: no real lights and no shadows, a handful of additions.
 vec3 ltStreetLight() {
   float s = 0.0;
@@ -432,6 +449,26 @@ vec3 ltToLight( vec3 c ) {
 #endif
 `;
 
+/**
+ * A leaf (`LT_LEAF`) lets light through: what falls on its far side comes out on this one, yellower. Its own shadow is not asked: that is what it lets
+ * through. A little less for the leaves before it.
+ */
+const LEAF = /* glsl */ `#ifdef LT_LEAF
+		reflectedLight.directDiffuse += 0.5 * BRDF_Lambert( material.diffuseColor * vec3( 1.35, 1.15, 0.7 ) ) * directLight.color * saturate( - dot( geometryNormal, directLight.direction ) );
+		#endif`;
+
+/**
+ * Out of a room the eye is set on the room: what is past the window is a touch softer than the frame before it. In the still view
+ * each picture sees the outside from another point of the lens, so it costs nothing; while the view moves it is not there.
+ */
+const LENS = /* glsl */ `
+#if defined( LT_OUTSIDE ) && defined( STANDARD ) && defined( USE_ENVMAP )
+if ( ltShade.x > 0.5 && ltHome.w > 0.5 ) {
+	float ltTurn = ltShade.x * 2.39996323;
+	gl_Position.xy += vec2( cos( ltTurn ), sin( ltTurn ) ) * sqrt( fract( ltShade.x * 0.618034 ) ) * vec2( projectionMatrix[ 0 ][ 0 ], projectionMatrix[ 1 ][ 1 ] ) * gl_Position.w * ${LENS_WIDE};
+}
+#endif`;
+
 /** Puts `to` in for `from`, or says which three.js text it no longer finds (a newer three.js). */
 function swap(chunks: Record<string, string>, name: string, from: string, to: string) {
   const text = chunks[name];
@@ -493,7 +530,8 @@ export function installLight() {
   swap(C, 'lights_fragment_begin', 'IncidentLight directLight;', '#ifdef LT_LIT\nltPlace( vViewPosition, geometryNormal );\nvec3 ltF0 = material.specularColor; float ltF90 = material.specularF90, ltR0 = material.roughness;\n#endif\nIncidentLight directLight;');
   swap(C, 'lights_fragment_begin', 'getPointLightInfo( pointLight, geometryPosition, directLight );', `getPointLightInfo( pointLight, geometryPosition, directLight );
 		#ifdef LT_LIT
-		directLight.color *= ltReach( ltLampRoom[ i ].x, pointLight.position, geometryPosition );
+		directLight.color *= ltReach( ltLampRoom[ i ].x, pointLight.position, geometryPosition ) * ltShaded( ltLampRoom[ i ].z, directLight.direction );
+		${LEAF}
 		#endif`);
   swap(C, 'lights_fragment_begin', 'getSpotLightInfo( spotLight, geometryPosition, directLight );', `getSpotLightInfo( spotLight, geometryPosition, directLight );
 		#ifdef LT_LIT
@@ -513,6 +551,7 @@ export function installLight() {
 			directLight.color *= ltD / ( ltD + 0.8 );
 			#endif
 		}
+		${LEAF}
 		#endif`);
   // In the still view the sun stands in for a piece of the sky: in the open home that is as strong as the top lets it in;
   // standing in a room it is a piece of the room's own light, which only the furniture and you keep off. Even light has no
@@ -523,13 +562,17 @@ export function installLight() {
 		material.specularColor = ltF0; material.specularF90 = ltF90; material.roughness = ltR0;
 		if ( ltMode.y > 0.5 ) directLight.color = mix( directLight.color, ltMode.z > 0.5
 			? max( ltRoomLight(), vec3( 0.0 ) ) * ltTurned() * ltCorner() * mix( 1.0, ltUnder, mix( 0.6, 0.85, ltHaze.w ) ) * RECIPROCAL_PI * ltMode.w : directLight.color * ltSkyIn.rgb * ( 1.0 - ltHome.w ), ltIn ) * ltFront();
+		else if ( ltFar > 0.5 ) directLight.color *= 1.0 - 0.5 * ltAgainst();
+		if ( ltFar > 0.5 ) { float ltFlare = 1.0 - 0.88 * ltAgainst(); material.specularColor *= ltFlare; material.specularF90 *= ltFlare; }
 		// The sun's patch in a room: never so bright that the floor or the tiles under it are gone.
-		else if ( ltIn > 0.5 ) directLight.color *= mix( 1.0, ltInside.x, ltHome.w );
+		if ( ltMode.y < 0.5 && ltIn > 0.5 ) directLight.color *= mix( 1.0, ltInside.x, ltHome.w );
 		#endif`);
   swap(C, 'lights_fragment_begin', '#if ( NUM_RECT_AREA_LIGHTS > 0 ) && defined( RE_Direct_RectArea )', `#if defined( LT_LIT ) && ( NUM_DIR_LIGHTS > 0 )
 	if ( ltMode.y > 0.5 && ltIn > 0.5 ) reflectedLight.directSpecular = ltShine;
 #endif
 #if ( NUM_RECT_AREA_LIGHTS > 0 ) && defined( RE_Direct_RectArea )`);
+  C.shadowmap_pars_vertex = `#if defined( LT_OUTSIDE ) && defined( STANDARD ) && defined( USE_ENVMAP )\nuniform vec4 ltShade; uniform vec4 ltHome;\n#endif\n${C.shadowmap_pars_vertex}`;
+  C.project_vertex += LENS;
   C.fog_pars_fragment = `#ifndef LT_LIT\nuniform vec4 ltOut;\n#endif\n${C.fog_pars_fragment}`;
   swap(C, 'tonemapping_fragment', 'toneMapping( gl_FragColor.rgb )', 'toneMapping( gl_FragColor.rgb * ( ltWb.x > 0.0 ? ltWb.rgb : vec3( 1.0 ) ) )');
   C.tonemapping_fragment = AIR + C.tonemapping_fragment;
