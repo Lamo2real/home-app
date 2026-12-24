@@ -115,7 +115,7 @@ export class StreetLight {
     const u = this.uniforms, d = new THREE.Vector3(s.direction.x, s.direction.y, s.direction.z).normalize().applyQuaternion(turn);
     const night = THREE.MathUtils.smoothstep(s.lampGain, 0.58, 0.95), sky = new THREE.Color(s.hemiSky), sun = new THREE.Color(s.sunColor), PI = Math.PI;
     u.stNight.value = night;
-    u.stMoon.value = THREE.MathUtils.smoothstep(s.lampGain, 0.91, 1);
+    u.stMoon.value = THREE.MathUtils.smoothstep(s.lampGain, 0.775, 0.91);
     u.stSunTo.value.copy(d);
     const direct = d.y > 0.005 ? s.sunIntensity * d.y : 0;
     u.stSunPart.value = direct / Math.max(direct + s.hemiIntensity * 0.7, 1e-4);

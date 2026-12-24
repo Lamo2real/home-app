@@ -186,11 +186,11 @@ export class HouseModel {
     if (this.section) { this.section.material.transparent = k < 1; this.section.material.opacity = k; }
   }
 
-  /** `lit`: 0 by day .. 1 at night (how many lamps are on indoors); `gain`: how bright they look; `street`: the street lamps, 8 with all of them on (light/surfaces.ts): from then on the moon counts on the roofs too. */
+  /** `lit`: 0 by day .. 1 at night (how many lamps are on indoors); `gain`: how bright they look; `street`: the street lamps, 8 with all of them on (light/surfaces.ts). From blue hour (6.4) on the sky over the town counts on the roofs too, or dusk would be darker than night. */
   setNight(lit: number, gain: number, street: number) {
     this.uniforms.hsLit.value = lit;
     this.uniforms.hsGain.value = gain;
-    this.uniforms.hsMoon.value = THREE.MathUtils.smoothstep(street, 6.4, 8);
+    this.uniforms.hsMoon.value = THREE.MathUtils.smoothstep(street, 4, 6.4);
     for (const l of this.uniforms.hsLamps.value) l.w = l.y > -1e3 ? street * lampPower(l.y - this.uniforms.hsGround.value) : 0;
   }
 

@@ -178,7 +178,10 @@ round it stands on a lawn. The light the ground sends back up is nearly grey, so
 lamps light the ground and the lower walls at night: the street's own, the 12 nearest to the building, or eight round the
 block when there is no street.
 At night roofs take a grey moonlight, not a blue one, and the light over a yard is low, so that a lit room is always
-brighter than what is seen through its windows (`hsGrey`, `hsDim`, `hsYard` in `house/material.ts`).
+brighter than what is seen through its windows (`hsGrey`, `hsDim`, `hsYard` in `house/material.ts`). From blue hour on the
+moon and the lit sky over a town also reach the roofs, the sides of dormers and the chimneys (`hsMoonlit`), so their own
+colour and seams can be read; the houses around get a little less (`stMoonlit` in `street/light.ts`). Pale walls in the sun
+are held back a little, so their plaster shows and does not turn white.
 
 ## The fly-in
 
