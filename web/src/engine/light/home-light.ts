@@ -62,7 +62,7 @@ export type LightHost = {
   /** The room this walk began in; null when nobody walks. */
   walkedInto?(): string | null;
   /** What has faded away for the camera behind you (engine/walk-open.ts). */
-  gone?(): Iterable<THREE.Mesh>;
+  gone?(): Iterable<THREE.Mesh | string>;
   /** Just before each of the still view's pictures is drawn (engine/mirrors.ts). */
   beforeStill?(i: number): void;
 };

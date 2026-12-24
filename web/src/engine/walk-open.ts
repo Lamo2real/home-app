@@ -7,7 +7,7 @@
  * - The uppermost strip of a wall between two rooms stays, as a beam across the ceiling (`BEAM`): each room has its own light, and
  *   without it their two ceilings would meet in a bare line.
  * - The walls' shadows stay: the sun is stopped by their shadow-only twins (build.ts). Furniture that has gone is still
- *   there without a colour (`M.shadowOnly`); its shadow goes with it (`gone`, light/caster.ts). A lamp's body goes, never its light.
+ *   there without a colour (`M.shadowOnly`); its shadow goes with it, and an open door's too (`gone`, light/caster.ts). A lamp's body goes, never its light.
  * - The first fade must not stall: `wear` puts everything in its fading look for a moment, so the engine can have it
  *   compiled and drawn once beforehand (index.ts `warmWalk`). Until then things go and come at once.
  * - A door that stands open against its wall goes on its own, whole, when it would fill more than a fifth of the picture (`LEAF`).
@@ -17,6 +17,7 @@ import * as THREE from 'three';
 import type { HomeLayout } from '../../../shared/contract';
 import { allShut, moveOpen, OPEN, openPlan, type OpenPlan, type OpenState, type Sight, type Stretch } from '../lib/walk-walls';
 import { M } from './build';
+import { leafKey } from './light/caster';
 import { mesh as drawn, paint } from './materials/shapes';
 import { WALL_COLOR } from './materials/palette';
 
@@ -36,7 +37,7 @@ const BEAM = 0.12;
 /** An open door goes when it fills this much of the picture, and is back when it would fill less than that. */
 const LEAF = { goes: 0.2, back: 0.14 } as const;
 /** One such door: the stretch of wall it is in, its corners in the home, whether it is away, and how much of it is there. */
-type Leaf = { item: Item; stretch: number; corners: THREE.Vector3[]; away: boolean; shown: number };
+type Leaf = { item: Item; /** What the home's one shadow knows it by. */ key: string; stretch: number; corners: THREE.Vector3[]; away: boolean; shown: number };
 
 /** How much of the picture a flat shape fills, 0 to 1. `m`: from the home to the picture. */
 export function shareOf(corners: readonly THREE.Vector3[], m: THREE.Matrix4): number {
@@ -258,8 +259,11 @@ export class WalkOpen {
     return false;
   }
 
-  /** The furniture that is not there at all now (light/caster.ts leaves its shadow out). */
-  *gone(): Generator<THREE.Mesh> { for (const t of this.things) if (t.now <= 0) for (const p of t.parts) yield p.mesh; }
+  /** The furniture and the open doors that are not there at all now (light/caster.ts leaves their shadow out). */
+  *gone(): Generator<THREE.Mesh | string> {
+    for (const t of this.things) if (t.now <= 0) for (const p of t.parts) yield p.mesh;
+    for (const l of this.leaves) if (l.item.now <= 0) yield l.key;
+  }
 
   /** For a mirror (engine/mirrors.ts): the walls and things that are open for the camera stand in it as they are; `false`: open again. */
   whole(on: boolean) {
@@ -306,7 +310,7 @@ export class WalkOpen {
     c.castShadow = m.castShadow; c.receiveShadow = m.receiveShadow; c.renderOrder = m.renderOrder;
     c.layers.mask = m.layers.mask;
     c.onBeforeRender = m.onBeforeRender;
-    c.userData = { ...m.userData };
+    c.userData = { ...m.userData, leans: undefined }; // the piece it was cut from is in the home's one shadow
     if (Object.hasOwn(m, 'raycast')) c.raycast = m.raycast; // what hangs on a wall still lets a click through to it
     m.parent!.add(c);
     c.updateWorldMatrix(false, false);
@@ -323,7 +327,7 @@ export class WalkOpen {
       const x = goes?.[leaves.indexOf(id)] ?? (x0 + x1) / 2; // it goes with its doorway, even where it lies past a corner
       const stretch = (mine.find(({ s }) => x > s.from && x < s.to) ?? mine[0]!).i;
       const corners = [[min.x, min.y], [max.x, min.y], [max.x, max.y], [min.x, max.y]].map(([a, b]) => new THREE.Vector3(a, b, z).applyMatrix4(m.matrixWorld));
-      this.leaves.push({ item: { parts: [{ mesh: c, mat: c.material as Mats, glass: false }], glows: [], wall: true, now: 1 }, stretch, corners, away: false, shown: 1 });
+      this.leaves.push({ key: leafKey(m, id), item: { parts: [{ mesh: c, mat: c.material as Mats, glass: false }], glows: [], wall: true, now: 1 }, stretch, corners, away: false, shown: 1 });
       this.stretchOf.set(c, stretch);
       return c;
     });

@@ -1,7 +1,8 @@
 /** The one shadow of what stands in the home: engine/light/caster.ts (docs/LIVE-SUN.md "Shadows"). */
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { expect, it } from 'vitest';
-import { HomeCaster } from '../src/engine/light/caster';
+import { HomeCaster, leafKey } from '../src/engine/light/caster';
 
 it('leaves out what has faded away for the camera, and has it back afterwards', () => {
   const home = new THREE.Group();
@@ -46,4 +47,21 @@ it('leaves out what lies flat on a wall: the rim of a picture throws no hollow s
   const c = new HomeCaster(home);
   c.make([], []);
   expect(c.things).toBeNull();
+});
+
+it('an open door that goes for the camera takes its own shadow along, and nothing else of its wall', () => {
+  const home = new THREE.Group(), at = (x: number) => new THREE.BoxGeometry(1, 1, 1).toNonIndexed().translate(x, 0, 0);
+  const g = mergeGeometries([at(0), at(10), at(20)]), n = g.getAttribute('position').count / 3;
+  g.userData = { parts: [0, n, 2 * n], leaves: [0, 7, 0] };
+  const wall = new THREE.Mesh(g);
+  wall.userData.leans = 0.2;
+  home.add(wall);
+  const c = new HomeCaster(home);
+  c.make([], []);
+  const pos = c.things!.geometry.getAttribute('position'), all = [...pos.array], some = (lo: number, hi: number) => [...pos.array].some((v, i) => i % 3 === 0 && v > lo && v < hi);
+  expect(pos.count).toBe(3 * n);
+  expect(c.leaveOut([leafKey(wall, 7)])).toBe(true);
+  expect([some(9, 11), some(19, 21), some(-1, 1)]).toEqual([false, true, true]);
+  expect(c.leaveOut([])).toBe(true);
+  expect([...pos.array]).toEqual(all);
 });

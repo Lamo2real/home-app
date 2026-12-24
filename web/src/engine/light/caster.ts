@@ -20,10 +20,13 @@ const standIn = (o: THREE.Object3D | null) => {
   return false;
 };
 
-/** Keeps only the triangles that reach further from the middle of the wall (z = 0) than `from`. */
-function standsOut(g: THREE.BufferGeometry, from: number) {
+/** What `leaveOut` knows an open door by (`leaf`: its number in the drawn piece `m`): it goes for the camera on its own, the rest of its wall stays. */
+export const leafKey = (m: THREE.Mesh, leaf: number) => `${m.uuid}:${leaf}`;
+
+/** Keeps only the triangles that reach further from the middle of the wall (z = 0) than `from`, and of those the ones `which` picks. */
+function standsOut(g: THREE.BufferGeometry, from: number, which: (corner: number) => boolean) {
   const p = (g.getAttribute('position') as THREE.BufferAttribute).array, keep: number[] = [];
-  for (let i = 0; i < p.length; i += 9) if (Math.max(Math.abs(p[i + 2]!), Math.abs(p[i + 5]!), Math.abs(p[i + 8]!)) > from) for (let k = 0; k < 9; k++) keep.push(p[i + k]!);
+  for (let i = 0; i < p.length; i += 9) if (which(i / 3) && Math.max(Math.abs(p[i + 2]!), Math.abs(p[i + 5]!), Math.abs(p[i + 8]!)) > from) for (let k = 0; k < 9; k++) keep.push(p[i + k]!);
   g.setAttribute('position', new THREE.Float32BufferAttribute(keep, 3));
 }
 
@@ -36,8 +39,8 @@ export class HomeCaster {
   private made = false;
   private off: THREE.Mesh[] = [];
   /** Where in `things` each part's corners are, and what has gone from it. */
-  private spans = new Map<THREE.Mesh, [number, number]>();
-  private gone = new Map<THREE.Mesh, Float32Array>();
+  private spans = new Map<THREE.Mesh | string, [number, number]>();
+  private gone = new Map<THREE.Mesh | string, Float32Array>();
 
   constructor(private readonly home: THREE.Object3D) {}
 
@@ -61,7 +64,7 @@ export class HomeCaster {
     const own = apart.filter((o): o is THREE.Object3D => !!o);
     this.home.updateMatrixWorld(true);
     const inv = this.home.matrixWorld.clone().invert(), at = new THREE.Matrix4();
-    const parts: Record<'things' | 'leans' | 'walls', THREE.BufferGeometry[]> = { things: [], leans: [], walls: [] }, corners = { things: 0, leans: 0 };
+    const parts: Record<'things' | 'leans' | 'walls', THREE.BufferGeometry[]> = { things: [], leans: [], walls: [] }, corners = { things: 0, leans: 0 }, hung: (THREE.Mesh | string)[] = [];
     this.home.traverse((o) => {
       const m = o as THREE.Mesh;
       if (!m.isMesh || !(m.castShadow || m.userData.leans) || own.some((a) => under(m, a))) return;
@@ -72,15 +75,19 @@ export class HomeCaster {
       }
       if (skip.has(m)) return;
       const src = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry;
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', (src.getAttribute('position') as THREE.BufferAttribute).clone());
+      const { leaves, parts: starts } = m.geometry.userData as { leaves?: number[]; parts?: number[] };
+      // Open doors one by one (0: all the rest of what hangs on the wall).
+      for (const leaf of m.userData.leans && leaves && starts ? [0, ...new Set(leaves.filter(Boolean))] : [0]) {
+        const g = new THREE.BufferGeometry(), key = leaf ? leafKey(m, leaf) : m;
+        g.setAttribute('position', (src.getAttribute('position') as THREE.BufferAttribute).clone());
+        if (m.userData.leans) standsOut(g, m.userData.leans as number, (c) => !leaves || !starts || (leaves[starts.findLastIndex((s) => s <= c)] || 0) === leaf);
+        const kind = standIn(m) ? 'walls' : m.userData.leans ? 'leans' : 'things', n = g.getAttribute('position').count;
+        if (kind !== 'walls') { this.spans.set(key, [corners[kind], n]); if (kind === 'leans') hung.push(key); corners[kind] += n; }
+        if (n) parts[kind].push(g.applyMatrix4(at.multiplyMatrices(inv, m.matrixWorld)));
+      }
       if (src !== m.geometry) src.dispose();
-      if (m.userData.leans) standsOut(g, m.userData.leans as number);
-      const kind = standIn(m) ? 'walls' : m.userData.leans ? 'leans' : 'things', n = g.getAttribute('position').count;
-      if (kind !== 'walls') { this.spans.set(m, [corners[kind], n]); corners[kind] += n; }
-      if (n) parts[kind].push(g.applyMatrix4(at.multiplyMatrices(inv, m.matrixWorld)));
     });
-    for (const [m, span] of this.spans) if (m.userData.leans) span[0] += corners.things;
+    for (const key of hung) this.spans.get(key)![0] += corners.things;
     this.things = this.merged('home-things', [...parts.things, ...parts.leans], (from) => (from.userData.pane ? corners.things : Infinity));
     this.walls = this.merged('home-shadow', parts.walls, (from) => !(this.wallsRest && (from as THREE.OrthographicCamera).isOrthographicCamera) ? Infinity : 0);
     return true;
@@ -90,7 +97,7 @@ export class HomeCaster {
    * These have faded away for the camera (walk-open.ts): what is not seen darkens no floor. Their corners are folded into one
    * point, and back when they are there again. True when that changed anything.
    */
-  leaveOut(gone: Iterable<THREE.Mesh>): boolean {
+  leaveOut(gone: Iterable<THREE.Mesh | string>): boolean {
     const { things } = this;
     if (!things) return false;
     const now = new Set([...gone].filter((m) => this.spans.has(m)));
