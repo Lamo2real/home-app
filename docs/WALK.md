@@ -89,7 +89,8 @@ A game controller does all of it too ("A game controller").
   time of day menu), moving the mouse turns nothing, so you can reach for it; a click on the view gives the mouse
   back. A press starts a drag as before; a click without moving still switches the lamp, or opens the wall, under
   the arrow. Esc leaves at once.
-- The scene bar stays, so you can try every scene from where you stand. In a room no Hue room is linked to, it
+- The scene bar stays, so you can try every scene from where you stand. On a computer or a tablet it is one low row while you
+  walk, a small picture beside each name: it lies on the floor in front of you, not across your legs. In a room no Hue room is linked to, it
   stays too, with a short note that its scenes change the whole home.
 - The name under the dot says whether the lamp is on, and "Can’t reach this lamp" when Hue can't reach it; such a
   lamp is not switched (the error sound plays), the same as in the light panel.
@@ -116,13 +117,16 @@ pushed nearly straight at one you stand and face it, instead of creeping along i
 **The camera** is on an arm behind you. What follows is the arm itself; as you start, walls and furniture do not stop it but
 open for it ("Walls open for the camera"), and only the last two points and the lens are then left of what is in its way.
 
-- With nothing in the way it is 2.2 m behind your eyes and looks past your right shoulder (0.25 m beside you on a phone
+- With nothing in the way it is 2.2 m behind your eyes, and where walls open for it 2.8 m on a wide screen and 2.5 m on a phone
+  held upright (`THIRD.arm`, `THIRD.back`), so you are in the picture from head to foot. It looks past your right shoulder (0.25 m beside you on a phone
   held upright, up to 0.4 m on a wide screen; 0.58 m where walls open, so you stand a third of the way in and the room is
   beside you), so the dot in the middle is never on your own head. On a phone held upright it is your left shoulder: you
   stand on the right, clear of the stick, and there it changes over only when it has to. With a wall on that
   side it looks past the left one. Walking up to a door it moves in behind you before the frame is beside you.
-- You start looking 8° down. The lens is 52° up and down on a wide screen and 70° on a tall one, and opens to 70° as the
-  camera comes near, so a tight corner still shows the room.
+- You start looking 8° down, and the camera is tipped down 11° more (`THIRD.dip`): the room and you fill the picture, not the
+  ceiling, and your feet stand clear of the scenes. Looking up, or far down, takes that back (`tip`).
+- The lens is 44° up and down on a wide screen and 60° on a tall one, so tiles at the picture's edges keep their shape. It opens
+  to 70° as the camera comes near, so a tight corner still shows the room.
 - It is never in or behind a wall, the ceiling, a tall or low piece of furniture (as it is drawn: a table's chairs, a
   bed's headboard, a desk's screen) or a lamp's shade or pole, and none of them is ever between it and you, not even the
   end of a thin wall: it keeps 0.12 m from all of them, round their corners too, and stays 0.7 m off the floor. A door is
@@ -161,8 +165,8 @@ wall). The numbers are `OPEN` in `web/src/lib/walk-walls.ts`.
   or comes in softly to 1.85 m until that wall is out of the picture. It keeps its shoulder as you turn.
 - **In a doorway** the wall round the door goes too, from corner to corner, at once: from 0.75 m before a door you look through
   until 0.45 m behind it (`lookThrough` in `web/src/lib/walk-walls.ts`). You stand in the room you go into and that room fills
-  the picture, not a frame with your back in it. The camera comes a little nearer (1.65 m, `THIRD.doorway`), turned in past you
-  and all but level, so what stands upright looks upright, over the shoulder where the walls that stay fill least of the
+  the picture, not a frame with your back in it. The camera is turned in past you (`THIRD.doorway`),
+  over the shoulder where the walls that stay fill least of the
   picture. It goes there and back softly as you walk. Looking along the wall, or at the wall beside the door, nothing opens.
 - **A door that stands open** against its wall goes, whole, when it would fill more than a fifth of the picture, and is back
   when it would fill less than 14 % (`LEAF` in `web/src/engine/walk-open.ts`).

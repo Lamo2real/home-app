@@ -113,3 +113,14 @@
   .walk-stick { bottom: calc(var(--above-scenes) + 16px); }
   .walk-settings { right: var(--gutter-p); left: var(--gutter-p); width: auto; bottom: calc(12px + var(--tap) + 8px); }
 }
+/* Walking on a computer or a tablet the scenes are one low row, a small picture and its name side by side: they lie on the floor
+   in front of you, not across your legs (docs/WALK.md, the scene bar). */
+@media (min-width: 480px) and (min-height: 501px) {
+  .stage[data-walk='true'] { --shelf-h: 58px; --above-scenes: calc(16px + var(--shelf-h) + 8px); }
+  .stage[data-walk='true'] .scene-row { padding: 5px; gap: 4px; }
+  .stage[data-walk='true'] .scene-chip { display: flex; align-items: center; gap: 8px; width: auto; min-height: var(--tap); padding: 4px 12px 4px 4px; }
+  .stage[data-walk='true'] .scene-chip .photo { flex: none; width: 56px; height: 40px; }
+  .stage[data-walk='true'] :is(.scene-chip .photo-dark, .scene-tick) { display: none; }
+  .stage[data-walk='true'] .scenebar-wrap { gap: 6px; }
+  .stage[data-walk='true'] .scenebar-wrap > .scene-for { margin-bottom: 0; }
+}
