@@ -12,9 +12,14 @@ test.beforeEach(async ({ page }) => {
 });
 
 test('the top bar buttons have words, and the home name opens the lights settings', async ({ page }, info) => {
-  await expect(await viewKey(page, 'Arrange lamps and furniture')).toContainText('Move');
-  await expect(await viewKey(page, 'Show the whole home')).toContainText('Whole home');
-  await expect(await viewKey(page, 'Show the whole building')).toContainText('Whole building');
+  await expect(await viewKey(page, 'Arrange lamps and furniture')).toContainText('Move things');
+  // On a computer one switch says which view is on; a phone has the one button that leads outside.
+  await expect(await viewKey(page, 'Show the whole home')).toContainText(isPhone(info) ? 'All rooms' : 'Inside');
+  await expect(await viewKey(page, 'Show the whole building')).toContainText('Outside');
+  if (!isPhone(info)) {
+    await expect(await viewKey(page, 'Show the whole home')).toHaveAttribute('aria-pressed', 'true');
+    await expect(await viewKey(page, 'Show the whole building')).toHaveAttribute('aria-pressed', 'false');
+  }
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(overflow).toBeLessThanOrEqual(0);
   if (isPhone(info)) {
