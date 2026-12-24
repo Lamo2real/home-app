@@ -244,7 +244,7 @@ the desk, the worktop, the bath, the bench in the hallway) stands whole in it, a
   drawn stronger, or it would vanish before a white door.
 - Every drawing is a hair off to one side, by chance: in step with the lights, edges stay jagged. Floors mirror less than
   in the 3D view, or a few hundred single directions of sky would bleach them.
-- 1080 by 720 on a computer, 660 by 440 on a phone.
+- 1080 by 720 on a computer, 780 by 520 on a phone.
 - Half-float targets, which iPhones can blend.
 
 **When** (`ui/look/photos.ts`)

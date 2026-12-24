@@ -230,6 +230,8 @@ export function PlanPanel(p: Props) {
   else if (tool !== 'select') body = <ToolPanel {...p} />;
   else body = <Overview {...p} />;
 
+  const showsRooms = !p.open && !sel && !many && tool === 'select' && p.layout.rooms.length > 0;
+
   // The bar on top of the phone's sheet: tap to open or close it, or drag it up or down.
   const drag = useRef<{ y: number; moved: boolean } | null>(null);
   const onGrabDown = (e: RPointerEvent<HTMLButtonElement>) => {
@@ -249,7 +251,7 @@ export function PlanPanel(p: Props) {
   const onGrabUp = () => { setTimeout(() => { drag.current = null; }, 0); };
 
   return (
-    <aside className="plan-panel" data-open={p.open} aria-label="Plan inspector">
+    <aside className="plan-panel" data-open={p.open} data-rooms={showsRooms || undefined} aria-label="Plan inspector">
       <div className="plan-panel-head">
         <button className="plan-panel-grab" onClick={() => { if (!drag.current?.moved) p.onToggle(); }} aria-expanded={p.open} aria-controls="plan-panel-body"
           onPointerDown={onGrabDown} onPointerMove={onGrabMove} onPointerUp={onGrabUp} onPointerCancel={onGrabUp}
@@ -287,6 +289,16 @@ export function PlanPanel(p: Props) {
           </button>
         )}
       </div>
+      {/* A tall phone, the sheet down and nothing picked: the rooms are at hand under the plan (plan.css shows them there only). */}
+      {showsRooms && (
+        <div className="plan-rooms" role="group" aria-label="Rooms on the plan">
+          {p.layout.rooms.map((r) => (
+            <button key={r.id} className="plan-room-key" onClick={() => p.onSelect({ type: 'room', id: r.id })}>
+              <span>{r.name}</span><span className="num">{Math.round(roomArea(r))} m²</span>
+            </button>
+          ))}
+        </div>
+      )}
       {/* Keyed by what it shows, so a new selection or tool starts at its top. */}
       <div className="plan-panel-body" id="plan-panel-body" key={many ? 'group' : sel ? JSON.stringify(sel) : `tool-${tool}`}>{body}</div>
     </aside>
@@ -942,9 +954,9 @@ function Overview(p: Props) {
         <h3 className="plan-group-title" id="plan-north-h">Which way is north</h3>
         {l.site ? (
           <>
-            <p className="plan-note">For the Live sky: the sun comes in through the windows that face it. Drag the compass, or type the angle clockwise from the top of the plan.</p>
+            <p className="plan-note">This tells Lumen which windows the sun shines into. Turn the compass on the plan until N points north.</p>
             <div className="plan-fields">
-              <NorthField label="North" value={l.site.northDeg} onCommit={(v, o) => { p.store.editLayout((x) => setNorth(x, v), o); p.store.confirmNorth(); }} help="0° means the top of the plan is north." />
+              <NorthField label="North" value={l.site.northDeg} onCommit={(v, o) => { p.store.editLayout((x) => setNorth(x, v), o); p.store.confirmNorth(); }} help="0° means north is at the top." />
             </div>
           </>
         ) : (

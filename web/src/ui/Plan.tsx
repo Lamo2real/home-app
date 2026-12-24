@@ -1,7 +1,7 @@
 import {
   AppWindow, BrickWall, SquareDashedMousePointer, DoorOpen, Image as ImageIcon, Lamp, Magnet, MousePointer2, Redo2, Scan, Sofa, Square, Undo2,
 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType } from 'react';
 import type { FurnitureCategory } from '../lib/catalog';
 import {
   deleteElement, DOOR_DEFAULTS, duplicateElement, elementBounds, newId, nudge, rotateFurniture, setFixtureRotation, validate, WINDOW_DEFAULTS, type ElementRef, type NudgeDirection,
@@ -44,6 +44,8 @@ const TOOLS: ToolDef[] = [
 const PLACING: Tool[] = ['room', 'door', 'window', 'furniture', 'lamp'];
 /** Room left round the home on a phone, px: no less than showing a picked wall asks for (revealSelection: 8 + 16), so picking one never moves the plan. */
 const PHONE_PAD = 24;
+/** The compass and the scale stand in a row under the home on a phone, px: it moves up for them where it can. */
+const COMPASS_ROW = 84;
 /** Tools that draw with taps on the plan: the phone's sheet stays down out of the way while they are on. */
 const DRAWING: Tool[] = ['wall', 'room', 'door', 'window'];
 
@@ -129,6 +131,21 @@ export function PlanPage() {
     ro.observe(el);
     return () => ro.disconnect();
   }, [measureBar]);
+  // How high the phone's sheet stands while it is down: the compass, the scale and the plan keep clear of it.
+  const sheetDown = useRef(74);
+  useLayoutEffect(() => {
+    const plan = planRef.current, sheet = plan?.querySelector<HTMLElement>('.plan-panel');
+    if (!phone || !plan || !sheet) return;
+    const measure = () => {
+      if (sheet.dataset.open !== 'false' || !sheet.offsetHeight) return;
+      sheetDown.current = sheet.offsetHeight;
+      plan.style.setProperty('--plan-sheet-collapsed', `${sheet.offsetHeight}px`);
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(sheet);
+    return () => { ro.disconnect(); plan.style.removeProperty('--plan-sheet-collapsed'); };
+  }, [phone]);
 
   // The owner's plan picture under the plan, for tracing (docs/LAYOUT-IMPORT.md).
   const importApi = useMemo(() => importApiFor(store.provider), [store]);
@@ -146,12 +163,10 @@ export function PlanPage() {
   const insets = useCallback((): Insets => {
     const bar = barRef.current;
     const barBottom = bar ? bar.offsetTop + bar.offsetHeight + 8 : 0;
-    return phone ? { top: Math.max(64, barBottom), right: 0, bottom: 72, left: 0 } : { top: Math.max(72, barBottom), right: 0, bottom: 36, left: 0 };
+    return phone ? { top: Math.max(64, barBottom), right: 0, bottom: sheetDown.current - 2, left: 0 } : { top: Math.max(72, barBottom), right: 0, bottom: 36, left: 0 };
   }, [phone]);
-  const fit = useCallback(() => {
-    if (!size.w || !size.h) return;
-    setView(fitView(layoutBounds(store.get().layout), size, insets(), phone ? PHONE_PAD : undefined));
-  }, [size, insets, phone, store]);
+  const whole = useCallback(() => fitView(layoutBounds(store.get().layout), size, insets(), phone ? PHONE_PAD : undefined, phone ? COMPASS_ROW : 0), [size, insets, phone, store]);
+  const fit = useCallback(() => { if (size.w && size.h) setView(whole()); }, [size, whole]);
 
   // First frame with a size: frame the whole home.
   useEffect(() => { if (!view && size.w && size.h) fit(); }, [view, size, fit]);
@@ -484,7 +499,7 @@ export function PlanPage() {
     setConfirm(null);
     setDraft(null);
     store.setPlanSelection(null);
-    if (size.w && size.h) setView(fitView(layoutBounds(store.get().layout), size, insets(), phone ? PHONE_PAD : undefined));
+    if (size.w && size.h) setView(whole());
   };
 
   // The magnet's card: under its button, inside the screen; a press anywhere else puts it away.

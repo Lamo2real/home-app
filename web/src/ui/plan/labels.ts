@@ -99,7 +99,9 @@ export function placeLabel(
       if (at) return { at, lines };
     }
   }
-  const soft: Soft = [...standing.map((rect) => ({ rect, w: 1 })), ...rugs.map((rect) => ({ rect, w: 0.25 }))];
+  // A small piece is lost under a name (a toilet, a stool); a corner of a big one is not missed.
+  const missed = (r: Rect) => Math.min(2.5, Math.max(0.6, Math.sqrt(1500 / Math.max(1, (r.r - r.l) * (r.b - r.t)))));
+  const soft: Soft = [...standing.map((rect) => ({ rect, w: missed(rect) })), ...rugs.map((rect) => ({ rect, w: 0.25 }))];
   for (const b of [all, hard]) {
     const at = findLabelSpot(centre, half, poly, b, 1, 160, true, soft);
     if (at) return { at, lines: 1 };

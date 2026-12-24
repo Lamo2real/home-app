@@ -109,6 +109,33 @@ export function scoreSpot(w: PhotoWorld, s: PhotoSpot, lamps: readonly P3[], roo
     - 0.35 * (s.fov - 52) / 14;
 }
 
+/**
+ * A hallway is too narrow to be seen from a corner: only a slab of wall and the end of a coat would show. Its picture is
+ * taken straight down it instead, at what stands at its end. For its lamps: from further back, and looking less far down.
+ */
+function downTheHall(w: PhotoWorld, layout: HomeLayout, main: ReadonlySet<number>, inside: (x: number, z: number) => boolean, lamps: readonly P3[], ofLamps: boolean): PhotoSpot | null {
+  let best: PhotoSpot | null = null, most = 0;
+  for (const i of main) {
+    const f = layout.furniture[i]!, [x, , z] = f.position, turn = ((f.rotation || 0) * Math.PI) / 180;
+    for (const way of [0, 90, 180, 270]) for (const far of ofLamps ? [3.7, 3.3, 2.9] : [2.75, 3.1, 2.4]) {
+      const a = turn + way * DEG, at = (d: number) => [x + Math.sin(a) * d, z + Math.cos(a) * d] as const, [px, pz] = at(far);
+      // All of the way from the piece to the camera, and a step on either side of you, is hallway.
+      if (![0.5, 1, 1.5, 2, 2.5, far].every((d) => inside(...at(Math.min(d, far)))) || ![-0.35, 0.35].every((d) => inside(px + Math.cos(a) * d, pz - Math.sin(a) * d))) continue;
+      const s: PhotoSpot = { pos: [px, EYE, pz], yaw: a, pitch: (ofLamps ? -3 : -12) * DEG, fov: ofLamps ? 64 : 52 };
+      if (ofLamps && !lamps.some((p) => { const q = inPicture(s, p); return q && Math.abs(q.u) < 0.94 && Math.abs(q.v) < 0.94 && sees(w, s.pos, p); })) continue;
+      let star = 0;
+      for (let u = -0.95; u < 1; u += 0.1) for (let v = -0.95; v < 1; v += 0.1) {
+        const h = cast(w, s.pos, pictureRay(s, u, v), 14, true);
+        if (h.t < NEAREST && Math.abs(u) < 0.8 && Math.abs(v) < 0.8) { star = -Infinity; break; }
+        if (h.what === 'thing' && main.has(h.id)) star++;
+      }
+      // The first distance that does is kept, unless another shows clearly more.
+      if (star > 1.35 * most) { best = s; most = star; }
+    }
+  }
+  return best;
+}
+
 /** The best spot for a room; null for one without a shape. `ofLamps`: a picture of its lamps, whatever else stands there. */
 export function photoSpot(layout: HomeLayout, roomId: string, world: PhotoWorld = photoWorld(layout), ofLamps = false): PhotoSpot | null {
   const room = layout.rooms.find((r) => r.id === roomId);
@@ -117,6 +144,10 @@ export function photoSpot(layout: HomeLayout, roomId: string, world: PhotoWorld 
   const lamps = layout.fixtures.filter((f) => f.roomId === roomId).map((f) => lampPoint(f, world.top));
   const main = ofLamps ? new Set<number>() : mainPieces(layout, roomId), star = [...main].map((i) => layout.furniture[i]!.position);
   const inside = (x: number, z: number) => pointInPolygon([x, z], ring);
+  if (room.archetype === 'hallway') {
+    const s = downTheHall(world, layout, mainPieces(layout, roomId), inside, lamps, ofLamps);
+    if (s) return s;
+  }
   const things = layout.furniture.filter((f) => f.roomId === roomId).map((f) => f.position);
   const mid = (pts: readonly (readonly number[])[], k: number) => pts.reduce((a, p) => a + p[k]!, 0) / pts.length;
   const heart: [number, number] = things.length ? [(mid(ring, 0) + mid(things, 0)) / 2, (mid(ring, 1) + mid(things, 2)) / 2] : [mid(ring, 0), mid(ring, 1)];
