@@ -20,11 +20,13 @@ export class Warmer {
   private readonly drawn = new Set<string>();
   /** How many at a time. */
   private many = 1;
+  /** Never fewer than this: where drawing the picture again after each step costs more than the shaders do (no graphics card). */
+  least = 1;
 
   constructor(private readonly renderer: THREE.WebGLRenderer) {}
 
   /** The graphics card is done with the last ones: how long it took says how many come next. */
-  took(ms: number) { this.many = ms < QUICK_MS ? Math.min(200, this.many * 3) : 1; }
+  took(ms: number) { this.many = ms < QUICK_MS ? Math.min(200, this.many * 3) : this.least; }
 
   /**
    * Draws the next few things whose shaders are new to this `kind` of picture, with the camera, the lights and the target as they are
@@ -72,7 +74,7 @@ export class Warmer {
    */
   async all(draw: () => boolean, current: () => boolean): Promise<boolean> {
     const gl = this.renderer.getContext() as WebGL2RenderingContext;
-    this.many = 1;
+    this.many = this.least;
     for (;;) {
       await nextFrame();
       if (!current()) return false;

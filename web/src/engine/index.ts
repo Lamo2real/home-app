@@ -332,6 +332,9 @@ const WARM_FRAME = -2;
 const OUT_SHUTS = 0.4;
 /** Walking from behind is made ready this long after the last frame, ms: nothing moves then, so nobody sees the moment it takes. */
 const WARM_MS = 1200;
+/** Without a graphics card it also waits this long after the last press or key, ms. */
+const HANDS_OFF_MS = 4000;
+const TOUCHES = ['pointerdown', 'keydown', 'input', 'wheel'] as const;
 /** The corner of the canvas the tour's looks are drawn into once at start (compileTour), px (drawing buffer). */
 const PREWARM_PX = [192, 128] as const;
 /** `--bg` in app.css: the tour's background. */
@@ -1772,6 +1775,15 @@ export async function createHouse(
     return JSON.stringify(n);
   };
 
+  /**
+   * Without a graphics card each step of it holds the page for a moment, so there it waits until nobody has pressed or
+   * changed anything for a while: a dimmer, a switch and a key come first.
+   */
+  let touchedAt = -Infinity;
+  const touched = () => { touchedAt = performance.now(); };
+  for (const e of TOUCHES) window.addEventListener(e, touched, { capture: true, passive: true });
+  const handsOff = () => !light.software || performance.now() - touchedAt > HANDS_OFF_MS;
+
   /** Someone may walk seen from behind here, and there is something to make ready for it. */
   const warms = () => !disposed && walkRig.camera === 'third' && (walkRig.walls === 'open' || !!personFile);
 
@@ -1794,6 +1806,7 @@ export async function createHouse(
   async function warmWalk() {
     const key = lightsNow(), opens = walkRig.walls === 'open';
     if (!walkRests() || !warms() || warmFor === key) return;
+    if (!handsOff()) { planWarmWalk(); return; }
     const gen = ++warmGen, guest = !walkOpen.on, dress = () => { if (opens && guest) rehearse(dressOpen); }, undress = () => { if (opens && guest) walkOpen.undress(); };
     // On a connection that is paid for by the bit he is fetched when someone walks in.
     const person = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData ? null : walkRig.makeReady();
@@ -1819,7 +1832,8 @@ export async function createHouse(
     };
     // A shader or two a frame (light/warm.ts), so the page never stands still for it; whatever happens meanwhile comes first.
     if (light.warms || light.software) {
-      const can = () => gen === warmGen && walkRests() && warms() && lightsNow() === key && guest === !walkOpen.on;
+      light.warmer.least = light.software ? 3 : 1;
+      const can = () => gen === warmGen && walkRests() && handsOff() && warms() && lightsNow() === key && guest === !walkOpen.on;
       const all = await light.warmer.all(() => {
         let more = false;
         dressed(() => {
@@ -3728,6 +3742,7 @@ export async function createHouse(
       street.dispose();
       windowViews.dispose();
       if (warmTimer) clearTimeout(warmTimer);
+      for (const e of TOUCHES) window.removeEventListener(e, touched, { capture: true });
       walkOpen.dispose();
       figureShadow.dispose();
       lampLine.dispose();
