@@ -15,9 +15,9 @@ import { hasKerb, readMap, toLine, type Area } from './maps';
 import { HIDDEN, pickLevels, type Kind } from './levels';
 import { bin, bollard, bush, cabinet, dome, farCar, hedge, lampStandIn, parkLamp, pine, post, shelter, sign, signal, table, treeStandIn } from './shapes';
 import { Solid, chance } from './solid';
-import { CROWN, leafSheet, leafyTree } from './trees';
+import { CROWN, CUT, grownTree, spraySheet } from './trees';
 
-type Look = { file?: string; mesh?: string; stand: () => THREE.BufferGeometry; upTo: number; most?: number; card?: boolean };
+type Look = { file?: string; mesh?: string; stand: () => THREE.BufferGeometry; upTo: number; most?: number };
 type Sort = { name: string; looks: Look[]; wood?: boolean };
 type Item = { sort: number; m: THREE.Matrix4; at: THREE.Vector3; r: number; color: THREE.Color; body: [number, number, number, number] };
 
@@ -28,9 +28,9 @@ const BODY: Record<CarKind, [number, number, number]> = { estate: [1, 0, 0], hat
 
 const FARTHER: Record<Quality, number> = { high: 1, low: 0.62 };
 const tree = (name: 'lime' | 'cherry', q: Quality): Sort => ({ name, wood: true, looks: [
-  { file: 'trees', mesh: name, stand: treeStandIn, upTo: name === 'lime' ? 17 : 11, most: q === 'high' ? 3 : 1 },
-  { file: 'trees', mesh: `${name}-far`, stand: treeStandIn, upTo: q === 'high' ? 95 : 34, most: q === 'high' ? 26 : 7 },
-  { card: true, stand: () => cards(name), upTo: 900 },
+  { stand: treeStandIn, upTo: name === 'lime' ? 17 : 11, most: q === 'high' ? 3 : 1 },
+  { stand: treeStandIn, upTo: q === 'high' ? 95 : 34, most: q === 'high' ? 26 : 7 },
+  { stand: treeStandIn, upTo: 900 },
 ] });
 const sorts = (q: Quality): Sort[] => {
   const f = FARTHER[q];
@@ -47,32 +47,25 @@ const sorts = (q: Quality): Sort[] => {
     { name: 'bench', looks: [{ file: 'things', mesh: 'bench', stand: none, upTo: 20 * f }, { file: 'things', mesh: 'bench-far', stand: none, upTo: 90 * f }] },
     { name: 'bin', looks: [{ stand: bin, upTo: 90 * f }] }, { name: 'box', looks: [{ stand: cabinet, upTo: 110 * f }] }, { name: 'bollard', looks: [{ stand: bollard, upTo: 70 * f }] },
     { name: 'sign', looks: [{ stand: sign, upTo: 120 * f }] }, { name: 'signal', looks: [{ stand: signal, upTo: 160 * f }] }, 
-    { name: 'hedge', wood: true, looks: [{ stand: () => hedge(210), upTo: 18 * f, most: q === 'high' ? 14 : 5 }, { stand: () => hedge(120), upTo: 52 * f, most: q === 'high' ? 60 : 20 }, { stand: () => hedge(0), upTo: 220 * f }] },
+    { name: 'hedge', wood: true, looks: [{ stand: () => hedge(210), upTo: 18 * f, most: q === 'high' ? 14 : 5 }, { stand: () => hedge(120), upTo: 52 * f, most: q === 'high' ? 60 : 20 }, { stand: () => hedge(q === 'high' ? 96 : 0), upTo: 220 * f }] },
     { name: 'table', looks: [{ stand: table, upTo: 90 * f }] }, { name: 'shelter', looks: [{ stand: shelter, upTo: 260 * f }] }, { name: 'dome', looks: [{ stand: dome, upTo: 160 * f }] },
   ];
 };
 function none(): THREE.BufferGeometry { const g = new Solid({ tone: 4, look: 4 }).geometry(); g.setIndex([]); return g; }
 
 /**
- * A tree as three flat pictures: two that stand crosswise and one from above. Places in the picture sheet
- * (trees-bare-cards.webp and trees-leaf-cards.webp), in parts of its width and its upper half.
+ * A tree's shadow is a flat picture of it from the side (trees-bare-cards.webp and trees-leaf-cards.webp, upper half).
+ * Places in the sheet, and how big the tree on it is in metres.
  */
 export const SHEET = {
-  lime: { side: [[0, 0, 296, 512], [296, 0, 296, 512]], top: [848, 0, 176, 176], size: [8.7, 15.05] },
-  cherry: { side: [[592, 0, 256, 256], [592, 256, 256, 256]], top: [848, 176, 176, 176], size: [6, 6] },
+  lime: { side: [[0, 0, 296, 512], [296, 0, 296, 512]], size: [8.7, 15.05] },
+  cherry: { side: [[592, 0, 256, 256], [592, 256, 256, 256]], size: [6, 6] },
 } as const;
-function cards(name: 'lime' | 'cherry'): THREE.BufferGeometry {
-  const s = new Solid({ uv: 2, card: 2 }), S = SHEET[name], [w, h] = S.size, W = 1024, H = 512;
-  const uv = (r: readonly number[], a: number, b: number): number[] => [(r[0]! + r[2]! * a) / W, 1 - (r[1]! + r[3]! * (1 - b)) / H];
-  S.side.forEach((r, k) => { const v = ([[0, 0], [1, 0], [1, 1], [0, 1]] as const).map(([a, b]) => { const x = (a - 0.5) * w, y = b * h - 0.06; return k ? s.corner(0, y, -x, 1, 0, 0, uv(r, a, b), [k, b]) : s.corner(x, y, 0, 0, 0, 1, uv(r, a, b), [k, b]); }); s.tri(v[0]!, v[1]!, v[2]!); s.tri(v[0]!, v[2]!, v[3]!); });
-  const v = ([[0, 0], [1, 0], [1, 1], [0, 1]] as const).map(([a, b]) => s.corner((a - 0.5) * w, h * 0.62, -(b - 0.5) * w, 0, 1, 0, uv(S.top, a, b), [2, 0.7])); s.tri(v[0]!, v[1]!, v[2]!); s.tri(v[0]!, v[2]!, v[3]!);
-  return s.geometry();
-}
 
 /** What the season does to the colour of a leaf: lime, cherry, bush (times the leaf picture's own green). */
 const LEAVES: Record<Season, readonly [Rgb, Rgb, Rgb]> = {
-  winter: [[1, 1, 1], [1, 1, 1], [1.5, 0.8, 1.4]], spring: [[1.25, 1.25, 1.0], [1.35, 1.15, 1.1], [1.2, 1.2, 1.0]],
-  summer: [[1, 1, 1], [1, 1, 1], [1, 1, 1]], autumn: [[3.0, 1.45, 0.7], [3.3, 0.8, 0.8], [1.8, 0.95, 0.8]],
+  winter: [[1, 1, 1], [1, 1, 1], [0.98, 0.72, 0.95]], spring: [[1.25, 1.25, 1.0], [1.35, 1.15, 1.1], [1.2, 1.2, 1.0]],
+  summer: [[1.03, 0.94, 1.12], [1.03, 0.95, 1.1], [1.03, 0.94, 1.12]], autumn: [[3.0, 1.45, 0.7], [3.3, 0.8, 0.8], [1.8, 0.95, 0.8]],
 };
 type Rgb = readonly [number, number, number];
 
@@ -80,9 +73,9 @@ export type Crowd = THREE.LOD & { stats: () => number; still: number; load: (ani
 
 export function buildCrowd(spec: StreetSpec, light: StreetLight, quality: Quality, room: number, roads: { map: Float32Array; area: Area }, wake: () => void): Crowd {
   const list = sorts(quality), of = (n: string) => list.findIndex((s) => s.name === n), items: Item[] = [], shadows: { at: THREE.Vector3; w: number; h: number; name: 'lime' | 'cherry'; slope: [number, number] }[] = [];
-  const dark = new Solid({ blob: 3 }), wires: number[] = [], onRoad = (e: number, n: number) => (Math.abs(e) < roads.area.size / 2 && Math.abs(n) < roads.area.size / 2 ? readMap(roads.map, roads.area, e, n) < 0 : spec.streets.some((s) => hasKerb(s) && toLine(s.line, e, n).d < s.width / 2));
+  const dark = new Solid({ blob: 4 }), wires: number[] = [], onRoad = (e: number, n: number) => (Math.abs(e) < roads.area.size / 2 && Math.abs(n) < roads.area.size / 2 ? readMap(roads.map, roads.area, e, n) < 0 : spec.streets.some((s) => hasKerb(s) && toLine(s.line, e, n).d < s.width / 2));
   const y = (e: number, n: number) => groundAt(spec.ground, e, n) + (onRoad(e, n) ? 0 : KERB_M);
-  const blob = (e: number, n: number, l: number, w: number, turn: number, k: number, round = 0) => { const c = Math.cos(turn), q = Math.sin(turn), Y = y(e, n) + 0.02, v = ([[-1, -1], [1, -1], [1, 1], [-1, 1]] as const).map(([a, b]) => { const x = a * w, z = b * l, ex = e + c * x + q * z, no = n - (-q * x + c * z); return dark.corner(ex, Math.max(Y, groundAt(spec.ground, ex, no) + 0.02 + (Y - 0.02 - groundAt(spec.ground, e, n))), -no, 0, 1, 0, [a, b, round ? -k : k]); }); dark.tri(v[0]!, v[2]!, v[1]!); dark.tri(v[0]!, v[3]!, v[2]!); };
+  const blob = (e: number, n: number, l: number, w: number, turn: number, k: number, round = 0, until = 1e4) => { const c = Math.cos(turn), q = Math.sin(turn), Y = y(e, n) + 0.02, v = ([[-1, -1], [1, -1], [1, 1], [-1, 1]] as const).map(([a, b]) => { const x = a * w, z = b * l, ex = e + c * x + q * z, no = n - (-q * x + c * z); return dark.corner(ex, Math.max(Y, groundAt(spec.ground, ex, no) + 0.02 + (Y - 0.02 - groundAt(spec.ground, e, n))), -no, 0, 1, 0, [a, b, round ? -k : k, until]); }); dark.tri(v[0]!, v[2]!, v[1]!); dark.tri(v[0]!, v[3]!, v[2]!); };
   const add = (name: string, e: number, h: number, n: number, turn: number, scale: [number, number, number], r: number, color = '#ffffff', body: Item['body'] = [1, 0, 0, 0]) => {
     const at = new THREE.Vector3(e, h, -n), m = new THREE.Matrix4().compose(at, new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), turn), new THREE.Vector3(...scale));
     items.push({ sort: of(name), m, at, r, color: new THREE.Color(color), body });
@@ -117,7 +110,7 @@ export function buildCrowd(spec: StreetSpec, light: StreetLight, quality: Qualit
     else { const w = (l.angle * Math.PI) / 180, pe = e - Math.sin(w) * 0.9, pn = n - Math.cos(w) * 0.9; add('post', e, y(pe, pn), n, facing(l.angle) - Math.PI / 2, [1, 1, 1], l.height, '#ffffff', [0, 0, 0, l.height]); blob(pe, pn, 0.3, 0.3, 0, 0.6); }
   });
   const THING: Record<ThingKind, [string, number, number]> = { bin: ['bin', 0.4, 0.4], bench: ['bench', 0.5, 1.15], bike: ['bike', 0.85, 0.3], stand: ['stand', 0.12, 0.5], sign: ['sign', 0.14, 0.14], box: ['box', 0.32, 0.6], bollard: ['bollard', 0.12, 0.12], signal: ['signal', 0.18, 0.18], hedge: ['hedge', 0.5, 1.2], table: ['table', 0.95, 1.0], shelter: ['shelter', 1.75, 1.75], dome: ['dome', 0.75, 0.75] };
-  spec.things.forEach((t, i) => { const [e, n] = t.at, [name, l, w] = THING[t.kind], turn = facing(t.angle); add(name, e, y(e, n), n, turn, [1, 1, 1], t.kind === 'shelter' ? 3 : 1.6, t.kind === 'bike' ? ['#1c2b27', '#5a1d1a', '#22303f', '#8e9396', '#2a2a2c'][Math.floor(chance(i, 4) * 5)] : '#ffffff'); blob(e, n, l, w, turn, 0.75); });
+  spec.things.forEach((t, i) => { const [e, n] = t.at, [name, l, w] = THING[t.kind], turn = facing(t.angle); add(name, e, y(e, n), n, turn, [1, 1, 1], t.kind === 'shelter' ? 3 : 1.6, t.kind === 'bike' ? ['#1c2b27', '#5a1d1a', '#22303f', '#8e9396', '#2a2a2c'][Math.floor(chance(i, 4) * 5)] : '#ffffff'); blob(e, n, l, w, turn, 0.75, 0, list[of(name)]!.looks.at(-1)!.upTo); });
 
   // ---------- materials
   const lod = new THREE.LOD() as Crowd, drop: { dispose: () => void }[] = [];
@@ -144,9 +137,12 @@ export function buildCrowd(spec: StreetSpec, light: StreetLight, quality: Qualit
   // Every instanced draw brings its own colour; three only declares it for `vColor`, which is not wanted here.
   const seen = things.onBeforeCompile;
   things.onBeforeCompile = (s, r) => { seen(s, r); s.vertexShader = s.vertexShader.replace('attribute vec4 body;', 'attribute vec4 body;\n#ifndef USE_INSTANCING_COLOR\n#define instanceColor vec3(1.0)\n#endif\n'); };
-  const bark = { value: plain('#867a6f') }, leaf = { value: noLeaves() as THREE.Texture }, bushTint = { value: new THREE.Color(1, 1, 1) }, leafTint = { value: new THREE.Color(1, 1, 1) }, cherryTint = { value: new THREE.Color(1, 1, 1) }, sheet = { value: plain('#000000') as THREE.Texture };
-  const wood = (name: string) => outside(new THREE.MeshStandardMaterial({ side: THREE.DoubleSide }), light, {
-    key: 'wood', rise: 'transformed.y', off: 0.3, uniforms: { stBark: bark, stLeaf: leaf, stLeafTint: name === 'cherry' ? cherryTint : name === 'bush' || name === 'hedge' ? bushTint : leafTint, stCrown: { value: new THREE.Vector3(...(name === 'lime' || name === 'cherry' ? CROWN[name] : [0, 0, 0])) } },
+  const bark = { value: plain('#867a6f') }, leaf = { value: noLeaves() as THREE.Texture }, spray = { value: noLeaves() as THREE.Texture }, soft = { value: 0 }, bushTint = { value: new THREE.Color(1, 1, 1) }, leafTint = { value: new THREE.Color(1, 1, 1) }, cherryTint = { value: new THREE.Color(1, 1, 1) }, sheet = { value: plain('#000000') as THREE.Texture };
+  // Where the picture has more than one point a pixel, a leaf's edge covers a part of them and is soft. The picture under it keeps its own alpha.
+  const cut = () => new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, alphaToCoverage: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.ZeroFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneFactor });
+  const isTree = (name: string) => name === 'lime' || name === 'cherry';
+  const wood = (name: string) => outside(cut(), light, {
+    key: 'wood', rise: '(instanceMatrix * vec4(transformed, 1.0)).y - instanceMatrix[3].y', off: 0.3, uniforms: { stBark: bark, stLeaf: isTree(name) ? spray : leaf, stSoft: soft, stLeafTint: name === 'cherry' ? cherryTint : name === 'bush' || name === 'hedge' ? bushTint : leafTint, stCrown: { value: new THREE.Vector3(...(name === 'lime' || name === 'cherry' ? CROWN[name] : [0, 0, 0])) } },
     vertexHead: 'uniform vec3 stSunTo; uniform vec3 stCrown; varying float vSelf; attribute vec4 tone; attribute vec4 look; attribute vec4 body; attribute vec2 uv1x; varying vec3 vTone; varying float vKind; varying vec2 vLeafUv; varying float vTree;', vertex: /* glsl */ `vTone = tone.rgb; vKind = look.z; vLeafUv = uv1x; vTree = body.w; vSelf = 1.0;
   #ifdef USE_INSTANCING
   // How much of its own crown the sun has to come through before it gets here: the far side and the inside are darker, with no edge anywhere.
@@ -156,11 +152,16 @@ export function buildCrowd(spec: StreetSpec, light: StreetLight, quality: Qualit
     vSelf = 0.1 + 0.9 * exp(-((-b + sqrt(b * b - a * c)) / a) / (stCrown.y * 0.62));
   }
   #endif`,
-    fragmentHead: 'varying vec3 vTone; varying float vKind; varying vec2 vLeafUv; varying float vTree; varying float vSelf; uniform sampler2D stBark; uniform sampler2D stLeaf; uniform vec3 stLeafTint; float stThin;',
+    fragmentHead: 'varying vec3 vTone; varying float vKind; varying vec2 vLeafUv; varying float vTree; varying float vSelf; uniform sampler2D stBark; uniform sampler2D stLeaf; uniform vec3 stLeafTint; uniform float stSoft; float stThin;',
     color: /* glsl */ `
   { vec3 c = vTone; stThin = 0.0; vec2 dx = dFdx(vLeafUv), dy = dFdy(vLeafUv);
-    if (vKind > 6.5) { vec4 l = textureGrad(stLeaf, vLeafUv, dx, dy); if (l.a < 0.42) discard; c = vTone * l.rgb * stLeafTint * (0.85 + 0.3 * vTree); stThin = 1.0; }
+    if (vKind > 6.5) { vec4 l = textureGrad(stLeaf, vLeafUv, dx, dy); 
+      // A spray seen from its side would be a hard line: it goes instead.
+      float a = l.a * smoothstep(0.04, 0.3, abs(dot(normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))), normalize(vViewPosition))));
+      a = stSoft > 0.5 ? clamp((a - ${CUT}) / max(fwidth(a), 0.02) + 0.5, 0.0, 1.0) : step(${CUT}, a); if (a < 0.02) discard;
+      diffuseColor.a = a; c = vTone * l.rgb * stLeafTint * (0.92 + 0.16 * vTree); stThin = 1.0; }
     else if (vKind > 5.5) { vec3 b = textureGrad(stBark, vLeafUv, dx, dy).rgb * vTone; c = mix(vec3(dot(b, vec3(0.3, 0.6, 0.1))) * vec3(1.06, 1.0, 0.93), b, 0.22) * 1.9; }
+    else c *= stLeafTint * (0.65 + 0.7 * stNoise(vStP.xz * 5.0 + vStP.y * 3.7)); // what lies behind the leaves of a bush or a hedge
     c *= 1.0 - 0.3 * stWet;
     c = mix(c, vec3(0.8, 0.83, 0.88), stSnow * smoothstep(0.35, 0.8, vStN.y * (gl_FrontFacing ? 1.0 : -1.0)) * 0.75);
     diffuseColor.rgb = c; }`,
@@ -173,34 +174,27 @@ export function buildCrowd(spec: StreetSpec, light: StreetLight, quality: Qualit
     float wide = 1.5 * stMap.z, jit = (stNoise(vStP.xz * 2.7 + vStP.y * 2.1) - 0.5) * 1.6, w = max(stMap.w, 1.3), y = stAt.y + jit; vec2 o = vec2(jit * stMap.z, -jit * stMap.z);
     stLit = 0.2 * (smoothstep(-w, w, y - stDark) + smoothstep(-w, w, y - texture2D(stSunMap, stUv + o + vec2(wide, 0.0)).r) + smoothstep(-w, w, y - texture2D(stSunMap, stUv + o - vec2(wide, 0.0)).r) + smoothstep(-w, w, y - texture2D(stSunMap, stUv + o + vec2(0.0, wide)).r) + smoothstep(-w, w, y - texture2D(stSunMap, stUv + o - vec2(0.0, wide)).r));
     stLit *= vSelf;
-    stLamps = stLamps * 0.3 + stLamp * 0.03 * stFlat; // a lamp's light falls on the few leaves next to it, not on a whole crown
+    // A lamp's light falls on the leaves round it: most on those that turn to it, some comes through, and none is left high over it.
+    float under = 1.0 - smoothstep(4.6, 8.0, vStRise), side = length(stTo);
+    stLamps = stLamps * 0.55 + vec3(0.95, 0.9, 1.05) * stLamp * under * ((0.2 + 0.5 * max(0.0, 0.45 - vStN.y)) * stFlat + 0.2 * side * (0.55 + 0.45 * dot(vStN.xz, vec2(stTo.x, -stTo.y) / max(side, 1e-3))));
     #if NUM_DIR_LIGHTS > 0
     { float one = 1.0;
       #ifdef LT_LIT
       one = ltMode.y > 0.5 ? 0.0 : 1.0; // the still view's pieces of the sky come through no leaf
       #endif
       vec3 to = directionalLights[0].direction; float away = max(0.0, -dot(normal, to)), through = pow(max(0.0, dot(normalize(vViewPosition), -to)), 3.0);
-      stLamps += one * directionalLights[0].color * stLit * (0.1 + 0.34 * away + 0.5 * through) * vec3(1.25, 1.2, 0.5); }
+      stLamps += one * directionalLights[0].color * stLit * (1.0 - 0.85 * stBare) * (0.06 + 0.26 * away + 0.36 * through) * vec3(1.1, 1.12, 0.72); }
     #endif
   }`, rough: 'roughnessFactor = 0.9;',
-  });
-  const card = (name: 'lime' | 'cherry') => outside(new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, transparent: true, depthWrite: false }), light, {
-    key: 'card', rise: 'card.y * 14.0', off: 0.0, uniforms: { stSheet: sheet, stLeafTint: name === 'cherry' ? cherryTint : leafTint },
-    vertexHead: 'attribute vec2 card; attribute vec4 body; varying vec2 vSheet; varying vec2 vCard; varying vec3 vEye; varying float vTree;',
-    vertex: 'vSheet = uv; vCard = card; vTree = body.w; vEye = transpose(mat3(modelMatrix)) * ((modelMatrix * vec4(vStP, 1.0)).xyz - cameraPosition);',
-    fragmentHead: 'varying vec2 vSheet; varying vec2 vCard; varying vec3 vEye; varying float vTree; uniform sampler2D stSheet; uniform vec3 stLeafTint;',
-    color: /* glsl */ `
-  { float a = texture2D(stSheet, vec2(vSheet.x, vSheet.y * 0.5 + 0.5)).r; a = 1.0 - pow(1.0 - a, 1.6 + 2.2 * stBare); vec3 t = texture2D(stSheet, vec2(vSheet.x, vSheet.y * 0.5)).rgb;
-    float square = abs(dot(normalize(vEye), normalize(vStN))); a *= vCard.x > 1.5 ? smoothstep(0.35, 0.8, square) : smoothstep(0.1, 0.45, square);
-    if (a < 0.02) discard;
-    vec3 c = t * mix(vec3(1.0), stLeafTint * (0.85 + 0.3 * vTree), smoothstep(0.02, 0.2, (t.g - t.r) / (t.g + 0.001))); c = mix(c, vec3(dot(c, vec3(0.3, 0.6, 0.1))) * vec3(0.6, 0.55, 0.5), 0.8 * stBare); c *= 1.0 - 0.3 * stWet; c = mix(c, vec3(0.72, 0.75, 0.8), stSnow * 0.28);
-    diffuseColor = vec4(c, a); }`,
-    // Light on a crown comes from all round: no side of the flat picture may turn dark.
-    normal: 'normal = normalize((viewMatrix * vec4(0.0, 0.75, 0.0, 0.0)).xyz + 0.66 * normalize(vViewPosition));', rough: 'roughnessFactor = 1.0;',
+    // A crown under a blue sky stays one green: the sky's blue is dulled on it, and it has next to no shine.
+    last: /* glsl */ `if (stThin > 0.5) {
+    vec3 own = diffuseColor.rgb / max(diffuseColor.g, 1e-4) * vec3(1.02, 1.0, 1.12);
+    vec3 a = reflectedLight.directDiffuse, b = reflectedLight.indirectDiffuse;
+    reflectedLight.directDiffuse = vec3(max(a.r, a.g * own.r), a.g, min(a.b, a.g * own.b)); reflectedLight.indirectDiffuse = vec3(max(b.r, b.g * own.r), b.g, min(b.b, b.g * own.b));
+    reflectedLight.directSpecular *= 0.35; reflectedLight.indirectSpecular *= 0.35; }`,
   });
 
   // ---------- one draw for every kind and level
-  const flats: Partial<Record<string, THREE.Material>> = {};
   type Set1 = { mesh: THREE.InstancedMesh; look: Look; tris: number };
   const kindOf = Uint8Array.from(items, (i) => i.sort), dist = new Float32Array(items.length), pick = new Uint8Array(items.length), sets: Set1[][] = [], byKind = list.map((_, k) => items.reduce((s, i) => s + (i.sort === k ? 1 : 0), 0));
   const levels: { levels: { tris: number; upTo: number; most?: number }[] }[] = [];
@@ -209,11 +203,12 @@ export function buildCrowd(spec: StreetSpec, light: StreetLight, quality: Qualit
     const n = byKind[k]!, row: Set1[] = [];
     levels.push({ levels: s.looks.map((l) => ({ tris: 0, upTo: l.upTo, ...(l.most ? { most: l.most } : {}) })) });
     s.looks.forEach((look, j) => {
-      const g = dress(look.stand(), n, !!s.wood && !look.card), m = look.card ? card(s.name as 'lime') : s.wood ? wood(s.name) : things, mesh = new THREE.InstancedMesh(g, m, Math.max(1, n));
+      const g = dress(look.stand(), n, !!s.wood), m = s.wood ? wood(s.name) : things, mesh = new THREE.InstancedMesh(g, m, Math.max(1, n));
       if (m !== things) drop.push(m);
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); mesh.count = 0; mesh.frustumCulled = false; mesh.name = `street-${s.name}-${j}`; mesh.visible = n > 0;
       if (s.name === 'car' || s.name === 'bike') mesh.setColorAt(0, new THREE.Color(1, 1, 1));
-      if (look.card) { mesh.renderOrder = 3; flats[s.name] = m; }
+      // Only a picture with several points a pixel can hold a soft edge; the still view smooths them its own way.
+      if (s.wood) mesh.onBeforeRender = (r) => { const to = r.getRenderTarget(); soft.value = (to ? to.samples > 1 : r.getContext().getContextAttributes()?.antialias) ? 1 : 0; };
       const tris = (g.index?.count ?? 0) / 3;
       levels[k]!.levels[j]!.tris = tris; row.push({ mesh, look, tris });
       if (n) lod.add(mesh);
@@ -225,7 +220,7 @@ export function buildCrowd(spec: StreetSpec, light: StreetLight, quality: Qualit
   // ---------- soft dark under everything that stands, the trees' shadows, the lamps' wires
   let still = 0;
   if (dark.triangles) {
-    const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6, vertexShader: 'attribute vec3 blob; varying vec3 vB; void main() { vB = blob; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: 'varying vec3 vB; void main() { vec2 q = abs(vB.xy); float a = vB.z < 0.0 ? 1.0 - smoothstep(0.1, 1.0, length(q)) : (1.0 - smoothstep(0.45, 1.0, q.x)) * (1.0 - smoothstep(0.62, 1.0, q.y)); gl_FragColor = vec4(0.0, 0.0, 0.0, 0.76 * abs(vB.z) * a * a); }' });
+    const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6, vertexShader: 'attribute vec4 blob; varying vec3 vB; void main() { vec4 p = modelViewMatrix * vec4(position, 1.0); vB = vec3(blob.xy, blob.z * (1.0 - smoothstep(0.9, 1.0, length(p.xyz) / blob.w))); gl_Position = projectionMatrix * p; }', fragmentShader: 'varying vec3 vB; void main() { vec2 q = abs(vB.xy); float a = vB.z < 0.0 ? 1.0 - smoothstep(0.1, 1.0, length(q)) : (1.0 - smoothstep(0.45, 1.0, q.x)) * (1.0 - smoothstep(0.62, 1.0, q.y)); gl_FragColor = vec4(0.0, 0.0, 0.0, 0.76 * abs(vB.z) * a * a); }' });
     const g = dark.geometry(), mesh = new THREE.Mesh(g, m); mesh.name = 'street-under'; mesh.renderOrder = 2; lod.add(mesh); drop.push(g, m); still += dark.triangles;
   }
   if (shadows.length) {
@@ -280,8 +275,8 @@ export function buildCrowd(spec: StreetSpec, light: StreetLight, quality: Qualit
     view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(lod.matrixWorld);
     frustum.setFromProjectionMatrix(view);
     for (const row of sets) for (const s of row) s.mesh.count = 0;
-    // Far to near, so that see-through trees lie over each other the right way round.
-    const order = [...items.keys()].sort((a, b) => dist[b]! - dist[a]!);
+    // Near to far, so that what is hidden is not worked out.
+    const order = [...items.keys()].sort((a, b) => dist[a]! - dist[b]!);
     for (const i of order) {
       const it = items[i]!, l = pick[i]!;
       if (l === HIDDEN) continue;
@@ -300,29 +295,22 @@ export function buildCrowd(spec: StreetSpec, light: StreetLight, quality: Qualit
   lod.changed = () => { stale = true; };
 
   // ---------- files
-  let leafAsked = false, gone = false, season: Season = seasonOf(new Date().getMonth() + 1, spec.latitude), asked = '', anis = 4;
-  const swap = (kind: number, j: number, g: THREE.BufferGeometry, flat = false) => { const s = sets[kind]![j]!; dress(g, byKind[kind]!, !!list[kind]!.wood && !flat); s.mesh.geometry.dispose(); s.mesh.geometry = g; s.tris = (g.index?.count ?? 0) / 3; levels[kind]!.levels[j]!.tris = s.tris; stale = true; };
-  const fetchMeshes = async (file: string, real: string, wanted = () => true) => { const p = await pack(real); if (gone || !wanted()) return; list.forEach((s, k) => { if (byKind[k]) s.looks.forEach((l, j) => { const m = l.file === file && l.mesh ? p.get(l.mesh) : undefined; if (m) swap(k, j, geometryOf(m)); }); }); };
+  let leafAsked = false, grown = false, gone = false, season: Season = seasonOf(new Date().getMonth() + 1, spec.latitude), asked = '', anis = 4;
+  const swap = (kind: number, j: number, g: THREE.BufferGeometry) => { const s = sets[kind]![j]!; dress(g, byKind[kind]!, !!list[kind]!.wood); s.mesh.geometry.dispose(); s.mesh.geometry = g; s.tris = (g.index?.count ?? 0) / 3; levels[kind]!.levels[j]!.tris = s.tris; stale = true; };
+  const fetchMeshes = async (file: string, real: string) => { const p = await pack(real); if (gone) return; list.forEach((s, k) => { if (byKind[k]) s.looks.forEach((l, j) => { const m = l.file === file && l.mesh ? p.get(l.mesh) : undefined; if (m) swap(k, j, geometryOf(m)); }); }); };
   const wear = (u: { value: THREE.Texture }, t: THREE.Texture) => { if (gone) { t.dispose(); return; } const old = u.value; u.value = t; old.dispose(); };
   const grow = async () => {
     const bare = season === 'winter', name = bare ? 'trees-bare' : 'trees-leaf';
     const [lime, cherry, bush] = LEAVES[season];
     leafTint.value.setRGB(...lime); cherryTint.value.setRGB(...cherry); bushTint.value.setRGB(...bush);
-    if ((byKind[of('bush')] || byKind[of('hedge')]) && !leafAsked) { leafAsked = true; wear(leaf, leafSheet()); }
+    if ((byKind[of('bush')] || byKind[of('hedge')]) && !leafAsked) { leafAsked = true; wear(leaf, spraySheet()); }
     if (!byKind[0] && !byKind[1]) return;
     if (asked === name) return;
     asked = name;
-    for (const n of ['lime', 'cherry'] as const) {
-      const k = of(n); if (!byKind[k]) continue;
-      list[k]!.looks.forEach((l, j) => {
-        if (!bare) swap(k, j, leafyTree(n, (l.card && quality === 'low' ? 3 : j) as 0 | 1 | 2 | 3));
-        else if (l.card) swap(k, j, l.stand(), true);
-        // Far away a bare tree is three flat pictures; one in leaf is a real crown, drawn as the near ones are.
-        if (l.card) { const m = sets[k]![j]!.mesh; m.material = bare ? flats[n]! : sets[k]![0]!.mesh.material; m.renderOrder = bare ? 3 - 20 : 4; }
-      });
-    }
-    if (!bare && !leafAsked) { leafAsked = true; wear(leaf, leafSheet()); }
-    await Promise.allSettled([bare ? fetchMeshes('trees', `${name}-1`, () => asked === name) : null, tile(`${STREET_FILES}${name}-cards.webp`, true, anis).then((t) => { t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; if (asked === name) wear(sheet, t); else t.dispose(); })]);
+    // The same trees all year: only what their sprays carry changes.
+    if (!grown) { grown = true; for (const n of ['lime', 'cherry'] as const) { const k = of(n); if (byKind[k]) list[k]!.looks.forEach((_, j) => swap(k, j, grownTree(n, (j === 2 && quality === 'low' ? 3 : j) as 0 | 1 | 2 | 3))); } }
+    wear(spray, spraySheet(bare));
+    await tile(`${STREET_FILES}${name}-cards.webp`, true, anis).then((t) => { t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; if (asked === name) wear(sheet, t); else t.dispose(); }, () => {});
   };
   lod.setSeason = (s) => { if (s === season) return; season = s; if (asked) void grow().then(wake); };
   lod.load = async (an) => {
@@ -332,7 +320,7 @@ export function buildCrowd(spec: StreetSpec, light: StreetLight, quality: Qualit
       byKind[0] || byKind[1] ? tile(`${STREET_FILES}bark-c.webp`, true, an).then((t) => wear(bark, t)) : null,
     ]);
   };
-  lod.dispose = () => { gone = true; for (const d of drop) d.dispose(); for (const row of sets) for (const s of row) { s.mesh.geometry.dispose(); s.mesh.dispose(); } for (const u of [bark, leaf, sheet]) u.value.dispose(); };
+  lod.dispose = () => { gone = true; for (const d of drop) d.dispose(); for (const row of sets) for (const s of row) { s.mesh.geometry.dispose(); s.mesh.dispose(); } for (const u of [bark, leaf, spray, sheet]) u.value.dispose(); };
   return lod;
 }
 

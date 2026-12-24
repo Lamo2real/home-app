@@ -7,7 +7,7 @@ import { HIDDEN, pickLevels, type Kind } from '../src/engine/street/levels';
 import { areaOf, drawnIn, groundMap, heightMap, lampMap, openMap, roadMap, readMap, shadeMap, shareRing } from '../src/engine/street/maps';
 import { gunzip, LOOK, readPack } from '../src/engine/street/pack';
 import { dome, hedge, shelter, table } from '../src/engine/street/shapes';
-import { leafSheet, leafyTree } from '../src/engine/street/trees';
+import { CUT, grownTree, spraySheet } from '../src/engine/street/trees';
 import { GROUND_FILES, STREET_FILES } from '../src/engine/street/assets';
 import { readStreet, STREET_MAX, type P2, type StreetSpec } from '../src/lib/street-spec';
 import { isShipped, listed, serveShipped, shipped } from './street-files';
@@ -57,11 +57,11 @@ describe('hard limits', () => {
   for (const quality of ['high', 'low'] as Quality[]) for (const [name, spec] of [['the fullest street there may be', full.spec], ['the sample street', readStreet(demoStreet()).spec]] as const) {
     it(`${name} stays under ${STREET_LIMIT[quality]} triangles on ${quality}, wherever you stand, with every model loaded`, async () => {
       const s = createStreet({ spec, sky: SKY, quality });
+      const before = tree(s);
       for (const season of ['winter', 'summer'] as const) {
-        const before = tree(s);
         s.setSky({ ...SKY, season });
         if (season === 'winter') await s.load();
-        await vi.waitFor(() => expect(tree(s), 'the season’s own trees are in').not.toBe(before), { timeout: 5000 });
+        await vi.waitFor(() => expect(tree(s), 'the grown trees are in: the same ones all year').toBeGreaterThan(before), { timeout: 5000 });
         expect(tree(s)).toBeGreaterThan(500);
         for (const at of CAMERAS) {
           const n = drawn(s, at);
@@ -160,7 +160,7 @@ describe('light without shadow passes', () => {
 
 describe('files', () => {
   it('reads every mesh file; a car is a car’s size and all corners are real', async () => {
-    for (const name of ['car-1', 'things-1', 'trees-bare-1']) {
+    for (const name of ['car-1', 'things-1']) {
       const all = readPack(await gunzip(shipped(`${STREET_FILES}${name}.pack`).buffer as ArrayBuffer));
       expect(all.size, name).toBeGreaterThan(0);
       for (const m of all.values()) { expect(m.triangles).toBe(m.index.length / 3); expect(Math.max(...m.index)).toBeLessThan(m.position.length / 3); expect(m.position.every(Number.isFinite)).toBe(true); }
@@ -220,19 +220,21 @@ describe('the ground', () => {
   });
 });
 
-describe('trees in leaf', () => {
+describe('trees, in leaf and bare', () => {
   it('are the same tree from near and from far: one height, one crown, ever fewer triangles', () => {
     for (const [name, high, wide] of [['lime', 14.9, 4.2], ['cherry', 5.4, 2.8]] as const) {
-      const all = ([0, 1, 2, 3] as const).map((fine) => { const g = leafyTree(name, fine); g.computeBoundingBox(); return { tris: g.index!.count / 3, b: g.boundingBox! }; });
+      const all = ([0, 1, 2, 3] as const).map((fine) => { const g = grownTree(name, fine); g.computeBoundingBox(); return { tris: g.index!.count / 3, b: g.boundingBox! }; });
       expect(all[0]!.tris).toBeLessThan(9000); expect(all[1]!.tris).toBeLessThan(2100); expect(all[2]!.tris).toBeLessThan(260); expect(all[3]!.tris).toBeLessThan(all[2]!.tris);
       for (const { b } of all) { expect(b.min.y).toBeLessThanOrEqual(0); expect(Math.abs(b.max.y - high) / high, name).toBeLessThan(0.15); expect(b.max.x).toBeGreaterThan(wide * 0.75); expect(b.max.x).toBeLessThan(wide * 1.45); }
     }
   });
   it('keep as much leaf in every smaller size of their picture, so a far crown does not thin out', () => {
-    const t = leafSheet(), share = (d: Uint8Array) => { let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i]! > 0.42 * 255) n++; return (n * 4) / d.length; };
-    const all = (t.mipmaps as { data: Uint8Array; width: number }[]).filter((m) => m.width >= 16).map((m) => share(m.data));
-    expect(all[0]).toBeGreaterThan(0.35);
-    for (const s of all) expect(Math.abs(s - all[0]!)).toBeLessThan(0.06);
+    for (const bare of [false, true]) {
+      const t = spraySheet(bare), share = (d: Uint8Array) => { let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i]! > CUT * 255) n++; return (n * 4) / d.length; };
+      const all = (t.mipmaps as { data: Uint8Array; width: number }[]).filter((m) => m.width >= 16).map((m) => share(m.data));
+      if (bare) { expect(all[0]).toBeGreaterThan(0.06); expect(all[0]).toBeLessThan(0.3); } else expect(all[0]).toBeGreaterThan(0.35);
+      for (const s of all) expect(Math.abs(s - all[0]!)).toBeLessThan(0.06);
+    }
   });
 });
 

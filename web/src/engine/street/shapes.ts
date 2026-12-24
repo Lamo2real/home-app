@@ -74,9 +74,9 @@ export function parkLamp(h: number): THREE.BufferGeometry { return new Shape().p
 export function lampStandIn(): THREE.BufferGeometry { return new Shape().pole(0, -0.3, 0, 0, 0.29, 0.1, linear('#3a4043'), 8).pole(0, -0.38, -0.3, 0, 0.19, 0.19, linear('#e9e4d6'), 8, 0.4, LOOK.glow).done(); }
 /** A round bush of leafy twigs: flat pieces of the leaf picture, turned every way, over a dark core. One metre high. */
 export function bush(n: number): THREE.BufferGeometry {
-  const s = new Solid({ tone: 4, look: 4, uv: 2 }), c = linear('#23281a'), more = (k: number) => [[k, k, k, 1], [240, 0, LOOK.leaf, 0]], N = 6;
+  const s = new Solid({ tone: 4, look: 4, uv: 2 }), c = linear('#30351f'), more = (k: number) => [[k, k, k, 1], [240, 0, LOOK.leaf, 0]], N = 6;
   const id: number[][] = [];
-  for (let j = 0; j <= N; j++) { const row: number[] = [], v = (j / N) * Math.PI; for (let i = 0; i <= N * 2; i++) { const w = (i / (N * 2)) * Math.PI * 2, k = 0.33 + 0.05 * Math.sin(w * 3 + j); row.push(s.corner(Math.sin(v) * Math.cos(w) * k, 0.3 + Math.cos(v) * k, Math.sin(v) * Math.sin(w) * k, Math.sin(v) * Math.cos(w), Math.cos(v), Math.sin(v) * Math.sin(w), [...c, 1], [240, 0, LOOK.plain, 0], [0, 0])); } id.push(row); }
+  for (let j = 0; j <= N; j++) { const row: number[] = [], v = (j / N) * Math.PI; for (let i = 0; i <= N * 2; i++) { const w = (i / (N * 2)) * Math.PI * 2, k = 0.25 + 0.04 * Math.sin(w * 3 + j); row.push(s.corner(Math.sin(v) * Math.cos(w) * k, 0.3 + Math.cos(v) * k, Math.sin(v) * Math.sin(w) * k, Math.sin(v) * Math.cos(w), Math.cos(v), Math.sin(v) * Math.sin(w), [...c, 1], [240, 0, LOOK.plain, 0], [0, 0])); } id.push(row); }
   for (let j = 0; j < N; j++) for (let i = 0; i < N * 2; i++) { const p = id[j]![i]!, q = id[j]![i + 1]!, d = id[j + 1]![i]!, e = id[j + 1]![i + 1]!; if (j) s.tri(p, q, e); if (j < N - 1) s.tri(p, e, d); }
   for (let i = 0; i < n; i++) {
     const up = 1 - 1.75 * ((i + 0.5) / n), w = i * 2.39996, r = Math.sqrt(Math.max(0, 1 - up * up)), d = new THREE.Vector3(Math.cos(w) * r, up, Math.sin(w) * r).normalize(), size = 0.34 + 0.1 * chance(i, 3);
@@ -92,7 +92,7 @@ export function hedge(n: number): THREE.BufferGeometry {
   const s = new Solid({ tone: 4, look: 4, uv: 2 }), L = 1.12, H = 1.12, D = 0.31, sides: [area: number, at: (a: number, b: number) => number[], out: number[]][] = [
     [2 * L * H, (a, b) => [a * L, b * H, D], [0, 0, 1]], [2 * L * H, (a, b) => [a * L, b * H, -D], [0, 0, -1]], [4 * L * D, (a, b) => [a * L, H, (b * 2 - 1) * D], [0, 1, 0]], [2 * D * H, (a, b) => [L, b * H, a * D], [1, 0, 0]], [2 * D * H, (a, b) => [-L, b * H, a * D], [-1, 0, 0]],
   ], all = sides.reduce((v, q) => v + q[0], 0);
-  s.box(0, H / 2, 0, L, H / 2, D, 1, 0, [[...linear(n ? '#2b3518' : '#4a5430'), 1], [240, 0, LOOK.plain, 0], [0, 0]]);
+  s.box(0, H / 2, 0, L, H / 2, D, 1, 0, [[...linear(n > 100 ? '#2f3522' : '#434a33'), 1], [240, 0, LOOK.plain, 0], [0, 0]]);
   for (let i = 0; i < n; i++) {
     let v = ((i + 0.5) / n) * all, k = 0;
     while (v > sides[k]![0]) v -= sides[k++]![0];

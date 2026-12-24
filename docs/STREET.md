@@ -98,7 +98,7 @@ is flat.
   filled up to every limit, with every model loaded.
 - **When there is too much**, houses lose balconies, sills and roof windows first, then become plain blocks; trees,
   cars and small things get plainer far away first (`levels.ts`), and are left out before the limit is ever crossed.
-- **Levels:** a near car or tree has a full model, further off a plain one, and a far tree is a crown of a few big twigs (a bare one three flat pictures).
+- **Levels:** a near car or tree has a full model, further off a plain one, and a far tree is a crown of a few big twigs.
 - The street has no real lamps and no shadow pass of its own, and the home's lamps are left out of its materials.
 
 ## Light
@@ -131,7 +131,7 @@ exposure, and `air: 0` when it draws its own haze.
 ## The ground
 
 `ground.ts`. The carriageway, a pavement 12 cm above it and a granite kerb between them, with painted lines, drains and
-covers. Wheels wear it pale in uneven lanes, squares of newer asphalt and old trenches lie in it, fine nets of hair cracks show from close by, and short dashes mark where cars park. Where the road ends is a map of distances, so its edge stays a clean curve up close.
+covers. Wheels wear it pale in uneven lanes, squares of newer asphalt and old trenches lie in it, no stains, fine nets of hair cracks show from close by, and short dashes mark where cars park. Where the road ends is a map of distances, so its edge stays a clean curve up close.
 
 Tiling pictures cover the ground near you. **A photo from above** takes over between 26 and 70 m over the street, when
 there is one: at street height a photo's painted cars and shadows would look wrong. A street without its own photo uses
@@ -139,7 +139,7 @@ the one the building already has (docs/BUILDING.md).
 
 Slabs, setts, gravel, grass and asphalt are tiling pictures. Beds (dark earth with low plants), water (dark, with small
 still waves; near its edge and from low down it mirrors the far bank, the trees and the sky) and rock are worked out over the picture that comes nearest; a street without any
-of them keeps no map for it. What lies where is a map of small cells, half a metre wide (75 cm on a phone); a cell on an
+of them keeps no map for it. A lawn is never one tone: dry and clover patches, tufts, a trodden way, and bare earth at its rim. What lies where is a map of small cells, half a metre wide (75 cm on a phone); a cell on an
 edge holds the share each kind has of it, so the edge of a bed or a lawn is a straight line, not stairs.
 
 **A yard** is what many windows look at, so it deserves as much as the street: say what lies there with `areas`, and
@@ -180,11 +180,13 @@ wires stay to be seen from the air, fainter with distance, and end at 170 m: a l
 
 ## Trees, cars and small things
 
-`crowd.ts`, `trees.ts`, `shapes.ts`. **A tree in leaf** is grown by code: a trunk, limbs, and a clump of leafy twigs at the end of
-each limb, with gaps between the clumps. Near, further off and far away are the same tree with fewer and bigger twigs. A leaf takes the
-light the way its clump and its crown face, the sun gets dimmer on its way through the crown, some of it comes through the leaves, and
-a house's shadow creeps over a crown softly. The picture of the leaves is drawn by code too. Bare winter trees come from a file, and far
-off they are three flat pictures.
+`crowd.ts`, `trees.ts`, `shapes.ts`. **A tree** is grown by code: a trunk, limbs, branches, and a
+tuft of leafy twigs at the end of each branch, with gaps between them where branches and sky show. Near, further off and
+far away are the same tree with fewer and bigger twigs. In winter it is the same tree again, and its twigs carry no leaves.
+A leaf takes the light the way its tuft and its crown face, the sun gets dimmer on its way through the crown, some of it
+comes through the leaves, and a house's shadow creeps over a crown softly. A crown keeps one dull green: the blue of the
+sky is taken off it. At night a street lamp lights the leaves round it. The pictures of the twigs are drawn by code too,
+and their edges are soft where the screen has several points a pixel.
 
 Limes, cherries, bushes, pines; parked cars; bicycles, benches, tables, hedges, bins, signs and
 lamps, each kind drawn in one go. The four kinds of car are one model, stretched. Lamps hang on wires over the street, stand on
@@ -205,7 +207,7 @@ first when there is not room for all.
 ## The sample street
 
 `demo.ts` makes the sample home's street from rules and a fixed list of numbers: about 380 houses, 550 cars, 580 trees
-and bushes, furnished yards and a park with a pond, the same on every visit. The yard inside the home's own block has a
+and bushes, furnished yards and a park with a pond, the same on every visit. By the home every street has a row of bicycle hoops between its parked cars. The yard inside the home's own block has a
 lawn with a tree, beds, a table, bikes and a lamp (`ownYard`), because back windows look down on it. No place in it is real.
 
 ## Files
