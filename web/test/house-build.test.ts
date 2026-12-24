@@ -287,6 +287,22 @@ describe('a house from its spec', () => {
     for (const t of p) { const x = (t.p[0][0] + t.p[1][0] + t.p[2][0]) / 3; expect(x < 3.3 || x > 4.7).toBe(true); }
   });
 
+  it.each(['gable', 'round', 'flat'] as const)('ends a dormer\'s roof on the big one, never in the air: %s', (top) => {
+    // Rises 2 m over 1 m, then 0.2 m over 1 m: a gable as high as this would stand over all of it.
+    const slopes = [{ in: 1, up: 2, material: 'roof' }, { in: 1, up: 0.2, material: 'roof' }];
+    for (const height of [1.4, 2.1]) {
+      const s = plain({ roof: { material: 'roof', slopes, dormers: [{ edge: 0, x: [5], z: 6.1, window: 'attic', width: 1.4, height, back: 0.1, deep: 1.7, material: 'trim', roof: 'trim', top }] } });
+      s.windows.attic = { kind: 'window', width: 0.8, height: 1 };
+      const m = build(s), r = m.solid.roof, y0 = m.heights.eaves;
+      const deepest = Math.min(...[...triangles(r)].filter((t) => r.mat[t.first * 4] === 2).flatMap((t) => t.p.map((q) => q[2])));
+      expect(deepest).toBeLessThan(-0.5);
+      // What lies furthest back is on the roof there, to a few centimetres.
+      const roof = (d: number) => y0 + (d < 1 ? 2 * d : 2 + 0.2 * Math.min(1, d - 1));
+      for (const t of triangles(r)) if (r.mat[t.first * 4] === 2) for (const q of t.p) if (q[2] < deepest + 0.02) expect(q[1] - roof(-q[2])).toBeLessThan(0.1);
+      for (const t of triangles(r)) if (t.area > 1e-3) expect(t.way[0] * t.said[0] + t.way[1] * t.said[1] + t.way[2] * t.said[2]).toBeGreaterThan(0.9);
+    }
+  });
+
   it('stops a roof\'s slopes before they meet, over a narrow wing and round a courtyard', () => {
     const ring: HousePoint[] = [[0, 0], [20, 0], [20, 6], [0, 6]];
     expect(roofRoom([ring], () => true)).toBeCloseTo(3, 3);

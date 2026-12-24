@@ -113,6 +113,9 @@ export function slimShadow(light: THREE.PointLight | THREE.SpotLight | THREE.Dir
 const FULL = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
 const HASH = 'float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }';
 
+/** A sun weaker than this (the moon of a fixed night) is not worth a shadow: no picture counts it. */
+export const SUN_LEAST = 0.05;
+
 export class StillView {
   /** Pictures drawn so far, and how many there will be. */
   n = 0;
@@ -551,7 +554,7 @@ export class StillView {
     const [w, h] = this.each, [ax, ay] = jitter(i);
     camera.setViewOffset(...nudged(this.frame, w, h, ax, ay));
     // One in four is the sun (when it shines), the rest the sky; each stands in for all of its kind.
-    const sunny = mood.sunE > 0.05, part = sunny ? 4 : 1, isSun = sunny && i % part === 0;
+    const sunny = mood.sunE > SUN_LEAST, part = sunny ? 4 : 1, isSun = sunny && i % part === 0;
     const j = Math.floor(i / part), nSun = Math.ceil(this.total / part), nSky = this.total - (sunny ? nSun : 0);
     const box = isSun ? boxes.sun : boxes.sky;
     const c = box.getCenter(new THREE.Vector3()), radius = box.getSize(new THREE.Vector3()).length() / 2 + 0.3, d = new THREE.Vector3();

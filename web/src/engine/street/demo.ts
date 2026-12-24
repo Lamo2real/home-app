@@ -37,17 +37,17 @@ const EAST: Way[] = [
 ];
 const END = 262;
 
-const PLASTER = ['#e4ddd0', '#d8c9ac', '#d8c9ac', '#cbb09c', '#b2b3a3', '#b9b5ad', '#d3ba8a', '#c7ab88', '#bd9d8a', '#dcd2bf', '#c9bd9f', '#d6c3a6'] as const, BRICK = ['#8a6153', '#7b5a4f', '#8f6757', '#6e5850'] as const, STONE = ['#b5aea1', '#c3bcae'] as const;
-const FRAMES = ['#ece6d8', '#ece6d8', '#e4e0d6', '#5a3a26', '#3f4d44', '#f0ede6'] as const;
+const PLASTER = ['#d9c08f', '#c9ae7c', '#d8c9ac', '#cbb09c', '#a9ab98', '#b9b5ad', '#c9a76c', '#c09a6e', '#b58f7a', '#cfc3ab', '#c2b48f', '#cdb58f'] as const, BRICK = ['#8a6153', '#7b5a4f', '#8f6757', '#6e5850'] as const, STONE = ['#b5aea1', '#c3bcae'] as const;
+const FRAMES = ['#ece6d8', '#ece6d8', '#e4e0d6', '#5a3a26', '#e9e2d2', '#f0ede6'] as const;
 
 function house(outline: P2[], id: number, shops: boolean, floors: number): StreetHouse {
   const c = (k: number) => chance(id, k, 4099), modern = c(1) < 0.16, look: WallLook = modern ? pick(c(2), ['plaster', 'brick', 'stone'] as const) : c(2) < 0.76 ? 'plaster' : c(2) < 0.94 ? 'brick' : 'stone';
   const ground = shops ? between(c(3), 3.9, 4.4) : between(c(3), 3.2, 3.7), each = modern ? 2.85 : between(c(4), 3.05, 3.4), eaves = ground + each * (floors - 1) + 0.7;
   const kind: RoofKind = modern ? 'flat' : pick(c(5), ['pitched', 'pitched', 'mansard', 'mansard', 'hipped', 'flat'] as const), cover: RoofLook = kind === 'flat' ? 'felt' : pick(c(6), ['seam', 'seam', 'clay', 'seam', 'clay', 'seam'] as const);
-  const style: WindowStyle = modern ? pick(c(7), ['broad', 'one'] as const) : pick(c(7), ['cross', 'cross', 'two', 'two', 'cross'] as const);
+  const style: WindowStyle = modern ? pick(c(7), ['broad', 'one'] as const) : pick(c(7), ['cross', 'cross', 'cross', 'two', 'cross'] as const);
   return {
     outline, holes: [], base: null, eaves,
-    roof: { kind, top: eaves + (kind === 'flat' ? 0.6 : kind === 'mansard' ? 3.6 : between(c(8), 3.4, 4.8)), look: cover, ridge: null, color: cover === 'clay' ? pick(c(9), ['#825443', '#744a3b', '#8b5e4b'] as const) : cover === 'seam' ? pick(c(9), ['#5d6468', '#474d52', '#6c777d', '#5f6669', '#86a091', '#543832'] as const) : '#6c6f70' },
+    roof: { kind, top: eaves + (kind === 'flat' ? 0.6 : kind === 'mansard' ? 3.6 : between(c(8), 3.4, 4.8)), look: cover, ridge: null, color: cover === 'clay' ? pick(c(9), ['#7a5341', '#6c493a', '#84604c'] as const) : cover === 'seam' ? pick(c(9), ['#5d6468', '#474d52', '#6c777d', '#5f6669', '#5a6f65', '#4f3a33'] as const) : '#6c6f70' },
     wall: { look, color: look === 'plaster' ? pick(c(10), PLASTER) : look === 'brick' ? pick(c(10), BRICK) : pick(c(10), STONE) },
     windows: { style, floors, ground, bay: modern ? between(c(11), 3.2, 4) : between(c(11), 2.5, 3.2), width: modern ? 2.3 : between(c(12), 1.05, 1.35), height: modern ? 1.45 : between(c(13), 1.65, 1.95), frame: modern ? '#2f3336' : pick(c(14), FRAMES) },
     shops,
@@ -237,6 +237,6 @@ function park(w: number, s: number, e: number, n: number, areas: { ring: P2[]; k
     trees.push({ at: p, kind, height: kind === 'lime' ? between(v, 12, 17) : kind === 'cherry' ? between(v, 5, 6.8) : between(v, 1, 1.9), crown: kind === 'lime' ? between(v, 3.4, 4.9) : kind === 'cherry' ? between(v, 2.4, 3.2) : between(v, 0.7, 1.2) });
   }
   const box = (x0: number, y0: number, x1: number, y1: number): P2[] => [at(x0, y0), at(x1, y0), at(x1, y1), at(x0, y1)], wall = { look: 'plaster' as const, color: '#e3d6bb' }, windows = { style: 'two' as const, floors: 1, ground: 8, bay: 5.2, width: 1.5, height: 4, frame: '#4b4338' };
-  houses.push({ outline: box(0.14, 0.08, 0.4, 0.26), holes: [], base: null, eaves: 9, roof: { kind: 'pitched', top: 15.5, look: 'seam', color: '#6f8f80', ridge: null }, wall, windows, shops: false });
-  houses.push({ outline: box(0.04, 0.115, 0.138, 0.225), holes: [], base: null, eaves: 25, roof: { kind: 'hipped', top: 39, look: 'seam', color: '#6f8f80', ridge: null }, wall, windows: { ...windows, floors: 0 }, shops: false });
+  houses.push({ outline: box(0.14, 0.08, 0.4, 0.26), holes: [], base: null, eaves: 9, roof: { kind: 'pitched', top: 15.5, look: 'seam', color: '#5d776b', ridge: null }, wall, windows, shops: false });
+  houses.push({ outline: box(0.04, 0.115, 0.138, 0.225), holes: [], base: null, eaves: 25, roof: { kind: 'hipped', top: 39, look: 'seam', color: '#5d776b', ridge: null }, wall, windows: { ...windows, floors: 0 }, shops: false });
 }

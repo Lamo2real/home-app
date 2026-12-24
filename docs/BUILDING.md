@@ -199,9 +199,12 @@ Keeping things in step:
 
 ### How it is built
 
-`build.ts` turns the spec into triangles once: 20 ms on a laptop for the demo house (31,000 triangles). Walls are cut round
+`build.ts` turns the spec into triangles once: 20 ms on a laptop for the demo house (49,000 triangles). Walls are cut round
 their openings, so a window really sits back in the wall; mouldings, sills, frames round the windows, corner stones, bay
-windows, balconies, dormers and chimneys are real shapes that throw real shadows. The house is four pieces (the floors below
+windows, balconies, dormers and chimneys are real shapes that throw real shadows. A dormer is cut to the big roof where the two
+meet (`dormers`): valleys, metal turned up along its cheeks, boards along its gable; one too high for the roof falls to it towards the
+back. The sheets of a slope are laid in whole numbers from its corners, so their seams meet at the hip, under a rolled edge. Vents and
+chimney pots are turned shapes, smooth all round (a chimney's `pot`: what its pots are made of). The house is four pieces (the floors below
 your home, your floor, the floors above, the roof), each with its walls and its openings: **seven draw calls** at most, nine
 with the ground and the contact shadow, before the photo's layers. Under 80,000 triangles, a tower and a huge block too
 (`web/test/house-build.test.ts` holds it to that).

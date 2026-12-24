@@ -480,6 +480,9 @@ class Builder {
       s.face([p3(d, top - 0.02), p3(c, top - 0.02), p3(c, top + EAVES_M), p3(d, top + EAVES_M)], [[0, 0], [1, 0], [1, 0.12], [0, 0.12]], this.m(slopes[0]?.material ?? r.material), 1);
     }));
     if (eaves > 0) z = top + EAVES_M;
+    // The sheets (or tiles) of every slope are laid from its corners: a whole number of them, so the seams of two slopes meet at the hip.
+    const lay = (m: string) => { const k = this.spec.materials[m]!; return k.kind === 'seam' ? (k.tile?.[0] ?? 2.4) / 4 : k.kind === 'tiles' ? (k.tile?.[0] ?? 1.3) / 4 : 0; };
+    const hips: [V3, V3, number][] = [];
     for (const step of slopes) {
       const at = (inset < 0 ? 0 : inset) + step.in, next = rings.map((q, i) => insetRing(q, offsets(i, at))), up = z + step.up, m = this.m(step.material);
       level.forEach((q, i) => {
@@ -488,7 +491,7 @@ class Builder {
           this.on(from + k);
           const b = q[(k + 1) % q.length]!, c = next[i]![(k + 1) % q.length]!, d = next[i]![k]!, on = sloped.has(from + k);
           const base = rings[i]!, e0 = base[k]!, e1 = base[(k + 1) % base.length]!, l = Math.hypot(e1[0] - e0[0], e1[1] - e0[1]) || 1, u: HousePoint = [(e1[0] - e0[0]) / l, (e1[1] - e0[1]) / l];
-          const along = (p: HousePoint) => (p[0] - e0[0]) * u[0] + (p[1] - e0[1]) * u[1], deep = (p: HousePoint) => -(p[0] - e0[0]) * u[1] + (p[1] - e0[1]) * u[0];
+          const each = lay(step.material), whole = each && on ? (Math.max(1, Math.round(l / each)) * each) / l : 1, along = (p: HousePoint) => ((p[0] - e0[0]) * u[0] + (p[1] - e0[1]) * u[1]) * whole, deep = (p: HousePoint) => -(p[0] - e0[0]) * u[1] + (p[1] - e0[1]) * u[0];
           const rise = Math.hypot(step.up, deep(d) - deep(a)), v0 = on ? inset : z;
           const pts = [p3(a, z), p3(b, z), p3(c, up), p3(d, up)] as V3[];
           // Its way out and up: across the edge for a slope, straight out for a gable.
@@ -496,10 +499,15 @@ class Builder {
           const n = on ? w.way(0, run / h, step.up / h) : w.way(0, 0, 1);
           if (!on && step.up < 1e-6) return;
           s.face(pts, [[along(a), v0], [along(b), v0], [along(c), v0 + rise], [along(d), v0 + rise]], on ? m : this.m(r.gable ?? step.material), 1, n);
+          // A corner that stands out has a rolled edge over it.
+          const before = q[(k + q.length - 1) % q.length]!, turn = (a[0] - before[0]) * (b[1] - a[1]) - (a[1] - before[1]) * (b[0] - a[0]);
+          if (step.up > 0.1 && on && sloped.has(from + ((k + q.length - 1) % q.length)) && turn > 0) hips.push([p3(a, z), p3(d, up), m]);
         });
       });
       level = next; inset = at; z = up;
     }
+    this.on(null);
+    for (const [a, b, m] of hips) { const d = unit(sub(b, a)); this.roll([a[0] + d[0] * 0.2, a[1] + d[1] * 0.2, a[2] + d[2] * 0.2], b, 0.055, m); }
     // Sheet metal turned up where the slope ends, all round the top; and the gutter that stands on the ledge over the cornice.
     const curb = (at: number, wide: number, z0: number, h: number, m: number) => {
       const a = rings.map((q, i) => insetRing(q, offsets(i, at))), b = rings.map((q, i) => insetRing(q, offsets(i, at + wide)));
@@ -533,29 +541,103 @@ class Builder {
     });
   }
 
+  /** The big roof as one sees it cut straight in from an edge: [how far in, how high], from the eaves to the flat top. */
+  private profile(body: HouseBody): HousePoint[] {
+    const r = body.roof, rings = [body.outline, ...(body.holes ?? [])], on = new Set(r.edges ?? houseEdges(body).map((_, i) => i));
+    const starts = rings.map((_, i) => rings.slice(0, i).reduce((k, q) => k + q.length, 0));
+    let left = Math.max(0, roofRoom(rings, (i, k) => on.has(starts[i]! + k)) - 0.02), at = 0, z = body.top + (r.eaves ? EAVES_M : 0);
+    const out: HousePoint[] = [[0, z]];
+    for (const t of r.slopes ?? []) { const go = Math.min(t.in, left), k = t.in > 0 ? go / t.in : 1; left -= go; if (k <= 0.01 && t.in > 0) continue; at += go; z += t.up * k; out.push([at, z]); }
+    return out;
+  }
+
+  /**
+   * Dormers: a front, two cheeks and a roof of its own, all of it cut to the big roof where it runs into it, so they are
+   * one body: valleys where the two roofs meet, metal turned up along the cheeks, boards along the gable's edge. One whose
+   * ridge would stand over the big roof falls to it towards the back.
+   */
   private dormers(body: HouseBody) {
-    const s = this.crown;
-    const edges = houseEdges(body);
+    const s = this.crown, edges = houseEdges(body), big = this.profile(body), last = big.at(-1)!;
+    /** The big roof's height so far in, and how far in it is that high. */
+    const high = (d: number): number => { for (let i = 1; i < big.length; i++) { const [a, z0] = big[i - 1]!, [b, z1] = big[i]!; if (d <= b) return z0 + ((z1 - z0) * Math.max(0, d - a)) / Math.max(b - a, 1e-6); } return last[1]; };
+    const into = (z: number): number => { for (let i = 1; i < big.length; i++) { const [a, z0] = big[i - 1]!, [b, z1] = big[i]!; if (z1 >= z && z1 > z0) return a + ((b - a) * Math.max(0, z - z0)) / (z1 - z0); } return Infinity; };
     for (const d of body.roof.dormers ?? []) {
       this.on(d.edge);
-      const e = edges[d.edge]!, w = this.edgeWall(e.a, e.b), t = this.spec.windows[d.window]!, m = this.m(d.material), rm = this.m(d.roof);
+      const e = edges[d.edge]!, w = this.edgeWall(e.a, e.b), t = this.spec.windows[d.window]!, m = this.m(d.material), rm = this.m(d.roof), board = t.surround ? this.m(t.surround.material) : m;
+      const under = this.m(body.roof.slopes?.find((q) => q.up > q.in)?.material ?? body.roof.slopes?.at(-1)?.material ?? d.roof);
       for (const x of d.x) {
-        const p = w.at(x - d.width / 2, 0, -d.back), f = new Wall([p[0], p[2]], w.u, d.width, w.zero, 0), top2 = d.z + d.height, W = d.width;
+        const p = w.at(x - d.width / 2, 0, -d.back), f = new Wall([p[0], p[2]], w.u, d.width, w.zero, 0), top2 = d.z + d.height, W = d.width, far = d.back + d.deep;
         this.face(f, d.z, top2, { walls: [{ material: d.material }], windows: [{ window: d.window, x: [W / 2], z: [d.z + Math.max(0.04, (d.height - t.height) * 0.55)] }] }, [], { edge: d.edge });
-        for (const [a, side] of [[0, -1], [W, 1]] as const) s.face([f.at(a, d.z, 0), f.at(a, top2, 0), f.at(a, top2, -d.deep), f.at(a, d.z, -d.deep)], [[0, d.z], [0, top2], [d.deep, top2], [d.deep, d.z]], m, 0.95, f.way(side, 0, 0));
-        const o = 0.09, line: HousePoint[] = d.top === 'round' ? Array.from({ length: 9 }, (_, i) => { const a = Math.PI * (i / 8); return [W / 2 - Math.cos(a) * (W / 2 + o), Math.sin(a) * W * 0.32]; })
-          : d.top === 'gable' ? [[-o, -0.04], [W / 2, W * 0.42], [W + o, -0.04]] : [[-o, 0], [-o, 0.1], [W + o, 0.1], [W + o, 0]];
-        // Its roof runs back into the big one.
+        // Where a line at this height ends: on the big roof, or, too high for it, at its own end on the way down to it.
+        const end = (z: number): HousePoint => { const g = into(z); return g <= far ? [d.back - Math.max(g, d.back), z] : [-d.deep, Math.min(z, high(far) - 0.02)]; };
+        const at = (a: number, z: number, out: number): V3 => f.at(a, z, out), cheek = end(top2 - 0.02)[0], steps = [...big.map(([q]) => d.back - q).filter((v) => v < 0 && v > cheek)].sort((a, b) => b - a);
+        // Along the cheeks: down where the roof is, and the metal turned up against them, darker in the corner.
+        const foot = [0, ...steps, cheek].map((v): HousePoint => [v, high(d.back - v)]);
+        for (const [a, side] of [[0, -1], [W, 1]] as const) {
+          s.face([at(a, top2, 0), at(a, top2, cheek), ...foot.slice().reverse().map(([v, z]) => at(a, z - 0.12, v))], [[0, top2], [-cheek, top2], ...foot.slice().reverse().map(([v, z]): HousePoint => [-v, z - 0.12])], m, [0.8, 0.8, ...foot.map(() => 0.62)], f.way(side, 0, 0));
+          for (let i = 1; i < foot.length; i++) {
+            const [v0, z0] = foot[i - 1]!, [v1, z1] = foot[i]!, l = Math.hypot(v1 - v0, z1 - z0) || 1;
+            if (l < 0.05) continue;
+            const n = f.way(0, (v0 - v1) / l, (z1 - z0) / l), up = (q: V3, k: number): V3 => [q[0] + n[0] * k, q[1] + n[1] * k, q[2] + n[2] * k], b = a + side * 0.17;
+            s.face([up(at(a, z0, v0), 0.025), up(at(b, z0, v0), 0.025), up(at(b, z1, v1), 0.025), up(at(a, z1, v1), 0.025)], [[0.05, 0], [0.22, 0], [0.22, l], [0.05, l]], m, [0.45, 0.95, 0.95, 0.45], n);
+          }
+        }
+        const o = 0.1, lip = 0.05, line: HousePoint[] = d.top === 'round' ? Array.from({ length: 11 }, (_, i) => { const a = Math.PI * (i / 10); return [W / 2 - Math.cos(a) * (W / 2 + o), Math.sin(a) * W * 0.32]; })
+          : d.top === 'gable' ? [[-o, -0.04], [W / 2, W * 0.4], [W + o, -0.04]] : [[-o, 0.02], [-o, 0.1], [W + o, 0.1], [W + o, 0.02]];
+        const mid = W / 2;
         line.slice(1).forEach((q, i) => {
-          const a = line[i]!, l = Math.hypot(q[0] - a[0], q[1] - a[1]) || 1;
-          s.face([f.at(a[0], top2 + a[1], o), f.at(q[0], top2 + q[1], o), f.at(q[0], top2 + q[1], -d.deep), f.at(a[0], top2 + a[1], -d.deep)], [[0, i], [l, i], [l, i + d.deep], [0, i + d.deep]], rm, 1, f.way(-(q[1] - a[1]) / l, (q[0] - a[0]) / l, 0));
+          const a = line[i]!, l = Math.hypot(q[0] - a[0], q[1] - a[1]) || 1, za = top2 + a[1] + lip, zq = top2 + q[1] + lip, [ea, ya] = end(za), [eq, yq] = end(zq);
+          // Between the two ends its edge follows the big roof, also over a bend in it.
+          const bends: [number, number, number][] = Math.abs(zq - za) < 1e-6 ? [] : big.slice(1, -1).filter(([, z]) => z > Math.min(za, zq) + 0.01 && z < Math.max(za, zq) - 0.01).map(([v, z]): [number, number, number] => { const k = (z - za) / (zq - za); return [k, z, d.back - v]; }).sort((u, v) => v[0] - u[0]);
+          const n = f.way(-(q[1] - a[1]) / l, (q[0] - a[0]) / l, 0), back: [number, number, number, number][] = [[q[0], yq, eq, 1], ...bends.map(([k, z, v]): [number, number, number, number] => [a[0] + (q[0] - a[0]) * k, z, v, k]), [a[0], ya, ea, 0]];
+          const seamAt = (k: number) => (a[0] < mid - 1e-6 ? l * (k - 1) : l * k), deep = back.map(([u, z, v]) => at(u, z - 0.015, v - 0.03));
+          if (d.top === 'gable' || Math.abs(zq - za) < 1e-6) {
+            // Its sheets run down from the ridge to the valley, as the big roof's do.
+            const front = (k: number) => at(a[0] + (q[0] - a[0]) * k, za + (zq - za) * k, o);
+            for (let j = 1; j < back.length; j++) {
+              const [, y0, v0, k0] = back[j - 1]!, [, y1, v1, k1] = back[j]!, pts = [front(k1), front(k0), deep[j - 1]!, deep[j]!], uv: HousePoint[] = [[0, seamAt(k1)], [0, seamAt(k0)], [o - v0, seamAt(k0)], [o - v1, seamAt(k1)]];
+              // Where it falls towards the back it is no longer one plane.
+              if (y0 < za + (zq - za) * k0 - 0.01 || y1 < za + (zq - za) * k1 - 0.01) { s.face(pts.slice(0, 3), uv.slice(0, 3), rm, [1, 1, 0.75]); s.face([pts[0]!, pts[2]!, pts[3]!], [uv[0]!, uv[2]!, uv[3]!], rm, [1, 0.75, 0.75]); }
+              else s.face(pts, uv, rm, [1, 1, 0.75, 0.75], n);
+            }
+          } else if (Math.abs(q[0] - a[0]) > 1e-6) {
+            const pts = [at(a[0], za, o), at(q[0], zq, o), at(q[0], yq, eq - 0.03), at(a[0], ya, ea - 0.03)], uv: HousePoint[] = [[i * 0.6, 0], [(i + 1) * 0.6, 0], [(i + 1) * 0.6, o - eq], [i * 0.6, o - ea]];
+            if (yq < zq - 0.01 || ya < za - 0.01) for (const c of [[0, 1, 2], [0, 2, 3]]) s.face(c.map((k) => pts[k]!), c.map((k) => uv[k]!), rm, c.map((k) => (k < 2 ? 1 : 0.75)));
+            else s.face(pts, uv, rm, [1, 1, 0.75, 0.75], n);
+          }
+          else s.face([at(a[0], za, o), at(q[0], zq, o), at(q[0], yq, eq), at(a[0], ya, ea)], [[0, 0], [0.08, 0], [0.08, o - eq], [0, o - ea]], rm, 0.9, n);
+          // The valley: a trough of the big roof's metal, laid where the two roofs meet.
+          const outward = a[0] + q[0] < W ? -1 : 1;
+          if (d.top === 'gable') for (let j = 1; j < back.length; j++) {
+            const [u0, z0, v0] = back[j - 1]!, [u1, z1, v1] = back[j]!, dv = Math.hypot(v1 - v0, z1 - z0), len = Math.hypot(u1 - u0, dv), k = (d.back - (v0 + v1) / 2), g = (high(k + 0.01) - high(k - 0.01)) / 0.02, h = Math.hypot(1, g), nn = f.way(0, 1 / h, g / h);
+            if (len < 0.05) continue;
+            const lift = (c: V3): V3 => [c[0] + nn[0] * 0.03, c[1] + nn[1] * 0.03, c[2] + nn[2] * 0.03], b = outward * 0.2;
+            s.face([lift(at(u0, z0, v0)), lift(at(u1, z1, v1)), lift(at(u1 + b, z1, v1)), lift(at(u0 + b, z0, v0))], [[0.05, 0], [0.05, len], [0.25, len], [0.25, 0]], m, [0.5, 0.5, 1, 1], nn);
+          }
+          // Boards along the front edge, with the metal folded over them.
+          const wide = d.top === 'gable' ? 0.13 : 0.1, low = (c: HousePoint): number => top2 + c[1] - wide;
+          if (Math.abs(q[0] - a[0]) > 1e-6) {
+            s.face([at(a[0], low(a), o + 0.03), at(q[0], low(q), o + 0.03), at(q[0], zq - 0.045, o + 0.03), at(a[0], za - 0.045, o + 0.03)], [[0, 0], [l, 0], [l, wide], [0, wide]], board, 1, f.way(0, 0, 1));
+            s.face([at(a[0], za - 0.045, o + 0.045), at(q[0], zq - 0.045, o + 0.045), at(q[0], zq + 0.004, o + 0.045), at(a[0], za + 0.004, o + 0.045)], [[0.05, 0], [0.06, 0], [0.06, 0.05], [0.05, 0.05]], rm, 0.9, f.way(0, 0, 1));
+            s.face([at(a[0], za + 0.004, o + 0.045), at(q[0], zq + 0.004, o + 0.045), at(q[0], zq + 0.004, o - 0.02), at(a[0], za + 0.004, o - 0.02)], [[0.05, 0], [0.06, 0], [0.06, 0.05], [0.05, 0.05]], rm, 1, n);
+            s.face([at(a[0], low(a), o + 0.03), at(a[0], low(a), 0), at(q[0], low(q), 0), at(q[0], low(q), o + 0.03)], [[0, 0], [0, o], [l, o], [l, 0]], m, 0.5, f.way((q[1] - a[1]) / l, -(q[0] - a[0]) / l, 0));
+          }
         });
-        s.face(line.map(([a, b]) => f.at(a, top2 + b, o)), line, m, 1, f.way(0, 0, 1));
-        // Under its overhang, on both sides.
-        for (const [a, b] of [[-o, 0], [W, W + o]] as const) s.face([f.at(a, top2 + line[0]![1], o), f.at(b, top2 + line[0]![1], o), f.at(b, top2 + line[0]![1], -d.deep), f.at(a, top2 + line[0]![1], -d.deep)], [[0, 0], [o, 0], [o, d.deep], [0, d.deep]], m, 0.5, [0, -1, 0]);
-        s.face([f.at(-o, top2 + Math.min(0, line[0]![1]), o), f.at(W + o, top2 + Math.min(0, line[0]![1]), o), f.at(W + o, top2 + Math.min(0, line[0]![1]), 0), f.at(-o, top2 + Math.min(0, line[0]![1]), 0)], [[0, 0], [W, 0], [W, o], [0, o]], m, 0.5, [0, -1, 0]);
+        // The gable over the window, back in the plane of its front.
+        if (d.top !== 'flat') s.face([[0, 0] as HousePoint, ...line.slice(1, -1), [W, 0] as HousePoint].reverse().map(([a, b]) => f.at(a, top2 + b, 0)), [[0, 0] as HousePoint, ...line.slice(1, -1), [W, 0] as HousePoint].reverse(), m, 0.85, f.way(0, 0, 1));
+        // Its ridge: a rolled cap that dies into the big roof.
+        if (d.top === 'gable') { const z = top2 + line[1]![1] + lip, [v, y] = end(z); this.roll(at(mid, z, o + 0.04), at(mid, y, v), 0.045, rm); }
+        s.face([at(-0.06, d.z - 0.01, 0.07), at(W + 0.06, d.z - 0.01, 0.07), at(W + 0.06, d.z + 0.03, 0), at(-0.06, d.z + 0.03, 0)], [[0.05, 0], [0.06, 0], [0.06, 0.1], [0.05, 0.1]], under, 0.9);
       }
     }
+  }
+
+  /** A rolled edge of sheet metal lying along a hip or a ridge, from `a` up to `b`. */
+  private roll(a: V3, b: V3, r: number, m: number) {
+    const s = this.crown, d = unit(sub(b, a)), side = unit(cross(d, [0, 1, 0])), up = cross(side, d), L = Math.hypot(...sub(b, a));
+    if (L < 0.08) return;
+    const n = 4, put = (q: V3, k: number): V3 => { const t = (Math.PI * k) / n, c = Math.cos(t) * r * 1.5, h = (Math.sin(t) - 0.6) * r; return [q[0] + side[0] * c + up[0] * h, q[1] + side[1] * c + up[1] * h, q[2] + side[2] * c + up[2] * h]; };
+    for (let k = 0; k < n; k++) s.face([put(a, k), put(b, k), put(b, k + 1), put(a, k + 1)], [[0.05, 0], [0.05, L], [0.07, L], [0.07, 0]], m, [1, 1, 1, 1].map((v) => v * (k === 0 || k === n - 1 ? 0.8 : 1)));
   }
 
   /** How high the roof is over a point of the outline's plane. */
@@ -584,19 +666,54 @@ class Builder {
       if (!o.open) s.flat(lid(z1), [], (p) => [p[0], -p[2]], mat, true);
       if (o.under) s.flat(lid(z0), [], (p) => [p[0], -p[2]], mat, false, 0.5);
     };
-    const low = z - 0.6;
+    // Something round: its outline as [half its width, height] from the foot up, turned; smooth all round, so no flat sides show.
+    const turned = (cx: number, cy: number, line: HousePoint[], mat: number, shade: number | number[] = 1, sides = 14) => {
+      const mid = this.plan([cx, cy]), k = this.crown.pos.length / 3, ring = Array.from({ length: sides + 1 }, (_, i) => (i / sides) * Math.PI * 2);
+      for (let j = 0; j < line.length - 1; j++) {
+        const [r0, z0] = line[j]!, [r1, z1] = line[j + 1]!, l = Math.hypot(r1 - r0, z1 - z0) || 1, out = (z1 - z0) / l, up = -(r1 - r0) / l;
+        for (const [r, y, q] of [[r0, z0, j], [r1, z1, j + 1]] as const) for (const t of ring) {
+          s.pos.push(mid[0] + Math.cos(t) * r, y - this.heights.zero, mid[1] + Math.sin(t) * r); s.nor.push(Math.cos(t) * out, up, Math.sin(t) * out); s.uv.push(0.05 + 0.02 * Math.cos(t), y);
+          s.mat.push(mat, Math.round(255 * (typeof shade === 'number' ? shade : shade[q]!)), (s.lid ? 1 : 0) + (s.before ? 2 : 0), s.wall);
+        }
+        const o = k + j * 2 * (sides + 1), p = sides + 1;
+        for (let i = 0; i < sides; i++) { if (r0 > 1e-6) s.index.push(o + i, o + p + i, o + i + 1); if (r1 > 1e-6) s.index.push(o + i + 1, o + p + i, o + p + i + 1); }
+      }
+    };
+    const low = z - 0.6, pot = this.m(t.pot ?? t.cap ?? t.material), flat = this.roofAt(body, at(w / 2, d / 2)) - this.roofAt(body, at(-w / 2, -d / 2)) < 0.05;
+    // What comes up through the roof has metal turned up round its foot.
+    const skirt = (rx: number, ry: number, mat: number) => { if (flat) prism(ring(rx + 0.035, ry + 0.035), z - 0.05, z + 0.16, mat); };
+    const wall = (rx: number, ry: number, z0: number, z1: number, mat: number, s0: number, s1: number) => ring(rx, ry).forEach((p, i, r) => { const e = this.edgeWall(p, r[(i + 1) % 4]!); this.rect(s, e, 0, e.length, z0, z1, 0, mat, [s0, s0, s1, s1]); });
     if (t.kind === 'chimney') {
-      prism(ring(w / 2, d / 2), low, z + h, m, { open: true });
-      prism(ring(w / 2 + 0.07, d / 2 + 0.07), z + h - 0.12, z + h + 0.05, cap, { under: true });
-      const k = Math.max(1, Math.round(w / 0.55));
-      for (let i = 0; i < k; i++) { const p = at(((i + 0.5) / k - 0.5) * w, 0); prism(Array.from({ length: 8 }, (_, q) => [p[0] + Math.cos(q * Math.PI / 4) * 0.12, p[1] + Math.sin(q * Math.PI / 4) * 0.12] as HousePoint), z + h, z + h + 0.32, cap); }
+      // Bricks, two courses that step out under the top, a slab, and a pot for every flue; soot down from the top.
+      const neck = z + h - 0.4;
+      wall(w / 2, d / 2, low, neck, m, 0.8, 0.95);
+      prism(ring(w / 2 + 0.035, d / 2 + 0.035), neck, neck + 0.14, m, { under: true });
+      wall(w / 2, d / 2, neck + 0.14, z + h - 0.16, m, 0.85, 0.72);
+      prism(ring(w / 2 + 0.05, d / 2 + 0.05), z + h - 0.16, z + h - 0.04, m, { under: true });
+      prism(ring(w / 2 + 0.09, d / 2 + 0.09), z + h - 0.04, z + h + 0.05, cap, { under: true });
+      skirt(w / 2, d / 2, cap);
+      const long = Math.max(w, d), k = Math.max(1, Math.round(long / 0.55)), y = z + h + 0.05, R = Math.min(0.15, Math.min(w, d) * 0.24);
+      for (let i = 0; i < k; i++) {
+        const u = ((i + 0.5) / k - 0.5) * (long - 0.1), p = w >= d ? at(u, 0) : at(0, u), tall = 0.42 + 0.07 * (hash32(this.body, i, Math.round(t.at[0] * 10)) % 4);
+        // Mortar round its foot, the pot, its rim, and the black hole down it.
+        turned(p[0], p[1], [[R + 0.07, y], [R + 0.01, y + 0.06]], cap, 0.9);
+        turned(p[0], p[1], [[R, y], [R * 0.84, y + tall - 0.09], [R * 1.12, y + tall - 0.07], [R * 1.12, y + tall], [R * 0.78, y + tall], [R * 0.74, y + tall - 0.12], [0, y + tall - 0.12]], pot, [1, 0.8, 0.8, 0.7, 0.6, 0.08, 0.05]);
+      }
     } else if (t.kind === 'box' || t.kind === 'hatch') {
-      prism(ring(w / 2, d / 2), low, z + h, m, { open: true });
+      wall(w / 2, d / 2, low, z + h, m, 0.85, 1);
       prism(ring(w / 2 + 0.08, d / 2 + 0.08), z + h, z + h + (t.kind === 'box' ? 0.12 : 0.05), cap, { under: true });
+      if (Math.min(w, d) > 0.5) skirt(w / 2, d / 2, cap);
     } else if (t.kind === 'cowl') {
-      prism(ring(w / 2, d / 2, 10), low, z + h * 0.72, m);
-      prism(ring(w * 0.72, d * 0.72, 10), z + h * 0.78, z + h, cap, { under: true });
-    } else prism(ring(w / 2, d / 2, t.kind === 'mast' ? 4 : 8), low, z + h, m);
+      // A vent: its pipe, a collar at the foot, and a hat of sheet metal on it with a gap for the air.
+      const R = Math.min(w, d) / 2, y = z + h;
+      turned(t.at[0], t.at[1], [[R * 0.8, low], [R * 0.8, y - h * 0.26], [R, y - h * 0.24], [R, y - h * 0.2], [0, y - h * 0.2]], m, [0.7, 1, 1, 0.8, 0.1], 18);
+      turned(t.at[0], t.at[1], [[R * 1.25, z - 0.01], [R * 1.15, z + 0.03], [R * 0.82, z + 0.14]], cap, 0.9, 18);
+      turned(t.at[0], t.at[1], [[0, y - h * 0.13], [R * 1.42, y - h * 0.15], [R * 1.45, y - h * 0.09], [R * 0.5, y + h * 0.04], [0, y + h * 0.06]], cap, [0.3, 0.45, 1, 1, 1], 18);
+    } else if (t.kind === 'pipe') {
+      const R = Math.min(w, d) / 2;
+      turned(t.at[0], t.at[1], [[R * 2.1, z - 0.01], [R * 1.05, z + 0.12]], cap, 0.9);
+      turned(t.at[0], t.at[1], [[R, low], [R, z + h - 0.05], [R * 1.25, z + h - 0.05], [R * 1.25, z + h], [R * 0.8, z + h], [R * 0.75, z + h - 0.15], [0, z + h - 0.15]], m, [0.8, 1, 1, 1, 0.7, 0.1, 0.05]);
+    } else prism(ring(w / 2, d / 2, 4), low, z + h, m);
   }
 
   /**
@@ -716,7 +833,7 @@ export const buildHouse = (spec: HouseSpec, place: HousePlace, mine?: (x: number
 export const materialList = (spec: HouseSpec): HouseMaterial[] => Object.values(spec.materials);
 /** Which of them only stand on a roof (a dormer's cheeks, a chimney, a box) and are in no wall: the moon reaches them as it does the roof. */
 export function onRoofs(spec: HouseSpec): boolean[] {
-  const up = new Set(spec.bodies.flatMap((b) => [...(b.roof.dormers ?? []).map((d) => d.material), ...(b.things ?? []).flatMap((t) => [t.material, t.cap ?? t.material])]));
+  const up = new Set(spec.bodies.flatMap((b) => [...(b.roof.dormers ?? []).map((d) => d.material), ...(b.things ?? []).flatMap((t) => [t.material, t.cap ?? t.material, t.pot ?? t.material])]));
   const walls = JSON.stringify(spec.bodies.map((b) => [b.fronts, b.trims, b.quoins, b.pipes]));
   return Object.keys(spec.materials).map((n) => up.has(n) && !walls.includes(JSON.stringify(n)));
 }

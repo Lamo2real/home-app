@@ -42,7 +42,8 @@ export class HomeCaster {
   private spans = new Map<THREE.Mesh | string, [number, number]>();
   private gone = new Map<THREE.Mesh | string, Float32Array>();
 
-  constructor(private readonly home: THREE.Object3D) {}
+  /** `shines`: whether the light from far away (the sun, or a piece of the sky) gives any light now; at night there is no shadow of it to draw. */
+  constructor(private readonly home: THREE.Object3D, private readonly shines: () => boolean = () => true) {}
 
   /** Throws the meshes away: the parts throw their own shadows again. */
   clear() {
@@ -129,7 +130,7 @@ export class HomeCaster {
     mesh.raycast = () => {};
     // three asks the main camera's layers in the shadow pass, so it is in the main pass too: there it draws nothing.
     mesh.onBeforeRender = () => all.setDrawRange(0, 0);
-    mesh.onBeforeShadow = (_r, _o, _c, from) => all.setDrawRange(0, casts(from));
+    mesh.onBeforeShadow = (_r, _o, _c, from) => all.setDrawRange(0, (from as THREE.OrthographicCamera).isOrthographicCamera && !this.shines() ? 0 : casts(from));
     this.home.add(mesh);
     return mesh;
   }

@@ -57,8 +57,8 @@ const dormers = (edge: number, x: number[], top: number, round = true) => ({
 });
 const slopes = [{ in: 0.3, up: 0.06, material: 'roof' }, { in: 1.1, up: 2.5, material: 'roof' }, { in: 1.45, up: 0.55, material: 'roof' }];
 /** The front house's roof is lower and its dormers small: from the home's windows one sees over it to the sky. */
-const FRONT_SLOPES = [{ in: 0.3, up: 0.06, material: 'sheet' }, { in: 0.8, up: 1.5, material: 'sheet' }, { in: 1.75, up: 0.18, material: 'sheet' }];
-const small = (edge: number, x: number[]) => ({ ...dormers(edge, x, FRONT_TOP, false), z: FRONT_TOP + 0.1, window: 'attic', width: 1.2, height: 1.32, back: 0.2, deep: 1.9, material: 'sheetside', roof: 'sheet', top: 'gable' as const });
+const FRONT_SLOPES = [{ in: 0.3, up: 0.06, material: 'sheet' }, { in: 0.8, up: 1.66, material: 'sheet' }, { in: 1.75, up: 0.3, material: 'sheet' }];
+const small = (edge: number, x: number[]) => ({ ...dormers(edge, x, FRONT_TOP, false), z: FRONT_TOP + 0.08, window: 'attic', width: 1.2, height: 1.24, back: 0.2, deep: 1.9, material: 'sheetside', roof: 'sheet', top: 'gable' as const });
 /** A window of the yard house: its stone band is plain, or has a hood on the first floor. */
 const flat = (width: number, height: number, parts: number, hood = false): HouseWindow => ({
   kind: 'window', width, height, parts, ...(height > 1.2 ? { transom: Math.round(height * 68) / 100 } : {}), colour: '#ece6d8', reveal: 0.22,
@@ -83,7 +83,7 @@ export const DEMO_HOUSE: HouseSpec = {
     yard: { kind: 'render', colour: '#d9ccb0' },
     roof: { kind: 'seam', colour: '#4d5254', rough: 0.62 },
     // The front house's roof is sheet metal too, painted the red-brown of its time and faded since.
-    sheet: { kind: 'seam', colour: '#61463c', rough: 0.7 },
+    sheet: { kind: 'seam', colour: '#664738', rough: 0.72 },
     sheetside: { kind: 'plain', colour: '#573e35', rough: 0.75 },
     pipe: { kind: 'plain', colour: '#8b8577', rough: 0.55 },
     patch: { kind: 'render', colour: '#cdc0a5' },
@@ -95,6 +95,7 @@ export const DEMO_HOUSE: HouseSpec = {
     slab: { kind: 'plaster', colour: '#b5ad9c' },
     brick: { kind: 'brick', colour: '#8a6352', joint: '#9a8f83' },
     cap: { kind: 'plain', colour: '#66615a', rough: 0.8 },
+    pot: { kind: 'plain', colour: '#6f4a3b', rough: 0.9 },
     lift: { kind: 'render', colour: '#b3ab9c' },
   },
   windows: {
@@ -160,8 +161,8 @@ export const DEMO_HOUSE: HouseSpec = {
       ],
       roof: { material: 'lid', slopes, dormers: [dormers(0, [2.2, 5.7, 11.9, 16.5, 20.2], TOP), dormers(1, [3, 7.4, 11.7, 16], TOP), dormers(3, [3, 7.2, 11.4], TOP, false), dormers(6, [1.9, 5.4, 8.9], TOP, false)] },
       things: [
-        { kind: 'chimney', at: [-1.2, 0.2], size: [2.2, 0.75, 1.6], material: 'brick', cap: 'cap' },
-        { kind: 'chimney', at: [12.9, 9.6], size: [0.75, 2.2, 1.5], material: 'brick', cap: 'cap' },
+        { kind: 'chimney', at: [-1.2, 0.2], size: [2.2, 0.75, 1.6], material: 'brick', cap: 'cap', pot: 'pot' },
+        { kind: 'chimney', at: [12.9, 9.6], size: [0.75, 2.2, 1.5], material: 'brick', cap: 'cap', pot: 'pot' },
         { kind: 'box', at: [11.8, -1], size: [2.6, 2.1, 1.7], material: 'lift', cap: 'cap' },
         { kind: 'hatch', at: [12.6, 4.6], size: [1, 1, 0.35], material: 'cap' },
         { kind: 'cowl', at: [2.4, -0.4], size: [0.42, 0.42, 0.85], material: 'cap' },
@@ -205,10 +206,10 @@ export const DEMO_HOUSE: HouseSpec = {
       ],
       roof: { material: 'lid', slopes: FRONT_SLOPES, dormers: [small(4, [1.9, 5.1, 8.5, 12.3, 17, 21.7, 25.5, 28.9, 32.1]), small(5, [2.6, 6.2, 9.6, 13, 16.4, 19.8, 23.4]), small(2, [4.4, 10, 15.6]), small(1, [6.5, 12.9])] },
       things: [
-        { kind: 'chimney', at: [-7.4, 18.2], size: [2.2, 0.75, 1.5], material: 'brick', cap: 'cap' },
-        { kind: 'chimney', at: [3.4, 18], size: [2.6, 0.75, 1.6], material: 'brick', cap: 'cap' },
-        { kind: 'chimney', at: [12.6, 18.2], size: [2.2, 0.75, 1.5], material: 'brick', cap: 'cap' },
-        { kind: 'chimney', at: [-13.9, 5], size: [0.75, 2, 1.5], material: 'brick', cap: 'cap' },
+        { kind: 'chimney', at: [-7.4, 18.2], size: [2.2, 0.75, 1.5], material: 'brick', cap: 'cap', pot: 'pot' },
+        { kind: 'chimney', at: [3.4, 18], size: [2.6, 0.75, 1.6], material: 'brick', cap: 'cap', pot: 'pot' },
+        { kind: 'chimney', at: [12.6, 18.2], size: [2.2, 0.75, 1.5], material: 'brick', cap: 'cap', pot: 'pot' },
+        { kind: 'chimney', at: [-13.9, 5], size: [0.75, 2, 1.5], material: 'brick', cap: 'cap', pot: 'pot' },
         { kind: 'hatch', at: [-1.6, 18.4], size: [1, 1, 0.35], material: 'cap' },
         { kind: 'cowl', at: [8.4, 17.6], size: [0.42, 0.42, 0.85], material: 'cap' },
         { kind: 'cowl', at: [-13.8, 11], size: [0.42, 0.42, 0.85], material: 'cap' },

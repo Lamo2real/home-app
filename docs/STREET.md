@@ -168,7 +168,8 @@ the home carry panes, pipes, boxes, aerials, rails and walks (`roofKit`), and sh
 
 **Up close it stands out for real.** On a computer, within 95 m, each window has a real sill and the best floors real hoods or little
 gables (`trims`), exactly where the shader draws the window; none where a balcony hangs right above. Roofs near the home have
-ridge tiles, a snow rail (`ridges`) and dormers with a gable, cheeks and a white frame (`dormers`). They are all part of the one `bits`
+ridge tiles, a snow rail (`ridges`) and dormers with a gable, cheeks, valleys and a white frame (`dormers`); pots and vents are round (`tube`). On a phone the houses within 50 m have
+real sills and hoods too (`trims`). They are all part of the one `bits`
 mesh, so they cost triangles but no draw calls.
 
 ## Seen from outside

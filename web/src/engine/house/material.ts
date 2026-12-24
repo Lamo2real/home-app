@@ -238,7 +238,11 @@ void hsSurface() {
     float W = 0.25 / C.x, l = vHsUv.x / W, lane = floor(l), to = (fract(l + 0.5) - 0.5) * W, w = fwidth(vHsUv.x) * 0.6, w2 = fwidth(vHsUv.y) * 0.6, near = 1.0 - smoothstep(0.1, 0.3, w);
     float own = hsHash(lane * 1.7), fold = (fract(vHsUv.y / 1.9 + own * 7.0) - 0.5) * 1.9, cell = hsHash2(vec2(lane, floor(vHsUv.y / 1.9 + own * 7.0)));
     float rib = 1.0 - smoothstep(0.014, 0.016 + w, abs(to)), shade_ = hwBand(to, 0.012, 0.075, w), lap = 1.0 - smoothstep(0.008, 0.012 + w2, abs(fold));
-    c *= (0.87 + 0.17 * own + 0.12 * cell) * (1.0 + near * (0.42 * rib - 0.5 * shade_ * (1.0 - rib) - 0.16 * lap));
+    float dirt = hsNoise(vec2(vHsUv.x * 1.1, vHsUv.y * 0.22) + 53.0), newer = step(0.9, hsHash2(vec2(lane + 9.0, floor(vHsUv.y / 1.9 + own * 7.0))));
+    // No two sheets are alike: each has its own tone and warmth, some are newer, all of them are darker below the lap where the dirt gathers.
+    c *= (0.66 + 0.24 * own + 0.32 * cell) * mix(1.0, 0.78, newer) * mix(vec3(0.94, 1.0, 1.05), vec3(1.05, 1.0, 0.93), hsHash(lane + 31.0)) * (1.0 - 0.14 * smoothstep(0.0, 0.8, fold)) * (1.0 + near * (0.42 * rib - 0.55 * shade_ * (1.0 - rib) - 0.3 * lap));
+    // Soot and years: long dark runs down the slope, and grey bloom where the paint has gone.
+    c *= 1.0 - 0.34 * smoothstep(0.52, 0.8, dirt); c = mix(c, vec3(dot(c, vec3(0.3, 0.6, 0.1))) * vec3(1.06, 1.0, 0.95), 0.45 * smoothstep(0.45, 0.8, hsNoise(vHsUv * vec2(0.5, 0.33) + 71.0)));
     c = mix(c, c * vec3(1.14, 1.02, 0.88), 0.55 * smoothstep(0.62, 0.86, hsNoise(vec2(vHsUv.x * 2.3, vHsUv.y * 0.5) + 17.0)) * roof);
     seam.x = near * (hwBand(to, 0.004, 0.02, w) - hwBand(to, -0.02, -0.004, w)) * 0.7 + 0.05 * (own - 0.5);
     seam.y = 0.06 * (cell - 0.5);
@@ -450,7 +454,7 @@ Hw hwLook() {
     inside = mix(inside, vec3(0.035, 0.06, 0.025) * (day * 0.5 + lamp * 0.35), leaf * 0.9 * clear_ * (1.0 - cloth));
     float bulb = step(0.8, r.x) * on; vec2 lp = vec2((bx - 0.5) * S.x, p.y - 0.3); inside += warm * hsGain * look_ * bulb * (0.8 * hwIn(0.1 - length(lp * vec2(1.0, 1.15)), a + 0.006) + 0.10 / (0.12 + dot(lp, lp) * 5.0));
   }
-  vec3 behind = dye * (lamp * 0.24 + day * mix(0.19, 0.035, hsLit));
+  vec3 behind = dye * (lamp * 0.24 + day * mix(0.135, 0.035, hsLit));
   inside = mix(inside, behind, cloth);
   // ---- what it mirrors: the sky, the houses across, the road. Two panes: more than one, and each hangs a hair its own way.
   float f = 0.04 + 0.96 * pow(1.0 - clamp(vz, 0.0, 1.0), 5.0), F = clamp(mix(0.13 + 0.87 * pow(1.0 - clamp(vz, 0.0, 1.0), 3.6), 4.0 * f / (1.0 + 3.0 * f), hsLit), 0.0, 0.94) * (kind > 2.5 ? 0.0 : 1.0);
@@ -466,7 +470,10 @@ Hw hwLook() {
   vec3 mirror = mix(road, mix(across, hsSkyAt(vec3(R.x, max(R.y, 0.02), R.z)), smoothstep(eaves - 0.6, eaves + 0.6, hit)), smoothstep(-0.4, 0.4, hit));
   // By day an old pane is never quite flat: some of the sky over the roofs lies in every one, more near its top and higher up the house, each a little otherwise.
   float sheen = smoothstep(0.1, 1.15, p.y / S.y + 0.9 * (hsHash(s + side_ * 9.3) - 0.5) + 0.35 * clamp((vHsP.y - hsGround) / 18.0, 0.0, 1.0)) * (1.0 - hsLit);
-  mirror = mix(mirror, hsSkyAt(normalize(vec3(R.x, 0.3 + 0.5 * abs(R.y), R.z))), 0.5 * sheen);
+  // It changes over the front: here a bright cloud lies in the panes, there the deep blue between two, and some look straight into the room.
+  float lies = dot(vHsP, T), drift = hsNoise(vec2(lies * 0.13 + N.x * 7.0, vHsP.y * 0.17 + N.z * 5.0) + lean.xy * 0.9), cloud = smoothstep(0.38, 0.72, hsNoise(vec2(lies * 0.31 + p.x * 0.35, vHsP.y * 0.42) + drift * 2.0 + lean.xy * 2.4));
+  vec3 up_ = hsSkyAt(normalize(vec3(R.x, 0.3 + 0.5 * abs(R.y), R.z))); up_ = mix(up_ * vec3(0.72, 0.8, 0.9), up_ * vec3(1.42, 1.34, 1.22), cloud);
+  mirror = mix(mirror, up_, clamp(sheen * mix(0.25, 1.15, drift), 0.0, 0.92)); F = mix(F, max(F, 0.42 * drift + 0.06), (1.0 - hsLit) * step(kind, 1.5) * (1.0 - 0.7 * mine));
   float under = 1.0 - 0.45 * (hwSpan(pane.x - sash, -0.01, 0.035, a) + 0.5 * smoothstep(S.y - 0.3, S.y - 0.05, p.y)) * fine;
   o.glow = glass * ((1.0 - F) * inside * under + F * mirror);
   o.colour = mix(mix(paint, paint * 0.5, edge), dye * cloth * 0.5 * (1.0 - F), glass);
