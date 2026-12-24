@@ -297,12 +297,15 @@ export function PlanCanvas(p: Props) {
   latest.current = p;
 
   // ----- size -----
-  useEffect(() => {
+  // Measured before the first picture, so the plan is never empty while a slow phone gets to its next frame.
+  useLayoutEffect(() => {
     const el = wrapRef.current!;
-    const ro = new ResizeObserver(() => {
+    const measure = () => {
       const r = el.getBoundingClientRect();
       latest.current.onSize({ w: Math.round(r.width), h: Math.round(r.height) });
-    });
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
