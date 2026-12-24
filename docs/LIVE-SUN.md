@@ -166,6 +166,13 @@ and curtains let the day through (`LT_SHEER`, and a window's own light goes past
 
 In the evening what comes round is held back too (`ROUND_NIGHT`): each lamp is a pool of light and the wall between two lamps is darker.
 
+**A room of white tiles is brighter.** Its walls hand the light on again and again, so more of all its light comes round
+(`TILED` in `rooms.ts`; by day `ROUND_TILED`), its least light is higher (`WHITE_TILES`) and the eye opens a little wider for it
+(`TILED_WIDE`): white tiles are seen as white. That holds for a space that is a bathroom and nothing else. The tiles and the bath
+mirror the window as a shape with edges, a little different in each tile. Glaze takes that from the
+shader's own windows, moving and at rest (`ltMirrored`), never from the still view's window lamps as well: the two together
+burnt a patch of the wall out, and a lamp's few places left stripes in it.
+
 At night the window glass mirrors the lit room, moving and at rest: docs/WINDOW-VIEWS.md "The glass itself".
 
 ## Shadows
@@ -173,7 +180,11 @@ At night the window glass mirrors the lit room, moving and at rest: docs/WINDOW-
 - **The sun's**, one map for everything. The home's walls and furniture are merged into two colourless shapes (`caster.ts`),
   so drawing it again costs two calls, and it can follow the fly-in's cut. Its edge is as soft as the real sun's at that
   distance, softer behind thin clouds.
-- **At the foot of furniture** the floor is darker, whatever the light (`contact.ts`): looked at from below once per plan.
+- **At the foot of furniture** the floor is darker, whatever the light (`contact.ts`): looked at from below once per plan,
+  and again when furniture fades out of the camera's way or comes back while you walk (`leaveOut` in `caster.ts`): what has gone
+  leaves no dark patch on the floor.
+- **On tiles** the wall is darker round what stands or hangs close to it: the bath, the shelf, a towel, the mirror. That is on
+  the tiles' own corners (`shaded` in `furniture/wall-dressing.ts`, docs/MATERIALS.md "On the walls").
 - **What hangs on a wall and stands out from it** (curtains, radiators, open doors) is in that shape too, so it darkens the wall and
   the floor beside it. What lies flat on it (less than 3 cm: picture frames, trim) is not.
 - **Lamps' own shadows** are in the still view only.

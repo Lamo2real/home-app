@@ -3,71 +3,86 @@
 Lumen is a 3D smart-home PWA for Philips Hue. It is an npm workspace with one member, `web/`. The Python API, Terraform, the Tauri desktop app and the scripts each have their own tooling. Node 22 or newer, Python 3.13 (uv), Terraform ~1.15, Rust stable.
 
 ## Top level
-- `CONTRACT.md` — **the contract** (v1 to v1.21). §2 HomeState, §3 Commands, §4 Scenes, §5 HomeLayout, §6 Engine API, §7 HTTP API and error shape, §8 runtime config, then dated version addenda. Change it first.
+- `CONTRACT.md` — **the contract** (v1 to v1.25). §2 HomeState, §3 Commands, §4 Scenes, §5 HomeLayout, §6 Engine API, §7 HTTP API and error shape, §8 runtime config, then dated version addenda. Change it first.
 - `shared/contract.ts` — TS types for the contract, imported by web (`../../../shared/contract`). The Python mirror is `api/src/home_api/models.py` (pydantic).
 - `PRODUCT.md` — product purpose, users, principles, accessibility. `README.md` — overview and dev quickstart.
-- `docs/` — one spec per feature: HUE, MOTION (how the app moves), LAYOUT-EDITOR, LAYOUT-IMPORT (607 lines; API, cost guards, phone camera), LIVE-SUN, LIGHT-TYPES, TIME-AND-LOCATION, DAYLIGHT (lights follow the daylight), MODES (the owner's light modes), WALK (walk inside a room like in a game: seen from behind, or through your own eyes), WINDOW-VIEWS (photos out of the windows, seen while walking), BUILDING (the building around the home and the fly-in), PEOPLE (the owner adds people; one home each), GETTING-STARTED (the first-run checklist, help and the new-person demo), SIGNUP (anyone can sign up; the emails tick, the gate, the list), TOUR (the home tour at `/tour` and the app-wide blueprint look: tokens, type, grid), INSTALL-AND-SETTINGS, UPDATES, SOUNDS-AND-CURSOR, DESKTOP-APP, DEPLOY. `docs/drawings/` holds the UI spec sheets and motion HTML (`tour.html` is UI-TOUR-001). Code comments cite these as `docs/X.md "Section"`.
+- `docs/` — one spec per feature: HUE, MOTION (how the app moves), LAYOUT-EDITOR, LAYOUT-IMPORT (763 lines; API, cost guards, phone camera), LIVE-SUN (the sun, the skies and all the light in 3D), LIGHT-TYPES, TIME-AND-LOCATION, DAYLIGHT (lights follow the daylight), MODES (the owner's light modes), WALK (walk inside a room like in a game: seen from behind, or through your own eyes), WINDOW-VIEWS (photos out of the windows, seen while walking), BUILDING (the building around the home and the fly-in), PLACE (the owner's private file about the real house and street), STREET (the street around the home), MATERIALS (what the rooms, furniture and lamps are made of), LOOK (how the whole app looks: plaster, keys, photographs, one light), ROOM-PHOTOS (every room keeps its photos), PEOPLE (the owner adds people; one home each), GETTING-STARTED (the first-run checklist, help and the new-person demo), SIGNUP (anyone can sign up; the emails tick, the gate, the list), TOUR (the home tour at `/tour` and its blueprint look, only there), INSTALL-AND-SETTINGS, UPDATES, SOUNDS-AND-CURSOR, DESKTOP-APP, DEPLOY. `docs/drawings/` holds the UI spec sheets and motion HTML (`tour.html` is UI-TOUR-001). Code comments cite these as `docs/X.md "Section"`.
 - `.github/workflows/` — `ci.yml` (checks: e2e matrix, static, desktop), `deploy.yml` (calls ci, then deploys), `desktop.yml` (builds the installers).
 - `.claude/launch.json` — dev server preview config `web` (port 5173).
 - `review/`, `web/review/`, `web/test-results/`, `*/dist`, `api/build` — gitignored output (e2e screenshots, traces, builds). Ignore them.
 
 ## web/ (Vite + React 19 + three.js, no router lib, no state lib)
 - `src/main.tsx` — boot, install-prompt capture, mounting.
-- `src/state/store.ts` (1280) — the single app store (`useSyncExternalStore`): status, home, layout, scenes, sky pref, polling and Hue-busy retry, undo history. Open it for any app-state or data-flow change.
+- `src/state/store.ts` (1408) — the single app store (`useSyncExternalStore`): status, home, layout, scenes, sky pref, polling and Hue-busy retry, undo history. Open it for any app-state or data-flow change.
 - `src/state/live.ts` — Live sky state derived from site, weather and sun.
 - `src/providers/` — `types.ts` (the `Provider` interface and `ProviderError(code, message, status)`), `hue-api.ts` (the real backend client), `demo.ts` (demo home and site).
 - `src/auth/auth.ts` — in-app Cognito sign-in (direct user-pool API).
-- `src/engine/` — three.js renderer.
-  - `index.ts` (2070) — Engine class: public API (CONTRACT §6), sky modes, quality, the ground grid (`grid` option) and `house.tour` (CONTRACT v1.17).
-  - `build.ts` (1158) — meshes for walls, floors, furniture, fixtures and shadow stand-ins.
-  - `layout-view.ts` (402) — diffs the layout so only changed parts are rebuilt.
-  - `sun.ts` — engine-side Live sun lighting. `window-views.ts` — the photo backdrops outside the windows.
-  - `building.ts` — the building around the home: floors, windows, roof, the navy ground plate, the photo from above (docs/BUILDING.md).
+- `src/engine/` — three.js renderer. `home.ts` is what Home loads of it, apart from the rest of the app.
+  - `index.ts` (3617) — Engine class: public API (CONTRACT §6), camera, sky modes, quality, walking, the ground grid (`grid` option) and `house.tour`. It hands the work to the files below.
+  - `build.ts` (736) — meshes for floors, walls, ceilings, furniture, fixtures and shadow stand-ins.
+  - `layout-view.ts` (455) — diffs the layout so only changed parts are rebuilt.
+  - `camera-fit.ts` — how far back the camera stands. `compile-wait.ts` — shaders ready before the fly-in.
+  - `sun.ts` — the Live sky applied and the sun's shadow box. `window-views.ts` — the photo backdrops outside the windows. `mirrors.ts` — the real reflection in a mirror while you walk.
+  - `light/` — all the light (docs/LIVE-SUN.md). `home-light.ts` (599) runs it; `moods.ts`, `skies.ts` and `sky.ts` the moods and prepared skies; `rooms.ts` and `plan-map.ts` the light in each room; `shaders.ts` (474) and `shared.ts` what every surface's shader does and its numbers; `still.ts` (594) the still view; `contact.ts` and `caster.ts` shadows; `surfaces.ts` the house and the ground; `glass.ts` window glass; `cut.ts` the fly-in's cut; `pace.ts` slow devices; `warm.ts` the first visit; `no-card.ts` no graphics card.
+  - `materials/` — `palette.ts` (every material), `library.ts` (their pictures and the loading queue), `shapes.ts` (`Kit`, which puts a piece together), `uv.ts` (pictures in real size), `files.ts` (written by a script: do not edit).
+  - `furniture/` — `pieces.ts` (716, every kind of furniture), `models.ts` and `pack.ts` (real models), `lamps.ts`, `mirror.ts`, `context.ts` (what stands round a piece), `wall-plan.ts` and `wall-dressing.ts` (tiles, towels, frames, curtains and pictures on the walls: where, and drawn).
+  - `pictures/` — pictures in the graphics card's own small formats, made in a worker.
+  - `building.ts` — the building around the home, its place and the photo from above (docs/BUILDING.md).
+  - `house/` — the house itself, from a HouseSpec: `build.ts` (717, its shapes), `material.ts` (709), `auto.ts` (a house without a spec), `demo-house.ts`, `front.ts` (the home's own front), `section.ts` (the cut floor), `mesh.ts`, `pictures.ts`.
+  - `street/` — the street (docs/STREET.md): `in-home.ts` (joins it to the home), `index.ts` (`createStreet`), `houses.ts` (612), `ground.ts`, `trees.ts`, `crowd.ts` (trees, cars, lamps in numbers), `far.ts`, `light.ts` and `maps.ts` (its light), `clear.ts` (houses in the way), `levels.ts` (how finely), `demo.ts` (the sample street), `assets.ts`, `pack.ts`, `shapes.ts`, `solid.ts`, `sky-dome.ts`.
+  - `photo/` — photographs of the home for the cards (docs/LOOK.md "Photographs"): `studio.ts`, `set.ts`, `prints.ts`. `ui-hooks.ts` — `house.ui`, what the interface asks of the engine.
+  - `walk-rig.ts` — you and the camera behind you, frame to frame. `walk-open.ts` — walls and furniture that open for the camera. `walk-hide.ts` — leaves out what walls hide. `walk-outline.ts` — the line round the lamp you can switch.
+  - `avatar.ts` — the figure built from code. `person.ts` — the person from a file (`person-file.ts` reads it, `person-reach.ts` his arm, `person-shadow.ts` his shadow).
   - `blueprint.ts` — the tour's blueprint look: shared unlit materials, edge lines, the ground grid, the building's plate and grid, the ring (docs/TOUR.md).
-  - `walk-rig.ts` — you and the camera behind you while walking, frame by frame; `avatar.ts` — the figure, behind a small interface so a character from a file can take its place (docs/WALK.md).
   - `demo-layout.json` — the demo home.
 - `src/lib/` — pure logic, mostly tested in `web/test`.
-  - `layout-edit.ts` (1762) — every pure HomeLayout edit op, validation, geometry, History. Open it for any wall, room, furniture or lamp CRUD.
+  - `layout-edit.ts` (2002) — every pure HomeLayout edit op, validation, geometry, History. Open it for any wall, room, furniture or lamp CRUD.
   - `catalog.ts` — light types and furniture catalog, and each piece as it is drawn (`furnitureParts`: what you walk into).
   - `scenes.ts` — built-in scenes. `modes.ts` — the owner's light modes (editor draft, ideas). `placement.ts` — match Hue lights to lamps. `color.ts` — kelvin, mirek, xy to RGB.
   - `sun.ts` (475) — solar position and light colour.
   - `geocode.ts`, `places.ts` — address search, place names.
   - Layout import: `layoutImport.ts` (API client), `import-image.ts` (re-encode, PDF, HEIC), `import-merge.ts`, `import-scale.ts`, `import-store.ts`, `import-flow.ts`.
   - Photo tour: `shot-planner.ts`, `phone-pairing.ts`, `photo-attempt.ts`, `timeout.ts`.
-  - Install and updates: `install.ts` (411), `nudge.ts`, `downloads.ts`, `update.ts`, `version.ts`.
+  - Install and updates: `install.ts` (404), `nudge.ts`, `downloads.ts`, `update.ts`, `version.ts`.
   - Home tour (docs/TOUR.md): `tour.ts` (steps, room accents, room numbers, light and sun, card choice), `tour-shots.ts` (shot times and curves), `tour-play.ts` (autoplay clock, keys, swipe, layout sizes).
   - `snap.ts` — smart snapping on the Plan (corners, ends, wall faces, guides) and stretching a strip by one end (docs/LAYOUT-EDITOR.md "Smart snapping").
   - `multi.ts` — many at once on the Plan: box picking, move, copy and paste, line up, space evenly (docs/LAYOUT-EDITOR.md "Many at once").
   - `arrange.ts` — layers (show, hide, lock a kind), lock one thing, groups, to the front and back (docs/LAYOUT-EDITOR.md "Layers, lock and groups").
   - `first-hints.ts` — the Plan's first-use tips, once per device (docs/LAYOUT-EDITOR.md "First-use tips").
   - `plan-actions.ts` — the Plan's bar next to the selection, its menu and the keys sheet: lists and placement (docs/LAYOUT-EDITOR.md "The bar, the menu and the keys").
-  - `motion.ts` — motion rules (lamp bloom, sliding highlights; docs/MOTION.md). `walk.ts` — walking inside a room: start spot, steps, walls, doors, furniture (docs/WALK.md). `third-person.ts` — walking seen from behind: speeding up, turning, strides, where the camera may be, what is in between; `gait.ts` — how the figure moves its body (docs/WALK.md "Seen from behind", "The figure"). `window-views.ts` — views out of the windows: guide, blend, cache (docs/WINDOW-VIEWS.md). `building.ts` — the building from OpenStreetMap (Overpass), metres ↔ plan, placing the home in it. `aerial.ts` — the Esri photo from above (tiles, credits). `people.ts` — People checks and words. `invite.ts` — the invite link. `account.ts` — forget the last account's things. `sound.ts` — click sounds. `activity.ts` — "busy" gate for pop-ups. `hotspots.ts` — lamp button layout.
+  - Walking (docs/WALK.md): `third-person.ts` (790, how you speed up and turn, and where the camera behind you is), `walk-walls.ts` (what opens for it), `walk-seen.ts` (what walls hide), `walk-aim.ts` (which lamp you mean), `walk-map.ts` (the small map), `walk-pad.ts` (a game controller), `gait.ts` (how the body moves), `footsteps.ts`.
+  - The house and the street: `house-spec.ts` (what a house looks like, as data), `facade.ts` (window bays, the entrance), `flight.ts` (the fly-in's path), `home-show.ts` (Home's opening), `demo-ground.ts`, `street-spec.ts` (a street as data), `street-osm.ts` (one from the map), `street-source.ts` (which street stands), `street-yes.ts` (the owner's yes to asking the map), `place.ts` and `place-file.ts` (the place pack, docs/PLACE.md).
+  - Photographs (docs/LOOK.md "Photographs"): `photo-plan.ts` (what each shows), `photo-spot.ts` and `photo-rays.ts` (where the camera stands), `photo-sky.ts`, `photo-store.ts`, `photo-cache.ts`. `make-room.ts` — the picture steps out from under a panel. `room-sight.ts` — which room each spot of the picture shows.
+  - The Plan's look: `plan-look.ts` (566), `plan-floors.ts`, `plan-light.ts`, `plan-tops.ts` (furniture from above).
+  - Room photos (docs/ROOM-PHOTOS.md): `room-photos.ts`, `room-check.ts` (wall and corner checks), `save-photos.ts` (save to the phone).
+  - `motion.ts` — motion rules (lamp bloom, sliding highlights; docs/MOTION.md). `walk.ts` — walking inside a room: start spot, steps, walls, doors, furniture (docs/WALK.md). `window-views.ts` — views out of the windows: guide, blend, cache (docs/WINDOW-VIEWS.md). `building.ts` — the building from OpenStreetMap (Overpass), metres ↔ plan, placing the home in it. `aerial.ts` — the Esri photo from above (tiles, credits). `people.ts` — People checks and words. `invite.ts` — the invite link. `account.ts` — forget the last account's things. `sound.ts` — click sounds. `activity.ts` — "busy" gate for pop-ups. `hotspots.ts` — lamp button layout. `credits.ts` — reads the root CREDITS.md. `storage.ts` — browser storage that never throws.
 - `src/ui/` — React components.
-  - `Shell.tsx` — tabs and routing by path. `Stage.tsx` (650) — engine lifecycle, the 3D view and its room tags. `Tour.tsx` and `tour-charts.tsx` — the home tour's HUD, card, charts, legend and controls (docs/TOUR.md). `Pages.tsx` — Rooms and Scenes pages.
-  - `Plan.tsx` (504) — the Plan tab container. `Inspector.tsx` — light panel. `GetApp.tsx` (557) — download page.
-  - `settings/People.tsx` — Settings → People (docs/PEOPLE.md). `setup/Checklist.tsx` — Settings → Getting started and the Home chip (docs/GETTING-STARTED.md; the pure logic is `lib/setup.ts`). `ModeEditor.tsx` — the light mode editor (docs/MODES.md). `Walk.tsx` — the walk view's dot, hint, camera button and phone stick (docs/WALK.md). `BuildingMap.tsx` — the Leaflet map in Settings → Your building.
+  - `Shell.tsx` — tabs and routing by path. `Stage.tsx` (894) — engine lifecycle, the 3D view and its room tags. `Tour.tsx` and `tour-charts.tsx` — the home tour's HUD, card, charts, legend and controls (docs/TOUR.md). `Pages.tsx` — Rooms and Scenes pages. `HomeShow.tsx` — Home's opening. `RoomView.tsx` — a room on Home.
+  - `Plan.tsx` (778) — the Plan tab container. `Inspector.tsx` — light panel. `GetApp.tsx` (563) — download page.
+  - `settings/People.tsx` — Settings → People (docs/PEOPLE.md). `setup/Checklist.tsx` — Settings → Getting started and the Home chip (docs/GETTING-STARTED.md; the pure logic is `lib/setup.ts`). `ModeEditor.tsx` — the light mode editor (docs/MODES.md). `Walk.tsx` — the walk view's dot, lamp name, hint, buttons and phone stick (docs/WALK.md); `WalkMap.tsx` its small map, `WallSheet.tsx` fix a wall from inside, `walk-pad.ts` the controller. `useStreet.ts` — hands the engine the street and the weather. `BuildingMap.tsx` — the Leaflet map in Settings → Your building.
   - Also: `SignIn`, `Welcome`, `UpdatePrompt`, `TimeOfDayMenu`, `SkyReadout`, `LocationSettings`, `HomeMap` (leaflet), `context.tsx`.
-  - `ui/plan/PlanCanvas.tsx` (1618) — 2D editor canvas: pointer gestures, drawing, dragging, snapping. `ui/plan/PlanPanel.tsx` (848) — side panel and phone sheet for editing the selected element. `ui/plan/fields.tsx` — length and degree inputs. `ui/plan/SelectionBar.tsx` — the bar next to the selection, the menu, the keys sheet. Smaller files: labels, lamps, viewport, input, NorthCompass, types.
-  - `ui/import/ImportPage.tsx` (683) — the "Use my own floor plan" flow. Steps: TourStep, PhoneTour, ReviewStep, PlanImage, MiniPlan, QrCode, OwnPlanControls. Also RoomPhotosPage and WindowViewsPage (`/plan/window`).
-  - `ui/settings/` — `routes.ts` (the screen list), `SettingsPage.tsx`, `Screens.tsx` (435, every settings screen and the plain-words error text), `BuildingScreen.tsx` (Your building), `People.tsx` (owner only), `ConfirmDialog.tsx`, `Sounds.tsx`, `headings.tsx`.
+  - `ui/look/` — the light on the interface and the photographs (docs/LOOK.md): `light.ts` and `ui-light.ts` (one light), `glow.ts` (a lamp's true light), `photos.ts` (when photographs are made), `make-room.ts`, `places.ts` (room names never cover a lamp), `words.ts`. `ui/parts/` — `Photo`, `lamp`, `room`: parts the pages share.
+  - `ui/plan/PlanCanvas.tsx` (2153) — 2D editor canvas: pointer gestures, drawing, dragging, snapping. `ui/plan/PlanPanel.tsx` (1030) — side panel and phone sheet for editing the selected element. `ui/plan/fields.tsx` — length and degree inputs. `ui/plan/SelectionBar.tsx` — the bar next to the selection, the menu, the keys sheet. `look.tsx`, `lightmap.ts`, `textures.ts` — the picture look. Smaller files: labels, lamps, viewport, input, NorthCompass, types.
+  - `ui/import/ImportPage.tsx` (909) — the "Use my own floor plan" flow. Steps: TourStep, PhoneTour, ReviewStep, PlanImage, MiniPlan, QrCode, OwnPlanControls. Also RoomPhotosPage and WindowViewsPage (`/plan/window`).
+  - `ui/settings/` — `routes.ts` (the screen list), `SettingsPage.tsx`, `Screens.tsx` (562, every settings screen and the plain-words error text), `BuildingScreen.tsx` (Your building), `PlaceFile.tsx` and `StreetAround.tsx` (its cards for the place file and the street), `Credits.tsx`, `Daylight.tsx`, `People.tsx` (owner only), `ConfirmDialog.tsx`, `Sounds.tsx`, `headings.tsx`.
   - `ui/snap/SnapPage.tsx` — the phone page at `/snap#code`, with no sign-in.
-- `src/styles/app.css` (2600) — all CSS in one file (the tokens, and the sections "blueprint look" and "tour").
-- `public/sw.js` — service worker, stamped by `sw-stamp.ts`. Also manifest, icons, store screenshots. `scripts/icons.mjs` renders the PNG icons.
+- `src/styles/` — one file per part, brought in by `app.css`: `light.css` (the tokens and the one light), `base.css`, `parts.css` (keys, plates, switches), `shell.css`, `home.css`, `pages.css`, `modes.css`, `settings.css`, `maps.css`, `plan.css` (554), `import.css`, `account.css`, `motion.css`, `tour.css` (the blueprint look). `walk-play.css` comes with `ui/Walk.tsx`; the rest of walking is in `app.css`.
+- `public/sw.js` — service worker, stamped by `sw-stamp.ts`. Also manifest, icons, store screenshots. `public/assets/` — pictures, models and skies, each folder with its credits. `scripts/` — `icons.mjs` renders the PNG icons, `pack-room-assets.mjs` the rooms' files, `person.mjs` the person's, `plan-tops.mjs` the furniture seen from above.
 - `test/*.test.ts` — vitest with jsdom, one file per module, named after it (`layout-edit.test.ts`, `store-*.test.ts`, `engine-*.test.ts`). `test/fake-provider.ts` holds the shared fakes (`light`, `hueHome`, `FakeHue`, `deferred`); `test/helpers.ts` shared setup (`hueStore`).
 - `e2e/*.spec.ts` — Playwright against `vite build && vite preview` on :4173. Projects: iphone-17 (webkit), macbook-14, macbook-16, monitor-32. **Always import `test` from `e2e/test.ts`**, which refuses any unstubbed call to meethue.com, CloudFront or API Gateway. Shared spec helpers (`homeFor`, `openHome`, `goTo`, `settled`, `jpegSize`, `sounds`, `isPhone`) live in `e2e/helpers.ts` — reuse them instead of copying. Specs save screenshots to `review/`.
 
 ## api/ (Python 3.13 Lambda, aws-lambda-powertools, pydantic, httpx, uv)
 - `src/home_api/app.py` — Lambda `handler`. Mounts the routers and maps errors to `{"error":{"code","message"}}`.
 - `errors.py` — `ApiError(status, code, message)`. Raise it from routes for every non-2xx response.
-- `routes/` — one router per area: `hue.py`, `layout.py`, `sky.py`, `importer.py`, `pairing.py`, `snap.py`, `system.py`, `rooms.py`, `windows.py`, `users.py` (owner only). `common.py` has `json_response` and the auth user.
+- `routes/` — one router per area: `hue.py`, `layout.py`, `sky.py`, `importer.py`, `pairing.py`, `snap.py`, `system.py`, `rooms.py`, `windows.py`, `place.py` (the place pack), `daylight.py`, `consent.py`, `users.py` (owner only). `common.py` has `json_response` and the auth user.
 - `services.py` — DI container built once per warm container. Tests swap it via `set_services`.
 - `config.py` (Settings from env), `store.py` (DynamoDB single table, pk/sk, ttl), `secrets.py` (Secrets Manager plus cache), `sky.py` (Open-Meteo), `users.py`, `clock.py`, `log.py`.
 - `homes.py` — whose home a request is about (docs/PEOPLE.md); routes get their services from `routes/common.home(router)`, never `get_services()`. `people.py`, `directory_admin.py` (Cognito admin calls), `accounts.py` (turned-off accounts), `consent.py` (who ticked the emails; the gate; unsubscribe tokens; docs/SIGNUP.md), `mail.py` (the email Lambda).
-- `models.py` (344) — pydantic contract models, mirroring `shared/contract.ts`.
+- `models.py` (540) — pydantic contract models, mirroring `shared/contract.ts`.
 - `hue/` — Hue cloud CLIP v2: `client.py`, `cache.py` (shared cache and 429 back-off), `commands.py`, `normalise.py` (CLIP to HomeState), `oauth.py`, `tokens.py`.
 - `importer/` — AI layout import on Bedrock Claude.
   - `ai.py` — the model calls.
-  - `proposals.py` (557) — tool schemas and validation for what the model returns.
+  - `proposals.py` (1056) — tool schemas and validation for what the model returns.
   - `scale.py`, `jobs.py`, `worker.py` (the second Lambda entry point), `store.py`, `photos.py` (S3), `pairing.py`, `limits.py`, `jpeg.py`.
 - `daylight/` — lights follow the daylight (docs/DAYLIGHT.md): `model.py` (sun, outdoor lux, weather factor), `plan.py` (per-lamp steps, hands-off), `store.py`, `worker.py` (the scheduled Lambda entry point), `hue_port.py` (its only Hue access, untested on purpose), `status.py`.
 - `tests/` — pytest with moto (AWS) and respx (Hue, Open-Meteo). Files are `test_<area>.py`. `conftest.py` blocks every non-local socket and provides `svc`, `aws`, `clock` (FakeClock), `hue`, `meteo`, `event(...)`, `call(ev)` and `USER`.
@@ -76,11 +91,11 @@ Lumen is a 3D smart-home PWA for Philips Hue. It is an npm workspace with one me
 ## infra/ (Terraform, AWS eu-north-1)
 - `api.tf` (Lambda, API Gateway), `daylight.tf` (the 5-minute daylight worker), `auth.tf` (Cognito), `mail.tf` (the email Lambda), `data.tf` (DynamoDB), `site.tf` (S3 and CloudFront), `import.tf` (import bucket, worker, Bedrock IAM), `locals.tf` (route list, CONTRACT §7), `variables.tf`, `outputs.tf`, `versions.tf`.
 - `functions/spa-rewrite.js` — CloudFront Function for SPA rewrites.
-- `bootstrap/main.tf` (748) — one-time owner setup (state bucket, OIDC deploy role).
+- `bootstrap/main.tf` (769) — one-time owner setup (state bucket, OIDC deploy role).
 - `tests/*.tftest.hcl` and `bootstrap/tests/` — offline plan tests with a mocked provider.
 
 ## desktop/ (Tauri 2)
-- `src-tauri/src/main.rs` — a window around the live site. `nav.rs` (350) — pure navigation rules, covered by `cargo test`.
+- `src-tauri/src/main.rs` — a window around the live site. `nav.rs` (378) — pure navigation rules, covered by `cargo test`.
 - `src/` — offline fallback page. `scripts/` — icon generation.
 
 ## scripts/
@@ -118,7 +133,7 @@ CI (`ci.yml`) runs all of the above on every PR. Deploy runs it again without th
 - **AI** runs only through Amazon Bedrock (`anthropic.AnthropicBedrock`), with the IAM role as the only credential.
 
 ## Working rules
-- Start here, then open only the file the map points to; big files (`layout-edit.ts`, `PlanCanvas.tsx`, `store.ts`, `build.ts`, `app.css`) — grep for the symbol and read that range, not the whole file.
+- Start here, then open only the file the map points to; big files (`layout-edit.ts`, `PlanCanvas.tsx`, `store.ts`, `engine/index.ts`, `third-person.ts`) — grep for the symbol and read that range, not the whole file.
 - Try UI changes in demo mode: `npm run dev`, then `http://localhost:5173/?demo=1`. Never sign in to the live site with the owner's Hue linked.
 - The repo is public: no secrets, tfstate, `infra/backend.hcl`, home address/coordinates or real photos in commits.
 - Branch → PR to `main` → merge when green (no rebase or force-push; merge `main` in). Feature branches are deleted after merge.

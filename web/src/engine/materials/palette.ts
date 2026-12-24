@@ -34,7 +34,7 @@ export const M = {
   tile: skin(std('#d6d0c6', 0.4), 'tile_floor', { stand: tilesStand('#c9c0b2', 4) }),
   /** Grey stone tiles of 20 cm on a bathroom's floor, white glazed ones of 15 cm up its walls and behind a worktop. */
   tileBath: skin(std('#9fa09c', 0.45), 'tile_floor', { tint: '#a9aaa5', metres: 1.2, stand: tilesStand('#c9c0b2', 4) }),
-  tileWall: duller(skin(std('#f0eeea', 0.3), 'tile_wall', { metres: 1.2, gain: 0.92, relief: 0.35, stand: tilesStand('#ecebe8', 8) }), 2),
+  tileWall: duller(skin(std('#f0eeea', 0.3), 'tile_wall', { metres: 1.2, gain: 0.92, relief: 0.35, stand: tilesStand('#ecebe8', 8) }), 1.6),
   carpet: skin(std('#b7a993', 1), 'rug_wool', { tint: '#b7a993' }),
   stone: skin(std('#a89d8f', 0.75), 'tile_floor', { tint: '#a39a8e', metres: 3.2, stand: tilesStand('#c9c0b2', 4) }),
   // Wood.
@@ -53,6 +53,8 @@ export const M = {
   chrome: plain(shine(std('#d5d8da', 0.2, { metalness: 1 }), 2), '#d5d8da', 0.2, 1, true),
   // Kitchen and bath.
   ceramic: plain(shine(std('#f4f2ee', 0.2)), '#f4f2ee', 0.2, 0, true),
+  /** A bath's enamel: smoother than a basin, so the window is a clear shape in it. */
+  enamel: plain(shine(std('#f6f4f0', 0.12)), '#f6f4f0', 0.12, 0, true),
   counterTop: shine(skin(std('#e8e4dc', 0.3), 'marble', { metres: 1.5 })),
   cabinet: std('#cfc3b1', 0.55),
   appliance: plain(shine(std('#f2f1ee', 0.35)), '#f2f1ee', 0.35, 0, true),

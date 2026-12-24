@@ -490,23 +490,6 @@ export const PIECE_FILES = {
       }
     }
   },
-  bathtub: {
-    file: 'bathtub.2c4c4eea.bin',
-    size: [
-      1.7,
-      0.56,
-      0.75 ],
-    mats: {
-      paint: {
-        rough: 0.14,
-        metal: 0
-      },
-      metal: {
-        rough: 0.12,
-        metal: 1
-      }
-    }
-  },
   sink: {
     file: 'sink.7148717d.bin',
     size: [
