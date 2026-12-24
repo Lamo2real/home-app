@@ -148,8 +148,8 @@ export function PlanPage() {
   }, [phone]);
   const fit = useCallback(() => {
     if (!size.w || !size.h) return;
-    setView(fitView(layoutBounds(store.get().layout), size, insets()));
-  }, [size, insets, store]);
+    setView(fitView(layoutBounds(store.get().layout), size, insets(), phone ? 23 : 28));
+  }, [size, insets, phone, store]);
 
   // First frame with a size: frame the whole home.
   useEffect(() => { if (!view && size.w && size.h) fit(); }, [view, size, fit]);

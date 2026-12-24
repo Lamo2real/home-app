@@ -481,8 +481,9 @@
     --plan-bar-h: 110px;          /* two rows: 5 + 48 + 4 + 48 + 5, until Plan.tsx has measured it */
   }
   /* Every tool stays in view: the bar takes a second row instead of hiding tools off-screen. */
-  .plan-toolbar { flex-wrap: wrap; overflow: visible; row-gap: 4px; }
-  .plan-tools { flex-wrap: wrap; flex-basis: 100%; }
+  .plan-toolbar { right: calc(var(--plan-inset) + var(--safe-r)); flex-wrap: wrap; justify-content: space-between; overflow: visible; row-gap: 4px; }
+  /* The same room between every two words, so none touch; from edge to edge in both rows. */
+  .plan-tools { flex-wrap: wrap; flex-basis: 100%; justify-content: space-between; }
   /* The tools fill row 1; Undo starts row 2, so no divider is left dangling at the end of a row. */
   .plan-tools + .plan-sep { display: none; }
   /* The bar keeps its rows: on a phone, "Pick more" in the sheet turns picking many on instead. */

@@ -1186,7 +1186,17 @@ export function PlanCanvas(p: Props) {
     const a = S(w.a), b = S(w.b), t = wallPx(w, s) / 2;
     return { l: Math.min(a[0], b[0]) - t, r: Math.max(a[0], b[0]) + t, t: Math.min(a[1], b[1]) - t, b: Math.max(a[1], b[1]) + t };
   });
-  const standing = [...furnBoxes, ...wallBoxes];
+  // The doors of the 3D home, turning the same way: a name keeps off the open leaf.
+  const swings = useMemo(() => doorSwings(layout), [layout]);
+  const leafBoxes: Rect[] = [...swings].flatMap(([key, d]) => {
+    const [wi, oi] = key.split('-').map(Number) as [number, number], w = layout.walls[wi]!, o = w.openings![oi]!, len = wallLength(w), deep = d.two ? o.width / 2 : o.width;
+    const n: Point = [(-(w.b[1] - w.a[1]) / len) * d.s * deep, ((w.b[0] - w.a[0]) / len) * d.s * deep];
+    return (d.two ? [-1, 1] : [d.hinge === 'x0' ? -1 : 1]).map((e) => {
+      const h = pointOnWall(w, o.at + (e * o.width) / 2), a = S(h), b = S([h[0] + n[0], h[1] + n[1]]);
+      return { l: Math.min(a[0], b[0]) - 3, r: Math.max(a[0], b[0]) + 3, t: Math.min(a[1], b[1]) - 3, b: Math.max(a[1], b[1]) + 3 };
+    });
+  });
+  const standing = [...furnBoxes, ...wallBoxes, ...leafBoxes];
   for (const r of layout.rooms) {
     const pts = r.polygon.map(S);
     const xs = pts.map((q) => q[0]);
@@ -1306,8 +1316,6 @@ export function PlanCanvas(p: Props) {
     );
   });
 
-  // The doors of the 3D home, turning the same way.
-  const swings = useMemo(() => doorSwings(layout), [layout]);
   const openingNodes = layout.walls.flatMap((w, wi) => (w.openings ?? []).map((o, oi) => (
     <OpeningShape key={`o${wi}-${oi}`} wall={w} o={o} view={view} wi={wi} oi={oi} swing={swings.get(`${wi}-${oi}`)}
       selected={sel?.type === 'opening' && sel.wall === wi && sel.index === oi} warn={isWarned({ type: 'opening', wall: wi, index: oi })} />
