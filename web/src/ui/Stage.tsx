@@ -289,7 +289,8 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
     try { off = localStorage.getItem(INTRO_KEY) === 'off'; } catch { /* storage blocked: it plays */ }
     if (shouldPlayIntro({ played: introPlayed(), off, path: touring ? '/tour' : '/', visible, ready, failed: !!failed, layout, editMode })) setIntro(true);
   }, [ready, visible, touring, failed, layout, editMode]);
-  useEffect(() => { if (!intro) houseRef.current?.focusRoom(focusRoom); }, [focusRoom, ready, intro]);
+  // Before useHomeMakesRoom measures: it asks where the room will stand once the camera is there.
+  useLayoutEffect(() => { if (!intro) houseRef.current?.focusRoom(focusRoom); }, [focusRoom, ready, intro]);
   // A room tapped on Home: its plate stands beside it (docs/LOOK.md "A room on Home"), unless a lamp's panel is there.
   const roomShown = ready && !failed && visible && !touring && !intro && !walking && !editMode && view === 'home' && showsRoom(layout, focusRoom) ? focusRoom : null;
   const roomPlate = roomShown && selection?.kind !== 'light' ? roomShown : null;

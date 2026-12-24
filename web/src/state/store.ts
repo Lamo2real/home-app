@@ -1397,11 +1397,12 @@ export class Store {
 }
 
 export function useStore<T>(store: Store, select: (s: AppState) => T): T {
-  // Cache per state object so selectors that build new arrays don't loop.
-  const cache = useRef<{ s: AppState | null; v: T | undefined }>({ s: null, v: undefined });
+  // Cached per state object and selector: a selector that builds a new array doesn't loop, and one that asks about something
+  // else now (the next room's lamps) is answered at once, not at the store's next change.
+  const cache = useRef<{ s: AppState | null; by: typeof select | null; v: T | undefined }>({ s: null, by: null, v: undefined });
   const get = () => {
     const s = store.get();
-    if (cache.current.s !== s) cache.current = { s, v: select(s) };
+    if (cache.current.s !== s || cache.current.by !== select) cache.current = { s, by: select, v: select(s) };
     return cache.current.v as T;
   };
   return useSyncExternalStore(store.subscribe, get, get);

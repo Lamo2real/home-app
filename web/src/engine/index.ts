@@ -1788,8 +1788,8 @@ export async function createHouse(
   /**
    * The first time a wall fades its shader would be built in the middle of the picture, a quarter of a second or more, and
    * the person's pictures would be sent to the graphics chip as he comes in. So he is fetched, and the whole home compiled
-   * in its fading look, while nothing moves; then all of it is drawn once into a small corner, and the picture is drawn
-   * again at once as it was (docs/WALK.md "Cheap"). Again when the lights change what the shaders are.
+   * in its fading look, while nothing moves; then it is drawn into a small corner, a few shaders a frame and at last all of
+   * it, and the picture is drawn again at once each time as it was (docs/WALK.md "Cheap"). Again when the lights change what the shaders are.
    */
   async function warmWalk() {
     const key = lightsNow(), opens = walkRig.walls === 'open';
@@ -1806,18 +1806,39 @@ export async function createHouse(
     await person;
     if (!(await compiled) || gen !== warmGen) return;
     if (!walkRests() || !warms() || lightsNow() !== key || guest !== !walkOpen.on) { planWarmWalk(); return; }
-    dress();
-    walkOpen.wear(true);
-    walkRig.wear(true);
-    rehearse(drawInCorner);
-    walkRig.wear(false);
-    walkOpen.wear(false);
-    walkOpen.keep((renderer as unknown as Compiler).properties);
-    undress();
+    const props = (renderer as unknown as Compiler).properties;
+    const dressed = (draw: () => void) => {
+      dress();
+      walkOpen.wear(true);
+      walkRig.wear(true);
+      try { draw(); } finally { walkRig.wear(false); walkOpen.wear(false); undress(); }
+    };
+    const putBack = () => {
+      if (!light.still?.redraw()) { mirrors.before('screen', walkState && walkRig.pos); renderer.render(scene, camera); } // the finished picture stays finished
+      lampLine.draw(camera, performance.now(), true); // and so does the line round the lamp you mean
+    };
+    // A shader or two a frame (light/warm.ts), so the page never stands still for it; whatever happens meanwhile comes first.
+    if (light.warms || light.software) {
+      const can = () => gen === warmGen && walkRests() && warms() && lightsNow() === key && guest === !walkOpen.on;
+      const all = await light.warmer.all(() => {
+        let more = false;
+        dressed(() => {
+          renderer.compile(scene, camera); // nothing is built again: the fading looks are new ones, and hear which shader is theirs
+          rehearse(() => { more = inCorner(() => light.warmer.step(scene, camera, 'walk')); });
+          if (!more && light.software) walkOpen.keep(props);
+        });
+        putBack();
+        return more;
+      }, can);
+      if (!all) { if (gen === warmGen && !disposed) planWarmWalk(); return; }
+    }
+    // At last all of it at once, for its pictures. Where the processor draws that is a second's work: there they come as they are seen.
+    if (!light.software) {
+      dressed(() => { rehearse(drawInCorner); walkOpen.keep(props); });
+      putBack();
+    }
     walkOpen.warm = true;
     warmFor = key;
-    if (!light.still?.redraw()) { mirrors.before('screen', walkState && walkRig.pos); renderer.render(scene, camera); } // the finished picture stays finished
-    lampLine.draw(camera, performance.now(), true); // and so does the line round the lamp you mean
   }
 
   /** The whole scene and the line round a lamp once into a small corner of the canvas, nothing left out. The caller draws the picture again at once. */

@@ -265,6 +265,33 @@ test('Home: the keys, the lamp panel, the room plate and the sky menu', async ({
   await inEveryLight(page, 'room', tag(info), '#root');
 });
 
+test('Home, from room to room: the plate has the new room’s lamps at once, and the room stands beside it', async ({ page }, info) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await openHome(page);
+  await settled(page);
+  const at = async (id: string, name: string) => {
+    await page.evaluate((r) => window.__lumenStore!.setFocusRoom(r), id);
+    const plate = page.getByRole('region', { name: `${name} lights` });
+    await expect(plate).toBeVisible();
+    await settled(page);
+    return plate.evaluate((e, r) => {
+      const s = window.__lumenStore!.get(), room = s.layout.rooms.find((x) => x.id === r)!, h = window.__lumen!.house!, b = h.ui.roomBox(r)!, m = h.ui.moved ?? { k: 1, x: 0, y: 0 };
+      const w = e.parentElement!.clientWidth, hh = e.parentElement!.clientHeight;
+      return {
+        lamps: e.querySelectorAll('.light-rows > *').length, own: s.layout.fixtures.filter((f) => f.roomId === room.id && f.hueLightId).length,
+        x: w / 2 + ((b.l + b.r) / 2 - w / 2) * m.k + m.x, y: hh / 2 + ((b.t + b.b) / 2 - hh / 2) * m.k + m.y, left: (e as HTMLElement).offsetLeft, top: (e as HTMLElement).offsetTop,
+      };
+    }, id);
+  };
+  for (const [id, name] of [['living', 'Living room'], ['hall', 'Hallway'], ['living', 'Living room'], ['bath', 'Bathroom'], ['hall', 'Hallway']] as const) {
+    const p = await at(id, name);
+    expect(p.lamps, `${name}: its own lamps`).toBe(p.own);
+    expect(p.x, `${name}: in sight`).toBeGreaterThan(0);
+    // The middle of the room is over the phone's sheet, or left of the computer's plate.
+    if (isPhone(info)) expect(p.y, name).toBeLessThan(p.top); else expect(p.x, name).toBeLessThan(p.left);
+  }
+});
+
 test('one light: low sun warms the page and throws the shadows to one side, after dark the plates are dark', async ({ page }) => {
   await page.goto('/rooms?demo=1');
   await storeReady(page);

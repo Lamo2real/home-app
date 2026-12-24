@@ -331,8 +331,10 @@ only when something is wrong. V and M work without opening it. There are no goal
 
 - **Nothing moves, nothing is drawn.** Also with walls open, a line round a lamp, the map or a controller there.
 - **The first walk does not stall.** While Home is at rest the person is fetched and every wall, lamp and piece of
-  furniture is made ready in its fading look, with the line round a lamp, once, in a corner nobody sees, and the picture
-  is drawn again as it was. The app's frame counter leaves those two drawings out, as it does the fly-in's. A picture
+  furniture is made ready in its fading look, with the line round a lamp, in a corner nobody sees, and the picture
+  is drawn again as it was: a shader or two a frame (`light/warm.ts`) and at last all of it once. Whatever you do meanwhile comes
+  first, and it goes on when you rest. Without a graphics card the last drawing is left out: all at once it froze the page for
+  5 to 8 s. The app's frame counter leaves those drawings out, as it does the fly-in's. A picture
   only that corner or a card's photograph has used (the brass of a door) comes in without waking the resting home (`rehearse`). Done again
   when the lights change what that needs. Measured on a MacBook Pro: walking in skips a frame or two, and then a walk
   through all the rooms none.

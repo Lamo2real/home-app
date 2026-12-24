@@ -178,7 +178,8 @@ room of the lamp you pressed fills it (up to 1.7 times as big), and the lamp alw
 engine only shifts the picture (`house.ui.move`), so the camera and what you can press are the same as before. While you
 move things (Move) it stands still, so nothing slips away from under your finger. The step is worked out before the next
 picture is drawn, for the place the camera is on its way to, so leaving a walk ends the same with and without *Reduce motion*;
-a walk begins without it, in its very first picture.
+a walk begins without it, in its very first picture. So the camera is sent to a chosen
+room before the step is worked out (`Stage.tsx`), or the home would stand where the last room was.
 
 ### The lamp panel
 
