@@ -135,7 +135,7 @@ open for it ("Walls open for the camera"), and only the last two points and the 
   plaster beside the open wall, not more of the room (tried, and three judges liked it less). A doorway is the same: 2.8 m, and a lens 8° narrower; 2.4 m and 4° on a phone (`THIRD.doorway`). What would show past the ends of the room's side
   walls (the hall, a door's frame) is behind plain plaster in line with the open wall (`WING` in `web/src/engine/walk-open.ts`), as if you looked
   in through a wide opening. It is there only while the camera looks in through one wall of a small room. It changes softly as you walk in.
-- You start looking 8° down, and the camera is tipped down 8° more, 13° on a phone (`THIRD.dip`; on a wide screen, away from doors, it also looks from 0.2 m lower, `THIRD.lower`, so less bare floor is before you and no open wall's head juts in at the top; a little more in a doorway and when it is close to you, so your shoes stand clear of the scenes): the room and you fill the picture, not the
+- You start looking 8° down, and the camera is tipped down 8° more, 13° on a phone (`THIRD.dip`; on a wide screen, away from doors, it also looks from 0.16 m lower, `THIRD.lower`, so less bare floor is before you and no open wall's head juts in at the top; a little more in a doorway and when it is close to you, so your shoes stand clear of the scenes): the room and you fill the picture, not the
   ceiling, and your feet stand clear of the scenes. Looking up, or far down, takes that back (`tip`).
 - The lens is 56° up and down on a wide screen and 60° on a tall one, so tiles at the picture's edges keep their shape. It opens
   to 70° as the camera comes near, so a tight corner still shows the room.

@@ -72,7 +72,7 @@ export const THIRD = {
   /** Where walls open the camera looks from this much over your eyes, m, and this much more as you come to a door, so you don't hide the way through it: all of it `near` the door, none `far` from it. */
   up: 0.08,
   /** In the middle of a big room, away from its doors, it looks from this much lower than that, m (on a tall and on a wide screen): the room fills the picture, not the floor before you, and no wall that has gone shows its head at the top. */
-  lower: [0, 0.2],
+  lower: [0, 0.16],
   door: { up: 0.2, near: 0.5, far: 1.7 },
   rise: 5,
   /**
