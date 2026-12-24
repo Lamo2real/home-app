@@ -123,7 +123,7 @@ vec3 ltGlass(vec3 toEye, vec3 n, out float share) {
   vec3 V = normalize(toEye), N = n * mat3(viewMatrix), D = -V * mat3(viewMatrix), R = reflect(D, N);
   float slant = 1.0 - clamp(dot(V, n), 0.0, 1.0), f = 0.04 + 0.96 * slant * slant * slant * slant * slant;
   // Two panes, four faces: a seventh of the light straight on, and the eye takes some of that away: it looks through. By day the eye is set for the outside, and hardly sees it.
-  share = 4.0 * f / (1.0 + 3.0 * f) * mix(0.6, 0.22, ltHaze.w);
+  share = 4.0 * f / (1.0 + 3.0 * f) * mix(0.36, 0.4, ltHaze.w);
   vec3 P = cameraPosition - toEye * mat3(viewMatrix), at = P + N * 0.45;
   vec4 m = floor(texelFetch(ltPlanMap, ivec2(clamp((at.xz - ltMapBox.xy) * ltMapBox.zw, 0.001, 0.999) * ${CELLS}.0), 0) * 255.0 + 0.5);
   if (m.r > 249.0 || ltHome.w < 0.02) { share *= 0.15; return vec3(0.0); }
@@ -142,7 +142,7 @@ vec3 ltGlass(vec3 toEye, vec3 n, out float share) {
     if (in_ <= 0.0) continue;
     // How far this point of it is from its own outline.
     vec3 g = P + R * from, k = min(g - lgLow[i].xyz, lgHigh[i].xyz - g);
-    in_ *= smoothstep(0.0, 0.07, from == a.x ? min(k.y, k.z) : from == a.y ? min(k.x, k.z) : min(k.x, k.y));
+    in_ *= smoothstep(0.0, 0.025, from == a.x ? min(k.y, k.z) : from == a.y ? min(k.x, k.z) : min(k.x, k.y));
     own = mix(own, lgInk[i].rgb * (1.0 - lgInk[i].w), in_); glow = mix(glow, lgInk[i].rgb * lgInk[i].w, in_); dim = mix(dim, 1.0, in_);
     if (in_ > 0.5) { run = from; qn = from == a.y ? vec3(0.0, -sign(R.y), 0.0) : from == a.x ? vec3(-sign(R.x), 0.0, 0.0) : vec3(0.0, 0.0, -sign(R.z)); }
   }
@@ -164,8 +164,8 @@ vec3 ltGlass(vec3 toEye, vec3 n, out float share) {
     // The lamp itself: its shade, narrower at the top, brightest in the middle, soft at its edge and never a hard spark; and a breath of light round it.
     float along = dot(lgLamp[i].xyz - P, R); vec3 o = P + R * clamp(along, 0.0, run + 0.3) - lgLamp[i].xyz;
     vec2 size = vec2(floor(lgLight[i].w) * 0.01, fract(lgLight[i].w)), d = vec2(length(o.xz), abs(o.y)) - size * vec2(1.0 - 0.08 * clamp(o.y / max(size.y, 0.01), -1.0, 1.0), 1.0);
-    float in_ = smoothstep(0.03, -0.03, length(max(d + 0.03, 0.0)) - 0.03 + min(max(d.x, d.y) + 0.03, 0.0)) * step(0.01, size.x);
-    lamps += c * (2.6 * in_ * (1.0 - 0.35 * smoothstep(0.0, 1.0, abs(o.y) / max(size.y, 0.01))) + 0.012 / (0.08 + dot(o, o))) * RECIPROCAL_PI;
+    float in_ = smoothstep(0.012, -0.012, length(max(d + 0.012, 0.0)) - 0.012 + min(max(d.x, d.y) + 0.012, 0.0)) * step(0.01, size.x);
+    lamps += c * (1.5 * in_ * (1.0 - 0.35 * smoothstep(0.0, 1.0, abs(o.y) / max(size.y, 0.01))) + 0.012 / (0.08 + dot(o, o))) * RECIPROCAL_PI;
   }
   return light * own * RECIPROCAL_PI + glow + lamps;
 }`;

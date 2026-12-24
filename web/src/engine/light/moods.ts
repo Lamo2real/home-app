@@ -97,7 +97,7 @@ export const MOODS: Record<TimeOfDay, Mood> = {
     sky: 'day', sun: linear('#fff1de'), sunE: 3.6, skyE: 1.15, tint: [1.02, 1, 0.97], sat: 0.66,
     out: { exposure: 1.36, wb: NONE },
     home: { exposure: 1.7, lamp: 0.16, wb: NONE, adapt: 0, sky: 1 },
-    walk: { exposure: 11, lamp: 0.012, wb: NONE, adapt: 0, view: 1.7 },
+    walk: { exposure: 10, lamp: 0.012, wb: NONE, adapt: 0, view: 4 },
     lit: 0, street: 0, haze: 0.0011, disc: 0.3,
   },
   sunset: {

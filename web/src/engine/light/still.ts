@@ -57,6 +57,8 @@ type Lamp = {
   /** Half its size, metres, along x, y, z; or, for a window, along the wall and up. */
   size: [number, number, number]; along?: THREE.Vector3;
   aim?: THREE.Vector3; angle?: number; penumbra?: number;
+  /** A window: how near one of its points may light a thing, m². */
+  wide?: number;
 };
 
 /** The page's own work in one frame, ms at most. */
@@ -471,7 +473,7 @@ export class StillView {
     const day = lt.ltHaze.value[3]!, key = windowKey(day), { r, g, b } = sky.wallSky, glass = new THREE.Color(...windowLight([r, g, b], lt.ltWb.value, day));
     if (place === 'inside') for (const w of this.h.windows()) {
       this.lamps.spot.push({
-        spot: true, pos: w.at.clone().addScaledVector(w.normal, w.deep), aim: w.normal.clone(), angle: 1.3, penumbra: 1, color: glass.clone(),
+        spot: true, pos: w.at.clone().addScaledVector(w.normal, w.deep), aim: w.normal.clone(), angle: 1.38, penumbra: 1, color: glass.clone(), wide: 0.12,
         intensity: (w.w * w.h * key) / Math.PI, size: [w.w / 2, w.h / 2, 0], along: new THREE.Vector3(-w.normal.z, 0, w.normal.x), distance: 0,
       });
     }
@@ -508,6 +510,7 @@ export class StillView {
       s.angle = e.angle!; s.penumbra = e.penumbra!;
       s.target.position.copy(s.position).add(e.aim!); s.target.updateMatrixWorld();
       s.shadow.camera.far = e.distance || 14;
+      put('ltLampRoom', 0, e.wide ?? 0, 0, 0, 0);
     }
     l.updateMatrixWorld();
   }
