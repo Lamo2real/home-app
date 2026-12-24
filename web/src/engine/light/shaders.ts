@@ -12,7 +12,7 @@ import { smallScreen } from './pace';
 import { CELLS } from './plan-map';
 import { lt, maps, MAX_DOORS, MAX_POINTS, MAX_ROOMS, MAX_STREET_LAMPS, MAX_WINDOWS } from './shared';
 
-/** How far the lens blurs what is outside, as a share of its distance. */
+/** How far the lens blurs what is far away outside, as a share of its distance; the houses across the yard are sharp. */
 const LENS_WIDE = '0.0011';
 
 const PLACE = /* glsl */ `
@@ -475,14 +475,14 @@ const LEAF = /* glsl */ `#ifdef USE_AOMAP
 		#endif`;
 
 /**
- * Out of a room the eye is set on the room: what is past the window is a touch softer than the frame before it. In the still view
+ * Out of a room the far houses are a touch softer than the wall across the yard, which is as sharp as the window's frame. In the still view
  * each picture sees the outside from another point of the lens, so it costs nothing; while the view moves it is not there.
  */
 const LENS = /* glsl */ `
 #if defined( LT_OUTSIDE ) && defined( STANDARD ) && defined( USE_ENVMAP )
 if ( ltShade.x > 0.5 && ltHome.w > 0.5 ) {
 	float ltTurn = ltShade.x * 2.39996323;
-	gl_Position.xy += vec2( cos( ltTurn ), sin( ltTurn ) ) * sqrt( fract( ltShade.x * 0.618034 ) ) * vec2( projectionMatrix[ 0 ][ 0 ], projectionMatrix[ 1 ][ 1 ] ) * gl_Position.w * ${LENS_WIDE};
+	gl_Position.xy += vec2( cos( ltTurn ), sin( ltTurn ) ) * sqrt( fract( ltShade.x * 0.618034 ) ) * vec2( projectionMatrix[ 0 ][ 0 ], projectionMatrix[ 1 ][ 1 ] ) * gl_Position.w * ${LENS_WIDE} * smoothstep( 35.0, 120.0, gl_Position.w );
 }
 #endif`;
 

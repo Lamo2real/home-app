@@ -295,7 +295,10 @@ export function outside(m: THREE.MeshStandardMaterial, light: StreetLight, p: Pa
       .replace('#include <tonemapping_fragment>', `
   { float stD = length(vViewPosition) * stFar; gl_FragColor.rgb = mix(stHaze, gl_FragColor.rgb, exp(-stD * stD - stD * 0.12)); }
   #include <tonemapping_fragment>`);
-    if (p.color) f = f.replace('#include <color_fragment>', `#include <color_fragment>\n${p.color}`);
+    f = f.replace('#include <color_fragment>', `#include <color_fragment>\n${p.color ?? ''}
+  #ifdef LT_LIT // out of a room by day: as the home's own house has it (engine/house/material.ts seen)
+  diffuseColor.rgb = mix(diffuseColor.rgb, 1.22 * pow(max(diffuseColor.rgb, 0.0), vec3(1.3)), ltHome.w * ltHaze.w);
+  #endif`);
     if (p.rough) f = f.replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>\n${p.rough}`);
     if (p.normal) f = f.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${p.normal}`);
     if (p.glow) f = f.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n${p.glow}`);
