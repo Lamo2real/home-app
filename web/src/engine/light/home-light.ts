@@ -23,9 +23,9 @@ import { clearGlass, glassThings, reflect, reflectYou, type Thing } from './glas
 import { adaptTo, balance, EXPOSURE, lampLight, liveMood, lum, whiteOf, mix3, moodStep, MOODS, PRESET_SUN, SUN_LEAST, type Mood, type Rgb } from './moods';
 import { drawPlain, noCard } from './no-card';
 import { Pace, PACE, smallScreen, softRatio, type PaceLevel } from './pace';
-import { LEAN, lightRooms, NO_ROOMS, roomShapes, sunInto, sunShare, windowKey, windowLight, type Rooms, type RoomsLight } from './rooms';
+import { LEAN, lightRooms, NO_ROOMS, roomShapes, sunInto, sunShare, windowKey, windowLight, type RoomShape, type Rooms, type RoomsLight } from './rooms';
 import { installLight, installPlain } from './shaders';
-import { joinEngine, lt, MAX_ROOMS, MAX_WINDOWS, put, sky as state, skyChanged } from './shared';
+import { joinEngine, lt, MAX_PATCHES, MAX_ROOMS, MAX_WINDOWS, put, sky as state, skyChanged } from './shared';
 import { SkyView } from './sky';
 import { StillView, type Place } from './still';
 import { Surfaces } from './surfaces';
@@ -99,7 +99,13 @@ const ROUND_WHITE = 0.3;
 /** A room with a window needs less of that by day: the window lights it. White tiles need more. */
 const WINDOWED = 0.12, WHITE_TILES = 1.35;
 /** How bright the sun's patch on a floor may be in the picture, as its light times the exposure. */
-const PATCH_MOST = 22;
+const PATCH_MOST = 16;
+/** What a wooden floor sends back of the sun on it. */
+const FLOOR_BACK: Readonly<Rgb> = [0.56, 0.4, 0.26];
+/** So much of the windows' sheen a floor shows by day, and at night with the lamps on. */
+const SHEEN = { day: 0.45, lamps: 0.06 } as const;
+/** So much of the moon is left on a floor with the lamps on, standing in the room: next to lamplight nobody sees it. */
+const MOON_LAMPS = 0.02;
 const MOONLIT: Readonly<Rgb> = [0.9, 1, 1.13];
 /** By day the eye takes a room lit by a blue sky for white, this much of the way (a sunset stays warm); and white walls are seen as white, not grey: so much wider it opens. */
 const DAY_WHITE = 0.7, DAY_WIDE = 0.2;
@@ -462,7 +468,7 @@ export class HomeLight {
     this.sky.dome.visible = !on && !plain;
     this.surfaces.far.visible = !on;
     ground.visible = on;
-    if (on) for (const k of ['ltMode', 'ltShade', 'ltHaze', 'ltOut', 'ltWb', 'ltSkyIn', 'ltHome', 'ltInside', 'ltDay', 'ltStreetTint', 'ltFill'] as const) put(k, 0, 0, 0, 0);
+    if (on) for (const k of ['ltMode', 'ltShade', 'ltHaze', 'ltOut', 'ltWb', 'ltSkyIn', 'ltHome', 'ltInside', 'ltPatchIn', 'ltDay', 'ltStreetTint', 'ltFill'] as const) put(k, 0, 0, 0, 0);
     else put('ltShade', 0, 1, 0);
   }
 
@@ -579,8 +585,9 @@ export class HomeLight {
     put('ltDay', pane[0] * glass, pane[1] * glass, pane[2] * glass, seenNow.length);
     const least = LEAST_ABOVE * Math.pow(LEAST.night / LEAST_ABOVE, k);
     this.lift((least * Math.pow(LEAST.day / least, day)) / e, day);
-    const moon = Math.pow(MOON_IN, 1 - day);
-    put('ltMoonIn', ...(this.eye.map((v, i) => moon * Math.pow(Math.max(0.05, v), day - 1) * Math.pow(MOON_ABOVE[i]!, (1 - day) * (1 - k))) as Rgb), 1);
+    const lampsOn = round ? smoothstep(0.3, 1, (lum(round) * e) / LEAST.night) : 0, moon = Math.pow(MOON_IN * (1 + (MOON_LAMPS - 1) * lampsOn * k), 1 - day), sheen = SHEEN.day * day + (1 + (SHEEN.lamps - 1) * lampsOn) * (1 - day);
+    put('ltMoonIn', ...(this.eye.map((v, i) => moon * Math.pow(Math.max(0.05, v), day - 1) * Math.pow(MOON_ABOVE[i]!, (1 - day) * (1 - k))) as Rgb), 1 + (sheen - 1) * k);
+    this.patches(at, here, k * day * m.sunE * lt.ltInside.value[0]!);
     const seen = (m.out.exposure * Math.pow(m.walk.view * this.held, k)) / e;
     // Used to the lamps' warm light, the eye sees a night outside as blue.
     const out = [0, 1, 2].map((i) => (seen * m.out.wb[i]! * Math.pow(NIGHT_OUT[i]!, k * (1 - day))) / this.eye![i]!) as Rgb;
@@ -590,6 +597,21 @@ export class HomeLight {
     if (k > 0.5) { this.sky.lookAt(); this.own(e * EXPOSURE); } else M.screen.emissiveIntensity = 0;
     // A cut is one picture: what follows from the eye's new white balance is worked out at once, not in a second frame.
     return !still && (!cut || again || this.frame(now, exposure, true));
+  }
+
+  /** Where the sun's patches lie on the floor of the room you stand in, and what they send back up (shaders.ts `ltBounce`). */
+  private patches(at: RoomShape | undefined | null, here: number, sun: number) {
+    const to = this.toSun, on = !!at && sun > 0.01 && to.y > 0.05;
+    const seen = on ? at.windows.map((w) => ({ w, size: w.w * w.h * Math.max(0, -(w.normal.x * to.x + w.normal.z * to.z)) })).filter((q) => q.size > 0.05).sort((a, b) => b.size - a.size) : [];
+    for (let i = 0; i < MAX_PATCHES; i++) {
+      const q = seen[i];
+      if (!q) { put('ltPatch', 0, 0, 0, 0, i); continue; }
+      const far = q.w.at.y / to.y, [x0, z0, x1, z1] = at!.box;
+      put('ltPatch', THREE.MathUtils.clamp(q.w.at.x - to.x * far, x0, x1), 0, THREE.MathUtils.clamp(q.w.at.z - to.z * far, z0, z1), q.size, i);
+    }
+    // (`size` is what comes in by the window, square to the sun: the patch is longer, and as much dimmer.)
+    const c = this.mood.sun;
+    put('ltPatchIn', c[0]! * sun * FLOOR_BACK[0] / Math.PI, c[1]! * sun * FLOOR_BACK[1] / Math.PI, c[2]! * sun * FLOOR_BACK[2] / Math.PI, seen.length ? here + 1 : 0);
   }
 
   /** No room is darker than `least`; one with light of its own hardly gets any more. */
