@@ -25,7 +25,7 @@ it('has what hangs on the walls in it, last, and a window\'s own light goes past
   const home = new THREE.Group();
   const box = (x: number) => { const m = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1)); m.position.x = x; home.add(m); return m; };
   const curtain = box(5), chair = box(0);
-  curtain.userData.leans = true; chair.castShadow = true;
+  curtain.userData.leans = 0.2; chair.castShadow = true;
   const c = new HomeCaster(home);
   c.make([], []);
   const { geometry } = c.things!, pos = geometry.getAttribute('position'), half = pos.count / 2;
@@ -37,4 +37,13 @@ it('has what hangs on the walls in it, last, and a window\'s own light goes past
   c.leaveOut([curtain]);
   expect(pos.getX(0)).not.toBe(0);
   expect(pos.getX(half)).toBe(0);
+});
+
+it('leaves out what lies flat on a wall: the rim of a picture throws no hollow square', () => {
+  const home = new THREE.Group(), frame = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 0.2));
+  frame.userData.leans = 0.13;
+  home.add(frame);
+  const c = new HomeCaster(home);
+  c.make([], []);
+  expect(c.things).toBeNull();
 });

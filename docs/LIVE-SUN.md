@@ -161,7 +161,7 @@ evenly to all sides, more down to the floor than up to the ceiling (`ltPane`). T
 so bright that its colours go: they get a little back, and the sky more, so it keeps its blue (`sky.ts`). The
 still view draws each window as a lamp of its size with real shadows; while you move the shader adds the same light without
 them (`ltWindows`, 8 windows at most). What comes round is less where surfaces meet (`ltCorner`: skirting, ceiling, corners),
-and curtains let the day through (`LT_SHEER`); they hang a hand from the glass, so the whole pane lights them, never one point of it. The sun's patch is never so bright that the tiles under it are gone
+and curtains let the day through (`LT_SHEER`, and a window's own light goes past them); they hang a hand from the glass, so the whole pane lights them, never one point of it. The sun's patch is never so bright that the tiles under it are gone
 (`ltInside`), it lights the room from where it falls, and a bathroom's white tiles send more of it back.
 
 In the evening what comes round is held back too (`ROUND_NIGHT`): each lamp is a pool of light and the wall between two lamps is darker.
@@ -174,8 +174,8 @@ At night the window glass mirrors the lit room, moving and at rest: docs/WINDOW-
   so drawing it again costs two calls, and it can follow the fly-in's cut. Its edge is as soft as the real sun's at that
   distance, softer behind thin clouds.
 - **At the foot of furniture** the floor is darker, whatever the light (`contact.ts`): looked at from below once per plan.
-- **What hangs on a wall and stands out from it** (curtains, radiators, picture frames, open doors) is in that shape too, so it
-  darkens the wall and the floor beside it.
+- **What hangs on a wall and stands out from it** (curtains, radiators, open doors) is in that shape too, so it darkens the wall and
+  the floor beside it. What lies flat on it (less than 3 cm: picture frames, trim) is not.
 - **Lamps' own shadows** are in the still view only.
 - Glass throws none.
 

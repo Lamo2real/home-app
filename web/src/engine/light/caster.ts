@@ -2,7 +2,8 @@
  * One shadow for the whole home (docs/LIVE-SUN.md "Shadows"): everything in it that throws one, as two colourless meshes
  * drawn in the shadow pass only: the walls, and what stands in the rooms. Drawing the sun's shadow again is then two calls for
  * the home instead of some four hundred, so it can follow the cut of the fly-in, and the still view can draw it for every
- * picture. What hangs on the walls and stands out from them (curtains, radiators, open doors: `userData.leans`) is only in here,
+ * picture. What hangs on the walls and stands out from them (curtains, radiators, open doors: `userData.leans`, how far
+ * from the wall's middle that begins) is only in here,
  * and comes last: a window's own light (`userData.pane` on its shadow's camera) goes past it, as a curtain is no wall to it.
  * Made again when the plan changes. The lamps are left out: their shades would shut their own light in.
  */
@@ -18,6 +19,13 @@ const standIn = (o: THREE.Object3D | null) => {
   for (let p = o; p; p = p.parent) if (p.userData.shadowOnly) return true;
   return false;
 };
+
+/** Keeps only the triangles that reach further from the middle of the wall (z = 0) than `from`. */
+function standsOut(g: THREE.BufferGeometry, from: number) {
+  const p = (g.getAttribute('position') as THREE.BufferAttribute).array, keep: number[] = [];
+  for (let i = 0; i < p.length; i += 9) if (Math.max(Math.abs(p[i + 2]!), Math.abs(p[i + 5]!), Math.abs(p[i + 8]!)) > from) for (let k = 0; k < 9; k++) keep.push(p[i + k]!);
+  g.setAttribute('position', new THREE.Float32BufferAttribute(keep, 3));
+}
 
 export class HomeCaster {
   /** What stands in the rooms, and the walls round them. */
@@ -67,9 +75,10 @@ export class HomeCaster {
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', (src.getAttribute('position') as THREE.BufferAttribute).clone());
       if (src !== m.geometry) src.dispose();
+      if (m.userData.leans) standsOut(g, m.userData.leans as number);
       const kind = standIn(m) ? 'walls' : m.userData.leans ? 'leans' : 'things', n = g.getAttribute('position').count;
       if (kind !== 'walls') { this.spans.set(m, [corners[kind], n]); corners[kind] += n; }
-      parts[kind].push(g.applyMatrix4(at.multiplyMatrices(inv, m.matrixWorld)));
+      if (n) parts[kind].push(g.applyMatrix4(at.multiplyMatrices(inv, m.matrixWorld)));
     });
     for (const [m, span] of this.spans) if (m.userData.leans) span[0] += corners.things;
     this.things = this.merged('home-things', [...parts.things, ...parts.leans], (from) => (from.userData.pane ? corners.things : Infinity));
