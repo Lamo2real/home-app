@@ -1,6 +1,6 @@
 import { expect, test, type Page } from './test';
 import { seeRooms } from '../src/lib/room-sight';
-import { drawnAtRest, goTo, isPhone, litLamp, settled, SHOTS, stopsMoving, tabs, watchErrors } from './helpers';
+import { drawnAtRest, goTo, isPhone, litLamp, settled, SHOTS, stopsMoving, tabs, viewKey, watchErrors } from './helpers';
 
 type Snapshot = { pending: number; failed: number; on: number; total: number };
 
@@ -153,7 +153,7 @@ test('room switch on the Rooms page turns the room off and back on', async ({ pa
 
 test('Arrange: a lamp follows the finger, and a tap saves nothing', async ({ page }) => {
   await lampsSettled(page);
-  await page.getByRole('button', { name: 'Arrange lamps' }).click();
+  await (await viewKey(page, 'Arrange lamps and furniture')).click();
   const position = (id: string) => page.evaluate((id) => window.__lumenStore!.get().layout.fixtures.find((f) => f.id === id)!.position, id);
   const centre = async (id: string) => {
     const b = (await page.locator(`.hotspot[data-fixture="${id}"]`).boundingBox())!;

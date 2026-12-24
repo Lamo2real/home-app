@@ -48,6 +48,24 @@ describe('the still view', () => {
     expect(still.n).toBe(48);
   });
 
+  it('once it is done only the picture on the screen is kept, and that one can be put back or begun again from', async () => {
+    const drop = vi.spyOn(THREE.WebGLRenderTarget.prototype, 'dispose'), copy = vi.fn(), host = card(() => 5);
+    (host.renderer as unknown as { copyFramebufferToTexture: () => void }).copyFramebufferToTexture = copy;
+    const still = new StillView(host, 48, vi.fn());
+    still.begin();
+    await run(still);
+    expect(copy).toHaveBeenCalledTimes(2); // the plain picture, and the finished one
+    drop.mockClear();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(drop.mock.instances.some((t) => (t as unknown as THREE.WebGLRenderTarget).texture.type === THREE.HalfFloatType && !(t as unknown as THREE.WebGLRenderTarget).depthBuffer)).toBe(true); // the sum
+    expect(still.redraw()).toBe(true);
+    still.begin(true);
+    expect(copy).toHaveBeenCalledTimes(2); // it stays on the screen: nothing to copy
+    await run(still);
+    expect(still.done).toBe(true);
+    drop.mockRestore();
+  });
+
   it('on a device that is far too slow the plain view is asked for again each time, and after two tries it is left alone for a while', async () => {
     const tooSlow = vi.fn(), still = new StillView(card(() => 60_000), 48, tooSlow);
     for (let i = 1; i <= 2; i++) {

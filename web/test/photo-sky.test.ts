@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { exposure, photoSky, seenLamp, skyStep, whiteBalance, type SkyIn } from '../src/lib/photo-sky';
+import { DAY_LOOK, dimness, exposure, photoSky, seenLamp, skyStep, whiteBalance, type SkyIn } from '../src/lib/photo-sky';
 
 /** The sky in a photograph (docs/LOOK.md "Photographs"). */
 const at = (altitude: number, direct = 1, way = 200): SkyIn => {
@@ -57,8 +57,8 @@ describe('the light', () => {
 
 describe('how much the picture is lifted', () => {
   it('by day a room always comes out about as bright', () => {
-    expect(exposure(2, 1) * 2).toBeCloseTo(0.4);
-    expect(exposure(0.1, 1) * 0.1).toBeCloseTo(0.4);
+    expect(exposure(2, 1) * 2).toBeCloseTo(DAY_LOOK);
+    expect(exposure(0.1, 1) * 0.1).toBeCloseTo(DAY_LOOK);
   });
   it('after dark a bright scene stays brighter than a night light, and a room with its lamps off is dark', () => {
     const shown = (avg: number, lit = 1) => exposure(avg, 0, lit) * avg;
@@ -70,9 +70,22 @@ describe('how much the picture is lifted', () => {
     expect(shown(0.005)).toBeGreaterThan(3 * shown(0.005, 0));
     expect(shown(0.005)).toBeLessThan(0.5 * shown(0.3));
   });
+  it('a scene with its lamps low has a darker, warmer picture; a bright one and the day are as before', () => {
+    expect(dimness(0)).toBe(0);
+    expect(dimness(0.8)).toBe(0);
+    expect(dimness(0.04)).toBe(1);
+    expect(dimness(0.2)).toBeGreaterThan(dimness(0.3));
+    expect(exposure(0.3, 0, 1, 1)).toBeLessThan(0.5 * exposure(0.3, 0, 1, 0));
+    const low = whiteBalance(0, 1), full = whiteBalance(0);
+    expect(low[0] / low[2]).toBeGreaterThan(full[0] / full[2]);
+    expect(whiteBalance(1, 1)).toEqual(whiteBalance(1));
+  });
   it('white is lamplight after dark and daylight by day', () => {
-    expect(whiteBalance(1)).toEqual([1, 1, expect.closeTo(1.02)]);
-    expect(whiteBalance(0)[2]).toBeGreaterThan(2);
+    for (const v of whiteBalance(1)) expect(Math.abs(v - 1)).toBeLessThan(0.05);
+    // Half way only: a warm lamp still looks warm next to a white one.
+    const [r, , b] = whiteBalance(0);
+    expect(b / r).toBeGreaterThan(1.8);
+    expect(b / r).toBeLessThan(2.4);
     // The eye gets used to a very warm lamp, not all the way; a coloured one keeps its colour, and by day nothing changes.
     const amber = [1, 0.26, 0.02] as const, seen = seenLamp(amber, 0);
     expect(seen[0]).toBe(1);

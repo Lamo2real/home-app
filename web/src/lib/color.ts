@@ -93,3 +93,6 @@ export function mirekToShownKelvin(mirek: number): number {
   const step = k < 4000 ? 10 : 50;
   return clampKelvin(Math.round(k / step) * step);
 }
+
+/** A white in words an 8-year-old knows; the exact kelvin is in the lamp's own panel (docs/LOOK.md "Words"). */
+export const whiteWord = (mirek: number) => (mirek > 350 ? 'warm white' : mirek > 220 ? 'soft white' : 'cool white');

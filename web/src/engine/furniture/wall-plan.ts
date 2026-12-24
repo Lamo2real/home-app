@@ -14,6 +14,8 @@ import { doorsOut, OUTSIDE_WALL } from '../../lib/walk';
 import { without, type Span } from './context';
 
 export type Side = 1 | -1;
+/** Something close to a wall: the piece of the wall behind it, m. */
+export type Near = { x0: number; x1: number; y0: number; y1: number };
 export type Item =
   | { k: 'skirt'; s: Side; x0: number; x1: number }
   /** Boards round an opening on one side of the wall. */
@@ -28,7 +30,8 @@ export type Item =
   | { k: 'curtain'; s: Side; x0: number; x1: number; y0: number; y1: number }
   | { k: 'switch'; s: Side; x: number; y: number }
   | { k: 'socket'; s: Side; x: number; y: number }
-  | { k: 'tiles'; s: Side; x0: number; x1: number; y0: number; y1: number }
+  /** Tiles; `by`: what stands close to them, so that less light gets in there. */
+  | { k: 'tiles'; s: Side; x0: number; x1: number; y0: number; y1: number; by?: Near[] }
   /** A shelf in a bathroom, `w` wide, its foot at `y`, with a towel on the rail under it. */
   | { k: 'ledge'; s: Side; x: number; y: number; w: number }
   | { k: 'art'; s: Side; x: number; y: number; w: number; h: number; n: number }
@@ -382,7 +385,8 @@ function sceneOf(f: Frame, s: Side, x: number, y: number, room: LayoutRoom, layo
 
 /** Tiles over a stretch of wall, cut round its openings: whole columns between them, and what is over and under each. */
 function tile(f: Frame, s: Side, x0: number, x1: number, y0: number, y1: number, put: (f: Frame, i: Item) => void) {
-  const holes = f.openings.filter((o) => o.x1 > x0 && o.x0 < x1 && o.y1 > y0 && o.y0 < y1), add = (a: number, b: number, c: number, d: number) => { if (b - a > 0.01 && d - c > 0.01) put(f, { k: 'tiles', s, x0: cm(a), x1: cm(b), y0: cm(c), y1: cm(d) }); };
+  const by = f.faces[s === 1 ? 0 : 1].ways.filter((b) => b.kind !== 'wall' && b.kind !== 'lamp' && b.near < 0.15 && b.x1 > x0 && b.x0 < x1 && b.y1 > y0 && b.y0 < y1).map((b): Near => ({ x0: cm(b.x0), x1: cm(b.x1), y0: cm(b.y0), y1: cm(b.y1) }));
+  const holes = f.openings.filter((o) => o.x1 > x0 && o.x0 < x1 && o.y1 > y0 && o.y0 < y1), add = (a: number, b: number, c: number, d: number) => { if (b - a > 0.01 && d - c > 0.01) put(f, { k: 'tiles', s, x0: cm(a), x1: cm(b), y0: cm(c), y1: cm(d), ...(by.length ? { by } : {}) }); };
   for (const [a, b] of without([x0, x1], holes.map((o): Span => [o.x0, o.x1]), 0.01)) add(a, b, y0, y1);
   for (const o of holes) { const a = Math.max(x0, o.x0), b = Math.min(x1, o.x1); add(a, b, y0, Math.min(y1, o.y0)); add(a, b, Math.max(y0, o.y1), y1); }
 }

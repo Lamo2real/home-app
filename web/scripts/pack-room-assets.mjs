@@ -37,7 +37,6 @@ const MODELS = {
   bed: { fit: [1.94, 0.55, 2.25], parts: { wool: 'wool', sheet: 'linen', duvet: 'linen', throw: 'throw', wood: PAINT(0.5) } },
   armchair: {}, coffee_table: {}, coffee_table_round: {}, tv_console: {}, chair: {}, nightstand: {}, plant: {}, plant_low: {},
   fridge: { parts: { '*': PAINT(0.32) } },
-  bathtub: { fit: [1.7, 0.56, 0.75], parts: { chrome: PAINT(0.12, 1), '*': PAINT(0.14) } },
   sink: { fit: [0.6, 0.85, 0.45], parts: { chrome: PAINT(0.12, 1), '*': PAINT(0.22) } },
   toilet: { fit: [0.376, 0.42, 0.627], parts: { chrome: PAINT(0.12, 1), '*': PAINT(0.16) } },
   washing_machine: { parts: { chrome: PAINT(0.14, 1), '*': PAINT(0.3) } },

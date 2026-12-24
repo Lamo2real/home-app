@@ -15,8 +15,8 @@ import { PATTERN_M, useLightMap, useLookPatterns } from './lightmap';
 import { allCachedRoomPhotos, subscribeRoomPhotos } from '../../lib/room-photos';
 import { cachedWindowViews, subscribeWindowViews } from '../../lib/window-views';
 import { useFloorTextures } from './textures';
-import type { Rect } from './labels';
-import { toScreen, type Size, type View } from './viewport';
+import type { DoorTag, Rect } from './labels';
+import { toScreen, type View } from './viewport';
 
 const floorOf = (r: LayoutRoom): FloorKind => r.floor ?? 'wood';
 
@@ -271,8 +271,8 @@ export const FurnitureArt = memo(function FurnitureArt({ kind, w, d, scale, atDe
   );
 });
 
-/** A small arrow and "Front door" just outside each door in an outside wall. */
-export function FrontDoorMarks({ layout, view, size }: { layout: HomeLayout; view: View; size?: Size }) {
+/** A front door's mark: a small arrow outside it, pointing the way in, and its words level on a tag just inside (PlanCanvas places it). */
+export function FrontDoorMarks({ layout, view, tags, phone }: { layout: HomeLayout; view: View; tags: ReadonlyMap<string, DoorTag>; phone: boolean }) {
   const doors = useMemo(() => frontDoors(layout), [layout]);
   const s = view.scale;
   return (
@@ -282,27 +282,22 @@ export function FrontDoorMarks({ layout, view, size }: { layout: HomeLayout; vie
         const len = wallLength(w);
         const u: Point = [(w.b[0] - w.a[0]) / len, (w.b[1] - w.a[1]) / len];
         const n: Point = [-u[1] * out, u[0] * out];
-        const p = pointOnWall(w, o.at);
-        const k = (w.thickness ?? 0.12) / 2;
-        const A = toScreen(view, p);
-        const off = k * s + 10;
+        const A = toScreen(view, pointOnWall(w, o.at));
+        const off = ((w.thickness ?? 0.12) / 2) * s + 7, back = 7, wing = 9;
         const tip: Point = [A[0] + n[0] * off, A[1] + n[1] * off];
-        const back = 7, wing = 9;
         // A chevron pointing in, like the way in.
         const b: Point = [tip[0] + n[0] * back, tip[1] + n[1] * back];
         const d = `M${b[0] + u[0] * wing} ${b[1] + u[1] * wing} L${tip[0]} ${tip[1]} L${b[0] - u[0] * wing} ${b[1] - u[1] * wing}`;
-        // The words run along the wall, just past the arrow, so they stay close to the home.
-        const t: Point = [A[0] + n[0] * (off + 16), A[1] + n[1] * (off + 16)];
-        let deg = (Math.atan2(u[1], u[0]) * 180) / Math.PI;
-        if (deg > 90) deg -= 180;
-        if (deg <= -90) deg += 180;
-        // The words only where they fit on screen whole (about 70 px long), else the arrow alone.
-        const reach = 40;
-        const words = !size || (t[0] > reach && t[0] < size.w - reach && t[1] > reach && t[1] < size.h - reach);
+        const key = `${wall}-${index}`, t = tags.get(key);
         return (
-          <g key={`${wall}-${index}`}>
+          <g key={key}>
             <path className="pl-front-arrow" d={d} />
-            {words && <text className="pl-front-label" x={t[0]} y={t[1]} textAnchor="middle" dominantBaseline="central" transform={`rotate(${deg} ${t[0]} ${t[1]})`}>Front door</text>}
+            {t && <>
+              <rect className="pl-front-plate" x={t.at[0] - t.half} y={t.at[1] - t.high / 2} width={t.half * 2} height={t.high} rx={phone ? 4 : 6} />
+              <text className="pl-front-label" x={t.at[0]} y={t.at[1]} textAnchor="middle" dominantBaseline="central">
+                {t.lines === 1 ? 'Front door' : <><tspan x={t.at[0]} dy="-0.55em">Front </tspan><tspan x={t.at[0]} dy="1.1em">door</tspan></>}
+              </text>
+            </>}
           </g>
         );
       })}

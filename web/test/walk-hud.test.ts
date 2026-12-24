@@ -1,5 +1,5 @@
 /** What shows while you walk (docs/WALK.md "Lamps", "The small map", "Walk settings", "A game controller"; src/ui/Walk.tsx). */
-import { act, createElement } from 'react';
+import { act, createElement, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { House } from '../src/engine';
@@ -101,6 +101,12 @@ describe('the small map', () => {
     house.walkSpot = { ...house.walkSpot, pos: [2, 1], yaw: 0 };
     house.say('anchors', {});
     expect(el.querySelector('.walk-map-you')!.getAttribute('transform')).toBe('translate(2.000 1.000) rotate(0.0)');
+    // Small until it is pressed, and small again.
+    expect(el.querySelector('.walk-map-box')!.getAttribute('data-big')).toBe('false');
+    await click(button('Make the map bigger'));
+    expect(el.querySelector('.walk-map-box')!.getAttribute('data-big')).toBe('true');
+    await click(button('Make the map small'));
+    expect(el.querySelector('.walk-map-box')!.getAttribute('data-big')).toBe('false');
     await press('KeyM');
     expect(map()).toBeNull();
     expect(localStorage.getItem('lumen.walkMap')).toBe('off');
@@ -163,7 +169,7 @@ describe('a phone held upright', () => {
 });
 
 describe('Walk settings', () => {
-  const open = async (p: Partial<Props> = {}) => { await draw(p); await pass(6100); await click(button('Walk settings')); };
+  const open = async (p: Partial<Props> = {}) => { await draw(p); await pass(6100); await click(button('More')); };
   it('while the card is open no lamp is named: on a phone its name would shine through the card', async () => {
     coarse = true;
     await open({ aim: LAMP });
@@ -182,6 +188,18 @@ describe('Walk settings', () => {
     await press('Escape', document.activeElement!, { key: 'Escape' });
     window.removeEventListener('keydown', heard);
     expect([el.querySelector('.walk-settings'), heard.mock.calls.length]).toEqual([null, 0]);
+  });
+  it('has whose eyes and how to walk in it on a computer too, each with its key; V works while it is open', async () => {
+    await open();
+    expect(button('See through my eyes')!.textContent).toContain('My eyesV');
+    expect(button('How to walk around')).toBeDefined();
+    await press('KeyV', document.activeElement!);
+    expect(house.setWalkCamera).toHaveBeenCalledWith('first');
+    expect(el.querySelector('.walk-settings')).not.toBeNull();
+    await press('KeyV', document.activeElement!, { metaKey: true });
+    expect(house.setWalkCamera).toHaveBeenCalledOnce();
+    await click(button('How to walk around'));
+    expect([el.querySelector('.walk-settings'), !!el.querySelector('.walk-hint')]).toEqual([null, true]);
   });
   it('walls stop the camera instead, at once, and next time too', async () => {
     await open();
@@ -269,5 +287,24 @@ describe('a game controller', () => {
     await now(REST);
     await now(REST, 0);
     expect(house.walkUse).toHaveBeenCalledOnce();
+  });
+  it('with the scenes folded into one button, as on a phone held upright, LB and RB open them and go on from the one that is on', async () => {
+    function Folded() {
+      const [open, setOpen] = useState(false);
+      return createElement('div', null, createElement('button', { className: 'walk-scenes', 'aria-expanded': open, onClick: () => setOpen(!open) }, 'Scenes'),
+        open && createElement('div', { className: 'scenebar' }, ['Reading', 'Movie', 'Dinner'].map((n) => createElement('button', { key: n, className: 'scene-chip', 'aria-pressed': n === 'Movie' }, n))));
+    }
+    const at = document.body.appendChild(document.createElement('div')), shelf = createRoot(at);
+    await act(async () => shelf.render(createElement(Folded)));
+    pad = { axes: REST, down: [] };
+    await draw();
+    await now(REST, 4);
+    expect(at.querySelector('.walk-scenes')!.getAttribute('aria-expanded')).toBe('true');
+    expect(document.activeElement?.textContent).toBe('Reading');
+    await now(REST);
+    await now(REST, 5);
+    expect(document.activeElement?.textContent).toBe('Movie');
+    await act(async () => shelf.unmount());
+    at.remove();
   });
 });

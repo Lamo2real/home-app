@@ -18,7 +18,8 @@ const seeing = new Set<() => void>(), asking = new Set<() => void>(), forgetting
 /** 'scene:movie', in a room 'scene@kitchen:movie', for the whole home 'scene@:movie'. Read by photoSpec in photo-plan.ts. */
 export const photoName = (of: PhotoOf) => `${of.kind}${of.room === undefined ? '' : `@${encodeURIComponent(of.room ?? '')}`}:${of.id}`;
 
-export function setPhoto(name: string, url: string | null): void {
+export function setPhoto(name: string, url: string | null, none = false): void {
+  if (none !== never.has(name)) { if (none) never.add(name); else never.delete(name); seeing.forEach((f) => f()); }
   if ((urls.get(name) ?? null) === url) return;
   if (url) urls.set(name, url); else urls.delete(name);
   seeing.forEach((f) => f());
@@ -28,14 +29,25 @@ export const photoShown = (name: string): string | null => urls.get(name) ?? nul
 export const askedPhotos = (): string[] => [...asked.keys()];
 export function onAsked(f: () => void): () => void { asking.add(f); return () => { asking.delete(f); }; }
 
+const subscribe = (f: () => void) => { seeing.add(f); return () => { seeing.delete(f); }; };
+/** Asked for, but there is nothing to photograph: nobody waits for these. */
+const never = new Set<string>();
+let making = false, favourite: string | null = null;
+/** The photographs are being made on this device: what is asked for will come. Not where the graphics can't. */
+export function setMaking(on: boolean): void { if (making === on) return; making = on; seeing.forEach((f) => f()); }
+/** This one is made before the others: the chosen scene's. */
+export const preferPhoto = (name: string | null): void => { favourite = name; };
+export const preferred = (): string | null => favourite;
+/** Whether some of these are still on their way: until none is, all of them wait, and then come in together. */
+export const photosComing = (names: readonly string[]): boolean => making && names.some((n) => !urls.has(n) && !never.has(n));
+export const usePhotosComing = (names: readonly string[]): boolean => useSyncExternalStore(subscribe, () => photosComing(names), () => false);
+
 /** Asks for a photograph for as long as it is on the screen. Returns how to stop asking. */
 export function askPhoto(name: string): () => void {
   asked.set(name, (asked.get(name) ?? 0) + 1);
   asking.forEach((f) => f());
   return () => { const n = (asked.get(name) ?? 1) - 1; if (n > 0) asked.set(name, n); else asked.delete(name); };
 }
-const subscribe = (f: () => void) => { seeing.add(f); return () => { seeing.delete(f); }; };
-
 /** The picture's address, or null until it is ready. `ask`: the card is on the screen, so its picture may be taken. */
 export function useHomePhoto(of: PhotoOf, ask = true): string | null {
   const name = photoName(of);

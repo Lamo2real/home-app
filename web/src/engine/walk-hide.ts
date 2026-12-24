@@ -1,7 +1,8 @@
 /**
  * Leaves out what walls hide while you walk (docs/WALK.md "Cheap"; lib/walk-seen.ts says what). Only what a thing looks
  * like goes, never its light or its shadow: the home's one shadow mesh (light/caster.ts) draws those, and what still
- * throws its own stays.
+ * throws its own stays. What hangs on the walls (curtains, tiles, pictures) is left out for one picture at a time: when walls
+ * open for the camera behind you, those meshes are taken apart and put back by engine/walk-open.ts.
  */
 import * as THREE from 'three';
 import type { HomeLayout } from '../../../shared/contract';
@@ -34,6 +35,27 @@ export class WalkHide {
       else if (!t.off.length) for (const m of t.meshes) if (m.visible && !m.castShadow) { m.visible = false; t.off.push(m); }
     }
   }
+
+  private readonly veiled: THREE.Mesh[] = [];
+  private readonly boxes = new WeakMap<THREE.BufferGeometry, THREE.Box3>();
+
+  /** What hangs on walls you cannot see goes, just for this picture: `unveil` right after it. After `update`. */
+  veil(walls: THREE.Object3D | null, eye: THREE.Vector3, open: readonly number[]) {
+    const c = [eye.x, eye.z] as const, solid = open.length ? this.walls.filter((w) => !open.includes(w.wall)) : this.walls;
+    if (!walls || !(eye.y < WALL_HEIGHT) || !clearOfWalls(c, this.walls)) return;
+    for (const wall of walls.children) for (const group of wall.children) if (group.name === 'dressing') group.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh || !m.visible || m.children.length) return;
+      let b = this.boxes.get(m.geometry);
+      if (!b) {
+        m.updateWorldMatrix(true, false);
+        if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
+        this.boxes.set(m.geometry, (b = m.geometry.boundingBox!.clone().applyMatrix4(m.matrixWorld).expandByScalar(0.03)));
+      }
+      if (!b.isEmpty() && hidden(c, solid, { x0: b.min.x, x1: b.max.x, z0: b.min.z, z1: b.max.z })) { m.visible = false; this.veiled.push(m); }
+    });
+  }
+  unveil() { for (const m of this.veiled) m.visible = true; this.veiled.length = 0; }
 
   private back(t: Thing) { for (const m of t.off) m.visible = true; t.off.length = 0; }
 

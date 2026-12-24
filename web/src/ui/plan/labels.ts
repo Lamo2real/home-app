@@ -99,7 +99,9 @@ export function placeLabel(
       if (at) return { at, lines };
     }
   }
-  const soft: Soft = [...standing.map((rect) => ({ rect, w: 1 })), ...rugs.map((rect) => ({ rect, w: 0.25 }))];
+  // A small piece is lost under a name (a toilet, a stool); a corner of a big one is not missed.
+  const missed = (r: Rect) => Math.min(2.5, Math.max(0.6, Math.sqrt(1500 / Math.max(1, (r.r - r.l) * (r.b - r.t)))));
+  const soft: Soft = [...standing.map((rect) => ({ rect, w: missed(rect) })), ...rugs.map((rect) => ({ rect, w: 0.25 }))];
   for (const b of [all, hard]) {
     const at = findLabelSpot(centre, half, poly, b, 1, 160, true, soft);
     if (at) return { at, lines: 1 };
@@ -107,4 +109,29 @@ export function placeLabel(
   const loose = findLabelSpot(centre, half, poly, hard, 1, 60, false);
   if (loose) return { at: loose, lines: 1 };
   return { at: centre, lines: 1 };
+}
+
+/** The words "Front door" on their tag, on one line or on two: half its width and its height, px. */
+export type DoorTag = { at: Point; half: number; high: number; lines: 1 | 2 };
+/**
+ * Where a front door's tag stands, always level: on the floor just inside it, clear of lamps, furniture, walls and the
+ * open door. On one line where that fits, else on two; in a room too small for either, over what stands there. Null: no
+ * room to say it at all (the plan seen from far away).
+ */
+export function placeDoorTag(door: Point, inward: Point, poly: Point[], blocks: { rects: Rect[]; circles: Circle[] }, sizes: readonly Omit<DoorTag, 'at'>[], reach = 110): DoorTag | null {
+  for (const only of [blocks, { rects: [], circles: blocks.circles }]) for (const size of sizes) {
+    let best: Point | null = null, near = Infinity;
+    // Beside the door leaf rather than on the way in.
+    const from: Point = [door[0] + inward[0] * (size.half + 6), door[1] + inward[1] * (size.half + 6)];
+    for (let y = -reach; y <= reach; y += 2) for (let x = -reach; x <= reach; x += 2) {
+      const at: Point = [from[0] + x, from[1] + y], d = Math.hypot(x, y);
+      if (d >= near || d > reach) continue;
+      const box: Rect = { l: at[0] - size.half, r: at[0] + size.half, t: at[1] - size.high / 2, b: at[1] + size.high / 2 };
+      if (!([[box.l, box.t], [box.r, box.t], [box.l, box.b], [box.r, box.b]] as Point[]).every((q) => pointInPolygon(q, poly))) continue;
+      if (only.rects.some((r) => overlaps(box, r)) || only.circles.some((c) => hitsCircle(box, c))) continue;
+      best = at; near = d;
+    }
+    if (best) return { ...size, at: best };
+  }
+  return null;
 }

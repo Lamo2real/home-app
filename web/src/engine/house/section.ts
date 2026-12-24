@@ -1,34 +1,32 @@
 /**
- * What the open house looks like from above (docs/BUILDING.md "The fly-in"): a section on the home's floor line, made like an
- * architect's white model. Every wall ends in one crisp cap, the windows are drawn in the outside walls, and between them lie
- * pale empty rooms: a doorway here and there, boards or tiles, a stair. Only the home has furniture. Further from the home it
- * all goes over into the tone of the house's roof (house/material.ts). Made up from the outline alone. One mesh, numbers only.
+ * What the open house looks like from above (docs/BUILDING.md "The fly-in"): the rest of the house is closed at the home's
+ * floor line with a flat roof of its own, a low stone edge round it and one fine welded line where a wall between two flats
+ * runs, a low rooflight here and there. No rooms and no loose walls: only the home is open. Further from the home it goes quiet (house/material.ts). Made
+ * up from the outline alone. One mesh, numbers only.
  */
 import * as THREE from 'three';
 import { facing, hash32, insideBy, offsetRing, outsideBy } from '../../lib/facade';
 
 type P2 = [number, number];
 type Ring = { outline: P2[]; holes: P2[][]; top: number };
-/** A window of the storey the cut goes through: its two ends on the plan. */
-export type SectionWindow = readonly [P2, P2];
-/** The cut's height, how deep the floor lies under it, and how thick walls are outside, between flats and between rooms, metres. */
+/** The edge's height, and how deep the roof lies behind it, metres. */
 export const SECTION_Y = -0.02;
-export const ROOM_DEEP = 0.5;
-const OUTER = 0.42, PARTY = 0.26, THIN = 0.13, SKIN = 0.32;
-/** The cut walls, the plaster on their sides, the floors, and a window's sill and glass in the cut. */
-const TOP = '#625d57', SIDE = '#b3ada3', FLOOR = '#a59f95', BOARDS = '#aa9f8f', TILES = '#a3a29d', SILL = '#bdb8af', GLASS = '#57595a', STEP = '#b0aba2';
-/** What the shader does with a face: plain, boards along x or z, tiles, a cap. */
-export const KIND = { plain: 0, boards: 1, tiles: 2, cap: 3 } as const;
-/** About as wide as a flat, and as a room, metres; a wall never runs nearer than this along another. */
-const FLAT = 10, ROOM = 4.6, APART = 1.25;
-const DOOR = 0.95;
-/** How far the cap stands out over the wall under it: enough to close the joint. */
+export const ROOF_DEEP = 0.24;
+/** How wide the stone edge is, the ground the home stands on past its rooms, and a welded line. */
+const EDGE = 0.36, SKIN = 0.32, LINE = 0.16;
+/** The edge's stone, its inner side, the roof, and the lines on it. */
+const STONE = '#8f8a82', SIDE = '#7d7972', ROOF = '#73736f', WELD = '#5f5f5c', CURB = '#77756f', GLASS = '#30373c', PIPE = '#6b6a66';
+/** What the shader does with a face: plain, the roof's felt, the stone edge, a welded line. */
+export const KIND = { plain: 0, roof: 1, edge: 2, line: 3 } as const;
+/** About as wide as a flat, metres; a line never runs nearer than this along a wall. */
+const FLAT = 10, APART = 1.25;
+/** How far the edge stands out over the wall under it: enough to close the joint. */
 const LIP = 0.008;
 
-/** `mine`: the home's rooms on the plan; the section leaves them their own floor. `rooms` false: only the walls between flats (a machine without a graphics card). */
-export function sectionGeometry(rings: readonly Ring[], mine: readonly P2[][], windows: readonly SectionWindow[] = [], rooms = true): THREE.BufferGeometry | null {
+/** `mine`: the home's rooms on the plan; the roof leaves them their own floor. `roofed`: which rings wear their own roof, let down (low-roof.ts): they get none here. */
+export function sectionGeometry(rings: readonly Ring[], mine: readonly P2[][], roofed: readonly boolean[] = []): THREE.BufferGeometry | null {
   const pos: number[] = [], nor: number[] = [], col: number[] = [], kind: number[] = [], index: number[] = [], c = new THREE.Color();
-  const low = SECTION_Y - ROOM_DEEP;
+  const low = SECTION_Y - ROOF_DEEP;
   const quad = (p: readonly (readonly [number, number, number])[], n: [number, number, number], colour: string, k = 0, shade: readonly number[] = [1, 1, 1, 1]) => {
     const at = pos.length / 3, [a, b, d] = [p[0]!, p[1]!, p[2]!];
     const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [d[0] - a[0], d[1] - a[1], d[2] - a[2]];
@@ -37,10 +35,10 @@ export function sectionGeometry(rings: readonly Ring[], mine: readonly P2[][], w
     p.forEach((q, i) => { pos.push(...q); nor.push(...n); col.push(c.r * shade[i]!, c.g * shade[i]!, c.b * shade[i]!); kind.push(k); });
     index.push(at, at + (front ? 1 : 2), at + (front ? 2 : 1), at, at + (front ? 2 : 3), at + (front ? 3 : 2));
   };
-  const flat = (outline: P2[], holes: P2[][], y: number, colour: string) => {
+  const flat = (outline: P2[], holes: P2[][], y: number, colour: string, k = 0) => {
     const all = [...outline, ...holes.flat()], at = pos.length / 3;
     c.set(colour);
-    for (const [x, z] of all) { pos.push(x, y, z); nor.push(0, 1, 0); col.push(c.r, c.g, c.b); kind.push(0); }
+    for (const [x, z] of all) { pos.push(x, y, z); nor.push(0, 1, 0); col.push(c.r, c.g, c.b); kind.push(k); }
     for (const [p, q, r] of THREE.ShapeUtils.triangulateShape(outline.map(([x, z]) => new THREE.Vector2(x, z)), holes.map((h) => h.map(([x, z]) => new THREE.Vector2(x, z))))) {
       const [a, b, d] = [all[p!]!, all[q!]!, all[r!]!], up = (b[0] - a[0]) * (d[1] - a[1]) - (b[1] - a[1]) * (d[0] - a[0]) < 0;
       index.push(at + p!, at + (up ? q! : r!), at + (up ? r! : q!));
@@ -53,39 +51,23 @@ export function sectionGeometry(rings: readonly Ring[], mine: readonly P2[][], w
   rings.forEach((body, which) => {
     if (body.top < 0 || body.outline.length < 3) return;
     const outline = facing(body.outline, false), holes = body.holes.map((h) => facing(h, true));
-    // The outside walls: a cap a hair proud of the wall under it, the storey's windows in it, and their inner side down to the rooms.
-    for (const q of [outline, ...holes]) {
-      const inner = offsetRing(q, -OUTER), lip = offsetRing(q, LIP);
-      q.forEach((a, i) => {
-        const j = (i + 1) % q.length, b = q[j]!, p = inner[i]!, r = inner[j]!, l = Math.hypot(r[0] - p[0], r[1] - p[1]) || 1;
-        const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, u: P2 = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], n: P2 = [(r[1] - p[1]) / l, -(r[0] - p[0]) / l];
-        const in_ = insideBy([(p[0] + r[0]) / 2 + n[0] * 0.05, (p[1] + r[1]) / 2 + n[1] * 0.05], outline, holes) > OUTER, into: P2 = in_ ? n : [-n[0], -n[1]];
+    const own = !!roofed[which];
+    // The edge: a hair proud of the wall under it, and its inner side down to the roof.
+    if (!own) for (const q of [outline, ...holes]) {
+      const inner = offsetRing(q, -EDGE), lip = offsetRing(q, LIP), y3 = (v: P2): [number, number, number] => [v[0], SECTION_Y, v[1]];
+      q.forEach((_, i) => {
+        const j = (i + 1) % q.length, p = inner[i]!, r = inner[j]!, l = Math.hypot(r[0] - p[0], r[1] - p[1]) || 1, n: P2 = [(r[1] - p[1]) / l, -(r[0] - p[0]) / l];
+        const into: P2 = insideBy([(p[0] + r[0]) / 2 + n[0] * 0.05, (p[1] + r[1]) / 2 + n[1] * 0.05], outline, holes) > EDGE ? n : [-n[0], -n[1]];
         side(p, r, into, low, SECTION_Y, SIDE);
-        side(lip[i]!, lip[j]!, [-into[0], -into[1]], SECTION_Y - 0.09, SECTION_Y, TOP);
-        const at = (s: number, d: number): [number, number, number] => [a[0] + u[0] * s + into[0] * d, SECTION_Y, a[1] + u[1] * s + into[1] * d];
-        const strip = (s0: number, s1: number, d0: number, d1: number, colour: string) => quad([at(s0, d0), at(s1, d0), at(s1, d1), at(s0, d1)], [0, 1, 0], colour, KIND.cap);
-        // Along this wall: where the storey's windows are, clear of its corners.
-        const gaps = windows.flatMap(([v, w]): P2[] => {
-          const sv = (v[0] - a[0]) * u[0] + (v[1] - a[1]) * u[1], sw = (w[0] - a[0]) * u[0] + (w[1] - a[1]) * u[1], off_ = Math.abs((v[0] - a[0]) * u[1] - (v[1] - a[1]) * u[0]), turned = Math.abs((w[0] - v[0]) * u[1] - (w[1] - v[1]) * u[0]);
-          const s0 = Math.min(sv, sw), s1 = Math.max(sv, sw);
-          return off_ < 1.3 && turned < 0.05 && s1 - s0 > 0.4 && s0 > OUTER + 0.1 && s1 < L - OUTER - 0.1 ? [[s0, s1]] : [];
-        }).sort((x, y) => x[0] - y[0]).filter((g, k, all) => !k || g[0] > all[k - 1]![1] + 0.1);
-        const y3 = (v: P2): [number, number, number] => [v[0], SECTION_Y, v[1]];
-        let from: [[number, number, number], [number, number, number]] = [y3(lip[i]!), y3(p)];
-        for (const [s0, s1] of gaps) {
-          quad([from[0], at(s0, -LIP), at(s0, OUTER), from[1]], [0, 1, 0], TOP, KIND.cap);
-          strip(s0, s1, -LIP, 0.13, SILL); strip(s0, s1, 0.13, 0.2, GLASS); strip(s0, s1, 0.2, OUTER, SILL);
-          from = [at(s1, -LIP), at(s1, OUTER)];
-        }
-        quad([from[0], y3(lip[j]!), y3(r), from[1]], [0, 1, 0], TOP, KIND.cap);
+        side(lip[i]!, lip[j]!, [-into[0], -into[1]], SECTION_Y - 0.09, SECTION_Y, STONE);
+        quad([y3(lip[i]!), y3(lip[j]!), y3(r), y3(p)], [0, 1, 0], STONE, KIND.edge);
       });
     }
-    flat(outline, holes, low, FLOOR);
+    if (!own) flat(outline, holes, low, ROOF, KIND.roof);
     // Along its longest side and across it: every corner of the outline begins a new part of the house; a long part is two flats or more.
     let far = 0, u: P2 = [1, 0];
     outline.forEach((a, i) => { const b = outline[(i + 1) % outline.length]!, l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l > far) { far = l; u = [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; } });
     const at = (s: number, t: number): P2 => [u[0] * s - u[1] * t, u[1] * s + u[0] * t];
-    const free = (p: P2) => insideBy(p, outline, holes) > OUTER - 0.06 && off(p) > SKIN - 0.06;
     const corners = [outline, ...holes].flat();
     const lines = (of: (p: P2) => number): number[] => {
       const ends: number[] = [];
@@ -94,61 +76,37 @@ export function sectionGeometry(rings: readonly Ring[], mine: readonly P2[][], w
       return ends.flatMap((v, i) => { const next = ends[i + 1]; if (next === undefined) return [v]; const n = Math.max(1, Math.round((next - v) / FLAT)); return Array.from({ length: n }, (_, k) => v + ((next - v) * k) / n); });
     };
     const S = lines((p) => p[0] * u[0] + p[1] * u[1]), T = lines((p) => -p[0] * u[1] + p[1] * u[0]);
-    /** A wall on the line `k` from a to b, wherever that is inside the house, clear of the home and of the walls beside it. `door`: where its doorway is. */
-    const wall = (along: boolean, k: number, a: number, b: number, thick: number, door?: number) => {
+    /** A welded line from edge to edge at `k`, wherever that is on the roof, clear of the home and of the edges beside it. */
+    const line = (along: boolean, k: number, a: number, b: number) => {
       const p = (v: number, d = 0) => (along ? at(v, k + d) : at(k + d, v));
-      const yes = (v: number) => v <= b && (door === undefined || Math.abs(v - door) > DOOR / 2) && free(p(v)) && [APART, -APART].every((d) => insideBy(p(v, d), outline, holes) > 0 && off(p(v, d)) > 0);
+      const yes = (v: number) => v <= b && insideBy(p(v), outline, holes) > EDGE - 0.06 && off(p(v)) > SKIN - 0.06 && [APART, -APART].every((d) => insideBy(p(v, d), outline, holes) > 0 && off(p(v, d)) > 0);
       let from = NaN;
       for (let v = a; v <= b + 0.1; v += 0.1) {
         const is = yes(v);
         if (is && Number.isNaN(from)) from = v;
         if (is || Number.isNaN(from)) continue;
-        const to = v - 0.05;
-        if (to - from > 0.5) {
-          const q = ([[from - 0.05, -1], [to, -1], [to, 1], [from - 0.05, 1]] as const).map(([w, d]) => p(w, (d * thick) / 2)), n: P2 = along ? [-u[1], u[0]] : [u[0], u[1]], e: P2 = along ? u : [-u[1], u[0]];
-          quad(q.map((c) => [c[0], SECTION_Y - 0.004, c[1]]), [0, 1, 0], TOP, KIND.cap); // a hair under the outside walls' cap, which it runs into
-          side(q[0]!, q[1]!, [-n[0], -n[1]], low, SECTION_Y, SIDE); side(q[3]!, q[2]!, n, low, SECTION_Y, SIDE);
-          side(q[1]!, q[2]!, e, low, SECTION_Y, SIDE); side(q[0]!, q[3]!, [-e[0], -e[1]], low, SECTION_Y, SIDE);
-        }
+        if (v - from > 3) quad(([[from - 0.05, -1], [v - 0.05, -1], [v - 0.05, 1], [from - 0.05, 1]] as const).map(([w, d]) => { const q = p(w, (d * LINE) / 2); return [q[0], low + 0.02, q[1]] as const; }), [0, 1, 0], WELD, KIND.line);
         from = NaN;
       }
     };
-    /** One room's floor, a hair over the bare one, where all of the room is there; the first long narrow one of a flat has the stair. */
-    let stair = false;
-    const floor = (s0: number, s1: number, t0: number, t1: number, h: number) => {
-      const mid: P2 = [(s0 + s1) / 2, (t0 + t1) / 2];
-      if (![[s0, t0], [s1, t0], [s1, t1], [s0, t1], [s0, mid[1]], [s1, mid[1]], [mid[0], t0], [mid[0], t1], mid].every(([s, t]) => { const p = at(s!, t!); return insideBy(p, outline, holes) > -0.05 && off(p) > 0.1; })) return;
-      const lay = (a0: number, a1: number, b0: number, b1: number, y: number, colour: string, k: number) => quad([at(a0, b0), at(a1, b0), at(a1, b1), at(a0, b1)].map((p) => [p[0], y, p[1]]), [0, 1, 0], colour, k);
-      const wide = Math.min(s1 - s0, t1 - t0), long = Math.max(s1 - s0, t1 - t0);
-      if (!stair && wide > 1.9 && wide < 4.4 && long > 3.6) {
-        stair = true;
-        const up = s1 - s0 > t1 - t0, a0 = (up ? s0 : t0) + 0.9, b0 = (up ? t0 : s0) + OUTER, b1 = b0 + Math.min(1.25, wide / 2 - 0.2), e: P2 = up ? [-u[0], -u[1]] : [u[1], -u[0]];
-        for (let i = 0; i < 9; i++) {
-          const a = a0 + i * 0.27, y = low + 0.045 * (i + 1);
-          if (up) lay(a, a + 0.27, b0, b1, y, STEP, 0); else lay(b0, b1, a, a + 0.27, y, STEP, 0);
-          side(up ? at(a, b0) : at(b0, a), up ? at(a, b1) : at(b1, a), e, y - 0.045, y, SIDE);
-        }
-        return;
-      }
-      const tiled = wide * long < 9 || h % 5 === 0;
-      if (h % 3 || tiled) lay(s0, s1, t0, t1, low + 0.012, tiled ? TILES : BOARDS, tiled ? KIND.tiles : KIND.boards);
+    if (!own) for (const k of S.slice(1, -1)) line(false, k, T[0]!, T.at(-1)!);
+    if (!own) for (const k of T.slice(1, -1)) line(true, k, S[0]!, S.at(-1)!);
+    // On each flat's piece of roof one low rooflight and a pipe, all under the edge's height and clear of it, the lines and the home.
+    const box = (s: number, t: number, w: number, d: number, y1: number, colour: string, top: string, frame: number) => {
+      const q = ([[-w, -d], [w, -d], [w, d], [-w, d]] as const).map(([i, j]) => at(s + i / 2, t + j / 2));
+      if (!q.every((p) => insideBy(p, outline, holes) > 0.9 && off(p) > 1.4)) return;
+      const v: P2 = [-u[1], u[0]], up = (p: readonly P2[], y: number) => p.map((c) => [c[0], y, c[1]] as const);
+      side(q[0]!, q[1]!, [-v[0], -v[1]], low, y1, colour); side(q[2]!, q[3]!, v, low, y1, colour);
+      side(q[1]!, q[2]!, u, low, y1, colour); side(q[3]!, q[0]!, [-u[0], -u[1]], low, y1, colour);
+      quad(up(q, y1), [0, 1, 0], colour);
+      if (frame) quad(up(([[-1, -1], [1, -1], [1, 1], [-1, 1]] as const).map(([i, j]) => at(s + i * (w / 2 - frame), t + j * (d / 2 - frame))), y1 + 0.004), [0, 1, 0], top);
     };
-    /** Halves a flat, and its halves, into rooms, each wall with a doorway. */
-    const split = (s0: number, s1: number, t0: number, t1: number, h: number) => {
-      const along = t1 - t0 > s1 - s0, size = along ? t1 - t0 : s1 - s0;
-      if (size < ROOM * 1.35) { floor(s0, s1, t0, t1, h); return; }
-      const r = hash32(h, 5), k = (along ? t0 : s0) + size * (0.38 + ((r % 100) / 100) * 0.24), [a, b] = along ? [s0, s1] : [t0, t1], near = (r >>> 8) % 2 ? a + 1.15 : b - 1.15;
-      wall(along, k, a, b, THIN, near);
-      const next = (i: number) => hash32(h, i) % 1e9;
-      if (along) { split(s0, s1, t0, k, next(1)); split(s0, s1, k, t1, next(2)); } else { split(s0, k, t0, t1, next(1)); split(k, s1, t0, t1, next(2)); }
-    };
-    for (const k of S.slice(1, -1)) wall(false, k, T[0]!, T.at(-1)!, PARTY);
-    for (const k of T.slice(1, -1)) wall(true, k, S[0]!, S.at(-1)!, PARTY);
-    if (rooms) for (let i = 0; i + 1 < S.length; i++) for (let j = 0; j + 1 < T.length; j++) {
-      const s0 = S[i]!, s1 = S[i + 1]!, t0 = T[j]!, t1 = T[j + 1]!;
-      if (insideBy(at((s0 + s1) / 2, (t0 + t1) / 2), outline, holes) <= 0) continue;
-      stair = (i + j) % 2 > 0;
-      split(s0, s1, t0, t1, hash32(which + 11, i, j) % 1e9);
+    if (!own) for (let i = 0; i + 1 < S.length; i++) for (let j = 0; j + 1 < T.length; j++) {
+      const w = S[i + 1]! - S[i]!, d = T[j + 1]! - T[j]!, h = hash32(which + 11, i, j);
+      if (w < 3 || d < 3) continue;
+      const s = S[i]! + w * (0.3 + 0.4 * ((h % 97) / 97)), t = T[j]! + d * (0.35 + 0.3 * (((h >>> 9) % 97) / 97));
+      box(s, t, 1.5, 1, low + 0.17, CURB, GLASS, 0.1);
+      box(s + (h % 2 ? 2.1 : -2.1), t + 0.9, 0.3, 0.3, low + 0.21, PIPE, PIPE, 0);
     }
     // The floor the home stands on, out to the middle of its walls, never past the front.
     if (!which) for (const r of mine) {

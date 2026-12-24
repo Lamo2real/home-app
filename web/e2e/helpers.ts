@@ -61,6 +61,16 @@ export async function openHome(page: Page) {
   await page.waitForFunction(() => (window.__lumen?.frames() ?? 0) > 0);
 }
 
+/**
+ * A key for the view on Home. On a phone held upright it is in the list under More (docs/LOOK.md "Home"), which is opened first.
+ */
+export async function viewKey(page: Page, name: 'Arrange lamps and furniture' | 'Show the whole home' | 'Show the whole building'): Promise<Locator> {
+  const key = page.getByRole('button', { name }), more = page.locator('.more-key[aria-expanded="false"]');
+  await expect(key.or(more).first()).toBeVisible();
+  if (await more.isVisible()) await more.click();
+  return key;
+}
+
 /** A home with no rooms and no lights, as the API returns it before any are set up. */
 export function emptyHome(): HomeState {
   return { source: 'hue', bridge: { id: 'b', name: 'Hue Bridge' }, rooms: [], lights: [], hueScenes: [], fetchedAt: new Date().toISOString() };
@@ -161,10 +171,11 @@ export async function goToSun(page: Page, phone: boolean) {
 /**
  * Waits until the engine draws nothing more for `quietMs`: rendering is on demand, so a frame count
  * that stops rising means the camera has landed (the phone's fly-in runs longest) and the sky is in.
+ * On CI a walk's first 15 to 20 frames took 1 to 4 s each on a slow runner, so the wait is longer there.
  * `timeout`: on CI's software GL one frame of a lamp fading in can take 7 s at macbook-16's size, so a step
  * that lit or dimmed lamps waits longer.
  */
-export async function settled(page: Page, quietMs = 600, timeout = 20_000) {
+export async function settled(page: Page, quietMs = 600, timeout = process.env.CI ? 60_000 : 20_000) {
   let last = -1;
   let since = Date.now();
   await expect.poll(async () => {

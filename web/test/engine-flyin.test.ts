@@ -189,11 +189,12 @@ describe('the fly-in (docs/BUILDING.md "The fly-in")', () => {
     return { at: s.uniforms.hsCut!.value, shadow: s.uniforms.hsShadowCut!.value, open: s.uniforms.hsCutOpen!.value };
   };
 
-  it('the roof stays on until the camera is near, then all over the home\'s floor lifts off in one piece, and is back on the way out', async () => {
+  it('all over the home\'s floor lifts off in one piece early on the way in, so by halfway the home lies open, and is back on the way out', async () => {
     const h = await house(layout, 'building');
     expect(cutOf()).toEqual({ at: 1e6, shadow: 1e6, open: 0 });
     const roof = renders.at(-1)!.scene.getObjectByName('roof')!, from = camera().position.y;
-    let on = 0, away = 0, last = 0;
+    let on = 0, away = 0, last = 0, gone = 0;
+    const t0 = now;
     h.goInside();
     for (let i = 0; i < 240 && rafQueue.length; i++) {
       frame();
@@ -201,12 +202,15 @@ describe('the fly-in (docs/BUILDING.md "The fly-in")', () => {
       // Whole, or open on the floor line: never a height in between, which would cut through windows.
       expect([1e6, CUT_FLOOR]).toContain(c.at);
       expect(c.shadow).toBe(c.at);
+      if (!gone && !roof.visible) gone = now - t0;
       if (c.at > 1e5) { on++; expect(roof.visible).toBe(true); expect(roof.position.y).toBe(0); expect(away).toBe(0); }
       else { away++; expect(roof.position.y).toBeGreaterThanOrEqual(last); last = roof.position.y; if (on) expect(camera().position.y).toBeLessThan(from); }
     }
-    // The roof was still on after a good third of the way, and there was time to see it go.
-    expect(on * 16).toBeGreaterThan(FLY_MS * 0.35);
+    // The whole house is seen first; then there is time to see the roof go, and it has gone before the middle of the way.
+    expect(on * 16).toBeGreaterThan(FLY_MS * 0.1);
     expect(away).toBeGreaterThan(20);
+    expect(gone).toBeGreaterThan(FLY_MS * 0.25);
+    expect(gone).toBeLessThan(FLY_MS * 0.4);
     expect(roof.visible).toBe(false);
     settle();
     expect(cutOf()).toEqual({ at: CUT_FLOOR, shadow: CUT_FLOOR, open: 1 });

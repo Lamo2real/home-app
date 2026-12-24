@@ -37,17 +37,17 @@ const EAST: Way[] = [
 ];
 const END = 262;
 
-const PLASTER = ['#e4ddd0', '#d8c9ac', '#d8c9ac', '#cfae9b', '#b2b3a3', '#b9b5ad', '#d3ba8a', '#c7a57c', '#b98d78', '#dcd2bf', '#c9bd9f', '#d6c3a6'] as const, BRICK = ['#8a6153', '#7b5a4f', '#9c7763', '#6e5850'] as const, STONE = ['#b5aea1', '#c3bcae'] as const;
-const FRAMES = ['#ece6d8', '#ece6d8', '#e4e0d6', '#5a3a26', '#3f4d44', '#f0ede6'] as const;
+const PLASTER = ['#dfc897', '#d6bd8c', '#dccfb4', '#d0b6a2', '#b9bcab', '#bfbbb3', '#d6b67e', '#cba67c', '#bf9a85', '#d5cab4', '#d3c7a6', '#d6c19d'] as const, BRICK = ['#8a6153', '#7b5a4f', '#8f6757', '#6e5850'] as const, STONE = ['#b5aea1', '#c3bcae'] as const;
+const FRAMES = ['#ece6d8', '#ece6d8', '#e4e0d6', '#5a3a26', '#e9e2d2', '#f0ede6'] as const;
 
 function house(outline: P2[], id: number, shops: boolean, floors: number): StreetHouse {
   const c = (k: number) => chance(id, k, 4099), modern = c(1) < 0.16, look: WallLook = modern ? pick(c(2), ['plaster', 'brick', 'stone'] as const) : c(2) < 0.76 ? 'plaster' : c(2) < 0.94 ? 'brick' : 'stone';
   const ground = shops ? between(c(3), 3.9, 4.4) : between(c(3), 3.2, 3.7), each = modern ? 2.85 : between(c(4), 3.05, 3.4), eaves = ground + each * (floors - 1) + 0.7;
   const kind: RoofKind = modern ? 'flat' : pick(c(5), ['pitched', 'pitched', 'mansard', 'mansard', 'hipped', 'flat'] as const), cover: RoofLook = kind === 'flat' ? 'felt' : pick(c(6), ['seam', 'seam', 'clay', 'seam', 'clay', 'seam'] as const);
-  const style: WindowStyle = modern ? pick(c(7), ['broad', 'one'] as const) : pick(c(7), ['cross', 'cross', 'two', 'two', 'cross'] as const);
+  const style: WindowStyle = modern ? pick(c(7), ['broad', 'one'] as const) : pick(c(7), ['cross', 'cross', 'cross', 'two', 'cross'] as const);
   return {
     outline, holes: [], base: null, eaves,
-    roof: { kind, top: eaves + (kind === 'flat' ? 0.6 : kind === 'mansard' ? 3.6 : between(c(8), 3.4, 4.8)), look: cover, ridge: null, color: cover === 'clay' ? pick(c(9), ['#7f5b4c', '#745144', '#8a6452'] as const) : cover === 'seam' ? pick(c(9), ['#5d6468', '#474d52', '#87949b', '#6f7679', '#a3b8ab', '#744c43'] as const) : '#6c6f70' },
+    roof: { kind, top: eaves + (kind === 'flat' ? 0.6 : kind === 'mansard' ? 3.6 : between(c(8), 3.4, 4.8)), look: cover, ridge: null, color: cover === 'clay' ? pick(c(9), ['#7a5341', '#6c493a', '#84604c'] as const) : cover === 'seam' ? pick(c(9), ['#5d6468', '#474d52', '#6c777d', '#5f6669', '#5a6f65', '#4f3a33'] as const) : '#6c6f70' },
     wall: { look, color: look === 'plaster' ? pick(c(10), PLASTER) : look === 'brick' ? pick(c(10), BRICK) : pick(c(10), STONE) },
     windows: { style, floors, ground, bay: modern ? between(c(11), 3.2, 4) : between(c(11), 2.5, 3.2), width: modern ? 2.3 : between(c(12), 1.05, 1.35), height: modern ? 1.45 : between(c(13), 1.65, 1.95), frame: modern ? '#2f3336' : pick(c(14), FRAMES) },
     shops,
@@ -111,8 +111,10 @@ export function demoStreet(): StreetSpec {
         const gap = w.trees && k % (w.trees === 'lime' ? 2 : 3) === 1;
         if (w.trees && gap && w.trees === 'cherry') { tree(at(v, s * (w.width / 2 - 0.4)), 'cherry', r(1)); continue; }
         if (gap && w.trees === 'lime') tree(at(v, s * (w.width / 2 + 1.1)), 'lime', r(1));
-        if (w.width < 9.5 && s < 0) continue; // narrow streets: cars on one side
-        if (r(2) < 0.74 && Math.hypot(...at(v, 0)) < 238) cars.push({ at: bend(at(v + (r(3) - 0.5) * 0.7, s * (w.width / 2 - 1.12 + (r(4) - 0.5) * 0.12))), angle: turned(v, 0, dir + (s > 0 ? 0 : 180)) + (r(5) - 0.5) * 2.5, kind: pick(r(6), KINDS), color: pick(r(7), COLORS) });
+        // By the home every street has one place for bicycles between the cars: hoops in a row, most of them in use.
+        if (w.posts && s === (wi % 2 ? -1 : 1) && v > 0 && v < 5.75) { for (let q = 0; q < 6; q++) { const p = bend(at(v - 2 + q * 0.8, s * (w.width / 2 - 1.05))), a = turned(v, 0, dir + 90); things.push({ at: p, angle: a + 90, kind: 'stand' }); if (r(20 + q) < 0.75) things.push({ at: bend(at(v - 1.72 + q * 0.8, s * (w.width / 2 - 1.05))), angle: a + (r(30 + q) < 0.5 ? 180 : 0) + (r(40 + q) - 0.5) * 12, kind: 'bike' }); } continue; }
+        if (w.width < 9.5 && s < 0 && !(w.posts && r(8) < 0.6)) continue; // narrow streets: cars on one side, and a few on the other by the home
+        if (r(2) < (w.posts ? 0.9 : 0.78) && Math.hypot(...at(v, 0)) < 238) cars.push({ at: bend(at(v + (r(3) - 0.5) * 0.7, s * (w.width / 2 - 1.12 + (r(4) - 0.5) * 0.12))), angle: turned(v, 0, dir + (s > 0 ? 0 : 180)) + (r(5) - 0.5) * 2.5, kind: pick(r(6), KINDS), color: pick(r(7), COLORS) });
       }
       k = 0;
       for (let v = -END + 11; v < END - 6; v += 17, k++) {
@@ -141,7 +143,34 @@ export function demoStreet(): StreetSpec {
     }
   });
   for (const l of lamps) if (l.kind === 'post' && l.height < 7) for (let i = cars.length; i--;) if (Math.hypot(cars[i]!.at[0] - l.at[0], cars[i]!.at[1] - l.at[1]) < 3) cars.splice(i, 1);
+  // ---------- people, cafés and benches on the pavements round the home; everybody stands still, and nobody right under the home, where the eye is on its rooms, nor on the corner that shows under an open lamp panel
+  const roomy = (p: P2, m: number) => things.every((t) => Math.hypot(t.at[0] - p[0], t.at[1] - p[1]) > (t.kind === 'cafe' ? m + 1.2 : m)) && lamps.every((l) => Math.hypot(l.at[0] - p[0], l.at[1] - p[1]) > m) && trees.every((t) => t.kind === 'bush' || Math.hypot(t.at[0] - p[0], t.at[1] - p[1]) > m) && cars.every((c) => Math.hypot(c.at[0] - p[0], c.at[1] - p[1]) > m + 1.4);
+  all.forEach((w, wi) => {
+    const cross = w.along === 'n' ? EAST : NORTH, dir = w.along === 'n' ? 0 : 90, at = (along: number, off: number): P2 => bend(w.along === 'n' ? [w.at + off, along] : [along, w.at - off]), free = (v: number, m: number) => cross.every((c) => Math.abs(c.at - v) > c.width / 2 + m);
+    if (Math.abs(w.at) > 125) return;
+    for (const s of [1, -1] as const) {
+      const wall = w.width / 2 + w.walk, street = dir + (s > 0 ? -90 : 90), put = (v: number, off: number, kind: StreetThing['kind'], angle: number, m: number) => { const p = at(v, s * off), mid = at(v, 0); if (Math.hypot(p[0] - mid[0], p[1] - mid[1]) > w.width / 2 + (kind === 'cafe' ? 1.4 : 0.5) && Math.hypot(...p) < 135 && (kind === 'cafe' || kind === 'bench' || (Math.hypot(...p) > 15 && Math.hypot(p[0] + 22, p[1] - 23) > 5)) && roomy(p, m)) return things.push({ at: p, angle, kind }) > 0; return false; };
+      // The home's own fronts keep their doors clear: tables stand across the street.
+      for (let v = -118, k = 0; v < 120; v += 13, k++) {
+        const r = (q: number) => chance(wi, s + 8, k, q), own = Math.abs(at(v, s * wall)[0] + 5) < 23 && Math.abs(at(v, s * wall)[1] - 8) < 20;
+        if (!free(v, w.walk + 4)) continue;
+        if (r(1) < 0.3 && !own) for (let q = 0; q < 2 + Math.floor(r(2) * 2); q++) if (free(v + q * 2.9, w.walk + 2)) put(v + q * 2.9, wall - 1.35, 'cafe', 90 * q + 20, 0.9);
+        else if (r(1) < 0.55) put(v + 1, wall - 0.5, 'bench', street, 1);
+      }
+      for (let v = -120, k = 0; v < 120; v += 6.5, k++) {
+        const r = (q: number) => chance(wi, s + 11, k, q);
+        if (r(1) > 0.5 || !free(v, 0.5)) continue;
+        const off = between(r(2), w.width / 2 + 0.8, wall - 0.75), way = dir + (r(3) < 0.5 ? 0 : 180);
+        if (r(4) < 0.16) { if (put(v, off, 'person', dir, 0.7) && !put(v + 0.95, off, r(5) < 0.3 ? 'caller' : 'person', dir + 180 + 14, 0.7)) things.pop(); } // two who talk, or nobody
+        else if (r(4) < 0.26) { const [x, y] = at(v, s * off); if (Math.abs(x + 5) > 23 || Math.abs(y - 8) > 20) put(v, off, 'caller', street, 0.8); } // round the home's own house nobody stands alone
+        else { put(v, off, 'walker', way + (r(6) - 0.5) * 16, 0.8); if (r(7) < 0.3) put(v + 0.25, off + (off > wall - 1.5 ? -0.75 : 0.75), 'walker', way + (r(6) - 0.5) * 16, 0.6); }
+      }
+    }
+  });
+  crossings.forEach((c, i) => { if (Math.hypot(...c.at) > 110 || chance(i, 91) > 0.5) return; const a = (c.angle * Math.PI) / 180, t = (chance(i, 92) - 0.5) * c.length * 0.6; things.push({ at: [c.at[0] + Math.sin(a) * t, c.at[1] + Math.cos(a) * t], angle: c.angle + (chance(i, 93) < 0.5 ? 0 : 180), kind: 'walker' }); });
   things.push({ at: [-6, -7.6], angle: 90, kind: 'bike' }, { at: [-4.7, -7.6], angle: 92, kind: 'bike' }, { at: [-5.4, -7.6], angle: 90, kind: 'stand' }, { at: [5.5, -6.4], angle: 0, kind: 'bench' });
+  // Small things at the far end of the quarter are never drawn: left out, so the street keeps to its limits.
+  for (let i = things.length; i--;) if (Math.hypot(...things[i]!.at) > 160 && ['bike', 'stand', 'bin', 'box'].includes(things[i]!.kind)) things.splice(i, 1);
   // ---------- the town further out
   const far: StreetSpec['far'] = [];
   for (let gx = -15; gx <= 15; gx++) for (let gy = -15; gy <= 15; gy++) {
@@ -235,6 +264,6 @@ function park(w: number, s: number, e: number, n: number, areas: { ring: P2[]; k
     trees.push({ at: p, kind, height: kind === 'lime' ? between(v, 12, 17) : kind === 'cherry' ? between(v, 5, 6.8) : between(v, 1, 1.9), crown: kind === 'lime' ? between(v, 3.4, 4.9) : kind === 'cherry' ? between(v, 2.4, 3.2) : between(v, 0.7, 1.2) });
   }
   const box = (x0: number, y0: number, x1: number, y1: number): P2[] => [at(x0, y0), at(x1, y0), at(x1, y1), at(x0, y1)], wall = { look: 'plaster' as const, color: '#e3d6bb' }, windows = { style: 'two' as const, floors: 1, ground: 8, bay: 5.2, width: 1.5, height: 4, frame: '#4b4338' };
-  houses.push({ outline: box(0.14, 0.08, 0.4, 0.26), holes: [], base: null, eaves: 9, roof: { kind: 'pitched', top: 15.5, look: 'seam', color: '#6f8f80', ridge: null }, wall, windows, shops: false });
-  houses.push({ outline: box(0.04, 0.115, 0.138, 0.225), holes: [], base: null, eaves: 25, roof: { kind: 'hipped', top: 39, look: 'seam', color: '#6f8f80', ridge: null }, wall, windows: { ...windows, floors: 0 }, shops: false });
+  houses.push({ outline: box(0.14, 0.08, 0.4, 0.26), holes: [], base: null, eaves: 9, roof: { kind: 'pitched', top: 15.5, look: 'seam', color: '#5d776b', ridge: null }, wall, windows, shops: false });
+  houses.push({ outline: box(0.04, 0.115, 0.138, 0.225), holes: [], base: null, eaves: 25, roof: { kind: 'hipped', top: 39, look: 'seam', color: '#5d776b', ridge: null }, wall, windows: { ...windows, floors: 0 }, shops: false });
 }

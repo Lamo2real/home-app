@@ -3,6 +3,7 @@
  * what that means. Looked at a few times a second while nothing is pressed, and every frame while something is.
  */
 import { useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import type { House } from '../engine';
 import { PAD, PAD_AT_REST, padIn, readPad, type PadPress } from '../lib/walk-pad';
 
@@ -46,6 +47,9 @@ export function scenesByPad(p: 'before' | 'after' | 'use' | 'off'): boolean {
   if (p === 'use') { if (at >= 0) all[at]!.click(); return at >= 0; }
   all.forEach((b) => { delete b.dataset.pad; });
   if (p === 'off') { all[at]?.blur(); return at >= 0; }
+  // On a phone held upright the scenes are folded into one button: that opens first, and then the scene has the focus.
+  const folded = all.length ? null : document.querySelector<HTMLButtonElement>('.walk-scenes[aria-expanded="false"]');
+  if (folded) { flushSync(() => folded.click()); return !!document.querySelector('.scenebar .scene-chip') && scenesByPad(p); }
   const first = all.findIndex((b) => b.getAttribute('aria-pressed') === 'true'), from = at >= 0 ? at : first;
   const next = all[(from + (p === 'after' ? 1 : -1) + all.length) % all.length];
   if (!next) return false;

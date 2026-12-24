@@ -73,7 +73,7 @@ is flat.
 | `home` | The home's own house (and yard houses that belong to it): the street leaves its place free |
 | `houses` | Outline, courtyards, eaves, roof, wall, windows, shops |
 | `far` | Plain blocks for the skyline. A tower whose `base` is null stands on the street's own ground |
-| `trees`, `lamps`, `cars`, `things` | Place, size, kind, the way they face. Things: bin, bench, bike, stand, sign, box, bollard, signal, hedge (2.2 m a piece), table, shelter (3 m square), dome (a roof light in a yard) |
+| `trees`, `lamps`, `cars`, `things` | Place, size, kind, the way they face. Things: bin, bench, bike, stand, sign, box, bollard, signal, hedge (2.2 m a piece), table, shelter (3 m square), dome (a roof light in a yard), cafe (a table under a parasol), walker, person, caller (still people: walking, standing, on the phone) |
 | `photos` | Photos of the ground from straight above, with where their edges lie |
 | `credits`, `latitude` | Whom to thank; for the seasons |
 
@@ -98,7 +98,8 @@ is flat.
   filled up to every limit, with every model loaded.
 - **When there is too much**, houses lose balconies, sills and roof windows first, then become plain blocks; trees,
   cars and small things get plainer far away first (`levels.ts`), and are left out before the limit is ever crossed.
-- **Levels:** a near car or tree has a full model, further off a plain one, and a far tree is a crown of a few big twigs (a bare one three flat pictures).
+  Only what the camera sees counts.
+- **Levels:** a near car or tree has a full model, further off a plain one, and a far tree is a crown of a few big twigs.
 - The street has no real lamps and no shadow pass of its own, and the home's lamps are left out of its materials.
 
 ## Light
@@ -106,6 +107,11 @@ is flat.
 `light.ts`, `maps.ts`. The street uses the engine's sun and sky, so it always fits the home's own light. Everything
 else comes from flat maps seen from above, worked out in the browser:
 
+- **What stands on the ground throws the sun's shadow** without a shadow pass (crowd.ts). People: each one's outline is
+  kept from eight ways round on one small picture (`outlineSheet`), and the one the sun sees is laid on the ground
+  (`street-people-shade`). Cars, lamp posts, parasols, benches, signs: one or two plain bodies each, and the drawing asks
+  how far the way to the sun runs through them (`street-cast`). One draw call each, none in the shade of a house. A
+  machine without a graphics card has neither: there the cars' shade is in the map, as before.
 - **The sun's shade** is swept over a map of heights, again only when the sun has moved by about half a degree. The map
   knows how far each house's edge reaches into its cells, so a shadow's edge is a straight line, never a staircase.
   Houses are two cells smaller in it, or a wall slantwise to the map throws a row of scallops along its foot.
@@ -115,8 +121,9 @@ else comes from flat maps seen from above, worked out in the browser:
   head, so you can see where the light comes from, from the air too (one draw call for all; none without a graphics card).
   Shop windows, and the home's own building, light the pavement right before them.
 - **Night** is dark over the roofs and lit below: a yard or a lane also gets a little light from the windows round it. What no lamp
-  reaches has only cool moonlight.
-- **Lit windows** glow from dusk on, about a third of them, each a room with its own lamp behind the glass.
+  reaches has only cool moonlight, and shadows of the fixed Night's moon, so a block keeps its corners. Dry asphalt has a long soft sheen toward a street lamp. A street lamp is a cone that points down: on a wall its
+  light ends in a soft edge about the first floor, and over that only a weak warm glow from the pavement is left. Open ground between the lamps gets a little of the town's lit sky, so a crossing still reads.
+- **Lit windows** glow from dusk on, about a quarter of them, each a room with its own lamp behind the glass.
 - **Haze** goes in before the tone curve, so far houses sink into the sky's own colour. In the home's scene the street adds
   none (`air: 0`): engine/light draws the haze over everything there, and twice of it was a grey veil over the whole town.
 
@@ -131,7 +138,7 @@ exposure, and `air: 0` when it draws its own haze.
 ## The ground
 
 `ground.ts`. The carriageway, a pavement 12 cm above it and a granite kerb between them, with painted lines, drains and
-covers. Wheels wear it pale in uneven lanes, squares of newer asphalt and old trenches lie in it, fine nets of hair cracks show from close by, and short dashes mark where cars park. Where the road ends is a map of distances, so its edge stays a clean curve up close.
+covers. Wheels wear it pale in uneven lanes, squares of newer asphalt and old trenches lie in it, no stains, fine nets of hair cracks show from close by, and a row of small stones runs along the kerb on both sides. Dashes run in the middle of the road only. Every parked car has a place of its own at the kerb: a line across at both ends with a short foot (`spec.cars`), never a line along or under it. Hatches lie in the pavement. Where the road ends is a map of distances, so its edge stays a clean curve up close.
 
 Tiling pictures cover the ground near you. **A photo from above** takes over between 26 and 70 m over the street, when
 there is one: at street height a photo's painted cars and shadows would look wrong. A street without its own photo uses
@@ -139,7 +146,7 @@ the one the building already has (docs/BUILDING.md).
 
 Slabs, setts, gravel, grass and asphalt are tiling pictures. Beds (dark earth with low plants), water (dark, with small
 still waves; near its edge and from low down it mirrors the far bank, the trees and the sky) and rock are worked out over the picture that comes nearest; a street without any
-of them keeps no map for it. What lies where is a map of small cells, half a metre wide (75 cm on a phone); a cell on an
+of them keeps no map for it. A lawn is never one tone: dry and clover patches, tufts, a trodden way, and bare earth at its rim. What lies where is a map of small cells, half a metre wide (75 cm on a phone); a cell on an
 edge holds the share each kind has of it, so the edge of a bed or a lawn is a straight line, not stairs.
 
 **A yard** is what many windows look at, so it deserves as much as the street: say what lies there with `areas`, and
@@ -158,13 +165,22 @@ trade: clothes, books, flowers, bread, or an office with a frosted band. What st
 behind it are worked out for every pixel too.
 
 **Roofs that do not repeat.** The picture of the clay tiles is eight by eight; every tile on a roof takes one of the 64 by lot.
-Sheet metal has its standing seams drawn by the shader.
+Sheet metal has its standing seams drawn by the shader. A roof has one coat of paint: a sheet is only a shade off its neighbour, and from far off
+not even that; what shows is the weather, in broad soft patches, and thin runs of dirt down from the laps. Every roof out to 220 m (150 m on a
+phone, `ROOFED`) has a folded cap of its own metal or tiles on its ridge and hips (`crest`), gutters, boards along its gables, panes in its
+slopes, chimneys and dormers, a pitched one too; past the walls' own detail they are simpler shapes. Without a graphics card none of this is added.
 
 **A face of its own.** By its own number each older house gets bands between the floors, corner stones or pilasters, a
 frieze, little gables over the best floor's windows, a ground floor of another colour, wider windows in the middle or
 slimmer ones at the ends, and more or less dirt. Newer ones get coloured panels and slab edges. All of it is worked out
 for every pixel. Some fronts also have bays that stand out, over which the wall's own windows simply go on. Roofs near
 the home carry panes, pipes, boxes, aerials, rails and walks (`roofKit`), and show welds, patches and moss.
+
+**Up close it stands out for real.** On a computer, within 95 m, each window has a real sill and the best floors real hoods or little
+gables (`trims`), exactly where the shader draws the window; none where a balcony hangs right above. Roofs near the home have
+ridge tiles, a snow rail (`ridges`) and dormers with a gable, cheeks, valleys and a white frame (`dormers`); pots and vents are round (`tube`). On a phone the houses within 50 m have
+real sills and hoods too (`trims`). They are all part of the one `bits`
+mesh, so they cost triangles but no draw calls.
 
 ## Seen from outside
 
@@ -175,20 +191,28 @@ wires stay to be seen from the air, fainter with distance, and end at 170 m: a l
 
 ## Trees, cars and small things
 
-`crowd.ts`, `trees.ts`, `shapes.ts`. **A tree in leaf** is grown by code: a trunk, limbs, and a clump of leafy twigs at the end of
-each limb, with gaps between the clumps. Near, further off and far away are the same tree with fewer and bigger twigs. A leaf takes the
-light the way its clump and its crown face, the sun gets dimmer on its way through the crown, some of it comes through the leaves, and
-a house's shadow creeps over a crown softly. The picture of the leaves is drawn by code too. Bare winter trees come from a file, and far
-off they are three flat pictures.
+`crowd.ts`, `trees.ts`, `shapes.ts`. **A tree** is grown by code: a trunk, limbs, branches, and a
+tuft of leafy twigs at the end of each branch, with gaps between them where branches and sky show. Near, further off and
+far away are the same tree with fewer and bigger twigs. In winter it is the same tree again, and its twigs carry no leaves.
+A leaf takes the light the way its tuft and its crown face, the sun gets dimmer on its way through the crown, some of it
+comes through the leaves, and a house's shadow creeps over a crown softly. A crown keeps one dull green: the blue of the
+sky is taken off it. At night a street lamp lights the leaves round it, and the town's sky and windows light every crown a little, so none is a black hole. The pictures of the twigs are drawn by code too,
+and their edges are soft where the screen has several points a pixel.
 
 Limes, cherries, bushes, pines; parked cars; bicycles, benches, tables, hedges, bins, signs and
-lamps, each kind drawn in one go. The four kinds of car are one model, stretched. Lamps hang on wires over the street, stand on
+lamps, each kind drawn in one go. The four kinds of car are one model, stretched. A car far off is a rounded one made by code (`farCar`), with bonnet, glass, pillars, wheels and lights; only past 240 m is it a plain one.
+**People** stand still, upright and calm: a man in a jumper, a woman in a coat with a bag and someone with a backpack
+walk; somebody in a long coat and a scarf and a woman in a skirt stand (a phone has three of the five). Coat, trousers,
+hair, skin, bag, height and build differ from one to the next. About 1000 triangles each across the street, a few simple
+shapes far away. A street whose data has none gets a few on its pavements (`passersBy`); a `caller` stands like anybody
+else. The demo keeps the pavement right under the home empty: there the eye is on the rooms. **Cafés** put tables under parasols on the pavement. Lamps hang on wires over the street, stand on
 iron posts with a bell-shaped head, or are low ones for a park. Round the sample home they are posts, clear of trees and parked cars.
 
 ## Far away
 
 `far.ts`. The town up to the skyline is one mesh of blocks with a hint of roofs and windows. Near and tall ones come
-first when there is not room for all.
+first when there is not room for all. The nearer
+blocks have slanted roofs with three chimneys each, on a phone too.
 
 ## Weather and seasons
 
@@ -200,7 +224,7 @@ first when there is not room for all.
 ## The sample street
 
 `demo.ts` makes the sample home's street from rules and a fixed list of numbers: about 380 houses, 550 cars, 580 trees
-and bushes, furnished yards and a park with a pond, the same on every visit. The yard inside the home's own block has a
+and bushes, furnished yards and a park with a pond, the same on every visit. By the home every street has a row of bicycle hoops between its parked cars. The yard inside the home's own block has a
 lawn with a tree, beds, a table, bikes and a lamp (`ownYard`), because back windows look down on it. No place in it is real.
 
 ## Files

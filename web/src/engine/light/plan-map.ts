@@ -6,7 +6,7 @@
  */
 import type { HomeLayout } from '../../../../shared/contract';
 import { smoothstep } from './ease';
-import { MAX_ROOMS } from './shared';
+import { MAX_DOORS, MAX_ROOMS } from './shared';
 
 type Point = readonly [number, number];
 export type Box = [number, number, number, number];
@@ -17,12 +17,12 @@ export const NOWHERE = 255;
 /** An open stretch between two rooms longer than this makes them one space, metres. */
 const OPEN_M = 0.7;
 /** How far a doorway's light is shared, metres. */
-const SHARE_M = 1.3;
+const SHARE_M = 2;
 
 export type PlanMap = {
   /** What the picture covers, metres: min x, min z, max x, max z. */
   box: Box;
-  /** Four numbers a cell: its space, free, the space through the nearest doorway, and how much of it (0..127 is up to half). */
+  /** Four numbers a cell: its space, its nearest doorway (counted from 1; 0: none), the space through the nearest doorway, and how much of it (0..127 is up to half). */
   data: Uint8Array;
 };
 export type Space = {
@@ -32,9 +32,11 @@ export type Space = {
   /** Its floor, m², and how long its walls are, metres. */
   floor: number; round: number;
 };
-export type Home = { spaces: Space[]; map: PlanMap; /** The space a spot is in (-1: none). */ at(x: number, z: number): number };
+/** A doorway between two spaces: its middle, the way it runs, half its width and its height, metres. */
+export type Doorway = { at: Point; u: Point; half: number; head: number };
+export type Home = { spaces: Space[]; map: PlanMap; doors: Doorway[]; /** The space a spot is in (-1: none). */ at(x: number, z: number): number };
 
-export const NO_HOME: Home = { spaces: [], map: { box: [0, 0, 1, 1], data: new Uint8Array(CELLS * CELLS * 4).fill(NOWHERE) }, at: () => -1 };
+export const NO_HOME: Home = { spaces: [], map: { box: [0, 0, 1, 1], data: new Uint8Array(CELLS * CELLS * 4).fill(NOWHERE) }, doors: [], at: () => -1 };
 
 /** How far a point is from a stretch of line. */
 export function fromLine(p: Point, a: Point, b: Point): number {
@@ -108,7 +110,9 @@ export function planHome(layout: HomeLayout): Home {
   };
   /** The same for the nearest doorway that leads elsewhere: where two are as near, neither counts, so no edge shows between them. */
   const next = new Uint8Array(n * n);
-  // Near a doorway a spot belongs a little to the space on its other side: half at the doorway itself, nothing further in.
+  // Near a doorway a spot is lit through it by the space on its other side (shaders.ts `ltDoorway` says how much): here is which
+  // doorway, and how near.
+  const doors: Doorway[] = [];
   for (const w of layout.walls) {
     const len = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]);
     if (!(len > 1e-3)) continue;
@@ -118,6 +122,8 @@ export function planHome(layout: HomeLayout): Home {
       const cx = w.a[0] + ux * o.at, cz = w.a[1] + uz * o.at;
       const p = at(cx - uz * 0.4, cz + ux * 0.4), q = at(cx + uz * 0.4, cz - ux * 0.4);
       if (p < 0 || q < 0 || p === q) continue;
+      if (doors.length >= MAX_DOORS) continue;
+      const nth = doors.push({ at: [cx, cz], u: [ux, uz], half: o.width / 2, head: Math.min(2.6, o.head ?? 2.1) });
       const a: Point = [cx - (ux * o.width) / 2, cz - (uz * o.width) / 2], b: Point = [cx + (ux * o.width) / 2, cz + (uz * o.width) / 2];
       const i0 = Math.max(0, Math.floor((cx - o.width / 2 - SHARE_M - box[0]) / cw)), i1 = Math.min(n - 1, Math.ceil((cx + o.width / 2 + SHARE_M - box[0]) / cw));
       const j0 = Math.max(0, Math.floor((cz - o.width / 2 - SHARE_M - box[1]) / ch)), j1 = Math.min(n - 1, Math.ceil((cz + o.width / 2 + SHARE_M - box[1]) / ch));
@@ -126,7 +132,7 @@ export function planHome(layout: HomeLayout): Home {
         if (s !== p && s !== q) continue;
         const k = Math.round(127 * (1 - smoothstep(0, SHARE_M, fromLine([px(i), pz(j)], a, b))));
         const to = s === p ? q : p;
-        if (k > data[c + 3]!) { if (data[c + 2] !== to) next[c / 4] = data[c + 3]!; data[c + 3] = k; data[c + 2] = to; }
+        if (k > data[c + 3]!) { if (data[c + 2] !== to) next[c / 4] = data[c + 3]!; data[c + 3] = k; data[c + 2] = to; data[c + 1] = nth; }
         else if (data[c + 2] !== to && k > next[c / 4]!) next[c / 4] = k;
       }
     }
@@ -135,5 +141,5 @@ export function planHome(layout: HomeLayout): Home {
     const k = data[c * 4 + 3]!, l = next[c]!;
     if (l) data[c * 4 + 3] = k > 126 ? k : Math.round((127 * (k - l)) / (127 - l));
   }
-  return { spaces, map: { box, data }, at };
+  return { spaces, map: { box, data }, doors, at };
 }

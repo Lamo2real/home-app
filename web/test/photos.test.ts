@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { House } from '../src/engine';
 import type { PhotoSession, Studio } from '../src/engine/photo/studio';
 import { keepPhoto } from '../src/lib/photo-cache';
-import { askedPhotos, askPhoto, forgetPhotos, photoShown } from '../src/lib/photo-store';
+import { askedPhotos, askPhoto, forgetPhotos, photosComing as coming, preferPhoto, photoShown, setPhoto } from '../src/lib/photo-store';
 import { startPhotos } from '../src/ui/look/photos';
 import { Photo } from '../src/ui/parts/Photo';
 import { hueStore } from './helpers';
@@ -70,6 +70,20 @@ describe('the photograph maker', () => {
     window.dispatchEvent(new Event('pointerup'));
     await vi.advanceTimersByTimeAsync(4000);
     expect(photoShown(CARD)).toBe('blob:1');
+  });
+
+  it('the chosen one is made first, and all of them wait for each other; a card with nothing to photograph holds nobody up', async () => {
+    const set = [CARD, 'scene:evening'] as const;
+    ends.push(askPhoto(set[0]), askPhoto(set[1]), askPhoto('scene:nothing-like-it'));
+    preferPhoto(set[1]);
+    ends.push(() => preferPhoto(null));
+    expect(coming([...set])).toBe(false); // nothing is being made: nothing to wait for
+    await begin();
+    expect(coming([...set, 'scene:nothing-like-it'])).toBe(true);
+    let first: string | null = null;
+    for (let i = 0; i < 4000 && coming([...set]); i++) { await vi.advanceTimersByTimeAsync(2); first ??= set.find((n) => photoShown(n)) ?? null; }
+    expect(first).toBe(set[1]);
+    expect(coming([...set, 'scene:nothing-like-it'])).toBe(false);
   });
 
   it('begins again when the graphics were lost half way: a half-made photograph is never shown', async () => {
@@ -147,4 +161,21 @@ it('a card out of sight asks for no photograph; it asks when it is seen, and sto
   show(true); expect(askedPhotos()).toEqual(['scene:movie']);
   show(false); expect(askedPhotos()).toEqual([]);
   root.unmount();
+});
+
+it('a card whose picture is taken away shows none, not the one it had before: with Reduce Motion no fade ever ends', () => {
+  const el = document.createElement('div'), root = createRoot(el);
+  const set = (url: string | null) => flushSync(() => setPhoto(CARD, url));
+  const seen = () => [...el.querySelectorAll('img')].map((i) => i.getAttribute('src'));
+  flushSync(() => root.render(createElement(Photo, { of: { kind: 'scene', id: 'reading' } })));
+  set('blob:one');
+  flushSync(() => el.querySelector('img')!.dispatchEvent(new Event('load')));
+  set('blob:two'); // the old one stays under the new one until that has faded in
+  expect(seen()).toEqual(['blob:one', 'blob:two']);
+  set(null); // you went to another room
+  expect(seen()).toEqual([]);
+  set('blob:three');
+  expect(seen()).toEqual(['blob:three']);
+  root.unmount();
+  forgetPhotos();
 });

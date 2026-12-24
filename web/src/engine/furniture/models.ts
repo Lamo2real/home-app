@@ -5,6 +5,7 @@
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { LEAF_MARK } from '../light/shaders';
 import { PIECE_FILES } from '../materials/files';
 import { RELIEF, ask, follow, kindAt, picture, queue, shine, want, whole, type Picture } from '../materials/library';
 import { M, shareMaterial } from '../materials/palette';
@@ -20,7 +21,11 @@ type Model = { parts: { geometry: THREE.BufferGeometry; material: THREE.MeshStan
 export const STRETCH = 1.25;
 
 /** Worn leather: duller than its picture says, its creases half as deep. Else every crease shows a window, like chrome. */
-const WORN: Partial<Record<PieceId, Record<string, { rough: number; relief: number }>>> = { armchair: { pillow: { rough: 1.6, relief: 0.5 } } };
+const WORN: Partial<Record<PieceId, Record<string, { rough: number; relief: number }>>> = {
+  armchair: { pillow: { rough: 1.6, relief: 0.5 } },
+  // A sofa's cloth is coarser than its picture shows from across the room.
+  sofa: { fabric: { rough: 1, relief: 2.6 } }, sofa_small: { fabric: { rough: 1, relief: 2.6 } },
+};
 
 const ready = new Map<PieceId, Model>();
 const asked = new Set<PieceId>();
@@ -132,6 +137,8 @@ function materialOf(mat: Mat, worn?: { rough: number; relief: number }): { mater
       roughnessMap: orm?.tex ?? null, metalnessMap: orm && mat.metal > 0 ? orm.tex : null, aoMap: mat.ao ? orm?.tex ?? null : null,
       alphaTest: mat.cut ?? 0,
     });
+    // Leaves let most of the light through: what they send back is deep green, never pale, even in the sun.
+    if (mat.color?.[0].includes('leaves')) { m.color.setRGB(0.48, 0.62, 0.34); m.roughness *= 1.6; m.aoMapIntensity = LEAF_MARK; }
     if (worn) { m.roughness *= worn.rough; m.metalness = 0; m.normalScale.multiplyScalar(worn.relief); }
     whole(m);
     shine(m, mat.metal === 1 && !orm ? 2 : 1);

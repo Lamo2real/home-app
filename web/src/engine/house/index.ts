@@ -1,16 +1,16 @@
 /**
- * One house, ready to draw (docs/BUILDING.md "How it is built"): its four pieces as meshes, seven draw calls in all, and the home's own front,
+ * One house, ready to draw (docs/BUILDING.md "How it is built"): its four pieces as meshes, seven draw calls in all, one more at night, and the home's own front,
  * with two materials that share one set of numbers. `setCut` opens it for the fly-in, `setNight` turns the lamps on
  * indoors and in the street.
  */
 import * as THREE from 'three';
-import type { HousePlace, HousePoint, HouseSpec } from '../../lib/house-spec';
-import { buildHouse, materialList, PIECES, windowList, type HouseMesh, type Piece } from './build';
+import { housePoint, type HousePlace, type HousePoint, type HouseSpec } from '../../lib/house-spec';
+import { buildHouse, lowRoof, materialList, onRoofs, PIECES, windowList, type HouseMesh, type Piece } from './build';
 import { drawsPlain } from '../light/no-card';
-import { groundMaterial, houseUniforms, LAMPS, paneMaterial, shadowMaterial, wallMaterial, type HouseUniforms } from './material';
+import { groundMaterial, houseUniforms, LAMPS, STACKS, paneMaterial, shadowMaterial, wallMaterial, windowGlow, windowGlowMaterial, type HouseUniforms } from './material';
 import { FRONTS, frontTops, homeFront, type HomeFront } from './front';
 import { HousePictures } from './pictures';
-import { sectionGeometry, type SectionWindow } from './section';
+import { sectionGeometry } from './section';
 
 /** The pieces' names in the scene. */
 export const PIECE_NAMES: Record<Piece, string> = { below: 'below', home: 'home-floor', above: 'above', roof: 'roof' };
@@ -31,7 +31,10 @@ export class HouseModel {
   /** The home's floor: its walls and its windows. */
   readonly homeFloor: THREE.Mesh[] = [];
   /** The home's own windows: their middles, and the way they face on the plan. */
-  readonly ownWindows: { at: THREE.Vector3; n: HousePoint }[] = [];
+  readonly ownWindows: { at: THREE.Vector3; n: HousePoint; wide: number; tall: number }[] = [];
+  /** What the lit ones let out at night, and how much of it shows: none once the house opens. */
+  private readonly glow: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> | null = null;
+  private readonly glowOn = { value: 1 };
   private readonly meshes: { piece: Piece; mesh: THREE.Mesh }[] = [];
   private readonly walls: HouseMesh['walls'];
   /** The home's floor, the floors over it and the roof: the fly-in lifts them off as one piece. */
@@ -43,6 +46,10 @@ export class HouseModel {
   private readonly upperOwn = { hsCut: { value: 1e6 }, hsShadowCut: { value: 1e6 }, hsLid: { value: 0 }, hsFade: { value: 1 }, hsShadowFade: { value: 1 } };
   /** The open house seen from above (section.ts). */
   readonly section: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial> | null;
+
+  /** The house's own roof let down round the open home (low-roof.ts); null without a graphics card, or when it is flat. */
+  readonly low: THREE.Mesh<THREE.BufferGeometry, THREE.Material> | null = null;
+  private readonly lowOwn = { hsLow: { value: 1 }, hsCut: { value: 1e6 }, hsShadowCut: { value: 1e6 }, hsLid: { value: 0 }, hsFade: { value: 1 }, hsShadowFade: { value: 1 } };
 
   /** The home's own front, standing round its rooms once the house is open (front.ts); its walls, where they face, and what its shaders read. */
   private readonly front: THREE.Mesh[] = [];
@@ -61,8 +68,9 @@ export class HouseModel {
     this.tallest = built.tallest;
     const kinds = materials.map((m) => m.kind), small = !!o.small;
     this.pictures = o.was?.pictures.share(kinds, small) ?? new HousePictures(kinds, small, o.anisotropy ?? 1);
-    this.uniforms = houseUniforms(materials, windowList(spec), this.pictures, built.heights.ground);
+    this.uniforms = houseUniforms(materials, windowList(spec), this.pictures, built.heights.ground, onRoofs(spec));
     this.uniforms.hsTop.value = built.tallest;
+    spec.bodies.flatMap((b) => (b.things ?? []).filter((t) => t.kind === 'chimney')).slice(0, STACKS).forEach((t, i) => { const p = housePoint(place, t.at); this.uniforms.hsStacks.value[i]!.set(p[0], p[1], Math.max(t.size[0], t.size[1]) / 2, 1); });
     const walls = wallMaterial(this.uniforms), panes = paneMaterial(this.uniforms), shadow = { walls: shadowMaterial(this.uniforms, 'walls'), panes: shadowMaterial(this.uniforms, 'panes') };
     const own = { ...this.uniforms, ...this.upperOwn }, over = { walls: wallMaterial(own), panes: paneMaterial(own), shadow: { walls: shadowMaterial(own, 'walls'), panes: shadowMaterial(own, 'panes') } };
     const add = (piece: Piece, geometry: THREE.BufferGeometry, material: THREE.Material, name: string) => {
@@ -91,25 +99,34 @@ export class HouseModel {
     };
     for (const p of PIECES) if (built.solid[p].triangles) add(p, built.solid[p].geometry(), p === 'below' ? walls : over.walls, PIECE_NAMES[p]);
     for (const p of ['below', 'home', 'above'] as const) if (built.panes[p].triangles) add(p, built.panes[p].geometry(), p === 'below' ? panes : over.panes, `${PIECE_NAMES[p]}-windows`);
-    const glass = built.panes.home, shown: SectionWindow[] = [];
-    // Every opening of the home's floor: its ends on the plan, and, of the home's own, where the Your home mark may point.
+    const glass = built.panes.home;
+    // The home's own openings: where the Your home mark may point.
     for (let t = 0, last = -1; t < glass.index.length; t += 3) {
       const k = glass.index[t]!;
       if (k === last) continue;
       last = k;
       const at = (i: number) => glass.pos.slice(i * 3, i * 3 + 3) as [number, number, number], [a, b] = [at(k), at(k + 1)];
-      shown.push([[a[0], a[2]], [b[0], b[2]]]);
-      if (glass.info[k * 4 + 3]! & 1) this.ownWindows.push({ at: new THREE.Vector3((a[0] + b[0]) / 2, a[1] + glass.win[k * 4 + 3]! / 2, (a[2] + b[2]) / 2), n: [glass.nor[k * 3]!, glass.nor[k * 3 + 2]!] });
+      if (glass.info[k * 4 + 3]! & 1) this.ownWindows.push({ at: new THREE.Vector3((a[0] + b[0]) / 2, a[1] + glass.win[k * 4 + 3]! / 2, (a[2] + b[2]) / 2), n: [glass.nor[k * 3]!, glass.nor[k * 3 + 2]!], wide: Math.hypot(b[0] - a[0], b[2] - a[2]), tall: glass.win[k * 4 + 3]! });
     }
-    const cut = sectionGeometry(built.rings, o.rooms ?? [], shown, !drawsPlain()), corners = (o.rooms ?? []).flat();
+    if (this.ownWindows.length && !drawsPlain()) {
+      this.glow = new THREE.Mesh(windowGlow(this.ownWindows), windowGlowMaterial(this.uniforms, this.glowOn));
+      this.glow.name = 'window-glow';
+      this.glow.renderOrder = 6;
+      this.glow.visible = false;
+      this.glow.raycast = () => {};
+      this.root.add(this.glow);
+    }
+    // Without a graphics card the flat roof of section.ts stays: nothing more is built or drawn.
+    const lowered = o.rooms?.length && !drawsPlain() ? lowRoof(spec, place, o.rooms) : null;
+    const cut = sectionGeometry(built.rings, o.rooms ?? [], lowered?.wears), corners = (o.rooms ?? []).flat();
     if (corners.length) {
       const [x0, x1, z0, z1] = [Math.min(...corners.map((p) => p[0])), Math.max(...corners.map((p) => p[0])), Math.min(...corners.map((p) => p[1])), Math.max(...corners.map((p) => p[1]))];
       this.uniforms.hsHomeAt.value.set((x0 + x1) / 2, (z0 + z1) / 2, Math.hypot(x1 - x0, z1 - z0) / 2);
     }
     const line = built.rings[0]?.outline ?? [], sides = line.map((a, i): HousePoint => { const b = line[(i + 1) % line.length]!; return [b[0] - a[0], b[1] - a[1]]; }).sort((a, b) => Math.hypot(...b) - Math.hypot(...a))[0], l = sides && Math.hypot(...sides);
     if (sides && l) this.uniforms.hsHomeWay.value.set(sides[0] / l, sides[1] / l, -sides[1] / l, sides[0] / l);
-    // Away from the home the open house takes the tone of its own roof, a little paler: it belongs to the house you flew in to.
-    const roof = spec.bodies[spec.home.body]?.roof, tone = spec.materials[roof?.slopes?.[0]?.material ?? roof?.material ?? ''];
+    // The open house is closed in the tone of its own roof, a little paler: it belongs to the house you flew in to.
+    const roof = spec.bodies[spec.home.body]?.roof, tone = spec.materials[roof?.material ?? roof?.slopes?.[0]?.material ?? ''];
     if (tone) this.uniforms.hsFarTone.value.set(tone.colour).lerp(new THREE.Color('#b9b5ad'), 0.3);
     this.section = cut && new THREE.Mesh(cut, groundMaterial(this.uniforms, { vertexColors: true, transparent: false, depthWrite: true }, 'section'));
     if (this.section) {
@@ -118,6 +135,17 @@ export class HouseModel {
       this.section.castShadow = this.section.receiveShadow = true;
       this.section.visible = false;
       this.root.add(this.section);
+    }
+    if (lowered) {
+      const u = { ...this.uniforms, ...this.lowOwn };
+      this.low = new THREE.Mesh(lowered.solid.geometry(), wallMaterial(u));
+      this.low.name = 'low-roof';
+      this.low.renderOrder = -1.4;
+      this.low.castShadow = this.low.receiveShadow = true;
+      this.low.customDepthMaterial = shadowMaterial(u, 'walls');
+      this.low.visible = false;
+      this.low.onBeforeRender = (renderer) => this.pictures.upload(renderer as THREE.WebGLRenderer);
+      this.root.add(this.low);
     }
     // Without a graphics card the home keeps its plain walls: nothing more is built or drawn.
     const front = o.rooms && o.wall && !drawsPlain() ? homeFront(built.solid.home, built.panes.home, built.walls, o.rooms) : null;
@@ -158,7 +186,11 @@ export class HouseModel {
     this.upperOwn.hsFade.value = k;
     this.upperOwn.hsShadowFade.value = Math.min(1, Math.max(0, (k - 0.3) / 0.3));
     if (this.section) this.section.visible = open;
+    if (this.low) this.low.visible = open;
     for (const m of this.front) m.visible = open;
+    this.glowOn.value = k * k;
+    if (this.glow) this.glow.position.y = lift;
+    this.showGlow();
     for (const m of this.upper) {
       m.visible = k > 0.004;
       m.position.y = lift;
@@ -169,7 +201,9 @@ export class HouseModel {
   }
 
   /** For the view out of the home's windows: leaves out the wall right before its rooms and every wall you are behind, or puts them back. */
-  setLookOut(on: boolean) { this.uniforms.hsOut.value = on ? 1 : 0; }
+  setLookOut(on: boolean) { this.uniforms.hsOut.value = on ? 1 : 0; this.showGlow(); }
+
+  private showGlow() { if (this.glow) this.glow.visible = this.uniforms.hsLit.value > 0.02 && this.glowOn.value > 0.004 && !this.uniforms.hsOut.value; }
 
   /** Marks the walls that an eye at x, z on the plan is behind. */
   private lookFrom(x: number, z: number) {
@@ -181,15 +215,18 @@ export class HouseModel {
   setOpacity(k: number) {
     this.uniforms.hsFade.value = k;
     for (const { mesh, piece } of this.meshes) if (piece === 'below') (mesh.material as THREE.Material).transparent = k < 1;
-    this.frontOwn.hsFade.value = k;
+    this.frontOwn.hsFade.value = this.lowOwn.hsFade.value = k;
+    if (this.low) this.low.material.transparent = k < 1;
     for (const m of this.front) (m.material as THREE.Material).transparent = k < 1;
     if (this.section) { this.section.material.transparent = k < 1; this.section.material.opacity = k; }
   }
 
-  /** `lit`: 0 by day .. 1 at night (how many lamps are on indoors); `gain`: how bright they look; `street`: the street lamps. */
+  /** `lit`: 0 by day .. 1 at night (how many lamps are on indoors); `gain`: how bright they look; `street`: the street lamps, 8 with all of them on (light/surfaces.ts). From blue hour (6.4) on the sky over the town counts on the roofs too, or dusk would be darker than night. */
   setNight(lit: number, gain: number, street: number) {
     this.uniforms.hsLit.value = lit;
     this.uniforms.hsGain.value = gain;
+    this.showGlow();
+    this.uniforms.hsMoon.value = THREE.MathUtils.smoothstep(street, 4, 6.4);
     for (const l of this.uniforms.hsLamps.value) l.w = l.y > -1e3 ? street * lampPower(l.y - this.uniforms.hsGround.value) : 0;
   }
 
@@ -216,6 +253,9 @@ export class HouseModel {
       seen.add(mesh.material as THREE.Material).add(mesh.customDepthMaterial!);
     }
     for (const m of this.front) { m.geometry.dispose(); seen.add(m.material as THREE.Material); }
+    if (this.low) { this.low.geometry.dispose(); seen.add(this.low.material).add(this.low.customDepthMaterial!); }
+    this.glow?.geometry.dispose();
+    this.glow?.material.dispose();
     this.section?.geometry.dispose();
     this.section?.material.dispose();
     this.veilMaterial.dispose();

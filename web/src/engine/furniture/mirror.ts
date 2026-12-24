@@ -81,7 +81,9 @@ function painter(s: Scene, w: number, h: number, px: Uint8Array) {
 export type Glass = {
   w: number; h: number; room: Scene;
   /** 1 while the real reflection stands in it; that picture; where on it each corner of the glass lies. */
-  uniforms: { mrOn: { value: number }; mrMap: { value: THREE.Texture | null }; mrAt: { value: THREE.Matrix4 } };
+  uniforms: { mrOn: { value: number }; mrMap: { value: THREE.Texture | null }; mrAt: { value: THREE.Matrix4 }; /** That picture is plain light (the still view's), not a finished one. */ mrLight: { value: number } };
+  /** A TV that is off: only a faint reflection, so never the street behind the windows, and none on a phone. */
+  faint?: boolean;
 };
 /** Every glass there is, until its shape is thrown away. */
 export const glasses = new Map<THREE.Mesh, Glass>();
@@ -107,7 +109,7 @@ export function mirrorMesh(w: number, h: number, scene: Scene = SOME_ROOM): THRE
   map.magFilter = map.minFilter = THREE.LinearFilter;
   const g = new THREE.PlaneGeometry(W0, H0), o = new THREE.Mesh(g, whole(new THREE.MeshStandardMaterial({ color: '#f4f7f6', roughness: 0.5, metalness: 0, map })));
   g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(12).fill(1), 3));
-  const uniforms: Glass['uniforms'] = { mrOn: { value: 0 }, mrMap: { value: null }, mrAt: { value: new THREE.Matrix4() } };
+  const uniforms: Glass['uniforms'] = { mrOn: { value: 0 }, mrMap: { value: null }, mrAt: { value: new THREE.Matrix4() }, mrLight: { value: 0 } };
   if (!drawsPlain()) {
     reflects(o.material as THREE.MeshStandardMaterial, uniforms);
     glasses.set(o, { w: W0, h: H0, room: scene, uniforms });
@@ -123,6 +125,43 @@ export function mirrorMesh(w: number, h: number, scene: Scene = SOME_ROOM): THRE
     was.copy(eye);
     look();
   };
+  o.receiveShadow = true;
+  return dressing(o);
+}
+
+/** Where a TV hangs is not known: a large room before it. */
+const BEFORE_TV: Scene = { ...SOME_ROOM, x0: -4, x1: 4, deep: 7, things: [] };
+/** What dark glass gives back of what is straight before it (seen from the side it is more). */
+const GLASS_BACK = 0.06;
+/**
+ * The front of a TV or a computer screen that is off: black glass, `w` by `h` m, facing +z, its middle at (0, 0, 0). `real` (the room before it, if
+ * that is known): while you walk engine/mirrors.ts draws the room itself in it, faintly; else it shows the room's walls and windows as any glaze does
+ * (light/shaders.ts `ltMirrored`). No lamp is ever a hot dot in it: a lamp is there as large as it is, or not at all.
+ */
+export function screenGlass(w: number, h: number, real: false | readonly [x0: number, x1: number, deep: number] | null): THREE.Mesh {
+  const g = new THREE.PlaneGeometry(w, h), m = whole(new THREE.MeshStandardMaterial({ color: '#07080a', roughness: 0.1, metalness: 0 })), o = new THREE.Mesh(g, m);
+  g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(12).fill(1), 3));
+  const u: Glass['uniforms'] = { mrOn: { value: 0 }, mrMap: { value: null }, mrAt: { value: new THREE.Matrix4() }, mrLight: { value: 0 } };
+  m.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, u);
+    s.vertexShader = s.vertexShader.replace('void main() {', 'uniform mat4 mrAt;\nvarying vec4 vMr;\nvoid main() {\n\tvMr = mrAt * vec4(position, 1.0);');
+    s.fragmentShader = s.fragmentShader.replace('void main() {', 'uniform float mrOn;\nuniform float mrLight;\nuniform sampler2D mrMap;\nvarying vec4 vMr;\nvoid main() {')
+      .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>\n\tmaterial.specularColor = vec3( ${GLASS_BACK} );`)
+      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n\treflectedLight.directSpecular = vec3( 0.0 );\n\tif ( mrOn > 0.5 ) reflectedLight.indirectSpecular = vec3( 0.0 );')
+      .replace('#include <dithering_fragment>', `#include <dithering_fragment>
+	if ( mrOn > 0.5 ) {
+		float mrBack = 0.6 * ${GLASS_BACK} + ${1 - GLASS_BACK} * pow( 1.0 - clamp( dot( normalize( vNormal ), normalize( vViewPosition ) ), 0.0, 1.0 ), 5.0 );
+		// A little soft: a screen is not polished as a mirror is.
+		vec2 mrUv = vMr.xy / vMr.w, mrDot = 3.0 / vec2( textureSize( mrMap, 0 ) );
+		vec3 mrSeen = 0.25 * ( texture2D( mrMap, mrUv + mrDot * vec2( 1.0, 0.4 ) ).rgb + texture2D( mrMap, mrUv + mrDot * vec2( -0.4, 1.0 ) ).rgb + texture2D( mrMap, mrUv - mrDot * vec2( 1.0, 0.4 ) ).rgb + texture2D( mrMap, mrUv - mrDot * vec2( -0.4, 1.0 ) ).rgb );
+		gl_FragColor.rgb = mrLight > 0.5 ? gl_FragColor.rgb + mrBack * mrSeen : pow( pow( gl_FragColor.rgb, vec3( 2.2 ) ) + mrBack * pow( mrSeen, vec3( 2.2 ) ), vec3( 1.0 / 2.2 ) );
+	}`);
+  };
+  m.customProgramCacheKey = () => 'screen-glass';
+  if (real !== false) {
+    glasses.set(o, { w, h, room: real ? { ...BEFORE_TV, x0: real[0], x1: real[1], deep: real[2] } : BEFORE_TV, uniforms: u, faint: true });
+    g.addEventListener('dispose', () => glasses.delete(o));
+  }
   o.receiveShadow = true;
   return dressing(o);
 }

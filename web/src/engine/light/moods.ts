@@ -97,7 +97,7 @@ export const MOODS: Record<TimeOfDay, Mood> = {
     sky: 'day', sun: linear('#ffecd2'), sunE: 7.2, skyE: 1.15, tint: [1.02, 1, 0.97], sat: 0.66,
     out: { exposure: 1.72, wb: NONE },
     home: { exposure: 1.7, lamp: 0.16, wb: NONE, adapt: 0, sky: 1 },
-    walk: { exposure: 9.4, lamp: 0.013, wb: NONE, adapt: 0, view: 4.8 },
+    walk: { exposure: 9.4, lamp: 0.013, wb: NONE, adapt: 0, view: 3 },
     lit: 0, street: 0, haze: 0.0009, disc: 0.3,
   },
   sunset: {
@@ -111,23 +111,27 @@ export const MOODS: Record<TimeOfDay, Mood> = {
     sky: 'blue', sun: linear('#8fa4d8'), sunE: 0, skyE: 0.18, tint: [0.98, 0.98, 0.98], sat: 0.36,
     out: { exposure: 4, wb: balance([1, 0.72, 0.5], 0.15) },
     home: { exposure: 1.2, lamp: 1, wb: NONE, adapt: 0.56, sky: 1.6 },
-    walk: { exposure: 1.6, lamp: 1, wb: NONE, adapt: 0.72, view: 0.4 },
+    walk: { exposure: 2, lamp: 1, wb: NONE, adapt: 0.72, view: 0.4 },
     lit: 1, street: 0.8, haze: 0.0014, disc: 2,
   },
   night: {
-    sky: 'night', sun: linear('#c4c8d2'), sunE: 0.035, skyE: 0.03, tint: [0.93, 0.99, 1.09], sat: 0.22,
+    // The moon is a light of its own, cool and weak, with shadows: it is what gives roofs, walls and roads their shape.
+    sky: 'night', sun: linear('#c3cfe6'), sunE: 0.17, skyE: 0.036, tint: [0.92, 0.99, 1.11], sat: 0.22,
     out: { exposure: 6.6, wb: balance([1, 0.62, 0.34], 0.14) },
-    home: { exposure: 1.35, lamp: 1, wb: NONE, adapt: 0.85, sky: 5 },
-    walk: { exposure: 1.8, lamp: 1, wb: NONE, adapt: 0.86, view: 0.36 },
-    lit: 1, street: 1, haze: 0.0011, disc: 2,
+    home: { exposure: 1.35, lamp: 1, wb: NONE, adapt: 0.85, sky: 3 },
+    walk: { exposure: 2.6, lamp: 1, wb: NONE, adapt: 0.86, view: 0.36 },
+    lit: 1, street: 1, haze: 0.0011, disc: 4,
   },
 };
+
+/** A sun weaker than this is not worth a shadow: no picture counts it. */
+export const SUN_LEAST = 0.05;
 
 const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
 /** Between two strengths of light, as the eye counts them: in equal steps of times, not of plus. */
 const geo = (a: number, b: number, k: number) => (a > 1e-4 && b > 1e-4 ? a * Math.pow(b / a, k) : lerp(a, b, k));
 const geo3 = (a: Rgb, b: Rgb, k: number): Rgb => [geo(a[0], b[0], k), geo(a[1], b[1], k), geo(a[2], b[2], k)];
-const mix3 = (a: Rgb, b: Rgb, k: number): Rgb => [lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], b[2], k)];
+export const mix3 = (a: Rgb, b: Rgb, k: number): Rgb => [lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], b[2], k)];
 
 /** One mood `k` of the way to another. The sky's picture is the nearer one's: a picture does not mix, the light does. */
 export function mixMood(a: Mood, b: Mood, k: number): Mood {

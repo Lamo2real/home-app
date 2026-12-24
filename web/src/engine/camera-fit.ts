@@ -19,9 +19,11 @@ const LOW = 500;
  * Where the home has to fit, in canvas pixels: under the keys at the top and the sky row, above the shelf of scenes,
  * and 24 px in from every edge, so a 48 px lamp button centred on any lamp is whole and tappable (docs/LOOK.md "Home").
  * `bar`: how far down the keys really reach, px, when that is known: on a narrow phone they can take a row more, and an
- * installed app keeps them clear of the camera hole.
+ * installed app keeps them clear of the camera hole. Below 0: a very small phone held sideways, where the keys stand at
+ * both sides (styles/home.css) and the home has the whole height between them, down to one low row of scenes.
  */
 export function fitInsets(w: number, h = Infinity, bar = 0) {
+  if (bar < 0) return { l: 112, r: 124, t: 26, b: 6 + 56 + 8 };
   const m = 24;
   if (h <= LOW && w > h) return { l: m, r: 240 + 16 + m, t: Math.max(8 + 48, bar) + 8 + m, b: 8 + 60 + 8 + m };
   const phone = w < 768;

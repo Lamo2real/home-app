@@ -5,18 +5,21 @@
 import * as THREE from 'three';
 import type { FarBlock, StreetSpec } from '../../lib/street-spec';
 import { fill, inset, longBox } from './houses';
+import { drawsPlain } from '../light/no-card';
 import { outside, type StreetLight } from './light';
 import { Solid, chance, linear } from './solid';
 
 const WALLS = ['#cdbb97', '#c9a98a', '#b9b1a3', '#d8cdb8', '#b58069', '#c7b187', '#9d8f80', '#dcd6c9'], ROOFS = ['#6d7276', '#87949b', '#7d5a4e', '#585b60', '#9aa19f', '#6b5f58'];
-const cost = (b: FarBlock, shaped: boolean) => (shaped ? b.ring.length * 4 : b.ring.length * 2) + b.ring.length;
+/** Chimneys on a roof that is near enough to have a shape. */
+const STACKS = 3;
+const cost = (b: FarBlock, shaped: boolean) => (shaped ? b.ring.length * 4 + STACKS * 10 : b.ring.length * 2) + b.ring.length;
 
 /** Which blocks fit into so many triangles: near ones and tall ones first. */
 export function chooseFar(all: readonly FarBlock[], room: number): { block: FarBlock; shaped: boolean }[] {
   const ranked = all.map((block) => { const d = Math.hypot(block.ring[0]![0], block.ring[0]![1]); return { block, d, rank: d / Math.max(4, block.top - Math.max(0, block.base) * 0.3) }; }).sort((a, b) => a.rank - b.rank);
   const out: { block: FarBlock; shaped: boolean }[] = [];
   let left = room;
-  for (const { block, d } of ranked) { const shaped = d < 700 && room > 30000, c = cost(block, shaped); if (c > left) continue; left -= c; out.push({ block, shaped }); }
+  for (const { block, d } of ranked) { const shaped = d < (room > 30000 ? 700 : 430) && (drawsPlain() ? room > 30000 : room >= 30000), c = cost(block, shaped); if (c > left) continue; left -= c; out.push({ block, shaped }); }
   return out;
 }
 
@@ -37,6 +40,7 @@ export function buildFar(spec: StreetSpec, light: StreetLight, room: number): { 
       top = inset(r, Math.min(box.hw * 0.7, pitch * 1.5));
       for (let i = 0; i < r.length; i++) { const j = (i + 1) % r.length, P = (p: readonly number[], y: number) => [p[0]!, y, -p[1]!]; S.face([P(r[i]!, eaves), P(r[j]!, eaves), P(top[j]!, b.top), P(top[i]!, b.top)], roof, [0, 0, -1]); }
     }
+    if (shaped && !drawsPlain()) for (let k = 0; k < STACKS; k++) { const s = ((k + 0.2 + 0.6 * chance(...id, k, 7)) / STACKS - 0.5) * 1.5 * box.hl, t = (chance(...id, k, 8) - 0.5) * 0.5 * box.hw, tall = 0.8 + 0.5 * chance(...id, k, 9); S.box(box.c[0] + box.u[0] * s - box.u[1] * t, b.top + tall, -(box.c[1] + box.u[1] * s + box.u[0] * t), 0.5 + 0.7 * chance(...id, k, 10), tall, 0.45, box.u[0], -box.u[1], [linear(chance(...id, 11) < 0.5 ? '#8a6152' : '#a59f93'), [0, 0, -1]]); }
     const f = fill(top, []), at = f.points.map((p) => S.corner(p[0], b.top, -p[1], 0, 1, 0, roof, [0, 0, -1]));
     for (const t of f.faces) S.tri(at[t[0]!]!, at[t[1]!]!, at[t[2]!]!);
   }

@@ -192,7 +192,9 @@ export function lampMap(spec: StreetSpec, a: Area, h: Float32Array, ground: Floa
       }
       if (!clear) continue;
       // Soft to nothing at the rim, so no lamp ends in a ring.
-      const edge = 1 - d2 / (reach * reach), fade = edge * edge, down = (power * up * Math.pow(up, 4.4)) / Math.pow(d2 + up * up, 3.7); // most of a lamp's light falls straight down: each has a pool of its own
+      const edge = 1 - d2 / (reach * reach), fade = edge * edge, s2 = d2 + up * up,
+        // Most of a lamp's light falls straight down, so each has a pool of its own; the rest goes far out along the street.
+        down = 0.8 * ((power * up * Math.pow(up, 4.4)) / Math.pow(s2, 3.7)) + (0.4 * power * up * up) / (s2 * s2);
       flat[k]! += down * fade;
       const u5 = up - 5, d5 = Math.pow(d2 + u5 * u5 + 1.5, 1.5);
       east[k]! += (power * dx * fade) / d5; north[k]! += (power * dy * fade) / d5;

@@ -1,8 +1,9 @@
 /** The light of the 3D scene, its pure parts (docs/LIVE-SUN.md): moods, lamp colours, the cut, the rooms, the pace, the first visit. */
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
-import type { HomeLayout } from '../../shared/contract';
+import type { Fixture, HomeLayout } from '../../shared/contract';
 import CREDITS from '../public/assets/sky/CREDITS.md?raw';
+import { buildFixture } from '../src/engine/build';
 import { onSky, registerMaterial, requestRender, setStreetLamps, skyState } from '../src/engine/light';
 import { CUT_FLOOR, cutEase, cutHeight, flyEase } from '../src/engine/light/cut';
 import { HomeLight } from '../src/engine/light/home-light';
@@ -17,7 +18,7 @@ import { installLight } from '../src/engine/light/shaders';
 import { cutPlane, joinEngine, lt, put, skyChanged } from '../src/engine/light/shared';
 import { SKY_PICTURES, SKY_ROWS, SKY_TURNS } from '../src/engine/light/skies';
 import { paintedSky, SkyView } from '../src/engine/light/sky';
-import { nudged } from '../src/engine/light/still';
+import { jitter, nudged } from '../src/engine/light/still';
 import { Warmer } from '../src/engine/light/warm';
 import type { ResolvedSky } from '../src/engine/sun';
 import { kelvinToRgb, xyToRgb } from '../src/lib/color';
@@ -243,6 +244,13 @@ describe('the rooms (docs/LIVE-SUN.md "The rooms")', () => {
     expect(lt.ltLampRoom.value[0]).toBe(home.at(0, 0) + 1);
   });
 
+  it('the shaders know what each lamp’s shade makes of its light: a drum, a hanging one, a dish, or none', () => {
+    const shade = (kind: string) => buildFixture({ ...layout.fixtures[0]!, kind } as Fixture, true).light!, rooms = roomShapes(layout), dark = new THREE.Color(0, 0, 0);
+    const lamps = ['floor_lamp', 'pendant', 'ceiling', 'bulb'].map((k) => shade(k) as THREE.PointLight);
+    lightRooms(rooms, [], lamps, dark, dark);
+    expect(lamps.map((_, i) => lt.ltLampRoom.value[i * 4 + 2])).toEqual([1, 2, 3, 0]);
+  });
+
   it('the sun’s patch lights the room it falls in, only through a window that faces the sun, and a room of white tiles most', () => {
     const rooms = roomShapes(layout), dark = new THREE.Color(0, 0, 0), light = new THREE.Color(1, 1, 1), bath = rooms.list.findIndex((r) => r.ids.includes('bath'));
     expect(rooms.list.filter((r) => r.tiled).map((r) => r.ids)).toEqual([['bath']]);
@@ -296,10 +304,25 @@ describe('the rooms (docs/LIVE-SUN.md "The rooms")', () => {
     expect(steps[4]).toBeLessThan(60);
   });
 
+  it('every spot near a doorway knows which one lights it, and the shaders know where that is', () => {
+    const { data } = home.map, [ax, az, bx, bz] = home.map.box;
+    expect(home.doors).toHaveLength(5);
+    const at = (x: number, z: number) => data[(Math.floor(((z - az) / (bz - az)) * CELLS) * CELLS + Math.floor(((x - ax) / (bx - ax)) * CELLS)) * 4 + 1]!;
+    // The doorway between the living room and the office, from both sides; the far end of the living room has none.
+    const nth = home.doors.findIndex((d) => Math.hypot(d.at[0] + 0.1, d.at[1] - 0.8) < 0.01) + 1;
+    expect(nth).toBeGreaterThan(0);
+    expect([at(-0.1, 0.5), at(-0.1, 1.2), at(-4.8, -3)]).toEqual([nth, nth, 0]);
+    roomShapes(layout);
+    const [x, z, way, size] = [0, 1, 2, 3].map((i) => lt.ltDoor.value[(nth - 1) * 4 + i]!);
+    expect([x, z]).toEqual([expect.closeTo(-0.1, 4), expect.closeTo(0.8, 4)]);
+    expect(Math.abs(Math.sin(way!))).toBeLessThan(1e-4);
+    expect([Math.floor(size!) / 100, (size! % 1) * 10]).toEqual([0.45, expect.closeTo(2.1, 3)]);
+  });
+
   it('no room is seen darker than the least there is, a lit one stays as it is, and at night what is added is cool', () => {
     const lift = (HomeLight.prototype as unknown as { lift(least: number, day: number): void }).lift;
     put('ltRoomFrom', 1, 1, 1, 0.6, 0); put('ltRoomFrom', 1, 1, 1, 0.6, 1);
-    lift.call({ light: { own: [], round: [[0, 0, 0], [2, 2, 2]] }, eye: [1, 1, 1] }, 0.2, 0);
+    lift.call({ light: { own: [], round: [[0, 0, 0], [2, 2, 2]] }, eye: [1, 1, 1], shut: 0 }, 0.2, 0);
     const [r, g, b, , r2] = lt.ltRoomAmb.value;
     expect(lum([r!, g!, b!])).toBeCloseTo(0.2, 1);
     expect(b).toBeGreaterThan(r!);
@@ -531,5 +554,15 @@ describe('the still view beside an open panel', () => {
     const was = at();
     c.setViewOffset(...nudged(c.view!, 2000, 1000, 0, 0));
     at().forEach((v, i) => expect(v).toBeCloseTo(was[i]!, 5));
+  });
+});
+
+describe('smooth edges in the still view', () => {
+  it('its pictures lie evenly over a point across and down, also when only every second to eighth has the sun or a lamp in it', () => {
+    for (let every = 1; every <= 8; every++) for (const k of [0, 1] as const) {
+      const at = Array.from({ length: Math.floor(128 / every) }, (_, i) => jitter(i * every)[k]).sort((a, b) => a - b), n = at.length;
+      const gaps = at.map((v, i) => (i ? v - at[i - 1]! : v + 1 - at[n - 1]!));
+      expect(Math.max(...gaps) * n, `every ${every}, ${k ? 'down' : 'across'}`).toBeLessThan(3.5);
+    }
   });
 });

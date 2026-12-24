@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dimBox, findLabelSpot, labelBox, overlaps, placeLabel } from '../src/ui/plan/labels';
+import { dimBox, findLabelSpot, labelBox, overlaps, placeDoorTag, placeLabel } from '../src/ui/plan/labels';
 import type { Point } from '../src/lib/layout-edit';
 
 const room: Point[] = [[0, 0], [300, 0], [300, 200], [0, 200]];
@@ -69,5 +69,40 @@ describe('room names on the Plan keep clear of lamps and wall lengths', () => {
     const spot = placeLabel([70, 30], 40, full, { dims: [], labels: [], circles: [], furniture: [big, small] });
     expect(spot.lines).toBe(1);
     expect(spot.at[0]).toBeGreaterThan(110);
+  });
+  it('covers part of a big piece rather than hide a small one', () => {
+    // The only two places left: over a toilet, or over a corner of the bath.
+    const bath: Point[] = [[0, 0], [100, 0], [100, 80], [0, 80]];
+    const toilet = { l: 30, r: 70, t: 6, b: 36 }, tub = { l: 0, r: 100, t: 44, b: 80 };
+    const spot = placeLabel([50, 25], 40, bath, { dims: [], labels: [], circles: [], furniture: [toilet, tub] }, 1);
+    expect(spot.at[1]).toBeGreaterThan(40);
+  });
+});
+
+describe('the front door\'s tag stands level on the floor just inside the door', () => {
+  const sizes = [{ half: 32, high: 18, lines: 1 }, { half: 18, high: 27, lines: 2 }] as const;
+  const wide: Point[] = [[0, 0], [120, 0], [120, 200], [0, 200]], narrow: Point[] = [[80, 0], [120, 0], [120, 200], [80, 200]];
+  const box = (t: { at: Point; half: number; high: number }) => ({ l: t.at[0] - t.half, r: t.at[0] + t.half, t: t.at[1] - t.high / 2, b: t.at[1] + t.high / 2 });
+
+  it('on one line beside the door, wholly in the room', () => {
+    const t = placeDoorTag([120, 100], [-1, 0], wide, { rects: [], circles: [] }, sizes)!;
+    expect(t.lines).toBe(1);
+    expect(box(t).r).toBeLessThanOrEqual(120);
+    expect(Math.abs(t.at[1] - 100)).toBeLessThan(3);
+  });
+  it('on two lines in a narrow hallway', () => {
+    const t = placeDoorTag([120, 100], [-1, 0], narrow, { rects: [], circles: [] }, sizes)!;
+    expect(t.lines).toBe(2);
+    expect(box(t).l).toBeGreaterThanOrEqual(80);
+  });
+  it('clear of a lamp and of the open door, and near it all the same', () => {
+    const leaf = { l: 40, r: 120, t: 82, b: 88 }, lamp = { x: 90, y: 105, r: 12 };
+    const t = placeDoorTag([120, 100], [-1, 0], wide, { rects: [leaf], circles: [lamp] }, sizes)!, b = box(t);
+    expect(overlaps(b, leaf)).toBe(false);
+    expect(Math.hypot(lamp.x - Math.max(b.l, Math.min(lamp.x, b.r)), lamp.y - Math.max(b.t, Math.min(lamp.y, b.b)))).toBeGreaterThanOrEqual(lamp.r);
+    expect(Math.abs(t.at[1] - 100)).toBeLessThan(60);
+  });
+  it('says nothing where not even two short lines fit', () => {
+    expect(placeDoorTag([10, 5], [-1, 0], [[0, 0], [10, 0], [10, 10], [0, 10]], { rects: [], circles: [] }, sizes)).toBeNull();
   });
 });

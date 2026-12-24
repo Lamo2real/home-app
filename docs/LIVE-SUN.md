@@ -113,7 +113,7 @@ sharp picture only once you stand in a room (from above there is no sky to see).
 | Afternoon | `day` | high |
 | Sunset | `golden` | low, orange |
 | Blue hour | `blue` | none |
-| Night | `night` | faint moonlight |
+| Night | `night` | a weak, cool moon, with soft shadows |
 | Live, clear, by the sun's height | `night` under -6°, `blue` up to the horizon, `morning` or `golden` up to 3°, `winter` up to 12°, `low` up to 36°, `day` over that | where it is |
 | Live, cloudy | the same, over to `overcast` as the sun is veiled | fades out |
 
@@ -141,31 +141,68 @@ black, and why a red lamp warms a whole room. Seen from above, the open rooms ge
 under Live's roof, so the sun's patches stand out. An open doorway lets each room's light into the next. While the view moves,
 a lamp lights only its own space, so no light comes through a wall. At most 12 spaces, 16 lamps with a light of their own.
 
+**Light through a doorway** goes the way it would (`ltDoorway` and `ltThrough` in `shaders.ts`). For each spot within 2 m of a
+doorway the shader knows which one it is (`plan-map.ts`; at most 14, `ltDoor`) and works out how much of what the spot can see is that
+opening: so much of the next room's light reaches it. It falls off softly over the floor and the side walls, the wall the door is in gets none,
+and the wall over the door keeps it off the ceiling beside it. A lamp next door reaches a spot when the line between them goes through the opening.
+
 By day an upright wall outside gets more of the sky on the sun's side and less low down in the street (`ltFront` in
 `shaders.ts`), so walls in the shade are not one flat colour. Metal keeps about a third of the sky's blue.
 
 **No room is black.** Every space is seen with a least light (`LEAST` in `home-light.ts`): at night a dim, slightly cool
-one, as moonlight leaves a room with its lamps off; by day the light that finds its way into a hall or a bathroom with no
+one, as moonlight leaves a room with its lamps off (seen from above less of it, `LEAST_ABOVE`, and grey rather than blue, the moon in it too, `MOON_ABOVE`: a dark room is as much in the night as the street, and an open door throws a warm pool in); by day the light that finds its way into a hall or a bathroom with no
 window. A room with light of its own hardly gets any of it, and it has no side it comes from. By day the eye also takes most
 of the sky's blue out of a room, so white walls and ceilings are white; a sunset stays warm. Between two doorways that lead to
 different rooms neither counts, so the light has no edge there (`plan-map.ts`).
 
 Standing in a room by day, its windows are what lights it: bright near the glass, less than half as bright across the room, so
 what comes round from the walls is held back (`ROUND_DAY`) and corners and the feet of things are darker. A pane shines
-evenly to all sides, more down to the floor than up to the ceiling (`ltPane`). The outside is seen brighter than the room. The
+evenly to all sides, more down to the floor than up to the ceiling (`ltPane`). The outside is seen brighter than the room, but not
+so bright that its colours go: they get a little back, and the sky more, so it keeps its blue (`sky.ts`). The
 still view draws each window as a lamp of its size with real shadows; while you move the shader adds the same light without
 them (`ltWindows`, 8 windows at most). What comes round is less where surfaces meet (`ltCorner`: skirting, ceiling, corners),
-and curtains let the day through (`LT_SHEER`); they hang a hand from the glass, so the whole pane lights them, never one point of it. The sun's patch is never so bright that the tiles under it are gone
+and curtains let the day through (`LT_SHEER`, and a window's own light goes past them); they hang a hand from the glass, so the whole pane lights them, never one point of it. The sun's patch is never so bright that the tiles under it are gone
 (`ltInside`), it lights the room from where it falls, and a bathroom's white tiles send more of it back.
+
+**Out of a window by day** you mostly look toward the sun, at the shady side of the houses across. The eye opens for that (`SHADE_ACROSS`): the
+yard is a good stop brighter than the room, as in a photograph. What the sun hits over there is held back (`ltAgainst` in `shaders.ts`),
+so a roof keeps its colour and its seams and never turns into a white strip. The air over the yard shows a little (`YARD_AIR`), and the
+still view sees the outside through a lens set on the room (`LENS`): a touch softer than the window's frame. That costs nothing, as each of its pictures stands on another point of the lens.
+
+In the evening what comes round is held back too (`ROUND_NIGHT`): each lamp is a pool of light and the wall between two lamps is darker.
+A room with its lamps on gets hardly any of the least light either: that would be one flat grey over the pools. **A lamp's shade shapes its
+light** while you stand in the room (`ltShaded`; `buildFixture` says which shade it is): a drum of cloth lets it out above and below and
+only a little to its sides, a hanging lamp shines down, a dish under the ceiling more down than along it. **Leaves let light through**
+(`LEAF_MARK`, on the one shader all furniture shares): one with the lamp or the window behind it glows a little yellower, and none is black.
+
+**A room of white tiles is brighter.** Its walls hand the light on again and again, so more of all its light comes round
+(`TILED` in `rooms.ts`; by day `ROUND_TILED`), its least light is higher (`WHITE_TILES`) and the eye opens a little wider for it
+(`TILED_WIDE`): white tiles are seen as white. That holds for a space that is a bathroom and nothing else. The tiles and the bath
+mirror the window as a shape with edges, a little different in each tile. Glaze takes that from the
+shader's own windows, moving and at rest (`ltMirrored`), never from the still view's window lamps as well: the two together
+burnt a patch of the wall out, and a lamp's few places left stripes in it.
 
 At night the window glass mirrors the lit room, moving and at rest: docs/WINDOW-VIEWS.md "The glass itself".
 
 ## Shadows
 
 - **The sun's**, one map for everything. The home's walls and furniture are merged into two colourless shapes (`caster.ts`),
-  so drawing it again costs two calls, and it can follow the fly-in's cut. Its edge is as soft as the real sun's at that
+  so drawing it again costs two calls (none in Live's night: a sun weaker than `SUN_LEAST` counts for nothing and throws no shadow; the fixed Night's moon does), and it can follow the fly-in's cut. Its edge is as soft as the real sun's at that
   distance, softer behind thin clouds.
-- **At the foot of furniture** the floor is darker, whatever the light (`contact.ts`): looked at from below once per plan.
+- **At the foot of furniture** the floor is darker, whatever the light (`contact.ts`), in the still view too: its shadow maps are too coarse for the last
+  hand's width under a sofa or round a pot. How it is made: looked at from below once per plan,
+  and again when furniture fades out of the camera's way or comes back while you walk (`leaveOut` in `caster.ts`): what has gone
+  leaves no dark patch on the floor.
+- **On tiles** the wall is darker round what stands or hangs close to it: the bath, the shelf, a towel, the mirror. That is on
+  the tiles' own corners (`shaded` in `furniture/wall-dressing.ts`, docs/MATERIALS.md "On the walls").
+- **Grain**: each picture of the still view looks at a lamp's or a window's shadow in other places, by a number that is *added* on
+  from picture to picture (`ltSpun`). A window has one picture in five or so: multiplied in, that number came out the same each time, and
+  the grain stayed where a shadow meets the sheen of a window on the floor. A phone's still view has fewer pictures, so each sends
+  nine rays into its piece of the sky instead of five. In a room of white tiles what is near sends half of that light on by itself
+  (`ltLampRoom[0].z`), so the corner behind a bath is not a grainy dark patch.
+- **What hangs on a wall and stands out from it** (curtains, radiators, open doors) is in that shape too, so it darkens the wall and
+  the floor beside it. What lies flat on it (less than 3 cm: picture frames, trim) is not. An open door that goes for the camera
+  takes its shadow along, as furniture does (`leafKey`).
 - **Lamps' own shadows** are in the still view only.
 - Glass throws none.
 
@@ -177,8 +214,23 @@ is lit as the ground it shows; it goes on past its edge as plain ground until th
 round it stands on a lawn. The light the ground sends back up is nearly grey, so grass never turns the walls green. Street
 lamps light the ground and the lower walls at night: the street's own, the 12 nearest to the building, or eight round the
 block when there is no street.
-At night roofs take a grey moonlight, not a blue one, and the light over a yard is low, so that a lit room is always
-brighter than what is seen through its windows (`hsGrey`, `hsDim`, `hsYard` in `house/material.ts`).
+**The moon of the fixed Night is a real light**: weak, cool, with shadows, on the house, the street and, a good deal weaker (`MOON_IN`), in the open home.
+It gives roofs, walls and roads their shape. Live does not know where the moon is, so there the sides are only told apart a little (`hsNoMoon`, `stNoMoon`).
+Its colour is held back on the house (`hsGrey`), and the light over a yard is low, so that a lit room is always
+brighter than what is seen through its windows (`hsGrey`, `hsDim`, `hsYard` in `house/material.ts`). Beside the open home the walls
+outside get about half of that light, the roofs more, so the lit rooms are the brightest thing in the picture. From blue hour on the
+lit sky over a town also reaches the roofs, most what faces up, the sides of dormers and the chimneys (`hsMoonlit`), and sheet metal mirrors it, so their own
+colour and seams can be read; the houses around get a little less (`stMoonlit` in `street/light.ts`). Pale walls in the sun
+are held back a little, so their plaster shows and does not turn white.
+
+### Shapes from far away
+In a fly-in the whole home is a hand wide, yet every tile, cushion and curtain fold was drawn in full, and once more for the
+sun's shadow. `engine/lod.ts` makes a simpler shape of each: corners of one piece that lie in the same small cell (2.2 cm on a
+phone, 1.2 cm on a computer) and face the same way are one, and triangles left without a surface go. A piece thinner than that
+(a chair's leg, a rail) has smaller cells, so it never vanishes. It is only another list of triangles over the corners the
+graphics card has, put in just before a picture is drawn and taken out right after, and only when a cell is under about two
+points of that picture. The still view always draws the whole shapes. The home's one shadow (`light/caster.ts`) is made of
+such shapes too (4 cm on a phone, 1.2 cm on a computer). Without a graphics card none of this is made.
 
 ## The fly-in
 
@@ -199,7 +251,7 @@ Reduce Motion it takes its place at once) and then stops: **0 frames while nothi
 - **A finished picture keeps its own colours.** The still view puts its curve over the whole picture at the end, so a photo
   out of the window first goes through that curve the other way round (`LT_FINISHED` in `shaders.ts`): out comes the photo.
   The picture's alpha says which part of it is such a picture, so its hue is left alone.
-- The working pictures are given back 0.4 s after it is done, before a photograph for a card is begun. A very large window (over 9.5 million points) has no still view.
+- The working pictures are given back 0.4 s after it is done, before a photograph for a card is begun. Only the finished picture is kept, as it stands on the screen (`redraw` puts it back). A very large window (over 9.5 million points) has no still view.
 - The tab coming back shows the finished picture again, with nothing worked out twice. After a lost graphics context
   everything is made again, and the picture is the same as before.
 
@@ -209,7 +261,8 @@ A phone closes a page that holds too much of it, so on a phone (the screen's sho
 the light keeps to about 40 MB, the sun's shadow map and the still view's working pictures included:
 
 - The still view's average has 1.1 million points at most, and each picture that goes into it 65 % of its width and height.
-  Every picture is taken a little aside and put back in its place, so together they fill the finer points.
+  Every picture is taken a little aside and put back in its place, so together they fill the finer points. The steps aside
+  are even in every second to eighth picture too, as the sun is only in one in four (`jitter`): edges in the sun are smooth.
 - Shadow maps: the sun's 1024, a lamp's 512 (spot) and 192 a side (all round). On every device their depth has 16 bits: it
   only sorts, the shadow itself is kept in full.
 - The map of the sky's light is made of cube sides of 128 instead of 256, from the small set of pictures.

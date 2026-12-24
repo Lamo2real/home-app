@@ -12,7 +12,7 @@ export type Placed = { x: number; y: number; w: number; h: number; clear: boolea
 /** How far from a lamp's middle a name must stay, px: its ring and rim. */
 export const LAMP_CLEAR = 18;
 /** The same for a lamp that is off: a small dot. */
-export const OFF_CLEAR = 9;
+export const OFF_CLEAR = 11;
 const STEP = 6, FAR = 120, TURNS = 16;
 
 /** `last`: each name's step aside last time: kept while it still is a free place, so no name jumps as the home turns. */

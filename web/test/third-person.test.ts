@@ -3,8 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { HomeLayout } from '../../shared/contract';
 import demo from '../src/engine/demo-layout.json';
 import {
-  aimAt, animOf, armAt, backwards, cameraAt, cameraWorld, glideAt, glideBetween, glideLook, headLook, inBetween, inSun, lensFor, moveFigure, moveRig, ownEyes, readWalkCamera, rememberWalkCamera,
-  sameSide, shoulderFor, spring, standAt, standsStill, strideLength, THIRD, turnBetween, type Block, type CameraWorld, type Facing, type Figure, type Rig, type Vec3,
+  aimAt, animOf, armAt, armFor, backwards, cameraAt, cameraWorld, glideAt, glideBetween, glideLook, headLook, inBetween, inSun, lensFor, moveFigure, moveRig, ownEyes, readWalkCamera, rememberWalkCamera,
+  sameSide, shoulderFor, spring, standAt, standsStill, strideLength, tip, THIRD, turnBetween, type Block, type CameraWorld, type Facing, type Figure, type Rig, type Vec3,
 } from '../src/lib/third-person';
 import { isFree, startSpot, walkWorld, WALK, type WalkInput } from '../src/lib/walk';
 import type { Point } from '../src/lib/layout-edit';
@@ -929,13 +929,13 @@ describe('standing in the sun', () => {
 });
 
 describe('the lens', () => {
-  it('narrower from behind you on a wide screen, as wide as your own eyes on a tall one and in a tight corner', () => {
-    expect(lensFor(DESKTOP, THIRD.arm)).toBe(52);
-    expect(lensFor(2.4, THIRD.openUp)).toBe(52);
-    expect(lensFor(PHONE, THIRD.arm)).toBeCloseTo(70, 0);
-    expect(lensFor(1, THIRD.arm)).toBeCloseTo(60);
+  it('narrower from behind you, most of all on a wide screen, and as wide as your own eyes in a tight corner', () => {
+    expect(lensFor(DESKTOP, THIRD.arm)).toBe(44);
+    expect(lensFor(2.4, THIRD.openUp)).toBe(44);
+    expect(lensFor(PHONE, THIRD.arm)).toBeCloseTo(60, 0);
+    expect(lensFor(1, THIRD.arm)).toBeCloseTo(51.1, 1);
     expect(lensFor(DESKTOP, 0)).toBe(WALK.fov);
-    expect(lensFor(NaN, THIRD.arm)).toBeCloseTo(60);
+    expect(lensFor(NaN, THIRD.arm)).toBeCloseTo(51.1, 1);
     // More room behind you, a narrower lens; never a jump.
     for (let arm = 0; arm < 2.2; arm += 0.05) {
       const d = lensFor(DESKTOP, arm) - lensFor(DESKTOP, arm + 0.05);
@@ -945,15 +945,34 @@ describe('the lens', () => {
   });
 
   it('settles with the camera, and is your own eyes’ in first person', () => {
-    expect(settled([3, 3], UP).lens).toBe(52);
+    expect(settled([3, 3], UP).lens).toBe(44);
     let r = settled([3, 3], UP);
     for (let i = 0; i < 90; i++) {
       const n = moveRig(world, ground, r, [3, 3], UP, 0, { camera: 'first', aspect: DESKTOP, dt: 1 / 60 });
-      expect(Math.abs(n.lens - r.lens)).toBeLessThan(1);
+      expect(Math.abs(n.lens - r.lens)).toBeLessThan(1.45); // as softly as before: 26 degrees to go in the same time, not 18
       r = n;
     }
     expect(r.lens).toBe(WALK.fov);
     expect(r.still).toBe(true);
+  });
+});
+
+describe('tipped down behind you', () => {
+  it('from head to foot in the picture, clear of the scenes at the bottom, with less ceiling than room; on a phone and on a computer', () => {
+    for (const [aspect, bottom] of [[1224 / 982, 0.92], [402 / 808, 0.92]] as const) for (const pitch of [-0.14, -0.1, -0.08]) {
+      const arm = armFor(aspect), over = THIRD.up + WALK.eye + Math.sin(-pitch) * arm, flat = Math.cos(pitch) * arm, look = pitch - tip(pitch, arm);
+      /** How far down the picture something is that stands `far` from the camera and this high, 0 at the top. */
+      const at = (high: number, far: number) => 0.5 - Math.tan(Math.atan2(high - over, far) - look) / Math.tan((lensFor(aspect, arm) * Math.PI) / 360) / 2;
+      expect(at(0, flat)).toBeLessThan(bottom);
+      expect(at(1.78, flat)).toBeGreaterThan(0.12);
+      expect(at(2.5, flat + 3)).toBeLessThan(0.25); // where the ceiling meets a wall three metres on
+    }
+  });
+  it('not in your own eyes, nor looking far up or down, and never so that looking up goes down', () => {
+    expect(tip(THIRD.pitch, 0)).toBe(0);
+    expect(tip(1.3, 3)).toBe(0);
+    expect(tip(-1.3, 3)).toBe(0);
+    for (let p = -1.39; p < 1.39; p += 0.02) expect(p + 0.02 - tip(p + 0.02, 3)).toBeGreaterThan(p - tip(p, 3));
   });
 });
 

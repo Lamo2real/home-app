@@ -13,9 +13,10 @@ import * as THREE from 'three';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import type { FixtureView } from '../build';
 import { SHADOW_LAYER } from '../build';
+import { resolveFixture } from '../../lib/catalog';
 import { compileAndWait, type Compiler } from '../compile-wait';
 import { smoothstep } from './ease';
-import type { Mood } from './moods';
+import { SUN_LEAST, type Mood } from './moods';
 import { smallScreen } from './pace';
 import { windowKey, windowLight, type RoomShape } from './rooms';
 import { lt, put } from './shared';
@@ -35,6 +36,8 @@ export type StillHost = {
   fixtures(): Iterable<FixtureView>;
   /** The windows of the rooms you see while standing in one. */
   windows(): RoomShape['windows'];
+  /** Whether you stand in a room of white tiles. */
+  tiled?(): boolean;
   /** The lid that keeps Live's sun out of the open home: the sky still comes in from above. */
   lid(): THREE.Object3D | null;
   /** What stands in the rooms with you: this alone keeps off the light that comes round from the walls. */
@@ -50,12 +53,20 @@ export type StillHost = {
 
 /** Evenly spread points in the unit square (the R2 sequence), and on a line. */
 const r2 = (i: number, k: 0 | 1) => (0.5 + (i + 1) * (k ? 0.5698402909980532 : 0.7548776662466927)) % 1;
+/**
+ * How far aside picture `i` is taken, in parts of a point, -0.5 to 0.5 across and down. The sun has every fourth picture and each window or
+ * lamp one in so many: these steps go evenly over the point in any second to eighth picture too. (R2's do not: every fourth
+ * one stands in nearly the same place, and all that the sun lights had stair-stepped edges.)
+ */
+export const jitter = (i: number): [number, number] => [((0.5 + (i + 1) * 0.0438) % 1) - 0.5, ((0.5 + (i + 1) * 0.1061) % 1) - 0.5];
 const r1 = (i: number) => (0.5 + (i + 1) * 0.6180339887498949) % 1;
 
 type Lamp = {
   spot: boolean; pos: THREE.Vector3; color: THREE.Color; intensity: number; distance: number;
   /** Half its size, metres, along x, y, z; or, for a window, along the wall and up. */
   size: [number, number, number]; along?: THREE.Vector3;
+  /** What its shade lets out (build.ts). */
+  shade?: number;
   aim?: THREE.Vector3; angle?: number; penumbra?: number;
   /** A window: how near one of its points may light a thing, m². */
   wide?: number;
@@ -107,6 +118,7 @@ export function slimShadow(light: THREE.PointLight | THREE.SpotLight | THREE.Dir
 const FULL = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
 const HASH = 'float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }';
 
+
 export class StillView {
   /** Pictures drawn so far, and how many there will be. */
   n = 0;
@@ -123,7 +135,7 @@ export class StillView {
   private turn = 0;
   private sample: THREE.WebGLRenderTarget | null = null;
   private sum: THREE.WebGLRenderTarget | null = null;
-  /** The plain picture as it stood on the screen: the average fades in over it. */
+  /** The picture on the screen: the plain one the average fades in over, and once that is done the finished one, point for point. */
   private plain: THREE.FramebufferTexture | null = null;
   private readonly add: THREE.ShaderMaterial;
   private readonly show: THREE.ShaderMaterial;
@@ -138,6 +150,8 @@ export class StillView {
   private inside = false;
   private perStep = 2;
   private slow = 0;
+  /** The graphics card did something else since the last batch (the small photographs of the shelf): its time says nothing about this view. */
+  private shared = false;
   /** How often it was given up since it was last finished, and when. */
   private failed = 0;
   private failedAt = 0;
@@ -168,9 +182,10 @@ export class StillView {
         }`,
     });
     this.show = new THREE.ShaderMaterial({
-      uniforms: { a: { value: null }, b: { value: null }, n: { value: 1 }, k: { value: 0 }, soft: { value: new THREE.Vector2() }, ltWb: lt.ltWb }, depthTest: false, depthWrite: false, vertexShader: FULL,
-      fragmentShader: `uniform sampler2D a; uniform sampler2D b; uniform float n; uniform float k; uniform vec2 soft; varying vec2 vUv; ${HASH}
+      uniforms: { asIs: { value: false }, a: { value: null }, b: { value: null }, n: { value: 1 }, k: { value: 0 }, soft: { value: new THREE.Vector2() }, ltWb: lt.ltWb }, depthTest: false, depthWrite: false, vertexShader: FULL,
+      fragmentShader: `uniform bool asIs; uniform sampler2D a; uniform sampler2D b; uniform float n; uniform float k; uniform vec2 soft; varying vec2 vUv; ${HASH}
         void main() {
+          if (asIs) { gl_FragColor = texture2D(a, vUv); return; }
           vec4 light = texture2D(b, vUv) / n;
           // Seen from outside, the sky's shadows keep a faint regular grain: points next to each other that are nearly alike share their light. An edge is not alike.
           if (soft.x > 0.0) {
@@ -207,33 +222,50 @@ export class StillView {
    * picture stays on the screen and the new one fades in over it, with no plain picture between.
    */
   begin(quiet = false) {
-    const from = quiet && this.done && this.sum ? this.n : 0;
+    const finished = quiet && this.done;
     this.stop();
-    const { renderer } = this.h;
     this.measure();
     const { x: w, y: h } = this.size;
     if (!w || !h || w * h > MAX_PIXELS || this.resigned) return;
-    const fits = this.fits(), kept = from > 0 && fits;
-    if (!fits || (this.plain && (this.plain.image.width !== w || this.plain.image.height !== h))) this.free();
+    if ((this.sum && !this.fits()) || (this.plain && !this.held())) this.free();
+    const kept = finished && this.held();
     this.target();
     this.sum ??= new THREE.WebGLRenderTarget(...this.whole, { ...HALF, depthBuffer: false });
     if (!this.plain) { this.plain = new THREE.FramebufferTexture(w, h); this.plain.colorSpace = THREE.NoColorSpace; }
-    renderer.setRenderTarget(null);
-    if (kept) this.draw(from, 1);
-    // three thinks another texture already sits in slot 0 and would leave slot 1 active: the copy would hit the wrong one.
-    renderer.state.activeTexture(this.gl.TEXTURE0);
-    renderer.copyFramebufferToTexture(this.plain);
+    if (kept) this.putBack(); else this.keep();
     this.n = 0; this.done = false; this.running = true; this.slow = 0;
     this.warm();
   }
 
   /** The finished picture once more, as it stands (the tab came back): nothing is worked out again. False without one. */
   redraw(): boolean {
-    if (!this.done || !this.sum) return false;
+    if (!this.done) return false;
     this.measure();
-    if (!this.fits()) return false;
-    this.draw(this.n, 1);
+    if (!this.held()) return false;
+    this.putBack();
     return true;
+  }
+
+  /** What stands on the screen, copied off it. */
+  private keep() {
+    const { renderer } = this.h;
+    renderer.setRenderTarget(null);
+    // three thinks another texture already sits in slot 0 and would leave slot 1 active: the copy would hit the wrong one.
+    renderer.state.activeTexture(this.gl.TEXTURE0);
+    renderer.copyFramebufferToTexture(this.plain!);
+  }
+  /** And the same points put back. */
+  private putBack() {
+    this.shown++;
+    const s = this.show.uniforms;
+    s.asIs!.value = true; s.a!.value = this.plain; s.b!.value = null;
+    this.toScreen();
+    s.asIs!.value = false;
+  }
+  private toScreen() {
+    this.h.renderer.setRenderTarget(null);
+    this.quad.material = this.show;
+    this.quad.render(this.h.renderer);
   }
 
   /** The canvas's size now, and what the average and each picture get of it. */
@@ -243,6 +275,8 @@ export class StillView {
     this.whole = [Math.round(x * k), Math.round(y * k)];
     this.each = [Math.round(x * k * share), Math.round(y * k * share)];
   }
+  /** Whether the kept picture is as large as the canvas. */
+  private held() { return this.plain?.image.width === this.size.x && this.plain.image.height === this.size.y; }
   private fits() { return this.sum?.width === this.whole[0] && this.sum.height === this.whole[1]; }
 
   /** Something changed: the picture that was being made, or was finished, no longer holds. */
@@ -251,7 +285,7 @@ export class StillView {
     this.done = false;
     this.n = 0;
     // While the view goes on moving nobody needs its working pictures.
-    if (this.leaving || !(this.sum || this.sample)) return;
+    if (this.leaving || !(this.sum || this.sample || this.plain)) return;
     if (this.rest) clearTimeout(this.rest);
     this.leaving = true;
     this.rest = window.setTimeout(() => { this.rest = 0; this.leaving = false; this.free(); }, MOVING_MS);
@@ -330,6 +364,9 @@ export class StillView {
     slimShadow(this.point); slimShadow(this.spot);
   }
 
+  /** Something else is about to use the graphics card. */
+  share() { this.shared = true; }
+
   /** A few pictures more, and the average so far. True while there is more to do. */
   step(): boolean {
     if (!this.running || !this.sample || !this.sum || !this.plain) return false;
@@ -341,7 +378,8 @@ export class StillView {
         return performance.now() - this.sent < PATIENCE_MS || this.giveUp();
       }
       gl.deleteSync(this.fence); this.fence = null;
-      const took = performance.now() - this.sent;
+      const took = performance.now() - this.sent, alone = !this.shared;
+      this.shared = false;
       if (!this.warmed) this.h.warmer.took(took);
       if (this.n >= this.total) {
         this.stop();
@@ -350,11 +388,11 @@ export class StillView {
         this.rest = window.setTimeout(() => { this.rest = 0; this.giveBack(); }, REST_MS);
         return false;
       }
-      this.slow = this.warmed && this.perStep === 1 && took > SLOW_MS ? this.slow + 1 : 0;
+      if (alone) this.slow = this.warmed && this.perStep === 1 && took > SLOW_MS ? this.slow + 1 : 0;
       if (this.slow >= SLOW_TIMES) return this.giveUp();
       // About one or two frames of work at a time.
       if (took < 20 && this.perStep < 24) this.perStep++;
-      else if (took > 36 && this.perStep > 1) this.perStep = Math.max(1, Math.floor((this.perStep * 28) / took));
+      else if (alone && took > 36 && this.perStep > 1) this.perStep = Math.max(1, Math.floor((this.perStep * 28) / took));
     }
     if (!this.warmed) {
       this.setUp();
@@ -376,6 +414,7 @@ export class StillView {
     for (let i = 0; i < this.perStep && this.n < this.total; i++) { this.one(this.n++); if (performance.now() - t0 > FRAME_MS) break; }
     const last = this.n >= this.total;
     if (last || !this.h.reducedMotion()) this.draw(this.n, last ? 1 : smoothstep(this.total * 0.12, this.total * 0.9, this.n));
+    if (last) this.keep();
     this.sendOff();
     return true;
   }
@@ -410,14 +449,12 @@ export class StillView {
 
   /** The average of `n` pictures onto the screen, `k` of it over the plain one. */
   private draw(n: number, k: number) {
-    const s = this.show.uniforms, { renderer } = this.h;
+    const s = this.show.uniforms;
     this.shown++;
     s.a!.value = this.plain; s.b!.value = this.sum!.texture; s.n!.value = n; s.k!.value = k;
     const [w, h] = this.whole;
     if (this.h.place() === 'inside') (s.soft!.value as THREE.Vector2).set(0, 0); else (s.soft!.value as THREE.Vector2).set(1 / w, 1 / h);
-    renderer.setRenderTarget(null);
-    this.quad.material = this.show;
-    this.quad.render(renderer);
+    this.toScreen();
   }
 
   private clear() {
@@ -467,7 +504,11 @@ export class StillView {
       if ((l as THREE.SpotLight).isSpotLight) {
         const sp = l as THREE.SpotLight;
         this.lamps.spot.push({ spot: true, pos, aim: sp.target.getWorldPosition(new THREE.Vector3()).sub(pos).normalize(), angle: Math.min(sp.angle, 1.35), penumbra: sp.penumbra, color: l.color.clone(), intensity: l.intensity, size: [0.03, 0.03, 0.03], distance: sp.distance });
-      } else this.lamps.point.push({ spot: false, pos, color: l.color.clone(), intensity: l.intensity, size: [0.09, 0.07, 0.09], distance: (l as THREE.PointLight).distance });
+      } else {
+        // A floor lamp shines as large as its shade: no hard edge of its light on a ceiling, or past a door frame.
+        const wide = f.fixture.kind === 'floor_lamp' ? 0.17 : Math.min(0.2, Math.max(0.09, (resolveFixture(f.fixture).shade?.diameter ?? 0) / 2));
+        this.lamps.point.push({ spot: false, pos, color: l.color.clone(), intensity: l.intensity, size: [wide, f.fixture.kind === 'floor_lamp' ? 0.12 : 0.07, wide], distance: (l as THREE.PointLight).distance, shade: (l.userData.shade as number | undefined) ?? 0 });
+      }
     }
     // Standing inside, each window is a lamp as large as its glass: its light is the sky and the houses across.
     const day = lt.ltHaze.value[3]!, key = windowKey(day), { r, g, b } = sky.wallSky, glass = new THREE.Color(...windowLight([r, g, b], lt.ltWb.value, day));
@@ -510,18 +551,19 @@ export class StillView {
       s.angle = e.angle!; s.penumbra = e.penumbra!;
       s.target.position.copy(s.position).add(e.aim!); s.target.updateMatrixWorld();
       s.shadow.camera.far = e.distance || 14;
-      put('ltLampRoom', 0, e.wide ?? 0, 0, 0, 0);
-    }
+      s.shadow.camera.userData.pane = !!e.wide;
+      lt.ltLampRoom.value[1] = e.wide ?? 0;
+    } else lt.ltLampRoom.value[2] = e.shade ?? 0;
     l.updateMatrixWorld();
   }
 
   /** One picture: the camera, the sun or one piece of the sky, one lamp of each kind; then into the sum. */
   private one(i: number) {
     const { renderer, scene, camera, sun, sky } = this.h, mood = this.h.mood(), dir = this.h.toSun(), boxes = this.h.boxes();
-    const [w, h] = this.each, ax = r2(i, 0) - 0.5, ay = r2(i, 1) - 0.5;
+    const [w, h] = this.each, [ax, ay] = jitter(i);
     camera.setViewOffset(...nudged(this.frame, w, h, ax, ay));
     // One in four is the sun (when it shines), the rest the sky; each stands in for all of its kind.
-    const sunny = mood.sunE > 0.05, part = sunny ? 4 : 1, isSun = sunny && i % part === 0;
+    const sunny = mood.sunE > SUN_LEAST, part = sunny ? 4 : 1, isSun = sunny && i % part === 0;
     const j = Math.floor(i / part), nSun = Math.ceil(this.total / part), nSky = this.total - (sunny ? nSun : 0);
     const box = isSun ? boxes.sun : boxes.sky;
     const c = box.getCenter(new THREE.Vector3()), radius = box.getSize(new THREE.Vector3()).length() / 2 + 0.3, d = new THREE.Vector3();
@@ -560,6 +602,7 @@ export class StillView {
     const { point, spot } = this.lamps;
     if (point.length) this.placeLamp(this.point, point[i % point.length]!, Math.floor(i / point.length), point.length);
     if (spot.length) this.placeLamp(this.spot, spot[i % spot.length]!, Math.floor(i / spot.length), spot.length);
+    lt.ltLampRoom.value[3] = this.inside && this.h.tiled?.() ? 1 : 0;
     renderer.shadowMap.needsUpdate = true;
     this.h.before?.(i);
     renderer.setRenderTarget(this.sample);
@@ -575,14 +618,14 @@ export class StillView {
     renderer.autoClear = auto;
   }
 
-  /** The working pictures go; the finished one stays for `redraw` and a quiet new start. */
+  /** The working pictures go; the finished one stays for `redraw` and a quiet new start, as it stands on the screen: half the memory of the sum. */
   private giveBack() {
-    this.sample?.dispose(); this.plain?.dispose();
-    this.sample = this.plain = null;
+    this.sample?.dispose(); this.sum?.dispose();
+    this.sample = this.sum = null;
     for (const { shadow } of [this.point, this.spot]) { shadow.map?.dispose(); shadow.map = null; }
   }
 
-  private free() { this.giveBack(); this.sum?.dispose(); this.sum = null; }
+  private free() { this.giveBack(); this.plain?.dispose(); this.plain = null; }
 
   dispose() {
     this.stop();

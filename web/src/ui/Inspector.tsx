@@ -104,7 +104,7 @@ export function Inspector({ lightId, onClose }: { lightId: string; onClose: () =
 
       {light.supports.ct && (
         <div className="field">
-          <div className="field-head"><span>Warmth</span><output className="value">{shown.xy && drag.kelvin === undefined ? 'Colour' : <>{warmthWord(kelvin)} <small>{Math.round(kelvin / 100) * 100} K</small></>}</output></div>
+          <div className="field-head"><span>Warmth</span><output className="value">{shown.xy && drag.kelvin === undefined ? 'Colour' : `${warmthWord(kelvin)} white`}</output></div>
           <input
             className="slider" type="range" min={kMin} max={kMax} step={50} value={k} data-all=""
             aria-label="Colour temperature" disabled={!light.reachable}
@@ -112,7 +112,9 @@ export function Inspector({ lightId, onClose }: { lightId: string; onClose: () =
             onChange={(e) => { const v = Number(e.target.value); setDrag((d) => ({ ...d, kelvin: v })); store.adjustLight(light.id, { mirek: kelvinToMirek(v) }); }}
             onPointerUp={() => setTimeout(() => setDrag((d) => ({ ...d, kelvin: undefined })), 900)}
             onBlur={() => setDrag((d) => ({ ...d, kelvin: undefined }))}
+            aria-valuetext={shown.xy && drag.kelvin === undefined ? 'Colour' : `${warmthWord(kelvin)} white`}
           />
+          <p className="warm-ends"><span>Like a candle</span>{!(shown.xy && drag.kelvin === undefined) && <small className="num">exact: {Math.round(kelvin / 100) * 100} K</small>}<span>Like daylight</span></p>
         </div>
       )}
 

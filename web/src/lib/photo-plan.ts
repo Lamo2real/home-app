@@ -14,11 +14,13 @@ import { matchRooms } from './placement';
 import { planScene } from './scenes';
 
 /** Change this when the pictures come out differently: old ones are then made again. */
-export const PHOTO_VERSION = 9;
+export const PHOTO_VERSION = 14;
 
 export type LampShown = { rgb: RGB3; level: number };
 export type PhotoSpec = {
   name: string; key: string; roomId: string; sky: SkyIn;
+  /** The picture is of the room's lamps, not of its furniture: a scene that is only a small light. */
+  ofLamps: boolean;
   /** The lamps that are on and reach the picture, by Hue light id. */
   lamps: Map<string, LampShown>;
   /** 1: a lamp of the room itself is on; 0.5: only a light from the next room; 0: none. */
@@ -60,19 +62,23 @@ export function sceneRoom(l: HomeLayout, scene: string): string | null {
   return mainRoom(l);
 }
 
+/** Scenes that are only a small light somewhere: their picture is of that lamp. */
+const OF_LAMPS: ReadonlySet<string> = new Set(['scene:night']);
+
 const views = new WeakMap<HomeLayout, Map<string, RoomView | null>>();
 const worlds = new WeakMap<HomeLayout, PhotoWorld>();
 /** Worked out once for each room of a layout. */
-export function roomView(l: HomeLayout, roomId: string): RoomView | null {
+export function roomView(l: HomeLayout, roomId: string, ofLamps = false): RoomView | null {
   let all = views.get(l);
   if (!all) views.set(l, (all = new Map()));
-  let v = all.get(roomId);
+  const id = `${roomId}${ofLamps ? '|lamps' : ''}`;
+  let v = all.get(id);
   if (v !== undefined) return v;
   let world = worlds.get(l);
   if (!world) worlds.set(l, (world = photoWorld(l)));
-  const spot = photoSpot(l, roomId, world);
+  const spot = photoSpot(l, roomId, world, ofLamps);
   v = spot ? { spot, world, reach: lampsInReach(l, world, roomId, spot) } : null;
-  all.set(roomId, v);
+  all.set(id, v);
   return v;
 }
 
@@ -126,10 +132,10 @@ export function photoSpec(name: string, s: PlanInput): PhotoSpec | null {
     const by = new Map(s.home.lights.map((l) => [l.id, l]));
     for (const [lid, t] of planScene(scene, s.home, into?.hueRoomId ?? null).expected) { const l = by.get(lid); if (l && t.on) lamps.set(lid, asLight(t, l)); }
   }
-  const view = roomId ? roomView(s.layout, roomId) : null;
+  const ofLamps = OF_LAMPS.has(`${kind}:${id}`), view = roomId ? roomView(s.layout, roomId, ofLamps) : null;
   if (!roomId || !view) return null;
   for (const lid of [...lamps.keys()]) if (!view.reach.has(lid)) lamps.delete(lid);
   const lit = [...lamps].map(([lid, l]) => `${lid}=${l.level.toFixed(2)},${l.rgb.map((v) => v.toFixed(2)).join()}`).sort().join(';');
   const own = new Set(s.layout.fixtures.filter((f) => f.roomId === roomId).map((f) => f.hueLightId));
-  return { name, roomId, sky, lamps, lit: [...lamps.keys()].some((id) => own.has(id)) ? 1 : lamps.size ? 0.5 : 0, key: `${PHOTO_VERSION}.${s.size}.${layoutKey(s.layout)}.${hash(`${roomId}|${sky.key}|${lit}`)}` };
+  return { name, roomId, ofLamps, sky, lamps, lit: [...lamps.keys()].some((id) => own.has(id)) ? 1 : lamps.size ? 0.5 : 0, key: `${PHOTO_VERSION}.${s.size}.${layoutKey(s.layout)}.${hash(`${roomId}${ofLamps ? '|lamps' : ''}|${sky.key}|${lit}`)}` };
 }

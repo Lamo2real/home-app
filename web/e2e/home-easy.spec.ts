@@ -1,5 +1,5 @@
 import { expect, test } from './test';
-import { drawnAtRest, isPhone, settled, SHOTS } from './helpers';
+import { drawnAtRest, isPhone, settled, SHOTS, viewKey } from './helpers';
 import { placeWord } from '../src/ui/look/words';
 
 // The 3D home made plain (docs/LAYOUT-EDITOR.md "Easy editing"): buttons say what they do, a lamp's
@@ -11,11 +11,21 @@ test.beforeEach(async ({ page }) => {
   await page.waitForFunction(() => (window.__lumen?.frames() ?? 0) > 0);
 });
 
-test('the top bar buttons have words, and the home name opens the lights settings', async ({ page }) => {
-  await expect(page.getByRole('button', { name: 'Arrange lamps and furniture' })).toContainText('Move');
-  await expect(page.getByRole('button', { name: 'Show the whole home' })).toContainText('Whole home');
+test('the top bar buttons have words, and the home name opens the lights settings', async ({ page }, info) => {
+  await expect(await viewKey(page, 'Arrange lamps and furniture')).toContainText('Move');
+  await expect(await viewKey(page, 'Show the whole home')).toContainText('Whole home');
+  await expect(await viewKey(page, 'Show the whole building')).toContainText('Whole building');
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(overflow).toBeLessThanOrEqual(0);
+  if (isPhone(info)) {
+    // The list under More is wholly on the screen, each row a full target; Escape closes it.
+    const list = (await page.locator('.more-list').boundingBox())!, wide = page.viewportSize()!.width;
+    expect(list.x).toBeGreaterThanOrEqual(0);
+    expect(list.x + list.width).toBeLessThanOrEqual(wide);
+    for (const row of await page.locator('.more-list button').all()) expect((await row.boundingBox())!.height).toBeGreaterThanOrEqual(48);
+    await page.keyboard.press('Escape');
+  }
+  await expect(page.locator('.more-list')).toHaveCount(0);
   await page.locator('.topbar .chip.status').click();
   await expect(page).toHaveURL(/\/settings\/lights$/);
 });
@@ -52,7 +62,7 @@ test('a tapped scene chip lights up at once, not when the lamps confirm', async 
 });
 
 test('Move: the Done button in the note at the bottom keeps its full size and label', async ({ page }) => {
-  await page.getByRole('button', { name: 'Arrange lamps and furniture' }).click();
+  await (await viewKey(page, 'Arrange lamps and furniture')).click();
   const done = page.getByRole('button', { name: 'Stop arranging' });
   await expect(done).toBeVisible();
   const m = await done.evaluate((b) => ({ w: b.getBoundingClientRect().width, h: b.getBoundingClientRect().height, sw: b.scrollWidth, cw: b.clientWidth }));
@@ -125,7 +135,7 @@ test('Home: room names on solid plates, the Tour key with its word, no blueprint
   await page.screenshot({ path: `${SHOTS}/home-look-${info.project.name}.png` });
 
   // The whole building, and back.
-  await page.getByRole('button', { name: /whole building/i }).click();
+  await (await viewKey(page, 'Show the whole building')).click();
   await expect.poll(() => page.evaluate(() => window.__lumen!.house!.view)).toBe('building');
   await settled(page);
   expect(await page.evaluate(() => window.__lumen!.house!.groundGrid.shown)).toBe(false);

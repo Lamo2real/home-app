@@ -141,6 +141,8 @@ export type HouseThing = {
   turn?: number;
   material: string;
   cap?: string;
+  /** What a chimney's pots are made of (default: its cap's). */
+  pot?: string;
 };
 /** A rain pipe down a wall: where along it, from and to which height. */
 export type HousePipe = { edge: number; x: number; z: HouseSpan; material: string };
@@ -419,7 +421,7 @@ function readBody(v: unknown, at: string, names: Names, windows: Record<string, 
       const c = bag(t, `${at}.things[${i}]`), q = `${at}.things[${i}]`, s = list(c.size, `${q}.size`, 3);
       return tidy({
         kind: word(c.kind, `${q}.kind`, HOUSE_THINGS), at: point(c.at, `${q}.at`), size: [num(s[0], `${q}.size[0]`, 0.02, 60), num(s[1], `${q}.size[1]`, 0.02, 60), num(s[2], `${q}.size[2]`, 0.02, 20)] as [number, number, number],
-        turn: maybe(c.turn, (x) => num(x, `${q}.turn`, -360, 360)), material: names.material(c.material, `${q}.material`), cap: maybe(c.cap, (x) => names.material(x, `${q}.cap`)),
+        turn: maybe(c.turn, (x) => num(x, `${q}.turn`, -360, 360)), material: names.material(c.material, `${q}.material`), cap: maybe(c.cap, (x) => names.material(x, `${q}.cap`)), pot: maybe(c.pot, (x) => names.material(x, `${q}.pot`)),
       });
     })),
   });

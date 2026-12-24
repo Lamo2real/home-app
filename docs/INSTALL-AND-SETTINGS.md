@@ -78,8 +78,8 @@ to `/settings`.
   URL depends on the origin, so use a relative path where it works; otherwise this list may be empty and
   the `localStorage` flag covers it.
 - `shortcuts` for Home, Plan and Scenes
-- `screenshots`: one wide and one narrow, from `web/review` at proper sizes, for the richer install
-  dialog in Chrome.
+- `screenshots`: one wide and one narrow, for the richer install dialog in Chrome. Both show Home in the demo (`/?demo=1`), in the
+  Afternoon, once the still view and the scene photos are done: 1512 × 982, and 402 × 874 at 1.5 pixels per point (603 × 1311).
 
 ## 2. Settings for everyone
 

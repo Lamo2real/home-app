@@ -1041,8 +1041,30 @@ house.setStreet(street: StreetSpec | null): void;      // the street round the b
 house.setWeather(weather: StreetWeather): void;        // what lies on its ground, and which leaves its trees wear
 readonly street: StreetHost['stats'];                  // `able`: this device draws streets at all; the rest is for tests
 readonly light: { still; pictures; level; exposure; aside };  // tests: the still view and the tour's old look
-readonly ui: UiHooks;                                  // for the interface round the home
+readonly ui: UiHooks;                                  // for the interface round the home, below
 readonly photos: Studio;                               // photographs of the home for the room and scene cards
+```
+
+What the interface asks of the engine (`web/src/engine/photo/ui-hooks.ts`; `docs/LOOK.md` "The home makes room"). All of it
+moves the picture, never the scene; sizes are px on the canvas:
+
+```ts
+type Rect = { l: number; t: number; r: number; b: number };
+type Move = { x: number; y: number; k: number };       // px to the right and down, and how big (1: as it was)
+type UiHooks = {
+  readonly heading: number;                            // Home's first camera angle round the upright axis, radians
+  homeBox(): Rect | null;                              // where the home stands before any move; null while the tour or a walk has the camera
+  roomBox(roomId: string): Rect | null;                // the same for a room, once the camera is where it is going
+  move(m: Move | null): void;                          // moves and shrinks the picture; null: as it was. Off in the tour and while walking
+  readonly moved: Move | null;
+  sight(): Sight | null;                               // the way the camera sees now, the move included (lib/room-sight.ts)
+  bar(px: number): void;                               // how far down the keys at the top reach: the home stands clear of them
+  lamp(id: string | null): void;                       // the lamp whose panel is open: by day its light is drawn stronger. The lamp itself never changes
+  plain(): THREE.PerspectiveCamera;                    // the camera without the move, for framing
+};
+house.settleOutside(ms?: number): number;              // the building view's opening settle; how long it takes (0: none, or Reduce Motion)
+house.orbitForTests({ distance, polar, azimuth? });    // tests and judged pictures only
+house.paceForTests(level: number): void;               // tests: the device counts as this fast (0: full speed)
 ```
 
 Rules:

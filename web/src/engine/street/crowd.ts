@@ -5,7 +5,7 @@
  * Nothing runs between frames.
  */
 import * as THREE from 'three';
-import { groundAt, ownHouses, seasonOf, type CarKind, type Season, type StreetSpec, type ThingKind } from '../../lib/street-spec';
+import { groundAt, ownHouses, seasonOf, type CarKind, type P2, type Season, type StreetSpec, type StreetThing, type ThingKind } from '../../lib/street-spec';
 import { STREET_FILES, geometryOf, pack, plain, tile } from './assets';
 import { KERB_M } from './ground';
 import { drawsPlain } from '../light/no-card';
@@ -13,11 +13,11 @@ import { registerMaterial } from '../light/materials';
 import { outside, type Quality, type StreetLight } from './light';
 import { hasKerb, readMap, toLine, type Area } from './maps';
 import { HIDDEN, pickLevels, type Kind } from './levels';
-import { bin, bollard, bush, cabinet, dome, farCar, hedge, lampStandIn, parkLamp, pine, post, shelter, sign, signal, table, treeStandIn } from './shapes';
+import { bin, bollard, bush, cabinet, cafe, dome, farCar, farPerson, hedge, lampStandIn, parkLamp, pine, post, shelter, sign, signal, table, treeStandIn } from './shapes';
 import { Solid, chance } from './solid';
-import { CROWN, leafSheet, leafyTree } from './trees';
+import { CROWN, CUT, grownTree, spraySheet } from './trees';
 
-type Look = { file?: string; mesh?: string; stand: () => THREE.BufferGeometry; upTo: number; most?: number; card?: boolean };
+type Look = { file?: string; mesh?: string; stand: () => THREE.BufferGeometry; upTo: number; most?: number };
 type Sort = { name: string; looks: Look[]; wood?: boolean };
 type Item = { sort: number; m: THREE.Matrix4; at: THREE.Vector3; r: number; color: THREE.Color; body: [number, number, number, number] };
 
@@ -26,11 +26,13 @@ const GROWN = { lime: [14.9, 4.2], cherry: [5.4, 2.8] } as const;
 /** Other bodies out of the one car model: length, how much taller over the belt line, how much higher it stands. */
 const BODY: Record<CarKind, [number, number, number]> = { estate: [1, 0, 0], hatch: [0.9, 0.06, 0], suv: [1.02, 0.16, 0.09], van: [1.04, 0.36, 0.06] };
 
+/** Sorts whose every piece brings a colour of its own. */
+const TINTED: ReadonlySet<string> = new Set(['car', 'bike', 'cafe', 'man', 'coat', 'pack', 'long', 'skirt']);
 const FARTHER: Record<Quality, number> = { high: 1, low: 0.62 };
 const tree = (name: 'lime' | 'cherry', q: Quality): Sort => ({ name, wood: true, looks: [
-  { file: 'trees', mesh: name, stand: treeStandIn, upTo: name === 'lime' ? 17 : 11, most: q === 'high' ? 3 : 1 },
-  { file: 'trees', mesh: `${name}-far`, stand: treeStandIn, upTo: q === 'high' ? 95 : 34, most: q === 'high' ? 26 : 7 },
-  { card: true, stand: () => cards(name), upTo: 900 },
+  { stand: treeStandIn, upTo: name === 'lime' ? 17 : 11, most: q === 'high' ? 3 : 1 },
+  { stand: treeStandIn, upTo: q === 'high' ? 125 : 34, most: q === 'high' ? 34 : 7 },
+  { stand: treeStandIn, upTo: 900 },
 ] });
 const sorts = (q: Quality): Sort[] => {
   const f = FARTHER[q];
@@ -38,7 +40,7 @@ const sorts = (q: Quality): Sort[] => {
     tree('lime', q), tree('cherry', q),
     { name: 'bush', wood: true, looks: [{ stand: () => bush(150), upTo: 22 * f, most: 14 }, { stand: () => bush(56), upTo: 60 * f, most: 60 }, { stand: () => bush(18), upTo: 260 * f }] },
     { name: 'pine', looks: [{ stand: () => pine(12), upTo: 70 * f }, { stand: () => pine(6), upTo: 500 * f }] },
-    { name: 'car', looks: [{ file: 'car', mesh: 'near', stand: farCar, upTo: 12, most: q === 'high' ? 3 : 1 }, { file: 'car', mesh: 'mid', stand: farCar, upTo: q === 'high' ? 44 : 24, most: q === 'high' ? 18 : 6 }, { file: 'car', mesh: 'far', stand: farCar, upTo: q === 'high' ? 110 : 60, most: q === 'high' ? 90 : 26 }, { stand: farCar, upTo: 480 * f }] },
+    { name: 'car', looks: [{ file: 'car', mesh: 'near', stand: () => farCar(), upTo: 12, most: q === 'high' ? 3 : 1 }, { file: 'car', mesh: 'mid', stand: () => farCar(), upTo: q === 'high' ? 44 : 24, most: q === 'high' ? 18 : 6 }, { file: 'car', mesh: 'far', stand: () => farCar(), upTo: q === 'high' ? 150 : 60, most: q === 'high' ? 70 : 26 }, { stand: () => farCar(drawsPlain()), upTo: 240, most: 260 }, { stand: () => farCar(true), upTo: 480 * f }] },
     { name: 'wire', looks: [{ file: 'things', mesh: 'lamp', stand: lampStandIn, upTo: 24 * f }, { file: 'things', mesh: 'lamp-far', stand: lampStandIn, upTo: 110 * f }, { stand: lampStandIn, upTo: 420 * f }] },
     { name: 'post', looks: [{ stand: () => post(1), upTo: 420 * f }] },
     { name: 'park', looks: [{ stand: () => parkLamp(3.6), upTo: 260 * f }] },
@@ -47,32 +49,38 @@ const sorts = (q: Quality): Sort[] => {
     { name: 'bench', looks: [{ file: 'things', mesh: 'bench', stand: none, upTo: 20 * f }, { file: 'things', mesh: 'bench-far', stand: none, upTo: 90 * f }] },
     { name: 'bin', looks: [{ stand: bin, upTo: 90 * f }] }, { name: 'box', looks: [{ stand: cabinet, upTo: 110 * f }] }, { name: 'bollard', looks: [{ stand: bollard, upTo: 70 * f }] },
     { name: 'sign', looks: [{ stand: sign, upTo: 120 * f }] }, { name: 'signal', looks: [{ stand: signal, upTo: 160 * f }] }, 
-    { name: 'hedge', wood: true, looks: [{ stand: () => hedge(210), upTo: 18 * f, most: q === 'high' ? 14 : 5 }, { stand: () => hedge(120), upTo: 52 * f, most: q === 'high' ? 60 : 20 }, { stand: () => hedge(0), upTo: 220 * f }] },
+    { name: 'hedge', wood: true, looks: [{ stand: () => hedge(210), upTo: 18 * f, most: q === 'high' ? 14 : 5 }, { stand: () => hedge(120), upTo: 52 * f, most: q === 'high' ? 60 : 20 }, { stand: () => hedge(q === 'high' ? 96 : 0), upTo: 220 * f }] },
     { name: 'table', looks: [{ stand: table, upTo: 90 * f }] }, { name: 'shelter', looks: [{ stand: shelter, upTo: 260 * f }] }, { name: 'dome', looks: [{ stand: dome, upTo: 160 * f }] },
+    { name: 'cafe', looks: [{ stand: cafe, upTo: 260 * f }] },
+    ...[...WALKING[q], ...STANDING[q]].map((p): Sort => { const stand = () => farPerson(WALKING.high.includes(p)); return { name: p, looks: [...(q === 'high' ? [{ file: 'people', mesh: p, stand, upTo: 42, most: 4 }] : []), { file: 'people', mesh: `${p}-far`, stand, upTo: 120 * f, most: q === 'high' ? 14 : 6 }, { stand, upTo: 260 * f }] }; }),
   ];
 };
+/** The people in the file: a man in a jumper, a woman in a coat with a bag, someone with a backpack; a long coat and a scarf, a skirt and a bag. A phone has three of them. */
+const WALKING: Record<Quality, readonly string[]> = { high: ['man', 'coat', 'pack'], low: ['man', 'coat'] }, STANDING: Record<Quality, readonly string[]> = { high: ['long', 'skirt'], low: ['long'] };
+/** A plain body that throws a shadow: its middle and half its size, x, y, z. */
+type Body = readonly [number, number, number, number, number, number];
+const BODIES: Partial<Record<ThingKind, readonly [Body, Body?]>> = {
+  bin: [[0, 0.54, 0, -0.24, 0.42, 0.24]], bench: [[0, 0.42, 0, 0.85, 0.04, 0.24], [0, 0.66, -0.24, 0.85, 0.16, 0.03]], box: [[0, 0.65, 0, 0.46, 0.63, 0.2]], bollard: [[0, 0.43, 0, -0.055, 0.43, 0.055]],
+  sign: [[0, 1.37, 0, 0.03, 1.37, 0.03], [0, 2.35, 0.03, 0.26, 0.32, 0.02]], signal: [[0, 1.65, 0, 0.055, 1.65, 0.055], [0, 2.72, 0.13, 0.15, 0.43, 0.1]], hedge: [[0, 0.58, 0, 1.12, 0.58, 0.33]], table: [[0, 0.71, 0, 0.9, 0.03, 0.38], [0, 0.42, 0, 0.9, 0.03, 0.74]],
+  shelter: [[0, 2.5, 0, 1.51, 0.08, 1.51]], dome: [[0, 0.22, 0, 0.62, 0.22, 0.62]], cafe: [[0, 2.24, 0, -1.28, 0.2, 1.28], [0, 0.66, 0, -0.82, 0.12, 0.82]],
+};
+/** What comes in more than one colour: bicycles, parasols, the coats and jumpers people wear. */
+const CLOTHES = ['#2b3442', '#5a2f2d', '#a3967f', '#46544a', '#74787e', '#b9b3a6', '#26282b', '#6f5641', '#4d5b70', '#50483f', '#5f6152', '#3a3f47', '#735457', '#8d877c'], COLOURS: Partial<Record<ThingKind, readonly string[]>> = { bike: ['#1c2b27', '#5a1d1a', '#22303f', '#8e9396', '#2a2a2c'], cafe: ['#e9e2d2', '#e9e2d2', '#8e2f2a', '#3c5b4b', '#d9b36a'], walker: CLOTHES, person: CLOTHES, caller: CLOTHES }, PEOPLE: ReadonlySet<ThingKind> = new Set(['walker', 'person', 'caller']);
 function none(): THREE.BufferGeometry { const g = new Solid({ tone: 4, look: 4 }).geometry(); g.setIndex([]); return g; }
 
 /**
- * A tree as three flat pictures: two that stand crosswise and one from above. Places in the picture sheet
- * (trees-bare-cards.webp and trees-leaf-cards.webp), in parts of its width and its upper half.
+ * A tree's shadow is a flat picture of it from the side (trees-bare-cards.webp and trees-leaf-cards.webp, upper half).
+ * Places in the sheet, and how big the tree on it is in metres.
  */
 export const SHEET = {
-  lime: { side: [[0, 0, 296, 512], [296, 0, 296, 512]], top: [848, 0, 176, 176], size: [8.7, 15.05] },
-  cherry: { side: [[592, 0, 256, 256], [592, 256, 256, 256]], top: [848, 176, 176, 176], size: [6, 6] },
+  lime: { side: [[0, 0, 296, 512], [296, 0, 296, 512]], size: [8.7, 15.05] },
+  cherry: { side: [[592, 0, 256, 256], [592, 256, 256, 256]], size: [6, 6] },
 } as const;
-function cards(name: 'lime' | 'cherry'): THREE.BufferGeometry {
-  const s = new Solid({ uv: 2, card: 2 }), S = SHEET[name], [w, h] = S.size, W = 1024, H = 512;
-  const uv = (r: readonly number[], a: number, b: number): number[] => [(r[0]! + r[2]! * a) / W, 1 - (r[1]! + r[3]! * (1 - b)) / H];
-  S.side.forEach((r, k) => { const v = ([[0, 0], [1, 0], [1, 1], [0, 1]] as const).map(([a, b]) => { const x = (a - 0.5) * w, y = b * h - 0.06; return k ? s.corner(0, y, -x, 1, 0, 0, uv(r, a, b), [k, b]) : s.corner(x, y, 0, 0, 0, 1, uv(r, a, b), [k, b]); }); s.tri(v[0]!, v[1]!, v[2]!); s.tri(v[0]!, v[2]!, v[3]!); });
-  const v = ([[0, 0], [1, 0], [1, 1], [0, 1]] as const).map(([a, b]) => s.corner((a - 0.5) * w, h * 0.62, -(b - 0.5) * w, 0, 1, 0, uv(S.top, a, b), [2, 0.7])); s.tri(v[0]!, v[1]!, v[2]!); s.tri(v[0]!, v[2]!, v[3]!);
-  return s.geometry();
-}
 
 /** What the season does to the colour of a leaf: lime, cherry, bush (times the leaf picture's own green). */
 const LEAVES: Record<Season, readonly [Rgb, Rgb, Rgb]> = {
-  winter: [[1, 1, 1], [1, 1, 1], [1.5, 0.8, 1.4]], spring: [[1.25, 1.25, 1.0], [1.35, 1.15, 1.1], [1.2, 1.2, 1.0]],
-  summer: [[1, 1, 1], [1, 1, 1], [1, 1, 1]], autumn: [[3.0, 1.45, 0.7], [3.3, 0.8, 0.8], [1.8, 0.95, 0.8]],
+  winter: [[1, 1, 1], [1, 1, 1], [0.98, 0.72, 0.95]], spring: [[1.25, 1.25, 1.0], [1.35, 1.15, 1.1], [1.2, 1.2, 1.0]],
+  summer: [[1.03, 0.94, 1.12], [1.03, 0.95, 1.1], [1.03, 0.94, 1.12]], autumn: [[3.0, 1.45, 0.7], [3.3, 0.8, 0.8], [1.8, 0.95, 0.8]],
 };
 type Rgb = readonly [number, number, number];
 
@@ -80,13 +88,16 @@ export type Crowd = THREE.LOD & { stats: () => number; still: number; load: (ani
 
 export function buildCrowd(spec: StreetSpec, light: StreetLight, quality: Quality, room: number, roads: { map: Float32Array; area: Area }, wake: () => void): Crowd {
   const list = sorts(quality), of = (n: string) => list.findIndex((s) => s.name === n), items: Item[] = [], shadows: { at: THREE.Vector3; w: number; h: number; name: 'lime' | 'cherry'; slope: [number, number] }[] = [];
-  const dark = new Solid({ blob: 3 }), wires: number[] = [], onRoad = (e: number, n: number) => (Math.abs(e) < roads.area.size / 2 && Math.abs(n) < roads.area.size / 2 ? readMap(roads.map, roads.area, e, n) < 0 : spec.streets.some((s) => hasKerb(s) && toLine(s.line, e, n).d < s.width / 2));
+  const dark = new Solid({ blob: 4 }), wires: number[] = [], onRoad = (e: number, n: number) => (Math.abs(e) < roads.area.size / 2 && Math.abs(n) < roads.area.size / 2 ? readMap(roads.map, roads.area, e, n) < 0 : spec.streets.some((s) => hasKerb(s) && toLine(s.line, e, n).d < s.width / 2));
   const y = (e: number, n: number) => groundAt(spec.ground, e, n) + (onRoad(e, n) ? 0 : KERB_M);
-  const blob = (e: number, n: number, l: number, w: number, turn: number, k: number, round = 0) => { const c = Math.cos(turn), q = Math.sin(turn), Y = y(e, n) + 0.02, v = ([[-1, -1], [1, -1], [1, 1], [-1, 1]] as const).map(([a, b]) => { const x = a * w, z = b * l, ex = e + c * x + q * z, no = n - (-q * x + c * z); return dark.corner(ex, Math.max(Y, groundAt(spec.ground, ex, no) + 0.02 + (Y - 0.02 - groundAt(spec.ground, e, n))), -no, 0, 1, 0, [a, b, round ? -k : k]); }); dark.tri(v[0]!, v[2]!, v[1]!); dark.tri(v[0]!, v[3]!, v[2]!); };
+  const blob = (e: number, n: number, l: number, w: number, turn: number, k: number, round = 0, until = 1e4) => { const c = Math.cos(turn), q = Math.sin(turn), Y = y(e, n) + 0.02, v = ([[-1, -1], [1, -1], [1, 1], [-1, 1]] as const).map(([a, b]) => { const x = a * w, z = b * l, ex = e + c * x + q * z, no = n - (-q * x + c * z); return dark.corner(ex, Math.max(Y, groundAt(spec.ground, ex, no) + 0.02 + (Y - 0.02 - groundAt(spec.ground, e, n))), -no, 0, 1, 0, [a, b, round ? -k : k, until]); }); dark.tri(v[0]!, v[2]!, v[1]!); dark.tri(v[0]!, v[3]!, v[2]!); };
   const add = (name: string, e: number, h: number, n: number, turn: number, scale: [number, number, number], r: number, color = '#ffffff', body: Item['body'] = [1, 0, 0, 0]) => {
     const at = new THREE.Vector3(e, h, -n), m = new THREE.Matrix4().compose(at, new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), turn), new THREE.Vector3(...scale));
     items.push({ sort: of(name), m, at, r, color: new THREE.Color(color), body });
   };
+  // What throws a shadow on the ground, as one or two plain bodies: middle and half size of each, in the thing's own axes; a round one has a negative first half.
+  const casts: { item: number; at: THREE.Vector3; turn: number; a: Body; b: Body; slope: [number, number] }[] = [];
+  const cast = (at: THREE.Vector3, turn: number, a: Body, b: Body = a) => { const e = at.x, n = -at.z; if (!drawsPlain() && Math.hypot(e, n) < (quality === 'high' ? 150 : 80)) casts.push({ item: items.length - 1, at, turn, a, b, slope: [(groundAt(spec.ground, e + 2, n) - groundAt(spec.ground, e - 2, n)) / 4, (groundAt(spec.ground, e, n - 2) - groundAt(spec.ground, e, n + 2)) / 4] }); };
   /** From a compass way to a turn about the upright axis, for a model whose front looks south (+z). */
   const facing = (deg: number) => Math.PI - (deg * Math.PI) / 180;
   spec.trees.forEach((t, i) => {
@@ -103,6 +114,8 @@ export function buildCrowd(spec: StreetSpec, light: StreetLight, quality: Qualit
     const at = new THREE.Vector3(e, h, -n), turn = new THREE.Quaternion().setFromEuler(new THREE.Euler(-rise, w, 0, 'YXZ')), k = 0.97 + 0.06 * chance(i, 8);
     items.push({ sort: of('car'), m: new THREE.Matrix4().compose(at, turn, new THREE.Vector3(1, 1, 1)), at, r: 2.6, color: new THREE.Color(c.color), body: [b[0] * k, b[1], b[2], 0] });
     blob(e, n, 2.55 * b[0], 1.28, w, 1);
+    // Drawn at the height of the pavement: a shadow that runs over the kerb goes on there.
+    cast(new THREE.Vector3(e, h + KERB_M, -n), w, [0, 0.55 + b[2] / 2, 0, 0.87, 0.38 + b[2] / 2, 2.1 * b[0]], [0, 1.1 + b[1] * 0.3 + b[2], -0.5 * b[0], 0.7, 0.34 + b[1] * 0.25, 1.22 * b[0]]);
   });
   const heads: number[] = [];
   spec.lamps.forEach((l) => {
@@ -113,11 +126,23 @@ export function buildCrowd(spec: StreetSpec, light: StreetLight, quality: Qualit
       // The wire goes to the houses on both sides.
       const ux = Math.sin((l.angle * Math.PI) / 180), uy = Math.cos((l.angle * Math.PI) / 180), Y = foot + l.height + 0.4;
       for (const s of [1, -1]) { const d = wireTo(spec, e, n, ux * s, uy * s); let px = e, py = Y, pn = n; for (let q = 1; q <= 4; q++) { const t = q / 4, x = e + ux * s * d * t, o = n + uy * s * d * t, h = Y + 1.1 * t * t; wires.push(px, py, -pn, x, h, -o); px = x; py = h; pn = o; } }
-    } else if (l.kind === 'park') add('park', e, y(e, n), n, 0, [1, l.height / 3.6, 1], l.height);
-    else { const w = (l.angle * Math.PI) / 180, pe = e - Math.sin(w) * 0.9, pn = n - Math.cos(w) * 0.9; add('post', e, y(pe, pn), n, facing(l.angle) - Math.PI / 2, [1, 1, 1], l.height, '#ffffff', [0, 0, 0, l.height]); blob(pe, pn, 0.3, 0.3, 0, 0.6); }
+    } else if (l.kind === 'park') { add('park', e, y(e, n), n, 0, [1, l.height / 3.6, 1], l.height); cast(new THREE.Vector3(e, y(e, n), -n), 0, [0, l.height / 2, 0, 0.05, l.height / 2, 0.05], [0, l.height * 0.93, 0, -0.2, l.height * 0.06, 0.2]); }
+    else { const w = (l.angle * Math.PI) / 180, pe = e - Math.sin(w) * 0.9, pn = n - Math.cos(w) * 0.9; add('post', e, y(pe, pn), n, facing(l.angle) - Math.PI / 2, [1, 1, 1], l.height, '#ffffff', [0, 0, 0, l.height]); blob(pe, pn, 0.3, 0.3, 0, 0.6); cast(new THREE.Vector3(e, y(pe, pn), -n), facing(l.angle) - Math.PI / 2, [-0.9, l.height / 2 + 0.3, 0, 0.055, l.height / 2 + 0.3, 0.055], [0, l.height + 0.1, 0, -0.26, 0.1, 0.26]); }
   });
-  const THING: Record<ThingKind, [string, number, number]> = { bin: ['bin', 0.4, 0.4], bench: ['bench', 0.5, 1.15], bike: ['bike', 0.85, 0.3], stand: ['stand', 0.12, 0.5], sign: ['sign', 0.14, 0.14], box: ['box', 0.32, 0.6], bollard: ['bollard', 0.12, 0.12], signal: ['signal', 0.18, 0.18], hedge: ['hedge', 0.5, 1.2], table: ['table', 0.95, 1.0], shelter: ['shelter', 1.75, 1.75], dome: ['dome', 0.75, 0.75] };
-  spec.things.forEach((t, i) => { const [e, n] = t.at, [name, l, w] = THING[t.kind], turn = facing(t.angle); add(name, e, y(e, n), n, turn, [1, 1, 1], t.kind === 'shelter' ? 3 : 1.6, t.kind === 'bike' ? ['#1c2b27', '#5a1d1a', '#22303f', '#8e9396', '#2a2a2c'][Math.floor(chance(i, 4) * 5)] : '#ffffff'); blob(e, n, l, w, turn, 0.75); });
+  const THING: Record<ThingKind, [string, number, number]> = { bin: ['bin', 0.4, 0.4], bench: ['bench', 0.5, 1.15], bike: ['bike', 0.85, 0.3], stand: ['stand', 0.12, 0.5], sign: ['sign', 0.14, 0.14], box: ['box', 0.32, 0.6], bollard: ['bollard', 0.12, 0.12], signal: ['signal', 0.18, 0.18], hedge: ['hedge', 0.5, 1.2], table: ['table', 0.95, 1.0], shelter: ['shelter', 1.75, 1.75], dome: ['dome', 0.75, 0.75], cafe: ['cafe', 1.1, 1.1], walker: ['man', 0.4, 0.3], person: ['long', 0.3, 0.3], caller: ['long', 0.3, 0.3] };
+  // A machine without a graphics card keeps to what stood there before: no people, no cafés, nothing more to fetch.
+  const life = (k: ThingKind) => k === 'cafe' || PEOPLE.has(k), all = drawsPlain() ? spec.things.filter((t) => !life(t.kind)) : [...spec.things, ...passersBy(spec)];
+  const folk: { item: number; at: THREE.Vector3; turn: number; wide: number; tall: number; who: number; slope: [number, number] }[] = [], who = [...WALKING[quality], ...STANDING[quality]];
+  all.forEach((t, i) => {
+    const [e, n] = t.at, [first, l, w] = THING[t.kind], turn = facing(t.angle), own = COLOURS[t.kind], person = PEOPLE.has(t.kind);
+    // Nobody is quite like the next: which of them, how tall and how broad.
+    const some = (t.kind === 'walker' ? WALKING : STANDING)[quality], name = person ? some[Math.floor(chance(i, 21) * some.length)]! : first, tall = person ? 0.92 + 0.14 * chance(i, 6) : 1, wide = person ? tall * (0.93 + 0.17 * chance(i, 22)) : 1;
+    add(name, e, y(e, n), n, turn, [wide, tall, wide], t.kind === 'shelter' || t.kind === 'cafe' ? 3 : 1.6, own ? own[Math.floor(chance(i, 4) * own.length)] : '#ffffff');
+    blob(e, n, l, w, turn, person ? 0.62 : 0.75, person ? 1 : 0, list[of(name)]!.looks.at(-1)!.upTo);
+    const body = BODIES[t.kind];
+    if (body) cast(new THREE.Vector3(e, y(e, n), -n), turn, ...body);
+    if (person) folk.push({ item: items.length - 1, at: new THREE.Vector3(e, y(e, n), -n), turn, wide, tall, who: who.indexOf(name), slope: [(groundAt(spec.ground, e + 1, n) - groundAt(spec.ground, e - 1, n)) / 2, (groundAt(spec.ground, e, n - 1) - groundAt(spec.ground, e, n + 1)) / 2] });
+  });
 
   // ---------- materials
   const lod = new THREE.LOD() as Crowd, drop: { dispose: () => void }[] = [];
@@ -136,17 +161,27 @@ export function buildCrowd(spec: StreetSpec, light: StreetLight, quality: Qualit
     else if (kind == 4.0) { stMirror = 0.9; }
     else if (kind == 5.0) { stGlow = vec3(1.0, 0.63, 0.32) * stNight * 3.4 * stGlowK; }
     else if (kind == 7.0) { c *= 0.7 + 0.6 * stNoise(vStP.xz * 6.0 + vStP.y * 5.0); c = mix(c, c * vec3(1.3, 0.95, 0.75), stSnow * 0.5); }
+    else if (kind == 9.0) { c *= vPaint; } // cloth
+    else if (kind == 10.0) { float w = fract(dot(vPaint, vec3(37.3, 71.9, 19.7))); c *= w < 0.2 ? vec3(0.03, 0.042, 0.075) : w < 0.38 ? vec3(0.022) : w < 0.52 ? vec3(0.23, 0.18, 0.12) : w < 0.66 ? vec3(0.1, 0.11, 0.12) : w < 0.8 ? vec3(0.065, 0.09, 0.135) : w < 0.9 ? vec3(0.1, 0.095, 0.06) : vec3(0.085, 0.045, 0.035); }
+    else if (kind == 11.0) { float w = fract(dot(vPaint, vec3(13.1, 47.7, 91.3))); c *= w < 0.3 ? vec3(0.02, 0.013, 0.009) : w < 0.55 ? vec3(0.09, 0.05, 0.025) : w < 0.72 ? vec3(0.32, 0.24, 0.14) : w < 0.82 ? vec3(0.17, 0.06, 0.025) : vec3(0.3, 0.29, 0.28); }
+    else if (kind == 12.0) { float w = fract(dot(vPaint, vec3(61.7, 23.9, 53.3))); c *= w < 0.5 ? vec3(0.58, 0.34, 0.24) : w < 0.75 ? vec3(0.44, 0.25, 0.16) : w < 0.9 ? vec3(0.24, 0.12, 0.07) : vec3(0.1, 0.05, 0.03); }
+    else if (kind == 13.0) { float w = fract(dot(vPaint, vec3(83.1, 11.9, 41.3))); c *= w < 0.3 ? vec3(0.12, 0.055, 0.025) : w < 0.5 ? vec3(0.025) : w < 0.65 ? vec3(0.22, 0.05, 0.04) : w < 0.8 ? vec3(0.05, 0.09, 0.12) : vec3(0.3, 0.24, 0.15); } // a bag, a scarf
     c = mix(c, vec3(0.8, 0.83, 0.88), stSnow * smoothstep(0.55, 0.85, vStN.y) * (kind == 5.0 ? 0.0 : 0.93));
     stMirror *= 1.0 - 0.85 * stSnow * smoothstep(0.55, 0.85, vStN.y);
     diffuseColor.rgb = c; }`,
-    rough: 'roughnessFactor = clamp(vLook.x / 255.0, 0.45, 1.0); metalnessFactor = vLook.y / 255.0 * 0.5;', glow: 'totalEmissiveRadiance += stGlow;', mirror: 'stMirror',
+    rough: 'roughnessFactor = clamp(vLook.x / 255.0, 0.45, 1.0); metalnessFactor = vLook.y / 255.0 * 0.5;', glow: 'totalEmissiveRadiance += stGlow;', mirror: 'stMirror', road: 0.28,
+    // The sun on a door is a sheen, not a pale patch with a hard edge.
+    last: 'if (stMirror > 0.5) reflectedLight.directSpecular *= 0.35;',
   });
   // Every instanced draw brings its own colour; three only declares it for `vColor`, which is not wanted here.
   const seen = things.onBeforeCompile;
   things.onBeforeCompile = (s, r) => { seen(s, r); s.vertexShader = s.vertexShader.replace('attribute vec4 body;', 'attribute vec4 body;\n#ifndef USE_INSTANCING_COLOR\n#define instanceColor vec3(1.0)\n#endif\n'); };
-  const bark = { value: plain('#867a6f') }, leaf = { value: noLeaves() as THREE.Texture }, bushTint = { value: new THREE.Color(1, 1, 1) }, leafTint = { value: new THREE.Color(1, 1, 1) }, cherryTint = { value: new THREE.Color(1, 1, 1) }, sheet = { value: plain('#000000') as THREE.Texture };
-  const wood = (name: string) => outside(new THREE.MeshStandardMaterial({ side: THREE.DoubleSide }), light, {
-    key: 'wood', rise: 'transformed.y', off: 0.3, uniforms: { stBark: bark, stLeaf: leaf, stLeafTint: name === 'cherry' ? cherryTint : name === 'bush' || name === 'hedge' ? bushTint : leafTint, stCrown: { value: new THREE.Vector3(...(name === 'lime' || name === 'cherry' ? CROWN[name] : [0, 0, 0])) } },
+  const bark = { value: plain('#867a6f') }, leaf = { value: noLeaves() as THREE.Texture }, spray = { value: noLeaves() as THREE.Texture }, soft = { value: 0 }, bushTint = { value: new THREE.Color(1, 1, 1) }, leafTint = { value: new THREE.Color(1, 1, 1) }, cherryTint = { value: new THREE.Color(1, 1, 1) }, sheet = { value: plain('#000000') as THREE.Texture }, outlines = { value: plain('#000000') as THREE.Texture };
+  // Where the picture has more than one point a pixel, a leaf's edge covers a part of them and is soft. The picture under it keeps its own alpha.
+  const cut = () => new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, alphaToCoverage: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.ZeroFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneFactor });
+  const isTree = (name: string) => name === 'lime' || name === 'cherry';
+  const wood = (name: string) => outside(cut(), light, {
+    key: 'wood', rise: '(instanceMatrix * vec4(transformed, 1.0)).y - instanceMatrix[3].y', off: 0.3, uniforms: { stBark: bark, stLeaf: isTree(name) ? spray : leaf, stSoft: soft, stLeafTint: name === 'cherry' ? cherryTint : name === 'bush' || name === 'hedge' ? bushTint : leafTint, stCrown: { value: new THREE.Vector3(...(name === 'lime' || name === 'cherry' ? CROWN[name] : [0, 0, 0])) } },
     vertexHead: 'uniform vec3 stSunTo; uniform vec3 stCrown; varying float vSelf; attribute vec4 tone; attribute vec4 look; attribute vec4 body; attribute vec2 uv1x; varying vec3 vTone; varying float vKind; varying vec2 vLeafUv; varying float vTree;', vertex: /* glsl */ `vTone = tone.rgb; vKind = look.z; vLeafUv = uv1x; vTree = body.w; vSelf = 1.0;
   #ifdef USE_INSTANCING
   // How much of its own crown the sun has to come through before it gets here: the far side and the inside are darker, with no edge anywhere.
@@ -156,11 +191,16 @@ export function buildCrowd(spec: StreetSpec, light: StreetLight, quality: Qualit
     vSelf = 0.1 + 0.9 * exp(-((-b + sqrt(b * b - a * c)) / a) / (stCrown.y * 0.62));
   }
   #endif`,
-    fragmentHead: 'varying vec3 vTone; varying float vKind; varying vec2 vLeafUv; varying float vTree; varying float vSelf; uniform sampler2D stBark; uniform sampler2D stLeaf; uniform vec3 stLeafTint; float stThin;',
+    fragmentHead: 'varying vec3 vTone; varying float vKind; varying vec2 vLeafUv; varying float vTree; varying float vSelf; uniform sampler2D stBark; uniform sampler2D stLeaf; uniform vec3 stLeafTint; uniform float stSoft; float stThin;',
     color: /* glsl */ `
   { vec3 c = vTone; stThin = 0.0; vec2 dx = dFdx(vLeafUv), dy = dFdy(vLeafUv);
-    if (vKind > 6.5) { vec4 l = textureGrad(stLeaf, vLeafUv, dx, dy); if (l.a < 0.42) discard; c = vTone * l.rgb * stLeafTint * (0.85 + 0.3 * vTree); stThin = 1.0; }
+    if (vKind > 6.5) { vec4 l = textureGrad(stLeaf, vLeafUv, dx, dy); 
+      // A spray seen from its side would be a hard line: it goes instead.
+      float a = l.a * smoothstep(0.04, 0.3, abs(dot(normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))), normalize(vViewPosition))));
+      a = stSoft > 0.5 ? clamp((a - ${CUT}) / max(fwidth(a), 0.02) + 0.5, 0.0, 1.0) : step(${CUT}, a); if (a < 0.02) discard;
+      diffuseColor.a = a; c = vTone * l.rgb * stLeafTint * (0.92 + 0.16 * vTree); stThin = 1.0; }
     else if (vKind > 5.5) { vec3 b = textureGrad(stBark, vLeafUv, dx, dy).rgb * vTone; c = mix(vec3(dot(b, vec3(0.3, 0.6, 0.1))) * vec3(1.06, 1.0, 0.93), b, 0.22) * 1.9; }
+    else c *= stLeafTint * (0.65 + 0.7 * stNoise(vStP.xz * 5.0 + vStP.y * 3.7)); // what lies behind the leaves of a bush or a hedge
     c *= 1.0 - 0.3 * stWet;
     c = mix(c, vec3(0.8, 0.83, 0.88), stSnow * smoothstep(0.35, 0.8, vStN.y * (gl_FrontFacing ? 1.0 : -1.0)) * 0.75);
     diffuseColor.rgb = c; }`,
@@ -173,47 +213,43 @@ export function buildCrowd(spec: StreetSpec, light: StreetLight, quality: Qualit
     float wide = 1.5 * stMap.z, jit = (stNoise(vStP.xz * 2.7 + vStP.y * 2.1) - 0.5) * 1.6, w = max(stMap.w, 1.3), y = stAt.y + jit; vec2 o = vec2(jit * stMap.z, -jit * stMap.z);
     stLit = 0.2 * (smoothstep(-w, w, y - stDark) + smoothstep(-w, w, y - texture2D(stSunMap, stUv + o + vec2(wide, 0.0)).r) + smoothstep(-w, w, y - texture2D(stSunMap, stUv + o - vec2(wide, 0.0)).r) + smoothstep(-w, w, y - texture2D(stSunMap, stUv + o + vec2(0.0, wide)).r) + smoothstep(-w, w, y - texture2D(stSunMap, stUv + o - vec2(0.0, wide)).r));
     stLit *= vSelf;
-    stLamps = stLamps * 0.3 + stLamp * 0.03 * stFlat; // a lamp's light falls on the few leaves next to it, not on a whole crown
+    // A lamp's light falls on the leaves round it: most on those that turn to it, some comes through, and none is left high over it.
+    float under = 1.0 - smoothstep(4.6, 8.0, vStRise), side = length(stTo);
+    stLamps = stLamps * 0.55 + vec3(0.95, 0.9, 1.05) * stLamp * under * ((0.2 + 0.5 * max(0.0, 0.45 - vStN.y)) * stFlat + 0.2 * side * (0.55 + 0.45 * dot(vStN.xz, vec2(stTo.x, -stTo.y) / max(side, 1e-3))));
+    // At night the town's own light finds every crown: from the sky over the roofs on its top, from windows on its sides.
+    stLamps += stNight * stGlowK * (vec3(0.62, 0.66, 0.6) * (0.3 + 0.7 * max(0.0, vStN.y)) * (0.4 + 0.6 * vSelf) + vec3(0.8, 0.58, 0.3) * stSide * (0.3 + 0.7 * (1.0 - stS.r)) * (1.0 - 0.6 * smoothstep(6.0, 16.0, vStRise)));
     #if NUM_DIR_LIGHTS > 0
     { float one = 1.0;
       #ifdef LT_LIT
       one = ltMode.y > 0.5 ? 0.0 : 1.0; // the still view's pieces of the sky come through no leaf
       #endif
       vec3 to = directionalLights[0].direction; float away = max(0.0, -dot(normal, to)), through = pow(max(0.0, dot(normalize(vViewPosition), -to)), 3.0);
-      stLamps += one * directionalLights[0].color * stLit * (0.1 + 0.34 * away + 0.5 * through) * vec3(1.25, 1.2, 0.5); }
+      stLamps += one * directionalLights[0].color * stLit * (1.0 - 0.85 * stBare) * (0.06 + 0.26 * away + 0.36 * through) * vec3(1.1, 1.12, 0.72); }
     #endif
   }`, rough: 'roughnessFactor = 0.9;',
-  });
-  const card = (name: 'lime' | 'cherry') => outside(new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, transparent: true, depthWrite: false }), light, {
-    key: 'card', rise: 'card.y * 14.0', off: 0.0, uniforms: { stSheet: sheet, stLeafTint: name === 'cherry' ? cherryTint : leafTint },
-    vertexHead: 'attribute vec2 card; attribute vec4 body; varying vec2 vSheet; varying vec2 vCard; varying vec3 vEye; varying float vTree;',
-    vertex: 'vSheet = uv; vCard = card; vTree = body.w; vEye = transpose(mat3(modelMatrix)) * ((modelMatrix * vec4(vStP, 1.0)).xyz - cameraPosition);',
-    fragmentHead: 'varying vec2 vSheet; varying vec2 vCard; varying vec3 vEye; varying float vTree; uniform sampler2D stSheet; uniform vec3 stLeafTint;',
-    color: /* glsl */ `
-  { float a = texture2D(stSheet, vec2(vSheet.x, vSheet.y * 0.5 + 0.5)).r; a = 1.0 - pow(1.0 - a, 1.6 + 2.2 * stBare); vec3 t = texture2D(stSheet, vec2(vSheet.x, vSheet.y * 0.5)).rgb;
-    float square = abs(dot(normalize(vEye), normalize(vStN))); a *= vCard.x > 1.5 ? smoothstep(0.35, 0.8, square) : smoothstep(0.1, 0.45, square);
-    if (a < 0.02) discard;
-    vec3 c = t * mix(vec3(1.0), stLeafTint * (0.85 + 0.3 * vTree), smoothstep(0.02, 0.2, (t.g - t.r) / (t.g + 0.001))); c = mix(c, vec3(dot(c, vec3(0.3, 0.6, 0.1))) * vec3(0.6, 0.55, 0.5), 0.8 * stBare); c *= 1.0 - 0.3 * stWet; c = mix(c, vec3(0.72, 0.75, 0.8), stSnow * 0.28);
-    diffuseColor = vec4(c, a); }`,
-    // Light on a crown comes from all round: no side of the flat picture may turn dark.
-    normal: 'normal = normalize((viewMatrix * vec4(0.0, 0.75, 0.0, 0.0)).xyz + 0.66 * normalize(vViewPosition));', rough: 'roughnessFactor = 1.0;',
+    // A crown under a blue sky stays one green: the sky's blue is dulled on it, and it has next to no shine.
+    last: /* glsl */ `if (stThin > 0.5) {
+    vec3 own = diffuseColor.rgb / max(diffuseColor.g, 1e-4) * vec3(1.02, 1.0, 1.12);
+    vec3 a = reflectedLight.directDiffuse, b = reflectedLight.indirectDiffuse;
+    reflectedLight.directDiffuse = vec3(max(a.r, a.g * own.r), a.g, min(a.b, a.g * own.b)); reflectedLight.indirectDiffuse = vec3(max(b.r, b.g * own.r), b.g, min(b.b, b.g * own.b));
+    reflectedLight.directSpecular *= 0.35; reflectedLight.indirectSpecular *= 0.35; }`,
   });
 
   // ---------- one draw for every kind and level
-  const flats: Partial<Record<string, THREE.Material>> = {};
   type Set1 = { mesh: THREE.InstancedMesh; look: Look; tris: number };
-  const kindOf = Uint8Array.from(items, (i) => i.sort), dist = new Float32Array(items.length), pick = new Uint8Array(items.length), sets: Set1[][] = [], byKind = list.map((_, k) => items.reduce((s, i) => s + (i.sort === k ? 1 : 0), 0));
+  const kindOf = Uint8Array.from(items, (i) => i.sort), dist = new Float32Array(items.length), inView = new Float32Array(items.length), pick = new Uint8Array(items.length), sets: Set1[][] = [], byKind = list.map((_, k) => items.reduce((s, i) => s + (i.sort === k ? 1 : 0), 0));
   const levels: { levels: { tris: number; upTo: number; most?: number }[] }[] = [];
   const dress = (g: THREE.BufferGeometry, n: number, isWood: boolean) => { g.setAttribute('body', new THREE.InstancedBufferAttribute(new Float32Array(Math.max(1, n) * 4), 4)); if (isWood) { g.setAttribute('uv1x', g.getAttribute('uv') ?? new THREE.BufferAttribute(new Float32Array(g.getAttribute('position').count * 2), 2)); } return g; };
   list.forEach((s, k) => {
     const n = byKind[k]!, row: Set1[] = [];
     levels.push({ levels: s.looks.map((l) => ({ tris: 0, upTo: l.upTo, ...(l.most ? { most: l.most } : {}) })) });
     s.looks.forEach((look, j) => {
-      const g = dress(look.stand(), n, !!s.wood && !look.card), m = look.card ? card(s.name as 'lime') : s.wood ? wood(s.name) : things, mesh = new THREE.InstancedMesh(g, m, Math.max(1, n));
+      const g = dress(look.stand(), n, !!s.wood), m = s.wood ? wood(s.name) : things, mesh = new THREE.InstancedMesh(g, m, Math.max(1, n));
       if (m !== things) drop.push(m);
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); mesh.count = 0; mesh.frustumCulled = false; mesh.name = `street-${s.name}-${j}`; mesh.visible = n > 0;
-      if (s.name === 'car' || s.name === 'bike') mesh.setColorAt(0, new THREE.Color(1, 1, 1));
-      if (look.card) { mesh.renderOrder = 3; flats[s.name] = m; }
+      if (TINTED.has(s.name)) mesh.setColorAt(0, new THREE.Color(1, 1, 1));
+      // Only a picture with several points a pixel can hold a soft edge; the still view smooths them its own way.
+      if (s.wood) mesh.onBeforeRender = (r) => { const to = r.getRenderTarget(); soft.value = (to ? to.samples > 1 : r.getContext().getContextAttributes()?.antialias) ? 1 : 0; };
       const tris = (g.index?.count ?? 0) / 3;
       levels[k]!.levels[j]!.tris = tris; row.push({ mesh, look, tris });
       if (n) lod.add(mesh);
@@ -225,7 +261,7 @@ export function buildCrowd(spec: StreetSpec, light: StreetLight, quality: Qualit
   // ---------- soft dark under everything that stands, the trees' shadows, the lamps' wires
   let still = 0;
   if (dark.triangles) {
-    const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6, vertexShader: 'attribute vec3 blob; varying vec3 vB; void main() { vB = blob; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: 'varying vec3 vB; void main() { vec2 q = abs(vB.xy); float a = vB.z < 0.0 ? 1.0 - smoothstep(0.1, 1.0, length(q)) : (1.0 - smoothstep(0.45, 1.0, q.x)) * (1.0 - smoothstep(0.62, 1.0, q.y)); gl_FragColor = vec4(0.0, 0.0, 0.0, 0.76 * abs(vB.z) * a * a); }' });
+    const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6, vertexShader: 'attribute vec4 blob; varying vec3 vB; void main() { vec4 p = modelViewMatrix * vec4(position, 1.0); vB = vec3(blob.xy, blob.z * (1.0 - smoothstep(0.9, 1.0, length(p.xyz) / blob.w))); gl_Position = projectionMatrix * p; }', fragmentShader: 'varying vec3 vB; void main() { vec2 q = abs(vB.xy); float a = vB.z < 0.0 ? 1.0 - smoothstep(0.1, 1.0, length(q)) : (1.0 - smoothstep(0.45, 1.0, q.x)) * (1.0 - smoothstep(0.62, 1.0, q.y)); gl_FragColor = vec4(0.0, 0.0, 0.0, 0.76 * abs(vB.z) * a * a); }' });
     const g = dark.geometry(), mesh = new THREE.Mesh(g, m); mesh.name = 'street-under'; mesh.renderOrder = 2; lod.add(mesh); drop.push(g, m); still += dark.triangles;
   }
   if (shadows.length) {
@@ -240,6 +276,64 @@ export function buildCrowd(spec: StreetSpec, light: StreetLight, quality: Qualit
     });
     const mesh = new THREE.Mesh(g, m); mesh.name = 'street-tree-shade'; mesh.frustumCulled = false; mesh.renderOrder = 2; lod.add(mesh); drop.push(g, m); still += n * 2;
     mesh.onBeforeRender = () => {};
+  }
+  // A shadow goes with its thing: what is too far off, or too much for this machine to draw, throws none.
+  const follow: { on: THREE.InstancedBufferAttribute; item: number[] }[] = [];
+  const goesWith = (g: THREE.BufferGeometry, of4: readonly { item: number }[]) => { const on = new THREE.InstancedBufferAttribute(new Float32Array(of4.length).fill(1), 1); g.setAttribute('on', on); follow.push({ on, item: of4.map((c) => c.item) }); };
+  // People's shadows: each one's outline as the sun sees it, laid on the ground away from the sun. One draw for all.
+  if (folk.length) {
+    const g = new THREE.InstancedBufferGeometry(), at = new Float32Array(folk.length * 4), size = new Float32Array(folk.length * 4), row = new Float32Array(folk.length);
+    folk.forEach((p, i) => { at.set([p.at.x, p.at.y + 0.03, p.at.z, p.turn], i * 4); size.set([p.wide, p.tall, ...p.slope], i * 4); row[i] = p.who; });
+    g.setAttribute('position', new THREE.Float32BufferAttribute([-0.5, 0, 0, 0.5, 0, 0, 0.5, 1, 0, -0.5, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
+    g.setAttribute('at', new THREE.InstancedBufferAttribute(at, 4)); g.setAttribute('size', new THREE.InstancedBufferAttribute(size, 4)); g.setAttribute('who', new THREE.InstancedBufferAttribute(row, 1)); g.instanceCount = folk.length; goesWith(g, folk);
+    const u = light.uniforms, m = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -5, side: THREE.DoubleSide, uniforms: { stSunTo: u.stSunTo, stSunPart: u.stSunPart, stSunMap: u.stSunMap, stMap: u.stMap, stSheet: outlines },
+      vertexShader: `attribute vec4 at; attribute vec4 size; attribute float who; attribute float on; uniform vec3 stSunTo; varying vec2 vUv2; varying vec3 vP; varying float vUp;
+      void main() {
+        vec2 to = -stSunTo.xz / max(stSunTo.y, 0.16), across = normalize(vec2(-stSunTo.z, stSunTo.x) + 1e-5);
+        // The way across as this person has it: which of the eight outlines the sun sees.
+        float c = cos(at.w), s = sin(at.w), way = mod(floor(atan(s * across.x + c * across.y, c * across.x - s * across.y) / 6.2831853 * ${WAYS}.0 + 0.5), ${WAYS}.0);
+        vec2 d = across * position.x * size.x * ${CELL_M[0].toFixed(2)} + to * position.y * size.y * ${CELL_M[1].toFixed(2)};
+        vP = vec3(at.x + d.x, at.y + d.x * size.z + d.y * size.w, at.z + d.y); vUp = position.y; vUv2 = vec2((way + position.x + 0.5) / ${WAYS}.0, (who + position.y) / ${who.length}.0);
+        gl_Position = stSunPart > 0.02 && on > 0.5 ? projectionMatrix * modelViewMatrix * vec4(vP, 1.0) : vec4(2.0, 2.0, 2.0, 1.0);
+      }`.replace('uniform vec3 stSunTo;', 'uniform vec3 stSunTo; uniform float stSunPart;'),
+      fragmentShader: 'uniform sampler2D stSheet; uniform sampler2D stSunMap; uniform vec4 stMap; uniform float stSunPart; varying vec2 vUv2; varying vec3 vP; varying float vUp; void main() { float dark = texture2D(stSunMap, (vec2(vP.x, -vP.z) - stMap.xy) * stMap.z).g, a = texture2D(stSheet, vUv2).r; gl_FragColor = vec4(0.0, 0.0, 0.0, a * mix(0.72, 0.6, vUp) * stSunPart * smoothstep(-stMap.w, stMap.w, vP.y + 0.1 - dark)); }',
+    });
+    const mesh = new THREE.Mesh(g, m); mesh.name = 'street-people-shade'; mesh.frustumCulled = false; mesh.renderOrder = 2; lod.add(mesh); drop.push(g, m); still += folk.length * 2;
+  }
+  // Cars, lamps and the rest: how far the sun's way to a point on the ground runs through the thing. One draw for all.
+  if (casts.length) {
+    const g = new THREE.InstancedBufferGeometry(), put = (name: string, of4: (c: (typeof casts)[number]) => number[]) => g.setAttribute(name, new THREE.InstancedBufferAttribute(Float32Array.from(casts.flatMap(of4)), 4));
+    const reach = (b: Body) => Math.hypot(Math.abs(b[0]) + Math.abs(b[3]), Math.abs(b[2]) + b[5]);
+    g.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); g.instanceCount = casts.length; goesWith(g, casts);
+    put('at', (c) => [c.at.x, c.at.y + 0.03, c.at.z, c.turn]); put('a1', (c) => c.a.slice(0, 4)); put('a2', (c) => [c.a[4], c.a[5], Math.max(reach(c.a), reach(c.b)) + 0.05, Math.max(c.a[1] + c.a[4], c.b[1] + c.b[4])]); put('b1', (c) => c.b.slice(0, 4)); put('b2', (c) => [c.b[4], c.b[5], ...c.slope]);
+    const u = light.uniforms, m = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -5, side: THREE.DoubleSide, uniforms: { stSunTo: u.stSunTo, stSunPart: u.stSunPart, stSunMap: u.stSunMap, stMap: u.stMap },
+      vertexShader: `attribute float on; attribute vec4 at; attribute vec4 a1; attribute vec4 a2; attribute vec4 b1; attribute vec4 b2; uniform vec3 stSunTo; uniform float stSunPart;
+      varying vec2 vAt; varying vec3 vP; varying vec4 vA1; varying vec4 vB1; varying vec4 vHalf; varying vec3 vTo;
+      vec2 own(vec2 w) { float c = cos(at.w), s = sin(at.w); return vec2(c * w.x - s * w.y, s * w.x + c * w.y); }
+      void main() {
+        vec3 sun = normalize(vec3(stSunTo.x, max(stSunTo.y, 0.16), stSunTo.z)); vec2 to = -sun.xz / max(length(sun.xz), 1e-4), across = vec2(-to.y, to.x);
+        vec2 d = across * position.x * a2.z + to * mix(-a2.z, a2.z + a2.w * length(sun.xz) / sun.y, position.y);
+        vP = vec3(at.x + d.x, at.y + d.x * b2.z + d.y * b2.w, at.z + d.y); vAt = own(d); vec2 t = own(sun.xz); vTo = vec3(t.x, sun.y, t.y); vA1 = a1; vB1 = b1; vHalf = vec4(a2.xy, b2.xy);
+        vec4 p = modelViewMatrix * vec4(vP, 1.0);
+        gl_Position = stSunPart > 0.02 && on > 0.5 && -p.z < 260.0 ? projectionMatrix * p : vec4(2.0, 2.0, 2.0, 1.0);
+      }`,
+      fragmentShader: `uniform sampler2D stSunMap; uniform vec4 stMap; uniform float stSunPart; varying vec2 vAt; varying vec3 vP; varying vec4 vA1; varying vec4 vB1; varying vec4 vHalf; varying vec3 vTo;
+      // Metres of the way to the sun that lie inside a box, or inside an upright drum.
+      float through(vec3 c, vec3 h) {
+        vec3 p = vec3(vAt.x, 0.0, vAt.y) - c, to = vTo + vec3(1e-4), k = abs(h) / abs(to), m = -p / to; vec3 n = m - k, f = m + k;
+        if (h.x < 0.0) { float q = dot(to.xz, to.xz), b = dot(p.xz, to.xz) / q, w = sqrt(max(0.0, b * b - (dot(p.xz, p.xz) - h.x * h.x) / q)); n.xz = vec2(-b - w); f.xz = vec2(-b + w); }
+        return min(f.x, min(f.y, f.z)) - max(n.x, max(n.y, n.z));
+      }
+      float dark(float d, float soft) { return clamp(d / max(soft, 1.2 * fwidth(d)), 0.0, 1.0); }
+      void main() {
+        float a = max(dark(through(vA1.xyz, vec3(vA1.w, vHalf.xy)), min(0.3, 1.2 * abs(vA1.w))), dark(through(vB1.xyz, vec3(vB1.w, vHalf.zw)), min(0.3, 1.2 * abs(vB1.w))));
+        float roof = texture2D(stSunMap, (vec2(vP.x, -vP.z) - stMap.xy) * stMap.z).r;
+        gl_FragColor = vec4(0.0, 0.0, 0.0, 0.66 * a * stSunPart * smoothstep(-stMap.w, stMap.w, vP.y + 0.1 - roof));
+      }`,
+    });
+    const mesh = new THREE.Mesh(g, m); mesh.name = 'street-cast'; mesh.frustumCulled = false; mesh.renderOrder = 2; lod.add(mesh); drop.push(g, m); still += casts.length * 2;
   }
   if (wires.length) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(wires, 3)); // A wire is thin and a line always one pixel: the further off, the fainter. From the air it stays, or the lamp would hang on nothing.
     const px = { value: 1 }, m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { stPx: px, stBounce: light.uniforms.stBounce }, vertexShader: 'uniform float stPx; varying float vA; void main() { vec4 p = modelViewMatrix * vec4(position, 1.0); float up = cameraPosition.y - (modelMatrix * vec4(position, 1.0)).y; vA = clamp(0.03 * stPx / max(0.1, -p.z), 0.3, 0.9) * (1.0 - smoothstep(90.0, 170.0, -p.z)); gl_Position = projectionMatrix * p; }', fragmentShader: 'uniform vec3 stBounce; varying float vA; void main() { if (vA < 0.01) discard; gl_FragColor = vec4(stBounce * 0.02, vA); }' }), l = new THREE.LineSegments(g, m), view = new THREE.Vector2();
@@ -272,21 +366,25 @@ export function buildCrowd(spec: StreetSpec, light: StreetLight, quality: Qualit
     inv.copy(lod.matrixWorld).invert();
     eye.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(inv);
     way.set(0, 0, -1).transformDirection(camera.matrixWorld);
-    const f = (camera as THREE.PerspectiveCamera).fov ?? 0;
+    // The lens, and where the picture lies on the screen: an open panel moves it aside, and other things come into view.
+    const p = camera.projectionMatrix.elements, f = p[0]! + 7 * p[5]! + 31 * Math.round((p[8] ?? 0) * 50) + 977 * Math.round((p[9] ?? 0) * 50);
     if (!stale && eye.distanceToSquared(last) < 0.16 && way.dot(lastWay) > 0.9994 && f === fov) return;
     const moved = stale || eye.distanceToSquared(last) >= 0.16;
     stale = false; fov = f; last.copy(eye); lastWay.copy(way);
-    if (moved) { for (let i = 0; i < items.length; i++) dist[i] = Math.max(0, items[i]!.at.distanceTo(eye) - items[i]!.r * 0.4); drawn = pickLevels(kindOf, dist, levels as Kind[], room - still, pick); }
+    if (moved) for (let i = 0; i < items.length; i++) dist[i] = Math.max(0, items[i]!.at.distanceTo(eye) - items[i]!.r * 0.4);
     view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(lod.matrixWorld);
     frustum.setFromProjectionMatrix(view);
+    // What the camera does not see takes no room from what it does.
+    for (let i = 0; i < items.length; i++) { const it = items[i]!; ball.center.copy(it.at); ball.center.y += it.r * 0.6; ball.radius = it.r * 1.25 + 1; inView[i] = frustum.intersectsSphere(ball) ? dist[i]! : Infinity; }
+    drawn = pickLevels(kindOf, inView, levels as Kind[], room - still, pick);
+    // One that stands just outside the picture still throws its shadow into it.
+    for (const { on, item } of follow) item.forEach((i, j) => { const o = pick[i] === HIDDEN && (inView[i]! < Infinity || dist[i]! > levels[kindOf[i]!]!.levels.at(-1)!.upTo) ? 0 : 1; if (on.getX(j) !== o) { on.setX(j, o); on.needsUpdate = true; } });
     for (const row of sets) for (const s of row) s.mesh.count = 0;
-    // Far to near, so that see-through trees lie over each other the right way round.
-    const order = [...items.keys()].sort((a, b) => dist[b]! - dist[a]!);
+    // Near to far, so that what is hidden is not worked out.
+    const order = [...items.keys()].sort((a, b) => dist[a]! - dist[b]!);
     for (const i of order) {
       const it = items[i]!, l = pick[i]!;
       if (l === HIDDEN) continue;
-      ball.center.copy(it.at); ball.center.y += it.r * 0.6; ball.radius = it.r * 1.25 + 1;
-      if (!frustum.intersectsSphere(ball)) continue;
       const s = sets[it.sort]![l]!, k = s.mesh.count++;
       s.mesh.setMatrixAt(k, it.m);
       const b = s.mesh.geometry.getAttribute('body') as THREE.InstancedBufferAttribute;
@@ -300,40 +398,79 @@ export function buildCrowd(spec: StreetSpec, light: StreetLight, quality: Qualit
   lod.changed = () => { stale = true; };
 
   // ---------- files
-  let leafAsked = false, gone = false, season: Season = seasonOf(new Date().getMonth() + 1, spec.latitude), asked = '', anis = 4;
-  const swap = (kind: number, j: number, g: THREE.BufferGeometry, flat = false) => { const s = sets[kind]![j]!; dress(g, byKind[kind]!, !!list[kind]!.wood && !flat); s.mesh.geometry.dispose(); s.mesh.geometry = g; s.tris = (g.index?.count ?? 0) / 3; levels[kind]!.levels[j]!.tris = s.tris; stale = true; };
-  const fetchMeshes = async (file: string, real: string, wanted = () => true) => { const p = await pack(real); if (gone || !wanted()) return; list.forEach((s, k) => { if (byKind[k]) s.looks.forEach((l, j) => { const m = l.file === file && l.mesh ? p.get(l.mesh) : undefined; if (m) swap(k, j, geometryOf(m)); }); }); };
+  let leafAsked = false, grown = false, gone = false, season: Season = seasonOf(new Date().getMonth() + 1, spec.latitude), asked = '', anis = 4;
+  const swap = (kind: number, j: number, g: THREE.BufferGeometry) => { const s = sets[kind]![j]!; dress(g, byKind[kind]!, !!list[kind]!.wood); s.mesh.geometry.dispose(); s.mesh.geometry = g; s.tris = (g.index?.count ?? 0) / 3; levels[kind]!.levels[j]!.tris = s.tris; stale = true; };
+  const fetchMeshes = async (file: string, real: string) => { const p = await pack(real); if (gone) return; list.forEach((s, k) => { if (byKind[k]) s.looks.forEach((l, j) => { const m = l.file === file && l.mesh ? p.get(l.mesh) : undefined; if (m) swap(k, j, geometryOf(m)); }); }); };
+  const outline = () => { if (!gone && folk.length) wear(outlines, outlineSheet(who.map((n) => { const k = of(n); return sets[k]![list[k]!.looks.findIndex((l) => l.mesh?.endsWith('-far'))]!.mesh.geometry; }))); };
   const wear = (u: { value: THREE.Texture }, t: THREE.Texture) => { if (gone) { t.dispose(); return; } const old = u.value; u.value = t; old.dispose(); };
   const grow = async () => {
     const bare = season === 'winter', name = bare ? 'trees-bare' : 'trees-leaf';
     const [lime, cherry, bush] = LEAVES[season];
     leafTint.value.setRGB(...lime); cherryTint.value.setRGB(...cherry); bushTint.value.setRGB(...bush);
-    if ((byKind[of('bush')] || byKind[of('hedge')]) && !leafAsked) { leafAsked = true; wear(leaf, leafSheet()); }
+    if ((byKind[of('bush')] || byKind[of('hedge')]) && !leafAsked) { leafAsked = true; wear(leaf, spraySheet()); }
     if (!byKind[0] && !byKind[1]) return;
     if (asked === name) return;
     asked = name;
-    for (const n of ['lime', 'cherry'] as const) {
-      const k = of(n); if (!byKind[k]) continue;
-      list[k]!.looks.forEach((l, j) => {
-        if (!bare) swap(k, j, leafyTree(n, (l.card && quality === 'low' ? 3 : j) as 0 | 1 | 2 | 3));
-        else if (l.card) swap(k, j, l.stand(), true);
-        // Far away a bare tree is three flat pictures; one in leaf is a real crown, drawn as the near ones are.
-        if (l.card) { const m = sets[k]![j]!.mesh; m.material = bare ? flats[n]! : sets[k]![0]!.mesh.material; m.renderOrder = bare ? 3 - 20 : 4; }
-      });
-    }
-    if (!bare && !leafAsked) { leafAsked = true; wear(leaf, leafSheet()); }
-    await Promise.allSettled([bare ? fetchMeshes('trees', `${name}-1`, () => asked === name) : null, tile(`${STREET_FILES}${name}-cards.webp`, true, anis).then((t) => { t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; if (asked === name) wear(sheet, t); else t.dispose(); })]);
+    // The same trees all year: only what their sprays carry changes.
+    if (!grown) { grown = true; for (const n of ['lime', 'cherry'] as const) { const k = of(n); if (byKind[k]) list[k]!.looks.forEach((_, j) => swap(k, j, grownTree(n, (j === 2 && quality === 'low' ? 3 : j) as 0 | 1 | 2 | 3))); } }
+    wear(spray, spraySheet(bare));
+    await tile(`${STREET_FILES}${name}-cards.webp`, true, anis).then((t) => { t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; if (asked === name) wear(sheet, t); else t.dispose(); }, () => {});
   };
   lod.setSeason = (s) => { if (s === season) return; season = s; if (asked) void grow().then(wake); };
   lod.load = async (an) => {
     anis = an;
     await Promise.allSettled([
-      byKind[of('car')] ? fetchMeshes('car', 'car-1') : null, spec.things.length || spec.lamps.length ? fetchMeshes('things', 'things-1') : null, grow(),
+      byKind[of('car')] ? fetchMeshes('car', 'car-1') : null, spec.things.length || spec.lamps.length ? fetchMeshes('things', 'things-1') : null, all.some((t) => PEOPLE.has(t.kind)) ? fetchMeshes('people', 'people-2').then(outline, outline) : null, grow(),
       byKind[0] || byKind[1] ? tile(`${STREET_FILES}bark-c.webp`, true, an).then((t) => wear(bark, t)) : null,
     ]);
   };
-  lod.dispose = () => { gone = true; for (const d of drop) d.dispose(); for (const row of sets) for (const s of row) { s.mesh.geometry.dispose(); s.mesh.dispose(); } for (const u of [bark, leaf, sheet]) u.value.dispose(); };
+  lod.dispose = () => { gone = true; for (const d of drop) d.dispose(); for (const row of sets) for (const s of row) { s.mesh.geometry.dispose(); s.mesh.dispose(); } for (const u of [bark, leaf, spray, sheet, outlines]) u.value.dispose(); };
   return lod;
+}
+
+/** A person's outline from so many ways round, and the metres one of them covers. */
+const WAYS = 8, CELL_M = [1.2, 1.92] as const;
+/** Every person's outline from eight ways round, white on black: a column a way, a row a person, feet at the bottom. */
+export function outlineSheet(people: readonly THREE.BufferGeometry[]): THREE.DataTexture {
+  const W = 48, H = 77, F = 3, w = W * F, h = H * F, wide = W * WAYS, out = new Uint8Array(wide * H * people.length), cell = new Uint8Array(w * h), k = w / CELL_M[0];
+  people.forEach((g, row) => {
+    const p = g.getAttribute('position'), index = g.index!, x = new Float32Array(p.count), y = new Float32Array(p.count);
+    for (let way = 0; way < WAYS; way++) {
+      const c = Math.cos((way / WAYS) * Math.PI * 2), s = Math.sin((way / WAYS) * Math.PI * 2);
+      cell.fill(0);
+      for (let i = 0; i < p.count; i++) { x[i] = w / 2 + (p.getX(i) * c + p.getZ(i) * s) * k; y[i] = p.getY(i) * k; }
+      for (let t = 0; t < index.count; t += 3) {
+        const a = index.getX(t), b = index.getX(t + 1), d = index.getX(t + 2), x0 = Math.max(F, Math.floor(Math.min(x[a]!, x[b]!, x[d]!))), x1 = Math.min(w - 1 - F, Math.ceil(Math.max(x[a]!, x[b]!, x[d]!))), y0 = Math.max(0, Math.floor(Math.min(y[a]!, y[b]!, y[d]!))), y1 = Math.min(h - 1 - F, Math.ceil(Math.max(y[a]!, y[b]!, y[d]!))), way2 = (x[b]! - x[a]!) * (y[d]! - y[a]!) - (y[b]! - y[a]!) * (x[d]! - x[a]!) < 0 ? -1 : 1;
+        const in1 = (i: number, j: number, X: number, Y: number) => way2 * ((x[j]! - x[i]!) * (Y - y[i]!) - (y[j]! - y[i]!) * (X - x[i]!)) >= 0;
+        for (let Y = y0; Y <= y1; Y++) for (let X = x0; X <= x1; X++) if (!cell[Y * w + X] && in1(a, b, X, Y) && in1(b, d, X, Y) && in1(d, a, X, Y)) cell[Y * w + X] = 1;
+      }
+      for (let Y = 0; Y < H; Y++) for (let X = 0; X < W; X++) { let n = 0; for (let j = 0; j < F; j++) for (let i = 0; i < F; i++) n += cell[(Y * F + j) * w + X * F + i]!; out[(row * H + Y) * wide + way * W + X] = (n * 255) / (F * F); }
+    }
+  });
+  const t = new THREE.DataTexture(out, wide, H * people.length, THREE.RedFormat);
+  t.minFilter = t.magFilter = THREE.LinearFilter; t.unpackAlignment = 1; t.needsUpdate = true;
+  return t;
+}
+
+/** A real street's data knows no people: a few walk on its pavements, clear of all that stands there. None where the data has its own. */
+export function passersBy(spec: StreetSpec): StreetThing[] {
+  if (spec.things.some((t) => PEOPLE.has(t.kind))) return [];
+  const out: StreetThing[] = [], taken: { at: P2; r: number }[] = [...spec.things.map((t) => ({ at: t.at, r: t.kind === 'hedge' || t.kind === 'table' || t.kind === 'shelter' ? 2 : 1 })), ...spec.lamps.map((l) => ({ at: l.at, r: 0.9 })), ...spec.trees.map((t) => ({ at: t.at, r: t.kind === 'bush' ? t.crown + 0.4 : 0.9 })), ...spec.cars.map((c) => ({ at: c.at, r: 2.4 }))];
+  spec.streets.filter(hasKerb).forEach((s, si) => s.line.slice(1).forEach((b, i) => {
+    const a = s.line[i]!, l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, ux = (b[0] - a[0]) / l, uy = (b[1] - a[1]) / l, way = (Math.atan2(ux, uy) * 180) / Math.PI;
+    for (let t = 3, k = 0; t < l - 2 && out.length < 40; t += 9, k++) for (const e of [1, -1]) {
+      const r = (q: number) => chance(si, i, k, e + 2, q), walk = s.pavement[e > 0 ? 0 : 1], off = e * (s.width / 2 + 0.7 + r(1) * (walk - 1.4)), p: P2 = [a[0] + ux * t - uy * off, a[1] + uy * t + ux * off];
+      if (r(2) > 0.4 || walk < 1.6 || Math.hypot(p[0], p[1]) > 110 || taken.some((o) => Math.hypot(o.at[0] - p[0], o.at[1] - p[1]) < o.r)) continue;
+      if (spec.streets.some((o) => o !== s && toLine(o.line, p[0], p[1]).d < o.width / 2 + 0.5) || [...spec.houses.map((h) => h.outline), ...ownHouses(spec).map((o) => o.rings[0]!)].some((ring) => within(ring, p))) continue;
+      out.push({ at: p, kind: r(3) < 0.75 ? 'walker' : r(3) < 0.88 ? 'person' : 'caller', angle: way + (r(4) < 0.5 ? 0 : 180) + (r(5) - 0.5) * 16 }); taken.push({ at: p, r: 1 });
+    }
+  }));
+  return out;
+}
+function within(ring: readonly P2[], p: P2): boolean {
+  let odd = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) { const a = ring[i]!, b = ring[j]!; if (a[1] > p[1] !== b[1] > p[1] && p[0] < ((b[0] - a[0]) * (p[1] - a[1])) / (b[1] - a[1]) + a[0]) odd = !odd; }
+  return odd;
 }
 
 /** Until the leaves' picture has come there are none, rather than green squares. */
