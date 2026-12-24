@@ -444,6 +444,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
     // Far away: a mark on each lamp you can see. One behind a wall has none: it would lie on the wall.
     const far = sight && grouped.current ? ids.filter((id) => !id.startsWith('room:') && seen[id]?.visible && !alone(id)) : [];
     const gone = far.length ? hiddenBy(plan, sight!, W, H, far.map((id) => seen[id]!.at ?? sight!.eye)) : [], marks = new Set(far.filter((_, i) => !gone[i]));
+    for (const id of marks) if (houseRef.current?.ui?.cutAway(id)) lifted.add(id);
     for (const id of ids) {
       if (id.startsWith('room:')) continue;
       const el = hotspotRefs.current.get(id)!, a = seen[id];
@@ -483,7 +484,9 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
     const placed = new Map<string, Stand>();
     if (sight && map) {
       const own = standNames(shown.map((n) => ({ ...n, id: n.id.slice(5) })), map, homeOutline(plan, sight), lamps, blocks, room.names, last);
-      for (const [id, p] of own) placed.set(`room:${id}`, p);
+      // In a flight a name with no room of its own yet would hang far off on a long line: it comes once the camera has landed.
+      const flies = !settled && !!houseRef.current?.ui?.flying?.();
+      for (const [id, p] of own) if (!flies || !p.tip) placed.set(`room:${id}`, p);
     } else if (shown.length) {
       // The camera is too low to look into the rooms: beside the middle of each floor (ui/look/places.ts).
       for (const [id, p] of placeNames(shown, lamps, blocks, room.names)) if (p.clear) placed.set(id, { x: p.x, y: p.y, tip: null });

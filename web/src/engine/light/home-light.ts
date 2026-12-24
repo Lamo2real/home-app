@@ -15,13 +15,14 @@ import { capTint } from '../materials/palette';
 import type { LayoutView } from '../layout-view';
 import type { StreetSky } from '../street';
 import type { ResolvedSky } from '../sun';
+import { SHADOW_CELL } from '../lod';
 import { HomeCaster } from './caster';
 import { FloorContact } from './contact';
 import { smoothstep } from './ease';
 import { clearGlass, glassThings, reflect, reflectYou, type Thing } from './glass';
 import { adaptTo, balance, EXPOSURE, lampLight, liveMood, lum, whiteOf, moodStep, MOODS, PRESET_SUN, type Mood, type Rgb } from './moods';
 import { drawPlain, noCard } from './no-card';
-import { Pace, PACE, softRatio, type PaceLevel } from './pace';
+import { Pace, PACE, smallScreen, softRatio, type PaceLevel } from './pace';
 import { LEAN, lightRooms, NO_ROOMS, roomShapes, sunInto, sunShare, windowKey, windowLight, type Rooms, type RoomsLight } from './rooms';
 import { installLight, installPlain } from './shaders';
 import { joinEngine, lt, MAX_ROOMS, MAX_WINDOWS, put, sky as state, skyChanged } from './shared';
@@ -172,7 +173,7 @@ export class HomeLight {
     this.sky = new SkyView(renderer, scene, !h.high, () => { this.lightSky(); h.requestRender(); });
     scene.add(this.sky.dome);
     this.surfaces = new Surfaces(scene, () => { this.lightSky(); h.requestRender(); });
-    this.caster = new HomeCaster(h.world, () => h.sun.intensity > 0);
+    this.caster = new HomeCaster(h.world, () => h.sun.intensity > 0, h.high && !smallScreen() ? SHADOW_CELL.big : SHADOW_CELL.small);
     this.contact = gl && !this.software ? new FloorContact(renderer) : null;
     this.still = gl && !this.software ? new StillView({
       renderer, scene, camera: h.camera, sun: h.sun, sky: this.sky,

@@ -52,6 +52,8 @@ import { WalkOpen } from './walk-open';
 import { partsOf, WalkOutline } from './walk-outline';
 import { FigureShadow } from './person-shadow';
 import { WalkHide } from './walk-hide';
+import { CELL, FarShapes } from './lod';
+import { onCeiling } from './furniture/lamps';
 import { CUT_SHARE, gapFor, HomeCut, type Cuts, type Gap } from './home-cut';
 import { PERSON_FILE, WalkRig, type WalkFigure } from './walk-rig';
 import { StreetHost, type StreetWeather } from './street/in-home';
@@ -391,7 +393,7 @@ export async function createHouse(
     room: (id) => model.layout.rooms.find((r) => r.id === id)?.polygon, goal: () => (poseTween?.out ? { pos: poseTween.p1, target: new THREE.Vector3(0, 0, -1).applyQuaternion(poseTween.q1).add(poseTween.p1), fov: poseTween.f1 }
       : cameraTween && { pos: cameraTween.p1, target: cameraTween.t1v }),
     taken: () => (tourRun ? 'tour' : walkState ? 'walk' : null), redraw: () => { anchorsDirty = true; requestRender(); },
-    steady: (c) => light.still?.steady(c), bar: (px) => setBar(px), lamp: (id) => showLamp(id), cutAway: (id) => homeCut.gone(id), low: () => (light.software ? squashed : homeCut.cuts), halt: () => { if (light.still?.running) light.still.stop(); },
+    steady: (c) => light.still?.steady(c), bar: (px) => setBar(px), lamp: (id) => showLamp(id), cutAway: (id) => homeCut.gone(id) || aloft(id), flying: () => !!cameraTween?.flight, low: () => (light.software ? squashed : homeCut.cuts), halt: () => { if (light.still?.running) light.still.stop(); },
   });
   const controls = new OrbitControls(camera, canvas);
   controls.enableDamping = true;
@@ -455,6 +457,8 @@ export async function createHouse(
   walkRig.walls = opts.walkWalls ?? 'solid';
   scene.add(walkRig.root);
   const walkHide = new WalkHide();
+  /** Simpler shapes while the home is far away and on the move: the picture that stays has all of them (light/still.ts). */
+  const farShapes = new FarShapes(world, quality === 'high' && !smallScreen() ? CELL.big : CELL.small);
   const figureShadow = new FigureShadow(renderer, scene, sun, walkRig.root);
   /** The line round the lamp you can switch. */
   const lampLine = new WalkOutline(renderer);
@@ -660,6 +664,7 @@ export async function createHouse(
     if (walkRig.tick(now, light.sunlit, camera.position)) more = true;
     if (openWalls(now)) more = true;
     if (walkState && !poseTween) walkHide.update(model.layout, model, camera.position, walkOpen.open.walls); else walkHide.show();
+    hangLamps();
 
     for (const [id, tw] of tweens) {
       const k = Math.max(0, Math.min(1, (now - tw.t0) / tw.dur)); // a frame's clock can be a hair behind the click
@@ -680,7 +685,7 @@ export async function createHouse(
     }
     figureShadow.update(walkRig.castsNew, walkRig.casts, camera);
     mirrors.before('screen', walkState && walkRig.pos);
-    renderer.render(scene, camera);
+    drawHome();
     if (lampLine.draw(camera, now, reducedMotion())) more = true;
     frames++;
     if (frames === 1 && !world.visible) setTimeout(warmHome, 0);
@@ -699,6 +704,38 @@ export async function createHouse(
       if (still.running && !raf) raf = requestAnimationFrame(frame);
     }
     if (!raf) planWarmWalk();
+  }
+
+  /** The picture, without what nobody can see in it. Each thing left out is back right after. */
+  function drawHome() {
+    const plain = light.software || light.aside || !!tourRun, twins = model.wallShadows;
+    // What throws the walls' shadows for them is in the home's one shadow now (light/caster.ts): here it would only be drawn for nothing.
+    const idle = !plain && !!twins?.visible && !twins.children[0]?.children.some((o) => o.castShadow);
+    if (idle) twins.visible = false;
+    if (!plain && walkState && !poseTween) walkHide.veil(model.walls, camera.position, walkOpen.open.walls);
+    if (!plain && !walkState && !poseTween && farShapes.far(camera, renderer.domElement.height, camera.position.distanceTo(model.bounds.getCenter(mid)))) farShapes.on();
+    try { renderer.render(scene, camera); } finally {
+      farShapes.off();
+      walkHide.unveil();
+      if (idle) twins.visible = true;
+    }
+  }
+
+  /**
+   * A lamp on the ceiling goes with the ceiling: seen from above there is none, and it would hang in mid-air. Its button says
+   * where it is, as that of one on a wall that is cut (home-cut.ts). The one whose panel is open stays; so do all while you arrange.
+   */
+  const aloft = (id: string) => {
+    const v = views.get(id);
+    return !!v && !tourRun && !editMode && id !== shownLamp && camera.position.y > model.bounds.max.y && onCeiling(v.fixture, model.bounds.max.y);
+  };
+  function hangLamps(all = false) {
+    for (const [id, v] of views) {
+      const gone = !all && aloft(id);
+      if (!gone && !v.group.userData.aloft) continue;
+      v.group.userData.aloft = gone;
+      for (const o of v.group.children) if ((o as THREE.Mesh).isMesh && o.userData.glow === undefined && !o.userData.outline) { o.visible = !gone; o.userData.aloft = gone; }
+    }
   }
 
   /** The camera swung round the target: distance in proportion (a long way out shrinks smoothly), angles the short way. */
@@ -811,6 +848,7 @@ export async function createHouse(
     const rebuilt = syncBuilding(next), dressed = walkOpen.on;
     walkOpen.undress(); // the plan's own meshes, before any of them is thrown away
     walkHide.reset();
+    farShapes.reset();
     mirrors.forget();
     homeCut.clear(); // and whole
     const r = model.sync(next);
@@ -3138,6 +3176,7 @@ export async function createHouse(
     // first. Left running, the old glide would take the camera once the tour is over.
     if (o.endAt === 'home') poseTween = null; else finishGlide();
     homeCut.clear();
+    hangLamps(true);
     if (dragging) cancelDrag();
     if (editMode) { editMode = false; canvasDrag = null; }
     endTween();
