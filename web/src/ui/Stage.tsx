@@ -423,7 +423,8 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
       const k = arranging || el.getAttribute('aria-pressed') === 'true' ? null : room.panel;
       const shows = a.visible && !(k && at.x > k.l + 8 && at.x < k.r - 8 && at.y > k.t + 8 && at.y < k.b - 8);
       if (shows) lamps.push({ x: at.x, y: at.y, r: el.dataset.on === 'true' ? LAMP_CLEAR : OFF_CLEAR });
-      el.style.transform = `translate3d(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px, 0)`;
+      // On quarters of a pixel, which the browser keeps exactly.
+      el.style.transform = `translate3d(${Math.round(at.x * 4) / 4}px, ${Math.round(at.y * 4) / 4}px, 0)`;
       el.dataset.offscreen = String(!shows);
       el.style.visibility = shows ? '' : 'hidden';
       // Beside its lamp, it says which one it is.

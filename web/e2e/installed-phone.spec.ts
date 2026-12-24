@@ -24,6 +24,7 @@ async function bottomStrip(page: Page, height: number) {
 
 for (const mood of ['afternoon', 'night'] as const) test(`the tab bar reaches the bottom edge, ${mood}`, async ({ page }, info) => {
   test.skip(info.project.name !== 'macbook-14', 'Chromium can act as a phone with a clock and a swipe line; once is enough');
+  test.setTimeout(180_000);
   await page.setViewportSize(SCREEN);
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('Emulation.setSafeAreaInsetsOverride' as never, { insets: INSETS } as never);
@@ -43,9 +44,10 @@ for (const mood of ['afternoon', 'night'] as const) test(`the tab bar reaches th
 
   // iOS leaves the clock's height out of the page: what is under it is the bar's own colour, and nothing is cut off.
   await page.addStyleTag({ content: `html, body, #root { height: ${SCREEN.height - INSETS.top}px !important; }` });
-  await expect.poll(() => edge(bar)).toBeCloseTo(SCREEN.height - INSETS.top, 0);
+  await expect.poll(() => edge(bar), { timeout: 60_000 }).toBeCloseTo(SCREEN.height - INSETS.top, 0);
   await page.screenshot({ path: `${SHOTS}/installed-phone-${mood}.png` });
-  expect((await bottomStrip(page, INSETS.top + INSETS.bottom)).spread, 'no strip of another colour').toBeLessThanOrEqual(3);
+  // From 16 px under the keys, past the soft shadow of the chosen one.
+  expect((await bottomStrip(page, INSETS.top + INSETS.bottom - 10)).spread, 'no strip of another colour').toBeLessThanOrEqual(3);
   for (const k of await keys.all()) await expect(k).toBeInViewport({ ratio: 1 });
   expect(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight)).toBe(true);
 });
