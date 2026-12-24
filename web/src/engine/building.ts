@@ -263,22 +263,22 @@ export class BuildingView {
 
   /**
    * Where the Your home mark ends: on one of the home's own windows that the camera at `from` sees, and it stays on that one as
-   * long as it is seen. A new one is best also seen from `ahead`, where the camera flies to next. `keep` (a flight is under way):
+   * long as it shows and no other is plainly better. The best also shows from `ahead`, where the camera flies to next. `keep` (a flight is under way):
    * no other window then. A house whose spec has none of the home's: the wall between the home and the camera.
    */
   markToward(from: THREE.Vector3, keep = false, ahead: () => readonly THREE.Vector3[] = () => []): THREE.Vector3 {
     const all = this.house.ownWindows;
     if (!all.length) return this.facadeToward(from);
-    if (this.marked && (keep || this.markedFrom.distanceToSquared(from) < 0.04)) return this.marked.at;
+    if (this.marked && (keep || (this.markedFrom.distanceToSquared(from) < 4 && this.shows(this.marked, from)))) return this.marked.at;
     this.markedFrom.copy(from);
-    if (this.marked && this.shows(this.marked, from)) return this.marked.at;
-    const next = ahead();
+    const poses = [from, ...ahead()];
     let best = -Infinity, pick: typeof this.marked = null;
     for (const w of all) {
       if (!this.shows(w, from)) continue;
       // How squarely it faces the camera, now and on the way: a window seen from the side is only a line.
-      const square = (p: THREE.Vector3) => (this.shows(w, p) ? (w.n[0] * (p.x - w.at.x) + w.n[1] * (p.z - w.at.z)) / p.distanceTo(w.at) : 0), seen = [from, ...next].map(square);
-      const score = 2 * Math.min(...seen.slice(0, 2)) + seen.reduce((a, b) => a + b) - 0.02 * Math.hypot(w.at.x - this.home[0], w.at.z - this.home[1]);
+      const seen = poses.map((p) => (this.shows(w, p) ? (w.n[0] * (p.x - w.at.x) + w.n[1] * (p.z - w.at.z)) / p.distanceTo(w.at) : 0));
+      // The one it is on now stays unless another is plainly better.
+      const score = 2 * Math.min(...seen.slice(0, 2)) + seen.reduce((q, r) => q + r) - 0.02 * Math.hypot(w.at.x - this.home[0], w.at.z - this.home[1]) + (w === this.marked ? 0.35 : 0);
       if (score > best) { best = score; pick = w; }
     }
     // None of them shows (another wing stands before them): the one that faces the camera most.

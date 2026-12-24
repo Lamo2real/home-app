@@ -374,7 +374,11 @@ Hw hwLook() {
   if (hsFront > 0.5) {
     vec2 at_ = (vHsP.xz - N.xz * 0.75 - ltMapBox.xy) * ltMapBox.zw;
     float room_ = floor(texelFetch(ltPlanMap, ivec2(clamp(at_, 0.001, 0.999) * ${CELLS}.0), 0).r * 255.0 + 0.5);
-    if (room_ < 250.0) lamp = max(ltRoomAmb[int(room_)].rgb, vec3(0.0)) * 1.5 / mix(vec3(1.0), max(ltOut.rgb, vec3(0.05)), step(0.5, ltOut.w)); // as bright as the room itself looks
+    if (room_ < 250.0) {
+      lamp = max(ltRoomAmb[int(room_)].rgb, vec3(0.0)) * 1.5 / mix(vec3(1.0), max(ltOut.rgb, vec3(0.05)), step(0.5, ltOut.w)); // as bright as the room itself looks
+      // At night a window is what the eye picks out: with the room's own lamps on it stands out like any lit window of the house; what only comes in by a doorway leaves it dark.
+      float much = dot(lamp, vec3(0.2126, 0.7152, 0.0722)); lamp = mix(lamp, lamp / max(much, 1e-4) * hsGain * 1.1 * smoothstep(0.04, 0.24, much / max(hsGain, 1e-3)), hsLit);
+    }
   }
   #endif
   vec3 ray = vec3(dot(V, T), V.y, vz);
