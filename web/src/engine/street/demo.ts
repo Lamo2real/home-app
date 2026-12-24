@@ -37,7 +37,7 @@ const EAST: Way[] = [
 ];
 const END = 262;
 
-const PLASTER = ['#e4ddd0', '#d8c9ac', '#d8c9ac', '#cfae9b', '#b2b3a3', '#b9b5ad', '#d3ba8a', '#c7a57c', '#b98d78', '#dcd2bf', '#c9bd9f', '#d6c3a6'] as const, BRICK = ['#8a6153', '#7b5a4f', '#9c7763', '#6e5850'] as const, STONE = ['#b5aea1', '#c3bcae'] as const;
+const PLASTER = ['#e4ddd0', '#d8c9ac', '#d8c9ac', '#cbb09c', '#b2b3a3', '#b9b5ad', '#d3ba8a', '#c7a57c', '#b98d78', '#dcd2bf', '#c9bd9f', '#d6c3a6'] as const, BRICK = ['#8a6153', '#7b5a4f', '#9c7763', '#6e5850'] as const, STONE = ['#b5aea1', '#c3bcae'] as const;
 const FRAMES = ['#ece6d8', '#ece6d8', '#e4e0d6', '#5a3a26', '#3f4d44', '#f0ede6'] as const;
 
 function house(outline: P2[], id: number, shops: boolean, floors: number): StreetHouse {
@@ -47,7 +47,7 @@ function house(outline: P2[], id: number, shops: boolean, floors: number): Stree
   const style: WindowStyle = modern ? pick(c(7), ['broad', 'one'] as const) : pick(c(7), ['cross', 'cross', 'two', 'two', 'cross'] as const);
   return {
     outline, holes: [], base: null, eaves,
-    roof: { kind, top: eaves + (kind === 'flat' ? 0.6 : kind === 'mansard' ? 3.6 : between(c(8), 3.4, 4.8)), look: cover, ridge: null, color: cover === 'clay' ? pick(c(9), ['#8d5840', '#7d4c38', '#97634a'] as const) : cover === 'seam' ? pick(c(9), ['#5d6468', '#474d52', '#6c777d', '#5f6669', '#86a091', '#744c43'] as const) : '#6c6f70' },
+    roof: { kind, top: eaves + (kind === 'flat' ? 0.6 : kind === 'mansard' ? 3.6 : between(c(8), 3.4, 4.8)), look: cover, ridge: null, color: cover === 'clay' ? pick(c(9), ['#825443', '#744a3b', '#8b5e4b'] as const) : cover === 'seam' ? pick(c(9), ['#5d6468', '#474d52', '#6c777d', '#5f6669', '#86a091', '#62423b'] as const) : '#6c6f70' },
     wall: { look, color: look === 'plaster' ? pick(c(10), PLASTER) : look === 'brick' ? pick(c(10), BRICK) : pick(c(10), STONE) },
     windows: { style, floors, ground, bay: modern ? between(c(11), 3.2, 4) : between(c(11), 2.5, 3.2), width: modern ? 2.3 : between(c(12), 1.05, 1.35), height: modern ? 1.45 : between(c(13), 1.65, 1.95), frame: modern ? '#2f3336' : pick(c(14), FRAMES) },
     shops,

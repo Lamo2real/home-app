@@ -188,7 +188,7 @@ const WALL_COLOR = /* glsl */ `
     } else if (!dressed && row > 0.5 && kind < 0.5) {
       // Newer houses: coloured panels beside the panes, and the edge of each floor.
       float slab = 1.0 - smoothstep(0.11, 0.13 + pw.y, min(y, tall - y)); wall = mix(wall, vec3(0.42, 0.41, 0.39), slab * step(0.4, face) * 0.8);
-      if (plan > 0.45) wall = mix(wall, tint * mix(vec3(0.5, 0.52, 0.55), vec3(0.75, 0.5, 0.36), step(0.72, plan)), stSpan(y, 0.95, 0.95 + winH, pw.y) * step(0.5, abs(fract(col * 0.5 + row * 0.5 * step(0.7, face)) * 2.0 - 0.5)) * 0.8);
+      if (plan > 0.45) wall = mix(wall, tint * mix(vec3(0.5, 0.52, 0.55), vec3(0.7, 0.62, 0.55), step(0.72, plan)) * (0.9 + 0.2 * n2), stSpan(y, 0.95, 0.95 + winH, pw.y) * step(0.5, abs(fract(col * 0.5 + row * 0.5 * step(0.7, face)) * 2.0 - 0.5)) * 0.8);
     }
     bool has = row < floors && y1 < tall - 0.12;
     if (has) {
@@ -250,12 +250,12 @@ const WALL_COLOR = /* glsl */ `
       // ---- frame, reveal
       vec3 fc = kind > 1.5 ? mix(vec3(0.14, 0.075, 0.04), vec3(0.05, 0.09, 0.075), step(0.5, stH2(vec2(seed * 77.0, 1.0)))) : kind > 0.5 ? vec3(0.06, 0.06, 0.065) : frameC;
       if (kind > 1.5) { float pan = stSpan(abs(g.x), 0.1, 0.58, 0.02) * max(stSpan(g.y, 0.25, 0.95, 0.02), stSpan(g.y, 1.1, 1.95, 0.02)); fc *= 1.0 - 0.28 * pan * close; }
-      vec3 inC = mix(tint * 0.92 * mix(vec3(1.0), vec3(0.8), jamb * 0.4), fc * frame, onGlass);
+      vec3 inC = mix(mix(tint, trim, dressed ? 0.6 : 0.2) * mix(g.y < y0 ? 0.85 : 0.42, 0.55, jamb), fc * frame, onGlass);
       wall = mix(wall, inC, open); stBump = mix(stBump, vec3(0.0, 0.0, 1.0), open);
       vec2 gs = g + sunT.xy / sz * deep; float sunIn = mix(0.75, stSpan(gs.x, -hw, hw, 0.012 + pw.x) * stSpan(gs.y, y0, y1, 0.012 + pw.y), close);
       // The sides of the hole take the sun from the way they face themselves: one bright, the others in the shade.
       float faces = max(0.0, mix((g.y < y0 ? 1.0 : -1.0) * sunT.y, (g.x < 0.0 ? 1.0 : -1.0) * sunT.x, jamb)) / sz;
-      stSunK = mix(stSunK, mix(min(faces, 1.3), sunIn, onGlass), open); stSkyK = mix(stSkyK, mix(mix(g.y < y0 ? 0.8 : 0.3, 0.4, jamb), 0.72, onGlass), open); stRough = mix(stRough, 0.55, open * onGlass);
+      stSunK = mix(stSunK, mix(min(faces, 1.3) * 1.5, sunIn, onGlass), open); stSkyK = mix(stSkyK, mix(0.85, 0.72, onGlass), open); stRough = mix(stRough, 0.55, open * onGlass);
     }
   }
   if (stWet > 0.5) wall *= mix(0.8, 0.95, smoothstep(0.0, 2.5, v + n2));
