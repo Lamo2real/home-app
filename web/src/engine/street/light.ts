@@ -137,7 +137,7 @@ export class StreetLight {
     u.stFar.value = s.air ?? 0.0012;
     // Light made by people: as bright in the picture whatever its exposure is.
     const own = 1.2 / Math.max(0.2, s.exposure ?? 1.2);
-    u.stLamp.value.setRGB(1, 0.69, 0.41).multiplyScalar(5 * night * own);
+    u.stLamp.value.setRGB(1, 0.69, 0.41).multiplyScalar(8 * night * own);
     u.stGlowK.value = own;
     // A sky sends out what falls on the ground over pi, and more than that low down. Under cloud it is as white as it is bright.
     const lum = 0.2126 * sky.r + 0.7152 * sky.g + 0.0722 * sky.b, k = s.hemiIntensity / PI, glow = night * 0.02 * own, clear = THREE.MathUtils.smoothstep(s.sunIntensity, 0.3, 1.6);
@@ -282,8 +282,8 @@ export function outside(m: THREE.MeshStandardMaterial, light: StreetLight, p: Pa
   float stFlat = 2.0 * stS.g * stS.g; stFlat *= 1.0 / (1.0 + 0.2 * stFlat); // brightest right under the head, and less with every metre: no rim anywhere
   vec2 stTo = stS.ba * 2.0 - 1.0; stTo = sign(stTo) * stTo * stTo * 2.0;
   float stWall = max(0.0, dot(vStN.xz, vec2(stTo.x, -stTo.y))) + 0.08 * length(stTo); float stSpot = 1.35 * stWall * stWall / (stWall + 0.4);
-  float stCone = mix(0.65, 1.0, smoothstep(0.0, 3.0, vStRise)) * (1.0 - smoothstep(3.0, 7.0, vStRise));
-  vec3 stLamps = stLamp * (max(vStN.y, 0.0) * stFlat * (1.0 - smoothstep(5.5, 8.5, vStRise)) + 0.42 * stSpot * stSide * stCone + 0.03 * stFlat * exp(-vStRise / 5.0));
+  float stCone = mix(0.65, 1.0, smoothstep(0.0, 3.0, vStRise)) * (1.0 - smoothstep(3.0, 9.5, vStRise));
+  vec3 stLamps = stLamp * (max(vStN.y, 0.0) * stFlat * (1.0 - smoothstep(5.5, 8.5, vStRise)) + 0.6 * stSpot * stSide * stCone + 0.03 * stFlat * exp(-vStRise / 5.0));
   // What the lit pavement and the windows below send back up a wall: warm, weak, gone by the third floor.
   stLamps += stNight * stGlowK * stSide * vec3(0.66, 0.4, 0.21) * (0.22 + 0.78 * min(1.0, 0.8 * stFlat + stWall)) * exp(-vStRise * vStRise / 34.0);
   // Over that a wall has only the night: cool, and paler on the side of the house that faces the moon, so a block keeps its corners.
@@ -292,7 +292,7 @@ export function outside(m: THREE.MeshStandardMaterial, light: StreetLight, p: Pa
   float stLow = stNight * (1.0 - smoothstep(4.0, 16.0, vStRise));
   stLamps += stLow * stGlowK * (0.35 + 0.65 * (1.0 - stS.r)) * (vec3(0.13, 0.095, 0.06) * (0.45 + 1.1 * stNoise(vStP.xz * 0.16 + 5.0)) + vec3(0.07, 0.1, 0.15));
   // Open ground between the lamps: what a town's lit sky and all its walls send down. Dark, but a crossing still reads.
-  stLamps += stLow * stGlowK * stS.r * max(vStN.y, 0.0) * vec3(0.17, 0.2, 0.25);
+  stLamps += stLow * stGlowK * stS.r * max(vStN.y, 0.0) * vec3(0.075, 0.09, 0.12);
   // Out of a lit room the walls across are seen with a wider eye: all of these windows' light, up to the roofs.
   #ifdef LT_LIT
   stLamps += ltHome.w * stNight * stGlowK * stSide * (vec3(0.3, 0.2, 0.11) * (0.35 + 1.3 * stNoise(vec2(vStP.x + vStP.z, vStP.y) * 0.17 + 9.0)) + vec3(0.07));

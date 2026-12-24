@@ -244,7 +244,7 @@ const WALL_COLOR = () => /* glsl */ `
       look_ = mix(look_, vec3(4.4, 3.1, 1.9), ltHome.w);
       #endif
       float trade = floor(stH2(vec2(seed * 23.0, floor(col / 3.0) + 2.0)) * 5.0);
-      vec3 lamp = warm * lit * stNight * mix(0.66, 1.9, away) * stGlowK * look_, day = (stHaze + stZenith) * 0.75 + stAcross;
+      vec3 lamp = warm * lit * stNight * mix(kind > 0.5 && kind < 1.5 ? 1.7 : 1.15, 2.6, away) * stGlowK * look_, day = (stHaze + stZenith) * 0.75 + stAcross;
       if (kind > 0.5 && kind < 1.5) lamp += warm * lit * (1.0 - stNight) * max(0.12, 0.34 * dot(day, vec3(0.333))); // shops have their lights on by day too
       vec3 room = kind > 1.5 ? lamp * 0.35 + day * 0.02 : kind > 0.5 ? stShop(g, vec3(vt.xy, vz), hw, y0, y1, s1, s2, s3, lamp, day, wide, (col + 0.5) * B, trade, seed * 19.0 + floor(col / 3.0)) : stRoom(g, vec3(vt.xy, vz), vec2(-B * 0.48, 0.05), vec2(B * 0.48, tall - 0.35), s1, s2, s3, lamp, day * 0.17);
       // Curtains, a net or a blind just behind the glass.
@@ -373,7 +373,7 @@ export function buildHouses(spec: StreetSpec, light: StreetLight, quality: Quali
 
   const tex = new THREE.DataTexture(table, 4, count, THREE.RGBAFormat, THREE.FloatType);
   tex.needsUpdate = true;
-  const share = { value: 0.27 }, worn: { value: THREE.Texture }[] = [], meshes: THREE.Mesh[] = [], jobs: ((dir: string, an: number) => Promise<void>)[] = [];
+  const share = { value: 0.36 }, worn: { value: THREE.Texture }[] = [], meshes: THREE.Mesh[] = [], jobs: ((dir: string, an: number) => Promise<void>)[] = [];
   let gone = false;
   const wear = (u: { value: THREE.Texture }, url: string, colour: boolean, an: number) => tile(url, colour, an).then((t) => { if (gone) { t.dispose(); return; } u.value.dispose(); u.value = t; });
   let triangles = 0;

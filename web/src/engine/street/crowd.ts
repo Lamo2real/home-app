@@ -377,10 +377,10 @@ export function buildCrowd(spec: StreetSpec, light: StreetLight, quality: Qualit
     const g = new THREE.BufferGeometry(), px = { value: 1 }, view = new THREE.Vector2(); g.setAttribute('position', new THREE.Float32BufferAttribute(heads, 3));
     const m = registerMaterial(new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { stPx: px, stNight: light.uniforms.stNight, stGlowK: light.uniforms.stGlowK },
-      vertexShader: 'uniform float stPx; uniform float stNight; void main() { vec4 p = modelViewMatrix * vec4(position, 1.0); p.z += 0.4; gl_Position = stNight > 0.02 ? projectionMatrix * p : vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = clamp(2.7 * stPx / max(0.1, -p.z), 3.0, 260.0); }',
+      vertexShader: 'uniform float stPx; uniform float stNight; void main() { vec4 p = modelViewMatrix * vec4(position, 1.0); p.z += 0.4; gl_Position = stNight > 0.02 ? projectionMatrix * p : vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = clamp(4.6 * stPx / max(0.1, -p.z), 5.0, 260.0); }',
       fragmentShader: `uniform float stNight; uniform float stGlowK; void main() {
         float r = length(gl_PointCoord - 0.5) * 2.0, soft = max(0.0, 1.0 - r);
-        gl_FragColor = vec4(vec3(1.0, 0.6, 0.28) * stNight * stGlowK * (0.42 * soft * soft * soft + 0.7 * smoothstep(0.24, 0.0, r)), 1.0);
+        gl_FragColor = vec4(vec3(1.0, 0.6, 0.28) * stNight * stGlowK * (0.9 * soft * soft * soft + 3.2 * smoothstep(0.15, 0.02, r)), 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,

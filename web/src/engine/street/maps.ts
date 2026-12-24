@@ -215,8 +215,8 @@ export function lampMap(spec: StreetSpec, a: Area, h: Float32Array, ground: Floa
       }
     }
   };
-  for (const o of spec.houses) if (o.shops) spill(o.outline, 0.3);
-  if (spec.home) spill(spec.home.outline, 0.22);
+  for (const o of spec.houses) if (o.shops) spill(o.outline, 0.5);
+  if (spec.home) spill(spec.home.outline, 0.36);
   return { flat, east, north };
 }
 

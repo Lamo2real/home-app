@@ -20,6 +20,8 @@ export type Mood = {
   sky: SkyName;
   /** The sun's (or moon's) colour, linear, and its light on a surface that faces it. */
   sun: Rgb; sunE: number;
+  /** How much stronger the moon is in the rooms than in the street, whose picture is taken for the lamps. */
+  moonIn?: number;
   /** The sky's light on flat ground, its tint, and how much of its own colour it keeps. */
   skyE: number; tint: Rgb; sat: number;
   /** The street, seen from anywhere. */
@@ -115,8 +117,8 @@ export const MOODS: Record<TimeOfDay, Mood> = {
     lit: 1, street: 0.8, haze: 0.0014, disc: 2,
   },
   night: {
-    // The moon is a light of its own, cool and weak, with shadows: it is what gives roofs, walls and roads their shape.
-    sky: 'night', sun: linear('#bccbe8'), sunE: 0.62, skyE: 0.019, tint: [0.94, 0.99, 1.09], sat: 0.22,
+    // A town at night is lit by its lamps and windows. The moon only tells a roof's two sides apart: any stronger, and its shadows make a grey day of it.
+    sky: 'night', sun: linear('#bccbe8'), sunE: 0.13, skyE: 0.019, moonIn: 4.8, tint: [0.94, 0.99, 1.09], sat: 0.22,
     out: { exposure: 6.6, wb: balance([1, 0.62, 0.34], 0.14) },
     home: { exposure: 1.35, lamp: 1, wb: NONE, adapt: 0.85, sky: 2.2 },
     walk: { exposure: 2.75, lamp: 1, wb: NONE, adapt: 0.88, view: 0.44 },
