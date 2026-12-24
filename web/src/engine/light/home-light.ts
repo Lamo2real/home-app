@@ -23,7 +23,7 @@ import { clearGlass, glassThings, reflect, reflectYou, type Thing } from './glas
 import { adaptTo, balance, EXPOSURE, lampLight, liveMood, lum, whiteOf, mix3, moodStep, MOODS, PRESET_SUN, SUN_LEAST, type Mood, type Rgb } from './moods';
 import { drawPlain, noCard } from './no-card';
 import { Pace, PACE, smallScreen, softRatio, type PaceLevel } from './pace';
-import { LEAN, lightRooms, NO_ROOMS, roomShapes, sunInto, sunShare, windowKey, windowLight, type RoomShape, type Rooms, type RoomsLight } from './rooms';
+import { LEAN, lightRooms, NO_ROOMS, roomShapes, sunInto, sunPatches, sunShare, windowKey, windowLight, type RoomShape, type Rooms, type RoomsLight } from './rooms';
 import { installLight, installPlain } from './shaders';
 import { joinEngine, lt, MAX_PATCHES, MAX_ROOMS, MAX_WINDOWS, put, sky as state, skyChanged } from './shared';
 import { SkyView } from './sky';
@@ -601,14 +601,8 @@ export class HomeLight {
 
   /** Where the sun's patches lie on the floor of the room you stand in, and what they send back up (shaders.ts `ltBounce`). */
   private patches(at: RoomShape | undefined | null, here: number, sun: number) {
-    const to = this.toSun, on = !!at && sun > 0.01 && to.y > 0.05;
-    const seen = on ? at.windows.map((w) => ({ w, size: w.w * w.h * Math.max(0, -(w.normal.x * to.x + w.normal.z * to.z)) })).filter((q) => q.size > 0.05).sort((a, b) => b.size - a.size) : [];
-    for (let i = 0; i < MAX_PATCHES; i++) {
-      const q = seen[i];
-      if (!q) { put('ltPatch', 0, 0, 0, 0, i); continue; }
-      const far = q.w.at.y / to.y, [x0, z0, x1, z1] = at!.box;
-      put('ltPatch', THREE.MathUtils.clamp(q.w.at.x - to.x * far, x0, x1), 0, THREE.MathUtils.clamp(q.w.at.z - to.z * far, z0, z1), q.size, i);
-    }
+    const seen = at && sun > 0.01 ? sunPatches(at, this.toSun).slice(0, MAX_PATCHES) : [];
+    for (let i = 0; i < MAX_PATCHES; i++) { const q = seen[i]; put('ltPatch', q?.at[0] ?? 0, 0, q?.at[1] ?? 0, q?.size ?? 0, i); }
     // (`size` is what comes in by the window, square to the sun: the patch is longer, and as much dimmer.)
     const c = this.mood.sun;
     put('ltPatchIn', c[0]! * sun * FLOOR_BACK[0] / Math.PI, c[1]! * sun * FLOOR_BACK[1] / Math.PI, c[2]! * sun * FLOOR_BACK[2] / Math.PI, seen.length ? here + 1 : 0);

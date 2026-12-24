@@ -107,11 +107,12 @@ the yard and, over it, your own room.
 - **What:** one look into the room for each point of the glass. The eye looks through the pane at what is far off, so the room in
   it is out of focus: light above and dark below, with no line where wall and ceiling meet; the furniture as
   soft shapes in its own rough colours; doorways, as light as the room behind them; the room's other windows, dark; every
-  lamp that is on, as a soft warm glow of its shade's real size and shape where it really hangs, with its pool of light on the wall
-  behind it; and you, where you stand: hair, face, shoulders, arms and legs, round, with a light edge when the light is behind you.
+  lamp that is on, sharp enough to know it by (`shapeOf`): its own shade with its hems, on its post, on its cord or as a bowl under the
+  ceiling, at its real size where it really stands, so it moves over the yard as you walk; each of the two sheets gives a picture of it, a
+  hair beside the other. Its pool of light lies on the wall behind it; and you, where you stand: hair, face, shoulders, arms and legs, round, with a light edge when the light is behind you.
   It is as bright as the room: lamps down, and it goes with them. Their colour is the lamps' colour.
-- **Its edge:** along the sash runs the dark strip that holds the two panes apart, and beside it a little of the green of glass seen
-  through its edge. From the side the pane mirrors its own white sash and the reveal of the wall. Both follow the measures of `windowFrame`
+- **Its edge:** along the sash runs a hairline of shadow, 3 mm, where the glass goes into its groove. The green of glass is a hair beside it, and only
+  when you look along the pane: a green rim round a window makes it a tinted card. From the side the pane mirrors its own white sash and the reveal of the wall. Both follow the measures of `windowFrame`
   (`furniture/wall-dressing.ts`): change them together. By day the room's other windows are bright in it, at night dark.
 - **No glints:** a lamp in the glass is a dim shade, never a bright spot, and nothing in it moves unless you do.
 - **The same moving and at rest:** the lamps, furniture and you are numbers of its own (`mirrored`), not three.js's lights. The

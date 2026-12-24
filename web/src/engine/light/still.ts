@@ -510,8 +510,7 @@ export class StillView {
         // A floor lamp shines as large as its shade: no hard edge of its light on a ceiling, or past a door frame.
         const shade = f.fixture.kind === 'floor_lamp' ? 0.17 : Math.min(0.2, Math.max(0.09, (resolveFixture(f.fixture).shade?.diameter ?? 0) / 2));
         // Standing in the room its light also comes off the ceiling and the wall round it: a leaf's shadow is sharp on the pot and gone across the room.
-        // A bowl under a white ceiling lights a whole piece of it: under that nobody throws a dark patch on the floor away from his feet.
-        const wide = place !== 'inside' ? shade : f.fixture.kind === 'ceiling' ? 0.6 : Math.min(0.36, shade * SOFTER);
+        const wide = place === 'inside' ? Math.min(0.36, shade * SOFTER) : shade;
         this.lamps.point.push({ spot: false, pos, color: l.color.clone(), intensity: l.intensity, size: [wide, f.fixture.kind === 'floor_lamp' ? 0.12 : 0.07, wide], distance: (l as THREE.PointLight).distance, shade: (l.userData.shade as number | undefined) ?? 0 });
       }
     }
