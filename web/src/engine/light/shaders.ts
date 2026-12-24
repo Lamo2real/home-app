@@ -612,7 +612,7 @@ export function installLight() {
 		vec3 ltShine = reflectedLight.directSpecular;
 		material.specularColor = ltF0; material.specularF90 = ltF90; material.roughness = ltR0;
 		// A floor in the sun is wood in the sun, not a mirror of it.
-		if ( ltIn > 0.5 && ltMode.y < 0.5 ) { material.specularColor *= ltFloorSheen(); material.specularF90 *= ltFloorSheen(); }
+		if ( ltIn > 0.5 && ltMode.y < 0.5 ) { float ltWood = ltFloorSheen() * ( ltWn.y > 0.7 && ltW.y < 0.1 ? 0.2 : 1.0 ); material.specularColor *= ltWood; material.specularF90 *= ltWood; }
 		if ( ltMode.y > 0.5 ) directLight.color = mix( directLight.color, ltMode.z > 0.5
 			? max( ltRoomLight(), vec3( 0.0 ) ) * ltTurned() * ltCorner() * mix( 1.0, ltUnder, mix( 0.6, 0.85, ltHaze.w ) ) * RECIPROCAL_PI * ltMode.w : directLight.color * ltSkyIn.rgb * ( 1.0 - ltHome.w ), ltIn ) * ltFront();
 		else if ( ltFar > 0.5 ) directLight.color *= 1.0 - 0.5 * ltAgainst();

@@ -21,6 +21,8 @@ export const MAX_THINGS = 26, MAX_SHINES = 10;
 /** A box in a space: x0 y0 z0, x1 y1 z1, its colour (linear), how much light it has of its own (a doorway), and the space it is in. */
 export type Thing = { lo: [number, number, number]; hi: [number, number, number]; colour: [number, number, number]; space: number; to?: number; pane?: true; cloth?: true };
 
+/** The windows of so many walls show the real room in the still view (engine/mirrors.ts `panes`). */
+export const REAL = 2;
 const vecs = (n: number) => ({ value: new Float32Array(4 * n) });
 /** Only the glass reads these. */
 export const mirrored = {
@@ -30,6 +32,13 @@ export const mirrored = {
   lgLamp: vecs(MAX_SHINES), lgLight: vecs(MAX_SHINES),
   /** You: x, z, how tall, 1 when you are there. */
   lgYou: vecs(1),
+};
+/** The room as it really stands in the panes of a wall, for the still view. */
+export const realRoom = {
+  /** The way the wall faces (x, z), how far off it is that way, 1 when there is a picture; the picture; where on it a spot of the world lies. */
+  lgReal: vecs(REAL),
+  lgReal0: { value: null as THREE.Texture | null }, lgReal1: { value: null as THREE.Texture | null },
+  lgRealAt0: { value: new THREE.Matrix4() }, lgRealAt1: { value: new THREE.Matrix4() },
 };
 
 const INK: Record<string, string> = {
@@ -142,12 +151,13 @@ export function reflectYou(at: readonly [number, number] | null) { set('lgYou', 
 /** How bright a lamp's own cloth is in the glass, for its light. */
 const LAMP_SEEN = '4.8';
 /** At night: so much of what two panes mirror is seen beside the yard, and so much of the lamps in it: they hang in the room, they do not float before it. */
-const ROOM_SEEN = '0.9', LAMP_LEFT = '0.3';
+const ROOM_SEEN = '0.66', LAMP_LEFT = '0.42';
 
 const MIRROR = /* glsl */ `
 varying vec2 vLgAt; varying vec2 vLgHalf; varying vec3 vLgAlong;
 uniform vec4 lgLow[${MAX_THINGS}]; uniform vec4 lgHigh[${MAX_THINGS}]; uniform vec4 lgInk[${MAX_THINGS}];
 uniform vec4 lgLamp[${MAX_SHINES}]; uniform vec4 lgLight[${MAX_SHINES}]; uniform vec4 lgYou[1];
+uniform vec4 lgReal[${REAL}]; uniform sampler2D lgReal0; uniform sampler2D lgReal1; uniform mat4 lgRealAt0; uniform mat4 lgRealAt1;
 vec3 ltGlass(vec3 toEye, vec3 n, out float share) {
   vec3 V = normalize(toEye), N = n * mat3(viewMatrix), D = -V * mat3(viewMatrix), R = reflect(D, N);
   float slant = 1.0 - clamp(dot(V, n), 0.0, 1.0), f = 0.04 + 0.96 * slant * slant * slant * slant * slant;
@@ -170,12 +180,12 @@ vec3 ltGlass(vec3 toEye, vec3 n, out float share) {
     vec3 a = (lgLow[i].xyz - P) * inv, z = (lgHigh[i].xyz - P) * inv, in3 = min(a, z), out3 = max(a, z);
     float t = max(in3.x, max(in3.y, in3.z)), deep = min(out3.x, min(out3.y, out3.z)) - t;
     if (t < 0.15 || t > near + 0.05) continue;
-    float in_ = smoothstep(0.0, 0.05, deep); if (in_ <= 0.0) continue;
+    float in_ = mix(1.0, 0.7, day) * smoothstep(0.0, mix(0.1, 0.9, day), deep); if (in_ <= 0.0) continue;
     vec3 face3 = t == in3.y ? vec3(0.0, -sign(R.y), 0.0) : t == in3.x ? vec3(-sign(R.x), 0.0, 0.0) : vec3(0.0, 0.0, -sign(R.z)), h = P + R * t;
     vec3 ink = lgInk[i].rgb;
     // A curtain hangs in folds.
     if (lgHigh[i].w > 1.5) ink *= 0.78 + 0.22 * sin((abs(face3.x) > 0.5 ? h.z : h.x) * 62.0);
-    own = mix(own, ink * (1.0 - lgInk[i].w), in_); glow = mix(glow, lgInk[i].rgb * lgInk[i].w + step(0.5, lgHigh[i].w) * step(lgHigh[i].w, 1.5) * day * 3.2 * max(ltRoomAmb[room].rgb, vec3(0.0)), in_);
+    own = mix(own, ink * (1.0 - lgInk[i].w), in_); glow = mix(glow, lgInk[i].rgb * lgInk[i].w + step(0.5, lgHigh[i].w) * step(lgHigh[i].w, 1.5) * day * 1.3 * max(ltRoomAmb[room].rgb, vec3(0.0)), in_);
     if (in_ > 0.5) { near = t; side = face3; at_ = h; }
   }
   // By day only what is light in the room comes through at all: its floor and its furniture leave the outside as it is, no veil.
@@ -243,6 +253,11 @@ vec3 ltGlass(vec3 toEye, vec3 n, out float share) {
   own = mix(own, vec3(0.62, 0.6, 0.56) * mix(1.0, 1.7, ltHaze.w), wall); own = mix(own, vec3(0.74, 0.73, 0.7) * mix(1.0, 1.5, ltHaze.w), sash);
   glow *= (1.0 - wall) * (1.0 - sash); lamps *= (1.0 - wall) * (1.0 - sash) * mix(${LAMP_LEFT}, 1.0, ltHaze.w);
   vec3 seen = light * own * RECIPROCAL_PI + glow * mix(1.6, 1.0, ltHaze.w) + lamps;
+  // Standing still, the room itself: drawn from behind the pane, with all that hangs and stands in it.
+  for (int i = 0; i < ${REAL}; i++) {
+    if (lgReal[i].w < 0.5 || dot(N.xz, lgReal[i].xy) < 0.95 || abs(dot(P.xz, lgReal[i].xy) - lgReal[i].z) > 0.12) continue;
+    seen = (i == 0 ? texture2DProj(lgReal0, lgRealAt0 * vec4(P, 1.0)) : texture2DProj(lgReal1, lgRealAt1 * vec4(P, 1.0))).rgb;
+  }
   // Along the sash a hairline of shadow, where the sheet goes into its groove; the green of glass is only seen looking along it.
   float in_ = min(min(p_.x - lo_.x, hi_.x - p_.x), min(p_.y - lo_.y, hi_.y - p_.y));
   float strip = 0.7 * (1.0 - smoothstep(0.003 - px_, 0.003 + px_, in_)), green = 0.12 * smoothstep(0.45, 0.8, slant) * exp(-max(in_ - 0.003, 0.0) / 0.004);
@@ -259,7 +274,7 @@ export function clearGlass(m: THREE.MeshStandardMaterial) {
   m.blendSrc = THREE.OneFactor;
   m.blendDst = THREE.OneMinusSrcAlphaFactor;
   m.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, mirrored);
+    Object.assign(shader.uniforms, mirrored, realRoom);
     // A box's or a sheet's corners lie half its size from its middle: that is how each point knows how far the pane goes on.
     shader.vertexShader = shader.vertexShader.replace('void main() {', `varying vec2 vLgAt; varying vec2 vLgHalf; varying vec3 vLgAlong;
       void main() { vec2 lgBy = vec2(length(modelMatrix[0].xyz), length(modelMatrix[1].xyz)); vLgAt = position.xy * lgBy; vLgHalf = abs(vLgAt); vLgAlong = modelMatrix[0].xyz / lgBy.x;`);
