@@ -151,7 +151,7 @@ export function reflectYou(at: readonly [number, number] | null) { set('lgYou', 
 /** How bright a lamp's own cloth is in the glass, for its light. */
 const LAMP_SEEN = '4.8';
 /** At night: so much of what two panes mirror is seen beside the yard, and so much of the lamps in it: they hang in the room, they do not float before it. */
-const ROOM_SEEN = '0.66', LAMP_LEFT = '0.42';
+const ROOM_SEEN = '0.5', LAMP_LEFT = '0.42';
 
 const MIRROR = /* glsl */ `
 varying vec2 vLgAt; varying vec2 vLgHalf; varying vec3 vLgAlong;

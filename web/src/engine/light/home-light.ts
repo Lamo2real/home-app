@@ -89,9 +89,9 @@ const LEAST = { night: 0.95, day: 1.4 } as const;
 /** Seen from above, with lit rooms beside them, less of it, and as good as grey (white tiles would turn it bright blue): a dark room is as much in the night as the street is, and what comes in by an open door shows. */
 const LEAST_ABOVE = 0.17, MOON_IN = 0.24, ABOVE: Readonly<Rgb> = [0.96, 1.0, 1.07], MOON_ABOVE: Readonly<Rgb> = [1.05, 1.0, 0.95];
 /** Seen from above the moon's patches on the floors of the dark rooms are this much plainer: they and the open doors show which room is which. */
-const MOON_ROOMS = 3;
+const MOON_ROOMS = 2.4;
 /** Then the night comes in at the windows of the rooms that have no lamp on: this bright in the picture for a square metre of glass right before it, fading into the room. A cool grey, whatever the eye is used to. */
-const NIGHT_PANE = 1.5, NIGHT_COOL: Readonly<Rgb> = [0.97, 0.99, 1.07];
+const NIGHT_PANE = 1.15, NIGHT_COOL: Readonly<Rgb> = [0.97, 0.99, 1.07];
 /** By day, standing in a room with windows, so much of the light that comes round stays: the windows themselves are the light, strong near them and less across the room. White tiles pass it on from wall to wall: a bathroom is not grey. */
 const ROUND_DAY = 0.5, ROUND_TILED = 1.9;
 /** In the evening each lamp is a pool of light, and the wall between two of them darker: so much of what comes round stays; more in a room that only gets light through its door. */
@@ -101,11 +101,11 @@ const ROUND_WHITE = 0.3;
 /** A room with a window needs less of that by day: the window lights it. White tiles need more. */
 const WINDOWED = 0.12, WHITE_TILES = 1.35;
 /** How bright the sun's patch on a floor may be in the picture, as its light times the exposure. */
-const PATCH_MOST = 11;
+const PATCH_MOST = 27;
 /** What a wooden floor sends back of the sun on it. */
 const FLOOR_BACK: Readonly<Rgb> = [0.5, 0.4, 0.29];
 /** So much of the windows' sheen a floor shows by day, and at night with the lamps on. */
-const SHEEN = { day: 0.45, lamps: 0.06 } as const;
+const SHEEN = { day: 0.15, lamps: 0.06 } as const;
 /** So much of the moon is left on a floor with the lamps on, standing in the room: next to lamplight nobody sees it. */
 const MOON_LAMPS = 0.02;
 const MOONLIT: Readonly<Rgb> = [0.9, 1, 1.13];
