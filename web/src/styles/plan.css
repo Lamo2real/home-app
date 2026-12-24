@@ -133,7 +133,7 @@
 .pl-lamp[data-lit='false'] { fill: #a9a59e; stroke: #57524b; }
 .pl-lamp[data-linked='false'] { stroke-dasharray: 2.5 2; }
 .pl-ceiling[data-lit='false'] { fill: rgba(169, 165, 158, 0.18); stroke: rgba(87, 82, 75, 0.4); }
-.pl-shade[data-lit='false'] { fill: #c9c5bd; fill-opacity: 0.72; stroke: #6b665e; }
+.pl-shade[data-lit='false'] { fill: #c9c5bd; fill-opacity: 0.3; stroke: rgba(87, 82, 75, 0.45); }
 .pl-lamp[data-warn='true'] { stroke: var(--plan-bad); }
 .pl-lamp-glow { fill: none; pointer-events: none; }
 /* The sign of a lamp, as on Home: a raised key with a bulb, grey while off, warm while on. */

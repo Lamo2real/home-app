@@ -38,7 +38,7 @@
 .room-print .photo { width: 100%; }
 /* Its own photos are opened from its picture. */
 /* In the corner over the ceiling and the wall: at the foot stand the sofa and the chairs. */
-.room-photos-btn { position: absolute; right: 10px; top: 10px; }
+.room-photos-btn { position: absolute; right: 6px; top: 6px; padding-inline: 14px; }
 .room-panel-head { display: flex; align-items: center; gap: 14px; }
 .room-panel-head > div { flex: 1; min-width: 0; }
 .room-panel-name { font: 650 var(--fs-xl)/1.2 var(--font-display); letter-spacing: -0.01em; overflow-wrap: anywhere; }
