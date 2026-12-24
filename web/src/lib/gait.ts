@@ -145,7 +145,7 @@ function hipsAt(phase: number, stride: number, { go, run, turn }: Blend, l: Legs
   // The hips are lowest with both feet down walking, and on one leg running; they go with the leg in front.
   const bob = mix(-0.014 - 0.0175 * k * (1 + wave(2, 0.03)), -0.047 + 0.019 * wave(2, 0.43), run);
   return {
-    x: 0.014 * still - 0.014 * go * k * Math.sin(2 * Math.PI * phase) * (1 - run / 2),
+    x: 0.01 * still - 0.014 * go * k * Math.sin(2 * Math.PI * phase) * (1 - run / 2),
     up: hipsUp(l) + bob * go - 0.006 * turn * (1 - go),
     yaw: -mix(6, 9, run) * DEG * k * go * wave(1),
     roll: (1.4 * still - 2.2 * go * k * Math.sin(2 * Math.PI * phase)) * DEG,
@@ -185,16 +185,16 @@ export function bodyPose(phase: number, speed: number, turning: number, b: Blend
     const w = (i ? 1 : -1) * wave(1), side = i ? 1 : -1;
     const walk = { swing: (1 + 21 * k * w) * DEG, elbow: (15 + 9 * k * w) * DEG, out: 2 * DEG, inward: 8 * DEG };
     const jog = { swing: (-4 + 36 * w) * DEG, elbow: (92 + 12 * w) * DEG, out: 11 * DEG, inward: (13 + 13 * w) * DEG };
-    const hang = { swing: (i ? -3 : 7) * DEG, elbow: (i ? 9 : 24) * DEG, out: 2 * DEG, inward: (i ? 6 : 16) * DEG };
+    const hang = { swing: (i ? -3 : 7) * DEG, elbow: (i ? 14 : 24) * DEG, out: 2 * DEG, inward: (i ? 6 : 16) * DEG };
     const at = (n: keyof typeof hang) => mix(hang[n], mix(walk[n], jog[n], run), go);
     return { swing: at('swing'), elbow: at('elbow'), out: side * at('out'), inward: side * at('inward') };
   }) as [ArmPose, ArmPose];
   return {
     hips, legs, arms,
     lean: mix(0.5, mix(2.5, 9, run), go) * DEG,
-    twist: mix(5, 9, run) * DEG * k * go * wave(1) - 2 * DEG * still,
+    twist: mix(5, 9, run) * DEG * k * go * wave(1) - 1.5 * DEG * still,
     // At ease the shoulders tip the other way from the hips.
-    bank: clamp(turning * speed * 0.022, -0.1, 0.1) * go - 2 * DEG * still,
+    bank: clamp(turning * speed * 0.022, -0.1, 0.1) * go - 1.5 * DEG * still,
   };
 }
 

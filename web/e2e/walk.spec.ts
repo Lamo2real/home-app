@@ -299,7 +299,7 @@ test('the camera behind you stays in the home: in a small room, in a doorway, at
   }
 });
 
-test('walls open for the camera behind you: with your back to one, in the bathroom and in a doorway you see yourself from two metres', async ({ page }, info) => {
+test('walls open for the camera behind you: with your back to one, in the bathroom, you see yourself from two metres; in a doorway from close over your shoulder', async ({ page }, info) => {
   test.slow(!!process.env.CI);
   const ready = () => page.evaluate(() => window.__lumen!.house!.walkFigure?.shown === 1);
   await page.evaluate(() => window.__lumen!.house!.walk('bath'));
@@ -311,7 +311,9 @@ test('walls open for the camera behind you: with your back to one, in the bathro
     await page.evaluate(([p, y]) => window.__lumen!.house!.placeForTests([...p], (y * Math.PI) / 180, -0.14), [pos, yaw] as const);
     await settled(page);
     const f = await figure(page);
-    expect(f.arm, name).toBeGreaterThanOrEqual(1.8);
+    // Looking through a doorway it comes close on purpose (docs/WALK.md "In a doorway").
+    expect(f.arm, name).toBeGreaterThanOrEqual(name === 'doorway' ? 1 : 1.8);
+    if (name === 'doorway') expect(f.door).toBe(1);
     expect(f.shown, name).toBe(1);
     expect(f.open.walls.length, name).toBeGreaterThanOrEqual(walls);
     // At most a metre outside the outer walls (x -5.2..5.2, z -3.8..3.8), over the floor and under the ceiling.
@@ -336,7 +338,8 @@ test('walls open for the camera behind you: with your back to one, in the bathro
       const s = h.walkSpot!;
       if (s.pos[0] !== p[0] || s.pos[1] !== p[1]) continue; // furniture stands there: you were moved out of it
       all++;
-      if (h.walkFigure!.arm >= 1.8) good++;
+      const { arm, door } = h.walkFigure!;
+      if (arm >= 1.8 - door * 0.8) good++;
     }
     return { good, all };
   });
