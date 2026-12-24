@@ -39,7 +39,7 @@ export function startPhotos(store: Store, house: House, quality: Quality): () =>
   const quick = wish() === 'quick', phone = matchesNow(PHONE_QUERY);
   type Size = readonly [number, number];
   const full: Size = quick ? [360, 240] : phone ? [780, 520] : [1080, 720];
-  /** Walking on a phone, only the small pictures of the shelf are asked for: a quarter of the memory. */
+  /** Walking, only the small pictures of the shelf are asked for: they are there sooner, in a quarter of the memory. */
   const slim: Size = [330, 220];
   // The real street outside; a phone is spared it, and has the made-up yard.
   const wantsStreet = !quick && !phone && quality === 'high', street = () => wantsStreet && !!studio.street?.on;
@@ -77,7 +77,7 @@ export function startPhotos(store: Store, house: House, quality: Quality): () =>
     const picked = s.focusRoom ? { roomId: s.focusRoom, hueRoomId: store.hueRoomFor(s.focusRoom) } : null;
     const input = { layout: s.layout, home: s.home, scenes: store.scenes, sky: skyLight(s), picked };
     const sized = (name: string, size: Size): Todo | null => { const spec = photoSpec(name, { ...input, size: `${size[0]}x${size[1]}${quick ? 'q' : ''}${street() ? 's' : ''}` }); return spec && { ...spec, size }; };
-    const small = phone && !quick && house.walking;
+    const small = !quick && house.walking;
     const out: Todo[] = [];
     for (const name of askedPhotos()) {
       let spec = sized(name, full);
