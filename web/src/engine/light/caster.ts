@@ -40,7 +40,7 @@ export class HomeCaster {
   private off: THREE.Mesh[] = [];
   /** Where in `things` each part's corners are, and what has gone from it. */
   private spans = new Map<THREE.Mesh | string, [number, number]>();
-  private gone = new Map<THREE.Mesh | string, Float32Array>();
+  private gone = new Map<THREE.Mesh | string, { y: number; at: Float32Array }>();
 
   constructor(private readonly home: THREE.Object3D) {}
 
@@ -74,8 +74,9 @@ export class HomeCaster {
         this.off.push(m);
       }
       if (skip.has(m)) return;
-      const src = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry;
-      const { leaves, parts: starts } = m.geometry.userData as { leaves?: number[]; parts?: number[] };
+      const shape = (m.userData.whole as THREE.BufferGeometry | undefined) ?? m.geometry; // cut only for the eye (home-cut.ts)
+      const src = shape.index ? shape.toNonIndexed() : shape;
+      const { leaves, parts: starts } = shape.userData as { leaves?: number[]; parts?: number[] };
       // Open doors one by one (0: all the rest of what hangs on the wall).
       for (const leaf of m.userData.leans && leaves && starts ? [0, ...new Set(leaves.filter(Boolean))] : [0]) {
         const g = new THREE.BufferGeometry(), key = leaf ? leafKey(m, leaf) : m;
@@ -85,7 +86,7 @@ export class HomeCaster {
         if (kind !== 'walls') { this.spans.set(key, [corners[kind], n]); if (kind === 'leans') hung.push(key); corners[kind] += n; }
         if (n) parts[kind].push(g.applyMatrix4(at.multiplyMatrices(inv, m.matrixWorld)));
       }
-      if (src !== m.geometry) src.dispose();
+      if (src !== shape) src.dispose();
     });
     for (const key of hung) this.spans.get(key)![0] += corners.things;
     this.things = this.merged('home-things', [...parts.things, ...parts.leans], (from) => (from.userData.pane ? corners.things : Infinity));
@@ -95,19 +96,30 @@ export class HomeCaster {
 
   /**
    * These have faded away for the camera (walk-open.ts): what is not seen darkens no floor. Their corners are folded into one
-   * point, and back when they are there again. True when that changed anything.
+   * point, and back when they are there again. `low`: these end at a height, m, where the home is cut open (home-cut.ts).
+   * True when that changed anything.
    */
-  leaveOut(gone: Iterable<THREE.Mesh | string>): boolean {
+  leaveOut(gone: Iterable<THREE.Mesh | string>, low: Iterable<readonly [THREE.Mesh, number]> = []): boolean {
     const { things } = this;
     if (!things) return false;
-    const now = new Set([...gone].filter((m) => this.spans.has(m)));
-    if (now.size === this.gone.size && [...now].every((m) => this.gone.has(m))) return false;
+    const now = new Map<THREE.Mesh | string, number>();
+    for (const [m, y] of low) if (this.spans.has(m)) now.set(m, y);
+    for (const m of gone) if (this.spans.has(m)) now.set(m, -Infinity);
+    if (now.size === this.gone.size && [...now].every(([m, y]) => this.gone.get(m)?.y === y)) return false;
     const a = things.geometry.getAttribute('position') as THREE.BufferAttribute, all = a.array as Float32Array;
-    for (const m of new Set([...now, ...this.gone.keys()])) {
-      const was = this.gone.get(m);
-      if (now.has(m) === !!was) continue;
+    for (const m of new Set([...now.keys(), ...this.gone.keys()])) {
+      const was = this.gone.get(m), y = now.get(m);
+      if (was?.y === y) continue;
       const [from, n] = this.spans.get(m)!, start = from * 3, end = start + n * 3;
-      if (was) { all.set(was, start); this.gone.delete(m); } else { this.gone.set(m, all.slice(start, end)); all.fill(0, start, end); }
+      if (was) { all.set(was.at, start); this.gone.delete(m); }
+      if (y !== undefined) {
+        this.gone.set(m, { y, at: all.slice(start, end) });
+        // A triangle wholly over the cut goes; one across it ends there.
+        for (let i = start; i < end; i += 9) {
+          if (Math.min(all[i + 1]!, all[i + 4]!, all[i + 7]!) >= y) all.fill(0, i, Math.min(end, i + 9));
+          else for (const k of [1, 4, 7]) all[i + k] = Math.min(all[i + k]!, y);
+        }
+      }
       a.addUpdateRange(start, n * 3);
     }
     a.needsUpdate = true;

@@ -63,6 +63,8 @@ export type LightHost = {
   walkedInto?(): string | null;
   /** What has faded away for the camera behind you (engine/walk-open.ts). */
   gone?(): Iterable<THREE.Mesh | string>;
+  /** What ends at a height, m, where the home is cut open (engine/home-cut.ts). */
+  low?(): Iterable<readonly [THREE.Mesh, number]>;
   /** Just before each of the still view's pictures is drawn (engine/mirrors.ts). */
   beforeStill?(i: number): void;
 };
@@ -109,9 +111,6 @@ const LID_M = 0.03;
 const LID = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
 LID.shadowSide = THREE.DoubleSide;
 
-/** A cut wall's top: what is inside a wall, in the light of the room. */
-const CUT_WALL = new THREE.Color('#8b857b');
-let capColour: THREE.Color | null = null;
 
 /** 0 at night .. 1 by day. */
 const daylight = (m: Mood) => smoothstep(0.1, 0.55, m.skyE);
@@ -158,8 +157,6 @@ export class HomeLight {
   private readonly leave: () => void;
   private readonly open = new THREE.Color();
   private readonly flat = new THREE.Color();
-  /** The tops of the walls in the old look. */
-  private readonly cap: THREE.Color;
 
   constructor(private readonly h: LightHost, layout: HomeLayout) {
     const gl = this.gl();
@@ -167,7 +164,6 @@ export class HomeLight {
     drawPlain(this.software);
     if (this.software) installPlain();
     else { installLight(); clearGlass(M.glass); M.curtain.defines = { ...M.curtain.defines, LT_SHEER: '' }; }
-    this.cap = capColour ??= M.wallCap.color.clone();
     const { renderer, scene } = h;
     this.pace = new Pace((l) => { this.level = l; this.stepped(); }, this.software ? PACE.length - 1 : 0);
     this.level = PACE[this.pace.level]!;
@@ -432,7 +428,6 @@ export class HomeLight {
     this.sky.dome.visible = !on && !plain;
     this.surfaces.far.visible = !on;
     ground.visible = on;
-    M.wallCap.color.copy(on ? this.cap : CUT_WALL);
     if (on) for (const k of ['ltMode', 'ltShade', 'ltHaze', 'ltOut', 'ltWb', 'ltSkyIn', 'ltHome', 'ltInside', 'ltDay', 'ltStreetTint', 'ltFill'] as const) put(k, 0, 0, 0, 0);
     else put('ltShade', 0, 1, 0);
   }
@@ -444,8 +439,7 @@ export class HomeLight {
    * the ceiling.
    */
   private fitWalls(old: boolean) {
-    const { walls, wallShadows, roof } = this.h.model;
-    walls?.traverse((o) => { if ((o as THREE.Mesh).material === M.wallCap) o.receiveShadow = old; });
+    const { wallShadows, roof } = this.h.model;
     for (const wall of wallShadows?.children ?? []) for (const piece of wall.children) piece.scale.z = old ? 1 : THIN;
     for (const lid of (roof?.children ?? []) as THREE.Mesh[]) {
       const y = (lid.userData.y ??= lid.position.y) as number, g = lid.geometry;
@@ -503,7 +497,7 @@ export class HomeLight {
       this.light = lightRooms(this.rooms, model.fixtures.values(), this.points, this.sky.wallSky, this.open, k > 0.5 && m.sunE > 0.05 ? { to: this.toSun, light: state.sun } : undefined);
       this.glassFor = -2;
     }
-    const made = this.caster.make([...model.fixtures.values()].map((v) => v.group), [model.roof, this.h.shutIn()]), left = this.caster.leaveOut(this.h.gone?.() ?? []);
+    const made = this.caster.make([...model.fixtures.values()].map((v) => v.group), [model.roof, this.h.shutIn()]), left = this.caster.leaveOut(this.h.gone?.() ?? [], this.h.low?.());
     if (left) renderer.shadowMap.needsUpdate = true;
     if (made || left) this.contact?.draw(this.caster.things, this.rooms.home.map.box);
     // The light in the room you stand in, or in the whole open home: what comes round has its colour already.

@@ -44,9 +44,12 @@ function plain(m: THREE.Material): Std | null {
   return c;
 }
 
+/** The home may be cut open just now: a photograph takes each thing whole (engine/home-cut.ts). */
+const wholeOf = (m: THREE.Mesh) => (m.userData.whole ?? m.geometry) as THREE.BufferGeometry;
+
 /** One mesh's shape in the home's own metres, as loose triangles; `part`: one group of a mesh with several materials. */
 function shape(m: THREE.Mesh, at: THREE.Matrix4, part: { start: number; count: number } | null): THREE.BufferGeometry {
-  const src = m.geometry as THREE.BufferGeometry;
+  const src = wholeOf(m);
   const g = src.index ? src.toNonIndexed() : src.clone();
   g.morphAttributes = {};
   for (const n of Object.keys(g.attributes)) if (n !== 'position' && n !== 'normal' && n !== 'uv' && n !== 'color') g.deleteAttribute(n);
@@ -88,7 +91,7 @@ export function* buildSet(home: HomeModel, top: number): Generator<void, PhotoSe
     const near = (o as THREE.LOD).isLOD ? (o as THREE.LOD).levels[0]?.object : null;
     if (near) { const was = near.visible; near.visible = true; const it = walk(near, at, into); for (;;) { near.visible = true; const r = it.next(); near.visible = was; if (r.done) return; yield; } }
     const m = o as THREE.Mesh;
-    if (m.isMesh && m.layers.test(L0) && !(m as THREE.SkinnedMesh).isSkinnedMesh) {
+    if (m.isMesh && !m.userData.cutTop && m.layers.test(L0) && !(m as THREE.SkinnedMesh).isSkinnedMesh) {
       const list = Array.isArray(m.material) ? m.material : [m.material];
       list.forEach((orig, i) => {
         const mat = orig.visible && orig !== M.glass ? mine(orig) : null;
@@ -101,7 +104,7 @@ export function* buildSet(home: HomeModel, top: number): Generator<void, PhotoSe
           instanced.push(c);
           return;
         }
-        const groups = Array.isArray(m.material) ? (m.geometry as THREE.BufferGeometry).groups.filter((g) => g.materialIndex === i) : [null];
+        const groups = Array.isArray(m.material) ? wholeOf(m).groups.filter((g) => g.materialIndex === i) : [null];
         for (const g of groups) into.push({ g: shape(m, at, g && { start: g.start, count: g.count }), mat, receive: m.receiveShadow, cast: m.castShadow || m.userData.casts === true });
       });
       yield;

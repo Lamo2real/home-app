@@ -103,15 +103,15 @@ describe('walls', () => {
     expect(run(BATH, 100)).toBe(true);
     // The bathroom's top wall is wall 5 from 1.2 m on, where the office's side wall meets it. Its open door's leaf lies over that corner, and goes with it.
     const parts = shown(model, 5).filter((p) => p.to > 1.2), half = parts.map((p) => p.m.material as THREE.MeshStandardMaterial);
-    // All of it: the wall with its dark top (one mesh), its tiles, and the frame, lintel and skirting in one; and the open door, which can go on its own.
+    // All of it: the wall with its cut top (one mesh), its tiles, and the frame, lintel and skirting in one; and the open door, which can go on its own.
     expect(half).toHaveLength(4);
-    expect(Math.max(...parts.map((p) => new THREE.Box3().setFromObject(p.m).max.y))).toBeCloseTo(2.512, 3);
+    expect(Math.max(...parts.map((p) => new THREE.Box3().setFromObject(p.m).max.y))).toBeCloseTo(2.5078, 3);
     for (const m of half) { expect(m.transparent).toBe(true); expect(m.alphaHash).toBe(false); expect(m.depthWrite).toBe(true); expect(m.opacity).toBeGreaterThan(0.2); expect(m.opacity).toBeLessThan(0.8); }
     expect(run(BATH, 150)).toBe(false);
     expect(shown(model, 5).filter((p) => p.to > 1.2)).toHaveLength(0);
     const rest = shown(model, 5);
     expect(rest.length).toBeGreaterThan(0);
-    for (const { m, to } of rest) { expect(to).toBeLessThanOrEqual(1.2); expect([M.wall, M.wallCap, M.trim]).toContain(m.material); }
+    for (const { m, to } of rest) { expect(to).toBeLessThanOrEqual(1.2); expect([M.wall, M.trim]).toContain(m.material); }
   });
   it('leave a beam under the ceiling, where two rooms with their own light meet; it goes when the wall is back', () => {
     const { model, run } = dressed();
