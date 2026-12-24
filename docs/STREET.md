@@ -110,7 +110,9 @@ else comes from flat maps seen from above, worked out in the browser:
 - **What stands on the ground throws the sun's shadow** without a shadow pass (crowd.ts). People: each one's outline is
   kept from eight ways round on one small picture (`outlineSheet`), and the one the sun sees is laid on the ground
   (`street-people-shade`). Cars, lamp posts, parasols, benches, signs: one or two plain bodies each, and the drawing asks
-  how far the way to the sun runs through them (`street-cast`). One draw call each, none in the shade of a house. A
+  how far the way to the sun runs through them (`street-cast`). One draw call each, none in the shade of a house.
+  Under everything lies a soft dark of its own (`street-under`), in the shade as in the sun: under a person it is darkest
+  between the feet and wide and soft round that, so nobody floats. It goes when its thing is not drawn. A
   machine without a graphics card has neither: there the cars' shade is in the map, as before.
 - **The sun's shade** is swept over a map of heights, again only when the sun has moved by about half a degree. The map
   knows how far each house's edge reaches into its cells, so a shadow's edge is a straight line, never a staircase.
@@ -200,13 +202,14 @@ sky is taken off it. At night a street lamp lights the leaves round it, and the 
 and their edges are soft where the screen has several points a pixel.
 
 Limes, cherries, bushes, pines; parked cars; bicycles, benches, tables, hedges, bins, signs and
-lamps, each kind drawn in one go. The four kinds of car are one model, stretched. A car far off is a rounded one made by code (`farCar`), with bonnet, glass, pillars, wheels and lights; only past 240 m is it a plain one.
+lamps, each kind drawn in one go. The four kinds of car are one model, stretched. A car far off is a rounded one made by code (`farCar`), with bonnet, glass, pillars, wheels and lights; only past 240 m is it a plain one (a phone draws at most 80 of the rounded ones). A car's windows are dark and have no colour of their own: what they mirror of the houses loses its brown.
 **People** stand still, upright and calm: a man in a jumper, a woman in a coat with a bag and someone with a backpack
 walk; somebody in a long coat and a scarf and a woman in a skirt stand (a phone has three of the five). Coat, trousers,
 hair, skin, bag, height and build differ from one to the next. About 1000 triangles each across the street, a few simple
-shapes far away. A street whose data has none gets a few on its pavements (`passersBy`); a `caller` stands like anybody
-else. The demo keeps the pavement right under the home empty: there the eye is on the rooms. **Cafés** put tables under parasols on the pavement. Lamps hang on wires over the street, stand on
-iron posts with a bell-shaped head, or are low ones for a park. Round the sample home they are posts, clear of trees and parked cars.
+shapes far away (`farPerson`, one draw for all of them, seen up to 460 m off, on a phone too; bikes and café tables have such a
+plain shape as well: `farBike`, `farCafe`). A street whose data has none gets a few on its pavements (`passersBy`); a `caller` stands like anybody
+else. The demo keeps the pavement right under the home empty: there the eye is on the rooms. Round the home somebody is on every crossing, and people meet under the lamps. **Cafés** put tables under parasols on the pavement. Lamps hang on wires over the street, stand on
+iron posts with a bell-shaped head, or are low ones for a park. One stands on three corners of the home's block, by the crossings. Round the sample home they are posts, clear of trees and parked cars.
 
 ## Far away
 
