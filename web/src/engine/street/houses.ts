@@ -323,7 +323,7 @@ export function buildHouses(spec: StreetSpec, light: StreetLight, quality: Quali
           if ((c === door && street && chance(id, 3) < 0.5) || oriels.includes(c)) continue;
           for (let f = 1 + (street ? 1 : 0); f < w.floors; f++) if (chance(id, i, c, f) >= 0.18) hung.push([c, f]);
         }
-        if (Math.hypot(mx, my) < (quality === 'high' ? 95 : 58)) trims(bits, a, [dx, dy], [nx, ny], L, base, w, [floorH, table[id * 16 + 10]!], h, seed, [street, door], stone, (c, f) => hung.some((o) => o[0] === c && o[1] === f), free);
+        if (Math.hypot(mx, my) < (quality === 'high' ? 95 : 50)) trims(bits, a, [dx, dy], [nx, ny], L, base, w, [floorH, table[id * 16 + 10]!], h, seed, [street, door], stone, (c, f) => hung.some((o) => o[0] === c && o[1] === f), free);
         // Cloth over some of the shops: three panes are one shop, as the walls' own pattern has it.
         if (street && h.shops) for (let c = 0; c < cols; c += 3) {
           const to = Math.min(c + 3, cols); if (to - c < 2 || chance(id, i, c, 6) < 0.55 || !free()) continue;
