@@ -27,8 +27,8 @@ const NEAR_TV = 8;
 const TINY = { mirror: 0.8, faint: 7 };
 /** A corner of a thing may be this far off in a mirror, dots (engine/lod.ts). */
 const OFF = 1.5;
-/** In a dark screen, furniture this far from it is lost in the dark, m; and so are the smallest parts of you. */
-const DARK_FROM = 5, DARK_YOU = /^(eye|lace|sole|fade)$/;
+/** In a dark screen the smallest parts of you are lost. */
+const DARK_YOU = /^(eye|lace|sole|fade)$/;
 
 export type Look = keyof typeof SHARE;
 type Round = { m: THREE.Mesh; g: THREE.BufferGeometry | null; tall: number; ball: THREE.Sphere; box: THREE.Box3 };
@@ -68,7 +68,6 @@ function cutAtGlass(cam: THREE.PerspectiveCamera, at: THREE.Vector3, n: THREE.Ve
   e[2] = c.x; e[6] = c.y; e[10] = c.z + 1; e[14] = c.w;
 }
 
-const under = (o: THREE.Object3D | null, name: RegExp) => { for (let p = o; p; p = p.parent) if (name.test(p.name)) return true; return false; };
 const round = (v: number) => Math.ceil(v / 128) * 128;
 
 export class Mirrors {
@@ -166,7 +165,7 @@ export class Mirrors {
     // (What only throws a shadow is on a layer of its own.)
     cam.layers.disable(SHADOW_LAYER);
     this.whole(true);
-    const out = [...shut, ...this.unseen(), ...(this.small && g.room.tiled ? this.elsewhere(o, g) : []), ...this.lost(h, g.faint ? TINY.faint : TINY.mirror, sees), ...(g.faint ? this.dark(at) : [])].filter((q) => q?.visible) as THREE.Object3D[];
+    const out = [...shut, ...this.unseen(), ...(this.small && g.room.tiled ? this.elsewhere(o, g) : []), ...this.lost(h, g.faint ? TINY.faint : TINY.mirror, sees), ...(g.faint ? this.dark() : [])].filter((q) => q?.visible) as THREE.Object3D[];
     for (const q of out) q.visible = false;
     o.visible = false;
     this.simpler?.on((m) => this.simpler!.cell * this.dots(this.ballOf.get(m), h) < OFF);
@@ -197,9 +196,9 @@ export class Mirrors {
     return ball ? (this.cam.projectionMatrix.elements[5]! * h) / 2 / Math.max(0.1, ball.center.distanceTo(this.eye) - ball.radius) : Infinity;
   }
 
-  /** What a dark screen at `at` is too dark to show. */
-  private dark(at: THREE.Vector3): THREE.Object3D[] {
-    const out: THREE.Object3D[] = this.round!.filter(({ m, box }) => box.distanceToPoint(at) > DARK_FROM && under(m, /^furniture:/)).map(({ m }) => m);
+  /** What a dark screen is too dark to show. */
+  private dark(): THREE.Object3D[] {
+    const out: THREE.Object3D[] = [];
     this.scene.getObjectByName('you')?.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && DARK_YOU.test((m.material as THREE.Material).name)) out.push(m); });
     return out;
   }
