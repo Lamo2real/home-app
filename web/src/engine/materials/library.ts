@@ -381,10 +381,14 @@ export function skin(m: THREE.MeshStandardMaterial, id: SurfaceId, how: Skin = {
 }
 
 let rehearsing = false;
-/** Draws what nobody sees (a walk being made ready). What it is first to use is fetched, but the picture on the screen is not drawn again for it. */
-export function rehearse(draw: () => void) {
+/**
+ * Builds or draws what is not on the screen: a walk being made ready, a photograph for a card. What it is first to use
+ * is fetched, but the home at rest is not drawn again for it.
+ */
+export function rehearse<T>(go: () => T): T {
+  const was = rehearsing;
   rehearsing = true;
-  try { draw(); } finally { rehearsing = false; }
+  try { return go(); } finally { rehearsing = was; }
 }
 
 /** Something made of this material is drawn: its pictures are wanted. */

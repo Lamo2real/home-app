@@ -1734,7 +1734,7 @@ export async function createHouse(
   async function warmWalk() {
     const key = lightsNow(), opens = walkRig.walls === 'open';
     if (!walkRests() || !warms() || warmFor === key) return;
-    const gen = ++warmGen, guest = !walkOpen.on, dress = () => { if (opens && guest) dressOpen(); }, undress = () => { if (opens && guest) walkOpen.undress(); };
+    const gen = ++warmGen, guest = !walkOpen.on, dress = () => { if (opens && guest) rehearse(dressOpen); }, undress = () => { if (opens && guest) walkOpen.undress(); };
     // On a connection that is paid for by the bit he is fetched when someone walks in.
     const person = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData ? null : walkRig.makeReady();
     dress();

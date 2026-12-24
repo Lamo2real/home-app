@@ -11,6 +11,7 @@ import { cast, photoWorld, type P3, type PhotoWorld, type RGB3 } from '../../lib
 import { dimness, exposure, seenLamp, whiteBalance, type PhotoSky } from '../../lib/photo-sky';
 import { inPicture, PHOTO_ASPECT, pictureRay, type PhotoSpot } from '../../lib/photo-spot';
 import { SHADOW_LAYER } from '../build';
+import { rehearse } from '../materials/library';
 import { smallScreen } from '../light/pace';
 import { slimShadow } from '../light/still';
 import { darkroom, faces, NO_CAP, paper, type Darkroom } from './prints';
@@ -79,7 +80,7 @@ export function createStudio(renderer: THREE.WebGLRenderer, home: () => HomeMode
     const map = renderer.shadowMap, was = { auto: map.autoUpdate, needs: map.needsUpdate, clear: renderer.autoClear, alpha: renderer.getClearAlpha(), clip: renderer.clippingPlanes };
     renderer.getClearColor(clear);
     map.autoUpdate = true; renderer.autoClear = false; renderer.clippingPlanes = []; renderer.setClearColor(0x000000, 0);
-    try { return go(); } finally {
+    try { return rehearse(go); } finally {
       renderer.setRenderTarget(null);
       map.autoUpdate = was.auto; map.needsUpdate = was.needs; renderer.autoClear = was.clear; renderer.clippingPlanes = was.clip; renderer.setClearColor(clear, was.alpha);
     }
