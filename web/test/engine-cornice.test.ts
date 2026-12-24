@@ -10,12 +10,13 @@ const walls = corners.map((a, i) => ({ id: `w${i}`, a, b: corners[(i + 1) % 4]!,
 const cornice = (w: Wall[]) => buildCeiling([room], w).children.find((c) => c.name === 'cornice') as THREE.Mesh | undefined;
 
 describe('the cornice', () => {
-  it('runs round the inside of a room only, a hand down from the ceiling, as one mesh', () => {
+  it('runs round the inside of a room only, no lower than the beam that stays of an open wall, as one mesh', () => {
     const m = cornice(walls)!;
     const box = new THREE.Box3().setFromObject(m), inner = T / 2 - 1e-6;
     expect(box.min.x).toBeGreaterThanOrEqual(-inner); expect(box.max.x).toBeLessThanOrEqual(4 + inner);
     expect(box.min.z).toBeGreaterThanOrEqual(-inner); expect(box.max.z).toBeLessThanOrEqual(3 + inner);
-    expect(box.max.y - box.min.y).toBeCloseTo(0.09);
+    expect(box.max.y - box.min.y).toBeGreaterThan(0.05);
+    expect(box.max.y - box.min.y).toBeLessThan(0.07);
   });
   it('is seen from inside the room: every triangle faces the way its light says', () => {
     const g = cornice(walls)!.geometry, p = g.getAttribute('position'), n = g.getAttribute('normal');

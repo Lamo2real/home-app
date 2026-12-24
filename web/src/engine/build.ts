@@ -379,8 +379,9 @@ export function buildCeiling(rooms: LayoutRoom[], walls: Wall[]) {
   return group;
 }
 
-/** The plaster moulding where a ceiling meets a wall, seen from its end: how far out from the wall and how far down, m. */
-const CORNICE = [[0, -0.09], [0.012, -0.09], [0.015, -0.076], [0.021, -0.052], [0.034, -0.033], [0.054, -0.02], [0.074, -0.014], [0.076, 0]] as const;
+/** The plaster moulding where a ceiling meets a wall, seen from its end: how far out from the wall and how far down, m. No lower than
+ *  what stays of a wall that opens for the camera (`BEAM`, walk-open.ts), so it goes behind that. */
+const CORNICE = [[0, -0.066], [0.01, -0.066], [0.013, -0.056], [0.02, -0.039], [0.033, -0.026], [0.052, -0.017], [0.07, -0.012], [0.072, 0]] as const;
 /**
  * It runs along each side of a wall that has a room, where the wall goes up to the ceiling: straight into the walls it meets, so in a corner two of them
  * make their own mitre. One mesh for the home, in the ceiling's own paint.
