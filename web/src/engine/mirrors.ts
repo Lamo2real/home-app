@@ -72,7 +72,7 @@ export class Mirrors {
   before(look: Look, stand: readonly [number, number] | null, turn = -1) {
     for (const g of glasses.values()) g.uniforms.mrOn.value = 0;
     if (!stand) { this.free(); return; }
-    if (!glasses.size) return;
+    if (!glasses.size || typeof this.renderer.getDrawingBufferSize !== 'function') return; // (tests draw with a stand-in)
     const { camera } = this;
     camera.updateMatrixWorld();
     const best = this.nearest(stand);
