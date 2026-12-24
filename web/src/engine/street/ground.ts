@@ -41,7 +41,7 @@ const WORN = /* glsl */ `{
       vec2 e = vec2(0.8 * stFine.z, 0.0), across = vec2(texture2D(stRoad, stF + e).r - texture2D(stRoad, stF - e).r, texture2D(stRoad, stF + e.yx).r - texture2D(stRoad, stF - e.yx).r); float sure = smoothstep(0.7, 1.3, length(across));
       vec2 way = normalize(across + 1e-4); way = vec2(-way.y, way.x); way *= way.x + way.y < 0.0 ? -1.0 : 1.0; vec2 run = vec2(dot(stG, way), along);
       float drawn = stNoise(run * vec2(0.16, 3.1) + 7.0) * 0.55 + stNoise(run * vec2(0.42, 8.3) + 19.0) * 0.45; stC *= 1.0 + 0.42 * sure * (drawn - 0.5) * (1.0 - smoothstep(0.1, 0.3, stPxm));
-      float dirt = (1.0 - smoothstep(0.25, 1.5, along + 0.9 * (stN3 - 0.5) + 0.7 * (stN1 - 0.5))); stC = mix(stC, stC * vec3(0.64, 0.61, 0.57), 0.75 * dirt);
+      float dirt = (1.0 - smoothstep(0.25, 1.5, along + 0.9 * (stN3 - 0.5) + 0.7 * (stN1 - 0.5))); stC = mix(stC, stC * vec3(0.64, 0.61, 0.57), (0.75 - 0.45 * stNight) * dirt);
       if (stA == 2) stC = mix(stC, vec3(dot(stC, vec3(0.3, 0.6, 0.1))) * vec3(1.02, 1.0, 0.98), 0.7); // the small stones by the kerb: grey granite
       float drop = smoothstep(0.8, 0.86, stNoise(stG * 1.35 + 44.0)); stC *= 1.0 - 0.3 * drop * (1.0 - smoothstep(1.4, 2.6, along));
     }`;

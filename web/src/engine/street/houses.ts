@@ -126,7 +126,7 @@ const WEATHER = /* glsl */ `{
     float rubbed = stNoise(q * vec2(1.7, 2.1) + 15.0) * 0.5 + stNoise(q * vec2(5.3, 6.1)) * 0.3 + stNoise(q * 17.0) * 0.4 * (1.0 - smoothstep(0.03, 0.09, wide)) + 0.2 * smoothstep(0.03, 0.09, wide);
     float drip = smoothstep(0.46, 0.8, stNoise(vec2(q.x * 2.3 + 9.0, v * 0.09)) * 0.6 + stNoise(vec2(q.x * 7.7, v * 0.21 + 3.0)) * 0.4);
     float l = dot(wall, vec3(0.2126, 0.7152, 0.0722)); wall = mix(wall, l * vec3(1.13, 1.02, 0.83), 0.16 + 0.34 * smoothstep(0.3, 0.75, field));
-    wall *= (0.86 + 0.26 * field) * (1.0 + 0.34 * (rubbed - 0.6)) * mix(vec3(1.0), vec3(0.7, 0.68, 0.65), drip * old * (0.45 + 0.55 * smoothstep(eaves - 6.0, eaves - 0.5, v)));
+    wall *= (0.86 + 0.26 * field) * (1.0 + (0.17 + 0.17 * smoothstep(0.02, 0.07, wide)) * (rubbed - 0.6)) * mix(vec3(1.0), vec3(0.7, 0.68, 0.65), drip * old * (0.45 + 0.55 * smoothstep(eaves - 6.0, eaves - 0.5, v)));
     wall *= mix(vec3(1.0), vec3(0.66, 0.63, 0.59), 0.75 * smoothstep(3.4, 0.3, v + 2.4 * (field - 0.4)));
     float mend = smoothstep(0.7, 0.72, stNoise(q * vec2(0.37, 0.52) + 31.0) + 0.05 * stNoise(q * 5.0)); wall *= mix(vec3(1.0), vec3(1.12, 1.1, 1.06), mend * step(0.35, age0));
   }`;
