@@ -262,6 +262,8 @@ void hsSurface() {
     // Dirt runs only where water does: from under a ledge down, in thin sharp threads of every length, thickest right below it.
     float thread = smoothstep(0.52, 0.66, hsNoise(vec2(vHsUv.x * 11.0, vHsUv.y * 0.35 + 3.0)) * 0.7 + hsNoise(vec2(vHsUv.x * 29.0, vHsUv.y * 0.7)) * 0.3), last = hsNoise(vec2(vHsUv.x * 4.3 + 20.0, floor(vHsUv.y * 0.31))), few = smoothstep(0.42, 0.7, hsNoise(vec2(vHsUv.x * 0.9 + 6.0, floor(vHsUv.y * 0.31) * 3.0)));
     c *= mix(vec3(1.0), vec3(0.72, 0.7, 0.665), D.y * thread * smoothstep(0.7 * last, 0.7 * last + 0.3, wet) * (0.12 + 0.68 * few));
+    // Right under a ledge, and in the corner beside a surround, the sun and the wall opposite do not reach either.
+    c *= mix(vec3(1.0), vec3(0.5, 0.48, 0.46), smoothstep(0.82, 0.3, vHsShade));
     // The street's dirt: strongest at the foot, its upper edge uneven.
     c *= mix(vec3(1.0), vec3(0.74, 0.71, 0.67), 0.6 * D.y * smoothstep(2.8, 0.2, high + 2.2 * (patches - 0.4)) * (1.0 - hsOut));
   }
