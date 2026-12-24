@@ -112,7 +112,7 @@ export function houseUniforms(materials: HouseMaterial[], windows: HouseWindow[]
     /** 1: the roof let down round the open home (house/low-roof.ts): beside lit rooms it is grey at night, never blue. */
     hsLow: { value: 0 },
     /** Street lamps: where (y in the engine) and how strong; their colour. */
-    hsLamps: { value: Array.from({ length: LAMPS }, () => new THREE.Vector4(0, -1e4, 0, 0)) }, hsLampTint: { value: new THREE.Color('#ffd9b0') },
+    hsLamps: { value: Array.from({ length: LAMPS }, () => new THREE.Vector4(0, -1e4, 0, 0)) }, hsLampTint: { value: new THREE.Color('#ffcf9a') },
     /** Metres to the houses across the street, and how high they stand. */
     hsAcross: { value: new THREE.Vector2(20, 17) },
     /** The chimneys, on the plan: x and z, half their width; w is 1 for one that is there. Soot runs down the roof below them. */
@@ -505,7 +505,7 @@ Hw hwLook() {
   look_ = mix(look_, vec3(5.6, 4.0, 2.5), ltHome.w);
   #endif
   float on = kind > 2.5 ? step(0.02, hsLit) : step(rank, hsLit * (shop > 0.5 ? 0.86 : kind > 1.5 ? 0.9 : 0.42)) * step(0.02, hsLit);
-  vec3 warm = mix(vec3(1.0, 0.58, 0.27), vec3(1.0, 0.78, 0.55), r.w); if (shop > 0.5) warm = vec3(1.0, 0.86, 0.68);
+  vec3 warm = mix(vec3(1.0, 0.58, 0.27), vec3(1.0, 0.78, 0.55), r.w); if (shop > 0.5) warm = mix(vec3(1.0, 0.86, 0.68), vec3(1.0, 0.72, 0.44), hsLit);
   vec3 lamp = warm * on * hsGain * look_ * mix(vec3(1.0), (shop > 0.5 ? vec3(8.0) : vec3(2.1) * mix(vec3(1.0, 0.9, 0.78), vec3(0.95, 1.0, 1.1), r.z * r.z)), hsLit * (1.0 - hsOut)) * mix(0.28 + 0.8 * r.y * r.y + 0.25 * r.x, 0.4 + 0.6 * r.z * r.z + 0.25 * r.x, hsLit * (1.0 - hsOut)) * (shop > 0.5 ? mix(2.0, 1.0, hsLit * (1.0 - hsOut)) : 1.0);
   // The home's own windows, seen from outside: a warm room in every one, brighter than any neighbour's, by day a little too.
   float own_on = 1.0;
@@ -739,7 +739,7 @@ reflectedLight.indirectDiffuse *= hsOpen; reflectedLight.indirectSpecular *= hsO
 reflectedLight.directDiffuse += BRDF_Lambert(material.diffuseColor) * (hsStreet(vHsP, inverseTransformDirection(normal, viewMatrix)) + hsYard(vHsP, inverseTransformDirection(normal, viewMatrix)) + hsFromYard(vHsP, vHsN) * (1.0 + 0.4 * hsOut) + hsOntoLedge(vHsN) * (1.0 - step(0.3, hsRoof[int(vHsMat + 0.5)]))) * hsOpen;
 { reflectedLight.directDiffuse += RECIPROCAL_PI * hsColour * hsMoonlit(inverseTransformDirection(normal, viewMatrix)) * max(hsSheet, 0.85 * (1.0 - abs(vHsN.y))) * mix(1.0, hsOpen, 0.6) * hsHeld(hsColour) / (1.0 + 2.0 * hsPale); }
 // A flat roof of grey felt between red ones looks navy under a blue night: the blue is taken out.
-{ vec3 flat_ = mix(vec3(1.0), vec3(1.12, 0.97, 0.9), hsMoon * smoothstep(0.985, 0.998, vHsN.y)); reflectedLight.directDiffuse *= flat_; reflectedLight.indirectDiffuse *= flat_; reflectedLight.indirectSpecular *= flat_; reflectedLight.directSpecular *= flat_; }
+{ vec3 flat_ = mix(vec3(1.0), vec3(1.22, 0.97, 0.8), hsMoon * smoothstep(0.985, 0.998, vHsN.y)); reflectedLight.directDiffuse *= flat_; reflectedLight.indirectDiffuse *= flat_; reflectedLight.indirectSpecular *= flat_; reflectedLight.directSpecular *= flat_; }
 // Beside the open home at night the walls outside stay well under the lit rooms: those are what you see first.
 { float under = 1.0 - (0.52 - 0.2 * max(vHsN.y, 0.0)) * hsCutOpen * hsLit * (1.0 - hsOut); reflectedLight.directDiffuse *= under; reflectedLight.indirectDiffuse *= under; reflectedLight.indirectSpecular *= under; }
 // Under a night sky plaster and stone have the town's grey-brown, whatever way they face, and a pale trim is no lighter than the wall it is on: nothing there would light it.

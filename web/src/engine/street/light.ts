@@ -137,7 +137,7 @@ export class StreetLight {
     u.stFar.value = s.air ?? 0.0012;
     // Light made by people: as bright in the picture whatever its exposure is.
     const own = 1.2 / Math.max(0.2, s.exposure ?? 1.2);
-    u.stLamp.value.setRGB(1, 0.69, 0.41).multiplyScalar(8 * night * own);
+    u.stLamp.value.setRGB(1, 0.61, 0.31).multiplyScalar(8.6 * night * own);
     u.stGlowK.value = own;
     // A sky sends out what falls on the ground over pi, and more than that low down. Under cloud it is as white as it is bright.
     const lum = 0.2126 * sky.r + 0.7152 * sky.g + 0.0722 * sky.b, k = s.hemiIntensity / PI, glow = night * 0.02 * own, clear = THREE.MathUtils.smoothstep(s.sunIntensity, 0.3, 1.6);
@@ -210,7 +210,7 @@ vec3 stTown(vec3 e, vec3 own, float k) { vec3 w = vec3(0.2126, 0.7152, 0.0722); 
 // c: the roof's own colour. Pale ones are held back, and in the dark the eye sees less colour the further off: the home's own roof stays the clearest.
 vec3 stMoonlit(vec3 c) {
   float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-  return stMoon * stOld(c) * vec3(0.92, 1.0, 1.12) * (0.03 + (0.075 + 0.04 * stNoMoon) * max(vStN.y, 0.0) + 0.26 * stNoMoon * max(dot(vStN, stSunTo), 0.0)) * mix(vec3(1.0), l / max(c, vec3(0.02)), 0.15) * mix(vec3(1.0), vec3(1.1, 1.0, 0.8), smoothstep(0.2, 0.5, l)) / (1.0 + 5.5 * l);
+  return stMoon * stOld(c) * vec3(1.04, 1.0, 0.9) * (0.03 + (0.075 + 0.04 * stNoMoon) * max(vStN.y, 0.0) + 0.26 * stNoMoon * max(dot(vStN, stSunTo), 0.0)) * mix(vec3(1.0), l / max(c, vec3(0.02)), 0.15) * mix(vec3(1.0), vec3(1.1, 1.0, 0.8), smoothstep(0.2, 0.5, l)) / (1.0 + 5.5 * l);
 }
 // The sky a surface mirrors in a direction: the houses across below the roofs, the sky above them.
 vec3 stSkyTo(vec3 d, float open) {
@@ -237,7 +237,8 @@ const TOWN = /* glsl */ `{ float k = stMoon * mix(0.7, 1.0, stSide);
   #ifdef LT_LIT
   k *= 1.0 - ltHome.w;
   #endif
-  reflectedLight.directDiffuse = stTown(reflectedLight.directDiffuse, material.diffuseColor, k); reflectedLight.indirectDiffuse = stTown(reflectedLight.indirectDiffuse, material.diffuseColor, k); reflectedLight.indirectSpecular *= 1.0 - 0.5 * k; reflectedLight.directSpecular *= 1.0 - 0.5 * k; }`;
+  float roof_ = k * smoothstep(0.2, 0.5, vStN.y) * step(5.0, vStRise); // a roof mirrors a sky that is as good as black
+  reflectedLight.directDiffuse = stTown(reflectedLight.directDiffuse, material.diffuseColor, k); reflectedLight.indirectDiffuse = stTown(reflectedLight.indirectDiffuse, material.diffuseColor, k); reflectedLight.indirectSpecular *= (1.0 - 0.5 * k) * (1.0 - 0.6 * roof_); reflectedLight.directSpecular *= (1.0 - 0.5 * k) * (1.0 - 0.6 * roof_); }`;
 
 /** Adds the street's light to one of three's standard materials. */
 export function outside(m: THREE.MeshStandardMaterial, light: StreetLight, p: Patch): THREE.MeshStandardMaterial {
@@ -319,10 +320,13 @@ export function outside(m: THREE.MeshStandardMaterial, light: StreetLight, p: Pa
       .replace('#include <tonemapping_fragment>', `
   { float stD = length(vViewPosition) * stFar; gl_FragColor.rgb = mix(stHaze, gl_FragColor.rgb, exp(-stD * stD - stD * 0.12)); }
   #ifdef LT_LIT // from outside the town's own air lies between: past the home every street is paler and cooler than the one before it. Out of a room engine/light has it.
-  { float stOn = max(length(vViewPosition) - 145.0, 0.0), stBetween = 1.0 - exp(-stOn * 0.0018 * smoothstep(0.0, 120.0, stOn) * (1.0 - ltHome.w)); gl_FragColor.rgb = mix(gl_FragColor.rgb, stHaze * mix(vec3(0.93, 1.08, 1.24), vec3(0.8), stNight), stBetween); }
+  { float stOn = max(length(vViewPosition) - 145.0, 0.0), stBetween = 1.0 - exp(-stOn * 0.0018 * smoothstep(0.0, 120.0, stOn) * (1.0 - ltHome.w)); gl_FragColor.rgb = mix(gl_FragColor.rgb, stHaze * mix(vec3(0.93, 1.08, 1.24), vec3(0.95, 0.76, 0.58), stNight), stBetween); }
   #endif
   #include <tonemapping_fragment>`);
     f = f.replace('#include <color_fragment>', `#include <color_fragment>\n${p.color ?? ''}
+  // Pale felt, lead and tin look blue under a night sky: in the dark they are plain grey roofs. Red tiles stay red.
+  { float l = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)), up = stMoon * smoothstep(0.2, 0.5, vStN.y) * step(5.0, vStRise);
+    diffuseColor.rgb = mix(diffuseColor.rgb, l * vec3(1.05, 1.0, 0.92), 0.8 * up * smoothstep(0.0, 0.04, diffuseColor.b - diffuseColor.r)) * (1.0 - 0.45 * up * smoothstep(0.1, 0.4, l)); }
   #ifdef LT_LIT // out of a room by day: as the home's own house has it (engine/house/material.ts seen)
   diffuseColor.rgb = mix(diffuseColor.rgb, 1.22 * pow(max(diffuseColor.rgb, 0.0), vec3(1.3)), ltHome.w * ltHaze.w);
   #endif`);
