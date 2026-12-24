@@ -48,6 +48,7 @@ import { fitSunShadow, resolveLiveSky, shadowBiasFor, shadowRadiusFor, type Live
 import { WalkOpen } from './walk-open';
 import { WalkOutline } from './walk-outline';
 import { FigureShadow } from './person-shadow';
+import { WalkHide } from './walk-hide';
 import { PERSON_FILE, WalkRig, type WalkFigure } from './walk-rig';
 import { StreetHost, type StreetWeather } from './street/in-home';
 import { WindowViewLayer } from './window-views';
@@ -440,6 +441,7 @@ export async function createHouse(
     (o) => compileAndWait(renderer as unknown as Compiler, o, camera, () => !disposed, scene), personFile);
   walkRig.walls = opts.walkWalls ?? 'solid';
   scene.add(walkRig.root);
+  const walkHide = new WalkHide();
   const figureShadow = new FigureShadow(renderer, scene, sun, walkRig.root);
   /** The line round the lamp you can switch. */
   const lampLine = new WalkOutline(renderer);
@@ -642,6 +644,7 @@ export async function createHouse(
     if (windowViews.tick(now)) more = true;
     if (walkRig.tick(now, light.sunlit, camera.position)) more = true;
     if (openWalls(now)) more = true;
+    if (walkState && !poseTween) walkHide.update(model.layout, model, camera.position, walkOpen.open.walls); else walkHide.show();
 
     for (const [id, tw] of tweens) {
       const k = Math.max(0, Math.min(1, (now - tw.t0) / tw.dur)); // a frame's clock can be a hair behind the click
@@ -675,6 +678,7 @@ export async function createHouse(
     if (still && !light.aside && light.pace.still(!more && atRest())) { resizeDue = true; if (!more) { light.pace.rest(); requestRender(); return; } }
     if (more) { if (!light.aside) light.pace.frame(now); requestRender(); return; }
     light.pace.rest();
+    if (!walkState) figureShadow.rest();
     if (still && !asked && !light.aside && active && atRest() && !prewarming) {
       still.begin();
       if (still.running && !raf) raf = requestAnimationFrame(frame);
@@ -736,6 +740,7 @@ export async function createHouse(
   function build(next: HomeLayout): boolean {
     const rebuilt = syncBuilding(next), dressed = walkOpen.on;
     walkOpen.undress(); // the plan's own meshes, before any of them is thrown away
+    walkHide.reset();
     const r = model.sync(next);
     for (const id of tweens.keys()) if (r.fixtures.has(id) || !views.has(id)) tweens.delete(id);
     if (r.changed) light.layoutChanged(model.layout, r.structure);
@@ -3337,7 +3342,7 @@ export async function createHouse(
     setActive(a) {
       active = a;
       if (a) syncBuilding(model.layout);
-      if (!a) clearKeys();
+      if (!a) { clearKeys(); light.still?.away(); }
       if (!a && raf) { cancelAnimationFrame(raf); raf = 0; }
       if (!a) return;
       // Nothing changed while it was hidden: the finished picture once more, nothing is worked out again. The lamp buttons may be new: they hear where they go.

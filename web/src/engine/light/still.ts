@@ -243,6 +243,13 @@ export class StillView {
     this.rest = window.setTimeout(() => { this.rest = 0; this.leaving = false; this.free(); }, MOVING_MS);
   }
 
+  /** The view is hidden (another tab): nobody needs its working pictures. A finished picture stays, for when it comes back. */
+  away() {
+    const { done } = this;
+    this.stop();
+    if (done) this.giveBack(); else { this.n = 0; this.free(); }
+  }
+
   /** Back to the plain view's own lights. Safe to call at any time. */
   stop() {
     if (this.rest) { clearTimeout(this.rest); this.rest = 0; }
