@@ -101,8 +101,8 @@ Clean glass has no colour of its own. By day you see out through it. At night, i
 the yard and, over it, your own room.
 
 - **How much:** little when you look straight at it, more the more you look along it (two panes, four faces: about a
-  seventh of the light straight on, of which the picture shows 42 %, so the yard stays the clearer of the two). By day the outside
-  outshines it: a faint veil, lighter above and darker below (70 %).
+  seventh of the light straight on, of which the picture shows 42 %, so the yard stays the clearer of the two). By day it is as
+  much of a room that is much darker than the outside, and the picture shows less of it (30 %): no milky veil over the view.
   In a dark room there is nothing to mirror, so the glass is clear.
 - **What:** one look into the room for each point of the glass. The eye looks through the pane at what is far off, so the room in
   it is out of focus: light above and dark below, with no line where wall and ceiling meet; the furniture as

@@ -580,7 +580,7 @@ export class HomeLight {
     const e = 0.05 / Math.max(0.05, exposure), wb = this.eye!;
     // Nor is a screen that is off ever a hole in the picture: some of the room always lies in it.
     M.screen.emissive.setRGB(1 / Math.max(0.05, wb[0]), 1.02 / Math.max(0.05, wb[1]), 1.1 / Math.max(0.05, wb[2]));
-    M.screen.emissiveIntensity = 0.2 * e;
+    M.screen.emissiveIntensity = 0.6 * e;
     this.h.figure.traverse((o) => {
       const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
       if (!m?.isMeshStandardMaterial) return;

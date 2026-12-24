@@ -123,7 +123,7 @@ vec3 ltGlass(vec3 toEye, vec3 n, out float share) {
   vec3 V = normalize(toEye), N = n * mat3(viewMatrix), D = -V * mat3(viewMatrix), R = reflect(D, N);
   float slant = 1.0 - clamp(dot(V, n), 0.0, 1.0), f = 0.04 + 0.96 * slant * slant * slant * slant * slant;
   // Two panes, four faces: a seventh of the light straight on, and the eye takes some of that away: it looks through. At night the yard stays the clearer of the two; by day the room is so much darker than the outside that only a slant shows it.
-  share = 4.0 * f / (1.0 + 3.0 * f) * mix(0.42, 0.7, ltHaze.w);
+  share = 4.0 * f / (1.0 + 3.0 * f) * mix(0.42, 0.3, ltHaze.w);
   vec3 P = cameraPosition - toEye * mat3(viewMatrix), at = P + N * 0.45;
   vec4 m = floor(texelFetch(ltPlanMap, ivec2(clamp((at.xz - ltMapBox.xy) * ltMapBox.zw, 0.001, 0.999) * ${CELLS}.0), 0) * 255.0 + 0.5);
   if (m.r > 249.0 || ltHome.w < 0.02) { share *= 0.15; return vec3(0.0); }
@@ -149,16 +149,16 @@ vec3 ltGlass(vec3 toEye, vec3 n, out float share) {
   if (lgYou[0].w > 0.5) {
     vec2 to = lgYou[0].xy - P.xz; float flat_ = max(dot(R.xz, R.xz), 1e-4), t = dot(to, R.xz) / flat_, y = P.y + R.y * t; vec2 o = R.xz * t - to;
     float x = abs(dot(o, vec2(-R.z, R.x)) / sqrt(flat_));
-    float body = max(x - mix(mix(0.155, 0.215, smoothstep(0.95, 1.38, y)), 0.06, smoothstep(1.4, 1.53, y)), max(y - 1.55, 0.86 - y));
+    float body = max(x - mix(0.16, 0.22, smoothstep(0.95, 1.36, y)) * sqrt(max(0.06, 1.0 - 38.0 * max(0.0, y - 1.38) * max(0.0, y - 1.38))), max(y - 1.55, 0.86 - y));
     float arm = length(vec2(x - 0.255 - 0.03 * (1.4 - y), y - clamp(y, 0.8, 1.36))) - 0.05, leg = max(length(vec2(x - 0.095, 0.0)) - 0.078, y - 0.95);
     float neck = max(x - 0.056, abs(y - 1.54) - 0.08), head = (length(vec2(x / 0.078, (y - 1.68) / 0.12)) - 1.0) * 0.085, d = min(min(body, arm), min(leg, min(neck, head)));
     float away = 0.022 + 0.012 * t; me = smoothstep(away, -away, d) * step(0.25, t) * step(t, run + 0.2);
     float hair = max(smoothstep(1.715, 1.745, y), smoothstep(0.055, 0.075, x) * step(1.64, y));
-    vec3 cloth = y > 1.5 ? mix(vec3(0.46, 0.27, 0.19) * (1.0 - 0.3 * smoothstep(0.03, 0.0, abs(y - 1.685)) * smoothstep(0.05, 0.02, abs(x - 0.03))), vec3(0.035, 0.022, 0.014), hair) : y > 0.93 ? vec3(0.27, 0.25, 0.23) * (0.7 + 0.3 * smoothstep(0.0, 0.05, abs(body - arm))) : vec3(0.035, 0.045, 0.075);
-    rim = me * smoothstep(-0.075, 0.0, d);
+    vec3 cloth = y > 1.5 ? mix(vec3(0.42, 0.29, 0.22) * (1.0 - 0.3 * smoothstep(0.03, 0.0, abs(y - 1.685)) * smoothstep(0.05, 0.02, abs(x - 0.03))), vec3(0.035, 0.022, 0.014), hair) : y > 0.93 ? vec3(0.27, 0.25, 0.23) * (0.7 + 0.3 * smoothstep(0.0, 0.05, abs(body - arm))) : vec3(0.035, 0.045, 0.075);
+    rim = me * smoothstep(-0.035, 0.0, d);
     own = mix(own, cloth * (1.0 - 0.45 * rim), me); face = vec3(P.x + R.x * t, y, P.z + R.z * t); at_ = mix(q, face, me);
     // What is light behind you runs round your edge.
-    glow = mix(glow, glow * (0.5 * cloth + 1.1 * rim * rim), me);
+    glow = mix(glow, glow * (1.3 * cloth + 0.8 * rim * rim), me);
   }
   vec3 light = max(ltRoomAmb[room].rgb, vec3(0.0)) * dim * mix(0.8, 2.0, ltHaze.w), lamps = vec3(0.0);
   for (int i = 0; i < ${MAX_SHINES}; i++) {
