@@ -6,7 +6,7 @@
 import type { House } from '../../engine';
 import type { PhotoSession } from '../../engine/photo/studio';
 import { keepPhoto, readPhoto } from '../../lib/photo-cache';
-import { photoSpec, roomView, layoutKey, type PhotoSpec } from '../../lib/photo-plan';
+import { photoRoom, photoSpec, roomView, viewKnown, layoutKey, type PhotoSpec } from '../../lib/photo-plan';
 import { photoSky } from '../../lib/photo-sky';
 import { askedPhotos, preferred, setMaking, onAsked, onForget, photoShown, setPhoto } from '../../lib/photo-store';
 import { readItem } from '../../lib/storage';
@@ -33,7 +33,8 @@ type Quality = 'high' | 'low';
 /** 'off' (the browser tests): none. 'quick': fewer drawings, for the test that looks at them. */
 const wish = () => readItem('lumen.photos');
 
-export function startPhotos(store: Store, house: House, quality: Quality): () => void {
+/** `after`: nothing is worked out before this has come (the home's own first picture): choosing where the camera stands takes a while. */
+export function startPhotos(store: Store, house: House, quality: Quality, after?: Promise<unknown>): () => void {
   const studio = house.photos;
   if (!studio?.able || wish() === 'off' || (!wish() && studio.weak)) return () => {};
   const quick = wish() === 'quick', phone = matchesNow(PHONE_QUERY);
@@ -71,11 +72,21 @@ export function startPhotos(store: Store, house: House, quality: Quality): () =>
 
   /** The photographs to make now, the ones on the screen only. */
   type Todo = PhotoSpec & { size: Size };
-  const todo = (): Todo[] => {
+  const asks = () => {
     const s = store.get();
-    if (s.status !== 'ready' || !s.home) return [];
+    if (s.status !== 'ready' || !s.home) return null;
     const picked = s.focusRoom ? { roomId: s.focusRoom, hueRoomId: store.hueRoomFor(s.focusRoom) } : null;
-    const input = { layout: s.layout, home: s.home, scenes: store.scenes, sky: skyLight(s), picked };
+    return { layout: s.layout, home: s.home, scenes: store.scenes, sky: skyLight(s), picked };
+  };
+  /** A room whose picture is asked for, but not yet from where. */
+  const unseen = () => {
+    const at = asks();
+    for (const name of at ? askedPhotos() : []) { const r = photoRoom(name, { ...at!, size: '' }); if (r && !viewKnown(at!.layout, r)) return { layout: at!.layout, ...r }; }
+    return null;
+  };
+  const todo = (): Todo[] => {
+    const s = store.get(), input = asks();
+    if (!input) return [];
     const sized = (name: string, size: Size): Todo | null => { const spec = photoSpec(name, { ...input, size: `${size[0]}x${size[1]}${quick ? 'q' : ''}${street() && size !== slim ? 's' : ''}` }); return spec && { ...spec, size }; };
     const small = !quick && house.walking;
     const out: Todo[] = [];
@@ -169,6 +180,11 @@ export function startPhotos(store: Store, house: House, quality: Quality): () =>
     try {
       do {
         again = false;
+        // Where the camera stands in each room, one at a time: the page never stops for all of them at once.
+        if (unseen()) {
+          for (let r = unseen(); r; r = unseen()) { await idle(); if (stopped) return; roomView(r.layout, r.roomId, r.ofLamps); }
+          swap();
+        }
         // First what is there already: at once, however busy the person is.
         for (const spec of todo()) {
           const url = ready.get(spec.key);
@@ -195,7 +211,8 @@ export function startPhotos(store: Store, house: House, quality: Quality): () =>
     }
   }
   setMaking(true);
-  const later = () => { if (stopped) return; doubt = true; swap(); clearTimeout(soon); soon = setTimeout(() => void run(), 200); };
+  let open = !after;
+  const later = () => { if (stopped || !open) return; doubt = true; if (!unseen()) swap(); clearTimeout(soon); soon = setTimeout(() => void run(), 200); };
 
   let was: unknown[] = [];
   const stopStore = store.subscribe(() => {
@@ -212,7 +229,7 @@ export function startPhotos(store: Store, house: House, quality: Quality): () =>
   for (const e of events) window.addEventListener(e, touch, { capture: true, passive: true });
   const blur = () => { held = false; };
   window.addEventListener('blur', blur);
-  later();
+  if (after) void after.then(() => { open = true; later(); }); else later();
   return () => {
     stopped = true;
     setMaking(false);

@@ -11,6 +11,8 @@ import { AT_REST, hipsAtEase, moveOn, tipOf, type BodyPose, type Legs } from '..
 import { STANDING, type Avatar, type AvatarPose, type Sole } from './avatar';
 import { readPerson, type PersonFile } from './person-file';
 import { reachTo, type Arm } from './person-reach';
+import { smallScreen } from './light/pace';
+import { coarse } from './lod';
 
 type V = THREE.Vector3;
 type Turn = THREE.Quaternion;
@@ -101,6 +103,27 @@ function shape(m: THREE.SkinnedMesh) {
   g.setAttribute('normal', new THREE.BufferAttribute(turned, 3));
 }
 
+/** On a phone his shadow, and he in a mirror as wide as a thumb, are of a simpler shape: a corner may be so far off, m. */
+const FEWER = 0.012;
+function fewer(m: THREE.SkinnedMesh) {
+  const g = m.geometry, all = g.index;
+  if (!all || !smallScreen()) return;
+  // (The file keeps some of its corners packed.)
+  const loose = (name: string) => { const a = g.getAttribute(name), out = new Float32Array(a.count * 3); for (let i = 0; i < a.count; i++) out.set([a.getX(i), a.getY(i), a.getZ(i)], i * 3); return new THREE.BufferAttribute(out, 3); };
+  const own = new THREE.BufferGeometry().setAttribute('position', loose('position')).setAttribute('normal', loose('normal')).setIndex(all), c = coarse(own, FEWER);
+  if (c === own || !c.index) return;
+  // Both lists of triangles in one: which one is drawn is only a matter of where it begins.
+  const n = all.count, some = c.index.count, ids = new Uint32Array(n + some), whole = () => g.setDrawRange(0, n), simple = () => g.setDrawRange(n, some);
+  ids.set(all.array); ids.set(c.index.array, n);
+  g.setIndex(new THREE.BufferAttribute(ids, 1));
+  whole();
+  m.onBeforeShadow = simple;
+  m.onAfterShadow = whole;
+  // (The sun's camera: his shadow drawn by itself, person-shadow.ts.)
+  m.onBeforeRender = (_r, _s, camera) => { if (camera.userData.mirror || (camera as THREE.OrthographicCamera).isOrthographicCamera) simple(); };
+  m.onAfterRender = whole;
+}
+
 /** Too small to see in his shadow. */
 const NO_SHADOW = /^(eye|lace|fade)$/;
 
@@ -139,6 +162,7 @@ export class Person implements Avatar {
       const material = m.material as THREE.MeshStandardMaterial;
       this.meshes.push(m);
       shape(m);
+      fewer(m);
       m.castShadow = !NO_SHADOW.test(material.name);
       m.receiveShadow = true;
       m.frustumCulled = false; // its box is that of the file's pose

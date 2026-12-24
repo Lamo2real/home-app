@@ -258,7 +258,8 @@ coarse picture of plain blocks (`lib/photo-rays.ts`). The best one shows depth, 
 nothing right in front, and no bare wall or tall cupboard in the middle. The room's main piece (`MAIN`: the table, the bed,
 the desk, the worktop, the bath, the bench in the hallway) stands whole in it, and the next room's things count against it.
 A hallway is seen straight down it, at its bench and coats, from about two and a half metres (`downTheHall`): from a corner a
-narrow hallway is only a wall. A picture of its lamps is taken from further off.
+narrow hallway is only a wall. A picture of its lamps is taken from further off. Choosing takes a while, so it waits for the
+home's own first picture and is then done one room at a time, between frames.
 
 **How it is taken** (`engine/photo/`)
 - The room is drawn from a scene of its own, in the renderer Home already has: whole walls, ceilings, shut outer doors.

@@ -16,6 +16,7 @@ import { HIDDEN, pickLevels, type Kind } from './levels';
 import { bin, bollard, bush, cabinet, cafe, dome, farBike, farCafe, farCar, farPerson, hedge, lampStandIn, parkLamp, pine, post, shelter, sign, signal, table, treeStandIn } from './shapes';
 import { Solid, chance } from './solid';
 import { CROWN, CUT, grownTree, spraySheet } from './trees';
+import { outlook, outward } from '../sectors';
 
 type Look = { file?: string; mesh?: string; stand: () => THREE.BufferGeometry; upTo: number; most?: number };
 type Sort = { name: string; looks: Look[]; wood?: boolean };
@@ -376,12 +377,12 @@ export function buildCrowd(spec: StreetSpec, light: StreetLight, quality: Qualit
     eye.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(inv);
     way.set(0, 0, -1).transformDirection(camera.matrixWorld);
     // The lens, and where the picture lies on the screen: an open panel moves it aside, and other things come into view.
-    const p = camera.projectionMatrix.elements, f = p[0]! + 7 * p[5]! + 31 * Math.round((p[8] ?? 0) * 50) + 977 * Math.round((p[9] ?? 0) * 50);
+    const p = camera.projectionMatrix.elements, f = p[0]! + 7 * p[5]! + 31 * Math.round((p[8] ?? 0) * 50) + 977 * Math.round((p[9] ?? 0) * 50) + (outlook.camera === camera && outlook.box ? outlook.box.reduce((a, v, i) => a + v * 13 ** (i + 1), 1e5) : 0);
     if (!stale && eye.distanceToSquared(last) < 0.16 && way.dot(lastWay) > 0.9994 && f === fov) return;
     const moved = stale || eye.distanceToSquared(last) >= 0.16;
     stale = false; fov = f; last.copy(eye); lastWay.copy(way);
     if (moved) for (let i = 0; i < items.length; i++) dist[i] = Math.max(0, items[i]!.at.distanceTo(eye) - items[i]!.r * 0.4);
-    view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(lod.matrixWorld);
+    outward(camera, view).multiply(lod.matrixWorld);
     frustum.setFromProjectionMatrix(view);
     // What the camera does not see takes no room from what it does.
     for (let i = 0; i < items.length; i++) { const it = items[i]!; ball.center.copy(it.at); ball.center.y += it.r * 0.6; ball.radius = it.r * 1.25 + 1; inView[i] = frustum.intersectsSphere(ball) ? dist[i]! : Infinity; }

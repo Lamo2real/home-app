@@ -458,6 +458,7 @@ export class HomeLight {
       lid.position.y = y - (old ? 0 : LID_M);
       lid.scale.y = old ? 1 : 1 + LID_M / 0.06;
       lid.onBeforeShadow = old ? () => {} : (_r, _o, _c, from) => g.setDrawRange(0, (from as THREE.OrthographicCamera).isOrthographicCamera ? Infinity : 0);
+      lid.onBeforeRender = old ? () => {} : () => g.setDrawRange(0, 0); // nothing of it shows
       g.setDrawRange(0, Infinity);
     }
   }

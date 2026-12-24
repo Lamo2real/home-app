@@ -193,7 +193,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
         houseRef.current = h;
         window.__lumen = { frames: () => h.frames, house: h };
         if (h.ui) setHomeHeading(h.ui.heading);
-        if (h.photos) stopPhotos = startPhotos(store, h, quality);
+        if (h.photos) stopPhotos = startPhotos(store, h, quality, new Promise<void>((ok) => { const off = h.on('frame', () => { off(); setTimeout(ok, 0); }); }));
         h.on('anchors', (a) => { anchorsRef.current = a; placeHotspots(); });
         setView(h.view);
         setMarked(h.view === 'building');

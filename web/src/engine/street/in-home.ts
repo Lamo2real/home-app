@@ -12,6 +12,7 @@ import { readItem } from '../../lib/storage';
 import type { GroundWeather, Season, StreetSpec } from '../../lib/street-spec';
 import { lt } from '../light/shared';
 import type { Quality, Street, StreetSky } from './index';
+import { bySector } from '../sectors';
 
 export type StreetWeather = { ground: GroundWeather; season: Season };
 /** Where the street's own zero lies in the scene, and which way its north looks. */
@@ -217,6 +218,8 @@ export class StreetHost {
       this.street = made;
       this.root.add(made.group);
       this.put();
+      // The home stands about where the plan begins.
+      made.group.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && m.frustumCulled) bySector(m, 0, 0); });
       if (!spec.photos.length && this.photos.length) made.setPhotos(this.photos);
       this.o.changed();
       await made.load();
