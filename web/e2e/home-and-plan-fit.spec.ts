@@ -14,7 +14,7 @@ async function hotspotsSettled(page: Page) {
   await page.waitForFunction(() => (window.__lumen?.frames() ?? 0) > 0);
   let last = '';
   await expect.poll(async () => {
-    const now = await page.locator('.hotspot').evaluateAll((els) => els
+    const now = await page.locator('.hotspot, .room-tag:not(.building-home)').evaluateAll((els) => els
       .filter((e) => (e as HTMLElement).style.visibility !== 'hidden')
       .map((e) => (e as HTMLElement).style.transform).join('|'));
     const same = now === last && now !== '';
@@ -36,8 +36,18 @@ test('every lamp button on the 3D home is on screen and none sits on another', a
     await page.setViewportSize(size);
     await page.goto('/?demo=1');
     await hotspotsSettled(page);
-    const spots = await hotspotCentres(page);
-    expect(spots.length).toBeGreaterThan(5);
+    if (isPhone(info)) {
+      // From far away a room's name stands for its lamps, with a light on it when some are on. Gone to a room, each lamp is there.
+      expect(await hotspotCentres(page)).toEqual([]);
+      await expect(page.locator('.room-tag', { hasText: 'Living room' }).locator('.tag-lit')).toBeVisible();
+      await expect(page.locator('.room-tag', { hasText: 'Kitchen' }).locator('.tag-lit')).toHaveCount(0);
+      await page.locator('.room-tag', { hasText: 'Living room' }).click();
+      await stopsMoving(page.getByRole('region', { name: 'Living room lights' }));
+      await hotspotsSettled(page);
+    }
+    // (The camera is on this room then: the lamps of the others may lie past the edge.)
+    const spots = (await hotspotCentres(page)).filter((s) => !isPhone(info) || s.name.includes(', Living room, '));
+    expect(spots.length).toBeGreaterThan(isPhone(info) ? 2 : 5);
     for (const s of spots) {
       expect(s.x, `${s.name} at ${size.width}`).toBeGreaterThanOrEqual(0);
       expect(s.x, `${s.name} at ${size.width}`).toBeLessThanOrEqual(size.width);
@@ -54,17 +64,18 @@ test('every lamp button on the 3D home is on screen and none sits on another', a
   }
 });
 
-test('no bar covers a lamp on any phone, upright or held sideways', async ({ page }, info) => {
+test('no bar covers a room’s name on any phone, upright or held sideways', async ({ page }, info) => {
   test.skip(!isPhone(info), 'phone sizes');
   test.setTimeout(150_000);
   for (const size of [{ width: 402, height: 874 }, { width: 402, height: 714 }, { width: 375, height: 667 }, { width: 320, height: 568 }, { width: 874, height: 402 }]) {
     await page.setViewportSize(size);
     await page.goto('/?demo=1');
     await hotspotsSettled(page);
-    const covered = await page.locator('.hotspot').evaluateAll((els, d) => els.filter((e) => {
+    const covered = await page.locator('.room-tag:not(.building-home)').evaluateAll((els, d) => els.filter((e) => {
       const r = e.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2;
-      return (e as HTMLElement).style.visibility !== 'hidden' && [[0, 0], [-d, 0], [d, 0], [0, -d], [0, d]].some(([dx, dy]) => !e.contains(document.elementFromPoint(x + dx!, y + dy!)));
-    }).map((e) => e.getAttribute('aria-label')), size.width === 320 ? 8 : 17); // the glass you see is 34 px; on the smallest phone its middle
+      return (e as HTMLElement).style.visibility !== 'hidden' && [[0, 0], [-d, 0], [d, 0], [0, -d], [0, d]].some(([dx, dy]) => !document.elementFromPoint(x + dx!, y + dy!)?.closest('.overlay'));
+    }).map((e) => e.textContent), 12);
+    expect(await page.locator('.room-tag:not(.building-home)').evaluateAll((els) => els.filter((e) => (e as HTMLElement).style.visibility !== 'hidden').length)).toBeGreaterThanOrEqual(5);
     expect(covered, `${size.width} x ${size.height}`).toEqual([]);
   }
 });

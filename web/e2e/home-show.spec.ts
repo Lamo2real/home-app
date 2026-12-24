@@ -3,7 +3,7 @@
  * on Home"), in demo mode: the plate beside the room, what its switch, dimmer and lamps do, the next room, and back.
  */
 import { expect, test, type Page } from './test';
-import { openHome, settled, SHOTS, stopsMoving, storeReady, watchErrors } from './helpers';
+import { isPhone, openHome, settled, SHOTS, stopsMoving, storeReady, watchErrors } from './helpers';
 
 const view = (page: Page) => page.evaluate(() => window.__lumen?.house?.view ?? null);
 const opening = (page: Page) => page.locator('.stage[data-cinema]');
@@ -81,7 +81,10 @@ test('with a lamp panel open every lamp stays by its own lamp; what is behind th
   await openHome(page);
   await settled(page);
   const first = page.locator('.hotspot[data-on="true"]').first();
-  await first.click();
+  // From far away on a phone a room's name stands for its lamps: this one's panel is opened from the list of lamps.
+  const phone = isPhone(info);
+  if (phone) await page.evaluate((id) => { const f = window.__lumenStore!.get().layout.fixtures.find((x) => x.id === id)!; window.__lumenStore!.select({ kind: 'light', id: f.hueLightId! }); }, (await first.getAttribute('data-fixture'))!);
+  else await first.click();
   const panel = page.getByRole('dialog', { name: /controls$/ });
   await expect(panel).toBeVisible();
   await stopsMoving(panel);
@@ -101,7 +104,8 @@ test('with a lamp panel open every lamp stays by its own lamp; what is behind th
   await expect.poll(async () => (await spots()).some((s) => s.under)).toBe(false);
   const seen = await spots();
   // The home has moved out from under the panel: nearly all of its lamps can still be seen and pressed, on a phone too.
-  expect(seen.length).toBeGreaterThanOrEqual((await page.locator('.hotspot').count()) - 1);
+  // (A phone shows the lamps of this one's own room.)
+  expect(seen.length).toBeGreaterThanOrEqual((await page.locator(phone ? '.hotspot[aria-label*=", Living room, "]' : '.hotspot').count()) - 1);
   // 48 px apart moves one aside a little, never across a room.
   expect(Math.max(...seen.map((s) => s.off))).toBeLessThan(48);
   await expect(first).toBeInViewport({ ratio: 0.999 }); // whole, but for a rounding in the browser's own sum
@@ -121,7 +125,7 @@ test('with a lamp panel open every lamp stays by its own lamp; what is behind th
   await page.keyboard.press('Escape');
   await expect(panel).toHaveCount(0);
   await settled(page);
-  await expect.poll(() => page.locator('.hotspot').evaluateAll((els) => els.filter((e) => getComputedStyle(e).visibility === 'hidden').length)).toBe(0);
+  await expect.poll(() => page.locator('.hotspot').evaluateAll((els) => els.filter((e) => getComputedStyle(e).visibility === 'hidden').length)).toBe(phone ? await page.locator('.hotspot').count() : 0);
 });
 
 test('a room on Home: press its name; the switch, the dimmer and each lamp work; the next room, and back', async ({ page }, info) => {

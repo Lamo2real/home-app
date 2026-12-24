@@ -23,11 +23,9 @@
   .topbar .chip { padding: 0 13px; max-width: 46vw; }
   /* More keys than fit in the first row: the time of day starts the next one, still on the right, over its menu. */
   .topbar .tod { margin-left: auto; }
-  .topbar .views { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; flex: 0 0 100%; pointer-events: none; }
-  .views .chip { flex-direction: column; gap: 4px; min-height: 60px; padding: 0 2px; font-size: var(--fs-s); }
-  .views .chip-long { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  .views .chip-text { max-width: 100%; }
-  .views .chip-text:has(.chip-long) { text-transform: capitalize; } /* "Whole home" is "Home" here */
+  .topbar .views { display: flex; gap: 8px; flex: 0 0 100%; pointer-events: none; }
+  .views .chip { flex: 1 1 auto; min-width: 58px; flex-direction: column; gap: 3px; min-height: 60px; padding: 0 7px; font-size: var(--fs-s); }
+  .views .chip-text { max-width: 100%; white-space: normal; text-align: center; line-height: 1.2; padding-bottom: 2px; }
   /* A panel is open: the row for the view steps aside until it closes. */
   .stage[data-panel] .views { display: none; }
 }
@@ -55,36 +53,44 @@
 .tod-row:focus-visible { outline-offset: -3px; }
 .tod-row[aria-selected='true']:focus-visible { outline-color: var(--on-enamel); }
 
-/* ---------- a lamp on the home: opal glass in its own light ---------- */
+/* ---------- a lamp on the home: the lamp itself, with a thin ring round it ---------- */
 /* Lines, end dots and rims over the 3D home are light with a thin dark edge, by day and after dark. */
 .stage { --lead-ink: #f7f4ee; --lead-edge: rgba(28, 23, 18, 0.62); }
 .hotspot {
   position: absolute; left: 0; top: 0; width: var(--tap); height: var(--tap); margin: calc(var(--tap) / -2) 0 0 calc(var(--tap) / -2);
   display: grid; place-items: center; border-radius: 50%; pointer-events: auto; touch-action: manipulation;
 }
-.hotspot .opal { width: 22px; height: 22px; transition: scale var(--t-press) ease-out; }
-/* Off: nearly as big as one that is on, grey glass in a light rim, so it is found as easily on a pale wall and in a dark room. */
-.hotspot .opal[data-on='false'] {
-  --rim-off: 0 0 0 1.5px var(--lead-ink), 0 0 0 2.5px var(--lead-edge); width: 15px; height: 15px;
-  background: radial-gradient(circle at calc(50% + var(--lx) * 22%) 26%, #a59e93, #756e64 62%, #5a534b); box-shadow: var(--mark), var(--rim-off), 0 2px 4px var(--shade-1);
+/* --ox, --oy: from the middle of the button to its lamp. */
+.hotspot > :is(.opal, .hotspot-bloom) { translate: var(--ox, 0px) var(--oy, 0px); }
+.hotspot .opal { transition: scale var(--t-press) ease-out; }
+/* On: hollow, so the lamp and its light are what you see; the ring has the light's own colour. */
+.stage .hotspot .opal[data-on='true'] {
+  width: 26px; height: 26px; background: radial-gradient(circle, color-mix(in srgb, var(--g-halo) 42%, transparent), color-mix(in srgb, var(--g-halo) 14%, transparent) 70%);
+  box-shadow: var(--mark), inset 0 0 0 1px rgba(28, 23, 18, 0.3), 0 0 0 2px var(--g-body), 0 0 0 3px var(--lead-edge), 0 0 12px 4px color-mix(in srgb, var(--g-halo) 55%, transparent);
 }
+/* Off: a small quiet dot. */
+.stage .hotspot .opal[data-on='false'] { width: 7px; height: 7px; background: #6b645b; box-shadow: var(--mark), 0 0 0 1.5px var(--lead-ink), 0 0 0 2.25px var(--lead-edge); }
+/* Its lamp is behind a wall, at the end of the stem: then the light is the dot. */
+.stage .hotspot[data-lifted]:not([aria-pressed='true'], [data-edit='true']) .opal[data-on='true'] { width: 11px; height: 11px; background: var(--g-core); }
 .hotspot[data-dim='true'] .opal { opacity: 0.5; }
 .hotspot:active .opal { scale: 0.9; }
-.hotspot[aria-pressed='true'] .opal { --mark: 0 0 0 3px var(--on-enamel), 0 0 0 7px var(--enamel), 0 2px 8px 6px var(--shade-2); }
+@media (hover: hover) { .hotspot:hover:not(:active) .opal { scale: 1.12; } .hotspot:hover:not(:active) .opal[data-on='false'] { scale: 1.6; } }
+/* Its panel is open: a blue ring round the lamp, nothing over it. */
+.stage .hotspot[aria-pressed='true'] .opal { --mark: 0 0 0 3px var(--on-enamel), 0 0 0 7px var(--enamel), 0 2px 8px 6px var(--shade-2); width: 28px; height: 28px; background: none; }
 .hotspot[data-state='failed'] .opal { --mark: 0 0 0 2px var(--plate), 0 0 0 5px var(--red); }
 .hotspot[data-state='pending'] .opal::after { content: ''; position: absolute; inset: -5px; border-radius: 50%; border: 2px solid var(--on-enamel); border-top-color: var(--enamel); animation: spin 0.9s linear infinite; }
 .hotspot[data-edit='true'] { touch-action: none; }
-.hotspot[data-edit='true'] .opal { width: 26px; height: 26px; --mark: 0 0 0 3px var(--plate), 0 0 0 5px var(--enamel), var(--h2); }
+.stage .hotspot[data-edit='true'] .opal { width: 26px; height: 26px; --mark: 0 0 0 3px var(--plate), 0 0 0 5px var(--enamel), var(--h2); }
 .hotspot:focus-visible { outline-offset: -6px; }
 @media (forced-colors: active) { .hotspot:is([aria-pressed='true'], [data-edit='true']) .opal { outline: 3px solid Highlight; outline-offset: 3px; } }
-/* A lamp's name on a small plate, on a computer while the pointer rests on it. */
+/* A lamp's name on a small plate: while the pointer or the keyboard is on it, and once it is pressed. */
 .hotspot-label {
   position: absolute; left: 50%; top: calc(100% - 4px); transform: translateX(-50%); padding: 5px 10px; border-radius: 8px; white-space: nowrap;
   background: var(--mat-plate); color: var(--ink); box-shadow: var(--sh-near); font-size: var(--fs-s); font-weight: 600; opacity: 0; visibility: hidden; pointer-events: none; z-index: 2;
 }
 @media (hover: hover) { .hotspot:hover { z-index: 3; } .hotspot:hover .hotspot-label { opacity: 1; visibility: visible; } }
-.hotspot:focus-visible { z-index: 3; }
-.hotspot:focus-visible .hotspot-label { opacity: 1; visibility: visible; }
+.hotspot:is(:focus-visible, [aria-pressed='true']) { z-index: 3; }
+.hotspot:is(:focus-visible, [aria-pressed='true']:not([data-edit='true'])) .hotspot-label { opacity: 1; visibility: visible; }
 
 /* ---------- a room's name: a small plate in a 48 px target ---------- */
 .room-tag {
@@ -97,6 +103,9 @@
   display: inline-block; max-width: 180px; padding: 5px 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   border-radius: 8px; background: var(--mat-plate); color: var(--ink); box-shadow: var(--edge), var(--h2); font-size: 0.875rem; font-weight: 600; line-height: 1.3;
 }
+/* Far away on a small screen the name stands for the room's lamps: a small light on it says some are on. */
+.tag-lit { display: none; width: 9px; height: 9px; margin-right: 6px; border-radius: 50%; background: radial-gradient(circle, #fff1d8 25%, #f5b65e); box-shadow: 0 0 0 1px var(--rim), 0 0 5px 1px rgba(245, 170, 70, 0.6); }
+.stage[data-grouped] .tag-lit { display: inline-block; }
 /* A thin line with a dot at its end, from under the plate to what it names. */
 .room-tag > :is(.lead, .room-tag-pill) { grid-area: 1 / 1; }
 .room-tag-pill { position: relative; }
@@ -136,6 +145,8 @@
 .scene-chip-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .scene-chip[aria-pressed='true'] { color: var(--on-enamel); }
 .scene-chip:active .photo { scale: 0.985; }
+/* The one that is on now, on its picture too. */
+.scene-tick { position: absolute; right: 10px; top: 10px; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--mat-enamel); color: var(--on-enamel); box-shadow: 0 0 0 2px var(--on-enamel), var(--h1); }
 @media (hover: hover) { .scene-chip:hover:not([aria-pressed='true']) { background: var(--groove); } }
 .scene-ind { width: var(--iw); height: var(--ih); transform: translate(var(--ix), var(--iy)); border-radius: 9px; background: var(--mat-enamel); box-shadow: inset 0 0 0 1px var(--enamel-lit); }
 @media (max-width: 767px) {
@@ -157,8 +168,7 @@
 @media (min-width: 768px) and (max-height: 500px) {
   .topbar { gap: 8px; padding-top: calc(8px + var(--safe-t)); flex-wrap: nowrap; }
   .topbar .chip { padding: 0 12px; }
-  .topbar .chip-long { display: none; }
-  .views .chip-text:has(.chip-long) { text-transform: capitalize; }
+  .views .chip-text { white-space: normal; max-width: 4.6em; padding-bottom: 1px; line-height: 1.12; }
   .tod-pill { min-width: 112px; }
   .scenebar-wrap { bottom: 8px; }
   .scene-row { padding: 6px; }

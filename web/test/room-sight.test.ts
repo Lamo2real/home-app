@@ -94,3 +94,23 @@ describe('a lamp behind a wall', () => {
     expect(up([-1, 1.5, 0.05])).toBe(0);
   });
 });
+
+describe('names beside the home and lamps with no button', () => {
+  const sight = sightOf(cameraAt(320, 568, 0.3, 0.5, 34), 320, 568), map = seeRooms(layout, sight, 320, 568)!, outline = homeOutline(layout, sight), box = { l: 4, t: 4, r: 316, b: 564 };
+  it('no line crosses another or passes a lamp', () => {
+    const lamps = layout.fixtures.map((f) => { const [x, y] = spotOf(sight, f.position); return { x, y, r: 6 }; });
+    const lines = [...standNames(names(0.85), map, outline, lamps, [], box).values()].filter((p) => p.tip);
+    expect(lines.length).toBeGreaterThan(2);
+    const side = (o: { x: number; y: number }, p: { x: number; y: number }, q: { x: number; y: number }) => (p.x - o.x) * (q.y - o.y) - (p.y - o.y) * (q.x - o.x) > 0;
+    lines.forEach((a, i) => {
+      for (const b of lines.slice(i + 1)) expect(side(a, a.tip!, b) !== side(a, a.tip!, b.tip!) && side(b, b.tip!, a) !== side(b, b.tip!, a.tip!)).toBe(false);
+      for (const q of lamps) for (let k = 0; k <= 20; k++) expect(Math.hypot(a.x + ((a.tip!.x - a.x) * k) / 20 - q.x, a.y + ((a.tip!.y - a.y) * k) / 20 - q.y)).toBeGreaterThanOrEqual(q.r - 0.01);
+    });
+  });
+  it('would rather cover a lamp that only shines than leave its room', () => {
+    const big = sightOf(cameraAt(1224, 982, 0.7, 0.7, 17), 1224, 982), seen = seeRooms(layout, big, 1224, 982)!, at = seen.mid[seen.ids.indexOf('living')]!;
+    const place = (soft: boolean) => standNames([{ id: 'living', w: 110, h: 32 }], seen, homeOutline(layout, big), [{ ...at, r: 400, soft }], [], { l: 0, t: 0, r: 1224, b: 982 }).get('living');
+    expect(place(true)?.tip).toBeNull();
+    expect(place(false)?.tip).not.toBeNull();
+  });
+});

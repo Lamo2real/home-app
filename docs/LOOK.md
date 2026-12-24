@@ -103,7 +103,7 @@ key. A phone has the five pages at the bottom. The chosen page lies on a blue en
 `home.css`, `ui/Stage.tsx`. The home is the picture. The keys round it are few and quiet: which home, the time of day,
 Tour, Move, Whole home, Whole building; below, the shelf of scenes.
 
-- Every lamp is an opal you can press, 48 px, never closer than 48 px to the next (`lib/hotspots.ts`), and never under
+- Every lamp has a button of 48 px round it, never closer than 48 px to the next (`lib/hotspots.ts`), and never under
   the keys.
 - The home stands in the middle of the free part, not of the screen, when it can be bigger there (`fitHome` in
   `engine/camera-fit.ts`): on a short phone, and on one held sideways.
@@ -118,14 +118,18 @@ Tour, Move, Whole home, Whole building; below, the shelf of scenes.
 room. So the name asks what the eye sees: from the camera through a spot of the picture, past the wall tops, down to the
 first wall or floor. A name stands where every spot under it is its own room, as near the middle of the floor you can see
 as it can, and never on a lamp, another name, a key, the shelf or a panel. Where it does not fit, it stands just outside
-the home, with a thin line to its room. While the home turns, a name keeps its place as long as it can, so names do not
+the home, with a short thin line to the near side of its room, which passes no lamp, no name and no other line. While the home turns, a name keeps its place as long as it can, so names do not
 jump.
 
 ### Lamps
 
-A lamp's button stands in the middle of its own shade or glass (`FixtureView.middleDelta`, measured from the drawn parts).
-One that is on is a ball in its own light; one that is off is grey glass in a light rim, nearly as big, so it is found as
-easily on a pale wall and in a dark room. When a wall hides the lamp (`hiddenBy` in `lib/room-sight.ts`: doors, windows and
+The lamp itself is what you see; its button lies round it (`FixtureView.middleDelta`, measured from the drawn parts). One
+that is on has a thin ring in its own light's colour, hollow. One that is off is a small quiet dot. Its name shows while the
+pointer or the keyboard is on it, and once it is pressed: then the ring is blue, and by day its light is drawn stronger
+(`house.ui.lamp`), so what the panel does can be seen in the room. Only the picture: the real lamp does what the panel says.
+On a phone, seen from far away (less than 44 px a metre), a room's name stands for its lamps, with a small light on it
+when some are on; come closer or go to the room, and each lamp has its button.
+ When a wall hides the lamp (`hiddenBy` in `lib/room-sight.ts`: doors, windows and
 the low walls on your side are looked through), its button comes out just over that wall, on a short stem down to the lamp.
 Buttons nudged 48 px apart get the same stem when they end up more than 14 px from their lamp. While you move things (Move)
 every button stands on its lamp. Lines, stems and end dots are light with a thin dark edge, by day and after dark.

@@ -317,3 +317,13 @@ export async function stubPointerLock(page: Page, how: 'grant' | 'refuse' | 'sil
     };
   }, how);
 }
+
+/** The first lamp of the living room that is on, on the 3D home. On a phone its room is gone to first: from far away a room's name stands for its lamps. */
+export async function litLamp(page: Page, phone: boolean): Promise<Locator> {
+  if (phone) {
+    await page.locator('.room-tag', { hasText: 'Living room' }).click();
+    await stopsMoving(page.getByRole('region', { name: 'Living room lights' }));
+    await settled(page);
+  }
+  return page.locator('.hotspot[data-on="true"]').filter({ visible: true }).first();
+}
