@@ -347,6 +347,9 @@ function draw(k: Kit, i: Item, t: number, seed: number) {
   }
 }
 
+/** What stands out from the wall less than this throws no shadow, m: of a picture only the rim would, a hollow square on the wall. */
+const FLAT = 0.03;
+
 /** One wall's dressing as a group to hang in it; null when there is none. `t`: how thick the wall is. */
 export function drawDressing(items: readonly Item[], t: number, seed: number): THREE.Group | null {
   if (!items.length) return null;
@@ -363,6 +366,7 @@ export function drawDressing(items: readonly Item[], t: number, seed: number): T
     g.add(glass);
   }
   g.name = 'dressing';
-  g.traverse((o) => { o.castShadow = false; });
+  // None of it throws a shadow of its own; what stands far enough out from the wall is in the home's one shadow (light/caster.ts).
+  g.traverse((o) => { o.castShadow = false; const m = (o as THREE.Mesh).material; if (m === M.curtain || m === M.trim) o.userData.leans = t / 2 + FLAT; });
   return dressing(g);
 }

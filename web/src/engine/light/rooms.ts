@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import type { HomeLayout } from '../../../../shared/contract';
 import { lum, type Rgb } from './moods';
 import { NO_HOME, planHome, type Home, type Space } from './plan-map';
-import { clearRooms, MAX_POINTS, put, roomLamps, setPlanMap } from './shared';
+import { clearRooms, MAX_DOORS, MAX_POINTS, put, roomLamps, setPlanMap } from './shared';
 
 export type RoomWindow = { at: THREE.Vector3; normal: THREE.Vector3; w: number; h: number; deep: number };
 export type RoomShape = Space & {
@@ -72,6 +72,10 @@ export function roomShapes(layout: HomeLayout): Rooms {
     }
   }
   setPlanMap(home.map.box, home.map.data);
+  for (let i = 0; i < MAX_DOORS; i++) {
+    const d = home.doors[i];
+    put('ltDoor', d?.at[0] ?? 0, d?.at[1] ?? 0, d ? Math.atan2(d.u[1], d.u[0]) : 0, d ? Math.round(d.half * 100) + d.head / 10 : 0, i);
+  }
   return { list, at, home };
 }
 

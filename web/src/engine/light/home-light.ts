@@ -84,6 +84,8 @@ const EYE = 9;
 const LEAST = { night: 0.28, day: 1.4 } as const;
 /** By day, standing in a room with windows, so much of the light that comes round stays: the windows themselves are the light, strong near them and less across the room. White tiles pass it on from wall to wall: a bathroom is not grey. */
 const ROUND_DAY = 0.5, ROUND_TILED = 1.9;
+/** In the evening each lamp is a pool of light, and the wall between two of them darker: so much of what comes round stays. */
+const ROUND_NIGHT = 0.6;
 /** A room with a window needs less of that by day: the window lights it. White tiles need more. */
 const WINDOWED = 0.12, WHITE_TILES = 1.35;
 /** How bright the sun's patch on a floor may be in the picture, as its light times the exposure. */
@@ -550,14 +552,15 @@ export class HomeLight {
 
   /** No room is darker than `least`; one with light of its own hardly gets any more. */
   private lift(least: number, day: number) {
+    const lamps = 1 + (ROUND_NIGHT - 1) * this.shut * (1 - day);
     const a = lt.ltRoomAmb.value, from = lt.ltRoomFrom.value;
     this.light!.round.slice(0, MAX_ROOMS).forEach((c, i) => {
       const r = this.rooms?.list[i], base = least * (r?.tiled ? WHITE_TILES : r?.windows.length ? 1 + (WINDOWED - 1) * day : 1);
-      const own = r?.windows.length ? 1 + ((r.tiled ? ROUND_TILED : ROUND_DAY) - 1) * day * this.shut : 1, warm = [1 - 0.05 * day, 1, 1 + 0.09 * day];
-      const l = own * lum(c), more = Math.hypot(l, base) - l;
+      const own = r?.windows.length ? 1 + ((r.tiled ? ROUND_TILED : ROUND_DAY) - 1) * day * this.shut : 1, far = own * lamps, warm = [1 - 0.05 * day, 1, 1 + 0.09 * day];
+      const l = far * lum(c), more = Math.hypot(l, base) - l;
       // What is added comes from everywhere: only the room's own light has a side.
       if (from[i * 4 + 3]! > 0) from[i * 4 + 3] = (LEAN * l) / Math.max(1e-6, l + more);
-      for (let q = 0; q < 3; q++) a[i * 4 + q] = own * c[q]! * warm[q]! + (more * (MOONLIT[q]! + (1 - MOONLIT[q]!) * day)) / Math.max(0.05, this.eye![q]!);
+      for (let q = 0; q < 3; q++) a[i * 4 + q] = far * c[q]! * warm[q]! + (more * (MOONLIT[q]! + (1 - MOONLIT[q]!) * day)) / Math.max(0.05, this.eye![q]!);
     });
   }
 

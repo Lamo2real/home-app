@@ -141,6 +141,11 @@ black, and why a red lamp warms a whole room. Seen from above, the open rooms ge
 under Live's roof, so the sun's patches stand out. An open doorway lets each room's light into the next. While the view moves,
 a lamp lights only its own space, so no light comes through a wall. At most 12 spaces, 16 lamps with a light of their own.
 
+**Light through a doorway** goes the way it would (`ltDoorway` and `ltThrough` in `shaders.ts`). For each spot within 2 m of a
+doorway the shader knows which one it is (`plan-map.ts`; at most 14, `ltDoor`) and works out how much of what the spot can see is that
+opening: so much of the next room's light reaches it. It falls off softly over the floor and the side walls, the wall the door is in gets none,
+and the wall over the door keeps it off the ceiling beside it. A lamp next door reaches a spot when the line between them goes through the opening.
+
 By day an upright wall outside gets more of the sky on the sun's side and less low down in the street (`ltFront` in
 `shaders.ts`), so walls in the shade are not one flat colour. Metal keeps about a third of the sky's blue.
 
@@ -152,11 +157,14 @@ different rooms neither counts, so the light has no edge there (`plan-map.ts`).
 
 Standing in a room by day, its windows are what lights it: bright near the glass, less than half as bright across the room, so
 what comes round from the walls is held back (`ROUND_DAY`) and corners and the feet of things are darker. A pane shines
-evenly to all sides, more down to the floor than up to the ceiling (`ltPane`). The outside is seen brighter than the room. The
+evenly to all sides, more down to the floor than up to the ceiling (`ltPane`). The outside is seen brighter than the room, but not
+so bright that its colours go: they get a little back, and the sky more, so it keeps its blue (`sky.ts`). The
 still view draws each window as a lamp of its size with real shadows; while you move the shader adds the same light without
 them (`ltWindows`, 8 windows at most). What comes round is less where surfaces meet (`ltCorner`: skirting, ceiling, corners),
-and curtains let the day through (`LT_SHEER`); they hang a hand from the glass, so the whole pane lights them, never one point of it. The sun's patch is never so bright that the tiles under it are gone
+and curtains let the day through (`LT_SHEER`, and a window's own light goes past them); they hang a hand from the glass, so the whole pane lights them, never one point of it. The sun's patch is never so bright that the tiles under it are gone
 (`ltInside`), it lights the room from where it falls, and a bathroom's white tiles send more of it back.
+
+In the evening what comes round is held back too (`ROUND_NIGHT`): each lamp is a pool of light and the wall between two lamps is darker.
 
 At night the window glass mirrors the lit room, moving and at rest: docs/WINDOW-VIEWS.md "The glass itself".
 
@@ -166,6 +174,8 @@ At night the window glass mirrors the lit room, moving and at rest: docs/WINDOW-
   so drawing it again costs two calls, and it can follow the fly-in's cut. Its edge is as soft as the real sun's at that
   distance, softer behind thin clouds.
 - **At the foot of furniture** the floor is darker, whatever the light (`contact.ts`): looked at from below once per plan.
+- **What hangs on a wall and stands out from it** (curtains, radiators, open doors) is in that shape too, so it darkens the wall and
+  the floor beside it. What lies flat on it (less than 3 cm: picture frames, trim) is not.
 - **Lamps' own shadows** are in the still view only.
 - Glass throws none.
 

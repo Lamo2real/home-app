@@ -37,9 +37,9 @@ function dressed() {
 }
 const meshes = (o: THREE.Object3D) => { const all: THREE.Mesh[] = []; o.traverse((m) => { if ((m as THREE.Mesh).isMesh) all.push(m as THREE.Mesh); }); return all; };
 /** A wall's drawn meshes that show, with where along it they are. */
-function shown(model: LayoutView, index: number) {
+function shown(model: LayoutView, index: number, beams = false) {
   const wall = model.walls!.children.find((w) => w.userData.index === index)!;
-  return meshes(wall).filter((m) => m.visible).map((m) => {
+  return meshes(wall).filter((m) => m.visible && (m.name === 'open-beam') === beams).map((m) => {
     const b = new THREE.Box3().setFromBufferAttribute(m.geometry.getAttribute('position') as THREE.BufferAttribute);
     return { m, from: +(m.position.x + b.min.x).toFixed(2), to: +(m.position.x + b.max.x).toFixed(2) };
   });
@@ -112,6 +112,16 @@ describe('walls', () => {
     const rest = shown(model, 5);
     expect(rest.length).toBeGreaterThan(0);
     for (const { m, to } of rest) { expect(to).toBeLessThanOrEqual(1.2); expect([M.wall, M.wallCap, M.trim]).toContain(m.material); }
+  });
+  it('leave a beam under the ceiling, where two rooms with their own light meet; it goes when the wall is back', () => {
+    const { model, run } = dressed();
+    expect(shown(model, 5, true)).toHaveLength(0);
+    run(BATH, 400);
+    const beams = shown(model, 5, true), b = new THREE.Box3().setFromObject(beams[0]!.m);
+    expect(beams).toHaveLength(1);
+    expect([b.min.y, b.max.y]).toEqual([expect.closeTo(2.38, 3), expect.closeTo(2.5, 3)]);
+    run(null, 900);
+    expect(shown(model, 5, true)).toHaveLength(0);
   });
   it('keep the sun out while they are gone: their shadow-only twins are untouched', () => {
     const { model, run } = dressed(), before = looks(model.wallShadows!);
