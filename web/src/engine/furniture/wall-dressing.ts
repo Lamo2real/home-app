@@ -5,6 +5,7 @@
  */
 import * as THREE from 'three';
 import type { Opening } from '../../../../shared/contract';
+import { drawsPlain } from '../light/no-card';
 import { M, TRIM } from '../materials/palette';
 import { Kit, bothSides, dressing, roundBox, seeded } from '../materials/shapes';
 import { inMetres } from '../materials/uv';
@@ -120,6 +121,8 @@ function tileFaces(x0: number, x1: number, y0: number, y1: number, z: number, s:
   const a0 = Math.floor(x0 / TILE + 1e-6), a1 = Math.ceil(x1 / TILE - 1e-6), b0 = Math.floor(y0 / TILE + 1e-6), b1 = Math.ceil(y1 / TILE - 1e-6);
   if ((a1 - a0) * (b1 - b0) > 3000) return null; // a wall typed in as long as a street stays plain
   const pos: number[] = [], nor: number[] = [], col: number[] = [], index: number[] = [];
+  // Without a graphics card a tile is flat, as it was: five times fewer corners to work out.
+  const bevel = drawsPlain() ? 0 : BEVEL, rings = bevel ? [0, 1] : [0];
   for (let b = b0; b < b1; b++) for (let a = a0; a < a1; a++) {
     const rnd = seeded(((a * 7919 + b * 104729 + 1e6) % 65521) + 1);
     for (let n = 0; n < 3; n++) rnd();
@@ -127,15 +130,15 @@ function tileFaces(x0: number, x1: number, y0: number, y1: number, z: number, s:
     const l = Math.max(x0, a * TILE), r = Math.min(x1, (a + 1) * TILE), d = Math.max(y0, b * TILE), u = Math.min(y1, (b + 1) * TILE);
     // Its flat middle, and round it an edge that turns down to the grout, where less light gets in.
     // Where the wall's piece ends in the middle of a tile there is no such edge: the next piece carries on.
-    const e = Math.min(BEVEL, (r - l) / 3, (u - d) / 3), own = [l > a * TILE + 1e-4 ? 0 : 1, r < (a + 1) * TILE - 1e-4 ? 0 : 1, d > b * TILE + 1e-4 ? 0 : 1, u < (b + 1) * TILE - 1e-4 ? 0 : 1] as const;
-    for (const edge of [0, 1]) for (const [q, w] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) {
+    const e = Math.min(bevel, (r - l) / 3, (u - d) / 3), own = [l > a * TILE + 1e-4 ? 0 : 1, r < (a + 1) * TILE - 1e-4 ? 0 : 1, d > b * TILE + 1e-4 ? 0 : 1, u < (b + 1) * TILE - 1e-4 ? 0 : 1] as const;
+    for (const edge of rings) for (const [q, w] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) {
       const ax = own[q < 0 ? 0 : 1], ay = own[w < 0 ? 2 : 3], m = k * (edge && (ax || ay) ? 0.8 : 1), in_ = edge ? 0 : e;
       pos.push(q < 0 ? l + in_ * ax : r - in_ * ax, w < 0 ? d + in_ * ay : u - in_ * ay, z - (edge && (ax || ay) ? s * 0.0006 : 0));
       nor.push(nx + (edge ? q * 0.42 * ax : 0), ny + (edge ? w * 0.42 * ay : 0), s); col.push(m * (1 + warm), m, m * (1 - warm));
     }
     const face = (p: number, q: number, w: number, v: number) => { if (s > 0) index.push(at + p, at + q, at + w, at + p, at + w, at + v); else index.push(at + p, at + w, at + q, at + p, at + v, at + w); };
     face(0, 1, 2, 3);
-    for (let i = 0; i < 4; i++) face(4 + i, 4 + ((i + 1) % 4), (i + 1) % 4, i);
+    if (bevel) for (let i = 0; i < 4; i++) face(4 + i, 4 + ((i + 1) % 4), (i + 1) % 4, i);
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -322,8 +325,10 @@ function draw(k: Kit, i: Item, t: number, seed: number) {
       put(-0.38, bottle(0.031, 0.2), '#6b4326'); put(-0.26, bottle(0.029, 0.165), '#e9e4d8', 0.075); put(-0.155, bottle(0.024, 0.13), '#8fa195', 0.06);
       put(0.02, [[0.001, 0], [0.036, 0], [0.038, 0.085], [0.033, 0.085], [0.031, 0.01], [0.001, 0.01]], '#c9b9a2');
       for (const [a, c] of [[-0.35, '#5c8d9c'], [0.3, '#e6e1d6']] as const) k.bar(M.small, [x + 0.02 * w, top + 0.02, z(0.065)], [x + 0.02 * w + a * 0.07, top + 0.17, z(0.075)], 0.0045, 8, c);
-      // Two rolled hand towels.
-      for (const [dx, dy, c] of [[0.24, 0.036, '#dcd5c6'], [0.375, 0.036, '#8a9c98'], [0.307, 0.095, '#e8e3d9']] as const) k.add(M.small, new THREE.CylinderGeometry(0.036, 0.036, 0.11, 20).rotateX(Math.PI / 2).translate(x + dx * w, top + dy, z(0.066)), c);
+      // Three rolled hand towels, their layers showing at the ends.
+      const roll = [[0.001, 0.052], [0.006, 0.054], [0.0085, 0.05], [0.011, 0.055], [0.016, 0.055], [0.0185, 0.05], [0.021, 0.055], [0.0265, 0.054], [0.0285, 0.049], [0.031, 0.053], [0.035, 0.05], [0.0368, 0.043]] as const;
+      const profile = [...roll, ...[...roll].reverse().map(([r, v]) => [r, -v] as const)].reverse().map(([r, v]) => new THREE.Vector2(r, v));
+      for (const [dx, dy, c, turn] of [[0.24, 0.036, '#e9dfcd', 0.4], [0.375, 0.036, '#8faea4', 2], [0.307, 0.097, '#fbf6ec', 1.1]] as const) k.add(M.linen, new THREE.LatheGeometry(profile, 24).rotateY(turn).rotateX(Math.PI / 2).translate(x + dx * w, top + dy, z(0.066)), c);
       towel(k, x + 0.02, y - 0.045, z(0.085), 0.3, 0.47, 0.38, i.s, '#c07a58', 5);
       return;
     }
