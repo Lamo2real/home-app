@@ -4,7 +4,7 @@
  * (that is /tour's, tour.spec.ts), and one light for the whole page. Screenshots go to web/review.
  */
 import { expect, test, type Page } from './test';
-import { isPhone, openHome, openPanel, openPlan, settled, SHOTS, storeReady, TILE, watchErrors } from './helpers';
+import { isPhone, litLamp, openHome, openPanel, openPlan, settled, SHOTS, storeReady, TILE, watchErrors } from './helpers';
 
 const SKIES = ['afternoon', 'sunset', 'night'] as const;
 const WALL = { afternoon: [220, 217, 211], night: [33, 33, 34] };
@@ -229,7 +229,7 @@ test('Home: the keys, the lamp panel, the room plate and the sky menu', async ({
   await openHome(page);
   await settled(page);
   await inEveryLight(page, 'home', tag(info), '#root');
-  await page.locator('.hotspot[data-on="true"]').first().click();
+  await (await litLamp(page, isPhone(info))).click();
   await expect(page.getByRole('dialog')).toBeVisible();
   await settled(page);
   await inEveryLight(page, 'lamp', tag(info), '#root');

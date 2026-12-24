@@ -448,8 +448,8 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
       const far = Math.hypot(dx, dy) > STEM_FROM;
       setLead(el, !arranging && far && id !== picked?.id ? { x: dx, y: dy } : null);
       // Nudged only a little: the ring stays round the lamp itself, inside its 48 px.
-      el.style.setProperty('--ox', !arranging && !far ? `${dx.toFixed(1)}px` : '0px');
-      el.style.setProperty('--oy', !arranging && !far ? `${dy.toFixed(1)}px` : '0px');
+      el.style.setProperty('--ox', !arranging && !far && id !== picked?.id ? `${dx.toFixed(1)}px` : '0px');
+      el.style.setProperty('--oy', !arranging && !far && id !== picked?.id ? `${dy.toFixed(1)}px` : '0px');
       el.toggleAttribute('data-lifted', far || lifted.has(id));
     }
     // Then the names: each on its own room as it is seen from here, or beside the home with a line to it (lib/room-sight.ts).
