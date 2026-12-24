@@ -1,15 +1,18 @@
 /**
  * The small map while you walk (docs/WALK.md "The small map"): the home from above, you as an arrow, and which rooms and
- * lamps are lit. The arrow moves by itself, with the picture; the rest is drawn again only when a lamp changes.
+ * lamps are lit. The arrow moves by itself, with the picture; the rest is drawn again only when a lamp changes. It is small, in
+ * the top row beside the room's name on a computer, so it lies over nothing; pressed, it is big, and small again.
  */
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { House } from '../engine';
 import { walkMapOf } from '../lib/walk-map';
 import { useApp, viewLight } from './context';
 
-export function WalkMap({ house, here }: { house: House | null; /** The room you are in, by name. */ here: string }) {
+export function WalkMap({ house, here, row = null }: { /** Its place in the top row; none where that is full. */ row?: HTMLElement | null; house: House | null; /** The room you are in, by name. */ here: string }) {
   const layout = useApp((s) => s.layout), home = useApp((s) => s.home), pending = useApp((s) => s.pending), failed = useApp((s) => s.failed);
   const map = useMemo(() => walkMapOf(layout), [layout]);
+  const [big, setBig] = useState(false);
   const you = useRef<SVGGElement>(null);
   useEffect(() => {
     const place = () => {
@@ -19,14 +22,15 @@ export function WalkMap({ house, here }: { house: House | null; /** The room you
     place();
     const off = house?.on('anchors', place);
     return () => { off?.(); };
-  }, [house, map]);
+  }, [house, map, row]);
 
   const lamps = map.lamps.map((l) => { const v = viewLight({ home, pending, failed }, l.light); return { ...l, on: !!v?.shown.on && v.light.reachable }; });
   const lit = new Set(lamps.filter((l) => l.on).map((l) => l.roomId)), names = map.rooms.filter((r) => lit.has(r.id)).map((r) => r.name);
-  const [x, y, w, h] = map.box, unit = w / 100;
-  return (
+  const shape = big ? map.box : map.tight, [x, y, w, h] = shape, unit = big ? w / 100 : Math.max(w, h) / 58;
+  const it = (
+    <div className="walk-map-box" data-big={big}>
     <div className="walk-map glass" role="img" aria-label={`Map of your home. You are in ${here}. ${names.length ? `Lights are on in ${names.join(', ')}.` : 'No lights are on.'}`}>
-      <svg viewBox={map.box.join(' ')} aria-hidden="true" data-lit={[...lit].join(' ')}>
+      <svg viewBox={shape.join(' ')} style={big ? undefined : { aspectRatio: `${w} / ${h}` }} aria-hidden="true" data-lit={[...lit].join(' ')}>
         <clipPath id="walk-map-in"><rect x={x} y={y} width={w} height={h} /></clipPath>
         <g clipPath="url(#walk-map-in)">
           {map.rooms.map((r) => <path key={r.id} className="walk-map-room" data-lit={lit.has(r.id)} d={r.path} />)}
@@ -36,5 +40,8 @@ export function WalkMap({ house, here }: { house: House | null; /** The room you
         </g>
       </svg>
     </div>
+      <button type="button" className="walk-map-press" aria-label={big ? 'Make the map small' : 'Make the map bigger'} title={big ? 'Make the map small' : 'Make the map bigger'} aria-expanded={big} onClick={() => setBig(!big)} />
+    </div>
   );
+  return row ? createPortal(it, row) : it;
 }

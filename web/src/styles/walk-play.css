@@ -8,12 +8,20 @@
   border: 1px solid color-mix(in srgb, var(--text) 38%, transparent); border-bottom-width: 2px;
 }
 
-/* The small map: top left under the room's name; it takes no clicks, you look round through it. */
-.walk-map {
-  position: absolute; left: var(--gutter); top: calc(var(--below-bar) + 8px); z-index: 5; width: 124px; height: 124px; padding: 6px;
-  border-radius: var(--radius-m); pointer-events: none; animation: walk-aim-in 0.2s var(--ease-glide) backwards;
-}
+/* The small map: in the top row beside the room's name, as high as a key, so it lies over no picture, mirror or TV. Pressed,
+   it opens under the row. Where the top row is full (a phone, a narrow window) it is small under it. */
+.walk-map-row { flex: none; position: static; }
+.walk-map-row:empty { display: none; }
+.walk-map-box { position: relative; height: var(--tap); min-width: var(--tap); animation: walk-aim-in 0.2s var(--ease-glide) backwards; }
+.walk-map { width: 100%; height: 100%; padding: 6px 8px; border-radius: var(--r2); pointer-events: none; }
+.stage > .walk-map-box, .walk-map-box[data-big='true'] { position: absolute; z-index: 5; left: var(--gutter); top: calc(var(--below-bar) + 8px); }
+.walk-map-box[data-big='true'] { width: 220px; height: 220px; }
+.walk-map-box[data-big='true'] > .walk-map { padding: 8px; border-radius: var(--radius-m); }
+.walk-map-press { position: absolute; inset: 0; padding: 0; border: 0; border-radius: var(--r2); background: none; pointer-events: auto; }
+.walk-map-press:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.walk-map-box[data-big='false'] .walk-map-lamp { display: none; }
 .walk-map svg { display: block; width: 100%; height: 100%; }
+.walk-map-box[data-big='false'] svg { width: auto; margin: 0 auto; max-width: 84px; }
 .walk-map-room { fill: color-mix(in srgb, var(--text) 7%, transparent); transition: fill 0.3s; }
 .walk-map-room[data-lit='true'] { fill: color-mix(in srgb, var(--lamp) 42%, transparent); }
 .walk-map-walls { fill: none; stroke: color-mix(in srgb, var(--text) 78%, transparent); stroke-linecap: round; }
@@ -62,7 +70,8 @@
 .walk-stick-say { position: absolute; left: 50%; bottom: calc(100% + 8px); transform: translateX(-50%); padding: 3px 10px; border-radius: 7px; font-size: var(--fs-s); font-weight: 600; line-height: 1.4; white-space: nowrap; pointer-events: none; }
 
 @media (pointer: coarse) {
-  .walk-map { width: 112px; height: 112px; padding: 5px; left: max(var(--gutter-p), env(safe-area-inset-left)); }
+  .stage > .walk-map-box { left: max(var(--gutter-p), env(safe-area-inset-left)); }
+  .walk-map-box[data-big='true'] { width: 160px; height: 160px; }
 }
 /* A phone held upright: the lamp's name stands over the dot and over your head; under the dot it lay on your shoulder. */
 @media (pointer: coarse) and (orientation: portrait) {
@@ -71,7 +80,8 @@
 /* A phone on its side: beside the stick, not over it. */
 @media (pointer: coarse) and (max-height: 500px) {
   /* As wide as there is room between the stick and you: you stand a little left of the middle. */
-  .walk-map { left: calc(max(16px, env(safe-area-inset-left)) + 120px + 12px); --map: clamp(76px, calc(42vw - 192px - env(safe-area-inset-left)), 112px); width: var(--map); height: var(--map); }
+  .stage > .walk-map-box { left: calc(max(16px, env(safe-area-inset-left)) + 120px + 12px); }
+  .walk-map-box[data-big='true'] { --map: clamp(76px, calc(42vw - 192px - env(safe-area-inset-left)), 160px); width: var(--map); height: var(--map); }
   /* The lamp's name over the dot, not on your back; the hint is there while it shows. */
   .walk-aim-live:not(:has(~ .walk-hint)) .walk-aim { top: calc(var(--below-bar) + 8px); left: calc(50% - 24px); transform: none; max-width: min(320px, calc(50vw - 110px - env(safe-area-inset-right))); }
   .chip.walk-hand { bottom: calc(var(--above-scenes) + 8px); }
@@ -80,6 +90,7 @@
   .walk-settings .walk-row { min-height: 48px; padding-block: 2px; }
 }
 
+@media (min-width: 480px) and (max-width: 1040px) and (min-height: 501px) { .walk-map-box[data-big='true'] { width: 176px; height: 176px; } }
 /* A narrow window, a tablet, a phone on its side: the keys on top have their picture over their word, so all four stand in one row. */
 @media (min-width: 480px) and (max-width: 1040px) {
   .stage[data-walk='true'] { --more-w: 60px; }
@@ -114,7 +125,7 @@
   .stage[data-shelf] .scene-for { display: none; } /* the Scenes button under it says which room */
   .stage[data-shelf] .scene-chip .photo { height: 42px; }
   .walk-hint { top: calc(var(--below-bar) + 4px); left: var(--gutter-p); right: var(--gutter-p); transform: none; width: auto; max-width: none; padding: 8px 12px; }
-  .walk-map { top: calc(var(--below-bar) + 4px); }
+  .stage > .walk-map-box { top: calc(var(--below-bar) + 4px); }
   .walk-stick { bottom: calc(var(--above-scenes) + 16px); }
   .walk-settings { right: var(--gutter-p); left: var(--gutter-p); width: auto; bottom: calc(12px + var(--tap) + 8px); }
 }
@@ -133,4 +144,12 @@
 }
 /* A scene that leaves this room dark: the scene's own light on the mount, not one more black picture, and a moon in the corner. */
 .scene-chip .photo-dark { left: auto; right: 4px; bottom: 4px; translate: none; gap: 0; padding: 4px; font-size: 0; }
-.scene-chip .photo-mood { filter: brightness(0.86); }
+.scene-chip-dark { display: none; }
+/* On the low row the word stands under the scene's name, and the moon in the middle of a plain dark picture, as All off has its power sign. */
+@media (min-width: 480px) and (min-height: 501px) {
+  .scene-chip .photo-dark { inset: 0; padding: 0; justify-content: center; background: none; border-radius: 0; }
+  .scene-chip .photo-dark > svg { width: 18px; height: 18px; }
+  .scene-chip .scene-chip-dark { display: block; font-size: var(--fs-xs); font-weight: 500; line-height: 1.1; opacity: 0.78; }
+  .stage[data-walk='true'] .scene-chip-name { line-height: 1.2; text-align: left; }
+}
+.scene-chip .photo-mood:not([data-wait]) { background: #24252a; }

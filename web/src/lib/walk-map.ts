@@ -10,6 +10,8 @@ import { walkWorld } from './walk';
 export type WalkMapShape = {
   /** Left, top, width and height of all of it, m: a square, so the map keeps its size in every home. */
   box: [x: number, y: number, w: number, h: number];
+  /** The same without the air: only the home. For the small one in the top row. */
+  tight: [x: number, y: number, w: number, h: number];
   rooms: { id: string; name: string; path: string }[];
   /** The walls, open where a door is. */
   walls: string;
@@ -26,7 +28,9 @@ export function walkMapOf(layout: HomeLayout): WalkMapShape {
   const lo = [0, 1].map((i) => Math.min(...all.map((p) => p[i]!))), hi = [0, 1].map((i) => Math.max(...all.map((p) => p[i]!)));
   const side = all.length ? Math.max(hi[0]! - lo[0]!, hi[1]! - lo[1]!) + 2 * ROUND : 1, mid = all.length ? [0, 1].map((i) => (lo[i]! + hi[i]!) / 2) : [0, 0];
   const names = new Map(layout.rooms.map((r) => [r.id, r.name]));
+  const air = 0.15, tight = all.length ? [lo[0]! - air, lo[1]! - air, hi[0]! - lo[0]! + 2 * air, hi[1]! - lo[1]! + 2 * air] : [-0.5, -0.5, 1, 1];
   return {
+    tight: tight.map((v) => +v.toFixed(2)) as WalkMapShape['tight'],
     box: [mid[0]! - side / 2, mid[1]! - side / 2, side, side].map((v) => +v.toFixed(2)) as WalkMapShape['box'],
     rooms: rooms.map((r) => ({ id: r.id, name: names.get(r.id) ?? '', path: `M${r.polygon.map(at).join('L')}Z` })),
     walls: segs.map((s) => `M${at(s.a)}L${at(s.b)}`).join(''),
