@@ -78,10 +78,9 @@ vec3 outside(vec2 p) {
   vec3 d = normalize(look * vec3((p.x * 2.0 - 1.0) * lens.x, (p.y * 2.0 - 1.0) * lens.y, -1.0));
   if (lift <= 0.0) return yard(d);
   vec4 s = texture2D(street, p);
-  // By day the eye is set for the room, and a front in the sun out there would burn out to cream. A photographer holds the window back:
-  // what is much brighter than the room keeps its own colour and drawing, and what is in the shade stays as it was.
-  vec3 far = min(s.rgb * lift, 6.0); float much = max(dot(far, vec3(0.2126, 0.7152, 0.0722)), 1e-4), kept = much < 0.24 ? much : 0.24 + (much - 0.24) / (1.0 + 1.5 * (much - 0.24));
-  far = mix(far, mix(far, vec3(much), 0.3 * smoothstep(0.24, 1.5, much)) * kept / much, day);
+  // By day it has an exposure of its own (lift), the one it has when you walk there, whatever the room was set to: so the sun and the shade out there keep their
+  // contrast and paint its colour. (The film multiplies by the room's: taken out here.)
+  vec3 far = mix(min(s.rgb * lift, 6.0), min(s.rgb * lift, 40.0) / max(wb * ev, vec3(1e-4)), day);
   return far + (s.a < 0.999 ? (1.0 - clamp(s.a, 0.0, 1.0)) * yard(d) : vec3(0.0));
 }
 /* The film's curve (AgX's shape, fitted by a polynomial): lamps turn white gently instead of clipping. */
