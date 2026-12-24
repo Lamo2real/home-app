@@ -1,6 +1,6 @@
 /**
  * Makes the file of the person you walk with (docs/WALK.md "The figure") out of the model as it was built:
- *   node web/scripts/person.mjs person.glb web/public/assets/person/person-2.bin
+ *   node web/scripts/person.mjs person.glb web/public/assets/person/person-4.bin
  *
  * The live site's rules allow no WebAssembly, which the usual packing of a model needs. So this unpacks it, leaves out
  * the clips (lib/gait.ts moves him), has him stand as his Idle clip begins, notes how his hand is held when he reaches

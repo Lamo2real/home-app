@@ -111,7 +111,7 @@ export function hipJoint(h: BodyPose['hips'], i: 0 | 1, l: Legs = LEG): { x: num
 }
 
 /** Standing: the weight on the right leg, the left one eased forward and out, its toes out further. */
-const AT_EASE = [{ fwd: 0.05, x: -0.105, turn: 0.3 }, { fwd: -0.012, x: 0.088, turn: -0.12 }] as const;
+const AT_EASE = [{ fwd: 0.06, x: -0.115, turn: 0.36 }, { fwd: -0.012, x: 0.088, turn: -0.12 }] as const;
 /** Turning on the spot: how much of a stride a foot carries the body, and how far it turns under it (radians: a stride turns the body by TURN_STRIDE). */
 const ROUND = { down: 0.6, by: (TURN_STRIDE * 0.6) / 2 } as const;
 
@@ -185,7 +185,8 @@ export function bodyPose(phase: number, speed: number, turning: number, b: Blend
     const w = (i ? 1 : -1) * wave(1), side = i ? 1 : -1;
     const walk = { swing: (1 + 21 * k * w) * DEG, elbow: (15 + 9 * k * w) * DEG, out: 2 * DEG, inward: 8 * DEG };
     const jog = { swing: (-4 + 36 * w) * DEG, elbow: (92 + 12 * w) * DEG, out: 11 * DEG, inward: (13 + 13 * w) * DEG };
-    const hang = { swing: (i ? -6 : -3) * DEG, elbow: (i ? 24 : 46) * DEG, out: 1 * DEG, inward: (i ? 18 : 38) * DEG };
+    // Both hang at his sides, clear of the body, a little bent; no two arms hang quite alike.
+    const hang = { swing: (i ? -3 : -1) * DEG, elbow: (i ? 13 : 17) * DEG, out: (i ? 0.7 : 1.5) * DEG, inward: (i ? 9 : 16) * DEG };
     const at = (n: keyof typeof hang) => mix(hang[n], mix(walk[n], jog[n], run), go);
     return { swing: at('swing'), elbow: at('elbow'), out: side * at('out'), inward: side * at('inward') };
   }) as [ArmPose, ArmPose];
@@ -194,7 +195,7 @@ export function bodyPose(phase: number, speed: number, turning: number, b: Blend
     lean: mix(0.5, mix(2.5, 9, run), go) * DEG,
     twist: mix(5, 9, run) * DEG * k * go * wave(1) - 1.5 * DEG * still,
     // At ease the shoulders tip the other way from the hips.
-    bank: clamp(turning * speed * 0.022, -0.1, 0.1) * go - 1.8 * DEG * still,
+    bank: clamp(turning * speed * 0.022, -0.1, 0.1) * go - 2.4 * DEG * still,
   };
 }
 

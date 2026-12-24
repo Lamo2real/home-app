@@ -187,7 +187,7 @@ wall). The numbers are `OPEN` in `web/src/lib/walk-walls.ts`.
 ## The figure
 
 **A person** of 1.75 m in a sweater, jeans and shoes, and nobody in particular. He comes from a file of the app's own
-(`web/public/assets/person/`: 1.2 MB, 0.8 MB with smaller pictures for phones, about 50,000 triangles). All of him is
+(`web/public/assets/person/`: 1.3 MB, 0.8 MB with smaller pictures for phones, about 50,000 triangles). All of him is
 free of rights (CC0; `CREDITS.txt` there says who made what). The file is plain glTF packed with gzip, which every
 browser unpacks by itself: the site's security header allows no WebAssembly, and he needs none. It is fetched while Home
 is at rest, or as you walk in, never before the first view, and is not kept by the service worker.
@@ -210,13 +210,14 @@ is at rest, or as you walk in, never before the first view, and is not kept by t
 - He comes and goes in 0.14 s, grain by grain (not see-through: half gone, you never see into his head), and is gone
   before the camera is 0.2 m from his head. His hair is cut out of a picture and stays a cut-out:
   grain by grain it would look grainy for good. When you change eyes he walks on until he is gone.
-- **At ease** he stands on his right leg, the left one a little out, his shoulders tipped the other way, his left arm bent
-  with the hand in front of him, the right one hanging looser. His neck, the slope of his shoulders and his collar are put
+- **At ease** he stands on his right leg, the left one a little out, his shoulders tipped the other way, both arms hanging
+  loosely with the hands at his sides, the left one a little more bent. His ears lie close to his head. His neck, the slope of his shoulders and his collar are put
   right as the file comes in (`NECK` in `web/src/engine/person.ts`).
 - **What he wears and his hair** are made by code, in the file. The sweater is stocking stitch, 5.6 mm a stitch, laid on
   pieces that are flattened without stretching them, with ribbed collar, cuffs and hem, and folds at the elbow, over the
-  cuff, under the arm and over the hem. His hair is short and thins out down the neck as a barber leaves it: painted on
-  the skin, single hairs at the bottom, so it has no hard lower edge.
+  cuff, under the arm and over the hem. His hair is short and dark: some 2,200 thin locks that each end in a point, lying the
+  way hair grows (round from the crown, forward on top, down at the back), over a darker layer, so nothing pale shows
+  between them. Down the neck the locks get finer and shorter and end over hairs painted on the skin: no hard lower edge.
 - He is not part of what can be tapped or picked, and he is not in Home, the tour or the Plan.
 - **While his file is on its way** (offline the first time, a slow line) nobody is drawn, never a cruder figure that is
   then swapped for him: you walk as always, and he fades in as soon as he is there. A file that can't be had is asked for
