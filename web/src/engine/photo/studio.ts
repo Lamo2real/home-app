@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 import { noCard } from '../light/no-card';
 import { cast, photoWorld, type P3, type PhotoWorld, type RGB3 } from '../../lib/photo-rays';
-import { exposure, whiteBalance, type PhotoSky } from '../../lib/photo-sky';
+import { exposure, seenLamp, whiteBalance, type PhotoSky } from '../../lib/photo-sky';
 import { inPicture, PHOTO_ASPECT, pictureRay, type PhotoSpot } from '../../lib/photo-spot';
 import { SHADOW_LAYER } from '../build';
 import { smallScreen } from '../light/pace';
@@ -33,8 +33,8 @@ export type PhotoSession = {
  * asks for them if nothing has yet (Rooms opened first); 'missing': they have come, but not all of them.
  */
 export type Finer = { begin(): void; state(): 'coming' | 'here' | 'missing' };
-/** The real street out of the windows (engine/street/in-home.ts). */
-export type Outside = { readonly on: boolean; want(): void; lend(night: boolean, use: (scene: THREE.Scene, lift: number) => void): boolean };
+/** What stands out of the windows: the street (engine/street/in-home.ts) and before it the home's own building, `house`. */
+export type Outside = { readonly on: boolean; readonly house: boolean; want(): void; lend(night: boolean, street: boolean, use: (scene: THREE.Scene, lift: number) => void): boolean };
 export type Studio = {
   /** The street outside is there to be photographed; `want` asks for it. Without it a made-up yard stands outside. */
   readonly street: { readonly on: boolean; want(): void };
@@ -275,25 +275,25 @@ export function createStudio(renderer: THREE.WebGLRenderer, home: () => HomeMode
       } finally { if (cap) cap.castShadow = true; }
     }
 
-    /** What stands outside, through every window: the real street, drawn as it is. */
+    /** What stands outside, through every window: the home's own building round its yard and the real street, drawn as they are. */
     function* yard(night: boolean): Generator<void | Promise<unknown>, void> {
       layers.get('out')?.dispose(); layers.delete('out'); outLift = 0;
-      if (!street || !outside) return;
+      if (!outside || !(street || outside.house)) return;
       const eye = cam.clone(), N = 6;
       eye.near = 0.4; eye.far = 2500; eye.layers.set(0); eye.updateProjectionMatrix();
       let ready: Promise<unknown> | null = null;
-      outside.lend(night, (scene) => { renderer.setRenderTarget(tmp); ready = renderer.compileAsync(scene, eye); });
+      outside.lend(night, street, (scene) => { renderer.setRenderTarget(tmp); ready = renderer.compileAsync(scene, eye); });
       if (!ready) return;
       yield ready;
       for (let i = 0; i < N; i++) {
         if (over()) return;
         eye.setViewOffset(W, H, shake() - 0.5, shake() - 0.5, W, H);
-        const there = outside.lend(night, (scene, lift) => {
+        const there = outside.lend(night, street, (scene, lift) => {
           renderer.setRenderTarget(tmp); renderer.clear(); renderer.render(scene, eye);
           outLift = lift;
         });
         if (!there) { outLift = 0; return; }
-        dark!.addTo(layer('out'), tmp!, 1 / N);
+        dark!.addTo(layer('out'), tmp!, 1 / N, 1 / N);
         yield;
       }
     }
@@ -350,8 +350,8 @@ export function createStudio(renderer: THREE.WebGLRenderer, home: () => HomeMode
             put('amb', S.amb, 1); put('skyZ', S.zenith); put('skyH', S.horizon); put('skyG', S.ground);
             if (S.sun) put('sun', S.sun);
             for (const [id, l] of lamps) {
-              const i = Math.max(0.1, l.level), a = i ** 1.15, g = 6 + 40 * i;
-              put(`lamp:${id}`, [l.rgb[0] * a, l.rgb[1] * a, l.rgb[2] * a]); put(`glow:${id}`, [l.rgb[0] * g, l.rgb[1] * g, l.rgb[2] * g]);
+              const i = Math.max(0.1, l.level), a = i ** 1.15, g = 6 + 40 * i, c = seenLamp(l.rgb, S.day);
+              put(`lamp:${id}`, [c[0] * a, c[1] * a, c[2] * a]); put(`glow:${id}`, [c[0] * g, c[1] * g, c[2] * g]);
             }
           });
           const photo = await dark.develop(sum, { lift: (avg) => exposure(avg, S.day, lit), wb: whiteBalance(S.day), day: S.day, low: S.low, cam, street: outLift ? { picture: layers.get('out')!, lift: outLift } : null }, own);

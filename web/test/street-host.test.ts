@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Street, StreetOptions, StreetSky } from '../src/engine/street';
+import { lt } from '../src/engine/light/shared';
 import { drawsStreet, softwareDrawn } from '../src/engine/light/no-card';
 import { STREET_KEY, StreetHost } from '../src/engine/street/in-home';
 import { readStreet } from '../src/lib/street-spec';
@@ -72,6 +73,18 @@ describe('the street in the home’s scene', () => {
     const n = wake.mock.calls.length; h.setWeather({ ground: 'snow', season: 'winter' }); expect(wake.mock.calls.length).toBe(n);
     h.setSky({ ...SKY, sunIntensity: 0 }); expect(made[0]!.skies.at(-1)).toMatchObject({ sunIntensity: 0, ground: 'snow' });
     expect(made[0]!.dome.visible).toBe(false); // the home's own sky stands behind it
+  });
+  it('is lent to a photograph with the building before it and the sky of the home, and all are back right after', async () => {
+    const h = ready(host()), home = new THREE.Scene(), house = new THREE.Group(), sky = new THREE.Mesh(), kept = [...lt.ltHome.value];
+    home.add(h.root, house, sky); await done(h); h.show(false);
+    const see = (night: boolean, alone = false) => { let got: unknown; const there = h.lend(night, (scene, lift) => { got = { street: h.root.parent === scene, house: house.parent === scene, sky: sky.parent === scene, dome: made[0]!.dome.visible, inside: lt.ltHome.value[3], lift: lift > 0 }; }, { house, sky, alone }); return { there, ...(got as object) }; };
+    expect(see(false)).toEqual({ there: true, street: true, house: true, sky: true, dome: false, inside: 1, lift: true });
+    // At night the sky on screen may be another hour's: the street brings its own. A phone's picture has the building alone.
+    expect(see(true)).toMatchObject({ street: true, sky: false, dome: true });
+    expect(see(true, true)).toMatchObject({ there: true, street: false, house: true, sky: false });
+    expect(new Set([h.root.parent, house.parent, sky.parent])).toEqual(new Set([home]));
+    expect(h.root.visible).toBe(false); expect(made[0]!.dome.visible).toBe(false); expect([...lt.ltHome.value]).toEqual(kept);
+    h.set(null); expect(h.lend(false, () => {})).toBe(false);
   });
   it('shows the photo from above only when it brings none of its own, and never the drawn ground as one', async () => {
     const photo = { image: {} } as never, drawn = { image: {}, roof: false } as never;

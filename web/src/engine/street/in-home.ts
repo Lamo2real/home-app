@@ -40,11 +40,13 @@ const rest = () => new Promise<void>((go) => { if (typeof requestIdleCallback ==
 
 /** By day the houses outside are brighter than the room, as from inside while you walk. */
 const DAY_LIFT = 2.2;
-/** The street in the photograph of a scene: every one of them is taken at night. */
+/** The street in the photograph of a scene: every one of them is taken at night, in the light of the night you walk in (light/moods.ts). */
 const NIGHT: StreetSky = {
-  direction: { x: 0.35, y: 0.8, z: 0.45 }, sunColor: '#a9bbdc', sunIntensity: 0.05, hemiSky: '#64759c', hemiGround: '#2a2620', hemiIntensity: 0.16,
-  lampGain: 1, exposure: 1, haze: [0.02, 0.022, 0.032], zenith: [0.006, 0.009, 0.02], air: 0,
+  direction: { x: 0.35, y: 0.8, z: 0.45 }, sunColor: '#c4c8d2', sunIntensity: 0.035, hemiSky: '#7f92bd', hemiGround: '#2a2620', hemiIntensity: 0.036,
+  lampGain: 1, exposure: 9.6, haze: [0.0036, 0.004, 0.0062], zenith: [0.0012, 0.0019, 0.0044], air: 0,
 };
+/** How much of that night's light a window lets you see, a little blue to an eye that is used to lamps. */
+const NIGHT_SEEN = [3.1, 3.45, 4.1, 1];
 
 export class StreetHost {
   readonly root = new THREE.Group();
@@ -143,26 +145,35 @@ export class StreetHost {
 
   /**
    * Lends the street to a photograph: `use` gets a scene with only the street in it, lit as it is now or as on any night,
-   * and how much to lift the picture. The home's own scene has it back, as it was, right after. False: no street.
+   * and how much to lift the picture. The home's own scene has it back, as it was, right after. `own`: the home's own
+   * building, that stands before it (without a street it is lent alone), and its sky by day. False: neither.
    */
-  lend(night: boolean, use: (scene: THREE.Scene, lift: number) => void): boolean {
-    const s = this.street, now = this.sky, home = this.root.parent;
-    if (!s || !now || !home) return false;
+  lend(night: boolean, use: (scene: THREE.Scene, lift: number) => void, own: { house?: THREE.Object3D; sky?: THREE.Object3D; alone?: boolean } = {}): boolean {
+    const { house } = own, dome = night || own.alone ? undefined : own.sky, s = own.alone ? null : this.street, now = this.sky, home = this.root.parent;
+    if (!(s || house) || !now || !home) return false;
     const sky = night ? NIGHT : now, scene = new THREE.Scene(), was = this.root.visible, out = lt.ltOut.value.slice(), walking = lt.ltHome.value[3]!;
     const sun = new THREE.DirectionalLight(sky.sunColor, sky.sunIntensity), hemi = new THREE.HemisphereLight(sky.hemiSky, sky.hemiGround, sky.hemiIntensity);
     sun.position.set(sky.direction.x, sky.direction.y, sky.direction.z);
     try {
-      scene.add(sun, hemi, this.root);
-      this.root.visible = s.dome.visible = true;
+      // By day the very light of the home's own scene; at night that may be another hour's, so only its shaders are kept.
+      const { environment, environmentIntensity } = home as THREE.Scene;
+      scene.environment = environment ?? null;
+      scene.environmentIntensity = night ? 0 : environmentIntensity ?? 1;
+      if (environment && !night) hemi.intensity = 0;
+      scene.add(sun, hemi);
+      if (s) { scene.add(this.root); this.root.visible = true; s.dome.visible = !dome; if (dome) scene.add(dome); }
+      if (house) scene.add(house);
       // A night outside looks the same in every photograph, whatever the home's own picture is set for now.
-      if (night) { s.setSky({ ...sky, ...this.weather }); lt.ltOut.value.set([0.6, 0.6, 0.6, 1]); lt.ltHome.value[3] = 0; }
-      if (this.clear) s.clearView(false, true); // whatever steps aside in the building view stands in a window
-      use(scene, (sky.exposure ?? 1) * (night ? 1 : DAY_LIFT));
+      if (night) { s?.setSky({ ...sky, ...this.weather }); lt.ltOut.value.set(NIGHT_SEEN); }
+      lt.ltHome.value[3] = 1; // as you see it standing in a room
+      if (this.clear) s?.clearView(false, true); // whatever steps aside in the building view stands in a window
+      use(scene, night ? 1 : (sky.exposure ?? 1) * DAY_LIFT);
     } finally {
-      home.add(this.root);
-      this.root.visible = was; s.dome.visible = false;
+      if (house) home.add(house);
+      if (s && dome) home.add(dome);
+      if (s) { home.add(this.root); this.root.visible = was; s.dome.visible = false; }
       if (night) this.light();
-      if (this.clear) s.clearView(true, true);
+      if (this.clear) s?.clearView(true, true);
       lt.ltOut.value.set(out); lt.ltHome.value[3] = walking;
       sun.dispose(); hemi.dispose();
     }

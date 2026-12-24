@@ -444,4 +444,17 @@ describe('the building around the home (docs/BUILDING.md "How it is drawn")', ()
     expect(high.house.heights.ground).toBeCloseTo(-DEMO_HOUSE.bodies[0]!.floors.at(-1)!);
     high.dispose();
   });
+
+  it('stands whole round the rooms for a photograph, with lit windows at night, and is as it was right after', () => {
+    const v = new BuildingView(DEMO_BUILDING, rooms, 1), u = uni(v), plate = mesh(v, 'ground');
+    v.stays = true; v.setGlow(0, 1, 2); v.setFade(0); v.root.visible = false;
+    const now = () => ({ out: u.hsOut.value, lit: u.hsLit.value, gain: u.hsGain.value, cut: u.hsCut.value, seen: v.root.visible, plate: plate.layers.mask, look: v.lookOut });
+    const was = now();
+    const night = v.lend(true, true, now), day = v.lend(false, false, now);
+    expect(night).toMatchObject({ out: 1, seen: true, plate: 0 }); expect(night.lit).toBeGreaterThan(0.9);
+    expect(day).toMatchObject({ out: 1, seen: true, plate: 1, lit: was.lit });
+    expect(now()).toEqual(was);
+    expect(() => v.lend(true, true, () => { throw new Error('no'); })).toThrow('no'); expect(now()).toEqual(was);
+    v.dispose();
+  });
 });

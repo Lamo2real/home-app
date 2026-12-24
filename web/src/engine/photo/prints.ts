@@ -61,7 +61,12 @@ vec3 yard(vec2 p) {
   vec3 glass = mix(n > 0.66 ? lit : vec3(0.012, 0.014, 0.019), vec3(0.17, 0.20, 0.23) + 0.10 * smoothstep(-0.8, 0.8, q.y), day);
   return mix(glass, paint * 0.8, step(0.36, abs(q.x)) * step(0.45, rnd(floor(g) + 7.0)) * 0.8); // curtains
 }
-vec3 outside(vec2 p) { return lift > 0.0 ? min(texture2D(street, p).rgb * lift, 6.0) : yard(p); }
+/* Where neither the street nor the home's own building stands, the made-up yard shows. */
+vec3 outside(vec2 p) {
+  if (lift <= 0.0) return yard(p);
+  vec4 s = texture2D(street, p);
+  return min(s.rgb * lift, 6.0) + (s.a < 0.999 ? (1.0 - clamp(s.a, 0.0, 1.0)) * yard(p) : vec3(0.0));
+}
 /* The film's curve (AgX's shape, fitted by a polynomial): lamps turn white gently instead of clipping. */
 vec3 curve(vec3 x) { vec3 a = x * x, b = a * a; return 15.5 * b * a - 40.14 * b * x + 31.96 * b - 6.868 * a * x + 0.4298 * a + 0.1191 * x - 0.00232; }
 void main() {

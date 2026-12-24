@@ -33,6 +33,8 @@ const GROUND = '#85817a';
 const ORDER = { plate: -0.9, photo: -0.8, yard: -0.5, shadow: -0.4 } as const;
 /** How bright a lit room and the street lamps are, in the units of the sun's and the sky's light. */
 const ROOM_LIGHT = 1.5;
+/** The same two in a photograph of a night: rooms across the yard with a lamp on, and the street lamps. */
+const PHOTO_ROOMS = 0.2, PHOTO_LAMPS = 8;
 const STREET_LIGHT = 30;
 /** Where the cut ends: flush with the home's floor, metres. */
 const CUT_END = CUT_FLOOR;
@@ -389,6 +391,30 @@ export class BuildingView {
   setLamps(at: readonly (readonly [number, number, number])[] | null) {
     this.house.setLamps(at ?? lampsRound(this.rings.outline, this.house.heights.ground));
     this.setGlow(this.night);
+  }
+
+  /**
+   * As it stands round the rooms seen from inside them, for a photograph (engine/photo): whole, but for the wall right
+   * before the windows; at night with lit rooms, whatever the view on screen shows. `street`: the street brings the ground.
+   * As it was, right after.
+   */
+  lend<T>(night: boolean, street: boolean, go: (root: THREE.Object3D) => T): T {
+    const was = { out: this.lookOut, night: this.night, ...this.bright, seen: this.root.visible };
+    const ground = this.root.children.filter((o) => /^(ground|building-grid|sun-shadow|contact-shadow)/.test(o.name)).map((o) => [o, o.layers.mask] as const);
+    try {
+      this.lookOut = true;
+      this.setFade(this.fade);
+      this.root.visible = true;
+      for (const [o] of ground) o.layers.mask = street ? 0 : 1;
+      if (night) this.setGlow(0.9, PHOTO_ROOMS, PHOTO_LAMPS);
+      return go(this.root);
+    } finally {
+      this.lookOut = was.out;
+      this.setFade(this.fade);
+      this.root.visible = was.seen;
+      for (const [o, mask] of ground) o.layers.mask = mask;
+      if (night) this.setGlow(was.night, was.room, was.street);
+    }
   }
 
   /** The night's strength now, for tests. */
