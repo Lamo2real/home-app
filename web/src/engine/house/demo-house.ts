@@ -79,7 +79,7 @@ export const DEMO_HOUSE: HouseSpec = {
     cream: { kind: 'plaster', colour: '#f0eadb', rough: 0.86 },
     corner: { kind: 'plaster', colour: '#d3cab6', rough: 0.88 },
     blocks: { kind: 'blocks', colour: '#d0c5ab' },
-    granite: { kind: 'granite', colour: '#6f6a66' },
+    granite: { kind: 'granite', colour: '#625e5a' },
     stone: { kind: 'ashlar', colour: '#8f8a80' },
     yard: { kind: 'render', colour: '#eaddc6' },
     roof: { kind: 'seam', colour: '#4d5254', rough: 0.62 },

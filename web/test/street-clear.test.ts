@@ -22,6 +22,12 @@ describe('houses in the way of the home', () => {
     c.look(HIGH, 1); expect(gone(c)).toEqual([0, 0, 0]);
     c.look(SOUTH, 2); c.set(false, true); c.look(SOUTH, 3); expect(gone(c)).toEqual([0, 0, 0]);
   });
+  it('a low house that hides no wall but the pavement before it goes too: a building stands on its street', () => {
+    const low = readStreet({ v: 1, home: { outline: box(-10, -8, 10, 8), holes: [], top: 18, yard: [] }, houses: [{ ...house(-14, -34, 14, -19), eaves: 9 }] }).spec, c = new Clearing(low, () => 0);
+    c.set(true, true);
+    c.look(new THREE.Vector3(0, 62, 80), 0); expect((c.texture.image.data as Uint8Array)[0]).toBe(255);
+    c.look(HIGH, 1); expect((c.texture.image.data as Uint8Array)[0]).toBe(0);
+  });
   it('fades in a quarter of a second and then asks for no more pictures; before it is asked for, nothing goes', () => {
     const c = new Clearing(spec, () => 0);
     expect(c.look(SOUTH, 0)).toBe(false); expect(gone(c)).toEqual([0, 0, 0]);

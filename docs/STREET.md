@@ -193,7 +193,8 @@ mesh, so they cost triangles but no draw calls.
 ## Seen from outside
 
 `clear.ts`. In the building view a house that hides more than a tenth of the near walls of the home's own house goes, and
-comes back when it hides less than a twentieth. It fades in a quarter of a second as a fine grain; with Reduce Motion it
+comes back when it hides less than a twentieth. So does one that hides more than 16 % of the pavement and the street at the foot of
+those walls: a building seen without its street stands on nothing. It fades in a quarter of a second as a fine grain; with Reduce Motion it
 is simply gone. Its plot of ground stays. While you fly in, walk or look out of a window every house stands. The lamps'
 wires stay to be seen from the air, fainter with distance, and end at 170 m: a lamp never hangs on nothing.
 

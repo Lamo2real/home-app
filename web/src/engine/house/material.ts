@@ -281,6 +281,13 @@ void hsSurface() {
     // The street's dirt: strongest at the foot, its upper edge uneven.
     c *= mix(vec3(1.0), vec3(0.74, 0.71, 0.67), mix(0.6, 0.85, own_) * D.y * smoothstep(3.4, 0.2, high + 2.2 * (patches - 0.4)) * (1.0 - hsOut));
   }
+  // The granite foot is laid in slabs, each its own tone, with a joint between; what splashes up from the pavement darkens its lower edge.
+  if (abs(D.y - ${KINDS.granite.stain.toFixed(2)}) < 0.02 && up < 0.3 && high < 1.6 && hsOut < 0.5) {
+    float slab = vHsUv.x / 1.15 + 0.31, joint_ = (0.5 - abs(fract(slab) - 0.5)) * 1.15, clear_ = 1.0 - smoothstep(0.012, 0.05, wide);
+    c *= 0.86 + 0.24 * hsHash2(vec2(floor(slab), 7.0));
+    c *= 1.0 - 0.5 * clear_ * (1.0 - smoothstep(0.006, 0.012 + wide, joint_));
+    c *= mix(0.6, 1.0, smoothstep(-0.02, 0.34, high + 0.12 * (patches - 0.5)));
+  }
   // A roof: rain has washed it in long runs down the slope, and it has been mended, sheet by sheet.
   float roof = smoothstep(0.25, 0.5, up) * smoothstep(6.0, 8.0, high);
   c *= mix(vec3(1.0), (0.8 + 0.4 * hsNoise(vec2(vHsUv.x * 1.7, vHsUv.y * 0.3) + 5.0)) * mix(vec3(1.0), vec3(0.97, 0.99, 1.02), hsNoise(vHsP.xz * 0.23 + 9.0)) , roof * D.y);

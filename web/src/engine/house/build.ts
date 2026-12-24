@@ -204,7 +204,7 @@ class Builder {
       ...(o.over ?? []).flatMap((v) => [v.x0 - v.side, v.x0, v.x1, v.x1 + v.side]), ...(o.nooks?.[0] ? [NOOK] : []), ...(o.nooks?.[1] ? [w.length - NOOK] : [])]);
     const shadeZ = z1 - 0.7;
     // Rain runs off the ends of a sill and leaves the wall under it a little darker (the shader draws the runs).
-    const over: Over[] = [...(o.over ?? []), ...(o.stains ? wins.flatMap((h) => (this.spec.windows[h.window]!.sill ? [{ x0: h.x0, x1: h.x1, z: h.z0, reach: 0.55, k: 0.34, side: 0.06 }] : [])) : [])];
+    const over: Over[] = [...(o.over ?? []), ...(o.stains ? wins.flatMap((h) => (this.spec.windows[h.window]!.sill ? [{ x0: h.x0, x1: h.x1, z: h.z0, reach: 0.8, k: 0.34, side: 0 }] : [])) : [])];
     const light = (x: number, z: number, xm: number, zm: number): number => {
       let l = 1;
       for (const v of over) {
