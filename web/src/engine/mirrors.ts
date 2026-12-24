@@ -59,12 +59,17 @@ export class Mirrors {
   /** How often one was drawn. */
   drawn = 0;
   private readonly cam = new THREE.PerspectiveCamera();
+  /** Far from everything, and it sees no further than its nose. */
+  private readonly away = new THREE.PerspectiveCamera(1, 1, 0.01, 0.02);
   private readonly made: Partial<Record<Look, THREE.WebGLRenderTarget>> = {};
   private readonly size = new THREE.Vector2();
   private readonly most = smallScreen() ? MOST.small : MOST.big;
 
   /** `whole`: all of you and of the walls, or as they were: what is not drawn for the camera's sake still stands in a mirror. */
-  constructor(private readonly renderer: THREE.WebGLRenderer, private readonly scene: THREE.Scene, private readonly camera: THREE.PerspectiveCamera, private readonly whole: (on: boolean) => void) {
+  constructor(private readonly renderer: THREE.WebGLRenderer, private readonly scene: THREE.Scene, private readonly camera: THREE.PerspectiveCamera, private readonly whole: (on: boolean) => void,
+    /** The windows of the room you are in, and what is out of them: that is drawn only when one of them is in the mirror. */
+    private readonly windows: () => readonly { at: THREE.Vector3; w: number; h: number }[], private readonly outside: () => (THREE.Object3D | null)[]) {
+    this.away.position.set(0, -1e5, 0);
     this.cam.matrixAutoUpdate = this.cam.matrixWorldAutoUpdate = false;
   }
 
@@ -117,7 +122,15 @@ export class Mirrors {
     cutAtGlass(cam, at.addScaledVector(n, 0.002), n);
     cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
     to.viewport.set(0, 0, w, h);
-    const was = renderer.getRenderTarget();
+    const was = renderer.getRenderTarget(), sees = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
+    const shut = this.windows().some((q) => sees.intersectsSphere(new THREE.Sphere(q.at, Math.hypot(q.w, q.h) / 2))) ? [] : this.outside().filter((q) => q?.visible);
+    // The shadows are the picture's own: made first, while everything is still as it is there, by a camera that sees nothing.
+    if (renderer.shadowMap?.needsUpdate) {
+      this.away.layers.mask = cam.layers.mask;
+      renderer.setRenderTarget(to);
+      renderer.render(scene, this.away);
+    }
+    for (const q of shut) q!.visible = false;
     o.visible = false;
     this.whole(true);
     try {
@@ -128,6 +141,7 @@ export class Mirrors {
       this.drawn++;
     } finally {
       this.whole(false);
+      for (const q of shut) q!.visible = true;
       o.visible = true;
       renderer.setRenderTarget(was);
     }

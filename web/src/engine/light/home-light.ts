@@ -392,6 +392,9 @@ export class HomeLight {
 
   // ---------- the plan and the building ----------
 
+  /** The windows of the room you walk in (engine/mirrors.ts: is there an outside to see in this mirror?). */
+  windowsHere() { return this.here()?.windows ?? []; }
+
   /** The plan changed. `structure`: walls or rooms, not only a lamp. */
   layoutChanged(layout: HomeLayout, structure: boolean) {
     if (structure) { this.rooms = roomShapes(layout); this.fitWalls(this.aside); this.surfaces.ceiling = this.h.model.bounds.max.y; }

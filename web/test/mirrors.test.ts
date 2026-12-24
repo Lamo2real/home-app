@@ -40,7 +40,9 @@ describe('when it is drawn', () => {
     const scene = new THREE.Scene(), glass = mirrorMesh(0.6, 0.7), camera = eye([0, 0, 2], [0, 0, 0]), whole = vi.fn();
     scene.add(glass);
     const renderer = { getDrawingBufferSize: (v: THREE.Vector2) => v.set(1200, 800), getRenderTarget: () => null, setRenderTarget: vi.fn(), render: vi.fn() };
-    return { scene, glass, camera, whole, renderer, m: new Mirrors(renderer as never, scene, camera, whole) };
+    const street = new THREE.Group(), windows: { at: THREE.Vector3; w: number; h: number }[] = [];
+    scene.add(street);
+    return { scene, glass, camera, whole, renderer, street, windows, m: new Mirrors(renderer as never, scene, camera, whole, () => windows, () => [street, null]) };
   };
   it('while you stand before it, with all of you in it, and the glass out of its own way', () => {
     const { m, glass, renderer, whole } = set();
@@ -50,6 +52,25 @@ describe('when it is drawn', () => {
     expect(glasses.get(glass)!.uniforms.mrOn.value).toBe(1);
     expect(glass.visible).toBe(true);
     expect(whole).toHaveBeenLastCalledWith(false);
+  });
+  it('leaves the street out, unless a window is in the mirror', () => {
+    const { m, renderer, street, windows } = set(), seen: boolean[] = [];
+    renderer.render.mockImplementation(() => { seen.push(street.visible); });
+    m.before('screen', [0, 1.5]);
+    windows.push({ at: new THREE.Vector3(0, 0, -5), w: 1, h: 1 }); // on the wall behind the glass
+    m.before('screen', [0, 1.5]);
+    windows.push({ at: new THREE.Vector3(0.2, 0, 2.6), w: 1, h: 1 }); // across the room
+    m.before('screen', [0, 1.5]);
+    expect(seen).toEqual([false, false, true]);
+    expect(street.visible).toBe(true);
+  });
+  it('has the shadows made before anything is taken out of the picture', () => {
+    const { m, renderer, street, camera } = set(), shadowMap = { needsUpdate: true }, seen: boolean[] = [];
+    Object.assign(renderer, { shadowMap });
+    renderer.render.mockImplementation((_s: unknown, c: unknown) => { expect(c).not.toBe(camera); seen.push(street.visible); shadowMap.needsUpdate = false; });
+    m.before('light', [0, 1.5], 0);
+    m.before('light', [0, 1.5], 1);
+    expect(seen).toEqual([true, false, false]);
   });
   it('never when you do not walk, stand behind it, or in another room', () => {
     const { m, glass, renderer } = set();

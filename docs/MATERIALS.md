@@ -135,6 +135,7 @@ behind the glass, just before the picture. It costs as little as it can:
 
 - only the nearest mirror, only when you stand in its room or its doorway, on its front side and within 6 m;
 - only the piece of the picture the glass covers, at 0.6 of its fineness while you move, 1024 dots each way at most, 384 on a phone;
+- the street and the building only when a window of the room is in the mirror: that is half of what there is to draw;
 - only when the picture itself is drawn: at rest there are no frames;
 - with the same shaders as the picture, so none is built for it. The moving view's reflection is a finished picture, like the
   canvas; the still view's is plain light, one for each of its pictures, so it gets the same soft shadows and clean edges.
