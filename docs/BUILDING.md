@@ -318,7 +318,7 @@ the room behind is a grey depth, and the glass shows a bright piece of sky over 
 
 ### At night
 
-Seen from outside, plaster, stone and woodwork are the town's grey-brown whatever way they face, a pale surround is no lighter than its wall, and a window without a lamp is dark with a breath of sky in its upper half.
+Seen from outside, plaster, stone and woodwork lose the night's blue whatever way they face (warm paint and lamplight keep their colour), a pale surround is no lighter than its wall, and a window without a lamp is dark with a breath of sky in its upper half.
 
 Rooms light up one after another as it gets dark, a good third of them in the end, each with its own warm white, some behind
 drawn curtains; most shops stay lit. **Your own windows** (the ones the spec names, or those within 1.05 m of one of your
