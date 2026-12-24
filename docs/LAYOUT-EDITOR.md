@@ -166,7 +166,10 @@ and warning stays and works as before. The drawing sheet is `docs/drawings/plan-
   view): planks in bedrooms, herringbone elsewhere. The worked-out planks show until it is here.
 - **Walls** are near-black, as thick as they really are (never thinner than 4 px), with square ends.
   **Windows** are a pale glass pane inside the wall, the wall's two faces as hairline frames and a
-  mullion across the middle, quieter than the wall. **Doors** are gaps with the door and its swing; a
+  mullion across the middle, quieter than the wall. **Doors** are gaps with the door and its swing,
+  the very doors of the 3D home (`doorSwings` in `engine/furniture/wall-plan.ts`): each opens to the side where it is
+  clear of walls and furniture, a front door wider than 1.3 m has two leaves, and a doorway inside the home wider than
+  1.05 m is an open passage with no door. Nothing of this is saved. Names keep off an open door. A
   door in an outside wall also gets a small arrow and the words "Front door", written along the wall.
 - **Light (lib/plan-light.ts, ui/plan/lightmap.ts):** one still sun from the top left of the screen.
   Each outside window that faces it throws one broad sunlit patch about 2.6 m along the light (a little
