@@ -152,6 +152,12 @@ test('double-tap a room to stand in it; the top bar names it, the lamp buttons s
 
 test('a phone held upright: one row on top, one at the bottom, each button with its word, and the room between them', async ({ page }, info) => {
   test.skip(!isPhone(info), 'the phone’s own layout');
+  // The demo's sky follows the clock: an hour with clouds, when the time of day has a second picture.
+  await page.clock.setFixedTime(new Date('2026-12-24T07:00:00Z'));
+  await page.reload();
+  await page.waitForFunction(() => (window.__lumen?.frames() ?? 0) > 0);
+  await expect(page.locator('.tod-weather')).toBeVisible();
+  await settled(page);
   await page.evaluate(() => window.__lumen!.house!.walk('living'));
   await settled(page);
   await expect(page.locator('.walk-hint')).toHaveCount(0, { timeout: 30_000 });
@@ -167,7 +173,16 @@ test('a phone held upright: one row on top, one at the bottom, each button with 
     expect(last.x + last.width).toBeCloseTo(wide - 12, 0);
   }
   await expect(page.locator('.walk-room')).toHaveText('Living room');
-  expect(await page.locator('.walk-room .chip-text').evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true); // not cut short
+  // Not cut short, whatever the time of day beside it says.
+  const cut = () => page.locator('.walk-room .chip-text').evaluate((e) => e.scrollWidth > e.clientWidth);
+  expect(await cut(), 'Now').toBe(false);
+  for (const [mood, word] of [['afternoon', 'Afternoon'], ['blue_hour', 'Blue hour']] as const) {
+    await page.evaluate((m) => window.__lumenStore!.setTimeOfDay(m), mood);
+    await expect(page.locator('.topbar .tod-pill')).toHaveText(word);
+    expect(await cut(), word).toBe(false);
+  }
+  await page.evaluate(() => window.__lumenStore!.setLive());
+  await expect(page.locator('.topbar .tod-pill')).toHaveText('Now');
   await expect(page.locator('.walk-set')).toHaveText('More');
   await expect(page.locator('.walk-scenes')).toContainText('Living room');
   // Nothing else lies over the room but the stick, and the scenes only once they are asked for.
