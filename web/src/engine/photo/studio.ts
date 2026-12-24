@@ -245,7 +245,7 @@ export function createStudio(renderer: THREE.WebGLRenderer, home: () => HomeMode
       const name = `lamp:${l.lightId}`, glow = `glow:${l.lightId}`, G = some(COUNT.glow), N = some(COUNT.lamp), power = POWER[l.kind] ?? 4;
       // Its own glass and shade, in white.
       for (const m of l.bulbs) { m.emissive.setRGB(1, 1, 1); m.emissiveIntensity = 1; }
-      for (const m of l.shades) { m.emissive.set('#fff3e2'); m.emissiveIntensity = 1 / 8.5; }
+      for (const m of l.shades) { m.emissive.set('#ffd59a'); m.emissiveIntensity = 1 / 7.5; }
       try { for (let i = 0; i < G; i++) { pass(1 / G, [[glow, 1]]); yield; } } finally { for (const m of [...l.bulbs, ...l.shades]) m.emissive.setRGB(0, 0, 0); }
       const cap = l.casts, r = l.kind === 'ceiling' ? 0.16 : 0.09;
       if (cap) cap.castShadow = false;

@@ -246,8 +246,8 @@ function coat(k: Kit, t: number, s: Side, x: number, y: number, long: number, co
     const len = Math.min(0.58, long * 0.68), lean = q > 0 ? 0.016 : 0.004;
     tube(k, 22, 24, s, colour, (v, a) => {
       const c = Math.cos(a), o = Math.sin(a), top = ease(v, 0, 0.14), crease = Math.sin(v * 34 + seed + c * 1.6) * 0.0045 * Math.exp(-(((v - 0.52) / 0.2) ** 2)) + 0.004 * Math.sin(a * 3 + v * 5 + seed);
-      const r = (0.03 + 0.028 * top - 0.014 * v) * (v > 0.97 ? 0.94 : 1) + crease;
-      const cx = x + q * (0.118 + 0.05 * ease(v, 0, 0.3) + 0.012 * Math.sin(v * 2.6)), cz = z0 + 0.062 + lean + 0.026 * ease(v, 0.35, 1);
+      const r = (0.014 + 0.044 * top - 0.014 * v) * (v > 0.97 ? 0.94 : 1) + crease;
+      const cx = x + q * (0.105 + 0.063 * ease(v, 0, 0.26) + 0.012 * Math.sin(v * 2.6)), cz = z0 + 0.062 + lean + 0.026 * ease(v, 0.35, 1);
       return [cx + c * r, y - 0.115 - v * len - (1 - Math.abs(c)) * 0.004, s * Math.max(z0 + 0.004, cz + o * r * 0.62), (0.84 + 0.16 * THREE.MathUtils.clamp(0.5 + crease * 90, 0, 1)) * (o < -0.2 ? 0.65 : 1) * (v > 0.96 ? 0.72 : 1)];
     });
   }
