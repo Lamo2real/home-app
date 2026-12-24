@@ -186,7 +186,8 @@ At night the window glass mirrors the lit room, moving and at rest: docs/WINDOW-
 - **On tiles** the wall is darker round what stands or hangs close to it: the bath, the shelf, a towel, the mirror. That is on
   the tiles' own corners (`shaded` in `furniture/wall-dressing.ts`, docs/MATERIALS.md "On the walls").
 - **What hangs on a wall and stands out from it** (curtains, radiators, open doors) is in that shape too, so it darkens the wall and
-  the floor beside it. What lies flat on it (less than 3 cm: picture frames, trim) is not.
+  the floor beside it. What lies flat on it (less than 3 cm: picture frames, trim) is not. An open door that goes for the camera
+  takes its shadow along, as furniture does (`leafKey`).
 - **Lamps' own shadows** are in the still view only.
 - Glass throws none.
 
