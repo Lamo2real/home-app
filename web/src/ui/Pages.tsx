@@ -35,7 +35,7 @@ export function RoomsPage() {
   return (
     <div className="page">
       <div className="page-inner">
-        <header className="page-head">
+        <header className="page-head rooms-head">
           <div>
             <h1 className="page-title">Rooms</h1>
             {home && <p className="page-sub num">{onCount} of {home.lights.length} lights on</p>}
@@ -91,7 +91,14 @@ function RoomPanel({ room }: { room: Room }) {
 
   return (
     <section className="plate room-panel" aria-labelledby={`room-${room.id}`} data-on={anyOn} data-wave={wave || undefined} data-print={!!layoutRoomId}>
-      {layoutRoomId && <Photo of={{ kind: 'room', id: layoutRoomId }} className="room-print" />}
+      {layoutRoomId && (
+        <div className="room-print" data-on={anyOn}>
+          <Photo of={{ kind: 'room', id: layoutRoomId }} />
+          {roomPhotosSupported(layoutRoomId) && (
+            <button className="btn room-photos-btn" onClick={() => navigate(photosUrl(layoutRoomId))}><Images size={18} aria-hidden="true" /> Photos</button>
+          )}
+        </div>
+      )}
       <div className="room-panel-body">
         <div className="room-panel-head">
           <div>
@@ -107,11 +114,6 @@ function RoomPanel({ room }: { room: Room }) {
         <div className="light-rows">
           {sum.views.map((v, i) => <LampRow key={v.light.id} v={v} index={i} label={real ? `${v.light.name}, ${room.name}` : v.light.name} />)}
         </div>
-        {roomPhotosSupported(layoutRoomId) && (
-          <div className="room-panel-foot">
-            <button className="btn room-photos-btn" onClick={() => navigate(photosUrl(layoutRoomId))}><Images size={18} aria-hidden="true" /> Photos</button>
-          </div>
-        )}
       </div>
     </section>
   );
