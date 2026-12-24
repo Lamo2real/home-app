@@ -111,8 +111,10 @@ export function demoStreet(): StreetSpec {
         const gap = w.trees && k % (w.trees === 'lime' ? 2 : 3) === 1;
         if (w.trees && gap && w.trees === 'cherry') { tree(at(v, s * (w.width / 2 - 0.4)), 'cherry', r(1)); continue; }
         if (gap && w.trees === 'lime') tree(at(v, s * (w.width / 2 + 1.1)), 'lime', r(1));
-        if (w.width < 9.5 && s < 0) continue; // narrow streets: cars on one side
-        if (r(2) < 0.74 && Math.hypot(...at(v, 0)) < 238) cars.push({ at: bend(at(v + (r(3) - 0.5) * 0.7, s * (w.width / 2 - 1.12 + (r(4) - 0.5) * 0.12))), angle: turned(v, 0, dir + (s > 0 ? 0 : 180)) + (r(5) - 0.5) * 2.5, kind: pick(r(6), KINDS), color: pick(r(7), COLORS) });
+        // By the home every street has one place for bicycles between the cars: hoops in a row, most of them in use.
+        if (w.posts && s === (wi % 2 ? -1 : 1) && v > 0 && v < 5.75) { for (let q = 0; q < 6; q++) { const p = bend(at(v - 2 + q * 0.8, s * (w.width / 2 - 1.05))), a = turned(v, 0, dir + 90); things.push({ at: p, angle: a + 90, kind: 'stand' }); if (r(20 + q) < 0.75) things.push({ at: bend(at(v - 1.72 + q * 0.8, s * (w.width / 2 - 1.05))), angle: a + (r(30 + q) < 0.5 ? 180 : 0) + (r(40 + q) - 0.5) * 12, kind: 'bike' }); } continue; }
+        if (w.width < 9.5 && s < 0 && !(w.posts && r(8) < 0.6)) continue; // narrow streets: cars on one side, and a few on the other by the home
+        if (r(2) < (w.posts ? 0.9 : 0.78) && Math.hypot(...at(v, 0)) < 238) cars.push({ at: bend(at(v + (r(3) - 0.5) * 0.7, s * (w.width / 2 - 1.12 + (r(4) - 0.5) * 0.12))), angle: turned(v, 0, dir + (s > 0 ? 0 : 180)) + (r(5) - 0.5) * 2.5, kind: pick(r(6), KINDS), color: pick(r(7), COLORS) });
       }
       k = 0;
       for (let v = -END + 11; v < END - 6; v += 17, k++) {
