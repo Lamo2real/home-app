@@ -26,7 +26,7 @@ the floor you stand on.)
 
 ## On a phone
 
-Held upright (to 479 px wide) the room has the screen. On top is one row: the room's name, the time of day, **Leave**. The last
+Held upright (to 479 px wide) the room has the screen. On top is one row: the room's name with a small map of the home at its end (the room you are in is blue; a press opens the large one), the time of day, **Leave**. The last
 two have their picture over their word, and the weather is only in the menu, so the room's name is never cut short. At the
 bottom is one row: **Scenes**, folded into a button that says which room they are for and which one is on, and **More**. The
 shelf of scenes opens over that button, smaller than on Home, and shuts with it again or as you leave. Behind **More**: your
@@ -120,7 +120,7 @@ pushed nearly straight at one you stand and face it, instead of creeping along i
 open for it ("Walls open for the camera"), and only the last two points and the lens are then left of what is in its way.
 
 - With nothing in the way it is 2.2 m behind your eyes, and where walls open for it 3.4 m on a wide screen and 3.1 m on a phone
-  held upright (`THIRD.arm`, `THIRD.back`), so you are in the picture from head to foot. It looks past your right shoulder (0.25 m beside you on a phone
+  held upright (`THIRD.arm`, `THIRD.back`), so you are in the picture from head to foot, about two fifths as tall as it is. It looks past your right shoulder (0.25 m beside you on a phone
   held upright, up to 0.4 m on a wide screen; about 0.5 m where walls open, so you stand a third of the way in and the room is
   beside you), so the dot in the middle is never on your own head. On a phone held upright it is your left shoulder: you
   stand on the right, clear of the stick, and there it changes over only when it has to. With a wall on that
@@ -131,12 +131,13 @@ open for it ("Walls open for the camera"), and only the last two points and the 
   the picture and the room has the rest. Not where it would stand within 0.3 m of the room's edge (`withYou` in `lib/walk-walls.ts`).
 - **A small room** (its own walls all round, 6.5 m² and less wholly, from 8.5 m² not at all) has a picture of its own (`THIRD.snug`):
   the camera draws back through the open wall (2.85 m on a wide screen, 4 m on a phone) and its lens is a little narrower, so tiles and a
-  mirror at the side keep their shape, and you, the bath and the mirror are in one picture. What would show past the ends of the room's side
+  mirror at the side keep their shape, and you, the bath and the mirror are in one picture. From further back a wide screen shows the
+  plaster beside the open wall, not more of the room (tried, and three judges liked it less). A doorway is the same: 2.8 m, and a lens 8° narrower (`THIRD.doorway`). What would show past the ends of the room's side
   walls (the hall, a door's frame) is behind plain plaster in line with the open wall (`WING` in `web/src/engine/walk-open.ts`), as if you looked
   in through a wide opening. It is there only while the camera looks in through one wall of a small room. It changes softly as you walk in.
-- You start looking 8° down, and the camera is tipped down 13° more (`THIRD.dip`; a little more in a doorway and when it is close to you, so your shoes stand clear of the scenes): the room and you fill the picture, not the
+- You start looking 8° down, and the camera is tipped down 11° more, 13° on a phone (`THIRD.dip`; a little more in a doorway and when it is close to you, so your shoes stand clear of the scenes): the room and you fill the picture, not the
   ceiling, and your feet stand clear of the scenes. Looking up, or far down, takes that back (`tip`).
-- The lens is 48° up and down on a wide screen and 60° on a tall one, so tiles at the picture's edges keep their shape. It opens
+- The lens is 56° up and down on a wide screen and 60° on a tall one, so tiles at the picture's edges keep their shape. It opens
   to 70° as the camera comes near, so a tight corner still shows the room.
 - It is never in or behind a wall, the ceiling, a tall or low piece of furniture (as it is drawn: a table's chairs, a
   bed's headboard, a desk's screen) or a lamp's shade or pole, and none of them is ever between it and you, not even the
@@ -191,7 +192,7 @@ wall). The numbers are `OPEN` in `web/src/lib/walk-walls.ts`.
   you see the way through over your own head; never up into the ceiling. Walking across the picture it leads you by a tenth
   of a second. With walls that stop it, it does neither.
 - **Furniture and lamps** go when they stand nearer to the camera than you do and within 1.6 m of the way to you (a lamp, a
-  plant or a chair in the front of the picture), when they are between the camera and you, when the camera is about to be in them, or when
+  plant or a chair in the front of the picture; a standing lamp also beside you, up to 0.25 m past you: its shade is large), when they are between the camera and you, when the camera is about to be in them, or when
   they stand against a wall that has gone and you would see their backs. A lamp's light and its pool on the floor stay.
 - It goes in 0.16 s, evenly, without grain, and comes back half a second after it was last in the way, so it never
   flickers; at once when the camera is well clear of it, with you both on one side. So the wall you turn to look at is
@@ -221,8 +222,10 @@ is at rest, or as you walk in, never before the first view, and is not kept by t
   bend, and his eyes and head go where you look. When something holds him his legs slow down too. Standing, nothing
   moves.
 - **His shadow** in the sun is his own: the home's is kept, and only his is drawn again for each step ("Cheap"). Under
-  him is a wide soft patch of shade and a darker one right under each shoe, which goes with that shoe and is gone when it
-  is 9 cm off the floor (`underFoot` in `engine/walk-rig.ts`, one mesh), and a long faint one away from where the room's light comes from (`HomeLight.comesFrom`): so he stands on the floor also where there is no sun.
+  each sole it is dark, only as large as the sole and gone when the shoe is 9 cm off the floor. From his shoes one soft shadow goes
+  away from the light he stands in, a leg from each, that joins at his hips and gets wider and fainter the further it goes: by day from the
+  room's windows, in the evening from the one lamp of the room that shines on him most (`HomeLight.comesFrom`). One flat piece of
+  floor works it all out in its shader (`makeShade` and `underFoot` in `engine/walk-rig.ts`), so he stands on the floor also where there is no sun.
 - **He is never a black shape.** He has a little light of his own, more of it on the jeans and the hair (`OWN_MORE` in
   `engine/person.ts`), so you see him from head to foot at night with every lamp off.
 - **He is lit as the room is** (`LIGHT` in `engine/person.ts`). A room's light comes from a side: its windows by day, its lamps
@@ -233,7 +236,7 @@ is at rest, or as you walk in, never before the first view, and is not kept by t
   before the camera is 0.2 m from his head. His hair is cut out of a picture and stays a cut-out:
   grain by grain it would look grainy for good. When you change eyes he walks on until he is gone.
 - **At ease** he stands on his right leg: his hips over it and tipped, his shoulders tipped the other way, the left leg eased
-  out with its toes turned, both arms hanging, the left one a little more bent (`LOOSE` in `lib/gait.ts`), and his head is turned a little to the right (`EASE` in `engine/person.ts`). No hand is in a
+  out with its toes turned, both arms a little bent and clear of him, the left one more (`LOOSE` in `lib/gait.ts`), and his head is turned a little to the right (`EASE` in `engine/person.ts`). No hand is in a
   pocket: it went through the cloth and looked cut off. The figure built from code stands straighter. His ears lie close to his head and are round, and his nape has its two cords with the hollow between them. His neck, the slope of his shoulders and his collar are put
   right as the file comes in (`NECK` in `web/src/engine/person.ts`).
 - **What he wears and his hair** are made by code, in the file. The sweater is stocking stitch, 8.4 mm a stitch (`KNIT`: larger and darker than in the file, so you see it from the camera behind him), laid on
@@ -293,8 +296,8 @@ Walk settings turns them off alone (`lumen.footsteps`, on this device). Made by 
 ## The small map
 
 The home from above, on a card 120 px wide at the lower left, over the scenes: there is floor there, no TV, mirror or window. The room you
-are in is blue, with its name under it, and two small arrows in the corner say that the card opens. On a phone the stick is there, so it lies
-under the top row, 104 px wide (beside the stick when a phone lies on its side). Pressed it is twice as big (236 px; 176 px on a phone), with
+are in is blue, with its name under it, and two small arrows in the corner say that the card opens. On a phone the stick is there: a still, small map lies in the room's
+own key in the top row, and that key opens the large one under it (`WalkMini`); shown by itself it lies under the top row, 104 px wide (beside the stick when a phone lies on its side). Pressed it is twice as big (236 px; 222 px on a phone), with
 the lamps, and pressed again it is small. With the mouse locked to the view, Esc frees it for that. It shows the rooms, the walls with their doors open, each lamp as a dot (the big one), and you as an arrow. A room with a lamp on is
 warm, and so is the lamp's dot. North is as on the Plan. **M**, or
 **Small map** in Walk settings, shows and hides it. A computer starts with it, a phone without it (`lumen.walkMap`, on

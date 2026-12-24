@@ -5,7 +5,7 @@ with brick, plaster and stone, a roof with chimneys, and windows with rooms behi
 home and the camera flies into it. Code comments cite this file as `docs/BUILDING.md`.
 
 **Drawing:** `docs/drawings/building.html` (UI-BD-001: the building view on a computer and a phone, the
-**Your home** button and **Go inside** chip, the **Whole building** chip, and the Settings → Your building
+**Your home** button and **Inside** and **Outside** switch, and the Settings → Your building
 screen; `building.png`) and the motion film `docs/drawings/building-motion.html` (the fly-in). They show the screens
 and the buttons; the house itself is drawn there in its first, plain look.
 
@@ -14,14 +14,14 @@ and the buttons; the house itself is drawn there in its first, plain look.
 | Where | What |
 |---|---|
 | Home tab, when the app opens | **The whole building** (the default view): the house itself, by day and by night, on the ground around it |
-| A tap on your home (its floor, walls or windows, or the **Your home** button over it), or **Go inside** in the top bar | The fly-in (below), ending in the 3D home |
-| **Whole building** in the top bar, inside your home | The same flight backwards |
+| A tap on your home (its floor, walls or windows, or the **Your home** button over it), or **Inside** (a phone: **Go inside**) in the top bar | The fly-in (below), ending in the 3D home |
+| **Outside** in the top bar, inside your home | The same flight backwards |
 | Settings → **Your building** | Choose the building on a map, say how many floors it has and which one you live on, and put your home in the right place inside it |
 
 Without a chosen building nothing changes: the Home tab opens on your home exactly as before, and there is no
-**Whole building** chip.
+**Outside** end of the switch.
 
-In the building view the lamps' buttons, the room names, **Move**, **Walk in** and **Whole home** are hidden
+In the building view the lamps' buttons, the room names, **Move things** and **Walk in** are hidden
 (they belong inside); the time of day, Live and the scene bar stay (a scene still lights the whole home).
 Choosing a room from the Rooms page while the building shows flies straight into that room.
 
@@ -56,7 +56,7 @@ cut open at its floor, with the street round it: the navy grid is only in the to
   shadow of the wall's own full height.
 - **Your home keeps its piece of the front** (`house/front.ts`): the plaster, window trim, corner stones and glass of your floor
   stand right before your own outside walls, as high as those: cut low towards you, whole on the far side. Their foot goes 12 cm
-  down over the wall under them, so there is no line between the two. At night a window there is lit when its room's lamps are on. Two draw calls. Not
+  down over the wall under them, so there is no line between the two. At night a window there is lit when its room's lamps are on. A course runs round it at its floor, with its shade on the wall below, and the low roof lies in a soft shade where it meets the home's walls. Two draw calls. Not
   without a graphics card, and not while you walk inside.
 - **The Your home mark** ends on one of the home's own windows (`BuildingView.markToward`): the one you see most of from where you
   stand, so a wide one that faces you, never a narrow one round the corner. It stays on that window as long as it shows, and it never
@@ -278,7 +278,9 @@ courtyard, until a real photo from above shows it. The grain of the three is mad
 Each kind has two pictures, its tone and its relief (`web/public/assets/facade/v1`, 1024 px, and 512 px in `s/` for phones
 and the low quality path); the house's own colours go on top. The shader (`material.ts`) adds what a photo of one square metre
 cannot: slow patches, mended plaster and rain marks over metres, a few dark runs under sills, balconies and gutters, each its own length, on some stretches of a
-front and not on others (where the triangles say less daylight comes), dirt splashed up from the pavement, hollows that see less sky, pale and warm fields metres wide with the hand that rubbed the plaster on, and less daylight low down between the houses. A pale sill or cornice in the shade
+front and not on others (where the triangles say less daylight comes), dirt splashed up from the pavement, hollows that see less sky, pale and warm fields metres wide and less daylight low down between the houses. Plaster is one coat: its colour hardly changes over a metre, what you see is its
+grain, in two sizes that go before they are smaller than a pixel; dirt runs in thin threads, only from under a ledge. Round every surround, under every sill and behind every rain pipe lies a narrow strip of
+the wall's own plaster in the dark of that corner (`house/build.ts` `contact`). A pale sill or cornice in the shade
 sees the walls round it (`hsOntoLedge`), or it would be dark blue. On a sheet-metal roof it draws the standing
 seams, broad soft weathering over all of it, runs of dirt from the laps and soot below the chimneys (`hsStacks`); one sheet is only a shade off the next, and from far off not even that; on felt the welds, patches and dried puddles. Together
 they are 2.1 MB in the big size and 0.6 MB in the small one, and a house fetches only the kinds it has (the demo's eight:
@@ -316,14 +318,17 @@ the room behind is a grey depth, and the glass shows a bright piece of sky over 
 
 ### At night
 
+Seen from outside, plaster, stone and woodwork lose the night's blue whatever way they face (warm paint and lamplight keep their colour), a pale surround is no lighter than its wall, and a window without a lamp is dark with a breath of sky in its upper half.
+
 Rooms light up one after another as it gets dark, a good third of them in the end, each with its own warm white, some behind
 drawn curtains; most shops stay lit. **Your own windows** (the ones the spec names, or those within 1.05 m of one of your
 rooms) come on first and stay on, so you can find your home from the street. Each shows **its own room as it is really lit**:
-as bright as the lamps it has on (`hsMuch`), in their colour. What it lets out lies brightest on the reveal and the sill, and on the wall as one wide soft patch, more below than above, gone
-before the corner of the house, with no line round the frame (`windowGlow`, `GLOW_REACH`, one draw call, only at
+as bright as the lamps it has on (`hsMuch`), in their colour. Behind each pane is a room you can look into: side curtains, a lamp under the ceiling, walls that get darker away from it.
+What the window lets out lies on the reveal, on the sill and a little under it; the wall beside it gets nothing, because light leaves a window outward. A small bloom, a few points
+wide on the screen however far off you are, keeps your floor the warmest thing in the picture, on a phone too (`windowGlow`, `GLOW_REACH`, one draw call, only at
 night, none without a graphics card or once the house opens). In a room with its lamps off the window keeps only the faintest light. Pale
-sills, cornices and old copper are held back under the night sky (`hsHeld`; `stHeld` in the street), or they would look lit by themselves. Light from eight street lamps falls on the lower floors and the pavement (added up in the
-shader: no real lights). The lamps themselves are not drawn here; a street can say where its own stand
+sills, cornices and old copper are held back under the night sky (`hsHeld`; `stHeld` in the street), or they would look lit by themselves. Light from eight street lamps falls on the lower floors and the pavement, and what the lit
+pavement sends back fades over the lowest two floors (`hsStreet`; added up in the shader: no real lights). Over that a wall has the moon on one side and the town's cool sky on the others (`hsDim`). The lamps themselves are not drawn here; a street can say where its own stand
 (`setLamps`).
 
 ### Cheap
@@ -345,8 +350,8 @@ is never laid on the roof.
 
 ## Words
 
-- Building view: **Your home** (the button over your floor), **Go inside** (top bar).
-- Inside: **Whole building** (top bar).
+- Building view: **Your home** (the button over your floor), **Inside** (top bar).
+- Inside: **Outside** (top bar).
 - Settings row: **Your building**, status "Not chosen yet" (amber), or "6 floors · you're 3 floors up".
 
 ## Files

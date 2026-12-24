@@ -9,10 +9,11 @@ import type { House } from '../engine';
 import { walkMapOf } from '../lib/walk-map';
 import { useApp, viewLight } from './context';
 
-export function WalkMap({ house, here }: { house: House | null; /** The room you are in, by name. */ here: string }) {
+/** `onClose`: the map was opened by the small one in a phone's top row: it is big, and a press puts it away. */
+export function WalkMap({ house, here, onClose }: { house: House | null; /** The room you are in, by name. */ here: string; onClose?: () => void }) {
   const layout = useApp((s) => s.layout), home = useApp((s) => s.home), pending = useApp((s) => s.pending), failed = useApp((s) => s.failed);
   const map = useMemo(() => walkMapOf(layout), [layout]);
-  const [big, setBig] = useState(false);
+  const [large, setBig] = useState(false), big = large || !!onClose;
   const you = useRef<SVGGElement>(null);
   useEffect(() => {
     const place = () => {
@@ -28,7 +29,7 @@ export function WalkMap({ house, here }: { house: House | null; /** The room you
   const lit = new Set(lamps.filter((l) => l.on).map((l) => l.roomId)), names = map.rooms.filter((r) => lit.has(r.id)).map((r) => r.name);
   const shape = map.tight, [x, y, w, h] = shape, unit = big ? w / 100 : w / 72;
   // Two rooms may have one name: the one you stand in is the one the engine says.
-  const inRoom = map.rooms.find((r) => r.id === house?.walkSpot?.roomId && r.name === here) ?? map.rooms.find((r) => r.name === here), said = big ? 'Make the map small' : 'Make the map bigger', Sign = big ? Minimize2 : Maximize2;
+  const inRoom = map.rooms.find((r) => r.id === house?.walkSpot?.roomId && r.name === here) ?? map.rooms.find((r) => r.name === here), said = onClose ? 'Close the map' : big ? 'Make the map small' : 'Make the map bigger', Sign = big ? Minimize2 : Maximize2;
   return (
     <div className="walk-map-box" data-big={big}>
     <div className="walk-map glass" role="img" aria-label={`Map of your home. You are in ${here}. ${names.length ? `Lights are on in ${names.join(', ')}.` : 'No lights are on.'}`}>
@@ -43,7 +44,22 @@ export function WalkMap({ house, here }: { house: House | null; /** The room you
       </svg>
       <span className="walk-map-name" aria-hidden="true"><span>{here}</span><Sign size={14} strokeWidth={2.4} /></span>
     </div>
-      <button type="button" className="walk-map-press" aria-label={said} title={said} aria-expanded={big} onClick={() => setBig(!big)} />
+      <button type="button" className="walk-map-press" aria-label={said} title={said} aria-expanded={big} onClick={onClose ?? (() => setBig(!big))} />
     </div>
+  );
+}
+
+/** The map in the top row of a phone (docs/WALK.md "On a phone"): the home's shape and the room you are in; the whole row opens the large one. */
+export function WalkMini({ house, here, open, onOpen }: { house: House | null; here: string; open: boolean; onOpen: () => void }) {
+  const layout = useApp((s) => s.layout), map = useMemo(() => walkMapOf(layout), [layout]), [, , w] = map.tight;
+  const inRoom = map.rooms.find((r) => r.id === house?.walkSpot?.roomId && r.name === here) ?? map.rooms.find((r) => r.name === here);
+  return (
+    <>
+      <svg className="walk-mini" viewBox={map.tight.join(' ')} aria-hidden="true">
+        {map.rooms.map((r) => <path key={r.id} className="walk-map-room" data-here={r === inRoom || undefined} d={r.path} />)}
+        <path className="walk-map-walls" d={map.walls} strokeWidth={w / 30} />
+      </svg>
+      <button type="button" className="walk-mini-press" aria-label={open ? 'Close the map' : 'Open the map'} aria-expanded={open} onClick={onOpen} />
+    </>
   );
 }

@@ -2,10 +2,10 @@
  * One lamp's panel (docs/LOOK.md "The lamp panel"): its glass in its own light, a switch, two dimmers and glass beads.
  * On a computer it stands at the right and the home makes room; on a phone it comes up from below.
  */
-import { AlertTriangle, MapPin, Move, X } from 'lucide-react';
+import { AlertTriangle, ChevronDown, MapPin, Move, Sun, X } from 'lucide-react';
 import { useMemo, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent } from 'react';
 import { hexToRgb, kelvinToMirek, mirekToKelvin, rgbToXy } from '../lib/color';
-import { REASONS, describeShown, navigate, useApp, useAppStore, useEscape, viewLight } from './context';
+import { REASONS, navigate, useApp, useAppStore, useEscape, viewLight } from './context';
 import { BEADS, isBead, placeWord, warmthWord } from './look/words';
 import { doneOnce, useIgnite } from './motion';
 import { Opal, useGlow } from './parts/lamp';
@@ -32,6 +32,8 @@ export function Inspector({ lightId, onClose }: { lightId: string; onClose: () =
   const onUp = () => { swipe.current = null; };
   // Slider positions follow the hand while dragging; the bulb's state is still the truth shown elsewhere.
   const [drag, setDrag] = useState<{ brightness?: number; kelvin?: number }>({});
+  /** The exact numbers, and where the lamp's state comes from: asked for, not in the way. */
+  const [details, setDetails] = useState(false);
   useEscape(onClose);
 
   const lit = !!view && view.shown.on && view.light.reachable;
@@ -66,19 +68,19 @@ export function Inspector({ lightId, onClose }: { lightId: string; onClose: () =
         <div className="insp-title">
           <h2 className="insp-name">{light.name}</h2>
           <p className="insp-sub">{view.room?.name ?? 'No room'}</p>
-          <p className="insp-sub state-line num" data-state={view.state} aria-live="polite">
+        </div>
+        <div className="insp-power">
+          {/* What it does, once: the numbers stand at their sliders. On a phone the switch alone says On. */}
+          <p className="state-line" data-state={view.state} aria-live="polite">
             {waiting && <span className="spinner" aria-hidden="true" />}
-            {waiting ? 'Waiting for the lamp' : view.state === 'failed' ? 'Not confirmed' : describeShown(view)}
+            {waiting ? 'Waiting for the lamp' : view.state === 'failed' ? 'Not confirmed' : shown.on ? 'On' : 'Off'}
           </p>
+          <button
+            className="switch" role="switch" aria-checked={shown.on} aria-label={light.name} data-waiting={waiting || undefined} style={own}
+            onClick={() => store.toggleLight(light.id)} disabled={!light.reachable}
+          />
         </div>
         <button className="btn icon insp-x" onClick={onClose} aria-label="Close" title="Close"><X size={20} aria-hidden="true" /></button>
-      </div>
-      <div className="field-head insp-power">
-        <span>{shown.on ? 'On' : 'Off'}</span>
-        <button
-          className="switch" role="switch" aria-checked={shown.on} aria-label={light.name} data-waiting={waiting || undefined} style={own}
-          onClick={() => store.toggleLight(light.id)} disabled={!light.reachable}
-        />
       </div>
 
       {view.state === 'failed' && (
@@ -87,6 +89,8 @@ export function Inspector({ lightId, onClose }: { lightId: string; onClose: () =
           <span>{REASONS[view.reason ?? ''] ?? 'Something went wrong with this lamp.'}</span>
         </p>
       )}
+
+      {!demo && !light.reachable && view.state !== 'failed' && <p className="notice warn" role="status"><AlertTriangle size={18} /><span>{lampTruth(demo, false)}</span></p>}
 
       {light.supports.dimming && (
         <div className="field">
@@ -105,6 +109,8 @@ export function Inspector({ lightId, onClose }: { lightId: string; onClose: () =
       {light.supports.ct && (
         <div className="field">
           <div className="field-head"><span>Warmth</span><output className="value">{shown.xy && drag.kelvin === undefined ? 'Colour' : `${warmthWord(kelvin)} white`}</output></div>
+          <div className="warm-row">
+          <Candle />
           <input
             className="slider" type="range" min={kMin} max={kMax} step={50} value={k} data-all=""
             aria-label="Colour temperature" disabled={!light.reachable}
@@ -114,7 +120,8 @@ export function Inspector({ lightId, onClose }: { lightId: string; onClose: () =
             onBlur={() => setDrag((d) => ({ ...d, kelvin: undefined }))}
             aria-valuetext={shown.xy && drag.kelvin === undefined ? 'Colour' : `${warmthWord(kelvin)} white`}
           />
-          <p className="warm-ends"><span>Like a candle</span>{!(shown.xy && drag.kelvin === undefined) && <small className="num">exact: {Math.round(kelvin / 100) * 100} K</small>}<span>Like daylight</span></p>
+          <Sun className="warm-end" size={24} strokeWidth={1.9} aria-hidden="true" />
+          </div>
         </div>
       )}
 
@@ -137,25 +144,36 @@ export function Inspector({ lightId, onClose }: { lightId: string; onClose: () =
         </div>
       )}
 
-      {fixture && (
-        <div className="insp-place">
-          <span className="insp-where">
-            <span className="insp-height num">{placeWord(Math.round(fixture.position[1] * 100))}</span>
-            {!editMode && <span className="insp-truth">{lampTruth(demo, light.reachable)}</span>}
-          </span>
-          <button className="btn" onClick={() => { store.setPlanSelection({ type: 'fixture', id: fixture.id }); store.select(null); navigate('/plan'); }}>
+      <div className="insp-place">
+        <button className="insp-more" aria-expanded={details} onClick={() => setDetails(!details)}>
+          {fixture && <span className="insp-height">{placeWord(Math.round(fixture.position[1] * 100))}</span>}
+          <span className="insp-more-word">Details <ChevronDown size={16} strokeWidth={2.2} aria-hidden="true" /></span>
+        </button>
+        {fixture && (
+          <button className="btn insp-move" onClick={() => { store.setPlanSelection({ type: 'fixture', id: fixture.id }); store.select(null); navigate('/plan'); }}>
             <MapPin size={18} aria-hidden="true" /> Change where it is
           </button>
-        </div>
+        )}
+      </div>
+      {details && (
+        <dl className="insp-details">
+          {light.supports.ct && !(shown.xy && drag.kelvin === undefined) && <div><dt>Exact warmth</dt><dd className="num">{Math.round(kelvin / 100) * 100} K</dd></div>}
+          {fixture && <div><dt>How high it is</dt><dd className="num">{Math.round(fixture.position[1] * 100)} cm</dd></div>}
+          {(demo || light.reachable) && <div><dt>{demo ? 'Is it real?' : 'Did it work?'}</dt><dd>{lampTruth(demo, light.reachable)}</dd></div>}
+        </dl>
       )}
 
-      {(editMode || !fixture) && (
-        <div className="insp-foot" data-quiet={!editMode || undefined}>
-          <span className="insp-truth">{lampTruth(demo, light.reachable)}</span>
-          {editMode && <span className="insp-hint"><Move size={16} aria-hidden="true" /> Drag the dot to move</span>}
-        </div>
-      )}
+      {editMode && <div className="insp-foot"><span className="insp-hint"><Move size={16} aria-hidden="true" /> Drag the dot to move</span></div>}
     </section>
+  );
+}
+
+/** The warm end of Warmth: light like a candle's. */
+function Candle() {
+  return (
+    <svg className="warm-end" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M12 2.5c2 2.2 2.6 3.4 2.6 4.6a2.6 2.6 0 0 1-5.2 0c0-1.2.6-2.4 2.6-4.6Z" fill="#f7b14d" /><path d="M12 9.7V12M8.5 12h7v9.5h-7zM6 21.5h12" />
+    </svg>
   );
 }
 

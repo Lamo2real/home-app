@@ -93,6 +93,17 @@ describe('the words under the dot', () => {
 });
 
 describe('the small map', () => {
+  it('on a phone the key in the top row opens the big one, and a press on it puts it away', async () => {
+    const onBigMap = vi.fn();
+    coarse = true;
+    await draw({ coarse: true });
+    expect(map()).toBeNull();
+    await draw({ coarse: true, bigMap: true, onBigMap });
+    expect(el.querySelector('.walk-map-box')!.getAttribute('data-big')).toBe('true');
+    await click(button('Close the map'));
+    expect(onBigMap).toHaveBeenCalledOnce();
+  });
+
   it('is there on a computer: you, and the rooms that are lit; M hides it, and it stays hidden', async () => {
     await draw();
     expect(map()!.getAttribute('aria-label')).toBe('Map of your home. You are in Living room. Lights are on in Kitchen.');

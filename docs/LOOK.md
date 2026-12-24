@@ -101,10 +101,13 @@ key. A phone has the five pages at the bottom. The chosen page lies on a blue en
 ## Home
 
 `home.css`, `ui/Stage.tsx`. The home is the picture. The keys round it are few and quiet: which home, the time of day,
-Tour, Move, Whole home, Whole building; below, the shelf of scenes. A phone held upright has one row of keys: **Building**
-goes out to the whole building, and Move, Whole home and Tour are in a short list under **More** (`ui/MoreKey.tsx`).
-While you move things **Done** is a key of its own. The shelf has the
-same margin at both ends; where there is more, the next card fades out under a small arrow.
+Tour, **Move things**, and one switch with two ends, **Inside** and **Outside**: the end you see is blue. Pressed again, Inside shows
+the whole home once more. A home with no building has **All rooms** in its place. Below is the shelf of scenes. A phone held upright has
+one row of keys: **Outside** goes out to the whole building, and Move things, All rooms and Tour are in a short list under **More**
+(`ui/MoreKey.tsx`). While you move things **Done** is a key of its own.
+
+The shelf has the same margin at both ends. On a phone it shows whole cards only (three; two on the narrowest, four from 480 px) and
+stops at the edge of a card; the arrow to the next ones has a place of its own beside them, and at the end it leads back.
 
 - Every lamp has a button of 48 px round it, never closer than 48 px to the next (`lib/hotspots.ts`), and never under
   the keys.
@@ -123,9 +126,9 @@ same margin at both ends; where there is more, the next card fades out under a s
 
 `lib/room-sight.ts`. A room's floor is partly behind its walls, so the middle of the floor is often drawn over another
 room. So the name asks what the eye sees: from the camera through a spot of the picture, past the wall tops, down to the
-first wall or floor. A name stands where no spot under it is another room, as near the middle of the floor you can see
-as it can and off the furniture, most of all off what the room is known by (a bed, a dining table, a worktop: `KNOWN`, `FITTED`).
-Its middle is always on its own room; its edge may lie over the top of an outer wall and past it. It is
+first wall or floor. A name stands wholly on its own room, on the floor before the walls and off the windows (`HANG`), as near the middle of the
+floor you can see as it can and off the furniture, most of all off what the room is known by (a bed, a dining table, a worktop: `KNOWN`, `FITTED`).
+Only where a room is too small for that may its edge lie over the top of an outer wall; its middle is always on its own room. It is
 never on a lamp, another name, a key, the shelf or a panel. Where it does not fit, it stands just outside
 the home, with a short thin line to the near side of its room, which passes no lamp, no name and no other line. When a
 name finds no place at all, the names outside are placed again with that one first, once the home stands still; and last
@@ -137,22 +140,20 @@ lamps, so it should not be missing. While the home turns, a name keeps its place
 One family of marks, so the home is a picture and not a map of pins. The lamp itself is what you see; its button of 48 px lies
 round it (`FixtureView.middleDelta`, measured from the drawn parts).
 
-- **Off**: a small hollow ring just over the lamp (`MARK_OVER`), so the fitting shows. Dark by day, a dim grey after dark, with a
-  hair of the other round it, so it is told from any wall (3:1) and never looks like a light.
-- **On**: no mark. The lamp shines, with only a breath of its own light round it.
-- **On, but not to be seen**: when a wall hides the lamp (`hiddenBy` in `lib/room-sight.ts`: doors, windows and the low walls on
-  your side are looked through), or it went with a wall that is cut (`house.ui.cutAway`), the ring at its place is filled with its light and glows a little.
-- **Near**: the mark grows into a plate with a bulb on it, plain for off and lit for on, when the pointer is on its button, the
-  keyboard is on it, or its room is chosen (on touch too). Its name shows while the pointer or the keyboard is on it, and in the chosen room wherever there is
+- **A raised round key**, 30 px, with a light bulb on it, close over its lamp (`MARK_OVER`) so the fitting shows. It is made
+  like the other keys: lit on its upper edge, a soft shadow under it.
+- **Off**: cream, with a dark bulb; after dark a dim grey, so it never looks like a light. **On**: filled with the lamp's own light, with a
+  glow round it.
+- **Behind a wall** (`hiddenBy` in `lib/room-sight.ts`) or on a wall that is cut (`house.ui.cutAway`) it stands at the lamp's place just the same.
+- **Pointed at**: its name shows while the pointer or the keyboard is on it, and in the chosen room wherever there is
   a free side for it (`tagLamps` in `look/places.ts`: right, left, over, under).
 - **Pressed**: nothing lies over or round the lamp; its name stands beside it on a blue plate with a short line to it; by day its light is drawn stronger (`house.ui.lamp`), so what the
   panel does can be seen in the room. Only the picture: the real lamp does what the panel says.
 
-Two lamps closer than 48 px: only their buttons make room for each other, what is drawn stays with each lamp, and a press on a
-mark is always that lamp (`pressedMark` in `Stage.tsx`). While you move things (Move) every button stands on its lamp.
-On a phone, seen from far away (less than 44 px a metre), a room's name stands for its lamps, with a small light on it
-when some are on; come closer or go to the room, and each lamp has its button. From far away a lamp that is off has only the ring,
-smaller (`data-mark`), nothing to press. The first time on Home one line says what to
+Two lamps close together: their buttons make room for each other to 48 px, the keys that are drawn only so far that none lies on
+the next (`MARK_GAP`), and a press on a key is always that lamp (`pressedMark` in `Stage.tsx`). While you move things every button stands on its lamp.
+On a phone, seen from far away (less than 44 px a metre), a room's name stands for its lamps, with a small lit bulb on it
+when some are on, and no keys lie on the home; come closer or go to the room, and each lamp has its button. The first time on Home one line says what to
 tap; it is gone for good once a lamp was opened or the line was put away.
 
 A lamp fixed to the ceiling is not drawn when you look into the home from above: the ceiling is gone, and it would hang in
@@ -185,7 +186,8 @@ room before the step is worked out (`Stage.tsx`), or the home would stand where 
 
 `ui/Inspector.tsx`. The lamp's glass in its own light, its switch, brightness, warmth and glass beads for colour. The
 words under the name say what the lamp says it is doing: "Waiting for the lamp" until it has answered.
-Warmth is a word ("Warm white"), from "Like a candle" to "Like daylight"; the exact kelvin stands small between the two.
+Warmth is a word ("Warm white") on a dimmer between a candle and a sun. The exact kelvin, how high the lamp hangs and whether it
+answered are behind the small **Details**. On a phone the switch stands in the row of the name, and the sheet covers less than half of the screen.
 
 ### A room on Home
 
@@ -204,8 +206,8 @@ played (docs/BUILDING.md "The fly-in").
 `pages.css`, `ui/Pages.tsx`.
 
 - **Rooms**: a plate for each room with its photograph, switch, dimmer and lamps: two plates side by side on a computer,
-  the photograph beside the lamps on a tablet. Two plates side by side end on one line: the lamps of the shorter one share
-  its height, and a room's only lamp is a larger row. The room's own photos open from a key on its photograph.
+  the photograph beside the lamps on a tablet. Two plates side by side end on one line: and every lamp's row
+  is the same size, also a room's only one. The room's own photos open from a key on its photograph.
 - **Scenes** says in words what is on where: "Evening is on in Living room. Dining has its own light. 5 rooms are dark."
   (`roomScenesText` in `lib/scenes.ts`), and a scene that is on in some rooms says so on its card.
 - **Scenes**: every scene is a photograph of your own home in that light: the room it is made for, or the one you pick

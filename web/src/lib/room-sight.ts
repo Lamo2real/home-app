@@ -30,6 +30,8 @@ export type RoomMap = {
   mid: ({ x: number; y: number } | null)[];
   /** 1 where a piece of furniture stands in the way of the floor: a name would rather stand beside it. 2: what a room is known by. 3: what makes a kitchen a kitchen. */
   busy?: Uint8Array;
+  /** What is seen there of the room: 0 its floor, 1 a wall, 2 a window or a door. */
+  wall?: Uint8Array;
 };
 
 const inside = (x: number, z: number, poly: readonly (readonly [number, number])[]) => {
@@ -100,27 +102,29 @@ export function seeRooms(layout: HomeLayout, s: Sight, w: number, h: number): Ro
   const walls = wallsSeen(layout, s, w, h);
 
   /** The room seen through a spot, and whether it is its floor. */
-  const look = (px: number, py: number): [number, boolean] => {
+  const look = (px: number, py: number): [number, 0 | 1 | 2] => {
     const dx = s.d[0] + s.dx[0] * px + s.dy[0] * py, dy = s.d[1] + s.dx[1] * px + s.dy[1] * py, dz = s.d[2] + s.dx[2] * px + s.dy[2] * py;
-    if (!(dy < -1e-9)) return [NONE, false];
+    if (!(dy < -1e-9)) return [NONE, 1];
     const t1 = (top - ey) / dy, t0 = -ey / dy;
     const ax = ex + dx * t1, az = ez + dz * t1, vx = dx * (t0 - t1), vz = dz * (t0 - t1);
-    let best = 1, hit = false, cap = false;
+    let best = 1, hit: (typeof walls)[number] | null = null, cap = false;
     for (const q of walls) {
       const from = (ax - q.x) * q.nx + (az - q.z) * q.nz, by = vx * q.nx + vz * q.nz;
       if (Math.abs(by) < 1e-9) continue;
       const near = (from > 0 ? q.half : -q.half), u1 = (near - from) / by, u2 = ((by > 0 ? q.half : -q.half) - from) / by;
       const on = (u: number) => { const g = (ax + vx * u - q.x) * q.ux + (az + vz * u - q.z) * q.uz; return g > -q.half && g < q.len + q.half; };
       const starts = Math.abs(from) <= q.half;
-      if (!starts && u1 >= 0 && u1 < best && top * (1 - u1) < q.top - 1e-6 && on(u1)) { best = u1; hit = true; cap = false; }
+      if (!starts && u1 >= 0 && u1 < best && top * (1 - u1) < q.top - 1e-6 && on(u1)) { best = u1; hit = q; cap = false; }
       // Over its near side but not over its far one: the top of the wall.
-      else if ((starts || u1 >= 0) && u2 >= 0 && u2 < best && top * (1 - u2) < q.top && on(u2)) { best = Math.max(0, starts ? 0 : u1); hit = true; cap = true; }
+      else if ((starts || u1 >= 0) && u2 >= 0 && u2 < best && top * (1 - u2) < q.top && on(u2)) { best = Math.max(0, starts ? 0 : u1); hit = q; cap = true; }
     }
-    if (cap) return [WALL, false];
+    if (cap) return [WALL, 1];
     // A hair before the wall; in a corner, where two walls meet, a little further back.
     let room = -1;
     for (const back of hit ? [0.004, 0.03, 0.08] : [0]) if (room < 0) room = roomAt(ax + vx * Math.max(0, best - back), az + vz * Math.max(0, best - back));
-    return [room < 0 && hit ? WALL : room, !hit];
+    if (!hit) return [room, 0];
+    const along = (ax + vx * best - hit.x) * hit.ux + (az + vz * best - hit.z) * hit.uz + hit.from;
+    return [room < 0 ? WALL : room, hit.q.openings?.some((o) => Math.abs(along - o.at) < o.width / 2) ? 2 : 1];
   };
 
   // Only the part of the canvas the home is on: the box of its corners.
@@ -128,15 +132,16 @@ export function seeRooms(layout: HomeLayout, s: Sight, w: number, h: number): Ro
   const l = Math.max(0, Math.min(...box.map((p) => p[0]))), t = Math.max(0, Math.min(...box.map((p) => p[1])));
   const cols = Math.ceil((Math.min(w, Math.max(...box.map((p) => p[0]))) - l) / CELL), rows = Math.ceil((Math.min(h, Math.max(...box.map((p) => p[1]))) - t) / CELL);
   if (!(cols > 0) || !(rows > 0)) return null;
-  const at = new Int8Array(cols * rows);
+  const at = new Int8Array(cols * rows), wall = new Uint8Array(cols * rows);
   const sum = rooms.map(() => ({ x: 0, y: 0, n: 0, fx: 0, fy: 0, f: 0 }));
   for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
-    const x = l + (i + 0.5) * CELL, y = t + (j + 0.5) * CELL, [room, floor] = look(x, y);
+    const x = l + (i + 0.5) * CELL, y = t + (j + 0.5) * CELL, [room, on] = look(x, y);
     at[j * cols + i] = room;
+    wall[j * cols + i] = on;
     if (room < 0) continue;
     const m = sum[room]!;
     m.x += x; m.y += y; m.n++;
-    if (floor) { m.fx += x; m.fy += y; m.f++; }
+    if (!on) { m.fx += x; m.fy += y; m.f++; }
   }
   // Each piece as it is seen: the shape round its corners, on the floor and at its top.
   const busy = new Uint8Array(cols * rows);
@@ -148,7 +153,7 @@ export function seeRooms(layout: HomeLayout, s: Sight, w: number, h: number): Ro
     const [i0, i1] = span(0, l, cols), [j0, j1] = span(1, t, rows);
     for (let j = j0; j < j1; j++) for (let i = i0; i < i1; i++) if (at[j * cols + i] === room && inside(l + (i + 0.5) * CELL, t + (j + 0.5) * CELL, shape)) busy[j * cols + i] = Math.max(busy[j * cols + i]!, FITTED.has(f.kind) ? 3 : KNOWN.has(f.kind) ? 2 : 1);
   }
-  return { cell: CELL, cols, rows, l, t, at, busy, ids: rooms.map((r) => r.id), mid: sum.map((m) => (m.f > 12 ? { x: m.fx / m.f, y: m.fy / m.f } : m.n ? { x: m.x / m.n, y: m.y / m.n } : null)) };
+  return { cell: CELL, cols, rows, l, t, at, busy, wall, ids: rooms.map((r) => r.id), mid: sum.map((m) => (m.f > 12 ? { x: m.fx / m.f, y: m.fy / m.f } : m.n ? { x: m.x / m.n, y: m.y / m.n } : null)) };
 }
 
 /** Where a point of the home shows on the canvas, px: the sight, turned round. */
@@ -205,6 +210,8 @@ const TURNS = 4;
 const COVER = 400;
 /** Lying on the mark of a lamp counts as this many. */
 const TOUCH = 400;
+/** Standing on a wall and not on the floor counts as this many, and on a window or a door as many again. */
+const HANG = 260;
 /** What a kitchen and a bathroom are known by. In a small picture a name that would cover much of it stands beside the home instead. */
 const FITTED = new Set(['counter', 'island', 'fridge', 'sink', 'toilet', 'bathtub', 'shower', 'washing_machine']);
 const MOST = 0.7;
@@ -212,14 +219,15 @@ const MOST = 0.7;
 const KNOWN = new Set(['dining_table', 'bed', 'sofa', 'desk', 'coffee_table', 'mirror', 'tv']);
 
 /**
- * Where each room's name stands: on its own room, its edge over the top of an outer wall at most and never on another room,
- * clear of lamps, as near the middle of the floor you can see as it goes and off the furniture; where it does not fit, just outside the home with a line to its room; where no line
+ * Where each room's name stands: wholly on its own room, on its floor before its walls and off its windows; in a room too
+ * small for that, its edge over the top of an outer wall at most and never on another room; clear of lamps, as near the
+ * middle of the floor you can see as it goes and off the furniture; where it does not fit, just outside the home with a line to its room; where no line
  * gets through, over its room and a little of the next. A room that can't be seen has no name.
  * `last`: where each name stood from its room's middle: kept while that still is a good place, so none jumps as the home turns.
  */
 export function standNames(
   names: readonly Name[], map: RoomMap, outline: readonly (readonly [number, number])[], lamps: readonly Lamp[], blocks: readonly Box[], box: Box,
-  last: ReadonlyMap<string, { dx: number; dy: number }> | null = null,
+  last: ReadonlyMap<string, { dx: number; dy: number }> | null = null, strict = true,
 ): Map<string, Stand> {
   const { cell: CELL, cols, rows, l, t, at } = map, out = new Map<string, Stand>(), taken: Box[] = [];
   const clear = (r: Box, hard = false) => r.l >= box.l && r.r <= box.r && r.t >= box.t && r.b <= box.b
@@ -230,12 +238,12 @@ export function standNames(
   const rect = (x: number, y: number, n: Name, pad = 0): Box => ({ l: x - n.w / 2 - pad, r: x + n.w / 2 + pad, t: y - n.h / 2 - pad, b: y + n.h / 2 + pad });
   const outside: Name[] = [];
   // How many busy spots up to here, as for the rooms below: of any furniture, and of what is fitted.
-  const upTo = (least: number) => {
+  const upTo = (least: number, of = map.busy!) => {
     const full = new Int32Array((cols + 1) * (rows + 1));
-    for (let j = 0; j < rows; j++) for (let i = 0, run = 0; i < cols; i++) { if (map.busy![j * cols + i]! >= least) run++; full[(j + 1) * (cols + 1) + i + 1] = full[j * (cols + 1) + i + 1]! + run; }
+    for (let j = 0; j < rows; j++) for (let i = 0, run = 0; i < cols; i++) { if (of[j * cols + i]! >= least) run++; full[(j + 1) * (cols + 1) + i + 1] = full[j * (cols + 1) + i + 1]! + run; }
     return full;
   };
-  const full = map.busy && upTo(1), known = map.busy && upTo(2), fitted = map.busy && CELL < 8 ? upTo(3) : undefined;
+  const full = map.busy && upTo(1), known = map.busy && upTo(2), fitted = map.busy && CELL < 8 ? upTo(3) : undefined, hung = map.wall && upTo(1, map.wall), glazed = map.wall && upTo(2, map.wall);
   /** How much of a name's plate lies over it, 0 .. 1. */
   const over = (r: Box, of = full) => {
     if (!of) return 0;
@@ -246,30 +254,41 @@ export function standNames(
   for (const n of names) {
     const id = map.ids.indexOf(n.id), mid = map.mid[id];
     if (!mid || !n.w) continue;
-    // How many spots up to here are another room: any rectangle is asked in four looks.
-    const sums = new Int32Array((cols + 1) * (rows + 1));
-    for (let j = 0; j < rows; j++) for (let i = 0, run = 0; i < cols; i++) { if (at[j * cols + i]! >= 0 && at[j * cols + i] !== id) run++; sums[(j + 1) * (cols + 1) + i + 1] = sums[j * (cols + 1) + i + 1]! + run; }
+    // How many spots up to here are another room, and how many are anything but this one: any rectangle is asked in four looks.
+    const count = (is: (v: number) => boolean) => {
+      const all = new Int32Array((cols + 1) * (rows + 1));
+      for (let j = 0; j < rows; j++) for (let i = 0, run = 0; i < cols; i++) { if (is(at[j * cols + i]!)) run++; all[(j + 1) * (cols + 1) + i + 1] = all[j * (cols + 1) + i + 1]! + run; }
+      return all;
+    };
+    const others = count((v) => v >= 0 && v !== id), rest = count((v) => v !== id);
+    /** Wholly on its own room; where no such place is left, its edge may lie over the top of an outer wall. */
+    let whole = true;
     const own = (r: Box) => {
       // Every spot whose middle is in it: right to half a spot, which is the margin asked for below.
       const on = (v: number, most: number) => Math.max(0, Math.min(most, v));
       const i0 = on(Math.ceil((r.l - l) / CELL - 0.5), cols), i1 = on(Math.floor((r.r - l) / CELL + 0.5), cols), j0 = on(Math.ceil((r.t - t) / CELL - 0.5), rows), j1 = on(Math.floor((r.b - t) / CELL + 0.5), rows);
-      const q = cols + 1;
+      if (whole && (r.l < l || r.t < t || r.r > l + cols * CELL || r.b > t + rows * CELL)) return false;
+      const q = cols + 1, sums = whole ? rest : others;
       return sums[j1 * q + i1]! - sums[j0 * q + i1]! - sums[j1 * q + i0]! + sums[j0 * q + i0]! === 0;
     };
     let hard = false;
     const good = (x: number, y: number) => own(rect(x, y, n, CELL)) && clear(rect(x, y, n), hard);
     let best: { x: number; y: number } | null = null, far = Infinity;
-    const kept = last?.get(n.id);
-    if (kept && good(mid.x + kept.dx, mid.y + kept.dy)) best = { x: mid.x + kept.dx, y: mid.y + kept.dy };
-    else if (good(mid.x, mid.y) && !over(rect(mid.x, mid.y, n))) best = mid;
-    else for (const h of lamps.some((p) => p.soft) ? [false, true] : [false]) {
-      hard = h;
-      if (!best) for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
-        if (at[j * cols + i] !== id) continue;
-        const x = l + (i + 0.5) * CELL, y = t + (j + 0.5) * CELL, d = Math.hypot(x - mid.x, y - mid.y);
-        if (d >= far || !good(x, y)) continue;
-        const cost = d + COVER * (over(rect(x, y, n)) + (known ? over(rect(x, y, n), known) : 0)) + (h ? TOUCH * touches(rect(x, y, n)) : 0);
-        if (cost < far) { far = cost; best = { x, y }; }
+    const kept = last?.get(n.id), on = (r: Box) => (hung ? over(r, hung) : 0) + (glazed ? over(r, glazed) : 0);
+    for (const w of strict ? [true, false] : [false]) {
+      whole = w; hard = false;
+      if (best) break;
+      if (kept && good(mid.x + kept.dx, mid.y + kept.dy)) best = { x: mid.x + kept.dx, y: mid.y + kept.dy };
+      else if (good(mid.x, mid.y) && !over(rect(mid.x, mid.y, n)) && !on(rect(mid.x, mid.y, n))) best = mid;
+      else for (const h of lamps.some((p) => p.soft) ? [false, true] : [false]) {
+        hard = h;
+        if (!best) for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+          if (at[j * cols + i] !== id) continue;
+          const x = l + (i + 0.5) * CELL, y = t + (j + 0.5) * CELL, d = Math.hypot(x - mid.x, y - mid.y);
+          if (d >= far || !good(x, y)) continue;
+          const r = rect(x, y, n), cost = d + COVER * (over(r) + (known ? over(r, known) : 0)) + HANG * on(r) + (h ? TOUCH * touches(r) : 0);
+          if (cost < far) { far = cost; best = { x, y }; }
+        }
       }
     }
     if (best && (!fitted || over(rect(best.x, best.y, n), fitted) <= MOST)) { out.set(n.id, { ...best, tip: null }); taken.push(rect(best.x, best.y, n, 4)); } else outside.push(n);
@@ -326,6 +345,8 @@ export function standNames(
     turn = [...left, ...turn.filter((n) => !left.includes(n))];
   }
   if (!most?.left.length) return out;
+  // The names wholly on their rooms took the way of another's line: again, with edges over the outer walls.
+  if (strict) return standNames(names, map, outline, lamps, blocks, box, last, false);
   // Still none: its plate stands with its middle on its own room, though its ends reach past the walls. A room with no
   // name could not be opened from far away.
   ({ lines } = most);

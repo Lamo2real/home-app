@@ -7,6 +7,7 @@ import { demoStreet } from '../src/engine/street/demo';
 import { passersBy } from '../src/engine/street/crowd';
 import { HIDDEN, pickLevels, type Kind } from '../src/engine/street/levels';
 import { areaOf, drawnIn, groundMap, heightMap, lampMap, openMap, roadMap, readMap, shadeMap, shareRing } from '../src/engine/street/maps';
+import { StreetLight } from '../src/engine/street/light';
 import { gunzip, LOOK, readPack } from '../src/engine/street/pack';
 import { cafe, dome, farCar, farPerson, hedge, shelter, table } from '../src/engine/street/shapes';
 import { outlineSheet } from '../src/engine/street/crowd';
@@ -446,4 +447,39 @@ describe('the street seen from the air', () => {
     drawPlain(true);
     try { expect(slopes()).toBe(0); } finally { drawPlain(false); }
   });
+});
+
+describe('the houses round the home stand out of their walls', () => {
+  it('on a computer in the one mesh that was there, and nothing new without a graphics card', () => {
+    const bits = (plain: boolean) => { if (plain) drawPlain(true); try { const s = createStreet({ spec: demoStreet(), sky: SKY, quality: 'high' }), all: THREE.Mesh[] = []; s.group.traverse((o) => { if (o.name === 'street-bits') all.push(o as THREE.Mesh); }); s.dispose(); expect(all).toHaveLength(1); return all[0]!.geometry.index!.count / 3; } finally { if (plain) drawPlain(false); } };
+    expect(bits(false)).toBeGreaterThan(bits(true) + 30_000);
+  });
+});
+
+describe('people on the street', () => {
+  it('are caught in at least four steps of a walk, and no two on one crossing in the same one', () => {
+    const spec = demoStreet(), s = createStreet({ spec, sky: SKY, quality: 'high' }), cam = new THREE.PerspectiveCamera(60, 1.6, 0.1, 2600), m = new THREE.Matrix4(), seen: { x: number; z: number; step: number; hair: number }[] = [];
+    cam.position.set(0, 90, 60); cam.lookAt(0, 0, 0); cam.updateMatrixWorld(); s.group.updateMatrixWorld(true);
+    s.group.traverse((o) => { if (o instanceof THREE.LOD) o.update(cam); });
+    s.group.traverse((o) => { const p = o as THREE.InstancedMesh; if (!p.isInstancedMesh || !/^street-(man|coat|pack)-/.test(p.name)) return; const b = p.geometry.getAttribute('body'); for (let i = 0; i < p.count; i++) { p.getMatrixAt(i, m); seen.push({ x: m.elements[12]!, z: m.elements[14]!, step: b.getY(i), hair: Math.floor(b.getZ(i)) }); } });
+    expect(new Set(seen.map((p) => p.step.toFixed(2))).size).toBeGreaterThanOrEqual(4);
+    expect(new Set(seen.map((p) => p.hair)).size).toBeGreaterThanOrEqual(3);
+    for (const c of spec.crossings.filter((o) => Math.hypot(...o.at) < 48)) {
+      const on = seen.filter((p) => Math.hypot(p.x - c.at[0], -p.z - c.at[1]) < 3.5).map((p) => p.step.toFixed(2));
+      expect(new Set(on).size, `${c.at}`).toBe(on.length);
+    }
+    s.dispose();
+  });
+});
+
+it('with no moon up one side of the houses is a little paler, and still nothing throws a shadow', () => {
+  const l = new StreetLight('low'), u = l.uniforms, night: StreetSky = { ...SKY, direction: { x: 0, y: -0.5, z: -0.8 }, sunIntensity: 0, lampGain: 1 };
+  l.setSky({ ...night, side: { x: 2, y: 2, z: 0 } }, new THREE.Quaternion());
+  expect(u.stSunTo.value.x).toBeCloseTo(Math.SQRT1_2); expect(u.stSunTo.value.z).toBeCloseTo(0);
+  expect(u.stNoMoon.value).toBe(1); expect(u.stSunPart.value).toBe(0);
+  const dark = u.stSunMap.value!.image.data as unknown as Uint16Array;
+  expect(dark[dark.length / 2]).toBe(0x7bff); // all in the shade: no shadow has a side
+  l.setSky(night, new THREE.Quaternion());
+  expect(u.stSunTo.value.y).toBeLessThan(0);
+  l.dispose();
 });

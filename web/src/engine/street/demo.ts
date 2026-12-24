@@ -180,9 +180,9 @@ export function demoStreet(): StreetSpec {
       }
     }
   });
-  // On the crossings: round the home one, two or three at once, each on another stripe and some the other way; further off now and then one.
+  // On the crossings: round the home one or two at once, each on another stripe and some the other way; further off now and then one.
   crossings.forEach((c, i) => {
-    const near = Math.hypot(...c.at) < 48, a = (c.angle * Math.PI) / 180, many = near ? 1 + Math.floor(chance(i, 91) * 3) : Math.hypot(...c.at) < 110 && chance(i, 91) < 0.5 ? 1 : 0;
+    const near = Math.hypot(...c.at) < 48, a = (c.angle * Math.PI) / 180, many = near ? 1 + Math.floor(chance(i, 91) * 2) : Math.hypot(...c.at) < 110 && chance(i, 91) < 0.5 ? 1 : 0;
     for (let k = 0; k < many; k++) {
       const t = ((k + 0.2 + 0.6 * chance(i, k, 92)) / many - 0.5) * c.length * 0.8, o = many > 1 ? (k % 2 ? 0.85 : -0.7) + 0.3 * chance(i, k, 94) : 0, p: P2 = [c.at[0] + Math.sin(a) * t + Math.cos(a) * o, c.at[1] + Math.cos(a) * t - Math.sin(a) * o];
       if (apart(p)) things.push({ at: p, angle: c.angle + (chance(i, k, 93) < 0.5 ? 0 : 180), kind: 'walker' });

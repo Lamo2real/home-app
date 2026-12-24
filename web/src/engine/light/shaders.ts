@@ -10,7 +10,7 @@
 import * as THREE from 'three';
 import { smallScreen } from './pace';
 import { CELLS } from './plan-map';
-import { lt, maps, MAX_DOORS, MAX_POINTS, MAX_ROOMS, MAX_STREET_LAMPS, MAX_WINDOWS } from './shared';
+import { lt, maps, MAX_DOORS, MAX_PATCHES, MAX_POINTS, MAX_ROOMS, MAX_STREET_LAMPS, MAX_WINDOWS } from './shared';
 
 /** How far the lens blurs what is far away outside, as a share of its distance; the houses across the yard are sharp. */
 const LENS_WIDE = '0.0011';
@@ -24,6 +24,8 @@ uniform vec4 ltPlan;
 uniform vec4 ltInside;
 uniform vec4 ltDay;
 uniform vec4 ltMoonIn;
+uniform vec4 ltPatchIn;
+uniform vec4 ltPatch[${MAX_PATCHES}];
 uniform vec4 ltWindow[${MAX_WINDOWS}];
 uniform vec4 ltWindowTo[${MAX_WINDOWS}];
 uniform vec4 ltSkyIn;
@@ -159,6 +161,19 @@ float ltStood(vec3 viewDir, vec3 viewNormal) {
   float k = max(texture2D(ltFloorMap, uv + 0.12 * way).r, max(0.85 * texture2D(ltFloorMap, uv + 0.3 * way).r, 0.6 * texture2D(ltFloorMap, uv + 0.55 * way).r));
   return 1.0 - 0.95 * smoothstep(0.1, 0.7, k);
 }
+// How much a floor mirrors of the windows: in lamplight a window is the dark spot of the room and leaves no sheen, and by day the wood must show through it.
+float ltFloorSheen() { return ltWn.y > 0.7 && ltW.y < 0.1 ? ltMoonIn.w : 1.0; }
+// What the sun's patches on the floor send back up: warm, on what stands beside them and on the wall under the window.
+vec3 ltBounce() {
+  float s = 0.0;
+  for (int i = 0; i < ${MAX_PATCHES}; i++) {
+    vec4 p = ltPatch[i];
+    if (p.w <= 0.0) continue;
+    vec3 v = vec3(p.x, 0.0, p.z) - ltW; float d2 = dot(v, v);
+    s += p.w * max(0.0, dot(ltWn, v) + 0.12 * sqrt(d2)) * max(0.0, -v.y) / (d2 * d2 + 0.25 * p.w * p.w);
+  }
+  return ltPatchIn.rgb * s;
+}
 // How much of a mirror glaze is (tiles, a bath): 1 smooth, 0 rough or metal.
 float ltGlazed(float rough, float metal) { return (1.0 - smoothstep(0.14, 0.34, rough)) * (1.0 - metal); }
 // What glaze and polish mirror of the room this spot is in: the ceiling lighter, the floor darker, its corners soft, and while the
@@ -215,7 +230,7 @@ vec3 ltMirrored(vec3 viewDir, vec3 viewNormal, float rough, float metal) {
     size -= 0.07;
     float bar_ = max(smoothstep(size.x - 0.02, size.x + 0.02, g.x), max(smoothstep(size.y - 0.02, size.y + 0.02, g.y), step(0.9, n.w) * (1.0 - smoothstep(0.035, 0.065, g.x))));
     float pane_ = mix(1.0, (1.0 - 0.8 * bar_) * mix(0.16, 0.75, smoothstep(-0.5 * size.y, 0.8 * size.y, h.y)), glaze);
-    c += glass * pane_ * ltDay.rgb * s.x * s.y * fill.x * fill.y;
+    c += glass * ltFloorSheen() * pane_ * ltDay.rgb * s.x * s.y * fill.x * fill.y;
   }
   return mix(all_, c, own);
 }
@@ -291,6 +306,7 @@ const SOFT = /* glsl */ `
     ltAmb = ltInRoom * max(ltAmb, vec3(0.0));
     iblIrradiance += (1.0 - ltMode.z) * ltUnder * ltAmb * ltTurned() * ltCorner();
     if (ltDay.w > 0.5 && ltInRoom > 0.5) iblIrradiance += (1.0 - ltMode.z) * ltUnder * ltWindows();
+    if (ltPatchIn.w > 0.5 && ltPatchIn.w == ltWhose.y && ltInRoom > 0.5) iblIrradiance += ltUnder * ltBounce();
     // The home's walls cut open from above: their outer side gets the street's lamps, their dark tops never go black.
     float ltCut = ltIn * (1.0 - ltInRoom);
     iblIrradiance += ltCut * ltInside.z * smoothstep(0.7, 0.9, ltWn.y) * ltSkyIn.rgb / max(ltSkyIn.g, 0.01) * min(1.0, 0.04 / max(material.diffuseColor.g, 0.001));
@@ -572,7 +588,7 @@ export function installLight() {
 			vec3 ltTo = spotLight.position - geometryPosition; float ltD = dot( ltTo, ltTo ), ltC = dot( directLight.direction, spotLight.direction );
 			directLight.color *= ltPane( ltC, dot( directLight.direction, viewMatrix[ 1 ].xyz ) ) / max( smoothstep( spotLight.coneCos, spotLight.penumbraCos, ltC ), 1e-3 ) * ltD / ( ltD + ltLampRoom[ 0 ].y );
 			// Glaze mirrors the whole window at once (ltMirrored), not this one point of it.
-			float ltOwn = 1.0 - ltGlazed( material.roughness, metalnessFactor );
+			float ltOwn = ( 1.0 - ltGlazed( material.roughness, metalnessFactor ) ) * ltFloorSheen();
 			material.specularColor = ltF0 * ltOwn; material.specularF90 = ltF90 * ltOwn;
 			// Wide enough for the points that stand for the window to run into one sheen.
 			material.roughness = min( 1.0, ltR0 + 0.1 * ltOwn * ( 1.0 - metalnessFactor ) );
@@ -590,6 +606,8 @@ export function installLight() {
 		#if defined( LT_LIT ) && UNROLLED_LOOP_INDEX == 0
 		vec3 ltShine = reflectedLight.directSpecular;
 		material.specularColor = ltF0; material.specularF90 = ltF90; material.roughness = ltR0;
+		// A floor in the sun is wood in the sun, not a mirror of it.
+		if ( ltIn > 0.5 && ltMode.y < 0.5 ) { material.specularColor *= ltFloorSheen(); material.specularF90 *= ltFloorSheen(); }
 		if ( ltMode.y > 0.5 ) directLight.color = mix( directLight.color, ltMode.z > 0.5
 			? max( ltRoomLight(), vec3( 0.0 ) ) * ltTurned() * ltCorner() * mix( 1.0, ltUnder, mix( 0.6, 0.85, ltHaze.w ) ) * RECIPROCAL_PI * ltMode.w : directLight.color * ltSkyIn.rgb * ( 1.0 - ltHome.w ), ltIn ) * ltFront();
 		else if ( ltFar > 0.5 ) directLight.color *= 1.0 - 0.5 * ltAgainst();

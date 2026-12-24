@@ -60,6 +60,8 @@ const sorts = (q: Quality): Sort[] => {
 const SEEN_TO = 460;
 /** The people in the file: a man in a jumper, a woman in a coat with a bag, someone with a backpack; a long coat and a scarf, a skirt and a bag. A phone has three of them. */
 const WALKING: Record<Quality, readonly string[]> = { high: ['man', 'coat', 'pack'], low: ['man', 'coat'] }, STANDING: Record<Quality, readonly string[]> = { high: ['long', 'skirt'], low: ['long'] };
+/** How far each model's left foot stands in front of its hip, metres, and the steps of a walk people are caught in. */
+const STRIDE: Readonly<Record<string, number>> = { man: 0.2, coat: -0.16, pack: -0.12 }, STEPS = [1, -0.15, -1, 0.5, 0.05, -0.6] as const, WOMEN: ReadonlySet<string> = new Set(['coat', 'skirt']);
 /** A plain body that throws a shadow: its middle and half its size, x, y, z. */
 type Body = readonly [number, number, number, number, number, number];
 const BODIES: Partial<Record<ThingKind, readonly [Body, Body?]>> = {
@@ -136,11 +138,15 @@ export function buildCrowd(spec: StreetSpec, light: StreetLight, quality: Qualit
   // A machine without a graphics card keeps to what stood there before: no people, no cafés, nothing more to fetch.
   const life = (k: ThingKind) => k === 'cafe' || PEOPLE.has(k), all = drawsPlain() ? spec.things.filter((t) => !life(t.kind)) : [...spec.things, ...passersBy(spec)];
   const folk: { item: number; at: THREE.Vector3; turn: number; wide: number; tall: number; who: number; slope: [number, number] }[] = [], who = [...WALKING[quality], ...STANDING[quality]];
+  let walkers = 0;
   all.forEach((t, i) => {
     const [e, n] = t.at, [first, l, w] = THING[t.kind], turn = facing(t.angle), own = COLOURS[t.kind], person = PEOPLE.has(t.kind);
     // Nobody is quite like the next: which of them, how tall and how broad.
-    const some = (t.kind === 'walker' ? WALKING : STANDING)[quality], name = person ? some[Math.floor(chance(i, 21) * some.length)]! : first, tall = person ? 0.92 + 0.14 * chance(i, 6) : 1, wide = person ? tall * (0.93 + 0.17 * chance(i, 22)) : 1;
-    add(name, e, y(e, n), n, turn, [wide, tall, wide], t.kind === 'shelter' || t.kind === 'cafe' ? 3 : 1.6, own ? own[Math.floor(chance(i, 4) * own.length)] : '#ffffff');
+    const some = (t.kind === 'walker' ? WALKING : STANDING)[quality], step = t.kind === 'walker' ? walkers++ : 0, name = person ? some[(t.kind === 'walker' ? step + (step >> 2) : Math.floor(chance(i, 21) * some.length)) % some.length]! : first, tall = person ? 0.89 + 0.17 * chance(i, 6) : 1, wide = person ? tall * (0.95 + 0.1 * chance(i, 22)) : 1;
+    // Which step of the walk (never the same as the last one or the one before), and which hair: short, long, a knot, a hat.
+    const pose: Item['body'] = person ? [STRIDE[name] ?? 0, t.kind === 'walker' ? STEPS[step % STEPS.length]! : 1, (WOMEN.has(name) ? [0, 1, 2, 0, 0, 3] : [0, 0, 0, 3, 0, 1])[Math.floor(chance(i, 23) * 6)]! + 0.02 + 0.96 * chance(i, 24), WOMEN.has(name) ? -1.53 : -1.6] : [1, 0, 0, 0];
+    add(name, e, y(e, n), n, turn, [wide, tall, wide], t.kind === 'shelter' || t.kind === 'cafe' ? 3 : 1.6, own ? own[Math.floor(chance(i, 4) * own.length)] : '#ffffff', pose);
+    if (person) items.at(-1)!.color.multiplyScalar(0.8 + 0.4 * chance(i, 25));
     blob(e, n, l, w, turn, person ? 1 : 0.75, person ? 2 : 0);
     const body = BODIES[t.kind];
     if (body) cast(new THREE.Vector3(e, y(e, n), -n), turn, ...body);
@@ -150,12 +156,28 @@ export function buildCrowd(spec: StreetSpec, light: StreetLight, quality: Qualit
   // ---------- materials
   const lod = new THREE.LOD() as Crowd, drop: { dispose: () => void }[] = [];
   const bodyShape = /* glsl */ `
-  if (body.w > 0.5) { if (transformed.y > 0.5) transformed.y += body.w - 1.0; }
+  if (body.w < -0.5) {
+    // Somebody: the one model stands in other steps of a walk (body.y: 1 its own stride, -1 the other foot in front, near 0 one foot passing the other),
+    // is slighter or stouter round the middle, and wears hair or a hat of its own (body.z). body.x: how far its left foot stands in front, body.w: how high the middle of its head is (below nought), metres.
+    float side = clamp(transformed.x / 0.04, -1.0, 1.0), limb = smoothstep(0.17, 0.2, abs(transformed.x)), up = transformed.y, other = body.y - 1.0, low = clamp((0.92 - up) / 0.92, 0.0, 1.0), pass = 1.0 - smoothstep(0.1, 0.6, abs(body.y)), style = floor(body.z), stout = fract(body.z) - 0.5;
+    bool bag = abs(look.z - 13.0) < 0.5, hair = abs(look.z - 11.0) < 0.5;
+    if (!bag && up < 0.92) { transformed.z += (1.0 - limb) * other * body.x * side * low; if (up < 0.6) { float lift = (1.0 - limb) * pass * max(side, 0.0); transformed.z += lift * (0.1 * smoothstep(0.6, 0.45, up) - 0.24 * smoothstep(0.5, 0.05, up)); transformed.y += lift * 0.1 * smoothstep(0.5, 0.1, up); } }
+    if (!bag && up < 1.4) transformed.z -= limb * 0.95 * body.y * body.x * side * clamp((1.4 - up) / 0.55, 0.0, 1.0);
+    transformed.xz *= 1.0 + stout * 0.5 * smoothstep(0.6, 0.85, up) * smoothstep(1.46, 1.25, up);
+    if (hair) {
+      vec3 c = vec3(0.0, -body.w, 0.03), d = transformed - c; float nape = smoothstep(0.03, -0.03, d.z), top = smoothstep(0.02, 0.09, d.y);
+      transformed = c + d * vec3(1.14, 1.12, 1.12);
+      if (style > 0.5 && style < 1.5) { float fall = smoothstep(0.05, -0.05, d.y) * smoothstep(0.08, 0.0, d.z); transformed.y -= 0.17 * fall; transformed.x *= 1.0 + 0.25 * fall; transformed.z -= 0.03 * fall; }
+      else if (style > 1.5 && style < 2.5) { float knot = smoothstep(0.02, -0.07, d.z) * smoothstep(0.0, 0.05, d.y) * smoothstep(0.1, 0.05, d.y); transformed.yz += vec2(0.015, -0.055) * knot; }
+      else if (style > 2.5) { transformed.xz *= 1.08; transformed.y += 0.035 * top; }
+    } else if (up > 1.5) transformed.x *= 0.93;
+  }
+  else if (body.w > 0.5) { if (transformed.y > 0.5) transformed.y += body.w - 1.0; }
   else if (abs(look.z - 8.0) < 0.5) { float ax = transformed.z > 0.0 ? 1.33 : -1.33; transformed.z += ax * (body.x - 1.0); }
   else { transformed.z *= body.x; transformed.y += body.z + max(0.0, transformed.y - 0.93) * body.y; }`;
   const things = outside(new THREE.MeshStandardMaterial(), light, {
     key: 'things', rise: '1.2', off: 0.5, vertexHead: 'attribute vec4 tone; attribute vec4 look; attribute vec4 body; varying vec3 vTone; varying vec3 vLook; varying vec3 vPaint;', shape: bodyShape,
-    vertex: 'vTone = tone.rgb; vLook = look.xyz; vPaint = instanceColor;', fragmentHead: 'varying vec3 vTone; varying vec3 vLook; varying vec3 vPaint; float stMirror; float stPane; vec3 stGlow;',
+    vertex: 'vTone = tone.rgb; vLook = look.xyz; vPaint = instanceColor; if (body.w < -0.5 && body.z >= 3.0 && abs(look.z - 11.0) < 0.5) vLook.z = 13.0;', fragmentHead: 'varying vec3 vTone; varying vec3 vLook; varying vec3 vPaint; float stMirror; float stPane; vec3 stGlow;',
     color: /* glsl */ `
   { stPane = 0.0; float kind = floor(vLook.z + 0.5); vec3 c = vTone; stMirror = 0.0; stGlow = vec3(0.0);
     if (kind == 1.0) { c *= vPaint; stMirror = 0.95; }
@@ -166,7 +188,7 @@ export function buildCrowd(spec: StreetSpec, light: StreetLight, quality: Qualit
     else if (kind == 7.0) { c *= 0.7 + 0.6 * stNoise(vStP.xz * 6.0 + vStP.y * 5.0); c = mix(c, c * vec3(1.3, 0.95, 0.75), stSnow * 0.5); }
     else if (kind == 9.0) { c *= vPaint; } // cloth
     else if (kind == 10.0) { float w = fract(dot(vPaint, vec3(37.3, 71.9, 19.7))); c *= w < 0.2 ? vec3(0.03, 0.042, 0.075) : w < 0.38 ? vec3(0.022) : w < 0.52 ? vec3(0.23, 0.18, 0.12) : w < 0.66 ? vec3(0.1, 0.11, 0.12) : w < 0.8 ? vec3(0.065, 0.09, 0.135) : w < 0.9 ? vec3(0.1, 0.095, 0.06) : vec3(0.085, 0.045, 0.035); }
-    else if (kind == 11.0) { float w = fract(dot(vPaint, vec3(13.1, 47.7, 91.3))); c *= w < 0.3 ? vec3(0.02, 0.013, 0.009) : w < 0.55 ? vec3(0.09, 0.05, 0.025) : w < 0.72 ? vec3(0.32, 0.24, 0.14) : w < 0.82 ? vec3(0.17, 0.06, 0.025) : vec3(0.3, 0.29, 0.28); }
+    else if (kind == 11.0) { float w = fract(dot(vPaint, vec3(13.1, 47.7, 91.3))); c *= w < 0.34 ? vec3(0.018, 0.012, 0.009) : w < 0.66 ? vec3(0.05, 0.028, 0.014) : w < 0.8 ? vec3(0.17, 0.115, 0.05) : w < 0.88 ? vec3(0.11, 0.035, 0.014) : vec3(0.2, 0.195, 0.19); }
     else if (kind == 12.0) { float w = fract(dot(vPaint, vec3(61.7, 23.9, 53.3))); c *= w < 0.5 ? vec3(0.58, 0.34, 0.24) : w < 0.75 ? vec3(0.44, 0.25, 0.16) : w < 0.9 ? vec3(0.24, 0.12, 0.07) : vec3(0.1, 0.05, 0.03); }
     else if (kind == 13.0) { float w = fract(dot(vPaint, vec3(83.1, 11.9, 41.3))); c *= w < 0.3 ? vec3(0.12, 0.055, 0.025) : w < 0.5 ? vec3(0.025) : w < 0.65 ? vec3(0.22, 0.05, 0.04) : w < 0.8 ? vec3(0.05, 0.09, 0.12) : vec3(0.3, 0.24, 0.15); } // a bag, a scarf
     c = mix(c, vec3(0.8, 0.83, 0.88), stSnow * smoothstep(0.55, 0.85, vStN.y) * (kind == 5.0 ? 0.0 : 0.93));
@@ -398,7 +420,7 @@ export function buildCrowd(spec: StreetSpec, light: StreetLight, quality: Qualit
       const s = sets[it.sort]![l]!, k = s.mesh.count++;
       s.mesh.setMatrixAt(k, it.m);
       const b = s.mesh.geometry.getAttribute('body') as THREE.InstancedBufferAttribute;
-      b.setXYZW(k, it.body[0], it.body[1], it.body[2], list[it.sort]!.wood ? chance(i, 19) : it.body[3]);
+      b.setXYZW(k, it.body[3] < 0 && !s.look.file ? 0.2 : it.body[0], it.body[1], it.body[2], list[it.sort]!.wood ? chance(i, 19) : it.body[3] < 0 && !s.look.file ? -1.64 : it.body[3]);
       if (s.mesh.instanceColor) s.mesh.setColorAt(k, it.color);
     }
     for (const row of sets) for (const s of row) if (s.mesh.count) { s.mesh.instanceMatrix.needsUpdate = true; (s.mesh.geometry.getAttribute('body') as THREE.InstancedBufferAttribute).needsUpdate = true; if (s.mesh.instanceColor) s.mesh.instanceColor.needsUpdate = true; }

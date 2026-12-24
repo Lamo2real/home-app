@@ -13,7 +13,7 @@ import {
 import { drawsWithoutCard, SLOW_MS, softwareDrawn } from '../src/engine/light/no-card';
 import { PACE, Pace, smallScreen, SOFT_MOVING, SOFT_POINTS, softRatio } from '../src/engine/light/pace';
 import { CELLS, NOWHERE, planHome } from '../src/engine/light/plan-map';
-import { lightRooms, windowKey, windowLight, roomShapes, sunInto, sunShare } from '../src/engine/light/rooms';
+import { lightRooms, windowKey, windowLight, roomShapes, sunInto, sunPatches, sunShare } from '../src/engine/light/rooms';
 import { installLight } from '../src/engine/light/shaders';
 import { cutPlane, joinEngine, lt, put, skyChanged } from '../src/engine/light/shared';
 import { SKY_PICTURES, SKY_ROWS, SKY_TURNS } from '../src/engine/light/skies';
@@ -340,6 +340,19 @@ describe('the rooms (docs/LIVE-SUN.md "The rooms")', () => {
     at.still.running = false;
     HomeLight.prototype.resky.call(at as unknown as HomeLight);
     expect(stop).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('the sun on the floor (docs/LIVE-SUN.md "The rooms")', () => {
+  const window = { at: new THREE.Vector3(0, 1.3, -3), normal: new THREE.Vector3(0, 0, 1), w: 1.5, h: 1.7, deep: 0.12 }, box = [-2, -3, 2, 1] as [number, number, number, number];
+  it('falls into the room by the windows it shines at, away from the sun, and stays in the room', () => {
+    const [p] = sunPatches({ windows: [window], box }, new THREE.Vector3(0.3, 0.6, -0.74).normalize());
+    expect(p!.at[1]).toBeGreaterThan(-3); expect(p!.at[0]).toBeLessThan(0); expect(p!.size).toBeLessThan(1.5 * 1.7);
+    expect(sunPatches({ windows: [window], box }, new THREE.Vector3(0, 0.1, -1).normalize())[0]!.at[1]).toBe(1);
+  });
+  it('is not there from behind the house or under the horizon', () => {
+    expect(sunPatches({ windows: [window], box }, new THREE.Vector3(0, 0.6, 0.8))).toEqual([]);
+    expect(sunPatches({ windows: [window], box }, new THREE.Vector3(0, -0.2, -0.98))).toEqual([]);
   });
 });
 

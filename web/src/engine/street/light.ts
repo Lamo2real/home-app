@@ -14,6 +14,8 @@ export type Quality = 'high' | 'low';
 export type StreetSky = {
   /** Toward the sun (or the moon), in the scene. */
   direction: { x: number; y: number; z: number };
+  /** At night with no moon up as a light: the side the town's sky is a little paler on, so a block keeps its corners. No shadow, no moon to be seen. */
+  side?: { x: number; y: number; z: number };
   sunColor: string; sunIntensity: number; hemiSky: string; hemiGround: string; hemiIntensity: number;
   /** 0.55 by day .. 1 at night: from 0.6 up the street lamps come on. */
   lampGain: number;
@@ -125,7 +127,7 @@ export class StreetLight {
     const night = THREE.MathUtils.smoothstep(s.lampGain, 0.58, 0.95), sky = new THREE.Color(s.hemiSky), sun = new THREE.Color(s.sunColor), PI = Math.PI;
     u.stNight.value = night;
     u.stMoon.value = THREE.MathUtils.smoothstep(s.lampGain, 0.775, 0.91);
-    u.stSunTo.value.copy(d);
+    if (s.side) u.stSunTo.value.set(s.side.x, s.side.y, s.side.z).normalize().applyQuaternion(turn); else u.stSunTo.value.copy(d);
     const direct = d.y > 0.005 ? s.sunIntensity * d.y : 0;
     u.stNoMoon.value = direct > 0.02 ? 0 : 1;
     u.stSunPart.value = direct / Math.max(direct + s.hemiIntensity * 0.7, 1e-4);
@@ -206,7 +208,7 @@ vec3 stHeld(vec3 c) { float l = dot(c, vec3(0.2126, 0.7152, 0.0722)); return mix
 // c: the roof's own colour. Pale ones are held back, and in the dark the eye sees less colour the further off: the home's own roof stays the clearest.
 vec3 stMoonlit(vec3 c) {
   float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-  return stMoon * stOld(c) * vec3(0.92, 1.0, 1.12) * (0.03 + 0.075 * max(vStN.y, 0.0) + 0.16 * stNoMoon * max(dot(vStN, stSunTo), 0.0)) * mix(vec3(1.0), l / max(c, vec3(0.02)), 0.5) * mix(vec3(1.0), vec3(1.1, 1.0, 0.8), smoothstep(0.2, 0.5, l)) / (1.0 + 5.5 * l);
+  return stMoon * stOld(c) * vec3(0.92, 1.0, 1.12) * (0.03 + (0.075 + 0.04 * stNoMoon) * max(vStN.y, 0.0) + 0.26 * stNoMoon * max(dot(vStN, stSunTo), 0.0)) * mix(vec3(1.0), l / max(c, vec3(0.02)), 0.5) * mix(vec3(1.0), vec3(1.1, 1.0, 0.8), smoothstep(0.2, 0.5, l)) / (1.0 + 5.5 * l);
 }
 // The sky a surface mirrors in a direction: the houses across below the roofs, the sky above them.
 vec3 stSkyTo(vec3 d, float open) {
@@ -215,6 +217,18 @@ vec3 stSkyTo(vec3 d, float open) {
   return mix(stAcross * (0.7 + 0.3 * clamp(up + 0.5, 0.0, 1.0)), sky, smoothstep(edge * 0.75 - 0.12, edge * 1.1 + 0.12, up));
 }
 `;
+
+/** On the ground a shadow's edge is seen from close by and from the air: read in five places it is soft, and the map's own cells do not show in it. */
+const EDGE = /* glsl */ `{ vec2 o = vec2(0.52, 0.22) * stMap.z, q = vec2(-o.y, o.x); vec4 d = vec4(texture2D(stSunMap, stUv + o).g, texture2D(stSunMap, stUv - o).g, texture2D(stSunMap, stUv + q).g, texture2D(stSunMap, stUv - q).g);
+    stLit = 0.2 * (stLit + dot(smoothstep(vec4(-stMap.w), vec4(stMap.w), stAt.y - d), vec4(1.0))); }`;
+/** The same with a graphics card: the further the roof that throws it, the softer its edge. A shadow gets higher toward its roof as fast as the sun stands high, and no further than the roof: asked at two places on the way there. */
+const FAR_EDGE = /* glsl */ `{ vec2 to = vec2(stSunTo.x, -stSunTo.z); float run = max(length(to), 1e-3), up = stSunTo.y / run; to /= run;
+    float near1 = max(stDark, texture2D(stSunMap, stUv + to * 1.2 * stMap.z).g), a1 = texture2D(stSunMap, stUv + to * 6.0 * stMap.z).g, a2 = texture2D(stSunMap, stUv + to * 13.0 * stMap.z).g;
+    float off_ = 0.5 * smoothstep(1.0, 4.0, a1 - stAt.y) * step(near1 - 0.5, a1) + 0.5 * smoothstep(3.0, 9.0, a2 - stAt.y) * step(near1 - 0.5, a2), wide = mix(0.4, 0.8, off_), w = stMap.w * (1.0 + 0.8 * off_), turn = 6.2832 * stHash(floor(gl_FragCoord.xy)), sum = stLit;
+    for (int i = 0; i < 8; i++) { float k = (float(i) + 0.5) / 8.0, at = float(i) * 2.39996 + 0.5 * turn; sum += smoothstep(-w, w, stAt.y - texture2D(stSunMap, stUv + vec2(cos(at), sin(at)) * sqrt(k) * wide * stMap.z).g); }
+    stLit = sum / 9.0; }`;
+/** Shade on the ground by day: a clear sky is blue, but walls, dust and the eye itself take most of that out of it, and far off the air between adds blue of its own. */
+const SHADE = /* glsl */ `{ vec3 own = reflectedLight.indirectDiffuse; float l = dot(own, vec3(0.2126, 0.7152, 0.0722)), dim = (1.0 - stNight) * (1.0 - 0.92 * stLit); reflectedLight.indirectDiffuse = mix(own, l * 1.12 * diffuseColor.rgb / max(dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)), 1e-3) * mix(vec3(1.02, 1.0, 0.97), vec3(1.1, 1.01, 0.87), smoothstep(40.0, 130.0, length(vViewPosition))), 0.85 * dim); float g = dot(reflectedLight.indirectSpecular, vec3(0.2126, 0.7152, 0.0722)); reflectedLight.indirectSpecular = mix(reflectedLight.indirectSpecular, vec3(0.75 * g), 0.85 * dim); }`;
 
 /** Adds the street's light to one of three's standard materials. */
 export function outside(m: THREE.MeshStandardMaterial, light: StreetLight, p: Patch): THREE.MeshStandardMaterial {
@@ -248,9 +262,7 @@ export function outside(m: THREE.MeshStandardMaterial, light: StreetLight, p: Pa
   vec2 stUv = (vec2(stAt.x, -stAt.z) - stMap.xy) * stMap.z;
   float stDark = texture2D(stSunMap, stUv).${p.cars ? 'g' : 'r'};
   float stLit = smoothstep(-stMap.w, stMap.w, stAt.y - stDark);
-  ${p.cars ? `// On the ground a shadow's edge is seen from close by and from the air: read in five places it is soft, and the map's own cells do not show in it.
-  { vec2 o = vec2(0.52, 0.22) * stMap.z, q = vec2(-o.y, o.x); vec4 d = vec4(texture2D(stSunMap, stUv + o).g, texture2D(stSunMap, stUv - o).g, texture2D(stSunMap, stUv + q).g, texture2D(stSunMap, stUv - q).g);
-    stLit = 0.2 * (stLit + dot(smoothstep(vec4(-stMap.w), vec4(stMap.w), stAt.y - d), vec4(1.0))); }` : ''}
+  ${p.cars ? (drawsPlain() ? EDGE : FAR_EDGE) : ''}
   vec4 stS = texture2D(stStill, stUv);
   float stLift = clamp(vStRise / 24.0, 0.0, 1.0);
   float stOpen = mix(stS.r, 1.0, stLift * stLift * (3.0 - 2.0 * stLift)), stSide = 1.0 - abs(vStN.y);
@@ -258,14 +270,15 @@ export function outside(m: THREE.MeshStandardMaterial, light: StreetLight, p: Pa
   stOpen = mix(stOpen, min(1.0, stOpen * 1.75), stSide);
   // Lamps: on the ground as they fall, on walls from where they stand; above the lamps little is left.
   // Each lamp is a cone that points down: a pool on the ground, dim between two of them; on a wall it ends in a soft edge about the first floor.
-  float stFlat = 2.0 * stS.g * stS.g; stFlat *= mix(0.45, 1.0, smoothstep(0.0, 0.9, stFlat)); vec2 stTo = stS.ba * 2.0 - 1.0; stTo = sign(stTo) * stTo * stTo * 2.0;
+  float stFlat = 2.0 * stS.g * stS.g; stFlat = 1.05 * stFlat / (1.0 + 0.95 * stFlat); // never burnt out under the lamp, and long at its edge
+  vec2 stTo = stS.ba * 2.0 - 1.0; stTo = sign(stTo) * stTo * stTo * 2.0;
   float stWall = max(0.0, dot(vStN.xz, vec2(stTo.x, -stTo.y))) + 0.08 * length(stTo); float stSpot = 1.35 * stWall * stWall / (stWall + 0.4);
   float stCone = mix(0.65, 1.0, smoothstep(0.0, 3.0, vStRise)) * (1.0 - smoothstep(3.0, 7.0, vStRise));
   vec3 stLamps = stLamp * (max(vStN.y, 0.0) * stFlat * (1.0 - smoothstep(5.5, 8.5, vStRise)) + 0.42 * stSpot * stSide * stCone + 0.03 * stFlat * exp(-vStRise / 5.0));
   // What the lit pavement and the windows below send back up a wall: warm, weak, gone by the third floor.
   stLamps += stNight * stGlowK * stSide * vec3(0.66, 0.4, 0.21) * (0.22 + 0.78 * min(1.0, 0.8 * stFlat + stWall)) * exp(-vStRise * vStRise / 34.0);
   // Over that a wall has only the night: cool, and paler on the side of the house that faces the moon, so a block keeps its corners.
-  stLamps += stMoon * stSide * vec3(0.9, 0.98, 1.1) * (0.018 + 0.15 * stNoMoon * max(dot(vStN, stSunTo), 0.0)) * stOpen;
+  stLamps += stMoon * stSide * vec3(0.9, 0.98, 1.1) * (0.018 + 0.4 * stNoMoon * max(dot(vStN, stSunTo), 0.0) * stHeld(diffuseColor.rgb)) * stOpen;
   // At night a yard or a lane is lit a little by the windows round it: warm, in soft patches, and none of it reaches the roofs.
   float stLow = stNight * (1.0 - smoothstep(4.0, 16.0, vStRise));
   stLamps += stLow * stGlowK * (0.35 + 0.65 * (1.0 - stS.r)) * (vec3(0.13, 0.095, 0.06) * (0.45 + 1.1 * stNoise(vStP.xz * 0.16 + 5.0)) + vec3(0.07, 0.1, 0.15));
@@ -288,6 +301,7 @@ export function outside(m: THREE.MeshStandardMaterial, light: StreetLight, p: Pa
   // What mirrors the street does it itself, just below: the houses across stand in it, which no map of the sky knows.
   radiance *= ${p.mirror ? `1.0 - min(1.0, ${p.mirror})` : 'stOpen * stOpen'};
   #include <lights_fragment_end>
+  ${p.cars ? SHADE : ''}
   ${p.last ?? ''}
   ${p.mirror ? `{ vec3 stR = inverseTransformDirection(reflect(-geometryViewDir, geometryNormal), viewMatrix);
     vec3 stIn = stSkyTo(stR, stOpen);
