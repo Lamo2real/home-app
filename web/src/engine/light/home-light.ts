@@ -86,7 +86,7 @@ const EYE = 9;
  */
 const LEAST = { night: 0.6, day: 1.4 } as const;
 /** Seen from above, with lit rooms beside them, less of it, and cooler: a dark room is as much in the night as the street is, and what comes in by an open door shows. */
-const LEAST_ABOVE = 0.26, MOON_IN = 0.45, ABOVE: Readonly<Rgb> = [0.92, 1, 1.08];
+const LEAST_ABOVE = 0.26, MOON_IN = 0.45, ABOVE: Readonly<Rgb> = [0.96, 1, 1.03];
 /** By day, standing in a room with windows, so much of the light that comes round stays: the windows themselves are the light, strong near them and less across the room. White tiles pass it on from wall to wall: a bathroom is not grey. */
 const ROUND_DAY = 0.5, ROUND_TILED = 1.9;
 /** In the evening each lamp is a pool of light, and the wall between two of them darker: so much of what comes round stays. */
@@ -540,7 +540,7 @@ export class HomeLight {
     const least = LEAST_ABOVE * Math.pow(LEAST.night / LEAST_ABOVE, k);
     this.lift((least * Math.pow(LEAST.day / least, day)) / e, day);
     const moon = Math.pow(MOON_IN, 1 - day);
-    put('ltMoonIn', ...(this.eye.map((v) => moon * Math.pow(Math.max(0.05, v), -0.9 * (1 - day))) as Rgb), 1);
+    put('ltMoonIn', ...(this.eye.map((v) => moon * Math.pow(Math.max(0.05, v), day - 1)) as Rgb), 1);
     const seen = (m.out.exposure * Math.pow(m.walk.view * this.held, k)) / e;
     // Used to the lamps' warm light, the eye sees a night outside as blue.
     const out = [0, 1, 2].map((i) => (seen * m.out.wb[i]! * Math.pow(NIGHT_OUT[i]!, k * (1 - day))) / this.eye![i]!) as Rgb;

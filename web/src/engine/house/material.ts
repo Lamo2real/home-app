@@ -702,26 +702,28 @@ reflectedLight.directDiffuse += BRDF_Lambert(material.diffuseColor) * (hsStreet(
 
 /**
  * The light the home's own windows let out at night (docs/BUILDING.md "At night"): light on the reveal, the sill and a hand's width of the wall round
- * each lit one, in the colour of its room's lamps. `glowAt`: metres from the window's middle and half its size; `glowIn`: a point in its room. One draw call.
+ * each lit one, in the colour of its room's lamps. `glowAt`: metres from the window's middle and half its size; `glowIn`: a point in its room, and the way it looks out. One draw call.
  */
 export function windowGlowMaterial(u: HouseUniforms, on: { value: number }): THREE.ShaderMaterial {
   return registerMaterial(new THREE.ShaderMaterial({
     name: 'house-window-glow', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
     uniforms: { hsLit: u.hsLit, hsGain: u.hsGain, hsRoomLamps: u.hsRoomLamps, glowOn: on, ltMapBox: lt.ltMapBox, ltPlanMap: maps.ltPlanMap },
-    vertexShader: `attribute vec4 glowAt; attribute vec2 glowIn; uniform float hsLit; uniform float hsGain; uniform float glowOn; uniform vec3 hsRoomLamps[${MAX_ROOMS}]; uniform vec4 ltMapBox; uniform sampler2D ltPlanMap; varying vec4 vAt; varying vec3 vGlow;
+    vertexShader: `attribute vec4 glowAt; attribute vec4 glowIn; uniform float hsLit; uniform float hsGain; uniform float glowOn; uniform vec3 hsRoomLamps[${MAX_ROOMS}]; uniform vec4 ltMapBox; uniform sampler2D ltPlanMap; varying vec4 vAt; varying vec3 vGlow;
 ${MUCH}
 void main() {
-  vec2 at = (glowIn - ltMapBox.xy) * ltMapBox.zw; float room = all(greaterThan(at, vec2(0.0))) && all(lessThan(at, vec2(1.0))) ? floor(texelFetch(ltPlanMap, ivec2(at * ${CELLS}.0), 0).r * 255.0 + 0.5) : 255.0;
+  vec2 at = (glowIn.xy - ltMapBox.xy) * ltMapBox.zw; float room = all(greaterThan(at, vec2(0.0))) && all(lessThan(at, vec2(1.0))) ? floor(texelFetch(ltPlanMap, ivec2(at * ${CELLS}.0), 0).r * 255.0 + 0.5) : 255.0;
   vec3 c = room < 250.0 ? hsRoomLamps[int(room)] : vec3(0.0); float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-  vAt = glowAt; vGlow = mix(vec3(1.0, 0.72, 0.42), c / max(l, 1e-5) * 0.7, 0.4) * hsGain * hsLit * glowOn * smoothstep(0.0005, 0.02, l / max(hsGain, 1e-3)) * hsMuch(l / max(hsGain, 1e-3));
+  // Where the look through this corner meets the wall, ${(GLOW_OUT - 0.26).toFixed(2)} m behind the piece: the light lies on the wall from any side, and does not float before it.
+  vec3 look = (modelMatrix * vec4(position, 1.0)).xyz - cameraPosition; float off = ${(GLOW_OUT - 0.26).toFixed(2)} / max(-dot(look.xz, glowIn.zw), 0.15 * length(look));
+  vAt = vec4(glowAt.xy + vec2(dot(look.xz, vec2(glowIn.w, -glowIn.z)), look.y) * off, glowAt.zw); vGlow = mix(vec3(1.0, 0.72, 0.42), c / max(l, 1e-5) * 0.7, 0.4) * hsGain * hsLit * glowOn * smoothstep(0.0005, 0.02, l / max(hsGain, 1e-3)) * hsMuch(l / max(hsGain, 1e-3));
   gl_Position = vGlow.r + vGlow.g + vGlow.b > 1e-4 ? projectionMatrix * modelViewMatrix * vec4(position, 1.0) : vec4(2.0, 2.0, 2.0, 1.0);
 }`,
     fragmentShader: `varying vec4 vAt; varying vec3 vGlow;
 void main() {
   // Outside the opening (d metres off) and inside it (e metres in): the reveal and the sill have most, the wall a little for a hand or two, the glass itself a faint bloom.
   vec2 q = abs(vAt.xy) - vAt.zw; float d = length(max(q, 0.0)), e = max(-max(q.x, q.y), 0.0), rim = 1.0 - smoothstep(0.6, 1.0, d / ${GLOW_REACH.toFixed(2)});
-  float low = smoothstep(0.1, -0.1, vAt.y + vAt.w), high = smoothstep(-0.1, 0.1, vAt.y - vAt.w), way = mix(mix(0.6, 1.0, low), 0.4, high);
-  gl_FragColor = vec4(vGlow * rim * (way * 0.13 * exp(-d / 0.16) * step(1e-4, d) + step(d, 1e-4) * (0.014 + 0.1 * way * exp(-e / 0.07))), 1.0);
+  float low = smoothstep(0.1, -0.1, vAt.y + vAt.w), high = smoothstep(-0.1, 0.1, vAt.y - vAt.w), way = mix(mix(0.5, 1.0, low), 0.3, high);
+  gl_FragColor = vec4(vGlow * rim * (way * 0.075 * exp(-d / 0.2) * step(1e-4, d) + step(d, 1e-4) * (0.014 + 0.061 * way * exp(-e / 0.07))), 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`,
@@ -729,6 +731,8 @@ void main() {
 }
 /** How far that light reaches past the window, metres. */
 export const GLOW_REACH = 0.6;
+/** How far before the pane it is drawn, metres. */
+const GLOW_OUT = 0.4;
 /** Its shape: a flat piece before each window, clear of the reveal and the sill (the pane is about 26 cm in). */
 export function windowGlow(windows: readonly { at: THREE.Vector3; n: readonly [number, number]; wide: number; tall: number }[]): THREE.BufferGeometry {
   const pos: number[] = [], at: number[] = [], room: number[] = [], index: number[] = [];
@@ -736,13 +740,13 @@ export function windowGlow(windows: readonly { at: THREE.Vector3; n: readonly [n
     const [nx, nz] = w.n, hw = w.wide / 2, hh = w.tall / 2;
     for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) {
       const u = x * (hw + GLOW_REACH), v = y * (hh + GLOW_REACH);
-      pos.push(w.at.x + nz * u + nx * 0.4, w.at.y + v, w.at.z - nx * u + nz * 0.4);
-      at.push(u, v, hw, hh); room.push(w.at.x - nx * 0.9, w.at.z - nz * 0.9);
+      pos.push(w.at.x + nz * u + nx * GLOW_OUT, w.at.y + v, w.at.z - nx * u + nz * GLOW_OUT);
+      at.push(u, v, hw, hh); room.push(w.at.x - nx * 0.9, w.at.z - nz * 0.9, nx, nz);
     }
     index.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3);
   });
   const g = new THREE.BufferGeometry().setIndex(index);
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('glowAt', new THREE.Float32BufferAttribute(at, 4)); g.setAttribute('glowIn', new THREE.Float32BufferAttribute(room, 2));
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('glowAt', new THREE.Float32BufferAttribute(at, 4)); g.setAttribute('glowIn', new THREE.Float32BufferAttribute(room, 4));
   return g;
 }
 
