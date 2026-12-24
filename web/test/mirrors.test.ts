@@ -2,6 +2,8 @@
 import * as THREE from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { glasses, mirrorMesh, screenGlass, SOME_ROOM } from '../src/engine/furniture/mirror';
+import { realRoom } from '../src/engine/light/glass';
+import { lt } from '../src/engine/light/shared';
 import { behindGlass, covers, Mirrors } from '../src/engine/mirrors';
 
 const eye = (at: [number, number, number], to: [number, number, number]) => {
@@ -126,5 +128,42 @@ describe('when it is drawn', () => {
     expect(glasses.get(glass)!.uniforms.mrMap.value).not.toBeNull();
     m.before('screen', null);
     expect(glasses.get(glass)!.uniforms.mrMap.value).toBeNull();
+  });
+});
+
+describe('the room in a dark window', () => {
+  const set = (day: number) => {
+    lt.ltHaze.value[3] = day;
+    const scene = new THREE.Scene(), camera = eye([0, 1.5, 2.5], [0, 1.4, 0]), normal = new THREE.Vector3(0, 0, 1);
+    const windows = [{ at: new THREE.Vector3(-0.8, 1.4, 0), w: 1, h: 1.4, normal }, { at: new THREE.Vector3(0.8, 1.4, 0), w: 1, h: 1.4, normal }, { at: new THREE.Vector3(0, 1.4, 6), w: 1, h: 1.4, normal: new THREE.Vector3(0, 0, -1) }];
+    const street = new THREE.Group(), seen: boolean[] = [], renderer = { getDrawingBufferSize: (v: THREE.Vector2) => v.set(1200, 800), getRenderTarget: () => null, setRenderTarget: vi.fn(), render: vi.fn(() => { seen.push(street.visible); expect(realRoom.lgReal.value.every((v) => v === 0)).toBe(true); expect(realRoom.lgReal0.value).toBeNull(); }) };
+    scene.add(street);
+    return { camera, renderer, seen, m: new Mirrors(renderer as never, scene, camera, () => {}, () => windows, () => [street]) };
+  };
+  afterEach(() => { lt.ltHaze.value[3] = 0; });
+
+  it('is drawn for a quarter of the still view’s pictures, one picture for a wall’s windows, and never the street or itself in it', () => {
+    const { m, renderer, seen, camera } = set(0);
+    for (let i = 0; i < 40; i++) m.before('light', [0, 1.5], i);
+    expect(renderer.render.mock.calls.length).toBeGreaterThan(8);
+    expect(renderer.render.mock.calls.length).toBeLessThan(13); // (the window behind you is not drawn)
+    expect(seen.every((v) => !v)).toBe(true);
+    expect([...realRoom.lgReal.value]).toEqual([0, 1, 0, 1, 0, 0, 0, 0]);
+    // A spot on the pane is looked up where the camera behind the glass sees it: inside the picture.
+    const p = new THREE.Vector4(0.6, 1.5, 0, 1).applyMatrix4(realRoom.lgRealAt0.value);
+    expect(p.x / p.w).toBeGreaterThan(0); expect(p.x / p.w).toBeLessThan(1);
+    expect(camera.position.z).toBe(2.5);
+  });
+  it('never while the view moves, by day, or when nobody walks', () => {
+    const night = set(0);
+    night.m.before('light', [0, 1.5], 0);
+    night.m.before('screen', [0, 1.5]);
+    expect(realRoom.lgReal.value.every((v) => v === 0)).toBe(true);
+    expect(night.renderer.render).toHaveBeenCalledTimes(1);
+    night.m.before('light', null, 0);
+    expect(realRoom.lgReal0.value).toBeNull();
+    const day = set(1);
+    day.m.before('light', [0, 1.5], 0);
+    expect(day.renderer.render).not.toHaveBeenCalled();
   });
 });

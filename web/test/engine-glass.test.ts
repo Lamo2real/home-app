@@ -64,6 +64,12 @@ describe('the window glass', () => {
     expect(panes).toBeLessThan(rows('lgLow', MAX_THINGS).filter((r) => r[3]! > 0).length);
   });
 
+  it('has curtains beside the windows of the rooms that have them, and none in a bathroom', () => {
+    const cloth = things.filter((t) => t.cloth), bath = rooms.list.findIndex((r) => r.ids.includes('bath'));
+    expect(cloth.some((t) => t.space === living)).toBe(true);
+    expect(cloth.some((t) => t.space === bath)).toBe(false);
+  });
+
   it('a doorway is as light as the room behind it', () => {
     const lit = none.map((_, i) => (i === living ? [0, 0, 0] : [4, 4, 4]) as [number, number, number]), glow = () => rows('lgInk', MAX_THINGS).filter((r) => r[3] === 1).map((r) => r[0]!);
     reflect(things, rooms, [], living, none);

@@ -295,7 +295,7 @@ export function presetSky(t: TimeOfDay): ResolvedSky {
 }
 
 /** How bright a lit shade is against the walls round it: it is the brightest thing in the room but for the bulb itself. */
-const SHADE_LIT = 3.2;
+const SHADE_LIT = 1.5;
 const GAIN: Record<string, number> = {
   ceiling: 7, pendant: 5, chandelier: 8, wall: 2.6, floor_lamp: 4.5, table_lamp: 2.4,
   spot: 4, track: 4.5, recessed: 5, strip: 2.6, bulb: 4,

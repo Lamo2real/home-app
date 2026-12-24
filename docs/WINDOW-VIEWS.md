@@ -101,16 +101,18 @@ Clean glass has no colour of its own. By day you see out through it. At night, i
 the yard and, over it, your own room.
 
 - **How much:** little when you look straight at it, more the more you look along it (two panes, four faces: about a
-  seventh of the light straight on, of which the picture shows 42 %, so the yard stays the clearer of the two). By day it mirrors
+  seventh of the light straight on; at night the picture shows two thirds of that, so the lamps in the pane hang in a room and do not float over the yard). By day it mirrors
   as much as glass really does, but only what is light in the room counts: no milky veil over the view.
   In a dark room there is nothing to mirror, so the glass is clear.
-- **What:** one look into the room for each point of the glass. The eye looks through the pane at what is far off, so the room in
-  it is out of focus: light above and dark below, with no line where wall and ceiling meet; the furniture as
-  soft shapes in its own rough colours; doorways, as light as the room behind them; the room's other windows, dark; every
+- **What:** one look into the room for each point of the glass: its walls, its lighter ceiling and its floor, darker where they meet; the furniture and the
+  curtains as boxes in their own rough colours, the nearest before the rest (by day only as soft shapes); doorways, as light as the room behind them; the room's other windows, dark; every
   lamp that is on, sharp enough to know it by (`shapeOf`): its own shade with its hems, on its post, on its cord or as a bowl under the
   ceiling, at its real size where it really stands, so it moves over the yard as you walk; each of the two sheets gives a picture of it, a
   hair beside the other. Its pool of light lies on the wall behind it; and you, where you stand: hair, face, shoulders, arms and legs, round, with a light edge when the light is behind you.
   It is as bright as the room: lamps down, and it goes with them. Their colour is the lamps' colour.
+- **Standing still at night**, on a large screen, it is the real room: the still view draws it from behind the panes of the two walls with windows that
+  fill most of the picture (`engine/mirrors.ts` `panes`), for one in four of its pictures each, without the street. It fades in over the boxes, which lie in the same
+  place. A phone keeps the boxes, and nothing more is drawn while the view moves.
 - **Its edge:** along the sash runs a hairline of shadow, 3 mm, where the glass goes into its groove. The green of glass is a hair beside it, and only
   when you look along the pane: a green rim round a window makes it a tinted card. From the side the pane mirrors its own white sash and the reveal of the wall. Both follow the measures of `windowFrame`
   (`furniture/wall-dressing.ts`): change them together. By day the room's other windows are bright in it, at night dark.
