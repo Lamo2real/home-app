@@ -61,10 +61,11 @@ export const THIRD = {
   door: { up: 0.2, near: 0.5, far: 1.7 },
   rise: 5,
   /**
-   * In a doorway, looking through it: this near behind you, m, this far beside you (on a tall and on a wide screen), turned in
-   * past you towards the room you go into, and tipped down, radians. So the picture is that room, not the wall round its door.
+   * In a doorway, looking through it, where the wall round the door has gone: this near behind you, m, this far beside you (on
+   * a tall and on a wide screen), turned in past you towards the room you go into, radians, and this share of a small look down
+   * (`down`, radians) taken back, so the room stands upright and fills the picture.
    */
-  doorway: { arm: 1.05, shoulder: [0.26, 0.5], toe: [0.1, 0.25], dip: 0.07, rate: 5 },
+  doorway: { arm: 1.65, shoulder: [0.27, 0.55], toe: [0.04, 0.1], level: 0.5, down: 0.16, rate: 5 },
   /** Walking across the picture it leads you by this long, s: you see more of where you go. */
   lead: 0.1,
 } as const;
@@ -614,7 +615,7 @@ export function moveRig(
   // Turned in only as far as it is out beside you: never past you to the other side.
   const toe = between(doorway.toe, wide) * framed * clamp(side / between(doorway.shoulder, wide), -1, 1);
   return {
-    me, eye, eyeV, side, sideV, arm, armV, up, upV, door: framed, doorV: framedV, toe, dip: doorway.dip * framed, lens, lensV, yaw, rest,
+    me, eye, eyeV, side, sideV, arm, armV, up, upV, door: framed, doorV: framedV, toe, dip: clamp(pitch, -doorway.down, 0) * doorway.level * framed, lens, lensV, yaw, rest,
     seen: arm > (r.seen ? THIRD.hide : THIRD.show),
     still: !moves && eye[0] === me[0] && eye[1] === me[1] && up === high && framed === inDoor && (stays || (side === to.side && arm === to.arm && lens === zoom)),
   };

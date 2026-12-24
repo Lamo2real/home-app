@@ -6,7 +6,7 @@ import type { Point } from '../src/lib/layout-edit';
 import { aimPast, cameraAt, moveRig, ownEyes, THIRD, type Vec3 } from '../src/lib/third-person';
 import { isFree, WALK, walkRoomAt, walkWorld } from '../src/lib/walk';
 import {
-  allShut, gapTo, meets, moveOpen, OPEN, openPlan, openWorld, readWalkWalls, rememberWalkWalls, stillHides, wallsInTheWay, type OpenState, type Sight,
+  allShut, gapTo, meets, moveOpen, OPEN, openPlan, openWorld, roomOfWalk, readWalkWalls, rememberWalkWalls, stillHides, wallsInTheWay, type OpenState, type Sight,
 } from '../src/lib/walk-walls';
 import { memoryStorage } from './fake-provider';
 
@@ -138,19 +138,33 @@ describe('in a doorway', () => {
     expect(world.through!([-0.1, 1.4], DOWN)).toBe(0);
     expect(world.through!([4.9, 1.9], RIGHT)).toBe(0); // the front door is shut
   });
-  it('the camera is close over one shoulder, a little down, and the middle of the picture is in the next room, past you', () => {
-    for (const aspect of [DESKTOP, PHONE]) {
-      const { rig, cam } = stand(home, DOOR, DOWN, { aspect, pitch: -0.08 }), d = look(rig, DOWN, -0.08);
+  it('the wall round the door has gone, corner to corner: he is seen from behind in the room he goes into, and it fills the picture', () => {
+    for (const [aspect, lens] of [[DESKTOP, 26], [PHONE, 35]] as const) {
+      const s = stand(home, DOOR, DOWN, { aspect, pitch: -0.08 }), { rig, cam } = s, d = look(rig, DOWN, -0.08);
       expect(rig.arm).toBeCloseTo(THIRD.doorway.arm);
-      expect(rig.dip).toBeCloseTo(THIRD.doorway.dip);
+      expect(Math.abs(d[1])).toBeLessThan(0.05); // all but level: what stands upright looks upright
       expect(rig.toe * rig.side).toBeGreaterThan(0); // turned in, to where you are
-      const through = cam[0] + (d[0] / d[2]) * (0.8 - cam[2]);
-      expect(Math.abs(through + 0.1)).toBeLessThan(0.45); // the door is 0.9 m wide
       const you = cam[0] + (d[0] / d[2]) * (DOOR[1] - cam[2]);
-      expect(Math.abs(you - DOOR[0])).toBeGreaterThan(0.12); // not your head
+      expect(Math.abs(you - DOOR[0])).toBeGreaterThan(0.12); // the dot is not on your head
+      expect(wallsOpen(s)).toEqual(expect.arrayContaining([4, 5]));
+      expect(stillHides(s.plan, s.state, DOOR, cam)).toEqual([]);
+      // Both edges of the picture come through where the wall was, between the office's own side walls (x -1.2 to 1.8).
+      const half = Math.atan(Math.tan((lens * Math.PI) / 180) * aspect);
+      let blank = 0;
+      for (let i = -10; i <= 10; i++) { const a = DOWN + rig.toe + (half * i) / 10, x = cam[0] + (Math.sin(a) / Math.cos(a)) * (0.8 - cam[2]); if (x < -1.2 || x > 1.8) blank++; }
+      expect(blank / 21).toBeLessThan(0.15);
     }
   });
-  it('walking up to it and through, the camera goes over to that softly and back', () => {
+  it('one rule for the room you are in: the one you stand in, but from its doorway the one you look into', () => {
+    expect(roomOfWalk(home, DOOR, DOWN)).toBe('office');
+    expect(roomOfWalk(home, DOOR, UP)).toBe('living'); // turned round again
+    expect(roomOfWalk(home, DOOR, LEFT)).toBe('living');
+    expect(roomOfWalk(home, [-0.1, 0.9], UP)).toBe('living'); // looking back out of the office
+    expect(roomOfWalk(home, [-0.1, 0], DOWN)).toBe('living'); // not there yet
+    expect(roomOfWalk(home, [-0.1, 2], DOWN)).toBe('office');
+    expect(roomOfWalk(home, [4.9, 1.9], RIGHT)).toBe('hall'); // the front door is shut
+  });
+  it('walking up to it and through, the camera goes over to that softly and back, and is never right behind his head', () => {
     const ground = walkWorld(home), on = (rig: ReturnType<typeof ownEyes>, z: number, dt: number) => moveRig(world, ground, rig, [-0.1, z], DOWN, -0.1, { camera: 'third', aspect: DESKTOP, dt, vel: [0, 1.4], instant: !dt });
     let r = on(ownEyes([-0.1, -1.2], DOWN), -1.2, 0), near = 9;
     for (let z = -1.2; z < 2.4; z += 1.4 / 60) {
@@ -160,8 +174,7 @@ describe('in a doorway', () => {
       near = Math.min(near, n.arm);
       r = n;
     }
-    expect(near).toBeLessThan(1.4);
-    expect(r.arm).toBeGreaterThan(1.5);
+    expect(near).toBeGreaterThan(1.5);
   });
   it('what you aim at can be put in the middle of that picture too', () => {
     const { rig } = stand(home, DOOR, DOWN), p: Vec3 = [-0.4, 1.1, 3.4], a = aimPast(rig, p), c = cameraAt(rig, a.yaw, a.pitch), d = look(rig, a.yaw, a.pitch);
@@ -197,22 +210,23 @@ describe('what opens', () => {
     expect(wallsOpen(s)).toEqual([5]); // the one behind you
     expect(thingsOpen(s)).not.toContain('bath-tub');
   });
-  it('nothing in the middle of a big room, and nothing in a doorway: you are seen through it', () => {
+  it('nothing in the middle of a big room; in a doorway the wall round it, at once', () => {
     expect(wallsOpen(stand(home, [-2.2, 0.3], LEFT))).toEqual([]);
     // In the office's door with the camera in the living room behind it.
-    expect(wallsOpen(stand(home, [-0.1, 0.8], DOWN, { still: 0 }))).toEqual([]);
+    expect(wallsOpen(stand(home, [-0.1, 0.8], DOWN, { still: 0 }))).toEqual(expect.arrayContaining([4, 5]));
   });
   it('beside a door the wall opens as soon as it hides any of you, not before', () => {
     const at = (x: number, z: number) => wallsOpen(stand(home, [x, z], DOWN, { still: 0 }));
-    expect(at(-0.1, 1.0)).toEqual([]); // straight through the door
+    expect(at(-0.1, 0)).toEqual([]); // still well before the door
+    expect(at(-1.2, 0.5)).toEqual([]); // and facing the wall beside it
     expect(at(0.35, 1.2)).toContain(4); // past its post
   });
   it('well inside the room every wall the camera has passed opens, and so it does when you stand still', () => {
-    // Just through the office's door, 0.2 m from its wall (4, and 5 where it carries on): it does not hide you, but half
-    // the picture is wall. Wall 9 stands between the camera and the right half of it.
-    const me: Point = [-0.1, 1.05];
+    // Through the office's door, 0.45 m from its wall (4, and 5 where it carries on): it does not hide you, but half the
+    // picture is wall.
+    const me: Point = [-0.1, 1.31];
     expect(wallsOpen(stand(home, me, DOWN, { still: 0 }))).toEqual([]);
-    expect(wallsOpen(stand(home, me, DOWN, { still: OPEN.still }))).toEqual([4, 5, 9]);
+    expect(wallsOpen(stand(home, me, DOWN, { still: OPEN.still }))).toEqual(expect.arrayContaining([4, 5]));
     expect(wallsOpen(stand(home, [-0.1, 1.5], DOWN, { still: 0 }))).toEqual([4, 5, 9, 10]); // and 10: with the camera further beside you the hall's wall is in between too
   });
   it('the camera takes the shoulder where no wall that stays fills the front of the picture', () => {
@@ -308,7 +322,7 @@ describe('when', () => {
 });
 
 describe('turning round on the spot', () => {
-  /** Twice round, from many places: how much of the time the wall you look at is not all there, and for how long at a stretch. */
+  /** Twice round, from many places that are not in a doorway (there the wall round it goes on purpose): how much of the time the wall you look at is not all there, and for how long at a stretch. */
   function spin(speed: number) {
     const plan = openPlan(home), camera = openWorld(home), ground = walkWorld(home), dt = 1 / 60;
     const ahead = (me: Point, yaw: number) => {
@@ -321,7 +335,7 @@ describe('turning round on the spot', () => {
     let frames = 0, away = 0, longest = 0;
     for (let x = -4.9; x < 5; x += 1.4) for (let z = -3.5; z < 3.6; z += 0.7) for (const way of [1, -1]) {
       const me: Point = [x, z], room = walkRoomAt(ground, me), view = { camera: 'third', aspect: DESKTOP } as const;
-      if (!isFree(ground, me) || !room) continue;
+      if (!isFree(ground, me) || !room || Array.from({ length: 24 }, (_, i) => (i * Math.PI) / 12).some((y) => camera.through!(me, y))) continue;
       let yaw = 0, rig = moveRig(camera, ground, ownEyes(me, yaw), me, yaw, THIRD.pitch, { ...view, dt: 0, instant: true }), was = cameraAt(rig, yaw, THIRD.pitch), run = 0;
       const state = allShut(plan);
       for (let t = 0; t < (4 * Math.PI) / speed; t += dt) {

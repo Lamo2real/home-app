@@ -13,7 +13,7 @@ import { canTouch, REACH } from '../lib/gait';
 import { clampPitch, edgeLook, keysInput, lockedLook, pushOut, standAfter, startSpot, walkRoomAt, walkWorld, WALK, WALK_KEYS, type WalkInput, type WalkWorld } from '../lib/walk';
 import { lampBeside, lampsByDot, type Lamp } from '../lib/walk-aim';
 import { floorUnder, type StepFloor } from '../lib/footsteps';
-import { OPEN, type Sight, type WalkWalls } from '../lib/walk-walls';
+import { OPEN, roomOfWalk, type Sight, type WalkWalls } from '../lib/walk-walls';
 import type { GroundPhoto } from '../lib/aerial';
 import { buildingHeights } from '../lib/building';
 import type { StreetSpec } from '../lib/street-spec';
@@ -1553,9 +1553,9 @@ export async function createHouse(
     ws.stood = from[0] === walkRig.pos[0] && from[1] === walkRig.pos[1] ? (reducedMotion() ? OPEN.still : ws.stood + t) : 0;
     const more = moving || you.more || (walkOpen.on && behindYou() && ws.stood < OPEN.still);
     ws.last = more ? now : 0;
-    const room = walkRoomAt(ws.world, walkRig.pos);
+    const room = roomOfWalk(model.layout, walkRig.pos, ws.yaw);
     if (room && room !== ws.roomId) { ws.roomId = room; emitWalk(); }
-    if (walkRig.landed !== null) emit('step', { floor: floorUnder(model.layout, ws.roomId, walkRig.pos), run: !!input.run, left: walkRig.landed === 0 });
+    if (walkRig.landed !== null) emit('step', { floor: floorUnder(model.layout, walkRoomAt(ws.world, walkRig.pos) ?? ws.roomId, walkRig.pos), run: !!input.run, left: walkRig.landed === 0 });
     const v = walkRig.view(ws.yaw, ws.pitch);
     camera.position.copy(v.pos);
     camera.quaternion.copy(v.q);
@@ -3454,8 +3454,9 @@ export async function createHouse(
       walkState.yaw = yaw;
       walkState.pitch = clampPitch(pitch);
       walkRig.enter(model.layout, walkState.world, pushOut(walkState.world, pos), yaw, walkState.pitch, camera.aspect, false);
-      walkState.roomId = walkRoomAt(walkState.world, walkRig.pos) ?? walkState.roomId;
+      walkState.roomId = roomOfWalk(model.layout, walkRig.pos, walkState.yaw) ?? walkState.roomId;
       walkState.stood = OPEN.still;
+      emitWalk();
       requestRender();
     },
     tour: {
