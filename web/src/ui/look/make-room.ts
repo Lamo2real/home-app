@@ -2,7 +2,7 @@
  * Moves the picture of the home out from under an open panel (docs/LOOK.md "The home makes room"). The sums are
  * lib/make-room.ts; this measures the panel and plays the step: 380 ms, at once with Reduce motion, then nothing runs.
  */
-import { useEffect, useRef, type RefObject } from 'react';
+import { useLayoutEffect, useRef, type RefObject } from 'react';
 import type { Anchor, House } from '../../engine';
 import { between, keepInSight, makeRoom, sameMove, STAY, unmoved, type Move, type Rect } from '../../lib/make-room';
 import { matchesNow, PHONE_QUERY } from '../media';
@@ -19,7 +19,8 @@ export function useHomeMakesRoom(
   const at = useRef<Move>(STAY);
   const raf = useRef(0);
   const { on, lamp, room, view } = want;
-  useEffect(() => {
+  // Before the next picture is drawn: with Reduce motion the home is never seen in its old place first.
+  useLayoutEffect(() => {
     const h = house.current, box = host.current;
     if (!h?.ui || !box) return;
     const goal = (): Move => {

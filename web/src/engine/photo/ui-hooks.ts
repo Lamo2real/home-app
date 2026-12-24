@@ -47,8 +47,8 @@ export function uiHooks(e: {
   heading: () => number;
   bounds: () => THREE.Box3;
   room: (id: string) => readonly (readonly [number, number])[] | undefined;
-  /** Where the camera is flying to, when it flies. */
-  goal: () => { pos: THREE.Vector3; target: THREE.Vector3 } | null;
+  /** Where the camera is flying to, when it flies; `fov` when its lens changes on the way (out of a walk). */
+  goal: () => { pos: THREE.Vector3; target: THREE.Vector3; fov?: number } | null;
   /** Who has the camera, when it isn't Home. */
   taken: () => 'tour' | 'walk' | null;
   redraw: () => void;
@@ -99,7 +99,7 @@ export function uiHooks(e: {
       const { w, h } = e.size(), shape = e.room(id);
       if (e.taken() || !w || !h || !shape?.length) return null;
       const c = still(), to = e.goal();
-      if (to) { c.position.copy(to.pos); c.lookAt(to.target); }
+      if (to) { c.position.copy(to.pos); c.lookAt(to.target); if (to.fov) { c.fov = to.fov; c.updateProjectionMatrix(); } }
       return boxOf(shape.flatMap(([x, z]) => [new THREE.Vector3(x, 0, z), new THREE.Vector3(x, ROOM_TOP, z)]), c, w, h);
     },
     move(m) {
