@@ -81,7 +81,7 @@
 /* What the "?" and the sliders are for, in words: beside them on a wide screen, all three buttons as wide as each other. */
 .walk-help .chip-text, .walk-set .chip-text { display: none; }
 @media (pointer: fine) and (min-width: 1041px) {
-  .walk-view, .chip.icon.walk-help, .chip.icon.walk-set { width: 156px; justify-content: flex-start; padding: 0 16px; }
+  .chip.walk-view, .chip.icon.walk-help, .chip.icon.walk-set { width: 156px; justify-content: flex-start; padding: 0 16px; }
   .walk-help .chip-text, .walk-set .chip-text { display: block; }
 }
 /* A phone held upright: one grid. The place and the room, the time and Leave, then three buttons with their words under

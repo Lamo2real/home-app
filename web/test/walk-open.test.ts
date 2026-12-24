@@ -6,7 +6,7 @@ import demo from '../src/engine/demo-layout.json';
 import { buildShutDoors, M, SHADOW_LAYER } from '../src/engine/build';
 import { LayoutView } from '../src/engine/layout-view';
 import { Kit } from '../src/engine/materials/shapes';
-import { cutPiece, WalkOpen } from '../src/engine/walk-open';
+import { cutPiece, shareOf, WalkOpen } from '../src/engine/walk-open';
 import { cameraAt, moveRig, ownEyes, THIRD } from '../src/lib/third-person';
 import { walkRoomAt, walkWorld } from '../src/lib/walk';
 import { openWorld, type Sight } from '../src/lib/walk-walls';
@@ -46,6 +46,39 @@ function shown(model: LayoutView, index: number) {
 }
 /** What a drawn home looks like: every mesh, whether it shows, what it is made of and its layers. */
 const looks = (o: THREE.Object3D) => meshes(o).map((m) => [m.uuid, m.visible, (m.material as THREE.Material).uuid, m.layers.mask]);
+
+describe('an open door in the front of the picture', () => {
+  it('its share of the picture: what is outside it, or behind the camera, does not count', () => {
+    const cam = new THREE.PerspectiveCamera(90, 1, 0.1, 50), m = () => { cam.updateMatrixWorld(); return new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); };
+    const board = (x0: number, x1: number, z: number) => [[x0, -1], [x1, -1], [x1, 1], [x0, 1]].map(([x, y]) => new THREE.Vector3(x, y, z));
+    expect(shareOf(board(-1, 1, -1), m())).toBeCloseTo(1);
+    expect(shareOf(board(-1, 0, -2), m())).toBeCloseTo(1 / 8);
+    expect(shareOf(board(0.5, 9, -1), m())).toBeCloseTo(1 / 4);
+    expect(shareOf(board(-1, 1, 1), m())).toBe(0);
+    // Right beside you, from behind the camera to well ahead: no more than half the picture, and a number.
+    const beside = shareOf([[0.3, -1, 1], [0.3, -1, -3], [0.3, 1, -3], [0.3, 1, 1]].map((p) => new THREE.Vector3(...p)), m());
+    expect(beside).toBeGreaterThan(0.2);
+    expect(beside).toBeLessThanOrEqual(0.5);
+  });
+  it('goes whole when it would fill more than a fifth, and comes back; the wall it stands against stays', () => {
+    const { model, open } = dressed(), wall = model.walls!.children.find((w) => w.userData.index === 4)!, there = () => meshes(wall).filter((m) => m.visible).length;
+    const lens = new THREE.PerspectiveCamera(55, 1.25, 0.05, 50), all = there();
+    let now = 1000;
+    /** From the living room, `far` from that wall, straight at the open door beside the office's doorway. */
+    const at = (far: number, ms: number) => {
+      lens.position.set(-0.96, 1.2, 0.74 - far); lens.rotation.set(0, Math.PI, 0);
+      const me: [number, number] = [-0.96, 0.5], cam = lens.position.toArray(), s: Sight = { me, room: 'living', cam, on: cam, yaw: Math.PI, pitch: 0, arm: far, still: 0 };
+      let more = true;
+      for (let t = 0; t < ms; t += 16) more = open.tick(s, now += 16, false, lens);
+      return more;
+    };
+    expect([at(5, 900), there()]).toEqual([false, all]);
+    expect([at(1.8, 48), there()]).toEqual([true, all]); // on its way
+    expect([at(1.8, 900), there()]).toEqual([false, all - 1]);
+    expect(open.open.walls).toEqual([]);
+    expect([at(5, 900), there()]).toEqual([false, all]);
+  });
+});
 
 describe('walls', () => {
   it('are cut where another wall meets them, only while you walk: all is as it was afterwards', () => {

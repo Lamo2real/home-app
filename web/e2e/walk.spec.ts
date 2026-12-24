@@ -143,6 +143,28 @@ test('double-tap a room to stand in it; the top bar names it, the lamp buttons s
   await page.screenshot({ path: `${SHOTS}/walk-${info.project.name}.png` });
 });
 
+test('a phone held upright: the buttons are one grid, each with its word, and the stick is not over you', async ({ page }, info) => {
+  test.skip(!isPhone(info), 'the phone’s own layout');
+  await page.evaluate(() => window.__lumen!.house!.walk('living'));
+  await settled(page);
+  await expect(page.locator('.walk-hint')).toHaveCount(0, { timeout: 30_000 });
+  const box = async (s: string) => (await page.locator(s).boundingBox())!;
+  const rows = [['.topbar > .status', '.walk-room'], ['.topbar .tod-pill', '.walk-leave'], ['.walk-view', '.walk-help', '.walk-set']];
+  let under = 0;
+  for (const row of rows) {
+    const b = await Promise.all(row.map(box)), last = b[b.length - 1]!;
+    for (const x of b) { expect(x.y).toBeCloseTo(b[0]!.y, 0); expect(x.width).toBeCloseTo(b[0]!.width, 0); expect(x.height).toBeGreaterThanOrEqual(48); }
+    expect(b[0]!.x).toBeCloseTo(12, 0);
+    expect(last.x + last.width).toBeCloseTo(page.viewportSize()!.width - 12, 0);
+    expect(b[0]!.y).toBeGreaterThan(under);
+    under = b[0]!.y + b[0]!.height;
+  }
+  await expect(page.locator('.walk-help')).toHaveText('How to walk');
+  await expect(page.locator('.walk-set')).toHaveText('Settings');
+  // The camera looks past your left shoulder: you are right of the middle.
+  expect((await figure(page)).side).toBeLessThan(0);
+});
+
 test('W A S D walks, arrows turn, walls stop you, and you can walk into the next room', async ({ page }, info) => {
   test.skip(isPhone(info), 'keys are the computer’s');
   await page.evaluate(() => window.__lumen!.house!.walk('living'));
