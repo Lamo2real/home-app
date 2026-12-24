@@ -26,7 +26,8 @@ the floor you stand on.)
 
 ## On a phone
 
-Held upright (to 479 px wide) the room has the screen. On top is one row: the room's name, the time of day, **Leave**. At the
+Held upright (to 479 px wide) the room has the screen. On top is one row: the room's name, the time of day, **Leave**. The
+time's key goes without its small weather picture there, so the room's name is never cut short. At the
 bottom is one row: **Scenes**, folded into a button that says which room they are for and which one is on, and **More**. The
 shelf of scenes opens over that button, smaller than on Home, and shuts with it again or as you leave. Behind **More**: your
 own eyes or from behind, how to walk, and the walk's settings. Whether the lamps are connected shows on top only when one did
