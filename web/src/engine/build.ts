@@ -18,6 +18,7 @@ import { drawPiece } from './furniture/pieces';
 import { windowFrame } from './furniture/wall-dressing';
 import { CUT, M, WALL_COLOR, disposeObject, floorMaterial, isSharedMaterial, shareMaterial } from './materials/palette';
 import { Kit, dressing, finite, mesh, paint } from './materials/shapes';
+import { buildThresholds } from './thresholds';
 
 export { M, disposeObject, finite, isSharedMaterial, shareMaterial };
 export { knownFurnitureKind } from './furniture/pieces';
@@ -68,7 +69,9 @@ export function buildFloors(rooms: LayoutRoom[]) {
     // A broken room must not break the rest.
     const pts = roomPoints(room);
     if (!pts) continue;
-    const m = mesh(extrudedRoom(pts, 0.04), floorMaterial(room), false);
+    // Tiles are laid from the room's own corner, so its first joint lies on the threshold; boards run on from room to room.
+    const mat = floorMaterial(room), tiled = room.floor === 'tile' || room.floor === 'stone';
+    const m = mesh(extrudedRoom(pts, 0.04), mat, false, tiled ? [-Math.min(...pts.map((p) => p[0])), 0, -Math.min(...pts.map((p) => p[1]))] : undefined);
     m.position.y = -0.04;
     m.userData = { kind: 'room', id: room.id };
     m.name = `floor:${room.id}`;
@@ -83,6 +86,8 @@ export function buildFloors(rooms: LayoutRoom[]) {
   slab.position.set(center.x, -0.19, center.z);
   slab.name = 'slab';
   group.add(slab);
+  const strips = buildThresholds(rooms.filter((r) => roomPoints(r)));
+  if (strips) slab.add(strips.translateX(-center.x).translateY(0.19).translateZ(-center.z)); // with the slab: the tour shows both only in the real room
   return group;
 }
 
