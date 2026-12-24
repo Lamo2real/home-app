@@ -120,7 +120,7 @@ pushed nearly straight at one you stand and face it, instead of creeping along i
 open for it ("Walls open for the camera"), and only the last two points and the lens are then left of what is in its way.
 
 - With nothing in the way it is 2.2 m behind your eyes, and where walls open for it 3.4 m on a wide screen and 3.1 m on a phone
-  held upright (`THIRD.arm`, `THIRD.back`), so you are in the picture from head to foot. It looks past your right shoulder (0.25 m beside you on a phone
+  held upright (`THIRD.arm`, `THIRD.back`), so you are in the picture from head to foot, about two fifths as tall as it is. It looks past your right shoulder (0.25 m beside you on a phone
   held upright, up to 0.4 m on a wide screen; about 0.5 m where walls open, so you stand a third of the way in and the room is
   beside you), so the dot in the middle is never on your own head. On a phone held upright it is your left shoulder: you
   stand on the right, clear of the stick, and there it changes over only when it has to. With a wall on that
@@ -130,13 +130,14 @@ open for it ("Walls open for the camera"), and only the last two points and the 
 - Well inside your own room, on a wide screen, it goes 0.22 m further beside you (`THIRD.aside`): you stand in the first third of
   the picture and the room has the rest. Not where it would stand within 0.3 m of the room's edge (`withYou` in `lib/walk-walls.ts`).
 - **A small room** (its own walls all round, 6.5 m² and less wholly, from 8.5 m² not at all) has a picture of its own (`THIRD.snug`):
-  the camera draws back through the open wall (2.85 m on a wide screen, 4 m on a phone) and its lens is a little narrower, so tiles and a
-  mirror at the side keep their shape, and you, the bath and the mirror are in one picture. What would show past the ends of the room's side
+  the camera draws back 4 m through the open wall and its lens is a little narrower, so tiles and a
+  mirror at the side keep their shape, and you, the bath and the mirror are in one picture. On a wide screen it is also 0.3 m lower and hardly tipped
+  down: the window stands clear below the buttons at the top, with the ceiling over it. It looks in through one wall, never past a corner through two. What would show past the ends of the room's side
   walls (the hall, a door's frame) is behind plain plaster in line with the open wall (`WING` in `web/src/engine/walk-open.ts`), as if you looked
   in through a wide opening. It is there only while the camera looks in through one wall of a small room. It changes softly as you walk in.
-- You start looking 8° down, and the camera is tipped down 13° more (`THIRD.dip`; a little more in a doorway and when it is close to you, so your shoes stand clear of the scenes): the room and you fill the picture, not the
+- You start looking 8° down, and the camera is tipped down 11° more, 13° on a phone (`THIRD.dip`; a little more in a doorway and when it is close to you, so your shoes stand clear of the scenes): the room and you fill the picture, not the
   ceiling, and your feet stand clear of the scenes. Looking up, or far down, takes that back (`tip`).
-- The lens is 48° up and down on a wide screen and 60° on a tall one, so tiles at the picture's edges keep their shape. It opens
+- The lens is 56° up and down on a wide screen and 60° on a tall one, so tiles at the picture's edges keep their shape. It opens
   to 70° as the camera comes near, so a tight corner still shows the room.
 - It is never in or behind a wall, the ceiling, a tall or low piece of furniture (as it is drawn: a table's chairs, a
   bed's headboard, a desk's screen) or a lamp's shade or pole, and none of them is ever between it and you, not even the
@@ -221,8 +222,10 @@ is at rest, or as you walk in, never before the first view, and is not kept by t
   bend, and his eyes and head go where you look. When something holds him his legs slow down too. Standing, nothing
   moves.
 - **His shadow** in the sun is his own: the home's is kept, and only his is drawn again for each step ("Cheap"). Under
-  him is a wide soft patch of shade and a darker one right under each shoe, which goes with that shoe and is gone when it
-  is 9 cm off the floor (`underFoot` in `engine/walk-rig.ts`, one mesh), and a long faint one away from where the room's light comes from (`HomeLight.comesFrom`): so he stands on the floor also where there is no sun.
+  each sole it is dark, only as large as the sole and gone when the shoe is 9 cm off the floor. From his shoes one soft shadow goes
+  away from the light he stands in, a leg from each, that joins at his hips and gets wider and fainter the further it goes: by day from the
+  room's windows, in the evening from the one lamp of the room that shines on him most (`HomeLight.comesFrom`). One flat piece of
+  floor works it all out in its shader (`makeShade` and `underFoot` in `engine/walk-rig.ts`), so he stands on the floor also where there is no sun.
 - **He is never a black shape.** He has a little light of his own, more of it on the jeans and the hair (`OWN_MORE` in
   `engine/person.ts`), so you see him from head to foot at night with every lamp off.
 - **He is lit as the room is** (`LIGHT` in `engine/person.ts`). A room's light comes from a side: its windows by day, its lamps
@@ -233,7 +236,7 @@ is at rest, or as you walk in, never before the first view, and is not kept by t
   before the camera is 0.2 m from his head. His hair is cut out of a picture and stays a cut-out:
   grain by grain it would look grainy for good. When you change eyes he walks on until he is gone.
 - **At ease** he stands on his right leg: his hips over it and tipped, his shoulders tipped the other way, the left leg eased
-  out with its toes turned, both arms hanging, the left one a little more bent (`LOOSE` in `lib/gait.ts`), and his head is turned a little to the right (`EASE` in `engine/person.ts`). No hand is in a
+  out with its toes turned, both arms a little bent and clear of him, the left one more (`LOOSE` in `lib/gait.ts`), and his head is turned a little to the right (`EASE` in `engine/person.ts`). No hand is in a
   pocket: it went through the cloth and looked cut off. The figure built from code stands straighter. His ears lie close to his head and are round, and his nape has its two cords with the hollow between them. His neck, the slope of his shoulders and his collar are put
   right as the file comes in (`NECK` in `web/src/engine/person.ts`).
 - **What he wears and his hair** are made by code, in the file. The sweater is stocking stitch, 8.4 mm a stitch (`KNIT`: larger and darker than in the file, so you see it from the camera behind him), laid on

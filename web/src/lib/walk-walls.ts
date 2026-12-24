@@ -397,7 +397,8 @@ function crowding(plan: OpenPlan, cam: Vec3, me: Point, yaw: number, pitch: numb
     const a = ahead + (wide * i) / FAN, d: Point = [-Math.sin(a), -Math.cos(a)];
     full += 1 - Math.min(deep, ...stay.map((b) => wayTo(b, at, d, deep))) / deep;
   }
-  return Math.max(full / (2 * FAN + 1), beyond(mouths, at, ahead, Math.atan(Math.tan(wide) / BEYOND.low)) * (BEYOND.room + (BEYOND.door - BEYOND.room) * (door?.much ?? 0)));
+  // Into a small room it looks through one wall: past a corner, through two, half the picture is the room next door.
+  return (mouths.length > 1 ? snug : 0) + Math.max(full / (2 * FAN + 1), beyond(mouths, at, ahead, Math.atan(Math.tan(wide) / BEYOND.low)) * (BEYOND.room + (BEYOND.door - BEYOND.room) * (door?.much ?? 0)));
 }
 
 /**
