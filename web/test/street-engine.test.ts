@@ -159,6 +159,29 @@ describe('light without shadow passes', () => {
   });
 });
 
+describe('roofs', () => {
+  /** What stands on the walls and the roof of one house: its highest point, and its triangles. */
+  const on = (kind: 'pitched' | 'hipped' | 'mansard', look: 'seam' | 'clay', e = 0) => {
+    const spec = readStreet({ v: 1, houses: [{ outline: [[e - 10, -6], [e + 10, -6], [e + 10, 6], [e - 10, 6]], holes: [], base: 0, eaves: 12, roof: { kind, top: 16, look, color: '#5d6468', ridge: null }, wall: { look: 'plaster', color: '#dfc897' }, windows: { style: 'one', floors: 4, ground: 3.4, bay: 2.8, width: 1.2, height: 1.7, frame: '#ece6d8' }, shops: false }], streets: [] }).spec;
+    const s = createStreet({ spec, sky: SKY, quality: 'low' }), g = (s.group.getObjectByName('street-bits') as THREE.Mesh | undefined)?.geometry, p = g?.getAttribute('position'), n = g?.getAttribute('normal');
+    const all = Array.from({ length: p?.count ?? 0 }, (_, i) => ({ at: [p!.getX(i), p!.getY(i), p!.getZ(i)] as const, up: n!.getY(i) }));
+    s.dispose();
+    return all;
+  };
+  it('have a cap along the ridge of a pitched roof, from gable to gable, with a slope to each side', () => {
+    const cap = on('pitched', 'seam').filter((c) => Math.abs(c.at[2]) < 0.25 && c.at[1] > 15.9 && c.at[1] < 16.25 && Math.abs(c.at[0]) > 10);
+    expect(Math.min(...cap.map((c) => c.at[0]))).toBeLessThan(-10); expect(Math.max(...cap.map((c) => c.at[0]))).toBeGreaterThan(10);
+    expect(cap.some((c) => c.up > 0.99)).toBe(true); expect(cap.some((c) => c.up > 0.2 && c.up < 0.95)).toBe(true);
+  });
+  it.each(['pitched', 'hipped', 'mansard'] as const)('nothing on a %s roof lies under it or hangs in the air', (kind) => {
+    for (const look of ['seam', 'clay'] as const) for (const c of on(kind, look)) { expect(c.at[1]).toBeGreaterThan(-0.7); expect(c.at[1]).toBeLessThan(19.5); expect(Math.abs(c.at[0])).toBeLessThan(11.6); expect(Math.abs(c.at[2])).toBeLessThan(7.6); }
+  });
+  it('are simpler further off, and still no plain prisms', () => {
+    const near = on('pitched', 'seam').length, far = on('pitched', 'seam', 110).length;
+    expect(far).toBeGreaterThan(100); expect(far).toBeLessThan(near * 0.7);
+  });
+});
+
 describe('files', () => {
   it('reads every mesh file; a car is a car’s size and all corners are real', async () => {
     for (const name of ['car-1', 'things-1', 'people-1']) {

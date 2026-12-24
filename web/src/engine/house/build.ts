@@ -495,7 +495,7 @@ class Builder {
     }
     this.on(null);
     for (const [a, b, m] of hips) { const d = unit(sub(b, a)); this.roll([a[0] + d[0] * 0.2, a[1] + d[1] * 0.2, a[2] + d[2] * 0.2], b, 0.055, m); }
-    // Sheet metal turned up where the slope ends, all round the top; and the gutter that stands on the ledge over the cornice.
+    // The gutter that stands on the ledge over the cornice.
     const curb = (at: number, wide: number, z0: number, h: number, m: number) => {
       const a = rings.map((q, i) => insetRing(q, offsets(i, at))), b = rings.map((q, i) => insetRing(q, offsets(i, at + wide)));
       a.forEach((q, i) => q.forEach((p, k) => {
@@ -508,10 +508,22 @@ class Builder {
         s.face([p3(c[j]!, z0 - 0.04), p3(c[k]!, z0 - 0.04), p3(c[k]!, z0 + h), p3(c[j]!, z0 + h)], [[0, 0], [L, 0], [L, h], [0, h]], m, 0.8, w.way(0, 0, -1));
       }));
     };
+    // Along the ridge, where the slope meets the flat top: a cap of the roof's own metal, folded down to both sides.
+    const crest = (at: number, z0: number, m: number) => {
+      const wide = 0.26, fold = 0.08, h = 0.09, foot = -0.04, l = Math.hypot(fold, h - foot), up = fold / l, out = (h - foot) / l, r = [0, fold, wide - fold, wide].map((d) => rings.map((q, i) => insetRing(q, offsets(i, at + d))));
+      const strips: [number, number, number, number, number, number][] = [[0, 1, foot, h, up, out], [1, 2, h, h, 1, 0], [2, 3, h, foot, up, -out]];
+      rings.forEach((q, i) => q.forEach((_, k) => {
+        if (!sloped.has(starts[i]! + k)) return;
+        this.on(starts[i]! + k);
+        const j = (k + 1) % q.length, w = this.edgeWall(q[k]!, q[j]!);
+        if (Math.hypot(r[0]![i]![j]![0] - r[0]![i]![k]![0], r[0]![i]![j]![1] - r[0]![i]![k]![1]) < 0.3) return;
+        for (const [a, b, z1, z2, y, o] of strips) { const [p, q2, c, d] = [r[a]![i]![k]!, r[a]![i]![j]!, r[b]![i]![j]!, r[b]![i]![k]!], L = Math.hypot(q2[0] - p[0], q2[1] - p[1]); s.face([p3(p, z0 + z1), p3(q2, z0 + z1), p3(c, z0 + z2), p3(d, z0 + z2)], [[0, 0.3], [L, 0.3], [L, 0.36], [0, 0.36]], m, 1, w.way(0, y, o)); }
+      }));
+    };
     const ledge = slopes[0], edgeOf = this.m(slopes.at(-1)?.material ?? r.material);
     if (ledge && ledge.in >= 0.2 && ledge.up < 0.12 && slopes.length > 1) curb(ledge.in - 0.12, 0.05, top + ledge.up * 0.7, 0.13, this.m(ledge.material));
     const area = level.reduce((t, q) => t + q.reduce((k, p, i) => { const n = q[(i + 1) % q.length]!; return k + p[0] * n[1] - n[0] * p[1]; }, 0), 0) / 2;
-    if (slopes.length && area > 30 && room > inset + 0.6) curb(inset, 0.2, z, 0.07, edgeOf);
+    if (slopes.length && area > 30 && room > inset + 0.6) crest(inset, z, edgeOf);
     this.on(null);
     if (area > 0.5) s.flat(level[0]!.map((p) => p3(p, z)), level.slice(1).map((q) => q.map((p) => p3(p, z))), (p) => [p[0], -p[2]], this.m(r.material), true);
     const g = r.parapet;

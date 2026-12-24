@@ -87,7 +87,7 @@ export const DEMO_HOUSE: HouseSpec = {
     sheetside: { kind: 'plain', colour: '#573e35', rough: 0.75 },
     pipe: { kind: 'plain', colour: '#8b8577', rough: 0.55 },
     patch: { kind: 'render', colour: '#d9cfb8' },
-    plank: { kind: 'plain', colour: '#4f4a43', rough: 0.9 },
+    plank: { kind: 'plain', colour: '#6c655a', rough: 0.9 },
     lid: { kind: 'felt', colour: '#4b4d4f' },
     copper: { kind: 'seam', colour: '#8b9a86', tile: [1.8, 1.8], rough: 0.78 },
     dormer: { kind: 'plain', colour: '#5d5e5f', rough: 0.75 },
@@ -215,7 +215,7 @@ export const DEMO_HOUSE: HouseSpec = {
         { kind: 'cowl', at: [-13.8, 11], size: [0.42, 0.42, 0.85], material: 'cap' },
         { kind: 'pipe', at: [0.6, 17.5], size: [0.16, 0.16, 0.9], material: 'cap' }, { kind: 'pipe', at: [-10.4, 17.4], size: [0.14, 0.14, 0.7], material: 'cap' }, { kind: 'pipe', at: [-14.6, 8.2], size: [0.14, 0.14, 0.7], material: 'cap' },
         // The sweep's boards from chimney to chimney, an air box, a hatch and a vent.
-        { kind: 'hatch', at: [-2, 17.4], size: [7, 0.26, 0.12], material: 'plank' }, { kind: 'hatch', at: [8, 17.4], size: [5.4, 0.26, 0.12], material: 'plank' },
+        { kind: 'hatch', at: [-2, 17.75], size: [7, 0.3, 0.05], material: 'plank' }, { kind: 'hatch', at: [8, 17.75], size: [5.4, 0.3, 0.05], material: 'plank' },
         { kind: 'box', at: [10, 18.7], size: [0.95, 0.75, 0.5], material: 'lift', cap: 'cap' }, { kind: 'hatch', at: [-5, 18.8], size: [0.8, 1.1, 0.3], material: 'cap' }, { kind: 'cowl', at: [-9.6, 19], size: [0.34, 0.34, 0.6], material: 'cap' },
       ],
     },

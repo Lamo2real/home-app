@@ -666,7 +666,7 @@ function ridges(h: StreetHouse, base: number, B: Solid, top: Heights, free: () =
 /** Windows that stand out of the roof, each with cheeks, a white frame and a little gable of its own. */
 function dormers(h: StreetHouse, base: number, B: Solid, top: Heights, id: number, free: () => boolean, plain: boolean): void {
   const rise = h.roof.top - h.eaves, lead = [...linear(h.roof.color, 0.8), 0.7], roof = [...linear(h.roof.color, 0.95), 0.7], frame = [...linear('#e9e3d6'), 0.7];
-  if (h.roof.kind === 'flat' || (h.roof.kind === 'pitched' && !top.ridge) || rise < 2.9 || h.windows.floors < 2 || chance(id, 71) < 0.2) return;
+  if (h.roof.kind === 'flat' || (h.roof.kind === 'pitched' && !top.ridge) || rise < 2.9 || h.windows.floors < 2 || chance(id, 71) < 0.08) return;
   const tall = 1.5, gable = 0.5, half = 0.68, pitch = top.ridge && pitchOf(h, top.ridge);
   if (0.75 + tall + gable > rise - 0.1) return;
   for (let i = 0; i < h.outline.length; i++) {
@@ -724,6 +724,19 @@ function roofKit(h: StreetHouse, base: number, B: Solid, top: Heights, id: numbe
     }
     for (let k = 0; k < (plain ? 0 : 5) && free(); k++) { const s = (chance(id, k, 101) - 0.5) * 1.7 * box.hl, t = (chance(id, k, 102) - 0.5) * 1.1 * box.hw, p = spot(s, t); if (inRing(h.outline, p[0], p[1])) B.box(p[0], base + top.at(p) + 0.3, -p[1], 0.09, 0.42, 0.09, ux, -uy, [zinc]); }
     return;
+  }
+  // Panes that lie in the slopes of a hipped roof, over the dormers' row.
+  if (h.roof.kind === 'hipped' && rise >= 0.5) {
+    const deep = slopeDepth(h), k = rise / (deep + 0.3), lies = (t: number) => h.eaves + (t + 0.3) * k;
+    h.outline.forEach((a, i) => {
+      const b = h.outline[(i + 1) % h.outline.length]!, L = Math.hypot(b[0] - a[0], b[1] - a[1]), dx = (b[0] - a[0]) / L, dy = (b[1] - a[1]) / L, t = deep * 0.62, long = L - 2 * t - 2.4;
+      if (L < 8 || long < 0) return;
+      for (let q = 0; q < 1 + Math.floor(long / 3.4) && free(); q++) {
+        const s = L / 2 + (q - Math.floor(long / 3.4) / 2) * 3.4; if (chance(id, i, q, 105) < 0.3) continue;
+        const quad = (hs: number, ht: number, y: number, tone: number[]) => B.face(([[-1, -1], [1, -1], [1, 1], [-1, 1]] as const).map(([u, v]) => { const w = t + v * ht; return [a[0] + dx * (s + u * hs) - dy * w, base + lies(w) + y, -(a[1] + dy * (s + u * hs) + dx * w)]; }), tone);
+        quad(0.5, 0.58, 0.06, zinc); quad(0.4, 0.48, 0.085, pane);
+      }
+    });
   }
   const flat = h.roof.kind === 'flat' || rise < 0.5, y0 = base + (flat ? h.eaves : h.roof.top), depth = flat ? 1.3 : 0.5 + Math.min(box.hw * 0.8, h.roof.kind === 'mansard' ? Math.max(1.2, rise * 0.55) : Math.max(2, rise * 1.7)), inner = inset(h.outline, depth), hl = box.hl - depth, hw = box.hw - depth;
   if (hw < 0.8 || plain) return;

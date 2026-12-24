@@ -270,7 +270,7 @@ void hsSurface() {
     c *= (0.96 + apart * (0.07 * (own - 0.5) + 0.1 * (cell - 0.5))) * mix(1.0, 0.93, newer * apart) * mix(vec3(1.0), mix(vec3(0.98, 1.0, 1.015), vec3(1.015, 1.0, 0.98), hsHash(lane + 31.0)), apart) * (1.0 + near * (0.4 * rib - 0.5 * shade_ * (1.0 - rib) - 0.26 * lap));
     // What does show is the weather, in broad soft patches that run on over seams and hips: bleached here, darker and damper there.
     float broad = hsNoise(vHsP.xz * 0.13 + 71.0) * 0.6 + hsNoise(vHsP.xz * 0.37 + vHsP.y * 0.2 + 13.0) * 0.4;
-    c *= 0.8 + 0.4 * broad; c = mix(c, vec3(dot(c, vec3(0.3, 0.6, 0.1))) * vec3(1.08, 1.0, 0.93), 0.34 * smoothstep(0.42, 0.75, broad));
+    c *= 0.75 + 0.5 * broad; c = mix(c, vec3(dot(c, vec3(0.3, 0.6, 0.1))) * vec3(1.08, 1.0, 0.93), 0.34 * smoothstep(0.42, 0.75, broad));
     // Rain takes the dirt down with it: thin runs from the laps, some short, some long, a dark line along the seams, and wide faint veils.
     float thin = hsNoise(vec2(vHsUv.x * 9.0, cell * 40.0)), long_ = 0.25 + 1.5 * hsHash2(vec2(floor(vHsUv.x * 4.5), cell * 91.0));
     c *= 1.0 - near * (0.2 * smoothstep(0.5, 0.8, thin) * (1.0 - smoothstep(0.0, long_, down_)) + 0.12 * (1.0 - smoothstep(0.0, 0.14, abs(to))) * hsNoise(vec2(lane * 5.0, vHsUv.y * 0.6)));
