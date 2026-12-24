@@ -180,6 +180,10 @@
   background: linear-gradient(color-mix(in srgb, var(--in) var(--air), transparent) 0 0), linear-gradient(color-mix(in srgb, var(--in) 90%, #9a9aa6), color-mix(in srgb, var(--in) 80%, #6c6660)), url('/assets/ui/room-soft-1.webp') center / cover, #b9b2a8;
   background-blend-mode: normal, multiply;
 }
+/* One of a set that is still being made: all of them the same plain mount, so none looks finished, or wrong, beside another. */
+.photo[data-wait] { background: color-mix(in srgb, var(--ink) 14%, var(--slot-2)); }
+.photo[data-wait] > :is(.photo-off, .photo-dark) { opacity: 0; }
+.photo[data-wait]::after { box-shadow: inset 0 0 0 1px var(--groove); }
 .photo > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 1; transition: opacity 220ms ease-out; }
 .photo > img[data-in='false'] { opacity: 0; }
 /* No light in this picture, and why: the power sign for All off, words where a scene leaves the room dark. */

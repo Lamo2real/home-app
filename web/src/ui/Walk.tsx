@@ -33,7 +33,9 @@ const STICK_KEY = 'lumen.walkStick';
 /** How long the hint stays after walking in, ms. */
 const HINT_MS = 6000;
 
-export function WalkHud({ house, aim, coarse, stick, sheet, room = 'your home' }: {
+export function WalkHud({ house, aim, coarse, stick, sheet, room = 'your home', mapRow = null }: {
+  /** The place in the top row for the small map. */
+  mapRow?: HTMLElement | null;
   house: House | null;
   /** The room you are in, by name. */
   room?: string;
@@ -159,7 +161,7 @@ export function WalkHud({ house, aim, coarse, stick, sheet, room = 'your home' }
           <Ellipsis size={20} strokeWidth={2} aria-hidden="true" /><span className="chip-text">More</span>
         </button>
       )}
-      {map && !((coarse || narrow) && hint) && <WalkMap house={house} here={room} />}
+      {map && !((coarse || narrow) && hint) && <WalkMap house={house} here={room} row={coarse || narrow ? null : mapRow} />}
       {coarse && stick && aim?.reachable && (
         // A lamp beside you is hard to hit with a finger: this one is by the right thumb.
         <button className="chip glass walk-hand" onClick={() => house?.walkUse()} aria-label={`Turn ${aim.on ? 'off' : 'on'} ${aim.name}`} data-on={aim.on}>
@@ -294,6 +296,7 @@ function Stick({ house }: { house: House | null }) {
       onPointerMove={(e) => { if (active.current === e.pointerId) at(e); }}
       onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end}
     >
+      <svg className="walk-stick-ways" viewBox="-60 -60 120 120" aria-hidden="true">{[0, 90, 180, 270].map((a) => <path key={a} d="M-6 -42L0 -49L6 -42" transform={`rotate(${a})`} />)}</svg>
       {!known && <span className="walk-stick-say plate">Push to walk</span>}
       <span className="walk-knob" style={{ transform: `translate(${(knob[0] * 34).toFixed(1)}px, ${(knob[1] * 34).toFixed(1)}px)` }} />
     </div>

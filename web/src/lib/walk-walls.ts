@@ -7,7 +7,7 @@
  * its way, and lib/third-person.ts moves it there with the same rules as before.
  */
 import type { HomeLayout } from '../../../shared/contract';
-import { distance, DOOR_DEFAULTS, pointInPolygon, WALL_DEFAULTS, wallLength, type Point } from './layout-edit';
+import { distance, DOOR_DEFAULTS, pointInPolygon, polygonArea, WALL_DEFAULTS, wallLength, type Point } from './layout-edit';
 import { readItem, writeItem } from './storage';
 import { lensFor, smooth, turnIn, ceilingOver, furnitureBlocks, lampBlocks, THIRD, turnBetween, within, type Block, type CameraWorld, type Span, type Vec3 } from './third-person';
 import { doorsOut, walledIn } from './walk';
@@ -59,6 +59,10 @@ const CELL = 0.25;
 /** You stand in a doorway from this far before it, m, and wholly from `near`; until this far behind it. From `mine` of it the room ahead is the one you are in. */
 const THROUGH = { before: 0.75, near: 0.45, after: 0.45, mine: 0.5 } as const;
 const LIMIT = 0.05;
+/** The camera is well inside your room this far from its edges, m. */
+const ROOMY = 0.3;
+/** A room this small is a small one (THIRD.snug), m²: wholly, and no more. */
+const SNUG = { all: 6.5, none: 8.5 } as const;
 
 /** From where the camera might be, the picture is felt out on so many lines to each side; a line to a wall nearer than you counts for more the nearer it is. */
 const FAN = 5;
@@ -293,11 +297,18 @@ export function openWorld(layout: HomeLayout): CameraWorld {
     }
   }
   const { near, far: off } = THIRD.door;
+  // One with its own walls all round: a kitchen that runs on into the living room is not small.
+  const small = rooms.filter((r) => !r.runsOn).map((r) => ({ r, much: 1 - ramp(polygonArea(r.polygon), SNUG.all, SNUG.none) })).filter((x) => x.much > 0);
   return {
     solid, top,
     crowd: (cam, me, yaw, pitch, arm, aspect) => crowding(openPlan(layout), cam, me, yaw, pitch, arm, aspect),
     door: (me) => Math.max(0, ...doors.map((d) => Math.min(1, (off - distance(d.at, me)) / (off - near)))),
     through: (me, yaw) => lookThrough(plan, me, yaw)?.much ?? 0,
+    withYou: (cam, me) => {
+      const mine = rooms.find((r) => pointInPolygon(me, r.polygon));
+      return !!mine && [[ROOMY, 0], [-ROOMY, 0], [0, ROOMY], [0, -ROOMY]].every(([x, z]) => rooms.some((r) => (r === mine || (r.runsOn && mine.runsOn)) && pointInPolygon([cam[0] + x!, cam[2] + z!], r.polygon)));
+    },
+    snug: (me) => small.find(({ r }) => pointInPolygon(me, r.polygon))?.much ?? 0,
   };
 }
 

@@ -8,7 +8,7 @@ import type { PhotoSession } from '../../engine/photo/studio';
 import { keepPhoto, readPhoto } from '../../lib/photo-cache';
 import { photoSpec, roomView, layoutKey, type PhotoSpec } from '../../lib/photo-plan';
 import { photoSky } from '../../lib/photo-sky';
-import { askedPhotos, onAsked, onForget, photoShown, setPhoto } from '../../lib/photo-store';
+import { askedPhotos, preferred, setMaking, onAsked, onForget, photoShown, setPhoto } from '../../lib/photo-store';
 import { readItem } from '../../lib/storage';
 import type { Store } from '../../state/store';
 import { matchesNow, PHONE_QUERY } from '../media';
@@ -39,8 +39,8 @@ export function startPhotos(store: Store, house: House, quality: Quality): () =>
   const quick = wish() === 'quick', phone = matchesNow(PHONE_QUERY);
   type Size = readonly [number, number];
   const full: Size = quick ? [360, 240] : phone ? [780, 520] : [1080, 720];
-  /** Walking, only the small pictures of the shelf are asked for: they are there sooner, in a quarter of the memory. */
-  const slim: Size = [330, 220];
+  /** Walking, only the small pictures of the shelf are asked for, 56 px wide: at this size, with fewer drawings and no street, all of them are there within seconds. */
+  const slim: Size = [210, 140], slimCare = 0.3;
   // The real street outside; a phone is spared it, and has the made-up yard.
   const wantsStreet = !quick && !phone && quality === 'high', street = () => wantsStreet && !!studio.street?.on;
   const care = quick ? 0.12 : phone || quality === 'low' ? 0.6 : 1;
@@ -67,7 +67,7 @@ export function startPhotos(store: Store, house: House, quality: Quality): () =>
   const put = (spec: PhotoSpec, url: string) => { shows.set(spec.name, spec.key); roomIn.set(spec.name, spec.roomId); setPhoto(spec.name, url); };
   /** You may have gone to another room while it was made or read: then it waits for you, and is not shown. */
   const putWanted = (spec: PhotoSpec, url: string) => { if (todo().some((x) => x.name === spec.name && x.key === spec.key)) put(spec, url); };
-  const blank = (name: string) => { shows.delete(name); roomIn.delete(name); setPhoto(name, null); };
+  const blank = (name: string, none = false) => { shows.delete(name); roomIn.delete(name); setPhoto(name, null, none); };
 
   /** The photographs to make now, the ones on the screen only. */
   type Todo = PhotoSpec & { size: Size };
@@ -76,12 +76,13 @@ export function startPhotos(store: Store, house: House, quality: Quality): () =>
     if (s.status !== 'ready' || !s.home) return [];
     const picked = s.focusRoom ? { roomId: s.focusRoom, hueRoomId: store.hueRoomFor(s.focusRoom) } : null;
     const input = { layout: s.layout, home: s.home, scenes: store.scenes, sky: skyLight(s), picked };
-    const sized = (name: string, size: Size): Todo | null => { const spec = photoSpec(name, { ...input, size: `${size[0]}x${size[1]}${quick ? 'q' : ''}${street() ? 's' : ''}` }); return spec && { ...spec, size }; };
+    const sized = (name: string, size: Size): Todo | null => { const spec = photoSpec(name, { ...input, size: `${size[0]}x${size[1]}${quick ? 'q' : ''}${street() && size !== slim ? 's' : ''}` }); return spec && { ...spec, size }; };
     const small = !quick && house.walking;
     const out: Todo[] = [];
-    for (const name of askedPhotos()) {
+    const first = preferred();
+    for (const name of askedPhotos().sort((a, b) => Number(b === first) - Number(a === first))) {
       let spec = sized(name, full);
-      if (!spec) { blank(name); continue; }
+      if (!spec) { blank(name, true); continue; }
       if (small && !ready.has(spec.key)) spec = sized(name, slim)!;
       if (shows.get(name) === spec.key && photoShown(name)) continue;
       // Never pretend: while a lamp in the picture is still on its way, the old photograph stays.
@@ -133,9 +134,9 @@ export function startPhotos(store: Store, house: House, quality: Quality): () =>
   async function make(spec: Todo): Promise<boolean> {
     const layout = store.get().layout, view = roomView(layout, spec.roomId, spec.ofLamps);
     if (!view) return true;
-    const id = sessionId(spec), out = street(), [w, h] = spec.size;
+    const id = sessionId(spec), tiny = spec.size === slim, out = street() && !tiny, [w, h] = spec.size;
     doubt = false;
-    if (session?.id !== id || session.out !== out || session.s.over) { drop(session?.layout === layout); session = { id, out, layout, s: studio!.open({ roomId: spec.roomId, spot: view.spot, world: view.world, width: w, height: h, street: out, care }) }; }
+    if (session?.id !== id || session.out !== out || session.s.over) { drop(session?.layout === layout); session = { id, out, layout, s: studio!.open({ roomId: spec.roomId, spot: view.spot, world: view.world, width: w, height: h, street: out, care: tiny ? Math.min(care, slimCare) : care }) }; }
     const mine = session, sky = photoSky(spec.sky);
     const drawn = await work(mine.s, spec.key, mine.s.draw({ sky: sky.day > 0.02 ? 'day' : 'night', sun: sky.sun ? sky.dir : null, lamps: [...spec.lamps.keys()] }));
     // Half of its light is in: the next one begins afresh.
@@ -174,7 +175,7 @@ export function startPhotos(store: Store, house: House, quality: Quality): () =>
           if (kept) putWanted(spec, remember(spec.key, kept));
         }
         // A home brings in its surfaces and its furniture after its first picture: a new photograph waits for them.
-        if (wantsStreet && todo().length) studio!.street?.want();
+        if (wantsStreet && todo().some((x) => x.size !== slim)) studio!.street?.want();
         if (todo().length) while (studio!.finer() === 'coming') { drop(); await wait(250); if (stopped) return; }
         // Then one new one, the room at hand first; what is wanted may have changed by the time it is done.
         const next = todo();
@@ -187,9 +188,10 @@ export function startPhotos(store: Store, house: House, quality: Quality): () =>
       } while (again && !stopped);
     } catch { stopped = true; } finally {
       running = false;
-      if (stopped) drop(); else { clearTimeout(keep); keep = setTimeout(drop, phone ? 2000 : KEEP_MS); }
+      if (stopped) { drop(); setMaking(false); } else { clearTimeout(keep); keep = setTimeout(drop, phone ? 2000 : KEEP_MS); }
     }
   }
+  setMaking(true);
   const later = () => { if (stopped) return; doubt = true; swap(); clearTimeout(soon); soon = setTimeout(() => void run(), 200); };
 
   let was: unknown[] = [];
@@ -201,7 +203,7 @@ export function startPhotos(store: Store, house: House, quality: Quality): () =>
   });
   const stopAsked = onAsked(later);
   // Signed out: the page is on its way out, so nothing is taken any more, and what is half done is neither shown nor kept.
-  const stopForget = onForget(() => { stopped = true; drop(); ready.forEach((u) => URL.revokeObjectURL(u)); ready.clear(); shows.clear(); roomIn.clear(); });
+  const stopForget = onForget(() => { stopped = true; setMaking(false); drop(); ready.forEach((u) => URL.revokeObjectURL(u)); ready.clear(); shows.clear(); roomIn.clear(); });
   const touch = (e: Event) => { lastTouch = performance.now(); if (e.type === 'pointerdown') held = true; else if (e.type === 'pointerup' || e.type === 'pointercancel') held = false; };
   const events = ['pointerdown', 'pointerup', 'pointercancel', 'wheel', 'keydown', 'touchmove', 'scroll'] as const;
   for (const e of events) window.addEventListener(e, touch, { capture: true, passive: true });
@@ -210,6 +212,7 @@ export function startPhotos(store: Store, house: House, quality: Quality): () =>
   later();
   return () => {
     stopped = true;
+    setMaking(false);
     clearTimeout(soon); clearTimeout(keep);
     stopStore(); stopAsked(); stopForget();
     for (const e of events) window.removeEventListener(e, touch, { capture: true });

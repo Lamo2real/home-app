@@ -45,6 +45,7 @@ import { RoomView } from './RoomView';
 import { readItem, writeItem } from '../lib/storage';
 import { useHomeMakesRoom } from './look/make-room';
 import { startPhotos } from './look/photos';
+import { photoName, preferPhoto, usePhotosComing } from '../lib/photo-store';
 import { INTRO_KEY, introPlayed, shouldPlayIntro, showsRoom } from '../lib/home-show';
 
 /** Hue mode with no bridge to talk to: the model is only a picture, lamps and scenes do nothing. */
@@ -567,6 +568,10 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
   // Walking keeps the scene bar (docs/WALK.md); in an unlinked room its scenes change the whole home.
   /** In the room picked, or where you stand, this scene leaves every lamp off. */
   const darkHere = (s: (typeof scenes)[number]) => !!home && !!hueFocus && s.id !== 'off' && goesDark(s, home, hueFocus);
+  // Their pictures wait for each other and come in together, the chosen one made first; where none can be taken nothing waits.
+  const picturesComing = usePhotosComing(isWalking && visible ? scenes.filter((s) => !darkHere(s)).map((s) => photoName({ kind: 'scene', id: s.id })) : []);
+  useEffect(() => { preferPhoto(active ? photoName({ kind: 'scene', id: active }) : null); }, [active]);
+  const [mapRow, setMapRow] = useState<HTMLElement | null>(null);
   const scenesHere = !unlinkedFocus || !!walking;
   // Walking on a phone held upright the shelf is folded into one button, so the room fills the screen (docs/WALK.md "On a phone").
   const tallPhone = useTallPhone(), [shelfOpen, setShelfOpen] = useState(false), folds = isWalking && tallPhone, shelf = !folds || shelfOpen;
@@ -722,6 +727,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
         {walking ? (
           <>
             <p className="chip glass walk-room" role="status"><Footprints size={20} strokeWidth={1.8} aria-hidden="true" /><span className="chip-text">{walkName}</span></p>
+            <span className="walk-map-row" ref={setMapRow} />
             <span className="spacer" />
             <TimeOfDayMenu view={sunView} />
             <button className="chip glass labelled walk-leave" onClick={() => houseRef.current?.leaveWalk()} aria-label="Leave and see the whole room" title="Leave (Esc)">
@@ -778,7 +784,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
         </>}
       </div>
 
-      {walking && <WalkHud house={houseRef.current} aim={aim} coarse={coarse} stick={!wallPick} sheet={!!wallPick || !!windowTap} room={walkName ?? undefined} />}
+      {walking && <WalkHud house={houseRef.current} aim={aim} coarse={coarse} stick={!wallPick} sheet={!!wallPick || !!windowTap} room={walkName ?? undefined} mapRow={mapRow} />}
       {walking && wallPick && (
         <WallSheet key={`${wallPick.wallIndex}:${wallPick.at.join(',')}`} pick={wallPick} onClose={() => setWallPick(null)} />
       )}
@@ -866,10 +872,10 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
                 <button key={s.id} className="scene-chip" aria-pressed={active === s.id} aria-description={darkHere(s) ? 'This room goes dark' : undefined} onClick={() => store.applyScene(s.id, hueFocus)}>
                   {walking && darkHere(s)
                     // Several scenes leave one room dark: their pictures would be the same black square.
-                    ? <span className="photo photo-mood" data-empty style={{ ['--light' as string]: s.swatch }}><SceneMark scene={s} dark /></span>
-                    : <Photo of={{ kind: 'scene', id: s.id }} light={darkHere(s) ? DARK : s.swatch} ask={visible}><SceneMark scene={s} dark={darkHere(s)} /></Photo>}
+                    ? <span className="photo photo-mood" data-wait={picturesComing || undefined}><SceneMark scene={s} dark /></span>
+                    : <Photo of={{ kind: 'scene', id: s.id }} light={darkHere(s) ? DARK : s.swatch} ask={visible} wait={picturesComing}><SceneMark scene={s} dark={darkHere(s)} /></Photo>}
                   {active === s.id && <span className="scene-tick" aria-hidden="true"><Check size={14} strokeWidth={3} /></span>}
-                  <span className="scene-chip-name">{s.name}</span>
+                  <span className="scene-chip-name">{s.name}{walking && darkHere(s) && <span className="scene-chip-dark" aria-hidden="true">Goes dark</span>}</span>
                 </button>
               ))}
               </div>

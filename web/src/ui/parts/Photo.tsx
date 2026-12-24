@@ -7,14 +7,14 @@ import { Moon, Power } from 'lucide-react';
 import { useState, type CSSProperties, type ReactNode } from 'react';
 import { useHomePhoto, type PhotoOf } from '../../lib/photo-store';
 
-/** `ask`: false while the card is out of sight, so no picture is taken for it. */
-export function Photo({ of, light, ask = true, className = '', children }: { of: PhotoOf; light?: string; ask?: boolean; className?: string; children?: ReactNode }) {
-  const url = useHomePhoto(of, ask);
+/** `ask`: false while the card is out of sight, so no picture is taken for it. `wait`: the others of its set are not all there yet: a plain mount until they are. */
+export function Photo({ of, light, ask = true, wait = false, className = '', children }: { of: PhotoOf; light?: string; ask?: boolean; wait?: boolean; className?: string; children?: ReactNode }) {
+  const made = useHomePhoto(of, ask), url = wait ? null : made;
   // A new picture fades in over the old one, which goes once it is covered. Taken away, both go: the card is of another room now.
   const [pair, setPair] = useState<{ top: string | null; under: string | null; ready: boolean }>({ top: url, under: null, ready: true });
   if (url !== pair.top) setPair({ top: url, under: !url ? null : pair.ready ? pair.top : pair.under, ready: false });
   return (
-    <span className={`photo ${className}`} data-empty={!pair.top || undefined} style={light ? { ['--light' as string]: light } as CSSProperties : undefined}>
+    <span className={`photo ${className}`} data-empty={!pair.top || undefined} data-wait={wait || undefined} style={light ? { ['--light' as string]: light } as CSSProperties : undefined}>
       {pair.under && <img src={pair.under} alt="" draggable={false} />}
       {pair.top && (
         <img key={pair.top} src={pair.top} alt="" data-in={pair.ready} decoding="async" draggable={false}
