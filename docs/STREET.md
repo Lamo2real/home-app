@@ -115,8 +115,9 @@ else comes from flat maps seen from above, worked out in the browser:
   head, so you can see where the light comes from, from the air too (one draw call for all; none without a graphics card).
   Shop windows, and the home's own building, light the pavement right before them.
 - **Night** is dark over the roofs and lit below: a yard or a lane also gets a little light from the windows round it. What no lamp
-  reaches has only cool moonlight. Open ground between the lamps gets a little of the town's lit sky, so a crossing still reads.
-- **Lit windows** glow from dusk on, about a third of them, each a room with its own lamp behind the glass.
+  reaches has only cool moonlight, a little more on the walls that face the moon, so a block keeps its corners. A street lamp is a cone that points down: on a wall its
+  light ends in a soft edge about the first floor, and over that only a weak warm glow from the pavement is left. Open ground between the lamps gets a little of the town's lit sky, so a crossing still reads.
+- **Lit windows** glow from dusk on, about a quarter of them, each a room with its own lamp behind the glass.
 - **Haze** goes in before the tone curve, so far houses sink into the sky's own colour. In the home's scene the street adds
   none (`air: 0`): engine/light draws the haze over everything there, and twice of it was a grey veil over the whole town.
 

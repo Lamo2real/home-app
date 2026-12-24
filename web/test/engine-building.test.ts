@@ -263,6 +263,22 @@ describe('the building around the home (docs/BUILDING.md "How it is drawn")', ()
     none.dispose();
   });
 
+  it('the light the home\'s lit windows let out: one draw, a piece for each window, at night and only while the house is whole', () => {
+    const home = demoHomeLayout(), v = new BuildingView(DEMO_BUILDING, home.rooms, 1, home.site!.northDeg, { house: DEMO_HOUSE }), glow = mesh(v, 'window-glow'), at = glow.geometry.getAttribute('glowAt');
+    expect(at.count).toBe(v.house.ownWindows.length * 4);
+    v.house.ownWindows.forEach((w, i) => { expect(at.getZ(i * 4) * 2).toBeCloseTo(w.wide, 3); expect(at.getW(i * 4) * 2).toBeCloseTo(w.tall, 3); });
+    expect(glow.visible).toBe(false); // by day
+    v.house.setNight(0.9, 1, 8);
+    expect(glow.visible).toBe(true);
+    v.house.setOpen(0, 6, 3);
+    expect(glow.visible).toBe(false);
+    v.house.setOpen(1, 0, 3);
+    expect(glow.visible).toBe(true);
+    v.house.setLookOut(true); // you stand inside
+    expect(glow.visible).toBe(false);
+    v.dispose();
+  });
+
   it('the Your home mark ends on one of the home\'s own windows that the camera sees, and stays there', () => {
     const home = demoHomeLayout(), v = new BuildingView(DEMO_BUILDING, home.rooms, 1, home.site!.northDeg, { house: DEMO_HOUSE }), own = v.house.ownWindows;
     expect(own.length).toBeGreaterThan(4);

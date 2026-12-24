@@ -303,16 +303,18 @@ a hair its own way and has some of the sky in it, more near its top. The sun and
 
 ### At night
 
-Rooms light up one after another as it gets dark, about four in ten in the end, each with its own warm white, some behind
+Rooms light up one after another as it gets dark, about three in ten in the end, each with its own warm white, some behind
 drawn curtains; most shops stay lit. **Your own windows** (the ones the spec names, or those within 1.05 m of one of your
-rooms) come on first and stay on, so you can find your home from the street. They are lit like the others: what your lamps
-really do is not shown out there. Light from eight street lamps falls on the lower floors and the pavement (added up in the
-shader: no real lights, no extra draw calls). The lamps themselves are not drawn here; a street can say where its own stand
+rooms) come on first and stay on, so you can find your home from the street. Each shows **its own room as it is really lit**:
+bright, in the colour of that room's lamps, with a soft warm edge of light on the wall round it (`windowGlow`, one draw call, only at
+night, none without a graphics card or once the house opens). In a room with its lamps off the window keeps only the faintest light. Pale
+sills, cornices and old copper are held back under the night sky (`hsHeld`; `stHeld` in the street), or they would look lit by themselves. Light from eight street lamps falls on the lower floors and the pavement (added up in the
+shader: no real lights). The lamps themselves are not drawn here; a street can say where its own stand
 (`setLamps`).
 
 ### Cheap
 
-Seven draw calls for the house, nine with the ground, and one shadow picture that is drawn again only when the sun or the cut
+Seven draw calls for the house (eight at night), nine with the ground, and one shadow picture that is drawn again only when the sun or the cut
 moves. 0 frames while still. The house is built from the layout when the engine starts, so it is in the first frame. Phones
 and the low quality path take the smaller pictures. When the graphics card throws everything out (a phone that slept), the
 pictures are put in again, one a frame; until they are back the materials are plain.
