@@ -316,7 +316,7 @@ const SHADOW = (rays: number) => /* glsl */ `
 					float lit = step( d, 0.0 );
 					#ifdef LT_LIT
 					// What stands further off in a room sends light back itself; in a room of white tiles so does all that is near.
-					if ( ltMode.z > 0.5 && ltIn > 0.5 ) lit = max( lit, max( 0.6 * smoothstep( 0.3 * ltShade.w, 1.2 * ltShade.w, d ), 0.5 * ltLampRoom[ 0 ].z ) );
+					if ( ltMode.z > 0.5 && ltIn > 0.5 ) lit = max( lit, max( 0.6 * smoothstep( 0.3 * ltShade.w, 1.2 * ltShade.w, d ), 0.5 * ltLampRoom[ 0 ].w ) );
 					#endif
 					s += lit;
 				}

@@ -88,7 +88,8 @@
 /* From far away on a small screen: only a mark, nothing to press. */
 .stage[data-grouped] .hotspot[data-mark] .opal { visibility: visible; pointer-events: none; transition: none; }
 .stage[data-grouped] .hotspot[data-mark] .opal[data-on='false'] { width: 5px; height: 5px; box-shadow: 0 0 0 1px var(--lead-edge); }
-.stage[data-grouped] .hotspot[data-mark] .opal[data-on='true'] { width: 24px; height: 24px; }
+.stage[data-grouped] .hotspot[data-mark]:not([data-lifted]) .opal[data-on='true'] { width: 24px; height: 24px; }
+.stage[data-grouped] .hotspot[data-mark][data-lifted] .opal[data-on='true'] { width: 7px; height: 7px; box-shadow: 0 0 0 1px var(--lead-edge), 0 0 7px 3px color-mix(in srgb, var(--g-halo) 70%, transparent); }
 /* The pointer is near, the keyboard is on it, its room is chosen, or it has something to say: the mark grows into a bulb. */
 .stage .hotspot:is(:focus-visible, [data-state='failed'], [data-state='pending']):not([aria-pressed='true'], [data-edit='true']) .opal,
 .stage[data-focus='true'] .hotspot:not([data-dim='true'], [aria-pressed='true'], [data-edit='true']) .opal { display: grid; place-items: center; width: 22px; height: 22px; background: var(--bulb, var(--lead-ink)); color: #3a2f22; box-shadow: var(--mark), 0 0 0 1px var(--lead-edge), var(--bulb-glow, 0 2px 4px rgba(20, 16, 12, 0.32)); }

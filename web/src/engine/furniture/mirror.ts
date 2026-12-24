@@ -150,9 +150,9 @@ export function screenGlass(w: number, h: number, real: false | readonly [x0: nu
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n\treflectedLight.directSpecular = vec3( 0.0 );\n\tif ( mrOn > 0.5 ) reflectedLight.indirectSpecular = vec3( 0.0 );')
       .replace('#include <dithering_fragment>', `#include <dithering_fragment>
 	if ( mrOn > 0.5 ) {
-		float mrBack = ${GLASS_BACK} + ${1 - GLASS_BACK} * pow( 1.0 - clamp( dot( normalize( vNormal ), normalize( vViewPosition ) ), 0.0, 1.0 ), 5.0 );
+		float mrBack = 0.6 * ${GLASS_BACK} + ${1 - GLASS_BACK} * pow( 1.0 - clamp( dot( normalize( vNormal ), normalize( vViewPosition ) ), 0.0, 1.0 ), 5.0 );
 		// A little soft: a screen is not polished as a mirror is.
-		vec2 mrUv = vMr.xy / vMr.w, mrDot = 1.8 / vec2( textureSize( mrMap, 0 ) );
+		vec2 mrUv = vMr.xy / vMr.w, mrDot = 3.0 / vec2( textureSize( mrMap, 0 ) );
 		vec3 mrSeen = 0.25 * ( texture2D( mrMap, mrUv + mrDot * vec2( 1.0, 0.4 ) ).rgb + texture2D( mrMap, mrUv + mrDot * vec2( -0.4, 1.0 ) ).rgb + texture2D( mrMap, mrUv - mrDot * vec2( 1.0, 0.4 ) ).rgb + texture2D( mrMap, mrUv - mrDot * vec2( -0.4, 1.0 ) ).rgb );
 		gl_FragColor.rgb = mrLight > 0.5 ? gl_FragColor.rgb + mrBack * mrSeen : pow( pow( gl_FragColor.rgb, vec3( 2.2 ) ) + mrBack * pow( mrSeen, vec3( 2.2 ) ), vec3( 1.0 / 2.2 ) );
 	}`);

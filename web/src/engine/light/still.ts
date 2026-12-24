@@ -150,6 +150,8 @@ export class StillView {
   private inside = false;
   private perStep = 2;
   private slow = 0;
+  /** The graphics card did something else since the last batch (the small photographs of the shelf): its time says nothing about this view. */
+  private shared = false;
   /** How often it was given up since it was last finished, and when. */
   private failed = 0;
   private failedAt = 0;
@@ -362,6 +364,9 @@ export class StillView {
     slimShadow(this.point); slimShadow(this.spot);
   }
 
+  /** Something else is about to use the graphics card. */
+  share() { this.shared = true; }
+
   /** A few pictures more, and the average so far. True while there is more to do. */
   step(): boolean {
     if (!this.running || !this.sample || !this.sum || !this.plain) return false;
@@ -373,7 +378,8 @@ export class StillView {
         return performance.now() - this.sent < PATIENCE_MS || this.giveUp();
       }
       gl.deleteSync(this.fence); this.fence = null;
-      const took = performance.now() - this.sent;
+      const took = performance.now() - this.sent, alone = !this.shared;
+      this.shared = false;
       if (!this.warmed) this.h.warmer.took(took);
       if (this.n >= this.total) {
         this.stop();
@@ -382,11 +388,11 @@ export class StillView {
         this.rest = window.setTimeout(() => { this.rest = 0; this.giveBack(); }, REST_MS);
         return false;
       }
-      this.slow = this.warmed && this.perStep === 1 && took > SLOW_MS ? this.slow + 1 : 0;
+      if (alone) this.slow = this.warmed && this.perStep === 1 && took > SLOW_MS ? this.slow + 1 : 0;
       if (this.slow >= SLOW_TIMES) return this.giveUp();
       // About one or two frames of work at a time.
       if (took < 20 && this.perStep < 24) this.perStep++;
-      else if (took > 36 && this.perStep > 1) this.perStep = Math.max(1, Math.floor((this.perStep * 28) / took));
+      else if (alone && took > 36 && this.perStep > 1) this.perStep = Math.max(1, Math.floor((this.perStep * 28) / took));
     }
     if (!this.warmed) {
       this.setUp();
@@ -596,7 +602,7 @@ export class StillView {
     const { point, spot } = this.lamps;
     if (point.length) this.placeLamp(this.point, point[i % point.length]!, Math.floor(i / point.length), point.length);
     if (spot.length) this.placeLamp(this.spot, spot[i % spot.length]!, Math.floor(i / spot.length), spot.length);
-    lt.ltLampRoom.value[2] = this.inside && this.h.tiled?.() ? 1 : 0;
+    lt.ltLampRoom.value[3] = this.inside && this.h.tiled?.() ? 1 : 0;
     renderer.shadowMap.needsUpdate = true;
     this.h.before?.(i);
     renderer.setRenderTarget(this.sample);

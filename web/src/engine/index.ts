@@ -3508,6 +3508,7 @@ export async function createHouse(
 
   /** What a photograph sees out of the windows: the home's own building round its yard, and the street behind it. */
   const outside: Outside = {
+    busy: () => light.still?.share(),
     get on() { return street.on; },
     get house() { return !!building && !light.plain && !light.aside; },
     want: () => street.want(),

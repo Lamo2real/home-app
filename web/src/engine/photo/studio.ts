@@ -35,7 +35,7 @@ export type PhotoSession = {
  */
 export type Finer = { begin(): void; state(): 'coming' | 'here' | 'missing' };
 /** What stands out of the windows: the street (engine/street/in-home.ts) and before it the home's own building, `house`. */
-export type Outside = { readonly on: boolean; readonly house: boolean; want(): void; lend(night: boolean, street: boolean, use: (scene: THREE.Scene, lift: number) => void): boolean };
+export type Outside = { /** A photograph is about to use the graphics card. */ busy?(): void; readonly on: boolean; readonly house: boolean; want(): void; lend(night: boolean, street: boolean, use: (scene: THREE.Scene, lift: number) => void): boolean };
 export type Studio = {
   /** The street outside is there to be photographed; `want` asks for it. Without it a made-up yard stands outside. */
   readonly street: { readonly on: boolean; want(): void };
@@ -80,6 +80,7 @@ export function createStudio(renderer: THREE.WebGLRenderer, home: () => HomeMode
     const map = renderer.shadowMap, was = { auto: map.autoUpdate, needs: map.needsUpdate, clear: renderer.autoClear, alpha: renderer.getClearAlpha(), clip: renderer.clippingPlanes };
     renderer.getClearColor(clear);
     map.autoUpdate = true; renderer.autoClear = false; renderer.clippingPlanes = []; renderer.setClearColor(0x000000, 0);
+    outside?.busy?.();
     try { return rehearse(go); } finally {
       renderer.setRenderTarget(null);
       map.autoUpdate = was.auto; map.needsUpdate = was.needs; renderer.autoClear = was.clear; renderer.clippingPlanes = was.clip; renderer.setClearColor(clear, was.alpha);

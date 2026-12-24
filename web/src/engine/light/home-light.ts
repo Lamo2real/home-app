@@ -104,7 +104,7 @@ const SUN_ACROSS = 0.42;
 /** With the sun over the houses across you look at their shady side: the eye opens for it, so the yard is a good stop brighter than the room (shaders.ts ltAgainst holds the sunny roofs). */
 const SHADE_ACROSS = 1.8;
 /** Out of a room by day the air over the yard shows a little: haze per metre, on top of the mood's own. */
-const YARD_AIR = 0.0037;
+const YARD_AIR = 0.0018;
 /** White tiles all round are seen as white: wider still. */
 const TILED_WIDE = 1.2;
 /** The outside at night from a lit room: bluer. */
