@@ -40,7 +40,7 @@ vec3 stRoom(vec2 o, vec3 d, vec2 lo2, vec2 hi2, float s1, float s2, float s3, ve
   float t = min(t3.x, min(t3.y, t3.z)); vec3 q = ro + d * t;
   float back = step(t3.z, min(t3.x, t3.y)), side = step(t3.x, min(t3.y, t3.z)), level = 1.0 - max(back, side), down = level * step(d.y, 0.0);
   vec3 alb = mix(mix(vec3(0.72, 0.69, 0.62), mix(vec3(0.42, 0.5, 0.5), vec3(0.62, 0.46, 0.36), s3), 0.5 * step(0.5, s2)), vec3(0.8, 0.79, 0.77), level);
-  alb = mix(alb, vec3(0.3, 0.19, 0.11), down);
+  alb = mix(alb, vec3(0.2, 0.155, 0.115), down);
   vec2 b = (q.xy - lo.xy) / (hi.xy - lo.xy);
   alb = mix(alb, mix(vec3(0.12, 0.15, 0.2), vec3(0.45, 0.28, 0.13), s3), back * 0.6 * stSpan(b.x, 0.12 + 0.4 * s1, 0.26 + 0.4 * s1, 0.012) * stSpan(b.y, 0.5, 0.68, 0.012));
   alb = mix(alb, vec3(0.18, 0.12, 0.08), back * 0.75 * stSpan(b.x, 0.6 - 0.5 * s2, 0.95 - 0.5 * s2, 0.03) * smoothstep(0.24 + 0.35 * s3, 0.16 + 0.35 * s3, b.y));
@@ -229,7 +229,7 @@ const WALL_COLOR = /* glsl */ `
       float trade = floor(stH2(vec2(seed * 23.0, floor(col / 3.0) + 2.0)) * 5.0);
       vec3 lamp = warm * lit * stNight * mix(0.8, 2.4, away) * stGlowK * look_, day = (stHaze + stZenith) * 0.75 + stAcross;
       if (kind > 0.5 && kind < 1.5) lamp += warm * lit * (1.0 - stNight) * max(0.12, 0.34 * dot(day, vec3(0.333))); // shops have their lights on by day too
-      vec3 room = kind > 1.5 ? lamp * 0.35 + day * 0.02 : kind > 0.5 ? stShop(g, vec3(vt.xy, vz), hw, y0, y1, s1, s2, s3, lamp, day, wide, (col + 0.5) * B, trade, seed * 19.0 + floor(col / 3.0)) : stRoom(g, vec3(vt.xy, vz), vec2(-B * 0.48, 0.05), vec2(B * 0.48, tall - 0.35), s1, s2, s3, lamp, day * 0.26);
+      vec3 room = kind > 1.5 ? lamp * 0.35 + day * 0.02 : kind > 0.5 ? stShop(g, vec3(vt.xy, vz), hw, y0, y1, s1, s2, s3, lamp, day, wide, (col + 0.5) * B, trade, seed * 19.0 + floor(col / 3.0)) : stRoom(g, vec3(vt.xy, vz), vec2(-B * 0.48, 0.05), vec2(B * 0.48, tall - 0.35), s1, s2, s3, lamp, day * 0.17);
       // Curtains, a net or a blind just behind the glass.
       vec2 cp = g + par * 0.12 * close; float drawn = kind > 0.5 ? 0.0 : (s2 < 0.6 ? mix(0.12, 0.22, s3) : (s2 < 0.74 ? mix(0.3, 0.48, s3) : 0.0)) * 2.0 * hw;
       float cloth = max(1.0 - smoothstep(-hw + drawn - pw.x, -hw + drawn + pw.x, cp.x), smoothstep(hw - drawn - pw.x, hw - drawn + pw.x, cp.x)) * step(0.01, drawn);
@@ -245,7 +245,7 @@ const WALL_COLOR = /* glsl */ `
       float sheen = smoothstep(0.1, 1.15, (g.y - y0) / (y1 - y0) + 0.9 * (stH2(cell + step(0.0, g.x) * 3.3 + 23.0) - 0.5) + 0.35 * clamp(v / 18.0, 0.0, 1.0)) * (1.0 - stNight);
       mirror = mix(mirror, mix(stHaze, stZenith, 0.55 + 0.4 * abs(R.y)), 0.3 * sheen);
       // Seen from above, a pane shows the street and the dark ground floors over there.
-      mirror *= mix(1.0, mix(0.42, 1.0, smoothstep(-0.55, 0.05, R.y)), 1.0 - stNight);
+      mirror *= mix(vec3(1.0), mix(vec3(0.44, 0.5, 0.58), vec3(1.0), smoothstep(-0.55, 0.05, R.y)), 1.0 - stNight);
       stGlow = glass * ((1.0 - F) * behind + F * mirror); stGlass = glass;
       // ---- frame, reveal
       vec3 fc = kind > 1.5 ? mix(vec3(0.14, 0.075, 0.04), vec3(0.05, 0.09, 0.075), step(0.5, stH2(vec2(seed * 77.0, 1.0)))) : kind > 0.5 ? vec3(0.06, 0.06, 0.065) : frameC;
@@ -313,20 +313,21 @@ export function buildHouses(spec: StreetSpec, light: StreetLight, quality: Quali
         else if (L > 3) put(-0.1, L + 0.1, h.eaves - 0.08, 0.08, 0.16, [...linear('#7d8285'), 0.6], '');
         if (dressed && street && w.floors > 2) put(-0.05, L + 0.05, w.ground - 0.08, 0.1, 0.14, wallTone, '');
         if (street && L > 6) for (const u of [0.35, L - 0.35]) if (u < 1 || L < 16 || chance(id, i, 5) < 0.7) bits.box(a[0] + dx * u + nx * 0.09, base + h.eaves / 2, -(a[1] + dy * u + ny * 0.09), 0.045, h.eaves / 2 - 0.1, 0.045, dx, -dy, [[...linear(h.wall.color, chance(id, 14) < 0.6 ? 0.55 : 0.2), 0.55]], 'k');
-        if (quality === 'high' && Math.hypot(mx, my) < 95) trims(bits, a, [dx, dy], [nx, ny], L, base, w, [floorH, table[id * 16 + 10]!], h, seed, [street, door], stone, free);
         // Balconies: some houses, in columns, more on the yard side.
-        const cols = bays, B = L / Math.max(1, cols), keen = chance(id, 77) < (street ? 0.3 : 0.45);
+        const cols = bays, B = L / Math.max(1, cols), keen = chance(id, 77) < (street ? 0.3 : 0.45), hung: [number, number][] = [];
+        const oriels = dressed && street && cols >= 4 && w.floors > 3 && chance(id, i, 88) < 0.55 ? (cols >= 6 ? [1, cols - 2] : [Math.floor(cols / 2)]) : [];
+        if (keen && cols >= 3 && w.floors > 2 && (dressed || w.style === 'broad')) for (let c = 1; c < cols - 1; c += 2 + Math.floor(chance(id, i, c) * 2)) {
+          if ((c === door && street && chance(id, 3) < 0.5) || oriels.includes(c)) continue;
+          for (let f = 1 + (street ? 1 : 0); f < w.floors; f++) if (chance(id, i, c, f) >= 0.18) hung.push([c, f]);
+        }
+        if (quality === 'high' && Math.hypot(mx, my) < 95) trims(bits, a, [dx, dy], [nx, ny], L, base, w, [floorH, table[id * 16 + 10]!], h, seed, [street, door], stone, (c, f) => hung.some((o) => o[0] === c && o[1] === f), free);
         // Cloth over some of the shops: three panes are one shop, as the walls' own pattern has it.
         if (street && h.shops) for (let c = 0; c < cols; c += 3) {
           const to = Math.min(c + 3, cols); if (to - c < 2 || chance(id, i, c, 6) < 0.55 || !free()) continue;
           awning(bits, [a[0] + dx * (c * B + 0.22), a[1] + dy * (c * B + 0.22)], [a[0] + dx * (to * B - 0.22), a[1] + dy * (to * B - 0.22)], [nx, ny], base + Math.min(w.ground - 0.75, 3.1) + 0.06, chance(id, i, c, 7));
         }
-        const oriels = dressed && street && cols >= 4 && w.floors > 3 && chance(id, i, 88) < 0.55 ? (cols >= 6 ? [1, cols - 2] : [Math.floor(cols / 2)]) : [];
         for (const c of oriels) if (free()) oriel(S, bits, id, a, [dx, dy], [nx, ny], [(c + 0.05) * B, (c + 0.95) * B], base, w.ground - 0.02, w.ground + (w.floors - 2) * floorH, [L, door], h);
-        if (keen && cols >= 3 && w.floors > 2 && (dressed || w.style === 'broad')) for (let c = 1; c < cols - 1; c += 2 + Math.floor(chance(id, i, c) * 2)) {
-          if ((c === door && street && chance(id, 3) < 0.5) || oriels.includes(c)) continue;
-          for (let f = 1 + (street ? 1 : 0); f < w.floors; f++) { if (chance(id, i, c, f) < 0.18 || !free()) continue; balcony(bits, a[0] + dx * (c + 0.5) * B, base + w.ground + (f - 1) * floorH, a[1] + dy * (c + 0.5) * B, dx, dy, nx, ny, Math.min(B * 0.92, 2.5), quality === 'high' && Math.hypot(mx, my) < 85, chance(id, 9) < 0.5 ? '#23262a' : '#3b4a44'); }
-        }
+        for (const [c, f] of hung) if (free()) balcony(bits, a[0] + dx * (c + 0.5) * B, base + w.ground + (f - 1) * floorH, a[1] + dy * (c + 0.5) * B, dx, dy, nx, ny, Math.min(B * 0.92, 2.5), quality === 'high' && Math.hypot(mx, my) < 85, chance(id, 9) < 0.5 ? '#23262a' : '#3b4a44');
       }
     });
     roofOf(h, base, roofs[h.roof.look], top, id);
@@ -551,8 +552,8 @@ export function stoneFace(tint: readonly number[], seed: number): [number, numbe
   const pale = 0.2126 * tint[0]! + 0.7152 * tint[1]! + 0.0722 * tint[2]!, v = Math.min(1, Math.max(0, (pale - 0.52) / 0.14)), k = v * v * (3 - 2 * v);
   return [0.74 - 0.18 * k, 0.685 - 0.165 * k, 0.58 - 0.13 * k];
 }
-/** What stands out round the windows of a near house: a sill under each, and a hood over the best floors. They sit where the shader draws the windows (WALL_COLOR). */
-function trims(B: Solid, a: P2, d: P2, n: P2, L: number, base: number, w: StreetHouse['windows'], [floorH, winH]: [number, number], h: StreetHouse, seed: number, [street, door]: [boolean, number], stone: readonly number[], free: () => boolean): void {
+/** What stands out round the windows of a near house: a sill under each, and a hood over the best floors, unless a balcony hangs there (`under`). They sit where the shader draws the windows (WALL_COLOR). */
+function trims(B: Solid, a: P2, d: P2, n: P2, L: number, base: number, w: StreetHouse['windows'], [floorH, winH]: [number, number], h: StreetHouse, seed: number, [street, door]: [boolean, number], stone: readonly number[], under: (col: number, row: number) => boolean, free: () => boolean): void {
   const dressed = w.style === 'cross' || w.style === 'two', cols = Math.floor((L - 0.7) / w.bay + 0.25), bay = L / Math.max(1, cols), face = (seed * 61.7) % 1, plan = (seed * 131.3) % 1;
   if (cols < 1 || L < 2.4) return;
   const sill = (seed * 7.9) % 1 < 0.55 && dressed ? [...stone, 0.85] : [...linear('#6f7678'), 0.55], trim = [...stone, 0.9];
@@ -569,7 +570,7 @@ function trims(B: Solid, a: P2, d: P2, n: P2, L: number, base: number, w: Street
     }
     if (y1 >= tall - 0.12) continue;
     put(s, hw + (dressed ? 0.17 : 0.05), from + y0 - 0.04, 0.045, dressed ? 0.15 : 0.1, sill);
-    if (!dressed || !street || row === 0 || face <= 0.22 || row >= Math.min(2.5, w.floors - 1)) continue;
+    if (!dressed || !street || row === 0 || face <= 0.22 || row >= Math.min(2.5, w.floors - 1) || under(c, row + 1)) continue;
     put(s, hw + 0.24, from + y1 + 0.255, 0.055, 0.2, trim);
     if (row === 1 && plan > 0.25) {
       // A little gable: two slopes and what they stand on.

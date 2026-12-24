@@ -259,6 +259,9 @@ the third floor of a six-floor wing at the back of the yard. Its living side loo
 sky over it, and every window of the home has its opening in the wall, on every floor (a test holds that). It is nobody's
 real house.
 
+By day the walls in the shade are also lit by what the sunny ground and walls opposite send back (`setHouseBounce` in
+`house/material.ts`, set with every sky): less of it lower down in the yard, none at night, and none without a graphics card.
+
 The yard (`building.ts`, the mesh `ground-yard`): slabs along the walls, gravel and a round lawn, for every building with a
 courtyard, until a real photo from above shows it. The grain of the three is made in the shader and melts away with distance.
 

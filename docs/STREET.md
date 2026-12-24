@@ -166,6 +166,11 @@ slimmer ones at the ends, and more or less dirt. Newer ones get coloured panels 
 for every pixel. Some fronts also have bays that stand out, over which the wall's own windows simply go on. Roofs near
 the home carry panes, pipes, boxes, aerials, rails and walks (`roofKit`), and show welds, patches and moss.
 
+**Up close it stands out for real.** On a computer, within 95 m, each window has a real sill and the best floors real hoods or little
+gables (`trims`), exactly where the shader draws the window; none where a balcony hangs right above. Roofs near the home have
+ridge tiles, a snow rail (`ridges`) and dormers with a gable, cheeks and a white frame (`dormers`). They are all part of the one `bits`
+mesh, so they cost triangles but no draw calls.
+
 ## Seen from outside
 
 `clear.ts`. In the building view a house that hides more than a tenth of the near walls of the home's own house goes, and
