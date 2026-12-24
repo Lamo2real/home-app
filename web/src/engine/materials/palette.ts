@@ -20,7 +20,7 @@ const duller = <T extends THREE.MeshStandardMaterial>(m: T, by: number): T => { 
 export const M = {
   /** Every wall. Its colour is on its corners (`WALL_COLOR`): one material, one draw for a wall's two sides. */
   wall: skin(std('#ffffff', 0.92), 'wall_paint', { relief: 0.55 }),
-  ceiling: skin(std('#f1ece5', 0.95), 'wall_paint', { relief: 0.4 }),
+  ceiling: skin(std('#f1ece5', 0.95), 'wall_paint', { relief: 0.9 }),
   /** Painted woodwork: skirting, door and window frames, doors, radiators, switches. Coloured on its corners. `Kit` also
    *  draws every other plain thing of a piece with it (`plain`), or with `gloss` when one of them shines. */
   trim: PAINT,

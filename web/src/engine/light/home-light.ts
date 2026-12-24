@@ -101,7 +101,7 @@ const ROUND_WHITE = 0.3;
 /** A room with a window needs less of that by day: the window lights it. White tiles need more. */
 const WINDOWED = 0.12, WHITE_TILES = 1.35;
 /** How bright the sun's patch on a floor may be in the picture, as its light times the exposure. */
-const PATCH_MOST = 27;
+const PATCH_MOST = 15;
 /** What a wooden floor sends back of the sun on it. */
 const FLOOR_BACK: Readonly<Rgb> = [0.5, 0.4, 0.29];
 /** So much of the windows' sheen a floor shows by day, and at night with the lamps on. */

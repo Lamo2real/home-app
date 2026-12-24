@@ -368,7 +368,59 @@ export function buildCeiling(rooms: LayoutRoom[], walls: Wall[]) {
     m.name = `ceiling:${room.id}`;
     group.add(m);
   }
+  const edge = cornice(rooms, walls, top);
+  if (edge) {
+    const m = mesh(edge, M.ceiling, false);
+    m.position.y = top - 0.002;
+    m.raycast = () => {};
+    m.name = 'cornice';
+    group.add(m);
+  }
   return group;
+}
+
+/** The plaster moulding where a ceiling meets a wall, seen from its end: how far out from the wall and how far down, m. */
+const CORNICE = [[0, -0.09], [0.012, -0.09], [0.015, -0.076], [0.021, -0.052], [0.034, -0.033], [0.054, -0.02], [0.074, -0.014], [0.076, 0]] as const;
+/**
+ * It runs along each side of a wall that has a room, where the wall goes up to the ceiling: straight into the walls it meets, so in a corner two of them
+ * make their own mitre. One mesh for the home, in the ceiling's own paint.
+ */
+function cornice(rooms: LayoutRoom[], walls: Wall[], top: number): THREE.BufferGeometry | null {
+  const inside = rooms.flatMap((r) => { const p = OPEN_AIR.has(r.archetype) ? null : roomPoints(r); return p ? [p] : []; });
+  const room = (x: number, z: number) => inside.some((p) => p.reduce((on, a, i) => { const b = p[(i + 1) % p.length]!; return (a[1] > z) !== (b[1] > z) && x < a[0] + ((z - a[1]) / (b[1] - a[1])) * (b[0] - a[0]) ? !on : on; }, false));
+  const pos: number[] = [], normal: number[] = [], uv: number[] = [], STEP = 0.1;
+  for (const w of walls) {
+    if (!finitePoint(w.a) || !finitePoint(w.b) || wallHeight(w) < top - 0.02) continue;
+    const L = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]), half = (w.thickness && w.thickness > 0 ? w.thickness : 0.12) / 2;
+    if (!(L > 0.05)) continue;
+    const ux = (w.b[0] - w.a[0]) / L, uz = (w.b[1] - w.a[1]) / L;
+    const open = (w.openings ?? []).filter((o) => (o.head ?? 2.1) > top + CORNICE[0][1]);
+    for (const s of [1, -1]) {
+      const nx = -uz * s, nz = ux * s, n = Math.max(1, Math.round(L / STEP));
+      const at = (d: number, out: number): [number, number] => [w.a[0] + ux * d + nx * (half + out), w.a[1] + uz * d + nz * (half + out)];
+      const on = (k: number) => { const d = ((k + 0.5) * L) / n; return k < n && room(...at(d, 0.12)) && !open.some((o) => Math.abs(o.at - d) < o.width / 2); };
+      for (let k = 0, from = -1; k <= n; k++) {
+        if (on(k)) { if (from < 0) from = k; continue; }
+        if (from < 0) continue;
+        const d0 = (from * L) / n, d1 = (k * L) / n;
+        from = -1;
+        for (let i = 0; i + 1 < CORNICE.length; i++) {
+          const [o0, y0] = CORNICE[i]!, [o1, y1] = CORNICE[i + 1]!, l = Math.hypot(o1 - o0, y1 - y0), a = at(d0, o0), b = at(d1, o0), c = at(d1, o1), e = at(d0, o1);
+          const f = [[a[0], y0, a[1], d0, y0], [b[0], y0, b[1], d1, y0], [c[0], y1, c[1], d1, y1], [e[0], y1, e[1], d0, y1]] as const;
+          for (const q of s > 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]) {
+            const p = f[q]!;
+            pos.push(p[0], p[1], p[2]); uv.push(p[3], p[4]); normal.push((nx * (y1 - y0)) / l, -(o1 - o0) / l, (nz * (y1 - y0)) / l);
+          }
+        }
+      }
+    }
+  }
+  if (!pos.length) return null;
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  return g;
 }
 
 /**
