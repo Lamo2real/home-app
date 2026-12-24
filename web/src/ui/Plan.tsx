@@ -114,7 +114,10 @@ export function PlanPage() {
   const [barEnd, setBarEnd] = useState(true);
   const measureBar = useCallback(() => {
     const el = barRef.current;
-    if (el) setBarEnd(el.scrollLeft + el.clientWidth >= el.scrollWidth - 2);
+    if (!el) return;
+    setBarEnd(el.scrollLeft + el.clientWidth >= el.scrollWidth - 2);
+    // A narrow phone or wider letters put the tools on another row: what stands under the bar follows its real height.
+    if (el.offsetHeight) el.closest<HTMLElement>('.plan')?.style.setProperty('--plan-bar-h', `${el.offsetHeight}px`);
   }, []);
   useEffect(() => {
     measureBar();
@@ -472,7 +475,8 @@ export function PlanPage() {
   };
 
   const doConfirm = () => {
-    if (confirm === 'empty') store.clearLayout();
+    // The card that says where to start stands on the plan: the phone's sheet steps down for it.
+    if (confirm === 'empty') { store.clearLayout(); setSheetOpen(false); }
     if (confirm === 'sample') store.restoreSampleLayout();
     if (confirm) playSound('success');
     setConfirm(null);

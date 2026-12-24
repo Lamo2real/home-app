@@ -14,6 +14,13 @@ export function matchesNow(query: string): boolean {
   return typeof matchMedia === 'function' && !!matchMedia(query)?.matches;
 }
 
+/**
+ * A phone with very few cores: a cheaper look and smaller pictures. Safari says 4 on every iPhone (WebKit rounds anything
+ * under 8 down to it, so a page cannot tell devices apart), so 4 is no sign of a slow one; those step down by
+ * themselves (engine/light/pace.ts).
+ */
+export const lowEnd = () => matchesNow(PHONE_QUERY) && (navigator.hardwareConcurrency || 8) < 4;
+
 /** Whether `query` matches, kept up to date as the window or the pointer changes. */
 export function useMediaQuery(query: string): boolean {
   const [matches, setMatches] = useState(() => matchesNow(query));

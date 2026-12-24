@@ -207,7 +207,7 @@ and warning stays and works as before. The drawing sheet is `docs/drawings/plan-
   symbol, and one with no light linked is grey with a dashed edge. A ceiling light's
   30 cm disc is see-through, so the piece under it still shows. Selection, handles and lengths get a dark edge or a light
   halo for the same reason.
-- **Cheaper, not different:** on small slow phones there are no furniture shadows, the light image
+- **Cheaper, not different:** on phones with fewer than four cores there are no furniture shadows, the light image
   is smaller, and so are the textures. With reduced motion nothing fades. The cursor is the same arrow.
 
 ## Where it lives

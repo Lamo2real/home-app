@@ -3,7 +3,7 @@
  * settles, then the camera flies in to the home. A tap, a click or any key skips to the end; Reduce motion cuts to it.
  * The rules are lib/home-show.ts; the engine does the moving.
  */
-import { useEffect, useRef } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import type { House, Quality } from '../engine';
 import { setOpeningActive } from '../lib/activity';
 import { introBeats, markIntroPlayed, skipsIntro } from '../lib/home-show';
@@ -17,7 +17,8 @@ export function HomeIntro({ house, onDone }: { house: House; quality?: Quality; 
   const doneRef = useRef(onDone);
   doneRef.current = onDone;
 
-  useEffect(() => {
+  // In the same step as it shows: on a slow device a key pressed in its first moment came before anyone listened.
+  useLayoutEffect(() => {
     markIntroPlayed();
     setOpeningActive(true);
     const outside = house.view === 'building';

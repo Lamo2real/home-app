@@ -34,7 +34,7 @@ import { Photo } from './parts/Photo';
 import { LivePrompt, SkyReadout } from './SkyReadout';
 import { TimeOfDayMenu } from './TimeOfDayMenu';
 import { useCoarsePointer, WalkHud, WalkWindowCard } from './Walk';
-import { matchesNow, PHONE_QUERY } from './media';
+import { lowEnd, matchesNow, PHONE_QUERY } from './media';
 import { useStreet } from './useStreet';
 import { WallSheet, type WallPick } from './WallSheet';
 import { GetAppChip } from './Welcome';
@@ -59,8 +59,6 @@ declare global {
   interface Window { __lumen?: { frames: () => number; house: House | null } }
 }
 
-/** A small phone with few cores: the engine's low quality path, and a smaller ground photo. */
-const lowEnd = () => matchesNow(PHONE_QUERY) && (navigator.hardwareConcurrency ?? 8) < 6;
 
 /** How long the home must hold still before the names settle, ms. */
 const STILL_MS = 160;
@@ -460,8 +458,9 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
     const root = document.documentElement.style;
     const apply = () => {
       const pad = parseFloat(getComputedStyle(bar).paddingTop) || 0;
-      const rows = bar.getBoundingClientRect().height - pad;
+      const high = bar.getBoundingClientRect().height, rows = high - pad;
       if (rows <= 0) return;
+      houseRef.current?.ui.bar(high);
       root.setProperty('--topbar-h', `${Math.round(12 + rows)}px`);
       root.setProperty('--below-bar', 'calc(var(--safe-t) + var(--topbar-h) + 8px)');
     };

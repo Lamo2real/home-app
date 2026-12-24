@@ -245,6 +245,8 @@ test('one light: low sun warms the page and throws the shadows to one side, afte
   await storeReady(page);
   const light = async (sky: string) => {
     await page.evaluate((t) => window.__lumenStore!.setTimeOfDay(t as 'night'), sky);
+    // The colours are there in the next picture (WebKit on Linux gives the old ones until then).
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
     return page.evaluate(() => {
       const s = document.documentElement.style, n = (k: string) => parseFloat(s.getPropertyValue(k));
       return { finish: document.documentElement.dataset.light, side: Math.sign(n('--lx')), reach: n('--reach'), warm: n('--low-sun'), wall: getComputedStyle(document.body).backgroundColor };

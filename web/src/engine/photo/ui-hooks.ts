@@ -24,6 +24,8 @@ export type UiHooks = {
   readonly moved: Move | null;
   /** The way Home's camera sees now, the move included, so a name can stand on the room it names (lib/room-sight.ts). */
   sight(): Sight | null;
+  /** How far down the keys at the top of Home reach, px from the canvas's top: the home stands clear of them. */
+  bar(px: number): void;
   /** The camera without the move, for framing. */
   plain(): THREE.PerspectiveCamera;
 };
@@ -48,6 +50,7 @@ export function uiHooks(e: {
   /** Who has the camera, when it isn't Home. */
   taken: () => 'tour' | 'walk' | null;
   redraw: () => void;
+  bar?: (px: number) => void;
   /** Takes the still view's tiny moves out of a copy of the camera, so names stand where they stood. */
   steady?: (c: THREE.PerspectiveCamera) => void;
 }): UiHooks {
@@ -72,6 +75,7 @@ export function uiHooks(e: {
   return {
     get heading() { return e.heading(); },
     get moved() { return at; },
+    bar: (px) => e.bar?.(px),
     plain: () => (at && !e.taken() ? still() : e.camera),
     sight() {
       const { w, h } = e.size();

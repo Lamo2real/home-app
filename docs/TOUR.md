@@ -401,7 +401,7 @@ How the engine does it (`engine/blueprint.ts`, `lib/tour-shots.ts`):
   triangles (a full bookshelf) is washed as its box.
 - **The ring** comes in over the second half of the fly-out, once the camera is high.
 - **Shadows** are updated once when a room has filled in, not during flights.
-- **Low quality path** (`quality: 'low'`, small phones): no blur, no edges on furniture (walls and floors
+- **Low quality path** (`quality: 'low'`, phones with fewer than four cores: `lowEnd` in `ui/media.ts`; Safari says 4 on every iPhone, so none is one): no blur, no edges on furniture (walls and floors
   only), the ring is a flat texture, pixel ratio stays at 1.5.
 - **Reduced motion**: instant cuts, so each step costs one frame.
 - Tests read `window.__lumen.frames()`: it must not grow while a step is being read.

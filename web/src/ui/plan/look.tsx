@@ -18,9 +18,6 @@ import { useFloorTextures } from './textures';
 import type { Rect } from './labels';
 import { toScreen, type Size, type View } from './viewport';
 
-/** Small slow phones get the cheaper look (no shadows or daylight, small textures), as in the 3D view. */
-export const lowEnd = () => typeof matchMedia === 'function' && matchMedia('(max-width: 767px)').matches && (navigator.hardwareConcurrency ?? 8) < 6;
-
 const floorOf = (r: LayoutRoom): FloorKind => r.floor ?? 'wood';
 
 /** The 3D home's own wood floors (engine/materials/palette.ts `floorMaterial`): planks where you sleep, herringbone elsewhere. */

@@ -376,7 +376,7 @@ export async function createHouse(
     camera, size: () => canvasSize(), heading: () => homeAngles().azimuth, bounds: () => model.bounds,
     room: (id) => model.layout.rooms.find((r) => r.id === id)?.polygon, goal: () => cameraTween && { pos: cameraTween.p1, target: cameraTween.t1v },
     taken: () => (tourRun ? 'tour' : walkState ? 'walk' : null), redraw: () => { anchorsDirty = true; requestRender(); },
-    steady: (c) => light.still?.steady(c),
+    steady: (c) => light.still?.steady(c), bar: (px) => setBar(px),
   });
   const controls = new OrbitControls(camera, canvas);
   controls.enableDamping = true;
@@ -904,10 +904,20 @@ export async function createHouse(
 
   // ---------- camera ----------
 
+  /** How far down the keys at the top reach, px (ui.bar), once the interface has said so. */
+  let barTo = 0;
+  function setBar(px: number) {
+    if (Math.abs(px - barTo) < 1) return;
+    // The keys took another row while the camera still stands where Home put it: framed again. Turned by hand, it stays.
+    const at = framed && view === 'home' && !tourRun && !walkState && !cameraTween && !fadeTween && camera.position.distanceTo(homeView().pos) < 0.01;
+    barTo = px;
+    if (at) { jumpTo(homeView()); anchorsDirty = true; requestRender(); }
+  }
+
   /** The home's own angles: portrait screens turn it so its long side runs up the screen. */
   function homeAngles() {
     const size = model.bounds.getSize(new THREE.Vector3());
-    return homeStance(size, canvas.clientWidth || el.clientWidth || camera.aspect, canvas.clientHeight || el.clientHeight || 1);
+    return homeStance(size, canvas.clientWidth || el.clientWidth || camera.aspect, canvas.clientHeight || el.clientHeight || 1, barTo);
   }
 
   function homeView() {
@@ -922,7 +932,7 @@ export async function createHouse(
     if (bounds.isEmpty()) return v;
     const pts = boxCorners(bounds);
     for (const [, f] of views) pts.push(f.source.clone());
-    const { center: at, dist } = fitHome(ui.plain(), canvas.clientWidth || el.clientWidth, canvas.clientHeight || el.clientHeight, center, polar, azimuth, v.pos.distanceTo(center) * near, pts);
+    const { center: at, dist } = fitHome(ui.plain(), canvas.clientWidth || el.clientWidth, canvas.clientHeight || el.clientHeight, center, polar, azimuth, v.pos.distanceTo(center) * near, pts, barTo);
     controls.maxDistance = Math.max(40, dist * 1.25); // a big home on a small phone may need to be further away
     return { pos: new THREE.Vector3().setFromSphericalCoords(dist, polar, azimuth).add(at), target: at.clone() };
   }
@@ -3247,7 +3257,7 @@ export async function createHouse(
 
   /** The canvas as large as its place, with as many points as the screen has and the device keeps up with (light/pace.ts). */
   function sizeCanvas() {
-    const pr = light.pixelRatio(pixelRatioFor(window.devicePixelRatio, quality));
+    const pr = light.pixelRatio(pixelRatioFor(window.devicePixelRatio, quality), el.clientWidth * el.clientHeight);
     if (renderer.getPixelRatio() !== pr) renderer.setPixelRatio(pr);
     renderer.setSize(el.clientWidth, el.clientHeight, false);
   }
@@ -3277,7 +3287,7 @@ export async function createHouse(
     dprQuery?.removeEventListener('change', onDprChange);
     dprQuery = window.matchMedia?.(`(resolution: ${window.devicePixelRatio}dppx)`) ?? null;
     dprQuery?.addEventListener('change', onDprChange);
-    if (disposed || !el.clientWidth || !el.clientHeight || renderer.getPixelRatio() === light.pixelRatio(pixelRatioFor(window.devicePixelRatio, quality))) return;
+    if (disposed || !el.clientWidth || !el.clientHeight || renderer.getPixelRatio() === light.pixelRatio(pixelRatioFor(window.devicePixelRatio, quality), el.clientWidth * el.clientHeight)) return;
     sizeCanvas();
     renderer.shadowMap.needsUpdate = true;
     anchorsDirty = true;
