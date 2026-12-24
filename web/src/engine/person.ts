@@ -51,7 +51,7 @@ const KNIT = { larger: 1.5, darker: 0.7 } as const;
 const FOLDS = `#include <normal_fragment_maps>
   #ifdef USE_AOMAP
     vec2 leans = folds * ( texture2D( aoMap, vAoMapUv ).gb * 255.0 - 128.0 ) / 127.0;
-    leans /= sqrt( 1.0 + 1.6 * dot( leans, leans ) ); // no fold so steep that it is a bright line
+    leans /= sqrt( 1.0 + 3.2 * dot( leans, leans ) ); // no fold so steep that it is a bright line
     mat3 cloth = getTangentFrame( - vViewPosition, nonPerturbedNormal, vAoMapUv );
     normal = normalize( normal - cloth[ 0 ] * leans.x - cloth[ 1 ] * leans.y );
   #endif`;
