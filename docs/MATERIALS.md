@@ -148,6 +148,7 @@ and the made room is never built (`RoomHost.lit`).
 In a room, what is smooth shows that room (`ltMirrored`, `light/shaders.ts`): the ceiling lighter, the floor darker, the corners
 soft, and the windows where they are. It is sums on the room's own box, no picture and no drawing. The rougher a thing is the
 softer it gets; past a roughness of 0.62 it is one even light. Baths, basins and tiles are glazed: they show more of it than paint.
+A bath's enamel (`M.enamel`, `LT_ENAMEL`) is the smoothest: the tiles of the walls and the floor and the window are plain in it.
 
 ## Mirrors
 
@@ -171,6 +172,24 @@ Everywhere else (the home from above, the photographs of rooms) and always witho
 plain boxes, each in its own colour (`sceneOf`), in the light of the wall it hangs on. The processor works that small picture
 out (112 by 128 dots), and only when your eye has moved and is within 5 m. A mirror on the plan, whose room is not looked up,
 shows an ordinary room, and shows the real one while you walk.
+
+## Screens
+
+A TV or a computer screen that is off is black glass in a thin frame (`screenGlass`, furniture/mirror.ts). While you walk within
+8 m of a TV the same way of drawing as a mirror's shows the real room in it, as faint as dark glass gives it back: 6 % straight on,
+more from the side, and for only a quarter of the still view's pictures. The street behind the windows is left out of it. On a phone, and in a computer screen, it shows the room's walls,
+ceiling and windows instead, as glaze does, with nothing drawn twice. Lamps are never hot dots in it. Without a graphics card it is
+the plain dark box it was.
+
+A light strip behind a TV (within 16 cm of its back) shines on the wall all round it, in the strip's colour (`light/backlight.ts`).
+The wall's own paint works that out, for two TVs at most: no light and no draw more.
+
+## Thresholds
+
+Where two rooms with different floors meet lies one flat oak strip, 7 cm wide and 9 mm high (`engine/thresholds.ts`), in the
+doorway and on under the wall, so no tile ends in a bare edge, also where a wall has opened for the camera. All of a home's strips are
+one draw. Tiles are laid from their room's own corner, so their first joint lies on it. They come with the slab: the tour never
+shows them in blueprint.
 
 ## Made by code
 
@@ -254,7 +273,9 @@ All eleven types have their real parts: opal glass in a brass ring, a rose and a
 heads, curved arms with small bulbs, a turned ceramic foot, an aluminium channel.
 
 A shade is cloth or opal glass in exactly the owner's colour. It is solid: neither the bulb nor its own far side shows
-through it. Lit, it glows through its weave, most at the bulb's height and less towards both hems. The bulb itself glows
+through it. Lit, it is the brightest thing in the room but for the bulb (`SHADE_LIT`, engine/index.ts) and glows through its
+weave in the lamp's own colour and strength: most where you look straight at the bulb behind it, less and deeper in colour towards
+its sides and both hems (`glowing`). The bulb itself glows
 too, so you see it from under a shade. No lamp's drawing changes where its light comes from (`sourceOffset`).
 
 A cord reaches the ceiling, so a hanging lamp is built again when the walls get higher.

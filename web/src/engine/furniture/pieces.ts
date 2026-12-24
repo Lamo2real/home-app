@@ -12,7 +12,7 @@ import { drawsPlain } from '../light/no-card';
 import { Kit, block, bothSides, dressing, finite, mesh, roundBox, seeded } from '../materials/shapes';
 import { inMetres } from '../materials/uv';
 import type { Around } from './context';
-import { mirrorMesh } from './mirror';
+import { mirrorMesh, screenGlass } from './mirror';
 import { fitTo, haveModel, modelMeshes, type PieceId } from './models';
 
 type Make = (k: Kit, w: number, h: number, d: number, a: Around, rnd: () => number, dress: Dress) => void;
@@ -209,7 +209,10 @@ const FURNITURE: Record<string, Make> = {
     onConsole(dress, w, h, d, a, rnd);
   },
   tv: (k, w, h, d, a, _r, dress) => {
-    k.box(M.screen, w, h, Math.max(0.012, d * 0.45), 0, -h / 2, d / 2 - Math.max(0.012, d * 0.45) / 2, 0.004);
+    // Its glass lies in a thin frame, a little in front of it.
+    const thick = Math.max(0.012, d * 0.45), out = drawsPlain() ? 0 : 0.0012;
+    k.box(M.screen, w, h, thick - out, 0, -h / 2, d / 2 - out - (thick - out) / 2, 0.004);
+    if (out) dress.models.push(screenGlass(w - 0.014, h - 0.014, a.before ?? null).translateZ(d / 2));
     k.box(M.screen, w * 0.62, h * 0.6, d * 0.6, 0, -h * 0.34, -d / 2 + d * 0.3, 0.004);
     if (!a.foot) return;
     dress.kit.box(M.metal, 0.07, a.foot, 0.024, 0, -a.foot, -d / 2 + 0.012, 0.004);
@@ -438,6 +441,7 @@ function desk(k: Kit, w: number, h: number, d: number, _a: Around, rnd: () => nu
   // The screen stands at the back of a desk that faces the wall at +z: its picture looks at you, towards -z.
   const x = -0.15, z = d / 2 - 0.15;
   k.box(M.screen, 0.62, 0.36, 0.02, x, h + 0.12, z, 0.004);
+  if (!drawsPlain()) dress.models.push(screenGlass(0.604, 0.344, false).translateX(x).translateY(h + 0.3).translateZ(z - 0.0112).rotateY(Math.PI));
   const t = dress.kit;
   t.box(M.metal, 0.05, 0.22, 0.014, x, h + 0.02, z + 0.022, 0.003);
   t.box(M.metal, 0.24, 0.01, 0.18, x, h, z + 0.01, 0.003);
@@ -547,7 +551,7 @@ function bathtub(k: Kit, tap: Kit, w: number, h: number, d: number) {
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   g.setIndex(index);
   g.computeVertexNormals();
-  k.add(M.enamel, g);
+  k.add(drawsPlain() ? M.ceramic : M.enamel, g);
   if (w < 0.8 || d < 0.45 || h < 0.3) return;
   k.post(M.chrome, 0.026, 0.005, 0, deep - 0.004, 0, 0.024, 24);
   const z = -hd + RIM * 0.55;

@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Fixture, Shade, ShadeStyle } from '../../../../shared/contract';
 import { chandelierRadius, type ResolvedFixture } from '../../lib/catalog';
+import { drawsPlain } from '../light/no-card';
 import { RELIEF, use, whole } from '../materials/library';
 import { M, TRIM } from '../materials/palette';
 import { Kit, mesh, roundBox, seeded } from '../materials/shapes';
@@ -117,11 +118,27 @@ function shadeGlow(): THREE.DataTexture {
 function shadeMaterial(s: Shade) {
   const glass = GLASS.has(s.style);
   use(M.linen);
-  return whole(new THREE.MeshStandardMaterial({
+  return glowing(whole(new THREE.MeshStandardMaterial({
     color: s.color, vertexColors: true, roughness: glass ? 0.38 : 0.95, metalness: 0, side: THREE.DoubleSide,
     normalMap: M.linen.normalMap, normalScale: RELIEF(glass ? 0 : 0.8),
     emissive: new THREE.Color('#000000'), emissiveIntensity: 0, emissiveMap: shadeGlow(),
-  }));
+  })));
+}
+
+/**
+ * The bulb shows through as a soft bright middle: where you look straight through the shade it is right behind the cloth, towards the
+ * sides the light has come further and slantwise, so it is weaker and deeper in colour.
+ */
+function glowing<T extends THREE.MeshStandardMaterial>(m: T): T {
+  if (drawsPlain()) return m;
+  m.onBeforeCompile = (s) => {
+    s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+	float shFace = abs( dot( normalize( vNormal ), normalize( vViewPosition ) ) ), shLit = mix( 0.42, 1.0, smoothstep( 0.1, 0.98, shFace ) );
+	vec3 shHue = emissive / max( max( emissive.r, max( emissive.g, emissive.b ) ), 1e-4 );
+	totalEmissiveRadiance *= shLit * mix( vec3( 1.0 ), shHue, 0.45 * ( 1.0 - shLit * vEmissiveGlow ) );`.replace('vEmissiveGlow', 'emissiveColor.g'));
+  };
+  m.customProgramCacheKey = () => 'lit-shade';
+  return m;
 }
 
 /** The shade itself, with a hem round both openings of a cloth one. */
