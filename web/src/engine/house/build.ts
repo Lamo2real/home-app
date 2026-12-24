@@ -714,4 +714,10 @@ export const buildHouse = (spec: HouseSpec, place: HousePlace, mine?: (x: number
 
 /** The materials' numbers, in the order the triangles count them. */
 export const materialList = (spec: HouseSpec): HouseMaterial[] => Object.values(spec.materials);
+/** Which of them only stand on a roof (a dormer's cheeks, a chimney, a box) and are in no wall: the moon reaches them as it does the roof. */
+export function onRoofs(spec: HouseSpec): boolean[] {
+  const up = new Set(spec.bodies.flatMap((b) => [...(b.roof.dormers ?? []).map((d) => d.material), ...(b.things ?? []).flatMap((t) => [t.material, t.cap ?? t.material])]));
+  const walls = JSON.stringify(spec.bodies.map((b) => [b.fronts, b.trims, b.quoins, b.pipes]));
+  return Object.keys(spec.materials).map((n) => up.has(n) && !walls.includes(JSON.stringify(n)));
+}
 export const windowList = (spec: HouseSpec): HouseWindow[] => Object.values(spec.windows);

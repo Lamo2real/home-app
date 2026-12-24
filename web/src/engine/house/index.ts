@@ -5,7 +5,7 @@
  */
 import * as THREE from 'three';
 import type { HousePlace, HousePoint, HouseSpec } from '../../lib/house-spec';
-import { buildHouse, materialList, PIECES, windowList, type HouseMesh, type Piece } from './build';
+import { buildHouse, materialList, onRoofs, PIECES, windowList, type HouseMesh, type Piece } from './build';
 import { drawsPlain } from '../light/no-card';
 import { groundMaterial, houseUniforms, LAMPS, paneMaterial, shadowMaterial, wallMaterial, type HouseUniforms } from './material';
 import { FRONTS, frontTops, homeFront, type HomeFront } from './front';
@@ -61,7 +61,7 @@ export class HouseModel {
     this.tallest = built.tallest;
     const kinds = materials.map((m) => m.kind), small = !!o.small;
     this.pictures = o.was?.pictures.share(kinds, small) ?? new HousePictures(kinds, small, o.anisotropy ?? 1);
-    this.uniforms = houseUniforms(materials, windowList(spec), this.pictures, built.heights.ground);
+    this.uniforms = houseUniforms(materials, windowList(spec), this.pictures, built.heights.ground, onRoofs(spec));
     this.uniforms.hsTop.value = built.tallest;
     const walls = wallMaterial(this.uniforms), panes = paneMaterial(this.uniforms), shadow = { walls: shadowMaterial(this.uniforms, 'walls'), panes: shadowMaterial(this.uniforms, 'panes') };
     const own = { ...this.uniforms, ...this.upperOwn }, over = { walls: wallMaterial(own), panes: paneMaterial(own), shadow: { walls: shadowMaterial(own, 'walls'), panes: shadowMaterial(own, 'panes') } };

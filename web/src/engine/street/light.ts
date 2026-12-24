@@ -184,7 +184,11 @@ uniform vec3 stLamp; uniform vec3 stHaze; uniform vec3 stZenith; uniform vec3 st
 float stHash(vec2 p) { p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x * 7.13); }
 float stNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(stHash(i), stHash(i + vec2(1.0, 0.0)), f.x), mix(stHash(i + vec2(0.0, 1.0)), stHash(i + 1.0), f.x), f.y); }
 // The moon and the sky over a town on a roof, as the home's own house has it (engine/house/material.ts hsMoonlit).
-vec3 stMoonlit() { return stMoon * vec3(0.93, 1.0, 1.12) * (0.055 + 0.04 * max(vStN.y, 0.0) + 0.1 * max(dot(vStN, stSunTo), 0.0)); }
+// c: the roof's own colour. Pale ones are held back, and in the dark the eye sees less colour the further off: the home's own roof stays the clearest.
+vec3 stMoonlit(vec3 c) {
+  float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+  return stMoon * vec3(0.93, 1.0, 1.12) * (0.05 + 0.035 * max(vStN.y, 0.0) + 0.085 * max(dot(vStN, stSunTo), 0.0)) * mix(vec3(1.0), l / max(c, vec3(0.02)), 0.3) / (1.0 + 4.0 * l);
+}
 // The sky a surface mirrors in a direction: the houses across below the roofs, the sky above them.
 vec3 stSkyTo(vec3 d, float open) {
   float edge = sqrt(max(0.0, 1.0 / max(open, 0.04) - 1.0)), up = d.y / max(length(d.xz), 1e-3);

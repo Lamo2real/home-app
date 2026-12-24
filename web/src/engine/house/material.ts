@@ -43,7 +43,7 @@ export type HouseUniforms = ReturnType<typeof houseUniforms>;
 const v4 = (n: number) => Array.from({ length: n }, () => new THREE.Vector4());
 
 /** Everything the shaders read: shared by the house's two materials and its shadow, so one change moves them all. */
-export function houseUniforms(materials: HouseMaterial[], windows: HouseWindow[], pictures: HousePictures, ground: number) {
+export function houseUniforms(materials: HouseMaterial[], windows: HouseWindow[], pictures: HousePictures, ground: number, up: boolean[] = []) {
   const a = v4(materials.length), b = v4(materials.length), c = v4(materials.length), d = v4(materials.length), k = new THREE.Color();
   materials.forEach((m, i) => {
     const o = KINDS[m.kind], tile = m.tile ?? o.tile;
@@ -65,8 +65,8 @@ export function houseUniforms(materials: HouseMaterial[], windows: HouseWindow[]
     z[i]!.set(k.r, k.g, k.b, t.sash?.width ?? (t.kind === 'window' ? 0.042 : t.kind === 'shop' ? 0 : 0.05));
   });
   return {
-    /** Which roof the shader lays, for every material: 0 none, else ROOFS. */
-    hsRoof: { value: materials.map((m) => ROOFS[m.kind] ?? 0) },
+    /** Which roof the shader lays, for every material: 0 none, else ROOFS; 0.4 for what only stands on one (build.ts onRoofs). */
+    hsRoof: { value: materials.map((m, i) => ROOFS[m.kind] ?? (up[i] ? 0.4 : 0)) },
     hsMatA: { value: a }, hsMatB: { value: b }, hsMatC: { value: c }, hsMatD: { value: d },
     hwA: { value: w }, hwB: { value: x }, hwC: { value: y }, hwD: { value: z },
     hsTone: { value: pictures.tone }, hsRelief: { value: pictures.relief }, hsReady: { value: pictures.ready },
@@ -221,7 +221,7 @@ void hsSurface() {
   c *= mix(vec3(1.0), (0.8 + 0.4 * hsNoise(vec2(vHsUv.x * 1.7, vHsUv.y * 0.3) + 5.0)) * mix(vec3(1.0), vec3(0.97, 0.99, 1.02), hsNoise(vHsP.xz * 0.23 + 9.0)) , roof * D.y);
   vec2 seam = vec2(0.0);
   float laid = hsRoof[i];
-  hsSheet = max(step(0.5, laid), 0.4 * smoothstep(6.0, 9.0, high) * smoothstep(0.1, 0.5, vHsN.y));
+  hsSheet = max(step(0.2, laid), 0.4 * smoothstep(6.0, 9.0, high) * smoothstep(0.1, 0.5, vHsN.y));
   hsPale = dot(A.rgb, vec3(0.2126, 0.7152, 0.0722));
   if (laid > 0.5 && laid < 1.5) {
     // Sheet metal: lengths as wide as the picture's, a standing seam between every two that catches the light on one side and throws a shade on the other; each length its own age, folded across here and there.
@@ -591,7 +591,7 @@ reflectedLight.indirectDiffuse = hsDim(reflectedLight.indirectDiffuse, material.
 { float up = 0.75 * hsLit * smoothstep(0.15, 0.5, vHsN.y); reflectedLight.indirectSpecular = hsGrey(reflectedLight.indirectSpecular, up); reflectedLight.directDiffuse = hsGrey(reflectedLight.directDiffuse, up); reflectedLight.directSpecular = hsGrey(reflectedLight.directSpecular, up); } // the roofs' moonlight, and the night sky they mirror
 reflectedLight.indirectDiffuse *= hsOpen; reflectedLight.indirectSpecular *= hsOpen * hsOpen; reflectedLight.directDiffuse *= mix(1.0, hsOpen, 0.5);
 // Pale walls in the sun: a photographer holds them back, or their plaster burns out to white; what the tone curve then takes from their stains and grain is given back.
-{ float over = max(hsPale - 0.34, 0.0), own = dot(hsColour, vec3(0.2126, 0.7152, 0.0722)) / max(hsPale, 0.05); reflectedLight.directDiffuse *= pow(clamp(own, 0.4, 1.4), 2.4 * over) / (1.0 + 1.9 * over); }
+{ float over = max(hsPale - 0.34, 0.0), own = dot(hsColour, vec3(0.2126, 0.7152, 0.0722)) / max(hsPale, 0.05); reflectedLight.directDiffuse *= pow(clamp(own, 0.4, 1.4), 3.0 * over) / (1.0 + 2.5 * over); }
 reflectedLight.directDiffuse += BRDF_Lambert(material.diffuseColor) * (hsStreet(vHsP, inverseTransformDirection(normal, viewMatrix)) + hsYard(vHsP, inverseTransformDirection(normal, viewMatrix))) * hsOpen;
 { vec3 to, e; hsSun(to, e); reflectedLight.directDiffuse += RECIPROCAL_PI * hsColour * hsMoonlit(inverseTransformDirection(normal, viewMatrix), to) * hsSheet * mix(1.0, hsOpen, 0.6) / (1.0 + 2.0 * hsPale); }`)
       .replace('#include <opaque_fragment>', FADED);
