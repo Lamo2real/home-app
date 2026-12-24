@@ -209,6 +209,15 @@ moon and the lit sky over a town also reach the roofs, the sides of dormers and 
 colour and seams can be read; the houses around get a little less (`stMoonlit` in `street/light.ts`). Pale walls in the sun
 are held back a little, so their plaster shows and does not turn white.
 
+### Shapes from far away
+In a fly-in the whole home is a hand wide, yet every tile, cushion and curtain fold was drawn in full, and once more for the
+sun's shadow. `engine/lod.ts` makes a simpler shape of each: corners of one piece that lie in the same small cell (2.2 cm on a
+phone, 1.2 cm on a computer) and face the same way are one, and triangles left without a surface go. A piece thinner than that
+(a chair's leg, a rail) has smaller cells, so it never vanishes. It is only another list of triangles over the corners the
+graphics card has, put in just before a picture is drawn and taken out right after, and only when a cell is under about two
+points of that picture. The still view always draws the whole shapes. The home's one shadow (`light/caster.ts`) is made of
+such shapes too (4 cm on a phone, 1.2 cm on a computer). Without a graphics card none of this is made.
+
 ## The fly-in
 
 Going in, the building stays whole until the camera is near; then all from the home's floor up lifts off as one piece and

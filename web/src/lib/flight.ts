@@ -105,6 +105,17 @@ export function flightPose(a: Pose, via: Pose | null, b: Pose, e: number): Pose 
   };
 }
 
+/** How many times as far off the camera is in the middle of a flight, its lens as much longer. */
+export const LENS = 1.7;
+/**
+ * How many times as far off the camera stands at `e` (0..1, eased) of a flight, 1 at both ends: looking down from near by,
+ * the open home's walls lean outward; from further off, seen as large, they stand. `inward`: from the building to the home.
+ */
+export function flightLens(e: number, inward: boolean): number {
+  const x = Math.min(1, Math.max(0, inward ? e : 1 - e)), s = (a: number, b: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  return LENS ** (s(0, 0.4) * (1 - s(0.72, 1)));
+}
+
 /**
  * How much of the building shows in a flight at `e` (0..1, the same eased clock as the camera; the fade the engine
  * gives BuildingView). Going in it falls from the first frame, fastest at the start, so the floors above and the roof

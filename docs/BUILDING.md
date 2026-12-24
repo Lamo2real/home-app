@@ -94,6 +94,10 @@ cut open at its floor, with the street round it: the navy grid is only in the to
 - The engine draws only while the camera or the fade moves: the building view, standing still, draws nothing
   (CONTRACT §6).
 
+On the way the camera stands up to 1.7 times as far off as it looks, with a lens as much longer (`lib/flight.ts` `flightLens`):
+the home is as large in the picture, but its walls stand up instead of leaning outward. At both ends it is the home's own lens.
+A room's name that has no place in its room yet stays away until the camera has landed, rather than hang far off on a line.
+
 ## Settings → Your building
 
 Needs the home's place (Settings → Sun and weather). Without it the screen says so and has one button there.

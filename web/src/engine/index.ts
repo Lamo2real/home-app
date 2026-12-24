@@ -35,7 +35,7 @@ import {
 import { BuildingView } from './building';
 import { setHouseBounce } from './house/material';
 import { flightFloor } from '../lib/facade';
-import { flightPose, hoverPose, type Pose } from '../lib/flight';
+import { flightLens, flightPose, hoverPose, type Pose } from '../lib/flight';
 import { compileAndWait, type Compiler } from './compile-wait';
 import { BASE_FOV, boxCorners, centreOn, fitDistance, fitHome, homeStance, NEAR, roomBox, viewFor, type CameraView, type FitInsets } from './camera-fit';
 import { LayoutView, type EngineRef, type TourPart } from './layout-view';
@@ -502,7 +502,15 @@ export async function createHouse(
    * set before it starts: kept, it would pull the camera in to it on the first frame) and puts it back here.
    */
   function endTween() {
-    if (cameraTween?.flight) controls.maxDistance = cameraTween.flight.maxDistance;
+    if (cameraTween?.flight) {
+      controls.maxDistance = cameraTween.flight.maxDistance;
+      // Stopped on the way: the home's own lens again, as much nearer as it sees wider.
+      if (camera.fov !== BASE_FOV) {
+        camera.position.sub(controls.target).multiplyScalar(Math.tan((camera.fov * Math.PI) / 360) / Math.tan((BASE_FOV * Math.PI) / 360)).add(controls.target);
+        camera.fov = BASE_FOV;
+        camera.updateProjectionMatrix();
+      }
+    }
     cameraTween = null;
   }
   const orbitAt = new THREE.Spherical();
@@ -640,8 +648,12 @@ export async function createHouse(
         // A fly-in or fly-out moves from its first frame (light/cut.ts flyEase); other moves ease in and out.
         const e = fl ? flyEase(k) : easeInOut(k);
         if (!fl) controls.target.lerpVectors(cameraTween.t0v, cameraTween.t1v, e);
-        if (fl) poseTo(flightPose(fl.a, fl.via, fl.b, e));
-        else camera.position.lerpVectors(cameraTween.p0, cameraTween.p1, e);
+        if (fl) {
+          // From further off through a longer lens: the same picture, its walls more upright.
+          const p = flightPose(fl.a, fl.via, fl.b, e), off = flightLens(e, fl.a.radius >= fl.b.radius);
+          poseTo({ ...p, radius: p.radius * off });
+          setFov((Math.atan(Math.tan((BASE_FOV * Math.PI) / 360) / off) * 360) / Math.PI);
+        } else camera.position.lerpVectors(cameraTween.p0, cameraTween.p1, e);
         if (cameraTween.clear && k < 1) overTheWalls();
         if (k >= 1) endTween(); else more = true;
         anchorsDirty = true;
@@ -1101,7 +1113,7 @@ export async function createHouse(
     if (poseTween && !walkState) finishGlide();
     if (reducedMotion()) dur = 0;
     if (dur === 0) {
-      camera.position.copy(v.pos); controls.target.copy(v.target); endTween();
+      endTween(); camera.position.copy(v.pos); controls.target.copy(v.target);
       controls.update(); anchorsDirty = true; requestRender(); return;
     }
     endTween();
