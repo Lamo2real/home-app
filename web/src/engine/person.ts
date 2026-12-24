@@ -33,7 +33,7 @@ const OWN_MORE: Record<string, number> = { jeans: 1.6, hair: 8, fade: 8 };
  * Fine hairs stand off cloth, skin and hair, and catch the light of the room where you look along them: a soft edge, as bright as the
  * light that falls there, this much of it. So he stands off a dark room too, and no light is added that the room does not have.
  */
-const FUZZ: Record<string, number> = { sweater: 0.16, rib: 0.16, jeans: 0.12, hair: 0.15, fade: 0.08, skin: 0.1 };
+const FUZZ: Record<string, number> = { sweater: 0.16, rib: 0.16, jeans: 0.12, hair: 0.05, fade: 0.03, skin: 0.1 };
 const fuzzy = (m: THREE.MeshStandardMaterial, much: number) => {
   m.onBeforeCompile = (s) => {
     s.uniforms.fuzz = { value: much };

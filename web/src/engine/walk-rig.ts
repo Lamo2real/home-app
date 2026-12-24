@@ -46,7 +46,7 @@ const OWN_PITCH = -0.06;
  * The shade under him, m over the floor (over a rug and the lamps' pools of light): a wide soft patch between his feet, and a
  * darker one right under each shoe, `long` and `wide`, that goes with it and is gone when the shoe is `off` the floor.
  */
-const SHADE = { y: 0.018, wide: [0.92, 0.84, 0.6], shoe: { wide: 0.24, long: 0.46, dark: 1, off: 0.09 } } as const;
+const SHADE = { y: 0.018, wide: [0.92, 0.84, 0.78], shoe: { wide: 0.24, long: 0.46, dark: 1, off: 0.09 } } as const;
 /** Where the middle of each shoe is when a figure does not say: to the right, ahead, m. */
 const FEET: readonly Sole[] = [{ x: -0.115, z: -0.12, up: 0, turn: 0.3 }, { x: 0.088, z: -0.06, up: 0, turn: -0.12 }];
 
