@@ -40,8 +40,9 @@ input, textarea { caret-color: var(--link); }
 .shell::before { position: absolute; }
 [data-side='left'] :is(.shell, .splash, .snap)::before { background-image: url('/assets/ui/plaster-l-1.webp'); }
 
+/* Only what has a transition of its own keeps one (so its end is still told). Left at "all" for everything, a new letter colour
+   goes down the page one element a frame in Safari: on a slow phone the words stay unreadable for seconds. */
 @media (prefers-reduced-motion: reduce) {
-  /* 0s, not nearly 0: any longer and Safari hands a new colour down the page one element a frame, so words keep the last light's ink. */
-  *, *::before, *::after { animation-duration: 0.001ms !important; transition-duration: 0s !important; transition-delay: 0s !important; }
-  .photo > img { transition-duration: 0.001ms !important; } /* its end takes the old picture away (Photo.tsx) */
+  :where(*, *::before, *::after) { transition-property: none; }
+  *, *::before, *::after { animation-duration: 0.001ms !important; transition-duration: 0.001ms !important; }
 }

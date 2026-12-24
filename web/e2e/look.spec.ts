@@ -188,6 +188,31 @@ test('Scenes: one scene shows as the one that is on; the mode editor and the que
   await inEveryLight(page, 'mode', tag(info), '[role="dialog"]');
 });
 
+test('Reduce Motion: when the light changes every word has its new colour at once, not one part of the page after another', async ({ page }) => {
+  await page.goto('/scenes?demo=1');
+  await storeReady(page);
+  await page.getByRole('button', { name: 'New scene' }).first().click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  for (const sky of ['night', 'afternoon', 'night'] as const) {
+    const late = await page.evaluate(async (sky) => {
+      const words = [...document.querySelectorAll('[role="dialog"] *')];
+      const colours = () => words.map((e) => getComputedStyle(e).color);
+      const frames = async (n: number) => { for (let i = 0; i < n; i++) await new Promise((r) => requestAnimationFrame(r)); };
+      const before = colours();
+      window.__lumenStore!.setTimeOfDay(sky);
+      const want = sky === 'night' ? 'night' : 'day';
+      for (let i = 0; i < 300 && document.documentElement.dataset.light !== want; i++) await frames(1);
+      await frames(2); // a part that fades by itself may take one more
+      const soon = colours();
+      await frames(40);
+      const end = colours();
+      return { late: soon.filter((c, i) => c !== end[i]).length, changed: before.filter((c, i) => c !== end[i]).length };
+    }, sky);
+    expect(late.late, sky).toBe(0);
+    if (sky === 'afternoon') expect(late.changed).toBeGreaterThan(20);
+  }
+});
+
 test('Settings: every page of it', async ({ page }, info) => {
   test.setTimeout(process.env.CI ? 300_000 : 120_000);
   for (const at of ['', '/me', '/lights', '/sun', '/home', '/building', '/app', '/people', '/help', '/credits', '/start&new=1']) {
@@ -274,16 +299,16 @@ test('light changes softly, and at once with Reduce motion', async ({ page }) =>
   await page.evaluate(() => window.__lumenStore!.setTimeOfDay('afternoon'));
   const fades = () => page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).transitionDuration));
   expect(await fades()).toBeLessThan(0.01);
-  // Every word at once, however deep it is: Safari used to hand the new ink down one element a frame.
-  const inks = await page.evaluate(() => {
-    let deep: Element = document.querySelector('.page')!;
-    for (let i = 0; i < 12; i++) deep = deep.appendChild(document.createElement('div'));
-    const read = () => [document.body, deep].map((e) => getComputedStyle(e).color);
-    read(); // the day's, so there is something to change from
-    window.__lumenStore!.setTimeOfDay('night');
-    return read();
-  });
-  expect(inks).toEqual(['rgb(246, 238, 228)', 'rgb(246, 238, 228)']); // --ink after dark, in light.css
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await expect.poll(fades).toBe(0.6);
+});
+
+test('the plan has its size with its first picture, without waiting for the browser to report one', async ({ page }) => {
+  await page.addInitScript(() => { window.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} }; });
+  await page.goto('/plan?demo=1');
+  const plan = page.getByRole('application', { name: /Floor plan/ });
+  await expect(plan).toBeVisible();
+  const box = (await plan.boundingBox())!;
+  expect(box.width).toBeGreaterThan(300);
+  expect(box.height).toBeGreaterThan(300);
 });
