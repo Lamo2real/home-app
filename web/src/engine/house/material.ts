@@ -40,9 +40,10 @@ const ROOFS: Partial<Record<HouseKind, number>> = { seam: 1, felt: 2 };
 const OPENINGS: Record<HouseWindow['kind'], number> = { window: 0, shop: 1, door: 2, gate: 3, garage: 4, louvre: 5 };
 
 /** What the sunny side of the street and of the yard sends back onto the walls in the shade: irradiance, the same for every house. */
-const bounce = { value: new THREE.Color(0, 0, 0) };
-export function setHouseBounce(s: { direction: { y: number }; sunColor: string; sunIntensity: number; hemiSky: string; hemiIntensity: number }): void {
+const bounce = { value: new THREE.Color(0, 0, 0) }, bounceSun = { value: new THREE.Vector3(0, 1, 0) };
+export function setHouseBounce(s: { direction: { x: number; y: number; z: number }; sunColor: string; sunIntensity: number; hemiSky: string; hemiIntensity: number }): void {
   const sun = new THREE.Color(s.sunColor).multiplyScalar(0.42 * s.sunIntensity * Math.max(0, s.direction.y)), sky = new THREE.Color(s.hemiSky).multiplyScalar(0.55 * s.hemiIntensity);
+  bounceSun.value.set(s.direction.x, s.direction.y, s.direction.z);
   // Pale plaster and paving: warmer than what falls on them.
   bounce.value.copy(sun.add(sky)).multiply(new THREE.Color(0.115, 0.105, 0.09));
 }
@@ -99,7 +100,7 @@ export function houseUniforms(materials: HouseMaterial[], windows: HouseWindow[]
     /** The way its walls run on the plan, and across: its floors' boards lie so. */
     hsHomeWay: { value: new THREE.Vector4(1, 0, 0, 1) },
     /** 0 by day .. 1 at night: how many lamps are on indoors; and how bright they look next to the daylight. */
-    hsBounce: bounce, hsLit: { value: 0 }, hsGain: { value: 1 },
+    hsBounce: bounce, hsBounceSun: bounceSun, hsLit: { value: 0 }, hsGain: { value: 1 },
     /** Street lamps: where (y in the engine) and how strong; their colour. */
     hsLamps: { value: Array.from({ length: LAMPS }, () => new THREE.Vector4(0, -1e4, 0, 0)) }, hsLampTint: { value: new THREE.Color('#ffd9b0') },
     /** Metres to the houses across the street, and how high they stand. */
@@ -112,11 +113,11 @@ export function houseUniforms(materials: HouseMaterial[], windows: HouseWindow[]
 const COMMON = /* glsl */ `
 #define HS_MATS HS_MAT_COUNT
 #define HS_WINS HS_WIN_COUNT
-uniform vec3 hsBounce; uniform float hsCut; uniform float hsLit; uniform float hsGain; uniform float hsGround; uniform float hsFade; uniform float hsCutOpen;
+uniform vec3 hsBounce; uniform vec3 hsBounceSun; uniform float hsCut; uniform float hsLit; uniform float hsGain; uniform float hsGround; uniform float hsFade; uniform float hsCutOpen;
 uniform vec4 hsLamps[${LAMPS}]; uniform vec3 hsLampTint;
 varying vec3 vHsP; varying vec3 vHsN;
-// What the ground and the sunny walls opposite send back: less of it lower down between the houses.
-vec3 hsFromYard(vec3 p, vec3 n) { return hsBounce * (1.0 - hsLit) * (1.0 - abs(n.y)) * mix(0.68, 1.0, smoothstep(0.0, 9.0, p.y - hsGround)); }
+// What the ground and the sunny walls opposite send back: less of it lower down between the houses, and little to a wall that faces the sun, for that one looks at walls in the shade.
+vec3 hsFromYard(vec3 p, vec3 n) { return hsBounce * (1.0 - hsLit) * (1.0 - abs(n.y)) * mix(0.68, 1.0, smoothstep(0.0, 9.0, p.y - hsGround)) * mix(1.0, 0.3, smoothstep(0.0, 0.35, dot(n, hsBounceSun))); }
 float hsHash(float n) { return fract(sin(n * 12.9898 + 4.1414) * 43758.5453); }
 float hsHash2(vec2 v) { return fract(sin(dot(v, vec2(127.1, 311.7))) * 43758.5453); }
 float hsNoise(vec2 v) { vec2 i = floor(v), f = fract(v); f = f * f * (3.0 - 2.0 * f); return mix(mix(hsHash2(i), hsHash2(i + vec2(1.0, 0.0)), f.x), mix(hsHash2(i + vec2(0.0, 1.0)), hsHash2(i + 1.0), f.x), f.y); }
