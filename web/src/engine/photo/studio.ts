@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 import { noCard } from '../light/no-card';
 import { cast, photoWorld, type P3, type PhotoWorld, type RGB3 } from '../../lib/photo-rays';
-import { dimness, exposure, seenLamp, whiteBalance, type PhotoSky } from '../../lib/photo-sky';
+import { dimness, exposure, lampShare, seenLamp, whiteBalance, type PhotoSky } from '../../lib/photo-sky';
 import { inPicture, PHOTO_ASPECT, pictureRay, type PhotoSpot } from '../../lib/photo-spot';
 import { SHADOW_LAYER } from '../build';
 import { rehearse } from '../materials/library';
@@ -54,6 +54,8 @@ export type Studio = {
 
 /** How strong each kind of lamp is, candela-like: only their proportions matter, the camera sets the rest. */
 const POWER: Record<string, number> = { ceiling: 7, pendant: 5, chandelier: 8, wall: 2.6, floor_lamp: 4.5, table_lamp: 2.4, spot: 4, track: 4.5, recessed: 5, strip: 2.6, bulb: 4 };
+/** The wall right behind a TV with its backlight full on, after dark and by day: brighter than the room, and still seen in daylight. */
+const HALO_NIGHT = 5, HALO_DAY = 12;
 /** Drawings for each layer at full care: directions of sky, spots on the sun, spots inside a lamp, and rays that bounce. */
 const COUNT = { shape: 12, sky: 200, skyBounce: 72, nightSky: 72, nightSkyBounce: 30, sun: 36, sunBounce: 40, lamp: 14, lampBounce: 26, glow: 6 };
 
@@ -249,6 +251,10 @@ export function createStudio(renderer: THREE.WebGLRenderer, home: () => HomeMode
       for (const m of l.bulbs) { m.emissive.setRGB(1, 1, 1); m.emissiveIntensity = 1; }
       for (const m of l.shades) { m.emissive.set('#ffdc8a'); m.emissiveIntensity = 1 / 7.5; }
       try { for (let i = 0; i < G; i++) { pass(1 / G, [[glow, 1]]); yield; } } finally { for (const m of [...l.bulbs, ...l.shades]) m.emissive.setRGB(0, 0, 0); }
+      if (l.halo) {
+        l.halo.visible = true;
+        try { for (let i = 0; i < G; i++) { pass(1 / G, [[`halo:${l.lightId}`, 1]]); yield; } } finally { l.halo.visible = false; }
+      }
       const cap = l.casts, r = l.kind === 'ceiling' ? 0.16 : 0.09;
       if (cap) cap.castShadow = false;
       try {
@@ -337,7 +343,7 @@ export function createStudio(renderer: THREE.WebGLRenderer, home: () => HomeMode
           if (has.has(id)) continue;
           has.add(id);
           for (const l of set.lamps) if (l.lightId === id && matters(l)) yield* lamp(l);
-          packUp(`lamp:${id}`, `glow:${id}`);
+          packUp(`lamp:${id}`, `glow:${id}`, `halo:${id}`);
         }
         small(512);
         restShadows();
@@ -345,19 +351,21 @@ export function createStudio(renderer: THREE.WebGLRenderer, home: () => HomeMode
       async print({ sky: S, lamps, lit }) {
         if (over() || !dark || !able()) return null;
         const sum = paper(W, H);
+        const dim = lit === 1 ? dimness(Math.max(0, ...[...lamps].filter(([id]) => set?.lamps.some((q) => q.lightId === id && q.roomId === roomId)).map(([, l]) => l.level))) : 0;
         try {
           own(() => {
             renderer.setRenderTarget(sum); renderer.clear();
             const put = (name: string, k: RGB3, ka = 0) => { const l = layers.get(name); if (l) dark!.addTo(sum, l, k, ka); };
             put('amb', S.amb, 1); put('skyZ', S.zenith); put('skyH', S.horizon); put('skyG', S.ground);
             if (S.sun) put('sun', S.sun);
-            // By day a lit shade must still look lit next to a sunny wall, so what glows is drawn stronger then.
+            // By day a lit shade must still look lit next to a sunny wall, so what glows is drawn stronger then. A night light's own glass is no brighter than a candle.
             for (const [id, l] of lamps) {
-              const i = Math.max(0.1, l.level), a = i ** 1.15, g = (2 + 47 * i) * (1 + 2.8 * S.day), c = seenLamp(l.rgb, S.day);
+              const i = Math.max(0.1, l.level), a = i ** 1.15 * lampShare(S.day), g = (2 + 47 * i) * (1 + 2.8 * S.day) * (1 - 0.7 * dim * (1 - S.day)), c = seenLamp(l.rgb, S.day);
               put(`lamp:${id}`, [c[0] * a, c[1] * a, c[2] * a]); put(`glow:${id}`, [c[0] * g, c[1] * g, c[2] * g]);
+              const b = i * (HALO_NIGHT + (HALO_DAY - HALO_NIGHT) * S.day), deep = (v: number) => b * v ** 1.45;
+              put(`halo:${id}`, [deep(c[0]), deep(c[1]), deep(c[2])]);
             }
           });
-          const dim = lit === 1 ? dimness(Math.max(0, ...[...lamps].filter(([id]) => set?.lamps.some((q) => q.lightId === id && q.roomId === roomId)).map(([, l]) => l.level))) : 0;
           const photo = await dark.develop(sum, { lift: (avg) => exposure(avg, S.day, lit, dim), wb: whiteBalance(S.day, dim), day: S.day, low: S.low, cam, street: outLift ? { picture: layers.get('out')!, lift: outLift } : null }, own);
           return over() ? null : photo;
         } finally { sum.dispose(); }

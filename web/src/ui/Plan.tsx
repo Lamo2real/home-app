@@ -28,6 +28,8 @@ import { fixtureBounds } from './plan/lamps';
 import { NorthCompass } from './plan/NorthCompass';
 import { PlanPanel } from './plan/PlanPanel';
 import { DEFAULT_SNAP, SNAP_STEPS, type Draft, type Tool, type ToolOptions } from './plan/types';
+import type { HomeLayout } from '../../../shared/contract';
+import { frontDoors } from '../lib/plan-look';
 import { fitView, layoutBounds, type Insets, type Size, type View } from './plan/viewport';
 
 type ToolDef = { id: Tool; label: string; Icon: ComponentType<{ size?: number; strokeWidth?: number }> };
@@ -46,6 +48,16 @@ const PLACING: Tool[] = ['room', 'door', 'window', 'furniture', 'lamp'];
 const PHONE_PAD = 30;
 /** On a computer: clear of the panel and the list of rooms, with its lengths well inside. */
 const WIDE_PAD = 48;
+/** On a phone a little more room on the side the front door is on: its words stand out there, by the arrow. */
+function withDoors(l: HomeLayout, i: Insets, phone: boolean): Insets {
+  if (!phone) return i;
+  const by = { ...i };
+  for (const { wall, out } of frontDoors(l)) {
+    const w = l.walls[wall]!, dx = -(w.b[1] - w.a[1]) * out, dz = (w.b[0] - w.a[0]) * out;
+    if (Math.abs(dx) > Math.abs(dz)) by[dx > 0 ? 'right' : 'left'] = 20;
+  }
+  return by;
+}
 /** The compass and the scale stand in a row under the home on a tall phone, px: it moves up for them where it can. */
 const COMPASS_ROW = 84;
 /** Tools that draw with taps on the plan: the phone's sheet stays down out of the way while they are on. */
@@ -168,7 +180,7 @@ export function PlanPage() {
     const barBottom = bar ? bar.offsetTop + bar.offsetHeight + 8 : 0;
     return phone ? { top: Math.max(64, barBottom), right: 0, bottom: sheetDown.current.high - 2, left: 0 } : { top: Math.max(72, barBottom), right: 0, bottom: 36, left: 0 };
   }, [phone]);
-  const whole = useCallback(() => fitView(layoutBounds(store.get().layout), size, insets(), phone ? PHONE_PAD : WIDE_PAD, phone && sheetDown.current.high > 100 ? COMPASS_ROW : 0), [size, insets, phone, store]);
+  const whole = useCallback(() => fitView(layoutBounds(store.get().layout), size, withDoors(store.get().layout, insets(), phone), phone ? PHONE_PAD : WIDE_PAD, phone && sheetDown.current.high > 100 ? COMPASS_ROW : 0), [size, insets, phone, store]);
   const fit = useCallback(() => { if (size.w && size.h) setView(whole()); }, [size, whole]);
 
   // First frame with a size: frame the whole home.

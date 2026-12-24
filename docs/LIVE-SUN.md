@@ -11,7 +11,7 @@ windows at the real angle, is as strong as it really is, and disappears when it 
 - In Live mode a small glass readout next to it says what the sky is doing, for example
   "Sunny · sun 24° high in the south-west · 610 W/m²", "Overcast · no direct sun",
   "Sun below the horizon · set 15:12 / rises 08:41" (before dawn the sunrise comes first:
-  "rises 08:41 / sets 15:12"). Tapping it opens a card with sunrise,
+  "rises 08:41 / sets 15:12"). On a phone it is one short line: "Sunny · sun low", "Sun down · up 08:41". Tapping it opens a card with sunrise,
   sunset, cloud cover, direct and diffuse light, and when the weather was last updated.
 - Sun patches fall on floors, walls and furniture through the window openings drawn in the Plan, and
   move through the day. Cloud cover softens and dims the direct light; fully overcast means a grey sky, even light

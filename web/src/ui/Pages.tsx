@@ -262,7 +262,20 @@ export function ScenesPage() {
               <p className="section-sub">Tap one, and the lights change.</p>
             </div>
           </div>
-          <div className="scene-grid">{builtIn.map((s) => card(s, describeScene(s.id)))}</div>
+          <div className="scene-shelf">
+            <div className="scene-grid all">
+              {builtIn.map((s) => card(s, describeScene(s.id)))}
+              {home && !full && (
+                <button className="scene-card scene-own" disabled={!hasLights} onClick={() => setEditing({ draft: newDraft(home), saved: false })}>
+                  <span className="scene-own-mount" aria-hidden="true"><span><Plus size={26} /></span></span>
+                  <span className="scene-card-text">
+                    <span className="scene-card-name">Make your own</span>
+                    <span className="scene-card-meta">You pick the light</span>
+                  </span>
+                </button>
+              )}
+            </div>
+          </div>
         </section>
 
         {mode === 'hue' && !!home && (

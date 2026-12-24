@@ -104,9 +104,9 @@ async function floorBrightness(page: Page, [px, pz]: readonly [number, number]):
 const shot = (page: Page, path: string, fullPage = false) => page.screenshot({ path, fullPage, animations: 'disabled' });
 
 for (const scene of [
-  { name: 'midday-clear', at: MIDDAY, sky: CLEAR, text: /^Sunny · sun 5\d° high in the south(-east|-west)? · 655 W\/m²$/, sun: 'direct' },
-  { name: 'midday-overcast', at: MIDDAY, sky: OVERCAST, text: /^Overcast · no direct sun$/, sun: 'up' },
-  { name: 'night', at: NIGHT_TIME, sky: NIGHT, text: /^Sun below the horizon · set 14:\d\d \/ rises 08:\d\d$/, sun: 'down' },
+  { name: 'midday-clear', at: MIDDAY, sky: CLEAR, text: /^Sunny · sun 5\d° high in the south(-east|-west)? · 655 W\/m²$/, short: /^Sunny · sun high up$/, sun: 'direct' },
+  { name: 'midday-overcast', at: MIDDAY, sky: OVERCAST, text: /^Overcast · no direct sun$/, short: /^Overcast · no direct sun$/, sun: 'up' },
+  { name: 'night', at: NIGHT_TIME, sky: NIGHT, text: /^Sun below the horizon · set 14:\d\d \/ rises 08:\d\d$/, short: /^Sun down · up 08:\d\d$/, sun: 'down' },
 ] as const) {
   test(`Live readout and light: ${scene.name}`, async ({ page }, info) => {
     const errors = watchErrors(page, { ignore: /409|Conflict/ });
@@ -114,8 +114,8 @@ for (const scene of [
     const api = await linkedHome(page, { site: SITE, sky: scene.sky });
     await openHome(page);
     await expectChoice(page, 'Now');
-    // Below 480 px wide (a phone) the night line is shorter, so it stays on one line in its pill.
-    await expect(readout(page)).toHaveText(scene.name === 'night' && isPhone(info) ? /^Sun down · up 08:\d\d$/ : scene.text);
+    // Below 480 px wide (a phone) the line is short and plain, so it stays on one line in its pill.
+    await expect(readout(page)).toHaveText(isPhone(info) ? scene.short : scene.text);
     await expect(page.locator('.sky-chip')).toHaveAttribute('data-sun', scene.sun);
     expect(api.skyCalls).toBeGreaterThanOrEqual(1);
     await liveDrawn(page);

@@ -54,6 +54,10 @@
   .room-panel { gap: 16px; padding: 14px 14px 12px; border-radius: 20px; }
   /* One height for every photograph, so names, switches and sliders side by side stand on one line. */
   .room-print .photo { aspect-ratio: 16 / 10; }
+  /* A card beside a longer one: its lamps share the height, so nothing is left empty at its foot. */
+  .room-panel { grid-template-rows: auto minmax(0, 1fr); }
+  .room-panel[data-print='false'] { grid-template-rows: minmax(0, 1fr); }
+  .room-panel-body { align-content: stretch; grid-template-rows: auto auto minmax(0, 1fr); }
 }
 
 /* Lamps, one line each. */
@@ -61,6 +65,12 @@
 @media (min-width: 1180px) {
   .room-panel .light-rows { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0 24px; }
   .room-panel .light-row:last-child:nth-child(odd) { grid-column: 1 / -1; }
+  /* The only lamp of a room has the whole foot of the card: larger glass, larger words. */
+  .room-panel .light-row:only-child { min-height: 76px; }
+  .room-panel .light-row:only-child .light-row-btn { gap: 18px; min-height: 76px; }
+  .room-panel .light-row:only-child .opal { width: 52px; height: 52px; }
+  .room-panel .light-row:only-child .light-row-name { font-size: var(--fs-l); }
+  .room-panel .light-row:only-child .light-row-meta { font-size: var(--fs-m); }
 }
 .light-row { display: flex; align-items: center; gap: 12px; min-height: 58px; box-shadow: var(--sh-row); }
 .room-view .light-row:first-child { box-shadow: none; }
@@ -90,6 +100,18 @@
 
 .scene-grid { display: grid; gap: 12px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 @media (min-width: 768px) { .scene-grid { gap: 20px; grid-template-columns: repeat(auto-fill, minmax(236px, 1fr)); } }
+/* The ready-made ones and the card to make your own fill their rows: eight cards, four or two in a row, and in threes the last is wide. */
+.scene-shelf { container-type: inline-size; }
+@container (min-width: 748px) {
+  .scene-grid.all { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .scene-grid.all > .scene-own { grid-column: span 2; }
+}
+@container (min-width: 1004px) {
+  .scene-grid.all { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .scene-grid.all > .scene-own { grid-column: auto; }
+}
+.scene-own-mount { flex: 1; display: grid; place-items: center; min-height: 96px; border-radius: 9px; background: var(--slot); box-shadow: var(--cut-rim), var(--cut); }
+.scene-own-mount > span { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 50%; background: var(--mat-plate); color: var(--ink); box-shadow: var(--edge), var(--h2); }
 .scene-cell { position: relative; display: grid; }
 .scene-card {
   position: relative; display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 8px 8px 12px; border-radius: var(--r3); text-align: left;

@@ -208,7 +208,7 @@ export function darkroom(renderer: THREE.WebGLRenderer) {
         for (let i = 0; i < m.length; i += 4) if (m[i + 2]! > 127) { s += ((m[i]! + m[i + 1]! / 255) / 255) * 28 - 14; n++; }
         const u = develop.uniforms;
         own(() => {
-          u.t!.value = sum.texture; u.ev!.value = o.lift(2 ** (s / Math.max(1, n))); u.day!.value = o.day; u.low!.value = o.low; u.punch!.value = 1.2 + 0.04 * o.day;
+          u.t!.value = sum.texture; u.ev!.value = o.lift(2 ** (s / Math.max(1, n))); u.day!.value = o.day; u.low!.value = o.low; u.punch!.value = 1.2 + 0.12 * o.day;
           (u.wb!.value as THREE.Vector3).set(...o.wb);
           (u.px!.value as THREE.Vector2).set(1 / w, 1 / h);
           u.street!.value = o.street?.picture.texture ?? null; u.lift!.value = o.street?.lift ?? 0;

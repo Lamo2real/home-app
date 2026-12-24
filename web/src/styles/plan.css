@@ -69,8 +69,8 @@
 .pl-door-leaf { stroke: var(--plan-ink); stroke-width: 2; stroke-linecap: round; pointer-events: none; }
 .pl-door-swing { fill: none; stroke: rgba(29, 26, 23, 0.5); stroke-width: 1; stroke-dasharray: 3 3; pointer-events: none; }
 .pl-front-arrow { fill: none; stroke: var(--ink); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.pl-front-plate { fill: var(--ink); }
-.pl-front-label { fill: var(--plate); font: 600 12px var(--font); }
+.pl-front-plate { fill: rgba(250, 247, 241, 0.9); stroke: rgba(43, 32, 22, 0.2); stroke-width: 0.75; }
+.pl-front-label { fill: var(--plan-label); font: 600 12px var(--font); }
 @media (max-width: 767px) { .pl-front-label { font-size: 10.5px; } }
 .pl-opening[data-warn='true'] .pl-win, .pl-opening[data-warn='true'] .pl-door-leaf { stroke: var(--plan-bad); }
 

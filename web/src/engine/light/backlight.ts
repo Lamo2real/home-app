@@ -45,6 +45,16 @@ export function findBacklights(layout: Pick<HomeLayout, 'furniture' | 'fixtures'
   }
 }
 
+/** The TV the strip `id` shines round, for a photograph (engine/photo/set.ts): its middle, the way it faces, half its size; null: it is no backlight. */
+export function roundTv(id: string): { at: THREE.Vector3; n: THREE.Vector3; half: [number, number] } | null {
+  const n = strips.get(id);
+  if (n === undefined) return null;
+  const at = backlight.blAt.value[n]!, to = backlight.blTo.value[n]!;
+  return { at: new THREE.Vector3(at.x, at.y, at.z), n: new THREE.Vector3(to.x, 0, to.y), half: [at.w, to.z] };
+}
+/** How bright the wall is `d` metres from the TV's edge, 0..1: the same fall-off as the paint's own, below. */
+export const backFade = (d: number) => 0.6 * Math.exp((-d * d) / 0.014) + 0.4 * Math.exp(-d / 0.18);
+
 /** How strongly the wall right at the edge is lit, against the strip's own light (which is so many times further from the rest of the room). */
 const EDGE = 7;
 /** The strip `id` shines so now. */
