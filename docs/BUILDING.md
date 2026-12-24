@@ -316,7 +316,7 @@ the room behind is a grey depth, and the glass shows a bright piece of sky over 
 
 ### At night
 
-Rooms light up one after another as it gets dark, about three in ten in the end, each with its own warm white, some behind
+Rooms light up one after another as it gets dark, a good third of them in the end, each with its own warm white, some behind
 drawn curtains; most shops stay lit. **Your own windows** (the ones the spec names, or those within 1.05 m of one of your
 rooms) come on first and stay on, so you can find your home from the street. Each shows **its own room as it is really lit**:
 as bright as the lamps it has on (`hsMuch`), in their colour, with light on its reveal and sill that is gone from the wall after half a metre (`windowGlow`, one draw call, only at

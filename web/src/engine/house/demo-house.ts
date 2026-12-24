@@ -75,12 +75,12 @@ export const DEMO_HOUSE: HouseSpec = {
   frame: { on: 'map', at: [-5.2, 18], turn: 180 },
   ground: 0,
   materials: {
-    ochre: { kind: 'plaster', colour: '#ecd5a0' },
+    ochre: { kind: 'plaster', colour: '#eed1a3' },
     cream: { kind: 'plaster', colour: '#f0eadb', rough: 0.86 },
     blocks: { kind: 'blocks', colour: '#d0c5ab' },
     granite: { kind: 'granite', colour: '#6f6a66' },
     stone: { kind: 'ashlar', colour: '#8f8a80' },
-    yard: { kind: 'render', colour: '#eadfc4' },
+    yard: { kind: 'render', colour: '#eaddc6' },
     roof: { kind: 'seam', colour: '#4d5254', rough: 0.62 },
     // The front house's roof is sheet metal too, painted the red-brown of its time and faded since.
     sheet: { kind: 'seam', colour: '#664738', rough: 0.72 },
