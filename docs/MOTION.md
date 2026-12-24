@@ -53,7 +53,8 @@ Only real changes animate, and each plays once:
 - **Reduced motion.** With *Reduce motion* on, the app-wide rule in `base.css` makes every animation and
   transition instant: highlights jump, blooms and entrances don't play. The tour cuts from step to step
   (one 3D frame each), nothing counts, charts appear drawn, no wash and no blur, and each step holds 6 s. Colour and state still change,
-  because they carry meaning.
+  because they carry meaning. A transition there lasts exactly 0 s: with any longer one on every element, Safari passes a
+  new colour down the page one element a frame, and on a slow phone words are left in the last light's ink.
 
 ## Files
 

@@ -41,5 +41,7 @@ input, textarea { caret-color: var(--link); }
 [data-side='left'] :is(.shell, .splash, .snap)::before { background-image: url('/assets/ui/plaster-l-1.webp'); }
 
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: 0.001ms !important; transition-duration: 0.001ms !important; }
+  /* 0s, not nearly 0: any longer and Safari hands a new colour down the page one element a frame, so words keep the last light's ink. */
+  *, *::before, *::after { animation-duration: 0.001ms !important; transition-duration: 0s !important; transition-delay: 0s !important; }
+  .photo > img { transition-duration: 0.001ms !important; } /* its end takes the old picture away (Photo.tsx) */
 }

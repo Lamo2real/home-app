@@ -274,6 +274,16 @@ test('light changes softly, and at once with Reduce motion', async ({ page }) =>
   await page.evaluate(() => window.__lumenStore!.setTimeOfDay('afternoon'));
   const fades = () => page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).transitionDuration));
   expect(await fades()).toBeLessThan(0.01);
+  // Every word at once, however deep it is: Safari used to hand the new ink down one element a frame.
+  const inks = await page.evaluate(() => {
+    let deep: Element = document.querySelector('.page')!;
+    for (let i = 0; i < 12; i++) deep = deep.appendChild(document.createElement('div'));
+    const read = () => [document.body, deep].map((e) => getComputedStyle(e).color);
+    read(); // the day's, so there is something to change from
+    window.__lumenStore!.setTimeOfDay('night');
+    return read();
+  });
+  expect(inks).toEqual(['rgb(246, 238, 228)', 'rgb(246, 238, 228)']); // --ink after dark, in light.css
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await expect.poll(fades).toBe(0.6);
 });
