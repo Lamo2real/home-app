@@ -161,8 +161,9 @@ and curtains let the day through (`LT_SHEER`); they hang a hand from the glass, 
 **A room of white tiles is brighter.** Its walls hand the light on again and again, so more of all its light comes round
 (`TILED` in `rooms.ts`; by day `ROUND_TILED`), its least light is higher (`WHITE_TILES`) and the eye opens a little wider for it
 (`TILED_WIDE`): white tiles are seen as white. That holds for a space that is a bathroom and nothing else. The tiles and the bath
-mirror the window as a shape with edges, a little different in each tile. The still view has the windows as lamps already,
-so glaze adds only a little to them there (`ltMirrored`): both in full burnt a patch of the wall out.
+mirror the window as a shape with edges, a little different in each tile. Glaze takes that from the
+shader's own windows, moving and at rest (`ltMirrored`), never from the still view's window lamps as well: the two together
+burnt a patch of the wall out, and a lamp's few places left stripes in it.
 
 At night the window glass mirrors the lit room, moving and at rest: docs/WINDOW-VIEWS.md "The glass itself".
 

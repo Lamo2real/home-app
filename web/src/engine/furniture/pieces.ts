@@ -272,7 +272,7 @@ const FURNITURE: Record<string, Make> = {
     k.box(M.woodLight, w, 0.02, d, 0, h - 0.02, 0, 0.002);
   },
   desk: (k, w, h, d, a, rnd, dress) => desk(k, w, h, d, a, rnd, dress),
-  bathtub: (k, w, h, d) => bathtub(k, w, h, d),
+  bathtub: (k, w, h, d, _a, _rnd, dress) => bathtub(k, dress.kit, w, h, d),
   sink: (k, w, h, d, _a, _rnd, dress) => {
     const top = Math.min(0.12, h * 0.2);
     k.box(M.woodLight, w - 0.02, Math.max(h - top - 0.1, 0.05), d - 0.03, 0, Math.min(0.1, h * 0.3), -0.01, 0.004);
@@ -517,9 +517,9 @@ function kettle(k: Kit, x: number, y: number, z: number) {
 /**
  * A bath as one skin of enamel at any size: up its outside from a foot set back, over a rim you could lay a hand on, and down
  * a steep inside to its floor. Less light gets in at the foot and down inside: that is on its corners. A tap on the rim's middle, at
- * the wall, the overflow under it and the drain in the floor.
+ * the wall, the overflow under it and the drain in the floor. `tap`: what only dresses it, as over a basin.
  */
-function bathtub(k: Kit, w: number, h: number, d: number) {
+function bathtub(k: Kit, tap: Kit, w: number, h: number, d: number) {
   const N = 72, RIM = Math.min(0.042, d * 0.08), deep = Math.max(h * 0.24, Math.min(h * 0.5, 0.11)), hw = w / 2, hd = d / 2;
   // One ring each: how far in from the size at its ends and at its sides, how high, how square (a high number: squarer), how light.
   const rings: [ends: number, sides: number, y: number, square: number, light: number][] = [];
@@ -551,9 +551,9 @@ function bathtub(k: Kit, w: number, h: number, d: number) {
   k.post(M.chrome, 0.026, 0.005, 0, deep - 0.004, 0, 0.024, 24);
   const z = -hd + RIM * 0.55;
   k.add(M.chrome, new THREE.CylinderGeometry(0.03, 0.03, 0.008, 24).rotateX(Math.PI / 2 - 0.1).translate(0, h - 0.1, -hd + RIM + R + 0.012));
-  k.post(M.chrome, 0.021, 0.006, 0, h, z, 0.021, 20);
-  k.pipe(M.chrome, [[0, h, z], [0, h + 0.09, z], [0, h + 0.125, z + 0.03], [0, h + 0.128, z + 0.1], [0, h + 0.1, z + 0.125]], 0.0125, 14);
-  for (const s of [-1, 1]) { k.post(M.chrome, 0.019, 0.045, s * 0.11, h, z, 0.016, 20); k.bar(M.chrome, [s * 0.11, h + 0.04, z], [s * 0.155, h + 0.052, z], 0.0055, 10); }
+  tap.post(M.chrome, 0.021, 0.006, 0, h, z, 0.021, 20);
+  tap.pipe(M.chrome, [[0, h, z], [0, h + 0.09, z], [0, h + 0.125, z + 0.03], [0, h + 0.128, z + 0.1], [0, h + 0.1, z + 0.125]], 0.0125, 14);
+  for (const s of [-1, 1]) { tap.post(M.chrome, 0.019, 0.045, s * 0.11, h, z, 0.016, 20); tap.bar(M.chrome, [s * 0.11, h + 0.04, z], [s * 0.155, h + 0.052, z], 0.0055, 10); }
 }
 
 // ---------- putting a piece together ----------

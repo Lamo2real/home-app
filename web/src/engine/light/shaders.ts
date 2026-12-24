@@ -88,8 +88,10 @@ float ltTurned() { return 0.92 - 0.18 * ltWn.y + 0.2 * ltHaze.w * max(0.0, -ltWn
 // How a window shines, by how far to its side a spot is (the cosine) and how far under it (1: straight down): evenly from all of its
 // pane, and more of it down to the floor, from the sky, than up to the ceiling, from the ground.
 float ltPane(float c, float down) { return c * smoothstep(0.19, 0.34, c) * (0.95 + 0.6 * down); }
+// How much of a mirror glaze is (tiles, a bath): 1 smooth, 0 rough or metal.
+float ltGlazed(float rough, float metal) { return (1.0 - smoothstep(0.14, 0.34, rough)) * (1.0 - metal); }
 // What glaze and polish mirror of the room this spot is in: the ceiling lighter, the floor darker, its corners soft, and while the
-// view moves its windows (the still view has them as lamps). The rougher it is the more it is all one light.
+// view moves its windows (the still view has them as lamps; in glaze, where each picture's lamp would leave a mark of its own, it takes them from here too). The rougher it is the more it is all one light.
 // A smooth surface that is no metal is glazed: it shows more of the room than paint does.
 vec3 ltMirrored(vec3 viewDir, vec3 viewNormal, float rough, float metal) {
   vec3 all_ = max(ltRoomLight(), vec3(0.0)) * RECIPROCAL_PI;
@@ -104,8 +106,7 @@ vec3 ltMirrored(vec3 viewDir, vec3 viewNormal, float rough, float metal) {
   float up = smoothstep(-blur, blur, q.y - hi.y + blur * 0.5), down = 1.0 - smoothstep(0.0, blur, q.y - lo.y);
   float k = mix(0.72 + 0.34 * clamp(q.y / hi.y, 0.0, 1.0), 0.42, down);
   k = mix(k, 1.2, up) * (1.0 - 0.3 * exp(-(e.x + e.y + e.z - min(e.x, min(e.y, e.z)) - max(e.x, max(e.y, e.z))) / (0.12 + blur)));
-  // (The still view has the windows as lamps already: glaze adds only a little to them, or a wall of tiles burns out white.)
-  float glaze = (1.0 - smoothstep(0.14, 0.34, rough)) * (1.0 - metal), glass = 1.0 - step(0.5, ltMode.z) + 0.3 * glaze;
+  float glaze = ltGlazed(rough, metal), glass = mix(1.0 - step(0.5, ltMode.z), 1.0, glaze);
   k = max(0.0, 1.0 + (k - 1.0) * (1.0 + glaze)) * (1.0 + 1.5 * glaze);
   vec3 c = all_ * k;
   if (glass > 0.0) for (int i = 0; i < ${MAX_WINDOWS}; i++) {
@@ -421,7 +422,7 @@ export function installLight() {
     swap(C, 'lights_fragment_begin', `#if ( NUM_${kind}_LIGHTS > 0 ) && defined( RE_Direct )`,
       `#if ( NUM_${kind}_LIGHTS > 0 ) && defined( RE_Direct ) && ( ! defined( LT_OUTSIDE ) || ( defined( STANDARD ) && ! defined( USE_ENVMAP ) ) || NUM_${kind}_LIGHTS < 3 )`);
   }
-  swap(C, 'lights_fragment_begin', 'IncidentLight directLight;', '#ifdef LT_LIT\nltPlace( vViewPosition, geometryNormal );\n#endif\nIncidentLight directLight;');
+  swap(C, 'lights_fragment_begin', 'IncidentLight directLight;', '#ifdef LT_LIT\nltPlace( vViewPosition, geometryNormal );\nvec3 ltF0 = material.specularColor; float ltF90 = material.specularF90;\n#endif\nIncidentLight directLight;');
   swap(C, 'lights_fragment_begin', 'getPointLightInfo( pointLight, geometryPosition, directLight );', `getPointLightInfo( pointLight, geometryPosition, directLight );
 		#ifdef LT_LIT
 		directLight.color *= ltReach( ltLampRoom[ i ].x );
@@ -434,6 +435,9 @@ export function installLight() {
 		if ( ltLampRoom[ 0 ].y > 0.0 ) {
 			vec3 ltTo = spotLight.position - geometryPosition; float ltD = dot( ltTo, ltTo ), ltC = dot( directLight.direction, spotLight.direction );
 			directLight.color *= ltPane( ltC, dot( directLight.direction, viewMatrix[ 1 ].xyz ) ) / max( smoothstep( spotLight.coneCos, spotLight.penumbraCos, ltC ), 1e-3 ) * ltD / ( ltD + ltLampRoom[ 0 ].y );
+			// Glaze mirrors the whole window at once (ltMirrored), not this one point of it.
+			float ltOwn = 1.0 - ltGlazed( material.roughness, metalnessFactor );
+			material.specularColor = ltF0 * ltOwn; material.specularF90 = ltF90 * ltOwn;
 			#ifdef LT_SHEER
 			// A curtain hangs a hand from the glass: lit by the whole pane, never by the nearest point of it.
 			directLight.color *= ltD / ( ltD + 0.8 );
@@ -446,6 +450,7 @@ export function installLight() {
   swap(C, 'lights_fragment_begin', 'getDirectionalLightInfo( directionalLight, directLight );', `getDirectionalLightInfo( directionalLight, directLight );
 		#if defined( LT_LIT ) && UNROLLED_LOOP_INDEX == 0
 		vec3 ltShine = reflectedLight.directSpecular;
+		material.specularColor = ltF0; material.specularF90 = ltF90;
 		if ( ltMode.y > 0.5 ) directLight.color = mix( directLight.color, ltMode.z > 0.5
 			? max( ltRoomLight(), vec3( 0.0 ) ) * ltTurned() * ltCorner() * mix( 1.0, ltUnder, mix( 0.6, 0.85, ltHaze.w ) ) * RECIPROCAL_PI * ltMode.w : directLight.color * ltSkyIn.rgb * ( 1.0 - ltHome.w ), ltIn ) * ltFront();
 		// The sun's patch in a room: never so bright that the floor or the tiles under it are gone.
