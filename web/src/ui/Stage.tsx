@@ -2,7 +2,7 @@
  * Home: the 3D home and the few quiet parts round it (docs/LOOK.md "Home"): keys at the top, opal lamps on the lamps,
  * room names on small plates, the shelf of scenes. The engine draws the home; this file places the parts on it.
  */
-import { Building2, Check, ChevronUp, DoorOpen, Footprints, Hand, Lamp, LogOut, Maximize2, Play, X } from 'lucide-react';
+import { Building2, Check, ChevronUp, DoorOpen, Footprints, Hand, Lamp as LampIcon, LogOut, Maximize2, Play, X } from 'lucide-react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent as RPointerEvent } from 'react';
 import type { Anchor, House, Quality, View } from '../engine';
 import { findImagerySource, IMAGERY_CREDIT, loadGroundPhoto, OUTLINE_CREDIT, photoLayers, photoZoom } from '../lib/aerial';
@@ -840,7 +840,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
             </>}
             {folds && (
               <button className="chip glass walk-scenes" aria-expanded={shelf} onClick={() => setShelfOpen(!shelf)}>
-                <Lamp size={20} strokeWidth={1.8} aria-hidden="true" />
+                <LampIcon size={20} strokeWidth={1.8} aria-hidden="true" />
                 <span className="walk-scenes-text"><span className="walk-scenes-name">Scenes</span><span className="walk-scenes-now">{[unlinkedFocus ? 'Whole home' : walkName, scenes.find((s) => s.id === active)?.name].filter(Boolean).join(' · ')}</span></span>
                 <ChevronUp size={18} strokeWidth={1.8} aria-hidden="true" />
               </button>
