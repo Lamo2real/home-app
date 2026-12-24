@@ -4,6 +4,7 @@
  * front of the house covers it. One draw call.
  */
 import * as THREE from 'three';
+import { registerMaterial } from './light/materials';
 
 type P = readonly [number, number];
 const OUT = 0.16, SOFT = 0.55, EDGE = 0.62;
@@ -47,7 +48,8 @@ export function homeMark(rings: readonly (readonly P[])[], rooms: readonly (read
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(tint, 4));
-  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: DAY, vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
+  // `finished`: the still view shows it as this view does, not as a white band.
+  const m = new THREE.Mesh(g, registerMaterial(new THREE.MeshBasicMaterial({ color: DAY, vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }), { outside: false, finished: true }));
   m.name = 'home-mark';
   m.visible = false;
   m.raycast = () => {};

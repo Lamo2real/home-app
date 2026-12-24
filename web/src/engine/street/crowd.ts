@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { groundAt, ownHouses, seasonOf, type CarKind, type Season, type StreetSpec, type ThingKind } from '../../lib/street-spec';
 import { STREET_FILES, geometryOf, pack, plain, tile } from './assets';
 import { KERB_M } from './ground';
+import { registerMaterial } from '../light/materials';
 import { outside, type Quality, type StreetLight } from './light';
 import { hasKerb, readMap, toLine, type Area } from './maps';
 import { HIDDEN, pickLevels, type Kind } from './levels';
@@ -101,8 +102,10 @@ export function buildCrowd(spec: StreetSpec, light: StreetLight, quality: Qualit
     items.push({ sort: of('car'), m: new THREE.Matrix4().compose(at, turn, new THREE.Vector3(1, 1, 1)), at, r: 2.6, color: new THREE.Color(c.color), body: [b[0] * k, b[1], b[2], 0] });
     blob(e, n, 2.55 * b[0], 1.28, w, 1);
   });
+  const heads: number[] = [];
   spec.lamps.forEach((l) => {
     const [e, n] = l.at, foot = groundAt(spec.ground, e, n);
+    heads.push(e, foot + l.height, -n);
     if (l.kind === 'wire') {
       add('wire', e, foot + l.height + 0.38, n, facing(l.angle) + Math.PI / 2, [1, 1, 1], 0.6);
       // The wire goes to the houses on both sides.
@@ -215,6 +218,24 @@ export function buildCrowd(spec: StreetSpec, light: StreetLight, quality: Qualit
   if (wires.length) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(wires, 3)); // A wire is about a centimetre thick and a line always one pixel: the further off, the fainter.
     const px = { value: 1 }, m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { stPx: px, stBounce: light.uniforms.stBounce }, vertexShader: 'uniform float stPx; varying float vA; void main() { vec4 p = modelViewMatrix * vec4(position, 1.0); float up = cameraPosition.y - (modelMatrix * vec4(position, 1.0)).y; vA = min(0.85, 0.011 * stPx / max(0.1, -p.z)) * (1.0 - smoothstep(3.0, 11.0, up)) * (1.0 - smoothstep(25.0, 80.0, -p.z)); gl_Position = projectionMatrix * p; }', fragmentShader: 'uniform vec3 stBounce; varying float vA; void main() { if (vA < 0.01) discard; gl_FragColor = vec4(stBounce * 0.02, vA); }' }), l = new THREE.LineSegments(g, m), view = new THREE.Vector2();
     l.onBeforeRender = (r, _s, c) => { px.value = r.getDrawingBufferSize(view).y * 0.5 * (c as THREE.PerspectiveCamera).projectionMatrix.elements[5]!; m.uniformsNeedUpdate = true; }; l.name = 'street-wires'; l.renderOrder = 4; lod.add(l); drop.push(g, m); }
+
+  // The glow round each lamp's head at night: seen from the air too, where its hat hides the lamp itself. One draw call.
+  if (heads.length) {
+    const g = new THREE.BufferGeometry(), px = { value: 1 }, view = new THREE.Vector2(); g.setAttribute('position', new THREE.Float32BufferAttribute(heads, 3));
+    const m = registerMaterial(new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { stPx: px, stNight: light.uniforms.stNight, stGlowK: light.uniforms.stGlowK },
+      vertexShader: 'uniform float stPx; uniform float stNight; void main() { vec4 p = modelViewMatrix * vec4(position, 1.0); p.z += 0.7; gl_Position = stNight > 0.02 ? projectionMatrix * p : vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = clamp(1.9 * stPx / max(0.1, -p.z), 3.0, 220.0); }',
+      fragmentShader: `uniform float stNight; uniform float stGlowK; void main() {
+        float r = length(gl_PointCoord - 0.5) * 2.0, soft = max(0.0, 1.0 - r);
+        gl_FragColor = vec4(vec3(1.0, 0.82, 0.6) * stNight * stGlowK * (0.5 * soft * soft * soft + 5.0 * smoothstep(0.2, 0.05, r)), 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+    }));
+    const p = new THREE.Points(g, m); p.name = 'street-lamp-glow'; p.renderOrder = 5; p.raycast = () => {};
+    p.onBeforeRender = (r, _s, c) => { px.value = r.getDrawingBufferSize(view).y * 0.5 * (c as THREE.PerspectiveCamera).projectionMatrix.elements[5]!; m.uniformsNeedUpdate = true; };
+    lod.add(p); drop.push(g, m); still += heads.length / 3;
+  }
 
   // ---------- which model for which thing
   const eye = new THREE.Vector3(), last = new THREE.Vector3(Infinity, 0, 0), way = new THREE.Vector3(), lastWay = new THREE.Vector3(), inv = new THREE.Matrix4(), view = new THREE.Matrix4(), frustum = new THREE.Frustum(), ball = new THREE.Sphere();
