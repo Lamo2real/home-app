@@ -198,6 +198,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
         h.on('walk', (e) => {
           walkingRef.current = e.on;
           setWalking(e.on ? { roomId: e.roomId } : null);
+          setShelfOpen((open) => e.on && open); // folded again at the end of each walk, even when the next one starts at once
           if (!e.on) { setAimId(null); setWindowTap(null); setWallPick(null); requestAnimationFrame(() => (showWalkRef.current ?? walkInRef.current)?.focus({ preventScroll: true })); return; }
           // The Walk in button is gone: the keyboard goes to the page, so W A S D and Enter work at once.
           (document.activeElement as HTMLElement | null)?.blur?.();
@@ -558,7 +559,6 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
   const scenesHere = !unlinkedFocus || !!walking;
   // Walking on a phone held upright the shelf is folded into one button, so the room fills the screen (docs/WALK.md "On a phone").
   const tallPhone = useTallPhone(), [shelfOpen, setShelfOpen] = useState(false), folds = isWalking && tallPhone, shelf = !folds || shelfOpen;
-  useEffect(() => { if (!isWalking) setShelfOpen(false); }, [isWalking]);
   // The scene highlight slides to the chosen scene and takes on its colour (docs/MOTION.md).
   const barShown = !selectedLight && !editMode && !notLinked && !noLamps && scenesHere;
   const [sceneRef, sceneBox, sceneStill] = useIndicator<HTMLDivElement>(`${barShown}|${active}|${visible}|${shelf}`);
