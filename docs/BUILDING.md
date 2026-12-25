@@ -325,9 +325,12 @@ the room behind is a grey depth, and the glass shows a bright piece of sky over 
 
 Two shop windows beside each other are one shop, and no two shops beside each other sell the same (`house/shops.ts`): books, a cafe,
 flowers, clothes, a bakery. Through the glass you see its goods on a deck right behind the pane, tables or a counter, and what stands
-along the walls; the lamps are on by day too. Over its windows is one word in letters, what it sells and never a name; a cafe and a
-flower shop have an awning. Letters and awnings are added to the house's own materials, when its spec has shop windows and room for
-them, so no spec changes. Without a graphics card there are neither.
+along the walls; the lamps are on by day too, bright enough to be seen from the street. Over its windows, or over one of them where a bay or
+a pipe is in the way, is a painted board with one word on it in raised letters, what it sells and never a name; small lamps light it softly at
+night. A cafe and a flower shop have an awning: a roller on the wall, cloth that hangs a little between its seams, a hem in scallops, a bar and two
+iron arms; under it the wall and the glass are in the shade. A house's first ten shops (`DRESSED`) have all of that, the rest of a very big one a
+simpler kind, so it stays within its triangles. Letters, boards and awnings are added to the house's own materials, when its spec has shop
+windows and room for them, so no spec changes. Without a graphics card there are neither.
 
 ### At night
 

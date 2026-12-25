@@ -187,7 +187,7 @@ export const DEMO_HOUSE: HouseSpec = {
           edges: [4], walls: street,
           windows: [
             { window: 'grand', x: FRONT.filter((x) => x !== 16 && x !== 18), z: [SILLS[0]!] }, { window: 'french', x: [16, 18], z: [4.32] }, { window: 'arched', x: [...FRONT, 5.1, 28.9], z: [SILLS[1]!] },
-            { window: 'shop', x: [3, 6.35, 9.7, 13.05, 20.95, 24.3, 27.65, 31], z: [0.62] }, { window: 'portal', x: [17], z: [0.02] },
+            { window: 'shop', x: [2, 6.25, 9.7, 13.05, 20.95, 24.3, 27.75, 32], z: [0.62] }, { window: 'portal', x: [17], z: [0.02] },
           ],
           bays: [bay(5.1), bay(28.9)],
           balconies: [{ x: [14.75, 19.25], z: [4.3], out: 0.95, slab: { material: 'cream', thick: 0.17 }, rail: { kind: 'bars', material: 'iron', height: 1 } }],
@@ -205,7 +205,7 @@ export const DEMO_HOUSE: HouseSpec = {
       trims: [cornice(FRONT_TOP, [0, 3, 4, 5]), course(FRONT_TOP - 0.6, 0.24, 0.5, [1, 2], 'slab'), course(3.8, 0.07, 0.16, [1, 2]), course(6.94, 0.05, 0.14, [1, 2]), course(3.94, 0.17, 0.32, [0, 3, 4, 5]), plinth([0, 3, 4, 5])],
       quoins: [{ edges: [0, 3, 4, 5], material: 'corner', z: [4.34, FRONT_TOP - 0.85], long: 0.62, short: 0.4, height: 0.39, out: 0.05 }],
       pipes: [
-        { edge: 4, x: 12.3, z: [0.35, 9.75], material: 'pipe' }, { edge: 4, x: 21.7, z: [0.35, 9.75], material: 'pipe' }, { edge: 5, x: 7.95, z: [0.35, 9.75], material: 'pipe' }, { edge: 5, x: 18.05, z: [0.35, 9.75], material: 'pipe' },
+        { edge: 4, x: 7.54, z: [0.35, 9.75], material: 'pipe' }, { edge: 4, x: 26.46, z: [0.35, 9.75], material: 'pipe' }, { edge: 5, x: 7.95, z: [0.35, 9.75], material: 'pipe' }, { edge: 5, x: 18.05, z: [0.35, 9.75], material: 'pipe' },
         { edge: 1, x: 12.9, z: [0.3, 9.95], material: 'pipe' }, { edge: 2, x: 8.9, z: [0.3, 9.95], material: 'pipe' }, { edge: 2, x: 19.4, z: [0.3, 9.95], material: 'pipe' },
       ],
       roof: { material: 'lid', slopes: FRONT_SLOPES, dormers: [small(4, [1.9, 5.1, 8.5, 12.3, 17, 21.7, 25.5, 28.9, 32.1]), small(5, [2.6, 6.2, 9.6, 13, 16.4, 19.8, 23.4]), small(2, [4.4, 10, 15.6]), small(1, [6.5, 12.9])] },

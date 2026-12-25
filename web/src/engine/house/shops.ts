@@ -1,32 +1,40 @@
 /**
- * The shops in a house's ground floor (docs/BUILDING.md "Shops"): which shop is behind which window, its word in letters on the wall, and
- * its awning. Two windows beside each other are one shop, and no two shops beside each other sell the same. The words say what is
+ * The shops in a house's ground floor (docs/BUILDING.md "Shops"): which shop is behind which window, its word in raised letters on a
+ * painted board, and its awning. Two windows beside each other are one shop, and no two shops beside each other sell the same. The words say what is
  * sold, never a name. What is seen through the glass is drawn in the shader (SHOP_GLSL).
  */
 import type { HouseMaterial, HousePoint, HouseSpec } from '../../lib/house-spec';
 import { HOUSE_LIMITS } from '../../lib/house-spec';
 
-/** What the shader knows a shop by: its place in this list. `cloth`: its awning, one colour or striped with cream. */
-export const SHOPS: readonly { word: string; cloth?: { material: string; striped: boolean } }[] = [
-  { word: 'BOOKS' },
-  { word: 'CAFE', cloth: { material: '~red', striped: false } },
-  { word: 'FLOWERS', cloth: { material: '~green', striped: true } },
-  { word: 'CLOTHES' },
-  { word: 'BAKERY' },
+/** What the shader knows a shop by: its place in this list. `board`: the painted board its word stands on. `cloth`: its awning, one colour or striped with cream. */
+export const SHOPS: readonly { word: string; board: string; cloth?: { material: string; striped: boolean } }[] = [
+  { word: 'BOOKS', board: '~board' },
+  { word: 'CAFE', board: '~wine', cloth: { material: '~red', striped: false } },
+  { word: 'FLOWERS', board: '~board', cloth: { material: '~green', striped: true } },
+  { word: 'CLOTHES', board: '~board' },
+  { word: 'BAKERY', board: '~wine' },
 ];
-/** The materials letters and awnings are made of, after the house's own. */
+/** The materials letters, boards and awnings are made of, after the house's own; the way each shows at night by itself is GLOWS. */
 const OWN: Record<string, HouseMaterial> = {
-  '~letters': { kind: 'plain', colour: '#2b2a28', rough: 0.5 },
-  '~red': { kind: 'plain', colour: '#743a30', rough: 0.95 },
-  '~green': { kind: 'plain', colour: '#39513f', rough: 0.95 },
-  '~cream': { kind: 'plain', colour: '#ddd3bd', rough: 0.95 },
+  '~letters': { kind: 'plain', colour: '#e4d3a6', rough: 0.5 },
+  '~board': { kind: 'plain', colour: '#1f332c', rough: 0.8 },
+  '~wine': { kind: 'plain', colour: '#3a1812', rough: 0.8 },
+  '~red': { kind: 'plain', colour: '#47201b', rough: 0.95 },
+  '~green': { kind: 'plain', colour: '#263f30', rough: 0.95 },
+  '~cream': { kind: 'plain', colour: '#cfc3a6', rough: 0.95 },
 };
+/** How softly a shop's letters, their board and its cloth are lit at night: small lamps over the board, the window's light through the cloth. */
+const GLOWS: Record<string, number> = { '~letters': 0.5, '~board': 0.2, '~wine': 0.2, '~red': 0.12, '~green': 0.12, '~cream': 0.09 };
+/** The same for each of a house's materials, in their order: 0 for its own. */
+export const shopGlows = (names: string[]): number[] => names.map((n) => GLOWS[n] ?? 0);
 /** A house's materials, with those of its shops when it has any and there is room for them. */
 export function houseMaterials(spec: HouseSpec): Record<string, HouseMaterial> {
   const own = Object.keys(spec.materials).length + Object.keys(OWN).length <= HOUSE_LIMITS.materials && Object.values(spec.windows).some((w) => w.kind === 'shop');
   return own ? { ...spec.materials, ...OWN } : spec.materials;
 }
 
+/** So many shops of a house have raised letters and cloth in folds: the rest of a very big one are simpler. */
+export const DRESSED = 10;
 /** Windows further apart than this, middle to middle, are not one shop, metres. */
 const APART = 4.4;
 /** A wall's shop windows as shops: the numbers of one or two of them, from left to right. */
@@ -58,7 +66,7 @@ const LETTERS: Record<string, { wide: number; lines: number[][] }> = {
   W: { wide: 0.84, lines: [[0, 1, 0.21, 0, 0.42, 0.85, 0.63, 0, 0.84, 1]] },
   Y: { wide: 0.58, lines: [[0, 1, 0.29, 0.48, 0.58, 1], [0.29, 0.48, 0.29, 0]] },
 };
-const GAP = 0.24, THICK = 0.15;
+const GAP = 0.24, THICK = 0.145;
 /** A word's strokes, each four corners counter-clockwise, in a line `high` metres high round x = 0; and how wide it is. */
 export function wordStrokes(word: string, high: number): { strokes: HousePoint[][]; wide: number } {
   const all = [...word].map((c) => LETTERS[c]!), wide = all.reduce((n, l) => n + l.wide + GAP, -GAP), strokes: HousePoint[][] = [], h = THICK / 2;
