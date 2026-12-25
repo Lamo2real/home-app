@@ -5,7 +5,8 @@ on every poll is what got the home rate limited (Hue answered 429 and the app sh
 
 - light and grouped_light (what changes when someone flips a switch) are fetched at most every `FAST_SECONDS`;
 - room, device, scene, bridge and zigbee_connectivity at most every `SLOW_SECONDS`;
-- after a light command or scene recall the fast types are marked dirty, so the next poll fetches them again;
+- after a light command or scene recall the fast types are marked dirty, so the next poll fetches them again,
+  whichever container answers it: `freshen` reads the shared mark first (one small read, at most once a second);
 - when Hue answers 429, nobody calls Hue until the back-off ends: Retry-After when Hue sends it, else 30 s,
   doubling on each 429 in a row up to 5 minutes. A successful fetch ends the back-off.
 
@@ -44,6 +45,8 @@ FAST_TYPES = ("light", "grouped_light")
 # 14 400 calls a day even with a window open all day, plus one call a minute for the rest.
 FAST_SECONDS = 6.0
 SLOW_SECONDS = 60.0
+# A container that looked at the shared dirty mark this recently does not look again.
+DIRTY_LOOK_SECONDS = 1.0
 BACKOFF_FIRST = 30.0
 BACKOFF_MAX = 300.0
 RETRY_AFTER_MAX = 86_400.0  # a used-up daily allowance resets within 24 h
@@ -75,13 +78,13 @@ class Backoff:
 
 @dataclass
 class Snapshot:
-    """What this container knows. `synced` is when it last read DynamoDB."""
+    """What this container knows. `looked` is when it last read the shared dirty mark."""
 
     entries: dict[str, Entry] = field(default_factory=dict)
     backoff: Backoff | None = None
     dirty_at: float = 0.0
     reset_at: float = 0.0
-    synced: float = 0.0
+    looked: float = 0.0
 
 
 class HueCache:
@@ -108,6 +111,33 @@ class HueCache:
     def backing_off(self) -> Backoff | None:
         b = self.mem.backoff
         return b if b is not None and b.until > self._clock.now() else None
+
+    def freshen(self, types: tuple[str, ...]) -> None:
+        """Before answering a poll: hear what the other containers did, so `due` is right for all of them.
+
+        A lamp may have been changed through another container a moment ago. This one still holds a young copy from
+        before that, so its own `due` would say there is nothing to fetch and the poll would show the old lamp.
+        """
+        if self.backing_off() is not None:
+            return  # nobody asks Hue now, and the answer says it is stale
+        if self._clock.now() - self.mem.looked >= DIRTY_LOOK_SECONDS and not self.due(types):
+            self._look_for_dirty()
+        if self.due(types):
+            self.sync()  # another container may have fetched it already, or started a back-off
+
+    def _look_for_dirty(self) -> None:
+        """Only the dirty mark: a full `sync` would read every snapshot on every poll. Errors are logged and ignored."""
+        self.mem.looked = self._clock.now()
+        try:
+            item = self._db.get_item(
+                TableName=self._table,
+                Key={"pk": {"S": self._scope.pk}, "sk": {"S": SK_DIRTY}},
+                ConsistentRead=True,
+            ).get("Item")
+            if item:
+                self.mem.dirty_at = max(self.mem.dirty_at, float(item["at"]["N"]))
+        except (ClientError, BotoCoreError, ValueError, KeyError) as exc:
+            logger.warning("hue cache read failed", extra={"errorType": type(exc).__name__})
 
     def sync(self) -> None:
         """Merge DynamoDB into this container's copy (newer wins). Errors are logged and ignored."""
@@ -138,7 +168,7 @@ class HueCache:
         self.mem.entries = {k: e for k, e in self.mem.entries.items() if e.fetched > self.mem.reset_at}
         # DynamoDB is the shared truth for the back-off: another container may have ended it.
         self.mem.backoff = backoff
-        self.mem.synced = self._clock.now()
+        self.mem.looked = self._clock.now()
 
     def _query(self) -> list[dict[str, Any]]:
         pages = self._db.get_paginator("query").paginate(

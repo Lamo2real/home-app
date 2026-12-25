@@ -37,11 +37,14 @@ A new wording is a new version. Everyone who ticked an older one is gated until 
 
 No record, or `subscribed: false`, or an old version: every route that touches a home answers **403
 `consent_required`** (`routes/common.py` `home()`). `GET /api/me` still works and says so (`consent`), and the web
-app then shows one friendly screen: **tick to subscribe again**, or **delete my account**. The owner and the
+app then shows one screen in place of everything else (`web/src/ui/ConsentGate.tsx`): **the box** with the exact words
+(`web/src/lib/consent.ts`), never ticked for the person, and **Start**; or **Sign out**; or **Delete my account**, which
+asks first. After the tick Lumen starts again. When the words have changed since the page was loaded (409
+`consent_version`) the box goes away and **Show the new words** loads Lumen again. The owner and the
 `household` group are never gated. Stopping the emails also stops the person's daylight worker; ticking again starts
 it as it was.
 
-People the owner added before v1.17 have no record, so they see the gate once and tick.
+Someone the owner adds has no record either, so they see the gate once, after choosing their password, and tick.
 
 ## Stop emails, and the unsubscribe link
 
@@ -76,6 +79,10 @@ here. Backups keep deleted data for up to 35 days.
   day's codes. A verified domain and SES lift that; there is none yet, and no marketing mail is sent.
 
 ## What is not built yet
+
+In the web app: **Make an account** (so today people come in through an invite, and tick on the gate), Settings → **Stop
+emails**, the `/unsubscribe` page, `/terms`, and Delete my account in Settings → Me (the gate has it). The API for them
+is ready.
 
 Sending the marketing emails (needs a domain and SES, and a plain-text part in the emails). The list, the consent
 proof and the unsubscribe link are ready for it.
