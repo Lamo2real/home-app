@@ -11,6 +11,7 @@ import { smoothstep } from './light/ease';
 import { CUT_SHARE } from '../lib/room-sight';
 import { OUTSIDE_WALL } from '../lib/walk';
 import { WALL_HEIGHT, backOf, buildFurnitureItem, capOf, caseBack, sashOf } from './build';
+import { lowTop } from './furniture/pieces';
 import { M, disposeObject } from './materials/palette';
 import type { LayoutView } from './layout-view';
 
@@ -270,7 +271,7 @@ export class HomeCut {
     if (!hung && LOWERED.has(f.kind)) {
       const [w, , d] = furnitureSize(f), low = buildFurnitureItem({ ...f, position: [0, 0, 0], rotation: 0, size: [w, y - foot, d] }), meshes = this.cutAll(obj, null, -100);
       // From behind, once the wall is down, a case has a back of thin board.
-      if (f.kind === 'bookshelf' || f.kind === 'wardrobe') low.add(new THREE.Mesh(caseBack(w, d, y - foot, f.kind === 'bookshelf'), M.wall));
+      if (f.kind === 'bookshelf' || f.kind === 'wardrobe') low.add(new THREE.Mesh(caseBack(w, d, y - foot, f.kind === 'bookshelf'), M.wall), lowTop(w, d, y - foot, f.kind === 'bookshelf'));
       // (The whole piece throws the shadow, down to this height: `heights`.)
       low.traverse((o) => { o.castShadow = false; o.userData = { ...o.userData, decor: true, cutTop: true }; });
       obj.add(low);

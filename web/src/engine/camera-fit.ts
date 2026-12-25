@@ -8,6 +8,11 @@ import * as THREE from 'three';
 export const BASE_FOV = 32;
 /** The picture starts this far in front of the camera, m; walking has its own (lib/third-person.ts THIRD.near). */
 export const NEAR = 0.1;
+/**
+ * From further off it starts further off too: `away` metres from what the camera looks at. With 10 cm the depth of a wall 60 m
+ * away is a step of millimetres, and the tiles on it and the plaster behind them took turns: grey shards on a bathroom's wall.
+ */
+export const nearFor = (away: number): number => THREE.MathUtils.clamp(away * 0.025, NEAR, 1.5);
 
 /** A camera spot and what it looks at. */
 export type CameraView = { pos: THREE.Vector3; target: THREE.Vector3 };

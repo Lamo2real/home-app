@@ -136,7 +136,8 @@ describe('the home\'s own front', () => {
       if (k >= FRONTS) ends.set(k - FRONTS, [...(ends.get(k - FRONTS) ?? []), pos[i * 3 + 1]!]);
     }
     expect([...ends.keys()].sort()).toEqual(front.ways.map((_, k) => k));
-    for (const y of ends.values()) expect([...new Set(y)].sort((a, b) => a - b)).toEqual([-0.12, 1000]);
+    // At a corner of the home the plaster goes on over the end of the home's own wall, from under the low one's stone (0.25 m) up.
+    for (const y of ends.values()) expect([...new Set(y)].filter((h) => h !== 0.25).sort((a, b) => a - b)).toEqual([-0.12, 1000]);
     expect(homeFront(built.solid.home, built.panes.home, built.walls, [])).toBeNull();
   });
 });

@@ -38,7 +38,7 @@ cut open at its floor, with the street round it: the navy grid is only in the to
 
 - 2.4 s, one eased move (`web/src/lib/flight.ts`, `light/cut.ts`). It moves from the first frame and slows gently into the
   end. **Your home is what you look at all the way:** the look is on it well before halfway and the zoom runs a little ahead,
-  while the camera keeps the building view's slant for longer (so walls stand upright) and turns evenly to the home view. On an upright phone, where the home would be a third of the picture between roofs and road, it comes near, turns and looks down sooner (`flightPose`, `tall`). The way
+  while the camera keeps the building view's slant for longer (so walls stand upright) and turns evenly to the home view. Halfway the home is the largest thing in the picture, with its courtyard and the crossing beside it. On an upright phone it turns and looks down a little sooner, and looks a little to the side on the way, so that no corner of the home leaves the picture (`flightPose`, `tall`, `ASIDE`). The nearest thing drawn moves off with the distance (`nearFor` in `engine/camera-fit.ts`), or tiles and the plaster under them would fight for the same pixels from afar. The way
   out is the same way back. The tour's own flight goes through a point high over the home instead (`hoverPose`).
 - **The house opens in one piece** (`BuildingView.setFade`, `HouseModel.setOpen`). You see the whole house for the first sixth
   of the way (0.4 s). Then all from your floor's line up, whole windows, balconies and roof, goes 5 m up
@@ -93,7 +93,7 @@ cut open at its floor, with the street round it: the navy grid is only in the to
 - **Outside, the camera looks a little lower the nearer and the lower it is** (`camera-fit.ts` `aimDown`): what the scene bar would hide is
   the foot of the building and its pavement. The whole building on screen: at its middle, as the flight leaves it. On an upright phone
   the camera stays a little higher (`LOWEST`), or the roof across the street hides the street.
-- **The cut is a real section** (`house/front.ts`): one stone coping lies on all the home's outer walls, over the plaster's edge and over the bricks, with broken edges, a small overhang, mortar joints and the shade it throws. At a corner where a whole wall meets a low one, the whole one ends in one straight cut from its stone down to the low one's: nothing stands in between (`frontTops`). The ends of walls are plastered (`MARK.sawn`: the side that looks into the room).
+- **The cut is a real section** (`house/front.ts`): one stone coping lies on all the home's outer walls, over the plaster's edge and over the bricks, with broken edges, a small overhang, mortar joints and the shade it throws. At a corner where a whole wall meets a low one, the whole one ends in one straight cut from its stone down to the low one's: nothing stands in between (`frontTops`). The ends of walls are plastered (`MARK.sawn`: the side that looks into the room), at a corner over the end of the home's own wall too, so an end is one colour.
 - **From the street** the whole house stands between the bars (`fitUpright`, camera-fit.ts): the lower the camera, the further off it stays, so no roof is behind the keys. From the air you may go as near as you like.
 - **Reduce motion:** no flight and no fade, a cut to the end.
 - The engine draws only while the camera or the fade moves: the building view, standing still, draws nothing

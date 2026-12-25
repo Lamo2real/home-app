@@ -934,6 +934,38 @@ function seams(feel: Feel, w: number, h: number): THREE.Mesh | null {
   return m;
 }
 
+/**
+ * The top of a low bookcase or wardrobe in the cut home (engine/home-cut.ts), `y` its height: a bare board from above, it read as a box. So its
+ * frame shows as fine joints round the edge and over the doors' meeting, and a little stands on it, as people do: folded blankets and a box, or books and a jar.
+ */
+export function lowTop(w: number, d: number, y: number, books: boolean): THREE.Group {
+  const k = new Kit(), on = new Kit(), line = books ? '#3b231a' : '#7d5f42', J = 0.011, E = Math.min(0.055, w * 0.12, d * 0.12), H = 0.0015, dw = w - E * 2, dd = d - E * 2;
+  for (const s of [-1, 1]) {
+    k.box(M.trim, dw, H, J, 0, y, (s * dd) / 2, 0, line);
+    k.box(M.trim, J, H, dd, (s * dw) / 2, y, 0, 0, line);
+  }
+  if (w > 0.7) k.box(M.trim, J, H, dd, 0, y, 0, 0, line);
+  const group = new THREE.Group(), rnd = seeded(41);
+  k.build(group);
+  if (w < 0.6 || d < 0.24) return group;
+  if (books) {
+    const at = stack(on, -w * 0.27, y, 0, rnd, 4);
+    jar(on, -w * 0.27, at, 0, 0.035, 0.09, '#e9e2d4');
+    jar(on, w * 0.29, y, 0.01, 0.075, 0.2, '#7f918a');
+    jar(on, w * 0.29 - 0.17, y, -0.01, 0.05, 0.12, '#d8c7ad');
+  } else {
+    // Blankets, each folded a little smaller than the one under it; a box with its lid.
+    const deep = Math.min(0.36, d * 0.66);
+    ['#ece5d8', '#b9785a', '#8f9d93'].forEach((c, i) => on.box(M.small, 0.44 - i * 0.03, 0.055, deep - i * 0.02, -w * 0.24, y + i * 0.056, 0, 0.022, c, 3));
+    on.box(M.small, 0.36, 0.17, deep, w * 0.25, y, 0, 0.008, '#c9b795', 2);
+    on.box(M.small, 0.38, 0.045, deep + 0.02, w * 0.25, y + 0.17, 0, 0.008, '#ddd0b6', 2);
+    on.box(M.small, 0.08, 0.035, 0.003, w * 0.25, y + 0.08, deep / 2 + 0.001, 0, '#6b5c49');
+  }
+  const things = on.build();
+  things.name = 'on-top';
+  return group.add(things);
+}
+
 /** What stands on a model the code-built piece would have dressed the same. */
 const TOPPED: Record<string, (dress: Dress, w: number, h: number, d: number, a: Around, rnd: () => number) => void> = {
   coffee_table: (x, w, h, d, _a, rnd) => onTable(x, w, h, d, rnd), tv_console: onConsole, nightstand: (x, w, h, d, _a, rnd) => bedside(x, w, h, d, rnd),
