@@ -16,19 +16,23 @@
 @import './account.css';
 @import './motion.css';
 @import './tour.css';
+@import './respond.css';
 
 /* ---------- walking inside a room (docs/WALK.md) ---------- */
 
 .overlay[hidden] { display: none; }
 .walk-room { gap: 8px; margin: 0; }
 .walk-room svg { color: var(--accent); flex: none; }
-/* The dot: where a click lands. A ring that fills in the accent when a lamp is under it. */
+/* The dot: where a click lands. It never changes: the lamp under it gets a line round it and its name shows.
+   With the mouse locked to the view (which hides the computer's own arrow) the same arrow stands here, its tip on the spot. */
 .walk-dot {
   position: absolute; left: 50%; top: 50%; z-index: 5; width: 10px; height: 10px; margin: -5px 0 0 -5px;
   border-radius: 50%; border: 1.5px solid rgba(255, 248, 238, 0.85); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35);
-  pointer-events: none; transition: transform var(--t-glide) var(--ease-glide), background 0.2s;
+  pointer-events: none;
 }
-.walk-dot[data-aim='true'] { transform: scale(1.5); background: var(--accent); border-color: var(--accent); }
+.walk-dot[data-arrow] { width: auto; height: auto; margin: 0; border: 0; border-radius: 0; box-shadow: none; z-index: 20; }
+.walk-dot[data-arrow] > svg { display: block; margin: -1.5px 0 0 -1.5px; overflow: visible; }
+.walk-aim[data-pressed] { scale: 0.95; background: var(--mat-lit); }
 .walk-aim {
   position: absolute; left: 50%; top: calc(50% + 22px); z-index: 5; transform: translateX(-50%);
   display: grid; justify-items: center; gap: 1px; margin: 0; padding: 6px 12px; border-radius: var(--radius-s);

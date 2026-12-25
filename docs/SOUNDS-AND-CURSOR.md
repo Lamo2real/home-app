@@ -9,22 +9,33 @@ arrow:
 - while dragging, resizing or orbiting
 - on disabled controls
 
-There are two exceptions:
-- Text inputs, number inputs and textareas keep the typing I-beam so the owner can see where they type.
-- Walking inside a room on a computer (docs/WALK.md "Moving"), the mouse is locked to the view: the browser hides
-  the arrow and the dot in the middle of the view is the pointer, so the view can turn round and round. The owner
-  approved this on 2026-12-17. Esc, another window or a sheet brings the arrow back. Lumen never sets a cursor
-  itself for this (no `cursor:` in CSS, no `style.cursor` in JS): hiding it is the browser's part of Pointer Lock.
+- in text and number fields: the blinking line in the field shows where you type
+- on every page, map and pop-up
+
+There is no exception (the owner, 2026-12-25: "the pointer should never change … nowhere"; until then text fields had the
+typing I-beam).
+
+**Walking on a computer** (docs/WALK.md "Moving") the mouse is locked to the view, so you can turn round and round, and a
+browser hides its arrow while it does that. Lumen draws the same arrow, still, in the middle of the view, its tip on the spot
+a click acts on: black with a white edge on a Mac, white with a black edge elsewhere. The lamp it points at gets the line round
+it and its name; the arrow stays as it is. Esc, another window or a sheet brings the computer's own arrow back, and the drawn one goes.
+Not in Lumen's hands: the size and colour set in the computer's own settings, and the computer's own pointer while a file is dragged in from another app.
 
 How:
-- A global rule in `web/src/styles/base.css`:
-  - `*, *::before, *::after { cursor: default !important; }`
-  - `input:not([type=range]):not([type=checkbox]):not([type=radio]):not([type=color]), textarea, [contenteditable=true] { cursor: text !important; }`
-- Remove every other `cursor:` declaration in the CSS.
-- Remove every JS write to `style.cursor`, for example in the engine or the Plan canvas.
-- An e2e test asserts the computed cursor is `default` on a sample of interactive elements, the 3D
-  canvas and the Plan canvas, including while dragging on the Plan. It also asserts the cursor is `text`
-  in a number field.
+- One global rule in `web/src/styles/base.css`: `*, *::before, *::after { cursor: default !important; }`. No other `cursor:` in
+  the CSS and no JS write to `style.cursor`.
+- `web/src/lib/pointer.ts`: the browser's own drag of a link, a picture or marked words is stopped, and so is
+  scrolling with the middle button (Windows): both bring their own pointer.
+- `web/e2e/sounds-cursor.spec.ts` looks at every element of every page, while dragging on the Plan and in a number field.
+
+### What answers instead
+
+What you point at shows it, and shows the press (`web/src/styles/respond.css`):
+- Pointed at: a control gets a little darker by day and lighter at night; a blue one gets lighter; a plain row gets a soft
+  face; a switch, a slider's cap, the compass and a field get a soft ring.
+- Pressed: it gives way a little, at once. A slider's cap and the compass get a blue ring.
+- While walking, a press shows on the name of the lamp in the middle.
+- No glints or sweeps. A finger does not point, so a phone shows only the press.
 
 ## Click sounds
 

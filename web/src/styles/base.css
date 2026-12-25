@@ -9,11 +9,10 @@ body {
 }
 /*
  * One cursor that never changes (docs/SOUNDS-AND-CURSOR.md): the default arrow everywhere, on buttons,
- * the 3D view and the Plan, while dragging and when disabled. Only text fields keep the I-beam.
- * These are the only cursor rules in Lumen.
+ * text fields, the 3D view and the Plan, while dragging and when disabled. This is the only cursor rule in Lumen.
+ * What you point at and press shows it instead (respond.css).
  */
 *, *::before, *::after { cursor: default !important; }
-input:not([type=range]):not([type=checkbox]):not([type=radio]):not([type=color]), textarea, [contenteditable=true] { cursor: text !important; }
 ::selection { background: var(--enamel); color: var(--on-enamel); }
 :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; border-radius: var(--r1); }
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; }
