@@ -143,6 +143,8 @@ test('somebody invited ticks the emails box once, by hand, and is in', async ({ 
   const tick = page.getByRole('checkbox', { name: 'Lumen is free. In return, you get emails from Lumen' });
   await expect(tick).not.toBeChecked();
   await expect(page.getByRole('navigation')).toHaveCount(0); // nothing of a home to press yet
+  // The browser has drawn it: right after a page with the 3D home, Chromium takes no picture before the first frame.
+  await page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))));
   await page.screenshot({ path: `${SHOTS}/${info.project.name}-consent.png` });
   for (const el of await page.locator('.auth-card').locator('button, label').all()) {
     expect((await el.boundingBox())!.height, await el.textContent() ?? '').toBeGreaterThanOrEqual(47.5);
