@@ -116,6 +116,8 @@ const MOON_LAMPS = 0.02;
 const MOONLIT: Readonly<Rgb> = [0.9, 1, 1.13];
 /** By day the eye takes a room lit by a blue sky for white, this much of the way (a sunset stays warm); and white walls are seen as white, not grey: so much wider it opens. */
 const DAY_WHITE = 0.7, DAY_WIDE = 0;
+/** The sun comes in by a side window only, and the wall across stands in it: that wall sends its warm light in, and no sunny floor makes the eye close. */
+const ACROSS_WIDE = 0.16, ACROSS_WARM: Readonly<Rgb> = [0.035, 0, -0.05];
 /** With a high sun behind you the houses across stand in it, four times as bright as in the shade: the view is held back by so much. */
 const SUN_ACROSS = 0.55;
 /** With the sun over the houses across you look at their shady side: the eye opens for it, so the yard is a good stop brighter than the room (shaders.ts ltAgainst holds the sunny roofs). */
@@ -576,13 +578,14 @@ export class HomeLight {
     const { r, g, b: blue } = this.sky.wallSky, clean = balance([r, g, blue].map((v) => v / Math.max(1e-6, lum([r, g, blue]))) as Rgb, DAY_WHITE * day * k * smoothstep(0, 0.2, 1 - r / Math.max(1e-6, blue)));
     // Used to lamplight, the eye takes its green for grey: skin and wool under a warm lamp are never olive.
     const lampy = k * (1 - day) * smoothstep(0, 0.12, adapted[2] / Math.max(1e-6, adapted[0]) - 1);
-    const want = look.map((v, i) => v * adapted[i]! * clean[i]! * (1 + lampy * LAMP_GREEN[i]!)) as Rgb;
+    const share = at ? smoothstep(0, 0.4, sunShare(at, this.toSun)) : 0, skims = at && !at.tiled ? 4 * share * (1 - share) * smoothstep(2, 6, m.sunE) * k : 0;
+    const want = look.map((v, i) => v * adapted[i]! * clean[i]! * (1 + lampy * LAMP_GREEN[i]! + skims * ACROSS_WARM[i]!)) as Rgb;
     // In a dark room the eye opens up, never all the way: dark stays dark, but you see where you are.
     const here = at ? rooms.indexOf(at) : -1, round = here < 0 ? null : this.light.round[here]!;
-    const open = round ? Math.pow(Math.min(3, Math.max(1 + (at?.tiled ? TILED_WIDE : DAY_WIDE) * day, Math.pow((0.2 + 0.15 * day) / Math.max(1e-6, lum(round) * this.exposure(m, k)), 0.6))), k) : 1;
+    const open = round ? Math.pow(Math.min(3, Math.max(1 + (at?.tiled ? TILED_WIDE : DAY_WIDE) * day, Math.pow((0.2 + 0.15 * day) / Math.max(1e-6, lum(round) * this.exposure(m, k)), 0.6))), k) * (1 + ACROSS_WIDE * skims) : 1;
     const eye = wb.map((v, i) => v + (want[i]! - v) * ease) as Rgb;
     this.wide += (open - this.wide) * ease;
-    const into = at ? smoothstep(0, 0.4, sunShare(at, this.toSun)) : 0, hold = at ? 1 + (SUN_ACROSS + (SHADE_ACROSS - SUN_ACROSS) * into - 1) * smoothstep(2, 6, m.sunE) : 1;
+    const into = share, hold = at ? 1 + (SUN_ACROSS + (SHADE_ACROSS - SUN_ACROSS) * into - 1) * smoothstep(2, 6, m.sunE) : 1;
     this.held += (hold - this.held) * ease;
     // Settled only once the sky's light was worked out with this same white balance: else one more frame.
     const still = k === target && Math.max(...eye.map((v, i) => Math.abs(v - want[i]!))) < 0.004 && Math.max(...eye.map((v, i) => Math.abs(v / wb[i]! - 1))) < 0.01 && Math.abs(this.wide / open - 1) < 0.01 && Math.abs(this.held / hold - 1) < 0.01;

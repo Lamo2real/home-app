@@ -10,7 +10,7 @@ import { HomeLight } from '../src/engine/light/home-light';
 import {
   adaptTo, balance, clearMood, lampLight, liveMood, lum, mixMood, MOODS, moodStep, whiteOf, type Rgb, type SkyName,
 } from '../src/engine/light/moods';
-import { drawsWithoutCard, SLOW_MS, softwareDrawn } from '../src/engine/light/no-card';
+import { drawsWithoutCard, noCard, SLOW_MS, softwareDrawn } from '../src/engine/light/no-card';
 import { PACE, Pace, smallScreen, SOFT_MOVING, SOFT_POINTS, softRatio } from '../src/engine/light/pace';
 import { CELLS, NOWHERE, planHome } from '../src/engine/light/plan-map';
 import { lightRooms, windowKey, windowLight, roomShapes, sunInto, sunPatches, sunShare } from '../src/engine/light/rooms';
@@ -487,6 +487,13 @@ describe('a first visit (docs/LIVE-SUN.md "A first visit")', () => {
     warmer.lost();
     warmer.step(scene, camera, 'screen');
     expect(drawn).toHaveLength(3);
+  });
+
+  it('asks the graphics card for its name once: each question waits until the card is done with all it was sent', () => {
+    const card = (name: string) => { let asked = 0; return { gl: { RENDERER: 0x1f01, getParameter: () => { asked++; return name; } } as unknown as WebGL2RenderingContext, asked: () => asked }; };
+    const real = card('ANGLE (A graphics card)'), none = card('Google SwiftShader');
+    for (let i = 0; i < 5; i++) { expect(noCard(real.gl)).toBe(false); expect(noCard(none.gl)).toBe(true); }
+    expect([real.asked(), none.asked()]).toEqual([1, 1]);
   });
 });
 
