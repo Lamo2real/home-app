@@ -171,8 +171,8 @@ const leans = (shape, p, n) => {
       if (l > 90) times(o, [1 - 0.085 * beard, 1 - 0.06 * beard, 1 - 0.04 * beard]);
       to(o, [58, 43, 34], line * clamp(0.62 + 0.55 * fine) * 0.9);
     } else if (a > 0.24) {
-      const near = Math.min(...knuckles.map((k) => Math.hypot(a - k[0], y - k[1], z - k[2]))), red = Math.exp(-((near / 0.013) ** 2));
-      times(o, [1 - 0.01 * red, 1 - 0.11 * red, 1 - 0.1 * red]);
+      const near = Math.min(...knuckles.map((k) => Math.hypot(a - k[0], y - k[1], z - k[2]))), red = Math.exp(-((near / 0.017) ** 2)); // (twice as red, on a hand hanging down, was a patch with an edge)
+      times(o, [1 - 0.005 * red, 1 - 0.05 * red, 1 - 0.045 * red]);
     }
   });
   pic.shut(W > 600 ? 93 : 88);
@@ -184,6 +184,24 @@ const leans = (shape, p, n) => {
   for (const p of skin.P) if (Math.abs(p[0]) < 0.03 && p[1] > 1.535 && p[1] < 1.546 && p[2] > 0.038) p[1] = 1.5475;
   skin.save(skin.P.map(face), skin.N.map((n, i) => leans(face, skin.P[i], n)));
   eyes.save(eyes.P.map(face));
+  // His hair stood off his crown by up to 9 mm: near its edge the room behind him showed between scalp and locks, as pale specks. So where his scalp
+  // is painted dark it comes up under the hair: as high as the lowest third of the locks round there.
+  const mid = [0, 1.69, -0.005], polar = (p) => { const d = sub(p, mid), r = Math.hypot(...d); return [d.map((v) => v / r), r]; }, locks = mesh('hair').P.filter((p) => p[1] > 1.7).map(polar), scalp = mesh('skin');
+  scalp.save(scalp.P.map((p) => {
+    const much = smooth(p[1], 1.722, 1.748) * (1 - smooth(p[2], 0.015, 0.035));
+    if (!much) return p;
+    const [d, r] = polar(p), near = locks.filter(([e]) => d[0] * e[0] + d[1] * e[1] + d[2] * e[2] > 0.985).map(([, s]) => s - r).sort((a, b) => a - b);
+    return add(mid, d, r + Math.max(0, near[Math.floor(near.length * 0.33)] ?? 0) * much);
+  }));
+}
+
+// ---- the short hairs painted on his skin end where his hair does: below it, over his forehead, their edge was a thin line standing in the air ----
+{
+  const fade = gltf.meshes.find((m) => m.name === 'fade').primitives[0], { P, I } = mesh('fade'), a = gltf.accessors[fade.indices], [, write, , size] = READ[a.componentType];
+  for (let i = 0; i < I.length; i += 3) {
+    if (!I.slice(i, i + 3).some((k) => P[k][1] < 1.755 && P[k][2] > 0.05)) continue;
+    for (const k of [1, 2]) bytes[a.bufferView][write](I[i], (a.byteOffset ?? 0) + (i + k) * size); // a triangle without a size
+  }
 }
 
 // ---- creases where an arm and a leg bend ----

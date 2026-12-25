@@ -273,7 +273,8 @@ is at rest, or as you walk in, never before the first view, and is not kept by t
 - **His hair is soft at its edge** (`HAIRLINE` and `HAIRS` in `engine/person.ts`). Over his forehead and beside his eyes there are fewer and fewer locks over the last
   2.5 cm, on the short hairs painted under them: it was a row of dark teeth. While the view moves each point of a lock is there or not, as
   before; in the still view chance decides, anew for each of its pictures (`ltShade.x`), and their average is fine hair with nothing to sort. On his crown the locks
-  lie along his head (`person-face.mjs`): they stood up in spikes.
+  lie along his head (`person-face.mjs`): they stood up in spikes. They still stood up to 9 mm off his scalp there, and near its edge the room showed through as pale specks: his
+  scalp comes up under them. The short hairs painted over his forehead end where his hair does.
 - **Light goes into his skin** (`SKIN`): it runs a quarter further round him than round cloth, and in the half-shade red is what comes out. All of him still has one shader.
 - **His face** (`web/scripts/person-face.mjs`) is painted by where a point is on his head, in the large and the small picture alike: brows hair by hair, the fold
   of the lid, shade under brow, nose and lower lip, the line of his lips, a hint of beard, redder ears and knuckles. His eyes lie 3 mm deeper and his brows stand

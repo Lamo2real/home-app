@@ -256,6 +256,17 @@ describe('the person', () => {
     const top = all.filter((q) => q.y > 1.76).map((q) => { const d = [q.x, q.y - 1.69, q.z + 0.005], r = Math.hypot(...d); return { d: d.map((v) => v / r), r }; });
     for (const q of top.filter((_, i) => i % 40 === 0)) { const near = top.filter((o) => q.d.reduce((n, v, k) => n + v * o.d[k]!, 0) > 0.99); expect(q.r - near.reduce((n, o) => n + o.r, 0) / near.length).toBeLessThan(0.005); }
   });
+  it('his scalp comes up under the hair on his crown, and no painted hair hangs below his hairline', async () => {
+    const all = skins((await person()).object), at = (name: string) => { const p = all.find((s) => s.name === name)!.m.geometry.getAttribute('position'); return Array.from({ length: p.count }, (_, i) => [p.getX(i) * 0.9, (p.getY(i) + 1) * 0.9, p.getZ(i) * 0.9] as const); };
+    const round = (some: ReturnType<typeof at>) => some.map(([x, y, z]) => { const d = [x, y - 1.69, z + 0.005], r = Math.hypot(...d); return { d: d.map((v) => v / r), r }; });
+    // From his scalp up to the middle one of the locks round it: at 9 mm the room showed through between them.
+    const locks = round(at('hair').filter((p) => p[1] > 1.7)), crown = round(at('skin').filter((p) => p[1] > 1.75 && p[2] < 0.01));
+    expect(crown.length).toBeGreaterThan(20);
+    for (const q of crown) { const off = locks.filter((o) => q.d.reduce((n, v, k) => n + v * o.d[k]!, 0) > 0.985).map((o) => o.r - q.r).sort((a, b) => a - b); expect(off[off.length >> 1]!).toBeLessThan(0.0045); }
+    const g = all.find((s) => s.name === 'fade')!.m.geometry, p = at('fade'), ids = Array.from(g.index!.array);
+    const low = ids.filter((_, i) => { const t = ids.slice(i - (i % 3), i - (i % 3) + 3); return new Set(t).size === 3 && t.some((k) => p[k]![1] < 1.754 && p[k]![2] > 0.051); });
+    expect(low).toEqual([]);
+  });
   it('one shader for all of him: chance decides each hair in the still view, by its picture number, and light runs round skin only', async () => {
     const made = skins((await person()).object).filter((s) => s.name !== 'eye').map(({ m, name }) => {
       const s = { uniforms: {} as Record<string, THREE.IUniform>, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader };

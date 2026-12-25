@@ -52,7 +52,7 @@ const NAP: Record<string, number> = { sweater: 0.34, rib: 0.3, jeans: 0.2 };
  * Light goes into skin and comes out beside where it fell: it runs this much further round him than round cloth, and what comes out in the half-shade is redder.
  * `shade`: how much less than the other colours red is lost in his own shade. All of it small: light comes from every side in a room, and with twice as much he was sunburnt.
  */
-const SKIN = { round: 0.18, out: [1, 0.76, 0.66], shade: 0.05 } as const;
+const SKIN = { round: 0.18, out: [1, 0.83, 0.75], shade: 0.03 } as const;
 /** How much deeper than in the file: the folds' slopes, and the contrast of the knit about its own middle grey. */
 const DEEPER = { folds: 1.7, jeans: 0.95, knit: 2.05, knitSmall: 2 } as const;
 /** How much of a mirror each thing is, looked along. (His hair hardly: it is dull and dark.) */
@@ -112,7 +112,7 @@ const LIGHT = `#include <aomap_fragment>
   if ( uneven > 0.5 && kept < 1.0 ) left_.r = pow( max( kept, 1e-3 ), ${1 - SKIN.shade} );
   reflectedLight.indirectDiffuse *= left_;
   reflectedLight.directDiffuse *= left_;
-  // (The skin under his hair is painted as dark as the hair, and shines as little: between the locks on his crown it was white specks.)
+  // (The skin under his hair is painted as dark as the hair, and shines as little.)
   float shines = sheen_ * kept * ( uneven > 0.5 ? smoothstep( 0.02, 0.14, diffuseColor.r ) : 1.0 );
   reflectedLight.indirectSpecular *= shines;
   reflectedLight.directSpecular *= shines;`;
