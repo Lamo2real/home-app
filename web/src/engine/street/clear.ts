@@ -50,12 +50,18 @@ export class Clearing {
     });
   }
 
-  set(on: boolean, instant: boolean): void { this.on = on; this.instant = instant; this.eye.x = Infinity; }
+  set(on: boolean, instant: boolean): void {
+    // A photograph out of a window has every house standing for a moment (street/in-home.ts). Back at the same place the same ones are gone:
+    // a house on the verge would else come back halfway through the still view, and stand there as a ghost.
+    if (this.on && !on && Number.isFinite(this.eye.x)) { this.was = this.goal.slice(); this.wasAt.copy(this.eye); }
+    this.on = on; this.instant = instant; this.eye.x = Infinity;
+  }
+  private was: Uint8Array | null = null; private readonly wasAt = new THREE.Vector3();
 
   /** The eye in the street's own axes. True while a house is still going or coming. */
   look(eye: THREE.Vector3, time: number): boolean {
     if (!this.on) this.goal.fill(0);
-    else if (eye.distanceToSquared(this.eye) > 0.25) { this.eye.copy(eye); this.choose(eye); }
+    else if (eye.distanceToSquared(this.eye) > 0.25) { if (this.was && eye.distanceToSquared(this.wasAt) <= 0.25) this.goal.set(this.was); this.was = null; this.eye.copy(eye); this.choose(eye); }
     const step = this.instant ? 1 : Math.min(1, Math.min(50, time - this.at) / FADE_MS);
     this.at = time;
     let more = false, changed = false;

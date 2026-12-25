@@ -35,6 +35,19 @@ describe('houses in the way of the home', () => {
     let t = 16, frames = 0; while (c.look(SOUTH, (t += 16))) frames++;
     expect(frames).toBeGreaterThan(8); expect(frames).toBeLessThan(25); expect(gone(c)[0]).toBe(255); expect(c.look(SOUTH, t + 16)).toBe(false);
   });
+  it('a photograph that wants every house for a moment leaves the same ones gone after it', () => {
+    // A house on the verge: it stays gone once it was in the way, but would not go by itself.
+    const verge = Array.from({ length: 200 }, (_, i) => new THREE.Vector3(i * 0.7, 60 + (i % 5) * 6, 80)).find((eye) => {
+      const fresh = new Clearing(spec, () => 0), held = new Clearing(spec, () => 0);
+      fresh.set(true, true); fresh.look(eye, 0); held.set(true, true); held.look(SOUTH, 0); held.look(eye, 1);
+      return gone(fresh)[0] === 0 && gone(held)[0] === 255;
+    });
+    expect(verge).toBeDefined();
+    const c = new Clearing(spec, () => 0);
+    c.set(true, true); c.look(SOUTH, 0); c.look(verge!, 1); expect(gone(c)[0]).toBe(255);
+    c.set(false, true); c.look(HIGH, 2); expect(gone(c)[0]).toBe(0);
+    c.set(true, true); c.look(verge!, 3); expect(gone(c)[0]).toBe(255);
+  });
   it('knows where a line leaves an outline', () => {
     const r = box(4, -1, 6, 1) as [number, number][];
     expect(lastInside(r, [0, 0], [10, 0])).toBeCloseTo(0.6); expect(lastInside(r, [0, 5], [10, 5])).toBe(-1);
