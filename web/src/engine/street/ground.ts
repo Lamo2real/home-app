@@ -244,6 +244,9 @@ vec3 stMirrored(vec2 from, vec3 d) {
     stC *= 1.0 - ${drawsPlain() ? '0.4' : '0.26'} * laid * (1.0 - smoothstep(0.03, 0.045 + stPxm, abs(inLay))) * (1.0 - 0.6 * smoothstep(0.03, 0.12, stPxm));
     // Where wheels run it is polished a little paler, and between them a little darker, evenly along the way.
     float wheel = 1.0 - smoothstep(0.12, 0.62, abs(abs(along - 3.35) - 0.8)), oil = 1.0 - smoothstep(0.08, 0.6, abs(along - 3.35));
+    ${drawsPlain() ? '' : `{ // Only along a straight way: where roads meet everybody turns as he likes, and the tracks end softly before it.
+      float step1 = stFine.z; vec2 rise1 = vec2(texture2D(stRoad, stF + vec2(step1, 0.0)).r, texture2D(stRoad, stF + vec2(0.0, step1)).r) - stKerb, on1 = vec2(-rise1.y, rise1.x) / max(length(rise1), 1e-3) * 4.5 * step1;
+      float same = 1.0 - smoothstep(0.35, 1.3, max(abs(texture2D(stRoad, stF + on1).r - stKerb), abs(texture2D(stRoad, stF - on1).r - stKerb))); wheel *= same; oil *= same; }`}
     stC *= 1.0 + ${drawsPlain() ? '0.07 * wheel - 0.05 * oil' : '(0.25 * wheel - 0.15 * oil) * (0.75 + 0.5 * stNoise(vec2(along * 1.7, 0.0) + stG * 0.21))'};
     ${drawsPlain() ? '' : WORN}
     // Old asphalt gives way where the wheels run: a net of hair cracks that branch and end. Finer than a pixel from the air, so there is none there.
