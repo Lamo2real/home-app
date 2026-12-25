@@ -51,6 +51,7 @@ import { readItem, writeItem } from '../lib/storage';
 import { useHomeMakesRoom } from './look/make-room';
 import { startPhotos } from './look/photos';
 import { photoName, preferPhoto, usePhotosComing } from '../lib/photo-store';
+import { useHomeSteps, useKeyboardPlace } from './home-keys';
 import { INTRO_KEY, introPlayed, shouldPlayIntro, showsRoom } from '../lib/home-show';
 
 /** Hue mode with no bridge to talk to: the model is only a picture, lamps and scenes do nothing. */
@@ -160,7 +161,8 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
   const photosMay = useRef<(() => void) | null>(null);
   const hotspotRefs = useRef(new Map<string, HTMLElement>());
   const anchorsRef = useRef<Record<string, Anchor>>({});
-  const [failed, setFailed] = useState<string | null>(null);
+  /** No 3D home: the browser can't draw it (`gl`), or its files did not come (`load`). */
+  const [failed, setFailed] = useState<'gl' | 'load' | null>(null);
   const [ready, setReady] = useState(false);
   const ignite = useIgnites(visible);
   /** The piece of furniture tapped while arranging: its sheet shows here, over the 3D home. */
@@ -218,7 +220,9 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
     let stopPhotos: (() => void) | null = null;
     let cancelled = false;
     const host = hostRef.current!;
-    engineComes.catch(() => { throw new Error('The 3D home did not load. Check the internet, then load the page again.'); }).then((m) => {
+    let came = false;
+    engineComes.then((m) => {
+      came = true;
       if (cancelled) return null;
       return m.createHouse(host, { layout: store.get().layout, timeOfDay: store.get().timeOfDay, quality, grid: false, startView: readStartView(), walkCamera: readWalkCamera(), walkWalls: readWalkWalls(), walkPerson: true, house: houseFor(store.get()) });
     })
@@ -289,7 +293,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
         setReady(true);
         onEngine?.({ house: h, failed: false, quality });
       })
-      .catch((e) => { setFailed(e instanceof Error ? e.message : 'WebGL is not available.'); onEngine?.({ house: null, failed: true, quality }); });
+      .catch((e: unknown) => { console.warn('Lumen: no 3D home.', e); setFailed(came ? 'gl' : 'load'); onEngine?.({ house: null, failed: true, quality }); });
     const s0 = () => store.get();
     return () => { cancelled = true; stopPhotos?.(); house?.dispose(); houseRef.current = null; window.__lumen = undefined; onEngine?.({ house: null, failed: false, quality }); };
     // The engine is made once, on mount.
@@ -319,6 +323,9 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
   // A room tapped on Home: its plate stands beside it (docs/LOOK.md "A room on Home"), unless a lamp's panel is there.
   const roomShown = ready && !failed && visible && !touring && !intro && !walking && !editMode && view === 'home' && showsRoom(layout, focusRoom) ? focusRoom : null;
   const roomPlate = roomShown && selection?.kind !== 'light' ? roomShown : null;
+  // Back closes the top one (docs/LOOK.md "Back"), and the keyboard goes where the eye goes (docs/LOOK.md "The keyboard").
+  useHomeSteps(houseRef, walkingRef, visible && !touring, [visible, touring, focusRoom, selection, !!walking, ready]);
+  useKeyboardPlace(hostRef, visible && !touring && !intro && !walking, view, selection?.kind === 'light' ? { lamp: selection.id } : roomPlate ? { room: roomPlate } : null);
   // The photo from above, once the first frame is up. Its sharp layer is centred on the building and reaches past
   // its corners; a photo that can't load leaves the plain ground (docs/BUILDING.md "How it is drawn"). The demo's
   // building is made up: it stands on a made-up ground instead (lib/demo-ground.ts), never on a real place's photo.
@@ -707,7 +714,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
   const [hint, setHint] = useState(() => readItem(TAP_HINT) === null);
   const endHint = () => { setHint(false); writeItem(TAP_HINT, 'seen'); };
   useEffect(() => { if (selectedLight && hint) endHint(); }, [selectedLight]);
-  const hinting = hint && !!home && view === 'home' && !marked && !intro && !focusRoom && !unplaced && !noLamps && !notLinked && fixtures.length > 0;
+  const hinting = hint && !failed && !!home && view === 'home' && !marked && !intro && !focusRoom && !unplaced && !noLamps && !notLinked && fixtures.length > 0;
   const walkName = walking ? layout.rooms.find((r) => r.id === (walking.roomId ?? focusRoom))?.name ?? 'Your home' : null;
   const lights = { home, pending, failed: failedLights };
   /** How many lamps are on in a room. */
@@ -724,7 +731,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
   const credit = !layout.building ? ''
     : mode === 'demo' ? 'A made-up building (demo)'
     : [photoShown && IMAGERY_CREDIT, layout.building.osmId && OUTLINE_CREDIT, ...streetCredits].filter(Boolean).join(' · ');
-  const canWalk = !!focusName && !editMode && !walking && !notDrawn;
+  const canWalk = !!focusName && !failed && !editMode && !walking && !notDrawn;
   const canTour = !editMode && !failed && tourRooms(layout).length > 0;
   /** The way into the home tour (docs/TOUR.md "What the owner sees"); the keyboard comes back here after it. */
   const startTour = () => { store.select(null); navigate('/tour'); };
@@ -786,7 +793,11 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
       <div className="canvas-host" ref={hostRef} onAnimationEnd={(e) => { if ((e.target as Element).tagName === 'CANVAS') e.currentTarget.dataset.drawn = ''; }} />
       {failed && (
         <div className="stage-fallback">
-          <p>The 3D view needs WebGL, which this browser has turned off. Rooms and Scenes still work.</p>
+          <div className="empty-note glass" role="status" data-testid="home-no-3d" style={{ justifyItems: 'center', textWrap: 'balance' }}>
+            <strong>{failed === 'load' ? 'Your 3D home did not load' : 'This browser can’t show your home in 3D'}</strong>
+            <span>{failed === 'load' ? 'Check the internet, then load the page again. ' : ''}All your lamps are in Rooms. You can turn them on and off there.</span>
+            <div className="empty-note-actions"><button className="btn primary large" onClick={() => navigate('/rooms')}>Open Rooms</button></div>
+          </div>
         </div>
       )}
 
@@ -799,7 +810,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
         </div>
       )}
 
-      <div className="overlay" hidden={!!walking || inBuilding || touring || intro}>
+      {!failed && <div className="overlay" hidden={!!walking || inBuilding || touring || intro}>
         {!editMode && layout.rooms.map((r) => {
           const on = litIn(r.id);
           return (
@@ -850,7 +861,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
             </button>
           );
         })}
-      </div>
+      </div>}
 
       <div className="topbar" ref={topbarRef} hidden={touring || intro}>
         {/* Looks like a button, so it is one: it opens the lights settings (how Lumen is connected). */}
@@ -904,7 +915,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
           </button>
         )}
         {/* The keys for the view itself; on a phone held upright they are two, in the one row there is. */}
-        <div className="views" data-fold={tallPhone || undefined}>
+        {!failed && <div className="views" data-fold={tallPhone || undefined}>
           {canTour && !tallPhone && tourChip}
           {tallPhone ? <MoreKey keyRef={tourRef} arranging={editMode} onArrange={arrange} onHome={wholeHome} onTour={canTour ? startTour : undefined} onBuilding={layout.building && !editMode ? wholeBuilding : undefined} /> : <>
           <button
@@ -919,7 +930,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
             </button>
           ) : switches ? <div className="view-switch" role="group" aria-label="What you see">{viewKeys('view-key')}</div> : viewKeys('chip glass labelled')}
           </>}
-        </div>
+        </div>}
         </>}
       </div>
 
