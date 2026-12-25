@@ -620,7 +620,7 @@ function ease(x: number, v: number, to: number, rate: number, dt: number, near =
  */
 export function moveRig(
   home: CameraWorld, ground: WalkWorld, r: Rig, me: Point, yaw: number, pitch: number,
-  o: { camera: WalkCamera; aspect: number; dt: number; instant?: boolean; calm?: boolean; /** How you walk, m/s over the plan: the camera leads you a little to the side. */ vel?: Point },
+  o: { camera: WalkCamera; aspect: number; dt: number; instant?: boolean; calm?: boolean; /** How you walk, m/s over the plan: the camera leads you a little to the side. */ vel?: Point; /** The way you looked when the place under the dot was held: how far it turns away from you goes by that. The way you look now follows that turn, and the two would go after each other for ever. */ held?: number },
 ): Rig {
   const dt = Math.max(0, o.dt), third = o.camera === 'third';
   const over = third && home.crowd && o.vel ? (o.vel[0] * Math.cos(yaw) - o.vel[1] * Math.sin(yaw)) * THIRD.lead : 0;
@@ -670,8 +670,8 @@ export function moveRig(
   if (moves) for (const t of SOON) way.push([[eye[0] + eyeV[0] * t, eye[1] + eyeV[1] * t], yaw + clamp(turn * t, -AHEAD_TURN, AHEAD_TURN)]);
   const to = third ? wanted(w, way, yaw, pitch, o.aspect, r.side, o.instant ? far : r.arm, home.crowd ? between([between([thirdFor(o.aspect) + between(THIRD.wider, wide) * big, between(THIRD.snug.shoulder, wide)], snug), between(doorway.shoulder, wide)], framed) : shoulderFor(o.aspect), home.crowd ? between(THIRD.aside, wide) * (1 - framed) * (1 - snug) : 0, snug, (at, look) => Math.min(reach(at, look), far)) : { side: 0, arm: 0 };
   // Not along the side wall: seen from the place it goes to.
-  const place = beside(me, yaw, to.side, high), outward = backwards(yaw, pitch);
-  const wants = big && wide ? big * (1 - (1 + THIRD.along) * (home.alongWall?.(place.map((v, i) => v + outward[i]! * to.arm) as Vec3, me, yaw, o.aspect, to.arm, to.side) ?? 0)) : big;
+  const facing = o.held ?? yaw, place = beside(me, facing, to.side, high), outward = backwards(facing, pitch);
+  const wants = big && wide ? big * (1 - (1 + THIRD.along) * (home.alongWall?.(place.map((v, i) => v + outward[i]! * to.arm) as Vec3, me, facing, o.aspect, to.arm, to.side) ?? 0)) : big;
   // Once it rests, a hair more or less leaves it there: the way you look is aimed anew for each turn of the camera, and the two would go after each other for ever.
   const isBig = !o.instant && !r.awayV && Math.abs(wants - r.away) < THIRD.settled ? r.away : wants;
   const [away, awayV] = o.instant || (o.calm && !dt) ? [isBig, 0] : ease(r.away, r.awayV, isBig, THIRD.snug.rate, dt);

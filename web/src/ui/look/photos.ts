@@ -194,6 +194,12 @@ export function startPhotos(store: Store, house: House, quality: Quality, after?
     }
   }
 
+  /** You are in another room: the pictures of the last one go at once, also while it is still being worked out from where the new ones are taken, and where none are made any more. */
+  function leaveRoom() {
+    const at = asks();
+    for (const name of at ? askedPhotos() : []) { const was = roomIn.get(name), r = was && photoRoom(name, { ...at!, size: '' }); if (r && r.roomId !== was) blank(name); }
+  }
+
   async function run() {
     if (running) { again = true; return; }
     running = true;
@@ -264,7 +270,7 @@ export function startPhotos(store: Store, house: House, quality: Quality, after?
   }
   setMaking(true);
   let open = !after;
-  const later = () => { if (stopped || !open) return; doubt = true; if (!unseen()) swap(); clearTimeout(soon); soon = setTimeout(() => void run(), 200); };
+  const later = () => { if (!open) return; if (stopped || unseen()) leaveRoom(); else swap(); if (stopped) return; doubt = true; clearTimeout(soon); soon = setTimeout(() => void run(), 200); };
 
   let was: unknown[] = [];
   const stopStore = store.subscribe(() => {

@@ -179,6 +179,17 @@ describe('the photograph maker', () => {
     expect(photoShown(CARD)).toBe('blob:1');
   });
 
+  it('in another room the pictures of the last one go at once, before it is known from where the new ones are taken', async () => {
+    const { store } = await begin(), rooms = store.get().layout.rooms.map((r) => r.id);
+    store.setFocusRoom(rooms[0]!);
+    await vi.advanceTimersByTimeAsync(6000);
+    expect(photoShown(CARD)).toMatch(/^blob:/);
+    store.setFocusRoom(rooms[1]!); // nobody has looked at this one yet, and no time goes by
+    expect(photoShown(CARD)).toBeNull();
+    await vi.advanceTimersByTimeAsync(6000);
+    expect(photoShown(CARD)).toMatch(/^blob:/);
+  });
+
   it('stops asking a device that cannot hand over a picture, and the card stays plain', async () => {
     const { sittings } = await begin({ print: () => null });
     await vi.advanceTimersByTimeAsync(60_000);
