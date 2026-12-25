@@ -6,7 +6,7 @@ import { createStreet, createStreetSlowly, STREET_LIMIT, type Quality, type Stre
 import { demoStreet } from '../src/engine/street/demo';
 import { passersBy } from '../src/engine/street/crowd';
 import { HIDDEN, pickLevels, type Kind } from '../src/engine/street/levels';
-import { areaOf, drawnIn, groundMap, heightMap, lampMap, openMap, roadMap, readMap, shadeMap, shareRing } from '../src/engine/street/maps';
+import { areaOf, drawnIn, glowOf, groundMap, heightMap, lampMap, openMap, roadMap, readMap, shadeMap, shareRing } from '../src/engine/street/maps';
 import { StreetLight } from '../src/engine/street/light';
 import { gunzip, LOOK, readPack } from '../src/engine/street/pack';
 import { cafe, dome, farCar, farPerson, hedge, shelter, table } from '../src/engine/street/shapes';
@@ -156,6 +156,18 @@ describe('light without shadow passes', () => {
     const l = lampMap({ ...spec, lamps: [], houses: [{ ...spec.houses[0]!, shops: true }] }, a, h, ground);
     expect(at(l.flat, 0, -6.5)).toBeGreaterThan(0.1); expect(at(l.flat, 0, -14)).toBe(0);
     expect(Math.max(...lampMap({ ...spec, lamps: [] }, a, h, ground).flat)).toBe(0);
+  });
+  it('keeps the shops’ light apart in its own colours, and has the lit ground send light back to the wall it lies before', () => {
+    const shops = new Float32Array(a.cells * a.cells * 3), s = { ...spec, houses: [{ ...spec.houses[0]!, shops: true }] }, l = lampMap(s, a, h, ground, shops);
+    const cell = (e: number, n: number) => (Math.floor(n + 50) * a.cells + Math.floor(e + 50)) * 3;
+    expect([...l.flat]).toEqual([...lampMap(spec, a, h, ground).flat]); // the lamps' own pools stay as they are
+    expect(Math.min(...[0, 1, 2].map((q) => shops[cell(0, -6.5) + q]!))).toBeGreaterThan(0.1);
+    const hue = new Set(([[0, -6.5], [0, 6.5], [-6.5, 0], [6.5, 0]] as const).map(([e, n]) => (shops[cell(e, n)]! / shops[cell(e, n) + 2]!).toFixed(2)));
+    expect(hue.size).toBeGreaterThan(1);
+    const g = glowOf(a, h, ground, l.flat, shops), back = (e: number, n: number) => g[(cell(e, n) / 3) * 4 + 3]!;
+    expect(back(20, -14)).toBeGreaterThan(back(-40, 40) + 40); // beside the lamp's pool against a dark field
+    expect(back(0, -5.4)).toBeGreaterThan(back(0, -7) * 0.8); // the dark inside of a house takes nothing off the light at its foot
+    for (let i = 0; i < a.cells; i++) expect(g.slice(i * 4, i * 4 + 4).some(Boolean)).toBe(false); // beyond the map all is dark
   });
   it('knows where the road ends', () => {
     const m = roadMap(spec, a);

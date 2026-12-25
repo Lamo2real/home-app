@@ -93,8 +93,8 @@ function* streetInPieces({ spec, sky, quality, wake = () => {}, anisotropy = 8 }
   let built = yield* build(q);
   yield;
   group.add(dome, ...built.parts);
-  const turn = new THREE.Quaternion();
-  const light = () => { group.updateWorldMatrix(true, false); group.getWorldQuaternion(turn).invert(); built.light.setSky(now, turn); if (now.season) built.crowd.setSeason(now.season); built.crowd.changed(); };
+  const turn = new THREE.Quaternion(), spot = new THREE.Vector3();
+  const light = () => { group.updateWorldMatrix(true, false); group.getWorldQuaternion(turn).invert(); built.light.setSky(now, turn, group.getWorldPosition(spot)); if (now.season) built.crowd.setSeason(now.season); built.crowd.changed(); };
   light();
   return {
     group, dome, reach: 1700,
