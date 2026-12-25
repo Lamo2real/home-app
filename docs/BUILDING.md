@@ -344,7 +344,7 @@ What the window lets out lies on the reveal, on the sill and a little under it; 
 wide on the screen however far off you are, keeps your floor the warmest thing in the picture, on a phone too (`windowGlow`, `GLOW_REACH`, one draw call, only at
 night, none without a graphics card or once the house opens). In a room with its lamps off the window keeps only the faintest light. Pale
 sills, cornices and old copper are held back under the night sky (`hsHeld`; `stHeld` in the street), or they would look lit by themselves. Light from eight street lamps falls on the lower floors and the pavement, and what the lit
-pavement sends back fades over the lowest two floors (`hsStreet`; added up in the shader: no real lights). Over that a wall has the moon on one side and the town's cool sky on the others (`hsDim`). The lamps themselves are not drawn here; a street can say where its own stand
+pavement sends back fades over the lowest two floors (`hsStreet`; added up in the shader: no real lights). Over that a wall has the moon on one side and the town's cool sky on the others (`hsDim`), and until the house opens a faint cool light on its roofs and upper walls, held back on pale ones, as the houses round it have. The lamps themselves are not drawn here; a street can say where its own stand
 (`setLamps`).
 
 ### Cheap

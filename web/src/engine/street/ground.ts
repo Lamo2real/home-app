@@ -355,11 +355,16 @@ vec3 stMirrored(vec2 from, vec3 d) {
   normal = normalize(normal * max(stBump.z, 0.2) + (vStE * stBump.x + vStO * stBump.y) * stGrain);`,
     rough: 'roughnessFactor = mix(0.93, 0.28, stSoak);',
     mirror: 'stShine',
-    // The lamps stand at the crossings: under each the dark road shows its pool as plainly as the pale pavement does, and next to lamps the moon counts for less.
-    light: 'if (vLevel < 0.5) { stLamps *= vec3(1.45, 1.44, 1.42); stLamps += stLow * stGlowK * vec3(0.084, 0.092, 0.105); } stLit *= 1.0 - 0.45 * stNight;',
+    // The lamps stand at the crossings: under each the dark road shows its pool as plainly as the pale pavement does, and next to lamps the moon counts for less. Between the pools the walls and windows round the road still light it: dim, and a warm grey.
+    light: 'if (vLevel < 0.5) { stLamps *= vec3(1.45, 1.44, 1.42); stLamps += stLow * stGlowK * vec3(0.33, 0.306, 0.272); } stLit *= 1.0 - 0.45 * stNight;',
     // Dry asphalt is worn smooth: looking along it toward a street lamp a long soft sheen lies on it, wider than the lamp's own pool.
     last: /* glsl */ `
   if (vLevel < 0.5 && stNight > 0.02) {
+    // What is left there of the night sky's blue made the middle of a crossing a navy hole: the eye sees dark asphalt as grey.
+    vec3 stEyeW = vec3(0.2126, 0.7152, 0.0722), stGrey = vec3(1.07, 1.0, 0.92), stSum = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse;
+    float stBlue = 0.85 * stMoon * smoothstep(-0.15, 0.1, (stSum.b - stSum.r) / max(dot(stSum, stEyeW), 1e-5));
+    reflectedLight.directDiffuse = mix(reflectedLight.directDiffuse, dot(reflectedLight.directDiffuse, stEyeW) * stGrey, stBlue); reflectedLight.indirectDiffuse = mix(reflectedLight.indirectDiffuse, dot(reflectedLight.indirectDiffuse, stEyeW) * stGrey, stBlue);
+    reflectedLight.indirectSpecular = mix(reflectedLight.indirectSpecular, dot(reflectedLight.indirectSpecular, stEyeW) * stGrey, 0.85 * stMoon);
     vec3 stEyeTo = -normalize(vStEye), stLampTo = normalize(vec3(stTo.x, 0.3 + 0.5 * length(stTo), -stTo.y));
     float stGloss = pow(max(normalize(stEyeTo + stLampTo).y, 0.0), 9.0) * (0.35 + 0.65 * pow(1.0 - clamp(stEyeTo.y, 0.0, 1.0), 2.0));
     reflectedLight.indirectSpecular += stLamp * (stFlat + 0.2 * length(stTo)) * stGloss * 0.009 * (0.95 + 0.1 * stN3);
