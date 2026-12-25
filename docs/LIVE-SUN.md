@@ -197,6 +197,26 @@ Wall paint has a fine roller grain (`ROLLED` in `materials/palette.ts`), gone wh
 
 At night the window glass mirrors the lit room (a lamp's shade four times as bright as it is drawn in the room, or it is a brown box in the glass), moving and at rest: docs/WINDOW-VIEWS.md "The glass itself".
 
+### Light that bounces
+
+**Switched off for now** (`BOUNCE` in `light/shared.ts`): it has not been judged in finished pictures yet.
+
+Standing in a room, what comes round is followed with rays (`light/bounce-rays.ts`) and not one colour a room: the floor sends its colour up
+a wall, a cupboard darkens the corner beside it, and a lit room shines in by an open door and is gone at the far wall.
+
+- **Points.** Every space has its own box of points, 28 cm apart (36 cm on a phone), 160 rays from each (96). A ray that meets the plan's plain
+  blocks (`lib/photo-rays.ts`) keeps which small piece of a surface it met. The lamps', the windows' and the sun's own light is worked out for
+  those pieces, with what stands in its way, and goes round four times. Another lamp or sky is only added up again; only another plan needs new rays.
+  A point inside a thing takes what those round it have, and no point ever takes anything from another space, so nothing gets through a wall.
+- **Only the shape of the light** comes from there. How strong and what colour a room's light is altogether stays with `lightRooms` and `lift`: each point is a
+  share of the middle of its own space (`pack`). So the exposure, the eye and all their limits are as they were.
+- **In the shader** `ltBaked` takes the place of the old formula in `ltRound`, for walls, furniture and you alike, by numbers only: no shader of its own
+  (`ltBake.w` 0: the formula). Through an open doorway both rooms' light is mixed as before, so there is no line on the threshold. In the corners
+  `BAKED_CORNER` of the drawn shade stays, finer than the points are.
+- **When.** `light/bounce.ts` asks `bounce.worker.ts` once you stand in a room, beside the page's own work: never before the first picture, never from above, on
+  the tour or without a graphics card. What it says never goes into a still view that is being made: it waits for the end, and the new picture fades in over the finished one.
+  Until then, and when a worker cannot run, the formula does it alone. `BOUNCE = false` turns all of it off, and takes it out of the shaders' text.
+
 ## Shadows
 
 - **The sun's**, one map for everything. The home's walls and furniture are merged into two colourless shapes (`caster.ts`),

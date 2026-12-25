@@ -16,6 +16,7 @@ import type { LayoutView } from '../layout-view';
 import type { StreetSky } from '../street';
 import type { ResolvedSky } from '../sun';
 import { SHADOW_CELL } from '../lod';
+import { BouncedLight, bounceLamps } from './bounce';
 import { HomeCaster } from './caster';
 import { FloorContact } from './contact';
 import { smoothstep } from './ease';
@@ -25,7 +26,7 @@ import { drawPlain, noCard } from './no-card';
 import { Pace, PACE, smallScreen, softRatio, type PaceLevel } from './pace';
 import { LEAN, lightRooms, NO_ROOMS, roomShapes, sunInto, sunPatches, sunShare, windowKey, windowLight, type RoomShape, type Rooms, type RoomsLight } from './rooms';
 import { installLight, installPlain } from './shaders';
-import { joinEngine, lt, MAX_PATCHES, MAX_ROOMS, MAX_WINDOWS, put, roomLamps, sky as state, skyChanged } from './shared';
+import { BOUNCE, joinEngine, lt, MAX_PATCHES, MAX_ROOMS, MAX_WINDOWS, put, roomLamps, sky as state, skyChanged } from './shared';
 import { SkyView } from './sky';
 import { StillView, type Place } from './still';
 import { Surfaces } from './surfaces';
@@ -68,6 +69,8 @@ export type LightHost = {
   gone?(): Iterable<THREE.Mesh | string>;
   /** What ends at a height, m, where the home is cut open (engine/home-cut.ts). */
   low?(): Iterable<readonly [THREE.Mesh, number]>;
+  /** The finished picture once more in another light: it stays until the new one is ready. */
+  quietly?(): void;
   /** Just before each of the still view's pictures is drawn (engine/mirrors.ts). */
   beforeStill?(i: number): void;
 };
@@ -183,6 +186,8 @@ export class HomeLight {
   private points: THREE.PointLight[] | null = null;
   private readonly caster: HomeCaster;
   private readonly contact: FloorContact | null;
+  /** What bounces off walls, floors and things (null without a graphics card). */
+  private readonly bounced: BouncedLight | null;
   private mode: Mode = { kind: 'preset', time: 'night' };
   /** How shut the home is round you: 0 seen from above .. 1 standing in it. */
   private shut = 0;
@@ -221,11 +226,13 @@ export class HomeLight {
       windows: () => this.seenWindows(), tiled: () => !!this.here()?.tiled, lid: () => h.model.roof,
       things: () => [this.caster.things, h.figure], restWalls: (on) => { this.caster.wallsRest = on; }, dark: () => this.dark, reducedMotion: h.reducedMotion, warmer: this.warmer, before: h.beforeStill,
     }, this.stillCount(), () => { this.pace.worst(); h.requestRender(); }) : null;
+    this.bounced = BOUNCE && this.still ? new BouncedLight({ running: () => !!this.still?.running, news: () => (h.quietly ?? h.requestRender)() }) : null;
     // (Lamps said before there was an engine come at once, before it can draw.)
     let begun = false;
     this.leave = joinEngine({ requestRender: () => h.requestRender(), streetLamps: (at) => { this.surfaces.setLamps(at); if (begun) h.requestRender(); } });
     begun = true;
     this.rooms = roomShapes(layout);
+    this.bounced?.home(layout, this.rooms);
     if (!this.software) this.things = glassThings(layout, this.rooms);
     this.old(false);
   }
@@ -237,6 +244,8 @@ export class HomeLight {
     const gl = renderer.getContext();
     return gl instanceof WebGL2RenderingContext ? gl : null;
   }
+  /** Light that bounces is still being worked out: the picture will change once more. */
+  get baking() { return !!this.bounced?.busy; }
   get real() { return !!this.gl(); }
   /** Its shaders are built ahead, out of sight. The plain ones are few and quick: drawn with at once. */
   get warms() { return this.real && !this.software; }
@@ -454,6 +463,7 @@ export class HomeLight {
     if (!this.software) this.things = glassThings(layout, this.rooms);
     this.points = null;
     this.light = null;
+    this.bounced?.home(layout, this.rooms);
     this.caster.clear();
   }
 
@@ -649,6 +659,10 @@ export class HomeLight {
     const lampsOn = round ? smoothstep(0.3, 1, (lum(round) * e) / LEAST.night) : 0, moon = (m.moonIn ?? 1) * Math.pow(MOON_IN * Math.pow(MOON_ROOMS, 1 - k) * (1 + (MOON_LAMPS - 1) * lampsOn * k), 1 - day), sheen = SHEEN.day * day + (1 + (SHEEN.lamps - 1) * lampsOn) * (1 - day);
     put('ltMoonIn', ...(this.eye.map((v, i) => moon * Math.pow(Math.max(0.05, v), day - 1) * Math.pow(MOON_ABOVE[i]!, (1 - day) * (1 - k))) as Rgb), 1 + (sheen - 1) * k);
     this.patches(at, here, k * day * Math.min(m.sunE, PATCH_BACK / Math.max(1e-3, e)));
+    if (still && k === 1 && here >= 0) {
+      const lit = day * m.sunE * lt.ltInside.value[0]!;
+      this.bounced?.light({ lamps: bounceLamps(model.fixtures.values()), panes: [pane[0] * glass, pane[1] * glass, pane[2] * glass], sun: lit > 0.01 ? { to: this.sunIn.toArray() as Rgb, light: m.sun.map((v) => v * lit) as Rgb } : null });
+    }
     const seen = (m.out.exposure * Math.pow(m.walk.view * this.held, k)) / e;
     // Used to the lamps' warm light, the eye sees a night outside as blue.
     const out = [0, 1, 2].map((i) => (seen * m.out.wb[i]! * Math.pow(NIGHT_OUT[i]!, k * (1 - day))) / this.eye![i]!) as Rgb;
@@ -727,6 +741,7 @@ export class HomeLight {
 
   dispose() {
     this.leave();
+    this.bounced?.dispose();
     this.quick?.dispose();
     this.still?.dispose();
     this.old(true);
