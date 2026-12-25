@@ -224,7 +224,7 @@ export class HomeLight {
       renderer, scene, camera: h.camera, sun: h.sun, sky: this.sky,
       mood: () => this.mood, toSun: () => this.sunIn, place: () => this.place(), boxes: () => this.boxes(), fixtures: () => h.model.fixtures.values(),
       windows: () => this.seenWindows(), tiled: () => !!this.here()?.tiled, lid: () => h.model.roof,
-      things: () => [this.caster.things, h.figure], restWalls: (on) => { this.caster.wallsRest = on; }, dark: () => this.dark, reducedMotion: h.reducedMotion, warmer: this.warmer, before: h.beforeStill,
+      things: () => [this.caster.things, h.figure], restWalls: (on) => { this.caster.wallsRest = on; }, dark: () => this.dark, reducedMotion: h.reducedMotion, warmer: this.warmer, before: h.beforeStill, finished: (easily) => this.pace.finished(easily),
     }, this.stillCount(), () => { this.pace.worst(); h.requestRender(); }) : null;
     this.bounced = BOUNCE && this.still ? new BouncedLight({ running: () => !!this.still?.running, news: () => (h.quietly ?? h.requestRender)() }) : null;
     // (Lamps said before there was an engine come at once, before it can draw.)

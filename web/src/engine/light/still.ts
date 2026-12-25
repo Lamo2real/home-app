@@ -49,6 +49,8 @@ export type StillHost = {
   /** No fading in: the finished picture takes the plain one's place at once. */
   reducedMotion(): boolean;
   warmer: Warmer;
+  /** It is finished; `easily`: hardly any of its pictures took long. */
+  finished?(easily: boolean): void;
   /** Just before picture `i` is drawn, with its lights set: what a mirror in it shows (engine/mirrors.ts). */
   before?(i: number): void;
 };
@@ -164,6 +166,9 @@ export class StillView {
   private inside = false;
   private perStep = 2;
   private slow = 0;
+  /** Batches sent, and how many of them took long for what was in them. */
+  private batches = 0;
+  private late = 0;
   /** Before this nothing more is sent. */
   private next = 0;
   /** The graphics card did something else since the last batch (the small photographs of the shelf): its time says nothing about this view. */
@@ -257,7 +262,7 @@ export class StillView {
     this.sum ??= new THREE.WebGLRenderTarget(...this.whole, { ...HALF, depthBuffer: false });
     if (!this.plain) { this.plain = new THREE.FramebufferTexture(w, h); this.plain.colorSpace = THREE.NoColorSpace; }
     if (kept) this.putBack(); else this.keep();
-    this.n = 0; this.done = false; this.running = true; this.slow = this.next = 0;
+    this.n = 0; this.done = false; this.running = true; this.slow = this.next = this.batches = this.late = 0;
     this.warm();
   }
 
@@ -409,10 +414,12 @@ export class StillView {
       const took = performance.now() - this.sent, alone = !this.shared;
       this.shared = false;
       if (!this.warmed) this.h.warmer.took(took);
+      else { this.batches++; if (took > SLOW_MS * this.perStep) this.late++; }
       if (this.n >= this.total) {
         this.stop();
         this.done = true;
         this.failed = 0;
+        this.h.finished?.(this.late * 8 <= this.batches);
         this.rest = window.setTimeout(() => { this.rest = 0; this.giveBack(); }, REST_MS);
         return false;
       }

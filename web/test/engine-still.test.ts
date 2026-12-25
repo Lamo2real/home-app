@@ -124,6 +124,39 @@ describe('a slow device’s picture that stands still', () => {
     expect(pace.points).toBe(PACE.at(-1)!.points);
   });
 
+  it('a machine that was only busy is back at its full pace from the next picture on; a slow one stays where it is', () => {
+    const to = vi.fn(), pace = new Pace(to);
+    pace.worst();
+    expect(pace.level).toBe(PACE.length - 1);
+    expect(pace.still(true)).toBe(true);
+    expect(pace.level).toBe(PACE.length - 1); // the shorter still view is not there yet
+    pace.finished(false);
+    pace.still(true);
+    expect(pace.level).toBe(PACE.length - 1); // it came, and slowly
+    pace.finished(true);
+    expect(pace.level).toBe(PACE.length - 1); // never while the picture stands still
+    expect(pace.still(true)).toBe(true); // another picture, a cut or a move
+    expect(pace.level).toBe(0);
+    expect(pace.still(true)).toBe(false);
+    expect(to).toHaveBeenCalledTimes(2);
+    // Given up again and again: the device is slow.
+    for (let i = 0; i < 5; i++) { pace.worst(); pace.finished(true); pace.still(false); }
+    expect(pace.level).toBe(PACE.length - 1);
+  });
+
+  it('says whether its pictures came easily', async () => {
+    vi.useFakeTimers({ toFake: ['performance', 'Date', 'setTimeout', 'clearTimeout'] });
+    try {
+      for (const [ms, easily] of [[5, true], [400, false]] as const) {
+        const host = card(() => ms), finished = vi.fn(), still = new StillView(Object.assign(host, { finished }), 48, vi.fn());
+        still.begin();
+        await run(still);
+        expect(finished).toHaveBeenCalledWith(easily);
+        still.dispose();
+      }
+    } finally { vi.useRealTimers(); }
+  });
+
   it('a quick device never changes the size of its picture', () => {
     const pace = new Pace(() => {});
     expect([true, false, true].map((on) => pace.still(on))).toEqual([false, false, false]);

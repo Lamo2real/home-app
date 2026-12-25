@@ -367,7 +367,8 @@ for nothing. **Only what moves is drawn with fewer points:** as soon as
 the view rests it is drawn once more with all of them, and the still view is made from that. A graphics card that is busy with
 something else is waited for, up to five seconds a picture, with nothing more sent. When single pictures take over a quarter of a second, there is a tenth of a second between them, so
 the page gets its turn; every picture is still made. A device that is really too slow (over 0.6 s a picture, or a minute and a half for all, `TOO_SLOW_MS`, `TOO_LONG_MS`) gets the
-plain view back, sharp, and one more try with fewer pictures (never under `STILL.least`; under `FEW` what hangs on the walls keeps only the sun off, and the grain is smoothed); after that it is left alone for half a minute. A browser with no
+plain view back, sharp, and one more try with fewer pictures (never under `STILL.least`; under `FEW` what hangs on the walls keeps only the sun off, and the grain is smoothed); after that it is left alone for half a minute. If the shorter one came easily, the machine was only busy: from the next picture on (you move, a lamp changes) everything is
+as it was before (`Pace.finished`). Given up a fourth time, it stays at the lowest step. A browser with no
 graphics card is drawn another way (next section). The tour is never stepped
 down: it is drawn as it always was. Tests that count the canvas's points fix the step first (`house.paceForTests(0)`).
 
