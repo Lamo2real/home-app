@@ -15,6 +15,8 @@ import { Solid, chance, linear } from './solid';
 
 /** A piece of this roughness is laid in bricks. */
 const BRICKS = 0.95;
+/** A dormer's little roof in tiles, and in sheets of metal with a fold between two (its cheeks too). */
+const TILED = 0.71, SHEETS = 0.69;
 const STYLES = ['cross', 'two', 'one', 'broad'] as const;
 /** Wall pictures: metres across, their mean colour (linear). */
 const SKIN: Record<WallLook, { size: number; mean: string; file: string }> = { plaster: { size: 2, mean: '#e7e7e7', file: 'plaster' }, brick: { size: 1.8, mean: '#926b5b', file: 'brick' }, stone: { size: 2, mean: '#b3aea6', file: 'stone' } };
@@ -143,6 +145,21 @@ const GABLE = /* glsl */ `if (!blank && dressed && v > eaves - 0.3 && L > 7.0) {
     stGlass = pane; stGlow = pane * 0.22 * mix(stHaze, stZenith, 0.5); stRough = mix(stRough, 0.5, pane); stSkyK *= 1.0 - 0.45 * hole; stSunK *= 1.0 - 0.75 * hole * smoothstep(1.2, 1.75, y);
   }`;
 
+/** A wall without windows, seen over a lower neighbour: bricks under old plaster that came off in places, the breast of the chimneys that run up in it, iron ties, and now and then a small window for a stair. */
+const FIREWALL = /* glsl */ `if (blank && L > 5.0 && floors > 1.5) {
+    float bare = smoothstep(0.52, 0.56, stNoise(vec2(u * 0.23 + seed * 71.0, v * 0.2)) * 0.62 + stNoise(vec2(u * 0.9 + seed * 9.0, v * 0.8)) * 0.3 + stNoise(vec2(u, v) * 5.0) * 0.1), edge2 = bare * (1.0 - smoothstep(0.56, 0.6, stNoise(vec2(u * 0.23 + seed * 71.0, v * 0.2)) * 0.62 + stNoise(vec2(u * 0.9 + seed * 9.0, v * 0.8)) * 0.3 + stNoise(vec2(u, v) * 5.0) * 0.1));
+    vec2 b = vec2(u, v) / vec2(0.26, 0.085); b.x += 0.5 * mod(floor(b.y), 2.0); vec2 f = abs(fract(b) - 0.5), w2 = fwidth(b); float seen = 1.0 - smoothstep(0.35, 0.9, w2.y);
+    vec3 brick = mix(vec3(0.27, 0.135, 0.095), vec3(0.2, 0.115, 0.09), stNoise(vec2(u * 0.4, v * 0.5) + seed * 5.0)) * mix(1.0, 0.76 + 0.48 * stHash(floor(b) + 7.0), seen); brick = mix(brick, vec3(0.36, 0.33, 0.29), 0.75 * seen * max(smoothstep(0.42 - w2.x, 0.46, f.x), smoothstep(0.36 - w2.y * 0.5, 0.44, f.y)));
+    wall = mix(wall, brick, bare); wall *= 1.0 - 0.28 * edge2 * close;
+    // The chimneys' breast stands a hand out of the wall: a lit side, a dark side, soot at its top.
+    float mid = L * (0.3 + 0.4 * stH2(vec2(seed * 37.0, 3.0))), on = u - mid, breast = stSpan(on, -0.75, 0.75, pw.x), rimB = stSpan(abs(on), 0.7, 0.86, pw.x);
+    wall *= (1.0 + 0.07 * breast) * mix(1.0, sunT.x * on > 0.0 ? 1.12 : 0.62, rimB) * (1.0 - 0.3 * breast * smoothstep(eaves - 3.5, eaves + 1.0, v));
+    float tie = step(abs(fract(u / 3.4 + 0.2) - 0.5) * 3.4, 0.045 + pw.x * 0.5) * stSpan(abs(fract((v - groundH) / floorH + 0.5) - 0.5) * floorH, -1.0, 0.24, pw.y); wall = mix(wall, vec3(0.05, 0.045, 0.04), 0.8 * tie * close);
+    float at2 = mid + (mid > L * 0.5 ? -2.0 : 2.0), row2 = floor((v - groundH) / floorH), up2 = v - groundH - row2 * floorH, has2 = step(0.35, stH2(vec2(row2, seed * 51.0))) * step(0.0, v - groundH) * step(v, eaves - 0.5), hole2 = has2 * stSpan(u - at2, -0.3, 0.3, pw.x) * stSpan(up2, 1.1, 1.95, pw.y), rim2 = has2 * stSpan(u - at2, -0.4, 0.4, pw.x) * stSpan(up2, 0.98, 2.05, pw.y);
+    wall = mix(wall, tint * 0.8 + 0.08, rim2 * 0.8); float pane2 = hole2 * stSpan(abs(u - at2), 0.025, 0.25, pw.x) * stSpan(up2, 1.15, 1.9, pw.y); wall = mix(wall, frameC, hole2); wall = mix(wall, vec3(0.05, 0.058, 0.068), pane2);
+    stGlass = pane2; stGlow = pane2 * 0.2 * mix(stHaze, stZenith, 0.5); stRough = mix(0.93, 0.5, pane2); stSunK *= 1.0 - 0.6 * hole2;
+  }`;
+
 const WALL_COLOR = () => /* glsl */ `
 {
   vec3 tint = vH0.rgb, frameC = vH1.rgb; float eaves = vH0.a, style = vH1.a, bay = vH2.x, winW = vH2.y, winH = vH2.z, floors = vH2.w, groundH = vH3.x, floorH = vH3.y, shops = vH3.z, seed = vH3.w;
@@ -187,7 +204,7 @@ const WALL_COLOR = () => /* glsl */ `
   // The ledge under the roof throws its shade down the wall.
   float ledge = dressed ? 0.42 : 0.12; stSunK *= 1.0 - smoothstep(eaves - ledge * sunT.y / sz - 0.05, eaves - ledge * sunT.y / sz + 0.05, v);
   stSkyK *= 1.0 - 0.45 * smoothstep(eaves - 1.6, eaves, v) * (dressed ? 1.0 : 0.4);
-  ${drawsPlain() ? '' : GABLE}
+  ${drawsPlain() ? '' : GABLE + FIREWALL}
   float count = floor((L - 0.7) / bay + 0.25);
   if (!blank && count >= 1.0 && v > -0.2 && v < eaves) {
     float B = L / count, cx = u / B, col = min(floor(cx), count - 1.0), x = (cx - col - 0.5) * B;
@@ -379,7 +396,7 @@ export function buildHouses(spec: StreetSpec, light: StreetLight, quality: Quali
           const to = Math.min(c + 3, cols); if (to - c < 2 || chance(id, i, c, 6) < 0.55 || !free()) continue;
           awning(bits, [a[0] + dx * (c * B + 0.22), a[1] + dy * (c * B + 0.22)], [a[0] + dx * (to * B - 0.22), a[1] + dy * (to * B - 0.22)], [nx, ny], base + Math.min(w.ground - 0.75, 3.1) + 0.06, chance(id, i, c, 7));
         }
-        for (const c of oriels) if (free()) oriel(S, bits, id, a, [dx, dy], [nx, ny], [(c + 0.05) * B, (c + 0.95) * B], base, w.ground - 0.02, w.ground + (w.floors - 2) * floorH, [L, door], h);
+        for (const c of oriels) if (free()) oriel(S, bits, id, a, [dx, dy], [nx, ny], [(c + 0.05) * B, (c + 0.95) * B], base, w.ground - 0.02, w.ground + (w.floors - 2) * floorH, [L, door], h, [floorH, table[id * 16 + 10]!]);
         for (const [c, f] of hung) if (free()) balcony(bits, a[0] + dx * (c + 0.5) * B, base + w.ground + (f - 1) * floorH, a[1] + dy * (c + 0.5) * B, dx, dy, nx, ny, Math.min(B * 0.92, 2.5), quality === 'high' && Math.hypot(mx, my) < 85, chance(id, 9) < 0.5 ? '#23262a' : '#3b4a44');
       }
     });
@@ -449,7 +466,7 @@ export function buildHouses(spec: StreetSpec, light: StreetLight, quality: Quali
     c = mix(c, vec3(0.8, 0.83, 0.88), stSnow * smoothstep(0.55, 0.85, vStN.y + 0.18 * (n - 0.5)) * 0.95);
     diffuseColor.rgb = c; }`,
       normal: 'normal = normalize(normal * max(stBump.z, 0.2) + (vStT * stBump.x + vStY * stBump.y) * (1.0 - 0.8 * stSnow));',
-      rough: `roughnessFactor = mix(${k.rough.toFixed(2)}, 0.3, stSoak);`, light: 'stLit = smoothstep(-stMap.w, stMap.w, stAt.y + vOwn - stDark); stOpen = mix(stOpen, 1.0, 0.7); stLamps += stMoonlit(diffuseColor.rgb);', mirror: look === 'seam' ? 'max(stSoak, 0.35 - 0.28 * stMoon)' : 'stSoak',
+      rough: `roughnessFactor = mix(${k.rough.toFixed(2)}, 0.3, stSoak);`, light: 'stLit = smoothstep(-stMap.w, stMap.w, stAt.y + vOwn - stDark); stOpen = mix(stOpen, 1.0, 0.7); stLamps += stMoonlit(diffuseColor.rgb);', mirror: look === 'seam' ? 'max(stSoak, 0.35 - 0.35 * stMoon)' : 'stSoak',
     }), `roof-${look}`);
   }
   add(bits, outside(new THREE.MeshStandardMaterial({ side: THREE.DoubleSide }), light, {
@@ -458,6 +475,12 @@ export function buildHouses(spec: StreetSpec, light: StreetLight, quality: Quali
     color: CLEAR.color + `float stLay = 1.0; stRuf = vTone.a; stFace = 1.0;
   if (vTone.a < 0.0) { float k = ceil(-vTone.a * 0.1), way = (k - 1.0) * 0.0981748; stRuf = vTone.a + 10.0 * k; stFace = smoothstep(0.0, 0.08, dot(stSunTo, vec3(cos(way), 0.0, -sin(way)))); }
   if (abs(vTone.a - ${BRICKS}) < 0.004) { vec2 b = vec2(dot(vStP.xz, vec2(-vStN.z, vStN.x)), vStP.y) / vec2(0.26, 0.085); b.x += 0.5 * mod(floor(b.y), 2.0); vec2 f = abs(fract(b) - 0.5), w = fwidth(b); float seen = 1.0 - smoothstep(0.35, 0.8, w.y); stLay = mix(1.0, (0.78 + 0.44 * stHash(floor(b) + 7.0)) * mix(1.0, 1.35, max(smoothstep(0.42 - w.x, 0.46, f.x), smoothstep(0.36 - w.y * 0.5, 0.44, f.y))), seen) * (0.8 + 0.4 * stNoise(vec2(b.x * 0.4, vStP.y))); }
+  ${drawsPlain() ? '' : `if (abs(vTone.a - ${TILED}) < 0.004 || abs(vTone.a - ${SHEETS}) < 0.004) {
+    vec2 b = vec2(dot(vStP.xz, normalize(vec2(-vStN.z, vStN.x) + 1e-5)), vStP.y / max(0.35, length(vStN.xz)));
+    if (vTone.a > 0.7) { vec2 t = b / vec2(0.2375, 0.35), f = fract(t), a = fwidth(t), seen = 1.0 - smoothstep(0.25, 0.75, a); float own = stHash(floor(t) + 3.5), back2 = 0.5 - 0.5 * cos(f.x * 6.2832), lip = smoothstep(0.28, 0.06, f.y);
+      stLay = mix(0.92, 0.6 + 0.56 * back2, seen.x) * mix(0.9, 1.08 - 0.55 * lip, seen.y) * (1.0 + (0.3 * own - 0.15) * seen.x) * (0.72 + 0.5 * stNoise(b * 1.3 + 9.0)); }
+    else { float to = (fract(b.x / 0.46 + 0.5) - 0.5) * 0.46, a = fwidth(b.x) * 0.6, seen = 1.0 - smoothstep(0.1, 0.3, a), rib = 1.0 - smoothstep(0.012, 0.014 + a, abs(to)), under = smoothstep(0.01 - a, 0.01 + a, to) * (1.0 - smoothstep(0.06 - a, 0.06 + a, to));
+      stLay = (1.0 + seen * (0.35 * rib - 0.42 * under * (1.0 - rib))) * (0.8 + 0.36 * stNoise(vec2(b.x * 5.0, b.y * 0.7) + 5.0)) * (0.92 + 0.16 * stHash(vec2(floor(b.x / 0.46 + 0.5), 3.0))); } }`}
   if (vTone.a > 1.5) { float s = dot(vStP.xz, vec2(-vStN.z, vStN.x)) / 0.13, w = fwidth(s); if (w < 0.45 ? abs(fract(s) - 0.5) > clamp(0.55 * w, 0.075, 0.2) : mod(floor(gl_FragCoord.x), 3.0) > 0.5) discard; }
   ` + `diffuseColor.rgb = vTone.rgb * stLay * ${drawsPlain() ? '(0.9 + 0.2 * stNoise(vStP.xz * 1.7 + vStP.y))' : '(0.76 + 0.22 * stNoise(vStP.xz * 1.7 + vStP.y) + 0.16 * stNoise(vec2(vStP.x + vStP.z, vStP.y * 0.4) * 5.0))'};` + ' diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.8, 0.83, 0.88), stSnow * smoothstep(0.7, 0.9, vStN.y) * 0.9); diffuseColor.rgb *= mix(vec3(1.0), vec3(0.42, 0.36, 0.28), stMoon * smoothstep(0.01, 0.08, diffuseColor.b - diffuseColor.r));', rough: `roughnessFactor = stRuf > 1.5 ? stRuf - ${BARS.toFixed(1)} : stRuf;`, light: 'stLit *= stFace; stLamps += 0.35 * stMoonlit(diffuseColor.rgb);',
   }), 'bits');
@@ -733,7 +756,7 @@ function ridges(h: StreetHouse, base: number, B: Solid, top: Heights, free: () =
 
 /** Windows that stand out of the roof, each with cheeks, a white frame and a little gable of its own. */
 function dormers(h: StreetHouse, base: number, B: Solid, top: Heights, id: number, free: () => boolean, plain: boolean): void {
-  const rise = h.roof.top - h.eaves, lead = [...linear(h.roof.color, 0.8), 0.7], roof = [...linear(h.roof.color, 0.95), 0.7], frame = [...linear('#e9e3d6'), 0.7];
+  const rise = h.roof.top - h.eaves, clay = h.roof.look === 'clay', kept = drawsPlain(), lead = kept ? [...linear(h.roof.color, 0.8), 0.7] : [...linear(clay ? '#6a6660' : h.roof.color, 0.8), SHEETS], roof = [...linear(h.roof.color, 0.95), kept ? 0.7 : clay ? TILED : SHEETS], frame = [...linear('#e9e3d6'), 0.7];
   if (h.roof.kind === 'flat' || (h.roof.kind === 'pitched' && (!top.ridge || drawsPlain())) || rise < 2.9 || h.windows.floors < 2 || chance(id, 71) < 0.08) return;
   const tall = 1.5, gable = 0.5, half = 0.68, pitch = top.ridge && pitchOf(h, top.ridge);
   if (0.75 + tall + gable > rise - 0.1) return;
@@ -758,19 +781,26 @@ function dormers(h: StreetHouse, base: number, B: Solid, top: Heights, id: numbe
       // Where the two roofs meet lies a valley of metal, and it is turned up along the cheeks: both darker in the corner.
       const zinc = [...linear(h.roof.look === 'clay' ? '#4a4b4b' : h.roof.color, 0.55), 0.6], over = (u: number, t: number, y: number) => P(u, t - 0.02, y + 0.035);
       for (const k of [-1, 1]) { const v = [over(k * e, back1 + into(low) - into(y1), low), over(0, back2, y2), over(k * 0.15, back2, y2), over(k * (e + 0.13), into(low), low)], f = [over(k * half, t0, y0), over(k * (half + 0.13), t0, y0), over(k * (half + 0.13), into(low), low), over(k * half, into(low), low)]; B.face(k > 0 ? v.reverse() : v, zinc); B.face(k > 0 ? f : f.reverse(), zinc); }
-      crest(B, P(0, front, y2), P(0, back2, y2), 0.09, roof);
+      crest(B, P(0, front, y2), P(0, back2, y2), 0.09, [...linear(h.roof.color, 0.95), 0.7]);
       for (const k of [-1, 1]) { const q = [P(k * e, front, low - 0.09), P(0, front, y2 - 0.09), P(0, front, y2), P(k * e, front, low)]; B.face(k < 0 ? q : q.reverse(), frame); }
     }
   }
 }
 
 /** A bay that stands out of the front: the wall's own windows go on over it, so it needs none of its own. */
-function oriel(S: Solid, B: Solid, id: number, a: P2, d: P2, n: P2, [u0, u1]: [number, number], base: number, y0: number, y1: number, [L, door]: [number, number], h: StreetHouse): void {
+function oriel(S: Solid, B: Solid, id: number, a: P2, d: P2, n: P2, [u0, u1]: [number, number], base: number, y0: number, y1: number, [L, door]: [number, number], h: StreetHouse, [floorH, winH]: [number, number]): void {
   const deep = 0.8, P = (u: number, o: number): P2 => [a[0] + d[0] * u + n[0] * o, a[1] + d[1] * u + n[1] * o], mid = (u0 + u1) / 2, half = (u1 - u0) / 2;
   const side = (p: P2, q: P2, nx: number, ny: number, up: number, uq: number, len: number) => { const c = (r: P2, u: number, y: number) => S.corner(r[0], base + y, -r[1], nx, 0, -ny, [u, y, len, id], [door, 1]), v = [c(p, up, y0), c(q, uq, y0), c(q, uq, y1), c(p, up, y1)] as const; S.tri(v[0], v[1], v[2]); S.tri(v[0], v[2], v[3]); };
   side(P(u0, deep), P(u1, deep), n[0], n[1], u0, u1, L);
-  side(P(u0, 0), P(u0, deep), -d[0], -d[1], 0, deep, -L); side(P(u1, deep), P(u1, 0), d[0], d[1], 0, deep, -L);
-  const tone = [...linear(h.wall.color, 1.05), 0.9], lead = [...linear(drawsPlain() ? (chance(id, 90) < 0.5 ? '#7fa392' : h.roof.color) : chance(id, 90) < 0.25 ? '#53625a' : h.roof.look === 'clay' ? '#4d5254' : h.roof.color), 0.6], put = (y: number, hy: number, w: number, o: number, t: number[]) => { const c = P(mid, o / 2); B.box(c[0], base + y, -c[1], w, hy, o / 2, d[0], -d[1], [t], 'k'); };
+  side(P(u0, 0), P(u0, deep), -d[0], -d[1], 0, deep, -deep); side(P(u1, deep), P(u1, 0), d[0], d[1], 0, deep, -deep);
+  // A narrow window in each side, so whoever sits there sees along the street: its frame, two panes and a sill.
+  if (!drawsPlain()) for (let y = y0 + 0.9; y + winH < y1; y += floorH) for (const k of [-1, 1] as const) {
+    const at = k < 0 ? u0 : u1, way: P2 = [d[0] * k, d[1] * k], frame = [...linear(h.windows.frame), 0.7], stone = onWall([...linear(h.wall.color, 1.12), 0.9], way);
+    const lies = (o0: number, o1: number, v0: number, v1: number, off: number, t: number[]) => { const q = [[o0, v0], [o1, v0], [o1, v1], [o0, v1]].map(([o, v]) => { const p = P(at + k * off, o!); return [p[0], base + v!, -p[1]]; }); B.face(k > 0 ? q.reverse() : q, t); };
+    lies(0.13, 0.69, y - 0.09, y + winH + 0.12, 0.01, stone); lies(0.2, 0.62, y, y + winH, 0.018, frame);
+    for (const [v0, v1] of [[0.06, winH * 0.66], [winH * 0.66 + 0.06, winH - 0.06]] as const) lies(0.255, 0.565, y + v0, y + v1, 0.026, [...linear(['#24292c', '#33383b', '#4a4d4c'][Math.floor(chance(id, k + 2, Math.round(y * 10), Math.round(v0 * 10)) * 3)]!), 0.25]);
+  }
+  const tone = [...linear(h.wall.color, 1.05), 0.9], lead = [...linear(drawsPlain() ? (chance(id, 90) < 0.5 ? '#7fa392' : h.roof.color) : chance(id, 90) < 0.25 ? '#57584f' : h.roof.look === 'clay' ? '#4d5254' : h.roof.color), 0.6], put = (y: number, hy: number, w: number, o: number, t: number[]) => { const c = P(mid, o / 2); B.box(c[0], base + y, -c[1], w, hy, o / 2, d[0], -d[1], [t], 'k'); };
   put(y1 + 0.06, 0.09, half + 0.12, deep + 0.14, tone);
   if (drawsPlain()) { put(y1 + 0.27, 0.13, half - 0.02, deep - 0.05, lead); put(y1 + 0.48, 0.09, half - 0.3, deep - 0.3, lead); }
   else { // a small roof of three slopes that leans on the wall
