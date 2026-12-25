@@ -215,6 +215,8 @@ export class BuildingView {
     const h = house.heights;
     for (const r of house.rings) for (const [x, z] of r.outline) this.bounds.expandByPoint(new THREE.Vector3(x, h.ground, z));
     this.bounds.max.y = h.top;
+    const highest = Math.max(...house.rings.map((r) => r.top));
+    for (const r of house.rings) for (const [x, z] of r.outline) this.corners.push(new THREE.Vector3(x, h.ground, z), new THREE.Vector3(x, h.top + r.top - highest, z));
     this.tallest = Math.max(h.top, house.tallest);
     const size = this.bounds.getSize(new THREE.Vector3()), mid = this.bounds.getCenter(new THREE.Vector3());
     this.groundRadius = Math.max(80, Math.hypot(size.x, size.z) * 1.6);
@@ -323,6 +325,8 @@ export class BuildingView {
   overHome(): THREE.Vector3 { return new THREE.Vector3(this.home[0], THREE.MathUtils.lerp(this.house.tallest + 2, 9.5, this.open), this.home[1]); }
 
   /** The middle of the rooms, for the camera to look from the home's own side. */
+  /** The corners of its walls on the ground, and of its roofs: what has to be on screen for the whole of it to be. */
+  readonly corners: THREE.Vector3[] = [];
   get homeMiddle(): P2 { return this.home; }
 
   /** The outline and courtyards on the plan of the house the home is in, for the camera's flight over the roof. */
