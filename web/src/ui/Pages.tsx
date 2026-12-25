@@ -134,7 +134,7 @@ function RoomPanel({ room, wait, spare }: { room: Room; wait?: boolean; spare?: 
   );
 }
 
-/** Three scenes for this room alone (`many`: six), one press each, with the shelf's own pictures; at the foot of every card on a computer. */
+/** Three scenes for this room alone (`many`: up to six), one press each, with the shelf's own pictures; at the foot of every card on a computer. */
 function RoomScenes({ room, ask, many }: { room: Room; ask: boolean; many: boolean }) {
   const store = useAppStore();
   const home = useApp((s) => s.home), pending = useApp((s) => s.pending);
@@ -142,10 +142,12 @@ function RoomScenes({ room, ask, many }: { room: Room; ask: boolean; many: boole
   if (!wide || !home || !room.lightIds.length) return null;
   const all = store.scenes, active = activeScene(all, intendedHome(home, pending), room.id);
   const some = ['reading', 'evening', 'dinner', 'work', 'movie', 'night'].flatMap((id) => all.filter((s) => s.id === id && !goesDark(s, home, room.id))).slice(0, many ? 6 : 3);
+  // Whole rows: three, or four in two rows, or six.
+  const shown = some.slice(0, some.length === 5 ? 4 : 6);
   return (
-    <div className="room-scenes" role="group" aria-label={`Scenes for ${room.name}`}>
+    <div className="room-scenes" data-two={shown.length === 4 || undefined} role="group" aria-label={`Scenes for ${room.name}`}>
       <p className="room-scenes-title" aria-hidden="true">Scenes for this room</p>
-      {some.map((s) => <button key={s.id} className="chip" aria-pressed={active === s.id} aria-label={`${s.name} in ${room.name}`} onClick={() => store.applyScene(s.id, room.id)}>
+      {shown.map((s) => <button key={s.id} className="chip" aria-pressed={active === s.id} aria-label={`${s.name} in ${room.name}`} onClick={() => store.applyScene(s.id, room.id)}>
         <Photo of={{ kind: 'scene', id: s.id }} light={s.swatch} ask={ask} /><span className="chip-text">{s.name}</span>
       </button>)}
     </div>

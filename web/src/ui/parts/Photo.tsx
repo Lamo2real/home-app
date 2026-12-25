@@ -16,17 +16,19 @@ export function Photo({ of, light, ask = true, wait = false, className = '', chi
   if (url !== pair.top) setPair({ top: url, under: !url ? null : pair.ready ? pair.top : pair.under, ready: false });
   // Shown much smaller than it was taken, it comes in at the size of its mount: the browser's own shrinking leaves jagged edges.
   const [small, setSmall] = useState<Record<string, string>>({});
-  const arrived = async (img: HTMLImageElement) => {
-    const at = pair.top!, fit = small[at] ? null : await smallerPhoto(img, at);
-    if (fit) setSmall({ [at]: fit }); // it loads once more, now at its own size
-    else setPair((p) => (p.top === at ? { ...p, ready: true } : p));
+  const arrived = (img: HTMLImageElement) => {
+    const at = pair.top!, ready = () => setPair((p) => (p.top === at ? { ...p, ready: true } : p));
+    const job = small[at] ? null : smallerPhoto(img, at);
+    if (!job) return ready();
+    // It loads once more, now at its own size. The one under it stays as it is.
+    void job.then((fit) => (fit ? setSmall((s) => ({ ...(pair.under && s[pair.under] ? { [pair.under]: s[pair.under]! } : {}), [at]: fit })) : ready()));
   };
   return (
     <span className={`photo ${className}`} data-empty={!pair.top || undefined} data-wait={wait || undefined} style={light ? { ['--light' as string]: light } as CSSProperties : undefined}>
       {pair.under && <img src={small[pair.under] ?? pair.under} alt="" draggable={false} />}
       {pair.top && (
         <img key={pair.top} src={small[pair.top] ?? pair.top} alt="" data-in={pair.ready} decoding="async" draggable={false}
-          onLoad={(e) => void arrived(e.currentTarget)}
+          onLoad={(e) => arrived(e.currentTarget)}
           onTransitionEnd={() => setPair((p) => (p.ready ? { ...p, under: null } : p))} />
       )}
       {children}

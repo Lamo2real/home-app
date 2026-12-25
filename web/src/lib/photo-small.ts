@@ -18,8 +18,8 @@ export function smallWidth(w: number, h: number, ratio: number, natural: number)
   return need > 0 && size && size * 1.35 < natural ? size : null;
 }
 
-/** The address of a smaller one of `url`, shown by `img` now; null when it is small enough, or this browser cannot make one. */
-export async function smallerPhoto(img: HTMLImageElement, url: string): Promise<string | null> {
+/** The address of a smaller one of `url`, shown by `img` now; null, at once, when it is small enough or this browser cannot make one. */
+export function smallerPhoto(img: HTMLImageElement, url: string): Promise<string | null> | null {
   if (!url.startsWith('blob:') || typeof createImageBitmap !== 'function') return null;
   const dpr = window.devicePixelRatio || 1, W = img.naturalWidth, H = img.naturalHeight;
   const width = smallWidth(img.clientWidth * dpr, img.clientHeight * dpr, W / Math.max(1, H), W);

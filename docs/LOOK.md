@@ -217,7 +217,7 @@ played (docs/BUILDING.md "The fly-in").
 - **Rooms**: a plate for each room with its photograph, switch, dimmer and lamps: two plates side by side on a computer,
   the photograph beside the lamps on a tablet. Two plates side by side end on one line: and every lamp's row
   is the same size. On a computer every card has the same row at its foot: three scenes for that room alone, each with its
-  picture from the shelf, blue for the one that is on (`RoomScenes`); a card with fewer lamps than the one beside it has six, so
+  picture from the shelf, blue for the one that is on (`RoomScenes`); a card with fewer lamps than the one beside it has up to six, so
   nothing in it is left empty. The room's own photos open from a key beside its name: nothing lies on the photograph. The
   dimmer has a small sun at one end and a big one at the other.
 - **Scenes** says in words what is on where: "Evening is on in Living room. Dining has its own light. 5 rooms are dark."

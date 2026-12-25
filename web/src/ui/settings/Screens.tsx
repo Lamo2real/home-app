@@ -3,6 +3,7 @@ import {
   ChevronRight, Download, KeyRound, Lightbulb, ListChecks, Mail, Plug, Unlink, WifiOff, Sun,
 } from 'lucide-react';
 import { useEffect, useId, useState, type ReactNode } from 'react';
+import { polygonArea } from '../../lib/layout-edit';
 import { matchRooms } from '../../lib/placement';
 import { desktopAppName, useInstall } from '../../lib/install';
 import { playSound } from '../../lib/sound';
@@ -322,7 +323,20 @@ export function HomeScreen() {
 
       <H className="set-sub">Match the rooms</H>
       {mode === 'demo' ? (
-        <p className="set-help">In the demo, the rooms are already matched.</p>
+        <>
+          <p className="set-help">In the demo, the rooms are already matched.</p>
+          <ul className="home-rooms">
+            {layout.rooms.map((lr) => {
+              const lamps = layout.fixtures.filter((f) => f.roomId === lr.id).length;
+              return (
+                <li key={lr.id}>
+                  <span className="set-label">{lr.name}</span>
+                  <span className="set-help num">{polygonArea(lr.polygon).toFixed(1)} m² · {lamps} {lamps === 1 ? 'lamp' : 'lamps'}</span>
+                </li>
+              );
+            })}
+          </ul>
+        </>
       ) : !ready ? (
         <div className="set-empty">
           <p>Connect your lights first. Then you can match the rooms here.</p>

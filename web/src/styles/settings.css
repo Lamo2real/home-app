@@ -120,7 +120,9 @@
 .set-more[open] > summary svg { transform: rotate(180deg); }
 .set-more > p { margin: 4px 0 12px; }
 
-/* Which room is which. */
+/* Which room is which. In the demo they are matched: each with its size and its lamps. */
+.home-rooms { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); column-gap: 28px; }
+.home-rooms li { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 12px; padding: 13px 0; box-shadow: var(--sh-row); }
 .set-picks { display: grid; }
 .set-pick { display: grid; grid-template-columns: minmax(0, 1fr) minmax(160px, 260px); gap: 12px; align-items: center; min-height: 64px; padding: 8px 0; }
 .set-pick + .set-pick { box-shadow: var(--sh-row); }

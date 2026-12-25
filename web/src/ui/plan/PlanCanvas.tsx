@@ -1203,7 +1203,9 @@ export function PlanCanvas(p: Props) {
       return { l: Math.min(a[0], b[0]) - 3, r: Math.max(a[0], b[0]) + 3, t: Math.min(a[1], b[1]) - 3, b: Math.max(a[1], b[1]) + 3 };
     });
   });
-  const standing = [...furnBoxes, ...wallBoxes, ...leafBoxes];
+  // A name does not touch the furniture beside it either.
+  const roomy = furnBoxes.map((b) => ({ l: b.l - PLATE_AIR, r: b.r + PLATE_AIR, t: b.t - PLATE_AIR, b: b.b + PLATE_AIR }));
+  const standing = [...roomy, ...wallBoxes, ...leafBoxes];
   // The way in is named first: outside by its arrow, or, with no room there, on the floor just inside it.
   const doorTags = new Map<string, DoorTag>();
   if (!layers.hidden.includes('openings')) for (const { wall, index, out } of frontDoors(layout)) {
@@ -1225,7 +1227,10 @@ export function PlanCanvas(p: Props) {
     const half = phone ? Math.max(r.name.length * 2.85, 14) + 4 : Math.max(r.name.length * 3.6, 27) + 7;
     // A room too narrow for a name has none; a short name needs less.
     if (!pts.length || Math.max(...xs) - Math.min(...xs) <= Math.min(64, half * 2 + 3)) continue;
-    const spot = placeLabel(S(polygonCentroid(r.polygon)), half, pts, { dims: dimBoxes, labels: [...cover, ...placedLabels], circles: lampCircles, furniture: standing, rugs: rugBoxes }, labelLines);
+    const put = (furniture: Rect[]) => placeLabel(S(polygonCentroid(r.polygon)), half, pts, { dims: dimBoxes, labels: [...cover, ...placedLabels], circles: lampCircles, furniture, rugs: rugBoxes }, labelLines);
+    let spot = put(standing);
+    // In a small room the air round the furniture goes before the area does.
+    if (spot.lines < labelLines) { const close = put([...furnBoxes, ...wallBoxes, ...leafBoxes]); if (close.lines === labelLines) spot = close; }
     placedLabels.push(labelBox(spot.at, half, spot.lines));
     labelAt.set(r.id, { ...spot, half });
   }
@@ -1972,7 +1977,7 @@ function OpeningShape({ wall: w, o, view, wi, oi, swing, selected, warn }: { wal
   );
 }
 
-/** Air between a room's name and a wall, px. */
+/** Air between a room's name and a wall or a piece of furniture, px. */
 const PLATE_AIR = 3;
 
 /** Plan radius in px of a round lamp symbol as drawn (its shade, arms or plate), for hit areas and rings. */
