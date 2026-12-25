@@ -14,7 +14,7 @@ import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import type { FixtureView } from '../build';
 import { SHADOW_LAYER } from '../build';
 import { resolveFixture } from '../../lib/catalog';
-import { compileAndWait, type Compiler } from '../compile-wait';
+import { compileAndWait, flatReady, type Compiler } from '../compile-wait';
 import { smoothstep } from './ease';
 import { SUN_LEAST, type Mood } from './moods';
 import { smallScreen } from './pace';
@@ -339,7 +339,8 @@ export class StillView {
     const built = compileAndWait(renderer as unknown as Compiler, scene, camera, () => turn === this.turn, undefined, undefined, true);
     renderer.setRenderTarget(null);
     this.restore?.(); this.restore = null;
-    void built.then(() => { if (turn === this.turn) this.ready = true; });
+    const mine = () => turn === this.turn, gl = renderer as unknown as Compiler;
+    void Promise.all([built, flatReady(gl, [this.add], this.sum, mine), flatReady(gl, [this.show], null, mine)]).then(() => { if (mine()) this.ready = true; });
   }
 
   /**

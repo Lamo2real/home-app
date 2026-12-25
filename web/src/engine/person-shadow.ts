@@ -7,6 +7,7 @@
  * A renderer that can't do it this way (a test's stand-in, another kind of shadow) draws the whole map again.
  */
 import * as THREE from 'three';
+import { compileAndWait, type Compiler } from './compile-wait';
 
 /** What three.js keeps of a map on the graphics chip. */
 type Inside = Omit<THREE.WebGLRenderer, 'properties'> & { properties?: { get(o: object): { __webglFramebuffer?: WebGLFramebuffer } } };
@@ -96,26 +97,55 @@ export class FigureShadow {
   }
 
   /** The figure as the sun sees it, over what is there. */
-  private draw() {
-    const { r, sun, figure } = this, worn: [THREE.Mesh, THREE.Material, boolean][] = [];
+  private draw() { this.shadowOnly(this.figure, this.sun.shadow.map, () => { this.r.render(this.figure, this.sun.shadow.camera); }); }
+
+  /** Does `go` with `figure` in its shadow's looks, onto `map`; without what throws none, or with `only` one of its things. */
+  private shadowOnly<T>(figure: THREE.Object3D, map: THREE.WebGLRenderTarget | null, go: () => T, only?: THREE.Object3D): T {
+    const { r } = this, worn: [THREE.Mesh, THREE.Material, boolean][] = [];
     const clears = r.autoClear, target = r.getRenderTarget(), shown = figure.visible;
     figure.visible = true;
     figure.traverse((o) => {
       const m = o as THREE.Mesh;
       if (!m.isMesh) return;
       worn.push([m, m.material as THREE.Material, m.visible]);
-      if (m.castShadow) m.material = this.depthOf(m.material as THREE.MeshStandardMaterial); else m.visible = false;
+      if (m.castShadow && (!only || only === m)) m.material = this.depthOf(m.material as THREE.MeshStandardMaterial); else m.visible = false;
     });
     try {
       r.autoClear = false;
-      r.setRenderTarget(sun.shadow.map);
-      r.render(figure, sun.shadow.camera);
+      r.setRenderTarget(map);
+      return go();
     } finally {
       r.setRenderTarget(target);
       r.autoClear = clears;
       for (const [m, material, visible] of worn) { m.material = material; m.visible = visible; }
       figure.visible = shown;
     }
+  }
+
+  /**
+   * The figure's shadow has shaders of its own. Built when he first stood in the sun they held the page up for more than a second, so they are
+   * built in the background before he comes in, and each is drawn with once onto a map of four points. `draws`: does a drawing again and
+   * again until it says there is no more, the graphics card being done with the last one each time (light/warm.ts `all`).
+   */
+  async prepare(figure: THREE.Object3D, here: () => boolean, draws: (one: () => boolean) => Promise<unknown>) {
+    const { r, sun } = this, map = sun.shadow.map;
+    if (!this.able || !sun.castShadow || !here()) return;
+    const things: THREE.Mesh[] = [];
+    figure.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && m.castShadow) things.push(m); });
+    const depth = map?.depthTexture && new THREE.DepthTexture(4, 4, map.depthTexture.type);
+    const small = new THREE.WebGLRenderTarget(4, 4, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, ...(depth ? { depthTexture: depth } : {}) });
+    try {
+      // (Alone, in no light at all, as `draw` has it: what lights there are is written into every shader.)
+      if (!(await this.shadowOnly(figure, small, () => compileAndWait(r as unknown as Compiler, { traverse: (f: (o: THREE.Object3D) => void) => things.forEach(f) } as unknown as THREE.Object3D, sun.shadow.camera, here, new THREE.Scene())))) return;
+      await draws(() => {
+        const next = things.pop();
+        if (!next) return false;
+        const culled = next.frustumCulled;
+        next.frustumCulled = false;
+        try { this.shadowOnly(figure, small, () => { r.render(figure, sun.shadow.camera); }, next); } finally { next.frustumCulled = culled; }
+        return things.length > 0;
+      });
+    } finally { small.dispose(); depth?.dispose(); }
   }
 
   /** What three.js itself would draw it with: the far side of a closed shape, both sides of a sheet, and hair by its picture. */

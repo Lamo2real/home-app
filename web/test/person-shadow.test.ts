@@ -107,4 +107,12 @@ describe('your shadow', () => {
     r.shadowMap.needsUpdate = true;
     expect(Object.getOwnPropertyDescriptor(r.shadowMap, 'needsUpdate')).toMatchObject({ value: true, writable: true });
   });
+  it('is made ready before you come in: each thing drawn once onto a small map, and you are dressed again after', async () => {
+    const { r, own, figure, body, hair, shade, cloth, sheet } = setup(), onto: unknown[] = [];
+    Object.assign(r, { compile: () => new Set(), render: () => { onto.push([r.getRenderTarget()!.width, ...[body, hair, shade].filter((m) => m.visible).map((m) => (m.material as THREE.Material).type)]); } });
+    let n = 0;
+    await own.prepare(figure, () => true, async (one) => { do n++; while (one()); });
+    expect([n, onto]).toEqual([2, [[4, 'MeshDepthMaterial'], [4, 'MeshDepthMaterial']]]);
+    expect([body.material, hair.material, body.visible, hair.visible, r.getRenderTarget()]).toEqual([cloth, sheet, true, true, null]);
+  });
 });
