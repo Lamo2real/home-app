@@ -479,7 +479,7 @@ const STUCCO = new Set<LayoutRoom['archetype']>(['living_room', 'dining', 'kitch
 /** A frame on the ceiling, seen from its end: how far in from the edge of the room, and how far down, m. */
 const FRAME = [[0.36, 0], [0.364, -0.012], [0.378, -0.02], [0.396, -0.02], [0.41, -0.012], [0.418, -0.006], [0.436, -0.006], [0.44, 0]] as const;
 /** A rose, from its rim to its middle: how far out, and how far down, m. Low and round, grown out of the ceiling: with a steep rim it is a saucer hung under it. */
-const ROSE_AT = [[0.33, 0], [0.318, -0.0015], [0.306, -0.005], [0.294, -0.0075], [0.282, -0.0075], [0.27, -0.005], [0.258, -0.003], [0.246, -0.004], [0.236, -0.0055], [0.224, -0.004], [0.212, -0.002], [0.05, -0.002]] as const;
+const ROSE_AT = [[0.33, 0], [0.318, -0.0025], [0.306, -0.0075], [0.294, -0.011], [0.282, -0.011], [0.27, -0.007], [0.258, -0.004], [0.246, -0.0055], [0.236, -0.008], [0.224, -0.0055], [0.212, -0.0025], [0.05, -0.0025]] as const;
 /**
  * Plaster on a flat ceiling, as rooms of 1900 have it (docs/MATERIALS.md "On the walls"): a thin frame a step in from the walls, and a rose
  * round the lamp that hangs in it. Where a room is open to the next one the frame runs on into that. One mesh for the home, in the ceiling's own paint.
