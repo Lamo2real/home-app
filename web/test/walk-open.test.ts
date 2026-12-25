@@ -54,6 +54,7 @@ describe('an open door in the front of the picture', () => {
     expect(shareOf(board(-1, 1, -1), m())).toBeCloseTo(1);
     expect(shareOf(board(-1, 0, -2), m())).toBeCloseTo(1 / 8);
     expect(shareOf(board(0.5, 9, -1), m())).toBeCloseTo(1 / 4);
+    expect(shareOf(board(0.5, 9, -1), m(), true)).toBeCloseTo(17 / 4); // and what is past the sides
     expect(shareOf(board(-1, 1, 1), m())).toBe(0);
     // Right beside you, from behind the camera to well ahead: no more than half the picture, and a number.
     const beside = shareOf([[0.3, -1, 1], [0.3, -1, -3], [0.3, 1, -3], [0.3, 1, 1]].map((p) => new THREE.Vector3(...p)), m());

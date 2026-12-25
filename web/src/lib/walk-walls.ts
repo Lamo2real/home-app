@@ -9,8 +9,8 @@
 import type { HomeLayout } from '../../../shared/contract';
 import { distance, DOOR_DEFAULTS, pointInPolygon, polygonArea, WALL_DEFAULTS, wallLength, type Point } from './layout-edit';
 import { readItem, writeItem } from './storage';
-import { lensFor, smooth, snugTurn, awayTurn, turnIn, ceilingOver, furnitureBlocks, lampBlocks, THIRD, turnBetween, within, type Block, type CameraWorld, type Span, type Vec3 } from './third-person';
-import { doorsOut, walledIn } from './walk';
+import { armFor, lensFor, smooth, snugTurn, awayTurn, thirdFor, turnIn, ceilingOver, furnitureBlocks, lampBlocks, THIRD, turnBetween, within, type Block, type CameraWorld, type Span, type Vec3 } from './third-person';
+import { clearance, doorsOut, walledIn, type WalkWorld } from './walk';
 
 /** Whether walls open for the camera behind you, or stop it. */
 export type WalkWalls = 'open' | 'solid';
@@ -366,6 +366,48 @@ function alongWall(plan: OpenPlan, cam: Point, me: Point, yaw: number, wide: num
     if (way < near && t > f.from && t < f.to) { near = way; much = ramp(into, END_ON.none, END_ON.all); }
   }
   return much;
+}
+
+/** What makes a good first picture of a room (`firstView`): how far it is seen (up to `far`, m, on so many lines), what stands in it, and room to walk (up to `walk`, m); and what each metre from its middle costs, a camera behind an opened wall, one out of the home, and one right by a wall. A window in it is worth as much as half of the things, and looking along the room as much. */
+const FIRST = { far: 7, lines: 4, long: 2.5, things: 2, window: 1, walk: [2, 0.35], off: 0.3, along: 1.2, behind: 5, out: 1.5, by: 0.6, step: 0.25 } as const;
+
+/**
+ * How good the picture is when you walk in and stand here, looking this way, the camera behind you: a number to compare places by. The camera is best in
+ * your own room (or one it runs on into), not out behind a wall that has to open for it, with the room and what stands in it before you.
+ */
+export function firstView(layout: HomeLayout, ground: WalkWorld, aspect: number): (me: Point, yaw: number, at?: Vec3) => number {
+  const plan = openPlan(layout), wide = halfWide(aspect, lensFor(aspect, armFor(aspect)));
+  const panes = layout.walls.flatMap((w) => (w.openings ?? []).filter((o) => o.kind === 'window' && finite(o.at) && [...w.a, ...w.b].every(finite)).map((o): Point => {
+    const k = o.at / (wallLength(w) || 1);
+    return [w.a[0] + (w.b[0] - w.a[0]) * k, w.a[1] + (w.b[1] - w.a[1]) * k];
+  }));
+  return (me, yaw, at) => {
+    const mine = plan.rooms.find((r) => pointInPolygon(me, r.polygon));
+    if (!mine) return -Infinity;
+    const ours = plan.rooms.filter((r) => mine.one?.has(r.id) ?? r === mine), isOurs = (p: Point) => ours.some((r) => pointInPolygon(p, r.polygon));
+    const small = isSmall(plan, mine.id), arm = small ? THIRD.snug.back[0] : armFor(aspect), xs = mine.polygon.map((p) => p[0]), zs = mine.polygon.map((p) => p[1]);
+    const mid: Point = [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...zs) + Math.max(...zs)) / 2], wideRoom = Math.max(...xs) - Math.min(...xs) > Math.max(...zs) - Math.min(...zs), back: Point = [Math.sin(yaw), Math.cos(yaw)], right: Point = [Math.cos(yaw), -Math.sin(yaw)];
+    const things = plan.things.filter((t) => t.kind === 'furniture' && !t.flat && pointInPolygon(t.at[0]!, mine.polygon));
+    // On a phone held upright it is always over your left shoulder.
+    const over = (aspect < 0.7 ? [-1] : [1, -1]).slice(0, at ? 1 : 2).map((s) => {
+      const side = s * thirdFor(aspect), cam: Point = at ? [at[0], at[2]] : [me[0] + right[0] * side + back[0] * arm, me[1] + right[1] * side + back[1] * arm];
+      const on = (d: number): Point => [me[0] + ((cam[0] - me[0]) * d) / arm, me[1] + ((cam[1] - me[1]) * d) / arm];
+      // Past a wall it is behind it, also where your room goes round a corner and is there again.
+      let behind = 8, long = 0;
+      while (behind && isOurs(on((arm * (9 - behind)) / 8))) behind--;
+      for (let i = -FIRST.lines; i <= FIRST.lines; i++) {
+        const a = yaw + (wide * i) / FIRST.lines, d: Point = [-Math.sin(a), -Math.cos(a)];
+        let seen = 0;
+        for (let t = FIRST.step; t <= FIRST.far; t += FIRST.step) { if (isOurs([cam[0] + d[0] * t, cam[1] + d[1] * t])) seen += FIRST.step; else if (seen || t > arm) break; }
+        long += seen / FIRST.far / (2 * FIRST.lines + 1);
+      }
+      const shows = (p: Point) => { const d = less(p, cam); return Math.abs(turnBetween(yaw, Math.atan2(-d[0], -d[1]))) < wide * 0.9 && Math.hypot(...d) > arm * 0.8; };
+      const inView = things.filter((t) => shows(t.at[0]!)).length, light = panes.some((p) => shows(p) && pointInPolygon([p[0] + (mid[0] - p[0]) * 0.15, p[1] + (mid[1] - p[1]) * 0.15], mine.polygon));
+      const byWall = !behind && ![[ROOMY, 0], [-ROOMY, 0], [0, ROOMY], [0, -ROOMY]].every(([x, z]) => isOurs([cam[0] + x!, cam[1] + z!]));
+      return long * FIRST.long + (inView / (things.length + 1)) * FIRST.things + (light ? FIRST.window : 0) - (behind / 8) * FIRST.behind - (plan.rooms.some((r) => pointInPolygon(cam, r.polygon)) ? 0 : FIRST.out) - (byWall ? FIRST.by : 0);
+    });
+    return Math.max(...over) + Math.min(clearance(ground, me, yaw, FIRST.walk[0]), FIRST.walk[0]) * FIRST.walk[1] - distance(me, mid) * FIRST.off + Math.abs(wideRoom ? back[0] : back[1]) * FIRST.along;
+  };
 }
 
 /** How far you can look from `p` before these rooms end, m, up to `max`. */

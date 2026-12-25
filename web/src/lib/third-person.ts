@@ -34,7 +34,7 @@ export const THIRD = {
    * so far that you are in the picture from head to foot through a lens that does not stretch what is at its edges.
    */
   arm: 2.2,
-  back: [3.1, 3.4],
+  back: [2.65, 3.4],
   /** How far beside you it looks past, m: less on a tall, narrow screen; and where walls open, so that you stand about a third of the way in from the side of the picture. */
   shoulder: [0.25, 0.4],
   third: [0.46, 0.52],
@@ -60,8 +60,8 @@ export const THIRD = {
   show: 0.42,
   /** The lens, degrees up and down, on a wide screen and on a tall one: narrower than your own eyes' (WALK.fov), so you are not small in a far-off room. */
   lens: [56, 60],
-  /** On a phone held upright so much wider, degrees: it shows little to the sides, and you would stand before most of it. And it is tipped down this much more then, radians, so what comes in is not only ceiling. */
-  narrow: { lens: 14, dip: 0.06 },
+  /** On a phone held upright so much wider, degrees: it shows little to the sides, and you would stand before most of it. And it is tipped down this much more then, radians (less: the middle of the picture is the room above the stick and the scenes, not the floor behind them). */
+  narrow: { lens: 14, dip: -0.06 },
   /**
    * It is tipped down past the way you look by this much, radians, on a tall and on a wide screen: you stand in the picture from
    * head to foot, clear of the scenes, and the room fills it, not the ceiling. Looking up or far down takes it back (`tip`).
@@ -87,9 +87,9 @@ export const THIRD = {
    * In a doorway, looking through it, where the wall round the door has gone: this far behind you and beside you, m (on a tall and on a
    * wide screen), turned in past you towards the room you go into, and tipped down this much more, for it is higher there, radians.
    * Its lens is narrower, degrees: the picture is the room you go into, not the walls and the door round you. On a phone it is near enough
-   * that the head of the wall that has gone is over the picture; on a wide screen the ceiling's lamp is in it whole.
+   * that the head of the wall that has gone is over the picture; on a wide screen the ceiling's lamp is in it whole (`up`: from lower down, while you look about level).
    */
-  doorway: { back: [2.7, 2.8], shoulder: [0.46, 0.62], toe: [0.02, 0.06], dip: [0.046, 0.085], lens: [2, -9], up: [-0.32, 0], rate: 5 },
+  doorway: { back: [2.6, 2.85], shoulder: [0.5, 0.62], toe: [0.02, 0.06], dip: [-0.004, 0.02], lens: [2, -8.8], up: [-0.32, -0.13], rate: 5 },
   /**
    * In a small room (a bathroom) the picture is another. The camera draws back through the open wall, `back` on a tall and on a
    * wide screen, m, and its lens is narrower on a wide screen (degrees more, on a wide and on a tall screen): tiles and a mirror at the side
@@ -524,7 +524,7 @@ export const ownEyes = (at: Point, yaw = 0): Rig =>
 /** How far the camera looks past you on a screen of this shape (width over height), m. */
 export const shoulderFor = (aspect: number) => clamp(0.18 + 0.16 * (finite(aspect) ? aspect : 1), THIRD.shoulder[0], THIRD.shoulder[1]);
 /** The same where walls open for it. */
-const thirdFor = (aspect: number) => between(THIRD.third, wideness(aspect));
+export const thirdFor = (aspect: number) => between(THIRD.third, wideness(aspect));
 /** 0 on a tall phone, 1 on a wide screen. */
 const wideness = (aspect: number) => clamp(((finite(aspect) ? aspect : 1) - 0.5) / 0.7, 0, 1);
 /** How much of a phone held upright a screen is: 1 at twice as tall as wide, 0 from nearly square. */
@@ -645,7 +645,7 @@ export function moveRig(
   const far = home.crowd ? between([between([armFor(o.aspect), between(THIRD.snug.back, wide)], snug), between(doorway.back, wide)], framed) : THIRD.arm;
   // Higher where walls open, and more so by a door; never up into the ceiling.
   const door = third ? smooth(home.door?.(me) ?? 0) : 0;
-  const high = third && home.crowd ? clamp(home.top - THIRD.margin - WALK.eye + Math.sin(Math.min(pitch, 0)) * far, 0, THIRD.up + THIRD.door.up * door * (1 - framed * 0.4)) + between(doorway.up, wide) * framed - between(THIRD.lower, wide) * (1 - door) * (1 - framed) * (1 - snug) + between(THIRD.snug.up, wide) * snug * (1 - framed) : 0;
+  const high = third && home.crowd ? clamp(home.top - THIRD.margin - WALK.eye + Math.sin(Math.min(pitch, 0)) * far, 0, THIRD.up + THIRD.door.up * door * (1 - framed * 0.4)) + between(doorway.up, wide) * framed * smooth(1 + (pitch + 0.3) / 0.6) - between(THIRD.lower, wide) * (1 - door) * (1 - framed) * (1 - snug) + between(THIRD.snug.up, wide) * snug * (1 - framed) : 0;
   const [up, upV] = o.instant || (o.calm && !dt) ? [high, 0] : ease(r.up, r.upV, high, THIRD.rise, dt);
   const w = { ...nearby(home, eye), up };
   const turn = o.instant || !dt ? 0 : turnBetween(r.yaw, yaw) / dt;
