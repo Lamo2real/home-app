@@ -8,10 +8,10 @@ import { isPhone, litLamp, openHome, openPanel, openPlan, settled, SHOTS, storeR
 
 const SKIES = ['afternoon', 'sunset', 'night'] as const;
 const WALL = { afternoon: [220, 217, 211], night: [33, 33, 34] };
-/** The wall's colour as three numbers, however the browser writes a mixed colour. */
+/** The wall's colour, from the frame that paints it, as three numbers, however the browser writes a mixed colour. */
 const wall = (page: Page) => page.evaluate(() => {
   const pen = document.createElement('canvas').getContext('2d')!;
-  pen.fillStyle = getComputedStyle(document.body).backgroundColor;
+  pen.fillStyle = getComputedStyle(document.querySelector('.shell')!).backgroundColor;
   pen.fillRect(0, 0, 1, 1);
   return [...pen.getImageData(0, 0, 1, 1).data.slice(0, 3)];
 });
@@ -301,7 +301,7 @@ test('one light: low sun warms the page and throws the shadows to one side, afte
     await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
     return page.evaluate(() => {
       const s = document.documentElement.style, n = (k: string) => parseFloat(s.getPropertyValue(k));
-      return { finish: document.documentElement.dataset.light, side: Math.sign(n('--lx')), reach: n('--reach'), warm: n('--low-sun'), wall: getComputedStyle(document.body).backgroundColor };
+      return { finish: document.documentElement.dataset.light, side: Math.sign(n('--lx')), reach: n('--reach'), warm: n('--low-sun'), wall: getComputedStyle(document.querySelector('.shell')!).backgroundColor };
     });
   };
   const noon = await light('afternoon'), low = await light('sunset'), dark = await light('night');

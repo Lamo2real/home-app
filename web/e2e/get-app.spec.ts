@@ -38,7 +38,9 @@ test('This device is highlighted and matches the device; other devices have step
   await openGetApp(page);
   const card = page.getByTestId('getapp-this');
   await expect(card).toContainText(want.line);
-  await expect(card).toContainText("You're on this one");
+  // A phone has no room to say it twice: its steps come first.
+  if (isPhone(info)) await expect(card.locator('.getapp-badge')).toBeHidden();
+  else await expect(card.locator('.getapp-badge')).toHaveText("You're on this one");
   // Highlighted in blue enamel, which is where you are (docs/LOOK.md "Colours"): its sign, and a frame on its tile.
   await expect(card.locator('.getapp-badge')).toHaveCSS('background-image', /^linear-gradient\(/);
   await expect(card.locator('.getapp-badge')).toHaveCSS('color', 'rgb(255, 255, 255)');
@@ -52,9 +54,8 @@ test('This device is highlighted and matches the device; other devices have step
   for (const s of await page.locator('.getapp-tile:not([data-current])').evaluateAll((els) => els.map((e) => getComputedStyle(e).boxShadow))) expect(s).not.toMatch(/0px 0px 0px 2px inset/);
 
   if (isPhone(info)) {
-    // iPhone: the 3 picture steps, Share → Add to Home Screen → Add. The tab bar keeps its 5 tabs.
-    await expect(card.locator('.getapp-step')).toHaveCount(3);
-    await expect(card).toContainText('Add to Home Screen');
+    // iPhone: every tap in order, as the newest Safari has them. The tab bar keeps its 5 tabs.
+    await expect(card.locator('.guide-step strong')).toHaveText(['small lines', 'Share', 'View More', 'Add to Home Screen', 'Add']);
     await expect(page.locator('nav.tabbar .tab')).toHaveCount(5);
     await expect(page.locator('nav.tabbar .tab[aria-current="page"]')).toHaveText(/Settings/);
   } else {
@@ -78,6 +79,7 @@ test('This device is highlighted and matches the device; other devices have step
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(overflow).toBeLessThanOrEqual(0);
   await page.locator(`.getapp-tile[data-device="${other}"]`).click(); // close it again for the picture
+  await page.getByRole('heading', { name: 'Get the app', level: 1 }).scrollIntoViewIfNeeded();
   await page.screenshot({ path: `${SHOTS}/getapp-${info.project.name}.png`, fullPage: true });
 });
 
@@ -132,6 +134,65 @@ test('appinstalled hides the offer; a quiet note shows once', async ({ page }, i
   // In the browser, the page itself says so instead of offering it again.
   await openGetApp(page);
   await expect(page.getByTestId('getapp-this')).toContainText(/Lumen is on this (Mac|Windows|Linux|iPhone)/);
+});
+
+/** Open Lumen as another phone's browser. */
+async function asPhone(page: Page, userAgent: string) {
+  await page.addInitScript((ua) => {
+    Object.defineProperty(Navigator.prototype, 'userAgent', { get: () => ua, configurable: true });
+    Object.defineProperty(Navigator.prototype, 'userAgentData', { get: () => undefined, configurable: true });
+  }, userAgent);
+}
+
+test('iPhone: "Yes, it\'s there" ends every offer for good, and "It\'s not there" brings the steps back', async ({ page }, info) => {
+  test.skip(!isPhone(info), 'the phone guide');
+  await page.goto('/?demo=1&nudge=1');
+  const card = page.getByTestId('welcome');
+  await card.getByRole('button', { name: 'Show me how' }).click();
+  await expect(card.locator('.guide-step')).toHaveCount(5);
+  const yes = card.getByRole('button', { name: "Yes, it's there" });
+  await yes.scrollIntoViewIfNeeded();
+  expect((await yes.boundingBox())!.height).toBeGreaterThanOrEqual(48);
+  await yes.click();
+  await expect(page.locator('.install-done')).toHaveText('Lumen is installed. Open it from your Home Screen.');
+  await expect(card).toHaveCount(0);
+  await expect(page.locator('.getapp-chip')).toHaveCount(0);
+
+  // For good: after a reload too, and in Settings.
+  await page.goto('/settings?demo=1&nudge=1');
+  await expect(page.locator('.set-row-btn').first()).toBeVisible();
+  await expect(page.locator('.set-row-btn[data-screen="app"]')).toHaveCount(0);
+  await openGetApp(page);
+  const here = page.getByTestId('getapp-this');
+  await expect(here).toContainText('Lumen is on this iPhone. Open it from your Home Screen.');
+  await expect(here.getByTestId('phone-guide')).toHaveCount(0);
+  await here.getByRole('button', { name: "It's not there. Show me the steps" }).click();
+  await expect(here.locator('.guide-step')).toHaveCount(5);
+});
+
+test('Android: one tap where the browser offers it, the menu taps where it does not', async ({ page }, info) => {
+  test.skip(!isPhone(info), 'phone size');
+  await asPhone(page, 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Mobile Safari/537.36');
+  await openGetApp(page);
+  const card = page.getByTestId('getapp-this');
+  await expect(card.locator('.guide-step strong')).toHaveText(['three dots', 'Install and create shortcut', 'Install']);
+  await page.screenshot({ path: `${SHOTS}/getapp-android-steps.png`, fullPage: true });
+  await offerInstall(page, 'accepted');
+  await expect(card.getByTestId('phone-guide')).toHaveCount(0);
+  await card.getByRole('button', { name: 'Install Lumen' }).click();
+  await expect(card).toContainText('Lumen is on this Android phone. Open it from your Home screen.');
+});
+
+test('inside another app: open the real browser first', async ({ page }, info) => {
+  test.skip(!isPhone(info), 'phone size');
+  await asPhone(page, 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Instagram 400.0.0.0');
+  await openGetApp(page);
+  const guide = page.getByTestId('getapp-this').getByTestId('phone-guide');
+  await expect(guide).toContainText('First open Lumen in Safari.');
+  await expect(page.locator('.getapp-device')).toHaveText('Your iPhone');
+  await expect(guide.getByRole('button', { name: 'Copy link' })).toBeVisible();
+  await expect(guide.getByRole('button', { name: "Yes, it's there" })).toHaveCount(0);
+  await page.screenshot({ path: `${SHOTS}/getapp-in-app.png`, fullPage: true });
 });
 
 test('running as the installed app: no offer anywhere, and /get-app goes to Settings', async ({ page }) => {

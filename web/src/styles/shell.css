@@ -21,9 +21,10 @@
   .tab { grid-auto-flow: column; justify-content: center; align-items: center; gap: 6px; min-height: var(--tap); }
 }
 
-/* Installed on an iPhone the page can end above the screen's edge; the phone fills what is left with the root's colour. It
-   is the bar's own, so the bar goes down to the edge, however tall iOS says the page is (docs/LOOK.md). */
-@media (max-width: 767px) { :root:has(.shell:not([data-tour]) > .tabbar) { background: var(--shell); } }
+/* Installed on an iPhone the page can end above the screen's edge; the phone fills what is left with the body's colour (iOS
+   27.2, tried with four colours), other browsers with the root's. Both are the bar's own, so the bar goes down to the edge,
+   however tall iOS says the page is (docs/LOOK.md). */
+@media (max-width: 767px) { :root:has(.shell:not([data-tour]) > .tabbar), :root:has(.shell:not([data-tour]) > .tabbar) body { background: var(--shell); } }
 
 /* ---------- computer: the side ---------- */
 .sidebar { display: none; }

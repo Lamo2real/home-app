@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  DOWNLOADED_KEY, desktopAppName, detectDesktopShell, detectPlatform, deviceLine, deviceOf, getAppLabel, getInstallSnapshot,
+  DOWNLOADED_KEY, confirmInstalled, desktopAppName, detectDesktopShell, detectPlatform, deviceLine, deviceOf, forgetInstalled, getAppLabel, getInstallSnapshot,
   markDownloaded, noteInstalledSeen, promptInstall, putOnLine, readDownloaded, resetInstallForTests, startInstallCapture,
   subscribeInstall, type UAData,
 } from '../src/lib/install';
@@ -239,6 +239,16 @@ describe('install store', () => {
     window.dispatchEvent(new Event('appinstalled'));
     expect(getInstallSnapshot()).toMatchObject({ installed: true, installedNote: true });
     expect(localStorage.getItem('lumen.installed')).toBe('1');
+  });
+
+  it('"Yes, it\'s there" installs by hand, and "It\'s not there" takes it back', () => {
+    startInstallCapture();
+    confirmInstalled();
+    expect(getInstallSnapshot()).toMatchObject({ installed: true, running: false, justInstalled: true });
+    expect(localStorage.getItem('lumen.installed')).toBe('1');
+    forgetInstalled();
+    expect(getInstallSnapshot()).toMatchObject({ installed: false, justInstalled: false, installedNote: false });
+    expect(localStorage.getItem('lumen.installed')).toBeNull();
   });
 
   it('a new install offer means an old flag is stale (the app was removed)', () => {

@@ -120,6 +120,31 @@
 .pic-drag > svg { transform: rotate(90deg); }
 .pic-drag .pic-item { display: inline-flex; align-items: center; gap: 6px; border-radius: var(--r1); background: var(--plate); color: var(--ink); }
 
+/* The phone guide: every tap in one list, the phone's own button at the end of its line. */
+.guide { display: grid; gap: 16px; max-width: 520px; }
+.guide-steps { list-style: none; margin: 0; padding: 0; display: grid; }
+.guide-step { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; align-items: center; gap: 4px 12px; min-height: 60px; padding: 8px 0; line-height: 1.35; }
+.guide-step + .guide-step { box-shadow: var(--sh-row); }
+.guide-n { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: var(--slot); box-shadow: var(--cut-rim), var(--cut); font-weight: 650; }
+.guide-text { display: grid; gap: 2px; font-size: var(--fs-l); }
+.guide-hint { margin: 0; font-size: var(--fs-m); color: var(--ink-2); line-height: 1.4; }
+.guide-key { display: grid; place-items: center; min-width: 44px; height: 44px; border-radius: 22px; background: var(--slot); box-shadow: var(--cut-rim); color: var(--ink); }
+.guide-key[data-word] { padding: 0 14px; background: var(--mat-enamel); box-shadow: none; color: var(--on-enamel); font-weight: 650; }
+.guide-screen { grid-column: 2 / -1; display: flex; height: 64px; padding: 8px; border-radius: var(--r2); background: var(--slot); box-shadow: var(--cut-rim), var(--cut); }
+.guide-screen[data-edge='bottom'] { align-items: flex-end; border-radius: var(--r1) var(--r1) var(--r3) var(--r3); }
+.guide-screen[data-edge='top'] { align-items: flex-start; border-radius: var(--r3) var(--r3) var(--r1) var(--r1); }
+.guide-bar { flex: 1; display: flex; align-items: center; gap: 8px; height: 38px; padding: 0 4px; border-radius: 19px; background: var(--plate); box-shadow: var(--h1); color: var(--ink-2); font-size: var(--fs-s); }
+.guide-bar[data-at='middle'] { justify-content: center; }
+.guide-bar-lit { flex: none; width: 42px; height: 30px; border-radius: 15px; display: grid; place-items: center; background: var(--mat-enamel); color: var(--on-enamel); }
+.guide-url { flex: 1; text-align: center; }
+.guide-wide { grid-column: 2 / -1; }
+.guide-end { display: grid; gap: 8px; padding-top: 14px; box-shadow: var(--sh-row); }
+.guide-ask { margin: 0; font-size: var(--fs-l); font-weight: 650; }
+.guide-end .btn { width: 100%; }
+.guide .getapp-lead { margin: 0; }
+.getapp-again { margin: 8px 0 0 -12px; }
+@media (max-width: 767px) { .getapp-this-head { margin-bottom: 8px; } .getapp-this-head :is(.getapp-kicker, .getapp-badge), .getapp-intro { display: none; } }
+
 /* Desktop downloads (docs/DESKTOP-APP.md). */
 .getapp-desktop { display: grid; gap: 14px; justify-items: start; }
 .getapp-desktop .getapp-lead { margin: 0; }

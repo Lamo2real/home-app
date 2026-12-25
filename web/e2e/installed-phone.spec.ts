@@ -48,6 +48,10 @@ for (const mood of ['afternoon', 'night'] as const) test(`the tab bar reaches th
   await page.screenshot({ path: `${SHOTS}/installed-phone-${mood}.png` });
   // From 16 px under the keys, past the soft shadow of the chosen one.
   expect((await bottomStrip(page, INSETS.top + INSETS.bottom - 10)).spread, 'no strip of another colour').toBeLessThanOrEqual(3);
+  // Chromium paints it with the root's colour, iOS 27 with the body's: both are the bar's.
+  const paint = (of: string) => page.locator(of).evaluate((e) => getComputedStyle(e).backgroundColor);
+  const shell = await paint('nav.tabbar');
+  expect([await paint('html'), await paint('body')]).toEqual([shell, shell]);
   for (const k of await keys.all()) await expect(k).toBeInViewport({ ratio: 1 });
   expect(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight)).toBe(true);
 });
