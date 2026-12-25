@@ -14,7 +14,7 @@ import { RoomPhotosPage } from './import/RoomPhotosPage';
 import { WindowViewsPage } from './import/WindowViewsPage';
 import { Opal, useGlow } from './parts/lamp';
 import { PlanPage } from './Plan';
-import { screenFor, tabFor } from './settings/routes';
+import { screenFor, screenLabel, tabFor } from './settings/routes';
 import { SettingsPage } from './settings/SettingsPage';
 import { hueNotLinked, Stage } from './Stage';
 import { Tour, type TourEngine } from './Tour';
@@ -29,6 +29,15 @@ const TABS = [
   { path: '/scenes', label: 'Scenes', Icon: Lamp },
   { path: '/settings', label: 'Settings', Icon: SlidersHorizontal },
 ] as const;
+
+/** What each page of its own is called in the browser's tab, its history and to a screen reader. */
+const PAGES: Record<string, string> = {
+  '/tour': 'Tour of your home', '/get-app': 'Get the app', '/plan/import': 'Use my own floor plan', '/plan/photos': 'Photos of a room', '/plan/window': 'Views out of a window',
+};
+export function pageTitle(path: string): string {
+  const screen = screenFor(path);
+  return `${PAGES[path] ?? (screen ? screenLabel(screen) : TABS.find((t) => t.path === tabFor(path, TABS.map((x) => x.path)))!.label)}, Lumen`;
+}
 
 function usePath() {
   const [path, setPath] = useState(location.pathname);
@@ -62,6 +71,8 @@ export function Shell(props: { email?: string; onSignOut?: () => void; onSignIn?
   const [engine, setEngine] = useState<TourEngine>({ house: null, failed: false, quality: 'high' });
 
   useEffect(() => { store.select(null); }, [current, store]);
+  // Signed out again, the page is plain Lumen, as index.html has it.
+  useEffect(() => { document.title = pageTitle(path); return () => { document.title = 'Lumen'; }; }, [path]);
   // The highlight under the chosen tab slides from the old tab to the new one (docs/MOTION.md).
   const [navRef, navBox, navStill] = useIndicator<HTMLElement>(current);
   const [barRef, barBox, barStill] = useIndicator<HTMLElement>(tab);
@@ -90,6 +101,7 @@ export function Shell(props: { email?: string; onSignOut?: () => void; onSignIn?
       </aside>
 
       <main className="main" data-home={current === '/' || undefined}>
+        {current === '/' && !touring && <h1 className="sr-only">Home</h1>}
         <Stage visible={current === '/'} touring={touring} onEngine={setEngine} />
         {touring && <Tour {...engine} />}
         {current === '/rooms' && <RoomsPage />}
