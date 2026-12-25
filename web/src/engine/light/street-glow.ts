@@ -27,5 +27,5 @@ export const GLOW = /* glsl */ `
 uniform sampler2D stGlowMap; uniform vec4 stGlowAt; uniform vec4 stGlowTurn;
 vec3 stGlowOf(vec4 g, vec3 n, float up) {
   g = 2.0 * g * g;
-  return stGlowAt.w * (vec3(1.0, 0.8, 0.6) * 1.15 * g.a + 0.8 * g.rgb) * (0.5 - 0.5 * n.y) * (0.75 * exp(-up / 7.0) + 0.45 * exp(-up / 2.2));
+  return stGlowAt.w * (vec3(1.0, 0.8, 0.6) * 1.65 * g.a + 1.1 * g.rgb) * (0.5 - 0.5 * n.y) * (0.75 * exp(-up / 7.0) + 0.45 * exp(-up / 2.2));
 }`;

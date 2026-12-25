@@ -119,13 +119,13 @@ else comes from flat maps seen from above, worked out in the browser:
   On the ground its edge is softer the further off the roof that throws it (`FAR_EDGE`), and the shade there is a grey, with most of the sky's blue taken out (`SHADE`).
   Houses are two cells smaller in it, or a wall slantwise to the map throws a row of scallops along its foot.
 - **How much sky** each place sees, worked out once: narrow streets and courtyards are darker.
-- **A clear day** has an eye set for the sun: outside there is a seventh more of it and a fifth less of the sky (`stTone`), so shaded sides are darker and cooler. Not under cloud, not at night, not out of a room.
+- **A clear day** has an eye set for the sun: outside there is a sixth more of it and three tenths less of the sky (`stTone`), so shaded sides are darker and cooler. Not under cloud, not at night, not out of a room.
 - **The street lamps** are one picture of light, worked out once, with houses in the way. From dusk it fades in. No
   real light is added, however many lamps there are. Each lamp has a pool of its own (`lampMap`), a little stronger, longer or yellower than the next one's and never white on pale paving: brightest right under its head, less with every metre and with no rim anywhere, and its soft edge runs into the next one's: between two lamps the road falls gently to a dim grey, a little warm, that you can still read, never to navy or black (`TOWN` and the end of `ground.ts` take the night's blue out of it). No strong warm light is spread over open ground, or it would all be one muddy brown. People and what stands about take the lamps' light on the side that turns to them, and the town's sky all round. At night a small warm glow stands at each lamp's
   head, so you can see where the light comes from, from the air too (one draw call for all; none without a graphics card).
   Shop windows, and the home's own building, light the pavement right before them.
 - **The light that comes back** (`engine/light/street-glow.ts`, `glowOf` in `maps.ts`): one more flat picture, 0.64 MB (0.2 on a phone), made with the lamps'.
-  In rgb what each shop window throws on the pavement, warm, white or cool by the shop; in a how light the ground is round about, the pools run into one another.
+  In rgb what each shop window throws on the pavement, warm or nearly white by the shop; in a how light the ground is round about, the pools run into one another.
   Walls read it two metres before themselves, all else right below: most goes to what faces down (balconies, bays, awnings), none to what faces up, and it
   is gone about four floors up. The home's own house reads the same picture (`hsStreet`). Without a street, or without a graphics card, nothing of it is there.
 - **Night** is dark over the roofs and lit below: a yard or a lane also gets a little light from the windows round it. What no lamp

@@ -171,8 +171,8 @@ export function openMap(h: Float32Array, a: Area, ground: Float32Array, out: Flo
   return out;
 }
 
-/** No two shops have the same lamps: a baker's are warm, a clothes shop's nearly white, an office's cool. Linear, equally bright. */
-const SHOP_LIGHT = [[1.3, 0.94, 0.52], [1.1, 0.99, 0.81], [0.98, 1.0, 1.06], [0.85, 1.03, 1.14]] as const;
+/** No two shops have the same lamps: a baker's are warm, a clothes shop's nearly white; none is bluer than the panes over it look. Linear, equally bright. */
+const SHOP_LIGHT = [[1.32, 0.93, 0.5], [1.18, 0.97, 0.68], [1.08, 1.0, 0.82], [1.01, 1.01, 0.94]] as const;
 export type LampLight = { /** Light on the flat ground. */ flat: Float32Array; /** Light at 5 m up, as an arrow toward where it comes from (east, north). */ east: Float32Array; north: Float32Array };
 /** The street lamps' light, stopped by the houses. One lamp 8 m up gives 1 straight below it. */
 export function lampMap(spec: StreetSpec, a: Area, h: Float32Array, ground: Float32Array, /** The shops' light goes in here, red, green and blue apart, and not into `flat`. */ shops?: Float32Array): LampLight {
