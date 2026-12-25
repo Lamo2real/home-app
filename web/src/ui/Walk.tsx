@@ -19,7 +19,7 @@ import { useWindowViews, viewsLine, windowViewsUrl } from '../lib/window-views';
 import { scenesByPad, useWalkPad } from './walk-pad';
 import { WalkMap } from './WalkMap';
 import '../styles/walk-play.css';
-import { navigate } from './context';
+import { navigate, useApp } from './context';
 import { COARSE_QUERY, useMediaQuery } from './media';
 
 /** A finger or a pen, not a mouse: the stick shows and the words say "drag". */
@@ -340,16 +340,19 @@ function Stick({ house }: { house: House | null }) {
 /** A window tapped while walking: how many photos of its view there are, and the way to take them. */
 export function WalkWindowCard({ id, onClose }: { id: string; onClose: () => void }) {
   const views = useWindowViews(id);
+  const demo = useApp((s) => s.mode === 'demo'); // it keeps no photos: the page for them is a dead end, and going there ends the walk
   return (
     <section className="walk-window glass" role="dialog" aria-label="This window">
       <div className="walk-window-head">
         <h2 className="walk-window-title">This window</h2>
         <button className="btn ghost rp-close" onClick={onClose} aria-label="Close"><X size={18} aria-hidden="true" /></button>
       </div>
-      <p className="walk-window-line">{viewsLine(views)}</p>
-      <button className="btn primary large" onClick={() => navigate(windowViewsUrl(id))}>
-        <Mountain size={18} aria-hidden="true" /> {views.length ? 'See the photos of the view' : 'Take photos of the view'}
-      </button>
+      <p className="walk-window-line">{demo ? 'Photos of the view need you to sign in. Here in the demo you can walk on and look around.' : viewsLine(views)}</p>
+      {!demo && (
+        <button className="btn primary large" onClick={() => navigate(windowViewsUrl(id))}>
+          <Mountain size={18} aria-hidden="true" /> {views.length ? 'See the photos of the view' : 'Take photos of the view'}
+        </button>
+      )}
     </section>
   );
 }
