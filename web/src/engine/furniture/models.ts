@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { LEAF_MARK } from '../light/shaders';
 import { PIECE_FILES } from '../materials/files';
-import { RELIEF, ask, follow, kindAt, picture, queue, shine, want, whole, type Picture } from '../materials/library';
+import { RELIEF, ask, follow, kindAt, picture, queue, quiet, shine, want, whole, type Picture } from '../materials/library';
 import { M, shareMaterial } from '../materials/palette';
 import { bothSides, complete } from '../materials/shapes';
 import { readPiece, unzip, type PackedPiece } from './pack';
@@ -67,7 +67,9 @@ export function haveModel(id: PieceId): boolean {
 async function bring(id: PieceId) {
   const spec = PIECE_FILES[id] as unknown as { file: string; mats: Record<string, Mat> };
   const piece = await new Promise<PackedPiece | null>((done) => queue(async () => {
-    done(await fetchPiece(spec.file).catch(() => null));
+    const piece = await fetchPiece(spec.file).catch(() => null);
+    await quiet();
+    done(piece);
     return false;
   }));
   if (!piece) return;

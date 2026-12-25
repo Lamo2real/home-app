@@ -64,7 +64,7 @@ The pictures are not flipped on their way in. The reliefs' up and down is turned
 1. The home is drawn as it always was, in plain colours. A surface already has its picture's place, one dot of its own
    mean colour, so its shader is built once and a picture coming in changes no program.
 2. After the first frame the engine calls `startRooms`. Four files come at a time. A picture goes to the graphics card in
-   a quiet moment (`requestIdleCallback`), never in the middle of a move.
+   a quiet moment (`requestIdleCallback`), never in the middle of a flight of the tour (`RoomHost.moving`). A model is made ready in such a moment too.
 3. The home is drawn again at most every 350 ms while files come in, and then rests: 0 frames.
 4. A furniture model shows only when its shape and all its pictures are here. Its piece is then built again
    (`LayoutView.sync` with the same layout). That waits for the drop while you drag a piece, and for the end of a flight of

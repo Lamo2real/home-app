@@ -1491,6 +1491,7 @@ export async function createHouse(
     ...roomsFit(renderer, quality === 'low'),
     lit: () => !!scene.environment,
     upload: (t) => renderer.initTexture(t),
+    moving: () => !disposed && !!tourRun?.shot && !tourRun.settled && tourRun.t0 !== WARM_FRAME,
     changed: (rebuild) => {
       if (disposed) return;
       // Nothing is built in the middle of a move: what came in waits for the end of a flight of the tour, and for the
