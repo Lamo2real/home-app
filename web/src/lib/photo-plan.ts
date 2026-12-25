@@ -14,7 +14,7 @@ import { matchRooms } from './placement';
 import { planScene } from './scenes';
 
 /** Change this when the pictures come out differently: old ones are then made again. */
-export const PHOTO_VERSION = 21;
+export const PHOTO_VERSION = 22;
 
 export type LampShown = { rgb: RGB3; level: number };
 export type PhotoSpec = {
@@ -62,8 +62,8 @@ export function sceneRoom(l: HomeLayout, scene: string): string | null {
   return mainRoom(l);
 }
 
-/** A scene that is only a small light somewhere: its picture is of that lamp. A book is read in a chair, a film is on the television. */
-const OF: Readonly<Record<string, Subject>> = { 'scene:night': 'lamps', 'scene:reading': 'seat', 'scene:movie': 'screen' };
+/** A scene that is only a small light somewhere: its picture is of that lamp. A book is read in a chair, a film is on the television, the evening is spent on the sofa. So no two next to each other look alike. */
+const OF: Readonly<Record<string, Subject>> = { 'scene:night': 'lamps', 'scene:reading': 'seat', 'scene:movie': 'screen', 'scene:evening': 'sofa', 'idea:cinema': 'screen' };
 const mark = (of: Subject) => (of === 'room' ? '' : `|${of}`);
 
 const views = new WeakMap<HomeLayout, Map<string, RoomView | null>>();

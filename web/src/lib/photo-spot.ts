@@ -44,9 +44,9 @@ const MAIN: Record<string, readonly string[]> = {
   living_room: ['sofa'], dining: ['dining_table'], kitchen: ['stove', 'cooker', 'counter'], bedroom: ['bed'], kids_bedroom: ['bed'], office: ['desk'], bathroom: ['bathtub', 'shower', 'sink'],
   hallway: ['bench', 'cabinet', 'wardrobe'],
 };
-/** What a picture is of: the whole room, its lamps, the chair to read in, or the television. */
-export type Subject = 'room' | 'lamps' | 'seat' | 'screen';
-const SUBJECT: Partial<Record<Subject, readonly string[]>> = { seat: ['armchair'], screen: ['tv'] };
+/** What a picture is of: the whole room, its lamps, the chair to read in, the television, or the sofa seen from its front. */
+export type Subject = 'room' | 'lamps' | 'seat' | 'screen' | 'sofa';
+const SUBJECT: Partial<Record<Subject, readonly string[]>> = { seat: ['armchair'], screen: ['tv'], sofa: ['sofa'] };
 /** The pieces of such a picture, by their number in the layout; none when the room has none. */
 export function subjectPieces(l: HomeLayout, roomId: string, of: Subject): Set<number> {
   for (const kind of SUBJECT[of] ?? []) { const all = l.furniture.flatMap((f, i) => (f.roomId === roomId && f.kind === kind ? [i] : [])); if (all.length) return new Set([all[0]!]); }
@@ -186,6 +186,9 @@ export function photoSpot(layout: HomeLayout, roomId: string, world: PhotoWorld 
       }
     }
   }
+  // The sofa is seen from where one would sit down in it, not from behind its back.
+  const sofa = of === 'sofa' ? layout.furniture[[...piece][0] ?? -1] : undefined, turned = ((sofa?.rotation ?? 0) * Math.PI) / 180;
+  const behind = (p: P3) => (sofa && (p[0] - sofa.position[0]) * Math.sin(turned) + (p[2] - sofa.position[2]) * Math.cos(turned) < 0.8 ? 5 : 0);
   const tries: { s: PhotoSpot; score: number }[] = [];
   for (const [x, z] of free) {
     const pos: P3 = [x, EYE, z];
@@ -193,14 +196,14 @@ export function photoSpot(layout: HomeLayout, roomId: string, world: PhotoWorld 
     const aims = ofLamps && lamps.length ? [to, ...lamps.map((p) => Math.atan2(-(p[0] - x), -(p[2] - z)))] : star.length ? [to, Math.atan2(-(mid(star, 0) - x), -(mid(star, 2) - z))] : [to];
     for (const to of aims) for (const turn of [0, -14, 14, -28, 28, -42, 42]) for (const fov of fovs) for (const pitch of ofLamps ? [2, ...PITCHES] : PITCHES) {
       const s: PhotoSpot = { pos, yaw: to + turn * DEG, pitch: pitch * DEG, fov };
-      const score = scoreSpot(world, s, lamps, roomId, 12, 8, main, ofLamps);
+      const score = scoreSpot(world, s, lamps, roomId, 12, 8, main, ofLamps) - behind(pos);
       if (score > -Infinity) tries.push({ s, score });
     }
   }
   tries.sort((a, b) => b.score - a.score);
   let best: { s: PhotoSpot; score: number } | null = null;
   for (const t of tries.slice(0, 12)) {
-    const score = scoreSpot(world, t.s, lamps, roomId, 24, 16, main, ofLamps);
+    const score = scoreSpot(world, t.s, lamps, roomId, 24, 16, main, ofLamps) - behind(t.s.pos);
     if (score > (best?.score ?? -Infinity)) best = { s: t.s, score };
   }
   return best?.s ?? null;

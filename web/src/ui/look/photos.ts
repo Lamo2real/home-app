@@ -8,7 +8,7 @@ import type { PhotoSession } from '../../engine/photo/studio';
 import { keepPhoto, readPhoto } from '../../lib/photo-cache';
 import { photoRoom, photoSpec, roomView, viewKnown, layoutKey, type PhotoSpec } from '../../lib/photo-plan';
 import { photoSky } from '../../lib/photo-sky';
-import { askedPhotos, inSight, preferred, setMaking, onAsked, onForget, photoShown, setPhoto } from '../../lib/photo-store';
+import { askedPhotos, inSight, mountWidth, preferred, setMaking, onAsked, onForget, photoShown, setPhoto } from '../../lib/photo-store';
 import { readItem } from '../../lib/storage';
 import type { Store } from '../../state/store';
 import { matchesNow, PHONE_QUERY } from '../media';
@@ -41,12 +41,13 @@ export function startPhotos(store: Store, house: House, quality: Quality, after?
   type Size = readonly [number, number];
   const full: Size = quick ? [360, 240] : phone ? [780, 520] : [1080, 720];
   /** Walking, only the small pictures of the shelf are asked for, 56 px wide, and the room cards' scenes ('~') are as small: at this size, with fewer drawings and no street, all of them are there within seconds. */
-  const slim: Size = [210, 140], slimCare = 0.3;
+  const slim: Size = [210, 140], slimCare = 0.3, draftCare = 0.4;
   /**
-   * Several bare cards on the screen, which come in together: a quick picture for each first, half as wide and with few drawings, so
-   * all of them stand there within seconds. The full ones follow and fade in over them.
+   * Several bare cards on the screen, which come in together: a quick picture for each first, with few drawings, so all of them
+   * stand there within seconds. The full ones follow and fade in over them. On a small card it is half as wide; on a large one
+   * it has every point the card has: stretched over it, each edge would stand there in steps.
    */
-  const draft: Size = [full[0] / 2, full[1] / 2], quickly = (size: Size) => size === slim || size === draft;
+  const half: Size = [full[0] / 2, full[1] / 2], draftSize = (name: string) => (mountWidth(name) > half[0] * 1.12 ? full : half);
   // The real street outside; a phone is spared it, and has the made-up yard.
   const wantsStreet = !quick && !phone && quality === 'high', street = () => wantsStreet && !!studio.street?.on;
   const care = quick ? 0.12 : phone || quality === 'low' ? 0.6 : 1;
@@ -57,7 +58,7 @@ export function startPhotos(store: Store, house: House, quality: Quality, after?
   const shows = new Map<string, string>();
   /** The room in the picture each card shows. */
   const roomIn = new Map<string, string>();
-  let session: { id: string; out: boolean; tiny: boolean; layout: unknown; sky: string; s: PhotoSession } | null = null, keep: ReturnType<typeof setTimeout> | undefined;
+  let session: { id: string; out: boolean; /** Few drawings. */ rough: boolean; width: number; layout: unknown; sky: string; s: PhotoSession } | null = null, keep: ReturnType<typeof setTimeout> | undefined;
   let stopped = false, running = false, again = false, soon: ReturnType<typeof setTimeout> | undefined;
   /** Something changed since the drawing under way was asked for: it may not be wanted any more. */
   let doubt = false;
@@ -76,7 +77,8 @@ export function startPhotos(store: Store, house: House, quality: Quality, after?
   const blank = (name: string, none = false) => { shows.delete(name); roomIn.delete(name); setPhoto(name, null, none); };
 
   /** The photographs to make now, the ones on the screen only. */
-  type Todo = PhotoSpec & { size: Size };
+  type Todo = PhotoSpec & { size: Size; /** The quick picture that comes before the full one. */ draft: boolean };
+  const quickly = (x: Todo) => x.draft || x.size === slim;
   const asks = () => {
     const s = store.get();
     if (s.status !== 'ready' || !s.home) return null;
@@ -93,12 +95,12 @@ export function startPhotos(store: Store, house: House, quality: Quality, after?
   const todo = (drafts = true): Todo[] => {
     const s = store.get(), input = asks();
     if (!input) return [];
-    const sized = (name: string, size: Size): Todo | null => { const spec = photoSpec(name, { ...input, size: `${size[0]}x${size[1]}${quick ? 'q' : ''}${size === draft ? 'd' : street() && size !== slim ? 's' : ''}` }); return spec && { ...spec, size }; };
+    const sized = (name: string, size: Size, draft = false): Todo | null => { const spec = photoSpec(name, { ...input, size: `${size[0]}x${size[1]}${quick ? 'q' : ''}${draft ? 'd' : street() && size !== slim ? 's' : ''}` }); return spec && { ...spec, size, draft }; };
     const small = !quick && house.walking;
     const out: Todo[] = [];
     const first = preferred(), hasty = drafts && !quick && !small;
-    // The chosen one, then what you can see, the small ones of it before the large: they take a moment each.
-    const turn = (n: string) => (n === first ? 4 : 0) + (inSight(n) ? 2 + Number(n[0] === '~') : 0);
+    // The chosen one, then what you can see, the small ones of it before the large.
+    const turn = (n: string) => (n === first ? 4 : 0) + (inSight(n) ? 2 : 0) + Number(n[0] === '~');
     for (const name of askedPhotos().sort((a, b) => turn(b) - turn(a))) {
       let spec = sized(name, full);
       if (!spec) { blank(name, true); continue; }
@@ -111,9 +113,10 @@ export function startPhotos(store: Store, house: House, quality: Quality, after?
     // Pictures as small as a stamp are quick ones already.
     const bare = hasty ? out.filter((x) => x.size === full && !ready.has(x.key) && !photoShown(x.name)) : [];
     if (hasty) hurry = bare.length > 1 || (hurry && bare.length > 0);
-    if (!hasty || !hurry) return out;
+    // The small ones take a moment each: those further down are there before a large one is made finer.
+    if (!hasty || !hurry) return small ? out : [...out.filter((x) => x.size === slim), ...out.filter((x) => x.size !== slim)];
     const early = (x: Todo) => x.size === slim || bare.includes(x);
-    return [...out.filter(early).map((x) => (x.size === slim ? x : sized(x.name, draft)!)), ...out.filter((x) => !early(x))];
+    return [...out.filter(early).map((x) => (x.size === slim ? x : sized(x.name, draftSize(x.name), true)!)), ...out.filter((x) => !early(x))];
   };
 
   const quiet = () => {
@@ -131,7 +134,7 @@ export function startPhotos(store: Store, house: House, quality: Quality, after?
   /** Runs the drawings a few at a time. False when it had to stop; 'stale' when nobody wants the picture any more. */
   async function work(s: PhotoSession, key: string, it: Generator<void | Promise<unknown>, void>): Promise<boolean | 'stale'> {
     // Tiny ones cost next to nothing each.
-    const tiny = s === session?.s && session.tiny, least = tiny ? 6 : 1;
+    const tiny = s === session?.s && session.rough && session.width < full[0], least = tiny ? 6 : 1;
     let most = Math.max(2, least);
     for (;;) {
       if (!(await calm()) || s.over) return false;
@@ -158,13 +161,13 @@ export function startPhotos(store: Store, house: House, quality: Quality, after?
     }
   }
 
-  const sessionId = (x: Todo) => `${layoutKey(store.get().layout)}.${x.roomId}|${x.of}.${x.size[0]}`;
+  const sessionId = (x: Todo) => `${layoutKey(store.get().layout)}.${x.roomId}|${x.of}.${x.size[0]}${x.draft ? 'd' : ''}`;
   async function make(spec: Todo): Promise<boolean> {
     const layout = store.get().layout, view = roomView(layout, spec.roomId, spec.of);
     if (!view) return true;
-    const id = sessionId(spec), tiny = quickly(spec.size), out = street() && !tiny, [w, h] = spec.size;
+    const id = sessionId(spec), rough = quickly(spec), out = street() && !rough, [w, h] = spec.size;
     doubt = false;
-    if (session?.id !== id || session.out !== out || session.s.over) { drop(session?.layout === layout); session = { id, out, tiny, layout, sky: '', s: studio!.open({ roomId: spec.roomId, spot: view.spot, world: view.world, width: w, height: h, street: out, care: tiny ? Math.min(care, slimCare) : care }) }; }
+    if (session?.id !== id || session.out !== out || session.s.over) { drop(session?.layout === layout); session = { id, out, rough, width: w, layout, sky: '', s: studio!.open({ roomId: spec.roomId, spot: view.spot, world: view.world, width: w, height: h, street: out, care: rough ? Math.min(care, spec.draft ? draftCare : slimCare) : care }) }; }
     const mine = session, sky = photoSky(spec.sky);
     mine.sky = spec.sky.key;
     const drawn = await work(mine.s, spec.key, mine.s.draw({ sky: sky.day > 0.02 ? 'day' : 'night', sun: sky.sun ? sky.dir : null, lamps: [...spec.lamps.keys()] }));
@@ -176,7 +179,7 @@ export function startPhotos(store: Store, house: House, quality: Quality, after?
     if (!photo || stopped) return false;
     putWanted(spec, remember(spec.key, photo));
     // With stand-ins in it, it is good for now: the next visit takes a better one.
-    if (spec.size !== draft && studio!.finer() === 'here') void keepPhoto(spec.key, photo);
+    if (!spec.draft && studio!.finer() === 'here') void keepPhoto(spec.key, photo);
     return true;
   }
 
@@ -209,7 +212,7 @@ export function startPhotos(store: Store, house: House, quality: Quality, after?
           if (kept) putWanted(spec, remember(spec.key, kept));
         }
         // A home brings in its surfaces and its furniture after its first picture: a new photograph waits for them.
-        if (wantsStreet && todo().some((x) => !quickly(x.size))) studio!.street?.want();
+        if (wantsStreet && todo().some((x) => !quickly(x))) studio!.street?.want();
         if (todo().length) while (studio!.finer() === 'coming') { drop(); await wait(250); if (stopped) return; }
         // Then one new one, the room at hand first; what is wanted may have changed by the time it is done.
         const next = todo();

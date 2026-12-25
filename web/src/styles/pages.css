@@ -28,9 +28,9 @@
 .room-panel-body { display: grid; align-content: start; gap: 10px; min-width: 0; padding: 0 4px; }
 .room-print { position: relative; display: grid; }
 .room-print .photo { width: 100%; }
-/* Its own photos are opened beside its name: nothing lies on the picture. On a phone the sign alone, or the words beside it would break. */
+/* Its own photos are opened beside its name: nothing lies on the picture. On a phone the word stands under its sign, so the name beside it keeps its line. */
 .room-photos-btn { flex: none; padding-inline: 12px; }
-@media (max-width: 479px) { .room-photos-btn { width: var(--tap); padding: 0; } .room-photos-word { display: none; } .room-panel-head { gap: 8px; } }
+@media (max-width: 479px) { .room-photos-btn { flex-direction: column; gap: 1px; min-width: 56px; padding: 0 7px; } .room-photos-word { font-size: 0.75rem; line-height: 1.2; } .room-panel-head { gap: 8px; } }
 .room-dim-sign { flex: none; color: var(--ink-2); }
 .room-panel .room-dim { gap: 10px; }
 .room-panel-head { display: flex; align-items: center; gap: 14px; }
@@ -118,20 +118,14 @@
 @media (hover: hover) { .scope-picker .chip:not([aria-pressed='true']):hover:not(:disabled) { background: var(--groove); } }
 
 .scene-grid { display: grid; gap: 12px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-@media (min-width: 768px) { .scene-grid { gap: 20px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); } }
-/* The ready-made ones and the card that keeps the light there is now fill their rows: eight cards, four or two in a row, and in threes the last is wide. */
+@media (min-width: 768px) { .scene-grid { gap: 20px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 225px), 1fr)); } }
+/* The ready-made ones and the card that keeps the light there is now: eight cards, each one column wide, so every picture is shown at the size it was made. */
 .scene-shelf { container-type: inline-size; }
 @container (min-width: 748px) {
   .scene-grid.all { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .scene-grid.all > .scene-keep { grid-column: span 2; }
-  .scene-keep > .photo { aspect-ratio: auto; flex: 1 0 0; } /* as high as the card beside it */
 }
-/* Three in a row on a laptop, so each picture is large enough to tell; four only on a wide wall. */
-@container (min-width: 1200px) {
-  .scene-grid.all { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .scene-grid.all > .scene-keep { grid-column: auto; }
-  .scene-keep > .photo { aspect-ratio: 3 / 2; flex: none; }
-}
+/* Four in a row from a laptop on: all eight stand on its screen. */
+@container (min-width: 940px) { .scene-grid.all { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 .scene-keep-plus { position: absolute; z-index: 1; inset: 0; margin: auto; display: grid; place-items: center; width: 52px; height: 52px; border-radius: 50%; background: var(--mat-plate); color: var(--ink); box-shadow: var(--edge), var(--h2); }
 .scene-cell { position: relative; display: grid; }
 .scene-card {

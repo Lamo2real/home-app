@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { House } from '../src/engine';
 import type { PhotoSession, Studio } from '../src/engine/photo/studio';
 import { keepPhoto } from '../src/lib/photo-cache';
-import { askedPhotos, askPhoto, forgetPhotos, photosComing as coming, preferPhoto, photoShown, setPhoto } from '../src/lib/photo-store';
+import { askedPhotos, askPhoto, forgetPhotos, measurePhoto, photosComing as coming, preferPhoto, photoShown, setPhoto } from '../src/lib/photo-store';
 import { startPhotos } from '../src/ui/look/photos';
 import { Photo } from '../src/ui/parts/Photo';
 import { hueStore } from './helpers';
@@ -19,7 +19,9 @@ type Sitting = { lost: boolean; closed: boolean; drawings: number; prints: numbe
 /** A home whose studio draws nothing but keeps count. `during` runs at each drawing, `print` hands over the picture. */
 function fakeHouse({ during, print = () => new Blob(['x'], { type: 'image/jpeg' }), finer = () => 'here', tour }: { tour?: { running: boolean }; during?: (s: Sitting, nth: number) => void; print?: () => Blob | null; finer?: Studio['finer'] } = {}) {
   const sittings: Sitting[] = [];
-  const open = (): PhotoSession => {
+  const widths: number[] = [];
+  const open = ({ width }: { width: number }): PhotoSession => {
+    widths.push(width);
     const s: Sitting = { lost: false, closed: false, drawings: 0, prints: 0 };
     const nth = sittings.push(s);
     return {
@@ -30,7 +32,7 @@ function fakeHouse({ during, print = () => new Blob(['x'], { type: 'image/jpeg' 
     };
   };
   const house = { photos: { able: true, weak: false, own: <T>(go: () => T) => go(), settled: async () => {}, open, finer }, frames: 0, walking: false, tour };
-  return { house: house as unknown as House, sittings };
+  return { house: house as unknown as House, sittings, widths };
 }
 
 describe('the photograph maker', () => {
@@ -94,6 +96,16 @@ describe('the photograph maker', () => {
     expect(seen.lastIndexOf(1)).toBeLessThan(8); // both stand there after the first eight drawings
     expect(keepPhoto).toHaveBeenCalledTimes(2); // only the full ones are kept for the next visit
     expect(vi.getTimerCount()).toBeLessThan(2);
+  });
+
+  it('the quick picture of a large card has every point of the card: it is never stretched; a small card has a small one', async () => {
+    ends.push(askPhoto('scene:evening'));
+    measurePhoto(CARD, 1040);
+    measurePhoto('scene:evening', 480);
+    const { widths } = await begin();
+    await vi.advanceTimersByTimeAsync(12_000);
+    expect(widths.slice(0, 2)).toEqual([540, 1080]); // the first card asked for is made first
+    expect(widths.slice(2).every((w) => w === 1080)).toBe(true);
   });
 
   it('begins again when the graphics were lost half way: a half-made photograph is never shown', async () => {
