@@ -110,9 +110,10 @@ the yard and, over it, your own room.
   ceiling, at its real size where it really stands, so it moves over the yard as you walk; each of the two sheets gives a picture of it, a
   hair beside the other. Its pool of light lies on the wall behind it; and you, where you stand: hair, face, shoulders, arms and legs, round, with a light edge when the light is behind you.
   It is as bright as the room: lamps down, and it goes with them. Their colour is the lamps' colour.
-- **Standing still at night**, on a large screen, it is the real room: the still view draws it from behind the panes of the two walls with windows that
+- **Standing still at night** it is the real room: the still view draws it from behind the panes of the two walls with windows (on a phone the one) that
   fill most of the picture (`engine/mirrors.ts` `panes`), for one in four of its pictures each, without the street. It fades in over the boxes, which lie in the same
-  place. A phone keeps the boxes, and nothing more is drawn while the view moves.
+  place. While the view moves nothing more is drawn. There a phone leaves the boxes out,
+  which are bands and slabs in its narrow panes: the walls are a breath, and what shines is seen with its post and its glow.
 - **Its edge:** along the sash runs a hairline of shadow, 3 mm, where the glass goes into its groove. The green of glass is a hair beside it, and only
   when you look along the pane: a green rim round a window makes it a tinted card. From the side the pane mirrors its own white sash and the reveal of the wall. Both follow the measures of `windowFrame`
   (`furniture/wall-dressing.ts`): change them together. By day the room's other windows are bright in it, at night dark.

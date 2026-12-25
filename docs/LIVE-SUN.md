@@ -160,7 +160,7 @@ what comes round from the walls is held back (`ROUND_DAY`) and corners and the f
 evenly to all sides, more down to the floor than up to the ceiling (`ltPane`). The outside is seen brighter than the room, but not
 so bright that its colours go: they get a little back, and the sky more, so it keeps its blue (`sky.ts`). The
 still view draws each window as a lamp of its size with real shadows; while you move the shader adds the same light without
-them (`ltWindows`, 8 windows at most). What comes round is less where surfaces meet (`ltCorner`: skirting, ceiling, corners),
+them (`ltWindows`, 8 windows at most). What comes round is less where surfaces meet (`ltCorner`: skirting, ceiling, corners; where a wall meets the ceiling runs a thin cornice, `cornice` in `build.ts`),
 and curtains let the day through (`LT_SHEER`, and a window's own light goes past them); they hang a hand from the glass, so the whole pane lights them, never one point of it. The sun's patch is never so bright that the tiles under it are gone
 (`ltInside`, `PATCH_MOST`; a floor's own sheen of the sun and of the windows is held back by day, `SHEEN`, so the wood's grain shows in the patch), it lights the room from where it falls: the floor there sends warm light up at the wall, the radiator and the furniture beside it (`sunPatches`, `ltBounce`). A bathroom's white tiles send more of it back.
 
@@ -207,7 +207,8 @@ At night the window glass mirrors the lit room, moving and at rest: docs/WINDOW-
   (`ltLampRoom[0].z`), so the corner behind a bath is not a grainy dark patch.
 - **What hangs on a wall and stands out from it** (curtains, radiators, open doors) is in that shape too, so it darkens the wall and
   the floor beside it. What lies flat on it (less than 3 cm: picture frames, trim) is not. An open door that goes for the camera
-  takes its shadow along, as furniture does (`leafKey`).
+  takes its shadow along, as furniture does (`leafKey`). A curtain's shadow ends a hand under its rod (`UNDER_ROD`): a lamp close by
+  shines up past it, and every fold drew a grey scratch on the wall over the rod.
 - **Lamps' own shadows** are in the still view only.
 - Glass throws none.
 

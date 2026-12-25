@@ -10,7 +10,7 @@
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { SHADOW_LAYER } from '../build';
+import { M, SHADOW_LAYER } from '../build';
 import { coarseLoose, coarseSolid } from '../lod';
 
 const under = (o: THREE.Object3D | null, root: THREE.Object3D) => {
@@ -24,6 +24,18 @@ const standIn = (o: THREE.Object3D | null) => {
 
 /** What `leaveOut` knows an open door by (`leaf`: its number in the drawn piece `m`): it goes for the camera on its own, the rest of its wall stays. */
 export const leafKey = (m: THREE.Mesh, leaf: number) => `${m.uuid}:${leaf}`;
+
+/**
+ * A curtain's shadow ends this far under its rod, m. A lamp standing close by shines up past it, and every fold would draw a grey scratch on the wall over the
+ * rod; so it falls behind the cloth, where nobody sees it.
+ */
+const UNDER_ROD = 0.16;
+function lowerTop(g: THREE.BufferGeometry) {
+  const p = (g.getAttribute('position') as THREE.BufferAttribute).array;
+  let top = -Infinity;
+  for (let i = 1; i < p.length; i += 3) top = Math.max(top, p[i]!);
+  for (let i = 1; i < p.length; i += 3) p[i] = Math.min(p[i]!, top - UNDER_ROD);
+}
 
 /** Keeps only the triangles that reach further from the middle of the wall (z = 0) than `from`, and of those the ones `which` picks. */
 function standsOut(g: THREE.BufferGeometry, from: number, which: (corner: number) => boolean) {
@@ -86,6 +98,7 @@ export class HomeCaster {
         const g = new THREE.BufferGeometry(), key = leaf ? leafKey(m, leaf) : m;
         g.setAttribute('position', (src.getAttribute('position') as THREE.BufferAttribute).clone());
         if (m.userData.leans) standsOut(g, m.userData.leans as number, (c) => !leaves || !starts || (leaves[starts.findLastIndex((s) => s <= c)] || 0) === leaf);
+        if (m.material === M.curtain) lowerTop(g);
         if (m.userData.leans && this.cell) g.setAttribute('position', new THREE.BufferAttribute(coarseLoose((g.getAttribute('position') as THREE.BufferAttribute).array as Float32Array, this.cell), 3));
         const kind = standIn(m) ? 'walls' : m.userData.leans ? 'leans' : 'things', n = g.getAttribute('position').count;
         if (kind !== 'walls') { this.spans.set(key, [corners[kind], n]); if (kind === 'leans') hung.push(key); corners[kind] += n; }

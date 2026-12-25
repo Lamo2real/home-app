@@ -152,7 +152,7 @@ vec3 ltRoomLight() {
   return mix(c, next, ltSpace.z) + 13.0 * ltSpace.z * (1.0 - ltHome.w) * (1.0 - ltHaze.w) * vec3(1.12, 1.0, 0.72) * max(next - c, vec3(0.0));
 }
 // What faces up gets a little less of what comes round; a ceiling more, most by day: the light from the windows lands on the floor first.
-float ltTurned() { return 0.92 - 0.18 * ltWn.y + 0.2 * ltHaze.w * max(0.0, -ltWn.y); }
+float ltTurned() { return 0.92 - 0.18 * ltWn.y - 0.12 * ltHaze.w * ltHome.w * max(0.0, -ltWn.y) + 0.2 * ltHaze.w * (1.0 - ltHome.w) * max(0.0, -ltWn.y); }
 // How a window shines, by how far to its side a spot is (the cosine) and how far under it (1: straight down): evenly from all of its
 // pane, and more of it down to the floor, from the sky, than up to the ceiling, from the ground.
 float ltPane(float c, float down) { return c * smoothstep(0.19, 0.34, c) * (0.95 + 0.6 * down); }
@@ -238,6 +238,23 @@ vec3 ltMirrored(vec3 viewDir, vec3 viewNormal, float rough, float metal) {
   }
   return mix(all_, c, own);
 }
+// Where two surfaces meet less of the light that comes round gets in: along the skirting, under the ceiling, up a corner. Cloth
+// before a window lets the day through, so by day a curtain is brighter than the wall beside it.
+float ltCorner() {
+  if (ltSpace.x < 0.0) return 1.0;
+  vec4 b = ltRoomBox[int(ltSpace.x)];
+  vec2 e = max(min(ltW.xz - b.xy, b.zw - ltW.xz), 0.0), n = abs(ltWn.xz);
+  float side = 1.0 - abs(ltWn.y), c = 0.3 * exp(-max(ltW.y, 0.0) / 0.16) + 0.26 * exp(-max(ltHome.y - 0.05 - ltW.y, 0.0) / 0.25) + 0.3 * exp(-(n.x > n.y ? e.y : e.x) / 0.3);
+  // A ceiling goes softly darker toward its walls, and most in its corners.
+  c = 1.0 - mix(0.2 * exp(-min(e.x, e.y) / 0.32) + 0.16 * exp(-(e.x + e.y) / 0.5), c, side);
+  // By day the windows are the light, and what comes round is what is left of it: the corners are plain to see.
+  // In the evening it is what the lamps leave of it.
+  c = mix(c, c * c, max(ltHome.w, 1.0 - ltHaze.w));
+  #ifdef LT_SHEER
+    c *= 1.0 + 1.6 * ltInside.y;
+  #endif
+  return c;
+}
 // The windows' own light while the view moves: bright near the glass, less across the room. The still view does it with real shadows.
 // The ceiling is lit by the whole window at once and by the ground outside, never by one point of it: evenly, a little less right over
 // the window, so it goes from light to less light with no edge. In the still view too, where a window is a cone that never gets up there.
@@ -252,26 +269,10 @@ vec3 ltWindows() {
     float d2 = dot(v, v) + 0.2 * w.w;
     vec3 d = v * inversesqrt(d2);
     float mine = min(1.0, float(to.z == ltWhose.y) + ltWhose.w * float(to.z == ltWhose.z));
-    if (up_ > 0.0) { float r2 = dot(v, v) + 1.6, a = -dot(to.xy, v.xz) / sqrt(r2); s += mine * w.w * 0.42 * (0.45 + 0.55 * max(a, 0.0)) * smoothstep(-0.9, 0.1, a) / r2; continue; }
+    if (up_ > 0.0) { float r2 = dot(v, v) + 1.6, a = -dot(to.xy, v.xz) / sqrt(r2); s += mine * w.w * 0.42 * (0.45 + 0.55 * max(a, 0.0)) * smoothstep(-0.9, 0.1, a) / (r2 * (0.8 + 0.09 * r2)); continue; }
     s += mine * w.w * max(0.0, dot(ltWn, d)) * ltPane(-dot(to.xy, d.xz), d.y) / d2;
   }
-  return ltDay.rgb * s;
-}
-// Where two surfaces meet less of the light that comes round gets in: along the skirting, under the ceiling, up a corner. Cloth
-// before a window lets the day through, so by day a curtain is brighter than the wall beside it.
-float ltCorner() {
-  if (ltSpace.x < 0.0) return 1.0;
-  vec4 b = ltRoomBox[int(ltSpace.x)];
-  vec2 e = max(min(ltW.xz - b.xy, b.zw - ltW.xz), 0.0), n = abs(ltWn.xz);
-  float side = 1.0 - abs(ltWn.y), c = 0.3 * exp(-max(ltW.y, 0.0) / 0.16) + 0.26 * exp(-max(ltHome.y - 0.05 - ltW.y, 0.0) / 0.25) + 0.3 * exp(-(n.x > n.y ? e.y : e.x) / 0.3);
-  c = 1.0 - mix(0.26 * exp(-min(e.x, e.y) / 0.3), c, side);
-  // By day the windows are the light, and what comes round is what is left of it: the corners are plain to see.
-  // In the evening it is what the lamps leave of it.
-  c = mix(c, c * c, max(ltHome.w, 1.0 - ltHaze.w));
-  #ifdef LT_SHEER
-    c *= 1.0 + 1.6 * ltInside.y;
-  #endif
-  return c;
+  return ltDay.rgb * s * mix(1.0, ltCorner(), up_);
 }
 // How much of the sky an upright wall outside gets by day: more on the sun's side, less down in the street, where the houses
 // across are in the way. Else all the walls in the shade would be one flat colour.
