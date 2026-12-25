@@ -187,7 +187,73 @@ describe('two windows on one device', () => {
   });
 });
 
+describe('a session that ran out, which is no sign-out', () => {
+  it('seen by another window first: a change not sent yet is still kept on the device, and nothing starts again', async () => {
+    const pool = cognito();
+    const first = await signedIn(pool, 'ann');
+    const other = window_(pool);
+    const p = new FakeHue();
+    p.home = hueHome([]);
+    p.stored = storedDemo(null);
+    p.me = async () => ({ user: { sub: 'ann' }, hue: { linked: true, clientConfigured: true } });
+    const store = new Store(p, { stillHere: () => other.follow() });
+    other.onMoved = vi.fn(() => store.signedOut()); // as main.tsx does, before it loads the page again
+    store.setVisible(false);
+    await store.boot();
+    await later();
+    p.onSave = async () => { throw networkError(); };
+    store.editLayout((l) => renameLayout(l, 'NOT SENT YET'));
+    pool.revoked.add(kept().refreshToken!);
+    expect(await first.accessToken()).toBeNull();
+    other.follow(); // the storage event
+    await vi.advanceTimersByTimeAsync(900);
+    expect(unsent()).toEqual(['lumen.unsent.ann']);
+    expect(other.onMoved).not.toHaveBeenCalled();
+    expect(await other.accessToken(), 'it finds out from its own renewal').toBeNull();
+    expect(kept()).toEqual({ email: 'ann@example.com' });
+  });
+
+  it('then somebody else signs in here, already noted by another window: this one still starts again', async () => {
+    const pool = cognito();
+    const ann = await signedIn(pool, 'ann');
+    pool.revoked.add(kept().refreshToken!);
+    await later();
+    expect(await ann.accessToken()).toBeNull();
+    await signedIn(pool, 'ben');
+    await ann.signIn('ben@example.com', 'pw'); // its memory may still hold Ann's picture and old layout
+    expect(ann.switched).toBe(true);
+  });
+
+  it('the same person signing in again is not somebody else', async () => {
+    const pool = cognito();
+    const ann = await signedIn(pool, 'ann');
+    pool.revoked.add(kept().refreshToken!);
+    await later();
+    await ann.accessToken();
+    await signedIn(pool, 'ann');
+    await ann.signIn('ann@example.com', 'pw');
+    expect(ann.switched).toBe(false);
+  });
+});
+
 describe('after sign-out', () => {
+  it('the window that signed out keeps no floor plan either, when the page is left with a change still waiting', async () => {
+    const pool = cognito();
+    const ann = await signedIn(pool, 'ann');
+    const p = new FakeHue();
+    p.home = hueHome([]);
+    p.stored = storedDemo(null);
+    p.me = async () => ({ user: { sub: 'ann' }, hue: { linked: true, clientConfigured: true } });
+    const store = new Store(p, { stillHere: () => ann.follow() });
+    store.setVisible(false);
+    await store.boot();
+    await vi.advanceTimersByTimeAsync(900);
+    store.editLayout((l) => renameLayout(l, 'WHILE SIGNING OUT'));
+    ann.signOut();
+    store.setVisible(false); // the browser says "hidden" as it loads the page again
+    expect(unsent()).toEqual([]);
+  });
+
   it('nothing about the home is left, and the demo offers no old layout of anybody’s', async () => {
     const db = fakeIndexedDB();
     vi.stubGlobal('indexedDB', db);
@@ -205,6 +271,15 @@ describe('after sign-out', () => {
     expect([...disk.map.keys()].sort()).toEqual([ACCOUNT_KEY, 'lumen.sky', 'lumen.sound']);
     expect(sessionStorage.getItem('lumen.import.scan')).toBeNull();
     expect(db.dbs.has('lumen-import')).toBe(false);
+  });
+
+  it('somebody else signing in without a sign-out leaves no copy of the place', () => {
+    const db = fakeIndexedDB();
+    vi.stubGlobal('indexedDB', db);
+    noteAccount('ann');
+    db.open('lumen-place');
+    noteAccount('ben');
+    expect(db.dbs.has('lumen-place')).toBe(false);
   });
 
   it('the demo keeps its picture and old layout apart from a signed-in home’s', async () => {

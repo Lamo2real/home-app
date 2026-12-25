@@ -92,13 +92,18 @@ export class Auth {
   get email() { return this.tokens?.email ?? this.session.email ?? readStored().email; }
   get hasSession() { return !!this.session.refreshToken || !!this.tokens; }
 
-  /** False when the device was signed out, or somebody else signed in: this window then has no session any more. */
+  /**
+   * False when the device was signed out, or somebody else signed in: this window then has no session any more.
+   * A session that only ran out (another window's renewal was refused, the address is left) is neither: this window
+   * finds out from its own renewal, and keeps what it has not saved.
+   */
   follow(): boolean {
     if (this.moved) return false;
     if (!this.kept || !this.session.refreshToken) return true;
     const stored = readStored();
     if (stored.refreshToken === this.session.refreshToken) return true;
     this.tokens = null;
+    if (!stored.refreshToken && stored.email && readItem(ACCOUNT_KEY) === this.account) return true;
     if (stored.refreshToken && this.account !== null && readItem(ACCOUNT_KEY) === this.account) {
       this.session = stored; // the same person signed in again in another window: that session is the one now
       return true;
@@ -148,6 +153,8 @@ export class Auth {
     const sub = claim(r.AccessToken, 'sub');
     // Only a sign-in says who the device is for now. (A session from before Lumen noted that is noted by its renewal.)
     if (sub && (!renewed || readItem(ACCOUNT_KEY) === null) && noteAccount(sub)) this.switched = true;
+    // This window may still show the last person's home, even when another window has noted the new one already.
+    if (sub && !renewed && this.account !== null && this.account !== sub) this.switched = true;
     this.tokens = {
       accessToken: r.AccessToken,
       expiresAt: Date.now() + (r.ExpiresIn - 60) * 1000,
@@ -273,6 +280,7 @@ export class Auth {
   signOut() {
     const ours = this.follow();
     this.end();
+    this.moved = true; // nothing more is kept from here, not even by the save the browser asks for as the page goes
     if (ours) forgetHome();
     location.assign('/');
   }

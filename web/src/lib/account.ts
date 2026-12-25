@@ -3,6 +3,7 @@
  * forgotten at sign-out and when somebody else signs in, so nobody sees another person's floor plan picture or backup.
  */
 import { forgetPhotos } from './photo-store';
+import { PLACE_DB } from './place';
 import { readItem, writeItem } from './storage';
 import { STREET_DB } from './street-source';
 import { sayStreetYes } from './street-yes';
@@ -12,7 +13,7 @@ export const ACCOUNT_KEY = 'lumen.account';
 /** Shows a home, or says where it is. */
 const HOME = ['lumen.import.backup', 'lumen.demo.import.backup', 'lumen.demo.layout', 'lumen.demo.scenes'];
 const HOME_SESSION = ['lumen.import.scan'];
-const HOME_DB = ['lumen-import', STREET_DB];
+const HOME_DB = ['lumen-import', STREET_DB, PLACE_DB];
 /** One person's choices, which show nothing of a home: kept over their own sign-out. Sound, install and update choices stay for all. */
 const CHOICES = ['lumen.underlay', 'lumen.sky', 'lumen.startView'];
 
