@@ -248,6 +248,13 @@
   .stage[data-panel] .scene-chip { width: 106px; }
   .stage[data-panel] .scene-chip .photo { height: 62px; }
 }
+/* A tablet has no place for it beside a room's plate: the shelf keeps the whole width, and the plate ends over it (its list scrolls).
+   58 px is the line over the shelf that says whose scenes these are. */
+@media (min-width: 768px) and (max-width: 1199px) and (min-height: 501px) {
+  .stage[data-panel] .scenebar-wrap { right: 0; }
+  .stage > .room-view { max-height: calc(100% - var(--below-bar) - 8px - var(--above-scenes) - 58px - 8px); }
+  .stage > .room-view .light-rows { min-height: 58px; }
+}
 
 /* Not every scene fits, on a phone, a tablet or beside an open panel (Stage.tsx shelfCards): whole pictures only, as many
    as fit, each stop on the edge of one. The key to more has a place of its own beside them, and so has All off. */
