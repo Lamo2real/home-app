@@ -186,6 +186,8 @@ wall). The numbers are `OPEN` in `web/src/lib/walk-walls.ts`.
   no wall of another room fills half the picture before you.
 - **A beam stays** where the wall between two rooms was: its uppermost 0.07 m, across the ceiling (`BEAM` in
   `web/src/engine/walk-open.ts`). Each room has its own light; without the beam their two ceilings would meet in a bare line.
+  Not when the camera itself stands in a next room that is no brighter: then your room's light runs on along the ceiling over it
+  (`ltOver`), and the beams and the other rooms' mouldings are not drawn (`trimOf` in `build.ts`): over you is one whole ceiling.
 - **The clear shoulder.** Of the places beside you the camera leaves those from where a wall that stays would fill the front
   of the picture: the hall's wall next to the open bathroom, or a side wall seen end on. It moves over to your other shoulder,
   or comes in softly to 1.85 m until that wall is out of the picture. It keeps its shoulder as you turn.

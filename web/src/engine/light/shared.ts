@@ -56,6 +56,8 @@ export const lt = {
   /** Standing in a room the sun comes into: what its patches on the floor send back up, rgb, and the room's space, counted from 1; each patch's middle on the floor (x, z) and its size, m². */
   ltPatchIn: vec(),
   ltPatch: vecs(MAX_PATCHES),
+  /** The camera behind you stands in the next room, its wall open: x: your room's space, counted from 1; y: how far its light goes on along the ceiling over the camera, 0 .. 1. */
+  ltOver: vec(),
   /** While you walk: the light of a square metre of window, rgb, and how many there are; each one's middle and size, m²; the way it looks into the room (x, z) and its space, counted from 1. */
   ltDay: vec(),
   ltWindow: vecs(MAX_WINDOWS),

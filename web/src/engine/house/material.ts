@@ -310,8 +310,19 @@ void hsSurface() {
     // Out of a room: the grit of the render itself, always about as fine as the picture can show, so it is crisp from any window.
     if (hsOut > 0.5) {
       float size_ = log2(max(wide, 0.002) * 1.5), step_ = floor(size_);
-      grain += 0.5 * (mix(hsNoise(vHsUv * exp2(-step_) + step_ * 13.7), hsNoise(vHsUv * exp2(-step_ - 1.0) + (step_ + 1.0) * 13.7), size_ - step_) - 0.5) * (1.0 - smoothstep(0.02, 0.07, wide));
+      grain += 0.28 * (mix(hsNoise(vHsUv * exp2(-step_) + step_ * 13.7), hsNoise(vHsUv * exp2(-step_ - 1.0) + (step_ + 1.0) * 13.7), size_ - step_) - 0.5) * (1.0 - smoothstep(0.02, 0.07, wide));
       c *= vec3(0.985, 1.0, 0.95);
+      // From across the yard you see how it was put on and what the years did: each day's work a shade of its own, with a joint where two meet; here
+      // and there a fine crack, and grey where the damp sits. All of it soft and wide: the grain alone is only noise.
+      float lift0 = (high - hsFloors.x) / hsFloors.y, floor1 = floor(lift0), len_ = 3.3 + 1.7 * hsHash(floor1 + 5.0), day_ = vHsUv.x / len_ + 0.37 * floor1 + 0.03 * (hsNoise(vHsUv * vec2(0.7, 1.9)) - 0.5), one1 = floor(day_);
+      float to_ = min((0.5 - abs(fract(day_) - 0.5)) * len_, 9.0), rowed = (0.5 - abs(fract(lift0 + 0.012 * (hsNoise(vHsUv * vec2(0.8, 0.3) + 7.0) - 0.5)) - 0.5)) * hsFloors.y, w1 = max(wide, 0.002);
+      float line_ = max(1.0 - smoothstep(0.003, 0.007 + w1, to_), 1.0 - smoothstep(0.003, 0.007 + w1, rowed)) * min(1.0, 0.008 / w1 + 0.3);
+      c *= (1.0 + 0.1 * (hsHash2(vec2(one1, floor1 + 3.0)) - 0.5)) * (1.0 - 0.2 * line_);
+      vec2 bent = vHsUv * vec2(1.0, 0.55) + 0.35 * vec2(hsNoise(vHsUv * 2.1 + 3.0), hsNoise(vHsUv * 1.7 + 29.0)) + 0.05 * vec2(hsNoise(vHsUv * 13.0), hsNoise(vHsUv * 11.0 + 5.0));
+      float vein = abs(hsNoise(bent * 0.8 + 47.0) - 0.5), where_ = smoothstep(0.56, 0.7, hsNoise(vHsUv * vec2(0.27, 0.33) + 91.0));
+      c *= 1.0 - 0.3 * where_ * (1.0 - smoothstep(0.0, 0.004 + 1.1 * w1, vein)) * min(1.0, 0.006 / w1 + 0.25);
+      float damp = smoothstep(0.5, 0.78, hsNoise(vHsUv * vec2(0.9, 0.23) + 13.0) * 0.65 + hsNoise(vHsUv * vec2(2.9, 0.8) + 37.0) * 0.35);
+      c *= mix(vec3(1.0), vec3(0.8, 0.79, 0.77), 0.6 * damp);
     }
     float field = hsNoise(vHsUv * vec2(0.085, 0.13) + 61.0) * 0.65 + hsNoise(vHsUv * vec2(0.31, 0.24) + 87.0) * 0.35;
     c = mix(c, vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))) * vec3(1.1, 1.03, 0.9), 0.16 * smoothstep(0.35, 0.75, field));
@@ -614,7 +625,7 @@ Hw hwLook() {
   // A shop's lamps are on by day too, bright enough to be seen from the street; under an awning (a cafe, flowers) the sun only comes in low down.
   if (shop > 0.5) { float sells = mod(vHwInfo.y, ${SHOPS.length}.0); lamp += warm * dot(upE, vec3(0.3)) * 1.5 * (1.0 - hsLit); sunE *= 1.0 - step(0.5, sells) * step(sells, 2.5) * hwIn(p.y - (S.y - 0.85 - 1.05 * sunTo.y / max(-sunTo.z, 0.05)), 0.04); }
   vec3 ray = vec3(dot(V, T), V.y, vz);
-  vec3 inside = kind > 2.5 ? hwPassage(p, ray, S, 11.0, wallE, upE * 0.95 + sunE * max(0.0, sunW.y) * 0.3 + hsStreet(vHsP, vec3(0.0, 1.0, 0.0)) * 0.6, lamp) : shop > 0.5 ? hwShop(p, ray, S, r, mod(vHwInfo.y, ${SHOPS.length}.0), C.w, day, lamp, sunTo, sunE * 0.3, px) : hwRoom(p, ray, S, r, C.w, deep, day * mix(mix(0.72, 0.2, hsOut), 1.0, hsLit), lamp, sunTo, sunE * 0.3);
+  vec3 inside = kind > 2.5 ? hwPassage(p, ray, S, 11.0, wallE, upE * 0.95 + sunE * max(0.0, sunW.y) * 0.3 + hsStreet(vHsP, vec3(0.0, 1.0, 0.0)) * 0.6, lamp) : shop > 0.5 ? hwShop(p, ray, S, r, mod(vHwInfo.y, ${SHOPS.length}.0), C.w, day, lamp, sunTo, sunE * 0.3, px) : hwRoom(p, ray, S, r, C.w, deep, day * mix(mix(0.72, 0.55, hsOut), 1.0, hsLit), lamp, sunTo, sunE * 0.3);
   // By lamplight a shop's goods and paint are warm, whatever their colour is by day.
   if (shop > 0.5) inside = mix(inside, dot(inside, vec3(0.2126, 0.7152, 0.0722)) * vec3(1.6, 1.12, 0.66), 0.25 * hsLit);
   // ---- cloth behind the glass: side curtains, a net over it all, or a blind pulled half down
@@ -622,7 +633,7 @@ Hw hwLook() {
   if (kind < 0.5) {
     if (S.y > 2.05) r.y *= 0.6; // a balcony door always has its curtains
     // Looked at from across the yard no window is a bare hole: many have a thin net over the lower half, a few over all of it.
-    float lace = hsOut * step(mix(0.6, 0.35, hsLit), hsHash(s + 91.0)), over = step(0.8, hsHash(s + 57.0));
+    float lace = hsOut * step(mix(0.42, 0.35, hsLit), hsHash(s + 91.0)), over = step(0.8, hsHash(s + 57.0));
     float drawn = r.y < mix(0.45, 0.38, hsOut) ? mix(0.1, 0.24, r.z) : r.y < 0.5 ? 0.0 : r.y < 0.6 ? mix(0.3, 0.44, r.z) : r.y < 0.7 ? 0.14 : 0.0, cw = drawn * S.x, wave = sin(cp.x * 58.0 + r.x * 9.0 + 0.8 * sin(cp.x * 17.0 + r.z * 6.0)), fold = 0.8 + 0.2 * wave * fine;
     cw *= 1.0 + 0.12 * sin(p.y * 2.1 + r.w * 6.0); fold *= mix(0.72, 1.0, smoothstep(S.y - 0.02, S.y - 0.16, p.y)); // gathered under its rail
     float one_ = step(0.5, r.y) * step(r.y, 0.6) * step(0.45, r.w) * (1.0 - hsOut), left_ = step(0.72, r.w); // now and then only one of the two is drawn
@@ -676,7 +687,7 @@ Hw hwLook() {
   F = mix(F, max(F, 0.07 + 0.85 * (1.0 - vz) * (1.0 - vz)), 0.75 * shop * (1.0 - hsLit));
   // Across a yard you look up at some of them and see the roofs' edge in each, bent by the old glass: bright sky over it, the dark side of the yard under it.
   float bend = 0.07 * (hsNoise(vec2(p.x * 3.1, p.y * 1.3) + s * 3.0 + side_ * 5.0) - 0.5), edge_ = smoothstep(-0.05, 0.05, p.y / S.y - 0.5 + 0.5 * (hsHash(s + side_ * 2.3) - 0.5) + bend + 0.05 * step(0.5, fract(p.x * 0.8 + r.x * 3.0)));
-  mirror = mix(mirror, hsGrey(0.13 * across, 0.4), yard); F = mix(F, max(F, mix(0.3, 0.5, edge_) * mix(0.75, 1.15, cloud)), yard * step(kind, 1.5));
+  mirror = mix(mirror, hsGrey(0.42 * across, 0.35), yard); F = mix(F, max(F, mix(0.34, 0.5, edge_) * mix(0.75, 1.15, cloud)), yard * step(kind, 1.5));
   vec3 over_ = hsSkyAt(normalize(vec3(R.x, 0.3 + 0.5 * abs(R.y), R.z))); mirror = mix(mirror, hsGrey(over_, 0.45) * mix(0.62, 1.15, cloud), 0.92 * edge_ * yard);
   // From outside at night a dark pane is dark, with a breath of the sky in its upper half.
   { float dark = hsLit * (1.0 - hsOut) * step(kind, 1.5); mirror = mix(mirror, hsGrey(over_, 0.6) * mix(0.15, 1.0, smoothstep(0.1, 1.05, p.y / S.y + 0.5 * (hsHash(s + side_ * 2.3) - 0.5))), 0.85 * dark); F = mix(F, max(F, 0.1), dark); }

@@ -141,6 +141,8 @@ const LID = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }
 LID.shadowSide = THREE.DoubleSide;
 
 
+/** So far out of your room the ceiling over the camera is all in your room's light, m. */
+const OVER_M = 0.5;
 /** 0 at night .. 1 by day. */
 const daylight = (m: Mood) => smoothstep(0.1, 0.55, m.skyE);
 
@@ -420,6 +422,22 @@ export class HomeLight {
   /** The space you stand in while walking. */
   private here() { const id = this.h.walkRoom(); return id ? this.rooms.list.find((r) => r.ids.includes(id)) : undefined; }
 
+  /** What `overhead` said for this frame. */
+  over = 0;
+  /**
+   * How far your room's light goes on along the ceiling over the camera, 0 .. 1 (shaders.ts `ltAbove`): the camera stands this far out of your
+   * room, and the room it stands in is no brighter.
+   */
+  private overhead(here: number): number {
+    const { x, z } = this.h.camera.position, home = this.rooms.home, there = here < 0 || this.shut < 1 ? -1 : home.at(x, z);
+    if (there < 0 || there === here || lum(this.light!.round[there]!) > lum(this.light!.round[here]!)) return 0;
+    const near = (r: number) => [0, 1, 2, 3, 4, 5, 6, 7].some((i) => home.at(x + r * Math.cos((i * Math.PI) / 4), z + r * Math.sin((i * Math.PI) / 4)) === here);
+    // It grows over half a metre from the wall, so walking along it nothing jumps.
+    let r = 0.05;
+    while (r < OVER_M && !near(r)) r += 0.05;
+    return smoothstep(0, OVER_M, r);
+  }
+
   // ---------- the plan and the building ----------
 
   /** The windows of the room you walk in (engine/mirrors.ts: is there an outside to see in this mirror?). */
@@ -502,7 +520,7 @@ export class HomeLight {
     this.sky.dome.visible = !on && !plain;
     this.surfaces.far.visible = !on;
     ground.visible = on;
-    if (on) for (const k of ['ltMode', 'ltShade', 'ltHaze', 'ltOut', 'ltWb', 'ltSkyIn', 'ltHome', 'ltInside', 'ltSunOut', 'ltPatchIn', 'ltDay', 'ltStreetTint', 'ltFill'] as const) put(k, 0, 0, 0, 0);
+    if (on) for (const k of ['ltMode', 'ltShade', 'ltHaze', 'ltOut', 'ltWb', 'ltSkyIn', 'ltHome', 'ltInside', 'ltSunOut', 'ltPatchIn', 'ltOver', 'ltDay', 'ltStreetTint', 'ltFill'] as const) put(k, 0, 0, 0, 0);
     else put('ltShade', 0, 1, 0);
   }
 
@@ -607,6 +625,8 @@ export class HomeLight {
     renderer.toneMappingExposure = e * EXPOSURE;
     realRoom.lgEye.value = e / this.wide; // (in a dark room it opens wider, but what is lit next door is no lamp for that)
     put('ltWb', ...this.eye);
+    this.over = this.overhead(here);
+    put('ltOver', here + 1, this.over, 0);
     capTint.value.set(...([1.12, 1, 0.85].map((v, i) => (v * this.eye![1]) / Math.max(0.01, this.eye![i]!)) as Rgb));
     put('ltInside', Math.min(1, PATCH_MOST / Math.max(1e-3, m.sunE * e)), day * k, ((1.5 + day) * (1 - k)) / e);
     // The windows you see light their rooms: the same light as in the still view, without its shadows.

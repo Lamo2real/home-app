@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import type { Fixture, LayoutRoom, Wall } from '../../shared/contract';
-import { buildCeiling } from '../src/engine/build';
+import { buildCeiling, trimOf } from '../src/engine/build';
 
 const T = 0.12, corners: [number, number][] = [[0, 0], [4, 0], [4, 3], [0, 3]];
 const room = { id: 'r', name: 'Room', archetype: 'living_room', polygon: corners } as unknown as LayoutRoom;
@@ -41,5 +41,14 @@ describe('the cornice', () => {
     for (let i = 0; i < n.count; i++) expect(n.getY(i)).toBeLessThan(0.01);
     expect(work(room)!.geometry.getAttribute('position').count).toBeLessThan(n.count);
     expect(work({ ...room, archetype: 'bathroom' } as LayoutRoom, [lamp])).toBeUndefined();
+  });
+  it('behind an open wall only your own room has its mouldings; then every room again', () => {
+    const next = { ...room, id: 'n', polygon: corners.map(([x, z]) => [x + 4, z]) } as unknown as LayoutRoom;
+    const far = walls.map((w) => ({ ...w, a: [w.a[0] + 4, w.a[1]], b: [w.b[0] + 4, w.b[1]] })) as unknown as Wall[];
+    const home = buildCeiling([room, next], [...walls, ...far]), m = home.children.find((c) => c.name === 'cornice') as THREE.Mesh, p = m.geometry.getAttribute('position');
+    const xs = () => { const { start, count } = m.geometry.drawRange, out: number[] = []; for (let i = start; i < Math.min(p.count, start + count); i++) out.push(p.getX(i)); return out; };
+    trimOf(home, 'r'); expect(xs().length).toBeGreaterThan(0); expect(Math.max(...xs())).toBeLessThanOrEqual(4);
+    trimOf(home, 'n'); expect(Math.min(...xs())).toBeGreaterThanOrEqual(4);
+    trimOf(home, null); expect(xs()).toHaveLength(p.count);
   });
 });
