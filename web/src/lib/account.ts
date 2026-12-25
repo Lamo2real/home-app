@@ -9,7 +9,7 @@ import { sayStreetYes } from './street-yes';
 
 export const ACCOUNT_KEY = 'lumen.account';
 /** Kept per device but about one person's home. Sound, install and update choices stay. */
-const PERSONAL = ['lumen.underlay', 'lumen.import.backup', 'lumen.sky', 'lumen.startView'];
+const PERSONAL = ['lumen.underlay', 'lumen.import.backup', 'lumen.sky', 'lumen.startView', 'lumen.demo.layout', 'lumen.demo.scenes'];
 const PERSONAL_SESSION = ['lumen.import.scan'];
 const PERSONAL_DB = ['lumen-import', STREET_DB];
 
