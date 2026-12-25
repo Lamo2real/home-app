@@ -37,7 +37,7 @@ import { setHouseBounce } from './house/material';
 import { flightFloor } from '../lib/facade';
 import { flightLens, flightPose, hoverPose, type Pose } from '../lib/flight';
 import { compileAndWait, Idle, type Compiler } from './compile-wait';
-import { aimDown, BASE_FOV, boxCorners, centreOn, fitDistance, fitHome, fitUpright, fromStreet, outsideInsets, homeStance, LOWEST, NEAR, roomBox, viewFor, type CameraView, type FitInsets } from './camera-fit';
+import { aimDown, BASE_FOV, boxCorners, centreOn, fitDistance, fitHome, fitUpright, fromStreet, outsideInsets, homeStance, LOWEST, NEAR, nearFor, roomBox, viewFor, type CameraView, type FitInsets } from './camera-fit';
 import { LayoutView, type EngineRef, type TourPart } from './layout-view';
 import type { HouseSpec } from '../lib/house-spec';
 import { cutEase, flyEase, FLY_MS } from './light/cut';
@@ -1397,8 +1397,8 @@ export async function createHouse(
 
   /** Walking, the picture starts nearer to the camera, so it can stand close to a wall; also on the way out, until the glide has left that wall. */
   function fitNear() {
-    const near = walkState || (poseTween && camera.near < NEAR) ? THIRD.near : NEAR;
-    if (near === camera.near) return;
+    const near = walkState || (poseTween && camera.near < NEAR) ? THIRD.near : nearFor(camera.position.distanceTo(controls.target));
+    if (Math.abs(near - camera.near) < camera.near * 0.02) return;
     camera.near = near;
     camera.updateProjectionMatrix();
   }

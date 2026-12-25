@@ -32,7 +32,10 @@ describe('the camera behind the glass', () => {
   it('knows how much of the picture the glass covers, and when it is out of sight', () => {
     const world = new THREE.Matrix4().makeTranslation(0, 1.5, 0), box = covers(eye([0, 1.5, 2], [0, 1.5, 0]), world, 0.6, 0.6)!;
     expect(box[0]).toBeCloseTo(-box[1]); expect(box[1]).toBeGreaterThan(0.1); expect(box[1]).toBeLessThan(0.3);
-    expect(covers(eye([0, 1.5, 2], [5, 1.5, 2]), world, 0.6, 0.6)).not.toBeNull(); // a corner beside you: the whole picture
+    // You stand close and look along it: one corner is behind you, and the rest of it runs from the picture's edge towards its middle.
+    const along = covers(eye([-0.1, 1.5, 0.1], [1, 1.5, 0]), world, 0.6, 0.6)!;
+    expect(along[0]).toBe(-1); expect(along[1]).toBeGreaterThan(-1); expect(along[1]).toBeLessThan(0);
+    expect(covers(eye([0, 1.5, 2], [5, 1.5, 2]), world, 0.6, 0.6)).toBeNull(); // beside you, out of sight: nothing is drawn for it
     expect(covers(eye([0, 1.5, 9], [9, 1.5, 0]), world, 0.6, 0.6)).toBeNull();
   });
 });

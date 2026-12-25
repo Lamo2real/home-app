@@ -129,15 +129,16 @@ function grown(g: THREE.BufferGeometry) {
   if (!index || !c) return;
   // Corners at one place are one (a seam in the picture parts them), and a face joins its three.
   const own = new Int32Array(n).map((_, i) => i), root = (i: number): number => { while (own[i] !== i) i = own[i] = own[own[i]!]!; return i; };
-  const at = new Map<string, number>();
-  for (let i = 0; i < n; i++) { const k = `${p.getX(i).toFixed(4)},${p.getY(i).toFixed(4)},${p.getZ(i).toFixed(4)}`, was = at.get(k); if (was === undefined) at.set(k, i); else own[root(i)] = root(was); }
+  // (A place is one number, in tenths of a millimetre: written out as words this took a slow machine a quarter of a second, in the middle of the tour.)
+  const at = new Map<number, number>(), step = (v: number) => Math.round(v * 1e4) + 65536;
+  for (let i = 0; i < n; i++) { const k = (step(p.getX(i)) * 131072 + step(p.getY(i))) * 131072 + step(p.getZ(i)), was = at.get(k); if (was === undefined) at.set(k, i); else own[root(i)] = root(was); }
   for (let i = 0; i < index.count; i += 3) { const a = root(index.getX(i)); own[root(index.getX(i + 1))] = a; own[root(index.getX(i + 2))] = a; }
-  const leaves = new Map<number, { x: number; y: number; z: number; n: number }>();
-  for (let i = 0; i < n; i++) { const r = root(i), l = leaves.get(r) ?? { x: 0, y: 0, z: 0, n: 0 }; l.x += p.getX(i); l.y += p.getY(i); l.z += p.getZ(i); l.n++; leaves.set(r, l); }
+  const sum = new Float64Array(n * 4);
+  for (let i = 0; i < n; i++) { const r = root(i) * 4; sum[r]! += p.getX(i); sum[r + 1]! += p.getY(i); sum[r + 2]! += p.getZ(i); sum[r + 3]!++; }
   g.computeBoundingBox();
   const box = g.boundingBox!, mx = (box.min.x + box.max.x) / 2, mz = (box.min.z + box.max.z) / 2, half = Math.max(box.max.x - box.min.x, box.max.z - box.min.z) / 2 || 1, high = box.max.y - box.min.y || 1;
   for (let i = 0; i < n; i++) {
-    const r = root(i), l = leaves.get(r)!, x = l.x / l.n, y = l.y / l.n, z = l.z / l.n, luck = Math.abs(Math.sin(x * 91.7 + y * 47.3 + z * 133.1) * 43758.5) % 1;
+    const r = root(i) * 4, m = sum[r + 3]!, x = sum[r]! / m, y = sum[r + 1]! / m, z = sum[r + 2]! / m, luck = Math.abs(Math.sin(x * 91.7 + y * 47.3 + z * 133.1) * 43758.5) % 1;
     const young = THREE.MathUtils.clamp(0.5 * ((y - box.min.y) / high) + 0.5 * (Math.hypot(x - mx, z - mz) / half) + 0.7 * (luck - 0.5), 0, 1), tone = 0.74 + 0.42 * young;
     c.setXYZ(i, c.getX(i) * tone * (0.84 + 0.38 * young), c.getY(i) * tone, c.getZ(i) * tone * (1.12 - 0.3 * young));
   }

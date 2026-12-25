@@ -343,12 +343,16 @@ export function backOf(w: number, y: number, z: number): THREE.BufferGeometry {
   return g;
 }
 
-/** A back of thin board between the case's edges, in two sheets with a batten where they meet; from the foot to `y`, at `z`, facing the other way than the doors. */
+/** A framed back, from the foot to `y`, facing the other way than the doors: rails and posts, and in them two sheets of thin board a little deeper, with the shade of the frame along their top and one side. */
 function sheets(s: Section, w: number, y: number, colour: string) {
-  for (const [a, b] of [[-w / 2 + 0.03, -0.03], [0.03, w / 2 - 0.03]] as const) {
-    s.flat(a, a + 0.01, 0.07, y - 0.004, 0, CUT.line, 0.55);
-    s.flat(b - 0.01, b, 0.07, y - 0.004, 0, CUT.line, 0.55);
-    s.flat(a + 0.01, b - 0.01, 0.07, y - 0.004, 0, colour);
+  const foot = 0.07, top = y - 0.004, rail = 0.075, post = 0.06, joint = 0.014;
+  s.flat(-w / 2 + 0.004, w / 2 - 0.004, foot, foot + rail, 0, colour, 1.06);
+  s.flat(-w / 2 + 0.004, w / 2 - 0.004, top - rail, top, 0, colour, 1.06);
+  for (const x of [-w / 2 + 0.004 + post / 2, 0, w / 2 - 0.004 - post / 2]) s.flat(x - post / 2, x + post / 2, foot + rail, top - rail, 0, colour, 1.06);
+  for (const [a, b] of [[-w / 2 + 0.004 + post, -post / 2], [post / 2, w / 2 - 0.004 - post]] as const) {
+    s.flat(a, b, top - rail - joint, top - rail, 0, colour, 0.42);
+    s.flat(b - joint, b, foot + rail, top - rail - joint, 0, colour, 0.42);
+    s.flat(a, b - joint, foot + rail, top - rail - joint, 0, colour, 0.82);
   }
 }
 /** The back of a bookcase or a wardrobe as you see it once the wall behind it is down. */

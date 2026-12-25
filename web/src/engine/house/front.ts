@@ -27,6 +27,8 @@ const COURSE = [-0.13, 0.03, 0.065] as const;
 const COPING = { out: 0.06, up: 0.05, down: 0.035, bevel: 0.022 } as const;
 /** How far the end face of a wall lies behind its end: a lower wall that meets it there hides the rest of it. */
 const SAWN = 0.004;
+/** Where what is seen of a wall's end begins, m: just under the coping of the low wall that meets it there. */
+const LOW = 0.25;
 /** What a corner's third mark says (house/material.ts): the coping's stone; the plaster round the side of a wall's end. */
 export const MARK = { coping: 4, sawn: 8 } as const;
 /** A corner this high is on top of its wall, wherever that is cut, a little under it a little under that (house/material.ts). */
@@ -35,7 +37,7 @@ const TOP = 1000;
 export const TOPS = FRONTS * 2;
 
 export type HomeFront = { solid: Solid; panes: Panes; ways: HousePoint[] };
-type Way = { w: number; n: HousePoint; u: HousePoint; c: number; a: number; b: number; mat: number; cap: number };
+type Way = { w: number; n: HousePoint; u: HousePoint; c: number; a: number; b: number; mat: number; cap: number; back: number };
 
 /** Half as thick as an outer wall of a home is, metres: its middle runs on the rooms' line. */
 const WALL = 0.1;
@@ -86,7 +88,7 @@ export function homeFront(solid: Solid, panes: Panes, walls: readonly (readonly 
     }
     // To the wall's own end where that is near: round a corner the front goes on.
     a = from > a - 0.6 ? from : a - PAST; b = to < b + 0.6 ? to : b + PAST;
-    if (b - a > 0.5 && found.length < FRONTS) found.push({ w, n: [nx, nz], u: [nz, -nx], c, a, b, mat, cap: Math.min(CAP, Math.max(DEEP, OVER - near)) });
+    if (b - a > 0.5 && found.length < FRONTS) found.push({ w, n: [nx, nz], u: [nz, -nx], c, a, b, mat, cap: Math.min(CAP, Math.max(DEEP, OVER - near)), back: WALL - near + SAWN });
   }
   if (!found.length) return null;
   // Where the rest of the house stands against the home there is no front: its own wall alone, under the same coping.
@@ -94,7 +96,7 @@ export function homeFront(solid: Solid, panes: Panes, walls: readonly (readonly 
   for (const { n, c, from, to } of outerWalls(rooms)) {
     let left: [number, number][] = [[from, to]];
     for (const f of fronts) if (f.n[0] * n[0] + f.n[1] * n[1] > 0.95 && Math.abs(c - f.c) < NEAR) left = left.flatMap(([a, b]): [number, number][] => (f.b <= a || f.a >= b ? [[a, b]] : [[a, f.a], [f.b, b]]));
-    for (const [a, b] of left) if (b - a > 0.5 && found.length < FRONTS) found.push({ w: -1, n, u: [n[1], -n[0]], c: c + WALL, a: a === from ? a - WALL : a, b: b === to ? b + WALL : b, mat: found[0]!.mat, cap: WALL + OVER });
+    for (const [a, b] of left) if (b - a > 0.5 && found.length < FRONTS) found.push({ w: -1, n, u: [n[1], -n[0]], c: c + WALL, a: a === from ? a - WALL : a, b: b === to ? b + WALL : b, mat: found[0]!.mat, cap: WALL + OVER, back: 2 * WALL + SAWN });
   }
   // Such a wall goes on to the face of the front it meets at a corner: ending behind it, its end stood back in a slot of its own.
   for (const f of found) if (f.w < 0) for (const g of fronts) {
@@ -177,6 +179,12 @@ export function homeFront(solid: Solid, panes: Panes, walls: readonly (readonly 
       const s = end - way * SAWN, into = s - way * (f.cap + 0.06);
       face([[s, FOOT, 0], [s, TOP, 0], [s, TOP, -f.cap], [s, FOOT, -f.cap]].map((q) => q as V3), [f.u[0] * way, 0, f.u[1] * way], 1);
       cut(MARK.sawn, [[s, FOOT, -f.cap], [s, TOP, -f.cap], [into, TOP, -f.cap], [into, FOOT, -f.cap]], [[0.1, 0], [0.1, 3], [0.16 + f.cap, 3], [0.16 + f.cap, 0]], [-f.n[0], 0, -f.n[1]], 1);
+      // At a corner of the home the same plaster goes on over the end of the home's own wall, whose paint was a cream strip beside it: a hair before it, down to where the low wall begins.
+      const at: HousePoint = [f.u[0] * end + f.n[0] * f.c, f.u[1] * end + f.n[1] * f.c];
+      if (f.back <= f.cap || !found.some((g) => (g.n[0] * f.u[0] + g.n[1] * f.u[1]) * way > 0.95 && Math.abs(g.c - end * way) < 0.15 && at[0] * g.u[0] + at[1] * g.u[1] > g.a - 0.3 && at[0] * g.u[0] + at[1] * g.u[1] < g.b + 0.3)) continue;
+      const q = end + way * SAWN, room = q - way * (2 * WALL - SAWN);
+      face([[q, LOW, -f.cap + 0.001], [q, TOP, -f.cap + 0.001], [q, TOP, -f.back], [q, LOW, -f.back]].map((v) => v as V3), [f.u[0] * way, 0, f.u[1] * way], 1);
+      cut(MARK.sawn, [[q, LOW, -f.back], [q, TOP, -f.back], [room, TOP, -f.back], [room, LOW, -f.back]], [[0.1, 0], [0.1, 3], [0.3, 3], [0.3, 0]], [-f.n[0], 0, -f.n[1]], 1);
     }
     if (f.w < 0) return;
     // The floor's edge: a course round the home where its floor lies on the storey below, and the shade it throws on the wall there.

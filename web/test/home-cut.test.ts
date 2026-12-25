@@ -22,6 +22,7 @@ function top(o: THREE.Object3D, from = -Infinity, to = Infinity): number {
   const v = new THREE.Vector3();
   o.updateWorldMatrix(true, true);
   o.traverse((c) => {
+    if (c.parent?.name === 'on-top') return; // (the blankets and books that stand on a low piece)
     const g = (c as THREE.Mesh).isMesh ? (c as THREE.Mesh).geometry : null, p = g?.getAttribute('position');
     if (p && p.count > 1) for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(c.matrixWorld); if (v.x > from && v.x < to) high = Math.max(high, v.y); }
   });

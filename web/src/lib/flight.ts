@@ -72,12 +72,14 @@ export function through(a: number, m: number, b: number, e: number): number {
   return hermite(m, b, dm, s1, h1, (Math.min(1, e) - VIA_AT) / h1);
 }
 
+/** How far to the side an upright screen looks in the middle of a flight, as a share of the distance. */
+const ASIDE = 0.028;
 /**
  * The pose at `e` (0..1, already eased) of a flight from `a` to `b`, high over the home at halfway (`via`, only its
  * target and its height count). The angles move evenly from `a`'s to `b`'s, the short way round, so the turn is spread
  * over the whole flight and the camera never dips to straight down. The distance moves evenly in scale (log), so the
  * view zooms at an even pace, through the distance that keeps the camera at `via`'s height at halfway. `tall`: on an upright
- * screen, where a slanting home is a third of the picture between roofs and road, it nears, turns and looks down sooner.
+ * screen, where a slanting home is a third of the picture between roofs and road, it turns and looks down sooner.
  */
 export function flightPose(a: Pose, via: Pose | null, b: Pose, e: number, tall = false): Pose {
   const bt = near(b.theta, a.theta);
@@ -89,12 +91,17 @@ export function flightPose(a: Pose, via: Pose | null, b: Pose, e: number, tall =
     // Straight for the home (or away from it): it is what you look at all the way. The look is on it well before halfway and the
     // zoom runs a little ahead, while the camera stays at the building view's slant for longer, so walls stand upright.
     const inward = a.radius >= b.radius, k = inward ? e : 1 - e, lead = (v: number) => (inward ? v : 1 - v);
-    const look = lead(1 - (1 - k) ** (tall ? 4.5 : 3)), near_ = lead(1 - (1 - k) ** (tall ? 3.6 : 1.9)), tilt = lead(tall ? 1 - (1 - k) ** 2 : k ** 1.4);
+    // (On an upright screen it turns and looks down a little sooner: enough for the home to fill the width, not so far that the fronts look skewed.)
+    const look = lead(1 - (1 - k) ** 7), near_ = lead(1 - (1 - k) ** (tall ? 3.9 : 3.7)), tilt = lead(k ** (tall ? 1.08 : 1.58));
+    const theta = a.theta + (bt - a.theta) * lead(tall ? 1 - (1 - k) ** 1.2 : k ** 1.27);
+    const radius = Math.exp(Math.log(a.radius) + (Math.log(b.radius) - Math.log(a.radius)) * near_);
+    // Seen cornerwise the home reaches further to the left than to the right of what you look at: on a narrow screen half a room to the side, on the way only.
+    const aside = tall ? 4 * k * (1 - k) * ASIDE * radius : 0;
     return {
-      target: [0, 1, 2].map((i) => a.target[i]! + (b.target[i]! - a.target[i]!) * look) as Pose['target'],
-      radius: Math.exp(Math.log(a.radius) + (Math.log(b.radius) - Math.log(a.radius)) * near_),
+      target: [0, 1, 2].map((i) => a.target[i]! + (b.target[i]! - a.target[i]!) * look - aside * (i === 0 ? Math.cos(theta) : i === 2 ? -Math.sin(theta) : 0)) as Pose['target'],
+      radius,
       phi: a.phi + (b.phi - a.phi) * tilt,
-      theta: a.theta + (bt - a.theta) * (tall ? lead(1 - (1 - k) ** 1.7) : e),
+      theta,
     };
   }
   const mid: { target: Pose['target']; radius: number } = { target: via.target, radius: Math.min(hi, Math.max(lo, (poseHeight(via) - via.target[1]) / Math.max(0.05, Math.cos(phiM)))) };
