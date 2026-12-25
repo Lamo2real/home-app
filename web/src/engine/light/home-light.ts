@@ -16,6 +16,7 @@ import type { LayoutView } from '../layout-view';
 import type { StreetSky } from '../street';
 import type { ResolvedSky } from '../sun';
 import { SHADOW_CELL } from '../lod';
+import { BouncedLight, bounceLamps } from './bounce';
 import { HomeCaster } from './caster';
 import { FloorContact } from './contact';
 import { smoothstep } from './ease';
@@ -25,7 +26,7 @@ import { drawPlain, noCard } from './no-card';
 import { Pace, PACE, smallScreen, softRatio, type PaceLevel } from './pace';
 import { LEAN, lightRooms, NO_ROOMS, roomShapes, sunInto, sunPatches, sunShare, windowKey, windowLight, type RoomShape, type Rooms, type RoomsLight } from './rooms';
 import { installLight, installPlain } from './shaders';
-import { joinEngine, lt, MAX_PATCHES, MAX_ROOMS, MAX_WINDOWS, put, roomLamps, sky as state, skyChanged } from './shared';
+import { BOUNCE, joinEngine, lt, MAX_PATCHES, MAX_ROOMS, MAX_WINDOWS, put, roomLamps, sky as state, skyChanged } from './shared';
 import { SkyView } from './sky';
 import { StillView, type Place } from './still';
 import { Surfaces } from './surfaces';
@@ -68,6 +69,8 @@ export type LightHost = {
   gone?(): Iterable<THREE.Mesh | string>;
   /** What ends at a height, m, where the home is cut open (engine/home-cut.ts). */
   low?(): Iterable<readonly [THREE.Mesh, number]>;
+  /** The finished picture once more in another light: it stays until the new one is ready. */
+  quietly?(): void;
   /** Just before each of the still view's pictures is drawn (engine/mirrors.ts). */
   beforeStill?(i: number): void;
 };
@@ -98,7 +101,7 @@ const SKY_ABOVE = 0.8;
 /** Then the night comes in at the windows of the rooms that have no lamp on: this bright in the picture for a square metre of glass right before it, fading into the room. A cool grey, whatever the eye is used to. */
 const NIGHT_PANE = 1.7, NIGHT_COOL: Readonly<Rgb> = [0.93, 0.99, 1.1];
 /** By day, standing in a room with windows, so much of the light that comes round stays: the windows themselves are the light, strong near them and less across the room. White tiles pass it on from wall to wall: a bathroom is not grey. */
-const ROUND_DAY = 0.5, ROUND_TILED = 1.9;
+const ROUND_DAY = 0.42, ROUND_TILED = 1.9;
 /** In the evening each lamp is a pool of light, and the wall between two of them darker: so much of what comes round stays; more in a room that only gets light through its door. */
 const ROUND_NIGHT = 0.34, ROUND_DIM = 0.36, ROUND_ADOOR = 1.05;
 /** What comes round has been on white paint again and again and the eye is used to it: so much of the lamps' yellow is gone from it. A lamp's own pool stays warm; a coloured lamp keeps its colour everywhere. */
@@ -106,9 +109,11 @@ const ROUND_WHITE = 0.3;
 /** A room with a window needs less of that by day: the window lights it. White tiles need more. */
 const WINDOWED = 0.12, WHITE_TILES = 1.35;
 /** How bright the sun's patch on a floor may be in the picture, as its light times the exposure. */
-const PATCH_MOST = 15;
-/** What a wooden floor sends back of the sun on it. */
-const FLOOR_BACK: Readonly<Rgb> = [0.5, 0.4, 0.29];
+const PATCH_MOST = 34;
+/** And how bright it may be for what it sends back up: more, and the ceiling over it is a pink cloud. */
+const PATCH_BACK = 15;
+/** What a wooden floor sends back of the sun on it: half way to grey, as the eye takes a white ceiling for white. */
+const FLOOR_BACK: Readonly<Rgb> = [0.45, 0.4, 0.34];
 /** So much of the windows' sheen a floor shows by day, and at night with the lamps on. */
 const SHEEN = { day: 0.15, lamps: 0.06 } as const;
 /** So much of the moon is left on a floor with the lamps on, standing in the room: next to lamplight nobody sees it. */
@@ -181,6 +186,8 @@ export class HomeLight {
   private points: THREE.PointLight[] | null = null;
   private readonly caster: HomeCaster;
   private readonly contact: FloorContact | null;
+  /** What bounces off walls, floors and things (null without a graphics card). */
+  private readonly bounced: BouncedLight | null;
   private mode: Mode = { kind: 'preset', time: 'night' };
   /** How shut the home is round you: 0 seen from above .. 1 standing in it. */
   private shut = 0;
@@ -217,13 +224,15 @@ export class HomeLight {
       renderer, scene, camera: h.camera, sun: h.sun, sky: this.sky,
       mood: () => this.mood, toSun: () => this.sunIn, place: () => this.place(), boxes: () => this.boxes(), fixtures: () => h.model.fixtures.values(),
       windows: () => this.seenWindows(), tiled: () => !!this.here()?.tiled, lid: () => h.model.roof,
-      things: () => [this.caster.things, h.figure], restWalls: (on) => { this.caster.wallsRest = on; }, dark: () => this.dark, reducedMotion: h.reducedMotion, warmer: this.warmer, before: h.beforeStill,
+      things: () => [this.caster.things, h.figure], restWalls: (on) => { this.caster.wallsRest = on; }, dark: () => this.dark, reducedMotion: h.reducedMotion, warmer: this.warmer, before: h.beforeStill, finished: (easily) => this.pace.finished(easily),
     }, this.stillCount(), () => { this.pace.worst(); h.requestRender(); }) : null;
+    this.bounced = BOUNCE && this.still ? new BouncedLight({ running: () => !!this.still?.running, news: () => (h.quietly ?? h.requestRender)() }) : null;
     // (Lamps said before there was an engine come at once, before it can draw.)
     let begun = false;
     this.leave = joinEngine({ requestRender: () => h.requestRender(), streetLamps: (at) => { this.surfaces.setLamps(at); if (begun) h.requestRender(); } });
     begun = true;
     this.rooms = roomShapes(layout);
+    this.bounced?.home(layout, this.rooms);
     if (!this.software) this.things = glassThings(layout, this.rooms);
     this.old(false);
   }
@@ -235,6 +244,8 @@ export class HomeLight {
     const gl = renderer.getContext();
     return gl instanceof WebGL2RenderingContext ? gl : null;
   }
+  /** Light that bounces is still being worked out: the picture will change once more. */
+  get baking() { return !!this.bounced?.busy; }
   get real() { return !!this.gl(); }
   /** Its shaders are built ahead, out of sight. The plain ones are few and quick: drawn with at once. */
   get warms() { return this.real && !this.software; }
@@ -452,6 +463,7 @@ export class HomeLight {
     if (!this.software) this.things = glassThings(layout, this.rooms);
     this.points = null;
     this.light = null;
+    this.bounced?.home(layout, this.rooms);
     this.caster.clear();
   }
 
@@ -646,7 +658,13 @@ export class HomeLight {
     this.lift((least * Math.pow(LEAST.day / least, day)) / e, day);
     const lampsOn = round ? smoothstep(0.3, 1, (lum(round) * e) / LEAST.night) : 0, moon = (m.moonIn ?? 1) * Math.pow(MOON_IN * Math.pow(MOON_ROOMS, 1 - k) * (1 + (MOON_LAMPS - 1) * lampsOn * k), 1 - day), sheen = SHEEN.day * day + (1 + (SHEEN.lamps - 1) * lampsOn) * (1 - day);
     put('ltMoonIn', ...(this.eye.map((v, i) => moon * Math.pow(Math.max(0.05, v), day - 1) * Math.pow(MOON_ABOVE[i]!, (1 - day) * (1 - k))) as Rgb), 1 + (sheen - 1) * k);
-    this.patches(at, here, k * day * m.sunE * lt.ltInside.value[0]!);
+    this.patches(at, here, k * day * Math.min(m.sunE, PATCH_BACK / Math.max(1e-3, e)));
+    if (still && k === 1 && here >= 0) {
+      // The windows at their true share: a dark room's are drawn stronger so near and far can be told apart (`WINDOW_KEY.dark`), and would hide what comes in by its door.
+      // The sun's patches have their own light back up (`ltBounce`): not a second time here.
+      const share = windowKey(day) / windowKey(day, this.dark);
+      this.bounced?.light({ lamps: bounceLamps(model.fixtures.values()), panes: pane.map((v) => v * glass * share) as Rgb, sun: null });
+    }
     const seen = (m.out.exposure * Math.pow(m.walk.view * this.held, k)) / e;
     // Used to the lamps' warm light, the eye sees a night outside as blue.
     const out = [0, 1, 2].map((i) => (seen * m.out.wb[i]! * Math.pow(NIGHT_OUT[i]!, k * (1 - day))) / this.eye![i]!) as Rgb;
@@ -725,6 +743,7 @@ export class HomeLight {
 
   dispose() {
     this.leave();
+    this.bounced?.dispose();
     this.quick?.dispose();
     this.still?.dispose();
     this.old(true);
