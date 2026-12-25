@@ -211,6 +211,24 @@ answered are behind the small **Details**. On a phone the sheet covers less than
 **Walk in**, and the room before and after. Esc or the arrow goes back. Scenes then change only this room; a line over
 the shelf says so.
 
+**Back** (`lib/home-history.ts`, `useHomeSteps` in `ui/home-keys.ts`). The browser's or the phone's Back closes the top
+one: the walk, then the lamp, then the room, then it goes to the page before. Each of them is one step in the browser's
+history, at the same address, with what is open written in it.
+
+- From room to room, or lamp to lamp, the step is written over: going through all the rooms is still one Back.
+- Closed by its key, the arrow, a swipe or Escape, its step is taken out again, so no Back ever does nothing. A page
+  opened in the same moment waits until that is done (`navigate`).
+- Forward opens again what was open. Coming back from another page or the tour, the room is open and the lamp and the
+  walk are not. After a reload the whole home shows and the old steps are gone.
+- Outside is no step: it closes the room. The installed app on a computer has no Back key; every panel has its own.
+
+**The keyboard** (`useKeyboardPlace`). A panel opened with a key gets the keyboard. Closed, the keyboard goes back to the
+name, the mark or the line that opened it, as soon as that shows again. After Outside it is on Go inside, and the other
+way round. A finger or a mouse moves nothing, so no ring is drawn for them.
+
+**No 3D.** Where the browser can't draw the home, or its files did not come, one sentence says so with a large **Open
+Rooms**. The names, the lamps, Move things, Inside, Outside and Walk in are left out; the scenes stay.
+
 ### The opening
 
 `lib/home-show.ts`, `ui/HomeShow.tsx`. Once each time the app starts, a home with a building is first seen from outside
