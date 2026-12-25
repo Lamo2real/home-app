@@ -1,4 +1,5 @@
 /** One room's lamps as one (docs/LOOK.md "Pages"): what they do now, one switch, one dimmer, and a line per lamp. */
+import { Sun, SunDim } from 'lucide-react';
 import { useState, type CSSProperties } from 'react';
 import { describeLamp, useApp, useAppStore, viewLight, type LightView } from '../context';
 import { Opal, useGlow } from './lamp';
@@ -25,8 +26,8 @@ export function RoomWords({ sum }: { sum: RoomSum }) {
   );
 }
 
-/** The whole room up and down at once. The cap follows the hand; the number is where it stands. */
-export function RoomDimmer({ roomId, name, sum }: { roomId: string; name: string; sum: RoomSum }) {
+/** The whole room up and down at once. The cap follows the hand; the number is where it stands. `signs`: a small sun and a big one at its ends, less light and more. */
+export function RoomDimmer({ roomId, name, sum, signs }: { roomId: string; name: string; sum: RoomSum; signs?: boolean }) {
   const store = useAppStore();
   const glow = useGlow();
   const [drag, setDrag] = useState<number | null>(null);
@@ -34,6 +35,7 @@ export function RoomDimmer({ roomId, name, sum }: { roomId: string; name: string
   const level = Math.max(1, drag ?? sum.avg);
   return (
     <div className="room-dim">
+      {signs && <SunDim className="room-dim-sign" size={20} aria-hidden="true" />}
       <input
         className="slider" type="range" min={1} max={100} value={level} aria-label={`${name} brightness`} data-off={off}
         style={{ ...glow({ xy: sum.lit[0]?.shown.xy, mirek: sum.lit[0]?.shown.mirek, brightness: level }), ['--v' as string]: ((level - 1) / 99) * 100 } as CSSProperties}
@@ -41,6 +43,7 @@ export function RoomDimmer({ roomId, name, sum }: { roomId: string; name: string
         onPointerUp={() => setTimeout(() => setDrag(null), 900)}
         onBlur={() => setDrag(null)}
       />
+      {signs && <Sun className="room-dim-sign" size={24} aria-hidden="true" />}
       <span className="value num" aria-hidden="true">{off ? 'Off' : `${level} %`}</span>
     </div>
   );

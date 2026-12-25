@@ -1,5 +1,5 @@
 /**
- * Settings → Your building, "The street around your home" (docs/STREET.md "From the map"): the map is asked for the
+ * Settings → My building, "The street around your home" (docs/STREET.md "From the map"): the map is asked for the
  * street only after a press here. The yes is kept on this device and can be taken back.
  */
 import { AlertTriangle, Search, Trash2 } from 'lucide-react';

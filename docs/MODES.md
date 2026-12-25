@@ -13,7 +13,7 @@ the Scenes page in `web/src/ui/Pages.tsx`, validation in `api/src/home_api/model
 
 The **Scenes** tab:
 
-- **New scene** opens the editor. **Save how the lights are now** (on a phone **Save lights as they are**) still names the lights as they are in one step.
+- **New scene** opens the editor. **Keep this light**, the last of the ready-made cards, names and saves how the lights are now in one step.
 - **Showing now: Cinema** under the title, and the mode's card lit up, when the lamps show a mode.
 - **Your scenes** (only once there is one): one card per scene. Tap it to switch; the pencil (**Change Cinema**) opens the editor.
 - **Ready-made**: Lumen's built-in scenes: one tap and they are on. They stand before the ideas.

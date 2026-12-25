@@ -1,5 +1,5 @@
 /**
- * docs/PLACE.md: the owner adds a place file in Settings → Your building, it stays on this device, and it goes on Remove
+ * docs/PLACE.md: the owner adds a place file in Settings → My building, it stays on this device, and it goes on Remove
  * and on sign-out. The API and S3 are stubbed at the network, a copy of the demo home stands in, and every place is made
  * up here. The page runs under the live site's own security header (infra/site.tf), so a blocked request fails a test.
  */

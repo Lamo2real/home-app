@@ -22,14 +22,14 @@ const ICON: Record<ScreenId, LucideIcon> = {
 const useWide = () => useMediaQuery(WIDE_QUERY);
 
 /**
- * "Stockholm area · north set" (§2 list). North 0 is also the starting value, so it is only "set" once
+ * "Stockholm area · all set" (§2 list). North 0 is also the starting value, so it is only "set" once
  * it has been turned, or the owner confirmed it on the compass (`confirmed`, kept per home on this
  * device); until then the row says so in amber, because a wrong north puts the sun on the wrong side.
  */
 export function sunStatus(site: Site | undefined | null, confirmed = false): { tone: Tone; text: string } {
   if (!site) return { tone: 'warn', text: 'Not set up yet' };
   const where = areaName(site.lat, site.lon) ?? 'Home place saved';
-  return site.northDeg || confirmed ? { tone: 'ok', text: `${where} · north set` } : { tone: 'warn', text: `${where} · north not set yet` };
+  return site.northDeg || confirmed ? { tone: 'ok', text: `${where} · all set` } : { tone: 'warn', text: `${where} · turn the compass` };
 }
 
 /** Each row's one-line status, in words and colour. */

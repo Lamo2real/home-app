@@ -5,7 +5,7 @@ with brick, plaster and stone, a roof with chimneys, and windows with rooms behi
 home and the camera flies into it. Code comments cite this file as `docs/BUILDING.md`.
 
 **Drawing:** `docs/drawings/building.html` (UI-BD-001: the building view on a computer and a phone, the
-**Your home** button and **Inside** and **Outside** switch, and the Settings → Your building
+**Your home** button and **Inside** and **Outside** switch, and the Settings → My building
 screen; `building.png`) and the motion film `docs/drawings/building-motion.html` (the fly-in). They show the screens
 and the buttons; the house itself is drawn there in its first, plain look.
 
@@ -16,7 +16,7 @@ and the buttons; the house itself is drawn there in its first, plain look.
 | Home tab, when the app opens | **The whole building** (the default view): the house itself, by day and by night, on the ground around it |
 | A tap on your home (its floor, walls or windows, or the **Your home** button over it), or **Inside** in the top bar | The fly-in (below), ending in the 3D home |
 | **Outside** in the top bar, inside your home | The same flight backwards |
-| Settings → **Your building** | Choose the building on a map, say how many floors it has and which one you live on, and put your home in the right place inside it |
+| Settings → **My building** | Choose the building on a map, say how many floors it has and which one you live on, and put your home in the right place inside it |
 
 Without a chosen building nothing changes: the Home tab opens on your home exactly as before, and there is no
 **Outside** end of the switch.
@@ -103,7 +103,7 @@ On the way the camera stands up to 1.7 times as far off as it looks, with a lens
 the home is as large in the picture, but its walls stand up instead of leaning outward. At both ends it is the home's own lens.
 A room's name that has no place in its room yet stays away until the camera has landed, rather than hang far off on a line.
 
-## Settings → Your building
+## Settings → My building
 
 Needs the home's place (Settings → Sun and weather). Without it the screen says so and has one button there.
 
@@ -365,7 +365,7 @@ is never laid on the roof.
 
 - Building view: **Your home** (the button over your floor), **Inside** (top bar).
 - Inside: **Outside** (top bar).
-- Settings row: **Your building**, status "Not chosen yet" (amber), or "6 floors · you're 3 floors up".
+- Settings row: **My building**, status "Not chosen yet" (amber), or "6 floors · you're 3 floors up".
 
 ## Files
 

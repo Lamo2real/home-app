@@ -5,6 +5,7 @@
  */
 import { Moon, Power } from 'lucide-react';
 import { useState, type CSSProperties, type ReactNode } from 'react';
+import { smallerPhoto } from '../../lib/photo-small';
 import { useHomePhoto, type PhotoOf } from '../../lib/photo-store';
 
 /** `ask`: false while the card is out of sight, so no picture is taken for it. `wait`: the others of its set are not all there yet: a plain mount until they are. */
@@ -13,12 +14,21 @@ export function Photo({ of, light, ask = true, wait = false, className = '', chi
   // A new picture fades in over the old one, which goes once it is covered. Taken away, both go: the card is of another room now.
   const [pair, setPair] = useState<{ top: string | null; under: string | null; ready: boolean }>({ top: url, under: null, ready: true });
   if (url !== pair.top) setPair({ top: url, under: !url ? null : pair.ready ? pair.top : pair.under, ready: false });
+  // Shown much smaller than it was taken, it comes in at the size of its mount: the browser's own shrinking leaves jagged edges.
+  const [small, setSmall] = useState<Record<string, string>>({});
+  const arrived = (img: HTMLImageElement) => {
+    const at = pair.top!, ready = () => setPair((p) => (p.top === at ? { ...p, ready: true } : p));
+    const job = small[at] ? null : smallerPhoto(img, at);
+    if (!job) return ready();
+    // It loads once more, now at its own size. The one under it stays as it is.
+    void job.then((fit) => (fit ? setSmall((s) => ({ ...(pair.under && s[pair.under] ? { [pair.under]: s[pair.under]! } : {}), [at]: fit })) : ready()));
+  };
   return (
     <span className={`photo ${className}`} data-empty={!pair.top || undefined} data-wait={wait || undefined} style={light ? { ['--light' as string]: light } as CSSProperties : undefined}>
-      {pair.under && <img src={pair.under} alt="" draggable={false} />}
+      {pair.under && <img src={small[pair.under] ?? pair.under} alt="" draggable={false} />}
       {pair.top && (
-        <img key={pair.top} src={pair.top} alt="" data-in={pair.ready} decoding="async" draggable={false}
-          onLoad={() => setPair((p) => (p.top === url ? { ...p, ready: true } : p))}
+        <img key={pair.top} src={small[pair.top] ?? pair.top} alt="" data-in={pair.ready} decoding="async" draggable={false}
+          onLoad={(e) => arrived(e.currentTarget)}
           onTransitionEnd={() => setPair((p) => (p.ready ? { ...p, under: null } : p))} />
       )}
       {children}

@@ -1,5 +1,5 @@
 /**
- * Your building (docs/BUILDING.md): the building outlines OpenStreetMap knows around the home (asked through the
+ * My building (docs/BUILDING.md): the building outlines OpenStreetMap knows around the home (asked through the
  * Overpass API, only when the owner presses Find my building), the outline turned into plan metres, and the rules
  * that keep the building, the ground photo and the home in step when north or the home's pin change.
  *
@@ -21,7 +21,7 @@ export const DEFAULT_LEVEL_HEIGHT = 3;
 export const DEFAULT_ROOF_HEIGHT = 3;
 /** Floor heights the map's own `height` may imply before it is ignored, metres. */
 const LEVEL_HEIGHT_RANGE: P2 = [2.4, 6];
-/** One press of an arrow (metres) and of Turn (degrees) in Settings → Your building. */
+/** One press of an arrow (metres) and of Turn (degrees) in Settings → My building. */
 export const MOVE_STEP_M = 0.5;
 export const TURN_STEP_DEG = 5;
 /** Window bays are about this wide; an edge shorter than half of it has none. */

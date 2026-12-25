@@ -679,7 +679,7 @@ nothing moves.
 
 ## v1.13 (2026-12-16) — your building
 
-Spec: `docs/BUILDING.md`. Layout (§5), added: an optional `building`, set in Settings → Your building.
+Spec: `docs/BUILDING.md`. Layout (§5), added: an optional `building`, set in Settings → My building.
 
 ```ts
 type HomeLayout = { /* …as §5… */ building?: Building };

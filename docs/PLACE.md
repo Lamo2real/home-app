@@ -58,7 +58,7 @@ with a letter or number, and differ in more than capitals.
 
 ## In Settings
 
-Settings → Your building, the last card, **Your real house and street** (`ui/settings/PlaceFile.tsx`):
+Settings → My building, the last card, **Your real house and street** (`ui/settings/PlaceFile.tsx`):
 
 - **Add my place file** and, with a mouse, **Pick a folder**. Then "Looking at your file…", "Sending 4 of 12. Keep this
   page open." with a bar that counts bytes and **Stop**, and "Checking it…", which can't be stopped. The bar never slides

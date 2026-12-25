@@ -1,5 +1,5 @@
 /**
- * The place file's card in Settings → Your building (docs/PLACE.md "In Settings"): add one .zip or a folder that says
+ * The place file's card in Settings → My building (docs/PLACE.md "In Settings"): add one .zip or a folder that says
  * what the real house and street look like, watch it being sent, put another one in its place, or remove it.
  */
 import { AlertTriangle, FileArchive, FolderOpen, Trash2 } from 'lucide-react';

@@ -1175,8 +1175,11 @@ export function PlanCanvas(p: Props) {
 
   // Room names sit above the furniture, with a halo, so they stay readable. Each goes to the nearest free
   // spot in its room: never under a lamp, a wall length or another room's name.
+  const signs = signsBeside(layout, view, furnBoxes);
   const lampCircles = layout.fixtures.map((f) => {
     const q = S([f.position[0], f.position[2]]);
+    const sg = signs.get(f.id);
+    if (sg) return pressCircle(f, s, q, sg);
     // The symbol and its glow; on phones the symbol and a small margin, as the rooms there are small.
     return { x: q[0], y: q[1], r: phone ? Math.max(10, symbolRadius(f, s) + 4) : Math.max(14, symbolRadius(f, s) + 6) + 1 };
   });
@@ -1200,7 +1203,9 @@ export function PlanCanvas(p: Props) {
       return { l: Math.min(a[0], b[0]) - 3, r: Math.max(a[0], b[0]) + 3, t: Math.min(a[1], b[1]) - 3, b: Math.max(a[1], b[1]) + 3 };
     });
   });
-  const standing = [...furnBoxes, ...wallBoxes, ...leafBoxes];
+  // A name does not touch the furniture beside it either.
+  const roomy = furnBoxes.map((b) => ({ l: b.l - PLATE_AIR, r: b.r + PLATE_AIR, t: b.t - PLATE_AIR, b: b.b + PLATE_AIR }));
+  const standing = [...roomy, ...wallBoxes, ...leafBoxes];
   // The way in is named first: outside by its arrow, or, with no room there, on the floor just inside it.
   const doorTags = new Map<string, DoorTag>();
   if (!layers.hidden.includes('openings')) for (const { wall, index, out } of frontDoors(layout)) {
@@ -1219,10 +1224,13 @@ export function PlanCanvas(p: Props) {
     const pts = r.polygon.map(S);
     const xs = pts.map((q) => q[0]);
     // The name's half width: on phones the name alone in its smaller type, else the wider of name and area.
-    const half = phone ? Math.max(r.name.length * 2.85, 14) + 4 : Math.max(r.name.length * 3.6, 30) + 7;
+    const half = phone ? Math.max(r.name.length * 2.85, 14) + 4 : Math.max(r.name.length * 3.6, 27) + 7;
     // A room too narrow for a name has none; a short name needs less.
     if (!pts.length || Math.max(...xs) - Math.min(...xs) <= Math.min(64, half * 2 + 3)) continue;
-    const spot = placeLabel(S(polygonCentroid(r.polygon)), half, pts, { dims: dimBoxes, labels: [...cover, ...placedLabels], circles: lampCircles, furniture: standing, rugs: rugBoxes }, labelLines);
+    const put = (furniture: Rect[]) => placeLabel(S(polygonCentroid(r.polygon)), half, pts, { dims: dimBoxes, labels: [...cover, ...placedLabels], circles: lampCircles, furniture, rugs: rugBoxes }, labelLines);
+    let spot = put(standing);
+    // In a small room the air round the furniture goes before the area does.
+    if (spot.lines < labelLines) { const close = put([...furnBoxes, ...wallBoxes, ...leafBoxes]); if (close.lines === labelLines) spot = close; }
     placedLabels.push(labelBox(spot.at, half, spot.lines));
     labelAt.set(r.id, { ...spot, half });
   }
@@ -1322,12 +1330,21 @@ export function PlanCanvas(p: Props) {
     );
   });
 
+  // A wall cut through, as built: a thin dark edge, its coat of plaster, the masonry inside. Each layer is drawn for all the
+  // walls before the next, so where walls meet they are one.
+  const wallLayers = (['pl-wall', 'pl-wall-coat', 'pl-wall-core'] as const).map((cls, k) => (
+    <g key={cls} pointerEvents="none">
+      {layout.walls.map((w, i) => {
+        const a = S(w.a), b = S(w.b), t = wallPx(w, s), coat = Math.min(2.4, t * 0.17);
+        return <line key={i} className={cls} x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} strokeWidth={k === 0 ? t : k === 1 ? t - 1.2 : t - 1.2 - coat * 2} />;
+      })}
+    </g>
+  ));
   const wallNodes = layout.walls.map((w, i) => {
     const a = S(w.a), b = S(w.b);
     const t = wallPx(w, s);
     return (
       <g key={`w${i}`}>
-        <line className="pl-wall" x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} strokeWidth={t} />
         <line className="pl-hit" x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} strokeWidth={Math.max(16, t)} data-hit="wall" data-i={i}>
           <title>{`Wall, ${fmtLen(wallLength(w))}`}</title>
         </line>
@@ -1391,15 +1408,16 @@ export function PlanCanvas(p: Props) {
     const c = S([f.position[0], f.position[2]]);
     const line = isLineKind(f.kind) ? lineEnds(f).map(S) as [Point, Point] : null;
     const title = name ?? `${lampKind(f.kind).label} (not linked)`;
+    const signAt = signs.get(f.id), press = signAt ? pressCircle(f, s, c, signAt) : { x: c[0], y: c[1], r: Math.max(15, symbolRadius(f, s) + 4) };
     return (
       <g key={f.id} className="pl-fixture" data-kind={f.kind} data-id={f.id}>
-        <FixtureSymbol f={f} view={view} linked={!!f.hueLightId} lit={!!f.hueLightId && p.lightsOn.has(f.hueLightId)} selected={selected} warn={isWarned({ type: 'fixture', id: f.id })} />
+        <FixtureSymbol f={f} view={view} linked={!!f.hueLightId} lit={!!f.hueLightId && p.lightsOn.has(f.hueLightId)} selected={selected} warn={isWarned({ type: 'fixture', id: f.id })} signAt={signAt} />
         {line ? (
           <line className="pl-hit" x1={line[0][0]} y1={line[0][1]} x2={line[1][0]} y2={line[1][1]} strokeWidth={22} strokeLinecap="round" data-hit="fixture" data-id={f.id}>
             <title>{title}</title>
           </line>
         ) : (
-          <circle className="pl-hit-area" cx={c[0]} cy={c[1]} r={Math.max(15, symbolRadius(f, s) + 4)} data-hit="fixture" data-id={f.id}>
+          <circle className="pl-hit-area" cx={press.x} cy={press.y} r={press.r} data-hit="fixture" data-id={f.id}>
             <title>{title}</title>
           </circle>
         )}
@@ -1805,7 +1823,7 @@ export function PlanCanvas(p: Props) {
         {shown('rooms') && <g data-layer="rooms" pointerEvents={off('rooms')}>{roomNodes}</g>}
         {shown('furniture') && <g data-layer="furniture" pointerEvents={off('furniture')} filter={low ? undefined : `url(#${uid}-rugshadow)`}>{rugNodes}</g>}
         {shown('lamps') && <LightLayer layout={layout} view={view} low={low} />}
-        {shown('walls') && <g data-layer="walls" pointerEvents={off('walls')}>{wallNodes}</g>}
+        {shown('walls') && <g data-layer="walls" pointerEvents={off('walls')}>{wallLayers}{wallNodes}</g>}
         {shown('walls') && <g pointerEvents={off('walls')}>{dimHits}</g>}
         {shown('openings') && <g data-layer="openings" pointerEvents={off('openings')}>{openingNodes}</g>}
         {shown('openings') && <FrontDoorMarks layout={layout} view={view} tags={doorTags} phone={phone} />}
@@ -1959,7 +1977,7 @@ function OpeningShape({ wall: w, o, view, wi, oi, swing, selected, warn }: { wal
   );
 }
 
-/** Air between a room's name and a wall, px. */
+/** Air between a room's name and a wall or a piece of furniture, px. */
 const PLATE_AIR = 3;
 
 /** Plan radius in px of a round lamp symbol as drawn (its shade, arms or plate), for hit areas and rings. */
@@ -1975,13 +1993,46 @@ function symbolRadius(f: Fixture, scale: number): number {
   }
 }
 
+/** Half the size of a lamp's sign, px. */
+const signRadius = (scale: number) => Math.min(10, Math.max(6.5, 0.13 * scale));
+
+/**
+ * A lamp that stands (by the bed, on the desk, on the floor) is seen from above, so its sign is beside it, not on it: over, right of,
+ * left of or under it, the first that is clear of walls, other lamps and other furniture. No clear place: over it.
+ */
+function signsBeside(layout: HomeLayout, view: View, furniture: Rect[]): Map<string, Point> {
+  const out = new Map<string, Point>(), s = view.scale, r = signRadius(s);
+  const at = layout.fixtures.map((f) => ({ f, c: toScreen(view, [f.position[0], f.position[2]]) }));
+  const walls = layout.walls.map((w) => ({ a: toScreen(view, w.a), b: toScreen(view, w.b), t: wallPx(w, s) / 2 }));
+  const toLine = (p: Point, a: Point, b: Point) => {
+    const u: Point = [b[0] - a[0], b[1] - a[1]], k = Math.max(0, Math.min(1, ((p[0] - a[0]) * u[0] + (p[1] - a[1]) * u[1]) / Math.max(1e-6, u[0] ** 2 + u[1] ** 2)));
+    return Math.hypot(p[0] - a[0] - u[0] * k, p[1] - a[1] - u[1] * k);
+  };
+  for (const { f, c } of at) {
+    if (f.kind !== 'table_lamp' && f.kind !== 'floor_lamp') continue;
+    const d = symbolRadius(f, s) + r * 0.72;
+    const spots = ([[0, -d], [d, 0], [-d, 0], [0, d]] as Point[]).map(([x, y]): Point => [c[0] + x, c[1] + y]);
+    const others = furniture.filter((b) => !(c[0] > b.l && c[0] < b.r && c[1] > b.t && c[1] < b.b));
+    const clear = (p: Point) => walls.every((w) => toLine(p, w.a, w.b) > w.t + r)
+      && at.every((o) => o.f === f || Math.hypot(o.c[0] - p[0], o.c[1] - p[1]) > symbolRadius(o.f, s) + r)
+      && !others.some((b) => p[0] + r > b.l && p[0] - r < b.r && p[1] + r > b.t && p[1] - r < b.b);
+    out.set(f.id, spots.find(clear) ?? spots[0]!);
+  }
+  return out;
+}
+/** Where such a lamp is pressed: the lamp and its sign, both. */
+function pressCircle(f: Fixture, s: number, c: Point, sign: Point): { x: number; y: number; r: number } {
+  const shade = symbolRadius(f, s), r = signRadius(s), d = Math.hypot(sign[0] - c[0], sign[1] - c[1]), R = (shade + d + r) / 2, k = (R - shade) / Math.max(1e-6, d);
+  return { x: c[0] + (sign[0] - c[0]) * k, y: c[1] + (sign[1] - c[1]) * k, r: Math.max(15, R + 1) };
+}
+
 /**
  * A lamp drawn to scale on the plan (docs/LIGHT-TYPES.md "In the Plan"): a strip or a track is a
  * line of its real length, a wall light a half-disc against its wall, a chandelier shows its arms,
  * and a shade's diameter is the circle round the lamp that has one. Tiny sizes keep a few pixels.
  */
 /** A lamp from above: warm and glowing while its light is on, a plain grey symbol while it is off, dashed with no light. */
-function FixtureSymbol({ f, view, linked, lit, selected, warn }: { f: Fixture; view: View; linked: boolean; lit: boolean; selected: boolean; warn: boolean }) {
+function FixtureSymbol({ f, view, linked, lit, selected, warn, signAt }: { f: Fixture; view: View; linked: boolean; lit: boolean; selected: boolean; warn: boolean; signAt?: Point }) {
   const s = view.scale;
   const r = resolveFixture(f);
   const c = toScreen(view, [f.position[0], f.position[2]]);
@@ -1992,7 +2043,7 @@ function FixtureSymbol({ f, view, linked, lit, selected, warn }: { f: Fixture; v
   );
   /** The sign every lamp has on Home too: a small round key with a bulb on it, grey while off, full of light while on. */
   const sign = (x = c[0], y = c[1]) => {
-    const r = Math.min(10, Math.max(6.5, 0.13 * s)), k = (r * 1.24) / 24;
+    const r = signRadius(s), k = (r * 1.24) / 24;
     return (
       <g key="sign" className="pl-sign" data-lit={lit} data-linked={linked} data-warn={warn}>
         <circle cx={x} cy={y} r={r} />
@@ -2100,7 +2151,22 @@ function FixtureSymbol({ f, view, linked, lit, selected, warn }: { f: Fixture; v
     case 'bulb':
       return <g>{glow}<circle {...core} cx={c[0]} cy={c[1]} r={5} />{sign()}</g>;
     default:
-      // Pendant, floor lamp and table lamp: the shade's circle round the bulb (or just the bulb).
+      // A lamp that stands: its shade from above, open at the top, and its sign beside it.
+      if (signAt) {
+        const R = symbolRadius(f, s);
+        return (
+          <g>
+            {glow}
+            {r.shade ? <>
+              <circle className="pl-shade pl-shade-top" cx={c[0]} cy={c[1]} r={R} data-lit={lit} data-style={r.shade.style} />
+              <circle className="pl-shade-open" cx={c[0]} cy={c[1]} r={R * 0.62} data-lit={lit} />
+            </> : null}
+            <circle {...core} cx={c[0]} cy={c[1]} r={r.shade ? Math.max(1.8, R * 0.2) : 6} />
+            {sign(signAt[0], signAt[1])}
+          </g>
+        );
+      }
+      // A pendant: the shade's circle round the bulb (or just the bulb).
       return (
         <g>
           {glow}

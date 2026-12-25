@@ -8,7 +8,7 @@
  */
 import { useEffect, useMemo, useState } from 'react';
 import type { HomeLayout } from '../../../../shared/contract';
-import { homeLight, lightKey, roomBounds, type Quad } from '../../lib/plan-light';
+import { homeLight, lightKey, roomBounds, SUN, type Quad } from '../../lib/plan-light';
 import { rugPixels } from '../../lib/plan-floors';
 import { seeded } from '../../lib/plan-look';
 
@@ -96,6 +96,16 @@ export async function paintLightMap(l: HomeLayout, low: boolean): Promise<LightM
     og.beginPath(); og.moveTo(w.a[0], w.a[1]); og.lineTo(w.b[0], w.b[1]); og.stroke();
   }
   blurInto(g, oc, 0.32 * ppm, 'rgba(50, 28, 10, 0.26)');
+  // The walls stand up from the floor: a close dark edge at their foot, and the shadow the sun throws from them.
+  blurInto(g, oc, 0.09 * ppm, 'rgba(40, 24, 10, 0.34)');
+  og.setTransform(1, 0, 0, 1, 0, 0);
+  og.clearRect(0, 0, oc.width, oc.height);
+  toMap(og);
+  for (const w of l.walls) {
+    og.lineWidth = w.thickness ?? 0.12;
+    og.beginPath(); og.moveTo(w.a[0] + SUN[0] * 0.14, w.a[1] + SUN[1] * 0.14); og.lineTo(w.b[0] + SUN[0] * 0.14, w.b[1] + SUN[1] * 0.14); og.stroke();
+  }
+  blurInto(g, oc, 0.12 * ppm, 'rgba(40, 24, 10, 0.4)');
 
   // 3. Soft light inside the windows the sun does not reach.
   for (const gl of glows) {

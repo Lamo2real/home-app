@@ -220,14 +220,16 @@ played (docs/BUILDING.md "The fly-in").
 - **Rooms**: a plate for each room with its photograph, switch, dimmer and lamps: two plates side by side on a computer,
   the photograph beside the lamps on a tablet. Two plates side by side end on one line: and every lamp's row
   is the same size. On a computer every card has the same row at its foot: three scenes for that room alone, each with its
-  picture from the shelf, blue for the one that is on (`RoomScenes`). The room's own photos open from a key in the top corner of its
-  photograph, over the ceiling, where it hides nothing.
+  picture from the shelf, blue for the one that is on (`RoomScenes`); a card with fewer lamps than the one beside it has up to six, so
+  nothing in it is left empty. The room's own photos open from a key beside its name: nothing lies on the photograph. The
+  dimmer has a small sun at one end and a big one at the other.
 - **Scenes** says in words what is on where: "Evening is on in Living room. Dining has its own light. 5 rooms are dark."
   (`roomScenesText` in `lib/scenes.ts`), and a scene that is on in some rooms says so on its card. On a phone held upright the pictures
-  come first: the sentence is only read aloud, **New scene** stands beside the title, and **Save lights as they are** under the ready-made ones. The pictures are as high as it takes for the end of the screen to fall through a row of pictures, never through their words (`--rows`).
+  come first: the sentence is only read aloud, and **New scene** stands beside the title. The pictures are as high as it takes for the end of the screen to fall through a row of pictures, never through their words (`--rows`).
 - **Scenes**: every scene is a photograph of your own home in that light: the room it is made for, or the one you pick
-  there. The one that is on has a blue frame and says so. An idea says "Add" under its words. **Make your own**
-  is the last of the ready-made cards, so their rows are full (`.scene-grid.all`). On the screen the word is
+  there. The one that is on has a blue frame and says so. An idea says "Add" under its words. **Keep this light**
+  is the last of the ready-made cards, so their rows are full (`.scene-grid.all`): its picture is the room as it is now, and it
+  saves how the lights are. The words say "pick", not "tap": a computer has no finger. On the screen the word is
   always "scene"; "mode" is only a name in the code and the API.
 - **The mode editor** (`modes.css`): a plate on a computer, a sheet from below on a phone.
 
@@ -235,7 +237,7 @@ played (docs/BUILDING.md "The fly-in").
 
 `settings.css`. A list of rows on one plate; on a computer the page stands beside it. The start checklist, People, the
 questions before something goes (`ConfirmDialog`: the safe answer is blue, the other is red words), sounds. Each row's sign has
-a quiet colour of its own. In "Your lamps now" a small glass before the names shows whether they are lit, in their own light. On a
+a quiet colour of its own. In "My lamps now" every lamp has its glass, in its own light, and its own switch. On a
 tall screen the rows stand further apart.
 
 ## Maps
@@ -273,6 +275,8 @@ Room and scene cards show the person's own 3D home. The app takes the pictures i
   and one finished after you left waits until you are back. These are 210 by 140 with fewer drawings and no
   street outside, and they are made while the view you stand before is still getting finer (`house.refining`), the chosen scene's first. Until the
   last one is there all of them are the same plain mount (`usePhotosComing`), and then they come in together.
+- Shown much smaller than it was taken (a card, a key), a photograph comes in at the size of its mount
+  (`lib/photo-small.ts`): the browser's own shrinking leaves jagged edges.
 - A scene with no lamp on in that room says "Goes dark" on its picture (`goesDark` in `lib/scenes.ts`); All off has a
   power sign (`SceneMark`). On the shelf while you walk such a scene shows
   the room with its lamps off (All off's own picture, shown a little lighter so the room can be made out; nothing more is taken) with a small moon in the corner, and on a computer the words "Goes dark" under its name. A lamp of the room's own, however low, is always seen to be on (`exposure`).
