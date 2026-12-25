@@ -623,11 +623,11 @@ test('tap a wall from inside: type the length you measured corner to corner, and
     await expect(sheet).toBeVisible();
     const at = await page.evaluate(() => (window as unknown as { __walls: [number, number][] }).__walls);
     expect(at).toHaveLength(1);
-    // Dead ahead of the dot, on the wall's inner face: past your shoulder, `side` to the right of where you stand (north).
-    const { pos, side } = await figure(page);
+    // Dead ahead of the dot, on the wall's inner face: past your shoulder, straight west of the camera.
+    const { eye, side } = await figure(page);
     expect(Math.abs(side)).toBeGreaterThan(0.2);
     expect(at[0]![0]).toBeCloseTo(-5.1, 3);
-    expect(at[0]![1]).toBeCloseTo(pos[1] - side, 3);
+    expect(at[0]![1]).toBeCloseTo(eye[2], 3);
     // The sheet wants the arrow: the mouse is let go, and reaching for the sheet turns nothing.
     await expect.poll(() => locked(page)).toBe(false);
     await expect(page.locator('.walk-free')).toHaveCount(0); // no "click the view" while the sheet is open
