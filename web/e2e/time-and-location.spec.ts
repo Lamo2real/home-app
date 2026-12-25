@@ -311,3 +311,21 @@ test('a failed address search says so clearly', async ({ page }, info) => {
   await section.getByRole('button', { name: 'Search', exact: true }).click();
   await expect(section.getByRole('alert')).toContainText('isn’t answering right now');
 });
+
+test('a saved home stands there in words: the map server is asked only after Show the map', async ({ page }, info) => {
+  const api = await linkedHome(page, { site: { lat: 45.1235, lon: 7.6543, northDeg: 90 } });
+  await openHome(page);
+  await goToSun(page, isPhone(info));
+  const section = page.getByRole('region', { name: 'Where is your home?' });
+  const show = section.getByRole('button', { name: 'Show the map' });
+  await expect(show).toBeVisible();
+  expect((await show.boundingBox())!.height).toBeGreaterThanOrEqual(47.5);
+  await expect(section.getByText('The map comes from OpenStreetMap.')).toBeVisible();
+  await expect(section.locator('.home-map')).toHaveCount(0);
+  expect(api.tiles).toBe(0);
+  await section.screenshot({ path: `${SHOTS}/location-${info.project.name}-asks.png`, animations: 'disabled' });
+  await show.click();
+  await expect(section.locator('.home-pin')).toBeVisible();
+  await expect.poll(() => api.tiles).toBeGreaterThan(0);
+  await expect(show).toHaveCount(0);
+});

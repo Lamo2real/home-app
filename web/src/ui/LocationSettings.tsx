@@ -1,4 +1,4 @@
-import { AlertTriangle, ChevronRight, Compass, Home, LocateFixed, MapPin, Search, Trash2, Undo2 } from 'lucide-react';
+import { AlertTriangle, ChevronRight, Compass, Home, LocateFixed, Map as MapIcon, MapPin, Search, Trash2, Undo2 } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import type { Site } from '../../../shared/contract';
 import { SITE_DECIMALS } from '../lib/layout-edit';
@@ -51,7 +51,8 @@ export function deviceWord(): 'phone' | 'tablet' | 'computer' {
 /**
  * Settings → Sun and weather: where the home is, for the Live sky (docs/TIME-AND-LOCATION.md §2).
  * It is the apartment's own place, set once: found by its address (OpenStreetMap's search, only when
- * the owner presses Search) and put exactly on the building with a pin on a map. The device's own
+ * the owner presses Search) and put exactly on the building with a pin on a map, which is asked for only
+ * by **Show the map** or by picking a place that was found. The device's own
  * location is only a small extra, used only when tapped. Nothing but the two numbers (4 decimals) is
  * stored; the address typed is never kept.
  */
@@ -71,6 +72,10 @@ export function LocationSettings() {
   const [search, setSearch] = useState<Search>({ busy: false, error: null, results: null });
   /** Where the pin on the map is: the saved home, a place picked, or where the owner dragged it. */
   const [pin, setPin] = useState<Pin | null>(site ? { lat: site.lat, lon: site.lon } : null);
+  /** The map is somebody else's server, asked for the streets round the home: only after a press, each visit anew. */
+  const [mapOpen, setMapOpen] = useState(false);
+  const mapRef = useRef<HTMLDivElement>(null);
+  const mapShown = !!pin && mapOpen;
   const numbersRef = useRef<HTMLDetailsElement>(null);
   /** Bumped when the map should jump to the pin. */
   const [view, setView] = useState(0);
@@ -90,7 +95,7 @@ export function LocationSettings() {
     setLat(site ? fmtCoord(site.lat) : '');
     setLon(site ? fmtCoord(site.lon) : '');
     setErrors({});
-    if (site) { setPin({ lat: site.lat, lon: site.lon }); setView((v) => v + 1); } else setPin(null);
+    if (site) { setPin({ lat: site.lat, lon: site.lon }); setView((v) => v + 1); } else { setPin(null); setMapOpen(false); }
     // A location that comes back (undo, another device) ends the removal flow.
     if (site) setRemoval(null);
     // Only when the saved place itself changes, not on every new site object.
@@ -140,20 +145,27 @@ export function LocationSettings() {
     } catch (err) {
       if ((err as Error)?.name === 'AbortError') return;
       playSound('error');
-      setSearch({ busy: false, error: searchErrorText(err, !!pin), results: null });
+      setSearch({ busy: false, error: searchErrorText(err, mapShown), results: null });
       // With no map to drag a pin on, the two numbers are the other way in: open them.
-      if (!pin && numbersRef.current) numbersRef.current.open = true;
+      if (!mapShown && numbersRef.current) numbersRef.current.open = true;
     }
   };
 
   const pick = (p: Place) => {
     setPin({ lat: roundCoord(p.lat), lon: roundCoord(p.lon) });
     setView((v) => v + 1);
+    setMapOpen(true);
     setSearch({ busy: false, error: null, results: null });
     setGeo({ busy: false, error: null, done: null });
     playSound('success');
     // The list is gone: the next thing to do is check the pin and save.
     requestAnimationFrame(() => saveRef.current?.focus({ preventScroll: true }));
+  };
+
+  const showMap = () => {
+    setMapOpen(true);
+    // The key is gone: the keyboard goes on from the map that took its place.
+    requestAnimationFrame(() => mapRef.current?.focus({ preventScroll: true }));
   };
 
   const useDevice = (from: Site | null = null) => {
@@ -227,8 +239,14 @@ export function LocationSettings() {
         ) : <p className="notice info" role="status"><span>No places found. Check the spelling, or try just the street and the town.</span></p>
       )}
 
-      {pin && (
-        <div className="loc-map">
+      {pin && !mapOpen && (
+        <div className="loc-ask">
+          <button className="btn" onClick={showMap}><MapIcon size={18} aria-hidden="true" /> Show the map</button>
+          <p className="set-help">The map comes from OpenStreetMap. It is asked for the streets around your home.</p>
+        </div>
+      )}
+      {mapShown && (
+        <div className="loc-map" ref={mapRef} tabIndex={-1} role="group" aria-label="Your home on the map">
           <HomeMap pin={pin} view={view} onPin={(p) => { setPin(p); setGeo((g) => ({ ...g, done: null })); }} />
           <p className="set-help">Drag the pin onto your building, or {matchesNow(COARSE_QUERY) ? 'tap' : 'click'} the map where it is.</p>
           <div className="set-actions">
@@ -297,7 +315,7 @@ export function LocationSettings() {
       </details>
 
       <p className="set-help loc-privacy">
-        Lumen keeps only two numbers for your home, never its address. The address you type goes only to OpenStreetMap’s search, and only when you press Search.
+        Lumen keeps only two numbers for your home, never its address. The address you type goes only to OpenStreetMap’s search, and only when you press Search. The map is theirs too: it is asked for the streets around your home only when you press Show the map or pick a place you found.
       </p>
 
       <div className="set-actions">
