@@ -226,7 +226,8 @@
 
 .groove { height: 2px; margin: 0; border: 0; background: linear-gradient(var(--groove) 50%, var(--groove-lit) 50%); }
 
-/* Windows' high contrast mode paints its own colours: keep every edge. */
+/* Windows' high contrast mode paints its own colours: keep every edge, what is chosen, and nothing to see through.
+   !important, for the files after this one say their own colours of the same things. */
 @media (forced-colors: active) {
   .plate, .panel, .glass, .btn, .chip, .seg, .input, .select, .value, .switch::before, .switch::after, .opal, .scene-chip { border: 1px solid ButtonText; }
   .plate, .panel, .glass, .tour .card, .tour .tour-legend { background-color: Canvas !important; }
@@ -249,4 +250,6 @@
   .slider:focus-visible { outline-color: Highlight; }
   .shell::before { display: none; }
 }
+/* Larger letters: a row is as high as its two lines, never squeezed over the next one; the list scrolls. */
+.side-list, .room-view .light-rows { grid-auto-rows: max-content; }
 @media (prefers-contrast: more) { .plate, .panel, .glass, .btn, .chip, .segmented, .value, .input { outline: 1px solid var(--ink-2); outline-offset: -1px; } }

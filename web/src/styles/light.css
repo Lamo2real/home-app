@@ -188,7 +188,7 @@
   }
 }
 @media (min-width: 1440px) { :root { --sidebar: 288px; } }
-@media (min-width: 2200px) { :root { --sidebar: 320px; --panel-w: 380px; font-size: 17px; } }
+@media (min-width: 2200px) { :root { --sidebar: 320px; --panel-w: 380px; font-size: 106.25%; } }
 
 /* More contrast: hard edges, no plaster. */
 @media (prefers-contrast: more) { :root { --relief: 0; --groove: var(--ink-3); --rim: var(--ink-2); --ink-2: var(--ink); --ink-3: var(--ink); } }

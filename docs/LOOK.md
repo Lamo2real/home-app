@@ -93,6 +93,15 @@ cream at night, as it does at home. Only a lamp that is on and answers shines.
 - Corners: 6 (`--r1`), 10 (`--r2`), 14 (`--r3`), 20 (`--r4`).
 - One arrow cursor everywhere (docs/SOUNDS-AND-CURSOR.md).
 
+### Larger letters, high contrast
+
+- Every size of a word is in rem, so it grows with the letters set in the browser. The side plate grows with them up to
+  28 % of the screen, a row in a list is as high as its two lines and the list scrolls, and the five words of a phone's
+  bar grow as far as they fit beside each other (`--tab-most`).
+- Windows' high contrast mode has its own colours (`forced-colors` in `parts.css`): what is chosen has the system's
+  highlight, plates over the home are solid, and a slider is a line filled up to its cap.
+- `e2e/access.spec.ts` checks both, and that the keyboard's ring shows on the Plan's drawing.
+
 ## The frame
 
 `shell.css`. A computer has the side plate: the five pages, then the rooms with their opal and switch, then the download
