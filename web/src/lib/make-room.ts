@@ -21,15 +21,38 @@ export function makeRoom(box: Rect, free: Rect, w: number, h: number, least = 0.
   return { x: step(box.l, box.r, free.l, free.r, w / 2), y: step(box.t, box.b, free.t, free.b, h / 2), k };
 }
 
-/** Where a point of the picture stands after a move, and where it stood before one. */
+/** Where a point of the picture stands after a move. */
 export const shown = (p: { x: number; y: number }, m: Move, w: number, h: number) => ({ x: w / 2 + (p.x - w / 2) * m.k + m.x, y: h / 2 + (p.y - h / 2) * m.k + m.y });
-export const unmoved = (p: { x: number; y: number }, m: Move, w: number, h: number) => ({ x: w / 2 + (p.x - m.x - w / 2) / m.k, y: h / 2 + (p.y - m.y - h / 2) / m.k });
 
 /** `m`, and a little further where that is what it takes to keep the point `p` in the free part, `pad` px from its edges. */
 export function keepInSight(m: Move, p: { x: number; y: number }, free: Rect, w: number, h: number, pad: number): Move {
   const at = shown(p, m, w, h);
   const inside = (v: number, a: number, b: number) => (b - a < 2 * pad ? (a + b) / 2 : Math.min(b - pad, Math.max(a + pad, v))) - v;
   return { x: m.x + inside(at.x, free.l, free.r), y: m.y + inside(at.y, free.t, free.b), k: m.k };
+}
+
+/** What is left of the screen beside an open panel, and under it (null: nothing, as over a phone's sheet). */
+export type Parts = { beside: Rect; under: Rect | null };
+/** How big `box` may be drawn in `free`, against its size now; 0 where there is no place at all. */
+const fit = (box: Rect, free: Rect) => (free.r - free.l > 40 && free.b - free.t > 40 ? Math.min((free.r - free.l) / (box.r - box.l), (free.b - free.t) / (box.b - box.t)) : 0);
+/** Beside the panel; under it only where `box` gets a good deal bigger there: on a tablet held upright. */
+export const roomiest = (box: Rect, { beside, under }: Parts): Rect => (under && fit(box, under) > fit(box, beside) * 1.25 ? under : beside);
+
+/** The room whose plate is open, clear of it. */
+export const showRoom = (room: Rect, parts: Parts, w: number, h: number): Move => makeRoom(room, roomiest(room, parts), w, h, 0.5);
+
+/** From the pressed lamp to the edge of the free part at least, px: its mark and its name fit in it. */
+export const LAMP_PAD = 44;
+/**
+ * A lamp's panel is open: the whole home beside it where that fits, or else the lamp's own room, up to 1.7 times as big, so
+ * what the panel does can be seen. `lamp` (where it stands now) is in sight always. `sheet`: a phone's, over the whole width.
+ */
+export function showLamp(at: { home: Rect | null; room: Rect | null; lamp: { x: number; y: number } | null }, parts: Parts, w: number, h: number, sheet: boolean): Move {
+  const whole: Rect = sheet ? parts.beside : { ...parts.beside, t: 0, b: h };
+  const least = sheet ? 0.8 : 0.7, own = at.room && (sheet || !at.home || fit(at.home, whole) < least) ? at.room : null;
+  const free = own ? roomiest(own, parts) : parts.beside;
+  const m = own ? makeRoom(own, free, w, h, sheet ? least : 0.5, 1.7) : at.home ? makeRoom(at.home, whole, w, h, least) : STAY;
+  return at.lamp ? keepInSight(m, at.lamp, free, w, h, LAMP_PAD) : m;
 }
 
 export const between = (a: Move, b: Move, t: number): Move => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, k: a.k + (b.k - a.k) * t });

@@ -189,8 +189,10 @@ whole shape (`userData.whole`). A machine with no graphics card makes nothing ne
 ### The home makes room
 
 `lib/make-room.ts`, `look/make-room.ts`. When a panel opens, the picture of the home moves out from under it, and gets
-smaller only when it must (380 ms; at once with *Reduce motion*). Over a phone's sheet there is no place for a whole home: the
-room of the lamp you pressed fills it (up to 1.7 times as big), and the lamp always stays in sight. Lamps behind the panel wait there; none is pushed out of its place. The
+smaller only when it must (380 ms; at once with *Reduce motion*). Where a whole home has no place (over a phone's sheet,
+on a tablet, in a room you opened) the room of the lamp you pressed fills what is free (up to 1.7 times as big). Free is the part beside
+the panel, or the part under it where the room gets a good deal bigger there, as on a tablet held upright (`roomiest`). On every screen the
+lamp you pressed stays in sight. In a room on a tablet the shelf of scenes keeps the whole width and the room's plate ends over it. Lamps behind the panel wait there; none is pushed out of its place. The
 engine only shifts the picture (`house.ui.move`), so the camera and what you can press are the same as before. While you
 move things (Move) it stands still, so nothing slips away from under your finger. The step is worked out before the next
 picture is drawn, for the place the camera is on its way to, so leaving a walk ends the same with and without *Reduce motion*;
@@ -203,7 +205,7 @@ room before the step is worked out (`Stage.tsx`), or the home would stand where 
 words under the name say what the lamp says it is doing: "Waiting for the lamp" until it has answered.
 The switch stands in the row of the name on every screen; only a lamp that has not answered has words over it. Brightness stands between a small sun and a big one.
 Warmth is a word ("Warm white") on a dimmer between a candle and a snowflake (the sun means bright, on the dimmer over it). The exact kelvin, how high the lamp hangs and whether it
-answered are behind the small **Details**. On a phone the sheet covers less than half of the screen.
+answered are behind the small **Details**; on a small screen the panel scrolls to them. On a phone the sheet covers less than half of the screen.
 
 ### A room on Home
 

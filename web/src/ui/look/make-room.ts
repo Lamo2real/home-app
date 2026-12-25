@@ -4,7 +4,7 @@
  */
 import { useLayoutEffect, useRef, type RefObject } from 'react';
 import type { Anchor, House } from '../../engine';
-import { between, keepInSight, makeRoom, sameMove, STAY, unmoved, type Move, type Rect } from '../../lib/make-room';
+import { between, sameMove, showLamp, showRoom, STAY, type Move, type Parts } from '../../lib/make-room';
 import { matchesNow, PHONE_QUERY } from '../media';
 
 const MS = 380;
@@ -33,20 +33,16 @@ export function useHomeMakesRoom(
       // On a phone it is a sheet below the home; on a very small one held sideways it stands beside it, as on a computer.
       const phone = matchesNow(PHONE_QUERY) && panel.l < w * 0.3;
       const bar = place('.topbar'), shelf = phone ? null : place('.scenebar-wrap');
-      const top = bar ? bar.b + 8 : 16;
-      const free: Rect = phone
-        ? { l: 8, t: top, r: w - 8, b: panel.t - 8 }
-        : { l: 16, t: room ? top : 0, r: panel.l - 16, b: room && shelf ? shelf.t - 8 : hh };
+      const top = bar ? bar.b + 8 : 16, low = room && shelf ? shelf.t - 8 : hh - 16;
+      const parts: Parts = phone
+        ? { beside: { l: 8, t: top, r: w - 8, b: panel.t - 8 }, under: null }
+        : { beside: { l: 16, t: top, r: panel.l - 16, b: low }, under: { l: 16, t: panel.b + 8, r: w - 16, b: low } };
       if (room) {
         const shape = h.ui.roomBox(room);
-        return shape ? makeRoom(shape, free, w, hh, 0.5) : STAY;
+        return shape ? showRoom(shape, parts, w, hh) : STAY;
       }
-      // Over a phone's sheet there is no place for a whole home: the room of the lamp fills it, so what the panel does can be seen.
-      const own = phone && lamp && lampRoom ? h.ui.roomBox(lampRoom) : null, home = own ?? h.ui.homeBox();
-      const m = home ? makeRoom(home, free, w, hh, phone ? 0.8 : undefined, own ? 1.7 : 1) : STAY;
-      // And the lamp that was pressed always stays in sight.
-      const a = phone && lamp ? anchors.current?.[lamp] : null;
-      return a ? keepInSight(m, unmoved(a, h.ui.moved ?? STAY, w, hh), free, w, hh, 44) : m;
+      const spot = lamp ? anchors.current?.[lamp]?.at : undefined;
+      return showLamp({ home: h.ui.homeBox(), room: lampRoom ? h.ui.roomBox(lampRoom) : null, lamp: spot ? h.ui.spot(spot) : null }, parts, w, hh, phone);
     };
     const play = (to: Move) => {
       cancelAnimationFrame(raf.current);
