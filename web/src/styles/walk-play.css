@@ -153,6 +153,8 @@
   /* Whose scenes they are, over the first of them: in the middle it lay on your shoes. */
   .stage[data-walk='true'] .scenebar-wrap { justify-content: center; grid-template-columns: fit-content(100%); }
   .stage[data-walk='true'] .scenebar-wrap > .scene-for { justify-self: start; margin: 0 0 0 6px; }
+  /* The stick of a tablet stands over that small tab, not on it. */
+  .stage[data-walk='true'] .walk-stick { bottom: calc(var(--above-scenes) + 28px); }
 }
 /* A smaller computer: the seven keys share the row, a smaller picture on each, and a name of two words takes two lines. No name is cut, with wide letters too. */
 @media (min-width: 768px) and (max-width: 1400px) and (min-height: 501px) {
