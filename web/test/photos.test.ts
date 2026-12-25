@@ -17,7 +17,7 @@ const CARD = 'scene:reading';
 type Sitting = { lost: boolean; closed: boolean; drawings: number; prints: number };
 
 /** A home whose studio draws nothing but keeps count. `during` runs at each drawing, `print` hands over the picture. */
-function fakeHouse({ during, print = () => new Blob(['x'], { type: 'image/jpeg' }), finer = () => 'here' }: { during?: (s: Sitting, nth: number) => void; print?: () => Blob | null; finer?: Studio['finer'] } = {}) {
+function fakeHouse({ during, print = () => new Blob(['x'], { type: 'image/jpeg' }), finer = () => 'here', tour }: { tour?: { running: boolean }; during?: (s: Sitting, nth: number) => void; print?: () => Blob | null; finer?: Studio['finer'] } = {}) {
   const sittings: Sitting[] = [];
   const open = (): PhotoSession => {
     const s: Sitting = { lost: false, closed: false, drawings: 0, prints: 0 };
@@ -29,7 +29,7 @@ function fakeHouse({ during, print = () => new Blob(['x'], { type: 'image/jpeg' 
       close() { s.closed = true; },
     };
   };
-  const house = { photos: { able: true, weak: false, own: <T>(go: () => T) => go(), settled: async () => {}, open, finer }, frames: 0, walking: false };
+  const house = { photos: { able: true, weak: false, own: <T>(go: () => T) => go(), settled: async () => {}, open, finer }, frames: 0, walking: false, tour };
   return { house: house as unknown as House, sittings };
 }
 
@@ -100,6 +100,16 @@ describe('the photograph maker', () => {
     const { sittings } = await begin({ during: (s, nth) => { if (nth === 1 && s.drawings === 2) s.lost = true; } });
     await vi.advanceTimersByTimeAsync(8000);
     expect(sittings).toMatchObject([{ prints: 0, closed: true }, { drawings: 4, prints: 1 }]);
+    expect(photoShown(CARD)).toBe('blob:1');
+  });
+
+  it('rests while the tour runs, and begins when it is over', async () => {
+    const tour = { running: true };
+    const { sittings } = await begin({ tour });
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(sittings.filter((x) => x.drawings)).toEqual([]);
+    tour.running = false;
+    await vi.advanceTimersByTimeAsync(4000);
     expect(photoShown(CARD)).toBe('blob:1');
   });
 

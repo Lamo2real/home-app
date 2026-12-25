@@ -116,7 +116,8 @@ export function startPhotos(store: Store, house: House, quality: Quality, after?
     const now = performance.now();
     // Standing in a room, the picture only gets finer: the small ones of the shelf are made in between, not after it.
     if (house.frames !== frames) { frames = house.frames; if (!(house.walking && house.refining)) lastFrame = now; }
-    return !held && document.visibilityState === 'visible' && now - lastTouch > REST_MS && now - lastFrame > REST_MS;
+    // The tour is one film: what a photograph is made with would be built in the middle of it.
+    return !held && !house.tour?.running && document.visibilityState === 'visible' && now - lastTouch > REST_MS && now - lastFrame > REST_MS;
   };
   const wait = (ms: number) => new Promise<void>((ok) => setTimeout(ok, ms));
   const idle = () => new Promise<void>((ok) => { if (typeof requestIdleCallback === 'function') requestIdleCallback(() => ok(), { timeout: 60 }); else setTimeout(ok, 6); });
