@@ -180,7 +180,9 @@ export function lampMap(spec: StreetSpec, a: Area, h: Float32Array, ground: Floa
     const i0 = Math.max(0, Math.floor(ci - r)), i1 = Math.min(n - 1, Math.ceil(ci + r)), j0 = Math.max(0, Math.floor(cj - r)), j1 = Math.min(n - 1, Math.ceil(cj + r));
     if (i0 > i1 || j0 > j1) continue;
     const foot = ground[Math.min(n - 1, Math.max(0, Math.round(cj))) * n + Math.min(n - 1, Math.max(0, Math.round(ci)))]!, top = foot + l.height;
-    const power = l.kind === 'park' ? l.height * l.height : Math.min(64, 1.35 * l.height * l.height);
+    // No two lamps are alike: each a little stronger or weaker, and turned its own way.
+    const own = Math.abs(Math.sin(l.at[0] * 12.9898 + l.at[1] * 78.233) * 43758.5453) % 1, turn = own * 7 * Math.PI, wide = 1 + 0.35 * own, cx = Math.cos(turn), cy = Math.sin(turn);
+    const power = (0.62 + 0.5 * own) * (l.kind === 'park' ? l.height * l.height : Math.min(64, 1.35 * l.height * l.height));
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
       const dx = (ci - i) * a.cell, dy = (cj - j) * a.cell, d2 = dx * dx + dy * dy;
       if (d2 > reach * reach) continue;
@@ -193,8 +195,10 @@ export function lampMap(spec: StreetSpec, a: Area, h: Float32Array, ground: Floa
       if (!clear) continue;
       // Soft to nothing at the rim, so no lamp ends in a ring.
       const edge = 1 - d2 / (reach * reach), fade = edge * edge, s2 = d2 + up * up,
+        // Its glass throws a little further one way than the other, and no two are set alike.
+        o2 = ((dx * cx + dy * cy) / wide) ** 2 + ((dy * cx - dx * cy) * Math.sqrt(wide)) ** 2 + up * up,
         // Most of a lamp's light falls straight down, so each has a pool of its own; a little goes far out along the street, and between two lamps the road is dark.
-        down = 1.15 * ((power * up * Math.pow(up, 4.4)) / Math.pow(s2, 3.7)) + (0.11 * power * up * up) / (s2 * s2);
+        down = 1.15 * ((power * Math.pow(up, 4)) / Math.pow(o2, 3)) + (0.11 * power * up * up) / (s2 * s2);
       flat[k]! += down * fade;
       const u5 = up - 5, d5 = Math.pow(d2 + u5 * u5 + 1.5, 1.5);
       east[k]! += (power * dx * fade) / d5; north[k]! += (power * dy * fade) / d5;
