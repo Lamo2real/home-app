@@ -69,7 +69,7 @@ export function houseUniforms(materials: HouseMaterial[], windows: HouseWindow[]
     k.set(m.joint ?? m.colour);
     b[i]!.set(k.r, k.g, k.b, m.kind === 'brick' ? 1 : 0);
     c[i]!.set(1 / tile[0], 1 / tile[1], m.rough ?? o.rough, m.metal ?? 0);
-    d[i]!.set(o.relief, o.stain, -(glows[i] ?? 0), o.grain ?? 1); // z: over 0 the photo from above lies on it (index.ts), under 0 it is softly lit at night (shops.ts)
+    d[i]!.set(o.relief, o.stain, glows[i] ? -glows[i]! : 0, o.grain ?? 1); // z: over 0 the photo from above lies on it (index.ts), under 0 it is softly lit at night (shops.ts)
   });
   const w = v4(windows.length), x = v4(windows.length), y = v4(windows.length), z = v4(windows.length);
   windows.forEach((t, i) => {
