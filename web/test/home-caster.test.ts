@@ -93,3 +93,15 @@ it('a curtain\'s shadow ends under its rod, and starts at the floor as before: n
   expect(geometry.boundingBox!.max.y).toBeGreaterThan(2.1);
   expect(geometry.boundingBox!.min.y).toBeCloseTo(0);
 });
+
+it('a curtain\'s shadow lies flat behind its cloth toward the rod: the folds shade each other further down only, with no line across', () => {
+  const home = new THREE.Group(), curtain = new THREE.Mesh(new THREE.BoxGeometry(1, 2.4, 0.06, 1, 24, 1).translate(0, 1.2, 0.2), M.curtain);
+  curtain.userData.leans = 0.13;
+  home.add(curtain);
+  const c = new HomeCaster(home);
+  c.make([], []);
+  const p = c.things!.geometry.getAttribute('position'), front = (from: number, to: number) => Math.max(...Array.from({ length: p.count }, (_, i) => (p.getY(i) >= from && p.getY(i) <= to ? p.getZ(i) : -9)));
+  expect(front(2.2, 2.3)).toBeLessThan(0.17);
+  expect(front(1.7, 1.9)).toBeLessThan(0.225);
+  expect(front(0, 1)).toBeCloseTo(0.23);
+});

@@ -126,8 +126,8 @@ const TILED_WIDE = 1.2;
 const NIGHT_OUT: Readonly<Rgb> = [0.8, 0.95, 1.24];
 /** What a photographer takes out of lamplight on top of its warmth: a little green. */
 const LAMP_GREEN: Readonly<Rgb> = [0.015, -0.042, 0.03];
-/** Pictures in the still view. */
-const STILL = { high: 128, low: 48 } as const;
+/** Pictures in the still view; with fewer than `least` every light's shadow is a patch of its own. */
+const STILL = { high: 128, low: 48, least: 28 } as const;
 
 /** How thick the walls' stand-ins are for the light, as a share of the wall. */
 const THIN = 0.12;
@@ -231,7 +231,7 @@ export class HomeLight {
   /** The sun and the soft light are the sky's plain numbers. */
   get plain() { return this.aside || this.software; }
 
-  private stillCount() { return Math.round((this.h.high ? STILL.high : STILL.low) * this.level.still); }
+  private stillCount() { return Math.max(STILL.least, Math.round((this.h.high ? STILL.high : STILL.low) * this.level.still)); }
 
   private stepped() {
     if (this.still) this.still.total = this.stillCount();
