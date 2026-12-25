@@ -171,6 +171,8 @@ with its own walls and furniture behind it, curtains, and the sky and the houses
 whole town of windows costs no more than plain walls. Ledges, sills, pipes, balconies, chimneys, roof windows and the
 roofs themselves are real shapes. A balcony near a computer's eye has real bars; further off, and on a phone, its bars are
 drawn on a flat pane; where they are finer than a pixel, every third column of pixels is a bar. A wall right behind a house that is nearly as tall has no windows.
+Out of a home's window by day you stand close to the house across (`near_`, up to about 50 m): its panes then mirror as two real panes do, so you see the room behind them,
+its curtains and the plants on its sill; the sky in the glass ends at a roof with a chimney, and a dark line of rubber runs round each pane. From the street and the air nothing of this is drawn.
 
 Shops have wide panes on the ground floor, a name board, and some an awning. Three panes make one shop, and each shop has a
 trade: clothes, books, flowers, bread, or an office with a frosted band. What stands in the window and the shelves

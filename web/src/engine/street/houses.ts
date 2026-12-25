@@ -280,15 +280,27 @@ const WALL_COLOR = () => /* glsl */ `
       float trade = floor(stH2(vec2(seed * 23.0, floor(col / 3.0) + 2.0)) * 5.0);
       vec3 lamp = warm * lit * stNight * mix(kind > 0.5 && kind < 1.5 ? 1.7 : 1.15, 2.6, away) * stGlowK * look_, day = (stHaze + stZenith) * 0.75 + stAcross;
       if (kind > 0.5 && kind < 1.5) lamp += warm * lit * (1.0 - stNight) * max(0.12, 0.34 * dot(day, vec3(0.333))); // shops have their lights on by day too
-      vec3 room = kind > 1.5 ? lamp * 0.35 + day * 0.02 : kind > 0.5 ? stShop(g, vec3(vt.xy, vz), hw, y0, y1, s1, s2, s3, lamp, day, wide, (col + 0.5) * B, trade, seed * 19.0 + floor(col / 3.0)) : stRoom(g, vec3(vt.xy, vz), vec2(-B * 0.48, 0.05), vec2(B * 0.48, tall - 0.35), s1, s2, s3, lamp, day * 0.17);
+      // Out of a home's window by day (docs/WALK.md): you stand close, so the glass over there is glass, with a room behind it.
+      float near_ = 0.0;
+      #ifdef LT_LIT
+      near_ = ltHome.w * (1.0 - stNight) * step(kind, 0.5) * (1.0 - smoothstep(32.0, 60.0, length(vStV)));
+      #endif
+      vec3 room = kind > 1.5 ? lamp * 0.35 + day * 0.02 : kind > 0.5 ? stShop(g, vec3(vt.xy, vz), hw, y0, y1, s1, s2, s3, lamp, day, wide, (col + 0.5) * B, trade, seed * 19.0 + floor(col / 3.0)) : stRoom(g, vec3(vt.xy, vz), vec2(-B * 0.48, 0.05), vec2(B * 0.48, tall - 0.35), s1, s2, s3, lamp, day * mix(0.17, 0.34, near_));
       // Curtains, a net or a blind just behind the glass.
-      vec2 cp = g + par * 0.12 * close; float drawn = kind > 0.5 ? 0.0 : (s2 < 0.6 ? mix(0.12, 0.22, s3) : (s2 < 0.74 ? mix(0.3, 0.48, s3) : 0.0)) * 2.0 * hw;
+      vec2 cp = g + par * 0.12 * close; float drawn = kind > 0.5 ? 0.0 : (s2 < 0.6 ? mix(0.12, 0.22, s3) : (s2 < 0.74 ? mix(0.3, 0.48, s3) : 0.0)) * 2.0 * hw; drawn = max(drawn, near_ * mix(0.2, 0.34, s1) * hw);
       float cloth = max(1.0 - smoothstep(-hw + drawn - pw.x, -hw + drawn + pw.x, cp.x), smoothstep(hw - drawn - pw.x, hw - drawn + pw.x, cp.x)) * step(0.01, drawn);
       float blindY = kind < 0.5 && s2 > 0.74 && s2 < 0.88 ? mix(y0 + 0.35, y1 - 0.2, s3) : 1e3; cloth = max(cloth * 0.95, smoothstep(blindY - pw.y, blindY + pw.y, cp.y));
       // A net in two halves that do not quite meet: thick in its pleats, thin between them, and drawn a little to one side.
       if (kind < 0.5 && s2 > 0.88) { float gap = cp.x - (s3 - 0.5) * hw, pleat = 0.5 + 0.5 * sin(cp.x * 31.0 + 2.2 * sin(cp.x * 7.0 + s1 * 9.0)); cloth = max(cloth, mix(0.55, mix(0.3, 0.86, pleat), close) * smoothstep(0.1, 0.16, abs(gap) - 0.1 * smoothstep(y1, y0, cp.y))); } cloth = mix(cloth, 0.35, away);
       vec3 dye = mix(vec3(0.74, 0.72, 0.67), mix(vec3(0.55, 0.47, 0.37), vec3(0.42, 0.46, 0.49), s1), step(0.62, s4)) * (0.82 + 0.18 * sin(cp.x * 46.0 + s1 * 9.0) * close);
       vec3 behind = mix(room, dye * (lamp * 0.62 + day * 0.24), cloth);
+      if (near_ > 0.0) {
+        // Somebody lives there: a plant or two on the sill, before the curtains.
+        float bx = (g.x + par.x * 0.08) / (2.0 * hw) * 3.0 + 1.5, i_ = floor(bx), h_ = stH2(cell + i_ * 3.7 + 61.0), cx = (bx - i_ - 0.5) * hw * 0.667 + 0.1 * (h_ - 0.5), up = g.y + par.y * 0.08 - y0 - ft, high = 0.2 + 0.26 * fract(h_ * 7.0);
+        float pot = stSpan(cx, -0.055 - 0.2 * up, 0.055 + 0.2 * up, pw.x) * stSpan(up, -0.1, 0.12, pw.y), leaf = 1.0 - smoothstep(-0.12, 0.12, length(vec2(cx, up - 0.12 - high * 0.5) / vec2(0.15, high * 0.56)) - 1.0 + 1.5 * (stNoise(vec2(cx, up) * 21.0 + h_ * 50.0) - 0.5));
+        vec3 green = mix(vec3(0.035, 0.06, 0.022), vec3(0.055, 0.07, 0.035), fract(h_ * 11.0)) * (0.5 + 1.1 * stNoise(vec2(cx, up) * 47.0 + h_ * 9.0));
+        behind = mix(behind, mix(green, mix(vec3(0.34, 0.15, 0.08), vec3(0.42, 0.41, 0.38), step(0.5, fract(h_ * 3.0))), pot) * day * 0.3, max(pot, leaf) * step(0.58, h_) * step(0.0, bx) * step(bx, 3.0) * close * near_);
+      }
       // ---- what the glass mirrors; no two panes hang quite true
       float cosv = clamp(vz, 0.0, 1.0), F = clamp(mix(0.17 + 0.83 * pow(1.0 - cosv, 3.6), 0.05 + 1.5 * pow(1.0 - cosv, 5.0), stNight), 0.0, 0.92);
       vec3 pn = normalize(N + (T * (s3 - 0.5) + vec3(0.0, s4 - 0.5, 0.0)) * mix(0.055, 0.025, stNight)), R = reflect(V, pn);
@@ -305,6 +317,15 @@ const WALL_COLOR = () => /* glsl */ `
       // Seen from above, a pane shows the street and the dark ground floors over there.
       mirror *= mix(vec3(1.0), mix(vec3(0.44, 0.5, 0.58), vec3(1.0), smoothstep(-0.55, 0.05, R.y)), 1.0 - stNight);
       mirror = mix(mirror, up_, clamp(sheen * mix(0.2, 0.95, drift), 0.0, 0.85)); F = mix(F, max(F, mix(0.05, 0.74, smoothstep(0.52, 0.86, drift + 0.55 * hang))), (1.0 - stNight) * step(kind, 1.5));
+      if (near_ > 0.0) {
+        // Two panes mirror about an eighth straight on, more at a slant; one sash in four hangs so that it catches more. The sky in them ends at a roof with a chimney, bent by the old glass, and under it stands a wall in the shade.
+        float sash = step(style > 2.5 ? hw * 0.3 : 0.0, g.x), hs = stH2(cell + sash * 5.1 + 31.0), roof = (g.y - y0) / (y1 - y0) - 0.3 - 0.45 * hs + 0.06 * (stNoise(g * vec2(2.1, 1.3) + hs * 40.0) - 0.5) - 0.13 * stSpan(fract(g.x * 0.55 + hs * 7.0), 0.3, 0.42, 0.01) - 0.05 * step(0.5, fract(g.x * 0.31 + hs * 3.0)), over = smoothstep(-0.012 - pw.y, 0.012 + pw.y, roof);
+        vec3 wall_ = mix(stAcross, vec3(dot(stAcross, vec3(0.2126, 0.7152, 0.0722))), 0.4) * mix(vec3(0.52, 0.49, 0.44), vec3(0.08, 0.09, 0.1), hole), sky = mix(stHaze, stZenith, 0.35 + 0.4 * abs(R.y)) * mix(0.85, 1.25, cloud);
+        mirror = mix(mirror, mix(wall_, sky, over), near_); F = mix(F, clamp((0.13 + 0.87 * pow(1.0 - cosv, 3.6)) * (hs > 0.75 ? 2.4 : 1.0), 0.0, 0.92), near_);
+        // The dark line of rubber round each pane, and the shade of the wall over it.
+        float rim = min(hw - ft - abs(g.x), min(g.y - y0 - ft, y1 - ft - g.y)); if (style > 2.5) rim = min(rim, abs(g.x - hw * 0.3) - 0.035); else if (style < 1.5) rim = min(rim, abs(g.x) - 0.045);
+        float shade = (1.0 - 0.75 * (1.0 - smoothstep(0.008, 0.014 + pw.x, rim))) * (1.0 - 0.5 * exp(-max(y1 - ft - g.y, 0.0) * 6.0)); behind *= mix(1.0, shade, near_); mirror *= mix(1.0, shade, 0.6 * near_);
+      }
       stGlow = glass * ((1.0 - F) * behind + F * mirror); stGlass = glass;
       // ---- frame, reveal
       vec3 fc = kind > 1.5 ? mix(vec3(0.14, 0.075, 0.04), vec3(0.05, 0.09, 0.075), step(0.5, stH2(vec2(seed * 77.0, 1.0)))) : kind > 0.5 ? vec3(0.06, 0.06, 0.065) : frameC;

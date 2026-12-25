@@ -645,10 +645,10 @@ Hw hwLook() {
     if (S.y > 2.05) r.y *= 0.6; // a balcony door always has its curtains
     // Looked at from across the yard no window is a bare hole: many have a thin net over the lower half, a few over all of it.
     float lace = hsOut * step(mix(0.42, 0.35, hsLit), hsHash(s + 91.0)), over = step(0.8, hsHash(s + 57.0));
-    float drawn = r.y < 0.38 ? mix(0.1, 0.24, r.z) : r.y < 0.5 ? 0.0 : r.y < 0.6 ? mix(0.3, 0.44, r.z) : r.y < 0.7 ? 0.14 : 0.0, cw = drawn * S.x, wave = sin(cp.x * 58.0 + r.x * 9.0 + 0.8 * sin(cp.x * 17.0 + r.z * 6.0)), fold = 0.8 + 0.2 * wave * fine;
+    float drawn = r.y < 0.38 ? mix(0.1, 0.24, r.z) : r.y < 0.5 ? 0.0 : r.y < 0.6 ? mix(0.3, 0.44, r.z) : r.y < 0.7 ? 0.14 : 0.0, cw = max(drawn, 0.13 * hsOut * (1.0 - hsLit) * step(0.38, r.y) * step(r.y, 0.5)) * S.x, wave = sin(cp.x * 58.0 + r.x * 9.0 + 0.8 * sin(cp.x * 17.0 + r.z * 6.0)), fold = 0.8 + 0.2 * wave * fine;
     cw *= 1.0 + 0.12 * sin(p.y * 2.1 + r.w * 6.0); fold *= mix(0.72, 1.0, smoothstep(S.y - 0.02, S.y - 0.16, p.y)); // gathered under its rail
     float one_ = step(0.5, r.y) * step(r.y, 0.6) * step(0.45, r.w) * (1.0 - hsOut), left_ = step(0.72, r.w); // now and then only one of the two is drawn
-    float cur = (1.0 - hwSpan(cp.x, mix(cw, mix(-1.0, cw * 1.5, left_), one_), S.x - mix(cw, mix(cw * 1.5, -1.0, left_), one_), a)) * step(0.001, drawn);
+    float cur = (1.0 - hwSpan(cp.x, mix(cw, mix(-1.0, cw * 1.5, left_), one_), S.x - mix(cw, mix(cw * 1.5, -1.0, left_), one_), a)) * step(0.001, cw);
     float net = step(0.9, r.y), half_ = step(0.6, r.y) * step(r.y, 0.7);
     float slat = step(0.8, r.y), blind = step(0.7, r.y) * step(r.y, 0.9) * hwIn(cp.y - mix(S.y * 0.02, S.y * 0.8, r.z * r.z), a) * (1.0 - ajar), low = half_ * hwIn(S.y * 0.45 - cp.y, a);
     cloth = clamp(max(max(cur * 0.96, blind * 0.98), max(net * 0.66, low * 0.7)), 0.0, 1.0);
@@ -667,8 +667,8 @@ Hw hwLook() {
   vec2 by_ = cp - vec2(S.x * (0.35 + 0.3 * r.x), S.y * 0.7); float through = 0.3 + 1.1 / (1.0 + 1.9 * dot(by_, by_));
   vec3 behind = dye * (lamp * through * mix(0.24, 0.46, shut_) + day * mix(mix(0.24, 0.33, shut_) * mix(1.5, 1.0, hsOut), 0.035, hsLit));
   inside = mix(inside, day * vec3(0.05, 0.05, 0.047) + lamp * 0.02, swung); cloth *= 1.0 - swung;
-  // By day a room over there is a grey depth, not a brown box: the eye is set on the wall round it.
-  inside = mix(inside, vec3(dot(inside, vec3(0.2126, 0.7152, 0.0722))) * vec3(0.94, 1.0, 1.07), 0.85 * hsOut * (1.0 - hsLit));
+  // By day a room over there is deep, and greyer than it is, but its back wall, its shelf and the curtains' edge can be told apart.
+  inside = mix(inside, vec3(dot(inside, vec3(0.2126, 0.7152, 0.0722))) * vec3(0.94, 1.0, 1.07), 0.6 * hsOut * (1.0 - hsLit)) * (1.0 + 0.5 * hsOut * (1.0 - hsLit));
   inside = mix(inside, behind * (1.0 + 0.25 * hsOut * (1.0 - hsLit)), cloth);
   // ---- what it mirrors: the sky, the houses across, the road. Two panes: more than one, and each hangs a hair its own way.
   float f = 0.04 + 0.96 * pow(1.0 - clamp(vz, 0.0, 1.0), 5.0), F = clamp(mix(0.13 + 0.87 * pow(1.0 - clamp(vz, 0.0, 1.0), 3.6), 4.0 * f / (1.0 + 3.0 * f), hsLit), 0.0, 0.94) * (kind > 2.5 ? 0.0 : 1.0);
@@ -698,14 +698,15 @@ Hw hwLook() {
   { float into_ = (1.0 - hsLit) * step(kind, 0.5) * (1.0 - yard) * (1.0 - smoothstep(-0.02, 0.02, roofs_)); F *= 1.0 - 0.62 * into_; inside *= 1.0 + 0.25 * into_ * cloth - 0.2 * into_ * (1.0 - cloth); }
   // A shop's pane is one large flat sheet: straight on you look in, at a slant the sky and the houses across lie over the goods.
   F = mix(F, max(F, 0.07 + 0.85 * (1.0 - vz) * (1.0 - vz)), 0.75 * shop * (1.0 - hsLit));
-  // Across a yard you look up at some of them and see the roofs' edge in each, bent by the old glass: bright sky over it, the dark side of the yard under it.
-  float bend = 0.07 * (hsNoise(vec2(p.x * 3.1, p.y * 1.3) + s * 3.0 + side_ * 5.0) - 0.5), edge_ = smoothstep(-0.05, 0.05, p.y / S.y - 0.5 + 0.5 * (hsHash(s + side_ * 2.3) - 0.5) + bend + 0.05 * step(0.5, fract(p.x * 0.8 + r.x * 3.0)));
-  mirror = mix(mirror, hsGrey(0.42 * across, 0.35), yard); F = mix(F, max(F, mix(0.34, 0.5, edge_) * mix(0.75, 1.15, cloud)), yard * step(kind, 1.5));
-  vec3 over_ = hsSkyAt(normalize(vec3(R.x, 0.3 + 0.5 * abs(R.y), R.z))); mirror = mix(mirror, hsGrey(over_, 0.45) * mix(0.62, 1.15, cloud), 0.92 * edge_ * yard);
+  // Across a yard the glass is two panes: it mirrors about an eighth straight on, more at a slant, and only one sash in four hangs so that it catches more. In it the sky ends at the roofs, with a chimney, bent by the old glass; under it stands the yard's own wall.
+  float some_ = step(0.75, hsHash(s + side_ * 6.1 + 13.0)), bend = 0.07 * (hsNoise(vec2(p.x * 3.1, p.y * 1.3) + s * 3.0 + side_ * 5.0) - 0.5), edge_ = smoothstep(-0.014 - px, 0.014 + px, p.y / S.y - 0.5 + 0.5 * (hsHash(s + side_ * 2.3) - 0.5) + bend + 0.05 * step(0.5, fract(p.x * 0.8 + r.x * 3.0)) - 0.09 * hwSpan(fract(p.x * 0.7 + r.z * 5.0), 0.3, 0.45, 0.01));
+  mirror = mix(mirror, hsGrey(0.85 * across, 0.2), yard); F = mix(F, max(F, mix(0.13, 0.2, edge_) + some_ * mix(0.12, 0.26, edge_)), yard * step(kind, 1.5));
+  vec3 over_ = hsSkyAt(normalize(vec3(R.x, 0.3 + 0.5 * abs(R.y), R.z))); mirror = mix(mirror, hsGrey(over_, 0.35) * mix(0.62, 1.15, cloud), 0.95 * edge_ * yard);
   // From outside at night a dark pane is dark, with a breath of the sky in its upper half.
   { float dark = hsLit * (1.0 - hsOut) * step(kind, 1.5); mirror = mix(mirror, hsGrey(over_, 0.6) * mix(0.15, 1.0, smoothstep(0.1, 1.05, p.y / S.y + 0.5 * (hsHash(s + side_ * 2.3) - 0.5))), 0.85 * dark); F = mix(F, max(F, 0.1), dark); }
   F *= 1.0 - ajar; inside = mix(inside, inside * 1.6 + day * vec3(0.022, 0.02, 0.018), ajar * (1.0 - cloth)); // more daylight comes in by an open one
   float under = 1.0 - mix(0.45, 0.7, yard) * (hwSpan(pane.x - sash, -0.01, 0.035, a) + 0.5 * smoothstep(S.y - 0.3, S.y - 0.05, p.y)) * fine;
+  under *= 1.0 - 0.7 * yard * hwSpan(pane.x - sash, -0.01, 0.012, a) * fine; // the dark line of putty round each pane
   o.glow = glass * ((1.0 - F) * inside * under + F * mirror);
   o.colour = mix(mix(paint, paint * 0.5, edge), dye * cloth * 0.5 * (1.0 - F) * (1.0 - 0.86 * hsLit * (1.0 - hsOut)), glass);
   o.glass = glass; o.rough = mix(o.rough, 0.9, glass);
