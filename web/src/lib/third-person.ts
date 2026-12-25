@@ -38,12 +38,14 @@ export const THIRD = {
   /** How far beside you it looks past, m: less on a tall, narrow screen; and where walls open, so that you stand about a third of the way in from the side of the picture. */
   shoulder: [0.25, 0.4],
   third: [0.46, 0.52],
-  /** On a wide screen, where the camera is well inside your own room, this much further beside you, m: you stand in the first third of the picture and the room has the rest. */
-  aside: [0, 0.22],
+  /** And this much more where the room runs on into the next one: he hides less of it, and stands further out. */
+  wider: [0, 0.15],
+  /** Where the camera is well inside your own room, this much further beside you, m: you stand in the outer third of the picture and the room has the rest. */
+  aside: [0.08, 0.08],
   /** In a room that runs on into the next one, away from its doors, it is turned this much away from you, radians (on a tall and on a wide screen): you stand in the outer third, and the room is the picture. */
   away: [0, 0.075],
   /** But where the picture's outer edge would look along a side wall, at its doors end on, it is turned this share of that the other way: sofa, TV and plant are the picture, not the frames. */
-  along: 0.6,
+  along: 0.1,
   /** At rest it stays as it is turned until that would change by more than this share. */
   settled: 0.04,
   /** Nothing solid comes nearer to the camera than this, m. The picture starts `near` in front of it while you walk, so its corners stay out of the wall. */
@@ -80,7 +82,7 @@ export const THIRD = {
   /** Where walls open the camera looks from this much over your eyes, m, and this much more as you come to a door, so you don't hide the way through it: all of it `near` the door, none `far` from it. */
   up: 0.08,
   /** In the middle of a big room, away from its doors, it looks from this much lower than that, m (on a tall and on a wide screen): the room fills the picture, not the floor before you, and no wall that has gone shows its head at the top. */
-  lower: [0, 0.16],
+  lower: [0, 0.14],
   door: { up: 0.2, near: 0.5, far: 1.7 },
   rise: 5,
   /**
@@ -89,16 +91,16 @@ export const THIRD = {
    * Its lens is narrower, degrees: the picture is the room you go into, not the walls and the door round you. On a phone it is near enough
    * that the head of the wall that has gone is over the picture; on a wide screen the ceiling's lamp is in it whole (`up`: from lower down, while you look about level).
    */
-  doorway: { back: [2.6, 2.85], shoulder: [0.5, 0.62], toe: [0.02, 0.06], dip: [-0.004, 0.02], lens: [2, -8.8], up: [-0.32, -0.13], rate: 5 },
+  doorway: { back: [2.6, 2.85], shoulder: [0.56, 0.66], toe: [0.012, 0.012], dip: [-0.004, 0.02], lens: [2, -8.8], up: [-0.32, -0.1], rate: 5 },
   /**
    * In a small room (a bathroom) the picture is another. The camera draws back through the open wall, `back` on a tall and on a
    * wide screen, m, and its lens is narrower on a wide screen (degrees more, on a wide and on a tall screen): tiles and a mirror at the side
    * keep their shape, and you, the bath and the mirror are in one picture. On a tall screen it is only just outside: from further back
    * the wall's head and the hall's floor frame the room like a stage. `toe`: turned in past you, radians, or a little away
-   * from you (less than 0). `up`: it looks from this much lower than elsewhere, m: nearer to his shoulders and less steeply down, so the walls stand
+   * from you (less than 0). `up`: it looks from this much higher than elsewhere, m: his head is under the window, not before it, and the walls stand
    * straight and the ceiling is in the picture. From further back a wide screen shows the plaster beside the open wall, not more of the room. The rate is slow: it changes as you walk in.
    */
-  snug: { lens: [-6, 7], back: [2.7, 2.6], dip: [0.17, 0.152], shoulder: [0.34, 0.33], toe: [-0.025, -0.05], up: [-0.15, -0.22], rate: 4 },
+  snug: { lens: [-6, 7], back: [2.7, 2.6], dip: [0.17, 0.21], shoulder: [0.4, 0.33], toe: [-0.025, -0.05], up: [-0.03, 0.12], rate: 4 },
   /** Walking across the picture it leads you by this long, s: you see more of where you go. */
   lead: 0.1,
 } as const;
@@ -113,12 +115,14 @@ const SWAPS = [3.2, 0.6] as const;
 const LEFT = 1.5;
 /** And there, where the picture is narrow, all the way out beside you is worth this much more room behind you, m: the dot is not on your back. */
 const BESIDE = 2;
+/** The same on a wide screen in a room that runs on and a doorway: you stand in the outer third, and what there is to see is beside you, not behind your back. */
+const BESIDE_WIDE = 2.2;
 /** Nearer in beside you than this, m, the dot lies on your own back or sleeve: where walls open that is as bad as this much less room behind you, m. */
 const ON_YOU = { side: 0.32, cost: 1 } as const;
 /** A picture full of a wall right by the camera is as bad as this much less room behind you, m. */
 const CROWDED = 5;
 /** For a clearer picture it also comes in this far, m, in steps; each metre must be worth this much of what is in the front of it, and so much to change what it has. */
-const NEARER = { least: 1.85, steps: 5, worth: 14, stay: 0.25 } as const;
+const NEARER = { least: 1.85, steps: 10, worth: 14, stay: 0.25 } as const;
 /** The places beside you it tries, on each side: all the way out, and nearer in, to look through a door. */
 const SIDES = [1, 0.6, 0.3] as const;
 /** A place is only as good as it is this much further round to either side, radians: not one that a small turn blocks. */
@@ -570,6 +574,7 @@ function wanted(w: CameraWorld, way: readonly [Point, number][], yaw: number, pi
   const most = near + more;
   // The camera goes to the side the room is on: you stand by the wall that is near, not in front of what there is to see.
   const outlook = tall || !w.crowd ? 0 : (w.outlook?.(eye, yaw) ?? 0) * OUTLOOK * (1 - snug);
+  const roomy = !!w.runsOn?.(eye) || (w.through?.(eye, yaw) ?? 0) > 0;
   let side = 0, good = -Infinity;
   // On a phone held upright it is the left one: you stand on the right, and your thumb's stick has the left.
   for (const s of tall ? [-1, 1] as const : [1, -1] as const) {
@@ -579,7 +584,7 @@ function wanted(w: CameraWorld, way: readonly [Point, number][], yaw: number, pi
       const arm = Math.min(reach(at, yaw), reach(at, yaw - SWAY), reach(at, yaw + SWAY));
       const o = beside(eye, yaw, at, w.up), cam = o.map((v, i) => v + back[i]! * arm) as Vec3;
       if (!share && !w.withYou!(cam, eye)) continue;
-      const score = arm + (Math.abs(at) / near) * (w.crowd && tall ? BESIDE : 1) - (w.crowd && Math.abs(at) < ON_YOU.side ? ON_YOU.cost : 0) - Math.abs(at - now) * (w.crowd ? STAY_OPEN : STAY) - (w.crowd && at * now < 0 ? swaps : 0) + (w.crowd && tall && s < 0 ? LEFT : 0) + outlook * s - (w.crowd?.(cam, eye, yaw, pitch, arm, aspect) ?? 0) * CROWDED;
+      const score = arm + (Math.abs(at) / near) * (w.crowd ? (tall ? BESIDE : roomy ? BESIDE_WIDE : 1) : 1) - (w.crowd && Math.abs(at) < ON_YOU.side ? ON_YOU.cost : 0) - Math.abs(at - now) * (w.crowd ? STAY_OPEN : STAY) - (w.crowd && at * now < 0 ? swaps : 0) + (w.crowd && tall && s < 0 ? LEFT : 0) + outlook * s - (w.crowd?.(cam, eye, yaw, pitch, arm, aspect) ?? 0) * CROWDED;
       if (score > good + 1e-6) { side = at; good = score; }
     }
   }
@@ -663,7 +668,7 @@ export function moveRig(
   };
   const way: [Point, number][] = [[eye, yaw], [eye, yaw - SWAY], [eye, yaw + SWAY]];
   if (moves) for (const t of SOON) way.push([[eye[0] + eyeV[0] * t, eye[1] + eyeV[1] * t], yaw + clamp(turn * t, -AHEAD_TURN, AHEAD_TURN)]);
-  const to = third ? wanted(w, way, yaw, pitch, o.aspect, r.side, o.instant ? far : r.arm, home.crowd ? between([between([thirdFor(o.aspect), between(THIRD.snug.shoulder, wide)], snug), between(doorway.shoulder, wide)], framed) : shoulderFor(o.aspect), home.crowd ? between(THIRD.aside, wide) * (1 - framed) * (1 - snug) : 0, snug, (at, look) => Math.min(reach(at, look), far)) : { side: 0, arm: 0 };
+  const to = third ? wanted(w, way, yaw, pitch, o.aspect, r.side, o.instant ? far : r.arm, home.crowd ? between([between([thirdFor(o.aspect) + between(THIRD.wider, wide) * big, between(THIRD.snug.shoulder, wide)], snug), between(doorway.shoulder, wide)], framed) : shoulderFor(o.aspect), home.crowd ? between(THIRD.aside, wide) * (1 - framed) * (1 - snug) : 0, snug, (at, look) => Math.min(reach(at, look), far)) : { side: 0, arm: 0 };
   // Not along the side wall: seen from the place it goes to.
   const place = beside(me, yaw, to.side, high), outward = backwards(yaw, pitch);
   const wants = big && wide ? big * (1 - (1 + THIRD.along) * (home.alongWall?.(place.map((v, i) => v + outward[i]! * to.arm) as Vec3, me, yaw, o.aspect, to.arm, to.side) ?? 0)) : big;

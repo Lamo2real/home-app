@@ -130,20 +130,20 @@ open for it ("Walls open for the camera"), and only the last two points and the 
   side it looks past the left one. Where walls open, on a wide screen, it takes the shoulder on the side the room is on (`outlook` in
   `lib/walk-walls.ts`: how far you can look past you to the left and to the right): you stand by the near wall, and the sofa and the TV are
   beside you, not behind your back. Walking up to a door it moves in behind you before the frame is beside you.
-- Well inside your own room, on a wide screen, it goes 0.22 m further beside you (`THIRD.aside`): you stand in the first third of
-  the picture and the room has the rest. Not where it would stand within 0.3 m of the room's edge (`withYou` in `lib/walk-walls.ts`).
+- Where your room runs on into the next one it goes 0.15 m further beside you on a wide screen (`THIRD.wider`), and well inside your own room another
+  0.08 m (`THIRD.aside`, on a phone too): you stand in the outer third of the picture, and the lamps, the armchair and the windows beside you are clear. Not where it would stand within 0.3 m of the room's edge (`withYou` in `lib/walk-walls.ts`).
 - In a room that runs on into the next one, away from its doors, it is also turned 0.075 radians away from you on a wide screen
   (`THIRD.away`): you stand in the outer third of the picture and hide little of what is ahead. It goes there and back softly.
   Not where the picture's outer edge would look along a side wall (`alongWall` in `lib/walk-walls.ts`): its doors and frames stand there end on and show nothing. There it is
-  turned 0.045 the other way (`THIRD.along`), so the sofa, the TV and the plant are the picture.
+  turned a hair the other way (`THIRD.along`), so the sofa, the TV and the plant are the picture.
 - **A small room** (its own walls all round, 6.5 m² and less wholly, from 8.5 m² not at all) has a picture of its own (`THIRD.snug`):
   the camera draws back through the open wall (2.6 m on a wide screen, 2.7 m on a phone, so no wall's head crosses the top) and on a wide screen its lens is narrower, so tiles and a
-  mirror at the side keep their shape, and you, the bath and the mirror are in one picture. It looks from lower down there (`up`: 0.22 m, 0.15 m on a phone)
-  and less steeply, so the walls stand straight, the window is clear of the buttons and the ceiling shows; it is turned a little away from you, towards the mirror, and on a wide screen tipped down enough that your shoes stand clear of the scenes. From further back a wide screen shows the
-  plaster beside the open wall, not more of the room (tried, and three judges liked it less). A doorway is the same: 2.85 m, and a lens 9° narrower, looking from 0.13 m lower, so the walls stand straight and the ceiling's lamp is in the picture whole; on a phone 2.6 m, a wider lens (76°) and 0.32 m lower (`up`), so the head of the wall that has gone stays behind the buttons on top (`THIRD.doorway`). What would show past the ends of the room's side
+  mirror at the side keep their shape, and you, the bath and the mirror are in one picture. It looks from a little higher there on a wide screen (`up`: 0.12 m), on a phone from about as high as elsewhere,
+  so his head is under the window and not before it, and the window is clear of the buttons; it is turned a little away from you, towards the mirror, and on a wide screen tipped down enough that your shoes stand clear of the scenes. From further back a wide screen shows the
+  plaster beside the open wall, not more of the room (tried, and three judges liked it less). A doorway is the same: 2.85 m, and a lens 9° narrower, looking from 0.1 m lower and 0.66 m beside him, so the desk and the window are clear of him, the walls stand straight and the ceiling's lamp is in the picture whole; on a phone 2.6 m, a wider lens (76°) and 0.32 m lower (`up`), so the head of the wall that has gone stays behind the buttons on top (`THIRD.doorway`). What would show past the ends of the room's side
   walls (the hall, a door's frame) is behind plain plaster in line with the open wall (`WING` in `web/src/engine/walk-open.ts`), as if you looked
   in through a wide opening. It is there only while the camera looks in through one wall of a small room. It changes softly as you walk in.
-- You start looking 8° down, and the camera is tipped down 8° more, 9° on a phone, so its middle is the room above the stick and not the floor behind it (`THIRD.dip`; on a wide screen, away from doors, it also looks from 0.16 m lower, `THIRD.lower`, so less bare floor is before you and no open wall's head juts in at the top; a little more in a doorway and when it is close to you, so your shoes stand clear of the scenes): the room and you fill the picture, not the
+- You start looking 8° down, and the camera is tipped down 8° more, 9° on a phone, so its middle is the room above the stick and not the floor behind it (`THIRD.dip`; on a wide screen, away from doors, it also looks from 0.14 m lower, `THIRD.lower`, so less bare floor is before you and no open wall's head juts in at the top; a little more in a doorway and when it is close to you, so your shoes stand clear of the scenes): the room and you fill the picture, not the
   ceiling, and your feet stand clear of the scenes. Looking up, or far down, takes that back (`tip`).
 - The lens is 56° up and down on a wide screen, so tiles at the picture's edges keep their shape, and 74° on a phone held upright (`THIRD.narrow`, tipped down 3° less): that is
   still only 41° side to side, and with less you stood before the window and the armchair. It opens
@@ -233,7 +233,7 @@ is at rest, or as you walk in, never before the first view, and is not kept by t
   the other, within about half a second. With his feet far apart he stands a few centimetres lower. In a quick turn a
   foot goes round on its ball, heel up, and that stays within 2.5 cm. When you turn the view as you walk, a foot that is
   turned or pulled too far steps after him instead of being dragged; only as fast as a hand can swing the mouse (5 radians
-  a second) a part of a sole may still move up to 4 cm. His hands hang with bent fingers and go along with his arms. A left and a right step together are 1.4 m at walking speed and 2.1 m running. His arms swing against his legs, he leans into a run and a
+  a second) a part of a sole may still move up to 4 cm. His hands hang with loose fingers, a little bent (`CURL`, `THUMB` in `engine/person.ts`), and go along with his arms. A left and a right step together are 1.4 m at walking speed and 2.1 m running. His arms swing against his legs, he leans into a run and a
   bend, and his eyes and head go where you look. When something holds him his legs slow down too. Standing, nothing
   moves.
 - **His shadow** in the sun is his own: the home's is kept, and only his is drawn again for each step ("Cheap"). Under
@@ -264,7 +264,7 @@ is at rest, or as you walk in, never before the first view, and is not kept by t
   round only), so the room's light draws them from whichever side it comes (`FOLDS` in `engine/person.ts`). Under the
   hem his brown belt shows, in the loops of his jeans. The jeans have a picture of their
   own, drawn for each place on the legs: greyish indigo of uneven threads, with side seams that pucker, pockets and a sewn hem, and the dye rubbed off where denim rubs (`worn`: thigh, knee, seat, the backs of the creases). No light or shade is painted. Their folds are put on by
-  `web/scripts/person-folds.mjs`: dragged from the seat, creased behind the knees, twisted down the calf and piled on the shoes. They are a relief like the
+  `web/scripts/person-folds.mjs` (it also makes the cloth over his hem one soft roll, without pulling a stitch, and the folds of the sweater soft and shallow): dragged from the seat, creased behind the knees, twisted down the calf and piled on the shoes. They are a relief like the
   sweater's, the corners of the mesh move out with them. The same script takes the clouds out of the wool, spins its yarn of slightly lighter and darker grey, takes out the uneven bits between the sweater's folds, gives his skin its tone and pores
   (the shine of the skin is uneven with it: `uneven`) and lets the hair painted on his forehead and temples get thinner hair by hair. His hair is short and dark: some 2,200 thin locks that each end in a point, lying the
   way hair grows (round from the crown, forward on top, down at the back), over a darker layer, so nothing pale shows
