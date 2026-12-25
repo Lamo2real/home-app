@@ -245,7 +245,8 @@ Nobody loses their own plan (`state/store.ts`, `lib/unsent.ts`):
 - Until the API has it, the plan is also kept on the device, in `localStorage` under the account's own key
   (`lumen.unsent.<account>`). The next start puts those changes on top of the API's copy. Signing out tries to save
   once more and then forgets it; so does somebody else signing in.
-- Leaving the app sends a waiting edit at once.
+- Leaving the app sends a waiting edit at once. The save goes on after the page is closed (`keepalive`), if the plan is under
+  60 kB; a larger one is kept on the device and sent at the next start.
 - A clear no (a 4xx about the plan itself) is not asked again; the next edit is.
 - Another device saved first: this device's changes go on top of its copy and are sent again, up to five times in a
   row, then after a pause. Edits are never dropped for it.

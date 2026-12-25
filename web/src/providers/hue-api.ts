@@ -10,6 +10,9 @@ import { errorCode, networkError, ProviderError, type Provider } from './types';
 /** The backend takes at most this many commands per request (CONTRACT.md §7). */
 const MAX_COMMANDS_PER_REQUEST = 50;
 
+/** A browser refuses a request that outlives its page over 64 KiB, all of them together: a little under it. */
+const OUTLIVE_MAX_BYTES = 60_000;
+
 /** Talks to our backend (CONTRACT.md §7), which talks to the Hue Remote API. */
 export class HueApiProvider implements Provider {
   readonly kind = 'hue' as const;
@@ -22,12 +25,13 @@ export class HueApiProvider implements Provider {
    */
   request<T>(
     method: string, path: string, body?: unknown,
-    { signal, limit = method === 'GET' ? API_TIMEOUT_MS : CHANGE_TIMEOUT_MS }: { signal?: AbortSignal; limit?: number } = {},
+    { signal, limit = method === 'GET' ? API_TIMEOUT_MS : CHANGE_TIMEOUT_MS, outlive }: { signal?: AbortSignal; limit?: number; outlive?: boolean } = {},
   ): Promise<T> {
-    return signal ? this.ask<T>(method, path, body, signal) : timed(limit, (stop) => this.ask<T>(method, path, body, stop));
+    return signal ? this.ask<T>(method, path, body, signal, outlive) : timed(limit, (stop) => this.ask<T>(method, path, body, stop, outlive));
   }
 
-  private async ask<T>(method: string, path: string, body: unknown, signal: AbortSignal): Promise<T> {
+  /** `outlive`: it goes on when the page is closed or loaded again, if it is small enough for the browser to allow that. */
+  private async ask<T>(method: string, path: string, body: unknown, signal: AbortSignal, outlive = false): Promise<T> {
     let token: string | null;
     try { token = await this.token(); } catch (e) {
       // Could not refresh the session right now; it is still good and is kept for the next try.
@@ -35,6 +39,7 @@ export class HueApiProvider implements Provider {
       throw new ProviderError('auth_unavailable', "Couldn't check your sign-in just now. Trying again shortly.");
     }
     if (!token) throw new ProviderError('signed_out', 'Your session ended. Sign in again.', 401);
+    const text = body !== undefined ? JSON.stringify(body) : undefined;
     let res: Response;
     try {
       res = await fetch(`${this.base}${path}`, {
@@ -43,8 +48,9 @@ export class HueApiProvider implements Provider {
           Authorization: `Bearer ${token}`,
           ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
         },
-        body: body !== undefined ? JSON.stringify(body) : undefined,
+        body: text,
         signal,
+        ...(outlive && text && new Blob([text]).size <= OUTLIVE_MAX_BYTES ? { keepalive: true } : {}),
       });
     } catch {
       throw networkError();
@@ -83,7 +89,8 @@ export class HueApiProvider implements Provider {
     return layout;
   }
 
-  saveLayout(layout: HomeLayout) { return this.request<HomeLayout>('PUT', '/layout', layout); }
+  /** Sent when Lumen is left, too (Store.setVisible): the browser must not drop it with the page. */
+  saveLayout(layout: HomeLayout) { return this.request<HomeLayout>('PUT', '/layout', layout, { outlive: true }); }
   async listScenes() { return (await this.request<{ scenes: AppScene[] }>('GET', '/scenes')).scenes; }
   saveScene(s: AppScene) { return this.request<AppScene>('PUT', `/scenes/${encodeURIComponent(s.id)}`, s); }
   async deleteScene(id: string) { await this.request('DELETE', `/scenes/${encodeURIComponent(id)}`); }

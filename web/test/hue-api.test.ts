@@ -37,3 +37,15 @@ describe('a request that never answers', () => {
     expect((hang.mock.calls.at(-1)![1] as RequestInit).signal).toBe(own.signal);
   });
 });
+
+it('a floor plan save goes on when the page is closed; one too large for that is sent as usual, and nothing else asks for it', async () => {
+  const p = new HueApiProvider('/api', async () => 't'), last = () => (hang.mock.calls.at(-1)![1] as RequestInit).keepalive;
+  for (const [name, want] of [['Home', true], ['é'.repeat(40_000), undefined]] as const) {
+    void p.saveLayout({ name } as never).catch(() => undefined);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(last()).toBe(want);
+  }
+  void p.getLayout().catch(() => undefined);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(last()).toBeUndefined();
+});
