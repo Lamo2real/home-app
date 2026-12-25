@@ -132,7 +132,7 @@ open for it ("Walls open for the camera"), and only the last two points and the 
   beside you, not behind your back. Walking up to a door it moves in behind you before the frame is beside you.
 - Where your room runs on into the next one it goes 0.15 m further beside you on a wide screen (`THIRD.wider`), and well inside your own room another
   0.08 m (`THIRD.aside`, on a phone too): you stand in the outer third of the picture, and the lamps, the armchair and the windows beside you are clear. Not where it would stand within 0.3 m of the room's edge (`withYou` in `lib/walk-walls.ts`).
-- In a room that runs on into the next one, away from its doors, it is also turned 0.075 radians away from you on a wide screen and 0.014 on a phone
+- In a room that runs on into the next one, away from its doors, it is also turned 0.075 radians away from you on a wide screen
   (`THIRD.away`): you stand in the outer third of the picture and hide little of what is ahead. It goes there and back softly.
   Not where the picture's outer edge would look along a side wall (`alongWall` in `lib/walk-walls.ts`): its doors and frames stand there end on and show nothing. There it is
   turned the other way (`THIRD.along`), so the doors are out of the picture and the sofa, the TV, the plant and a whole picture on the far side are in it.
@@ -145,8 +145,8 @@ open for it ("Walls open for the camera"), and only the last two points and the 
   in through a wide opening. It is there only while the camera looks in through one wall of a small room. It changes softly as you walk in.
 - You start looking 8° down, and the camera is tipped down 8° more, 11° on a phone, so its middle is the room above the stick and not the floor behind it (`THIRD.dip`; on a wide screen, away from doors, it also looks from 0.14 m lower, `THIRD.lower`, so less bare floor is before you and no open wall's head juts in at the top; a little more in a doorway and when it is close to you, so your shoes stand clear of the scenes): the room and you fill the picture, not the
   ceiling, and your feet stand clear of the scenes. Looking up, or far down, takes that back (`tip`).
-- The lens is 56° up and down on a wide screen, so tiles at the picture's edges keep their shape, and 74° on a phone held upright (`THIRD.narrow`, tipped down 2° less: with 3° more half of the picture was empty floor, and the bench under the TV was cut off; and turned a hair away from you, `THIRD.away`): that is
-  still only 41° side to side, and with less you stood before the window and the armchair. It opens
+- The lens is 56° up and down on a wide screen, so tiles at the picture's edges keep their shape, and 76° on a phone held upright (`THIRD.narrow`, tipped down 2° less: with 3° more half of the picture was empty floor, and the bench under the TV was cut off): that is
+  still only 42° side to side, and with less you stood before the window and the armchair. It opens
   to 70° as the camera comes near, so a tight corner still shows the room.
 - It is never in or behind a wall, the ceiling, a tall or low piece of furniture (as it is drawn: a table's chairs, a
   bed's headboard, a desk's screen) or a lamp's shade or pole, and none of them is ever between it and you, not even the
