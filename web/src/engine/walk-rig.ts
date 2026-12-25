@@ -41,7 +41,7 @@ const CUT_FROM = 0.3;
 /** Further to the side than this, radians, the body turns to what the hand goes for; and after so long, s, the hand lets it be. */
 const TO_THE_SIDE = 1.05, GIVES_UP = 0.8;
 /** You look a little down when you walk in with your own eyes, radians. */
-const OWN_PITCH = -0.06;
+const OWN_PITCH = -0.11;
 /**
  * The shade under him, `y` m over the floor (over a rug and the lamps' pools of light): dark only right under each sole, gone when the
  * shoe is `off` the floor, with a faint breath of it round about; and one soft shadow away from the light he stands in (`HomeLight.comesFrom`),

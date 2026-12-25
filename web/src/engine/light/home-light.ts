@@ -613,7 +613,8 @@ export class HomeLight {
     const seen = (m.out.exposure * Math.pow(m.walk.view * this.held, k)) / e;
     // Used to the lamps' warm light, the eye sees a night outside as blue.
     const out = [0, 1, 2].map((i) => (seen * m.out.wb[i]! * Math.pow(NIGHT_OUT[i]!, k * (1 - day))) / this.eye![i]!) as Rgb;
-    put('ltOut', ...out, 1);
+    // Sun comes in by one window while another looks at a wall in the full sun (a corner room): the eye is open for the first, so that wall is held back by itself.
+    put('ltOut', ...out, 1 + k * day * Math.max(0, 1 - (1.25 * SUN_ACROSS) / this.held) * into);
     state.outside.setRGB(...out);
     this.sky.dome.material.uniforms.uHeight!.value = Math.max(1.5, camera.position.y - this.surfaces.far.position.y);
     if (k > 0.5) { this.sky.lookAt(); this.own(e * EXPOSURE); } else M.screen.emissiveIntensity = 0;
