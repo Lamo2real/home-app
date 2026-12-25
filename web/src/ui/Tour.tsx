@@ -64,8 +64,10 @@ export function Tour({ house, failed, quality }: TourEngine) {
   const sizes = side ? sideSizes(scale) : { gutter: full.gutter * scale, hud: full.hud * scale, card: full.card * scale };
   // The whole-home ring takes a taller box on a computer: one strong chart (docs/TOUR.md "The whole-home card").
   const chart = wide ? { w: full.chart, h: 112, ring: 136 } : { ...DOCK_CHART, ring: DOCK_CHART.h };
-  /** The charts are drawings: they grow whole, where their card does. */
-  const grown = wide || side ? scale : 1;
+  // The charts are drawings: they grow whole with their card's letters. Docked with large letters the chart stands under
+  // the number, as large as the card has room for (its 12 px from each side, 16 inside and 1 of line).
+  const stack = kind === 'tight' && scale > 1;
+  const grown = wide || side ? scale : stack ? Math.max(1, Math.min(scale, (Math.min(w - 24, 560) - 34) / DOCK_CHART.w)) : 1;
   const facts = useMemo(() => tourFacts(layout, home, { now: new Date(now), pending }), [layout, home, pending, now]);
   const can = facts.steps.length > 0;
   const blocked = failed || (!!house && !can);
@@ -118,7 +120,8 @@ export function Tour({ house, failed, quality }: TourEngine) {
     }
     // A phone: the dock, or a card taller than it (the whole home's, or any card at a large text size).
     const card = sideRef.current?.firstElementChild?.getBoundingClientRect();
-    const dockTop = card && card.height > 0 ? Math.min(side.top, card.top) : side.top;
+    // Tight, the card scrolls inside its slot (below), so what shows of it starts no higher than the slot.
+    const dockTop = card && card.height > 0 ? (kind === 'tight' ? Math.max : Math.min)(side.top, card.top) : side.top;
     const words = kind === 'tight' ? hudRef.current?.firstElementChild?.getBoundingClientRect().bottom ?? 0 : 0;
     return { top: r(Math.max(hud.bottom, words) - root.top), left: 0, right: 0, bottom: r(root.bottom - dockTop + (kind === 'tight' ? 16 * scale : 0)) }; // room for a larger "10.40 m"
   };
@@ -208,6 +211,21 @@ export function Tour({ house, failed, quality }: TourEngine) {
     if (landTimer.current) clearTimeout(landTimer.current);
     if (netTimer.current) clearTimeout(netTimer.current);
   }, []);
+
+  // Docked with large letters or hardly any height, the card's slot starts where the words end, and a card higher than
+  // what is left scrolls in it: it never lies over the words (styles/tour.css "tight"). Before the insets are read.
+  useLayoutEffect(() => {
+    const slot = sideRef.current;
+    if (!slot) return;
+    slot.scrollTop = 0;
+    const words = hudRef.current?.querySelector('.tour-hud');
+    if (kind !== 'tight' || !words) { slot.style.top = ''; return; }
+    const put = () => { slot.style.top = `${Math.round(words.getBoundingClientRect().bottom - rootRef.current!.getBoundingClientRect().top) + 8}px`; };
+    put();
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(put);
+    ro?.observe(words);
+    return () => ro?.disconnect();
+  }, [kind, shown.n, w, h]);
 
   // The blueprint fades only round the words, the card and the buttons (house.tour.setMask): measured each time a step's
   // words are laid out, so the mask follows each card's own size and the rest of the screen keeps its blueprint.
@@ -320,7 +338,7 @@ export function Tour({ house, failed, quality }: TourEngine) {
   }
 
   return (
-    <div ref={rootRef} className="tour" data-wide={wide || undefined} data-side={side || undefined} data-tight={kind === 'tight' || undefined} data-reduced={reduced || undefined}
+    <div ref={rootRef} className="tour" data-wide={wide || undefined} data-side={side || undefined} data-tight={kind === 'tight' || undefined} data-stack={stack || undefined} data-reduced={reduced || undefined}
       data-plan={(play.step === 0 && play.beat === 'plan') || undefined}
       style={{
         ['--dock-h' as string]: `${dockHeight(rooms)}px`, ['--dock-card-h' as string]: `${DOCK_CARD_H}px`, ['--tour-g' as string]: `${sizes.gutter}px`,

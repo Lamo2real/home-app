@@ -194,7 +194,7 @@
 .photo-night-off { display: none; }
 .scene-chip .photo-night-off { display: grid; inset: 0; width: auto; height: auto; border-radius: 0; background: rgba(16, 18, 34, 0.42); }
 .scene-chip .photo-night-off + .photo-dark { display: none; }
-.scene-chip .photo-none { display: flex; left: 50%; right: auto; bottom: 3px; translate: -50% 0; padding: 0 5px; border-radius: 5px; font-size: 0.6875rem; letter-spacing: -0.01em; }
+.scene-chip .photo-none { display: block; left: 50%; right: auto; bottom: 3px; translate: -50% 0; padding: 0 5px; border-radius: 5px; font-size: 0.6875rem; letter-spacing: -0.01em; }
 .scene-chip .photo { container-type: inline-size; }
 /* On a phone's key in two short lines; on the smallest pictures, which have the words read out, only the first. */
 @container (max-width: 90px) { .scene-chip .photo-none { display: block; padding: 1px 5px 2px; line-height: 1.15; text-align: center; } .photo-none-more { display: block; } }

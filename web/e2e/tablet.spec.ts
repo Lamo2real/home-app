@@ -66,6 +66,43 @@ test('the lamp whose panel is open is in sight, on a tablet and a computer, from
   }
 });
 
+test('a low tablet window: the plate’s keys are whole and lie on no lamp, and the shelf says No lamp for it', async ({ page }) => {
+  for (const [w, h] of [[768, 520], [1024, 520], [1024, 552], [1024, 600], [768, 640], [1024, 640]] as const) {
+    await open(page, w, h);
+    await room(page, 'kitchen');
+    const plate = page.getByRole('region', { name: 'Kitchen lights' });
+    await expect(plate).toBeVisible();
+    await settled(page);
+    const at = await plate.evaluate((e) => {
+      const p = e.getBoundingClientRect(), list = e.querySelector('.light-rows')!.getBoundingClientRect();
+      const keys = [...e.querySelectorAll('.room-view-foot button')].map((b) => b.getBoundingClientRect());
+      return {
+        whole: keys.every((k) => k.height >= 44 && k.bottom <= p.bottom + 0.5 && k.bottom <= innerHeight),
+        clear: keys.every((k) => k.top >= list.bottom - 0.5), lamp: list.height >= 48, keys: keys.length,
+      };
+    });
+    expect(at.keys).toBeGreaterThan(0);
+    expect(at, `the plate at ${w}x${h}`).toMatchObject({ whole: true, clear: true, lamp: true });
+    await page.screenshot({ path: `${SHOTS}/tablet-low-${w}x${h}.png` });
+  }
+  // A scene with no lamp in this room, on the shelf's wide key: a space stands between the two halves of its words.
+  await open(page, 1024, 768);
+  await room(page, 'kitchen');
+  await settled(page);
+  const words = page.locator('.scene-chip .photo-none').first();
+  await expect(words).toBeVisible();
+  const gap = await words.evaluate((e) => {
+    const first = document.createRange(), rest = document.createRange();
+    first.selectNodeContents(e.firstChild!);
+    const span = e.querySelector('.photo-none-more')!.firstChild!, f = span.textContent!.indexOf('f');
+    rest.setStart(span, f); rest.setEnd(span, f + 1);
+    const a = first.getBoundingClientRect(), b = rest.getBoundingClientRect();
+    return { sameLine: Math.abs(a.top - b.top) < 4, space: b.left - a.right };
+  });
+  expect(gap.sameLine).toBe(true);
+  expect(gap.space).toBeGreaterThan(2);
+});
+
 test('the narrowest phones: the key that says how you are connected has its word under its dot, in one row with the others', async ({ page }) => {
   await open(page, 360, 640);
   const key = page.locator('.topbar .status'), k = (await key.boundingBox())!, word = key.getByText('Demo', { exact: true });

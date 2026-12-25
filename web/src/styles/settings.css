@@ -4,6 +4,7 @@
  */
 .settings-page .page-inner { max-width: 1280px; }
 .settings-split { display: grid; gap: 16px; align-items: start; }
+.settings-page .page-inner { container-type: inline-size; }
 @media (min-width: 768px) {
   .settings-split { grid-template-columns: minmax(280px, 360px) minmax(0, 1fr); gap: 24px; }
   .settings-split > nav { position: sticky; top: 0; }
@@ -110,6 +111,16 @@
 .problem-detail { margin-top: 6px; color: var(--ink-2); }
 .problem-detail summary { display: inline-flex; align-items: center; min-height: var(--tap); color: var(--link); text-decoration: underline; text-underline-offset: 3px; }
 .problem-detail code { font-size: 0.95em; }
+
+/* No room for two plates side by side, counted in letters (a tablet held upright, or larger letters): one at a time, as
+   on a phone. With none chosen the list stands over the first screen. */
+@container (max-width: 39.9rem) {
+  .settings-split { grid-template-columns: minmax(0, 1fr); }
+  .settings-split > nav { position: static; }
+  .settings-split[data-open='true'] > nav { display: none; }
+  .set-screen .btn.ghost.set-back { position: static; margin: 0 0 0 -8px; }
+  .set-screen .set-back ~ .set-screen-title { padding-right: 0; }
+}
 
 /* Long words on a key may take two lines. */
 .settings-page .btn, .confirm .btn { white-space: normal; text-align: center; padding-top: 10px; padding-bottom: 10px; }
