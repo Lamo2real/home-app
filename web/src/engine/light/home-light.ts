@@ -88,15 +88,15 @@ const EYE = 9;
  */
 const LEAST = { night: 0.95, day: 1.4 } as const;
 /** Seen from above, with lit rooms beside them, less of it, and as good as grey (white tiles would turn it bright blue): a dark room is as much in the night as the street is, and what comes in by an open door shows. */
-const LEAST_ABOVE = 0.55, MOON_IN = 0.24, ABOVE: Readonly<Rgb> = [0.96, 1.0, 1.06], MOON_ABOVE: Readonly<Rgb> = [1.22, 1.0, 0.8];
+const LEAST_ABOVE = 0.34, MOON_IN = 0.24, ABOVE: Readonly<Rgb> = [0.9, 1.0, 1.14], MOON_ABOVE: Readonly<Rgb> = [1.22, 1.0, 0.8];
 /** Seen from above the moon's patches on the floors of the dark rooms are this much plainer: they and the open doors show which room is which. */
 const MOON_ROOMS = 1.9;
 /** And a lit room sends this much more through its open doors: a hall and a bathroom beside it have a warm side and a shape, and are still plainly dark. */
-const DOORS_ABOVE = 2.6;
+const DOORS_ABOVE = 3.6;
 /** So much of the night sky falls in from above: more, and every dark room is one even pale grey. */
-const SKY_ABOVE = 1.6;
+const SKY_ABOVE = 1.1;
 /** Then the night comes in at the windows of the rooms that have no lamp on: this bright in the picture for a square metre of glass right before it, fading into the room. A cool grey, whatever the eye is used to. */
-const NIGHT_PANE = 1.4, NIGHT_COOL: Readonly<Rgb> = [0.985, 0.995, 1.04];
+const NIGHT_PANE = 1.7, NIGHT_COOL: Readonly<Rgb> = [0.92, 0.99, 1.13];
 /** By day, standing in a room with windows, so much of the light that comes round stays: the windows themselves are the light, strong near them and less across the room. White tiles pass it on from wall to wall: a bathroom is not grey. */
 const ROUND_DAY = 0.5, ROUND_TILED = 1.9;
 /** In the evening each lamp is a pool of light, and the wall between two of them darker: so much of what comes round stays; more in a room that only gets light through its door. */
@@ -175,6 +175,8 @@ export class HomeLight {
   private light: RoomsLight | null = null;
   /** What the window glass can mirror of the plan (glass.ts), and the space it was last written for. */
   private things: Thing[] = [];
+  /** Whether the room you stand in has no lamp on, 0..1: then the window is its light. */
+  private dark = 0;
   private glassFor = -2;
   private points: THREE.PointLight[] | null = null;
   private readonly caster: HomeCaster;
@@ -215,7 +217,7 @@ export class HomeLight {
       renderer, scene, camera: h.camera, sun: h.sun, sky: this.sky,
       mood: () => this.mood, toSun: () => this.sunIn, place: () => this.place(), boxes: () => this.boxes(), fixtures: () => h.model.fixtures.values(),
       windows: () => this.seenWindows(), tiled: () => !!this.here()?.tiled, lid: () => h.model.roof,
-      things: () => [this.caster.things, h.figure], restWalls: (on) => { this.caster.wallsRest = on; }, reducedMotion: h.reducedMotion, warmer: this.warmer, before: h.beforeStill,
+      things: () => [this.caster.things, h.figure], restWalls: (on) => { this.caster.wallsRest = on; }, dark: () => this.dark, reducedMotion: h.reducedMotion, warmer: this.warmer, before: h.beforeStill,
     }, this.stillCount(), () => { this.pace.worst(); h.requestRender(); }) : null;
     // (Lamps said before there was an engine come at once, before it can draw.)
     let begun = false;
@@ -633,7 +635,8 @@ export class HomeLight {
     // Seen from above by night, those of the dark rooms, the largest first.
     const inside = k >= 0.5 && !!at, above = inside || day > 0.99 ? 0 : (NIGHT_PANE * (1 - day) * Math.max(0, 1 - 2 * k)) / e;
     const seenNow = inside ? this.seenWindows().slice(0, MAX_WINDOWS) : above > 0 ? this.darkWindows() : [];
-    const glass = inside ? (k * smoothstep(0.5, 0.75, k) * windowKey(day)) / Math.PI : 1, pane = inside ? windowLight([r, g, blue], this.eye, day) : (NIGHT_COOL.map((v, i) => (above * v) / Math.max(0.05, this.eye![i]!)) as Rgb);
+    this.dark = here < 0 ? 0 : 1 - smoothstep(0, 0.3, (lum([0, 1, 2].map((q) => roomLamps.value[here * 3 + q]!)) * e) / LEAST.night);
+    const glass = inside ? (k * smoothstep(0.5, 0.75, k) * windowKey(day, this.dark)) / Math.PI : 1, pane = inside ? windowLight([r, g, blue], this.eye, day) : (NIGHT_COOL.map((v, i) => (above * v) / Math.max(0.05, this.eye![i]!)) as Rgb);
     seenNow.forEach((w, i) => {
       put('ltWindow', w.at.x + w.normal.x * w.deep, w.at.y, w.at.z + w.normal.z * w.deep, w.w * w.h, i);
       put('ltWindowTo', w.normal.x, w.normal.z, rooms.findIndex((q) => q.windows.includes(w)) + 1, w.w, i);

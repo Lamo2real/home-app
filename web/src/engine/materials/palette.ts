@@ -104,12 +104,29 @@ export const capTint = { value: new THREE.Vector3(1, 1, 1) };
  * The walls' tops are a cut, not a surface in a room: drawn in the sky's even light alone, without the shadow of the wall's own
  * full height or the dark of the room beside it, which made one half of them a black slit. Known by their colour (`CUT`).
  */
+/** Paint put on with a roller: a fine stipple, and here and there a little more or less of it. So faint that you see a wall and not a colour; gone where a dot is smaller than a point of the picture. In metres. */
+const ROLLED = /* glsl */ `
+#ifdef USE_MAP
+float rollHash( vec2 p ) { p = fract( p * vec2( 0.1031, 0.1030 ) ); p += dot( p, p.yx + 33.33 ); return fract( ( p.x + p.y ) * p.x * 7.13 ); }
+float rollNoise( vec2 p ) {
+  vec2 i = floor( p ), f = p - i; f *= f * ( 3.0 - 2.0 * f );
+  return mix( mix( rollHash( i ), rollHash( i + vec2( 1.0, 0.0 ) ), f.x ), mix( rollHash( i + vec2( 0.0, 1.0 ) ), rollHash( i + 1.0 ), f.x ), f.y ) - 0.5;
+}
+float rolled( vec2 m ) {
+  float wide = max( length( dFdx( m ) ), length( dFdy( m ) ) );
+  return 1.0 + 0.055 * rollNoise( m * 260.0 ) * ( 1.0 - smoothstep( 0.0015, 0.005, wide ) ) + 0.03 * rollNoise( m * vec2( 7.0, 2.2 ) ) + 0.035 * rollNoise( m * 1.7 + 9.0 );
+}
+#endif
+`;
 M.wall.onBeforeCompile = (s) => {
   s.uniforms.capNight = capNight;
   s.uniforms.capTint = capTint;
   Object.assign(s.uniforms, backlight);
-  s.fragmentShader = s.fragmentShader.replace('void main() {', `uniform float capNight;\nuniform vec3 capTint;\n${BACKLIGHT_PARS}void main() {`).replace('#include <color_fragment>', `#ifdef USE_COLOR
+  s.fragmentShader = s.fragmentShader.replace('void main() {', `uniform float capNight;\nuniform vec3 capTint;\n${BACKLIGHT_PARS}${ROLLED}void main() {`).replace('#include <color_fragment>', `#ifdef USE_COLOR
 if ( vColor.r > 1.5 ) diffuseColor.rgb = vColor - 2.0; else diffuseColor.rgb *= vColor;
+#ifdef USE_MAP
+if ( vColor.r <= 1.5 ) diffuseColor.rgb *= rolled( vMapUv * 3.0 );
+#endif
 #endif`).replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
 ${BACKLIGHT}
 #if defined( LT_LIT ) && defined( USE_COLOR ) && defined( USE_ENVMAP )

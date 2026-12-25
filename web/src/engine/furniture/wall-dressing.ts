@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import type { Opening } from '../../../../shared/contract';
 import { drawsPlain } from '../light/no-card';
+import { plain, whole } from '../materials/library';
 import { M, TRIM, WALL_COLOR } from '../materials/palette';
 import { Kit, bothSides, dressing, seeded } from '../materials/shapes';
 import { inMetres } from '../materials/uv';
@@ -353,6 +354,9 @@ function coat(k: Kit, t: number, s: Side, x: number, y: number, long: number, co
   }
 }
 
+/** As dull as the wall it lies on: with the woodwork's own sheen its far edge was paler than the wall, and a picture stood in a bright square. */
+const SHADE = plain(whole(new THREE.MeshStandardMaterial({ roughness: 0.92 })), WALL_COLOR.inside, 0.92);
+
 /**
  * The soft shade on the wall round a thing that stands out of it: dark in the corner where the two meet, gone `reach` m further out. In the
  * wall's own paint, on the mesh of what is painted white, so it costs no draw. `sides`: how dark at the left, right, top and bottom (0: none).
@@ -360,10 +364,10 @@ function coat(k: Kit, t: number, s: Side, x: number, y: number, long: number, co
 function halo(k: Kit, t: number, s: Side, x0: number, x1: number, y0: number, y1: number, reach: number, sides: readonly [number, number, number, number]) {
   if (drawsPlain()) return;
   const pos: number[] = [], shade: number[] = [], wall = new THREE.Color(WALL_COLOR.inside), z = s * (t / 2 + 0.0015);
-  // Three steps out: it falls off fast at first, as light does in a corner.
-  const rings = [0, 0.3, 1].map((q, i) => ({ d: q * reach, k: [1, 0.42, 0][i]! })), out = sides.map((v) => (v ? 1 : 0));
+  // Four steps out: it falls off fast at first, as light does in a corner, and ends in nothing.
+  const rings = [0, 0.18, 0.48, 1].map((q, i) => ({ d: q * reach, k: [1, 0.56, 0.18, 0][i]! })), out = sides.map((v) => (v ? 1 : 0));
   const at = (d: number) => [[x0 - d * out[0]!, y0 - d * out[3]!], [x1 + d * out[1]!, y0 - d * out[3]!], [x1 + d * out[1]!, y1 + d * out[2]!], [x0 - d * out[0]!, y1 + d * out[2]!]] as const;
-  for (let r = 0; r < 2; r++) {
+  for (let r = 0; r < 3; r++) {
     const a = at(rings[r]!.d), b = at(rings[r + 1]!.d);
     for (const [i, side] of [[0, 3], [1, 1], [2, 2], [3, 0]] as const) {
       const dark = sides[side]!, j = (i + 1) % 4;
@@ -382,7 +386,7 @@ function halo(k: Kit, t: number, s: Side, x0: number, x1: number, y0: number, y1
   g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(n * 2), 2));
   g.setAttribute('color', new THREE.Float32BufferAttribute(shade, 3));
   g.setIndex([...Array(n).keys()]); // as the boxes beside it: the kit would unpick them all for one shape without, and forget which is a door's leaf
-  k.add(M.trim, g);
+  k.add(SHADE, g);
 }
 
 function draw(k: Kit, i: Item, t: number, seed: number, all: readonly Item[]) {
@@ -436,6 +440,7 @@ function draw(k: Kit, i: Item, t: number, seed: number, all: readonly Item[]) {
       on(k, M.trim, t, i.s, w, h, 0.05, x, i.y0, 0.03, 0.008, c);
       for (let j = 0; j < n; j++) on(k, M.trim, t, i.s, 0.024, h - 0.05, 0.009, i.x0 + (w / n) * (j + 0.5), i.y0 + 0.025, 0.079, 0.0045, c);
       on(k, M.trim, t, i.s, w - 0.03, 0.004, 0.034, x, i.y1, 0.038, 0, TRIM.line);
+      halo(k, t, i.s, i.x0, i.x1, i.y0, i.y1, 0.14, [0.3, 0.3, 0.2, 0.42]);
       // Its valve and the pipe down to the floor.
       const z = i.s * (t / 2 + 0.055), v = i.x1 + 0.03;
       k.bar(M.trim, [i.x1 - 0.01, i.y0 + 0.045, z], [v, i.y0 + 0.045, z], 0.008, 8, TRIM.steel);
@@ -484,7 +489,7 @@ function draw(k: Kit, i: Item, t: number, seed: number, all: readonly Item[]) {
         on(k, M.trim, t, i.s, w - b * 2, b, 0.024, x, y + q * (h - b) / 2 - b / 2, 0.002, 0.002, frame);
       }
       on(k, M.trim, t, i.s, w - b, h - b, 0.01, x, y - (h - b) / 2, 0.002, 0, '#f6f3ec');
-      halo(k, t, i.s, x - w / 2, x + w / 2, y - h / 2, y + h / 2, 0.04, [0.24, 0.24, 0.1, 0.36]);
+      halo(k, t, i.s, x - w / 2, x + w / 2, y - h / 2, y + h / 2, 0.06, [0.24, 0.24, 0.1, 0.36]);
       print(k, t, i.s, x, y, w * 0.68, h * 0.72, i.n);
       return;
     }
