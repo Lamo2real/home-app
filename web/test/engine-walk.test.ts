@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { HomeLayout, TimeOfDay } from '../../shared/contract';
-import { NEAR } from '../src/engine/camera-fit';
+import { NEAR, nearFor } from '../src/engine/camera-fit';
 import demo from '../src/engine/demo-layout.json';
 import { cameraWorld, inSun, THIRD, type Vec3, type WalkCamera } from '../src/lib/third-person';
 import { isFree, WALK, walkWorld } from '../src/lib/walk';
@@ -504,7 +504,9 @@ describe('in and out', () => {
     const starts = () => { const e = camera().projectionMatrix.elements; return e[14]! / (e[10]! - 1); };
     settle();
     const home = starts();
-    expect(home).toBeCloseTo(NEAR, 4);
+    // On Home it stands well off: the picture starts further out with the distance, so a tile and the plaster under it never fight for a pixel.
+    expect(home).toBeGreaterThan(NEAR);
+    expect(home).toBeLessThanOrEqual(nearFor(1000));
     h.walk('living');
     await dressed();
     settle();
@@ -513,7 +515,8 @@ describe('in and out', () => {
     frame();
     expect(starts()).toBeCloseTo(THIRD.near, 4);
     settle();
-    expect(starts()).toBe(home);
+    expect(starts()).toBeGreaterThan(NEAR); // the room you left, seen from less far off than the whole home
+    expect(starts()).toBeLessThanOrEqual(home);
     // A room shown on Home cuts the glide short.
     h.walk('living');
     settle();
@@ -522,7 +525,7 @@ describe('in and out', () => {
     h.tour.start({ top: 120, right: 440, bottom: 120, left: 440 }, { fill: false, endAt: 'home' });
     frame();
     frame();
-    expect(starts()).toBe(home);
+    expect(starts()).toBeCloseTo(NEAR, 4); // still close to the rooms, and no longer as near as walking
   });
 
   it('the camera comes in and goes out over the walls, never through one: every room, also when you change eyes on the way in', async () => {

@@ -68,7 +68,7 @@ async function bring(id: PieceId) {
   const spec = PIECE_FILES[id] as unknown as { file: string; mats: Record<string, Mat> };
   const piece = await new Promise<PackedPiece | null>((done) => queue(async () => {
     const piece = await fetchPiece(spec.file).catch(() => null);
-    await quiet();
+    if (piece) await quiet();
     done(piece);
     return false;
   }));
