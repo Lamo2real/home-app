@@ -262,6 +262,7 @@
     & > .scene-chip { width: 84px; }
     @media (max-width: 767px) { & > .scene-chip { width: 58px; } }
     & .scene-chip :is(.photo, .scene-tick) { display: none; }
+    & .scene-chip:not([aria-pressed='true']) { background: var(--mat-plate); box-shadow: var(--edge), var(--h1); } /* a name alone has to look like a key */
     & .scene-more { height: var(--tap); }
   }
 }
