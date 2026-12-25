@@ -366,7 +366,8 @@ of this hour on a room's card. Nothing shimmers, and nothing is drawn for it. A 
 ## Words
 
 Plain, short, true. Whites are "warm white", "soft white", "cool white"; colours have the names of the beads
-(`look/words.ts`). Numbers like kelvin stay in the lamp's own panel.
+(`look/words.ts`). Numbers like kelvin stay in the lamp's own panel and
+behind Details on a scene's card.
 
 ## Installed on an iPhone
 
