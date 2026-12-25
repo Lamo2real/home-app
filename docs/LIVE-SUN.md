@@ -199,7 +199,9 @@ At night the window glass mirrors the lit room (a lamp's shade four times as bri
 
 ### Light that bounces
 
-**Switched off for now** (`BOUNCE` in `light/shared.ts`): it has not been judged in finished pictures yet.
+**Switched off** (`BOUNCE` in `light/shared.ts`), judged in finished pictures at five fixed cameras, on a big screen. In place of the room's own falling off
+it made a dark room beside a lit one flat and grey-blue and the rooms duller. Only as a part of it, as it is written now, nothing looked worse, but hardly
+anything looked different either: not worth a worker and a picture on the graphics card.
 
 Standing in a room, what comes round is followed with rays (`light/bounce-rays.ts`) and not one colour a room: the floor sends its colour up
 a wall, a cupboard darkens the corner beside it, and a lit room shines in by an open door and is gone at the far wall.
@@ -210,9 +212,8 @@ a wall, a cupboard darkens the corner beside it, and a lit room shines in by an 
   A point inside a thing takes what those round it have, and no point ever takes anything from another space, so nothing gets through a wall.
 - **Only the shape of the light** comes from there. How strong and what colour a room's light is altogether stays with `lightRooms` and `lift`: each point is a
   share of the middle of its own space (`pack`). So the exposure, the eye and all their limits are as they were.
-- **In the shader** `ltBaked` takes the place of the old formula in `ltRound`, for walls, furniture and you alike, by numbers only: no shader of its own
-  (`ltBake.w` 0: the formula). Through an open doorway both rooms' light is mixed as before, so there is no line on the threshold. In the corners
-  `BAKED_CORNER` of the drawn shade stays, finer than the points are.
+- **In the shader** `ltBaked` goes on top of the formula in `ltRound` (`BAKED_SHAPE`: how much of it), for walls, furniture and you alike, by numbers only: no shader of its own
+  (`ltBake.w` 0: the formula alone). Through an open doorway both rooms' light is mixed as before, so there is no line on the threshold. The drawn shade in the corners stays.
 - **When.** `light/bounce.ts` asks `bounce.worker.ts` once you stand in a room, beside the page's own work: never before the first picture, never from above, on
   the tour or without a graphics card. What it says never goes into a still view that is being made: it waits for the end, and the new picture fades in over the finished one.
   Until then, and when a worker cannot run, the formula does it alone. `BOUNCE = false` turns all of it off, and takes it out of the shaders' text.

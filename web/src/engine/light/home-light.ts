@@ -660,8 +660,10 @@ export class HomeLight {
     put('ltMoonIn', ...(this.eye.map((v, i) => moon * Math.pow(Math.max(0.05, v), day - 1) * Math.pow(MOON_ABOVE[i]!, (1 - day) * (1 - k))) as Rgb), 1 + (sheen - 1) * k);
     this.patches(at, here, k * day * Math.min(m.sunE, PATCH_BACK / Math.max(1e-3, e)));
     if (still && k === 1 && here >= 0) {
-      const lit = day * m.sunE * lt.ltInside.value[0]!;
-      this.bounced?.light({ lamps: bounceLamps(model.fixtures.values()), panes: [pane[0] * glass, pane[1] * glass, pane[2] * glass], sun: lit > 0.01 ? { to: this.sunIn.toArray() as Rgb, light: m.sun.map((v) => v * lit) as Rgb } : null });
+      // The windows at their true share: a dark room's are drawn stronger so near and far can be told apart (`WINDOW_KEY.dark`), and would hide what comes in by its door.
+      // The sun's patches have their own light back up (`ltBounce`): not a second time here.
+      const share = windowKey(day) / windowKey(day, this.dark);
+      this.bounced?.light({ lamps: bounceLamps(model.fixtures.values()), panes: pane.map((v) => v * glass * share) as Rgb, sun: null });
     }
     const seen = (m.out.exposure * Math.pow(m.walk.view * this.held, k)) / e;
     // Used to the lamps' warm light, the eye sees a night outside as blue.

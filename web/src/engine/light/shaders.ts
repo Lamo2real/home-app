@@ -15,8 +15,8 @@ import { BOUNCE, lt, maps, MAX_DOORS, MAX_PATCHES, MAX_POINTS, MAX_ROOMS, MAX_ST
 /** How far the lens blurs what is far away outside, as a share of its distance; the houses across the yard are sharp. */
 const LENS_WIDE = '0.0011';
 
-/** How strong the light that bounced is beside the one soft colour it takes the place of, and how much of the drawn shade in the corners stays (bounce.ts). */
-const BAKED_K = { night: '0.9501', day: '0.8501' }, BAKED_CORNER = '0.4001', BAKED_PATCH = '0.0001', BAKED_HUE = '0.5001';
+/** The light that bounced goes on top of a room's own falling off: how strong, how much of its colour, and how much of its shape (bounce.ts). */
+const BAKED_K = { night: '1.0401', day: '1.0601' }, BAKED_HUE = '0.5001', BAKED_SHAPE = { night: '0.5001', day: '0.3501' };
 
 const BAKED = /* glsl */ `#ifndef LT_OUTSIDE
 // What bounced off everything in space number i, here and on a surface that faces this way, as a share of the middle of that space (bounce-rays.ts); below zero: not worked out.
@@ -33,8 +33,9 @@ vec3 ltBaked(int i) {
     float t = 1.0 + dot(v, ltWn);
     c[q] = s.x * t * t / (1.0 + dot(v, v) / 3.0);
   }
-  // The eye takes a white ceiling for white: half of the floor's own colour is left on it.
-  return mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, ${BAKED_HUE});
+  // The eye takes a white ceiling for white: half of the floor's own colour is left on it. How bright, by part only: the room's own falling off (ltRound) stays.
+  float l = max(dot(c, vec3(0.2126, 0.7152, 0.0722)), 0.05);
+  return mix(vec3(1.0), c / l, ${BAKED_HUE}) * pow(l, mix(${BAKED_SHAPE.night}, ${BAKED_SHAPE.day}, ltHaze.w)) * mix(${BAKED_K.night}, ${BAKED_K.day}, ltHaze.w);
 }
 #endif
 `;
@@ -168,14 +169,14 @@ vec3 ltReach(float room, vec3 lamp, vec3 at) {
   return ltLamp * min(1.0, ltWhose.x + float(room == 0.0) + float(room == ltWhose.y) + (ltNear > 0.0 && room == ltWhose.z ? ltThrough(lamp, at) : 0.0) + ltAbove * float(room == ltWhose.z));
 }
 ${BOUNCE ? BAKED : ''}vec3 ltRound(int i) {
-  ${BOUNCE ? `
+  ${BOUNCE ? `vec3 baked = vec3(1.0);
   #ifndef LT_OUTSIDE
-  if (ltBake.w * ltHome.w > 0.5) { vec3 baked = ltBaked(i); if (baked.r >= 0.0) return ltRoomAmb[i].rgb * baked * mix(${BAKED_K.night}, ${BAKED_K.day}, ltHaze.w); }
+  if (ltBake.w * ltHome.w > 0.5) { baked = ltBaked(i); if (baked.r < 0.0) baked = vec3(1.0); }
   #endif` : ''}
   // More of it comes from the side of the room where the light is, so a body has a light and a dark side; far from it there is less.
   vec3 to = ltRoomFrom[i].xyz - ltW;
   float d = length(to);
-  return ltRoomAmb[i].rgb * (1.0 + ltRoomFrom[i].w * dot(ltWn, to / (d + 0.4))) * mix(1.2 - 0.75 * smoothstep(0.1, 1.4, d / ltRoomAmb[i].w), 1.3 - 0.75 * smoothstep(0.1, 1.4, d / ltRoomAmb[i].w), ltHaze.w * ltHome.w) * mix(1.0, 1.6 - 1.15 * smoothstep(0.15, 1.2, d / ltRoomAmb[i].w), ltHome.w * (1.0 - ltHaze.w));
+  return ltRoomAmb[i].rgb * (1.0 + ltRoomFrom[i].w * dot(ltWn, to / (d + 0.4))) * mix(1.2 - 0.75 * smoothstep(0.1, 1.4, d / ltRoomAmb[i].w), 1.3 - 0.75 * smoothstep(0.1, 1.4, d / ltRoomAmb[i].w), ltHaze.w * ltHome.w) * mix(1.0, 1.6 - 1.15 * smoothstep(0.15, 1.2, d / ltRoomAmb[i].w), ltHome.w * (1.0 - ltHaze.w))${BOUNCE ? ' * baked' : ''};
 }
 // The light that comes round in the room this spot is in; below zero in no room.
 vec3 ltRoomLight() {
@@ -237,7 +238,7 @@ vec3 ltBounce() {
     s += p.w * max(0.0, dot(ltWn, v) + 0.12 * sqrt(d2)) * max(0.0, -v.y) / (d2 * d2 + 0.25 * p.w * p.w);
   }
   // The ceiling over a patch is where you see that light best.
-  return ltPatchIn.rgb * s * (1.0 + 0.9 * ltCeil())${BOUNCE ? ` * (ltBake.w * ltHome.w > 0.5 ? ${BAKED_PATCH} : 1.0)` : ''};
+  return ltPatchIn.rgb * s * (1.0 + 0.9 * ltCeil());
 }
 // How much of a mirror glaze is (tiles, a bath): 1 smooth, 0 rough or metal.
 float ltGlazed(float rough, float metal) { return (1.0 - smoothstep(0.14, 0.34, rough)) * (1.0 - metal); }
@@ -317,12 +318,8 @@ float ltCorner() {
   #endif
   return c;
 }
-// How much of what comes round is left here: worked out with rays it knows all this, but for the last hand's breadth into a corner.
+// How much of what comes round is left here, by which way a surface faces and how near a corner it is.
 float ltLeft() {
-  ${BOUNCE ? `
-  #ifndef LT_OUTSIDE
-  if (ltBake.w * ltHome.w > 0.5) return mix(1.0, ltCorner(), ${BAKED_CORNER});
-  #endif` : ''}
   return ltTurned() * ltCorner();
 }
 // The windows' own light while the view moves: bright near the glass, less across the room. The still view does it with real shadows.
