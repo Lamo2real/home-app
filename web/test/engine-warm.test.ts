@@ -36,3 +36,14 @@ test('never fewer than `least`, and every shader is drawn once', () => {
   expect(shown).toEqual([3, 3, 3, 1]);
   expect(scene.children.every((o) => o.layers.mask === 1)).toBe(true);
 });
+
+test('a busy machine takes long for every picture: more at a time all the same while the shaders add nothing to it', () => {
+  const { scene, shown, warmer } = ten();
+  warmer.took(70); // the first says only what a picture costs here
+  warmer.step(scene, camera, 'walk');
+  warmer.took(72);
+  warmer.step(scene, camera, 'walk');
+  warmer.took(140);
+  warmer.step(scene, camera, 'walk');
+  expect(shown).toEqual([1, 3, 1]);
+});
