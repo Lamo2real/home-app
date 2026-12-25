@@ -37,7 +37,7 @@ import { setHouseBounce } from './house/material';
 import { flightFloor } from '../lib/facade';
 import { flightLens, flightPose, hoverPose, type Pose } from '../lib/flight';
 import { compileAndWait, Idle, type Compiler } from './compile-wait';
-import { aimDown, BASE_FOV, boxCorners, centreOn, fitDistance, fitHome, fitUpright, fromStreet, outsideInsets, homeStance, LOWEST, NEAR, nearFor, roomBox, viewFor, type CameraView, type FitInsets } from './camera-fit';
+import { aimDown, airInsets, BASE_FOV, boxCorners, centreOn, fitDistance, fitHome, fitUpright, fromStreet, HOLD, holdWhole, homeStance, LOWEST, NEAR, nearFor, roomBox, viewFor, type CameraView, type FitInsets } from './camera-fit';
 import { LayoutView, type EngineRef, type TourPart } from './layout-view';
 import type { HouseSpec } from '../lib/house-spec';
 import { cutEase, flyEase, FLY_MS } from './light/cut';
@@ -77,7 +77,7 @@ export type Quality = 'high' | 'low';
 /** The whole building around the home, or the home itself (docs/BUILDING.md). */
 export type View = 'building' | 'home';
 /** `at`: a lamp's glass in the home, world metres, so its button can come out over a wall in front of it. */
-export type Anchor = { x: number; y: number; visible: boolean; at?: [number, number, number] };
+export type Anchor = { x: number; y: number; visible: boolean; at?: [number, number, number]; /** Over the roof: the boxes of what stands on it, px. */ over?: { l: number; t: number; r: number; b: number }[] };
 export type EngineEvents = {
   /**
    * A tap. Furniture is reported as itself only in edit mode; otherwise a tap on it is a tap on its room. A window
@@ -1407,30 +1407,46 @@ export async function createHouse(
   let outsideFit = 0, aimed: number | null = null;
   /** What fitUpright found for the way the camera looks now. */
   let upright: { key: string; fit: ReturnType<typeof fitUpright> } | null = null;
+  /** Outside: how far off you asked the camera to be, and where it stood for that. */
+  let zoomed: { want: number; at: number } | null = null;
   /** Outside the camera looks lower the nearer and the lower it is, so the building stands on its street and not on the scene bar (camera-fit.ts aimDown). */
   function aimOutside() {
     const out = view === 'building' && !!building && !cameraTween && outsideFit > 0;
     controls.maxPolarAngle = view === 'building' && camera.aspect < 0.9 ? LOWEST.tall : LOWEST.wide;
-    if (!out) { aimed = null; upright = null; controls.minDistance = 4; return; }
+    if (!out) { aimed = null; upright = null; zoomed = null; controls.minDistance = 4; return; }
     const { min, max } = building!.bounds, at = camera.position.clone().sub(controls.target);
     let far = at.length();
     const polar = Math.min(controls.maxPolarAngle, Math.acos(THREE.MathUtils.clamp(at.y / Math.max(far, 1e-3), -1, 1))), low = fromStreet(polar);
     let down = aimDown(polar, far, outsideFit, (max.y - min.y) / 2);
     controls.minDistance = 4;
-    if (low > 0) {
-      // From down here the whole house stands between the bars, and you come no nearer: its roof was behind the keys, and the house across the street in the picture.
-      const w = canvas.clientWidth || el.clientWidth, h = canvas.clientHeight || el.clientHeight, azimuth = Math.atan2(at.x, at.z), key = [polar, azimuth, w, h].map((v) => v.toFixed(3)).join();
-      if (upright?.key !== key) upright = { key, fit: fitUpright(ui.plain(), w, h, building!.bounds.getCenter(new THREE.Vector3()), polar, azimuth, building!.corners, outsideInsets(w, h)) };
-      const fit = upright.fit;
-      if (fit) {
-        const least = Math.min(controls.maxDistance, fit.dist * low);
-        controls.minDistance = least;
-        if (far < least - 1e-3) { camera.position.copy(controls.target).addScaledVector(at, least / Math.max(far, 1e-3)); far = least; anchorsDirty = true; }
-        down += (fit.down - down) * low * (1 - THREE.MathUtils.smoothstep(far / fit.dist, 1.05, 1.6));
-      }
+    const azimuth = Math.atan2(at.x, at.z), key = [polar, azimuth, canvas.clientWidth || el.clientWidth, canvas.clientHeight || el.clientHeight].map((v) => v.toFixed(3)).join();
+    if (upright?.key !== key) upright = { key, fit: wholeFrom(polar, azimuth) };
+    const fit = upright.fit;
+    if (fit) {
+      // How far off you ask it to be: it holds where the whole building just fits, and goes in when you ask for more.
+      const moved = zoomed && Math.abs(far - zoomed.at) > 1e-3 ? far / zoomed.at : 1;
+      let want = zoomed ? (moved > 1 && zoomed.at >= fit.dist - 1e-3 ? far : zoomed.want * moved) : far;
+      // From the street the whole house stands between the bars, and you come no nearer: its roof was behind the keys, and the house across the street in the picture.
+      const least = Math.min(controls.maxDistance, fit.dist * low);
+      controls.minDistance = least;
+      want = Math.max(want, least * HOLD);
+      const to = Math.max(least, holdWhole(want, Math.min(controls.maxDistance, fit.dist)));
+      if (Math.abs(to - far) > 1e-3) { camera.position.copy(controls.target).addScaledVector(at, to / Math.max(far, 1e-3)); far = to; anchorsDirty = true; }
+      zoomed = { want, at: far };
+      const whole = fit.down * fitted(far / fit.dist);
+      down = whole + (1 - low) * aimDown(polar, far, fit.dist, (max.y - min.y) / 2);
     }
     if (aimed !== null && Math.abs(down - aimed) > 1e-4) { camera.position.y += aimed - down; controls.target.y += aimed - down; anchorsDirty = true; }
     aimed = down;
+  }
+
+  /** How much the camera still centres the whole building when it stands this many times as far off as that takes, 0..1. */
+  const fitted = (times: number) => 1 - THREE.MathUtils.smoothstep(times, 1.05, 1.6);
+
+  /** The building and what stands on its roofs between the bars, seen from this way. */
+  function wholeFrom(polar: number, azimuth: number) {
+    const w = canvas.clientWidth || el.clientWidth, h = canvas.clientHeight || el.clientHeight, b = building!, air = fromStreet(polar) < 1;
+    return fitUpright(ui.plain(), w, h, b.bounds.getCenter(new THREE.Vector3()), polar, azimuth, air ? [...b.corners, ...b.onTop.flat()] : b.corners, airInsets(w, h, polar));
   }
 
   /** The whole building on screen, from the home's own side (so its floor faces you), a little low so the walls show. */
@@ -1444,9 +1460,11 @@ export async function createHouse(
     const azimuth = seen ? Math.atan2(seen[0], seen[1]) : off > 1 ? Math.atan2(hx - center.x, hz - center.z) : homeAngles().azimuth;
     const polar = 0.98;
     const base = viewFor(camera.aspect, center, Math.max(Math.hypot(size.x, size.z), size.y) * 0.8, polar, azimuth).pos.distanceTo(center);
-    const dist = fitFrom(center, polar, azimuth, base, boxCorners(b.bounds));
+    const whole = wholeFrom(polar, azimuth), dist = Math.max(whole ? whole.dist * 1.04 : 0, fitFrom(center, polar, azimuth, base, boxCorners(b.bounds)));
+    if (whole) center.y -= whole.down * fitted(dist / whole.dist);
     outsideFit = dist;
     aimed = null;
+    zoomed = null;
     controls.maxDistance = Math.max(40, dist * 1.6, Math.min(450, b.reach * 0.75));
     return { pos: new THREE.Vector3().setFromSphericalCoords(dist, polar, azimuth).add(center), target: center };
   }
@@ -2444,7 +2462,10 @@ export async function createHouse(
     if (building && !tourRun && !walkState && fade > 0.12) {
       const at = building.markAt(camera.position, !!fadeTween, markAhead);
       out['building:home'] = project(at);
-      out['building:roof'] = project(building.overHome());
+      out['building:roof'] = { ...project(building.overHome()), over: building.onTop.map((c) => {
+        const p = c.map((v) => project(v)), x = p.map((q) => q.x), y = p.map((q) => q.y);
+        return { l: Math.min(...x), t: Math.min(...y), r: Math.max(...x), b: Math.max(...y) };
+      }) };
     }
     // The tour's dimension lines run along the home's box on the plan (docs/TOUR.md "00 Floor plan").
     if (tourRun) {

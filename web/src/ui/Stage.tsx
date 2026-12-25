@@ -14,7 +14,7 @@ import type { HouseSpec } from '../lib/house-spec';
 import { readWalkWalls } from '../lib/walk-walls';
 import { readWalkCamera, rememberWalkCamera } from '../lib/third-person';
 import { setWalkActive } from '../lib/activity';
-import { groupNear, spreadSpots, type Box } from '../lib/hotspots';
+import { groupNear, signOff, spreadSpots, type Box } from '../lib/hotspots';
 import { hiddenBy, metrePx, homeOutline, seeRooms, spotOf, standNames, type Lamp, type Sight, type Stand } from '../lib/room-sight';
 import { furnitureLabel, furnitureSize, resolveFixture } from '../lib/catalog';
 import { LIMITS, moveFurniture, resizeFurniture, rotateFurniture } from '../lib/layout-edit';
@@ -407,7 +407,11 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
       const limit = credit.getBoundingClientRect().top - frame.getBoundingClientRect().top - 8 - home.offsetHeight / 2;
       if (limit > 0) y = Math.min(y, limit);
     }
-    home.style.transform = `translate3d(${at.x.toFixed(1)}px, ${y.toFixed(1)}px, 0) translate(-50%, -50%)`;
+    // It hides no chimney: up or a little to the side, its stem still straight down to the home.
+    const off = houseRef.current?.ui?.flying?.() ? { dx: 0, y } : signOff({ x: at.x, y, w: home.offsetWidth, h: home.offsetHeight }, roof?.over ?? [], bar ? bar.lamps.t + 8 : 0);
+    y = off.y;
+    home.style.transform = `translate3d(${(at.x + off.dx).toFixed(1)}px, ${y.toFixed(1)}px, 0) translate(-50%, -50%)`;
+    home.style.setProperty('--lead-x', `${(-off.dx).toFixed(1)}px`);
     home.style.visibility = at.visible ? '' : 'hidden';
     setLead(home, at.y - y > home.offsetHeight / 2 ? { x: 0, y: at.y - y } : null);
   }
@@ -550,8 +554,8 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
     // Then the names: each on its own room as it is seen from here, or beside the home with a line to it (lib/room-sight.ts).
     const names = ids.filter((id) => id.startsWith('room:') && seen[id]).map((id) => {
       const [w, h] = pillSize(hotspotRefs.current.get(id)!);
-      // In its smaller letters (home.css [data-less]): 12 px instead of 13, on a plate with less round them; on a computer the letters stay and only the plate is tighter.
-      return { id, x: seen[id]!.x, y: seen[id]!.y, w, h, less: small ? { w: Math.ceil((w - 12) * LESS) + 8, h: Math.ceil((h - 2) * LESS) } : { w: w - 8, h: h - 2 } };
+      // In its smaller letters on a small screen (home.css [data-less]): 12 px instead of 13, with the same air round them.
+      return { id, x: seen[id]!.x, y: seen[id]!.y, w, h, ...(small && { less: { w: Math.ceil((w - 12) * LESS) + 12, h: Math.ceil((h - 2) * LESS) + 2 } }) };
     });
     const shown = names.filter((n) => seen[n.id]!.visible && n.w > 0);
     // The names of the picked lamp and of those in the chosen room stand beside their lamps; the rooms' names keep off them.
@@ -954,7 +958,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
           ) : hinting ? (
             <p className="scope-note glass tap-hint" role="status">
               <span className="tap-hint-near">{coarse ? 'Tap' : 'Click'} a lamp to change its light</span><span className="tap-hint-far">Tap a room, then tap a lamp</span>
-              <button onClick={endHint} aria-label="Close this tip" className="btn icon ghost"><X size={18} aria-hidden="true" /></button>
+              <button onClick={endHint} aria-label="Close this tip" className="btn icon"><X size={18} aria-hidden="true" /></button>
             </p>
           ) : null}
           {!editMode && notLinked && (

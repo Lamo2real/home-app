@@ -121,6 +121,21 @@ export function outsideInsets(w: number, h = Infinity): FitInsets {
   return { l: 14, r: 14, t: Math.max(12, ins.t - 72), b: Math.max(12, ins.b - 10) };
 }
 
+/** From the air on a computer: room over the roof for the home's own sign, which the lower shelf of scenes out here gives back. */
+const SIGN = 44;
+export function airInsets(w: number, h: number, polar: number): FitInsets {
+  const ins = outsideInsets(w, h), up = w < 768 || h <= LOW ? 0 : SIGN * (1 - fromStreet(polar));
+  return { ...ins, t: ins.t + up, b: ins.b - up };
+}
+
+/** How much nearer than the whole building you ask to be before the camera goes in, as a share of that distance. */
+export const HOLD = 0.72;
+/**
+ * From the air the camera rests a moment where the whole building just fits: a little nearer only cuts its roof off under
+ * the keys. Ask for more and it goes in, as near as you like, with no jump. `want`: how far off you ask it to be.
+ */
+export const holdWhole = (want: number, fit: number): number => Math.max(want, Math.min(want / HOLD, fit));
+
 /**
  * The whole building between the bars from this way: how far off the camera stands, and how far under `center` it looks so
  * that what is free above the roof and before the foot is the same. Null when the screen has no room.

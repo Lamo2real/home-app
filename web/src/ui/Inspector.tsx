@@ -149,9 +149,9 @@ export function Inspector({ lightId, onClose }: { lightId: string; onClose: () =
       )}
 
       <div className="insp-place">
-        <button className="insp-more" aria-expanded={details} onClick={() => setDetails(!details)}>
-          {fixture && <span className="insp-height">{placeWord(Math.round(fixture.position[1] * 100))}</span>}
-          <span className="insp-more-word">Details <ChevronDown size={16} strokeWidth={2.2} aria-hidden="true" /></span>
+        {fixture && <span className="insp-height">{placeWord(Math.round(fixture.position[1] * 100))}</span>}
+        <button className="btn insp-more" aria-expanded={details} onClick={() => setDetails(!details)}>
+          Details <ChevronDown size={16} strokeWidth={2.2} aria-hidden="true" />
         </button>
         {fixture && (
           <button className="btn insp-move" onClick={() => { store.setPlanSelection({ type: 'fixture', id: fixture.id }); store.select(null); navigate('/plan'); }}>

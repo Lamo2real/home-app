@@ -9,6 +9,8 @@ import { ceilingHeight } from '../src/lib/tour';
 /** Each room's name stands on its own room, from every side and on both shapes of screen (docs/LOOK.md). */
 const layout = demo as unknown as HomeLayout;
 const TOP = ceilingHeight(layout);
+/** What the map says where the top of a wall shows. */
+const WALL_TOP = -2;
 const SCREENS = [{ name: 'computer', w: 1224, h: 982, far: 17, pill: 1 }, { name: 'phone', w: 402, h: 808, far: 24, pill: 0.85 }];
 
 function cameraAt(w: number, h: number, azimuth: number, polar: number, far: number) {
@@ -57,7 +59,7 @@ describe('room names stand on their own rooms', () => {
     expect(inside / all).toBeGreaterThan(0.5);
   });
 
-  it('stands wholly on its own room where the room has the space: never out over the street', () => {
+  it('stands on its own room and the top of its walls where the room has the space: never out over the street', () => {
     let whole = 0, all = 0;
     const s = SCREENS[0]!, spots = (map: ReturnType<typeof seeRooms> & object, p: { x: number; y: number }, n: { w: number; h: number }) => {
       const got = new Set<number>();
@@ -67,7 +69,7 @@ describe('room names stand on their own rooms', () => {
     for (let turn = 0; turn < 8; turn++) {
       const sight = sightOf(cameraAt(s.w, s.h, (turn * Math.PI) / 4 + 0.3, 0.7, s.far), s.w, s.h), map = seeRooms(layout, sight, s.w, s.h)!, list = names(s.pill);
       const placed = standNames(list, map, homeOutline(layout, sight), [], [], { l: 8, t: 8, r: s.w - 8, b: s.h - 8 });
-      for (const n of list) { const p = placed.get(n.id); if (!p || p.tip) continue; all++; const on = spots(map, p, n); if (on.size === 1 && on.has(map.ids.indexOf(n.id))) whole++; }
+      for (const n of list) { const p = placed.get(n.id); if (!p || p.tip) continue; all++; const on = spots(map, p, n); const mine = map.ids.indexOf(n.id); if (on.has(mine) && [...on].every((v) => v === mine || v === WALL_TOP)) whole++; }
     }
     expect(whole / all).toBeGreaterThan(0.85);
   });

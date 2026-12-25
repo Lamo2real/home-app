@@ -559,7 +559,7 @@
 
 /* ---------- which way is north ---------- */
 .plan-compass {
-  position: absolute; right: calc(var(--plan-inset) + var(--safe-r)); bottom: var(--plan-inset); z-index: 4; width: 82px; height: 98px; border-radius: var(--r3);
+  position: absolute; right: calc(var(--plan-inset) + var(--safe-r)); bottom: var(--plan-inset); z-index: 4; width: 86px; height: 112px; border-radius: var(--r3);
   display: grid; grid-template-rows: 66px auto; justify-items: center; align-content: start; padding-top: 7px; touch-action: none; user-select: none; -webkit-user-select: none;
 }
 .plan-compass[data-dragging='true'] { outline: 3px solid var(--focus); }
@@ -574,9 +574,9 @@
 .pc-south { fill: var(--cap-1); stroke: var(--rim); stroke-width: 0.6; }
 .pc-hub { fill: var(--cap-1); stroke: var(--rim); stroke-width: 1; }
 .pc-n { fill: var(--ink); font: 700 10px var(--font); }
-.pc-readout { font-size: var(--fs-s); font-weight: 600; line-height: 1; margin-top: 3px; }
+.pc-readout { font-size: var(--fs-s); font-weight: 600; line-height: 1.15; margin-top: 2px; text-align: center; white-space: nowrap; }
 @media (max-width: 767px) {
-  .plan-compass { bottom: calc(var(--plan-sheet-collapsed) + var(--plan-inset)); width: 68px; height: 84px; grid-template-rows: 55px auto; padding-top: 6px; }
+  .plan-compass { bottom: calc(var(--plan-sheet-collapsed) + var(--plan-inset)); width: 78px; height: 96px; grid-template-rows: 55px auto; padding-top: 6px; }
   .plan-compass svg { width: 54px; height: 54px; }
   /* Smaller dial: only the four main marks, so the N has room to be read. */
   .pc-tick:not([data-major='true']) { display: none; }

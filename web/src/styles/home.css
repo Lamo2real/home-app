@@ -46,7 +46,8 @@
   .views[data-fold] .chip { flex: none; min-width: 50px; min-height: var(--tap); gap: 1px; padding: 2px 7px 0; }
   .views[data-fold] .whole-building .chip-text { text-transform: capitalize; }
   .topbar:has(.views[data-fold]) .tod-pill { min-width: 0; padding: 0 13px 0 11px; gap: 7px; }
-  .topbar:has(.views[data-fold]) .tod-chev { display: none; }
+  .topbar:has(.views[data-fold], .go-inside) .tod-chev { display: none; }
+  .topbar:has(.go-inside) .tod-pill { min-width: 0; padding-right: 16px; }
 }
 /* The narrowest: the time of day is its word alone, so all of them still stand in one row. */
 /* The empty stretch counts no gap of its own, so the row stays one row with wide letters too. */
@@ -178,7 +179,7 @@
   border-radius: 7px; background: var(--mat-plate); color: var(--ink); box-shadow: var(--edge), var(--h2); font-size: var(--fs-s); font-weight: 600; line-height: 1.3;
 }
 /* Far away on a small screen the name stands for the room's lamps: a small lit bulb on it says some are on. */
-.tag-lit { display: none; place-items: center; width: 18px; height: 18px; margin: -1px 5px -1px -2px; border-radius: 50%; vertical-align: middle; color: #3a2a18; background: radial-gradient(circle at 50% 42%, #fff4dc 30%, #f6bd6a); box-shadow: 0 0 0 1px rgba(92, 58, 22, 0.6), 0 0 6px 1px rgba(245, 170, 70, 0.6); }
+.tag-lit { display: none; place-items: center; width: 15px; height: 15px; margin: -1px 5px 0 -1px; border-radius: 50%; vertical-align: middle; color: #3a2a18; background: radial-gradient(circle at 50% 42%, #fff4dc 30%, #f6bd6a); box-shadow: 0 0 0 1px rgba(92, 58, 22, 0.6), 0 0 6px 1px rgba(245, 170, 70, 0.6); }
 .stage[data-grouped] .tag-lit { display: inline-grid; }
 /* A thin line with a dot at its end, from under the plate to what it names. */
 .room-tag > :is(.lead, .room-tag-pill) { grid-area: 1 / 1; }
@@ -186,7 +187,7 @@
 .lead { display: none; position: absolute; left: 50%; top: 50%; width: var(--lead); height: 2px; margin-top: -1px; transform-origin: 0 50%; transform: rotate(var(--lead-turn)); background: var(--lead-ink); box-shadow: 0 0 0 1px var(--lead-edge); pointer-events: none; }
 .lead::after { content: ''; position: absolute; right: -4px; top: -3px; width: 8px; height: 8px; border-radius: 50%; background: inherit; box-shadow: 0 0 0 1px var(--lead-edge); }
 .room-tag[data-lead] > .lead { display: block; }
-.building-home .lead { background: var(--on-enamel); }
+.building-home .lead { left: calc(50% + var(--lead-x, 0px)); background: var(--on-enamel); }
 @media (hover: hover) { .room-tag:hover .room-tag-pill { background: var(--mat-lit); } }
 .room-tag:active .room-tag-pill { scale: 0.97; }
 .building-home .room-tag-pill { padding: 11px 18px; font-size: var(--fs-m); background: var(--mat-enamel); color: var(--on-enamel); box-shadow: inset calc(var(--lx) * -1px) 1px 0 var(--enamel-lit), var(--h3); }
@@ -197,9 +198,8 @@
 @media (prefers-reduced-motion: reduce) { .building-home { transition: none; } }
 /* A phone: names step aside while a panel is open. */
 @media (max-width: 767px) { .stage[data-panel] .room-tag { display: none; } .room-tag-pill { max-width: 128px; padding: 1px 6px; border-radius: 6px; font-size: var(--fs-s); } }
-/* In a room with no place for the usual ones, smaller letters (Stage.tsx LESS). */
-.room-tag[data-less] .room-tag-pill { padding: 1px 4px; }
-.stage[data-grouped] .room-tag[data-less] .room-tag-pill { padding: 0 3px; font-size: 0.75rem; }
+/* In a room with no place for the usual ones, smaller letters (Stage.tsx LESS), on a plate with the same air round them. */
+.stage[data-grouped] .room-tag[data-less] .room-tag-pill { font-size: 0.75rem; }
 
 /* ---------- the shelf of scenes ---------- */
 .scenebar-wrap {
@@ -344,11 +344,8 @@
 .arrange-note.scope-note { padding: 6px 6px 6px 16px; }
 .tap-hint-far, .stage[data-grouped] .tap-hint-near { display: none; }
 .stage[data-grouped] .tap-hint-far { display: inline; }
-/* One low line just over the shelf, so the house shows; its key to close is still pressed in the whole 48 px. */
-.scope-note.tap-hint {
-  min-height: 34px; gap: 2px; padding: 0 2px 0 12px; font-size: var(--fs-s); font-weight: 600; border-radius: 9px; margin-bottom: -2px;
-  & .btn.icon { margin: -8px; border: 8px solid transparent; border-radius: 16px; background-clip: padding-box; }
-}
+/* One line just over the shelf, with a whole raised key to close it. */
+.scope-note.tap-hint { gap: 10px; padding: 4px 4px 4px 14px; font-size: var(--fs-s); font-weight: 600; margin-bottom: -2px; }
 /* No room for a tip on a very small or a low screen. */
 @media (max-height: 640px) { .tap-hint { display: none; } }
 .scope-link { min-height: var(--tap); color: var(--link); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
@@ -413,10 +410,9 @@ body:has(.tod[data-open='true']) .sky-row { visibility: hidden; }
 .state-line[data-state='failed'] { color: var(--bad); }
 .insp-head:has(> .insp-power) > .insp-title { flex: 1 1 0; }
 .insp-place .btn { gap: 7px; padding: 0 12px; }
-.insp-more { flex: 1 1 0; min-width: 7rem; min-height: var(--tap); display: grid; align-content: center; justify-items: start; gap: 1px; border-radius: var(--r2); text-align: left; line-height: 1.3; }
-.insp-more-word { display: inline-flex; align-items: center; gap: 3px; font-size: var(--fs-s); font-weight: 600; color: var(--link); }
-.insp-more-word > svg { transition: rotate var(--t-state); }
-.insp-more[aria-expanded='true'] .insp-more-word > svg { rotate: 180deg; }
+.insp-place .insp-move { flex: 1 1 auto; }
+.insp-more > svg { transition: rotate var(--t-state); }
+.insp-more[aria-expanded='true'] > svg { rotate: 180deg; }
 .insp-details { display: grid; gap: 6px; margin: 0; font-size: var(--fs-s); }
 .insp-details > div { display: flex; justify-content: space-between; gap: 16px; }
 .insp-details dt { flex: none; color: var(--ink-2); }
@@ -432,7 +428,8 @@ body:has(.tod[data-open='true']) .sky-row { visibility: hidden; }
 .field { display: grid; gap: 4px; }
 .field-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 30px; font-weight: 600; }
 .insp-place { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding-top: 14px; box-shadow: var(--sh-row); }
-.insp-height { font-size: var(--fs-m); color: var(--ink-2); }
+/* Over the two keys, on a line of its own. */
+.insp-height { flex: 0 0 100%; font-size: var(--fs-m); color: var(--ink-2); }
 .insp-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: var(--tap); }
 .insp-hint { display: inline-flex; align-items: center; gap: 8px; font-size: var(--fs-s); color: var(--ink-2); }
 .piece-head { min-height: 32px; }
