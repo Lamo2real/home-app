@@ -182,7 +182,9 @@ vec3 hsYard(vec3 p, vec3 n) {
   #ifdef LT_LIT
   if (ltHome.w < 0.02 || hsLit < 0.02) return vec3(0.0);
   float up = max(p.y - hsGround, 0.0), side = 1.0 - 0.75 * max(n.y, 0.0), patch_ = hsNoise(vec2((p.x + p.z) * 0.19 + 3.0, p.y * 0.23)) * 0.6 + hsNoise(vec2((p.x - p.z) * 0.41, p.y * 0.37 + 7.0)) * 0.4;
-  return ltHome.w * hsLit * side * (vec3(0.09, 0.058, 0.03) * (0.35 + 1.3 * patch_) * mix(0.45, 1.0, exp(-up * up / 160.0)) + vec3(0.008, 0.0095, 0.012));
+  // The lamps down in the yard and its lit ground send light up the walls: strongest low down, still seen under the eaves.
+  vec3 lamps_ = vec3(0.17, 0.108, 0.058) * exp(-up / 8.0) * (0.75 + 0.5 * patch_);
+  return ltHome.w * hsLit * side * (lamps_ + vec3(0.05, 0.034, 0.02) * (0.35 + 1.3 * patch_) * mix(0.45, 1.0, exp(-up * up / 160.0)) + vec3(0.01, 0.01, 0.011));
   #else
   return vec3(0.0);
   #endif
@@ -544,7 +546,7 @@ Hw hwLook() {
   #ifdef LT_LIT
   look_ = mix(look_, vec3(5.6, 4.0, 2.5), ltHome.w);
   #endif
-  float on = kind > 2.5 ? step(0.02, hsLit) : step(rank, hsLit * (shop > 0.5 ? 0.86 : kind > 1.5 ? 0.9 : 0.42)) * step(0.02, hsLit);
+  float on = kind > 2.5 ? step(0.02, hsLit) : step(rank, hsLit * (shop > 0.5 ? 0.86 : kind > 1.5 ? 0.9 : mix(0.42, 0.6, hsOut))) * step(0.02, hsLit);
   vec3 warm = mix(vec3(1.0, 0.58, 0.27), vec3(1.0, 0.78, 0.55), r.w); if (shop > 0.5) warm = mix(vec3(1.0, 0.86, 0.68), vec3(1.0, 0.72, 0.44), hsLit);
   vec3 lamp = warm * on * hsGain * look_ * mix(vec3(1.0), (shop > 0.5 ? vec3(11.0) : vec3(2.1) * mix(vec3(1.0, 0.9, 0.78), vec3(0.95, 1.0, 1.1), r.z * r.z)), hsLit * (1.0 - hsOut)) * mix(0.28 + 0.8 * r.y * r.y + 0.25 * r.x, 0.4 + 0.6 * r.z * r.z + 0.25 * r.x, hsLit * (1.0 - hsOut)) * (shop > 0.5 ? mix(2.0, 1.0, hsLit * (1.0 - hsOut)) : 1.0);
   // The home's own windows, seen from outside: a warm room in every one, brighter than any neighbour's, by day a little too.
@@ -825,9 +827,9 @@ if (HS_COPING || HS_SAWN) {
   reflectedLight.directDiffuse = mix(reflectedLight.directDiffuse, dot(reflectedLight.directDiffuse, w) * own, k); reflectedLight.indirectDiffuse = mix(reflectedLight.indirectDiffuse, dot(reflectedLight.indirectDiffuse, w) * own, k);
   reflectedLight.indirectSpecular = mix(reflectedLight.indirectSpecular, dot(reflectedLight.indirectSpecular, w) * mix(vec3(1.0), own, 0.6), k); reflectedLight.directSpecular = mix(reflectedLight.directSpecular, dot(reflectedLight.directSpecular, w) * mix(vec3(1.0), own, 0.6), k); }
 // Out of a lit room at night a cap, a gutter or a ledge that faces up is as dark as the roof round it, and grey: it was a bright blue line.
-{ float up = hsOut * hsLit * smoothstep(0.6, 0.95, vHsN.y), dim = 1.0 - 0.6 * up; vec3 w = vec3(0.2126, 0.7152, 0.0722), grey = vec3(1.04, 1.0, 0.94);
-  reflectedLight.directDiffuse = dim * mix(reflectedLight.directDiffuse, dot(reflectedLight.directDiffuse, w) * grey, 0.8 * up); reflectedLight.indirectDiffuse = dim * mix(reflectedLight.indirectDiffuse, dot(reflectedLight.indirectDiffuse, w) * grey, 0.8 * up);
-  reflectedLight.directSpecular = dim * mix(reflectedLight.directSpecular, dot(reflectedLight.directSpecular, w) * grey, 0.8 * up); reflectedLight.indirectSpecular = dim * mix(reflectedLight.indirectSpecular, dot(reflectedLight.indirectSpecular, w) * grey, 0.8 * up); }
+{ float up = hsOut * hsLit * smoothstep(0.6, 0.95, vHsN.y), dim = 1.0 - 0.6 * up; vec3 w = vec3(0.2126, 0.7152, 0.0722), grey = vec3(1.18, 1.0, 0.8); // (the picture itself makes a night outside bluer: home-light.ts NIGHT_OUT)
+  reflectedLight.directDiffuse = dim * mix(reflectedLight.directDiffuse, dot(reflectedLight.directDiffuse, w) * grey, 0.95 * up); reflectedLight.indirectDiffuse = dim * mix(reflectedLight.indirectDiffuse, dot(reflectedLight.indirectDiffuse, w) * grey, 0.95 * up);
+  reflectedLight.directSpecular = dim * mix(reflectedLight.directSpecular, dot(reflectedLight.directSpecular, w) * grey, 0.95 * up); reflectedLight.indirectSpecular = dim * mix(reflectedLight.indirectSpecular, dot(reflectedLight.indirectSpecular, w) * grey, 0.95 * up); }
 { float k = hsLit * (1.0 - hsOut), roof_ = step(0.2, hsRoof[int(vHsMat + 0.5)]) * max(vHsN.y, 0.0);
   // The moon's own pale light along seams, caps and hips: what tells a dark roof from the dark.
   vec3 n_ = inverseTransformDirection(normal, viewMatrix); float rim_ = clamp(1.0 - dot(n_, normalize(vHsN)), 0.0, 0.2) * 5.0;

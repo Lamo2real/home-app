@@ -95,6 +95,8 @@ void main() {
   }
   // Seen from a room by day the sky keeps its blue and the edges of its clouds: the picture is taken for the houses, and the sky is the brightest thing in it.
   if (uSeen > 0.5) { float in_ = ltHome.w * ltHaze.w * step(0.0, d.y); col = max(vec3(0.0), mix(vec3(dot(col, vec3(0.2126, 0.7152, 0.0722))), col, 1.0 + 0.7 * in_)) * (1.0 - 0.45 * in_); }
+  // At night, over the roofs: a deep blue that grows darker the higher you look, paler where the town is.
+  if (uSeen > 0.5) col *= mix(vec3(1.0), mix(vec3(0.72, 0.78, 0.86), vec3(0.2, 0.27, 0.42), smoothstep(0.0, 0.6, d.y)), ltHome.w * (1.0 - ltHaze.w));
   gl_FragColor = vec4(uSeen > 0.5 && ltOut.w > 0.5 ? col * ltOut.rgb : col, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>

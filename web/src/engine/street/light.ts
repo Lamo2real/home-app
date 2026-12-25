@@ -301,7 +301,8 @@ export function outside(m: THREE.MeshStandardMaterial, light: StreetLight, p: Pa
   stLamps += stLow * stGlowK * stS.r * max(vStN.y, 0.0) * vec3(0.075, 0.09, 0.12);
   // Out of a lit room the walls across are seen with a wider eye: all of these windows' light, up to the roofs.
   #ifdef LT_LIT
-  stLamps += ltHome.w * stNight * stGlowK * stSide * (vec3(0.3, 0.2, 0.11) * (0.35 + 1.3 * stNoise(vec2(vStP.x + vStP.z, vStP.y) * 0.17 + 9.0)) + vec3(0.07));
+  // Most of it comes up from the lamps and the lit ground below.
+  stLamps += ltHome.w * stNight * stGlowK * stSide * (vec3(0.25, 0.175, 0.105) * (0.35 + 1.3 * stNoise(vec2(vStP.x + vStP.z, vStP.y) * 0.17 + 9.0)) + vec3(0.42, 0.285, 0.16) * exp(-vStRise / 9.0) + vec3(0.07));
   #endif
   ${p.light ?? ''}
   float stQuiet = 1.0 - stHush * stNight * mix(0.3, 0.62, max(vStN.y, 0.0)); stLamps *= stQuiet; stLit *= stQuiet;
