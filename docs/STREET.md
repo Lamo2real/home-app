@@ -221,7 +221,8 @@ walk; somebody in a long coat and a scarf and a woman in a skirt stand (a phone 
 hair, skin, bag, height and build differ from one to the next. The drawing itself bends each one (`bodyShape`): six steps of a walk in turn, slighter or stouter, short or long hair, a knot or a hat; it costs no model and no draw. About 1000 triangles each across the street, a few simple
 shapes far away (`farPerson`, one draw for all of them, seen up to 460 m off, on a phone too; bikes and café tables have such a
 plain shape as well: `farBike`, `farCafe`). A street whose data has none gets a few on its pavements (`passersBy`); a `caller` stands like anybody
-else. The demo keeps the pavement right under the home empty: there the eye is on the rooms. Round the home somebody is on every crossing, and people meet under the lamps. **Cafés** put tables under parasols on the pavement. Lamps hang on wires over the street, stand on
+else. A bicycle across the street is `airBike` (round tyres with a pale rim, a frame of round tubes); its shadow is its own outline, in the same
+sheet and draw as people's. `ready` marks a person's hands so that a changed step never pulls them, and darkens what the body keeps the light from. No parked car has the colour of the two before it (`carColor`). The demo keeps the pavement right under the home empty: there the eye is on the rooms. Round the home somebody is on every crossing, and people meet under the lamps. **Cafés** put tables under parasols on the pavement. Lamps hang on wires over the street, stand on
 iron posts with a bell-shaped head, or are low ones for a park. One stands on three corners of the home's block, by the crossings. Round the sample home they are posts, clear of trees and parked cars.
 
 ## Far away
