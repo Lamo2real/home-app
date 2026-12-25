@@ -317,6 +317,8 @@ const SOFT = /* glsl */ `
     float ltInRoom = ltIn * step(0.0, ltAmb.r);
     // Seen from above the rooms are open: less sky the deeper you look, more on what faces up. Standing inside: none.
     float ltOpen = mix(mix(0.38, 0.95, clamp((ltW.y - ltHome.x) / max(ltHome.y - ltHome.x, 0.1), 0.0, 1.0)), 0.0, ltHome.w);
+    // By night that is all a dark room has: what faces up (a bed, a table, the edge of a bath) catches it down there too, and stands out from its own sides; and those are not lost in a black floor.
+    ltOpen += (1.0 - ltHome.w) * (1.0 - ltHaze.w) * (0.55 * max(ltWn.y, 0.0) * step(0.1, ltW.y) + 0.22 * (1.0 - clamp((ltW.y - ltHome.x) / max(ltHome.y - ltHome.x, 0.1), 0.0, 1.0)));
     vec3 ltSky = mix(mix(vec3(1.0), ltSkyIn.rgb, ltIn), ltOpen * ltSkyIn.rgb, ltInRoom);
     iblIrradiance += (1.0 - ltMode.x) * ltUnder * ltFront() * ltSky * getIBLIrradiance( geometryNormal );
     ltAmb = ltInRoom * max(ltAmb, vec3(0.0));

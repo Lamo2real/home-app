@@ -158,7 +158,7 @@ const LAMP_LEFT = '0.42';
 /** At night: so much of a wall, a shelf or a door of the room is left in the glass beside what shines. The yard is what you look at. */
 const DULL_LEFT = { big: '0.16', small: '0.12' };
 /** How soft the still room is in the glass, metres on the pane: the eye is set on the yard, not on the pane. */
-const SOFT = '0.011';
+const SOFT = '0.02';
 
 /**
  * `small`: a phone. The furniture, the doorways and the other windows as boxes are bands and slabs in its narrow panes: they are left out, the walls are only a breath,
@@ -271,12 +271,19 @@ vec3 ltGlass(vec3 toEye, vec3 n, out float share) {
   vec3 lum_ = vec3(0.2126, 0.7152, 0.0722);
   for (int i = 0; i < ${REAL}; i++) {
     if (lgReal[i].w < 0.5 || dot(N.xz, lgReal[i].xy) < 0.95 || abs(dot(P.xz, lgReal[i].xy) - lgReal[i].z) > 0.12) continue;
-    seen = lgRoom(i, P); vec3 soft_ = seen;
-    for (int j = 0; j < 8; j++) { float turn_ = float(j) * 2.39996, r_ = ${SOFT} * sqrt((float(j) + 1.0) / 8.0); soft_ += min(lgRoom(i, P + r_ * (vLgAlong * cos(turn_) + vec3(0.0, sin(turn_), 0.0))), vec3(3.0 / lgEye)); }
-    seen = mix(soft_ / 9.0, seen, smoothstep(0.8, 1.8, dot(seen, lum_) * lgEye));
+    seen = vec3(0.0); vec3 soft_ = seen;
+    // (Turned a little further with each of the still view's pictures: they add up to one even softness.)
+    for (int j = 0; j < 8; j++) {
+      float turn_ = (float(j) + 8.0 * fract(ltShade.x * 0.618034)) * 2.39996, r_ = ${SOFT} * sqrt((float(j) + fract(ltShade.x * 0.7548777)) / 8.0);
+      vec3 to_ = vLgAlong * cos(turn_) + vec3(0.0, sin(turn_), 0.0);
+      soft_ += min(lgRoom(i, P + r_ * to_), vec3(3.0 / lgEye)); seen += lgRoom(i, P + 0.6 * r_ * to_);
+    }
+    seen *= 0.125; seen = mix(0.125 * soft_, seen, smoothstep(0.8, 1.8, dot(seen, lum_) * lgEye));
   }
   // At night the yard is what you look at: a wall or a shelf of the room is a hint over it, and only what shines (a lamp, the light round the TV) is seen as clearly as glass gives it.
-  share *= mix(mix(${small ? DULL_LEFT.small : DULL_LEFT.big}, 1.0, smoothstep(1.0, 2.8, dot(seen, lum_) * lgEye)), 1.0, ltHaze.w);
+  // Out of a dark room there is next to nothing in the glass: you, before a lit door, are a breath on it and no stranger outside.
+  float dim_ = mix(0.4, 1.0, smoothstep(0.5, 1.3, dot(light, lum_) * lgEye));
+  share *= mix(mix(dim_ * ${small ? DULL_LEFT.small : DULL_LEFT.big}, 0.6, smoothstep(1.5, 3.4, dot(seen, lum_) * lgEye)), 1.0, ltHaze.w);
   // Along the sash a hairline of shadow, where the sheet goes into its groove; the green of glass is only seen looking along it.
   float in_ = min(min(p_.x - lo_.x, hi_.x - p_.x), min(p_.y - lo_.y, hi_.y - p_.y));
   float strip = 0.7 * (1.0 - smoothstep(0.003 - px_, 0.003 + px_, in_)), green = 0.12 * smoothstep(0.45, 0.8, slant) * exp(-max(in_ - 0.003, 0.0) / 0.004);

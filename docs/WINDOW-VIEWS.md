@@ -104,7 +104,8 @@ the yard and, over it, your own room.
   shelf or a door only a sixth of that is left (on a phone an eighth): the yard is what you look at, and what shines (a lamp, the light round the TV) is
   what you see over it. What shines is told by how bright it looks to the eye in that room (`lgEye`). By day it mirrors
   as much as glass really does, but only what is light in the room counts: no milky veil over the view.
-  In a dark room there is nothing to mirror, so the glass is clear.
+  In a dark room there is next to nothing to mirror: you, before a lit door, are only a breath on the glass (`dim_`), and what is lit next door is no
+  lamp for an eye that has opened up for the dark. A lamp shows at a little over half of what the glass would give, so no roof line cuts it in two.
 - **What:** one look into the room for each point of the glass: its walls, its lighter ceiling and its floor, darker where they meet; the furniture and the
   curtains as boxes in their own rough colours, the nearest before the rest (by day only as soft shapes); doorways, as light as the room behind them; the room's other windows, dark; every
   lamp that is on, sharp enough to know it by (`shapeOf`): its own shade with its hems, on its post, on its cord or as a bowl under the
@@ -113,7 +114,7 @@ the yard and, over it, your own room.
   It is as bright as the room: lamps down, and it goes with them. Their colour is the lamps' colour.
 - **Standing still at night** it is the real room: the still view draws it from behind the panes of the two walls with windows (on a phone the one) that
   fill most of the picture (`engine/mirrors.ts` `panes`), for one in four of its pictures each, without the street. It fades in over the boxes, which lie in the same
-  place. Its walls and shelves are a little soft (`SOFT`): the eye is set on the yard, not on the pane. While the view moves nothing more is drawn. There a phone leaves the boxes out,
+  place. It is a little soft (`SOFT`, the lamps in it too, over half as wide): the eye is set on the yard, not on the pane. While the view moves nothing more is drawn. There a phone leaves the boxes out,
   which are bands and slabs in its narrow panes: the walls are a breath, and what shines is seen with its post and its glow.
 - **Its edge:** along the sash runs a hairline of shadow, 3 mm, where the glass goes into its groove. The green of glass is a hair beside it, and only
   when you look along the pane: a green rim round a window makes it a tinted card. From the side the pane mirrors its own white sash and the reveal of the wall. Both follow the measures of `windowFrame`
@@ -133,7 +134,8 @@ the yard and, over it, your own room.
 - **Not there:** in the tour, which keeps its blueprint panes, and without a graphics card, where the window is three.js's own pale glass.
 
 **What is across at night.** Seen from a lit room, the walls of the yard and the street get the light of all the windows round
-them: warm, in broad soft patches, more low down, with a little of the town's grey light over it (`hsYard` in
+them: each lit window throws a warm pool of its own (`light/pools.ts`, one light for the home's house and the street's), and between two
+the wall is nearly dark; the moon is no even wash over it (it keeps a third of itself on upright walls); more low down, with a little of the town's grey light over it (`hsYard` in
 `engine/house/material.ts`, the last of `stLamps` in `engine/street/light.ts`). It is there only while you stand inside: from
 outside the houses are lit as docs/BUILDING.md and docs/STREET.md say. The night outside is a little bluer than the room, not navy
 (`NIGHT_OUT` in `engine/light/home-light.ts`).

@@ -25,7 +25,7 @@ import { drawPlain, noCard } from './no-card';
 import { Pace, PACE, smallScreen, softRatio, type PaceLevel } from './pace';
 import { LEAN, lightRooms, NO_ROOMS, roomShapes, sunInto, sunPatches, sunShare, windowKey, windowLight, type RoomShape, type Rooms, type RoomsLight } from './rooms';
 import { installLight, installPlain } from './shaders';
-import { joinEngine, lt, MAX_PATCHES, MAX_ROOMS, MAX_WINDOWS, put, sky as state, skyChanged } from './shared';
+import { joinEngine, lt, MAX_PATCHES, MAX_ROOMS, MAX_WINDOWS, put, roomLamps, sky as state, skyChanged } from './shared';
 import { SkyView } from './sky';
 import { StillView, type Place } from './still';
 import { Surfaces } from './surfaces';
@@ -88,19 +88,19 @@ const EYE = 9;
  */
 const LEAST = { night: 0.95, day: 1.4 } as const;
 /** Seen from above, with lit rooms beside them, less of it, and as good as grey (white tiles would turn it bright blue): a dark room is as much in the night as the street is, and what comes in by an open door shows. */
-const LEAST_ABOVE = 0.105, MOON_IN = 0.24, ABOVE: Readonly<Rgb> = [0.99, 1.0, 1.02], MOON_ABOVE: Readonly<Rgb> = [1.22, 1.0, 0.8];
+const LEAST_ABOVE = 0.17, MOON_IN = 0.24, ABOVE: Readonly<Rgb> = [0.96, 1.0, 1.06], MOON_ABOVE: Readonly<Rgb> = [1.22, 1.0, 0.8];
 /** Seen from above the moon's patches on the floors of the dark rooms are this much plainer: they and the open doors show which room is which. */
-const MOON_ROOMS = 1.3;
+const MOON_ROOMS = 1.9;
 /** And a lit room sends this much more through its open doors: a hall and a bathroom beside it have a warm side and a shape, and are still plainly dark. */
 const DOORS_ABOVE = 1.6;
 /** So much of the night sky falls in from above: more, and every dark room is one even pale grey. */
-const SKY_ABOVE = 0.5;
+const SKY_ABOVE = 0.75;
 /** Then the night comes in at the windows of the rooms that have no lamp on: this bright in the picture for a square metre of glass right before it, fading into the room. A cool grey, whatever the eye is used to. */
-const NIGHT_PANE = 0.9, NIGHT_COOL: Readonly<Rgb> = [0.985, 0.995, 1.04];
+const NIGHT_PANE = 1.4, NIGHT_COOL: Readonly<Rgb> = [0.985, 0.995, 1.04];
 /** By day, standing in a room with windows, so much of the light that comes round stays: the windows themselves are the light, strong near them and less across the room. White tiles pass it on from wall to wall: a bathroom is not grey. */
 const ROUND_DAY = 0.5, ROUND_TILED = 1.9;
 /** In the evening each lamp is a pool of light, and the wall between two of them darker: so much of what comes round stays; more in a room that only gets light through its door. */
-const ROUND_NIGHT = 0.34, ROUND_DIM = 0.36;
+const ROUND_NIGHT = 0.34, ROUND_DIM = 0.36, ROUND_ADOOR = 1.05;
 /** What comes round has been on white paint again and again and the eye is used to it: so much of the lamps' yellow is gone from it. A lamp's own pool stays warm; a coloured lamp keeps its colour everywhere. */
 const ROUND_WHITE = 0.3;
 /** A room with a window needs less of that by day: the window lights it. White tiles need more. */
@@ -594,7 +594,7 @@ export class HomeLight {
     }
     const e = this.exposure(m, k) * this.wide;
     renderer.toneMappingExposure = e * EXPOSURE;
-    realRoom.lgEye.value = e;
+    realRoom.lgEye.value = e / this.wide; // (in a dark room it opens wider, but what is lit next door is no lamp for that)
     put('ltWb', ...this.eye);
     capTint.value.set(...([1.12, 1, 0.85].map((v, i) => (v * this.eye![1]) / Math.max(0.01, this.eye![i]!)) as Rgb));
     put('ltInside', Math.min(1, PATCH_MOST / Math.max(1e-3, m.sunE * e)), day * k, ((1.5 + day) * (1 - k)) / e);
@@ -645,8 +645,10 @@ export class HomeLight {
       const c = mix3(mix3(round, night.map((v) => (v * lum(round)) / lum(night)) as Rgb, only), plain.map((v) => (v * lum(round)) / lum(plain)) as Rgb, white);
       const r = this.rooms?.list[i], floor = least * (r?.tiled ? WHITE_TILES : r?.windows.length ? 1 + (WINDOWED - 1) * day : 1);
       const own = r?.windows.length ? 1 + ((r.tiled ? ROUND_TILED : ROUND_DAY) - 1) * day * this.shut : 1, warm = [1 - 0.05 * day, 1, 1 + 0.09 * day];
+      // With no lamp of its own on, all it has is what a lit room sends in by the door: that is kept, warm and strongest beside the door.
+      const its = lum([0, 1, 2].map((q) => roomLamps.value[i * 3 + q]!)), dim = ROUND_DIM + (ROUND_ADOOR - ROUND_DIM) * (1 - smoothstep(0, 0.3 * floor, its));
       // With its lamps on a room needs none of the moon: that would be one flat grey over their pools.
-      const lamps = smoothstep(1, 3, (own * lum(c)) / Math.max(1e-6, floor)), base = floor * (1 - 0.75 * evening * lamps), far = own * (1 + (ROUND_DIM + (ROUND_NIGHT - ROUND_DIM) * lamps - 1) * evening);
+      const lamps = smoothstep(1, 3, (own * lum(c)) / Math.max(1e-6, floor)), base = floor * (1 - 0.75 * evening * lamps), far = own * (1 + (dim + (ROUND_NIGHT - dim) * lamps - 1) * evening);
       const l = far * lum(c), more = Math.hypot(l, base) - l;
       // What is added comes from everywhere: only the room's own light has a side.
       if (from[i * 4 + 3]! > 0) from[i * 4 + 3] = (LEAN * l) / Math.max(1e-6, l + more);
