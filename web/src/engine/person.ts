@@ -43,6 +43,8 @@ const SIDES = { far: 0.36, near: 1.62 } as const;
  * what hangs over is dark, also on the side of him that faces away from the windows.
  */
 const ABOVE = { under: 0.5, over: 1.42 } as const;
+/** But his forearms and hands never get less of it than this: with a hand at his hip they lean over in his own shade, and were black. */
+const ARM_LEAST = 0.46;
 /** The nap of wool and cotton stands off the cloth and catches a little light where you look along it: this much of its own colour, never a line. */
 const NAP: Record<string, number> = { sweater: 0.34, rib: 0.3, jeans: 0.2 };
 /** How much deeper than in the file: the folds' slopes, and the contrast of the knit about its own middle grey. */
@@ -63,7 +65,7 @@ const FOLDS = `#include <normal_fragment_maps>
     normal = normalize( normal - cloth[ 0 ] * leans.x - cloth[ 1 ] * leans.y );
   #endif`;
 const LIGHT = `#include <aomap_fragment>
-  float open_ = mix( vPit, 1.0, ends ), kept = open_ * mix( 1.0, open_, 0.55 );
+  float open_ = mix( vPit.x, 1.0, ends ), kept = open_ * mix( 1.0, open_, 0.55 );
   #ifdef USE_AOMAP
     kept *= mix( 0.5, 1.0, texture2D( aoMap, vAoMapUv ).r );
   #endif
@@ -78,6 +80,7 @@ const LIGHT = `#include <aomap_fragment>
     kept *= mix( ${ABOVE.under}, ${ABOVE.over}, smoothstep( -0.9, 0.9, ltWn.y ) );
   #endif
   kept *= 1.0 + nap * pow( 1.0 - saturate( dot( normal, normalize( vViewPosition ) ) ), 2.5 );
+  kept = max( kept, vPit.y * ${ARM_LEAST} );
   kept = min( kept, 1.5 ); // all of it together: no fold is a bright line
   reflectedLight.indirectDiffuse *= kept;
   reflectedLight.directDiffuse *= kept;
@@ -87,14 +90,14 @@ const inTheRoom = (m: THREE.MeshStandardMaterial) => {
   const cloth = m.name === 'sweater' || m.name === 'rib';
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, { folds: { value: cloth ? DEEPER.folds : DEEPER.jeans }, knit: { value: cloth ? (smallScreen() ? DEEPER.knitSmall : DEEPER.knit) : 1 }, sheen_: { value: SHEEN[m.name] ?? 1 }, ends: { value: m.name === 'hair' ? 1 : 0 }, uneven: { value: m.name === 'skin' ? 1 : 0 }, nap: { value: NAP[m.name] ?? 0 } });
-    s.vertexShader = `attribute float pit;\nvarying float vPit;\n${s.vertexShader}`.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vPit = pit;');
-    s.fragmentShader = `uniform float folds;\nuniform float knit;\nuniform float sheen_;\nuniform float nap;\nuniform float ends;\nuniform float uneven;\nvarying float vPit;\n${s.fragmentShader}`.replace('#include <normal_fragment_maps>', FOLDS)
+    s.vertexShader = `attribute vec2 pit;\nvarying vec2 vPit;\n${s.vertexShader}`.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vPit = pit;');
+    s.fragmentShader = `uniform float folds;\nuniform float knit;\nuniform float sheen_;\nuniform float nap;\nuniform float ends;\nuniform float uneven;\nvarying vec2 vPit;\n${s.fragmentShader}`.replace('#include <normal_fragment_maps>', FOLDS)
       .replace('#include <map_fragment>', `#ifdef USE_MAP
     vec4 sampledDiffuseColor = texture2D( map, vMapUv );
     if ( knit > 1.0 ) { float mid = max( 0.01, dot( textureLod( map, vMapUv, 7.0 ).rgb, vec3( 0.333 ) ) ); sampledDiffuseColor.rgb *= pow( max( 0.01, dot( sampledDiffuseColor.rgb, vec3( 0.333 ) ) ) / mid, knit - 1.0 ); }
     diffuseColor *= sampledDiffuseColor;
     // each hair at his nape ends at a height of its own
-    if ( ends > 0.5 && vPit < 0.999 && fract( sin( floor( vMapUv.x * 70.0 ) * 12.9898 ) * 43758.5453 ) > ( vPit - 0.1 ) / 0.9 ) discard;
+    if ( ends > 0.5 && vPit.x < 0.999 && fract( sin( floor( vMapUv.x * 70.0 ) * 12.9898 ) * 43758.5453 ) > ( vPit.x - 0.1 ) / 0.9 ) discard;
   #endif`)
       // Skin shines in patches: where it is redder and darker, on ears, nose and nape, it is a little oily, the rest is dull.
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
@@ -102,7 +105,7 @@ const inTheRoom = (m: THREE.MeshStandardMaterial) => {
     if ( uneven > 0.5 ) roughnessFactor = clamp( roughnessFactor + 0.1 + 2.2 * ( dot( sampledDiffuseColor.rgb, vec3( 0.333 ) ) / max( 0.02, dot( textureLod( map, vMapUv, 5.0 ).rgb, vec3( 0.333 ) ) ) - 1.0 ), 0.5, 0.95 );
   #endif`)
       // his own light too is the colour painted on his corners: a dark belt stays dark
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  #ifdef USE_COLOR\n    totalEmissiveRadiance *= min( vColor.rgb, vec3( 1.0 ) );\n  #endif\n  totalEmissiveRadiance *= mix( vPit, 1.0, ends );')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  #ifdef USE_COLOR\n    totalEmissiveRadiance *= min( vColor.rgb, vec3( 1.0 ) );\n  #endif\n  totalEmissiveRadiance *= mix( vPit.x, 1.0, ends );')
       .replace('#include <aomap_fragment>', LIGHT);
   };
   m.customProgramCacheKey = () => 'lumen-person';
@@ -112,6 +115,7 @@ const ROUNDS = [
   ['upperarm_l', 'lowerarm_l', 0.056], ['lowerarm_l', 'hand_l', 0.045], ['upperarm_r', 'lowerarm_r', 0.056], ['lowerarm_r', 'hand_r', 0.045], ['thigh_l', 'calf_l', 0.085], ['calf_l', 'foot_l', 0.06], ['thigh_r', 'calf_r', 0.085], ['calf_r', 'foot_r', 0.06],
   ['pelvis', 'spine_03', 0.125], ['neck_01', 'Head', 0.06],
 ] as const;
+const FOREARM = /^(lowerarm|hand|index|middle|ring|pinky|thumb)_/;
 /** His sleeves are thick: his arms hang this much further out than the gait has them, clear of his body, radians. */
 const ARMS_OUT = 0.015;
 /** How much further than in the file each finger bends at its three joints when his hands hang, radians: less at the knuckles, for loose fingers hang nearly straight down, the outer ones a little more bent, and hardly at the tips, or the hand is a claw; and how far each goes beside the middle one. */
@@ -342,7 +346,14 @@ export class Person implements Avatar {
       }
       // His hair keeps in it how many of the hairs are still there, from 0.1 (none).
       if (name === 'hair') { const from = m.geometry.getAttribute('position'); for (let i = 0; i < many; i++) out[i] = 0.1 + 0.9 * (1 - (1 - smooth(from.getY(i), NAPE.gone - 0.025, NAPE.whole - 0.02)) * (1 - smooth(from.getZ(i), NAPE.behind, NAPE.beside))); }
-      m.geometry.setAttribute('pit', new THREE.BufferAttribute(out, 1));
+      // And beside it, how much of each point goes along with a forearm or a hand (ARM_LEAST).
+      const { skinIndex: on, skinWeight: much } = m.geometry.attributes as Record<string, THREE.BufferAttribute>, both = new Float32Array(many * 2);
+      for (let i = 0; i < many; i++) {
+        let arm = 0;
+        for (let k = 0; k < 4; k++) if (FOREARM.test(m.skeleton.bones[on!.getComponent(i, k)]?.name ?? '')) arm += much!.getComponent(i, k);
+        both.set([out[i]!, Math.min(arm, 1)], i * 2);
+      }
+      m.geometry.setAttribute('pit', new THREE.BufferAttribute(both, 2));
     }
   }
 
