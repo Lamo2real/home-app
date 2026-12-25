@@ -255,7 +255,8 @@ is at rest, or as you walk in, never before the first view, and is not kept by t
   `web/scripts/person-folds.mjs`: dragged from the seat, creased behind the knees, twisted down the calf and piled on the shoes. They are a relief like the
   sweater's, the corners of the mesh move out with them, and the blue is worn paler along their tops. His hair is short and dark: some 2,200 thin locks that each end in a point, lying the
   way hair grows (round from the crown, forward on top, down at the back), over a darker layer, so nothing pale shows
-  between them. Down the neck the locks get finer and shorter and end over hairs painted on the skin, which get thinner softly (the only part of him that is drawn see-through): no hard lower edge, no specks at the temples. The last locks at the nape go over into the colour of the skin toward their points (`NAPE`): no row of thorns.
+  between them. Down the neck the locks get finer and shorter and end over hairs painted on the skin, which get thinner softly (the only part of him that is drawn see-through): no hard lower edge, no specks at the temples. The last locks at the nape go over into the colour of the skin toward their points (`NAPE`), and the hair painted
+  on the skin under them ends as softly (`person-folds.mjs`): no row of thorns.
 - He is not part of what can be tapped or picked, and he is not in Home, the tour or the Plan.
 - **While his file is on its way** (offline the first time, a slow line) nobody is drawn, never a cruder figure that is
   then swapped for him: you walk as always, and he fades in as soon as he is there. A file that can't be had is asked for

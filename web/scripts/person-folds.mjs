@@ -120,9 +120,9 @@ const skin = gltf.meshes.find((m) => m.name === 'skin').primitives[0], flesh = g
     if (Math.min(a[1], b[1], c[1]) > 0.85 || Math.max(a[1], b[1], c[1]) < 0.7 || Math.min(a[2], b[2], c[2]) > 0.02) continue;
     const [s, u, w] = tri.map(on), e1 = sub(u, s), e2 = sub(w, s), area = e1[0] * e2[1] - e1[1] * e2[0];
     if (Math.abs(area) < 1e-6) continue;
-    for (let y = Math.floor(Math.min(s[1], u[1], w[1])) - 2; y <= Math.max(s[1], u[1], w[1]) + 2; y++) for (let x = Math.floor(Math.min(s[0], u[0], w[0])) - 2; x <= Math.max(s[0], u[0], w[0]) + 2; x++) {
+    for (let y = Math.floor(Math.min(s[1], u[1], w[1])) - 5; y <= Math.max(s[1], u[1], w[1]) + 5; y++) for (let x = Math.floor(Math.min(s[0], u[0], w[0])) - 5; x <= Math.max(s[0], u[0], w[0]) + 5; x++) {
       if (x < 0 || y < 0 || x >= FACE || y >= FACE) continue;
-      const q = [x + 0.5 - s[0], y + 0.5 - s[1]], m = (q[0] * e2[1] - q[1] * e2[0]) / area, o = (e1[0] * q[1] - e1[1] * q[0]) / area, r = 1 - m - o, edge = 2 / Math.sqrt(Math.abs(area));
+      const q = [x + 0.5 - s[0], y + 0.5 - s[1]], m = (q[0] * e2[1] - q[1] * e2[0]) / area, o = (e1[0] * q[1] - e1[1] * q[0]) / area, r = 1 - m - o, edge = 5 / Math.sqrt(Math.abs(area));
       if (Math.min(m, o, r) < -edge) continue;
       const up = a[1] * r + b[1] * m + c[1] * o, back = a[2] * r + b[2] * m + c[2] * o;
       nape[y * FACE + x] = Math.max(nape[y * FACE + x], (1 - soft(up, 0.79, 0.838)) * (1 - soft(back, -0.03, 0.02)));
@@ -164,7 +164,7 @@ const made = await page.evaluate(async ({ SIDE, folds, worn, blue, face, nape, F
     for (const n of [0, 1, 2]) pf.data[o + n] += (bare[n] / bare[3] - pf.data[o + n]) * by;
   }
   f.putImageData(pf, 0, 0);
-  return [await webp(c, 0.8), await webp(d, SIDE > 600 ? 0.82 : 0.75), await webp(e, SIDE > 600 ? 0.86 : 0.8), bare.map((v) => v / bare[3]).join()];
+  return [await webp(c, 0.8), await webp(d, SIDE > 600 ? 0.82 : 0.75), await webp(e, SIDE > 600 ? 0.94 : 0.85), bare.map((v) => v / bare[3]).join()];
 }, { SIDE, folds: folds.toString('base64'), worn: Buffer.from(worn.buffer).toString('base64'), blue: bytes[blue].toString('base64'), face: bytes[face].toString('base64'), nape: Buffer.from(nape.buffer).toString('base64'), FACE });
 await browser.close();
 const [relief, cloth, own] = made.slice(0, 3).map((s) => Buffer.from(s, 'base64'));
