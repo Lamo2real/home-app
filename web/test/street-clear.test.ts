@@ -47,6 +47,11 @@ describe('houses in the way of the home', () => {
     c.look(new THREE.Vector3(8, 45, 80), 0); expect(one()).toBe(255);
     c.look(new THREE.Vector3(8, 90, 150), 1); expect(one()).toBe(0); // from far off it is whole, and stays
   });
+  it('on a computer the one right before the home goes from where the whole building fits too, one to the side stays', () => {
+    const c = new Clearing(readStreet({ v: 1, home: { outline: box(-10, -8, 10, 8), holes: [], top: 18, yard: [] }, houses: [house(-9, -40, 9, -27), house(60, -40, 80, -24)] }).spec, () => 0);
+    c.set(true, true);
+    c.look(new THREE.Vector3(0, 72, 72), 0); expect([...(c.texture.image.data as Uint8Array)].sort()).toEqual([0, 255]);
+  });
   it('on a phone, which stands further off, a house before the home goes from there too, though it hides nothing; those behind it and to the side stay', () => {
     const near = readStreet({ v: 1, home: { outline: box(-10, -8, 10, 8), holes: [], top: 18, yard: [] }, houses: [house(26, -62, 44, -46)] }).spec, one = new Clearing(near, () => 0), all = new Clearing(spec, () => 0), FAR = new THREE.Vector3(8, 90, 150);
     const first = () => (one.texture.image.data as Uint8Array)[0];

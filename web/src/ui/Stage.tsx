@@ -407,11 +407,10 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
       const limit = credit.getBoundingClientRect().top - frame.getBoundingClientRect().top - 8 - home.offsetHeight / 2;
       if (limit > 0) y = Math.min(y, limit);
     }
-    // It hides no chimney: up or a little to the side, its stem still straight down to the home.
+    // It hides no chimney: up on a longer pole, or a little to the side, pole and foot with it.
     const off = houseRef.current?.ui?.flying?.() ? { dx: 0, y } : signOff({ x: at.x, y, w: home.offsetWidth, h: home.offsetHeight }, roof?.over ?? [], bar ? bar.lamps.t + 8 : 0);
     y = off.y;
     home.style.transform = `translate3d(${(at.x + off.dx).toFixed(1)}px, ${y.toFixed(1)}px, 0) translate(-50%, -50%)`;
-    home.style.setProperty('--lead-x', `${(-off.dx).toFixed(1)}px`);
     home.style.visibility = at.visible ? '' : 'hidden';
     setLead(home, at.y - y > home.offsetHeight / 2 ? { x: 0, y: at.y - y } : null);
   }
@@ -554,8 +553,8 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
     // Then the names: each on its own room as it is seen from here, or beside the home with a line to it (lib/room-sight.ts).
     const names = ids.filter((id) => id.startsWith('room:') && seen[id]).map((id) => {
       const [w, h] = pillSize(hotspotRefs.current.get(id)!);
-      // In its smaller letters on a small screen (home.css [data-less]): 12 px instead of 13, with the same air round them.
-      return { id, x: seen[id]!.x, y: seen[id]!.y, w, h, ...(small && { less: { w: Math.ceil((w - 12) * LESS) + 12, h: Math.ceil((h - 2) * LESS) + 2 } }) };
+      // In its smaller letters on a small screen (home.css [data-less]): 12 px instead of 13, with the same air round them. On a computer it looks the same and only stands a little nearer to a wall or a lamp.
+      return { id, x: seen[id]!.x, y: seen[id]!.y, w, h, less: small ? { w: Math.ceil((w - 12) * LESS) + 12, h: Math.ceil((h - 2) * LESS) + 2 } : { w: w - 8, h: h - 2 } };
     });
     const shown = names.filter((n) => seen[n.id]!.visible && n.w > 0);
     // The names of the picked lamp and of those in the chosen room stand beside their lamps; the rooms' names keep off them.

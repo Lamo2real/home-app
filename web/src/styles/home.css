@@ -45,9 +45,7 @@
   .topbar .views[data-fold] { flex: 0 0 auto; gap: 6px; }
   .views[data-fold] .chip { flex: none; min-width: 50px; min-height: var(--tap); gap: 1px; padding: 2px 7px 0; }
   .views[data-fold] .whole-building .chip-text { text-transform: capitalize; }
-  .topbar:has(.views[data-fold]) .tod-pill { min-width: 0; padding: 0 13px 0 11px; gap: 7px; }
-  .topbar:has(.views[data-fold], .go-inside) .tod-chev { display: none; }
-  .topbar:has(.go-inside) .tod-pill { min-width: 0; padding-right: 16px; }
+  .topbar:has(.views[data-fold]) .tod-pill { min-width: 0; padding: 0 9px 0 10px; gap: 6px; }
 }
 /* The narrowest: the time of day is its word alone, so all of them still stand in one row. */
 /* The empty stretch counts no gap of its own, so the row stays one row with wide letters too. */
@@ -187,7 +185,7 @@
 .lead { display: none; position: absolute; left: 50%; top: 50%; width: var(--lead); height: 2px; margin-top: -1px; transform-origin: 0 50%; transform: rotate(var(--lead-turn)); background: var(--lead-ink); box-shadow: 0 0 0 1px var(--lead-edge); pointer-events: none; }
 .lead::after { content: ''; position: absolute; right: -4px; top: -3px; width: 8px; height: 8px; border-radius: 50%; background: inherit; box-shadow: 0 0 0 1px var(--lead-edge); }
 .room-tag[data-lead] > .lead { display: block; }
-.building-home .lead { left: calc(50% + var(--lead-x, 0px)); background: var(--on-enamel); }
+.building-home .lead { background: var(--on-enamel); }
 @media (hover: hover) { .room-tag:hover .room-tag-pill { background: var(--mat-lit); } }
 .room-tag:active .room-tag-pill { scale: 0.97; }
 .building-home .room-tag-pill { padding: 11px 18px; font-size: var(--fs-m); background: var(--mat-enamel); color: var(--on-enamel); box-shadow: inset calc(var(--lx) * -1px) 1px 0 var(--enamel-lit), var(--h3); }

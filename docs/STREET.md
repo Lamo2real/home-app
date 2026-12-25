@@ -201,6 +201,7 @@ is simply gone. On its plot lies a small garden, with shrubs of five sizes (`SHR
 wires stay to be seen from the air, fainter with distance, and end at 170 m: a lamp never hangs on nothing.
 
 In a tall picture (a phone) every house goes that is nearer to the eye than 86 % of the way home (`TALL`): from so far off its roof would fill the lower half of the screen and hide the street.
+In a wide one so does a house right before the home (`WIDE`), up to 76 m from the eye: its roof filled a corner of the picture.
 A house also goes when it stands within 52 m right before the eye, between it and the home (`LOOMS`): only a cropped piece of its wall or roof would be in the picture. While the camera moves there is some play, so nothing flickers; once it rests the choice is made again without play. The same view so always shows the same houses, whichever way the camera came.
 
 ## Trees, cars and small things

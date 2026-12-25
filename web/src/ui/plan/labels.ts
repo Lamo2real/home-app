@@ -62,6 +62,8 @@ export function findLabelSpot(centre: Point, half: number, poly: Point[], blocks
     for (const [dx, dy] of tries) if (consider([centre[0] + dx, centre[1] + dy])) return best;
   }
   if (best || !contain) return best;
+  // A gap between two things may be a hair too narrow for steps of 3 px.
+  if (!soft) for (let d = 1; d <= Math.min(reach, 90); d++) for (const [dx, dy] of [[0, d], [0, -d], [d, 0], [-d, 0]] as const) if (consider([centre[0] + dx, centre[1] + dy])) return best;
   // Nothing straight across, up or down: the free spot nearest the centre anywhere in the room (an L-shaped room, a full one).
   let near = Infinity;
   const xs = poly.map((p) => p[0]), ys = poly.map((p) => p[1]);
@@ -120,11 +122,12 @@ export type DoorTag = { at: Point; half: number; high: number; lines: 1 | 2 };
  */
 export function doorTagOutside(door: Point, out: Point, gap: number, screen: Rect, rects: Rect[], sizes: readonly Omit<DoorTag, 'at'>[]): DoorTag | null {
   const tail = gap + 16, beside = gap + 4, u: Point = [-out[1], out[0]];
-  for (const s of sizes) {
+  // At its tail, on one line or on two; only then beside it.
+  for (const past of [true, false]) for (const s of sizes) {
     // Half of the tag as seen going out, and as seen going along the wall.
     const deep = Math.abs(out[0]) * s.half + Math.abs(out[1]) * (s.high / 2), wide = Math.abs(u[0]) * s.half + Math.abs(u[1]) * (s.high / 2);
-    const spots: [number, number][] = [[tail + deep, 0]];
-    for (let more = 0; more <= 30; more += 6) for (const k of [1, -1]) spots.push([beside + deep, k * (wide + 13 + more)]);
+    const spots: [number, number][] = past ? [[tail + deep, 0]] : [];
+    if (!past) for (let more = 0; more <= 30; more += 6) for (const k of [1, -1]) spots.push([beside + deep, k * (wide + 13 + more)]);
     for (const [o, a] of spots) {
       const at: Point = [door[0] + out[0] * o + u[0] * a, door[1] + out[1] * o + u[1] * a];
       const box: Rect = { l: at[0] - s.half, r: at[0] + s.half, t: at[1] - s.high / 2, b: at[1] + s.high / 2 };

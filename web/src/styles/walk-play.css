@@ -104,11 +104,16 @@
   .walk-settings .walk-row { min-height: 48px; padding-block: 2px; }
 }
 
+/* Its picture over its word: the arrow that says it opens a list stands beside the picture. */
+@media (max-width: 1040px) {
+  .topbar:has(> .walk-room) .tod-pill { position: relative; }
+  .topbar:has(> .walk-room) .tod-chev { position: absolute; right: 4px; top: 7px; width: 14px; height: 14px; margin: 0; }
+}
 /* A narrow window, a tablet, a phone on its side: the keys on top have their picture over their word, so all four stand in one row. */
 @media (min-width: 480px) and (max-width: 1040px) {
   .stage[data-walk='true'] { --more-w: 60px; }
   .topbar:has(> .walk-room) { flex-wrap: nowrap; padding-right: calc(var(--gutter) + var(--more-w) + 8px); gap: 8px; }
-  .topbar:has(> .walk-room) :is(.tod-chev, .tod-weather) { display: none; }
+  .topbar:has(> .walk-room) .tod-weather { display: none; }
   .topbar:has(> .walk-room) > .walk-room { min-width: 0; }
   .topbar:has(> .walk-room) .tod { flex: none; }
   .topbar:has(> .walk-room) :is(.tod-pill, .walk-leave), .chip.walk-set { flex: none; flex-direction: column; justify-content: center; gap: 1px; min-width: 60px; padding: 0 8px; font-size: var(--fs-s); line-height: 1.2; }
@@ -121,7 +126,7 @@
   .stage[data-shelf='open'] { --above-scenes: calc(12px + var(--tap) + 8px + 84px); }
   .stage[data-walk='true'] { --more-w: 104px; }
   .topbar:has(> .walk-room) { flex-wrap: nowrap; padding-right: var(--gutter-p); }
-  .topbar:has(> .walk-room) > .spacer, .topbar:has(> .walk-room) :is(.tod-chev, .tod-weather) { display: none; }
+  .topbar:has(> .walk-room) > .spacer, .topbar:has(> .walk-room) .tod-weather { display: none; }
   .topbar:has(> .walk-room) > .status { flex: none; width: var(--tap); padding: 0; justify-content: center; }
   .topbar:has(> .walk-room) > .status .chip-text { display: none; }
   .topbar:has(> .walk-room) > .walk-room { flex: 1 1 0; min-width: 0; max-width: none; justify-content: flex-start; }
