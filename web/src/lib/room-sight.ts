@@ -286,7 +286,7 @@ export function standNames(
       return sums[j1 * q + i1]! - sums[j0 * q + i1]! - sums[j1 * q + i0]! + sums[j0 * q + i0]! === 0;
     };
     let hard = false, size: Name = n;
-    const good = (x: number, y: number) => own(rect(x, y, size, CELL)) && clear(rect(x, y, size), hard);
+    const good = (x: number, y: number) => own(rect(x, y, size, tight || size === n ? CELL : CELL / 2)) && clear(rect(x, y, size), hard);
     type Place = { x: number; y: number; less?: boolean };
     let best: Place | null = null, far = Infinity;
     const kept = last?.get(n.id), on = (r: Box) => (hung ? HANG * over(r, hung) : 0) + (glazed ? GLASS * over(r, glazed) : 0);
