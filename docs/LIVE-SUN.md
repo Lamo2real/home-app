@@ -113,7 +113,7 @@ sharp picture only once you stand in a room (from above there is no sky to see).
 | Afternoon | `day` | high |
 | Sunset | `golden` | low, orange |
 | Blue hour | `blue` | none |
-| Night | `night` | one low, cool moon to the side, with soft shadows |
+| Night | `night` | one faint, cool moon to the side; the lamps and windows are the light |
 | Live, clear, by the sun's height | `night` under -6°, `blue` up to the horizon, `morning` or `golden` up to 3°, `winter` up to 12°, `low` up to 36°, `day` over that | where it is |
 | Live, cloudy | the same, over to `overcast` as the sun is veiled | fades out |
 
@@ -150,7 +150,7 @@ By day an upright wall outside gets more of the sky on the sun's side and less l
 `shaders.ts`), so walls in the shade are not one flat colour. Metal keeps about a third of the sky's blue.
 
 **No room is black.** Every space is seen with a least light (`LEAST` in `home-light.ts`): at night a dim, slightly cool
-one, as moonlight leaves a room with its lamps off (seen from above less of it, `LEAST_ABOVE`, and a cool grey, the moon in it too, `MOON_ABOVE`, its patches on the floors plainer than when you stand there, `MOON_ROOMS`: a dark room is as much in the night as the street, and an open door throws a warm pool in, and the night comes in at the windows of the rooms with no lamp on and fades across them, `NIGHT_PANE`); by day the light that finds its way into a hall or a bathroom with no
+one, as moonlight leaves a room with its lamps off (seen from above less of it, `LEAST_ABOVE`, and a cool grey, the moon in it too, `MOON_ABOVE`, its patches on the floors plainer than when you stand there, `MOON_ROOMS`, and more of a lit room comes through its open doors, `DOORS_ABOVE`: a dark room is as much in the night as the street, and an open door throws a warm pool in, and the night comes in at the windows of the rooms with no lamp on and fades across them, `NIGHT_PANE`); by day the light that finds its way into a hall or a bathroom with no
 window. A room with light of its own hardly gets any of it, and it has no side it comes from. By day the eye also takes most
 of the sky's blue out of a room, so white walls and ceilings are white; a sunset stays warm. Between two doorways that lead to
 different rooms neither counts, so the light has no edge there (`plan-map.ts`).
@@ -160,7 +160,7 @@ what comes round from the walls is held back (`ROUND_DAY`) and corners and the f
 evenly to all sides, more down to the floor than up to the ceiling (`ltPane`). The outside is seen brighter than the room, but not
 so bright that its colours go: they get a little back, and the sky more, so it keeps its blue (`sky.ts`). The
 still view draws each window as a lamp of its size with real shadows; while you move the shader adds the same light without
-them (`ltWindows`, 8 windows at most). What comes round is less where surfaces meet (`ltCorner`: skirting, ceiling, corners),
+them (`ltWindows`, 8 windows at most). What comes round is less where surfaces meet (`ltCorner`: skirting, ceiling, corners; where a wall meets the ceiling runs a thin cornice, `cornice` in `build.ts`),
 and curtains let the day through (`LT_SHEER`, and a window's own light goes past them); they hang a hand from the glass, so the whole pane lights them, never one point of it. The sun's patch is never so bright that the tiles under it are gone
 (`ltInside`, `PATCH_MOST`; a floor's own sheen of the sun and of the windows is held back by day, `SHEEN`, so the wood's grain shows in the patch), it lights the room from where it falls: the floor there sends warm light up at the wall, the radiator and the furniture beside it (`sunPatches`, `ltBounce`). A bathroom's white tiles send more of it back.
 
@@ -207,7 +207,8 @@ At night the window glass mirrors the lit room, moving and at rest: docs/WINDOW-
   (`ltLampRoom[0].z`), so the corner behind a bath is not a grainy dark patch.
 - **What hangs on a wall and stands out from it** (curtains, radiators, open doors) is in that shape too, so it darkens the wall and
   the floor beside it. What lies flat on it (less than 3 cm: picture frames, trim) is not. An open door that goes for the camera
-  takes its shadow along, as furniture does (`leafKey`).
+  takes its shadow along, as furniture does (`leafKey`). A curtain's shadow ends a hand under its rod (`UNDER_ROD`): a lamp close by
+  shines up past it, and every fold drew a grey scratch on the wall over the rod.
 - **Lamps' own shadows** are in the still view only.
 - Glass throws none.
 
@@ -219,8 +220,8 @@ is lit as the ground it shows; it goes on past its edge as plain ground until th
 round it stands on a lawn. The light the ground sends back up is nearly grey, so grass never turns the walls green. Street
 lamps light the ground and the lower walls at night: the street's own, the 12 nearest to the building, or eight round the
 block when there is no street.
-**The moon of the fixed Night is a real light**: low, cool, with shadows, the key light of the picture while the sky only fills (`MOODS.night`), so every block has a lit and a dark side. It is on the house, the street and, a good deal weaker (`MOON_IN`), in the open home. Standing in a room with its lamps on there is as good as none of it (`MOON_LAMPS`), and the floor mirrors no window: next to lamplight nobody sees moonlight, it would be a grey patch on the wood that comes from nowhere.
-It gives roofs, walls and roads their shape. The sky gives so little that a side the moon does not reach is plainly dark, most under cornices, sills and balconies. A night's blue changes how bright a thing is, not its paint: roofs keep their own copper, tile or zinc (`stTown` in `street/light.ts`, the roof lines of `house/material.ts`). Live does not know where the moon is, so there no moon is drawn and nothing throws a shadow: the town's sky is only paler on one side, the side the fixed Night's moon is on (`StreetSky.side`, `hsNoMoon`, `stNoMoon`).
+**The moon of the fixed Night is a real light**: cool and faint, so a roof's two sides can be told apart (`MOODS.night`). It is not what lights the picture: the street lamps, the shops and the lit windows are, or the night looks like a dim grey day. The rooms get it as strong as before (`moonIn`). It is on the house, the street and, a good deal weaker (`MOON_IN`), in the open home. Standing in a room with its lamps on there is as good as none of it (`MOON_LAMPS`), and the floor mirrors no window: next to lamplight nobody sees moonlight, it would be a grey patch on the wood that comes from nowhere.
+The sky gives so little that a side the moon does not reach is plainly dark, most under cornices, sills and balconies. A night's blue changes how bright a thing is, not its paint: roofs keep their own copper, tile or zinc (`stTown` in `street/light.ts`, the roof lines of `house/material.ts`). Live does not know where the moon is, so there no moon is drawn and nothing throws a shadow: the town's sky is only paler on one side, the side the fixed Night's moon is on (`StreetSky.side`, `hsNoMoon`, `stNoMoon`).
 Its colour is held back on the house (`hsGrey`), and the light over a yard is low, so that a lit room is always
 brighter than what is seen through its windows (`hsGrey`, `hsDim`, `hsYard` in `house/material.ts`). Beside the open home the walls
 outside get about half of that light, the roofs more, the street and its lit pavement about half (`homeOpen`, `stHush`), so the lit rooms are the brightest thing in the picture. From blue hour on the
@@ -282,6 +283,25 @@ the light keeps to about 40 MB, the sun's shadow map and the still view's workin
 On every device only the sky that shows stays on the graphics card, and the working pictures go when the view has moved for 0.7 s.
 
 ## A first visit
+
+A device that has never opened the app has none of its shaders, and the graphics card needs many seconds for those of the full
+look. So the very first picture is drawn with a few small stand-ins (`quick.ts`): the same home from the same camera, every wall,
+roof and chair in its own colour, with the sun and its shadows, the soft light of the sky, the lamps that are on and the street
+lamps, but no reflections and no fine grain. It moves and answers like the full one. Behind it `buildFirst` (engine/index.ts) has the full look's
+shaders built in the background, draws with each once in a corner while nothing moves, then fades the full look in over
+0.6 s, once (at once with Reduce Motion). The street comes in with it: the building's own ground lies there until then. A device that has the shaders saved goes
+straight to the full look when it is ready within 0.4 s. The studio's little pictures wait for the full look (`simple` in the `frame` event).
+
+What keeps the full look's shaders few and small:
+
+- three.js writes the number of lamps into every shader. While the home is hidden, as many dark lamps stand in for its own
+  (`darkLamps`), so the building from outside and the open home share theirs.
+- A wall that turns see-through keeps its shader (`seeThrough`, house/material.ts).
+- The home's lamps are one short loop, and what is only for rooms is left out of everything outside (`shaders.ts`).
+- A shader is asked whether it is done, never read before (`compile-wait.ts`): reading waits for all that the card still has to do.
+- Walking in before its shaders are ready leaves the old picture up until they are (`waitForWalk`), and does not stop the page.
+
+Without a graphics card none of this happens: that drawing has few shaders and shows as before.
 
 The first picture comes first. The sky's light is made once, when that picture is drawn, from the painted sky; the photograph is
 asked for after it. What the fly-in cuts is built for its cutting plane from the start (`compile-wait.ts`), not twice.

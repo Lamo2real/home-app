@@ -7,6 +7,10 @@ import { ownHouses, type P2, type StreetSpec } from '../../lib/street-spec';
 
 /** Hides more than this part of the home's near walls: it goes. Less than that: it comes back. */
 const GOES = 0.1, BACK = 0.05, FADE_MS = 260;
+/** Or more than this part of the pavement and the street at the foot of those walls: a building seen without its street stands on nothing. */
+const FOOT_GOES = 0.16, FOOT_BACK = 0.1;
+/** How far before the walls that is looked for, metres. */
+const FOOT_M = [2.5, 8] as const;
 type Block = { ring: readonly P2[]; box: [number, number, number, number]; top: number };
 type Point = { e: number; n: number; y: number; nx: number; ny: number };
 
@@ -27,7 +31,7 @@ export class Clearing {
   /** One number a house: 0 stands, 255 is gone. */
   readonly texture: THREE.DataTexture;
   private readonly data: Uint8Array; private readonly now: Float32Array; private readonly goal: Uint8Array;
-  private readonly blocks: Block[]; private readonly points: Point[] = [];
+  private readonly blocks: Block[]; private readonly points: Point[] = []; private readonly foot: Point[] = [];
   private readonly eye = new THREE.Vector3(Infinity, 0, 0);
   private on = false; private instant = false; private at = 0;
 
@@ -42,6 +46,7 @@ export class Clearing {
       const b = ring[(i + 1) % ring.length]!, l = Math.hypot(b[0] - a[0], b[1] - a[1]);
       if (l < 2) return;
       for (const t of [0.12, 0.5, 0.88]) for (const h of [0.05, 0.35, 0.7, 1]) this.points.push({ e: a[0] + (b[0] - a[0]) * t, n: a[1] + (b[1] - a[1]) * t, y: own!.top * h, nx: (b[1] - a[1]) / l, ny: -(b[0] - a[0]) / l });
+      if (l > 8) for (const t of [0.08, 0.29, 0.5, 0.71, 0.92]) for (const o of FOOT_M) this.foot.push({ e: a[0] + (b[0] - a[0]) * t + ((b[1] - a[1]) / l) * o, n: a[1] + (b[1] - a[1]) * t - ((b[0] - a[0]) / l) * o, y: 0, nx: (b[1] - a[1]) / l, ny: -(b[0] - a[0]) / l });
     });
   }
 
@@ -65,13 +70,13 @@ export class Clearing {
   }
 
   private choose(eye: THREE.Vector3): void {
-    const a: P2 = [eye.x, -eye.z], seen = this.points.filter((p) => (a[0] - p.e) * p.nx + (a[1] - p.n) * p.ny > 0);
+    const a: P2 = [eye.x, -eye.z], near = (p: Point) => (a[0] - p.e) * p.nx + (a[1] - p.n) * p.ny > 0, seen = this.points.filter(near), foot = this.foot.filter(near);
     if (!seen.length) return;
-    const lo = [Math.min(a[0], ...seen.map((p) => p.e)), Math.min(a[1], ...seen.map((p) => p.n))], hi = [Math.max(a[0], ...seen.map((p) => p.e)), Math.max(a[1], ...seen.map((p) => p.n))];
+    const all = [...seen, ...foot], lo = [Math.min(a[0], ...all.map((p) => p.e)), Math.min(a[1], ...all.map((p) => p.n))], hi = [Math.max(a[0], ...all.map((p) => p.e)), Math.max(a[1], ...all.map((p) => p.n))];
     this.blocks.forEach((b, i) => {
-      let hid = 0;
-      if (b.box[0] < hi[0]! && b.box[2] > lo[0]! && b.box[1] < hi[1]! && b.box[3] > lo[1]!) for (const p of seen) { const t = lastInside(b.ring, a, [p.e, p.n]); if (t >= 0 && eye.y + (p.y - eye.y) * t < b.top) hid++; }
-      this.goal[i] = hid / seen.length > (this.goal[i] ? BACK : GOES) ? 1 : 0;
+      const away = !(b.box[0] < hi[0]! && b.box[2] > lo[0]! && b.box[1] < hi[1]! && b.box[3] > lo[1]!);
+      const hides = (of: Point[]) => { let hid = 0; if (!away) for (const p of of) { const t = lastInside(b.ring, a, [p.e, p.n]); if (t >= 0 && eye.y + (p.y - eye.y) * t < b.top) hid++; } return hid / Math.max(1, of.length); };
+      this.goal[i] = hides(seen) > (this.goal[i] ? BACK : GOES) || hides(foot) > (this.goal[i] ? FOOT_BACK : FOOT_GOES) ? 1 : 0;
     });
   }
 

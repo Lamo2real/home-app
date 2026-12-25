@@ -139,9 +139,9 @@ export type RoomsLight = {
 
 /**
  * Works the rooms' light out and writes it for the shaders. `sky`: the light on a wall outside, which comes in by the
- * windows, `seen` the same as this picture shows it; `open`: what falls in from above while the home is seen without its ceilings (black when it is shut).
+ * windows, `seen` the same as this picture shows it; `open`: what falls in from above while the home is seen without its ceilings (black when it is shut); `doors`: how much more than it is a lit room sends through its doorways.
  */
-export function lightRooms({ list: rooms, at: roomOf }: Rooms, lamps: Iterable<RoomLamp>, points: readonly THREE.PointLight[], sky: THREE.Color, open: THREE.Color, sun?: { to: THREE.Vector3; light: THREE.Color }, seen = sky): RoomsLight {
+export function lightRooms({ list: rooms, at: roomOf }: Rooms, lamps: Iterable<RoomLamp>, points: readonly THREE.PointLight[], sky: THREE.Color, open: THREE.Color, sun?: { to: THREE.Vector3; light: THREE.Color }, seen = sky, doors = 1): RoomsLight {
   const light: Rgb[] = rooms.map(() => [0, 0, 0]);
   /** The same with every lamp in its own colour: what the eye gets used to. */
   const own: Rgb[] = rooms.map(() => [0, 0, 0]);
@@ -178,7 +178,7 @@ export function lightRooms({ list: rooms, at: roomOf }: Rooms, lamps: Iterable<R
     const was = light.map((f) => [...f] as Rgb), wasOwn = own.map((f) => [...f] as Rgb);
     rooms.forEach((r, i) => {
       for (const d of r.doors) {
-        const share = (d.area * ROUND) / rooms[d.to]!.area / (turn + 1), f = was[d.to]!, o = wasOwn[d.to]!;
+        const share = (doors * d.area * ROUND) / rooms[d.to]!.area / (turn + 1), f = was[d.to]!, o = wasOwn[d.to]!;
         add(i, [f[0] * share, f[1] * share, f[2] * share], d.at[0], 1.1, d.at[1], [o[0] * share, o[1] * share, o[2] * share]);
       }
     });

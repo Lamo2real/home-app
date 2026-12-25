@@ -154,6 +154,15 @@ describe('the room in a dark window', () => {
     expect(p.x / p.w).toBeGreaterThan(0); expect(p.x / p.w).toBeLessThan(1);
     expect(camera.position.z).toBe(2.5);
   });
+  it('on a phone only the wall that fills most of the picture is drawn', () => {
+    vi.stubGlobal('screen', { width: 402, height: 874 });
+    const { m, renderer } = set(0);
+    for (let i = 0; i < 40; i++) m.before('light', [0, 1.5], i);
+    vi.unstubAllGlobals();
+    expect(renderer.render.mock.calls.length).toBeGreaterThan(3);
+    expect(renderer.render.mock.calls.length).toBeLessThan(13);
+    expect(realRoom.lgReal1.value).toBeNull();
+  });
   it('never while the view moves, by day, or when nobody walks', () => {
     const night = set(0);
     night.m.before('light', [0, 1.5], 0);

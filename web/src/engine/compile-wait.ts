@@ -6,8 +6,8 @@
  */
 import * as THREE from 'three';
 
-type Program = { isReady?: () => boolean };
-type Props = { get(m: THREE.Material): { currentProgram?: Program } | undefined };
+type Program = { isReady?: () => boolean; usedTimes?: number };
+type Props = { get(m: THREE.Material): { currentProgram?: Program; programs?: Map<string, Program> } | undefined };
 /** What this needs of a WebGLRenderer (a test stands in its own). */
 export type Compiler = {
   compile(scene: THREE.Object3D, camera: THREE.Camera, lit?: THREE.Scene): Set<THREE.Material> | void;
@@ -68,8 +68,9 @@ function compileCut(renderer: Compiler, scene: THREE.Object3D, camera: THREE.Cam
  * Builds `scene`'s shaders for `camera` now, then resolves true once the GPU has finished them all (or there was
  * nothing to wait for), false when `current()` turned false first (a newer build) or it took too long. Never rejects.
  * `lit`: the scene whose lights it stands in, when `scene` is only a part of it (your figure, docs/WALK.md).
+ * `patience`: longer than usual, where a simple picture stands meanwhile (light/quick.ts).
  */
-export function compileAndWait(renderer: Compiler, scene: THREE.Object3D, camera: THREE.Camera, current: () => boolean, lit?: THREE.Scene): Promise<boolean> {
+export function compileAndWait(renderer: Compiler, scene: THREE.Object3D, camera: THREE.Camera, current: () => boolean, lit?: THREE.Scene, patience = GIVE_UP_MS): Promise<boolean> {
   let left: Set<THREE.Material>;
   try {
     left = compileCut(renderer, scene, camera, lit);
@@ -78,6 +79,11 @@ export function compileAndWait(renderer: Compiler, scene: THREE.Object3D, camera
     return Promise.resolve(false);
   }
   const props = renderer.properties;
+  // The shaders that were just asked for, not the one a material has when it is asked again: the picture on the screen uses the same
+  // materials with other shaders, done long ago, and what is built here would be taken for done with them.
+  const wanted = new Map<THREE.Material, Program[]>();
+  for (const m of left) wanted.set(m, [...(props?.get(m)?.programs?.values() ?? [])]);
+  const done = (p: Program) => p.usedTimes === 0 || (p.isReady?.() ?? true);
   const t0 = Date.now();
   return new Promise((resolve) => {
     const poll = () => {
@@ -86,13 +92,13 @@ export function compileAndWait(renderer: Compiler, scene: THREE.Object3D, camera
         for (const m of left) {
           const program = props?.get(m)?.currentProgram;
           // No program: the material was thrown away (or never built); nothing to wait for.
-          if (!program || (program.isReady?.() ?? true)) left.delete(m);
+          if (!program || (done(program) && wanted.get(m)!.every(done))) left.delete(m);
         }
       } catch {
         left.clear();
       }
       if (!left.size) { resolve(true); return; }
-      if (Date.now() - t0 > GIVE_UP_MS) { resolve(false); return; }
+      if (Date.now() - t0 > patience) { resolve(false); return; }
       setTimeout(poll, POLL_MS);
     };
     poll();

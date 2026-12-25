@@ -43,12 +43,18 @@ uniform vec4 ltStreetTint;
 uniform vec4 ltOut;
 uniform vec4 ltHaze;
 uniform vec4 ltFill;
-vec3 ltW; vec3 ltWn; float ltIn = 0.0; float ltFar = 0.0;
+vec3 ltW; vec3 ltWn;
+#ifdef LT_OUTSIDE
+// Never in the home, said before anything is built: all that is only for its rooms is left out of these shaders, and there are many of them.
+const float ltIn = 0.0; const float ltFar = 1.0; const float ltUnder = 1.0;
+#else
+float ltIn = 0.0; float ltFar = 0.0;
+// What the furniture over it leaves of the light on the floor.
+float ltUnder = 1.0;
+#endif
 // The space this spot is in (below zero: in none), the one through the nearest doorway, and how much of what comes round there
 // gets to it through that doorway, 0 .. 0.5.
 vec3 ltSpace = vec3(-1.0);
-// What the furniture over it leaves of the light on the floor.
-float ltUnder = 1.0;
 // How any lamp's light arrives here, and whose: 1 every lamp's; else those of the space, and some of the next one's.
 vec3 ltLamp = vec3(1.0); vec4 ltWhose = vec4(1.0, -1.0, -1.0, 0.0);
 // The nearest doorway: its middle at half its height, the way it runs and the way through it, as the camera sees them; half its size; how near (0: far off).
@@ -85,12 +91,9 @@ float ltThrough(vec3 lamp, vec3 at) {
 void ltPlace(vec3 viewPos, vec3 viewNormal) {
   ltWn = viewNormal * mat3(viewMatrix);
   ltW = cameraPosition - viewPos * mat3(viewMatrix) + ltWn * 0.06;
-  #ifdef LT_OUTSIDE
-    ltFar = 1.0;
-  #else
+  #ifndef LT_OUTSIDE
     vec2 e = min(ltW.xz - ltPlan.xy, ltPlan.zw - ltW.xz);
     ltFar = 1.0 - step(ltHome.x - 0.05, ltW.y) * step(ltW.y, ltHome.y) * step(-0.4, min(e.x, e.y));
-  #endif
   ltIn = ltHome.z * (1.0 - ltFar);
   if (ltIn > 0.5) {
     vec2 uv = clamp((ltW.xz - ltMapBox.xy) * ltMapBox.zw, 0.001, 0.999);
@@ -112,6 +115,7 @@ void ltPlace(vec3 viewPos, vec3 viewNormal) {
     // Standing inside, what is in no space is the street's side of an outside wall (past a window's glass): the sky lights it.
     else if (ltHome.w > 0.5) { ltIn = 0.0; ltFar = 1.0; }
   }
+  #endif
   // A lamp in space number n - 1 keeps to it while the view moves (nothing shades it then), and shines through a doorway as far
   // as it can be seen through it. What it throws out of a window is as bright, and of the same colour, as the lamp itself looks in the picture.
   ltLamp = vec3(mix(1.0, ltUnder, 0.72 + 0.13 * step(0.5, ltShade.x))) / mix(vec3(1.0), max(ltOut.rgb, vec3(0.05)), ltFar * step(0.5, ltOut.w));
@@ -148,7 +152,7 @@ vec3 ltRoomLight() {
   return mix(c, next, ltSpace.z) + 13.0 * ltSpace.z * (1.0 - ltHome.w) * (1.0 - ltHaze.w) * vec3(1.12, 1.0, 0.72) * max(next - c, vec3(0.0));
 }
 // What faces up gets a little less of what comes round; a ceiling more, most by day: the light from the windows lands on the floor first.
-float ltTurned() { return 0.92 - 0.18 * ltWn.y + 0.2 * ltHaze.w * max(0.0, -ltWn.y); }
+float ltTurned() { return 0.92 - 0.18 * ltWn.y - 0.12 * ltHaze.w * ltHome.w * max(0.0, -ltWn.y) + 0.2 * ltHaze.w * (1.0 - ltHome.w) * max(0.0, -ltWn.y); }
 // How a window shines, by how far to its side a spot is (the cosine) and how far under it (1: straight down): evenly from all of its
 // pane, and more of it down to the floor, from the sky, than up to the ceiling, from the ground.
 float ltPane(float c, float down) { return c * smoothstep(0.19, 0.34, c) * (0.95 + 0.6 * down); }
@@ -234,6 +238,23 @@ vec3 ltMirrored(vec3 viewDir, vec3 viewNormal, float rough, float metal) {
   }
   return mix(all_, c, own);
 }
+// Where two surfaces meet less of the light that comes round gets in: along the skirting, under the ceiling, up a corner. Cloth
+// before a window lets the day through, so by day a curtain is brighter than the wall beside it.
+float ltCorner() {
+  if (ltSpace.x < 0.0) return 1.0;
+  vec4 b = ltRoomBox[int(ltSpace.x)];
+  vec2 e = max(min(ltW.xz - b.xy, b.zw - ltW.xz), 0.0), n = abs(ltWn.xz);
+  float side = 1.0 - abs(ltWn.y), c = 0.3 * exp(-max(ltW.y, 0.0) / 0.16) + 0.26 * exp(-max(ltHome.y - 0.05 - ltW.y, 0.0) / 0.25) + 0.3 * exp(-(n.x > n.y ? e.y : e.x) / 0.3);
+  // A ceiling goes softly darker toward its walls, and most in its corners.
+  c = 1.0 - mix(0.2 * exp(-min(e.x, e.y) / 0.32) + 0.16 * exp(-(e.x + e.y) / 0.5), c, side);
+  // By day the windows are the light, and what comes round is what is left of it: the corners are plain to see.
+  // In the evening it is what the lamps leave of it.
+  c = mix(c, c * c, max(ltHome.w, 1.0 - ltHaze.w));
+  #ifdef LT_SHEER
+    c *= 1.0 + 1.6 * ltInside.y;
+  #endif
+  return c;
+}
 // The windows' own light while the view moves: bright near the glass, less across the room. The still view does it with real shadows.
 // The ceiling is lit by the whole window at once and by the ground outside, never by one point of it: evenly, a little less right over
 // the window, so it goes from light to less light with no edge. In the still view too, where a window is a cone that never gets up there.
@@ -248,26 +269,10 @@ vec3 ltWindows() {
     float d2 = dot(v, v) + 0.2 * w.w;
     vec3 d = v * inversesqrt(d2);
     float mine = min(1.0, float(to.z == ltWhose.y) + ltWhose.w * float(to.z == ltWhose.z));
-    if (up_ > 0.0) { float r2 = dot(v, v) + 1.6, a = -dot(to.xy, v.xz) / sqrt(r2); s += mine * w.w * 0.42 * (0.45 + 0.55 * max(a, 0.0)) * smoothstep(-0.9, 0.1, a) / r2; continue; }
+    if (up_ > 0.0) { float r2 = dot(v, v) + 1.6, a = -dot(to.xy, v.xz) / sqrt(r2); s += mine * w.w * 0.42 * (0.45 + 0.55 * max(a, 0.0)) * smoothstep(-0.9, 0.1, a) / (r2 * (0.8 + 0.09 * r2)); continue; }
     s += mine * w.w * max(0.0, dot(ltWn, d)) * ltPane(-dot(to.xy, d.xz), d.y) / d2;
   }
-  return ltDay.rgb * s;
-}
-// Where two surfaces meet less of the light that comes round gets in: along the skirting, under the ceiling, up a corner. Cloth
-// before a window lets the day through, so by day a curtain is brighter than the wall beside it.
-float ltCorner() {
-  if (ltSpace.x < 0.0) return 1.0;
-  vec4 b = ltRoomBox[int(ltSpace.x)];
-  vec2 e = max(min(ltW.xz - b.xy, b.zw - ltW.xz), 0.0), n = abs(ltWn.xz);
-  float side = 1.0 - abs(ltWn.y), c = 0.3 * exp(-max(ltW.y, 0.0) / 0.16) + 0.26 * exp(-max(ltHome.y - 0.05 - ltW.y, 0.0) / 0.25) + 0.3 * exp(-(n.x > n.y ? e.y : e.x) / 0.3);
-  c = 1.0 - mix(0.26 * exp(-min(e.x, e.y) / 0.3), c, side);
-  // By day the windows are the light, and what comes round is what is left of it: the corners are plain to see.
-  // In the evening it is what the lamps leave of it.
-  c = mix(c, c * c, max(ltHome.w, 1.0 - ltHaze.w));
-  #ifdef LT_SHEER
-    c *= 1.0 + 1.6 * ltInside.y;
-  #endif
-  return c;
+  return ltDay.rgb * s * mix(1.0, ltCorner(), up_);
 }
 // How much of the sky an upright wall outside gets by day: more on the sun's side, less down in the street, where the houses
 // across are in the way. Else all the walls in the shade would be one flat colour.
@@ -604,6 +609,14 @@ export function installLight() {
 		}
 		${LEAF}
 		#endif`);
+  // three writes every lamp out in full in every shader of the home, which takes the graphics card half of the time it needs to build
+  // one. Where none of them throws a shadow (all but the still view) they are one short loop, and a lamp that is off is passed over.
+  const text = C.lights_fragment_begin!, from = text.indexOf('#pragma unroll_loop_start', text.indexOf('#if ( NUM_POINT_LIGHTS > 0 ) && defined( RE_Direct )')), end = '#pragma unroll_loop_end';
+  const to = text.indexOf(end, from) + end.length, whole = text.slice(from, to);
+  const shade = /#if defined\( USE_SHADOWMAP \) && \( UNROLLED_LOOP_INDEX < NUM_POINT_LIGHT_SHADOWS \)[\s\S]*?#endif/;
+  if (from < 0 || !shade.test(whole)) throw new Error('Lumen: three.js changed its shader text "lights_fragment_begin"');
+  const short = whole.replace(/#pragma unroll_loop_(start|end)/g, '').replace(shade, '').replace('pointLight = pointLights[ i ];', 'pointLight = pointLights[ i ];\n\t\tif ( pointLight.color == vec3( 0.0 ) ) continue;');
+  C.lights_fragment_begin = `${text.slice(0, from)}#if NUM_POINT_LIGHT_SHADOWS > 0\n${whole}\n#else\n${short}\n#endif${text.slice(to)}`;
   // In the still view the sun stands in for a piece of the sky: in the open home that is as strong as the top lets it in;
   // standing in a room it is a piece of the room's own light, which only the furniture and you keep off. Even light has no
   // highlights: a floor would show one dot for every direction.
@@ -618,7 +631,11 @@ export function installLight() {
 		else if ( ltFar > 0.5 ) directLight.color *= 1.0 - 0.5 * ltAgainst();
 		if ( ltFar > 0.5 ) { float ltFlare = 1.0 - 0.88 * ltAgainst(); material.specularColor *= ltFlare; material.specularF90 *= ltFlare; }
 		// The sun's patch in a room: never so bright that the floor or the tiles under it are gone.
-		if ( ltMode.y < 0.5 && ltIn > 0.5 ) directLight.color *= mix( 1.0, ltInside.x, ltHome.w ) * ltMoonIn.rgb;
+		if ( ltMode.y < 0.5 && ltIn > 0.5 ) {
+			// Looked down into, a pale wall in the full sun beside open floors would burn out to white: a photographer holds it back, and its corners and the sun's edge show.
+			float ltPale = ( 1.0 - ltHome.w ) * ltHaze.w * ( 1.0 - abs( ltWn.y ) ) * smoothstep( 0.4, 0.75, dot( material.diffuseColor, vec3( 0.2126, 0.7152, 0.0722 ) ) );
+			directLight.color *= mix( 1.0, ltInside.x, ltHome.w ) * ltMoonIn.rgb * ( 1.0 - 0.55 * ltPale );
+		}
 		#endif`);
   swap(C, 'lights_fragment_begin', '#if ( NUM_RECT_AREA_LIGHTS > 0 ) && defined( RE_Direct_RectArea )', `#if defined( LT_LIT ) && ( NUM_DIR_LIGHTS > 0 )
 	if ( ltMode.y > 0.5 && ltIn > 0.5 ) reflectedLight.directSpecular = ltShine;

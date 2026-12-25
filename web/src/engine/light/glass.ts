@@ -14,6 +14,7 @@
 import * as THREE from 'three';
 import type { Fixture, Furniture, HomeLayout } from '../../../../shared/contract';
 import { furnitureParts, resolveFixture } from '../../lib/catalog';
+import { smallScreen } from './pace';
 import { CELLS } from './plan-map';
 import type { RoomLamp, Rooms } from './rooms';
 
@@ -153,7 +154,11 @@ const LAMP_SEEN = '4.8';
 /** At night: so much of what two panes mirror is seen beside the yard, and so much of the lamps in it: they hang in the room, they do not float before it. */
 const ROOM_SEEN = '0.5', LAMP_LEFT = '0.42';
 
-const MIRROR = /* glsl */ `
+/**
+ * `small`: a phone. The furniture, the doorways and the other windows as boxes are bands and slabs in its narrow panes: they are left out, the walls are only a breath,
+ * and what shines is seen, with its post and its glow. Standing still the real room is there (engine/mirrors.ts `panes`).
+ */
+const MIRROR = (small: boolean) => /* glsl */ `
 varying vec2 vLgAt; varying vec2 vLgHalf; varying vec3 vLgAlong;
 uniform vec4 lgLow[${MAX_THINGS}]; uniform vec4 lgHigh[${MAX_THINGS}]; uniform vec4 lgInk[${MAX_THINGS}];
 uniform vec4 lgLamp[${MAX_SHINES}]; uniform vec4 lgLight[${MAX_SHINES}]; uniform vec4 lgYou[1];
@@ -175,7 +180,8 @@ vec3 ltGlass(vec3 toEye, vec3 n, out float share) {
   vec3 e_ = min(q - lo, hi - q); float day = ltHaze.w, crease = e_.x + e_.y + e_.z - min(e_.x, min(e_.y, e_.z)) - max(e_.x, max(e_.y, e_.z)), near = run;
   vec3 own = mix(mix(vec3(0.7, 0.65, 0.58), vec3(0.84, 0.82, 0.78), smoothstep(hi.y - 0.05, hi.y, q.y)), vec3(0.3, 0.17, 0.09), 1.0 - smoothstep(0.0, 0.07, q.y)) * (1.0 - 0.4 * exp(-max(crease, 0.0) / 0.22));
   vec3 glow = vec3(0.0), at_ = q;
-  for (int i = 0; i < ${MAX_THINGS}; i++) {
+  ${small ? 'own *= 0.3;' : ''}
+  for (int i = 0; i < ${small ? 0 : MAX_THINGS}; i++) {
     if (lgLow[i].w != mine) continue;
     vec3 a = (lgLow[i].xyz - P) * inv, z = (lgHigh[i].xyz - P) * inv, in3 = min(a, z), out3 = max(a, z);
     float t = max(in3.x, max(in3.y, in3.z)), deep = min(out3.x, min(out3.y, out3.z)) - t;
@@ -260,7 +266,7 @@ vec3 ltGlass(vec3 toEye, vec3 n, out float share) {
   }
   // At night the yard is what you look at: a wall or a shelf of the room is a hint over it, and only what shines (a lamp, the light round the TV) is seen as clearly as glass gives it.
   float shine = dot(seen, vec3(0.2126, 0.7152, 0.0722)) / max(dot(light, vec3(0.2126, 0.7152, 0.0722)) * RECIPROCAL_PI, 1e-4);
-  share *= mix(mix(0.42, 1.0, smoothstep(0.9, 2.6, shine)), 1.0, ltHaze.w);
+  share *= mix(mix(${small ? '0.24' : '0.42'}, 1.0, smoothstep(0.9, 2.6, shine)), 1.0, ltHaze.w);
   // Along the sash a hairline of shadow, where the sheet goes into its groove; the green of glass is only seen looking along it.
   float in_ = min(min(p_.x - lo_.x, hi_.x - p_.x), min(p_.y - lo_.y, hi_.y - p_.y));
   float strip = 0.7 * (1.0 - smoothstep(0.003 - px_, 0.003 + px_, in_)), green = 0.12 * smoothstep(0.45, 0.8, slant) * exp(-max(in_ - 0.003, 0.0) / 0.004);
@@ -283,7 +289,7 @@ export function clearGlass(m: THREE.MeshStandardMaterial) {
       void main() { vec2 lgBy = vec2(length(modelMatrix[0].xyz), length(modelMatrix[1].xyz)); vLgAt = position.xy * lgBy; vLgHalf = abs(vLgAt); vLgAlong = modelMatrix[0].xyz / lgBy.x;`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <lights_pars_begin>', '#include <lights_pars_begin>\nuniform vec4 ltBack;\n#ifdef LT_LIT\nfloat ltShare = -1.0, ltRim = 0.0;\n#endif')
-      .replace('void main() {', `#ifdef LT_LIT\n${MIRROR}\n#endif\nvoid main() {`)
+      .replace('void main() {', `#ifdef LT_LIT\n${MIRROR(smallScreen())}\n#endif\nvoid main() {`)
       .replace('#include <opaque_fragment>', `#include <opaque_fragment>
       #ifdef LT_LIT
       if (ltHome.z > 0.5) ltFar = 0.0, gl_FragColor.rgb = ltGlass(vViewPosition, normal, ltShare), ltShare = max(ltShare, ltRim);

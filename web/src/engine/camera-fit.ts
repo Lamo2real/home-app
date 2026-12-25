@@ -95,6 +95,19 @@ export function fitDistance(
   return hi;
 }
 
+/** How low the camera goes round the building, radians from straight above: on an upright phone a little less, or the roof across the street hides the street. */
+export const LOWEST = { wide: 1.22, tall: 1.1 } as const;
+/**
+ * Outside, how far under the building's middle the camera looks, metres. The whole of it on screen: at its middle. Nearer than
+ * that (`fit`, where it just fits the free part of the screen) not all of it can be seen, and what the scene bar would
+ * cover is the foot and the pavement it stands on: so it looks lower, all the more the lower the camera itself is.
+ * `half`: half the building's height.
+ */
+export function aimDown(polar: number, dist: number, fit: number, half: number): number {
+  const near = THREE.MathUtils.clamp((fit / Math.max(dist, 1) - 1) / 0.3, 0, 1), low = THREE.MathUtils.smoothstep(polar, 0.8, LOWEST.wide);
+  return half * near * (0.33 + 0.53 * low);
+}
+
 /** A first guess at a view of something `span` metres across round `center`, for a screen of this aspect. */
 export function viewFor(aspect: number, center: THREE.Vector3, span: number, polar: number, azimuth: number): CameraView {
   const vfov = (BASE_FOV * Math.PI) / 180;

@@ -69,19 +69,24 @@ const PLAIN = new THREE.Color('#77756d'), LAWN = new THREE.Color('#5d6b45');
 const PHOTO = 0.85;
 
 /**
- * A photo's colours, small and soft, for the ground past it; and their middle. Null without a canvas (tests). The browser
- * makes it small by itself, so the page never waits for a large picture to come back from the graphics card.
+ * A photo's colours, small and soft, for the ground past it; and their middle. Null without a canvas (tests). They are read from
+ * the photo's own small copy, which never left memory: asked back from the graphics card, even a small picture waits for all that
+ * the card still has to do, and the page stood still for almost two seconds before its first picture.
  */
 async function rimOf(photo: GroundPhoto): Promise<{ map: THREE.DataTexture; mean: THREE.Color } | null> {
   const n = 32;
   let d: Uint8ClampedArray;
   try {
-    const small = await createImageBitmap(photo.image as ImageBitmapSource, { resizeWidth: n, resizeHeight: n, resizeQuality: 'high' });
     const canvas = document.createElement('canvas');
     canvas.width = canvas.height = n;
     const g = canvas.getContext('2d', { willReadFrequently: true })!;
-    g.drawImage(small, 0, 0, n, n);
-    small.close();
+    g.imageSmoothingQuality = 'high';
+    if (photo.little) g.drawImage(photo.little, 0, 0, n, n);
+    else {
+      const small = await createImageBitmap(photo.image as ImageBitmapSource, { resizeWidth: n, resizeHeight: n, resizeQuality: 'high' });
+      g.drawImage(small, 0, 0, n, n);
+      small.close();
+    }
     d = g.getImageData(0, 0, n, n).data;
   } catch { return null; }
   const data = new Uint16Array(n * n * 4), mean = new THREE.Color(0, 0, 0), at = new THREE.Color();
@@ -216,7 +221,7 @@ export class Surfaces {
       const p = near[i];
       put('ltStreet', p?.[0] ?? 0, p?.[1] ?? 0, p?.[2] ?? 0, p ? street * STREET_LAMP * lampPower(p[1] - (b?.min.y ?? 0)) : 0, i);
     }
-    put('ltStreetTint', 1, 0.72, 0.44, near.length && street > 0 ? 1 : 0);
+    put('ltStreetTint', 1, 0.63, 0.34, near.length && street > 0 ? 1 : 0);
     // The house adds its lamps up itself: with what the lit street sends back up its walls.
     this.building?.setLamps(near);
     this.building?.setGlow(0.9 * lit, ROOM_LIGHT / Math.max(0.2, exposure), street * STREET_LAMP);

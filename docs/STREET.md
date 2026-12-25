@@ -125,8 +125,8 @@ else comes from flat maps seen from above, worked out in the browser:
   Shop windows, and the home's own building, light the pavement right before them.
 - **Night** is dark over the roofs and lit below: a yard or a lane also gets a little light from the windows round it. What no lamp
   reaches has only cool moonlight, and shadows of the fixed Night's moon, so a block keeps its corners. Dry asphalt has a long soft sheen toward a street lamp. A street lamp is a cone that points down: on a wall its
-  light ends in a soft edge about the first floor, and over that only a weak warm glow from the pavement is left. Open ground between the lamps gets a little of the town's lit sky, so a crossing still reads.
-- **Lit windows** glow from dusk on, about a quarter of them, each a room with its own lamp behind the glass.
+  light ends in a soft edge about the second floor, and over that only a weak warm glow from the pavement is left. Open ground between the lamps gets a little of the town's lit sky, so a crossing still reads.
+- **Lit windows** glow from dusk on, about a third of them (`share` in `houses.ts`), each a room with its own lamp behind the glass.
 - **Haze** goes in before the tone curve, so far houses sink into the sky's own colour. In the home's scene the street adds
   none near you (`air: 0`): engine/light draws the haze over everything there, and twice of it was a grey veil over the whole town.
   Only seen from outside, and only from about 150 m on, the street lays some air of its own between the houses: paler and cooler with every block, never over the home or the street beside it.
@@ -193,7 +193,8 @@ mesh, so they cost triangles but no draw calls.
 ## Seen from outside
 
 `clear.ts`. In the building view a house that hides more than a tenth of the near walls of the home's own house goes, and
-comes back when it hides less than a twentieth. It fades in a quarter of a second as a fine grain; with Reduce Motion it
+comes back when it hides less than a twentieth. So does one that hides more than 16 % of the pavement and the street at the foot of
+those walls: a building seen without its street stands on nothing. It fades in a quarter of a second as a fine grain; with Reduce Motion it
 is simply gone. Its plot of ground stays. While you fly in, walk or look out of a window every house stands. The lamps'
 wires stay to be seen from the air, fainter with distance, and end at 170 m: a lamp never hangs on nothing.
 

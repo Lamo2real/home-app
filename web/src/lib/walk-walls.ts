@@ -9,7 +9,7 @@
 import type { HomeLayout } from '../../../shared/contract';
 import { distance, DOOR_DEFAULTS, pointInPolygon, polygonArea, WALL_DEFAULTS, wallLength, type Point } from './layout-edit';
 import { readItem, writeItem } from './storage';
-import { lensFor, smooth, snugTurn, turnIn, ceilingOver, furnitureBlocks, lampBlocks, THIRD, turnBetween, within, type Block, type CameraWorld, type Span, type Vec3 } from './third-person';
+import { lensFor, smooth, snugTurn, awayTurn, turnIn, ceilingOver, furnitureBlocks, lampBlocks, THIRD, turnBetween, within, type Block, type CameraWorld, type Span, type Vec3 } from './third-person';
 import { doorsOut, walledIn } from './walk';
 
 /** Whether walls open for the camera behind you, or stop it. */
@@ -319,6 +319,7 @@ export function openWorld(layout: HomeLayout): CameraWorld {
       const right = long(1), left = long(-1);
       return right + left > 0 ? (right - left) / (right + left) : 0;
     },
+    runsOn: (me) => !!rooms.find((r) => pointInPolygon(me, r.polygon))?.runsOn,
     snug: (me) => small.find(({ r }) => pointInPolygon(me, r.polygon))?.much ?? 0,
   };
 }
@@ -392,7 +393,8 @@ function crowding(plan: OpenPlan, cam: Vec3, me: Point, yaw: number, pitch: numb
   const lens = lensFor(aspect, arm, snug, door?.much ?? 0) / 2, wide = Math.atan(Math.tan((lens * Math.PI) / 180) * (finite(aspect) ? aspect : 1));
   // In a doorway it is turned in past you, away from the shoulder it is over.
   const beside = (cam[0] - me[0]) * Math.cos(yaw) - (cam[2] - me[1]) * Math.sin(yaw);
-  const ahead = yaw + (door ? turnIn(aspect, beside) * smooth(door.much) : 0) + snugTurn(aspect, beside) * snug * (1 - smooth(door?.much ?? 0));
+  const framed = smooth(door?.much ?? 0);
+  const ahead = yaw + turnIn(aspect, beside) * framed + (snugTurn(aspect, beside) * snug + (mine?.runsOn ? awayTurn(aspect, beside) * (1 - snug) : 0)) * (1 - framed);
   let full = 0;
   for (let i = -FAN; i <= FAN; i++) {
     const a = ahead + (wide * i) / FAN, d: Point = [-Math.sin(a), -Math.cos(a)];

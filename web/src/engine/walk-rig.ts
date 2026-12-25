@@ -24,7 +24,7 @@ export type WalkStep = { world: WalkWorld; input: WalkInput; yaw: number; pitch:
 /** Tests: whose eyes, where you stand and what you do, the camera and its place beside, behind and over you, how much of the figure is drawn (0..1), and whether it is the person from his file. */
 export type WalkFigure = {
   camera: WalkCamera; pos: Point; heading: number; speed: number; anim: Anim;
-  eye: Vec3; side: number; arm: number; up: number; /** How much of a doorway's own picture it has, 0..1. */ door: number; shown: number; still: boolean; person: boolean;
+  eye: Vec3; side: number; arm: number; up: number; /** How far it is turned from the way you look, to the left, radians. */ toe: number; /** How much of a doorway's own picture it has, 0..1. */ door: number; shown: number; still: boolean; person: boolean;
 };
 
 /** The person's file, with his pictures in full and at half the size. Hosted files are kept for a year: a new one gets a new name (scripts/person.mjs). */
@@ -340,8 +340,8 @@ export class WalkRig {
 
   get figure(): WalkFigure | null {
     if (!this.on) return null;
-    const { pos, heading, speed, anim } = this.fig, { side, arm, up, door, still } = this.rig;
-    return { camera: this.eyes, pos: [...pos], heading, speed, anim, eye: cameraAt(this.rig, ...this.look), side, arm, up, door, shown: this.shown, still, person: !!this.avatar?.person };
+    const { pos, heading, speed, anim } = this.fig, { side, arm, up, toe, door, still } = this.rig;
+    return { camera: this.eyes, pos: [...pos], heading, speed, anim, eye: cameraAt(this.rig, ...this.look), side, arm, up, toe, door, shown: this.shown, still, person: !!this.avatar?.person };
   }
 
   dispose() {

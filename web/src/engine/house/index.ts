@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { housePoint, type HousePlace, type HousePoint, type HouseSpec } from '../../lib/house-spec';
 import { buildHouse, lowRoof, materialList, onRoofs, PIECES, windowList, type HouseMesh, type Piece } from './build';
 import { drawsPlain } from '../light/no-card';
-import { groundMaterial, houseUniforms, LAMPS, STACKS, paneMaterial, shadowMaterial, wallMaterial, windowGlow, windowGlowMaterial, type HouseUniforms } from './material';
+import { groundMaterial, houseUniforms, LAMPS, seeThrough, STACKS, paneMaterial, shadowMaterial, wallMaterial, windowGlow, windowGlowMaterial, type HouseUniforms } from './material';
 import { FRONTS, frontTops, homeFront, type HomeFront } from './front';
 import { HousePictures } from './pictures';
 import { sectionGeometry } from './section';
@@ -18,6 +18,14 @@ export const PIECE_NAMES: Record<Piece, string> = { below: 'below', home: 'home-
 
 /** The piece that lifts off is drawn after everything it is seen through. */
 const VEIL = 20;
+
+/** Where the home's house has its first floor over the ground floor, over the ground, and how high a floor is (material.ts hsFloors). */
+function storeys(spec: HouseSpec): [number, number] {
+  const f = spec.bodies[spec.home.body]!.floors, up = f.length > 2 ? (f.at(-1)! - f[1]!) / (f.length - 2) : 3;
+  return [(f[1] ?? 4) - (spec.ground ?? 0), up > 2 ? up : 3];
+}
+/** The sheet metal the house has on its roof, for the flashing on the open home's walls; -1 when it has none. */
+const metalOf = (spec: HouseSpec): number => { const all = Object.values(spec.materials), own = spec.bodies[spec.home.body]!.roof?.slopes?.at(-1)?.material, i = own ? Object.keys(spec.materials).indexOf(own) : -1; return all[i]?.kind === 'seam' ? i : all.findIndex((m) => m.kind === 'seam'); };
 
 export class HouseModel {
   readonly root = new THREE.Group();
@@ -69,7 +77,7 @@ export class HouseModel {
     this.tallest = built.tallest;
     const kinds = materials.map((m) => m.kind), small = !!o.small;
     this.pictures = o.was?.pictures.share(kinds, small) ?? new HousePictures(kinds, small, o.anisotropy ?? 1);
-    this.uniforms = houseUniforms(materials, windowList(spec), this.pictures, built.heights.ground, onRoofs(spec));
+    this.uniforms = houseUniforms(materials, windowList(spec), this.pictures, built.heights.ground, onRoofs(spec), storeys(spec));
     this.uniforms.hsTop.value = built.tallest;
     spec.bodies.flatMap((b) => (b.things ?? []).filter((t) => t.kind === 'chimney')).slice(0, STACKS).forEach((t, i) => { const p = housePoint(place, t.at); this.uniforms.hsStacks.value[i]!.set(p[0], p[1], Math.max(t.size[0], t.size[1]) / 2, 1); });
     const walls = wallMaterial(this.uniforms), panes = paneMaterial(this.uniforms), shadow = { walls: shadowMaterial(this.uniforms, 'walls'), panes: shadowMaterial(this.uniforms, 'panes') };
@@ -153,7 +161,7 @@ export class HouseModel {
       this.root.add(this.low);
     }
     // Without a graphics card the home keeps its plain walls: nothing more is built or drawn.
-    const front = o.rooms && o.wall && !drawsPlain() ? homeFront(built.solid.home, built.panes.home, built.walls, o.rooms) : null;
+    const front = o.rooms && o.wall && !drawsPlain() ? homeFront(built.solid.home, built.panes.home, built.walls, o.rooms, metalOf(spec)) : null;
     if (!front) return;
     this.ways = front.ways;
     const mine = { ...this.uniforms, ...this.frontOwn }, high = o.wall!;
@@ -200,10 +208,12 @@ export class HouseModel {
       m.visible = k > 0.004;
       m.position.y = lift;
       m.renderOrder = k < 1 ? VEIL + 1 : -1.1;
-      (m.material as THREE.Material).transparent = k < 1;
+      this.fades(m.material as THREE.Material, k < 1);
     }
     for (const m of this.veil) { m.visible = k < 1 && k > 0.004; m.position.y = lift; }
   }
+
+  private fades(m: THREE.Material, on: boolean) { if (drawsPlain()) m.transparent = on; else seeThrough(m, on); }
 
   /** For the view out of the home's windows: leaves out the wall right before its rooms and every wall you are behind, or puts them back. */
   setLookOut(on: boolean) { this.uniforms.hsOut.value = on ? 1 : 0; this.showGlow(); }
@@ -219,11 +229,11 @@ export class HouseModel {
   /** How much of it shows, 0..1: below 1 it is see-through, for the last moment of the fly-in. */
   setOpacity(k: number) {
     this.uniforms.hsFade.value = k;
-    for (const { mesh, piece } of this.meshes) if (piece === 'below') (mesh.material as THREE.Material).transparent = k < 1;
+    for (const { mesh, piece } of this.meshes) if (piece === 'below') this.fades(mesh.material as THREE.Material, k < 1);
     this.frontOwn.hsFade.value = this.lowOwn.hsFade.value = k;
-    if (this.low) this.low.material.transparent = k < 1;
-    for (const m of this.front) (m.material as THREE.Material).transparent = k < 1;
-    if (this.section) { this.section.material.transparent = k < 1; this.section.material.opacity = k; }
+    if (this.low) this.fades(this.low.material, k < 1);
+    for (const m of this.front) this.fades(m.material as THREE.Material, k < 1);
+    if (this.section) { this.fades(this.section.material, k < 1); this.section.material.opacity = k; }
   }
 
   /** `lit`: 0 by day .. 1 at night (how many lamps are on indoors); `gain`: how bright they look; `street`: the street lamps, 8 with all of them on (light/surfaces.ts). From blue hour (6.4) on the sky over the town counts on the roofs too, or dusk would be darker than night. */

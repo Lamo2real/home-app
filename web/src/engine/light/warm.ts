@@ -32,8 +32,8 @@ export class Warmer {
    * Draws the next few things whose shaders are new to this `kind` of picture, with the camera, the lights and the target as they are
    * set (call three's compile() for them first). True while there are more.
    */
-  step(scene: THREE.Scene, camera: THREE.Camera, kind: string): boolean {
-    const all = this.fresh(scene, kind), next = all.slice(0, this.many);
+  step(scene: THREE.Scene, camera: THREE.Camera, kind: string, many = this.many): boolean {
+    const all = this.fresh(scene, kind), next = all.slice(0, many);
     if (!next.length) return false;
     const show = new Set(next.map(([, o]) => o)), masks: [THREE.Object3D, number][] = [], culled: THREE.Object3D[] = [];
     scene.traverse((o) => {
@@ -70,13 +70,14 @@ export class Warmer {
 
   /**
    * Does `draw` again and again until it says there is no more (it sets the picture up, calls `step`, and puts everything
-   * back), each time only once the graphics card is done with the last. Resolves false when `current()` turned false first.
+   * back), each time only once the graphics card is done with the last. Resolves false when `current()` turned false first. While
+   * something moves (`rests()` is false) it waits: a move never stutters for it.
    */
-  async all(draw: () => boolean, current: () => boolean): Promise<boolean> {
+  async all(draw: () => boolean, current: () => boolean, rests: () => boolean = () => true): Promise<boolean> {
     const gl = this.renderer.getContext() as WebGL2RenderingContext;
     this.many = this.least;
     for (;;) {
-      await nextFrame();
+      do await nextFrame(); while (current() && !rests());
       if (!current()) return false;
       const t0 = performance.now(), more = draw(), fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
       gl.flush();

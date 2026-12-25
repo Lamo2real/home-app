@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { expect, it } from 'vitest';
+import { M } from '../src/engine/build';
 import { HomeCaster, leafKey } from '../src/engine/light/caster';
 
 it('leaves out what has faded away for the camera, and has it back afterwards', () => {
@@ -78,4 +79,17 @@ it('is not drawn for a sun that gives no light, and always for a lamp', () => {
   shines = false;
   expect(from(new THREE.OrthographicCamera())).toBe(0);
   expect(from(new THREE.PerspectiveCamera())).toBe(Infinity);
+});
+
+it('a curtain\'s shadow ends under its rod, and starts at the floor as before: no scratches on the wall over it', () => {
+  const home = new THREE.Group(), curtain = new THREE.Mesh(new THREE.BoxGeometry(1, 2.4, 0.4), M.curtain);
+  curtain.position.y = 1.2; curtain.userData.leans = 0.13;
+  home.add(curtain);
+  const c = new HomeCaster(home);
+  c.make([], []);
+  const { geometry } = c.things!;
+  geometry.computeBoundingBox();
+  expect(geometry.boundingBox!.max.y).toBeLessThan(2.3);
+  expect(geometry.boundingBox!.max.y).toBeGreaterThan(2.1);
+  expect(geometry.boundingBox!.min.y).toBeCloseTo(0);
 });

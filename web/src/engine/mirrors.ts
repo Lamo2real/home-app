@@ -117,11 +117,11 @@ export class Mirrors {
   /**
    * At night a window mirrors the lit room: while the view moves its shader makes that up from plain boxes (light/glass.ts), and the still
    * view, which has time, draws the room itself behind the panes of the two walls that fill most of the picture. One in four of its pictures
-   * draws each; the others keep it. By day the outside outshines it, and a phone keeps the boxes.
+   * draws each; the others keep it. By day the outside outshines it. A phone draws only the largest wall's, small.
    */
   private panes(look: Look, stand: readonly [number, number] | null, turn: number) {
     const on = realRoom.lgReal.value;
-    if (look !== 'light' || !stand || this.small || turn < 0 || lt.ltHaze.value[3]! > 0.5 || drawsPlain() || typeof this.renderer.getDrawingBufferSize !== 'function') { on.fill(0); this.walls = []; return; }
+    if (look !== 'light' || !stand || turn < 0 || lt.ltHaze.value[3]! > 0.5 || drawsPlain() || typeof this.renderer.getDrawingBufferSize !== 'function') { on.fill(0); this.walls = []; return; }
     if (turn === 0 || !this.walls.length) { on.fill(0); this.walls = this.inSight(); }
     this.walls.forEach((w, i) => {
       if (on[i * 4 + 3] && (turn * 0.6180339887 + 0.5 * i) % 1 > 0.25) return;
@@ -170,7 +170,7 @@ export class Mirrors {
       const uniforms: Glass['uniforms'] = { mrOn: { value: 0 }, mrMap: { value: null }, mrAt: { value: new THREE.Matrix4() }, mrLight: { value: 0 } };
       out.push({ size, wall: { o, n, off, g: { w: box[1] - box[0], h: box[3] - box[2], room: SOME_ROOM, uniforms } } });
     }
-    return out.sort((a, b) => b.size - a.size).slice(0, REAL).map((e) => e.wall);
+    return out.sort((a, b) => b.size - a.size).slice(0, this.small ? 1 : REAL).map((e) => e.wall);
   }
 
   private mirrors(look: Look, stand: readonly [number, number] | null, turn: number) {

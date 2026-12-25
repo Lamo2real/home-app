@@ -21,14 +21,17 @@ export const ZOOM_RANGE = [17, 19] as const;
 /** Without Esri's answer: zoom 18, about 0.3 m a pixel in the north of Europe. */
 export const DEFAULT_ZOOM = 18;
 const TILE_PX = 256;
+/** The longer side of a photo's small copy, px. */
+const LITTLE_PX = 128;
 /** Metres a tile pixel covers at the equator at zoom 0 (Web Mercator). */
 const PX0_M = 156543.034;
 
 /**
  * A picture on the ground: its edges in metres east (west, east) and north (south, north) of the site. `roof`: false
  * for a made-up ground (the demo), which must not be laid on the roofs; a real photo from above is (by default).
+ * `little`: the same picture small, painted straight into memory, for its colours (engine/light/surfaces.ts).
  */
-export type GroundPhoto = { image: HTMLCanvasElement; west: number; east: number; south: number; north: number; roof?: boolean };
+export type GroundPhoto = { image: HTMLCanvasElement; little?: HTMLCanvasElement; west: number; east: number; south: number; north: number; roof?: boolean };
 export type TileGrid = { z: number; x0: number; x1: number; y0: number; y1: number; west: number; east: number; south: number; north: number };
 
 export const tileUrl = (z: number, x: number, y: number) => IMAGERY_URL.replace('{z}', String(z)).replace('{y}', String(y)).replace('{x}', String(x));
@@ -77,13 +80,21 @@ export async function loadGroundPhoto(site: Pick<Site, 'lat' | 'lon'>, radius: n
   canvas.height = (g.y1 - g.y0 + 1) * TILE_PX;
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('no 2D canvas');
+  const little = document.createElement('canvas'), k = LITTLE_PX / Math.max(canvas.width, canvas.height);
+  little.width = Math.max(1, Math.round(canvas.width * k));
+  little.height = Math.max(1, Math.round(canvas.height * k));
+  const small = little.getContext('2d', { willReadFrequently: true });
+  if (small) small.imageSmoothingQuality = 'high';
   const jobs: Promise<void>[] = [];
   for (let x = g.x0; x <= g.x1; x++) for (let y = g.y0; y <= g.y1; y++) {
-    jobs.push(loadTile(tileUrl(g.z, x, y)).then((img) => ctx.drawImage(img, (x - g.x0) * TILE_PX, (y - g.y0) * TILE_PX)));
+    jobs.push(loadTile(tileUrl(g.z, x, y)).then((img) => {
+      ctx.drawImage(img, (x - g.x0) * TILE_PX, (y - g.y0) * TILE_PX);
+      small?.drawImage(img, (x - g.x0) * TILE_PX * k, (y - g.y0) * TILE_PX * k, TILE_PX * k, TILE_PX * k);
+    }));
   }
   const done = await Promise.allSettled(jobs);
   if (!done.some((r) => r.status === 'fulfilled')) throw new Error('no photo tile loaded');
-  return { image: canvas, west: g.west, east: g.east, south: g.south, north: g.north };
+  return { image: canvas, ...(small && { little }), west: g.west, east: g.east, south: g.south, north: g.north };
 }
 
 /** How many metres one tile pixel covers on the ground at `lat` and `zoom`. */

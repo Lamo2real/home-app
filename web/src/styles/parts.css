@@ -76,7 +76,7 @@
     radial-gradient(120% 120% at calc(50% + var(--lx) * -28%) 118%, var(--cap-1), var(--cap-2) 72%);
 }
 
-/* ---------- dimmer: a cap you slide; the light fills the slot behind it ---------- */
+/* ---------- dimmer: a cap you slide; the light fills the slot behind it. The rest of the slot is plain, so it does not look darker toward Bright ---------- */
 .slider {
   --g-core: #fff4e2; --g-body: #f6c98a; --g-halo: #ffc27e; --v: 0; --cap: 36px;
   --lit-to: calc(var(--cap) / 2 + (100% - var(--cap)) * var(--v) / 100);
@@ -84,12 +84,12 @@
 }
 .slider::-webkit-slider-runnable-track {
   height: 20px; border-radius: 10px;
-  background: linear-gradient(90deg, var(--g-core), var(--g-body)) 0 0 / var(--lit-to) 100% no-repeat, var(--mat-channel);
+  background: linear-gradient(90deg, var(--g-core), var(--g-body)) 0 0 / var(--lit-to) 100% no-repeat, var(--slot);
   box-shadow: var(--cut-rim), var(--cut), 0 0 calc(18px * var(--spill)) color-mix(in srgb, var(--g-halo) calc(var(--spill) * var(--v) * 0.5%), transparent);
 }
 .slider::-moz-range-track {
   height: 20px; border-radius: 10px; box-shadow: var(--cut-rim), var(--cut);
-  background: linear-gradient(90deg, var(--g-core), var(--g-body)) 0 0 / var(--lit-to) 100% no-repeat, var(--mat-channel);
+  background: linear-gradient(90deg, var(--g-core), var(--g-body)) 0 0 / var(--lit-to) 100% no-repeat, var(--slot);
 }
 .slider::-webkit-slider-thumb {
   -webkit-appearance: none; width: var(--cap); height: 44px; margin-top: -12px; border: 0; border-radius: 11px; outline: 1px solid var(--cap-rim);
