@@ -360,7 +360,8 @@ void hsSurface() {
   // Out of a room by day the wall across stands in its own shade, and paint there is deep and full: dark stays dark, a pale trim stays pale.
   float seen = hsOut * (1.0 - hsLit); c = mix(c, 1.3 * pow(max(c, 0.0), vec3(1.36)), seen);
   hsBump.xy *= mix(1.0 + 0.9 * seen, 1.5, coat); // plaster: its relief is what the sun picks out
-  hsColour = c;
+  // The flashing round the open home is bare zinc, not the roof's slate: that was a dark line round it.
+  hsColour = vHsRim < 1e5 && hsRoof[int(vHsMat + 0.5)] > 0.5 ? vec3(0.27, 0.255, 0.235) : c;
 }
 // The relief's normal in the surface's own directions, from how its picture lies on the screen.
 vec3 hsBumped(vec3 n) {
@@ -749,7 +750,7 @@ export function wallMaterial(u: HouseUniforms): THREE.MeshStandardMaterial {
       .replace('#include <begin_vertex>', `#include <begin_vertex>\nvHsMat = hsMat.x; vHsShade = hsMat.y / 255.0; vHsUv = uv; vHsTear = abs(normal.y) < 0.1 && uv.x > ${(TEAR * 0.75).toFixed(1)} ? floor(uv.x / ${TEAR.toFixed(1)} + 0.25) : 0.0; vHsUv.x -= ${TEAR.toFixed(1)} * vHsTear; vHsTear /= ${TEARS.toFixed(1)}; vHsY = hsFront > 0.5 && position.y > 900.0 ? 0.0 : position.y;\n${VERTEX_BODY.replace('HS_TOP', '(position.y > 900.0 ? hsTops[int(hsMat.w + 0.5)] + position.y - 1000.0 : 1e6)')}\nvHsRim = hsFront > 0.5 ? hsTops[int(hsMat.w + 0.5)] : 1e6;\nvHsOver = position.y > hsCut && abs(hsMat.z - 1.0) > 0.5 ? 1.0 : 0.0;\nif (position.y > hsCut) transformed.y = mix(transformed.y, vHsOver > 0.5 ? hsCut : hsCut - 0.025, hsLid);\n${leftOut(`(${BEFORE.walls} || hsHidden(hsMat.w))`)}`);
     s.fragmentShader = s.fragmentShader
       .replace('#include <shadowmap_pars_fragment>', `#include <shadowmap_pars_fragment>\n${counts(COMMON + WALLS, u)}`)
-      .replace('#include <color_fragment>', `#include <color_fragment>\nif (vHsY > vHsRim) discard;\n${GONE}${OPEN_CUT}hsSurface();\n// (The flashing round the open home is bare zinc, not the roof's slate: that was a dark line round it.)\nif (vHsRim < 1e5 && hsRoof[int(vHsMat + 0.5)] > 0.5) hsColour = vec3(0.27, 0.255, 0.235);\ndiffuseColor.rgb = hsColour;`)
+      .replace('#include <color_fragment>', `#include <color_fragment>\nif (vHsY > vHsRim) discard;\n${GONE}${OPEN_CUT}hsSurface();\ndiffuseColor.rgb = hsColour;`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = hsRough;')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = hsMetal;')
       .replace('#include <normal_fragment_maps>', 'normal = normalize(mix(hsBumped(normal), (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz, hsFlat));')
@@ -774,7 +775,7 @@ reflectedLight.directDiffuse += BRDF_Lambert(material.diffuseColor) * (hsStreet(
 // A flat roof of grey felt between red ones looks navy under a blue night: the blue is taken out.
 { vec3 flat_ = mix(vec3(1.0), vec3(1.22, 0.97, 0.8), hsMoon * smoothstep(0.985, 0.998, vHsN.y)); reflectedLight.directDiffuse *= flat_; reflectedLight.indirectDiffuse *= flat_; reflectedLight.indirectSpecular *= flat_; reflectedLight.directSpecular *= flat_; }
 // The flashing round the open home lies in the shade of walls that are not drawn, with bits of sun through their windows: held back both ways, or it looks torn.
-if (vHsRim < 1e5 && hsRoof[int(vHsMat + 0.5)] > 0.5) { reflectedLight.directDiffuse *= 0.6; reflectedLight.directSpecular *= 0.2; reflectedLight.indirectDiffuse = hsGrey(reflectedLight.indirectDiffuse, 0.7) * mix(2.1, 1.0, hsLit); reflectedLight.indirectSpecular = hsGrey(reflectedLight.indirectSpecular, 0.7); }
+if (vHsRim < 1e5 && hsRoof[int(vHsMat + 0.5)] > 0.5) { reflectedLight.directDiffuse = 0.68 * hsGrey(reflectedLight.directDiffuse, 0.85); reflectedLight.directSpecular *= 0.2; reflectedLight.indirectDiffuse = hsGrey(reflectedLight.indirectDiffuse, 0.7) * mix(2.1, 1.0, hsLit); reflectedLight.indirectSpecular = hsGrey(reflectedLight.indirectSpecular, 0.7); }
 // Beside the open home at night the walls outside stay well under the lit rooms: those are what you see first.
 { float under = 1.0 - (0.52 - 0.2 * max(vHsN.y, 0.0)) * hsCutOpen * hsLit * (1.0 - hsOut); reflectedLight.directDiffuse *= under; reflectedLight.indirectDiffuse *= under; reflectedLight.indirectSpecular *= under; }
 // Under a night sky plaster and stone have the town's grey-brown, whatever way they face, and a pale trim is no lighter than the wall it is on: nothing there would light it.
