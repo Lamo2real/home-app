@@ -626,9 +626,11 @@ export async function createHouse(
     if (quick && late && here()) { late = false; await quick.with(() => compileAndWait(renderer as unknown as Compiler, scene, camera, here)); }
     if (!here()) return;
     const fresh = performance.now() - t0 > FRESH_MS;
-    const show = () => { simple = true; anchorsDirty = true; requestRender(); };
+    // The tour's blueprint has no simple picture: it waits on its own navy, as ever.
+    const blueprint = () => !!tourRun && !showsHome(tourRun);
+    const show = () => { if (blueprint()) return; simple = true; anchorsDirty = true; requestRender(); };
     // Nothing saved: the simple picture first, by itself. What the graphics card has to build for the full one would only hold it up.
-    if (quick && fresh) { show(); await new Promise<void>((r) => { simpleShown = r; }); }
+    if (quick && fresh && !blueprint()) { show(); await new Promise<void>((r) => { simpleShown = r; }); }
     let built = false;
     const t1 = performance.now();
     const all = firstShaders(simple).then(() => { built = true; });
@@ -647,11 +649,11 @@ export async function createHouse(
         if (open) showWorld(true);
         const more = inCorner(() => light.warmer.step(scene, camera, 'screen'));
         applyFade(fade);
-        if (simple) drawSimple(); else renderer.clear();
+        if (simple && !blueprint()) drawSimple(); else renderer.clear();
         return more;
       };
       // (While something moves in the simple picture, or a hand is on it, nothing is drawn with for the first time: it would stutter.)
-      const rests = () => !simple || swift || (atRest() && performance.now() - touchedAt > HAND_MS);
+      const rests = () => !simple || swift || blueprint() || (atRest() && performance.now() - touchedAt > HAND_MS);
       // The picture that comes, cut a little: what only the cut shows is drawn with too. Behind a simple picture there is time for
       // the way in or out as well: half open, and at its other end.
       const first: [number | null, boolean] = [building && fade === 1 ? 0.97 : null, false];
@@ -660,6 +662,7 @@ export async function createHouse(
     } while (late && here());
     if (!here()) return;
     hold = '';
+    if (blueprint() && simple) { simple = false; quick!.dispose(); }
     // A tour that waited meanwhile starts its move now, not somewhere in the middle of it.
     if (tourRun?.shot && !tourRun.settled && !simple) tourRun.t0 = WARM_FRAME;
     softFrom = simple && !reducedMotion() ? performance.now() : 0;
@@ -713,7 +716,7 @@ export async function createHouse(
       }
     }
     still?.drop();
-    if (waits) return;
+    if (waits) { simpleShown?.(); simpleShown = null; return; }
     let more = false;
 
     if (tourRun) {
