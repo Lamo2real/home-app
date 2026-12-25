@@ -23,6 +23,7 @@ import { SHOP_GLSL, SHOPS } from './shops';
 import { registerMaterial } from '../light/materials';
 import { SUN_LEAST } from '../light/moods';
 import { CELLS } from '../light/plan-map';
+import { POOLS } from '../light/pools';
 import { lt, maps, MAX_ROOMS, roomLamps } from '../light/shared';
 import type { HousePictures } from './pictures';
 
@@ -176,15 +177,16 @@ vec3 hsDim(vec3 light, vec3 c, vec3 n) {
   vec3 e = light + c * RECIPROCAL_PI * moon * vec3(0.00022, 0.00028, 0.0004) * (0.5 + 0.7 * max(n.y, 0.0)) * (1.0 + 1.1 * hsNoMoon);
   return hsGrey(e, 0.72 * hsLit) * hsHeld(c);
 }
-// Seen out of a lit room at night: what a yard full of lit windows gives its walls, warm and in broad soft patches, most of it
+// Seen out of a room at night: what a yard full of lit windows gives its walls, each a warm pool of its own (light/pools.ts), more of it
 // lower down; and a cooler rest of the town's light over all of it. Without it the wall across is one flat dark blue.
+${POOLS}
 vec3 hsYard(vec3 p, vec3 n) {
   #ifdef LT_LIT
   if (ltHome.w < 0.02 || hsLit < 0.02) return vec3(0.0);
-  float up = max(p.y - hsGround, 0.0), side = 1.0 - 0.75 * max(n.y, 0.0), patch_ = hsNoise(vec2((p.x + p.z) * 0.19 + 3.0, p.y * 0.23)) * 0.6 + hsNoise(vec2((p.x - p.z) * 0.41, p.y * 0.37 + 7.0)) * 0.4;
+  float up = max(p.y - hsGround, 0.0), side = 1.0 - 0.75 * max(n.y, 0.0), pool_ = ltPools(p, n);
   // The lamps down in the yard and its lit ground send light up the walls: strongest low down, still seen under the eaves.
-  vec3 lamps_ = vec3(0.17, 0.108, 0.058) * exp(-up / 8.0) * (0.75 + 0.5 * patch_);
-  return ltHome.w * hsLit * side * (lamps_ + vec3(0.05, 0.034, 0.02) * (0.35 + 1.3 * patch_) * mix(0.45, 1.0, exp(-up * up / 160.0)) + vec3(0.01, 0.01, 0.011));
+  vec3 lamps_ = vec3(0.17, 0.108, 0.058) * exp(-up / 6.0) * (0.4 + 0.9 * pool_);
+  return ltHome.w * hsLit * side * (lamps_ + vec3(0.05, 0.034, 0.02) * (0.14 + 3.4 * pool_) * mix(0.6, 1.0, exp(-up * up / 160.0)) + vec3(0.008, 0.0085, 0.01));
   #else
   return vec3(0.0);
   #endif
@@ -799,6 +801,7 @@ reflectedLight.directDiffuse = hsGrey(reflectedLight.directDiffuse, 0.45 * hsLit
 { // Looking out of the home there is no shadow drawn over there: what a ledge, a balcony or the depth of the yard keeps off is all in here.
   float day = hsOut * (1.0 - hsLit), side = 1.0 - abs(vHsN.y);
   hsOpen = pow(max(hsOpen, 0.02), 1.0 + 1.3 * day) * mix(1.0, mix(0.7, 1.15, smoothstep(3.0, 17.0, vHsP.y - hsGround)), day * side); }
+reflectedLight.directDiffuse *= 1.0 - 0.65 * hsOut * hsLit * (1.0 - abs(vHsN.y)); // out of a room at night the moon is no wash over the wall across: its pools of window light are what you see
 { float dusk = hsLit * (1.0 - hsOut); hsOpen = pow(max(hsOpen, 0.02), 1.0 + 0.9 * dusk); } // at night no wall across sends light in under a ledge
 reflectedLight.indirectDiffuse *= hsOpen; reflectedLight.indirectSpecular *= hsOpen * hsOpen; reflectedLight.directDiffuse *= mix(1.0, hsOpen, 0.5);
 // The sheen of so bright a sky would lie over that shade like milk.

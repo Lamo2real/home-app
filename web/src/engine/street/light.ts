@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import type { StreetSpec, GroundWeather, Season } from '../../lib/street-spec';
 import { drawsPlain } from '../light/no-card';
+import { POOLS } from '../light/pools';
 import { homeOpen } from '../light/shared';
 import { beams, driving } from './traffic';
 import { areaOf, drawnIn, groundMap, heightMap, lampMap, openMap, shadeMap, fillRing, type Area } from './maps';
@@ -197,7 +198,7 @@ export type Patch = {
   uniforms?: Record<string, THREE.IUniform>;
 };
 
-const HEAD = /* glsl */ `
+const HEAD = /* glsl */ `${POOLS}
 varying vec3 vStP; varying vec3 vStN; varying float vStRise;
 uniform sampler2D stSunMap; uniform sampler2D stStill; uniform vec4 stMap;
 uniform vec3 stLamp; uniform vec3 stHaze; uniform vec3 stZenith; uniform vec3 stAcross; uniform vec3 stBounce; uniform vec3 stSunTo; uniform float stGlowK; uniform float stHush; uniform float stBare; uniform float stSunPart; uniform float stFar; uniform float stNight; uniform float stMoon; uniform float stNoMoon; uniform float stWet; uniform float stSnow;
@@ -261,7 +262,7 @@ export function outside(m: THREE.MeshStandardMaterial, light: StreetLight, p: Pa
       .replace(/#if \( NUM_(POINT|SPOT|RECT_AREA)_LIGHTS > 0 \)/g, '#if 0 && ( NUM_$1_LIGHTS > 0 )')
       .replace('getDirectionalLightInfo( directionalLight, directLight );', `getDirectionalLightInfo( directionalLight, directLight );
   #ifdef LT_LIT
-    directLight.color *= (ltMode.y > 0.5 ? stOpen : stLit) * stHeld(diffuseColor.rgb); // the still view's one piece of the sky at a time (engine/light)
+    directLight.color *= (ltMode.y > 0.5 ? stOpen : stLit) * stHeld(diffuseColor.rgb) * (1.0 - 0.65 * ltHome.w * stNight * stSide); // the still view's one piece of the sky at a time (engine/light)
   #else
     directLight.color *= stLit * stHeld(diffuseColor.rgb);
   #endif`);
@@ -301,8 +302,8 @@ export function outside(m: THREE.MeshStandardMaterial, light: StreetLight, p: Pa
   stLamps += stLow * stGlowK * stS.r * max(vStN.y, 0.0) * vec3(0.075, 0.09, 0.12);
   // Out of a lit room the walls across are seen with a wider eye: all of these windows' light, up to the roofs.
   #ifdef LT_LIT
-  // Most of it comes up from the lamps and the lit ground below.
-  stLamps += ltHome.w * stNight * stGlowK * stSide * (vec3(0.25, 0.175, 0.105) * (0.35 + 1.3 * stNoise(vec2(vStP.x + vStP.z, vStP.y) * 0.17 + 9.0)) + vec3(0.42, 0.285, 0.16) * exp(-vStRise / 9.0) + vec3(0.07));
+  // Each lit window and lamp is a pool of its own on them (light/pools.ts); the ground sends a little up.
+  stLamps += ltHome.w * stNight * stGlowK * stSide * (vec3(0.25, 0.175, 0.105) * (0.1 + 2.8 * ltPools(vStP, vStN)) + vec3(0.36, 0.245, 0.14) * exp(-vStRise / 6.0) + vec3(0.045));
   #endif
   ${p.light ?? ''}
   float stQuiet = 1.0 - stHush * stNight * mix(0.3, 0.62, max(vStN.y, 0.0)); stLamps *= stQuiet; stLit *= stQuiet;
