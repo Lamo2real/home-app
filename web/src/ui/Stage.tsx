@@ -14,7 +14,7 @@ import type { HouseSpec } from '../lib/house-spec';
 import { readWalkWalls } from '../lib/walk-walls';
 import { readWalkCamera, rememberWalkCamera } from '../lib/third-person';
 import { setWalkActive } from '../lib/activity';
-import { spreadSpots, type Box } from '../lib/hotspots';
+import { groupNear, spreadSpots, type Box } from '../lib/hotspots';
 import { hiddenBy, metrePx, homeOutline, seeRooms, spotOf, standNames, type Lamp, type Sight, type Stand } from '../lib/room-sight';
 import { furnitureLabel, furnitureSize, resolveFixture } from '../lib/catalog';
 import { LIMITS, moveFurniture, resizeFurniture, rotateFurniture } from '../lib/layout-edit';
@@ -28,7 +28,8 @@ import { liveActive, liveSelected, type AppState } from '../state/store';
 import { navigate, useApp, useAppStore, useEscape, viewLight } from './context';
 import { Inspector } from './Inspector';
 import { setHomeHeading } from './look/light';
-import { besideLamps, LAMP_CLEAR, placeNames, QUIET_CLEAR, tagLamps } from './look/places';
+import { besideLamps, LAMP_CLEAR, placeNames, QUIET_CLEAR, signLamps, tagLamps, type MarkSpot } from './look/places';
+import { LampSign } from './parts/LampSign';
 import { doneOnce, Indicator, markMore, useIgnites, useIndicator } from './motion';
 import { Opal, useGlow } from './parts/lamp';
 import { DARK, Photo, SceneMark } from './parts/Photo';
@@ -102,6 +103,10 @@ function labelSize(el: HTMLElement): [number, number] {
 const MARK_PX = 16;
 /** How far over its lamp a mark stands, px: its key is 30 across, so the lamp itself shows under it. And how far marks keep from each other. */
 const MARK_OVER = 24, MARK_GAP = 33;
+/** Lamps of one room nearer to each other than this have one sign, px. */
+const GROUP_PX = 40;
+/** How far the middle of a button may lie from its small mark, px: the whole mark is on it. */
+const REST = 13;
 /** On a computer the marks at rest are small: they keep this far from each other. */
 const QUIET_GAP = 26;
 /** Half the width of a lamp's shade as it is drawn, px, and whether it is a long low light, whose mark goes over it. */
@@ -470,7 +475,11 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
     const quiet = !arranging && (!small || !!picked);
     host.parentElement!.toggleAttribute('data-quiet', quiet);
     const alone = (id: string) => !grouped.current || (!!picked && (picked.id === id || (!!picked.roomId && plan.fixtures.find((f) => f.id === id)?.roomId === picked.roomId)));
-    const lifted = new Set<string>(), mine = ids.filter((id) => !id.startsWith('room:') && seen[id]?.visible && alone(id));
+    const inSight = ids.filter((id) => !id.startsWith('room:') && seen[id]?.visible && alone(id));
+    // Seen from far off, lamps of one room that stand close together have one sign with their number on it; it opens the room.
+    const groups = quiet && !store.get().focusRoom ? groupNear(inSight.filter((id) => id !== picked?.id).map((id) => ({ id, x: seen[id]!.x, y: seen[id]!.y, room: plan.fixtures.find((f) => f.id === id)?.roomId ?? '', first: hotspotRefs.current.get(id)!.dataset.on === 'true' })), GROUP_PX) : new Map<string, string[]>();
+    const within = new Set([...groups.values()].flat());
+    const lifted = new Set<string>(), mine = inSight.filter((id) => !within.has(id));
     // A lamp you can't see, behind a wall or gone with a cut one: its mark stands in its very place, on a computer just under it, so what shows over the wall stays in sight (docs/LOOK.md "Lamps").
     if (sight && !arranging) {
       const at = mine.map((id) => seen[id]!.at ?? null), up = hiddenBy(plan, sight, W, H, at.map((p) => p ?? sight.eye));
@@ -479,12 +488,18 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
     // The others have it just over them, so the fitting shows; on a computer beside the shade. Two lamps close together: their marks stand side by side.
     const bare = (id: string) => arranging || id === picked?.id || (!quiet && lifted.has(id));
     const shades = new Map(mine.map((id) => [id, quiet ? shadePx(plan.fixtures.find((f) => f.id === id), seen[id]!.at, sight) : { half: 8, long: false }]));
-    const by = quiet ? besideLamps(mine.filter((id) => !bare(id)).map((id) => ({ id, x: seen[id]!.x, y: seen[id]!.y, ...shades.get(id)!, hidden: lifted.has(id) })), mine.map((id) => ({ id, x: seen[id]!.x, y: seen[id]!.y, half: shades.get(id)!.half })), sides.current) : null;
+    // Which room each spot of the picture shows: the marks and the names stand on their own.
+    const map = sight && !arranging && (quiet || !store.get().focusRoom) ? seeRooms(plan, sight, W, H) : null;
+    const fixture = (id: string) => plan.fixtures.find((f) => f.id === id);
+    const free = mine.filter((id) => !bare(id));
+    const by: Map<string, Pick<MarkSpot, 'dx' | 'dy'> & Partial<MarkSpot>> | null = !quiet ? null : map
+      ? signLamps(free.map((id) => ({ id, x: seen[id]!.x, y: seen[id]!.y, half: shades.get(id)!.half, roomId: fixture(id)?.roomId, hidden: lifted.has(id) })), mine.map((id) => ({ id, x: seen[id]!.x, y: seen[id]!.y, half: shades.get(id)!.half, hidden: lifted.has(id) })), map, room.blocks, sides.current)
+      : besideLamps(mine.filter((id) => !bare(id)).map((id) => ({ id, x: seen[id]!.x, y: seen[id]!.y, ...shades.get(id)!, hidden: lifted.has(id) })), mine.map((id) => ({ id, x: seen[id]!.x, y: seen[id]!.y, half: shades.get(id)!.half })));
     const wanted = mine.map((id) => ({ id, x: seen[id]!.x + (by?.get(id)?.dx ?? 0), y: seen[id]!.y + (by?.get(id)?.dy ?? (bare(id) ? 0 : -MARK_OVER)) })), only = new Set(picked ? [picked.id] : []);
     const marksAt = arranging ? null : spreadSpots(wanted, quiet && !store.get().focusRoom ? QUIET_GAP : MARK_GAP, undefined, undefined, only);
     const markOf = (id: string) => marksAt?.get(id) ?? seen[id]!;
     // The button lies over the lamp and its small mark both: either can be pressed.
-    const spots = mine.map((id) => { const m = markOf(id), a = seen[id]!; return quiet && !bare(id) ? { id, x: (m.x + a.x) / 2, y: (m.y + a.y) / 2 } : { id, x: m.x, y: m.y }; });
+    const spots = mine.map((id) => { const m = markOf(id), a = seen[id]!; const d = Math.hypot(a.x - m.x, a.y - m.y), k = d ? Math.min(0.5, REST / d) : 0; return quiet && !bare(id) ? { id, x: m.x + (a.x - m.x) * k, y: m.y + (a.y - m.y) * k } : { id, x: m.x, y: m.y }; });
     const spread = arranging ? null : spreadSpots(spots, 48, room.lamps, undefined, only);
     const lamps: Lamp[] = [];
     for (const id of ids) {
@@ -497,13 +512,16 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
       if (!arranging) nudges.current.set(id, { dx: at.x - a.x, dy: at.y - a.y });
       // Behind the open panel a lamp can't be seen or pressed, so the keyboard doesn't stop at it either. Never the picked one.
       const k = arranging || el.getAttribute('aria-pressed') === 'true' ? null : room.panel;
-      const own = alone(id), shows = own && a.visible && !(k && at.x > k.l + 8 && at.x < k.r - 8 && at.y > k.t + 8 && at.y < k.b - 8);
+      const own = alone(id), shows = own && !within.has(id) && a.visible && !(k && at.x > k.l + 8 && at.x < k.r - 8 && at.y > k.t + 8 && at.y < k.b - 8);
       if (shows && quiet && id !== picked?.id) lamps.push({ x: m.x, y: m.y, r: QUIET_CLEAR }, { x: at.x, y: at.y, r: el.dataset.on === 'true' ? 15 : 8 }, { x: a.x, y: a.y, r: shades.get(id)?.half ?? 8 });
       else if (shows) lamps.push({ x: m.x, y: m.y, r: LAMP_CLEAR }, { x: a.x, y: a.y, r: lifted.has(id) ? LAMP_CLEAR : 8 });
       // From far away: no button, but a name keeps off a lamp that shines where it can.
       else if (a.visible && !own && el.dataset.on === 'true') lamps.push({ x: a.x, y: a.y, r: 12, soft: true });
       // On quarters of a pixel, which the browser keeps exactly.
       el.style.transform = `translate3d(${Math.round(at.x * 4) / 4}px, ${Math.round(at.y * 4) / 4}px, 0)`;
+      const more = groups.get(id)?.length ?? 0;
+      if (more) { el.dataset.group = String(more + 1); el.style.setProperty('--n', String(more + 1)); el.setAttribute('aria-description', `${more + 1} lamps close together: opens their room`); }
+      else if (el.dataset.group) { delete el.dataset.group; el.removeAttribute('aria-description'); }
       el.dataset.offscreen = String(!shows);
       el.style.visibility = shows ? '' : 'hidden';
       const dx = m.x - at.x, dy = m.y - at.y;
@@ -512,8 +530,13 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
       el.style.setProperty('--oy', !arranging && id !== picked?.id ? `${dy.toFixed(1)}px` : '0px');
       // Which way it grows: away from its lamp, which stays in sight.
       const go = by?.get(id);
-      el.style.setProperty('--gx', String(go ? Math.sign(go.dx) : 0));
-      el.style.setProperty('--gy', String(go ? Math.sign(go.dy) : 0));
+      const away = go ? Math.hypot(go.dx, go.dy) || 1 : 1;
+      el.style.setProperty('--gx', go ? (go.dx / away).toFixed(2) : '0');
+      el.style.setProperty('--gy', go ? (go.dy / away).toFixed(2) : '0');
+      // Its stem goes from where the mark is drawn to the edge of the shade.
+      const gap = go?.stem ? Math.hypot(a.x - m.x, a.y - m.y) - (shades.get(id)?.half ?? 0) + 2 : 0;
+      el.toggleAttribute('data-stem', gap > 11);
+      if (gap > 11) { el.style.setProperty('--stem', `${gap.toFixed(1)}px`); el.style.setProperty('--stem-turn', `${Math.atan2(a.y - m.y, a.x - m.x).toFixed(3)}rad`); }
       if (shows) drawn.current.set(id, m); else drawn.current.delete(id);
     }
     // Then the names: each on its own room as it is seen from here, or beside the home with a line to it (lib/room-sight.ts).
@@ -541,9 +564,8 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
       blocks.push({ l: x - w / 2 - 4, r: x + w / 2 + 4, t: y - h / 2 - 4, b: y + h / 2 + 4 });
     }
     const last = settled ? null : steps.current;
-    const map = sight && shown.length && !store.get().focusRoom ? seeRooms(plan, sight, W, H) : null;
     const placed = new Map<string, Stand>();
-    if (sight && map) {
+    if (sight && map && !chosen) {
       const own = standNames(shown.map((n) => ({ ...n, id: n.id.slice(5) })), map, homeOutline(plan, sight), lamps, blocks, room.names, last);
       // In a flight a name with no room of its own yet would hang far off on a long line: it comes once the camera has landed.
       const flies = !settled && !!houseRef.current?.ui?.flying?.();
@@ -800,13 +822,14 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
               onPointerCancel={onHotUp}
               onClick={(e) => {
                 if (dragRef.current?.moved) return;
+                if (e.currentTarget.dataset.group && f.roomId) { store.setFocusRoom(f.roomId); return; }
                 const other = pressedMark(e, f.id);
                 if (other) { store.select(selectedLight === other ? null : { kind: 'light', id: other }); return; }
                 if (f.hueLightId) store.select(selectedLight === f.hueLightId ? null : { kind: 'light', id: f.hueLightId });
               }}
             >
               {lit > 0 && <span key={lit} className="hotspot-bloom" aria-hidden="true" onAnimationEnd={doneOnce} />}
-              <Opal className="hotspot-dot" on={on}><Lightbulb size={17} strokeWidth={2.1} aria-hidden="true" /></Opal>
+              <Opal className="hotspot-dot" on={on}><LampSign kind={f.kind} /></Opal>
               {v && <span className="hotspot-label">{v.light.name}</span>}
             </button>
           );

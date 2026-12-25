@@ -5,6 +5,7 @@
  * any other, so a name never stands in the wrong room. Pure and steady: the same view always looks the same.
  */
 import type { Box, Spot } from '../../lib/hotspots';
+import type { RoomMap } from '../../lib/room-sight';
 
 export type NameSize = Spot & { w: number; h: number };
 export type Placed = { x: number; y: number; w: number; h: number; clear: boolean };
@@ -89,6 +90,64 @@ export function besideLamps(
     const dx = WAYS[best]![0] * off, dy = WAYS[best]![1] * off;
     out.set(me.id, { dx, dy });
     taken.push({ x: me.x + dx, y: me.y + dy });
+  }
+  return out;
+}
+
+/** Half a small mark and its rim, px. */
+const MARK = 11;
+/** How far a mark may stand from its lamp's shade, px, and from a lamp that has no shade in the picture: its button still reaches it. */
+const REACH = [18, 22, 27, 33] as const, ROAM = [0, 10, 18, 26, 34, 42] as const;
+const AROUND = 16;
+/** What a mark had better not lie on, each for the whole of it, in px of distance: another room or the street, the top of a wall, a window or a door, furniture. */
+const ON = { other: 220, top: 200, glass: 70, busy: 26 };
+/** So many px better another place must be before a mark leaves the one it has. */
+const STAY = 14;
+export type MarkSpot = { dx: number; dy: number; /** How long its stem to the shade is, px, from its own middle; 0: none. */ stem: number };
+
+/**
+ * Each small mark on a free place of its lamp's own room (docs/LOOK.md "Lamps"): off the tops of the walls, the windows, the other
+ * lamps and their marks, as near its lamp as it goes. A lamp whose shade you see (`half`) has it beside the shade, on a short
+ * stem; one that is gone with the ceiling or stands behind a wall (`hidden`) has it on its room, near its very place.
+ * `last`: the place each had, kept while no other is clearly better, so none jumps as the home turns.
+ */
+export function signLamps(
+  own: readonly (Spot & { half: number; roomId?: string; hidden?: boolean })[], all: readonly (Spot & { half: number; hidden?: boolean })[], map: RoomMap, blocks: readonly Box[] = [], last?: Map<string, number>,
+): Map<string, MarkSpot> {
+  const out = new Map<string, MarkSpot>(), taken: { x: number; y: number }[] = [], { cell, cols, rows, l, t } = map;
+  /** How bad the ground under a mark is: at its middle and at eight spots of its rim. */
+  const ground = (x: number, y: number, room: number) => {
+    let bad = 0;
+    for (let k = 0; k < 9; k++) {
+      const a = (k * Math.PI) / 4, i = Math.floor((x + (k < 8 ? MARK * Math.cos(a) : 0) - l) / cell), j = Math.floor((y + (k < 8 ? MARK * Math.sin(a) : 0) - t) / cell);
+      const at = i < 0 || j < 0 || i >= cols || j >= rows ? -1 : map.at[j * cols + i]!;
+      if (at === -2) bad += ON.top;
+      else if (at < 0 || (room >= 0 && at !== room)) bad += ON.other;
+      else bad += (map.wall?.[j * cols + i] === 2 ? ON.glass : 0) + (map.busy?.[j * cols + i] ? ON.busy : 0);
+    }
+    return bad / 9;
+  };
+  // The lamps you see come first: theirs is the place right by the shade.
+  for (const me of [...own].sort((a, b) => Number(!!a.hidden) - Number(!!b.hidden))) {
+    const room = me.roomId ? map.ids.indexOf(me.roomId) : -1, far = me.hidden ? ROAM : REACH, kept = last?.get(me.id);
+    let best = 0, least = Infinity, to = { dx: 0, dy: 0 };
+    for (let n = 0; n < far.length * AROUND; n++) {
+      const ring = Math.floor(n / AROUND), turn = n % AROUND, off = far[ring]! + (me.hidden ? 0 : me.half);
+      if (!off && turn) continue;
+      // Right first, then left, then further round.
+      const a = (turn * Math.PI * 2) / AROUND, dx = Math.cos(a) * off, dy = Math.sin(a) * off, x = me.x + dx, y = me.y + dy;
+      let bad = off + (me.hidden ? 0 : 3 * Math.abs(Math.sin(a))) - (n === kept ? STAY : 0);
+      if (bad >= least) continue;
+      for (const o of all) if (o.id !== me.id && !o.hidden) bad += 6 * Math.max(0, o.half + MARK + 2 - Math.hypot(o.x - x, o.y - y));
+      for (const q of taken) bad += 6 * Math.max(0, 30 - Math.hypot(q.x - x, q.y - y));
+      for (const b of blocks) if (x > b.l - MARK && x < b.r + MARK && y > b.t - MARK && y < b.b + MARK) bad += ON.other;
+      if (bad < least) bad += ground(x, y, room);
+      if (bad < least) { least = bad; best = n; to = { dx, dy }; }
+    }
+    last?.set(me.id, best);
+    const d = Math.hypot(to.dx, to.dy);
+    out.set(me.id, { ...to, stem: me.hidden ? 0 : Math.max(0, d - me.half + 2) });
+    taken.push({ x: me.x + to.dx, y: me.y + to.dy });
   }
   return out;
 }

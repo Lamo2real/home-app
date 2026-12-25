@@ -126,7 +126,9 @@ export function seeRooms(layout: HomeLayout, s: Sight, w: number, h: number): Ro
     for (const back of hit ? [0.004, 0.03, 0.08] : [0]) if (room < 0) room = roomAt(ax + vx * Math.max(0, best - back), az + vz * Math.max(0, best - back));
     if (!hit) return [room, 0];
     const along = (ax + vx * best - hit.x) * hit.ux + (az + vz * best - hit.z) * hit.uz + hit.from;
-    return [room < 0 ? WALL : room, hit.q.openings?.some((o) => Math.abs(along - o.at) < o.width / 2) ? 2 : 1];
+    // The wall under a window is wall.
+    const up = top * (1 - best);
+    return [room < 0 ? WALL : room, hit.q.openings?.some((o) => Math.abs(along - o.at) < o.width / 2 && up < (o.head ?? 2.1) && up > (o.kind === 'door' ? 0 : o.sill ?? 0.45)) ? 2 : 1];
   };
 
   // Only the part of the canvas the home is on: the box of its corners.
