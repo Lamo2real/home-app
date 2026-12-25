@@ -16,6 +16,9 @@ export const MAX_WINDOWS = 8;
 /** Doorways that let one space's light into the next. */
 export const MAX_DOORS = 14;
 
+/** The light that bounces, followed with rays (bounce.ts). False: every room has its one soft colour again, and no shader has a word of it. */
+export const BOUNCE = false;
+
 const vec = () => ({ value: new Float32Array(4) });
 /** Patches of sun on the floor of the room you stand in. */
 export const MAX_PATCHES = 3;
@@ -74,6 +77,8 @@ export const lt = {
   ltDoor: vecs(MAX_DOORS),
   /** What the picture of the spaces covers: min x, min z, and one over its width and depth. */
   ltMapBox: vec(),
+  /** The light that bounces in the rooms (bounce.ts): the height of its lowest points, one over how far apart they are, how many there are; w: it is there. */
+  ltBake: vec(),
   /** Street lamps: where, and how strong; their colour, w: any lit. */
   ltStreet: vecs(MAX_STREET_LAMPS),
   ltStreetTint: vec(),
@@ -92,7 +97,12 @@ export const maps = {
   ltPlanMap: { value: map as THREE.Texture },
   /** How much the furniture keeps the light off the floor, 0 none (contact.ts). */
   ltFloorMap: { value: shared(new THREE.Texture()) as THREE.Texture },
+  /** The light that bounces in each space (bounce-rays.ts `pack`). */
+  ltBakeMap: { value: null as unknown as THREE.Texture },
 };
+const bake = shared(new THREE.DataTexture(new Uint16Array(4), 1, 1, THREE.RGBAFormat, THREE.HalfFloatType));
+bake.minFilter = bake.magFilter = THREE.LinearFilter;
+maps.ltBakeMap.value = bake;
 /** Another plan: its picture, and what it covers. */
 export function setPlanMap(box: readonly [number, number, number, number], data: Uint8Array) {
   map.image.data.set(data);
