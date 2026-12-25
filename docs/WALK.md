@@ -201,7 +201,7 @@ wall). The numbers are `OPEN` in `web/src/lib/walk-walls.ts`.
 - **A little higher.** It looks from 0.08 m over your eyes, and from up to 0.28 m over them within half a metre of a door, so
   you see the way through over your own head; never up into the ceiling. Walking across the picture it leads you by a tenth
   of a second. With walls that stop it, it does neither.
-- **Furniture and lamps** go when they stand nearer to the camera than you do and within 1.6 m of the way to you (a lamp, a
+- **Furniture and lamps** go when they stand nearer to the camera than you do and within 1.75 m of the way to you (a lamp, a
   plant or a chair in the front of the picture; a standing lamp also beside you, up to 0.25 m past you: its shade is large), when they are between the camera and you, when the camera is about to be in them, or when
   they stand against a wall that has gone and you would see their backs. A lamp's light and its pool on the floor stay.
 - It goes in 0.16 s, evenly, without grain, and comes back half a second after it was last in the way, so it never
