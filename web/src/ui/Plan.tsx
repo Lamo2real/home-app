@@ -53,7 +53,7 @@ function withDoors(l: HomeLayout, i: Insets, phone: boolean): Insets {
   const by = { ...i };
   for (const { wall, out } of frontDoors(l)) {
     const w = l.walls[wall]!, dx = -(w.b[1] - w.a[1]) * out, dz = (w.b[0] - w.a[0]) * out;
-    if (Math.abs(dx) > Math.abs(dz)) by[dx > 0 ? 'right' : 'left'] = phone ? 28 : 40;
+    if (Math.abs(dx) > Math.abs(dz)) by[dx > 0 ? 'right' : 'left'] = phone ? 28 : 54;
   }
   return by;
 }

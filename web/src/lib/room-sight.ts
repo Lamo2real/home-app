@@ -34,11 +34,7 @@ export type RoomMap = {
   busy?: Uint8Array;
   /** What is seen there of the room: 0 its floor, 1 a wall, 2 a window or a door. */
   wall?: Uint8Array;
-  /** In a large picture: 1 where a wall is seen under its topmost part, the part nothing hangs on and a name may have. */
-  low?: Uint8Array;
-  /** In a large picture: 1 on the top of a wall that stands low, on your side or cut: no back wall. */
-  front?: Uint8Array;
-  /** 1 on a rug. A name would rather leave it whole. */
+  /** 1 on a rug. In a small picture a name would rather leave it whole; in a large one a rug is floor. */
   rug?: Uint8Array;
 };
 
@@ -110,7 +106,7 @@ export function seeRooms(layout: HomeLayout, s: Sight, w: number, h: number): Ro
   const walls = wallsSeen(layout, s, w, h);
 
   /** The room seen through a spot, and whether it is its floor. */
-  const look = (px: number, py: number): [number, 0 | 1 | 2, boolean?] => {
+  const look = (px: number, py: number): [number, 0 | 1 | 2] => {
     const dx = s.d[0] + s.dx[0] * px + s.dy[0] * py, dy = s.d[1] + s.dx[1] * px + s.dy[1] * py, dz = s.d[2] + s.dx[2] * px + s.dy[2] * py;
     if (!(dy < -1e-9)) return [NONE, 1];
     const t1 = (top - ey) / dy, t0 = -ey / dy;
@@ -126,7 +122,7 @@ export function seeRooms(layout: HomeLayout, s: Sight, w: number, h: number): Ro
       // Over its near side but not over its far one: the top of the wall.
       else if ((starts || u1 >= 0) && u2 >= 0 && u2 < best && top * (1 - u2) < q.top && on(u2)) { best = Math.max(0, starts ? 0 : u1); hit = q; cap = true; }
     }
-    if (cap) return [WALL, 1, hit!.top < top / 2];
+    if (cap) return [WALL, 1];
     // A hair before the wall; in a corner, where two walls meet, a little further back.
     let room = -1;
     for (const back of hit ? [0.004, 0.03, 0.08] : [0]) if (room < 0) room = roomAt(ax + vx * Math.max(0, best - back), az + vz * Math.max(0, best - back));
@@ -134,7 +130,7 @@ export function seeRooms(layout: HomeLayout, s: Sight, w: number, h: number): Ro
     const along = (ax + vx * best - hit.x) * hit.ux + (az + vz * best - hit.z) * hit.uz + hit.from;
     // The wall under a window is wall.
     const up = top * (1 - best);
-    return [room < 0 ? WALL : room, hit.q.openings?.some((o) => Math.abs(along - o.at) < o.width / 2 && up < (o.head ?? 2.1) && up > (o.kind === 'door' ? 0 : o.sill ?? 0.45)) ? 2 : 1, up < hit.top - RAIL];
+    return [room < 0 ? WALL : room, hit.q.openings?.some((o) => Math.abs(along - o.at) < o.width / 2 && up < (o.head ?? 2.1) && up > (o.kind === 'door' ? 0 : o.sill ?? 0.45)) ? 2 : 1];
   };
 
   // Only the part of the canvas the home is on: the box of its corners.
@@ -142,13 +138,12 @@ export function seeRooms(layout: HomeLayout, s: Sight, w: number, h: number): Ro
   const l = Math.max(0, Math.min(...box.map((p) => p[0]))), t = Math.max(0, Math.min(...box.map((p) => p[1])));
   const cols = Math.ceil((Math.min(w, Math.max(...box.map((p) => p[0]))) - l) / CELL), rows = Math.ceil((Math.min(h, Math.max(...box.map((p) => p[1]))) - t) / CELL);
   if (!(cols > 0) || !(rows > 0)) return null;
-  const at = new Int8Array(cols * rows), wall = new Uint8Array(cols * rows), low = new Uint8Array(cols * rows), rug = new Uint8Array(cols * rows), front = new Uint8Array(cols * rows);
+  const at = new Int8Array(cols * rows), wall = new Uint8Array(cols * rows), rug = new Uint8Array(cols * rows);
   const sum = rooms.map(() => ({ x: 0, y: 0, n: 0, fx: 0, fy: 0, f: 0 }));
   for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
-    const x = l + (i + 0.5) * CELL, y = t + (j + 0.5) * CELL, [room, on, under] = look(x, y);
+    const x = l + (i + 0.5) * CELL, y = t + (j + 0.5) * CELL, [room, on] = look(x, y);
     at[j * cols + i] = room;
     wall[j * cols + i] = on;
-    if (under) (room === WALL ? front : low)[j * cols + i] = 1;
     if (room < 0) continue;
     const m = sum[room]!;
     m.x += x; m.y += y; m.n++;
@@ -166,7 +161,7 @@ export function seeRooms(layout: HomeLayout, s: Sight, w: number, h: number): Ro
     for (let j = j0; j < j1; j++) for (let i = i0; i < i1; i++) if (at[j * cols + i] === room && inside(l + (i + 0.5) * CELL, t + (j + 0.5) * CELL, shape)) if (f.kind === 'rug') rug[j * cols + i] = 1; else busy[j * cols + i] = Math.max(busy[j * cols + i]!, from !== f.position[1] ? (CELL < 8 ? 2 : 4) : FITTED.has(f.kind) ? 3 : KNOWN.has(f.kind) ? 2 : 1);
     }
   }
-  return { cell: CELL, cols, rows, l, t, at, busy, wall, rug, ...(CELL >= 8 && { low, front }), ids: rooms.map((r) => r.id), mid: sum.map((m) => (m.f > 12 ? { x: m.fx / m.f, y: m.fy / m.f } : m.n ? { x: m.x / m.n, y: m.y / m.n } : null)) };
+  return { cell: CELL, cols, rows, l, t, at, busy, wall, rug, ids: rooms.map((r) => r.id), mid: sum.map((m) => (m.f > 12 ? { x: m.fx / m.f, y: m.fy / m.f } : m.n ? { x: m.x / m.n, y: m.y / m.n } : null)) };
 }
 
 /** Where a point of the home shows on the canvas, px: the sight, turned round. */
@@ -224,14 +219,8 @@ const TURNS = 4;
 const COVER = 1500;
 /** Lying on the mark of a lamp counts as this many. */
 const TOUCH = 400;
-/** Standing on a wall and not on the floor counts as this many, and on a window or a door this many more. In a large picture the topmost part of a wall costs only this. */
-const HANG = 480, GLASS = 1400, TOP_PART = 90;
-/** The topmost part of a wall, m from its top: over the pictures and the windows. */
-const RAIL = 0.8;
-/** Lying on a rug. */
-const RUG = 420;
-/** In a large picture a place on its own room that costs more than this is given up for the top of its back wall, if that costs less: the wall's top itself costs this. Never over the house behind. */
-const CROWDED = 170, WALL_TOP = 60;
+/** Standing on a wall and not on the floor counts as this many, and on a window or a door this many more. */
+const HANG = 480, GLASS = 1400;
 /** Its edge over the top of the outer wall, where its room has no other place: that costs this many, and as many again for what is out past it. A tighter plate in a large picture costs this many. */
 const EDGE = 160, LESS = 40;
 /** What a kitchen and a bathroom are known by. In a small picture a name that would cover much of it stands beside the home instead. */
@@ -267,9 +256,9 @@ export function standNames(
     for (let j = 0; j < rows; j++) for (let i = 0, run = 0; i < cols; i++) { if (of[j * cols + i]! >= least) run++; full[(j + 1) * (cols + 1) + i + 1] = full[j * (cols + 1) + i + 1]! + run; }
     return full;
   };
-  const full = map.busy && upTo(1), known = map.busy && upTo(2), fitted = map.busy && CELL < 8 ? upTo(3) : undefined, high = map.busy && CELL >= 8 ? upTo(4) : undefined, hung = map.wall && upTo(1, map.wall), glazed = map.wall && upTo(2, map.wall), low = map.low && upTo(1, map.low), rugs = map.rug && upTo(1, map.rug), fronts = map.front && upTo(1, map.front);
+  const full = map.busy && upTo(1), known = map.busy && upTo(2), fitted = map.busy && CELL < 8 ? upTo(3) : undefined, high = map.busy && CELL >= 8 ? upTo(4) : undefined, hung = map.wall && upTo(1, map.wall), glazed = map.wall && upTo(2, map.wall), rugs = map.rug && upTo(1, map.rug);
   // A small picture: a name may stand over the top of its room's outer wall, before it lies on what the room is known by.
-  const tight = CELL < 8 && !!map.busy && !!map.wall, tops = map.busy ? upTo(1, Uint8Array.from(at, (v) => (v === WALL ? 1 : 0))) : undefined, bare = map.busy ? upTo(1, Uint8Array.from(at, (v) => (v === NONE ? 1 : 0))) : undefined;
+  const tight = CELL < 8 && !!map.busy && !!map.wall, tops = tight ? upTo(1, Uint8Array.from(at, (v) => (v === WALL ? 1 : 0))) : undefined, bare = map.busy ? upTo(1, Uint8Array.from(at, (v) => (v === NONE ? 1 : 0))) : undefined;
   /** How much of a name's plate lies over it, 0 .. 1. */
   const over = (r: Box, of = full) => {
     if (!of) return 0;
@@ -277,8 +266,6 @@ export function standNames(
     const i0 = at1(r.l - l, cols), i1 = at1(r.r - l, cols), j0 = at1(r.t - t, rows), j1 = at1(r.b - t, rows);
     return (of[j1 * q + i1]! - of[j0 * q + i1]! - of[j1 * q + i0]! + of[j0 * q + i0]!) / Math.max(1, (i1 - i0) * (j1 - j0));
   };
-  /** Whether some of it lies past the home, on the street or the house behind, or on a low wall in front. */
-  const past = (r: Box) => r.l < l || r.t < t || r.r > l + cols * CELL || r.b > t + rows * CELL || over(r, bare) > 0 || (!!fronts && over(r, fronts) > 0);
   for (const n of names) {
     const id = map.ids.indexOf(n.id), mid = map.mid[id];
     if (!mid || !n.w) continue;
@@ -303,14 +290,13 @@ export function standNames(
     const good = (x: number, y: number) => own(rect(x, y, size, tight || size === n ? CELL : CELL / 2)) && clear(rect(x, y, size), hard);
     type Place = { x: number; y: number; less?: boolean };
     let best: Place | null = null, far = Infinity;
-    const kept = last?.get(n.id), on = (r: Box) => (low ? TOP_PART * over(r, hung) + (HANG - TOP_PART) * over(r, low) : hung ? HANG * over(r, hung) : 0) + (glazed ? GLASS * over(r, glazed) : 0) + (rugs ? RUG * over(r, rugs) : 0);
+    const kept = last?.get(n.id), on = (r: Box) => (hung ? HANG * over(r, hung) : 0) + (glazed ? GLASS * over(r, glazed) : 0);
     // Wholly inside its room, in smaller letters when that keeps it there or off the bed; only then over the walls.
     const small: Name | null = n.less ? { id: n.id, ...n.less } : null;
     for (const w of strict || tight ? [true, false] : [false]) {
       whole = w; hard = false;
       // The top of an outer wall, over the street or the house behind, is the last place of all.
-      const inside = far;
-      if (best && (tight || far <= CROWDED)) break;
+      if (best) break;
       size = kept?.less && small ? small : n;
       if (kept && good(mid.x + kept.dx, mid.y + kept.dy)) { best = { x: mid.x + kept.dx, y: mid.y + kept.dy, less: size !== n }; break; }
       size = n;
@@ -326,10 +312,9 @@ export function standNames(
             if (at[j * cols + i] !== id) continue;
             const x = l + (i + 0.5) * CELL, y = t + (j + 0.5) * CELL, d = Math.hypot(x - mid.x, y - mid.y);
             if (d * (tight ? SMALL.far : 1) + more >= far || !good(x, y)) continue;
-            if (!whole && inside < Infinity && past(rect(x, y, k, CELL / 2))) continue;
             const r = rect(x, y, k), cost = tight
               ? more + SMALL.far * d + SMALL.cover * (over(r) + 0.5 * over(r, known)) + SMALL.hang * over(r, hung) + SMALL.glass * over(r, glazed) + SMALL.top * over(r, tops) + SMALL.out * over(r, bare) + (rugs ? SMALL.rug * over(r, rugs) : 0) + (h ? TOUCH * touches(r) : 0)
-              : more + d + COVER * (over(r) + (known ? over(r, known) : 0) + (high ? 2 * over(r, high) : 0)) + on(r) + (whole ? 0 : inside < Infinity ? WALL_TOP * (1 + over(r, tops)) : EDGE * (1 + over(r, bare))) + (h ? TOUCH * touches(r) : 0);
+              : more + d + COVER * (over(r) + (known ? over(r, known) : 0) + (high ? 2 * over(r, high) : 0)) + on(r) + (whole ? 0 : EDGE * (1 + over(r, bare))) + (h ? TOUCH * touches(r) : 0);
             if (cost < far) { far = cost; best = { x, y, less: k !== n }; }
           }
         }
