@@ -351,7 +351,7 @@ Plain, short, true. Whites are "warm white", "soft white", "cool white"; colours
 
 The page is as tall as iOS says it is (`height: 100%`). Do not make it `100lvh`: that was tried and taken back, because
 one launch in ten cut off the tab bar (`web/test/look-contrast.test.ts` keeps it out). What is
-left under the page then has the bar's own colour (the root's background, `shell.css`), so the bar goes down to the screen's
+left under the page then has the bar's own colour (the root's and the body's background, `shell.css`: iOS 27.2 takes the body's), so the bar goes down to the screen's
 edge however tall iOS says the page is, and nothing can be cut off. `web/e2e/installed-phone.spec.ts` looks at the pixels, with
 a clock of 62 px and a swipe line of 34 px.
 
