@@ -125,7 +125,7 @@ else comes from flat maps seen from above, worked out in the browser:
   Shop windows, and the home's own building, light the pavement right before them.
 - **Night** is dark over the roofs and lit below: a yard or a lane also gets a little light from the windows round it. What no lamp
   reaches has only cool moonlight, and shadows of the fixed Night's moon, so a block keeps its corners. Dry asphalt has a long soft sheen toward a street lamp. A street lamp is a cone that points down: on a wall its
-  light ends in a soft edge about the second floor, and over that only a weak warm glow from the pavement is left. Open ground between the lamps gets a little of the town's lit sky, so a crossing still reads.
+  light ends in a soft edge about the second floor, and over that only a weak warm glow from the pavement is left. Open ground between the lamps gets a little of the town's lit sky, so a crossing still reads: the pools are wide and run into each other, and between them the road is dim and even, never black. The same sky lies faintly on every car's lacquer, so a black car keeps its shape. A post's lamp is a ball of milk glass under a small cap, lit from the air too, with a small halo that gets fainter with distance.
 - **Lit windows** glow from dusk on, about a third of them (`share` in `houses.ts`), each a room with its own lamp behind the glass.
 - **Haze** goes in before the tone curve, so far houses sink into the sky's own colour. In the home's scene the street adds
   none near you (`air: 0`): engine/light draws the haze over everything there, and twice of it was a grey veil over the whole town.
@@ -197,9 +197,10 @@ mesh, so they cost triangles but no draw calls.
 `clear.ts`. In the building view a house that hides more than a tenth of the near walls of the home's own house goes, and
 comes back when it hides less than a twentieth. So does one that hides more than 16 % of the pavement and the street at the foot of
 those walls: a building seen without its street stands on nothing. It fades in a quarter of a second as a fine grain; with Reduce Motion it
-is simply gone. Its plot of ground stays. While you fly in, walk or look out of a window every house stands. The lamps'
+is simply gone. On its plot lies a small garden: a lawn with gravel paths (`ground.ts`). While you fly in, walk or look out of a window every house stands. The lamps'
 wires stay to be seen from the air, fainter with distance, and end at 170 m: a lamp never hangs on nothing.
 
+In a tall picture (a phone) every house goes that is nearer to the eye than 86 % of the way home (`TALL`): from so far off its roof would fill the lower half of the screen and hide the street.
 A house also goes when it stands within 52 m right before the eye, between it and the home (`LOOMS`): only a cropped piece of its wall or roof would be in the picture. While the camera moves there is some play, so nothing flickers; once it rests the choice is made again without play. The same view so always shows the same houses, whichever way the camera came.
 
 ## Trees, cars and small things

@@ -75,7 +75,7 @@ function* streetInPieces({ spec, sky, quality, wake = () => {}, anisotropy = 8 }
     // The crowd is asked before every picture where the camera is: so are the houses in its way.
     const look = crowd.update, eye = new THREE.Vector3(), inv = new THREE.Matrix4();
     clearing.set(clear, true);
-    crowd.update = (camera: THREE.Camera) => { look(camera); eye.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(inv.copy(crowd.matrixWorld).invert()); if (clearing.look(eye, performance.now())) void Promise.resolve().then(wake); };
+    crowd.update = (camera: THREE.Camera) => { look(camera); eye.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(inv.copy(crowd.matrixWorld).invert()); if (clearing.look(eye, performance.now(), ((camera as THREE.PerspectiveCamera).aspect ?? 1) < 0.8)) void Promise.resolve().then(wake); };
     // Solid parts are drawn after the home's own rooms, so what walls hide costs nothing; see-through ones before the
     // window glass, which they lie behind. Only the meshes: three sorts by a group's order before it looks at a mesh's.
     for (const p of parts) p.traverse((o) => {

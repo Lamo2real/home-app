@@ -193,7 +193,7 @@ ${rich ? CAR_SHAPE : ''}
     else if (kind == 2.0) { c = vec3(0.011, 0.0125, 0.0145); stMirror = 2.3; stPane = 1.0; } // a car's window: dark and without a colour of its own, with the sky in it
     else if (kind == 3.0) { stMirror = 0.8; }
     else if (kind == 4.0) { stMirror = 0.9; }
-    else if (kind == 5.0) { stGlow = vec3(1.0, 0.63, 0.32) * stNight * 3.4 * stGlowK; }
+    else if (kind == 5.0) { stGlow = vec3(1.0, 0.6, 0.26) * stNight * 7.0 * stGlowK * (0.7 + 0.3 * vStN.y * vStN.y); }
     else if (kind == 7.0) { c *= 0.7 + 0.6 * stNoise(vStP.xz * 6.0 + vStP.y * 5.0); c = mix(c, c * vec3(1.3, 0.95, 0.75), stSnow * 0.5); }
     else if (kind == 9.0) { c *= vPaint * (0.84 + 0.32 * stNoise(vec2((vStP.x - vStP.z) * 13.0, (vStP.x + vStP.z) * 4.0 + vStP.y * 6.0))); } // cloth, in soft folds
     else if (kind == 10.0) { float w = fract(dot(vPaint, vec3(37.3, 71.9, 19.7))); c *= w < 0.2 ? vec3(0.03, 0.042, 0.075) : w < 0.38 ? vec3(0.022) : w < 0.52 ? vec3(0.23, 0.18, 0.12) : w < 0.66 ? vec3(0.1, 0.11, 0.12) : w < 0.8 ? vec3(0.065, 0.09, 0.135) : w < 0.9 ? vec3(0.1, 0.095, 0.06) : vec3(0.085, 0.045, 0.035); }
@@ -384,19 +384,19 @@ ${rich ? CAR_SHAPE : ''}
     const px = { value: 1 }, m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { stPx: px, stBounce: light.uniforms.stBounce }, vertexShader: 'uniform float stPx; varying float vA; void main() { vec4 p = modelViewMatrix * vec4(position, 1.0); float up = cameraPosition.y - (modelMatrix * vec4(position, 1.0)).y; vA = clamp(0.03 * stPx / max(0.1, -p.z), 0.3, 0.9) * (1.0 - smoothstep(90.0, 170.0, -p.z)); gl_Position = projectionMatrix * p; }', fragmentShader: 'uniform vec3 stBounce; varying float vA; void main() { if (vA < 0.01) discard; gl_FragColor = vec4(stBounce * 0.02, vA); }' }), l = new THREE.LineSegments(g, m), view = new THREE.Vector2();
     l.onBeforeRender = (r, _s, c) => { px.value = r.getDrawingBufferSize(view).y * 0.5 * (c as THREE.PerspectiveCamera).projectionMatrix.elements[5]!; m.uniformsNeedUpdate = true; }; l.name = 'street-wires'; l.renderOrder = 4; lod.add(l); drop.push(g, m); }
 
-  // The glow round each lamp's head at night: seen from the air too, where its hat hides the lamp itself. One draw call.
+  // The small soft glow round each lamp's glass at night, fainter with distance; the glass itself is lit by its own material. One draw call.
   // A machine without a graphics card does without it.
   if (heads.length && !drawsPlain()) {
     const g = new THREE.BufferGeometry(), px = { value: 1 }, view = new THREE.Vector2(); g.setAttribute('position', new THREE.Float32BufferAttribute(heads, 3));
     const m = registerMaterial(new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { stPx: px, stNight: light.uniforms.stNight, stGlowK: light.uniforms.stGlowK },
-      vertexShader: 'uniform float stPx; uniform float stNight; void main() { vec4 p = modelViewMatrix * vec4(position, 1.0); p.z += 0.4; gl_Position = stNight > 0.02 ? projectionMatrix * p : vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = clamp(4.6 * stPx / max(0.1, -p.z), 5.0, 260.0); }',
-      fragmentShader: `uniform float stNight; uniform float stGlowK; void main() {
+      vertexShader: 'uniform float stPx; uniform float stNight; varying float vFar; void main() { vec4 p = modelViewMatrix * vec4(position, 1.0); p.z += 0.4; gl_Position = stNight > 0.02 ? projectionMatrix * p : vec4(2.0, 2.0, 2.0, 1.0); vFar = 1.0 / (1.0 + pow(max(0.0, -p.z) / 150.0, 2.0)); gl_PointSize = clamp(2.7 * stPx / max(0.1, -p.z), 4.0, 180.0); }',
+      fragmentShader: `uniform float stNight; uniform float stGlowK; varying float vFar; void main() {
         float r = length(gl_PointCoord - 0.5) * 2.0, soft = max(0.0, 1.0 - r);
         #ifdef TONE_MAPPING
           soft *= 0.72; // while the view moves it is added to a finished picture, where the same light looks twice as strong as in the still one
         #endif
-        gl_FragColor = vec4(vec3(1.0, 0.55, 0.23) * stNight * stGlowK * (1.05 * soft * soft * soft * soft + 0.16 * soft * soft + 3.0 * smoothstep(0.1, 0.02, r)), 1.0);
+        gl_FragColor = vec4(vec3(1.0, 0.55, 0.23) * stNight * stGlowK * (0.95 * soft * soft * soft + 0.06 * soft) * vFar, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
