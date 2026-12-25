@@ -132,7 +132,7 @@ open for it ("Walls open for the camera"), and only the last two points and the 
   beside you, not behind your back. Walking up to a door it moves in behind you before the frame is beside you.
 - Where your room runs on into the next one it goes 0.15 m further beside you on a wide screen (`THIRD.wider`), and well inside your own room another
   0.08 m (`THIRD.aside`, on a phone too): you stand in the outer third of the picture, and the lamps, the armchair and the windows beside you are clear. Not where it would stand within 0.3 m of the room's edge (`withYou` in `lib/walk-walls.ts`).
-- In a room that runs on into the next one, away from its doors, it is also turned 0.075 radians away from you on a wide screen
+- In a room that runs on into the next one, away from its doors, it is also turned 0.075 radians away from you on a wide screen and 0.014 on a phone
   (`THIRD.away`): you stand in the outer third of the picture and hide little of what is ahead. It goes there and back softly.
   Not where the picture's outer edge would look along a side wall (`alongWall` in `lib/walk-walls.ts`): its doors and frames stand there end on and show nothing. There it is
   turned the other way (`THIRD.along`), so the doors are out of the picture and the sofa, the TV, the plant and a whole picture on the far side are in it.
@@ -143,10 +143,10 @@ open for it ("Walls open for the camera"), and only the last two points and the 
   plaster beside the open wall, not more of the room (tried, and three judges liked it less). A doorway is the same: 2.85 m, and a lens 9° narrower, looking from 0.16 m lower and 0.62 m beside him, turned in so that the room is in the middle and hardly any of the wall round it shows, and tipped down so that his shoes and their shade stand clear of the scenes; on a phone 2.6 m, a wider lens (76°) and 0.32 m lower (`up`), so the head of the wall that has gone stays behind the buttons on top (`THIRD.doorway`). What would show past the ends of the room's side
   walls (the hall, a door's frame) is behind plain plaster in line with the open wall (`WING` in `web/src/engine/walk-open.ts`), as if you looked
   in through a wide opening. It is there only while the camera looks in through one wall of a small room. It changes softly as you walk in.
-- You start looking 8° down, and the camera is tipped down 8° more, 15° on a phone, so its middle is the room above the stick and not the floor behind it (`THIRD.dip`; on a wide screen, away from doors, it also looks from 0.14 m lower, `THIRD.lower`, so less bare floor is before you and no open wall's head juts in at the top; a little more in a doorway and when it is close to you, so your shoes stand clear of the scenes): the room and you fill the picture, not the
+- You start looking 8° down, and the camera is tipped down 8° more, 11° on a phone, so its middle is the room above the stick and not the floor behind it (`THIRD.dip`; on a wide screen, away from doors, it also looks from 0.14 m lower, `THIRD.lower`, so less bare floor is before you and no open wall's head juts in at the top; a little more in a doorway and when it is close to you, so your shoes stand clear of the scenes): the room and you fill the picture, not the
   ceiling, and your feet stand clear of the scenes. Looking up, or far down, takes that back (`tip`).
-- The lens is 56° up and down on a wide screen, so tiles at the picture's edges keep their shape, and 72° on a phone held upright (`THIRD.narrow`, tipped down 3° more: the ceiling was a third of the picture): that is
-  still only 40° side to side, and with less you stood before the window and the armchair. It opens
+- The lens is 56° up and down on a wide screen, so tiles at the picture's edges keep their shape, and 74° on a phone held upright (`THIRD.narrow`, tipped down 2° less: with 3° more half of the picture was empty floor, and the bench under the TV was cut off; and turned a hair away from you, `THIRD.away`): that is
+  still only 41° side to side, and with less you stood before the window and the armchair. It opens
   to 70° as the camera comes near, so a tight corner still shows the room.
 - It is never in or behind a wall, the ceiling, a tall or low piece of furniture (as it is drawn: a table's chairs, a
   bed's headboard, a desk's screen) or a lamp's shade or pole, and none of them is ever between it and you, not even the
@@ -253,7 +253,7 @@ is at rest, or as you walk in, never before the first view, and is not kept by t
   before the camera is 0.2 m from his head. His hair is cut out of a picture and stays a cut-out:
   grain by grain it would look grainy for good. When you change eyes he walks on until he is gone.
 - **At ease** he stands in one of three ways (`LOOSE` in `lib/gait.ts`), chosen by where he stops (`wayToStand`: places a step or two apart have
-  their own): twice on his right leg, once on his left, his elbows bent, no two arms alike, and in one of the ways his right hand before his thigh (at his hip the sleeve bent like a hose). His hips go over the leg he stands on, his shoulders tip the other way, the other leg is eased out, and his head is turned to the left, where the room is beside
+  their own): twice on his right leg, once on his left, his elbows bent, no two arms alike, and in one of the ways his right hand at his hip (its forearm and hand lean over in his own shade, and never get less of the room's light than `ARM_LEAST` in `engine/person.ts`, or they were black). His hips go over the leg he stands on, his shoulders tip the other way, the other leg is eased out, and his head is turned to the left, where the room is beside
   him, so you see his cheek. The way is chosen while he walks and he comes to it softly as he stops; standing, he never changes over, and nothing moves. No hand or sleeve goes into his body (a test holds it), and none is in a
   pocket: it went through the cloth and looked cut off. The figure built from code stands straighter. His ears lie close to his head and are round, and his nape has its two cords with the hollow between them. His neck, the slope of his shoulders and his collar are put
   right as the file comes in (`NECK` in `web/src/engine/person.ts`), and the sweater goes in under the ribs of its collar, with a line of shade in the seam (`COLLAR`).

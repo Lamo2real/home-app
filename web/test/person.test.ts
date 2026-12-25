@@ -178,8 +178,9 @@ describe('the person', () => {
       expect(a.tick(1 / 60), `${pos}: nothing moves`).toBe(false);
     }
     expect([...ways.keys()].sort()).toEqual([0, 1, 2]);
-    expect(ways.get(0)![1]!.z).toBeLessThan(ways.get(0)![0]!.z - 0.05); // one elbow bent: the right hand is further ahead
-    for (const [l, r] of ways.values()) { expect(r!.x - l!.x).toBeGreaterThan(0.35); expect(Math.max(l!.y, r!.y)).toBeLessThan(0.95); } // each at its side, hanging
+    const [hip, other, loose] = [0, 1, 2].map((k) => ways.get(k)!) as [THREE.Vector3[], THREE.Vector3[], THREE.Vector3[]];
+    expect(hip[1]!.y).toBeGreaterThan(hip[0]!.y + 0.08); // the right hand at the hip
+    for (const [l, r] of [other, loose]) { expect(r!.x - l!.x).toBeGreaterThan(0.35); expect(Math.max(l!.y, r!.y)).toBeLessThan(0.95); } // each at its side, hanging
   });
   it('no hand and no sleeve goes into his body, in any of the three ways he stands', async () => {
     for (const pos of [[-0.3, -1.7], [2.75, 2.1], [0, 0]] as [number, number][]) {
