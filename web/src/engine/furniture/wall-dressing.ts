@@ -13,6 +13,8 @@ import { mirrorMesh } from './mirror';
 import { CASING, type Item, type Near, type Side } from './wall-plan';
 
 const OAK = '#a98962';
+/** A window's handle: satin nickel, dark enough to be seen on white paint. */
+const HANDLE = '#8d8c89';
 
 /** A box on one side of a wall: from `off` out of its face, `deep` further. x is its middle, y its foot. */
 function on(k: Kit, mat: THREE.Material, t: number, s: Side, w: number, h: number, deep: number, x: number, y: number, off = 0, r = 0, colour?: string, steps = 1) {
@@ -35,35 +37,50 @@ export function windowFrame(k: Kit, o: Pick<Opening, 'at' | 'width'>, y0: number
     const ia = a + (i ? 0.022 : 0), ib = b - (i < lights - 1 ? 0.022 : 0), z = room * 0.008;
     for (const x of [ia + S / 2, ib - S / 2]) bar(S, h - F * 2, 0.056, x, y0 + F, z);
     for (const y of [y0 + F, y1 - F - S]) bar(ib - ia - S * 2, S, 0.056, (ia + ib) / 2, y, z);
-    // The handle, on the side that opens.
-    if (h > 0.6) k.box(M.trim, 0.018, 0.1, 0.02, i % 2 ? ia + S / 2 : ib - S / 2, y0 + h * 0.42, room * 0.052, 0.005, TRIM.steel);
+    // The handle, on the side that opens: a plate screwed on the sash, a neck out of it, and the lever, shut: it points down.
+    if (h > 0.6) {
+      const x = i % 2 ? ia + S / 2 : ib - S / 2, y = y0 + h * 0.42 + 0.06, face = room * 0.036;
+      k.box(M.trim, 0.03, 0.135, 0.009, x, y - 0.0675, face + room * 0.0035, 0.0035, HANDLE);
+      k.bar(M.trim, [x, y + 0.012, face], [x, y + 0.012, face + room * 0.044], 0.0085, 10, HANDLE);
+      k.box(M.trim, 0.019, 0.132, 0.013, x, y - 0.108, face + room * 0.043, 0.006, HANDLE, 2);
+    }
   }
 }
 
 /** How far a curtain and its rod hang from the wall's face, m: the folds stay clear of the window board and the frame. */
 const HANGS = 0.098;
 
-/** Cloth hanging in folds: `w` wide, from y0 to y1, its middle `z` from the wall's own middle. */
+/** Where fold `u` (0..1 along the cloth) stands, -1 to 1: hung by hand, no two quite as wide. */
+const foldAt = (u: number, folds: number, seed: number) => Math.sin(u * folds * Math.PI * 2 + seed + Math.sin(u * 5 + seed) * 0.5);
+const foldsIn = (w: number) => Math.max(3, Math.round(w / 0.08));
+/** How far under the top of a curtain's place (just under the rod) its cloth begins: it hangs from rings. */
+const DROP = 0.021;
+/** The rows of points down the cloth, m under its top: close together where it is gathered, and where the tape is sewn on. */
+const HEADING = [0, 0.03, 0.074, 0.078, 0.082, 0.16, 0.28, 0.46, 0.7];
+
+/** Cloth hanging in folds: `w` wide, from y0 to y1, its middle `z` from the wall's own middle. At its top it is gathered into narrow pleats on a tape. */
 function curtain(w: number, y0: number, y1: number, x: number, z: number, s: Side, seed: number): THREE.BufferGeometry {
-  const folds = Math.max(3, Math.round(w / 0.08)), n = folds * 10, rows = 5, h = y1 - y0, pos: number[] = [], uv: number[] = [], shade: number[] = [], index: number[] = [];
-  for (let j = 0; j <= rows; j++) {
-    const v = j / rows; // 0 at the foot
+  const folds = foldsIn(w), n = folds * 12, h = y1 - DROP - y0, pos: number[] = [], uv: number[] = [], shade: number[] = [], index: number[] = [];
+  const down = [...HEADING.filter((d) => d < h * 0.5), h * 0.6, h * 0.8, h], ease = THREE.MathUtils.smoothstep;
+  for (const d of down) {
+    const v = 1 - d / h, head = 1 - ease(d, 0.05, 0.3), sewn = d > 0.075 && d < 0.081 ? 0.84 : 1;
     let along = 0, px = 0, pz = 0;
     for (let i = 0; i <= n; i++) {
-      const u = i / n, wave = Math.sin(u * folds * Math.PI * 2 + seed + Math.sin(u * 5 + seed) * 0.5);
+      const u = i / n, wave = foldAt(u, folds, seed), pleat = (0.5 + 0.5 * wave) ** 2.6;
       const deep = (0.03 + 0.006 * Math.sin(u * 9 + seed * 3)) * (0.78 + 0.22 * (1 - v)), gather = 1 - 0.07 * Math.sin(v * Math.PI) - 0.02 * v;
-      const X = (u - 0.5) * w * gather, Z = wave * deep;
+      const X = (u - 0.5) * w * gather, Z = THREE.MathUtils.lerp(wave * deep, -0.013 + 0.032 * pleat, head);
       if (i) along += Math.hypot(X - px, Z - pz);
       px = X; pz = Z;
-      pos.push(x + X, y0 + v * h, s * (z + Z));
+      // Between two rings the top edge sags a little.
+      pos.push(x + X, y0 + v * h - 0.009 * (1 - pleat) * (1 - ease(d, 0, 0.07)), s * (z + Z));
       uv.push(along, v * h);
       // Down between two folds less light gets in, seen from either side.
-      const k = 0.62 + 0.38 * Math.min(1, 0.5 + 0.5 * wave + 0.22);
+      const k = (0.62 + 0.38 * Math.min(1, THREE.MathUtils.lerp(0.5 + 0.5 * wave + 0.22, 0.3 + pleat, head))) * sewn;
       shade.push(k, k * 0.99, k * 0.97);
     }
   }
-  for (let j = 0; j < rows; j++) for (let i = 0; i < n; i++) {
-    const a = j * (n + 1) + i, b = a + 1, c = a + n + 1, d = c + 1;
+  for (let j = 0; j < down.length - 1; j++) for (let i = 0; i < n; i++) {
+    const c = j * (n + 1) + i, d = c + 1, a = c + n + 1, b = a + 1;
     if (s > 0) index.push(a, b, d, a, d, c); else index.push(a, d, b, a, c, d);
   }
   const g = new THREE.BufferGeometry();
@@ -73,6 +90,17 @@ function curtain(w: number, y0: number, y1: number, x: number, z: number, s: Sid
   g.setIndex(index);
   g.computeVertexNormals();
   return bothSides(inMetres(g));
+}
+
+/** A ring on the rod over every pleat, and the hook the cloth hangs from. `y1`: the curtain's place ends there, just under the rod. */
+function rings(k: Kit, w: number, y1: number, x: number, z: number, s: Side, seed: number) {
+  const folds = foldsIn(w), n = folds * 12, at = (i: number) => foldAt(i / n, folds, seed), rod = y1 + 0.015;
+  for (let i = 1; i < n; i++) {
+    if (at(i) < 0.7 || at(i) < at(i - 1) || at(i) <= at(i + 1)) continue;
+    const X = x + (i / n - 0.5) * w * 0.98;
+    k.add(M.trim, new THREE.TorusGeometry(0.018, 0.0028, 6, 16).rotateY(Math.PI / 2 + 0.25 * Math.sin(i * 7 + seed)).translate(X, rod - 0.006, s * z), TRIM.black);
+    k.bar(M.trim, [X, rod - 0.023, s * z], [X, y1 - DROP - 0.012, s * (z + 0.014)], 0.0022, 5, TRIM.black);
+  }
 }
 
 /** A flat shape on a wall, facing the room. `z`: how far out of the wall's face. */
@@ -384,7 +412,12 @@ function draw(k: Kit, i: Item, t: number, seed: number, all: readonly Item[]) {
       for (const x of [i.x0 + 0.05, i.x1 - 0.05]) k.bar(M.trim, [x, i.y, i.s * (t / 2)], [x, i.y, z], 0.006, 8, TRIM.black);
       return;
     }
-    case 'curtain': k.add(M.curtain, curtain(i.x1 - i.x0, i.y0, i.y1, (i.x0 + i.x1) / 2, t / 2 + HANGS, i.s, seed + i.x0 * 3.1)); return;
+    case 'curtain': {
+      const w = i.x1 - i.x0, x = (i.x0 + i.x1) / 2, z = t / 2 + HANGS, own = seed + i.x0 * 3.1;
+      k.add(M.curtain, curtain(w, i.y0, i.y1, x, z, i.s, own));
+      if (!drawsPlain()) rings(k, w, i.y1, x, z, i.s, own);
+      return;
+    }
     case 'switch':
       on(k, M.trim, t, i.s, 0.082, 0.082, 0.009, i.x, i.y - 0.041, 0, 0.003, '#f7f5f1');
       on(k, M.trim, t, i.s, 0.052, 0.052, 0.004, i.x, i.y - 0.026, 0.009, 0.0015, '#ffffff');
