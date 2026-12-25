@@ -48,7 +48,7 @@
   .room-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .room-panel { gap: 16px; padding: 14px 14px 12px; border-radius: 20px; }
   /* Two cards side by side are the same line for line: photograph, name, slider, lamps, and at the foot the scenes. A shorter one's lamps share the height it has left over, so there is no hole under them. */
-  .room-print .photo { aspect-ratio: 1.6; }
+  .room-print .photo { aspect-ratio: 1.5; } /* all of the picture: a lamp on the ceiling is at its very top */
   .room-panel { grid-template-rows: auto minmax(0, 1fr); }
   .room-panel[data-print='false'] { grid-template-rows: minmax(0, 1fr); }
   .room-panel-body:has(> .room-scenes) { align-content: stretch; grid-template-rows: auto auto minmax(0, 1fr) auto; }
