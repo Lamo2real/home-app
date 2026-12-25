@@ -2,9 +2,9 @@
  * Home: the 3D home and the few quiet parts round it (docs/LOOK.md "Home"): keys at the top, opal lamps on the lamps,
  * room names on small plates, the shelf of scenes. The engine draws the home; this file places the parts on it.
  */
-import { Building2, Check, ChevronLeft, ChevronRight, ChevronUp, DoorOpen, Footprints, Hand, House as HouseIcon, Lamp as LampIcon, Lightbulb, LogOut, Play, X } from 'lucide-react';
+import { Building2, Check, ChevronLeft, ChevronRight, ChevronUp, DoorOpen, Footprints, Hand, House as HouseIcon, Lamp as LampIcon, Lightbulb, LogOut, Moon, Play, X } from 'lucide-react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent as RPointerEvent, type RefObject } from 'react';
-import type { Fixture, HomeLayout } from '../../../shared/contract';
+import type { Fixture } from '../../../shared/contract';
 import type { Anchor, House, Quality, View } from '../engine';
 import { findImagerySource, IMAGERY_CREDIT, loadGroundPhoto, OUTLINE_CREDIT, photoLayers, photoZoom } from '../lib/aerial';
 import { drawsPlain } from '../engine/light/no-card';
@@ -15,10 +15,9 @@ import { readWalkWalls } from '../lib/walk-walls';
 import { readWalkCamera, rememberWalkCamera } from '../lib/third-person';
 import { setWalkActive } from '../lib/activity';
 import { groupNear, spreadSpots, type Box } from '../lib/hotspots';
-import { hiddenBy, metrePx, homeOutline, seeRooms, spotOf, standNames, type Lamp, type RoomMap, type Sight, type Stand } from '../lib/room-sight';
+import { hiddenBy, metrePx, homeOutline, seeRooms, spotOf, standNames, type Lamp, type Sight, type Stand } from '../lib/room-sight';
 import { furnitureLabel, furnitureSize, resolveFixture } from '../lib/catalog';
-import { LIMITS, moveFurniture, pointInPolygon, resizeFurniture, rotateFurniture } from '../lib/layout-edit';
-import { furniturePoints } from '../lib/snap';
+import { LIMITS, moveFurniture, resizeFurniture, rotateFurniture } from '../lib/layout-edit';
 import { importApiFor } from '../lib/layoutImport';
 import { cachedWindowViews, refreshWindowViews, subscribeWindowViews } from '../lib/window-views';
 import { CmField, DegField } from './plan/fields';
@@ -110,7 +109,7 @@ const GROUP_PX = 40;
 /** How far the middle of a button may lie from its small mark, px: the whole mark is on it. */
 const REST = 13;
 /** On a computer the marks at rest are small: they keep this far from each other. */
-const QUIET_GAP = 26;
+const QUIET_GAP = 28;
 /** Half the width of a lamp's shade as it is drawn, px, and whether it is a long low light, whose mark goes over it. */
 function shadePx(f: Fixture | undefined, at: readonly [number, number, number] | null | undefined, s: Sight | null): { half: number; long: boolean } {
   if (!f || !at || !s) return { half: 10, long: false };
@@ -118,25 +117,6 @@ function shadePx(f: Fixture | undefined, at: readonly [number, number, number] |
   const k = Math.hypot(...s.dx) || 1, m = resolveFixture(f).shade?.diameter ?? (f.kind === 'ceiling' ? 0.36 : 0.16);
   const a = spotOf(s, at), b = spotOf(s, [at[0] + (s.dx[0] / k) * (m / 2), at[1] + (s.dx[1] / k) * (m / 2), at[2] + (s.dx[2] / k) * (m / 2)]);
   return { half: Math.min(22, Math.max(5, Math.hypot(b[0] - a[0], b[1] - a[1]))), long: false };
-}
-/**
- * Down from a lamp that hangs from the ceiling: the floor right under it, or the top of what stands there, px. `ring`: you see
- * that spot; else the line goes down behind a wall, and this is where it does. Null when none of it shows.
- */
-function floorUnder(plan: HomeLayout, f: Fixture | undefined, at: readonly [number, number, number] | null | undefined, s: Sight, map: RoomMap): { x: number; y: number; ring: boolean } | null {
-  if (!f || !at || !f.roomId || at[1] < 1.9 || f.kind.startsWith('wall')) return null;
-  const on = plan.furniture.filter((q) => q.kind !== 'rug' && pointInPolygon([at[0], at[2]], furniturePoints(q).corners)).map((q) => q.position[1] + furnitureSize(q)[1]).filter((y) => y < 1.3);
-  const from = spotOf(s, at), to = spotOf(s, [at[0], Math.max(0, ...on), at[2]]), room = map.ids.indexOf(f.roomId);
-  const cell = (x: number, y: number) => { const i = Math.floor((x - map.l) / map.cell), j = Math.floor((y - map.t) / map.cell); return i < 0 || j < 0 || i >= map.cols || j >= map.rows ? -1 : j * map.cols + i; };
-  const end = cell(...to);
-  if (map.at[end] === room && !map.wall?.[end]) return { x: to[0], y: to[1], ring: true };
-  let last: { x: number; y: number; ring: boolean } | null = null;
-  for (let k = 0; k <= 24; k++) {
-    const x = from[0] + ((to[0] - from[0]) * k) / 24, y = from[1] + ((to[1] - from[1]) * k) / 24;
-    if (map.at[cell(x, y)] === room) last = { x, y, ring: false };
-    else if (last) break;
-  }
-  return last;
 }
 /** On a small screen the lamps of a room are one, its name, until a metre of the home is this many px (and back again under the second). */
 const NEAR_PX = 48, FAR_PX = 44;
@@ -514,7 +494,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
     const fixture = (id: string) => plan.fixtures.find((f) => f.id === id);
     const free = mine.filter((id) => !bare(id));
     const by: Map<string, Pick<MarkSpot, 'dx' | 'dy'> & Partial<MarkSpot>> | null = !quiet ? null : map
-      ? signLamps(free.map((id) => ({ id, x: seen[id]!.x, y: seen[id]!.y, half: shades.get(id)!.half, roomId: fixture(id)?.roomId, hidden: lifted.has(id), foot: lifted.has(id) && sight ? floorUnder(plan, fixture(id), seen[id]!.at, sight, map) : null })), mine.map((id) => ({ id, x: seen[id]!.x, y: seen[id]!.y, half: shades.get(id)!.half, hidden: lifted.has(id) })), map, room.blocks, sides.current)
+      ? signLamps(free.map((id) => ({ id, x: seen[id]!.x, y: seen[id]!.y, half: shades.get(id)!.half, roomId: fixture(id)?.roomId, hidden: lifted.has(id) })), mine.map((id) => ({ id, x: seen[id]!.x, y: seen[id]!.y, half: shades.get(id)!.half, hidden: lifted.has(id) })), map, room.blocks, sides.current)
       : besideLamps(mine.filter((id) => !bare(id)).map((id) => ({ id, x: seen[id]!.x, y: seen[id]!.y, ...shades.get(id)!, hidden: lifted.has(id) })), mine.map((id) => ({ id, x: seen[id]!.x, y: seen[id]!.y, half: shades.get(id)!.half })));
     const wanted = mine.map((id) => ({ id, x: seen[id]!.x + (by?.get(id)?.dx ?? 0), y: seen[id]!.y + (by?.get(id)?.dy ?? (bare(id) ? 0 : -MARK_OVER)) })), only = new Set(picked ? [picked.id] : []);
     const marksAt = arranging ? null : spreadSpots(wanted, quiet && !store.get().focusRoom ? QUIET_GAP : MARK_GAP, undefined, undefined, only);
@@ -534,7 +514,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
       // Behind the open panel a lamp can't be seen or pressed, so the keyboard doesn't stop at it either. Never the picked one.
       const k = arranging || el.getAttribute('aria-pressed') === 'true' ? null : room.panel;
       const own = alone(id), shows = own && !within.has(id) && a.visible && !(k && at.x > k.l + 8 && at.x < k.r - 8 && at.y > k.t + 8 && at.y < k.b - 8);
-      if (shows && quiet && id !== picked?.id) lamps.push({ x: m.x, y: m.y, r: el.dataset.on === 'true' ? QUIET_CLEAR : 9 }, { x: at.x, y: at.y, r: el.dataset.on === 'true' ? 15 : 8 }, { x: a.x, y: a.y, r: shades.get(id)?.half ?? 8 });
+      if (shows && quiet && id !== picked?.id) lamps.push({ x: m.x, y: m.y, r: QUIET_CLEAR }, { x: at.x, y: at.y, r: 15 }, { x: a.x, y: a.y, r: shades.get(id)?.half ?? 8 });
       else if (shows) lamps.push({ x: m.x, y: m.y, r: LAMP_CLEAR }, { x: a.x, y: a.y, r: lifted.has(id) ? LAMP_CLEAR : 8 });
       // From far away: no button, but a name keeps off a lamp that shines where it can.
       else if (a.visible && !own && el.dataset.on === 'true') lamps.push({ x: a.x, y: a.y, r: 12, soft: true });
@@ -554,13 +534,10 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
       const away = go ? Math.hypot(go.dx, go.dy) || 1 : 1;
       el.style.setProperty('--gx', go ? (go.dx / away).toFixed(2) : '0');
       el.style.setProperty('--gy', go ? (go.dy / away).toFixed(2) : '0');
-      // Its stem goes from where the mark is drawn to the edge of the shade, or down to a small ring on the floor under its lamp.
-      const foot = go?.foot, end = foot ? { x: a.x + foot.dx, y: a.y + foot.dy } : a;
-      const gap = go?.stem ? Math.hypot(end.x - m.x, end.y - m.y) - (foot ? 0 : (shades.get(id)?.half ?? 0) - 2) : 0;
+      // Its stem goes from where the mark is drawn to the edge of the shade.
+      const gap = go?.stem ? Math.hypot(a.x - m.x, a.y - m.y) - ((shades.get(id)?.half ?? 0) - 2) : 0;
       el.toggleAttribute('data-stem', gap > 11);
-      el.toggleAttribute('data-foot', !!foot?.ring && gap > 11);
-      if (gap > 11) { el.style.setProperty('--stem', `${gap.toFixed(1)}px`); el.style.setProperty('--stem-turn', `${Math.atan2(end.y - m.y, end.x - m.x).toFixed(3)}rad`); }
-      if (foot) { el.style.setProperty('--fx', `${(end.x - at.x).toFixed(1)}px`); el.style.setProperty('--fy', `${(end.y - at.y).toFixed(1)}px`); if (shows) lamps.push({ ...end, r: 8 }, { x: (end.x + m.x) / 2, y: (end.y + m.y) / 2, r: 6 }); }
+      if (gap > 11) { el.style.setProperty('--stem', `${gap.toFixed(1)}px`); el.style.setProperty('--stem-turn', `${Math.atan2(a.y - m.y, a.x - m.x).toFixed(3)}rad`); }
       if (shows) drawn.current.set(id, m); else drawn.current.delete(id);
     }
     // Then the names: each on its own room as it is seen from here, or beside the home with a line to it (lib/room-sight.ts).
@@ -1017,8 +994,8 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
                 <button key={s.id} className="scene-chip" aria-pressed={active === s.id} aria-description={darkHere(s) ? 'This room goes dark' : undefined} onClick={() => store.applyScene(s.id, hueFocus)}>
                   {walking && darkHere(s)
                     // A scene that leaves this room dark: the room with its lamps off, which is the picture All off has already.
-                    ? <Photo className="photo-mood" of={{ kind: 'scene', id: 'off' }} light={DARK} ask={visible} wait={picturesComing}><SceneMark scene={s} dark /></Photo>
-                    : <Photo of={{ kind: 'scene', id: s.id }} aim={() => sceneAim(layout, s.id, focusRoom)} light={darkHere(s) ? DARK : s.swatch} ask={visible} wait={picturesComing}><SceneMark scene={s} dark={darkHere(s)} /></Photo>}
+                    ? <Photo className="photo-mood" of={{ kind: 'scene', id: 'off' }} light={DARK} ask={visible} wait={picturesComing}>{s.id === 'night' ? <NightMark /> : <SceneMark scene={s} dark />}</Photo>
+                    : <Photo of={{ kind: 'scene', id: s.id }} aim={() => sceneAim(layout, s.id, focusRoom)} light={darkHere(s) ? DARK : s.swatch} ask={visible} wait={picturesComing}>{s.id === 'night' ? <NightMark /> : <SceneMark scene={s} dark={darkHere(s)} />}</Photo>}
                   {active === s.id && <span className="scene-tick" aria-hidden="true"><Check size={14} strokeWidth={3} /></span>}
                   <span className="scene-chip-name">{s.name}{walking && darkHere(s) && <span className="scene-chip-dark" aria-hidden="true">Goes dark</span>}</span>
                 </button>
@@ -1063,6 +1040,9 @@ export function shelfCards(wide: number, scenes: number, high: number): number {
   if (!phone && scenes * 122 + (scenes - 1) * 6 + 16 <= room) return 0;
   return Math.max(2, Math.min(scenes - 1, Math.floor((room - 12 - 52 - (phone ? 62 : 88) + 4) / (CARD[phone ? 0 : 1] + 4))));
 }
+
+/** On the shelf's small picture of Night light: a yellow moon. A room lit at 5 % is only a dark smudge at that size. */
+const NightMark = () => <span className="photo-night" aria-hidden="true"><Moon /></span>;
 
 /** On a phone, beside the scenes: on to the ones that do not fit, and from the last ones back to the first. */
 function SceneMore({ row }: { row: RefObject<HTMLDivElement | null> }) {

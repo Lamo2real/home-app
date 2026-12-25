@@ -145,7 +145,7 @@
    in front of you, not across your legs (docs/WALK.md, the scene bar). */
 @media (min-width: 480px) and (min-height: 501px) {
   .stage[data-walk='true'] { --shelf-h: 58px; --above-scenes: calc(16px + var(--shelf-h) + 8px); }
-  .stage[data-walk='true'] .scene-row { padding: 5px; gap: 4px; }
+  .stage[data-walk='true'] .scene-row { padding: 5px; gap: 6px; }
   .stage[data-walk='true'] .scene-chip { display: flex; align-items: center; gap: 8px; width: auto; min-height: var(--tap); padding: 4px 12px 4px 4px; }
   .stage[data-walk='true'] .scene-chip .photo { flex: none; width: 56px; height: 40px; }
   .stage[data-walk='true'] .scene-tick { display: none; }
@@ -157,7 +157,7 @@
 /* A smaller computer: the seven keys share the row, a smaller picture on each, and a name of two words takes two lines. No name is cut, with wide letters too. */
 @media (min-width: 768px) and (max-width: 1400px) and (min-height: 501px) {
   .stage[data-walk='true'] .scenebar:not([data-paged]) {
-    & .scene-row { gap: 3px; padding: 5px 4px; }
+    & .scene-row { gap: 4px; padding: 5px 4px; }
     & .scene-chip { flex: 1 0 auto; gap: 6px; padding: 4px 6px 4px 4px; }
     & .scene-chip .photo { width: 40px; }
     & .scene-chip-name { max-width: min-content; overflow: visible; white-space: normal; }
@@ -168,7 +168,7 @@
   .stage[data-walk='true']:has(.scenebar[data-paged]) { --shelf-h: 66px; & .scenebar-wrap { grid-template-columns: minmax(0, 1fr); } }
   .stage[data-walk='true'] .scenebar[data-paged] {
     padding: 4px;
-    & .scene-row { padding: 0; }
+    & .scene-row { padding: 1px 1px 3px; gap: 4px; }
     & .scene-chip { display: grid; align-content: start; justify-items: center; gap: 2px; padding: 4px 4px 3px; }
     & .scene-chip .photo { width: 100%; height: 32px; }
     & .scene-chip-name { max-width: 100%; }
@@ -178,6 +178,10 @@
    small moon in the corner. The words "Goes dark" stand under its name on the low row, and are read out everywhere. */
 .scene-chip .photo-mood > img { filter: brightness(1.7) contrast(1.05); }
 .scene-chip .photo-dark { left: auto; right: 3px; bottom: 3px; translate: none; gap: 0; padding: 3px; border-radius: 50%; font-size: 0; }
+/* Night light: a yellow moon over the picture, as All off has its power sign. */
+.photo-night { position: absolute; z-index: 1; inset: 0; display: grid; place-items: center; background: rgba(16, 18, 34, 0.42); color: #ffd98a; }
+.photo[data-wait] > .photo-night { opacity: 0; }
+.photo-night svg { height: 62%; width: auto; fill: currentColor; stroke-width: 1.5; }
 .scene-chip-dark { display: none; }
 @media (min-width: 480px) and (min-height: 501px) {
   .scene-chip .scene-chip-dark { display: block; font-size: var(--fs-xs); font-weight: 500; line-height: 1.1; opacity: 0.78; }

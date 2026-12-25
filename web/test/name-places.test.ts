@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LAMP_CLEAR, OFF_CLEAR, placeNames, TAG_OFF, tagLamps, type NameSize, type Placed } from '../src/ui/look/places';
+import { LAMP_CLEAR, placeNames, QUIET_CLEAR, TAG_OFF, tagLamps, type NameSize, type Placed } from '../src/ui/look/places';
 
 /** Names never cover a lamp (docs/LOOK.md "Names never cover a lamp"). */
 const BOX = { l: 8, t: 8, r: 394, b: 700 };
@@ -61,7 +61,7 @@ describe('tagLamps', () => {
     expect(tagLamps([lamp('a', 200, 300)], [], [{ l: 230, r: 402, t: 0, b: 700 }], BOX).get('a')!.side).toBe('left');
     const two = tagLamps([lamp('a', 200, 300), lamp('b', 200, 320)], [], [], BOX);
     expect([two.get('a')!.side, two.get('b')!.side]).toEqual(['right', 'left']);
-    expect(OFF_CLEAR).toBeLessThan(TAG_OFF);
+    expect(QUIET_CLEAR).toBeLessThan(TAG_OFF);
   });
   it('says when no side is free', () => {
     expect(tagLamps([lamp('a', 200, 300)], [], [{ l: 0, r: 402, t: 0, b: 700 }], BOX).get('a')!.clear).toBe(false);
