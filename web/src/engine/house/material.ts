@@ -587,7 +587,7 @@ Hw hwLook() {
   #endif
   float on = kind > 2.5 ? step(0.02, hsLit) : step(rank, hsLit * (shop > 0.5 ? 1.01 : kind > 1.5 ? 0.9 : mix(0.42, 0.6, hsOut))) * step(0.02, hsLit);
   vec3 warm = mix(vec3(1.0, 0.58, 0.27), vec3(1.0, 0.78, 0.55), r.w); if (shop > 0.5) warm = mix(vec3(1.0, 0.86, 0.68), vec3(1.0, 0.72, 0.44), hsLit);
-  vec3 lamp = warm * on * hsGain * look_ * mix(vec3(1.0), (shop > 0.5 ? vec3(11.0) : vec3(2.1) * mix(vec3(1.0, 0.9, 0.78), vec3(0.95, 1.0, 1.1), r.z * r.z)), hsLit * (1.0 - hsOut)) * mix(0.28 + 0.8 * r.y * r.y + 0.25 * r.x, 0.4 + 0.6 * r.z * r.z + 0.25 * r.x, hsLit * (1.0 - hsOut)) * (shop > 0.5 ? mix(2.0, 1.0, hsLit * (1.0 - hsOut)) : 1.0);
+  vec3 lamp = warm * on * hsGain * look_ * mix(vec3(1.0), (shop > 0.5 ? vec3(9.0) : vec3(2.1) * mix(vec3(1.0, 0.9, 0.78), vec3(0.95, 1.0, 1.1), r.z * r.z)), hsLit * (1.0 - hsOut)) * mix(0.28 + 0.8 * r.y * r.y + 0.25 * r.x, 0.4 + 0.6 * r.z * r.z + 0.25 * r.x, hsLit * (1.0 - hsOut)) * (shop > 0.5 ? mix(2.0, 1.0, hsLit * (1.0 - hsOut)) : 1.0);
   // The home's own windows, seen from outside: a warm room in every one, brighter than any neighbour's, by day a little too.
   float own_on = 1.0;
   warm = mix(warm, vec3(1.0, 0.64, 0.33), mine); 
@@ -667,11 +667,13 @@ Hw hwLook() {
   float yard = hsOut * (1.0 - hsLit); vec3 up_ = hsSkyAt(normalize(vec3(R.x, 0.3 + 0.5 * abs(R.y), R.z))); up_ = mix(up_ * vec3(0.72, 0.8, 0.9), up_ * vec3(1.42, 1.34, 1.22), cloud);
   // Looked down on, a pane shows the street and the walls across, not the sky; only a sash that hangs a little open still catches some.
   float down = smoothstep(0.08, -0.35, R.y), tilt = hsHash(s + side_ * 4.7 + 11.0); sheen *= mix(1.0, 0.3 + 0.75 * smoothstep(0.45, 0.9, tilt), down);
-  sheen *= 1.0 - 0.8 * shop;
+  sheen *= 1.0 - 0.45 * shop;
   // Never one flat blue: the sky ends at the roofs across the street, a step and a chimney in their line, bent by the old glass.
   float roofs_ = p.y / S.y - 0.2 - 0.5 * hsHash(s + side_ * 2.3 + 5.0) + 0.09 * (hsNoise(vec2(p.x * 3.1, p.y * 1.3) + s * 3.0 + side_ * 5.0) - 0.5) - 0.07 * step(0.5, fract(p.x * 0.9 + r.z * 3.0)) - 0.06 * step(0.86, fract(p.x * 1.7 + r.x * 5.0));
   up_ = mix(hsGrey(across, 0.25) * 0.9, hsGrey(up_, 0.3 * (1.0 - yard)), smoothstep(-0.02, 0.02, roofs_));
   mirror = mix(mirror, up_, clamp(sheen * mix(0.25, 1.15, drift), 0.0, 0.92) * (1.0 - yard)); F = mix(F, max(F, (0.42 * drift + 0.14) * mix(1.0, 0.65 + 0.35 * step(0.55, tilt), down)), (1.0 - hsLit) * step(kind, 1.5) * (1.0 - 0.7 * mine) * (1.0 - 0.6 * shop) * (1.0 - yard));
+  // A shop's pane is one large flat sheet: straight on you look in, at a slant the sky and the houses across lie over the goods.
+  F = mix(F, max(F, 0.07 + 0.85 * (1.0 - vz) * (1.0 - vz)), 0.75 * shop * (1.0 - hsLit));
   // Across a yard you look up at some of them and see the roofs' edge in each, bent by the old glass: bright sky over it, the dark side of the yard under it.
   float bend = 0.07 * (hsNoise(vec2(p.x * 3.1, p.y * 1.3) + s * 3.0 + side_ * 5.0) - 0.5), edge_ = smoothstep(-0.05, 0.05, p.y / S.y - 0.5 + 0.5 * (hsHash(s + side_ * 2.3) - 0.5) + bend + 0.05 * step(0.5, fract(p.x * 0.8 + r.x * 3.0)));
   mirror = mix(mirror, hsGrey(0.13 * across, 0.4), yard); F = mix(F, max(F, mix(0.3, 0.5, edge_) * mix(0.75, 1.15, cloud)), yard * step(kind, 1.5));

@@ -195,8 +195,8 @@ export function signal(): THREE.BufferGeometry { return new Shape().pole(0, 0, 3
 export function post(h: number): THREE.BufferGeometry {
   const iron = linear('#262d2c'), s = new Shape().pole(-0.9, 0, 0.12, 0, 0.17, 0.16, iron, 12).pole(-0.9, 0.12, 0.45, 0, 0.115, 0.085, iron, 12).pole(-0.9, 0.45, h + 0.62, 0, 0.066, 0.045, iron, 10).pole(-0.9, h + 0.62, h + 0.72, 0, 0.06, 0.02, iron, 8);
   s.box(-0.42, h + 0.5, 0, 0.96, 0.05, 0.05, iron, 0.5).box(-0.68, h + 0.36, 0, 0.4, 0.035, 0.035, iron, 0.5).pole(0, h + 0.26, h + 0.52, 0, 0.03, 0.03, iron, 6);
-  const glass = linear('#e9e4d6'), ball: [number, number][] = [[-0.3, 0.05], [-0.26, 0.17], [-0.14, 0.25], [0.02, 0.27], [0.14, 0.22], [0.2, 0.15]];
-  for (let i = 0; i + 1 < ball.length; i++) s.pole(0, h + ball[i]![0], h + ball[i + 1]![0], 0, ball[i]![1], ball[i + 1]![1], glass, 10, 0.4, LOOK.glow, 0, false);
+  const glass = linear('#e9e4d6'), ball = Array.from({ length: 8 }, (_, i): [number, number, number] => { const a = -1.42 + i * 0.335; return [h - 0.03 + 0.27 * Math.sin(a), 0.27 * Math.cos(a), 0.27 * Math.cos(a)]; });
+  s.loft(ball, glass, 0.4, LOOK.glow, 14);
   return s.pole(0, h + 0.19, h + 0.24, 0, 0.17, 0.13, iron, 12).pole(0, h + 0.24, h + 0.3, 0, 0.13, 0.05, iron, 10).done();
 }
 export function parkLamp(h: number): THREE.BufferGeometry { return new Shape().pole(0, 0, h - 0.45, 0, 0.06, 0.045, linear('#2b3230'), 10).pole(0, h - 0.45, h - 0.08, 0, 0.1, 0.17, linear('#e9e4d6'), 12, 0.4, LOOK.glow).pole(0, h - 0.08, h + 0.06, 0, 0.27, 0.06, linear('#2b3230'), 14).done(); }
@@ -208,7 +208,7 @@ export function bush(n: number): THREE.BufferGeometry {
   for (let j = 0; j <= N; j++) { const row: number[] = [], v = (j / N) * Math.PI; for (let i = 0; i <= N * 2; i++) { const w = (i / (N * 2)) * Math.PI * 2, k = 0.25 + 0.04 * Math.sin(w * 3 + j); row.push(s.corner(Math.sin(v) * Math.cos(w) * k, 0.3 + Math.cos(v) * k, Math.sin(v) * Math.sin(w) * k, Math.sin(v) * Math.cos(w), Math.cos(v), Math.sin(v) * Math.sin(w), [...c, 1], [240, 0, LOOK.plain, 0], [0, 0])); } id.push(row); }
   for (let j = 0; j < N; j++) for (let i = 0; i < N * 2; i++) { const p = id[j]![i]!, q = id[j]![i + 1]!, d = id[j + 1]![i]!, e = id[j + 1]![i + 1]!; if (j) s.tri(p, q, e); if (j < N - 1) s.tri(p, e, d); }
   for (let i = 0; i < n; i++) {
-    const up = 1 - 1.75 * ((i + 0.5) / n), w = i * 2.39996, r = Math.sqrt(Math.max(0, 1 - up * up)), d = new THREE.Vector3(Math.cos(w) * r, up, Math.sin(w) * r).normalize(), size = 0.34 + 0.1 * chance(i, 3);
+    const up = 1 - 1.75 * ((i + 0.5) / n), w = i * 2.39996, r = Math.sqrt(Math.max(0, 1 - up * up)), d = new THREE.Vector3(Math.cos(w) * r, up, Math.sin(w) * r).normalize(), size = (0.34 + 0.1 * chance(i, 3)) * (n < 30 ? 1.4 : 1); // few twigs are larger ones, or its dark middle shows from the air
     // Each twig points out and up, and is turned about its own way.
     const way = d.clone().multiplyScalar(0.8).add(new THREE.Vector3(0, 0.55, 0)).normalize(), side = new THREE.Vector3().crossVectors(way, new THREE.Vector3(Math.cos(i * 1.7), 0.2, Math.sin(i * 1.7))).normalize(), at = d.clone().multiplyScalar(0.27).add(new THREE.Vector3(0, 0.34, 0)), q = Math.floor(chance(i, 9) * 4), u0 = (q % 2) * 0.5, v0 = q > 1 ? 0.5 : 0, k = 0.72 + 0.4 * Math.max(0, up);
     const v = ([[-0.5, 0], [0.5, 0], [0.5, 1], [-0.5, 1]] as const).map(([x, y]) => { const p = at.clone().addScaledVector(side, x * size).addScaledVector(way, y * size); return s.corner(p.x, Math.max(-0.02, p.y), p.z, d.x, Math.max(0.15, d.y), d.z, ...more(k * (0.7 + 0.45 * y)), [u0 + (x + 0.5) * 0.5, v0 + y * 0.5]); });

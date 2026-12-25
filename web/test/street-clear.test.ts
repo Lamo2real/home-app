@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { Clearing, lastInside } from '../src/engine/street/clear';
+import { gardens } from '../src/engine/street/crowd';
 import { readStreet } from '../src/lib/street-spec';
 
 const box = (w: number, s: number, e: number, n: number) => [[w, s], [e, s], [e, n], [w, n]];
@@ -67,5 +68,23 @@ describe('houses in the way of the home', () => {
   it('knows where a line leaves an outline', () => {
     const r = box(4, -1, 6, 1) as [number, number][];
     expect(lastInside(r, [0, 0], [10, 0])).toBeCloseTo(0.6); expect(lastInside(r, [0, 5], [10, 5])).toBe(-1);
+  });
+});
+
+describe('the garden on the plot of a house that steps aside', () => {
+  it('stands within the plot, bushes and all, the same on every visit; a house too far to step aside has none', () => {
+    const all = gardens(spec);
+    expect(new Set(all.map((g) => g.kind))).toContain('bush');
+    expect(all.some((g) => g.kind === 'cherry' || g.kind === 'lime')).toBe(true);
+    for (const g of all) { const o = spec.houses[g.plot]!.outline, x = o.map((p) => p[0]), y = o.map((p) => p[1]); expect(g.at[0]).toBeGreaterThan(Math.min(...x)); expect(g.at[0]).toBeLessThan(Math.max(...x)); expect(g.at[1]).toBeGreaterThan(Math.min(...y)); expect(g.at[1]).toBeLessThan(Math.max(...y)); }
+    expect(gardens(spec)).toEqual(all);
+    expect(gardens(readStreet({ v: 1, houses: [house(140, -8, 170, 8)] }).spec)).toEqual([]);
+  });
+  it('is only there while the house is away, and comes and goes with it', () => {
+    const c = new Clearing(spec, () => 0);
+    c.set(true, true);
+    c.look(SOUTH, 0); expect(ORDER.map((i) => c.away(i))).toEqual([true, false, false]); expect(c.turns).toBe(1);
+    c.look(SOUTH, 1); expect(c.turns).toBe(1);
+    c.look(HIGH, 2); expect(ORDER.map((i) => c.away(i))).toEqual([false, false, false]); expect(c.turns).toBe(2);
   });
 });

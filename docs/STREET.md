@@ -124,7 +124,7 @@ else comes from flat maps seen from above, worked out in the browser:
   head, so you can see where the light comes from, from the air too (one draw call for all; none without a graphics card).
   Shop windows, and the home's own building, light the pavement right before them.
 - **Night** is dark over the roofs and lit below: a yard or a lane also gets a little light from the windows round it. What no lamp
-  reaches has only cool moonlight, and shadows of the fixed Night's moon, so a block keeps its corners. Dry asphalt has a long soft sheen toward a street lamp. A street lamp is a cone that points down: on a wall its
+  reaches has only cool moonlight, and shadows of the fixed Night's moon, so a block keeps its corners. Dry asphalt has a long soft sheen toward a street lamp. A lamp's ball of milk glass is brightest where its bulb is, dimmer and warmer toward its rim, with the holder dark in it; no part of it is one flat white, and the glow round it begins at the glass. A street lamp is a cone that points down: on a wall its
   light ends in a soft edge about the second floor, and over that only a weak warm glow from the pavement is left. Open ground between the lamps gets a little of the town's lit sky, so a crossing still reads: the pools are wide and run into each other, and between them the road is dim and even, never black. The same sky lies faintly on every car's lacquer, so a black car keeps its shape. A post's lamp is a ball of milk glass under a small cap, lit from the air too, with a small halo that gets fainter with distance.
 - **Lit windows** glow from dusk on, about a third of them (`share` in `houses.ts`), each a room with its own lamp behind the glass.
 - **Haze** goes in before the tone curve, so far houses sink into the sky's own colour. In the home's scene the street adds
@@ -149,7 +149,7 @@ Tiling pictures cover the ground near you. **A photo from above** takes over bet
 there is one: at street height a photo's painted cars and shadows would look wrong. A street without its own photo uses
 the one the building already has (docs/BUILDING.md).
 
-**Seen from the air** the ground is not one tone. A road was laid load by load, each another grey with a straight joint; wheels polish two paler tracks along every lane, with a darker one between them. A pavement lies in strips (`PAVED`): kerb, small stones, slabs where people walk, small stones again up to the houses. Its slabs are nearly one grey (the picture's own chequers are toned down), each stretch from another year, and where somebody dug the hole is closed with asphalt, straight along the joints. A machine without a graphics card leaves all of this out.
+**Seen from the air** the ground is not one tone. By day asphalt and paving are a cool grey of their own, or a low sun would make them sand; the shade on them is cooler than the sun beside it. A road was laid load by load, each another grey with a straight joint; wheels polish two paler tracks along every lane, with a darker one between them. A pavement lies in strips (`PAVED`): kerb, small stones, slabs where people walk, small stones again up to the houses. Its slabs are nearly one grey (the picture's own chequers are toned down), each stretch from another year, and where somebody dug the hole is closed with asphalt, straight along the joints. A machine without a graphics card leaves all of this out.
 
 Slabs, setts, gravel, grass and asphalt are tiling pictures. Beds (dark earth with low plants), water (dark, with small
 still waves; near its edge and from low down it mirrors the far bank, the trees and the sky) and rock are worked out over the picture that comes nearest; a street without any
@@ -197,7 +197,7 @@ mesh, so they cost triangles but no draw calls.
 `clear.ts`. In the building view a house that hides more than a tenth of the near walls of the home's own house goes, and
 comes back when it hides less than a twentieth. So does one that hides more than 16 % of the pavement and the street at the foot of
 those walls: a building seen without its street stands on nothing. It fades in a quarter of a second as a fine grain; with Reduce Motion it
-is simply gone. On its plot lies a small garden: a lawn with gravel paths (`ground.ts`). While you fly in, walk or look out of a window every house stands. The lamps'
+is simply gone. On its plot lies a small garden: a lawn with narrow gravel paths (`ground.ts`), bushes along its rim, a small tree or two and a bench (`crowd.ts` `gardens`); nothing of what grows there is drawn while the house stands. While you fly in, walk or look out of a window every house stands. The lamps'
 wires stay to be seen from the air, fainter with distance, and end at 170 m: a lamp never hangs on nothing.
 
 In a tall picture (a phone) every house goes that is nearer to the eye than 86 % of the way home (`TALL`): from so far off its roof would fill the lower half of the screen and hide the street.

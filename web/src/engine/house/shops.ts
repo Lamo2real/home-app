@@ -97,8 +97,8 @@ vec3 hwGoods(float h) { return h < 0.22 ? vec3(0.5, 0.16, 0.11) : h < 0.42 ? vec
 // Goods standing in a row at one depth, as seen from the street: colour, and how much of the point they cover. q: along the window, up from the deck.
 vec4 hwRow(vec2 q, float sort, float s, float a) {
   if (sort < 0.5) { // books, standing up and leaning
-    float n = floor(q.x / 0.27), h = hsHash(n + s), x = fract(q.x / 0.27) * 0.27 + (h - 0.5) * 0.1 * q.y, up = 0.24 + 0.13 * hsHash(n + s + 5.0);
-    float on = hwSpan(x, 0.025, 0.225, a) * hwSpan(q.y, 0.0, up, a) * step(0.16, h), mark = hwSpan(x, 0.06, 0.19, a) * hwSpan(q.y, up * 0.55, up * 0.8, a);
+    float n = floor(q.x / 0.36), h = hsHash(n + s), x = fract(q.x / 0.36) * 0.36 + (h - 0.5) * 0.1 * q.y, up = 0.34 + 0.18 * hsHash(n + s + 5.0);
+    float on = hwSpan(x, 0.03, 0.31, a) * hwSpan(q.y, 0.0, up, a) * step(0.2, h), mark = hwSpan(x, 0.08, 0.26, a) * hwSpan(q.y, up * 0.55, up * 0.8, a);
     return vec4(mix(hwGoods(hsHash(n * 3.0 + s)), vec3(0.75, 0.7, 0.58), 0.7 * mark), on);
   }
   if (sort < 1.5) { // plants in pots, here and there
@@ -186,7 +186,8 @@ vec3 hwShop(vec2 o, vec3 d, vec2 S, vec4 r, float sort, float low, vec3 day, vec
   // Small lamps in a row under the ceiling, a pool of light under each.
   vec3 v = vec3(S.x * 0.5 + clamp(q.x - S.x * 0.5, -0.8, 0.8), S.y - 0.15, 1.1) - q; float l2 = dot(v, v), way = 0.45 + 0.55 * max(0.0, dot(n, v * inversesqrt(l2)));
   c += (lamp + day * vec3(0.95, 0.8, 0.62)) * (0.1 + 1.25 / (0.55 + l2)) * way * ao;
-  c *= alb * RECIPROCAL_PI;
+  // Deep inside it is dimmer than right behind the glass, where small lamps shine on the goods: that is what gives the window its depth.
+  c *= alb * RECIPROCAL_PI * mix(1.45, 0.5, smoothstep(0.35, 2.4, q.z));
   // A cafe's hang low over its tables: a round shade, softly lit.
   if (sort > 0.5 && sort < 1.5) for (int k = 0; k < 2; k++) {
     vec3 L = vec3(S.x * (k == 0 ? 0.28 : 0.72), S.y - 0.75, 1.0); float near = dot(L - ro, d) / dot(d, d), off = length(ro + d * near - L);
