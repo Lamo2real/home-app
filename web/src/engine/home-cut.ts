@@ -1,7 +1,7 @@
 /**
  * The open home is cut as a model is cut (docs/LOOK.md "The cut"): the outer walls on your side end about 30 cm over the floor,
  * and the wall before the lamp whose panel is open goes down to the same height, with everything in and on them ending there too: panes,
- * curtains, a wardrobe that stands against it. Real cuts through the shapes, closed on top, never a wall squeezed flat.
+ * curtains. A wardrobe that stands against it is a low one, whole, with a top of its own. Real cuts through the shapes, closed on top, never a wall squeezed flat.
  * What is drawn changes, nothing else: shadows and photographs keep the whole shape (`userData.whole`).
  */
 import * as THREE from 'three';
@@ -10,8 +10,8 @@ import { furnitureSize } from '../lib/catalog';
 import { smoothstep } from './light/ease';
 import { CUT_SHARE } from '../lib/room-sight';
 import { OUTSIDE_WALL } from '../lib/walk';
-import { WALL_HEIGHT, backOf, capOf, caseBack, sashOf, wardrobeInside } from './build';
-import { M } from './materials/palette';
+import { WALL_HEIGHT, backOf, buildFurnitureItem, capOf, caseBack, sashOf } from './build';
+import { M, disposeObject } from './materials/palette';
 import type { LayoutView } from './layout-view';
 
 /** Which walls are cut, by their number. */
@@ -25,15 +25,14 @@ const GLIDE = 320;
 
 /** What stands in the way as a wall does. The rest (a plant, a chair) hides little, and half of it would look broken. */
 const TALL = new Set(['bookshelf', 'wardrobe', 'fridge', 'cabinet', 'counter', 'tv', 'mirror', 'shelf']);
+/** Furniture that is not cut: a low one of the same make stands in its place, with its own top, doors and books. Sliced open it looked unfinished. */
+const LOWERED = new Set(['bookshelf', 'wardrobe', 'cabinet', 'fridge']);
 /** What hangs on a wall goes with it once less than this share of it would be left. */
 const LEAST = 0.45;
 
 
-/**
- * The mesh's shape in the frame of `to`, without what is over `y`. Null: nothing was in the way. `edge` gets the box round the cut there.
- * `closed`: every board and book that is cut through is closed on top by itself, in its own colour, so a bookcase shows its boards, its books and the room between them.
- */
-function cutShape(src: THREE.BufferGeometry, to: THREE.Matrix4, y: number, edge?: THREE.Box3, closed = false): THREE.BufferGeometry | null {
+/** The mesh's shape in the frame of `to`, without what is over `y`. Null: nothing was in the way. `edge` gets the box round the cut there. */
+function cutShape(src: THREE.BufferGeometry, to: THREE.Matrix4, y: number, edge?: THREE.Box3): THREE.BufferGeometry | null {
   const pos = src.getAttribute('position'), n = pos.count, at = new Float32Array(n * 3), v = new THREE.Vector3();
   let touched = false;
   for (let i = 0; i < n; i++) {
@@ -56,12 +55,9 @@ function cutShape(src: THREE.BufferGeometry, to: THREE.Matrix4, y: number, edge?
     if (again[i]! < 0) { attrs.forEach((a, k) => { for (let j = 0; j < a.itemSize; j++) out[k]!.push(a.getComponent(i, j)); }); again[i] = count++; }
     ids.push(again[i]!);
   };
-  /** The lines of the cut, from corner to corner: where each begins, by its place, and where it goes. */
-  const lines = new Map<string, { at: number; next: string }[]>(), key = (p: readonly number[]) => `${Math.round(p[0]! * 5e3)},${Math.round(p[2]! * 5e3)}`;
   /** The part of `poly` under the cut. */
   const under = (poly: Corner[]): Corner[] => {
     const keep: Corner[] = [];
-    let out_: Corner | null = null, in_: Corner | null = null;
     poly.forEach((a, i) => {
       const b = poly[(i + 1) % poly.length]!, da = a.p[1] - y, db = b.p[1] - y;
       if (da <= 0) keep.push(a);
@@ -69,41 +65,14 @@ function cutShape(src: THREE.BufferGeometry, to: THREE.Matrix4, y: number, edge?
       const t = da / (da - db), mix = (p: readonly [number, number, number], q: readonly [number, number, number]) => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t, p[2] + (q[2] - p[2]) * t] as const;
       const c: Corner = { p: mix(a.p, b.p), w: mix(a.w, b.w) };
       keep.push(c);
-      if (da <= 0) out_ = c; else in_ = c;
       edge?.expandByPoint(v.set(...c.p));
     });
-    if (closed && out_ && in_) {
-      const [a, b] = [key((in_ as Corner).p), key((out_ as Corner).p)];
-      if (a !== b) { const l = lines.get(a), one = { at: put(in_), next: b }; if (l) l.push(one); else lines.set(a, [one]); }
-    }
     return keep;
   };
   const fan = (poly: Corner[]) => {
     if (poly.length < 3) return;
     const at0 = poly.map(put);
     for (let i = 1; i + 1 < at0.length; i++) ids.push(at0[0]!, at0[i]!, at0[i + 1]!);
-  };
-  /** Follows the lines round and fills each ring: its corners are taken over as they are, but they look up. */
-  const close = () => {
-    const P = names.indexOf('position'), N = names.indexOf('normal'), U = names.indexOf('uv');
-    for (const [from, l] of lines) while (l.length) {
-      const ring: number[] = [];
-      let on = from;
-      for (let one = l.pop(); one; one = on === from ? undefined : lines.get(on)?.pop()) { ring.push(one.at); on = one.next; }
-      if (on !== from || ring.length < 3) continue;
-      const first = count, flat = ring.map((i) => new THREE.Vector2(out[P]![i * 3]!, out[P]![i * 3 + 2]!));
-      for (const i of ring) {
-        attrs.forEach((a, k) => { for (let j = 0; j < a.itemSize; j++) out[k]!.push(out[k]![i * a.itemSize + j]!); });
-        if (N >= 0) out[N]!.splice(count * 3, 3, 0, 1, 0);
-        if (U >= 0) out[U]!.splice(count * 2, 2, out[P]![i * 3]!, out[P]![i * 3 + 2]!);
-        count++;
-      }
-      for (const [a, b, c] of THREE.ShapeUtils.triangulateShape(flat, [])) {
-        const up = (flat[b!]!.x - flat[a!]!.x) * (flat[c!]!.y - flat[a!]!.y) - (flat[b!]!.y - flat[a!]!.y) * (flat[c!]!.x - flat[a!]!.x) < 0;
-        ids.push(first + a!, first + (up ? b! : c!), first + (up ? c! : b!));
-      }
-    }
-    lines.clear();
   };
   for (const g of groups) {
     const start = ids.length, end = Math.min(g.start + g.count, index ? index.count : n);
@@ -114,7 +83,6 @@ function cutShape(src: THREE.BufferGeometry, to: THREE.Matrix4, y: number, edge?
       if (Math.min(...ys) >= y) continue;
       fan(under(tri.map((q, k) => ({ p: [at[q * 3]!, at[q * 3 + 1]!, at[q * 3 + 2]!], w: [k === 0 ? 1 : 0, k === 1 ? 1 : 0, k === 2 ? 1 : 0] }))));
     }
-    if (closed) close();
     if (src.groups.length) made.addGroup(start, ids.length - start, g.materialIndex);
   }
   if (!ids.length) { attrs.forEach((a, k) => { for (let j = 0; j < a.itemSize; j++) out[k]!.push(0); }); ids.push(0, 0, 0); }
@@ -251,13 +219,13 @@ export class HomeCut {
     return hides(f) ? least : null;
   }
 
-  private cutAll(root: THREE.Object3D, frame: THREE.Object3D | null, y: number, edges?: Map<THREE.Mesh, THREE.Box3>, closed = false): THREE.Mesh[] {
+  private cutAll(root: THREE.Object3D, frame: THREE.Object3D | null, y: number, edges?: Map<THREE.Mesh, THREE.Box3>): THREE.Mesh[] {
     root.updateWorldMatrix(true, true);
     const inv = frame ? frame.matrixWorld.clone().invert() : new THREE.Matrix4(), to = new THREE.Matrix4(), out: THREE.Mesh[] = [];
     root.traverse((o) => {
       const m = o as THREE.Mesh;
       if (!m.isMesh || m.userData.bpOwn || (m as THREE.InstancedMesh).isInstancedMesh || !m.geometry.getAttribute('position') || m.userData.whole) return;
-      const edge = new THREE.Box3(), g = cutShape(m.geometry, to.multiplyMatrices(inv, m.matrixWorld), y, edge, closed);
+      const edge = new THREE.Box3(), g = cutShape(m.geometry, to.multiplyMatrices(inv, m.matrixWorld), y, edge);
       if (!g) return;
       m.userData.whole = m.geometry;
       m.geometry = g;
@@ -299,7 +267,16 @@ export class HomeCut {
 
   private cutThing(obj: THREE.Object3D, f: Furniture, y: number, layout: HomeLayout): { extra: THREE.Object3D[]; meshes: THREE.Mesh[]; hung: boolean } {
     const h = furnitureSize(f)[1], foot = f.position[1], hung = foot > 0.2 && (y - foot) / h < LEAST;
-    const edges = new Map<THREE.Mesh, THREE.Box3>(), meshes = this.cutAll(obj, null, hung ? -100 : y, edges, f.kind === 'bookshelf');
+    if (!hung && LOWERED.has(f.kind)) {
+      const [w, , d] = furnitureSize(f), low = buildFurnitureItem({ ...f, position: [0, 0, 0], rotation: 0, size: [w, y - foot, d] }), meshes = this.cutAll(obj, null, -100);
+      // From behind, once the wall is down, a case has a back of thin board.
+      if (f.kind === 'bookshelf' || f.kind === 'wardrobe') low.add(new THREE.Mesh(caseBack(w, d, y - foot, f.kind === 'bookshelf'), M.wall));
+      // (The whole piece throws the shadow, down to this height: `heights`.)
+      low.traverse((o) => { o.castShadow = false; o.userData = { ...o.userData, decor: true, cutTop: true }; });
+      obj.add(low);
+      return { extra: [low], meshes, hung };
+    }
+    const edges = new Map<THREE.Mesh, THREE.Box3>(), meshes = this.cutAll(obj, null, hung ? -100 : y, edges);
     // Closed on top, in the stuff of its largest part.
     let best: [THREE.Mesh, THREE.Box3] | null = null, area = 0;
     for (const e of edges) { const s = e[1].getSize(new THREE.Vector3()), a = s.x * s.z; if (a > area) { area = a; best = e; } }
@@ -316,18 +293,6 @@ export class HomeCut {
         obj.add(back);
         extra.push(back);
       }
-      return { extra, meshes, hung };
-    }
-    // A case is no block: you look into it from above, and from behind it has a back of thin board.
-    if (!hung && best && (f.kind === 'bookshelf' || f.kind === 'wardrobe')) {
-      const [w, , d] = furnitureSize(f), books = f.kind === 'bookshelf';
-      const extra = [caseBack(w, d, y - foot, books), ...(books ? [] : [wardrobeInside(w, d, y - foot)])].map((g) => {
-        const m = new THREE.Mesh(g, M.wall);
-        m.raycast = () => {};
-        m.userData = { decor: true, cutTop: true };
-        obj.add(m);
-        return m;
-      });
       return { extra, meshes, hung };
     }
     if (!best || hung || area < 0.03) return { extra: [], meshes, hung };
@@ -362,5 +327,5 @@ export class HomeCut {
     }
   }
 
-  private drop(o: THREE.Object3D) { o.removeFromParent(); (o as THREE.Mesh).geometry.dispose(); }
+  private drop(o: THREE.Object3D) { o.removeFromParent(); disposeObject(o); }
 }

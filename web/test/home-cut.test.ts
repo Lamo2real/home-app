@@ -6,6 +6,7 @@ import demo from '../src/engine/demo-layout.json';
 import { HomeCut, PIECE_SHARE, wholeWalls } from '../src/engine/home-cut';
 import { CUT_SHARE } from '../src/lib/room-sight';
 import { WALL_HEIGHT } from '../src/engine/build';
+import { M } from '../src/engine/materials/palette';
 import { LayoutView } from '../src/engine/layout-view';
 
 const layout = demo as unknown as HomeLayout, LOW = WALL_HEIGHT * CUT_SHARE;
@@ -75,35 +76,36 @@ it('takes an inner wall down all along its line, a little at a time, and up agai
   expect(top(wall(4))).toBeLessThan(LOW + 0.03);
 });
 
-it('a cut bookcase shows its boards, its books and the room between them, a cut wardrobe what is in it; both have a back', () => {
-  const y = WALL_HEIGHT * PIECE_SHARE, was = new Map<THREE.Object3D, number>();
-  const count = (o: THREE.Object3D) => { let n = 0; o.traverse(() => { n++; }); return n; };
+it('no piece of furniture is sliced: a low one with its own top, doors and books stands where a tall one was in the way, and has a back', () => {
+  const y = WALL_HEIGHT * PIECE_SHARE, count = (o: THREE.Object3D) => { let n = 0; o.traverse(() => { n++; }); return n; };
   const pieces = ['living-shelf', 'bedroom-wardrobe'].flatMap((id) => { const o = model.objectFor({ kind: 'furniture', id }); return o ? [o] : []; });
   expect(pieces).toHaveLength(2);
-  for (const o of pieces) was.set(o, count(o));
+  const was = new Map(pieces.map((o) => [o, count(o)])), own = new Map(pieces.map((o) => [o, [...o.children]]));
   cut.update(model, new Map(layout.walls.map((_, i) => [i, 'all'] as const)), () => false);
-  const [books, clothes] = pieces as [THREE.Object3D, THREE.Object3D];
-  // Every piece that is cut through is closed at the cut, looking up; together they leave some of the case open.
-  let area = 0, lids = 0;
-  const [a, b, c] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
-  books.updateWorldMatrix(true, true);
-  books.traverse((o) => {
-    const g = (o as THREE.Mesh).isMesh && !o.userData.cutTop ? (o as THREE.Mesh).geometry : null, p = g?.getAttribute('position'), index = g?.index;
-    if (!p || !index) return;
-    for (let i = 0; i < index.count; i += 3) {
-      [a, b, c].forEach((v, k) => v.fromBufferAttribute(p, index.getX(i + k)).applyMatrix4(o.matrixWorld));
-      if ([a, b, c].some((v) => Math.abs(v.y - y) > 1e-4)) continue;
-      const up = b.clone().sub(a).cross(c.clone().sub(a)).y / 2;
-      expect(up).toBeGreaterThan(-1e-9);
-      area += up; lids++;
-    }
-  });
-  const box = new THREE.Box3().setFromObject(books).getSize(new THREE.Vector3());
-  expect(lids).toBeGreaterThan(20);
-  expect(area).toBeGreaterThan(box.x * box.z * 0.1);
-  expect(area).toBeLessThan(box.x * box.z * 0.9);
-  expect(count(books)).toBe(was.get(books)! + 1);
-  expect(count(clothes)).toBe(was.get(clothes)! + 2);
+  for (const o of pieces) {
+    // Nothing of the tall one is drawn, and all of the low one is whole: only its shadow and its photograph are still the tall one's.
+    for (const c of own.get(o)!) expect(top(c)).toBe(-Infinity);
+    const low = o.children.filter((c) => !own.get(o)!.includes(c));
+    expect(low).toHaveLength(1);
+    expect(top(low[0]!)).toBeCloseTo(y, 1);
+    let lid = 0, back = 0;
+    const [a, b, c, box] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Box3().setFromObject(low[0]!).getSize(new THREE.Vector3())];
+    low[0]!.traverse((m) => {
+      const mesh = m as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      expect(mesh.castShadow).toBe(false);
+      expect(mesh.userData.cutTop).toBe(true);
+      expect(mesh.userData.whole).toBeUndefined();
+      if (mesh.material === M.wall) { back++; return; }
+      const p = mesh.geometry.getAttribute('position'), index = mesh.geometry.index;
+      for (let i = 0, n = index?.count ?? p.count; i < n; i += 3) {
+        [a, b, c].forEach((v, k) => v.fromBufferAttribute(p, index ? index.getX(i + k) : i + k).applyMatrix4(m.matrixWorld));
+        if ([a, b, c].every((v) => Math.abs(v.y - y) < 0.004)) lid += Math.max(0, b.clone().sub(a).cross(c.clone().sub(a)).y / 2);
+      }
+    });
+    expect(back).toBe(1);
+    expect(lid).toBeGreaterThan(box.x * box.z * 0.75); // closed on top
+  }
   cut.clear();
   for (const o of pieces) expect(count(o)).toBe(was.get(o));
 });

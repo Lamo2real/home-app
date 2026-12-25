@@ -251,6 +251,14 @@ export function buildWalls(walls: Wall[], rooms: LayoutRoom[] = []) {
       cursor = Math.max(cursor, x1);
     }
     if (cursor < len + t / 2) pieces.push({ x0: cursor, x1: len + t / 2, y0: 0, y1: h });
+    // Where an outer wall runs through the corner nobody sees it until the wall it meets is cut: that end is the house's stone, all of it, and not a strip of the room's paint beside it.
+    // (Not where a room lies past the end: a wall that goes on, or a corner that points into the room.)
+    const stone = [[-t * 0.4, t / 2], [len + t * 0.4, len - t / 2]].map(([past, at]) => {
+      if (!exterior || !rooms.length || roomAt(past!, 1) || roomAt(past!, -1)) return null;
+      const p = pieces.find((q) => q.y0 === 0 && q.y1 === h && q.x0 < at! - 0.001 && q.x1 > at! + 0.001);
+      if (p) { pieces.push({ ...p, x0: at! }); p.x1 = at!; }
+      return p ? at! : null;
+    });
 
     const solid: THREE.BufferGeometry[] = [];
     for (const p of pieces) {
@@ -260,9 +268,11 @@ export function buildWalls(walls: Wall[], rooms: LayoutRoom[] = []) {
       const x = (p.x0 + p.x1) / 2, g = new THREE.BoxGeometry(pw, ph, t).translate(x, (p.y0 + p.y1) / 2, 0);
       paint(g, WALL_COLOR.inside);
       if (exterior) for (const side of [1, -1]) {
-        if (rooms.length ? roomAt(x, side) : side !== street) continue;
         // A box's faces come in fours: right, left, top, bottom, front (+z), back.
-        const c = paint(new THREE.PlaneGeometry(), WALL_COLOR.outside).getAttribute('color').array, from = side > 0 ? 16 : 20;
+        const c = paint(new THREE.PlaneGeometry(), WALL_COLOR.outside).getAttribute('color').array, from = side > 0 ? 16 : 20, end = side > 0 ? stone[1] : stone[0], own = end != null && (side > 0 ? x > end : x < end);
+        if (own) g.getAttribute('color').array.set(c, side > 0 ? 0 : 12);
+        const corner = own || (side > 0 ? stone[0] != null && x < stone[0] : stone[1] != null && x > stone[1]);
+        if (!corner && (rooms.length ? roomAt(x, side) : side !== street)) continue;
         g.getAttribute('color').array.set(c, from * 3);
       }
       solid.push(g);
@@ -333,8 +343,6 @@ export function backOf(w: number, y: number, z: number): THREE.BufferGeometry {
   return g;
 }
 
-/** What hangs and lies in a wardrobe. */
-const CLOTHES = ['#e9e4da', '#4d5a6b', '#a5674c', '#d8c7a8', '#7d8a7a', '#33373c', '#c9ced2', '#8a8178'];
 /** A back of thin board between the case's edges, in two sheets with a batten where they meet; from the foot to `y`, at `z`, facing the other way than the doors. */
 function sheets(s: Section, w: number, y: number, colour: string) {
   for (const [a, b] of [[-w / 2 + 0.03, -0.03], [0.03, w / 2 - 0.03]] as const) {
@@ -352,35 +360,6 @@ export function caseBack(w: number, d: number, y: number, dark: boolean): THREE.
   g.getAttribute('position').applyMatrix4(new THREE.Matrix4().makeRotationX(-Math.PI / 2).setPosition(0, 0, -d / 2 - 0.012));
   return g;
 }
-/** A wardrobe cut open at `y`: the edges of its boards, and between them what hangs on the left and lies folded on the right. */
-export function wardrobeInside(w: number, d: number, y: number): THREE.BufferGeometry {
-  const s = new Section(), B = 0.022, OAK = '#e0c398', back = -d / 2 + 0.012, front = d / 2 - 0.045, top = y - 0.001;
-  s.flat(-w / 2, w / 2, -d / 2, back, top, OAK, 0.8);
-  s.flat(-w / 2, w / 2, front, d / 2, top, OAK);
-  for (const x of [-w / 2, -B / 2, w / 2 - B]) s.flat(x, x + B, back, front, top, OAK);
-  [[-w / 2 + B, -B / 2], [B / 2, w / 2 - B]].forEach(([a, b], side) => {
-    const deep = y - 0.2;
-    s.flat(a!, b!, back, front, deep, OAK, 0.3);
-    s.upright(a!, back, b!, back, deep, top, OAK, 0.5); s.upright(a!, front, b!, front, deep, top, OAK, 0.42);
-    s.upright(a!, back, a!, front, deep, top, OAK, 0.46); s.upright(b!, back, b!, front, deep, top, OAK, 0.46);
-    const block = (x0: number, x1: number, z0: number, z1: number, up: number, colour: string) => {
-      s.flat(x0, x1, z0, z1, up, colour, 0.92);
-      s.upright(x0, z1, x1, z1, deep, up, colour, 0.6); s.upright(x0, z0, x1, z0, deep, up, colour, 0.6);
-      s.upright(x0, z0, x0, z1, deep, up, colour, 0.55); s.upright(x1, z0, x1, z1, deep, up, colour, 0.55);
-    };
-    const mid = (back + front) / 2, long = front - back;
-    if (side) {
-      const n = Math.max(1, Math.round((b! - a!) / 0.3)), each = (b! - a!) / n;
-      for (let i = 0; i < n; i++) block(a! + each * i + 0.02, a! + each * (i + 1) - 0.02, mid - long * 0.4, mid + long * 0.36, y - 0.05 - 0.035 * (i % 2), CLOTHES[(i * 3 + 3) % CLOTHES.length]!);
-    } else for (let x = a! + 0.02, i = 0; x < b! - 0.07; i++) {
-      const thick = 0.03 + ((i * 7) % 5) * 0.006, half = long * (0.4 + ((i * 5) % 4) * 0.02);
-      block(x, x + thick, mid - half, mid + half, y - 0.03 - ((i * 3) % 4) * 0.008, CLOTHES[(i * 3 + (i >> 3)) % CLOTHES.length]!);
-      x += thick + 0.014;
-    }
-  });
-  return s.made();
-}
-
 /** Flat pieces of a cut, side by side. */
 class Section {
   private pos: number[] = [];

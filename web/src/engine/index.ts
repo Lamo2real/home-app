@@ -784,7 +784,7 @@ export async function createHouse(
         if (!fl) controls.target.lerpVectors(cameraTween.t0v, cameraTween.t1v, e);
         if (fl) {
           // From further off through a longer lens: the same picture, its walls more upright.
-          const p = flightPose(fl.a, fl.via, fl.b, e), off = flightLens(e, fl.a.radius >= fl.b.radius);
+          const p = flightPose(fl.a, fl.via, fl.b, e, camera.aspect < 0.9), off = flightLens(e, fl.a.radius >= fl.b.radius);
           poseTo({ ...p, radius: p.radius * off });
           setFov((Math.atan(Math.tan((BASE_FOV * Math.PI) / 360) / off) * 360) / Math.PI);
         } else camera.position.lerpVectors(cameraTween.p0, cameraTween.p1, e);
