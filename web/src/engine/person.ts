@@ -317,7 +317,7 @@ export class Person implements Avatar {
         }
         if (name === 'jeans') k *= 0.42 + 0.58 * smooth(hem[+(p.z > 0)]! - p.y, 0, 0.09);
         // The fold that lies over his hem faces the ceiling: lit as his shoulders are, it was a white line across his back.
-        if (name === 'sweater' && p.y < 1.15) k *= 1 - 0.6 * smooth(n.y, 0.2, 0.75);
+        if (name === 'sweater' && p.y < 1.15) k *= 1 - 0.5 * smooth(n.y, 0, 0.9);
         if (name === 'sweater' && p.y > COLLAR.from) k *= COLLAR.shade + (1 - COLLAR.shade) * Math.min(1, Math.min(...sewn.map((q) => q.distanceTo(p))) / COLLAR.wide);
         out[i] = k * (0.7 + 0.3 * smooth(p.y, 0, 0.42));
       }
