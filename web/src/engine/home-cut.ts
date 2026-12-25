@@ -10,7 +10,7 @@ import { furnitureSize } from '../lib/catalog';
 import { smoothstep } from './light/ease';
 import { CUT_SHARE } from '../lib/room-sight';
 import { OUTSIDE_WALL } from '../lib/walk';
-import { WALL_HEIGHT, backOf, buildFurnitureItem, capOf, caseBack, sashOf } from './build';
+import { WALL_HEIGHT, backOf, buildFurnitureItem, capOf, caseBack, lowWall, sashOf } from './build';
 import { lowTop } from './furniture/pieces';
 import { M, disposeObject } from './materials/palette';
 import type { LayoutView } from './layout-view';
@@ -21,6 +21,10 @@ export type Cuts = ReadonlyMap<number, 'all'>;
 export const PIECE_SHARE = 0.4;
 /** On a wall that is all the way down only its skirting stays, m: no half of a radiator and no foot of a door. */
 const SKIRT = 0.11;
+/** Behind a kitchen an outer wall that is cut stays this high, m, its coping too: cupboards on the open edge of a floor looked as if they would fall. A hair under the worktop, so it hides nothing that stands on it. */
+const BEHIND_KITCHEN = 0.892;
+/** Where the kitchen ends this near to a corner or an inner wall, m, that low wall goes on to it: the depth of a worktop that stands round the corner. */
+const TO_CORNER = 0.75;
 /** How long an inner wall takes to go down or up, ms. */
 const GLIDE = 320;
 
@@ -122,6 +126,31 @@ function solidAt(w: Wall, y: number): [number, number][] {
   return left.filter(([p, q]) => q - p > 1e-3);
 }
 
+/** Where the kitchen's units stand with their backs to this wall, along it: pieces that follow on each other as one, and on to the corner or the inner wall they reach. */
+function kitchenAt(w: Wall, layout: HomeLayout): [number, number][] {
+  const len = long(w), ux = (w.b[0] - w.a[0]) / len, uz = (w.b[1] - w.a[1]) / len, t = thick(w), found: [number, number][] = [];
+  /** A point of the plan as this wall sees it: how far along it, and how far from its middle. */
+  const at = (x: number, z: number) => [(x - w.a[0]) * ux + (z - w.a[1]) * uz, Math.abs((x - w.a[0]) * uz - (z - w.a[1]) * ux)] as const;
+  for (const f of layout.furniture) {
+    if (f.kind !== 'counter' && f.kind !== 'fridge') continue;
+    const [fw, , d] = furnitureSize(f), turn = ((f.rotation ?? 0) * Math.PI) / 180, [along, off] = at(f.position[0] - (Math.sin(turn) * d) / 2, f.position[2] - (Math.cos(turn) * d) / 2);
+    if (off < t / 2 + 0.16 && Math.abs(Math.cos(turn) * ux - Math.sin(turn) * uz) > 0.99 && along > 0 && along < len) found.push([along - fw / 2, along + fw / 2]);
+  }
+  found.sort((a, b) => a[0] - b[0]);
+  const runs: [number, number][] = [];
+  for (const [p, q] of found) { const last = runs.at(-1); if (last && p < last[1] + 0.3) last[1] = Math.max(last[1], q); else runs.push([p, q]); }
+  for (const other of layout.walls) for (const end of other === w ? [] : [other.a, other.b]) {
+    const [along, off] = at(end[0], end[1]), half = thick(other) / 2;
+    if (off > t / 2 + 0.05) continue;
+    for (const run of runs) {
+      const [p, q] = run;
+      if (along < (p + q) / 2 && p - along < TO_CORNER) run[0] = Math.min(p, along - half);
+      if (along > (p + q) / 2 && along - q < TO_CORNER) run[1] = Math.max(q, along + half);
+    }
+  }
+  return runs;
+}
+
 export class HomeCut {
   private now = new Map<number, 'all'>();
   private walls = new Map<number, THREE.Object3D[]>();
@@ -163,7 +192,7 @@ export class HomeCut {
       changed = true;
       this.mend(this.walls.get(i));
       this.walls.delete(i);
-      if (share < 1) { this.stands.set(i, share); this.walls.set(i, this.cutWall(wall, layout.walls[i]!, share)); } else this.stands.delete(i);
+      if (share < 1) { this.stands.set(i, share); this.walls.set(i, this.cutWall(wall, layout.walls[i]!, share, layout)); } else this.stands.delete(i);
     }
     for (const f of layout.furniture) {
       if (!TALL.has(f.kind)) continue;
@@ -237,7 +266,7 @@ export class HomeCut {
     return out;
   }
 
-  private cutWall(wall: THREE.Object3D, w: Wall, share: number): THREE.Object3D[] {
+  private cutWall(wall: THREE.Object3D, w: Wall, share: number, layout: HomeLayout): THREE.Object3D[] {
     const h = wallH(w), y = h * share, t = thick(w), was = wall.scale.y;
     wall.scale.y = 1;
     wall.updateMatrixWorld(true);
@@ -256,6 +285,11 @@ export class HomeCut {
       m.raycast = () => {};
       wall.add(m); out.push(m);
     };
+    // Behind the kitchen a low wall of the house's stone stays.
+    if (wall.userData.exterior && y < BEHIND_KITCHEN - 0.2) for (const [from, to] of kitchenAt(w, layout)) for (const [p, q] of solidAt(w, BEHIND_KITCHEN)) {
+      const a = Math.max(p, from), b = Math.min(q, to);
+      if (b - a > 0.3) add(lowWall(a, b, y, BEHIND_KITCHEN, t, index));
+    }
     for (const [p, q] of solidAt(w, y)) add(capOf(p, q, y, t, wall.userData.exterior as boolean, index));
     // A window that is cut: its frame and its pane, before the stone of the reveal. (The wall's own +z is the street's side or the room's.)
     const { nx, nz } = wall.userData as { nx: number; nz: number }, street = nz * (w.b[0] - w.a[0]) - nx * (w.b[1] - w.a[1]) > 0 ? 1 : -1;
