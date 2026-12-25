@@ -334,12 +334,13 @@ export function backOf(w: number, y: number, z: number): THREE.BufferGeometry {
 }
 
 /** What hangs and lies in a wardrobe. */
-const CLOTHES = ['#e9e4da', '#4d5a6b', '#b8653f', '#d8c7a8', '#7d8a7a', '#33373c', '#c9ced2', '#8c6a52'];
+const CLOTHES = ['#e9e4da', '#4d5a6b', '#a5674c', '#d8c7a8', '#7d8a7a', '#33373c', '#c9ced2', '#8a8178'];
 /** A back of thin board between the case's edges, in two sheets with a batten where they meet; from the foot to `y`, at `z`, facing the other way than the doors. */
 function sheets(s: Section, w: number, y: number, colour: string) {
   for (const [a, b] of [[-w / 2 + 0.03, -0.03], [0.03, w / 2 - 0.03]] as const) {
-    s.flat(a, b, 0.07, y - 0.004, 0, CUT.line, 0.55);
-    s.flat(a + 0.008, b - 0.008, 0.078, y - 0.004, 0.0008, colour);
+    s.flat(a, a + 0.01, 0.07, y - 0.004, 0, CUT.line, 0.55);
+    s.flat(b - 0.01, b, 0.07, y - 0.004, 0, CUT.line, 0.55);
+    s.flat(a + 0.01, b - 0.01, 0.07, y - 0.004, 0, colour);
   }
 }
 /** The back of a bookcase or a wardrobe as you see it once the wall behind it is down. */
@@ -347,7 +348,8 @@ export function caseBack(w: number, d: number, y: number, dark: boolean): THREE.
   const s = new Section();
   sheets(s, w, y, dark ? '#a5805c' : '#dcc7a3');
   const g = s.made();
-  g.getAttribute('position').applyMatrix4(new THREE.Matrix4().makeRotationX(-Math.PI / 2).setPosition(0, 0, -d / 2 - 0.003));
+  // 12 mm before the case: from as far as the flight in, less than that is a row of dots.
+  g.getAttribute('position').applyMatrix4(new THREE.Matrix4().makeRotationX(-Math.PI / 2).setPosition(0, 0, -d / 2 - 0.012));
   return g;
 }
 /** A wardrobe cut open at `y`: the edges of its boards, and between them what hangs on the left and lies folded on the right. */
@@ -372,7 +374,7 @@ export function wardrobeInside(w: number, d: number, y: number): THREE.BufferGeo
       for (let i = 0; i < n; i++) block(a! + each * i + 0.02, a! + each * (i + 1) - 0.02, mid - long * 0.4, mid + long * 0.36, y - 0.05 - 0.035 * (i % 2), CLOTHES[(i * 3 + 3) % CLOTHES.length]!);
     } else for (let x = a! + 0.02, i = 0; x < b! - 0.07; i++) {
       const thick = 0.03 + ((i * 7) % 5) * 0.006, half = long * (0.4 + ((i * 5) % 4) * 0.02);
-      block(x, x + thick, mid - half, mid + half, y - 0.03 - ((i * 3) % 4) * 0.008, CLOTHES[(i * 5 + (i >> 2)) % CLOTHES.length]!);
+      block(x, x + thick, mid - half, mid + half, y - 0.03 - ((i * 3) % 4) * 0.008, CLOTHES[(i * 3 + (i >> 3)) % CLOTHES.length]!);
       x += thick + 0.014;
     }
   });

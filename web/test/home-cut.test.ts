@@ -74,3 +74,36 @@ it('takes an inner wall down all along its line, a little at a time, and up agai
   expect(cut.moving).toBe(false);
   expect(top(wall(4))).toBeLessThan(LOW + 0.03);
 });
+
+it('a cut bookcase shows its boards, its books and the room between them, a cut wardrobe what is in it; both have a back', () => {
+  const y = WALL_HEIGHT * PIECE_SHARE, was = new Map<THREE.Object3D, number>();
+  const count = (o: THREE.Object3D) => { let n = 0; o.traverse(() => { n++; }); return n; };
+  const pieces = ['living-shelf', 'bedroom-wardrobe'].flatMap((id) => { const o = model.objectFor({ kind: 'furniture', id }); return o ? [o] : []; });
+  expect(pieces).toHaveLength(2);
+  for (const o of pieces) was.set(o, count(o));
+  cut.update(model, new Map(layout.walls.map((_, i) => [i, 'all'] as const)), () => false);
+  const [books, clothes] = pieces as [THREE.Object3D, THREE.Object3D];
+  // Every piece that is cut through is closed at the cut, looking up; together they leave some of the case open.
+  let area = 0, lids = 0;
+  const [a, b, c] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+  books.updateWorldMatrix(true, true);
+  books.traverse((o) => {
+    const g = (o as THREE.Mesh).isMesh && !o.userData.cutTop ? (o as THREE.Mesh).geometry : null, p = g?.getAttribute('position'), index = g?.index;
+    if (!p || !index) return;
+    for (let i = 0; i < index.count; i += 3) {
+      [a, b, c].forEach((v, k) => v.fromBufferAttribute(p, index.getX(i + k)).applyMatrix4(o.matrixWorld));
+      if ([a, b, c].some((v) => Math.abs(v.y - y) > 1e-4)) continue;
+      const up = b.clone().sub(a).cross(c.clone().sub(a)).y / 2;
+      expect(up).toBeGreaterThan(-1e-9);
+      area += up; lids++;
+    }
+  });
+  const box = new THREE.Box3().setFromObject(books).getSize(new THREE.Vector3());
+  expect(lids).toBeGreaterThan(20);
+  expect(area).toBeGreaterThan(box.x * box.z * 0.1);
+  expect(area).toBeLessThan(box.x * box.z * 0.9);
+  expect(count(books)).toBe(was.get(books)! + 1);
+  expect(count(clothes)).toBe(was.get(clothes)! + 2);
+  cut.clear();
+  for (const o of pieces) expect(count(o)).toBe(was.get(o));
+});
