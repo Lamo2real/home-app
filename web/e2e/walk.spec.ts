@@ -27,12 +27,14 @@ const BY_THE_SOFA: [number, number] = [-3, -0.1];
 async function aimFrom(page: Page, from: [number, number], to: [number, number], pitch: number) {
   await page.evaluate(([p, q, up]) => {
     const h = window.__lumen!.house!;
-    const straight = Math.atan2(p[0] - q[0], p[1] - q[1]), far = Math.hypot(p[0] - q[0], p[1] - q[1]);
-    let yaw = straight;
-    for (let i = 0; i < 4; i++) {
+    let yaw = Math.atan2(p[0] - q[0], p[1] - q[1]);
+    // The camera may be turned away from you a little (docs/WALK.md "Seen from behind"): what counts is where it looks.
+    for (let i = 0; i < 12; i++) {
       h.placeForTests(p, yaw, up);
-      yaw = straight + Math.asin(h.walkFigure!.side / far);
+      const { eye, toe } = h.walkFigure!;
+      yaw = Math.atan2(eye[0] - q[0], eye[2] - q[1]) - toe;
     }
+    h.placeForTests(p, yaw, up);
   }, [from, to, pitch] as const);
 }
 
@@ -582,7 +584,14 @@ test('tap a wall from inside: type the length you measured corner to corner, and
   // Stand in the living room, facing the solid stretch of the west wall (no window there), the dot between the TV and the
   // arc lamp. On a wide screen the camera looks further past you, on the side the room is on (lib/third-person.ts `aside`, `outlook`),
   // so you stand that much along, and look up a little, over the armchair.
-  await page.evaluate(([z, pitch]) => window.__lumen!.house!.placeForTests([-2.6, z!], Math.PI / 2, pitch!), phone ? [-2.5, 0] : [-3.42, 0.12]);
+  // The camera is turned away from you a little there (`away`): you turn back by as much, so it looks straight at the wall.
+  const facing = await page.evaluate(([z, pitch]) => {
+    const h = window.__lumen!.house!, at: [number, number] = [-2.6, z!];
+    h.placeForTests(at, Math.PI / 2, pitch!);
+    const yaw = Math.PI / 2 - h.walkFigure!.toe;
+    h.placeForTests(at, yaw, pitch!);
+    return yaw;
+  }, phone ? [-2.5, 0] : [-3.42, 0.12]);
   await settled(page);
   const sheet = page.getByTestId('wall-sheet');
   if (phone) {
@@ -602,7 +611,7 @@ test('tap a wall from inside: type the length you measured corner to corner, and
     const { x, y, host } = await middle(page);
     const aside = { x: host.x + host.width * 0.25, y: host.y + host.height * 0.7 };
     await page.mouse.move(aside.x, aside.y, { steps: 4 });
-    expect((await spot(page))!.yaw).toBeCloseTo(Math.PI / 2, 9);
+    expect((await spot(page))!.yaw).toBeCloseTo(facing, 9);
     await page.mouse.click(aside.x, aside.y);
     await expect.poll(() => locked(page)).toBe(true);
     await expect(page.locator('.walk-free')).toHaveCount(0);
