@@ -12,6 +12,7 @@ import { STANDING, type Avatar, type AvatarPose, type Sole } from './avatar';
 import { readPerson, type PersonFile } from './person-file';
 import { reachTo, type Arm } from './person-reach';
 import { smallScreen } from './light/pace';
+import { lt } from './light/shared';
 import { coarse } from './lod';
 
 type V = THREE.Vector3;
@@ -47,6 +48,11 @@ const ABOVE = { under: 0.5, over: 1.42 } as const;
 const ARM_LEAST = 0.46;
 /** The nap of wool and cotton stands off the cloth and catches a little light where you look along it: this much of its own colour, never a line. */
 const NAP: Record<string, number> = { sweater: 0.34, rib: 0.3, jeans: 0.2 };
+/**
+ * Light goes into skin and comes out beside where it fell: it runs this much further round him than round cloth, and what comes out in the half-shade is redder.
+ * `shade`: how much less than the other colours red is lost in his own shade. All of it small: light comes from every side in a room, and with twice as much he was sunburnt.
+ */
+const SKIN = { round: 0.18, out: [1, 0.76, 0.66], shade: 0.05 } as const;
 /** How much deeper than in the file: the folds' slopes, and the contrast of the knit about its own middle grey. */
 const DEEPER = { folds: 1.7, jeans: 0.95, knit: 2.05, knitSmall: 2 } as const;
 /** How much of a mirror each thing is, looked along. (His hair hardly: it is dull and dark.) */
@@ -63,6 +69,26 @@ const FOLDS = `#include <normal_fragment_maps>
     leans /= sqrt( 1.0 + 4.0 * dot( leans, leans ) ); // no fold so steep that it is a bright line
     mat3 cloth = getTangentFrame( - vViewPosition, nonPerturbedNormal, vAoMapUv );
     normal = normalize( normal - cloth[ 0 ] * leans.x - cloth[ 1 ] * leans.y );
+  #endif`;
+/** After three's own light on a point: for his skin, what of it comes round. */
+const ROUND = `#include <lights_physical_pars_fragment>
+void personDirect( const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in PhysicalMaterial material, inout ReflectedLight reflectedLight ) {
+  RE_Direct_Physical( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
+  if ( uneven > 0.5 ) {
+    float faces = dot( geometryNormal, directLight.direction );
+    reflectedLight.directDiffuse += max( 0.0, ( faces + ${SKIN.round} ) / ${1 + SKIN.round} - saturate( faces ) ) * vec3( ${SKIN.out.map((v) => v.toFixed(2)).join()} ) * directLight.color * BRDF_Lambert( material.diffuseColor );
+  }
+}
+#undef RE_Direct
+#define RE_Direct personDirect`;
+/**
+ * Which points of his hair are there. While the view moves: a hard cut. In the still view chance decides, anew for each of its pictures: their
+ * average is hair as fine as it is drawn, soft at its edge, and nothing has to be sorted.
+ */
+const HAIRS = `#ifdef USE_ALPHATEST
+    if ( still_.x > 0.5 && ends > 0.5 ) {
+      if ( smoothstep( 0.02, 0.66, diffuseColor.a ) <= fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) + 0.61803399 * still_.x + 5.0 * vMapUv.x ) ) discard;
+    } else if ( diffuseColor.a < alphaTest ) discard;
   #endif`;
 const LIGHT = `#include <aomap_fragment>
   float open_ = mix( vPit.x, 1.0, ends ), kept = open_ * mix( 1.0, open_, 0.55 );
@@ -82,23 +108,32 @@ const LIGHT = `#include <aomap_fragment>
   kept *= 1.0 + nap * pow( 1.0 - saturate( dot( normal, normalize( vViewPosition ) ) ), 2.5 );
   kept = max( kept, vPit.y * ${ARM_LEAST} );
   kept = min( kept, 1.5 ); // all of it together: no fold is a bright line
-  reflectedLight.indirectDiffuse *= kept;
-  reflectedLight.directDiffuse *= kept;
-  reflectedLight.indirectSpecular *= sheen_ * kept;
-  reflectedLight.directSpecular *= sheen_ * kept;`;
+  vec3 left_ = vec3( kept );
+  if ( uneven > 0.5 && kept < 1.0 ) left_.r = pow( max( kept, 1e-3 ), ${1 - SKIN.shade} );
+  reflectedLight.indirectDiffuse *= left_;
+  reflectedLight.directDiffuse *= left_;
+  // (The skin under his hair is painted as dark as the hair, and shines as little: between the locks on his crown it was white specks.)
+  float shines = sheen_ * kept * ( uneven > 0.5 ? smoothstep( 0.02, 0.14, diffuseColor.r ) : 1.0 );
+  reflectedLight.indirectSpecular *= shines;
+  reflectedLight.directSpecular *= shines;`;
 const inTheRoom = (m: THREE.MeshStandardMaterial) => {
   const cloth = m.name === 'sweater' || m.name === 'rib';
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { folds: { value: cloth ? DEEPER.folds : DEEPER.jeans }, knit: { value: cloth ? (smallScreen() ? DEEPER.knitSmall : DEEPER.knit) : 1 }, sheen_: { value: SHEEN[m.name] ?? 1 }, ends: { value: m.name === 'hair' ? 1 : 0 }, uneven: { value: m.name === 'skin' ? 1 : 0 }, nap: { value: NAP[m.name] ?? 0 } });
+    Object.assign(s.uniforms, { folds: { value: cloth ? DEEPER.folds : DEEPER.jeans }, knit: { value: cloth ? (smallScreen() ? DEEPER.knitSmall : DEEPER.knit) : 1 }, sheen_: { value: SHEEN[m.name] ?? 1 }, ends: { value: m.name === 'hair' ? 1 : 0 }, uneven: { value: m.name === 'skin' ? 1 : 0 }, nap: { value: NAP[m.name] ?? 0 }, still_: lt.ltShade });
     s.vertexShader = `attribute vec2 pit;\nvarying vec2 vPit;\n${s.vertexShader}`.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vPit = pit;');
-    s.fragmentShader = `uniform float folds;\nuniform float knit;\nuniform float sheen_;\nuniform float nap;\nuniform float ends;\nuniform float uneven;\nvarying vec2 vPit;\n${s.fragmentShader}`.replace('#include <normal_fragment_maps>', FOLDS)
+    s.fragmentShader = `uniform float folds;\nuniform float knit;\nuniform float sheen_;\nuniform float nap;\nuniform float ends;\nuniform float uneven;\nuniform vec4 still_;\nvarying vec2 vPit;\n${s.fragmentShader}`.replace('#include <normal_fragment_maps>', FOLDS)
       .replace('#include <map_fragment>', `#ifdef USE_MAP
     vec4 sampledDiffuseColor = texture2D( map, vMapUv );
     if ( knit > 1.0 ) { float mid = max( 0.01, dot( textureLod( map, vMapUv, 7.0 ).rgb, vec3( 0.333 ) ) ); sampledDiffuseColor.rgb *= pow( max( 0.01, dot( sampledDiffuseColor.rgb, vec3( 0.333 ) ) ) / mid, knit - 1.0 ); }
     diffuseColor *= sampledDiffuseColor;
-    // each hair at his nape ends at a height of its own
-    if ( ends > 0.5 && vPit.x < 0.999 && fract( sin( floor( vMapUv.x * 70.0 ) * 12.9898 ) * 43758.5453 ) > ( vPit.x - 0.1 ) / 0.9 ) discard;
+    // each hair at the edge of his hair ends at a place of its own
+    if ( ends > 0.5 && vPit.x < 0.999 ) {
+      float over_ = ( vPit.x - 0.1 ) / 0.9 - fract( sin( floor( vMapUv.x * 70.0 ) * 12.9898 ) * 43758.5453 );
+      if ( still_.x > 0.5 ) diffuseColor.a *= smoothstep( -0.16, 0.16, over_ ) * smoothstep( 0.1, 0.2, vPit.x ); else if ( over_ < 0.0 ) discard;
+    }
   #endif`)
+      .replace('#include <alphatest_fragment>', HAIRS)
+      .replace('#include <lights_physical_pars_fragment>', ROUND)
       // Skin shines in patches: where it is redder and darker, on ears, nose and nape, it is a little oily, the rest is dull.
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
   #ifdef USE_MAP
@@ -152,6 +187,23 @@ const COLLAR = { from: 1.3, wide: 0.03, shade: 0.55 } as const;
  * painted on the skin under them, take the colour of the skin, as hair cut short there does. Heights and depths in the file's own measure; `skin`: how many times the hair's own colour that is.
  */
 const NAPE = { gone: 0.79, whole: 0.872, behind: -0.02, beside: 0.03, skin: [5.6, 5, 4.7], most: 0.93 } as const;
+/**
+ * Where his hair begins over his forehead and beside his eyes, down to before his ears: how far round from the middle of his face, radians, and how high
+ * over the floor, m. It was a row of thick dark teeth there. From `under` to `over` that line, m, there are more and more hairs, on the short ones painted under them.
+ * Lower than `lashes` and in front it is none of that.
+ */
+const HAIRLINE = { line: [[0, 1.75], [0.42, 1.753], [0.74, 1.744], [0.98, 1.726], [1.16, 1.696], [1.32, 1.664], [1.47, 1.656]], under: -0.004, over: 0.024, ends: [1.5, 1.62], lashes: 1.7 } as const;
+/** The file's own measure: 1 is this many metres, and its middle is so high over the floor. */
+const MEASURE = 0.9;
+/** How much of his hair there is at this point of it, 0 to 1, for that edge of it. */
+function hairAt(px: number, py: number, pz: number): number {
+  const { line, under, over, ends, lashes } = HAIRLINE, x = px * MEASURE, y = (py + 1) * MEASURE, round = Math.abs(Math.atan2(x, pz * MEASURE - 0.008));
+  if (y < lashes && round < 1) return 1; // his lashes are among his hairs
+  let k = 0;
+  while (k < line.length - 2 && round > line[k + 1]![0]) k++;
+  const [a, b] = [line[k]!, line[k + 1]!], t = THREE.MathUtils.clamp((round - a[0]) / (b[0] - a[0]), 0, 1), from = a[1] + (b[1] - a[1]) * t * t * (3 - 2 * t);
+  return Math.max(smooth(y - from, under, over), smooth(round, ends[0], ends[1]));
+}
 /** His shoes are worn leather, not white paint: this much of the file's colour. */
 const WORN: Record<string, number> = { shoe: 0.5, lace: 0.62, sole: 0.66 };
 /** Indigo that has been washed is a greyer blue than the file's. */
@@ -345,7 +397,7 @@ export class Person implements Avatar {
         out[i] = k * (0.7 + 0.3 * smooth(p.y, 0, 0.42));
       }
       // His hair keeps in it how many of the hairs are still there, from 0.1 (none).
-      if (name === 'hair') { const from = m.geometry.getAttribute('position'); for (let i = 0; i < many; i++) out[i] = 0.1 + 0.9 * (1 - (1 - smooth(from.getY(i), NAPE.gone - 0.025, NAPE.whole - 0.02)) * (1 - smooth(from.getZ(i), NAPE.behind, NAPE.beside))); }
+      if (name === 'hair') { const from = m.geometry.getAttribute('position'); for (let i = 0; i < many; i++) out[i] = 0.1 + 0.9 * (1 - (1 - smooth(from.getY(i), NAPE.gone - 0.025, NAPE.whole - 0.02)) * (1 - smooth(from.getZ(i), NAPE.behind, NAPE.beside))) * hairAt(from.getX(i), from.getY(i), from.getZ(i)); }
       // And beside it, how much of each point goes along with a forearm or a hand (ARM_LEAST).
       const { skinIndex: on, skinWeight: much } = m.geometry.attributes as Record<string, THREE.BufferAttribute>, both = new Float32Array(many * 2);
       for (let i = 0; i < many; i++) {
