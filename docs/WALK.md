@@ -233,7 +233,7 @@ is at rest, or as you walk in, never before the first view, and is not kept by t
   the other, within about half a second. With his feet far apart he stands a few centimetres lower. In a quick turn a
   foot goes round on its ball, heel up, and that stays within 2.5 cm. When you turn the view as you walk, a foot that is
   turned or pulled too far steps after him instead of being dragged; only as fast as a hand can swing the mouse (5 radians
-  a second) a part of a sole may still move up to 4 cm. His hands hang with loose fingers, a little bent (`CURL`, `THUMB` in `engine/person.ts`), and go along with his arms. A left and a right step together are 1.4 m at walking speed and 2.1 m running. His arms swing against his legs, he leans into a run and a
+  a second) a part of a sole may still move up to 4 cm. His hands hang open with loose fingers, hardly bent, the thumb beside them (`CURL`, `THUMB`, `THUMB_IN` in `engine/person.ts`), and go along with his arms. A left and a right step together are 1.4 m at walking speed and 2.1 m running. His arms swing against his legs, he leans into a run and a
   bend, and his eyes and head go where you look. When something holds him his legs slow down too. Standing, nothing
   moves.
 - **His shadow** in the sun is his own: the home's is kept, and only his is drawn again for each step ("Cheap"). Under
@@ -268,7 +268,7 @@ is at rest, or as you walk in, never before the first view, and is not kept by t
   sweater's, the corners of the mesh move out with them. The same script takes the clouds out of the wool, spins its yarn of slightly lighter and darker grey, takes out the uneven bits between the sweater's folds, gives his skin its tone and pores
   (the shine of the skin is uneven with it: `uneven`) and lets the hair painted on his forehead and temples get thinner hair by hair. His hair is short and dark: some 2,200 thin locks that each end in a point, lying the
   way hair grows (round from the crown, forward on top, down at the back), over a darker layer, so nothing pale shows
-  between them. They lie in tufts that stand off by up to a centimetre and are a little lighter or darker (`TUFTS`): no smooth cap. Down the neck the locks get finer and shorter and end over hairs painted on the skin, which get thinner softly (the only part of him that is drawn see-through): no hard lower edge, no specks at the temples. The last locks at the nape go over into the colour of the skin toward their points (`NAPE`), and there each hair ends at a height of its own (`ends` in `engine/person.ts`), and the hair painted
+  between them. They lie in tufts that stand off by up to a centimetre and are a little lighter or darker (`TUFTS`): no smooth cap. It hardly shines (`SHEEN.hair`): with more, tufts by a window went grey in patches. Down the neck the locks get finer and shorter and end over hairs painted on the skin, which get thinner softly (the only part of him that is drawn see-through): no hard lower edge, no specks at the temples. The last locks at the nape go over into the colour of the skin toward their points (`NAPE`), and there each hair ends at a height of its own (`ends` in `engine/person.ts`), and the hair painted
   on the skin under them ends as softly (`person-folds.mjs`): no row of thorns.
 - He is not part of what can be tapped or picked, and he is not in Home, the tour or the Plan.
 - **While his file is on its way** (offline the first time, a slow line) nobody is drawn, never a cruder figure that is
