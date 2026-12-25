@@ -231,7 +231,7 @@ vec3 stMirrored(vec2 from, vec3 d) {
     stC *= 1.0 - ${drawsPlain() ? '0.4' : '0.26'} * laid * (1.0 - smoothstep(0.03, 0.045 + stPxm, abs(inLay))) * (1.0 - 0.6 * smoothstep(0.03, 0.12, stPxm));
     // Where wheels run it is polished a little paler, and between them a little darker, evenly along the way.
     float wheel = 1.0 - smoothstep(0.12, 0.62, abs(abs(along - 3.35) - 0.8)), oil = 1.0 - smoothstep(0.08, 0.6, abs(along - 3.35));
-    stC *= 1.0 + ${drawsPlain() ? '0.07 * wheel - 0.05 * oil' : '0.035 * wheel - 0.02 * oil'};
+    stC *= 1.0 + ${drawsPlain() ? '0.07 * wheel - 0.05 * oil' : '(0.1 * wheel - 0.075 * oil) * (0.7 + 0.6 * stNoise(vec2(along * 1.7, 0.0) + stG * 0.21))'};
     ${drawsPlain() ? '' : WORN}
     // Old asphalt gives way where the wheels run: a net of hair cracks that branch and end. Finer than a pixel from the air, so there is none there.
     float tired = smoothstep(0.5, 0.72, stN1 * 0.55 + stNoise(stG * 0.19 + 2.0) * 0.45 + 0.1 * wheel) * (1.0 - smoothstep(0.006, 0.026, stPxm));

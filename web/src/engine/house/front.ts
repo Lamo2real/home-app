@@ -21,7 +21,9 @@ const FOOT = -0.12;
 const PROUD = 0.014;
 /** The course at the home's floor: from and to what height, and how far it stands out, metres. */
 const COURSE = [-0.13, 0.03, 0.065] as const;
-/** A corner this high is on top of its wall, wherever that is cut (house/material.ts). */
+/** The flashing on the cut: how far it stands out over the plaster, and how far it is bent down, metres. */
+const FLASH = [0.06, 0.075] as const;
+/** A corner this high is on top of its wall, wherever that is cut, a little under it a little under that (house/material.ts). */
 const TOP = 1000;
 /** The share of its height a wall towards you keeps (engine/index.ts, the dollhouse cut). */
 const LOW = 0.4;
@@ -29,8 +31,8 @@ const LOW = 0.4;
 export type HomeFront = { solid: Solid; panes: Panes; ways: HousePoint[] };
 type Way = { w: number; n: HousePoint; u: HousePoint; c: number; a: number; b: number; mat: number; cap: number };
 
-/** `walls`: the built walls (which way they face, and how far out they stand); `rooms`: the home on the plan. */
-export function homeFront(solid: Solid, panes: Panes, walls: readonly (readonly [number, number, number])[], rooms: readonly (readonly HousePoint[])[]): HomeFront | null {
+/** `walls`: the built walls (which way they face, and how far out they stand); `rooms`: the home on the plan; `metal`: the number of the sheet metal that covers the cut (none: the wall's own plaster). */
+export function homeFront(solid: Solid, panes: Panes, walls: readonly (readonly [number, number, number])[], rooms: readonly (readonly HousePoint[])[], metal = -1): HomeFront | null {
   const out: HomeFront = { solid: new Solid(), panes: new Panes(), ways: [] }, found: Way[] = [];
   const corners = solid.pos.length / 3, reach = new Map<number, [number, number, number]>();
   for (let i = 0; i < corners; i++) {
@@ -98,8 +100,15 @@ export function homeFront(solid: Solid, panes: Panes, walls: readonly (readonly 
   // The cut itself, and the two ends of each wall.
   found.forEach((f, k) => {
     out.solid.wall = k;
-    const face = (p: V3[], n: V3, shade: number | number[]) => out.solid.face(p.map((q) => world(f, q)), p.map(([s, y, d]) => [s, n[1] ? d : Math.min(y, 3)]), f.mat, shade, n);
-    face([[f.a, TOP, 0], [f.b, TOP, 0], [f.b, TOP, -f.cap], [f.a, TOP, -f.cap]], [0, 1, 0], 0.5);
+    const face = (p: V3[], n: V3, shade: number | number[], mat = f.mat) => out.solid.face(p.map((q) => world(f, q)), p.map(([s, y, d]) => (mat === f.mat ? [s, n[1] ? d : Math.min(y, 3)] : [0.3 + 0.1 * d, s])), mat, shade, n); // sheet metal lies lengthwise: a lap here and there, no seams
+    const [lip, drip] = metal < 0 ? [0, 0] : FLASH, sheet = metal < 0 ? f.mat : metal, over = metal < 0 ? TOP : TOP + 0.012; // a little over what is cut under it
+    face([[f.a, over, lip], [f.b, over, lip], [f.b, over, -f.cap], [f.a, over, -f.cap]], [0, 1, 0], metal < 0 ? 0.5 : 0.9, sheet);
+    if (metal >= 0) {
+      // A flashing over it, as on any wall left open to the rain: bent down over its outer edge, with the shade that throws on the plaster.
+      face([[f.a, TOP - drip, lip], [f.b, TOP - drip, lip], [f.b, over, lip], [f.a, over, lip]], [f.n[0], 0, f.n[1]], 0.95, sheet);
+      face([[f.a, TOP - drip, 0], [f.b, TOP - drip, 0], [f.b, TOP - drip, lip], [f.a, TOP - drip, lip]], [0, -1, 0], 0.4, sheet);
+      face([[f.a, TOP - drip - 0.16, 0.002], [f.b, TOP - drip - 0.16, 0.002], [f.b, TOP - drip, 0.002], [f.a, TOP - drip, 0.002]], [f.n[0], 0, f.n[1]], [1, 1, 0.35, 0.35]);
+    }
     // The floor's edge: a course round the home where its floor lies on the storey below, and the shade it throws on the wall there.
     out.solid.wall = k;
     const [y0, y1, d] = COURSE;

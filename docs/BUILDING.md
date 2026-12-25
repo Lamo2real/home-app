@@ -90,6 +90,10 @@ cut open at its floor, with the street round it: the navy grid is only in the to
   third of a second), and on a slow device your home stays in view until then. That first time two or three frames take
   0.1 to 0.2 s; after it every flight is even. The same when the light changed while you were inside (day to night).
 - A drag during the flight stops the camera there (as every flight does); the fade still finishes.
+- **Outside, the camera looks a little lower the nearer and the lower it is** (`camera-fit.ts` `aimDown`): what the scene bar would hide is
+  the foot of the building and its pavement. The whole building on screen: at its middle, as the flight leaves it. On an upright phone
+  the camera stays a little higher (`LOWEST`), or the roof across the street hides the street.
+- **The cut has a flashing** (`house/front.ts`): the roof's own sheet metal lies on the open home's walls and is bent down over their edge.
 - **Reduce motion:** no flight and no fade, a cut to the end.
 - The engine draws only while the camera or the fade moves: the building view, standing still, draws nothing
   (CONTRACT §6).

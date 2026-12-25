@@ -1,10 +1,20 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { BASE_FOV, boxCorners, centreOn, fitDistance, fitHome, fitInsets, homeStance, roomBox, viewFor } from '../src/engine/camera-fit';
+import { aimDown, BASE_FOV, boxCorners, centreOn, fitDistance, fitHome, fitInsets, homeStance, LOWEST, roomBox, viewFor } from '../src/engine/camera-fit';
 
 describe('camera fit', () => {
   it('a room box is its middle and its longer side', () => {
     expect(roomBox([[0, 0], [4, 0], [4, 3], [0, 3]])).toEqual({ x: 2, z: 1.5, span: 4 });
+  });
+
+  it('outside it looks at the middle while the whole building fits, and lower the nearer and the lower it is, never under the street', () => {
+    const half = 10, fit = 120;
+    expect(aimDown(LOWEST.wide, fit, fit, half)).toBe(0);
+    expect(aimDown(LOWEST.wide, fit * 2, fit, half)).toBe(0);
+    const near = aimDown(LOWEST.wide, 60, fit, half);
+    expect(near).toBeGreaterThan(aimDown(LOWEST.wide, 110, fit, half));
+    expect(near).toBeGreaterThan(aimDown(0.8, 60, fit, half));
+    expect(aimDown(LOWEST.wide, 1, fit, half)).toBeLessThan(half);
   });
 
   it('a box has eight corners', () => {
