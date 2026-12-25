@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { uiHooks } from '../src/engine/photo/ui-hooks';
-import { between, keepInSight, makeRoom, sameMove, shown, STAY, unmoved, type Move, type Rect } from '../src/lib/make-room';
+import { between, keepInSight, makeRoom, roomiest, sameMove, showLamp, shown, showRoom, STAY, type Move, type Parts, type Rect } from '../src/lib/make-room';
 
 /** The home makes room for a panel (docs/LOOK.md "The home makes room"). */
 const W = 1224, H = 982;
@@ -48,9 +48,6 @@ describe('makeRoom', () => {
     expect(shown(low, kept, w, h).y).toBeCloseTo(free.b - 44);
     expect(kept.k).toBe(m.k);
     expect(keepInSight(m, mid, free, w, h, 44)).toEqual(m);
-    // And back: where a point stood before the move.
-    const back = unmoved(shown(low, kept, w, h), kept, w, h);
-    expect(back.x).toBeCloseTo(low.x); expect(back.y).toBeCloseTo(low.y);
   });
   it('goes there in a straight line', () => {
     const to = { x: -120, y: 40, k: 0.8 };
@@ -58,6 +55,47 @@ describe('makeRoom', () => {
     expect(sameMove(between(STAY, to, 1), to)).toBe(true);
     expect(between(STAY, to, 0.5)).toEqual({ x: -60, y: 20, k: 0.9 });
     expect(sameMove(STAY, to)).toBe(false);
+  });
+});
+
+describe('beside an open panel, or under it', () => {
+  // A tablet held upright: the panel leaves a strip of 108 px beside it, and the whole width under it.
+  const w = 496, h = 1024, tablet: Parts = { beside: { l: 16, t: 76, r: 124, b: 1008 }, under: { l: 16, t: 500, r: 480, b: 1008 } };
+  const computer: Parts = { beside: { l: 16, t: 76, r: 852, b: H - 16 }, under: { l: 16, t: 500, r: W - 16, b: H - 16 } };
+  const within = (r: Rect, free: Rect) => { for (const [a, b] of [[free.l, r.l], [free.t, r.t], [r.r, free.r], [r.b, free.b]] as const) expect(b).toBeGreaterThanOrEqual(a - 0.01); };
+  const moved = (b: Rect, m: Move, cw: number, ch: number): Rect => { const a = shown({ x: b.l, y: b.t }, m, cw, ch), z = shown({ x: b.r, y: b.b }, m, cw, ch); return { l: a.x, t: a.y, r: z.x, b: z.y }; };
+
+  it('takes the part where a thing gets a good deal bigger, and beside the panel when that is no matter', () => {
+    const room = { l: 60, r: 440, t: 300, b: 660 };
+    expect(roomiest(room, tablet)).toBe(tablet.under);
+    expect(roomiest(room, computer)).toBe(computer.beside);
+    expect(roomiest(room, { ...tablet, under: null })).toBe(tablet.beside);
+    expect(roomiest(room, { ...tablet, under: { l: 16, t: 990, r: 480, b: 1008 } })).toBe(tablet.beside); // no height left under it
+  });
+  it('a room whose plate is open stands whole under the plate on a tablet', () => {
+    const room = { l: 40, r: 460, t: 200, b: 760 };
+    within(moved(room, showRoom(room, tablet, w, h), w, h), tablet.under!);
+  });
+  it('a tablet shows the room of the pressed lamp, whole, where the panel is not', () => {
+    const home = { l: 20, r: 476, t: 300, b: 700 }, room = { l: 250, r: 400, t: 320, b: 480 }, lamp = { x: 330, y: 350 };
+    const m = showLamp({ home, room, lamp }, tablet, w, h, false);
+    within(moved(room, m, w, h), tablet.under!);
+    expect(m.k).toBeGreaterThan(1);
+    const p = shown(lamp, m, w, h);
+    expect(p.y).toBeGreaterThan(tablet.under!.t); expect(p.x).toBeLessThan(tablet.under!.r);
+  });
+  it('a computer keeps the whole home beside the panel; in an open room, bigger than the screen, it is the room', () => {
+    const home = { l: 200, r: 1000, t: 200, b: 800 }, room = { l: 700, r: 1000, t: 300, b: 600 }, lamp = { x: 900, y: 320 };
+    expect(showLamp({ home, room, lamp }, computer, W, H, false)).toEqual(makeRoom(home, { ...computer.beside, t: 0, b: H }, W, H));
+    const near = { l: 150, r: 1100, t: 60, b: 940 };
+    within(moved(near, showLamp({ home: { l: -900, r: 2600, t: -400, b: 1900 }, room: near, lamp: null }, computer, W, H, false), W, H), computer.beside);
+  });
+  it('the pressed lamp is in sight on every size, also one that hangs outside its room’s box or has no room', () => {
+    for (const [parts, cw, ch] of [[tablet, w, h], [computer, W, H]] as const) for (const lamp of [{ x: cw - 4, y: 90 }, { x: 5, y: ch - 5 }, { x: cw + 300, y: -200 }]) {
+      const p = shown(lamp, showLamp({ home: { l: 0, r: cw, t: 100, b: ch - 100 }, room: null, lamp }, parts, cw, ch, false), cw, ch);
+      expect(p.x).toBeGreaterThanOrEqual(parts.beside.l); expect(p.x).toBeLessThanOrEqual(parts.beside.r);
+      expect(p.y).toBeGreaterThanOrEqual(parts.beside.t); expect(p.y).toBeLessThanOrEqual(parts.beside.b);
+    }
   });
 });
 
@@ -74,6 +112,13 @@ describe('the picture the engine shifts', () => {
     const arrived = hooks(there, () => null).roomBox('a')!, leaving = hooks(walking, () => ({ ...spot, fov: 32 })).roomBox('a')!;
     for (const k of ['l', 'r', 't', 'b'] as const) expect(leaving[k]).toBeCloseTo(arrived[k], 3);
     expect(walking.fov).toBe(55); // only a copy of the camera is asked
+    // A lamp too, and without the step aside the picture stands at now.
+    const ui = hooks(there, () => null), lamp = ui.spot([1, 2, 1])!;
+    ui.move({ x: -186, y: 20, k: 0.8 });
+    expect(ui.spot([1, 2, 1])).toEqual(lamp);
+    const going = hooks(walking, () => ({ ...spot, fov: 32 })).spot([1, 2, 1])!;
+    expect(going.x).toBeCloseTo(lamp.x, 3); expect(going.y).toBeCloseTo(lamp.y, 3);
+    expect(lamp.x).toBeGreaterThan(arrived.l); expect(lamp.x).toBeLessThan(arrived.r);
   });
 
   it('a walk takes the step aside away at once', () => {

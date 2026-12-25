@@ -19,6 +19,8 @@ export type UiHooks = {
   homeBox(): Rect | null;
   /** Where a room stands on the canvas once the camera is where it is going, px, before any move of the picture. */
   roomBox(roomId: string): Rect | null;
+  /** Where a point of the home (metres) stands on the canvas then, px, before any move of the picture. */
+  spot(at: readonly [number, number, number]): { x: number; y: number } | null;
   /** Moves and shrinks the picture (null: as it was). Off while the tour or a walk has the camera. */
   move(m: Move | null): void;
   readonly moved: Move | null;
@@ -75,6 +77,12 @@ export function uiHooks(e: {
     c.clearViewOffset();
     return c;
   };
+  /** A copy of the camera where it is going, or where it stands. */
+  const arrived = () => {
+    const c = still(), to = e.goal();
+    if (to) { c.position.copy(to.pos); c.lookAt(to.target); if (to.fov) { c.fov = to.fov; c.updateProjectionMatrix(); } }
+    return c;
+  };
   /** The points' box on the canvas seen by `c`; null when one of them is behind it. */
   const boxOf = (pts: THREE.Vector3[], c: THREE.PerspectiveCamera, w: number, h: number): Rect | null => {
     c.updateMatrixWorld();
@@ -111,9 +119,12 @@ export function uiHooks(e: {
     roomBox(id) {
       const { w, h } = e.size(), shape = e.room(id);
       if (e.taken() || !w || !h || !shape?.length) return null;
-      const c = still(), to = e.goal();
-      if (to) { c.position.copy(to.pos); c.lookAt(to.target); if (to.fov) { c.fov = to.fov; c.updateProjectionMatrix(); } }
-      return boxOf(shape.flatMap(([x, z]) => [new THREE.Vector3(x, 0, z), new THREE.Vector3(x, ROOM_TOP, z)]), c, w, h);
+      return boxOf(shape.flatMap(([x, z]) => [new THREE.Vector3(x, 0, z), new THREE.Vector3(x, ROOM_TOP, z)]), arrived(), w, h);
+    },
+    spot(at) {
+      const { w, h } = e.size();
+      const b = e.taken() || !w || !h ? null : boxOf([new THREE.Vector3(...at)], arrived(), w, h);
+      return b && { x: b.l, y: b.t };
     },
     move(m) {
       const { w, h } = e.size();
