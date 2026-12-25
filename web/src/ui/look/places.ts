@@ -12,10 +12,8 @@ export type Placed = { x: number; y: number; w: number; h: number; clear: boolea
 
 /** How far from a lamp's middle a name must stay, px: its ring and rim. */
 export const LAMP_CLEAR = 18;
-/** The same for a lamp that is off: a small dot. */
-export const OFF_CLEAR = 11;
-/** The same for the small mark a lamp has at rest on a computer. */
-export const QUIET_CLEAR = 13;
+/** The same for the small sign a lamp has at rest on a computer, on or off. */
+export const QUIET_CLEAR = 14;
 /** From the edge of a shade to the middle of its small mark, px. */
 const BESIDE = 14;
 const STEP = 6, FAR = 120, TURNS = 16;
@@ -95,7 +93,7 @@ export function besideLamps(
 }
 
 /** Half a small mark and its rim, px. */
-const MARK = 11;
+const MARK = 12;
 /** How far a mark may stand from its lamp's shade, px, and from a lamp that has no shade in the picture: its button still reaches it. */
 const REACH = [18, 22, 27, 33] as const, ROAM = [0, 10, 18, 26, 34, 42] as const;
 const AROUND = 16;
@@ -103,19 +101,16 @@ const AROUND = 16;
 const ON = { other: 220, top: 200, glass: 70, busy: 26 };
 /** So many px better another place must be before a mark leaves the one it has. */
 const STAY = 14;
-export type MarkSpot = { dx: number; dy: number; /** How long its stem to the shade is, px, from its own middle; 0: none. */ stem: number; /** It hangs on a line over this spot of the floor, from the lamp. */ foot?: { dx: number; dy: number; ring: boolean } };
-/** A sign over its spot on the floor: how far under its lamp it hangs at most, and how much of its line shows under it at least, px. */
-const HANGS = 38, LINE = 22;
+export type MarkSpot = { dx: number; dy: number; /** How long its stem to the shade is, px, from its own middle; 0: none. */ stem: number };
 
 /**
  * Each small mark on a free place of its lamp's own room (docs/LOOK.md "Lamps"): off the tops of the walls, the windows, the other
  * lamps and their marks, as near its lamp as it goes. A lamp whose shade you see (`half`) has it beside the shade, on a short
  * stem; one that is gone with the ceiling or stands behind a wall (`hidden`) has it on its room, near its very place.
- * With `foot`, the spot of floor right under a lamp that is gone with the ceiling (`ring`: you see it) or where its line goes behind a wall, it hangs on the line from the lamp down to there.
  * `last`: the place each had, kept while no other is clearly better, so none jumps as the home turns.
  */
 export function signLamps(
-  own: readonly (Spot & { half: number; roomId?: string; hidden?: boolean; foot?: { x: number; y: number; ring: boolean } | null })[], all: readonly (Spot & { half: number; hidden?: boolean })[], map: RoomMap, blocks: readonly Box[] = [], last?: Map<string, number>,
+  own: readonly (Spot & { half: number; roomId?: string; hidden?: boolean })[], all: readonly (Spot & { half: number; hidden?: boolean })[], map: RoomMap, blocks: readonly Box[] = [], last?: Map<string, number>,
 ): Map<string, MarkSpot> {
   const out = new Map<string, MarkSpot>(), taken: { x: number; y: number }[] = [], { cell, cols, rows, l, t } = map;
   /** How bad the ground under a mark is: at its middle and at eight spots of its rim. */
@@ -133,15 +128,13 @@ export function signLamps(
   // The lamps you see come first: theirs is the place right by the shade.
   for (const me of [...own].sort((a, b) => Number(!!a.hidden) - Number(!!b.hidden))) {
     const room = me.roomId ? map.ids.indexOf(me.roomId) : -1, far = me.hidden ? ROAM : REACH, kept = last?.get(me.id);
-    const down = me.foot ? { x: me.foot.x - me.x, y: me.foot.y - me.y } : null, long = down ? Math.hypot(down.x, down.y) : 0, hangs = !!down && long > LINE + 8;
     let best = 0, least = Infinity, to = { dx: 0, dy: 0 };
-    for (let n = 0; n < (hangs ? 5 : far.length * AROUND); n++) {
+    for (let n = 0; n < far.length * AROUND; n++) {
       const ring = Math.floor(n / AROUND), turn = n % AROUND, off = far[ring]! + (me.hidden ? 0 : me.half);
-      if (!hangs && !off && turn) continue;
-      // Right first, then left, then further round. On its line: as low as it goes, then higher.
-      const a = (turn * Math.PI * 2) / AROUND, k = (Math.min(HANGS, long - LINE) * (1 - n / 4)) / (long || 1);
-      const dx = hangs ? down!.x * k : Math.cos(a) * off, dy = hangs ? down!.y * k : Math.sin(a) * off, x = me.x + dx, y = me.y + dy;
-      let bad = (hangs ? 5 * n : off + (me.hidden ? 0 : 3 * Math.abs(Math.sin(a)))) - (n === kept ? STAY : 0);
+      if (!off && turn) continue;
+      // Right first, then left, then further round.
+      const a = (turn * Math.PI * 2) / AROUND, dx = Math.cos(a) * off, dy = Math.sin(a) * off, x = me.x + dx, y = me.y + dy;
+      let bad = (off + (me.hidden ? 0 : 3 * Math.abs(Math.sin(a)))) - (n === kept ? STAY : 0);
       if (bad >= least) continue;
       for (const o of all) if (o.id !== me.id && !o.hidden) bad += 6 * Math.max(0, o.half + MARK + 2 - Math.hypot(o.x - x, o.y - y));
       for (const q of taken) bad += 6 * Math.max(0, 30 - Math.hypot(q.x - x, q.y - y));
@@ -151,7 +144,7 @@ export function signLamps(
     }
     last?.set(me.id, best);
     const d = Math.hypot(to.dx, to.dy);
-    out.set(me.id, { ...to, stem: hangs ? long - d : me.hidden ? 0 : Math.max(0, d - me.half + 2), ...(hangs && { foot: { dx: down!.x, dy: down!.y, ring: me.foot!.ring } }) });
+    out.set(me.id, { ...to, stem: me.hidden ? 0 : Math.max(0, d - me.half + 2) });
     taken.push({ x: me.x + to.dx, y: me.y + to.dy });
   }
   return out;
@@ -167,7 +160,7 @@ export const TAG_OFF = 30;
  * Names beside their lamps (docs/LOOK.md "Lamps"): right, left, over, then under, whichever is free of the other lamps,
  * the names before it, the keys and an open panel. `clear` is false where no side is free: then the least bad one.
  */
-export function tagLamps(tags: readonly NameSize[], lamps: readonly Spot[], blocks: readonly Box[], box: Box, off = TAG_OFF, clear = OFF_CLEAR): Map<string, LampTag> {
+export function tagLamps(tags: readonly NameSize[], lamps: readonly Spot[], blocks: readonly Box[], box: Box, off = TAG_OFF, clear = QUIET_CLEAR): Map<string, LampTag> {
   const out = new Map<string, LampTag>(), taken: Box[] = [];
   for (const me of tags) {
     let best: LampTag | null = null, least = Infinity, at: Box | null = null;
