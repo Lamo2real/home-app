@@ -12,7 +12,7 @@ import {
 import { matchRooms } from '../lib/placement';
 import { photoName, usePhotosComing } from '../lib/photo-store';
 import { photosUrl, roomPhotosSupported } from '../lib/room-photos';
-import { activeScene, goesDark, intendedHome, roomList, roomScenes, roomScenesText } from '../lib/scenes';
+import { activeScene, goesDark, intendedHome, nothingToDo, roomList, roomScenes, roomScenesText } from '../lib/scenes';
 import { navigate, useApp, useAppStore } from './context';
 import { Inspector } from './Inspector';
 import { ModeEditor } from './ModeEditor';
@@ -219,12 +219,12 @@ export function ScenesPage() {
 
   const card = (s: AppScene, about: string) => {
     // In one room a scene can leave every lamp off: its card says so.
-    const dark = !!home && !!scope && s.id !== 'off' && goesDark(s, home, scope), meta = dark ? 'This room goes dark' : about;
+    const dark = !!home && !!scope && s.id !== 'off' && goesDark(s, home, scope), none = dark && nothingToDo(s, intendedHome(home!, pending), scope!), meta = none ? 'No lamp for it in this room' : dark ? 'The lights in this room go off' : about;
     const partly = byRoom?.on.get(s.id);
     return (
     <div key={s.id} className="scene-cell">
-      <button className="scene-card" aria-pressed={active === s.id} disabled={!hasLights} onClick={() => store.applyScene(s.id, scope)}>
-        <Photo of={{ kind: 'scene', id: s.id, room: photoRoom }} light={dark ? DARK : s.swatch}><SceneMark scene={s} dark={dark} /></Photo>
+      <button className="scene-card" aria-pressed={active === s.id} aria-disabled={none || undefined} disabled={!hasLights} onClick={() => { if (!none) store.applyScene(s.id, scope); }}>
+        <Photo of={{ kind: 'scene', id: s.id, room: photoRoom }} light={dark ? DARK : s.swatch}><SceneMark scene={s} dark={dark} none={none} /></Photo>
         {active === s.id && <span className="scene-tick" aria-hidden="true"><Check size={18} strokeWidth={3} /></span>}
         <span className="scene-card-text">
           <span className="scene-card-name">{s.name}</span>

@@ -3799,7 +3799,7 @@ export async function createHouse(
 
   const house: House = {
     ui,
-    photos: createStudio(renderer, () => model, () => disposed, { begin: furnish, state: () => (roomsLoading() || street.coming ? 'coming' : 'here') }, outside),
+    photos: createStudio(renderer, () => model, () => disposed, { begin: furnish, state: () => (roomsLoading() || street.coming ? 'coming' : 'here'), whole: (on) => walkOpen.whole(on) }, outside),
     setLayout(next) {
       // Rebuilding under a dragged item would drop it from the pointer: apply on release.
       if (dragging) { queuedLayout = next; return; }

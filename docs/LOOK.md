@@ -222,8 +222,8 @@ played (docs/BUILDING.md "The fly-in").
 `pages.css`, `ui/Pages.tsx`.
 
 - **Rooms**: a plate for each room with its photograph, switch, dimmer and lamps: two plates side by side on a computer,
-  the photograph beside the lamps on a tablet. Two plates side by side end on one line: every lamp's row
-  is the same size, and in the card with fewer lamps the photograph is taller. On a computer every card has the same row at its foot: three scenes for that room alone, each with a
+  the photograph beside the lamps on a tablet. Two plates side by side are the same line for line: photographs of one height, then the name, the
+  slider and the lamps; what the card with fewer lamps has left over is under them. On a computer every card has the same row at its foot: three scenes for that room alone, each with a
   small picture of what the scene is about there, blue for the one that is on (`RoomScenes`); the three come in together, and every key is as wide as the
   next. A card with fewer lamps than the one beside it has six where the room has six. The room's own photos open from a key beside its name, with its word (under the sign on a phone): nothing lies on the photograph. The
   dimmer has a small sun at one end and a big one at the other.
@@ -276,25 +276,27 @@ Room and scene cards show the person's own 3D home. The app takes the pictures i
 - A scene or an idea: always after dark, so scenes can be compared, in the room you picked (on Scenes, the one picked
   there). For the whole home each shows in the room it is made for (`ROOM_OF`: work in the office, dinner at the table),
   the rest in the living room. A room that is not on the plan has no picture.
-- Small pictures of one room (the shelf while you walk, the keys on a room's card) are each of the thing the scene is about there
-  (`NEAR`): the place to read, the desk or the worktop, the television, the sofa (else the room's lamps), the table. A room without
-  one has the whole home's picture, in the whole home's light. The large ones of one room on Scenes are all from one spot, to be
-  compared. A card never keeps
+- Small pictures of one room (the shelf while you walk, the keys on a room's card) are all of that very room, never of another: a bathroom's
+  Reading is not an armchair somewhere else. Each is of the thing the scene is about there (`NEAR`): the place to read, the desk or the
+  worktop, the television, the sofa, the table. A room without one shows another part of itself: a piece of its own (`other`: the sink, the
+  shelf), the room seen the other way (`across`), or its lamps; no two of the ready-made scenes share a view while there is another left. The large
+  ones of one room on Scenes are all from one spot, to be compared. A card never keeps
   the picture of the room you left: until its own is ready it is a plain mount,
-  and one finished after you left waits until you are back. These are 210 by 140 with fewer drawings and no
-  street outside, and they are made while the view you stand before is still getting finer (`house.refining`), the chosen scene's first. Until the
-  last one is there all of them are the same plain mount (`usePhotosComing`), and then they come in together.
+  and one finished after you left waits until you are back. These are 210 by 140 with fewer drawings and a
+  made-up yard outside. Where the camera stands for them is worked out while the home rests, before you walk in (`ahead`), and they are made while the view you stand before is still getting finer (`house.refining`), the chosen scene's first. Until the
+  last one is there all of them are the same plain mount (`usePhotosComing`), and then they come in together; while you walk nobody waits
+  longer than three seconds: then what is there is shown, and the rest follow.
 - Shown much smaller than it was taken (a card, a key), a photograph comes in at the size of its mount
   (`lib/photo-small.ts`): the browser's own shrinking leaves jagged edges.
-- A scene with no lamp on in that room says "Goes dark" on its picture (`goesDark` in `lib/scenes.ts`); All off has a
-  power sign and Night light a yellow moon (`SceneMark`). On the shelf while you walk such a scene shows
-  the room with its lamps off (All off's own picture, shown a little lighter so the room can be made out; nothing more is taken) with a small moon in the corner, and on a computer the words "Goes dark" under its name. Where the room is dark already such a key could do nothing (`nothingToDo`): it lies pressed in and says "No lamp for it" ("No lamp" on its picture on a small shelf). A lamp of the room's own, however low, is always seen to be on (`exposure`).
+- A scene with no lamp on in that room (`goesDark` in `lib/scenes.ts`) says what a press does: "Lights go off", with a small power sign, on its picture or under its name. On Home and while you walk it shows
+  the room with its lamps off (All off's own picture, shown a little lighter so the room can be made out; nothing more is taken). Where the room is dark already such a key could do nothing (`nothingToDo`): on Home, on Scenes and while you walk it lies pressed in and says "No lamp for it" ("No lamp" on a very small picture).
+  All off has a power sign, and Night light a small moon in the corner (`SceneMark`): its picture is of the dim lamp, seen to be on in the dark room. A lamp of the room's own, however low, is always seen to be on (`exposure`).
 - A photograph has a key made of everything that can be seen in it. It is made again only when the key changes: a lamp,
   the furniture, a wall, or 5° of sun (about 20 minutes), a step of cloud. The whole night is one light.
 
 **Where the camera stands** (`lib/photo-spot.ts`): in a corner or a doorway, 1.45 m up. Every spot is tried with a
 coarse picture of plain blocks (`lib/photo-rays.ts`). The best one shows depth, the room's own things and its lamps, has
-nothing right in front, and no bare wall or tall cupboard in the middle. The room's main piece (`MAIN`: the table, the bed,
+nothing right in front, and no bare wall or tall cupboard in the middle, and hardly any of a fridge or a wardrobe. The sofa is seen from its front, down to its feet. The room's main piece (`MAIN`: the table, the bed,
 the desk, the worktop, the bath, the bench in the hallway) stands whole in it, and the next room's things count against it.
 A hallway is seen straight down it, at its bench and coats, from about two and a half metres (`downTheHall`): from a corner a
 narrow hallway is only a wall. A picture of its lamps is taken from further off. Choosing takes a while, so it waits for the
