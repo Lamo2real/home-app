@@ -12,7 +12,7 @@
 .tab {
   position: relative; display: grid; justify-items: center; align-content: center; gap: 3px; min-height: 54px; min-width: 0;
   border-radius: 12px; color: var(--ink-2); font-size: min(var(--fs-s), max(13px, var(--tab-most))); font-weight: 560; line-height: 1.2; transition: color var(--t-state);
-  --tab-most: 4.2vw; /* larger letters: as large as five words side by side can be */
+  --tab-most: 4vw; /* larger letters: as large as five words side by side can be */
 }
 .tab[aria-current='page'] { color: var(--on-enamel); }
 
