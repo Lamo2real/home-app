@@ -100,7 +100,8 @@ function initialHome(layout: HomeLayout): HomeState {
       return {
         id, name, archetype, roomId: f.roomId,
         on: evening,
-        brightness: evening ? 55 : 0,
+        // A lamp that is off remembers how bright it was, as a real one does: switched on, its room lights up.
+        brightness: evening ? 55 : 60,
         mirek: 400, xy: null, colorMode: 'ct',
         supports: { dimming: true, ct: true, color },
         mirekRange: [153, 500],
