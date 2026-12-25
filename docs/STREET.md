@@ -149,6 +149,8 @@ Tiling pictures cover the ground near you. **A photo from above** takes over bet
 there is one: at street height a photo's painted cars and shadows would look wrong. A street without its own photo uses
 the one the building already has (docs/BUILDING.md).
 
+**Seen from the air** the ground is not one tone. A road was laid load by load, each another grey with a straight joint; wheels polish two paler tracks along every lane, with a darker one between them. A pavement lies in strips (`PAVED`): kerb, small stones, slabs where people walk, small stones again up to the houses. Its slabs are nearly one grey (the picture's own chequers are toned down), each stretch from another year, and where somebody dug the hole is closed with asphalt, straight along the joints. A machine without a graphics card leaves all of this out.
+
 Slabs, setts, gravel, grass and asphalt are tiling pictures. Beds (dark earth with low plants), water (dark, with small
 still waves; near its edge and from low down it mirrors the far bank, the trees and the sky) and rock are worked out over the picture that comes nearest; a street without any
 of them keeps no map for it. A lawn is never one tone: dry and clover patches, tufts, a trodden way, and bare earth at its rim. What lies where is a map of small cells, half a metre wide (75 cm on a phone); a cell on an
@@ -171,14 +173,14 @@ behind it are worked out for every pixel too.
 
 **Roofs that do not repeat.** The picture of the clay tiles is eight by eight; every tile on a roof takes one of the 64 by lot.
 Sheet metal has its standing seams drawn by the shader. A roof has one coat of paint: a sheet is only a shade off its neighbour, and from far off
-not even that; what shows is the weather, in broad soft patches, and thin runs of dirt down from the laps. Every roof out to 220 m (150 m on a
+not even that; what shows is the weather, in broad soft patches, and thin runs of dirt down from the laps. A few lengths of a metal roof were replaced and stay paler or darker, and a flat roof is mended in whole fields of darker or paler felt. Every roof out to 220 m (150 m on a
 phone, `ROOFED`) has a folded cap of its own metal or tiles on its ridge and hips (`crest`), gutters, boards along its gables, panes in its
 slopes, chimneys and dormers, a pitched one too; past the walls' own detail they are simpler shapes. Without a graphics card none of this is added.
 
 **A face of its own.** By its own number each older house gets bands between the floors, corner stones or pilasters, a
 frieze, little gables over the best floor's windows, a ground floor of another colour, wider windows in the middle or
 slimmer ones at the ends, and more or less dirt. Newer ones get coloured panels and slab edges. All of it is worked out
-for every pixel. Some fronts also have bays that stand out, over which the wall's own windows simply go on. Roofs near
+for every pixel. Some fronts also have bays that stand out, over which the wall's own windows simply go on, under a small roof of three slopes. The end wall under a pitched roof has a ledge at the eaves, two loft windows and a small round one (`GABLE`). Roofs near
 the home carry panes, pipes, boxes, aerials, rails and walks (`roofKit`), and show welds, patches and moss.
 
 **Up close it stands out for real.** On a computer, within 95 m, each window has a real sill and the best floors real hoods or little

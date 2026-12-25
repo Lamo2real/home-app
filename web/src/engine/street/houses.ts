@@ -133,6 +133,16 @@ const WEATHER = /* glsl */ `{
     float mend = smoothstep(0.7, 0.72, stNoise(q * vec2(0.37, 0.52) + 31.0) + 0.05 * stNoise(q * 5.0)); wall *= mix(vec3(1.0), vec3(1.12, 1.1, 1.06), mend * step(0.35, age0));
   }`;
 
+/** Under a pitched roof the end wall goes on up to the ridge: a ledge at the eaves, two windows of the loft, and a small round one over them. */
+const GABLE = /* glsl */ `if (!blank && dressed && v > eaves - 0.3 && L > 7.0) {
+    float x = u - L * 0.5, y = v - eaves, one = abs(abs(x) - 0.95), r = length(vec2(x, y - 2.62));
+    wall = mix(wall, trim, stSpan(y, -0.02, 0.2, pw.y)); wall *= 1.0 - 0.35 * close * stSpan(y, -0.14, -0.02, pw.y);
+    float band = max(stSpan(one, -1.0, 0.56, pw.x) * stSpan(y, 0.52, 1.94, pw.y), 1.0 - smoothstep(0.4 - pw.x, 0.4 + pw.x, r)); wall = mix(wall, trim, 0.9 * band);
+    float hole = max(stSpan(one, -1.0, 0.42, pw.x) * stSpan(y, 0.66, 1.8, pw.y), 1.0 - smoothstep(0.27 - pw.x, 0.27 + pw.x, r)), bar = max(stSpan(one, -1.0, 0.035, pw.x), max(1.0 - stSpan(one, -1.0, 0.36, pw.x), 1.0 - stSpan(y, 0.72, 1.74, pw.y))) * step(y, 2.0);
+    wall = mix(wall, mix(vec3(0.05, 0.058, 0.068), frameC, bar), hole); float pane = hole * (1.0 - bar);
+    stGlass = pane; stGlow = pane * 0.22 * mix(stHaze, stZenith, 0.5); stRough = mix(stRough, 0.5, pane); stSkyK *= 1.0 - 0.45 * hole; stSunK *= 1.0 - 0.75 * hole * smoothstep(1.2, 1.75, y);
+  }`;
+
 const WALL_COLOR = () => /* glsl */ `
 {
   vec3 tint = vH0.rgb, frameC = vH1.rgb; float eaves = vH0.a, style = vH1.a, bay = vH2.x, winW = vH2.y, winH = vH2.z, floors = vH2.w, groundH = vH3.x, floorH = vH3.y, shops = vH3.z, seed = vH3.w;
@@ -177,6 +187,7 @@ const WALL_COLOR = () => /* glsl */ `
   // The ledge under the roof throws its shade down the wall.
   float ledge = dressed ? 0.42 : 0.12; stSunK *= 1.0 - smoothstep(eaves - ledge * sunT.y / sz - 0.05, eaves - ledge * sunT.y / sz + 0.05, v);
   stSkyK *= 1.0 - 0.45 * smoothstep(eaves - 1.6, eaves, v) * (dressed ? 1.0 : 0.4);
+  ${drawsPlain() ? '' : GABLE}
   float count = floor((L - 0.7) / bay + 0.25);
   if (!blank && count >= 1.0 && v > -0.2 && v < eaves) {
     float B = L / count, cx = u / B, col = min(floor(cx), count - 1.0), x = (cx - col - 0.5) * B;
@@ -418,7 +429,9 @@ export function buildHouses(spec: StreetSpec, light: StreetLight, quality: Quali
       vec2 r = vCover.xy; float w = max(fwidth(r.x), fwidth(r.y)), near = 1.0 - smoothstep(0.06, 0.4, w), sheet = stHash(vec2(floor(r.x / 1.05), 3.0) + floor(vStP.xz / 40.0)), rim = abs(stNoise(vStP.xz * 0.33 + 21.0) - 0.56);
       float weld = 1.0 - smoothstep(0.02, 0.035 + w, abs(fract(r.x / 1.05) - 0.5) * 1.05), cross2 = 1.0 - smoothstep(0.02, 0.035 + w, abs(fract(r.y / 7.0 + sheet) - 0.5) * 7.0);
       vec2 pq = floor(r / vec2(3.1, 2.3)); float patch2 = step(0.86, stHash(pq + 5.0)) * step(0.12, fract(r.x / 3.1)) * step(0.2, fract(r.y / 2.3));
-      vec3 level = c * (0.86 + 0.24 * sheet) * (1.0 - 0.42 * max(weld, cross2) * near); level = mix(level, level * vec3(0.62, 0.63, 0.66), patch2 * 0.8); level *= 1.0 - 0.22 * (1.0 - smoothstep(0.0, 0.035, rim)) - 0.14 * smoothstep(0.56, 0.7, stNoise(vStP.xz * 0.33 + 21.0)); level = mix(level, level * vec3(0.95, 1.05, 0.82), smoothstep(0.6, 0.8, m) * 0.5);
+      vec3 level = c * (0.86 + 0.24 * sheet) * (1.0 - 0.42 * max(weld, cross2) * near); level = mix(level, level * vec3(0.62, 0.63, 0.66), patch2 * 0.8); level *= 1.0 - 0.22 * (1.0 - smoothstep(0.0, 0.035, rim)) - 0.14 * smoothstep(0.56, 0.7, stNoise(vStP.xz * 0.33 + 21.0)); ${drawsPlain() ? 'level = mix(level, level * vec3(0.95, 1.05, 0.82), smoothstep(0.6, 0.8, m) * 0.5);' : `{ // Flat roofs were mended a part at a time: whole fields of newer, darker felt with a straight edge, and grit worn thin where people walk.
+        vec2 fieldAt = r / vec2(8.4, 7.0) + 0.37; float field = stHash(floor(fieldAt) + 77.0); vec2 rimAt = (0.5 - abs(fract(fieldAt) - 0.5)) * vec2(8.4, 7.0);
+        level *= ${look === 'felt' ? '0.7' : '0.9'} * (0.76 + 0.42 * field) * (1.0 - 0.25 * (1.0 - smoothstep(0.05, 0.08 + w, min(rimAt.x, rimAt.y)))); level = mix(level, vec3(dot(level, vec3(0.3, 0.6, 0.1))) * vec3(1.08, 1.0, 0.92), 0.7); }`}
       vec3 slope2 = c * (1.0 - 0.18 * smoothstep(0.5, 0.8, stNoise(vec2(r.x * 0.9, r.y * 0.12) + 9.0))); slope2 = mix(slope2, slope2 * vec3(0.72, 0.84, 0.6), smoothstep(0.62, 0.8, n * 0.6 + o * 0.4) * 0.6);
       ${look === 'clay' ? CLAY : ''}
       ${look === 'seam' ? `// Sheet metal: a standing seam every 60 cm, light on one side and with its shade on the other; every length its own age.
@@ -427,7 +440,9 @@ export function buildHouses(spec: StreetSpec, light: StreetLight, quality: Quali
         float apart = 1.0 - smoothstep(0.03, 0.1, w), broad = stNoise(vStP.xz * 0.13 + 71.0) * 0.6 + stNoise(vStP.xz * 0.37 + 13.0) * 0.4, long_ = 0.25 + 1.5 * stHash(vec2(floor(r.x * 4.5), cell * 91.0));
         slope2 *= (0.92 + apart * (0.07 * (own - 0.5) + 0.09 * (cell - 0.5))) * (1.0 + seen * (0.4 * rib - 0.5 * under * (1.0 - rib) - 0.24 * lap));
         slope2 *= 1.0 - seen * 0.2 * smoothstep(0.5, 0.8, stNoise(vec2(r.x * 9.0, cell * 40.0))) * (1.0 - smoothstep(0.0, long_, mod(-fold, 1.9)));
-        slope2 *= 0.8 + 0.4 * broad; slope2 = mix(slope2, vec3(dot(slope2, vec3(0.3, 0.6, 0.1))) * vec3(1.07, 1.0, 0.94), 0.36 * smoothstep(0.42, 0.75, broad)); stBump.x += (1.0 - flatK) * 0.016 * apart * (own - 0.5); }` : ''}
+        ${drawsPlain() ? '' : `// A few lengths were replaced, and are paler or darker still from across the street.
+        { float swap = stHash(vec2(lane, floor(r.y / 3.8 + own * 3.0)) + 137.0), far2 = 1.0 - smoothstep(0.2, 0.5, w); slope2 *= 1.0 + far2 * (0.2 * step(0.93, swap) - 0.18 * step(swap, 0.07)); }
+        `}slope2 *= 0.8 + 0.4 * broad; slope2 = mix(slope2, vec3(dot(slope2, vec3(0.3, 0.6, 0.1))) * vec3(1.07, 1.0, 0.94), 0.36 * smoothstep(0.42, 0.75, broad)); stBump.x += (1.0 - flatK) * 0.016 * apart * (own - 0.5); }` : ''}
       c = mix(slope2, level, flatK);
     }
     stSoak = stWet * mix(0.35, 0.8, flatK * smoothstep(0.5, 0.62, n)); c *= 1.0 - 0.35 * stWet;
@@ -755,8 +770,13 @@ function oriel(S: Solid, B: Solid, id: number, a: P2, d: P2, n: P2, [u0, u1]: [n
   const side = (p: P2, q: P2, nx: number, ny: number, up: number, uq: number, len: number) => { const c = (r: P2, u: number, y: number) => S.corner(r[0], base + y, -r[1], nx, 0, -ny, [u, y, len, id], [door, 1]), v = [c(p, up, y0), c(q, uq, y0), c(q, uq, y1), c(p, up, y1)] as const; S.tri(v[0], v[1], v[2]); S.tri(v[0], v[2], v[3]); };
   side(P(u0, deep), P(u1, deep), n[0], n[1], u0, u1, L);
   side(P(u0, 0), P(u0, deep), -d[0], -d[1], 0, deep, -L); side(P(u1, deep), P(u1, 0), d[0], d[1], 0, deep, -L);
-  const tone = [...linear(h.wall.color, 1.05), 0.9], lead = [...linear(chance(id, 90) < 0.5 ? '#7fa392' : h.roof.color), 0.6], put = (y: number, hy: number, w: number, o: number, t: number[]) => { const c = P(mid, o / 2); B.box(c[0], base + y, -c[1], w, hy, o / 2, d[0], -d[1], [t], 'k'); };
-  put(y1 + 0.06, 0.09, half + 0.12, deep + 0.14, tone); put(y1 + 0.27, 0.13, half - 0.02, deep - 0.05, lead); put(y1 + 0.48, 0.09, half - 0.3, deep - 0.3, lead);
+  const tone = [...linear(h.wall.color, 1.05), 0.9], lead = [...linear(drawsPlain() ? (chance(id, 90) < 0.5 ? '#7fa392' : h.roof.color) : chance(id, 90) < 0.25 ? '#53625a' : h.roof.look === 'clay' ? '#4d5254' : h.roof.color), 0.6], put = (y: number, hy: number, w: number, o: number, t: number[]) => { const c = P(mid, o / 2); B.box(c[0], base + y, -c[1], w, hy, o / 2, d[0], -d[1], [t], 'k'); };
+  put(y1 + 0.06, 0.09, half + 0.12, deep + 0.14, tone);
+  if (drawsPlain()) { put(y1 + 0.27, 0.13, half - 0.02, deep - 0.05, lead); put(y1 + 0.48, 0.09, half - 0.3, deep - 0.3, lead); }
+  else { // a small roof of three slopes that leans on the wall
+    const at = (u: number, o: number, y: number) => { const p = P(u, o); return [p[0], base + y, -p[1]]; }, w = half + 0.1, o = deep + 0.12, lo = y1 + 0.15, hi = y1 + 0.95, A = at(mid - w, o, lo), C = at(mid + w, o, lo), D = at(mid + w - 0.62, 0.02, hi), E = at(mid - w + 0.62, 0.02, hi);
+    B.face([A, C, D, E], lead); B.face([at(mid - w, 0, lo), A, E], lead); B.face([C, at(mid + w, 0, lo), D], lead);
+  }
   put(y0 - 0.06, 0.09, half + 0.05, deep + 0.05, tone); put(y0 - 0.27, 0.13, half - 0.22, deep - 0.25, tone);
 }
 
