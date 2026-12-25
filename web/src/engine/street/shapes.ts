@@ -36,6 +36,17 @@ export class Shape {
     for (let i = 0; i < 3; i++) this.s.face([P(A, i), P(A, i + 1), P(B, i + 1), P(B, i)], ...m);
     return this;
   }
+  /** A round tube along a path, smooth all the way round; `inner`: the colour of the side that looks to the middle of a closed ring. */
+  tube(path: readonly (readonly [number, number, number])[], r: number, n: number, c: Tone, rough: number, kind: number = LOOK.plain, metal = 0, inner: Tone | null = null): this {
+    const P = path.map((p) => new THREE.Vector3(...p)), closed = !!inner, N = P.length, mid = P.reduce((a, p) => a.add(p), new THREE.Vector3()).divideScalar(N), m = this.more(c, rough, kind, metal), pale = inner ? this.more(inner, 0.45, LOOK.plain, 0.6) : m;
+    const at = (i: number) => (closed ? P[(i + N) % N]! : P[Math.min(N - 1, Math.max(0, i))]!), v: number[][] = [];
+    for (let i = 0; i < (closed ? N + 1 : N); i++) {
+      const to = at(i + 1).clone().sub(at(i - 1)).normalize(), u = closed ? at(i).clone().sub(mid).normalize() : new THREE.Vector3().crossVectors(to, Math.abs(to.x) > 0.9 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(1, 0, 0)).normalize(), w = new THREE.Vector3().crossVectors(to, u);
+      v.push(Array.from({ length: n + 1 }, (_, k) => { const a = (k / n) * Math.PI * 2, d = u.clone().multiplyScalar(Math.cos(a)).addScaledVector(w, Math.sin(a)), p = at(i).clone().addScaledVector(d, r); return this.s.corner(p.x, p.y, p.z, d.x, d.y, d.z, ...(inner && Math.cos(a) < -0.5 ? pale : m)); }));
+    }
+    for (let i = 0; i + 1 < v.length; i++) for (let k = 0; k < n; k++) { this.s.tri(v[i]![k]!, v[i]![k + 1]!, v[i + 1]![k + 1]!); this.s.tri(v[i]![k]!, v[i + 1]![k + 1]!, v[i + 1]![k]!); }
+    return this;
+  }
   /** A side view (length, height), as wide as `w`, its rim pulled in by `tuck`. */
   side(points: readonly [number, number][], w: number, tuck: number, c: Tone, rough: number, kind: number): this {
     const m = this.more(c, rough, kind), n = points.length;
@@ -137,10 +148,33 @@ export function farCafe(): THREE.BufferGeometry {
   for (const w of [0.4, 2.5, 4.6]) { const x = Math.cos(w), z = Math.sin(w), along = Math.abs(x) > 0.7; s.box(x * 0.74, 0.3, z * 0.74, 0.36, 0.34, 0.36, wood, 0.8).box(x * 0.94, 0.66, z * 0.94, along ? 0.04 : 0.4, 0.38, along ? 0.4 : 0.04, wood, 0.8); }
   return s.done();
 }
+/**
+ * A city bicycle across a street: round wheels with a pale rim, a frame of round tubes that takes the light, mudguards,
+ * a chain guard, a rack, a saddle and a curved bar. As big as the one in the file, for an eighth of its corners.
+ */
+export function airBike(): THREE.BufferGeometry {
+  type P = [number, number, number];
+  const s = new Shape(), tyre = linear('#131415'), steel = linear('#c4c8ca'), brown = linear('#3a281d'), W: Tone = [1, 1, 1], paint = (r: number, ...p: P[]) => s.tube(p, r, 5, W, 0.35, LOOK.paint, 0.2), metal = (r: number, ...p: P[]) => s.tube(p, r, 4, steel, 0.4, LOOK.plain, 0.7);
+  const arc = (z: number, r: number, from: number, to: number, n: number, end = false): P[] => Array.from({ length: n }, (_, i): P => { const w = from + ((to - from) * i) / (end ? n - 1 : n); return [0, 0.345 + Math.sin(w) * r, z + Math.cos(w) * r]; }), T = Math.PI * 2;
+  for (const z of [-0.54, 0.54]) s.tube(arc(z, 0.322, 0, T, 22), 0.021, 4, tyre, 0.9, LOOK.plain, 0, steel).tube([[-0.04, 0.345, z], [0.04, 0.345, z]], 0.024, 5, steel, 0.4, LOOK.plain, 0.7);
+  s.tube(arc(-0.54, 0.362, 0.35, 2.9, 9, true), 0.017, 3, W, 0.4, LOOK.paint).tube(arc(0.54, 0.362, 0.75, 3.1, 8, true), 0.017, 3, W, 0.4, LOOK.paint);
+  // Seat tube, top tube, down tube, head, the two pairs of stays, the fork.
+  paint(0.018, [0, 0.3, -0.06], [0, 0.78, -0.24]); paint(0.017, [0, 0.76, -0.23], [0, 0.82, 0.33]); paint(0.02, [0, 0.3, -0.06], [0, 0.72, 0.35]); paint(0.022, [0, 0.67, 0.365], [0, 0.88, 0.315]);
+  for (const x of [-0.05, 0.05]) { paint(0.011, [x * 0.4, 0.75, -0.235], [x, 0.345, -0.54]); paint(0.012, [x, 0.72, 0.36], [x, 0.5, 0.42], [x, 0.345, 0.54]); }
+  s.box(0.055, 0.325, -0.3, 0.02, 0.09, 0.5, W, 0.4, LOOK.paint).box(0.09, 0.2, -0.09, 0.09, 0.025, 0.07, tyre, 0.8).box(-0.09, 0.4, -0.03, 0.09, 0.025, 0.07, tyre, 0.8);
+  metal(0.013, [0, 0.77, -0.236], [0, 0.9, -0.28]); metal(0.014, [0, 0.87, 0.32], [0, 1.0, 0.3]);
+  metal(0.011, [-0.27, 1.02, 0.08], [-0.24, 1.04, 0.24], [-0.09, 1.02, 0.34], [0, 1.0, 0.33], [0.09, 1.02, 0.34], [0.24, 1.04, 0.24], [0.27, 1.02, 0.08]);
+  for (const x of [-0.272, 0.272]) s.tube([[x, 1.02, 0.12], [x, 1.018, 0.01]], 0.017, 4, brown, 0.8);
+  s.side([[-0.44, 0.89], [-0.44, 0.945], [-0.3, 0.935], [-0.16, 0.945], [-0.13, 0.915]], 0.2, 0.05, brown, 0.7, LOOK.plain);
+  for (const x of [-0.055, 0.055]) metal(0.006, [x, 0.75, -0.32], [x, 0.75, -0.86]);
+  for (const z of [-0.45, -0.65, -0.85]) s.box(0, 0.75, z, 0.11, 0.008, 0.02, steel, 0.4, LOOK.plain, 0.7);
+  metal(0.006, [0.05, 0.345, -0.54], [0.055, 0.75, -0.72]);
+  return s.box(0, 0.8, 0.43, 0.07, 0.07, 0.06, tyre, 0.5).box(0, 0.62, -0.905, 0.05, 0.05, 0.02, linear('#8a1512'), 0.4).done();
+}
 /** A bicycle from the air: two wheels, a frame, a bar and a saddle, each a few thin rods. As long as the one in the file. */
 export function farBike(): THREE.BufferGeometry {
   const s = new Shape(), tyre = linear('#17181a'), W: Tone = [1, 1, 1];
-  for (const z of [-0.53, 0.53]) { const at = (i: number): [number, number, number] => { const w = (i / 7) * Math.PI * 2; return [0, 0.34 + Math.sin(w) * 0.32, z + Math.cos(w) * 0.32]; }; for (let i = 0; i < 7; i++) s.rod(at(i), at(i + 1), 0.028, tyre, 0.9); }
+  for (const z of [-0.53, 0.53]) { const at = (i: number): [number, number, number] => { const w = (i / 10) * Math.PI * 2; return [0, 0.34 + Math.sin(w) * 0.32, z + Math.cos(w) * 0.32]; }; for (let i = 0; i < 10; i++) s.rod(at(i), at(i + 1), 0.028, tyre, 0.9); }
   s.rod([0, 0.34, -0.53], [0, 0.82, -0.2], 0.026, W, 0.4, LOOK.paint).rod([0, 0.34, 0.53], [0, 0.98, 0.36], 0.026, W, 0.4, LOOK.paint).rod([0, 0.76, -0.2], [0, 0.8, 0.4], 0.026, W, 0.4, LOOK.paint).rod([0, 0.3, -0.1], [0, 0.78, 0.4], 0.026, W, 0.4, LOOK.paint);
   s.rod([-0.28, 0.99, 0.32], [0.28, 0.99, 0.32], 0.022, tyre, 0.7).rod([0, 0.88, -0.36], [0, 0.88, -0.1], 0.07, linear('#2b211b'), 0.8);
   return s.done();
@@ -221,3 +255,26 @@ export function dome(): THREE.BufferGeometry {
 export function pine(n: number): THREE.BufferGeometry { const s = new Shape().pole(0, 0, 0.3, 0, 0.022, 0.018, linear('#5a4636'), 6), c = linear('#33452f'); for (let k = 0; k < 6; k++) { const y = 0.16 + k * 0.135; s.pole(0, y, y + 0.24 - k * 0.012, 0, 0.21 - k * 0.032, 0.012, [c[0] * (0.7 + k * 0.08), c[1] * (0.7 + k * 0.08), c[2] * (0.7 + k * 0.08)], n, 0.95, LOOK.leaf, 0, false); } return s.done(); }
 /** A bare tree in a few strokes, one metre high: only until the grown ones have come. */
 export function treeStandIn(): THREE.BufferGeometry { const s = new Shape().pole(0, 0, 0.72, 0, 0.016, 0.006, linear('#4a3d34'), 6, 0.95, LOOK.plain, 0, false); return s.done(); }
+
+/**
+ * Makes a person ready for the crowd's shader, which catches everybody in another step: marks the hands in `look.w`, so
+ * the legs never pull them along (the arms keep the way they were made: pulled any other way they tear the clothes); darkens what the body itself keeps the light from; and rounds the facings of the models with few corners again.
+ */
+export function ready(g: THREE.BufferGeometry, round = false): THREE.BufferGeometry {
+  const p = g.getAttribute('position'), look = g.getAttribute('look'), tone = g.getAttribute('tone'), kind = (i: number) => Math.round(look.getZ(i)), step = THREE.MathUtils.smoothstep;
+  const at = new THREE.Vector3();
+  for (let i = 0; i < p.count; i++) {
+    at.fromBufferAttribute(p, i);
+    const k = kind(i), x = Math.abs(at.x), hand = k === LOOK.skin && at.y < 1.2;
+    look.setW(i, hand ? 255 : 0);
+    // Between the legs, under the arms, under the chin and toward the hem less of the sky is seen.
+    const shade = k === LOOK.trousers ? (0.62 + 0.38 * step(x, 0.02, 0.13)) * (0.8 + 0.2 * step(0.9 - at.y, 0.0, 0.16)) : k === LOOK.cloth ? (0.8 + 0.2 * step(at.y, 0.75, 1.3)) * (1 - 0.26 * step(x, 0.12, 0.16) * step(0.215 - x, 0, 0.03) * step(1.34 - at.y, 0, 0.1)) : k === LOOK.skin && at.y > 1.2 && at.y < 1.53 ? 0.72 : 1;
+    if (shade < 1) tone.setXYZ(i, tone.getX(i) * shade, tone.getY(i) * shade, tone.getZ(i) * shade);
+  }
+  if (round && g.index) {
+    const sums = new Map<string, THREE.Vector3>(), key = (i: number) => `${Math.round(p.getX(i) * 500)},${Math.round(p.getY(i) * 500)},${Math.round(p.getZ(i) * 500)},${kind(i)}`, a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), normal = g.getAttribute('normal');
+    for (let t = 0; t < g.index.count; t += 3) { const v = [0, 1, 2].map((q) => g.index!.getX(t + q)); a.fromBufferAttribute(p, v[0]!); b.fromBufferAttribute(p, v[1]!).sub(a); c.fromBufferAttribute(p, v[2]!).sub(a); b.cross(c); for (const i of v) { const k = key(i), s = sums.get(k); if (s) s.add(b); else sums.set(k, b.clone()); } }
+    for (let i = 0; i < p.count; i++) if (kind(i) === LOOK.cloth || kind(i) === LOOK.trousers) { const s = sums.get(key(i)); if (s && s.lengthSq() > 1e-12) { b.copy(s).normalize(); normal.setXYZ(i, b.x, b.y, b.z); } }
+  }
+  return g;
+}

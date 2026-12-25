@@ -126,7 +126,7 @@ export function spraySheet(bare = false): THREE.DataTexture {
       if (bare) for (let j = 0, n2 = Math.max(3, Math.round(long / 13)); j < n2; j++) { const [px, py, pa] = arm[Math.floor(((j + 0.7) / n2) * (arm.length - 1))]!, o = j % 2 ? 1 : -1; twig(px, py, pa + o * (0.5 + 0.5 * c(k, j, 6)), 16 + 26 * c(k, j, 7), 0.9, -o * 0.3); }
     }
     if (bare) continue;
-    // Leaves sit together at the ends of the twigs, a dozen to a bunch, with air between the bunches: gaps this wide are
+    // Leaves sit together at the ends of the twigs, sixty small ones to a bunch, with air between the bunches: gaps this wide are
     // still there when the tree is far away. Of a few places a bunch takes the one that is furthest from the rest.
     const bunches: [number, number][] = [];
     for (let k = 0; k < 21; k++) {
@@ -136,11 +136,11 @@ export function spraySheet(bare = false): THREE.DataTexture {
         if (d > best) { best = d; at = [x, y]; }
       }
       bunches.push(at);
-      for (let j = 0; j < 14; j++) { const a = j * 2.39996 + k, r = Math.sqrt((j + 0.5) / 14) * 17; leaves.push([at[0] + Math.cos(a) * r, at[1] + Math.sin(a) * r, a + (c(k, j, 22) - 0.5) * 1.6, 0.6 * c(k, 23) + 0.4 * c(k, j, 24)]); }
+      for (let j = 0; j < 62; j++) { const a = j * 2.39996 + k, r = Math.sqrt((j + 0.5) / 62) * 20; leaves.push([at[0] + Math.cos(a) * r, at[1] + Math.sin(a) * r, a + (c(k, j, 22) - 0.5) * 1.6, 0.6 * c(k, 23) + 0.4 * c(k, j, 24)]); }
     }
     leaves.sort((a, b) => a[3] - b[3]).forEach(([px, py, way, any], k) => {
-      const L = 6.4 + 3 * c(k, 11), W = L * (0.6 + 0.16 * c(k, 12)), ux = Math.cos(way), uy = Math.sin(way), x = px, y = py, rise = 0.72 + 0.5 * any, hue = (c(k, 13) - 0.5) * 9;
-      for (let u = -1; u <= 1; u += 0.06) for (let v = -1; v <= 1; v += 0.08) {
+      const L = 2.9 + 1.7 * c(k, 11), W = L * (0.6 + 0.16 * c(k, 12)), ux = Math.cos(way), uy = Math.sin(way), x = px, y = py, rise = 0.62 + 0.68 * any, hue = (c(k, 13) - 0.5) * 9;
+      for (let u = -1; u <= 1; u += 0.14) for (let v = -1; v <= 1; v += 0.18) {
         const edge = Math.sqrt(1 - u * u) * (1 - 0.34 * u);
         if (Math.abs(v) > edge) continue;
         const l = rise * (Math.abs(v) < 0.08 ? 1.1 : v > 0 ? 1.03 : 0.95);

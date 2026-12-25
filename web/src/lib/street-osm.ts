@@ -6,7 +6,7 @@
  */
 import { BuildingSearchError, joinRings, osmNumber, OVERPASS, pointInRing, toEnu, type P2 } from './building';
 import type { Site } from '../../../shared/contract';
-import type { AreaKind, FarBlock, Paving, StreetArea, StreetCar, StreetHouse, StreetLamp, StreetLine, StreetSpec, StreetThing, StreetTree } from './street-spec';
+import { carColor, type AreaKind, type FarBlock, type Paving, type StreetArea, type StreetCar, type StreetHouse, type StreetLamp, type StreetLine, type StreetSpec, type StreetThing, type StreetTree } from './street-spec';
 import { hash32 } from './facade';
 
 /** Everything on the street is asked for this far round the home, and only houses further out, for the skyline. */
@@ -136,7 +136,6 @@ const toLine = (line: readonly P2[], p: P2): { d: number; way: number } => {
   return { d: best, way };
 };
 const DEG = 180 / Math.PI;
-const COLORS = ['#e6e7e8', '#e6e7e8', '#8d9297', '#8d9297', '#5b6066', '#17191c', '#17191c', '#1d2a3f', '#2b3a4c', '#b9bdc0', '#6e1f1c', '#3c4a40'];
 
 /**
  * The map's answer as a street, not checked yet (lib/street-spec.ts `readStreet` does that). `home`: the outline of the
@@ -186,7 +185,7 @@ export function streetFromMap(body: unknown, site: At, home: { outline: P2[]; ho
     if (s.width >= 6.5 && s.width < 14) for (const side of s.width >= 8.5 ? [1, -1] : [1]) onLine(s.line, 5.8, 4 + side, (p, way) => {
       const q = at(p, way, side * (s.width / 2 - 1.12)), c = (k: number) => chance(q, k);
       if (Math.hypot(...q) > 230 || c(1) > 0.66 || crossed(q, s, 5)) return;
-      cars.push({ at: q, angle: way * DEG + (side < 0 ? 180 : 0) + (c(2) - 0.5) * 2, kind: pick(['estate', 'estate', 'hatch', 'hatch', 'suv', 'van'] as const, c(3)), color: pick(COLORS, c(4)) });
+      cars.push({ at: q, angle: way * DEG + (side < 0 ? 180 : 0) + (c(2) - 0.5) * 2, kind: pick(['estate', 'estate', 'hatch', 'hatch', 'suv', 'van'] as const, c(3)), color: carColor(c(4), cars) });
     });
     if (noLamps) onLine(s.line, 27, 9, (p, way, k) => { const side = k % 2 ? 1 : -1, q = at(p, way, side * (s.width / 2 - 0.35)); if (!crossed(q, s, 3)) lamps.push({ at: q, height: 7.5, kind: 'post', angle: way * DEG - side * 90 }); });
   });

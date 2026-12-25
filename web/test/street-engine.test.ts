@@ -396,7 +396,9 @@ describe('shadows of what stands on the ground', () => {
   });
   it('gives people, cars and lamps one draw each kind, and stands nobody right under the home', () => {
     const spec = demoStreet(), s = createStreet({ spec, sky: SKY, quality: 'high' }), folk = spec.things.filter((t) => ['walker', 'person', 'caller'].includes(t.kind));
-    expect(named(s, 'street-people-shade')!.geometry.instanceCount).toBe(folk.length);
+    const bikes = spec.things.filter((t) => t.kind === 'bike' && Math.hypot(...t.at) < 150); // a bicycle's shadow is its outline too, in the same draw
+    expect(bikes.length).toBeGreaterThan(5);
+    expect(named(s, 'street-people-shade')!.geometry.instanceCount).toBe(folk.length + bikes.length);
     expect(named(s, 'street-cast')!.geometry.instanceCount).toBeGreaterThan(40);
     expect(Math.min(...folk.map((t) => Math.hypot(...t.at)))).toBeGreaterThan(13);
     s.dispose();
