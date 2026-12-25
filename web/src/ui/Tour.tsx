@@ -109,7 +109,7 @@ export function Tour({ house, failed, quality }: TourEngine) {
     const r = (n: number) => Math.max(0, Math.round(n));
     const { kind, scale } = roomFor(window.innerWidth, window.innerHeight);
     // Beside the words and the card the home has the whole height, down to the keys.
-    if (kind === 'side') return { top: 8, left: r(hud.right - root.left), right: r(root.right - side.left), bottom: r(root.bottom - ctl.top) };
+    if (kind === 'side') return { top: 8, left: r(hud.right - root.left + 8 * scale), right: r(root.right - side.left), bottom: r(root.bottom - ctl.top) };
     if (kind === 'wide') {
       return {
         top: r(top.bottom - root.top), left: r(hud.right - root.left), right: r(root.right - side.left), bottom: r(root.bottom - ctl.top),
@@ -120,7 +120,7 @@ export function Tour({ house, failed, quality }: TourEngine) {
     const card = sideRef.current?.firstElementChild?.getBoundingClientRect();
     const dockTop = card && card.height > 0 ? Math.min(side.top, card.top) : side.top;
     const words = kind === 'tight' ? hudRef.current?.firstElementChild?.getBoundingClientRect().bottom ?? 0 : 0;
-    return { top: r(Math.max(hud.bottom, words) - root.top), left: 0, right: 0, bottom: r(root.bottom - dockTop) };
+    return { top: r(Math.max(hud.bottom, words) - root.top), left: 0, right: 0, bottom: r(root.bottom - dockTop + (kind === 'tight' ? 16 * scale : 0)) }; // room for a larger "10.40 m"
   };
 
   useLayoutEffect(() => {
@@ -566,8 +566,8 @@ function Count({ big, reduced, run }: { big: BigNumber; reduced: boolean; run: b
 /** Room labels keep this far inside the room's walls on the plan, px. */
 const LABEL_INSET = 8;
 /** A plan label's size, px, from its words: a name over an area, both of 13 px, on a dark plate (`.tour-room-label` in tour.css). */
-const nameWide = (name: string, k: number) => name.length * 7.5 * k + 14;
-const areaWide = (area: string, k: number) => area.length * 6.7 * k + 14;
+const nameWide = (name: string, k: number) => name.length * 7.5 * k + 8;
+const areaWide = (area: string, k: number) => area.length * 6.7 * k + 8;
 const lines = (n: 1 | 2, k: number) => 15.6 * n * k + n + 5;
 const labelSize = (name: string, area: string, k: number) => ({ w: Math.max(nameWide(name, k), areaWide(area, k)), h: lines(2, k) });
 
