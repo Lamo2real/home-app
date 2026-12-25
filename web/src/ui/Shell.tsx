@@ -46,6 +46,7 @@ export function Shell(props: { email?: string; onSignOut?: () => void; onSignIn?
   const message = useApp((s) => s.message);
   const online = useApp((s) => s.online);
   const hueBusy = useApp((s) => s.hueBusy);
+  const demo = useApp((s) => s.mode === 'demo'); // pretend lamps need no internet
   const lampOpen = useApp((s) => s.selection !== null);
   const getApp = path === '/get-app';
   // /settings and /settings/<screen> are the Settings tab; /get-app lights it too (on the phone it is
@@ -101,7 +102,7 @@ export function Shell(props: { email?: string; onSignOut?: () => void; onSignIn?
         <WelcomeCard visible={current === '/' && !lampOpen && !touring} />
         <UpdatePrompt hold={current === '/plan' || touring} />
         <InstallDone />
-        {!online && <div className="toast glass" role="status">You're offline. Lights will update when you're back.</div>}
+        {!online && !demo && <OfflineNote />}
         {online && hueBusy && !message && (
           <div className="toast glass quiet" role="status">Hue is busy. Lights may be a few seconds behind.</div>
         )}
@@ -123,6 +124,25 @@ export function Shell(props: { email?: string; onSignOut?: () => void; onSignIn?
           </button>
         ))}
       </nav>
+    </div>
+  );
+}
+
+/** How long the whole sentence stands before it is the one word. */
+const OFFLINE_MS = 6000;
+
+/** No internet: said in full, then a small mark that stays. A lamp that could not be asked says it in full again. Nothing to press, so it catches no press. */
+export function OfflineNote() {
+  const failed = useApp((s) => Object.keys(s.failed).join());
+  const [small, setSmall] = useState(false);
+  useEffect(() => {
+    setSmall(false);
+    const t = setTimeout(() => setSmall(true), OFFLINE_MS);
+    return () => clearTimeout(t);
+  }, [failed]);
+  return (
+    <div className="toast glass quiet offline" role="status" data-small={small || undefined}>
+      {small ? <><span className="led" aria-hidden="true" />Offline</> : "You're offline. Lights will update when you're back."}
     </div>
   );
 }
@@ -205,14 +225,15 @@ function SideFoot({ email }: { email?: string }) {
   const lastSync = useApp((s) => s.lastSync);
   const failed = useApp((s) => Object.keys(s.failed).length);
   const notLinked = useApp(hueNotLinked);
+  const online = useApp((s) => s.online);
   const [, tick] = useState(0);
   useEffect(() => { const t = setInterval(() => tick((n) => n + 1), 15000); return () => clearInterval(t); }, []);
   const ago = lastSync ? Math.max(0, Math.round((Date.now() - lastSync) / 1000)) : null;
   return (
     <div className="side-foot">
-      <span className="status" data-tone={mode === 'demo' ? 'demo' : notLinked ? 'idle' : failed ? 'bad' : 'ok'}>
+      <span className="status" data-tone={mode === 'demo' ? 'demo' : notLinked || !online ? 'idle' : failed ? 'bad' : 'ok'}>
         <span className="status-dot" />
-        {mode === 'demo' ? 'Demo, pretend lights' : notLinked ? 'Not connected' : failed ? `${failed} not responding` : ago !== null && ago < 20 ? 'Live' : 'Connected'}
+        {mode === 'demo' ? 'Demo, pretend lights' : !online ? 'Offline' : notLinked ? 'Not connected' : failed ? `${failed} not responding` : ago !== null && ago < 20 ? 'Live' : 'Connected'}
       </span>
       {email && <span className="side-email">{email}</span>}
     </div>

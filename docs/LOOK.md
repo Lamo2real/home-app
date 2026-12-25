@@ -97,6 +97,11 @@ cream at night, as it does at home. Only a lamp that is on and answers shines.
 
 `shell.css`. A computer has the side plate: the five pages, then the rooms with their opal and switch, then the download
 key. A phone has the five pages at the bottom. The chosen page lies on a blue enamel plate that slides to the next one.
+Each page has its own title in the browser's tab ("Rooms, Lumen"; `pageTitle` in `Shell.tsx`).
+
+Without internet a note says so in full for 6 seconds, then it is one small word, "Offline". It catches no press, stands
+below the tools on the Plan, and says it in full again when a lamp could not be asked. The demo's lamps are pretend and
+need no internet, so there it says nothing.
 
 ## Home
 
