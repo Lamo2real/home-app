@@ -105,7 +105,7 @@ export const LOWEST = { wide: 1.22, tall: 1.1 } as const;
  */
 export function aimDown(polar: number, dist: number, fit: number, half: number): number {
   const near = THREE.MathUtils.clamp((fit / Math.max(dist, 1) - 1) / 0.3, 0, 1), low = THREE.MathUtils.smoothstep(polar, 0.8, LOWEST.wide);
-  return half * near * (0.33 + 0.53 * low);
+  return half * near * (0.62 + 0.3 * low);
 }
 
 /** How much this is the view from the street, 0..1: from the air you may go as near as you like, down here the houses across the street would stand in the picture. */

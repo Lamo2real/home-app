@@ -92,8 +92,9 @@ test('Walking: the shelf shows the room you stand in, in each light, and never t
   await taken();
   const bath = await strip();
   await page.screenshot({ path: `${SHOTS}/photos-walk-${info.project.name}.png` });
-  // Two that leave the room dark say so; All off has its own sign.
-  await expect(page.locator('.scene-chip', { hasText: 'Movie' }).locator('.photo-dark')).toHaveText('Goes dark');
+  // The bath is dark already: the two with no lamp for it here say so and lie pressed in; All off has its own sign.
+  await expect(page.locator('.scene-chip', { hasText: 'Movie' }).locator('.photo-dark')).toHaveText('No lamp');
+  await expect(page.locator('.scene-chip', { hasText: 'Movie' })).toHaveAttribute('aria-disabled', 'true');
   const src = (name: string) => page.locator('.scene-chip', { hasText: name }).locator('img').last().getAttribute('src');
   await expect.poll(() => src('Movie')).not.toBeNull();
   expect(await src('Movie')).toBe(await src('All off'));

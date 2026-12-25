@@ -103,7 +103,7 @@ key. A phone has the five pages at the bottom. The chosen page lies on a blue en
 `home.css`, `ui/Stage.tsx`. The home is the picture. The keys round it are few and quiet: which home, the time of day,
 Tour, **Move things**, and one switch with two ends, **Inside** and **Outside**: the end you see is blue. Pressed again, Inside shows
 the whole home once more. A home with no building has **All rooms** in its place. Below is the shelf of scenes. A phone held upright has
-one row of keys: **Outside** goes out to the whole building, and Move things, All rooms and Tour are in a short list under **Tools** (a hand and the tour's arrow say what is in it)
+one row of keys: **Outside** goes out to the whole building, and Move things, All rooms and Tour are in a short list under **More** (three dots, the same key as while you walk)
 (`ui/MoreKey.tsx`). While you move things **Done** is a key of its own.
 
 The shelf has the same margin at both ends. Where not all scenes fit (a phone, a tablet, beside an open panel; `shelfCards` in
@@ -112,7 +112,7 @@ The arrow to the next ones, with its word **Next**, has a place of its own besid
 its own place last of all: it is needed most, so it is always in sight.
 Every scene is a raised key, on Home, outside and while you walk; the chosen one is blue. Night light has a yellow moon on its picture there: a room lit at
 5 % is only a dark smudge at that size.
-Outside, the street is what you came to see: there the shelf is one low row, a wide picture with the name beside it, or under it where not all fit.
+Outside, the street is what you came to see: there the shelf is one short low row in the middle, a small picture with its name under it, and the camera looks a little lower (`aimDown`), so the shops and the pavement stand clear of it.
 So small a picture of a whole room tells nothing, so it comes close to the one thing its scene is about (`lib/scene-aim.ts`): the lamp you read by, the
 television, the desk, the lamp over the dinner table; found from the plan and the photograph's own camera, so it holds in every home. All off has its power sign.
 
@@ -135,8 +135,8 @@ television, the desk, the lamp over the dinner table; found from the plan and th
 room. So the name asks what the eye sees: from the camera through a spot of the picture, past the wall tops, down to the
 first wall or floor. A name stands wholly on its own room, on the floor before the walls and off the windows (`HANG`), as near the middle of the
 floor you can see as it can and off the furniture, most of all off what the room is known by (a bed, a dining table, a worktop: `KNOWN`, `FITTED`).
-Only where a room is too small for that, or where it would lie on the cupboards or the bath (`FULL`), may its edge lie over the top of an outer wall; its middle is always on its own room. It is
-never on a lamp, another name, a key, the shelf or a panel. Where it does not fit, it stands just outside
+It takes smaller letters (12 px) before it lies on furniture. The top of an outer wall, over the house behind, is the last place of all: only a room with no other place has it; its middle is always on its own room. It is
+never on a lamp or the pole of a standing one, another name, a key, the shelf or a panel, and it keeps well clear of the whole lamp whose panel is open. Where it does not fit, it stands just outside
 the home, with a short thin line to the near side of its room, which passes no lamp, no name and no other line. When a
 name finds no place at all, the names outside are placed again with that one first, once the home stands still; and last
 of all it stands with its middle on its own room and its ends over the walls. On a phone the name is the way to a room's
@@ -285,7 +285,7 @@ Room and scene cards show the person's own 3D home. The app takes the pictures i
   (`lib/photo-small.ts`): the browser's own shrinking leaves jagged edges.
 - A scene with no lamp on in that room says "Goes dark" on its picture (`goesDark` in `lib/scenes.ts`); All off has a
   power sign (`SceneMark`). On the shelf while you walk such a scene shows
-  the room with its lamps off (All off's own picture, shown a little lighter so the room can be made out; nothing more is taken) with a small moon in the corner, and on a computer the words "Goes dark" under its name. A lamp of the room's own, however low, is always seen to be on (`exposure`).
+  the room with its lamps off (All off's own picture, shown a little lighter so the room can be made out; nothing more is taken) with a small moon in the corner, and on a computer the words "Goes dark" under its name. Where the room is dark already such a key could do nothing (`nothingToDo`): it lies pressed in and says "No lamp for it" ("No lamp" on its picture on a small shelf). A lamp of the room's own, however low, is always seen to be on (`exposure`).
 - A photograph has a key made of everything that can be seen in it. It is made again only when the key changes: a lamp,
   the furniture, a wall, or 5° of sun (about 20 minutes), a step of cloud. The whole night is one light.
 
