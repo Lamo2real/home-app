@@ -228,8 +228,25 @@
 
 /* Windows' high contrast mode paints its own colours: keep every edge. */
 @media (forced-colors: active) {
-  .plate, .panel, .glass, .btn, .chip, .seg, .input, .select, .value, .switch::before, .switch::after, .opal { border: 1px solid ButtonText; }
+  .plate, .panel, .glass, .btn, .chip, .seg, .input, .select, .value, .switch::before, .switch::after, .opal, .scene-chip { border: 1px solid ButtonText; }
+  .plate, .panel, .glass, .tour .card, .tour .tour-legend { background-color: Canvas !important; }
+  .btn, .chip, .view-switch, .scene-chip, .room-tag-pill, .hotspot-label, .tour-btn { background-color: ButtonFace !important; }
+  .view-switch > button { border-color: ButtonFace !important; }
+  .view-switch > button[aria-pressed='true'] { border-color: Highlight !important; }
   .switch:is([aria-checked='true'], [data-on='true'])::before, .opal[data-on='true'] { background: Highlight; forced-color-adjust: none; }
+  /* The one that is chosen: the page, the scene, the tool, the room. A lamp's mark, a glass bead and a switch have a sign of their own. */
+  :is([aria-current='page'], [aria-pressed='true'], [aria-checked='true'], [aria-selected='true']):not([role='switch'], .switch, .hotspot, .bead) {
+    background: Highlight !important; color: HighlightText !important; forced-color-adjust: none;
+    & :not(.photo, .photo *, .opal, .opal *, .scene-tick, .scene-tick *) { color: inherit !important; }
+    &:focus-visible { outline-color: ButtonText; }
+  }
+  /* A slider: its line, filled up to where it stands; warmth and colour keep the colours you choose from. */
+  .slider { forced-color-adjust: none; }
+  .slider::-webkit-slider-runnable-track { border: 1px solid ButtonText; background: linear-gradient(Highlight 0 0) 0 0 / var(--lit-to) 100% no-repeat, Canvas; box-shadow: none; }
+  .slider::-moz-range-track { border: 1px solid ButtonText; background: linear-gradient(Highlight 0 0) 0 0 / var(--lit-to) 100% no-repeat, Canvas; box-shadow: none; }
+  .slider::-webkit-slider-thumb { border: 2px solid ButtonText; background: ButtonFace; box-shadow: none; }
+  .slider::-moz-range-thumb { border: 2px solid ButtonText; background: ButtonFace; box-shadow: none; }
+  .slider:focus-visible { outline-color: Highlight; }
   .shell::before { display: none; }
 }
 @media (prefers-contrast: more) { .plate, .panel, .glass, .btn, .chip, .segmented, .value, .input { outline: 1px solid var(--ink-2); outline-offset: -1px; } }
