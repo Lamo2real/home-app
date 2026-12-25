@@ -18,6 +18,8 @@ import { skyLight } from './light';
 const REST_MS = 450;
 /** One step of work, ms. */
 const STEP_MS = 7;
+/** Choosing where the camera stands never holds the page up for longer than this at a time, ms. */
+const SPOT_MS = 50;
 /** Slower than this for one drawing, and photographs would take minutes: left out, ms. */
 const TOO_SLOW_MS = 90;
 /** A graphics chip that is busy with something else looks just as slow: it is asked again after this long, ms, this many times. */
@@ -203,7 +205,14 @@ export function startPhotos(store: Store, house: House, quality: Quality, after?
         if (unseen()) {
           for (let r = unseen(); r; r = unseen()) {
             const steps = roomViewSteps(r.layout, r.roomId, r.of);
-            for (let done = false; !done;) { await (house.walking ? wait(0) : idle()); if (stopped) return; for (const t0 = performance.now(); !done && performance.now() - t0 < STEP_MS;) done = !!steps.next().done; }
+            for (let done = false; !done;) {
+              const asked = performance.now();
+              await (house.walking ? wait(0) : idle());
+              if (stopped) return;
+              // A few milliseconds at a time; where every turn is a long wait (a slow machine that draws), as long as half of that wait.
+              const t0 = performance.now(), most = Math.min(SPOT_MS, Math.max(STEP_MS, (t0 - asked) / 2));
+              while (!done && performance.now() - t0 < most) done = !!steps.next().done;
+            }
           }
           swap();
         }
@@ -236,7 +245,7 @@ export function startPhotos(store: Store, house: House, quality: Quality, after?
   /** While the home rests: where the camera stands for the small pictures of each room, so that they need not wait for it when you walk in. */
   let looking = false;
   async function ahead() {
-    if (looking || stopped || !open) return;
+    if (looking || stopped || !open || studio!.weak) return;
     looking = true;
     try {
       const { layout } = store.get(), gone = () => stopped || document.visibilityState !== 'visible' || running || house.walking || store.get().layout !== layout;
