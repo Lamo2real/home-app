@@ -154,6 +154,8 @@ test('somebody invited ticks the emails box once, by hand, and is in', async ({ 
 
   await page.getByRole('button', { name: 'Delete my account' }).click();
   await expect(page.getByRole('alertdialog')).toContainText('gone for good');
+  // It rises into place first: a picture before that shows no question.
+  await page.locator('.confirm-backdrop').evaluate((e) => Promise.all(e.getAnimations({ subtree: true }).map((x) => x.finished)));
   await page.screenshot({ path: `${SHOTS}/${info.project.name}-consent-delete.png` });
   await page.getByRole('button', { name: 'Keep my account' }).click();
 
