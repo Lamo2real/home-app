@@ -65,11 +65,12 @@ export function houseUniforms(materials: HouseMaterial[], windows: HouseWindow[]
   materials.forEach((m, i) => {
     const o = KINDS[m.kind], tile = m.tile ?? o.tile;
     k.set(m.colour);
-    a[i]!.set(k.r, k.g, k.b, pictures.layer(m.kind));
+    const layer = pictures.layer(m.kind);
+    a[i]!.set(k.r, k.g, k.b, layer < 0 ? layer - (glows[i] ?? 0) : layer); // w: its picture; with none -1, and so much less as it is softly lit at night (shops.ts)
     k.set(m.joint ?? m.colour);
     b[i]!.set(k.r, k.g, k.b, m.kind === 'brick' ? 1 : 0);
     c[i]!.set(1 / tile[0], 1 / tile[1], m.rough ?? o.rough, m.metal ?? 0);
-    d[i]!.set(o.relief, o.stain, glows[i] ? -glows[i]! : 0, o.grain ?? 1); // z: over 0 the photo from above lies on it (index.ts), under 0 it is softly lit at night (shops.ts)
+    d[i]!.set(o.relief, o.stain, 0, o.grain ?? 1);
   });
   const w = v4(windows.length), x = v4(windows.length), y = v4(windows.length), z = v4(windows.length);
   windows.forEach((t, i) => {
@@ -811,7 +812,7 @@ reflectedLight.indirectDiffuse *= hsOpen; reflectedLight.indirectSpecular *= hsO
 reflectedLight.directDiffuse += BRDF_Lambert(material.diffuseColor) * (hsStreet(vHsP, inverseTransformDirection(normal, viewMatrix)) + hsYard(vHsP, inverseTransformDirection(normal, viewMatrix)) + hsFromYard(vHsP, vHsN) * (1.0 + 0.4 * hsOut) + hsOntoLedge(vHsN) * (1.0 - step(0.3, hsRoof[int(vHsMat + 0.5)]))) * hsOpen;
 { reflectedLight.directDiffuse += RECIPROCAL_PI * hsColour * hsMoonlit(inverseTransformDirection(normal, viewMatrix)) * mix(1.0, 1.6, hsLit * hsSheet * (1.0 - hsOut) * (1.0 - hsCutOpen)) * max(hsSheet, 0.85 * (1.0 - abs(vHsN.y))) * mix(1.0, hsOpen, 0.6) * hsHeld(hsColour) / (1.0 + 2.0 * hsPale); }
 // A shop's board and letters under their small lamps, and its cloth with the window's light behind it.
-{ float own_ = max(-hsMatD[int(vHsMat + 0.5)].z, 0.0); if (own_ > 0.0) reflectedLight.directDiffuse += hsColour * vec3(1.0, 0.76, 0.5) * own_ * hsLit * hsGain * (1.0 - hsOut) * (0.25 + 0.75 * vHsShade); }
+{ float own_ = max(-1.0 - hsMatA[int(vHsMat + 0.5)].w, 0.0); if (own_ > 0.0) reflectedLight.directDiffuse += hsColour * vec3(1.0, 0.76, 0.5) * own_ * hsLit * hsGain * (1.0 - hsOut) * (0.25 + 0.75 * vHsShade); }
 #ifdef LT_LIT
 { float back_ = mix(1.0, ltHeldWall(), 0.75); reflectedLight.directDiffuse *= back_; reflectedLight.indirectDiffuse *= back_; reflectedLight.indirectSpecular *= back_; }
 #endif
