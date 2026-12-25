@@ -283,8 +283,9 @@
     }
   }
 }
+@media (min-height: 501px) { .stage[data-view='building']:not([data-walk='true']):has(.scenebar[data-paged]) { --shelf-h: 76px; } }
 @media (min-height: 501px) and (max-width: 767px) {
-  .stage[data-view='building']:not([data-walk='true']) { --shelf-h: 76px; --above-scenes: calc(12px + var(--shelf-h) + 8px); & .scenebar[data-paged] > .scene-chip { width: 62px; } }
+  .stage[data-view='building']:not([data-walk='true']) { --shelf-h: 76px; --above-scenes: calc(12px + var(--shelf-h) + 8px); & .scenebar[data-paged] > .scene-chip { width: 62px; } & .scene-chip-name { margin-inline: -4px; font-size: 0.8125rem; } }
 }
 
 /* A phone held sideways: one row of keys, the scenes by name, the sky at the right; the rest is the home. */
