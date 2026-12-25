@@ -41,7 +41,7 @@
   .topbar:has(.views[data-fold]) { gap: 8px 6px; }
   .topbar:has(.views[data-fold]) > :is(.spacer, .tod) { order: 1; }
   .topbar:has(.views[data-fold]) > .walk-in { order: 2; }
-  .topbar:has(.views[data-fold]) > .status { max-width: calc(100vw - 288px); min-width: var(--tap); padding: 0 10px; gap: 7px; }
+  .topbar:has(.views[data-fold]) > .status { max-width: calc(100vw - 302px); min-width: var(--tap); padding: 0 10px; gap: 7px; }
   .topbar .views[data-fold] { flex: 0 0 auto; gap: 6px; }
   .views[data-fold] .chip { flex: none; min-width: 50px; min-height: var(--tap); gap: 1px; padding: 2px 7px 0; }
   .views[data-fold] .whole-building .chip-text { text-transform: capitalize; }
@@ -50,8 +50,9 @@
 /* The narrowest: the time of day is its word and its arrow, so all of them still stand in one row. */
 /* The empty stretch counts no gap of its own, so the row stays one row with wide letters too. */
 @media (max-width: 479px) { .topbar:has(.views[data-fold]) > .spacer { margin-left: -6px; } }
-@media (max-width: 379px) { .topbar:has(.views[data-fold]) .tod-pill { padding: 0 6px 0 10px; gap: 3px; } .topbar:has(.views[data-fold]) .tod-pill > svg:not(.tod-chev) { display: none; } .topbar:has(.views[data-fold]) .tod-chev { width: 14px; } }
+@media (max-width: 392px) { .topbar:has(.views[data-fold]) > .status { max-width: calc(100vw - 288px); } .topbar:has(.views[data-fold]) .tod-pill { padding: 0 6px 0 10px; gap: 3px; } .topbar:has(.views[data-fold]) .tod-pill > svg:not(.tod-chev) { display: none; } .topbar:has(.views[data-fold]) .tod-chev { width: 14px; } }
 @media (max-width: 374px) { .topbar:has(.views[data-fold]) > .status .chip-text { display: none; } .topbar:has(.views[data-fold]) > .status { justify-content: center; } }
+@media (max-width: 339px) { .topbar:has(.views[data-fold]) { gap: 8px 4px; } .topbar .views[data-fold] { gap: 4px; } .topbar:has(.views[data-fold]) .tod-pill { padding: 0 4px 0 8px; } }
 /* Its list hangs from the row of keys, not from the key, so it is wholly on the narrowest screen. */
 .topbar .more-list { right: var(--gutter-p); width: 256px; }
 .topbar .more-list .tod-row { min-height: 56px; }

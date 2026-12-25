@@ -135,7 +135,7 @@ the lamp you read by), the television, the desk, the lamp over the dinner table;
 room. So the name asks what the eye sees: from the camera through a spot of the picture, past the wall tops, down to the
 first wall or floor. A name stands wholly on its own room, on the floor before the walls and off the windows (`HANG`), as near the middle of the
 floor you can see as it can and off the furniture, most of all off what the room is known by (a bed, a dining table, a worktop: `KNOWN`, `FITTED`).
-On a phone it takes smaller letters, with the same air round them, before it lies on furniture. On a computer the topmost part of a wall, over the pictures and windows, is nearly as good as the floor, and a name that would lie on furniture or a rug goes up to the top of its room's back wall (`CROWDED`), never past it. Over the house behind is the last place of all: only a room with no other place has it; its middle is always on its own room. It is
+On a phone it takes smaller letters, with the same air round them, before it lies on furniture. On a computer free floor comes first (a rug is floor), then a wall, off its windows. Over the house behind is the last place of all: only a room with no other place has it; its middle is always on its own room. It is
 never on a lamp or the pole of a standing one, another name, a key, the shelf or a panel, and it keeps well clear of the whole lamp whose panel is open. Where it does not fit, it stands just outside
 the home, with a short thin line to the near side of its room, which passes no lamp, no name and no other line. When a
 name finds no place at all, the names outside are placed again with that one first, once the home stands still; and last
