@@ -1,6 +1,8 @@
 /**
- * Click sounds (docs/SOUNDS-AND-CURSOR.md): "Droplet" for success, "Step down" for an error, made
- * live with Web Audio (no audio files). One AudioContext, created and resumed on the first user
+ * Click sounds (docs/SOUNDS-AND-CURSOR.md): "Screen Tap" for a click, "Double Buzz" for one that fails, made
+ * live with Web Audio (no audio files). `startClickSounds` is the one listener that answers every button, link, switch,
+ * tab and menu item; `playSound` is for what the app itself finds out: a failure, or something done without a button.
+ * One sound an action. One AudioContext, created and resumed on the first user
  * gesture (iOS only lets it start inside one). Sound never breaks the app: every audio error is
  * swallowed. The owner's choice (on/off, volume 0..100) is kept per device in `lumen.sound`.
  */
@@ -9,16 +11,19 @@ import { readItem, writeItem } from './storage';
 
 export type SoundName = 'success' | 'error';
 
-/** One sine layer of a sound: frequency (sliding to `to` when given), start and length in seconds, peak gain. */
-export type Layer = { freq: number; to?: number; start: number; dur: number; gain: number };
+/** One layer of a sound: a tone, or noise through a band-pass filter at `freq` of width `q`; start and length in seconds, peak gain. */
+export type Layer = { wave: 'sine' | 'square' | 'noise'; freq: number; q?: number; start: number; dur: number; gain: number };
 
 export const RECIPES: Record<SoundName, readonly Layer[]> = {
-  // Droplet: a sine sliding 900 → 1700 Hz (exponential), 50 ms.
-  success: [{ freq: 900, to: 1700, start: 0, dur: 0.05, gain: 0.45 }],
-  // Step down: 440 Hz, then 330 Hz.
+  // Screen Tap: a short 1200 Hz tone with a tick of noise on it.
+  success: [
+    { wave: 'sine', freq: 1200, start: 0, dur: 0.035, gain: 0.5 },
+    { wave: 'noise', freq: 3000, q: 2, start: 0, dur: 0.012, gain: 0.3 },
+  ],
+  // Double Buzz: a low square tone, twice.
   error: [
-    { freq: 440, start: 0, dur: 0.09, gain: 0.35 },
-    { freq: 330, start: 0.1, dur: 0.16, gain: 0.35 },
+    { wave: 'square', freq: 150, start: 0, dur: 0.08, gain: 0.3 },
+    { wave: 'square', freq: 150, start: 0.11, dur: 0.1, gain: 0.3 },
   ],
 };
 
@@ -27,8 +32,14 @@ const THROTTLE_MS = 60;
 /** The volume slider's preview plays at most once in this many ms while dragging. */
 const PREVIEW_THROTTLE_MS = 150;
 const FLOOR = 0.0001;
-/** A layer's oscillator stops this long (s) after its envelope ends. */
+/** A layer's source stops this long (s) after its envelope ends. */
 const TAIL = 0.02;
+/** A sound starts this long (s) after it is asked for, so a click that fails straight away can still take its tap back. */
+const LEAD = 0.02;
+/** An error this soon (ms) after a sound began takes that sound's place. */
+const STRAIGHT_AWAY_MS = 100;
+/** For this long (ms) after a click was heard, "it worked" is about that click and plays nothing more. */
+const SAME_ACTION_MS = 2000;
 
 // ---------- the setting ----------
 
@@ -74,6 +85,7 @@ export function setSoundSettings(patch: Partial<SoundSettings>): SoundSettings {
   };
   if (next.on === cur.on && next.volume === cur.volume) return cur;
   settings = next;
+  if (!next.on) { hush(); heardAt = null; }
   writeItem(SOUND_KEY, JSON.stringify(next));
   listeners.forEach((l) => l());
   return next;
@@ -117,54 +129,137 @@ function context(): AudioContext | null {
 
 const now = () => performance.now();
 
+const throttling = (key: string, gap: number) => now() - (lastAt.get(key) ?? -Infinity) < gap;
 function throttled(key: string, gap: number): boolean {
-  const t = now();
-  const last = lastAt.get(key);
-  if (last !== undefined && t - last < gap) return true;
-  lastAt.set(key, t);
+  if (throttling(key, gap)) return true;
+  lastAt.set(key, now());
   return false;
 }
 
-/** Schedules one sound's layers at `volume` (0..100). */
-function render(name: SoundName, volume: number) {
+/** The sound that began last, so a failure can take its place; and when a click was heard, until the next press. */
+let latest: { master: GainNode; at: number } | null = null;
+let heardAt: number | null = null;
+
+/** Silences the sound that began last. */
+function hush() {
+  latest?.master.disconnect();
+  latest = null;
+}
+
+/** What makes a layer's sound: a tone, or a moment of noise through a filter. */
+function source(ac: AudioContext, l: Layer, start: number, out: AudioNode): AudioScheduledSourceNode {
+  if (l.wave !== 'noise') {
+    const osc = ac.createOscillator();
+    osc.type = l.wave;
+    osc.frequency.setValueAtTime(l.freq, start);
+    osc.connect(out);
+    return osc;
+  }
+  const buf = ac.createBuffer(1, Math.ceil(ac.sampleRate * l.dur), ac.sampleRate);
+  const data = buf.getChannelData(0);
+  for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+  const src = ac.createBufferSource();
+  src.buffer = buf;
+  const band = ac.createBiquadFilter();
+  band.type = 'bandpass';
+  band.frequency.value = l.freq;
+  band.Q.value = l.q ?? 1;
+  src.connect(band);
+  band.connect(out);
+  return src;
+}
+
+/** Schedules one sound's layers at `volume` (0..100). True when it will be heard. */
+function render(name: SoundName, volume: number): boolean {
   const ac = context();
-  if (!ac) return;
+  if (!ac) return false;
   // A context the browser holds suspended (no tap yet: iOS, autoplay rules) would keep the sound and
   // play it on the next tap. Drop it instead, unless a tap just happened and is resuming the context.
-  if (ac.state !== 'running' && !gestureJustHappened()) return;
+  if (ac.state !== 'running' && !gestureJustHappened()) return false;
   const master = ac.createGain();
   master.gain.value = gainFor(volume);
   master.connect(ac.destination);
-  const t0 = ac.currentTime;
+  latest = { master, at: now() };
+  const t0 = ac.currentTime + LEAD;
   for (const l of RECIPES[name]) {
     const start = t0 + l.start;
     const end = start + l.dur;
-    const osc = ac.createOscillator();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(l.freq, start);
-    if (l.to) osc.frequency.exponentialRampToValueAtTime(l.to, end);
     const env = ac.createGain();
     env.gain.setValueAtTime(FLOOR, start);
-    env.gain.exponentialRampToValueAtTime(l.gain, start + Math.min(0.004, l.dur / 4));
+    env.gain.exponentialRampToValueAtTime(l.gain, start + Math.min(0.002, l.dur / 4));
     env.gain.exponentialRampToValueAtTime(FLOOR, end);
-    osc.connect(env);
     env.connect(master);
-    osc.start(start);
-    osc.stop(end + TAIL);
+    const src = source(ac, l, start, env);
+    src.start(start);
+    src.stop(end + TAIL);
   }
+  return true;
 }
 
-/** Plays a click sound, if sounds are on. Never throws. */
+/**
+ * Plays a sound, if sounds are on. Never throws. 'error' takes the place of a tap that has only just begun; 'success' is
+ * quiet when the click that asked for it was heard already.
+ */
 export function playSound(name: SoundName): void {
   try {
+    if (name === 'success' && heardAt !== null && now() - heardAt < SAME_ACTION_MS) return;
     const s = getSoundSettings();
     if (!s.on || s.volume <= 0) return;
+    if (name === 'error' && latest && now() - latest.at < STRAIGHT_AWAY_MS && !throttling(name, THROTTLE_MS)) hush();
     if (throttled(name, THROTTLE_MS)) return;
     render(name, s.volume);
   } catch { /* sound never breaks the app */ }
 }
 
-/** The volume slider's preview: the success sound at `volume`, at most every 150 ms. */
+/** What answers a click with a sound. A slider and a place to type are not here: their value is what counts. */
+const PRESSABLE = ['button', 'a[href]', 'summary', 'select', 'label',
+  ...['checkbox', 'radio', 'button', 'submit', 'reset', 'file', 'color'].map((t) => `input[type='${t}']`),
+  ...['button', 'link', 'switch', 'checkbox', 'radio', 'tab', 'option', 'menuitem', 'menuitemradio', 'menuitemcheckbox'].map((r) => `[role='${r}']`)].join(',');
+
+/** The control an event is on, if it is one that is pressed. A label counts as the control it belongs to. */
+function pressed(e: Event): Element | null {
+  const el = e.target instanceof Element ? e.target.closest(PRESSABLE) : null;
+  if (!(el instanceof HTMLLabelElement)) return el;
+  return el.control?.matches(PRESSABLE) ? (el.control.matches(':disabled') ? el.control : el) : null;
+}
+const isOff = (el: Element) => el.matches(':disabled') || !!el.closest("[aria-disabled='true']");
+
+/** A click on something that is pressed: the tap, remembered so that what comes of the click plays nothing more. */
+function tap(): void {
+  try {
+    const s = getSoundSettings();
+    if (!s.on || s.volume <= 0) return;
+    if (throttled('success', THROTTLE_MS) || render('success', s.volume)) heardAt = now();
+  } catch { /* sound never breaks the app */ }
+}
+
+/**
+ * The one place clicks get their sound, for every control on every page, with a finger, a mouse, keys or a gamepad. It hears
+ * them before the app does; an app that then says 'error' takes the tap back. A disabled control gets no click from the
+ * browser, so its press is heard from the pointer. Call once at app start; returns how to stop.
+ */
+export function startClickSounds(): () => void {
+  let off: { el: Element; x: number; y: number } | null = null;
+  const down = (e: PointerEvent) => {
+    heardAt = null;
+    const el = e.button === 0 && e.target instanceof Element ? e.target.closest(':disabled') : null;
+    off = el?.matches(PRESSABLE) ? { el, x: e.clientX, y: e.clientY } : null;
+  };
+  const up = (e: PointerEvent) => {
+    if (off && e.target instanceof Element && e.target.closest(':disabled') === off.el && Math.hypot(e.clientX - off.x, e.clientY - off.y) < 10) playSound('error');
+    off = null;
+  };
+  const cancel = () => { off = null; };
+  const key = () => { heardAt = null; };
+  const click = (e: Event) => { const el = pressed(e); if (el) { if (isOff(el)) playSound('error'); else tap(); } };
+  const change = (e: Event) => { if (e.target instanceof HTMLSelectElement) tap(); };
+  const invalid = () => playSound('error'); // the browser itself refuses a form
+  const on: [string, (e: never) => void][] = [['pointerdown', down], ['pointerup', up], ['pointercancel', cancel], ['keydown', key], ['click', click], ['change', change], ['invalid', invalid]];
+  for (const [type, fn] of on) window.addEventListener(type, fn as EventListener, { capture: true, passive: true });
+  return () => { for (const [type, fn] of on) window.removeEventListener(type, fn as EventListener, true); };
+}
+
+/** The volume slider's preview: the tap at `volume`, at most every 150 ms. */
 export function previewSound(volume: number): void {
   try {
     if (!getSoundSettings().on || clampVolume(volume) <= 0) return;
@@ -209,6 +304,8 @@ export function startSoundUnlock(): void {
 /** Test hook: forgets the context, the throttle and the cached setting. */
 export function resetSoundForTests(): void {
   ctx = null;
+  latest = null;
+  heardAt = null;
   lastAt.clear();
   settings = null;
   listeners.clear();

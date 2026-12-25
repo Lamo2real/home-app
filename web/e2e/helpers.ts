@@ -106,7 +106,10 @@ export function watchErrors(page: Page, opts: { ignore?: RegExp; failedRequests?
   return errors;
 }
 
-/** Records the frequencies the app's sounds set (Droplet starts at 900 Hz, Step down at 440 Hz); read with `sounds`. */
+/** What `sounds` holds for a click (Screen Tap's tone, once) and for a failure (Double Buzz's, twice). */
+export const TAP = 1200, BUZZ = 150;
+
+/** Records the frequencies the app's sounds set; read with `sounds`. */
 export async function recordSounds(page: Page) {
   await page.addInitScript(() => {
     window.__sounds = [];

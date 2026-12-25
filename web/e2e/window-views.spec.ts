@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import type { HomeLayout, WindowView, WindowViewAngle, WindowViewTime } from '../../shared/contract';
-import { homeFor, isPhone, openPanel, recordSounds, settled, SHOTS, signedIn, sounds, storeReady, watchErrors } from './helpers';
+import { homeFor, isPhone, openPanel, recordSounds, settled, SHOTS, signedIn, sounds, storeReady, TAP, watchErrors } from './helpers';
 import { expect, test, type Page, type TestInfo } from './test';
 
 /**
@@ -146,7 +146,7 @@ test('from the Plan: the guide says what is missing, a photo is kept in its plac
   expect(w.keeps).toEqual([{ path: `/import/windows/${WINDOW}/views/day/front`, body: { scanId: 's_win', photoId: 'p_0000000000000001' } }]);
   await expect(steps.nth(1)).toContainText('Taken');
   await expect(steps.nth(1).getByRole('img')).toBeVisible();
-  await expect.poll(() => sounds(page)).toContain(900);
+  await expect.poll(() => sounds(page)).toContain(TAP);
   await shot(page, info, '2-one');
 
   // Delete: asked first, Keep changes nothing.

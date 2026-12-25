@@ -571,7 +571,7 @@ export function ImportPage() {
 
   const finish = () => {
     setStep({ id: 'done' }); // the 'done' effect deletes the scan's photos
-    // Droplet only when something was read; the Step down already played when every read failed.
+    // Screen Tap only when something was read; the Double Buzz already played when every read failed.
     if (Object.values(jobs).some((j) => j.status === 'done')) playSound('success');
   };
 

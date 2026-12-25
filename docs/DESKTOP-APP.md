@@ -153,4 +153,4 @@ the browser's File menu, which they don't want. The rules are now strict:
   - 404: "The download for Mac is being prepared. Try again in a few minutes.", with the browser install
     as the small fallback link.
   - Any other failure (offline, rate limit, no answer in 5 s): the button shows anyway.
-- A click on a download plays the Droplet sound.
+- A click on a download plays the Screen Tap sound.

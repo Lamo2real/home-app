@@ -67,7 +67,7 @@ Settings → Your building, the last card, **Your real house and street** (`ui/s
 - With a pack: "Lumen has your house, your street and 12 pictures (31 MB). Added on 23 December 2026.", **Add a new
   place file** (it takes the old one's place) and **Remove…**, which asks first and stays open with the reason if it did
   not work.
-- What is wrong with a file is said in one plain sentence that names it. Success plays Droplet, an error Step down.
+- What is wrong with a file is said in one plain sentence that names it. Success plays Screen Tap, an error Double Buzz.
 - The demo says what the card is for. For somebody who shares another person's home there is no card, not even for the
   moment before the API has said so.
 - With a keyboard, focus stays in the card while its buttons are away, and comes back to the first one.

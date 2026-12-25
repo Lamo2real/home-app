@@ -58,7 +58,7 @@ The page is `/plan/window?id=<windowId>`, part of the Plan tab. Title: "Views ·
 In the demo the page says "In the demo Lumen can't keep photos. Sign in to add the views out of your windows."
 A window that is not in the plan any more: "Lumen can't find that window in your plan. Pick it again in the
 Plan." Errors use the import's plain words (`importErrorText`); a clash says "Someone else is changing these
-photos. Try again." Success plays Droplet, an error Step down (docs/SOUNDS-AND-CURSOR.md). Every button is at least
+photos. Try again." Success plays Screen Tap, an error Double Buzz (docs/SOUNDS-AND-CURSOR.md). Every button is at least
 48 px tall; the cursor is the one arrow.
 
 ## In 3D

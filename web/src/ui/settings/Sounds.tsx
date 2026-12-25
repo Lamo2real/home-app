@@ -5,7 +5,7 @@ import { useHeading } from './headings';
 
 /**
  * Settings → Me → Sounds (docs/SOUNDS-AND-CURSOR.md): a big on/off switch, a volume slider (0–100 %,
- * steps of 5, previews the success sound while it moves) and a button to hear each sound. Kept on
+ * steps of 5, previews the tap while it moves) and a button to hear each sound. Kept on
  * this device; the next sound uses it at once.
  */
 export function SoundSettings() {
@@ -24,7 +24,7 @@ export function SoundSettings() {
   return (
     <section className="panel set-card set-toggle-card" aria-labelledby={`${id}-h`}>
       <H className="section-title" id={`${id}-h`}>Sounds</H>
-      <p className="set-help">A soft click when something works, and a low beep when it doesn’t.</p>
+      <p className="set-help">A soft tap when you press something, and a double buzz when it doesn’t work.</p>
 
       <button type="button" className="toggle-row" role="switch" aria-checked={on} onClick={toggle}>
         {on ? <Volume2 size={22} aria-hidden="true" /> : <VolumeX size={22} aria-hidden="true" />}
@@ -51,8 +51,8 @@ export function SoundSettings() {
           }}
         />
         <div className="set-actions sound-samples">
-          <button type="button" className="btn" disabled={!on} onClick={() => playSound('success')}>Hear the “it worked” sound</button>
-          <button type="button" className="btn" disabled={!on} onClick={() => playSound('error')}>Hear the “oops” sound</button>
+          <button type="button" className="btn" disabled={!on} onClick={() => playSound('success')}>Hear the tap</button>
+          <button type="button" className="btn" disabled={!on} onClick={() => playSound('error')}>Hear the “oops” buzz</button>
         </div>
       </div>
     </section>

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   DEFAULT_SOUND, gainFor, getSoundSettings, playSound, previewSound, readSoundSettings, RECIPES, resetSoundForTests,
-  setSoundSettings, SOUND_KEY, startSoundUnlock, subscribeSound,
+  setSoundSettings, SOUND_KEY, startClickSounds, startSoundUnlock, subscribeSound,
 } from '../src/lib/sound';
 import { memoryStorage } from './fake-provider';
 
@@ -16,6 +16,7 @@ class FakeParam {
 class FakeNode {
   connected: unknown[] = [];
   connect(n: unknown) { this.connected.push(n); return n; }
+  disconnect() { this.connected = []; }
 }
 class FakeGain extends FakeNode { gain = new FakeParam(); }
 class FakeOsc extends FakeNode {
@@ -26,6 +27,8 @@ class FakeOsc extends FakeNode {
   start(t: number) { this.started = t; }
   stop(t: number) { this.stopped = t; }
 }
+class FakeNoise extends FakeNode { buffer: unknown = null; start() {} stop() {} }
+class FakeBand extends FakeNode { type = ''; frequency = new FakeParam(); Q = new FakeParam(); }
 class FakeContext {
   static made: FakeContext[] = [];
   static failOn: 'construct' | 'osc' | null = null;
@@ -36,6 +39,11 @@ class FakeContext {
   destination = { dest: true };
   gains: FakeGain[] = [];
   oscs: FakeOsc[] = [];
+  bands: FakeBand[] = [];
+  sampleRate = 48_000;
+  createBuffer(_: number, length: number) { return { length, getChannelData: () => new Float32Array(length) }; }
+  createBufferSource() { return new FakeNoise(); }
+  createBiquadFilter() { const b = new FakeBand(); this.bands.push(b); return b; }
   resumes = 0;
   constructor() {
     if (FakeContext.failOn === 'construct') throw new Error('no audio');
@@ -70,46 +78,112 @@ afterEach(() => {
 });
 
 describe('sound recipes', () => {
-  it('Droplet: one sine sliding 900 → 1700 Hz over 50 ms, peak 0.45, with the spec envelope', () => {
+  it('Screen Tap: 1200 Hz for 35 ms with 12 ms of noise at 3000 Hz, starting 20 ms after it is asked for', () => {
     playSound('success');
-    const c = ctx();
+    const c = ctx(), o = c.oscs[0]!;
     expect(c.oscs).toHaveLength(1);
-    const o = c.oscs[0]!;
     expect(o.type).toBe('sine');
-    expect(o.frequency.calls).toEqual([['set', 900, 10], ['exp', 1700, 10.05]]);
-    expect(o.started).toBe(10);
-    expect(o.stopped).toBeCloseTo(10.07, 9); // 20 ms after the end
-    const env = o.connected[0] as FakeGain;
-    expect(env.gain.calls[0]).toEqual(['set', 0.0001, 10]);
-    expect(env.gain.calls[1]![0]).toBe('exp');
-    expect(env.gain.calls[1]![1]).toBe(0.45);
-    expect(env.gain.calls[1]![2]).toBeCloseTo(10.004, 9); // min(4 ms, 50 ms / 4)
-    expect(env.gain.calls[2]![1]).toBe(0.0001);
-    expect(env.gain.calls[2]![2]).toBeCloseTo(10.05, 9);
+    expect(o.frequency.calls).toEqual([['set', 1200, 10.02]]);
+    expect(o.started).toBe(10.02);
+    expect(o.stopped).toBeCloseTo(10.075, 9);
+    const env = (o.connected[0] as FakeGain).gain.calls;
+    expect(env.map((x) => x[1])).toEqual([0.0001, 0.5, 0.0001]);
+    expect(env[1]![2]).toBeCloseTo(10.022, 9);
+    expect(env[2]![2]).toBeCloseTo(10.055, 9);
+    expect(c.bands.map((b) => [b.type, b.frequency.value, b.Q.value])).toEqual([['bandpass', 3000, 2]]);
   });
 
-  it('Step down: 440 Hz for 90 ms, then 330 Hz from 100 ms for 160 ms, both at 0.35', () => {
-    expect(RECIPES.error).toEqual([
-      { freq: 440, start: 0, dur: 0.09, gain: 0.35 },
-      { freq: 330, start: 0.1, dur: 0.16, gain: 0.35 },
-    ]);
+  it('Double Buzz: a square tone at 150 Hz, twice', () => {
     playSound('error');
     const [a, b] = ctx().oscs;
-    expect(a!.frequency.calls).toEqual([['set', 440, 10]]);
-    expect(b!.frequency.calls).toEqual([['set', 330, 10.1]]);
-    expect(a!.started).toBe(10);
-    expect(b!.started).toBeCloseTo(10.1, 9);
-    expect(a!.stopped).toBeCloseTo(10.11, 9);
-    expect(b!.stopped).toBeCloseTo(10.28, 9);
-    const envB = b!.connected[0] as FakeGain;
-    expect(envB.gain.calls[1]![1]).toBe(0.35);
-    expect(envB.gain.calls[1]![2]).toBeCloseTo(10.104, 9); // min(4 ms, 160 ms / 4)
-    expect(envB.gain.calls[2]![2]).toBeCloseTo(10.26, 9);
+    expect([a!.type, b!.type]).toEqual(['square', 'square']);
+    expect(a!.started).toBeCloseTo(10.02, 9);
+    expect(b!.started).toBeCloseTo(10.13, 9);
+    expect(RECIPES.error.map((l) => [l.freq, l.dur, l.gain])).toEqual([[150, 0.08, 0.3], [150, 0.1, 0.3]]);
+  });
+});
+
+describe('every click, from one place', () => {
+  let stop = () => {};
+  beforeEach(() => { stop = startClickSounds(); });
+  afterEach(() => { stop(); document.body.innerHTML = ''; });
+  const put = (html: string) => { document.body.innerHTML = html; return document.body.querySelector<HTMLElement>('[data-it]')!; };
+  /** What is still to be heard, by its first layer's tone: a sound taken back is not there. */
+  const heard = () => (FakeContext.made.length ? ctx().oscs.filter((o) => (o.connected[0] as FakeGain).connected.some((m) => masters().includes(m as FakeGain))) : [])
+    .map((o) => o.frequency.calls[0]![1]);
+
+  it.each([
+    '<button data-it>x</button>', '<button><b data-it>x</b></button>', '<a href="#x" data-it>x</a>', '<div role="tab" data-it>x</div>',
+    '<div role="menuitem" data-it>x</div>', '<details><summary data-it>x</summary></details>', '<input type="checkbox" data-it>', '<label data-it>x<input type="checkbox"></label>',
+  ])('%s: one tap', (html) => {
+    put(html).click();
+    expect(heard()).toEqual([1200]);
   });
 
-  it('a short layer reaches its peak in a quarter of its length when that is under 4 ms', () => {
-    // dur/4 < 4 ms only for layers under 16 ms; none of the chosen sounds is, so the peak is always at 4 ms.
-    for (const layers of Object.values(RECIPES)) for (const l of layers) expect(Math.min(0.004, l.dur / 4)).toBe(0.004);
+  it.each(['<p data-it>x</p>', '<input type="range" data-it>', '<input data-it>', '<label data-it>Name<input></label>'])('%s: nothing', (html) => {
+    put(html).click();
+    expect(heard()).toEqual([]);
+  });
+
+  it('is heard where the app stops the event, too', () => {
+    const b = put('<button data-it>x</button>');
+    b.addEventListener('click', (e) => e.stopPropagation());
+    b.click();
+    expect(heard()).toEqual([1200]);
+  });
+
+  it('a click that works says so once, also when the answer comes a little later', () => {
+    const b = put('<button data-it>x</button>');
+    b.addEventListener('click', () => playSound('success'));
+    b.click();
+    clock += 700;
+    playSound('success');
+    expect(heard()).toEqual([1200]);
+    // The next press is another action: here a drag on the Plan, which is no click.
+    b.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
+    playSound('success');
+    expect(heard()).toEqual([1200, 1200]);
+  });
+
+  it('a click that fails straight away is only the buzz; one that fails later is a tap, then the buzz', () => {
+    const b = put('<button data-it>x</button>');
+    b.addEventListener('click', () => playSound('error'), { once: true });
+    b.click();
+    expect(heard()).toEqual([150, 150]);
+    clock += 1000;
+    b.click();
+    clock += 400;
+    playSound('error');
+    expect(heard()).toEqual([150, 150, 1200, 150, 150]);
+  });
+
+  it('greyed out: the buzz, from the press (the browser sends no click), and not when the finger slid away', () => {
+    const b = put('<button disabled data-it>x</button>');
+    const at = (type: string, x: number) => b.dispatchEvent(new MouseEvent(type, { bubbles: true, clientX: x }));
+    at('pointerdown', 5); at('pointerup', 60);
+    expect(heard()).toEqual([]);
+    at('pointerdown', 5); at('pointerup', 6);
+    expect(heard()).toEqual([150, 150]);
+    clock += 1000;
+    put('<a href="#x" aria-disabled="true" data-it>x</a>').click();
+    expect(heard()).toHaveLength(4);
+  });
+
+  it('a form the browser refuses buzzes; choosing in a drop-down taps', () => {
+    put('<input required data-it>').dispatchEvent(new Event('invalid'));
+    expect(heard()).toEqual([150, 150]);
+    put('<select data-it><option>a</option></select>').dispatchEvent(new Event('change', { bubbles: true }));
+    expect(heard()).toEqual([150, 150, 1200]);
+  });
+
+  it('switching sounds off is quiet, and switching them on says so', () => {
+    const b = put('<button data-it>x</button>');
+    b.addEventListener('click', () => { const on = !getSoundSettings().on; setSoundSettings({ on }); if (on) playSound('success'); });
+    b.click();
+    expect(heard()).toEqual([]);
+    clock += 1000;
+    b.click();
+    expect(heard()).toEqual([1200]);
   });
 });
 
@@ -139,15 +213,16 @@ describe('volume', () => {
 });
 
 describe('throttle', () => {
-  it('the same sound plays at most once every 60 ms; a different one is not held back', () => {
+  it('the same sound plays at most once every 60 ms; a failure is not held back and takes its place', () => {
     playSound('success');
     clock += 30;
     playSound('success');
     playSound('error');
-    expect(masters()).toHaveLength(2);
+    expect(masters()).toHaveLength(1);
+    expect((ctx().oscs.at(-1)!).type).toBe('square');
     clock += 31; // 61 ms after the first
     playSound('success');
-    expect(masters()).toHaveLength(3);
+    expect(masters()).toHaveLength(2);
   });
 
   it('the slider preview plays at most once every 150 ms, at the volume it is given', () => {
@@ -190,7 +265,7 @@ describe('gesture unlock', () => {
   it('drops a sound asked for before any tap while the browser keeps audio suspended', () => {
     FakeContext.locked = true;
     startSoundUnlock();
-    playSound('success'); // e.g. the "Hue linked" droplet on the redirect back, no tap yet
+    playSound('success'); // e.g. the "Hue linked" tap on the redirect back, no tap yet
     expect(ctx().oscs).toHaveLength(0); // not queued to play on the next tap
     clock += 5000;
     window.dispatchEvent(new Event('pointerdown')); // the first tap: resume is pending

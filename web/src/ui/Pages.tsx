@@ -197,7 +197,7 @@ export function ScenesPage() {
 
   const save = async (draft: ModeDraft) => {
     setSaving(true);
-    const ok = await store.saveCustomScene(sceneFromDraft(draft)); // Droplet when saved, Step down if not
+    const ok = await store.saveCustomScene(sceneFromDraft(draft)); // Screen Tap when saved, Double Buzz if not
     setSaving(false);
     if (ok) setEditing(null);
   };
@@ -392,7 +392,7 @@ export function ScenesPage() {
             onCancel={() => { if (!deleteBusy) { setDeleting(null); setDeleteFailed(false); } }}
             onConfirm={async () => {
               setDeleteBusy(true);
-              const ok = await store.deleteCustomScene(deleting.id); // Droplet when done, Step down if it fails
+              const ok = await store.deleteCustomScene(deleting.id); // Screen Tap when done, Double Buzz if it fails
               setDeleteBusy(false);
               setDeleteFailed(!ok);
               if (ok) { setDeleting(null); setEditing(null); }
