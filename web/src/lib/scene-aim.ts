@@ -7,7 +7,7 @@ import type { HomeLayout } from '../../../shared/contract';
 import { furnitureSize } from './catalog';
 import { roomView, sceneShot, viewKnown } from './photo-plan';
 import { lampPoint, type P3 } from './photo-rays';
-import { inPicture } from './photo-spot';
+import { inPicture, subjectPieces } from './photo-spot';
 
 /** The middle of the part, 0..1 from the left and the top of the picture, and how many times larger it is drawn. */
 export type Aim = { x: number; y: number; zoom: number };
@@ -33,6 +33,8 @@ export function sceneAim(l: HomeLayout, scene: string, picked: string | null = n
   const lamps = (kinds: readonly string[]) => near(l.fixtures.filter((f) => f.roomId === roomId && kinds.includes(f.kind)).map((f) => lampPoint(f, world.top)));
   const things = (kinds: readonly string[]) => near(l.furniture.filter((f) => f.roomId === roomId && kinds.includes(f.kind)).map((f) => [f.position[0], f.position[1] + furnitureSize(f)[1] * 0.6, f.position[2]]));
   const at = (q: { u: number; v: number } | undefined, zoom: number): Aim | null => (q ? { x: (q.u + 1) / 2, y: (1 - q.v) / 2, zoom: Math.max(1, zoom * nearer) } : null);
+  // Another piece of the room: that one.
+  if (shot.of === 'other') return at(near([...subjectPieces(l, roomId, 'other')].map((i) => l.furniture[i]!).map((f) => [f.position[0], f.position[1] + furnitureSize(f)[1] * 0.6, f.position[2]]))[0], 2.2);
   // A picture of the chair you read in is wide enough for its lamp too; without one, the lamp alone.
   const seat = scene === 'reading' && shot.of === 'seat' ? things(['armchair'])[0] ?? things(['bed'])[0] : undefined;
   if (seat) return at(seat, 1.7);

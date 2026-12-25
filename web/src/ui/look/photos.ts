@@ -6,7 +6,7 @@
 import type { House } from '../../engine';
 import type { PhotoSession } from '../../engine/photo/studio';
 import { keepPhoto, readPhoto } from '../../lib/photo-cache';
-import { photoRoom, photoSpec, roomView, viewKnown, layoutKey, type PhotoSpec } from '../../lib/photo-plan';
+import { nearViews, photoRoom, photoSpec, roomView, roomViewSteps, viewKnown, layoutKey, type PhotoSpec } from '../../lib/photo-plan';
 import { photoSky } from '../../lib/photo-sky';
 import { askedPhotos, inSight, mountWidth, preferred, setMaking, onAsked, onForget, photoShown, setPhoto } from '../../lib/photo-store';
 import { readItem } from '../../lib/storage';
@@ -18,6 +18,8 @@ import { skyLight } from './light';
 const REST_MS = 450;
 /** One step of work, ms. */
 const STEP_MS = 7;
+/** Choosing where the camera stands never holds up a walk for longer than this at a time, ms. */
+const SPOT_MS = 50;
 /** Slower than this for one drawing, and photographs would take minutes: left out, ms. */
 const TOO_SLOW_MS = 90;
 /** A graphics chip that is busy with something else looks just as slow: it is asked again after this long, ms, this many times. */
@@ -41,7 +43,7 @@ export function startPhotos(store: Store, house: House, quality: Quality, after?
   type Size = readonly [number, number];
   const full: Size = quick ? [360, 240] : phone ? [780, 520] : [1080, 720];
   /** Walking, only the small pictures of the shelf are asked for, 56 px wide, and the room cards' scenes ('~') are as small: at this size, with fewer drawings and no street, all of them are there within seconds. */
-  const slim: Size = [210, 140], slimCare = 0.3, draftCare = 0.4;
+  const slim: Size = [210, 140], slimCare = 0.22, draftCare = 0.4;
   /**
    * Several bare cards on the screen, which come in together: a quick picture for each first, with few drawings, so all of them
    * stand there within seconds. The full ones follow and fade in over them. On a small card it is half as wide; on a large one
@@ -157,7 +159,8 @@ export function startPhotos(store: Store, house: House, quality: Quality, after?
         slow = 0; most = 1;
         await wait(BUSY_MS);
       }
-      await idle();
+      // Walking, the picture you stand in gets finer all the time and the browser is never idle: the shelf's small ones take turns with it.
+      await (tiny && house.walking ? wait(0) : idle());
     }
   }
 
@@ -200,7 +203,18 @@ export function startPhotos(store: Store, house: House, quality: Quality, after?
         again = false;
         // Where the camera stands in each room, one at a time: the page never stops for all of them at once.
         if (unseen()) {
-          for (let r = unseen(); r; r = unseen()) { await idle(); if (stopped) return; roomView(r.layout, r.roomId, r.of); }
+          for (let r = unseen(); r; r = unseen()) {
+            const steps = roomViewSteps(r.layout, r.roomId, r.of);
+            for (let done = false; !done;) {
+              const asked = performance.now();
+              await (house.walking ? wait(0) : idle());
+              if (stopped) return;
+              // Walking, a few milliseconds at a time; where every turn is a long wait (a slow machine that draws), as long as half of that wait.
+              // On a page nothing moves: a whole room at once, so that pictures kept from the last visit are there at once.
+              const t0 = performance.now(), most = house.walking ? Math.min(SPOT_MS, Math.max(STEP_MS, (t0 - asked) / 2)) : Infinity;
+              while (!done && performance.now() - t0 < most) done = !!steps.next().done;
+            }
+          }
           swap();
         }
         // First what is there already: at once, however busy the person is.
@@ -226,8 +240,27 @@ export function startPhotos(store: Store, house: House, quality: Quality, after?
       } while (again && !stopped);
     } catch { stopped = true; } finally {
       running = false;
-      if (stopped) { drop(); setMaking(false); } else { clearTimeout(keep); keep = setTimeout(drop, phone ? 2000 : KEEP_MS); }
+      if (stopped) { drop(); setMaking(false); } else { clearTimeout(keep); keep = setTimeout(drop, phone ? 2000 : KEEP_MS); void ahead(); }
     }
+  }
+  /** While the home rests: where the camera stands for the small pictures of each room, so that they need not wait for it when you walk in. */
+  let looking = false;
+  async function ahead() {
+    if (looking || stopped || !open || studio!.weak) return;
+    looking = true;
+    try {
+      const { layout } = store.get(), gone = () => stopped || document.visibilityState !== 'visible' || running || house.walking || store.get().layout !== layout;
+      for (const v of nearViews(layout)) {
+        if (viewKnown(layout, v)) continue;
+        const steps = roomViewSteps(layout, v.roomId, v.of);
+        for (let done = false; !done;) {
+          await idle();
+          if (gone()) return;
+          if (!quiet()) { await wait(300); continue; }
+          for (const t0 = performance.now(); !done && performance.now() - t0 < STEP_MS;) done = !!steps.next().done;
+        }
+      }
+    } finally { looking = false; }
   }
   setMaking(true);
   let open = !after;

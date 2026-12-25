@@ -176,22 +176,28 @@
     & .scene-chip-name { max-width: 100%; }
   }
 }
-/* A scene that leaves this room dark: the room as it is with its lamps off, a little lighter than it is so it can be made out, with a
-   small moon in the corner. The words "Goes dark" stand under its name on the low row, and are read out everywhere. One
-   with no lamp here, in a room that is dark already, says "No lamp for it" (on a small shelf "No lamp", on its picture). */
+/* A scene that puts this room's lamps out: the room as it is with its lamps off, a little lighter than it is so it can be made out, with a
+   small power sign in the corner. The words "Lights go off" stand under its name on the low row, and are read out everywhere. One
+   with no lamp here, in a room that is dark already, says "No lamp for it" (on a very small picture "No lamp"). */
 .scene-chip .photo-mood > img { filter: brightness(1.7) contrast(1.05); }
 .scene-chip .photo-dark { left: auto; right: 3px; bottom: 3px; translate: none; gap: 0; padding: 3px; border-radius: 50%; font-size: 0; }
-/* Night light: a yellow moon over the picture, as All off has its power sign. */
-.photo-night { position: absolute; z-index: 1; inset: 0; display: grid; place-items: center; background: rgba(16, 18, 34, 0.42); color: #ffd98a; }
+/* Night light: a small moon in the corner. The lamp that stays on is what the picture shows. */
+.photo-night { position: absolute; z-index: 1; right: 8px; bottom: 8px; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: rgba(20, 21, 30, 0.86); color: #ffd98a; }
+.scene-chip .photo-night { right: 3px; bottom: 3px; width: 17px; height: 17px; }
 .photo[data-wait] > .photo-night { opacity: 0; }
-.scene-chip .photo-night + .photo-dark { display: none; } /* one moon is enough */
 .scene-chip .photo-none { display: flex; left: 50%; right: auto; bottom: 3px; translate: -50% 0; padding: 0 5px; border-radius: 5px; font-size: 0.6875rem; letter-spacing: -0.01em; }
-.photo-night svg { height: 62%; max-height: 64px; width: auto; fill: currentColor; stroke-width: 1.5; }
+.scene-chip .photo { container-type: inline-size; }
+/* On a phone's key in two short lines; on the smallest pictures, which have the words read out, only the first. */
+@container (max-width: 90px) { .scene-chip .photo-none { display: block; padding: 1px 5px 2px; line-height: 1.15; text-align: center; } .photo-none-more { display: block; } }
+@container (max-width: 64px) { .photo-none-more { display: none; } }
+/* All off has a sign of its own in the middle of its small picture: blue is enough to say that it is on. */
+.scene-chip:has(.photo-off) .scene-tick { display: none; }
+.photo-night svg { height: 62%; width: auto; fill: currentColor; stroke-width: 1.5; }
 .scene-chip-dark { display: none; }
 @media (min-width: 480px) and (min-height: 501px) {
-  .scene-chip .scene-chip-dark { display: block; font-size: var(--fs-xs); font-weight: 500; line-height: 1.1; opacity: 0.78; }
+  .scene-chip .scene-chip-dark { display: block; font-size: var(--fs-xs); font-weight: 500; line-height: 1.3; opacity: 0.78; }
   .stage[data-walk='true'] .scene-chip-name { line-height: 1.2; text-align: left; }
 }
-@media (min-width: 480px) and (max-width: 1400px) { .scene-chip .scene-chip-dark { display: none; } } /* its picture has the moon, or the words */
+@media (min-width: 480px) and (max-width: 1400px) { .scene-chip .scene-chip-dark { display: none; } } /* its picture has the sign, or the words */
 @media (min-width: 1401px) and (min-height: 501px) { .stage[data-walk='true'] .photo-none { display: none; } } /* the words stand beside it */
 .scene-chip .photo-mood:not([data-wait]) { background: #24252a; }

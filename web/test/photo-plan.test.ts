@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { AppScene, HomeLayout, HomeState, LightTarget } from '../../shared/contract';
 import demo from '../src/engine/demo-layout.json';
 import { SUGGESTIONS } from '../src/lib/modes';
-import { layoutKey, mainRoom, photoRoom, photoSpec, roomView, sceneRoom, sunFor, type PlanInput } from '../src/lib/photo-plan';
+import { layoutKey, mainRoom, nearViews, photoRoom, roomViewSteps, viewKnown, photoSpec, roomView, sceneRoom, sunFor, type PlanInput } from '../src/lib/photo-plan';
 import { inPicture } from '../src/lib/photo-spot';
 import { photoName, askedPhotos, forgetPhotos, onForget, photoShown, setPhoto } from '../src/lib/photo-store';
 import { PHOTO_BYTES, toDrop } from '../src/lib/photo-cache';
@@ -108,13 +108,18 @@ it('for the whole home a book is read in the armchair and a film is on the telev
   expect(at('~scene@living:reading')).toEqual({ roomId: 'living', of: 'seat' }); // the small one on the room's own card
   // The large ones of one room on Scenes are all from one spot, so their light can be compared.
   expect(at('scene@living:movie')).toEqual({ roomId: 'living', of: 'room' });
-  // A room without a desk, or a table: the picture the whole home has, in the light of the whole home.
-  expect(at('scene:work', into)).toEqual({ roomId: l.rooms.find((r) => r.archetype === 'office')!.id, of: 'room', away: true });
+  // Every picture is of the room picked, never of another: without a desk, another piece of it.
+  expect(at('scene:work', into)).toEqual({ roomId: 'living', of: 'other' });
+  for (const r of l.rooms) for (const s of ['reading', 'work', 'movie', 'evening', 'dinner', 'night', 'off']) expect(at(`scene:${s}`, { roomId: r.id, hueRoomId: null }).roomId).toBe(r.id);
   const five = ['reading', 'work', 'movie', 'evening', 'dinner'].map((s) => { const v = at(`scene:${s}`, into); return `${v.roomId}|${v.of}`; });
   expect(new Set(five).size).toBe(5); // never the same view twice
   const kitchen = { roomId: l.rooms.find((r) => r.archetype === 'kitchen')!.id, hueRoomId: null };
   expect(at('scene:work', kitchen)).toEqual({ roomId: kitchen.roomId, of: 'desk' }); // the worktop
-  expect(at('scene:evening', kitchen)).toEqual({ roomId: kitchen.roomId, of: 'lamps' }); // no sofa: its lamps
+  expect(at('scene:evening', kitchen)).toEqual({ roomId: kitchen.roomId, of: 'across' }); // no sofa: the room seen the other way
+  // In a bathroom the ones that light it are four different views, and what is seen across is the other side of the room.
+  const bath = { roomId: 'bath', hueRoomId: null };
+  expect(new Set(['reading', 'work', 'evening', 'night'].map((s) => at(`scene:${s}`, bath).of)).size).toBe(4);
+  expect(Math.cos(roomView(l, 'bath')!.spot.yaw - roomView(l, 'bath', 'across')!.spot.yaw)).toBeLessThan(0.3);
   const chair = l.furniture.find((f) => f.kind === 'armchair')!.position, tv = l.furniture.find((f) => f.kind === 'tv')!.position;
   for (const [of, p] of [['seat', chair], ['screen', tv]] as const) {
     const q = inPicture(roomView(l, 'living', of)!.spot, [p[0], of === 'seat' ? 0.4 : p[1], p[2]])!;
@@ -125,6 +130,17 @@ it('for the whole home a book is read in the armchair and a film is on the telev
   expect((from[0] - sofa[0]) * (tv[0] - sofa[0]) + (from[2] - sofa[2]) * (tv[2] - sofa[2])).toBeGreaterThan(0);
   const bare = twoRooms(); // no such piece: the room as it is
   expect(photoRoom('scene:movie', input({ layout: bare }))!.of).toBe('room');
+});
+
+it('where the camera stands can be worked out a little at a time, before anyone walks in, and is the same spot', () => {
+  const l = structuredClone(demo) as unknown as HomeLayout, all = nearViews(l), bath = all.filter((v) => v.roomId === 'bath');
+  expect(new Set(all.map((v) => v.roomId)).size).toBe(l.rooms.length);
+  expect(bath.map((v) => v.of).sort()).toEqual(['across', 'lamps', 'other', 'room']);
+  let steps = 0;
+  for (const it = roomViewSteps(l, 'bath', 'other'); !it.next().done;) steps++;
+  expect(steps).toBeGreaterThan(10);
+  expect(viewKnown(l, { roomId: 'bath', of: 'other' })).toBe(true);
+  expect(roomView(l, 'bath', 'other')!.spot).toEqual(roomView(demo as unknown as HomeLayout, 'bath', 'other')!.spot);
 });
 
 it('the living room is the one for scenes; without one, the largest room with a lamp', () => {

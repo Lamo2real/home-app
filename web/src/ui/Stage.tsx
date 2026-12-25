@@ -665,7 +665,10 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
   /** It has no lamp here and it is dark already, so its key could do nothing: it lies pressed in and says so. */
   const idleHere = (s: (typeof scenes)[number]) => !!home && !!hueFocus && nothingToDo(s, intendedHome(home, pending), hueFocus);
   // Their pictures wait for each other and come in together, the chosen one made first; where none can be taken nothing waits.
-  const picturesComing = usePhotosComing(isWalking && visible ? scenes.filter((s) => !darkHere(s)).map((s) => photoName({ kind: 'scene', id: s.id })) : []);
+  // After three seconds in a room nobody waits any longer: what is there is shown, and the rest follow one by one.
+  const [waited, setWaited] = useState<string | null>(null), standsIn = isWalking && visible ? focusRoom : null;
+  useEffect(() => { setWaited(null); if (!standsIn) return; const t = setTimeout(() => setWaited(standsIn), 3000); return () => clearTimeout(t); }, [standsIn]);
+  const picturesComing = usePhotosComing(isWalking && visible ? scenes.filter((s) => !darkHere(s)).map((s) => photoName({ kind: 'scene', id: s.id })) : []) && waited !== standsIn;
   useEffect(() => { preferPhoto(active ? photoName({ kind: 'scene', id: active }) : null); }, [active]);
   const scenesHere = !unlinkedFocus || !!walking;
   // Walking on a phone held upright the shelf is folded into one button, so the room fills the screen (docs/WALK.md "On a phone").
@@ -1004,13 +1007,13 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
             {walking && !unlinkedFocus && <p className="scene-for plate near">For <span>{walkName}</span></p>}
             <nav className="scenebar plate near" aria-label="Scenes" data-paged={cards ? '' : undefined} style={cards ? { ['--cards' as string]: cards } : undefined}>
               {(() => { const chip = (s: (typeof scenes)[number]) => (
-                <button key={s.id} className="scene-chip" aria-pressed={active === s.id} aria-disabled={idleHere(s) || undefined} aria-description={idleHere(s) ? 'There is no lamp for it in this room' : darkHere(s) ? 'This room goes dark' : undefined} onClick={() => { if (!idleHere(s)) store.applyScene(s.id, hueFocus); }}>
-                  {walking && darkHere(s)
+                <button key={s.id} className="scene-chip" aria-pressed={active === s.id} aria-disabled={idleHere(s) || undefined} aria-description={idleHere(s) ? 'There is no lamp for it in this room' : darkHere(s) ? 'The lights in this room go off' : undefined} onClick={() => { if (!idleHere(s)) store.applyScene(s.id, hueFocus); }}>
+                  {darkHere(s)
                     // A scene that leaves this room dark: the room with its lamps off, which is the picture All off has already.
                     ? <Photo className="photo-mood" of={{ kind: 'scene', id: 'off' }} light={DARK} ask={visible} wait={picturesComing}><SceneMark scene={s} dark none={idleHere(s)} /></Photo>
-                    : <Photo of={{ kind: 'scene', id: s.id }} aim={() => sceneAim(layout, s.id, focusRoom)} light={darkHere(s) ? DARK : s.swatch} ask={visible} wait={picturesComing}><SceneMark scene={s} dark={darkHere(s)} none={idleHere(s)} /></Photo>}
+                    : <Photo of={{ kind: 'scene', id: s.id }} aim={() => sceneAim(layout, s.id, focusRoom)} light={s.swatch} ask={visible} wait={picturesComing}><SceneMark scene={s} dark={false} /></Photo>}
                   {active === s.id && <span className="scene-tick" aria-hidden="true"><Check size={14} strokeWidth={3} /></span>}
-                  <span className="scene-chip-name">{s.name}{walking && darkHere(s) && <span className="scene-chip-dark" aria-hidden="true">{idleHere(s) ? 'No lamp for it' : 'Goes dark'}</span>}</span>
+                  <span className="scene-chip-name">{s.name}{walking && darkHere(s) && <span className="scene-chip-dark" aria-hidden="true">{idleHere(s) ? 'No lamp for it' : 'Lights go off'}</span>}</span>
                 </button>
               ); return <>
               <div className="scene-row" ref={sceneRef} onScroll={(e) => markMore(e.currentTarget)}>

@@ -13,6 +13,9 @@ import { hueStore } from './helpers';
 
 vi.mock('../src/lib/photo-cache', async (real) => { const m = await real<typeof import('../src/lib/photo-cache')>(); return { ...m, keepPhoto: vi.fn(m.keepPhoto) }; });
 
+// Where the camera stands in every room is worked out while the home rests: seconds of sums that these tests are not about (test/photo-plan.test.ts).
+vi.mock('../src/lib/photo-plan', async (real) => ({ ...(await real<typeof import('../src/lib/photo-plan')>()), nearViews: () => [] }));
+
 const CARD = 'scene:reading';
 type Sitting = { lost: boolean; closed: boolean; drawings: number; prints: number };
 
