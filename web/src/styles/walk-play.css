@@ -177,18 +177,21 @@
   }
 }
 /* A scene that leaves this room dark: the room as it is with its lamps off, a little lighter than it is so it can be made out, with a
-   small moon in the corner. The words "Goes dark" stand under its name on the low row, and are read out everywhere. */
+   small moon in the corner. The words "Goes dark" stand under its name on the low row, and are read out everywhere. One
+   with no lamp here, in a room that is dark already, says "No lamp for it" (on a small shelf "No lamp", on its picture). */
 .scene-chip .photo-mood > img { filter: brightness(1.7) contrast(1.05); }
 .scene-chip .photo-dark { left: auto; right: 3px; bottom: 3px; translate: none; gap: 0; padding: 3px; border-radius: 50%; font-size: 0; }
 /* Night light: a yellow moon over the picture, as All off has its power sign. */
 .photo-night { position: absolute; z-index: 1; inset: 0; display: grid; place-items: center; background: rgba(16, 18, 34, 0.42); color: #ffd98a; }
 .photo[data-wait] > .photo-night { opacity: 0; }
 .photo-night + .photo-dark { display: none; } /* one moon is enough */
+.scene-chip .photo-none { display: flex; left: 50%; right: auto; bottom: 3px; translate: -50% 0; padding: 0 5px; border-radius: 5px; font-size: 0.6875rem; letter-spacing: -0.01em; }
 .photo-night svg { height: 62%; width: auto; fill: currentColor; stroke-width: 1.5; }
 .scene-chip-dark { display: none; }
 @media (min-width: 480px) and (min-height: 501px) {
   .scene-chip .scene-chip-dark { display: block; font-size: var(--fs-xs); font-weight: 500; line-height: 1.1; opacity: 0.78; }
   .stage[data-walk='true'] .scene-chip-name { line-height: 1.2; text-align: left; }
 }
-@media (min-width: 480px) and (max-width: 1400px) { .scene-chip .scene-chip-dark { display: none; } } /* its picture has the moon */
+@media (min-width: 480px) and (max-width: 1400px) { .scene-chip .scene-chip-dark { display: none; } } /* its picture has the moon, or the words */
+@media (min-width: 1401px) and (min-height: 501px) { .stage[data-walk='true'] .photo-none { display: none; } } /* the words stand beside it */
 .scene-chip .photo-mood:not([data-wait]) { background: #24252a; }

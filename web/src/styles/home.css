@@ -44,7 +44,6 @@
   .topbar:has(.views[data-fold]) > .status { max-width: calc(100vw - 288px); min-width: var(--tap); padding: 0 10px; gap: 7px; }
   .topbar .views[data-fold] { flex: 0 0 auto; gap: 6px; }
   .views[data-fold] .chip { flex: none; min-width: 50px; min-height: var(--tap); gap: 1px; padding: 2px 7px 0; }
-  .more-signs { display: inline-flex; align-items: center; gap: 3px; }
   .views[data-fold] .whole-building .chip-text { text-transform: capitalize; }
   .topbar:has(.views[data-fold]) .tod-pill { min-width: 0; padding: 0 13px 0 11px; gap: 7px; }
   .topbar:has(.views[data-fold]) .tod-chev { display: none; }
@@ -199,7 +198,8 @@
 /* A phone: names step aside while a panel is open. */
 @media (max-width: 767px) { .stage[data-panel] .room-tag { display: none; } .room-tag-pill { max-width: 128px; padding: 1px 6px; border-radius: 6px; font-size: var(--fs-s); } }
 /* In a room with no place for the usual ones, smaller letters (Stage.tsx LESS). */
-.room-tag[data-less] .room-tag-pill { padding: 0 3px; font-size: 0.75rem; }
+.room-tag[data-less] .room-tag-pill { padding: 1px 4px; }
+.stage[data-grouped] .room-tag[data-less] .room-tag-pill { padding: 0 3px; font-size: 0.75rem; }
 
 /* ---------- the shelf of scenes ---------- */
 .scenebar-wrap {
@@ -228,10 +228,12 @@
 .scene-chip .photo { width: 100%; aspect-ratio: auto; height: 72px; }
 .scene-chip-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .scene-chip[aria-pressed='true'] { color: var(--on-enamel); }
-.scene-chip:active .photo { scale: 0.985; }
+.scene-chip:not([aria-disabled='true']):active .photo { scale: 0.985; }
+/* No lamp for it in this room, and it is dark already: the key lies pressed in, and its picture is dim. */
+.scene-chip[aria-disabled='true']:not([aria-pressed='true']) { color: var(--ink-2); background: var(--groove); box-shadow: var(--cut); & .photo > img { opacity: 0.55; } }
 /* The one that is on now, on its picture too. */
 .scene-tick { position: absolute; right: 10px; top: 10px; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--mat-enamel); color: var(--on-enamel); box-shadow: 0 0 0 2px var(--on-enamel), var(--h1); }
-@media (hover: hover) { .scene-chip:hover:not([aria-pressed='true']) { background: var(--mat-lit); } }
+@media (hover: hover) { .scene-chip:hover:not([aria-pressed='true'], [aria-disabled='true']) { background: var(--mat-lit); } }
 .scene-ind { width: var(--iw); height: var(--ih); transform: translate(var(--ix), var(--iy)); border-radius: 9px; background: var(--mat-enamel); box-shadow: inset 0 0 0 1px var(--enamel-lit); }
 @media (max-width: 767px) {
   .scenebar-wrap { bottom: 12px; padding: 0 var(--gutter-p); }
@@ -261,24 +263,23 @@
 }
 @media (max-width: 767px) { .stage .scenebar[data-paged] > .scene-chip { width: 58px; } }
 
-/* Outside, the street is what you came to see: the shelf is one low row of raised keys, each a wide picture of the one thing its
-   scene is about (lib/scene-aim.ts) with its name beside it; where not all fit, under it. */
+/* Outside, the street is what you came to see: the shelf is one short low row in the middle, each key a small picture of the one
+   thing its scene is about (lib/scene-aim.ts) with its name under it. */
 @media (min-height: 501px) {
   .stage[data-view='building']:not([data-walk='true']) {
-    --shelf-h: 62px; --above-scenes: calc(16px + var(--shelf-h) + 8px);
-    & .scene-row { padding: 6px; gap: 6px; }
-    & .scene-chip { display: flex; align-items: center; gap: 9px; width: auto; min-height: 50px; padding: 4px 12px 4px 4px; text-align: left; }
-    & .scene-chip .photo { flex: none; width: 66px; height: 42px; border-radius: 6px; }
+    --shelf-h: 72px; --above-scenes: calc(16px + var(--shelf-h) + 8px);
+    & .scene-row { padding: 5px; gap: 4px; }
+    & .scene-chip { align-content: start; gap: 2px; width: auto; min-width: 76px; padding: 4px 4px 3px; }
+    & .scene-chip .photo { height: 34px; border-radius: 6px; }
     & .photo > img { object-position: 50% var(--ay, 50%); transform-origin: var(--from, 50% 50%); transform: scale(var(--zoom, 1)); }
-    & .photo-off { height: 72%; }
+    & .photo-off { height: 82%; }
     & .scene-tick { display: none; }
     & .scenebar[data-paged] {
       padding: 6px;
-      & .scene-row { padding: 1px 1px 3px; }
-      & .scene-chip { display: grid; align-content: start; gap: 2px; width: calc((100% - (var(--cards) - 1) * 6px) / var(--cards)); min-height: 0; padding: 4px 4px 3px; text-align: center; }
+      & .scene-row { padding: 1px 1px 3px; gap: 6px; }
+      & .scene-chip { width: calc((100% - (var(--cards) - 1) * 6px) / var(--cards)); min-width: 0; min-height: 0; }
       & > .scene-chip { width: 84px; }
-      & .scene-chip .photo { width: 100%; height: 36px; }
-      & .photo-off { height: 82%; }
+      & .scene-chip .photo { height: 36px; }
     }
   }
 }
@@ -343,6 +344,12 @@
 .arrange-note.scope-note { padding: 6px 6px 6px 16px; }
 .tap-hint-far, .stage[data-grouped] .tap-hint-near { display: none; }
 .stage[data-grouped] .tap-hint-far { display: inline; }
+/* One low line just over the shelf, so the house shows; its key to close is still pressed in the whole 48 px. */
+.scope-note.tap-hint {
+  min-height: 34px; gap: 2px; padding: 0 2px 0 12px; font-size: var(--fs-s); font-weight: 600; border-radius: 9px; margin-bottom: -2px;
+  & .btn.icon { position: relative; min-width: 32px; width: 32px; min-height: 32px; height: 32px; }
+  & .btn.icon::after { content: ''; position: absolute; inset: -8px; }
+}
 /* No room for a tip on a very small or a low screen. */
 @media (max-height: 640px) { .tap-hint { display: none; } }
 .scope-link { min-height: var(--tap); color: var(--link); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }

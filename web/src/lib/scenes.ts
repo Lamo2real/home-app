@@ -156,6 +156,11 @@ export function goesDark(scene: AppScene, home: HomeState, roomId: string | null
   return expected.size > 0 && [...expected.values()].every((t) => !t.on);
 }
 
+/** Whether a scene can change nothing in this room now: it has no lamp there that it lights, and the room is dark already. */
+export function nothingToDo(scene: AppScene, home: HomeState, roomId: string): boolean {
+  return scene.id !== 'off' && goesDark(scene, home, roomId) && !home.lights.some((l) => l.on && home.rooms.some((r) => r.id === roomId && r.lightIds.includes(l.id)));
+}
+
 export function toCommand(target: LightCommand['target'], t: LightTarget, transitionMs = 600): LightCommand {
   const c: LightCommand = { target, on: t.on, transitionMs };
   if (t.on) {

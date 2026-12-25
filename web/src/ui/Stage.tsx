@@ -22,7 +22,7 @@ import { importApiFor } from '../lib/layoutImport';
 import { cachedWindowViews, refreshWindowViews, subscribeWindowViews } from '../lib/window-views';
 import { CmField, DegField } from './plan/fields';
 import { sceneAim } from '../lib/scene-aim';
-import { activeScene, goesDark, intendedHome } from '../lib/scenes';
+import { activeScene, goesDark, intendedHome, nothingToDo } from '../lib/scenes';
 import { tourRooms } from '../lib/tour';
 import { liveView } from '../state/live';
 import { liveActive, liveSelected, type AppState } from '../state/store';
@@ -540,11 +540,18 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
       if (gap > 11) { el.style.setProperty('--stem', `${gap.toFixed(1)}px`); el.style.setProperty('--stem-turn', `${Math.atan2(a.y - m.y, a.x - m.x).toFixed(3)}rad`); }
       if (shows) drawn.current.set(id, m); else drawn.current.delete(id);
     }
+    // The lamp being changed is what you look at: no name lies on its shade, its pole or its foot. The pole of any other standing lamp too.
+    if (sight) for (const id of drawn.current.keys()) {
+      const f = fixture(id), a = seen[id]!, mine = id === picked?.id;
+      if (!mine && (f?.kind !== 'floor_lamp' || lifted.has(id))) continue;
+      const [fx, fy] = f?.kind === 'floor_lamp' ? spotOf(sight, [f.position[0], 0, f.position[2]]) : [a.x, a.y], n = Math.ceil(Math.hypot(fx - a.x, fy - a.y) / 12) || 1;
+      for (let k = 0; k <= n; k++) lamps.push({ x: a.x + ((fx - a.x) * k) / n, y: a.y + ((fy - a.y) * k) / n, r: mine ? 26 : 8 });
+    }
     // Then the names: each on its own room as it is seen from here, or beside the home with a line to it (lib/room-sight.ts).
     const names = ids.filter((id) => id.startsWith('room:') && seen[id]).map((id) => {
       const [w, h] = pillSize(hotspotRefs.current.get(id)!);
-      // In its smaller letters (home.css [data-less]): 12 px instead of 13, on a plate with less round them.
-      return { id, x: seen[id]!.x, y: seen[id]!.y, w, h, ...(small && { less: { w: Math.ceil((w - 12) * LESS) + 8, h: Math.ceil((h - 2) * LESS) } }) };
+      // In its smaller letters (home.css [data-less]): 12 px instead of 13, on a plate with less round them; on a computer the letters stay and only the plate is tighter.
+      return { id, x: seen[id]!.x, y: seen[id]!.y, w, h, less: small ? { w: Math.ceil((w - 12) * LESS) + 8, h: Math.ceil((h - 2) * LESS) } : { w: w - 8, h: h - 2 } };
     });
     const shown = names.filter((n) => seen[n.id]!.visible && n.w > 0);
     // The names of the picked lamp and of those in the chosen room stand beside their lamps; the rooms' names keep off them.
@@ -651,6 +658,8 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
   // Walking keeps the scene bar (docs/WALK.md); in an unlinked room its scenes change the whole home.
   /** In the room picked, or where you stand, this scene leaves every lamp off. */
   const darkHere = (s: (typeof scenes)[number]) => !!home && !!hueFocus && s.id !== 'off' && goesDark(s, home, hueFocus);
+  /** It has no lamp here and it is dark already, so its key could do nothing: it lies pressed in and says so. */
+  const idleHere = (s: (typeof scenes)[number]) => !!home && !!hueFocus && nothingToDo(s, intendedHome(home, pending), hueFocus);
   // Their pictures wait for each other and come in together, the chosen one made first; where none can be taken nothing waits.
   const picturesComing = usePhotosComing(isWalking && visible ? scenes.filter((s) => !darkHere(s)).map((s) => photoName({ kind: 'scene', id: s.id })) : []);
   useEffect(() => { preferPhoto(active ? photoName({ kind: 'scene', id: active }) : null); }, [active]);
@@ -991,13 +1000,13 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
             {walking && !unlinkedFocus && <p className="scene-for plate near">For <span>{walkName}</span></p>}
             <nav className="scenebar plate near" aria-label="Scenes" data-paged={cards ? '' : undefined} style={cards ? { ['--cards' as string]: cards } : undefined}>
               {(() => { const chip = (s: (typeof scenes)[number]) => (
-                <button key={s.id} className="scene-chip" aria-pressed={active === s.id} aria-description={darkHere(s) ? 'This room goes dark' : undefined} onClick={() => store.applyScene(s.id, hueFocus)}>
+                <button key={s.id} className="scene-chip" aria-pressed={active === s.id} aria-disabled={idleHere(s) || undefined} aria-description={idleHere(s) ? 'There is no lamp for it in this room' : darkHere(s) ? 'This room goes dark' : undefined} onClick={() => { if (!idleHere(s)) store.applyScene(s.id, hueFocus); }}>
                   {walking && darkHere(s)
                     // A scene that leaves this room dark: the room with its lamps off, which is the picture All off has already.
-                    ? <Photo className="photo-mood" of={{ kind: 'scene', id: 'off' }} light={DARK} ask={visible} wait={picturesComing}>{s.id === 'night' && <NightMark />}<SceneMark scene={s} dark /></Photo>
-                    : <Photo of={{ kind: 'scene', id: s.id }} aim={() => sceneAim(layout, s.id, focusRoom)} light={darkHere(s) ? DARK : s.swatch} ask={visible} wait={picturesComing}>{s.id === 'night' ? <NightMark /> : <SceneMark scene={s} dark={darkHere(s)} />}</Photo>}
+                    ? <Photo className="photo-mood" of={{ kind: 'scene', id: 'off' }} light={DARK} ask={visible} wait={picturesComing}>{s.id === 'night' && !idleHere(s) && <NightMark />}<SceneMark scene={s} dark none={idleHere(s)} /></Photo>
+                    : <Photo of={{ kind: 'scene', id: s.id }} aim={() => sceneAim(layout, s.id, focusRoom)} light={darkHere(s) ? DARK : s.swatch} ask={visible} wait={picturesComing}>{s.id === 'night' && !idleHere(s) ? <NightMark /> : <SceneMark scene={s} dark={darkHere(s)} none={idleHere(s)} />}</Photo>}
                   {active === s.id && <span className="scene-tick" aria-hidden="true"><Check size={14} strokeWidth={3} /></span>}
-                  <span className="scene-chip-name">{s.name}{walking && darkHere(s) && <span className="scene-chip-dark" aria-hidden="true">Goes dark</span>}</span>
+                  <span className="scene-chip-name">{s.name}{walking && darkHere(s) && <span className="scene-chip-dark" aria-hidden="true">{idleHere(s) ? 'No lamp for it' : 'Goes dark'}</span>}</span>
                 </button>
               ); return <>
               <div className="scene-row" ref={sceneRef} onScroll={(e) => markMore(e.currentTarget)}>
