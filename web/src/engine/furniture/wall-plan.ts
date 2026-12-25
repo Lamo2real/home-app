@@ -279,7 +279,9 @@ export function dressingPlan(layout: HomeLayout): Map<number, Item[]> {
   for (const f of frames) for (const c of f.faces) for (const b of [...c.ways]) {
     if (b.kind !== 'counter' || b.y0 > 0.3 || b.near > 0.12) continue;
     const r = c.rooms.find((q) => q.x0 < (b.x0 + b.x1) / 2 && q.x1 > (b.x0 + b.x1) / 2);
-    if (r && !WET.has(r.room.archetype) && b.y1 < 1.3) tile(f, c.s, Math.max(b.x0, r.x0), Math.min(b.x1, r.x1), b.y1, 1.53, put);
+    // Two runs that meet in a corner have one row of tiles: a finger's breadth between them would be a black slit.
+    const next = c.ways.find((q) => q !== b && q.kind === 'counter' && q.x0 > b.x1 && q.x0 - b.x1 < 0.06 && Math.abs(q.y1 - b.y1) < 0.02);
+    if (r && !WET.has(r.room.archetype) && b.y1 < 1.3) tile(f, c.s, Math.max(b.x0, r.x0), Math.min(next?.x0 ?? b.x1, r.x1), b.y1, 1.53, put);
   }
 
   for (const f of frames) for (const c of f.faces) for (const r of c.rooms) {

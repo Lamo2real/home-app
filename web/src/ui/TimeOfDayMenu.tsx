@@ -103,7 +103,13 @@ export function TimeOfDayMenu({ view }: { view: LiveView | null }) {
   }, [open]);
 
   // The row in reach gets focus as the menu opens and as the arrows move.
-  useEffect(() => { if (open) rowRefs.current[active]?.focus({ preventScroll: true }); }, [open, active]);
+  useEffect(() => {
+    if (!open) return;
+    const row = rowRefs.current[active], menu = menuRef.current;
+    row?.focus({ preventScroll: true });
+    // On a very low window the list scrolls: only the list, never the page.
+    if (row && menu) menu.scrollTop += Math.min(0, row.offsetTop - menu.scrollTop) + Math.max(0, row.offsetTop + row.offsetHeight - menu.scrollTop - menu.clientHeight);
+  }, [open, active]);
 
   // Anything else pressed (the sidebar, a field) closes it too. Focus goes back to the pill only if it
   // was in the menu and the press didn't land on something that takes focus itself.

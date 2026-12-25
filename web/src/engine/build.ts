@@ -18,7 +18,9 @@ import { drawPiece } from './furniture/pieces';
 import { windowFrame } from './furniture/wall-dressing';
 import { drawsPlain } from './light/no-card';
 import { CUT, M, WALL_COLOR, disposeObject, floorMaterial, isSharedMaterial, shareMaterial } from './materials/palette';
-import { Kit, dressing, finite, mesh, paint } from './materials/shapes';
+import { drawsPlain } from './light/no-card';
+import { use } from './materials/library';
+import { Kit, dressing, finite, mesh, paint, seeded } from './materials/shapes';
 import { buildThresholds } from './thresholds';
 
 export { M, disposeObject, finite, isSharedMaterial, shareMaterial };
@@ -63,6 +65,81 @@ function extrudedRoom(pts: [number, number][], depth: number) {
   return geo;
 }
 
+/** A bathroom's floor tile, its joint and the rounded edge it has, metres. */
+const FLOOR_TILE = 0.2, FLOOR_JOINT = 0.004, FLOOR_BEVEL = 0.003;
+/**
+ * A bathroom's floor, tile by tile over its slab (docs/MATERIALS.md "Tiles laid one by one"): each cut from another stone and turned
+ * its own way, set a hair off level so that the window breaks from one to the next, its edges rounded down to a joint of pale grout.
+ */
+function laidTiles(pts: [number, number][]): THREE.Mesh | null {
+  const X = Math.min(...pts.map((p) => p[0])), Z = Math.min(...pts.map((p) => p[1])), across = Math.ceil((Math.max(...pts.map((p) => p[0])) - X) / FLOOR_TILE - 1e-6), down = Math.ceil((Math.max(...pts.map((p) => p[1])) - Z) / FLOOR_TILE - 1e-6);
+  if (across * down > 2500) return null; // a room typed in as big as a square keeps the slab alone
+  const pos: number[] = [], nor: number[] = [], col: number[] = [], uv: number[] = [], index: number[] = [], T = FLOOR_TILE, TOP = 0.0032, LOW = 0.001;
+  /** The room's outline cut to one square: what of the tile lies in the room. */
+  const cut = (x0: number, z0: number, x1: number, z1: number) => {
+    let ring: [number, number][] = pts;
+    for (const [axis, at, side] of [[0, x0, 1], [0, x1, -1], [1, z0, 1], [1, z1, -1]] as const) {
+      const out: [number, number][] = [];
+      ring.forEach((p, i) => {
+        const q = ring[(i + 1) % ring.length]!, a = (p[axis] - at) * side, b = (q[axis] - at) * side;
+        if (a >= 0) out.push(p);
+        if ((a > 0 && b < 0) || (a < 0 && b > 0)) { const k = a / (a - b); out.push([p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k]); }
+      });
+      ring = out;
+    }
+    return ring;
+  };
+  const areaOf = (r: [number, number][]) => Math.abs(r.reduce((s, p, i) => { const q = r[(i + 1) % r.length]!; return s + p[0] * q[1] - q[0] * p[1]; }, 0)) / 2;
+  const h = FLOOR_JOINT / 2, e = FLOOR_BEVEL, whole = (T - 2 * h) ** 2;
+  for (let b = 0; b < down; b++) for (let a = 0; a < across; a++) {
+    const x0 = X + a * T, z0 = Z + b * T, rnd = seeded(((a * 7919 + b * 104729) % 65521) + 3);
+    for (let n = 0; n < 3; n++) rnd();
+    // Another of the picture's 36 stones, turned; only its inside, as its own joints are drawn hair-thin.
+    const stone = Math.floor(rnd() * 36), turn = Math.floor(rnd() * 4), k = 0.9 + 0.17 * rnd(), warm = (rnd() - 0.5) * 0.03, nx = (rnd() - 0.5) * 0.026, nz = (rnd() - 0.5) * 0.026;
+    const put = (x: number, z: number, y: number, tx: number, tz: number, lit: number, grout = false) => {
+      let u = (x - x0) / T - 0.5, v = (z - z0) / T - 0.5;
+      for (let n = 0; n < turn; n++) [u, v] = [v, -u];
+      pos.push(x, y, z); nor.push(nx + tx, 1, nz + tz); col.push(lit * (1 + warm), lit, lit * (1 - warm));
+      uv.push(((stone % 6) + 0.5 + (grout ? 0 : u * 0.93)) / 6, (Math.floor(stone / 6) + 0.5 + (grout ? 0 : v * 0.93)) / 6);
+      return pos.length / 3 - 1;
+    };
+    const own = cut(x0 + h, z0 + h, x0 + T - h, z0 + T - h);
+    if (own.length < 3 || areaOf(own) < 1e-5) continue;
+    if (areaOf(own) > whole - 1e-7) {
+      const L = x0 + h, R = x0 + T - h, N = z0 + h, S = z0 + T - h, corners = [[L, N, -1, -1], [L, S, -1, 1], [R, S, 1, 1], [R, N, 1, -1]] as const;
+      const top = corners.map(([x, z, q, w]) => put(x - q * e, z - w * e, TOP, q * 0.012, w * 0.012, k)), rim = corners.map(([x, z, q, w]) => put(x, z, LOW, q * 0.75, w * 0.75, k * 0.86));
+      index.push(top[0]!, top[1]!, top[2]!, top[0]!, top[2]!, top[3]!);
+      for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; index.push(rim[i]!, rim[j]!, top[j]!, rim[i]!, top[j]!, top[i]!); }
+    } else {
+      // Sawn to fit at a wall: flat, with no rounded edge.
+      const at = own.map(([x, z]) => put(x, z, TOP, 0, 0, k));
+      for (const f of THREE.ShapeUtils.triangulateShape(own.map(([x, z]) => new THREE.Vector2(x, -z)), [])) {
+        const [p, q, r] = f.map((i) => own[i]!) as [[number, number], [number, number], [number, number]], up = (q[1] - p[1]) * (r[0] - p[0]) - (q[0] - p[0]) * (r[1] - p[1]) > 0;
+        index.push(at[f[0]!]!, at[f[up ? 1 : 2]!]!, at[f[up ? 2 : 1]!]!);
+      }
+    }
+    // The grout round it: a little lower, matt, darker than the stone where less light gets in.
+    const bed = cut(x0, z0, x0 + T, z0 + T), g = bed.map(([x, z]) => put(x, z, LOW * 0.6, 0, 0, 0.62, true));
+    for (const f of THREE.ShapeUtils.triangulateShape(bed.map(([x, z]) => new THREE.Vector2(x, -z)), [])) {
+      const [p, q, r] = f.map((i) => bed[i]!) as [[number, number], [number, number], [number, number]], up = (q[1] - p[1]) * (r[0] - p[0]) - (q[0] - p[0]) * (r[1] - p[1]) > 0;
+      index.push(g[f[0]!]!, g[f[up ? 1 : 2]!]!, g[f[up ? 2 : 1]!]!);
+    }
+  }
+  if (!index.length) return null;
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)).normalizeNormals();
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  geo.setIndex(index);
+  use(M.tileBath);
+  // From the slab's frame, whose foot is 4 cm under the floor.
+  const m = new THREE.Mesh(geo.translate(0, 0.04, 0), M.tileBath);
+  m.receiveShadow = true;
+  m.name = 'tiles';
+  return m;
+}
+
 export function buildFloors(rooms: LayoutRoom[]) {
   const group = new THREE.Group();
   group.name = 'floors';
@@ -77,6 +154,7 @@ export function buildFloors(rooms: LayoutRoom[]) {
     m.userData = { kind: 'room', id: room.id };
     m.name = `floor:${room.id}`;
     group.add(m);
+    if (mat === M.tileBath && !drawsPlain()) { const laid = laidTiles(pts); if (laid) m.add(dressing(laid)); }
   }
   // The slab the apartment sits on (none for an empty plan).
   const box = new THREE.Box3().setFromObject(group);
