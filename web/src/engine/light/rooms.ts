@@ -120,13 +120,6 @@ export function sunShare(room: Pick<RoomShape, 'windows'>, to: THREE.Vector3): n
   return all ? sum / all : 0;
 }
 
-/** How squarely the sun shines on what stands across from a room's windows, 0 .. 1: on the walls that face them. */
-export function sunny(room: Pick<RoomShape, 'windows'>, to: THREE.Vector3): number {
-  let sum = 0, all = 0;
-  for (const w of room.windows) { sum += w.w * w.h * Math.max(0, w.normal.x * to.x + w.normal.z * to.z); all += w.w * w.h; }
-  return all ? sum / all : 0;
-}
-
 /** Where the sun that comes in by a room's windows falls on its floor (plan), the largest first; `size`: how much of it comes in, as m² square to it. */
 export function sunPatches(room: Pick<RoomShape, 'windows' | 'box'>, to: THREE.Vector3): { at: [number, number]; size: number }[] {
   if (to.y < 0.05) return [];

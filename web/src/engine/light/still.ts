@@ -522,7 +522,7 @@ export class StillView {
       }
     }
     // Standing inside, each window is a lamp as large as its glass: its light is the sky and the houses across.
-    const day = lt.ltHaze.value[3]!, key = windowKey(day), { r, g, b } = sky.inSky, glass = new THREE.Color(...windowLight([r, g, b], lt.ltWb.value, day));
+    const day = lt.ltHaze.value[3]!, key = windowKey(day), { r, g, b } = sky.wallSky, glass = new THREE.Color(...windowLight([r, g, b], lt.ltWb.value, day));
     if (place === 'inside') for (const w of this.h.windows()) {
       this.lamps.spot.push({
         spot: true, pos: w.at.clone().addScaledVector(w.normal, w.deep), aim: w.normal.clone(), angle: 1.38, penumbra: 1, color: glass.clone(), wide: 0.12,

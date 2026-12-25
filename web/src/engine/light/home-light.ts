@@ -23,7 +23,7 @@ import { clearGlass, glassThings, realRoom, reflect, reflectYou, type Thing } fr
 import { adaptTo, balance, EXPOSURE, lampLight, liveMood, lum, whiteOf, mix3, moodStep, MOODS, PRESET_SUN, SUN_LEAST, type Mood, type Rgb } from './moods';
 import { drawPlain, noCard } from './no-card';
 import { Pace, PACE, smallScreen, softRatio, type PaceLevel } from './pace';
-import { LEAN, lightRooms, NO_ROOMS, roomShapes, sunInto, sunny, sunPatches, sunShare, windowKey, windowLight, type RoomShape, type Rooms, type RoomsLight } from './rooms';
+import { LEAN, lightRooms, NO_ROOMS, roomShapes, sunInto, sunPatches, sunShare, windowKey, windowLight, type RoomShape, type Rooms, type RoomsLight } from './rooms';
 import { installLight, installPlain } from './shaders';
 import { joinEngine, lt, MAX_PATCHES, MAX_ROOMS, MAX_WINDOWS, put, sky as state, skyChanged } from './shared';
 import { SkyView } from './sky';
@@ -120,8 +120,6 @@ const DAY_WHITE = 0.7, DAY_WIDE = 0;
 const SUN_ACROSS = 0.55;
 /** With the sun over the houses across you look at their shady side: the eye opens for it, so the yard is a good stop brighter than the room (shaders.ts ltAgainst holds the sunny roofs). */
 const SHADE_ACROSS = 1.6;
-/** How much of the sun on the house across comes back in at a window that looks straight at it. */
-const ACROSS = 0.17;
 /** Out of a room by day the air over the yard shows a little: haze per metre, on top of the mood's own. */
 const YARD_AIR = 0.0005;
 /** White tiles all round are seen as white: wider still. */
@@ -561,15 +559,11 @@ export class HomeLight {
     put('ltHaze', m.haze + YARD_AIR * day * k, this.toSun.x * side, this.toSun.z * side, day);
     this.flat.copy(this.sky.flatSun).multiplyScalar(model.roof?.visible ? 0 : 0.55 * (m.moonIn ?? 1));
     this.open.copy(this.sky.flatSky).multiply(new THREE.Color(...inHome)).add(this.flat).multiplyScalar(1 - k);
-    // A house across in the full sun lights the room too: pale plaster sends a warm light back in at the windows that look at it.
-    const { inSky, wallSky } = this.sky, stood = this.here(), back = stood ? ACROSS * k * day * smoothstep(2, 6, m.sunE) * sunny(stood, this.toSun) : 0, had = lum(inSky.toArray() as Rgb);
-    inSky.setRGB(wallSky.r + back * state.sun.r, wallSky.g + 0.86 * back * state.sun.g, wallSky.b + 0.66 * back * state.sun.b);
-    if (Math.abs(lum(inSky.toArray() as Rgb) - had) > 0.01 * had) this.light = null;
     // (Worked out again when the eye has got used to other light since: what was right for the old balance would be a bright blue in the new one.)
     if (!this.light || k !== target || !cut || wb.some((v, i) => Math.abs(v / this.lightFor[i]! - 1) > 0.01)) {
       this.lightFor = [...wb] as Rgb;
       this.points ??= this.findPoints();
-      this.light = lightRooms(this.rooms, model.fixtures.values(), this.points, this.sky.inSky, this.open, k > 0.5 && m.sunE > 0.05 ? { to: this.toSun, light: state.sun } : undefined, this.greyed(wb, (1 - day) * (1 - k)), 1 + DOORS_ABOVE * (1 - day) * (1 - k));
+      this.light = lightRooms(this.rooms, model.fixtures.values(), this.points, this.sky.wallSky, this.open, k > 0.5 && m.sunE > 0.05 ? { to: this.toSun, light: state.sun } : undefined, this.greyed(wb, (1 - day) * (1 - k)), 1 + DOORS_ABOVE * (1 - day) * (1 - k));
       this.glassFor = -2;
     }
     const made = this.caster.make([...model.fixtures.values()].map((v) => v.group), [model.roof, this.h.shutIn()]), left = this.caster.leaveOut(this.h.gone?.() ?? [], this.h.low?.());
@@ -608,7 +602,7 @@ export class HomeLight {
     // Seen from above by night, those of the dark rooms, the largest first.
     const inside = k >= 0.5 && !!at, above = inside || day > 0.99 ? 0 : (NIGHT_PANE * (1 - day) * Math.max(0, 1 - 2 * k)) / e;
     const seenNow = inside ? this.seenWindows().slice(0, MAX_WINDOWS) : above > 0 ? this.darkWindows() : [];
-    const glass = inside ? (k * smoothstep(0.5, 0.75, k) * windowKey(day)) / Math.PI : 1, pane = inside ? windowLight(inSky.toArray() as Rgb, this.eye, day) : (NIGHT_COOL.map((v, i) => (above * v) / Math.max(0.05, this.eye![i]!)) as Rgb);
+    const glass = inside ? (k * smoothstep(0.5, 0.75, k) * windowKey(day)) / Math.PI : 1, pane = inside ? windowLight([r, g, blue], this.eye, day) : (NIGHT_COOL.map((v, i) => (above * v) / Math.max(0.05, this.eye![i]!)) as Rgb);
     seenNow.forEach((w, i) => {
       put('ltWindow', w.at.x + w.normal.x * w.deep, w.at.y, w.at.z + w.normal.z * w.deep, w.w * w.h, i);
       put('ltWindowTo', w.normal.x, w.normal.z, rooms.findIndex((q) => q.windows.includes(w)) + 1, w.w, i);
