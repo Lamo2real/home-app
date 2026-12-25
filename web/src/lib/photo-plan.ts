@@ -7,14 +7,14 @@
 import type { AppScene, HomeLayout, HomeState, Light, LightTarget } from '../../../shared/contract';
 import { lightRgb } from './color';
 import { suggestionScene, SUGGESTIONS } from './modes';
-import { cast, lampPoint, photoWorld, type P3, type PhotoWorld, type RGB3 } from './photo-rays';
+import { cast, lampPoint, photoWorld, sees, type P3, type PhotoWorld, type RGB3 } from './photo-rays';
 import { skyStep, type SkyIn } from './photo-sky';
 import { inPicture, photoSpot, pictureRay, subjectPieces, type PhotoSpot, type Subject } from './photo-spot';
 import { matchRooms } from './placement';
 import { planScene } from './scenes';
 
 /** Change this when the pictures come out differently: old ones are then made again. */
-export const PHOTO_VERSION = 22;
+export const PHOTO_VERSION = 23;
 
 export type LampShown = { rgb: RGB3; level: number };
 export type PhotoSpec = {
@@ -27,7 +27,7 @@ export type PhotoSpec = {
   lit: number;
 };
 /** A room seen by the camera: where it stands and which lamps reach what it sees. */
-export type RoomView = { spot: PhotoSpot; world: PhotoWorld; reach: ReadonlySet<string> };
+export type RoomView = { spot: PhotoSpot; world: PhotoWorld; reach: ReadonlySet<string>; /** Toward a fixed mood's sun, once asked for (`sunFor`). */ sun?: P3 };
 
 const decode = (v: number) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
 /** Short and steady: the same text gives the same few letters. */
@@ -64,6 +64,8 @@ export function sceneRoom(l: HomeLayout, scene: string): string | null {
 
 /** A scene that is only a small light somewhere: its picture is of that lamp. A book is read in a chair, a film is on the television, the evening is spent on the sofa. So no two next to each other look alike. */
 const OF: Readonly<Record<string, Subject>> = { 'scene:night': 'lamps', 'scene:reading': 'seat', 'scene:movie': 'screen', 'scene:evening': 'sofa', 'idea:cinema': 'screen' };
+/** Small, in one room (the shelf while you walk, the keys of a room's card), a scene is known by the one thing it is about there. */
+const NEAR: Readonly<Record<string, Subject>> = { ...OF, 'scene:work': 'desk', 'scene:dinner': 'table' };
 const mark = (of: Subject) => (of === 'room' ? '' : `|${of}`);
 
 const views = new WeakMap<HomeLayout, Map<string, RoomView | null>>();
@@ -81,6 +83,36 @@ export function roomView(l: HomeLayout, roomId: string, of: Subject = 'room'): R
   v = spot ? { spot, world, reach: lampsInReach(l, world, roomId, spot) } : null;
   all.set(id, v);
   return v;
+}
+
+/** A sun that comes in at a window: this far to the side of the window's own way, and this high, radians. */
+const SUN_IN = { aside: [0.45, 0.8], up: 0.7 } as const;
+/**
+ * Toward the sun in the picture of a room under a fixed mood (Live's never moves: it is the real one). As when you walk there
+ * (engine/light/rooms.ts `sunInto`) it is turned so that it comes in at the room's own windows, here where the camera sees it lie.
+ */
+export function sunFor(v: RoomView, roomId: string, to: P3): P3 {
+  if (v.sun) return v.sun;
+  const { world, spot } = v, panes = world.portals.filter((p) => p.roomId === roomId);
+  /** How much of what comes in falls where it can be seen. */
+  const shows = (d: P3) => panes.reduce((sum, p) => {
+    if (p.into[0] * d[0] + p.into[1] * d[2] > -0.1) return sum;
+    let n = 0;
+    for (const s of [-0.7, 0, 0.7]) for (const h of [0.2, 0.5, 0.8]) {
+      const at: P3 = [p.x + p.along[0] * p.half * s + p.into[0] * 0.2, p.y0 + (p.y1 - p.y0) * h, p.z + p.along[1] * p.half * s + p.into[1] * 0.2], t = cast(world, at, [-d[0], -d[1], -d[2]]).t - 0.03;
+      const q: P3 = [at[0] - d[0] * t, at[1] - d[1] * t, at[2] - d[2] * t], seen = inPicture(spot, q);
+      if (seen && Math.abs(seen.u) < 0.95 && Math.abs(seen.v) < 0.95 && sees(world, spot.pos, q)) n++;
+    }
+    return sum + (n / 9) * p.area;
+  }, 0);
+  const up = Math.min(Math.atan2(to[1], Math.hypot(to[0], to[2])), SUN_IN.up);
+  let best = to, most = shows(to);
+  for (const p of panes) for (const a of SUN_IN.aside) for (const side of [a, -a]) {
+    const c = Math.cos(side) * Math.cos(up), s = Math.sin(side) * Math.cos(up);
+    const d: P3 = [-p.into[0] * c + p.along[0] * s, Math.sin(up), -p.into[1] * c + p.along[1] * s], n = shows(d);
+    if (n > most + 1e-6) { most = n; best = d; }
+  }
+  return (v.sun = best);
 }
 
 /** Whether that is worked out already: choosing a spot takes a while, so it is done between two frames, one room at a time. */
@@ -107,7 +139,7 @@ const shown = (l: Pick<Light, 'colorMode' | 'mirek' | 'xy'>, brightness: number)
 const asLight = (t: LightTarget, l: Light): LampShown => shown({ colorMode: t.xy ? 'xy' : 'ct', xy: t.xy ?? null, mirek: t.mirek ?? (t.xy ? null : l.mirek) }, t.brightness ?? (l.on ? l.brightness : 100));
 
 export type PlanInput = {
-  layout: HomeLayout; home: HomeState; scenes: readonly AppScene[]; sky: SkyIn;
+  layout: HomeLayout; home: HomeState; scenes: readonly AppScene[]; sky: SkyIn & { /** A mood you picked, not the real sky. */ fixed?: boolean };
   /** The room picked for scenes: its id in the layout, and in Hue. */
   picked: { roomId: string; hueRoomId: string | null } | null;
   size: string;
@@ -121,20 +153,32 @@ function parts(name: string, s: PlanInput) {
   const cut = name.indexOf(':'), id = name.slice(cut + 1), [kind, room] = name.slice(name[0] === '~' ? 1 : 0, cut).split('@');
   return { kind, id, into: room === undefined ? s.picked : room ? inRoom(s.layout, s.home, decodeURIComponent(room)) : null };
 }
-export type PhotoRoom = { roomId: string; of: Subject };
-/** The room a scene (`scene:movie`, `idea:night`) is shown in, and what of it. `picked`: the room chosen, null for the whole home. */
-export function sceneShot(l: HomeLayout, scene: string, picked: string | null): PhotoRoom | null {
-  const roomId = picked ?? sceneRoom(l, scene);
-  if (!roomId) return null;
-  // In one room all its scenes are seen from the same spot, so they can be compared; for the whole home each from the one that tells it best.
-  const of = OF[scene] ?? 'room';
-  return { roomId, of: of === 'room' || of === 'lamps' || (!picked && subjectPieces(l, roomId, of).size) ? of : 'room' };
+export type PhotoRoom = { roomId: string; of: Subject; /** Not of the room picked, which has nothing the scene is about: the picture the whole home has. */ away?: true };
+/**
+ * The room a scene (`scene:movie`, `idea:night`) is shown in, and what of it. `picked`: the room chosen, null for the whole home.
+ * For the whole home each is seen from the spot that tells it best. In one room each small picture is of the thing it is about there, the
+ * evening else of the room's lamps, and where the room has no such thing it is the whole home's own: never the same view of a room five
+ * times over. `compare`: the large ones of one room on Scenes, all from one spot, so their light can be compared.
+ */
+export function sceneShot(l: HomeLayout, scene: string, picked: string | null, compare = false): PhotoRoom | null {
+  const home = sceneRoom(l, scene);
+  if (!picked || (picked === home && !compare)) {
+    const roomId = picked ?? home, of = OF[scene] ?? 'room';
+    return roomId ? { roomId, of: of === 'room' || of === 'lamps' || subjectPieces(l, roomId, of).size ? of : 'room' } : null;
+  }
+  const of = NEAR[scene] ?? 'room';
+  if (of === 'room' || of === 'lamps') return { roomId: picked, of };
+  if (compare) return { roomId: picked, of: 'room' };
+  if (subjectPieces(l, picked, of).size) return { roomId: picked, of };
+  if (of === 'sofa' && l.fixtures.some((f) => f.roomId === picked)) return { roomId: picked, of: 'lamps' };
+  const there = sceneShot(l, scene, null);
+  return there && there.of !== 'room' || ROOM_OF[scene] ? there && { ...there, away: true } : { roomId: picked, of: 'room' };
 }
 /** Which room the photograph called `name` is taken in; null when there is none. */
 export function photoRoom(name: string, s: PlanInput): PhotoRoom | null {
   const { kind, id, into } = parts(name, s);
   if (kind === 'room') return s.layout.rooms.some((r) => r.id === id) ? { roomId: id, of: 'room' } : null;
-  return sceneShot(s.layout, `${kind}:${id}`, into?.roomId ?? null);
+  return sceneShot(s.layout, `${kind}:${id}`, into?.roomId ?? null, name.includes('@') && name[0] !== '~');
 }
 
 /** What the photograph called `name` (photoName in photo-store.ts) shows now, or null when there is nothing to show. */
@@ -143,7 +187,8 @@ export function photoSpec(name: string, s: PlanInput): PhotoSpec | null {
   const lamps = new Map<string, LampShown>();
   let sky: ReturnType<typeof skyStep>;
   if (kind === 'room') {
-    sky = skyStep(s.sky);
+    const v = s.sky.fixed && s.sky.direct && roomId ? roomView(s.layout, roomId) : null;
+    sky = skyStep(v ? { ...s.sky, dir: sunFor(v, roomId!, s.sky.dir) } : s.sky);
     for (const l of s.home.lights) if (l.on && l.reachable) lamps.set(l.id, shown(l, l.brightness));
   } else {
     const idea = kind === 'idea' ? SUGGESTIONS.find((x) => x.key === id) : undefined;
@@ -151,7 +196,7 @@ export function photoSpec(name: string, s: PlanInput): PhotoSpec | null {
     if (!scene) return null;
     sky = skyStep({ altitude: -20, dir: [0, 1, 0], direct: 0 });
     const by = new Map(s.home.lights.map((l) => [l.id, l]));
-    for (const [lid, t] of planScene(scene, s.home, into?.hueRoomId ?? null).expected) { const l = by.get(lid); if (l && t.on) lamps.set(lid, asLight(t, l)); }
+    for (const [lid, t] of planScene(scene, s.home, at?.away ? null : into?.hueRoomId ?? null).expected) { const l = by.get(lid); if (l && t.on) lamps.set(lid, asLight(t, l)); }
   }
   const of = at?.of ?? 'room', view = roomId ? roomView(s.layout, roomId, of) : null;
   if (!roomId || !view) return null;

@@ -38,7 +38,7 @@ void main() {
 
 const DEVELOP = `
 uniform sampler2D t; uniform vec3 wb; uniform float ev; uniform float day; uniform float low; uniform float punch; uniform float crisp;
-uniform sampler2D street; uniform float lift; uniform mat3 look; uniform vec2 lens; uniform vec3 eye; uniform vec2 px; varying vec2 u;
+uniform sampler2D street; uniform float lift; uniform mat3 look; uniform vec2 lens; uniform vec3 eye; uniform vec2 px; uniform float rise; uniform sampler2D shade; uniform float deep; varying vec2 u;
 float rnd(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 float puff(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(rnd(i), rnd(i + vec2(1.0, 0.0)), f.x), mix(rnd(i + vec2(0.0, 1.0)), rnd(i + 1.0), f.x), f.y); }
 /* The sky: deep overhead, pale at the edge, with soft clouds by day. */
@@ -75,7 +75,7 @@ vec3 yard(vec3 d) {
 }
 /* Where neither the street nor the home's own building stands, the made-up houses and the sky show. */
 vec3 outside(vec2 p) {
-  vec3 d = normalize(look * vec3((p.x * 2.0 - 1.0) * lens.x, (p.y * 2.0 - 1.0) * lens.y, -1.0));
+  vec3 d = normalize(look * vec3((p.x * 2.0 - 1.0) * lens.x, (p.y * 2.0 - 1.0 + rise) * lens.y, -1.0));
   if (lift <= 0.0) return yard(d);
   vec4 s = texture2D(street, p);
   // By day it has an exposure of its own (lift), the one it has when you walk there, whatever the room was set to: so the sun and the shade out there keep their
@@ -90,7 +90,7 @@ vec3 film(vec3 c) {
   c = clamp((log2(max(c, 1e-10)) + 12.47393) / 16.5, 0.0, 1.0);
   c = pow(max(curve(c), 0.0), vec3(punch));
   float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-  c = l + (c - l) * (1.04 + 0.12 * day);
+  c = l + (c - l) * (1.04 + 0.26 * day);
   c = mat3(1.196879, -0.0528969, -0.0529716, -0.0980209, 1.1519031, -0.0980435, -0.0990297, -0.0989612, 1.1510737) * c;
   return clamp(c, 0.0, 1.0);
 }
@@ -99,7 +99,10 @@ vec3 film(vec3 c) {
 vec3 at(vec2 p) {
   vec4 s = texture2D(t, p);
   float a = clamp(s.a, 0.0, 1.0);
-  vec3 c = a > 0.004 ? film(max(s.rgb, 0.0) / a * wb * ev) : vec3(0.0);
+  vec3 c = max(s.rgb, 0.0) / max(a, 0.004) * wb * ev;
+  // What shines or lies in the full sun has no shade in it.
+  c *= mix(1.0, texture2D(shade, p).r, deep * (1.0 - smoothstep(1.5, 5.0, max(c.r, c.g))));
+  c = a > 0.004 ? film(c) : vec3(0.0);
   return a < 0.996 ? mix(film(outside(p)), c, a) : c;
 }
 void main() {
@@ -135,6 +138,41 @@ void main() {
   sum /= max(w, 1e-6);
   gl_FragColor = vec4(sum * mix(vec3(1.0), max(texture2D(base, u).rgb, 1e-3), mul), 1.0);
 }`;
+/**
+ * The soft shade where things meet: under a sofa, behind a cupboard, along a skirting board. The few hundred lights of a photograph reach
+ * a little too well into such corners. Every spot's place is worked out from the surface it lies on (`faces`); what rises round it within
+ * half a metre takes light from it. 1: open.
+ */
+const CONTACT = `
+uniform sampler2D geo; uniform mat3 look; uniform vec2 lens; uniform float rise; uniform vec3 eye; varying vec2 u;
+vec3 place(vec2 p, vec4 g) { vec3 d = look * vec3((p.x * 2.0 - 1.0) * lens.x, (p.y * 2.0 - 1.0 + rise) * lens.y, -1.0); float f = dot(g.xyz, d); return eye + d * ((g.w - dot(g.xyz, eye)) / (abs(f) < 1e-4 ? -1e-4 : f)); }
+void main() {
+  vec4 g = texture2D(geo, u);
+  if (dot(g.xyz, g.xyz) < 0.5) { gl_FragColor = vec4(1.0); return; }
+  vec3 P = place(u, g); float far = max(length(P - eye), 0.4), shut = 0.0;
+  vec2 cell = mod(floor(gl_FragCoord.xy), 4.0); float turn = (cell.x * 4.0 + cell.y) / 16.0 * 6.2832;
+  for (int i = 0; i < 28; i++) {
+    float k = (float(i) + 0.5) / 28.0, a = float(i) * 2.39996 + turn; vec2 q = u + vec2(cos(a), sin(a)) * k * REACH / far * 0.5 / lens;
+    if (q.x < 0.0 || q.x > 1.0 || q.y < 0.0 || q.y > 1.0) continue;
+    vec4 h = texture2D(geo, q);
+    if (dot(h.xyz, h.xyz) < 0.5) continue;
+    vec3 v = place(q, h) - P; float d = length(v);
+    shut += max(dot(v, g.xyz) / max(d, 1e-3) - 0.08 - 0.012 / max(d, 0.02), 0.0) * (1.0 - smoothstep(0.15 * REACH, REACH, d));
+  }
+  gl_FragColor = vec4(vec3(clamp(1.0 - shut / 28.0 * 2.6, 0.0, 1.0)), 1.0);
+}`.replace(/REACH/g, '0.55');
+/** Its four by four pattern evened out, on one surface at a time. */
+const EVEN = `
+uniform sampler2D t; uniform sampler2D geo; uniform vec2 px; varying vec2 u;
+void main() {
+  vec4 g0 = texture2D(geo, u); float sum = 0.0, w = 0.0;
+  for (int i = 0; i < 4; i++) for (int j = 0; j < 4; j++) {
+    vec2 q = u + (vec2(float(i), float(j)) - 1.5) * px; vec4 g = texture2D(geo, q);
+    float k = (dot(g.xyz, g0.xyz) > 0.8 || dot(g0.xyz, g0.xyz) < 0.5) && abs(g.w - g0.w) < 0.08 ? 1.0 : 0.001;
+    sum += texture2D(t, q).r * k; w += k;
+  }
+  gl_FragColor = vec4(vec3(sum / w), 1.0);
+}`;
 /** Which way each spot faces, and which flat surface it lies on: two spots with the same four numbers are on one wall. */
 export const faces = () => new THREE.ShaderMaterial({
   side: THREE.DoubleSide,
@@ -164,7 +202,9 @@ export function darkroom(renderer: THREE.WebGLRenderer) {
   const add = flat(ADD, { t: { value: null }, k: { value: new THREE.Vector3(1, 1, 1) }, ka: { value: 0 }, cap: { value: new THREE.Vector3() }, packed: { value: 0 } }, true);
   const pack = flat(PACK, { t: { value: null } });
   const meter = flat(METER, { t: { value: null } });
-  const develop = flat(DEVELOP, { t: { value: null }, wb: { value: new THREE.Vector3(1, 1, 1) }, ev: { value: 1 }, day: { value: 0 }, low: { value: 0 }, punch: { value: 1.2 }, crisp: { value: 1 }, street: { value: null }, lift: { value: 0 }, look: { value: new THREE.Matrix3() }, lens: { value: new THREE.Vector2() }, px: { value: new THREE.Vector2() }, eye: { value: new THREE.Vector3() } });
+  const develop = flat(DEVELOP, { t: { value: null }, wb: { value: new THREE.Vector3(1, 1, 1) }, ev: { value: 1 }, day: { value: 0 }, low: { value: 0 }, punch: { value: 1.2 }, crisp: { value: 1 }, street: { value: null }, lift: { value: 0 }, look: { value: new THREE.Matrix3() }, lens: { value: new THREE.Vector2() }, px: { value: new THREE.Vector2() }, eye: { value: new THREE.Vector3() }, rise: { value: 0 }, shade: { value: null }, deep: { value: 0 } });
+  const contact = flat(CONTACT, { geo: { value: null }, look: { value: new THREE.Matrix3() }, lens: { value: new THREE.Vector2() }, rise: { value: 0 }, eye: { value: new THREE.Vector3() } });
+  const even = flat(EVEN, { t: { value: null }, geo: { value: null }, px: { value: new THREE.Vector2() } });
   const smooth = flat(SMOOTH, { t: { value: null }, base: { value: null }, geo: { value: null }, px: { value: new THREE.Vector2() }, wide: { value: 1 }, keep: { value: 1 }, div: { value: 0 }, mul: { value: 0 } });
   const quad = new FullScreenQuad(add);
   let canvas: HTMLCanvasElement | null = null;
@@ -177,10 +217,25 @@ export function darkroom(renderer: THREE.WebGLRenderer) {
     (u.cap!.value as THREE.Vector3).set(...cap);
     draw(add, to);
   };
+  /** Where a flat drawing's rays start and go. */
+  const aim = (u: Record<string, THREE.IUniform>, cam: THREE.PerspectiveCamera, shift: number) => {
+    const ty = Math.tan((cam.fov * Math.PI) / 360);
+    (u.look!.value as THREE.Matrix3).setFromMatrix4(cam.matrixWorld); (u.lens!.value as THREE.Vector2).set(ty * cam.aspect, ty); (u.eye!.value as THREE.Vector3).copy(cam.position); u.rise!.value = shift;
+  };
   return {
     addTo,
     /** All it draws with, to be built before it is needed. */
-    looks: [add, pack, smooth, meter, develop] as const,
+    looks: [add, pack, smooth, contact, even, meter, develop] as const,
+    /** The shade where things meet, from the surfaces in the picture. */
+    contact(geo: THREE.WebGLRenderTarget, cam: THREE.PerspectiveCamera, shift: number): THREE.WebGLRenderTarget {
+      const raw = print8(geo.width, geo.height), out = print8(geo.width, geo.height), u = contact.uniforms;
+      aim(u, cam, shift); u.geo!.value = even.uniforms.geo!.value = geo.texture;
+      draw(contact, raw);
+      even.uniforms.t!.value = raw.texture; (even.uniforms.px!.value as THREE.Vector2).set(1 / geo.width, 1 / geo.height);
+      draw(even, out);
+      raw.dispose();
+      return out;
+    },
     /** The same light in half the memory, for `addTo` alone. The one it came from is given back. */
     pack(light: THREE.WebGLRenderTarget): THREE.WebGLRenderTarget {
       const to = print8(light.width, light.height);
@@ -204,7 +259,7 @@ export function darkroom(renderer: THREE.WebGLRenderer) {
       other.dispose();
     },
     /** `sum`: the mixed light. `lift`: from its average brightness, how much to lift it. Reads back without waiting on the chip. */
-    async develop(sum: THREE.WebGLRenderTarget, o: { lift: (average: number) => number; wb: RGB3; day: number; low: number; crisp: number; cam: THREE.PerspectiveCamera; street: { picture: THREE.WebGLRenderTarget; lift: number } | null }, own: (go: () => void) => void): Promise<Blob | null> {
+    async develop(sum: THREE.WebGLRenderTarget, o: { lift: (average: number) => number; wb: RGB3; day: number; low: number; crisp: number; cam: THREE.PerspectiveCamera; shift: number; shade: THREE.WebGLRenderTarget | null; street: { picture: THREE.WebGLRenderTarget; lift: number } | null }, own: (go: () => void) => void): Promise<Blob | null> {
       const w = sum.width, h = sum.height, small = print8(METER_W, METER_H), big = print8(w, h);
       try {
         own(() => { meter.uniforms.t!.value = sum.texture; draw(meter, small); });
@@ -214,12 +269,12 @@ export function darkroom(renderer: THREE.WebGLRenderer) {
         for (let i = 0; i < m.length; i += 4) if (m[i + 2]! > 127) { s += ((m[i]! + m[i + 1]! / 255) / 255) * 28 - 14; n++; }
         const u = develop.uniforms;
         own(() => {
-          u.t!.value = sum.texture; u.ev!.value = o.lift(2 ** (s / Math.max(1, n))); u.day!.value = o.day; u.low!.value = o.low; u.crisp!.value = o.crisp; u.punch!.value = 1.2 + 0.12 * o.day;
+          u.t!.value = sum.texture; u.ev!.value = o.lift(2 ** (s / Math.max(1, n))); u.day!.value = o.day; u.low!.value = o.low; u.crisp!.value = o.crisp; u.punch!.value = 1.2 + 0.2 * o.day;
           (u.wb!.value as THREE.Vector3).set(...o.wb);
           (u.px!.value as THREE.Vector2).set(1 / w, 1 / h);
           u.street!.value = o.street?.picture.texture ?? null; u.lift!.value = o.street?.lift ?? 0;
-          const ty = Math.tan((o.cam.fov * Math.PI) / 360);
-          (u.look!.value as THREE.Matrix3).setFromMatrix4(o.cam.matrixWorld); (u.lens!.value as THREE.Vector2).set(ty * o.cam.aspect, ty); (u.eye!.value as THREE.Vector3).copy(o.cam.position);
+          u.shade!.value = o.shade?.texture ?? null; u.deep!.value = o.shade ? 0.85 : 0;
+          aim(u, o.cam, o.shift);
           draw(develop, big);
         });
         const px = new Uint8Array(w * h * 4);
@@ -233,6 +288,6 @@ export function darkroom(renderer: THREE.WebGLRenderer) {
         return await new Promise<Blob | null>((ok) => canvas!.toBlob(ok, 'image/jpeg', 0.88));
       } finally { small.dispose(); big.dispose(); }
     },
-    dispose() { add.dispose(); pack.dispose(); smooth.dispose(); meter.dispose(); develop.dispose(); quad.dispose(); canvas = null; },
+    dispose() { add.dispose(); pack.dispose(); contact.dispose(); even.dispose(); smooth.dispose(); meter.dispose(); develop.dispose(); quad.dispose(); canvas = null; },
   };
 }

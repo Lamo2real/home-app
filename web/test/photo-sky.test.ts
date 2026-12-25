@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DAY_LOOK, dimness, exposure, lampShare, photoSky, seenLamp, skyStep, whiteBalance, type SkyIn } from '../src/lib/photo-sky';
+import { DAY_LOOK, brightness, dimness, exposure, lampShare, photoSky, seenLamp, skyStep, whiteBalance, type SkyIn } from '../src/lib/photo-sky';
 
 /** The sky in a photograph (docs/LOOK.md "Photographs"). */
 const at = (altitude: number, direct = 1, way = 200): SkyIn => {
@@ -79,6 +79,12 @@ describe('how much the picture is lifted', () => {
     const low = whiteBalance(0, 1), full = whiteBalance(0);
     expect(low[0] / low[2]).toBeGreaterThan(full[0] / full[2]);
     expect(whiteBalance(1, 1)).toEqual(whiteBalance(1));
+  });
+  it('light to read or work by is brighter in its picture than an evening’s', () => {
+    expect(brightness(0.5)).toBe(0);
+    expect(brightness(1)).toBe(1);
+    expect(exposure(0.3, 0, 1, 0, brightness(0.8))).toBeGreaterThan(1.3 * exposure(0.3, 0));
+    expect(exposure(0.3, 1, 1, 0, 1)).toBe(exposure(0.3, 1)); // by day nothing changes
   });
   it('lamps are nearly lost in daylight, and all there is after dark', () => {
     expect(lampShare(0)).toBe(1);

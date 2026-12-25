@@ -184,9 +184,9 @@
 /* Night light: a yellow moon over the picture, as All off has its power sign. */
 .photo-night { position: absolute; z-index: 1; inset: 0; display: grid; place-items: center; background: rgba(16, 18, 34, 0.42); color: #ffd98a; }
 .photo[data-wait] > .photo-night { opacity: 0; }
-.photo-night + .photo-dark { display: none; } /* one moon is enough */
+.scene-chip .photo-night + .photo-dark { display: none; } /* one moon is enough */
 .scene-chip .photo-none { display: flex; left: 50%; right: auto; bottom: 3px; translate: -50% 0; padding: 0 5px; border-radius: 5px; font-size: 0.6875rem; letter-spacing: -0.01em; }
-.photo-night svg { height: 62%; width: auto; fill: currentColor; stroke-width: 1.5; }
+.photo-night svg { height: 62%; max-height: 64px; width: auto; fill: currentColor; stroke-width: 1.5; }
 .scene-chip-dark { display: none; }
 @media (min-width: 480px) and (min-height: 501px) {
   .scene-chip .scene-chip-dark { display: block; font-size: var(--fs-xs); font-weight: 500; line-height: 1.1; opacity: 0.78; }

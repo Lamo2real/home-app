@@ -10,7 +10,7 @@ import { photoRoom, photoSpec, roomView, viewKnown, layoutKey, type PhotoSpec } 
 import { photoSky } from '../../lib/photo-sky';
 import { askedPhotos, inSight, mountWidth, preferred, setMaking, onAsked, onForget, photoShown, setPhoto } from '../../lib/photo-store';
 import { readItem } from '../../lib/storage';
-import type { Store } from '../../state/store';
+import { liveActive, type Store } from '../../state/store';
 import { matchesNow, PHONE_QUERY } from '../media';
 import { skyLight } from './light';
 
@@ -83,7 +83,7 @@ export function startPhotos(store: Store, house: House, quality: Quality, after?
     const s = store.get();
     if (s.status !== 'ready' || !s.home) return null;
     const picked = s.focusRoom ? { roomId: s.focusRoom, hueRoomId: store.hueRoomFor(s.focusRoom) } : null;
-    return { layout: s.layout, home: s.home, scenes: store.scenes, sky: skyLight(s), picked };
+    return { layout: s.layout, home: s.home, scenes: store.scenes, sky: { ...skyLight(s), fixed: !liveActive(s) }, picked };
   };
   /** A room whose picture is asked for, but not yet from where. */
   const unseen = () => {
@@ -134,7 +134,7 @@ export function startPhotos(store: Store, house: House, quality: Quality, after?
   /** Runs the drawings a few at a time. False when it had to stop; 'stale' when nobody wants the picture any more. */
   async function work(s: PhotoSession, key: string, it: Generator<void | Promise<unknown>, void>): Promise<boolean | 'stale'> {
     // Tiny ones cost next to nothing each.
-    const tiny = s === session?.s && session.rough && session.width < full[0], least = tiny ? 6 : 1;
+    const tiny = s === session?.s && session.rough && session.width < full[0], least = tiny ? 12 : 1;
     let most = Math.max(2, least);
     for (;;) {
       if (!(await calm()) || s.over) return false;

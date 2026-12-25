@@ -71,8 +71,17 @@ describe('photoSpot', () => {
   });
 });
 
+it('every camera is level, so what stands upright stands upright in the picture', () => {
+  for (const r of home.rooms) {
+    const s = photoSpot(home, r.id)!, [x, , z] = s.pos, d = pictureRay(s, 0.6, 0);
+    expect(s.pitch).toBe(0);
+    const low = inPicture(s, [x + d[0] * 3, 0.2, z + d[2] * 3])!, high = inPicture(s, [x + d[0] * 3, 2.4, z + d[2] * 3])!;
+    expect(low.u).toBeCloseTo(high.u);
+  }
+});
+
 it('a point is found again where its line of sight went', () => {
-  const s = { pos: [1, 1.45, 2] as const, yaw: 0.7, pitch: -0.15, fov: 60 };
+  const s = { pos: [1, 1.45, 2] as const, yaw: 0.7, pitch: -0.15, fov: 60, shift: -0.3 };
   for (const [u, v] of [[0, 0], [0.5, -0.4], [-0.9, 0.8]] as const) {
     const d = pictureRay(s, u, v), q = inPicture(s, [s.pos[0] + d[0] * 3, s.pos[1] + d[1] * 3, s.pos[2] + d[2] * 3])!;
     expect(q.u).toBeCloseTo(u);

@@ -51,9 +51,12 @@ export function Photo({ of, light, ask = true, wait = false, className = '', aim
 
 /** The mount's light for a scene that leaves the room dark, until its picture is there. */
 export const DARK = '#2a2420';
-/** On a scene's picture with no light in it, why: All off has the power sign, a scene that leaves this room dark says so, and one that has no lamp here (`none`: it is dark already) says that. */
+/** On a scene's picture with hardly any light in it, why: All off has the power sign, one that has no lamp here (`none`: the room is dark already) says that, Night light has a yellow moon (a room lit at 5 % is only a dark smudge), a scene that leaves this room dark says so. */
 export function SceneMark({ scene, dark, none = false }: { scene: { id: string }; dark: boolean; none?: boolean }) {
   if (scene.id === 'off') return <span className="photo-off" aria-hidden="true"><Power /></span>;
   if (none) return <span className="photo-dark photo-none" aria-hidden="true">No lamp</span>;
-  return dark ? <span className="photo-dark" aria-hidden="true"><Moon size={12} /> Goes dark</span> : null;
+  return <>
+    {scene.id === 'night' && <span className="photo-night" aria-hidden="true"><Moon /></span>}
+    {dark && <span className="photo-dark" aria-hidden="true"><Moon size={12} /> Goes dark</span>}
+  </>;
 }

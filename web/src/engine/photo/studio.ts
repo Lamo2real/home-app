@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import { compileAndWait, flatReady, type Compiler } from '../compile-wait';
 import { noCard } from '../light/no-card';
 import { cast, photoWorld, type P3, type PhotoWorld, type RGB3 } from '../../lib/photo-rays';
-import { dimness, exposure, lampShare, seenLamp, whiteBalance, type PhotoSky } from '../../lib/photo-sky';
+import { brightness, dimness, exposure, lampShare, seenLamp, whiteBalance, type PhotoSky } from '../../lib/photo-sky';
 import { inPicture, PHOTO_ASPECT, pictureRay, type PhotoSpot } from '../../lib/photo-spot';
 import { SHADOW_LAYER } from '../build';
 import { rehearse } from '../materials/library';
@@ -77,8 +77,9 @@ export function createStudio(renderer: THREE.WebGLRenderer, home: () => HomeMode
   let life = 0;
   const built = (scene: THREE.Object3D, eye: THREE.Camera) => compileAndWait(renderer as unknown as Compiler, scene, eye, () => !gone(), undefined, 60_000);
   renderer.domElement.addEventListener('webglcontextlost', () => { life++; });
-  /** The copy of the home the last session left for the next one. */
-  let spare: { layout: HomeModel['layout']; life: number; set: PhotoSet } | null = null;
+  /** The copy of the home the last session left for the next one, and the darkroom with its shaders. */
+  let spare: { layout: HomeModel['layout']; life: number; set: PhotoSet; dark: Darkroom } | null = null;
+  const clearSpare = () => { spare?.set.dispose(); spare?.dark.dispose(); spare = null; };
   const clear = new THREE.Color();
   const own = <T>(go: () => T): T => {
     const map = renderer.shadowMap, was = { auto: map.autoUpdate, needs: map.needsUpdate, clear: renderer.autoClear, alpha: renderer.getClearAlpha(), clip: renderer.clippingPlanes };
@@ -98,21 +99,25 @@ export function createStudio(renderer: THREE.WebGLRenderer, home: () => HomeMode
     const layers = new Map<string, THREE.WebGLRenderTarget>();
     const has = new Set<string>();
     const layout = home().layout;
-    let set: PhotoSet | null = null, dark: Darkroom | null = null, tmp: THREE.WebGLRenderTarget | null = null, geo: THREE.WebGLRenderTarget | null = null, closed = false, sunAt = '', outAt = '', outLift = 0;
+    let set: PhotoSet | null = null, dark: Darkroom | null = null, tmp: THREE.WebGLRenderTarget | null = null, geo: THREE.WebGLRenderTarget | null = null, shade: THREE.WebGLRenderTarget | null = null, closed = false, sunAt = '', outAt = '', outLift = 0;
 
     const cam = new THREE.PerspectiveCamera(spot.fov, PHOTO_ASPECT, 0.05, 120);
     cam.position.set(...spot.pos);
     cam.quaternion.setFromEuler(new THREE.Euler(spot.pitch, spot.yaw, 0, 'YXZ'));
     cam.layers.enable(SHADOW_LAYER);
     cam.updateMatrixWorld();
+    /** The picture slid up or down behind the level lens (`shift`), and a hair to one side. */
+    const frame = (c: THREE.PerspectiveCamera, x = 0, y = 0) => c.setViewOffset(W, H, x, y - ((spot.shift ?? 0) * H) / 2, W, H);
+    frame(cam);
 
     // One lamp of each sort, moved about: the sky and the sun, a bare bulb, an aimed one, and light from everywhere.
     const dir = new THREE.DirectionalLight('#fff', 0), bulb = new THREE.PointLight('#fff', 0, 0, 2), beam = new THREE.SpotLight('#fff', 0, 0, 1, 0.6, 2), all = new THREE.HemisphereLight('#fff', '#fff', 0);
     all.groundColor.setRGB(0.75, 0.7, 0.65);
     for (const l of [dir, bulb, beam]) { l.castShadow = true; l.shadow.autoUpdate = false; l.shadow.camera.layers.enable(SHADOW_LAYER); }
-    dir.shadow.mapSize.setScalar(smallScreen() ? 1024 : 2048); dir.shadow.normalBias = 0.0015; dir.shadow.radius = 0.8;
+    const stamp = W < 240; // as small as a stamp: a quarter of the points in its shadows do the same
+    dir.shadow.mapSize.setScalar(smallScreen() || stamp ? 1024 : 2048); dir.shadow.normalBias = 0.0015; dir.shadow.radius = 0.8;
     /** A lamp's shadows, a side: on a phone's smaller picture fewer points do the same. */
-    const lampMap = smallScreen() ? 384 : 512;
+    const lampMap = stamp ? 256 : smallScreen() ? 384 : 512;
     bulb.shadow.mapSize.setScalar(lampMap); bulb.shadow.camera.near = 0.03; bulb.shadow.camera.far = 30; bulb.shadow.bias = -0.004; bulb.shadow.normalBias = 0.03; bulb.shadow.radius = 2;
     beam.shadow.mapSize.setScalar(1024); beam.shadow.bias = -0.002; beam.shadow.normalBias = 0.02;
     const dimmed = () => { dir.intensity = bulb.intensity = beam.intensity = all.intensity = 0; };
@@ -132,7 +137,7 @@ export function createStudio(renderer: THREE.WebGLRenderer, home: () => HomeMode
     const pass = (k: number, to: readonly (readonly [string, number])[], ka = 0, cap: RGB3 = NO_CAP) => {
       // By chance, never in step with the lights: a light that only comes from one side would else always meet the same
       // side of an edge, and leave it jagged.
-      cam.setViewOffset(W, H, (shake() - 0.5) * 1.2, (shake() - 0.5) * 1.2, W, H);
+      frame(cam, (shake() - 0.5) * 1.2, (shake() - 0.5) * 1.2);
       renderer.setRenderTarget(tmp);
       renderer.clear();
       renderer.render(set!.scene, cam);
@@ -141,12 +146,13 @@ export function createStudio(renderer: THREE.WebGLRenderer, home: () => HomeMode
     /** Which surface each spot of the picture lies on: once, straight on. */
     const survey = () => {
       const m = faces(), eye = cam.clone();
-      eye.layers.set(0); eye.clearViewOffset();
+      eye.layers.set(0); frame(eye);
       geo = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
       set!.scene.overrideMaterial = m;
       renderer.setRenderTarget(geo); renderer.clear(); renderer.render(set!.scene, eye);
       set!.scene.overrideMaterial = null;
       m.dispose();
+      shade = dark!.contact(geo, cam, spot.shift ?? 0);
     };
     /** The bounced light is collected apart and smoothed before it joins the rest. */
     const settle = (name: string, steps: number, keep: number, into = name) => {
@@ -310,7 +316,7 @@ export function createStudio(renderer: THREE.WebGLRenderer, home: () => HomeMode
       }
       for (let i = 0; i < N; i++) {
         if (over()) return;
-        eye.setViewOffset(W, H, shake() - 0.5, shake() - 0.5, W, H);
+        frame(eye, shake() - 0.5, shake() - 0.5);
         const there = outside.lend(night, street, (scene, lift) => {
           renderer.setRenderTarget(tmp); renderer.clear(); renderer.render(scene, eye);
           outLift = lift;
@@ -329,11 +335,11 @@ export function createStudio(renderer: THREE.WebGLRenderer, home: () => HomeMode
         if (!set) {
           const left = spare;
           spare = null;
-          if (left && left.layout === layout && left.life === life) set = left.set;
-          else { left?.set.dispose(); set = yield* buildSet(home(), world.top); }
+          if (left && left.layout === layout && left.life === life) { set = left.set; dark = left.dark; }
+          else { left?.set.dispose(); left?.dark.dispose(); set = yield* buildSet(home(), world.top); }
           set.scene.add(dir, dir.target, bulb, beam, beam.target, all);
           set.scene.updateMatrixWorld(true);
-          dark = darkroom(renderer);
+          dark ??= darkroom(renderer);
           tmp = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType });
           // The shaders are built off to the side, so the view on screen never stops for them.
           yield (() => { renderer.setRenderTarget(tmp); return Promise.all([built(set!.scene, cam), flatReady(renderer as unknown as Compiler, dark!.looks, tmp, () => !gone())]); })();
@@ -366,7 +372,7 @@ export function createStudio(renderer: THREE.WebGLRenderer, home: () => HomeMode
       async print({ sky: S, lamps, lit }) {
         if (over() || !dark || !able()) return null;
         const sum = paper(W, H);
-        const dim = lit === 1 ? dimness(Math.max(0, ...[...lamps].filter(([id]) => set?.lamps.some((q) => q.lightId === id && q.roomId === roomId)).map(([, l]) => l.level))) : 0;
+        const most = Math.max(0, ...[...lamps].filter(([id]) => set?.lamps.some((q) => q.lightId === id && q.roomId === roomId)).map(([, l]) => l.level)), dim = lit === 1 ? dimness(most) : 0;
         try {
           own(() => {
             renderer.setRenderTarget(sum); renderer.clear();
@@ -381,19 +387,19 @@ export function createStudio(renderer: THREE.WebGLRenderer, home: () => HomeMode
               put(`halo:${id}`, [deep(c[0]), deep(c[1]), deep(c[2])]);
             }
           });
-          const photo = await dark.develop(sum, { lift: (avg) => exposure(avg, S.day, lit, dim), wb: whiteBalance(S.day, dim), day: S.day, low: S.low, crisp: care < 0.5 ? 0 : 1, cam, street: outLift ? { picture: layers.get('out')!, lift: outLift } : null }, own);
+          const photo = await dark.develop(sum, { lift: (avg) => exposure(avg, S.day, lit, dim, brightness(most)), wb: whiteBalance(S.day, dim), day: S.day, low: S.low, crisp: care < 0.5 ? 0 : 1, cam, shift: spot.shift ?? 0, shade, street: outLift ? { picture: layers.get('out')!, lift: outLift } : null }, own);
           return over() ? null : photo;
         } finally { sum.dispose(); }
       },
       close(next = false) {
         if (closed) return;
         closed = true;
-        if (next && set && born === life) { set.scene.remove(dir, dir.target, bulb, beam, beam.target, all); spare?.set.dispose(); spare = { layout, life, set }; set = null; }
-        else { spare?.set.dispose(); spare = null; }
+        if (next && set && dark && born === life) { set.scene.remove(dir, dir.target, bulb, beam, beam.target, all); clearSpare(); spare = { layout, life, set, dark }; set = dark = null; }
+        else clearSpare();
         layers.forEach((l) => l.dispose()); layers.clear();
-        tmp?.dispose(); geo?.dispose(); dark?.dispose(); set?.dispose();
+        tmp?.dispose(); geo?.dispose(); shade?.dispose(); dark?.dispose(); set?.dispose();
         for (const l of [dir, bulb, beam]) l.dispose();
-        tmp = geo = dark = set = null;
+        tmp = geo = shade = dark = set = null;
       },
     };
   };
