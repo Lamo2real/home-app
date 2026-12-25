@@ -41,7 +41,7 @@ const WING = 5;
 /** An open door goes when it fills this much of the picture, and is back when it would fill less than that. */
 const LEAF = { goes: 0.2, back: 0.14 } as const;
 /** One that stands nearer to the camera than you do is a blank slab at the side of the picture: it goes when it fills this much already. */
-const NEAR_LEAF = { goes: 0.05, back: 0.03 } as const;
+const NEAR_LEAF = { goes: 0.012, back: 0.008 } as const;
 /** One that the side of the picture cuts, so that less than this share of it is seen, is a white strip at the edge: it goes too, unless it is as small as `least` of the picture. */
 const CUT_LEAF = { goes: 0.5, back: 0.65, least: 0.004 } as const;
 /** One such door: the stretch of wall it is in, its corners in the home, whether it is away, and how much of it is there. */

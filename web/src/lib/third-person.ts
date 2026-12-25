@@ -44,8 +44,8 @@ export const THIRD = {
   aside: [0.08, 0.08],
   /** In a room that runs on into the next one, away from its doors, it is turned this much away from you, radians (on a tall and on a wide screen): you stand in the outer third, and the room is the picture. */
   away: [0, 0.075],
-  /** But where the picture's outer edge would look along a side wall, at its doors end on, it is turned this share of that the other way: sofa, TV and plant are the picture, not the frames. */
-  along: 0.1,
+  /** But where the picture's outer edge would look along a side wall, at its doors end on, it is turned this much of that the other way: sofa, TV, plant and the picture on the far wall are the picture, not the frames. */
+  along: 1.5,
   /** At rest it stays as it is turned until that would change by more than this share. */
   settled: 0.04,
   /** Nothing solid comes nearer to the camera than this, m. The picture starts `near` in front of it while you walk, so its corners stay out of the wall. */
@@ -62,8 +62,8 @@ export const THIRD = {
   show: 0.42,
   /** The lens, degrees up and down, on a wide screen and on a tall one: narrower than your own eyes' (WALK.fov), so you are not small in a far-off room. */
   lens: [56, 60],
-  /** On a phone held upright so much wider, degrees: it shows little to the sides, and you would stand before most of it. And it is tipped down this much more then, radians (less: the middle of the picture is the room above the stick and the scenes, not the floor behind them). */
-  narrow: { lens: 14, dip: -0.06 },
+  /** On a phone held upright so much wider, degrees: it shows little to the sides, and you would stand before most of it. And it is tipped down this much more then, radians (the ceiling, that was a third of the picture, goes, and your feet are still over the stick). */
+  narrow: { lens: 12, dip: 0.045 },
   /**
    * It is tipped down past the way you look by this much, radians, on a tall and on a wide screen: you stand in the picture from
    * head to foot, clear of the scenes, and the room fills it, not the ceiling. Looking up or far down takes it back (`tip`).
@@ -89,18 +89,18 @@ export const THIRD = {
    * In a doorway, looking through it, where the wall round the door has gone: this far behind you and beside you, m (on a tall and on a
    * wide screen), turned in past you towards the room you go into, and tipped down this much more, for it is higher there, radians.
    * Its lens is narrower, degrees: the picture is the room you go into, not the walls and the door round you. On a phone it is near enough
-   * that the head of the wall that has gone is over the picture; on a wide screen the ceiling's lamp is in it whole (`up`: from lower down, while you look about level).
+   * that the head of the wall that has gone is over the picture; on a wide screen the room is in the middle of it and your shoes stand clear of the scenes (`up`: from lower down).
    */
-  doorway: { back: [2.6, 2.85], shoulder: [0.56, 0.66], toe: [0.012, 0.012], dip: [-0.004, 0.02], lens: [2, -8.8], up: [-0.32, -0.1], rate: 5 },
+  doorway: { back: [2.6, 2.85], shoulder: [0.56, 0.62], toe: [0.012, 0.06], dip: [-0.004, 0.078], lens: [4, -8.8], up: [-0.32, -0.16], rate: 5 },
   /**
    * In a small room (a bathroom) the picture is another. The camera draws back through the open wall, `back` on a tall and on a
    * wide screen, m, and its lens is narrower on a wide screen (degrees more, on a wide and on a tall screen): tiles and a mirror at the side
    * keep their shape, and you, the bath and the mirror are in one picture. On a tall screen it is only just outside: from further back
    * the wall's head and the hall's floor frame the room like a stage. `toe`: turned in past you, radians, or a little away
-   * from you (less than 0). `up`: it looks from this much higher than elsewhere, m, a little lower than 0: his head only touches the window's lower edge, and on
+   * from you (less than 0). On a tall screen the mirror is out of the picture whole: half of it showed a cut bath. `up`: it looks from this much higher than elsewhere, m, a little lower than 0: his head only touches the window's lower edge, and on
    * a wide screen the mirror still has all of it (from higher up its edge cuts it off); the walls stand straight and the ceiling is in the picture. From further back a wide screen shows the plaster beside the open wall, not more of the room. The rate is slow: it changes as you walk in.
    */
-  snug: { lens: [-6, 7], back: [2.7, 2.6], dip: [0.17, 0.18], shoulder: [0.4, 0.33], toe: [-0.025, -0.05], up: [-0.03, -0.05], rate: 4 },
+  snug: { lens: [-6, 7], back: [2.7, 2.6], dip: [0.17, 0.2], shoulder: [0.47, 0.33], toe: [0.079, -0.05], up: [-0.03, -0.05], rate: 4 },
   /** Walking across the picture it leads you by this long, s: you see more of where you go. */
   lead: 0.1,
 } as const;

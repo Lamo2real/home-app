@@ -321,8 +321,8 @@ export function dressingPlan(layout: HomeLayout): Map<number, Item[]> {
       const has = layout.furniture.some((q) => q.kind === 'mirror' && q.roomId === room.id);
       for (const { f, c } of has ? [] : faces) for (const b of [...c.ways]) {
         if (b.kind !== 'sink' || b.near > 0.12) continue;
-        const w = Math.min(0.6, b.x1 - b.x0), x = (b.x0 + b.x1) / 2, y = b.y1 + 0.3;
-        if (inside(free(f, c, y, y + 0.7, 0.1, w), x - w / 2, x + w / 2)) put(f, { k: 'mirror', s: c.s, x: cm(x), y: cm(y), w: cm(w), h: 0.7, room: sceneOf(f, c.s, x, y + 0.35, room, layout) }, { x0: x - w / 2, x1: x + w / 2, y0: y, y1: y + 0.7 });
+        const w = Math.min(0.6, b.x1 - b.x0), x = (b.x0 + b.x1) / 2, y = b.y1 + 0.32, h = 0.8; // so high that there is clear glass over the head of who stands before it
+        if (inside(free(f, c, y, y + h, 0.1, w), x - w / 2, x + w / 2)) put(f, { k: 'mirror', s: c.s, x: cm(x), y: cm(y), w: cm(w), h, room: sceneOf(f, c.s, x, y + h / 2, room, layout) }, { x0: x - w / 2, x1: x + w / 2, y0: y, y1: y + h });
       }
       const rail = best(0.7, 1.5, 0.3, 0.62);
       if (rail) put(rail.f, { k: 'towels', s: rail.c.s, x: cm((rail.span[0] + rail.span[1]) / 2), y: 1.35 }, { x0: rail.span[0], x1: rail.span[1], y0: 0.7, y1: 1.5 });

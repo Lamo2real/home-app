@@ -595,9 +595,9 @@ test('tap a wall from inside: type the length you measured corner to corner, and
   await settled(page);
   const sheet = page.getByTestId('wall-sheet');
   if (phone) {
-    // The dot is just under the TV. A finger acts where it is: on the bare wall above the TV, under the ceiling.
+    // The dot is on the bench under the TV, for on a phone the camera looks further down. A finger acts where it is: on the bare wall above the TV, under the ceiling.
     const { x, y, host } = await middle(page);
-    await tap(page, { x, y: y - host.height * 0.17 }, phone);
+    await tap(page, { x, y: y - host.height * 0.255 }, phone);
   } else {
     await page.evaluate(() => {
       const w = window as unknown as { __walls: [number, number][] };

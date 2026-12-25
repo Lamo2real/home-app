@@ -47,8 +47,8 @@ const ABOVE = { under: 0.5, over: 1.42 } as const;
 const NAP: Record<string, number> = { sweater: 0.34, rib: 0.3, jeans: 0.2 };
 /** How much deeper than in the file: the folds' slopes, and the contrast of the knit about its own middle grey. */
 const DEEPER = { folds: 1.7, jeans: 0.95, knit: 2.05, knitSmall: 2 } as const;
-/** How much of a mirror each thing is, looked along. */
-const SHEEN: Record<string, number> = { sweater: 0.15, rib: 0.15, jeans: 0.2, hair: 0.45, fade: 0.3, skin: 0.6 };
+/** How much of a mirror each thing is, looked along. (His hair hardly: its tufts showed as grey patches in the light of a window.) */
+const SHEEN: Record<string, number> = { sweater: 0.15, rib: 0.15, jeans: 0.2, hair: 0.1, fade: 0.2, skin: 0.6 };
 /** The knit is this much larger than in the file, and the sweater this much darker: you see its stitches from where the camera is. */
 const KNIT = { larger: 1.5, largerSmall: 2.1, darker: 0.9 } as const;
 /**
@@ -114,16 +114,31 @@ const ROUNDS = [
 ] as const;
 /** His sleeves are thick: his arms hang this much further out than the gait has them, clear of his body, radians. */
 const ARMS_OUT = 0.015;
-/** How much further than in the file each finger bends at its three joints when his hands hang, radians: less at the knuckles, for loose fingers hang nearly straight down, the outer ones a little more bent. */
-const CURL = [['index', [-0.55, -0.02, 0.1]], ['middle', [-0.46, 0.04, 0.14]], ['ring', [-0.38, 0.08, 0.16]], ['pinky', [-0.32, 0.08, 0.16]]] as const;
+/** How much further than in the file each finger bends at its three joints when his hands hang, radians: less at the knuckles, for loose fingers hang nearly straight down, the outer ones a little more bent, and hardly at the tips, or the hand is a claw; and how far each goes beside the middle one. */
+const CURL = [['index', [-0.58, -0.3, -0.12], -0.05], ['middle', [-0.5, -0.24, -0.08], 0], ['ring', [-0.42, -0.17, -0.04], 0.05], ['pinky', [-0.34, -0.12, 0], 0.1]] as const;
 /** And his thumb, so that it lies along them. */
 const THUMB = 0.72;
+/** The thumb lies beside the hand, not spread from it, radians. */
+const THUMB_IN = 0.4;
 /**
  * His neck and shoulders as the file has them are a shop window dummy's: a long thin neck out of a wide collar, on shoulders like a coat
  * hanger. So, in the file's own measure (1 is about 0.9 m; `y` up from his middle): the neck is this much thicker between the collar and
  * the hair, the cloth beside it rises by `lift` at the neck, down to nothing at the shoulders, and the collar comes in by `collar` at the sides and stands off by `nape` behind.
  */
 const NECK = { thick: 0.09, from: 0.62, full: 0.67, thins: 0.74, to: 0.82, lift: 0.042, collar: 0.02, nape: 0.012, under: 0.02, near: 0.075, far: 0.19, axis: [[0.6, -0.055], [0.7, -0.03], [0.8, 0]] } as const;
+/** Under the sweater his chest comes in by this much, from `high` down, in the file's own measure: it came through the cloth below the collar. */
+const SLIM = { by: 0.22, low: 0.58, high: 0.67 } as const;
+/**
+ * His hair lies in tufts, some of them a little off the others: from a few steps away it had the even outline of a cap. A tuft is `wide`
+ * across and stands off by `off` at most, in the file's own measure, and is lighter or darker by `tone`; none at the nape and the temples.
+ */
+const TUFTS = { wide: 0.02, off: 0.013, tone: 0.2, middle: [0, 0.86, 0], from: 0.83, full: 0.91 } as const;
+/** How far this tuft stands off, 0 to 1: the same for all of it, and for the darker layer under it, which would come through else. */
+function tuft(px: number, py: number, pz: number): number {
+  const [cx, cy, cz] = TUFTS.middle, far = Math.hypot(px - cx, py - cy, pz - cz) || 1, x = ((px - cx) / far) * 0.12, y = ((py - cy) / far) * 0.12, z = ((pz - cz) / far) * 0.12;
+  const k = Math.PI / TUFTS.wide, a = Math.sin(x * k + 1.7 * Math.sin(z * k * 0.7 + y * k * 0.4)), b = Math.sin(z * k * 0.8 + 1.3 * Math.sin(y * k * 0.7)), c = Math.sin(y * k * 0.9 + 1.9 * Math.sin(x * k * 0.5 + 2));
+  return smooth((a + b + c) / 3, -0.5, 0.6);
+}
 /** His chin was as short as a child's and drew back: from `lip` down it comes this much lower and further ahead, in the file's own measure. */
 const CHIN = { lip: 0.762, low: 0.738, down: 0.008, ahead: 0.009 } as const;
 /** The seam of his collar: how high over the floor it is looked for, m, and how wide its shade is, m, and how much of the light is left in it. */
@@ -147,7 +162,8 @@ function shaped(x: number, y: number, z: number, cloth: boolean): [number, numbe
   if (!cloth) {
     const s = 1 + NECK.thick * smooth(y, NECK.from, NECK.full) * (1 - smooth(y, NECK.thins, NECK.to)) * (1 - smooth(r, 0.12, 0.17));
     const chin = (1 - smooth(y, CHIN.low, CHIN.lip)) * smooth(y, 0.69, 0.722) * smooth(z, 0.04, 0.11);
-    return [x * s, y - CHIN.down * chin, mz + dz * s + CHIN.ahead * chin];
+    const under = 1 - SLIM.by * (1 - smooth(y, SLIM.low, SLIM.high)) * smooth(r, 0.06, 0.11) * (1 - smooth(r, 0.2, 0.24));
+    return [x * s * under, y - CHIN.down * chin, mz + dz * s * under + CHIN.ahead * chin];
   }
   const near = (1 - smooth(r, NECK.near, NECK.far)) * smooth(y, 0.5, 0.62), in_ = r ? near / r : 0;
   // It rises beside and behind the neck, not at the throat.
@@ -164,6 +180,10 @@ function shape(m: THREE.SkinnedMesh) {
     const x = from.getX(i), y = from.getY(i), z = from.getZ(i), p = shaped(x, y, z, cloth);
     // The sweater goes in under the ribs of its collar, all round: where it came through them their edge was ragged.
     if (name === 'sweater' && y > 0.5) p[1] -= NECK.under * (1 - smooth(Math.hypot(x, z + 0.05), 0.09, 0.14));
+    if (name === 'hair') {
+      const [cx, cy, cz] = TUFTS.middle, far = Math.hypot(x - cx, y - cy, z - cz) || 1, k = (TUFTS.off * tuft(x, y, z) * smooth(y, TUFTS.from, TUFTS.full)) / far;
+      p[0] += (x - cx) * k; p[1] += (y - cy) * k; p[2] += (z - cz) * k;
+    }
     to.set(p, i * 3);
     v.fromBufferAttribute(n, i);
     if (y > 0.45 && Math.hypot(x, z) < 0.35) {
@@ -179,7 +199,8 @@ function shape(m: THREE.SkinnedMesh) {
   const tint = new Float32Array(from.count * 3);
   for (let i = 0; i < from.count; i++) {
     const k = (1 - smooth(from.getY(i), NAPE.gone, NAPE.whole)) * (1 - smooth(from.getZ(i), NAPE.behind, NAPE.beside)) * NAPE.most;
-    tint.set([paint.getX(i), paint.getY(i), paint.getZ(i)].map((c, n) => c + (NAPE.skin[n]! - c) * k), i * 3);
+    const [x, y, z] = [from.getX(i), from.getY(i), from.getZ(i)], tone = name === 'hair' ? 1 + TUFTS.tone * (2 * tuft(x, y, z) - 1) : 1;
+    tint.set([paint.getX(i), paint.getY(i), paint.getZ(i)].map((c, n) => c * tone + (NAPE.skin[n]! - c * tone) * k), i * 3);
   }
   g.setAttribute('color', new THREE.BufferAttribute(tint, 3));
 }
@@ -208,7 +229,7 @@ function fewer(m: THREE.SkinnedMesh) {
 /** Too small to see in his shadow. */
 const NO_SHADOW = /^(eye|lace|fade)$/;
 
-const DOWN = new THREE.Vector3(0, -1, 0), AHEAD = new THREE.Vector3(1, 0, 0), UP = new THREE.Vector3(0, 1, 0);
+const DOWN = new THREE.Vector3(0, -1, 0), AHEAD = new THREE.Vector3(1, 0, 0), UP = new THREE.Vector3(0, 1, 0), ACROSS = new THREE.Vector3(0, 0, 1);
 const euler = (x: number, y: number, z: number, order: THREE.EulerOrder = 'XYZ'): Turn => new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z, order));
 const about = (axis: V, a: number): Turn => new THREE.Quaternion().setFromAxisAngle(axis, a);
 
@@ -284,8 +305,8 @@ export class Person implements Avatar {
     this.toPelvis = bones.pelvis!.parent!.matrixWorld.clone().invert();
     this.arm = { upper: at('upperarm_r').distanceTo(at('lowerarm_r')), lower: at('lowerarm_r').distanceTo(at('hand_r')), hand: HAND };
     // Hanging, his fingers are loose, and his thumb lies near to them.
-    for (const s of ['l', 'r']) for (const [finger, bent] of CURL) bent.forEach((k, n) => bones[`${finger}_0${n + 1}_${s}`]!.quaternion.multiply(about(AHEAD, k)));
-    for (const s of ['l', 'r']) { bones[`thumb_01_${s}`]!.quaternion.multiply(about(AHEAD, THUMB)); this.wrists.push(bones[`hand_${s}`]!.quaternion.clone()); }
+    for (const s of ['l', 'r']) for (const [finger, bent, beside] of CURL) bent.forEach((k, n) => { const q = bones[`${finger}_0${n + 1}_${s}`]!.quaternion; if (!n) q.multiply(about(ACROSS, s === 'l' ? beside : -beside)); q.multiply(about(AHEAD, k)); });
+    for (const s of ['l', 'r']) { bones[`thumb_01_${s}`]!.quaternion.multiply(about(AHEAD, THUMB)).multiply(about(ACROSS, (s === 'l' ? -1 : 1) * THUMB_IN)); this.wrists.push(bones[`hand_${s}`]!.quaternion.clone()); }
     this.hand = Object.entries(file.hand).map(([n, q]) => [bones[n]!, bones[n]!.quaternion.clone(), new THREE.Quaternion(...q)]);
     this.tick(0);
     this.pits();
