@@ -246,7 +246,8 @@ Nobody loses their own plan (`state/store.ts`, `lib/unsent.ts`):
 - Until the API has it, the plan is also kept on the device, in `localStorage` under the account's own key
   (`lumen.unsent.<account>`; a second window with changes of its own takes a key of its own), also while an earlier
   save is still on its way. The next start puts those changes on top of the API's copy, as one step that can be
-  undone. If the browser will not take the newest copy, no older one is left in its place. Signing out tries to save
+  undone. If the browser will not take the newest copy, no older one is left in its place (with no
+  internet the older one stays until there is internet again, for nothing newer can have been saved). Signing out tries to save
   once more, the newest edit too, and then forgets it; so does somebody else signing in.
 - Leaving the app sends a waiting edit at once. The save goes on after the page is closed (`keepalive`), if the plan is under
   60 kB; a larger one is kept on the device and sent at the next start.
@@ -255,6 +256,8 @@ Nobody loses their own plan (`state/store.ts`, `lib/unsent.ts`):
 - Another device saved first: this device's changes go on top of its copy and are sent again, up to five times in a
   row, then after a pause. Edits are never dropped for it. A save that got through without its answer, and was then
   changed on the other device, is recognised by what only it had (a new wall, room, piece or lamp), so nothing is doubled.
+  Only when the rest of what that save changed is there too, it was not sent with no internet, and the server's version
+  moved at least twice: two devices can draw the same wall, and in doubt this device's changes are applied again.
 
 ## Validation
 

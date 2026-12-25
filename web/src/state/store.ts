@@ -305,6 +305,34 @@ const marks = (l: HomeLayout) => new Set([
   ...l.walls.map((w) => canon([w.a, w.b])),
 ]);
 
+/** Is every change `copy` made to what `saved` already had (the name, a moved piece, a deleted wall) in `theirs`? */
+function shows(saved: HomeLayout, copy: HomeLayout, theirs: HomeLayout): boolean {
+  const had = marks(saved);
+  const old = <T extends Keyed>(items: T[]) => items.filter((x) => had.has(x.id));
+  const changes = {
+    ...copy, rooms: old(copy.rooms), furniture: old(copy.furniture), fixtures: old(copy.fixtures),
+    walls: copy.walls.filter((w) => had.has(canon([w.a, w.b]))),
+  };
+  return print(rebaseLayout(saved, changes, theirs)) === print(rebaseLayout(saved, saved, theirs));
+}
+
+/**
+ * A copy sent without an answer that got through, and was changed by another device since: theirs holds something only
+ * that copy had. The changes made here are then told apart from it, not from the older copy (`saved`), so a wall added
+ * and then made thicker over there stays one wall. Null on any doubt, for what the copy had is not sent again: two
+ * devices can draw the same wall, so its other changes must be in theirs too, and the server's version must have moved
+ * twice (that save, then theirs). The oldest copy that explains it.
+ */
+function landed(saved: HomeLayout | null, copies: HomeLayout[], theirs: HomeLayout): HomeLayout | null {
+  if (!saved || theirs.version < saved.version + 2) return null;
+  const had = marks(saved);
+  const there = marks(theirs);
+  const added = copies.map((copy) => ({ copy, new: [...marks(copy)].filter((m) => !had.has(m)) }));
+  const proven = added.flatMap((a) => a.new.filter((m) => there.has(m)));
+  if (!proven.length) return null;
+  return added.find((a) => proven.every((m) => a.new.includes(m)) && shows(saved, a.copy, theirs))?.copy ?? null;
+}
+
 type Keyed = { id: string };
 
 /**
@@ -538,13 +566,15 @@ export class Store {
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
   private retryMs = 0;
   /**
-   * `print` of each copy sent without an answer, since the last answer, and the first of those copies themselves. The
-   * copies are a run from the oldest on, without gaps (`landed`): later ones are left out, never earlier ones.
+   * `print` of each copy sent without an answer, since the last answer, and the first of those copies themselves (not
+   * one sent with no internet, which cannot have arrived). Later copies are left out, never earlier ones (`landed`).
    */
   private tried: string[] = [];
   private copies: HomeLayout[] = [];
   /** What this device keeps of the unsaved layout, as written. */
   private kept: Kept | null = null;
+  /** Other windows' copies whose changes this one holds: they go once that is written here, or the server has it. */
+  private merged: Kept[] = [];
   /** The layout as the server last confirmed it; local edits are rebased from here on a conflict. */
   private savedLayout: HomeLayout | null = null;
   /** Undo history of layout edits; anything else that changes the layout is carried into it. */
@@ -703,7 +733,10 @@ export class Store {
       const unsent = this.unsaved ? { base: this.savedLayout, layout: this.state.layout, tried: this.tried, copies: this.copies } : kept;
       let layout = unsent ? this.bringBack(unsent, loaded) : loaded;
       // Changed in two windows: the other one's changes go on top too.
-      for (const o of others) layout = rebaseLayout(o.base, withCleanBuilding(withCleanSite(o.layout)), layout!);
+      for (const o of others) {
+        const from = (loaded && landed(o.base, o.copies, loaded)) ?? o.base;
+        layout = rebaseLayout(from, withCleanBuilding(withCleanSite(o.layout)), layout!);
+      }
       // Nothing saved yet: start from the demo geometry without its links, once. A later boot
       // keeps the lamps already placed this session instead of stripping them again. Every window
       // gets its id (docs/WINDOW-VIEWS.md "Window ids"), saved below when it is new.
@@ -714,6 +747,7 @@ export class Store {
       // only what this device changed on top of it wins over another device's first save.
       this.savedLayout = loaded ?? this.savedLayout ?? initial;
       this.set({ layout: initial, customScenes: scenes });
+      this.merged.push(...others.map((o) => o.kept));
       this.resetHistory();
       // What was brought back can still be taken back: one change the API refuses would otherwise stay for good.
       if (unsent && loaded && print(initial) !== print(loaded)) {
@@ -725,12 +759,8 @@ export class Store {
       // sample is only stored once it is changed.
       if (unsent ? !loaded || print(initial) !== print(loaded) : hue && initial !== layout && (loaded || linked)) {
         this.queueLayoutSave();
-        // The other windows' copies go only once what holds them all is written.
-        if (others.length && this.keepOnDevice()) others.forEach((o) => dropUnsent(o.kept));
-      } else {
-        this.settled();
-        others.forEach((o) => dropUnsent(o.kept));
-      }
+        if (others.length) this.keepOnDevice(); // one copy that holds them all, in place of theirs
+      } else this.settled();
       if (!linked) { this.enterUnlinked(); return; }
       // A failed first fetch leaves the status fail() chose (error, unlinked, signed_out).
       if (!(await this.refresh())) return;
@@ -1663,9 +1693,10 @@ export class Store {
 
   private noteSent(copy: HomeLayout) {
     const p = print(copy);
-    if (this.tried.includes(p)) return;
-    this.tried = [...this.tried.slice(-19), p];
-    if (this.copies.length < MAX_COPIES) this.copies = [...this.copies, copy];
+    if (!this.tried.includes(p)) this.tried = [...this.tried.slice(-19), p];
+    if (this.state.online && this.copies.length < MAX_COPIES && !this.copies.some((c) => print(c) === p)) {
+      this.copies = [...this.copies, copy];
+    }
   }
 
   /** The server's copy, checked. Null when it has none. */
@@ -1679,21 +1710,7 @@ export class Store {
     // Theirs is what this device started from, or sent without hearing back: nobody else changed anything.
     const now = print(theirs);
     if (this.tried.includes(now) || (this.savedLayout && print(this.savedLayout) === now)) return { ...local, version: theirs.version };
-    return rebaseLayout(this.landed(theirs) ?? this.savedLayout, local, theirs);
-  }
-
-  /**
-   * A copy sent without an answer that got through, and was changed by another device since: theirs holds something
-   * only that copy had. The changes made here are then told apart from it, not from the older copy, so a wall added and
-   * then made thicker over there stays one wall. The oldest copy that explains all of it, to drop nothing on a guess.
-   */
-  private landed(theirs: HomeLayout): HomeLayout | null {
-    if (!this.savedLayout) return null;
-    const had = marks(this.savedLayout);
-    const there = marks(theirs);
-    const added = this.copies.map((copy) => ({ copy, new: [...marks(copy)].filter((m) => !had.has(m)) }));
-    const proven = added.flatMap((a) => a.new.filter((m) => there.has(m)));
-    return proven.length ? added.find((a) => proven.every((m) => a.new.includes(m)))?.copy ?? null : null;
+    return rebaseLayout(landed(this.savedLayout, this.copies, theirs) ?? this.savedLayout, local, theirs);
   }
 
   /** Changes the server never got, on top of what it has now (`loaded`, null when it has nothing). */
@@ -1720,13 +1737,18 @@ export class Store {
     this.retryTimer = setTimeout(() => { void this.saveLayoutNow(); }, this.retryMs);
   }
 
-  /** True when it was written. */
-  private keepOnDevice(): boolean {
+  private keepOnDevice() {
     const sub = this.state.me?.user.sub;
-    if (this.provider.kind !== 'hue' || !sub || !this.unsaved) return false;
+    if (this.provider.kind !== 'hue' || !sub || !this.unsaved) return;
     const copies = this.copies.slice(0, KEPT_COPIES); // not all of them: the storage is small
-    this.kept = keepUnsent(sub, { base: this.savedLayout, layout: this.state.layout, tried: this.tried, copies }, this.kept);
-    return this.kept !== null;
+    const was = this.kept;
+    this.kept = keepUnsent(sub, { base: this.savedLayout, layout: this.state.layout, tried: this.tried, copies }, was, !this.state.online);
+    if (this.kept && this.kept !== was) this.dropMerged(); // written
+  }
+
+  private dropMerged() {
+    this.merged.forEach(dropUnsent);
+    this.merged = [];
   }
 
   /** The server has the layout as it is: nothing waits, and nothing is kept on this device. */
@@ -1740,6 +1762,7 @@ export class Store {
     this.saveTimer = this.retryTimer = null;
     if (this.kept) dropUnsent(this.kept);
     this.kept = null;
+    this.dropMerged();
     if (this.state.notSaved || this.state.message === NOT_SAVED_TEXT) {
       this.set({ notSaved: false, ...(this.state.message === NOT_SAVED_TEXT ? { message: null } : {}) });
     }

@@ -387,6 +387,25 @@ describe('what comes back from the device', () => {
     expect(p.stored!.name).toBe('NEW NAME');
   });
 
+  it('keeps the earlier changes when the storage is full with no internet, and drops them before the newer can arrive', async () => {
+    const { p, s } = await home();
+    s.setOnline(false);
+    p.onSave = offline;
+    rename(s, 'EARLIER');
+    await saved();
+    const { setItem } = disk;
+    disk.setItem = () => { throw new Error('quota'); };
+    rename(s, 'LATER');
+    await saved();
+    expect(JSON.parse(disk.map.get(KEY)!).layout.name).toBe('EARLIER');
+    p.onSave = async (l) => { p.commitLayout(l); throw new ProviderError('timeout', 'x'); };
+    s.setOnline(true);
+    await saved();
+    expect(p.stored!.name).toBe('LATER');
+    expect(disk.map.has(KEY)).toBe(false);
+    disk.setItem = setItem;
+  });
+
   it('is the changes of both windows that had no internet', async () => {
     const { p, s } = await home();
     const other = await bootStore(p);
@@ -499,6 +518,83 @@ describe('a save whose answer was lost, then a change on the second device', () 
     await vi.advanceTimersByTimeAsync(20_000);
     expect(p.stored!.walls).toHaveLength(walls + 2);
     expect(p.stored!.walls[walls]!.thickness).toBe(0.33);
+  });
+});
+
+describe('a wall two devices both drew does not prove that a save from here arrived', () => {
+  const same = (l: HomeLayout) => addWall(l, [20, 20], [22, 20]);
+  const theirs = (p: FakeHue, change: (l: HomeLayout) => HomeLayout) => p.commitLayout(change(structuredClone(p.stored!)));
+
+  it.each([[1], [2]])('a name changed here without internet stays, after %i saves of theirs', async (saves) => {
+    const { p, s } = await home();
+    const walls = p.stored!.walls.length;
+    p.onSave = offline; // no answer, though the browser thinks it is online
+    rename(s, 'MY NAME');
+    await saved();
+    s.editLayout(same);
+    await saved();
+    p.onSave = null;
+    theirs(p, same);
+    if (saves > 1) theirs(p, (l) => updateWall(l, walls, { thickness: 0.33 }));
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(p.stored!.name).toBe('MY NAME');
+  });
+
+  it.each([['the browser knows it is offline', false, 2], ['they saved once', true, 1]])(
+    'a second wall from here stays when %s', async (_why, online, saves) => {
+      const { p, s } = await home();
+      const walls = p.stored!.walls.length;
+      s.setOnline(online);
+      p.onSave = offline;
+      s.editLayout((l) => addWall(same(l), [30, 30], [32, 30]));
+      await saved();
+      p.onSave = null;
+      theirs(p, same);
+      if (saves > 1) theirs(p, (l) => renameLayout(l, 'THEIRS'));
+      s.setOnline(true);
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(p.stored!.walls.slice(walls).map((w) => w.a[0])).toEqual([20, 30]);
+    },
+  );
+});
+
+describe('the copy of a second window', () => {
+  /** Two windows with a change each that the server did not answer; the second one's may have arrived. */
+  async function two(secondArrives: boolean) {
+    const { p, s } = await home();
+    const other = await bootStore(p);
+    const walls = p.stored!.walls.length;
+    p.onSave = offline;
+    rename(s, 'FIRST WINDOW');
+    await saved();
+    p.onSave = async (l) => { if (secondArrives) p.commitLayout(l); throw new ProviderError('timeout', 'x'); };
+    other.editLayout((l) => addWall(l, [30, 30], [32, 30]));
+    await saved();
+    /** The server as it is now, for a Lumen started afresh: the two old windows stay out of it. */
+    const later = (from: FakeHue) => Object.assign(new FakeHue(), { home: from.home, stored: structuredClone(from.stored) });
+    return { p, walls, later };
+  }
+
+  it('whose save arrived without an answer does not double a wall changed since', async () => {
+    const { p, walls, later } = await two(true);
+    const next = later(p);
+    next.commitLayout(updateWall(structuredClone(next.stored!), walls, { thickness: 0.33 }));
+    await bootStore(next);
+    await saved();
+    expect(next.stored!.walls).toHaveLength(walls + 1);
+    expect(next.stored!.name).toBe('FIRST WINDOW');
+  });
+
+  it('does not come back over newer changes when the storage was full at the start that merged it', async () => {
+    const { p, later } = await two(false);
+    const next = later(p);
+    const { setItem } = disk;
+    disk.setItem = (k, v) => { if (k.startsWith(KEY)) throw new Error('quota'); setItem(k, v); };
+    await bootStore(next);
+    await saved();
+    expect(next.stored!.name).toBe('FIRST WINDOW');
+    disk.setItem = setItem;
+    expect([...disk.map.keys()].filter((k) => k.startsWith(KEY))).toEqual([]);
   });
 });
 

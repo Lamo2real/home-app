@@ -56,9 +56,10 @@ export function readUnsent(sub: string): (Unsent & { kept: Kept })[] {
 /**
  * Keeps it, over `mine` (what this window wrote before) if that is still there, never over another window's copy.
  * Null when the browser would not take it (storage full or off): then nothing old stays in its place either, for an
- * old copy would come back over what was saved since.
+ * old copy would come back over what was saved since. With no internet nothing can be saved, so the old one stays
+ * (`offline`, and `mine` is given back): it is all there would be if Lumen were closed now.
  */
-export function keepUnsent(sub: string, unsent: Unsent, mine: Kept | null): Kept | null {
+export function keepUnsent(sub: string, unsent: Unsent, mine: Kept | null, offline = false): Kept | null {
   const own = mine && readItem(mine.key) === mine.text ? mine.key : null;
   const key = own ?? (readItem(keyFor(sub)) === null ? keyFor(sub) : `${keyFor(sub)}#${Math.random().toString(36).slice(2, 8)}`);
   // The copies sent are the first to go when there is little room.
@@ -67,6 +68,7 @@ export function keepUnsent(sub: string, unsent: Unsent, mine: Kept | null): Kept
     writeItem(key, text);
     if (readItem(key) === text) return { key, text };
   }
+  if (offline && own) return mine;
   writeItem(key, null);
   return null;
 }
