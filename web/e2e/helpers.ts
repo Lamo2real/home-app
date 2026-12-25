@@ -121,8 +121,11 @@ export async function recordSounds(page: Page) {
 /** Frequencies the app's sounds have set so far (see `recordSounds`). */
 export const sounds = (page: Page) => page.evaluate(() => window.__sounds);
 
-/** Forgets the sounds recorded so far. */
-export const clearSounds = (page: Page) => page.evaluate(() => { window.__sounds.length = 0; });
+/**
+ * Forgets the sounds recorded so far, once the last one's quiet time is over: the app plays the same sound at most once every
+ * 60 ms (docs/SOUNDS-AND-CURSOR.md), and a fast machine clicks the next button before that.
+ */
+export const clearSounds = (page: Page) => page.evaluate(async () => { await new Promise((ok) => setTimeout(ok, 80)); window.__sounds.length = 0; });
 
 declare global {
   interface Window { __sounds: number[] }
