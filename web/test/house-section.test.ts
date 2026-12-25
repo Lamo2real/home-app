@@ -95,7 +95,8 @@ describe('the home\'s own front', () => {
   const front = homeFront(built.solid.home, built.panes.home, built.walls, [room])!;
 
   it('stands before the home\'s walls and nowhere else, with the home\'s windows in it', () => {
-    expect(front.ways).toHaveLength(4);
+    // Four fronts, and the coping alone on the wall where the rest of the house stands against the home: one stone round the whole top.
+    expect(front.ways).toHaveLength(5);
     for (let i = 0; i < front.solid.pos.length; i += 3) expect(outsideBy([front.solid.pos[i]!, front.solid.pos[i + 2]!], room)).toBeLessThan(1);
     expect(front.panes.triangles).toBeGreaterThan(8);
     expect(front.solid.triangles + front.panes.triangles).toBeLessThan(3000);

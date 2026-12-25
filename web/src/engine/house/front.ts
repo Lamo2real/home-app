@@ -5,6 +5,7 @@
  * floor of the house, moved just in front of the home's walls, with a cap on the cut. Two draw calls. Numbers only.
  */
 import type { HousePoint } from '../../lib/house-spec';
+import { insideBy } from '../../lib/facade';
 import { Panes, Solid, type V3 } from './mesh';
 
 /** As many walls as may stand before one home. */
@@ -35,8 +36,36 @@ const LOW = 0.4;
 export type HomeFront = { solid: Solid; panes: Panes; ways: HousePoint[] };
 type Way = { w: number; n: HousePoint; u: HousePoint; c: number; a: number; b: number; mat: number; cap: number };
 
+/** Half as thick as an outer wall of a home is, metres: its middle runs on the rooms' line. */
+const WALL = 0.1;
+/** The home's outer walls: every side of its rooms with no room behind it, those that go on in one line as one. */
+function outerWalls(rooms: readonly HousePoint[][]): { n: HousePoint; c: number; from: number; to: number }[] {
+  const lines: { n: HousePoint; c: number; from: number; to: number }[] = [];
+  for (const r of rooms) r.forEach((a, i) => {
+    const b = r[(i + 1) % r.length]!, l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (l < 0.2) return;
+    const u: HousePoint = [(b[0] - a[0]) / l, (b[1] - a[1]) / l];
+    let n: HousePoint = [u[1], -u[0]];
+    if (insideBy([(a[0] + b[0]) / 2 + n[0] * 0.05, (a[1] + b[1]) / 2 + n[1] * 0.05], r) > 0) n = [-n[0], -n[1]];
+    const c = a[0] * n[0] + a[1] * n[1], s0 = a[0] * n[1] - a[1] * n[0], way = u[0] * n[1] - u[1] * n[0] > 0 ? 1 : -1, steps = Math.max(1, Math.round(l / 0.25));
+    for (let k = 0; k < steps; k++) {
+      const s = ((k + 0.5) * l) / steps, p: HousePoint = [a[0] + u[0] * s + n[0] * 0.3, a[1] + u[1] * s + n[1] * 0.3];
+      if (rooms.some((o) => insideBy(p, o) > 0)) continue;
+      const e = [s0 + (way * k * l) / steps, s0 + (way * (k + 1) * l) / steps], from = Math.min(...e), to = Math.max(...e);
+      lines.push({ n, c, from, to });
+    }
+  });
+  lines.sort((x, y) => x.from - y.from);
+  const whole: typeof lines = [];
+  for (const x of lines) {
+    const y = whole.find((o) => o.n[0] * x.n[0] + o.n[1] * x.n[1] > 0.999 && Math.abs(o.c - x.c) < 0.05 && x.from < o.to + 0.15);
+    if (y) y.to = Math.max(y.to, x.to); else whole.push({ ...x });
+  }
+  return whole;
+}
+
 /** `walls`: the built walls (which way they face, and how far out they stand); `rooms`: the home on the plan. */
-export function homeFront(solid: Solid, panes: Panes, walls: readonly (readonly [number, number, number])[], rooms: readonly (readonly HousePoint[])[]): HomeFront | null {
+export function homeFront(solid: Solid, panes: Panes, walls: readonly (readonly [number, number, number])[], rooms: readonly HousePoint[][]): HomeFront | null {
   const out: HomeFront = { solid: new Solid(), panes: new Panes(), ways: [] }, found: Way[] = [];
   const corners = solid.pos.length / 3, reach = new Map<number, [number, number, number]>();
   for (let i = 0; i < corners; i++) {
@@ -59,6 +88,13 @@ export function homeFront(solid: Solid, panes: Panes, walls: readonly (readonly 
     if (b - a > 0.5 && found.length < FRONTS) found.push({ w, n: [nx, nz], u: [nz, -nx], c, a, b, mat, cap: Math.min(CAP, Math.max(DEEP, OVER - near)) });
   }
   if (!found.length) return null;
+  // Where the rest of the house stands against the home there is no front: its own wall alone, under the same coping.
+  const fronts = found.slice();
+  for (const { n, c, from, to } of outerWalls(rooms)) {
+    let left: [number, number][] = [[from, to]];
+    for (const f of fronts) if (f.n[0] * n[0] + f.n[1] * n[1] > 0.95 && Math.abs(c - f.c) < NEAR) left = left.flatMap(([a, b]): [number, number][] => (f.b <= a || f.a >= b ? [[a, b]] : [[a, f.a], [f.b, b]]));
+    for (const [a, b] of left) if (b - a > 0.5 && found.length < FRONTS) found.push({ w: -1, n, u: [n[1], -n[0]], c: c + WALL, a: a === from ? a - WALL : a, b: b === to ? b + WALL : b, mat: found[0]!.mat, cap: WALL + OVER });
+  }
   out.ways = found.map((f) => f.n);
 
   /** Each triangle of a list that belongs to one of them, its corners [along, up, out] of that wall. */
@@ -69,7 +105,7 @@ export function homeFront(solid: Solid, panes: Panes, walls: readonly (readonly 
       const own = from.mat?.[i[0]! * 4 + 3] ?? 0;
       let best = -1, least = own ? Infinity : 0.9, at: V3[] = [];
       found.forEach((f, k) => {
-        if (own && own !== f.w) return;
+        if (f.w < 0 || (own && own !== f.w)) return;
         const p = i.map((j): V3 => { const x = from.pos[j * 3]!, z = from.pos[j * 3 + 2]!; return [x * f.u[0] + z * f.u[1], from.pos[j * 3 + 1]!, x * f.n[0] + z * f.n[1] - f.c]; });
         const past = Math.max(...p.map((q) => q[0])) < f.a || Math.min(...p.map((q) => q[0])) > f.b;
         // What faces another way than any front (a corner's other side) belongs to the one it faces with.
@@ -124,6 +160,11 @@ export function homeFront(solid: Solid, panes: Panes, walls: readonly (readonly 
     for (const [s, way] of [[a, -1], [b, 1]] as const) cut(MARK.coping, side.map(([[d, h]]): V3 => [s, h, d]), side.map(([[d, h]]): HousePoint => [s, h - TOP + d]), [f.u[0] * way, 0, f.u[1] * way], 1);
     // The shade it throws on the plaster.
     face([[f.a, TOP - down - 0.2, 0.002], [f.b, TOP - down - 0.2, 0.002], [f.b, TOP - down, 0.002], [f.a, TOP - down, 0.002]], [f.n[0], 0, f.n[1]], [1, 1, 0.2, 0.2]);
+    if (f.w < 0) {
+      out.solid.wall = k + FRONTS;
+      for (const [end, way] of [[f.a, -1], [f.b, 1]] as const) cut(MARK.sawn, [[end + way * 0.002, FOOT, 0], [end + way * 0.002, TOP, 0], [end + way * 0.002, TOP, -f.cap], [end + way * 0.002, FOOT, -f.cap]], [[0, 0], [0, 3], [f.cap, 3], [f.cap, 0]], [f.u[0] * way, 0, f.u[1] * way], 1);
+      return;
+    }
     // The floor's edge: a course round the home where its floor lies on the storey below, and the shade it throws on the wall there.
     out.solid.wall = k;
     const [y0, y1, d] = COURSE;
