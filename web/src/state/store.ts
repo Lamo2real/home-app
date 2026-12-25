@@ -106,6 +106,8 @@ const ROOM_TRANSITION_MS = 400;
 const SLIDER_THROTTLE_MS = 150;
 /** Layout edits are saved this long after the last one. */
 const SAVE_DEBOUNCE_MS = 800;
+/** What the owner is told stays this long, or until Dismiss. */
+export const MESSAGE_MS = 10_000;
 
 /** Hue (or the API on its behalf) said "too many requests". */
 function isRateLimited(e: unknown): boolean {
@@ -491,6 +493,9 @@ export class Store {
   private busyRetryTimer: ReturnType<typeof setTimeout> | null = null;
   private busyRetryMs = 0;
   private places: PlaceKeeper;
+  /** Where the message on screen comes from: a failed poll (the next good poll takes it away), or something else. */
+  private messageFrom: 'poll' | null = null;
+  private messageTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(public provider: Provider, opts: { status?: Status } = {}) {
     const chosen = readSkyPref();
@@ -537,6 +542,24 @@ export class Store {
     if (s.status === 'signed_out' && was.status !== 'signed_out') void this.places.forget();
     this.listeners.forEach((l) => l());
     this.syncLive();
+  }
+
+  /**
+   * Tells the owner something. What a failed poll says stands until a poll works again, and never takes the place of
+   * something else that is still there to be read; anything else goes by itself after a while.
+   */
+  private say(message: string, from: 'poll' | null = null) {
+    const standing = this.state.message;
+    if (from === 'poll' && standing && standing !== message && this.messageFrom !== 'poll') return;
+    if (this.messageTimer) { clearTimeout(this.messageTimer); this.messageTimer = null; }
+    this.messageFrom = from;
+    if (from === null) {
+      this.messageTimer = setTimeout(() => {
+        this.messageTimer = null;
+        if (this.state.message === message && (this.state.status === 'ready' || this.state.status === 'unlinked')) this.set({ message: null });
+      }, MESSAGE_MS);
+    }
+    this.set({ message });
   }
 
   get scenes(): AppScene[] { return [...BUILT_IN_SCENES, ...this.state.customScenes]; }
@@ -629,17 +652,20 @@ export class Store {
     this.set({ status: 'unlinked', me, home: null, layout, selection: null, pending: {}, failed: {}, editMode: false });
   }
 
-  private fail(e: unknown) {
+  /** `from`: 'poll' when nobody asked for what failed. */
+  private fail(e: unknown, from: 'poll' | null = null) {
     if (e instanceof ProviderError && e.code === 'signed_out') { this.set({ status: 'signed_out', message: e.message }); return; }
     if (e instanceof ProviderError && (e.code === 'hue_not_linked' || e.code === 'hue_client_not_configured')) { this.enterUnlinked(); return; }
-    if (isRateLimited(e)) {
+    const { status } = this.state;
+    if (isRateLimited(e) && status !== 'unlinked') {
       // Never a dead end: a loaded home stays on screen with a quiet note; before that, a calm wait.
-      if (this.state.status === 'ready') { this.slowDown(); this.set({ hueBusy: true }); }
+      if (status === 'ready') { this.slowDown(); this.set({ hueBusy: true }); }
       else this.waitForHue();
       return;
     }
     const message = errorText(e);
-    if (this.state.status === 'ready') this.set({ message });
+    // A page that is open stays open (a plan can be drawn before Hue is connected); only the start has an error screen.
+    if (status === 'ready' || status === 'unlinked') this.say(message, from);
     else this.set({ status: 'error', message });
   }
 
@@ -661,6 +687,7 @@ export class Store {
     if (!online && this.state.online) playSound('error'); // the offline toast
     this.set({ online });
     if (online && this.state.status === 'ready') this.refreshNow();
+    if (online && this.state.status === 'error') void this.retry(); // the "Try again" button, pressed for them
   }
 
   private schedule() {
@@ -693,10 +720,10 @@ export class Store {
       if (this.state.status === 'unlinked' || this.state.status === 'signed_out') return false;
       if (home.stale) this.slowDown(home.retryInSeconds); else this.busyPollMs = 0;
       this.reconcile(home, askedAt);
-      if (this.state.message && this.state.status === 'ready') this.set({ message: null });
+      if (this.state.message && this.messageFrom === 'poll' && this.state.status === 'ready') this.set({ message: null });
       return true;
     } catch (e) {
-      if (poll === this.poll) this.fail(e);
+      if (poll === this.poll) this.fail(e, 'poll');
       return false;
     }
   }
@@ -993,7 +1020,7 @@ export class Store {
     const home = this.state.home;
     if (!home) return;
     const any = hueRoomId ? home.lights.some((l) => l.roomId === hueRoomId) : home.lights.length > 0;
-    if (!any) { this.refuse(() => this.set({ message: 'There are no lamps to set yet. Add them in the Philips Hue app.' })); return; }
+    if (!any) { this.refuse(() => this.say('There are no lamps to set yet. Add them in the Philips Hue app.')); return; }
     const { commands, expected } = planScene(scene, home, hueRoomId, intendedHome(home, this.state.pending));
     if (scene.timeOfDay && !hueRoomId) this.set({ timeOfDay: scene.timeOfDay });
     playSound('success');
@@ -1013,7 +1040,7 @@ export class Store {
     try { await this.inTurn(lamps, () => this.provider.recallHueScene(id)); await this.refresh(); }
     catch (e) {
       // Something the owner just asked for did not happen: say so, not only the quiet "behind" note.
-      if (isRateLimited(e) && this.state.status === 'ready') { this.slowDown(); this.set({ hueBusy: true, message: 'Hue is busy. Try that scene again in a moment.' }); return; }
+      if (isRateLimited(e) && this.state.status === 'ready') { this.slowDown(); this.set({ hueBusy: true }); this.say('Hue is busy. Try that scene again in a moment.'); return; }
       this.refuse(() => this.fail(e));
     }
   }
@@ -1444,7 +1471,7 @@ export class Store {
   async saveCustomScene(scene: AppScene): Promise<boolean> {
     const targets = Object.keys(scene.lights ?? {}).length + Object.keys(scene.rooms ?? {}).length
       + Object.keys(scene.archetypes ?? {}).length + (scene.default ? 1 : 0);
-    if (!targets) { this.refuse(() => this.set({ message: 'There are no lamps to save in a scene yet.' })); return false; }
+    if (!targets) { this.refuse(() => this.say('There are no lamps to save in a scene yet.')); return false; }
     try {
       const saved = await this.provider.saveScene(scene);
       playSound('success');
