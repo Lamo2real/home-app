@@ -48,7 +48,7 @@ const bay = (x: number) => ({
 });
 /** A yard side of the front house: plain, with a door or two. */
 const back = (x: number[], doors: number[] = [], ground = x): HouseFace => ({
-  walls: yardWalls,
+  walls: [{ to: 0.7, material: 'stone' }, { to: 6.94, material: 'scored' }, { material: 'yard' }],
   windows: [{ window: 'plain', x: ground.filter((v) => !doors.includes(v)), z: [1.45] }, { window: 'plain', x, z: SILLS.map((z) => z + 0.12) }, ...(doors.length ? [{ window: 'yarddoor', x: doors, z: [0.05] }] : [])],
 });
 const balcony = (x: [number, number], z: number[]): HouseBalcony => ({ x, z, out: 1.3, slab: { material: 'slab', thick: 0.16 }, rail: { kind: 'bars', material: 'iron', height: 1.05 } });
@@ -82,6 +82,8 @@ export const DEMO_HOUSE: HouseSpec = {
     granite: { kind: 'granite', colour: '#625e5a' },
     stone: { kind: 'ashlar', colour: '#8f8a80' },
     yard: { kind: 'render', colour: '#eaddc6' },
+    // The front house's yard side has cut joints up to its second floor, as many a plain one has.
+    scored: { kind: 'blocks', colour: '#dccfb6' },
     roof: { kind: 'seam', colour: '#4d5254', rough: 0.62 },
     // The front house's roof is sheet metal too, painted the red-brown of its time and faded since.
     sheet: { kind: 'seam', colour: '#664738', rough: 0.72 },
@@ -113,9 +115,9 @@ export const DEMO_HOUSE: HouseSpec = {
     bayside: { kind: 'window', width: 0.66, height: 1.9, parts: 1, transom: 1.3, colour: '#ece6d8', reveal: 0.12, surround: { material: 'cream', width: 0.08, out: 0.03 }, sill: { material: 'cream', out: 0.06, height: 0.08 } },
     shop: { kind: 'shop', width: 2.35, height: 2.7, head: 'segment', rise: 0.4, parts: 3, transom: 1.95, colour: '#2c3a34', reveal: 0.32, sill: { material: 'granite', out: 0.06, height: 0.14 } },
     portal: { kind: 'door', width: 1.9, height: 3.05, head: 'round', parts: 2, transom: 2.15, bars: [1, 3], colour: '#4a2f1c', reveal: 0.42, frame: 0.08, surround: { material: 'cream', width: 0.3, out: 0.12, top: 'key' } },
-    plain: { kind: 'window', width: 1.15, height: 1.55, parts: 2, transom: 1.05, colour: '#e6e0d1', reveal: 0.26, surround: { material: 'cream', width: 0.11, out: 0.03 }, sill: { material: 'slab', out: 0.11, height: 0.08 }, flowers: { box: 'clay', leaves: 'leaves', bloom: 'bloom' } },
+    plain: { kind: 'window', width: 1.15, height: 1.55, parts: 2, transom: 1.05, colour: '#e6e0d1', reveal: 0.3, surround: { material: 'cream', width: 0.15, out: 0.055, top: 'hood' }, sill: { material: 'slab', out: 0.13, height: 0.1 }, flowers: { box: 'clay', leaves: 'leaves', bloom: 'bloom' } },
     yarddoor: { kind: 'door', width: 1.05, height: 2.2, parts: 1, bars: [1, 3], colour: '#3f4f47', reveal: 0.2, lamp: 'iron' },
-    balcony: { kind: 'window', width: 1.3, height: 2.15, parts: 2, transom: 1.6, colour: '#e6e0d1', reveal: 0.26, surround: { material: 'cream', width: 0.11, out: 0.03 }, sill: { material: 'slab', out: 0.05, height: 0.05 } },
+    balcony: { kind: 'window', width: 1.3, height: 2.15, parts: 2, transom: 1.6, colour: '#e6e0d1', reveal: 0.3, surround: { material: 'cream', width: 0.15, out: 0.055, top: 'hood' }, sill: { material: 'slab', out: 0.05, height: 0.05 } },
     french: { kind: 'window', width: 1.3, height: 2.35, parts: 2, transom: 1.72, colour: '#ece6d8', reveal: 0.17, surround: { material: 'cream', width: 0.17, out: 0.07, top: 'gable' } },
     vent: { kind: 'louvre', width: 0.3, height: 0.3, colour: '#8b8577', reveal: 0.03 },
     attic: { kind: 'window', width: 0.9, height: 1.05, parts: 2, transom: 0.72, colour: '#ece6d8', reveal: 0.08, surround: { material: 'cream', width: 0.08, out: 0.03 }, sill: { material: 'sheet', out: 0.05, height: 0.05 } },
@@ -202,7 +204,7 @@ export const DEMO_HOUSE: HouseSpec = {
           balconies: [balcony([6, 8.4], [4.3, 7.3]), balcony([11.6, 14], [4.3, 7.3])],
         },
       ],
-      trims: [cornice(FRONT_TOP, [0, 3, 4, 5]), course(FRONT_TOP - 0.6, 0.24, 0.5, [1, 2], 'slab'), course(3.8, 0.07, 0.16, [1, 2]), course(6.94, 0.05, 0.14, [1, 2]), course(3.94, 0.17, 0.32, [0, 3, 4, 5]), plinth([0, 3, 4, 5])],
+      trims: [cornice(FRONT_TOP, [0, 3, 4, 5]), course(FRONT_TOP - 0.6, 0.24, 0.5, [1, 2], 'slab'), course(3.8, 0.07, 0.16, [1, 2]), course(6.94, 0.09, 0.24, [1, 2]), course(3.94, 0.17, 0.32, [0, 3, 4, 5]), plinth([0, 3, 4, 5])],
       quoins: [{ edges: [0, 3, 4, 5], material: 'corner', z: [4.34, FRONT_TOP - 0.85], long: 0.62, short: 0.4, height: 0.39, out: 0.05 }],
       pipes: [
         { edge: 4, x: 7.54, z: [0.35, 9.75], material: 'pipe' }, { edge: 4, x: 26.46, z: [0.35, 9.75], material: 'pipe' }, { edge: 5, x: 7.95, z: [0.35, 9.75], material: 'pipe' }, { edge: 5, x: 18.05, z: [0.35, 9.75], material: 'pipe' },
