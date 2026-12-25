@@ -126,7 +126,7 @@ export function spraySheet(bare = false): THREE.DataTexture {
       if (bare) for (let j = 0, n2 = Math.max(3, Math.round(long / 13)); j < n2; j++) { const [px, py, pa] = arm[Math.floor(((j + 0.7) / n2) * (arm.length - 1))]!, o = j % 2 ? 1 : -1; twig(px, py, pa + o * (0.5 + 0.5 * c(k, j, 6)), 16 + 26 * c(k, j, 7), 0.9, -o * 0.3); }
     }
     if (bare) continue;
-    // Leaves sit together at the ends of the twigs, sixty small ones to a bunch, with air between the bunches: gaps this wide are
+    // Leaves sit together at the ends of the twigs, sixty small ones to a shoot, with air between the bunches: gaps this wide are
     // still there when the tree is far away. Of a few places a bunch takes the one that is furthest from the rest.
     const bunches: [number, number][] = [];
     for (let k = 0; k < 21; k++) {
@@ -136,9 +136,13 @@ export function spraySheet(bare = false): THREE.DataTexture {
         if (d > best) { best = d; at = [x, y]; }
       }
       bunches.push(at);
-      // No bunch is a disc: it is longer than it is wide, has three or four lobes, and frays at its rim, so its smaller copies are ragged too.
-      const lie = c(k, 25) * 6.283, long = 1.12 + 0.3 * c(k, 26), lobes = 3 + (k % 2), turn = c(k, 27) * 6.283;
-      for (let j = 0; j < 62; j++) { const w = j * 2.39996 + k, o = Math.sqrt((j + 0.5) / 62), R = 20 * o * (1 + o * (0.34 * Math.sin(lobes * w + turn) + 0.3 * (c(k, j, 28) - 0.5))), p = Math.cos(w) * R * long, s = (Math.sin(w) * R) / long, a = Math.atan2(p * Math.sin(lie) + s * Math.cos(lie), p * Math.cos(lie) - s * Math.sin(lie)), r = Math.hypot(p, s); leaves.push([at[0] + Math.cos(a) * r, at[1] + Math.sin(a) * r, a + (c(k, j, 22) - 0.5) * 1.6, 0.6 * c(k, 23) + 0.4 * c(k, j, 24)]); }
+      // A bunch is a shoot, never a disc: it points out of the spray, forks twice and ends in tips, so its smaller copies have tips too.
+      const out = Math.atan2(at[1] - half * 0.3, at[0] - half / 2) + (c(k, 25) - 0.5) * 1.5, size = 0.8 + 0.45 * c(k, 26), fork = 0.5 + 0.35 * c(k, 27);
+      for (let j = 0; j < 62; j++) {
+        const arm = j % 9 < 5 ? 0 : j % 9 < 7 ? 1 : -1, t = c(k, j, 21), long = (arm ? 30 : 58) * size, way = out + arm * fork, from = arm ? (arm > 0 ? -8 : 2) * size : -28 * size;
+        const wide = (c(k, j, 20) - 0.5) * 2 * (arm ? 7 : 9.5) * size * (0.35 + 0.65 * Math.sin(Math.PI * Math.min(1, 0.22 + 0.78 * t))), x = at[0] + Math.cos(out) * from + Math.cos(way) * long * t - Math.sin(way) * wide, y = at[1] + Math.sin(out) * from + Math.sin(way) * long * t + Math.cos(way) * wide;
+        leaves.push([x, y, way + (wide > 0 ? 0.7 : -0.7) + (c(k, j, 22) - 0.5) * 1.1, 0.6 * c(k, 23) + 0.4 * c(k, j, 24)]);
+      }
     }
     leaves.sort((a, b) => a[3] - b[3]).forEach(([px, py, way, any], k) => {
       const L = 2.9 + 1.7 * c(k, 11), W = L * (0.6 + 0.16 * c(k, 12)), ux = Math.cos(way), uy = Math.sin(way), x = px, y = py, rise = 0.62 + 0.68 * any, hue = (c(k, 13) - 0.5) * 9;

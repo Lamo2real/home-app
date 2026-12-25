@@ -46,6 +46,13 @@ describe('houses in the way of the home', () => {
     c.look(new THREE.Vector3(8, 45, 80), 0); expect(one()).toBe(255);
     c.look(new THREE.Vector3(8, 90, 150), 1); expect(one()).toBe(0); // from far off it is whole, and stays
   });
+  it('on a phone, which stands further off, the house before the home goes from there too; the one behind it and the one far to the side stay', () => {
+    const c = new Clearing(spec, () => 0), FAR = new THREE.Vector3(0, 115, 118);
+    c.set(true, true);
+    c.look(FAR, 0); expect(gone(c)).toEqual([0, 0, 0]);
+    c.look(FAR, 1, true); expect(gone(c)).toEqual([255, 0, 0]); // the same place, a tall picture
+    c.look(FAR, 2, false); expect(gone(c)).toEqual([0, 0, 0]);
+  });
   it('a photograph that wants every house for a moment leaves the same ones gone after it', () => {
     // Every place the eye can rest, the verges too: come in from the south, where houses are held a little longer.
     for (const eye of Array.from({ length: 200 }, (_, i) => new THREE.Vector3(i * 0.7, 60 + (i % 5) * 6, 80))) {

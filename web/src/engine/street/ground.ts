@@ -10,6 +10,7 @@ import { groundAt, ownHouses, type AreaKind, type P2, type StreetSpec } from '..
 import { drawsPlain } from '../light/no-card';
 import { reliefZ } from '../pictures/squeeze';
 import { GROUND_FILES, layers, picture, plainLayers, setOf } from './assets';
+import { boundsOf } from './houses';
 import { outside, type Quality, type StreetLight } from './light';
 import { areaOf, contours, fillRing, hasKerb, readMap, roadMap, shareRing, simplify, toLine, type Area } from './maps';
 
@@ -141,6 +142,18 @@ export function* buildGround(spec: StreetSpec, light: StreetLight, quality: Qual
       }
     }
     for (let i = 0; i < cells * cells; i++) if (!paved[i] && road[i]! > 0) put(i, 'gravel');
+    // Where a house steps aside (clear.ts) lies a small garden and not bare sand: a lawn with a gravel path round it and one across each way.
+    for (const h of spec.houses) {
+      const o = h.outline, box = boundsOf(o), mx = (box[0] + box[2]) / 2, my = (box[1] + box[3]) / 2;
+      let long = 0, ux = 1, uy = 0;
+      o.forEach((a, i) => { const b = o[(i + 1) % o.length]!, l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l > long) { long = l; ux = (b[0] - a[0]) / l; uy = (b[1] - a[1]) / l; } });
+      const rim = [...o, o[0]!];
+      fillRing(fine, [o], (i) => {
+        if (paved[i] || road[i]! <= 0) return;
+        const e = fine.x0 + ((i % cells) + 0.5) * fine.cell, n = fine.y0 + (Math.floor(i / cells) + 0.5) * fine.cell, x = e - mx, y = n - my;
+        if (toLine(rim, e, n).d > 1.6 && Math.abs(x * ux + y * uy) > 0.9 && Math.abs(x * uy - y * ux) > 0.9) put(i, 'grass');
+      });
+    }
     // An area takes only its share of the cells on its edge: first of what lay there before all areas, then of the areas
     // before it, so two lawns side by side leave no seam.
     const maps = special ? [kinds, over] : [kinds], bare = maps.map((m) => m.slice()), taken = new Float32Array(cells * cells), old = new Float32Array(8);
@@ -334,7 +347,7 @@ vec3 stMirrored(vec2 from, vec3 d) {
     rough: 'roughnessFactor = mix(0.93, 0.28, stSoak);',
     mirror: 'stShine',
     // The lamps stand at the crossings: under each the dark road shows its pool as plainly as the pale pavement does, and next to lamps the moon counts for less.
-    light: 'if (vLevel < 0.5) { stLamps *= vec3(1.55, 1.72, 1.95); stLamps += stLow * stGlowK * vec3(0.075, 0.072, 0.066); } stLit *= 1.0 - 0.45 * stNight;',
+    light: 'if (vLevel < 0.5) { stLamps *= vec3(1.55, 1.72, 1.95); stLamps += stLow * stGlowK * vec3(0.125, 0.108, 0.082); } stLit *= 1.0 - 0.45 * stNight;',
     // Dry asphalt is worn smooth: looking along it toward a street lamp a long soft sheen lies on it, wider than the lamp's own pool.
     last: /* glsl */ `
   if (vLevel < 0.5 && stNight > 0.02) {
