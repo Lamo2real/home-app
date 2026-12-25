@@ -55,6 +55,9 @@ export function setHouseBounce(s: { direction: { x: number; y: number; z: number
   // Pale plaster and paving: warmer than what falls on them.
   bounce.value.copy(sun.add(sky)).multiply(new THREE.Color(0.112, 0.106, 0.096));
 }
+/** No sun map yet: one point of the right kind. With nothing at all in its place the shader has a picture that is no depth, and a browser may then not draw the house (three.js fills in none by itself). */
+export const NO_SUN = new THREE.DepthTexture(1, 1, THREE.UnsignedIntType);
+NO_SUN.compareFunction = THREE.LessEqualCompare; NO_SUN.needsUpdate = true;
 export type HouseUniforms = ReturnType<typeof houseUniforms>;
 /** How many chimneys leave soot on the roof below them. */
 export const STACKS = 8;
@@ -94,7 +97,7 @@ export function houseUniforms(materials: HouseMaterial[], windows: HouseWindow[]
     /** 1 while you look out of the home: the piece of wall right before its rooms, with its windows, is left out. */
     hsOut: { value: 0 },
     /** The sun on the house while you look out (sun-map.ts): the picture, from the world into it, and the sun it was made for; w: how wide one of its points is, metres, 0 for none. */
-    hsSunMap: { value: null as THREE.DepthTexture | null }, hsSunAt: { value: new THREE.Matrix4() }, hsSunTo: { value: new THREE.Vector4(0, 1, 0, 0) },
+    hsSunMap: { value: NO_SUN }, hsSunAt: { value: new THREE.Matrix4() }, hsSunTo: { value: new THREE.Vector4(0, 1, 0, 0) },
     /** The cut lies open over the home's rooms: 0 shut .. 1 open (engine/light/surfaces.ts). */
     hsCutOpen: { value: 0 }, capNight, capTint,
     /** The walls you are behind then, a bit each by their number (house/build.ts): of those only odd edges would show. */

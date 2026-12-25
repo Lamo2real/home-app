@@ -5,7 +5,7 @@
  * again only when the sun has moved: nothing is drawn for it from one frame to the next.
  */
 import * as THREE from 'three';
-import type { HouseUniforms } from './material';
+import { NO_SUN, type HouseUniforms } from './material';
 
 /** A sun that has turned less than this, as the cosine, still throws the same shadows. */
 const SAME = Math.cos((0.4 * Math.PI) / 180);
@@ -66,7 +66,7 @@ export class SunMap {
     this.target?.depthTexture?.dispose();
     this.target?.dispose();
     this.material.dispose();
-    this.u.hsSunMap.value = null;
+    this.u.hsSunMap.value = NO_SUN;
     this.u.hsSunTo.value.w = 0;
   }
 }
