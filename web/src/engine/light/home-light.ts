@@ -295,7 +295,7 @@ export class HomeLight {
         const [turn, up] = PRESET_SUN[mode.time], a = this.azimuth() + (turn * Math.PI) / 180, e = (up * Math.PI) / 180;
         this.toSun.set(Math.sin(a) * Math.cos(e), Math.sin(e), Math.cos(a) * Math.cos(e));
         const room = this.sunFor ? this.rooms.list.find((r) => r.ids.includes(this.sunFor!)) : undefined;
-        if (room && this.mood.sunE > 0.05) sunInto(room, this.toSun);
+        if (room && this.mood.sunE > 0.05) sunInto(room, this.toSun, this.mood.sunE > 3);
       }
     }
     if (this.aside) return;

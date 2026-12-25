@@ -95,6 +95,16 @@ describe('what dresses the walls', () => {
     }
   });
 
+  it('two windows side by side share one rod, held once where they meet', () => {
+    const l = room(), o = l.walls[0]!.openings![0]!, two = { ...l, walls: l.walls.map((w, i) => (i ? w : { ...w, openings: [{ ...o, id: 'a', at: 1.5, width: 1.4 }, { ...o, id: 'b', at: 3.3, width: 1.4 }] })) };
+    const rods = (dressingPlan(two).get(0) ?? []).filter((i) => i.k === 'rod');
+    expect(rods).toHaveLength(1);
+    expect(rods[0]!.x0).toBeLessThan(0.8); expect(rods[0]!.x1).toBeGreaterThan(4);
+    expect(rods[0]!.mid).toHaveLength(1);
+    expect(rods[0]!.mid![0]).toBeCloseTo(2.4, 1);
+    expect(kinds(two, 0).filter((k) => k === 'curtain')).toHaveLength(4);
+  });
+
   it('nothing is hung where something of the owner stands against the wall', () => {
     const where = (l: HomeLayout) => all(l).filter((x) => x.i.k === 'art');
     const before = where(room());

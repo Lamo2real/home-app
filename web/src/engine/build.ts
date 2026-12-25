@@ -16,6 +16,7 @@ import {
 } from './furniture/lamps';
 import { drawPiece } from './furniture/pieces';
 import { windowFrame } from './furniture/wall-dressing';
+import { drawsPlain } from './light/no-card';
 import { CUT, M, WALL_COLOR, disposeObject, floorMaterial, isSharedMaterial, shareMaterial } from './materials/palette';
 import { Kit, dressing, finite, mesh, paint } from './materials/shapes';
 import { buildThresholds } from './thresholds';
@@ -379,7 +380,7 @@ export function buildShadowRoof(rooms: LayoutRoom[], walls: Wall[]) {
  * the top of the walls, lit by the lamps. Hidden in the dollhouse view; never picked, never casts
  * (the shadow-only roof above does that).
  */
-export function buildCeiling(rooms: LayoutRoom[], walls: Wall[]) {
+export function buildCeiling(rooms: LayoutRoom[], walls: Wall[], lamps: readonly Fixture[] = []) {
   const group = new THREE.Group();
   group.name = 'ceiling';
   const top = wallTop(walls);
@@ -403,7 +404,66 @@ export function buildCeiling(rooms: LayoutRoom[], walls: Wall[]) {
     m.name = 'cornice';
     group.add(m);
   }
+  const work = drawsPlain() ? null : plasterwork(rooms, lamps);
+  if (work) {
+    const m = mesh(work, M.ceiling, false);
+    m.position.y = top - 0.002;
+    m.raycast = () => {};
+    m.name = 'plasterwork';
+    group.add(m);
+  }
   return group;
+}
+
+/** The rooms whose ceilings old houses made something of, and the lamps that hang from the middle of a rose. */
+const STUCCO = new Set<LayoutRoom['archetype']>(['living_room', 'dining', 'bedroom', 'kids_bedroom', 'office']), ROSE = new Set<Fixture['kind']>(['ceiling', 'pendant', 'chandelier']);
+/** A frame on the ceiling, seen from its end: how far in from the edge of the room, and how far down, m. */
+const FRAME = [[0.36, 0], [0.364, -0.012], [0.378, -0.02], [0.396, -0.02], [0.41, -0.012], [0.418, -0.006], [0.436, -0.006], [0.44, 0]] as const;
+/** A rose, from its rim to its middle: how far out, and how far down, m. */
+const ROSE_AT = [[0.38, 0], [0.376, -0.012], [0.36, -0.022], [0.342, -0.02], [0.332, -0.008], [0.3, -0.007], [0.27, -0.014], [0.255, -0.026], [0.236, -0.03], [0.05, -0.03]] as const;
+/**
+ * Plaster on a flat ceiling, as rooms of 1900 have it (docs/MATERIALS.md "On the walls"): a thin frame a step in from the walls, and a rose
+ * round the lamp that hangs in it. One mesh for the home, in the ceiling's own paint.
+ */
+function plasterwork(rooms: LayoutRoom[], lamps: readonly Fixture[]): THREE.BufferGeometry | null {
+  const pos: number[] = [], uv: number[] = [];
+  type P = readonly [number, number, number];
+  const face = (a: P, b: P, c: P, d: P) => { for (const p of [a, b, c, a, c, d]) { pos.push(...p); uv.push(p[0], p[2]); } };
+  for (const room of rooms) {
+    const pts = STUCCO.has(room.archetype) ? roomPoints(room) : null;
+    if (!pts) continue;
+    const area = pts.reduce((n, a, i) => { const b = pts[(i + 1) % pts.length]!; return n + a[0] * b[1] - b[0] * a[1]; }, 0) / 2, turn = Math.sign(area) || 1;
+    const line = (area > 0 ? [...pts] : [...pts].reverse()).filter((a, i, all) => { const b = all[(i + 1) % all.length]!; return Math.hypot(b[0] - a[0], b[1] - a[1]) > 1e-3; }), n = line.length;
+    const way = line.map((a, i) => { const b = line[(i + 1) % n]!, l = Math.hypot(b[0] - a[0], b[1] - a[1]); return [(b[0] - a[0]) / l, (b[1] - a[1]) / l, l] as const; });
+    /** The corners of the room's outline drawn in by `d`; null where it would fold over itself. */
+    const inset = (d: number): [number, number][] | null => {
+      const c = line.map((a, i): [number, number] => {
+        const u = way[(i + n - 1) % n]!, v = way[i]!, k = 1 + u[0] * v[0] + u[1] * v[1];
+        return k < 0.2 ? [NaN, NaN] : [a[0] - ((u[1] + v[1]) * d) / k, a[1] + ((u[0] + v[0]) * d) / k];
+      });
+      return c.every((p, i) => { const q = c[(i + 1) % n]!, v = way[i]!; return (q[0] - p[0]) * v[0] + (q[1] - p[1]) * v[1] > 0.3; }) ? c : null;
+    };
+    const rings = Math.abs(area) > 5 && n > 2 && turn ? FRAME.map(([d]) => inset(d)) : [];
+    if (rings.length && rings.every((q) => q)) for (let k = 0; k + 1 < FRAME.length; k++) for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n, o = rings[k]!, q = rings[k + 1]!, y0 = FRAME[k]![1], y1 = FRAME[k + 1]![1];
+      face([o[i]![0], y0, o[i]![1]], [o[j]![0], y0, o[j]![1]], [q[j]![0], y1, q[j]![1]], [q[i]![0], y1, q[i]![1]]);
+    }
+    for (const f of lamps) if (f.roomId === room.id && ROSE.has(f.kind)) {
+      const [x, , z] = f.position, near = line.some((a, i) => { const v = way[i]!; return Math.abs((x - a[0]) * v[1] - (z - a[1]) * v[0]) < 0.95; });
+      if (near) continue;
+      const at = (r: number, y: number, i: number): P => [x + r * Math.cos((i * Math.PI) / 24), y, z + r * Math.sin((i * Math.PI) / 24)];
+      for (let k = 0; k + 1 < ROSE_AT.length; k++) for (let i = 0; i < 48; i++) {
+        const [r0, y0] = ROSE_AT[k]!, [r1, y1] = ROSE_AT[k + 1]!;
+        face(at(r0, y0, i), at(r0, y0, i + 1), at(r1, y1, i + 1), at(r1, y1, i));
+      }
+    }
+  }
+  if (!pos.length) return null;
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.computeVertexNormals();
+  return g;
 }
 
 /** The plaster moulding where a ceiling meets a wall, seen from its end: how far out from the wall and how far down, m. No lower than

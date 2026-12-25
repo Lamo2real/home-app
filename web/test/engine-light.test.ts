@@ -289,6 +289,18 @@ describe('the rooms (docs/LIVE-SUN.md "The rooms")', () => {
     expect(sunShare({ windows: [] }, still)).toBe(0);
   });
 
+  it('in a room with windows on two sides a high sun comes in by the one and skims the wall you see through the other', () => {
+    const r = roomShapes(layout).list.find((q) => q.ids.includes('living'))!, to = new THREE.Vector3(0.1, 0.66, -0.75).normalize();
+    sunInto(r, to, true);
+    expect(sunShare(r, to)).toBeGreaterThan(0.1);
+    // The most glass looks one way: what is seen through it faces back at it, and has the sun on it at a slant.
+    const most = r.windows.reduce((a, b) => (b.w * b.h > a.w * a.h ? b : a)).normal, slant = most.dot(to);
+    expect(slant).toBeGreaterThan(0.3); expect(slant).toBeLessThan(0.6);
+    const again = to.clone();
+    sunInto(r, again, true);
+    expect(again.distanceTo(to)).toBeLessThan(1e-9);
+  });
+
   it('between two doorways that lead to different rooms the light changes with no edge', () => {
     const { data } = home.map, share = (c: number) => data[c * 4 + 3]!;
     const steps: number[] = [];
