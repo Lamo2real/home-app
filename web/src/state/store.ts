@@ -751,7 +751,7 @@ export class Store {
   }
 
   setOnline(online: boolean) {
-    if (!online && this.state.online) playSound('error'); // the offline toast
+    if (!online && this.state.online && this.state.mode !== 'demo') playSound('error'); // the offline note, which the demo has none of
     this.set({ online });
     if (online && this.state.status === 'ready') this.refreshNow();
     if (online) this.saveSoon();

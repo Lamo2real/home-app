@@ -92,11 +92,7 @@ function App({ ctx }: { ctx: Boot }) {
   window.__lumenStore = store; // for tests and the console
   useEffect(() => {
     const vis = () => store.setVisible(document.visibilityState === 'visible');
-    const on = () => {
-      store.setOnline(true);
-      // Opened with no internet: nobody has to find "Try again" once it is back.
-      if (store.get().status === 'error') void store.retry();
-    };
+    const on = () => store.setOnline(true);
     const off = () => store.setOnline(false);
     document.addEventListener('visibilitychange', vis);
     window.addEventListener('online', on);
