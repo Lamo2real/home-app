@@ -323,10 +323,6 @@ the ones without get a pair of curtains at their sides, and there is a room behi
 edge can be told apart. The glass is two panes: it mirrors about an eighth straight on, more at a slant, and one sash in four hangs so that it
 catches more. In it the sky ends at a roof with a chimney, bent by the old glass, over the yard's own wall. A dark line of putty runs round each pane.
 
-**What the weather does to the stone** (`WALLS`): every length of a surround, a corner stone or the cornice has a shade of its own, with soot in soft runs.
-What lies open to the rain (the top of the cornice, a hood, a sill) is covered with folded zinc: bare plaster there was a white band round the house.
-Window frames were not all painted in the same year: some are white, most have gone cream or grey.
-
 ### Shops
 
 Two shop windows beside each other are one shop, and no two shops beside each other sell the same (`house/shops.ts`): books, a cafe,

@@ -399,21 +399,7 @@ void hsSurface() {
   }
   float splash = (1.0 - up) * smoothstep(1.1, 0.0, high + 0.35 * patches);
   c = mix(c, c * vec3(0.66, 0.62, 0.57), 0.55 * splash * D.y);
-  // Stone round the windows, on the corners and in the cornice stands out into the rain: every length of it has a shade of its own, and soot lies in broad soft runs on it.
-  float cut_ = step(0.95, D.y) * step(hsRoof[i], 0.1) * step(1.7, high), trim_ = cut_ * step(C.z, 0.895) * (1.0 - up) * (1.0 - hsOut);
-  if (trim_ > 0.0) {
-    float soot = smoothstep(0.32, 0.78, hsNoise(vec2(dot(vHsP.xz, vec2(1.7, 1.3)), vHsP.y * 0.62) + 23.0) * 0.6 + hsNoise(vec2(dot(vHsP.xz, vec2(7.1, 6.3)), vHsP.y * 1.9) + 5.0) * 0.4);
-    c *= (0.9 + 0.12 * hsHash2(floor(vec2(dot(vHsP.xz, vec2(0.71, 0.63)), vHsP.y / 1.6)) + 3.0)) * mix(vec3(1.0), vec3(0.66, 0.625, 0.565), 0.75 * soot * trim_);
-  }
-  // What lies open to the rain, the top of a cornice, a hood or a sill, is covered with sheet: weathered zinc, folded where two lengths meet. Bare plaster there was a white band round the house.
-  float sheet_ = cut_ * smoothstep(0.3, 0.5, vHsN.y);
-  if (sheet_ > 0.0) {
-    float l = dot(vHsP.xz, abs(vHsN.x) + abs(vHsN.z) > 0.05 ? normalize(vec2(-vHsN.z, vHsN.x)) : vec2(0.62, 0.78)) / 1.3, w = fwidth(l) * 0.7;
-    float fold = (1.0 - smoothstep(0.012, 0.02 + w, 0.5 - abs(fract(l) - 0.5))) * min(1.0, 0.03 / max(w, 0.03) + 0.2);
-    vec3 zinc = vec3(0.2, 0.2, 0.195) * (0.84 + 0.2 * hsHash(floor(l) + 7.0)) * (0.8 + 0.45 * hsNoise(vHsP.xz * 1.9 + vHsP.y)) * (1.0 - 0.35 * fold);
-    c = mix(c, zinc, sheet_);
-  }
-  hsRough = clamp(mix(C.z, 0.7, sheet_) + worn + 0.12 * (0.45 - tone.g * 0.45) * D.y, 0.08, 1.0);
+  hsRough = clamp(C.z + worn + 0.12 * (0.45 - tone.g * 0.45) * D.y, 0.08, 1.0);
   hsMetal = C.w;
   hsBump = vec3((rel.rg * 2.0 - 1.0) * D.x * on * (1.0 - smoothstep(0.012, 0.06, wide)) + seam, 1.0);
   hsOpen = vHsShade * mix(1.0, mix(0.78, 1.0, smoothstep(0.0, 8.0, high)), (1.0 - up) * (1.0 - hsOut) * (1.0 - 0.7 * hsLit)); // low between the houses a wall sees less of the sky
@@ -590,8 +576,6 @@ Hw hwLook() {
   vec3 pane = hwPane(p, S, A, B, C);
   // The woodwork: a dark gap where sash meets frame, a soft bevel, a little darker low down where rain sits.
   vec3 paint = mix(B.rgb, D.rgb, hwIn(pane.x, a)) * (0.93 + 0.1 * hsNoise(p * 7.0 + s)) * (1.0 - 0.62 * w0.y * fine) * (1.0 - 0.18 * smoothstep(sash - 0.016, sash, pane.x) * fine) * (1.0 - 0.12 * smoothstep(0.3, 0.0, p.y)) * (1.0 - 0.42 * hsOut * (1.0 - hsLit) * smoothstep(S.y - 0.32, S.y - 0.02, p.y));
-  // No two were painted in the same year: some are white, most have gone cream or grey.
-  paint *= mix(vec3(1.0), mix(vec3(0.8, 0.755, 0.65), vec3(0.72, 0.72, 0.7), step(0.6, r.x)), hsHash(s + 201.0) * step(kind, 0.5) * (1.0 - hsOut));
   if (kind > 1.5 && kind < 2.5 && (A.z <= 0.0 || p.y < A.z)) {
     // A door: leaves with sunk panels; the top panel is glass when there are three or more.
     float n = max(1.0, C.y), cy = pane.z * n, row = floor(cy), H = (A.z > 0.0 ? A.z : S.y) - A.w * 1.5, fy = fract(cy) * H / n, W = S.x / A.y - A.w * 1.6, fx = pane.y * W;
@@ -709,8 +693,6 @@ Hw hwLook() {
   { float into_ = (1.0 - hsLit) * step(kind, 0.5) * (1.0 - yard) * (1.0 - smoothstep(-0.02, 0.02, roofs_)); F *= 1.0 - 0.62 * into_; inside *= 1.0 + 0.25 * into_ * cloth - 0.2 * into_ * (1.0 - cloth); }
   // A shop's pane is one large flat sheet: straight on you look in, at a slant the sky and the houses across lie over the goods.
   F = mix(F, max(F, 0.07 + 0.85 * (1.0 - vz) * (1.0 - vz)), 0.75 * shop * (1.0 - hsLit));
-  // Looked down on, it is the road and the dark foot of the houses over there that lie in it, and the goods stand out: no milky sheet.
-  mirror *= mix(1.0, 0.42, shop * down * (1.0 - hsLit));
   // Across a yard the glass is two panes: it mirrors about an eighth straight on, more at a slant, and only one sash in four hangs so that it catches more. In it the sky ends at the roofs, with a chimney, bent by the old glass; under it stands the yard's own wall.
   float some_ = step(0.75, hsHash(s + side_ * 6.1 + 13.0)), bend = 0.07 * (hsNoise(vec2(p.x * 3.1, p.y * 1.3) + s * 3.0 + side_ * 5.0) - 0.5), edge_ = smoothstep(-0.014 - px, 0.014 + px, p.y / S.y - 0.5 + 0.5 * (hsHash(s + side_ * 2.3) - 0.5) + bend + 0.05 * step(0.5, fract(p.x * 0.8 + r.x * 3.0)) - 0.09 * hwSpan(fract(p.x * 0.7 + r.z * 5.0), 0.3, 0.45, 0.01));
   mirror = mix(mirror, hsGrey(0.85 * across, 0.2), yard); F = mix(F, max(F, mix(0.13, 0.2, edge_) + some_ * mix(0.12, 0.26, edge_)), yard * step(kind, 1.5));
