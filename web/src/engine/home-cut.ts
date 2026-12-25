@@ -170,7 +170,7 @@ export class HomeCut {
       if (has) { this.mend(has.meshes); has.extra.forEach((o) => this.drop(o)); this.things.delete(f.id); }
       const obj = y === null ? null : model.objectFor({ kind: 'furniture', id: f.id });
       if (!obj) continue;
-      const cut = this.cutThing(obj, f, y!);
+      const cut = this.cutThing(obj, f, y!, layout);
       for (const m of cut.meshes) this.heights.set(m, cut.hung ? -Infinity : y!);
       this.things.set(f.id, { key, ...cut });
     }
@@ -263,18 +263,26 @@ export class HomeCut {
     return out;
   }
 
-  private cutThing(obj: THREE.Object3D, f: Furniture, y: number): { extra: THREE.Object3D[]; meshes: THREE.Mesh[]; hung: boolean } {
+  private cutThing(obj: THREE.Object3D, f: Furniture, y: number, layout: HomeLayout): { extra: THREE.Object3D[]; meshes: THREE.Mesh[]; hung: boolean } {
     const h = furnitureSize(f)[1], foot = f.position[1], hung = foot > 0.2 && (y - foot) / h < LEAST;
     const edges = new Map<THREE.Mesh, THREE.Box3>(), meshes = this.cutAll(obj, null, hung ? -100 : y, edges);
     // Closed on top, in the stuff of its largest part.
     let best: [THREE.Mesh, THREE.Box3] | null = null, area = 0;
     for (const e of edges) { const s = e[1].getSize(new THREE.Vector3()), a = s.x * s.z; if (a > area) { area = a; best = e; } }
     if (f.kind === 'counter') {
-      const [w, , d] = furnitureSize(f), back = new THREE.Mesh(backOf(w, h - 0.04, -d / 2 - 0.003), M.wall);
-      back.raycast = () => {};
-      back.userData = { decor: true, cutTop: true };
-      obj.add(back);
-      return { extra: [back], meshes, hung };
+      // Its back, and an end of it that stands against a low wall too.
+      const [w, , d] = furnitureSize(f), turn = ((f.rotation ?? 0) * Math.PI) / 180, extra: THREE.Object3D[] = [];
+      for (const [x, z, way, wide] of [[0, -d / 2, 0, w], [-w / 2, 0, 1, d], [w / 2, 0, -1, d]] as const) {
+        if (this.lowAt([f.position[0] + x * Math.cos(turn) + z * Math.sin(turn), f.position[2] - x * Math.sin(turn) + z * Math.cos(turn)], 0.16, layout) === null) continue;
+        const back = new THREE.Mesh(backOf(wide, h - 0.04, -0.008), M.wall);
+        back.position.set(x, 0, z);
+        back.rotation.y = (way * Math.PI) / 2;
+        back.raycast = () => {};
+        back.userData = { decor: true, cutTop: true };
+        obj.add(back);
+        extra.push(back);
+      }
+      return { extra, meshes, hung };
     }
     if (!best || hung || area < 0.03) return { extra: [], meshes, hung };
     const [m, box] = best, s = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3()), g = new THREE.PlaneGeometry(s.x, s.z).rotateX(-Math.PI / 2);

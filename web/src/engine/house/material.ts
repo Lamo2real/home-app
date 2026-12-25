@@ -394,9 +394,9 @@ void hsSurface() {
   } else if (HS_LAYER) {
     // The roof beside the home, open layer by layer (low-roof.ts LAYERS): boards, wool, concrete.
     float fine = 1.0 - smoothstep(0.004, 0.02, wide), grain = hsNoise(vHsUv * vec2(9.0, 60.0));
-    if (vHsRim < 4.4e4) { float b = vHsUv.x / 0.16, gap = (0.5 - abs(fract(b) - 0.5)) * 0.16; hsColour = vec3(0.36, 0.235, 0.135) * (0.8 + 0.4 * hsHash(floor(b) + 3.0)) * (1.0 + 0.3 * fine * (grain - 0.5)) * mix(1.0, 0.35, (1.0 - smoothstep(0.004, 0.008 + 0.7 * fwidth(vHsUv.x), gap)) * min(1.0, 0.012 / max(fwidth(vHsUv.x), 0.012) + 0.3)); }
-    else if (vHsRim < 4.8e4) hsColour = vec3(0.56, 0.46, 0.27) * (0.8 + 0.25 * hsNoise(vHsUv * 14.0) + 0.2 * fine * hsNoise(vHsUv * 70.0));
-    else hsColour = vec3(0.36, 0.35, 0.33) * (0.86 + 0.2 * hsNoise(vHsUv * 5.0) + 0.16 * fine * hsNoise(vHsUv * 90.0));
+    if (vHsRim < 4.4e4) { float b = vHsUv.x / 0.16, gap = (0.5 - abs(fract(b) - 0.5)) * 0.16; hsColour = vec3(0.25, 0.175, 0.115) * (0.8 + 0.4 * hsHash(floor(b) + 3.0)) * (1.0 + 0.3 * fine * (grain - 0.5)) * mix(1.0, 0.35, (1.0 - smoothstep(0.004, 0.008 + 0.7 * fwidth(vHsUv.x), gap)) * min(1.0, 0.012 / max(fwidth(vHsUv.x), 0.012) + 0.3)); }
+    else if (vHsRim < 4.8e4) hsColour = vec3(0.4, 0.34, 0.23) * (0.8 + 0.25 * hsNoise(vHsUv * 14.0) + 0.2 * fine * hsNoise(vHsUv * 70.0));
+    else hsColour = vec3(0.3, 0.29, 0.275) * (0.86 + 0.2 * hsNoise(vHsUv * 5.0) + 0.16 * fine * hsNoise(vHsUv * 90.0));
     hsRough = 0.95; hsMetal = 0.0; hsBump = vec3(0.0, 0.0, 1.0); hsOpen = vHsShade; hsSheet = 0.0;
   }
 }
