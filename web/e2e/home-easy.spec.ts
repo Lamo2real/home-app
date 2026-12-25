@@ -23,7 +23,7 @@ test('the top bar buttons have words, and the home name opens the lights setting
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(overflow).toBeLessThanOrEqual(0);
   if (isPhone(info)) {
-    // The list under Tools is wholly on the screen, each row a full target; Escape closes it.
+    // The list under More is wholly on the screen, each row a full target; Escape closes it.
     const list = (await page.locator('.more-list').boundingBox())!, wide = page.viewportSize()!.width;
     expect(list.x).toBeGreaterThanOrEqual(0);
     expect(list.x + list.width).toBeLessThanOrEqual(wide);
@@ -153,7 +153,7 @@ test('Home: room names on solid plates, the Tour key with its word, no blueprint
   expect(await page.evaluate(() => window.__lumen!.house!.view)).toBe('home');
   expect(await page.evaluate(() => window.__lumen!.house!.groundGrid.shown)).toBe(false);
 
-  // The Tour key is in the top bar, and on a phone held upright in the list under Tools, with its word "Tour" (plain words, not a bare icon).
+  // The Tour key is in the top bar, and on a phone held upright in the list under More, with its word "Tour" (plain words, not a bare icon).
   const tour = await viewKey(page, 'Take a tour of your home');
   await expect(tour).toBeVisible();
   await expect(tour.locator('.chip-text, .tod-row-name')).toBeVisible();

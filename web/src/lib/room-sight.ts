@@ -215,13 +215,13 @@ const LEAD = 260;
 const TURNS = 4;
 
 /** Covering furniture counts as this many px away from the middle of the room; what the room is known by, as many again. */
-const COVER = 1100;
+const COVER = 1500;
 /** Lying on the mark of a lamp counts as this many. */
 const TOUCH = 400;
 /** Standing on a wall and not on the floor counts as this many, and on a window or a door this many more. */
-const HANG = 260, GLASS = 800;
-/** Its edge over the top of the outer wall, where its room has no other place: that costs this many, and as many again for what is out past it. Smaller letters in a large picture cost this many. */
-const EDGE = 160, LESS = 180;
+const HANG = 480, GLASS = 1400;
+/** Its edge over the top of the outer wall, where its room has no other place: that costs this many, and as many again for what is out past it. A tighter plate in a large picture costs this many. */
+const EDGE = 160, LESS = 40;
 /** What a kitchen and a bathroom are known by. In a small picture a name that would cover much of it stands beside the home instead. */
 const FITTED = new Set(['counter', 'island', 'fridge', 'sink', 'toilet', 'bathtub', 'shower', 'washing_machine']);
 const MOST = 0.7;

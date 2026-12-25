@@ -550,8 +550,8 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
     // Then the names: each on its own room as it is seen from here, or beside the home with a line to it (lib/room-sight.ts).
     const names = ids.filter((id) => id.startsWith('room:') && seen[id]).map((id) => {
       const [w, h] = pillSize(hotspotRefs.current.get(id)!);
-      // In its smaller letters (home.css [data-less]): 12 px instead of 13, on a plate with less round them.
-      return { id, x: seen[id]!.x, y: seen[id]!.y, w, h, less: { w: Math.ceil((w - (small ? 12 : 16)) * LESS) + (small ? 8 : 12), h: Math.ceil((h - (small ? 2 : 4)) * LESS) + (small ? 0 : 2) } };
+      // In its smaller letters (home.css [data-less]): 12 px instead of 13, on a plate with less round them; on a computer the letters stay and only the plate is tighter.
+      return { id, x: seen[id]!.x, y: seen[id]!.y, w, h, less: small ? { w: Math.ceil((w - 12) * LESS) + 8, h: Math.ceil((h - 2) * LESS) } : { w: w - 8, h: h - 2 } };
     });
     const shown = names.filter((n) => seen[n.id]!.visible && n.w > 0);
     // The names of the picked lamp and of those in the chosen room stand beside their lamps; the rooms' names keep off them.

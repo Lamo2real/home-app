@@ -198,8 +198,8 @@
 /* A phone: names step aside while a panel is open. */
 @media (max-width: 767px) { .stage[data-panel] .room-tag { display: none; } .room-tag-pill { max-width: 128px; padding: 1px 6px; border-radius: 6px; font-size: var(--fs-s); } }
 /* In a room with no place for the usual ones, smaller letters (Stage.tsx LESS). */
-.room-tag[data-less] .room-tag-pill { padding: 1px 5px; font-size: 0.75rem; }
-@media (max-width: 767px) { .room-tag[data-less] .room-tag-pill { padding: 0 3px; } }
+.room-tag[data-less] .room-tag-pill { padding: 1px 4px; }
+.stage[data-grouped] .room-tag[data-less] .room-tag-pill { padding: 0 3px; font-size: 0.75rem; }
 
 /* ---------- the shelf of scenes ---------- */
 .scenebar-wrap {
@@ -276,7 +276,7 @@
     & .scene-tick { display: none; }
     & .scenebar[data-paged] {
       padding: 6px;
-      & .scene-row { padding: 1px 1px 3px; }
+      & .scene-row { padding: 1px 1px 3px; gap: 6px; }
       & .scene-chip { width: calc((100% - (var(--cards) - 1) * 6px) / var(--cards)); min-width: 0; min-height: 0; }
       & > .scene-chip { width: 84px; }
       & .scene-chip .photo { height: 36px; }

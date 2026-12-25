@@ -12,7 +12,7 @@ the **home tour**; in code it is `tour` (`lib/tour.ts`, `ui/Tour.tsx`), the phot
 
 ## What the owner sees
 
-A **Tour** button sits in the Home top bar, on a phone held upright in the list under **Tools** (Play icon, the word "Tour", aria-label "Take a tour
+A **Tour** button sits in the Home top bar, on a phone held upright in the list under **More** (Play icon, the word "Tour", aria-label "Take a tour
 of your home"). It shows when the layout has at least one room with a shape. It opens `/tour`, which is still
 the Home tab (`tabFor` already sends unknown paths to `/`), so a link or a reload lands in the tour.
 
@@ -179,7 +179,7 @@ No energy number: Hue does not report watts, and a guess from bulb types would b
   it carries on.
 - The tour pauses while the tab is hidden, and when Reduce motion is on autoplay holds each step 6 s.
 - **Close** (top right, 48 × 48, X) or Esc leaves: back to `/`, the Home view comes back exactly as it was
-  (camera, focused room, sky), with the keyboard on the Tour button (or on Tools, which holds it).
+  (camera, focused room, sky), with the keyboard on the Tour button (or on More, which holds it).
 - Words (a 7-year-old can read them): "Tour", "Floor plan", "Walls up", "Your whole home", "Play again",
   "Done", "Pause", "Play", "Next room", "Previous room", "Leave the tour".
 - Sounds: none while it plays. **Done** and the end of the tour make no sound either; the only sound is
