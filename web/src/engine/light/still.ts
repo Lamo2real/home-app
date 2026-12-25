@@ -57,8 +57,10 @@ export type StillHost = {
 const r2 = (i: number, k: 0 | 1) => (0.5 + (i + 1) * (k ? 0.5698402909980532 : 0.7548776662466927)) % 1;
 /** Standing in a room, how much larger than its shade a lamp is taken: its shadows go soft with distance. */
 const SOFTER = 2.5;
-/** Standing in a room at night, how much wider still the moon is taken. */
-const MOON_SOFT = 1.8;
+/** Standing in a room at night, how much wider the moon is taken, and never less than so many degrees: a patch with an edge to it looks like a leak of light. */
+const MOON_SOFT = 2.8, MOON_LEAST = 1.1;
+/** How wide the sun or the moon is taken, degrees: from the street as the mood has it. In a room by day too, so its patch on the floor has the window's own shape, bars and all. */
+export const sunWide = (disc: number, inside: boolean, day: number) => (inside ? MOON_SOFT * Math.max(MOON_LEAST, disc) * (1 - day) + disc * day : disc);
 /**
  * How far aside picture `i` is taken, in parts of a point, -0.5 to 0.5 across and down. The sun has every fourth picture and each window or
  * lamp one in so many: these steps go evenly over the point in any second to eighth picture too. (R2's do not: every fourth
@@ -92,10 +94,12 @@ export function nudged(f: Frame | null, w: number, h: number, dx: number, dy: nu
   return [f ? f.fullWidth * kx : w, f ? f.fullHeight * ky : h, (f?.offsetX ?? 0) * kx + dx, (f?.offsetY ?? 0) * ky + dy, w, h];
 }
 
-/** The graphics card may be busy with something else: this long is waited for one batch, ms. Nothing more is sent meanwhile. */
-const PATIENCE_MS = 5000;
-/** One picture at a time and each still takes this long, ms, this many times in a row: the device is too slow for so many. */
-const SLOW_MS = 250, SLOW_TIMES = 4;
+/** The graphics card may be busy with something else: this long is waited for one picture, ms, and for several sent together. Nothing more is sent meanwhile. */
+const PATIENCE_MS = 5000, PATIENCE_MANY_MS = 15_000;
+/** One picture at a time and it still takes this long, ms: the next one waits a moment, so the page itself gets its turn at the graphics card. */
+const SLOW_MS = 250, BREAK_MS = 100;
+/** This long for one picture, or for all that are left, this many times in a row: the device is too slow for so many. A machine that is only busy gets every one of them, later. */
+const TOO_SLOW_MS = 600, TOO_LONG_MS = 90_000, SLOW_TIMES = 4;
 /** Given up twice, it is not tried again for this long, ms: the plain view stays, and nothing is drawn. */
 const RETRY_MS = 30_000;
 
@@ -109,7 +113,9 @@ const MAX_PIXELS = 9_500_000;
  * A phone's working pictures (docs/LIVE-SUN.md "Graphics memory"). The average has this many pixels at most. Each picture has this share of its width
  * and height: every one is taken a little aside, so together they fill the average's finer pixels.
  */
-const PHONE_PIXELS = 1_100_000, PHONE_SHARE = 0.65;
+const PHONE_PIXELS = 1_500_000, PHONE_SHARE = 0.8;
+/** How much the finished picture is sharpened: a phone's is put together from coarser ones, and needs more. */
+const SHARPER = { phone: 0.7, big: 0.25 } as const;
 
 const HALF = { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false } as const;
 
@@ -158,6 +164,8 @@ export class StillView {
   private inside = false;
   private perStep = 2;
   private slow = 0;
+  /** Before this nothing more is sent. */
+  private next = 0;
   /** The graphics card did something else since the last batch (the small photographs of the shelf): its time says nothing about this view. */
   private shared = false;
   /** How often it was given up since it was last finished, and when. */
@@ -190,8 +198,9 @@ export class StillView {
         }`,
     });
     this.show = new THREE.ShaderMaterial({
-      uniforms: { asIs: { value: false }, a: { value: null }, b: { value: null }, n: { value: 1 }, k: { value: 0 }, near: { value: 70 }, soft: { value: new THREE.Vector2() }, ltWb: lt.ltWb }, depthTest: false, depthWrite: false, vertexShader: FULL,
-      fragmentShader: `uniform bool asIs; uniform sampler2D a; uniform sampler2D b; uniform float n; uniform float k; uniform float near; uniform vec2 soft; varying vec2 vUv; ${HASH}
+      uniforms: { asIs: { value: false }, a: { value: null }, b: { value: null }, n: { value: 1 }, k: { value: 0 }, near: { value: 70 }, cell: { value: new THREE.Vector2() }, sharp: { value: 0 }, soft: { value: new THREE.Vector2() }, ltWb: lt.ltWb }, depthTest: false, depthWrite: false, vertexShader: FULL,
+      fragmentShader: `uniform bool asIs; uniform sampler2D a; uniform sampler2D b; uniform float n; uniform float k; uniform float near; uniform vec2 cell; uniform float sharp; uniform vec2 soft; varying vec2 vUv; ${HASH}
+        float seen(vec2 to) { return dot(texture2D(b, vUv + to * cell).rgb, vec3(0.3, 0.5, 0.2)) / n + 1e-4; }
         void main() {
           if (asIs) { gl_FragColor = texture2D(a, vUv); return; }
           vec4 light = texture2D(b, vUv) / n;
@@ -205,6 +214,13 @@ export class StillView {
             }
             light.rgb = sum.rgb / sum.a;
           }
+          // Averaging takes the edge off fine things (the joints of a floor, a fringe): a point that differs from those beside it differs a little more. Only as light or dark,
+          // never in colour. Past the lightest and darkest of them it goes a little way in a fine pattern, and not at all beside a lamp or a window: no edge gets a rim.
+          float own = dot(light.rgb, vec3(0.3, 0.5, 0.2)) + 1e-4;
+          vec4 by = vec4(seen(vec2(1.0, 0.0)), seen(vec2(-1.0, 0.0)), seen(vec2(0.0, 1.0)), seen(vec2(0.0, -1.0)));
+          float lo = min(own, min(min(by.x, by.y), min(by.z, by.w))), hi = max(own, max(max(by.x, by.y), max(by.z, by.w)));
+          float past = 0.4 * (hi - lo) * (1.0 - smoothstep(1.6, 3.0, hi / lo));
+          light.rgb *= clamp(own * pow(own / dot(by, vec4(0.25)), sharp * k), lo - past, hi + past) / own;
           gl_FragColor = vec4(light.rgb, 1.0);
           ltKeep = light.a;
           #include <tonemapping_fragment>
@@ -241,7 +257,7 @@ export class StillView {
     this.sum ??= new THREE.WebGLRenderTarget(...this.whole, { ...HALF, depthBuffer: false });
     if (!this.plain) { this.plain = new THREE.FramebufferTexture(w, h); this.plain.colorSpace = THREE.NoColorSpace; }
     if (kept) this.putBack(); else this.keep();
-    this.n = 0; this.done = false; this.running = true; this.slow = 0;
+    this.n = 0; this.done = false; this.running = true; this.slow = this.next = 0;
     this.warm();
   }
 
@@ -387,7 +403,7 @@ export class StillView {
     if (this.fence) {
       // The graphics card is still at the last batch: send nothing, so a touch is answered at once.
       if (gl.getSyncParameter(this.fence, gl.SYNC_STATUS) !== gl.SIGNALED) {
-        return performance.now() - this.sent < PATIENCE_MS || this.giveUp();
+        return performance.now() - this.sent < (this.perStep > 1 ? PATIENCE_MANY_MS : PATIENCE_MS) || this.giveUp();
       }
       gl.deleteSync(this.fence); this.fence = null;
       const took = performance.now() - this.sent, alone = !this.shared;
@@ -400,12 +416,15 @@ export class StillView {
         this.rest = window.setTimeout(() => { this.rest = 0; this.giveBack(); }, REST_MS);
         return false;
       }
-      if (alone) this.slow = this.warmed && this.perStep === 1 && took > SLOW_MS ? this.slow + 1 : 0;
+      const one = this.warmed && this.perStep === 1 && took > SLOW_MS, long = took > TOO_SLOW_MS || (took + BREAK_MS) * (this.total - this.n) > TOO_LONG_MS;
+      if (alone) this.slow = one && long ? this.slow + 1 : 0;
+      if (one) this.next = performance.now() + BREAK_MS;
       if (this.slow >= SLOW_TIMES) return this.giveUp();
       // About one or two frames of work at a time.
       if (took < 20 && this.perStep < 24) this.perStep++;
       else if (alone && took > 36 && this.perStep > 1) this.perStep = Math.max(1, Math.floor((this.perStep * 28) / took));
     }
+    if (performance.now() < this.next) return true;
     if (!this.warmed) {
       this.setUp();
       renderer.setRenderTarget(this.sample);
@@ -467,6 +486,7 @@ export class StillView {
     const [w, h] = this.whole;
     s.near!.value = this.few ? 30 : 70; // a handful of pictures leave a coarser grain
     if (this.h.place() === 'inside' && !this.few) (s.soft!.value as THREE.Vector2).set(0, 0); else (s.soft!.value as THREE.Vector2).set(1 / w, 1 / h);
+    (s.cell!.value as THREE.Vector2).set(1 / w, 1 / h); s.sharp!.value = this.phone ? SHARPER.phone : SHARPER.big;
     this.toScreen();
   }
 
@@ -585,8 +605,7 @@ export class StillView {
     const c = box.getCenter(new THREE.Vector3()), radius = box.getSize(new THREE.Vector3()).length() / 2 + 0.3, d = new THREE.Vector3();
     let share = 1;
     if (isSun) {
-      // Through a window the moon is as soft as all of the night outside: a patch with an edge to it looks like a leak of light.
-      const r = ((this.inside ? Math.max(1.1, mood.disc) * (1 + MOON_SOFT * (1 - lt.ltHaze.value[3]!)) : mood.disc) * Math.PI / 180) * Math.sqrt(r2(j, 0)), t = r2(j, 1) * Math.PI * 2;
+      const r = ((sunWide(mood.disc, this.inside, lt.ltHaze.value[3]!) * Math.PI) / 180) * Math.sqrt(r2(j, 0)), t = r2(j, 1) * Math.PI * 2;
       const side = new THREE.Vector3(-dir.z, 0, dir.x).normalize(), up = new THREE.Vector3().crossVectors(side, dir).normalize();
       d.copy(dir).addScaledVector(side, r * Math.cos(t)).addScaledVector(up, r * Math.sin(t)).normalize();
       sun.color.setRGB(...mood.sun);
