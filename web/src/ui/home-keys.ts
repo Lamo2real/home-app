@@ -123,7 +123,8 @@ export function useKeyboardPlace(host: RefObject<HTMLElement | null>, on: boolea
       if (!plate || plate.contains(key)) return;
       plate.tabIndex = -1;
       seek(() => [plate]);
-    } else if (was.panel?.room && gone) {
+    } else if (was.panel?.room && (gone || key.classList.contains('hotspot'))) {
+      // A lamp's mark is a place inside the room (where closing its lamp left the keyboard): it goes with the room.
       const id = was.panel.room, opener = from.current.room;
       seek(() => [opener?.closest('.room-tag') ? null : opener, nameOf(id)], () => all('.whole-building, .more-key'));
     }

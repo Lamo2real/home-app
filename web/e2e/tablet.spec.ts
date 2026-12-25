@@ -1,4 +1,4 @@
-import { expect, test, type Page } from './test';
+import { expect, test, type Locator, type Page } from './test';
 import { settled, SHOTS } from './helpers';
 
 // Home on a tablet, and the lamp you are changing in sight (docs/LOOK.md "The home makes room"). Every other spec runs on a
@@ -91,4 +91,137 @@ test('a small phone, upright and on its side: Details scrolls to what it opens',
     await expect(panel.locator('.insp-details > div').last()).toBeInViewport({ ratio: 0.99 }); // what the panel cuts off does not count
     await page.screenshot({ path: `${SHOTS}/tablet-details-${w}.png` });
   }
+});
+
+test('tablet: no key of any Settings screen ends past the window or its plate, upright and on its side', async ({ page }) => {
+  for (const [w, h] of [[768, 1024], [820, 1180], [1024, 768]] as const) {
+    await page.setViewportSize({ width: w, height: h });
+    for (const screen of ['lights', 'home', 'sun', 'building', 'app', 'people', 'me', 'help', 'credits']) {
+      await page.goto(`/settings/${screen}?demo=1`);
+      await expect(page.locator(`.set-screen[data-screen="${screen}"]`)).toBeVisible();
+      await expect.poll(() => page.evaluate(() => {
+        const plate = document.querySelector('.set-screen')!.getBoundingClientRect(), box = document.querySelector('.settings-page')!;
+        const past = [...document.querySelectorAll<HTMLElement>('.set-screen :is(button, a[href], input, select)')]
+          .filter((e) => !e.closest('.leaflet-container') && e.getClientRects().length)
+          .filter((e) => e.getBoundingClientRect().right > Math.min(innerWidth, plate.right) + 1)
+          .map((e) => (e.getAttribute('aria-label') ?? e.textContent ?? '').trim().slice(0, 40));
+        return { past, pans: box.scrollWidth - box.clientWidth, wide: plate.width >= 320 };
+      }), { message: `${screen} at ${w}` }).toEqual({ past: [], pans: 0, wide: true });
+    }
+    // Upright there is room for one at a time: the list, then the screen with its way back. On its side both show.
+    await expect(page.getByRole('navigation', { name: 'Settings' })).toBeVisible({ visible: w >= 1024 });
+    await page.screenshot({ path: `${SHOTS}/tablet-settings-${w}.png` });
+  }
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await page.getByRole('button', { name: 'Back to Settings' }).click();
+  await page.getByRole('navigation', { name: 'Settings' }).getByRole('button', { name: /My lights/ }).click();
+  await expect(page.locator('.set-screen[data-screen="lights"]')).toBeVisible();
+});
+
+const box = async (l: Locator) => { const b = (await l.boundingBox())!; return { l: b.x, t: b.y, r: b.x + b.width, b: b.y + b.height }; };
+/** Letters twice the usual size, as set in the browser. */
+const twice = (page: Page) => page.addInitScript(() => {
+  const put = () => { const s = document.createElement('style'); s.textContent = 'html:root { font-size: 200% !important; }'; document.head.append(s); };
+  if (document.head) put(); else document.addEventListener('DOMContentLoaded', put);
+});
+/** The tour's flat plan, at rest. */
+async function plan(page: Page, width: number, height: number) {
+  await page.emulateMedia({ reducedMotion: 'no-preference' }); // the tour as it is opened
+  await page.setViewportSize({ width, height });
+  await page.goto('/tour?demo=1');
+  await page.getByRole('button', { name: 'Pause' }).click();
+  await expect(page.locator('.tour-dim-text')).toHaveCount(2, { timeout: 60_000 });
+}
+
+test('a tablet on its side: the tour’s plan is large enough to name the Kitchen and the Hallway', async ({ page }) => {
+  await plan(page, 1024, 768);
+  await expect.poll(() => page.locator('.tour-room-name').allTextContents()).toEqual(expect.arrayContaining(['Living room', 'Dining', 'Kitchen', 'Hallway', 'Bedroom', 'Office']));
+  await page.screenshot({ path: `${SHOTS}/tablet-tour-1024.png` });
+});
+
+test('a small phone on its side: the tour’s keys lie off the room list, and the home keeps a third of the width', async ({ page }) => {
+  for (const [w, h] of [[640, 360], [667, 375]] as const) {
+    await plan(page, w, h);
+    const words = await box(page.locator('.tour-hud')), list = await box(page.locator('.tour-side'));
+    expect(list.l - words.r, `between the words and the list at ${w}`).toBeGreaterThanOrEqual(w / 3);
+    for (const key of [...await page.locator('.tour-buttons button').all(), page.locator('.tour-marks')]) {
+      const k = await box(key);
+      expect(k.r, `a key at ${w}`).toBeLessThanOrEqual(list.l);
+      expect(k.l, `a key at ${w}`).toBeGreaterThanOrEqual(words.r);
+    }
+    await page.screenshot({ path: `${SHOTS}/tablet-tour-${w}.png` });
+  }
+});
+
+test('letters twice as large, a small phone: the room’s plate still shows a lamp’s switch, and Walk in can be reached', async ({ page }) => {
+  await twice(page);
+  for (const [w, h] of [[360, 640], [640, 360]] as const) {
+    await open(page, w, h);
+    await room(page, 'living');
+    const first = page.locator('.room-view .light-row .switch').first();
+    await first.scrollIntoViewIfNeeded();
+    await expect(first).toBeInViewport({ ratio: 0.99 }); // what the list and the plate cut off does not count
+    const on = await first.getAttribute('aria-checked');
+    await first.click();
+    await expect(first).toHaveAttribute('aria-checked', on === 'true' ? 'false' : 'true');
+    const walk = page.locator('.room-show-walk');
+    await walk.scrollIntoViewIfNeeded();
+    await expect(walk).toBeInViewport({ ratio: 0.99 });
+    await page.screenshot({ path: `${SHOTS}/tablet-letters-${w}.png` });
+  }
+});
+
+test('letters twice as large, a tablet: Rooms, the Plan’s tip, the foot of the side and the line over the scenes', async ({ page }) => {
+  await twice(page);
+  await open(page, 768, 1024);
+  await room(page, 'living');
+  await settled(page);
+  await expect.poll(async () => (await box(page.locator('.room-view'))).b - (await box(page.locator('.scope-note'))).t, { message: 'the plate ends over the line' }).toBeLessThanOrEqual(1);
+
+  await page.goto('/rooms?demo=1');
+  const name = page.locator('.room-panel-name').first();
+  await expect(name).toBeVisible();
+  expect(await name.evaluate((e) => e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight)), 'the name in one line').toBeLessThan(1.5);
+  expect(await page.locator('.page').evaluate((el) => el.scrollWidth - el.clientWidth), 'nothing past the edge').toBeLessThanOrEqual(0);
+
+  // The Plan's lamps stand under its drawing here, so the tip has the whole width beside the side keys.
+  await page.addInitScript(() => localStorage.setItem('lumen.plan.hints', '[]'));
+  await page.goto('/plan?demo=1');
+  const tip = page.locator('.plan-tip');
+  await expect(tip).toBeVisible();
+  const t = await box(tip.locator('span'));
+  expect(t.r - t.l).toBeGreaterThanOrEqual(360);
+
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await page.goto('/?demo=1');
+  const get = page.locator('.side-getapp, .side-installed, .side-downloaded').first(), foot = page.locator('.side-foot');
+  await expect(foot).toBeVisible();
+  expect((await box(get)).b).toBeLessThanOrEqual((await box(foot)).t + 1);
+  expect(await foot.evaluate((e) => e.scrollHeight - e.clientHeight), 'all of the foot').toBeLessThanOrEqual(1);
+});
+
+test('outside on the narrowest phone, the sign “Your home” stands under the sun’s line', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('lumen.startView', 'building'));
+  await open(page, 360, 640);
+  const sign = page.locator('.building-home'), sun = page.locator('.sky-chip');
+  await expect(sign).toBeVisible();
+  await expect.poll(async () => (await box(sign)).t - (await box(sun)).b).toBeGreaterThanOrEqual(0);
+});
+
+test('the keyboard: a room closed after a lamp in it goes back to what opened the room', async ({ page }) => {
+  await open(page, 1024, 768);
+  const opener = page.getByRole('button', { name: 'Show Kitchen in the model' });
+  await opener.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('region', { name: 'Kitchen lights' })).toBeVisible();
+  await settled(page);
+  const mark = page.locator('.hotspot[aria-label*="Under-cabinet"]');
+  await mark.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('dialog', { name: /controls$/ })).toBeVisible();
+  await settled(page);
+  await page.keyboard.press('Escape');
+  await expect(mark).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(opener).toBeFocused();
 });

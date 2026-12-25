@@ -310,8 +310,15 @@ export function wideSizes(width: number): { gutter: number; hud: number; card: n
   return { gutter, hud, card, chart: card - 2 * (20 + CARD_BORDER) };
 }
 
+/** Below this width (in usual letters) the low window's columns are narrower, so the home and the keys keep the middle. */
+export const SIDE_NARROW = 740;
 /** The low window's columns; what is between them is the home's. */
-export const sideSizes = (scale = 1) => ({ gutter: 16 * scale, hud: 168 * scale, card: 272 * scale });
+export const sideSizes = (scale = 1, width = Infinity) => (width / scale < SIDE_NARROW
+  ? { gutter: 12 * scale, hud: 140 * scale, card: 216 * scale }
+  : { gutter: 16 * scale, hud: 168 * scale, card: 272 * scale });
+
+/** A docked window this wide lists the plan's rooms four in a line, so the plan above the list is drawn larger. */
+export const LEGEND_FOUR_MIN = 900;
 
 /** The card's 1 px line (docs/TOUR.md "The card"). */
 export const CARD_BORDER = 1;

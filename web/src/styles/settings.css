@@ -1,13 +1,12 @@
 /*
  * Settings and everything in it (docs/INSTALL-AND-SETTINGS.md §2, docs/LOOK.md "Settings"): two plates side by side on a
- * computer, one at a time on a phone. Inside a plate a groove divides; a plate never lies on a plate.
+ * computer, one at a time on a phone and an upright tablet (ui/media.ts SPLIT_QUERY). Inside a plate a groove divides; a plate never lies on a plate.
  */
 .settings-page .page-inner { max-width: 1280px; }
-.settings-split { display: grid; gap: 16px; align-items: start; }
-@media (min-width: 768px) {
-  .settings-split { grid-template-columns: minmax(280px, 360px) minmax(0, 1fr); gap: 24px; }
-  .settings-split > nav { position: sticky; top: 0; }
-}
+.settings-split { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
+.settings-split[data-split] { grid-template-columns: minmax(240px, 300px) minmax(0, 1fr); gap: 24px; }
+.settings-split[data-split] > nav { position: sticky; top: 0; }
+@media (min-width: 1200px) { .settings-split[data-split] { grid-template-columns: minmax(280px, 360px) minmax(0, 1fr); } }
 
 /* ---------- the list ---------- */
 .set-list { list-style: none; margin: 0; padding: 6px; background: var(--mat-plate); border-radius: var(--r3); box-shadow: var(--sh-plate); }
@@ -61,8 +60,9 @@
 @media (max-width: 767px) { .set-screen { padding-top: 6px; } .set-screen-title { margin-top: -10px; } }
 @media (min-width: 768px) { .set-screen { position: relative; padding: 24px; } }
 .btn.ghost.set-back { justify-self: start; min-height: var(--tap); padding: 0 12px 0 6px; margin-left: -8px; }
-/* On a computer the list stays beside the screen: the way back sits at the plate's corner, and no title ever moves for it. */
-@media (min-width: 768px) { .btn.ghost.set-back { position: absolute; top: 14px; right: 14px; margin: 0; } .set-back ~ .set-screen-title { padding-right: 130px; } }
+/* With the list beside the screen the way back sits at the plate's corner, and no title ever moves for it. */
+.settings-split[data-split] .btn.ghost.set-back { position: absolute; top: 14px; right: 14px; margin: 0; }
+.settings-split[data-split] .set-back ~ .set-screen-title { padding-right: 130px; }
 .set-screen-title { font-size: var(--fs-2xl); font-weight: 700; line-height: 1.15; letter-spacing: -0.02em; }
 .set-screen-title:focus { outline: none; }
 .set-screen-title:focus-visible { outline: 3px solid var(--focus); outline-offset: 4px; }
@@ -74,7 +74,7 @@
 .set-help { color: var(--ink-2); font-size: var(--fs-m); line-height: 1.45; max-width: 66ch; }
 
 /* What the lamps do now: one line a room, with its lamps' signs and one switch, all of it on one screen. A press opens its lamps under it, two in a line where they fit. */
-.lamps-now { display: grid; gap: 8px; margin-top: 4px; padding-top: 16px; box-shadow: var(--sh-row); }
+.lamps-now { display: grid; grid-template-columns: minmax(0, 1fr); container: lamps / inline-size; gap: 8px; margin-top: 4px; padding-top: 16px; box-shadow: var(--sh-row); }
 .lamps-now-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 16px; }
 .lamps-now .set-sub { margin: 0; }
 .lamps-now ul { list-style: none; margin: 0; padding: 0; }
@@ -91,6 +91,11 @@
 .lamps-now-signs .opal.sign { width: 24px; height: 24px; background: none; box-shadow: none; color: var(--ink-3); opacity: 0.6; }
 .lamps-now-signs .opal.sign[data-on='true'] { color: #b8690a; opacity: 1; }
 :root[data-light='night'] .lamps-now-signs .opal.sign[data-on='true'] { color: #ffc46b; }
+/* A narrow plate: the signs take a line of their own under the room's name, so the switch stays on the plate. */
+@container lamps (max-width: 440px) {
+  .lamps-now-key { flex-wrap: wrap; row-gap: 4px; padding-block: 6px; }
+  .lamps-now-signs { flex-basis: 100%; flex-wrap: wrap; padding-left: 30px; }
+}
 /* The same rooms and switches stand on this page: not a second time beside it. Their place stays, so nothing at the side moves. */
 .shell:has(.lamps-now) .side-section { visibility: hidden; }
 .lamps-now-room > ul:not([hidden]) { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 236px), 1fr)); column-gap: 28px; margin: 0 0 10px; padding: 2px 0 2px 30px; }
@@ -112,7 +117,7 @@
 .problem-detail code { font-size: 0.95em; }
 
 /* Long words on a key may take two lines. */
-.settings-page .btn, .confirm .btn { white-space: normal; text-align: center; padding-top: 10px; padding-bottom: 10px; }
+.settings-page .btn, .confirm .btn { max-width: 100%; white-space: normal; text-align: center; padding-top: 10px; padding-bottom: 10px; }
 
 /* Numbered steps: the number in a small cut-out. */
 .steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; counter-reset: step; }

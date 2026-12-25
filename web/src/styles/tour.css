@@ -290,6 +290,9 @@
 .tour:not([data-wide]) .tour-legend-index { display: none; }
 .tour:not([data-wide]) .tour-legend-name { font-size: calc(13 * var(--u)); }
 .tour:not([data-wide]) .tour-legend-area { font-size: calc(12 * var(--u)); font-variant-numeric: tabular-nums; }
+/* A wide dock (a tablet on its side): four rooms in a line, so the plan above gets the height. */
+.tour[data-four] .tour-side > .tour-legend { max-width: 960px; }
+.tour[data-four] .tour-legend ul { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 
 /* ----- a low window (a page at 200 %, a phone on its side): words, home and card side by side, nothing on the plan ----- */
 .tour[data-side] .tour-shade { display: none; }
@@ -307,10 +310,15 @@
 .tour[data-side] .tour-controls { left: calc(var(--tour-g) + var(--tour-hud)); right: calc(var(--tour-g) + var(--tour-card)); }
 .tour[data-side] .tour-card-main, .tour[data-side] .tour-legend ul, .tour[data-tight] .tour-legend ul { grid-template-columns: minmax(0, 1fr); }
 .tour[data-side] .tour-card:not(.tour-whole) { min-height: 0; }
+/* Narrow too (a small phone on its side): the step marks shrink to the middle column. */
+.tour[data-side] .tour-controls { grid-template-columns: minmax(0, 1fr); }
+.tour[data-side] .tour-marks { max-width: 100%; }
+.tour[data-side] .tour-mark { flex: 0 1 24px; min-width: 0; }
 /* The lowest, a phone on its side: the last card's ring beside its number, so its two keys are on the screen. */
 @media (max-height: 430px) {
   .tour[data-side] .tour-whole { gap: 10px; padding: 12px 16px; }
   .tour[data-side] .tour-whole .tour-card-main { grid-template-columns: minmax(0, 1fr) 150px; }
+  .tour[data-side='narrow'] .tour-whole .tour-card-main { grid-template-columns: minmax(0, 1fr) auto; }
   .tour[data-side] .tour-ring-most { display: none; }
 }
 

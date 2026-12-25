@@ -8,7 +8,7 @@ import { demoHomeLayout } from '../src/providers/demo';
 import { tourFacts } from '../src/lib/tour';
 import {
   beatMs, dockHeight, DOCK_CARD_H, goTo, holdPlay, isWide, keyAction, landed, markAt, next, PLAY_MS, playing, previous, restart,
-  sameShot, setHidden, settle, shotFor, sideSizes, startPlay, stepMs, stepView, swipeAction, textScale, togglePause, tourLayout, wakeIn, wideSizes,
+  sameShot, setHidden, settle, shotFor, SIDE_NARROW, sideSizes, startPlay, stepMs, stepView, swipeAction, textScale, togglePause, tourLayout, wakeIn, wideSizes,
   type PlayState,
 } from '../src/lib/tour-play';
 
@@ -209,6 +209,15 @@ describe('layout', () => {
     expect(textScale(12, 1512)).toBe(1); // smaller ones fit as it is
     expect(textScale(NaN, 1512)).toBe(1);
   });
+  it('narrows the low window’s columns on a small phone on its side, so the home keeps a third of it', () => {
+    for (const w of [640, 667, SIDE_NARROW - 1, SIDE_NARROW, 874]) {
+      const s = sideSizes(1, w);
+      expect(w - 2 * s.gutter - s.hud - s.card, `at ${w}`).toBeGreaterThanOrEqual(w / 3);
+    }
+    expect(sideSizes(1, 756)).toEqual(sideSizes()); // a computer at 200 % keeps the wider ones
+    expect(sideSizes(2, 1280).card).toBe(2 * sideSizes(1, 640).card); // letters twice as large count as half the width
+  });
+
   it("the phone's dock fits the card or the two-column legend", () => {
     expect(dockHeight(1)).toBe(DOCK_CARD_H);
     expect(dockHeight(7)).toBe(2 * 6 + 4 * 48);

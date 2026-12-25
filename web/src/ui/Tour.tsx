@@ -16,7 +16,7 @@ import { playSound } from '../lib/sound';
 import { WALL_DEFAULTS } from '../lib/layout-edit';
 import { fmtArea, fmtMetres, insetPolygon, labelsThatFit, placeLabel, spokenStep, stepLabel, stepCounter, tourFacts, type BigNumber, type TourFacts, type TourStat } from '../lib/tour';
 import {
-  DOCK_CARD_H, dockHeight, goTo, keyAction, landed, markAt, next, playing, previous, restart, sameShot, setHidden, settle, sideSizes,
+  DOCK_CARD_H, dockHeight, goTo, LEGEND_FOUR_MIN, SIDE_NARROW, keyAction, landed, markAt, next, playing, previous, restart, sameShot, setHidden, settle, sideSizes,
   shotFor, startPlay, stepView, swipeAction, textScale, togglePause, tourLayout, wakeIn, wideSizes, DOCK_CHART, type PlayState, type StepView,
 } from '../lib/tour-play';
 import { flightFrames, moveMs, shotMs } from '../lib/tour-shots';
@@ -59,9 +59,9 @@ export function Tour({ house, failed, quality }: TourEngine) {
   const reduced = useMediaQuery(REDUCED);
   const { w, h } = useWindowSize();
   const { scale, kind } = roomFor(w, h);
-  const wide = kind === 'wide', side = kind === 'side';
+  const wide = kind === 'wide', side = kind === 'side', narrow = side && w / scale < SIDE_NARROW;
   const full = wideSizes(w / scale);
-  const sizes = side ? sideSizes(scale) : { gutter: full.gutter * scale, hud: full.hud * scale, card: full.card * scale };
+  const sizes = side ? sideSizes(scale, w) : { gutter: full.gutter * scale, hud: full.hud * scale, card: full.card * scale };
   // The whole-home ring takes a taller box on a computer: one strong chart (docs/TOUR.md "The whole-home card").
   const chart = wide ? { w: full.chart, h: 112, ring: 136 } : { ...DOCK_CHART, ring: DOCK_CHART.h };
   /** The charts are drawings: they grow whole, where their card does. */
@@ -118,7 +118,9 @@ export function Tour({ house, failed, quality }: TourEngine) {
     }
     // A phone: the dock, or a card taller than it (the whole home's, or any card at a large text size).
     const card = sideRef.current?.firstElementChild?.getBoundingClientRect();
-    const dockTop = card && card.height > 0 ? Math.min(side.top, card.top) : side.top;
+    // A wide dock's list of rooms is two lines, lower than the card's place: the plan may come down to it.
+    const low = window.innerWidth >= LEGEND_FOUR_MIN && kind === 'dock' && sideRef.current?.firstElementChild?.classList.contains('tour-legend');
+    const dockTop = card && card.height > 0 ? (low ? card.top : Math.min(side.top, card.top)) : side.top;
     const words = kind === 'tight' ? hudRef.current?.firstElementChild?.getBoundingClientRect().bottom ?? 0 : 0;
     return { top: r(Math.max(hud.bottom, words) - root.top), left: 0, right: 0, bottom: r(root.bottom - dockTop + (kind === 'tight' ? 16 * scale : 0)) }; // room for a larger "10.40 m"
   };
@@ -320,7 +322,7 @@ export function Tour({ house, failed, quality }: TourEngine) {
   }
 
   return (
-    <div ref={rootRef} className="tour" data-wide={wide || undefined} data-side={side || undefined} data-tight={kind === 'tight' || undefined} data-reduced={reduced || undefined}
+    <div ref={rootRef} className="tour" data-wide={wide || undefined} data-side={side ? (narrow ? 'narrow' : true) : undefined} data-four={(kind === 'dock' && w >= LEGEND_FOUR_MIN) || undefined} data-tight={kind === 'tight' || undefined} data-reduced={reduced || undefined}
       data-plan={(play.step === 0 && play.beat === 'plan') || undefined}
       style={{
         ['--dock-h' as string]: `${dockHeight(rooms)}px`, ['--dock-card-h' as string]: `${DOCK_CARD_H}px`, ['--tour-g' as string]: `${sizes.gutter}px`,
@@ -364,7 +366,7 @@ export function Tour({ house, failed, quality }: TourEngine) {
         )}
         {view?.kind === 'room' && <RoomCard key={view.n} view={view} vis={vis} chart={chart} reduced={reduced} />}
         {view?.kind === 'whole' && (
-          <WholeCard key={`${view.n}|${round}`} view={view} vis={vis} chart={chart} reduced={reduced}
+          <WholeCard key={`${view.n}|${round}`} view={view} vis={vis} chart={narrow ? { ...chart, w: chart.ring } : chart} reduced={reduced}
             onAgain={() => { setPlay((s) => restart(s, clockNow())); setRound((r) => r + 1); }} onDone={leave} />
         )}
       </div>

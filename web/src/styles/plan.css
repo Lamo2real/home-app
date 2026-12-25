@@ -22,6 +22,10 @@
 }
 @media (min-width: 1600px) { .plan { --plan-panel: 360px; } }
 @media (min-width: 2200px) { .plan { --plan-panel: 390px; } }
+/* An upright tablet: beside the side keys and the panel the drawing had a strip of 160 px, so the panel stands under it. */
+@media (min-width: 768px) and (max-width: 1023px) and (orientation: portrait) {
+  .plan { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 3fr) minmax(0, 2fr); }
+}
 
 .plan-canvas { position: relative; min-width: 0; min-height: 0; overflow: hidden; }
 /* Behind the home: the plaster wall itself, or your own photo of the room, very blurred. It never moves. */
@@ -279,9 +283,10 @@
 /* A line of words over the drawing: what to do now. */
 .plan-drawing {
   position: absolute; top: calc(var(--plan-inset) + var(--plan-bar-h) + 6px + var(--safe-t)); left: 50%; transform: translateX(-50%); z-index: 4;
-  display: flex; align-items: center; gap: 6px; padding: 4px 4px 4px 16px; border-radius: var(--r3); width: max-content; max-width: calc(100% - 2 * var(--plan-inset));
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; padding: 4px 4px 4px 16px; border-radius: var(--r3); width: max-content; max-width: calc(100% - 2 * var(--plan-inset));
 }
-.plan-drawing > span { flex: 1 1 auto; min-width: 0; padding: 8px 12px 8px 0; line-height: 1.35; }
+/* Narrow, the words take the whole note and its keys a line under them. */
+.plan-drawing > span { flex: 1 1 12em; min-width: 0; padding: 8px 12px 8px 0; line-height: 1.35; }
 .plan-hint {
   /* Centred by left, right and auto margins and faded in, so nothing moves under the pointer as it appears. */
   position: absolute; left: 16px; right: 16px; margin-inline: auto; width: fit-content; bottom: 56px; z-index: 4; max-width: 440px;
