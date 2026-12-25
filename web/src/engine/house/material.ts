@@ -13,6 +13,7 @@
  * (docs/BUILDING.md "The fly-in"). With `hsOut`, for the view out of the home, the wall right before its rooms is not there, nor is any wall you are behind.
  */
 import * as THREE from 'three';
+import { capNight, capTint } from '../materials/palette';
 import type { HouseKind, HouseMaterial, HouseWindow } from '../../lib/house-spec';
 import { drawsPlain } from '../light/no-card';
 import { quickLight } from '../light/quick';
@@ -90,7 +91,7 @@ export function houseUniforms(materials: HouseMaterial[], windows: HouseWindow[]
     /** 1 while you look out of the home: the piece of wall right before its rooms, with its windows, is left out. */
     hsOut: { value: 0 },
     /** The cut lies open over the home's rooms: 0 shut .. 1 open (engine/light/surfaces.ts). */
-    hsCutOpen: { value: 0 },
+    hsCutOpen: { value: 0 }, capNight, capTint,
     /** The walls you are behind then, a bit each by their number (house/build.ts): of those only odd edges would show. */
     hsBehind: { value: new Uint32Array(8) },
     /** How much of the house shows, 0..1. */
@@ -128,7 +129,7 @@ export function houseUniforms(materials: HouseMaterial[], windows: HouseWindow[]
 const COMMON = /* glsl */ `
 #define HS_MATS HS_MAT_COUNT
 #define HS_WINS HS_WIN_COUNT
-uniform vec3 hsBounce; uniform vec3 hsBounceSun; uniform float hsNoMoon; uniform float hsOut; uniform float hsCut; uniform float hsLit; uniform float hsGain; uniform float hsMoon; uniform float hsLow; uniform float hsGround; uniform float hsFade; uniform float hsCutOpen;
+uniform float capNight; uniform vec3 capTint; uniform vec3 hsBounce; uniform vec3 hsBounceSun; uniform float hsNoMoon; uniform float hsOut; uniform float hsCut; uniform float hsLit; uniform float hsGain; uniform float hsMoon; uniform float hsLow; uniform float hsGround; uniform float hsFade; uniform float hsCutOpen;
 uniform vec4 hsLamps[${LAMPS}]; uniform vec3 hsLampTint;
 varying vec3 vHsP; varying vec3 vHsN;
 // What the ground and the sunny walls opposite send back: less of it lower down between the houses, and little to a wall that faces the sun, for that one looks at walls in the shade.
@@ -803,7 +804,7 @@ if (HS_COPING || HS_SAWN) {
   #if NUM_DIR_LIGHTS > 0
   reflectedLight.directDiffuse += 0.5 * BRDF_Lambert(material.diffuseColor) * directionalLights[0].color * (HS_SAWN ? 0.35 : max(dot(normal, directionalLights[0].direction), 0.0)) * hsOpen;
   #endif
-  reflectedLight.indirectDiffuse = hsGrey(reflectedLight.indirectDiffuse, 0.4) * mix(1.7, 2.6, hsLit);
+  reflectedLight.indirectDiffuse = hsGrey(reflectedLight.indirectDiffuse, 0.4) * mix(1.7, 1.0, hsLit);
 }
 // Beside the open home at night the walls outside stay well under the lit rooms: those are what you see first.
 { float under = 1.0 - (0.52 - 0.2 * max(vHsN.y, 0.0)) * hsCutOpen * hsLit * (1.0 - hsOut); reflectedLight.directDiffuse *= under; reflectedLight.indirectDiffuse *= under; reflectedLight.indirectSpecular *= under; }
@@ -821,6 +822,10 @@ if (HS_COPING || HS_SAWN) {
 { float up = hsOut * hsLit * smoothstep(0.6, 0.95, vHsN.y), dim = 1.0 - 0.6 * up; vec3 w = vec3(0.2126, 0.7152, 0.0722), grey = vec3(1.04, 1.0, 0.94);
   reflectedLight.directDiffuse = dim * mix(reflectedLight.directDiffuse, dot(reflectedLight.directDiffuse, w) * grey, 0.8 * up); reflectedLight.indirectDiffuse = dim * mix(reflectedLight.indirectDiffuse, dot(reflectedLight.indirectDiffuse, w) * grey, 0.8 * up);
   reflectedLight.directSpecular = dim * mix(reflectedLight.directSpecular, dot(reflectedLight.directSpecular, w) * grey, 0.8 * up); reflectedLight.indirectSpecular = dim * mix(reflectedLight.indirectSpecular, dot(reflectedLight.indirectSpecular, w) * grey, 0.8 * up); }
+#ifdef LT_LIT
+// At night the cut is as quiet a warm grey as the inner walls' tops beside it (materials/palette.ts capNight): black, it was a gap round the rooms.
+if (HS_COPING || HS_SAWN) { reflectedLight.directDiffuse *= 1.0 - hsLit; reflectedLight.indirectDiffuse = mix(reflectedLight.indirectDiffuse, dot(hsColour, vec3(0.3, 0.59, 0.11)) * capTint * 0.26 * capNight * mix(vec3(1.0), ltOut.g / max(ltOut.rgb, vec3(0.05)), step(0.5, ltOut.w)) * (0.6 + 0.4 * vHsN.y), hsLit); }
+#endif
 if (hsLow > 0.5) {
   float k = 0.15 * hsLit; vec3 w = vec3(0.2126, 0.7152, 0.0722), warm = vec3(1.07, 1.0, 0.9);
   reflectedLight.directDiffuse = mix(reflectedLight.directDiffuse, dot(reflectedLight.directDiffuse, w) * warm, k); reflectedLight.indirectDiffuse = mix(reflectedLight.indirectDiffuse, dot(reflectedLight.indirectDiffuse, w) * warm, k);
