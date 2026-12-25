@@ -267,6 +267,23 @@ export function stepView(f: TourFacts, n: number, fmt: TourFormat = {}): StepVie
 export const WIDE_MIN = { width: 1100, height: 640 };
 export const isWide = (width: number, height: number) => width >= WIDE_MIN.width && height >= WIDE_MIN.height;
 
+/** How much larger than usual the owner's letters are: 1 at the usual size, a 16 px rem (17 on a big monitor, light.css). Smaller ones need no room. */
+export const textScale = (rem: number, width: number) => Math.max(1, rem / (width >= 2200 ? 17 : 16) || 1);
+
+/** Below this height the words and the card can't stand over and under the home: they stand beside it, from this width. */
+export const LOW = { height: 560, width: 640 };
+
+/**
+ * Which layout a window takes. Letters twice as large need what a window half as large needs, as when the whole page is
+ * at 200 %. `tight`: the docked layout with large letters or hardly any height, so its lists fold.
+ */
+export function tourLayout(width: number, height: number, scale = 1): 'wide' | 'side' | 'dock' | 'tight' {
+  const w = width / scale, h = height / scale;
+  if (isWide(w, h)) return 'wide';
+  if (h < LOW.height && w >= LOW.width) return 'side';
+  return h < LOW.height || scale >= 1.25 ? 'tight' : 'dock';
+}
+
 /** The phone card's height (HP = 2·16 + 24 + 2·12 + 64 + 40). */
 export const DOCK_CARD_H = 184;
 /** A legend row on the phone (T1). */
@@ -292,6 +309,9 @@ export function wideSizes(width: number): { gutter: number; hud: number; card: n
   // The chart fills the card inside its 20 px padding and its 1 px border (measured on the build, UI-TOUR-001 Rev B).
   return { gutter, hud, card, chart: card - 2 * (20 + CARD_BORDER) };
 }
+
+/** The low window's columns; what is between them is the home's. */
+export const sideSizes = (scale = 1) => ({ gutter: 16 * scale, hud: 168 * scale, card: 272 * scale });
 
 /** The card's 1 px line (docs/TOUR.md "The card"). */
 export const CARD_BORDER = 1;

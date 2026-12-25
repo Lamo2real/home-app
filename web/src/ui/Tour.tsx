@@ -16,8 +16,8 @@ import { playSound } from '../lib/sound';
 import { WALL_DEFAULTS } from '../lib/layout-edit';
 import { fmtArea, fmtMetres, insetPolygon, labelsThatFit, placeLabel, spokenStep, stepLabel, stepCounter, tourFacts, type BigNumber, type TourFacts, type TourStat } from '../lib/tour';
 import {
-  DOCK_CARD_H, dockHeight, goTo, isWide, keyAction, landed, markAt, next, playing, previous, restart, sameShot, setHidden, settle,
-  shotFor, startPlay, stepView, swipeAction, togglePause, wakeIn, wideSizes, DOCK_CHART, type PlayState, type StepView,
+  DOCK_CARD_H, dockHeight, goTo, keyAction, landed, markAt, next, playing, previous, restart, sameShot, setHidden, settle, sideSizes,
+  shotFor, startPlay, stepView, swipeAction, textScale, togglePause, tourLayout, wakeIn, wideSizes, DOCK_CHART, type PlayState, type StepView,
 } from '../lib/tour-play';
 import { flightFrames, moveMs, shotMs } from '../lib/tour-shots';
 import { navigate, useApp, useAppStore } from './context';
@@ -44,6 +44,12 @@ export function useWindowSize() {
   return size;
 }
 
+/** How large the owner's letters are, and the layout that follows (lib/tour-play.ts `tourLayout`). */
+function roomFor(w: number, h: number) {
+  const scale = textScale(parseFloat(getComputedStyle(document.documentElement).fontSize), w);
+  return { scale, kind: tourLayout(w, h, scale) };
+}
+
 export function Tour({ house, failed, quality }: TourEngine) {
   const store = useAppStore();
   const layout = useApp((s) => s.layout);
@@ -52,10 +58,14 @@ export function Tour({ house, failed, quality }: TourEngine) {
   const now = useApp((s) => s.now);
   const reduced = useMediaQuery(REDUCED);
   const { w, h } = useWindowSize();
-  const wide = isWide(w, h);
-  const sizes = wideSizes(w);
+  const { scale, kind } = roomFor(w, h);
+  const wide = kind === 'wide', side = kind === 'side';
+  const full = wideSizes(w / scale);
+  const sizes = side ? sideSizes(scale) : { gutter: full.gutter * scale, hud: full.hud * scale, card: full.card * scale };
   // The whole-home ring takes a taller box on a computer: one strong chart (docs/TOUR.md "The whole-home card").
-  const chart = wide ? { w: sizes.chart, h: 112, ring: 136 } : { ...DOCK_CHART, ring: DOCK_CHART.h };
+  const chart = wide ? { w: full.chart, h: 112, ring: 136 } : { ...DOCK_CHART, ring: DOCK_CHART.h };
+  /** The charts are drawings: they grow whole, where their card does. */
+  const grown = wide || side ? scale : 1;
   const facts = useMemo(() => tourFacts(layout, home, { now: new Date(now), pending }), [layout, home, pending, now]);
   const can = facts.steps.length > 0;
   const blocked = failed || (!!house && !can);
@@ -97,16 +107,20 @@ export function Tour({ house, failed, quality }: TourEngine) {
     const ctl = ctlRef.current?.getBoundingClientRect();
     if (!root || !hud || !side || !ctl || !top) return { top: 0, right: 0, bottom: 0, left: 0 };
     const r = (n: number) => Math.max(0, Math.round(n));
-    if (isWide(window.innerWidth, window.innerHeight)) {
+    const { kind, scale } = roomFor(window.innerWidth, window.innerHeight);
+    // Beside the words and the card the home has the whole height, down to the keys.
+    if (kind === 'side') return { top: 8, left: r(hud.right - root.left), right: r(root.right - side.left), bottom: r(root.bottom - ctl.top) };
+    if (kind === 'wide') {
       return {
         top: r(top.bottom - root.top), left: r(hud.right - root.left), right: r(root.right - side.left), bottom: r(root.bottom - ctl.top),
-        planLeft: r(Math.min(hud.right, hud.left + PLAN_HUD_WORDS) - root.left),
+        planLeft: r(Math.min(hud.right, hud.left + PLAN_HUD_WORDS * scale) - root.left),
       };
     }
     // A phone: the dock, or a card taller than it (the whole home's, or any card at a large text size).
     const card = sideRef.current?.firstElementChild?.getBoundingClientRect();
     const dockTop = card && card.height > 0 ? Math.min(side.top, card.top) : side.top;
-    return { top: r(hud.bottom - root.top), left: 0, right: 0, bottom: r(root.bottom - dockTop) };
+    const words = kind === 'tight' ? hudRef.current?.firstElementChild?.getBoundingClientRect().bottom ?? 0 : 0;
+    return { top: r(Math.max(hud.bottom, words) - root.top), left: 0, right: 0, bottom: r(root.bottom - dockTop) };
   };
 
   useLayoutEffect(() => {
@@ -306,11 +320,11 @@ export function Tour({ house, failed, quality }: TourEngine) {
   }
 
   return (
-    <div ref={rootRef} className="tour" data-wide={wide || undefined} data-reduced={reduced || undefined}
+    <div ref={rootRef} className="tour" data-wide={wide || undefined} data-side={side || undefined} data-tight={kind === 'tight' || undefined} data-reduced={reduced || undefined}
       data-plan={(play.step === 0 && play.beat === 'plan') || undefined}
       style={{
         ['--dock-h' as string]: `${dockHeight(rooms)}px`, ['--dock-card-h' as string]: `${DOCK_CARD_H}px`, ['--tour-g' as string]: `${sizes.gutter}px`,
-        ['--tour-hud' as string]: `${sizes.hud}px`, ['--tour-card' as string]: `${sizes.card}px`,
+        ['--tour-hud' as string]: `${sizes.hud}px`, ['--tour-card' as string]: `${sizes.card}px`, ['--grown' as string]: grown,
       }}
       onPointerDown={onDown} onPointerUp={onUp} onPointerCancel={() => { down.current = null; }}>
       {!reduced && (
@@ -320,7 +334,7 @@ export function Tour({ house, failed, quality }: TourEngine) {
         </div>
       )}
 
-      {showDims && anchors && <PlanMarks anchors={anchors} facts={facts} />}
+      {showDims && anchors && <PlanMarks anchors={anchors} facts={facts} scale={scale} />}
 
       <div className="tour-shade" data-shade={vis} aria-hidden="true" />
       <p className="sr-only" aria-live="polite">{spoken}</p>
@@ -549,16 +563,19 @@ function Count({ big, reduced, run }: { big: BigNumber; reduced: boolean; run: b
 
 // ---------- the plan's dimension lines and room labels ----------
 
-/** A plan label's size, px, from its words: 11 px 600 name over a 10.5 px area (`.tour-room-label` in app.css). */
 /** Room labels keep this far inside the room's walls on the plan, px. */
 const LABEL_INSET = 8;
-const labelSize = (name: string, area: string) => ({ w: Math.max(name.length * 6.3, area.length * 5.6) + 2, h: 28 });
+/** A plan label's size, px, from its words: a name over an area, both of 13 px, on a dark plate (`.tour-room-label` in tour.css). */
+const nameWide = (name: string, k: number) => name.length * 7.5 * k + 14;
+const areaWide = (area: string, k: number) => area.length * 6.7 * k + 14;
+const lines = (n: 1 | 2, k: number) => 15.6 * n * k + n + 5;
+const labelSize = (name: string, area: string, k: number) => ({ w: Math.max(nameWide(name, k), areaWide(area, k)), h: lines(2, k) });
 
 /**
  * The home's width along the bottom and depth along the left (docs/TOUR.md "00 Floor plan"), drawn in HTML over the
  * canvas at the engine's tour:nw/ne/se/sw anchors so they stay crisp, and each room's name and area at its anchor.
  */
-function PlanMarks({ anchors, facts }: { anchors: Record<string, Anchor>; facts: TourFacts }) {
+function PlanMarks({ anchors, facts, scale }: { anchors: Record<string, Anchor>; facts: TourFacts; scale: number }) {
   const nw = anchors['tour:nw'], ne = anchors['tour:ne'], se = anchors['tour:se'], sw = anchors['tour:sw'];
   const OFF = 28;
   let dims: React.ReactNode = null;
@@ -578,7 +595,7 @@ function PlanMarks({ anchors, facts }: { anchors: Record<string, Anchor>; facts:
       const [ax, ay] = s.a, [bx, by] = s.b, [ux, uy] = s.o;
       const angle = (Math.atan2(by - ay, bx - ax) * 180) / Math.PI;
       const upright = angle > 90 || angle < -90 ? angle + 180 : angle;
-      const tx = (ax + bx) / 2 + ux * 14, ty = (ay + by) / 2 + uy * 14;
+      const tx = (ax + bx) / 2 + ux * 14 * scale, ty = (ay + by) / 2 + uy * 14 * scale;
       return (
         <g key={key}>
           {s.from.map((p, i) => <line key={i} className="tour-ext" x1={p.x + ux * 6} y1={p.y + uy * 6} x2={p.x + ux * (OFF + 6)} y2={p.y + uy * (OFF + 6)} />)}
@@ -609,15 +626,15 @@ function PlanMarks({ anchors, facts }: { anchors: Record<string, Anchor>; facts:
     const a = anchors[`room:${r.room.id}`];
     if (!a?.visible) return null;
     const area = `${r.area.toFixed(1)} m²`;
-    const box = { x: a.x, y: a.y, ...labelSize(r.room.name, area) };
+    const box = { x: a.x, y: a.y, ...labelSize(r.room.name, area, scale) };
     if (!toScreen) return { ...box, name: true, show: 'both' as const };
     // Never a bare number: when the name and area don't both fit, the name alone, else the room's index (its legend
     // number, in its accent) with the area.
-    const alts = [{ w: r.room.name.length * 6.3 + 2, h: 14 }, { w: (stepLabel(r.index).length + 1) * 5.6 + area.length * 5.6 + 2, h: 14 }];
+    const alts = [{ w: nameWide(r.room.name, scale), h: lines(1, scale) }, { w: areaWide(`${stepLabel(r.index)} ${area}`, scale), h: lines(1, scale) }];
     const p = placeLabel(box, r.room.polygon.map(toScreen), alts, LABEL_INSET + wallPx, 48, LABEL_INSET / 2 + wallPx);
     if (!p) return null;
     const show = p.name ? 'both' as const : p.alt === 0 ? 'name' as const : 'index' as const;
-    return { ...p, show, w: p.name ? box.w : alts[p.alt ?? 0]!.w, h: p.name ? box.h : 14 };
+    return { ...p, show, w: p.name ? box.w : alts[p.alt ?? 0]!.w, h: p.name ? box.h : lines(1, scale) };
   });
   const fits = labelsThatFit(placed.map((p) => p ?? { x: -1e6, y: -1e6, w: 0, h: 0 }));
   // Each room in its own accent, as its dot in the legend: a faint tint and a thin edge just inside its walls.
