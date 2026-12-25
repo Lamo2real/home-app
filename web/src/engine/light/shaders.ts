@@ -16,7 +16,7 @@ import { BOUNCE, lt, maps, MAX_DOORS, MAX_PATCHES, MAX_POINTS, MAX_ROOMS, MAX_ST
 const LENS_WIDE = '0.0011';
 
 /** How strong the light that bounced is beside the one soft colour it takes the place of, and how much of the drawn shade in the corners stays (bounce.ts). */
-const BAKED_K = '0.85', BAKED_CORNER = '0.4';
+const BAKED_K = { night: '0.9501', day: '0.8501' }, BAKED_CORNER = '0.4001', BAKED_PATCH = '0.0001', BAKED_HUE = '0.5001';
 
 const BAKED = /* glsl */ `#ifndef LT_OUTSIDE
 // What bounced off everything in space number i, here and on a surface that faces this way, as a share of the middle of that space (bounce-rays.ts); below zero: not worked out.
@@ -33,7 +33,8 @@ vec3 ltBaked(int i) {
     float t = 1.0 + dot(v, ltWn);
     c[q] = s.x * t * t / (1.0 + dot(v, v) / 3.0);
   }
-  return c;
+  // The eye takes a white ceiling for white: half of the floor's own colour is left on it.
+  return mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, ${BAKED_HUE});
 }
 #endif
 `;
@@ -74,7 +75,7 @@ uniform vec4 ltSunOut;
 bool ltOwnSun() { return ltSunOut.w > 0.5 && ltMode.y < 0.5; }
 vec3 ltSunWay(vec3 way) { return ltOwnSun() ? mat3(viewMatrix) * ltSunOut.xyz : way; }
 // Never in the home, said before anything is built: all that is only for its rooms is left out of these shaders, and there are many of them.
-const float ltIn = 0.0; const float ltFar = 1.0; const float ltUnder = 1.0;
+const float ltIn = 0.0; const float ltFar = 1.0; const float ltUnder = 1.0;${BOUNCE ? ' const vec4 ltBake = vec4(0.0);' : ''}
 #else
 ${BOUNCE ? 'uniform vec4 ltBake;\nuniform sampler2D ltBakeMap;' : ''}
 float ltIn = 0.0; float ltFar = 0.0;
@@ -169,7 +170,7 @@ vec3 ltReach(float room, vec3 lamp, vec3 at) {
 ${BOUNCE ? BAKED : ''}vec3 ltRound(int i) {
   ${BOUNCE ? `
   #ifndef LT_OUTSIDE
-  if (ltBake.w * ltHome.w > 0.5) { vec3 baked = ltBaked(i); if (baked.r >= 0.0) return ltRoomAmb[i].rgb * baked * ${BAKED_K}; }
+  if (ltBake.w * ltHome.w > 0.5) { vec3 baked = ltBaked(i); if (baked.r >= 0.0) return ltRoomAmb[i].rgb * baked * mix(${BAKED_K.night}, ${BAKED_K.day}, ltHaze.w); }
   #endif` : ''}
   // More of it comes from the side of the room where the light is, so a body has a light and a dark side; far from it there is less.
   vec3 to = ltRoomFrom[i].xyz - ltW;
@@ -236,7 +237,7 @@ vec3 ltBounce() {
     s += p.w * max(0.0, dot(ltWn, v) + 0.12 * sqrt(d2)) * max(0.0, -v.y) / (d2 * d2 + 0.25 * p.w * p.w);
   }
   // The ceiling over a patch is where you see that light best.
-  return ltPatchIn.rgb * s * (1.0 + 0.9 * ltCeil());
+  return ltPatchIn.rgb * s * (1.0 + 0.9 * ltCeil())${BOUNCE ? ` * (ltBake.w * ltHome.w > 0.5 ? ${BAKED_PATCH} : 1.0)` : ''};
 }
 // How much of a mirror glaze is (tiles, a bath): 1 smooth, 0 rough or metal.
 float ltGlazed(float rough, float metal) { return (1.0 - smoothstep(0.14, 0.34, rough)) * (1.0 - metal); }

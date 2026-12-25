@@ -50,6 +50,8 @@ const INK: Record<string, string> = {
   bathtub: '#f1efea', toilet: '#f1efea', shower: '#c9d6da', washing_machine: '#eeede9',
 };
 const ink = (css: string) => new THREE.Color(css).toArray() as [number, number, number];
+/** A piece of furniture's own colour, seen from afar (linear). */
+export const inkOf = (kind: string) => ink(INK[kind] ?? '#9a7f63');
 /** Flat on the floor, or on a wall without standing out: nothing to see of it in the dark. */
 const FLAT = new Set(['rug', 'mirror', 'sink']);
 /** Nothing is thinner than this in the glass, metres: a thin thing would come and go between two points of the picture. */
@@ -78,7 +80,7 @@ export function glassThings(layout: HomeLayout, rooms: Rooms): Thing[] {
     if (space < 0) continue;
     for (const p of furnitureParts(f)) {
       const b = boxOf(f, p);
-      if ([...b.lo, ...b.hi].every(Number.isFinite)) out.push({ ...b, colour: ink(INK[f.kind] ?? '#9a7f63'), space });
+      if ([...b.lo, ...b.hi].every(Number.isFinite)) out.push({ ...b, colour: inkOf(f.kind), space });
     }
   }
   rooms.list.forEach((r, space) => {

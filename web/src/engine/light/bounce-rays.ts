@@ -38,8 +38,6 @@ const PIECE = 0.3;
 const CLEAR = 0.16;
 /** How often it goes round. */
 const TURNS = 4;
-/** What furniture is taken for: wood and cloth of any colour. */
-const THING: RGB3 = [0.45, 0.4, 0.34];
 
 /** `count` ways, evenly spread all round. */
 export function ways(count: number): P3[] {
@@ -79,7 +77,7 @@ export class Bounce {
         const key = `${h.what}${h.id}|${h.n.map((v) => Math.round(v * 9)).join()}|${q.map((v) => Math.floor(v / PIECE)).join()}`;
         let i = known.get(key);
         if (i === undefined) {
-          i = this.patches.push({ at: [], n: h.n, albedo: h.what === 'thing' ? THING : h.albedo, space: this.at(q[0] + h.n[0] * 0.15, q[2] + h.n[2] * 0.15), direct: [0, 0, 0] }) - 1;
+          i = this.patches.push({ at: [], n: h.n, albedo: h.albedo, space: this.at(q[0] + h.n[0] * 0.15, q[2] + h.n[2] * 0.15), direct: [0, 0, 0] }) - 1;
           known.set(key, i);
         }
         const { at } = this.patches[i]!;

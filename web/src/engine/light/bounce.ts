@@ -8,6 +8,7 @@ import type { HomeLayout } from '../../../../shared/contract';
 import { photoWorld, type P3, type RGB3 } from '../../lib/photo-rays';
 import type { BounceAnswer, BounceAsk } from './bounce.worker';
 import type { BounceLight } from './bounce-rays';
+import { inkOf } from './glass';
 import { smallScreen } from './pace';
 import { CELLS } from './plan-map';
 import type { Rooms } from './rooms';
@@ -74,8 +75,11 @@ export class BouncedLight {
       });
       const ask: BounceAsk = { id, light };
       if (!this.told) {
+        const world = photoWorld(layout);
+        // Each thing sends its own colour round: a pale sofa lights the wall beside it, a dark cupboard does not.
+        for (const b of world.blocks) if (b.what === 'thing') b.albedo = inkOf(layout.furniture[b.id]!.kind);
         ask.home = {
-          home: { world: photoWorld(layout), boxes: rooms.list.map((r) => r.box), map: { ...rooms.home.map, cells: CELLS } },
+          home: { world, boxes: rooms.list.map((r) => r.box), map: { ...rooms.home.map, cells: CELLS } },
           panes: rooms.list.flatMap((r) => r.windows.map((w) => ({ at: [w.at.x + w.normal.x * w.deep, w.at.y, w.at.z + w.normal.z * w.deep] as P3, into: [w.normal.x, w.normal.z] as const, w: w.w, h: w.h }))),
           care: smallScreen() ? CARE.small : CARE.big,
         };

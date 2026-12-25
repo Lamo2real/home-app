@@ -17,7 +17,7 @@ export const MAX_WINDOWS = 8;
 export const MAX_DOORS = 14;
 
 /** The light that bounces, followed with rays (bounce.ts). False: every room has its one soft colour again, and no shader has a word of it. */
-export const BOUNCE = false;
+export const BOUNCE = true;
 
 const vec = () => ({ value: new Float32Array(4) });
 /** Patches of sun on the floor of the room you stand in. */
