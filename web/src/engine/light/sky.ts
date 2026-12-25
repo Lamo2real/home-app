@@ -154,6 +154,8 @@ export class SkyView {
   readonly groundLight = new THREE.Color();
   /** The light on an upright wall in the open (sky and ground, no sun): what a window lets in. */
   readonly wallSky = new THREE.Color();
+  /** What comes in at the windows of the room you stand in: that, and what a sunny house across sends back (home-light.ts). */
+  readonly inSky = new THREE.Color();
   /** The sky's and the sun's light on flat ground. */
   readonly flatSky = new THREE.Color();
   readonly flatSun = new THREE.Color();

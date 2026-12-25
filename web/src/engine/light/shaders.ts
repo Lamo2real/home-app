@@ -643,7 +643,7 @@ export function installLight() {
 			float ltPale = ( 1.0 - ltHome.w ) * ltHaze.w * ( 1.0 - abs( ltWn.y ) ) * smoothstep( 0.4, 0.75, dot( material.diffuseColor, vec3( 0.2126, 0.7152, 0.0722 ) ) );
 			directLight.color *= mix( 1.0, ltInside.x, ltHome.w ) * ltMoonIn.rgb * ( 1.0 - 0.55 * ltPale );
 			// Wood in the sun is a deeper, warmer wood: the curve alone would leave it pale.
-			if ( ltWn.y > 0.7 && ltW.y < 0.1 ) directLight.color *= mix( vec3( 1.0 ), 0.74 * pow( material.diffuseColor / max( dot( material.diffuseColor, vec3( 0.2126, 0.7152, 0.0722 ) ), 0.01 ), vec3( 0.25 ) ), ltHome.w * ltHaze.w );
+			if ( ltWn.y > 0.7 && ltW.y < 0.1 ) directLight.color *= mix( vec3( 1.0 ), 0.92 * pow( material.diffuseColor / max( dot( material.diffuseColor, vec3( 0.2126, 0.7152, 0.0722 ) ), 0.01 ), vec3( 0.4 ) ), ltHome.w * ltHaze.w );
 		}
 		#endif`);
   swap(C, 'lights_fragment_begin', '#if ( NUM_RECT_AREA_LIGHTS > 0 ) && defined( RE_Direct_RectArea )', `#if defined( LT_LIT ) && ( NUM_DIR_LIGHTS > 0 )
