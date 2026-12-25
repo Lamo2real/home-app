@@ -14,7 +14,10 @@ one key or button shows it through your own eyes instead. Code comments cite thi
 
 A spot that is inside a piece of furniture, a wall or outside the room is moved to the nearest free spot in
 that room. When it is the middle that can't be stood on, as in an L-shaped room, you start wholly in the room and not in
-one of its doorways. Seen from behind, you also face a way that leaves the camera room behind you. Walking is not offered
+one of its doorways. Seen from behind, you also face a way that leaves the camera room behind you.
+Where walls open for the camera and nothing was tapped, you start where the first picture of the room is the best one (`firstView` in
+`lib/walk-walls.ts`): the camera in the room with you and not out behind an opened wall, looking along the room, with its furniture and
+a window before you. Walking is not offered
 while arranging (Move), and not on a home with no walls.
 
 ## Which room is yours
@@ -119,8 +122,8 @@ pushed nearly straight at one you stand and face it, instead of creeping along i
 **The camera** is on an arm behind you. What follows is the arm itself; as you start, walls and furniture do not stop it but
 open for it ("Walls open for the camera"), and only the last two points and the lens are then left of what is in its way.
 
-- With nothing in the way it is 2.2 m behind your eyes, and where walls open for it 3.4 m on a wide screen and 3.1 m on a phone
-  held upright (`THIRD.arm`, `THIRD.back`), so you are in the picture from head to foot, about two fifths as tall as it is (a third on a phone). It looks past your right shoulder (0.25 m beside you on a phone
+- With nothing in the way it is 2.2 m behind your eyes, and where walls open for it 3.4 m on a wide screen and 2.65 m on a phone
+  held upright (`THIRD.arm`, `THIRD.back`), so you are in the picture from head to foot, about two fifths as tall as it is. It looks past your right shoulder (0.25 m beside you on a phone
   held upright, up to 0.4 m on a wide screen; about 0.5 m where walls open, so you stand a third of the way in and the room is
   beside you), so the dot in the middle is never on your own head. On a phone held upright it is your left shoulder: you
   stand on the right, clear of the stick, and there it changes over only when it has to. With a wall on that
@@ -137,12 +140,12 @@ open for it ("Walls open for the camera"), and only the last two points and the 
   the camera draws back through the open wall (2.6 m on a wide screen, 2.7 m on a phone, so no wall's head crosses the top) and on a wide screen its lens is narrower, so tiles and a
   mirror at the side keep their shape, and you, the bath and the mirror are in one picture. It looks from lower down there (`up`: 0.22 m, 0.15 m on a phone)
   and less steeply, so the walls stand straight, the window is clear of the buttons and the ceiling shows; it is turned a little away from you, towards the mirror, and on a wide screen tipped down enough that your shoes stand clear of the scenes. From further back a wide screen shows the
-  plaster beside the open wall, not more of the room (tried, and three judges liked it less). A doorway is the same: 2.8 m, and a lens 9° narrower; on a phone 2.7 m, a wider lens (76°) and 0.32 m lower (`up`), so the head of the wall that has gone stays behind the buttons on top (`THIRD.doorway`). What would show past the ends of the room's side
+  plaster beside the open wall, not more of the room (tried, and three judges liked it less). A doorway is the same: 2.85 m, and a lens 9° narrower, looking from 0.13 m lower, so the walls stand straight and the ceiling's lamp is in the picture whole; on a phone 2.6 m, a wider lens (76°) and 0.32 m lower (`up`), so the head of the wall that has gone stays behind the buttons on top (`THIRD.doorway`). What would show past the ends of the room's side
   walls (the hall, a door's frame) is behind plain plaster in line with the open wall (`WING` in `web/src/engine/walk-open.ts`), as if you looked
   in through a wide opening. It is there only while the camera looks in through one wall of a small room. It changes softly as you walk in.
-- You start looking 8° down, and the camera is tipped down 8° more, 13° on a phone (`THIRD.dip`; on a wide screen, away from doors, it also looks from 0.16 m lower, `THIRD.lower`, so less bare floor is before you and no open wall's head juts in at the top; a little more in a doorway and when it is close to you, so your shoes stand clear of the scenes): the room and you fill the picture, not the
+- You start looking 8° down, and the camera is tipped down 8° more, 9° on a phone, so its middle is the room above the stick and not the floor behind it (`THIRD.dip`; on a wide screen, away from doors, it also looks from 0.16 m lower, `THIRD.lower`, so less bare floor is before you and no open wall's head juts in at the top; a little more in a doorway and when it is close to you, so your shoes stand clear of the scenes): the room and you fill the picture, not the
   ceiling, and your feet stand clear of the scenes. Looking up, or far down, takes that back (`tip`).
-- The lens is 56° up and down on a wide screen, so tiles at the picture's edges keep their shape, and 74° on a phone held upright (`THIRD.narrow`, tipped down 3° more): that is
+- The lens is 56° up and down on a wide screen, so tiles at the picture's edges keep their shape, and 74° on a phone held upright (`THIRD.narrow`, tipped down 3° less): that is
   still only 41° side to side, and with less you stood before the window and the armchair. It opens
   to 70° as the camera comes near, so a tight corner still shows the room.
 - It is never in or behind a wall, the ceiling, a tall or low piece of furniture (as it is drawn: a table's chairs, a
@@ -197,7 +200,7 @@ wall). The numbers are `OPEN` in `web/src/lib/walk-walls.ts`.
   picture. It goes there and back softly as you walk. Looking along the wall, or at the wall beside the door, nothing opens.
 - **A door that stands open** against its wall goes, whole, when it would fill more than a fifth of the picture, and is back
   when it would fill less than 14 % (`LEAF` in `web/src/engine/walk-open.ts`). One that stands nearer to the camera than you do is a blank slab at the
-  side of the picture: 5 % and 3 % there (`NEAR_LEAF`).
+  side of the picture: 5 % and 3 % there (`NEAR_LEAF`). One that the side of the picture cuts, so that less than half of it is seen, goes too (`CUT_LEAF`): a white strip at the edge shows nothing.
 - **A little higher.** It looks from 0.08 m over your eyes, and from up to 0.28 m over them within half a metre of a door, so
   you see the way through over your own head; never up into the ceiling. Walking across the picture it leads you by a tenth
   of a second. With walls that stop it, it does neither.

@@ -1858,7 +1858,7 @@ export async function createHouse(
     // A double tap whose first tap was seen here and already moved the view (a room shown on Home): the first one says where.
     const first = at && lastTap?.room === roomId && performance.now() - lastTap.t < 2000 ? lastTap.floor : null;
     lastTap = null;
-    const s = startSpot(w, roomId, first ?? (at ? floorAt(at.clientX, at.clientY) : null), walkRig.behind(model.layout, w, camera.aspect));
+    const s = startSpot(w, roomId, first ?? (at ? floorAt(at.clientX, at.clientY) : null), walkRig.behind(model.layout, w, camera.aspect), walkRig.picture(model.layout, w, camera.aspect));
     if (!s) return false;
     const back = walkState?.back ?? roomId, standing = beforeWalk();
     walkState = { world: w, yaw: s.yaw, pitch: walkRig.startPitch, roomId: walkRoomAt(w, s.pos) ?? roomId, back, keys: new Set(), stick: { forward: 0, right: 0 }, last: 0, aim: null, near: false, thumb: coarsePointer(), hover: null, stood: 0 };

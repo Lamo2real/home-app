@@ -15,8 +15,8 @@ import {
   type Anim, type CameraWorld, type Figure, type Rig, type Vec3, type WalkCamera,
 } from '../lib/third-person';
 import { distance, type Point } from '../lib/layout-edit';
-import { clampPitch, step, WALK, type WalkInput, type WalkWorld } from '../lib/walk';
-import { openWorld, type WalkWalls } from '../lib/walk-walls';
+import { clampPitch, step, WALK, type FirstPicture, type WalkInput, type WalkWorld } from '../lib/walk';
+import { firstView, openWorld, type WalkWalls } from '../lib/walk-walls';
 import { makeAvatar, type Avatar, type AvatarPose, type Sole } from './avatar';
 
 /** What a step needs: what is in the way, what you press, the way you look, the screen's shape and the time since the last one, s. */
@@ -189,6 +189,14 @@ export class WalkRig {
     if (this.eyes === 'first') return () => 0;
     const home = this.worldOf(layout);
     return (pos, yaw) => moveRig(home, world, ownEyes(pos, yaw), pos, yaw, THIRD.pitch, { camera: 'third', aspect, dt: 0, instant: true }).arm;
+  }
+
+  /** How good the first picture of a room is from behind you, standing here and facing a way; null where walls hold the camera up, or through your own eyes. */
+  picture(layout: HomeLayout, world: WalkWorld, aspect: number): FirstPicture | null {
+    if (this.eyes !== 'third' || this.walls !== 'open') return null;
+    const view = firstView(layout, world, aspect), home = this.worldOf(layout);
+    const camera = (pos: Point, yaw: number) => cameraAt(moveRig(home, world, ownEyes(pos, yaw), pos, yaw, THIRD.pitch, { camera: 'third', aspect, dt: 0, instant: true }), yaw, THIRD.pitch);
+    return (pos, yaw, sure) => view(pos, yaw, sure ? camera(pos, yaw) : undefined);
   }
 
   /** You stand here now, the camera already in its place. `fades`: the figure comes in softly, as when you walk in. */
