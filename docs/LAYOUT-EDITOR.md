@@ -214,7 +214,7 @@ and warning stays and works as before. The drawing sheet is `docs/drawings/plan-
 - **Lamps** keep their symbols and sizes. Only a lamp that is on is warm and glows; one that is off is a plain grey
   symbol, and one with no light linked is grey with a dashed edge. A ceiling light's
   30 cm disc is see-through, so the piece under it still shows. A lamp that stands (by the bed, on the desk, on the floor) is a cloth
-  shade seen from above, and its sign is beside it, on clear floor where there is some (`signsBeside`). Selection, handles and lengths get a dark edge or a light
+  shade seen from above, and its one sign, which says its kind as on Home, is beside it on a short stem, on clear floor where there is some (`signsBeside`). Selection, handles and lengths get a dark edge or a light
   halo for the same reason.
 - **Cheaper, not different:** on phones with fewer than four cores there are no furniture shadows, the light image
   is smaller, and so are the textures. With reduced motion nothing fades. The cursor is the same arrow.

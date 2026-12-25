@@ -9,9 +9,10 @@ import { desktopAppName, useInstall } from '../../lib/install';
 import { playSound } from '../../lib/sound';
 import { checkForUpdates } from '../../lib/update';
 import { APP_VERSION } from '../../lib/version';
-import { describeLamp, navigate, useApp, useAppStore, viewLight } from '../context';
+import { describeLamp, navigate, useApp, useAppStore } from '../context';
 import { useMediaQuery, WIDE_QUERY } from '../media';
-import { Opal, useGlow } from '../parts/lamp';
+import { useGlow } from '../parts/lamp';
+import { LampMark, RoomWords, useRoomSum } from '../parts/room';
 import { GetAppPanel } from '../GetApp';
 import { LocationSettings } from '../LocationSettings';
 import { useSetup } from '../setup/Checklist';
@@ -105,43 +106,67 @@ function NextStep() {
   );
 }
 
-/** On a computer there is room beside the list: every lamp, room by room, what it does now and its switch. */
-function LampsNow() {
+type LampsRoom = { id: string; name: string; lightIds: string[] };
+
+/** One room in a line: its lamps' signs, what they do now and one switch for all of them. A press on it opens its lamps, each with its own. */
+function RoomNow({ room, open, onOpen }: { room: LampsRoom; open: boolean; onOpen: () => void }) {
   const store = useAppStore();
+  const sum = useRoomSum(room.lightIds);
+  const glow = useGlow();
+  const id = useId(), anyOn = sum.lit.length > 0;
+  return (
+    <li className="lamps-now-room" data-open={open}>
+      <div className="lamps-now-line">
+        <button className="lamps-now-key" aria-expanded={open} aria-controls={id} onClick={onOpen}>
+          <ChevronDown className="lamps-now-go" size={20} aria-hidden="true" />
+          <span className="light-row-text">
+            <span className="light-row-name">{room.name}</span>
+            <span className="light-row-meta num"><RoomWords sum={sum} /></span>
+          </span>
+          <span className="lamps-now-signs">
+            {sum.views.slice(0, 5).map((v) => <LampMark key={v.light.id} light={v.light} on={v.shown.on && v.light.reachable} glow={glow(v.shown)} />)}
+            {sum.views.length > 5 && <span className="num">+{sum.views.length - 5}</span>}
+          </span>
+        </button>
+        {room.id && <button className="switch" role="switch" aria-checked={anyOn} aria-label={`All lamps in ${room.name}`} style={sum.lit[0] ? glow(sum.lit[0].shown) : undefined}
+          onClick={() => store.setRoomOn(room.id, !anyOn)} />}
+      </div>
+      <ul id={id} hidden={!open}>
+        {open && sum.views.map((v) => (
+          <li key={v.light.id}>
+            <LampMark light={v.light} on={v.shown.on && v.light.reachable} glow={glow(v.shown)} />
+            <span className="light-row-text">
+              <span className="light-row-name">{v.light.name}</span>
+              <span className="light-row-meta num" data-state={v.light.reachable ? v.state : 'failed'}>{describeLamp(v)}</span>
+            </span>
+            <button className="switch" role="switch" aria-checked={v.shown.on} aria-label={`${v.light.name}, ${room.name}`} style={glow(v.shown)}
+              data-waiting={v.state === 'pending' || undefined} disabled={!v.light.reachable} onClick={() => store.toggleLight(v.light.id)} />
+          </li>
+        ))}
+      </ul>
+    </li>
+  );
+}
+
+/** On a computer there is room beside the list: every room in one line, all of them on the screen at once. One is open at a time. */
+function LampsNow() {
   const wide = useMediaQuery(WIDE_QUERY);
   const home = useApp((s) => s.home);
-  const pending = useApp((s) => s.pending);
-  const failed = useApp((s) => s.failed);
   const H = useHeading();
-  const glow = useGlow();
+  const [open, setOpen] = useState<string | null>(null);
   if (!wide || !home?.lights.length) return null;
   const known = new Set(home.rooms.map((r) => r.id));
-  const rooms = [...home.rooms, { id: '', name: 'No room' }]
-    .map((r) => ({ ...r, lamps: home.lights.filter((l) => (r.id ? l.roomId === r.id : !l.roomId || !known.has(l.roomId))) })).filter((r) => r.lamps.length);
+  const rooms: LampsRoom[] = [...home.rooms, { id: '', name: 'No room' }]
+    .map((r) => ({ id: r.id, name: r.name, lightIds: home.lights.filter((l) => (r.id ? l.roomId === r.id : !l.roomId || !known.has(l.roomId))).map((l) => l.id) })).filter((r) => r.lightIds.length);
   return (
     <section className="lamps-now" aria-labelledby="lamps-now-h">
-      <H className="set-sub" id="lamps-now-h">My lamps now</H>
-      <div className="lamps-now-rooms">
-        {rooms.map((r) => (
-          <div key={r.id} role="group" aria-label={r.name}>
-            <p className="lamps-now-room">{r.name}</p>
-            <ul>
-              {r.lamps.map((l) => viewLight({ home, pending, failed }, l.id)!).map((v) => (
-                <li key={v.light.id}>
-                  <Opal on={v.shown.on && v.light.reachable} glow={glow(v.shown)} />
-                  <span className="light-row-text">
-                    <span className="light-row-name">{v.light.name}</span>
-                    <span className="light-row-meta num" data-state={v.light.reachable ? v.state : 'failed'}>{describeLamp(v)}</span>
-                  </span>
-                  <button className="switch" role="switch" aria-checked={v.shown.on} aria-label={`${v.light.name}, ${r.name}`} style={glow(v.shown)}
-                    data-waiting={v.state === 'pending' || undefined} disabled={!v.light.reachable} onClick={() => store.toggleLight(v.light.id)} />
-                </li>
-              ))}
-            </ul>
-          </div>
-        ))}
+      <div className="lamps-now-head">
+        <H className="set-sub" id="lamps-now-h">My lamps now</H>
+        <button className="btn" onClick={() => navigate('/rooms')}>Brightness and colour <ChevronRight size={18} aria-hidden="true" /></button>
       </div>
-      <button className="btn" onClick={() => navigate('/rooms')}>Brightness and colour <ChevronRight size={18} aria-hidden="true" /></button>
+      <ul className="lamps-now-rooms">
+        {rooms.map((r) => <RoomNow key={r.id} room={r} open={open === r.id} onOpen={() => setOpen(open === r.id ? null : r.id)} />)}
+      </ul>
     </section>
   );
 }

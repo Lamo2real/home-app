@@ -132,6 +132,10 @@
 }
 :root[data-light='night'] .opal[data-on='true'] { box-shadow: var(--mark), 0 0 calc(5px + 12px * var(--spill)) color-mix(in srgb, var(--g-halo) calc(35% + var(--spill) * 45%), transparent), 0 1px 1px var(--shade-2); }
 .opal.big { width: 48px; height: 48px; }
+/* With the sign of its kind on it, as over the 3D home (parts/LampSign.tsx): a porcelain key while off, full of its light while on. */
+.opal.sign { display: grid; place-items: center; width: 32px; height: 32px; color: #40372d; background: linear-gradient(180deg, #fffdf9, #ddd6ca); }
+.opal.sign[data-on='true'] { color: #3a2a18; background: radial-gradient(circle at 50% 42%, var(--g-core) 30%, var(--g-body) 88%); }
+:root[data-light='night'] .opal.sign:not([data-on='true']) { color: #ddd3c6; background: linear-gradient(180deg, #57524c, #35312d); }
 
 /* Glass beads to pick a colour from. */
 .beads { display: grid; grid-template-columns: repeat(auto-fill, var(--tap)); gap: 4px 8px; justify-content: space-between; }

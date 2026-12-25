@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import type { AppScene, HomeState, LightTarget } from '../../shared/contract';
+import type { AppScene, HomeLayout, HomeState, LightTarget } from '../../shared/contract';
+import demo from '../src/engine/demo-layout.json';
 import { SUGGESTIONS } from '../src/lib/modes';
-import { layoutKey, mainRoom, photoSpec, roomView, sceneRoom, type PlanInput } from '../src/lib/photo-plan';
+import { layoutKey, mainRoom, photoRoom, photoSpec, roomView, sceneRoom, type PlanInput } from '../src/lib/photo-plan';
+import { inPicture } from '../src/lib/photo-spot';
 import { photoName, askedPhotos, forgetPhotos, onForget, photoShown, setPhoto } from '../src/lib/photo-store';
 import { PHOTO_BYTES, toDrop } from '../src/lib/photo-cache';
 import { hueHome, light } from './fake-provider';
@@ -93,6 +95,22 @@ it('for the whole home each scene shows in the room it is made for, when the hom
   expect(sceneRoom(l, 'scene:my-own')).toBe('a');
   l.rooms[1]!.archetype = 'storage';
   expect(sceneRoom(l, 'idea:deep-work')).toBe('a');
+});
+
+it('for the whole home a book is read in the armchair and a film is on the television; in one room every scene is seen from the same spot', () => {
+  const l = demo as unknown as HomeLayout, into = { roomId: 'living', hueRoomId: null };
+  const at = (name: string, picked: typeof into | null = null) => photoRoom(name, input({ layout: l, picked }))!;
+  expect(at('scene:reading')).toEqual({ roomId: 'living', of: 'seat' });
+  expect(at('scene:movie')).toEqual({ roomId: 'living', of: 'screen' });
+  expect(at('scene:movie', into).of).toBe('room');
+  expect(at('~scene@living:reading')).toEqual({ roomId: 'living', of: 'room' }); // the small one on the room's own card
+  const chair = l.furniture.find((f) => f.kind === 'armchair')!.position, tv = l.furniture.find((f) => f.kind === 'tv')!.position;
+  for (const [of, p] of [['seat', chair], ['screen', tv]] as const) {
+    const q = inPicture(roomView(l, 'living', of)!.spot, [p[0], of === 'seat' ? 0.4 : p[1], p[2]])!;
+    expect(Math.max(Math.abs(q.u), Math.abs(q.v)), of).toBeLessThan(0.75);
+  }
+  const bare = twoRooms(); // no such piece: the room as it is
+  expect(photoRoom('scene:movie', input({ layout: bare }))!.of).toBe('room');
 });
 
 it('the living room is the one for scenes; without one, the largest room with a lamp', () => {

@@ -8,7 +8,7 @@ import type { PhotoSession } from '../../engine/photo/studio';
 import { keepPhoto, readPhoto } from '../../lib/photo-cache';
 import { photoRoom, photoSpec, roomView, viewKnown, layoutKey, type PhotoSpec } from '../../lib/photo-plan';
 import { photoSky } from '../../lib/photo-sky';
-import { askedPhotos, preferred, setMaking, onAsked, onForget, photoShown, setPhoto } from '../../lib/photo-store';
+import { askedPhotos, inSight, preferred, setMaking, onAsked, onForget, photoShown, setPhoto } from '../../lib/photo-store';
 import { readItem } from '../../lib/storage';
 import type { Store } from '../../state/store';
 import { matchesNow, PHONE_QUERY } from '../media';
@@ -40,7 +40,7 @@ export function startPhotos(store: Store, house: House, quality: Quality, after?
   const quick = wish() === 'quick', phone = matchesNow(PHONE_QUERY);
   type Size = readonly [number, number];
   const full: Size = quick ? [360, 240] : phone ? [780, 520] : [1080, 720];
-  /** Walking, only the small pictures of the shelf are asked for, 56 px wide: at this size, with fewer drawings and no street, all of them are there within seconds. */
+  /** Walking, only the small pictures of the shelf are asked for, 56 px wide, and the room cards' scenes ('~') are as small: at this size, with fewer drawings and no street, all of them are there within seconds. */
   const slim: Size = [210, 140], slimCare = 0.3;
   // The real street outside; a phone is spared it, and has the made-up yard.
   const wantsStreet = !quick && !phone && quality === 'high', street = () => wantsStreet && !!studio.street?.on;
@@ -91,10 +91,12 @@ export function startPhotos(store: Store, house: House, quality: Quality, after?
     const small = !quick && house.walking;
     const out: Todo[] = [];
     const first = preferred();
-    for (const name of askedPhotos().sort((a, b) => Number(b === first) - Number(a === first))) {
+    // The chosen one, then what you can see, the small ones of it before the large: they take a moment each.
+    const turn = (n: string) => (n === first ? 4 : 0) + (inSight(n) ? 2 + Number(n[0] === '~') : 0);
+    for (const name of askedPhotos().sort((a, b) => turn(b) - turn(a))) {
       let spec = sized(name, full);
       if (!spec) { blank(name, true); continue; }
-      if (small && !ready.has(spec.key)) spec = sized(name, slim)!;
+      if ((small || (name[0] === '~' && !quick)) && !ready.has(spec.key)) spec = sized(name, slim)!;
       if (shows.get(name) === spec.key && photoShown(name)) continue;
       // Never pretend: while a lamp in the picture is still on its way, the old photograph stays.
       if (name.startsWith('room:') && Object.keys(s.pending).some((id) => roomView(s.layout, spec.roomId)?.reach.has(id))) continue;
@@ -144,9 +146,9 @@ export function startPhotos(store: Store, house: House, quality: Quality, after?
     }
   }
 
-  const sessionId = (x: Todo) => `${layoutKey(store.get().layout)}.${x.roomId}${x.ofLamps ? '|lamps' : ''}.${x.size[0]}`;
+  const sessionId = (x: Todo) => `${layoutKey(store.get().layout)}.${x.roomId}|${x.of}.${x.size[0]}`;
   async function make(spec: Todo): Promise<boolean> {
-    const layout = store.get().layout, view = roomView(layout, spec.roomId, spec.ofLamps);
+    const layout = store.get().layout, view = roomView(layout, spec.roomId, spec.of);
     if (!view) return true;
     const id = sessionId(spec), tiny = spec.size === slim, out = street() && !tiny, [w, h] = spec.size;
     doubt = false;
@@ -182,7 +184,7 @@ export function startPhotos(store: Store, house: House, quality: Quality, after?
         again = false;
         // Where the camera stands in each room, one at a time: the page never stops for all of them at once.
         if (unseen()) {
-          for (let r = unseen(); r; r = unseen()) { await idle(); if (stopped) return; roomView(r.layout, r.roomId, r.ofLamps); }
+          for (let r = unseen(); r; r = unseen()) { await idle(); if (stopped) return; roomView(r.layout, r.roomId, r.of); }
           swap();
         }
         // First what is there already: at once, however busy the person is.
@@ -198,7 +200,7 @@ export function startPhotos(store: Store, house: House, quality: Quality, after?
         if (todo().length) while (studio!.finer() === 'coming') { drop(); await wait(250); if (stopped) return; }
         // Then one new one, the room at hand first; what is wanted may have changed by the time it is done.
         const next = todo();
-        const spec = next.find((x) => session?.id === sessionId(x)) ?? next[0];
+        const spec = next.find((x) => session?.id === sessionId(x) && inSight(x.name) === inSight(next[0]!.name)) ?? next[0];
         if (!spec) break;
         if (await make(spec)) misses = 0;
         else if (stopped || !studio!.able) break;

@@ -118,7 +118,7 @@ test('Rooms: a room’s photograph follows its lamps, and only its own', async (
   await page.goto('/rooms?demo=1');
   await storeReady(page);
   await page.evaluate(() => window.__lumenStore!.setTimeOfDay('night'));
-  const src = (room: string) => page.getByRole('region', { name: room, exact: true }).locator('.photo img').last().getAttribute('src', { timeout: 1000 }).catch(() => null);
+  const src = (room: string) => page.getByRole('region', { name: room, exact: true }).locator('.room-print .photo img').last().getAttribute('src', { timeout: 1000 }).catch(() => null);
   const ready = (room: string) => expect.poll(() => src(room), { timeout: LONG, intervals: [400] }).toMatch(/^blob:/);
   await ready('Living room');
   // The page on the screen goes first: Home, out of sight, asked for none of its own.
