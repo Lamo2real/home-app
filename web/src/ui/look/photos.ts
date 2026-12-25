@@ -18,7 +18,7 @@ import { skyLight } from './light';
 const REST_MS = 450;
 /** One step of work, ms. */
 const STEP_MS = 7;
-/** Choosing where the camera stands never holds the page up for longer than this at a time, ms. */
+/** Choosing where the camera stands never holds up a walk for longer than this at a time, ms. */
 const SPOT_MS = 50;
 /** Slower than this for one drawing, and photographs would take minutes: left out, ms. */
 const TOO_SLOW_MS = 90;
@@ -209,8 +209,9 @@ export function startPhotos(store: Store, house: House, quality: Quality, after?
               const asked = performance.now();
               await (house.walking ? wait(0) : idle());
               if (stopped) return;
-              // A few milliseconds at a time; where every turn is a long wait (a slow machine that draws), as long as half of that wait.
-              const t0 = performance.now(), most = Math.min(SPOT_MS, Math.max(STEP_MS, (t0 - asked) / 2));
+              // Walking, a few milliseconds at a time; where every turn is a long wait (a slow machine that draws), as long as half of that wait.
+              // On a page nothing moves: a whole room at once, so that pictures kept from the last visit are there at once.
+              const t0 = performance.now(), most = house.walking ? Math.min(SPOT_MS, Math.max(STEP_MS, (t0 - asked) / 2)) : Infinity;
               while (!done && performance.now() - t0 < most) done = !!steps.next().done;
             }
           }
