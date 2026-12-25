@@ -8,6 +8,7 @@ import { createPortal } from 'react-dom';
 import type { HomeState, Light } from '../../../shared/contract';
 import { MODE_LIMITS } from '../../../shared/contract';
 import { KELVIN_MAX, KELVIN_MIN, kelvinToRgb, rgbToHex } from '../lib/color';
+import { cardStep } from '../lib/home-history';
 import {
   captureDraft, cleanTarget, draftHasTargets, sceneFromDraft, type DraftTarget, type ModeDraft, type RoomDraft, type RoomUse,
 } from '../lib/modes';
@@ -44,7 +45,12 @@ export function ModeEditor({ home, initial, saved, busy, onSave, onTry, onDuplic
   /** Something was changed and not saved: leaving asks first, and a press beside the card does nothing. */
   const changed = JSON.stringify(d) !== JSON.stringify(initial);
   const [leaving, setLeaving] = useState(false);
-  const leave = () => { if (!busy) { if (changed) setLeaving(true); else onClose(); } };
+  /** Says whether the card stays: it asks first, or is busy saving. */
+  const leave = () => {
+    if (!busy && !changed) { onClose(); return false; }
+    if (!busy) setLeaving(true);
+    return true;
+  };
   const close = useRef(leave);
   close.current = leave;
 
@@ -53,6 +59,14 @@ export function ModeEditor({ home, initial, saved, busy, onSave, onTry, onDuplic
     nameRef.current?.focus();
     return () => { if (opener && document.contains(opener)) opener.focus(); };
   }, []);
+
+  // The browser's Back is one more way to leave (lib/home-history.ts). Over a question it takes the safe way out of that.
+  useEffect(() => cardStep(() => {
+    const safe = document.querySelector<HTMLButtonElement>('[role="alertdialog"] .confirm-safe');
+    if (!safe) return close.current();
+    safe.click();
+    return true;
+  }), []);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

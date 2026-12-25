@@ -236,7 +236,10 @@
   .btn, .chip, .view-switch, .scene-chip, .room-tag-pill, .hotspot-label, .tour-btn { background-color: ButtonFace !important; }
   .view-switch > button { border-color: ButtonFace !important; }
   .view-switch > button[aria-pressed='true'] { border-color: Highlight !important; }
-  .switch:is([aria-checked='true'], [data-on='true'])::before, .opal[data-on='true'] { background: Highlight; forced-color-adjust: none; }
+  .switch:is([aria-checked='true'], [data-on='true'])::before, .opal[data-on='true']:not(:where(.bead > .opal)) { background: Highlight; forced-color-adjust: none; }
+  /* A bead's colour is the thing you choose: it stays its own, and the picked one has the system's ring. */
+  .bead > .opal { forced-color-adjust: none; }
+  .bead[aria-pressed='true'] > .opal { outline-color: Highlight; }
   /* The one that is chosen: the page, the scene, the tool, the room. A lamp's mark, a glass bead and a switch have a sign of their own. */
   :is([aria-current='page'], [aria-pressed='true'], [aria-checked='true'], [aria-selected='true']):not([role='switch'], .switch, .hotspot, .bead) {
     background: Highlight !important; color: HighlightText !important; forced-color-adjust: none;
