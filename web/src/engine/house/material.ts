@@ -248,7 +248,8 @@ void hsSurface() {
   // Plaster on a wall is one coat: what its pictures have wider than a hand would show as blotches metre after metre, so only their grain is kept.
   float even = (1.0 - abs(vHsN.y)) * step(hsRoof[i], -0.5) * on;
   if (even > 0.0) {
-    float broad_ = log2(float(textureSize(hsTone, 0).x)) - 4.0, bumps_ = log2(float(textureSize(hsRelief, 0).x)) - 4.0;
+    // (Out of a room it stands still in front of you for long: there not even patches as wide as three fingers are kept, they look like a blurred picture.)
+    float keep_ = mix(4.0, 5.6, hsOut), broad_ = log2(float(textureSize(hsTone, 0).x)) - keep_, bumps_ = log2(float(textureSize(hsRelief, 0).x)) - keep_;
     tone = mix(tone, tone * textureLod(hsTone, at, 12.0).rgb / max(textureLod(hsTone, at, broad_).rgb, vec3(0.08)), 0.85 * even);
     rel.rg = mix(rel.rg, rel.rg - textureLod(hsRelief, at, bumps_).rg + 0.5, 0.85 * even);
   }
@@ -274,7 +275,13 @@ void hsSurface() {
   float grain = 0.0;
   if (coat > 0.0) {
     float fine = 1.0 - smoothstep(0.004, 0.012, wide), mid_ = 1.0 - smoothstep(0.012, 0.034, wide);
-    grain = (hsNoise(vHsUv * 118.0) + hsNoise(vHsUv * vec2(231.0, 217.0) + 9.0) - 1.0) * fine + (hsNoise(vHsUv * vec2(43.0, 47.0) + 5.0) + 0.7 * hsNoise(vHsUv * vec2(71.0, 67.0)) - 0.85) * mid_;
+    grain = (hsNoise(vHsUv * 118.0) + hsNoise(vHsUv * vec2(231.0, 217.0) + 9.0) - 1.0) * fine + (hsNoise(vHsUv * vec2(43.0, 47.0) + 5.0) + 0.7 * hsNoise(vHsUv * vec2(71.0, 67.0)) - 0.85) * mid_ * (1.0 - 0.8 * hsOut);
+    // Out of a room: the grit of the render itself, always about as fine as the picture can show, so it is crisp from any window.
+    if (hsOut > 0.5) {
+      float size_ = log2(max(wide, 0.002) * 1.5), step_ = floor(size_);
+      grain += 1.15 * (mix(hsNoise(vHsUv * exp2(-step_) + step_ * 13.7), hsNoise(vHsUv * exp2(-step_ - 1.0) + (step_ + 1.0) * 13.7), size_ - step_) - 0.5) * (1.0 - smoothstep(0.02, 0.07, wide));
+      c *= vec3(0.985, 1.0, 0.95);
+    }
     float field = hsNoise(vHsUv * vec2(0.085, 0.13) + 61.0) * 0.65 + hsNoise(vHsUv * vec2(0.31, 0.24) + 87.0) * 0.35;
     c = mix(c, vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))) * vec3(1.1, 1.03, 0.9), 0.16 * smoothstep(0.35, 0.75, field));
     c *= (0.98 + 0.1 * field) * (1.0 + (0.13 + 0.07 * hsLit) * grain * D.y) * (1.0 + 0.3 * hsLit * (field - 0.5));
@@ -286,7 +293,7 @@ void hsSurface() {
     c *= 1.0 + own_ * (0.15 * (storey - 0.5) + 0.13 * (bay_ - 0.5));
     c = mix(c, c * mix(vec3(1.04, 1.0, 0.93), vec3(0.97, 1.0, 1.05), bay_), 0.6 * own_);
     // Right under a ledge, and in the corner beside a surround, the sun and the wall opposite do not reach either, and the dust stays there.
-    c *= mix(vec3(1.0), vec3(0.5, 0.48, 0.46), smoothstep(mix(0.82, 0.98, own_), 0.3, vHsShade));
+    c *= mix(vec3(1.0), vec3(0.5, 0.48, 0.46), smoothstep(mix(0.82, 0.98, max(own_, 0.5 * hsOut)), 0.3, vHsShade));
     // The street's dirt: strongest at the foot, its upper edge uneven.
     c *= mix(vec3(1.0), vec3(0.74, 0.71, 0.67), mix(0.6, 0.85, own_) * D.y * smoothstep(3.4, 0.2, high + 2.2 * (patches - 0.4)) * (1.0 - hsOut));
   }
@@ -800,6 +807,9 @@ reflectedLight.indirectDiffuse *= hsOpen; reflectedLight.indirectSpecular *= hsO
 { float over = max(hsPale - 0.3, 0.0) * (1.0 - 0.6 * hsLit), own = dot(hsColour, vec3(0.2126, 0.7152, 0.0722)) / max(hsPale, 0.05); reflectedLight.directDiffuse *= pow(clamp(own, 0.4, 1.4), 3.0 * over) / (1.0 + mix(mix(2.4, 5.0 + 3.0 * hsCutOpen * (1.0 - hsLit), max(hsCutOpen, 0.4 * hsLit)), 2.0, hsOut) * over); }
 reflectedLight.directDiffuse += BRDF_Lambert(material.diffuseColor) * (hsStreet(vHsP, inverseTransformDirection(normal, viewMatrix)) + hsYard(vHsP, inverseTransformDirection(normal, viewMatrix)) + hsFromYard(vHsP, vHsN) * (1.0 + 0.4 * hsOut) + hsOntoLedge(vHsN) * (1.0 - step(0.3, hsRoof[int(vHsMat + 0.5)]))) * hsOpen;
 { reflectedLight.directDiffuse += RECIPROCAL_PI * hsColour * hsMoonlit(inverseTransformDirection(normal, viewMatrix)) * mix(1.0, 1.6, hsLit * hsSheet * (1.0 - hsOut) * (1.0 - hsCutOpen)) * max(hsSheet, 0.85 * (1.0 - abs(vHsN.y))) * mix(1.0, hsOpen, 0.6) * hsHeld(hsColour) / (1.0 + 2.0 * hsPale); }
+#ifdef LT_LIT
+{ float back_ = mix(1.0, ltBehind(), 0.75); reflectedLight.directDiffuse *= back_; reflectedLight.indirectDiffuse *= back_; reflectedLight.indirectSpecular *= back_; }
+#endif
 // A flat roof of grey felt between red ones looks navy under a blue night: the blue is taken out.
 { vec3 flat_ = mix(vec3(1.0), vec3(1.22, 0.97, 0.8), hsMoon * smoothstep(0.985, 0.998, vHsN.y)); reflectedLight.directDiffuse *= flat_; reflectedLight.indirectDiffuse *= flat_; reflectedLight.indirectSpecular *= flat_; reflectedLight.directSpecular *= flat_; }
 // The side that looks at the sun is the brightest thing beside those rooms, and was nearly white: held back whole, its shadows with it, so its plaster keeps its cream.

@@ -128,8 +128,8 @@ const TILED_WIDE = 1.2;
 const NIGHT_OUT: Readonly<Rgb> = [1.62, 1.7, 1.8];
 /** What a photographer takes out of lamplight on top of its warmth: a little green. */
 const LAMP_GREEN: Readonly<Rgb> = [0.015, -0.042, 0.03];
-/** Pictures in the still view. */
-const STILL = { high: 128, low: 48 } as const;
+/** Pictures in the still view; with fewer than `least` every light's shadow is a patch of its own. */
+const STILL = { high: 128, low: 48, least: 28 } as const;
 
 /** How thick the walls' stand-ins are for the light, as a share of the wall. */
 const THIN = 0.12;
@@ -233,7 +233,7 @@ export class HomeLight {
   /** The sun and the soft light are the sky's plain numbers. */
   get plain() { return this.aside || this.software; }
 
-  private stillCount() { return Math.round((this.h.high ? STILL.high : STILL.low) * this.level.still); }
+  private stillCount() { return Math.max(STILL.least, Math.round((this.h.high ? STILL.high : STILL.low) * this.level.still)); }
 
   private stepped() {
     if (this.still) this.still.total = this.stillCount();
@@ -616,7 +616,8 @@ export class HomeLight {
     const seen = (m.out.exposure * Math.pow(m.walk.view * this.held, k)) / e;
     // Used to the lamps' warm light, the eye sees a night outside as blue.
     const out = [0, 1, 2].map((i) => (seen * m.out.wb[i]! * Math.pow(NIGHT_OUT[i]!, k * (1 - day))) / this.eye![i]!) as Rgb;
-    put('ltOut', ...out, 1);
+    // Sun comes in by one window while another looks at a wall in the full sun (a corner room): the eye is open for the first, so that wall is held back by itself.
+    put('ltOut', ...out, 1 + k * day * Math.max(0, 1 - (1.25 * SUN_ACROSS) / this.held) * into);
     state.outside.setRGB(...out);
     this.sky.dome.material.uniforms.uHeight!.value = Math.max(1.5, camera.position.y - this.surfaces.far.position.y);
     if (k > 0.5) { this.sky.lookAt(); this.own(e * EXPOSURE); } else M.screen.emissiveIntensity = 0;

@@ -164,6 +164,8 @@ them (`ltWindows`, 8 windows at most). What comes round is less where surfaces m
 and curtains let the day through (`LT_SHEER`, and a window's own light goes past them); they hang a hand from the glass, so the whole pane lights them, never one point of it. The sun's patch is never so bright that the tiles under it are gone
 (`ltInside`, `PATCH_MOST`; a floor's own sheen of the sun and of the windows is held back by day, `SHEEN`, so the wood's grain shows in the patch), it lights the room from where it falls: the floor there sends warm light up at the wall, the radiator and the furniture beside it (`sunPatches`, `ltBounce`). A bathroom's white tiles send more of it back.
 
+The ceiling is lightest over a patch and toward the windows (`ltCeil`), and wood in the sun is a deeper, warmer wood, not a paler one.
+
 **Out of a window by day** you mostly look toward the sun, at the shady side of the houses across. The eye opens for that (`SHADE_ACROSS`): the
 yard is brighter than the room, as in a photograph, and never so bright that its paint turns pale. The wall across is the nearest thing out
 there: its paint is deep and full, its ledges and reveals dark, and no sheen of the sky lies over it (`seen` in `house/material.ts`; the street's houses the same in `street/light.ts`). What the sun hits over there is held back (`ltAgainst` in `shaders.ts`),
@@ -208,7 +210,8 @@ At night the window glass mirrors the lit room, moving and at rest: docs/WINDOW-
 - **What hangs on a wall and stands out from it** (curtains, radiators, open doors) is in that shape too, so it darkens the wall and
   the floor beside it. What lies flat on it (less than 3 cm: picture frames, trim) is not. An open door that goes for the camera
   takes its shadow along, as furniture does (`leafKey`). A curtain's shadow ends a hand under its rod (`UNDER_ROD`): a lamp close by
-  shines up past it, and every fold drew a grey scratch on the wall over the rod.
+  shines up past it, and every fold drew a grey scratch on the wall over the rod. Toward that end its folds go flat behind the cloth (`FLATTENS`), or their
+  shade on each other would stop in a straight line across the curtain.
 - **Lamps' own shadows** are in the still view only.
 - Glass throws none.
 
@@ -325,7 +328,7 @@ step that does not help is taken back and stays so: then it is not the drawing t
 for nothing. **Only what moves is drawn with fewer points:** as soon as
 the view rests it is drawn once more with all of them, and the still view is made from that. A graphics card that is busy with
 something else is waited for, up to five seconds a batch, with nothing more sent. A device that is really too slow gets the
-plain view back, sharp, and one more try with fewer pictures; after that it is left alone for half a minute. A browser with no
+plain view back, sharp, and one more try with fewer pictures (never under `STILL.least`; under `FEW` what hangs on the walls keeps only the sun off, and the grain is smoothed); after that it is left alone for half a minute. A browser with no
 graphics card is drawn another way (next section). The tour is never stepped
 down: it is drawn as it always was. Tests that count the canvas's points fix the step first (`house.paceForTests(0)`).
 
