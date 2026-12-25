@@ -25,7 +25,8 @@ import type { PlaceParcel } from '../lib/place-file';
 import { playSound } from '../lib/sound';
 import { NO_SETUP, readSetup, type SetupKept, type StepId } from '../lib/setup';
 import { readItem, writeItem } from '../lib/storage';
-import { dropUnsent, forgetUnsent, keepUnsent, readUnsent, type Unsent } from '../lib/unsent';
+import { TIMEOUT_TEXT } from '../lib/timeout';
+import { dropUnsent, forgetUnsent, keepUnsent, readUnsent, type Kept, type Unsent } from '../lib/unsent';
 
 /** 'hue_busy': Hue said "too many requests" before the home ever loaded; the app tries again by itself. */
 type Status = 'booting' | 'signed_out' | 'unlinked' | 'ready' | 'error' | 'hue_busy';
@@ -61,6 +62,8 @@ export type AppState = {
   /** Element selected on the Plan (docs/LAYOUT-EDITOR.md). */
   planSelection: ElementRef | null;
   layoutHistory: { canUndo: boolean; canRedo: boolean };
+  /** A save of the floor plan did not work, and the server still does not have it: the Plan says so. */
+  notSaved: boolean;
   lastSync: number | null;
   online: boolean;
   /**
@@ -112,6 +115,11 @@ const SAVE_RETRY_FIRST_MS = 5000;
 const SAVE_RETRY_MAX_MS = 60_000;
 /** Other devices saved first this many times in a row: wait a little instead of racing them. */
 const MAX_CLASHES = 5;
+/** Copies sent without an answer: this many are remembered, and this many of those are kept on the device too. */
+const MAX_COPIES = 20;
+const KEPT_COPIES = 3;
+/** A press that could not go out this long after it was made is not sent: somebody may have used the lamp since. */
+const STALE_PRESS_MS = 10_000;
 /** Signing out waits this long for a last try at saving the floor plan. */
 const SIGN_OUT_SAVE_MS = 4000;
 export const NOT_SAVED_TEXT = 'Your floor plan is not saved yet. Lumen keeps trying by itself.';
@@ -226,10 +234,15 @@ const writeFlag = (key: string, on: boolean) => writeItem(key, on ? '1' : null);
 const OFFERED_KEY = 'lumen.hue.offered';
 
 /** A slider target waiting to be sent: one command, the lights it should move to `expected`. */
-type SliderEntry = { target: LightCommand['target']; command: LightTarget; expected: Map<string, LightTarget> };
+type SliderEntry = { target: LightCommand['target']; command: LightTarget; expected: Map<string, LightTarget>; at: number };
 
-/** A request to these lamps, on its way or (not `sent` yet) waiting for the one before it. */
-type Flight = { lamps: Set<string>; sent: boolean; done: Promise<unknown> };
+/** A request to these lamps, on its way or (not `sent` yet) waiting for the one before it, with the commands it will send. */
+type Flight = { lamps: Set<string>; sent: boolean; done: Promise<unknown>; commands: LightCommand[] };
+
+/** Does the newer command say everything the older one does, so that the older one need not be sent at all? */
+const covers = (newer: LightCommand | undefined, older: LightCommand) => !!newer && (newer.on === false || (
+  (older.on === undefined || newer.on !== undefined) && (older.brightness === undefined || newer.brightness !== undefined)
+  && ((older.mirek === undefined && !older.xy) || newer.mirek !== undefined || !!newer.xy)));
 
 /** Does this new target replace a slider move still waiting? Only a plain "on" does not: it leaves the brightness alone. */
 const replaces = (t: LightTarget | undefined) => !!t && (!t.on || Object.keys(t).length > 1);
@@ -279,8 +292,18 @@ function print(layout: HomeLayout): string {
 /** The emails box is not ticked, so the API keeps this account's home closed (CONTRACT v1.17 "The gate"). */
 const isClosed = (me: MeResponse | null) => !!me?.consent && !me.consent.subscribed && !me.consent.exempt;
 
-/** Will asking again give the same "no"? True for an answer about the plan itself, not for trouble on the way. */
-const isFinal = (e: unknown) => e instanceof ProviderError && e.status >= 400 && e.status < 500 && e.status !== 408 && e.status !== 429;
+/**
+ * Will asking again give the same "no"? True for our API's answer about the plan itself, not for trouble on the way:
+ * a session to renew (401), or a page that is not in our error shape (`http_<status>`: a gateway, a Wi-Fi sign-in).
+ */
+const isFinal = (e: unknown) => e instanceof ProviderError && e.status >= 400 && e.status < 500
+  && ![401, 408, 429].includes(e.status) && !e.code.startsWith('http_');
+
+/** What only the device that made it can have put in a plan: each room, piece and lamp by id, each wall by its ends. */
+const marks = (l: HomeLayout) => new Set([
+  ...[...l.rooms, ...l.furniture, ...l.fixtures].map((x) => x.id),
+  ...l.walls.map((w) => canon([w.a, w.b])),
+]);
 
 type Keyed = { id: string };
 
@@ -514,10 +537,14 @@ export class Store {
   private refused = false;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
   private retryMs = 0;
-  /** `print` of each copy sent without an answer, since the last answer. */
+  /**
+   * `print` of each copy sent without an answer, since the last answer, and the first of those copies themselves. The
+   * copies are a run from the oldest on, without gaps (`landed`): later ones are left out, never earlier ones.
+   */
   private tried: string[] = [];
+  private copies: HomeLayout[] = [];
   /** What this device keeps of the unsaved layout, as written. */
-  private kept: string | null = null;
+  private kept: Kept | null = null;
   /** The layout as the server last confirmed it; local edits are rebased from here on a conflict. */
   private savedLayout: HomeLayout | null = null;
   /** Undo history of layout edits; anything else that changes the layout is carried into it. */
@@ -567,6 +594,7 @@ export class Store {
       editMode: false,
       planSelection: null,
       layoutHistory: { canUndo: false, canRedo: false },
+      notSaved: false,
       lastSync: null,
       online: navigator.onLine,
       northConfirmed: false,
@@ -670,10 +698,12 @@ export class Store {
         this.readLayout(), linked ? this.provider.listScenes() : this.provider.listScenes().catch(() => this.state.customScenes),
       ]);
       // Changes the server never got, from this visit or kept on this device: they go on top of what it has.
-      const kept = hue && !this.unsaved ? readUnsent(me.user.sub) : null;
-      if (kept) this.kept = keepUnsent(me.user.sub, kept);
-      const unsent = this.unsaved ? { base: this.savedLayout, layout: this.state.layout, tried: this.tried } : kept;
-      const layout = unsent ? this.bringBack(unsent, loaded) : loaded;
+      const [kept, ...others] = hue && !this.unsaved ? readUnsent(me.user.sub) : [];
+      if (kept) this.kept = kept.kept;
+      const unsent = this.unsaved ? { base: this.savedLayout, layout: this.state.layout, tried: this.tried, copies: this.copies } : kept;
+      let layout = unsent ? this.bringBack(unsent, loaded) : loaded;
+      // Changed in two windows: the other one's changes go on top too.
+      for (const o of others) layout = rebaseLayout(o.base, withCleanBuilding(withCleanSite(o.layout)), layout!);
       // Nothing saved yet: start from the demo geometry without its links, once. A later boot
       // keeps the lamps already placed this session instead of stripping them again. Every window
       // gets its id (docs/WINDOW-VIEWS.md "Window ids"), saved below when it is new.
@@ -685,10 +715,22 @@ export class Store {
       this.savedLayout = loaded ?? this.savedLayout ?? initial;
       this.set({ layout: initial, customScenes: scenes });
       this.resetHistory();
+      // What was brought back can still be taken back: one change the API refuses would otherwise stay for good.
+      if (unsent && loaded && print(initial) !== print(loaded)) {
+        this.history.reset(withWindowIds(loaded));
+        this.history.push(initial);
+        this.set({ layoutHistory: { canUndo: true, canRedo: false } });
+      }
       // Store the starting layout so later loads find one (debounced: a first placement joins it). Without Hue the
       // sample is only stored once it is changed.
-      if (unsent ? !loaded || print(initial) !== print(loaded) : hue && initial !== layout && (loaded || linked)) this.queueLayoutSave();
-      else this.settled();
+      if (unsent ? !loaded || print(initial) !== print(loaded) : hue && initial !== layout && (loaded || linked)) {
+        this.queueLayoutSave();
+        // The other windows' copies go only once what holds them all is written.
+        if (others.length && this.keepOnDevice()) others.forEach((o) => dropUnsent(o.kept));
+      } else {
+        this.settled();
+        others.forEach((o) => dropUnsent(o.kept));
+      }
       if (!linked) { this.enterUnlinked(); return; }
       // A failed first fetch leaves the status fail() chose (error, unlinked, signed_out).
       if (!(await this.refresh())) return;
@@ -709,7 +751,9 @@ export class Store {
     this.failedTargets = {};
     // Settings reads the link from `me`: show "Connect", not a bridge that is gone.
     const me = this.state.me?.hue.linked ? { ...this.state.me, hue: { ...this.state.me.hue, linked: false } } : this.state.me;
-    this.set({ status: 'unlinked', me, home: null, layout, selection: null, pending: {}, failed: {}, editMode: false });
+    // What a poll said goes: no good poll can come any more to take it away.
+    const message = this.messageFrom === 'poll' ? null : this.state.message;
+    this.set({ status: 'unlinked', me, message, home: null, layout, selection: null, pending: {}, failed: {}, editMode: false });
   }
 
   /** `from`: 'poll' when nobody asked for what failed. */
@@ -928,12 +972,17 @@ export class Store {
     await this.deliver(commands, expected);
   }
 
-  /** Sends commands in their turn, and marks what did not work. */
-  private async deliver(commands: LightCommand[], expected: Map<string, LightTarget>) {
+  /** Sends commands in their turn, and marks what did not work. `at`: when they were asked for. */
+  private async deliver(commands: LightCommand[], expected: Map<string, LightTarget>, at = Date.now()) {
+    this.supersede(commands);
     const lamps = new Set(expected.keys());
-    for (const c of commands) if (c.target.type === 'grouped_light') for (const id of this.lampsOfGroup(c.target.id)) lamps.add(id);
+    for (const c of commands) for (const id of this.lampsOf(c.target)) lamps.add(id);
     try {
-      this.applyResults(await this.inTurn(lamps, () => this.provider.send(commands)), expected);
+      this.applyResults(await this.inTurn(lamps, async (flight) => {
+        if (!flight.commands.length) return []; // newer presses took all of it
+        if (Date.now() - at > STALE_PRESS_MS) { this.markFailed(flight.lamps, expected, 'timeout'); return []; }
+        return this.provider.send(flight.commands);
+      }, commands), expected);
     } catch (e) {
       this.failSend(expected, e);
     }
@@ -943,22 +992,50 @@ export class Store {
     return this.state.home?.rooms.find((x) => x.groupedLightId === groupedLightId)?.lightIds ?? [];
   }
 
+  private lampsOf(target: LightCommand['target']): string[] {
+    return target.type === 'light' ? [target.id] : this.lampsOfGroup(target.id);
+  }
+
+  /**
+   * A newer press takes the place of what has not gone out yet, so one request at most waits for each lamp: every press
+   * replayed one after another would keep a slow lamp switching long after the last one. A room's command goes on for
+   * its other lamps, one by one.
+   */
+  private supersede(commands: LightCommand[]) {
+    const told = new Map<string, LightCommand>();
+    for (const c of commands) for (const id of this.lampsOf(c.target)) told.set(id, c);
+    for (const f of this.flights) {
+      if (f.sent) continue;
+      f.commands = f.commands.flatMap((c) => {
+        const ids = this.lampsOf(c.target);
+        const rest = ids.filter((id) => !covers(told.get(id), c));
+        if (rest.length === ids.length) return [c];
+        for (const id of ids) if (!rest.includes(id)) f.lamps.delete(id);
+        return rest.map((id) => {
+          const one: LightCommand = { ...c, target: { type: 'light', id } };
+          if (!this.light(id)?.supports.dimming) delete one.brightness;
+          return one;
+        });
+      });
+    }
+  }
+
   /**
    * Runs `send` once every earlier request about one of these lamps has ended, so the last thing pressed is the last
    * thing a lamp hears. Requests about other lamps go side by side. Each one ends (the provider's time limits).
    */
-  private inTurn<T>(lamps: Set<string>, send: () => Promise<T>): Promise<T> {
+  private inTurn<T>(lamps: Set<string>, send: (flight: Flight) => Promise<T>, commands: LightCommand[] = []): Promise<T> {
     const before = [...this.flights].filter((f) => [...lamps].some((id) => f.lamps.has(id))).map((f) => f.done);
-    const flight: Flight = { lamps, sent: !before.length, done: Promise.resolve() };
+    const flight: Flight = { lamps, sent: !before.length, done: Promise.resolve(), commands };
     this.flights.add(flight);
     const work = (async () => {
       try {
         if (before.length) { await Promise.all(before); flight.sent = true; }
-        return await send();
+        return await send(flight);
       } finally {
         this.flights.delete(flight);
         const now = Date.now();
-        for (const id of lamps) this.answeredAt.set(id, now);
+        for (const id of flight.lamps) this.answeredAt.set(id, now);
       }
     })();
     flight.done = work.catch(() => undefined);
@@ -979,11 +1056,12 @@ export class Store {
   private dropSliders(gone: (lightId: string) => boolean) {
     for (const [key, q] of [...this.sliderQueue]) {
       const rest = [...q.expected].filter(([id]) => !gone(id));
-      if (rest.length === q.expected.size) continue;
+      // A room's command also reaches the lamps it expects nothing of (a plug can't dim, but "on" switches it on).
+      if (rest.length === q.expected.size && !(q.target.type === 'grouped_light' && this.lampsOfGroup(q.target.id).some(gone))) continue;
       this.sliderQueue.delete(key);
       for (const [id, t] of rest) {
         // A lamp with a move of its own in the queue moved after the room did: that one stands.
-        if (!this.sliderQueue.has(`light:${id}`)) this.sliderQueue.set(`light:${id}`, { target: { type: 'light', id }, command: t, expected: new Map([[id, t]]) });
+        if (!this.sliderQueue.has(`light:${id}`)) this.sliderQueue.set(`light:${id}`, { target: { type: 'light', id }, command: t, expected: new Map([[id, t]]), at: q.at });
       }
     }
   }
@@ -1028,19 +1106,23 @@ export class Store {
     this.sliderQueue.delete(key); // re-insert so the newest move is sent last
     // A room move supersedes queued moves of its own lights (they'd undo it).
     if (target.type === 'grouped_light') for (const id of expected.keys()) this.sliderQueue.delete(`light:${id}`);
-    this.sliderQueue.set(key, { target, command, expected });
+    this.sliderQueue.set(key, { target, command, expected, at: Date.now() });
     if (!this.sliderInFlight) this.sliderTimer ??= setTimeout(() => void this.flushSliders(), SLIDER_THROTTLE_MS);
   }
 
   private async flushSliders() {
     this.sliderTimer = null;
     if (this.sliderInFlight || !this.sliderQueue.size) return;
-    const batch = [...this.sliderQueue.values()];
+    const queued = [...this.sliderQueue.values()];
     this.sliderQueue.clear();
+    // A move that waited too long behind a hung request is not sent (STALE_PRESS_MS).
+    const batch = queued.filter((b) => Date.now() - b.at <= STALE_PRESS_MS);
+    for (const b of queued) if (!batch.includes(b)) this.markFailed(b.expected.keys(), b.expected, 'timeout');
+    if (!batch.length) return;
     const expected = new Map<string, LightTarget>();
     for (const b of batch) for (const [id, t] of b.expected) expected.set(id, t);
     this.sliderInFlight = true;
-    await this.deliver(batch.map((b) => toCommand(b.target, b.command, SLIDER_TRANSITION_MS)), expected);
+    await this.deliver(batch.map((b) => toCommand(b.target, b.command, SLIDER_TRANSITION_MS)), expected, Math.max(...batch.map((b) => b.at)));
     this.sliderInFlight = false;
     if (this.sliderQueue.size) this.sliderTimer ??= setTimeout(() => void this.flushSliders(), 0);
   }
@@ -1105,8 +1187,17 @@ export class Store {
     const lamps = new Set((inRoom.length ? inRoom : home?.lights ?? []).map((l) => l.id));
     this.dropSliders((x) => lamps.has(x));
     this.set({ pending: Object.fromEntries(Object.entries(this.state.pending).filter(([x]) => !lamps.has(x))) });
-    try { await this.inTurn(lamps, () => this.provider.recallHueScene(id)); await this.refresh(); }
-    catch (e) {
+    const at = Date.now();
+    try {
+      await this.inTurn(lamps, () => {
+        if (Date.now() - at > STALE_PRESS_MS) throw new ProviderError('timeout', TIMEOUT_TEXT);
+        return this.provider.recallHueScene(id);
+      });
+      // A poll asked for before the scene says nothing about it: it is not waited for, nor listened to.
+      this.inflight = null;
+      this.poll++;
+      await this.refresh();
+    } catch (e) {
       // Something the owner just asked for did not happen: say so, not only the quiet "behind" note.
       if (isRateLimited(e) && this.state.status === 'ready') { this.slowDown(); this.set({ hueBusy: true }); this.say('Hue is busy. Try that scene again in a moment.'); return; }
       this.refuse(() => this.fail(e));
@@ -1239,7 +1330,11 @@ export class Store {
    * one last try at being saved first.
    */
   async forgetPlace() {
-    if (this.unsaved && !this.refused) await Promise.race([this.saveLayoutNow(), new Promise((r) => { setTimeout(r, SIGN_OUT_SAVE_MS); })]);
+    if (this.unsaved && !this.refused) {
+      // The newest change too: one made while a save is on its way goes after it.
+      const all = async () => { await this.saveLayoutNow(); while (this.saving) await this.saving; };
+      await Promise.race([all(), new Promise((r) => { setTimeout(r, SIGN_OUT_SAVE_MS); })]);
+    }
     this.unsaved = false;
     this.settled();
     forgetUnsent();
@@ -1515,7 +1610,8 @@ export class Store {
     if (this.retryTimer) { clearTimeout(this.retryTimer); this.retryTimer = null; }
     // Never over a copy that was not read, nor for somebody who signed out.
     if (!this.unsaved || (this.provider.kind === 'hue' && !this.ownLayout) || this.state.status === 'signed_out') return Promise.resolve();
-    if (this.saving) { this.saveAgain = true; return this.saving; }
+    // A save on its way may take 30 s: what was changed meanwhile is kept on the device now, not after it.
+    if (this.saving) { this.saveAgain = true; this.keepOnDevice(); return this.saving; }
     return this.saving = this.sendLayout().finally(() => {
       this.saving = null;
       if (this.saveAgain) { this.saveAgain = false; void this.saveLayoutNow(); }
@@ -1526,21 +1622,25 @@ export class Store {
   }
 
   private async sendLayout() {
-    this.keepOnDevice();
     for (let clashes = 0; ; clashes++) {
       const sent = this.state.layout;
+      // Noted before it goes: Lumen may be closed, or a later copy kept, while it is on its way.
+      const { tried, copies } = this;
+      this.noteSent(sent);
+      this.keepOnDevice();
       try {
         const saved = await this.provider.saveLayout(sent);
         this.savedLayout = { ...sent, version: saved.version };
         const same = sameContent(sent, this.state.layout);
         this.set({ layout: { ...this.state.layout, version: saved.version } });
         this.tried = [];
+        this.copies = [];
         this.retryMs = 0;
         if (same) { this.unsaved = false; this.settled(); } else this.keepOnDevice();
         return;
       } catch (e) {
+        if (isFinal(e)) { this.tried = tried; this.copies = copies; } // answered: it is not on the server
         if (!(e instanceof ProviderError && e.code === 'version_conflict') || clashes >= MAX_CLASHES) {
-          if (!isFinal(e) && !this.tried.includes(print(sent))) this.tried = [...this.tried.slice(-19), print(sent)];
           this.keepOnDevice();
           this.notSaved(e);
           return;
@@ -1554,10 +1654,18 @@ export class Store {
         const layout = this.onTopOf(theirs, was);
         this.savedLayout = theirs;
         this.tried = [];
+        this.copies = [];
         this.set({ layout, planSelection: this.selectionAfter(was, layout) });
         this.keepOnDevice();
       } catch (e) { this.notSaved(e); return; }
     }
+  }
+
+  private noteSent(copy: HomeLayout) {
+    const p = print(copy);
+    if (this.tried.includes(p)) return;
+    this.tried = [...this.tried.slice(-19), p];
+    if (this.copies.length < MAX_COPIES) this.copies = [...this.copies, copy];
   }
 
   /** The server's copy, checked. Null when it has none. */
@@ -1571,7 +1679,21 @@ export class Store {
     // Theirs is what this device started from, or sent without hearing back: nobody else changed anything.
     const now = print(theirs);
     if (this.tried.includes(now) || (this.savedLayout && print(this.savedLayout) === now)) return { ...local, version: theirs.version };
-    return rebaseLayout(this.savedLayout, local, theirs);
+    return rebaseLayout(this.landed(theirs) ?? this.savedLayout, local, theirs);
+  }
+
+  /**
+   * A copy sent without an answer that got through, and was changed by another device since: theirs holds something
+   * only that copy had. The changes made here are then told apart from it, not from the older copy, so a wall added and
+   * then made thicker over there stays one wall. The oldest copy that explains all of it, to drop nothing on a guess.
+   */
+  private landed(theirs: HomeLayout): HomeLayout | null {
+    if (!this.savedLayout) return null;
+    const had = marks(this.savedLayout);
+    const there = marks(theirs);
+    const added = this.copies.map((copy) => ({ copy, new: [...marks(copy)].filter((m) => !had.has(m)) }));
+    const proven = added.flatMap((a) => a.new.filter((m) => there.has(m)));
+    return proven.length ? added.find((a) => proven.every((m) => a.new.includes(m)))?.copy ?? null : null;
   }
 
   /** Changes the server never got, on top of what it has now (`loaded`, null when it has nothing). */
@@ -1579,6 +1701,7 @@ export class Store {
     const layout = withCleanBuilding(withCleanSite(unsent.layout));
     this.savedLayout = unsent.base;
     this.tried = [...unsent.tried, print(layout)]; // it may have been on its way when Lumen was closed
+    this.copies = [...unsent.copies];
     return loaded ? this.onTopOf(loaded, layout) : layout;
   }
 
@@ -1587,18 +1710,23 @@ export class Store {
     if (e instanceof ProviderError && (e.code === 'signed_out' || e.code === 'consent_required')) { this.fail(e); return; }
     if (isFinal(e) && !(e instanceof ProviderError && (e.code === 'version_conflict' || e.code === 'no_layout'))) {
       this.refused = true;
+      this.set({ notSaved: true });
       this.say(e instanceof ProviderError && e.code === 'layout_too_large' ? errorText(e) : 'Your last change can’t be saved. Undo it, or change it again.');
       return;
     }
+    this.set({ notSaved: true });
     if (!this.retryMs) this.say(NOT_SAVED_TEXT, 'save'); // said once, and it stands until the plan is saved
     this.retryMs = this.retryMs ? Math.min(this.retryMs * 2, SAVE_RETRY_MAX_MS) : SAVE_RETRY_FIRST_MS;
     this.retryTimer = setTimeout(() => { void this.saveLayoutNow(); }, this.retryMs);
   }
 
-  private keepOnDevice() {
+  /** True when it was written. */
+  private keepOnDevice(): boolean {
     const sub = this.state.me?.user.sub;
-    if (this.provider.kind !== 'hue' || !sub || !this.unsaved) return;
-    this.kept = keepUnsent(sub, { base: this.savedLayout, layout: this.state.layout, tried: this.tried });
+    if (this.provider.kind !== 'hue' || !sub || !this.unsaved) return false;
+    const copies = this.copies.slice(0, KEPT_COPIES); // not all of them: the storage is small
+    this.kept = keepUnsent(sub, { base: this.savedLayout, layout: this.state.layout, tried: this.tried, copies }, this.kept);
+    return this.kept !== null;
   }
 
   /** The server has the layout as it is: nothing waits, and nothing is kept on this device. */
@@ -1606,13 +1734,15 @@ export class Store {
     this.unsaved = false;
     this.refused = false;
     this.tried = [];
+    this.copies = [];
     this.retryMs = 0;
     for (const t of [this.saveTimer, this.retryTimer]) if (t) clearTimeout(t);
     this.saveTimer = this.retryTimer = null;
-    const sub = this.state.me?.user.sub;
-    if (this.kept !== null && sub) dropUnsent(sub, this.kept);
+    if (this.kept) dropUnsent(this.kept);
     this.kept = null;
-    if (this.state.message === NOT_SAVED_TEXT) this.set({ message: null });
+    if (this.state.notSaved || this.state.message === NOT_SAVED_TEXT) {
+      this.set({ notSaved: false, ...(this.state.message === NOT_SAVED_TEXT ? { message: null } : {}) });
+    }
   }
 
   /** Another account in the same window: nothing of the home before it stays. */

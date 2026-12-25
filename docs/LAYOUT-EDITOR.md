@@ -241,15 +241,20 @@ Nobody loses their own plan (`state/store.ts`, `lib/unsent.ts`):
   `no_layout`, and nothing is saved before the API's copy was read.
 - A save that does not get through (no connection, no answer, a 5xx) is tried again after 5 s, 10 s, 20 s … up to a
   minute, and at once when the internet is back or the app is opened again. One message says so and stands until it is
-  saved. The edit and its undo stay on screen.
+  saved. The edit and its undo stay on screen, and the Plan keeps a small sign, "Not saved yet", also offline and after
+  the message was dismissed.
 - Until the API has it, the plan is also kept on the device, in `localStorage` under the account's own key
-  (`lumen.unsent.<account>`). The next start puts those changes on top of the API's copy. Signing out tries to save
-  once more and then forgets it; so does somebody else signing in.
+  (`lumen.unsent.<account>`; a second window with changes of its own takes a key of its own), also while an earlier
+  save is still on its way. The next start puts those changes on top of the API's copy, as one step that can be
+  undone. If the browser will not take the newest copy, no older one is left in its place. Signing out tries to save
+  once more, the newest edit too, and then forgets it; so does somebody else signing in.
 - Leaving the app sends a waiting edit at once. The save goes on after the page is closed (`keepalive`), if the plan is under
   60 kB; a larger one is kept on the device and sent at the next start.
-- A clear no (a 4xx about the plan itself) is not asked again; the next edit is.
+- A clear no (a 4xx about the plan itself, in the API's own error shape) is not asked again; the next edit is. A 401,
+  or a page from something in between (a gateway, a Wi-Fi sign-in), is tried again.
 - Another device saved first: this device's changes go on top of its copy and are sent again, up to five times in a
-  row, then after a pause. Edits are never dropped for it.
+  row, then after a pause. Edits are never dropped for it. A save that got through without its answer, and was then
+  changed on the other device, is recognised by what only it had (a new wall, room, piece or lamp), so nothing is doubled.
 
 ## Validation
 

@@ -57,6 +57,7 @@ export function Shell(props: { email?: string; onSignOut?: () => void; onSignIn?
   const hueBusy = useApp((s) => s.hueBusy);
   const demo = useApp((s) => s.mode === 'demo'); // pretend lamps need no internet
   const lampOpen = useApp((s) => s.selection !== null);
+  const notSaved = useApp((s) => s.notSaved);
   const getApp = path === '/get-app';
   // /settings and /settings/<screen> are the Settings tab; /get-app lights it too (on the phone it is
   // reached from Settings) but is its own page, with no 3D view behind it.
@@ -114,8 +115,12 @@ export function Shell(props: { email?: string; onSignOut?: () => void; onSignIn?
         <WelcomeCard visible={current === '/' && !lampOpen && !touring} />
         <UpdatePrompt hold={current === '/plan' || touring} />
         <InstallDone />
-        {!online && !demo && <OfflineNote />}
-        {online && hueBusy && !message && (
+        {!online && !demo && <OfflineNote notSaved={notSaved && current === '/plan'} />}
+        {/* On the Plan a change the server does not have yet keeps its small sign, also after Dismiss. */}
+        {online && notSaved && current === '/plan' && !message && (
+          <div className="toast glass quiet offline" data-small role="status"><span className="led warn" aria-hidden="true" />Not saved yet</div>
+        )}
+        {online && hueBusy && !message && !(notSaved && current === '/plan') && (
           <div className="toast glass quiet" role="status">Hue is busy. Lights may be a few seconds behind.</div>
         )}
         {online && message && (
@@ -144,7 +149,7 @@ export function Shell(props: { email?: string; onSignOut?: () => void; onSignIn?
 const OFFLINE_MS = 6000;
 
 /** No internet: said in full, then a small mark that stays. A lamp that could not be asked says it in full again. Nothing to press, so it catches no press. */
-export function OfflineNote() {
+export function OfflineNote({ notSaved }: { notSaved?: boolean }) {
   const failed = useApp((s) => Object.keys(s.failed).join());
   const [small, setSmall] = useState(false);
   useEffect(() => {
@@ -154,7 +159,8 @@ export function OfflineNote() {
   }, [failed]);
   return (
     <div className="toast glass quiet offline" role="status" data-small={small || undefined}>
-      {small ? <><span className="led" aria-hidden="true" />Offline</> : "You're offline. Lights will update when you're back."}
+      {small ? <><span className="led" aria-hidden="true" />{notSaved ? 'Offline, not saved yet' : 'Offline'}</>
+        : notSaved ? "You're offline. Your floor plan is not saved yet." : "You're offline. Lights will update when you're back."}
     </div>
   );
 }

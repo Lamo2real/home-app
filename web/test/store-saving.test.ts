@@ -327,3 +327,193 @@ describe('whose change it is', () => {
     expect(disk.map.has(KEY)).toBe(false);
   });
 });
+
+describe('closed while an earlier save is still on its way', () => {
+  it.each([['after the debounce', 5000], ['inside the debounce', 100]])('the newest plan is on the device: %s', async (_how, wait) => {
+    const { p, s } = await home();
+    p.onSave = () => new Promise(() => {});
+    rename(s, 'first');
+    await saved();
+    rename(s, 'second');
+    await vi.advanceTimersByTimeAsync(wait);
+    s.setVisible(false);
+    expect(JSON.parse(disk.map.get(KEY)!).layout.name).toBe('second');
+    p.onSave = null;
+    expect((await bootStore(p)).get().layout.name).toBe('second');
+  });
+
+  it('signing out waits for the newest edit, not only the one on its way', async () => {
+    const { p, s } = await home();
+    p.onSave = async (l) => { await new Promise((r) => setTimeout(r, 500)); return p.commitLayout(l); };
+    rename(s, 'ONE');
+    await saved();
+    rename(s, 'TWO');
+    let atSignOut = ''; // what the server has when the page is left
+    void s.forgetPlace().then(() => { atSignOut = p.stored!.name; });
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(atSignOut).toBe('TWO');
+  });
+});
+
+describe('what comes back from the device', () => {
+  it('can still be undone, so one change the API refuses does not stay for good', async () => {
+    const { p, s } = await home();
+    p.onSave = async () => { throw new ProviderError('layout_too_large', 'Remove some walls.', 400); };
+    s.editLayout((l) => addWall(l, [20, 20], [22, 20]));
+    await saved();
+    const again = await bootStore(p);
+    await saved();
+    expect(again.get().layoutHistory.canUndo).toBe(true);
+    p.onSave = null;
+    again.undoLayout();
+    rename(again, 'GOOD');
+    await saved();
+    expect(p.stored!.name).toBe('GOOD');
+    expect(p.stored!.walls).toHaveLength(storedDemo(null).walls.length);
+  });
+
+  it('is not an old copy left over because the storage was full for the newer one', async () => {
+    const { p, s } = await home();
+    p.onSave = offline;
+    rename(s, 'OLD NAME');
+    await saved();
+    disk.setItem = () => { throw new Error('quota'); };
+    p.onSave = null;
+    rename(s, 'NEW NAME');
+    await saved();
+    expect(p.stored!.name).toBe('NEW NAME');
+    await bootStore(p);
+    await saved();
+    expect(p.stored!.name).toBe('NEW NAME');
+  });
+
+  it('is the changes of both windows that had no internet', async () => {
+    const { p, s } = await home();
+    const other = await bootStore(p);
+    const walls = p.stored!.walls.length;
+    p.onSave = offline;
+    s.editLayout((l) => addWall(l, [20, 20], [22, 20]));
+    other.editLayout((l) => addWall(l, [30, 30], [32, 30]));
+    await saved();
+    s.editLayout((l) => addWall(l, [40, 40], [42, 40])); // each goes on writing its own copy
+    await saved();
+    expect([...disk.map.keys()].filter((k) => k.startsWith(KEY))).toHaveLength(2);
+    p.onSave = null;
+    const again = await bootStore(p);
+    await saved();
+    expect(again.get().layout.walls).toHaveLength(walls + 3);
+    expect(p.stored!.walls).toHaveLength(walls + 3);
+    expect([...disk.map.keys()].filter((k) => k.startsWith(KEY))).toEqual([]);
+  });
+});
+
+describe('an answer that is not our API\'s says nothing about the plan', () => {
+  it.each([
+    [401, '{"message":"Unauthorized"}'], [403, '<html>Sign in to the Wi-Fi</html>'], [404, '<html>Not here</html>'],
+  ])('a %i like that is tried again', async (status, body) => {
+    vi.stubGlobal('fetch', async () => new Response(body, { status }));
+    const api = new HueApiProvider('/api', async () => 't');
+    const { p, s } = await home();
+    p.onSave = (l) => api.saveLayout(l);
+    rename(s, 'EDITED');
+    await saved();
+    expect(s.get().message).toBe(NOT_SAVED_TEXT);
+    expect(s.layoutSavePending()).toBe(true);
+    p.onSave = null;
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(p.stored!.name).toBe('EDITED');
+  });
+
+  it('nor does a 401 in our own words', async () => {
+    const { p, s } = await home();
+    p.onSave = async () => { throw new ProviderError('unauthorized', 'Sign in again.', 401); };
+    rename(s, 'EDITED');
+    await saved();
+    expect(s.layoutSavePending()).toBe(true);
+  });
+});
+
+describe('a save whose answer was lost, then a change on the second device', () => {
+  /** This device adds walls; the server takes them and the answer is lost. */
+  async function lost(...ends: [number, number][][]) {
+    const { p, s } = await home();
+    const walls = p.stored!.walls.length;
+    p.onSave = async (l) => { p.commitLayout(l); throw new ProviderError('timeout', 'x'); };
+    s.editLayout((l) => ends.reduce((x, [a, b]) => addWall(x, a!, b!), l));
+    await saved();
+    p.onSave = null;
+    return { p, s, walls };
+  }
+  const theirs = (p: FakeHue, change: (l: HomeLayout) => HomeLayout) => p.commitLayout(change(structuredClone(p.stored!)));
+
+  it('a wall made thicker there stays one wall', async () => {
+    const { p, walls } = await lost([[20, 20], [22, 20]]);
+    theirs(p, (l) => updateWall(l, walls, { thickness: 0.33 }));
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(p.stored!.walls).toHaveLength(walls + 1);
+    expect(p.stored!.walls[walls]!.thickness).toBe(0.33);
+  });
+
+  it('a wall deleted there stays deleted, when another one shows the save got through', async () => {
+    const { p, walls } = await lost([[20, 20], [22, 20]], [[30, 30], [32, 30]]);
+    theirs(p, (l) => ({ ...l, walls: l.walls.slice(0, -1) }));
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(p.stored!.walls).toHaveLength(walls + 1);
+  });
+
+  it('also when Lumen was closed in between', async () => {
+    const { p, walls } = await lost([[20, 20], [22, 20]]);
+    theirs(p, (l) => updateWall(l, walls, { thickness: 0.33 }));
+    await bootStore(p);
+    await saved();
+    expect(p.stored!.walls).toHaveLength(walls + 1);
+    expect(p.stored!.walls[walls]!.thickness).toBe(0.33);
+  });
+
+  it('nothing added here is dropped when the copy that got through is not one of those kept', async () => {
+    const { p, s } = await home();
+    const walls = p.stored!.walls.length;
+    const add = async (x: number) => { s.editLayout((l) => addWall(l, [x, 20], [x + 2, 20])); await saved(); };
+    p.onSave = offline;
+    for (const x of [20, 24, 28]) await add(x);
+    p.onSave = async (l) => { p.commitLayout(l); throw new ProviderError('timeout', 'x'); };
+    await add(32);
+    p.onSave = offline;
+    await add(36);
+    await add(40);
+    p.onSave = null;
+    theirs(p, (l) => updateWall(l, walls, { thickness: 0.33 }));
+    await bootStore(p);
+    await saved();
+    const at = p.stored!.walls.slice(walls).map((w) => w.a[0]);
+    expect(at).toEqual(expect.arrayContaining([20, 24, 28, 32, 36, 40]));
+  });
+
+  it('a later copy that never left keeps what only it had', async () => {
+    const { p, s, walls } = await lost([[20, 20], [22, 20]]);
+    p.onSave = offline;
+    s.editLayout((l) => addWall(l, [30, 30], [32, 30]));
+    await saved();
+    p.onSave = null;
+    theirs(p, (l) => updateWall(l, walls, { thickness: 0.33 }));
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(p.stored!.walls).toHaveLength(walls + 2);
+    expect(p.stored!.walls[walls]!.thickness).toBe(0.33);
+  });
+});
+
+it('the Plan\'s sign stands while a change is not on the server, also after Dismiss', async () => {
+  const { p, s } = await home();
+  expect(s.get().notSaved).toBe(false);
+  p.onSave = offline;
+  rename(s, 'EDITED');
+  expect(s.get().notSaved).toBe(false); // an ordinary save on its way says nothing
+  await saved();
+  s.dismissMessage();
+  rename(s, 'AGAIN');
+  await vi.advanceTimersByTimeAsync(120_000);
+  expect(s.get().notSaved).toBe(true);
+  p.onSave = null;
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(s.get().notSaved).toBe(false);
+});
