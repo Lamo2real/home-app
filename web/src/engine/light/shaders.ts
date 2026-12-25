@@ -164,15 +164,7 @@ vec3 ltRoomLight() {
   const vec3 seen_ = vec3(0.2126, 0.7152, 0.0722);
   return mix(c, next, ltSpace.z) + 30.0 * ltSpace.z * (1.0 - ltHome.w) * (1.0 - ltHaze.w) * vec3(1.12, 1.0, 0.72) * next * max(0.0, 1.0 - 1.5 * dot(c, seen_) / max(dot(next, seen_), 1e-6));
 }
-// Of that light more comes from where the lamps or the windows are, less from the far side: so a plant leaves a soft shade on the wall behind it.
-// Shared out so that a spot nothing stands before gets as much as ever (what it gets by the way it faces is in ltRound).
-float ltSided(vec3 way) {
-  if (ltSpace.x < 0.0) return 1.0;
-  vec3 to = ltRoomFrom[int(ltSpace.x)].xyz - ltW;
-  to /= length(to) + 0.4;
-  // (Not more one-sided than this: the still view has a hundred ways or so, and a few strong ones would each leave a shadow with an edge.)
-  return (1.0 + 0.9 * dot(way * mat3(viewMatrix), to)) / (1.0 + 0.6 * dot(ltWn, to));
-}
+// (It comes evenly from all sides: made stronger from the lamps' side, each of the still view's hundred ways left its own shadow on a bare wall.)
 // What faces up gets a little less of what comes round; a ceiling more, most by day: the light from the windows lands on the floor first.
 float ltTurned() { return 0.92 - 0.18 * ltWn.y - 0.32 * ltHaze.w * ltHome.w * max(0.0, -ltWn.y) + 0.2 * ltHaze.w * (1.0 - ltHome.w) * max(0.0, -ltWn.y); }
 // How a window shines, by how far to its side a spot is (the cosine) and how far under it (1: straight down): evenly from all of its
@@ -400,7 +392,7 @@ const SHADOW = (rays: number) => /* glsl */ `
 					float lit = step( d, 0.0 );
 					#ifdef LT_LIT
 					// What stands further off in a room sends light back itself; in a room of white tiles so does all that is near.
-					if ( ltMode.z > 0.5 && ltIn > 0.5 ) lit = max( lit, max( 0.5 * smoothstep( 0.3 * ltShade.w, 1.2 * ltShade.w, d ), 0.5 * ltLampRoom[ 0 ].w ) );
+					if ( ltMode.z > 0.5 && ltIn > 0.5 ) lit = max( lit, max( 0.6 * smoothstep( 0.3 * ltShade.w, 1.2 * ltShade.w, d ), 0.5 * ltLampRoom[ 0 ].w ) );
 					#endif
 					s += lit;
 				}
@@ -573,7 +565,7 @@ if ( ltShade.x > 0.5 && ltHome.w > 0.5 ) {
 
 /** What stands right before a wall takes from its light: for the walls' own paint, and for the thin shades drawn on it (`WALL_MARK`). */
 export const BESIDE = /* glsl */ `#if defined( LT_LIT ) && defined( STANDARD ) && ! defined( LT_OUTSIDE )
-{ float beside = 1.0 - 0.7 * ltBeside(); reflectedLight.indirectDiffuse *= beside; reflectedLight.directDiffuse *= 0.25 + 0.75 * beside; }
+{ float beside = 1.0 - 0.5 * ltBeside(); reflectedLight.indirectDiffuse *= beside; reflectedLight.directDiffuse *= 0.25 + 0.75 * beside; }
 #endif`;
 /** A shade painted on a wall (furniture/wall-dressing.ts) says that it is wall by this metalness, 2 in 255, that nobody sees: like LEAF_MARK it needs no shader of its own. */
 export const WALL_MARK = 2 / 255;
@@ -684,7 +676,7 @@ export function installLight() {
 		// A floor in the sun is wood in the sun, not a mirror of it.
 		if ( ltIn > 0.5 && ltMode.y < 0.5 ) { float ltWood = ltFloorSheen() * ( ltWn.y > 0.7 && ltW.y < 0.1 ? 0.2 : 1.0 ); material.specularColor *= ltWood; material.specularF90 *= ltWood; }
 		if ( ltMode.y > 0.5 ) directLight.color = mix( directLight.color, ltMode.z > 0.5
-			? max( ltRoomLight(), vec3( 0.0 ) ) * ltTurned() * ltCorner() * mix( 1.0, ltUnder, mix( 0.6, 0.85, ltHaze.w ) ) * RECIPROCAL_PI * ltMode.w * ltSided( directLight.direction ) : directLight.color * ltSkyIn.rgb * ( 1.0 - ltHome.w ), ltIn ) * ltFront();
+			? max( ltRoomLight(), vec3( 0.0 ) ) * ltTurned() * ltCorner() * mix( 1.0, ltUnder, mix( 0.6, 0.85, ltHaze.w ) ) * RECIPROCAL_PI * ltMode.w : directLight.color * ltSkyIn.rgb * ( 1.0 - ltHome.w ), ltIn ) * ltFront();
 		else if ( ltFar > 0.5 ) directLight.color *= ( 1.0 - 0.5 * ltAgainst() ) * ltHeldWall();
 		if ( ltFar > 0.5 ) { float ltFlare = 1.0 - 0.88 * ltAgainst(); material.specularColor *= ltFlare; material.specularF90 *= ltFlare; }
 		// The sun's patch in a room: never so bright that the floor or the tiles under it are gone.
