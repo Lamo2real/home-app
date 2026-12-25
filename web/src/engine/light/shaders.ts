@@ -293,7 +293,7 @@ vec3 ltFront() {
 // set for the shade holds that light back, so a roof keeps its colour and its seams (home-light.ts SHADE_ACROSS).
 float ltAgainst() { return ltFar * ltHome.w * smoothstep(-0.1, 0.5, dot(normalize(ltW.xz - cameraPosition.xz + 1e-4), ltHaze.yz)); }
 // A wall in the full sun, seen out of a room that has the sun in it by another window: the eye is open for that room's other view, so it is held back (home-light.ts, ltOut.w).
-float ltBehind() { return 1.0 - clamp(ltOut.w - 1.0, 0.0, 1.0) * ltFar * ltHome.w * smoothstep(-0.1, -0.5, dot(normalize(ltW.xz - cameraPosition.xz + 1e-4), ltHaze.yz)); }
+float ltHeldWall() { return 1.0 - clamp(ltOut.w - 1.0, 0.0, 1.0) * ltFar * ltHome.w * smoothstep(-0.1, -0.5, dot(normalize(ltW.xz - cameraPosition.xz + 1e-4), ltHaze.yz)); }
 // Street lamps as light that falls on what is outside: no real lights and no shadows, a handful of additions.
 vec3 ltStreetLight() {
   float s = 0.0;
@@ -406,6 +406,7 @@ const SHADOW = (rays: number) => /* glsl */ `
  */
 const BEHIND = /* glsl */ `
 #ifdef ENVMAP_TYPE_CUBE_UV
+#define LT_BEHIND
 vec3 ltBehind(sampler2D light, vec3 d, float t) {
   float r = max(length(d.xz), 1e-4);
   return mix(textureCubeUV(light, normalize(vec3(d.x, 0.012 * r, d.z)), 0.01).rgb, textureCubeUV(light, normalize(vec3(d.x, 0.6 * r, d.z)), 0.6).rgb, t);
@@ -634,7 +635,7 @@ export function installLight() {
 		if ( ltIn > 0.5 && ltMode.y < 0.5 ) { float ltWood = ltFloorSheen() * ( ltWn.y > 0.7 && ltW.y < 0.1 ? 0.2 : 1.0 ); material.specularColor *= ltWood; material.specularF90 *= ltWood; }
 		if ( ltMode.y > 0.5 ) directLight.color = mix( directLight.color, ltMode.z > 0.5
 			? max( ltRoomLight(), vec3( 0.0 ) ) * ltTurned() * ltCorner() * mix( 1.0, ltUnder, mix( 0.6, 0.85, ltHaze.w ) ) * RECIPROCAL_PI * ltMode.w : directLight.color * ltSkyIn.rgb * ( 1.0 - ltHome.w ), ltIn ) * ltFront();
-		else if ( ltFar > 0.5 ) directLight.color *= ( 1.0 - 0.5 * ltAgainst() ) * ltBehind();
+		else if ( ltFar > 0.5 ) directLight.color *= ( 1.0 - 0.5 * ltAgainst() ) * ltHeldWall();
 		if ( ltFar > 0.5 ) { float ltFlare = 1.0 - 0.88 * ltAgainst(); material.specularColor *= ltFlare; material.specularF90 *= ltFlare; }
 		// The sun's patch in a room: never so bright that the floor or the tiles under it are gone.
 		if ( ltMode.y < 0.5 && ltIn > 0.5 ) {

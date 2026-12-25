@@ -808,7 +808,7 @@ reflectedLight.indirectDiffuse *= hsOpen; reflectedLight.indirectSpecular *= hsO
 reflectedLight.directDiffuse += BRDF_Lambert(material.diffuseColor) * (hsStreet(vHsP, inverseTransformDirection(normal, viewMatrix)) + hsYard(vHsP, inverseTransformDirection(normal, viewMatrix)) + hsFromYard(vHsP, vHsN) * (1.0 + 0.4 * hsOut) + hsOntoLedge(vHsN) * (1.0 - step(0.3, hsRoof[int(vHsMat + 0.5)]))) * hsOpen;
 { reflectedLight.directDiffuse += RECIPROCAL_PI * hsColour * hsMoonlit(inverseTransformDirection(normal, viewMatrix)) * mix(1.0, 1.6, hsLit * hsSheet * (1.0 - hsOut) * (1.0 - hsCutOpen)) * max(hsSheet, 0.85 * (1.0 - abs(vHsN.y))) * mix(1.0, hsOpen, 0.6) * hsHeld(hsColour) / (1.0 + 2.0 * hsPale); }
 #ifdef LT_LIT
-{ float back_ = mix(1.0, ltBehind(), 0.75); reflectedLight.directDiffuse *= back_; reflectedLight.indirectDiffuse *= back_; reflectedLight.indirectSpecular *= back_; }
+{ float back_ = mix(1.0, ltHeldWall(), 0.75); reflectedLight.directDiffuse *= back_; reflectedLight.indirectDiffuse *= back_; reflectedLight.indirectSpecular *= back_; }
 #endif
 // A flat roof of grey felt between red ones looks navy under a blue night: the blue is taken out.
 { vec3 flat_ = mix(vec3(1.0), vec3(1.22, 0.97, 0.8), hsMoon * smoothstep(0.985, 0.998, vHsN.y)); reflectedLight.directDiffuse *= flat_; reflectedLight.indirectDiffuse *= flat_; reflectedLight.indirectSpecular *= flat_; reflectedLight.directSpecular *= flat_; }

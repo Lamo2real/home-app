@@ -88,7 +88,7 @@ void main() {
   if (d.y < 0.0) {
     // Below the horizon the plain ground goes on for ever, lost in the same haze as everything else.
     float far = uHeight / max(-d.y, 1e-4) * ltHaze.x, t = exp(-far * far);
-    #ifdef ENVMAP_TYPE_CUBE_UV
+    #ifdef LT_BEHIND // (without a graphics card there is no such light: shaders.ts installPlain)
     col = ltBehind(tLight, d, t);
     #endif
     col = mix(col, uGround, t);
