@@ -197,6 +197,9 @@ function GroupFields({ name, isRoom = true, lampIds, rd, lights, onChange }: {
  */
 function TargetFields({ label, value, onChange, light }: { label: string; value: DraftTarget; onChange: (t: DraftTarget) => void; light?: Light }) {
   const [details, setDetails] = useState(false);
+  const exact = useRef<HTMLDivElement>(null);
+  // Opened at the foot of the card, the number would be out of sight and the key would look dead.
+  useEffect(() => { if (details) exact.current?.scrollIntoView?.({ block: 'nearest' }); }, [details]);
   const set = (patch: Partial<DraftTarget>) => onChange(cleanTarget({ ...value, ...patch }));
   const noWarmth = !!light && !light.supports.ct;
   const noDim = !!light && !light.supports.dimming;
@@ -240,8 +243,10 @@ function TargetFields({ label, value, onChange, light }: { label: string; value:
             </button>
           )}
           {details && !noWarmth && (
-            <IntField label="Exact warmth" unit="K" value={value.kelvin} min={KELVIN_MIN} max={KELVIN_MAX}
-              onCommit={(k) => set({ kelvin: k, xy: undefined })} />
+            <div ref={exact} className="mode-exact">
+              <IntField label="Exact warmth" unit="K" value={value.kelvin} min={KELVIN_MIN} max={KELVIN_MAX}
+                onCommit={(k) => set({ kelvin: k, xy: undefined })} />
+            </div>
           )}
         </>
       )}

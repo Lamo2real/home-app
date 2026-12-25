@@ -104,7 +104,7 @@ describe('what this device keeps of the demo', () => {
     await press('Yes, start again');
     await vi.waitFor(async () => {
       await act(async () => { await new Promise((r) => setTimeout(r, 10)); });
-      expect(el.textContent).toContain('The demo is as new.');
+      expect(el.textContent).toContain('The demo is new again.');
     });
     expect(document.querySelector('[role="alertdialog"]')).toBeNull();
     expect(s.get().customScenes).toEqual([]);

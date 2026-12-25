@@ -101,6 +101,7 @@
 .set-screen .set-card { display: grid; gap: 14px; align-content: start; padding: 20px 0 0; background: none; border-radius: 0; box-shadow: var(--sh-row); }
 .set-screen .set-card > * { margin: 0; min-width: 0; }
 .set-card-inner, .set-empty { padding: 14px 16px; border-radius: var(--r2); background: var(--slot); box-shadow: var(--cut); }
+.set-card-inner.demo-again { display: grid; gap: 12px; }
 .set-card-inner .set-help, .set-empty { color: var(--ink-2); }
 .set-empty { display: grid; gap: 12px; justify-items: start; }
 .set-email { overflow-wrap: anywhere; font-size: var(--fs-l); }

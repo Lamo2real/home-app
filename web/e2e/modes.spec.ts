@@ -55,6 +55,7 @@ test('make, switch to, change, duplicate and delete light modes', async ({ page 
   await expect(bedroom.getByText('Warm white')).toBeVisible();
   await expect(bedroom.getByRole('textbox', { name: 'Warmth' })).toHaveCount(0);
   await bedroom.getByRole('button', { name: 'Bedroom: details' }).click();
+  await expect(bedroom.getByRole('textbox', { name: 'Warmth' })).toBeInViewport({ ratio: 1 }); // the key never looks dead: what it opens comes into sight
   await bedroom.getByRole('textbox', { name: 'Warmth' }).fill('2400');
   await bedroom.getByRole('textbox', { name: 'Warmth' }).press('Enter');
   await bedroom.getByRole('textbox', { name: 'Brightness' }).fill('35');
@@ -97,7 +98,7 @@ test('make, switch to, change, duplicate and delete light modes', async ({ page 
   await page.keyboard.press('Escape');
   const lose = page.getByRole('alertdialog', { name: 'Throw this scene away?' });
   await expect(lose).toBeVisible();
-  await page.screenshot({ path: `${SHOTS}/modes-lose-${info.project.name}.png` });
+  await page.screenshot({ path: `${SHOTS}/modes-lose-${info.project.name}.png`, animations: 'disabled' });
   await lose.getByRole('button', { name: 'Go back to my scene' }).click();
   await expect(lose).toHaveCount(0);
   await expect(fresh.getByLabel('Name')).toHaveValue('Work at evening');
@@ -117,7 +118,7 @@ test('make, switch to, change, duplicate and delete light modes', async ({ page 
   await page.goto('/settings/lights');
   await page.getByRole('button', { name: 'Start the demo again' }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'Yes, start again' }).click();
-  await expect(page.getByText('The demo is as new.')).toBeVisible();
+  await expect(page.getByText('The demo is new again.')).toBeVisible();
   await page.screenshot({ path: `${SHOTS}/demo-again-${info.project.name}.png` });
   await page.goto('/scenes');
   await expect(ideas.getByRole('button', { name: 'Add Cinema' })).toBeVisible();
