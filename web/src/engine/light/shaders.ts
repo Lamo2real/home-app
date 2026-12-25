@@ -43,12 +43,18 @@ uniform vec4 ltStreetTint;
 uniform vec4 ltOut;
 uniform vec4 ltHaze;
 uniform vec4 ltFill;
-vec3 ltW; vec3 ltWn; float ltIn = 0.0; float ltFar = 0.0;
+vec3 ltW; vec3 ltWn;
+#ifdef LT_OUTSIDE
+// Never in the home, said before anything is built: all that is only for its rooms is left out of these shaders, and there are many of them.
+const float ltIn = 0.0; const float ltFar = 1.0; const float ltUnder = 1.0;
+#else
+float ltIn = 0.0; float ltFar = 0.0;
+// What the furniture over it leaves of the light on the floor.
+float ltUnder = 1.0;
+#endif
 // The space this spot is in (below zero: in none), the one through the nearest doorway, and how much of what comes round there
 // gets to it through that doorway, 0 .. 0.5.
 vec3 ltSpace = vec3(-1.0);
-// What the furniture over it leaves of the light on the floor.
-float ltUnder = 1.0;
 // How any lamp's light arrives here, and whose: 1 every lamp's; else those of the space, and some of the next one's.
 vec3 ltLamp = vec3(1.0); vec4 ltWhose = vec4(1.0, -1.0, -1.0, 0.0);
 // The nearest doorway: its middle at half its height, the way it runs and the way through it, as the camera sees them; half its size; how near (0: far off).
@@ -85,12 +91,9 @@ float ltThrough(vec3 lamp, vec3 at) {
 void ltPlace(vec3 viewPos, vec3 viewNormal) {
   ltWn = viewNormal * mat3(viewMatrix);
   ltW = cameraPosition - viewPos * mat3(viewMatrix) + ltWn * 0.06;
-  #ifdef LT_OUTSIDE
-    ltFar = 1.0;
-  #else
+  #ifndef LT_OUTSIDE
     vec2 e = min(ltW.xz - ltPlan.xy, ltPlan.zw - ltW.xz);
     ltFar = 1.0 - step(ltHome.x - 0.05, ltW.y) * step(ltW.y, ltHome.y) * step(-0.4, min(e.x, e.y));
-  #endif
   ltIn = ltHome.z * (1.0 - ltFar);
   if (ltIn > 0.5) {
     vec2 uv = clamp((ltW.xz - ltMapBox.xy) * ltMapBox.zw, 0.001, 0.999);
@@ -112,6 +115,7 @@ void ltPlace(vec3 viewPos, vec3 viewNormal) {
     // Standing inside, what is in no space is the street's side of an outside wall (past a window's glass): the sky lights it.
     else if (ltHome.w > 0.5) { ltIn = 0.0; ltFar = 1.0; }
   }
+  #endif
   // A lamp in space number n - 1 keeps to it while the view moves (nothing shades it then), and shines through a doorway as far
   // as it can be seen through it. What it throws out of a window is as bright, and of the same colour, as the lamp itself looks in the picture.
   ltLamp = vec3(mix(1.0, ltUnder, 0.72 + 0.13 * step(0.5, ltShade.x))) / mix(vec3(1.0), max(ltOut.rgb, vec3(0.05)), ltFar * step(0.5, ltOut.w));
@@ -604,6 +608,14 @@ export function installLight() {
 		}
 		${LEAF}
 		#endif`);
+  // three writes every lamp out in full in every shader of the home, which takes the graphics card half of the time it needs to build
+  // one. Where none of them throws a shadow (all but the still view) they are one short loop, and a lamp that is off is passed over.
+  const text = C.lights_fragment_begin!, from = text.indexOf('#pragma unroll_loop_start', text.indexOf('#if ( NUM_POINT_LIGHTS > 0 ) && defined( RE_Direct )')), end = '#pragma unroll_loop_end';
+  const to = text.indexOf(end, from) + end.length, whole = text.slice(from, to);
+  const shade = /#if defined\( USE_SHADOWMAP \) && \( UNROLLED_LOOP_INDEX < NUM_POINT_LIGHT_SHADOWS \)[\s\S]*?#endif/;
+  if (from < 0 || !shade.test(whole)) throw new Error('Lumen: three.js changed its shader text "lights_fragment_begin"');
+  const short = whole.replace(/#pragma unroll_loop_(start|end)/g, '').replace(shade, '').replace('pointLight = pointLights[ i ];', 'pointLight = pointLights[ i ];\n\t\tif ( pointLight.color == vec3( 0.0 ) ) continue;');
+  C.lights_fragment_begin = `${text.slice(0, from)}#if NUM_POINT_LIGHT_SHADOWS > 0\n${whole}\n#else\n${short}\n#endif${text.slice(to)}`;
   // In the still view the sun stands in for a piece of the sky: in the open home that is as strong as the top lets it in;
   // standing in a room it is a piece of the room's own light, which only the furniture and you keep off. Even light has no
   // highlights: a floor would show one dot for every direction.

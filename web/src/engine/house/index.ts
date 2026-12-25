@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { housePoint, type HousePlace, type HousePoint, type HouseSpec } from '../../lib/house-spec';
 import { buildHouse, lowRoof, materialList, onRoofs, PIECES, windowList, type HouseMesh, type Piece } from './build';
 import { drawsPlain } from '../light/no-card';
-import { groundMaterial, houseUniforms, LAMPS, STACKS, paneMaterial, shadowMaterial, wallMaterial, windowGlow, windowGlowMaterial, type HouseUniforms } from './material';
+import { groundMaterial, houseUniforms, LAMPS, seeThrough, STACKS, paneMaterial, shadowMaterial, wallMaterial, windowGlow, windowGlowMaterial, type HouseUniforms } from './material';
 import { FRONTS, frontTops, homeFront, type HomeFront } from './front';
 import { HousePictures } from './pictures';
 import { sectionGeometry } from './section';
@@ -200,10 +200,12 @@ export class HouseModel {
       m.visible = k > 0.004;
       m.position.y = lift;
       m.renderOrder = k < 1 ? VEIL + 1 : -1.1;
-      (m.material as THREE.Material).transparent = k < 1;
+      this.fades(m.material as THREE.Material, k < 1);
     }
     for (const m of this.veil) { m.visible = k < 1 && k > 0.004; m.position.y = lift; }
   }
+
+  private fades(m: THREE.Material, on: boolean) { if (drawsPlain()) m.transparent = on; else seeThrough(m, on); }
 
   /** For the view out of the home's windows: leaves out the wall right before its rooms and every wall you are behind, or puts them back. */
   setLookOut(on: boolean) { this.uniforms.hsOut.value = on ? 1 : 0; this.showGlow(); }
@@ -219,11 +221,11 @@ export class HouseModel {
   /** How much of it shows, 0..1: below 1 it is see-through, for the last moment of the fly-in. */
   setOpacity(k: number) {
     this.uniforms.hsFade.value = k;
-    for (const { mesh, piece } of this.meshes) if (piece === 'below') (mesh.material as THREE.Material).transparent = k < 1;
+    for (const { mesh, piece } of this.meshes) if (piece === 'below') this.fades(mesh.material as THREE.Material, k < 1);
     this.frontOwn.hsFade.value = this.lowOwn.hsFade.value = k;
-    if (this.low) this.low.material.transparent = k < 1;
-    for (const m of this.front) (m.material as THREE.Material).transparent = k < 1;
-    if (this.section) { this.section.material.transparent = k < 1; this.section.material.opacity = k; }
+    if (this.low) this.fades(this.low.material, k < 1);
+    for (const m of this.front) this.fades(m.material as THREE.Material, k < 1);
+    if (this.section) { this.fades(this.section.material, k < 1); this.section.material.opacity = k; }
   }
 
   /** `lit`: 0 by day .. 1 at night (how many lamps are on indoors); `gain`: how bright they look; `street`: the street lamps, 8 with all of them on (light/surfaces.ts). From blue hour (6.4) on the sky over the town counts on the roofs too, or dusk would be darker than night. */

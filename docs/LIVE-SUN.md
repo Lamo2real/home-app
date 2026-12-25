@@ -283,6 +283,25 @@ On every device only the sky that shows stays on the graphics card, and the work
 
 ## A first visit
 
+A device that has never opened the app has none of its shaders, and the graphics card needs many seconds for those of the full
+look. So the very first picture is drawn with a few small stand-ins (`quick.ts`): the same home from the same camera, every wall,
+roof and chair in its own colour, with the sun and its shadows, the soft light of the sky, the lamps that are on and the street
+lamps, but no reflections and no fine grain. It moves and answers like the full one. Behind it `buildFirst` (engine/index.ts) has the full look's
+shaders built in the background, draws with each once in a corner while nothing moves, then fades the full look in over
+0.6 s, once (at once with Reduce Motion). The street comes in with it: the building's own ground lies there until then. A device that has the shaders saved goes
+straight to the full look when it is ready within 0.4 s. The studio's little pictures wait for the full look (`simple` in the `frame` event).
+
+What keeps the full look's shaders few and small:
+
+- three.js writes the number of lamps into every shader. While the home is hidden, as many dark lamps stand in for its own
+  (`darkLamps`), so the building from outside and the open home share theirs.
+- A wall that turns see-through keeps its shader (`seeThrough`, house/material.ts).
+- The home's lamps are one short loop, and what is only for rooms is left out of everything outside (`shaders.ts`).
+- A shader is asked whether it is done, never read before (`compile-wait.ts`): reading waits for all that the card still has to do.
+- Walking in before its shaders are ready leaves the old picture up until they are (`waitForWalk`), and does not stop the page.
+
+Without a graphics card none of this happens: that drawing has few shaders and shows as before.
+
 The first picture comes first. The sky's light is made once, when that picture is drawn, from the painted sky; the photograph is
 asked for after it. What the fly-in cuts is built for its cutting plane from the start (`compile-wait.ts`), not twice.
 

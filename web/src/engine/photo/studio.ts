@@ -6,6 +6,7 @@
  * drawings at a time when asked to, and puts the renderer back as it was after each step.
  */
 import * as THREE from 'three';
+import { compileAndWait, type Compiler } from '../compile-wait';
 import { noCard } from '../light/no-card';
 import { cast, photoWorld, type P3, type PhotoWorld, type RGB3 } from '../../lib/photo-rays';
 import { dimness, exposure, lampShare, seenLamp, whiteBalance, type PhotoSky } from '../../lib/photo-sky';
@@ -35,7 +36,7 @@ export type PhotoSession = {
  */
 export type Finer = { begin(): void; state(): 'coming' | 'here' | 'missing' };
 /** What stands out of the windows: the street (engine/street/in-home.ts) and before it the home's own building, `house`. */
-export type Outside = { /** A photograph is about to use the graphics card. */ busy?(): void; readonly on: boolean; readonly house: boolean; want(): void; lend(night: boolean, street: boolean, use: (scene: THREE.Scene, lift: number) => void): boolean };
+export type Outside = { /** A photograph is about to use the graphics card. */ busy?(): void; readonly on: boolean; readonly house: boolean; want(): void; lend(night: boolean, street: boolean, use: (scene: THREE.Scene, lift: number) => void): boolean; /** Draws the next thing whose shader is new to such a picture; true while there are more (light/warm.ts). */ step?(scene: THREE.Scene, eye: THREE.Camera): boolean };
 export type Studio = {
   /** The street outside is there to be photographed; `want` asks for it. Without it a made-up yard stands outside. */
   readonly street: { readonly on: boolean; want(): void };
@@ -74,6 +75,7 @@ export function createStudio(renderer: THREE.WebGLRenderer, home: () => HomeMode
   const able = () => { if (gone()) return false; const gl = context(); return !gl.isContextLost() && !!gl.getExtension('EXT_color_buffer_float'); };
   // A phone takes the graphics from an app that was away. When they come back, what was drawn before is gone.
   let life = 0;
+  const built = (scene: THREE.Object3D, eye: THREE.Camera) => compileAndWait(renderer as unknown as Compiler, scene, eye, () => !gone(), undefined, 60_000);
   renderer.domElement.addEventListener('webglcontextlost', () => { life++; });
   /** The copy of the home the last session left for the next one. */
   let spare: { layout: HomeModel['layout']; life: number; set: PhotoSet } | null = null;
@@ -290,9 +292,14 @@ export function createStudio(renderer: THREE.WebGLRenderer, home: () => HomeMode
       const eye = cam.clone(), N = 6;
       eye.near = 0.4; eye.far = 2500; eye.layers.set(0); eye.updateProjectionMatrix();
       let ready: Promise<unknown> | null = null;
-      outside.lend(night, street, (scene) => { renderer.setRenderTarget(tmp); ready = renderer.compileAsync(scene, eye); });
+      outside.lend(night, street, (scene) => { renderer.setRenderTarget(tmp); ready = built(scene, eye); });
       if (!ready) return;
       yield ready;
+      // One thing for each new shader at first: all of them at once would hold the page up (light/warm.ts).
+      for (let more = !!outside.step; more && !over(); yield) {
+        more = false;
+        outside.lend(night, street, (scene) => { renderer.setRenderTarget(tmp); more = outside.step!(scene, eye); });
+      }
       for (let i = 0; i < N; i++) {
         if (over()) return;
         eye.setViewOffset(W, H, shake() - 0.5, shake() - 0.5, W, H);
@@ -321,7 +328,7 @@ export function createStudio(renderer: THREE.WebGLRenderer, home: () => HomeMode
           dark = darkroom(renderer);
           tmp = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType });
           // The shaders are built off to the side, so the view on screen never stops for them.
-          yield (() => { renderer.setRenderTarget(tmp); return renderer.compileAsync(set!.scene, cam); })();
+          yield (() => { renderer.setRenderTarget(tmp); return built(set!.scene, cam); })();
         }
         if (over()) return;
         slimShadow(dir);

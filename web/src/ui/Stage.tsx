@@ -219,7 +219,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
         houseRef.current = h;
         window.__lumen = { frames: () => h.frames, house: h };
         if (h.ui) setHomeHeading(h.ui.heading);
-        if (h.photos) stopPhotos = startPhotos(store, h, quality, new Promise<void>((ok) => { photosMay.current = ok; const off = h.on('frame', () => { off(); setTimeout(ok, 0); }); }));
+        if (h.photos) stopPhotos = startPhotos(store, h, quality, new Promise<void>((ok) => { photosMay.current = ok; const off = h.on('frame', (e) => { if (e.simple) return; off(); setTimeout(ok, 0); }); }));
         h.on('anchors', (a) => { anchorsRef.current = a; placeHotspots(); });
         setView(h.view);
         setMarked(h.view === 'building');

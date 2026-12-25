@@ -43,6 +43,21 @@ describe('building the shaders ahead of the fly-in', () => {
     expect(done).toBe(true);
   });
 
+  it('waits for the shaders it asked for, also when the picture on the screen gives the material its old one back meanwhile', async () => {
+    vi.useFakeTimers();
+    let ready = false;
+    const m = new THREE.MeshBasicMaterial(), old = { isReady: () => true }, asked = { isReady: () => ready };
+    const has: { currentProgram: { isReady: () => boolean }; programs: Map<string, { isReady: () => boolean }> } = { currentProgram: asked, programs: new Map([['old', old], ['asked', asked]]) };
+    let done: boolean | null = null;
+    void compileAndWait({ compile: () => new Set([m]), properties: { get: () => has } }, new THREE.Scene(), new THREE.PerspectiveCamera(), () => true).then((v) => { done = v; });
+    has.currentProgram = old;
+    await vi.advanceTimersByTimeAsync(POLL_MS * 5);
+    expect(done).toBe(null);
+    ready = true;
+    await vi.advanceTimersByTimeAsync(POLL_MS * 2);
+    expect(done).toBe(true);
+  });
+
   it('stops waiting when a newer build started', async () => {
     vi.useFakeTimers();
     let gen = 1;
