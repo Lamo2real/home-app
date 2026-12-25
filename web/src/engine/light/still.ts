@@ -424,6 +424,9 @@ export class StillView {
     // Not more than the graphics card did last time, and never more than about half a frame of the page's own time.
     const t0 = performance.now();
     for (let i = 0; i < this.perStep && this.n < this.total; i++) { this.one(this.n++); if (performance.now() - t0 > FRAME_MS) break; }
+    // Between frames the renderer draws onto the canvas, as whoever comes next expects. With Reduce motion no picture is shown below, and
+    // left aimed at the sum everything after it (a tour, a lamp, the tablet turned) was drawn where nobody sees it.
+    renderer.setRenderTarget(null);
     const last = this.n >= this.total;
     if (last || !this.h.reducedMotion()) this.draw(this.n, last ? 1 : smoothstep(this.total * 0.12, this.total * 0.9, this.n));
     if (last) this.keep();
