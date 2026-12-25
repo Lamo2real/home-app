@@ -289,7 +289,7 @@ Room and scene cards show the person's own 3D home. The app takes the pictures i
 - Shown much smaller than it was taken (a card, a key), a photograph comes in at the size of its mount
   (`lib/photo-small.ts`): the browser's own shrinking leaves jagged edges.
 - A scene with no lamp on in that room (`goesDark` in `lib/scenes.ts`) says what a press does: "Lights go off", with a small power sign, on its picture or under its name. On Home and while you walk it shows
-  the room with its lamps off (All off's own picture, shown a little lighter so the room can be made out; nothing more is taken). Where the room is dark already such a key could do nothing (`nothingToDo`): on Home, on Scenes and while you walk it lies pressed in and says "No lamp for it" ("No lamp" on a very small picture).
+  the room with its lamps off (All off's own picture, shown a little lighter so the room can be made out; nothing more is taken). Where the room is dark already such a key could do nothing (`nothingToDo`): on Home, on Scenes and while you walk it lies pressed in and says "No lamp for it" (in two lines on a phone's key, "No lamp" on a still smaller picture).
   All off has a power sign, and Night light a small moon in the corner (`SceneMark`): its picture is of the dim lamp, seen to be on in the dark room. A lamp of the room's own, however low, is always seen to be on (`exposure`).
 - A photograph has a key made of everything that can be seen in it. It is made again only when the key changes: a lamp,
   the furniture, a wall, or 5° of sun (about 20 minutes), a step of cloud. The whole night is one light.
