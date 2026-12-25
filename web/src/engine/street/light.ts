@@ -241,7 +241,7 @@ const SHADE = /* glsl */ `{ const vec3 stEyeW = vec3(0.2126, 0.7152, 0.0722); fl
   float g = dot(reflectedLight.indirectSpecular, vec3(0.2126, 0.7152, 0.0722)); reflectedLight.indirectSpecular = mix(reflectedLight.indirectSpecular, 0.6 * g * vec3(1.04, 1.0, 0.94), 0.9 * dim); }`;
 
 /** Walls keep the town's grey-brown under a night sky, roofs and the ground most of it; nothing of it out of a room. */
-const TOWN = /* glsl */ `{ float k = stMoon * mix(0.7, 1.0, stSide) * (vStRise > 0.5 ? 1.0 : 0.35); // asphalt and paving stay as cool as the light on them
+const TOWN = /* glsl */ `{ float k = stMoon * mix(0.7, 1.0, stSide) * (vStRise > 0.5 ? 1.0 : 0.55); // asphalt and paving stay as cool as the light on them
   #ifdef LT_LIT
   k *= 1.0 - ltHome.w;
   #endif
@@ -289,7 +289,7 @@ export function outside(m: THREE.MeshStandardMaterial, light: StreetLight, p: Pa
   // Lamps: on the ground as they fall, on walls from where they stand; above the lamps little is left.
   // Each lamp is a cone that points down: a pool on the ground, dim between two of them; on a wall it ends in a soft edge about the first floor.
   float stFlat = 2.0 * stS.g * stS.g; stFlat *= 1.0 / (1.0 + 0.6 * stFlat); // brightest right under the head, and less with every metre: no rim anywhere
-  stFlat *= mix(0.13, 1.2, smoothstep(0.02, 0.6, stFlat)); // each pool is its own: past it the lamp is soon gone, and the night's cool light (below) is all there is
+  stFlat *= mix(0.1, 1.2, smoothstep(0.03, 0.68, stFlat)); // each pool is its own: past it the lamp is soon gone, and the night's cool light (below) is all there is
   vec2 stTo = stS.ba * 2.0 - 1.0; stTo = sign(stTo) * stTo * stTo * 2.0;
   float stWall = max(0.0, dot(vStN.xz, vec2(stTo.x, -stTo.y))) + 0.08 * length(stTo); float stSpot = 1.35 * stWall * stWall / (stWall + 0.4);
   float stCone = mix(0.65, 1.0, smoothstep(0.0, 3.0, vStRise)) * (1.0 - smoothstep(3.0, 9.5, vStRise));
@@ -304,7 +304,7 @@ export function outside(m: THREE.MeshStandardMaterial, light: StreetLight, p: Pa
   float stLow = stNight * (1.0 - smoothstep(4.0, 16.0, vStRise));
   stLamps += stLow * stGlowK * (0.35 + 0.65 * (1.0 - stS.r)) * (vec3(0.13, 0.095, 0.06) * (0.45 + 1.1 * stNoise(vStP.xz * 0.16 + 5.0)) * (1.0 - 0.8 * stS.r) + vec3(0.07, 0.1, 0.15));
   // Open ground between the lamps: what a town's lit sky and all its walls send down. Dark, but a crossing still reads.
-  stLamps += stLow * stGlowK * stS.r * max(vStN.y, 0.0) * vec3(0.125, 0.16, 0.215);
+  stLamps += stLow * stGlowK * stS.r * max(vStN.y, 0.0) * vec3(0.138, 0.152, 0.174);
   // Out of a lit room the walls across are seen with a wider eye: all of these windows' light, up to the roofs.
   #ifdef LT_LIT
   // Each lit window and lamp is a pool of its own on them (light/pools.ts); the ground sends a little up.

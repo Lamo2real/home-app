@@ -111,7 +111,7 @@ export function buildCrowd(spec: StreetSpec, light: StreetLight, quality: Qualit
   const facing = (deg: number) => Math.PI - (deg * Math.PI) / 180;
   const plant = (t: StreetTree, i: number) => {
     const [e, n] = t.at, h = y(e, n), turn = chance(i, 3) * Math.PI * 2;
-    if (t.kind === 'bush') { add('bush', e, h, n, turn, [t.crown * 1.1, t.height, t.crown * 1.1], t.crown + t.height); blob(e, n, t.crown * 0.95, t.crown * 0.95, 0, 0.75, 1); return; }
+    if (t.kind === 'bush') { add('bush', e, h, n, turn, [t.crown * 1.1, t.height, t.crown * 1.1], t.crown + t.height, '#ffffff', [1, 0, 0, 2 + chance(Math.round(e * 10), Math.round(n * 10), 29)]); blob(e, n, t.crown * 1.2, t.crown * 1.2, 0, 0.9, 1); return; }
     if (t.kind === 'pine') { add('pine', e, h, n, turn, [t.crown * 4.6, t.height, t.crown * 4.6], t.height); blob(e, n, t.crown, t.crown, 0, 0.6, 1); return; }
     const [gh, gc] = GROWN[t.kind], up = t.height / gh, wide = THREE.MathUtils.clamp(t.crown / gc, up * 0.7, up * 1.45);
     add(t.kind, e, h - 0.02, n, turn, [wide, up, wide], t.height * 0.75);
@@ -239,14 +239,14 @@ ${rich ? CAR_SHAPE : ''}
     vSelf = 0.1 + 0.9 * exp(-((-b + sqrt(b * b - a * c)) / a) / (stCrown.y * 0.62));
   }
   #endif`,
-    fragmentHead: 'varying vec3 vTone; varying float vKind; varying vec2 vLeafUv; varying float vTree; varying float vSelf; uniform sampler2D stBark; uniform sampler2D stLeaf; uniform vec3 stLeafTint; uniform float stSoft; float stThin;',
+    fragmentHead: 'varying vec3 vTone; varying float vKind; varying vec2 vLeafUv; varying float vTree; varying float vSelf; uniform sampler2D stBark; uniform sampler2D stLeaf; uniform vec3 stLeafTint; uniform float stSoft; float stThin;\n// No two shrubs side by side are of one kind: a dark evergreen, a plain green, a grey-green, a yellow one.\nvec3 stShrub(float w) { return w < 0.28 ? vec3(0.62, 0.8, 0.72) : w < 0.56 ? vec3(1.0, 1.06, 0.9) : w < 0.8 ? vec3(1.3, 1.3, 1.75) : vec3(1.75, 1.5, 0.7); }',
     color: /* glsl */ `
   { vec3 c = vTone; stThin = 0.0; vec2 dx = dFdx(vLeafUv), dy = dFdy(vLeafUv);
     if (vKind > 6.5) { vec4 l = textureGrad(stLeaf, vLeafUv, dx, dy); 
       // A spray seen from its side would be a hard line: it goes instead.
       float a = l.a * smoothstep(0.04, 0.3, abs(dot(normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))), normalize(vViewPosition))));
       a = stSoft > 0.5 ? clamp((a - ${CUT}) / max(fwidth(a), 0.02) + 0.5, 0.0, 1.0) : step(${CUT}, a); if (a < 0.02) discard;
-      diffuseColor.a = a; c = vTone * l.rgb * stLeafTint * (0.92 + 0.16 * vTree); stThin = 1.0; }
+      diffuseColor.a = a; c = vTone * l.rgb * stLeafTint * (vTree < 1.5 ? vec3(0.92 + 0.16 * vTree) : stShrub(vTree - 2.0)); stThin = 1.0; }
     else if (vKind > 5.5) { vec3 b = textureGrad(stBark, vLeafUv, dx, dy).rgb * vTone; c = mix(vec3(dot(b, vec3(0.3, 0.6, 0.1))) * vec3(1.06, 1.0, 0.93), b, 0.22) * 1.9; }
     else c *= stLeafTint * (0.65 + 0.7 * stNoise(vStP.xz * 5.0 + vStP.y * 3.7)); // what lies behind the leaves of a bush or a hedge
     c *= 1.0 - 0.3 * stWet;
@@ -519,6 +519,8 @@ export function outlineSheet(people: readonly THREE.BufferGeometry[]): THREE.Dat
 
 /** So far from the home a house may step aside for the view of it, metres; a smaller plot stays a lawn. */
 const GARDEN_M = 105, GARDEN_SIDE = 4;
+/** Shrubs of a garden, half as wide and as high as they grow: a cushion, a low spreading one, a round one, a tall old one, an upright one. */
+const SHRUBS = [[0.45, 0.45], [0.95, 0.75], [0.8, 1.25], [1.3, 2.1], [0.65, 2.0]] as const;
 /**
  * What grows on the plots of the houses that may step aside: bushes of all sizes along the rim with gaps between them, a small tree or two in the
  * lawns, a bench by the crossing of the paths (ground.ts lays those). While the house stands nothing of it is drawn.
@@ -535,7 +537,7 @@ export function gardens(spec: StreetSpec): ((StreetTree | { kind: 'bench'; at: P
     const wide = Math.max(...o.map((p) => Math.abs((p[0] - mid[0]) * ux + (p[1] - mid[1]) * uy))), deep = Math.max(...o.map((p) => Math.abs((p[1] - mid[1]) * ux - (p[0] - mid[0]) * uy)));
     if (Math.min(wide, deep) < GARDEN_SIDE) return;
     // Along both long sides and the two ends, in groups: never a row of one size. Where a path comes out it is open.
-    const row = (from: number, to: number, put: (t: number) => P2, k: number) => { for (let t = from, q = 0; t < to; q++) { const c = 0.7 + 0.7 * r(k, q), p = put(t + c); if (Math.abs(t + c) > 1.5 && r(k + 10, q) < 0.88 && fits(p, 0.9)) out.push({ at: p, kind: 'bush', height: c * (0.95 + 0.6 * r(k + 20, q)), crown: c, plot }); t += c * 1.45 + (r(k + 30, q) < 0.2 ? 1.6 : 0); } };
+    const row = (from: number, to: number, put: (t: number) => P2, k: number) => { for (let t = from, q = 0; t < to; q++) { const s = SHRUBS[Math.floor(r(k + 40, q) * SHRUBS.length)]!, c = s[0] * (0.85 + 0.3 * r(k, q)), p = put(t + c); if (Math.abs(t + c) > 1.5 && r(k + 10, q) < 0.88 && fits(p, 0.9)) out.push({ at: p, kind: 'bush', height: s[1] * (0.85 + 0.3 * r(k + 20, q)), crown: c, plot }); t += c * 1.4 + (r(k + 30, q) < 0.2 ? 1.6 : 0); } };
     for (const s of [1, -1]) { row(-wide, wide, (t) => at(t, s * (deep - 1.75 - 0.5 * r(1, Math.round(t)))), 2 + s); row(-deep, deep, (t) => at(s * (wide - 1.75), t), 6 + s); }
     // One tree or two, in lawns that lie across from each other.
     const turn = r(40) < 0.5 ? 1 : -1;
