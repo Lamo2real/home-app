@@ -92,7 +92,7 @@ is flat.
 | Triangles drawn at once, at most | 600,000 | 200,000 |
 | Ground and houses together, at most | 60 % of that | 60 % of that |
 | The town far away, at most | 130,000 | 30,000 |
-| Pictures | `hi`, 1024 px | `lo`, 512 px |
+| Pictures | `hi`, 1024 px | `lo`, 512 px (bumps go in at 256) |
 
 - They hold for **any** street the format allows, from any place. `test/street-engine.test.ts` counts them on a street
   filled up to every limit, with every model loaded.

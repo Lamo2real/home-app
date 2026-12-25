@@ -502,7 +502,7 @@ vec3 stMirrored(vec2 from, vec3 d) {
       await Promise.allSettled([
         layers(LAYERS.map((k) => `${dir}${k}-c.webp`), size, true, anisotropy).then((t) => take(own.stTiles, t)),
         // The bumps are soft: the small ones look the same and take a quarter of the memory.
-        layers(LAYERS.map((k) => `${GROUND_FILES}${setOf(true)}${k}-n.webp`), 512, false, anisotropy).then((t) => take(own.stBumps, t)),
+        layers(LAYERS.map((k) => `${GROUND_FILES}${setOf(true)}${k}-n.webp`), low ? 256 : 512, false, anisotropy).then((t) => take(own.stBumps, t)),
         ...([0, 1] as const).map(async (i) => { const p = spec.photos[i]; if (p) lay(i, await picture(p.url), p, anisotropy); }),
       ]);
     },

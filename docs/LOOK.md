@@ -323,6 +323,8 @@ home's own first picture and is then done one room at a time, between frames.
 - Only for cards on the screen (Home behind another page asks for none), only while nothing else goes on: 450 ms after
   the last touch, in slices of 7 ms with a wait for the graphics card between them. Never while you take a step, drag or the
   page is hidden; standing still in a room is fine. Go to another room, and a picture begun for the last one is dropped.
+- Several bare cards on the screen: each gets a quick picture first (half as wide, few drawings, no street), so the row stands there in seconds.
+  The full ones follow, fade in over them, and are the only ones kept.
 - Then it stops: 0 frames.
 - What a home brings in after its first picture (the pictures of its surfaces, the models of its furniture) is waited for
   first, and asked for when Rooms was opened before Home (`Finer` in `studio.ts`). When some of it never comes, the

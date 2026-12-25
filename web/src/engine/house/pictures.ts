@@ -16,8 +16,16 @@ export const pictureUrl = (kind: HouseKind, what: 'c' | 'd', small: boolean): st
 
 const pictured = (kinds: Iterable<HouseKind>): HouseKind[] => { const used = new Set(kinds); return PICTURED.filter((k) => used.has(k)); };
 
+/** At half its size: each point the mean of four. Where that cannot be, the material stays plain. */
+function halved(img: HTMLImageElement): HTMLCanvasElement {
+  const c = document.createElement('canvas'), g = (c.width = img.naturalWidth / 2, c.height = img.naturalHeight / 2, c.getContext('2d'));
+  if (!g) throw new Error('no canvas');
+  g.drawImage(img, 0, 0, c.width, c.height);
+  return c;
+}
+
 /** One picture on its way into its layer of the tones or the reliefs. */
-type Picture = { layer: number; to: 'tone' | 'relief'; img: HTMLImageElement | Squeezed };
+type Picture = { layer: number; to: 'tone' | 'relief'; img: HTMLImageElement | HTMLCanvasElement | Squeezed };
 
 export class HousePictures {
   readonly tone: THREE.DataArrayTexture | THREE.CompressedArrayTexture;
@@ -42,7 +50,7 @@ export class HousePictures {
     this.ready = Array.from({ length: n }, () => 0);
     const make = (colour: boolean) => {
       // The bumps are soft: at half the size of the colours they look the same and take a quarter of the memory.
-      const size = colour ? full : 512;
+      const size = colour ? full : full / 2;
       const t = new THREE.DataArrayTexture(null, size, size, n);
       t.colorSpace = colour ? THREE.SRGBColorSpace : THREE.NoColorSpace;
       t.wrapS = t.wrapT = THREE.RepeatWrapping;
@@ -89,7 +97,7 @@ export class HousePictures {
         img.decoding = 'async';
         img.src = url;
         await img.decode();
-        return img;
+        return what === 'd' && this.small ? halved(img) : img;
       })).then(([tone, relief]) => {
         if (this.gone) return;
         this.waiting.push({ layer, to: 'tone', img: tone! }, { layer, to: 'relief', img: relief! });

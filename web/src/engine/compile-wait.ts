@@ -5,6 +5,8 @@
  * alive, skips the ones that were thrown away, stops when a newer build started, and never throws.
  */
 import * as THREE from 'three';
+import { noCard } from './light/no-card';
+import { shadowLooks } from './light/shadow-ready';
 
 type Program = { isReady?: () => boolean; usedTimes?: number; getUniforms?: () => unknown; name?: string; program?: WebGLProgram };
 type Props = { get(m: THREE.Material): { currentProgram?: Program; programs?: Map<string, Program> } | undefined };
@@ -61,9 +63,23 @@ function compileCut(renderer: Compiler, scene: THREE.Object3D, camera: THREE.Cam
       const only = { traverse: (f: (o: THREE.Object3D) => void) => things.forEach(f), traverseVisible: () => {} } as unknown as THREE.Object3D;
       for (const m of renderer.compile(only, camera, lit ?? (scene as THREE.Scene)) ?? []) all.add(m);
     }
+    for (const m of compileShadows(renderer, scene, camera, lit ?? (scene as THREE.Scene))) all.add(m);
   } finally {
     renderer.setRenderTarget!(target);
     nothing.material.clippingPlanes = null;
+  }
+  return all;
+}
+
+/** What the shadows are drawn with (light/shadow-ready.ts), each as it will be drawn: into a map, and by its own cutting planes. */
+function compileShadows(renderer: Compiler, scene: THREE.Object3D, camera: THREE.Camera, lit: THREE.Scene): Set<THREE.Material> {
+  const all = new Set<THREE.Material>(), gl = renderer.getContext?.() as WebGL2RenderingContext | undefined;
+  if (!gl || noCard(gl)) return all;
+  let cut = -1;
+  for (const { o, look, planes } of shadowLooks(renderer, scene, lit)) {
+    if (planes.length !== cut) { cut = planes.length; nothing.material.clippingPlanes = planes; renderer.setRenderTarget!(nowhere); renderer.render!(nothing, camera); }
+    const one = { traverse: (f: (o: THREE.Object3D) => void) => { const was = o.material; o.material = look; try { f(o); } finally { o.material = was; } }, traverseVisible: () => {} } as unknown as THREE.Object3D;
+    for (const m of renderer.compile(one, camera, lit) ?? []) all.add(m);
   }
   return all;
 }
@@ -94,6 +110,8 @@ export class Idle {
   }
 }
 
+/** Thrown away with the last material that used it. (Two materials that share a list of shaders both give theirs back: then it is less than none.) */
+const gone = (p: Program) => p.usedTimes !== undefined && p.usedTimes <= 0;
 /** The shaders whose names have been read. */
 const read = new WeakSet<Program>();
 /**
@@ -103,7 +121,7 @@ const read = new WeakSet<Program>();
  * three times more, and is off: engine/index.ts).
  */
 function readNames(p: Program, renderer: Compiler) {
-  if (read.has(p) || p.usedTimes === 0 || !p.getUniforms || !p.program) return;
+  if (read.has(p) || gone(p) || !p.getUniforms || !p.program) return;
   read.add(p);
   const gl = renderer.getContext?.() as WebGL2RenderingContext | undefined;
   if (gl?.getProgramParameter && !gl.isContextLost() && gl.getProgramParameter(p.program, gl.LINK_STATUS) === false) console.error('Lumen: a shader could not be built', p.name, gl.getProgramInfoLog(p.program));
@@ -130,8 +148,8 @@ export function compileAndWait(renderer: Compiler, scene: THREE.Object3D, camera
   // materials with other shaders, done long ago, and what is built here would be taken for done with them.
   const wanted = new Map<THREE.Material, Program[]>();
   for (const m of left) wanted.set(m, [...(props?.get(m)?.programs?.values() ?? [])]);
-  const done = (p: Program) => p.usedTimes === 0 || (p.isReady?.() ?? true);
-  const t0 = Date.now(), idle = new Idle(renderer), isRead = (p: Program) => read.has(p) || p.usedTimes === 0 || !p.getUniforms || !p.program;
+  const done = (p: Program) => gone(p) || (p.isReady?.() ?? true);
+  const t0 = Date.now(), idle = new Idle(renderer), isRead = (p: Program) => read.has(p) || gone(p) || !p.getUniforms || !p.program;
   let free = false;
   return new Promise((resolve) => {
     const poll = () => {
@@ -161,4 +179,17 @@ export function compileAndWait(renderer: Compiler, scene: THREE.Object3D, camera
     };
     poll();
   });
+}
+
+/**
+ * The same for looks that fill a whole picture of their own (the still view's sum, the photographs' darkroom). Built when first drawn with they waited
+ * for all that the graphics card still had to do, in the middle of its heaviest work. `onto`: what they are drawn onto; null: the canvas.
+ */
+export function flatReady(renderer: Compiler, looks: readonly THREE.ShaderMaterial[], onto: THREE.WebGLRenderTarget | null, current: () => boolean): Promise<boolean> {
+  if (!renderer.setRenderTarget || !renderer.getRenderTarget) return Promise.resolve(true);
+  const things = looks.map((m) => new THREE.Mesh(nothing.geometry, m)), was = renderer.getRenderTarget();
+  renderer.setRenderTarget(onto);
+  try {
+    return compileAndWait(renderer, { traverse: (f: (o: THREE.Object3D) => void) => things.forEach(f) } as unknown as THREE.Object3D, new THREE.Camera(), current, new THREE.Scene());
+  } finally { renderer.setRenderTarget(was); }
 }

@@ -114,6 +114,8 @@ describe('the materials\' pictures', () => {
   it('asks only for the kinds the house has, and puts them in once the renderer is at hand', async () => {
     const asked: string[] = [], order: string[] = [];
     stub(async (src) => { asked.push(src); });
+    // A phone's reliefs go in at half their size: a canvas makes them so.
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ drawImage: () => {} } as never);
     const p = new HousePictures(['brick', 'plain', 'brick', 'seam'], true, 1), changed = vi.fn(), copy = vi.fn();
     p.onReady = changed;
     p.load();

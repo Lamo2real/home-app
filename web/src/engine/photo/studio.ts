@@ -6,7 +6,7 @@
  * drawings at a time when asked to, and puts the renderer back as it was after each step.
  */
 import * as THREE from 'three';
-import { compileAndWait, type Compiler } from '../compile-wait';
+import { compileAndWait, flatReady, type Compiler } from '../compile-wait';
 import { noCard } from '../light/no-card';
 import { cast, photoWorld, type P3, type PhotoWorld, type RGB3 } from '../../lib/photo-rays';
 import { dimness, exposure, lampShare, seenLamp, whiteBalance, type PhotoSky } from '../../lib/photo-sky';
@@ -111,7 +111,9 @@ export function createStudio(renderer: THREE.WebGLRenderer, home: () => HomeMode
     all.groundColor.setRGB(0.75, 0.7, 0.65);
     for (const l of [dir, bulb, beam]) { l.castShadow = true; l.shadow.autoUpdate = false; l.shadow.camera.layers.enable(SHADOW_LAYER); }
     dir.shadow.mapSize.setScalar(smallScreen() ? 1024 : 2048); dir.shadow.normalBias = 0.0015; dir.shadow.radius = 0.8;
-    bulb.shadow.mapSize.setScalar(512); bulb.shadow.camera.near = 0.03; bulb.shadow.camera.far = 30; bulb.shadow.bias = -0.004; bulb.shadow.normalBias = 0.03; bulb.shadow.radius = 2;
+    /** A lamp's shadows, a side: on a phone's smaller picture fewer points do the same. */
+    const lampMap = smallScreen() ? 384 : 512;
+    bulb.shadow.mapSize.setScalar(lampMap); bulb.shadow.camera.near = 0.03; bulb.shadow.camera.far = 30; bulb.shadow.bias = -0.004; bulb.shadow.normalBias = 0.03; bulb.shadow.radius = 2;
     beam.shadow.mapSize.setScalar(1024); beam.shadow.bias = -0.002; beam.shadow.normalBias = 0.02;
     const dimmed = () => { dir.intensity = bulb.intensity = beam.intensity = all.intensity = 0; };
 
@@ -122,8 +124,10 @@ export function createStudio(renderer: THREE.WebGLRenderer, home: () => HomeMode
     };
     /** Nothing is added to these any more: they wait for the next photograph in half the memory. */
     const packUp = (...names: string[]) => { for (const n of names) { const l = layers.get(n); if (l && l.texture.type !== THREE.UnsignedByteType) layers.set(n, dark!.pack(l)); } };
+    /** A lamp's shadow map goes: only the one in use is held (made with half of three.js's depth, light/still.ts `slimShadow`). */
+    const rest = (l: THREE.PointLight | THREE.SpotLight | THREE.DirectionalLight) => { l.shadow.map?.dispose(); l.shadow.map = null; };
     /** The lamps' shadow maps, given back between two photographs. */
-    const restShadows = () => { for (const { shadow } of [dir, bulb, beam]) { shadow.map?.dispose(); shadow.map = null; } };
+    const restShadows = () => { for (const l of [dir, bulb, beam]) rest(l); };
     /** One drawing, a hair off to one side (that smooths the edges), added to its layers. */
     const pass = (k: number, to: readonly (readonly [string, number])[], ka = 0, cap: RGB3 = NO_CAP) => {
       // By chance, never in step with the lights: a light that only comes from one side would else always meet the same
@@ -167,6 +171,7 @@ export function createStudio(renderer: THREE.WebGLRenderer, home: () => HomeMode
     /** Rays from a light: wherever one lands, that spot shines back in its own colour. */
     function* bounce(count: number, ray: () => { p: P3; d: P3; c: number; to: readonly (readonly [string, number])[] }): Generator<void, void> {
       dimmed();
+      slimShadow(bulb);
       for (let i = 0; i < count; i++) {
         const from = ray(), to = from.to;
         let { p, d } = from, f: RGB3 = [from.c, from.c, from.c];
@@ -187,7 +192,7 @@ export function createStudio(renderer: THREE.WebGLRenderer, home: () => HomeMode
       }
       dimmed();
     }
-    const small = (size: number) => { if (bulb.shadow.mapSize.x === size) return; bulb.shadow.mapSize.setScalar(size); bulb.shadow.map?.dispose(); bulb.shadow.map = null; };
+    const small = (size: number) => { if (bulb.shadow.mapSize.x === size) return; bulb.shadow.mapSize.setScalar(size); rest(bulb); };
 
     /** The windows light comes in by: this room's own more often than the others'. */
     const panes = world.portals.map((q) => ({ q, w: q.area * (q.roomId === roomId ? 1 : 0.2) }));
@@ -252,13 +257,16 @@ export function createStudio(renderer: THREE.WebGLRenderer, home: () => HomeMode
       // Its own glass and shade, in white.
       for (const m of l.bulbs) { m.emissive.setRGB(1, 1, 1); m.emissiveIntensity = 1; }
       for (const m of l.shades) { m.emissive.set('#ffdc8a'); m.emissiveIntensity = 1 / 7.5; }
-      try { for (let i = 0; i < G; i++) { pass(1 / G, [[glow, 1]]); yield; } } finally { for (const m of [...l.bulbs, ...l.shades]) m.emissive.setRGB(0, 0, 0); }
+      // (One that is not in the picture at all has no glow in it: not drawn, and no memory for it. A shade is up to 60 cm round its middle.)
+      const q = inPicture(spot, p3(l.at)), wide = 0.6 / (Math.tan((spot.fov * Math.PI) / 360) * Math.max(0.05, l.at.distanceTo(cam.position) - 0.6)), seen = l.at.distanceTo(cam.position) < 1.2 || (!!q && Math.abs(q.u) < 1 + wide && Math.abs(q.v) < 1 + wide);
+      try { for (let i = 0; seen && i < G; i++) { pass(1 / G, [[glow, 1]]); yield; } } finally { for (const m of [...l.bulbs, ...l.shades]) m.emissive.setRGB(0, 0, 0); }
       if (l.halo) {
         l.halo.visible = true;
         try { for (let i = 0; i < G; i++) { pass(1 / G, [[`halo:${l.lightId}`, 1]]); yield; } } finally { l.halo.visible = false; }
       }
       const cap = l.casts, r = l.kind === 'ceiling' ? 0.16 : 0.09;
       if (cap) cap.castShadow = false;
+      if (l.aim) slimShadow(beam); else { small(lampMap); slimShadow(bulb); }
       try {
         for (let i = 0; i < N; i++) {
           const j = new THREE.Vector3(rnd() - 0.5, (rnd() - 0.5) * 0.5, rnd() - 0.5).multiplyScalar(2 * r);
@@ -266,13 +274,13 @@ export function createStudio(renderer: THREE.WebGLRenderer, home: () => HomeMode
             beam.position.copy(l.at).add(j.multiplyScalar(0.4)); beam.target.position.copy(l.aim.to); beam.angle = Math.min(1.35, l.aim.angle); beam.intensity = power;
             beam.updateMatrixWorld(); beam.target.updateMatrixWorld(); beam.shadow.needsUpdate = true;
           } else {
-            small(512);
             bulb.position.copy(l.at).add(j); bulb.color.setRGB(1, 1, 1); bulb.intensity = power; bulb.updateMatrixWorld(); bulb.shadow.needsUpdate = true;
           }
           pass(1 / N, [[name, 1]]);
           yield;
         }
         dimmed();
+        rest(beam);
         settle(name, 2, 0.3);
         small(256);
         const wide = l.aim ? 2 * Math.PI * (1 - Math.cos(l.aim.angle)) : 4 * Math.PI, axis = l.aim ? l.aim.to.clone().sub(l.at).normalize() : null;
@@ -328,7 +336,7 @@ export function createStudio(renderer: THREE.WebGLRenderer, home: () => HomeMode
           dark = darkroom(renderer);
           tmp = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType });
           // The shaders are built off to the side, so the view on screen never stops for them.
-          yield (() => { renderer.setRenderTarget(tmp); return built(set!.scene, cam); })();
+          yield (() => { renderer.setRenderTarget(tmp); return Promise.all([built(set!.scene, cam), flatReady(renderer as unknown as Compiler, dark!.looks, tmp, () => !gone())]); })();
         }
         if (over()) return;
         slimShadow(dir);
@@ -346,13 +354,13 @@ export function createStudio(renderer: THREE.WebGLRenderer, home: () => HomeMode
         small(256);
         if (want.sky === 'day' ? !has.has('day') : !has.has('day') && !has.has('night')) { yield* sky(want.sky === 'day'); has.add(want.sky); }
         if (s && s !== sunAt) { small(256); yield* sun(want.sun!); sunAt = s; }
+        rest(dir);
         for (const id of want.lamps) {
           if (has.has(id)) continue;
           has.add(id);
           for (const l of set.lamps) if (l.lightId === id && matters(l)) yield* lamp(l);
           packUp(`lamp:${id}`, `glow:${id}`, `halo:${id}`);
         }
-        small(512);
         restShadows();
       },
       async print({ sky: S, lamps, lit }) {
