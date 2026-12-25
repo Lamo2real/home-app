@@ -58,7 +58,7 @@ const wideRooms = (rooms: readonly HousePoint[][], by: number): HousePoint[][] =
  * Beside the home's wall the roof is a section, as in a model of a house: each layer ends a little before the one on it. From where to where
  * from the rooms' line it lies open, and how far under the roof's face, metres; `mark`: what it is of (house/material.ts).
  */
-const LAYERS = [{ to: 0.68, in: 0.56, under: 0.035, mark: 12 }, { to: 0.56, in: 0.4, under: 0.075, mark: 16 }, { to: 0.4, in: 0.17, under: 0.29, mark: 20 }] as const;
+const LAYERS = [{ to: 0.68, in: 0.56, under: 0.035, mark: 12 }, { to: 0.56, in: 0.4, under: 0.075, mark: 16 }, { to: 0.4, in: 0.21, under: 0.29, mark: 20 }] as const;
 const ENDS = LAYERS[0].to;
 /** A room's wall is a front where the house ends this near behind it. */
 const FRONT = 0.95;
@@ -109,12 +109,12 @@ export function cutRound(from: Solid, rooms: readonly HousePoint[][], inFrom: (p
     }
     const n = from.nor.slice(i * 3, i * 3 + 3) as V3;
     // A cut along a side leaves slivers without area.
-    for (const s of shapes) if (size(s) > 1e-4) out.face(s.map((c) => c.p), s.map((c) => c.uv), from.mat[i * 4]!, from.mat[i * 4 + 1]! / 255, n);
+    for (const s of shapes) if (size(s) > 1e-3) out.face(s.map((c) => c.p), s.map((c) => c.uv), from.mat[i * 4]!, from.mat[i * 4 + 1]! / 255, n);
   }
   // The side towards the rooms, a step at a time: it follows the roof's slopes. The tin ends first, then the boards under it, the wool between the rafters, the floor's concrete.
   const rings = [ENDS, ...LAYERS.map((l) => l.in)].map((by) => wideRooms(rooms, by));
   wide.forEach((r, which) => r.forEach((a, i) => {
-    const j = (i + 1) % r.length, b = r[j]!, l = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.ceil(l / 0.25));
+    const j = (i + 1) % r.length, b = r[j]!, l = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.ceil(l / 0.2));
     if (l < 1e-6) return;
     const u: HousePoint = [(b[0] - a[0]) / l, (b[1] - a[1]) / l];
     let away: HousePoint = [u[1], -u[0]];
@@ -131,15 +131,19 @@ export function cutRound(from: Solid, rooms: readonly HousePoint[][], inFrom: (p
       for (let c = from + 2; c < out.mat.length; c += 4) out.mat[c] = mark;
     };
     const home: V3 = [-away[0], 0, -away[1]];
-    for (let k = 0; k < n; k++) {
-      const h0 = top(k), h1 = top(k + 1);
-      if (h0 === null || h1 === null) continue;
+    const tops = Array.from({ length: n + 1 }, (_, k) => top(k));
+    for (let k = 0, e = 1; k < n; k = e, e = k + 1) {
+      const h0 = tops[k]!, h = tops[e]!;
+      if (h0 === null || h === null) continue;
+      // As far on as the roof goes in one straight line.
+      while (e < n && tops[e + 1] !== null && Math.abs(tops[e + 1]! - h0 - (h - h0) * (e + 1 - k)) < 0.004) e++;
+      const h1 = tops[e]!;
       const deep = (h: number, under: number) => Math.max(h - under, -0.015 - under * 0.02);
-      put([at(0, k, deep(h0, LAYERS[0].under)), at(0, k + 1, deep(h1, LAYERS[0].under)), at(0, k + 1, h1 + 0.03), at(0, k, h0 + 0.03)], home, 0, 0.85);
+      put([at(0, k, deep(h0, LAYERS[0].under)), at(0, e, deep(h1, LAYERS[0].under)), at(0, e, h1 + 0.03), at(0, k, h0 + 0.03)], home, 0, 0.85);
       LAYERS.forEach((q, i) => {
         const y0 = deep(h0, q.under), y1 = deep(h1, q.under), next = LAYERS[i + 1];
-        put([at(i, k, y0), at(i, k + 1, y1), at(i + 1, k + 1, y1), at(i + 1, k, y0)], [0, 1, 0], q.mark, 0.9);
-        put([at(i + 1, k, next ? deep(h0, next.under) : -0.1), at(i + 1, k + 1, next ? deep(h1, next.under) : -0.1), at(i + 1, k + 1, y1), at(i + 1, k, y0)], home, q.mark, 0.8);
+        put([at(i, k, y0), at(i, e, y1), at(i + 1, e, y1), at(i + 1, k, y0)], [0, 1, 0], q.mark, 0.9);
+        put([at(i + 1, k, next ? deep(h0, next.under) : -0.1), at(i + 1, e, next ? deep(h1, next.under) : -0.1), at(i + 1, e, y1), at(i + 1, k, y0)], home, q.mark, 0.8);
       });
     }
   }));
