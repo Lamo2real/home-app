@@ -157,6 +157,17 @@ describe('the room in a dark window', () => {
     expect(p.x / p.w).toBeGreaterThan(0); expect(p.x / p.w).toBeLessThan(1);
     expect(camera.position.z).toBe(2.5);
   });
+  it('a lit shade glows in the pane, and is as it was afterwards', () => {
+    const { renderer, camera } = set(0), scene = new THREE.Scene(), home = new THREE.Group(), glow: number[] = [];
+    const shade = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.3), new THREE.MeshStandardMaterial({ emissive: '#ff8040', emissiveIntensity: 1.5 }));
+    shade.material.userData.shade = true; shade.position.set(0, 1.4, 1.5); home.add(shade); scene.add(home);
+    renderer.render.mockImplementation(() => { glow.push(shade.material.emissiveIntensity); });
+    const m = new Mirrors(renderer as never, scene, camera, () => {}, () => [{ at: new THREE.Vector3(0, 1.4, 0), w: 2, h: 1.4, normal: new THREE.Vector3(0, 0, 1) }], () => [], () => [], () => home);
+    m.before('light', [0, 1.5], 0);
+    expect(glow).toHaveLength(1);
+    expect(glow[0]).toBeGreaterThan(3);
+    expect(shade.material.emissiveIntensity).toBe(1.5);
+  });
   it('on a phone only the wall that fills most of the picture is drawn', () => {
     vi.stubGlobal('screen', { width: 402, height: 874 });
     const { m, renderer } = set(0);
