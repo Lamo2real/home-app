@@ -126,4 +126,6 @@ export const CAR_LAST = /* glsl */ `
     // The street lamps stand in the lacquer as small soft lights.
     vec3 lamp = normalize(vec3(stTo.x, 0.3 + 0.8 * stFlat, -stTo.y) + 1e-4); float sees = max(dot(to, lamp), 0.0);
     reflectedLight.indirectSpecular += stLamp * min(1.0, stFlat + length(stTo)) * (0.3 * (stCoat + stGlassy) * pow(sees, 90.0) + 0.015 * stCoat * pow(sees, 12.0));
+    // And the town's pale night sky lies on every roof and bonnet: a black car has a shape too.
+    reflectedLight.indirectSpecular += stNight * stGlowK * stCoat * vec3(0.03, 0.033, 0.039) * (0.25 + 0.75 * smoothstep(-0.1, 0.9, to.y));
   }`;

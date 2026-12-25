@@ -15,6 +15,8 @@ const FOOT_GOES = 0.16, FOOT_BACK = 0.1;
 const FOOT_M = [2.5, 8] as const;
 /** Nearer to the eye than this, metres, and between it and the home: a house is never whole in the picture. */
 const LOOMS = 52, LOOMS_BACK = 58;
+/** A tall picture (a phone) stands further off and shows far more of what lies before the home: there every house nearer to the eye than this part of the way home would fill its lower half with a roof. */
+const TALL = 0.86, TALL_BACK = 0.9;
 type Block = { ring: readonly P2[]; box: [number, number, number, number]; top: number };
 type Point = { e: number; n: number; y: number; nx: number; ny: number };
 
@@ -38,7 +40,7 @@ export class Clearing {
   private readonly blocks: Block[]; private readonly points: Point[] = []; private readonly foot: Point[] = [];
   private readonly eye = new THREE.Vector3(Infinity, 0, 0);
   private readonly rests = new THREE.Vector3(Infinity, 0, 0);
-  private home: P2 = [0, 0]; private on = false; private instant = false; private at = 0; private moving = false;
+  private home: P2 = [0, 0]; private on = false; private instant = false; private at = 0; private moving = false; private tall = false;
 
   constructor(spec: StreetSpec, baseOf: (i: number) => number) {
     const n = Math.max(1, spec.houses.length);
@@ -60,7 +62,8 @@ export class Clearing {
   set(on: boolean, instant: boolean): void { this.on = on; this.instant = instant; this.eye.x = this.rests.x = Infinity; this.moving = false; }
 
   /** The eye in the street's own axes. True while a house is still going or coming. */
-  look(eye: THREE.Vector3, time: number): boolean {
+  look(eye: THREE.Vector3, time: number, tall = false): boolean {
+    if (tall !== this.tall) { this.tall = tall; this.eye.x = this.rests.x = Infinity; }
     if (!this.on) this.goal.fill(0);
     else {
       const still = eye.distanceToSquared(this.rests) < 1e-6;
@@ -91,7 +94,7 @@ export class Clearing {
       const hides = (of: Point[]) => { let hid = 0; if (!away) for (const p of of) { const t = lastInside(b.ring, a, [p.e, p.n]); if (t >= 0 && eye.y + (p.y - eye.y) * t < b.top) hid++; } return hid / Math.max(1, of.length); };
       const was = play && this.goal[i] === 1, dx = Math.max(b.box[0] - a[0], 0, a[0] - b.box[2]), dy = Math.max(b.box[1] - a[1], 0, a[1] - b.box[3]);
       const hx = this.home[0] - a[0], hy = this.home[1] - a[1], on = (((b.box[0] + b.box[2]) / 2 - a[0]) * hx + ((b.box[1] + b.box[3]) / 2 - a[1]) * hy) / Math.max(1, hx * hx + hy * hy), before = on > 0 && on < 0.8;
-      const looms = before && Math.hypot(dx, dy, Math.max(0, eye.y - b.top)) < (was ? LOOMS_BACK : LOOMS);
+      const far = this.tall ? Math.hypot(hx, hy, eye.y) * (was ? TALL_BACK : TALL) : 0, looms = before && Math.hypot(dx, dy, Math.max(0, eye.y - b.top)) < Math.max(far, was ? LOOMS_BACK : LOOMS);
       this.goal[i] = looms || hides(seen) > (was ? BACK : GOES) || hides(foot) > (was ? FOOT_BACK : FOOT_GOES) ? 1 : 0;
     });
   }

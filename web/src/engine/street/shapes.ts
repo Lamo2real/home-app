@@ -189,13 +189,15 @@ export function sign(): THREE.BufferGeometry {
 }
 export function signal(): THREE.BufferGeometry { return new Shape().pole(0, 0, 3.3, 0, 0.055, 0.05, linear('#3b4a44'), 10).box(0, 2.72, 0.13, 0.3, 0.86, 0.2, linear('#1a1c1e'), 0.7).disc(0, 3.0, 0.236, 0.09, linear('#5a1512'), 14).disc(0, 2.72, 0.236, 0.09, linear('#4a3a10'), 14).disc(0, 2.44, 0.236, 0.09, linear('#2ad08a'), 14, LOOK.head).done(); }
 /**
- * An iron post with a short arm toward +x and a bell-shaped lamp under its end. The lamp hangs over (0.9 from the post, 0)
+ * An iron post with a short arm toward +x and a ball of milk glass under a small iron cap at its end, so it is seen lit from the air too. The lamp hangs over (0.9 from the post, 0)
  * at `h`; what is above half a metre is moved up with the lamp's own height (crowd.ts), so the foot keeps its size.
  */
 export function post(h: number): THREE.BufferGeometry {
   const iron = linear('#262d2c'), s = new Shape().pole(-0.9, 0, 0.12, 0, 0.17, 0.16, iron, 12).pole(-0.9, 0.12, 0.45, 0, 0.115, 0.085, iron, 12).pole(-0.9, 0.45, h + 0.62, 0, 0.066, 0.045, iron, 10).pole(-0.9, h + 0.62, h + 0.72, 0, 0.06, 0.02, iron, 8);
   s.box(-0.42, h + 0.5, 0, 0.96, 0.05, 0.05, iron, 0.5).box(-0.68, h + 0.36, 0, 0.4, 0.035, 0.035, iron, 0.5).pole(0, h + 0.26, h + 0.52, 0, 0.03, 0.03, iron, 6);
-  return s.pole(0, h + 0.02, h + 0.2, 0, 0.3, 0.13, iron, 14, 0.5, LOOK.plain, 0, false).pole(0, h + 0.2, h + 0.28, 0, 0.13, 0.05, iron, 12).pole(0, h - 0.1, h + 0.02, 0, 0.13, 0.22, linear('#e9e4d6'), 12, 0.4, LOOK.glow).done();
+  const glass = linear('#e9e4d6'), ball: [number, number][] = [[-0.3, 0.05], [-0.26, 0.17], [-0.14, 0.25], [0.02, 0.27], [0.14, 0.22], [0.2, 0.15]];
+  for (let i = 0; i + 1 < ball.length; i++) s.pole(0, h + ball[i]![0], h + ball[i + 1]![0], 0, ball[i]![1], ball[i + 1]![1], glass, 10, 0.4, LOOK.glow, 0, false);
+  return s.pole(0, h + 0.19, h + 0.24, 0, 0.17, 0.13, iron, 12).pole(0, h + 0.24, h + 0.3, 0, 0.13, 0.05, iron, 10).done();
 }
 export function parkLamp(h: number): THREE.BufferGeometry { return new Shape().pole(0, 0, h - 0.45, 0, 0.06, 0.045, linear('#2b3230'), 10).pole(0, h - 0.45, h - 0.08, 0, 0.1, 0.17, linear('#e9e4d6'), 12, 0.4, LOOK.glow).pole(0, h - 0.08, h + 0.06, 0, 0.27, 0.06, linear('#2b3230'), 14).done(); }
 export function lampStandIn(): THREE.BufferGeometry { return new Shape().pole(0, -0.3, 0, 0, 0.29, 0.1, linear('#3a4043'), 8).pole(0, -0.38, -0.3, 0, 0.19, 0.19, linear('#e9e4d6'), 8, 0.4, LOOK.glow).done(); }

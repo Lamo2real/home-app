@@ -136,7 +136,9 @@ export function spraySheet(bare = false): THREE.DataTexture {
         if (d > best) { best = d; at = [x, y]; }
       }
       bunches.push(at);
-      for (let j = 0; j < 62; j++) { const a = j * 2.39996 + k, r = Math.sqrt((j + 0.5) / 62) * 20; leaves.push([at[0] + Math.cos(a) * r, at[1] + Math.sin(a) * r, a + (c(k, j, 22) - 0.5) * 1.6, 0.6 * c(k, 23) + 0.4 * c(k, j, 24)]); }
+      // No bunch is a disc: it is longer than it is wide, has three or four lobes, and frays at its rim, so its smaller copies are ragged too.
+      const lie = c(k, 25) * 6.283, long = 1.12 + 0.3 * c(k, 26), lobes = 3 + (k % 2), turn = c(k, 27) * 6.283;
+      for (let j = 0; j < 62; j++) { const w = j * 2.39996 + k, o = Math.sqrt((j + 0.5) / 62), R = 20 * o * (1 + o * (0.34 * Math.sin(lobes * w + turn) + 0.3 * (c(k, j, 28) - 0.5))), p = Math.cos(w) * R * long, s = (Math.sin(w) * R) / long, a = Math.atan2(p * Math.sin(lie) + s * Math.cos(lie), p * Math.cos(lie) - s * Math.sin(lie)), r = Math.hypot(p, s); leaves.push([at[0] + Math.cos(a) * r, at[1] + Math.sin(a) * r, a + (c(k, j, 22) - 0.5) * 1.6, 0.6 * c(k, 23) + 0.4 * c(k, j, 24)]); }
     }
     leaves.sort((a, b) => a[3] - b[3]).forEach(([px, py, way, any], k) => {
       const L = 2.9 + 1.7 * c(k, 11), W = L * (0.6 + 0.16 * c(k, 12)), ux = Math.cos(way), uy = Math.sin(way), x = px, y = py, rise = 0.62 + 0.68 * any, hue = (c(k, 13) - 0.5) * 9;
