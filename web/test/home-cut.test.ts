@@ -47,6 +47,22 @@ it('ends a wall on your side about 30 cm over the floor, takes what hangs on it 
   expect(cut.heights.size).toBe(0);
 });
 
+it('leaves a low wall with a coping behind the kitchen, from its first unit to the corner, and cuts the rest of that wall to the floor', () => {
+  const before = shapes();
+  cut.update(model, new Map([[0, 'all'], [1, 'all']]), () => false);
+  const fridge = 3.35 - 0.65 / 2;
+  // As high as a hand over the worktop (0.9 m), under the sill of the kitchen's window (1.1 m).
+  for (const [from, to] of [[fridge + 0.1, 4], [4.2, 5]] as const) { expect(top(wall(0), from, to)).toBeGreaterThan(0.98); expect(top(wall(0), from, to)).toBeLessThan(1.1); }
+  expect(top(wall(0), -6, fridge - 0.1)).toBeLessThan(LOW + 0.03);
+  expect(top(wall(1))).toBeLessThan(1.1);
+  expect(top(wall(1))).toBeGreaterThan(0.98);
+  // The bedroom's wall has no kitchen: low from end to end.
+  cut.update(model, new Map([[2, 'all']]), () => false);
+  expect(top(wall(2))).toBeLessThan(LOW + 0.03);
+  cut.clear();
+  expect(shapes()).toEqual(before);
+});
+
 it('takes an inner wall down all along its line, a little at a time, and up again; at once without a clock', () => {
   const line = wholeWalls(layout.walls, [4]), cuts = new Map([...line].map((i) => [i, 'all'] as const)), none = () => false;
   // The two walls in one line, with the doors in them; none of those that meet them, and no outer wall.

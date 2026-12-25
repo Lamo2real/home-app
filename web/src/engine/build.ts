@@ -334,6 +334,20 @@ export function sashOf(x0: number, x1: number, y: number, t: number, street: 1 |
   return s.made();
 }
 
+/** The stone on a low wall that is left standing behind the kitchen (home-cut.ts), from x0 to x1 along it at height `y`: lengths of coping a little wider than the wall; and the wall's two ends, down to `foot`. */
+export function lowWallCap(x0: number, x1: number, y: number, foot: number, t: number): THREE.BufferGeometry {
+  const s = new Section(), z = t / 2 + 0.028, over = 0.02, top = y + 0.042, a = x0 - over, b = x1 + over, n = Math.max(1, Math.round((b - a) / 1.15));
+  for (const x of [x0, x1]) s.upright(x, -t / 2, x, t / 2, foot, y, CUT.plaster, 0.86);
+  for (let i = 0; i < n; i++) {
+    const p = a + ((b - a) * i) / n + (i ? 0.004 : 0), q = a + ((b - a) * (i + 1)) / n - (i < n - 1 ? 0.004 : 0), tone = 0.86 + ((i * 5) % 3) * 0.035;
+    s.flat(p, q, -z, z, top, CUT.sill, tone);
+    for (const side of [-z, z]) s.upright(p, side, q, side, y, top, CUT.sill, tone * 0.8);
+  }
+  s.flat(a, b, -z, z, top - 0.006, CUT.line, 0.8); // the joints between them
+  for (const x of [a, b]) s.upright(x, -z, x, z, y, top, CUT.sill, 0.7);
+  return s.made();
+}
+
 /** The plain back of a kitchen worktop's cupboards, `w` wide and up to `y`, seen once the wall behind it is low: board, in the cut's own even light (no room's light reaches there: it was black). */
 export function backOf(w: number, y: number, z: number): THREE.BufferGeometry {
   const s = new Section();
