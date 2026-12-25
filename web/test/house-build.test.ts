@@ -4,7 +4,7 @@ import { autoHouse } from '../src/engine/house/auto';
 import { buildHouse, insetRing, onRoofs, openingLine, PIECES, roofRoom, type HouseMesh } from '../src/engine/house/build';
 import { DEMO_HOUSE } from '../src/engine/house/demo-house';
 import { AJAR, OPEN, type Panes, type Solid } from '../src/engine/house/mesh';
-import { houseMaterials, SHOPS, shopsOf, sortOf, wordStrokes } from '../src/engine/house/shops';
+import { houseMaterials, shopGlows, SHOPS, shopsOf, sortOf, wordStrokes } from '../src/engine/house/shops';
 import { drawPlain } from '../src/engine/light/no-card';
 import { bayLine, cleanHouse, houseHoles, housePlace, type HousePoint, type HouseSpec } from '../src/lib/house-spec';
 import { DEMO_BUILDING } from '../src/providers/demo';
@@ -369,7 +369,10 @@ describe('the builder\'s tools', () => {
   it('writes over a shop what it sells, and lets its awning out over the pavement', () => {
     for (const { word } of SHOPS) { const w = wordStrokes(word, 0.3); expect(w.wide, word).toBeLessThan(2.2); for (const q of w.strokes) for (const [x] of q) expect(Math.abs(x), word).toBeLessThan(w.wide / 2 + 0.05); }
     const names = Object.keys(houseMaterials(DEMO_HOUSE)), s = build(DEMO_HOUSE).solid.below, used = (q: Solid) => new Set(q.mat.filter((_, i) => i % 4 === 0).map((n) => names[n]!));
-    expect([...used(s)]).toEqual(expect.arrayContaining(['~letters', '~red', '~green', '~cream']));
+    expect([...used(s)]).toEqual(expect.arrayContaining(['~letters', '~board', '~wine', '~red', '~green', '~cream']));
+    // No rain pipe runs down before a shop's window, and only its own things are lit at night.
+    for (const b of DEMO_HOUSE.bodies) for (const p of b.pipes ?? []) for (const f of b.fronts) if (f.edges.includes(p.edge)) for (const h of houseHoles(f, DEMO_HOUSE.windows)) if (h.window === 'shop') expect(p.x < h.x[0] - 0.05 || p.x > h.x[1] + 0.05, `pipe ${p.x}`).toBe(true);
+    expect(shopGlows(names).map((g, i) => g > 0 === names[i]!.startsWith('~'))).not.toContain(false);
     // A house with no shop keeps its own materials.
     expect(houseMaterials(plain())).toEqual(plain().materials);
     drawPlain(true);

@@ -17,8 +17,8 @@ export const SHOPS: readonly { word: string; board: string; cloth?: { material: 
 /** The materials letters, boards and awnings are made of, after the house's own; the way each shows at night by itself is GLOWS. */
 const OWN: Record<string, HouseMaterial> = {
   '~letters': { kind: 'plain', colour: '#e4d3a6', rough: 0.5 },
-  '~board': { kind: 'plain', colour: '#1f332c', rough: 0.55 },
-  '~wine': { kind: 'plain', colour: '#351b1a', rough: 0.55 },
+  '~board': { kind: 'plain', colour: '#1f332c', rough: 0.8 },
+  '~wine': { kind: 'plain', colour: '#3a1812', rough: 0.8 },
   '~red': { kind: 'plain', colour: '#47201b', rough: 0.95 },
   '~green': { kind: 'plain', colour: '#263f30', rough: 0.95 },
   '~cream': { kind: 'plain', colour: '#cfc3a6', rough: 0.95 },

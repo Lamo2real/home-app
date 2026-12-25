@@ -211,7 +211,7 @@ class Builder {
     // Rain runs off the ends of a sill and leaves the wall under it a little darker (the shader draws the runs).
     const over: Over[] = [...(o.over ?? []), ...(o.stains ? wins.flatMap((h) => (this.spec.windows[h.window]!.sill ? [{ x0: h.x0, x1: h.x1, z: h.z0, reach: 0.8, k: 0.34, side: 0 }] : [])) : []),
       // Under a shop's awning the wall has little of the sky.
-      ...(this.bare || this.mats['~letters'] === undefined ? [] : wins.flatMap((h, i) => (shops.has(i) && SHOPS[shops.get(i)!]!.cloth ? [{ x0: h.x0 - 0.1, x1: h.x1 + 0.1, z: h.z1 - 0.05, reach: 1.9, k: 0.6, side: 0.14 }] : [])))];
+      ...(this.bare || this.mats['~letters'] === undefined ? [] : groups.flatMap((g) => (SHOPS[shops.get(g[0]!)!]!.cloth ? [{ x0: wins[g[0]!]!.x0 - 0.1, x1: wins[g.at(-1)!]!.x1 + 0.1, z: wins[g[0]!]!.z1 - 0.05, reach: 2.3, k: 0.8, side: 0.14 }] : [])))];
     const light = (x: number, z: number, xm: number, zm: number): number => {
       let l = 1;
       for (const v of over) {
@@ -452,9 +452,9 @@ class Builder {
       }
     }
     // The bar, and an arm at each end from the wall further down.
-    this.box(s, w, x0, x1, zb - 0.045, zb - 0.01, out - 0.05, out - 0.015, iron, { back: true });
+    this.box(s, w, x0, x1, zb - 0.12, zb - 0.085, out - 0.06, out - 0.025, iron, { back: true });
     if (near) for (const x of [x0 + 0.02, x1 - 0.05]) {
-      const a: HousePoint = [0, zb - 0.42], b: HousePoint = [out - 0.03, zb - 0.03], l = Math.hypot(b[0] - a[0], b[1] - a[1]), nx = (-(b[1] - a[1]) / l) * 0.017, nz = ((b[0] - a[0]) / l) * 0.017;
+      const a: HousePoint = [0, zb - 0.42], b: HousePoint = [out - 0.04, zb - 0.1], l = Math.hypot(b[0] - a[0], b[1] - a[1]), nx = (-(b[1] - a[1]) / l) * 0.017, nz = ((b[0] - a[0]) / l) * 0.017;
       const c: HousePoint[] = [[a[0] + nx, a[1] + nz], [a[0] - nx, a[1] - nz], [b[0] - nx, b[1] - nz], [b[0] + nx, b[1] + nz]], uv: HousePoint[] = [[0, 0], [0.03, 0], [0.03, l], [0, l]];
       for (const [e, side] of [[x, -1], [x + 0.03, 1]] as const) s.face(c.map(([d, y]) => w.at(e, y, d)), uv, iron, 0.8, w.way(side, 0, 0));
       for (const [i, j, up] of [[0, 3, 1], [1, 2, -1]] as const) s.face([w.at(x, c[i]![1], c[i]![0]), w.at(x + 0.03, c[i]![1], c[i]![0]), w.at(x + 0.03, c[j]![1], c[j]![0]), w.at(x, c[j]![1], c[j]![0])], uv, iron, up > 0 ? 1 : 0.4, w.way(0, (up * nz) / 0.017, (up * nx) / 0.017));
