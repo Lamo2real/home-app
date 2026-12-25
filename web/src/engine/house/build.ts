@@ -14,7 +14,7 @@ import { hash32, insideBy, outsideBy } from '../../lib/facade';
 import { drawsPlain } from '../light/no-card';
 import { cutRound, hasLowRoof, lowBody } from './low-roof';
 import { insetRing } from './rings';
-import { houseMaterials, SHOPS, shopsOf, sortOf, wordStrokes } from './shops';
+import { DRESSED, houseMaterials, SHOPS, shopsOf, sortOf, wordStrokes } from './shops';
 import { AJAR, cross, dot, OPEN, Panes, Solid, sub, TEAR, TEARS, unit, Wall, type PaneInfo, type V3 } from './mesh';
 
 export { insetRing };
@@ -209,7 +209,9 @@ class Builder {
       ...(o.over ?? []).flatMap((v) => [v.x0 - v.side, v.x0, v.x1, v.x1 + v.side]), ...(o.nooks?.[0] ? [NOOK] : []), ...(o.nooks?.[1] ? [w.length - NOOK] : [])]);
     const shadeZ = z1 - 0.7;
     // Rain runs off the ends of a sill and leaves the wall under it a little darker (the shader draws the runs).
-    const over: Over[] = [...(o.over ?? []), ...(o.stains ? wins.flatMap((h) => (this.spec.windows[h.window]!.sill ? [{ x0: h.x0, x1: h.x1, z: h.z0, reach: 0.8, k: 0.34, side: 0 }] : [])) : [])];
+    const over: Over[] = [...(o.over ?? []), ...(o.stains ? wins.flatMap((h) => (this.spec.windows[h.window]!.sill ? [{ x0: h.x0, x1: h.x1, z: h.z0, reach: 0.8, k: 0.34, side: 0 }] : [])) : []),
+      // Under a shop's awning the wall has little of the sky.
+      ...(this.bare || this.mats['~letters'] === undefined ? [] : wins.flatMap((h, i) => (shops.has(i) && SHOPS[shops.get(i)!]!.cloth ? [{ x0: h.x0 - 0.1, x1: h.x1 + 0.1, z: h.z1 - 0.05, reach: 1.9, k: 0.6, side: 0.14 }] : [])))];
     const light = (x: number, z: number, xm: number, zm: number): number => {
       let l = 1;
       for (const v of over) {
@@ -383,29 +385,79 @@ class Builder {
     s.before = false;
   }
 
-  /** A shop's word over its windows, and its awnings. A house whose materials leave no room for theirs, or a wall with no room for the word, goes without. */
+  /**
+   * A shop's board over its windows with its word on it in raised letters, and its awnings. The board runs over both windows where nothing is
+   * in the way, else over one of them. A house whose materials leave no room for theirs, or a wall with no room for the word, goes without.
+   */
   private shopFront(w: Wall, wins: (Hole & { window: string })[], shop: (typeof SHOPS)[number], holes: Hole[], z1: number) {
     if (this.mats['~letters'] === undefined) return;
-    const top = Math.max(...wins.map((h) => h.z1)), mid = (wins[0]!.x0 + wins.at(-1)!.x1) / 2, s = this.solid[this.piece(top)], f = w.shift;
-    const high = 0.3, z = top + 0.13, { strokes, wide } = wordStrokes(shop.word, high), half = wide / 2 + 0.1;
-    // In the middle over its windows, or as near to it as nothing is in the way.
-    const free = (x: number) => x - half > 0 && x + half < w.length && !holes.some((h) => h.x1 > x - half && h.x0 < x + half && h.z1 > z - 0.05 && h.z0 < z + high + 0.05);
-    const reach = Math.max(0, (wins.at(-1)!.x1 - wins[0]!.x0) / 2 + 0.6 - half), at = Array.from({ length: Math.floor(reach / 0.1) + 1 }, (_, i) => i * 0.1).flatMap((d) => [mid + d, mid - d]).find(free);
-    if (at !== undefined && z + high + 0.1 < z1 && this.piece(z + high) === this.piece(top))
-      for (const q of strokes) s.face(q.map(([x, y]) => w.at(at + x, z + y, 0.03)), q.map(([x, y]) => [at + x + f, z + y]), this.m('~letters'), 1, w.way(0, 0, 1));
-    if (!shop.cloth) return;
-    // An awning: cloth from the wall down to a bar, and a hem that hangs from it. Stripes are lengths of cloth sewn together.
-    const cloth = this.m(shop.cloth.material), cream = shop.cloth.striped ? this.m('~cream') : cloth, out = 0.95, fall = 0.6, hem = 0.17, l = Math.hypot(out, fall);
-    for (const h of wins) {
-      const x0 = h.x0 - 0.12, x1 = h.x1 + 0.12, n = 2 * Math.round((x1 - x0) / 0.62) + 1, step = (x1 - x0) / n, za = h.z1 + 0.05, zb = za - fall, up = w.way(0, out / l, fall / l), under: V3 = [-up[0], -up[1], -up[2]];
-      for (let i = 0; i < n; i++) {
-        const p = x0 + i * step, q = p + step, m = i % 2 ? cream : cloth;
-        s.face([w.at(p, zb, out), w.at(q, zb, out), w.at(q, za, 0.02), w.at(p, za, 0.02)], [[p, 0], [q, 0], [q, l], [p, l]], m, 1, up);
-        s.face([w.at(p, zb, out), w.at(q, zb, out), w.at(q, za, 0.02), w.at(p, za, 0.02)], [[p, 0], [q, 0], [q, l], [p, l]], m, [0.6, 0.6, 0.35, 0.35], under);
-        const lap: V3[] = [w.at(p, zb, out), w.at(p, zb - hem * 0.8, out), w.at((p + q) / 2, zb - hem, out), w.at(q, zb - hem * 0.8, out), w.at(q, zb, out)], uv: HousePoint[] = [[p, hem], [p, 0], [(p + q) / 2, 0], [q, 0], [q, hem]];
-        s.face(lap, uv, m, 0.9, w.way(0, 0, 1));
-        s.face(lap, uv, m, 0.5, w.way(0, 0, -1));
+    const top = Math.max(...wins.map((h) => h.z1)), left = wins[0]!.x0, right = wins.at(-1)!.x1, mid = (left + right) / 2, s = this.solid[this.piece(top)], f = w.shift;
+    const high = 0.42, z = top + 0.01, tall = 0.56, { strokes, wide } = wordStrokes(shop.word, high), half = wide / 2 + 0.16;
+    const free = ([x, r]: readonly [number, number]) => x - r > 0 && x + r < w.length && !holes.some((h) => h.x1 > x - r && h.x0 < x + r && h.z1 > z + 0.02 && h.z0 < z + tall);
+    const reach = Math.max(0, (right - left) / 2 + 0.6 - half), over = wins.map((h): [number, number] => [(h.x0 + h.x1) / 2, Math.max(half, (h.x1 - h.x0) / 2 + 0.1)]);
+    const aside = Array.from({ length: Math.floor(reach / 0.1) + 1 }, (_, i) => i * 0.1).flatMap((d): [number, number][] => [[mid + d, half], [mid - d, half]]);
+    const at = ([[mid, Math.max(half, (right - left) / 2 + 0.12)], [mid, half], ...over, ...aside] as [number, number][]).find(free);
+    if (at && z + tall < z1 && this.piece(z + tall) === this.piece(top)) {
+      const [c, r] = at, wood = this.m(shop.board), ink = this.m('~letters'), d = 0.09, out = d + 0.05;
+      this.box(s, w, c - r, c + r, z + 0.04, z + tall - 0.05, 0, d, wood);
+      // A ledge over it that keeps the rain off, a small one under it.
+      this.box(s, w, c - r - 0.04, c + r + 0.04, z + tall - 0.05, z + tall, 0, d + 0.09, wood, { top: 0.02 });
+      this.box(s, w, c - r - 0.02, c + r + 0.02, z, z + 0.04, 0, d + 0.035, wood);
+      const y0 = z + 0.045 + (tall - 0.095 - high) / 2;
+      const near = this.shops <= DRESSED;
+      for (const q of strokes) {
+        const p = q.map(([x, y]): HousePoint => [c + x, y0 + y]);
+        s.face(p.map(([x, y]) => w.at(x, y, out)), p.map(([x, y]) => [x + f, y]), ink, 1, w.way(0, 0, 1));
+        if (!near) continue;
+        // Its sides, and the shade it throws on the board, down to one side.
+        p.forEach((a, i) => { const b = p[(i + 1) % 4]!, l = Math.hypot(b[0] - a[0], b[1] - a[1]); s.face([w.at(a[0], a[1], d), w.at(b[0], b[1], d), w.at(b[0], b[1], out), w.at(a[0], a[1], out)], [[0, 0], [l, 0], [l, 0.05], [0, 0.05]], ink, 0.45, w.way((b[1] - a[1]) / l, -(b[0] - a[0]) / l, 0)); });
+        s.face(p.map(([x, y]) => w.at(x + 0.022, y - 0.028, d + 0.002)), p.map(([x, y]) => [x + f, y]), wood, 0.12, w.way(0, 0, 1));
       }
+    }
+    if (shop.cloth) for (const h of wins) this.awning(s, w, h.x0 - 0.1, h.x1 + 0.1, h.z1 - 0.03, this.m(shop.cloth.material), this.m('~cream'), shop.cloth.striped, this.m('~board'), this.shops <= DRESSED);
+  }
+
+  /**
+   * An awning: a roller on the wall, cloth that hangs a little between it and the bar in front and between its seams, a hem in scallops, and
+   * two iron arms that hold the bar out. Lengths of cloth are sewn together: striped, every other one is cream.
+   */
+  private awning(s: Solid, w: Wall, x0: number, x1: number, za: number, cloth: number, cream: number, striped: boolean, iron: number, near: boolean) {
+    const out = 1.05, fall = 0.62, hem = 0.21, n = 2 * Math.round((x1 - x0) / 0.8) + 1, step = (x1 - x0) / n, d0 = 0.13, rows = near ? [0, 0.3, 0.65, 1] : [0, 1], halves = near ? [0, 0.5] : [0], long = Math.hypot(out - d0, fall), zb = za - fall;
+    this.box(s, w, x0, x1, za - 0.08, za + 0.07, 0, d0 + 0.03, cloth, { top: 0.02, shade: 0.9 });
+    // How far the cloth hangs under the straight line: `t` down the slope, `u` across one length of it.
+    const dip = (u: number, t: number) => Math.sin(Math.PI * Math.min(1, t * 0.96)) * 0.075 + 0.05 * Math.sin(Math.PI * u) * (0.25 + 0.75 * t);
+    for (let i = 0; i < n; i++) {
+      const p = x0 + i * step, m = striped && i % 2 ? cream : cloth;
+      const at = (u: number, t: number): V3 => w.at(p + u * step, za - fall * t - dip(u, t), d0 + (out - d0) * t);
+      const way = (u: number, t: number): V3 => { const e = 0.01, zu = -(dip(u + e, t) - dip(u - e, t)) / (2 * e * step), zt = (-fall - (dip(u, t + e) - dip(u, t - e)) / (2 * e)) / (out - d0); return unit(w.way(-zu, 1, -zt)); };
+      for (const u of halves) for (let k = 0; k < rows.length - 1; k++) {
+        const c: HousePoint[] = [[u, rows[k + 1]!], [u + 1 / halves.length, rows[k + 1]!], [u + 1 / halves.length, rows[k]!], [u, rows[k]!]], uv = c.map(([a, t]): HousePoint => [p + a * step, (1 - t) * long]), ps = c.map(([a, t]) => at(a, t));
+        // Dark along the seams and where it goes under the roller.
+        const q = c.map(([a, t]) => way(a, t)), flat = unit(cross(sub(ps[1]!, ps[0]!), sub(ps[3]!, ps[0]!)));
+        s.face(ps, uv, m, c.map(([a, t]) => (a === 0.5 ? 1 : 0.62) * (t < 0.1 ? 0.6 : 1)), flat, q);
+        s.face(ps, uv, m, c.map(([, t]) => 0.42 + 0.25 * t), [-flat[0], -flat[1], -flat[2]]);
+      }
+      // The hem hangs from the bar, bent like the cloth over it, round at its foot, with a light band sewn along it.
+      const foot = near ? [0, 0.18, 0.5, 0.82, 1] : [0, 0.5, 1], low = near ? [0.62, 0.9, 1, 0.9, 0.62] : [0.7, 1, 0.7], band = striped ? m : cream;
+      for (let k = 0; k < foot.length - 1; k++) {
+        const [a, b] = [foot[k]!, foot[k + 1]!], z = (u: number, l: number) => zb - dip(u, 1) - hem * l, o = (u: number, l: number) => out + 0.035 * l * Math.sin(Math.PI * u);
+        const strip = (l0: number, l1: number, r0: number, r1: number, mat: number, off: number) => {
+          const ps = [w.at(p + a * step, z(a, l1), o(a, l1) + off), w.at(p + b * step, z(b, r1), o(b, r1) + off), w.at(p + b * step, z(b, r0), o(b, r0) + off), w.at(p + a * step, z(a, l0), o(a, l0) + off)], uv: HousePoint[] = [[p + a * step, 0], [p + b * step, 0], [p + b * step, hem], [p + a * step, hem]];
+          const lean = (u: number) => unit(w.way(-0.28 * Math.cos(Math.PI * u), 0, 1)), sh = (u: number) => 0.6 + 0.4 * Math.sin(Math.PI * u);
+          s.face(ps, uv, mat, [sh(a), sh(b), sh(b), sh(a)], undefined, [lean(a), lean(b), lean(b), lean(a)]);
+          if (!off) { const back = ps.slice().reverse(); s.face(back, uv.slice().reverse(), mat, 0.4); }
+        };
+        strip(0, low[k]!, 0, low[k + 1]!, m, 0);
+        if (!striped && near) strip(low[k]! - 0.2, low[k]!, low[k + 1]! - 0.2, low[k + 1]!, band, 0.004);
+      }
+    }
+    // The bar, and an arm at each end from the wall further down.
+    this.box(s, w, x0, x1, zb - 0.045, zb - 0.01, out - 0.05, out - 0.015, iron, { back: true });
+    if (near) for (const x of [x0 + 0.02, x1 - 0.05]) {
+      const a: HousePoint = [0, zb - 0.42], b: HousePoint = [out - 0.03, zb - 0.03], l = Math.hypot(b[0] - a[0], b[1] - a[1]), nx = (-(b[1] - a[1]) / l) * 0.017, nz = ((b[0] - a[0]) / l) * 0.017;
+      const c: HousePoint[] = [[a[0] + nx, a[1] + nz], [a[0] - nx, a[1] - nz], [b[0] - nx, b[1] - nz], [b[0] + nx, b[1] + nz]], uv: HousePoint[] = [[0, 0], [0.03, 0], [0.03, l], [0, l]];
+      for (const [e, side] of [[x, -1], [x + 0.03, 1]] as const) s.face(c.map(([d, y]) => w.at(e, y, d)), uv, iron, 0.8, w.way(side, 0, 0));
+      for (const [i, j, up] of [[0, 3, 1], [1, 2, -1]] as const) s.face([w.at(x, c[i]![1], c[i]![0]), w.at(x + 0.03, c[i]![1], c[i]![0]), w.at(x + 0.03, c[j]![1], c[j]![0]), w.at(x, c[j]![1], c[j]![0])], uv, iron, up > 0 ? 1 : 0.4, w.way(0, (up * nz) / 0.017, (up * nx) / 0.017));
     }
   }
 
