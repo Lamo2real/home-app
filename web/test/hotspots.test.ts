@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { groupNear, spreadSpots } from '../src/lib/hotspots';
+import { groupNear, spreadSpots, signOff } from '../src/lib/hotspots';
 
 const dist = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
 
@@ -41,5 +41,15 @@ describe('lamps of one room close together have one sign', () => {
   it('the lit one stands for the others; far ones, and those of the next room, keep their own', () => {
     expect([...groupNear([at('off', 100), at('lit', 120, 'a', true), at('far', 190), at('next', 110, 'b')], 40)]).toEqual([['lit', ['off']]]);
     expect(groupNear([at('p', 100), at('q', 140)], 40).size).toBe(0);
+  });
+});
+
+describe('the home\'s sign over the roof', () => {
+  const sign = { x: 200, y: 100, w: 112, h: 42 };
+  const hides = (p: { dx: number; y: number }, b: { l: number; t: number; r: number; b: number }) => sign.x + p.dx - 56 < b.r && sign.x + p.dx + 56 > b.l && p.y - 21 < b.b && p.y + 21 > b.t;
+  it('stays where nothing is in the way', () => { expect(signOff(sign, [], 40)).toEqual({ dx: 0, y: 100 }); });
+  it('goes up or aside, off a chimney, and its stem stays under its plate', () => {
+    const stack = { l: 225, t: 90, r: 260, b: 130 };
+    for (const top of [40, 100]) { const p = signOff(sign, [stack], top); expect(hides(p, stack)).toBe(false); expect(p.y).toBeGreaterThanOrEqual(top); expect(Math.abs(p.dx)).toBeLessThanOrEqual(40); }
   });
 });

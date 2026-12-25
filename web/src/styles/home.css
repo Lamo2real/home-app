@@ -46,7 +46,7 @@
   .views[data-fold] .chip { flex: none; min-width: 50px; min-height: var(--tap); gap: 1px; padding: 2px 7px 0; }
   .views[data-fold] .whole-building .chip-text { text-transform: capitalize; }
   .topbar:has(.views[data-fold]) .tod-pill { min-width: 0; padding: 0 13px 0 11px; gap: 7px; }
-  .topbar:has(.views[data-fold]) .tod-chev { display: none; }
+  .topbar:has(.views[data-fold], .go-inside) .tod-chev { display: none; }
 }
 /* The narrowest: the time of day is its word alone, so all of them still stand in one row. */
 /* The empty stretch counts no gap of its own, so the row stays one row with wide letters too. */
