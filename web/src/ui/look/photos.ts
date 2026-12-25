@@ -52,7 +52,7 @@ export function startPhotos(store: Store, house: House, quality: Quality, after?
   const shows = new Map<string, string>();
   /** The room in the picture each card shows. */
   const roomIn = new Map<string, string>();
-  let session: { id: string; out: boolean; tiny: boolean; layout: unknown; s: PhotoSession } | null = null, keep: ReturnType<typeof setTimeout> | undefined;
+  let session: { id: string; out: boolean; tiny: boolean; layout: unknown; sky: string; s: PhotoSession } | null = null, keep: ReturnType<typeof setTimeout> | undefined;
   let stopped = false, running = false, again = false, soon: ReturnType<typeof setTimeout> | undefined;
   /** Something changed since the drawing under way was asked for: it may not be wanted any more. */
   let doubt = false;
@@ -152,8 +152,9 @@ export function startPhotos(store: Store, house: House, quality: Quality, after?
     if (!view) return true;
     const id = sessionId(spec), tiny = spec.size === slim, out = street() && !tiny, [w, h] = spec.size;
     doubt = false;
-    if (session?.id !== id || session.out !== out || session.s.over) { drop(session?.layout === layout); session = { id, out, tiny, layout, s: studio!.open({ roomId: spec.roomId, spot: view.spot, world: view.world, width: w, height: h, street: out, care: tiny ? Math.min(care, slimCare) : care }) }; }
+    if (session?.id !== id || session.out !== out || session.s.over) { drop(session?.layout === layout); session = { id, out, tiny, layout, sky: '', s: studio!.open({ roomId: spec.roomId, spot: view.spot, world: view.world, width: w, height: h, street: out, care: tiny ? Math.min(care, slimCare) : care }) }; }
     const mine = session, sky = photoSky(spec.sky);
+    mine.sky = spec.sky.key;
     const drawn = await work(mine.s, spec.key, mine.s.draw({ sky: sky.day > 0.02 ? 'day' : 'night', sun: sky.sun ? sky.dir : null, lamps: [...spec.lamps.keys()] }));
     // Half of its light is in: the next one begins afresh.
     if (drawn === 'stale') { if (session === mine) drop(true); return true; }
@@ -200,7 +201,8 @@ export function startPhotos(store: Store, house: House, quality: Quality, after?
         if (todo().length) while (studio!.finer() === 'coming') { drop(); await wait(250); if (stopped) return; }
         // Then one new one, the room at hand first; what is wanted may have changed by the time it is done.
         const next = todo();
-        const spec = next.find((x) => session?.id === sessionId(x) && inSight(x.name) === inSight(next[0]!.name)) ?? next[0];
+        // In the same light the room's next one is only a sum of what is drawn already, so it comes along even from further down the page.
+        const spec = next.find((x) => session?.id === sessionId(x) && (session?.sky === x.sky.key || inSight(x.name) === inSight(next[0]!.name))) ?? next[0];
         if (!spec) break;
         if (await make(spec)) misses = 0;
         else if (stopped || !studio!.able) break;

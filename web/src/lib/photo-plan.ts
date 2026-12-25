@@ -18,7 +18,7 @@ export const PHOTO_VERSION = 20;
 
 export type LampShown = { rgb: RGB3; level: number };
 export type PhotoSpec = {
-  name: string; key: string; roomId: string; sky: SkyIn;
+  name: string; key: string; roomId: string; sky: SkyIn & { key: string };
   /** What the picture is of: the whole room, or what tells this scene best. */
   of: Subject;
   /** The lamps that are on and reach the picture, by Hue light id. */
