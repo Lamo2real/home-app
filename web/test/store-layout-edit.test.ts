@@ -7,7 +7,7 @@ import {
   addShade, changeFixtureKind, fixtureProblems, removeShade, setFixtureArms, setFixtureLength, setFixtureRotation, updateShade,
 } from '../src/lib/layout-edit';
 import { defaultShade } from '../src/lib/catalog';
-import { rebaseLayout } from '../src/state/store';
+import { NOT_SAVED_TEXT, rebaseLayout } from '../src/state/store';
 import { FakeHue, hueHome, light } from './fake-provider';
 import { bootStore } from './helpers';
 
@@ -274,18 +274,21 @@ describe('history and changes made outside it', () => {
     expect(p.stored).not.toHaveProperty('building');
   });
 
-  it('when the merge fails, the latest copy is shown and undo cannot reach past it', async () => {
+  it('when other devices keep saving first, the edit and its undo stay, and it is saved as soon as they stop', async () => {
     const p = new FakeHue();
     p.home = hueHome([]);
     const { s } = await booted(p);
-    p.commitLayout(structuredClone(p.stored!));
-    let n = 0;
     const commit = p.commitLayout.bind(p);
-    p.onSave = async (l) => { if (++n >= 1) { const x = structuredClone(p.stored!); commit(x); } return commit(l); };
+    p.onSave = async (l) => { commit(structuredClone(p.stored!)); return commit(l); }; // somebody is always a moment earlier
     s.editLayout((l) => moveFurniture(l, 'living-sofa', [-2, -1]));
     await vi.advanceTimersByTimeAsync(800);
-    expect(s.get().message).toMatch(/Someone else changed the layout/);
-    expect(s.get().layoutHistory).toEqual({ canUndo: false, canRedo: false });
+    expect(s.get().message).toBe(NOT_SAVED_TEXT);
+    expect(sofa(s.get().layout).position).toEqual([-2, 0, -1]);
+    expect(s.get().layoutHistory.canUndo).toBe(true);
+    p.onSave = null;
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(sofa(p.stored!).position).toEqual([-2, 0, -1]);
+    expect(s.get().message).toBeNull();
   });
 });
 
@@ -442,6 +445,14 @@ describe('rebaseLayout', () => {
     expect(out.rooms.map((r) => r.id)).toEqual(['r1']);
     expect(out.fixtures.find((f) => f.id === 'f2')!.roomId).toBe('r1');
     expect(out.name).toBe('Flat');
+  });
+
+  it('a wall added here that the server already has (its answer was lost) is there once', () => {
+    const b = base();
+    const mine = addWall(b, [20, 20], [22, 20]);
+    const merged = rebaseLayout(b, mine, renameLayout(mine, 'Theirs'));
+    expect(merged.walls).toEqual(mine.walls);
+    expect(merged.name).toBe('Theirs');
   });
 
   it('with no base, nothing is deleted: everything here counts as added or changed', () => {

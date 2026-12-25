@@ -75,8 +75,12 @@ export class HueApiProvider implements Provider {
   async recallHueScene(id: string) { await this.request('POST', `/hue/scenes/${encodeURIComponent(id)}/recall`, undefined, { limit: COMMAND_TIMEOUT_MS }); }
 
   async getLayout(): Promise<HomeLayout | null> {
-    try { return await this.request<HomeLayout>('GET', '/layout'); }
+    let layout: HomeLayout | null;
+    try { layout = await this.request<HomeLayout | null>('GET', '/layout'); }
     catch (e) { if (e instanceof ProviderError && e.status === 404) return null; throw e; }
+    // Only a 404 means "nothing saved yet". A page that is not our API's (a hotel's Wi-Fi sign-in) says nothing about the plan.
+    if (!layout) throw new ProviderError('bad_answer', 'Lumen isn’t answering right now. Try again in a moment.');
+    return layout;
   }
 
   saveLayout(layout: HomeLayout) { return this.request<HomeLayout>('PUT', '/layout', layout); }
