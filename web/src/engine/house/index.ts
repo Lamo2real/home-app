@@ -8,7 +8,7 @@ import { housePoint, type HousePlace, type HousePoint, type HouseSpec } from '..
 import { buildHouse, lowRoof, materialList, onRoofs, PIECES, windowList, type HouseMesh, type Piece } from './build';
 import { drawsPlain } from '../light/no-card';
 import { groundMaterial, houseUniforms, LAMPS, seeThrough, STACKS, paneMaterial, shadowMaterial, wallMaterial, windowGlow, windowGlowMaterial, type HouseUniforms } from './material';
-import { FRONTS, frontTops, homeFront, type HomeFront } from './front';
+import { TOPS, frontTops, homeFront, type HomeFront } from './front';
 import { HousePictures } from './pictures';
 import { sectionGeometry } from './section';
 import { bySector } from '../sectors';
@@ -60,8 +60,8 @@ export class HouseModel {
 
   /** The home's own front, standing round its rooms once the house is open (front.ts); its walls, where they face, and what its shaders read. */
   private readonly front: THREE.Mesh[] = [];
-  private readonly ways: HomeFront['ways'] = [];
-  private readonly frontOwn = { hsCut: { value: 1e6 }, hsLid: { value: 0 }, hsFade: { value: 1 }, hsFront: { value: 1 }, hsTops: { value: new Float32Array(FRONTS * 2).fill(1) } };
+  private readonly tops: Pick<HomeFront, 'ways' | 'steps'> = { ways: [], steps: [] };
+  private readonly frontOwn = { hsCut: { value: 1e6 }, hsLid: { value: 0 }, hsFade: { value: 1 }, hsFront: { value: 1 }, hsTops: { value: new Float32Array(TOPS).fill(1) } };
 
   /** `was`: the house this one takes the place of, not yet disposed of: its pictures are used again when they fit. */
   constructor(spec: HouseSpec, place: HousePlace, o: { anisotropy?: number; small?: boolean; mine?: (x: number, z: number) => boolean; was?: HouseModel; rooms?: HousePoint[][]; wall?: number } = {}) {
@@ -159,9 +159,9 @@ export class HouseModel {
       this.root.add(this.low);
     }
     // Without a graphics card the home keeps its plain walls: nothing more is built or drawn.
-    const front = o.rooms && o.wall && !drawsPlain() ? homeFront(built.solid.home, built.panes.home, built.walls, o.rooms) : null;
+    const front = o.rooms && o.wall && !drawsPlain() ? homeFront(built.solid.home, built.panes.home, built.walls, o.rooms, o.wall) : null;
     if (!front) return;
-    this.ways = front.ways;
+    this.tops = front;
     const mine = { ...this.uniforms, ...this.frontOwn }, high = o.wall!;
     for (const [list, material] of [[front.solid, wallMaterial(mine)], [front.panes, paneMaterial(mine)]] as const) {
       const mesh = new THREE.Mesh(list.geometry(), material);
@@ -172,7 +172,7 @@ export class HouseModel {
       mesh.onBeforeRender = (renderer, _scene, camera) => {
         this.pictures.upload(renderer as THREE.WebGLRenderer);
         const m = camera.matrixWorld.elements, l = Math.hypot(m[8]!, m[10]!);
-        if (l > 1e-3) frontTops(this.ways, m[8]! / l, m[10]! / l, high, this.frontOwn.hsTops.value);
+        if (l > 1e-3) frontTops(this.tops, m[8]! / l, m[10]! / l, high, this.frontOwn.hsTops.value);
       };
       this.front.push(mesh);
       this.root.add(mesh);

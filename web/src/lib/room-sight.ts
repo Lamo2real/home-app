@@ -20,8 +20,8 @@ const cellFor = (w: number) => (w < 768 ? 4 : 8);
 const NONE = -1, WALL = -2;
 /** Between which heights the cupboards over a worktop hang, m (engine/furniture). */
 const CUPBOARDS = [1.4, 2.15] as const;
-/** A wall facing you is drawn this low (engine/index.ts updateCutaway). */
-const LOW = 0.4;
+/** The share of its height a wall that is cut keeps, about 30 cm: over it you see the pillows and the desk (engine/home-cut.ts, engine/house/front.ts). */
+export const CUT_SHARE = 0.12;
 
 export type RoomMap = {
   /** Px between spots. */
@@ -65,9 +65,9 @@ function wallsSeen(layout: HomeLayout, s: Sight, w: number, h: number) {
     const high = q.height && q.height > 0 ? q.height : top, cut = cuts.get(i), all = cut === 'all' || (out !== 0 && (nx * bx + nz * bz) * out > 0.3);
     /** A stretch of it, `from` along it. */
     const part = (from: number, to: number, tall: number) => ({ q, from, x: q.a[0] + (ux / len) * from, z: q.a[1] + (uz / len) * from, ux: ux / len, uz: uz / len, nx, nz, len: to - from, half: (q.thickness || 0.12) / 2, top: tall });
-    if (all || !cut) return [part(0, len, high * (all ? LOW : 1))];
+    if (all || !cut) return [part(0, len, high * (all ? CUT_SHARE : 1))];
     const a = Math.max(0, cut[0]), b = Math.min(len, cut[1]);
-    return [...(a > 0.01 ? [part(0, a, high)] : []), part(a, b, high * LOW), ...(b < len - 0.01 ? [part(b, len, high)] : [])];
+    return [...(a > 0.01 ? [part(0, a, high)] : []), part(a, b, high * CUT_SHARE), ...(b < len - 0.01 ? [part(b, len, high)] : [])];
   });
 }
 
