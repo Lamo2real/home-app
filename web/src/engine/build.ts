@@ -346,7 +346,7 @@ function sheets(s: Section, w: number, y: number, colour: string) {
 /** The back of a bookcase or a wardrobe as you see it once the wall behind it is down. */
 export function caseBack(w: number, d: number, y: number, dark: boolean): THREE.BufferGeometry {
   const s = new Section();
-  sheets(s, w, y, dark ? '#a5805c' : '#dcc7a3');
+  sheets(s, w, y, dark ? '#a5805c' : '#e6c29a');
   const g = s.made();
   // 12 mm before the case: from as far as the flight in, less than that is a row of dots.
   g.getAttribute('position').applyMatrix4(new THREE.Matrix4().makeRotationX(-Math.PI / 2).setPosition(0, 0, -d / 2 - 0.012));
