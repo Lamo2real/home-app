@@ -117,7 +117,7 @@ describe('the home\'s own front', () => {
       walls.add(mat[i * 4 + 3]!); ups.add(Math.round(nor[i * 3 + 1]! * 100));
       d.push(pos[i * 3 + 1]! - 1000);
     }
-    expect(walls.size).toBe(front.ways.length + front.steps.length); // and a stone on every step at a corner
+    expect(walls.size).toBe(front.ways.length); // one stone on each wall, none in between
     expect(Math.min(...d)).toBeLessThan(-0.02); // it hangs down before the plaster
     expect(Math.max(...d)).toBeGreaterThan(0.03); // and lies over the bricks (build.ts capOf: at most 0.025 over the cut)
     expect([...ups].sort((a, b) => a - b)).toEqual([-100, 0, 71, 100]);
@@ -128,11 +128,15 @@ describe('the home\'s own front', () => {
     frontTops(front, Math.SQRT1_2, Math.SQRT1_2, 2.5, tops);
     // Its two ends stand as high as the wall itself: beside a low one you see it end.
     front.ways.forEach((_, k) => { expect(tops[k]).toBeCloseTo(low[k] ? 0.29 : 2.49, 3); expect(tops[k + FRONTS]).toBe(tops[k]); });
-    // Where a low one meets a whole one it goes up to it in three steps, each under the last; no other step is in the picture.
-    const up = front.steps.map((s, i) => ({ ...s, y: tops[FRONTS * 2 + i]! })).filter((s) => s.y > -100);
-    expect(up.length).toBeGreaterThanOrEqual(6);
-    expect(up.length % 3).toBe(0);
-    up.forEach((s, i) => { expect(low[s.k] && !low[s.to]).toBe(true); expect(s.y).toBeGreaterThan(0.4); expect(s.y).toBeLessThan(i % 3 ? up[i - 1]!.y : 2); });
+    // Where a low one meets a whole one nothing stands in between: the whole one ends in one straight cut, plastered from its foot to its stone.
+    const { pos, mat } = front.solid, ends = new Map<number, number[]>();
+    for (let i = 0; i < pos.length / 3; i++) {
+      const k = mat[i * 4 + 3]!;
+      expect(k).toBeLessThan(FRONTS + front.ways.length);
+      if (k >= FRONTS) ends.set(k - FRONTS, [...(ends.get(k - FRONTS) ?? []), pos[i * 3 + 1]!]);
+    }
+    expect([...ends.keys()].sort()).toEqual(front.ways.map((_, k) => k));
+    for (const y of ends.values()) expect([...new Set(y)].sort((a, b) => a - b)).toEqual([-0.12, 1000]);
     expect(homeFront(built.solid.home, built.panes.home, built.walls, [])).toBeNull();
   });
 });

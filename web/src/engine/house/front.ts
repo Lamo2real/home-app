@@ -31,16 +31,10 @@ const SAWN = 0.004;
 export const MARK = { coping: 4, sawn: 8 } as const;
 /** A corner this high is on top of its wall, wherever that is cut, a little under it a little under that (house/material.ts). */
 const TOP = 1000;
-/** Where a whole wall meets one that is cut low, the low one goes up to it in steps: how much of the way each of them stands, and how long it is, metres. */
-const STEPS = [0.58, 0.3, 0.11] as const, STEP = 0.3;
-/** As many steps as there may be round one home: three at both walls of six corners. */
-const MOST = 36;
-/** The heights the shader is told: of the walls, of their ends, of the steps. */
-export const TOPS = FRONTS * 2 + MOST;
+/** The heights the shader is told: of the walls, and of their ends. */
+export const TOPS = FRONTS * 2;
 
-/** A step on wall `k`, up to wall `to`: it stands there while `k` is cut and `to` is not. */
-type Step = { k: number; to: number; share: number };
-export type HomeFront = { solid: Solid; panes: Panes; ways: HousePoint[]; steps: Step[] };
+export type HomeFront = { solid: Solid; panes: Panes; ways: HousePoint[] };
 type Way = { w: number; n: HousePoint; u: HousePoint; c: number; a: number; b: number; mat: number; cap: number };
 
 /** Half as thick as an outer wall of a home is, metres: its middle runs on the rooms' line. */
@@ -71,9 +65,9 @@ function outerWalls(rooms: readonly HousePoint[][]): { n: HousePoint; c: number;
   return whole;
 }
 
-/** `walls`: the built walls (which way they face, and how far out they stand); `rooms`: the home on the plan; `high`: how high its walls are. */
-export function homeFront(solid: Solid, panes: Panes, walls: readonly (readonly [number, number, number])[], rooms: readonly HousePoint[][], high = 2.5): HomeFront | null {
-  const out: HomeFront = { solid: new Solid(), panes: new Panes(), ways: [], steps: [] }, found: Way[] = [];
+/** `walls`: the built walls (which way they face, and how far out they stand); `rooms`: the home on the plan. */
+export function homeFront(solid: Solid, panes: Panes, walls: readonly (readonly [number, number, number])[], rooms: readonly HousePoint[][]): HomeFront | null {
+  const out: HomeFront = { solid: new Solid(), panes: new Panes(), ways: [] }, found: Way[] = [];
   const corners = solid.pos.length / 3, reach = new Map<number, [number, number, number]>();
   for (let i = 0; i < corners; i++) {
     const w = solid.mat[i * 4 + 3]!, n = walls[w - 1];
@@ -175,24 +169,6 @@ export function homeFront(solid: Solid, panes: Panes, walls: readonly (readonly 
       for (const [s, way] of [[a, -1], [b, 1]] as const) cut(MARK.coping, side.map(([[d, h]]): V3 => [s, h, d]), side.map(([[d, h]]): HousePoint => [s, h - TOP + d]), [f.u[0] * way, 0, f.u[1] * way], 1);
     };
     coping(f.a - lip, f.b + lip);
-    // At a corner, up to the wall that meets it there: three steps, each a piece of the wall in plaster under a stone of its own.
-    for (const [end, way] of [[f.a, 1], [f.b, -1]] as const) {
-      const at: HousePoint = [f.u[0] * end + f.n[0] * f.c, f.u[1] * end + f.n[1] * f.c];
-      const to = found.findIndex((g, j) => j !== k && Math.abs(g.n[0] * f.n[0] + g.n[1] * f.n[1]) < 0.5 && [g.a, g.b].some((e) => Math.hypot(g.u[0] * e + g.n[0] * g.c - at[0], g.u[1] * e + g.n[1] * g.c - at[1]) < 0.7));
-      if (to < 0 || out.steps.length + STEPS.length > MOST) continue;
-      // From that wall's face in the room.
-      const g = found[to]!, inner = (g.n[0] * f.u[0] + g.n[1] * f.u[1]) * (g.c - g.cap);
-      STEPS.forEach((share, i) => {
-        out.solid.wall = FRONTS * 2 + out.steps.length;
-        out.steps.push({ k, to, share });
-        const s0 = inner + way * STEP * i, s1 = s0 + way * STEP, tall = high * (1 - CUT_SHARE) * share, foot = TOP - tall + 0.02, y0 = high * CUT_SHARE, y1 = y0 + tall;
-        out.solid.face(([[s0, foot, 0], [s1, foot, 0], [s1, TOP, 0], [s0, TOP, 0]] as V3[]).map((q) => world(f, q)), [[s0, y0], [s1, y0], [s1, y1], [s0, y1]], f.mat, 1, [f.n[0], 0, f.n[1]]);
-        out.solid.face(([[s1, foot, 0], [s1, foot, -f.cap], [s1, TOP, -f.cap], [s1, TOP, 0]] as V3[]).map((q) => world(f, q)), [[0, y0], [f.cap, y0], [f.cap, y1], [0, y1]], f.mat, 1, [f.u[0] * way, 0, f.u[1] * way]);
-        cut(MARK.sawn, [[s0, foot, -f.cap], [s1, foot, -f.cap], [s1, TOP, -f.cap], [s0, TOP, -f.cap]], [[s0, y0], [s1, y0], [s1, y1], [s0, y1]], [-f.n[0], 0, -f.n[1]], 1);
-        coping(Math.min(s0, s1 + way * lip), Math.max(s0, s1 + way * lip));
-      });
-    }
-    out.solid.wall = k;
     // The shade it throws on the plaster.
     face([[f.a, TOP - down - 0.2, 0.002], [f.b, TOP - down - 0.2, 0.002], [f.b, TOP - down, 0.002], [f.a, TOP - down, 0.002]], [f.n[0], 0, f.n[1]], [1, 1, 0.2, 0.2]);
     // Where the wall that met it is cut lower, a wall ends in plaster: right across it as outside, and round the corner to the home's own wall as in the room.
@@ -215,10 +191,8 @@ export function homeFront(solid: Solid, panes: Panes, walls: readonly (readonly 
   return out;
 }
 
-/** How high each of them stands (from `FRONTS` on its two ends, then the steps), seen by a camera that looks from `x, z` (level, one long): as the home's own walls behind them. */
-export function frontTops({ ways, steps }: Pick<HomeFront, 'ways' | 'steps'>, x: number, z: number, wall: number, tops: Float32Array): void {
-  const low = ways.map((n) => n[0] * x + n[1] * z > 0.3), at = (share: number) => wall * share - 0.01; // a hair under the cap of the home's own wall
-  low.forEach((is, k) => { tops[k] = tops[k + FRONTS] = at(is ? CUT_SHARE : 1); });
-  // A step that is not needed lies far below, out of every picture.
-  steps.forEach((s, i) => { tops[FRONTS * 2 + i] = low[s.k] && !low[s.to] ? at(CUT_SHARE + (1 - CUT_SHARE) * s.share) : -1e4; });
+/** How high each of them stands (from `FRONTS` on its two ends), seen by a camera that looks from `x, z` (level, one long): as the home's own walls behind them. */
+export function frontTops({ ways }: Pick<HomeFront, 'ways'>, x: number, z: number, wall: number, tops: Float32Array): void {
+  // A hair under the cap of the home's own wall. A whole wall beside a low one ends in one straight cut, plastered from top to foot.
+  ways.forEach((n, k) => { tops[k] = tops[k + FRONTS] = wall * (n[0] * x + n[1] * z > 0.3 ? CUT_SHARE : 1) - 0.01; });
 }

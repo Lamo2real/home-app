@@ -333,6 +333,52 @@ export function backOf(w: number, y: number, z: number): THREE.BufferGeometry {
   return g;
 }
 
+/** What hangs and lies in a wardrobe. */
+const CLOTHES = ['#e9e4da', '#4d5a6b', '#b8653f', '#d8c7a8', '#7d8a7a', '#33373c', '#c9ced2', '#8c6a52'];
+/** A back of thin board between the case's edges, in two sheets with a batten where they meet; from the foot to `y`, at `z`, facing the other way than the doors. */
+function sheets(s: Section, w: number, y: number, colour: string) {
+  for (const [a, b] of [[-w / 2 + 0.03, -0.03], [0.03, w / 2 - 0.03]] as const) {
+    s.flat(a, b, 0.07, y - 0.004, 0, CUT.line, 0.55);
+    s.flat(a + 0.008, b - 0.008, 0.078, y - 0.004, 0.0008, colour);
+  }
+}
+/** The back of a bookcase or a wardrobe as you see it once the wall behind it is down. */
+export function caseBack(w: number, d: number, y: number, dark: boolean): THREE.BufferGeometry {
+  const s = new Section();
+  sheets(s, w, y, dark ? '#a5805c' : '#dcc7a3');
+  const g = s.made();
+  g.getAttribute('position').applyMatrix4(new THREE.Matrix4().makeRotationX(-Math.PI / 2).setPosition(0, 0, -d / 2 - 0.003));
+  return g;
+}
+/** A wardrobe cut open at `y`: the edges of its boards, and between them what hangs on the left and lies folded on the right. */
+export function wardrobeInside(w: number, d: number, y: number): THREE.BufferGeometry {
+  const s = new Section(), B = 0.022, OAK = '#e0c398', back = -d / 2 + 0.012, front = d / 2 - 0.045, top = y - 0.001;
+  s.flat(-w / 2, w / 2, -d / 2, back, top, OAK, 0.8);
+  s.flat(-w / 2, w / 2, front, d / 2, top, OAK);
+  for (const x of [-w / 2, -B / 2, w / 2 - B]) s.flat(x, x + B, back, front, top, OAK);
+  [[-w / 2 + B, -B / 2], [B / 2, w / 2 - B]].forEach(([a, b], side) => {
+    const deep = y - 0.2;
+    s.flat(a!, b!, back, front, deep, OAK, 0.3);
+    s.upright(a!, back, b!, back, deep, top, OAK, 0.5); s.upright(a!, front, b!, front, deep, top, OAK, 0.42);
+    s.upright(a!, back, a!, front, deep, top, OAK, 0.46); s.upright(b!, back, b!, front, deep, top, OAK, 0.46);
+    const block = (x0: number, x1: number, z0: number, z1: number, up: number, colour: string) => {
+      s.flat(x0, x1, z0, z1, up, colour, 0.92);
+      s.upright(x0, z1, x1, z1, deep, up, colour, 0.6); s.upright(x0, z0, x1, z0, deep, up, colour, 0.6);
+      s.upright(x0, z0, x0, z1, deep, up, colour, 0.55); s.upright(x1, z0, x1, z1, deep, up, colour, 0.55);
+    };
+    const mid = (back + front) / 2, long = front - back;
+    if (side) {
+      const n = Math.max(1, Math.round((b! - a!) / 0.3)), each = (b! - a!) / n;
+      for (let i = 0; i < n; i++) block(a! + each * i + 0.02, a! + each * (i + 1) - 0.02, mid - long * 0.4, mid + long * 0.36, y - 0.05 - 0.035 * (i % 2), CLOTHES[(i * 3 + 3) % CLOTHES.length]!);
+    } else for (let x = a! + 0.02, i = 0; x < b! - 0.07; i++) {
+      const thick = 0.03 + ((i * 7) % 5) * 0.006, half = long * (0.4 + ((i * 5) % 4) * 0.02);
+      block(x, x + thick, mid - half, mid + half, y - 0.03 - ((i * 3) % 4) * 0.008, CLOTHES[(i * 5 + (i >> 2)) % CLOTHES.length]!);
+      x += thick + 0.014;
+    }
+  });
+  return s.made();
+}
+
 /** Flat pieces of a cut, side by side. */
 class Section {
   private pos: number[] = [];
@@ -344,6 +390,13 @@ class Section {
     this.pos.push(a, up, z0, a, up, z1, b, up, z1, a, up, z0, b, up, z1, b, up, z0);
     // Over 1: this is a cut (materials/palette.ts).
     for (let i = 0; i < 6; i++) this.col.push(this.c.r + 2, this.c.g + 2, this.c.b + 2);
+  }
+  /** An upright piece from (a, c) to (b, d) on the plan, seen from both sides. */
+  upright(a: number, c: number, b: number, d: number, y0: number, y1: number, colour: string, by = 1) {
+    this.c.set(colour).multiplyScalar(by);
+    const p = [a, y0, c], q = [b, y0, d], r = [b, y1, d], t = [a, y1, c];
+    this.pos.push(...p, ...q, ...r, ...p, ...r, ...t, ...p, ...r, ...q, ...p, ...t, ...r);
+    for (let i = 0; i < 12; i++) this.col.push(this.c.r + 2, this.c.g + 2, this.c.b + 2);
   }
   made(): THREE.BufferGeometry {
     const g = new THREE.BufferGeometry(), n = this.pos.length / 3;
