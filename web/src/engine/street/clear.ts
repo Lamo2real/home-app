@@ -56,6 +56,7 @@ export class Clearing {
     });
   }
 
+  /** A photograph out of a window has every house standing for a moment (street/in-home.ts). Back at the same place the same ones are gone, for the choice of a resting eye keeps nothing from before. */
   set(on: boolean, instant: boolean): void { this.on = on; this.instant = instant; this.eye.x = this.rests.x = Infinity; this.moving = false; }
 
   /** The eye in the street's own axes. True while a house is still going or coming. */

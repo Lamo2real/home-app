@@ -167,8 +167,8 @@ const opened = (open: number, m: Partial<Mood>, room = open): Mood => {
 /** Clear skies by the sun's height, degrees; between two the light slides. */
 const KEYS: { el: number; mood: (morning: boolean) => Mood }[] = [
   { el: -7, mood: () => MOODS.night },
-  { el: -4.5, mood: () => ({ ...MOODS.blue_hour, skyE: 0.115, out: { ...MOODS.blue_hour.out, exposure: 3.4 } }) },
-  { el: -1, mood: () => ({ ...MOODS.blue_hour, skyE: 0.28, out: { ...MOODS.blue_hour.out, exposure: 2.3 }, lit: 0.8, street: 0.5 }) },
+  { el: -4.5, mood: () => ({ ...MOODS.blue_hour, skyE: 0.13, out: { ...MOODS.blue_hour.out, exposure: 3.8 } }) },
+  { el: -1, mood: () => ({ ...MOODS.blue_hour, skyE: 0.3, out: { ...MOODS.blue_hour.out, exposure: 3.2 }, lit: 0.8, street: 0.5 }) },
   { el: 1, mood: (am) => { const m = am ? MOODS.sunrise : MOODS.sunset; return { ...m, sunE: 0.5, out: { ...m.out, exposure: 1.4 }, lit: 0.35, street: 0.1 }; } },
   { el: 5, mood: () => opened(1.95, { sky: 'winter', skyE: 0.64, sunE: 1.9, sat: 0.8 }, 2.8) },
   { el: 12, mood: () => opened(1.85, { sky: 'winter', skyE: 0.69, sunE: 3.9, sat: 0.8 }, 2.35) },

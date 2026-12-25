@@ -154,16 +154,16 @@ vec3 hsStreet(vec3 p, vec3 n) {
   all /= ${LAMPS}.0;
   float up = max(p.y - hsGround, 0.0), high = up / 9.0;
   // The lit pavement under each lamp sends warm light back up the lowest two floors, less and less with every metre; over them a wall has only the night.
-  return hsLampTint * (1.7 * e + (all * 0.0003 / (1.0 + high * high) + foot * 0.85 * exp(-up / 5.2)) * (0.75 - 0.6 * n.y)) + all * vec3(0.0008, 0.001, 0.0014) * (0.75 + 0.5 * n.y);
+  return hsLampTint * (1.7 * e + (all * 0.0003 / (1.0 + high * high) + foot * 0.95 * exp(-up / 3.6)) * (0.75 - 0.6 * n.y)) + all * vec3(0.0008, 0.001, 0.0014) * (0.75 + 0.5 * n.y);
 }
 // What the sky over a town leaves on a roof (n: its face): most of it on what faces up, so a roof keeps its own colour, its seams and its
 // shape in the dark. The moon itself is a real light with shadows; where there is none (Live does not know its place) one side is a little paler (StreetSky.side).
-vec3 hsMoonlit(vec3 n) { return hsMoon * mix(vec3(0.92, 1.0, 1.12), vec3(0.9, 1.0, 1.18), hsOut) * (0.03 + 0.01 * (1.0 - abs(n.y)) + (0.08 + 0.05 * hsNoMoon) * max(n.y, 0.0) + 0.7 * hsNoMoon * max(dot(n, hsBounceSun), 0.0)); }
+vec3 hsMoonlit(vec3 n) { return hsMoon * mix(vec3(0.92, 1.0, 1.12), vec3(0.9, 1.0, 1.18), hsOut) * (0.03 + 0.01 * (1.0 - abs(n.y)) + (0.08 + 0.05 * hsNoMoon) * max(n.y, 0.0) + 0.5 * hsNoMoon * max(dot(n, hsBounceSun), 0.0)); }
 // What is still bluer than the paint has any right to be: zinc, slate and iron are grey in the dark. Old copper keeps its green.
-vec3 hsPlain(vec3 e, vec3 grey) { vec3 w = vec3(0.2126, 0.7152, 0.0722); float l = dot(e, w); return mix(e, l * grey, 0.9 * smoothstep(-0.3, 0.0, (e.b - e.r) / max(l, 1e-5)) * (1.0 - smoothstep(0.02, 0.1, (e.g - max(e.r, e.b)) / max(l, 1e-5)))); }
+vec3 hsPlain(vec3 e, vec3 grey, float k) { vec3 w = vec3(0.2126, 0.7152, 0.0722); float l = dot(e, w); return mix(e, l * grey, 0.9 * k * smoothstep(-0.3, 0.0, (e.b - e.r) / max(l, 1e-5)) * (1.0 - smoothstep(0.02, 0.1, (e.g - max(e.r, e.b)) / max(l, 1e-5)))); }
 vec3 hsGrey(vec3 e, float k) { return mix(e, vec3(dot(e, vec3(0.2126, 0.7152, 0.0722))) * mix(vec3(1.0, 1.0, 1.02), vec3(0.95, 1.0, 1.1), hsOut * hsLit), k); }
 // What is blue only because the night is, as the eye has it: the town's grey-brown and most of the thing's own paint (own). What a lamp makes warm keeps its colour.
-vec3 hsTown(vec3 e, vec3 own, float k) { vec3 w = vec3(0.2126, 0.7152, 0.0722); float l = dot(e, w); return mix(e, l * mix(vec3(1.13, 1.0, 0.83), own / max(dot(own, w), 1e-3), 0.95), k * (0.2 + 0.65 * smoothstep(-0.35, 0.1, (e.b - e.r) / max(l, 1e-5)))); }
+vec3 hsTown(vec3 e, vec3 own, float k) { vec3 w = vec3(0.2126, 0.7152, 0.0722); float l = dot(e, w); return mix(e, l * mix(vec3(0.96, 1.0, 1.07), own / max(dot(own, w), 1e-3), 0.6), k * (0.2 + 0.65 * smoothstep(-0.35, 0.1, (e.b - e.r) / max(l, 1e-5)))); }
 // A pale sill or cornice under a dark sky: nothing there to call it white by, so it stays near the wall it sits on (street/light.ts stHeld).
 // The night's blue is taken out of it too, and old copper keeps little of its green.
 vec3 hsHeld(vec3 c) {
@@ -175,7 +175,7 @@ vec3 hsDim(vec3 light, vec3 c, vec3 n) {
   float moon = 0.0; for (int i = 0; i < ${LAMPS}; i++) moon += hsLamps[i].w;
   // The sky over a town, cool: it is what lights the sides no moon and no lamp reaches, or they would be a brown murk.
   vec3 e = light + c * RECIPROCAL_PI * moon * vec3(0.00022, 0.00028, 0.0004) * (0.5 + 0.7 * max(n.y, 0.0)) * (1.0 + 1.1 * hsNoMoon);
-  return hsGrey(e, 0.72 * hsLit) * hsHeld(c);
+  return hsGrey(e, 0.72 * hsMoon) * hsHeld(c);
 }
 // Seen out of a lit room at night: what a yard full of lit windows gives its walls, warm and in broad soft patches, most of it
 // lower down; and a cooler rest of the town's light over all of it. Without it the wall across is one flat dark blue.
@@ -801,20 +801,20 @@ export function wallMaterial(u: HouseUniforms): THREE.MeshStandardMaterial {
       .replace('#include <lights_fragment_maps>', ownLamps())
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
 reflectedLight.indirectDiffuse = hsMild(reflectedLight.indirectDiffuse, material.diffuseColor); reflectedLight.indirectSpecular = mix(hsMild(reflectedLight.indirectSpecular, vec3(1.0)), reflectedLight.indirectSpecular, metalnessFactor); // metal: light/shaders.ts did it
-reflectedLight.indirectDiffuse = hsDim(reflectedLight.indirectDiffuse, material.diffuseColor, vHsN); reflectedLight.indirectSpecular *= mix(1.0, mix(0.5, 3.4, step(0.9, hsSheet) * smoothstep(0.1, 0.4, vHsN.y) * (1.0 - smoothstep(0.75, 0.95, hsRough))), hsLit); // sheet metal catches the sky
-{ float up = 0.4 * hsLit * smoothstep(0.15, 0.5, vHsN.y); reflectedLight.indirectSpecular = hsGrey(reflectedLight.indirectSpecular, up); reflectedLight.directDiffuse = hsGrey(reflectedLight.directDiffuse, up); reflectedLight.directSpecular = hsGrey(reflectedLight.directSpecular, up); } // the roofs' moonlight, and the night sky they mirror
-reflectedLight.directDiffuse = hsGrey(reflectedLight.directDiffuse, 0.45 * hsLit) * mix(vec3(1.0), hsHeld(material.diffuseColor), 0.45); // the moon; and in the still view the sky, a piece at a time
+reflectedLight.indirectDiffuse = hsDim(reflectedLight.indirectDiffuse, material.diffuseColor, vHsN); reflectedLight.indirectSpecular *= mix(1.0, mix(0.5, 3.4, step(0.9, hsSheet) * smoothstep(0.1, 0.4, vHsN.y) * (1.0 - smoothstep(0.75, 0.95, hsRough))), hsMoon); // sheet metal catches the sky
+{ float up = 0.4 * hsMoon * smoothstep(0.15, 0.5, vHsN.y); reflectedLight.indirectSpecular = hsGrey(reflectedLight.indirectSpecular, up); reflectedLight.directDiffuse = hsGrey(reflectedLight.directDiffuse, up); reflectedLight.directSpecular = hsGrey(reflectedLight.directSpecular, up); } // the roofs' moonlight, and the night sky they mirror
+reflectedLight.directDiffuse = hsGrey(reflectedLight.directDiffuse, 0.45 * hsMoon) * mix(vec3(1.0), hsHeld(material.diffuseColor), 0.45); // the moon; and in the still view the sky, a piece at a time
 { // Looking out of the home there is no shadow drawn over there: what a ledge, a balcony or the depth of the yard keeps off is all in here.
   float day = hsOut * (1.0 - hsLit), side = 1.0 - abs(vHsN.y);
   hsOpen = pow(max(hsOpen, 0.02), 1.0 + 1.3 * day) * mix(1.0, mix(0.7, 1.15, smoothstep(3.0, 17.0, vHsP.y - hsGround)), day * side); }
-{ float dusk = hsLit * (1.0 - hsOut); hsOpen = pow(max(hsOpen, 0.02), 1.0 + 0.9 * dusk); } // at night no wall across sends light in under a ledge
+{ float dusk = hsMoon * (1.0 - hsOut); hsOpen = pow(max(hsOpen, 0.02), 1.0 + 0.9 * dusk); } // at night no wall across sends light in under a ledge
 reflectedLight.indirectDiffuse *= hsOpen; reflectedLight.indirectSpecular *= hsOpen * hsOpen; reflectedLight.directDiffuse *= mix(1.0, hsOpen, 0.5);
 // The sheen of so bright a sky would lie over that shade like milk.
 { float dull = 1.0 - 0.8 * hsOut * (1.0 - hsLit) * (1.0 - metalnessFactor); reflectedLight.indirectSpecular *= dull; reflectedLight.directSpecular *= dull; }
 // Pale walls in the sun: a photographer holds them back, or their plaster burns out to white (more so beside the open home, whose rooms the picture is lit for); what the tone curve then takes from their stains and grain is given back.
 { float over = max(hsPale - 0.3, 0.0) * (1.0 - 0.6 * hsLit), own = dot(hsColour, vec3(0.2126, 0.7152, 0.0722)) / max(hsPale, 0.05); reflectedLight.directDiffuse *= pow(clamp(own, 0.4, 1.4), 3.0 * over) / (1.0 + mix(mix(2.4, 5.0 + 1.2 * hsCutOpen * (1.0 - hsLit), max(hsCutOpen, 0.4 * hsLit)), 2.0, hsOut) * over); }
 reflectedLight.directDiffuse += BRDF_Lambert(material.diffuseColor) * (hsStreet(vHsP, inverseTransformDirection(normal, viewMatrix)) + hsYard(vHsP, inverseTransformDirection(normal, viewMatrix)) + hsFromYard(vHsP, vHsN) * (1.0 + 0.4 * hsOut) + hsOntoLedge(vHsN) * (1.0 - step(0.3, hsRoof[int(vHsMat + 0.5)]))) * hsOpen;
-{ reflectedLight.directDiffuse += RECIPROCAL_PI * hsColour * hsMoonlit(inverseTransformDirection(normal, viewMatrix)) * mix(1.0, 1.6, hsLit * hsSheet * (1.0 - hsOut) * (1.0 - hsCutOpen)) * max(hsSheet, 0.85 * (1.0 - abs(vHsN.y))) * mix(1.0, hsOpen, 0.6) * hsHeld(hsColour) / (1.0 + 2.0 * hsPale); }
+{ reflectedLight.directDiffuse += RECIPROCAL_PI * hsColour * hsMoonlit(inverseTransformDirection(normal, viewMatrix)) * max(hsSheet, 0.85 * (1.0 - abs(vHsN.y))) * mix(1.0, hsOpen, 0.6) * hsHeld(hsColour) / (1.0 + 2.0 * hsPale); }
 // A shop's board and letters under their small lamps, and its cloth with the window's light behind it.
 { float own_ = max(-1.0 - hsMatA[int(vHsMat + 0.5)].w, 0.0); if (own_ > 0.0) reflectedLight.directDiffuse += hsColour * vec3(1.0, 0.76, 0.5) * own_ * hsLit * hsGain * (1.0 - hsOut) * (0.25 + 0.75 * vHsShade); }
 #ifdef LT_LIT
@@ -837,31 +837,32 @@ if (HS_COPING || HS_SAWN) {
 // Beside the open home at night the walls outside stay well under the lit rooms: those are what you see first.
 { float under = 1.0 - (0.52 - 0.2 * max(vHsN.y, 0.0)) * hsCutOpen * hsLit * (1.0 - hsOut); reflectedLight.directDiffuse *= under; reflectedLight.indirectDiffuse *= under; reflectedLight.indirectSpecular *= under; }
 // Under a night sky plaster and stone have the town's grey-brown, whatever way they face, and a pale trim is no lighter than the wall it is on: nothing there would light it.
-{ float k = hsLit * (1.0 - hsOut) * (1.0 - step(0.2, hsRoof[int(vHsMat + 0.5)])) * (1.0 - metalnessFactor);
+{ float k = hsMoon * (1.0 - hsOut) * (1.0 - step(0.2, hsRoof[int(vHsMat + 0.5)])) * (1.0 - metalnessFactor);
   float less = mix(1.0, 0.96 - 0.26 * smoothstep(0.62, 0.8, hsPale), k); reflectedLight.indirectSpecular *= 1.0 - 0.6 * k; reflectedLight.directSpecular *= 1.0 - 0.6 * k;
   reflectedLight.directDiffuse = hsTown(reflectedLight.directDiffuse, material.diffuseColor, k) * less; reflectedLight.indirectDiffuse = hsTown(reflectedLight.indirectDiffuse, material.diffuseColor, k) * less; }
 // A roof under the moon is dark, but it is still its own copper, tile or zinc: only its brightness is the night's.
 // (Out of a room too, where the eye is used to lamps.)
-{ float k = mix(0.8 + 0.2 * smoothstep(0.985, 0.998, vHsN.y), 0.7, hsOut) * hsLit * step(0.2, hsRoof[int(vHsMat + 0.5)]) * (1.0 - 0.7 * hsLow); vec3 w = vec3(0.2126, 0.7152, 0.0722), own = mix(vec3(0.96, 1.0, 1.07), hsColour / max(dot(hsColour, w), 1e-3), 0.8);
-  own = mix(own, vec3(1.03, 1.0, 0.95), max(0.65 * smoothstep(0.02, 0.3, own.b - own.r), smoothstep(0.985, 0.998, vHsN.y))); // tin and slate are grey in the dark, not blue
+{ float k = mix(0.8 + 0.2 * smoothstep(0.985, 0.998, vHsN.y), 0.7, hsOut) * hsMoon * step(0.2, hsRoof[int(vHsMat + 0.5)]) * (1.0 - 0.7 * hsLow); vec3 w = vec3(0.2126, 0.7152, 0.0722), own = mix(vec3(0.96, 1.0, 1.07), hsColour / max(dot(hsColour, w), 1e-3), 0.8);
+  own = mix(own, vec3(1.03, 1.0, 0.95), smoothstep(0.985, 0.998, vHsN.y)); own = mix(own, vec3(0.88, 1.0, 1.16), smoothstep(0.02, 0.2, own.b - own.r) * (1.0 - smoothstep(0.985, 0.998, vHsN.y))); // a flat roof is plain grey in the dark, zinc and slate on a slope a cool grey
   reflectedLight.directDiffuse = mix(reflectedLight.directDiffuse, dot(reflectedLight.directDiffuse, w) * own, k); reflectedLight.indirectDiffuse = mix(reflectedLight.indirectDiffuse, dot(reflectedLight.indirectDiffuse, w) * own, k);
   reflectedLight.indirectSpecular = mix(reflectedLight.indirectSpecular, dot(reflectedLight.indirectSpecular, w) * mix(vec3(1.0), own, 0.6), k); reflectedLight.directSpecular = mix(reflectedLight.directSpecular, dot(reflectedLight.directSpecular, w) * mix(vec3(1.0), own, 0.6), k); }
 // Out of a lit room at night a cap, a gutter or a ledge that faces up is as dark as the roof round it, and grey: it was a bright blue line.
 { float up = hsOut * hsLit * smoothstep(0.6, 0.95, vHsN.y), dim = 1.0 - 0.6 * up; vec3 w = vec3(0.2126, 0.7152, 0.0722), grey = vec3(1.18, 1.0, 0.8); // (the picture itself makes a night outside bluer: home-light.ts NIGHT_OUT)
   reflectedLight.directDiffuse = dim * mix(reflectedLight.directDiffuse, dot(reflectedLight.directDiffuse, w) * grey, 0.95 * up); reflectedLight.indirectDiffuse = dim * mix(reflectedLight.indirectDiffuse, dot(reflectedLight.indirectDiffuse, w) * grey, 0.95 * up);
   reflectedLight.directSpecular = dim * mix(reflectedLight.directSpecular, dot(reflectedLight.directSpecular, w) * grey, 0.95 * up); reflectedLight.indirectSpecular = dim * mix(reflectedLight.indirectSpecular, dot(reflectedLight.indirectSpecular, w) * grey, 0.95 * up); }
-{ float k = hsLit * (1.0 - hsOut), roof_ = step(0.2, hsRoof[int(vHsMat + 0.5)]) * max(vHsN.y, 0.0);
+{ float k = hsMoon * (1.0 - hsOut), roof_ = step(0.2, hsRoof[int(vHsMat + 0.5)]) * max(vHsN.y, 0.0);
   // The moon's own pale light along seams, caps and hips: what tells a dark roof from the dark.
   vec3 n_ = inverseTransformDirection(normal, viewMatrix); float rim_ = clamp(1.0 - dot(n_, normalize(vHsN)), 0.0, 0.2) * 5.0;
-  reflectedLight.directDiffuse += k * hsMoon * step(0.5, hsSheet) * hsOpen * (1.0 - 0.7 * hsCutOpen) * (1.0 - 0.8 * smoothstep(0.985, 0.998, vHsN.y)) * vec3(1.06, 1.0, 0.94) * 0.0013 * (0.35 + max(dot(n_, normalize(hsBounceSun)), 0.0) + 3.0 * rim_);
+  reflectedLight.directDiffuse += k * hsMoon * step(0.5, hsSheet) * hsOpen * (1.0 - 0.7 * hsCutOpen) * (1.0 - 0.8 * smoothstep(0.985, 0.998, vHsN.y)) * vec3(1.06, 1.0, 0.94) * 0.0016 * 3.4 * rim_ * (0.3 + max(dot(n_, normalize(hsBounceSun)), 0.0));
+  k *= 1.0 - 0.85 * roof_ * (1.0 - smoothstep(0.985, 0.998, vHsN.y)); // a pitched roof of zinc or slate keeps its cool grey
   if (k > 0.0) { vec3 grey = mix(vec3(1.1, 1.0, 0.88), vec3(1.07, 1.0, 0.92), roof_);
-    reflectedLight.directDiffuse = hsPlain(reflectedLight.directDiffuse, grey); reflectedLight.indirectDiffuse = hsPlain(reflectedLight.indirectDiffuse, grey); reflectedLight.directSpecular = hsPlain(reflectedLight.directSpecular, grey); reflectedLight.indirectSpecular = hsPlain(reflectedLight.indirectSpecular, grey); } }
+    reflectedLight.directDiffuse = hsPlain(reflectedLight.directDiffuse, grey, k); reflectedLight.indirectDiffuse = hsPlain(reflectedLight.indirectDiffuse, grey, k); reflectedLight.directSpecular = hsPlain(reflectedLight.directSpecular, grey, k); reflectedLight.indirectSpecular = hsPlain(reflectedLight.indirectSpecular, grey, k); } }
 #ifdef LT_LIT
 // At night the cut is as quiet a warm grey as the inner walls' tops beside it (materials/palette.ts capNight): black, it was a gap round the rooms.
 if (HS_COPING || HS_SAWN) { reflectedLight.directDiffuse *= 1.0 - hsLit; reflectedLight.indirectDiffuse = mix(reflectedLight.indirectDiffuse, dot(hsColour, vec3(0.3, 0.59, 0.11)) * capTint * 0.26 * capNight * mix(vec3(1.0), ltOut.g / max(ltOut.rgb, vec3(0.05)), step(0.5, ltOut.w)) * (0.6 + 0.4 * vHsN.y), hsLit); }
 #endif
 if (hsLow > 0.5) {
-  float k = 0.15 * hsLit; vec3 w = vec3(0.2126, 0.7152, 0.0722), warm = vec3(1.07, 1.0, 0.9);
+  float k = 0.15 * hsMoon; vec3 w = vec3(0.2126, 0.7152, 0.0722), warm = vec3(1.07, 1.0, 0.9);
   reflectedLight.directDiffuse = mix(reflectedLight.directDiffuse, dot(reflectedLight.directDiffuse, w) * warm, k); reflectedLight.indirectDiffuse = mix(reflectedLight.indirectDiffuse, dot(reflectedLight.indirectDiffuse, w) * warm, k);
   reflectedLight.directSpecular = mix(reflectedLight.directSpecular, dot(reflectedLight.directSpecular, w) * warm, k); reflectedLight.indirectSpecular = mix(reflectedLight.indirectSpecular, dot(reflectedLight.indirectSpecular, w) * warm, k);
 }`)
@@ -897,7 +898,7 @@ export function paneMaterial(u: HouseUniforms): THREE.MeshStandardMaterial {
 reflectedLight.indirectDiffuse = hsMild(reflectedLight.indirectDiffuse, material.diffuseColor);
 reflectedLight.indirectDiffuse *= 0.8 * hw.open * hsHeld(material.diffuseColor); reflectedLight.directDiffuse *= hsHeld(material.diffuseColor); reflectedLight.indirectSpecular *= 0.7;
 reflectedLight.directDiffuse += BRDF_Lambert(material.diffuseColor) * (hsStreet(vHsP, vHsN) + hsYard(vHsP, vHsN) + hsFromYard(vHsP, vHsN)) * 0.8 * hw.open;
-{ float k = hsLit * (1.0 - hsOut), less = 1.0 - 0.45 * k; // as the walls: no white woodwork in the dark
+{ float k = hsMoon * (1.0 - hsOut), less = 1.0 - 0.45 * k; // as the walls: no white woodwork in the dark
   reflectedLight.indirectSpecular *= 1.0 - 0.75 * k; reflectedLight.directSpecular *= 1.0 - 0.75 * k;
   reflectedLight.directDiffuse = hsTown(reflectedLight.directDiffuse, material.diffuseColor, k) * less; reflectedLight.indirectDiffuse = hsTown(reflectedLight.indirectDiffuse, material.diffuseColor, k) * less; }`)
       .replace('#include <opaque_fragment>', FADED);
