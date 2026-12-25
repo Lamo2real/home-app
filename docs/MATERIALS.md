@@ -45,6 +45,12 @@ Three rules hold everywhere:
 The floor kind is the owner's choice (`floor` in the layout); the room's kind only picks how it is laid
 (`floorMaterial`). Cloth and wood pictures are grey, so the palette's own colours come out unchanged (`skin`, `tint`).
 
+### Tiles laid one by one
+
+A bathroom's floor is laid over its slab tile by tile (`laidTiles`): each tile is cut from another part of the picture, turned,
+and a touch lighter or darker and off level, with a worn edge and a sunk joint, and cut to the room's outline. It is dressing:
+never picked or measured, not in the tour, and not made without a graphics card. There the slab's own picture is the floor.
+
 ## Real size
 
 A picture says how many metres it covers. `metreUv` works out each shape's texture coordinates from its size in metres,
@@ -223,6 +229,11 @@ and a drain. It is darker at its foot and down inside.
 
 A sofa's back has seams its model has not (`seams`), in the model's own cloth and felt from its shape: one draw more. The throw over it (`throwOver`)
 lies askew, falls straight from where the back stands out furthest, and ends in folds, two stripes and a fringe.
+
+The bed's model is as smooth as if it had been ironed, so its cover and its blanket get soft folds when it is dressed (`slept`). The
+fridge's model has no handles: `fridgeHandles` adds them. The kitchen's sink is a real bowl in a hole sawn in the worktop
+(`sawnTop`). A desk has a mat, a keyboard with keys, a mouse, a notebook and pens; the screen's cable goes down through the desk,
+never behind it, where the window's board is.
 
 Bookshelves are full of books, a few with titles, with boxes on the lowest shelf. The same piece looks the same every time:
 its id seeds the choice. One bookshelf holds at most 1,500 books, so a shelf typed in as big as a house does not stop the
