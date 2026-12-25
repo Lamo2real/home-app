@@ -106,7 +106,7 @@ function laidTiles(pts: [number, number][]): THREE.Mesh | null {
     if (own.length < 3 || areaOf(own) < 1e-5) continue;
     if (areaOf(own) > whole - 1e-7) {
       const L = x0 + h, R = x0 + T - h, N = z0 + h, S = z0 + T - h, corners = [[L, N, -1, -1], [L, S, -1, 1], [R, S, 1, 1], [R, N, 1, -1]] as const;
-      const top = corners.map(([x, z, q, w]) => put(x - q * e, z - w * e, TOP, q * 0.012, w * 0.012, k)), rim = corners.map(([x, z, q, w]) => put(x, z, LOW, q * 0.75, w * 0.75, k * 0.86));
+      const top = corners.map(([x, z, q, w]) => put(x - q * e, z - w * e, TOP, q * 0.012, w * 0.012, k)), rim = corners.map(([x, z, q, w]) => put(x, z, LOW, q * 0.75, w * 0.75, k * 0.74));
       index.push(top[0]!, top[1]!, top[2]!, top[0]!, top[2]!, top[3]!);
       for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; index.push(rim[i]!, rim[j]!, top[j]!, rim[i]!, top[j]!, top[i]!); }
     } else {
@@ -118,7 +118,7 @@ function laidTiles(pts: [number, number][]): THREE.Mesh | null {
       }
     }
     // The grout round it: a little lower, matt, darker than the stone where less light gets in.
-    const bed = cut(x0, z0, x0 + T, z0 + T), g = bed.map(([x, z]) => put(x, z, LOW * 0.6, 0, 0, 0.62, true));
+    const bed = cut(x0, z0, x0 + T, z0 + T), g = bed.map(([x, z]) => put(x, z, LOW * 0.6, 0, 0, 0.36, true));
     for (const f of THREE.ShapeUtils.triangulateShape(bed.map(([x, z]) => new THREE.Vector2(x, -z)), [])) {
       const [p, q, r] = f.map((i) => bed[i]!) as [[number, number], [number, number], [number, number]], up = (q[1] - p[1]) * (r[0] - p[0]) - (q[0] - p[0]) * (r[1] - p[1]) > 0;
       index.push(g[f[0]!]!, g[f[up ? 1 : 2]!]!, g[f[up ? 2 : 1]!]!);
@@ -478,8 +478,8 @@ export function buildCeiling(rooms: LayoutRoom[], walls: Wall[], lamps: readonly
 const STUCCO = new Set<LayoutRoom['archetype']>(['living_room', 'dining', 'kitchen', 'bedroom', 'kids_bedroom', 'office']), ROSE = new Set<Fixture['kind']>(['ceiling', 'pendant', 'chandelier']);
 /** A frame on the ceiling, seen from its end: how far in from the edge of the room, and how far down, m. */
 const FRAME = [[0.36, 0], [0.364, -0.012], [0.378, -0.02], [0.396, -0.02], [0.41, -0.012], [0.418, -0.006], [0.436, -0.006], [0.44, 0]] as const;
-/** A rose, from its rim to its middle: how far out, and how far down, m. */
-const ROSE_AT = [[0.38, 0], [0.376, -0.012], [0.36, -0.022], [0.342, -0.02], [0.332, -0.008], [0.3, -0.007], [0.27, -0.007], [0.262, -0.014], [0.248, -0.014], [0.24, -0.005], [0.05, -0.005]] as const;
+/** A rose, from its rim to its middle: how far out, and how far down, m. Low and round, grown out of the ceiling: with a steep rim it is a saucer hung under it. */
+const ROSE_AT = [[0.33, 0], [0.318, -0.0015], [0.306, -0.005], [0.294, -0.0075], [0.282, -0.0075], [0.27, -0.005], [0.258, -0.003], [0.246, -0.004], [0.236, -0.0055], [0.224, -0.004], [0.212, -0.002], [0.05, -0.002]] as const;
 /**
  * Plaster on a flat ceiling, as rooms of 1900 have it (docs/MATERIALS.md "On the walls"): a thin frame a step in from the walls, and a rose
  * round the lamp that hangs in it. Where a room is open to the next one the frame runs on into that. One mesh for the home, in the ceiling's own paint.
@@ -487,6 +487,8 @@ const ROSE_AT = [[0.38, 0], [0.376, -0.012], [0.36, -0.022], [0.342, -0.02], [0.
 function plasterwork(rooms: LayoutRoom[], walls: Wall[], lamps: readonly Fixture[]): THREE.BufferGeometry | null {
   const pos: number[] = [], uv: number[] = [];
   type P = readonly [number, number, number];
+  /** Where a rose's corners begin, and the way each faces: it is turned, so it has no edges round it. */
+  const round: [number, P][] = [];
   const face = (a: P, b: P, c: P, d: P) => { for (const p of [a, b, c, a, c, d]) { pos.push(...p); uv.push(p[0], p[2]); } };
   for (const room of rooms) {
     const pts = STUCCO.has(room.archetype) ? roomPoints(room) : null;
@@ -513,8 +515,11 @@ function plasterwork(rooms: LayoutRoom[], walls: Wall[], lamps: readonly Fixture
       const [x, , z] = f.position, near = line.some((a, i) => { const v = way[i]!; return Math.abs((x - a[0]) * v[1] - (z - a[1]) * v[0]) < 0.95; });
       if (near) continue;
       const at = (r: number, y: number, i: number): P => [x + r * Math.cos((i * Math.PI) / 24), y, z + r * Math.sin((i * Math.PI) / 24)];
+      const lean = ROSE_AT.map((_, k) => { const [r0, y0] = ROSE_AT[Math.max(0, k - 1)]!, [r1, y1] = ROSE_AT[Math.min(ROSE_AT.length - 1, k + 1)]!; return (y0 - y1) / (r0 - r1); });
+      const faces = (k: number, i: number): P => { const s = lean[k]!, l = Math.hypot(1, s), a = (i * Math.PI) / 24; return [(s * Math.cos(a)) / l, -1 / l, (s * Math.sin(a)) / l]; };
       for (let k = 0; k + 1 < ROSE_AT.length; k++) for (let i = 0; i < 48; i++) {
         const [r0, y0] = ROSE_AT[k]!, [r1, y1] = ROSE_AT[k + 1]!;
+        [faces(k, i), faces(k, i + 1), faces(k + 1, i + 1), faces(k, i), faces(k + 1, i + 1), faces(k + 1, i)].forEach((n, q) => round.push([pos.length / 3 + q, n]));
         face(at(r0, y0, i), at(r0, y0, i + 1), at(r1, y1, i + 1), at(r1, y1, i));
       }
     }
@@ -524,6 +529,7 @@ function plasterwork(rooms: LayoutRoom[], walls: Wall[], lamps: readonly Fixture
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   g.computeVertexNormals();
+  for (const [i, n] of round) g.getAttribute('normal').setXYZ(i, ...n);
   return g;
 }
 
