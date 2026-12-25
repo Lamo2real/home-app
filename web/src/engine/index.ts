@@ -37,7 +37,7 @@ import { setHouseBounce } from './house/material';
 import { flightFloor } from '../lib/facade';
 import { flightLens, flightPose, hoverPose, type Pose } from '../lib/flight';
 import { compileAndWait, type Compiler } from './compile-wait';
-import { aimDown, BASE_FOV, boxCorners, centreOn, fitDistance, fitHome, homeStance, LOWEST, NEAR, roomBox, viewFor, type CameraView, type FitInsets } from './camera-fit';
+import { aimDown, BASE_FOV, boxCorners, centreOn, fitDistance, fitHome, fitUpright, fromStreet, outsideInsets, homeStance, LOWEST, NEAR, roomBox, viewFor, type CameraView, type FitInsets } from './camera-fit';
 import { LayoutView, type EngineRef, type TourPart } from './layout-view';
 import type { HouseSpec } from '../lib/house-spec';
 import { cutEase, flyEase, FLY_MS } from './light/cut';
@@ -1348,13 +1348,30 @@ export async function createHouse(
 
   /** From how far the whole building fits, metres; and how far under its middle the camera looks now (null: it is on its way). */
   let outsideFit = 0, aimed: number | null = null;
+  /** What fitUpright found for the way the camera looks now. */
+  let upright: { key: string; fit: ReturnType<typeof fitUpright> } | null = null;
   /** Outside the camera looks lower the nearer and the lower it is, so the building stands on its street and not on the scene bar (camera-fit.ts aimDown). */
   function aimOutside() {
     const out = view === 'building' && !!building && !cameraTween && outsideFit > 0;
     controls.maxPolarAngle = view === 'building' && camera.aspect < 0.9 ? LOWEST.tall : LOWEST.wide;
-    if (!out) { aimed = null; return; }
-    const { min, max } = building!.bounds, at = camera.position.clone().sub(controls.target), far = at.length();
-    const down = aimDown(Math.acos(THREE.MathUtils.clamp(at.y / Math.max(far, 1e-3), -1, 1)), far, outsideFit, (max.y - min.y) / 2);
+    if (!out) { aimed = null; upright = null; controls.minDistance = 4; return; }
+    const { min, max } = building!.bounds, at = camera.position.clone().sub(controls.target);
+    let far = at.length();
+    const polar = Math.min(controls.maxPolarAngle, Math.acos(THREE.MathUtils.clamp(at.y / Math.max(far, 1e-3), -1, 1))), low = fromStreet(polar);
+    let down = aimDown(polar, far, outsideFit, (max.y - min.y) / 2);
+    controls.minDistance = 4;
+    if (low > 0) {
+      // From down here the whole house stands between the bars, and you come no nearer: its roof was behind the keys, and the house across the street in the picture.
+      const w = canvas.clientWidth || el.clientWidth, h = canvas.clientHeight || el.clientHeight, azimuth = Math.atan2(at.x, at.z), key = [polar, azimuth, w, h].map((v) => v.toFixed(3)).join();
+      if (upright?.key !== key) upright = { key, fit: fitUpright(ui.plain(), w, h, building!.bounds.getCenter(new THREE.Vector3()), polar, azimuth, building!.corners, outsideInsets(w, h)) };
+      const fit = upright.fit;
+      if (fit) {
+        const least = Math.min(controls.maxDistance, fit.dist * low);
+        controls.minDistance = least;
+        if (far < least - 1e-3) { camera.position.copy(controls.target).addScaledVector(at, least / Math.max(far, 1e-3)); far = least; anchorsDirty = true; }
+        down += (fit.down - down) * low * (1 - THREE.MathUtils.smoothstep(far / fit.dist, 1.05, 1.6));
+      }
+    }
     if (aimed !== null && Math.abs(down - aimed) > 1e-4) { camera.position.y += aimed - down; controls.target.y += aimed - down; anchorsDirty = true; }
     aimed = down;
   }

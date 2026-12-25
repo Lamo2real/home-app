@@ -226,6 +226,8 @@ uniform vec3 hsHomeAt; uniform vec2 hsFloors; uniform sampler2D hsPhoto; uniform
 flat varying float vHsMat; varying vec2 vHsUv; varying float vHsShade; varying float vHsTear; varying float vHsY; varying float vHsOver; flat varying float vHsRim;
 float hwBand(float p, float a, float b, float w) { return smoothstep(a - w, a + w, p) * (1.0 - smoothstep(b - w, b + w, p)); }
 vec3 hsColour; vec3 hsBump; float hsRough; float hsMetal; float hsOpen; float hsFlat; float hsSheet; float hsPale;
+#define HS_COPING (vHsRim > 5e3 && vHsRim < 1.5e4)
+#define HS_SAWN (vHsRim > 1.5e4 && vHsRim < 1e5)
 void hsSurface() {
   int i = int(vHsMat + 0.5);
   vec4 A = hsMatA[i], B = hsMatB[i], C = hsMatC[i], D = hsMatD[i];
@@ -360,8 +362,25 @@ void hsSurface() {
   // Out of a room by day the wall across stands in its own shade, and paint there is deep and full: dark stays dark, a pale trim stays pale.
   float seen = hsOut * (1.0 - hsLit); c = mix(c, 1.3 * pow(max(c, 0.0), vec3(1.36)), seen);
   hsBump.xy *= mix(1.0 + 0.9 * seen, 1.5, coat); // plaster: its relief is what the sun picks out
-  // The flashing round the open home is bare zinc, not the roof's slate: that was a dark line round it.
-  hsColour = vHsRim < 1e5 && hsRoof[int(vHsMat + 0.5)] > 0.5 ? vec3(0.27, 0.255, 0.235) : c;
+  hsColour = c;
+  if (HS_COPING) {
+    // The coping round the open home: lengths of weathered stone, each its own tone, mortar between them, dirt where the rain lies.
+    float l = vHsUv.x / 1.15, stone = hsHash(floor(l) + 17.0), to = (0.5 - abs(fract(l) - 0.5)) * 1.15, w = fwidth(vHsUv.x) * 0.7;
+    float joint = (1.0 - smoothstep(0.005, 0.009 + w, to)) * min(1.0, 0.02 / max(w, 0.02) + 0.35);
+    float spots = hsNoise(vHsP.xz * 7.0) * 0.6 + hsNoise(vHsP.xz * 23.0 + 5.0) * 0.4, fine = (hsNoise(vHsP.xz * 90.0 + vHsP.y * 90.0) - 0.5) * (1.0 - smoothstep(0.004, 0.014, wide));
+    hsColour = vec3(0.36, 0.325, 0.27) * (0.9 + 0.2 * stone) * (0.86 + 0.28 * spots) * (1.0 + 0.22 * fine);
+    hsColour *= mix(vec3(1.0), vec3(0.42, 0.4, 0.38), joint);
+    hsRough = 0.9; hsMetal = 0.0; hsBump = vec3(0.0, 0.0, 1.0); hsOpen = vHsShade; hsSheet = 0.0;
+  } else if (HS_SAWN) {
+    // The wall sawn through: courses of brick in their mortar, a coat of plaster outside.
+    vec2 q = vec2(vHsUv.x, vHsUv.y) / vec2(0.25, 0.077); float row = floor(q.y); q.x += 0.5 * mod(row, 2.0);
+    vec2 e = (0.5 - abs(fract(q) - 0.5)) * vec2(0.25, 0.077), w = vec2(fwidth(vHsUv.x), fwidth(vHsUv.y)) * 0.7;
+    float brick = smoothstep(0.004, 0.007 + w.x, e.x) * smoothstep(0.004, 0.007 + w.y, e.y) * (1.0 - smoothstep(0.03, 0.09, max(w.x, w.y)) * 0.25);
+    vec3 stone = vec3(0.462, 0.275, 0.188) * (0.8 + 0.4 * hsHash2(vec2(floor(q.x), row))) * (0.9 + 0.2 * hsNoise(vHsUv * 60.0));
+    hsColour = mix(vec3(0.62, 0.53, 0.43), stone, brick);
+    hsColour = mix(vec3(0.76, 0.69, 0.59), hsColour, smoothstep(0.022, 0.024 + w.x, vHsUv.x));
+    hsRough = 0.95; hsMetal = 0.0; hsBump = vec3(0.0, 0.0, 1.0); hsOpen = 1.0; hsSheet = 0.0;
+  }
 }
 // The relief's normal in the surface's own directions, from how its picture lies on the screen.
 vec3 hsBumped(vec3 n) {
@@ -747,7 +766,7 @@ export function wallMaterial(u: HouseUniforms): THREE.MeshStandardMaterial {
     Object.assign(s.uniforms, u);
     s.vertexShader = s.vertexShader
       .replace('#include <common>', `#include <common>\n${VERTEX_HEAD}${BEHIND}\nattribute vec4 hsMat; uniform float hsLid; flat varying float vHsMat; varying vec2 vHsUv; varying float vHsShade; varying float vHsTear; varying float vHsY; varying float vHsOver; flat varying float vHsRim;`)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvHsMat = hsMat.x; vHsShade = hsMat.y / 255.0; vHsUv = uv; vHsTear = abs(normal.y) < 0.1 && uv.x > ${(TEAR * 0.75).toFixed(1)} ? floor(uv.x / ${TEAR.toFixed(1)} + 0.25) : 0.0; vHsUv.x -= ${TEAR.toFixed(1)} * vHsTear; vHsTear /= ${TEARS.toFixed(1)}; vHsY = hsFront > 0.5 && position.y > 900.0 ? 0.0 : position.y;\n${VERTEX_BODY.replace('HS_TOP', '(position.y > 900.0 ? hsTops[int(hsMat.w + 0.5)] + position.y - 1000.0 : 1e6)')}\nvHsRim = hsFront > 0.5 ? hsTops[int(hsMat.w + 0.5)] : 1e6;\nvHsOver = position.y > hsCut && abs(hsMat.z - 1.0) > 0.5 ? 1.0 : 0.0;\nif (position.y > hsCut) transformed.y = mix(transformed.y, vHsOver > 0.5 ? hsCut : hsCut - 0.025, hsLid);\n${leftOut(`(${BEFORE.walls} || hsHidden(hsMat.w))`)}`);
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvHsMat = hsMat.x; vHsShade = hsMat.y / 255.0; vHsUv = uv; vHsTear = abs(normal.y) < 0.1 && uv.x > ${(TEAR * 0.75).toFixed(1)} ? floor(uv.x / ${TEAR.toFixed(1)} + 0.25) : 0.0; vHsUv.x -= ${TEAR.toFixed(1)} * vHsTear; vHsTear /= ${TEARS.toFixed(1)}; vHsY = hsFront > 0.5 && position.y > 900.0 ? 0.0 : position.y;\n${VERTEX_BODY.replace('HS_TOP', '(position.y > 900.0 ? hsTops[int(hsMat.w + 0.5)] + position.y - 1000.0 : 1e6)')}\nvHsRim = hsFront > 0.5 ? hsTops[int(hsMat.w + 0.5)] : 1e6;\nif (hsMat.z > 3.5) vHsRim = hsMat.z > 7.5 ? 2e4 : 1e4;\nvHsOver = position.y > hsCut && abs(hsMat.z - 1.0) > 0.5 ? 1.0 : 0.0;\nif (position.y > hsCut) transformed.y = mix(transformed.y, vHsOver > 0.5 ? hsCut : hsCut - 0.025, hsLid);\n${leftOut(`(${BEFORE.walls} || hsHidden(hsMat.w))`)}`);
     s.fragmentShader = s.fragmentShader
       .replace('#include <shadowmap_pars_fragment>', `#include <shadowmap_pars_fragment>\n${counts(COMMON + WALLS, u)}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\nif (vHsY > vHsRim) discard;\n${GONE}${OPEN_CUT}hsSurface();\ndiffuseColor.rgb = hsColour;`)
@@ -769,13 +788,19 @@ reflectedLight.indirectDiffuse *= hsOpen; reflectedLight.indirectSpecular *= hsO
 // The sheen of so bright a sky would lie over that shade like milk.
 { float dull = 1.0 - 0.8 * hsOut * (1.0 - hsLit) * (1.0 - metalnessFactor); reflectedLight.indirectSpecular *= dull; reflectedLight.directSpecular *= dull; }
 // Pale walls in the sun: a photographer holds them back, or their plaster burns out to white (more so beside the open home, whose rooms the picture is lit for); what the tone curve then takes from their stains and grain is given back.
-{ float over = max(hsPale - 0.3, 0.0) * (1.0 - 0.6 * hsLit), own = dot(hsColour, vec3(0.2126, 0.7152, 0.0722)) / max(hsPale, 0.05); reflectedLight.directDiffuse *= pow(clamp(own, 0.4, 1.4), 3.0 * over) / (1.0 + mix(mix(2.4, 5.0, max(hsCutOpen, 0.4 * hsLit)), 2.0, hsOut) * over); }
+{ float over = max(hsPale - 0.3, 0.0) * (1.0 - 0.6 * hsLit), own = dot(hsColour, vec3(0.2126, 0.7152, 0.0722)) / max(hsPale, 0.05); reflectedLight.directDiffuse *= pow(clamp(own, 0.4, 1.4), 3.0 * over) / (1.0 + mix(mix(2.4, 5.0 + 3.0 * hsCutOpen * (1.0 - hsLit), max(hsCutOpen, 0.4 * hsLit)), 2.0, hsOut) * over); }
 reflectedLight.directDiffuse += BRDF_Lambert(material.diffuseColor) * (hsStreet(vHsP, inverseTransformDirection(normal, viewMatrix)) + hsYard(vHsP, inverseTransformDirection(normal, viewMatrix)) + hsFromYard(vHsP, vHsN) * (1.0 + 0.4 * hsOut) + hsOntoLedge(vHsN) * (1.0 - step(0.3, hsRoof[int(vHsMat + 0.5)]))) * hsOpen;
 { reflectedLight.directDiffuse += RECIPROCAL_PI * hsColour * hsMoonlit(inverseTransformDirection(normal, viewMatrix)) * max(hsSheet, 0.85 * (1.0 - abs(vHsN.y))) * mix(1.0, hsOpen, 0.6) * hsHeld(hsColour) / (1.0 + 2.0 * hsPale); }
 // A flat roof of grey felt between red ones looks navy under a blue night: the blue is taken out.
 { vec3 flat_ = mix(vec3(1.0), vec3(1.22, 0.97, 0.8), hsMoon * smoothstep(0.985, 0.998, vHsN.y)); reflectedLight.directDiffuse *= flat_; reflectedLight.indirectDiffuse *= flat_; reflectedLight.indirectSpecular *= flat_; reflectedLight.directSpecular *= flat_; }
-// The flashing round the open home lies in the shade of walls that are not drawn, with bits of sun through their windows: held back both ways, or it looks torn.
-if (vHsRim < 1e5 && hsRoof[int(vHsMat + 0.5)] > 0.5) { reflectedLight.directDiffuse = 0.68 * hsGrey(reflectedLight.directDiffuse, 0.85); reflectedLight.directSpecular *= 0.2; reflectedLight.indirectDiffuse = hsGrey(reflectedLight.indirectDiffuse, 0.7) * mix(2.1, 1.0, hsLit); reflectedLight.indirectSpecular = hsGrey(reflectedLight.indirectSpecular, 0.7); }
+// The cut round the open home lies in the shade of walls that are not drawn, with bits of sun through their windows, and would look torn: it has the sky's even light and a share of the sun, by the way it faces alone.
+if (HS_COPING || HS_SAWN) {
+  reflectedLight.directDiffuse = vec3(0.0); reflectedLight.directSpecular = vec3(0.0); reflectedLight.indirectSpecular *= 0.3;
+  #if NUM_DIR_LIGHTS > 0
+  reflectedLight.directDiffuse += 0.5 * BRDF_Lambert(material.diffuseColor) * directionalLights[0].color * (HS_SAWN ? 0.35 : max(dot(normal, directionalLights[0].direction), 0.0)) * hsOpen;
+  #endif
+  reflectedLight.indirectDiffuse = hsGrey(reflectedLight.indirectDiffuse, 0.4) * mix(1.7, 1.0, hsLit);
+}
 // Beside the open home at night the walls outside stay well under the lit rooms: those are what you see first.
 { float under = 1.0 - (0.52 - 0.2 * max(vHsN.y, 0.0)) * hsCutOpen * hsLit * (1.0 - hsOut); reflectedLight.directDiffuse *= under; reflectedLight.indirectDiffuse *= under; reflectedLight.indirectSpecular *= under; }
 // Under a night sky plaster and stone have the town's grey-brown, whatever way they face, and a pale trim is no lighter than the wall it is on: nothing there would light it.
