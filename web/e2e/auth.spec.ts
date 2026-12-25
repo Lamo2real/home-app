@@ -115,12 +115,15 @@ test('the very first start with no internet says so, and starts when it is back'
   let online = false;
   await deployed(page);
   await page.route('**/config.json', (r) => (online ? r.fallback() : r.abort('internetdisconnected')));
-  await page.goto('/');
+  await page.goto('/?invite=1#email=me@example.com');
   await expect(page.getByRole('heading', { name: 'Can\'t reach Lumen right now' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
   online = true;
   await page.evaluate(() => window.dispatchEvent(new Event('online')));
-  await expect(page.getByRole('heading', { name: 'Your home, lit.' })).toBeVisible();
+  // The invite is not lost on the way.
+  await expect(page.getByRole('heading', { name: 'Welcome to Lumen' })).toBeVisible();
+  await expect(page.getByLabel('Email')).toHaveValue('me@example.com');
+  await expect(page).toHaveURL(/\/$/);
 });
 
 test('somebody invited ticks the emails box once, by hand, and is in', async ({ page }, info) => {

@@ -46,12 +46,11 @@ function leaveDemo() {
   location.assign('/');
 }
 
-/** The address from the invite email's link; the link's parts are then taken out of the address bar. */
+/** The address from the invite email's link; `boot` then takes the link's parts out of the address bar. */
 const invited = readInvite(location.search, location.hash);
 if (invited) {
   sessionStorage.removeItem(DEMO_KEY);
   sessionStorage.removeItem(DEMO_NEW_KEY);
-  history.replaceState(null, '', '/');
 }
 
 async function loadConfig(): Promise<BootConfig> {
@@ -67,7 +66,8 @@ type Boot = { store: Store; auth: Auth | null; provider?: HueApiProvider };
 
 async function boot(): Promise<Boot | null> {
   const found = await loadConfig();
-  if (found.kind === 'unreachable') return null;
+  if (found.kind === 'unreachable') return null; // an invite stays in the address for the next try
+  if (invited) history.replaceState(null, '', '/');
   if (found.kind === 'none') {
     const store = new Store(new DemoProvider(undefined, { fresh: sessionStorage.getItem(DEMO_NEW_KEY) === '1' }));
     followSky(store);
