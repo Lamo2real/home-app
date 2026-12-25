@@ -285,6 +285,8 @@ export function PlanCanvas(p: Props) {
   >(null);
   /** The focus ring shows only after a key press, never after a click or a tap. */
   const [kbd, setKbd] = useState(false);
+  /** The focus that comes next is not a key's: a press gives it, or the window comes back to the front. Tab's shows the ring at once. */
+  const quietFocus = useRef(false);
   const lastTap = useRef<Point | null>(null);
   /** An invalid placement: say why, with the error sound. */
   const refuse = (text: string) => { setHint(text); playSound('error'); };
@@ -869,8 +871,10 @@ export function PlanCanvas(p: Props) {
     if (e.pointerType === 'mouse' && e.button !== 0 && e.button !== 1) return;
     const svg = svgRef.current!;
     // Keys work after a click; a finger never moves focus (no ring, no keyboard), and the ring shows for keys only.
-    setKbd(false);
+    quietFocus.current = true;
     if (e.pointerType !== 'touch') svg.focus({ preventScroll: true });
+    quietFocus.current = false;
+    setKbd(false);
     try { svg.setPointerCapture(e.pointerId); } catch { /* pointer already gone */ }
     const [x, y] = localOf(e);
     pointers.current.set(e.pointerId, [x, y]);
@@ -1785,7 +1789,8 @@ export function PlanCanvas(p: Props) {
       <PlanBackdrop rooms={layout.rooms} low={low} />
       <svg
         ref={svgRef} width={size.w} height={size.h} className="plan-svg" data-tool={tool} tabIndex={0} data-kbd={kbd}
-        onKeyDown={() => setKbd(true)}
+        onKeyDown={() => setKbd(true)} onBlur={(e) => { quietFocus.current = document.activeElement === e.currentTarget; }}
+        onFocus={() => { if (!quietFocus.current) setKbd(true); quietFocus.current = false; }}
         role="application" aria-roledescription="floor plan" aria-label="Floor plan, drawn to scale. Sizes in centimetres."
         onPointerDown={onPointerDown} onPointerMove={onPointerMove}
         onPointerUp={(e) => finish(e, false)} onPointerCancel={(e) => finish(e, true)}

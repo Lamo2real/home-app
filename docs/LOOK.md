@@ -93,10 +93,24 @@ cream at night, as it does at home. Only a lamp that is on and answers shines.
 - Corners: 6 (`--r1`), 10 (`--r2`), 14 (`--r3`), 20 (`--r4`).
 - One arrow cursor everywhere (docs/SOUNDS-AND-CURSOR.md).
 
+### Larger letters, high contrast
+
+- Every size of a word is in rem, so it grows with the letters set in the browser. The side plate grows with them up to
+  28 % of the screen, a row in a list is as high as its two lines and the list scrolls, and the five words of a phone's
+  bar grow as far as they fit beside each other (`--tab-most`).
+- Windows' high contrast mode has its own colours (`forced-colors` in `parts.css`): what is chosen has the system's
+  highlight, plates over the home are solid, and a slider is a line filled up to its cap.
+- `e2e/access.spec.ts` checks both, and that the keyboard's ring shows on the Plan's drawing.
+
 ## The frame
 
 `shell.css`. A computer has the side plate: the five pages, then the rooms with their opal and switch, then the download
 key. A phone has the five pages at the bottom. The chosen page lies on a blue enamel plate that slides to the next one.
+Each page has its own title in the browser's tab ("Rooms, Lumen"; `pageTitle` in `Shell.tsx`).
+
+Without internet a note says so in full for 6 seconds, then it is one small word, "Offline". It catches no press, stands
+below the tools on the Plan, and says it in full again when a lamp could not be asked. The demo's lamps are pretend and
+need no internet, so there it says nothing.
 
 ## Home
 

@@ -114,6 +114,8 @@ test('the live-sky readout is never cut off', async ({ page }) => {
 test('a message with no button has as much room after its words as before them', async ({ page, context }) => {
   await page.goto('/?demo=1');
   await storeReady(page);
+  // A real home's note: the demo's pretend lamps need no internet, so it says nothing there (access.spec.ts).
+  await page.evaluate(() => (window.__lumenStore as unknown as { set(p: object): void }).set({ mode: 'hue' }));
   await context.setOffline(true);
   const toast = page.locator('.toast', { hasText: 'offline' });
   await expect(toast).toBeVisible();

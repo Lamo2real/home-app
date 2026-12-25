@@ -44,12 +44,12 @@
 }
 .tour .metric { font: 300 clamp(44px, 2rem + 2.4vw, 72px)/1 var(--font-display); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
 .tour .metric-unit { font-size: 0.32em; font-weight: 500; letter-spacing: 0; margin-left: 0.2em; color: var(--text-2); }
-.tour .display-title { font: 700 clamp(24px, 1.2rem + 1.2vw, 36px)/1.1 var(--font-display); letter-spacing: -0.015em; }
+.tour .display-title { font: 700 clamp(calc(24 * var(--u)), 1.2rem + 1.2vw, calc(36 * var(--u)))/1.1 var(--font-display); letter-spacing: -0.015em; }
 /* Small letter-spaced labels: three words at most, never a sentence. */
-.tour .caps { font-size: 10.5px; font-weight: 600; line-height: 1.4; text-transform: uppercase; letter-spacing: 0.16em; color: var(--text-3); }
+.tour .caps { font-size: calc(10.5 * var(--u)); font-weight: 600; line-height: 1.4; text-transform: uppercase; letter-spacing: 0.16em; color: var(--text-3); }
 .tour .stat { display: grid; gap: 2px; min-width: 0; }
-.tour .stat-label { font-size: 11px; font-weight: 500; color: var(--text-3); }
-.tour .stat-value { font-size: 15px; font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
+.tour .stat-label { font-size: calc(11 * var(--u)); font-weight: 500; color: var(--text-3); }
+.tour .stat-value { font-size: calc(15 * var(--u)); font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
 .tour .room-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--room, var(--text-3)); }
 
 /* The 1 px card (docs/TOUR.md "The card"): a thin line, near-square corners, no drop shadow. */
@@ -58,7 +58,7 @@
   border: 1px solid var(--line); border-radius: var(--radius-xs);
 }
 .tour .card-head { display: flex; align-items: center; gap: 10px; min-height: 24px; }
-.tour .card-title { display: flex; align-items: center; gap: 10px; font: 700 15px/1.2 var(--font-display); }
+.tour .card-title { display: flex; align-items: center; gap: 10px; font: 700 calc(15 * var(--u))/1.2 var(--font-display); }
 .tour .card-title::before { content: ''; flex: none; width: 3px; height: 16px; border-radius: 1px; background: var(--bar, var(--accent)); }
 .tour .card-tag { margin-left: auto; }
 
@@ -89,7 +89,9 @@
   position: absolute; inset: 0; z-index: 15; overflow: hidden; color: var(--text);
   touch-action: none; user-select: none; -webkit-user-select: none;
   --tour-g: 56px; --tour-hud: 360px; --tour-card: 360px;
+  --u: 0.0625rem; /* one px of the drawing, larger with the owner's letters; only the great numerals keep their size */
 }
+@media (min-width: 2200px) { .tour { --u: calc(1rem / 17); } } /* where a rem is 17 px (light.css) */
 .tour > * { position: absolute; }
 
 /* Words in and out (docs/TOUR.md "Motion"): opacity and blur only, never a transform. */
@@ -118,7 +120,7 @@
 .tour-hud { position: absolute; }
 .tour-numeral { display: flex; align-items: baseline; gap: 10px; margin: 0; }
 .tour .tour-numeral .numeral { color: var(--room, var(--text)); }
-.tour-of { font-size: 20px; font-weight: 400; color: var(--text-3); letter-spacing: 0.02em; }
+.tour-of { font-size: calc(20 * var(--u)); font-weight: 400; color: var(--text-3); letter-spacing: 0.02em; }
 .tour .tour-title { margin-top: 12px; }
 .tour .tour-caps { margin-top: 8px; }
 .tour-rows { display: grid; gap: 14px; margin: 28px 0 0; }
@@ -140,38 +142,38 @@
 .tour-card-main { display: grid; gap: 16px; min-width: 0; }
 .tour-big { display: grid; gap: 6px; min-width: 0; }
 .tour .tour-big .metric { margin: 0; white-space: nowrap; }
-.tour-caption { font-size: 13px; line-height: 1.25; color: var(--text-2); }
-.tour-chart { min-width: 0; }
+.tour-caption { font-size: calc(13 * var(--u)); line-height: 1.25; color: var(--text-2); }
+.tour-chart { min-width: 0; zoom: var(--grown, 1); }
 .tour-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0; }
 .tour .tour-stats .stat { align-content: start; }
 .tour .tour-stats .stat-value { overflow-wrap: anywhere; }
 .tour-swatch { display: inline-block; width: 9px; height: 9px; margin-right: 6px; vertical-align: 0.05em; border-radius: 50%; box-shadow: 0 0 0 1px var(--line-strong); }
-.tour-note { display: block; font-size: 11px; font-weight: 500; color: var(--text-3); }
+.tour-note { display: block; font-size: calc(11 * var(--u)); font-weight: 500; color: var(--text-3); }
 .tour-end { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .tour .tour-end .btn { min-height: var(--tap); justify-content: center; }
 .tour .tour-whole { --br: var(--accent); --bar: var(--accent); }
 /* The ring's key: which arc is which room (a computer); one plain line instead on a phone. */
 .tour-ring-key { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 12px; }
-.tour-ring-key li { display: grid; grid-template-columns: 6px minmax(0, 1fr) auto; align-items: center; gap: 6px; font-size: 12px; line-height: 1.3; color: var(--text-2); min-width: 0; }
+.tour-ring-key li { display: grid; grid-template-columns: 6px minmax(0, 1fr) auto; align-items: center; gap: 6px; font-size: calc(12 * var(--u)); line-height: 1.3; color: var(--text-2); min-width: 0; }
 .tour-ring-key .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--room); }
 .tour-key-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
-.tour-key-on { color: var(--text-3); font-size: 11px; white-space: nowrap; }
-.tour-ring-most { display: none; margin: 0; font-size: 13px; color: var(--text-2); }
+.tour-key-on { color: var(--text-3); font-size: calc(11 * var(--u)); white-space: nowrap; }
+.tour-ring-most { display: none; margin: 0; font-size: calc(13 * var(--u)); color: var(--text-2); }
 .tour:not([data-wide]) .tour-ring-key { display: none; }
 .tour:not([data-wide]) .tour-ring-most { display: block; }
 
 .tour-legend-head { padding: 0 12px 8px; border-bottom: 1px solid var(--line); }
 .tour-legend ul { list-style: none; margin: 0; padding: 0; }
 .tour-legend-row {
-  display: grid; grid-template-columns: 8px 22px minmax(0, 1fr) auto; align-items: center; gap: 12px;
+  display: grid; grid-template-columns: 8px calc(22 * var(--u)) minmax(0, 1fr) auto; align-items: center; gap: 12px;
   width: 100%; min-height: var(--tap); padding: 0 12px; text-align: left; border-bottom: 1px solid var(--line);
   border-radius: 2px; transition: background 0.2s var(--ease-out);
 }
 .tour-legend-row:hover { background: rgba(120, 170, 255, 0.06); }
 .tour .tour-legend-row .room-dot { background: var(--room); }
 .tour .tour-legend-index { color: var(--room); letter-spacing: 0.1em; }
-.tour-legend-name { font-size: 14px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tour-legend-area { font-size: 13px; color: var(--text-2); white-space: nowrap; }
+.tour-legend-name { font-size: calc(14 * var(--u)); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tour-legend-area { font-size: calc(13 * var(--u)); color: var(--text-2); white-space: nowrap; }
 
 /* ----- top right and the controls ----- */
 .tour-top { display: flex; align-items: center; gap: 16px; top: calc(24px + var(--safe-t)); right: 24px; }
@@ -204,10 +206,10 @@
 .tour-tint { fill: var(--room); fill-opacity: 0.15; stroke: var(--room); stroke-opacity: 0.95; stroke-width: 2; stroke-linejoin: round; }
 .tour-dim { stroke: var(--bp-edge); stroke-opacity: 0.75; stroke-width: 1; }
 .tour-ext { stroke: var(--bp-edge); stroke-opacity: 0.4; stroke-width: 1; }
-.tour-dim-text { fill: var(--text); font: 500 11px var(--font); font-variant-numeric: tabular-nums; paint-order: stroke; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round; }
-.tour-room-label { position: absolute; left: 0; top: 0; display: grid; justify-items: center; gap: 1px; white-space: nowrap; text-shadow: 0 0 6px rgba(3, 16, 48, 0.9); }
-.tour-room-name { font-size: 11px; font-weight: 600; color: #fff; }
-.tour-room-area { font-size: 10.5px; color: #d6e6ff; }
+.tour-dim-text { fill: var(--text); font: 500 calc(11 * var(--u)) var(--font); font-variant-numeric: tabular-nums; paint-order: stroke; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round; }
+.tour-room-label { position: absolute; left: 0; top: 0; display: grid; justify-items: center; gap: 1px; padding: 3px 4px; border-radius: var(--radius-xs); background: rgba(5, 10, 24, 0.78); line-height: 1.2; white-space: nowrap; }
+.tour-room-name { font-size: calc(13 * var(--u)); font-weight: 600; color: #fff; }
+.tour-room-area { font-size: calc(13 * var(--u)); color: #fff; }
 
 /* ----- the charts (tour-charts.tsx): lines by stroke-dashoffset, bars by clip-path, 700 ms ----- */
 .tc { display: block; overflow: visible; }
@@ -260,8 +262,8 @@
 .tour:not([data-wide]) .tour-hud-slot { left: 0; right: 0; top: 0; height: calc(var(--safe-t) + 12px + 176px); }
 .tour:not([data-wide]) .tour-hud { top: calc(var(--safe-t) + 12px); left: 12px; right: 12px; }
 .tour:not([data-wide]) .tour-numeral .numeral { font-size: 56px; }
-.tour:not([data-wide]) .tour-of { font-size: 13px; }
-.tour:not([data-wide]) .tour-title { font-size: 22px; margin-top: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tour:not([data-wide]) .tour-of { font-size: calc(13 * var(--u)); }
+.tour:not([data-wide]) .tour-title { font-size: calc(22 * var(--u)); margin-top: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tour:not([data-wide]) .tour-caps { margin-top: 4px; }
 .tour:not([data-wide]) .tour-rows { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
 .tour:not([data-wide]) .tour-walls { margin-top: 12px; width: min(220px, 60%); }
@@ -278,7 +280,7 @@
 .tour:not([data-wide]) .tour-card:not(.tour-whole) { box-sizing: border-box; min-height: var(--dock-card-h); align-content: space-between; }
 .tour:not([data-wide]) .tour-card-main { grid-template-columns: minmax(0, 1fr) 150px; align-items: center; gap: 12px; }
 .tour:not([data-wide]) .tour-big .metric { font-size: 40px; }
-.tour:not([data-wide]) .tour-caption { font-size: 12px; }
+.tour:not([data-wide]) .tour-caption { font-size: calc(12 * var(--u)); }
 .tour:not([data-wide]) .tour-legend { padding: 6px; background: color-mix(in srgb, var(--bg-raised) 82%, transparent); backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur); border: 1px solid var(--line); border-radius: 2px; }
 /* A phone: the rows alone (the section is still named "Rooms" for screen readers), so the plan gets the height. */
 .tour:not([data-wide]) .tour-legend-head { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; padding: 0; margin: 0; border: 0; }
@@ -286,8 +288,41 @@
 /* A phone: no index column, so the whole name fits ("Living room"); the area in 12 px tabular figures. */
 .tour:not([data-wide]) .tour-legend-row { grid-template-columns: 8px minmax(0, 1fr) auto; gap: 6px; padding: 0 6px; }
 .tour:not([data-wide]) .tour-legend-index { display: none; }
-.tour:not([data-wide]) .tour-legend-name { font-size: 13px; }
-.tour:not([data-wide]) .tour-legend-area { font-size: 12px; font-variant-numeric: tabular-nums; }
+.tour:not([data-wide]) .tour-legend-name { font-size: calc(13 * var(--u)); }
+.tour:not([data-wide]) .tour-legend-area { font-size: calc(12 * var(--u)); font-variant-numeric: tabular-nums; }
+
+/* ----- a low window (a page at 200 %, a phone on its side): words, home and card side by side, nothing on the plan ----- */
+.tour[data-side] .tour-shade { display: none; }
+.tour[data-side] .tour-hud-slot { left: max(var(--tour-g), env(safe-area-inset-left, 0px)); right: auto; width: var(--tour-hud); height: 100%; }
+.tour[data-side] .tour-hud { left: 0; right: 0; }
+.tour[data-side] .tour-numeral .numeral { font-size: calc(56 * var(--u)); }
+.tour[data-side] .tour-big .metric { font-size: calc(40 * var(--u)); }
+.tour[data-side] .tour-title { white-space: normal; }
+.tour[data-side] .tour-rows { grid-template-columns: 1fr; }
+.tour[data-side] .tour-walls { width: 100%; }
+.tour[data-side] .tour-side {
+  left: auto; right: max(var(--tour-g), env(safe-area-inset-right, 0px)); top: calc(64px + var(--safe-t)); bottom: calc(8px + var(--safe-b)); width: var(--tour-card); height: auto;
+  padding: 4px; align-content: start; overflow-y: auto; scrollbar-width: none; touch-action: pan-y;
+}
+.tour[data-side] .tour-controls { left: calc(var(--tour-g) + var(--tour-hud)); right: calc(var(--tour-g) + var(--tour-card)); }
+.tour[data-side] .tour-card-main, .tour[data-side] .tour-legend ul, .tour[data-tight] .tour-legend ul { grid-template-columns: minmax(0, 1fr); }
+.tour[data-side] .tour-card:not(.tour-whole) { min-height: 0; }
+/* The lowest, a phone on its side: the last card's ring beside its number, so its two keys are on the screen. */
+@media (max-height: 430px) {
+  .tour[data-side] .tour-whole { gap: 10px; padding: 12px 16px; }
+  .tour[data-side] .tour-whole .tour-card-main { grid-template-columns: minmax(0, 1fr) 150px; }
+  .tour[data-side] .tour-ring-most { display: none; }
+}
+
+/* ----- larger letters on a small screen, or no height at all: three numbers are three lines, and the room list is folded: it scrolls ----- */
+.tour[data-tight] .tour-rows { grid-template-columns: 1fr; }
+.tour:is([data-side], [data-tight]) .tour-stats { grid-template-columns: 1fr; gap: 4px; }
+.tour:is([data-side], [data-tight]) :is(.tour-stats, .tour-rows) .stat { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 10px; }
+.tour:is([data-side], [data-tight]) .tour-stats .stat-value { text-align: right; }
+/* As high as what is in it, so a card grows up over the home's place, never down over the keys. */
+.tour:is([data-side], [data-tight]) .tour-side { grid-auto-rows: max-content; }
+.tour[data-tight] .tour-legend { max-height: 24vh; overflow-y: auto; touch-action: pan-y; }
+.tour[data-tight] .tour-shade { height: 50%; background: linear-gradient(180deg, rgba(5, 8, 15, 0.86) 70%, rgba(5, 8, 15, 0)); }
 
 /* A tour that can't start: a plain note in the middle. */
 .tour-blocked { display: grid; place-items: center; padding: 24px; background: var(--bg); }

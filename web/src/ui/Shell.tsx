@@ -14,7 +14,7 @@ import { RoomPhotosPage } from './import/RoomPhotosPage';
 import { WindowViewsPage } from './import/WindowViewsPage';
 import { Opal, useGlow } from './parts/lamp';
 import { PlanPage } from './Plan';
-import { screenFor, tabFor } from './settings/routes';
+import { screenFor, screenLabel, tabFor } from './settings/routes';
 import { SettingsPage } from './settings/SettingsPage';
 import { hueNotLinked, Stage } from './Stage';
 import { Tour, type TourEngine } from './Tour';
@@ -29,6 +29,15 @@ const TABS = [
   { path: '/scenes', label: 'Scenes', Icon: Lamp },
   { path: '/settings', label: 'Settings', Icon: SlidersHorizontal },
 ] as const;
+
+/** What each page of its own is called in the browser's tab, its history and to a screen reader. */
+const PAGES: Record<string, string> = {
+  '/tour': 'Tour of your home', '/get-app': 'Get the app', '/plan/import': 'Use my own floor plan', '/plan/photos': 'Photos of a room', '/plan/window': 'Views out of a window',
+};
+export function pageTitle(path: string): string {
+  const screen = screenFor(path);
+  return `${PAGES[path] ?? (screen ? screenLabel(screen) : TABS.find((t) => t.path === tabFor(path, TABS.map((x) => x.path)))!.label)}, Lumen`;
+}
 
 function usePath() {
   const [path, setPath] = useState(location.pathname);
@@ -46,6 +55,7 @@ export function Shell(props: { email?: string; onSignOut?: () => void; onSignIn?
   const message = useApp((s) => s.message);
   const online = useApp((s) => s.online);
   const hueBusy = useApp((s) => s.hueBusy);
+  const demo = useApp((s) => s.mode === 'demo'); // pretend lamps need no internet
   const lampOpen = useApp((s) => s.selection !== null);
   const getApp = path === '/get-app';
   // /settings and /settings/<screen> are the Settings tab; /get-app lights it too (on the phone it is
@@ -61,6 +71,8 @@ export function Shell(props: { email?: string; onSignOut?: () => void; onSignIn?
   const [engine, setEngine] = useState<TourEngine>({ house: null, failed: false, quality: 'high' });
 
   useEffect(() => { store.select(null); }, [current, store]);
+  // Signed out again, the page is plain Lumen, as index.html has it.
+  useEffect(() => { document.title = pageTitle(path); return () => { document.title = 'Lumen'; }; }, [path]);
   // The highlight under the chosen tab slides from the old tab to the new one (docs/MOTION.md).
   const [navRef, navBox, navStill] = useIndicator<HTMLElement>(current);
   const [barRef, barBox, barStill] = useIndicator<HTMLElement>(tab);
@@ -89,6 +101,7 @@ export function Shell(props: { email?: string; onSignOut?: () => void; onSignIn?
       </aside>
 
       <main className="main" data-home={current === '/' || undefined}>
+        {current === '/' && !touring && <h1 className="sr-only">Home</h1>}
         <Stage visible={current === '/'} touring={touring} onEngine={setEngine} />
         {touring && <Tour {...engine} />}
         {current === '/rooms' && <RoomsPage />}
@@ -101,7 +114,7 @@ export function Shell(props: { email?: string; onSignOut?: () => void; onSignIn?
         <WelcomeCard visible={current === '/' && !lampOpen && !touring} />
         <UpdatePrompt hold={current === '/plan' || touring} />
         <InstallDone />
-        {!online && <div className="toast glass" role="status">You're offline. Lights will update when you're back.</div>}
+        {!online && !demo && <OfflineNote />}
         {online && hueBusy && !message && (
           <div className="toast glass quiet" role="status">Hue is busy. Lights may be a few seconds behind.</div>
         )}
@@ -123,6 +136,25 @@ export function Shell(props: { email?: string; onSignOut?: () => void; onSignIn?
           </button>
         ))}
       </nav>
+    </div>
+  );
+}
+
+/** How long the whole sentence stands before it is the one word. */
+const OFFLINE_MS = 6000;
+
+/** No internet: said in full, then a small mark that stays. A lamp that could not be asked says it in full again. Nothing to press, so it catches no press. */
+export function OfflineNote() {
+  const failed = useApp((s) => Object.keys(s.failed).join());
+  const [small, setSmall] = useState(false);
+  useEffect(() => {
+    setSmall(false);
+    const t = setTimeout(() => setSmall(true), OFFLINE_MS);
+    return () => clearTimeout(t);
+  }, [failed]);
+  return (
+    <div className="toast glass quiet offline" role="status" data-small={small || undefined}>
+      {small ? <><span className="led" aria-hidden="true" />Offline</> : "You're offline. Lights will update when you're back."}
     </div>
   );
 }
@@ -205,14 +237,15 @@ function SideFoot({ email }: { email?: string }) {
   const lastSync = useApp((s) => s.lastSync);
   const failed = useApp((s) => Object.keys(s.failed).length);
   const notLinked = useApp(hueNotLinked);
+  const online = useApp((s) => s.online);
   const [, tick] = useState(0);
   useEffect(() => { const t = setInterval(() => tick((n) => n + 1), 15000); return () => clearInterval(t); }, []);
   const ago = lastSync ? Math.max(0, Math.round((Date.now() - lastSync) / 1000)) : null;
   return (
     <div className="side-foot">
-      <span className="status" data-tone={mode === 'demo' ? 'demo' : notLinked ? 'idle' : failed ? 'bad' : 'ok'}>
+      <span className="status" data-tone={mode === 'demo' ? 'demo' : notLinked || !online ? 'idle' : failed ? 'bad' : 'ok'}>
         <span className="status-dot" />
-        {mode === 'demo' ? 'Demo, pretend lights' : notLinked ? 'Not connected' : failed ? `${failed} not responding` : ago !== null && ago < 20 ? 'Live' : 'Connected'}
+        {mode === 'demo' ? 'Demo, pretend lights' : !online ? 'Offline' : notLinked ? 'Not connected' : failed ? `${failed} not responding` : ago !== null && ago < 20 ? 'Live' : 'Connected'}
       </span>
       {email && <span className="side-email">{email}</span>}
     </div>
