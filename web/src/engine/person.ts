@@ -46,7 +46,7 @@ const ABOVE = { under: 0.5, over: 1.42 } as const;
 /** The nap of wool and cotton stands off the cloth and catches a little light where you look along it: this much of its own colour, never a line. */
 const NAP: Record<string, number> = { sweater: 0.34, rib: 0.3, jeans: 0.2 };
 /** How much deeper than in the file: the folds' slopes, and the contrast of the knit, and of the threads and the wear of the denim, about its own middle grey. */
-const DEEPER = { folds: 1.8, jeans: 1.25, wear: 1.4, knit: 2.2, knitSmall: 2.8 } as const;
+const DEEPER = { folds: 1.8, jeans: 1.25, wear: 1.4, knit: 2.2, knitSmall: 2.1 } as const;
 /** How much of a mirror each thing is, looked along. */
 const SHEEN: Record<string, number> = { sweater: 0.15, rib: 0.15, jeans: 0.2, hair: 0.45, fade: 0.3, skin: 0.6 };
 /** The knit is this much larger than in the file, and the sweater this much darker: you see its stitches from where the camera is. */

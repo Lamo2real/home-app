@@ -107,6 +107,7 @@ test('a sky that does not load is not missed: the light is there all the same', 
 });
 
 test('a lamp lights the wall beside it in its own Hue colour', async ({ page }, info) => {
+  const up = isPhone(info) ? 0.12 : -0.05; // a tall screen is tipped further down (docs/WALK.md "Seen from behind"): the wall, not the floor
   const hue = ([r, g, b]: readonly number[]) => {
     const hi = Math.max(r!, g!, b!), d = hi - Math.min(r!, g!, b!) || 1;
     return 60 * (hi === r ? ((g! - b!) / d + 6) % 6 : hi === g ? (b! - r!) / d + 2 : (r! - g!) / d + 4);
@@ -115,10 +116,10 @@ test('a lamp lights the wall beside it in its own Hue colour', async ({ page }, 
   await page.evaluate(() => { window.__lumenStore!.setTimeOfDay('night'); window.__lumen!.house!.walk('living'); });
   await settled(page, 1200, 60_000);
   // The corner with the floor lamp, over his shoulder.
-  await page.evaluate(() => {
+  await page.evaluate((pitch) => {
     const p = window.__lumenStore!.get().layout.rooms.find((r) => r.id === 'living')!.polygon;
-    window.__lumen!.house!.placeForTests!([Math.min(...p.map((q) => q[0])) + 2.1, Math.min(...p.map((q) => q[1])) + 2.1], Math.PI / 4, -0.05);
-  });
+    window.__lumen!.house!.placeForTests!([Math.min(...p.map((q) => q[0])) + 2.1, Math.min(...p.map((q) => q[1])) + 2.1], Math.PI / 4, pitch);
+  }, up);
   for (const [name, x, y] of [['red', 0.68, 0.31], ['green', 0.2, 0.68], ['blue', 0.155, 0.06], ['purple', 0.25, 0.1]] as const) {
     // Only the lamps that can show it are lit.
     await page.evaluate((xy) => {

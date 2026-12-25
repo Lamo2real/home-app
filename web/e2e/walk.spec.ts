@@ -253,7 +253,7 @@ test('you see yourself from behind; V or the button shows it through your own ey
   await page.evaluate(() => window.__lumen!.house!.walk('living'));
   await settled(page);
   // On a tall screen the camera goes over the shoulder with more room, so there you stand a step further from the bookcase.
-  await aimFrom(page, phone ? [BY_THE_SOFA[0], BY_THE_SOFA[1] - 0.4] : BY_THE_SOFA, READING, -0.07);
+  await aimFrom(page, phone ? [BY_THE_SOFA[0], BY_THE_SOFA[1] - 0.4] : BY_THE_SOFA, READING, phone ? 0.07 : -0.07); // (there it is also tipped further down)
   const lamp = page.locator('.walk-aim-name');
   await expect(lamp).toHaveText('Reading lamp');
   await settled(page);

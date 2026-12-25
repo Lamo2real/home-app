@@ -804,7 +804,7 @@ reflectedLight.indirectDiffuse *= hsOpen; reflectedLight.indirectSpecular *= hsO
 // The sheen of so bright a sky would lie over that shade like milk.
 { float dull = 1.0 - 0.8 * hsOut * (1.0 - hsLit) * (1.0 - metalnessFactor); reflectedLight.indirectSpecular *= dull; reflectedLight.directSpecular *= dull; }
 // Pale walls in the sun: a photographer holds them back, or their plaster burns out to white (more so beside the open home, whose rooms the picture is lit for); what the tone curve then takes from their stains and grain is given back.
-{ float over = max(hsPale - 0.3, 0.0) * (1.0 - 0.6 * hsLit), own = dot(hsColour, vec3(0.2126, 0.7152, 0.0722)) / max(hsPale, 0.05); reflectedLight.directDiffuse *= pow(clamp(own, 0.4, 1.4), 3.0 * over) / (1.0 + mix(mix(2.4, 5.0 + 3.0 * hsCutOpen * (1.0 - hsLit), max(hsCutOpen, 0.4 * hsLit)), 2.0, hsOut) * over); }
+{ float over = max(hsPale - 0.3, 0.0) * (1.0 - 0.6 * hsLit), own = dot(hsColour, vec3(0.2126, 0.7152, 0.0722)) / max(hsPale, 0.05); reflectedLight.directDiffuse *= pow(clamp(own, 0.4, 1.4), 3.0 * over) / (1.0 + mix(mix(2.4, 5.0 + 1.2 * hsCutOpen * (1.0 - hsLit), max(hsCutOpen, 0.4 * hsLit)), 2.0, hsOut) * over); }
 reflectedLight.directDiffuse += BRDF_Lambert(material.diffuseColor) * (hsStreet(vHsP, inverseTransformDirection(normal, viewMatrix)) + hsYard(vHsP, inverseTransformDirection(normal, viewMatrix)) + hsFromYard(vHsP, vHsN) * (1.0 + 0.4 * hsOut) + hsOntoLedge(vHsN) * (1.0 - step(0.3, hsRoof[int(vHsMat + 0.5)]))) * hsOpen;
 { reflectedLight.directDiffuse += RECIPROCAL_PI * hsColour * hsMoonlit(inverseTransformDirection(normal, viewMatrix)) * mix(1.0, 1.6, hsLit * hsSheet * (1.0 - hsOut) * (1.0 - hsCutOpen)) * max(hsSheet, 0.85 * (1.0 - abs(vHsN.y))) * mix(1.0, hsOpen, 0.6) * hsHeld(hsColour) / (1.0 + 2.0 * hsPale); }
 #ifdef LT_LIT
@@ -814,7 +814,7 @@ reflectedLight.directDiffuse += BRDF_Lambert(material.diffuseColor) * (hsStreet(
 { vec3 flat_ = mix(vec3(1.0), vec3(1.22, 0.97, 0.8), hsMoon * smoothstep(0.985, 0.998, vHsN.y)); reflectedLight.directDiffuse *= flat_; reflectedLight.indirectDiffuse *= flat_; reflectedLight.indirectSpecular *= flat_; reflectedLight.directSpecular *= flat_; }
 // The side that looks at the sun is the brightest thing beside those rooms, and was nearly white: held back whole, its shadows with it, so its plaster keeps its cream.
 #if NUM_DIR_LIGHTS > 0
-{ float hold = 1.0 - 0.5 * hsCutOpen * (1.0 - hsLit) * (1.0 - hsOut) * (1.0 - abs(vHsN.y)) * smoothstep(0.3, 0.65, hsPale) * clamp(dot(normal, directionalLights[0].direction), 0.0, 0.5); reflectedLight.directDiffuse *= hold; reflectedLight.indirectDiffuse *= hold; }
+{ float hold = 1.0 - 0.3 * hsCutOpen * (1.0 - hsLit) * (1.0 - hsOut) * (1.0 - abs(vHsN.y)) * smoothstep(0.3, 0.65, hsPale) * clamp(dot(normal, directionalLights[0].direction), 0.0, 0.5); reflectedLight.directDiffuse *= hold; reflectedLight.indirectDiffuse *= hold; }
 #endif
 // The cut round the open home lies in the shade of walls that are not drawn, with bits of sun through their windows, and would look torn: it has the sky's even light and a share of the sun, by the way it faces alone.
 if (HS_COPING || HS_SAWN) {

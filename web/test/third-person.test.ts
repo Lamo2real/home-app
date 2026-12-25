@@ -1062,3 +1062,13 @@ describe('the choice on this device', () => {
     expect(readWalkCamera()).toBe('third');
   });
 });
+
+describe('the camera comes to rest beside a side wall', () => {
+  it('though what it sees there changes by a hair each time the look is aimed anew', () => {
+    let n = 0;
+    const w: CameraWorld = { ...world, crowd: () => 0, runsOn: () => true, alongWall: () => 0.5 + 0.01 * Math.sin(n++) };
+    let r = settled([3, 3], UP, 0, DESKTOP, w), rests = 0;
+    for (let i = 0; i < 300; i++) { r = moveRig(w, ground, r, [3, 3], UP, 0, { camera: 'third', aspect: DESKTOP, dt: 1 / 60 }); rests = r.still ? rests + 1 : 0; }
+    expect(rests).toBeGreaterThan(100);
+  });
+});

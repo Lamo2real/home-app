@@ -44,6 +44,8 @@ export const THIRD = {
   away: [0, 0.075],
   /** But where the picture's outer edge would look along a side wall, at its doors end on, it is turned this share of that the other way: sofa, TV and plant are the picture, not the frames. */
   along: 0.6,
+  /** At rest it stays as it is turned until that would change by more than this share. */
+  settled: 0.04,
   /** Nothing solid comes nearer to the camera than this, m. The picture starts `near` in front of it while you walk, so its corners stay out of the wall. */
   margin: 0.12,
   near: 0.05,
@@ -664,7 +666,9 @@ export function moveRig(
   const to = third ? wanted(w, way, yaw, pitch, o.aspect, r.side, o.instant ? far : r.arm, home.crowd ? between([between([thirdFor(o.aspect), between(THIRD.snug.shoulder, wide)], snug), between(doorway.shoulder, wide)], framed) : shoulderFor(o.aspect), home.crowd ? between(THIRD.aside, wide) * (1 - framed) * (1 - snug) : 0, snug, (at, look) => Math.min(reach(at, look), far)) : { side: 0, arm: 0 };
   // Not along the side wall: seen from the place it goes to.
   const place = beside(me, yaw, to.side, high), outward = backwards(yaw, pitch);
-  const isBig = big && wide ? big * (1 - (1 + THIRD.along) * (home.alongWall?.(place.map((v, i) => v + outward[i]! * to.arm) as Vec3, me, yaw, o.aspect, to.arm, to.side) ?? 0)) : big;
+  const wants = big && wide ? big * (1 - (1 + THIRD.along) * (home.alongWall?.(place.map((v, i) => v + outward[i]! * to.arm) as Vec3, me, yaw, o.aspect, to.arm, to.side) ?? 0)) : big;
+  // Once it rests, a hair more or less leaves it there: the way you look is aimed anew for each turn of the camera, and the two would go after each other for ever.
+  const isBig = !o.instant && !r.awayV && Math.abs(wants - r.away) < THIRD.settled ? r.away : wants;
   const [away, awayV] = o.instant || (o.calm && !dt) ? [isBig, 0] : ease(r.away, r.awayV, isBig, THIRD.snug.rate, dt);
   const zoom = lensFor(o.aspect, to.arm, snug, framed), rest = moves || !o.calm ? 0 : Math.min(r.rest + dt, 1);
   const poor = Math.abs(o.aspect - r.aspect) > 0.05 || Math.abs(to.side - r.side) > CALM.side || r.arm < to.arm * CALM.arm || Math.abs(zoom - r.lens) > CALM.lens;
