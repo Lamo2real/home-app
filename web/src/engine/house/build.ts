@@ -398,11 +398,11 @@ class Builder {
     const aside = Array.from({ length: Math.floor(reach / 0.1) + 1 }, (_, i) => i * 0.1).flatMap((d): [number, number][] => [[mid + d, half], [mid - d, half]]);
     const at = ([[mid, Math.max(half, (right - left) / 2 + 0.12)], [mid, half], ...over, ...aside] as [number, number][]).find(free);
     if (at && z + tall < z1 && this.piece(z + tall) === this.piece(top)) {
-      const [c, r] = at, wood = this.m(shop.board), ink = this.m('~letters'), d = 0.09, out = d + 0.05;
+      const [c, r] = at, wood = this.m(shop.board), ink = this.m('~letters'), d = 0.17, out = d + 0.05; // out past the ledge of the wall over it, or from above that would hide the word
       this.box(s, w, c - r, c + r, z + 0.04, z + tall - 0.05, 0, d, wood);
       // A ledge over it that keeps the rain off, a small one under it.
-      this.box(s, w, c - r - 0.04, c + r + 0.04, z + tall - 0.05, z + tall, 0, d + 0.09, wood, { top: 0.02 });
-      this.box(s, w, c - r - 0.02, c + r + 0.02, z, z + 0.04, 0, d + 0.035, wood);
+      this.box(s, w, c - r - 0.04, c + r + 0.04, z + tall - 0.05, z + tall, 0, d + 0.02, wood, { top: 0.015 });
+      this.box(s, w, c - r - 0.02, c + r + 0.02, z, z + 0.04, 0, d + 0.02, wood);
       const y0 = z + 0.045 + (tall - 0.095 - high) / 2;
       const near = this.shops <= DRESSED;
       for (const q of strokes) {
