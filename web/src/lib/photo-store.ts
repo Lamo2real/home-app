@@ -45,8 +45,11 @@ export const photosComing = (names: readonly string[]): boolean => making && nam
 export const usePhotosComing = (names: readonly string[]): boolean => useSyncExternalStore(subscribe, () => photosComing(names), () => false);
 
 /** Cards you can see now: theirs are made before those further down the page. */
-const sight = new Map<string, number>();
+const sight = new Map<string, number>(), widths = new Map<string, number>();
 export const inSight = (name: string): boolean => sight.has(name);
+/** How many of the screen's own points its widest mount is wide; 0 when it was not seen yet. */
+export const mountWidth = (name: string): number => widths.get(name) ?? 0;
+export function measurePhoto(name: string, width: number): void { if (width > mountWidth(name)) widths.set(name, width); }
 export function seePhoto(name: string): () => void {
   sight.set(name, (sight.get(name) ?? 0) + 1);
   return () => { const n = (sight.get(name) ?? 1) - 1; if (n > 0) sight.set(name, n); else sight.delete(name); };
@@ -56,7 +59,7 @@ export function seePhoto(name: string): () => void {
 export function askPhoto(name: string): () => void {
   asked.set(name, (asked.get(name) ?? 0) + 1);
   asking.forEach((f) => f());
-  return () => { const n = (asked.get(name) ?? 1) - 1; if (n > 0) asked.set(name, n); else asked.delete(name); };
+  return () => { const n = (asked.get(name) ?? 1) - 1; if (n > 0) asked.set(name, n); else { asked.delete(name); widths.delete(name); } };
 }
 /** The picture's address, or null until it is ready. `ask`: the card is on the screen, so its picture may be taken. */
 export function useHomePhoto(of: PhotoOf, ask = true): string | null {

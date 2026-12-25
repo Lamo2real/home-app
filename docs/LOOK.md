@@ -223,15 +223,15 @@ played (docs/BUILDING.md "The fly-in").
   the photograph beside the lamps on a tablet. Two plates side by side end on one line: and every lamp's row
   is the same size. On a computer every card has the same row at its foot: three scenes for that room alone, each with a
   small picture of that very room, blue for the one that is on (`RoomScenes`); the three come in together, and every key is as wide as the
-  next. A card with fewer lamps than the one beside it has six where the room has six. The room's own photos open from a key beside its name: nothing lies on the photograph. The
+  next. A card with fewer lamps than the one beside it has six where the room has six. The room's own photos open from a key beside its name, with its word (under the sign on a phone): nothing lies on the photograph. The
   dimmer has a small sun at one end and a big one at the other.
 - **Scenes** says in words what is on where: "Evening is on in Living room. Dining has its own light. 5 rooms are dark."
   (`roomScenesText` in `lib/scenes.ts`), and a scene that is on in some rooms says so on its card. On a phone held upright the pictures
   come first: the sentence is only read aloud, and **New scene** stands beside the title. The pictures are as high as it takes for the end of the screen to fall through a row of pictures, never through their words (`--rows`).
 - **Scenes**: every scene is a photograph of your own home in that light: the room it is made for, or the one you pick
   there. For the whole home each is seen from the spot that tells it best (`OF` in `lib/photo-plan.ts`): Reading is the armchair, Movie
-  the television; in one room they all share a spot, so they can be compared. A laptop shows three in a row. The one that is on has a blue frame and says so. An idea says "Add" under its words. **Keep this light**
-  is the last of the ready-made cards, so their rows are full (`.scene-grid.all`): its picture is the room as it is now, and it
+  the television; in one room they all share a spot, so they can be compared. Evening is the sofa from its front. A laptop shows four in a row, every card one column wide, so all eight stand on its screen. The one that is on has a blue frame and says so. An idea says "Add" under its words. **Keep this light**
+  is the last of the ready-made cards (`.scene-grid.all`): its picture is the room as it is now, and it
   saves how the lights are. The words say "pick", not "tap": a computer has no finger. On the screen the word is
   always "scene"; "mode" is only a name in the code and the API.
 - **The mode editor** (`modes.css`): a plate on a computer, a sheet from below on a phone.
@@ -327,7 +327,8 @@ home's own first picture and is then done one room at a time, between frames.
 - Only for cards on the screen (Home behind another page asks for none), only while nothing else goes on: 450 ms after
   the last touch, in slices of 7 ms with a wait for the graphics card between them. Never while you take a step, drag or the
   page is hidden; standing still in a room is fine. Go to another room, and a picture begun for the last one is dropped.
-- Several bare cards on the screen: each gets a quick picture first (half as wide, few drawings, no street), so the row stands there in seconds.
+- Several bare cards on the screen: each gets a quick picture first (few drawings, no street), so the row stands there in seconds.
+  On a small card it is half as wide; on a large one it has all the points of the card (`mountWidth`), so it is never stretched. The small pictures of the cards further down come before a large one is made finer.
   The full ones follow, fade in over them, and are the only ones kept.
 - Then it stops: 0 frames.
 - What a home brings in after its first picture (the pictures of its surfaces, the models of its furniture) is waited for

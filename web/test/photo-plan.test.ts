@@ -102,6 +102,7 @@ it('for the whole home a book is read in the armchair and a film is on the telev
   const at = (name: string, picked: typeof into | null = null) => photoRoom(name, input({ layout: l, picked }))!;
   expect(at('scene:reading')).toEqual({ roomId: 'living', of: 'seat' });
   expect(at('scene:movie')).toEqual({ roomId: 'living', of: 'screen' });
+  expect(at('scene:evening')).toEqual({ roomId: 'living', of: 'sofa' });
   expect(at('scene:movie', into).of).toBe('room');
   expect(at('~scene@living:reading')).toEqual({ roomId: 'living', of: 'room' }); // the small one on the room's own card
   const chair = l.furniture.find((f) => f.kind === 'armchair')!.position, tv = l.furniture.find((f) => f.kind === 'tv')!.position;
@@ -109,6 +110,9 @@ it('for the whole home a book is read in the armchair and a film is on the telev
     const q = inPicture(roomView(l, 'living', of)!.spot, [p[0], of === 'seat' ? 0.4 : p[1], p[2]])!;
     expect(Math.max(Math.abs(q.u), Math.abs(q.v)), of).toBeLessThan(0.75);
   }
+  // The sofa from its front: the camera stands on the side of the television it looks at.
+  const sofa = l.furniture.find((f) => f.kind === 'sofa')!.position, from = roomView(l, 'living', 'sofa')!.spot.pos;
+  expect((from[0] - sofa[0]) * (tv[0] - sofa[0]) + (from[2] - sofa[2]) * (tv[2] - sofa[2])).toBeGreaterThan(0);
   const bare = twoRooms(); // no such piece: the room as it is
   expect(photoRoom('scene:movie', input({ layout: bare }))!.of).toBe('room');
 });

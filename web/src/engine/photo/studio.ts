@@ -381,7 +381,7 @@ export function createStudio(renderer: THREE.WebGLRenderer, home: () => HomeMode
               put(`halo:${id}`, [deep(c[0]), deep(c[1]), deep(c[2])]);
             }
           });
-          const photo = await dark.develop(sum, { lift: (avg) => exposure(avg, S.day, lit, dim), wb: whiteBalance(S.day, dim), day: S.day, low: S.low, cam, street: outLift ? { picture: layers.get('out')!, lift: outLift } : null }, own);
+          const photo = await dark.develop(sum, { lift: (avg) => exposure(avg, S.day, lit, dim), wb: whiteBalance(S.day, dim), day: S.day, low: S.low, crisp: care < 0.5 ? 0 : 1, cam, street: outLift ? { picture: layers.get('out')!, lift: outLift } : null }, own);
           return over() ? null : photo;
         } finally { sum.dispose(); }
       },
