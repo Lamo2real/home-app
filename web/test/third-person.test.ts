@@ -932,7 +932,7 @@ describe('the lens', () => {
   it('narrower from behind you, most of all on a wide screen, and as wide as your own eyes in a tight corner', () => {
     expect(lensFor(DESKTOP, THIRD.arm)).toBe(56);
     expect(lensFor(2.4, THIRD.openUp)).toBe(56);
-    expect(lensFor(PHONE, THIRD.arm)).toBeCloseTo(60, 0);
+    expect(lensFor(PHONE, THIRD.arm)).toBeCloseTo(THIRD.lens[1] + THIRD.narrow.lens, 0); // wider upright: you are not most of the picture
     expect(lensFor(1, THIRD.arm)).toBeCloseTo(57.8, 1);
     expect(lensFor(DESKTOP, 0)).toBe(WALK.fov);
     expect(lensFor(NaN, THIRD.arm)).toBeCloseTo(57.8, 1);
@@ -960,7 +960,7 @@ describe('the lens', () => {
 describe('tipped down behind you', () => {
   it('from head to foot in the picture, clear of the scenes at the bottom, with less ceiling than room; on a phone and on a computer', () => {
     for (const [aspect, bottom] of [[1224 / 982, 0.92], [402 / 808, 0.92]] as const) for (const pitch of [-0.14, -0.1, -0.08]) {
-      const arm = armFor(aspect), over = THIRD.up + WALK.eye + Math.sin(-pitch) * arm, flat = Math.cos(pitch) * arm, look = pitch - tip(pitch, arm);
+      const arm = armFor(aspect), over = THIRD.up + WALK.eye + Math.sin(-pitch) * arm, flat = Math.cos(pitch) * arm, look = pitch - tip(pitch, arm, 0, 0, aspect); // as this screen is tipped
       /** How far down the picture something is that stands `far` from the camera and this high, 0 at the top. */
       const at = (high: number, far: number) => 0.5 - Math.tan(Math.atan2(high - over, far) - look) / Math.tan((lensFor(aspect, arm) * Math.PI) / 360) / 2;
       expect(at(0, flat)).toBeLessThan(bottom);
