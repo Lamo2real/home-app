@@ -337,7 +337,7 @@ vec3 stMirrored(vec2 from, vec3 d) {
   if (vLevel < 0.5 && stNight > 0.02) {
     vec3 stEyeTo = -normalize(vStEye), stLampTo = normalize(vec3(stTo.x, 0.3 + 0.5 * length(stTo), -stTo.y));
     float stGloss = pow(max(normalize(stEyeTo + stLampTo).y, 0.0), 9.0) * (0.35 + 0.65 * pow(1.0 - clamp(stEyeTo.y, 0.0, 1.0), 2.0));
-    reflectedLight.indirectSpecular += stLamp * (stFlat + 0.5 * length(stTo)) * stGloss * 0.011 * (0.8 + 0.4 * stN3);
+    reflectedLight.indirectSpecular += stLamp * (stFlat + 0.2 * length(stTo)) * stGloss * 0.009 * (0.8 + 0.4 * stN3);
   }`,
     glow: /* glsl */ `
   if (stPool > 0.01) {
