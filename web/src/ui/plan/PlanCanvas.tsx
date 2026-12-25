@@ -1990,9 +1990,9 @@ function FixtureSymbol({ f, view, linked, lit, selected, warn }: { f: Fixture; v
     <circle key={key} className="pl-shade" cx={cx} cy={cy} r={Math.max(2.5, (r.shade.diameter / 2) * s)}
       style={lit ? { fill: r.shade.color } : undefined} data-lit={lit} data-style={r.shade.style} />
   );
-  /** The sign every lamp has on Home too, small so the table and the bed under it show: a round key with a bulb on it, grey while off, full of light while on. */
+  /** The sign every lamp has on Home too: a small round key with a bulb on it, grey while off, full of light while on. */
   const sign = (x = c[0], y = c[1]) => {
-    const r = Math.min(8, Math.max(5, 0.085 * s)), k = (r * 1.24) / 24;
+    const r = Math.min(10, Math.max(6.5, 0.13 * s)), k = (r * 1.24) / 24;
     return (
       <g key="sign" className="pl-sign" data-lit={lit} data-linked={linked} data-warn={warn}>
         <circle cx={x} cy={y} r={r} />
