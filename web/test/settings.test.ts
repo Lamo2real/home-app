@@ -303,7 +303,7 @@ describe('Settings list and screens', () => {
       expect(value()).toBe('70 %');
       expect(slider.getAttribute('aria-valuetext')).toBe('70 %');
       expect([...el.querySelectorAll('.sound-samples button')].map((b) => b.textContent)).toEqual([
-        'Hear the “it worked” sound', 'Hear the “oops” sound',
+        'Hear the tap', 'Hear the “oops” buzz',
       ]);
     });
 

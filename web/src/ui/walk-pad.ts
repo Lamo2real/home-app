@@ -2,6 +2,7 @@
  * Asks the browser what a game controller does while you walk (docs/WALK.md "A game controller"); lib/walk-pad.ts says
  * what that means. Looked at a few times a second while nothing is pressed, and every frame while something is.
  */
+import { newPress } from '../lib/sound';
 import { useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import type { House } from '../engine';
@@ -25,7 +26,7 @@ export function useWalkPad(house: House | null, press: (p: PadPress) => void): b
       // Only while it is used: the keys, the mouse and the phone's stick stay as they are.
       if (!now.idle || !still) house.walkInput(now.input);
       still = now.idle;
-      now.presses.forEach((p) => latest.current(p));
+      now.presses.forEach((p) => { newPress(); latest.current(p); });
       if (now.idle) timer = window.setTimeout(look, PAD.every); else raf = requestAnimationFrame(look);
     };
     const wake = () => { if (!timer && !raf) look(); };

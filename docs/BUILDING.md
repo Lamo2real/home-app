@@ -122,14 +122,14 @@ Needs the home's place (Settings → Sun and weather). Without it the screen say
    your walls come level with the building's longest wall on the way: a compass is easily some degrees off), until they
    sit where your home really is in the building. Turning starts from the north already set (Settings → Sun and
    weather, or the Plan's compass) and is the same thing: turning here sets north too.
-4. **Save my building** keeps it (Droplet). **Remove the building** asks first, then forgets it; Undo brings it
+4. **Save my building** keeps it (Screen Tap). **Remove the building** asks first, then forgets it; Undo brings it
    back (Ctrl/Cmd+Z, like any layout edit).
 5. **When Lumen opens, show** *The whole building* (default) or *Just my home*. Kept on this device only
    (`lumen.startView`), like the sky choice.
 6. **Find the street around my home** asks OpenStreetMap for the houses, streets and trees around it, once, after a
    press (docs/STREET.md "From the map"). **Forget the street** takes that back.
 
-Errors, in plain words, with Step down: "Lumen couldn't reach the building map. Check the internet and try again."
+Errors, in plain words, with Double Buzz: "Lumen couldn't reach the building map. Check the internet and try again."
 (network, timeout, a busy Overpass), and "No buildings were found right here. Check that the pin in Sun and weather
 sits on your building." (none within 60 m).
 

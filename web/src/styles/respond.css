@@ -1,0 +1,32 @@
+/*
+ * What you point at and press shows it, for the pointer itself never changes (docs/SOUNDS-AND-CURSOR.md "What answers instead").
+ * Every control gets both here; one with an answer of its own (a lamp's sign, a room's name) keeps that too.
+ */
+:root { --point: brightness(0.955); --point-deep: brightness(1.14); --point-ring: color-mix(in srgb, var(--ink) 26%, transparent); }
+:root[data-light='night'], .tour { --point: brightness(1.2); --point-deep: brightness(1.16); }
+
+@media (hover: hover) {
+  :is(button, summary, select, a[href], [role='button'], label:has(> input[type='file'], > input[type='checkbox']), .bead):where(:not(:disabled, [aria-disabled='true'], .hotspot, .room-tag, .switch)):hover { filter: var(--point); }
+  /* Blue ones are dark by day too: they get lighter. */
+  :is(.btn.primary, .chip.primary, .nav-item[aria-current], .set-row-btn[aria-current], .auth-submit, :is(button, [role='option'])[aria-pressed='true'], [role='option'][aria-selected='true']):where(:not(:disabled, .hotspot, .room-tag)):hover { filter: var(--point-deep); }
+  /* Plain ones have no face to change: a soft one comes under them. */
+  :is(.side-room-btn, .toggle-row, .person-row, .getapp-instead-toggle, .credit-name, .seg:not([aria-pressed='true'], [aria-checked='true'], [aria-selected='true']), .auth-back, .auth-link):where(:not(:disabled)):hover { background: var(--groove); }
+  .set-row-btn:not([aria-current]):hover, summary:hover { background: var(--groove-lit); }
+  /* A switch, a slider's cap and a place to type get a soft ring. */
+  .switch:hover:where(:not(:disabled)), :is(.input, .select, .pf-input, .auth-input):hover:where(:not(:disabled, :focus-visible)), .plan-compass:hover { outline: 2px solid var(--point-ring); outline-offset: 0; }
+  .slider:hover:where(:not(:disabled))::-webkit-slider-thumb { outline: 3px solid var(--point-ring); }
+  .slider:hover:where(:not(:disabled))::-moz-range-thumb { outline: 3px solid var(--point-ring); }
+  .leaflet-bar a:hover { background: var(--groove); }
+}
+
+/* Pressed: it gives way a little, at once. `scale` on its own, so a control's own move stays. */
+:is(button, summary, a[href], [role='button'], label:has(> input[type='file'], > input[type='checkbox'])):where(:not(:disabled, [aria-disabled='true'], .hotspot, .room-tag, .switch, .plan-tool)):active { scale: 0.975; }
+:is(.nav-item, .side-room-btn, .set-row-btn, .toggle-row, .person-row, summary, .light-row-btn, .plan-list-btn):where(:not(:disabled)):active { scale: 0.985; background-color: var(--groove); }
+:is(.plan-tool, .plan-icon-btn, .leaflet-bar a):where(:not(:disabled)):active { scale: 0.94; }
+.slider:active:where(:not(:disabled))::-webkit-slider-thumb { outline: 3px solid var(--focus); }
+.slider:active:where(:not(:disabled))::-moz-range-thumb { outline: 3px solid var(--focus); }
+/* Turned by hand: the ring tells it is held. */
+.plan-compass:active { outline: 3px solid var(--focus); outline-offset: 0; }
+/* The map places its pin with a transform: the pin's drawing answers, not its place. */
+.leaflet-marker-icon.leaflet-interactive:hover { filter: var(--point-deep); }
+.leaflet-marker-icon.leaflet-interactive:active { filter: brightness(0.88); }

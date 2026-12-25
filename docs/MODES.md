@@ -37,7 +37,7 @@ The **Scenes** tab:
   slider is drawn warm to cool in the real colours. A lamp that has one white only greys the warmth out.
 - **Try it** sends the draft to the lights without saving. **Save** saves. When editing: **Duplicate** saves a
   copy ("Cinema copy") and opens it; **Delete** asks first ("Delete the mode “Cinema”?", "You can't get it back.").
-- Every control is at least 48 px; the default arrow cursor; success Droplet, error Step down.
+- Every control is at least 48 px; the default arrow cursor; success Screen Tap, error Double Buzz.
 - **Drawing:** `docs/drawings/modes.html` (UI-MD-001: the editor, its fields, room groups and footer, the
   Your modes and idea cards; `modes.png`) and the motion film `docs/drawings/modes-motion.html`. It flags one
   deviation: the room name in a room group keeps the browser's default heading margin.

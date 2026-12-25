@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from './test';
-import { goTo, isPhone, openPanel, recordSounds, sounds, storeReady, tabs } from './helpers';
+import { BUZZ, clearSounds, goTo, isPhone, openPanel, recordSounds, sounds, storeReady, tabs, TAP } from './helpers';
 
 /** docs/SOUNDS-AND-CURSOR.md: one cursor that never changes, and the click sounds' setting. */
 
@@ -11,7 +11,51 @@ const cursorAt = (page: Page, x: number, y: number) =>
     return el ? `${el.tagName.toLowerCase()}:${getComputedStyle(el).cursor}` : 'none';
   }, [x, y]);
 
+/** Every element on the page that would show anything but the arrow. */
+const odd = (page: Page) => page.evaluate(() => [...document.querySelectorAll('*')].flatMap((e) => {
+  const c = [null, '::before', '::after'].map((p) => getComputedStyle(e, p).cursor);
+  return c.every((x) => x === 'default') ? [] : [`${e.tagName}.${e.getAttribute('class')}: ${c}`];
+}));
+
 test.describe('the cursor is always the default arrow', () => {
+  test('on every page, text fields too', async ({ page }) => {
+    test.slow();
+    for (const path of ['/', '/rooms', '/scenes', '/plan', '/tour', ...['start', 'lights', 'home', 'sun', 'building', 'app', 'people', 'me', 'help', 'credits'].map((s) => `/settings/${s}`)]) {
+      await page.goto(`${path}?demo=1`);
+      await storeReady(page);
+      await expect(page.locator('button').first()).toBeAttached();
+      expect(await odd(page), path).toEqual([]);
+    }
+  });
+
+  test('the browser never drags a link or a picture itself, which would bring its own pointer', async ({ page }) => {
+    await page.goto('/settings/credits?demo=1');
+    const link = page.locator('a[href]').first();
+    await expect(link).toBeVisible();
+    expect(await link.evaluate((a) => a.dispatchEvent(new DragEvent('dragstart', { bubbles: true, cancelable: true })))).toBe(false);
+  });
+
+  test('what you point at and press shows it instead', async ({ page }, info) => {
+    test.skip(isPhone(info), 'a finger does not point');
+    await page.goto('/settings/me?demo=1');
+    const look = (l: Locator) => l.evaluate((e) => { const s = getComputedStyle(e); return [s.filter, s.backgroundColor, s.outlineStyle, s.outlineColor, s.scale].join(' '); });
+    const nav = page.getByRole('navigation', { name: 'Settings' });
+    await expect(nav).toBeVisible();
+    for (const l of [nav.getByRole('button').first(), tabs(page, false).getByRole('button', { name: 'Rooms' }), page.locator('.side-room-btn').first(), page.locator('.side-rooms .switch, .switch').first(), page.getByRole('switch', { name: /Play sounds/ })]) {
+      await page.mouse.move(2, 2);
+      const rest = await look(l);
+      await l.hover();
+      await expect.poll(() => look(l)).not.toBe(rest);
+      expect(await odd(page)).toEqual([]);
+    }
+    const row = nav.getByRole('button').first();
+    await row.hover();
+    await page.mouse.down();
+    await expect.poll(() => row.evaluate((e) => getComputedStyle(e).scale)).not.toBe('none');
+    await page.mouse.move(2, 2); // let go elsewhere: nothing is chosen
+    await page.mouse.up();
+  });
+
   test('buttons, rows, tabs, scene chips and the 3D view', async ({ page }, info) => {
     await page.goto('/?demo=1');
     await expect(page.getByRole('navigation', { name: 'Scenes' })).toBeVisible();
@@ -35,12 +79,7 @@ test.describe('the cursor is always the default arrow', () => {
     expect(await cursorAt(page, cx + 40, cy + 10)).toMatch(/:default$/);
     await page.mouse.up();
 
-    // Every element on the page: nothing but the arrow, except text fields.
-    const odd = await page.evaluate(() => [...document.querySelectorAll('*')].flatMap((e) => {
-      const c = getComputedStyle(e).cursor;
-      return c === 'default' || (c === 'text' && e.matches('input, textarea')) ? [] : [`${e.tagName}.${e.className}: ${c}`];
-    }));
-    expect(odd).toEqual([]);
+    expect(await odd(page)).toEqual([]);
 
     await nav.getByRole('button', { name: 'Settings' }).click();
     await expect(page.getByRole('navigation', { name: 'Settings' })).toBeVisible();
@@ -51,7 +90,7 @@ test.describe('the cursor is always the default arrow', () => {
     expect(disabled.every((c) => c === 'default')).toBe(true);
   });
 
-  test('the Plan: canvas, tools, while dragging a piece and the compass; text fields keep the I-beam', async ({ page }) => {
+  test('the Plan: canvas, tools, while dragging a piece and the compass; text fields keep the arrow too', async ({ page }) => {
     await page.goto('/plan?demo=1');
     await expect(page.getByRole('application', { name: /Floor plan/ })).toBeVisible();
     await storeReady(page);
@@ -99,7 +138,7 @@ test.describe('the cursor is always the default arrow', () => {
       await page.mouse.up();
     }
 
-    // A number field keeps the typing I-beam.
+    // A number field has the arrow as well; the line that blinks in it says where you type.
     // On the phone the bottom sheet can be mid-animation when the wall is tapped, so select and open
     // the inspector until the field shows (slow software WebGL on CI makes this race visible).
     const length = page.getByLabel('Length', { exact: true });
@@ -110,7 +149,7 @@ test.describe('the cursor is always the default arrow', () => {
       await openPanel(page);
       await expect(length).toBeVisible({ timeout: 3000 });
     }).toPass({ timeout: 30_000 });
-    expect(await cursorOf(length)).toBe('text');
+    expect(await cursorOf(length)).toBe('default');
   });
 });
 
@@ -151,14 +190,15 @@ test.describe('sounds', () => {
     expect(await page.evaluate(() => JSON.parse(localStorage.getItem('lumen.sound')!))).toEqual({ on: false, volume: 80 });
   });
 
-  test('Droplet plays when a lamp is switched, Step down on a value the Plan refuses, nothing when off', async ({ page }, info) => {
+  test('a lamp switched is one Screen Tap, a value the Plan refuses a Double Buzz, nothing when off', async ({ page }, info) => {
     await recordSounds(page);
     await page.goto('/rooms?demo=1');
     await storeReady(page);
     const sw = page.locator('main').getByRole('switch').first();
     await sw.click();
-    await expect.poll(async () => (await sounds(page)).includes(900)).toBe(true);
-    expect((await sounds(page)).includes(440)).toBe(false);
+    await expect.poll(async () => (await sounds(page)).includes(TAP)).toBe(true);
+    // One sound an action: the tap is not played again when the store has sent it.
+    expect((await sounds(page)).filter((v) => v === TAP || v === BUZZ)).toEqual([TAP]);
 
     await goTo(page, 'Plan', isPhone(info));
     const length = page.getByLabel('Length', { exact: true });
@@ -173,8 +213,7 @@ test.describe('sounds', () => {
     await length.fill('long');
     await length.press('Enter');
     await expect(page.locator('.pf-error')).toBeVisible();
-    await expect.poll(async () => (await sounds(page)).includes(440)).toBe(true);
-    expect((await sounds(page)).includes(330)).toBe(true);
+    await expect.poll(async () => (await sounds(page)).includes(BUZZ)).toBe(true);
 
     // Sounds off: nothing is scheduled at all.
     await page.evaluate(() => localStorage.setItem('lumen.sound', JSON.stringify({ on: false, volume: 70 })));
@@ -183,6 +222,27 @@ test.describe('sounds', () => {
     await page.locator('main').getByRole('switch').first().click();
     await page.waitForTimeout(200);
     expect(await sounds(page)).toEqual([]);
+  });
+
+  test('every kind of control answers a click from one place; one that is greyed out buzzes', async ({ page }, info) => {
+    await recordSounds(page);
+    await page.goto('/settings/me?demo=1');
+    await storeReady(page);
+    const heard = async () => (await sounds(page)).filter((v) => v === TAP || v === BUZZ);
+    const after = async (act: () => Promise<unknown>, want: number[]) => {
+      await clearSounds(page);
+      await act();
+      await expect.poll(heard).toEqual(want);
+      await page.waitForTimeout(150); // longer than the least time between two of the same
+      expect(await heard()).toEqual(want);
+    };
+    await after(() => page.getByRole('button', { name: 'Hear the tap' }).click(), [TAP]);
+    await after(() => goTo(page, 'Rooms', isPhone(info)), [TAP]); // a tab
+    await after(() => page.locator('main').getByRole('switch').first().click(), [TAP]);
+    await after(async () => { await page.locator('main').getByRole('switch').first().focus(); await page.keyboard.press('Space'); }, [TAP]);
+    // No page has a greyed-out button at all times, so this one is put there.
+    await page.evaluate(() => { const b = document.body.appendChild(document.createElement('button')); b.disabled = true; b.innerHTML = '<span>Not now</span>'; b.id = 'off'; b.style.cssText = 'position:fixed;left:40px;top:40px;width:120px;height:60px;z-index:9999'; });
+    await after(() => page.mouse.click(100, 70), [BUZZ, BUZZ]);
   });
 });
 

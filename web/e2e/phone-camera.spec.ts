@@ -1,5 +1,5 @@
 import { devices, expect, test, type Browser, type Page, type Route, type TestInfo, REAL_HUE } from './test';
-import { emptyHome, isPhone, jpegSize, recordSounds, roomPhotoStore, SHOTS, signedIn, sounds, watchErrors } from './helpers';
+import { BUZZ, emptyHome, isPhone, jpegSize, recordSounds, roomPhotoStore, SHOTS, signedIn, sounds, TAP, watchErrors } from './helpers';
 import { readFileSync } from 'node:fs';
 import type { HomeLayout } from '../../shared/contract';
 
@@ -281,7 +281,7 @@ test('on a computer the photos are taken with the phone: QR code, live photos, t
   // Photo 1 on the phone: it arrives on the computer.
   await camera.setInputFiles({ name: 'room.jpg', mimeType: 'image/jpeg', buffer: await picture(ph, 'photo') });
   await expect(ph.getByRole('img', { name: 'Photo 1 of the Living room' })).toBeVisible();
-  await expect.poll(() => sounds(ph)).toContain(900); // the sound plays a moment after the screen changes
+  await expect.poll(() => sounds(ph)).toContain(TAP); // the sound plays a moment after the screen changes
   await expect(page.getByRole('list', { name: 'Photos from your phone' }).getByRole('img', { name: 'Photo 1 of the Living room' })).toBeVisible();
   await expect(page.getByText('1 photo so far')).toBeVisible();
   await shot(ph, info, '2-phone-tour');
@@ -366,7 +366,7 @@ test('Stop turns the code off at once, keeps the photos, and a new code works', 
   await ph.goto(old);
   await expect(ph.getByRole('heading', { name: 'This code does not work' })).toBeVisible();
   await expect(ph.getByRole('alert')).toHaveText(GONE);
-  await expect.poll(() => sounds(ph)).toContain(440); // the sound plays a moment after the screen changes
+  await expect.poll(() => sounds(ph)).toContain(BUZZ); // the sound plays a moment after the screen changes
   await shot(ph, info, '4-phone-gone');
 
   await page.getByRole('button', { name: 'Show a new code' }).click();
@@ -395,7 +395,7 @@ test('an old code that cannot be renewed stops asking, with one error sound', as
   await computer(page, w);
   await toPhotoStep(page);
   await expect(page.getByRole('img', { name: /QR code/ })).toBeVisible();
-  const before = (await sounds(page)).filter((v) => v === 440).length;
+  const before = (await sounds(page)).filter((v) => v === BUZZ).length;
   w.createFails = true;
   w.expired = true;
   await expect(page.getByRole('alert')).toHaveText("That is a lot of codes for one scan. Use this computer's camera.");
@@ -404,7 +404,7 @@ test('an old code that cannot be renewed stops asking, with one error sound', as
   const tries = posts();
   await page.waitForTimeout(5000); // more than two polls
   expect(posts()).toBe(tries);
-  expect((await sounds(page)).filter((v) => v === 440).length - before).toBe(1);
+  expect((await sounds(page)).filter((v) => v === BUZZ).length - before).toBe(2); // one Double Buzz
   await expect(page.getByRole('button', { name: "Use this computer's camera instead" })).toBeVisible();
 });
 
@@ -491,7 +491,7 @@ async function recoversFromHang(page: Page, take: () => Promise<Buffer>) {
   const look = await camera.evaluate((e) => ({ display: getComputedStyle(e).display, visibility: getComputedStyle(e).visibility }));
   expect(look.display).not.toBe('none');
   expect(look.visibility).toBe('visible');
-  await expect.poll(() => sounds(page)).toContain(440); // the sound plays a moment after the screen changes
+  await expect.poll(() => sounds(page)).toContain(BUZZ); // the sound plays a moment after the screen changes
 
   hang.on = false;
   await camera.setInputFiles({ name: 'room.jpg', mimeType: 'image/jpeg', buffer: await take() });
@@ -553,7 +553,7 @@ test('back from another app with a code that ran out: plain words to get a new o
   await awayAndBack(ph);
   await expect(ph.getByRole('heading', { name: 'This code does not work' })).toBeVisible();
   await expect(ph.getByRole('alert')).toHaveText(GONE);
-  await expect.poll(() => sounds(ph)).toContain(440); // the sound plays a moment after the screen changes
+  await expect.poll(() => sounds(ph)).toContain(BUZZ); // the sound plays a moment after the screen changes
   await shot(ph, info, '7-phone-ran-out');
   // A reload still says so (the old code is kept for the tab, and the API still refuses it).
   await ph.reload();

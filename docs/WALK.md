@@ -40,7 +40,7 @@ their picture over their word too, so all four stand in one row.
 
 | | Computer | Phone and tablet |
 |---|---|---|
-| Look around | Just move the mouse, no button held: it is locked to the view, the arrow hides and the dot in the middle is the pointer, so you can turn round and round (docs/SOUNDS-AND-CURSOR.md). Where the browser won't lock it, move it over the view and keep it near an edge to keep turning | Drag anywhere on the view, with the other thumb on the stick if you like |
+| Look around | Just move the mouse, no button held: it is locked to the view and the arrow stands still in the middle, so you can turn round and round (docs/SOUNDS-AND-CURSOR.md). Where the browser won't lock it, move it over the view and keep it near an edge to keep turning | Drag anywhere on the view, with the other thumb on the stick if you like |
 | Walk | W A S D, or the up and down arrows | The round stick bottom-left |
 | Turn without the mouse | The left and right arrows, or Q and E (E switches a lamp instead while one has a line round it) | Drag |
 | Walk faster | Hold Shift | Push the stick all the way |
@@ -68,7 +68,7 @@ A game controller does all of it too ("A game controller").
 - Mouse look (a computer: a mouse, not a finger or pen) locks the mouse to the view (Pointer Lock). Walking in
   from a mouse click or a key locks it at once (a finger or a pen, even on a laptop with a touch screen, never
   locks it, and touch stays as it is); any click on the view while it is free only locks it (it does not switch
-  a lamp or open a wall). While locked, the arrow hides, the dot in the middle is the pointer, and every move turns
+  a lamp or open a wall). While locked, the arrow stands in the middle of the view (drawn by Lumen, for the browser hides its own), and every move turns
   the view 0.0032 rad a pixel (a drag's rate), so turning never runs out; looking up or down stops at 80°. A single
   move of more than 400 px is dropped (some browsers send one huge jump right after locking). The edge bands do
   nothing while locked. A left click (press and let go without moving) acts on what is under the dot, not under the
@@ -382,7 +382,7 @@ down. Nothing moves on by itself. The figure's legs still step.
 ## Words
 
 - Hint, shown for 6 s after walking in, and again from **More**, **How to walk**: computer "Move the mouse to look around. W A S
-  D to walk. Click a lamp under the dot, or press E, to turn it on or off. Click a wall to measure it. V to see
+  D to walk. Click a lamp under the arrow, or press E, to turn it on or off. Click a wall to measure it. V to see
   through your own eyes. Esc frees the mouse; Esc again to leave."; where the mouse can't be locked "Move the mouse to
   look. Keep it near an edge to turn round. W A S D to walk. Click a lamp, or press E, to turn it on or off. Click a
   wall to measure it. V to see through your own eyes. Esc to leave."; phone "Drag to look around. Use the stick to walk.

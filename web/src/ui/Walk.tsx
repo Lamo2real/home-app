@@ -14,6 +14,7 @@ import { readItem, writeItem } from '../lib/storage';
 import { wordsBeside, type Box, type Side } from '../lib/walk-aim';
 import { readWalkMap, rememberWalkMap } from '../lib/walk-map';
 import { rememberWalkWalls } from '../lib/walk-walls';
+import { pointerLook } from '../lib/pointer';
 import { useWindowViews, viewsLine, windowViewsUrl } from '../lib/window-views';
 import { scenesByPad, useWalkPad } from './walk-pad';
 import { WalkMap } from './WalkMap';
@@ -29,6 +30,19 @@ export const useTallPhone = () => useMediaQuery('(max-width: 479px)');
 
 /** The stick has been pushed on this device: it needs no words any more. */
 const STICK_KEY = 'lumen.walkStick';
+
+/**
+ * The arrow the computer shows, drawn (docs/SOUNDS-AND-CURSOR.md): a browser that locks the mouse to the view hides its own.
+ * Black with a white edge on a Mac, white with a black edge elsewhere. Its tip is on the spot a click acts on.
+ */
+function Arrow() {
+  const [fill, edge] = pointerLook(navigator.userAgent);
+  return (
+    <svg width="15" height="22" viewBox="0 0 15 22" aria-hidden="true">
+      <path d="M1.5 1.5v15.6l3.6-3.4 2.3 5.4 2.7-1.1-2.3-5.3h4.9z" fill={fill} stroke={edge} strokeWidth="1.3" strokeLinejoin="round" />
+    </svg>
+  );
+}
 
 /** How long the hint stays after walking in, ms. */
 const HINT_MS = 6000;
@@ -122,12 +136,29 @@ export function WalkHud({ house, aim, coarse, stick, sheet, bigMap = false, onBi
   const words = coarse
     ? 'Drag to look around. Use the stick to walk. Tap a lamp to turn it on or off. Tap a wall to measure it.'
     : locks
-      ? `Move the mouse to look around. W A S D to walk. Click a lamp under the dot, or press E, to turn it on or off. Click a wall to measure it. ${vKey} Esc frees the mouse; Esc again to leave.`
+      ? `Move the mouse to look around. W A S D to walk. Click a lamp under the arrow, or press E, to turn it on or off. Click a wall to measure it. ${vKey} Esc frees the mouse; Esc again to leave.`
       : `Move the mouse to look. Keep it near an edge to turn round. W A S D to walk. Click a lamp, or press E, to turn it on or off. Click a wall to measure it. ${vKey} Esc to leave.`;
   // Freed mid-walk (Esc, another window): a click on the view locks it again.
   const freed = locks && !mouse!.locked && !mouse!.asking && !sheet;
   // The note takes the hint's place at once (More still shows the hint).
   useEffect(() => { if (freed) setHint(false); }, [freed]);
+
+  // The mouse locked to the view: the arrow stands in the middle, and a press shows on the lamp's name.
+  const arrow = locks && mouse!.locked;
+  const [pressed, setPressed] = useState(false);
+  useEffect(() => {
+    if (!arrow) return;
+    const down = (e: PointerEvent) => { if (e.button === 0) setPressed(true); }, up = () => setPressed(false);
+    window.addEventListener('pointerdown', down, true);
+    window.addEventListener('pointerup', up, true);
+    window.addEventListener('pointercancel', up, true);
+    return () => {
+      window.removeEventListener('pointerdown', down, true);
+      window.removeEventListener('pointerup', up, true);
+      window.removeEventListener('pointercancel', up, true);
+      setPressed(false);
+    };
+  }, [arrow]);
 
   const eyes = () => house?.setWalkCamera(third ? 'first' : 'third');
   const eyesName = third ? 'See through my eyes' : 'See me from behind', EyesIcon = third ? Eye : PersonStanding;
@@ -138,11 +169,12 @@ export function WalkHud({ house, aim, coarse, stick, sheet, bigMap = false, onBi
 
   return (
     <>
-      <div className="walk-dot" data-aim={!!aim && !near} aria-hidden="true" />
+      {/* Freed by Esc, the computer's own arrow is back: nothing else that looks like a pointer then. */}
+      {!freed && <div className="walk-dot" data-aim={!!aim && !near} data-arrow={arrow || undefined} aria-hidden="true">{arrow && <Arrow />}</div>}
       {/* Always there, so a screen reader hears each lamp as it comes under the dot. */}
       <div className="walk-aim-live" role="status" aria-live="polite">
         {aim && !card && (
-          <p ref={named} className="walk-aim glass">
+          <p ref={named} className="walk-aim glass" data-pressed={pressed || undefined}>
             <span className="walk-aim-name">{aim.name}</span>
             <span className="walk-aim-state">
               {!aim.reachable ? 'Can’t reach this lamp' : aim.pending ? (aim.on ? 'Turning on…' : 'Turning off…') : aim.on ? 'On' : 'Off'}

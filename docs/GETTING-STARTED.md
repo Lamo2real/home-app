@@ -34,7 +34,7 @@ Six steps, always in this order:
 
 The list shows a numbered mark for each step, a tick when it is done, and "You are here" on the first step that is
 neither done nor skipped. Only that step is open: its why line, one big button, and **Skip this step**. A skipped
-step shows "Skipped" and **Bring it back**. The Droplet plays when a step becomes done, never on the first look.
+step shows "Skipped" and **Bring it back**. The Screen Tap plays when a step becomes done, never on the first look.
 
 ### How a step is known to be done
 
@@ -79,7 +79,7 @@ real code. `/?demo=1` alone is unchanged and shows no checklist. e2e walks it in
 
 ## Rules the UI keeps
 
-48 px targets, one arrow cursor, Droplet for a step done and Step down for an error, no glints. The spec sheet is
+48 px targets, one arrow cursor, Screen Tap for a step done and Double Buzz for an error, no glints. The spec sheet is
 `docs/drawings/getting-started.html` (motion: `getting-started-motion.html`).
 
 ## The invite email
