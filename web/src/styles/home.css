@@ -77,6 +77,13 @@
 .tod-row-sub { display: block; font-size: var(--fs-s); font-weight: 450; line-height: 1.35; color: var(--ink-2); }
 .tod-check { flex: none; width: 18px; }
 .tod-row[data-live='true'] { margin-bottom: 6px; }
+/* A phone on its side: all six rows are on the screen at once, each still a finger high. */
+@media (max-height: 430px) {
+  .tod-menu { gap: 0; padding: 4px; max-height: calc(100dvh - var(--below-bar) - 8px); }
+  .tod-row { padding-block: 0; }
+  .tod-row-sub { line-height: 1.2; }
+  .tod-row[data-live='true'] { margin-bottom: 0; }
+}
 @media (hover: hover) { .tod-row:hover:not([aria-selected='true']) { background: var(--groove); } }
 .tod-row[aria-selected='true'] { background: var(--mat-enamel); color: var(--on-enamel); box-shadow: inset 0 0 0 1px var(--enamel-lit); }
 .tod-row[aria-selected='true'] :is(.tod-row-icon, .tod-row-sub) { color: var(--on-enamel); }
