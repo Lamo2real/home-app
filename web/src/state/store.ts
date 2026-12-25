@@ -25,6 +25,7 @@ import type { PlaceParcel } from '../lib/place-file';
 import { playSound } from '../lib/sound';
 import { NO_SETUP, readSetup, type SetupKept, type StepId } from '../lib/setup';
 import { readItem, writeItem } from '../lib/storage';
+import { dropUnsent, forgetUnsent, keepUnsent, readUnsent, type Unsent } from '../lib/unsent';
 
 /** 'hue_busy': Hue said "too many requests" before the home ever loaded; the app tries again by itself. */
 type Status = 'booting' | 'signed_out' | 'unlinked' | 'ready' | 'error' | 'hue_busy';
@@ -87,6 +88,8 @@ const CONFIRM_TIMEOUT = 4000;
 export const POLL_MS = 5000;
 const DEMO_POLL_MS = 3000;
 const PENDING_POLL_MS = 1500;
+/** A poll older than this when the app comes back is taken for lost. */
+const OLD_POLL_MS = 4000;
 /** While Hue is busy, polls slow down: doubling from POLL_MS up to this. */
 const BUSY_POLL_MAX_MS = 60_000;
 /** The longest wait the API's `retryInSeconds` can ask for: its back-off ceiling, so a bad value can't stop polling. */
@@ -104,6 +107,16 @@ const ROOM_TRANSITION_MS = 400;
 const SLIDER_THROTTLE_MS = 150;
 /** Layout edits are saved this long after the last one. */
 const SAVE_DEBOUNCE_MS = 800;
+/** A save that did not get through is tried again after 5 s, 10 s, 20 s … up to a minute, and when the internet is back. */
+const SAVE_RETRY_FIRST_MS = 5000;
+const SAVE_RETRY_MAX_MS = 60_000;
+/** Other devices saved first this many times in a row: wait a little instead of racing them. */
+const MAX_CLASHES = 5;
+/** Signing out waits this long for a last try at saving the floor plan. */
+const SIGN_OUT_SAVE_MS = 4000;
+export const NOT_SAVED_TEXT = 'Your floor plan is not saved yet. Lumen keeps trying by itself.';
+/** What the owner is told stays this long, or until Dismiss. */
+export const MESSAGE_MS = 10_000;
 
 /** Hue (or the API on its behalf) said "too many requests". */
 function isRateLimited(e: unknown): boolean {
@@ -215,6 +228,12 @@ const OFFERED_KEY = 'lumen.hue.offered';
 /** A slider target waiting to be sent: one command, the lights it should move to `expected`. */
 type SliderEntry = { target: LightCommand['target']; command: LightTarget; expected: Map<string, LightTarget> };
 
+/** A request to these lamps, on its way or (not `sent` yet) waiting for the one before it. */
+type Flight = { lamps: Set<string>; sent: boolean; done: Promise<unknown> };
+
+/** Does this new target replace a slider move still waiting? Only a plain "on" does not: it leaves the brightness alone. */
+const replaces = (t: LightTarget | undefined) => !!t && (!t.on || Object.keys(t).length > 1);
+
 /**
  * Why a whole send failed, as a per-lamp reason (the request never reached the bridge,
  * so "the bridge refused" would be wrong). Null when the session or link ended instead.
@@ -222,7 +241,7 @@ type SliderEntry = { target: LightCommand['target']; command: LightTarget; expec
 function sendFailureReason(e: unknown): string | null {
   if (!(e instanceof ProviderError)) return 'unavailable';
   if (e.code === 'signed_out' || e.code === 'hue_not_linked' || e.code === 'hue_client_not_configured') return null;
-  if (e.code === 'network') return 'offline';
+  if (e.code === 'network' || e.code === 'timeout') return 'offline';
   if (e.code === 'hue_rate_limited' || e.status === 429) return 'busy';
   if (e.status >= 400 && e.status < 500) return 'rejected';
   return 'unavailable';
@@ -242,6 +261,26 @@ function canon(v: unknown): string {
   }
   return JSON.stringify(v) ?? 'null';
 }
+
+/** A short fingerprint of what a layout holds (not its version): equal for equal plans (cyrb53). */
+function print(layout: HomeLayout): string {
+  const text = canon({ ...layout, version: 0 });
+  let a = 0xdeadbeef, b = 0x41c6ce57;
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    a = Math.imul(a ^ c, 2654435761);
+    b = Math.imul(b ^ c, 1597334677);
+  }
+  a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909);
+  b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
+  return `${text.length}.${(4294967296 * (2097151 & b) + (a >>> 0)).toString(36)}`;
+}
+
+/** The emails box is not ticked, so the API keeps this account's home closed (CONTRACT v1.17 "The gate"). */
+const isClosed = (me: MeResponse | null) => !!me?.consent && !me.consent.subscribed && !me.consent.exempt;
+
+/** Will asking again give the same "no"? True for an answer about the plan itself, not for trouble on the way. */
+const isFinal = (e: unknown) => e instanceof ProviderError && e.status >= 400 && e.status < 500 && e.status !== 408 && e.status !== 429;
 
 type Keyed = { id: string };
 
@@ -360,7 +399,14 @@ function mergeWalls(base: Wall[] | undefined, local: Wall[], next: Wall[]): Wall
     out[at] = applyLocalChanges(next[at]!, bw, local[j]!);
   });
   const result = out.filter((w): w is Wall => w !== null);
-  for (const j of added) if (!pairedLocal.has(j)) result.push(structuredClone(local[j]!));
+  // Added here. The server may have it already (a save that got through while its answer was lost): once is enough.
+  const theirs = nextKeys.filter((_, x) => !usedNext.has(x));
+  for (const k of baseKeys) { const x = theirs.indexOf(k); if (x >= 0) theirs.splice(x, 1); }
+  for (const j of added) {
+    if (pairedLocal.has(j)) continue;
+    const x = theirs.indexOf(localKeys[j]!);
+    if (x >= 0) theirs.splice(x, 1); else result.push(structuredClone(local[j]!));
+  }
   return result;
 }
 
@@ -442,8 +488,11 @@ export class Store {
   private listeners = new Set<() => void>();
   private pollTimer: ReturnType<typeof setTimeout> | null = null;
   private inflight: Promise<boolean> | null = null;
+  /** When the poll on its way was asked for, and its number: one given up on may still answer, and is not listened to. */
+  private inflightAt = 0;
+  private poll = 0;
   private booting: Promise<void> | null = null;
-  /** True once the layout is the owner's own (saved, or the stripped starting copy), not the demo's. */
+  /** True once the server's layout was read (or it had none): the layout is the owner's own. Nothing is saved before. */
   private ownLayout = false;
   /** Target of each failed command: the failure holds until a report matches it (CONTRACT §3). */
   private failedTargets: Record<string, LightTarget> = {};
@@ -451,9 +500,24 @@ export class Store {
   private sliderQueue = new Map<string, SliderEntry>();
   private sliderTimer: ReturnType<typeof setTimeout> | null = null;
   private sliderInFlight = false;
+  /** Requests to the lamps, in the order they were asked for: two about the same lamp never overtake each other. */
+  private flights = new Set<Flight>();
+  /** When a request to each lamp last ended: the lamp gets its 4 seconds to report back from there. */
+  private answeredAt = new Map<string, number>();
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
-  private saving = false;
+  /** The save on its way, if any; `saveAgain` when the layout changed meanwhile. */
+  private saving: Promise<void> | null = null;
   private saveAgain = false;
+  /** The server does not have the layout as it is on screen. */
+  private unsaved = false;
+  /** The server said no to the layout as it is: only another change is worth sending. */
+  private refused = false;
+  private retryTimer: ReturnType<typeof setTimeout> | null = null;
+  private retryMs = 0;
+  /** `print` of each copy sent without an answer, since the last answer. */
+  private tried: string[] = [];
+  /** What this device keeps of the unsaved layout, as written. */
+  private kept: string | null = null;
   /** The layout as the server last confirmed it; local edits are rebased from here on a conflict. */
   private savedLayout: HomeLayout | null = null;
   /** Undo history of layout edits; anything else that changes the layout is carried into it. */
@@ -476,6 +540,9 @@ export class Store {
   private busyRetryTimer: ReturnType<typeof setTimeout> | null = null;
   private busyRetryMs = 0;
   private places: PlaceKeeper;
+  /** Where the message on screen comes from: a failed poll (the next good poll takes it away), a plan not saved (a good save does), or something else. */
+  private messageFrom: 'poll' | 'save' | null = null;
+  private messageTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(public provider: Provider, opts: { status?: Status } = {}) {
     const chosen = readSkyPref();
@@ -522,6 +589,26 @@ export class Store {
     if (s.status === 'signed_out' && was.status !== 'signed_out') void this.places.forget();
     this.listeners.forEach((l) => l());
     this.syncLive();
+  }
+
+  /**
+   * Tells the owner something. What a failed poll says stands until a poll works again, and never takes the place of
+   * something else that is still there to be read; anything else goes by itself after a while.
+   */
+  private say(message: string, from: 'poll' | 'save' | null = null) {
+    const standing = this.state.message;
+    if (from === 'poll' && standing && standing !== message && this.messageFrom !== 'poll') return;
+    if (this.messageTimer) { clearTimeout(this.messageTimer); this.messageTimer = null; }
+    this.messageFrom = from;
+    if (from === null) {
+      this.messageTimer = setTimeout(() => {
+        this.messageTimer = null;
+        if (this.state.message !== message || (this.state.status !== 'ready' && this.state.status !== 'unlinked')) return;
+        // Underneath it: a floor plan still not saved is said again.
+        if (this.retryTimer) this.say(NOT_SAVED_TEXT, 'save'); else this.set({ message: null });
+      }, MESSAGE_MS);
+    }
+    this.set({ message });
   }
 
   get scenes(): AppScene[] { return [...BUILT_IN_SCENES, ...this.state.customScenes]; }
@@ -571,13 +658,22 @@ export class Store {
   private async runBoot() {
     try {
       const me = await this.provider.me();
+      if (this.state.me && this.state.me.user.sub !== me.user.sub) this.forgetLayout(); // somebody else's
       this.set({ me, northConfirmed: readFlag(this.northKey(me)), setup: readSetup(readItem(this.setupKey(me))) });
-      if (this.provider.kind === 'hue' && !me.hue.linked) {
-        this.enterUnlinked();
-        return;
-      }
-      const [loaded, scenes] = await Promise.all([this.provider.getLayout(), this.provider.listScenes()]);
-      const layout = loaded && withCleanBuilding(withCleanSite(loaded));
+      const hue = this.provider.kind === 'hue';
+      const linked = !hue || me.hue.linked;
+      // The emails box is not ticked yet: the API keeps the home closed (CONTRACT v1.17), and nothing is made up instead.
+      if (hue && isClosed(me)) { this.enterUnlinked(); return; }
+      await this.saving; // a save on its way ends first, so what is read next is not from before it
+      // The plan is the owner's with or without Hue. Scenes set lamps: without Hue the page opens without them too.
+      const [loaded, scenes] = await Promise.all([
+        this.readLayout(), linked ? this.provider.listScenes() : this.provider.listScenes().catch(() => this.state.customScenes),
+      ]);
+      // Changes the server never got, from this visit or kept on this device: they go on top of what it has.
+      const kept = hue && !this.unsaved ? readUnsent(me.user.sub) : null;
+      if (kept) this.kept = keepUnsent(me.user.sub, kept);
+      const unsent = this.unsaved ? { base: this.savedLayout, layout: this.state.layout, tried: this.tried } : kept;
+      const layout = unsent ? this.bringBack(unsent, loaded) : loaded;
       // Nothing saved yet: start from the demo geometry without its links, once. A later boot
       // keeps the lamps already placed this session instead of stripping them again. Every window
       // gets its id (docs/WINDOW-VIEWS.md "Window ids"), saved below when it is new.
@@ -586,11 +682,14 @@ export class Store {
       if (this.provider.kind === 'hue') this.ownLayout = true;
       // Nothing on the server yet: the starting copy is the base a conflict is rebased from, so
       // only what this device changed on top of it wins over another device's first save.
-      this.savedLayout = layout ?? this.savedLayout ?? initial;
+      this.savedLayout = loaded ?? this.savedLayout ?? initial;
       this.set({ layout: initial, customScenes: scenes });
       this.resetHistory();
-      // Store the starting layout so later loads find one (debounced: a first placement joins it).
-      if (initial !== layout && this.provider.kind === 'hue') this.queueLayoutSave();
+      // Store the starting layout so later loads find one (debounced: a first placement joins it). Without Hue the
+      // sample is only stored once it is changed.
+      if (unsent ? !loaded || print(initial) !== print(loaded) : hue && initial !== layout && (loaded || linked)) this.queueLayoutSave();
+      else this.settled();
+      if (!linked) { this.enterUnlinked(); return; }
       // A failed first fetch leaves the status fail() chose (error, unlinked, signed_out).
       if (!(await this.refresh())) return;
       this.stopBusyRetry();
@@ -607,24 +706,31 @@ export class Store {
   private enterUnlinked() {
     if (this.pollTimer) { clearTimeout(this.pollTimer); this.pollTimer = null; }
     const layout = this.ownLayout ? this.state.layout : unlinkedCopy(this.state.layout);
-    this.ownLayout = true;
     this.failedTargets = {};
     // Settings reads the link from `me`: show "Connect", not a bridge that is gone.
     const me = this.state.me?.hue.linked ? { ...this.state.me, hue: { ...this.state.me.hue, linked: false } } : this.state.me;
     this.set({ status: 'unlinked', me, home: null, layout, selection: null, pending: {}, failed: {}, editMode: false });
   }
 
-  private fail(e: unknown) {
+  /** `from`: 'poll' when nobody asked for what failed. */
+  private fail(e: unknown, from: 'poll' | null = null) {
     if (e instanceof ProviderError && e.code === 'signed_out') { this.set({ status: 'signed_out', message: e.message }); return; }
     if (e instanceof ProviderError && (e.code === 'hue_not_linked' || e.code === 'hue_client_not_configured')) { this.enterUnlinked(); return; }
-    if (isRateLimited(e)) {
+    const { status } = this.state;
+    // The emails were stopped somewhere else (docs/SIGNUP.md): `me` says so now, and the app asks for the tick.
+    if (e instanceof ProviderError && e.code === 'consent_required' && status !== 'booting' && !isClosed(this.state.me)) {
+      void this.refreshMe().then(() => { if (isClosed(this.state.me)) this.enterUnlinked(); else this.say(errorText(e), from); });
+      return;
+    }
+    if (isRateLimited(e) && status !== 'unlinked') {
       // Never a dead end: a loaded home stays on screen with a quiet note; before that, a calm wait.
-      if (this.state.status === 'ready') { this.slowDown(); this.set({ hueBusy: true }); }
+      if (status === 'ready') { this.slowDown(); this.set({ hueBusy: true }); }
       else this.waitForHue();
       return;
     }
     const message = errorText(e);
-    if (this.state.status === 'ready') this.set({ message });
+    // A page that is open stays open (a plan can be drawn before Hue is connected); only the start has an error screen.
+    if (status === 'ready' || status === 'unlinked') this.say(message, from);
     else this.set({ status: 'error', message });
   }
 
@@ -637,7 +743,9 @@ export class Store {
 
   setVisible(visible: boolean) {
     this.visible = visible;
-    if (visible && this.state.status === 'ready') { void this.refresh(); this.schedule(); }
+    // Leaving: a change still waiting goes out now (and is kept on this device first). Coming back: another try.
+    if (visible) this.saveSoon(); else if (this.saveTimer) void this.saveLayoutNow();
+    if (visible && this.state.status === 'ready') { this.refreshNow(); this.schedule(); }
     else if (this.pollTimer) { clearTimeout(this.pollTimer); this.pollTimer = null; }
     this.syncLive();
   }
@@ -645,7 +753,9 @@ export class Store {
   setOnline(online: boolean) {
     if (!online && this.state.online) playSound('error'); // the offline toast
     this.set({ online });
-    if (online && this.state.status === 'ready') void this.refresh();
+    if (online && this.state.status === 'ready') this.refreshNow();
+    if (online) this.saveSoon();
+    if (online && this.state.status === 'error') void this.retry(); // the "Try again" button, pressed for them
   }
 
   private schedule() {
@@ -658,20 +768,30 @@ export class Store {
 
   /** Fetch the truth and reconcile pending commands against it. True when the fetch worked. */
   refresh(): Promise<boolean> {
-    return this.inflight ??= this.fetchAndReconcile().finally(() => { this.inflight = null; });
+    if (this.inflight) return this.inflight;
+    this.inflightAt = Date.now();
+    const asked = this.fetchAndReconcile(++this.poll).finally(() => { if (this.inflight === asked) this.inflight = null; });
+    return this.inflight = asked;
   }
 
-  private async fetchAndReconcile(): Promise<boolean> {
+  /** Back in the app or online again: a poll from before that may never answer (lib/timeout.ts) is not waited for. */
+  private refreshNow() {
+    if (this.inflight && Date.now() - this.inflightAt > OLD_POLL_MS) { this.inflight = null; this.poll++; }
+    void this.refresh();
+  }
+
+  private async fetchAndReconcile(poll: number): Promise<boolean> {
     try {
       const askedAt = Date.now();
       const home = await this.provider.fetchHome();
+      if (poll !== this.poll) return false;
       if (this.state.status === 'unlinked' || this.state.status === 'signed_out') return false;
       if (home.stale) this.slowDown(home.retryInSeconds); else this.busyPollMs = 0;
       this.reconcile(home, askedAt);
-      if (this.state.message && this.state.status === 'ready') this.set({ message: null });
+      if (this.state.message && this.messageFrom === 'poll' && this.state.status === 'ready') this.set({ message: null });
       return true;
     } catch (e) {
-      this.fail(e);
+      if (poll === this.poll) this.fail(e, 'poll');
       return false;
     }
   }
@@ -697,11 +817,12 @@ export class Store {
     for (const l of home.lights) {
       const p = pending[l.id];
       if (p) {
-        // Sent after this snapshot was asked for: it says nothing about that command yet.
-        if (p.since > askedAt) { /* wait for the next one */ }
+        // Sent after this snapshot was asked for, or not sent yet: it says nothing about that command.
+        if (p.since > askedAt || this.waiting(l.id)) { /* wait for the next one */ }
         else if (matches(l, p.target)) { delete pending[l.id]; delete failed[l.id]; delete targets[l.id]; }
         // A stale snapshot says nothing new about the lamp: wait for a fresh one before calling it failed.
-        else if (!home.stale && now - p.since > CONFIRM_TIMEOUT) {
+        // Nor does the time count while the request is on its way: a scene over many lamps takes a while.
+        else if (!home.stale && !this.onItsWay(l.id) && now - Math.max(p.since, this.answeredAt.get(l.id) ?? 0) > CONFIRM_TIMEOUT) {
           delete pending[l.id];
           failed[l.id] = l.reachable ? 'timeout' : 'unreachable';
           targets[l.id] = p.target;
@@ -789,7 +910,7 @@ export class Store {
     for (const r of results) {
       if (r.ok) continue;
       const ids = r.target.type === 'light' ? [r.target.id]
-        : this.state.home?.rooms.find((x) => x.groupedLightId === r.target.id)?.lightIds ?? [];
+        : this.lampsOfGroup(r.target.id);
       this.markFailed(ids, expected, r.error ?? 'rejected');
     }
   }
@@ -800,13 +921,70 @@ export class Store {
     this.fail(e);
   }
 
-  private async run(commands: ReturnType<typeof toCommand>[], expected: Map<string, LightTarget>) {
+  private async run(commands: LightCommand[], expected: Map<string, LightTarget>) {
     if (!commands.length) return;
+    this.dropSliders((id) => replaces(expected.get(id)));
     this.markPending(expected);
+    await this.deliver(commands, expected);
+  }
+
+  /** Sends commands in their turn, and marks what did not work. */
+  private async deliver(commands: LightCommand[], expected: Map<string, LightTarget>) {
+    const lamps = new Set(expected.keys());
+    for (const c of commands) if (c.target.type === 'grouped_light') for (const id of this.lampsOfGroup(c.target.id)) lamps.add(id);
     try {
-      this.applyResults(await this.provider.send(commands), expected);
+      this.applyResults(await this.inTurn(lamps, () => this.provider.send(commands)), expected);
     } catch (e) {
       this.failSend(expected, e);
+    }
+  }
+
+  private lampsOfGroup(groupedLightId: string): string[] {
+    return this.state.home?.rooms.find((x) => x.groupedLightId === groupedLightId)?.lightIds ?? [];
+  }
+
+  /**
+   * Runs `send` once every earlier request about one of these lamps has ended, so the last thing pressed is the last
+   * thing a lamp hears. Requests about other lamps go side by side. Each one ends (the provider's time limits).
+   */
+  private inTurn<T>(lamps: Set<string>, send: () => Promise<T>): Promise<T> {
+    const before = [...this.flights].filter((f) => [...lamps].some((id) => f.lamps.has(id))).map((f) => f.done);
+    const flight: Flight = { lamps, sent: !before.length, done: Promise.resolve() };
+    this.flights.add(flight);
+    const work = (async () => {
+      try {
+        if (before.length) { await Promise.all(before); flight.sent = true; }
+        return await send();
+      } finally {
+        this.flights.delete(flight);
+        const now = Date.now();
+        for (const id of lamps) this.answeredAt.set(id, now);
+      }
+    })();
+    flight.done = work.catch(() => undefined);
+    return work;
+  }
+
+  /** A request to this lamp has not gone out yet. */
+  private waiting(id: string) { return [...this.flights].some((f) => !f.sent && f.lamps.has(id)); }
+  /** Something was asked of this lamp that has no answer yet. */
+  private onItsWay(id: string) {
+    return [...this.flights].some((f) => f.lamps.has(id)) || [...this.sliderQueue.values()].some((q) => q.expected.has(id));
+  }
+
+  /**
+   * Forgets slider moves still waiting for these lamps: a newer press took their place, and sent late they would undo
+   * it. A room's move goes on for its other lamps, one by one.
+   */
+  private dropSliders(gone: (lightId: string) => boolean) {
+    for (const [key, q] of [...this.sliderQueue]) {
+      const rest = [...q.expected].filter(([id]) => !gone(id));
+      if (rest.length === q.expected.size) continue;
+      this.sliderQueue.delete(key);
+      for (const [id, t] of rest) {
+        // A lamp with a move of its own in the queue moved after the room did: that one stands.
+        if (!this.sliderQueue.has(`light:${id}`)) this.sliderQueue.set(`light:${id}`, { target: { type: 'light', id }, command: t, expected: new Map([[id, t]]) });
+      }
     }
   }
 
@@ -862,14 +1040,9 @@ export class Store {
     const expected = new Map<string, LightTarget>();
     for (const b of batch) for (const [id, t] of b.expected) expected.set(id, t);
     this.sliderInFlight = true;
-    try {
-      this.applyResults(await this.provider.send(batch.map((b) => toCommand(b.target, b.command, SLIDER_TRANSITION_MS))), expected);
-    } catch (e) {
-      this.failSend(expected, e);
-    } finally {
-      this.sliderInFlight = false;
-      if (this.sliderQueue.size) this.sliderTimer ??= setTimeout(() => void this.flushSliders(), 0);
-    }
+    await this.deliver(batch.map((b) => toCommand(b.target, b.command, SLIDER_TRANSITION_MS)), expected);
+    this.sliderInFlight = false;
+    if (this.sliderQueue.size) this.sliderTimer ??= setTimeout(() => void this.flushSliders(), 0);
   }
 
   setRoomOn(hueRoomId: string, on: boolean) {
@@ -915,7 +1088,7 @@ export class Store {
     const home = this.state.home;
     if (!home) return;
     const any = hueRoomId ? home.lights.some((l) => l.roomId === hueRoomId) : home.lights.length > 0;
-    if (!any) { this.refuse(() => this.set({ message: 'There are no lamps to set yet. Add them in the Philips Hue app.' })); return; }
+    if (!any) { this.refuse(() => this.say('There are no lamps to set yet. Add them in the Philips Hue app.')); return; }
     const { commands, expected } = planScene(scene, home, hueRoomId, intendedHome(home, this.state.pending));
     if (scene.timeOfDay && !hueRoomId) this.set({ timeOfDay: scene.timeOfDay });
     playSound('success');
@@ -925,10 +1098,17 @@ export class Store {
 
   async recallHueScene(id: string) {
     playSound('success');
-    try { await this.provider.recallHueScene(id); await this.refresh(); }
+    // The scene decides about its lamps now: slider moves still waiting are dropped, and nothing asked before is expected.
+    const home = this.state.home;
+    const room = home?.hueScenes.find((x) => x.id === id)?.roomId ?? null;
+    const inRoom = home?.lights.filter((l) => l.roomId === room) ?? [];
+    const lamps = new Set((inRoom.length ? inRoom : home?.lights ?? []).map((l) => l.id));
+    this.dropSliders((x) => lamps.has(x));
+    this.set({ pending: Object.fromEntries(Object.entries(this.state.pending).filter(([x]) => !lamps.has(x))) });
+    try { await this.inTurn(lamps, () => this.provider.recallHueScene(id)); await this.refresh(); }
     catch (e) {
       // Something the owner just asked for did not happen: say so, not only the quiet "behind" note.
-      if (isRateLimited(e) && this.state.status === 'ready') { this.slowDown(); this.set({ hueBusy: true, message: 'Hue is busy. Try that scene again in a moment.' }); return; }
+      if (isRateLimited(e) && this.state.status === 'ready') { this.slowDown(); this.set({ hueBusy: true }); this.say('Hue is busy. Try that scene again in a moment.'); return; }
       this.refuse(() => this.fail(e));
     }
   }
@@ -1054,8 +1234,17 @@ export class Store {
   /** A picture `place.files` names, as a `blob:` link that works until `place` changes. Null when it can't be had now. */
   placePicture(name: string) { return this.places.picture(name); }
 
-  /** Before a sign-out: nothing of the place stays on this device. */
-  forgetPlace() { return this.places.forget(); }
+  /**
+   * Before a sign-out: nothing of the place, or of a floor plan that is not saved, stays on this device. The plan gets
+   * one last try at being saved first.
+   */
+  async forgetPlace() {
+    if (this.unsaved && !this.refused) await Promise.race([this.saveLayoutNow(), new Promise((r) => { setTimeout(r, SIGN_OUT_SAVE_MS); })]);
+    this.unsaved = false;
+    this.settled();
+    forgetUnsent();
+    await this.places.forget();
+  }
 
   // ---------- live sky ----------
 
@@ -1302,55 +1491,137 @@ export class Store {
     });
   }
 
-  /** A layout edit not yet saved (waiting for the debounce, or on its way). The update pop-up waits for it. */
+  /** A layout change the server does not have yet, and still can get. The update pop-up waits for it. */
   layoutSavePending(): boolean {
-    return !!this.saveTimer || this.saving;
+    return this.unsaved && !this.refused;
   }
 
   /** Debounced by SAVE_DEBOUNCE_MS. Saves run one at a time, each carrying the version the last one returned. */
   private queueLayoutSave() {
+    this.unsaved = true;
+    this.refused = false;
     if (this.saveTimer) clearTimeout(this.saveTimer);
-    this.saveTimer = setTimeout(() => { this.saveTimer = null; void this.saveLayoutNow(); }, SAVE_DEBOUNCE_MS);
+    this.saveTimer = setTimeout(() => { void this.saveLayoutNow(); }, SAVE_DEBOUNCE_MS);
   }
 
-  private async saveLayoutNow() {
-    if (this.saving) { this.saveAgain = true; return; }
-    this.saving = true;
-    try {
-      const sent = this.state.layout;
-      const saved = await this.provider.saveLayout(sent);
-      this.savedLayout = { ...sent, version: saved.version };
-      this.set({ layout: { ...this.state.layout, version: saved.version } });
-    } catch (e) {
-      if (e instanceof ProviderError && e.code === 'version_conflict') await this.resolveConflict();
-      else this.fail(e);
-    } finally {
-      this.saving = false;
+  /** Another try at a save that did not get through, without waiting for its turn. */
+  private saveSoon() {
+    if (this.retryTimer) void this.saveLayoutNow();
+  }
+
+  /** Saves the layout as it is now. Ends when the server has it, or when that did not work (then it is tried again later). */
+  private saveLayoutNow(): Promise<void> {
+    if (this.saveTimer) { clearTimeout(this.saveTimer); this.saveTimer = null; }
+    if (this.retryTimer) { clearTimeout(this.retryTimer); this.retryTimer = null; }
+    // Never over a copy that was not read, nor for somebody who signed out.
+    if (!this.unsaved || (this.provider.kind === 'hue' && !this.ownLayout) || this.state.status === 'signed_out') return Promise.resolve();
+    if (this.saving) { this.saveAgain = true; return this.saving; }
+    return this.saving = this.sendLayout().finally(() => {
+      this.saving = null;
       if (this.saveAgain) { this.saveAgain = false; void this.saveLayoutNow(); }
       // A site saved just now: the API can answer for it (it said there was none before).
       if (this.state.skyStatus === 'no_site') this.skyNextAt = 0;
       this.syncLive();
+    });
+  }
+
+  private async sendLayout() {
+    this.keepOnDevice();
+    for (let clashes = 0; ; clashes++) {
+      const sent = this.state.layout;
+      try {
+        const saved = await this.provider.saveLayout(sent);
+        this.savedLayout = { ...sent, version: saved.version };
+        const same = sameContent(sent, this.state.layout);
+        this.set({ layout: { ...this.state.layout, version: saved.version } });
+        this.tried = [];
+        this.retryMs = 0;
+        if (same) { this.unsaved = false; this.settled(); } else this.keepOnDevice();
+        return;
+      } catch (e) {
+        if (!(e instanceof ProviderError && e.code === 'version_conflict') || clashes >= MAX_CLASHES) {
+          if (!isFinal(e) && !this.tried.includes(print(sent))) this.tried = [...this.tried.slice(-19), print(sent)];
+          this.keepOnDevice();
+          this.notSaved(e);
+          return;
+        }
+      }
+      // Another device saved first: this device's changes go on top of its copy, and are sent again.
+      try {
+        const theirs = await this.readLayout();
+        if (!theirs) throw new ProviderError('no_layout', 'No layout has been saved yet.');
+        const was = this.state.layout;
+        const layout = this.onTopOf(theirs, was);
+        this.savedLayout = theirs;
+        this.tried = [];
+        this.set({ layout, planSelection: this.selectionAfter(was, layout) });
+        this.keepOnDevice();
+      } catch (e) { this.notSaved(e); return; }
     }
   }
 
-  /** Another device saved first: put this device's edits on top of its copy and save once more. */
-  private async resolveConflict() {
-    const loaded = await this.provider.getLayout().catch(() => null);
-    const fresh = loaded && withCleanBuilding(withCleanSite(loaded));
-    if (!fresh) { this.set({ message: "Couldn't save the layout. Try again in a moment." }); return; }
-    const local = this.state.layout;
-    const merged = rebaseLayout(this.savedLayout, local, fresh);
-    try {
-      const saved = await this.provider.saveLayout(merged);
-      this.savedLayout = { ...merged, version: saved.version };
-      // Edits made while this ran stay on top (the queued save that follows carries them).
-      const now = this.state.layout === local ? merged : rebaseLayout(local, this.state.layout, merged);
-      this.set({ layout: { ...now, version: saved.version }, planSelection: this.selectionAfter(this.state.layout, now) });
-    } catch {
-      this.savedLayout = fresh;
-      this.set({ layout: fresh, planSelection: this.selectionAfter(this.state.layout, fresh), message: 'Someone else changed the layout. Showing the latest version.' });
-      this.resetHistory();
+  /** The server's copy, checked. Null when it has none. */
+  private async readLayout(): Promise<HomeLayout | null> {
+    const loaded = await this.provider.getLayout();
+    return loaded && withCleanBuilding(withCleanSite(loaded));
+  }
+
+  /** `local` with everything changed here since the server's last known copy, on top of `theirs`. */
+  private onTopOf(theirs: HomeLayout, local: HomeLayout): HomeLayout {
+    // Theirs is what this device started from, or sent without hearing back: nobody else changed anything.
+    const now = print(theirs);
+    if (this.tried.includes(now) || (this.savedLayout && print(this.savedLayout) === now)) return { ...local, version: theirs.version };
+    return rebaseLayout(this.savedLayout, local, theirs);
+  }
+
+  /** Changes the server never got, on top of what it has now (`loaded`, null when it has nothing). */
+  private bringBack(unsent: Unsent, loaded: HomeLayout | null): HomeLayout {
+    const layout = withCleanBuilding(withCleanSite(unsent.layout));
+    this.savedLayout = unsent.base;
+    this.tried = [...unsent.tried, print(layout)]; // it may have been on its way when Lumen was closed
+    return loaded ? this.onTopOf(loaded, layout) : layout;
+  }
+
+  /** The save did not work. The change stays on screen, with its undo, and on this device; it is sent again unless the answer was a clear no. */
+  private notSaved(e: unknown) {
+    if (e instanceof ProviderError && (e.code === 'signed_out' || e.code === 'consent_required')) { this.fail(e); return; }
+    if (isFinal(e) && !(e instanceof ProviderError && (e.code === 'version_conflict' || e.code === 'no_layout'))) {
+      this.refused = true;
+      this.say(e instanceof ProviderError && e.code === 'layout_too_large' ? errorText(e) : 'Your last change can’t be saved. Undo it, or change it again.');
+      return;
     }
+    if (!this.retryMs) this.say(NOT_SAVED_TEXT, 'save'); // said once, and it stands until the plan is saved
+    this.retryMs = this.retryMs ? Math.min(this.retryMs * 2, SAVE_RETRY_MAX_MS) : SAVE_RETRY_FIRST_MS;
+    this.retryTimer = setTimeout(() => { void this.saveLayoutNow(); }, this.retryMs);
+  }
+
+  private keepOnDevice() {
+    const sub = this.state.me?.user.sub;
+    if (this.provider.kind !== 'hue' || !sub || !this.unsaved) return;
+    this.kept = keepUnsent(sub, { base: this.savedLayout, layout: this.state.layout, tried: this.tried });
+  }
+
+  /** The server has the layout as it is: nothing waits, and nothing is kept on this device. */
+  private settled() {
+    this.unsaved = false;
+    this.refused = false;
+    this.tried = [];
+    this.retryMs = 0;
+    for (const t of [this.saveTimer, this.retryTimer]) if (t) clearTimeout(t);
+    this.saveTimer = this.retryTimer = null;
+    const sub = this.state.me?.user.sub;
+    if (this.kept !== null && sub) dropUnsent(sub, this.kept);
+    this.kept = null;
+    if (this.state.message === NOT_SAVED_TEXT) this.set({ message: null });
+  }
+
+  /** Another account in the same window: nothing of the home before it stays. */
+  private forgetLayout() {
+    this.unsaved = false;
+    this.settled();
+    this.ownLayout = false;
+    this.savedLayout = null;
+    this.set({ layout: structuredClone(demoLayout) as HomeLayout, customScenes: [] });
   }
 
   // ---------- scenes ----------
@@ -1359,7 +1630,7 @@ export class Store {
   async saveCustomScene(scene: AppScene): Promise<boolean> {
     const targets = Object.keys(scene.lights ?? {}).length + Object.keys(scene.rooms ?? {}).length
       + Object.keys(scene.archetypes ?? {}).length + (scene.default ? 1 : 0);
-    if (!targets) { this.refuse(() => this.set({ message: 'There are no lamps to save in a scene yet.' })); return false; }
+    if (!targets) { this.refuse(() => this.say('There are no lamps to save in a scene yet.')); return false; }
     try {
       const saved = await this.provider.saveScene(scene);
       playSound('success');

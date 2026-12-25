@@ -6,6 +6,7 @@ import { forgetPhotos } from './photo-store';
 import { readItem, writeItem } from './storage';
 import { STREET_DB } from './street-source';
 import { sayStreetYes } from './street-yes';
+import { forgetUnsent } from './unsent';
 
 export const ACCOUNT_KEY = 'lumen.account';
 /** Kept per device but about one person's home. Sound, install and update choices stay. */
@@ -21,6 +22,7 @@ export function noteAccount(sub: string): boolean {
   if (before === null) return false;
   PERSONAL.forEach((k) => writeItem(k, null));
   sayStreetYes(null);
+  forgetUnsent();
   PERSONAL_SESSION.forEach((k) => writeItem(k, null, 'session'));
   try { PERSONAL_DB.forEach((db) => indexedDB.deleteDatabase(db)); } catch { /* no IndexedDB: nothing is kept there */ }
   forgetPhotos();

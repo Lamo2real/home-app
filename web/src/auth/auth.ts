@@ -7,6 +7,7 @@
 import type { RuntimeConfig } from '../../../shared/contract';
 import { noteAccount } from '../lib/account';
 import { writeItem } from '../lib/storage';
+import { API_TIMEOUT_MS, timed } from '../lib/timeout';
 import { NETWORK_TEXT } from '../providers/types';
 
 type Tokens = { accessToken: string; expiresAt: number; refreshToken?: string; email?: string };
@@ -180,9 +181,10 @@ export class Auth {
     if (this.tokens && this.tokens.expiresAt > Date.now()) return this.tokens.accessToken;
     const refreshToken = this.tokens?.refreshToken ?? readStored().refreshToken;
     if (!refreshToken) return null;
-    this.refreshing ??= this.call<InitiateResponse>('InitiateAuth', {
+    // With a time limit: every call to the API waits for this one, so one that never answers would stop them all.
+    this.refreshing ??= timed(API_TIMEOUT_MS, () => this.call<InitiateResponse>('InitiateAuth', {
       AuthFlow: 'REFRESH_TOKEN_AUTH', AuthParameters: { REFRESH_TOKEN: refreshToken },
-    })
+    }))
       .then((r) => {
         if (!r.AuthenticationResult) throw new AuthError('refresh', 'Session ended.');
         this.accept(r.AuthenticationResult);

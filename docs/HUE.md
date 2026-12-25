@@ -80,6 +80,13 @@ allowance used up (`X-RateLimit-Remaining: 0`) `X-RateLimit-Reset`, else 30 s do
 the app gets the last good snapshot marked `stale` and shows "Hue is busy. Lights may be a few seconds
 behind."
 
+## The last press wins
+
+`state/store.ts` sends two requests about the same lamp one after the other, in the order they were pressed; requests
+about other lamps go side by side. A slider move still waiting is dropped when a newer press (off, a room, a scene)
+decides about the same lamp. A lamp has 4 seconds to report a change, counted from the answer to its request, not
+from the press. Every request has a time limit (`lib/timeout.ts`), so one that never answers can't hold up the rest.
+
 ## Secrets
 
 `home-app/hue-client` (`{clientId, clientSecret, appId}`, set by the owner) and `home-app/hue-tokens`

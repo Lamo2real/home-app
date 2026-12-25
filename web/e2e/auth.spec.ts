@@ -23,6 +23,7 @@ async function deployed(page: Page, opts: { firstSignIn?: boolean } = {}) {
     return r.fulfill({ json: {} });
   });
   await page.route('**/api/me', (r) => r.fulfill({ json: { user: { sub: 'u', email: 'me@example.com' }, hue: { linked: false, clientConfigured: false } } }));
+  await page.route('**/api/layout', (r) => r.fulfill({ status: 404, json: { error: { code: 'no_layout', message: 'No layout has been saved yet.' } } }));
   return seen;
 }
 

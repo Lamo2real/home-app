@@ -235,6 +235,21 @@ and warning stays and works as before. The drawing sheet is `docs/drawings/plan-
 Every edit goes through the store as one operation, is added to the undo history and is saved with
 the existing debounced, conflict-merging `PUT /api/layout`. Any edit sets `placeholder: false`.
 
+Nobody loses their own plan (`state/store.ts`, `lib/unsent.ts`):
+
+- The saved plan is read with or without Hue connected. The sample home shows only when the API says 404
+  `no_layout`, and nothing is saved before the API's copy was read.
+- A save that does not get through (no connection, no answer, a 5xx) is tried again after 5 s, 10 s, 20 s … up to a
+  minute, and at once when the internet is back or the app is opened again. One message says so and stands until it is
+  saved. The edit and its undo stay on screen.
+- Until the API has it, the plan is also kept on the device, in `localStorage` under the account's own key
+  (`lumen.unsent.<account>`). The next start puts those changes on top of the API's copy. Signing out tries to save
+  once more and then forgets it; so does somebody else signing in.
+- Leaving the app sends a waiting edit at once.
+- A clear no (a 4xx about the plan itself) is not asked again; the next edit is.
+- Another device saved first: this device's changes go on top of its copy and are sent again, up to five times in a
+  row, then after a pause. Edits are never dropped for it.
+
 ## Validation
 
 The editor never draws a wall longer than 50 m. The plan shows a warning (not a blocker) for: a room whose outline crosses itself, an opening that
