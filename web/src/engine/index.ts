@@ -26,7 +26,7 @@ import {
   maskStrength, ownWallCut, frontWallCut, pickPolar, polygonCentre, roomContext, ROOM_PAD, roomAzimuths, roomFramePoints, shotLevel, shotTime, SMALL_ROOM_M2,
   swingGain, unfillGlow, visibleShare, radiusAt, insetRects, stallSkip, typicalFrame, type MaskRect, wallScale, approach, type Block, type Occluder, type TourEvent, type TourInsets, type TourPhase, type TourShot, type TourStartOptions, TOUR_MS,
 } from '../lib/tour-shots';
-import { WALL_HEIGHT, SHADOW_LAYER, buildCeiling, buildShutDoors, disposeObject, wallTop } from './build';
+import { WALL_HEIGHT, SHADOW_LAYER, buildCeiling, trimOf, buildShutDoors, disposeObject, wallTop } from './build';
 import { dressFor, rehearse, roomSkyOn, roomsFit, roomsLoading, startRooms, stopRooms, type RoomHost } from './materials/library';
 import {
   buildGroundGrid, buildRing, FOCUS_EDGE, FOCUS_FILL, FOCUS_FLOOR, lookOf, partEdges, setBlueprintStrength, setGlow, setGlowStrength, setLook,
@@ -827,6 +827,10 @@ export async function createHouse(
     fitNear();
     fitFar();
     if (light.frame(now, currentSky.exposure)) more = true;
+    // The camera stands in the next room, behind an open wall: over it is your room's ceiling and nothing else.
+    const past = light.over > 0 && walkState ? walkState.roomId : null;
+    if (ceiling) trimOf(ceiling, past);
+    walkOpen.beams(!past);
     if (hold || (walkWaits && walkState && !tourRun)) {
       if (hold === 'yes') buildFirst().catch((e: unknown) => { console.warn('Lumen: could not prepare the first picture', e); hold = ''; requestRender(); });
       if (simple) {

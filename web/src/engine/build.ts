@@ -489,6 +489,16 @@ export function buildShadowRoof(rooms: LayoutRoom[], walls: Wall[]) {
   return group;
 }
 
+/** Only this room's mouldings under the ceiling, or (null) every room's: seen from behind an open wall, the ends of the next room's stand in the air. */
+export function trimOf(ceiling: THREE.Group, roomId: string | null) {
+  for (const m of ceiling.children as THREE.Mesh[]) {
+    const runs = m.userData.runs as Record<string, [number, number]> | undefined;
+    if (!runs) continue;
+    const [from, n] = roomId === null ? [0, Infinity] : (runs[roomId] ?? [0, 0]);
+    m.geometry.setDrawRange(from, n);
+  }
+}
+
 /**
  * The rooms' ceilings, seen from below while walking inside (docs/WALK.md): plaster facing down at
  * the top of the walls, lit by the lamps. Hidden in the dollhouse view; never picked, never casts
@@ -510,17 +520,29 @@ export function buildCeiling(rooms: LayoutRoom[], walls: Wall[], lamps: readonly
     m.name = `ceiling:${room.id}`;
     group.add(m);
   }
-  const edge = cornice(rooms, walls, top);
+  // The mouldings are one mesh each, room after room, so the walk can draw one room's alone (`trimOf`).
+  const each = (make: (room: LayoutRoom) => THREE.BufferGeometry | null) => {
+    const parts: THREE.BufferGeometry[] = [], runs: Record<string, [number, number]> = {};
+    let from = 0;
+    for (const room of rooms) { const g = make(room); if (!g) continue; const n = g.getAttribute('position').count; parts.push(g); runs[room.id] = [from, n]; from += n; }
+    const all = parts.length ? mergeGeometries(parts)! : null;
+    for (const g of parts) g.dispose();
+    return all && { all, runs };
+  };
+  const edge = each((room) => cornice([room], walls, top));
   if (edge) {
-    const m = mesh(edge, M.ceiling, false);
+    const m = mesh(edge.all, M.ceiling, false);
+    m.userData.runs = edge.runs;
     m.position.y = top - 0.002;
     m.raycast = () => {};
     m.name = 'cornice';
     group.add(m);
   }
-  const work = drawsPlain() ? null : plasterwork(rooms, walls.filter((w) => finitePoint(w.a) && finitePoint(w.b) && wallHeight(w) >= top - 0.02), lamps);
+  const high = walls.filter((w) => finitePoint(w.a) && finitePoint(w.b) && wallHeight(w) >= top - 0.02);
+  const work = drawsPlain() ? null : each((room) => plasterwork([room], high, lamps));
   if (work) {
-    const m = mesh(work, M.ceiling, false);
+    const m = mesh(work.all, M.ceiling, false);
+    m.userData.runs = work.runs;
     m.position.y = top - 0.002;
     m.raycast = () => {};
     m.name = 'plasterwork';
