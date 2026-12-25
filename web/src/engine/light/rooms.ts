@@ -31,9 +31,12 @@ export type RoomLamp = { source: THREE.Vector3; light: THREE.PointLight | THREE.
 /** How high rooms are taken to be, metres. */
 const HIGH = 2.6;
 
-/** Standing in a room its windows are what lights it: how much of what a wall outside gets they give, most by day. */
-const WINDOW_KEY = { night: 1.7, day: 6 } as const;
-export const windowKey = (day: number) => WINDOW_KEY.night + (WINDOW_KEY.day - WINDOW_KEY.night) * day;
+/** Standing in a room its windows are what lights it: how much of what a wall outside gets they give, most by day; at night more in a room with no lamp on (`dark`), where they are all there is to tell near from far. */
+const WINDOW_KEY = { night: 1.7, dark: 6.5, day: 6 } as const;
+export const windowKey = (day: number, dark = 0) => {
+  const night = WINDOW_KEY.night + (WINDOW_KEY.dark - WINDOW_KEY.night) * dark;
+  return night + (WINDOW_KEY.day - night) * day;
+};
 
 /** The colour of that light. At night the eye is set for warm lamps (`wb`): most of that is taken out again, or moonlight on a desk is a bright blue spot. */
 export const windowLight = (sky: Readonly<Rgb>, wb: ArrayLike<number>, day: number): Rgb =>

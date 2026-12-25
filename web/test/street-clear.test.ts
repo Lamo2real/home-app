@@ -47,6 +47,11 @@ describe('houses in the way of the home', () => {
     c.look(new THREE.Vector3(8, 45, 80), 0); expect(one()).toBe(255);
     c.look(new THREE.Vector3(8, 90, 150), 1); expect(one()).toBe(0); // from far off it is whole, and stays
   });
+  it('on a computer the one right before the home goes from where the whole building fits too, one to the side stays', () => {
+    const c = new Clearing(readStreet({ v: 1, home: { outline: box(-10, -8, 10, 8), holes: [], top: 18, yard: [] }, houses: [house(-9, -40, 9, -27), house(60, -40, 80, -24)] }).spec, () => 0);
+    c.set(true, true);
+    c.look(new THREE.Vector3(0, 72, 72), 0); expect([...(c.texture.image.data as Uint8Array)].sort()).toEqual([0, 255]);
+  });
   it('on a phone, which stands further off, a house before the home goes from there too, though it hides nothing; those behind it and to the side stay', () => {
     const near = readStreet({ v: 1, home: { outline: box(-10, -8, 10, 8), holes: [], top: 18, yard: [] }, houses: [house(26, -62, 44, -46)] }).spec, one = new Clearing(near, () => 0), all = new Clearing(spec, () => 0), FAR = new THREE.Vector3(8, 90, 150);
     const first = () => (one.texture.image.data as Uint8Array)[0];
@@ -78,6 +83,8 @@ describe('the garden on the plot of a house that steps aside', () => {
     expect(all.some((g) => g.kind === 'cherry' || g.kind === 'lime')).toBe(true);
     for (const g of all) { const o = spec.houses[g.plot]!.outline, x = o.map((p) => p[0]), y = o.map((p) => p[1]); expect(g.at[0]).toBeGreaterThan(Math.min(...x)); expect(g.at[0]).toBeLessThan(Math.max(...x)); expect(g.at[1]).toBeGreaterThan(Math.min(...y)); expect(g.at[1]).toBeLessThan(Math.max(...y)); }
     expect(gardens(spec)).toEqual(all);
+    const tall = all.filter((g) => g.kind === 'bush').map((g) => ('height' in g ? g.height : 0)); // cushions and grown shrubs, never a row of one size
+    expect(Math.min(...tall)).toBeLessThan(0.7); expect(Math.max(...tall)).toBeGreaterThan(1.6);
     expect(gardens(readStreet({ v: 1, houses: [house(140, -8, 170, 8)] }).spec)).toEqual([]);
   });
   it('is only there while the house is away, and comes and goes with it', () => {

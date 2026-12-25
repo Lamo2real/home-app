@@ -8,6 +8,11 @@ import * as THREE from 'three';
 export const BASE_FOV = 32;
 /** The picture starts this far in front of the camera, m; walking has its own (lib/third-person.ts THIRD.near). */
 export const NEAR = 0.1;
+/**
+ * From further off it starts further off too: `away` metres from what the camera looks at. With 10 cm the depth of a wall 60 m
+ * away is a step of millimetres, and the tiles on it and the plaster behind them took turns: grey shards on a bathroom's wall.
+ */
+export const nearFor = (away: number): number => THREE.MathUtils.clamp(away * 0.025, NEAR, 1.5);
 
 /** A camera spot and what it looks at. */
 export type CameraView = { pos: THREE.Vector3; target: THREE.Vector3 };
@@ -115,6 +120,21 @@ export function outsideInsets(w: number, h = Infinity): FitInsets {
   const ins = fitInsets(w, h);
   return { l: 14, r: 14, t: Math.max(12, ins.t - 72), b: Math.max(12, ins.b - 10) };
 }
+
+/** From the air on a computer: room over the roof for the home's own sign; the lower shelf of scenes out here gives back that and more, so the building is as large as it can be whole. */
+const SIGN = 40, SHELF = 62;
+export function airInsets(w: number, h: number, polar: number): FitInsets {
+  const ins = outsideInsets(w, h), up = w < 768 || h <= LOW ? 0 : 1 - fromStreet(polar);
+  return { ...ins, t: ins.t + SIGN * up, b: ins.b - SHELF * up };
+}
+
+/** How much nearer than the whole building you ask to be before the camera goes in, as a share of that distance. */
+export const HOLD = 0.72;
+/**
+ * From the air the camera rests a moment where the whole building just fits: a little nearer only cuts its roof off under
+ * the keys. Ask for more and it goes in, as near as you like, with no jump. `want`: how far off you ask it to be.
+ */
+export const holdWhole = (want: number, fit: number): number => Math.max(want, Math.min(want / HOLD, fit));
 
 /**
  * The whole building between the bars from this way: how far off the camera stands, and how far under `center` it looks so

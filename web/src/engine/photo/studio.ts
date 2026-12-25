@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import { compileAndWait, flatReady, type Compiler } from '../compile-wait';
 import { noCard } from '../light/no-card';
 import { cast, photoWorld, type P3, type PhotoWorld, type RGB3 } from '../../lib/photo-rays';
-import { brightness, dimness, exposure, lampShare, seenLamp, whiteBalance, type PhotoSky } from '../../lib/photo-sky';
+import { brightness, coolness, dimness, exposure, lampShare, lifted, seenLamp, whiteBalance, type PhotoSky } from '../../lib/photo-sky';
 import { inPicture, PHOTO_ASPECT, pictureRay, type PhotoSpot } from '../../lib/photo-spot';
 import { SHADOW_LAYER } from '../build';
 import { rehearse } from '../materials/library';
@@ -34,7 +34,7 @@ export type PhotoSession = {
  * What a home brings in only after its first picture: the pictures of its surfaces, the models of its furniture. `begin`
  * asks for them if nothing has yet (Rooms opened first); 'missing': they have come, but not all of them.
  */
-export type Finer = { begin(): void; state(): 'coming' | 'here' | 'missing' };
+export type Finer = { begin(): void; state(): 'coming' | 'here' | 'missing'; /** While you walk: what is open for the camera behind you stands there again (`false`: open as it was). */ whole?(on: boolean): void };
 /** What stands out of the windows: the street (engine/street/in-home.ts) and before it the home's own building, `house`. */
 export type Outside = { /** A photograph is about to use the graphics card. */ busy?(): void; readonly on: boolean; readonly house: boolean; want(): void; lend(night: boolean, street: boolean, use: (scene: THREE.Scene, lift: number) => void): boolean; /** Draws the next thing whose shader is new to such a picture; true while there are more (light/warm.ts). */ step?(scene: THREE.Scene, eye: THREE.Camera): boolean };
 export type Studio = {
@@ -59,6 +59,9 @@ const POWER: Record<string, number> = { ceiling: 7, pendant: 5, chandelier: 8, w
 const HALO_NIGHT = 5, HALO_DAY = 12;
 /** Drawings for each layer at full care: directions of sky, spots on the sun, spots inside a lamp, and rays that bounce. */
 const COUNT = { shape: 12, sky: 200, skyBounce: 72, nightSky: 72, nightSkyBounce: 30, sun: 36, sunBounce: 40, lamp: 14, lampBounce: 26, glow: 6 };
+
+/** Copying the home goes on for this long at a time, ms. */
+const COPY_MS = 5;
 
 const halton = (i: number, b: number) => { let f = 1, r = 0; while (i > 0) { f /= b; r += f * (i % b); i = Math.floor(i / b); } return r; };
 /** The same numbers every time, so the same home gives the same photograph. */
@@ -214,7 +217,7 @@ export function createStudio(renderer: THREE.WebGLRenderer, home: () => HomeMode
     };
 
     function* sky(careful: boolean): Generator<void, void> {
-      const N = some(careful ? COUNT.sky : COUNT.nightSky), B = some(careful ? COUNT.skyBounce : COUNT.nightSkyBounce);
+      const N = some(careful ? COUNT.sky : stamp ? COUNT.nightSky / 2 : COUNT.nightSky), B = some(careful ? COUNT.skyBounce : stamp ? COUNT.nightSkyBounce / 2 : COUNT.nightSkyBounce);
       for (const k of ['skyZ', 'skyH', 'skyG']) { layers.get(k)?.dispose(); layers.delete(k); layer(k); }
       for (let i = 0; i < N; i++) {
         // Direction by direction, from high up to a good way below the edge.
@@ -302,7 +305,7 @@ export function createStudio(renderer: THREE.WebGLRenderer, home: () => HomeMode
     /** What stands outside, through every window: the home's own building round its yard and the real street, drawn as they are. */
     function* yard(night: boolean): Generator<void | Promise<unknown>, void> {
       layers.get('out')?.dispose(); layers.delete('out'); outLift = 0;
-      if (!outside || !(street || outside.house)) return;
+      if (stamp || !outside || !(street || outside.house)) return; // on so small a picture the made-up yard does
       const eye = cam.clone(), N = 6;
       eye.near = 0.4; eye.far = 2500; eye.layers.set(0); eye.updateProjectionMatrix();
       let ready: Promise<unknown> | null = null;
@@ -327,6 +330,16 @@ export function createStudio(renderer: THREE.WebGLRenderer, home: () => HomeMode
       }
     }
 
+    /** The copy of the home, a few milliseconds of it at a time: with all its walls, whichever are open for the camera behind you just now. */
+    function* copyHome(it: ReturnType<typeof buildSet>): Generator<void, PhotoSet> {
+      for (;;) {
+        const t0 = performance.now();
+        late?.whole?.(true);
+        try { do { const r = it.next(); if (r.done) return r.value; } while (performance.now() - t0 < COPY_MS); } finally { late?.whole?.(false); }
+        yield;
+      }
+    }
+
     const over = () => closed || born !== life;
     return {
       get over() { return over(); },
@@ -336,7 +349,7 @@ export function createStudio(renderer: THREE.WebGLRenderer, home: () => HomeMode
           const left = spare;
           spare = null;
           if (left && left.layout === layout && left.life === life) { set = left.set; dark = left.dark; }
-          else { left?.set.dispose(); left?.dark.dispose(); set = yield* buildSet(home(), world.top); }
+          else { left?.set.dispose(); left?.dark.dispose(); set = yield* copyHome(buildSet(home(), world.top)); }
           set.scene.add(dir, dir.target, bulb, beam, beam.target, all);
           set.scene.updateMatrixWorld(true);
           dark ??= darkroom(renderer);
@@ -349,7 +362,8 @@ export function createStudio(renderer: THREE.WebGLRenderer, home: () => HomeMode
         if (!has.has('amb')) {
           has.add('amb');
           dimmed(); all.intensity = 1;
-          for (let i = 0; i < COUNT.shape; i++) { pass(1 / COUNT.shape, [['amb', 1]], 1 / COUNT.shape); yield; }
+          const shapes = stamp ? COUNT.shape / 2 : COUNT.shape;
+          for (let i = 0; i < shapes; i++) { pass(1 / shapes, [['amb', 1]], 1 / shapes); yield; }
           dimmed();
           survey();
           yield;
@@ -372,7 +386,9 @@ export function createStudio(renderer: THREE.WebGLRenderer, home: () => HomeMode
       async print({ sky: S, lamps, lit }) {
         if (over() || !dark || !able()) return null;
         const sum = paper(W, H);
-        const most = Math.max(0, ...[...lamps].filter(([id]) => set?.lamps.some((q) => q.lightId === id && q.roomId === roomId)).map(([, l]) => l.level)), dim = lit === 1 ? dimness(most) : 0;
+        const ours = [...lamps].filter(([id]) => set?.lamps.some((q) => q.lightId === id && q.roomId === roomId)).map(([, l]) => l), most = Math.max(0, ...ours.map((l) => l.level)), dim = lit === 1 ? dimness(most, stamp) : 0;
+        // On a picture as small as a stamp light to work by has to tell itself from light to read by at a glance: brighter, and whiter.
+        const cool = stamp && ours.length ? Math.min(...ours.map((l) => coolness(l.rgb))) * (1 - S.day) * (1 - dim) : 0, wb = whiteBalance(S.day, dim);
         try {
           own(() => {
             renderer.setRenderTarget(sum); renderer.clear();
@@ -381,13 +397,13 @@ export function createStudio(renderer: THREE.WebGLRenderer, home: () => HomeMode
             if (S.sun) put('sun', S.sun);
             // By day a lit shade must still look lit next to a sunny wall, so what glows is drawn stronger then. A night light's own glass is no brighter than a candle.
             for (const [id, l] of lamps) {
-              const i = Math.max(0.1, l.level), a = i ** 1.15 * lampShare(S.day), g = (2 + 47 * i) * (1 + 2.8 * S.day) * (1 - 0.7 * dim * (1 - S.day)), c = seenLamp(l.rgb, S.day);
+              const i = Math.max(0.1, l.level), a = i ** 1.15 * lampShare(S.day), g = (2 + 47 * i) * (1 + 2.8 * S.day) * (1 - 0.35 * dim * (1 - S.day)), c = seenLamp(l.rgb, S.day);
               put(`lamp:${id}`, [c[0] * a, c[1] * a, c[2] * a]); put(`glow:${id}`, [c[0] * g, c[1] * g, c[2] * g]);
               const b = i * (HALO_NIGHT + (HALO_DAY - HALO_NIGHT) * S.day), deep = (v: number) => b * v ** 1.45;
               put(`halo:${id}`, [deep(c[0]), deep(c[1]), deep(c[2])]);
             }
           });
-          const photo = await dark.develop(sum, { lift: (avg) => exposure(avg, S.day, lit, dim, brightness(most)), wb: whiteBalance(S.day, dim), day: S.day, low: S.low, crisp: care < 0.5 ? 0 : 1, cam, shift: spot.shift ?? 0, shade, street: outLift ? { picture: layers.get('out')!, lift: outLift } : null }, own);
+          const photo = await dark.develop(sum, { lift: (avg) => exposure(avg, S.day, lit, dim, Math.max(brightness(most), 0.8 * cool, stamp ? 0.6 * lifted(most) : 0)), wb: [wb[0] * (1 - 0.1 * cool), wb[1], wb[2] * (1 + 0.2 * cool)], day: S.day, low: S.low, crisp: care < 0.5 ? 0 : 1, cam, shift: spot.shift ?? 0, shade, street: outLift ? { picture: layers.get('out')!, lift: outLift } : null }, own);
           return over() ? null : photo;
         } finally { sum.dispose(); }
       },

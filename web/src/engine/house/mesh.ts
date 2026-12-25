@@ -75,6 +75,8 @@ export class Solid {
 export const AJAR = 243, OPEN = 244;
 /** A strip of dirt the rain left (house/build.ts `tear`): how strong it is at a corner, 0..TEARS, goes into the corner's place along the wall as so many times TEAR metres. No wall is that long. */
 export const TEAR = 512, TEARS = 15;
+/** A crack from a window's corner (`crack`): the numbers after those, from one side of its strip to the other, so the drawing knows where in its width a point lies. */
+export const CRACK = 17, CRACKS = 40;
 /** What fills one opening: its type's number, a number of its own, when its lamp comes on, whether it is one of the home's, and whether it stands before the home's rooms (as Solid's `before`). */
 export type PaneInfo = { type: number; seed: number; rank: number; home: boolean; before: boolean };
 

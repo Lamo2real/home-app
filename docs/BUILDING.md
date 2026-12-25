@@ -38,7 +38,7 @@ cut open at its floor, with the street round it: the navy grid is only in the to
 
 - 2.4 s, one eased move (`web/src/lib/flight.ts`, `light/cut.ts`). It moves from the first frame and slows gently into the
   end. **Your home is what you look at all the way:** the look is on it well before halfway and the zoom runs a little ahead,
-  while the camera keeps the building view's slant for longer (so walls stand upright) and turns evenly to the home view. On an upright phone, where the home would be a third of the picture between roofs and road, it comes near, turns and looks down sooner (`flightPose`, `tall`). The way
+  while the camera keeps the building view's slant for longer (so walls stand upright) and turns evenly to the home view. Halfway the home is the largest thing in the picture, with its courtyard and the crossing beside it. On an upright phone it turns and looks down a little sooner, and looks a little to the side on the way, so that no corner of the home leaves the picture (`flightPose`, `tall`, `ASIDE`). The nearest thing drawn moves off with the distance (`nearFor` in `engine/camera-fit.ts`), or tiles and the plaster under them would fight for the same pixels from afar. The way
   out is the same way back. The tour's own flight goes through a point high over the home instead (`hoverPose`).
 - **The house opens in one piece** (`BuildingView.setFade`, `HouseModel.setOpen`). You see the whole house for the first sixth
   of the way (0.4 s). Then all from your floor's line up, whole windows, balconies and roof, goes 5 m up
@@ -93,8 +93,8 @@ cut open at its floor, with the street round it: the navy grid is only in the to
 - **Outside, the camera looks a little lower the nearer and the lower it is** (`camera-fit.ts` `aimDown`): what the scene bar would hide is
   the foot of the building and its pavement. The whole building on screen: at its middle, as the flight leaves it. On an upright phone
   the camera stays a little higher (`LOWEST`), or the roof across the street hides the street.
-- **The cut is a real section** (`house/front.ts`): one stone coping lies on all the home's outer walls, over the plaster's edge and over the bricks, with broken edges, a small overhang, mortar joints and the shade it throws. At a corner where a whole wall meets a low one, the whole one ends in one straight cut from its stone down to the low one's: nothing stands in between (`frontTops`). The ends of walls are plastered (`MARK.sawn`: the side that looks into the room).
-- **From the street** the whole house stands between the bars (`fitUpright`, camera-fit.ts): the lower the camera, the further off it stays, so no roof is behind the keys. From the air you may go as near as you like.
+- **The cut is a real section** (`house/front.ts`): one stone coping lies on all the home's outer walls, over the plaster's edge and over the bricks, with broken edges, a small overhang, mortar joints and the shade it throws. At a corner where a whole wall meets a low one, the whole one ends in one straight cut from its stone down to the low one's: nothing stands in between (`frontTops`). The ends of walls are plastered (`MARK.sawn`: the side that looks into the room), at a corner over the end of the home's own wall too, so an end is one colour.
+- **From the street** the whole house stands between the bars (`fitUpright`, camera-fit.ts): the lower the camera, the further off it stays, so no roof is behind the keys. From the air the camera rests where the whole building, with its chimneys and lift house, just fits under the keys (`holdWhole`); zoom in further and it goes as near as you like. The home's sign stands clear of the chimneys (`signOff`, lib/hotspots.ts), up on a longer pole first, or a little aside with its pole and foot: the pole is always at its middle.
 - **Reduce motion:** no flight and no fade, a cut to the end.
 - The engine draws only while the camera or the fade moves: the building view, standing still, draws nothing
   (CONTRACT §6).
@@ -284,7 +284,7 @@ Each kind has two pictures, its tone and its relief (`web/public/assets/facade/v
 and the low quality path); the house's own colours go on top. The shader (`material.ts`) adds what a photo of one square metre
 cannot: slow patches, mended plaster over metres, dirt splashed up from the pavement, hollows that see less sky, pale and warm fields metres wide and less daylight low down between the houses. Plaster is one coat: its colour hardly changes over a metre, what you see is its
 grain, in two sizes that go before they are smaller than a pixel; what the pictures have wider than a hand is taken out, or it would come back as blotches every two metres. Rain leaves its dirt only where it runs: at a few joints
-of the cornice, one end of a sill now and then, a leaking pipe, the ends of a balcony. Each is a strip of its own (`house/build.ts` `tear`), as wide, long and strong as it happens to be; most of a front has none. Round every surround, under every sill and behind every rain pipe lies a narrow strip of
+of the cornice, one end of a sill now and then, a leaking pipe, the ends of a balcony. Each is a strip of its own (`house/build.ts` `tear`), as wide, long and strong as it happens to be; most of a front has none. Under sills and eaves thin threads of dust run down (the wall's own shade says where). Cracks start at a window's corner and nowhere else (`cracks`, at most 80 a house): short, slantwise, broken, never of one width. Round every surround, under every sill and behind every rain pipe lies a narrow strip of
 the wall's own plaster in the dark of that corner (`house/build.ts` `contact`). A pale sill or cornice in the shade
 sees the walls round it (`hsOntoLedge`), or it would be dark blue. On a sheet-metal roof it draws the standing
 seams, broad soft weathering over all of it, runs of dirt from the laps and soot below the chimneys (`hsStacks`); one sheet is only a shade off the next, and from far off not even that; on felt the welds, patches and dried puddles. Together
@@ -344,7 +344,7 @@ What the window lets out lies on the reveal, on the sill and a little under it; 
 wide on the screen however far off you are, keeps your floor the warmest thing in the picture, on a phone too (`windowGlow`, `GLOW_REACH`, one draw call, only at
 night, none without a graphics card or once the house opens). In a room with its lamps off the window keeps only the faintest light. Pale
 sills, cornices and old copper are held back under the night sky (`hsHeld`; `stHeld` in the street), or they would look lit by themselves. Light from eight street lamps falls on the lower floors and the pavement, and what the lit
-pavement sends back fades over the lowest two floors (`hsStreet`; added up in the shader: no real lights). Over that a wall has the moon on one side and the town's cool sky on the others (`hsDim`). The lamps themselves are not drawn here; a street can say where its own stand
+pavement sends back fades over the lowest two floors (`hsStreet`; added up in the shader: no real lights). Over that a wall has the moon on one side and the town's cool sky on the others (`hsDim`), and until the house opens a faint cool light on its roofs and upper walls, held back on pale ones, as the houses round it have. The lamps themselves are not drawn here; a street can say where its own stand
 (`setLamps`).
 
 ### Cheap

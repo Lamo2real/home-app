@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { HomeLayout } from '../../shared/contract';
 import demo from '../src/engine/demo-layout.json';
 import { pointInPolygon } from '../src/lib/layout-edit';
-import { cast, photoWorld } from '../src/lib/photo-rays';
+import { cast, lampPoint, photoWorld } from '../src/lib/photo-rays';
 import { inPicture, mainPieces, NEAREST, photoSpot, pictureRay, PHOTO_ASPECT, scoreSpot } from '../src/lib/photo-spot';
 import { twoRooms } from './helpers';
 
@@ -57,6 +57,22 @@ describe('photoSpot', () => {
       if (h.what === 'thing' && s.pos[1] + d[1] * h.t > 1.1) tall.set(h.id, (tall.get(h.id) ?? 0) + 1);
     }
     expect(Math.max(0, ...tall.values()) / all).toBeLessThan(0.2);
+  });
+  it('living room: the sofa stands whole in it, seen from its front; kitchen: the fridge is no more than a strip of it', () => {
+    const spot = (kind: string) => photoSpot(home, home.rooms.find((r) => r.archetype === kind)!.id, world)!, s = spot('living_room'), sofa = home.furniture.find((f) => f.kind === 'sofa')!, tv = home.furniture.find((f) => f.kind === 'tv')!;
+    for (const y of [0.05, 0.7]) for (const z of [-0.9, 0.9]) { const q = inPicture(s, [sofa.position[0], y, sofa.position[2] + z])!; expect(Math.max(Math.abs(q.u), Math.abs(q.v))).toBeLessThan(1); }
+    expect((s.pos[0] - sofa.position[0]) * (tv.position[0] - sofa.position[0])).toBeGreaterThan(0);
+    const k = spot('kitchen');
+    let fridge = 0, all = 0;
+    for (let u = -0.95; u <= 0.951; u += 0.1) for (let v = -0.95; v <= 0.951; v += 0.1) { const h = cast(world, k.pos, pictureRay(k, u, v), 14, true); all++; if (h.what === 'thing' && home.furniture[h.id]?.kind === 'fridge') fridge++; }
+    expect(fridge / all).toBeLessThan(0.1);
+  });
+  it('living room: a lamp hangs whole in it, for its card works the lamps, and no strip of a shelf stands at its edge', () => {
+    const id = home.rooms.find((r) => r.archetype === 'living_room')!.id, s = photoSpot(home, id, world)!, lamp = home.fixtures.find((f) => f.roomId === id && f.kind === 'ceiling')!;
+    const q = inPicture(s, lampPoint(lamp, world.top))!;
+    expect(Math.abs(q.u)).toBeLessThan(0.9);
+    expect(Math.abs(q.v)).toBeLessThan(0.86);
+    for (const u of [-0.98, 0.98]) for (let v = -0.9; v < 1; v += 0.1) { const h = cast(world, s.pos, pictureRay(s, u, v), 14, true); if (h.what === 'thing') expect(h.t).toBeGreaterThan(0.9); }
   });
   it('always the same spot for the same home, and none for a room without a shape', () => {
     expect(photoSpot(home, home.rooms[0]!.id)).toEqual(photoSpot(home, home.rooms[0]!.id));

@@ -13,6 +13,9 @@ import { hueStore } from './helpers';
 
 vi.mock('../src/lib/photo-cache', async (real) => { const m = await real<typeof import('../src/lib/photo-cache')>(); return { ...m, keepPhoto: vi.fn(m.keepPhoto) }; });
 
+// Where the camera stands in every room is worked out while the home rests: seconds of sums that these tests are not about (test/photo-plan.test.ts).
+vi.mock('../src/lib/photo-plan', async (real) => ({ ...(await real<typeof import('../src/lib/photo-plan')>()), nearViews: () => [] }));
+
 const CARD = 'scene:reading';
 type Sitting = { lost: boolean; closed: boolean; drawings: number; prints: number };
 
@@ -174,6 +177,17 @@ describe('the photograph maker', () => {
     expect(photoShown(CARD)).toBe('blob:2');
     store.setFocusRoom(a!.id);
     expect(photoShown(CARD)).toBe('blob:1');
+  });
+
+  it('in another room the pictures of the last one go at once, before it is known from where the new ones are taken', async () => {
+    const { store } = await begin(), rooms = store.get().layout.rooms.map((r) => r.id);
+    store.setFocusRoom(rooms[0]!);
+    await vi.advanceTimersByTimeAsync(6000);
+    expect(photoShown(CARD)).toMatch(/^blob:/);
+    store.setFocusRoom(rooms[1]!); // nobody has looked at this one yet, and no time goes by
+    expect(photoShown(CARD)).toBeNull();
+    await vi.advanceTimersByTimeAsync(6000);
+    expect(photoShown(CARD)).toMatch(/^blob:/);
   });
 
   it('stops asking a device that cannot hand over a picture, and the card stays plain', async () => {

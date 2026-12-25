@@ -51,6 +51,19 @@ describe('the rooms’ pictures', () => {
     expect(asked).toHaveLength(5);
   });
 
+  it('what comes in during a flight of the tour waits for its end', async () => {
+    let flying = true;
+    host.moving = () => flying;
+    use(M.herringbone); startRooms(host);
+    await vi.waitFor(() => expect(asked).toHaveLength(3));
+    await new Promise((r) => setTimeout(r, 150));
+    expect(host.uploads).toEqual([]);
+    expect(roomsLoading()).toBe(true);
+    flying = false;
+    await settled();
+    expect(host.uploads).toHaveLength(3);
+  });
+
   it('what only a frame nobody sees has used comes in without drawing the home again', async () => {
     startRooms(host);
     rehearse(() => use(M.brass)); // the handles of the doors a walk may open

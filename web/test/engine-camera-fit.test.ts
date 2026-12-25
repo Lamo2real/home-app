@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { aimDown, BASE_FOV, boxCorners, centreOn, fitDistance, fitHome, fitInsets, fitUpright, fromStreet, homeStance, LOWEST, outsideInsets, roomBox, viewFor } from '../src/engine/camera-fit';
+import { aimDown, airInsets, BASE_FOV, boxCorners, centreOn, fitDistance, fitHome, fitInsets, fitUpright, fromStreet, HOLD, holdWhole, homeStance, LOWEST, outsideInsets, roomBox, viewFor } from '../src/engine/camera-fit';
 
 describe('camera fit', () => {
   it('a room box is its middle and its longer side', () => {
@@ -34,6 +34,22 @@ describe('camera fit', () => {
       expect(Math.abs(free[2] - free[3])).toBeLessThan(6);
     }
     expect(fitUpright(new THREE.PerspectiveCamera(), 0, 0, center, 1.2, 0, pts, outsideInsets(0, 0))).toBeNull();
+  });
+
+  it('from the air it rests where the whole building fits, then goes in as near as you like, with no jump', () => {
+    expect(holdWhole(200, 100)).toBe(200);
+    expect(holdWhole(90, 100)).toBe(100);
+    expect(holdWhole(100 * HOLD, 100)).toBeCloseTo(100, 6);
+    expect(holdWhole(10, 100)).toBeLessThan(20);
+    let last = 0;
+    for (let want = 1; want < 200; want += 0.5) { const at = holdWhole(want, 100); expect(at).toBeGreaterThanOrEqual(last); expect(at - last).toBeLessThan(1.6); last = at; }
+  });
+
+  it('from the air a computer keeps room over the roof for the home\'s sign; from the street and on a phone nothing changes', () => {
+    const free = outsideInsets(1224, 982), air = airInsets(1224, 982, 0.8);
+    expect(air.t - free.t).toBeGreaterThanOrEqual(40); expect(air.b).toBeGreaterThan(90);
+    expect(airInsets(1224, 982, LOWEST.wide)).toEqual(free);
+    expect(airInsets(402, 874, 0.8)).toEqual(outsideInsets(402, 874));
   });
 
   it('a box has eight corners', () => {

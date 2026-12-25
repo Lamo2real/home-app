@@ -47,13 +47,12 @@
 @media (min-width: 1180px) {
   .room-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .room-panel { gap: 16px; padding: 14px 14px 12px; border-radius: 20px; }
-  /* A card beside a longer one: every row keeps its height, and what is left over makes its photograph taller. */
-  .room-print .photo { aspect-ratio: auto; height: 100%; min-height: 0; }
-  .room-print { grid-template-columns: minmax(0, 1fr); }
-  .room-print::before { content: ''; grid-area: 1 / 1; height: 0; padding-top: 62.5%; } /* the least it has */
-  .room-print > .photo { grid-area: 1 / 1; }
-  .room-panel { grid-template-rows: minmax(0, 1fr) auto; }
+  /* Two cards side by side are the same line for line: photograph, name, slider, lamps, and at the foot the scenes. A shorter one's lamps share the height it has left over, so there is no hole under them. */
+  .room-print .photo { aspect-ratio: 1.5; } /* all of the picture: a lamp on the ceiling is at its very top */
+  .room-panel { grid-template-rows: auto minmax(0, 1fr); }
   .room-panel[data-print='false'] { grid-template-rows: minmax(0, 1fr); }
+  .room-panel-body:has(> .room-scenes) { align-content: stretch; grid-template-rows: auto auto minmax(0, 1fr) auto; }
+  .room-panel-body > .light-rows { align-content: stretch; }
 }
 
 /* A room's own scenes, at the foot of every card: a small picture and its name, blue for the one that is on. A second row is as high as a line of lamps. */
@@ -137,12 +136,14 @@
 .scene-card-text { display: block; min-width: 0; padding: 0 4px; }
 .scene-card-name { display: block; font-weight: 640; font-size: var(--fs-l); line-height: 1.25; overflow-wrap: anywhere; }
 .scene-card-meta { display: block; margin-top: 3px; font-size: var(--fs-s); line-height: 1.4; color: var(--ink-2); }
-@media (hover: hover) { .scene-card:hover:not(:disabled) { background: var(--mat-lit); } }
-.scene-card:active:not(:disabled) { transform: translateY(1px) scale(0.995); box-shadow: var(--edge), var(--h1); }
+@media (hover: hover) { .scene-card:hover:not(:disabled, [aria-disabled='true']) { background: var(--mat-lit); } }
+.scene-card:active:not(:disabled, [aria-disabled='true']) { transform: translateY(1px) scale(0.995); box-shadow: var(--edge), var(--h1); }
 .scene-card[aria-pressed='true'] { box-shadow: 0 0 0 3px var(--enamel), 0 0 0 4px var(--enamel-lit), var(--h2); }
 .scene-card { position: relative; }
 .scene-card .scene-tick { right: 18px; top: 18px; width: 32px; height: 32px; }
 .scene-card:disabled { opacity: 0.6; }
+/* No lamp for it in the room picked, and it is dark there already: the card lies pressed in, as such a key does on Home. */
+.scene-card[aria-disabled='true']:not([aria-pressed='true']) { color: var(--ink-2); background: var(--groove); box-shadow: var(--cut); & .photo > img { opacity: 0.55; } }
 /* "Showing now", on a tab of blue enamel. */
 .scene-now { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 7px; background: var(--mat-enamel); color: var(--on-enamel); font-weight: 600; }
 /* On in some rooms only: the same tab, not filled in. */

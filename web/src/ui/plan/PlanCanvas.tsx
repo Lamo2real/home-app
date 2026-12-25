@@ -1215,7 +1215,7 @@ export function PlanCanvas(p: Props) {
     const room = layout.rooms.find((r) => pointInPolygon([at[0] + into[0] * 0.4, at[1] + into[1] * 0.4], r.polygon));
     if (!room) continue;
     const sizes = phone ? [{ half: 32, high: 17, lines: 1 }, { half: 18, high: 28, lines: 2 }] as const : [{ half: 40, high: 22, lines: 1 }, { half: 24, high: 34, lines: 2 }] as const;
-    const tag = doorTagOutside(S(at), [-into[0], -into[1]], wallPx(w, s) / 2, { l: 2, t: 2, r: size.w - 2, b: size.h - 2 }, [...cover, ...dimBoxes], sizes)
+    const tag = doorTagOutside(S(at), [-into[0], -into[1]], wallPx(w, s) / 2, { l: 10, t: 2, r: size.w - 10, b: size.h - 2 }, [...cover, ...dimBoxes], sizes)
       ?? placeDoorTag(S(at), into, room.polygon.map(S), { rects: [...cover, ...standing], circles: lampCircles }, sizes);
     if (!tag) continue;
     doorTags.set(`${wall}-${index}`, tag);
@@ -1228,10 +1228,11 @@ export function PlanCanvas(p: Props) {
     const half = phone ? Math.max(r.name.length * 2.85, 14) + 4 : Math.max(r.name.length * 3.6, 27) + 7;
     // A room too narrow for a name has none; a short name needs less.
     if (!pts.length || Math.max(...xs) - Math.min(...xs) <= Math.min(64, half * 2 + 3)) continue;
-    const put = (furniture: Rect[]) => placeLabel(S(polygonCentroid(r.polygon)), half, pts, { dims: dimBoxes, labels: [...cover, ...placedLabels], circles: lampCircles, furniture, rugs: rugBoxes }, labelLines);
-    let spot = put(standing);
-    // In a small room the air round the furniture goes before the area does.
-    if (spot.lines < labelLines) { const close = put([...furnBoxes, ...wallBoxes, ...leafBoxes]); if (close.lines === labelLines) spot = close; }
+    const put = (furniture: Rect[], circles = lampCircles) => placeLabel(S(polygonCentroid(r.polygon)), half, pts, { dims: dimBoxes, labels: [...cover, ...placedLabels], circles, furniture, rugs: rugBoxes }, labelLines);
+    // Well clear of the furniture where the room has the space for it; then a hair, then none: the area stays.
+    const wide = [...furnBoxes.map((b) => ({ l: b.l - ROOMY, r: b.r + ROOMY, t: b.t - ROOMY, b: b.b + ROOMY })), ...wallBoxes, ...leafBoxes], airy = put(wide), free = airy.lines === labelLines && !wide.some((b) => overlaps(b, labelBox(airy.at, half, airy.lines)));
+    let spot = free ? airy : put(standing);
+    if (!free && spot.lines < labelLines) { const close = put([...furnBoxes, ...wallBoxes, ...leafBoxes], lampCircles.map((c) => ({ ...c, r: c.r - 3 }))); if (close.lines === labelLines) spot = close; }
     placedLabels.push(labelBox(spot.at, half, spot.lines));
     labelAt.set(r.id, { ...spot, half });
   }
@@ -1979,7 +1980,7 @@ function OpeningShape({ wall: w, o, view, wi, oi, swing, selected, warn }: { wal
 }
 
 /** Air between a room's name and a wall or a piece of furniture, px. */
-const PLATE_AIR = 3;
+const PLATE_AIR = 3, ROOMY = 7;
 
 /** Plan radius in px of a round lamp symbol as drawn (its shade, arms or plate), for hit areas and rings. */
 function symbolRadius(f: Fixture, scale: number): number {

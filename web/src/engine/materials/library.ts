@@ -27,6 +27,8 @@ export type RoomHost = {
   lit(): boolean;
   /** Hands one picture to the GPU, outside a frame. */
   upload(t: THREE.Texture): void;
+  /** A flight of the tour is on its way: what came in waits for its end, or one of its frames would take many times as long. */
+  moving?(): boolean;
   /** Something new to show; `rebuild` when furniture models came in and their pieces must be built again. */
   changed(rebuild: boolean): void;
 };
@@ -107,11 +109,15 @@ function show(now: boolean) {
   host.changed(again);
 }
 
-/** The next quiet moment: a picture goes to the GPU then, never in the middle of a move. */
-const quiet = () => new Promise<void>((done) => {
-  if (typeof requestIdleCallback === 'function') requestIdleCallback(() => done(), { timeout: 250 });
-  else setTimeout(done, 8);
-});
+/** The next quiet moment: a picture goes to the GPU then, and a model is made ready, never in the middle of a flight of the tour. */
+export async function quiet(): Promise<void> {
+  do {
+    await new Promise<void>((done) => {
+      if (typeof requestIdleCallback === 'function') requestIdleCallback(() => done(), { timeout: 250 });
+      else setTimeout(done, 8);
+    });
+  } while (host?.moving?.() && await new Promise<boolean>((go) => { setTimeout(() => go(true), 60); }));
+}
 
 /** Others that bring things in through the queue (furniture/models.ts): told when an engine comes and when it goes. */
 type Follower = { start(): void; stop(): void };

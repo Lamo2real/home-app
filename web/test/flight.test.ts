@@ -93,7 +93,7 @@ describe('the flight (docs/BUILDING.md "The fly-in")', () => {
     expect(far.phi - flightPose(far, null, home, 0.5).phi).toBeLessThan((far.phi - home.phi) * 0.45);
   });
 
-  it('on an upright screen it is near the home and over it sooner, never back out, and the way out is the same way back', () => {
+  it('halfway it is near the home on every screen, on an upright one over it sooner, never back out, and the way out is the same way back', () => {
     let last = flightPose(far, null, home, 0, true);
     expect(last.radius).toBeCloseTo(far.radius, 6);
     for (let e = 0; e <= 1.0001; e += 0.01) {
@@ -106,7 +106,9 @@ describe('the flight (docs/BUILDING.md "The fly-in")', () => {
     }
     expect(last.radius).toBeCloseTo(home.radius, 6);
     const [tall, wide] = [true, false].map((t) => flightPose(far, null, home, 0.5, t)) as [Pose, Pose];
-    expect(tall.radius).toBeLessThan(wide.radius * 0.75);
+    // Halfway on every screen is near the home by now, an upright one a little nearer still: the home is what you see, not roofs and road.
+    expect(wide.radius).toBeLessThan(home.radius * 1.3);
+    expect(tall.radius).toBeLessThan(wide.radius);
     expect(tall.phi).toBeLessThan(wide.phi);
   });
 

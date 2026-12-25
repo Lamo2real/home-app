@@ -52,15 +52,27 @@ export function behindGlass(from: THREE.PerspectiveCamera, at: THREE.Vector3, n:
   to.projectionMatrix.copy(flip).multiply(from.projectionMatrix).multiply(flip);
 }
 
+/**
+ * A lit shade is many times as bright as the wall behind it. Looked at, the screen shows both as nearly white; of the little a window gives back
+ * the difference is plain to see, and with the shade's glow as it is on the screen it was a brown box in the glass. So much brighter there.
+ */
+const SHADE_IN_PANE = 4;
+/** And so much nearer to cream: on the screen what is that bright is nearly white, whatever its colour; in the glass it is too dim for that and was deep orange. */
+const PALER_IN_PANE = 0.12, CREAM = new THREE.Color(0.7, 1, 0.45);
+
+/** So far before the eye a glass counts as seen, m. */
+const FRONT = 0.02;
 /** The part of a picture the glass covers, -1 to 1: left, right, foot, top. Null when it is out of sight. */
 export function covers(cam: THREE.PerspectiveCamera, world: THREE.Matrix4, w: number, h: number): [number, number, number, number] | null {
-  const v = new THREE.Vector4(), box: [number, number, number, number] = [Infinity, -Infinity, Infinity, -Infinity];
-  for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) {
-    v.set((x * w) / 2, (y * h) / 2, 0, 1).applyMatrix4(world).applyMatrix4(cam.matrixWorldInverse).applyMatrix4(cam.projectionMatrix);
-    if (v.w < 0.02) return [-1, 1, -1, 1]; // a corner is beside or behind you: all of it
-    const a = v.x / v.w, b = v.y / v.w;
-    box[0] = Math.min(box[0], a); box[1] = Math.max(box[1], a); box[2] = Math.min(box[2], b); box[3] = Math.max(box[3], b);
-  }
+  const at = ([[-1, -1], [1, -1], [1, 1], [-1, 1]] as const).map(([x, y]) => new THREE.Vector4((x * w) / 2, (y * h) / 2, 0, 1).applyMatrix4(world).applyMatrix4(cam.matrixWorldInverse).applyMatrix4(cam.projectionMatrix));
+  const box: [number, number, number, number] = [Infinity, -Infinity, Infinity, -Infinity];
+  const take = (v: THREE.Vector4) => { const a = v.x / v.w, b = v.y / v.w; box[0] = Math.min(box[0], a); box[1] = Math.max(box[1], a); box[2] = Math.min(box[2], b); box[3] = Math.max(box[3], b); };
+  // What of it lies beside or behind you is cut off: a glass wholly beside you is not "all of the picture" (a TV out of sight had the largest reflection there is).
+  at.forEach((v, i) => {
+    const u = at[(i + 1) % 4]!;
+    if (v.w >= FRONT) take(v);
+    if (v.w >= FRONT !== u.w >= FRONT) take(v.clone().lerp(u, (FRONT - v.w) / (u.w - v.w)));
+  });
   const cut = box.map((e) => THREE.MathUtils.clamp(e, -1, 1)) as typeof box;
   return cut[1] - cut[0] > 1e-3 && cut[3] - cut[2] > 1e-3 ? cut : null;
 }
@@ -184,7 +196,11 @@ export class Mirrors {
     const { camera } = this;
     camera.updateMatrixWorld();
     const best = this.nearest(stand);
-    if (!best) return;
+    if (!best) {
+      // You stand still and no glass is in sight: what it was drawn into goes back too.
+      if (turn === 0) for (const k of ['screen', 'light'] as const) this.drop(k);
+      return;
+    }
     const on = [...realRoom.lgReal.value];
     realRoom.lgReal.value.fill(0);
     this.draw(best[0], best[1], look, turn);
@@ -244,6 +260,8 @@ export class Mirrors {
     this.whole(true, !!g.faint);
     const out = [...shut, ...this.unseen(), ...(this.small && g.room.tiled ? this.elsewhere(o, g) : []), ...this.lost(h, g.faint ? TINY.faint : TINY.mirror, sees)].filter((q) => q?.visible) as THREE.Object3D[];
     for (const q of out) q.visible = false;
+    const shades = (pane ? this.shades() : []).map((s) => ({ s, was: s.emissiveIntensity, hue: s.emissive.clone() }));
+    for (const { s } of shades) { s.emissiveIntensity *= SHADE_IN_PANE; s.emissive.lerp(CREAM, PALER_IN_PANE); }
     o.visible = false;
     this.simpler?.on((m) => this.simpler!.cell * this.dots(this.ballOf.get(m), h) < OFF);
     try {
@@ -257,6 +275,7 @@ export class Mirrors {
       return true;
     } finally {
       this.simpler?.off();
+      for (const { s, was, hue } of shades) { s.emissiveIntensity = was; s.emissive.copy(hue); }
       for (const q of out) q.visible = true;
       o.visible = true;
       this.whole(false, !!g.faint);
@@ -268,6 +287,11 @@ export class Mirrors {
   private round: Round[] | null = null;
   private readonly ballOf = new WeakMap<THREE.Mesh, THREE.Sphere>();
   private readonly eye = new THREE.Vector3();
+
+  /** The lamps' shades (furniture/lamps.ts), each once. */
+  private shades(): THREE.MeshStandardMaterial[] {
+    return [...new Set((this.round ?? []).map((r) => r.m.material as THREE.MeshStandardMaterial))].filter((m) => m.userData?.shade);
+  }
 
   /** How many dots of the mirror's picture, `h` high, a metre is at the nearest point of `ball`. */
   private dots(ball: THREE.Sphere | undefined, h: number): number {
@@ -348,6 +372,14 @@ export class Mirrors {
     // three then draws into it just as onto the canvas, with the very same shaders (the tone curve and the screen's colours in them).
     if (screen) { t.texture.internalFormat = 'RGBA8'; (t as unknown as { isXRRenderTarget: boolean }).isXRRenderTarget = true; }
     return (this.made[key] = t);
+  }
+
+  private drop(key: string) {
+    const t = this.made[key];
+    if (!t) return;
+    for (const g of glasses.values()) if (g.uniforms.mrMap.value === t.texture) g.uniforms.mrMap.value = null;
+    t.dispose();
+    delete this.made[key];
   }
 
   /** You left the walk: its pictures go. */

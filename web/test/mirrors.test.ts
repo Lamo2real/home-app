@@ -32,7 +32,10 @@ describe('the camera behind the glass', () => {
   it('knows how much of the picture the glass covers, and when it is out of sight', () => {
     const world = new THREE.Matrix4().makeTranslation(0, 1.5, 0), box = covers(eye([0, 1.5, 2], [0, 1.5, 0]), world, 0.6, 0.6)!;
     expect(box[0]).toBeCloseTo(-box[1]); expect(box[1]).toBeGreaterThan(0.1); expect(box[1]).toBeLessThan(0.3);
-    expect(covers(eye([0, 1.5, 2], [5, 1.5, 2]), world, 0.6, 0.6)).not.toBeNull(); // a corner beside you: the whole picture
+    // You stand close and look along it: one corner is behind you, and the rest of it runs from the picture's edge towards its middle.
+    const along = covers(eye([-0.1, 1.5, 0.1], [1, 1.5, 0]), world, 0.6, 0.6)!;
+    expect(along[0]).toBe(-1); expect(along[1]).toBeGreaterThan(-1); expect(along[1]).toBeLessThan(0);
+    expect(covers(eye([0, 1.5, 2], [5, 1.5, 2]), world, 0.6, 0.6)).toBeNull(); // beside you, out of sight: nothing is drawn for it
     expect(covers(eye([0, 1.5, 9], [9, 1.5, 0]), world, 0.6, 0.6)).toBeNull();
   });
 });
@@ -153,6 +156,18 @@ describe('the room in a dark window', () => {
     const p = new THREE.Vector4(0.6, 1.5, 0, 1).applyMatrix4(realRoom.lgRealAt0.value);
     expect(p.x / p.w).toBeGreaterThan(0); expect(p.x / p.w).toBeLessThan(1);
     expect(camera.position.z).toBe(2.5);
+  });
+  it('a lit shade glows in the pane, and is as it was afterwards', () => {
+    const { renderer, camera } = set(0), scene = new THREE.Scene(), home = new THREE.Group(), glow: number[] = [];
+    const shade = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.3), new THREE.MeshStandardMaterial({ emissive: '#ff8040', emissiveIntensity: 1.5 }));
+    shade.material.userData.shade = true; shade.position.set(0, 1.4, 1.5); home.add(shade); scene.add(home);
+    renderer.render.mockImplementation(() => { glow.push(shade.material.emissiveIntensity); });
+    const m = new Mirrors(renderer as never, scene, camera, () => {}, () => [{ at: new THREE.Vector3(0, 1.4, 0), w: 2, h: 1.4, normal: new THREE.Vector3(0, 0, 1) }], () => [], () => [], () => home);
+    m.before('light', [0, 1.5], 0);
+    expect(glow).toHaveLength(1);
+    expect(glow[0]).toBeGreaterThan(3);
+    expect(shade.material.emissiveIntensity).toBe(1.5);
+    expect(shade.material.emissive.getHexString()).toBe('ff8040');
   });
   it('on a phone only the wall that fills most of the picture is drawn', () => {
     vi.stubGlobal('screen', { width: 402, height: 874 });

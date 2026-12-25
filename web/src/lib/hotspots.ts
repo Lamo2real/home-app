@@ -62,3 +62,20 @@ export function groupNear(spots: readonly (Spot & { room: string; first?: boolea
   }
   return out;
 }
+
+/**
+ * Where the home's sign stands over its roof, clear of the chimneys and what else stands there (`over`, px): as little up
+ * (never over `top`) or to the side as it takes: aside its pole goes with it, still in the plate's middle, so up on
+ * a longer pole comes first (`ASIDE`: a step aside counts as this many up). `x`, `y`: its middle.
+ */
+export function signOff(sign: { x: number; y: number; w: number; h: number }, over: readonly Box[], top: number): { dx: number; y: number } {
+  const side = Math.max(0, sign.w / 2 - 16), AIR = 4, ASIDE = 2.5;
+  let best = { dx: 0, y: sign.y }, least = Infinity;
+  for (let y = sign.y; y >= Math.min(sign.y, top); y -= 4) for (let step = 0; step <= side; step += 4) for (const dx of step ? [-step, step] : [0]) {
+    const x = sign.x + dx;
+    const hid = over.reduce((n, b) => n + Math.max(0, Math.min(b.r, x + sign.w / 2 + AIR) - Math.max(b.l, x - sign.w / 2 - AIR)) * Math.max(0, Math.min(b.b, y + sign.h / 2 + AIR) - Math.max(b.t, y - sign.h / 2 - AIR)), 0);
+    const cost = hid * 10 + (sign.y - y) + step * ASIDE;
+    if (cost < least) { least = cost; best = { dx, y }; }
+  }
+  return best;
+}

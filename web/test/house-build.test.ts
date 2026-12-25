@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { autoHouse } from '../src/engine/house/auto';
 import { buildHouse, insetRing, onRoofs, openingLine, PIECES, roofRoom, type HouseMesh } from '../src/engine/house/build';
 import { DEMO_HOUSE } from '../src/engine/house/demo-house';
-import { AJAR, OPEN, type Panes, type Solid } from '../src/engine/house/mesh';
+import { AJAR, CRACKS, OPEN, TEAR, type Panes, type Solid } from '../src/engine/house/mesh';
 import { houseMaterials, shopGlows, SHOPS, shopsOf, sortOf, wordStrokes } from '../src/engine/house/shops';
 import { drawPlain } from '../src/engine/light/no-card';
 import { bayLine, cleanHouse, houseHoles, housePlace, type HousePoint, type HouseSpec } from '../src/lib/house-spec';
@@ -133,6 +133,12 @@ describe('a house from its spec', () => {
     expect(PIECES.filter((p) => m.solid[p].triangles).length + Object.values(m.panes).filter((p) => p.triangles).length).toBeLessThanOrEqual(7);
     for (const s of all(m)) for (const v of s.pos) expect(Number.isFinite(v)).toBe(true);
     for (const s of all(m)) for (const t of triangles(s)) if (t.area > 1e-5) expect(t.way[0] * t.said[0] + t.way[1] * t.said[1] + t.way[2] * t.said[2]).toBeGreaterThan(0.5);
+  });
+
+  it('has a few cracks in its plaster, each a strip that starts right beside an opening', () => {
+    const m = build(autoHouse(DEMO_BUILDING)); let cracks = 0;
+    for (const s of PIECES.map((p) => m.solid[p])) for (let i = 0; i < s.uv.length; i += 2) if (Math.floor(s.uv[i]! / TEAR + 0.25) === CRACKS) cracks++;
+    expect(cracks / 2).toBeGreaterThan(3); expect(cracks / 2).toBeLessThanOrEqual(80);
   });
 
   it('dresses a house without a spec as such houses are: all of it within the spec\'s own rules, whatever the outline', () => {

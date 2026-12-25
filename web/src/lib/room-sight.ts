@@ -34,6 +34,8 @@ export type RoomMap = {
   busy?: Uint8Array;
   /** What is seen there of the room: 0 its floor, 1 a wall, 2 a window or a door. */
   wall?: Uint8Array;
+  /** 1 on a rug. In a small picture a name would rather leave it whole; in a large one a rug is floor. */
+  rug?: Uint8Array;
 };
 
 const inside = (x: number, z: number, poly: readonly (readonly [number, number])[]) => {
@@ -136,7 +138,7 @@ export function seeRooms(layout: HomeLayout, s: Sight, w: number, h: number): Ro
   const l = Math.max(0, Math.min(...box.map((p) => p[0]))), t = Math.max(0, Math.min(...box.map((p) => p[1])));
   const cols = Math.ceil((Math.min(w, Math.max(...box.map((p) => p[0]))) - l) / CELL), rows = Math.ceil((Math.min(h, Math.max(...box.map((p) => p[1]))) - t) / CELL);
   if (!(cols > 0) || !(rows > 0)) return null;
-  const at = new Int8Array(cols * rows), wall = new Uint8Array(cols * rows);
+  const at = new Int8Array(cols * rows), wall = new Uint8Array(cols * rows), rug = new Uint8Array(cols * rows);
   const sum = rooms.map(() => ({ x: 0, y: 0, n: 0, fx: 0, fy: 0, f: 0 }));
   for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
     const x = l + (i + 0.5) * CELL, y = t + (j + 0.5) * CELL, [room, on] = look(x, y);
@@ -150,17 +152,16 @@ export function seeRooms(layout: HomeLayout, s: Sight, w: number, h: number): Ro
   // Each piece as it is seen: the shape round its corners, on the floor and at its top.
   const busy = new Uint8Array(cols * rows);
   for (const f of layout.furniture) {
-    if (f.kind === 'rug') continue;
     const tall = f.position[1] + furnitureSize(f)[1], room = rooms.findIndex((r) => r.id === f.roomId), corners = furniturePoints(f).corners;
     // Over a worktop hang cupboards: a name keeps off those too.
     for (const [from, to] of f.kind === 'counter' ? [[f.position[1], tall], CUPBOARDS] as const : [[f.position[1], tall]] as const) {
     const shape = hull(corners.flatMap(([x, z]) => [spotOf(s, [x, from, z]), spotOf(s, [x, to, z])]));
     const span = (k: 0 | 1, from: number, most: number) => { const v = shape.map((p) => (p[k]! - from) / CELL); return [Math.max(0, Math.floor(Math.min(...v))), Math.min(most, Math.ceil(Math.max(...v)))] as const; };
     const [i0, i1] = span(0, l, cols), [j0, j1] = span(1, t, rows);
-    for (let j = j0; j < j1; j++) for (let i = i0; i < i1; i++) if (at[j * cols + i] === room && inside(l + (i + 0.5) * CELL, t + (j + 0.5) * CELL, shape)) busy[j * cols + i] = Math.max(busy[j * cols + i]!, from !== f.position[1] ? (CELL < 8 ? 2 : 4) : FITTED.has(f.kind) ? 3 : KNOWN.has(f.kind) ? 2 : 1);
+    for (let j = j0; j < j1; j++) for (let i = i0; i < i1; i++) if (at[j * cols + i] === room && inside(l + (i + 0.5) * CELL, t + (j + 0.5) * CELL, shape)) if (f.kind === 'rug') rug[j * cols + i] = 1; else busy[j * cols + i] = Math.max(busy[j * cols + i]!, from !== f.position[1] ? (CELL < 8 ? 2 : 4) : FITTED.has(f.kind) ? 3 : KNOWN.has(f.kind) ? 2 : 1);
     }
   }
-  return { cell: CELL, cols, rows, l, t, at, busy, wall, ids: rooms.map((r) => r.id), mid: sum.map((m) => (m.f > 12 ? { x: m.fx / m.f, y: m.fy / m.f } : m.n ? { x: m.x / m.n, y: m.y / m.n } : null)) };
+  return { cell: CELL, cols, rows, l, t, at, busy, wall, rug, ids: rooms.map((r) => r.id), mid: sum.map((m) => (m.f > 12 ? { x: m.fx / m.f, y: m.fy / m.f } : m.n ? { x: m.x / m.n, y: m.y / m.n } : null)) };
 }
 
 /** Where a point of the home shows on the canvas, px: the sight, turned round. */
@@ -226,7 +227,7 @@ const EDGE = 160, LESS = 40;
 const FITTED = new Set(['counter', 'island', 'fridge', 'sink', 'toilet', 'bathtub', 'shower', 'washing_machine']);
 const MOST = 0.7;
 /** In a small picture, where a name is as big as a bed: how much each of these counts, px. Furniture and windows most, the bare wall hardly, over the wall's top a little, out past the home more. */
-const SMALL = { cover: 2200, hang: 40, glass: 350, top: 60, out: 260, far: 0.6, less: 90 };
+const SMALL = { cover: 2200, hang: 40, glass: 350, top: 60, out: 260, far: 0.6, less: 90, rug: 500 };
 /** What the other rooms are known by. */
 const KNOWN = new Set(['dining_table', 'bed', 'sofa', 'desk', 'coffee_table', 'mirror', 'tv']);
 
@@ -255,7 +256,7 @@ export function standNames(
     for (let j = 0; j < rows; j++) for (let i = 0, run = 0; i < cols; i++) { if (of[j * cols + i]! >= least) run++; full[(j + 1) * (cols + 1) + i + 1] = full[j * (cols + 1) + i + 1]! + run; }
     return full;
   };
-  const full = map.busy && upTo(1), known = map.busy && upTo(2), fitted = map.busy && CELL < 8 ? upTo(3) : undefined, high = map.busy && CELL >= 8 ? upTo(4) : undefined, hung = map.wall && upTo(1, map.wall), glazed = map.wall && upTo(2, map.wall);
+  const full = map.busy && upTo(1), known = map.busy && upTo(2), fitted = map.busy && CELL < 8 ? upTo(3) : undefined, high = map.busy && CELL >= 8 ? upTo(4) : undefined, hung = map.wall && upTo(1, map.wall), glazed = map.wall && upTo(2, map.wall), rugs = map.rug && upTo(1, map.rug);
   // A small picture: a name may stand over the top of its room's outer wall, before it lies on what the room is known by.
   const tight = CELL < 8 && !!map.busy && !!map.wall, tops = tight ? upTo(1, Uint8Array.from(at, (v) => (v === WALL ? 1 : 0))) : undefined, bare = map.busy ? upTo(1, Uint8Array.from(at, (v) => (v === NONE ? 1 : 0))) : undefined;
   /** How much of a name's plate lies over it, 0 .. 1. */
@@ -312,7 +313,7 @@ export function standNames(
             const x = l + (i + 0.5) * CELL, y = t + (j + 0.5) * CELL, d = Math.hypot(x - mid.x, y - mid.y);
             if (d * (tight ? SMALL.far : 1) + more >= far || !good(x, y)) continue;
             const r = rect(x, y, k), cost = tight
-              ? more + SMALL.far * d + SMALL.cover * (over(r) + 0.5 * over(r, known)) + SMALL.hang * over(r, hung) + SMALL.glass * over(r, glazed) + SMALL.top * over(r, tops) + SMALL.out * over(r, bare) + (h ? TOUCH * touches(r) : 0)
+              ? more + SMALL.far * d + SMALL.cover * (over(r) + 0.5 * over(r, known)) + SMALL.hang * over(r, hung) + SMALL.glass * over(r, glazed) + SMALL.top * over(r, tops) + SMALL.out * over(r, bare) + (rugs ? SMALL.rug * over(r, rugs) : 0) + (h ? TOUCH * touches(r) : 0)
               : more + d + COVER * (over(r) + (known ? over(r, known) : 0) + (high ? 2 * over(r, high) : 0)) + on(r) + (whole ? 0 : EDGE * (1 + over(r, bare))) + (h ? TOUCH * touches(r) : 0);
             if (cost < far) { far = cost; best = { x, y, less: k !== n }; }
           }
