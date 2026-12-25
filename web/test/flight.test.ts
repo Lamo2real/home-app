@@ -93,6 +93,23 @@ describe('the flight (docs/BUILDING.md "The fly-in")', () => {
     expect(far.phi - flightPose(far, null, home, 0.5).phi).toBeLessThan((far.phi - home.phi) * 0.45);
   });
 
+  it('on an upright screen it is near the home and over it sooner, never back out, and the way out is the same way back', () => {
+    let last = flightPose(far, null, home, 0, true);
+    expect(last.radius).toBeCloseTo(far.radius, 6);
+    for (let e = 0; e <= 1.0001; e += 0.01) {
+      const p = flightPose(far, null, home, e, true), back = flightPose(home, null, far, 1 - e, true);
+      expect(p.radius).toBeLessThanOrEqual(last.radius + 1e-9);
+      expect(p.phi).toBeLessThanOrEqual(last.phi + 1e-9);
+      expect(p.theta).toBeLessThanOrEqual(last.theta + 1e-9);
+      for (const k of ['radius', 'phi', 'theta'] as const) expect(back[k]).toBeCloseTo(p[k], 6);
+      last = p;
+    }
+    expect(last.radius).toBeCloseTo(home.radius, 6);
+    const [tall, wide] = [true, false].map((t) => flightPose(far, null, home, 0.5, t)) as [Pose, Pose];
+    expect(tall.radius).toBeLessThan(wide.radius * 0.75);
+    expect(tall.phi).toBeLessThan(wide.phi);
+  });
+
   it('fades the floors above and the roof before the camera drops in, and brings them back only once over the roof', () => {
     const via = hoverPose([3, 5], 0, -10, 12, 14, 0.4);
     // Going in: the floors above have gone before the camera is lower than the point over the home.

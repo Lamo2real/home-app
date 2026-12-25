@@ -426,8 +426,8 @@ export const PIECE_FILES = {
         rough: 1,
         metal: 0,
         color: [
-          'plant-leaves-color.26b07b93.webp',
-          'plant-leaves-color-s.a2e41468.webp' ],
+          'plant-leaves-color.8a0d75ce.webp',
+          'plant-leaves-color-s.52e643a7.webp' ],
         normal: [
           'plant-leaves-normal.e55787eb.webp',
           'plant-leaves-normal-s.8be6ad52.webp' ],

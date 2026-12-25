@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { HomeState, Light } from '../../shared/contract';
-import { BUILT_IN_SCENES, activeScene, fitTarget, goesDark, intendedHome, matches, planScene, roomList, roomScenes, roomScenesText } from '../src/lib/scenes';
+import { BUILT_IN_SCENES, activeScene, fitTarget, goesDark, intendedHome, matches, nothingToDo, planScene, roomList, roomScenes, roomScenesText } from '../src/lib/scenes';
 import { light as fakeLight } from './fake-provider';
 
 const light = (id: string, roomId: string, extra: Partial<Light> = {}): Light => fakeLight(id, { roomId, mirekRange: [153, 454], ...extra });
@@ -31,6 +31,13 @@ describe('a scene that leaves a room dark', () => {
     expect(goesDark(at('off'), two)).toBe(true);
     expect(goesDark(at('evening'), two, 'l')).toBe(false);
     expect(goesDark(at('off'), two, 'e')).toBe(false); // no lamps there, so nothing goes off
+  });
+  it('has nothing to do only where the room is dark already', () => {
+    const lit = (on: boolean) => ({ ...two, lights: two.lights.map((l) => ({ ...l, on })) });
+    expect(nothingToDo(at('night'), lit(true), 'l')).toBe(false); // it puts them out
+    expect(nothingToDo(at('night'), lit(false), 'l')).toBe(true);
+    expect(nothingToDo(at('evening'), lit(false), 'l')).toBe(false);
+    expect(nothingToDo(at('off'), lit(false), 'l')).toBe(false); // All off is always a key of its own
   });
 });
 

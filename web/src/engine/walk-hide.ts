@@ -33,7 +33,7 @@ export class WalkHide {
     const able = eye.y < WALL_HEIGHT && clearOfWalls(c, this.walls);
     for (const t of this.things) {
       if (!able || !hidden(c, walls, t.box)) this.back(t);
-      else if (!t.off.length) for (const m of t.meshes) if (m.visible && !m.castShadow) { m.visible = false; t.off.push(m); }
+      else if (!t.off.length) for (const m of t.meshes) if (m.visible && !m.castShadow) { m.visible = false; m.userData.walled = true; t.off.push(m); }
     }
   }
 
@@ -109,7 +109,8 @@ export class WalkHide {
   }
   unveil() { for (const m of this.veiled) m.visible = true; this.veiled.length = 0; }
 
-  private back(t: Thing) { for (const m of t.off) m.visible = true; t.off.length = 0; }
+  /** `walled`: a photograph of the home has it all the same (engine/photo/set.ts). */
+  private back(t: Thing) { for (const m of t.off) { m.visible = true; m.userData.walled = false; } t.off.length = 0; }
 
   private look(layout: HomeLayout, parts: Parts): Thing[] {
     this.walls = solids(layout, WALL_HEIGHT);

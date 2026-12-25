@@ -215,18 +215,18 @@ const LEAD = 260;
 const TURNS = 4;
 
 /** Covering furniture counts as this many px away from the middle of the room; what the room is known by, as many again. */
-const COVER = 1100;
+const COVER = 1500;
 /** Lying on the mark of a lamp counts as this many. */
 const TOUCH = 400;
 /** Standing on a wall and not on the floor counts as this many, and on a window or a door this many more. */
-const HANG = 260, GLASS = 800;
-/** So much of a name over furniture, and its edge may lie over the top of the outer wall instead: that costs this many, and as many again for what is out past it. */
-const FULL = 0.35, EDGE = 160;
+const HANG = 480, GLASS = 1400;
+/** Its edge over the top of the outer wall, where its room has no other place: that costs this many, and as many again for what is out past it. A tighter plate in a large picture costs this many. */
+const EDGE = 160, LESS = 40;
 /** What a kitchen and a bathroom are known by. In a small picture a name that would cover much of it stands beside the home instead. */
 const FITTED = new Set(['counter', 'island', 'fridge', 'sink', 'toilet', 'bathtub', 'shower', 'washing_machine']);
 const MOST = 0.7;
 /** In a small picture, where a name is as big as a bed: how much each of these counts, px. Furniture and windows most, the bare wall hardly, over the wall's top a little, out past the home more. */
-const SMALL = { cover: 1200, hang: 40, glass: 350, top: 60, out: 260, far: 0.6, less: 120 };
+const SMALL = { cover: 2200, hang: 40, glass: 350, top: 60, out: 260, far: 0.6, less: 90 };
 /** What the other rooms are known by. */
 const KNOWN = new Set(['dining_table', 'bed', 'sofa', 'desk', 'coffee_table', 'mirror', 'tv']);
 
@@ -286,18 +286,18 @@ export function standNames(
       return sums[j1 * q + i1]! - sums[j0 * q + i1]! - sums[j1 * q + i0]! + sums[j0 * q + i0]! === 0;
     };
     let hard = false, size: Name = n;
-    const good = (x: number, y: number) => own(rect(x, y, size, CELL)) && clear(rect(x, y, size), hard);
+    const good = (x: number, y: number) => own(rect(x, y, size, tight || size === n ? CELL : CELL / 2)) && clear(rect(x, y, size), hard);
     type Place = { x: number; y: number; less?: boolean };
-    let best: Place | null = null, steady: Place | null = null, far = Infinity;
+    let best: Place | null = null, far = Infinity;
     const kept = last?.get(n.id), on = (r: Box) => (hung ? HANG * over(r, hung) : 0) + (glazed ? GLASS * over(r, glazed) : 0);
-    // In a small picture: wholly inside its room, in smaller letters when that keeps it there or off the bed; only then over the walls.
-    const small: Name | null = tight && n.less ? { id: n.id, ...n.less } : null;
+    // Wholly inside its room, in smaller letters when that keeps it there or off the bed; only then over the walls.
+    const small: Name | null = n.less ? { id: n.id, ...n.less } : null;
     for (const w of strict || tight ? [true, false] : [false]) {
       whole = w; hard = false;
-      // In a large picture: a name that would lie on the cupboards or the bath stands better at its room's edge.
-      if (best && (tight || w || over(rect(best.x, best.y, n)) < FULL || best === steady)) break;
+      // The top of an outer wall, over the street or the house behind, is the last place of all.
+      if (best) break;
       size = kept?.less && small ? small : n;
-      if (kept && good(mid.x + kept.dx, mid.y + kept.dy)) { best = steady = { x: mid.x + kept.dx, y: mid.y + kept.dy, less: size !== n }; break; }
+      if (kept && good(mid.x + kept.dx, mid.y + kept.dy)) { best = { x: mid.x + kept.dx, y: mid.y + kept.dy, less: size !== n }; break; }
       size = n;
       if (good(mid.x, mid.y) && !over(rect(mid.x, mid.y, n)) && !on(rect(mid.x, mid.y, n))) { best = mid; break; }
       const before: Place | null = best;
@@ -306,14 +306,14 @@ export function standNames(
         if (best !== before) break;
         for (const k of small ? [n, small] : [n]) {
           size = k;
-          const more = k === n ? 0 : SMALL.less;
+          const more = k === n ? 0 : tight ? SMALL.less : LESS;
           for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
             if (at[j * cols + i] !== id) continue;
             const x = l + (i + 0.5) * CELL, y = t + (j + 0.5) * CELL, d = Math.hypot(x - mid.x, y - mid.y);
             if (d * (tight ? SMALL.far : 1) + more >= far || !good(x, y)) continue;
             const r = rect(x, y, k), cost = tight
               ? more + SMALL.far * d + SMALL.cover * (over(r) + 0.5 * over(r, known)) + SMALL.hang * over(r, hung) + SMALL.glass * over(r, glazed) + SMALL.top * over(r, tops) + SMALL.out * over(r, bare) + (h ? TOUCH * touches(r) : 0)
-              : d + COVER * (over(r) + (known ? over(r, known) : 0) + (high ? 2 * over(r, high) : 0)) + on(r) + (whole ? 0 : EDGE * (1 + over(r, bare))) + (h ? TOUCH * touches(r) : 0);
+              : more + d + COVER * (over(r) + (known ? over(r, known) : 0) + (high ? 2 * over(r, high) : 0)) + on(r) + (whole ? 0 : EDGE * (1 + over(r, bare))) + (h ? TOUCH * touches(r) : 0);
             if (cost < far) { far = cost; best = { x, y, less: k !== n }; }
           }
         }

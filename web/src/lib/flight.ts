@@ -76,9 +76,10 @@ export function through(a: number, m: number, b: number, e: number): number {
  * The pose at `e` (0..1, already eased) of a flight from `a` to `b`, high over the home at halfway (`via`, only its
  * target and its height count). The angles move evenly from `a`'s to `b`'s, the short way round, so the turn is spread
  * over the whole flight and the camera never dips to straight down. The distance moves evenly in scale (log), so the
- * view zooms at an even pace, through the distance that keeps the camera at `via`'s height at halfway.
+ * view zooms at an even pace, through the distance that keeps the camera at `via`'s height at halfway. `tall`: on an upright
+ * screen, where a slanting home is a third of the picture between roofs and road, it nears, turns and looks down sooner.
  */
-export function flightPose(a: Pose, via: Pose | null, b: Pose, e: number): Pose {
+export function flightPose(a: Pose, via: Pose | null, b: Pose, e: number, tall = false): Pose {
   const bt = near(b.theta, a.theta);
   const phi = a.phi + (b.phi - a.phi) * e;
   const phiM = a.phi + (b.phi - a.phi) * VIA_AT;
@@ -88,12 +89,12 @@ export function flightPose(a: Pose, via: Pose | null, b: Pose, e: number): Pose 
     // Straight for the home (or away from it): it is what you look at all the way. The look is on it well before halfway and the
     // zoom runs a little ahead, while the camera stays at the building view's slant for longer, so walls stand upright.
     const inward = a.radius >= b.radius, k = inward ? e : 1 - e, lead = (v: number) => (inward ? v : 1 - v);
-    const look = lead(1 - (1 - k) ** 3), near_ = lead(1 - (1 - k) ** 1.9), tilt = lead(k ** 1.4);
+    const look = lead(1 - (1 - k) ** (tall ? 4.5 : 3)), near_ = lead(1 - (1 - k) ** (tall ? 3.6 : 1.9)), tilt = lead(tall ? 1 - (1 - k) ** 2 : k ** 1.4);
     return {
       target: [0, 1, 2].map((i) => a.target[i]! + (b.target[i]! - a.target[i]!) * look) as Pose['target'],
       radius: Math.exp(Math.log(a.radius) + (Math.log(b.radius) - Math.log(a.radius)) * near_),
       phi: a.phi + (b.phi - a.phi) * tilt,
-      theta: a.theta + (bt - a.theta) * e,
+      theta: a.theta + (bt - a.theta) * (tall ? lead(1 - (1 - k) ** 1.7) : e),
     };
   }
   const mid: { target: Pose['target']; radius: number } = { target: via.target, radius: Math.min(hi, Math.max(lo, (poseHeight(via) - via.target[1]) / Math.max(0.05, Math.cos(phiM)))) };

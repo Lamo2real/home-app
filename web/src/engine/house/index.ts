@@ -181,6 +181,9 @@ export class HouseModel {
     }
   }
 
+  /** Its materials' pictures are not all on its walls yet: what is drawn now is not how it will look. */
+  get coming(): boolean { return this.pictures.coming; }
+
   /** Fetches the materials' pictures; `changed` is called whenever the house should be drawn again. */
   load(changed: () => void) {
     if (drawsPlain()) return; // flat colours: no pictures to fetch

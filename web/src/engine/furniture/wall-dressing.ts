@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import type { Opening } from '../../../../shared/contract';
 import { drawsPlain } from '../light/no-card';
-import { M, TRIM } from '../materials/palette';
+import { M, TRIM, WALL_COLOR } from '../materials/palette';
 import { Kit, bothSides, dressing, seeded } from '../materials/shapes';
 import { inMetres } from '../materials/uv';
 import { mirrorMesh } from './mirror';
@@ -353,6 +353,38 @@ function coat(k: Kit, t: number, s: Side, x: number, y: number, long: number, co
   }
 }
 
+/**
+ * The soft shade on the wall round a thing that stands out of it: dark in the corner where the two meet, gone `reach` m further out. In the
+ * wall's own paint, on the mesh of what is painted white, so it costs no draw. `sides`: how dark at the left, right, top and bottom (0: none).
+ */
+function halo(k: Kit, t: number, s: Side, x0: number, x1: number, y0: number, y1: number, reach: number, sides: readonly [number, number, number, number]) {
+  if (drawsPlain()) return;
+  const pos: number[] = [], shade: number[] = [], wall = new THREE.Color(WALL_COLOR.inside), z = s * (t / 2 + 0.0015);
+  // Three steps out: it falls off fast at first, as light does in a corner.
+  const rings = [0, 0.3, 1].map((q, i) => ({ d: q * reach, k: [1, 0.42, 0][i]! })), out = sides.map((v) => (v ? 1 : 0));
+  const at = (d: number) => [[x0 - d * out[0]!, y0 - d * out[3]!], [x1 + d * out[1]!, y0 - d * out[3]!], [x1 + d * out[1]!, y1 + d * out[2]!], [x0 - d * out[0]!, y1 + d * out[2]!]] as const;
+  for (let r = 0; r < 2; r++) {
+    const a = at(rings[r]!.d), b = at(rings[r + 1]!.d);
+    for (const [i, side] of [[0, 3], [1, 1], [2, 2], [3, 0]] as const) {
+      const dark = sides[side]!, j = (i + 1) % 4;
+      if (!dark) continue;
+      const c = [[a[i]!, r], [b[i]!, r + 1], [b[j]!, r + 1], [a[j]!, r]] as const;
+      for (const q of s > 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]) {
+        const [p, ring] = c[q]!, v = 1 - dark * rings[ring]!.k;
+        pos.push(p[0], p[1], z); shade.push(wall.r * v, wall.g * v * (0.985 + 0.015 * v), wall.b * v * (0.96 + 0.04 * v));
+      }
+    }
+  }
+  if (!pos.length) return;
+  const g = new THREE.BufferGeometry(), n = pos.length / 3;
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(Array.from({ length: n }, () => [0, 0, s]).flat(), 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(n * 2), 2));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(shade, 3));
+  g.setIndex([...Array(n).keys()]); // as the boxes beside it: the kit would unpick them all for one shape without, and forget which is a door's leaf
+  k.add(M.trim, g);
+}
+
 function draw(k: Kit, i: Item, t: number, seed: number, all: readonly Item[]) {
   const white = TRIM.white;
   switch (i.k) {
@@ -365,6 +397,7 @@ function draw(k: Kit, i: Item, t: number, seed: number, all: readonly Item[]) {
       const w = i.x1 - i.x0, c = CASING, deep = 0.016, r = 0.004;
       for (const x of [i.x0 - c / 2 + 0.006, i.x1 + c / 2 - 0.006]) on(k, M.trim, t, i.s, c, i.y1 - i.y0 + c - 0.006, deep, x, i.y0, 0, r, white);
       on(k, M.trim, t, i.s, w - 0.012, c, deep, (i.x0 + i.x1) / 2, i.y1 - 0.006, 0, r, white);
+      halo(k, t, i.s, i.x0 - c + 0.006, i.x1 + c - 0.006, i.y0, i.y1 + c - 0.006, 0.055, [0.4, 0.4, 0.28, 0]);
       return;
     }
     case 'lining': {
@@ -394,6 +427,8 @@ function draw(k: Kit, i: Item, t: number, seed: number, all: readonly Item[]) {
       k.box(M.trim, w, thick, Math.max(0.01, t / 2 - from), x, i.y - 0.002, z, 0, white);
       on(k, M.trim, t, i.s, w + 0.14, thick, 0.05, x, i.y - 0.002, 0, 0.007, white);
       on(k, M.trim, t, i.s, w + 0.1, 0.045, 0.013, x, i.y - 0.047, 0, 0.003, white);
+      // Under the board, which stands out 5 cm, it is darkest.
+      halo(k, t, i.s, x - w / 2 - 0.05, x + w / 2 + 0.05, i.y - 0.047, i.y, 0.1, [0.25, 0.25, 0, 0.5]);
       return;
     }
     case 'radiator': {
@@ -449,6 +484,7 @@ function draw(k: Kit, i: Item, t: number, seed: number, all: readonly Item[]) {
         on(k, M.trim, t, i.s, w - b * 2, b, 0.024, x, y + q * (h - b) / 2 - b / 2, 0.002, 0.002, frame);
       }
       on(k, M.trim, t, i.s, w - b, h - b, 0.01, x, y - (h - b) / 2, 0.002, 0, '#f6f3ec');
+      halo(k, t, i.s, x - w / 2, x + w / 2, y - h / 2, y + h / 2, 0.04, [0.24, 0.24, 0.1, 0.36]);
       print(k, t, i.s, x, y, w * 0.68, h * 0.72, i.n);
       return;
     }

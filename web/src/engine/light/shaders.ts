@@ -25,6 +25,7 @@ uniform vec4 ltInside;
 uniform vec4 ltDay;
 uniform vec4 ltMoonIn;
 uniform vec4 ltPatchIn;
+uniform vec4 ltOver;
 uniform vec4 ltPatch[${MAX_PATCHES}];
 uniform vec4 ltWindow[${MAX_WINDOWS}];
 uniform vec4 ltWindowTo[${MAX_WINDOWS}];
@@ -60,7 +61,7 @@ float ltUnder = 1.0;
 // gets to it through that doorway, 0 .. 0.5.
 vec3 ltSpace = vec3(-1.0);
 // How any lamp's light arrives here, and whose: 1 every lamp's; else those of the space, and some of the next one's.
-vec3 ltLamp = vec3(1.0); vec4 ltWhose = vec4(1.0, -1.0, -1.0, 0.0);
+vec3 ltLamp = vec3(1.0); vec4 ltWhose = vec4(1.0, -1.0, -1.0, 0.0); float ltAbove = 0.0;
 // The nearest doorway: its middle at half its height, the way it runs and the way through it, as the camera sees them; half its size; how near (0: far off).
 vec3 ltDoorAt = vec3(0.0); vec3 ltDoorU = vec3(1.0, 0.0, 0.0); vec3 ltDoorN = vec3(0.0, 0.0, 1.0); vec2 ltDoorSize = vec2(0.0); float ltNear = 0.0;
 vec3 ltEdge(vec3 a, vec3 b) {
@@ -115,7 +116,13 @@ void ltPlace(vec3 viewPos, vec3 viewNormal) {
     }
     // (The floor and a rug on it, 6 cm up as all of this is: not the foot of a pot, which would get a dark band.)
     if (ltWn.y > 0.7 && ltW.y < 0.1) ltUnder = 1.0 - (1.0 - smoothstep(0.078, 0.1, ltW.y)) * texture2D(ltFloorMap, uv).r;
-    if (ltSpace.x >= 0.0) ltWhose = vec4(0.0, ltSpace.xy + 1.0, min(1.0, 2.0 * ltSpace.z));
+    // You look into your room through a wall that is open: its ceiling runs on over the camera in the same light, as one ceiling does. Else the
+    // next room's, dark behind the beam, is a grey wedge across the top of the picture.
+    if (ltOver.y > 0.0 && ltSpace.x >= 0.0 && ltSpace.x + 1.0 != ltOver.x && ltW.y > ltHome.y - 0.26) {
+      ltAbove = ltOver.y * smoothstep(0.1, 0.35, -ltWn.y);
+      if (ltAbove > 0.0) { ltSpace.yz = vec2(ltOver.x - 1.0, ltAbove); ltNear = 0.0; }
+    }
+    if (ltSpace.x >= 0.0) ltWhose = vec4(0.0, ltSpace.xy + 1.0, ltAbove > 0.0 ? ltAbove : min(1.0, 2.0 * ltSpace.z));
     // Standing inside, what is in no space is the street's side of an outside wall (past a window's glass): the sky lights it.
     else if (ltHome.w > 0.5) { ltIn = 0.0; ltFar = 1.0; }
   }
@@ -133,7 +140,7 @@ float ltShaded(float kind, vec3 to) {
 }
 // All sums, no choices: this is worked out for every lamp there is.
 vec3 ltReach(float room, vec3 lamp, vec3 at) {
-  return ltLamp * min(1.0, ltWhose.x + float(room == 0.0) + float(room == ltWhose.y) + (ltNear > 0.0 && room == ltWhose.z ? ltThrough(lamp, at) : 0.0));
+  return ltLamp * min(1.0, ltWhose.x + float(room == 0.0) + float(room == ltWhose.y) + (ltNear > 0.0 && room == ltWhose.z ? ltThrough(lamp, at) : 0.0) + ltAbove * float(room == ltWhose.z));
 }
 vec3 ltRound(int i) {
   // More of it comes from the side of the room where the light is, so a body has a light and a dark side; far from it there is less.
@@ -153,7 +160,9 @@ vec3 ltRoomLight() {
   if (ltSpace.z <= 0.004) return c;
   vec3 next = ltRound(int(ltSpace.y));
   // Seen from above in the evening a lit room next door throws a pool of its light in by the open door, and the far corners stay dark.
-  return mix(c, next, ltSpace.z) + 18.0 * ltSpace.z * (1.0 - ltHome.w) * (1.0 - ltHaze.w) * vec3(1.12, 1.0, 0.72) * max(next - c, vec3(0.0));
+  // Weighed as one light, in the next room's own colour: a dark tiled bathroom, only a little bluer than the hall, threw a green patch.
+  const vec3 seen_ = vec3(0.2126, 0.7152, 0.0722);
+  return mix(c, next, ltSpace.z) + 18.0 * ltSpace.z * (1.0 - ltHome.w) * (1.0 - ltHaze.w) * vec3(1.12, 1.0, 0.72) * next * max(0.0, 1.0 - 1.5 * dot(c, seen_) / max(dot(next, seen_), 1e-6));
 }
 // What faces up gets a little less of what comes round; a ceiling more, most by day: the light from the windows lands on the floor first.
 float ltTurned() { return 0.92 - 0.18 * ltWn.y - 0.2 * ltHaze.w * ltHome.w * max(0.0, -ltWn.y) + 0.2 * ltHaze.w * (1.0 - ltHome.w) * max(0.0, -ltWn.y); }
@@ -257,7 +266,7 @@ float ltCorner() {
   // By day the windows are the light, and what comes round is what is left of it: the corners are plain to see.
   // In the evening it is what the lamps leave of it.
   c = mix(c, c * c, max(ltHome.w, 1.0 - ltHaze.w));
-  c *= mix(1.0, c, (1.0 - ltHome.w) * (1.0 - ltHaze.w));
+  c = mix(c, 0.35 + 0.65 * c, (1.0 - ltHome.w) * (1.0 - ltHaze.w));
   #ifdef LT_SHEER
     c *= 1.0 + 1.6 * ltInside.y;
   #endif
@@ -322,7 +331,7 @@ const SOFT = /* glsl */ `
     // Seen from above the rooms are open: less sky the deeper you look, more on what faces up. Standing inside: none.
     float ltOpen = mix(mix(0.38, 0.95, clamp((ltW.y - ltHome.x) / max(ltHome.y - ltHome.x, 0.1), 0.0, 1.0)), 0.0, ltHome.w);
     // By night that is all a dark room has: what faces up (a bed, a table, the edge of a bath) catches it down there too, and stands out from its own sides; and those are not lost in a black floor.
-    ltOpen += (1.0 - ltHome.w) * (1.0 - ltHaze.w) * (0.55 * max(ltWn.y, 0.0) * step(0.1, ltW.y) + 0.22 * (1.0 - clamp((ltW.y - ltHome.x) / max(ltHome.y - ltHome.x, 0.1), 0.0, 1.0)));
+    ltOpen += (1.0 - ltHome.w) * (1.0 - ltHaze.w) * (0.55 * max(ltWn.y, 0.0) * step(0.1, ltW.y) + 0.5 * (1.0 - clamp((ltW.y - ltHome.x) / max(ltHome.y - ltHome.x, 0.1), 0.0, 1.0)));
     vec3 ltSky = mix(mix(vec3(1.0), ltSkyIn.rgb, ltIn), ltOpen * ltSkyIn.rgb, ltInRoom);
     iblIrradiance += (1.0 - ltMode.x) * ltUnder * ltFront() * ltSky * getIBLIrradiance( geometryNormal );
     ltAmb = ltInRoom * max(ltAmb, vec3(0.0));

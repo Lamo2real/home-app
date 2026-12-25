@@ -300,7 +300,7 @@ class Builder {
     };
     s.before = this.before(w, (h.x0 + h.x1) / 2, this.piece((h.z0 + h.z1) / 2));
     if (round) {
-      const line = openingLine(t), over = line.slice(1).concat([line[0]!]), near = beside(over, b), far = beside(over, b + 0.075), at = (p: HousePoint): HousePoint => [h.x0 + p[0], h.z0 + p[1]];
+      const line = openingLine(t), over = line.slice(1).concat([line[0]!]), near = beside(over, b), far = beside(over, b + 0.075).map(([x, y], i): HousePoint => [x, Math.min(y, Math.max(near[i]![1], t.height))]), at = (p: HousePoint): HousePoint => [h.x0 + p[0], h.z0 + p[1]];
       // Its two sides: over it the light comes in from above.
       for (const i of [0, over.length - 2]) strip(at(near[i + 1]!), at(near[i]!), at(far[i]!), at(far[i + 1]!), 0.42);
     }

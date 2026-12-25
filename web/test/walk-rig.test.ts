@@ -246,6 +246,15 @@ describe('the person from his file', () => {
     expect(first).toBeGreaterThan(0); expect(first).toBeLessThan(1);
     expect([walkers(rig), frames()]).toEqual([['him'], 1]);
   });
+  it('stepping in before he is there: he is said to be on the way, so nobody takes the picture for finished, and no part of him is drawn', async () => {
+    const { rig, frames } = await start();
+    enter(rig);
+    await soon();
+    expect([rig.onTheWay, frames()]).toEqual([true, 0]);
+    him.came();
+    await soon();
+    expect([rig.onTheWay, frames()]).toEqual([false, 1]);
+  });
   it('no file: you walk without a figure, he is asked for again a little later, less and less often, and at the next walk', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {}), { rig, frames } = await start();
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });

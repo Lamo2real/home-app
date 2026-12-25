@@ -103,7 +103,7 @@ key. A phone has the five pages at the bottom. The chosen page lies on a blue en
 `home.css`, `ui/Stage.tsx`. The home is the picture. The keys round it are few and quiet: which home, the time of day,
 Tour, **Move things**, and one switch with two ends, **Inside** and **Outside**: the end you see is blue. Pressed again, Inside shows
 the whole home once more. A home with no building has **All rooms** in its place. Below is the shelf of scenes. A phone held upright has
-one row of keys: **Outside** goes out to the whole building, and Move things, All rooms and Tour are in a short list under **Tools** (a hand and the tour's arrow say what is in it)
+one row of keys: **Outside** goes out to the whole building, and Move things, All rooms and Tour are in a short list under **More** (three dots, the same key as while you walk)
 (`ui/MoreKey.tsx`). While you move things **Done** is a key of its own.
 
 The shelf has the same margin at both ends. Where not all scenes fit (a phone, a tablet, beside an open panel; `shelfCards` in
@@ -112,9 +112,9 @@ The arrow to the next ones, with its word **Next**, has a place of its own besid
 its own place last of all: it is needed most, so it is always in sight.
 Every scene is a raised key, on Home, outside and while you walk; the chosen one is blue. Night light has a yellow moon on its picture there: a room lit at
 5 % is only a dark smudge at that size.
-Outside, the street is what you came to see: there the shelf is one low row, a wide picture with the name beside it, or under it where not all fit.
-So small a picture of a whole room tells nothing, so it comes close to the one thing its scene is about (`lib/scene-aim.ts`): the lamp you read by, the
-television, the desk, the lamp over the dinner table; found from the plan and the photograph's own camera, so it holds in every home. All off has its power sign.
+Outside, the street is what you came to see: there the shelf is one short low row in the middle, a small picture with its name under it, and the camera looks a little lower (`aimDown`), so the shops and the pavement stand clear of it.
+So small a picture of a whole room tells nothing, so it comes close to the one thing its scene is about (`lib/scene-aim.ts`): the chair you read in (without one,
+the lamp you read by), the television, the desk, the lamp over the dinner table; found from the plan and the photograph's own camera, so it holds in every home. All off has its power sign.
 
 - Every lamp has a button of 48 px round it, never closer than 48 px to the next (`lib/hotspots.ts`), and never under
   the keys.
@@ -135,8 +135,8 @@ television, the desk, the lamp over the dinner table; found from the plan and th
 room. So the name asks what the eye sees: from the camera through a spot of the picture, past the wall tops, down to the
 first wall or floor. A name stands wholly on its own room, on the floor before the walls and off the windows (`HANG`), as near the middle of the
 floor you can see as it can and off the furniture, most of all off what the room is known by (a bed, a dining table, a worktop: `KNOWN`, `FITTED`).
-Only where a room is too small for that, or where it would lie on the cupboards or the bath (`FULL`), may its edge lie over the top of an outer wall; its middle is always on its own room. It is
-never on a lamp, another name, a key, the shelf or a panel. Where it does not fit, it stands just outside
+It takes a tighter plate (on a phone smaller letters too) before it lies on furniture. The top of an outer wall, over the house behind, is the last place of all: only a room with no other place has it; its middle is always on its own room. It is
+never on a lamp or the pole of a standing one, another name, a key, the shelf or a panel, and it keeps well clear of the whole lamp whose panel is open. Where it does not fit, it stands just outside
 the home, with a short thin line to the near side of its room, which passes no lamp, no name and no other line. When a
 name finds no place at all, the names outside are placed again with that one first, once the home stands still; and last
 of all it stands with its middle on its own room and its ends over the walls. On a phone the name is the way to a room's
@@ -178,9 +178,9 @@ arrange. One on a cord stays.
 
 `engine/home-cut.ts`. The open home is cut as a model is cut, never squeezed: the outer walls on your side end about
 30 cm over the floor (`CUT_SHARE` in `lib/room-sight.ts`), under the windows' boards, so you see the pillows, the bedside tables and the desk behind them. Of what
-is on them only the skirting stays: curtains, radiators, door frames, a TV or a cupboard go. A window down to the floor shows the posts of its frame (`sashOf` in `engine/build.ts`). A wardrobe or a
-bookcase that stands against such a wall ends at 0.4 of the room's height (`PIECE_SHARE`) and is no block: you look into it. Every board and book that is cut through is closed by itself (`cutShape`),
-a wardrobe shows what hangs and lies in it (`wardrobeInside` in `engine/build.ts`), and both have a back of thin board (`caseBack`). The
+is on them only the skirting stays: curtains, radiators, door frames, a TV or a cupboard go. A window down to the floor shows the posts of its frame (`sashOf` in `engine/build.ts`). A wardrobe, a
+bookcase, a cupboard or a fridge that stands against such a wall is not sliced: a low one of the same make (0.4 of the room's height, `PIECE_SHARE`), whole, with its own
+top, doors and books, stands in its place (`LOWERED`), with a back of thin board where you see it from behind (`caseBack`). Where an outer wall ends at a corner that is cut open, that end is the house's stone. The
 top of a wall is bricks in mortar between two coats of plaster (`capOf` in `engine/build.ts`), in the sky's even light by day and a quiet
 warm grey at night. The lamp whose panel is open is never behind a wall: the inner wall before it goes down to the same height, all of it, with
 the walls that go on in its line (`lampRays`, `wholeWalls`), in 320 ms (at once with *Reduce motion*), and up again after. Shadows of walls and photographs keep the
@@ -222,9 +222,9 @@ played (docs/BUILDING.md "The fly-in").
 `pages.css`, `ui/Pages.tsx`.
 
 - **Rooms**: a plate for each room with its photograph, switch, dimmer and lamps: two plates side by side on a computer,
-  the photograph beside the lamps on a tablet. Two plates side by side end on one line: and every lamp's row
-  is the same size. On a computer every card has the same row at its foot: three scenes for that room alone, each with a
-  small picture of that very room, blue for the one that is on (`RoomScenes`); the three come in together, and every key is as wide as the
+  the photograph beside the lamps on a tablet. Two plates side by side end on one line: every lamp's row
+  is the same size, and in the card with fewer lamps the photograph is taller. On a computer every card has the same row at its foot: three scenes for that room alone, each with a
+  small picture of what the scene is about there, blue for the one that is on (`RoomScenes`); the three come in together, and every key is as wide as the
   next. A card with fewer lamps than the one beside it has six where the room has six. The room's own photos open from a key beside its name, with its word (under the sign on a phone): nothing lies on the photograph. The
   dimmer has a small sun at one end and a big one at the other.
 - **Scenes** says in words what is on where: "Evening is on in Living room. Dining has its own light. 5 rooms are dark."
@@ -276,7 +276,10 @@ Room and scene cards show the person's own 3D home. The app takes the pictures i
 - A scene or an idea: always after dark, so scenes can be compared, in the room you picked (on Scenes, the one picked
   there). For the whole home each shows in the room it is made for (`ROOM_OF`: work in the office, dinner at the table),
   the rest in the living room. A room that is not on the plan has no picture.
-- While you walk, the shelf shows the room you stand in: one camera for a room, only the light changes. A card never keeps
+- Small pictures of one room (the shelf while you walk, the keys on a room's card) are each of the thing the scene is about there
+  (`NEAR`): the place to read, the desk or the worktop, the television, the sofa (else the room's lamps), the table. A room without
+  one has the whole home's picture, in the whole home's light. The large ones of one room on Scenes are all from one spot, to be
+  compared. A card never keeps
   the picture of the room you left: until its own is ready it is a plain mount,
   and one finished after you left waits until you are back. These are 210 by 140 with fewer drawings and no
   street outside, and they are made while the view you stand before is still getting finer (`house.refining`), the chosen scene's first. Until the
@@ -284,8 +287,8 @@ Room and scene cards show the person's own 3D home. The app takes the pictures i
 - Shown much smaller than it was taken (a card, a key), a photograph comes in at the size of its mount
   (`lib/photo-small.ts`): the browser's own shrinking leaves jagged edges.
 - A scene with no lamp on in that room says "Goes dark" on its picture (`goesDark` in `lib/scenes.ts`); All off has a
-  power sign (`SceneMark`). On the shelf while you walk such a scene shows
-  the room with its lamps off (All off's own picture, shown a little lighter so the room can be made out; nothing more is taken) with a small moon in the corner, and on a computer the words "Goes dark" under its name. A lamp of the room's own, however low, is always seen to be on (`exposure`).
+  power sign and Night light a yellow moon (`SceneMark`). On the shelf while you walk such a scene shows
+  the room with its lamps off (All off's own picture, shown a little lighter so the room can be made out; nothing more is taken) with a small moon in the corner, and on a computer the words "Goes dark" under its name. Where the room is dark already such a key could do nothing (`nothingToDo`): it lies pressed in and says "No lamp for it" ("No lamp" on its picture on a small shelf). A lamp of the room's own, however low, is always seen to be on (`exposure`).
 - A photograph has a key made of everything that can be seen in it. It is made again only when the key changes: a lamp,
   the furniture, a wall, or 5° of sun (about 20 minutes), a step of cloud. The whole night is one light.
 
@@ -297,7 +300,13 @@ A hallway is seen straight down it, at its bench and coats, from about two and a
 narrow hallway is only a wall. A picture of its lamps is taken from further off. Choosing takes a while, so it waits for the
 home's own first picture and is then done one room at a time, between frames.
 
+The lens is level and narrow (42 to 57 degrees, nearer for one thing), and the picture slides down behind it (`shift`), as an architect's
+camera does: what stands upright stands upright. A spot with a wall along one side of the picture, or with a lamp cut in two by its edge, counts less.
+
 **How it is taken** (`engine/photo/`)
+- Under a mood you picked, the sun comes in at the room's own windows where the camera sees it lie (`sunFor`), as when you walk
+  there. Live's sun stays where it really is.
+- Where things meet there is a soft shade (`CONTACT` in `prints.ts`), worked out once from the surfaces in the picture.
 - The room is drawn from a scene of its own, in the renderer Home already has: whole walls, ceilings, shut outer doors.
 - It is drawn once for each light, in white: a little light from everywhere, the sky in three parts, the sun, and each
   lamp with its glow. Light that bounces off walls and floors is followed with a few hundred rays and added.
@@ -315,6 +324,7 @@ home's own first picture and is then done one room at a time, between frames.
 - After dark the eye gets used to warm lamps, the more the warmer they are (`seenLamp` in `lib/photo-sky.ts`): a night light
   is a soft amber, never an orange fog. Coloured lamps keep their colour.
 - The camera corrects a lamp's colour only half way, so a golden scene looks golden and Work looks cool beside it (`whiteBalance`).
+- Light to read or work by, with its lamps near full, has a bright picture (`brightness`).
 - A scene that sets its lamps low has a low picture (`dimness`): darker and warmer, as Movie really is. Night light is only one
   small lamp, so its picture is of that lamp, all of it, in the bathroom (`OF_LAMPS` in `lib/photo-plan.ts`), not of the furniture. By day a lit shade is
   drawn stronger, or it would vanish before a white door, and a lamp's light on walls and floors is nearly lost in daylight

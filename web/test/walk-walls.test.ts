@@ -243,7 +243,7 @@ describe('what opens', () => {
     const me: Point = [-0.4, 1.31];
     expect(wallsOpen(stand(home, me, DOWN, { aspect: PHONE, still: 0 }))).toEqual([]);
     expect(wallsOpen(stand(home, me, DOWN, { aspect: PHONE, still: OPEN.still }))).toEqual(expect.arrayContaining([4, 5]));
-    expect(wallsOpen(stand(home, [-0.1, 1.5], DOWN, { still: 0 }))).toEqual([4, 5, 9]); // and 9: from so far back the hall's wall is in between too (the camera is further beside him, past the end of 10)
+    expect(wallsOpen(stand(home, [-0.1, 1.5], DOWN, { still: 0 }))).toEqual([4, 5, 9, 10]); // and 9 and 10: from so far back and so far beside him the camera is past the hall's walls too
   });
   it('the camera takes the shoulder where no wall that stays fills the front of the picture', () => {
     // In the bathroom, over the right shoulder, it would stand level with the wall to the office, beside the hall's wall.
@@ -261,9 +261,9 @@ describe('what opens', () => {
     expect(bath.lens).toBeLessThan(living.lens - 5);
     expect(bath.arm).toBeGreaterThan(2.5); // drawn back through the open wall
   });
-  it('well inside your own room the camera goes further beside you, on a wide screen only; not where it would stand by a wall', () => {
-    expect(Math.abs(stand(home, [-0.3, -1.7], RIGHT).rig.side)).toBeCloseTo(THIRD.third[1] + THIRD.aside[1], 2);
-    expect(Math.abs(stand(home, [-0.3, -1.7], 1.15, { aspect: PHONE }).rig.side)).toBeLessThan(THIRD.third[0] + 0.01);
+  it('well inside your own room the camera goes further beside you, less so on a phone; not where it would stand by a wall', () => {
+    expect(Math.abs(stand(home, [-0.3, -1.7], RIGHT).rig.side)).toBeCloseTo(THIRD.third[1] + THIRD.wider[1] + THIRD.aside[1], 2);
+    expect(Math.abs(stand(home, [-0.3, -1.7], RIGHT, { aspect: PHONE }).rig.side)).toBeCloseTo(THIRD.third[0] + THIRD.aside[0], 2);
     expect(Math.abs(stand(home, [-0.1, 1.5], DOWN).rig.side)).toBeLessThan(THIRD.third[1] + 0.01);
   });
   it('in a room that runs on into the next the camera is turned away from you on a wide screen: you stand in the outer third; in a room of its own, or on a phone, it is not; nor where it would look along the side wall, at its doors end on: there it is turned the other way', () => {
@@ -473,8 +473,8 @@ describe('in a small room', () => {
     }
     expect(down([-0.1, 0.75], DOWN, -0.08, [-0.1, 2.43, 0.8], PAGE)).toBeLessThan(0.074);
   });
-  it('one that runs on into the next has no such end: the camera stays all the way back in it', () => {
-    expect(stand(home, [-0.3, -1.7], 1.15, { aspect: STAGE }).rig.arm).toBeCloseTo(THIRD.back[1], 5);
+  it('one that runs on into the next has no such end: the camera stays back in it', () => {
+    expect(stand(home, [-0.3, -1.7], 1.15, { aspect: STAGE }).rig.arm).toBeGreaterThan(THIRD.back[1] - 0.2); // further out beside him it comes in a hand's width, off the hall's wall
   });
 });
 

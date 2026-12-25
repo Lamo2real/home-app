@@ -71,11 +71,11 @@ function* streetInPieces({ spec, sky, quality, wake = () => {}, anisotropy = 8 }
     const limit = STREET_LIMIT[quality], clearing = new Clearing(spec, (i) => bases[i]!), houses = buildHouses(spec, light, quality, limit * HOUSE_SHARE - ground.triangles, clearing);
     yield;
     const fixed = ground.triangles + houses.triangles + dome.geometry.index!.count / 3, far = buildFar(spec, light, Math.max(0, Math.min(FAR_SHARE[quality], limit * 0.7 - fixed)));
-    const crowd = buildCrowd(spec, light, quality, Math.max(0, limit - fixed - far.triangles), ground.roads, wake), parts = [ground.group, houses.group, ...(far.mesh ? [far.mesh] : []), crowd];
+    const crowd = buildCrowd(spec, light, quality, Math.max(0, limit - fixed - far.triangles), ground.roads, wake, (i) => clearing.away(i)), parts = [ground.group, houses.group, ...(far.mesh ? [far.mesh] : []), crowd];
     // The crowd is asked before every picture where the camera is: so are the houses in its way.
     const look = crowd.update, eye = new THREE.Vector3(), inv = new THREE.Matrix4();
     clearing.set(clear, true);
-    crowd.update = (camera: THREE.Camera) => { look(camera); eye.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(inv.copy(crowd.matrixWorld).invert()); if (clearing.look(eye, performance.now(), ((camera as THREE.PerspectiveCamera).aspect ?? 1) < 0.8)) void Promise.resolve().then(wake); };
+    crowd.update = (camera: THREE.Camera) => { const turns = clearing.turns; eye.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(inv.copy(crowd.matrixWorld).invert()); if (clearing.look(eye, performance.now(), ((camera as THREE.PerspectiveCamera).aspect ?? 1) < 0.8)) void Promise.resolve().then(wake); if (clearing.turns !== turns) crowd.changed(); look(camera); };
     // Solid parts are drawn after the home's own rooms, so what walls hide costs nothing; see-through ones before the
     // window glass, which they lie behind. Only the meshes: three sorts by a group's order before it looks at a mesh's.
     for (const p of parts) p.traverse((o) => {

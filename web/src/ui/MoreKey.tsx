@@ -1,15 +1,15 @@
 /**
  * Home on a phone held upright (docs/LOOK.md "Home"): the way out to the whole building is a key of its own, and the rest
- * is under one key, Tools, with a hand and a tour's arrow on it, so the 3D home keeps the screen. It opens a short list with everything they do; a tap
+ * is under one key, More, so the 3D home keeps the screen. It opens a short list with everything they do; a tap
  * anywhere else, or Escape, closes it.
  */
-import { Building2, Check, Hand, House, Play } from 'lucide-react';
+import { Building2, Check, Ellipsis, Hand, House, Play } from 'lucide-react';
 import { useState, type RefObject } from 'react';
 import { useEscape } from './context';
 
 type Do = { arranging: boolean; onArrange: () => void; onHome: () => void; /** The home tour, while there is one to take. */ onTour?: () => void };
 
-/** `keyRef`: the Tools key itself; the keyboard comes back to it after the tour. `onBuilding`: only for a home with a building. */
+/** `keyRef`: the More key itself; the keyboard comes back to it after the tour. `onBuilding`: only for a home with a building. */
 export function MoreKey({ arranging, onArrange, onHome, onTour, onBuilding, keyRef: key }: Do & { onBuilding?: () => void; keyRef: RefObject<HTMLButtonElement | null> }) {
   const [open, setOpen] = useState(false);
   const close = () => { setOpen(false); key.current?.focus({ preventScroll: true }); };
@@ -28,8 +28,8 @@ export function MoreKey({ arranging, onArrange, onHome, onTour, onBuilding, keyR
         </button>
       )}
       <div className="more">
-        <button ref={key} className="chip glass labelled more-key" aria-expanded={open} aria-label="Tools: move things, see it all, take a tour" title="Tools" onClick={() => setOpen(!open)}>
-          <span className="more-signs" aria-hidden="true"><Hand size={20} strokeWidth={1.8} />{onTour && <Play size={18} strokeWidth={1.8} />}</span><span className="chip-text">Tools</span>
+        <button ref={key} className="chip glass labelled more-key" aria-expanded={open} aria-label={`More: move things, see it all${onTour ? ', take a tour' : ''}`} title="More" onClick={() => setOpen(!open)}>
+          <Ellipsis size={20} strokeWidth={2.2} aria-hidden="true" /><span className="chip-text">More</span>
         </button>
         {open && <div className="tod-scrim" aria-hidden="true" onClick={close} />}
         {open && <MoreList {...{ arranging, onArrange, onHome, onTour, pick, close }} />}
@@ -47,7 +47,7 @@ function MoreList({ arranging, onArrange, onHome, onTour, pick, close }: Do & { 
     </button>
   );
   return (
-    <div className="tod-menu glass more-list" role="group" aria-label="Tools">
+    <div className="tod-menu glass more-list" role="group" aria-label="More">
       {!arranging && row(Hand, 'Move things', 'Drag lamps and furniture', 'Arrange lamps and furniture', onArrange)}
       {row(House, 'All rooms', 'See your whole home', 'Show the whole home', onHome)}
       {onTour && row(Play, 'Tour', 'Lumen shows you round', 'Take a tour of your home', onTour)}

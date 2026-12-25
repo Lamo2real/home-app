@@ -5,7 +5,7 @@
  * Nothing runs between frames.
  */
 import * as THREE from 'three';
-import { groundAt, ownHouses, seasonOf, type CarKind, type P2, type Season, type StreetSpec, type StreetThing, type ThingKind } from '../../lib/street-spec';
+import { groundAt, ownHouses, seasonOf, type CarKind, type P2, type Season, type StreetSpec, type StreetThing, type StreetTree, type ThingKind } from '../../lib/street-spec';
 import { STREET_FILES, geometryOf, pack, plain, tile } from './assets';
 import { KERB_M } from './ground';
 import { drawsPlain } from '../light/no-card';
@@ -22,7 +22,7 @@ import { outlook, outward } from '../sectors';
 
 type Look = { file?: string; mesh?: string; stand: () => THREE.BufferGeometry; upTo: number; most?: number };
 type Sort = { name: string; looks: Look[]; wood?: boolean };
-type Item = { sort: number; m: THREE.Matrix4; at: THREE.Vector3; r: number; color: THREE.Color; body: [number, number, number, number] };
+type Item = { sort: number; m: THREE.Matrix4; at: THREE.Vector3; r: number; color: THREE.Color; body: [number, number, number, number]; /** It grows on this house's plot, and is only to be seen when the house has stepped aside. */ plot?: number };
 
 /** Metres of the models as they are made: the lime 14.9 m high with a crown 4.2 m wide each way, the cherry 5.4 and 2.8. */
 const GROWN = { lime: [14.9, 4.2], cherry: [5.4, 2.8] } as const;
@@ -95,7 +95,7 @@ type Rgb = readonly [number, number, number];
 
 export type Crowd = THREE.LOD & { stats: () => number; still: number; load: (anisotropy: number) => Promise<void>; setSeason: (s: Season) => void; dispose: () => void; changed: () => void };
 
-export function buildCrowd(spec: StreetSpec, light: StreetLight, quality: Quality, room: number, roads: { map: Float32Array; area: Area }, wake: () => void): Crowd {
+export function buildCrowd(spec: StreetSpec, light: StreetLight, quality: Quality, room: number, roads: { map: Float32Array; area: Area }, wake: () => void, away?: (house: number) => boolean): Crowd {
   const list = sorts(quality), of = (n: string) => list.findIndex((s) => s.name === n), items: Item[] = [], shadows: { at: THREE.Vector3; w: number; h: number; name: 'lime' | 'cherry'; slope: [number, number] }[] = [];
   const dark = new Solid({ blob: 4 }), under: { item: number }[] = [], wires: number[] = [], onRoad = (e: number, n: number) => (Math.abs(e) < roads.area.size / 2 && Math.abs(n) < roads.area.size / 2 ? readMap(roads.map, roads.area, e, n) < 0 : spec.streets.some((s) => hasKerb(s) && toLine(s.line, e, n).d < s.width / 2));
   const y = (e: number, n: number) => groundAt(spec.ground, e, n) + (onRoad(e, n) ? 0 : KERB_M);
@@ -109,7 +109,7 @@ export function buildCrowd(spec: StreetSpec, light: StreetLight, quality: Qualit
   const cast = (at: THREE.Vector3, turn: number, a: Body, b: Body = a) => { const e = at.x, n = -at.z; if (!drawsPlain() && Math.hypot(e, n) < (quality === 'high' ? 150 : 80)) casts.push({ item: items.length - 1, at, turn, a, b, slope: [(groundAt(spec.ground, e + 2, n) - groundAt(spec.ground, e - 2, n)) / 4, (groundAt(spec.ground, e, n - 2) - groundAt(spec.ground, e, n + 2)) / 4] }); };
   /** From a compass way to a turn about the upright axis, for a model whose front looks south (+z). */
   const facing = (deg: number) => Math.PI - (deg * Math.PI) / 180;
-  spec.trees.forEach((t, i) => {
+  const plant = (t: StreetTree, i: number) => {
     const [e, n] = t.at, h = y(e, n), turn = chance(i, 3) * Math.PI * 2;
     if (t.kind === 'bush') { add('bush', e, h, n, turn, [t.crown * 1.1, t.height, t.crown * 1.1], t.crown + t.height); blob(e, n, t.crown * 0.95, t.crown * 0.95, 0, 0.75, 1); return; }
     if (t.kind === 'pine') { add('pine', e, h, n, turn, [t.crown * 4.6, t.height, t.crown * 4.6], t.height); blob(e, n, t.crown, t.crown, 0, 0.6, 1); return; }
@@ -117,7 +117,10 @@ export function buildCrowd(spec: StreetSpec, light: StreetLight, quality: Qualit
     add(t.kind, e, h - 0.02, n, turn, [wide, up, wide], t.height * 0.75);
     blob(e, n, 0.75 * up + 0.3, 0.75 * up + 0.3, 0, 0.6, 1);
     if (Math.hypot(e, n) < (quality === 'high' ? 150 : 70)) shadows.push({ at: new THREE.Vector3(e, h, -n), w: SHEET[t.kind].size[0] * wide, h: SHEET[t.kind].size[1] * up, name: t.kind, slope: [(groundAt(spec.ground, e + 4, n) - groundAt(spec.ground, e - 4, n)) / 8, (groundAt(spec.ground, e, n - 4) - groundAt(spec.ground, e, n + 4)) / 8] });
-  });
+  };
+  spec.trees.forEach(plant);
+  // The small gardens where houses step aside (clear.ts). A machine without a graphics card keeps the plain lawn.
+  if (away && !drawsPlain()) gardens(spec).forEach((g, i) => { if (g.kind === 'bench') add('bench', g.at[0], y(...g.at), g.at[1], facing(g.angle), [1, 1, 1], 1.6); else plant(g, 1000 + i); items.at(-1)!.plot = g.plot; });
   const rich = !drawsPlain(), onTheirWay = rich ? driving(spec) : [];
   [...spec.cars, ...onTheirWay].forEach((c, i) => {
     const drives = i >= spec.cars.length, tail = c.kind === 'estate' && chance(i, 9) < 0.5 ? BOOT : TAIL[c.kind];
@@ -193,7 +196,7 @@ ${rich ? CAR_SHAPE : ''}
     else if (kind == 2.0) { c = vec3(0.011, 0.0125, 0.0145); stMirror = 2.3; stPane = 1.0; } // a car's window: dark and without a colour of its own, with the sky in it
     else if (kind == 3.0) { stMirror = 0.8; }
     else if (kind == 4.0) { stMirror = 0.9; }
-    else if (kind == 5.0) { stGlow = vec3(1.0, 0.6, 0.26) * stNight * 7.0 * stGlowK * (0.7 + 0.3 * vStN.y * vStN.y); }
+    else if (kind == 5.0) stGlow = vec3(stNight * stGlowK); // milk glass: its own light is worked out below
     else if (kind == 7.0) { c *= 0.7 + 0.6 * stNoise(vStP.xz * 6.0 + vStP.y * 5.0); c = mix(c, c * vec3(1.3, 0.95, 0.75), stSnow * 0.5); }
     else if (kind == 9.0) { c *= vPaint * (0.84 + 0.32 * stNoise(vec2((vStP.x - vStP.z) * 13.0, (vStP.x + vStP.z) * 4.0 + vStP.y * 6.0))); } // cloth, in soft folds
     else if (kind == 10.0) { float w = fract(dot(vPaint, vec3(37.3, 71.9, 19.7))); c *= w < 0.2 ? vec3(0.03, 0.042, 0.075) : w < 0.38 ? vec3(0.022) : w < 0.52 ? vec3(0.23, 0.18, 0.12) : w < 0.66 ? vec3(0.1, 0.11, 0.12) : w < 0.8 ? vec3(0.065, 0.09, 0.135) : w < 0.9 ? vec3(0.1, 0.095, 0.06) : vec3(0.085, 0.045, 0.035); }
@@ -204,7 +207,12 @@ ${rich ? CAR_SHAPE : ''}
     c = mix(c, vec3(0.8, 0.83, 0.88), stSnow * smoothstep(0.55, 0.85, vStN.y) * (kind == 5.0 ? 0.0 : 0.93));
     stMirror *= 1.0 - 0.85 * stSnow * smoothstep(0.55, 0.85, vStN.y);
     diffuseColor.rgb = c; }`,
-    rough: 'roughnessFactor = clamp(vLook.x / 255.0, 0.45, 1.0); metalnessFactor = vLook.y / 255.0 * 0.5 * (1.0 - stPane);', glow: 'totalEmissiveRadiance += stGlow;', mirror: 'stMirror', road: 0.28, seen: (rich ? 'vCar.w != 0.0 ? vec3(0.0) : ' : '') + 'stPane > 0.5 ? mix(vec3(dot(stIn, vec3(0.2126, 0.7152, 0.0722))) * vec3(0.9, 1.0, 1.13), stIn, 0.25) : stIn',
+    rough: 'roughnessFactor = clamp(vLook.x / 255.0, 0.45, 1.0); metalnessFactor = vLook.y / 255.0 * 0.5 * (1.0 - stPane);', glow: /* glsl */ `
+  // A lamp's milk glass: the bulb shines through its middle, the holder it hangs from is a shadow over that, and toward the rim the light falls off and grows warmer. No part of it is one flat white.
+  if (vLook.z > 4.5 && vLook.z < 5.5) { vec3 g = normalize(normal); float k = clamp(abs(dot(g, normalize(vViewPosition))), 0.0, 1.0), bulb = 1.0 - smoothstep(0.12, 0.62, length(g.xy * vec2(1.35, 0.95) - vec2(0.0, -0.06)));
+    float held = (1.0 - smoothstep(0.1, 0.2, abs(g.x))) * smoothstep(0.24, 0.42, g.y), under = smoothstep(0.72, 0.95, -vStN.y);
+    stGlow *= (mix(vec3(0.62, 0.27, 0.075), vec3(1.5, 0.92, 0.42), k * k) + vec3(1.5, 1.15, 0.72) * bulb) * (1.0 - 0.45 * held) * (1.0 - 0.4 * under); }
+  totalEmissiveRadiance += stGlow;`, mirror: 'stMirror', road: 0.28, seen: (rich ? 'vCar.w != 0.0 ? vec3(0.0) : ' : '') + 'stPane > 0.5 ? mix(vec3(dot(stIn, vec3(0.2126, 0.7152, 0.0722))) * vec3(0.9, 1.0, 1.13), stIn, 0.25) : stIn',
     // The sun on a door is a sheen, not a pale patch with a hard edge.
     last: `if (stMirror > 0.5) reflectedLight.directSpecular *= 0.35;${rich ? CAR_LAST : ''}`,
   });
@@ -394,13 +402,13 @@ ${rich ? CAR_SHAPE : ''}
     const g = new THREE.BufferGeometry(), px = { value: 1 }, view = new THREE.Vector2(); g.setAttribute('position', new THREE.Float32BufferAttribute(heads, 3));
     const m = registerMaterial(new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { stPx: px, stNight: light.uniforms.stNight, stGlowK: light.uniforms.stGlowK },
-      vertexShader: 'uniform float stPx; uniform float stNight; varying float vFar; void main() { vec4 p = modelViewMatrix * vec4(position, 1.0); p.z += 0.4; gl_Position = stNight > 0.02 ? projectionMatrix * p : vec4(2.0, 2.0, 2.0, 1.0); vFar = 1.0 / (1.0 + pow(max(0.0, -p.z) / 150.0, 2.0)); gl_PointSize = clamp(2.7 * stPx / max(0.1, -p.z), 4.0, 180.0); }',
+      vertexShader: 'uniform float stPx; uniform float stNight; varying float vFar; void main() { vec4 p = modelViewMatrix * vec4(position, 1.0); p.z += 0.4; gl_Position = stNight > 0.02 ? projectionMatrix * p : vec4(2.0, 2.0, 2.0, 1.0); vFar = 1.0 / (1.0 + pow(max(0.0, -p.z) / 150.0, 2.0)); gl_PointSize = clamp(3.4 * stPx / max(0.1, -p.z), 5.0, 220.0); }',
       fragmentShader: `uniform float stNight; uniform float stGlowK; varying float vFar; void main() {
         float r = length(gl_PointCoord - 0.5) * 2.0, soft = max(0.0, 1.0 - r);
         #ifdef TONE_MAPPING
           soft *= 0.72; // while the view moves it is added to a finished picture, where the same light looks twice as strong as in the still one
         #endif
-        gl_FragColor = vec4(vec3(1.0, 0.55, 0.23) * stNight * stGlowK * (0.95 * soft * soft * soft + 0.06 * soft) * vFar, 1.0);
+        gl_FragColor = vec4(vec3(1.0, 0.55, 0.23) * stNight * stGlowK * (0.95 * pow(soft, 4.0) + 0.16 * soft * soft) * vFar, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
@@ -427,7 +435,7 @@ ${rich ? CAR_SHAPE : ''}
     outward(camera, view).multiply(lod.matrixWorld);
     frustum.setFromProjectionMatrix(view);
     // What the camera does not see takes no room from what it does.
-    for (let i = 0; i < items.length; i++) { const it = items[i]!; ball.center.copy(it.at); ball.center.y += it.r * 0.6; ball.radius = it.r * 1.25 + 1; inView[i] = frustum.intersectsSphere(ball) ? dist[i]! : Infinity; }
+    for (let i = 0; i < items.length; i++) { const it = items[i]!; ball.center.copy(it.at); ball.center.y += it.r * 0.6; ball.radius = it.r * 1.25 + 1; inView[i] = (it.plot === undefined || away!(it.plot)) && frustum.intersectsSphere(ball) ? dist[i]! : Infinity; }
     drawn = pickLevels(kindOf, inView, levels as Kind[], room - still, pick);
     // One that stands just outside the picture still throws its shadow into it.
     for (const { on, item } of follow) item.forEach((i, j) => { const o = pick[i] === HIDDEN && (inView[i]! < Infinity || dist[i]! > levels[kindOf[i]!]!.levels.at(-1)!.upTo) ? 0 : 1; if (on.getX(j) !== o) { on.setX(j, o); on.needsUpdate = true; } });
@@ -502,6 +510,35 @@ export function outlineSheet(people: readonly THREE.BufferGeometry[]): THREE.Dat
   const t = new THREE.DataTexture(out, wide, H * people.length, THREE.RedFormat);
   t.minFilter = t.magFilter = THREE.LinearFilter; t.unpackAlignment = 1; t.needsUpdate = true;
   return t;
+}
+
+/** So far from the home a house may step aside for the view of it, metres; a smaller plot stays a lawn. */
+const GARDEN_M = 105, GARDEN_SIDE = 4;
+/**
+ * What grows on the plots of the houses that may step aside: bushes of all sizes along the rim with gaps between them, a small tree or two in the
+ * lawns, a bench by the crossing of the paths (ground.ts lays those). While the house stands nothing of it is drawn.
+ */
+export function gardens(spec: StreetSpec): ((StreetTree | { kind: 'bench'; at: P2; angle: number }) & { plot: number })[] {
+  const out: ReturnType<typeof gardens> = [];
+  spec.houses.forEach((h, plot) => {
+    const o = h.outline, mid: P2 = [0, 1].map((k) => (Math.min(...o.map((p) => p[k]!)) + Math.max(...o.map((p) => p[k]!))) / 2) as P2;
+    if (Math.hypot(...mid) > GARDEN_M) return;
+    const r = (q: number, k = 0) => chance(plot, q, k, 517), rim = [...o, o[0]!];
+    let long = 0, ux = 1, uy = 0;
+    o.forEach((a, i) => { const b = rim[i + 1]!, l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l > long) { long = l; ux = (b[0] - a[0]) / l; uy = (b[1] - a[1]) / l; } });
+    const at = (u: number, v: number): P2 => [mid[0] + ux * u - uy * v, mid[1] + uy * u + ux * v], fits = (p: P2, m: number) => within(o, p) && toLine(rim, p[0], p[1]).d > m;
+    const wide = Math.max(...o.map((p) => Math.abs((p[0] - mid[0]) * ux + (p[1] - mid[1]) * uy))), deep = Math.max(...o.map((p) => Math.abs((p[1] - mid[1]) * ux - (p[0] - mid[0]) * uy)));
+    if (Math.min(wide, deep) < GARDEN_SIDE) return;
+    // Along both long sides and the two ends, in groups: never a row of one size. Where a path comes out it is open.
+    const row = (from: number, to: number, put: (t: number) => P2, k: number) => { for (let t = from, q = 0; t < to; q++) { const c = 0.7 + 0.7 * r(k, q), p = put(t + c); if (Math.abs(t + c) > 1.5 && r(k + 10, q) < 0.88 && fits(p, 0.9)) out.push({ at: p, kind: 'bush', height: c * (0.95 + 0.6 * r(k + 20, q)), crown: c, plot }); t += c * 1.45 + (r(k + 30, q) < 0.2 ? 1.6 : 0); } };
+    for (const s of [1, -1]) { row(-wide, wide, (t) => at(t, s * (deep - 1.75 - 0.5 * r(1, Math.round(t)))), 2 + s); row(-deep, deep, (t) => at(s * (wide - 1.75), t), 6 + s); }
+    // One tree or two, in lawns that lie across from each other.
+    const turn = r(40) < 0.5 ? 1 : -1;
+    for (const s of [1, -1]) { const p = at(s * wide * (0.42 + 0.14 * r(41, s + 1)), s * turn * deep * 0.45); if ((s === 1 || r(42) < 0.6) && fits(p, 2)) out.push({ at: p, kind: r(43, s + 1) < 0.6 ? 'cherry' : 'lime', height: 4.8 + 2.4 * r(44, s + 1), crown: 2.1 + 0.8 * r(45, s + 1), plot }); }
+    const seat = at(2.6, -turn * 1.45);
+    if (fits(seat, 1.2)) out.push({ kind: 'bench', at: seat, angle: (Math.atan2(-uy * turn, ux * turn) * 180) / Math.PI, plot });
+  });
+  return out;
 }
 
 /** A real street's data knows no people: a few walk on its pavements, clear of all that stands there. None where the data has its own. */

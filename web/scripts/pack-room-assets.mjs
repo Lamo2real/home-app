@@ -98,6 +98,38 @@ export function calm(b) {
   return out;
 }
 
+/**
+ * A leaf cut out of a black picture by its shape alone shows a black rim wherever the shape is a hair wider than the leaf, and
+ * more of it the further off it is seen. The leaf's own colour goes on over the black, from its nearest point; the outermost
+ * dots of the leaf, half black already, are taken anew too.
+ */
+export function bleed(b, black = 70, rim = 2) {
+  const dir = mkdtempSync(join(tmpdir(), 'room-')), from = join(dir, 'a.webp'), mid = join(dir, 'a.ppm'), to = join(dir, 'b.webp');
+  writeFileSync(from, b);
+  execFileSync('dwebp', ['-quiet', '-ppm', from, '-o', mid]);
+  const px = readFileSync(mid), [head, W, H] = /^P6\s+(\d+)\s+(\d+)\s+255\s/.exec(px.toString('latin1', 0, 40)), w = +W, h = +H, at = head.length;
+  let leaf = new Uint8Array(w * h);
+  for (let i = 0; i < w * h; i++) leaf[i] = px[at + i * 3] + px[at + i * 3 + 1] + px[at + i * 3 + 2] > black ? 1 : 0;
+  const by = (i) => { const x = i % w, y = (i - x) / w; return [x ? i - 1 : -1, x < w - 1 ? i + 1 : -1, y ? i - w : -1, y < h - 1 ? i + w : -1]; };
+  for (let r = 0; r < rim; r++) leaf = leaf.map((on, i) => (on && by(i).every((j) => j < 0 || leaf[j]) ? 1 : 0));
+  // From every edge at once, a dot further each time: each takes the mean of its neighbours that have a colour.
+  for (let edge = [...leaf.keys()].filter((i) => !leaf[i] && by(i).some((j) => j >= 0 && leaf[j])); edge.length;) {
+    const next = new Set(), put = edge.map((i) => {
+      const on = by(i).filter((j) => j >= 0 && leaf[j]);
+      return [0, 1, 2].map((k) => Math.round(on.reduce((n, j) => n + px[at + j * 3 + k], 0) / on.length));
+    });
+    edge.forEach((i, n) => { for (let k = 0; k < 3; k++) px[at + i * 3 + k] = put[n][k]; });
+    for (const i of edge) leaf[i] = 1;
+    for (const i of edge) for (const j of by(i)) if (j >= 0 && !leaf[j]) next.add(j);
+    edge = [...next];
+  }
+  writeFileSync(mid, px);
+  execFileSync('cwebp', ['-quiet', '-metadata', 'none', '-m', '6', '-q', '90', mid, '-o', to]);
+  const out = readFileSync(to);
+  rmSync(dir, { recursive: true });
+  return out;
+}
+
 // ---------- the container (read by src/engine/furniture/pack.ts) ----------
 
 const zig = (n) => (n < 0 ? -n * 2 - 1 : n * 2);
@@ -240,7 +272,8 @@ async function main() {
             if (i === undefined) return {};
             const k = small.j.materials.find((x) => x.name === mat.name), s = slot === 'color' ? k.pbrMetallicRoughness.baseColorTexture : slot === 'normal' ? k.normalTexture : k.pbrMetallicRoughness.metallicRoughnessTexture;
             const name = `${id}-${key === 'main' ? '' : `${key}-`}${slot}`;
-            const [big, little] = pair('furniture', id, slot, g.image(i), small.image(imageOf(small.j, s)));
+            const two = pair('furniture', id, slot, g.image(i), small.image(imageOf(small.j, s)));
+            const [big, little] = name === 'plant-leaves-color' ? two.map((x) => bleed(x)) : two;
             return { [slot]: [put(furniture, name, 'webp', big), put(furniture, `${name}-s`, 'webp', little)] };
           };
           mats[key] = {

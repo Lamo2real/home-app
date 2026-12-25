@@ -458,9 +458,17 @@ export class WalkOpen {
     this.things.forEach((item, i) => { const k = state.things[i]!.shown; if (k !== item.now || (k > 0 && k < 1)) { item.now = k; this.show(item, k); } });
   }
 
+  /** Whether the beams of open walls are drawn: not over a camera that stands behind one, where a beam is a bar across the picture. */
+  private across = true;
+  beams(on: boolean) {
+    if (on === this.across) return;
+    this.across = on;
+    for (const { beam, now } of this.stretches) if (beam) beam.visible = on && now < 1;
+  }
+
   /** This much of an item: all of it as the plan drew it, none of it but its shadow, or in between. `all`: glass too (for the warm-up). */
   private show(item: Item, shown: number, all = false) {
-    if (item.beam) item.beam.visible = shown < 1;
+    if (item.beam) item.beam.visible = shown < 1 && this.across;
     for (const p of item.parts) {
       const { mesh, mat } = p;
       if (shown >= 1) { mesh.material = mat; if (item.wall) mesh.visible = true; continue; }

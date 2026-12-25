@@ -28,7 +28,7 @@ export type WalkFigure = {
 };
 
 /** The person's file, with his pictures in full and at half the size. Hosted files are kept for a year: a new one gets a new name (scripts/person.mjs). */
-export const PERSON_FILE = { full: '/assets/person/person-9.bin', small: '/assets/person/person-9-small.bin' } as const;
+export const PERSON_FILE = { full: '/assets/person/person-10.bin', small: '/assets/person/person-10-small.bin' } as const;
 /** His file could not be had while you walk: it is asked for again after this long, ms, then twice as long, and so on up to the last. */
 const AGAIN_MS = { first: 3000, last: 60_000 } as const;
 /** The figure comes and goes in this long, s; and at once as the camera comes this near to its head (m: some of it goes, all of it has gone), so you never see into it. */
@@ -148,6 +148,8 @@ export class WalkRig {
   private gone = false;
   private readonly shade = makeShade();
   private ready = false;
+  /** How many of his steps are under way: his file, and getting him ready to be drawn. */
+  private making = 0;
   /** The next frame cuts: with Reduce Motion walking in, changing eyes and leaving glide nowhere. */
   private cut = false;
   /** The figure could not be drawn yet in a frame that cut (the very first walk): then it is there at once when it can. */
@@ -176,6 +178,8 @@ export class WalkRig {
   }
 
   get camera(): WalkCamera { return this.eyes; }
+  /** You walk seen from behind, and the figure is still on his way (his file, or the shaders he is drawn with): the picture is not finished without him. */
+  get onTheWay(): boolean { return this.on && this.eyes === 'third' && !this.ready && this.making > 0; }
   /** Where you stand. */
   get pos(): Point { return this.fig.pos; }
   /** How far up or down you look when you walk in. */
@@ -210,7 +214,8 @@ export class WalkRig {
     this.hold = this.hand = null;
     this.cut = this.reduced();
     this.rig = moveRig(this.home, world, ownEyes(pos, yaw), pos, yaw, pitch, { camera: this.eyes, aspect, dt: 0, instant: true });
-    if (!fades) this.shown = 1;
+    // Not there to be drawn yet, he is not said to be: his shade alone would lie on the floor, then fade away again. He is there at once when he can be.
+    if (!fades) { this.shown = this.ready ? 1 : 0; this.due ||= !this.ready; }
     else if (!there) this.shown = 0; // changing eyes on the way in, you stand there already
     if (this.eyes === 'third') this.dress();
     this.avatar?.setPose(this.pose());
@@ -397,7 +402,9 @@ export class WalkRig {
 
   /** The person from his file, once. Could it not be had, it is asked for again: a little later while you walk, or when you next walk in. */
   private fetch(): Promise<void> {
-    return this.coming ??= import('./person').then((m) => m.loadPerson(this.file!)).then(async (a) => {
+    if (this.coming) return this.coming;
+    this.making++;
+    return this.coming = import('./person').then((m) => m.loadPerson(this.file!)).then(async (a) => {
       this.fade(a, 1);
       await this.prepare(a.object);
       if (this.gone) a.dispose(); else await this.put(a);
@@ -408,13 +415,14 @@ export class WalkRig {
       if (this.gone) return;
       this.again = window.setTimeout(() => { if (this.on && this.eyes === 'third') this.dress(); }, this.wait);
       this.wait = Math.min(this.wait * 2, AGAIN_MS.last);
-    });
+    }).finally(() => { this.making--; });
   }
 
   /** This one walks from now on, as soon as it can be drawn. One that can't be loaded is left out: you still walk. */
   private put(a: Avatar): Promise<void> {
     this.avatar = a;
     this.ready = false;
+    this.making++;
     this.root.add(a.object);
     a.setPose(this.pose());
     return a.load().then(async () => {
@@ -423,7 +431,7 @@ export class WalkRig {
       if (this.avatar !== a) return;
       this.ready = true;
       if (this.on) this.changed(); // nobody walks yet: home at rest draws nothing
-    }).catch((e: unknown) => console.warn('The figure did not load.', e));
+    }).catch((e: unknown) => console.warn('The figure did not load.', e)).finally(() => { this.making--; });
   }
 
   private drop() {

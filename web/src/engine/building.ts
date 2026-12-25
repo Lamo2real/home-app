@@ -475,6 +475,8 @@ export class BuildingView {
     }
   }
 
+  /** Pictures for its walls and roofs are still on their way: what is drawn now is paler than it will be. */
+  get picturesComing(): boolean { return this.house.coming; }
   /** The night's strength now, for tests. */
   get glow(): number { return this.night; }
 

@@ -124,6 +124,7 @@ describe('the materials\' pictures', () => {
     expect(asked.sort()).toEqual(['brick', 'seam'].flatMap((k) => ['c', 'd'].map((w) => `/assets/facade/v1/s/${k}-${w}.webp`)).sort());
     expect(p.layer('plain')).toBe(-1);
     expect(p.ready).toEqual([0, 0]);
+    expect(p.coming).toBe(true); // a picture taken now is not finished
     copy.mockImplementation((_: THREE.Texture, to: THREE.Texture) => { order.push(`copy ${to.generateMipmaps}`); });
     const card = renderer({ copyTextureToTexture: copy, initTexture: (t: THREE.Texture) => { order.push(`room ${t.generateMipmaps}`); } });
     // One picture a frame, however many meshes are drawn in it, and another frame is asked for while more wait.
@@ -136,10 +137,11 @@ describe('the materials\' pictures', () => {
     expect(changed).toHaveBeenCalledTimes(3);
     const shown: number[][] = [];
     for (let f = 2; f < 7; f++) { card.info.render.frame = f; p.upload(card); shown.push([...p.ready]); }
-    // A material shows once both its pictures are in; the last frame has nothing left to do and asks for no other.
+    // A material shows once both its pictures are in. After the last one the house is drawn once more, for what that very frame drew before it; then nothing is left to do.
     expect(shown.map((r) => r[0]! + r[1]!)).toEqual([1, 1, 2, 2, 2]);
     expect(copy).toHaveBeenCalledTimes(4);
-    expect(changed).toHaveBeenCalledTimes(5);
+    expect(changed).toHaveBeenCalledTimes(6);
+    expect(p.coming).toBe(false);
     p.dispose();
   });
 
@@ -175,6 +177,7 @@ describe('the materials\' pictures', () => {
     for (let f = 1; f < 4; f++) { card.info.render.frame = f; p.upload(card); }
     expect(p.ready[p.layer('seam')]).toBe(1);
     expect(p.ready[p.layer('brick')]).toBe(0);
+    expect(p.coming).toBe(false);
     p.dispose();
   });
 

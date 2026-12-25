@@ -42,6 +42,8 @@ export class Clearing {
   private readonly blocks: Block[]; private readonly points: Point[] = []; private readonly foot: Point[] = [];
   private readonly eye = new THREE.Vector3(Infinity, 0, 0);
   private readonly rests = new THREE.Vector3(Infinity, 0, 0);
+  /** Goes up whenever a house has gone or come back: what grows on its plot (crowd.ts) follows. */
+  turns = 0;
   private home: P2 = [0, 0]; private on = false; private instant = false; private at = 0; private moving = false; private tall = false;
 
   constructor(spec: StreetSpec, baseOf: (i: number) => number) {
@@ -63,6 +65,9 @@ export class Clearing {
   /** A photograph out of a window has every house standing for a moment (street/in-home.ts). Back at the same place the same ones are gone, for the choice of a resting eye keeps nothing from before. */
   set(on: boolean, instant: boolean): void { this.on = on; this.instant = instant; this.eye.x = this.rests.x = Infinity; this.moving = false; }
 
+  /** The house has gone, or is going: its plot is to be seen. */
+  away(i: number): boolean { return this.now[i]! > 0; }
+
   /** The eye in the street's own axes. True while a house is still going or coming. */
   look(eye: THREE.Vector3, time: number, tall = false): boolean {
     if (tall !== this.tall) { this.tall = tall; this.eye.x = this.rests.x = Infinity; }
@@ -79,8 +84,10 @@ export class Clearing {
     for (let i = 0; i < this.goal.length; i++) {
       const to = this.goal[i]!, d = to - this.now[i]!;
       if (!d) continue;
+      const stood = !this.now[i];
       this.now[i] = Math.abs(d) <= step ? to : this.now[i]! + Math.sign(d) * step;
       this.data[i] = Math.round(this.now[i]! * 255); changed = true; more ||= this.now[i] !== to;
+      if (stood !== !this.now[i]) this.turns++;
     }
     if (changed) this.texture.needsUpdate = true;
     return more;

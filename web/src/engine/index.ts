@@ -26,7 +26,7 @@ import {
   maskStrength, ownWallCut, frontWallCut, pickPolar, polygonCentre, roomContext, ROOM_PAD, roomAzimuths, roomFramePoints, shotLevel, shotTime, SMALL_ROOM_M2,
   swingGain, unfillGlow, visibleShare, radiusAt, insetRects, stallSkip, typicalFrame, type MaskRect, wallScale, approach, type Block, type Occluder, type TourEvent, type TourInsets, type TourPhase, type TourShot, type TourStartOptions, TOUR_MS,
 } from '../lib/tour-shots';
-import { WALL_HEIGHT, SHADOW_LAYER, buildCeiling, buildShutDoors, disposeObject, wallTop } from './build';
+import { WALL_HEIGHT, SHADOW_LAYER, buildCeiling, trimOf, buildShutDoors, disposeObject, wallTop } from './build';
 import { dressFor, rehearse, roomSkyOn, roomsFit, roomsLoading, startRooms, stopRooms, type RoomHost } from './materials/library';
 import {
   buildGroundGrid, buildRing, FOCUS_EDGE, FOCUS_FILL, FOCUS_FLOOR, lookOf, partEdges, setBlueprintStrength, setGlow, setGlowStrength, setLook,
@@ -784,7 +784,7 @@ export async function createHouse(
         if (!fl) controls.target.lerpVectors(cameraTween.t0v, cameraTween.t1v, e);
         if (fl) {
           // From further off through a longer lens: the same picture, its walls more upright.
-          const p = flightPose(fl.a, fl.via, fl.b, e), off = flightLens(e, fl.a.radius >= fl.b.radius);
+          const p = flightPose(fl.a, fl.via, fl.b, e, camera.aspect < 0.9), off = flightLens(e, fl.a.radius >= fl.b.radius);
           poseTo({ ...p, radius: p.radius * off });
           setFov((Math.atan(Math.tan((BASE_FOV * Math.PI) / 360) / off) * 360) / Math.PI);
         } else camera.position.lerpVectors(cameraTween.p0, cameraTween.p1, e);
@@ -827,6 +827,10 @@ export async function createHouse(
     fitNear();
     fitFar();
     if (light.frame(now, currentSky.exposure)) more = true;
+    // The camera stands in the next room, behind an open wall: over it is your room's ceiling and nothing else.
+    const past = light.over > 0 && walkState ? walkState.roomId : null;
+    if (ceiling) trimOf(ceiling, past);
+    walkOpen.beams(!past);
     if (hold || (walkWaits && walkState && !tourRun)) {
       if (hold === 'yes') buildFirst().catch((e: unknown) => { console.warn('Lumen: could not prepare the first picture', e); hold = ''; requestRender(); });
       if (simple) {
@@ -3943,7 +3947,7 @@ export async function createHouse(
     get frames() { return frames; },
     get simple() { return simple; },
     get refining() { return !!light.still?.running && !asked; },
-    get drawing() { return raf !== 0 || !!tourRun?.warming || !!hold || roomsLoading() || street.stats.making || prewarming || !!walkWaits; },
+    get drawing() { return raf !== 0 || !!tourRun?.warming || !!hold || roomsLoading() || street.stats.making || (view === 'building' && !tourRun && !!building?.picturesComing) || prewarming || !!walkWaits || walkRig.onTheWay; },
     get light() {
       const { still, pace } = light;
       return { still: !still ? 'none' as const : still.running ? 'working' as const : still.done ? 'done' as const : still.resigned ? 'none' as const : 'waiting' as const, pictures: still?.n ?? 0, level: pace.level, exposure: renderer.toneMappingExposure, aside: light.aside };
