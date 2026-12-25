@@ -167,7 +167,7 @@ function downTheHall(w: PhotoWorld, layout: HomeLayout, main: ReadonlySet<number
   return best;
 }
 
-/** The best spot for a room; null for one without a shape. `of`: what the picture is of, whatever else stands there. `from`: the room's own spot, which a picture `across` looks away from. */
+/** The best spot for a room; null for one without a shape. `of`: what the picture is of, whatever else stands there. `from`: the room's own spot, which a picture `across` looks away from, and `other` keeps clear of. */
 export function photoSpot(layout: HomeLayout, roomId: string, world: PhotoWorld = photoWorld(layout), of: Subject = 'room', from: PhotoSpot | null = null): PhotoSpot | null {
   const steps = photoSpotSteps(layout, roomId, world, of, from);
   for (;;) { const r = steps.next(); if (r.done) return r.value; }
@@ -201,6 +201,8 @@ export function* photoSpotSteps(layout: HomeLayout, roomId: string, world: Photo
     for (const d of [0.38, 0.75]) spots.push([p[0] + (ux + vx) * d, p[1] + (uz + vz) * d]);
     for (const t of [0.3, 0.5, 0.7]) for (const s of [1, -1]) spots.push([p[0] + vx * lb * t - vz * s * 0.36, p[1] + vz * lb * t + vx * s * 0.36]);
   }
+  // Of one more piece: from a step or two before it, wherever that is.
+  if (of === 'other' && at) for (const d of [1.35, 1.75]) for (let a = 0; a < 360; a += 45) spots.push([at[0] + Math.sin(a * DEG) * d, at[2] + Math.cos(a * DEG) * d]);
   const free = spots.filter(([x, z]) => inside(x, z));
   // In a doorway, a step outside the room: small rooms fit in the picture only from there.
   for (const w of layout.walls) {
@@ -220,8 +222,8 @@ export function* photoSpotSteps(layout: HomeLayout, roomId: string, world: Photo
   // The sofa is seen from where one would sit down in it, not from behind its back.
   const sofa = of === 'sofa' || of === 'room' ? layout.furniture[[...main].find((i) => layout.furniture[i]!.kind === 'sofa') ?? -1] : undefined, turned = ((sofa?.rotation ?? 0) * Math.PI) / 180;
   const behind = (p: P3) => (sofa && (p[0] - sofa.position[0]) * Math.sin(turned) + (p[2] - sofa.position[2]) * Math.cos(turned) < 0.8 ? 5 : 0);
-  /** Seen the other way: the further it turns from the room's own picture, the better. */
-  const again = (yaw: number) => (of === 'across' && from ? 4 * clamp((Math.cos(yaw - from.yaw) + 0.2) / 0.8) : 0);
+  /** Seen the other way: the further it turns from the room's own picture, the better. One more piece: not from the very same place. */
+  const again = ({ yaw, pos }: PhotoSpot) => (!from ? 0 : of === 'across' ? 4 * clamp(Math.cos(yaw - from.yaw) / 0.8) : Math.hypot(pos[0] - from.pos[0], pos[2] - from.pos[2]) < 0.9 && Math.cos(yaw - from.yaw) > 0.8 ? 1.5 : 0);
   const tries: { s: PhotoSpot; score: number }[] = [];
   for (const [x, z] of free) {
     const pos: P3 = [x, EYE, z];
@@ -229,7 +231,7 @@ export function* photoSpotSteps(layout: HomeLayout, roomId: string, world: Photo
     const aims = ofLamps && lamps.length ? [to, ...lamps.map((p) => Math.atan2(-(p[0] - x), -(p[2] - z)))] : star.length ? [to, Math.atan2(-(mid(star, 0) - x), -(mid(star, 2) - z))] : [to];
     for (const to of aims) for (const turn of [0, -14, 14, -28, 28, -42, 42]) for (const fov of fovs) for (const shift of ofLamps ? LAMP_SHIFTS : at ? NEAR_SHIFTS : SHIFTS) {
       const s: PhotoSpot = { pos, yaw: to + turn * DEG, pitch: 0, shift, fov };
-      const score = scoreSpot(world, s, lamps, roomId, 12, 8, main, ofLamps, taste) - behind(pos) - again(s.yaw);
+      const score = scoreSpot(world, s, lamps, roomId, 12, 8, main, ofLamps, taste) - behind(pos) - again(s);
       if (score > -Infinity) tries.push({ s, score });
     }
     yield;
@@ -237,7 +239,7 @@ export function* photoSpotSteps(layout: HomeLayout, roomId: string, world: Photo
   tries.sort((a, b) => b.score - a.score);
   let best: { s: PhotoSpot; score: number } | null = null;
   for (const t of tries.slice(0, 12)) {
-    const score = scoreSpot(world, t.s, lamps, roomId, 24, 16, main, ofLamps, taste) - behind(t.s.pos) - again(t.s.yaw);
+    const score = scoreSpot(world, t.s, lamps, roomId, 24, 16, main, ofLamps, taste) - behind(t.s.pos) - again(t.s);
     if (score > (best?.score ?? -Infinity)) best = { s: t.s, score };
     yield;
   }

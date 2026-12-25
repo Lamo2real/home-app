@@ -69,7 +69,7 @@ const OF: Readonly<Record<string, Subject>> = { 'scene:night': 'lamps', 'scene:r
  * else of another part of it: what it would like, the best first. No two of the built-in ones share a view while the room has another left.
  */
 const NEAR: readonly (readonly [scene: string, wants: readonly Subject[]])[] = [
-  ['scene:reading', ['seat', 'other', 'lamps', 'across']], ['scene:evening', ['sofa', 'other', 'across', 'lamps']], ['scene:work', ['desk', 'other', 'room']],
+  ['scene:reading', ['seat', 'other', 'lamps', 'across']], ['scene:evening', ['sofa', 'other', 'across', 'lamps', 'room']], ['scene:work', ['desk', 'other', 'room']],
   ['scene:dinner', ['table', 'lamps', 'room']], ['scene:movie', ['screen', 'across', 'room']], ['scene:night', ['lamps']],
 ];
 /** The view of each of them in one room. */
@@ -79,9 +79,11 @@ function nearShots(l: HomeLayout, roomId: string): ReadonlyMap<string, Subject> 
   let all = rooms.get(roomId);
   if (all) return all;
   rooms.set(roomId, (all = new Map()));
-  const has = (of: Subject) => (of === 'room' || of === 'across' ? true : of === 'lamps' ? l.fixtures.some((f) => f.roomId === roomId) : subjectPieces(l, roomId, of).size > 0);
+  const kind = l.rooms.find((r) => r.id === roomId)?.archetype ?? '';
+  // (Across a hallway there is only its bare wall.)
+  const has = (of: Subject) => (of === 'room' ? true : of === 'across' ? kind !== 'hallway' : of === 'lamps' ? l.fixtures.some((f) => f.roomId === roomId) : subjectPieces(l, roomId, of).size > 0);
   // Where Night light keeps a lamp on, the picture of the lamps is its own.
-  const kind = l.rooms.find((r) => r.id === roomId)?.archetype ?? '', taken = new Set<Subject>(kind === 'bathroom' || kind === 'hallway' ? ['lamps'] : []);
+  const taken = new Set<Subject>(kind === 'bathroom' || kind === 'hallway' ? ['lamps'] : []);
   for (const [scene, wants] of NEAR) {
     const can = wants.filter(has), of = can.find((x) => !taken.has(x)) ?? can[0] ?? 'room';
     taken.add(of); all.set(scene, of);
@@ -109,8 +111,9 @@ export function* roomViewSteps(l: HomeLayout, roomId: string, of: Subject): Gene
   if (viewKnown(l, { roomId, of })) return;
   let world = worlds.get(l);
   if (!world) worlds.set(l, (world = photoWorld(l)));
-  if (of === 'across') yield* roomViewSteps(l, roomId, 'room');
-  const spot = yield* photoSpotSteps(l, roomId, world, of, of === 'across' ? roomView(l, roomId)?.spot : null);
+  const apart = of === 'across' || of === 'other';
+  if (apart) yield* roomViewSteps(l, roomId, 'room');
+  const spot = yield* photoSpotSteps(l, roomId, world, of, apart ? roomView(l, roomId)?.spot : null);
   yield;
   let all = views.get(l);
   if (!all) views.set(l, (all = new Map()));
