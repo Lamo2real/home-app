@@ -41,6 +41,8 @@ export class HousePictures {
   private frame = -1;
   private gone = false;
   private asked = false;
+  /** Kinds whose two pictures are still being fetched. */
+  private fetching = 0;
   /** How many houses use them: the next one takes them over from the one before (`share`). */
   private users = 1;
 
@@ -69,6 +71,9 @@ export class HousePictures {
     this.relief = make(false);
   }
 
+  /** Pictures are on their way, or wait for a drawn frame to go into the graphics card: until then the house is paler than it will be. */
+  get coming(): boolean { return !this.gone && (this.fetching > 0 || this.waiting.length > 0); }
+
   /** The kind's layer, or -1 for one without pictures. */
   layer(kind: HouseKind): number { return this.kinds.indexOf(kind); }
 
@@ -87,6 +92,7 @@ export class HousePictures {
     if (this.asked) return;
     this.asked = true;
     this.kinds.forEach((kind, layer) => {
+      this.fetching++;
       void Promise.all((['c', 'd'] as const).map(async (what) => {
         const url = pictureUrl(kind, what, this.small || what === 'd'), img = new Image();
         if (what === 'c' && 'isCompressedArrayTexture' in this.tone) {
@@ -98,7 +104,7 @@ export class HousePictures {
         img.src = url;
         await img.decode();
         return what === 'd' && this.small ? halved(img) : img;
-      })).then(([tone, relief]) => {
+      })).finally(() => { this.fetching--; }).then(([tone, relief]) => {
         if (this.gone) return;
         this.waiting.push({ layer, to: 'tone', img: tone! }, { layer, to: 'relief', img: relief! });
         this.onReady?.();
@@ -125,7 +131,8 @@ export class HousePictures {
     else renderer.copyTextureToTexture(new THREE.Texture(next.img), this[next.to], null, new THREE.Vector3(0, 0, next.layer));
     this.inside.push(next);
     if (this.inside.filter((p) => p.layer === next.layer).length === 2) this.ready[next.layer] = 1;
-    if (this.waiting.length) this.onReady?.();
+    // Once more after the last one too: what was drawn earlier in this very frame was still without it.
+    this.onReady?.();
   }
 
   /** One house less uses them; with the last one they go. */

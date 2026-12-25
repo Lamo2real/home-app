@@ -50,10 +50,10 @@ const PAVED = /* glsl */ `if (vLevel > 0.5 && stKerb < 7.0) {
 
 const WORN = /* glsl */ `{
       float chips = stNoise(stG * 29.0) - 0.5, grit = stNoise(stG * 11.0 + 3.0) - 0.5;
-      stC *= 1.0 + 0.42 * chips * (1.0 - smoothstep(0.012, 0.045, stPxm)) + 0.3 * grit * (1.0 - smoothstep(0.04, 0.12, stPxm));
+      stC *= 1.0 + 0.42 * chips * (1.0 - smoothstep(0.012, 0.045, stPxm)) + 0.24 * grit * (1.0 - smoothstep(0.03, 0.09, stPxm)) + 0.16 * (stNoise(stG * 5.3 + 19.0) - 0.5) * (1.0 - smoothstep(0.07, 0.2, stPxm));
       // Each stretch between two joints came out of another lorry: hardly another grey, with an edge.
-      vec2 tileAt = stG * vec2(0.043, 0.057) + vec2(1.7, 5.3); float load = stHash(floor(tileAt) + 61.0); stC *= 0.84 + 0.32 * load; stC = mix(stC, stC * vec3(1.05, 1.0, 0.93), load);
-      vec2 seamAt = (0.5 - abs(fract(tileAt) - 0.5)) / vec2(0.043, 0.057); stC *= 1.0 - 0.3 * stLine(min(seamAt.x, seamAt.y), 0.03, stPxm);
+      vec2 tileAt = stG * vec2(0.043, 0.057) + vec2(1.7, 5.3); float load = stHash(floor(tileAt) + 61.0); stC *= 0.92 + 0.16 * load;
+      vec2 seamAt = (0.5 - abs(fract(tileAt) - 0.5)) / vec2(0.043, 0.057); stC *= 1.0 - 0.34 * stLine(min(seamAt.x, seamAt.y), 0.03, stPxm);
       float dark = 0.0, far_ = 0.7 * (1.0 - smoothstep(0.008, 0.02, stPxm)); // from the air they would be lines of a pen: there they are gone
       // Long cracks across the way and along it, filled with a thin line of tar: each wanders a little and ends somewhere.
       for (int k = 0; k < 2; k++) {
@@ -142,7 +142,7 @@ export function* buildGround(spec: StreetSpec, light: StreetLight, quality: Qual
       }
     }
     for (let i = 0; i < cells * cells; i++) if (!paved[i] && road[i]! > 0) put(i, 'gravel');
-    // Where a house steps aside (clear.ts) lies a small garden and not bare sand: a lawn with a gravel path round it and one across each way.
+    // Where a house steps aside (clear.ts) lies a small garden and not bare sand: a lawn up to the bushes on its rim (crowd.ts), with a narrow gravel path across each way.
     for (const h of spec.houses) {
       const o = h.outline, box = boundsOf(o), mx = (box[0] + box[2]) / 2, my = (box[1] + box[3]) / 2;
       let long = 0, ux = 1, uy = 0;
@@ -151,7 +151,7 @@ export function* buildGround(spec: StreetSpec, light: StreetLight, quality: Qual
       fillRing(fine, [o], (i) => {
         if (paved[i] || road[i]! <= 0) return;
         const e = fine.x0 + ((i % cells) + 0.5) * fine.cell, n = fine.y0 + (Math.floor(i / cells) + 0.5) * fine.cell, x = e - mx, y = n - my;
-        if (toLine(rim, e, n).d > 1.6 && Math.abs(x * ux + y * uy) > 0.9 && Math.abs(x * uy - y * ux) > 0.9) put(i, 'grass');
+        if (toLine(rim, e, n).d > 0.45 && Math.abs(x * ux + y * uy) > 0.75 && Math.abs(x * uy - y * ux) > 0.75) put(i, 'grass');
       });
     }
     // An area takes only its share of the cells on its edge: first of what lay there before all areas, then of the areas
@@ -249,21 +249,22 @@ vec3 stMirrored(vec2 from, vec3 d) {
   // Old and new asphalt, oil where cars stand, dust along the kerb, slabs that were swapped one by one.
   if (stRoadHere) {
     float along = -stKerb, stPxm = max(length(stDx), length(stDy));
-    stC *= vec3(0.695, 0.69, 0.682) * (0.985 + ${drawsPlain() ? '0.04 * (stN2 - 0.5) + 0.05 * (stN3 - 0.5)' : '0.015 * (stN2 - 0.5) + 0.02 * (stN3 - 0.5)'}); // a dark grey, neither blue nor brown
+    ${drawsPlain() ? '' : 'stC = mix(vec3(0.112, 0.114, 0.117), stC, mix(0.6, 0.2, smoothstep(0.005, 0.018, stPxm))); // the picture has soft clouds half a metre wide: they are toned down, and WORN below puts in the grain'}
+    stC *= ${drawsPlain() ? 'vec3(0.695, 0.69, 0.682)' : 'mix(vec3(0.53, 0.56, 0.595), vec3(0.6, 0.592, 0.58), stNight)'} * (0.985 + ${drawsPlain() ? '0.04 * (stN2 - 0.5) + 0.05 * (stN3 - 0.5)' : '0.015 * (stN2 - 0.5) + 0.02 * (stN3 - 0.5)'}); // a dark grey: a little cool of its own, or a low sun makes it sand
     // Where cars stand the asphalt is older and darker, with drips of oil.
     stC *= 1.0 - ${drawsPlain() ? '0.1 * (1.0 - smoothstep(2.05, 2.05 + max(0.06, stPxm), along)) * (0.6 + 0.8 * stN1) - 0.12 * (1.0 - smoothstep(0.7, 1.5, abs(along - 1.1) * 2.0)) * smoothstep(0.62, 0.8, stN3)' : '0.07 * (1.0 - smoothstep(2.12 - stPxm, 2.12 + stPxm, along))'};
     // Pieces laid anew: straight-edged, a little darker or paler than what lies round them, with a thin seam of tar.
     vec2 stLay = stG * vec2(0.094, 0.137) + vec2(3.3, 7.1), stLayF = fract(stLay), stLayId = floor(stLay);
     float laid = step(0.72, stHash(stLayId + 5.0)), a0 = 0.12 + 0.3 * stHash(stLayId), b0 = 0.1 + 0.35 * stHash(stLayId + 31.0), a1 = a0 + 0.2 + 0.32 * stHash(stLayId + 13.0), b1 = b0 + 0.18 + 0.3 * stHash(stLayId + 17.0);
     vec2 stIn2 = min(stLayF - vec2(a0, b0), vec2(a1, b1) - stLayF) / vec2(0.094, 0.137); float inLay = min(stIn2.x, stIn2.y);
-    stC *= 1.0 + laid * smoothstep(-stPxm, stPxm, inLay) * (stHash(stLayId + 41.0) < 0.6 ? ${drawsPlain() ? '-0.16 : 0.12' : '-0.22 : 0.17'});
+    stC *= 1.0 + laid * smoothstep(-stPxm, stPxm, inLay) * (stHash(stLayId + 41.0) < 0.6 ? ${drawsPlain() ? '-0.16 : 0.12' : '-0.17 : 0.1'});
     stC *= 1.0 - ${drawsPlain() ? '0.4' : '0.26'} * laid * (1.0 - smoothstep(0.03, 0.045 + stPxm, abs(inLay))) * (1.0 - 0.6 * smoothstep(0.03, 0.12, stPxm));
     // Where wheels run it is polished a little paler, and between them a little darker, evenly along the way.
     float wheel = 1.0 - smoothstep(0.12, 0.62, abs(abs(along - 3.35) - 0.8)), oil = 1.0 - smoothstep(0.08, 0.6, abs(along - 3.35));
     ${drawsPlain() ? '' : `{ // Only along a straight way: where roads meet everybody turns as he likes, and the tracks end softly before it.
       float step1 = stFine.z; vec2 rise1 = vec2(texture2D(stRoad, stF + vec2(step1, 0.0)).r, texture2D(stRoad, stF + vec2(0.0, step1)).r) - stKerb, on1 = vec2(-rise1.y, rise1.x) / max(length(rise1), 1e-3) * 4.5 * step1;
       float same = 1.0 - smoothstep(0.35, 1.3, max(abs(texture2D(stRoad, stF + on1).r - stKerb), abs(texture2D(stRoad, stF - on1).r - stKerb))); wheel *= same; oil *= same; }`}
-    stC *= 1.0 + ${drawsPlain() ? '0.07 * wheel - 0.05 * oil' : '(0.32 * wheel - 0.18 * oil) * (0.65 + 0.7 * stNoise(vec2(along * 1.7, 0.0) + stG * 0.21))'};
+    stC *= 1.0 + ${drawsPlain() ? '0.07 * wheel - 0.05 * oil' : '(0.2 * wheel - 0.13 * oil) * (0.8 + 0.4 * stNoise(vec2(along * 1.7, 0.0) + stG * 0.21))'};
     ${drawsPlain() ? '' : WORN}
     // Old asphalt gives way where the wheels run: a net of hair cracks that branch and end. Finer than a pixel from the air, so there is none there.
     float tired = smoothstep(0.5, 0.72, stN1 * 0.55 + stNoise(stG * 0.19 + 2.0) * 0.45 + 0.1 * wheel) * (1.0 - smoothstep(0.006, 0.026, stPxm));
@@ -281,7 +282,7 @@ vec3 stMirrored(vec2 from, vec3 d) {
     stC *= 0.88 + 0.2 * stN2 + 0.12 * (stN1 - 0.5) + 0.06 * (stN3 - 0.5);
     ${drawsPlain() ? 'if (stA == 1) { vec2 slab = floor(stG / 0.6); stC *= 0.94 + 0.12 * stHash(slab); stC *= 1.0 - 0.12 * smoothstep(0.62, 0.8, stN1); }' : `if (stA == 1) {
       // Slabs of one delivery are nearly one grey: the picture's own chequers are toned down. What differs is the stretch, laid in another year, and a slab swapped here and there.
-      stC = mix(vec3(0.362, 0.337, 0.301) * (0.88 + 0.2 * stN2), stC, 0.42 * (1.0 - 0.6 * smoothstep(0.03, 0.12, stMetresA)));
+      stC = mix(vec3(0.335, 0.325, 0.306) * (0.88 + 0.2 * stN2), stC, 0.42 * (1.0 - 0.6 * smoothstep(0.03, 0.12, stMetresA)));
       vec2 yearAt = stG / vec2(16.8, 14.4) + vec2(0.21, 0.83); stC *= 0.86 + 0.22 * stHash(floor(yearAt) + 17.0);
       stC *= 1.0 + 0.16 * (step(0.955, stHash(floor(stG / 0.3) + 5.0)) - step(stHash(floor(stG / 0.3) + 5.0), 0.045));
     } else if (stA == 2) stC *= 0.93 + 0.14 * stHash(floor(stG / vec2(8.4, 9.6)) + 23.0);
@@ -347,7 +348,7 @@ vec3 stMirrored(vec2 from, vec3 d) {
     rough: 'roughnessFactor = mix(0.93, 0.28, stSoak);',
     mirror: 'stShine',
     // The lamps stand at the crossings: under each the dark road shows its pool as plainly as the pale pavement does, and next to lamps the moon counts for less.
-    light: 'if (vLevel < 0.5) { stLamps *= vec3(1.55, 1.72, 1.95); stLamps += stLow * stGlowK * vec3(0.125, 0.108, 0.082); } stLit *= 1.0 - 0.45 * stNight;',
+    light: 'if (vLevel < 0.5) { stLamps *= vec3(1.72, 1.68, 1.62); stLamps += stLow * stGlowK * vec3(0.125, 0.108, 0.082); } stLit *= 1.0 - 0.45 * stNight;',
     // Dry asphalt is worn smooth: looking along it toward a street lamp a long soft sheen lies on it, wider than the lamp's own pool.
     last: /* glsl */ `
   if (vLevel < 0.5 && stNight > 0.02) {

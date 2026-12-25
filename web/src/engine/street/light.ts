@@ -229,11 +229,11 @@ const EDGE = /* glsl */ `{ vec2 o = vec2(0.52, 0.22) * stMap.z, q = vec2(-o.y, o
 /** The same with a graphics card: the further the roof that throws it, the softer its edge. A shadow gets higher toward its roof as fast as the sun stands high, and no further than the roof: asked at two places on the way there. */
 const FAR_EDGE = /* glsl */ `{ vec2 to = vec2(stSunTo.x, -stSunTo.z); float run = max(length(to), 1e-3), up = stSunTo.y / run; to /= run;
     float near1 = max(stDark, texture2D(stSunMap, stUv + to * 1.2 * stMap.z).g), a1 = texture2D(stSunMap, stUv + to * 6.0 * stMap.z).g, a2 = texture2D(stSunMap, stUv + to * 13.0 * stMap.z).g;
-    float off_ = 0.5 * smoothstep(1.0, 4.0, a1 - stAt.y) * step(near1 - 0.5, a1) + 0.5 * smoothstep(3.0, 9.0, a2 - stAt.y) * step(near1 - 0.5, a2), wide = mix(0.16, 0.38, off_), w = stMap.w * (0.4 + 0.4 * off_), turn = 6.2832 * stHash(floor(gl_FragCoord.xy)), sum = stLit;
+    float off_ = 0.5 * smoothstep(1.0, 4.0, a1 - stAt.y) * step(near1 - 0.5, a1) + 0.5 * smoothstep(3.0, 9.0, a2 - stAt.y) * step(near1 - 0.5, a2), wide = mix(0.1, 0.24, off_), w = stMap.w * (0.26 + 0.26 * off_), turn = 6.2832 * stHash(floor(gl_FragCoord.xy)), sum = stLit;
     for (int i = 0; i < 8; i++) { float k = (float(i) + 0.5) / 8.0, at = float(i) * 2.39996 + 0.5 * turn; sum += smoothstep(-w, w, stAt.y - texture2D(stSunMap, stUv + vec2(cos(at), sin(at)) * sqrt(k) * wide * stMap.z).g); }
     stLit = sum / 9.0; }`;
-/** Shade on the ground by day: a clear sky is blue, but walls, dust and the eye itself take most of that out of it, and far off the air between adds blue of its own. */
-const SHADE = /* glsl */ `{ const vec3 stEyeW = vec3(0.2126, 0.7152, 0.0722); float dim = (1.0 - stNight) * (1.0 - 0.92 * stLit); vec3 grey_ = 1.12 * diffuseColor.rgb / max(dot(diffuseColor.rgb, stEyeW), 1e-3) * mix(vec3(1.05, 1.0, 0.93), vec3(1.1, 1.01, 0.87), smoothstep(40.0, 130.0, length(vViewPosition)));
+/** Shade on the ground by day: only the sky lights it, so it is cooler than the sun beside it. Most of the sky's blue is taken out by walls, dust and the eye: what is left is the ground's own cool grey (ground.ts), and far off the air between adds blue of its own. */
+const SHADE = /* glsl */ `{ const vec3 stEyeW = vec3(0.2126, 0.7152, 0.0722); float dim = (1.0 - stNight) * (1.0 - 0.92 * stLit); vec3 grey_ = 1.12 * diffuseColor.rgb / max(dot(diffuseColor.rgb, stEyeW), 1e-3) * mix(vec3(1.04, 1.0, 0.96), vec3(1.05, 1.0, 0.95), smoothstep(40.0, 130.0, length(vViewPosition)));
   reflectedLight.indirectDiffuse = mix(reflectedLight.indirectDiffuse, dot(reflectedLight.indirectDiffuse, stEyeW) * grey_, 0.9 * dim);
   #ifdef LT_LIT
   if (ltMode.y > 0.5) reflectedLight.directDiffuse = mix(reflectedLight.directDiffuse, dot(reflectedLight.directDiffuse, stEyeW) * grey_, 0.9 * dim); // the still view brings the sky as its light, a piece at a time
