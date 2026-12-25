@@ -91,7 +91,7 @@ export const THIRD = {
    * Its lens is narrower, degrees: the picture is the room you go into, not the walls and the door round you. On a phone it is near enough
    * that the head of the wall that has gone is over the picture; on a wide screen the room is in the middle of it and your shoes stand clear of the scenes (`up`: from lower down).
    */
-  doorway: { back: [2.6, 2.85], shoulder: [0.56, 0.62], toe: [0.012, 0.06], dip: [-0.004, 0.056], lens: [4, -8.8], up: [-0.32, -0.16], rate: 5 },
+  doorway: { back: [2.6, 2.85], shoulder: [0.56, 0.62], toe: [0.012, 0.06], dip: [-0.004, 0.078], lens: [4, -8.8], up: [-0.32, -0.16], rate: 5 },
   /**
    * In a small room (a bathroom) the picture is another. The camera draws back through the open wall, `back` on a tall and on a
    * wide screen, m, and its lens is narrower on a wide screen (degrees more, on a wide and on a tall screen): tiles and a mirror at the side
