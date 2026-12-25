@@ -15,7 +15,7 @@ import { drawsPlain } from '../light/no-card';
 import { cutRound, hasLowRoof, lowBody } from './low-roof';
 import { insetRing } from './rings';
 import { DRESSED, houseMaterials, SHOPS, shopsOf, sortOf, wordStrokes } from './shops';
-import { AJAR, cross, dot, OPEN, Panes, Solid, sub, TEAR, TEARS, unit, Wall, type PaneInfo, type V3 } from './mesh';
+import { AJAR, CRACK, CRACKS, cross, dot, OPEN, Panes, Solid, sub, TEAR, TEARS, unit, Wall, type PaneInfo, type V3 } from './mesh';
 
 export { insetRing };
 export const PIECES = ['below', 'home', 'above', 'roof'] as const;
@@ -44,6 +44,8 @@ const EPS = 1e-4;
 const NOOK = 1.5;
 /** How far out of the wall the shade round a surround, under a sill and behind a pipe begins, metres. */
 const CONTACT = 0.012;
+/** At most so many cracks in one house. */
+const CRACKED = 80;
 /** What keeps daylight off the wall under it: a balcony, a sill. How far down, and how much of the light right below it. */
 type Over = { x0: number; x1: number; z: number; reach: number; k: number; side: number };
 /** Where rain runs down a wall: from `z` down, how wide, how long, how strong (0..1). `line`: only a ledge at that height, which ends a run. */
@@ -137,6 +139,8 @@ class Builder {
   private seed = 7;
   /** How many shops the house has so far. */
   private shops = 0;
+  /** How many cracks it has so far: a huge block gets no more than `CRACKED`. */
+  private cracked = 0;
   private readonly walls: HouseMesh['walls'] = [];
   /** How many walls came before this body's own; -1 while they are not counted. */
   private first = -1;
@@ -209,7 +213,7 @@ class Builder {
       ...(o.over ?? []).flatMap((v) => [v.x0 - v.side, v.x0, v.x1, v.x1 + v.side]), ...(o.nooks?.[0] ? [NOOK] : []), ...(o.nooks?.[1] ? [w.length - NOOK] : [])]);
     const shadeZ = z1 - 0.7;
     // Rain runs off the ends of a sill and leaves the wall under it a little darker (the shader draws the runs).
-    const over: Over[] = [...(o.over ?? []), ...(o.stains ? wins.flatMap((h) => (this.spec.windows[h.window]!.sill ? [{ x0: h.x0, x1: h.x1, z: h.z0, reach: 0.8, k: 0.34, side: 0 }] : [])) : []),
+    const over: Over[] = [...(o.over ?? []), ...(o.stains ? wins.flatMap((h) => (this.spec.windows[h.window]!.sill ? [{ x0: h.x0, x1: h.x1, z: h.z0, reach: 0.8, k: 0.36, side: 0 }] : [])) : []),
       // Under a shop's awning the wall has little of the sky.
       ...(this.bare || this.mats['~letters'] === undefined ? [] : groups.flatMap((g) => (SHOPS[shops.get(g[0]!)!]!.cloth ? [{ x0: wins[g[0]!]!.x0 - 0.1, x1: wins[g.at(-1)!]!.x1 + 0.1, z: wins[g[0]!]!.z1 - 0.05, reach: 2.3, k: 0.8, side: 0.14 }] : [])))];
     const light = (x: number, z: number, xm: number, zm: number): number => {
@@ -247,6 +251,7 @@ class Builder {
         const t = this.spec.windows[h.window]!, e = t.sill, r = roll(this.body, o.edge ?? 99, i, Math.round(h.z0 * 10)), side = t.surround ? t.surround.width * 0.6 : 0.05;
         return e ? [h.x0 - side + 0.04, h.x1 + side - 0.04].flatMap((x) => (r() < 0.14 ? [{ x, z: h.z0 - e.height, width: 0.14 + 0.24 * r(), long: 0.3 + 1.9 * r() * r(), k: 0.35 + 0.6 * r() }] : (r(), r(), r(), r(), []))) : [];
       })];
+      this.cracks(w, wins, holes, bends, lit, materialAt, z0, o.edge ?? 99);
       drips.forEach((d, i) => this.tear(w, d, holes, lines, bends, lit, materialAt, z0, hash32(this.body, i, Math.round(d.x * 50))));
     }
     if (!this.bare) for (const g of groups) this.shopFront(w, g.map((i) => wins[i]!), SHOPS[shops.get(g[0]!)!]!, [...holes, ...(o.before ?? [])], z1);
@@ -255,6 +260,29 @@ class Builder {
       this.opening(w, h.window, h.x0, h.z0, wall, o.edge, dim, o.at, shops.get(i));
       if (o.stains && !this.bare) this.contact(w, h, wall, (x, z, xm, zm) => dim * light(x, z, xm, zm) * (o.roofed ? 1 - 0.4 * Math.max(0, (z - shadeZ) / 0.7) : 1), (x, z) => materialAt(x, z) === wall && x > 0 && x < w.length && z > z0);
     }
+  }
+
+  /**
+   * Plaster cracks where a wall is weakest: from the corner of an opening, slantwise away from it. Here and there one, short, a strip of the
+   * same plaster just proud of the wall and running out to a point; the drawing puts the crack itself in it, broken and never of one width.
+   */
+  private cracks(w: Wall, wins: Hole[], holes: Hole[], zs: number[], lit: (x: number, z: number, xm: number, zm: number) => number, materialAt: (x: number, z: number) => number, foot: number, edge: number) {
+    wins.forEach((h, i) => {
+      const r = roll(this.body, edge, i, Math.round(h.z0 * 10) + 7), t = this.spec.windows[(h as Hole & { window: string }).window]!, side = t.surround?.width ?? 0.05;
+      if (r() > 0.36 || this.cracked >= CRACKED) return;
+      const right = r() < 0.5 ? 1 : -1, down = r() < 0.5, long = 0.55 + 0.75 * r(), slant = 0.3 + 0.5 * r(), half = 0.13;
+      const x0 = (right > 0 ? h.x1 : h.x0) + right * (down ? (t.surround ? side * 0.6 : 0.05) + half + 0.01 : side * 0.7), z = down ? h.z0 - (t.sill?.height ?? 0) : h.z1 + side, s1 = down ? -1 : 1, x1 = x0 + right * long * slant, z1 = z + s1 * long * Math.sqrt(1 - slant * slant);
+      const lo = Math.min(z, z1), hi = Math.max(z, z1), a = Math.min(x0, x1) - half, b = Math.max(x0, x1) + half, m = materialAt((x0 + x1) / 2, (z + z1) / 2);
+      if (a < 0.05 || b > w.length - 0.05 || lo < foot + 0.1 || zs.some((v) => v > lo && v < hi) || holes.some((q) => q !== h && q.x1 > a - 0.15 && q.x0 < b + 0.15 && q.z1 > lo - 0.2 && q.z0 < hi + 0.2)) return;
+      if ([[a, lo], [b, lo], [a, hi], [b, hi]].some(([x, y]) => materialAt(x!, y!) !== m)) return;
+      const piece = this.piece((lo + hi) / 2), s = this.solid[piece];
+      if (this.piece(lo) !== piece || this.piece(hi) !== piece) return;
+      s.before = this.before(w, x0, piece);
+      this.cracked++;
+      const c: [number, number, number][] = down ? [[x1 - half, z1, CRACK], [x1 + half, z1, CRACKS], [x0 + half, z, CRACKS], [x0 - half, z, CRACK]] : [[x0 - half, z, CRACK], [x0 + half, z, CRACKS], [x1 + half, z1, CRACKS], [x1 - half, z1, CRACK]];
+      s.face(c.map(([x, y]) => w.at(x, y, 0.004)), c.map(([x, y, k]): HousePoint => [x + w.shift + TEAR * k, y]), m, c.map(([x, y]) => lit(x, y, (x0 + x1) / 2, (lo + hi) / 2)), w.way(0, 0, 1));
+      s.before = false;
+    });
   }
 
   /**

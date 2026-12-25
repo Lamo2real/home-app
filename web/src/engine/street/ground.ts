@@ -250,7 +250,7 @@ vec3 stMirrored(vec2 from, vec3 d) {
   if (stRoadHere) {
     float along = -stKerb, stPxm = max(length(stDx), length(stDy));
     ${drawsPlain() ? '' : 'stC = mix(vec3(0.112, 0.114, 0.117), stC, mix(0.6, 0.2, smoothstep(0.005, 0.018, stPxm))); // the picture has soft clouds half a metre wide: they are toned down, and WORN below puts in the grain'}
-    stC *= ${drawsPlain() ? 'vec3(0.695, 0.69, 0.682)' : 'mix(vec3(0.53, 0.56, 0.595), vec3(0.6, 0.592, 0.58), stNight)'} * (0.985 + ${drawsPlain() ? '0.04 * (stN2 - 0.5) + 0.05 * (stN3 - 0.5)' : '0.015 * (stN2 - 0.5) + 0.02 * (stN3 - 0.5)'}); // a dark grey: a little cool of its own, or a low sun makes it sand
+    stC *= ${drawsPlain() ? 'vec3(0.695, 0.69, 0.682)' : 'mix(vec3(0.54, 0.56, 0.585), vec3(0.575, 0.585, 0.6), stNight)'} * (0.985 + ${drawsPlain() ? '0.04 * (stN2 - 0.5) + 0.05 * (stN3 - 0.5)' : '0.015 * (stN2 - 0.5) + 0.02 * (stN3 - 0.5)'}); // a dark grey: a little cool of its own, or a low sun makes it sand
     // Where cars stand the asphalt is older and darker, with drips of oil.
     stC *= 1.0 - ${drawsPlain() ? '0.1 * (1.0 - smoothstep(2.05, 2.05 + max(0.06, stPxm), along)) * (0.6 + 0.8 * stN1) - 0.12 * (1.0 - smoothstep(0.7, 1.5, abs(along - 1.1) * 2.0)) * smoothstep(0.62, 0.8, stN3)' : '0.07 * (1.0 - smoothstep(2.12 - stPxm, 2.12 + stPxm, along))'};
     // Pieces laid anew: straight-edged, a little darker or paler than what lies round them, with a thin seam of tar.
@@ -304,6 +304,14 @@ vec3 stMirrored(vec2 from, vec3 d) {
       stC = mix(stC, vec3(0.1, 0.08, 0.055) * (0.7 + 0.6 * stN3), 0.55 * stBare * smoothstep(0.66, 0.84, stNoise(stG * 0.5 + 31.0)));
     }
   }
+  ${drawsPlain() ? '' : `// Where a lawn meets a gravel path a row of narrow stones holds it, sunk here and there; on the lawn's side of it feet have worn the grass to earth, on the other the gravel is dark with it.
+  if (vLevel > 0.5 && stW[3] > 0.04 && stW[4] > 0.04 && stW[3] + stW[4] > 0.8) {
+    float side_ = stW[4] / (stW[3] + stW[4]), e_ = 0.02 + 0.5 * fwidth(side_), worn_ = smoothstep(0.98, 0.62, side_ + 0.3 * (stNoise(stG * 1.7 + 27.0) - 0.5)) * step(0.5, side_);
+    stC = mix(stC, vec3(0.19, 0.155, 0.11) * (0.75 + 0.5 * stN3), 0.75 * worn_);
+    stC *= 1.0 - 0.28 * smoothstep(0.05, 0.36, side_) * (1.0 - step(0.5, side_));
+    float stone_ = stSpan2(side_, 0.36, 0.56, e_) * smoothstep(0.2, 0.34, stNoise(stG * 0.9 + 63.0));
+    stC = mix(stC, vec3(0.46, 0.445, 0.41) * (0.74 + 0.4 * stHash(floor(stG * 1.6) + 11.0)), 0.9 * stone_);
+  }`}
   // A bed is dark earth with low plants, fewer in winter; rock is pale and cracked; water is dark and mirrors the sky.
   vec3 stO = stRoadHere ? vec3(0.0) : smoothstep(0.32, 0.68, stOv + vec3(0.24, 0.08, 0.16) * (stN3 - 0.5));
   float stGrit = dot(stC, vec3(0.34)), stFine2 = stNoise(stG * 5.3 + 7.0);
@@ -348,7 +356,7 @@ vec3 stMirrored(vec2 from, vec3 d) {
     rough: 'roughnessFactor = mix(0.93, 0.28, stSoak);',
     mirror: 'stShine',
     // The lamps stand at the crossings: under each the dark road shows its pool as plainly as the pale pavement does, and next to lamps the moon counts for less.
-    light: 'if (vLevel < 0.5) { stLamps *= vec3(1.72, 1.68, 1.62); stLamps += stLow * stGlowK * vec3(0.125, 0.108, 0.082); } stLit *= 1.0 - 0.45 * stNight;',
+    light: 'if (vLevel < 0.5) { stLamps *= vec3(1.45, 1.44, 1.42); stLamps += stLow * stGlowK * vec3(0.084, 0.092, 0.105); } stLit *= 1.0 - 0.45 * stNight;',
     // Dry asphalt is worn smooth: looking along it toward a street lamp a long soft sheen lies on it, wider than the lamp's own pool.
     last: /* glsl */ `
   if (vLevel < 0.5 && stNight > 0.02) {

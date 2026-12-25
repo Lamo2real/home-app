@@ -17,7 +17,7 @@ import { capNight, capTint } from '../materials/palette';
 import type { HouseKind, HouseMaterial, HouseWindow } from '../../lib/house-spec';
 import { drawsPlain } from '../light/no-card';
 import { quickLight } from '../light/quick';
-import { AJAR, OPEN, TEAR, TEARS } from './mesh';
+import { AJAR, CRACK, CRACKS, OPEN, TEAR, TEARS } from './mesh';
 import { TOPS } from './front';
 import { SHOP_GLSL, SHOPS } from './shops';
 import { registerMaterial } from '../light/materials';
@@ -295,7 +295,13 @@ void hsSurface() {
   c *= 1.0 + D.y * (mix(0.24, 0.09, step(0.65, D.y) * (1.0 - up)) * (patches - 0.5) + 0.05 * (runs - 0.5) * step(0.45, hsRoof[i]));
   // Rain leaves its dirt only where it really runs: from the end of a sill, a joint of the cornice, a leaking pipe. Each of those is a strip of its own
   // (house/build.ts, tear), as wide, long and strong as it happens to be; here it only gets the threads and the ragged edge of a real one.
-  if (vHsTear > 0.002) {
+  if (vHsTear > ${(CRACK / TEARS - 0.05).toFixed(3)}) {
+    // A crack from a window's corner: across is where in its strip a point lies, -1..1. It wanders, is broken here and there, now a hair and now a finger's edge wide, and is gone at both ends.
+    float across = (vHsTear * ${TEARS.toFixed(1)} - ${((CRACK + CRACKS) / 2).toFixed(1)}) / ${((CRACKS - CRACK) / 2).toFixed(1)}, y = vHsUv.y, id = floor(vHsUv.x * 0.7) * 7.0, w = max(wide, 0.0015);
+    float bend = 1.1 * (hsNoise(vec2(y * 2.3, id)) - 0.5) + 0.5 * (hsNoise(vec2(y * 9.0, id + 3.0)) - 0.5) + 0.2 * (hsNoise(vec2(y * 31.0, id + 5.0)) - 0.5);
+    float thick = 0.0015 + 0.005 * hsNoise(vec2(y * 5.0, id + 9.0)), off_ = abs(across - bend) * 0.13, there = smoothstep(0.34, 0.55, hsNoise(vec2(y * 6.1, id + 13.0)));
+    c *= 1.0 - 0.34 * there * (1.0 - smoothstep(thick, thick + w, off_)) * min(1.0, 1.6 * thick / w) * (1.0 - smoothstep(0.75, 1.0, abs(across)));
+  } else if (vHsTear > 0.002) {
     float threads = hsNoise(vec2(vHsUv.x * 23.0, vHsUv.y * 0.55)) * 0.6 + hsNoise(vec2(vHsUv.x * 61.0, vHsUv.y * 1.1 + 7.0)) * 0.4, blot = hsNoise(vHsUv * vec2(7.0, 3.1) + 19.0);
     c *= mix(vec3(1.0), vec3(0.5, 0.475, 0.43), min(1.0, 0.4 + 0.6 * D.y) * smoothstep(0.0, 0.62, vHsTear * (0.4 + 1.0 * threads + 0.5 * (blot - 0.5))));
   }
@@ -312,15 +318,12 @@ void hsSurface() {
       float size_ = log2(max(wide, 0.002) * 1.5), step_ = floor(size_);
       grain += 0.28 * (mix(hsNoise(vHsUv * exp2(-step_) + step_ * 13.7), hsNoise(vHsUv * exp2(-step_ - 1.0) + (step_ + 1.0) * 13.7), size_ - step_) - 0.5) * (1.0 - smoothstep(0.02, 0.07, wide));
       c *= vec3(0.985, 1.0, 0.95);
-      // From across the yard you see how it was put on and what the years did: each day's work a shade of its own, with a joint where two meet; here
-      // and there a fine crack, and grey where the damp sits. All of it soft and wide: the grain alone is only noise.
+      // From across the yard you see how it was put on and what the years did: each day's work a shade of its own, with a joint where two meet, and
+      // grey where the damp sits. All of it soft and wide: the grain alone is only noise.
       float lift0 = (high - hsFloors.x) / hsFloors.y, floor1 = floor(lift0), len_ = 3.3 + 1.7 * hsHash(floor1 + 5.0), day_ = vHsUv.x / len_ + 0.37 * floor1 + 0.03 * (hsNoise(vHsUv * vec2(0.7, 1.9)) - 0.5), one1 = floor(day_);
       float to_ = min((0.5 - abs(fract(day_) - 0.5)) * len_, 9.0), rowed = (0.5 - abs(fract(lift0 + 0.012 * (hsNoise(vHsUv * vec2(0.8, 0.3) + 7.0) - 0.5)) - 0.5)) * hsFloors.y, w1 = max(wide, 0.002);
       float line_ = max(1.0 - smoothstep(0.003, 0.007 + w1, to_), 1.0 - smoothstep(0.003, 0.007 + w1, rowed)) * min(1.0, 0.008 / w1 + 0.3);
       c *= (1.0 + 0.1 * (hsHash2(vec2(one1, floor1 + 3.0)) - 0.5)) * (1.0 - 0.2 * line_);
-      vec2 bent = vHsUv * vec2(1.0, 0.55) + 0.35 * vec2(hsNoise(vHsUv * 2.1 + 3.0), hsNoise(vHsUv * 1.7 + 29.0)) + 0.05 * vec2(hsNoise(vHsUv * 13.0), hsNoise(vHsUv * 11.0 + 5.0));
-      float vein = abs(hsNoise(bent * 0.8 + 47.0) - 0.5), where_ = smoothstep(0.56, 0.7, hsNoise(vHsUv * vec2(0.27, 0.33) + 91.0));
-      c *= 1.0 - 0.3 * where_ * (1.0 - smoothstep(0.0, 0.004 + 1.1 * w1, vein)) * min(1.0, 0.006 / w1 + 0.25);
       float damp = smoothstep(0.5, 0.78, hsNoise(vHsUv * vec2(0.9, 0.23) + 13.0) * 0.65 + hsNoise(vHsUv * vec2(2.9, 0.8) + 37.0) * 0.35);
       c *= mix(vec3(1.0), vec3(0.8, 0.79, 0.77), 0.6 * damp);
     }
@@ -332,8 +335,11 @@ void hsSurface() {
     float storey = mix(hsHash2(vec2(floor0 - 1.0, way_)), hsHash2(vec2(floor0, way_)), smoothstep(0.0, 0.14, fract(lift_)));
     float bay_ = hsNoise(vec2(vHsUv.x * 0.37 + floor0 * 17.3, floor0 * 3.0 + way_ + 0.5));
     float own_ = (1.0 - hsOut) * step(hsRoof[i], 0.1);
-    c *= 1.0 + own_ * (0.15 * (storey - 0.5) + 0.13 * (bay_ - 0.5));
-    c = mix(c, c * mix(vec3(1.04, 1.0, 0.93), vec3(0.97, 1.0, 1.05), bay_), 0.6 * own_);
+    c *= 1.0 + own_ * (0.17 * (storey - 0.5) + 0.34 * (bay_ - 0.5));
+    c = mix(c, c * mix(vec3(1.05, 1.0, 0.9), vec3(0.95, 1.0, 1.08), bay_), 0.85 * own_);
+    // Under a sill and under the eaves rain takes the dust down in thin threads, each ending where it happens to: there the wall has less of the sky too, so its own shade says where that is.
+    float drip_ = smoothstep(0.03, 0.34, 1.0 - vHsShade) * smoothstep(0.42, 0.74, hsNoise(vec2(vHsUv.x * 7.3, vHsUv.y * 0.35 + 3.0)) * 0.6 + hsNoise(vec2(vHsUv.x * 19.0, vHsUv.y * 0.6 + 41.0)) * 0.4);
+    c *= mix(vec3(1.0), vec3(0.6, 0.575, 0.53), mix(0.42, 0.26, hsOut) * drip_);
     // Right under a ledge, and in the corner beside a surround, the sun and the wall opposite do not reach either, and the dust stays there.
     c *= mix(vec3(1.0), vec3(0.5, 0.48, 0.46), smoothstep(mix(0.82, 0.98, max(own_, 0.5 * hsOut)), 0.3, vHsShade));
     // The street's dirt: strongest at the foot, its upper edge uneven.
@@ -634,7 +640,7 @@ Hw hwLook() {
     if (S.y > 2.05) r.y *= 0.6; // a balcony door always has its curtains
     // Looked at from across the yard no window is a bare hole: many have a thin net over the lower half, a few over all of it.
     float lace = hsOut * step(mix(0.42, 0.35, hsLit), hsHash(s + 91.0)), over = step(0.8, hsHash(s + 57.0));
-    float drawn = r.y < mix(0.45, 0.38, hsOut) ? mix(0.1, 0.24, r.z) : r.y < 0.5 ? 0.0 : r.y < 0.6 ? mix(0.3, 0.44, r.z) : r.y < 0.7 ? 0.14 : 0.0, cw = drawn * S.x, wave = sin(cp.x * 58.0 + r.x * 9.0 + 0.8 * sin(cp.x * 17.0 + r.z * 6.0)), fold = 0.8 + 0.2 * wave * fine;
+    float drawn = r.y < 0.38 ? mix(0.1, 0.24, r.z) : r.y < 0.5 ? 0.0 : r.y < 0.6 ? mix(0.3, 0.44, r.z) : r.y < 0.7 ? 0.14 : 0.0, cw = drawn * S.x, wave = sin(cp.x * 58.0 + r.x * 9.0 + 0.8 * sin(cp.x * 17.0 + r.z * 6.0)), fold = 0.8 + 0.2 * wave * fine;
     cw *= 1.0 + 0.12 * sin(p.y * 2.1 + r.w * 6.0); fold *= mix(0.72, 1.0, smoothstep(S.y - 0.02, S.y - 0.16, p.y)); // gathered under its rail
     float one_ = step(0.5, r.y) * step(r.y, 0.6) * step(0.45, r.w) * (1.0 - hsOut), left_ = step(0.72, r.w); // now and then only one of the two is drawn
     float cur = (1.0 - hwSpan(cp.x, mix(cw, mix(-1.0, cw * 1.5, left_), one_), S.x - mix(cw, mix(cw * 1.5, -1.0, left_), one_), a)) * step(0.001, drawn);
@@ -675,14 +681,16 @@ Hw hwLook() {
   float sheen = smoothstep(0.1, 1.15, p.y / S.y + 0.9 * (hsHash(s + side_ * 9.3) - 0.5) + 0.35 * clamp((vHsP.y - hsGround) / 18.0, 0.0, 1.0)) * (1.0 - hsLit);
   // It changes over the front: here a bright cloud lies in the panes, there the deep blue between two, and some look straight into the room.
   float lies = dot(vHsP, T), drift = hsNoise(vec2(lies * 0.13 + N.x * 7.0, vHsP.y * 0.17 + N.z * 5.0) + lean.xy * 0.9), cloud = smoothstep(0.38, 0.72, hsNoise(vec2(lies * 0.31 + p.x * 0.35, vHsP.y * 0.42) + drift * 2.0 + lean.xy * 2.4));
-  float yard = hsOut * (1.0 - hsLit); vec3 up_ = hsSkyAt(normalize(vec3(R.x, 0.3 + 0.5 * abs(R.y), R.z))); up_ = mix(up_ * vec3(0.72, 0.8, 0.9), up_ * vec3(1.42, 1.34, 1.22), cloud);
+  float yard = hsOut * (1.0 - hsLit); vec3 up_ = hsSkyAt(normalize(vec3(R.x, 0.3 + 0.5 * abs(R.y), R.z))); up_ = mix(up_ * mix(vec3(0.5, 0.56, 0.64), vec3(0.72, 0.8, 0.9), yard), up_ * vec3(1.42, 1.34, 1.22), cloud);
   // Looked down on, a pane shows the street and the walls across, not the sky; only a sash that hangs a little open still catches some.
   float down = smoothstep(0.08, -0.35, R.y), tilt = hsHash(s + side_ * 4.7 + 11.0); sheen *= mix(1.0, 0.3 + 0.75 * smoothstep(0.45, 0.9, tilt), down);
   sheen *= 1.0 - 0.45 * shop;
   // Never one flat blue: the sky ends at the roofs across the street, a step and a chimney in their line, bent by the old glass.
   float roofs_ = p.y / S.y - 0.2 - 0.5 * hsHash(s + side_ * 2.3 + 5.0) + 0.09 * (hsNoise(vec2(p.x * 3.1, p.y * 1.3) + s * 3.0 + side_ * 5.0) - 0.5) - 0.07 * step(0.5, fract(p.x * 0.9 + r.z * 3.0)) - 0.06 * step(0.86, fract(p.x * 1.7 + r.x * 5.0));
   up_ = mix(hsGrey(across, 0.25) * 0.9, hsGrey(up_, 0.3 * (1.0 - yard)), smoothstep(-0.02, 0.02, roofs_));
-  mirror = mix(mirror, up_, clamp(sheen * mix(0.25, 1.15, drift), 0.0, 0.92) * (1.0 - yard)); F = mix(F, max(F, (0.42 * drift + 0.14) * mix(1.0, 0.65 + 0.35 * step(0.55, tilt), down)), (1.0 - hsLit) * step(kind, 1.5) * (1.0 - 0.7 * mine) * (1.0 - 0.6 * shop) * (1.0 - yard));
+  mirror = mix(mirror, up_, clamp(sheen * mix(0.25, 1.15, drift), 0.0, 0.92) * (1.0 - yard)); F = mix(F, max(F, mix(0.06, 0.62, smoothstep(0.25, 0.75, drift + 0.35 * (tilt - 0.5))) * mix(1.0, 0.65 + 0.35 * step(0.55, tilt), down)), (1.0 - hsLit) * step(kind, 1.5) * (1.0 - 0.7 * mine) * (1.0 - 0.6 * shop) * (1.0 - yard));
+  // Under the roofs' line a pane mirrors a wall in the shade: dark, so there you look into the room; over it lies the sky.
+  { float into_ = (1.0 - hsLit) * step(kind, 0.5) * (1.0 - yard) * (1.0 - smoothstep(-0.02, 0.02, roofs_)); F *= 1.0 - 0.62 * into_; inside *= 1.0 + 0.25 * into_ * cloth - 0.2 * into_ * (1.0 - cloth); }
   // A shop's pane is one large flat sheet: straight on you look in, at a slant the sky and the houses across lie over the goods.
   F = mix(F, max(F, 0.07 + 0.85 * (1.0 - vz) * (1.0 - vz)), 0.75 * shop * (1.0 - hsLit));
   // Across a yard you look up at some of them and see the roofs' edge in each, bent by the old glass: bright sky over it, the dark side of the yard under it.

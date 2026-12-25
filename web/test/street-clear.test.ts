@@ -78,6 +78,8 @@ describe('the garden on the plot of a house that steps aside', () => {
     expect(all.some((g) => g.kind === 'cherry' || g.kind === 'lime')).toBe(true);
     for (const g of all) { const o = spec.houses[g.plot]!.outline, x = o.map((p) => p[0]), y = o.map((p) => p[1]); expect(g.at[0]).toBeGreaterThan(Math.min(...x)); expect(g.at[0]).toBeLessThan(Math.max(...x)); expect(g.at[1]).toBeGreaterThan(Math.min(...y)); expect(g.at[1]).toBeLessThan(Math.max(...y)); }
     expect(gardens(spec)).toEqual(all);
+    const tall = all.filter((g) => g.kind === 'bush').map((g) => ('height' in g ? g.height : 0)); // cushions and grown shrubs, never a row of one size
+    expect(Math.min(...tall)).toBeLessThan(0.7); expect(Math.max(...tall)).toBeGreaterThan(1.6);
     expect(gardens(readStreet({ v: 1, houses: [house(140, -8, 170, 8)] }).spec)).toEqual([]);
   });
   it('is only there while the house is away, and comes and goes with it', () => {
