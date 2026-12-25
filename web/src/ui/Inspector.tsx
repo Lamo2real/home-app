@@ -70,7 +70,7 @@ export function Inspector({ lightId, onClose }: { lightId: string; onClose: () =
           <p className="insp-sub">{view.room?.name ?? 'No room'}</p>
         </div>
         <div className="insp-power">
-          {/* What it does, once: the numbers stand at their sliders. On a phone the switch alone says On. */}
+          {/* What it does, once: the numbers stand at their sliders. The word stands by the switch. */}
           <p className="state-line" data-state={view.state} aria-live="polite">
             {waiting && <span className="spinner" aria-hidden="true" />}
             {waiting ? 'Waiting for the lamp' : view.state === 'failed' ? 'Not confirmed' : shown.on ? 'On' : 'Off'}

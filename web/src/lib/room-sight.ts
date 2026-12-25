@@ -215,7 +215,7 @@ const LEAD = 260;
 const TURNS = 4;
 
 /** Covering furniture counts as this many px away from the middle of the room; what the room is known by, as many again. */
-const COVER = 400;
+const COVER = 1100;
 /** Lying on the mark of a lamp counts as this many. */
 const TOUCH = 400;
 /** Standing on a wall and not on the floor counts as this many, and on a window or a door as many again. */

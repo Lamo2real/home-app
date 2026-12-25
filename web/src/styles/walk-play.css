@@ -154,6 +154,13 @@
   .stage[data-walk='true'] .scenebar-wrap { justify-content: center; grid-template-columns: fit-content(100%); }
   .stage[data-walk='true'] .scenebar-wrap > .scene-for { justify-self: start; margin: 0 0 0 6px; }
 }
+/* A small tablet with wide letters: the seven keys share the row, a smaller picture on each, and a name of two words takes two lines. No name is cut. */
+@media (min-width: 768px) and (max-width: 1240px) and (min-height: 501px) {
+  .stage[data-walk='true'] .scene-row { gap: 3px; padding: 5px 4px; }
+  .stage[data-walk='true'] .scene-chip { flex: 1 0 auto; gap: 6px; padding: 4px 6px 4px 4px; }
+  .stage[data-walk='true'] .scene-chip .photo { width: 40px; }
+  .stage[data-walk='true'] .scene-chip-name { max-width: min-content; overflow: visible; white-space: normal; }
+}
 /* A scene that leaves this room dark: the room as it is with its lamps off, a little lighter than it is so it can be made out, with a
    small moon in the corner. The words "Goes dark" stand under its name on the low row, and are read out everywhere. */
 .scene-chip .photo-mood > img { filter: brightness(1.7) contrast(1.05); }
@@ -163,4 +170,5 @@
   .scene-chip .scene-chip-dark { display: block; font-size: var(--fs-xs); font-weight: 500; line-height: 1.1; opacity: 0.78; }
   .stage[data-walk='true'] .scene-chip-name { line-height: 1.2; text-align: left; }
 }
+@media (min-width: 768px) and (max-width: 1240px) { .scene-chip .scene-chip-dark { display: none; } } /* its picture has the moon */
 .scene-chip .photo-mood:not([data-wait]) { background: #24252a; }
