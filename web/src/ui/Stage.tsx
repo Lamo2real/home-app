@@ -994,7 +994,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
                 <button key={s.id} className="scene-chip" aria-pressed={active === s.id} aria-description={darkHere(s) ? 'This room goes dark' : undefined} onClick={() => store.applyScene(s.id, hueFocus)}>
                   {walking && darkHere(s)
                     // A scene that leaves this room dark: the room with its lamps off, which is the picture All off has already.
-                    ? <Photo className="photo-mood" of={{ kind: 'scene', id: 'off' }} light={DARK} ask={visible} wait={picturesComing}>{s.id === 'night' ? <NightMark /> : <SceneMark scene={s} dark />}</Photo>
+                    ? <Photo className="photo-mood" of={{ kind: 'scene', id: 'off' }} light={DARK} ask={visible} wait={picturesComing}>{s.id === 'night' && <NightMark />}<SceneMark scene={s} dark /></Photo>
                     : <Photo of={{ kind: 'scene', id: s.id }} aim={() => sceneAim(layout, s.id, focusRoom)} light={darkHere(s) ? DARK : s.swatch} ask={visible} wait={picturesComing}>{s.id === 'night' ? <NightMark /> : <SceneMark scene={s} dark={darkHere(s)} />}</Photo>}
                   {active === s.id && <span className="scene-tick" aria-hidden="true"><Check size={14} strokeWidth={3} /></span>}
                   <span className="scene-chip-name">{s.name}{walking && darkHere(s) && <span className="scene-chip-dark" aria-hidden="true">Goes dark</span>}</span>

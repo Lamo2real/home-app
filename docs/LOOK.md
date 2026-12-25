@@ -151,7 +151,7 @@ round it (`FixtureView.middleDelta`, measured from the drawn parts).
 
 - **On a computer, and on a phone while a lamp's panel is open, at rest: a small sign** (`signLamps` in `look/places.ts`). Beside the shade, never over it, with a
   short stem that ends at the shade; a lamp that is gone with the ceiling, or stands behind a wall, has it on its room, at its place or a little aside, with no line. Always on the lamp's
-  own room, off the tops of the walls and, where it can, off windows, furniture and the other lamps (from too low to see the rooms: `besideLamps`). 22 px (`data-quiet`), the same size and with the same picture on and off, so anyone can tell it is a lamp: dim stone (`--key-dim`) while it is off, in its own light while it is on. It grows into the round key, away from the lamp, when the pointer or the keyboard comes to it and in the room you
+  own room, off the tops of the walls and, where it can, off windows, furniture and the other lamps (from too low to see the rooms: `besideLamps`). 20 px (`data-quiet`), the same size and with the same picture on and off, so anyone can tell it is a lamp: dim stone (`--key-dim`) while it is off, in its own light while it is on. It grows into the round key, away from the lamp, when the pointer or the keyboard comes to it and in the room you
   chose. The place to press is 48 px all the time, over the lamp and its small bulb both.
 - **The sign says what kind of lamp it is** (`parts/LampSign.tsx`): from the ceiling, on the floor, on a table, on a wall, a spot, a strip of light.
 - **A raised round key**, 30 px, with that sign on it: there on a phone, close over its lamp (`MARK_OVER`) so the fitting shows. It is made
