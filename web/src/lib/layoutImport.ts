@@ -359,7 +359,16 @@ export async function putTicket(put: typeof fetch, ticket: Pick<UploadTicket, 'u
  */
 export const JOB_WAIT_MS = 12 * 60_000;
 
-/** Polls a job every `everyMs` until it is done or failed. Stops early (throws `cancelled`) when `signal` aborts. */
+/** A check that got no real answer about the job: no internet, too slow, too busy, or the server in trouble. */
+function isPassing(e: unknown): boolean {
+  const status = e instanceof ProviderError ? e.status : 0;
+  return ['network', 'timeout', 'auth_unavailable'].includes(errorCode(e) ?? '') || status === 429 || status >= 500;
+}
+
+/**
+ * Polls a job every `everyMs` until it is done or failed. A lost check is tried again until the time limit; only a real
+ * answer (`no_job`, `signed_out`) ends the wait. Stops early (throws `cancelled`) when `signal` aborts.
+ */
 export async function waitForJob<R extends PlanResult | RoomResult>(
   api: ImportApi, job: Job<R>, opts: { everyMs?: number; signal?: AbortSignal; onUpdate?: (j: Job<R>) => void; timeoutMs?: number } = {},
 ): Promise<Job<R>> {
@@ -373,7 +382,13 @@ export async function waitForJob<R extends PlanResult | RoomResult>(
     });
     if (opts.signal?.aborted) throw new ProviderError('cancelled', 'Stopped.');
     if (Date.now() > deadline) throw new ProviderError('timeout', TIMEOUT_TEXT);
-    cur = await api.job<R>(cur.id);
+    try {
+      cur = await timed(API_TIMEOUT_MS, () => api.job<R>(cur.id));
+    } catch (e) {
+      if (!isPassing(e)) throw e;
+      continue; // the read goes on without us, and it is paid for: ask again
+    }
+    if (opts.signal?.aborted) throw new ProviderError('cancelled', 'Stopped.');
     opts.onUpdate?.(cur);
   }
   return cur;
