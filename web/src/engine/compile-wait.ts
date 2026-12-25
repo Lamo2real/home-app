@@ -70,20 +70,27 @@ function compileCut(renderer: Compiler, scene: THREE.Object3D, camera: THREE.Cam
 
 /** The graphics card is waited for no longer than this before a shader is read, ms. */
 const IDLE_MS = 1000;
+/** Goes up each time something is drawn with new shaders (light/warm.ts): the graphics card is busy again, for long. */
+let begun = 0;
+export const beginsNew = () => { begun++; };
 /** Says when the graphics card is done with all it was sent until now: anything asked before that stops the page. Never stops it itself. */
 export class Idle {
   private fence: WebGLSync | null = null;
   private from = 0;
+  private at = 0;
   constructor(private readonly renderer: { getContext?(): unknown }) {}
   /** True once it is done; asked again and again until then. */
   now(): boolean {
     const gl = this.renderer.getContext?.() as WebGL2RenderingContext | undefined;
     if (!gl?.fenceSync || gl.isContextLost()) { this.fence = null; return true; }
-    if (!this.fence) { this.fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); this.from = performance.now(); return !this.fence; }
-    if (gl.getSyncParameter(this.fence, gl.SYNC_STATUS) !== gl.SIGNALED && performance.now() - this.from < IDLE_MS) return false;
+    const ask = () => { this.fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); this.at = begun; return !this.fence; };
+    if (!this.fence) { this.from = performance.now(); return ask(); }
+    const long = performance.now() - this.from > IDLE_MS;
+    if (!long && gl.getSyncParameter(this.fence, gl.SYNC_STATUS) !== gl.SIGNALED) return false;
     gl.deleteSync(this.fence);
     this.fence = null;
-    return true;
+    // More was begun since it was asked: it is asked again.
+    return long || this.at === begun || ask();
   }
 }
 

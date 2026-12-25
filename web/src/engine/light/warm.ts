@@ -5,6 +5,7 @@
  * never stands still for longer than one of them takes. The next visit finds them all in the browser's own store.
  */
 import type * as THREE from 'three';
+import { beginsNew } from '../compile-wait';
 
 type Program = { id?: number };
 type Props = { get(m: THREE.Material): { currentProgram?: Program } | undefined };
@@ -50,6 +51,7 @@ export class Warmer {
       if (show.has(o)) { if (o.frustumCulled) { o.frustumCulled = false; culled.push(o); } }
       else { masks.push([o, o.layers.mask]); o.layers.mask = 0; }
     });
+    beginsNew();
     try {
       this.renderer.render(scene, camera);
     } finally {
