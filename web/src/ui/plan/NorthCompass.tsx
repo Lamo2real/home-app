@@ -14,7 +14,7 @@ export function bearingFrom(cx: number, cy: number, x: number, y: number): numbe
   return normalizeNorth((Math.atan2(dx, -dy) * 180) / Math.PI);
 }
 
-const WAYS = ['up', 'up, right', 'right', 'down, right', 'down', 'down, left', 'left', 'up, left'] as const;
+const WAYS = ['up', 'up right', 'right', 'down right', 'down', 'down left', 'left', 'up left'] as const;
 /** Which way north is on the plan, in words: 180 is "down". */
 export const northWord = (deg: number): string => WAYS[Math.round(normalizeNorth(deg) / 45) % 8]!;
 

@@ -576,7 +576,7 @@
 .pc-n { fill: var(--ink); font: 700 10px var(--font); }
 .pc-readout { font-size: var(--fs-s); font-weight: 600; line-height: 1.15; margin-top: 2px; text-align: center; white-space: nowrap; }
 @media (max-width: 767px) {
-  .plan-compass { bottom: calc(var(--plan-sheet-collapsed) + var(--plan-inset)); width: 78px; height: 96px; grid-template-rows: 55px auto; padding-top: 6px; }
+  .plan-compass { bottom: calc(var(--plan-sheet-collapsed) + var(--plan-inset)); width: 70px; height: 96px; grid-template-rows: 55px auto; padding-top: 6px; } /* no wider: it lies on the plan, where your finger draws */
   .plan-compass svg { width: 54px; height: 54px; }
   /* Smaller dial: only the four main marks, so the N has room to be read. */
   .pc-tick:not([data-major='true']) { display: none; }
