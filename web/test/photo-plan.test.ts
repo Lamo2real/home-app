@@ -2,10 +2,11 @@ import { describe, expect, it } from 'vitest';
 import type { AppScene, HomeLayout, HomeState, LightTarget } from '../../shared/contract';
 import demo from '../src/engine/demo-layout.json';
 import { SUGGESTIONS } from '../src/lib/modes';
-import { layoutKey, mainRoom, photoRoom, photoSpec, roomView, sceneRoom, type PlanInput } from '../src/lib/photo-plan';
+import { layoutKey, mainRoom, photoRoom, photoSpec, roomView, sceneRoom, sunFor, type PlanInput } from '../src/lib/photo-plan';
 import { inPicture } from '../src/lib/photo-spot';
 import { photoName, askedPhotos, forgetPhotos, onForget, photoShown, setPhoto } from '../src/lib/photo-store';
 import { PHOTO_BYTES, toDrop } from '../src/lib/photo-cache';
+import { skyStep } from '../src/lib/photo-sky';
 import { hueHome, light } from './fake-provider';
 import { twoRooms } from './helpers';
 
@@ -97,14 +98,23 @@ it('for the whole home each scene shows in the room it is made for, when the hom
   expect(sceneRoom(l, 'idea:deep-work')).toBe('a');
 });
 
-it('for the whole home a book is read in the armchair and a film is on the television; in one room every scene is seen from the same spot', () => {
+it('for the whole home a book is read in the armchair and a film is on the television; in one room each small picture is of its own thing there', () => {
   const l = demo as unknown as HomeLayout, into = { roomId: 'living', hueRoomId: null };
   const at = (name: string, picked: typeof into | null = null) => photoRoom(name, input({ layout: l, picked }))!;
   expect(at('scene:reading')).toEqual({ roomId: 'living', of: 'seat' });
   expect(at('scene:movie')).toEqual({ roomId: 'living', of: 'screen' });
   expect(at('scene:evening')).toEqual({ roomId: 'living', of: 'sofa' });
-  expect(at('scene:movie', into).of).toBe('room');
-  expect(at('~scene@living:reading')).toEqual({ roomId: 'living', of: 'room' }); // the small one on the room's own card
+  expect(at('scene:movie', into).of).toBe('screen');
+  expect(at('~scene@living:reading')).toEqual({ roomId: 'living', of: 'seat' }); // the small one on the room's own card
+  // The large ones of one room on Scenes are all from one spot, so their light can be compared.
+  expect(at('scene@living:movie')).toEqual({ roomId: 'living', of: 'room' });
+  // A room without a desk, or a table: the picture the whole home has, in the light of the whole home.
+  expect(at('scene:work', into)).toEqual({ roomId: l.rooms.find((r) => r.archetype === 'office')!.id, of: 'room', away: true });
+  const five = ['reading', 'work', 'movie', 'evening', 'dinner'].map((s) => { const v = at(`scene:${s}`, into); return `${v.roomId}|${v.of}`; });
+  expect(new Set(five).size).toBe(5); // never the same view twice
+  const kitchen = { roomId: l.rooms.find((r) => r.archetype === 'kitchen')!.id, hueRoomId: null };
+  expect(at('scene:work', kitchen)).toEqual({ roomId: kitchen.roomId, of: 'desk' }); // the worktop
+  expect(at('scene:evening', kitchen)).toEqual({ roomId: kitchen.roomId, of: 'lamps' }); // no sofa: its lamps
   const chair = l.furniture.find((f) => f.kind === 'armchair')!.position, tv = l.furniture.find((f) => f.kind === 'tv')!.position;
   for (const [of, p] of [['seat', chair], ['screen', tv]] as const) {
     const q = inPicture(roomView(l, 'living', of)!.spot, [p[0], of === 'seat' ? 0.4 : p[1], p[2]])!;
@@ -132,6 +142,16 @@ it('a lamp in the next room counts when its light comes through the open door', 
   expect(v.reach.has('one')).toBe(true);
   expect(roomView(l, 'a')).toBe(v); // worked out once
   expect(layoutKey(l)).toBe(layoutKey(twoRooms()));
+});
+
+it('under a mood you picked the sun comes in where the picture shows it; the real one is never moved', () => {
+  const l = demo as unknown as HomeLayout, v = roomView(l, 'living')!, to = sunFor(v, 'living', noon.dir);
+  expect(Math.hypot(...to)).toBeCloseTo(1, 1);
+  expect(to[1]).toBeGreaterThan(0.3);
+  expect(sunFor(v, 'living', noon.dir)).toBe(to); // worked out once
+  const live = photoSpec('room:living', input({ layout: l }))!.sky, mood = photoSpec('room:living', input({ layout: l, sky: { ...noon, fixed: true } }))!.sky;
+  expect(live.dir).toEqual(skyStep(noon).dir);
+  expect(mood.dir).toEqual(skyStep({ ...noon, dir: to }).dir);
 });
 
 describe('kept on this device only', () => {

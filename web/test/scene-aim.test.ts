@@ -16,12 +16,12 @@ describe('a low key shows what its scene is about', () => {
       expect(a.zoom).toBeGreaterThan(1);
       expect(Math.min(a.x, a.y, 1 - a.x, 1 - a.y)).toBeGreaterThan(0);
     }
-    // In a chosen room both are seen from the same place: two parts of it that hardly share anything, and closer than in a picture of the thing itself.
+    // In a chosen room each is of the same thing there.
     const living = mainRoom(layout)!;
     roomView(layout, living);
     const book = sceneAim(layout, 'reading', living)!, film = sceneAim(layout, 'movie', living)!;
-    expect(Math.hypot(book.x - film.x, book.y - film.y)).toBeGreaterThan(0.25);
-    expect(book.zoom).toBeGreaterThan(reading.zoom);
+    expect(book).toEqual(reading);
+    expect(film).toEqual(movie);
   });
   it('shows the whole picture where there is no one thing', () => {
     expect(sceneAim(layout, 'night')).toBeNull();

@@ -160,7 +160,8 @@ describe('the photograph maker', () => {
   it('you went to another room while a photograph was being printed: a card never shows a room you are not in', async () => {
     const hand: ((b: Blob) => void)[] = [], blob = () => new Blob(['x'], { type: 'image/jpeg' });
     const { sittings, store } = await begin({ print: () => new Promise<Blob>((ok) => { hand.push(ok); }) as unknown as Blob });
-    const [a, b] = store.get().layout.rooms;
+    // Two rooms with a place to read of their own: one without has the whole home's picture (docs/LOOK.md "Photographs").
+    const { rooms } = store.get().layout, a = rooms.find((r) => r.archetype === 'living_room'), b = rooms.find((r) => r.archetype === 'bedroom');
     store.setFocusRoom(a!.id);
     await vi.advanceTimersByTimeAsync(4000);
     expect(sittings.at(-1)).toMatchObject({ prints: 1 });

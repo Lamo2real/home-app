@@ -7,8 +7,12 @@ import type { HomeLayout } from '../../../shared/contract';
 import { pointInPolygon } from './layout-edit';
 import { cast, LAMP_ID, lampPoint, photoWorld, sees, type P3, type PhotoWorld } from './photo-rays';
 
-/** `yaw` and `pitch` as the walk's camera: -z at 0, turning left; radians. `fov`: up and down, degrees. */
-export type PhotoSpot = { pos: P3; yaw: number; pitch: number; fov: number };
+/**
+ * `yaw` and `pitch` as the walk's camera: -z at 0, turning left; radians. `fov`: up and down, degrees. `shift`: how far the picture
+ * slides up (+) or down (-) behind a level lens, in half pictures: it looks down at a room without tilting, so what stands upright
+ * stands upright in the picture, as with an architect's camera.
+ */
+export type PhotoSpot = { pos: P3; yaw: number; pitch: number; fov: number; shift?: number };
 
 /** Every photograph is this shape, wide to high. */
 export const PHOTO_ASPECT = 1.5;
@@ -16,12 +20,12 @@ const DEG = Math.PI / 180;
 const EYE = 1.45;
 /** Nothing stands nearer than this in the middle of a picture, m. */
 export const NEAREST = 0.6;
-const FOVS = [52, 60, 66], NEAR_FOVS = [38, 44, 50], PITCHES = [-7, -13];
+const FOVS = [42, 49, 57], NEAR_FOVS = [34, 40, 46], SHIFTS = [-0.14, -0.36], NEAR_SHIFTS = [-0.3, -0.56], LAMP_SHIFTS = [0.24, 0, -0.2];
 const clamp = (v: number, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 
 /** The line of sight through a point of the picture (-1..1 across, -1..1 up). */
 export function pictureRay(s: PhotoSpot, u: number, v: number): P3 {
-  const ty = Math.tan((s.fov * DEG) / 2), x = u * ty * PHOTO_ASPECT, y = v * ty;
+  const ty = Math.tan((s.fov * DEG) / 2), x = u * ty * PHOTO_ASPECT, y = (v + (s.shift ?? 0)) * ty;
   const sp = Math.sin(s.pitch), cp = Math.cos(s.pitch), sy = Math.sin(s.yaw), cy = Math.cos(s.yaw);
   // The camera's own axes: right, up and forward.
   const vx = x * cy + y * sp * sy - cp * sy, vy = y * cp + sp, vz = -x * sy + y * sp * cy - cp * cy;
@@ -36,7 +40,7 @@ export function inPicture(s: PhotoSpot, p: P3): { u: number; v: number } | null 
   const f = dx * -sy * cp + dy * sp + dz * -cy * cp;
   if (f < 0.05) return null;
   const r = dx * cy - dz * sy, u = dx * sp * sy + dy * cp + dz * sp * cy, ty = Math.tan((s.fov * DEG) / 2);
-  return { u: r / f / (ty * PHOTO_ASPECT), v: u / f / ty };
+  return { u: r / f / (ty * PHOTO_ASPECT), v: u / f / ty - (s.shift ?? 0) };
 }
 
 /** The piece that makes a room that room: its picture is of this. */
@@ -44,9 +48,9 @@ const MAIN: Record<string, readonly string[]> = {
   living_room: ['sofa'], dining: ['dining_table'], kitchen: ['stove', 'cooker', 'counter'], bedroom: ['bed'], kids_bedroom: ['bed'], office: ['desk'], bathroom: ['bathtub', 'shower', 'sink'],
   hallway: ['bench', 'cabinet', 'wardrobe'],
 };
-/** What a picture is of: the whole room, its lamps, the chair to read in, the television, or the sofa seen from its front. */
-export type Subject = 'room' | 'lamps' | 'seat' | 'screen' | 'sofa';
-const SUBJECT: Partial<Record<Subject, readonly string[]>> = { seat: ['armchair'], screen: ['tv'], sofa: ['sofa'] };
+/** What a picture is of: the whole room, its lamps, the place to read, the television, the sofa seen from its front, the place to work, or the table. */
+export type Subject = 'room' | 'lamps' | 'seat' | 'screen' | 'sofa' | 'desk' | 'table';
+const SUBJECT: Partial<Record<Subject, readonly string[]>> = { seat: ['armchair', 'bed'], screen: ['tv'], sofa: ['sofa'], desk: ['desk', 'counter'], table: ['dining_table'] };
 /** The pieces of such a picture, by their number in the layout; none when the room has none. */
 export function subjectPieces(l: HomeLayout, roomId: string, of: Subject): Set<number> {
   for (const kind of SUBJECT[of] ?? []) { const all = l.furniture.flatMap((f, i) => (f.roomId === roomId && f.kind === kind ? [i] : [])); if (all.length) return new Set([all[0]!]); }
@@ -63,11 +67,13 @@ export function mainPieces(l: HomeLayout, roomId: string): Set<number> {
 /** How good a picture is; -Infinity for one with something right in front. Higher is better. */
 export function scoreSpot(w: PhotoWorld, s: PhotoSpot, lamps: readonly P3[], roomId: string, cols = 12, rows = 8, main: ReadonlySet<number> = new Set(), ofLamps = false): number {
   const seen = new Map<string, number>(), middle = new Map<string, number>(), tall = new Map<string, number>(), own = new Set<string>();
-  let depth = 0, windows = 0, floor = 0, near = 0, shade = 0, mid = 0, star = 0, other = 0, beside = 0;
+  let depth = 0, windows = 0, floor = 0, near = 0, shade = 0, mid = 0, star = 0, other = 0, beside = 0, slabs = 0;
   const all = cols * rows;
+  const edge = [0, 0];
   for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) {
     const u = ((i + 0.5) / cols) * 2 - 1, v = ((j + 0.5) / rows) * 2 - 1;
     const ray = pictureRay(s, u, v), h = cast(w, s.pos, ray, 14, true);
+    if ((i === 0 || i === cols - 1) && h.t < 1.9 && h.what !== 'floor' && h.what !== 'ceiling') edge[i ? 1 : 0]!++;
     if (h.t < NEAREST && Math.abs(u) < 0.8 && Math.abs(v) < 0.8) return -Infinity;
     depth += Math.min(h.t, 7);
     const central = Math.abs(u) < 0.6 && Math.abs(v) < 0.65;
@@ -84,9 +90,12 @@ export function scoreSpot(w: PhotoWorld, s: PhotoSpot, lamps: readonly P3[], roo
       if (h.what === 'thing' && main.has(h.id) && Math.abs(u) < 0.7) star++;
       if (h.what === 'thing' && h.t < 1.5) near++;
       if (h.what === 'wall' && h.t < 1.3) beside++;
-      if (h.id >= LAMP_ID && h.t < 2.6 && Math.abs(u) < 0.7) shade++;
+      if (h.id >= LAMP_ID && h.t < 2.6) shade++;
     }
   }
+  for (const n of edge) if (n > 0.6 * rows) slabs++;
+  // A lamp cut in two by the edge of the picture is worse than none.
+  const cut = ofLamps ? 0 : lamps.filter((p) => { const q = inPicture(s, p); return q && Math.max(Math.abs(q.u), Math.abs(q.v)) > 0.84 && Math.abs(q.u) < 1.08 && Math.abs(q.v) < 1.12 && sees(w, s.pos, p); }).length;
   let things = 0, pieces = 0, wall = 0;
   for (const [k, n] of seen) {
     // The room's own things make it that room; what stands in the next one is only a view.
@@ -110,12 +119,13 @@ export function scoreSpot(w: PhotoWorld, s: PhotoSpot, lamps: readonly P3[], roo
     + (ofLamps ? 5 : 1.1) * (lamps.length ? lit / Math.min(lamps.length, 4) : 0)
     + 0.4 * (1 - clamp(Math.abs(floor / all - 0.24) / 0.24))
     - 2.4 * clamp((wall - 0.42) / 0.4)
-    - 1.6 * clamp((bare - 0.35) / 0.4) // nobody frames a bare wall
+    - 2 * clamp((bare - 0.35) / 0.2) // nobody frames a bare wall
     - 1.6 * clamp((bulk - 0.12) / 0.2) // nor the side of a fridge: what stands above the worktops, in the middle
     - 2 * clamp((near / all - 0.16) / 0.3)
-    - 1.8 * clamp((beside / all - 0.05) / 0.2) // a door frame may stand at the edge, not a slab of wall
-    - 1.1 * clamp(shade / all / 0.05)
-    - 0.35 * (s.fov - 52) / 14;
+    - 2.6 * clamp((beside / all - 0.015) / 0.12) // a door frame may stand at the edge, not a slab of wall
+    - (slabs === 1 ? 0.9 : 0) - 0.7 * cut // one side of the picture is only a wall or the end of a cupboard
+    - 1.6 * clamp(shade / all / 0.05)
+    - 0.5 * (s.fov - 42) / 14; // a wide lens stretches what stands at its edges
 }
 
 /**
@@ -130,7 +140,7 @@ function downTheHall(w: PhotoWorld, layout: HomeLayout, main: ReadonlySet<number
       const a = turn + way * DEG, at = (d: number) => [x + Math.sin(a) * d, z + Math.cos(a) * d] as const, [px, pz] = at(far);
       // All of the way from the piece to the camera, and a step on either side of you, is hallway.
       if (![0.5, 1, 1.5, 2, 2.5, far].every((d) => inside(...at(Math.min(d, far)))) || ![-0.35, 0.35].every((d) => inside(px + Math.cos(a) * d, pz - Math.sin(a) * d))) continue;
-      const s: PhotoSpot = { pos: [px, EYE, pz], yaw: a, pitch: (ofLamps ? -3 : -12) * DEG, fov: ofLamps ? 64 : 51 };
+      const s: PhotoSpot = { pos: [px, EYE, pz], yaw: a, pitch: 0, shift: ofLamps ? 0.12 : -0.42, fov: ofLamps ? 57 : 49 };
       if (ofLamps && !lamps.some((p) => { const q = inPicture(s, p); return q && Math.abs(q.u) < 0.94 && Math.abs(q.v) < 0.94 && sees(w, s.pos, p); })) continue;
       let star = 0;
       for (let u = -0.95; u < 1; u += 0.1) for (let v = -0.95; v < 1; v += 0.1) {
@@ -194,8 +204,8 @@ export function photoSpot(layout: HomeLayout, roomId: string, world: PhotoWorld 
     const pos: P3 = [x, EYE, z];
     const to = Math.atan2(-(heart[0] - x), -(heart[1] - z));
     const aims = ofLamps && lamps.length ? [to, ...lamps.map((p) => Math.atan2(-(p[0] - x), -(p[2] - z)))] : star.length ? [to, Math.atan2(-(mid(star, 0) - x), -(mid(star, 2) - z))] : [to];
-    for (const to of aims) for (const turn of [0, -14, 14, -28, 28, -42, 42]) for (const fov of fovs) for (const pitch of ofLamps ? [2, ...PITCHES] : PITCHES) {
-      const s: PhotoSpot = { pos, yaw: to + turn * DEG, pitch: pitch * DEG, fov };
+    for (const to of aims) for (const turn of [0, -14, 14, -28, 28, -42, 42]) for (const fov of fovs) for (const shift of ofLamps ? LAMP_SHIFTS : at ? NEAR_SHIFTS : SHIFTS) {
+      const s: PhotoSpot = { pos, yaw: to + turn * DEG, pitch: 0, shift, fov };
       const score = scoreSpot(world, s, lamps, roomId, 12, 8, main, ofLamps) - behind(pos);
       if (score > -Infinity) tries.push({ s, score });
     }

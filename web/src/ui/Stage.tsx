@@ -2,7 +2,7 @@
  * Home: the 3D home and the few quiet parts round it (docs/LOOK.md "Home"): keys at the top, opal lamps on the lamps,
  * room names on small plates, the shelf of scenes. The engine draws the home; this file places the parts on it.
  */
-import { Building2, Check, ChevronLeft, ChevronRight, ChevronUp, DoorOpen, Footprints, Hand, House as HouseIcon, Lamp as LampIcon, Lightbulb, LogOut, Moon, Play, X } from 'lucide-react';
+import { Building2, Check, ChevronLeft, ChevronRight, ChevronUp, DoorOpen, Footprints, Hand, House as HouseIcon, Lamp as LampIcon, Lightbulb, LogOut, Play, X } from 'lucide-react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent as RPointerEvent, type RefObject } from 'react';
 import type { Fixture } from '../../../shared/contract';
 import type { Anchor, House, Quality, View } from '../engine';
@@ -994,8 +994,8 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
                 <button key={s.id} className="scene-chip" aria-pressed={active === s.id} aria-description={darkHere(s) ? 'This room goes dark' : undefined} onClick={() => store.applyScene(s.id, hueFocus)}>
                   {walking && darkHere(s)
                     // A scene that leaves this room dark: the room with its lamps off, which is the picture All off has already.
-                    ? <Photo className="photo-mood" of={{ kind: 'scene', id: 'off' }} light={DARK} ask={visible} wait={picturesComing}>{s.id === 'night' && <NightMark />}<SceneMark scene={s} dark /></Photo>
-                    : <Photo of={{ kind: 'scene', id: s.id }} aim={() => sceneAim(layout, s.id, focusRoom)} light={darkHere(s) ? DARK : s.swatch} ask={visible} wait={picturesComing}>{s.id === 'night' ? <NightMark /> : <SceneMark scene={s} dark={darkHere(s)} />}</Photo>}
+                    ? <Photo className="photo-mood" of={{ kind: 'scene', id: 'off' }} light={DARK} ask={visible} wait={picturesComing}><SceneMark scene={s} dark /></Photo>
+                    : <Photo of={{ kind: 'scene', id: s.id }} aim={() => sceneAim(layout, s.id, focusRoom)} light={darkHere(s) ? DARK : s.swatch} ask={visible} wait={picturesComing}><SceneMark scene={s} dark={darkHere(s)} /></Photo>}
                   {active === s.id && <span className="scene-tick" aria-hidden="true"><Check size={14} strokeWidth={3} /></span>}
                   <span className="scene-chip-name">{s.name}{walking && darkHere(s) && <span className="scene-chip-dark" aria-hidden="true">Goes dark</span>}</span>
                 </button>
@@ -1040,9 +1040,6 @@ export function shelfCards(wide: number, scenes: number, high: number): number {
   if (!phone && scenes * 122 + (scenes - 1) * 6 + 16 <= room) return 0;
   return Math.max(2, Math.min(scenes - 1, Math.floor((room - 12 - 52 - (phone ? 62 : 88) + 4) / (CARD[phone ? 0 : 1] + 4))));
 }
-
-/** On the shelf's small picture of Night light: a yellow moon. A room lit at 5 % is only a dark smudge at that size. */
-const NightMark = () => <span className="photo-night" aria-hidden="true"><Moon /></span>;
 
 /** On a phone, beside the scenes: on to the ones that do not fit, and from the last ones back to the first. */
 function SceneMore({ row }: { row: RefObject<HTMLDivElement | null> }) {

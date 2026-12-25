@@ -24,7 +24,7 @@ const clamp = (v: number, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 const smooth = (a: number, b: number, v: number) => { const t = clamp((v - a) / (b - a)); return t * t * (3 - 2 * t); };
 /** A town at night: its street lamps warm the sky a little. */
 const NIGHT = { zenith: [0.0078, 0.0072, 0.0068], horizon: [0.026, 0.022, 0.018], ground: [0.02, 0.014, 0.007], amb: [0.03, 0.024, 0.017] } as const;
-const DAY = { zenith: [9, 12, 17], horizon: [9.6, 10.8, 12], ground: [4.2, 4, 3.4], amb: [0.6, 0.59, 0.565] } as const;
+const DAY = { zenith: [9.8, 12, 15], horizon: [10, 10.8, 11.4], ground: [4.2, 4, 3.4], amb: [0.22, 0.22, 0.21] } as const;
 /** Below this the whole night is one light, degrees. */
 export const NIGHT_BELOW = -6;
 
@@ -56,7 +56,7 @@ export function photoSky(s: SkyIn): PhotoSky {
 }
 
 /** How bright a room comes out by day: as the 3D home itself does, whose white walls are white. */
-export const DAY_LOOK = 0.72;
+export const DAY_LOOK = 0.6;
 /**
  * What is left of a lamp's light on walls and floors next to the light of the sky: by day hardly a tint, as when you walk
  * there (engine/light/moods.ts `walk.lamp`); a room full of warm lamps came out pink all over. After dark all of it.
@@ -67,10 +67,10 @@ export const lampShare = (day: number): number => 1 - 0.88 * day;
  * `lit`: 1 with a lamp of the room itself on, 0.5 with only a light from the next room, 0 with none: after dark a room
  * with its lamps off has to look like one.
  */
-export function exposure(average: number, day: number, lit = 1, dim = 0): number {
+export function exposure(average: number, day: number, lit = 1, dim = 0, keen = 0): number {
   const a = Math.log(Math.max(1e-4, average));
   // A low lamp of the room's own is still seen to be on: a night light is dim, never black.
-  const dark = Math.max(Math.log(0.34 + 0.1 * lit) - 0.42 * a, lit === 1 ? Math.log(0.07) - a : -Infinity) + Math.log(1 - 0.52 * dim);
+  const dark = Math.max(Math.log(0.34 + 0.1 * lit) - 0.42 * a, lit === 1 ? Math.log(0.07) - a : -Infinity) + Math.log(1 - 0.52 * dim) + Math.log(1 + 0.5 * keen);
   return Math.exp(dark * (1 - day) + (Math.log(DAY_LOOK) - a) * day);
 }
 /**
@@ -78,6 +78,8 @@ export function exposure(average: number, day: number, lit = 1, dim = 0): number
  * picture: darker, and as warm as a small flame, where the eye gets used to a bright warm lamp and sees it as white.
  */
 export const dimness = (level: number): number => (level > 0 ? 1 - smooth(0.08, 0.4, level) : 0);
+/** How near full its lamps are, 0 .. 1: light to read or work by has a bright picture, beside a cosy evening's. */
+export const brightness = (level: number): number => smooth(0.55, 0.85, level);
 /**
  * What counts as white: daylight by day; after dark only half way to lamplight, so a warm scene is golden, reading light is
  * nearly white and work light is cool, side by side.

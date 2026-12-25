@@ -87,6 +87,12 @@
 .lamps-now-room[data-open='true'] .lamps-now-go { rotate: 0deg; }
 @media (prefers-reduced-motion: reduce) { .lamps-now-go { transition: none; } }
 .lamps-now-signs { flex: none; display: flex; align-items: center; gap: 8px; color: var(--ink-2); font-weight: 600; }
+/* What each lamp is, not a key of its own: its sign alone, flat, in its light's colour when it is on. */
+.lamps-now-signs .opal.sign { width: 24px; height: 24px; background: none; box-shadow: none; color: var(--ink-3); opacity: 0.6; }
+.lamps-now-signs .opal.sign[data-on='true'] { color: #b8690a; opacity: 1; }
+:root[data-light='night'] .lamps-now-signs .opal.sign[data-on='true'] { color: #ffc46b; }
+/* The same rooms and switches stand on this page: not a second time beside it. Their place stays, so nothing at the side moves. */
+.shell:has(.lamps-now) .side-section { visibility: hidden; }
 .lamps-now-room > ul:not([hidden]) { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 236px), 1fr)); column-gap: 28px; margin: 0 0 10px; padding: 2px 0 2px 30px; }
 .lamps-now-room > ul > li { display: flex; align-items: center; gap: 12px; min-height: 56px; min-width: 0; }
 .lamps-now-room > ul .light-row-text { flex: 1; }
