@@ -45,8 +45,8 @@ const SIDES = { far: 0.36, near: 1.62 } as const;
 const ABOVE = { under: 0.5, over: 1.42 } as const;
 /** The nap of wool and cotton stands off the cloth and catches a little light where you look along it: this much of its own colour, never a line. */
 const NAP: Record<string, number> = { sweater: 0.34, rib: 0.3, jeans: 0.2 };
-/** How much deeper than in the file: the folds' slopes, and the contrast of the knit, and of the threads and the wear of the denim, about its own middle grey. */
-const DEEPER = { folds: 1.8, jeans: 0.5, wear: 1.1, knit: 2.2, knitSmall: 2.1 } as const;
+/** How much deeper than in the file: the folds' slopes, and the contrast of the knit about its own middle grey. */
+const DEEPER = { folds: 1.7, jeans: 1.15, knit: 1.75, knitSmall: 1.8 } as const;
 /** How much of a mirror each thing is, looked along. */
 const SHEEN: Record<string, number> = { sweater: 0.15, rib: 0.15, jeans: 0.2, hair: 0.45, fade: 0.3, skin: 0.6 };
 /** The knit is this much larger than in the file, and the sweater this much darker: you see its stitches from where the camera is. */
@@ -86,7 +86,7 @@ const LIGHT = `#include <aomap_fragment>
 const inTheRoom = (m: THREE.MeshStandardMaterial) => {
   const cloth = m.name === 'sweater' || m.name === 'rib';
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { folds: { value: cloth ? DEEPER.folds : DEEPER.jeans }, knit: { value: cloth ? (smallScreen() ? DEEPER.knitSmall : DEEPER.knit) : m.name === 'jeans' ? DEEPER.wear : 1 }, sheen_: { value: SHEEN[m.name] ?? 1 }, nap: { value: NAP[m.name] ?? 0 } });
+    Object.assign(s.uniforms, { folds: { value: cloth ? DEEPER.folds : DEEPER.jeans }, knit: { value: cloth ? (smallScreen() ? DEEPER.knitSmall : DEEPER.knit) : 1 }, sheen_: { value: SHEEN[m.name] ?? 1 }, nap: { value: NAP[m.name] ?? 0 } });
     s.vertexShader = `attribute float pit;\nvarying float vPit;\n${s.vertexShader}`.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vPit = pit;');
     s.fragmentShader = `uniform float folds;\nuniform float knit;\nuniform float sheen_;\nuniform float nap;\nvarying float vPit;\n${s.fragmentShader}`.replace('#include <normal_fragment_maps>', FOLDS)
       .replace('#include <map_fragment>', `#ifdef USE_MAP
@@ -115,6 +115,8 @@ const CURL = [['index', 0.3], ['middle', 0.38], ['ring', 0.42], ['pinky', 0.42]]
  * the hair, the cloth beside it rises by `lift` at the neck, down to nothing at the shoulders, and the collar comes in by `collar` at the sides and stands off by `nape` behind.
  */
 const NECK = { thick: 0.09, from: 0.62, full: 0.67, thins: 0.74, to: 0.82, lift: 0.042, collar: 0.02, nape: 0.012, under: 0.012, near: 0.075, far: 0.19, axis: [[0.6, -0.055], [0.7, -0.03], [0.8, 0]] } as const;
+/** His chin was as short as a child's and drew back: from `lip` down it comes this much lower and further ahead, in the file's own measure. */
+const CHIN = { lip: 0.762, low: 0.738, down: 0.013, ahead: 0.011 } as const;
 /** The seam of his collar: how high over the floor it is looked for, m, and how wide its shade is, m, and how much of the light is left in it. */
 const COLLAR = { from: 1.3, wide: 0.03, shade: 0.55 } as const;
 /**
@@ -135,7 +137,8 @@ function shaped(x: number, y: number, z: number, cloth: boolean): [number, numbe
   const mz = k < 1 ? low[1] + (mid[1] - low[1]) * k : mid[1] + (top[1] - mid[1]) * (k - 1), dz = z - mz, r = Math.hypot(x, dz);
   if (!cloth) {
     const s = 1 + NECK.thick * smooth(y, NECK.from, NECK.full) * (1 - smooth(y, NECK.thins, NECK.to)) * (1 - smooth(r, 0.12, 0.17));
-    return [x * s, y, mz + dz * s];
+    const chin = (1 - smooth(y, CHIN.low, CHIN.lip)) * smooth(y, 0.69, 0.722) * smooth(z, 0.015, 0.085);
+    return [x * s, y - CHIN.down * chin, mz + dz * s + CHIN.ahead * chin];
   }
   const near = (1 - smooth(r, NECK.near, NECK.far)) * smooth(y, 0.5, 0.62), in_ = r ? near / r : 0;
   // It rises beside and behind the neck, not at the throat.

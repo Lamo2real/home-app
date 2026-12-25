@@ -131,10 +131,10 @@ const STIFF: Standing = {
 };
 /** A person's own ways to stand (docs/WALK.md "The figure"). */
 const LOOSE: readonly Standing[] = [
-  // On the right leg, the right hand at the hip, the left arm loose.
+  // On the right leg, both arms hanging by his sides, the right one a little further back.
   {
     feet: [{ fwd: 0.07, x: -0.142, turn: 0.3 }, { fwd: -0.02, x: 0.07, turn: -0.14 }], over: 0.046, roll: 6.5, yaw: 5, lower: 0.016, twist: -6, bank: 5.5,
-    arms: [{ swing: 2, elbow: 24, out: 3, inward: 30 }, { swing: -27, elbow: 97, out: 34, inward: 86 }], head: { turn: 26, tilt: 3.4 },
+    arms: [{ swing: 2, elbow: 24, out: 3, inward: 30 }, { swing: -7, elbow: 21, out: 4.2, inward: 18 }], head: { turn: 26, tilt: 3 },
   },
   // On the left leg, both arms hanging, one a little further forward.
   {

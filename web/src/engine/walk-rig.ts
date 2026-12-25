@@ -28,7 +28,7 @@ export type WalkFigure = {
 };
 
 /** The person's file, with his pictures in full and at half the size. Hosted files are kept for a year: a new one gets a new name (scripts/person.mjs). */
-export const PERSON_FILE = { full: '/assets/person/person-7.bin', small: '/assets/person/person-7-small.bin' } as const;
+export const PERSON_FILE = { full: '/assets/person/person-8.bin', small: '/assets/person/person-8-small.bin' } as const;
 /** His file could not be had while you walk: it is asked for again after this long, ms, then twice as long, and so on up to the last. */
 const AGAIN_MS = { first: 3000, last: 60_000 } as const;
 /** The figure comes and goes in this long, s; and at once as the camera comes this near to its head (m: some of it goes, all of it has gone), so you never see into it. */
@@ -43,29 +43,31 @@ const TO_THE_SIDE = 1.05, GIVES_UP = 0.8;
 /** You look a little down when you walk in with your own eyes, radians. */
 const OWN_PITCH = -0.11;
 /**
- * The shade under him, `y` m over the floor (over a rug and the lamps' pools of light): dark only right under each sole, gone when the
- * shoe is `off` the floor, with a faint breath of it round about; and one soft shadow away from the light he stands in (`HomeLight.comesFrom`),
- * that begins at his shoes, a leg from each, joins at his hips and gets wider, softer and fainter the further it goes. As long as he
- * is tall in that light, m, `most` at most. A lamp's is this `dark`, a window's this, and beside his shadow in the sun this.
+ * The shade under him, `y` m over the floor (over a rug and the lamps' pools of light): darkest under each sole and close round it, gone when the
+ * shoe is `off` the floor, with a softer breath of it round about; and the shadow of the light he stands in (`HomeLight.comesFrom`):
+ * a leg from each shoe, his hips, his back up to the shoulders and his head, softer and fainter the further it goes. As long as he
+ * is tall in that light, m, `most` at most. A lamp's is this `dark`, a window's this, and beside his shadow in the sun this; `soft`: how soft
+ * its edges get, a lamp is small and a window wide.
  */
-const SHADE = { y: 0.018, off: 0.09, tall: 1.6, hips: 0.88, most: 1.7, dark: { lamp: 0.72, window: 0.58, sun: 0.2 } } as const;
+const SHADE = { y: 0.018, off: 0.09, tall: 1.62, hips: 0.88, shoulders: 1.38, most: 1.7, dark: { lamp: 0.76, window: 0.64, sun: 0.45 }, soft: { lamp: 0.55, window: 1 } } as const;
 /** Where the middle of each shoe is when a figure does not say: to the right, ahead, m. */
 const FEET: readonly Sole[] = [{ x: -0.115, z: -0.12, up: 0, turn: 0.3 }, { x: 0.088, z: -0.06, up: 0, turn: -0.12 }];
 
 const sameBody = (a: Figure, b: Figure | null) =>
   !!b && a.pos[0] === b.pos[0] && a.pos[1] === b.pos[1] && a.heading === b.heading && a.phase === b.phase && a.speed === b.speed && a.turn === b.turn;
 
-type Shade = THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial> & { userData: { feet: THREE.Vector4[]; away: THREE.Vector4 } };
+type Shade = THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial> & { userData: { feet: THREE.Vector4[]; away: THREE.Vector4; soft: { value: number } } };
 /** One flat piece of floor that works out his shade itself: `underFoot` says where his shoes and the light are. */
 function makeShade(): Shade {
-  const feet = [new THREE.Vector4(), new THREE.Vector4()], away = new THREE.Vector4();
+  const feet = [new THREE.Vector4(), new THREE.Vector4()], away = new THREE.Vector4(), soft = { value: 1 };
   const mat = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, depthWrite: false });
   mat.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { feet: { value: feet }, away: { value: away } });
+    Object.assign(s.uniforms, { feet: { value: feet }, away: { value: away }, soft });
     s.vertexShader = `varying vec2 vOn;\n${s.vertexShader}`.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vOn = position.xz;');
     s.fragmentShader = `varying vec2 vOn;
 uniform vec4 feet[2]; // where (right, behind), turned, how much of it is down
 uniform vec4 away;    // the way the shadow falls, how far his hips' is, how dark
+uniform float soft;
 // How far this spot is from a sole, from the line down its middle, m.
 float fromSole(vec4 f) {
   vec2 d = vOn - f.xy;
@@ -80,12 +82,14 @@ float thrown(vec2 a, vec2 b, vec2 thick, vec2 edge, vec2 dark) {
   return mix(dark.x, dark.y, t) * (1.0 - smoothstep(r - e, r + e, distance(vOn, a + ab * t)));
 }
 ${s.fragmentShader}`.replace('#include <map_fragment>', `
-  vec2 mid = (feet[0].xy + feet[1].xy) * 0.5, hips = mid + away.xy * away.z, top = mid + away.xy * away.z * ${(SHADE.tall / SHADE.hips).toFixed(2)};
+  vec2 mid = (feet[0].xy + feet[1].xy) * 0.5, hips = mid + away.xy * away.z, back = mid + away.xy * away.z * ${(SHADE.shoulders / SHADE.hips).toFixed(2)}, head = mid + away.xy * away.z * ${(SHADE.tall / SHADE.hips).toFixed(2)};
   float light = 1.0;
-  for (int i = 0; i < 2; i++) { float d = fromSole(feet[i]); light *= (1.0 - 0.9 * feet[i].w * (1.0 - smoothstep(0.035, 0.1, d))) * (1.0 - 0.42 * feet[i].w * (1.0 - smoothstep(0.03, 0.3, d))); }
+  for (int i = 0; i < 2; i++) { float d = fromSole(feet[i]); light *= (1.0 - 0.86 * feet[i].w * (1.0 - smoothstep(0.036, 0.098, d))) * (1.0 - 0.4 * feet[i].w * (1.0 - smoothstep(0.03, 0.3, d))); }
   if (away.w > 0.0) {
-    float legs = max(thrown(feet[0].xy, hips, vec2(0.05, 0.1), vec2(0.035, 0.13), vec2(1.0, 0.8)), thrown(feet[1].xy, hips, vec2(0.05, 0.1), vec2(0.035, 0.13), vec2(1.0, 0.8)));
-    light *= 1.0 - away.w * max(legs, thrown(hips, top, vec2(0.13, 0.2), vec2(0.15, 0.32), vec2(0.8, 0.12)));
+    vec2 across = vec2(-away.y, away.x) * 0.075, thick = vec2(0.05, 0.075), edge = vec2(0.02, 0.09 * soft);
+    float legs = max(thrown(feet[0].xy, hips + across * sign(dot(feet[0].xy - mid, across)), thick, edge, vec2(1.0, 0.92)), thrown(feet[1].xy, hips + across * sign(dot(feet[1].xy - mid, across)), thick, edge, vec2(1.0, 0.92)));
+    float body = max(thrown(hips, back, vec2(0.13, 0.19), vec2(0.09, 0.19) * soft, vec2(0.92, 0.66)), thrown(back, head, vec2(0.08, 0.1), vec2(0.17, 0.2) * soft, vec2(0.6, 0.5)));
+    light *= 1.0 - away.w * max(legs, body);
   }
   diffuseColor.a *= 1.0 - light;`)
       // It takes the same part of the light away in the plain picture, laid over colours that are made for the screen already, as in
@@ -93,15 +97,16 @@ ${s.fragmentShader}`.replace('#include <map_fragment>', `
       .replace('#include <colorspace_fragment>', '#include <colorspace_fragment>\n  gl_FragColor.a = 1.0 - linearToOutputTexel(vec4(vec3(1.0 - gl_FragColor.a), 1.0)).r;');
   };
   const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), mat) as unknown as Shade;
-  Object.assign(m.userData, { feet, away });
+  Object.assign(m.userData, { feet, away, soft });
   m.frustumCulled = false; // it moves inside its own mesh
   m.renderOrder = 1; // after the floor's pools of light
   return m;
 }
 
-/** Puts it under two shoes. `light`: where the light is from him, to his right, behind him and over the floor, m; `dark`: how dark a shadow it throws. */
-function underFoot(m: Shade, soles: readonly Sole[], light: readonly [x: number, z: number, up: number] | null, dark: number) {
+/** Puts it under two shoes. `light`: where the light is from him, to his right, behind him and over the floor, m; `dark`: how dark a shadow it throws, `soft`: how soft. */
+function underFoot(m: Shade, soles: readonly Sole[], light: readonly [x: number, z: number, up: number] | null, dark: number, soft: number) {
   const { feet, away } = m.userData, far = light ? Math.hypot(light[0], light[1]) : 0;
+  m.userData.soft.value = soft;
   soles.forEach((f, i) => { const down = 1 - Math.min(1, Math.max(0, f.up) / SHADE.off); feet[i]!.set(f.x, f.z, f.turn, down * down); });
   if (light && far > 0.05) away.set(-light[0] / far, -light[1] / far, (Math.min(SHADE.most, (SHADE.tall * far) / Math.max(0.3, light[2] - SHADE.tall * 0.5)) * SHADE.hips) / SHADE.tall, dark);
   else away.set(0, 0, 0, 0);
@@ -324,7 +329,7 @@ export class WalkRig {
       this.shade.position.set(this.fig.pos[0], SHADE.y, this.fig.pos[1]);
       this.shade.rotation.y = this.fig.heading;
       const [x, z] = this.fig.pos, at = light?.(x, z), c = Math.cos(this.fig.heading), s = Math.sin(this.fig.heading);
-      underFoot(this.shade, this.avatar.soles?.() ?? FEET, at ? [(at[0] - x) * c - (at[2] - z) * s, (at[0] - x) * s + (at[2] - z) * c, at[1]] : null, at?.[3] ? SHADE.dark.lamp : this.sunny ? SHADE.dark.sun : SHADE.dark.window);
+      underFoot(this.shade, this.avatar.soles?.() ?? FEET, at ? [(at[0] - x) * c - (at[2] - z) * s, (at[0] - x) * s + (at[2] - z) * c, at[1]] : null, at?.[3] ? SHADE.dark.lamp : this.sunny ? SHADE.dark.sun : SHADE.dark.window, at?.[3] ? SHADE.soft.lamp : SHADE.soft.window);
     }
     if (this.shown !== this.faded) this.fade();
     if (this.shown !== was || (this.root.visible && (moves || !sameBody(this.fig, this.drawn)))) {
