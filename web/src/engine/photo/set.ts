@@ -166,7 +166,7 @@ export function* buildSet(home: HomeModel, top: number): Generator<void, PhotoSe
   const pieces: Piece[] = [], still = new THREE.Matrix4();
   yield* walk(home.root, still, pieces, true);
   const extras = new THREE.Group();
-  extras.add(buildCeiling(home.layout.rooms, home.layout.walls), buildShutDoors(home.layout));
+  extras.add(buildCeiling(home.layout.rooms, home.layout.walls, home.layout.fixtures), buildShutDoors(home.layout));
   yield* walk(extras, still, pieces, true);
   disposeObject(extras);
   join(pieces);

@@ -37,6 +37,8 @@ export const lt = {
   ltHaze: vec(),
   /** Everything outside the home is seen with its own exposure and white balance: rgb over the picture's own; w: on. */
   ltOut: vec(),
+  /** Standing in a room under a fixed mood: toward the sun that shines on what is outside, when it is another than the one that comes in by the windows; w: it is. */
+  ltSunOut: vec(),
   /** The picture's white balance, rgb. */
   ltWb: vec(),
   /** On a sunny day: how much more of the sky's light, rgb, the shade outside gets than the sky alone gives (0: none); w: the warm light the pavement throws up a wall. */

@@ -80,12 +80,14 @@ export function roomShapes(layout: HomeLayout): Rooms {
 }
 
 /** A sun that comes into a room: how far to the side of the window's own way, and how high, radians. Its patch lies long and slanting on the floor. */
-const SUN_IN = { aside: 0.66, up: 0.75, enough: 0.6 } as const;
+const SUN_IN = { aside: 0.66, up: 0.75, enough: 0.6, skims: 0.6, least: 0.105 } as const;
 /**
  * Turns a fixed mood's sun so that it shines into this room by its windows (Live's never moves: it is the real one). It keeps
  * its place when enough comes in already, and goes no further round than it must. `to`: toward the sun, changed in place.
+ * `corner`: in a room with windows on two sides it comes in by the one and skims the house you see through the other, so that wall
+ * stands in the sun with the shadows of its own sills and eaves on it, and not in its own shade.
  */
-export function sunInto(room: Pick<RoomShape, 'windows'>, to: THREE.Vector3) {
+export function sunInto(room: Pick<RoomShape, 'windows'>, to: THREE.Vector3, corner = false) {
   const comes = (x: number, z: number) => room.windows.reduce((s, w) => s + w.w * w.h * Math.max(0, -(w.normal.x * x + w.normal.z * z)), 0);
   const flat = Math.hypot(to.x, to.z) || 1, x0 = to.x / flat, z0 = to.z / flat;
   let best = comes(x0, z0) / SUN_IN.enough, x = x0, z = z0;
@@ -94,6 +96,16 @@ export function sunInto(room: Pick<RoomShape, 'windows'>, to: THREE.Vector3) {
     // Of two that light the room as well, the one nearer to where it stood.
     const in_ = comes(a, b) * (1 + 0.1 * (a * x0 + b * z0));
     if (in_ > best + 1e-6) { best = in_; x = a; z = b; }
+  }
+  if (corner) {
+    let most = 0;
+    for (const w of room.windows) for (const v of room.windows) {
+      if (Math.abs(w.normal.x * v.normal.x + w.normal.z * v.normal.z) > 0.3) continue;
+      const c = Math.cos(SUN_IN.skims), s = Math.sin(SUN_IN.skims), a = -w.normal.x * c + v.normal.x * s, b = -w.normal.z * c + v.normal.z * s, l = Math.hypot(a, b), in_ = comes(a / l, b / l);
+      // Seen through the larger windows; and enough of it still comes in.
+      const seen = in_ < SUN_IN.least * room.windows.reduce((n, q) => n + q.w * q.h, 0) ? 0 : room.windows.reduce((n, q) => n + q.w * q.h * Math.max(0, q.normal.x * a + q.normal.z * b), 0) / l;
+      if (seen > most + 1e-6) { most = seen; x = a / l; z = b / l; }
+    }
   }
   if (x === x0 && z === z0) return;
   const up = Math.min(Math.asin(THREE.MathUtils.clamp(to.y, 0, 1)), SUN_IN.up);

@@ -167,8 +167,8 @@ const opened = (open: number, m: Partial<Mood>, room = open): Mood => {
 /** Clear skies by the sun's height, degrees; between two the light slides. */
 const KEYS: { el: number; mood: (morning: boolean) => Mood }[] = [
   { el: -7, mood: () => MOODS.night },
-  { el: -4.5, mood: () => ({ ...MOODS.blue_hour, skyE: 0.115, out: { ...MOODS.blue_hour.out, exposure: 3.4 } }) },
-  { el: -1, mood: () => ({ ...MOODS.blue_hour, skyE: 0.28, out: { ...MOODS.blue_hour.out, exposure: 2.3 }, lit: 0.8, street: 0.5 }) },
+  { el: -4.5, mood: () => ({ ...MOODS.blue_hour, skyE: 0.13, out: { ...MOODS.blue_hour.out, exposure: 3.8 } }) },
+  { el: -1, mood: () => ({ ...MOODS.blue_hour, skyE: 0.3, out: { ...MOODS.blue_hour.out, exposure: 3.2 }, lit: 0.8, street: 0.5 }) },
   { el: 1, mood: (am) => { const m = am ? MOODS.sunrise : MOODS.sunset; return { ...m, sunE: 0.5, out: { ...m.out, exposure: 1.4 }, lit: 0.35, street: 0.1 }; } },
   { el: 5, mood: () => opened(1.95, { sky: 'winter', skyE: 0.64, sunE: 1.9, sat: 0.8 }, 2.8) },
   { el: 12, mood: () => opened(1.85, { sky: 'winter', skyE: 0.69, sunE: 3.9, sat: 0.8 }, 2.35) },
@@ -206,8 +206,8 @@ export function liveMood(s: ResolvedSky, morning: boolean): Mood {
   clear.skyE *= 1 + 0.45 * smoothstep(-4.5, -7, el);
   clear.sunE *= s.castShadow ? smoothstep(0, 4, el) : 0;
   const cloudy = opened(1.32 + 0.9 * (1 - k), { sky: 'overcast', skyE: 0.55 + 0.7 * k, tint: NONE, sat: 0.5, sunE: 0.3 * s.sunIntensity, disc: 4, haze: 0.0022 }, 1.2 * (1.32 + 0.9 * (1 - k)));
-  // (The clear day's exposure outside is made for the sun; under cloud there is none to make room for.)
-  cloudy.out = { ...cloudy.out, exposure: cloudy.out.exposure * 0.85 };
+  // (The clear day's exposure outside is made for the sun; under cloud there is none to make room for, and the eye opens: a grey day is even and light, not dusk.)
+  cloudy.out = { ...cloudy.out, exposure: cloudy.out.exposure * 1.2 };
   cloudy.lit = lerp(0.3, 0.1, k);
   return mixMood({ ...clear, sun, sunE: clear.sunE * (1 - 0.5 * veil * own) }, { ...cloudy, sun }, grey);
 }

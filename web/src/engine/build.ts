@@ -16,8 +16,10 @@ import {
 } from './furniture/lamps';
 import { drawPiece } from './furniture/pieces';
 import { windowFrame } from './furniture/wall-dressing';
+import { drawsPlain } from './light/no-card';
 import { CUT, M, WALL_COLOR, disposeObject, floorMaterial, isSharedMaterial, shareMaterial } from './materials/palette';
-import { Kit, dressing, finite, mesh, paint } from './materials/shapes';
+import { use } from './materials/library';
+import { Kit, dressing, finite, mesh, paint, seeded } from './materials/shapes';
 import { buildThresholds } from './thresholds';
 
 export { M, disposeObject, finite, isSharedMaterial, shareMaterial };
@@ -62,6 +64,81 @@ function extrudedRoom(pts: [number, number][], depth: number) {
   return geo;
 }
 
+/** A bathroom's floor tile, its joint and the rounded edge it has, metres. */
+const FLOOR_TILE = 0.2, FLOOR_JOINT = 0.004, FLOOR_BEVEL = 0.003;
+/**
+ * A bathroom's floor, tile by tile over its slab (docs/MATERIALS.md "Tiles laid one by one"): each cut from another stone and turned
+ * its own way, set a hair off level so that the window breaks from one to the next, its edges rounded down to a joint of pale grout.
+ */
+function laidTiles(pts: [number, number][]): THREE.Mesh | null {
+  const X = Math.min(...pts.map((p) => p[0])), Z = Math.min(...pts.map((p) => p[1])), across = Math.ceil((Math.max(...pts.map((p) => p[0])) - X) / FLOOR_TILE - 1e-6), down = Math.ceil((Math.max(...pts.map((p) => p[1])) - Z) / FLOOR_TILE - 1e-6);
+  if (across * down > 2500) return null; // a room typed in as big as a square keeps the slab alone
+  const pos: number[] = [], nor: number[] = [], col: number[] = [], uv: number[] = [], index: number[] = [], T = FLOOR_TILE, TOP = 0.0032, LOW = 0.001;
+  /** The room's outline cut to one square: what of the tile lies in the room. */
+  const cut = (x0: number, z0: number, x1: number, z1: number) => {
+    let ring: [number, number][] = pts;
+    for (const [axis, at, side] of [[0, x0, 1], [0, x1, -1], [1, z0, 1], [1, z1, -1]] as const) {
+      const out: [number, number][] = [];
+      ring.forEach((p, i) => {
+        const q = ring[(i + 1) % ring.length]!, a = (p[axis] - at) * side, b = (q[axis] - at) * side;
+        if (a >= 0) out.push(p);
+        if ((a > 0 && b < 0) || (a < 0 && b > 0)) { const k = a / (a - b); out.push([p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k]); }
+      });
+      ring = out;
+    }
+    return ring;
+  };
+  const areaOf = (r: [number, number][]) => Math.abs(r.reduce((s, p, i) => { const q = r[(i + 1) % r.length]!; return s + p[0] * q[1] - q[0] * p[1]; }, 0)) / 2;
+  const h = FLOOR_JOINT / 2, e = FLOOR_BEVEL, whole = (T - 2 * h) ** 2;
+  for (let b = 0; b < down; b++) for (let a = 0; a < across; a++) {
+    const x0 = X + a * T, z0 = Z + b * T, rnd = seeded(((a * 7919 + b * 104729) % 65521) + 3);
+    for (let n = 0; n < 3; n++) rnd();
+    // Another of the picture's 36 stones, turned; only its inside, as its own joints are drawn hair-thin.
+    const stone = Math.floor(rnd() * 36), turn = Math.floor(rnd() * 4), k = 0.9 + 0.17 * rnd(), warm = (rnd() - 0.5) * 0.03, nx = (rnd() - 0.5) * 0.026, nz = (rnd() - 0.5) * 0.026;
+    const put = (x: number, z: number, y: number, tx: number, tz: number, lit: number, grout = false) => {
+      let u = (x - x0) / T - 0.5, v = (z - z0) / T - 0.5;
+      for (let n = 0; n < turn; n++) [u, v] = [v, -u];
+      pos.push(x, y, z); nor.push(nx + tx, 1, nz + tz); col.push(lit * (1 + warm), lit, lit * (1 - warm));
+      uv.push(((stone % 6) + 0.5 + (grout ? 0 : u * 0.93)) / 6, (Math.floor(stone / 6) + 0.5 + (grout ? 0 : v * 0.93)) / 6);
+      return pos.length / 3 - 1;
+    };
+    const own = cut(x0 + h, z0 + h, x0 + T - h, z0 + T - h);
+    if (own.length < 3 || areaOf(own) < 1e-5) continue;
+    if (areaOf(own) > whole - 1e-7) {
+      const L = x0 + h, R = x0 + T - h, N = z0 + h, S = z0 + T - h, corners = [[L, N, -1, -1], [L, S, -1, 1], [R, S, 1, 1], [R, N, 1, -1]] as const;
+      const top = corners.map(([x, z, q, w]) => put(x - q * e, z - w * e, TOP, q * 0.012, w * 0.012, k)), rim = corners.map(([x, z, q, w]) => put(x, z, LOW, q * 0.75, w * 0.75, k * 0.74));
+      index.push(top[0]!, top[1]!, top[2]!, top[0]!, top[2]!, top[3]!);
+      for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; index.push(rim[i]!, rim[j]!, top[j]!, rim[i]!, top[j]!, top[i]!); }
+    } else {
+      // Sawn to fit at a wall: flat, with no rounded edge.
+      const at = own.map(([x, z]) => put(x, z, TOP, 0, 0, k));
+      for (const f of THREE.ShapeUtils.triangulateShape(own.map(([x, z]) => new THREE.Vector2(x, -z)), [])) {
+        const [p, q, r] = f.map((i) => own[i]!) as [[number, number], [number, number], [number, number]], up = (q[1] - p[1]) * (r[0] - p[0]) - (q[0] - p[0]) * (r[1] - p[1]) > 0;
+        index.push(at[f[0]!]!, at[f[up ? 1 : 2]!]!, at[f[up ? 2 : 1]!]!);
+      }
+    }
+    // The grout round it: a little lower, matt, darker than the stone where less light gets in.
+    const bed = cut(x0, z0, x0 + T, z0 + T), g = bed.map(([x, z]) => put(x, z, LOW * 0.6, 0, 0, 0.36, true));
+    for (const f of THREE.ShapeUtils.triangulateShape(bed.map(([x, z]) => new THREE.Vector2(x, -z)), [])) {
+      const [p, q, r] = f.map((i) => bed[i]!) as [[number, number], [number, number], [number, number]], up = (q[1] - p[1]) * (r[0] - p[0]) - (q[0] - p[0]) * (r[1] - p[1]) > 0;
+      index.push(g[f[0]!]!, g[f[up ? 1 : 2]!]!, g[f[up ? 2 : 1]!]!);
+    }
+  }
+  if (!index.length) return null;
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)).normalizeNormals();
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  geo.setIndex(index);
+  use(M.tileBath);
+  // From the slab's frame, whose foot is 4 cm under the floor.
+  const m = new THREE.Mesh(geo.translate(0, 0.04, 0), M.tileBath);
+  m.receiveShadow = true;
+  m.name = 'tiles';
+  return m;
+}
+
 export function buildFloors(rooms: LayoutRoom[]) {
   const group = new THREE.Group();
   group.name = 'floors';
@@ -76,6 +153,7 @@ export function buildFloors(rooms: LayoutRoom[]) {
     m.userData = { kind: 'room', id: room.id };
     m.name = `floor:${room.id}`;
     group.add(m);
+    if (mat === M.tileBath && !drawsPlain()) { const laid = laidTiles(pts); if (laid) m.add(dressing(laid)); }
   }
   // The slab the apartment sits on (none for an empty plan).
   const box = new THREE.Box3().setFromObject(group);
@@ -190,10 +268,6 @@ export function buildWalls(walls: Wall[], rooms: LayoutRoom[] = []) {
       solid.push(g);
       if (p.y1 >= h - 1e-3) solid.push(capOf(p.x0, p.x1, h, t, exterior, index));
     }
-    // Where it runs into an outer wall that may be cut low before it, its end is sawn through as well.
-    if (!exterior) for (const [end, x, way] of [[w.a, -t / 2, -1], [w.b, len + t / 2, 1]] as const) {
-      if (valid.some(({ w: o }) => finite(o.thickness) && o.thickness >= OUTSIDE_WALL && offLine(end, o) < o.thickness / 2 + 0.02)) solid.push(endOf(x, way, h, t));
-    }
     if (solid.length) {
       const m = mesh(joined(solid), M.wall, false, [index * 1.37, 0, index * 0.71]);
       m.userData = { wallPiece: true };
@@ -229,21 +303,6 @@ export function capOf(x0: number, x1: number, y: number, t: number, exterior: bo
   return s.made();
 }
 
-/** How far a point of the plan is from a wall's middle line. */
-function offLine(p: readonly [number, number], w: Wall): number {
-  const dx = w.b[0] - w.a[0], dz = w.b[1] - w.a[1], k = Math.min(1, Math.max(0, ((p[0] - w.a[0]) * dx + (p[1] - w.a[1]) * dz) / (dx * dx + dz * dz || 1)));
-  return Math.hypot(p[0] - w.a[0] - dx * k, p[1] - w.a[1] - dz * k);
-}
-
-/** The end of an inner wall at `x` along it, sawn through from the lowest cut up: courses of brick between its two coats of plaster. It stands inside the outer wall unless that is cut. */
-function endOf(x: number, way: 1 | -1, h: number, t: number): THREE.BufferGeometry {
-  const s = new Section(), half = t / 2, core = half - PLASTER.room, low = h * 0.4, course = 0.077, at = x + way * 0.001;
-  s.upright(at, way, -half, half, low, h, CUT.plaster);
-  s.upright(at + way * 0.0004, way, -core, core, low, h, CUT.mortar);
-  for (let i = Math.floor(low / course); i * course < h; i++) s.upright(at + way * 0.0008, way, -core, core, Math.max(low, i * course + JOINT / 2), Math.min(h, (i + 1) * course - JOINT / 2), CUT.brick, 0.88 + ((i * 7) % 11) * 0.022);
-  return s.made();
-}
-
 /**
  * The same through a window: the posts of its frame and the sashes in them, white, and the pane as one line of glass between.
  * Towards the street (`street`: that side of the wall) the stone of the reveal; towards the room it is open, down to the window board.
@@ -265,6 +324,63 @@ export function sashOf(x0: number, x1: number, y: number, t: number, street: 1 |
   return s.made();
 }
 
+/** The plain back of a kitchen worktop's cupboards, `w` wide and up to `y`, seen once the wall behind it is low: board, in the cut's own even light (no room's light reaches there: it was black). */
+export function backOf(w: number, y: number, z: number): THREE.BufferGeometry {
+  const s = new Section();
+  for (let i = 0, n = Math.max(1, Math.round(w / 0.6)); i < n; i++) s.flat(-w / 2 + (w / n) * i + 0.002, -w / 2 + (w / n) * (i + 1) - 0.002, 0, y, 0, CUT.sill, 0.82 + 0.05 * (i % 2));
+  const g = s.made();
+  g.getAttribute('position').applyMatrix4(new THREE.Matrix4().makeRotationX(-Math.PI / 2).setPosition(0, 0, z));
+  return g;
+}
+
+/** What hangs and lies in a wardrobe. */
+const CLOTHES = ['#e9e4da', '#4d5a6b', '#a5674c', '#d8c7a8', '#7d8a7a', '#33373c', '#c9ced2', '#8a8178'];
+/** A back of thin board between the case's edges, in two sheets with a batten where they meet; from the foot to `y`, at `z`, facing the other way than the doors. */
+function sheets(s: Section, w: number, y: number, colour: string) {
+  for (const [a, b] of [[-w / 2 + 0.03, -0.03], [0.03, w / 2 - 0.03]] as const) {
+    s.flat(a, a + 0.01, 0.07, y - 0.004, 0, CUT.line, 0.55);
+    s.flat(b - 0.01, b, 0.07, y - 0.004, 0, CUT.line, 0.55);
+    s.flat(a + 0.01, b - 0.01, 0.07, y - 0.004, 0, colour);
+  }
+}
+/** The back of a bookcase or a wardrobe as you see it once the wall behind it is down. */
+export function caseBack(w: number, d: number, y: number, dark: boolean): THREE.BufferGeometry {
+  const s = new Section();
+  sheets(s, w, y, dark ? '#a5805c' : '#e6c29a');
+  const g = s.made();
+  // 12 mm before the case: from as far as the flight in, less than that is a row of dots.
+  g.getAttribute('position').applyMatrix4(new THREE.Matrix4().makeRotationX(-Math.PI / 2).setPosition(0, 0, -d / 2 - 0.012));
+  return g;
+}
+/** A wardrobe cut open at `y`: the edges of its boards, and between them what hangs on the left and lies folded on the right. */
+export function wardrobeInside(w: number, d: number, y: number): THREE.BufferGeometry {
+  const s = new Section(), B = 0.022, OAK = '#e0c398', back = -d / 2 + 0.012, front = d / 2 - 0.045, top = y - 0.001;
+  s.flat(-w / 2, w / 2, -d / 2, back, top, OAK, 0.8);
+  s.flat(-w / 2, w / 2, front, d / 2, top, OAK);
+  for (const x of [-w / 2, -B / 2, w / 2 - B]) s.flat(x, x + B, back, front, top, OAK);
+  [[-w / 2 + B, -B / 2], [B / 2, w / 2 - B]].forEach(([a, b], side) => {
+    const deep = y - 0.2;
+    s.flat(a!, b!, back, front, deep, OAK, 0.3);
+    s.upright(a!, back, b!, back, deep, top, OAK, 0.5); s.upright(a!, front, b!, front, deep, top, OAK, 0.42);
+    s.upright(a!, back, a!, front, deep, top, OAK, 0.46); s.upright(b!, back, b!, front, deep, top, OAK, 0.46);
+    const block = (x0: number, x1: number, z0: number, z1: number, up: number, colour: string) => {
+      s.flat(x0, x1, z0, z1, up, colour, 0.92);
+      s.upright(x0, z1, x1, z1, deep, up, colour, 0.6); s.upright(x0, z0, x1, z0, deep, up, colour, 0.6);
+      s.upright(x0, z0, x0, z1, deep, up, colour, 0.55); s.upright(x1, z0, x1, z1, deep, up, colour, 0.55);
+    };
+    const mid = (back + front) / 2, long = front - back;
+    if (side) {
+      const n = Math.max(1, Math.round((b! - a!) / 0.3)), each = (b! - a!) / n;
+      for (let i = 0; i < n; i++) block(a! + each * i + 0.02, a! + each * (i + 1) - 0.02, mid - long * 0.4, mid + long * 0.36, y - 0.05 - 0.035 * (i % 2), CLOTHES[(i * 3 + 3) % CLOTHES.length]!);
+    } else for (let x = a! + 0.02, i = 0; x < b! - 0.07; i++) {
+      const thick = 0.03 + ((i * 7) % 5) * 0.006, half = long * (0.4 + ((i * 5) % 4) * 0.02);
+      block(x, x + thick, mid - half, mid + half, y - 0.03 - ((i * 3) % 4) * 0.008, CLOTHES[(i * 3 + (i >> 3)) % CLOTHES.length]!);
+      x += thick + 0.014;
+    }
+  });
+  return s.made();
+}
+
 /** Flat pieces of a cut, side by side. */
 class Section {
   private pos: number[] = [];
@@ -277,13 +393,12 @@ class Section {
     // Over 1: this is a cut (materials/palette.ts).
     for (let i = 0; i < 6; i++) this.col.push(this.c.r + 2, this.c.g + 2, this.c.b + 2);
   }
-  /** The same standing up across the wall at `x`, facing along it. */
-  upright(x: number, way: 1 | -1, z0: number, z1: number, y0: number, y1: number, colour: string, by = 1) {
-    if (y1 - y0 < 1e-4) return;
+  /** An upright piece from (a, c) to (b, d) on the plan, seen from both sides. */
+  upright(a: number, c: number, b: number, d: number, y0: number, y1: number, colour: string, by = 1) {
     this.c.set(colour).multiplyScalar(by);
-    const [a, b] = way > 0 ? [z1, z0] : [z0, z1];
-    this.pos.push(x, y0, a, x, y0, b, x, y1, b, x, y0, a, x, y1, b, x, y1, a);
-    for (let i = 0; i < 6; i++) this.col.push(this.c.r + 2, this.c.g + 2, this.c.b + 2);
+    const p = [a, y0, c], q = [b, y0, d], r = [b, y1, d], t = [a, y1, c];
+    this.pos.push(...p, ...q, ...r, ...p, ...r, ...t, ...p, ...r, ...q, ...p, ...t, ...r);
+    for (let i = 0; i < 12; i++) this.col.push(this.c.r + 2, this.c.g + 2, this.c.b + 2);
   }
   made(): THREE.BufferGeometry {
     const g = new THREE.BufferGeometry(), n = this.pos.length / 3;
@@ -379,7 +494,7 @@ export function buildShadowRoof(rooms: LayoutRoom[], walls: Wall[]) {
  * the top of the walls, lit by the lamps. Hidden in the dollhouse view; never picked, never casts
  * (the shadow-only roof above does that).
  */
-export function buildCeiling(rooms: LayoutRoom[], walls: Wall[]) {
+export function buildCeiling(rooms: LayoutRoom[], walls: Wall[], lamps: readonly Fixture[] = []) {
   const group = new THREE.Group();
   group.name = 'ceiling';
   const top = wallTop(walls);
@@ -403,7 +518,74 @@ export function buildCeiling(rooms: LayoutRoom[], walls: Wall[]) {
     m.name = 'cornice';
     group.add(m);
   }
+  const work = drawsPlain() ? null : plasterwork(rooms, walls.filter((w) => finitePoint(w.a) && finitePoint(w.b) && wallHeight(w) >= top - 0.02), lamps);
+  if (work) {
+    const m = mesh(work, M.ceiling, false);
+    m.position.y = top - 0.002;
+    m.raycast = () => {};
+    m.name = 'plasterwork';
+    group.add(m);
+  }
   return group;
+}
+
+/** The rooms whose ceilings old houses made something of, and the lamps that hang from the middle of a rose. */
+const STUCCO = new Set<LayoutRoom['archetype']>(['living_room', 'dining', 'kitchen', 'bedroom', 'kids_bedroom', 'office']), ROSE = new Set<Fixture['kind']>(['ceiling', 'pendant', 'chandelier']);
+/** A frame on the ceiling, seen from its end: how far in from the edge of the room, and how far down, m. */
+const FRAME = [[0.36, 0], [0.364, -0.012], [0.378, -0.02], [0.396, -0.02], [0.41, -0.012], [0.418, -0.006], [0.436, -0.006], [0.44, 0]] as const;
+/** A rose, from its rim to its middle: how far out, and how far down, m. Low and round, grown out of the ceiling: with a steep rim it is a saucer hung under it. */
+const ROSE_AT = [[0.33, 0], [0.318, -0.0025], [0.306, -0.0075], [0.294, -0.011], [0.282, -0.011], [0.27, -0.007], [0.258, -0.004], [0.246, -0.0055], [0.236, -0.008], [0.224, -0.0055], [0.212, -0.0025], [0.05, -0.0025]] as const;
+/**
+ * Plaster on a flat ceiling, as rooms of 1900 have it (docs/MATERIALS.md "On the walls"): a thin frame a step in from the walls, and a rose
+ * round the lamp that hangs in it. Where a room is open to the next one the frame runs on into that. One mesh for the home, in the ceiling's own paint.
+ */
+function plasterwork(rooms: LayoutRoom[], walls: Wall[], lamps: readonly Fixture[]): THREE.BufferGeometry | null {
+  const pos: number[] = [], uv: number[] = [];
+  type P = readonly [number, number, number];
+  /** Where a rose's corners begin, and the way each faces: it is turned, so it has no edges round it. */
+  const round: [number, P][] = [];
+  const face = (a: P, b: P, c: P, d: P) => { for (const p of [a, b, c, a, c, d]) { pos.push(...p); uv.push(p[0], p[2]); } };
+  for (const room of rooms) {
+    const pts = STUCCO.has(room.archetype) ? roomPoints(room) : null;
+    if (!pts) continue;
+    const area = pts.reduce((n, a, i) => { const b = pts[(i + 1) % pts.length]!; return n + a[0] * b[1] - b[0] * a[1]; }, 0) / 2;
+    const line = (area > 0 ? [...pts] : [...pts].reverse()).filter((a, i, all) => { const b = all[(i + 1) % all.length]!; return Math.hypot(b[0] - a[0], b[1] - a[1]) > 1e-3; }), n = line.length;
+    const way = line.map((a, i) => { const b = line[(i + 1) % n]!, l = Math.hypot(b[0] - a[0], b[1] - a[1]); return [(b[0] - a[0]) / l, (b[1] - a[1]) / l, l] as const; });
+    const walled = line.map((a, i) => [0.2, 0.5, 0.8].filter((t) => {
+      const v = way[i]!, x = a[0] + v[0] * v[2] * t, z = a[1] + v[1] * v[2] * t;
+      return walls.some((w) => { const wx = w.b[0] - w.a[0], wz = w.b[1] - w.a[1], l = Math.hypot(wx, wz), d = ((x - w.a[0]) * wx + (z - w.a[1]) * wz) / l; return d > -0.1 && d < l + 0.1 && Math.abs((x - w.a[0]) * wz - (z - w.a[1]) * wx) / l < 0.2; });
+    }).length > 1);
+    /** Where the side `i`, drawn in by `d`, meets the side `j` at the corner `at`; a side with no wall is not drawn in. */
+    const meets = (at: [number, number], i: number, j: number, d: number): [number, number] => {
+      const u = way[i]!, v = way[j]!, det = u[0] * v[1] - u[1] * v[0], o = walled[j] ? d : 0;
+      return Math.abs(det) < 0.2 ? [at[0] - u[1] * d, at[1] + u[0] * d] : [at[0] + (d * v[0] - o * u[0]) / det, at[1] + (d * v[1] - o * u[1]) / det];
+    };
+    if (Math.abs(area) > 4) for (let i = 0; i < n; i++) {
+      if (!walled[i]) continue;
+      const a = line[i]!, b = line[(i + 1) % n]!, ends = FRAME.map(([d, y]) => [meets(a, i, (i + n - 1) % n, d), meets(b, i, (i + 1) % n, d), y] as const), v = way[i]!;
+      if (ends.some(([p, q]) => (q[0] - p[0]) * v[0] + (q[1] - p[1]) * v[1] < 0.2)) continue;
+      for (let k = 0; k + 1 < ends.length; k++) { const [p, q, y0] = ends[k]!, [s, t, y1] = ends[k + 1]!; face([p[0], y0, p[1]], [q[0], y0, q[1]], [t[0], y1, t[1]], [s[0], y1, s[1]]); }
+    }
+    for (const f of lamps) if (f.roomId === room.id && ROSE.has(f.kind)) {
+      const [x, , z] = f.position, near = line.some((a, i) => { const v = way[i]!; return Math.abs((x - a[0]) * v[1] - (z - a[1]) * v[0]) < 0.95; });
+      if (near) continue;
+      const at = (r: number, y: number, i: number): P => [x + r * Math.cos((i * Math.PI) / 24), y, z + r * Math.sin((i * Math.PI) / 24)];
+      const lean = ROSE_AT.map((_, k) => { const [r0, y0] = ROSE_AT[Math.max(0, k - 1)]!, [r1, y1] = ROSE_AT[Math.min(ROSE_AT.length - 1, k + 1)]!; return (y0 - y1) / (r0 - r1); });
+      const faces = (k: number, i: number): P => { const s = lean[k]!, l = Math.hypot(1, s), a = (i * Math.PI) / 24; return [(s * Math.cos(a)) / l, -1 / l, (s * Math.sin(a)) / l]; };
+      for (let k = 0; k + 1 < ROSE_AT.length; k++) for (let i = 0; i < 48; i++) {
+        const [r0, y0] = ROSE_AT[k]!, [r1, y1] = ROSE_AT[k + 1]!;
+        [faces(k, i), faces(k, i + 1), faces(k + 1, i + 1), faces(k, i), faces(k + 1, i + 1), faces(k + 1, i)].forEach((n, q) => round.push([pos.length / 3 + q, n]));
+        face(at(r0, y0, i), at(r0, y0, i + 1), at(r1, y1, i + 1), at(r1, y1, i));
+      }
+    }
+  }
+  if (!pos.length) return null;
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.computeVertexNormals();
+  for (const [i, n] of round) g.getAttribute('normal').setXYZ(i, ...n);
+  return g;
 }
 
 /** The plaster moulding where a ceiling meets a wall, seen from its end: how far out from the wall and how far down, m. No lower than

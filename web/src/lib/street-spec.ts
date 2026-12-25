@@ -353,3 +353,12 @@ function onCorners(home: readonly P2[], outline: readonly P2[]): { by: P2; n: nu
   }
   return best;
 }
+
+/** What parked cars wear: about half of them white, grey or black, the others a colour. */
+const CAR_COLORS = ['#e6e7e8', '#8d9297', '#17191c', '#5c1a1c', '#1d3a5f', '#dcdcd8', '#5b6066', '#3c4a40', '#a8adb0', '#8c2b25', '#9b9384', '#23262b', '#2b3a4c'] as const;
+/** The next car's colour by a number 0..1: never one that either of the two parked before it has. */
+export function carColor(c: number, before: readonly { color: string }[]): string {
+  const n = CAR_COLORS.length, last = before.slice(-2).map((b) => b.color);
+  for (let i = Math.floor(c * n), k = 0; k < n; k++, i += 5) { const it = CAR_COLORS[i % n]!; if (!last.includes(it)) return it; }
+  return CAR_COLORS[0];
+}

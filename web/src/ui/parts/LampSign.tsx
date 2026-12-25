@@ -1,5 +1,5 @@
 /**
- * The sign on a lamp's mark on Home says what kind of lamp it is (docs/LOOK.md "Lamps"): one that hangs from the ceiling, one
+ * The sign on a lamp's mark on Home, on the Plan and in every list of lamps says what kind of lamp it is (docs/LOOK.md "Lamps"): one that hangs from the ceiling, one
  * on the floor, one on a table, one on a wall, a spot, a strip of light. Drawn heavy and simple: at rest it is 14 px.
  */
 import type { ReactNode } from 'react';
@@ -17,9 +17,10 @@ const SIGNS: Partial<Record<FixtureKind, ReactNode>> = {
 /** A plain bulb, for a lamp of no kind of its own. */
 const BULB = <><path d="M12 2.5a6.5 6.5 0 0 0-4 11.6V17h8v-2.9a6.5 6.5 0 0 0-4-11.6Z" fill="currentColor" /><path d="M9.5 21h5" /></>;
 
-export function LampSign({ kind }: { kind: FixtureKind }) {
+/** `at`: inside another drawing (the Plan), its middle there and its size. */
+export function LampSign({ kind, at }: { kind: FixtureKind; at?: { x: number; y: number; size: number } }) {
   return (
-    <svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" data-sign={kind}>
+    <svg {...(at ? { x: at.x - at.size / 2, y: at.y - at.size / 2 } : {})} width={at?.size ?? 18} height={at?.size ?? 18} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" data-sign={kind}>
       {SIGNS[kind] ?? BULB}
     </svg>
   );

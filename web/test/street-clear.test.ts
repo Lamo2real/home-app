@@ -35,6 +35,35 @@ describe('houses in the way of the home', () => {
     let t = 16, frames = 0; while (c.look(SOUTH, (t += 16))) frames++;
     expect(frames).toBeGreaterThan(8); expect(frames).toBeLessThan(25); expect(gone(c)[0]).toBe(255); expect(c.look(SOUTH, t + 16)).toBe(false);
   });
+  it('once the eye rests only where it is counts, not the way it came', () => {
+    const at = (from: THREE.Vector3, to: THREE.Vector3) => { const c = new Clearing(spec, () => 0); c.set(true, false); let t = 16; for (let k = 0; k <= 40; k++) c.look(from.clone().lerp(to, k / 40), (t += 16)); let n = 0; while (c.look(to, (t += 16))) expect(n++).toBeLessThan(40); return gone(c); };
+    // From straight above to low in the south, in steps: somewhere on the way the house begins to hide the home.
+    for (let k = 0; k <= 30; k++) { const to = HIGH.clone().lerp(SOUTH, k / 30); expect(at(SOUTH, to)).toEqual(at(HIGH, to)); }
+  });
+  it('a house right before the eye goes though it hides nothing: only a piece of it would be in the picture', () => {
+    const c = new Clearing(readStreet({ v: 1, home: { outline: box(-10, -8, 10, 8), holes: [], top: 18, yard: [] }, houses: [house(26, -62, 44, -46)] }).spec, () => 0), one = () => (c.texture.image.data as Uint8Array)[0];
+    c.set(true, true);
+    c.look(new THREE.Vector3(8, 45, 80), 0); expect(one()).toBe(255);
+    c.look(new THREE.Vector3(8, 90, 150), 1); expect(one()).toBe(0); // from far off it is whole, and stays
+  });
+  it('on a phone, which stands further off, a house before the home goes from there too, though it hides nothing; those behind it and to the side stay', () => {
+    const near = readStreet({ v: 1, home: { outline: box(-10, -8, 10, 8), holes: [], top: 18, yard: [] }, houses: [house(26, -62, 44, -46)] }).spec, one = new Clearing(near, () => 0), all = new Clearing(spec, () => 0), FAR = new THREE.Vector3(8, 90, 150);
+    const first = () => (one.texture.image.data as Uint8Array)[0];
+    one.set(true, true); all.set(true, true);
+    one.look(FAR, 0); expect(first()).toBe(0);
+    one.look(FAR, 1, true); expect(first()).toBe(255); // the same place, a tall picture
+    one.look(FAR, 2, false); expect(first()).toBe(0);
+    all.look(FAR, 1, true); expect(gone(all)).toEqual([255, 0, 0]);
+  });
+  it('a photograph that wants every house for a moment leaves the same ones gone after it', () => {
+    // Every place the eye can rest, the verges too: come in from the south, where houses are held a little longer.
+    for (const eye of Array.from({ length: 200 }, (_, i) => new THREE.Vector3(i * 0.7, 60 + (i % 5) * 6, 80))) {
+      const c = new Clearing(spec, () => 0);
+      c.set(true, true); c.look(SOUTH, 0); c.look(eye, 1); const before = gone(c);
+      c.set(false, true); c.look(HIGH, 2); expect(gone(c)).toEqual([0, 0, 0]);
+      c.set(true, true); c.look(eye, 3); expect(gone(c)).toEqual(before);
+    }
+  });
   it('knows where a line leaves an outline', () => {
     const r = box(4, -1, 6, 1) as [number, number][];
     expect(lastInside(r, [0, 0], [10, 0])).toBeCloseTo(0.6); expect(lastInside(r, [0, 5], [10, 5])).toBe(-1);

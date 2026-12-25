@@ -370,7 +370,7 @@ describe('Settings list and screens', () => {
   it('not connected: the row says so in amber, with what to do', async () => {
     await render(() => createElement(SettingsPage, { screen: null }), await hueStore(false));
     const row = el.querySelector('.set-row-btn[data-screen="lights"]')!;
-    expect(row.textContent).toContain('Not connected yet — tap to connect');
+    expect(row.textContent).toContain('Not connected yet. Open to connect');
     expect(row.querySelector('.set-status')!.getAttribute('data-tone')).toBe('warn');
   });
 

@@ -73,12 +73,19 @@ void main() { vec4 a = gl_FragCoord * 0.01; for (int i = 0; i < ${STEPS}; i++) a
 let timed: number[] | null = null;
 let plain = false;
 
-/** Whether this renderer draws without a graphics card. Asked first by the engine, before anything is drawn. */
+/** The answers given: each question to the card about itself waits until it is done with all it was sent, a quarter of a second in the middle of the first picture. */
+const said = new WeakMap<GL, boolean>();
+
+/** Whether this renderer draws without a graphics card. Asked first by the engine, before anything is drawn, and the card is asked only that once. */
 export function noCard(gl: GL | null | undefined): boolean {
   if (!gl) return false;
+  const known = said.get(gl);
+  if (known !== undefined) return known;
   const apple = () => !!(gl.getExtension?.('WEBGL_compressed_texture_pvrtc') ?? gl.getExtension?.('WEBKIT_WEBGL_compressed_texture_pvrtc'));
   const name = nameOf(gl);
-  return drawsWithoutCard(name, HIDDEN.test(name.trim()) && apple(), () => (timed ??= timeRuns()));
+  const none = drawsWithoutCard(name, HIDDEN.test(name.trim()) && apple(), () => (timed ??= timeRuns()));
+  said.set(gl, none);
+  return none;
 }
 
 /** Materials made from now on are the plain ones (the engine says so once, at its start). */

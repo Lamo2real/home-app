@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import type { StreetSpec, GroundWeather, Season } from '../../lib/street-spec';
 import { drawsPlain } from '../light/no-card';
+import { POOLS } from '../light/pools';
 import { homeOpen } from '../light/shared';
 import { beams, driving } from './traffic';
 import { areaOf, drawnIn, groundMap, heightMap, lampMap, openMap, shadeMap, fillRing, type Area } from './maps';
@@ -139,7 +140,7 @@ export class StreetLight {
     u.stFar.value = s.air ?? 0.0012;
     // Light made by people: as bright in the picture whatever its exposure is.
     const own = 1.2 / Math.max(0.2, s.exposure ?? 1.2);
-    u.stLamp.value.setRGB(1, 0.58, 0.27).multiplyScalar(6.4 * night * own);
+    u.stLamp.value.setRGB(1, 0.62, 0.32).multiplyScalar(6.6 * night * own);
     u.stGlowK.value = own;
     // A sky sends out what falls on the ground over pi, and more than that low down. Under cloud it is as white as it is bright.
     const lum = 0.2126 * sky.r + 0.7152 * sky.g + 0.0722 * sky.b, k = s.hemiIntensity / PI, glow = night * 0.02 * own, clear = THREE.MathUtils.smoothstep(s.sunIntensity, 0.3, 1.6);
@@ -197,7 +198,7 @@ export type Patch = {
   uniforms?: Record<string, THREE.IUniform>;
 };
 
-const HEAD = /* glsl */ `
+const HEAD = /* glsl */ `${POOLS}
 varying vec3 vStP; varying vec3 vStN; varying float vStRise;
 uniform sampler2D stSunMap; uniform sampler2D stStill; uniform vec4 stMap;
 uniform vec3 stLamp; uniform vec3 stHaze; uniform vec3 stZenith; uniform vec3 stAcross; uniform vec3 stBounce; uniform vec3 stSunTo; uniform float stGlowK; uniform float stHush; uniform float stBare; uniform float stSunPart; uniform float stFar; uniform float stNight; uniform float stMoon; uniform float stNoMoon; uniform float stWet; uniform float stSnow;
@@ -207,7 +208,7 @@ float stNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 
 vec3 stOld(vec3 c) { return mix(vec3(1.0), 0.65 * mix(vec3(1.0), dot(c, vec3(0.2126, 0.7152, 0.0722)) / max(c, vec3(0.02)), 0.3) * vec3(1.08, 1.0, 0.8), smoothstep(0.0, 0.05, c.g - max(c.r, c.b))); }
 vec3 stHeld(vec3 c) { float l = dot(c, vec3(0.2126, 0.7152, 0.0722)); return mix(vec3(1.0), stOld(c) * mix(vec3(1.0), l / max(c, vec3(0.02)), 0.5) * mix(vec3(1.0), vec3(1.16, 0.99, 0.72), smoothstep(0.2, 0.5, l)) / (1.0 + 5.0 * max(l - 0.16, 0.0)), stMoon); }
 // What is blue only because the night is: taken out of plaster, stone and tiles as the home's own house has it (engine/house/material.ts hsTown). What a lamp makes warm keeps its colour.
-vec3 stTown(vec3 e, vec3 own, float k) { vec3 w = vec3(0.2126, 0.7152, 0.0722); float l = dot(e, w); return mix(e, l * mix(vec3(1.13, 1.0, 0.83), own / max(dot(own, w), 1e-3), 0.95), k * (0.2 + 0.65 * smoothstep(-0.35, 0.1, (e.b - e.r) / max(l, 1e-5)))); }
+vec3 stTown(vec3 e, vec3 own, float k) { vec3 w = vec3(0.2126, 0.7152, 0.0722); float l = dot(e, w); return mix(e, l * mix(vec3(0.96, 1.0, 1.07), own / max(dot(own, w), 1e-3), 0.6), k * (0.2 + 0.65 * smoothstep(-0.35, 0.1, (e.b - e.r) / max(l, 1e-5)))); }
 // The moon and the sky over a town on a roof, as the home's own house has it (engine/house/material.ts hsMoonlit).
 // c: the roof's own colour. Pale ones are held back, and in the dark the eye sees less colour the further off: the home's own roof stays the clearest.
 vec3 stMoonlit(vec3 c) {
@@ -232,10 +233,15 @@ const FAR_EDGE = /* glsl */ `{ vec2 to = vec2(stSunTo.x, -stSunTo.z); float run 
     for (int i = 0; i < 8; i++) { float k = (float(i) + 0.5) / 8.0, at = float(i) * 2.39996 + 0.5 * turn; sum += smoothstep(-w, w, stAt.y - texture2D(stSunMap, stUv + vec2(cos(at), sin(at)) * sqrt(k) * wide * stMap.z).g); }
     stLit = sum / 9.0; }`;
 /** Shade on the ground by day: a clear sky is blue, but walls, dust and the eye itself take most of that out of it, and far off the air between adds blue of its own. */
-const SHADE = /* glsl */ `{ vec3 own = reflectedLight.indirectDiffuse; float l = dot(own, vec3(0.2126, 0.7152, 0.0722)), dim = (1.0 - stNight) * (1.0 - 0.92 * stLit); reflectedLight.indirectDiffuse = mix(own, l * 1.12 * diffuseColor.rgb / max(dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)), 1e-3) * mix(vec3(1.02, 1.0, 0.97), vec3(1.1, 1.01, 0.87), smoothstep(40.0, 130.0, length(vViewPosition))), 0.85 * dim); float g = dot(reflectedLight.indirectSpecular, vec3(0.2126, 0.7152, 0.0722)); reflectedLight.indirectSpecular = mix(reflectedLight.indirectSpecular, vec3(0.75 * g), 0.85 * dim); }`;
+const SHADE = /* glsl */ `{ const vec3 stEyeW = vec3(0.2126, 0.7152, 0.0722); float dim = (1.0 - stNight) * (1.0 - 0.92 * stLit); vec3 grey_ = 1.12 * diffuseColor.rgb / max(dot(diffuseColor.rgb, stEyeW), 1e-3) * mix(vec3(1.05, 1.0, 0.93), vec3(1.1, 1.01, 0.87), smoothstep(40.0, 130.0, length(vViewPosition)));
+  reflectedLight.indirectDiffuse = mix(reflectedLight.indirectDiffuse, dot(reflectedLight.indirectDiffuse, stEyeW) * grey_, 0.9 * dim);
+  #ifdef LT_LIT
+  if (ltMode.y > 0.5) reflectedLight.directDiffuse = mix(reflectedLight.directDiffuse, dot(reflectedLight.directDiffuse, stEyeW) * grey_, 0.9 * dim); // the still view brings the sky as its light, a piece at a time
+  #endif
+  float g = dot(reflectedLight.indirectSpecular, vec3(0.2126, 0.7152, 0.0722)); reflectedLight.indirectSpecular = mix(reflectedLight.indirectSpecular, 0.6 * g * vec3(1.04, 1.0, 0.94), 0.9 * dim); }`;
 
 /** Walls keep the town's grey-brown under a night sky, roofs and the ground most of it; nothing of it out of a room. */
-const TOWN = /* glsl */ `{ float k = stMoon * mix(0.7, 1.0, stSide);
+const TOWN = /* glsl */ `{ float k = stMoon * mix(0.7, 1.0, stSide) * (vStRise > 0.5 ? 1.0 : 0.65); // asphalt and paving stay as cool as the light on them
   #ifdef LT_LIT
   k *= 1.0 - ltHome.w;
   #endif
@@ -261,7 +267,7 @@ export function outside(m: THREE.MeshStandardMaterial, light: StreetLight, p: Pa
       .replace(/#if \( NUM_(POINT|SPOT|RECT_AREA)_LIGHTS > 0 \)/g, '#if 0 && ( NUM_$1_LIGHTS > 0 )')
       .replace('getDirectionalLightInfo( directionalLight, directLight );', `getDirectionalLightInfo( directionalLight, directLight );
   #ifdef LT_LIT
-    directLight.color *= (ltMode.y > 0.5 ? stOpen : stLit) * stHeld(diffuseColor.rgb); // the still view's one piece of the sky at a time (engine/light)
+    directLight.color *= (ltMode.y > 0.5 ? stOpen : stLit) * stHeld(diffuseColor.rgb) * (1.0 - 0.65 * ltHome.w * stNight * stSide); // the still view's one piece of the sky at a time (engine/light)
   #else
     directLight.color *= stLit * stHeld(diffuseColor.rgb);
   #endif`);
@@ -283,7 +289,7 @@ export function outside(m: THREE.MeshStandardMaterial, light: StreetLight, p: Pa
   // Lamps: on the ground as they fall, on walls from where they stand; above the lamps little is left.
   // Each lamp is a cone that points down: a pool on the ground, dim between two of them; on a wall it ends in a soft edge about the first floor.
   float stFlat = 2.0 * stS.g * stS.g; stFlat *= 1.0 / (1.0 + 0.6 * stFlat); // brightest right under the head, and less with every metre: no rim anywhere
-  stFlat *= mix(0.6, 1.2, smoothstep(0.1, 1.2, stFlat));
+  stFlat *= mix(0.42, 1.12, smoothstep(0.0, 0.7, stFlat)); // the pools are wide and run into each other: past one the road grows dim, never black
   vec2 stTo = stS.ba * 2.0 - 1.0; stTo = sign(stTo) * stTo * stTo * 2.0;
   float stWall = max(0.0, dot(vStN.xz, vec2(stTo.x, -stTo.y))) + 0.08 * length(stTo); float stSpot = 1.35 * stWall * stWall / (stWall + 0.4);
   float stCone = mix(0.65, 1.0, smoothstep(0.0, 3.0, vStRise)) * (1.0 - smoothstep(3.0, 9.5, vStRise));
@@ -291,18 +297,18 @@ export function outside(m: THREE.MeshStandardMaterial, light: StreetLight, p: Pa
   vec3 stBulb = mix(vec3(1.06, 0.95, 0.72), vec3(0.96, 1.03, 1.2), stNoise(vStP.xz * 0.045 + 17.0));
   vec3 stLamps = stLamp * stBulb * (max(vStN.y, 0.0) * stFlat * (1.0 - smoothstep(5.5, 8.5, vStRise)) + 0.6 * stSpot * stSide * stCone + 0.03 * stFlat * exp(-vStRise / 5.0));
   // What the lit pavement and the windows below send back up a wall: warm, weak, gone by the third floor.
-  stLamps += stNight * stGlowK * stSide * vec3(0.66, 0.4, 0.21) * (0.22 + 0.78 * min(1.0, 0.8 * stFlat + stWall)) * exp(-vStRise * vStRise / 34.0);
+  stLamps += stNight * stGlowK * stSide * vec3(0.66, 0.4, 0.21) * (0.1 + 0.9 * min(1.0, 0.8 * stFlat + stWall)) * exp(-vStRise * vStRise / 24.0);
   // Over that a wall has only the night: cool, and paler on the side of the house that faces the moon, so a block keeps its corners.
   stLamps += stMoon * stSide * vec3(0.9, 0.98, 1.1) * (0.018 + 0.4 * stNoMoon * max(dot(vStN, stSunTo), 0.0) * stHeld(diffuseColor.rgb)) * stOpen;
   // At night a yard or a lane is lit a little by the windows round it: warm, in soft patches, and none of it reaches the roofs.
   float stLow = stNight * (1.0 - smoothstep(4.0, 16.0, vStRise));
   stLamps += stLow * stGlowK * (0.35 + 0.65 * (1.0 - stS.r)) * (vec3(0.13, 0.095, 0.06) * (0.45 + 1.1 * stNoise(vStP.xz * 0.16 + 5.0)) + vec3(0.07, 0.1, 0.15));
   // Open ground between the lamps: what a town's lit sky and all its walls send down. Dark, but a crossing still reads.
-  stLamps += stLow * stGlowK * stS.r * max(vStN.y, 0.0) * vec3(0.075, 0.09, 0.12);
+  stLamps += stLow * stGlowK * stS.r * max(vStN.y, 0.0) * vec3(0.135, 0.15, 0.172);
   // Out of a lit room the walls across are seen with a wider eye: all of these windows' light, up to the roofs.
   #ifdef LT_LIT
-  // Most of it comes up from the lamps and the lit ground below.
-  stLamps += ltHome.w * stNight * stGlowK * stSide * (vec3(0.25, 0.175, 0.105) * (0.35 + 1.3 * stNoise(vec2(vStP.x + vStP.z, vStP.y) * 0.17 + 9.0)) + vec3(0.42, 0.285, 0.16) * exp(-vStRise / 9.0) + vec3(0.07));
+  // Each lit window and lamp is a pool of its own on them (light/pools.ts); the ground sends a little up.
+  stLamps += ltHome.w * stNight * stGlowK * stSide * (vec3(0.25, 0.175, 0.105) * (0.1 + 2.8 * ltPools(vStP, vStN)) + vec3(0.36, 0.245, 0.14) * exp(-vStRise / 6.0) + vec3(0.045));
   #endif
   ${p.light ?? ''}
   float stQuiet = 1.0 - stHush * stNight * mix(0.3, 0.62, max(vStN.y, 0.0)); stLamps *= stQuiet; stLit *= stQuiet;
@@ -326,13 +332,13 @@ export function outside(m: THREE.MeshStandardMaterial, light: StreetLight, p: Pa
       .replace('#include <tonemapping_fragment>', `
   { float stD = length(vViewPosition) * stFar; gl_FragColor.rgb = mix(stHaze, gl_FragColor.rgb, exp(-stD * stD - stD * 0.12)); }
   #ifdef LT_LIT // from outside the town's own air lies between: past the home every street is paler and cooler than the one before it. Out of a room engine/light has it.
-  { float stOn = max(length(vViewPosition) - 145.0, 0.0), stBetween = 1.0 - exp(-stOn * 0.0018 * smoothstep(0.0, 120.0, stOn) * (1.0 - ltHome.w)); gl_FragColor.rgb = mix(gl_FragColor.rgb, stHaze * mix(vec3(0.93, 1.08, 1.24), vec3(0.95, 0.76, 0.58), stNight), stBetween); }
+  { float stOn = max(length(vViewPosition) - 145.0, 0.0), stBetween = 1.0 - exp(-stOn * mix(0.0005, 0.0018, stNight) * smoothstep(0.0, 120.0, stOn) * (1.0 - ltHome.w)); gl_FragColor.rgb = mix(gl_FragColor.rgb, stHaze * mix(vec3(0.93, 1.08, 1.24), vec3(0.95, 0.76, 0.58), stNight), stBetween); }
   #endif
   #include <tonemapping_fragment>`);
     f = f.replace('#include <color_fragment>', `#include <color_fragment>\n${p.color ?? ''}
   // Pale felt, lead and tin look blue under a night sky: in the dark they are plain grey roofs. Red tiles stay red.
   { float l = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)), up = stMoon * smoothstep(0.2, 0.5, vStN.y) * step(5.0, vStRise);
-    diffuseColor.rgb = mix(diffuseColor.rgb, l * vec3(1.05, 1.0, 0.92), up * max(0.8 * smoothstep(0.0, 0.04, diffuseColor.b - diffuseColor.r), 0.9 * smoothstep(0.95, 0.99, vStN.y) * smoothstep(0.0, 0.02, max(diffuseColor.g, diffuseColor.b) - diffuseColor.r))) * (1.0 - 0.45 * up * smoothstep(0.1, 0.4, l)); }
+    diffuseColor.rgb = mix(diffuseColor.rgb, l * vec3(1.05, 1.0, 0.92), up * max(0.95 * smoothstep(0.0, 0.12, (diffuseColor.b - diffuseColor.r) / max(l, 1e-3)), 0.9 * smoothstep(0.95, 0.99, vStN.y) * smoothstep(0.0, 0.02, max(diffuseColor.g, diffuseColor.b) - diffuseColor.r))) * (1.0 - 0.45 * up * smoothstep(0.1, 0.4, l)); }
   #ifdef LT_LIT // out of a room by day: as the home's own house has it (engine/house/material.ts seen)
   diffuseColor.rgb = mix(diffuseColor.rgb, 1.22 * pow(max(diffuseColor.rgb, 0.0), vec3(1.3)), ltHome.w * ltHaze.w);
   #endif`);

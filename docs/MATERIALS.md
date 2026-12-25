@@ -45,6 +45,12 @@ Three rules hold everywhere:
 The floor kind is the owner's choice (`floor` in the layout); the room's kind only picks how it is laid
 (`floorMaterial`). Cloth and wood pictures are grey, so the palette's own colours come out unchanged (`skin`, `tint`).
 
+### Tiles laid one by one
+
+A bathroom's floor is laid over its slab tile by tile (`laidTiles`): each tile is cut from another part of the picture, turned,
+and a touch lighter or darker and off level, with a worn edge and a sunk joint, and cut to the room's outline. It is dressing:
+never picked or measured, not in the tour, and not made without a graphics card. There the slab's own picture is the floor.
+
 ## Real size
 
 A picture says how many metres it covers. `metreUv` works out each shape's texture coordinates from its size in metres,
@@ -224,6 +230,11 @@ and a drain. It is darker at its foot and down inside.
 A sofa's back has seams its model has not (`seams`), in the model's own cloth and felt from its shape: one draw more. The throw over it (`throwOver`)
 lies askew, falls straight from where the back stands out furthest, and ends in folds, two stripes and a fringe.
 
+The bed's model is as smooth as if it had been ironed, so its cover and its blanket get soft folds when it is dressed (`slept`). The
+fridge's model has no handles: `fridgeHandles` adds them. The kitchen's sink is a real bowl in a hole sawn in the worktop
+(`sawnTop`). A desk has a mat, a keyboard with keys, a mouse, a notebook and pens; the screen's cable goes down through the desk,
+never behind it, where the window's board is.
+
 Bookshelves are full of books, a few with titles, with boxes on the lowest shelf. The same piece looks the same every time:
 its id seeds the choice. One bookshelf holds at most 1,500 books, so a shelf typed in as big as a house does not stop the
 page.
@@ -256,7 +267,7 @@ changes.
 | A door standing open | A doorway up to 1.05 m wide, flat against the wall beside it, where there is room. The front door is shut (`buildShutDoors`) |
 | Window frame, board and frame round it | Every window |
 | Radiator | Under a window in an outside wall, not in a bathroom, when nothing stands in front of it |
-| Curtains on a rod | Living room, dining room, bedrooms, office. They hang from rings in narrow pleats on a sewn tape, and fall open into folds. They end on a desk's top and give way to a wardrobe |
+| Curtains on a rod | Living room, dining room, bedrooms, office. Two windows side by side share one rod, held once more between them. They hang from rings in narrow pleats on a sewn tape, and fall open into folds. They end on a desk's top and give way to a wardrobe |
 | Switch and socket | Beside each door, and low on a long wall |
 | Tiles | Bathroom walls, and from a worktop to the cupboards. Each is a tile of its own with a 3 mm joint of grey grout round it, a small edge that turns down to that, a slightly domed glaze, and a white and a slant its own (`tileFaces`). The window shows in the glaze with its sashes and the dark houses low in its panes, broken from tile to tile (`ltMirrored` in `light/shaders.ts`). Right over the floor, near the bath, a shelf, a towel or a mirror they grow darker (`shaded`). Without a graphics card they are one flat picture |
 | Mirror and towels | Over the basin (unless the plan has a mirror), and on a free wall. A towel is cloth folded over its rail (`towel`): thick, nearly flat, with a straight hem and its woven band |

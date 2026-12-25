@@ -4,9 +4,9 @@ import type { HomeLayout } from '../../shared/contract';
 import demo from '../src/engine/demo-layout.json';
 import type { Point } from '../src/lib/layout-edit';
 import { aimPast, cameraAt, moveRig, ownEyes, THIRD, tip, type Vec3 } from '../src/lib/third-person';
-import { isFree, WALK, walkRoomAt, walkWorld } from '../src/lib/walk';
+import { isFree, startSpot, WALK, walkRoomAt, walkWorld } from '../src/lib/walk';
 import {
-  allShut, gapTo, meets, moveOpen, OPEN, openPlan, openWorld, roomOfWalk, readWalkWalls, rememberWalkWalls, stillHides, wallsInTheWay, type OpenState, type Sight,
+  allShut, firstView, gapTo, meets, moveOpen, OPEN, openPlan, openWorld, roomOfWalk, readWalkWalls, rememberWalkWalls, stillHides, wallsInTheWay, type OpenState, type Sight,
 } from '../src/lib/walk-walls';
 import { memoryStorage } from './fake-provider';
 
@@ -179,6 +179,22 @@ describe('in a doorway', () => {
     const { rig } = stand(home, DOOR, DOWN), p: Vec3 = [-0.4, 1.1, 3.4], a = aimPast(rig, p), then = { ...rig, dip: tip(a.pitch, rig.arm, rig.door) }, c = cameraAt(then, a.yaw, a.pitch), d = look(then, a.yaw, a.pitch); // tipped as much as it is once you look that way
     const far = Math.hypot(p[0] - c[0], p[1] - c[1], p[2] - c[2]);
     p.forEach((v, i) => expect(c[i]! + d[i]! * far).toBeCloseTo(v, 2));
+  });
+});
+
+describe('walking in', () => {
+  it('the first picture of a room is taken from inside it where it is large enough, on a phone and on a computer, and never from out of the home', () => {
+    const ground = walkWorld(home), plan = openPlan(home);
+    for (const aspect of [402 / 808, 1224 / 982]) {
+      const view = firstView(home, ground, aspect);
+      for (const id of ['living', 'dining', 'kitchen', 'hall', 'bedroom', 'office', 'bath']) {
+        const s = startSpot(ground, id, null, undefined, (p, yaw, sure) => view(p, yaw, sure ? stand(home, p, yaw, { aspect }).cam : undefined))!, { cam } = stand(home, s.pos, s.yaw, { aspect });
+        const where = `${id} ${aspect.toFixed(2)}`, by = walkRoomAt(ground, [cam[0], cam[2]]);
+        expect(walkRoomAt(ground, s.pos), where).toBe(id);
+        expect(by, where).not.toBeNull();
+        if (['living', 'dining', 'kitchen', 'bedroom'].includes(id)) expect([...plan.rooms.find((r) => r.id === id)!.one!], where).toContain(by);
+      }
+    }
   });
 });
 

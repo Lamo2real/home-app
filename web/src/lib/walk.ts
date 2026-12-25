@@ -359,18 +359,40 @@ export function clearance(world: WalkWorld, pos: Point, yaw: number, max: number
   return max;
 }
 
+/** How good the picture is that you walk in with, standing here and facing a way; `sure`: worked out exactly, which takes longer. */
+export type FirstPicture = (pos: Point, yaw: number, sure?: boolean) => number;
+
 /**
  * Where you stand when you walk in, and which way you face: at the tapped point (or the room's
  * middle), moved to the nearest free spot inside the room. A tap faces you towards the room's middle,
  * the middle along the room's long side; either way never straight at something within reach. Seen from behind, the room
- * the camera has `behind` you, m, counts half as much as the room in front. Null: no such room, or nowhere to stand in it.
+ * the camera has `behind` you, m, counts half as much as the room in front. `picture` (from behind you, where walls open): with nothing
+ * tapped you start where the first picture of the room is the best one (lib/walk-walls.ts `firstView`). Null: no such room, or nowhere to stand in it.
  */
-export function startSpot(world: WalkWorld, roomId: string, at?: Point | null, behind: (pos: Point, yaw: number) => number = () => 0): { pos: Point; yaw: number } | null {
+export function startSpot(world: WalkWorld, roomId: string, at?: Point | null, behind: (pos: Point, yaw: number) => number = () => 0, picture: FirstPicture | null = null): { pos: Point; yaw: number } | null {
   const room = world.rooms.find((r) => r.id === roomId);
   if (!room) return null;
   const poly = room.polygon.filter(finiteP);
   const b = bbox(poly);
   const mid: Point = [(b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2];
+  if (picture && !at) {
+    // The best of a coarse grid of places, looking 16 ways.
+    const grid = Math.max(0.35, Math.max(b.x1 - b.x0, b.z1 - b.z0) / 12);
+    const all: { pos: Point; yaw: number; score: number }[] = [];
+    for (let x = b.x0 + grid / 2; x < b.x1; x += grid) for (let z = b.z0 + grid / 2; z < b.z1; z += grid) {
+      // A narrow gap between a table and a wall lies between two places of the grid.
+      const pos = [0, 0.1, -0.1].flatMap((dx) => [0, 0.1, -0.1].map((dz): Point => [x + dx, z + dz])).find((p) => pointInPolygon(p, poly) && toEdge(p, poly) >= IN_ROOM && isFree(world, p));
+      if (!pos) continue;
+      for (let i = 0; i < 16; i++) {
+        const yaw = (i / 16) * Math.PI * 2 - Math.PI;
+        if (clearance(world, pos, yaw, 0.6) < 0.6) continue;
+        all.push({ pos, yaw, score: picture(pos, yaw) });
+      }
+    }
+    // The best few again, with the camera where it really goes.
+    const best = all.sort((p, q) => q.score - p.score).slice(0, 40).map((s) => ({ ...s, score: picture(s.pos, s.yaw, true) })).sort((p, q) => q.score - p.score)[0];
+    if (best) return { pos: best.pos, yaw: best.yaw };
+  }
   const want: Point = at && finiteP(at) && pointInPolygon(at, poly) ? at : mid;
   let pos = pushOut(world, want);
   if (!pointInPolygon(pos, poly) || !isFree(world, pos)) {

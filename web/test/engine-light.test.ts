@@ -10,7 +10,7 @@ import { HomeLight } from '../src/engine/light/home-light';
 import {
   adaptTo, balance, clearMood, lampLight, liveMood, lum, mixMood, MOODS, moodStep, whiteOf, type Rgb, type SkyName,
 } from '../src/engine/light/moods';
-import { drawsWithoutCard, SLOW_MS, softwareDrawn } from '../src/engine/light/no-card';
+import { drawsWithoutCard, noCard, SLOW_MS, softwareDrawn } from '../src/engine/light/no-card';
 import { PACE, Pace, smallScreen, SOFT_MOVING, SOFT_POINTS, softRatio } from '../src/engine/light/pace';
 import { CELLS, NOWHERE, planHome } from '../src/engine/light/plan-map';
 import { lightRooms, windowKey, windowLight, roomShapes, sunInto, sunPatches, sunShare } from '../src/engine/light/rooms';
@@ -289,6 +289,18 @@ describe('the rooms (docs/LIVE-SUN.md "The rooms")', () => {
     expect(sunShare({ windows: [] }, still)).toBe(0);
   });
 
+  it('in a room with windows on two sides a high sun comes in by the one and skims the wall you see through the other', () => {
+    const r = roomShapes(layout).list.find((q) => q.ids.includes('living'))!, to = new THREE.Vector3(0.1, 0.66, -0.75).normalize();
+    sunInto(r, to, true);
+    expect(sunShare(r, to)).toBeGreaterThan(0.1);
+    // The most glass looks one way: what is seen through it faces back at it, and has the sun on it at a slant.
+    const most = r.windows.reduce((a, b) => (b.w * b.h > a.w * a.h ? b : a)).normal, slant = most.dot(to);
+    expect(slant).toBeGreaterThan(0.3); expect(slant).toBeLessThan(0.6);
+    const again = to.clone();
+    sunInto(r, again, true);
+    expect(again.distanceTo(to)).toBeLessThan(1e-9);
+  });
+
   it('between two doorways that lead to different rooms the light changes with no edge', () => {
     const { data } = home.map, share = (c: number) => data[c * 4 + 3]!;
     const steps: number[] = [];
@@ -333,13 +345,32 @@ describe('the rooms (docs/LIVE-SUN.md "The rooms")', () => {
   });
 
   it('another sky ends a still view that is half made, so it cannot put the old sun back', () => {
-    const stop = vi.fn(), requestRender = vi.fn(), at = { still: { running: true, stop }, aside: true, mode: { kind: 'preset', time: 'night' }, azimuth: () => 0, toSun: new THREE.Vector3(), h: { requestRender } };
+    const stop = vi.fn(), requestRender = vi.fn(), at = { still: { running: true, stop }, aside: true, mode: { kind: 'preset', time: 'night' }, azimuth: () => 0, toSun: new THREE.Vector3(), sunIn: new THREE.Vector3(), h: { requestRender } };
     HomeLight.prototype.resky.call(at as unknown as HomeLight);
     expect(stop).toHaveBeenCalledTimes(1);
     expect(requestRender).toHaveBeenCalled();
     at.still.running = false;
     HomeLight.prototype.resky.call(at as unknown as HomeLight);
     expect(stop).toHaveBeenCalledTimes(1);
+  });
+
+  it('in a corner room Afternoon’s sun lies on the floor while the house across has its own; everywhere else, and in Live, there is one', () => {
+    const rooms = roomShapes(demo as unknown as HomeLayout), living = rooms.list.find((r) => r.ids.includes('living'))!, real = new THREE.Vector3(0.2, 0.5, 0.8).normalize();
+    const liveSky = (direction: THREE.Vector3) => ({ sunColor: '#fff3e0', sunIntensity: 3, hemiSky: '#cfe2ff', hemiGround: '#a89a88', hemiIntensity: 1, direction, castShadow: true, shadowSoftness: 0 });
+    const sky = (mode: object, sunFor: string | null) => {
+      const at = { aside: true, software: false, mode, sunFor, rooms, azimuth: () => 0, toSun: new THREE.Vector3(), sunIn: new THREE.Vector3(), h: {} };
+      HomeLight.prototype.resky.call(at as unknown as HomeLight);
+      return { ...at, own: lt.ltSunOut.value[3] };
+    };
+    const day = { kind: 'preset', time: 'afternoon' }, walk = sky(day, 'living');
+    expect(walk.own).toBe(1);
+    expect(sunShare(living, walk.sunIn)).toBeGreaterThan(1.5 * sunShare(living, walk.toSun));
+    expect([...lt.ltSunOut.value].slice(0, 3).map((v, i) => Math.abs(v - walk.toSun.getComponent(i)) < 1e-6)).toEqual([true, true, true]);
+    for (const one of [sky(day, null), sky({ kind: 'preset', time: 'night' }, 'living'), sky({ kind: 'live', sky: liveSky(real), morning: false }, 'living')]) {
+      expect(one.own).toBe(0);
+      expect(one.sunIn.distanceTo(one.toSun)).toBe(0);
+    }
+    expect(lt.ltSunOut.value[1]).toBeCloseTo(real.y, 6); // Live's is the real sun
   });
 });
 
@@ -475,6 +506,13 @@ describe('a first visit (docs/LIVE-SUN.md "A first visit")', () => {
     warmer.lost();
     warmer.step(scene, camera, 'screen');
     expect(drawn).toHaveLength(3);
+  });
+
+  it('asks the graphics card for its name once: each question waits until the card is done with all it was sent', () => {
+    const card = (name: string) => { let asked = 0; return { gl: { RENDERER: 0x1f01, getParameter: () => { asked++; return name; } } as unknown as WebGL2RenderingContext, asked: () => asked }; };
+    const real = card('ANGLE (A graphics card)'), none = card('Google SwiftShader');
+    for (let i = 0; i < 5; i++) { expect(noCard(real.gl)).toBe(false); expect(noCard(none.gl)).toBe(true); }
+    expect([real.asked(), none.asked()]).toEqual([1, 1]);
   });
 });
 

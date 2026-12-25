@@ -38,7 +38,8 @@ export function windowFrame(k: Kit, o: Pick<Opening, 'at' | 'width'>, y0: number
     for (const x of [ia + S / 2, ib - S / 2]) bar(S, h - F * 2, 0.056, x, y0 + F, z);
     for (const y of [y0 + F, y1 - F - S]) bar(ib - ia - S * 2, S, 0.056, (ia + ib) / 2, y, z);
     // The handle, on the side that opens: a plate screwed on the sash, a neck out of it, and the lever, shut: it points down.
-    if (h > 0.6) {
+    // Of two that meet, the one that opens first has it: two side by side look like one seen double.
+    if (h > 0.6 && (lights < 2 || i % 2)) {
       const x = i % 2 ? ia + S / 2 : ib - S / 2, y = y0 + h * 0.42 + 0.06, face = room * 0.036;
       k.box(M.trim, 0.03, 0.135, 0.009, x, y - 0.0675, face + room * 0.0035, 0.0035, HANDLE);
       k.bar(M.trim, [x, y + 0.012, face], [x, y + 0.012, face + room * 0.044], 0.0085, 10, HANDLE);
@@ -237,7 +238,7 @@ function besideTiles(items: readonly Item[], s: Side): Near[] {
  * A towel folded in three and hung over a rail at height `y`: thick, round at its folds, falling nearly flat as a folded one
  * does, so its hem is one straight thick edge from every side, with the flat woven band towels have. `front`, `back`: how far it hangs down on either side.
  */
-function towel(k: Kit, x: number, y: number, z: number, w: number, front: number, back: number, s: Side, colour: string, seed: number) {
+function towel(k: Kit, x: number, y: number, z: number, w: number, front: number, back: number, s: Side, colour: string, seed: number, loose = 0) {
   const R = 0.02, THICK = 0.0105, ROUND = 40, over = Math.PI * R, all = back + over + front, rows: number[] = [];
   // Where along its length it is worked out: close together over the rail, at the band and at both hems.
   const hem = [0, 0.0005, 0.004, 0.012, 0.03], BAND = [0.062, 0.066, 0.096, 0.1];
@@ -256,13 +257,15 @@ function towel(k: Kit, x: number, y: number, z: number, w: number, front: number
       const a = (i / ROUND) * Math.PI * 2, c = Math.cos(a), t = Math.sin(a), u = Math.sign(c) * Math.abs(c) ** 0.45;
       // Two folds lie on top of each other near one edge: a step in the cloth; and it sways.
       const step = 0.004 * (THREE.MathUtils.smoothstep(u, -0.52, -0.4) - THREE.MathUtils.smoothstep(u, 0.5, 0.56) * 0.6);
-      const wave = (0.0012 + 0.0016 * low) * (Math.sin(u * 4.2 + seed) + 0.55 * Math.sin(u * 8.6 + seed * 2.3 + low * 1.4)) * (side || 0.25);
+      const wave = (0.0012 + 0.0016 * low) * (Math.sin(u * 4.2 + seed) + 0.55 * Math.sin(u * 8.6 + seed * 2.3 + low * 1.4)) * (side || 0.25)
+        // Hung up by one hand: it falls in soft folds, deeper the further down.
+        + loose * low ** 0.6 * (Math.sin(u * 6.4 + seed + low * 0.5) + 0.45 * Math.sin(u * 13 + seed * 1.7 - low * 0.8)) * side;
       const out = Math.sign(t) * Math.abs(t) ** 0.6 * (THICK + (t > 0 ? step : 0)) * thin + wave * (side ? side * nz : 1);
-      const wide = (w / 2) * (1 - 0.02 * Math.sin(Math.min(1, low * 1.1) * Math.PI));
+      const wide = (w / 2) * (1 - 0.02 * Math.sin(Math.min(1, low * 1.1) * Math.PI) - 9 * loose * Math.min(1, low) ** 0.8);
       pos.push(x + u * wide, y + cy + ny * out, z + s * (cz + nz * out));
       uv.push(u * wide + (t < 0 ? 0.4 : 0), at);
       // Less light in the hollows, at its edges and on the side to the wall.
-      const lit = (0.86 + 0.14 * THREE.MathUtils.clamp(0.5 + (wave * (side || 1)) / 0.012, 0, 1)) * (t < 0 ? 0.72 : 1) * (band ? 0.86 : 1) * (Math.abs(u + 0.46) < 0.05 && t > 0 ? 0.8 : 1);
+      const lit = (0.86 + 0.14 * THREE.MathUtils.clamp(0.5 + (wave * (side || 1)) / (0.012 + 2.4 * loose), 0, 1) - (loose ? 0.16 * THREE.MathUtils.clamp(0.4 - (wave * (side || 1)) / (3 * loose), 0, 1) : 0)) * (t < 0 ? 0.72 : 1) * (band ? 0.86 : 1) * (Math.abs(u + 0.46) < 0.05 && t > 0 ? 0.8 : 1);
       col.push((ink.r / linen.r) * lit, (ink.g / linen.g) * lit, (ink.b / linen.b) * lit);
       if (j && i) { const n = ROUND + 1, p = j * n + i, q = p - n; if (s > 0) index.push(q - 1, p - 1, p, q - 1, p, q); else index.push(q - 1, p, p - 1, q - 1, q, p); }
     }
@@ -409,7 +412,7 @@ function draw(k: Kit, i: Item, t: number, seed: number, all: readonly Item[]) {
       const z = i.s * (t / 2 + HANGS);
       k.bar(M.trim, [i.x0, i.y, z], [i.x1, i.y, z], 0.0095, 10, TRIM.black);
       for (const x of [i.x0, i.x1]) k.add(M.trim, new THREE.SphereGeometry(0.017, 12, 8).translate(x, i.y, z), TRIM.black);
-      for (const x of [i.x0 + 0.05, i.x1 - 0.05]) k.bar(M.trim, [x, i.y, i.s * (t / 2)], [x, i.y, z], 0.006, 8, TRIM.black);
+      for (const x of [i.x0 + 0.05, ...(i.mid ?? []), i.x1 - 0.05]) k.bar(M.trim, [x, i.y, i.s * (t / 2)], [x, i.y, z], 0.006, 8, TRIM.black);
       return;
     }
     case 'curtain': {
@@ -456,8 +459,8 @@ function draw(k: Kit, i: Item, t: number, seed: number, all: readonly Item[]) {
       const z = i.s * (t / 2 + 0.07);
       k.bar(M.chrome, [i.x - 0.29, i.y, z], [i.x + 0.29, i.y, z], 0.009, 10);
       for (const q of [-1, 1]) k.bar(M.chrome, [i.x + q * 0.27, i.y, i.s * (t / 2)], [i.x + q * 0.27, i.y, z], 0.012, 10);
-      towel(k, i.x - 0.12, i.y, z, 0.27, 0.56, 0.545, i.s, '#eae3d5', 3);
-      towel(k, i.x + 0.155, i.y, z, 0.2, 0.42, 0.408, i.s, '#7f9a8f', 8);
+      towel(k, i.x - 0.12, i.y, z, 0.27, 0.56, 0.545, i.s, '#eae3d5', 3, 0.0045);
+      towel(k, i.x + 0.155, i.y, z, 0.2, 0.42, 0.408, i.s, '#7f9a8f', 8, 0.005);
       return;
     }
     case 'ledge': {
@@ -467,10 +470,10 @@ function draw(k: Kit, i: Item, t: number, seed: number, all: readonly Item[]) {
       for (const q of [-1, 1]) on(k, M.trim, t, i.s, 0.014, 0.026, 0.1, x + q * (w / 2 - 0.07), y - 0.026, 0.01, 0.003, TRIM.black);
       k.bar(M.trim, [x - w / 2 + 0.07, y - 0.045, z(0.085)], [x + w / 2 - 0.07, y - 0.045, z(0.085)], 0.007, 10, TRIM.black);
       const top = y + 0.022, put = (dx: number, profile: [number, number][], colour: string, d = 0.065) => {
-        k.turned(M.small, profile, x + dx * w, top, z(d), 18, colour);
+        k.turned(M.small, profile, x + dx * w, top, z(d), 32, colour);
         under(k, OAK, x + dx * w, top + 0.0006, z(d), profile[1]![0], 0.02);
       };
-      const bottle = (r: number, h: number): [number, number][] => [[0.001, 0], [r, 0.002], [r, h * 0.68], [r * 0.8, h * 0.75], [r * 0.34, h * 0.79], [r * 0.34, h * 0.86], [r * 0.5, h * 0.87], [r * 0.5, h], [0.001, h]];
+      const bottle = (r: number, h: number): [number, number][] => [[0.001, 0], [r, 0.002], [r, h * 0.66], [r * 0.97, h * 0.69], [r * 0.86, h * 0.725], [r * 0.66, h * 0.752], [r * 0.45, h * 0.768], [r * 0.36, h * 0.79], [r * 0.36, h * 0.86], [r * 0.52, h * 0.862], [r * 0.52, h * 0.99], [r * 0.48, h], [0.001, h]];
       put(-0.38, bottle(0.031, 0.2), '#6b4326'); put(-0.26, bottle(0.029, 0.165), '#e9e4d8', 0.075); put(-0.155, bottle(0.024, 0.13), '#8fa195', 0.06);
       put(0.02, [[0.001, 0], [0.036, 0], [0.038, 0.085], [0.033, 0.085], [0.031, 0.01], [0.001, 0.01]], '#c9b9a2');
       for (const [a, c] of [[-0.35, '#5c8d9c'], [0.3, '#e6e1d6']] as const) k.bar(M.small, [x + 0.02 * w, top + 0.02, z(0.065)], [x + 0.02 * w + a * 0.07, top + 0.17, z(0.075)], 0.0045, 8, c);
@@ -478,7 +481,7 @@ function draw(k: Kit, i: Item, t: number, seed: number, all: readonly Item[]) {
       const roll = [[0.001, 0.052], [0.006, 0.054], [0.0085, 0.05], [0.011, 0.055], [0.016, 0.055], [0.0185, 0.05], [0.021, 0.055], [0.0265, 0.054], [0.0285, 0.049], [0.031, 0.053], [0.035, 0.05], [0.0368, 0.043]] as const;
       const profile = [...roll, ...[...roll].reverse().map(([r, v]) => [r, -v] as const)].reverse().map(([r, v]) => new THREE.Vector2(r, v));
       for (const [dx, dy, c, turn] of [[0.24, 0.036, '#e9dfcd', 0.4], [0.375, 0.036, '#8faea4', 2], [0.307, 0.097, '#fbf6ec', 1.1]] as const) k.add(M.linen, new THREE.LatheGeometry(profile, 24).rotateY(turn).rotateX(Math.PI / 2).translate(x + dx * w, top + dy, z(0.066)), c);
-      towel(k, x + 0.02, y - 0.045, z(0.085), 0.3, 0.45, 0.438, i.s, '#b5836a', 5);
+      towel(k, x + 0.02, y - 0.045, z(0.085), 0.3, 0.45, 0.438, i.s, '#b5836a', 5, 0.0075);
       return;
     }
     case 'coats': {

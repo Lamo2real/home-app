@@ -12,7 +12,7 @@
  *   there without a colour (`M.shadowOnly`); its shadow goes with it, and an open door's too (`gone`, light/caster.ts). A lamp's body goes, never its light.
  * - The first fade must not stall: `wear` puts everything in its fading look for a moment, so the engine can have it
  *   compiled and drawn once beforehand (index.ts `warmWalk`). Until then things go and come at once.
- * - A door that stands open against its wall goes on its own, whole, when it would fill more than a fifth of the picture (`LEAF`), or a twentieth when it stands nearer to the camera than you (`NEAR_LEAF`).
+ * - A door that stands open against its wall goes on its own, whole, when it would fill more than a fifth of the picture (`LEAF`), or a twentieth when it stands nearer to the camera than you (`NEAR_LEAF`), and when the side of the picture cuts most of it off (`CUT_LEAF`).
  * - Anything fixed to a wall belongs in that wall's group (`userData.wall`, `index`), so it opens with it.
  */
 import * as THREE from 'three';
@@ -42,13 +42,15 @@ const WING = 5;
 const LEAF = { goes: 0.2, back: 0.14 } as const;
 /** One that stands nearer to the camera than you do is a blank slab at the side of the picture: it goes when it fills this much already. */
 const NEAR_LEAF = { goes: 0.05, back: 0.03 } as const;
+/** One that the side of the picture cuts, so that less than this share of it is seen, is a white strip at the edge: it goes too, unless it is as small as `least` of the picture. */
+const CUT_LEAF = { goes: 0.5, back: 0.65, least: 0.004 } as const;
 /** One such door: the stretch of wall it is in, its corners in the home, whether it is away, and how much of it is there. */
 type Leaf = { item: Item; /** What the home's one shadow knows it by. */ key: string; stretch: number; corners: THREE.Vector3[]; away: boolean; shown: number };
 
-/** How much of the picture a flat shape fills, 0 to 1. `m`: from the home to the picture. */
-export function shareOf(corners: readonly THREE.Vector3[], m: THREE.Matrix4): number {
+/** How much of the picture a flat shape fills, 0 to 1. `m`: from the home to the picture. `past`: what is past its sides counts too. */
+export function shareOf(corners: readonly THREE.Vector3[], m: THREE.Matrix4, past = false): number {
   let poly = corners.map((p) => new THREE.Vector4(p.x, p.y, p.z, 1).applyMatrix4(m));
-  const inside: ((p: THREE.Vector4) => number)[] = [(p) => p.w - 1e-3, (p) => p.w - p.x, (p) => p.w + p.x, (p) => p.w - p.y, (p) => p.w + p.y];
+  const inside: ((p: THREE.Vector4) => number)[] = [(p) => p.w - 1e-3, (p) => p.w - p.y, (p) => p.w + p.y, ...(past ? [] : [(p: THREE.Vector4) => p.w - p.x, (p: THREE.Vector4) => p.w + p.x])];
   for (const f of inside) poly = poly.flatMap((p, i) => {
     const q = poly[(i + 1) % poly.length]!, a = f(p), b = f(q);
     return [...(a >= 0 ? [p] : []), ...(a * b < 0 ? [p.clone().lerp(q, a / (a - b))] : [])];
@@ -248,7 +250,8 @@ export class WalkOpen {
       this.m.multiplyMatrices(lens.projectionMatrix, lens.matrixWorldInverse);
       for (const l of this.leaves) {
         const most = s && this.isNear(l, s) ? NEAR_LEAF : LEAF;
-        l.away = !!s && shareOf(l.corners, this.m) > (l.away ? most.back : most.goes);
+        const share = s ? shareOf(l.corners, this.m) : 0;
+        l.away = share > (l.away ? most.back : most.goes) || (share > CUT_LEAF.least && share < shareOf(l.corners, this.m, true) * (l.away ? CUT_LEAF.back : CUT_LEAF.goes));
         const to = l.away ? 0 : 1, by = instant || !this.warm ? 1 : dt / OPEN.fade;
         l.shown = to ? Math.min(1, l.shown + by) : Math.max(0, l.shown - by);
         if (l.shown !== to) more = true;

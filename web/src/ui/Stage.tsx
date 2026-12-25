@@ -2,7 +2,7 @@
  * Home: the 3D home and the few quiet parts round it (docs/LOOK.md "Home"): keys at the top, opal lamps on the lamps,
  * room names on small plates, the shelf of scenes. The engine draws the home; this file places the parts on it.
  */
-import { Building2, Check, ChevronLeft, ChevronRight, ChevronUp, DoorOpen, Footprints, Hand, House as HouseIcon, Lamp as LampIcon, Lightbulb, LogOut, Play, X } from 'lucide-react';
+import { Building2, Check, ChevronLeft, ChevronRight, ChevronUp, DoorOpen, Footprints, Hand, House as HouseIcon, Lamp as LampIcon, Lightbulb, LogOut, Moon, Play, X } from 'lucide-react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent as RPointerEvent, type RefObject } from 'react';
 import type { Fixture } from '../../../shared/contract';
 import type { Anchor, House, Quality, View } from '../engine';
@@ -21,6 +21,7 @@ import { LIMITS, moveFurniture, resizeFurniture, rotateFurniture } from '../lib/
 import { importApiFor } from '../lib/layoutImport';
 import { cachedWindowViews, refreshWindowViews, subscribeWindowViews } from '../lib/window-views';
 import { CmField, DegField } from './plan/fields';
+import { sceneAim } from '../lib/scene-aim';
 import { activeScene, goesDark, intendedHome } from '../lib/scenes';
 import { tourRooms } from '../lib/tour';
 import { liveView } from '../state/live';
@@ -108,7 +109,7 @@ const GROUP_PX = 40;
 /** How far the middle of a button may lie from its small mark, px: the whole mark is on it. */
 const REST = 13;
 /** On a computer the marks at rest are small: they keep this far from each other. */
-const QUIET_GAP = 26;
+const QUIET_GAP = 28;
 /** Half the width of a lamp's shade as it is drawn, px, and whether it is a long low light, whose mark goes over it. */
 function shadePx(f: Fixture | undefined, at: readonly [number, number, number] | null | undefined, s: Sight | null): { half: number; long: boolean } {
   if (!f || !at || !s) return { half: 10, long: false };
@@ -513,7 +514,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
       // Behind the open panel a lamp can't be seen or pressed, so the keyboard doesn't stop at it either. Never the picked one.
       const k = arranging || el.getAttribute('aria-pressed') === 'true' ? null : room.panel;
       const own = alone(id), shows = own && !within.has(id) && a.visible && !(k && at.x > k.l + 8 && at.x < k.r - 8 && at.y > k.t + 8 && at.y < k.b - 8);
-      if (shows && quiet && id !== picked?.id) lamps.push({ x: m.x, y: m.y, r: QUIET_CLEAR }, { x: at.x, y: at.y, r: el.dataset.on === 'true' ? 15 : 8 }, { x: a.x, y: a.y, r: shades.get(id)?.half ?? 8 });
+      if (shows && quiet && id !== picked?.id) lamps.push({ x: m.x, y: m.y, r: QUIET_CLEAR }, { x: at.x, y: at.y, r: 15 }, { x: a.x, y: a.y, r: shades.get(id)?.half ?? 8 });
       else if (shows) lamps.push({ x: m.x, y: m.y, r: LAMP_CLEAR }, { x: a.x, y: a.y, r: lifted.has(id) ? LAMP_CLEAR : 8 });
       // From far away: no button, but a name keeps off a lamp that shines where it can.
       else if (a.visible && !own && el.dataset.on === 'true') lamps.push({ x: a.x, y: a.y, r: 12, soft: true });
@@ -534,7 +535,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
       el.style.setProperty('--gx', go ? (go.dx / away).toFixed(2) : '0');
       el.style.setProperty('--gy', go ? (go.dy / away).toFixed(2) : '0');
       // Its stem goes from where the mark is drawn to the edge of the shade.
-      const gap = go?.stem ? Math.hypot(a.x - m.x, a.y - m.y) - (shades.get(id)?.half ?? 0) + 2 : 0;
+      const gap = go?.stem ? Math.hypot(a.x - m.x, a.y - m.y) - ((shades.get(id)?.half ?? 0) - 2) : 0;
       el.toggleAttribute('data-stem', gap > 11);
       if (gap > 11) { el.style.setProperty('--stem', `${gap.toFixed(1)}px`); el.style.setProperty('--stem-turn', `${Math.atan2(a.y - m.y, a.x - m.x).toFixed(3)}rad`); }
       if (shows) drawn.current.set(id, m); else drawn.current.delete(id);
@@ -993,8 +994,8 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
                 <button key={s.id} className="scene-chip" aria-pressed={active === s.id} aria-description={darkHere(s) ? 'This room goes dark' : undefined} onClick={() => store.applyScene(s.id, hueFocus)}>
                   {walking && darkHere(s)
                     // A scene that leaves this room dark: the room with its lamps off, which is the picture All off has already.
-                    ? <Photo className="photo-mood" of={{ kind: 'scene', id: 'off' }} light={DARK} ask={visible} wait={picturesComing}><SceneMark scene={s} dark /></Photo>
-                    : <Photo of={{ kind: 'scene', id: s.id }} light={darkHere(s) ? DARK : s.swatch} ask={visible} wait={picturesComing}><SceneMark scene={s} dark={darkHere(s)} /></Photo>}
+                    ? <Photo className="photo-mood" of={{ kind: 'scene', id: 'off' }} light={DARK} ask={visible} wait={picturesComing}>{s.id === 'night' && <NightMark />}<SceneMark scene={s} dark /></Photo>
+                    : <Photo of={{ kind: 'scene', id: s.id }} aim={() => sceneAim(layout, s.id, focusRoom)} light={darkHere(s) ? DARK : s.swatch} ask={visible} wait={picturesComing}>{s.id === 'night' ? <NightMark /> : <SceneMark scene={s} dark={darkHere(s)} />}</Photo>}
                   {active === s.id && <span className="scene-tick" aria-hidden="true"><Check size={14} strokeWidth={3} /></span>}
                   <span className="scene-chip-name">{s.name}{walking && darkHere(s) && <span className="scene-chip-dark" aria-hidden="true">Goes dark</span>}</span>
                 </button>
@@ -1039,6 +1040,9 @@ export function shelfCards(wide: number, scenes: number, high: number): number {
   if (!phone && scenes * 122 + (scenes - 1) * 6 + 16 <= room) return 0;
   return Math.max(2, Math.min(scenes - 1, Math.floor((room - 12 - 52 - (phone ? 62 : 88) + 4) / (CARD[phone ? 0 : 1] + 4))));
 }
+
+/** On the shelf's small picture of Night light: a yellow moon. A room lit at 5 % is only a dark smudge at that size. */
+const NightMark = () => <span className="photo-night" aria-hidden="true"><Moon /></span>;
 
 /** On a phone, beside the scenes: on to the ones that do not fit, and from the last ones back to the first. */
 function SceneMore({ row }: { row: RefObject<HTMLDivElement | null> }) {

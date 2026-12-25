@@ -230,7 +230,7 @@ export function LocationSettings() {
       {pin && (
         <div className="loc-map">
           <HomeMap pin={pin} view={view} onPin={(p) => { setPin(p); setGeo((g) => ({ ...g, done: null })); }} />
-          <p className="set-help">Drag the pin onto your building, or tap the map where it is.</p>
+          <p className="set-help">Drag the pin onto your building, or {matchesNow(COARSE_QUERY) ? 'tap' : 'click'} the map where it is.</p>
           <div className="set-actions">
             <button ref={saveRef} className="btn primary" onClick={savePin} disabled={!pinMoved}>
               <Home size={16} aria-hidden="true" /> This is my home

@@ -26,7 +26,8 @@ export type Item =
   | { k: 'leaf'; s: Side; x0: number; x1: number; y1: number; hinge: 'x0' | 'x1' }
   | { k: 'board'; s: Side; x0: number; x1: number; y: number }
   | { k: 'radiator'; s: Side; x0: number; x1: number; y0: number; y1: number }
-  | { k: 'rod'; s: Side; x0: number; x1: number; y: number }
+  /** `mid`: where it is held between its two ends, over the wall between two windows. */
+  | { k: 'rod'; s: Side; x0: number; x1: number; y: number; mid?: number[] }
   | { k: 'curtain'; s: Side; x0: number; x1: number; y0: number; y1: number }
   | { k: 'switch'; s: Side; x: number; y: number }
   | { k: 'socket'; s: Side; x: number; y: number }
@@ -46,6 +47,8 @@ export const CASING = 0.066;
 /** The widest doorway with a door in it; a wider one is an open passage. */
 const LEAF_MAX = 1.05;
 const WET = new Set<LayoutRoom['archetype']>(['bathroom', 'toilet']);
+/** Two rods nearer to each other than this are one, metres. */
+const ONE_ROD = 0.25;
 const CURTAINS = new Set<LayoutRoom['archetype']>(['living_room', 'dining', 'bedroom', 'kids_bedroom', 'office']);
 /** Rooms you sit in: more than one wall of theirs has a picture. */
 const SITTING = new Set<LayoutRoom['archetype']>(['living_room', 'dining']);
@@ -256,6 +259,18 @@ export function dressingPlan(layout: HomeLayout): Map<number, Item[]> {
     }
   }
 
+  // Two windows side by side share one rod, held once more where they meet: never two ends and two brackets in one place.
+  for (const list of out.values()) {
+    const rods = list.filter((i) => i.k === 'rod').sort((a, b) => a.s - b.s || a.x0 - b.x0);
+    for (let i = 1, last = rods[0]; i < rods.length; i++) {
+      const next = rods[i]!;
+      if (!last || last.s !== next.s || Math.abs(last.y - next.y) > 0.02 || next.x0 - last.x1 > ONE_ROD) { last = next; continue; }
+      last.mid = [...(last.mid ?? []), cm((last.x1 + next.x0) / 2)];
+      last.x1 = Math.max(last.x1, next.x1);
+      list.splice(list.indexOf(next), 1);
+    }
+  }
+
   // ---------- the wet rooms ----------
   for (const f of frames) for (const c of f.faces) for (const r of c.rooms) {
     if (WET.has(r.room.archetype)) tile(f, c.s, r.x0, r.x1, 0, f.h, put);
@@ -264,7 +279,9 @@ export function dressingPlan(layout: HomeLayout): Map<number, Item[]> {
   for (const f of frames) for (const c of f.faces) for (const b of [...c.ways]) {
     if (b.kind !== 'counter' || b.y0 > 0.3 || b.near > 0.12) continue;
     const r = c.rooms.find((q) => q.x0 < (b.x0 + b.x1) / 2 && q.x1 > (b.x0 + b.x1) / 2);
-    if (r && !WET.has(r.room.archetype) && b.y1 < 1.3) tile(f, c.s, Math.max(b.x0, r.x0), Math.min(b.x1, r.x1), b.y1, 1.53, put);
+    // Two runs that meet in a corner have one row of tiles: a finger's breadth between them would be a black slit.
+    const next = c.ways.find((q) => q !== b && q.kind === 'counter' && q.x0 > b.x1 && q.x0 - b.x1 < 0.06 && Math.abs(q.y1 - b.y1) < 0.02);
+    if (r && !WET.has(r.room.archetype) && b.y1 < 1.3) tile(f, c.s, Math.max(b.x0, r.x0), Math.min(next?.x0 ?? b.x1, r.x1), b.y1, 1.53, put);
   }
 
   for (const f of frames) for (const c of f.faces) for (const r of c.rooms) {

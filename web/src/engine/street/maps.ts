@@ -198,10 +198,22 @@ export function lampMap(spec: StreetSpec, a: Area, h: Float32Array, ground: Floa
         // Its glass throws a little further one way than the other, and no two are set alike.
         o2 = ((dx * cx + dy * cy) / wide) ** 2 + ((dy * cx - dx * cy) * Math.sqrt(wide)) ** 2 + up * up,
         // Most of a lamp's light falls straight down, so each has a pool of its own; a little goes far out along the street, and between two lamps the road is dark.
-        down = 1.15 * ((power * Math.pow(up, 4)) / Math.pow(o2, 3)) + (0.11 * power * up * up) / (s2 * s2);
+        down = 1.15 * ((power * Math.pow(up, 4)) / Math.pow(o2, 3)) + (0.2 * power * up * up) / (s2 * s2);
       flat[k]! += down * fade;
       const u5 = up - 5, d5 = Math.pow(d2 + u5 * u5 + 1.5, 1.5);
       east[k]! += (power * dx * fade) / d5; north[k]! += (power * dy * fade) / d5;
+    }
+  }
+  // A post, a parked van and a house's corner cut a lamp's light in hard rays, cell by cell; its glass is wide and the air is not clear, so they run soft. Only between open places: no light goes through a wall.
+  for (let pass = 0; pass < 2; pass++) {
+    const was = flat.slice();
+    for (let j = 1; j < n - 1; j++) for (let i = 1; i < n - 1; i++) {
+      const k = j * n + i;
+      if (!was[k] && !was[k - 1] && !was[k + 1] && !was[k - n] && !was[k + n]) continue;
+      if (h[k]! > ground[k]! + 0.5) continue;
+      let sum = 0, of = 0;
+      for (let y = -1; y <= 1; y++) for (let x = -1; x <= 1; x++) { const q = k + y * n + x; if (h[q]! <= ground[q]! + 0.5) { sum += was[q]!; of++; } }
+      flat[k] = sum / of;
     }
   }
   // Shop windows and doorways light the pavement right before them.

@@ -92,7 +92,7 @@ is flat.
 | Triangles drawn at once, at most | 600,000 | 200,000 |
 | Ground and houses together, at most | 60 % of that | 60 % of that |
 | The town far away, at most | 130,000 | 30,000 |
-| Pictures | `hi`, 1024 px | `lo`, 512 px |
+| Pictures | `hi`, 1024 px | `lo`, 512 px (bumps go in at 256) |
 
 - They hold for **any** street the format allows, from any place. `test/street-engine.test.ts` counts them on a street
   filled up to every limit, with every model loaded.
@@ -120,12 +120,12 @@ else comes from flat maps seen from above, worked out in the browser:
   Houses are two cells smaller in it, or a wall slantwise to the map throws a row of scallops along its foot.
 - **How much sky** each place sees, worked out once: narrow streets and courtyards are darker.
 - **The street lamps** are one picture of light, worked out once, with houses in the way. From dusk it fades in. No
-  real light is added, however many lamps there are. Each lamp has a pool of its own (`lampMap`), a little stronger, longer or yellower than the next one's and never white on pale paving: brightest right under its head, less with every metre and with no rim anywhere, and between two lamps the road is a dark cool grey. Nothing warm is spread over open ground, or it would all be one muddy brown. At night a small warm glow stands at each lamp's
+  real light is added, however many lamps there are. Each lamp has a pool of its own (`lampMap`), a little stronger, longer or yellower than the next one's and never white on pale paving: brightest right under its head, less with every metre and with no rim anywhere, and past its pool its warmth is soon gone: between two lamps the road is a dark cool grey, lit by the sky alone (`TOWN` leaves the ground most of its cool). Nothing warm is spread over open ground, or it would all be one muddy brown. At night a small warm glow stands at each lamp's
   head, so you can see where the light comes from, from the air too (one draw call for all; none without a graphics card).
   Shop windows, and the home's own building, light the pavement right before them.
 - **Night** is dark over the roofs and lit below: a yard or a lane also gets a little light from the windows round it. What no lamp
   reaches has only cool moonlight, and shadows of the fixed Night's moon, so a block keeps its corners. Dry asphalt has a long soft sheen toward a street lamp. A street lamp is a cone that points down: on a wall its
-  light ends in a soft edge about the second floor, and over that only a weak warm glow from the pavement is left. Open ground between the lamps gets a little of the town's lit sky, so a crossing still reads.
+  light ends in a soft edge about the second floor, and over that only a weak warm glow from the pavement is left. Open ground between the lamps gets a little of the town's lit sky, so a crossing still reads: the pools are wide and run into each other, and between them the road is dim and even, never black. The same sky lies faintly on every car's lacquer, so a black car keeps its shape. A post's lamp is a ball of milk glass under a small cap, lit from the air too, with a small halo that gets fainter with distance.
 - **Lit windows** glow from dusk on, about a third of them (`share` in `houses.ts`), each a room with its own lamp behind the glass.
 - **Haze** goes in before the tone curve, so far houses sink into the sky's own colour. In the home's scene the street adds
   none near you (`air: 0`): engine/light draws the haze over everything there, and twice of it was a grey veil over the whole town.
@@ -143,7 +143,7 @@ exposure, and `air: 0` when it draws its own haze.
 ## The ground
 
 `ground.ts`. The carriageway, a pavement 12 cm above it and a granite kerb between them, with painted lines, drains and
-covers. It has the grain of its stone chips, and all that years do to it is fine or has a sharp edge (`WORN`): long thin cracks filled with tar, squares cut out and closed again, a joint along the parking lane. No broad soft clouds or blots: they look like soot, and like the shadow of a house, which has to stay the darkest thing on a road. Dirt gathers by the kerb, covers lie every dozen metres, fine nets of hair cracks show from close by, and a row of small stones runs along the kerb on both sides. Dashes run in the middle of the road only. Every parked car has a place of its own at the kerb: a line across at both ends with a short foot (`spec.cars`), never a line along or under it. Hatches lie in the pavement. Where the road ends is a map of distances, so its edge stays a clean curve up close.
+covers. It has the grain of its stone chips, and all that years do to it is fine or has a sharp edge (`WORN`): long thin cracks filled with tar (seen from the pavement only: from the air they would be lines of a pen), squares cut out and closed again, a joint along the parking lane. No broad soft clouds or blots: they look like soot, and like the shadow of a house, which has to stay the darkest thing on a road. Dirt gathers by the kerb, covers lie every dozen metres, fine nets of hair cracks show from close by, and a row of small stones runs along the kerb on both sides. Dashes run in the middle of the road only. Every parked car has a place of its own at the kerb: a line across at both ends with a short foot (`spec.cars`), never a line along or under it. Hatches lie in the pavement. Where the road ends is a map of distances, so its edge stays a clean curve up close.
 
 Tiling pictures cover the ground near you. **A photo from above** takes over between 26 and 70 m over the street, when
 there is one: at street height a photo's painted cars and shadows would look wrong. A street without its own photo uses
@@ -180,7 +180,7 @@ slopes, chimneys and dormers, a pitched one too; past the walls' own detail they
 **A face of its own.** By its own number each older house gets bands between the floors, corner stones or pilasters, a
 frieze, little gables over the best floor's windows, a ground floor of another colour, wider windows in the middle or
 slimmer ones at the ends, and more or less dirt. Newer ones get coloured panels and slab edges. All of it is worked out
-for every pixel. Some fronts also have bays that stand out, over which the wall's own windows simply go on, under a small roof of three slopes. The end wall under a pitched roof has a ledge at the eaves, two loft windows and a small round one (`GABLE`). Roofs near
+for every pixel. Some fronts also have bays that stand out, over which the wall's own windows simply go on, under a small roof of three slopes. Each side of a bay has a narrow window of its own on every floor. A wall against a lower neighbour is a fire wall (`FIREWALL`): brick where the plaster came off, the chimneys' breast, iron ties and a few small stair windows. The end wall under a pitched roof has a ledge at the eaves, two loft windows and a small round one (`GABLE`). Roofs near
 the home carry panes, pipes, boxes, aerials, rails and walks (`roofKit`), and show welds, patches and moss.
 
 **Up close it stands out for real.** On a computer, within 95 m, each window has a real sill and the best floors real hoods or little
@@ -197,8 +197,11 @@ mesh, so they cost triangles but no draw calls.
 `clear.ts`. In the building view a house that hides more than a tenth of the near walls of the home's own house goes, and
 comes back when it hides less than a twentieth. So does one that hides more than 16 % of the pavement and the street at the foot of
 those walls: a building seen without its street stands on nothing. It fades in a quarter of a second as a fine grain; with Reduce Motion it
-is simply gone. Its plot of ground stays. While you fly in, walk or look out of a window every house stands. The lamps'
+is simply gone. On its plot lies a small garden: a lawn with gravel paths (`ground.ts`). While you fly in, walk or look out of a window every house stands. The lamps'
 wires stay to be seen from the air, fainter with distance, and end at 170 m: a lamp never hangs on nothing.
+
+In a tall picture (a phone) every house goes that is nearer to the eye than 86 % of the way home (`TALL`): from so far off its roof would fill the lower half of the screen and hide the street.
+A house also goes when it stands within 52 m right before the eye, between it and the home (`LOOMS`): only a cropped piece of its wall or roof would be in the picture. While the camera moves there is some play, so nothing flickers; once it rests the choice is made again without play. The same view so always shows the same houses, whichever way the camera came.
 
 ## Trees, cars and small things
 
@@ -219,7 +222,8 @@ walk; somebody in a long coat and a scarf and a woman in a skirt stand (a phone 
 hair, skin, bag, height and build differ from one to the next. The drawing itself bends each one (`bodyShape`): six steps of a walk in turn, slighter or stouter, short or long hair, a knot or a hat; it costs no model and no draw. About 1000 triangles each across the street, a few simple
 shapes far away (`farPerson`, one draw for all of them, seen up to 460 m off, on a phone too; bikes and café tables have such a
 plain shape as well: `farBike`, `farCafe`). A street whose data has none gets a few on its pavements (`passersBy`); a `caller` stands like anybody
-else. The demo keeps the pavement right under the home empty: there the eye is on the rooms. Round the home somebody is on every crossing, and people meet under the lamps. **Cafés** put tables under parasols on the pavement. Lamps hang on wires over the street, stand on
+else. A bicycle across the street is `airBike` (round tyres with a pale rim, a frame of round tubes); its shadow is its own outline, in the same
+sheet and draw as people's. `ready` marks a person's hands so that a changed step never pulls them, and darkens what the body keeps the light from. No parked car has the colour of the two before it (`carColor`). The demo keeps the pavement right under the home empty: there the eye is on the rooms. Round the home somebody is on every crossing, and people meet under the lamps. **Cafés** put tables under parasols on the pavement. Lamps hang on wires over the street, stand on
 iron posts with a bell-shaped head, or are low ones for a park. One stands on three corners of the home's block, by the crossings. Round the sample home they are posts, clear of trees and parked cars.
 
 ## Far away

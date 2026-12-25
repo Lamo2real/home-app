@@ -27,15 +27,15 @@ export class Solid {
   /** The wall that what is added now belongs to: its number, from 1 (HouseMesh.walls); 0 for none. */
   wall = 0;
 
-  /** A flat shape with its corners in order round it, facing `n` (worked out from the corners when left out: then counter-clockwise from its front). */
-  face(p: V3[], uv: HousePoint[], mat: number, shade: number | number[] = 1, n?: V3) {
+  /** A flat shape with its corners in order round it, facing `n` (worked out from the corners when left out: then counter-clockwise from its front). `bent`: a way of its own for each corner, for cloth in folds. */
+  face(p: V3[], uv: HousePoint[], mat: number, shade: number | number[] = 1, n?: V3, bent?: V3[]) {
     const k = this.pos.length / 3;
     // From all its corners: two of them may be the same point (a bay's side where it meets the wall).
     const own = unit(p.slice(1, -1).reduce((t, q, i): V3 => { const c = cross(sub(q, p[0]!), sub(p[i + 2]!, p[0]!)); return [t[0] + c[0], t[1] + c[1], t[2] + c[2]]; }, [0, 0, 0] as V3));
     const f = n ?? own;
     p.forEach((q, i) => {
       this.pos.push(q[0], q[1], q[2]);
-      this.nor.push(f[0], f[1], f[2]);
+      this.nor.push(...(bent?.[i] ?? f));
       this.uv.push(uv[i]![0], uv[i]![1]);
       this.mat.push(mat, Math.round(255 * Math.max(0, Math.min(1, typeof shade === 'number' ? shade : shade[i]!))), this.marks, this.wall);
     });

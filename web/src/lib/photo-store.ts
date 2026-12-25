@@ -10,13 +10,15 @@ export type PhotoOf = {
   kind: 'scene' | 'idea' | 'room'; id: string;
   /** A scene or an idea: the room of the layout it is shown in. Null: the whole home's. Left out: the room picked on Home. */
   room?: string | null;
+  /** Shown as small as a stamp: made small too, so a page full of them is there within seconds. */
+  small?: boolean;
 };
 
 const urls = new Map<string, string>();
 const asked = new Map<string, number>();
 const seeing = new Set<() => void>(), asking = new Set<() => void>(), forgetting = new Set<() => void>();
-/** 'scene:movie', in a room 'scene@kitchen:movie', for the whole home 'scene@:movie'. Read by photoSpec in photo-plan.ts. */
-export const photoName = (of: PhotoOf) => `${of.kind}${of.room === undefined ? '' : `@${encodeURIComponent(of.room ?? '')}`}:${of.id}`;
+/** 'scene:movie', in a room 'scene@kitchen:movie', for the whole home 'scene@:movie'; a small one has '~' before it. Read by photoSpec in photo-plan.ts. */
+export const photoName = (of: PhotoOf) => `${of.small ? '~' : ''}${of.kind}${of.room === undefined ? '' : `@${encodeURIComponent(of.room ?? '')}`}:${of.id}`;
 
 export function setPhoto(name: string, url: string | null, none = false): void {
   if (none !== never.has(name)) { if (none) never.add(name); else never.delete(name); seeing.forEach((f) => f()); }
@@ -42,11 +44,22 @@ export const preferred = (): string | null => favourite;
 export const photosComing = (names: readonly string[]): boolean => making && names.some((n) => !urls.has(n) && !never.has(n));
 export const usePhotosComing = (names: readonly string[]): boolean => useSyncExternalStore(subscribe, () => photosComing(names), () => false);
 
+/** Cards you can see now: theirs are made before those further down the page. */
+const sight = new Map<string, number>(), widths = new Map<string, number>();
+export const inSight = (name: string): boolean => sight.has(name);
+/** How many of the screen's own points its widest mount is wide; 0 when it was not seen yet. */
+export const mountWidth = (name: string): number => widths.get(name) ?? 0;
+export function measurePhoto(name: string, width: number): void { if (width > mountWidth(name)) widths.set(name, width); }
+export function seePhoto(name: string): () => void {
+  sight.set(name, (sight.get(name) ?? 0) + 1);
+  return () => { const n = (sight.get(name) ?? 1) - 1; if (n > 0) sight.set(name, n); else sight.delete(name); };
+}
+
 /** Asks for a photograph for as long as it is on the screen. Returns how to stop asking. */
 export function askPhoto(name: string): () => void {
   asked.set(name, (asked.get(name) ?? 0) + 1);
   asking.forEach((f) => f());
-  return () => { const n = (asked.get(name) ?? 1) - 1; if (n > 0) asked.set(name, n); else asked.delete(name); };
+  return () => { const n = (asked.get(name) ?? 1) - 1; if (n > 0) asked.set(name, n); else { asked.delete(name); widths.delete(name); } };
 }
 /** The picture's address, or null until it is ready. `ask`: the card is on the screen, so its picture may be taken. */
 export function useHomePhoto(of: PhotoOf, ask = true): string | null {

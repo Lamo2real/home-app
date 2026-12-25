@@ -182,6 +182,28 @@ describe('the person', () => {
     expect(hip[1]!.y).toBeGreaterThan(hip[0]!.y + 0.08); // the right hand at the hip
     for (const [l, r] of [other, loose]) { expect(r!.x - l!.x).toBeGreaterThan(0.35); expect(Math.max(l!.y, r!.y)).toBeLessThan(0.95); } // each at its side, hanging
   });
+  it('no hand and no sleeve goes into his body, in any of the three ways he stands', async () => {
+    for (const pos of [[-0.3, -1.7], [2.75, 2.1], [0, 0]] as [number, number][]) {
+      const a = await person(), body: [THREE.Vector3, THREE.Vector3][] = [], arms: THREE.Vector3[] = [];
+      a.setPose(pose({ pos })); a.tick(10);
+      for (const { m, name } of skins(a.object).filter((s) => /^(sweater|rib|jeans|skin)$/.test(s.name))) {
+        const { position: p, normal: n, skinIndex: on, skinWeight: much } = m.geometry.attributes as Record<string, THREE.BufferAttribute>;
+        for (let i = 0; i < p!.count; i++) {
+          const most = [0, 1, 2, 3].reduce((b, k) => (much!.getComponent(i, k) > much!.getComponent(i, b) ? k : b), 0), of = m.skeleton.bones[on!.getComponent(i, most)]!.name, at = m.localToWorld(m.getVertexPosition(i, new THREE.Vector3()));
+          if (/^(hand|index|middle|ring|pinky|thumb|lowerarm)/.test(of)) arms.push(at);
+          else if (/^(pelvis|spine|thigh)/.test(of) && name !== 'skin') body.push([at, m.localToWorld(m.applyBoneTransform(i, new THREE.Vector3().fromBufferAttribute(p!, i).addScaledVector(new THREE.Vector3().fromBufferAttribute(n!, i), 0.01))).sub(at).normalize()]);
+        }
+      }
+      expect(arms.length).toBeGreaterThan(3000);
+      let inside = 0;
+      for (const v of arms.filter((_, i) => i % 4 === 0)) {
+        let near = 0.08, deep = 0;
+        for (const [b, out] of body) { const far = b.distanceTo(v); if (far < near) { near = far; deep = -v.clone().sub(b).dot(out); } }
+        if (deep > 0.004) inside++;
+      }
+      expect(inside, `way ${wayToStand(pos)}`).toBeLessThan(4); // of 950
+    }
+  });
   it('keeps the way he stands until he walks on: standing, he never changes over', async () => {
     const stand = { pos: [0, 0], heading: 0, turn: 0, speed: 0, phase: 0, anim: 'idle', look: { yaw: 0, pitch: 0 } } as const;
     let m = moveOn(AT_REST, { ...stand, pos: [0, 0] }, 10, PERSON_LEGS).moving;
@@ -190,6 +212,12 @@ describe('the person', () => {
     expect(m.stand).toBe(wayToStand([0, 0]));
     for (let i = 0; i < 60; i++) m = moveOn(m, { ...stand, pos: [0.95, -i / 45], speed: 1.33, phase: (i / 60) % 1, anim: 'walk' }, 1 / 60, PERSON_LEGS).moving;
     expect(m.stand).toBe(wayToStand([0.95, -59 / 45]));
+  });
+  it('wears cloth of one colour: no light or shade is painted on his jeans, and hardly any on his sweater', async () => {
+    for (const { m, name } of skins((await person()).object).filter((s) => /^(jeans|sweater|rib)$/.test(s.name))) {
+      const c = m.geometry.getAttribute('color'), all = Array.from({ length: c.count }, (_, i) => c.getX(i));
+      expect(Math.min(...all), name).toBeGreaterThan(0.75);
+    }
   });
   it('is never a black shape: each colour of his gives a little light, dark cloth and hair more, without a glow of another colour', async () => {
     for (const { m, name } of skins((await person()).object)) {

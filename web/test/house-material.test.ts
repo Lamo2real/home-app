@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { groundMaterial, houseUniforms, paneMaterial, shadowMaterial, wallMaterial } from '../src/engine/house/material';
+import { SunMap } from '../src/engine/house/sun-map';
 import { HousePictures, PICTURED, pictureUrl } from '../src/engine/house/pictures';
 import { drawPlain } from '../src/engine/light/no-card';
 import { DEMO_HOUSE } from '../src/engine/house/demo-house';
@@ -114,6 +115,8 @@ describe('the materials\' pictures', () => {
   it('asks only for the kinds the house has, and puts them in once the renderer is at hand', async () => {
     const asked: string[] = [], order: string[] = [];
     stub(async (src) => { asked.push(src); });
+    // A phone's reliefs go in at half their size: a canvas makes them so.
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ drawImage: () => {} } as never);
     const p = new HousePictures(['brick', 'plain', 'brick', 'seam'], true, 1), changed = vi.fn(), copy = vi.fn();
     p.onReady = changed;
     p.load();
@@ -207,5 +210,15 @@ describe('the materials\' pictures', () => {
     come.forEach((ok) => ok());
     await new Promise((ok) => setTimeout(ok, 5));
     expect(changed).not.toHaveBeenCalled();
+  });
+});
+
+describe('the sun map of the house', () => {
+  it('is a real depth picture from the start and again after it is given back: else Safari draws no house at all', () => {
+    const u = houseUniforms(materials, windows, pictures(), -9);
+    const real = () => { const t = u.hsSunMap.value; expect(t.isDepthTexture).toBe(true); expect(t.version).toBeGreaterThan(0); expect(t.compareFunction).toBe(THREE.LessEqualCompare); };
+    real();
+    new SunMap(u, [], 16).dispose();
+    real();
   });
 });

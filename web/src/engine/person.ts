@@ -45,8 +45,8 @@ const SIDES = { far: 0.36, near: 1.62 } as const;
 const ABOVE = { under: 0.5, over: 1.42 } as const;
 /** The nap of wool and cotton stands off the cloth and catches a little light where you look along it: this much of its own colour, never a line. */
 const NAP: Record<string, number> = { sweater: 0.34, rib: 0.3, jeans: 0.2 };
-/** How much deeper than in the file: the folds' slopes, and the contrast of the knit, and of the threads and the wear of the denim, about its own middle grey. */
-const DEEPER = { folds: 1.8, jeans: 0.5, wear: 1.1, knit: 2.2, knitSmall: 2.1 } as const;
+/** How much deeper than in the file: the folds' slopes, and the contrast of the knit about its own middle grey. */
+const DEEPER = { folds: 1.7, jeans: 0.95, knit: 2.05, knitSmall: 2 } as const;
 /** How much of a mirror each thing is, looked along. */
 const SHEEN: Record<string, number> = { sweater: 0.15, rib: 0.15, jeans: 0.2, hair: 0.45, fade: 0.3, skin: 0.6 };
 /** The knit is this much larger than in the file, and the sweater this much darker: you see its stitches from where the camera is. */
@@ -63,7 +63,7 @@ const FOLDS = `#include <normal_fragment_maps>
     normal = normalize( normal - cloth[ 0 ] * leans.x - cloth[ 1 ] * leans.y );
   #endif`;
 const LIGHT = `#include <aomap_fragment>
-  float kept = vPit * mix( 1.0, vPit, 0.55 );
+  float open_ = mix( vPit, 1.0, ends ), kept = open_ * mix( 1.0, open_, 0.55 );
   #ifdef USE_AOMAP
     kept *= mix( 0.5, 1.0, texture2D( aoMap, vAoMapUv ).r );
   #endif
@@ -86,16 +86,23 @@ const LIGHT = `#include <aomap_fragment>
 const inTheRoom = (m: THREE.MeshStandardMaterial) => {
   const cloth = m.name === 'sweater' || m.name === 'rib';
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { folds: { value: cloth ? DEEPER.folds : DEEPER.jeans }, knit: { value: cloth ? (smallScreen() ? DEEPER.knitSmall : DEEPER.knit) : m.name === 'jeans' ? DEEPER.wear : 1 }, sheen_: { value: SHEEN[m.name] ?? 1 }, nap: { value: NAP[m.name] ?? 0 } });
+    Object.assign(s.uniforms, { folds: { value: cloth ? DEEPER.folds : DEEPER.jeans }, knit: { value: cloth ? (smallScreen() ? DEEPER.knitSmall : DEEPER.knit) : 1 }, sheen_: { value: SHEEN[m.name] ?? 1 }, ends: { value: m.name === 'hair' ? 1 : 0 }, uneven: { value: m.name === 'skin' ? 1 : 0 }, nap: { value: NAP[m.name] ?? 0 } });
     s.vertexShader = `attribute float pit;\nvarying float vPit;\n${s.vertexShader}`.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vPit = pit;');
-    s.fragmentShader = `uniform float folds;\nuniform float knit;\nuniform float sheen_;\nuniform float nap;\nvarying float vPit;\n${s.fragmentShader}`.replace('#include <normal_fragment_maps>', FOLDS)
+    s.fragmentShader = `uniform float folds;\nuniform float knit;\nuniform float sheen_;\nuniform float nap;\nuniform float ends;\nuniform float uneven;\nvarying float vPit;\n${s.fragmentShader}`.replace('#include <normal_fragment_maps>', FOLDS)
       .replace('#include <map_fragment>', `#ifdef USE_MAP
     vec4 sampledDiffuseColor = texture2D( map, vMapUv );
     if ( knit > 1.0 ) { float mid = max( 0.01, dot( textureLod( map, vMapUv, 7.0 ).rgb, vec3( 0.333 ) ) ); sampledDiffuseColor.rgb *= pow( max( 0.01, dot( sampledDiffuseColor.rgb, vec3( 0.333 ) ) ) / mid, knit - 1.0 ); }
     diffuseColor *= sampledDiffuseColor;
+    // each hair at his nape ends at a height of its own
+    if ( ends > 0.5 && vPit < 0.999 && fract( sin( floor( vMapUv.x * 70.0 ) * 12.9898 ) * 43758.5453 ) > ( vPit - 0.1 ) / 0.9 ) discard;
+  #endif`)
+      // Skin shines in patches: where it is redder and darker, on ears, nose and nape, it is a little oily, the rest is dull.
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+  #ifdef USE_MAP
+    if ( uneven > 0.5 ) roughnessFactor = clamp( roughnessFactor + 0.1 + 2.2 * ( dot( sampledDiffuseColor.rgb, vec3( 0.333 ) ) / max( 0.02, dot( textureLod( map, vMapUv, 5.0 ).rgb, vec3( 0.333 ) ) ) - 1.0 ), 0.5, 0.95 );
   #endif`)
       // his own light too is the colour painted on his corners: a dark belt stays dark
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  #ifdef USE_COLOR\n    totalEmissiveRadiance *= min( vColor.rgb, vec3( 1.0 ) );\n  #endif\n  totalEmissiveRadiance *= vPit;')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  #ifdef USE_COLOR\n    totalEmissiveRadiance *= min( vColor.rgb, vec3( 1.0 ) );\n  #endif\n  totalEmissiveRadiance *= mix( vPit, 1.0, ends );')
       .replace('#include <aomap_fragment>', LIGHT);
   };
   m.customProgramCacheKey = () => 'lumen-person';
@@ -114,14 +121,16 @@ const CURL = [['index', 0.3], ['middle', 0.38], ['ring', 0.42], ['pinky', 0.42]]
  * hanger. So, in the file's own measure (1 is about 0.9 m; `y` up from his middle): the neck is this much thicker between the collar and
  * the hair, the cloth beside it rises by `lift` at the neck, down to nothing at the shoulders, and the collar comes in by `collar` at the sides and stands off by `nape` behind.
  */
-const NECK = { thick: 0.09, from: 0.62, full: 0.67, thins: 0.74, to: 0.82, lift: 0.042, collar: 0.02, nape: 0.012, under: 0.012, near: 0.075, far: 0.19, axis: [[0.6, -0.055], [0.7, -0.03], [0.8, 0]] } as const;
+const NECK = { thick: 0.09, from: 0.62, full: 0.67, thins: 0.74, to: 0.82, lift: 0.042, collar: 0.02, nape: 0.012, under: 0.02, near: 0.075, far: 0.19, axis: [[0.6, -0.055], [0.7, -0.03], [0.8, 0]] } as const;
+/** His chin was as short as a child's and drew back: from `lip` down it comes this much lower and further ahead, in the file's own measure. */
+const CHIN = { lip: 0.762, low: 0.738, down: 0.008, ahead: 0.009 } as const;
 /** The seam of his collar: how high over the floor it is looked for, m, and how wide its shade is, m, and how much of the light is left in it. */
 const COLLAR = { from: 1.3, wide: 0.03, shade: 0.55 } as const;
 /**
  * The locks at his nape end in points: dark on skin they were a row of thorns. So toward their ends they, and the short hairs
  * painted on the skin under them, take the colour of the skin, as hair cut short there does. Heights and depths in the file's own measure; `skin`: how many times the hair's own colour that is.
  */
-const NAPE = { gone: 0.782, whole: 0.828, behind: -0.02, beside: 0.03, skin: [5.6, 5, 4.7], most: 0.85 } as const;
+const NAPE = { gone: 0.79, whole: 0.85, behind: -0.02, beside: 0.03, skin: [5.6, 5, 4.7], most: 0.93 } as const;
 /** His shoes are worn leather, not white paint: this much of the file's colour. */
 const WORN: Record<string, number> = { shoe: 0.5, lace: 0.62, sole: 0.66 };
 /** Indigo that has been washed is a greyer blue than the file's. */
@@ -135,7 +144,8 @@ function shaped(x: number, y: number, z: number, cloth: boolean): [number, numbe
   const mz = k < 1 ? low[1] + (mid[1] - low[1]) * k : mid[1] + (top[1] - mid[1]) * (k - 1), dz = z - mz, r = Math.hypot(x, dz);
   if (!cloth) {
     const s = 1 + NECK.thick * smooth(y, NECK.from, NECK.full) * (1 - smooth(y, NECK.thins, NECK.to)) * (1 - smooth(r, 0.12, 0.17));
-    return [x * s, y, mz + dz * s];
+    const chin = (1 - smooth(y, CHIN.low, CHIN.lip)) * smooth(y, 0.69, 0.722) * smooth(z, 0.04, 0.11);
+    return [x * s, y - CHIN.down * chin, mz + dz * s + CHIN.ahead * chin];
   }
   const near = (1 - smooth(r, NECK.near, NECK.far)) * smooth(y, 0.5, 0.62), in_ = r ? near / r : 0;
   // It rises beside and behind the neck, not at the throat.
@@ -245,6 +255,7 @@ export class Person implements Avatar {
       material.emissiveMap = material.map;
       material.emissiveIntensity = OWN_LIGHT[material.name] ?? OWN;
       material.userData.own = OWN_MORE[material.name];
+      if (/^(skin|sweater|jeans)$/.test(material.name)) material.side = THREE.DoubleSide; // beside his ears and over his hem there are gaps as thin as a hair: the room behind him showed as white specks and a white line
       if (material.name !== 'eye') inTheRoom(material);
       // The short hairs painted on his skin, down the nape and at the temples, get thinner and thinner: cut out they were specks and spikes.
       if (material.name === 'fade') Object.assign(material, { transparent: true, alphaTest: 0.03, depthWrite: false });
@@ -305,9 +316,13 @@ export class Person implements Avatar {
           if (far > r) k *= 1 - 0.85 * Math.max(0, d.dot(n) / far * 0.8 + 0.2) * (r / far) ** 2;
         }
         if (name === 'jeans') k *= 0.42 + 0.58 * smooth(hem[+(p.z > 0)]! - p.y, 0, 0.09);
+        // The fold that lies over his hem faces the ceiling: lit as his shoulders are, it was a white line across his back.
+        if (name === 'sweater' && p.y < 1.15) k *= 1 - 0.6 * smooth(n.y, 0.2, 0.75);
         if (name === 'sweater' && p.y > COLLAR.from) k *= COLLAR.shade + (1 - COLLAR.shade) * Math.min(1, Math.min(...sewn.map((q) => q.distanceTo(p))) / COLLAR.wide);
         out[i] = k * (0.7 + 0.3 * smooth(p.y, 0, 0.42));
       }
+      // His hair keeps in it how many of the hairs are still there, from 0.1 (none).
+      if (name === 'hair') { const from = m.geometry.getAttribute('position'); for (let i = 0; i < many; i++) out[i] = 0.1 + 0.9 * (1 - (1 - smooth(from.getY(i), NAPE.gone - 0.025, NAPE.whole - 0.02)) * (1 - smooth(from.getZ(i), NAPE.behind, NAPE.beside))); }
       m.geometry.setAttribute('pit', new THREE.BufferAttribute(out, 1));
     }
   }

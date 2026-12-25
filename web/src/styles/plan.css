@@ -135,14 +135,16 @@
 /* Off: a plain grey symbol. Dashed: no light is linked to it yet. */
 .pl-lamp[data-lit='false'] { fill: #a9a59e; stroke: #57524b; }
 .pl-lamp[data-linked='false'] { stroke-dasharray: 2.5 2; }
-.pl-ceiling[data-lit='false'] { fill: rgba(169, 165, 158, 0.18); stroke: rgba(87, 82, 75, 0.4); }
 .pl-shade[data-lit='false'] { fill: #c9c5bd; fill-opacity: 0.3; stroke: rgba(87, 82, 75, 0.45); }
 .pl-lamp[data-warn='true'] { stroke: var(--plan-bad); }
 .pl-lamp-glow { fill: none; pointer-events: none; }
-/* The sign of a lamp, as on Home: a raised key with a bulb, grey while off, warm while on. */
+/* The sign of a lamp, as on Home: a raised key that says its kind, grey while off, warm while on, and the short stem to a lamp that stands. */
 .pl-sign { pointer-events: none; }
 .pl-sign > circle { fill: #f3efe8; stroke: rgba(52, 42, 32, 0.72); stroke-width: 1.2; }
-.pl-sign > path { fill: none; stroke: #40372d; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.pl-sign { color: #40372d; filter: drop-shadow(0 1px 1.2px rgba(20, 16, 12, 0.4)); }
+.plan-canvas[data-low] .pl-sign { filter: none; }
+.pl-stem { stroke: #f7f4ee; stroke-width: 2; pointer-events: none; }
+.pl-stem-edge { stroke: rgba(28, 23, 18, 0.72); stroke-width: 4; }
 .pl-sign[data-lit='true'] > circle { fill: #ffd591; stroke: rgba(92, 58, 22, 0.85); }
 .pl-sign[data-linked='false'] > circle { stroke-dasharray: 2.5 2; }
 .pl-sign[data-warn='true'] > circle { stroke: var(--plan-bad); }
@@ -153,18 +155,19 @@
 .pl-fixture * { pointer-events: none; }
 .pl-fixture [data-hit] { pointer-events: stroke; }
 .pl-fixture circle[data-hit] { pointer-events: all; }
-/* A ceiling light covers its real 30 cm: see-through, so the furniture under it still shows. */
-.pl-ceiling[data-lit='false'] { fill: rgba(201, 197, 189, 0.72); }
-.pl-ceiling[data-lit='true'] { fill: rgba(255, 214, 150, 0.42); stroke: rgba(150, 92, 34, 0.55); }
+/* A ceiling light is its sign alone: a second ring round it would look like a second lamp. */
+.pl-ceiling[data-lit]:not([data-warn='true']) { fill: none; stroke: none; }
 .pl-recessed { fill: rgba(42, 35, 29, 0.7); stroke-width: 1.2; }
 .pl-aim { stroke: color-mix(in srgb, var(--plan-mark) 75%, transparent); stroke-width: 1.5; stroke-linecap: round; }
 .pl-arm { stroke: rgba(36, 26, 18, 0.5); stroke-width: 1.3; stroke-linecap: round; }
 .pl-shade { fill-opacity: 0.32; stroke: rgba(36, 26, 18, 0.4); stroke-width: 1; }
 /* A lamp that stands, from above: a cloth shade, open at the top. */
 .pl-shade-top, .pl-shade-top[data-lit='false'] { fill: #e6dccb; fill-opacity: 1; stroke: rgba(70, 52, 34, 0.6); }
-.pl-shade-top[data-lit='true'] { fill: #ffe0ad; }
+.pl-shade-top[data-lit='true'] { fill: #f3dcb8; stroke: rgba(122, 82, 40, 0.5); }
 .pl-shade-open { fill: #b9ac99; stroke: rgba(70, 52, 34, 0.35); stroke-width: 0.8; }
-.pl-shade-open[data-lit='true'] { fill: #fff3d9; }
+.pl-shade-open[data-lit='true'] { fill: #ffefcd; stroke: none; }
+/* Inside a shade nothing is marked: the sign says what it is. */
+.pl-lamps .pl-lamp-in { fill: none; stroke: none; filter: none; }
 .pl-wall-lamp[data-shade='true'] { fill-opacity: 0.85; }
 .pl-strip { stroke: #8b867e; stroke-width: 4; stroke-linecap: round; fill: none; }
 .pl-strip[data-lit='true'] { stroke: #ffc46b; }

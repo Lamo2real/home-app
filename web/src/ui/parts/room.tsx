@@ -1,8 +1,11 @@
 /** One room's lamps as one (docs/LOOK.md "Pages"): what they do now, one switch, one dimmer, and a line per lamp. */
 import { Sun, SunDim } from 'lucide-react';
 import { useState, type CSSProperties } from 'react';
+import type { Light } from '../../../../shared/contract';
+import { fixtureKindForArchetype } from '../../lib/catalog';
 import { describeLamp, useApp, useAppStore, viewLight, type LightView } from '../context';
 import { Opal, useGlow } from './lamp';
+import { LampSign } from './LampSign';
 
 export type RoomSum = { views: LightView[]; lit: LightView[]; avg: number; away: number };
 
@@ -49,6 +52,12 @@ export function RoomDimmer({ roomId, name, sum, signs }: { roomId: string; name:
   );
 }
 
+/** A lamp's own glass with the sign of its kind on it, the same as over the 3D home: what stands on the plan says which kind, or else Hue does. */
+export function LampMark({ light, on, glow }: { light: Light; on: boolean; glow?: CSSProperties }) {
+  const kind = useApp((s) => s.layout.fixtures.find((f) => f.hueLightId === light.id)?.kind ?? fixtureKindForArchetype(light.archetype));
+  return <Opal className="sign" on={on} glow={glow}><LampSign kind={kind} /></Opal>;
+}
+
 /** One lamp in a list: its glass, its name, what it does, its own switch. The name opens its panel. */
 export function LampRow({ v, label, index = 0 }: { v: LightView; label?: string; index?: number }) {
   const store = useAppStore();
@@ -58,7 +67,7 @@ export function LampRow({ v, label, index = 0 }: { v: LightView; label?: string;
   return (
     <div className="light-row" style={{ ['--i' as string]: Math.min(index, 8) }}>
       <button className="light-row-btn" onClick={() => store.select({ kind: 'light', id: v.light.id })}>
-        <Opal on={on} glow={own} />
+        <LampMark light={v.light} on={on} glow={own} />
         <span className="light-row-text">
           <span className="light-row-name">{v.light.name}</span>
           <span className="light-row-meta num" data-state={v.light.reachable ? v.state : 'failed'}>{describeLamp(v)}</span>

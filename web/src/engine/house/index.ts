@@ -7,11 +7,13 @@ import * as THREE from 'three';
 import { housePoint, type HousePlace, type HousePoint, type HouseSpec } from '../../lib/house-spec';
 import { buildHouse, lowRoof, materialList, onRoofs, PIECES, windowList, type HouseMesh, type Piece } from './build';
 import { drawsPlain } from '../light/no-card';
+import { houseMaterials, shopGlows } from './shops';
 import { groundMaterial, houseUniforms, LAMPS, seeThrough, STACKS, paneMaterial, shadowMaterial, wallMaterial, windowGlow, windowGlowMaterial, type HouseUniforms } from './material';
-import { FRONTS, frontTops, homeFront, type HomeFront } from './front';
+import { TOPS, frontTops, homeFront, type HomeFront } from './front';
 import { HousePictures } from './pictures';
 import { sectionGeometry } from './section';
 import { bySector } from '../sectors';
+import { SunMap } from './sun-map';
 
 /** The pieces' names in the scene. */
 export const PIECE_NAMES: Record<Piece, string> = { below: 'below', home: 'home-floor', above: 'above', roof: 'roof' };
@@ -60,8 +62,8 @@ export class HouseModel {
 
   /** The home's own front, standing round its rooms once the house is open (front.ts); its walls, where they face, and what its shaders read. */
   private readonly front: THREE.Mesh[] = [];
-  private readonly ways: HomeFront['ways'] = [];
-  private readonly frontOwn = { hsCut: { value: 1e6 }, hsLid: { value: 0 }, hsFade: { value: 1 }, hsFront: { value: 1 }, hsTops: { value: new Float32Array(FRONTS * 2).fill(1) } };
+  private readonly tops: Pick<HomeFront, 'ways'> = { ways: [] };
+  private readonly frontOwn = { hsCut: { value: 1e6 }, hsLid: { value: 0 }, hsFade: { value: 1 }, hsFront: { value: 1 }, hsTops: { value: new Float32Array(TOPS).fill(1) } };
 
   /** `was`: the house this one takes the place of, not yet disposed of: its pictures are used again when they fit. */
   constructor(spec: HouseSpec, place: HousePlace, o: { anisotropy?: number; small?: boolean; mine?: (x: number, z: number) => boolean; was?: HouseModel; rooms?: HousePoint[][]; wall?: number } = {}) {
@@ -75,7 +77,7 @@ export class HouseModel {
     this.tallest = built.tallest;
     const kinds = materials.map((m) => m.kind), small = !!o.small;
     this.pictures = o.was?.pictures.share(kinds, small) ?? new HousePictures(kinds, small, o.anisotropy ?? 1);
-    this.uniforms = houseUniforms(materials, windowList(spec), this.pictures, built.heights.ground, onRoofs(spec), storeys(spec));
+    this.uniforms = houseUniforms(materials, windowList(spec), this.pictures, built.heights.ground, onRoofs(spec), storeys(spec), shopGlows(Object.keys(houseMaterials(spec))));
     this.uniforms.hsTop.value = built.tallest;
     spec.bodies.flatMap((b) => (b.things ?? []).filter((t) => t.kind === 'chimney')).slice(0, STACKS).forEach((t, i) => { const p = housePoint(place, t.at); this.uniforms.hsStacks.value[i]!.set(p[0], p[1], Math.max(t.size[0], t.size[1]) / 2, 1); });
     const walls = wallMaterial(this.uniforms), panes = paneMaterial(this.uniforms), shadow = { walls: shadowMaterial(this.uniforms, 'walls'), panes: shadowMaterial(this.uniforms, 'panes') };
@@ -161,7 +163,7 @@ export class HouseModel {
     // Without a graphics card the home keeps its plain walls: nothing more is built or drawn.
     const front = o.rooms && o.wall && !drawsPlain() ? homeFront(built.solid.home, built.panes.home, built.walls, o.rooms) : null;
     if (!front) return;
-    this.ways = front.ways;
+    this.tops = front;
     const mine = { ...this.uniforms, ...this.frontOwn }, high = o.wall!;
     for (const [list, material] of [[front.solid, wallMaterial(mine)], [front.panes, paneMaterial(mine)]] as const) {
       const mesh = new THREE.Mesh(list.geometry(), material);
@@ -172,7 +174,7 @@ export class HouseModel {
       mesh.onBeforeRender = (renderer, _scene, camera) => {
         this.pictures.upload(renderer as THREE.WebGLRenderer);
         const m = camera.matrixWorld.elements, l = Math.hypot(m[8]!, m[10]!);
-        if (l > 1e-3) frontTops(this.ways, m[8]! / l, m[10]! / l, high, this.frontOwn.hsTops.value);
+        if (l > 1e-3) frontTops(this.tops, m[8]! / l, m[10]! / l, high, this.frontOwn.hsTops.value);
       };
       this.front.push(mesh);
       this.root.add(mesh);
@@ -257,9 +259,17 @@ export class HouseModel {
     if (k.hsMatD.value[material]) k.hsMatD.value[material]!.z = tex ? 1 : 0;
   }
 
+  /** Looking out: the shadows the sun throws on the house's own yard (sun-map.ts). `to`: toward the sun, null when it is down. Made at the first walk by day. */
+  sunOn(renderer: THREE.WebGLRenderer, to: THREE.Vector3 | null, small: boolean) {
+    if (drawsPlain() || (!to && !this.sunMap)) return;
+    (this.sunMap ??= new SunMap(this.uniforms, this.meshes.map((m) => m.mesh), small ? 1024 : 2048)).draw(renderer, to);
+  }
+  private sunMap: SunMap | null = null;
+
   /** The materials' and openings' textures and triangles go with the house. */
   dispose() {
     this.pictures.dispose();
+    this.sunMap?.dispose();
     const seen = new Set<THREE.Material>();
     for (const { mesh } of this.meshes) {
       mesh.geometry.dispose();

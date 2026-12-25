@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { KIND, ROOF_DEEP, SECTION_Y, sectionGeometry } from '../src/engine/house/section';
 import { buildHouse, lowRoof } from '../src/engine/house/build';
 import { DEMO_HOUSE } from '../src/engine/house/demo-house';
-import { FRONTS, frontTops, homeFront, MARK } from '../src/engine/house/front';
+import { FRONTS, frontTops, homeFront, MARK, TOPS } from '../src/engine/house/front';
 import { LOW_RISE } from '../src/engine/house/low-roof';
 import { insideBy, outsideBy } from '../src/lib/facade';
 import { seatHouse } from '../src/lib/house-spec';
@@ -117,17 +117,26 @@ describe('the home\'s own front', () => {
       walls.add(mat[i * 4 + 3]!); ups.add(Math.round(nor[i * 3 + 1]! * 100));
       d.push(pos[i * 3 + 1]! - 1000);
     }
-    expect(walls.size).toBe(front.ways.length);
+    expect(walls.size).toBe(front.ways.length); // one stone on each wall, none in between
     expect(Math.min(...d)).toBeLessThan(-0.02); // it hangs down before the plaster
     expect(Math.max(...d)).toBeGreaterThan(0.03); // and lies over the bricks (build.ts capOf: at most 0.025 over the cut)
     expect([...ups].sort((a, b) => a - b)).toEqual([-100, 0, 71, 100]);
     expect(mat.some((m, i) => i % 4 === 2 && m === MARK.sawn)).toBe(true);
   });
   it('is cut low towards you and whole on the far side; a house without rooms near a wall has none', () => {
-    const tops = new Float32Array(FRONTS * 2), low = front.ways.map(([x, z]) => z > 0.9 || x > 0.9);
-    frontTops(front.ways, Math.SQRT1_2, Math.SQRT1_2, 2.5, tops);
-    // Its two ends stand as high as the wall itself: beside a low one you see it sawn through.
-    front.ways.forEach((_, k) => { expect(tops[k]).toBeCloseTo(low[k] ? 0.99 : 2.49, 3); expect(tops[k + FRONTS]).toBe(tops[k]); });
+    const tops = new Float32Array(TOPS), low = front.ways.map(([x, z]) => z > 0.9 || x > 0.9);
+    frontTops(front, Math.SQRT1_2, Math.SQRT1_2, 2.5, tops);
+    // Its two ends stand as high as the wall itself: beside a low one you see it end.
+    front.ways.forEach((_, k) => { expect(tops[k]).toBeCloseTo(low[k] ? 0.29 : 2.49, 3); expect(tops[k + FRONTS]).toBe(tops[k]); });
+    // Where a low one meets a whole one nothing stands in between: the whole one ends in one straight cut, plastered from its foot to its stone.
+    const { pos, mat } = front.solid, ends = new Map<number, number[]>();
+    for (let i = 0; i < pos.length / 3; i++) {
+      const k = mat[i * 4 + 3]!;
+      expect(k).toBeLessThan(FRONTS + front.ways.length);
+      if (k >= FRONTS) ends.set(k - FRONTS, [...(ends.get(k - FRONTS) ?? []), pos[i * 3 + 1]!]);
+    }
+    expect([...ends.keys()].sort()).toEqual(front.ways.map((_, k) => k));
+    for (const y of ends.values()) expect([...new Set(y)].sort((a, b) => a - b)).toEqual([-0.12, 1000]);
     expect(homeFront(built.solid.home, built.panes.home, built.walls, [])).toBeNull();
   });
 });

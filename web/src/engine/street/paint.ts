@@ -42,16 +42,17 @@ vec3 stCabin(vec3 p, vec3 d) {
   vec3 at = p + d * min(t, s), seat = vec3(0.1, 0.097, 0.092) * (0.45 + 0.75 * smoothstep(0.75, 1.2, at.y)); 
   // Where the way leaves the cabin: by the far window it is light, by the roof, a door or the floor dark.
   float side = ((d.x > 0.0 ? 0.68 : -0.68) - p.x) / d.x, end = ((d.z > 0.0 ? 0.75 : -1.75) - p.z) / d.z, o = min(max(side, 0.0), max(end, 0.0)); float y = p.y + d.y * o;
-  stThrough = min(t, s) < o ? 0.0 : smoothstep(0.98, 1.04, y) * smoothstep(1.4, 1.34, y);
+  // A pane leans out over the door: what goes straight down behind it meets the sill, not the street.
+  stThrough = smoothstep(0.12, 0.4, o) * (min(t, s) < o ? 0.0 : smoothstep(0.98, 1.04, y) * smoothstep(1.4, 1.34, y));
   return min(t, s) < o ? (t < s ? seat : vec3(0.03)) : vec3(0.014);
 }
 // What a coat of lacquer or a pane sees that way: road, the row of houses with its windows and the edge of its roofs, sky.
-vec3 stRound(vec3 d, float open) {
+vec3 stRound(vec3 d, float open, float panes) {
   float flat_ = max(length(d.xz), 1e-3), up = d.y / flat_, way = atan(d.z, d.x) + (vStP.x + vStP.z) * 0.021, edge = sqrt(max(0.0, 1.0 / clamp(open, 0.12, 0.9) - 1.0));
   float house = floor(way * 1.9), roof = edge * (0.72 + 0.2 * stHash(vec2(house, 3.0))) + 0.06, px = 0.07 + 0.12 * up;
   vec3 sky = mix(stHaze * 1.05, stZenith, pow(clamp(d.y, 0.0, 1.0), 0.55));
   vec2 g = vec2(fract(way * 9.6), fract(up * 5.5 / max(edge, 0.3)));
-  float pane = smoothstep(0.12, 0.45, g.x) * smoothstep(0.88, 0.55, g.x) * smoothstep(0.1, 0.42, g.y) * smoothstep(0.94, 0.62, g.y) * smoothstep(0.24, 0.1, px);
+  float pane = smoothstep(0.12, 0.45, g.x) * smoothstep(0.88, 0.55, g.x) * smoothstep(0.1, 0.42, g.y) * smoothstep(0.94, 0.62, g.y) * smoothstep(0.24, 0.1, px) * panes;
   vec3 wall = stAcross * (0.8 + 0.6 * stHash(vec2(house, 9.0))) * (1.0 - 0.6 * pane);
   wall += pane * step(0.52, stHash(floor(vec2(way * 9.6, up * 5.5 / max(edge, 0.3))))) * stNight * stGlowK * (0.3 + 0.7 * stGlassy) * vec3(0.42, 0.26, 0.12);
   vec3 road = stAcross * (0.42 + 0.25 * smoothstep(-0.6, -0.1, up));
@@ -112,15 +113,19 @@ export const CAR_COLOR = /* glsl */ `
 /** After the light is added up: lacquer and glass mirror the street in place of three's own light from all round. */
 export const CAR_LAST = /* glsl */ `
   if (vCar.w != 0.0) {
-    vec3 to = inverseTransformDirection(reflect(-geometryViewDir, geometryNormal), viewMatrix), in_ = stRound(to, stOpen);
-    float graze = pow(1.0 - saturate(dot(geometryNormal, geometryViewDir)), 5.0), k = stGlassy * (0.085 + 0.9 * graze) + stCoat * (0.075 + 0.62 * graze);
+    vec3 to = inverseTransformDirection(reflect(-geometryViewDir, geometryNormal), viewMatrix), up_ = inverseTransformDirection(geometryNormal, viewMatrix), in_ = stRound(to, stOpen, 1.0 - stCoat * smoothstep(0.35, 0.7, up_.y)); // on a roof or a bonnet the windows of a house would be blotches
+    float graze = pow(1.0 - saturate(dot(geometryNormal, geometryViewDir)), 5.0), k = stGlassy * (0.085 + 0.9 * graze) + stCoat * (0.095 + 0.62 * graze);
     k *= 1.0 - 0.85 * stSnow * smoothstep(0.55, 0.85, vStN.y);
     // A pane is cool: it takes the houses' brown out of what it mirrors.
     vec3 cool = mix(vec3(dot(in_, vec3(0.2126, 0.7152, 0.0722))) * vec3(0.93, 1.0, 1.09), in_, 0.45);
-    reflectedLight.indirectSpecular = mix(in_, cool, stGlassy) * k;
+    reflectedLight.indirectSpecular = mix(in_, cool, max(stGlassy, 0.7 * stCoat)) * k;
     // Little light gets into the cabin; by the far windows one sees the street again.
-    reflectedLight.directDiffuse *= 1.0 - 0.72 * stGlassy; reflectedLight.indirectDiffuse = reflectedLight.indirectDiffuse * (1.0 - 0.45 * stGlassy) + stGlassy * stThrough * stAcross * 0.42;
+    reflectedLight.directDiffuse *= 1.0 - 0.72 * stGlassy; reflectedLight.indirectDiffuse = reflectedLight.indirectDiffuse * (1.0 - 0.45 * stGlassy) + stGlassy * stThrough * dot(stAcross, vec3(0.2126, 0.7152, 0.0722)) * vec3(0.17, 0.19, 0.205);
+    // The sun is one hard spot in glass, not a tan veil over the whole pane.
+    reflectedLight.directSpecular *= 1.0 - 0.94 * stGlassy - 0.4 * stCoat;
     // The street lamps stand in the lacquer as small soft lights.
     vec3 lamp = normalize(vec3(stTo.x, 0.3 + 0.8 * stFlat, -stTo.y) + 1e-4); float sees = max(dot(to, lamp), 0.0);
     reflectedLight.indirectSpecular += stLamp * min(1.0, stFlat + length(stTo)) * (0.3 * (stCoat + stGlassy) * pow(sees, 90.0) + 0.015 * stCoat * pow(sees, 12.0));
+    // And the town's pale night sky lies on every roof and bonnet: a black car has a shape too.
+    reflectedLight.indirectSpecular += stNight * stGlowK * stCoat * vec3(0.03, 0.033, 0.039) * (0.25 + 0.75 * smoothstep(-0.1, 0.9, to.y));
   }`;

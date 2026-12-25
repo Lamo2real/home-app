@@ -34,7 +34,7 @@ export function RoomsPage() {
   const unassigned = home?.lights.filter((l) => !l.roomId) ?? [];
   // The first rooms' own photographs come first: the small ones of the scenes wait until those are there.
   const layout = useApp((s) => s.layout);
-  const pictures = useMemo(() => (home ? [...matchRooms(layout, home).values()].slice(0, 4).map((r) => photoName({ kind: 'room', id: r.id })) : []), [layout, home]);
+  const pictures = useMemo(() => (home ? [...matchRooms(layout, home).values()].slice(0, 2).map((r) => photoName({ kind: 'room', id: r.id })) : []), [layout, home]);
   const roomsComing = usePhotosComing(pictures);
   // Two cards stand side by side on a computer. One with fewer lamps than the one beside it has room for more scenes.
   const pairs = useMediaQuery(PAIR_QUERY), two = useMediaQuery(TWO_LAMPS_QUERY);
@@ -115,7 +115,7 @@ function RoomPanel({ room, wait, spare }: { room: Room; wait?: boolean; spare?: 
             <p className="room-panel-meta num"><RoomWords sum={sum} /></p>
           </div>
           {layoutRoomId && roomPhotosSupported(layoutRoomId) && (
-            <button className="btn ghost room-photos-btn" aria-label={`Photos of ${room.name}`} onClick={() => navigate(photosUrl(layoutRoomId))}>
+            <button className="btn room-photos-btn" aria-label={`Photos of ${room.name}`} onClick={() => navigate(photosUrl(layoutRoomId))}>
               <Images size={20} aria-hidden="true" /> <span className="room-photos-word">Photos</span>
             </button>
           )}
@@ -128,27 +128,31 @@ function RoomPanel({ room, wait, spare }: { room: Room; wait?: boolean; spare?: 
         <div className="light-rows">
           {sum.views.map((v, i) => <LampRow key={v.light.id} v={v} index={i} label={real ? `${v.light.name}, ${room.name}` : v.light.name} />)}
         </div>
-        {real && <RoomScenes room={room} ask={!wait} many={!!spare} />}
+        {real && <RoomScenes room={room} planRoom={layoutRoomId} ask={!wait} many={!!spare} />}
       </div>
     </section>
   );
 }
 
-/** Three scenes for this room alone (`many`: up to six), one press each, with the shelf's own pictures; at the foot of every card on a computer. */
-function RoomScenes({ room, ask, many }: { room: Room; ask: boolean; many: boolean }) {
+/**
+ * Three scenes for this room alone (`many`: six), one press each, always three in a row, so every key on the page is as wide as the next.
+ * Their pictures are of this very room (`planRoom`), and come in together: until all are there each is the same plain mount.
+ */
+function RoomScenes({ room, planRoom, ask, many }: { room: Room; planRoom: string | null; ask: boolean; many: boolean }) {
   const store = useAppStore();
   const home = useApp((s) => s.home), pending = useApp((s) => s.pending);
   const wide = useMediaQuery(PAIR_QUERY);
+  const all = store.scenes;
+  const can = home ? ['reading', 'evening', 'dinner', 'work', 'movie', 'night'].flatMap((id) => all.filter((s) => s.id === id && !goesDark(s, home, room.id))) : [];
+  const shown = can.slice(0, many && can.length >= 6 ? 6 : 3), of = (s: AppScene) => ({ kind: 'scene', id: s.id, room: planRoom ?? NOT_ON_PLAN, small: true }) as const;
+  const coming = usePhotosComing(shown.map((s) => photoName(of(s))));
   if (!wide || !home || !room.lightIds.length) return null;
-  const all = store.scenes, active = activeScene(all, intendedHome(home, pending), room.id);
-  const some = ['reading', 'evening', 'dinner', 'work', 'movie', 'night'].flatMap((id) => all.filter((s) => s.id === id && !goesDark(s, home, room.id))).slice(0, many ? 6 : 3);
-  // Whole rows: three, or four in two rows, or six.
-  const shown = some.slice(0, some.length === 5 ? 4 : 6);
+  const active = activeScene(all, intendedHome(home, pending), room.id);
   return (
-    <div className="room-scenes" data-two={shown.length === 4 || undefined} role="group" aria-label={`Scenes for ${room.name}`}>
+    <div className="room-scenes" role="group" aria-label={`Scenes for ${room.name}`}>
       <p className="room-scenes-title" aria-hidden="true">Scenes for this room</p>
       {shown.map((s) => <button key={s.id} className="chip" aria-pressed={active === s.id} aria-label={`${s.name} in ${room.name}`} onClick={() => store.applyScene(s.id, room.id)}>
-        <Photo of={{ kind: 'scene', id: s.id }} light={s.swatch} ask={ask} /><span className="chip-text">{s.name}</span>
+        <Photo of={of(s)} light={s.swatch} ask={ask} wait={coming} /><span className="chip-text">{s.name}</span>
       </button>)}
     </div>
   );

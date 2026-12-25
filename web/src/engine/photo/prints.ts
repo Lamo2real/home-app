@@ -37,7 +37,7 @@ void main() {
 }`;
 
 const DEVELOP = `
-uniform sampler2D t; uniform vec3 wb; uniform float ev; uniform float day; uniform float low; uniform float punch;
+uniform sampler2D t; uniform vec3 wb; uniform float ev; uniform float day; uniform float low; uniform float punch; uniform float crisp;
 uniform sampler2D street; uniform float lift; uniform mat3 look; uniform vec2 lens; uniform vec3 eye; uniform vec2 px; varying vec2 u;
 float rnd(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 float puff(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(rnd(i), rnd(i + vec2(1.0, 0.0)), f.x), mix(rnd(i + vec2(0.0, 1.0)), rnd(i + 1.0), f.x), f.y); }
@@ -106,7 +106,8 @@ void main() {
   vec2 p = vec2(u.x, 1.0 - u.y);
   vec3 c = at(p), n = (at(p + vec2(px.x, 0.0)) + at(p - vec2(px.x, 0.0)) + at(p + vec2(0.0, px.y)) + at(p - vec2(0.0, px.y))) * 0.25;
   // Averaging many drawings leaves a picture a little soft: a touch of sharpness, never enough for a rim round things.
-  gl_FragColor = vec4(clamp(c + clamp((c - n) * 0.8, -0.05, 0.05), 0.0, 1.0), 1.0);
+  // One of few drawings (crisp 0) still has grain on its edges, and is left as it is.
+  gl_FragColor = vec4(clamp(c + crisp * clamp((c - n) * 0.8, -0.05, 0.05), 0.0, 1.0), 1.0);
 }`;
 
 /**
@@ -163,7 +164,7 @@ export function darkroom(renderer: THREE.WebGLRenderer) {
   const add = flat(ADD, { t: { value: null }, k: { value: new THREE.Vector3(1, 1, 1) }, ka: { value: 0 }, cap: { value: new THREE.Vector3() }, packed: { value: 0 } }, true);
   const pack = flat(PACK, { t: { value: null } });
   const meter = flat(METER, { t: { value: null } });
-  const develop = flat(DEVELOP, { t: { value: null }, wb: { value: new THREE.Vector3(1, 1, 1) }, ev: { value: 1 }, day: { value: 0 }, low: { value: 0 }, punch: { value: 1.2 }, street: { value: null }, lift: { value: 0 }, look: { value: new THREE.Matrix3() }, lens: { value: new THREE.Vector2() }, px: { value: new THREE.Vector2() }, eye: { value: new THREE.Vector3() } });
+  const develop = flat(DEVELOP, { t: { value: null }, wb: { value: new THREE.Vector3(1, 1, 1) }, ev: { value: 1 }, day: { value: 0 }, low: { value: 0 }, punch: { value: 1.2 }, crisp: { value: 1 }, street: { value: null }, lift: { value: 0 }, look: { value: new THREE.Matrix3() }, lens: { value: new THREE.Vector2() }, px: { value: new THREE.Vector2() }, eye: { value: new THREE.Vector3() } });
   const smooth = flat(SMOOTH, { t: { value: null }, base: { value: null }, geo: { value: null }, px: { value: new THREE.Vector2() }, wide: { value: 1 }, keep: { value: 1 }, div: { value: 0 }, mul: { value: 0 } });
   const quad = new FullScreenQuad(add);
   let canvas: HTMLCanvasElement | null = null;
@@ -178,6 +179,8 @@ export function darkroom(renderer: THREE.WebGLRenderer) {
   };
   return {
     addTo,
+    /** All it draws with, to be built before it is needed. */
+    looks: [add, pack, smooth, meter, develop] as const,
     /** The same light in half the memory, for `addTo` alone. The one it came from is given back. */
     pack(light: THREE.WebGLRenderTarget): THREE.WebGLRenderTarget {
       const to = print8(light.width, light.height);
@@ -201,7 +204,7 @@ export function darkroom(renderer: THREE.WebGLRenderer) {
       other.dispose();
     },
     /** `sum`: the mixed light. `lift`: from its average brightness, how much to lift it. Reads back without waiting on the chip. */
-    async develop(sum: THREE.WebGLRenderTarget, o: { lift: (average: number) => number; wb: RGB3; day: number; low: number; cam: THREE.PerspectiveCamera; street: { picture: THREE.WebGLRenderTarget; lift: number } | null }, own: (go: () => void) => void): Promise<Blob | null> {
+    async develop(sum: THREE.WebGLRenderTarget, o: { lift: (average: number) => number; wb: RGB3; day: number; low: number; crisp: number; cam: THREE.PerspectiveCamera; street: { picture: THREE.WebGLRenderTarget; lift: number } | null }, own: (go: () => void) => void): Promise<Blob | null> {
       const w = sum.width, h = sum.height, small = print8(METER_W, METER_H), big = print8(w, h);
       try {
         own(() => { meter.uniforms.t!.value = sum.texture; draw(meter, small); });
@@ -211,7 +214,7 @@ export function darkroom(renderer: THREE.WebGLRenderer) {
         for (let i = 0; i < m.length; i += 4) if (m[i + 2]! > 127) { s += ((m[i]! + m[i + 1]! / 255) / 255) * 28 - 14; n++; }
         const u = develop.uniforms;
         own(() => {
-          u.t!.value = sum.texture; u.ev!.value = o.lift(2 ** (s / Math.max(1, n))); u.day!.value = o.day; u.low!.value = o.low; u.punch!.value = 1.2 + 0.12 * o.day;
+          u.t!.value = sum.texture; u.ev!.value = o.lift(2 ** (s / Math.max(1, n))); u.day!.value = o.day; u.low!.value = o.low; u.crisp!.value = o.crisp; u.punch!.value = 1.2 + 0.12 * o.day;
           (u.wb!.value as THREE.Vector3).set(...o.wb);
           (u.px!.value as THREE.Vector2).set(1 / w, 1 / h);
           u.street!.value = o.street?.picture.texture ?? null; u.lift!.value = o.street?.lift ?? 0;

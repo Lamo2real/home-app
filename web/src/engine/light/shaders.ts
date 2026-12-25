@@ -45,6 +45,10 @@ uniform vec4 ltHaze;
 uniform vec4 ltFill;
 vec3 ltW; vec3 ltWn;
 #ifdef LT_OUTSIDE
+// Toward the sun as the camera sees it, for what stands outside: a fixed mood's sun may come in at your windows from another side (rooms.ts sunInto). The still view's pieces of the sky keep their own way.
+uniform vec4 ltSunOut;
+bool ltOwnSun() { return ltSunOut.w > 0.5 && ltMode.y < 0.5; }
+vec3 ltSunWay(vec3 way) { return ltOwnSun() ? mat3(viewMatrix) * ltSunOut.xyz : way; }
 // Never in the home, said before anything is built: all that is only for its rooms is left out of these shaders, and there are many of them.
 const float ltIn = 0.0; const float ltFar = 1.0; const float ltUnder = 1.0;
 #else
@@ -317,6 +321,8 @@ const SOFT = /* glsl */ `
     float ltInRoom = ltIn * step(0.0, ltAmb.r);
     // Seen from above the rooms are open: less sky the deeper you look, more on what faces up. Standing inside: none.
     float ltOpen = mix(mix(0.38, 0.95, clamp((ltW.y - ltHome.x) / max(ltHome.y - ltHome.x, 0.1), 0.0, 1.0)), 0.0, ltHome.w);
+    // By night that is all a dark room has: what faces up (a bed, a table, the edge of a bath) catches it down there too, and stands out from its own sides; and those are not lost in a black floor.
+    ltOpen += (1.0 - ltHome.w) * (1.0 - ltHaze.w) * (0.55 * max(ltWn.y, 0.0) * step(0.1, ltW.y) + 0.22 * (1.0 - clamp((ltW.y - ltHome.x) / max(ltHome.y - ltHome.x, 0.1), 0.0, 1.0)));
     vec3 ltSky = mix(mix(vec3(1.0), ltSkyIn.rgb, ltIn), ltOpen * ltSkyIn.rgb, ltInRoom);
     iblIrradiance += (1.0 - ltMode.x) * ltUnder * ltFront() * ltSky * getIBLIrradiance( geometryNormal );
     ltAmb = ltInRoom * max(ltAmb, vec3(0.0));
@@ -629,6 +635,10 @@ export function installLight() {
   // highlights: a floor would show one dot for every direction.
   swap(C, 'lights_fragment_begin', 'getDirectionalLightInfo( directionalLight, directLight );', `getDirectionalLightInfo( directionalLight, directLight );
 		#if defined( LT_LIT ) && UNROLLED_LOOP_INDEX == 0
+		#ifdef LT_OUTSIDE
+		// (The shadows in three's map are those of the sun in the room; what is outside has its own: house/sun-map.ts, street/light.ts.)
+		if ( ltOwnSun() ) { directLight.direction = ltSunWay( directLight.direction ); directLight.visible = false; }
+		#endif
 		vec3 ltShine = reflectedLight.directSpecular;
 		material.specularColor = ltF0; material.specularF90 = ltF90; material.roughness = ltR0;
 		// A floor in the sun is wood in the sun, not a mirror of it.

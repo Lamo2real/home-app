@@ -10,6 +10,7 @@ import { groundAt, ownHouses, type AreaKind, type P2, type StreetSpec } from '..
 import { drawsPlain } from '../light/no-card';
 import { reliefZ } from '../pictures/squeeze';
 import { GROUND_FILES, layers, picture, plainLayers, setOf } from './assets';
+import { boundsOf } from './houses';
 import { outside, type Quality, type StreetLight } from './light';
 import { areaOf, contours, fillRing, hasKerb, readMap, roadMap, shareRing, simplify, toLine, type Area } from './maps';
 
@@ -53,7 +54,7 @@ const WORN = /* glsl */ `{
       // Each stretch between two joints came out of another lorry: hardly another grey, with an edge.
       vec2 tileAt = stG * vec2(0.043, 0.057) + vec2(1.7, 5.3); float load = stHash(floor(tileAt) + 61.0); stC *= 0.84 + 0.32 * load; stC = mix(stC, stC * vec3(1.05, 1.0, 0.93), load);
       vec2 seamAt = (0.5 - abs(fract(tileAt) - 0.5)) / vec2(0.043, 0.057); stC *= 1.0 - 0.3 * stLine(min(seamAt.x, seamAt.y), 0.03, stPxm);
-      float dark = 0.0, far_ = 1.0 - 0.55 * smoothstep(0.02, 0.09, stPxm); // seen from the air they are hardly there
+      float dark = 0.0, far_ = 0.7 * (1.0 - smoothstep(0.008, 0.02, stPxm)); // from the air they would be lines of a pen: there they are gone
       // Long cracks across the way and along it, filled with a thin line of tar: each wanders a little and ends somewhere.
       for (int k = 0; k < 2; k++) {
         vec2 p = (k == 0 ? stG : stG.yx) + float(k) * 41.0, size = vec2(7.3, 11.9), f = fract(p / size), id = floor(p / size) + float(k) * 19.0;
@@ -71,7 +72,10 @@ const WORN = /* glsl */ `{
       float dirt = (1.0 - smoothstep(0.2, 0.95, along + 0.5 * (stN3 - 0.5) + 0.25 * grit)); stC = mix(stC, stC * vec3(0.76, 0.74, 0.71), (0.6 - 0.3 * stNight) * dirt);
       if (stA == 2) stC = mix(stC, vec3(dot(stC, vec3(0.3, 0.6, 0.1))) * vec3(1.02, 1.0, 0.98), 0.7); // the small stones by the kerb: grey granite
       // A few drips of oil where cars stand, no larger than a hand.
-      float drop = smoothstep(0.86, 0.9, stNoise(stG * 4.6 + 44.0)); stC *= 1.0 - 0.3 * drop * (1.0 - smoothstep(1.4, 2.0, along)) * (1.0 - smoothstep(0.05, 0.14, stPxm));
+      float drop = smoothstep(0.86, 0.9, stNoise(stG * 4.6 + 44.0)); stC *= 1.0 - 0.18 * drop * (1.0 - smoothstep(1.4, 2.0, along)) * (1.0 - smoothstep(0.012, 0.03, stPxm));
+      // Rain runs along the kerb to the drains: a dark line of wet dirt, broken here and there, and pale dust next to it. Rubber leaves a thin darker lane in each wheel's track.
+      float gut = (1.0 - smoothstep(0.42, 0.62, along)) * smoothstep(0.34, 0.6, stNoise(stG * 0.42 + 90.0) + 0.25 * grit); stC *= 1.0 - 0.3 * gut;
+      stC *= 1.0 + 0.16 * smoothstep(0.55, 0.8, along) * (1.0 - smoothstep(0.9, 1.5, along)) * stNoise(stG * vec2(0.8, 0.7) + 33.0);
     }`;
 
 export type Ground = { group: THREE.Group; triangles: number; load: (anisotropy: number) => Promise<void>; setPhotos: (photos: readonly GroundPhoto[], anisotropy: number) => void; dispose: () => void; roads: { map: Float32Array; area: Area } };
@@ -138,6 +142,18 @@ export function* buildGround(spec: StreetSpec, light: StreetLight, quality: Qual
       }
     }
     for (let i = 0; i < cells * cells; i++) if (!paved[i] && road[i]! > 0) put(i, 'gravel');
+    // Where a house steps aside (clear.ts) lies a small garden and not bare sand: a lawn with a gravel path round it and one across each way.
+    for (const h of spec.houses) {
+      const o = h.outline, box = boundsOf(o), mx = (box[0] + box[2]) / 2, my = (box[1] + box[3]) / 2;
+      let long = 0, ux = 1, uy = 0;
+      o.forEach((a, i) => { const b = o[(i + 1) % o.length]!, l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l > long) { long = l; ux = (b[0] - a[0]) / l; uy = (b[1] - a[1]) / l; } });
+      const rim = [...o, o[0]!];
+      fillRing(fine, [o], (i) => {
+        if (paved[i] || road[i]! <= 0) return;
+        const e = fine.x0 + ((i % cells) + 0.5) * fine.cell, n = fine.y0 + (Math.floor(i / cells) + 0.5) * fine.cell, x = e - mx, y = n - my;
+        if (toLine(rim, e, n).d > 1.6 && Math.abs(x * ux + y * uy) > 0.9 && Math.abs(x * uy - y * ux) > 0.9) put(i, 'grass');
+      });
+    }
     // An area takes only its share of the cells on its edge: first of what lay there before all areas, then of the areas
     // before it, so two lawns side by side leave no seam.
     const maps = special ? [kinds, over] : [kinds], bare = maps.map((m) => m.slice()), taken = new Float32Array(cells * cells), old = new Float32Array(8);
@@ -247,7 +263,7 @@ vec3 stMirrored(vec2 from, vec3 d) {
     ${drawsPlain() ? '' : `{ // Only along a straight way: where roads meet everybody turns as he likes, and the tracks end softly before it.
       float step1 = stFine.z; vec2 rise1 = vec2(texture2D(stRoad, stF + vec2(step1, 0.0)).r, texture2D(stRoad, stF + vec2(0.0, step1)).r) - stKerb, on1 = vec2(-rise1.y, rise1.x) / max(length(rise1), 1e-3) * 4.5 * step1;
       float same = 1.0 - smoothstep(0.35, 1.3, max(abs(texture2D(stRoad, stF + on1).r - stKerb), abs(texture2D(stRoad, stF - on1).r - stKerb))); wheel *= same; oil *= same; }`}
-    stC *= 1.0 + ${drawsPlain() ? '0.07 * wheel - 0.05 * oil' : '(0.25 * wheel - 0.15 * oil) * (0.75 + 0.5 * stNoise(vec2(along * 1.7, 0.0) + stG * 0.21))'};
+    stC *= 1.0 + ${drawsPlain() ? '0.07 * wheel - 0.05 * oil' : '(0.32 * wheel - 0.18 * oil) * (0.65 + 0.7 * stNoise(vec2(along * 1.7, 0.0) + stG * 0.21))'};
     ${drawsPlain() ? '' : WORN}
     // Old asphalt gives way where the wheels run: a net of hair cracks that branch and end. Finer than a pixel from the air, so there is none there.
     float tired = smoothstep(0.5, 0.72, stN1 * 0.55 + stNoise(stG * 0.19 + 2.0) * 0.45 + 0.1 * wheel) * (1.0 - smoothstep(0.006, 0.026, stPxm));
@@ -331,13 +347,13 @@ vec3 stMirrored(vec2 from, vec3 d) {
     rough: 'roughnessFactor = mix(0.93, 0.28, stSoak);',
     mirror: 'stShine',
     // The lamps stand at the crossings: under each the dark road shows its pool as plainly as the pale pavement does, and next to lamps the moon counts for less.
-    light: 'if (vLevel < 0.5) stLamps *= vec3(1.7, 1.75, 1.85); stLit *= 1.0 - 0.45 * stNight;',
+    light: 'if (vLevel < 0.5) { stLamps *= vec3(1.55, 1.72, 1.95); stLamps += stLow * stGlowK * vec3(0.125, 0.108, 0.082); } stLit *= 1.0 - 0.45 * stNight;',
     // Dry asphalt is worn smooth: looking along it toward a street lamp a long soft sheen lies on it, wider than the lamp's own pool.
     last: /* glsl */ `
   if (vLevel < 0.5 && stNight > 0.02) {
     vec3 stEyeTo = -normalize(vStEye), stLampTo = normalize(vec3(stTo.x, 0.3 + 0.5 * length(stTo), -stTo.y));
     float stGloss = pow(max(normalize(stEyeTo + stLampTo).y, 0.0), 9.0) * (0.35 + 0.65 * pow(1.0 - clamp(stEyeTo.y, 0.0, 1.0), 2.0));
-    reflectedLight.indirectSpecular += stLamp * (stFlat + 0.5 * length(stTo)) * stGloss * 0.011 * (0.8 + 0.4 * stN3);
+    reflectedLight.indirectSpecular += stLamp * (stFlat + 0.2 * length(stTo)) * stGloss * 0.009 * (0.8 + 0.4 * stN3);
   }`,
     glow: /* glsl */ `
   if (stPool > 0.01) {
@@ -502,7 +518,7 @@ vec3 stMirrored(vec2 from, vec3 d) {
       await Promise.allSettled([
         layers(LAYERS.map((k) => `${dir}${k}-c.webp`), size, true, anisotropy).then((t) => take(own.stTiles, t)),
         // The bumps are soft: the small ones look the same and take a quarter of the memory.
-        layers(LAYERS.map((k) => `${GROUND_FILES}${setOf(true)}${k}-n.webp`), 512, false, anisotropy).then((t) => take(own.stBumps, t)),
+        layers(LAYERS.map((k) => `${GROUND_FILES}${setOf(true)}${k}-n.webp`), low ? 256 : 512, false, anisotropy).then((t) => take(own.stBumps, t)),
         ...([0, 1] as const).map(async (i) => { const p = spec.photos[i]; if (p) lay(i, await picture(p.url), p, anisotropy); }),
       ]);
     },

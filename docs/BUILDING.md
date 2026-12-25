@@ -93,7 +93,7 @@ cut open at its floor, with the street round it: the navy grid is only in the to
 - **Outside, the camera looks a little lower the nearer and the lower it is** (`camera-fit.ts` `aimDown`): what the scene bar would hide is
   the foot of the building and its pavement. The whole building on screen: at its middle, as the flight leaves it. On an upright phone
   the camera stays a little higher (`LOWEST`), or the roof across the street hides the street.
-- **The cut is a real section** (`house/front.ts`): one stone coping lies on all the home's outer walls, over the plaster's edge and over the bricks, with broken edges, a small overhang, mortar joints and the shade it throws. Where a wall is cut lower, the one that meets it ends in sawn brick between its coats of plaster (`MARK.sawn`; inner walls: `endOf` in build.ts).
+- **The cut is a real section** (`house/front.ts`): one stone coping lies on all the home's outer walls, over the plaster's edge and over the bricks, with broken edges, a small overhang, mortar joints and the shade it throws. At a corner where a whole wall meets a low one, the whole one ends in one straight cut from its stone down to the low one's: nothing stands in between (`frontTops`). The ends of walls are plastered (`MARK.sawn`: the side that looks into the room).
 - **From the street** the whole house stands between the bars (`fitUpright`, camera-fit.ts): the lower the camera, the further off it stays, so no roof is behind the keys. From the air you may go as near as you like.
 - **Reduce motion:** no flight and no fade, a cut to the end.
 - The engine draws only while the camera or the fade moves: the building view, standing still, draws nothing
@@ -280,7 +280,7 @@ courtyard, until a real photo from above shows it. The grain of the three is mad
 
 ### Materials
 
-Each kind has two pictures, its tone and its relief (`web/public/assets/facade/v1`, 1024 px, and 512 px in `s/` for phones
+Each kind has two pictures, its tone and its relief (`web/public/assets/facade/v1`, 1024 px, and 512 px in `s/` for phones; a phone's reliefs go in at 256
 and the low quality path); the house's own colours go on top. The shader (`material.ts`) adds what a photo of one square metre
 cannot: slow patches, mended plaster over metres, dirt splashed up from the pavement, hollows that see less sky, pale and warm fields metres wide and less daylight low down between the houses. Plaster is one coat: its colour hardly changes over a metre, what you see is its
 grain, in two sizes that go before they are smaller than a pixel; what the pictures have wider than a hand is taken out, or it would come back as blotches every two metres. Rain leaves its dirt only where it runs: at a few joints
@@ -325,9 +325,12 @@ the room behind is a grey depth, and the glass shows a bright piece of sky over 
 
 Two shop windows beside each other are one shop, and no two shops beside each other sell the same (`house/shops.ts`): books, a cafe,
 flowers, clothes, a bakery. Through the glass you see its goods on a deck right behind the pane, tables or a counter, and what stands
-along the walls; the lamps are on by day too. Over its windows is one word in letters, what it sells and never a name; a cafe and a
-flower shop have an awning. Letters and awnings are added to the house's own materials, when its spec has shop windows and room for
-them, so no spec changes. Without a graphics card there are neither.
+along the walls; the lamps are on by day too, bright enough to be seen from the street. Over its windows, or over one of them where a bay or
+a pipe is in the way, is a painted board with one word on it in raised letters, what it sells and never a name; small lamps light it softly at
+night. A cafe and a flower shop have an awning: a roller on the wall, cloth that hangs a little between its seams, a hem in scallops, a bar and two
+iron arms; under it the wall and the glass are in the shade. A house's first ten shops (`DRESSED`) have all of that, the rest of a very big one a
+simpler kind, so it stays within its triangles. Letters, boards and awnings are added to the house's own materials, when its spec has shop
+windows and room for them, so no spec changes. Without a graphics card there are neither.
 
 ### At night
 
@@ -389,3 +392,9 @@ is never laid on the roof.
 - `api/src/home_api/models.py` `Building`: validation and limits.
 - `web/e2e/building.spec.ts`. The other specs open inside the home: `web/e2e/test.ts` sets `lumen.startView` to
   `home` unless a spec chose a start view itself.
+
+## Out of the windows
+
+Walking inside, you look out at the yard and the house across it: the whole building stands round you, but for the wall right before your rooms.
+By day the sun's own shadows lie on it, from eaves, sills, balconies, dormers and the wings (`house/sun-map.ts`): one picture of the house from the
+sun, drawn at the first walk by day and again only when the sun has moved. Without a graphics card it is not made.

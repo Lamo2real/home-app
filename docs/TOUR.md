@@ -388,7 +388,8 @@ How the engine does it (`engine/blueprint.ts`, `lib/tour-shots.ts`):
   view squeezed in and nothing culled, uploads every texture of the real look, runs one shadow pass, then clears to
   navy (the glow planes are shown for it even before the lamps' state
   is in, as when the tour opens straight at /tour): three's `compile()` leaves out the clipped materials. It then waits on a GPU fence, so
-  the first move starts only once the shaders are built; the tour opens in blueprint. An e2e check counts 0 program
+  the first move starts only once the shaders are built; the tour opens in blueprint. The person's file, when it comes in
+  late, and the photographs on the cards wait until the tour is over: their shaders would be built in the middle of a move. An e2e check counts 0 program
   links from the plan to the whole home, still (again opened straight at /tour from the building view), and no frame of a move over three times the median or 100 ms, whichever is more (a lit room's frames reach
   about twice the median on software GL; in WebKit the median is the screen's 17 ms). Pacing is judged only where the
   median frame is under 100 ms: CI's software GL on a big screen is too slow to judge, and there the link count is the check.

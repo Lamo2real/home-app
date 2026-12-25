@@ -112,7 +112,7 @@ export function HomeMap({ pin, view, onPin }: { pin: Pin; view: number; onPin: (
 
   return (
     <div className="home-map-wrap">
-      <div className="home-map" ref={hostRef} role="application" aria-label="Map of your home. Drag the pin, or tap the map, to put it on your building." />
+      <div className="home-map" ref={hostRef} role="application" aria-label="Map of your home. Drag the pin, or press the map, to put it on your building." />
       {touch && !failed && <p className="home-map-hint">Use two fingers to move the map.</p>}
       {failed && <p className="home-map-failed">The map couldn’t load. You can still type the two numbers below.</p>}
     </div>

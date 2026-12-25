@@ -12,10 +12,8 @@ export type Placed = { x: number; y: number; w: number; h: number; clear: boolea
 
 /** How far from a lamp's middle a name must stay, px: its ring and rim. */
 export const LAMP_CLEAR = 18;
-/** The same for a lamp that is off: a small dot. */
-export const OFF_CLEAR = 11;
-/** The same for the small mark a lamp has at rest on a computer. */
-export const QUIET_CLEAR = 13;
+/** The same for the small sign a lamp has at rest on a computer, on or off. */
+export const QUIET_CLEAR = 14;
 /** From the edge of a shade to the middle of its small mark, px. */
 const BESIDE = 14;
 const STEP = 6, FAR = 120, TURNS = 16;
@@ -95,7 +93,7 @@ export function besideLamps(
 }
 
 /** Half a small mark and its rim, px. */
-const MARK = 11;
+const MARK = 12;
 /** How far a mark may stand from its lamp's shade, px, and from a lamp that has no shade in the picture: its button still reaches it. */
 const REACH = [18, 22, 27, 33] as const, ROAM = [0, 10, 18, 26, 34, 42] as const;
 const AROUND = 16;
@@ -136,7 +134,7 @@ export function signLamps(
       if (!off && turn) continue;
       // Right first, then left, then further round.
       const a = (turn * Math.PI * 2) / AROUND, dx = Math.cos(a) * off, dy = Math.sin(a) * off, x = me.x + dx, y = me.y + dy;
-      let bad = off + (me.hidden ? 0 : 3 * Math.abs(Math.sin(a))) - (n === kept ? STAY : 0);
+      let bad = (off + (me.hidden ? 0 : 3 * Math.abs(Math.sin(a)))) - (n === kept ? STAY : 0);
       if (bad >= least) continue;
       for (const o of all) if (o.id !== me.id && !o.hidden) bad += 6 * Math.max(0, o.half + MARK + 2 - Math.hypot(o.x - x, o.y - y));
       for (const q of taken) bad += 6 * Math.max(0, 30 - Math.hypot(q.x - x, q.y - y));
@@ -162,7 +160,7 @@ export const TAG_OFF = 30;
  * Names beside their lamps (docs/LOOK.md "Lamps"): right, left, over, then under, whichever is free of the other lamps,
  * the names before it, the keys and an open panel. `clear` is false where no side is free: then the least bad one.
  */
-export function tagLamps(tags: readonly NameSize[], lamps: readonly Spot[], blocks: readonly Box[], box: Box, off = TAG_OFF, clear = OFF_CLEAR): Map<string, LampTag> {
+export function tagLamps(tags: readonly NameSize[], lamps: readonly Spot[], blocks: readonly Box[], box: Box, off = TAG_OFF, clear = QUIET_CLEAR): Map<string, LampTag> {
   const out = new Map<string, LampTag>(), taken: Box[] = [];
   for (const me of tags) {
     let best: LampTag | null = null, least = Infinity, at: Box | null = null;

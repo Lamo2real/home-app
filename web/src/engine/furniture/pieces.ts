@@ -121,17 +121,75 @@ function fronts(piece: Kit, x0: number, x1: number, y0: number, y1: number, z: n
 const BASE = '#a9ada0', GAP = '#57534c';
 const FRONT = '#e9e4da', CABINET = '#d6cdbf';
 
-/** A sink with its tap, let into a worktop at height `y`. `tap`: the tap stands no nearer to the wall than this. */
-function basin(solid: Kit, x: number, y: number, z: number, w: number, d: number, dress: Dress, tap = -Infinity) {
-  // The bowl: its floor and walls just under the rim, dark towards the drain.
-  solid.box(M.chrome, w, 0.006, d, x, y - 0.002, z, 0.002);
-  dress.kit.box(M.small, w - 0.05, 0.003, d - 0.05, x, y + 0.0035, z, 0.001, '#6d7072');
-  dress.kit.box(M.small, w - 0.12, 0.0025, d - 0.12, x, y + 0.0055, z, 0.001, '#55585a');
-  dress.kit.post(M.chrome, 0.024, 0.004, x, y + 0.007, z, 0.024, 16);
+/** How deep a kitchen sink is, metres, and how round its corners are. */
+const BOWL = 0.17;
+/**
+ * A steel sink with its tap, let into a worktop at height `y`: a rim lying on the stone, then one skin of steel down its walls,
+ * round into its floor and to the drain. Less light gets down there: that is on its corners. `tap`: the tap stands no nearer to
+ * the wall than this. `shallow`: no hole is sawn for it (a machine without a graphics card, a very small worktop).
+ */
+function basin(solid: Kit, x: number, y: number, z: number, w: number, d: number, dress: Dress, tap = -Infinity, shallow = false) {
+  if (shallow) {
+    solid.box(M.chrome, w, 0.006, d, x, y - 0.002, z, 0.002);
+    dress.kit.box(M.small, w - 0.05, 0.003, d - 0.05, x, y + 0.0035, z, 0.001, '#6d7072');
+  } else {
+    // In from the size, height over the worktop, how round (metres), how light.
+    const R = 0.055, rings: [inside: number, up: number, round: number, light: number][] = [[0, 0, 0.03, 0.7], [0.0004, 0.0022, 0.03, 1], [0.002, 0.003, 0.03, 1], [0.016, 0.003, R, 1], [0.0185, 0.0018, R, 0.98], [0.02, -0.003, R, 0.9]];
+    for (const q of [0.15, 0.35, 0.6, 0.8]) rings.push([0.02 + 0.008 * q, -BOWL * q, R, 0.88 - 0.34 * q]);
+    for (let i = 1; i <= 5; i++) { const a = (i / 5) * Math.PI / 2, bend = BOWL * 0.2; rings.push([0.028 + bend * (1 - Math.cos(a)), -BOWL + bend * (1 - Math.sin(a)), R, 0.54 - 0.1 * Math.sin(a)]); }
+    rings.push([Math.min(w, d) * 0.3, -BOWL - 0.003, 0.05, 0.56], [Math.min(w, d) / 2 - 0.046, -BOWL - 0.006, 0.045, 0.5]);
+    const PER = 6, N = PER * 4 + 4, pos: number[] = [], col: number[] = [], index: number[] = [], own = new THREE.Color('#c3c6c8');
+    rings.forEach(([inside, up, round, light], j) => {
+      const hw = w / 2 - inside, hd = d / 2 - inside, r = Math.min(round, hw, hd);
+      for (let i = 0; i < N; i++) {
+        const corner = Math.floor(i / (PER + 1)), a = (corner + (i % (PER + 1)) / PER) * Math.PI / 2, sx = corner === 0 || corner === 3 ? 1 : -1, sz = corner < 2 ? 1 : -1;
+        pos.push(x + sx * (hw - r) + r * Math.cos(a), y + up, z + sz * (hd - r) + r * Math.sin(a));
+        col.push(own.r * light, own.g * light, own.b * light);
+        if (j) { const p = j * N + i, q = j * N + ((i + 1) % N); index.push(p - N, p, q, p - N, q, q - N); }
+      }
+    });
+    // Its floor, shut at the drain.
+    const last = (rings.length - 1) * N;
+    for (let i = 1; i < N - 1; i++) index.push(last, last + i + 1, last + i);
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)).setAttribute('color', new THREE.Float32BufferAttribute(col, 3)).setIndex(index);
+    g.computeVertexNormals();
+    solid.add(M.steel, g);
+    // The strainer: a ring, a dark well and its basket.
+    dress.kit.post(M.chrome, 0.043, 0.003, x, y - BOWL - 0.005, z, 0.04, 28);
+    dress.kit.post(M.small, 0.031, 0.0012, x, y - BOWL - 0.0018, z, 0.031, 24, '#2b2c2d');
+    dress.kit.post(M.chrome, 0.012, 0.007, x, y - BOWL - 0.0015, z, 0.009, 16);
+    for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; dress.kit.bar(M.chrome, [x + 0.011 * Math.cos(a), y - BOWL + 0.0005, z + 0.011 * Math.sin(a)], [x + 0.031 * Math.cos(a), y - BOWL + 0.0005, z + 0.031 * Math.sin(a)], 0.0022, 6); }
+  }
   const tz = Math.max(z - d / 2 - 0.035, tap);
-  dress.kit.post(M.chrome, 0.024, 0.05, x, y, tz, 0.02, 16);
-  dress.kit.pipe(M.chrome, [[x, y + 0.04, tz], [x, y + 0.2, tz], [x, y + 0.3, tz + 0.03], [x, y + 0.31, tz + 0.1], [x, y + 0.27, tz + 0.17], [x, y + 0.22, tz + 0.18]], 0.011, 10);
-  dress.kit.bar(M.chrome, [x + 0.02, y + 0.05, tz], [x + 0.075, y + 0.075, tz + 0.01], 0.006);
+  dress.kit.post(M.chrome, 0.027, 0.006, x, y, tz, 0.026, 24);
+  dress.kit.post(M.chrome, 0.021, 0.075, x, y, tz, 0.0195, 24);
+  dress.kit.pipe(M.chrome, [[x, y + 0.06, tz], [x, y + 0.2, tz], [x, y + 0.3, tz + 0.03], [x, y + 0.31, tz + 0.1], [x, y + 0.27, tz + 0.17], [x, y + 0.22, tz + 0.18]], 0.0115, 16);
+  // Its mouth, and the lever on its side.
+  dress.kit.bar(M.chrome, [x, y + 0.225, tz + 0.179], [x, y + 0.198, tz + 0.181], 0.0135, 16);
+  dress.kit.bar(M.chrome, [x + 0.016, y + 0.05, tz], [x + 0.034, y + 0.05, tz], 0.013, 16);
+  dress.kit.bar(M.chrome, [x + 0.03, y + 0.052, tz], [x + 0.088, y + 0.082, tz + 0.012], 0.005, 10);
+}
+
+/** A worktop with its sink's hole sawn out of it, its edges just taken off. `hole`: middle and size. */
+function sawnTop(w: number, t: number, d: number, y: number, [hx, hz, hw, hd]: readonly [number, number, number, number]): THREE.BufferGeometry {
+  const e = 0.003, s = new THREE.Shape(), rect = (p: THREE.Path, x: number, z: number, a: number, b: number) => p.moveTo(x - a, z - b).lineTo(x + a, z - b).lineTo(x + a, z + b).lineTo(x - a, z + b).lineTo(x - a, z - b);
+  rect(s, 0, 0, w / 2 - e, d / 2 - e);
+  const hole = new THREE.Path();
+  rect(hole, hx, -hz, hw / 2 + e, hd / 2 + e);
+  s.holes.push(hole);
+  const g = new THREE.ExtrudeGeometry(s, { depth: t - 2 * e, bevelEnabled: true, bevelThickness: e, bevelSize: e, bevelSegments: 1, curveSegments: 1 });
+  return g.rotateX(-Math.PI / 2).translate(0, y + e, 0);
+}
+
+/** A fridge opens beside the worktop: a round steel bar on each of its two doors, on two feet, and its maker's plate. `z`: its doors. */
+function fridgeHandles(k: Kit, w: number, h: number, z: number, out: number) {
+  const x = w / 2 - 0.055, split = h * 0.36;
+  for (const [a, b] of [[split - 0.05 - Math.min(0.34, split * 0.5), split - 0.05], [split + 0.05, split + 0.05 + Math.min(0.62, h * 0.32)]] as const) {
+    k.bar(M.steel, [x, a, z + out], [x, b, z + out], 0.0085, 14);
+    for (const y of [a + 0.035, b - 0.035]) k.bar(M.steel, [x, y, z - 0.002], [x, y, z + out], 0.006, 10);
+  }
+  k.box(M.steel, 0.07, 0.012, 0.002, -w / 2 + 0.085, h - 0.09, z + 0.0006, 0.0006);
 }
 
 const FURNITURE: Record<string, Make> = {
@@ -238,9 +296,14 @@ const FURNITURE: Record<string, Make> = {
     dress.kit.add(M.woodLight, roundBox(0.34, 0.018, 0.22, 0.006).rotateY(0.25).translate(-w * 0.22, h + 0.009, -0.03));
   },
   fridge: (k, w, h, d) => {
-    k.box(M.appliance, w, h, d - 0.03, 0, 0, -0.015, 0.012, undefined, 2);
-    const split = h * 0.36;
-    for (const [y0, y1] of [[0.03, split - 0.004], [split + 0.004, h]] as const) k.box(M.appliance, w, y1 - y0, 0.03, 0, y0, d / 2 - 0.015, 0.012, undefined, 2);
+    // Its handles reach the size; the doors stand a little behind them, on a dark rubber seal.
+    const out = Math.min(0.034, d * 0.1), thick = Math.min(0.05, d * 0.12), z = d / 2 - out - thick / 2, split = h * 0.36, foot = Math.min(0.05, h * 0.03);
+    k.box(M.appliance, w, h, d - out - thick - 0.006, 0, 0, -(out + thick + 0.006) / 2, 0.008, undefined, 2);
+    k.box(M.trim, w - 0.024, h - foot - 0.02, 0.012, 0, foot + 0.01, d / 2 - out - thick - 0.004, 0, '#4d4c4a');
+    k.box(M.trim, w - 0.03, foot - 0.008, 0.02, 0, 0.004, d / 2 - out - thick - 0.012, 0.002, '#77756f');
+    for (const [y0, y1] of [[foot, split - 0.004], [split + 0.004, h]] as const) k.box(M.appliance, w, y1 - y0, thick, 0, y0, z, 0.009, undefined, 3);
+    if (w < 0.35 || h < 1) return;
+    fridgeHandles(k, w, h, d / 2 - out, out - 0.009);
   },
   bench: (k, w, h, d, _a, _rnd, dress) => {
     k.box(M.woodLight, w, 0.034, d, 0, h - 0.034, 0, 0.01, undefined, 2);
@@ -275,7 +338,7 @@ const FURNITURE: Record<string, Make> = {
     fronts(k, -w / 2 + 0.004, w / 2 - 0.004, 0.064, h - 0.022, d / 2 - 0.022, '#ffffff', { wide: 0.5, mat: M.woodLight });
     k.box(M.woodLight, w, 0.02, d, 0, h - 0.02, 0, 0.002);
   },
-  desk: (k, w, h, d, a, rnd, dress) => desk(k, w, h, d, a, rnd, dress),
+  desk: (k, w, h, d, _a, _rnd, dress) => desk(k, w, h, d, dress),
   bathtub: (k, w, h, d, _a, _rnd, dress) => bathtub(k, dress.kit, w, h, d),
   sink: (k, w, h, d, _a, _rnd, dress) => {
     const top = Math.min(0.12, h * 0.2);
@@ -431,7 +494,7 @@ function bookshelf(k: Kit, w: number, h: number, d: number, rnd: () => number, d
   }
 }
 
-function desk(k: Kit, w: number, h: number, d: number, _a: Around, rnd: () => number, dress: Dress) {
+function desk(k: Kit, w: number, h: number, d: number, dress: Dress) {
   k.box(M.woodLight, w, 0.026, d, 0, h - 0.026, 0, 0.006, undefined, 2);
   for (const s of [-1, 1]) {
     for (const z of [-1, 1]) k.detail.box(M.metal, 0.03, h - 0.026, 0.03, s * (w / 2 - 0.04), 0, z * (d / 2 - 0.04), 0.003);
@@ -445,21 +508,78 @@ function desk(k: Kit, w: number, h: number, d: number, _a: Around, rnd: () => nu
   const t = dress.kit;
   t.box(M.metal, 0.05, 0.22, 0.014, x, h + 0.02, z + 0.022, 0.003);
   t.box(M.metal, 0.24, 0.01, 0.18, x, h, z + 0.01, 0.003);
-  t.box(M.small, 0.43, 0.014, 0.125, x, h, z - 0.24, 0.004, '#d9d6cf');
-  for (let r = 0; r < 4; r++) t.box(M.small, 0.405, 0.004, 0.022, x, h + 0.0135, z - 0.283 + r * 0.0285, 0.0015, '#f3f1ec');
-  t.add(M.small, roundBox(0.06, 0.03, 0.105, 0.013, 2).translate(x + 0.3, h + 0.014, z - 0.23), '#e8e5de');
+  // A felt mat, with the keyboard and the mouse on it. You sit on its -z side: the space bar is there.
+  const near = Math.min(0.3, d - 0.22), mat = h + 0.003;
+  t.box(M.small, 0.7, 0.003, near, x + 0.1, h, z - 0.105 - near / 2, 0.001, '#5b5a57');
+  t.box(M.small, 0.43, 0.012, 0.128, x, mat, z - 0.24, 0.004, '#c9c6bf');
+  if (drawsPlain()) for (let r = 0; r < 4; r++) t.box(M.small, 0.405, 0.004, 0.022, x, mat + 0.0115, z - 0.283 + r * 0.0285, 0.0015, '#f3f1ec');
+  else for (let r = 0; r < 5; r++) {
+    // One key each, a row a little shifted from the next, wider ones at its ends.
+    const row = r === 0 ? [1.4, 1.1, 1.1, 6, 1.1, 1.1, 1.4, 1] : r === 1 ? [2.2, ...Array<number>(10).fill(1), 2] : r === 2 ? [1.8, ...Array<number>(11).fill(1), 1.4] : r === 3 ? [1.5, ...Array<number>(12).fill(1), 0.7] : [...Array<number>(13).fill(1), 1.2];
+    const unit = 0.406 / row.reduce((s, n) => s + n, 0);
+    let left = x + 0.203;
+    row.forEach((n, i) => {
+      const kw = n * unit;
+      t.box(M.small, kw - 0.0035, 0.0045, 0.0195, left - kw / 2, mat + 0.0115, z - 0.289 + r * 0.0243, 0.0014, (r === 0 && i !== 3) || i === 0 || i === row.length - 1 ? '#dcd9d1' : '#f4f2ed');
+      left -= kw;
+    });
+  }
+  t.add(M.small, roundBox(0.06, 0.03, 0.105, 0.013, 3).translate(x + 0.3, mat + 0.0145, z - 0.23), '#ebe8e1');
+  t.box(M.small, 0.006, 0.0014, 0.016, x + 0.3, mat + 0.029, z - 0.262, 0.0006, '#8c8a85');
+  // Its cable, down through a hole in the desk: behind it is the window's board.
+  const hole = z + 0.045;
+  t.post(M.small, 0.026, 0.0024, x + 0.2, h, hole, 0.025, 24, '#2c2b2a');
+  t.pipe(M.small, [[x + 0.02, h + 0.16, z + 0.034], [x + 0.05, h + 0.06, z + 0.05], [x + 0.13, h + 0.006, z + 0.05], [x + 0.185, h + 0.012, hole], [x + 0.2, h - 0.01, hole], [x + 0.202, h - 0.16, hole - 0.02]], 0.0032, 6, TRIM.black);
   if (w > 1.1) {
     const side = dress.free(-w / 2 + 0.17, -0.02) ? -w / 2 + 0.17 : w / 2 - 0.2;
-    if (dress.free(side, 0, 0.12)) { stack(t, side, h, -0.02, rnd, 2); mug(t, side + 0.02, h, d / 2 - 0.16, '#5f7480'); }
+    if (dress.free(side, 0, 0.12)) { notes(t, side, h, -0.09); mug(t, side + 0.075, h, d / 2 - 0.2, '#5f7480'); pens(t, side - 0.06, h, d / 2 - 0.13); }
+  }
+}
+
+/** An open notebook with a pen across it, written on one side: seen from the chair (-z) it is the right way up. */
+function notes(k: Kit, x: number, y: number, z: number) {
+  const turn = 0.16, lay = (g: THREE.BufferGeometry, c: string) => k.add(M.small, g.rotateY(turn).translate(x, y, z), c);
+  lay(roundBox(0.29, 0.004, 0.205, 0.0015).translate(0, 0.002, 0), '#3d4a44');
+  for (const s of [-1, 1]) {
+    // A leaf's curve: up from the fold, then down to its edge.
+    const leaf = (wide: number, long: number, at: number, z: number, over: number, c: string) => {
+      const g = new THREE.PlaneGeometry(wide, long, 10, 1).rotateX(-Math.PI / 2).translate(s * 0.0695 + at, 0, z), p = g.getAttribute('position');
+      for (let i = 0; i < p.count; i++) p.setY(i, over + 0.008 + 0.0068 * Math.max(0, Math.sin(Math.PI * Math.min(1, ((p.getX(i) * s) / 0.1385) ** 0.55 || 0))) ** 0.8);
+      g.computeVertexNormals();
+      lay(g, c);
+    };
+    leaf(0.138, 0.194, 0, 0, 0, '#f3eee2');
+    lay(roundBox(0.138, 0.006, 0.193, 0.001).translate(s * 0.0695, 0.0045, 0), '#ddd6c6');
+    for (let i = 0; i < 9; i++) {
+      const long = s > 0 ? 0.088 - 0.022 * Math.abs(Math.sin(i * 2.3)) : i < 3 ? 0.07 - 0.02 * i : 0;
+      if (long) leaf(long, 0.0016, s * 0.0045 + (0.09 - long) / 2, 0.072 - i * 0.0172, 0.0005, '#6d7684');
+    }
+  }
+  k.bar(M.small, [x - 0.1, y + 0.0185, z - 0.055], [x - 0.02, y + 0.0185, z + 0.055], 0.0042, 10, '#26282c');
+  k.bar(M.chrome, [x - 0.02, y + 0.0185, z + 0.055], [x - 0.0125, y + 0.0185, z + 0.0655], 0.0032, 10);
+}
+
+/** Pens and pencils in a clay pot. */
+function pens(k: Kit, x: number, y: number, z: number) {
+  k.turned(M.small, [[0.001, 0], [0.034, 0.001], [0.036, 0.006], [0.036, 0.094], [0.0345, 0.096], [0.0325, 0.094], [0.032, 0.02], [0.001, 0.018]], x, y, z, 28, '#b9ab97');
+  for (const [a, lean, long, c, tip] of [[0.4, 0.022, 0.165, '#c98a3a', '#e8cfa8'], [1.7, 0.02, 0.15, '#2d3f55', '#20242a'], [2.9, 0.023, 0.172, '#8d3b34', '#e8cfa8'], [4.1, 0.019, 0.144, '#2b2b2c', '#8c8c8c'], [5.3, 0.022, 0.158, '#5c7a66', '#e8cfa8']] as const) {
+    const top: [number, number, number] = [x + Math.cos(a) * (lean + 0.012), y + long, z + Math.sin(a) * (lean + 0.012)], foot: [number, number, number] = [x - Math.cos(a) * 0.012, y + 0.022, z - Math.sin(a) * 0.012];
+    k.bar(M.small, foot, top, 0.0038, 6, c);
+    k.bar(M.small, top, [top[0] + Math.cos(a) * 0.002, top[1] + 0.011, top[2] + Math.sin(a) * 0.002], 0.0024, 6, tip);
   }
 }
 
 /** A kitchen run: cupboards and drawers under a stone top, with the sink, hob, oven and hood where they belong. */
 function counter(k: Kit, w: number, h: number, d: number, a: Around, rnd: () => number, dress: Dress) {
   const c = a.counter ?? { sink: Math.min(w * 0.18, w / 2 - 0.32), hob: null, cupboards: [[-w / 2, w / 2]], panes: [], inset: 0 }, wall = -d / 2 + c.inset, plinth = Math.min(0.1, h * 0.12), top = 0.038, front = d / 2 - 0.045;
-  k.box(M.trim, w, h - top - plinth, front + d / 2, 0, plinth, (front - d / 2) / 2, 0, GAP);
+  // The sink hangs in its cupboard: the case is lower there, behind a rail under the worktop.
+  const wide = Math.min(0.5, w - 0.1), deep = Math.min(0.38, d - 0.18), sunk = c.sink !== null && !drawsPlain() && wide > 0.2 && deep > 0.2 && h - top - plinth > BOWL + 0.05 ? c.sink : null;
+  const cases: [number, number, number][] = sunk === null ? [[-w / 2, w / 2, 0]] : [[-w / 2, sunk - wide / 2, 0], [sunk - wide / 2, sunk + wide / 2, BOWL], [sunk + wide / 2, w / 2, 0]];
+  for (const [p, q, less] of cases) if (q - p > 1e-3) k.box(M.trim, q - p, h - top - plinth - less, front + d / 2 - 0.004, (p + q) / 2, plinth, (front - d / 2) / 2 - 0.002, 0, BASE);
+  k.box(M.trim, w - 0.006, h - top - plinth - 0.004, 0.004, 0, plinth, front - 0.002, 0, GAP);
   k.box(M.trim, w, plinth, d - 0.1, 0, 0, -0.05, 0, '#4b4843');
-  k.box(M.counterTop, w + 0.01, top, d, 0, h - top, 0, 0.005, undefined, 2);
+  if (sunk === null) k.box(M.counterTop, w + 0.01, top, d, 0, h - top, 0, 0.005, undefined, 2);
+  else k.add(M.counterTop, sawnTop(w + 0.01, top, d, h - top, [sunk, 0.03, wide - 0.024, deep - 0.024]));
   // The fronts, an oven under the hob.
   const y0 = plinth + 0.004, y1 = h - top - 0.018, half = w / 2;
   const cuts: [number, number][] = c.hob === null ? [[-half, half]] : [[-half, c.hob - 0.3], [c.hob + 0.3, half]];
@@ -482,9 +602,11 @@ function counter(k: Kit, w: number, h: number, d: number, a: Around, rnd: () => 
     k.box(M.trim, 0.598, 0.62, 0.3, c.hob, 1.58, -d / 2 + 0.15, 0.002, FRONT);
     k.box(M.chrome, 0.598, 0.05, 0.34, c.hob, 1.53, -d / 2 + 0.17, 0.003);
   }
-  if (c.sink !== null) basin(k, c.sink, h, 0.03, Math.min(0.5, w - 0.1), Math.min(0.38, d - 0.18), dress, wall + 0.085);
+  if (c.sink !== null) basin(k, c.sink, h, 0.03, wide, deep, dress, wall + 0.085, sunk === null);
   for (const [p, q] of c.cupboards) {
-    k.box(M.trim, q - p, 0.7, 0.32, (p + q) / 2, 1.5, -d / 2 + 0.16, 0.001, GAP);
+    // Its sides are as white as its doors; what is dark is only the gap between those.
+    k.box(M.trim, q - p, 0.7, 0.317, (p + q) / 2, 1.5, -d / 2 + 0.1585, 0.001, FRONT);
+    k.box(M.trim, q - p - 0.006, 0.694, 0.004, (p + q) / 2, 1.503, -d / 2 + 0.32, 0, GAP);
     fronts(k, p, q, 1.502, 2.198, -d / 2 + 0.322, FRONT, { handle: 'none' });
   }
   // On the worktop, away from the hob, the sink and any lamp: a board against the wall and spoons by the hob, a kettle by
@@ -501,6 +623,17 @@ function counter(k: Kit, w: number, h: number, d: number, a: Around, rnd: () => 
     else t.add(M.woodLight, roundBox(0.26, 0.38, 0.018, 0.008).rotateX(-0.12).translate(first, h + 0.19, back + 0.035));
     jar(t, first + 0.2, h, back + 0.09, 0.045, 0.16, '#e9e3d8');
     for (let i = 0; i < 4; i++) t.bar(M.woodLight, [first + 0.2, h + 0.1, back + 0.09], [first + 0.17 + i * 0.022, h + 0.27 + rnd() * 0.03, back + 0.075 + (i % 2) * 0.035], 0.005, 6);
+  }
+  // Soap and a sponge behind the sink's corner, where there is room beside its tap.
+  if (sunk !== null) {
+    const side = sunk + wide / 2 - 0.05, at = Math.max(0.03 - deep / 2 - 0.04, back + 0.03);
+    t.turned(M.small, [[0.001, 0], [0.028, 0.001], [0.0295, 0.008], [0.0295, 0.112], [0.026, 0.123], [0.0125, 0.129], [0.0125, 0.138], [0.001, 0.138]], side, h, at, 28, '#8a6a45');
+    t.post(M.small, 0.0135, 0.016, side, h + 0.136, at, 0.0135, 20, TRIM.black);
+    t.post(M.small, 0.004, 0.026, side, h + 0.15, at, 0.004, 10, TRIM.black);
+    t.pipe(M.small, [[side, h + 0.172, at], [side - 0.004, h + 0.178, at + 0.014], [side - 0.008, h + 0.174, at + 0.042]], 0.0045, 8, TRIM.black);
+    t.add(M.small, new THREE.CylinderGeometry(0.0298, 0.0298, 0.055, 28, 1, true).translate(side, h + 0.062, at), '#ece6d8');
+    t.box(M.small, 0.095, 0.022, 0.062, side - 0.44, h, at + 0.005, 0.006, '#d8b94e', 2);
+    t.box(M.small, 0.095, 0.007, 0.062, side - 0.44, h + 0.022, at + 0.005, 0.002, '#54704a');
   }
   // One kettle in a kitchen, by the water.
   const second = c.sink === null ? null : spot(0.1);
@@ -804,6 +937,7 @@ function seams(feel: Feel, w: number, h: number): THREE.Mesh | null {
 /** What stands on a model the code-built piece would have dressed the same. */
 const TOPPED: Record<string, (dress: Dress, w: number, h: number, d: number, a: Around, rnd: () => number) => void> = {
   coffee_table: (x, w, h, d, _a, rnd) => onTable(x, w, h, d, rnd), tv_console: onConsole, nightstand: (x, w, h, d, _a, rnd) => bedside(x, w, h, d, rnd),
+  fridge: (x, w, h, d) => fridgeHandles(x.kit, w, h, d / 2, 0.028),
 };
 
 /** Code-built kinds of many parts that together fill their box. A table or a chair is its top or its seat there. */

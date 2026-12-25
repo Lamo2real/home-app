@@ -110,7 +110,11 @@ The shelf has the same margin at both ends. Where not all scenes fit (a phone, a
 `ui/Stage.tsx`) it shows whole cards only, as many as fit (three on a phone, two on a narrow one), and stops at the edge of a card.
 The arrow to the next ones, with its word **Next**, has a place of its own beside them, and at the end it leads back. **All off** has
 its own place last of all: it is needed most, so it is always in sight.
-Outside, the street is what you came to see: there the shelf is one low row of 48 px keys, a small picture with the name beside it, or the names alone where not all fit.
+Every scene is a raised key, on Home, outside and while you walk; the chosen one is blue. Night light has a yellow moon on its picture there: a room lit at
+5 % is only a dark smudge at that size.
+Outside, the street is what you came to see: there the shelf is one low row, a wide picture with the name beside it, or under it where not all fit.
+So small a picture of a whole room tells nothing, so it comes close to the one thing its scene is about (`lib/scene-aim.ts`): the lamp you read by, the
+television, the desk, the lamp over the dinner table; found from the plan and the photograph's own camera, so it holds in every home. All off has its power sign.
 
 - Every lamp has a button of 48 px round it, never closer than 48 px to the next (`lib/hotspots.ts`), and never under
   the keys.
@@ -131,7 +135,7 @@ Outside, the street is what you came to see: there the shelf is one low row of 4
 room. So the name asks what the eye sees: from the camera through a spot of the picture, past the wall tops, down to the
 first wall or floor. A name stands wholly on its own room, on the floor before the walls and off the windows (`HANG`), as near the middle of the
 floor you can see as it can and off the furniture, most of all off what the room is known by (a bed, a dining table, a worktop: `KNOWN`, `FITTED`).
-Only where a room is too small for that may its edge lie over the top of an outer wall; its middle is always on its own room. It is
+Only where a room is too small for that, or where it would lie on the cupboards or the bath (`FULL`), may its edge lie over the top of an outer wall; its middle is always on its own room. It is
 never on a lamp, another name, a key, the shelf or a panel. Where it does not fit, it stands just outside
 the home, with a short thin line to the near side of its room, which passes no lamp, no name and no other line. When a
 name finds no place at all, the names outside are placed again with that one first, once the home stands still; and last
@@ -146,9 +150,8 @@ One family of marks, so the home is a picture and not a map of pins. The lamp it
 round it (`FixtureView.middleDelta`, measured from the drawn parts).
 
 - **On a computer, and on a phone while a lamp's panel is open, at rest: a small sign** (`signLamps` in `look/places.ts`). Beside the shade, never over it, with a
-  short stem to it; a lamp that is gone with the ceiling or stands behind a wall has it on its room, at its place or a little aside. Always on the lamp's
-  own room, off the tops of the walls and, where it can, off windows, furniture and the other lamps (from too low to see the rooms: `besideLamps`). 20 px, two thirds of the key, grey while the lamp is off and in its own light while it is on
-  (`data-quiet`). It grows into the round key, away from the lamp, when the pointer or the keyboard comes to it and in the room you
+  short stem that ends at the shade; a lamp that is gone with the ceiling, or stands behind a wall, has it on its room, at its place or a little aside, with no line. Always on the lamp's
+  own room, off the tops of the walls and, where it can, off windows, furniture and the other lamps (from too low to see the rooms: `besideLamps`). 20 px (`data-quiet`), the same size and with the same picture on and off, so anyone can tell it is a lamp: dim stone (`--key-dim`) while it is off, in its own light while it is on. It grows into the round key, away from the lamp, when the pointer or the keyboard comes to it and in the room you
   chose. The place to press is 48 px all the time, over the lamp and its small bulb both.
 - **The sign says what kind of lamp it is** (`parts/LampSign.tsx`): from the ceiling, on the floor, on a table, on a wall, a spot, a strip of light.
 - **A raised round key**, 30 px, with that sign on it: there on a phone, close over its lamp (`MARK_OVER`) so the fitting shows. It is made
@@ -173,13 +176,14 @@ arrange. One on a cord stays.
 
 ### The cut
 
-`engine/home-cut.ts`. The open home is cut as a model is cut, never squeezed: the outer walls on your side end at 0.4 of their
-height, and so does everything in and on them. A window shows the posts of its frame, white, with the glass as one line between them and the window board below
-(`sashOf` in `engine/build.ts`), curtains go, a wardrobe or a
-bookcase that stands against such a wall ends with it and is closed on top, a TV or a cupboard that hangs on it goes. The
+`engine/home-cut.ts`. The open home is cut as a model is cut, never squeezed: the outer walls on your side end about
+30 cm over the floor (`CUT_SHARE` in `lib/room-sight.ts`), under the windows' boards, so you see the pillows, the bedside tables and the desk behind them. Of what
+is on them only the skirting stays: curtains, radiators, door frames, a TV or a cupboard go. A window down to the floor shows the posts of its frame (`sashOf` in `engine/build.ts`). A wardrobe or a
+bookcase that stands against such a wall ends at 0.4 of the room's height (`PIECE_SHARE`) and is no block: you look into it. Every board and book that is cut through is closed by itself (`cutShape`),
+a wardrobe shows what hangs and lies in it (`wardrobeInside` in `engine/build.ts`), and both have a back of thin board (`caseBack`). The
 top of a wall is bricks in mortar between two coats of plaster (`capOf` in `engine/build.ts`), in the sky's even light by day and a quiet
-warm grey at night. The lamp whose panel is open is never behind a wall: the wall before it gets a gap as wide as needed
-(`lampRays`, `gapFor`), never through a door's frame, and the rest of it stands. Shadows of walls and photographs keep the
+warm grey at night. The lamp whose panel is open is never behind a wall: the inner wall before it goes down to the same height, all of it, with
+the walls that go on in its line (`lampRays`, `wholeWalls`), in 320 ms (at once with *Reduce motion*), and up again after. Shadows of walls and photographs keep the
 whole shape (`userData.whole`). A machine with no graphics card makes nothing new: there a wall is drawn low as it is.
 
 ### The home makes room
@@ -219,16 +223,17 @@ played (docs/BUILDING.md "The fly-in").
 
 - **Rooms**: a plate for each room with its photograph, switch, dimmer and lamps: two plates side by side on a computer,
   the photograph beside the lamps on a tablet. Two plates side by side end on one line: and every lamp's row
-  is the same size. On a computer every card has the same row at its foot: three scenes for that room alone, each with its
-  picture from the shelf, blue for the one that is on (`RoomScenes`); a card with fewer lamps than the one beside it has up to six, so
-  nothing in it is left empty. The room's own photos open from a key beside its name: nothing lies on the photograph. The
+  is the same size. On a computer every card has the same row at its foot: three scenes for that room alone, each with a
+  small picture of that very room, blue for the one that is on (`RoomScenes`); the three come in together, and every key is as wide as the
+  next. A card with fewer lamps than the one beside it has six where the room has six. The room's own photos open from a key beside its name, with its word (under the sign on a phone): nothing lies on the photograph. The
   dimmer has a small sun at one end and a big one at the other.
 - **Scenes** says in words what is on where: "Evening is on in Living room. Dining has its own light. 5 rooms are dark."
   (`roomScenesText` in `lib/scenes.ts`), and a scene that is on in some rooms says so on its card. On a phone held upright the pictures
   come first: the sentence is only read aloud, and **New scene** stands beside the title. The pictures are as high as it takes for the end of the screen to fall through a row of pictures, never through their words (`--rows`).
 - **Scenes**: every scene is a photograph of your own home in that light: the room it is made for, or the one you pick
-  there. The one that is on has a blue frame and says so. An idea says "Add" under its words. **Keep this light**
-  is the last of the ready-made cards, so their rows are full (`.scene-grid.all`): its picture is the room as it is now, and it
+  there. For the whole home each is seen from the spot that tells it best (`OF` in `lib/photo-plan.ts`): Reading is the armchair, Movie
+  the television; in one room they all share a spot, so they can be compared. Evening is the sofa from its front. A laptop shows four in a row, every card one column wide, so all eight stand on its screen. The one that is on has a blue frame and says so. An idea says "Add" under its words. **Keep this light**
+  is the last of the ready-made cards (`.scene-grid.all`): its picture is the room as it is now, and it
   saves how the lights are. The words say "pick", not "tap": a computer has no finger. On the screen the word is
   always "scene"; "mode" is only a name in the code and the API.
 - **The mode editor** (`modes.css`): a plate on a computer, a sheet from below on a phone.
@@ -237,8 +242,9 @@ played (docs/BUILDING.md "The fly-in").
 
 `settings.css`. A list of rows on one plate; on a computer the page stands beside it. The start checklist, People, the
 questions before something goes (`ConfirmDialog`: the safe answer is blue, the other is red words), sounds. Each row's sign has
-a quiet colour of its own. In "My lamps now" every lamp has its glass, in its own light, and its own switch. On a
-tall screen the rows stand further apart.
+a quiet colour of its own. "My lamps now" is one line a room: what it does, the signs of its
+lamps (`parts/LampSign.tsx`, the same as over the 3D home, each in its own light) and one switch; a press opens its lamps, each
+with its own switch, one room at a time, so the page stays on one screen. On a tall screen the rows stand further apart.
 
 ## Maps
 
@@ -323,6 +329,9 @@ home's own first picture and is then done one room at a time, between frames.
 - Only for cards on the screen (Home behind another page asks for none), only while nothing else goes on: 450 ms after
   the last touch, in slices of 7 ms with a wait for the graphics card between them. Never while you take a step, drag or the
   page is hidden; standing still in a room is fine. Go to another room, and a picture begun for the last one is dropped.
+- Several bare cards on the screen: each gets a quick picture first (few drawings, no street), so the row stands there in seconds.
+  On a small card it is half as wide; on a large one it has all the points of the card (`mountWidth`), so it is never stretched. The small pictures of the cards further down come before a large one is made finer.
+  The full ones follow, fade in over them, and are the only ones kept.
 - Then it stops: 0 frames.
 - What a home brings in after its first picture (the pictures of its surfaces, the models of its furniture) is waited for
   first, and asked for when Rooms was opened before Home (`Finer` in `studio.ts`). When some of it never comes, the

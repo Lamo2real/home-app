@@ -5,7 +5,7 @@
  */
 import { DEMO_BUILDING, DEMO_SITE } from '../../providers/demo';
 import { buildingHeights, planToEnu } from '../../lib/building';
-import type { AreaKind, CarKind, P2, RoofKind, RoofLook, StreetCar, StreetHouse, StreetLamp, StreetSpec, StreetThing, StreetTree, WallLook, WindowStyle } from '../../lib/street-spec';
+import { carColor, type AreaKind, type CarKind, type P2, type RoofKind, type RoofLook, type StreetCar, type StreetHouse, type StreetLamp, type StreetSpec, type StreetThing, type StreetTree, type WallLook, type WindowStyle } from '../../lib/street-spec';
 import { chance } from './solid';
 
 const between = (v: number, a: number, b: number) => a + (b - a) * v;
@@ -47,7 +47,7 @@ function house(outline: P2[], id: number, shops: boolean, floors: number): Stree
   const style: WindowStyle = modern ? pick(c(7), ['broad', 'one'] as const) : pick(c(7), ['cross', 'cross', 'cross', 'two', 'cross'] as const);
   return {
     outline, holes: [], base: null, eaves,
-    roof: { kind, top: eaves + (kind === 'flat' ? 0.6 : kind === 'mansard' ? 3.6 : between(c(8), 3.4, 4.8)), look: cover, ridge: null, color: cover === 'clay' ? pick(c(9), ['#7a5341', '#6c493a', '#84604c'] as const) : cover === 'seam' ? pick(c(9), ['#5d6468', '#3b4044', '#7b858a', '#54483f', '#5f7a6c', '#5c3a30', '#474d52', '#6f5a4c'] as const) : '#6c6f70' },
+    roof: { kind, top: eaves + (kind === 'flat' ? 0.6 : kind === 'mansard' ? 3.6 : between(c(8), 3.4, 4.8)), look: cover, ridge: null, color: cover === 'clay' ? pick(c(9), ['#7a5341', '#6c493a', '#84604c'] as const) : cover === 'seam' ? pick(c(9), ['#5d6468', '#3b4044', '#7b858a', '#54483f', '#50574f', '#5c3a30', '#474d52', '#6f5a4c'] as const) : '#6c6f70' },
     wall: { look, color: look === 'plaster' ? pick(c(10), PLASTER) : look === 'brick' ? pick(c(10), BRICK) : pick(c(10), STONE) },
     windows: { style, floors, ground, bay: modern ? between(c(11), 3.2, 4) : between(c(11), 2.15, 2.75), width: modern ? 2.4 : between(c(12), 1.1, 1.4), height: modern ? 1.55 : between(c(13), 1.75, 2.05), frame: modern ? '#2f3336' : pick(c(14), FRAMES) },
     shops,
@@ -97,7 +97,7 @@ export function demoStreet(): StreetSpec {
   }
   for (const hole of home.holes) ownYard(hole, areas, trees, things, lamps);
   // ---------- along the streets: cars, lamps, trees, small things
-  const COLORS = ['#e6e7e8', '#e6e7e8', '#8d9297', '#8d9297', '#5b6066', '#17191c', '#17191c', '#1d2a3f', '#2b3a4c', '#b9bdc0', '#6e1f1c', '#3c4a40'] as const, KINDS: readonly CarKind[] = ['estate', 'estate', 'hatch', 'hatch', 'suv', 'van'];
+  const KINDS: readonly CarKind[] = ['estate', 'estate', 'hatch', 'hatch', 'suv', 'van'];
   const all = [...NORTH, ...EAST];
   all.forEach((w, wi) => {
     const cross = w.along === 'n' ? EAST : NORTH, at = (along: number, off: number): P2 => (w.along === 'n' ? [w.at + off, along] : [along, w.at - off]), dir = w.along === 'n' ? 0 : 90, free = (v: number, m: number) => cross.every((c) => Math.abs(c.at - v) > c.width / 2 + m);
@@ -114,7 +114,7 @@ export function demoStreet(): StreetSpec {
         // By the home every street has one place for bicycles between the cars: hoops in a row, most of them in use.
         if (w.posts && s === (wi % 2 ? -1 : 1) && v > 0 && v < 5.75) { for (let q = 0; q < 6; q++) { const p = bend(at(v - 2 + q * 0.8, s * (w.width / 2 - 1.05))), a = turned(v, 0, dir + 90); things.push({ at: p, angle: a + 90, kind: 'stand' }); if (r(20 + q) < 0.75) things.push({ at: bend(at(v - 1.72 + q * 0.8, s * (w.width / 2 - 1.05))), angle: a + (r(30 + q) < 0.5 ? 180 : 0) + (r(40 + q) - 0.5) * 12, kind: 'bike' }); } continue; }
         if (w.width < 9.5 && s < 0 && !(w.posts && r(8) < 0.6)) continue; // narrow streets: cars on one side, and a few on the other by the home
-        if (r(2) < (w.posts ? 0.9 : 0.78) && Math.hypot(...at(v, 0)) < 238) cars.push({ at: bend(at(v + (r(3) - 0.5) * 0.7, s * (w.width / 2 - 1.12 + (r(4) - 0.5) * 0.12))), angle: turned(v, 0, dir + (s > 0 ? 0 : 180)) + (r(5) - 0.5) * 2.5, kind: pick(r(6), KINDS), color: pick(r(7), COLORS) });
+        if (r(2) < (w.posts ? 0.9 : 0.78) && Math.hypot(...at(v, 0)) < 238) cars.push({ at: bend(at(v + (r(3) - 0.5) * 0.7, s * (w.width / 2 - 1.12 + (r(4) - 0.5) * 0.12))), angle: turned(v, 0, dir + (s > 0 ? 0 : 180)) + (r(5) - 0.5) * 2.5, kind: pick(r(6), KINDS), color: carColor(r(7), cars) });
       }
       k = 0;
       for (let v = -END + 11; v < END - 6; v += 17, k++) {
