@@ -5,7 +5,6 @@ import type { SkyResponse } from '../../../shared/contract';
 import { clock, describeSun, type LiveView } from '../state/live';
 import type { SkyStatus } from '../state/store';
 import { navigate, useApp, useAppStore } from './context';
-import { useMediaQuery } from './media';
 
 /** Live without a location: one line pointing to where it is set. */
 export function LivePrompt() {
@@ -34,12 +33,10 @@ function weatherNote(sky: SkyResponse | null, status: SkyStatus, demo: boolean):
 }
 
 /**
- * The Live readout: a key saying what the sky is doing, and a card with the detail
+ * The Live readout: a key saying in a few plain words what the sky is doing, and a card with the numbers
  * (sunrise, sunset, cloud, direct and diffuse light, when the weather was last updated).
  */
 export function SkyReadout({ view }: { view: LiveView }) {
-  // Below 480 px the long line would wrap in its pill: fewer words there.
-  const narrow = useMediaQuery('(max-width: 479px), (max-height: 500px)');
   const store = useAppStore();
   const sky = useApp((s) => s.sky);
   const status = useApp((s) => s.skyStatus);
@@ -69,7 +66,7 @@ export function SkyReadout({ view }: { view: LiveView }) {
         title="What the sky is doing over the home"
       >
         <span className="sky-dot" aria-hidden="true" />
-        <span className="chip-text sky-summary" aria-live="polite">{narrow ? view.short : view.summary}</span>
+        <span className="chip-text sky-summary" aria-live="polite">{view.short}</span>
         {failing && <CloudOff size={18} aria-label="Weather not up to date" />}
       </button>
       {open && (

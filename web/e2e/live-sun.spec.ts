@@ -114,8 +114,12 @@ for (const scene of [
     const api = await linkedHome(page, { site: SITE, sky: scene.sky });
     await openHome(page);
     await expectChoice(page, 'Now');
-    // Below 480 px wide (a phone) the line is short and plain, so it stays on one line in its pill.
-    await expect(readout(page)).toHaveText(isPhone(info) ? scene.short : scene.text);
+    // The key says it in a few plain words on every screen; its card has the numbers.
+    await expect(readout(page)).toHaveText(scene.short);
+    await page.locator('.sky-chip').click();
+    await expect(page.locator('.sky-card-sub')).toHaveText(scene.text);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.sky-card')).toHaveCount(0);
     await expect(page.locator('.sky-chip')).toHaveAttribute('data-sun', scene.sun);
     expect(api.skyCalls).toBeGreaterThanOrEqual(1);
     await liveDrawn(page);

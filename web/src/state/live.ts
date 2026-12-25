@@ -40,9 +40,9 @@ export type LiveView = {
   engine: EngineSky;
   /** The fixed mood closest to the real sky, for the page's backdrop. */
   mood: TimeOfDay;
-  /** One line for the readout chip. */
+  /** One line with the numbers, on the readout's card. */
   summary: string;
-  /** The same in fewer words for a narrow screen (below 480 px), so it stays on one line: "Sun down · up 8:41 AM". */
+  /** The same in a few plain words, for the readout's key: "Sun down · up 8:41 AM". */
   short: string;
 };
 
@@ -172,7 +172,7 @@ export function liveView(site: Site, sky: SkyResponse | null, now: Date, opts: {
     summary = 'Sun below the horizon all day';
   }
 
-  // One short line for a phone, in words a child knows: no numbers, no compass.
+  // One short line for the key, in words a child knows: no numbers, no compass.
   const height = sun.altitudeDeg < 15 ? 'sun low' : sun.altitudeDeg < 40 ? 'sun halfway up' : 'sun high up';
   const short = up && direct ? (cond ? `${cond} · ${height}` : `S${height.slice(1)}`) : up ? summary : sunrise ? `Sun down · up ${t(sunrise)}` : 'Sun down all day';
 

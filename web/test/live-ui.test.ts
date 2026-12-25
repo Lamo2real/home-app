@@ -215,12 +215,13 @@ describe('Live readout', () => {
     const v = liveView(SITE, s.get().sky, new Date('2026-06-21T11:00:00Z'));
     await render(s, () => createElement(SkyReadout, { view: v }));
     const chip = el.querySelector<HTMLButtonElement>('.sky-chip')!;
-    expect(chip.textContent).toBe(v.summary);
+    expect(chip.textContent).toBe(v.short);
     expect(chip.dataset.sun).toBe('direct');
     expect(chip.getAttribute('aria-expanded')).toBe('false');
     await act(async () => chip.click());
     const card = el.querySelector('[role="dialog"]')!;
     for (const t of ['Sunrise', 'Sunset', 'Cloud cover', 'Direct sun', 'Diffuse light', 'Weather updated']) expect(card.textContent).toContain(t);
+    expect(card.textContent).toContain(v.summary);
     expect(card.textContent).toContain('600 W/m²');
     await act(async () => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); });
     expect(el.querySelector('[role="dialog"]')).toBeNull();

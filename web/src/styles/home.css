@@ -68,6 +68,8 @@
   position: absolute; top: calc(100% + 8px); right: 0; z-index: 31; width: 268px; max-width: calc(100vw - 24px); display: grid; gap: 2px; padding: 6px;
   max-height: calc(100dvh - var(--below-bar) - 24px); overflow-y: auto;
 }
+/* Open, it lies over the shelf of scenes: on a low window its last rows end up there. */
+.topbar:has(.tod[data-open='true']) { z-index: 13; }
 .tod-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: var(--tap); padding: 5px 12px; border-radius: 9px; text-align: left; font-weight: 560; color: var(--ink); }
 .tod-row-icon { flex: none; color: var(--ink-2); }
 .tod-row-text { flex: 1; min-width: 0; }
@@ -246,8 +248,10 @@
   .scenebar-wrap { bottom: 8px; }
   .scene-row { padding: 6px; }
   .scene-chip { width: auto; min-width: 84px; min-height: var(--tap); padding: 0 12px; place-items: center; align-content: center; }
-  .stage .scene-chip .photo { display: none; }
+  /* (A key with no picture: its colour says it is the one that is on. The mark would lie on its name.) */
+  .stage .scene-chip :is(.photo, .scene-tick) { display: none; }
   .stage[data-panel] .scene-chip { width: auto; }
+  .scenebar-wrap > .scene-for { margin-bottom: -14px; }
 }
 
 /* A very small phone held sideways: the keys stand left and right of the home, the scenes are one low row of names, and all

@@ -65,7 +65,7 @@
 @media (min-width: 768px) { .set-screen { position: relative; padding: 24px; } }
 .btn.ghost.set-back { justify-self: start; min-height: var(--tap); padding: 0 12px 0 6px; margin-left: -8px; }
 /* On a computer the list stays beside the screen: the way back sits at the plate's corner, and no title ever moves for it. */
-@media (min-width: 768px) { .btn.ghost.set-back { position: absolute; top: 14px; right: 14px; margin: 0; } .set-screen-title { padding-right: 130px; } }
+@media (min-width: 768px) { .btn.ghost.set-back { position: absolute; top: 14px; right: 14px; margin: 0; } .set-back ~ .set-screen-title { padding-right: 130px; } }
 .set-screen-title { font-size: var(--fs-2xl); font-weight: 700; line-height: 1.15; letter-spacing: -0.02em; }
 .set-screen-title:focus { outline: none; }
 .set-screen-title:focus-visible { outline: 3px solid var(--focus); outline-offset: 4px; }
@@ -88,6 +88,11 @@
 .lamps-now-rooms dd > span:nth-child(2) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .lamps-now-rooms .num { flex: none; color: var(--ink-2); }
 .lamps-now .btn { justify-self: start; margin-top: 4px; }
+/* A narrow plate (a tablet, a small window): the room over its lamps, or their names stand one letter to a line. */
+@media (min-width: 768px) and (max-width: 1180px) {
+  .lamps-now-rooms > div { grid-template-columns: minmax(0, 1fr); row-gap: 4px; }
+  .lamps-now-rooms dd { grid-column: 1; }
+}
 
 /* A part of a screen: a groove above it, no plate of its own. */
 .set-screen .set-card { display: grid; gap: 14px; align-content: start; padding: 20px 0 0; background: none; border-radius: 0; box-shadow: var(--sh-row); }
