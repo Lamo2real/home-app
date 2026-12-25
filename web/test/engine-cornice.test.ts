@@ -1,7 +1,7 @@
 /** The moulding where a ceiling meets a wall: `cornice` in engine/build.ts (docs/LIVE-SUN.md). */
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import type { LayoutRoom, Wall } from '../../shared/contract';
+import type { Fixture, LayoutRoom, Wall } from '../../shared/contract';
 import { buildCeiling } from '../src/engine/build';
 
 const T = 0.12, corners: [number, number][] = [[0, 0], [4, 0], [4, 3], [0, 3]];
@@ -32,5 +32,14 @@ describe('the cornice', () => {
     const open = walls.map((w, i) => (i ? w : { ...w, openings: [{ id: 'o', kind: 'opening', at: 2, width: 1, head: 2.6, sill: 0 }] })) as unknown as Wall[];
     expect(length(cornice(open)!)).toBeGreaterThan(length(cornice(walls)!)); // that wall's run is two now
     expect(cornice([])).toBeUndefined();
+  });
+  it('a grand room has a frame of plaster a step in from its walls and a rose round the lamp that hangs there; every face looks down', () => {
+    const lamp = { id: 'l', kind: 'pendant', roomId: 'r', position: [2, 2.6, 1.5] } as unknown as Fixture;
+    const work = (r: LayoutRoom, lamps: Fixture[] = []) => buildCeiling([r], walls, lamps).children.find((c) => c.name === 'plasterwork') as THREE.Mesh | undefined;
+    const m = work(room, [lamp])!, box = new THREE.Box3().setFromObject(m), n = m.geometry.getAttribute('normal');
+    expect(box.min.x).toBeGreaterThan(0.3); expect(box.max.x).toBeLessThan(3.7); expect(box.max.y - box.min.y).toBeLessThan(0.04);
+    for (let i = 0; i < n.count; i++) expect(n.getY(i)).toBeLessThan(0.01);
+    expect(work(room)!.geometry.getAttribute('position').count).toBeLessThan(n.count);
+    expect(work({ ...room, archetype: 'bathroom' } as LayoutRoom, [lamp])).toBeUndefined();
   });
 });

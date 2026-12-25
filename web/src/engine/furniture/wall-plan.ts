@@ -26,7 +26,8 @@ export type Item =
   | { k: 'leaf'; s: Side; x0: number; x1: number; y1: number; hinge: 'x0' | 'x1' }
   | { k: 'board'; s: Side; x0: number; x1: number; y: number }
   | { k: 'radiator'; s: Side; x0: number; x1: number; y0: number; y1: number }
-  | { k: 'rod'; s: Side; x0: number; x1: number; y: number }
+  /** `mid`: where it is held between its two ends, over the wall between two windows. */
+  | { k: 'rod'; s: Side; x0: number; x1: number; y: number; mid?: number[] }
   | { k: 'curtain'; s: Side; x0: number; x1: number; y0: number; y1: number }
   | { k: 'switch'; s: Side; x: number; y: number }
   | { k: 'socket'; s: Side; x: number; y: number }
@@ -46,6 +47,8 @@ export const CASING = 0.066;
 /** The widest doorway with a door in it; a wider one is an open passage. */
 const LEAF_MAX = 1.05;
 const WET = new Set<LayoutRoom['archetype']>(['bathroom', 'toilet']);
+/** Two rods nearer to each other than this are one, metres. */
+const ONE_ROD = 0.25;
 const CURTAINS = new Set<LayoutRoom['archetype']>(['living_room', 'dining', 'bedroom', 'kids_bedroom', 'office']);
 /** Rooms you sit in: more than one wall of theirs has a picture. */
 const SITTING = new Set<LayoutRoom['archetype']>(['living_room', 'dining']);
@@ -253,6 +256,18 @@ export function dressingPlan(layout: HomeLayout): Map<number, Item[]> {
           put(f, { k: 'rod', s: c.s, x0: cm(Math.max(a, here.x0 + 0.01)), x1: cm(Math.min(b, here.x1 - 0.01)), y: cm(rod) });
         }
       }
+    }
+  }
+
+  // Two windows side by side share one rod, held once more where they meet: never two ends and two brackets in one place.
+  for (const list of out.values()) {
+    const rods = list.filter((i) => i.k === 'rod').sort((a, b) => a.s - b.s || a.x0 - b.x0);
+    for (let i = 1, last = rods[0]; i < rods.length; i++) {
+      const next = rods[i]!;
+      if (!last || last.s !== next.s || Math.abs(last.y - next.y) > 0.02 || next.x0 - last.x1 > ONE_ROD) { last = next; continue; }
+      last.mid = [...(last.mid ?? []), cm((last.x1 + next.x0) / 2)];
+      last.x1 = Math.max(last.x1, next.x1);
+      list.splice(list.indexOf(next), 1);
     }
   }
 

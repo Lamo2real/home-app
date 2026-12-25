@@ -38,7 +38,8 @@ export function windowFrame(k: Kit, o: Pick<Opening, 'at' | 'width'>, y0: number
     for (const x of [ia + S / 2, ib - S / 2]) bar(S, h - F * 2, 0.056, x, y0 + F, z);
     for (const y of [y0 + F, y1 - F - S]) bar(ib - ia - S * 2, S, 0.056, (ia + ib) / 2, y, z);
     // The handle, on the side that opens: a plate screwed on the sash, a neck out of it, and the lever, shut: it points down.
-    if (h > 0.6) {
+    // Of two that meet, the one that opens first has it: two side by side look like one seen double.
+    if (h > 0.6 && (lights < 2 || i % 2)) {
       const x = i % 2 ? ia + S / 2 : ib - S / 2, y = y0 + h * 0.42 + 0.06, face = room * 0.036;
       k.box(M.trim, 0.03, 0.135, 0.009, x, y - 0.0675, face + room * 0.0035, 0.0035, HANDLE);
       k.bar(M.trim, [x, y + 0.012, face], [x, y + 0.012, face + room * 0.044], 0.0085, 10, HANDLE);
@@ -409,7 +410,7 @@ function draw(k: Kit, i: Item, t: number, seed: number, all: readonly Item[]) {
       const z = i.s * (t / 2 + HANGS);
       k.bar(M.trim, [i.x0, i.y, z], [i.x1, i.y, z], 0.0095, 10, TRIM.black);
       for (const x of [i.x0, i.x1]) k.add(M.trim, new THREE.SphereGeometry(0.017, 12, 8).translate(x, i.y, z), TRIM.black);
-      for (const x of [i.x0 + 0.05, i.x1 - 0.05]) k.bar(M.trim, [x, i.y, i.s * (t / 2)], [x, i.y, z], 0.006, 8, TRIM.black);
+      for (const x of [i.x0 + 0.05, ...(i.mid ?? []), i.x1 - 0.05]) k.bar(M.trim, [x, i.y, i.s * (t / 2)], [x, i.y, z], 0.006, 8, TRIM.black);
       return;
     }
     case 'curtain': {

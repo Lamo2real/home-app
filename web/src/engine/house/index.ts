@@ -13,6 +13,7 @@ import { TOPS, frontTops, homeFront, type HomeFront } from './front';
 import { HousePictures } from './pictures';
 import { sectionGeometry } from './section';
 import { bySector } from '../sectors';
+import { SunMap } from './sun-map';
 
 /** The pieces' names in the scene. */
 export const PIECE_NAMES: Record<Piece, string> = { below: 'below', home: 'home-floor', above: 'above', roof: 'roof' };
@@ -258,9 +259,17 @@ export class HouseModel {
     if (k.hsMatD.value[material]) k.hsMatD.value[material]!.z = tex ? 1 : 0;
   }
 
+  /** Looking out: the shadows the sun throws on the house's own yard (sun-map.ts). `to`: toward the sun, null when it is down. Made at the first walk by day. */
+  sunOn(renderer: THREE.WebGLRenderer, to: THREE.Vector3 | null, small: boolean) {
+    if (drawsPlain() || (!to && !this.sunMap)) return;
+    (this.sunMap ??= new SunMap(this.uniforms, this.meshes.map((m) => m.mesh), small ? 1024 : 2048)).draw(renderer, to);
+  }
+  private sunMap: SunMap | null = null;
+
   /** The materials' and openings' textures and triangles go with the house. */
   dispose() {
     this.pictures.dispose();
+    this.sunMap?.dispose();
     const seen = new Set<THREE.Material>();
     for (const { mesh } of this.meshes) {
       mesh.geometry.dispose();

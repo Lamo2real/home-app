@@ -124,8 +124,11 @@ Afternoon's sun stands to one side of the building's front, so one street front 
 the front across the yard is sunlit when you look out of a yard window. It lies in patches on the floors on the street side.
 **Walking, a fixed mood's sun comes in at the windows of the room you walked into** (`sunInto` in `rooms.ts`): slanting, on the
 sill and the floor, no higher than the mood has it, and it stays there for the whole walk. Where enough of it came in already
-nothing moves. Going out puts it back. Live's sun is the real one and never moves for this. With a high sun behind you the houses across
-stand in it, and the view out of the window is held back (`SUN_ACROSS`), so they are bright but not washed out. The sun gives flat ground about
+nothing moves. In a room with windows on two sides Afternoon's sun comes in by the one and skims the house you see through the other, so that wall
+stands in the sun with the shadows of its own eaves, sills and balconies on it. Going out puts it back. Live's sun is the real one and never moves for this. With a high sun behind you the houses across
+stand in it, and the view out of the window is held back (`SUN_ACROSS`), so they are bright but not washed out. Those shadows are real: one picture of the
+house as the sun sees it (`house/sun-map.ts`, 2048 points wide, 1024 on a phone), made at the first step into a room by day and again only when the
+sun has moved, never without a graphics card. The sun gives flat ground about
 four times the sky's light, as on a real clear day: sunlit plaster is nearly white and the shade keeps its colour. In the
 shade the pavement throws a little warm light up the foot of a wall (`ltFill`); under a grey sky there is none of that. By day
 paint, brick and leaves outside get a little of the colour back that the tone curve takes (the end of `AIR` in `shaders.ts`).
@@ -159,7 +162,7 @@ what comes round from the walls is held back (`ROUND_DAY`) and corners and the f
 evenly to all sides, more down to the floor than up to the ceiling (`ltPane`). The outside is seen brighter than the room, but not
 so bright that its colours go: they get a little back, and the sky more, so it keeps its blue (`sky.ts`). The
 still view draws each window as a lamp of its size with real shadows; while you move the shader adds the same light without
-them (`ltWindows`, 8 windows at most). What comes round is less where surfaces meet (`ltCorner`: skirting, ceiling, corners; where a wall meets the ceiling runs a thin cornice, `cornice` in `build.ts`),
+them (`ltWindows`, 8 windows at most). What comes round is less where surfaces meet (`ltCorner`: skirting, ceiling, corners; where a wall meets the ceiling runs a thin cornice, `cornice` in `build.ts`; living rooms, dining rooms, kitchens, bedrooms and offices have a plaster frame on the ceiling and a rose round a hanging lamp, `plasterwork`),
 and curtains let the day through (`LT_SHEER`, and a window's own light goes past them); they hang a hand from the glass, so the whole pane lights them, never one point of it. The sun's patch is never so bright that the tiles under it are gone
 (`ltInside`, `PATCH_MOST`; a floor's own sheen of the sun and of the windows is held back by day, `SHEEN`, so the wood's grain shows in the patch), it lights the room from where it falls: the floor there sends warm light up at the wall, the radiator and the furniture beside it (`sunPatches`, `ltBounce`). A bathroom's white tiles send more of it back.
 

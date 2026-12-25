@@ -40,9 +40,13 @@ vi.mock('three', async (importOriginal) => {
     setScissorTest(on: boolean) { this.scissorTest = on; }
     getScissor(v: THREE.Vector4) { return v; }
     setScissor() {}
+    private into: THREE.WebGLRenderTarget | null = null;
+    getRenderTarget() { return this.into; }
+    setRenderTarget(to: THREE.WebGLRenderTarget | null) { this.into = to; }
     render(scene: THREE.Scene, camera: THREE.PerspectiveCamera) {
       // compileTour draws each tour look into one pixel: counted apart from real frames.
       if (this.scissorTest) { compiles.push(scene); return; }
+      if (this.into) return; // the sun's picture of the house (house/sun-map.ts) is not a frame on the screen
       renders.push({ scene, camera, shadow: this.shadowMap.needsUpdate });
       this.shadowMap.needsUpdate = false;
     }

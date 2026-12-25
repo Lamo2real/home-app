@@ -1384,6 +1384,7 @@ export async function createHouse(
    */
   function lookOut() {
     const out = !!walkState && !poseTween && !light.aside;
+    if (out && building && !light.software) building.house.sunOn(renderer, light.sunlit, smallScreen());
     if (!building || building.lookOut === out) return;
     building.lookOut = out;
     applyFade(fade);
@@ -2381,7 +2382,7 @@ export async function createHouse(
   function rebuildCeiling() {
     if (ceiling) { world.remove(ceiling); disposeObject(ceiling); ceiling = null; }
     if (!walkState) return;
-    ceiling = buildCeiling(model.layout.rooms, model.layout.walls);
+    ceiling = buildCeiling(model.layout.rooms, model.layout.walls, model.layout.fixtures);
     ceiling.add(buildShutDoors(model.layout));
     world.add(ceiling);
   }
@@ -3789,7 +3790,7 @@ export async function createHouse(
     want: () => street.want(),
     ...(light.warms && { step: (scene: THREE.Scene, eye: THREE.Camera) => light.warmer.step(scene, eye, 'photo', 1) }),
     lend: (night, withStreet, use) => (building && outside.house
-      ? building.lend(night, withStreet && street.on, (root) => street.lend(night, use, { house: root, sky: light.sky.dome, alone: !withStreet })) : withStreet && street.lend(night, use)),
+      ? (night || building.house.sunOn(renderer, light.sunlit, smallScreen()), building).lend(night, withStreet && street.on, (root) => street.lend(night, use, { house: root, sky: light.sky.dome, alone: !withStreet })) : withStreet && street.lend(night, use)),
   };
 
   const house: House = {
