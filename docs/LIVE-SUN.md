@@ -302,6 +302,7 @@ What keeps the full look's shaders few and small:
 - As soon as a shader is done the names in it are read (`readNames`, compile-wait.ts), before anything is drawn with it. three.js asks for them
   in the middle of the first picture that needs them, and the answer comes only when the graphics card is done with everything before it:
   that alone held the page up for six seconds of a first visit on a busy Mac.
+- What comes in later (the person, the street) is built for the plain view's lamps, never for those of a still view being made (`plainLights`).
 - Walking in before its shaders are ready leaves the old picture up until they are and have been drawn with once (`waitForWalk`, 2.5 s at
   most), and does not stop the page. The person's shaders are drawn with one a frame, in a corner under the picture, before he comes in (`figureStep`).
 

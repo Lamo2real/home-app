@@ -484,7 +484,7 @@ export async function createHouse(
   scene.add(windowViews.root);
   /** You while walking, and the camera behind you. */
   const walkRig = new WalkRig(opts.walkCamera ?? 'third', reducedMotion, () => requestRender(),
-    async (o) => { await compileAndWait(renderer as unknown as Compiler, o, camera, () => !disposed, scene); if (walkState && light.warms && o === walkRig.root && !disposed) await new Promise<void>((r) => { figureWaits = r; requestRender(); }); }, personFile);
+    async (o) => { plainLights(); await compileAndWait(renderer as unknown as Compiler, o, camera, () => !disposed, scene); if (walkState && light.warms && o === walkRig.root && !disposed) await new Promise<void>((r) => { figureWaits = r; requestRender(); }); }, personFile);
   walkRig.walls = opts.walkWalls ?? 'solid';
   scene.add(walkRig.root);
   /** The figure is there, but the graphics card has not drawn with its shaders yet: one a frame, in a corner, while you walk (figureStep). Told once that is done. */
@@ -496,13 +496,19 @@ export async function createHouse(
   const figureShadow = new FigureShadow(renderer, scene, sun, walkRig.root);
   /** The line round the lamp you can switch. */
   const lampLine = new WalkOutline(renderer);
+  /**
+   * While a still view is being made its own lamps stand in the scene, between frames too. What was built then (the person, who often comes in
+   * while you stand still) was built for those, and once more in the middle of the picture he came with, a shader at a time: two seconds and
+   * more. So the still view makes way; it would start afresh with him anyway.
+   */
+  const plainLights = () => { if (light.still?.running) { light.still.stop(); requestRender(); } };
   /** What has opened for that camera. */
   const walkOpen = new WalkOpen();
 
   /** The street round the building and out of the windows (docs/STREET.md "In the app"). */
   const street = new StreetHost({
     quality, renderer, wake: () => requestRender(), changed: () => { if (frames > 0) schedulePrewarm(); requestRender(); },
-    compile: (o) => compileAndWait(renderer as unknown as Compiler, o, camera, () => !disposed, scene),
+    compile: (o) => { plainLights(); return compileAndWait(renderer as unknown as Compiler, o, camera, () => !disposed, scene); },
   });
   scene.add(street.root);
   const mirrors = new Mirrors(renderer, scene, camera, (on, faint) => { if (!faint) walkRig.mirrored(on); else if (on) walkRig.root.visible = false; else walkRig.wear(false); walkOpen.whole(on); walkHide.whole(on); },
