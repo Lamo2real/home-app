@@ -1,6 +1,8 @@
 /**
  * Houses that stand between the eye and the home (docs/STREET.md "Seen from outside"). In the building view a whole house
- * goes when it hides a good part of the home's own house, and comes back when it no longer does. Never while you walk.
+ * goes when it hides a good part of the home's own house, or stands so near before the eye that only a cropped piece of
+ * its wall or roof would be in the picture; it comes back when it no longer does. Never while you walk. On the way there
+ * is some play in both, so nothing flickers; once the eye rests only where it is counts, not the way it came.
  */
 import * as THREE from 'three';
 import { ownHouses, type P2, type StreetSpec } from '../../lib/street-spec';
@@ -11,6 +13,8 @@ const GOES = 0.1, BACK = 0.05, FADE_MS = 260;
 const FOOT_GOES = 0.16, FOOT_BACK = 0.1;
 /** How far before the walls that is looked for, metres. */
 const FOOT_M = [2.5, 8] as const;
+/** Nearer to the eye than this, metres, and between it and the home: a house is never whole in the picture. */
+const LOOMS = 52, LOOMS_BACK = 58;
 type Block = { ring: readonly P2[]; box: [number, number, number, number]; top: number };
 type Point = { e: number; n: number; y: number; nx: number; ny: number };
 
@@ -33,7 +37,8 @@ export class Clearing {
   private readonly data: Uint8Array; private readonly now: Float32Array; private readonly goal: Uint8Array;
   private readonly blocks: Block[]; private readonly points: Point[] = []; private readonly foot: Point[] = [];
   private readonly eye = new THREE.Vector3(Infinity, 0, 0);
-  private on = false; private instant = false; private at = 0;
+  private readonly rests = new THREE.Vector3(Infinity, 0, 0);
+  private home: P2 = [0, 0]; private on = false; private instant = false; private at = 0; private moving = false;
 
   constructor(spec: StreetSpec, baseOf: (i: number) => number) {
     const n = Math.max(1, spec.houses.length);
@@ -41,7 +46,8 @@ export class Clearing {
     this.texture = new THREE.DataTexture(this.data, 1, n, THREE.RedFormat, THREE.UnsignedByteType);
     this.texture.unpackAlignment = 1; this.texture.needsUpdate = true;
     this.blocks = spec.houses.map((h, i) => ({ ring: h.outline, box: [Math.min(...h.outline.map((p) => p[0])), Math.min(...h.outline.map((p) => p[1])), Math.max(...h.outline.map((p) => p[0])), Math.max(...h.outline.map((p) => p[1]))], top: baseOf(i) + h.eaves + Math.max(0, h.roof.top - h.eaves) * 0.5 }));
-    const own = ownHouses(spec)[0], ring = own?.rings[0] ?? [];
+    const own = ownHouses(spec)[0], ring = own?.rings[0] ?? [], mean = (k: 0 | 1) => ring.reduce((s, p) => s + p[k] / ring.length, 0);
+    this.home = [mean(0), mean(1)];
     ring.forEach((a, i) => {
       const b = ring[(i + 1) % ring.length]!, l = Math.hypot(b[0] - a[0], b[1] - a[1]);
       if (l < 2) return;
@@ -50,15 +56,20 @@ export class Clearing {
     });
   }
 
-  set(on: boolean, instant: boolean): void { this.on = on; this.instant = instant; this.eye.x = Infinity; }
+  set(on: boolean, instant: boolean): void { this.on = on; this.instant = instant; this.eye.x = this.rests.x = Infinity; this.moving = false; }
 
   /** The eye in the street's own axes. True while a house is still going or coming. */
   look(eye: THREE.Vector3, time: number): boolean {
     if (!this.on) this.goal.fill(0);
-    else if (eye.distanceToSquared(this.eye) > 0.25) { this.eye.copy(eye); this.choose(eye); }
+    else {
+      const still = eye.distanceToSquared(this.rests) < 1e-6;
+      if (!still && !this.instant) { this.moving = true; if (eye.distanceToSquared(this.eye) > 0.25) { this.eye.copy(eye); this.choose(eye, true); } }
+      else if (!still || this.moving) { this.moving = false; this.choose(eye, false); }
+      this.rests.copy(eye);
+    }
     const step = this.instant ? 1 : Math.min(1, Math.min(50, time - this.at) / FADE_MS);
     this.at = time;
-    let more = false, changed = false;
+    let more = this.on && this.moving, changed = false; // one more picture after the last step: then it rests
     for (let i = 0; i < this.goal.length; i++) {
       const to = this.goal[i]!, d = to - this.now[i]!;
       if (!d) continue;
@@ -69,14 +80,18 @@ export class Clearing {
     return more;
   }
 
-  private choose(eye: THREE.Vector3): void {
+  /** `play`: what stands goes a little later, and what is gone comes back a little later. */
+  private choose(eye: THREE.Vector3, play: boolean): void {
     const a: P2 = [eye.x, -eye.z], near = (p: Point) => (a[0] - p.e) * p.nx + (a[1] - p.n) * p.ny > 0, seen = this.points.filter(near), foot = this.foot.filter(near);
     if (!seen.length) return;
     const all = [...seen, ...foot], lo = [Math.min(a[0], ...all.map((p) => p.e)), Math.min(a[1], ...all.map((p) => p.n))], hi = [Math.max(a[0], ...all.map((p) => p.e)), Math.max(a[1], ...all.map((p) => p.n))];
     this.blocks.forEach((b, i) => {
       const away = !(b.box[0] < hi[0]! && b.box[2] > lo[0]! && b.box[1] < hi[1]! && b.box[3] > lo[1]!);
       const hides = (of: Point[]) => { let hid = 0; if (!away) for (const p of of) { const t = lastInside(b.ring, a, [p.e, p.n]); if (t >= 0 && eye.y + (p.y - eye.y) * t < b.top) hid++; } return hid / Math.max(1, of.length); };
-      this.goal[i] = hides(seen) > (this.goal[i] ? BACK : GOES) || hides(foot) > (this.goal[i] ? FOOT_BACK : FOOT_GOES) ? 1 : 0;
+      const was = play && this.goal[i] === 1, dx = Math.max(b.box[0] - a[0], 0, a[0] - b.box[2]), dy = Math.max(b.box[1] - a[1], 0, a[1] - b.box[3]);
+      const hx = this.home[0] - a[0], hy = this.home[1] - a[1], on = (((b.box[0] + b.box[2]) / 2 - a[0]) * hx + ((b.box[1] + b.box[3]) / 2 - a[1]) * hy) / Math.max(1, hx * hx + hy * hy), before = on > 0 && on < 0.8;
+      const looms = before && Math.hypot(dx, dy, Math.max(0, eye.y - b.top)) < (was ? LOOMS_BACK : LOOMS);
+      this.goal[i] = looms || hides(seen) > (was ? BACK : GOES) || hides(foot) > (was ? FOOT_BACK : FOOT_GOES) ? 1 : 0;
     });
   }
 

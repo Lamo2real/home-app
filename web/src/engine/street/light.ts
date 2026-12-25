@@ -232,7 +232,12 @@ const FAR_EDGE = /* glsl */ `{ vec2 to = vec2(stSunTo.x, -stSunTo.z); float run 
     for (int i = 0; i < 8; i++) { float k = (float(i) + 0.5) / 8.0, at = float(i) * 2.39996 + 0.5 * turn; sum += smoothstep(-w, w, stAt.y - texture2D(stSunMap, stUv + vec2(cos(at), sin(at)) * sqrt(k) * wide * stMap.z).g); }
     stLit = sum / 9.0; }`;
 /** Shade on the ground by day: a clear sky is blue, but walls, dust and the eye itself take most of that out of it, and far off the air between adds blue of its own. */
-const SHADE = /* glsl */ `{ vec3 own = reflectedLight.indirectDiffuse; float l = dot(own, vec3(0.2126, 0.7152, 0.0722)), dim = (1.0 - stNight) * (1.0 - 0.92 * stLit); reflectedLight.indirectDiffuse = mix(own, l * 1.12 * diffuseColor.rgb / max(dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)), 1e-3) * mix(vec3(1.02, 1.0, 0.97), vec3(1.1, 1.01, 0.87), smoothstep(40.0, 130.0, length(vViewPosition))), 0.85 * dim); float g = dot(reflectedLight.indirectSpecular, vec3(0.2126, 0.7152, 0.0722)); reflectedLight.indirectSpecular = mix(reflectedLight.indirectSpecular, vec3(0.75 * g), 0.85 * dim); }`;
+const SHADE = /* glsl */ `{ const vec3 stEyeW = vec3(0.2126, 0.7152, 0.0722); float dim = (1.0 - stNight) * (1.0 - 0.92 * stLit); vec3 grey_ = 1.12 * diffuseColor.rgb / max(dot(diffuseColor.rgb, stEyeW), 1e-3) * mix(vec3(1.05, 1.0, 0.93), vec3(1.1, 1.01, 0.87), smoothstep(40.0, 130.0, length(vViewPosition)));
+  reflectedLight.indirectDiffuse = mix(reflectedLight.indirectDiffuse, dot(reflectedLight.indirectDiffuse, stEyeW) * grey_, 0.9 * dim);
+  #ifdef LT_LIT
+  if (ltMode.y > 0.5) reflectedLight.directDiffuse = mix(reflectedLight.directDiffuse, dot(reflectedLight.directDiffuse, stEyeW) * grey_, 0.9 * dim); // the still view brings the sky as its light, a piece at a time
+  #endif
+  float g = dot(reflectedLight.indirectSpecular, vec3(0.2126, 0.7152, 0.0722)); reflectedLight.indirectSpecular = mix(reflectedLight.indirectSpecular, 0.6 * g * vec3(1.04, 1.0, 0.94), 0.9 * dim); }`;
 
 /** Walls keep the town's grey-brown under a night sky, roofs and the ground most of it; nothing of it out of a room. */
 const TOWN = /* glsl */ `{ float k = stMoon * mix(0.7, 1.0, stSide);
@@ -326,13 +331,13 @@ export function outside(m: THREE.MeshStandardMaterial, light: StreetLight, p: Pa
       .replace('#include <tonemapping_fragment>', `
   { float stD = length(vViewPosition) * stFar; gl_FragColor.rgb = mix(stHaze, gl_FragColor.rgb, exp(-stD * stD - stD * 0.12)); }
   #ifdef LT_LIT // from outside the town's own air lies between: past the home every street is paler and cooler than the one before it. Out of a room engine/light has it.
-  { float stOn = max(length(vViewPosition) - 145.0, 0.0), stBetween = 1.0 - exp(-stOn * 0.0018 * smoothstep(0.0, 120.0, stOn) * (1.0 - ltHome.w)); gl_FragColor.rgb = mix(gl_FragColor.rgb, stHaze * mix(vec3(0.93, 1.08, 1.24), vec3(0.95, 0.76, 0.58), stNight), stBetween); }
+  { float stOn = max(length(vViewPosition) - 145.0, 0.0), stBetween = 1.0 - exp(-stOn * mix(0.0005, 0.0018, stNight) * smoothstep(0.0, 120.0, stOn) * (1.0 - ltHome.w)); gl_FragColor.rgb = mix(gl_FragColor.rgb, stHaze * mix(vec3(0.93, 1.08, 1.24), vec3(0.95, 0.76, 0.58), stNight), stBetween); }
   #endif
   #include <tonemapping_fragment>`);
     f = f.replace('#include <color_fragment>', `#include <color_fragment>\n${p.color ?? ''}
   // Pale felt, lead and tin look blue under a night sky: in the dark they are plain grey roofs. Red tiles stay red.
   { float l = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)), up = stMoon * smoothstep(0.2, 0.5, vStN.y) * step(5.0, vStRise);
-    diffuseColor.rgb = mix(diffuseColor.rgb, l * vec3(1.05, 1.0, 0.92), up * max(0.8 * smoothstep(0.0, 0.04, diffuseColor.b - diffuseColor.r), 0.9 * smoothstep(0.95, 0.99, vStN.y) * smoothstep(0.0, 0.02, max(diffuseColor.g, diffuseColor.b) - diffuseColor.r))) * (1.0 - 0.45 * up * smoothstep(0.1, 0.4, l)); }
+    diffuseColor.rgb = mix(diffuseColor.rgb, l * vec3(1.05, 1.0, 0.92), up * max(0.95 * smoothstep(0.0, 0.12, (diffuseColor.b - diffuseColor.r) / max(l, 1e-3)), 0.9 * smoothstep(0.95, 0.99, vStN.y) * smoothstep(0.0, 0.02, max(diffuseColor.g, diffuseColor.b) - diffuseColor.r))) * (1.0 - 0.45 * up * smoothstep(0.1, 0.4, l)); }
   #ifdef LT_LIT // out of a room by day: as the home's own house has it (engine/house/material.ts seen)
   diffuseColor.rgb = mix(diffuseColor.rgb, 1.22 * pow(max(diffuseColor.rgb, 0.0), vec3(1.3)), ltHome.w * ltHaze.w);
   #endif`);
