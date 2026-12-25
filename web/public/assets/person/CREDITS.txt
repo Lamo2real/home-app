@@ -1,8 +1,8 @@
-The person you see while walking (person-8.bin, and person-8-small.bin with smaller pictures for phones)
+The person you see while walking (person-9.bin, and person-9-small.bin with smaller pictures for phones)
 
 Everything here is free of rights (CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/). No credit is needed; thank you anyway:
 
 - Head, hands, eyes and lashes: "Universal Base Characters" by Quaternius, https://quaternius.com
-- The clothes and their folds, the tone and pores of his skin, the knitting of the sweater, the cloth of the jeans and its folds, the hair, the shoes, the skeleton's fit and how he moves: made by code for this app.
+- The clothes and their folds, the tone and pores of his skin, the knitting of the sweater, the cloth of the jeans, its wear and its folds, the hair, the shoes, the skeleton's fit and how he moves: made by code for this app.
 
 Made from the finished model by web/scripts/person.mjs and web/scripts/person-folds.mjs.

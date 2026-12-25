@@ -1,13 +1,14 @@
 /**
  * Puts folds in the jeans of the person you walk with, takes every painted cloud of light and wear out of his clothes, and gives his
  * skin its tone and his hair a soft end at the nape and the forehead (docs/WALK.md "The figure"):
- *   node web/scripts/person-folds.mjs person-6.bin person-8.bin [side of the new picture, px]
+ *   node web/scripts/person-folds.mjs person-6.bin person-9.bin [side of the new picture, px]
  *
  * Cloth that hangs on a leg is creased behind the knee, dragged from the seat to the thigh, twisted down the calf and piled
  * up on the shoe. Each fold here is a ridge at a place on the leg. They go three ways into the file: the corners of the
  * mesh move out with them, so the leg has no ruled edge; a picture like the sweater's says how deep the cloth lies (red) and
- * how it leans (green, blue), so the room's light draws them. The cloth itself is one colour: light and shade come from the room, never
- * from the picture. All made by code.
+ * how it leans (green, blue), so the room's light draws them. Light and shade come from the room, never from the picture: what the
+ * cloth's own picture has is what cloth has, uneven threads, and dye rubbed off where denim rubs (thigh, knee, seat, the backs of
+ * its creases). All made by code.
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { gunzipSync, gzipSync } from 'node:zlib';
@@ -78,8 +79,17 @@ const height = (p) => {
   return h * Math.min(1, Math.max(0, (0.86 - up) / 0.1)) * Math.min(1, Math.max(0, (up - 0.03) / 0.02));
 };
 
+// ---- where the dye has gone ----
+const bell = (v, mid, wide) => Math.exp(-(((v - mid) / wide) ** 2));
+/** How much of the indigo is rubbed off here, 0..1: long and soft down the front of the thigh to the knee, fainter behind, and on the back of each crease. */
+const worn = (p, h) => {
+  const { up, round } = onLeg(p), front = bell(round, 0.1, 0.75), behind = bell(Math.PI - Math.abs(round), 0, 0.8);
+  const long = front * (0.75 * bell(up, 0.64, 0.13) + 0.55 * bell(up, 0.48, 0.06) + 0.2 * bell(up, 0.3, 0.12)) + behind * (0.5 * bell(up, 0.79, 0.06) + 0.34 * bell(up, 0.63, 0.1) + 0.3 * bell(up, 0.32, 0.13)) + 0.3 * bell(up, 0.03, 0.025);
+  return Math.min(1, long + 0.3 * Math.max(0, Math.min(1, (h - 0.0008) / 0.005))) * Math.min(1, Math.max(0, (0.87 - up) / 0.04));
+};
+
 // ---- the picture: every point of it is somewhere on the jeans ----
-const lie = new Float32Array(SIDE * SIDE), lean = new Float32Array(SIDE * SIDE * 2), known = new Uint8Array(SIDE * SIDE);
+const lie = new Float32Array(SIDE * SIDE), lean = new Float32Array(SIDE * SIDE * 2), known = new Uint8Array(SIDE * SIDE), wear = new Float32Array(SIDE * SIDE);
 const add = (a, b, k) => a.map((v, i) => v + b[i] * k), sub = (a, b) => a.map((v, i) => v - b[i]), unit = (a) => { const l = Math.hypot(...a) || 1; return a.map((v) => v / l); };
 for (let i = 0; i < I.length; i += 3) {
   const tri = I.slice(i, i + 3), [a, b, c] = tri.map((k) => P[k]), [s, t, u] = tri.map((k) => T[k].map((v) => v * SIDE));
@@ -91,7 +101,7 @@ for (let i = 0; i < I.length; i += 3) {
     const q = [x + 0.5 - s[0], y + 0.5 - s[1]], m = (q[0] * e2[1] - q[1] * e2[0]) / area, n = (e1[0] * q[1] - e1[1] * q[0]) / area, o = y * SIDE + x, inside = m >= 0 && n >= 0 && m + n <= 1;
     if (known[o] === 2 || (!inside && (known[o] || Math.min(m, n, 1 - m - n) < -0.6))) continue;
     const p = add(add(a, p1, m), p2, n), h = height(p);
-    lie[o] = h; lean[o * 2] = (height(add(p, right, e)) - h) / e; lean[o * 2 + 1] = (height(add(p, down, e)) - h) / e;
+    lie[o] = h; wear[o] = worn(p, h); lean[o * 2] = (height(add(p, right, e)) - h) / e; lean[o * 2 + 1] = (height(add(p, down, e)) - h) / e;
     known[o] = inside ? 2 : 1;
   }
 }
@@ -145,7 +155,7 @@ const viewOf = (texture) => { const t = gltf.textures[texture]; return gltf.imag
 const bytes = gltf.bufferViews.map((v) => bin.subarray(v.byteOffset ?? 0, (v.byteOffset ?? 0) + v.byteLength)), blue = viewOf(material.pbrMetallicRoughness.baseColorTexture.index), face = viewOf(flesh.pbrMetallicRoughness.baseColorTexture.index);
 const sweater = gltf.materials.find((m) => m.name === 'sweater'), wool = viewOf(sweater.pbrMetallicRoughness.baseColorTexture.index), ease = viewOf(sweater.occlusionTexture.index), pores = viewOf(flesh.normalTexture.index);
 const browser = await chromium.launch(), page = await browser.newPage();
-const made = await page.evaluate(async ({ SIDE, folds, blue, wool, ease, face, pores, nape, FACE }) => {
+const made = await page.evaluate(async ({ SIDE, folds, wear, blue, wool, ease, face, pores, nape, FACE }) => {
   const read = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
   const webp = async (c, quality) => { const b = new Uint8Array(await (await c.convertToBlob({ type: 'image/webp', quality })).arrayBuffer()); let s = ''; for (const v of b) s += String.fromCharCode(v); return btoa(s); };
   const c = new OffscreenCanvas(SIDE, SIDE);
@@ -167,22 +177,30 @@ const made = await page.evaluate(async ({ SIDE, folds, blue, wool, ease, face, p
     }
     return a;
   };
+  /** `v` smoothed down each column (or, turned, along each row), `r` points each way, twice. */
+  const along = (v, W, H, r, turned = false) => { r = Math.max(1, Math.round(r)); const dx = turned ? H : 1, dy = turned ? 1 : W; let a = v; for (let pass = 0; pass < 2; pass++) { const b = new Float32Array(a.length); for (let x = 0; x < W; x++) { let sum = 0; const at = (y) => a[x * dx + Math.max(0, Math.min(H - 1, y)) * dy]; for (let y = -r; y <= r; y++) sum += at(y); for (let y = 0; y < H; y++) { b[x * dx + y * dy] = sum / (2 * r + 1); sum += at(y + r + 1) - at(y - r); } } a = b; } return a; };
   let seed = 5;
   const any = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   /** Soft specks about `r` points wide, about -1..1. */
   const specks = (W, H, r) => { const v = soften(Float32Array.from({ length: W * H }, () => any() - 0.5), W, H, r), s = Math.sqrt(v.reduce((n, x) => n + x * x, 0) / v.length); return v.map((x) => Math.max(-2.5, Math.min(2.5, x / s)) / 2); };
   const grey = ({ px }) => Float32Array.from({ length: px.length / 4 }, (_, o) => (px[o * 4] + px[o * 4 + 1] + px[o * 4 + 2]) / 3);
 
-  // Denim is one even indigo: of the picture only what is finer than a seam is left, the thread as it is.
-  const INDIGO = [61, 72, 95], d = await open(blue), blues = grey(d), wide = soften(blues, d.W, d.H, d.W / 170);
+  // Denim: indigo threads of uneven thickness along the leg, a pale one across them showing here and there, and more of it where the dye has gone.
+  // Of the file's own picture only what is finer than a seam is left.
+  const INDIGO = [58, 66, 80], RUBBED = [116, 126, 137], d = await open(blue), blues = grey(d), wide = soften(blues, d.W, d.H, d.W / 170), gone = new Float32Array(read(wear).buffer), px = d.W / 1024;
+  const thread = (long, across) => { let v = Float32Array.from({ length: d.W * d.H }, () => any() - 0.5); v = along(v, d.W, d.H, long * px); if (across) v = along(v, d.H, d.W, across, true); const s = Math.sqrt(v.reduce((n, x) => n + x * x, 0) / v.length); return v.map((x) => Math.max(-2.5, Math.min(2.5, x / s)) / 2); };
+  const slub = thread(17, 0), yarn = thread(42, 1), weft = specks(d.W, d.H, 1), uneven = specks(d.W, d.H, 26 * px);
   for (let o = 0; o < blues.length; o++) {
-    const p = o * 4, by = blues[o] / Math.max(1, wide[o]) - 1, fine = 1 + (by < 0 ? 0.8 : 0.35) * Math.max(-0.45, Math.min(0.2, by));
-    if (d.px[p] <= d.px[p + 2] - 14) d.px.set(INDIGO.map((v) => v * fine), p);
+    const p = o * 4, by = blues[o] / Math.max(1, wide[o]) - 1, w = gone[Math.floor((((o / d.W) | 0) * SIDE) / d.H) * SIDE + Math.floor(((o % d.W) * SIDE) / d.W)];
+    if (d.px[p] > d.px[p + 2] - 14) continue;
+    const fine = 1 + 0.9 * Math.max(-0.45, Math.min(0.3, by)), rub = Math.max(0, Math.min(1, w * (0.62 + 0.3 * uneven[o] + 0.3 * yarn[o]) + (0.05 + 0.13 * w) * (slub[o] + 0.8 * weft[o])));
+    d.px.set(INDIGO.map((v, n) => (v + (RUBBED[n] - v) * rub) * fine * (1 + 0.07 * slub[o] + 0.05 * yarn[o])), p);
   }
   d.shut();
-  // Wool is one colour: the stitches stay, the clouds go.
+  // Wool: the stitches stay, the clouds go; the yarn is spun of lighter and darker grey, so one stitch is not quite as the next.
   const k = await open(wool), knit = grey(k), cloud = soften(knit, k.W, k.H, k.W / 34, true), mid = knit.reduce((n, v) => n + v, 0) / knit.length;
-  for (let o = 0; o < knit.length; o++) { const v = (mid * knit[o]) / cloud[o]; k.px.set([v, v, v], o * 4); }
+  const spun = [k.W / 210, k.W / 90].map((r) => { const v = soften(Float32Array.from({ length: knit.length }, () => any() - 0.5), k.W, k.H, r, true), s = Math.sqrt(v.reduce((n, x) => n + x * x, 0) / v.length); return v.map((x) => x / s); });
+  for (let o = 0; o < knit.length; o++) { const v = ((mid * knit[o]) / cloud[o]) * (1 + 0.02 * spun[0][o] + 0.008 * spun[1][o]); k.px.set([v, v, v], o * 4); }
   k.shut();
   // Between its folds the relief of the sweater was uneven all over: only the folds stay.
   const q = await open(ease);
@@ -223,10 +241,10 @@ const made = await page.evaluate(async ({ SIDE, folds, blue, wool, ease, face, p
     // Skin is never one colour: blood shows through in patches, pores are a little darker; two faint lines cross the forehead.
     const bare = Math.max(0, Math.min(1, (pf.data[p] - 120) / 50));
     if (!bare) continue;
-    pf.data[p + 1] += Math.max(0, pf.data[p] - pf.data[p + 1] - 62) * 0.5; // nor is his nose painted red
+    pf.data[p + 1] += Math.max(0, pf.data[p] - pf.data[p + 1] - 58) * 0.7; // nor is his nose painted red
     const u = x / W, v = y / H, line = inFace(x, y) && u > 0.14 && u < 0.38 ? [0.175, 0.213].reduce((s, at) => s + Math.exp(-(((v - at - 0.008 * Math.cos((u - 0.26) * 26)) / 0.0034) ** 2)), 0) * Math.min(1, (0.12 - Math.abs(u - 0.26)) * 22) : 0;
-    const red = 0.026 * tone[1][o] + 0.028 * tone[2][o], dark = 1 + 0.02 * tone[0][o] + 0.022 * tone[1][o] - 0.03 * Math.max(0, dots[o]) - 0.08 * line;
-    pf.data[p] *= 1 + (dark * (1 + 0.35 * red) - 1) * bare; pf.data[p + 1] *= 1 + (0.975 * dark * (1 - red) - 1) * bare; pf.data[p + 2] *= 1 + (0.955 * dark * (1 - 1.2 * red) - 1) * bare;
+    const red = 0.026 * tone[1][o] + 0.012 * tone[2][o], dark = 1 + 0.02 * tone[0][o] + 0.022 * tone[1][o] - 0.03 * Math.max(0, dots[o]) - 0.08 * line;
+    pf.data[p] *= 1 + (dark * (1 + 0.35 * red) - 1) * bare; pf.data[p + 1] *= 1 + (0.99 * dark * (1 - red) - 1) * bare; pf.data[p + 2] *= 1 + (0.995 * dark * (1 - 1.2 * red) - 1) * bare;
   }
   f.putImageData(pf, 0, 0);
   // And never smooth: pores and small unevenness in its relief, so that it does not shine like wax.
@@ -234,7 +252,7 @@ const made = await page.evaluate(async ({ SIDE, folds, blue, wool, ease, face, p
   for (let y = 0; y < h.H; y++) for (let x = 0; x < h.W; x++) { const p = (y * h.W + x) * 4, here = up(x, y); h.px[p] += 20 * (here - up(x + 1, y)); h.px[p + 1] += 20 * (here - up(x, y + 1)); }
   h.shut();
   return [await webp(c, 0.8), await webp(d.c, SIDE > 600 ? 0.86 : 0.8), await webp(k.c, 0.86), await webp(h.c, 0.8), await webp(q.c, 0.8), await webp(e, SIDE > 600 ? 0.94 : 0.85), bare.map((v) => v / bare[3]).join()];
-}, { SIDE, folds: folds.toString('base64'), blue: bytes[blue].toString('base64'), wool: bytes[wool].toString('base64'), ease: bytes[ease].toString('base64'), face: bytes[face].toString('base64'), pores: bytes[pores].toString('base64'), nape: Buffer.from(nape.buffer).toString('base64'), FACE });
+}, { SIDE, folds: folds.toString('base64'), wear: Buffer.from(wear.buffer).toString('base64'), blue: bytes[blue].toString('base64'), wool: bytes[wool].toString('base64'), ease: bytes[ease].toString('base64'), face: bytes[face].toString('base64'), pores: bytes[pores].toString('base64'), nape: Buffer.from(nape.buffer).toString('base64'), FACE });
 await browser.close();
 const [relief, cloth, stitches, bumps, calm, own] = made.slice(0, 6).map((s) => Buffer.from(s, 'base64'));
 bytes[blue] = cloth;

@@ -251,8 +251,8 @@ is at rest, or as you walk in, never before the first view, and is not kept by t
   before the camera is 0.2 m from his head. His hair is cut out of a picture and stays a cut-out:
   grain by grain it would look grainy for good. When you change eyes he walks on until he is gone.
 - **At ease** he stands in one of three ways (`LOOSE` in `lib/gait.ts`), chosen by where he stops (`wayToStand`: places a step or two apart have
-  their own): twice on his right leg, once on his left, always with both arms hanging by his sides. His hips go over the leg he stands on, his shoulders tip the other way, the other leg is eased out, and his head is turned to the left, where the room is beside
-  him, so you see his cheek. The way is chosen while he walks and he comes to it softly as he stops; standing, he never changes over, and nothing moves. No hand is in a
+  their own): twice on his right leg, once on his left, his elbows bent, no two arms alike, and in one of the ways his right hand at his hip. His hips go over the leg he stands on, his shoulders tip the other way, the other leg is eased out, and his head is turned to the left, where the room is beside
+  him, so you see his cheek. The way is chosen while he walks and he comes to it softly as he stops; standing, he never changes over, and nothing moves. No hand or sleeve goes into his body (a test holds it), and none is in a
   pocket: it went through the cloth and looked cut off. The figure built from code stands straighter. His ears lie close to his head and are round, and his nape has its two cords with the hollow between them. His neck, the slope of his shoulders and his collar are put
   right as the file comes in (`NECK` in `web/src/engine/person.ts`), and the sweater goes in under the ribs of its collar, with a line of shade in the seam (`COLLAR`).
 - **What he wears and his hair** are made by code, in the file. The sweater is stocking stitch, 8.4 mm a stitch (`KNIT`: larger and darker than in the file, so you see it from the camera behind him), laid on
@@ -261,12 +261,12 @@ is at rest, or as you walk in, never before the first view, and is not kept by t
   occlusion picture) says how the cloth leans at each place (green, blue) and how deep it lies (red, for the light from all
   round only), so the room's light draws them from whichever side it comes (`FOLDS` in `engine/person.ts`). Under the
   hem his brown belt shows, in the loops of his jeans. The jeans have a picture of their
-  own, drawn for each place on the legs: one even indigo, with side seams that pucker, pockets and a sewn hem, and nothing painted that looks like light or wear. Their folds are put on by
+  own, drawn for each place on the legs: greyish indigo of uneven threads, with side seams that pucker, pockets and a sewn hem, and the dye rubbed off where denim rubs (`worn`: thigh, knee, seat, the backs of the creases). No light or shade is painted. Their folds are put on by
   `web/scripts/person-folds.mjs`: dragged from the seat, creased behind the knees, twisted down the calf and piled on the shoes. They are a relief like the
-  sweater's, the corners of the mesh move out with them. The same script takes the clouds out of the wool and the uneven bits between the sweater's folds, gives his skin its tone and pores
-  and lets the hair painted on his forehead and temples get thinner hair by hair. His hair is short and dark: some 2,200 thin locks that each end in a point, lying the
+  sweater's, the corners of the mesh move out with them. The same script takes the clouds out of the wool, spins its yarn of slightly lighter and darker grey, takes out the uneven bits between the sweater's folds, gives his skin its tone and pores
+  (the shine of the skin is uneven with it: `uneven`) and lets the hair painted on his forehead and temples get thinner hair by hair. His hair is short and dark: some 2,200 thin locks that each end in a point, lying the
   way hair grows (round from the crown, forward on top, down at the back), over a darker layer, so nothing pale shows
-  between them. Down the neck the locks get finer and shorter and end over hairs painted on the skin, which get thinner softly (the only part of him that is drawn see-through): no hard lower edge, no specks at the temples. The last locks at the nape go over into the colour of the skin toward their points (`NAPE`), and the hair painted
+  between them. Down the neck the locks get finer and shorter and end over hairs painted on the skin, which get thinner softly (the only part of him that is drawn see-through): no hard lower edge, no specks at the temples. The last locks at the nape go over into the colour of the skin toward their points (`NAPE`), and there each hair ends at a height of its own (`ends` in `engine/person.ts`), and the hair painted
   on the skin under them ends as softly (`person-folds.mjs`): no row of thorns.
 - He is not part of what can be tapped or picked, and he is not in Home, the tour or the Plan.
 - **While his file is on its way** (offline the first time, a slow line) nobody is drawn, never a cruder figure that is
