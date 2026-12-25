@@ -1,7 +1,7 @@
 /**
  * Puts folds in the jeans of the person you walk with, takes every painted cloud of light and wear out of his clothes, and gives his
  * skin its tone and his hair a soft end at the nape and the forehead (docs/WALK.md "The figure"):
- *   node web/scripts/person-folds.mjs person-6.bin person-9.bin [side of the new picture, px]
+ *   node web/scripts/person-folds.mjs person-6.bin person-10.bin [side of the new picture, px]
  *
  * Cloth that hangs on a leg is creased behind the knee, dragged from the seat to the thigh, twisted down the calf and piled
  * up on the shoe. Each fold here is a ridge at a place on the leg. They go three ways into the file: the corners of the
@@ -119,6 +119,52 @@ for (let i = 0; i < pos.count; i++) {
 const box = gltf.accessors[mesh.attributes.POSITION], all = [0, 1, 2].map((k) => Array.from({ length: pos.count }, (_, i) => bin.readInt16LE(pos.from + i * (pos.stride ?? 6) + k * 2)));
 box.min = all.map((v) => Math.min(...v)); box.max = all.map((v) => Math.max(...v));
 
+// ---- his sweater hangs in soft rolls over its hem ----
+// The corners of the cloth over the ribs lay in creases that went into each other: from behind it looked like a tear. They are
+// smoothed until it is one soft roll, and the rest of his back and chest a little; what is sewn to the ribs, and the sleeves, stay.
+{
+  const wool = gltf.meshes.find((m) => m.name === 'sweater').primitives[0], p = at(wool.attributes.POSITION), n = at(wool.attributes.NORMAL), t = at(wool.indices);
+  const has = Array.from({ length: p.count }, (_, i) => [0, 2, 4].map((k) => (bin.readInt16LE(p.from + i * (p.stride ?? 6) + k) / 32767) * M)), one = new Map(), of = has.map((v) => { const key = v.map((x) => Math.round(x * 5e3)).join(); if (!one.has(key)) one.set(key, one.size); return one.get(key); });
+  let where = []; has.forEach((v, i) => { where[of[i]] = v; });
+  const by = where.map(() => new Set()), edges = new Map(), tris = [];
+  for (let i = 0; i < t.count; i += 3) {
+    const q = [0, 1, 2].map((k) => of[t.type === 5125 ? bin.readUInt32LE(t.from + (i + k) * 4) : bin.readUInt16LE(t.from + (i + k) * 2)]);
+    if (new Set(q).size < 3) continue;
+    tris.push(q);
+    for (const [a, b] of [[q[0], q[1]], [q[1], q[2]], [q[2], q[0]]]) { by[a].add(b); by[b].add(a); const e = a < b ? `${a},${b}` : `${b},${a}`; edges.set(e, (edges.get(e) ?? 0) + 1); }
+  }
+  const sewn = new Set([...edges].filter(([, many]) => many === 1).flatMap(([e]) => e.split(',').map(Number))), ramp = (v, a, b) => { const k = Math.max(0, Math.min(1, (v - a) / (b - a))); return k * k * (3 - 2 * k); };
+  const start = where.map((v) => [...v]), much = where.map(([x, y], i) => (1 - ramp(Math.abs(x), 0.2, 0.24)) * (sewn.has(i) ? 0 : 0.25 + 0.75 * (1 - ramp(y + M, 1.12, 1.2))));
+  const faces = () => { const out = where.map(() => [0, 0, 0]); for (const [a, b, c] of tris) { const u = sub(where[b], where[a]), v = sub(where[c], where[a]), w = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]; for (const k of [a, b, c]) out[k] = add(out[k], w, 1); } return out.map(unit); };
+  // Each corner goes where the cloth round it, laid out flat as it was knitted, would have it: so no stitch is pulled.
+  const uv = at(wool.attributes.TEXCOORD_0), flat = has.map((_, i) => [0, 1].map((k) => bin.readUInt16LE(uv.from + i * (uv.stride ?? 4) + k * 2) / 65535)), WIDE = 0.019, to = where.map(() => [0, 0, 0, 0]);
+  has.forEach((v, i) => {
+    if (!much[of[i]]) return;
+    let w0 = 0, wu = 0, wv = 0, uu = 0, vv = 0, uw = 0; const s = [0, 0, 0], su = [0, 0, 0], sv = [0, 0, 0];
+    flat.forEach(([a, b], j) => {
+      const u = a - flat[i][0], h = b - flat[i][1], d = (u * u + h * h) / (WIDE * WIDE);
+      if (d > 9 || Math.hypot(...sub(has[j], v)) > 0.14) return;
+      const w = Math.exp(-d / 2); w0 += w; wu += w * u; wv += w * h; uu += w * u * u; vv += w * h * h; uw += w * u * h;
+      for (const k of [0, 1, 2]) { s[k] += w * has[j][k]; su[k] += w * u * has[j][k]; sv[k] += w * h * has[j][k]; }
+    });
+    // The middle of the plane that fits them best.
+    const A = uu * vv - uw * uw, B = uw * wv - wu * vv, C = wu * uw - uu * wv, det = w0 * A + wu * B + wv * C;
+    const mid = Math.abs(det) > 1e-12 * w0 ** 3 ? s.map((x, k) => (x * A + su[k] * B + sv[k] * C) / det) : v;
+    mid.forEach((x, k) => { to[of[i]][k] += x; }); to[of[i]][3]++;
+  });
+  where = where.map((v, i) => (to[i][3] ? v.map((x, k) => x + (to[i][k] / to[i][3] - x) * much[i]) : v));
+  const lean = faces();
+  let far = 0;
+  for (let i = 0; i < p.count; i++) {
+    const o = of[i], k = Math.min(1, much[o] * 1.6 + (sewn.has(o) && where[o][1] + M < 1.15 ? 0.7 : 0));
+    where[o].forEach((v, c) => bin.writeInt16LE(Math.max(-32767, Math.min(32767, Math.round((v / M) * 32767))), p.from + i * (p.stride ?? 6) + c * 2));
+    far = Math.max(far, Math.hypot(...sub(where[o], start[o])));
+    const was = [0, 1, 2].map((c) => bin.readInt8(n.from + i * (n.stride ?? 3) + c) / 127), s = was[0] * lean[o][0] + was[1] * lean[o][1] + was[2] * lean[o][2] < 0 && k < 1 ? -1 : 1;
+    unit(was.map((v, c) => v * (1 - k) + s * lean[o][c] * k)).forEach((v, c) => bin.writeInt8(Math.round(v * 127), n.from + i * (n.stride ?? 3) + c));
+  }
+  console.log('sweater: corners', where.length, 'sewn', sewn.size, 'moved at most', far.toFixed(3), 'm');
+}
+
 // ---- the shade painted on the corners goes: `pits` in person.ts works it out from how he stands ----
 const PAINT = { jeans: 0.18, sweater: 0.4, rib: 0.55 };
 for (const m of gltf.meshes) for (const p of m.primitives) {
@@ -208,6 +254,15 @@ const made = await page.evaluate(async ({ SIDE, folds, wear, blue, wool, ease, f
     const lean = Math.hypot(q.px[p + 1] - 128, q.px[p + 2] - 128), some = Math.max(0, Math.min(1, (lean - 6) / 20)), keep = some * some * (3 - 2 * some);
     q.px[p + 1] = 128 + (q.px[p + 1] - 128) * keep; q.px[p + 2] = 128 + (q.px[p + 2] - 128) * keep;
     q.px[p] = Math.min(255, 255 - (255 - q.px[p] - 10) * Math.max(keep, Math.min(1, (255 - q.px[p]) / 70)));
+  }
+  // And they were drawn with a hard pen, two and two alike. Soft and shallow they are cloth; over the hem the cloth itself rolls (above), and there is hardly any picture of it.
+  {
+    const parts = [0, 1, 2].map((c) => Float32Array.from({ length: q.W * q.H }, (_, o) => q.px[o * 4 + c])), soft = parts.map((v) => soften(v, q.W, q.H, (6 * q.W) / 1024));
+    for (let y = 0; y < q.H; y++) for (let x = 0; x < q.W; x++) {
+      const o = y * q.W + x, v = y / q.H, u = x / q.W, hem = v < 0.6 ? Math.max(0, Math.min(1, (v - 0.36) / 0.05)) : 0, left = u < 0.24 ? 1 : u < 0.46 ? 0.7 : u < 0.63 ? 0.75 : 0.95, keep = (1 - 0.8 * hem) * (v < 0.6 ? left : 1);
+      q.px[o * 4] = 255 - (255 - soft[0][o]) * 0.6 * keep;
+      for (const c of [1, 2]) q.px[o * 4 + c] = 128 + (soft[c][o] - 128) * keep;
+    }
   }
   q.shut();
   const own = await createImageBitmap(new Blob([read(face)], { type: 'image/webp' })), e = new OffscreenCanvas(own.width, own.height), f = e.getContext('2d'), low = new Float32Array(read(nape).buffer);

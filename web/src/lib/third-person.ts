@@ -100,7 +100,7 @@ export const THIRD = {
    * from you (less than 0). `up`: it looks from this much lower than elsewhere, m: nearer to his shoulders and less steeply down, so the walls stand
    * straight and the ceiling is in the picture. From further back a wide screen shows the plaster beside the open wall, not more of the room. The rate is slow: it changes as you walk in.
    */
-  snug: { lens: [-6, 7], back: [2.7, 2.6], dip: [0.17, 0.21], shoulder: [0.4, 0.33], toe: [-0.025, -0.05], up: [0.05, 0.12], rate: 4 },
+  snug: { lens: [-6, 7], back: [2.7, 2.6], dip: [0.17, 0.21], shoulder: [0.4, 0.33], toe: [-0.025, -0.05], up: [-0.03, 0.12], rate: 4 },
   /** Walking across the picture it leads you by this long, s: you see more of where you go. */
   lead: 0.1,
 } as const;

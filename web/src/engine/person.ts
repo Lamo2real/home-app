@@ -114,8 +114,10 @@ const ROUNDS = [
 ] as const;
 /** His sleeves are thick: his arms hang this much further out than the gait has them, clear of his body, radians. */
 const ARMS_OUT = 0.015;
-/** How much further each finger bends when his hands hang, radians. */
-const CURL = [['index', 0.3], ['middle', 0.38], ['ring', 0.42], ['pinky', 0.42]] as const;
+/** How much further than in the file each finger bends at its three joints when his hands hang, radians: less at the knuckles, for loose fingers hang nearly straight down, the outer ones a little more bent. */
+const CURL = [['index', [-0.55, -0.02, 0.1]], ['middle', [-0.46, 0.04, 0.14]], ['ring', [-0.38, 0.08, 0.16]], ['pinky', [-0.32, 0.08, 0.16]]] as const;
+/** And his thumb, so that it lies along them. */
+const THUMB = 0.72;
 /**
  * His neck and shoulders as the file has them are a shop window dummy's: a long thin neck out of a wide collar, on shoulders like a coat
  * hanger. So, in the file's own measure (1 is about 0.9 m; `y` up from his middle): the neck is this much thicker between the collar and
@@ -130,7 +132,7 @@ const COLLAR = { from: 1.3, wide: 0.03, shade: 0.55 } as const;
  * The locks at his nape end in points: dark on skin they were a row of thorns. So toward their ends they, and the short hairs
  * painted on the skin under them, take the colour of the skin, as hair cut short there does. Heights and depths in the file's own measure; `skin`: how many times the hair's own colour that is.
  */
-const NAPE = { gone: 0.79, whole: 0.85, behind: -0.02, beside: 0.03, skin: [5.6, 5, 4.7], most: 0.93 } as const;
+const NAPE = { gone: 0.79, whole: 0.872, behind: -0.02, beside: 0.03, skin: [5.6, 5, 4.7], most: 0.93 } as const;
 /** His shoes are worn leather, not white paint: this much of the file's colour. */
 const WORN: Record<string, number> = { shoe: 0.5, lace: 0.62, sole: 0.66 };
 /** Indigo that has been washed is a greyer blue than the file's. */
@@ -281,9 +283,9 @@ export class Person implements Avatar {
     this.toHips = at('thigh_l').add(at('thigh_r')).multiplyScalar(0.5).sub(at('pelvis'));
     this.toPelvis = bones.pelvis!.parent!.matrixWorld.clone().invert();
     this.arm = { upper: at('upperarm_r').distanceTo(at('lowerarm_r')), lower: at('lowerarm_r').distanceTo(at('hand_r')), hand: HAND };
-    // Hanging, his fingers are a little more bent than in the file, the outer ones most, and his thumb lies nearer to them.
-    for (const s of ['l', 'r']) for (const [finger, bent] of CURL) for (const [n, k] of [['01', 0.6], ['02', 1], ['03', 0.7]] as const) bones[`${finger}_${n}_${s}`]!.quaternion.multiply(about(AHEAD, bent * k));
-    for (const s of ['l', 'r']) { bones[`thumb_01_${s}`]!.quaternion.multiply(about(AHEAD, 0.45)); this.wrists.push(bones[`hand_${s}`]!.quaternion.clone()); }
+    // Hanging, his fingers are loose, and his thumb lies near to them.
+    for (const s of ['l', 'r']) for (const [finger, bent] of CURL) bent.forEach((k, n) => bones[`${finger}_0${n + 1}_${s}`]!.quaternion.multiply(about(AHEAD, k)));
+    for (const s of ['l', 'r']) { bones[`thumb_01_${s}`]!.quaternion.multiply(about(AHEAD, THUMB)); this.wrists.push(bones[`hand_${s}`]!.quaternion.clone()); }
     this.hand = Object.entries(file.hand).map(([n, q]) => [bones[n]!, bones[n]!.quaternion.clone(), new THREE.Quaternion(...q)]);
     this.tick(0);
     this.pits();

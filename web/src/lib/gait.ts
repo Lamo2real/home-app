@@ -134,17 +134,17 @@ const LOOSE: readonly Standing[] = [
   // On the right leg, the right hand at the hip, the left arm loose.
   {
     feet: [{ fwd: 0.07, x: -0.142, turn: 0.3 }, { fwd: -0.02, x: 0.07, turn: -0.14 }], over: 0.046, roll: 6.5, yaw: 5, lower: 0.016, twist: -6, bank: 5.5,
-    arms: [{ swing: 2, elbow: 24, out: 3, inward: 30 }, { swing: -27, elbow: 94, out: 38, inward: 78 }], head: { turn: 26, tilt: 3.4 },
+    arms: [{ swing: 1, elbow: 15, out: 3, inward: 14 }, { swing: -27, elbow: 94, out: 38, inward: 78 }], head: { turn: 26, tilt: 3.4 },
   },
   // On the left leg, both arms hanging, the right elbow bent and a little out.
   {
     feet: [{ fwd: -0.015, x: -0.072, turn: 0.14 }, { fwd: 0.06, x: 0.132, turn: -0.26 }], over: -0.036, roll: -5, yaw: -3, lower: 0.012, twist: -4, bank: -3.6,
-    arms: [{ swing: -5, elbow: 20, out: 8, inward: 7 }, { swing: -10, elbow: 42, out: 9, inward: 30 }], head: { turn: 24, tilt: 1.5 },
+    arms: [{ swing: -3, elbow: 13, out: 7.5, inward: 8 }, { swing: -4, elbow: 20, out: 5.5, inward: 14 }], head: { turn: 24, tilt: 1.5 },
   },
   // On the right leg, both arms hanging, the right elbow bent, looking about.
   {
     feet: [{ fwd: 0.05, x: -0.125, turn: 0.2 }, { fwd: -0.015, x: 0.074, turn: -0.1 }], over: 0.034, roll: 5, yaw: 3, lower: 0.012, twist: -6, bank: 4.2,
-    arms: [{ swing: 0, elbow: 28, out: 2, inward: 30 }, { swing: -13, elbow: 38, out: 12, inward: 18 }], head: { turn: 38, tilt: 2.5 },
+    arms: [{ swing: 0, elbow: 27, out: 2, inward: 30 }, { swing: -6, elbow: 24, out: 7, inward: 14 }], head: { turn: 38, tilt: 2.5 },
   },
 ];
 const atEase = (l: Legs) => (l.loose === undefined ? STIFF : LOOSE[l.loose]!);
