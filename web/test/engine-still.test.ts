@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MOODS } from '../src/engine/light/moods';
 import { PACE, Pace } from '../src/engine/light/pace';
-import { StillView, type StillHost } from '../src/engine/light/still';
+import { StillView, sunWide, type StillHost } from '../src/engine/light/still';
 
 /** A graphics card that says it is done with a batch `busy` ms after it got it. */
 function card(busy: () => number, size: [number, number] = [400, 300]) {
@@ -46,6 +46,31 @@ describe('the still view', () => {
     expect(tooSlow).not.toHaveBeenCalled();
     expect(still.done).toBe(true);
     expect(still.n).toBe(48);
+  });
+
+  it('on a machine that is busy all the time every picture is made, one at a time with a moment between them', async () => {
+    let last = 0, least = Infinity;
+    const tooSlow = vi.fn(), host = card(() => 300), gl = host.renderer.getContext() as unknown as { fenceSync: () => object }, send = gl.fenceSync.bind(gl);
+    const still = new StillView(host, 128, tooSlow);
+    gl.fenceSync = () => { if (still.n > 8) least = Math.min(least, performance.now() - last); last = performance.now(); return send(); };
+    still.begin();
+    expect(await run(still)).toBeLessThan(90_000);
+    expect(tooSlow).not.toHaveBeenCalled();
+    expect(still.n).toBe(128);
+    expect(least).toBeGreaterThanOrEqual(400);
+  });
+
+  it('a device that takes most of a second for each picture is given up after a few of them, not at the end', async () => {
+    const tooSlow = vi.fn(), still = new StillView(card(() => 800), 128, tooSlow);
+    still.begin();
+    expect(await run(still)).toBeLessThan(10_000);
+    expect(tooSlow).toHaveBeenCalledTimes(1);
+  });
+
+  it('by day the sun keeps its own size in a room, so its patch has the window’s shape; the moon stays soft', () => {
+    expect(sunWide(0.3, true, 1)).toBeCloseTo(0.3);
+    expect(sunWide(0.3, true, 0)).toBeGreaterThan(3);
+    expect(sunWide(4, false, 0)).toBe(4);
   });
 
   it('once it is done only the picture on the screen is kept, and that one can be put back or begun again from', async () => {

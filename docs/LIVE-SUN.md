@@ -276,6 +276,10 @@ Reduce Motion it takes its place at once) and then stops: **0 frames while nothi
 
 - It never holds the page up: at most 7 ms of work a frame, and nothing new is sent before the graphics card is done with
   the last of it. A touch gets the plain view back on the next frame.
+- **It is sharpened at the end** (`SHARPER`, a phone's more): averaging takes the edge off fine things. A point that differs from the four beside it
+  differs a little more, in light only, never in colour, and hardly past the lightest or darkest of them: no rim round a lamp or a window bar.
+- **The sun's patch on a floor has the window's shape** (`sunWide`): by day the sun keeps its true size indoors, so the bars and a plant's leaves show. The moon stays soft.
+  How bright a patch may be is `PATCH_MOST`; what it sends up to the ceiling has its own, lower limit (`PATCH_BACK`), or the ceiling turns pink.
 - **A finished picture keeps its own colours.** The still view puts its curve over the whole picture at the end, so a photo
   out of the window first goes through that curve the other way round (`LT_FINISHED` in `shaders.ts`): out comes the photo.
   The picture's alpha says which part of it is such a picture, so its hue is left alone.
@@ -288,7 +292,7 @@ Reduce Motion it takes its place at once) and then stops: **0 frames while nothi
 A phone closes a page that holds too much of it, so on a phone (the screen's shorter side under 600 px, `smallScreen` in `pace.ts`)
 the light keeps to about 40 MB, the sun's shadow map and the still view's working pictures included:
 
-- The still view's average has 1.1 million points at most, and each picture that goes into it 65 % of its width and height.
+- The still view's average has 1.5 million points at most (all that a phone's canvas has), and each picture that goes into it 80 % of its width and height.
   Every picture is taken a little aside and put back in its place, so together they fill the finer points. The steps aside
   are even in every second to eighth picture too, as the sun is only in one in four (`jitter`): edges in the sun are smooth.
 - Shadow maps: the sun's 1024, a lamp's 512 (spot) and 192 a side (all round). On every device their depth has 16 bits: it
@@ -341,7 +345,8 @@ drawn with fewer points (three quarters, then 62 %, then half), then with half t
 step that does not help is taken back and stays so: then it is not the drawing that takes the time. Standing still counts
 for nothing. **Only what moves is drawn with fewer points:** as soon as
 the view rests it is drawn once more with all of them, and the still view is made from that. A graphics card that is busy with
-something else is waited for, up to five seconds a batch, with nothing more sent. A device that is really too slow gets the
+something else is waited for, up to five seconds a picture, with nothing more sent. When single pictures take over a quarter of a second, there is a tenth of a second between them, so
+the page gets its turn; every picture is still made. A device that is really too slow (over 0.6 s a picture, or a minute and a half for all, `TOO_SLOW_MS`, `TOO_LONG_MS`) gets the
 plain view back, sharp, and one more try with fewer pictures (never under `STILL.least`; under `FEW` what hangs on the walls keeps only the sun off, and the grain is smoothed); after that it is left alone for half a minute. A browser with no
 graphics card is drawn another way (next section). The tour is never stepped
 down: it is drawn as it always was. Tests that count the canvas's points fix the step first (`house.paceForTests(0)`).
