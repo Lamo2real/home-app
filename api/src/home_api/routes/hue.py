@@ -198,8 +198,7 @@ def home() -> HomeState:
     svc = my_home(router)
     cache = svc.hue_cache
     svc.tokens.credentials()  # 409 hue_not_linked before any fan-out; refreshes once, not seven times
-    if cache.due(RESOURCE_TYPES) and cache.backing_off() is None:
-        cache.sync()  # another container may have fetched it already, or started a back-off
+    cache.freshen(RESOURCE_TYPES)  # another container may have changed a lamp, fetched already or started a back-off
     due = cache.due(RESOURCE_TYPES)
     backoff = cache.backing_off()
     failure: HueApiError | None = None
