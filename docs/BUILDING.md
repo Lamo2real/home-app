@@ -280,7 +280,7 @@ courtyard, until a real photo from above shows it. The grain of the three is mad
 
 ### Materials
 
-Each kind has two pictures, its tone and its relief (`web/public/assets/facade/v1`, 1024 px, and 512 px in `s/` for phones
+Each kind has two pictures, its tone and its relief (`web/public/assets/facade/v1`, 1024 px, and 512 px in `s/` for phones; a phone's reliefs go in at 256
 and the low quality path); the house's own colours go on top. The shader (`material.ts`) adds what a photo of one square metre
 cannot: slow patches, mended plaster over metres, dirt splashed up from the pavement, hollows that see less sky, pale and warm fields metres wide and less daylight low down between the houses. Plaster is one coat: its colour hardly changes over a metre, what you see is its
 grain, in two sizes that go before they are smaller than a pixel; what the pictures have wider than a hand is taken out, or it would come back as blotches every two metres. Rain leaves its dirt only where it runs: at a few joints

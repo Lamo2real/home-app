@@ -178,6 +178,8 @@ export function darkroom(renderer: THREE.WebGLRenderer) {
   };
   return {
     addTo,
+    /** All it draws with, to be built before it is needed. */
+    looks: [add, pack, smooth, meter, develop] as const,
     /** The same light in half the memory, for `addTo` alone. The one it came from is given back. */
     pack(light: THREE.WebGLRenderTarget): THREE.WebGLRenderTarget {
       const to = print8(light.width, light.height);

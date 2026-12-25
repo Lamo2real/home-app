@@ -80,10 +80,20 @@ describe('the photograph maker', () => {
     expect(coming([...set])).toBe(false); // nothing is being made: nothing to wait for
     await begin();
     expect(coming([...set, 'scene:nothing-like-it'])).toBe(true);
-    let first: string | null = null;
-    for (let i = 0; i < 4000 && coming([...set]); i++) { await vi.advanceTimersByTimeAsync(2); first ??= set.find((n) => photoShown(n)) ?? null; }
-    expect(first).toBe(set[1]);
+    for (let i = 0; i < 4000 && coming([...set]); i++) await vi.advanceTimersByTimeAsync(2);
+    expect(set.map(photoShown)).toEqual(['blob:2', 'blob:1']); // in the order they were made
     expect(coming([...set, 'scene:nothing-like-it'])).toBe(false);
+  });
+
+  it('several bare cards get a quick picture each before any of them gets its full one', async () => {
+    const set = [CARD, 'scene:evening'], seen: number[] = [];
+    ends.push(askPhoto(set[1]!));
+    const { sittings } = await begin({ during: () => { seen.push(set.filter((n) => photoShown(n)).length); } });
+    await vi.advanceTimersByTimeAsync(12_000);
+    expect(sittings.map((s) => s.prints).reduce((a, n) => a + n, 0)).toBe(4); // a quick one and a full one for each
+    expect(seen.lastIndexOf(1)).toBeLessThan(8); // both stand there after the first eight drawings
+    expect(keepPhoto).toHaveBeenCalledTimes(2); // only the full ones are kept for the next visit
+    expect(vi.getTimerCount()).toBeLessThan(2);
   });
 
   it('begins again when the graphics were lost half way: a half-made photograph is never shown', async () => {
