@@ -52,6 +52,15 @@ describe('a small mark stands on its lamp’s own room', () => {
     expect(Math.hypot(moved.dx, moved.dy)).toBeLessThanOrEqual(42.01);
     expect(moved.stem).toBe(0);
   });
+  it('a lamp gone with the ceiling hangs on a line over its spot on the floor, never far from its own place', () => {
+    const over = (y: number) => signLamps([{ ...sign('a', 90, 40, 'a', true), foot: { x: 92, y, ring: true } }], [], room()).get('a')!;
+    const got = over(130);
+    expect(got.dy).toBeGreaterThan(20);
+    expect(Math.hypot(got.dx, got.dy)).toBeLessThan(40);
+    expect(got.stem).toBeCloseTo(Math.hypot(2, 90) - Math.hypot(got.dx, got.dy));
+    expect(got.foot).toEqual({ dx: 2, dy: 90, ring: true });
+    expect(over(60).foot).toBeUndefined(); // too short a line to be seen: just at its place
+  });
   it('off the other lamps and their marks, and it keeps its place while that is nearly as good', () => {
     const all = [sign('a', 80, 80), sign('c', 106, 80)], got = signLamps(all, all, room()), m = (id: string, x: number) => ({ x: x + got.get(id)!.dx, y: 80 + got.get(id)!.dy });
     expect(Math.hypot(m('a', 80).x - m('c', 106).x, m('a', 80).y - m('c', 106).y)).toBeGreaterThanOrEqual(26);

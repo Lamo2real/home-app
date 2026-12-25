@@ -117,6 +117,15 @@
   translate: var(--ox, 0px) var(--oy, 0px); rotate: var(--stem-turn, 0rad); background: var(--lead-ink); box-shadow: 0 0 0 1px var(--lead-edge); pointer-events: none;
 }
 .stage[data-quiet] .hotspot[data-stem]:not([aria-pressed='true'])::before { display: block; }
+/* A lamp that is gone with the ceiling: its sign hangs on a thin line over a small ring on the floor right under it (--fx, --fy). */
+.hotspot::after {
+  content: ''; position: absolute; left: 50%; top: 50%; display: none; width: 13px; height: 8px; margin: -4px 0 0 -6.5px; border-radius: 50%; translate: var(--fx, 0px) var(--fy, 0px);
+  border: 2px solid var(--lead-ink); box-shadow: 0 0 0 1px var(--lead-edge), inset 0 0 0 1px var(--lead-edge); pointer-events: none;
+}
+.stage[data-quiet] .hotspot[data-foot]:not([aria-pressed='true'])::after { display: block; }
+.stage[data-quiet] .hotspot[data-foot]:not([data-on='true'], :hover, :focus-visible, [data-near])::before { height: 1px; margin-top: -0.5px; }
+/* In a room you chose, the lines of the other rooms' lamps go. */
+.stage[data-quiet] .hotspot[data-dim='true']:not([aria-pressed='true'])::before, .stage[data-quiet] .hotspot[data-dim='true']:not([aria-pressed='true'])::after { display: none; }
 /* At rest on a computer a mark is a small sign beside its lamp, two thirds of the key, full of light when lit. It grows into the key, away
    from the lamp, when the pointer or the keyboard comes to it and in the room you chose (--gx, --gy: which way). */
 .stage[data-quiet] .hotspot .opal { --grow: 5px; transition: width 140ms ease-out, height 140ms ease-out, translate 140ms ease-out, scale var(--t-press) ease-out; }
@@ -127,8 +136,13 @@
   & svg { width: 14px; height: 14px; }
   &[data-on='true'] { box-shadow: var(--mark), 0 0 0 1.5px rgba(92, 58, 22, 0.8), 0 0 10px 3px color-mix(in srgb, var(--g-halo) 62%, transparent); }
 }
+/* Off and at rest it is a dot: thirteen signs at once would cover the home. All 48 px still take the press. */
+.stage[data-quiet] .hotspot[data-on='false']:not(:hover, :focus-visible, [data-near], [aria-pressed='true'], [data-state='failed'], [data-state='pending']) .opal {
+  width: 11px; height: 11px;
+  & svg { display: none; }
+}
 /* Lamps close together, seen from far off: one sign with their number. */
-.stage[data-quiet] .hotspot[data-group]:not([aria-pressed='true']) .opal {
+.stage[data-quiet] .hotspot[data-group]:not([aria-pressed='true'], [data-on='false']:not(:hover, :focus-visible, [data-near])) .opal {
   display: flex; align-items: center; justify-content: center; gap: 3px; width: 38px; border-radius: 15px;
   &::after { content: counter(n); counter-reset: n var(--n, 0); font-size: 0.8125rem; font-weight: 700; line-height: 1; }
 }
@@ -255,23 +269,31 @@
 }
 @media (max-width: 767px) { .stage .scenebar[data-paged] > .scene-chip { width: 58px; } }
 
-/* Outside, the street is what you came to see: the shelf is one low row, each scene a small picture with its name beside it; where not all fit, the names alone. */
-.stage[data-view='building']:not([data-walk='true']) {
-  --shelf-h: 56px;
-  & .scene-row { padding: 4px; gap: 4px; }
-  & .scene-chip { grid-template-columns: 34px minmax(0, 1fr); align-items: center; gap: 7px; width: 122px; height: var(--tap); padding: 4px 5px; text-align: left; }
-  & .scene-chip .photo { height: 34px; border-radius: 7px; }
-  & .scene-tick { left: 11px; top: 13px; right: auto; }
-  & .scenebar[data-paged] {
-    padding: 4px;
-    & .scene-row { padding: 0; }
-    & .scene-chip { grid-template-columns: minmax(0, 1fr); align-content: center; width: calc((100% - (var(--cards) - 1) * 4px) / var(--cards)); padding: 0 3px; text-align: center; }
-    & > .scene-chip { width: 84px; }
-    @media (max-width: 767px) { & > .scene-chip { width: 58px; } }
-    & .scene-chip :is(.photo, .scene-tick) { display: none; }
-    & .scene-chip:not([aria-pressed='true']) { background: var(--mat-plate); box-shadow: var(--edge), var(--h1); } /* a name alone has to look like a key */
-    & .scene-more { height: var(--tap); }
+/* Outside, the street is what you came to see: the shelf is one low row of raised keys, each a wide picture of the one thing its
+   scene is about (lib/scene-aim.ts) with its name beside it; where not all fit, under it. */
+@media (min-height: 501px) {
+  .stage[data-view='building']:not([data-walk='true']) {
+    --shelf-h: 62px; --above-scenes: calc(16px + var(--shelf-h) + 8px);
+    & .scene-row { padding: 6px; gap: 6px; }
+    & .scene-chip { display: flex; align-items: center; gap: 9px; width: auto; min-height: 50px; padding: 4px 12px 4px 4px; text-align: left; }
+    & .scene-chip:not([aria-pressed='true']) { background: var(--mat-plate); box-shadow: var(--edge), var(--h1); }
+    & .scene-chip .photo { flex: none; width: 66px; height: 42px; border-radius: 6px; }
+    & .photo > img { object-position: 50% var(--ay, 50%); transform-origin: var(--from, 50% 50%); transform: scale(var(--zoom, 1)); }
+    & .photo-off { height: 72%; }
+    & .scene-tick { display: none; }
+    & .scenebar[data-paged] {
+      padding: 6px;
+      & .scene-row { padding: 1px 1px 3px; margin: -1px -1px -3px; }
+      & .scene-chip { display: grid; align-content: start; gap: 2px; width: calc((100% - (var(--cards) - 1) * 6px) / var(--cards)); min-height: 0; padding: 4px 4px 3px; text-align: center; }
+      & > .scene-chip { width: 84px; }
+      & .scene-chip .photo { width: 100%; height: 36px; }
+      & .photo-off { height: 82%; }
+    }
   }
+}
+@media (min-height: 501px) { .stage[data-view='building']:not([data-walk='true']):has(.scenebar[data-paged]) { --shelf-h: 76px; } }
+@media (min-height: 501px) and (max-width: 767px) {
+  .stage[data-view='building']:not([data-walk='true']) { --shelf-h: 76px; --above-scenes: calc(12px + var(--shelf-h) + 8px); & .scenebar[data-paged] > .scene-chip { width: 62px; } & .scene-chip-name { margin-inline: -4px; font-size: 0.8125rem; letter-spacing: -0.03em; } }
 }
 
 /* A phone held sideways: one row of keys, the scenes by name, the sky at the right; the rest is the home. */
@@ -383,10 +405,11 @@ body:has(.tod[data-open='true']) .sky-row { visibility: hidden; }
 /* One row on every screen: the lamp, its name, its switch and the way out. The switch says On or Off itself (blind people hear the word); only what is out of the ordinary is written, over it. */
 .insp-head:has(> .insp-power) { gap: 12px; }
 .insp-power { flex: none; display: flex; align-items: center; justify-content: flex-end; gap: 12px; }
-.insp-head > .insp-power:has(.state-line:not([data-state='ok'])) { flex-direction: column; gap: 2px; }
+/* The word under its switch: the same width whether it says On or Off. */
+.insp-head > .insp-power { flex-direction: column-reverse; justify-content: center; align-items: center; gap: 2px; }
 .insp-head .state-line { max-width: 92px; font-size: var(--fs-s); line-height: 1.2; }
-.insp-head .state-line[data-state='ok'] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-.insp-head > .insp-power + .insp-x { align-self: center; margin: 0 -6px 0 0; }
+.insp-head .state-line[data-state='ok'] { font-weight: 600; line-height: 1; color: var(--ink); }
+.insp-head > .insp-power + .insp-x { align-self: center; margin: 0; }
 .insp-head:has(> .insp-power) .opal.big { width: 42px; height: 42px; }
 .insp-head:has(> .insp-power) .insp-name { font-size: var(--fs-l); }
 .state-line { display: flex; align-items: center; gap: 8px; font-weight: 600; }
