@@ -10,14 +10,6 @@
 .page-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 14px 16px; margin: 0 0 22px; }
 /* The title keeps a readable width; a long key drops below it on a narrow screen instead of squeezing it. */
 .page-head > div { flex: 1 1 16rem; min-width: 0; }
-.page-head > .page-head-actions { flex: 0 1 auto; display: flex; flex-wrap: wrap; gap: 10px; }
-@media (max-width: 479px) {
-  .page-head > .page-head-actions { width: 100%; flex-wrap: nowrap; }
-  .page-head-actions > .btn { flex: 1 1 auto; min-width: 0; padding-inline: 10px; gap: 7px; white-space: normal; }
-  .page-head-actions > .btn.primary { flex-shrink: 0; }
-  .page-head-actions .wide-words { display: none; }
-}
-@media (min-width: 480px) { .page-head-actions .narrow-words { display: none; } }
 .page-title { font: 660 var(--fs-2xl)/1.12 var(--font-display); letter-spacing: -0.02em; }
 .page-sub { margin-top: 5px; color: var(--ink-2); font-size: var(--fs-m); }
 .mode-now { display: flex; align-items: center; gap: 8px; min-height: 1.4em; color: var(--ink); font-weight: 600; }
@@ -36,9 +28,11 @@
 .room-panel-body { display: grid; align-content: start; gap: 10px; min-width: 0; padding: 0 4px; }
 .room-print { position: relative; display: grid; }
 .room-print .photo { width: 100%; }
-/* Its own photos are opened from its picture. */
-/* In the corner over the ceiling and the wall: at the foot stand the sofa and the chairs. */
-.room-photos-btn { position: absolute; right: 6px; top: 6px; padding-inline: 14px; }
+/* Its own photos are opened beside its name: nothing lies on the picture. On a phone the sign alone, or the words beside it would break. */
+.room-photos-btn { flex: none; padding-inline: 12px; }
+@media (max-width: 479px) { .room-photos-btn { width: var(--tap); padding: 0; } .room-photos-word { display: none; } .room-panel-head { gap: 8px; } }
+.room-dim-sign { flex: none; color: var(--ink-2); }
+.room-panel .room-dim { gap: 10px; }
 .room-panel-head { display: flex; align-items: center; gap: 14px; }
 .room-panel-head > div { flex: 1; min-width: 0; }
 .room-panel-name { font: 650 var(--fs-xl)/1.2 var(--font-display); letter-spacing: -0.01em; overflow-wrap: anywhere; }
@@ -61,9 +55,10 @@
   .room-panel-body { align-content: stretch; grid-template-rows: auto auto minmax(0, 1fr); }
 }
 
-/* A room's own scenes, the same row at the foot of every card: a small picture and its name, blue for the one that is on. */
-.room-scenes { display: flex; gap: 10px; margin-top: 2px; padding: 14px 0 6px; box-shadow: var(--sh-row); }
-.room-scenes .chip { flex: 1 1 0; min-width: 0; justify-content: flex-start; gap: 10px; padding: 0 12px 0 5px; }
+/* A room's own scenes, at the foot of every card: a small picture and its name, blue for the one that is on. A second row is as high as a line of lamps. */
+.room-scenes { display: grid; grid-template-columns: repeat(auto-fit, minmax(30%, 1fr)); gap: 10px; margin-top: 2px; padding: 12px 0 6px; box-shadow: var(--sh-row); }
+.room-scenes-title { grid-column: 1 / -1; font-size: var(--fs-m); font-weight: 600; line-height: 1.3; }
+.room-scenes .chip { min-width: 0; justify-content: flex-start; gap: 10px; padding: 0 12px 0 5px; }
 .room-scenes .photo { flex: none; width: 52px; height: 38px; aspect-ratio: auto; border-radius: 7px; }
 .room-panel-body:has(> .room-scenes) { grid-template-rows: auto auto minmax(0, 1fr) auto; row-gap: 0; }
 .room-panel-body:has(> .room-scenes) > .room-dim { margin: 10px 0; }
@@ -85,19 +80,15 @@
 @media (hover: hover) { .light-row-btn:hover .light-row-name { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--ink-3); } }
 
 /* A phone: the pictures come before the words about them. */
-.scenes-own { margin-top: 18px; }
-.scenes-own .scene-save { margin: 14px 0 0; }
 @media (max-width: 479px) {
   .scenes-page .page-head { margin-bottom: 14px; }
   .scenes-page .mode-now { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .scenes-page .scope-picker { margin-bottom: 0; }
   .scenes-page .section { margin-top: 18px; }
   .scenes-page .section-head { margin-bottom: 10px; }
-  .scenes-page #ready-made + .section-sub { display: none; }
-  .scenes-own .page-head-actions { display: flex; gap: 10px; }
   .scenes-page .page-head { flex-wrap: nowrap; align-items: center; }
   .scenes-page .page-head > div { flex: 1 1 0; }
-  .page-head > .scene-new { flex: none; padding-inline: 14px; }
+  .page-head > .scene-new { padding-inline: 14px; }
   /* The end of the screen falls through a row of pictures, never through their words: 195 px stand over the first row,
      each row has 85 px beside its picture, and the top of the last picture shows (on a phone 874 px high each is 3 wide to 2 high). --rows: whole rows before it. */
   .scenes-page { --rows: 3; }
@@ -128,18 +119,17 @@
 
 .scene-grid { display: grid; gap: 12px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 @media (min-width: 768px) { .scene-grid { gap: 20px; grid-template-columns: repeat(auto-fill, minmax(236px, 1fr)); } }
-/* The ready-made ones and the card to make your own fill their rows: eight cards, four or two in a row, and in threes the last is wide. */
+/* The ready-made ones and the card that keeps the light there is now fill their rows: eight cards, four or two in a row, and in threes the last is wide. */
 .scene-shelf { container-type: inline-size; }
 @container (min-width: 748px) {
   .scene-grid.all { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .scene-grid.all > .scene-own { grid-column: span 2; }
+  .scene-grid.all > .scene-keep { grid-column: span 2; }
 }
 @container (min-width: 1004px) {
   .scene-grid.all { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .scene-grid.all > .scene-own { grid-column: auto; }
+  .scene-grid.all > .scene-keep { grid-column: auto; }
 }
-.scene-own-mount { flex: 1; display: grid; place-items: center; min-height: 96px; border-radius: 9px; background: var(--slot); box-shadow: var(--cut-rim), var(--cut); }
-.scene-own-mount > span { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 50%; background: var(--mat-plate); color: var(--ink); box-shadow: var(--edge), var(--h2); }
+.scene-keep-plus { position: absolute; z-index: 1; inset: 0; margin: auto; display: grid; place-items: center; width: 52px; height: 52px; border-radius: 50%; background: var(--mat-plate); color: var(--ink); box-shadow: var(--edge), var(--h2); }
 .scene-cell { position: relative; display: grid; }
 .scene-card {
   position: relative; display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 8px 8px 12px; border-radius: var(--r3); text-align: left;
@@ -169,5 +159,5 @@
 .hue-card { min-height: 84px; justify-content: center; padding: 14px 16px; }
 
 /* Naming how the lights are now. */
-.scene-save { display: flex; gap: 10px; margin-bottom: 22px; padding: 16px; }
+.scene-save { display: flex; gap: 10px; margin-top: 18px; padding: 16px; }
 @media (max-width: 479px) { .scene-save { flex-wrap: wrap; } .scene-save .input { flex: 1 0 100%; } }

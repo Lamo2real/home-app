@@ -1,5 +1,5 @@
 /**
- * Settings → Your building (docs/BUILDING.md "Settings → Your building"): find the building on the map, its floors
+ * Settings → My building (docs/BUILDING.md "Settings → My building"): find the building on the map, its floors
  * and yours, place and turn the home in it, save or remove it, and what Lumen opens on. The rules are in lib/building.
  */
 import { AlertTriangle, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Building2, Minus, Plus, RotateCcw, RotateCw, Search, Trash2, Undo2 } from 'lucide-react';
@@ -52,7 +52,7 @@ function Stepper({ label, value, min, max, words, onChange }: { label: string; v
 }
 
 /**
- * Settings → Your building (docs/BUILDING.md "Settings → Your building"): find the building on a map, say how
+ * Settings → My building (docs/BUILDING.md "Settings → My building"): find the building on a map, say how
  * many floors it has and which one the home is on, put the home in its place, and save. Nothing is kept until
  * Save my building; the map is asked only when Find my building or Find the street around my home is pressed.
  */

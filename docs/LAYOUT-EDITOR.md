@@ -208,10 +208,13 @@ and warning stays and works as before. The drawing sheet is `docs/drawings/plan-
   **Overlays** (the tool bar, the drawing note, hints, the scale, the compass, the phone's sheet) are
   kept clear: room names find floor outside them, and a wall length that would sit under one hides
   until the wall is in the clear (a selected wall's always shows).
+- **Walls** are cut through, as built: a thin dark edge, the plaster, and the masonry inside in a warm grey; where they meet they
+  are one (`wallLayers`). At their foot is a close shade, and the sun throws their shadow on the floor. Areas have one decimal.
 - **Grid:** hidden while selecting; faint while the Wall or Room tool is on, or the plan is empty.
 - **Lamps** keep their symbols and sizes. Only a lamp that is on is warm and glows; one that is off is a plain grey
   symbol, and one with no light linked is grey with a dashed edge. A ceiling light's
-  30 cm disc is see-through, so the piece under it still shows. Selection, handles and lengths get a dark edge or a light
+  30 cm disc is see-through, so the piece under it still shows. A lamp that stands (by the bed, on the desk, on the floor) is a cloth
+  shade seen from above, and its sign is beside it, on clear floor where there is some (`signsBeside`). Selection, handles and lengths get a dark edge or a light
   halo for the same reason.
 - **Cheaper, not different:** on phones with fewer than four cores there are no furniture shadows, the light image
   is smaller, and so are the textures. With reduced motion nothing fades. The cursor is the same arrow.

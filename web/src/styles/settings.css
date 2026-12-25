@@ -37,9 +37,6 @@
 @media (min-width: 768px) and (min-height: 880px) {
   .set-row-btn { min-height: 80px; }
   .set-row-icon { width: 46px; height: 46px; }
-  .lamps-now-rooms { gap: 0; }
-  .lamps-now-rooms > div { align-items: center; row-gap: 6px; padding: 14px 0; }
-  .lamps-now-rooms > div + div { box-shadow: var(--sh-row); }
 }
 .set-row-text { display: grid; gap: 2px; min-width: 0; }
 .set-row-name { font-size: var(--fs-l); font-weight: 600; line-height: 1.25; }
@@ -76,17 +73,16 @@
 .set-label { font-weight: 600; }
 .set-help { color: var(--ink-2); font-size: var(--fs-m); line-height: 1.45; max-width: 66ch; }
 
-/* What the lamps do now, a line of words a room: only to read, so nothing in it looks like a key. The key is under it. */
-.lamps-now { display: grid; gap: 14px; margin-top: 8px; padding-top: 20px; box-shadow: var(--sh-row); }
+/* What the lamps do now: a room's name, and beside it each of its lamps with its glass and its switch, two in a line where they fit. */
+.lamps-now { display: grid; gap: 10px; margin-top: 8px; padding-top: 20px; box-shadow: var(--sh-row); }
 .lamps-now .set-sub { margin: 0; }
-.lamps-now-rooms { display: grid; gap: 13px; margin: 0; font-size: var(--fs-m); line-height: 1.4; }
-.lamps-now-rooms > div { display: grid; grid-template-columns: minmax(96px, 24%) minmax(0, 1fr); column-gap: 20px; }
-.lamps-now-rooms dt { font-weight: 600; }
-.lamps-now-rooms dd { grid-column: 2; display: flex; align-items: center; gap: 10px; margin: 0; }
-/* Lit or not, seen before it is read: the lamp's own light in a small glass. */
-.lamps-now-rooms .opal { flex: none; width: 13px; height: 13px; }
-.lamps-now-rooms dd > span:nth-child(2) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.lamps-now-rooms .num { flex: none; color: var(--ink-2); }
+.lamps-now-rooms { display: grid; }
+.lamps-now-rooms > div { display: grid; grid-template-columns: minmax(88px, 16%) minmax(0, 1fr); column-gap: 16px; padding: 4px 0; }
+.lamps-now-rooms > div + div { box-shadow: var(--sh-row); }
+.lamps-now-room { padding-top: 18px; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
+.lamps-now-rooms ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 236px), 1fr)); column-gap: 24px; }
+.lamps-now-rooms li { display: flex; align-items: center; gap: 12px; min-height: 58px; min-width: 0; }
+.lamps-now-rooms .light-row-text { flex: 1; }
 .lamps-now .btn { justify-self: start; margin-top: 4px; }
 
 /* A part of a screen: a groove above it, no plate of its own. */

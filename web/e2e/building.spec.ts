@@ -1,5 +1,5 @@
-// Your building (docs/BUILDING.md): Lumen opens on the whole building, a tap on your home flies you in, Whole
-// building flies out, and Settings → Your building chooses and places it. The demo's building is made up; the
+// My building (docs/BUILDING.md): Lumen opens on the whole building, a tap on your home flies you in, Whole
+// building flies out, and Settings → My building chooses and places it. The demo's building is made up; the
 // real-home case stubs Overpass and the Esri photo tiles, so no request leaves the test. Made-up places only.
 
 import { readFileSync } from 'node:fs';
@@ -133,15 +133,15 @@ test('reduce motion: no flight, a cut straight in', async ({ page }) => {
   await expect(roomTags(page)).toBeVisible();
 });
 
-test('Settings → Your building: find, pick, floors, place, save, and remove with undo', async ({ page }, info) => {
+test('Settings → My building: find, pick, floors, place, save, and remove with undo', async ({ page }, info) => {
   const phone = isPhone(info);
   await startOnBuilding(page);
   await openDemo(page);
   await goTo(page, 'Settings', phone);
-  const row = page.getByRole('navigation', { name: 'Settings' }).getByRole('button', { name: /Your building/ });
+  const row = page.getByRole('navigation', { name: 'Settings' }).getByRole('button', { name: /My building/ });
   await expect(row).toContainText("6 floors · you're 3 floors up");
   await row.click();
-  await expect(page.getByRole('heading', { name: 'Your building' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'My building' })).toBeVisible();
   await expect(page.getByRole('application', { name: /Map of the buildings/ })).toBeVisible();
 
   await page.getByRole('button', { name: 'Find my building again' }).click();
@@ -245,7 +245,7 @@ test('the real home: the outline from OpenStreetMap is kept in the layout, the p
   if (phone) await page.keyboard.press('Escape');
 
   await goTo(page, 'Settings', phone);
-  await page.getByRole('navigation', { name: 'Settings' }).getByRole('button', { name: /Your building/ }).click();
+  await page.getByRole('navigation', { name: 'Settings' }).getByRole('button', { name: /My building/ }).click();
   await page.getByRole('button', { name: 'Find my building', exact: true }).click();
   const found = page.getByRole('list', { name: 'Buildings found' });
   await expect(found.getByRole('button', { name: /^Example House · 5 floors · about 24 × 13 m/ })).toHaveAttribute('aria-pressed', 'true');

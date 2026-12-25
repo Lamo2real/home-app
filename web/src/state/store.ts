@@ -64,7 +64,7 @@ export type AppState = {
   online: boolean;
   /**
    * The owner turned or confirmed the Plan's compass for this home (kept on this device). North 0
-   * is also the starting value, so this is how a home whose north really is 0° shows "north set".
+   * is also the starting value, so this is how a home whose north really is 0° shows "all set".
    */
   northConfirmed: boolean;
   /** Getting started (docs/GETTING-STARTED.md): what was skipped, put away or tried, kept per person on this device. */
@@ -979,7 +979,7 @@ export class Store {
   /** Whether north was set when the home's location was last forgotten (so Undo can bring it back). */
   private northBeforeForget = false;
 
-  /** Keeps "north set" in step when Undo/Redo brings the home's location back or takes it away. */
+  /** Keeps "all set" in step when Undo/Redo brings the home's location back or takes it away. */
   private syncNorthWithSite(hadSite: boolean) {
     const hasSite = !!this.state.layout.site;
     if (!hadSite && hasSite && this.northBeforeForget && !this.state.northConfirmed) {

@@ -58,7 +58,10 @@
 /* Phones: smaller names, and the area only in the panel, so names never crowd the drawing. */
 @media (max-width: 767px) { .pl-room-label { font-size: 10.5px; } .pl-room-area { display: none; } }
 
-.pl-wall { stroke: var(--plan-ink); stroke-linecap: square; pointer-events: none; }
+/* A wall cut through: a thin dark edge, the plaster, and the masonry inside in a warm grey (PlanCanvas `wallLayers`). */
+.pl-wall, .pl-wall-coat, .pl-wall-core { stroke: #3a332c; stroke-linecap: square; pointer-events: none; }
+.pl-wall-coat { stroke: #d3cabd; }
+.pl-wall-core { stroke: #6d6358; }
 .pl-hit { stroke: transparent; fill: none; pointer-events: stroke; }
 .pl-hit-area { fill: transparent; pointer-events: all; }
 .pl-gap { stroke: var(--plan-oak-1); stroke-linecap: butt; pointer-events: none; }
@@ -157,6 +160,11 @@
 .pl-aim { stroke: color-mix(in srgb, var(--plan-mark) 75%, transparent); stroke-width: 1.5; stroke-linecap: round; }
 .pl-arm { stroke: rgba(36, 26, 18, 0.5); stroke-width: 1.3; stroke-linecap: round; }
 .pl-shade { fill-opacity: 0.32; stroke: rgba(36, 26, 18, 0.4); stroke-width: 1; }
+/* A lamp that stands, from above: a cloth shade, open at the top. */
+.pl-shade-top, .pl-shade-top[data-lit='false'] { fill: #e6dccb; fill-opacity: 1; stroke: rgba(70, 52, 34, 0.6); }
+.pl-shade-top[data-lit='true'] { fill: #ffe0ad; }
+.pl-shade-open { fill: #b9ac99; stroke: rgba(70, 52, 34, 0.35); stroke-width: 0.8; }
+.pl-shade-open[data-lit='true'] { fill: #fff3d9; }
 .pl-wall-lamp[data-shade='true'] { fill-opacity: 0.85; }
 .pl-strip { stroke: #8b867e; stroke-width: 4; stroke-linecap: round; fill: none; }
 .pl-strip[data-lit='true'] { stroke: #ffc46b; }

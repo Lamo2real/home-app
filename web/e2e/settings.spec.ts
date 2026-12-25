@@ -10,7 +10,7 @@ const ROWS = [
   { id: 'lights', name: 'My lights' },
   { id: 'home', name: 'My home' },
   { id: 'sun', name: 'Sun and weather' },
-  { id: 'building', name: 'Your building' },
+  { id: 'building', name: 'My building' },
   { id: 'app', name: 'Get the app' },
   { id: 'people', name: 'People' }, // the owner's row; the demo shows it too
   { id: 'me', name: 'Me' },
@@ -108,7 +108,7 @@ test('screenshots and target sizes with a connected home', async ({ page }, info
   await signedInHome(page);
   await page.goto('/settings');
   await expect(row(page, 'My lights')).toContainText('Connected · ');
-  await expect(row(page, 'Sun and weather')).toContainText('Stockholm area · north set');
+  await expect(row(page, 'Sun and weather')).toContainText('Stockholm area · all set');
   await expect(row(page, 'Me')).toContainText('me@example.com');
   await page.screenshot({ path: `${SHOTS}/settings-${info.project.name}-home.png` });
 
