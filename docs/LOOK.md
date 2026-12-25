@@ -110,7 +110,9 @@ The shelf has the same margin at both ends. Where not all scenes fit (a phone, a
 `ui/Stage.tsx`) it shows whole cards only, as many as fit (three on a phone, two on a narrow one), and stops at the edge of a card.
 The arrow to the next ones, with its word **Next**, has a place of its own beside them, and at the end it leads back. **All off** has
 its own place last of all: it is needed most, so it is always in sight.
-Outside, the street is what you came to see: there the shelf is one low row of 48 px keys, a small picture with the name beside it, or the names alone where not all fit.
+Outside, the street is what you came to see: there the shelf is one low row of raised keys, a wide picture with the name beside it, or under it where not all fit.
+So small a picture of a whole room tells nothing, so it comes close to the one thing its scene is about (`lib/scene-aim.ts`): the lamp you read by, the
+television, the desk, the lamp over the dinner table; found from the plan and the photograph's own camera, so it holds in every home. All off has its power sign.
 
 - Every lamp has a button of 48 px round it, never closer than 48 px to the next (`lib/hotspots.ts`), and never under
   the keys.
@@ -146,9 +148,9 @@ One family of marks, so the home is a picture and not a map of pins. The lamp it
 round it (`FixtureView.middleDelta`, measured from the drawn parts).
 
 - **On a computer, and on a phone while a lamp's panel is open, at rest: a small sign** (`signLamps` in `look/places.ts`). Beside the shade, never over it, with a
-  short stem to it; a lamp that is gone with the ceiling or stands behind a wall has it on its room, at its place or a little aside. Always on the lamp's
+  short stem to it; a lamp that is gone with the ceiling hangs on a thin line over a small ring on the floor right under it (`floorUnder` in `Stage.tsx`), or, where that floor is out of sight, over a line that goes down behind the wall; one that stands behind a wall has it on its room, at its place or a little aside. Always on the lamp's
   own room, off the tops of the walls and, where it can, off windows, furniture and the other lamps (from too low to see the rooms: `besideLamps`). 20 px, two thirds of the key, grey while the lamp is off and in its own light while it is on
-  (`data-quiet`). It grows into the round key, away from the lamp, when the pointer or the keyboard comes to it and in the room you
+  (`data-quiet`). While its lamp is off it is only a dot of 11 px, so the home is not covered with signs. It grows into the round key, away from the lamp, when the pointer or the keyboard comes to it and in the room you
   chose. The place to press is 48 px all the time, over the lamp and its small bulb both.
 - **The sign says what kind of lamp it is** (`parts/LampSign.tsx`): from the ceiling, on the floor, on a table, on a wall, a spot, a strip of light.
 - **A raised round key**, 30 px, with that sign on it: there on a phone, close over its lamp (`MARK_OVER`) so the fitting shows. It is made

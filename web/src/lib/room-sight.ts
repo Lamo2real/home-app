@@ -218,8 +218,10 @@ const TURNS = 4;
 const COVER = 1100;
 /** Lying on the mark of a lamp counts as this many. */
 const TOUCH = 400;
-/** Standing on a wall and not on the floor counts as this many, and on a window or a door as many again. */
-const HANG = 260;
+/** Standing on a wall and not on the floor counts as this many, and on a window or a door this many more. */
+const HANG = 260, GLASS = 800;
+/** So much of a name over furniture, and its edge may lie over the top of the outer wall instead: that costs this many, and as many again for what is out past it. */
+const FULL = 0.35, EDGE = 160;
 /** What a kitchen and a bathroom are known by. In a small picture a name that would cover much of it stands beside the home instead. */
 const FITTED = new Set(['counter', 'island', 'fridge', 'sink', 'toilet', 'bathtub', 'shower', 'washing_machine']);
 const MOST = 0.7;
@@ -255,7 +257,7 @@ export function standNames(
   };
   const full = map.busy && upTo(1), known = map.busy && upTo(2), fitted = map.busy && CELL < 8 ? upTo(3) : undefined, high = map.busy && CELL >= 8 ? upTo(4) : undefined, hung = map.wall && upTo(1, map.wall), glazed = map.wall && upTo(2, map.wall);
   // A small picture: a name may stand over the top of its room's outer wall, before it lies on what the room is known by.
-  const tight = CELL < 8 && !!map.busy && !!map.wall, tops = tight ? upTo(1, Uint8Array.from(at, (v) => (v === WALL ? 1 : 0))) : undefined, bare = tight ? upTo(1, Uint8Array.from(at, (v) => (v === NONE ? 1 : 0))) : undefined;
+  const tight = CELL < 8 && !!map.busy && !!map.wall, tops = tight ? upTo(1, Uint8Array.from(at, (v) => (v === WALL ? 1 : 0))) : undefined, bare = map.busy ? upTo(1, Uint8Array.from(at, (v) => (v === NONE ? 1 : 0))) : undefined;
   /** How much of a name's plate lies over it, 0 .. 1. */
   const over = (r: Box, of = full) => {
     if (!of) return 0;
@@ -285,20 +287,22 @@ export function standNames(
     };
     let hard = false, size: Name = n;
     const good = (x: number, y: number) => own(rect(x, y, size, CELL)) && clear(rect(x, y, size), hard);
-    let best: { x: number; y: number; less?: boolean } | null = null, far = Infinity;
-    const kept = last?.get(n.id), on = (r: Box) => (hung ? over(r, hung) : 0) + (glazed ? over(r, glazed) : 0);
+    let best: { x: number; y: number; less?: boolean } | null = null, steady: typeof best = null, far = Infinity;
+    const kept = last?.get(n.id), on = (r: Box) => (hung ? HANG * over(r, hung) : 0) + (glazed ? GLASS * over(r, glazed) : 0);
     // In a small picture: wholly inside its room, in smaller letters when that keeps it there or off the bed; only then over the walls.
     const small: Name | null = tight && n.less ? { id: n.id, ...n.less } : null;
     for (const w of strict || tight ? [true, false] : [false]) {
       whole = w; hard = false;
-      if (best) break;
+      // In a large picture: a name that would lie on the cupboards or the bath stands better at its room's edge.
+      if (best && (tight || w || over(rect(best.x, best.y, n)) < FULL || best === steady)) break;
       size = kept?.less && small ? small : n;
-      if (kept && good(mid.x + kept.dx, mid.y + kept.dy)) { best = { x: mid.x + kept.dx, y: mid.y + kept.dy, less: size !== n }; break; }
+      if (kept && good(mid.x + kept.dx, mid.y + kept.dy)) { best = steady = { x: mid.x + kept.dx, y: mid.y + kept.dy, less: size !== n }; break; }
       size = n;
       if (good(mid.x, mid.y) && !over(rect(mid.x, mid.y, n)) && !on(rect(mid.x, mid.y, n))) { best = mid; break; }
+      const before = best;
       for (const h of lamps.some((p) => p.soft) ? [false, true] : [false]) {
         hard = h;
-        if (best) break;
+        if (best !== before) break;
         for (const k of small ? [n, small] : [n]) {
           size = k;
           const more = k === n ? 0 : SMALL.less;
@@ -308,7 +312,7 @@ export function standNames(
             if (d * (tight ? SMALL.far : 1) + more >= far || !good(x, y)) continue;
             const r = rect(x, y, k), cost = tight
               ? more + SMALL.far * d + SMALL.cover * (over(r) + 0.5 * over(r, known)) + SMALL.hang * over(r, hung) + SMALL.glass * over(r, glazed) + SMALL.top * over(r, tops) + SMALL.out * over(r, bare) + (h ? TOUCH * touches(r) : 0)
-              : d + COVER * (over(r) + (known ? over(r, known) : 0) + (high ? 2 * over(r, high) : 0)) + HANG * on(r) + (h ? TOUCH * touches(r) : 0);
+              : d + COVER * (over(r) + (known ? over(r, known) : 0) + (high ? 2 * over(r, high) : 0)) + on(r) + (whole ? 0 : EDGE * (1 + over(r, bare))) + (h ? TOUCH * touches(r) : 0);
             if (cost < far) { far = cost; best = { x, y, less: k !== n }; }
           }
         }
