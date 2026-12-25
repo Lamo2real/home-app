@@ -17,8 +17,8 @@ export const SHOPS: readonly { word: string; cloth?: { material: string; striped
 /** The materials letters and awnings are made of, after the house's own. */
 const OWN: Record<string, HouseMaterial> = {
   '~letters': { kind: 'plain', colour: '#2b2a28', rough: 0.5 },
-  '~red': { kind: 'plain', colour: '#8a3b30', rough: 0.95 },
-  '~green': { kind: 'plain', colour: '#4c6a55', rough: 0.95 },
+  '~red': { kind: 'plain', colour: '#743a30', rough: 0.95 },
+  '~green': { kind: 'plain', colour: '#39513f', rough: 0.95 },
   '~cream': { kind: 'plain', colour: '#ddd3bd', rough: 0.95 },
 };
 /** A house's materials, with those of its shops when it has any and there is room for them. */
@@ -177,7 +177,7 @@ vec3 hwShop(vec2 o, vec3 d, vec2 S, vec4 r, float sort, float low, vec3 day, vec
   if (sunTo.z < -0.03) { vec2 w = q.xy - sunTo.xy / sunTo.z * q.z; float in_ = hwSpan(w.x, 0.06, S.x - 0.06, 0.03) * hwSpan(w.y, 0.06, S.y - 0.06, 0.03); c += sunE * 0.62 * in_ * max(0.0, dot(n, sunTo)); }
   // Small lamps in a row under the ceiling, a pool of light under each.
   vec3 v = vec3(S.x * 0.5 + clamp(q.x - S.x * 0.5, -0.8, 0.8), S.y - 0.15, 1.1) - q; float l2 = dot(v, v), way = 0.45 + 0.55 * max(0.0, dot(n, v * inversesqrt(l2)));
-  c += (lamp + day * vec3(0.5, 0.42, 0.32)) * (0.1 + 1.25 / (0.55 + l2)) * way * ao;
+  c += (lamp + day * vec3(0.95, 0.8, 0.62)) * (0.1 + 1.25 / (0.55 + l2)) * way * ao;
   c *= alb * RECIPROCAL_PI;
   // A cafe's hang low over its tables: a round shade, softly lit.
   if (sort > 0.5 && sort < 1.5) for (int k = 0; k < 2; k++) {

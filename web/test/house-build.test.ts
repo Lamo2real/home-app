@@ -376,6 +376,24 @@ describe('the builder\'s tools', () => {
     try { expect([...used(build(DEMO_HOUSE).solid.below)].filter((n) => n.startsWith('~'))).toEqual([]); } finally { drawPlain(false); }
   });
 
+  it('moves a shop\'s word aside for a pipe or a bay, and leaves it out where there is no room', () => {
+    const shop = (more: Partial<HouseSpec['bodies'][number]>, bays?: NonNullable<HouseSpec['bodies'][number]['fronts'][number]['bays']>): HouseSpec => {
+      const s = plain(more);
+      s.windows.shop = { kind: 'shop', width: 2, height: 1.9 };
+      s.bodies[0]!.fronts[0] = { edges: [0], walls: [{ material: 'wall' }], windows: [{ window: 'shop', x: [3, 6], z: [0.5] }], ...(bays ? { bays } : {}) };
+      return s;
+    };
+    const word = (s: HouseSpec) => { const n = Object.keys(houseMaterials(s)).indexOf('~letters'), m = build(s), xs = PIECES.flatMap((p) => m.solid[p].pos.filter((_, i) => i % 3 === 0 && m.solid[p].mat[(i / 3) * 4] === n)); return xs.length ? [Math.min(...xs), Math.max(...xs)] as const : null; };
+    const [a, b] = word(shop({}))!;
+    expect((a + b) / 2).toBeCloseTo(4.5, 1);
+    const [c, d] = word(shop({ pipes: [{ edge: 0, x: 4.5, z: [0, 5], material: 'trim' }] }))!;
+    expect(c > 4.6 || d < 4.4).toBe(true);
+    const bay = (x: [number, number]) => word(shop({}, [{ x, z: [3.2, 5], out: 0.8, shape: 'box', faces: [{ walls: [{ material: 'wall' }] }] }]));
+    const [e] = bay([2, 4.2])!;
+    expect(e).toBeGreaterThan(4.2);
+    expect(bay([0.5, 9.5])).toBeNull();
+  });
+
   it('adds no open sash, no flowers, no lamp and no walkway without a graphics card', () => {
     const names = Object.keys(DEMO_HOUSE.materials), used = (m: HouseMesh) => new Set(PIECES.flatMap((p) => m.solid[p].mat.filter((_, i) => i % 4 === 0).map((n) => names[n]!)));
     expect([...used(build(DEMO_HOUSE))]).toEqual(expect.arrayContaining(['leaves', 'bloom', 'clay']));

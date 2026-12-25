@@ -200,7 +200,7 @@ class Builder {
   }
 
   /** A flat piece of wall with everything in it. */
-  private face(w: Wall, z0: number, z1: number, face: HouseFace, other: Hole[] = [], o: { edge?: number; at?: number; roofed?: boolean; dim?: number; stains?: boolean; over?: Over[]; drips?: Drip[]; nooks?: [boolean, boolean] } = {}) {
+  private face(w: Wall, z0: number, z1: number, face: HouseFace, other: Hole[] = [], o: { edge?: number; at?: number; roofed?: boolean; dim?: number; stains?: boolean; over?: Over[]; drips?: Drip[]; nooks?: [boolean, boolean]; before?: Hole[] } = {}) {
     const wins = this.holesOf(face), holes: Hole[] = [...wins, ...other], panels = face.panels ?? [], dim = o.dim ?? 1;
     const shops = new Map<number, number>(), groups = shopsOf(wins.flatMap((h, at) => (this.spec.windows[h.window]!.kind === 'shop' ? [{ at, x: (h.x0 + h.x1) / 2 }] : [])));
     for (const g of groups) { const sort = sortOf(this.shops++); for (const i of g) shops.set(i, sort); }
@@ -247,7 +247,7 @@ class Builder {
       })];
       drips.forEach((d, i) => this.tear(w, d, holes, lines, bends, lit, materialAt, z0, hash32(this.body, i, Math.round(d.x * 50))));
     }
-    if (!this.bare) for (const g of groups) this.shopFront(w, g.map((i) => wins[i]!), SHOPS[shops.get(g[0]!)!]!, holes, z1);
+    if (!this.bare) for (const g of groups) this.shopFront(w, g.map((i) => wins[i]!), SHOPS[shops.get(g[0]!)!]!, [...holes, ...(o.before ?? [])], z1);
     for (const [i, h] of wins.entries()) {
       const wall = materialAt(h.x0 - 1e-3, (h.z0 + h.z1) / 2);
       this.opening(w, h.window, h.x0, h.z0, wall, o.edge, dim, o.at, shops.get(i));
@@ -387,9 +387,12 @@ class Builder {
   private shopFront(w: Wall, wins: (Hole & { window: string })[], shop: (typeof SHOPS)[number], holes: Hole[], z1: number) {
     if (this.mats['~letters'] === undefined) return;
     const top = Math.max(...wins.map((h) => h.z1)), mid = (wins[0]!.x0 + wins.at(-1)!.x1) / 2, s = this.solid[this.piece(top)], f = w.shift;
-    const high = 0.3, z = top + 0.13, { strokes, wide } = wordStrokes(shop.word, high), a = mid - wide / 2 - 0.1, b = mid + wide / 2 + 0.1;
-    if (a > 0 && b < w.length && z + high + 0.1 < z1 && this.piece(z + high) === this.piece(top) && !holes.some((h) => h.x1 > a && h.x0 < b && h.z1 > z - 0.05 && h.z0 < z + high + 0.05))
-      for (const q of strokes) s.face(q.map(([x, y]) => w.at(mid + x, z + y, 0.03)), q.map(([x, y]) => [mid + x + f, z + y]), this.m('~letters'), 1, w.way(0, 0, 1));
+    const high = 0.3, z = top + 0.13, { strokes, wide } = wordStrokes(shop.word, high), half = wide / 2 + 0.1;
+    // In the middle over its windows, or as near to it as nothing is in the way.
+    const free = (x: number) => x - half > 0 && x + half < w.length && !holes.some((h) => h.x1 > x - half && h.x0 < x + half && h.z1 > z - 0.05 && h.z0 < z + high + 0.05);
+    const reach = Math.max(0, (wins.at(-1)!.x1 - wins[0]!.x0) / 2 + 0.6 - half), at = Array.from({ length: Math.floor(reach / 0.1) + 1 }, (_, i) => i * 0.1).flatMap((d) => [mid + d, mid - d]).find(free);
+    if (at !== undefined && z + high + 0.1 < z1 && this.piece(z + high) === this.piece(top))
+      for (const q of strokes) s.face(q.map(([x, y]) => w.at(at + x, z + y, 0.03)), q.map(([x, y]) => [at + x + f, z + y]), this.m('~letters'), 1, w.way(0, 0, 1));
     if (!shop.cloth) return;
     // An awning: cloth from the wall down to a bar, and a hem that hangs from it. Stripes are lengths of cloth sewn together.
     const cloth = this.m(shop.cloth.material), cream = shop.cloth.striped ? this.m('~cream') : cloth, out = 0.95, fall = 0.6, hem = 0.17, l = Math.hypot(out, fall);
@@ -1077,7 +1080,13 @@ class Builder {
         for (const y of f.balconies ?? []) if (y.out > 0.3) for (const z of y.z) for (const x of [y.x[0] + 0.08, y.x[1] - 0.08]) if (r() < 0.4) drips.push({ x, z: z - y.slab.thick, width: 0.12 + 0.18 * r(), long: 0.5 + 1.4 * r(), k: 0.4 + 0.5 * r() });
         const ring = edges.filter((q) => q.ring === edges[e]!.ring), nook = (a: HouseEdge, c: HouseEdge) => (a.b[0] - a.a[0]) * (c.b[1] - c.a[1]) - (a.b[1] - a.a[1]) * (c.b[0] - c.a[0]) < -0.3 * a.length * c.length && a.length > 3 && c.length > 3;
         const me = edges[e]!, n = ring.length, nooks: [boolean, boolean] = [nook(ring[(me.at + n - 1) % n]!, me), nook(me, ring[(me.at + 1) % n]!)];
-        this.face(w, b.foot, b.top, f, taken, { edge: e, roofed: true, over, drips, nooks, stains: b.floors.length < 11 });
+        // What stands before the wall where a shop's word could be: pipes, and what a bay or a balcony hides below it.
+        const before: Hole[] = [
+          ...(b.pipes ?? []).filter((p) => p.edge === e).map((p) => ({ x0: p.x - 0.12, x1: p.x + 0.12, z0: p.z[0], z1: p.z[1] })),
+          ...(f.bays ?? []).map((y) => ({ x0: y.x[0], x1: y.x[1], z0: y.z[0] - (y.foot?.down ?? 0) - 0.6, z1: y.z[1] })),
+          ...(f.balconies ?? []).filter((y) => y.out > 0.3).flatMap((y) => y.z.map((z) => ({ x0: y.x[0], x1: y.x[1], z0: z - 0.9, z1: z }))),
+        ];
+        this.face(w, b.foot, b.top, f, taken, { edge: e, before, roofed: true, over, drips, nooks, stains: b.floors.length < 11 });
         for (const y of f.bays ?? []) this.bay(w, y, e);
         for (const y of f.balconies ?? []) for (const z of y.z) this.balcony(w, y, z);
       }
