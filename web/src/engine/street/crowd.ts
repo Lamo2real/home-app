@@ -14,7 +14,9 @@ import { outside, type Quality, type StreetLight } from './light';
 import { hasKerb, readMap, toLine, type Area } from './maps';
 import { HIDDEN, pickLevels, type Kind } from './levels';
 import { bin, bollard, bush, cabinet, cafe, dome, farBike, farCafe, farCar, farPerson, hedge, lampStandIn, parkLamp, pine, post, shelter, sign, signal, table, treeStandIn } from './shapes';
+import { CAR_COLOR, CAR_FRAGMENT_HEAD, CAR_LAST, CAR_SHAPE, CAR_VERTEX, CAR_VERTEX_HEAD, carMark } from './paint';
 import { Solid, chance } from './solid';
+import { driving } from './traffic';
 import { CROWN, CUT, grownTree, spraySheet } from './trees';
 import { outlook, outward } from '../sectors';
 
@@ -25,7 +27,9 @@ type Item = { sort: number; m: THREE.Matrix4; at: THREE.Vector3; r: number; colo
 /** Metres of the models as they are made: the lime 14.9 m high with a crown 4.2 m wide each way, the cherry 5.4 and 2.8. */
 const GROWN = { lime: [14.9, 4.2], cherry: [5.4, 2.8] } as const;
 /** Other bodies out of the one car model: length, how much taller over the belt line, how much higher it stands. */
-const BODY: Record<CarKind, [number, number, number]> = { estate: [1, 0, 0], hatch: [0.9, 0.06, 0], suv: [1.02, 0.16, 0.09], van: [1.04, 0.36, 0.06] };
+const BODY: Record<CarKind, [number, number, number]> = { estate: [1.04, 0, 0], hatch: [0.9, 0.06, 0], suv: [1.02, 0.2, 0.1], van: [1.06, 0.58, 0.07] };
+/** How each is cut behind: a steep back, or (every other estate) a boot. See paint.ts `CAR_SHAPE`. */
+const TAIL: Record<CarKind, number> = { estate: -0.24, hatch: 0, suv: -0.12, van: -0.29 }, BOOT = 0.48;
 
 /** Sorts whose every piece brings a colour of its own. */
 const TINTED: ReadonlySet<string> = new Set(['car', 'bike', 'cafe', 'man', 'coat', 'pack', 'long', 'skirt']);
@@ -41,7 +45,7 @@ const sorts = (q: Quality): Sort[] => {
     tree('lime', q), tree('cherry', q),
     { name: 'bush', wood: true, looks: [{ stand: () => bush(150), upTo: 22 * f, most: 14 }, { stand: () => bush(56), upTo: 60 * f, most: 60 }, { stand: () => bush(18), upTo: 260 * f }] },
     { name: 'pine', looks: [{ stand: () => pine(12), upTo: 70 * f }, { stand: () => pine(6), upTo: 500 * f }] },
-    { name: 'car', looks: [{ file: 'car', mesh: 'near', stand: () => farCar(), upTo: 12, most: q === 'high' ? 3 : 1 }, { file: 'car', mesh: 'mid', stand: () => farCar(), upTo: q === 'high' ? 44 : 24, most: q === 'high' ? 18 : 6 }, { file: 'car', mesh: 'far', stand: () => farCar(), upTo: q === 'high' ? 150 : 60, most: q === 'high' ? 70 : 26 }, { stand: () => farCar(drawsPlain()), upTo: 240, most: q === 'high' ? 260 : 80 }, { stand: () => farCar(true), upTo: 480 * f }] },
+    { name: 'car', looks: [{ file: 'car', mesh: 'near', stand: () => farCar(), upTo: 12, most: q === 'high' ? 3 : 1 }, { file: 'car', mesh: 'mid', stand: () => farCar(), upTo: q === 'high' ? 84 : 24, most: q === 'high' ? 22 : 6 }, { file: 'car', mesh: 'far', stand: () => farCar(), upTo: q === 'high' ? 150 : 60, most: q === 'high' ? 70 : 26 }, { stand: () => farCar(drawsPlain()), upTo: 240, most: q === 'high' ? 260 : 80 }, { stand: () => farCar(true), upTo: 480 * f }] },
     { name: 'wire', looks: [{ file: 'things', mesh: 'lamp', stand: lampStandIn, upTo: 24 * f }, { file: 'things', mesh: 'lamp-far', stand: lampStandIn, upTo: 110 * f }, { stand: lampStandIn, upTo: 420 * f }] },
     { name: 'post', looks: [{ stand: () => post(1), upTo: 420 * f }] },
     { name: 'park', looks: [{ stand: () => parkLamp(3.6), upTo: 260 * f }] },
@@ -114,11 +118,13 @@ export function buildCrowd(spec: StreetSpec, light: StreetLight, quality: Qualit
     blob(e, n, 0.75 * up + 0.3, 0.75 * up + 0.3, 0, 0.6, 1);
     if (Math.hypot(e, n) < (quality === 'high' ? 150 : 70)) shadows.push({ at: new THREE.Vector3(e, h, -n), w: SHEET[t.kind].size[0] * wide, h: SHEET[t.kind].size[1] * up, name: t.kind, slope: [(groundAt(spec.ground, e + 4, n) - groundAt(spec.ground, e - 4, n)) / 8, (groundAt(spec.ground, e, n - 4) - groundAt(spec.ground, e, n + 4)) / 8] });
   });
-  spec.cars.forEach((c, i) => {
+  const rich = !drawsPlain(), onTheirWay = rich ? driving(spec) : [];
+  [...spec.cars, ...onTheirWay].forEach((c, i) => {
+    const drives = i >= spec.cars.length, tail = c.kind === 'estate' && chance(i, 9) < 0.5 ? BOOT : TAIL[c.kind];
     const [e, n] = c.at, w = facing(c.angle), b = BODY[c.kind], fx = Math.sin((c.angle * Math.PI) / 180), fy = Math.cos((c.angle * Math.PI) / 180), rise = Math.atan2(groundAt(spec.ground, e + fx * 1.3, n + fy * 1.3) - groundAt(spec.ground, e - fx * 1.3, n - fy * 1.3), 2.6), h = y(e, n);
     const at = new THREE.Vector3(e, h, -n), turn = new THREE.Quaternion().setFromEuler(new THREE.Euler(-rise, w, 0, 'YXZ')), k = 0.97 + 0.06 * chance(i, 8);
-    items.push({ sort: of('car'), m: new THREE.Matrix4().compose(at, turn, new THREE.Vector3(1, 1, 1)), at, r: 2.6, color: new THREE.Color(c.color), body: [b[0] * k, b[1], b[2], 0] });
-    blob(e, n, 2.55 * b[0], 1.28, w, 1);
+    items.push({ sort: of('car'), m: new THREE.Matrix4().compose(at, turn, new THREE.Vector3(1, 1, 1)), at, r: 2.6, color: new THREE.Color(c.color), body: [b[0] * k, b[1], b[2], rich ? carMark(tail, drives) : 0] });
+    blob(e, n, 2.55 * b[0], 1.28, w, 1, rich ? 3 : 0);
     // Drawn at the height of the pavement: a shadow that runs over the kerb goes on there.
     cast(new THREE.Vector3(e, h + KERB_M, -n), w, [0, 0.55 + b[2] / 2, 0, 0.87, 0.38 + b[2] / 2, 2.1 * b[0]], [0, 1.1 + b[1] * 0.3 + b[2], -0.5 * b[0], 0.7, 0.34 + b[1] * 0.25, 1.22 * b[0]]);
   });
@@ -173,13 +179,14 @@ export function buildCrowd(spec: StreetSpec, light: StreetLight, quality: Qualit
     } else if (up > 1.5) transformed.x *= 0.93;
   }
   else if (body.w > 0.5) { if (transformed.y > 0.5) transformed.y += body.w - 1.0; }
+${rich ? CAR_SHAPE : ''}
   else if (abs(look.z - 8.0) < 0.5) { float ax = transformed.z > 0.0 ? 1.33 : -1.33; transformed.z += ax * (body.x - 1.0); }
   else { transformed.z *= body.x; transformed.y += body.z + max(0.0, transformed.y - 0.93) * body.y; }`;
   const things = outside(new THREE.MeshStandardMaterial(), light, {
-    key: 'things', rise: '1.2', off: 0.5, vertexHead: 'attribute vec4 tone; attribute vec4 look; attribute vec4 body; varying vec3 vTone; varying vec3 vLook; varying vec3 vPaint;', shape: bodyShape,
-    vertex: 'vTone = tone.rgb; vLook = look.xyz; vPaint = instanceColor; if (body.w < -0.5 && body.z >= 3.0 && abs(look.z - 11.0) < 0.5) vLook.z = 13.0;', fragmentHead: 'varying vec3 vTone; varying vec3 vLook; varying vec3 vPaint; float stMirror; float stPane; vec3 stGlow;',
+    key: 'things', rise: '1.2', off: 0.5, vertexHead: 'attribute vec4 tone; attribute vec4 look; attribute vec4 body; varying vec3 vTone; varying vec3 vLook; varying vec3 vPaint;' + (rich ? CAR_VERTEX_HEAD : ''), shape: bodyShape,
+    vertex: 'vTone = tone.rgb; vLook = look.xyz; vPaint = instanceColor; if (body.w < -0.5 && body.z >= 3.0 && abs(look.z - 11.0) < 0.5) vLook.z = 13.0;' + (rich ? CAR_VERTEX : ''), fragmentHead: 'varying vec3 vTone; varying vec3 vLook; varying vec3 vPaint; float stMirror; float stPane; vec3 stGlow;' + (rich ? CAR_FRAGMENT_HEAD : ''),
     color: /* glsl */ `
-  { stPane = 0.0; float kind = floor(vLook.z + 0.5); vec3 c = vTone; stMirror = 0.0; stGlow = vec3(0.0);
+  { ${rich ? 'stCoat = 0.0; stGlassy = 0.0; stThrough = 0.0;' : ''} stPane = 0.0; float kind = floor(vLook.z + 0.5); vec3 c = vTone; stMirror = 0.0; stGlow = vec3(0.0);
     if (kind == 1.0) { c *= vPaint; stMirror = 0.95; }
     else if (kind == 2.0) { c = vec3(0.011, 0.0125, 0.0145); stMirror = 2.3; stPane = 1.0; } // a car's window: dark and without a colour of its own, with the sky in it
     else if (kind == 3.0) { stMirror = 0.8; }
@@ -191,12 +198,13 @@ export function buildCrowd(spec: StreetSpec, light: StreetLight, quality: Qualit
     else if (kind == 11.0) { float w = fract(dot(vPaint, vec3(13.1, 47.7, 91.3))); c *= w < 0.34 ? vec3(0.018, 0.012, 0.009) : w < 0.66 ? vec3(0.05, 0.028, 0.014) : w < 0.8 ? vec3(0.17, 0.115, 0.05) : w < 0.88 ? vec3(0.11, 0.035, 0.014) : vec3(0.2, 0.195, 0.19); }
     else if (kind == 12.0) { float w = fract(dot(vPaint, vec3(61.7, 23.9, 53.3))); c *= w < 0.5 ? vec3(0.58, 0.34, 0.24) : w < 0.75 ? vec3(0.44, 0.25, 0.16) : w < 0.9 ? vec3(0.24, 0.12, 0.07) : vec3(0.1, 0.05, 0.03); }
     else if (kind == 13.0) { float w = fract(dot(vPaint, vec3(83.1, 11.9, 41.3))); c *= w < 0.3 ? vec3(0.12, 0.055, 0.025) : w < 0.5 ? vec3(0.025) : w < 0.65 ? vec3(0.22, 0.05, 0.04) : w < 0.8 ? vec3(0.05, 0.09, 0.12) : vec3(0.3, 0.24, 0.15); } // a bag, a scarf
+    ${rich ? CAR_COLOR : ''}
     c = mix(c, vec3(0.8, 0.83, 0.88), stSnow * smoothstep(0.55, 0.85, vStN.y) * (kind == 5.0 ? 0.0 : 0.93));
     stMirror *= 1.0 - 0.85 * stSnow * smoothstep(0.55, 0.85, vStN.y);
     diffuseColor.rgb = c; }`,
-    rough: 'roughnessFactor = clamp(vLook.x / 255.0, 0.45, 1.0); metalnessFactor = vLook.y / 255.0 * 0.5 * (1.0 - stPane);', glow: 'totalEmissiveRadiance += stGlow;', mirror: 'stMirror', road: 0.28, seen: 'stPane > 0.5 ? mix(vec3(dot(stIn, vec3(0.2126, 0.7152, 0.0722))) * vec3(0.9, 1.0, 1.13), stIn, 0.25) : stIn',
+    rough: 'roughnessFactor = clamp(vLook.x / 255.0, 0.45, 1.0); metalnessFactor = vLook.y / 255.0 * 0.5 * (1.0 - stPane);', glow: 'totalEmissiveRadiance += stGlow;', mirror: 'stMirror', road: 0.28, seen: (rich ? 'vCar.w != 0.0 ? vec3(0.0) : ' : '') + 'stPane > 0.5 ? mix(vec3(dot(stIn, vec3(0.2126, 0.7152, 0.0722))) * vec3(0.9, 1.0, 1.13), stIn, 0.25) : stIn',
     // The sun on a door is a sheen, not a pale patch with a hard edge.
-    last: 'if (stMirror > 0.5) reflectedLight.directSpecular *= 0.35;',
+    last: `if (stMirror > 0.5) reflectedLight.directSpecular *= 0.35;${rich ? CAR_LAST : ''}`,
   });
   // Every instanced draw brings its own colour; three only declares it for `vColor`, which is not wanted here.
   const seen = things.onBeforeCompile;
@@ -293,6 +301,8 @@ export function buildCrowd(spec: StreetSpec, light: StreetLight, quality: Qualit
   const follow: { on: THREE.BufferAttribute; item: number[] }[] = [];
   if (dark.triangles) {
     const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6, vertexShader: 'attribute vec4 blob; attribute float on; varying vec4 vB; void main() { vB = blob; gl_Position = on > 0.5 ? projectionMatrix * modelViewMatrix * vec4(position, 1.0) : vec4(2.0, 2.0, 2.0, 1.0); }', fragmentShader: `varying vec4 vB; void main() {
+      // Under a car: black below its floor, a dark edge along the sills, then a wide soft rim.
+      if (vB.w > 2.5) { vec2 c = abs(vB.xy) * vec2(1.28, 2.55), o = max(c - vec2(0.5, 1.72), 0.0); float r = length(o); gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0 - (1.0 - 0.9 * (1.0 - smoothstep(0.2, 0.46, r))) * (1.0 - 0.42 * pow(max(0.0, 1.0 - r / 0.78), 1.5))); return; }
       // Under a person: darkest between the feet, and round that the wide soft dark a body leaves in the light of the sky, in the shade as in the sun.
       if (vB.w > 1.5) { float r = length(vB.xy), out1 = max(0.0, 1.0 - r); gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0 - (1.0 - 0.5 * (1.0 - smoothstep(0.05, 0.55, r))) * (1.0 - 0.44 * out1 * sqrt(out1))); return; }
       vec2 q = abs(vB.xy); float a = vB.z < 0.0 ? 1.0 - smoothstep(0.1, 1.0, length(q)) : (1.0 - smoothstep(0.45, 1.0, q.x)) * (1.0 - smoothstep(0.62, 1.0, q.y)); gl_FragColor = vec4(0.0, 0.0, 0.0, 0.76 * abs(vB.z) * a * a); }` });
@@ -423,7 +433,7 @@ export function buildCrowd(spec: StreetSpec, light: StreetLight, quality: Qualit
       const s = sets[it.sort]![l]!, k = s.mesh.count++;
       s.mesh.setMatrixAt(k, it.m);
       const b = s.mesh.geometry.getAttribute('body') as THREE.InstancedBufferAttribute;
-      b.setXYZW(k, it.body[3] < 0 && !s.look.file ? 0.2 : it.body[0], it.body[1], it.body[2], list[it.sort]!.wood ? chance(i, 19) : it.body[3] < 0 && !s.look.file ? -1.64 : it.body[3]);
+      b.setXYZW(k, it.body[3] < -0.5 && !s.look.file ? 0.2 : it.body[0], it.body[1], it.body[2], list[it.sort]!.wood ? chance(i, 19) : it.body[3] < -0.5 && !s.look.file ? -1.64 : it.body[3]);
       if (s.mesh.instanceColor) s.mesh.setColorAt(k, it.color);
     }
     for (const row of sets) for (const s of row) if (s.mesh.count) { s.mesh.instanceMatrix.needsUpdate = true; (s.mesh.geometry.getAttribute('body') as THREE.InstancedBufferAttribute).needsUpdate = true; if (s.mesh.instanceColor) s.mesh.instanceColor.needsUpdate = true; }

@@ -11,6 +11,7 @@ import { StreetLight } from '../src/engine/street/light';
 import { gunzip, LOOK, readPack } from '../src/engine/street/pack';
 import { cafe, dome, farCar, farPerson, hedge, shelter, table } from '../src/engine/street/shapes';
 import { outlineSheet } from '../src/engine/street/crowd';
+import { beams, driving } from '../src/engine/street/traffic';
 import { CUT, grownTree, spraySheet } from '../src/engine/street/trees';
 import { GROUND_FILES, STREET_FILES } from '../src/engine/street/assets';
 import { readStreet, STREET_MAX, type P2, type StreetSpec } from '../src/lib/street-spec';
@@ -400,6 +401,18 @@ describe('shadows of what stands on the ground', () => {
     expect(Math.min(...folk.map((t) => Math.hypot(...t.at)))).toBeGreaterThan(13);
     s.dispose();
   });
+});
+
+it('a few cars are on their way: in their lane, clear of everything, the same ones every time, with their light before them', () => {
+  const spec = demoStreet(), cars = driving(spec), far = (a: P2, b: P2) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+  expect(cars.length).toBeGreaterThan(2); expect(cars.length).toBeLessThanOrEqual(10);
+  expect(driving(demoStreet())).toEqual(cars);
+  for (const c of cars) {
+    for (const o of [...spec.cars.map((q) => ({ at: q.at, m: 1.95 })), ...spec.things.map((t) => ({ at: t.at, m: 3 })), ...spec.crossings.map((q) => ({ at: q.at, m: 7 }))]) expect(far(c.at, o.at)).toBeGreaterThanOrEqual(o.m);
+    const w = (c.angle * Math.PI) / 180, a = { x0: c.at[0] - 25, y0: c.at[1] - 25, cell: 1, cells: 50 }, flat = new Float32Array(2500), read = (on: number) => flat[Math.floor(25 + Math.cos(w) * on) * 50 + Math.floor(25 + Math.sin(w) * on)]!;
+    beams([c], a, flat, () => true);
+    expect(read(7)).toBeGreaterThan(0.15); expect(read(-7)).toBe(0); expect(read(20)).toBe(0);
+  }
 });
 
 it('things that come into view when a panel moves the picture aside are drawn, though the camera stands still', () => {
