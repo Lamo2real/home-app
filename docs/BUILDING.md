@@ -320,6 +320,14 @@ window's own number says so; the sash is two flat panes more), never on the home
 Looked at out of the home's own windows (`hsOut`) no opening across the yard is a bare hole: many have a thin net over the lower half,
 the room behind is a grey depth, and the glass shows a bright piece of sky over the dark side of the yard, with clouds in it.
 
+### Shops
+
+Two shop windows beside each other are one shop, and no two shops beside each other sell the same (`house/shops.ts`): books, a cafe,
+flowers, clothes, a bakery. Through the glass you see its goods on a deck right behind the pane, tables or a counter, and what stands
+along the walls; the lamps are on by day too. Over its windows is one word in letters, what it sells and never a name; a cafe and a
+flower shop have an awning. Letters and awnings are added to the house's own materials, when its spec has shop windows and room for
+them, so no spec changes. Without a graphics card there are neither.
+
 ### At night
 
 Seen from outside, plaster, stone and woodwork lose the night's blue whatever way they face (warm paint and lamplight keep their colour), a pale surround is no lighter than its wall, and a window without a lamp is dark with a breath of sky in its upper half.

@@ -4,6 +4,7 @@ import { autoHouse } from '../src/engine/house/auto';
 import { buildHouse, insetRing, onRoofs, openingLine, PIECES, roofRoom, type HouseMesh } from '../src/engine/house/build';
 import { DEMO_HOUSE } from '../src/engine/house/demo-house';
 import { AJAR, OPEN, type Panes, type Solid } from '../src/engine/house/mesh';
+import { houseMaterials, SHOPS, shopsOf, sortOf, wordStrokes } from '../src/engine/house/shops';
 import { drawPlain } from '../src/engine/light/no-card';
 import { bayLine, cleanHouse, houseHoles, housePlace, type HousePoint, type HouseSpec } from '../src/lib/house-spec';
 import { DEMO_BUILDING } from '../src/providers/demo';
@@ -353,6 +354,26 @@ describe('the builder\'s tools', () => {
     for (const p of [m.panes.below, m.panes.above]) expect(p.info.filter((n, i) => i % 4 === 1 && n === AJAR).length % 8).toBe(0);
     const sashes = [m.panes.below, m.panes.above].reduce((n, p) => n + p.info.filter((v, i) => i % 4 === 1 && v === AJAR).length / 8, 0);
     expect(sashes).toBeGreaterThan(all / 40);
+  });
+
+  it('gives two shop windows beside each other one shop, and the next one another', () => {
+    expect(shopsOf([20.95, 3, 6.35, 9.7, 13.05, 24.3, 31].map((x, at) => ({ x, at })))).toEqual([[1, 2], [3, 4], [0, 5], [6]]);
+    for (let i = 0; i < 12; i++) expect(sortOf(i)).not.toBe(sortOf(i + 1));
+    expect(new Set(SHOPS.map((_, i) => sortOf(i))).size).toBe(SHOPS.length);
+    // The number the shader reads (house/material.ts): what every shop of the demo sells, never one that means an open sash.
+    const names = Object.keys(DEMO_HOUSE.windows), m = build(DEMO_HOUSE), sold = new Set<number>();
+    for (let i = 0; i < m.panes.below.info.length; i += 4) if (names[m.panes.below.info[i]!] === 'shop') { expect(m.panes.below.info[i + 1]).toBeLessThan(AJAR); sold.add(m.panes.below.info[i + 1]! % SHOPS.length); }
+    expect(sold.size).toBe(SHOPS.length);
+  });
+
+  it('writes over a shop what it sells, and lets its awning out over the pavement', () => {
+    for (const { word } of SHOPS) { const w = wordStrokes(word, 0.3); expect(w.wide, word).toBeLessThan(2.2); for (const q of w.strokes) for (const [x] of q) expect(Math.abs(x), word).toBeLessThan(w.wide / 2 + 0.05); }
+    const names = Object.keys(houseMaterials(DEMO_HOUSE)), s = build(DEMO_HOUSE).solid.below, used = (q: Solid) => new Set(q.mat.filter((_, i) => i % 4 === 0).map((n) => names[n]!));
+    expect([...used(s)]).toEqual(expect.arrayContaining(['~letters', '~red', '~green', '~cream']));
+    // A house with no shop keeps its own materials.
+    expect(houseMaterials(plain())).toEqual(plain().materials);
+    drawPlain(true);
+    try { expect([...used(build(DEMO_HOUSE).solid.below)].filter((n) => n.startsWith('~'))).toEqual([]); } finally { drawPlain(false); }
   });
 
   it('adds no open sash, no flowers, no lamp and no walkway without a graphics card', () => {
