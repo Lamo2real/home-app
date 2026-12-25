@@ -115,9 +115,11 @@ const ROUNDS = [
 /** His sleeves are thick: his arms hang this much further out than the gait has them, clear of his body, radians. */
 const ARMS_OUT = 0.015;
 /** How much further than in the file each finger bends at its three joints when his hands hang, radians: less at the knuckles, for loose fingers hang nearly straight down, the outer ones a little more bent, and hardly at the tips, or the hand is a claw; and how far each goes beside the middle one. */
-const CURL = [['index', [-0.36, -0.3, -0.12], -0.05], ['middle', [-0.27, -0.24, -0.08], 0], ['ring', [-0.2, -0.17, -0.04], 0.05], ['pinky', [-0.13, -0.12, 0], 0.1]] as const;
+const CURL = [['index', [-0.58, -0.3, -0.12], -0.05], ['middle', [-0.5, -0.24, -0.08], 0], ['ring', [-0.42, -0.17, -0.04], 0.05], ['pinky', [-0.34, -0.12, 0], 0.1]] as const;
 /** And his thumb, so that it lies along them. */
 const THUMB = 0.72;
+/** The thumb lies beside the hand, not spread from it, radians. */
+const THUMB_IN = 0.4;
 /**
  * His neck and shoulders as the file has them are a shop window dummy's: a long thin neck out of a wide collar, on shoulders like a coat
  * hanger. So, in the file's own measure (1 is about 0.9 m; `y` up from his middle): the neck is this much thicker between the collar and
@@ -304,7 +306,7 @@ export class Person implements Avatar {
     this.arm = { upper: at('upperarm_r').distanceTo(at('lowerarm_r')), lower: at('lowerarm_r').distanceTo(at('hand_r')), hand: HAND };
     // Hanging, his fingers are loose, and his thumb lies near to them.
     for (const s of ['l', 'r']) for (const [finger, bent, beside] of CURL) bent.forEach((k, n) => { const q = bones[`${finger}_0${n + 1}_${s}`]!.quaternion; if (!n) q.multiply(about(ACROSS, s === 'l' ? beside : -beside)); q.multiply(about(AHEAD, k)); });
-    for (const s of ['l', 'r']) { bones[`thumb_01_${s}`]!.quaternion.multiply(about(AHEAD, THUMB)); this.wrists.push(bones[`hand_${s}`]!.quaternion.clone()); }
+    for (const s of ['l', 'r']) { bones[`thumb_01_${s}`]!.quaternion.multiply(about(AHEAD, THUMB)).multiply(about(ACROSS, (s === 'l' ? -1 : 1) * THUMB_IN)); this.wrists.push(bones[`hand_${s}`]!.quaternion.clone()); }
     this.hand = Object.entries(file.hand).map(([n, q]) => [bones[n]!, bones[n]!.quaternion.clone(), new THREE.Quaternion(...q)]);
     this.tick(0);
     this.pits();
