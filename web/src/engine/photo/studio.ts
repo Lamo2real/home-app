@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import { compileAndWait, flatReady, type Compiler } from '../compile-wait';
 import { noCard } from '../light/no-card';
 import { cast, photoWorld, type P3, type PhotoWorld, type RGB3 } from '../../lib/photo-rays';
-import { brightness, dimness, exposure, lampShare, seenLamp, whiteBalance, type PhotoSky } from '../../lib/photo-sky';
+import { brightness, coolness, dimness, exposure, lampShare, lifted, seenLamp, whiteBalance, type PhotoSky } from '../../lib/photo-sky';
 import { inPicture, PHOTO_ASPECT, pictureRay, type PhotoSpot } from '../../lib/photo-spot';
 import { SHADOW_LAYER } from '../build';
 import { rehearse } from '../materials/library';
@@ -386,7 +386,9 @@ export function createStudio(renderer: THREE.WebGLRenderer, home: () => HomeMode
       async print({ sky: S, lamps, lit }) {
         if (over() || !dark || !able()) return null;
         const sum = paper(W, H);
-        const most = Math.max(0, ...[...lamps].filter(([id]) => set?.lamps.some((q) => q.lightId === id && q.roomId === roomId)).map(([, l]) => l.level)), dim = lit === 1 ? dimness(most) : 0;
+        const ours = [...lamps].filter(([id]) => set?.lamps.some((q) => q.lightId === id && q.roomId === roomId)).map(([, l]) => l), most = Math.max(0, ...ours.map((l) => l.level)), dim = lit === 1 ? dimness(most, stamp) : 0;
+        // On a picture as small as a stamp light to work by has to tell itself from light to read by at a glance: brighter, and whiter.
+        const cool = stamp && ours.length ? Math.min(...ours.map((l) => coolness(l.rgb))) * (1 - S.day) * (1 - dim) : 0, wb = whiteBalance(S.day, dim);
         try {
           own(() => {
             renderer.setRenderTarget(sum); renderer.clear();
@@ -401,7 +403,7 @@ export function createStudio(renderer: THREE.WebGLRenderer, home: () => HomeMode
               put(`halo:${id}`, [deep(c[0]), deep(c[1]), deep(c[2])]);
             }
           });
-          const photo = await dark.develop(sum, { lift: (avg) => exposure(avg, S.day, lit, dim, brightness(most)), wb: whiteBalance(S.day, dim), day: S.day, low: S.low, crisp: care < 0.5 ? 0 : 1, cam, shift: spot.shift ?? 0, shade, street: outLift ? { picture: layers.get('out')!, lift: outLift } : null }, own);
+          const photo = await dark.develop(sum, { lift: (avg) => exposure(avg, S.day, lit, dim, Math.max(brightness(most), 0.8 * cool, stamp ? 0.6 * lifted(most) : 0)), wb: [wb[0] * (1 - 0.1 * cool), wb[1], wb[2] * (1 + 0.2 * cool)], day: S.day, low: S.low, crisp: care < 0.5 ? 0 : 1, cam, shift: spot.shift ?? 0, shade, street: outLift ? { picture: layers.get('out')!, lift: outLift } : null }, own);
           return over() ? null : photo;
         } finally { sum.dispose(); }
       },

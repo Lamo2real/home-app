@@ -76,8 +76,13 @@ export function exposure(average: number, day: number, lit = 1, dim = 0, keen = 
 /**
  * How low a room's own lamps burn, 0 .. 1 (`level`: the strongest of them, 0 .. 1; none on: 0). Low light looks low in its
  * picture: darker, and as warm as a small flame, where the eye gets used to a bright warm lamp and sees it as white.
+ * `small`: a picture as small as a stamp, where only a night light may be that dark: a dinner at 15 % has to be made out.
  */
-export const dimness = (level: number): number => (level > 0 ? 1 - smooth(0.08, 0.4, level) : 0);
+export const dimness = (level: number, small = false): number => (level > 0 ? 1 - (small ? smooth(0.05, 0.15, level) : smooth(0.08, 0.4, level)) : 0);
+/** How much a low light that is no night light, a dinner's, is lifted in a picture as small as a stamp, 0 .. 1. */
+export const lifted = (level: number): number => (level > 0 ? smooth(0.05, 0.15, level) * (1 - smooth(0.15, 0.4, level)) : 0);
+/** How white a lamp's light is, 0 .. 1: light to work by is cool, light to read by is warm. */
+export const coolness = ([r, , b]: RGB3): number => (r > 0 && b <= r ? smooth(0.24, 0.42, b / r) : 0);
 /** How near full its lamps are, 0 .. 1: light to read or work by has a bright picture, beside a cosy evening's. */
 export const brightness = (level: number): number => smooth(0.55, 0.85, level);
 /**
