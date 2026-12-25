@@ -20,23 +20,24 @@ export class FloorContact {
   private readonly to = new THREE.WebGLRenderTarget(SIDE, SIDE, { depthBuffer: false, generateMipmaps: false });
   // (Both are kept: thrown away right after their first picture, the graphics card would still be building them.)
   private readonly low = new THREE.ShaderMaterial({
-    side: THREE.DoubleSide, toneMapped: false,
+    // (Of all that is over a spot each number is the largest there is.)
+    side: THREE.DoubleSide, toneMapped: false, depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendEquation: THREE.MaxEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
     vertexShader: 'varying float vY; void main() { vec4 p = modelMatrix * vec4(position, 1.0); vY = p.y; gl_Position = projectionMatrix * viewMatrix * p; }',
-    // The first: what is right at the floor. The second: what is over it, up to a table's height.
-    fragmentShader: 'varying float vY; void main() { float y = max(vY, 0.0); gl_FragColor = vec4(exp(-y / 0.07), exp(-y / 0.42), 0.0, 1.0); }',
+    // The first: what is right at the floor. The second: what is over it, up to a table's height. The third: how high up it goes, for the wall behind it.
+    fragmentShader: 'varying float vY; void main() { float y = max(vY, 0.0); gl_FragColor = vec4(exp(-y / 0.07), exp(-y / 0.42), min(y / 2.4, 1.0), 1.0); }',
   });
   private readonly smear = new THREE.ShaderMaterial({
     depthTest: false, depthWrite: false, toneMapped: false, vertexShader: FULL,
     uniforms: { t: { value: null }, near: { value: new THREE.Vector2() }, wide: { value: new THREE.Vector2() }, last: { value: 0 } },
     fragmentShader: `uniform sampler2D t; uniform vec2 near; uniform vec2 wide; uniform float last; varying vec2 vUv;
       void main() {
-        vec2 s = vec2(0.0); float n = 0.0;
+        vec3 s = vec3(0.0); float n = 0.0;
         for (int i = -8; i <= 8; i++) {
           float x = float(i) / 4.0, k = exp(-0.5 * x * x);
-          s += k * vec2(texture2D(t, vUv + near * x).r, texture2D(t, vUv + wide * x).g); n += k;
+          s += k * vec3(texture2D(t, vUv + near * x).r, texture2D(t, vUv + wide * x).gb); n += k;
         }
         s /= n;
-        gl_FragColor = last > 0.5 ? vec4(min(0.8, 0.95 * s.x + 1.3 * s.y), 0.0, 0.0, 1.0) : vec4(s, 0.0, 1.0);
+        gl_FragColor = last > 0.5 ? vec4(min(0.8, 0.95 * s.x + 1.3 * s.y), 0.0, s.z, 1.0) : vec4(s, 1.0);
       }`,
   });
 
@@ -71,10 +72,10 @@ export class FloorContact {
     if (!this.built) { this.waits = [things, box]; return; }
     this.waits = null;
     const { renderer } = this;
-    const from = new THREE.WebGLRenderTarget(SIDE, SIDE, { generateMipmaps: false }), mid = new THREE.WebGLRenderTarget(SIDE, SIDE, { depthBuffer: false, generateMipmaps: false });
+    const from = new THREE.WebGLRenderTarget(SIDE, SIDE, { depthBuffer: false, generateMipmaps: false }), mid = new THREE.WebGLRenderTarget(SIDE, SIDE, { depthBuffer: false, generateMipmaps: false });
     const w = box[2] - box[0], d = box[3] - box[1];
     // From under the floor, looking up: x and z run as they do in the picture.
-    const cam = new THREE.OrthographicCamera(-w / 2, w / 2, d / 2, -d / 2, 0, 1.6);
+    const cam = new THREE.OrthographicCamera(-w / 2, w / 2, d / 2, -d / 2, 0, 2.35);
     cam.position.set((box[0] + box[2]) / 2, -0.05, (box[1] + box[3]) / 2);
     cam.up.set(0, 0, 1);
     cam.lookAt(cam.position.x, 1, cam.position.z);

@@ -162,7 +162,7 @@ vec3 ltRoomLight() {
   // Seen from above in the evening a lit room next door throws a pool of its light in by the open door, and the far corners stay dark.
   // Weighed as one light, in the next room's own colour: a dark tiled bathroom, only a little bluer than the hall, threw a green patch.
   const vec3 seen_ = vec3(0.2126, 0.7152, 0.0722);
-  return mix(c, next, ltSpace.z) + 18.0 * ltSpace.z * (1.0 - ltHome.w) * (1.0 - ltHaze.w) * vec3(1.12, 1.0, 0.72) * next * max(0.0, 1.0 - 1.5 * dot(c, seen_) / max(dot(next, seen_), 1e-6));
+  return mix(c, next, ltSpace.z) + 30.0 * ltSpace.z * (1.0 - ltHome.w) * (1.0 - ltHaze.w) * vec3(1.12, 1.0, 0.72) * next * max(0.0, 1.0 - 1.5 * dot(c, seen_) / max(dot(next, seen_), 1e-6));
 }
 // Of that light more comes from where the lamps or the windows are, less from the far side: so a plant leaves a soft shade on the wall behind it.
 // Shared out so that a spot nothing stands before gets as much as ever (what it gets by the way it faces is in ltRound).
@@ -170,13 +170,21 @@ float ltSided(vec3 way) {
   if (ltSpace.x < 0.0) return 1.0;
   vec3 to = ltRoomFrom[int(ltSpace.x)].xyz - ltW;
   to /= length(to) + 0.4;
+  // (Not more one-sided than this: the still view has a hundred ways or so, and a few strong ones would each leave a shadow with an edge.)
   return (1.0 + 0.9 * dot(way * mat3(viewMatrix), to)) / (1.0 + 0.6 * dot(ltWn, to));
 }
 // What faces up gets a little less of what comes round; a ceiling more, most by day: the light from the windows lands on the floor first.
-float ltTurned() { return 0.92 - 0.18 * ltWn.y - 0.2 * ltHaze.w * ltHome.w * max(0.0, -ltWn.y) + 0.2 * ltHaze.w * (1.0 - ltHome.w) * max(0.0, -ltWn.y); }
+float ltTurned() { return 0.92 - 0.18 * ltWn.y - 0.32 * ltHaze.w * ltHome.w * max(0.0, -ltWn.y) + 0.2 * ltHaze.w * (1.0 - ltHome.w) * max(0.0, -ltWn.y); }
 // How a window shines, by how far to its side a spot is (the cosine) and how far under it (1: straight down): evenly from all of its
 // pane, and more of it down to the floor, from the sky, than up to the ceiling, from the ground.
 float ltPane(float c, float down) { return c * smoothstep(0.19, 0.34, c) * (0.95 + 0.6 * down); }
+// How much of the light a thing that stands right before a wall keeps off it, 0 .. 1: up to its own height and a little over, soft at its sides
+// (the floor's picture knows how high what stands there is, contact.ts). For the walls' own paint (materials/palette.ts).
+float ltBeside() {
+  if (ltIn < 0.5 || ltSpace.x < 0.0 || abs(ltWn.y) > 0.3) return 0.0;
+  float high = 2.4 * texture2D(ltFloorMap, (ltW.xz + 0.08 * ltWn.xz - ltMapBox.xy) * ltMapBox.zw).b;
+  return smoothstep(0.02, 0.3, high) * smoothstep(-0.45, 0.35, high - ltW.y);
+}
 // Polished wood shows what stands on it: looked along, the sheen at the foot of a thing is the thing and not the bright room behind
 // it, further out for what is higher up. (The picture of what stands on the floor, looked up where the mirrored ray passes.)
 float ltStood(vec3 viewDir, vec3 viewNormal) {
@@ -294,7 +302,7 @@ vec3 ltWindows() {
     float above_ = (1.0 - ltHome.w) * (1.0 - ltHaze.w), d2 = dot(v, v) + mix(0.2, 1.3, above_) * w.w;
     vec3 d = v * inversesqrt(d2);
     float mine = min(1.0, float(to.z == ltWhose.y) + ltWhose.w * float(to.z == ltWhose.z));
-    if (up_ > 0.0) { float r2 = dot(v, v) + 1.6, a = -dot(to.xy, v.xz) / sqrt(r2); s += mine * w.w * 0.42 * (0.45 + 0.55 * max(a, 0.0)) * smoothstep(-0.9, 0.1, a) / (r2 * (0.5 + 0.21 * r2)); continue; }
+    if (up_ > 0.0) { float r2 = dot(v, v) + 1.6, a = -dot(to.xy, v.xz) / sqrt(r2); s += mine * w.w * 0.42 * (0.45 + 0.55 * max(a, 0.0)) * smoothstep(-0.9, 0.1, a) / (r2 * (0.36 + 0.3 * r2)); continue; }
     s += mine * w.w * max(0.0, dot(ltWn, d)) * ltPane(-dot(to.xy, d.xz), d.y) / d2 * mix(1.0, mix(0.6, 1.5, max(ltWn.y, 0.0)), above_);
   }
   return ltDay.rgb * s * mix(1.0, ltCorner(), up_);
@@ -345,7 +353,7 @@ const SOFT = /* glsl */ `
     ltAmb = ltInRoom * max(ltAmb, vec3(0.0));
     iblIrradiance += (1.0 - ltMode.z) * ltUnder * ltAmb * ltTurned() * ltCorner();
     if (ltDay.w > 0.5 && ltInRoom > 0.5) iblIrradiance += max(1.0 - ltMode.z, ltCeil()) * ltUnder * ltWindows();
-    if (ltPatchIn.w > 0.5 && ltPatchIn.w == ltWhose.y && ltInRoom > 0.5) iblIrradiance += ltUnder * ltBounce();
+    if (ltPatchIn.w > 0.5 && ltPatchIn.w == ltWhose.y && ltInRoom > 0.5) iblIrradiance += ltUnder * ltBounce() * mix(ltCorner(), 1.0, ltCeil());
     // The home's walls cut open from above: their outer side gets the street's lamps, their dark tops never go black.
     float ltCut = ltIn * (1.0 - ltInRoom);
     iblIrradiance += ltCut * ltInside.z * smoothstep(0.7, 0.9, ltWn.y) * ltSkyIn.rgb / max(ltSkyIn.g, 0.01) * min(1.0, 0.04 / max(material.diffuseColor.g, 0.001));

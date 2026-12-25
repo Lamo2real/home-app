@@ -32,7 +32,7 @@ export type RoomLamp = { source: THREE.Vector3; light: THREE.PointLight | THREE.
 const HIGH = 2.6;
 
 /** Standing in a room its windows are what lights it: how much of what a wall outside gets they give, most by day; at night more in a room with no lamp on (`dark`), where they are all there is to tell near from far. */
-const WINDOW_KEY = { night: 1.7, dark: 4, day: 6 } as const;
+const WINDOW_KEY = { night: 1.7, dark: 6.5, day: 6 } as const;
 export const windowKey = (day: number, dark = 0) => {
   const night = WINDOW_KEY.night + (WINDOW_KEY.dark - WINDOW_KEY.night) * dark;
   return night + (WINDOW_KEY.day - night) * day;

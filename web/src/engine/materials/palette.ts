@@ -128,6 +128,11 @@ if ( vColor.r > 1.5 ) diffuseColor.rgb = vColor - 2.0; else diffuseColor.rgb *= 
 if ( vColor.r <= 1.5 ) diffuseColor.rgb *= rolled( vMapUv * 3.0 );
 #endif
 #endif`).replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+#if defined( LT_LIT ) && defined( USE_ENVMAP ) && ! defined( LT_OUTSIDE )
+float beside = 1.0 - 0.36 * ltBeside();
+reflectedLight.indirectDiffuse *= beside;
+reflectedLight.directDiffuse *= 0.4 + 0.6 * beside;
+#endif
 ${BACKLIGHT}
 #if defined( LT_LIT ) && defined( USE_COLOR ) && defined( USE_ENVMAP )
 if ( vColor.r > 1.5 ) {
