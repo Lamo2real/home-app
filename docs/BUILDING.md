@@ -389,3 +389,9 @@ is never laid on the roof.
 - `api/src/home_api/models.py` `Building`: validation and limits.
 - `web/e2e/building.spec.ts`. The other specs open inside the home: `web/e2e/test.ts` sets `lumen.startView` to
   `home` unless a spec chose a start view itself.
+
+## Out of the windows
+
+Walking inside, you look out at the yard and the house across it: the whole building stands round you, but for the wall right before your rooms.
+By day the sun's own shadows lie on it, from eaves, sills, balconies, dormers and the wings (`house/sun-map.ts`): one picture of the house from the
+sun, drawn at the first walk by day and again only when the sun has moved. Without a graphics card it is not made.

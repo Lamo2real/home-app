@@ -816,7 +816,7 @@ reflectedLight.indirectDiffuse = hsMild(reflectedLight.indirectDiffuse, material
 reflectedLight.indirectDiffuse = hsDim(reflectedLight.indirectDiffuse, material.diffuseColor, vHsN); reflectedLight.indirectSpecular *= mix(1.0, mix(0.5, 3.4, step(0.9, hsSheet) * smoothstep(0.1, 0.4, vHsN.y) * (1.0 - smoothstep(0.75, 0.95, hsRough))), hsLit); // sheet metal catches the sky
 { float up = 0.4 * hsLit * smoothstep(0.15, 0.5, vHsN.y); reflectedLight.indirectSpecular = hsGrey(reflectedLight.indirectSpecular, up); reflectedLight.directDiffuse = hsGrey(reflectedLight.directDiffuse, up); reflectedLight.directSpecular = hsGrey(reflectedLight.directSpecular, up); } // the roofs' moonlight, and the night sky they mirror
 reflectedLight.directDiffuse = hsGrey(reflectedLight.directDiffuse, 0.45 * hsLit) * mix(vec3(1.0), hsHeld(material.diffuseColor), 0.45); // the moon; and in the still view the sky, a piece at a time
-{ // Looking out of the home there is no shadow drawn over there: what a ledge, a balcony or the depth of the yard keeps off is all in here.
+{ // The sun's own shadows over there are drawn (SUNLIT above); what a ledge, a balcony or the depth of the yard keeps off is all in here.
   float day = hsOut * (1.0 - hsLit), side = 1.0 - abs(vHsN.y);
   hsOpen = pow(max(hsOpen, 0.02), 1.0 + 1.3 * day) * mix(1.0, mix(0.7, 1.15, smoothstep(3.0, 17.0, vHsP.y - hsGround)), day * side); }
 { float dusk = hsLit * (1.0 - hsOut); hsOpen = pow(max(hsOpen, 0.02), 1.0 + 0.9 * dusk); } // at night no wall across sends light in under a ledge

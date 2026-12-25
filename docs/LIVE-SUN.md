@@ -162,7 +162,7 @@ what comes round from the walls is held back (`ROUND_DAY`) and corners and the f
 evenly to all sides, more down to the floor than up to the ceiling (`ltPane`). The outside is seen brighter than the room, but not
 so bright that its colours go: they get a little back, and the sky more, so it keeps its blue (`sky.ts`). The
 still view draws each window as a lamp of its size with real shadows; while you move the shader adds the same light without
-them (`ltWindows`, 8 windows at most). What comes round is less where surfaces meet (`ltCorner`: skirting, ceiling, corners; where a wall meets the ceiling runs a thin cornice, `cornice` in `build.ts`; living rooms, bedrooms and offices have a plaster frame on the ceiling and a rose round a hanging lamp, `plasterwork`),
+them (`ltWindows`, 8 windows at most). What comes round is less where surfaces meet (`ltCorner`: skirting, ceiling, corners; where a wall meets the ceiling runs a thin cornice, `cornice` in `build.ts`; living rooms, dining rooms, kitchens, bedrooms and offices have a plaster frame on the ceiling and a rose round a hanging lamp, `plasterwork`),
 and curtains let the day through (`LT_SHEER`, and a window's own light goes past them); they hang a hand from the glass, so the whole pane lights them, never one point of it. The sun's patch is never so bright that the tiles under it are gone
 (`ltInside`, `PATCH_MOST`; a floor's own sheen of the sun and of the windows is held back by day, `SHEEN`, so the wood's grain shows in the patch), it lights the room from where it falls: the floor there sends warm light up at the wall, the radiator and the furniture beside it (`sunPatches`, `ltBounce`). A bathroom's white tiles send more of it back.
 
