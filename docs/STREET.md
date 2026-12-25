@@ -143,7 +143,7 @@ exposure, and `air: 0` when it draws its own haze.
 ## The ground
 
 `ground.ts`. The carriageway, a pavement 12 cm above it and a granite kerb between them, with painted lines, drains and
-covers. It has the grain of its stone chips, and all that years do to it is fine or has a sharp edge (`WORN`): long thin cracks filled with tar, squares cut out and closed again, a joint along the parking lane. No broad soft clouds or blots: they look like soot, and like the shadow of a house, which has to stay the darkest thing on a road. Dirt gathers by the kerb, covers lie every dozen metres, fine nets of hair cracks show from close by, and a row of small stones runs along the kerb on both sides. Dashes run in the middle of the road only. Every parked car has a place of its own at the kerb: a line across at both ends with a short foot (`spec.cars`), never a line along or under it. Hatches lie in the pavement. Where the road ends is a map of distances, so its edge stays a clean curve up close.
+covers. It has the grain of its stone chips, and all that years do to it is fine or has a sharp edge (`WORN`): long thin cracks filled with tar (seen from the pavement only: from the air they would be lines of a pen), squares cut out and closed again, a joint along the parking lane. No broad soft clouds or blots: they look like soot, and like the shadow of a house, which has to stay the darkest thing on a road. Dirt gathers by the kerb, covers lie every dozen metres, fine nets of hair cracks show from close by, and a row of small stones runs along the kerb on both sides. Dashes run in the middle of the road only. Every parked car has a place of its own at the kerb: a line across at both ends with a short foot (`spec.cars`), never a line along or under it. Hatches lie in the pavement. Where the road ends is a map of distances, so its edge stays a clean curve up close.
 
 Tiling pictures cover the ground near you. **A photo from above** takes over between 26 and 70 m over the street, when
 there is one: at street height a photo's painted cars and shadows would look wrong. A street without its own photo uses
@@ -180,7 +180,7 @@ slopes, chimneys and dormers, a pitched one too; past the walls' own detail they
 **A face of its own.** By its own number each older house gets bands between the floors, corner stones or pilasters, a
 frieze, little gables over the best floor's windows, a ground floor of another colour, wider windows in the middle or
 slimmer ones at the ends, and more or less dirt. Newer ones get coloured panels and slab edges. All of it is worked out
-for every pixel. Some fronts also have bays that stand out, over which the wall's own windows simply go on, under a small roof of three slopes. The end wall under a pitched roof has a ledge at the eaves, two loft windows and a small round one (`GABLE`). Roofs near
+for every pixel. Some fronts also have bays that stand out, over which the wall's own windows simply go on, under a small roof of three slopes. Each side of a bay has a narrow window of its own on every floor. A wall against a lower neighbour is a fire wall (`FIREWALL`): brick where the plaster came off, the chimneys' breast, iron ties and a few small stair windows. The end wall under a pitched roof has a ledge at the eaves, two loft windows and a small round one (`GABLE`). Roofs near
 the home carry panes, pipes, boxes, aerials, rails and walks (`roofKit`), and show welds, patches and moss.
 
 **Up close it stands out for real.** On a computer, within 95 m, each window has a real sill and the best floors real hoods or little
@@ -199,6 +199,8 @@ comes back when it hides less than a twentieth. So does one that hides more than
 those walls: a building seen without its street stands on nothing. It fades in a quarter of a second as a fine grain; with Reduce Motion it
 is simply gone. Its plot of ground stays. While you fly in, walk or look out of a window every house stands. The lamps'
 wires stay to be seen from the air, fainter with distance, and end at 170 m: a lamp never hangs on nothing.
+
+A house also goes when it stands within 52 m right before the eye, between it and the home (`LOOMS`): only a cropped piece of its wall or roof would be in the picture. While the camera moves there is some play, so nothing flickers; once it rests the choice is made again without play. The same view so always shows the same houses, whichever way the camera came.
 
 ## Trees, cars and small things
 
