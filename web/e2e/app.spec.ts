@@ -47,6 +47,8 @@ test('boots the demo home with no errors and no horizontal scroll', async ({ pag
   await page.waitForFunction(() => !window.__lumen!.house!.drawing, undefined, { timeout: 60_000 });
   await page.waitForLoadState('networkidle');
   const errors = watchErrors(page, { failedRequests: true });
+  // He may set off right after that wait: only what goes wrong on the new page counts.
+  page.once('framenavigated', () => { errors.length = 0; });
   await page.reload();
   await expect(page.getByRole('navigation', { name: 'Scenes' })).toBeVisible();
   await page.waitForTimeout(1200);

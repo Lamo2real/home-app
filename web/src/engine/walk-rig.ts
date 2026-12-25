@@ -334,16 +334,19 @@ export class WalkRig {
     if (this.root.visible) {
       this.avatar.setPose(this.pose());
       moves = this.avatar.tick(this.reduced() ? 10 : dt) || !!this.hand;
-      this.shade.position.set(this.fig.pos[0], SHADE.y, this.fig.pos[1]);
-      this.shade.rotation.y = this.fig.heading;
-      const [x, z] = this.fig.pos, at = light?.(x, z), c = Math.cos(this.fig.heading), s = Math.sin(this.fig.heading);
-      underFoot(this.shade, this.avatar.soles?.() ?? FEET, at ? [(at[0] - x) * c - (at[2] - z) * s, (at[0] - x) * s + (at[2] - z) * c, at[1]] : null, at?.[3] ? SHADE.dark.lamp : this.sunny ? SHADE.dark.sun : SHADE.dark.window, at?.[3] ? SHADE.soft.lamp : SHADE.soft.window);
     }
     if (this.shown !== this.faded) this.fade();
     if (this.shown !== was || (this.root.visible && (moves || !sameBody(this.fig, this.drawn)))) {
       const sunny = !!sun && this.shown > 0 && inSun(this.layout!, this.fig.pos, [sun.x, sun.y, sun.z]);
       this.castsNew = sunny || this.sunny; // once more when you step out of it
       this.sunny = sunny;
+    }
+    // After that: a first picture that is also the last has to know whether he stands in the sun.
+    if (this.root.visible) {
+      this.shade.position.set(this.fig.pos[0], SHADE.y, this.fig.pos[1]);
+      this.shade.rotation.y = this.fig.heading;
+      const [x, z] = this.fig.pos, at = light?.(x, z), c = Math.cos(this.fig.heading), s = Math.sin(this.fig.heading);
+      underFoot(this.shade, this.avatar.soles?.() ?? FEET, at ? [(at[0] - x) * c - (at[2] - z) * s, (at[0] - x) * s + (at[2] - z) * c, at[1]] : null, at?.[3] ? SHADE.dark.lamp : this.sunny ? SHADE.dark.sun : SHADE.dark.window, at?.[3] ? SHADE.soft.lamp : SHADE.soft.window);
     }
     this.drawn = this.fig;
     const more = moves || this.shown !== want;
