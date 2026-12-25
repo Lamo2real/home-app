@@ -19,7 +19,7 @@ import { SHADOW_CELL } from '../lod';
 import { HomeCaster } from './caster';
 import { FloorContact } from './contact';
 import { smoothstep } from './ease';
-import { clearGlass, glassThings, reflect, reflectYou, type Thing } from './glass';
+import { clearGlass, glassThings, realRoom, reflect, reflectYou, type Thing } from './glass';
 import { adaptTo, balance, EXPOSURE, lampLight, liveMood, lum, whiteOf, mix3, moodStep, MOODS, PRESET_SUN, SUN_LEAST, type Mood, type Rgb } from './moods';
 import { drawPlain, noCard } from './no-card';
 import { Pace, PACE, smallScreen, softRatio, type PaceLevel } from './pace';
@@ -122,8 +122,8 @@ const SHADE_ACROSS = 1.6;
 const YARD_AIR = 0.0005;
 /** White tiles all round are seen as white: wider still. */
 const TILED_WIDE = 1.2;
-/** The outside at night from a lit room: bluer. */
-const NIGHT_OUT: Readonly<Rgb> = [0.8, 0.95, 1.24];
+/** The outside at night from a room: a breath cooler than the lamps in it (a ledge over there is grey, never icy), and the eye wide enough to see the yard. The sky keeps its blue (sky.ts). */
+const NIGHT_OUT: Readonly<Rgb> = [1.62, 1.7, 1.8];
 /** What a photographer takes out of lamplight on top of its warmth: a little green. */
 const LAMP_GREEN: Readonly<Rgb> = [0.015, -0.042, 0.03];
 /** Pictures in the still view. */
@@ -592,6 +592,7 @@ export class HomeLight {
     }
     const e = this.exposure(m, k) * this.wide;
     renderer.toneMappingExposure = e * EXPOSURE;
+    realRoom.lgEye.value = e;
     put('ltWb', ...this.eye);
     capTint.value.set(...([1.12, 1, 0.85].map((v, i) => (v * this.eye![1]) / Math.max(0.01, this.eye![i]!)) as Rgb));
     put('ltInside', Math.min(1, PATCH_MOST / Math.max(1e-3, m.sunE * e)), day * k, ((1.5 + day) * (1 - k)) / e);
