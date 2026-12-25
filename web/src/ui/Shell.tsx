@@ -3,6 +3,7 @@ import { CircleCheck, Download, House, Lamp, LayoutGrid, PencilRuler, SlidersHor
 import { useEffect, useState } from 'react';
 import { DOWNLOADS } from '../lib/downloads';
 import { getAppLabel, noteInstalledSeen, useInstall } from '../lib/install';
+import { phoneGuide } from '../lib/phone-guide';
 import { playSound } from '../lib/sound';
 import { BrandMark } from './BrandMark';
 import { navigate, useApp, useAppStore, viewLight } from './context';
@@ -178,7 +179,7 @@ function SideGetApp({ active }: { active: boolean }) {
   if (running) return null;
   if (installed) {
     return installedNote
-      ? <p className="side-installed" role="status"><CircleCheck size={16} strokeWidth={1.8} /> Lumen is installed. Open it from your desktop.</p>
+      ? <p className="side-installed" role="status"><CircleCheck size={16} strokeWidth={1.8} /> Lumen is installed. Open it from your {phoneGuide(platform) ? 'Home Screen' : 'desktop'}.</p>
       : null;
   }
   if (downloaded) {

@@ -9,6 +9,7 @@ import { readItem, sessionStore, writeItem } from '../lib/storage';
 import { useUpdate } from '../lib/update';
 import { navigate, useApp } from './context';
 import { firstOpenSteps, menuSteps, Steps, stepsFor } from './GetApp';
+import { PhoneGuide } from './PhoneGuide';
 
 /** Nudges off with ?nonudge=1, and under test automation unless the test asks with ?nudge=1. */
 function useNudgesDisabled(): boolean {
@@ -68,8 +69,8 @@ export function WelcomeCard({ visible }: { visible: boolean }) {
   return (
     <section className="welcome glass" role="region" aria-labelledby="welcome-h" data-testid="welcome" data-phone={phone || undefined}>
       <h2 className="welcome-title" id="welcome-h">Put Lumen on this {thing}</h2>
-      <p className="welcome-text">It opens like a real app, full screen, with its own icon.</p>
-      {how && <div className="welcome-steps"><Steps steps={steps} /></div>}
+      {!(phone && how) && <p className="welcome-text">It opens like a real app, full screen, with its own icon.</p>}
+      {how && <div className="welcome-steps">{phone ? <PhoneGuide platform={platform} /> : <Steps steps={steps} />}</div>}
       <div className="welcome-actions">
         {desk ? (
           <WelcomeDownload os={desk} onDone={() => setHow(true)} />

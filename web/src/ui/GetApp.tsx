@@ -1,16 +1,18 @@
 import {
-  AppWindow, ArrowLeft, ArrowRight, Check, CircleCheck, Copy, Download, Ellipsis, EllipsisVertical, FileDown, Folder,
-  ChevronRight, Clock, Laptop, LaptopMinimal, Menu, Monitor, MonitorDown, Share, Smartphone, SquarePlus, SquareTerminal, TabletSmartphone,
+  AppWindow, ArrowLeft, ArrowRight, Check, CircleCheck, Copy, Download, FileDown, Folder,
+  ChevronRight, Clock, Laptop, LaptopMinimal, Monitor, MonitorDown, Smartphone, SquareTerminal, TabletSmartphone,
   type LucideIcon,
 } from 'lucide-react';
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import { DOWNLOADS, buttonText, desktopOf, shortHash, useRelease, useReleaseInfo, type DesktopOS } from '../lib/downloads';
 import {
-  BROWSER_NAME, DEVICE_NAME, DEVICE_THING, DEVICES, OS_NAME, OS_THING, deviceLine, deviceOf, markDownloaded, useInstall,
+  BROWSER_NAME, DEVICE_NAME, DEVICE_THING, DEVICES, OS_NAME, OS_THING, deviceLine, deviceOf, forgetInstalled, markDownloaded, useInstall,
   type Browser, type DeviceKind, type OS, type Platform,
 } from '../lib/install';
+import { phoneGuide } from '../lib/phone-guide';
 import { playSound } from '../lib/sound';
 import { navigate } from './context';
+import { GuideSteps, PhoneGuide } from './PhoneGuide';
 import { useHeading } from './settings/headings';
 
 const DEVICE_ICON: Record<DeviceKind, LucideIcon> = {
@@ -49,7 +51,7 @@ export function GetAppPage() {
         <header className="page-head">
           <div>
             <h1 className="page-title">Get the app</h1>
-            <p className="page-sub">Put Lumen on your computer, phone or tablet. It gets its own icon and its own window.</p>
+            <p className="page-sub getapp-intro">Put Lumen on your computer, phone or tablet. It gets its own icon and its own window.</p>
           </div>
         </header>
         <GetAppPanel />
@@ -74,8 +76,9 @@ export function GetAppPanel() {
         <div className="getapp-this-head">
           <div>
             <H className="getapp-kicker" id="getapp-this-h">This device</H>
-            <p className="getapp-device">{deviceLine(platform)}</p>
+            <p className="getapp-device">{deviceLine(phoneGuide(platform, navigator.userAgent)?.kind === 'in-app' ? { ...platform, browser: 'other' } : platform)}</p>
           </div>
+          {/* A phone's card is all about this phone already: the steps come sooner without it. */}
           <span className="getapp-badge"><Check size={14} strokeWidth={2.4} /> You're on this one</span>
         </div>
         <ThisDevice />
@@ -111,18 +114,31 @@ function ThisDevice() {
   if (running) {
     return <p className="getapp-done"><CircleCheck size={20} /> You're using the Lumen app right now.</p>;
   }
+  const isPhone = !!phoneGuide(platform);
   if (installed) {
-    return (
+    const done = (
       <p className="getapp-done" role="status">
         <CircleCheck size={20} />
         <span>Lumen is on this {OS_THING[platform.os]}. Open it from {OPEN_FROM[platform.os]}.</span>
       </p>
     );
+    return isPhone ? <>{done}<button className="btn ghost getapp-again" onClick={forgetInstalled}>It's not there. Show me the steps</button></> : done;
   }
 
   // Mac, Windows and Linux: the big button is the download (docs/DESKTOP-APP.md).
   const desk = desktopOf(platform.os);
   if (desk) return <DesktopDownload os={desk} here />;
+
+  // A phone: one tap where the browser has its own install box, else every tap in order.
+  if (isPhone) {
+    if (!canPrompt) return <PhoneGuide platform={platform} />;
+    return (
+      <>
+        <p className="getapp-lead">Tap the button. A small box comes up: tap <B>Install</B> there. That's all.</p>
+        <button className="btn primary large getapp-install" onClick={() => { void prompt(); }}><Download size={18} /> Install Lumen</button>
+      </>
+    );
+  }
 
   if (platform.canInstall === 'prompt') {
     // No install dialog from the browser (yet): the menu steps for this browser.
@@ -193,6 +209,7 @@ function OtherDevice({ device }: { device: DeviceKind }) {
   const sample = SAMPLE[device];
   const H = useHeading(1);
   const desk = desktopOf(device);
+  const phone = phoneGuide(sample);
   if (desk) {
     return (
       <div className="panel getapp-other" data-testid={`getapp-steps-${device}`}>
@@ -206,7 +223,7 @@ function OtherDevice({ device }: { device: DeviceKind }) {
       <H className="getapp-other-title">On {/^[aeiou]/i.test(DEVICE_THING[device]) ? 'an' : 'a'} {DEVICE_THING[device]}</H>
       <p className="getapp-lead">Open this link on the {DEVICE_THING[device]} in {OPEN_IN[device]}:</p>
       <CopyLink />
-      <Steps steps={sample.canInstall === 'prompt' ? menuSteps(sample) : stepsFor(sample)} />
+      {phone?.kind === 'steps' ? <GuideSteps steps={phone.steps} /> : <Steps steps={menuSteps(sample)} />}
     </div>
   );
 }
@@ -225,7 +242,7 @@ const SAMPLE: Record<DeviceKind, Platform> = {
   chromeos: { os: 'chromeos', browser: 'chrome', canInstall: 'prompt' },
 };
 
-function CopyLink() {
+export function CopyLink() {
   const url = typeof location === 'undefined' ? '' : location.origin;
   const [copied, setCopied] = useState<'yes' | 'no' | null>(null);
   const copy = async () => {
@@ -458,19 +475,6 @@ function PicBar({ at, children, bottom }: { at: 'left' | 'right' | 'center'; chi
   );
 }
 
-/** iOS: Share sits in the bar on most versions, and behind ⋯ on newer iPhones (Safari on iOS 26). */
-function PicShareOrMore({ bottom }: { bottom?: boolean }) {
-  return (
-    <div className="pic-screen" data-bottom={bottom || undefined}>
-      <div className="pic-bar" data-at="center">
-        <span className="pic-hi"><Share size={18} /></span>
-        <span className="pic-or">or</span>
-        <span className="pic-hi"><Ellipsis size={18} /></span>
-      </div>
-    </div>
-  );
-}
-
 /** A little drawing of a menu with one line lit up. */
 function PicMenu({ title, items, hi, icon }: { title?: string; items: string[]; hi: number; icon?: ReactNode }) {
   return (
@@ -499,19 +503,8 @@ function PicDialog({ title, button }: { title: string; button: string }) {
 
 const B = ({ children }: { children: ReactNode }) => <strong>{children}</strong>;
 
-/** Hand steps for a device whose browser has no install button (Safari on Mac, iPhone and iPad, Firefox on Android). */
+/** Hand steps for a device whose browser has no install button (Safari on Mac). Phones have their own guide: ui/PhoneGuide.tsx. */
 export function stepsFor(p: Platform): Step[] {
-  if (p.os === 'iphone' || p.os === 'ipad') {
-    const where = p.os === 'ipad' ? 'at the top' : p.browser === 'safari' ? 'at the bottom' : 'next to the address bar';
-    return [
-      { pic: <PicShareOrMore bottom={p.os === 'iphone'} />,
-        text: <>Tap <B>Share</B> {where}. It's the square with an arrow pointing up. <B>Can't see it?</B> Tap <B>⋯</B> (three dots) first. Share is in there.</> },
-      { pic: <PicMenu items={['Copy', 'Add to Home Screen', 'Print']} hi={1} icon={<SquarePlus size={14} />} />,
-        text: <>Scroll down and tap <B>Add to Home Screen</B>.</> },
-      { pic: <PicDialog title="Lumen" button="Add" />,
-        text: <>Tap <B>Add</B>. Lumen is now on your Home Screen.</> },
-    ];
-  }
   if (p.os === 'mac' && p.browser === 'safari') {
     return [
       { pic: <PicMenu title="File" items={['New Window', 'Add to Dock…', 'Close']} hi={1} />,
@@ -520,32 +513,11 @@ export function stepsFor(p: Platform): Step[] {
         text: <>Click <B>Add</B>. Lumen is now in your Dock.</> },
     ];
   }
-  if (p.os === 'android' && p.browser === 'firefox') {
-    return [
-      { pic: <PicBar at="right"><EllipsisVertical size={18} /></PicBar>, text: <>Tap the <B>⋮</B> menu.</> },
-      { pic: <PicMenu items={['Share', 'Install', 'Settings']} hi={1} icon={<SquarePlus size={14} />} />, text: <>Tap <B>Install</B>.</> },
-      { pic: <PicDialog title="Add to Home screen" button="Add" />, text: <>Tap <B>Add</B>. Lumen is now on your Home screen.</> },
-    ];
-  }
   return menuSteps(p);
 }
 
 /** Menu steps for browsers with their own install button, for when it doesn't show up. */
 export function menuSteps(p: Platform): Step[] {
-  if (p.os === 'android') {
-    if (p.browser === 'samsung') {
-      return [
-        { pic: <PicBar at="right" bottom><Menu size={18} /></PicBar>, text: <>Tap the <B>☰</B> menu at the bottom.</> },
-        { pic: <PicMenu items={['Bookmarks', 'Add page to', 'Settings']} hi={1} icon={<SquarePlus size={14} />} />, text: <>Tap <B>Add page to</B>, then <B>Home screen</B>.</> },
-        { pic: <PicDialog title="Add to Home screen" button="Add" />, text: <>Tap <B>Add</B>. Lumen is now on your Home screen.</> },
-      ];
-    }
-    return [
-      { pic: <PicBar at="right"><EllipsisVertical size={18} /></PicBar>, text: <>Tap the <B>⋮</B> menu at the top right.</> },
-      { pic: <PicMenu items={['Downloads', 'Add to Home screen', 'Settings']} hi={1} icon={<SquarePlus size={14} />} />, text: <>Tap <B>Add to Home screen</B> (or <B>Install app</B>).</> },
-      { pic: <PicDialog title="Install app" button="Install" />, text: <>Tap <B>Install</B>. Lumen is now on your Home screen.</> },
-    ];
-  }
   const desktop = p.os === 'windows' ? <> If it asks, tick <B>Create desktop shortcut</B>.</> : null;
   const menu = menuPathFor(p.browser);
   return [

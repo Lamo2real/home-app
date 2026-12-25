@@ -8,7 +8,7 @@ for other OS". The installers are free and unsigned; the owner has not bought si
 | **Mac** | **Download Lumen for Mac (.dmg)**: a universal build for Apple silicon and Intel |
 | **Windows** | **Download Lumen for Windows (.exe)**: an NSIS installer that adds Start menu and desktop shortcuts |
 | **Linux** | **Download Lumen for Linux**: an .AppImage (main button) and a .deb (secondary link) |
-| **iPhone / iPad** | **Add to Home Screen** picture steps. Unchanged; this is the Apple-sanctioned way without the App Store |
+| **iPhone / iPad** | **Add to Home Screen**, tap by tap (INSTALL-AND-SETTINGS.md "The phone guide"); this is the Apple-sanctioned way without the App Store |
 | **Android** | **Install Lumen** in the browser, or the ⋮ → Install app steps. Unchanged |
 | **Chromebook** | Browser install. Unchanged |
 

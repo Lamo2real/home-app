@@ -28,8 +28,8 @@ download file, no installer and no security warnings. Once installed it gets:
 |---|---|---|
 | Windows, macOS, Linux | any | The desktop download (see [DESKTOP-APP.md](DESKTOP-APP.md)). Browser install is the collapsed secondary link. |
 | ChromeOS | Chrome | One button, **Install Lumen**, opens the browser's own install dialog (`beforeinstallprompt`). If the browser doesn't offer the prompt, show the menu steps instead. |
-| iPhone / iPad | Safari, and any browser on iOS 26+ | 3 picture steps: **Share** (□↑) → **Add to Home Screen** → **Add**. |
-| Android | Chrome, Edge, Samsung Internet | **Install Lumen** button (prompt). Fallback: **⋮ menu → Install app** (Add to Home screen). |
+| iPhone / iPad | any | The phone guide, below: every tap in order, as this browser has them. |
+| Android | any | **Install Lumen**, one button, where the browser offers its install box. Otherwise the phone guide. |
 
 ### The "Get the app" page (`/get-app`)
 
@@ -49,6 +49,30 @@ download file, no installer and no security warnings. Once installed it gets:
   - `prompt()` shows it.
   - If the owner dismisses it, the button stays and the menu steps appear under it.
 
+### The phone guide
+
+Drawing: [UI-GUIDE-001](drawings/phone-guide.html). `lib/phone-guide.ts` holds the taps, `ui/PhoneGuide.tsx` draws them, on `/get-app`, in Settings and in the welcome card.
+
+- **Every tap in one numbered list**, because the phone's own menus cover the page while you follow it. Each line names the
+  button exactly as the phone writes it and shows its sign. The first one also shows where it is, on a little address bar.
+- **The right taps for this phone.** An iPhone's user agent stopped counting at iOS 18, so Safari's own number tells them apart:
+
+| Where | Taps |
+|---|---|
+| Safari 27 (walked through on a simulated iPhone, iOS 27.2, 2026-12-25) | small lines by the address → Share → View More → Add to Home Screen → Add |
+| Safari 26 | ⋯ by the address → Share → View More → Add to Home Screen → Add |
+| Safari 18 and older | Share → Add to Home Screen → Add |
+| iPad, and Chrome and others on an iPhone | Share → View More → Add to Home Screen → Add |
+| Chrome on Android (Google's help page, 2026-12-25) | ⋮ → Install and create shortcut → Install |
+| Samsung Internet | ☰ → Add page to → Home screen → Add |
+| Firefox on Android | ⋮ → Install → Add |
+
+- A step that can look different says what else to look for ("No such button? Scroll down instead.").
+- **Inside another app** (Instagram, Messenger…) nothing can be added, so it first says to open Safari or Chrome, with the link to copy.
+- **It ends with a question:** "Is Lumen on your Home Screen now?" **Yes, it's there** counts as installed: every offer goes away
+  for good. Safari can't tell by itself, because an app on the Home Screen keeps its own storage. `/get-app` then has
+  **It's not there. Show me the steps**, which takes it back.
+
 ### When it disappears
 
 The offer disappears from the sidebar, from the Settings list and from the phone's Settings when any of
@@ -57,6 +81,7 @@ these is true:
   `minimal-ui` or `fullscreen`, or `navigator.standalone` is set on iOS.
 - **The browser says it's installed.** `appinstalled` fired; the install store remembers this in
   `localStorage` (`lumen.installed=1`).
+- **The owner says so** on a phone: **Yes, it's there** in the phone guide (the same flag).
 - **`navigator.getInstalledRelatedApps()` returns Lumen itself.** This needs the manifest to list itself
   in `related_applications`, with an `id`.
 
@@ -153,8 +178,8 @@ gone once Lumen is installed on that device.
   visible until Lumen is installed. Stored in `localStorage` as `lumen.install.nudge` =
   `{ dismissedAt, count }`.
 - **Phone.** The same card, sized for the phone and sitting above the tab bar.
-  - On iPhone the steps are Share → Add to Home Screen.
-  - On Android there's an Install button, or the ⋮ → Install app steps.
+  - On iPhone **Show me how** opens the phone guide (§1) in the card.
+  - On Android there's an Install button, or the phone guide.
   - The phone gets a small "Get the app" chip in the top bar of Home, next to the bridge chip, because
     the phone has no sidebar. It is hidden once installed.
 - **After a successful install.** Success sound, then a short "Lumen is installed. Open it from your
