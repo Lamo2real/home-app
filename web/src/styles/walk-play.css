@@ -165,7 +165,7 @@
 }
 /* A tablet, where not all fit: the name under its picture, which is as wide as the key. */
 @media (min-width: 480px) and (min-height: 501px) {
-  .stage[data-walk='true']:has(.scenebar[data-paged]) { --shelf-h: 66px; }
+  .stage[data-walk='true']:has(.scenebar[data-paged]) { --shelf-h: 66px; & .scenebar-wrap { grid-template-columns: minmax(0, 1fr); } }
   .stage[data-walk='true'] .scenebar[data-paged] {
     padding: 4px;
     & .scene-row { padding: 0; }

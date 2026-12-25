@@ -117,7 +117,8 @@
 }
 .stage[data-quiet] .hotspot[data-foot]:not([aria-pressed='true'])::after { display: block; }
 .stage[data-quiet] .hotspot[data-foot]:not([data-on='true'], :hover, :focus-visible, [data-near])::before { height: 1px; margin-top: -0.5px; }
-.hotspot[data-dim='true']:is(::before, ::after) { opacity: 0.5; }
+/* In a room you chose, the lines of the other rooms' lamps go. */
+.stage[data-quiet] .hotspot[data-dim='true']:not([aria-pressed='true'])::before, .stage[data-quiet] .hotspot[data-dim='true']:not([aria-pressed='true'])::after { display: none; }
 /* At rest on a computer a mark is a small sign beside its lamp, two thirds of the key, full of light when lit. It grows into the key, away
    from the lamp, when the pointer or the keyboard comes to it and in the room you chose (--gx, --gy: which way). */
 .stage[data-quiet] .hotspot .opal { --grow: 5px; transition: width 140ms ease-out, height 140ms ease-out, translate 140ms ease-out, scale var(--t-press) ease-out; }
@@ -285,7 +286,7 @@
 }
 @media (min-height: 501px) { .stage[data-view='building']:not([data-walk='true']):has(.scenebar[data-paged]) { --shelf-h: 76px; } }
 @media (min-height: 501px) and (max-width: 767px) {
-  .stage[data-view='building']:not([data-walk='true']) { --shelf-h: 76px; --above-scenes: calc(12px + var(--shelf-h) + 8px); & .scenebar[data-paged] > .scene-chip { width: 62px; } & .scene-chip-name { margin-inline: -4px; font-size: 0.8125rem; } }
+  .stage[data-view='building']:not([data-walk='true']) { --shelf-h: 76px; --above-scenes: calc(12px + var(--shelf-h) + 8px); & .scenebar[data-paged] > .scene-chip { width: 62px; } & .scene-chip-name { margin-inline: -4px; font-size: 0.8125rem; letter-spacing: -0.03em; } }
 }
 
 /* A phone held sideways: one row of keys, the scenes by name, the sky at the right; the rest is the home. */
