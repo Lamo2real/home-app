@@ -73,7 +73,7 @@ own password.
 ## On a shared device
 
 When somebody else signs in on a device, what it kept about the last person's home (floor-plan picture, import
-backup, sky choice, a floor plan change not saved yet) is forgotten and the app starts again (`lib/account.ts`). The copy of the place pack goes already
+backup, sky choice, a floor plan change not saved yet, a demo that was changed) is forgotten and the app starts again (`lib/account.ts`). The copy of the place pack goes already
 when they sign out (docs/PLACE.md "On the device").
 
 ## The invite email

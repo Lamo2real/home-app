@@ -1,8 +1,8 @@
 /**
  * The light mode editor (docs/MODES.md "The editor"): name, which rooms and lamps take part, and for each
- * on or off, brightness and warmth in Kelvin. All the logic is in lib/modes.ts; this only draws the draft.
+ * on or off, brightness and warmth. All the logic is in lib/modes.ts; this only draws the draft.
  */
-import { Copy, Lightbulb, Play, Trash2, X } from 'lucide-react';
+import { ChevronDown, Copy, Lightbulb, Play, Snowflake, Trash2, X } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { HomeState, Light } from '../../../shared/contract';
@@ -11,10 +11,11 @@ import { KELVIN_MAX, KELVIN_MIN, kelvinToRgb, rgbToHex } from '../lib/color';
 import {
   captureDraft, cleanTarget, draftHasTargets, sceneFromDraft, type DraftTarget, type ModeDraft, type RoomDraft, type RoomUse,
 } from '../lib/modes';
+import { Candle } from './Inspector';
 import { warmthWord } from './look/words';
 import { useGlow } from './parts/lamp';
 import { IntField } from './plan/fields';
-import { dialogKey, dialogOpener, nextFocus } from './settings/ConfirmDialog';
+import { ConfirmDialog, dialogKey, dialogOpener, nextFocus } from './settings/ConfirmDialog';
 
 const FOCUSABLE = 'button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
@@ -40,8 +41,12 @@ export function ModeEditor({ home, initial, saved, busy, onSave, onTry, onDuplic
   const nameId = useId();
   const box = useRef<HTMLDivElement>(null);
   const nameRef = useRef<HTMLInputElement>(null);
-  const close = useRef(onClose);
-  close.current = onClose;
+  /** Something was changed and not saved: leaving asks first, and a press beside the card does nothing. */
+  const changed = JSON.stringify(d) !== JSON.stringify(initial);
+  const [leaving, setLeaving] = useState(false);
+  const leave = () => { if (!busy) { if (changed) setLeaving(true); else onClose(); } };
+  const close = useRef(leave);
+  close.current = leave;
 
   useEffect(() => {
     const opener = dialogOpener();
@@ -51,7 +56,7 @@ export function ModeEditor({ home, initial, saved, busy, onSave, onTry, onDuplic
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (document.querySelector('[role="alertdialog"]')) return; // the delete question handles its own keys
+      if (document.querySelector('[role="alertdialog"]')) return; // a question over the card handles its own keys
       const what = dialogKey(e.key);
       if (what === 'cancel') { e.preventDefault(); close.current(); return; }
       if (what !== 'trap' || !box.current) return;
@@ -71,11 +76,11 @@ export function ModeEditor({ home, initial, saved, busy, onSave, onTry, onDuplic
   const lights = new Map(home.lights.map((l) => [l.id, l]));
 
   return createPortal(
-    <div className="confirm-backdrop mode-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+    <div className="confirm-backdrop mode-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget && !changed) leave(); }}>
       <div ref={box} className="mode-editor" role="dialog" aria-modal="true" aria-labelledby={titleId}>
         <header className="mode-head">
           <h2 className="confirm-title" id={titleId}>{saved ? 'Change this scene' : 'New scene'}</h2>
-          <button type="button" className="btn ghost icon-btn" aria-label="Close" onClick={onClose}><X size={20} /></button>
+          <button type="button" className="btn ghost icon-btn" aria-label="Close" onClick={leave}><X size={20} /></button>
         </header>
 
         <div className="mode-body">
@@ -134,6 +139,12 @@ export function ModeEditor({ home, initial, saved, busy, onSave, onTry, onDuplic
           </div>
         </footer>
       </div>
+      {leaving && (
+        <ConfirmDialog title={saved ? 'Throw your changes away?' : 'Throw this scene away?'} confirmLabel={saved ? 'Yes, throw them away' : 'Yes, throw it away'} cancelLabel="Go back to my scene"
+          onCancel={() => setLeaving(false)} onConfirm={onClose}>
+          <p>{saved ? 'You changed this scene, but you haven’t saved it yet.' : 'You haven’t saved this scene yet.'}</p>
+        </ConfirmDialog>
+      )}
     </div>,
     document.body,
   );
@@ -180,8 +191,15 @@ function GroupFields({ name, isRoom = true, lampIds, rd, lights, onChange }: {
   );
 }
 
-/** On or off, brightness 0..100 and warmth 2000..6500 K, each with a slider and an exact number. */
+/**
+ * On or off, brightness 0..100 and warmth as on a lamp's own panel: a word, between a candle and a snowflake. The exact
+ * kelvin (2000..6500) is behind Details, as there (docs/LOOK.md "Words").
+ */
 function TargetFields({ label, value, onChange, light }: { label: string; value: DraftTarget; onChange: (t: DraftTarget) => void; light?: Light }) {
+  const [details, setDetails] = useState(false);
+  const exact = useRef<HTMLDivElement>(null);
+  // Opened at the foot of the card, the number would be out of sight and the key would look dead.
+  useEffect(() => { if (details) exact.current?.scrollIntoView?.({ block: 'nearest' }); }, [details]);
   const set = (patch: Partial<DraftTarget>) => onChange(cleanTarget({ ...value, ...patch }));
   const noWarmth = !!light && !light.supports.ct;
   const noDim = !!light && !light.supports.dimming;
@@ -205,19 +223,31 @@ function TargetFields({ label, value, onChange, light }: { label: string; value:
             <IntField label="Brightness" unit="%" value={value.brightness} min={0} max={100} disabled={noDim}
               onCommit={(b) => set({ brightness: b })} />
           </div>
-          <div className="mode-field">
-            <input
-              className="slider" data-all type="range" min={KELVIN_MIN} max={KELVIN_MAX} step={50} value={value.kelvin} disabled={noWarmth}
-              aria-label={`${label}: warmth`} aria-valuetext={`${warmthWord(value.kelvin)} white, ${value.kelvin} Kelvin`}
-              style={{ ['--all' as string]: WARMTH_TRACK }}
-              onChange={(e) => set({ kelvin: Number(e.target.value), xy: undefined })}
-            />
-            <IntField label="Warmth" unit="K" value={value.kelvin} min={KELVIN_MIN} max={KELVIN_MAX} disabled={noWarmth}
-              onCommit={(k) => set({ kelvin: k, xy: undefined })} />
+          <div className="field">
+            <div className="field-head"><span>Warmth</span><output className="value">{value.xy ? 'Colour' : `${warmthWord(value.kelvin)} white`}</output></div>
+            <div className="warm-row">
+              <Candle />
+              <input
+                className="slider" data-all type="range" min={KELVIN_MIN} max={KELVIN_MAX} step={50} value={value.kelvin} disabled={noWarmth}
+                aria-label={`${label}: warmth`} aria-valuetext={value.xy ? 'Colour' : `${warmthWord(value.kelvin)} white`}
+                style={{ ['--all' as string]: WARMTH_TRACK }}
+                onChange={(e) => set({ kelvin: Number(e.target.value), xy: undefined })}
+              />
+              <Snowflake className="warm-end" size={24} strokeWidth={1.9} aria-hidden="true" />
+            </div>
           </div>
-          <p className="mode-hint">
-            {value.xy ? 'A colour from the Hue app. Move Warmth to make it white.' : noWarmth ? 'This lamp has one white only.' : `${warmthWord(value.kelvin)} white. Left is like a candle, right is like daylight.`}
-          </p>
+          {(value.xy || noWarmth) && <p className="mode-hint">{value.xy ? 'A colour from the Hue app. Move Warmth to make it white.' : 'This lamp has one white only.'}</p>}
+          {!noWarmth && (
+            <button type="button" className="btn insp-more mode-more" aria-expanded={details} aria-label={`${label}: details`} onClick={() => setDetails(!details)}>
+              Details <ChevronDown size={16} strokeWidth={2.2} aria-hidden="true" />
+            </button>
+          )}
+          {details && !noWarmth && (
+            <div ref={exact} className="mode-exact">
+              <IntField label="Exact warmth" unit="K" value={value.kelvin} min={KELVIN_MIN} max={KELVIN_MAX}
+                onCommit={(k) => set({ kelvin: k, xy: undefined })} />
+            </div>
+          )}
         </>
       )}
     </div>

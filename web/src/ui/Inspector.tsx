@@ -177,7 +177,7 @@ export function Inspector({ lightId, onClose }: { lightId: string; onClose: () =
 }
 
 /** The warm end of Warmth: light like a candle's. */
-function Candle() {
+export function Candle() {
   return (
     <svg className="warm-end" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M12 2.5c2 2.2 2.6 3.4 2.6 4.6a2.6 2.6 0 0 1-5.2 0c0-1.2.6-2.4 2.6-4.6Z" fill="#f7b14d" /><path d="M12 9.7V12M8.5 12h7v9.5h-7zM6 21.5h12" />

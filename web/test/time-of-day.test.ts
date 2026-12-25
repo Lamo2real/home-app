@@ -159,7 +159,9 @@ describe('the time-of-day dropdown', () => {
 
 describe('Settings → where is your home: the address search and the pin', () => {
   // Fake clocks: the app's one search throttle (a second between searches) and the layout save run on them.
-  beforeEach(() => { vi.useFakeTimers(); });
+  // Each test starts a minute after the one before, so no search waits for another test's.
+  let start = Date.now();
+  beforeEach(() => { vi.useFakeTimers({ now: start += 60_000 }); });
   afterEach(() => { vi.useRealTimers(); });
   const RESULTS = [
     { lat: '45.12345678', lon: '7.65432109', display_name: '12, Example Street, Sampletown, Exampleland' },
@@ -203,6 +205,50 @@ describe('Settings → where is your home: the address search and the pin', () =
     await act(async () => { await vi.advanceTimersByTimeAsync(1700); }); // past the layout save
     expect(writes.join('')).not.toContain('Example Street');
     expect(fetchMock.mock.calls.every(([u]) => String(u).startsWith('https://nominatim.openstreetmap.org/'))).toBe(true);
+  });
+
+  it('asks the map server nothing until "Show the map" is pressed, or a place that was found is picked', async () => {
+    const { s } = await hueStore(SITE);
+    await render(s, () => createElement(LocationSettings));
+    const show = () => [...el.querySelectorAll('button')].find((b) => /Show the map/.test(b.textContent ?? ''));
+    const map = () => el.querySelector('.home-map');
+    expect(map()).toBeNull();
+    expect(show()).toBeDefined();
+    expect(el.textContent).toContain('The map comes from OpenStreetMap. It is asked for the streets around your home.');
+    await act(async () => show()!.click());
+    await act(async () => { await vi.advanceTimersByTimeAsync(20); });
+    expect(map()).not.toBeNull();
+    expect(show()).toBeUndefined();
+    expect(document.activeElement).toBe(el.querySelector('.loc-map'));
+    // Forgotten and put back: it asks again.
+    await act(async () => s.setSite(null));
+    await act(async () => s.setSite(SITE));
+    expect(map()).toBeNull();
+    // A place picked is a press too.
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(RESULTS))));
+    const input = el.querySelector<HTMLInputElement>('input[type="search"]')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'Example Street 12');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => { input.form!.requestSubmit(); await vi.advanceTimersByTimeAsync(MIN_GAP_MS); });
+    expect(map()).toBeNull();
+    await act(async () => el.querySelector<HTMLButtonElement>('.loc-result')!.click());
+    expect(map()).not.toBeNull();
+  });
+
+  it('a search that fails with no map on the screen points at the two numbers, and opens them', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 503 })));
+    const { s } = await hueStore(SITE);
+    await render(s, () => createElement(LocationSettings));
+    const input = el.querySelector<HTMLInputElement>('input[type="search"]')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'Nowhere Lane 1');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => { input.form!.requestSubmit(); await vi.advanceTimersByTimeAsync(MIN_GAP_MS); });
+    expect(el.querySelector('[role="alert"]')!.textContent).toContain('type the two numbers below');
+    expect(el.querySelector('details')!.open).toBe(true);
   });
 
   it('a failed search says so, with the error sound', async () => {

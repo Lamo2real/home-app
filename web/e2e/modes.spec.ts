@@ -51,6 +51,11 @@ test('make, switch to, change, duplicate and delete light modes', async ({ page 
   await expect(living.getByRole('group', { name: 'Living room: how' }).getByRole('button', { name: 'Each lamp' })).toHaveAttribute('aria-pressed', 'true');
   const bedroom = editor.getByRole('listitem', { name: 'Bedroom' });
   await bedroom.getByRole('button', { name: 'Whole room' }).click();
+  // A word, between a candle and a snowflake; the exact number is behind Details.
+  await expect(bedroom.getByText('Warm white')).toBeVisible();
+  await expect(bedroom.getByRole('textbox', { name: 'Warmth' })).toHaveCount(0);
+  await bedroom.getByRole('button', { name: 'Bedroom: details' }).click();
+  await expect(bedroom.getByRole('textbox', { name: 'Warmth' })).toBeInViewport({ ratio: 1 }); // the key never looks dead: what it opens comes into sight
   await bedroom.getByRole('textbox', { name: 'Warmth' }).fill('2400');
   await bedroom.getByRole('textbox', { name: 'Warmth' }).press('Enter');
   await bedroom.getByRole('textbox', { name: 'Brightness' }).fill('35');
@@ -66,6 +71,7 @@ test('make, switch to, change, duplicate and delete light modes', async ({ page 
 
   // Open it again: the numbers are exactly as typed.
   await mine.getByRole('button', { name: 'Change Film night' }).click();
+  await editor.getByRole('button', { name: 'Bedroom: details' }).click();
   await expect(editor.getByRole('listitem', { name: 'Bedroom' }).getByRole('textbox', { name: 'Warmth' })).toHaveValue('2400');
   await expect(editor.getByRole('listitem', { name: 'Bedroom' }).getByRole('textbox', { name: 'Brightness' })).toHaveValue('35');
 
@@ -86,6 +92,16 @@ test('make, switch to, change, duplicate and delete light modes', async ({ page 
   await expect(fresh.getByRole('button', { name: 'Save' })).toBeDisabled();
   await expect(fresh.getByText('Give your scene a name first.')).toBeVisible();
   await fresh.getByLabel('Name').fill('Work at evening');
+  // A slip does not lose it: a press beside the card does nothing, Escape asks.
+  await page.mouse.click(4, 4);
+  await expect(fresh).toBeVisible();
+  await page.keyboard.press('Escape');
+  const lose = page.getByRole('alertdialog', { name: 'Throw this scene away?' });
+  await expect(lose).toBeVisible();
+  await page.screenshot({ path: `${SHOTS}/modes-lose-${info.project.name}.png`, animations: 'disabled' });
+  await lose.getByRole('button', { name: 'Go back to my scene' }).click();
+  await expect(lose).toHaveCount(0);
+  await expect(fresh.getByLabel('Name')).toHaveValue('Work at evening');
   await fresh.getByRole('button', { name: 'Use how my lights are now' }).click();
   await expect(fresh.getByRole('button', { name: 'Room by room' })).toHaveAttribute('aria-pressed', 'true');
   await fresh.getByRole('button', { name: 'Save' }).click();
@@ -94,4 +110,17 @@ test('make, switch to, change, duplicate and delete light modes', async ({ page 
   // It is how the lights are now, so it is showing at once.
   await expect(work).toHaveAttribute('aria-pressed', 'true');
   await page.screenshot({ path: `${SHOTS}/modes-page-${info.project.name}.png`, fullPage: true });
+
+  // The demo keeps the scenes made in it on this device, until it is started again.
+  await page.reload();
+  await expect(work).toBeVisible();
+  await expect(mine.getByRole('button', { name: /^Film night/ })).toBeVisible();
+  await page.goto('/settings/lights');
+  await page.getByRole('button', { name: 'Start the demo again' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Yes, start again' }).click();
+  await expect(page.getByText('The demo is new again.')).toBeVisible();
+  await page.screenshot({ path: `${SHOTS}/demo-again-${info.project.name}.png` });
+  await page.goto('/scenes');
+  await expect(ideas.getByRole('button', { name: 'Add Cinema' })).toBeVisible();
+  await expect(mine).toHaveCount(0);
 });

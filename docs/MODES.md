@@ -32,9 +32,14 @@ The **Scenes** tab:
   or lamp is left alone, its setting is saved as the mode's `default`, so it also reaches lamps put in no room
   later; otherwise those lamps are named one by one. So an idea such as Cinema, opened and saved again, still
   reaches every lamp it did, a lamp in no room by the TV still off.
-- A setting is: **On/Off**; **Brightness** 0–100 %; **Warmth** 2000–6500 K. Each has a slider and an exact
-  number field with − and + (typed values outside the range are made the nearest end, and say so). The warmth
-  slider is drawn warm to cool in the real colours. A lamp that has one white only greys the warmth out.
+- A setting is: **On/Off**; **Brightness** 0–100 %; **Warmth** 2000–6500 K. Brightness has a slider
+  and an exact number field with − and +. Warmth is as on a lamp's own panel: a word ("Warm white") over a slider
+  drawn warm to cool in the real colours, between a candle and a snowflake; the exact kelvin is a number field
+  behind **Details**. Typed values outside the range are made the nearest end, and say so. A lamp that has one
+  white only greys the warmth out.
+- **Leaving without saving**: when nothing was changed, the X, Escape and a press beside the card close it. When
+  something was, a press beside the card does nothing, and the X and Escape ask first ("Throw this scene away?",
+  "Throw your changes away?"), with **Go back to my scene** as the big, safe key.
 - **Try it** sends the draft to the lights without saving. **Save** saves. When editing: **Duplicate** saves a
   copy ("Cinema copy") and opens it; **Delete** asks first ("Delete the mode “Cinema”?", "You can't get it back.").
 - Every control is at least 48 px; the default arrow cursor; success Screen Tap, error Double Buzz.
@@ -44,7 +49,7 @@ The **Scenes** tab:
 
 ## Warmth
 
-Kelvin on screen, mirek in the contract: `mirek = round(1 000 000 / K)`, clamped to 153..500. Shown back to the
+Kelvin in the exact field, mirek in the contract: `mirek = round(1 000 000 / K)`, clamped to 153..500. Shown back to the
 nearest 10 K below 4000 K and 50 K above (one mirek is 20–40 K up there), so every value the slider can make
 reads the same after save and reopen (2200 K → 455 → 2200 K).
 

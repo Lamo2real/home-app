@@ -162,6 +162,71 @@ describe('Scenes page: deleting a saved mode asks first', () => {
   });
 });
 
+describe('The scene card (docs/MODES.md "The editor")', () => {
+  const dialog = () => document.querySelector('[role="dialog"]');
+  const question = () => document.querySelector('[role="alertdialog"]');
+  const press = (b: Element | null | undefined) => act(async () => (b as HTMLElement).click());
+  const named = (name: string) => [...document.querySelectorAll('button')].find((b) => (b.getAttribute('aria-label') ?? b.textContent!.trim()) === name);
+  const escape = () => act(async () => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); });
+  const beside = () => act(async () => { document.querySelector('.mode-backdrop')!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })); });
+  const nameIt = (name: string) => act(async () => {
+    const input = document.querySelector<HTMLInputElement>('.mode-name')!;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, name);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  const open = async () => {
+    await render(await bootStore(new FakeHue()), () => createElement(ScenesPage));
+    await press(buttons(/New scene/)[0]);
+  };
+
+  it('nothing changed: Escape, the X and a press beside it close it at once', async () => {
+    await open();
+    for (const close of [escape, beside, () => press(named('Close'))]) {
+      if (!dialog()) await press(buttons(/New scene/)[0]);
+      expect(dialog()).not.toBeNull();
+      await close();
+      expect(question()).toBeNull();
+      expect(dialog()).toBeNull();
+    }
+  });
+
+  it('something changed: a press beside it does nothing, Escape and the X ask, and going back keeps the work', async () => {
+    await open();
+    await nameIt('Pizza time');
+    await beside();
+    expect([!!dialog(), !!question()]).toEqual([true, false]);
+    for (const close of [escape, () => press(named('Close'))]) {
+      await close();
+      expect(question()!.textContent).toContain('Throw this scene away?');
+      await press(named('Go back to my scene'));
+      expect(question()).toBeNull();
+      expect(document.querySelector<HTMLInputElement>('.mode-name')!.value).toBe('Pizza time');
+    }
+    // Escape on the question is the safe answer: back to the scene.
+    await escape();
+    await escape();
+    expect([!!dialog(), !!question()]).toEqual([true, false]);
+    await escape();
+    await press(named('Yes, throw it away'));
+    expect([dialog(), question()]).toEqual([null, null]);
+  });
+
+  it('warmth is a word between a candle and a snowflake; the exact kelvin is behind Details', async () => {
+    await open();
+    const card = dialog()!;
+    expect(card.textContent).toContain('Warm white');
+    expect(card.textContent).not.toMatch(/\d K\b|Kelvin/);
+    expect(card.querySelector('.warm-row')!.querySelectorAll('.warm-end')).toHaveLength(2);
+    expect(card.querySelector('input[aria-label="Every lamp: warmth"]')!.getAttribute('aria-valuetext')).toBe('Warm white');
+    const field = () => [...card.querySelectorAll('label')].find((l) => l.textContent!.includes('Exact warmth'));
+    expect(field()).toBeUndefined();
+    await press(named('Every lamp: details'));
+    expect(field()).toBeDefined();
+    await press(named('Every lamp: details'));
+    expect(field()).toBeUndefined();
+  });
+});
+
 describe('Switches and lamp panel say plain things (screen readers)', () => {
   it('room and lamp switches are named, not "X off" for something that is on', async () => {
     const s = await bootStore(new FakeHue());

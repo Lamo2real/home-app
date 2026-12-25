@@ -6,9 +6,10 @@ import type { House } from '../src/engine';
 import * as footsteps from '../src/lib/footsteps';
 import { resetSoundForTests, setSoundSettings } from '../src/lib/sound';
 import { PAD } from '../src/lib/walk-pad';
-import type { Store } from '../src/state/store';
+import { DemoProvider } from '../src/providers/demo';
+import { Store } from '../src/state/store';
 import { StoreContext } from '../src/ui/context';
-import { WalkHud } from '../src/ui/Walk';
+import { WalkHud, WalkWindowCard } from '../src/ui/Walk';
 import { hueHome, light, memoryStorage } from './fake-provider';
 import { hueStore } from './helpers';
 
@@ -89,6 +90,17 @@ describe('the words under the dot', () => {
     expect(house.walkUse).toHaveBeenCalledOnce();
     await draw({ aim: { ...LAMP, reachable: false }, coarse: true });
     expect(button('Turn')).toBeUndefined();
+  });
+});
+
+describe('a window tapped while walking', () => {
+  const card = (s: Store) => act(async () => { root.render(createElement(StoreContext.Provider, { value: s }, createElement(WalkWindowCard, { id: 'w1', onClose() {} }))); });
+  it('has the way to its photos; in the demo, which keeps none, words and no key that leads nowhere', async () => {
+    await card(store);
+    expect(button(' Take photos of the view')).toBeDefined();
+    await card(new Store(new DemoProvider([0, 0])));
+    expect([...el.querySelectorAll('button')].map((b) => b.getAttribute('aria-label'))).toEqual(['Close']);
+    expect(el.textContent).toContain('Photos of the view need you to sign in.');
   });
 });
 

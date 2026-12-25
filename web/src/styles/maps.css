@@ -23,6 +23,7 @@
 .loc-result-detail { color: var(--ink-2); overflow-wrap: anywhere; }
 
 .loc-map { display: grid; gap: 12px; }
+.loc-ask { display: grid; justify-items: start; gap: 8px; }
 .home-map-wrap { position: relative; }
 .home-map { height: 300px; border-radius: var(--r2); overflow: hidden; background: var(--slot-2); box-shadow: 0 0 0 1px var(--rim), 0 2px 0 var(--groove-lit); isolation: isolate; z-index: 0; }
 .home-map.leaflet-container { background: var(--slot-2); font: inherit; outline-offset: 3px; }

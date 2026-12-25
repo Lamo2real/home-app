@@ -76,6 +76,15 @@ then what goes wrong. The same words are in this file.
 `/?demo=1&new=1` is the demo as a new person sees it: the pretend bridge is **not** connected until
 **Connect my lights** is pressed, the plan is the sample, and no place is set. Everything else in the checklist is
 real code. `/?demo=1` alone is unchanged and shows no checklist. e2e walks it in `web/e2e/getting-started.spec.ts`.
+This one keeps nothing: it starts anew each time it is opened.
+
+## The demo
+
+`/?demo=1` (`web/src/providers/demo.ts`). A lamp that is off remembers how bright it was (60 %), as a real one does, so the
+big switch of a dark room gives light at the first press. The scenes made and the plan as it was changed are kept on this
+device (`localStorage`: `lumen.demo.scenes`, `lumen.demo.layout`) and are there after a reload; which lamps are on is not.
+On a new device it is always the same demo home. **Start the demo again…** (Settings → My lights) asks first, then puts
+all of it back. What was kept goes too when somebody else signs in on the device (docs/PEOPLE.md "On a shared device").
 
 ## Rules the UI keeps
 
