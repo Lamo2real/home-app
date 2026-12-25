@@ -47,7 +47,7 @@ const ABOVE = { under: 0.5, over: 1.42 } as const;
 const NAP: Record<string, number> = { sweater: 0.34, rib: 0.3, jeans: 0.2 };
 /** How much deeper than in the file: the folds' slopes, and the contrast of the knit about its own middle grey. */
 const DEEPER = { folds: 1.7, jeans: 0.95, knit: 2.05, knitSmall: 2 } as const;
-/** How much of a mirror each thing is, looked along. (His hair hardly: its tufts showed as grey patches in the light of a window.) */
+/** How much of a mirror each thing is, looked along. (His hair hardly: it is dull and dark.) */
 const SHEEN: Record<string, number> = { sweater: 0.15, rib: 0.15, jeans: 0.2, hair: 0.1, fade: 0.2, skin: 0.6 };
 /** The knit is this much larger than in the file, and the sweater this much darker: you see its stitches from where the camera is. */
 const KNIT = { larger: 1.5, largerSmall: 2.1, darker: 0.9 } as const;
@@ -129,11 +129,11 @@ const NECK = { thick: 0.09, from: 0.62, full: 0.67, thins: 0.74, to: 0.82, lift:
 /** Under the sweater his chest comes in by this much, from `high` down, in the file's own measure: it came through the cloth below the collar. */
 const SLIM = { by: 0.22, low: 0.58, high: 0.67 } as const;
 /**
- * His hair lies in tufts, some of them a little off the others: from a few steps away it had the even outline of a cap. A tuft is `wide`
- * across and stands off by `off` at most, in the file's own measure, and is lighter or darker by `tone`; none at the nape and the temples.
+ * His hair lies in tufts, `wide` across, in the file's own measure, each a little lighter or darker by `tone`: it was one even brown. Only
+ * their colour: tufts that stood off the others opened gaps, and the light of a window made bald grey patches of them.
  */
-const TUFTS = { wide: 0.02, off: 0.013, tone: 0.2, middle: [0, 0.86, 0], from: 0.83, full: 0.91 } as const;
-/** How far this tuft stands off, 0 to 1: the same for all of it, and for the darker layer under it, which would come through else. */
+const TUFTS = { wide: 0.02, tone: 0.12, middle: [0, 0.86, 0] } as const;
+/** How light this tuft is, 0 to 1: the same for all of it, and for the layer under it. */
 function tuft(px: number, py: number, pz: number): number {
   const [cx, cy, cz] = TUFTS.middle, far = Math.hypot(px - cx, py - cy, pz - cz) || 1, x = ((px - cx) / far) * 0.12, y = ((py - cy) / far) * 0.12, z = ((pz - cz) / far) * 0.12;
   const k = Math.PI / TUFTS.wide, a = Math.sin(x * k + 1.7 * Math.sin(z * k * 0.7 + y * k * 0.4)), b = Math.sin(z * k * 0.8 + 1.3 * Math.sin(y * k * 0.7)), c = Math.sin(y * k * 0.9 + 1.9 * Math.sin(x * k * 0.5 + 2));
@@ -180,10 +180,6 @@ function shape(m: THREE.SkinnedMesh) {
     const x = from.getX(i), y = from.getY(i), z = from.getZ(i), p = shaped(x, y, z, cloth);
     // The sweater goes in under the ribs of its collar, all round: where it came through them their edge was ragged.
     if (name === 'sweater' && y > 0.5) p[1] -= NECK.under * (1 - smooth(Math.hypot(x, z + 0.05), 0.09, 0.14));
-    if (name === 'hair') {
-      const [cx, cy, cz] = TUFTS.middle, far = Math.hypot(x - cx, y - cy, z - cz) || 1, k = (TUFTS.off * tuft(x, y, z) * smooth(y, TUFTS.from, TUFTS.full)) / far;
-      p[0] += (x - cx) * k; p[1] += (y - cy) * k; p[2] += (z - cz) * k;
-    }
     to.set(p, i * 3);
     v.fromBufferAttribute(n, i);
     if (y > 0.45 && Math.hypot(x, z) < 0.35) {
