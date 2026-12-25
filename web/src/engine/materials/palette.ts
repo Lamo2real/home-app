@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import type { LayoutRoom } from '../../../../shared/contract';
 import { BACKLIGHT, BACKLIGHT_PARS, backlight } from '../light/backlight';
+import { BESIDE } from '../light/shaders';
 import { plain, shine, skin, tilesStand, together, whole } from './library';
 
 const std = (color: string, roughness = 0.8, extra: THREE.MeshStandardMaterialParameters = {}) =>
@@ -114,7 +115,7 @@ float rollNoise( vec2 p ) {
 }
 float rolled( vec2 m ) {
   float wide = max( length( dFdx( m ) ), length( dFdy( m ) ) );
-  return 1.0 + 0.055 * rollNoise( m * 260.0 ) * ( 1.0 - smoothstep( 0.0015, 0.005, wide ) ) + 0.03 * rollNoise( m * vec2( 7.0, 2.2 ) ) + 0.035 * rollNoise( m * 1.7 + 9.0 );
+  return 1.0 + 0.055 * rollNoise( m * 260.0 ) * ( 1.0 - smoothstep( 0.0015, 0.005, wide ) ) + 0.025 * rollNoise( mat2( 5.6, 1.4, -4.2, 1.7 ) * m ) + 0.02 * rollNoise( mat2( 1.5, 0.8, -0.8, 1.5 ) * m + 9.0 );
 }
 #endif
 `;
@@ -128,11 +129,7 @@ if ( vColor.r > 1.5 ) diffuseColor.rgb = vColor - 2.0; else diffuseColor.rgb *= 
 if ( vColor.r <= 1.5 ) diffuseColor.rgb *= rolled( vMapUv * 3.0 );
 #endif
 #endif`).replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
-#if defined( LT_LIT ) && defined( USE_ENVMAP ) && ! defined( LT_OUTSIDE )
-float beside = 1.0 - 0.36 * ltBeside();
-reflectedLight.indirectDiffuse *= beside;
-reflectedLight.directDiffuse *= 0.4 + 0.6 * beside;
-#endif
+${BESIDE}
 ${BACKLIGHT}
 #if defined( LT_LIT ) && defined( USE_COLOR ) && defined( USE_ENVMAP )
 if ( vColor.r > 1.5 ) {

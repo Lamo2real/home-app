@@ -5,6 +5,7 @@
  */
 import * as THREE from 'three';
 import type { Opening } from '../../../../shared/contract';
+import { WALL_MARK } from '../light/shaders';
 import { drawsPlain } from '../light/no-card';
 import { plain, whole } from '../materials/library';
 import { M, TRIM, WALL_COLOR } from '../materials/palette';
@@ -355,7 +356,7 @@ function coat(k: Kit, t: number, s: Side, x: number, y: number, long: number, co
 }
 
 /** As dull as the wall it lies on: with the woodwork's own sheen its far edge was paler than the wall, and a picture stood in a bright square. */
-const SHADE = plain(whole(new THREE.MeshStandardMaterial({ roughness: 0.92 })), WALL_COLOR.inside, 0.92);
+const SHADE = plain(whole(new THREE.MeshStandardMaterial({ roughness: 0.92 })), WALL_COLOR.inside, 0.92, WALL_MARK);
 
 /**
  * The soft shade on the wall round a thing that stands out of it: dark in the corner where the two meet, gone `reach` m further out. In the
