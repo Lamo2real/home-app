@@ -18,7 +18,6 @@ import { drawPiece } from './furniture/pieces';
 import { windowFrame } from './furniture/wall-dressing';
 import { drawsPlain } from './light/no-card';
 import { CUT, M, WALL_COLOR, disposeObject, floorMaterial, isSharedMaterial, shareMaterial } from './materials/palette';
-import { drawsPlain } from './light/no-card';
 import { use } from './materials/library';
 import { Kit, dressing, finite, mesh, paint, seeded } from './materials/shapes';
 import { buildThresholds } from './thresholds';
