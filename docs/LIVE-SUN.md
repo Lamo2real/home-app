@@ -191,6 +191,10 @@ mirror the window as a shape with edges, a little different in each tile. Glaze 
 shader's own windows, moving and at rest (`ltMirrored`), never from the still view's window lamps as well: the two together
 burnt a patch of the wall out, and a lamp's few places left stripes in it.
 
+**With no lamp on** a room's window is its light at night (`WINDOW_KEY.dark` in `rooms.ts`): the desk, the sill and the far end can be told apart, and it is still night.
+
+Wall paint has a fine roller grain (`ROLLED` in `materials/palette.ts`), gone where it would be smaller than a point of the picture.
+
 At night the window glass mirrors the lit room, moving and at rest: docs/WINDOW-VIEWS.md "The glass itself".
 
 ## Shadows
@@ -203,6 +207,11 @@ At night the window glass mirrors the lit room, moving and at rest: docs/WINDOW-
   and again when furniture fades out of the camera's way or comes back while you walk (`leaveOut` in `caster.ts`): what has gone
   leaves no dark patch on the floor. A polished floor shows it too: at a thing's foot the sheen is that thing and not the
   bright room behind it (`ltStood` in `shaders.ts`, the same picture looked up where the mirrored ray passes), so a pot has a faint dark reflection.
+- **On the wall behind them** (`ltBeside` in `shaders.ts`): that same picture also knows how high what stands on a spot goes. The walls' paint looks it up at three
+  distances from the wall, a little toward the light, and is darker there, softly, up to the thing's height: behind a plant, under a desk, beside a curtain. The thin shades
+  drawn on a wall (round a picture, a door frame, a radiator, `halo` in `furniture/wall-dressing.ts`) are as dull as the wall and take part in it (`WALL_MARK`), so they only ever darken.
+- **The light that comes round** is a little stronger from the side of the lamps or the windows (`ltSided`), so its shadows fall to the other side.
+- **The moon in a dark room** is taken much wider than it is (`MOON_SOFT` in `still.ts`): a soft patch, never a wedge with an edge.
 - **On tiles** the wall is darker round what stands or hangs close to it: the bath, the shelf, a towel, the mirror. That is on
   the tiles' own corners (`shaded` in `furniture/wall-dressing.ts`, docs/MATERIALS.md "On the walls").
 - **Grain**: each picture of the still view looks at a lamp's or a window's shadow in other places, by a number that is *added* on

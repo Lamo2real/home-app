@@ -36,6 +36,8 @@ export type StillHost = {
   fixtures(): Iterable<FixtureView>;
   /** The windows of the rooms you see while standing in one. */
   windows(): RoomShape['windows'];
+  /** Whether that room has no lamp on, 0..1. */
+  dark?(): number;
   /** Whether you stand in a room of white tiles. */
   tiled?(): boolean;
   /** The lid that keeps Live's sun out of the open home: the sky still comes in from above. */
@@ -55,6 +57,8 @@ export type StillHost = {
 const r2 = (i: number, k: 0 | 1) => (0.5 + (i + 1) * (k ? 0.5698402909980532 : 0.7548776662466927)) % 1;
 /** Standing in a room, how much larger than its shade a lamp is taken: its shadows go soft with distance. */
 const SOFTER = 2.5;
+/** Standing in a room at night, how much wider still the moon is taken. */
+const MOON_SOFT = 1.8;
 /**
  * How far aside picture `i` is taken, in parts of a point, -0.5 to 0.5 across and down. The sun has every fourth picture and each window or
  * lamp one in so many: these steps go evenly over the point in any second to eighth picture too. (R2's do not: every fourth
@@ -523,7 +527,7 @@ export class StillView {
       }
     }
     // Standing inside, each window is a lamp as large as its glass: its light is the sky and the houses across.
-    const day = lt.ltHaze.value[3]!, key = windowKey(day), { r, g, b } = sky.wallSky, glass = new THREE.Color(...windowLight([r, g, b], lt.ltWb.value, day));
+    const day = lt.ltHaze.value[3]!, key = windowKey(day, this.h.dark?.() ?? 0), { r, g, b } = sky.wallSky, glass = new THREE.Color(...windowLight([r, g, b], lt.ltWb.value, day));
     if (place === 'inside') for (const w of this.h.windows()) {
       this.lamps.spot.push({
         spot: true, pos: w.at.clone().addScaledVector(w.normal, w.deep), aim: w.normal.clone(), angle: 1.38, penumbra: 1, color: glass.clone(), wide: 0.12,
@@ -581,7 +585,8 @@ export class StillView {
     const c = box.getCenter(new THREE.Vector3()), radius = box.getSize(new THREE.Vector3()).length() / 2 + 0.3, d = new THREE.Vector3();
     let share = 1;
     if (isSun) {
-      const r = ((this.inside ? Math.max(1.1, mood.disc) : mood.disc) * Math.PI / 180) * Math.sqrt(r2(j, 0)), t = r2(j, 1) * Math.PI * 2;
+      // Through a window the moon is as soft as all of the night outside: a patch with an edge to it looks like a leak of light.
+      const r = ((this.inside ? Math.max(1.1, mood.disc) * (1 + MOON_SOFT * (1 - lt.ltHaze.value[3]!)) : mood.disc) * Math.PI / 180) * Math.sqrt(r2(j, 0)), t = r2(j, 1) * Math.PI * 2;
       const side = new THREE.Vector3(-dir.z, 0, dir.x).normalize(), up = new THREE.Vector3().crossVectors(side, dir).normalize();
       d.copy(dir).addScaledVector(side, r * Math.cos(t)).addScaledVector(up, r * Math.sin(t)).normalize();
       sun.color.setRGB(...mood.sun);
