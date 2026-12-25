@@ -178,10 +178,9 @@ describe('the person', () => {
       expect(a.tick(1 / 60), `${pos}: nothing moves`).toBe(false);
     }
     expect([...ways.keys()].sort()).toEqual([0, 1, 2]);
-    const [hip, front, loose] = [0, 1, 2].map((k) => ways.get(k)!) as [THREE.Vector3[], THREE.Vector3[], THREE.Vector3[]];
+    const [hip, other, loose] = [0, 1, 2].map((k) => ways.get(k)!) as [THREE.Vector3[], THREE.Vector3[], THREE.Vector3[]];
     expect(hip[1]!.y).toBeGreaterThan(hip[0]!.y + 0.08); // the right hand at the hip
-    expect(front[0]!.distanceTo(front[1]!)).toBeLessThan(0.25); expect(front[1]!.z).toBeLessThan(-0.12); // together in front of him
-    expect(loose[1]!.x - loose[0]!.x).toBeGreaterThan(0.35); // each at its side
+    for (const [l, r] of [other, loose]) { expect(r!.x - l!.x).toBeGreaterThan(0.35); expect(Math.max(l!.y, r!.y)).toBeLessThan(0.95); } // each at its side, hanging
   });
   it('keeps the way he stands until he walks on: standing, he never changes over', async () => {
     const stand = { pos: [0, 0], heading: 0, turn: 0, speed: 0, phase: 0, anim: 'idle', look: { yaw: 0, pitch: 0 } } as const;

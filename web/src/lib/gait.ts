@@ -136,10 +136,10 @@ const LOOSE: readonly Standing[] = [
     feet: [{ fwd: 0.07, x: -0.142, turn: 0.3 }, { fwd: -0.02, x: 0.07, turn: -0.14 }], over: 0.046, roll: 6.5, yaw: 5, lower: 0.016, twist: -6, bank: 5.5,
     arms: [{ swing: 2, elbow: 24, out: 3, inward: 30 }, { swing: -27, elbow: 97, out: 34, inward: 86 }], head: { turn: 26, tilt: 3.4 },
   },
-  // On the left leg, the hands loosely one over the other in front of him.
+  // On the left leg, both arms hanging, one a little further forward.
   {
     feet: [{ fwd: -0.015, x: -0.072, turn: 0.14 }, { fwd: 0.06, x: 0.132, turn: -0.26 }], over: -0.036, roll: -5, yaw: -3, lower: 0.012, twist: -4, bank: -3.6,
-    arms: [{ swing: 5.6, elbow: 66, out: 7, inward: 94 }, { swing: 5, elbow: 78, out: 8, inward: 88 }], head: { turn: 24, tilt: 1.5 },
+    arms: [{ swing: -5, elbow: 17, out: 4, inward: 16 }, { swing: 3, elbow: 27, out: 3, inward: 32 }], head: { turn: 24, tilt: 1.5 },
   },
   // On the right leg, both arms hanging, looking about.
   {

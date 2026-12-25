@@ -37,9 +37,16 @@ const OWN_MORE: Record<string, number> = { jeans: 1.6, hair: 8, fade: 8 };
  * faces it gets more of it, the far side and the folds that lean from it much less. `pit`: what his own arms, hem and legs keep off
  * (`pits`). Cloth has no sheen: looked along it is as dark as it is, no pale line runs round him.
  */
-const SIDES = { far: 0.42, near: 1.5 } as const;
-/** How much deeper than in the file: the folds' slopes, and the contrast of the knit about its own middle grey. */
-const DEEPER = { folds: 1.6, knit: 1.7, knitSmall: 2.5 } as const;
+const SIDES = { far: 0.36, near: 1.62 } as const;
+/**
+ * And from above more than from below: ceiling and sky are light, the floor is not. So his shoulders and the top of each fold are light, and
+ * what hangs over is dark, also on the side of him that faces away from the windows.
+ */
+const ABOVE = { under: 0.5, over: 1.42 } as const;
+/** The nap of wool and cotton stands off the cloth and catches a little light where you look along it: this much of its own colour, never a line. */
+const NAP: Record<string, number> = { sweater: 0.34, rib: 0.3, jeans: 0.2 };
+/** How much deeper than in the file: the folds' slopes, and the contrast of the knit, and of the threads and the wear of the denim, about its own middle grey. */
+const DEEPER = { folds: 1.8, jeans: 1.25, wear: 1.4, knit: 2.2, knitSmall: 2.8 } as const;
 /** How much of a mirror each thing is, looked along. */
 const SHEEN: Record<string, number> = { sweater: 0.15, rib: 0.15, jeans: 0.2, hair: 0.45, fade: 0.3, skin: 0.6 };
 /** The knit is this much larger than in the file, and the sweater this much darker: you see its stitches from where the camera is. */
@@ -51,12 +58,12 @@ const KNIT = { larger: 1.5, largerSmall: 2.1, darker: 0.9 } as const;
 const FOLDS = `#include <normal_fragment_maps>
   #ifdef USE_AOMAP
     vec2 leans = folds * ( texture2D( aoMap, vAoMapUv ).gb * 255.0 - 128.0 ) / 127.0;
-    leans /= sqrt( 1.0 + 3.2 * dot( leans, leans ) ); // no fold so steep that it is a bright line
+    leans /= sqrt( 1.0 + 4.0 * dot( leans, leans ) ); // no fold so steep that it is a bright line
     mat3 cloth = getTangentFrame( - vViewPosition, nonPerturbedNormal, vAoMapUv );
     normal = normalize( normal - cloth[ 0 ] * leans.x - cloth[ 1 ] * leans.y );
   #endif`;
 const LIGHT = `#include <aomap_fragment>
-  float kept = vPit;
+  float kept = vPit * mix( 1.0, vPit, 0.55 );
   #ifdef USE_AOMAP
     kept *= mix( 0.5, 1.0, texture2D( aoMap, vAoMapUv ).r );
   #endif
@@ -67,6 +74,11 @@ const LIGHT = `#include <aomap_fragment>
       kept *= mix( 1.0, mix( ${SIDES.far}, ${SIDES.near}, smoothstep( -0.6, 0.9, dot( ltWn, to ) ) ), min( 1.0, length( to ) ) );
     }
   #endif
+  #ifdef LT_LIT
+    kept *= mix( ${ABOVE.under}, ${ABOVE.over}, smoothstep( -0.9, 0.9, ltWn.y ) );
+  #endif
+  kept *= 1.0 + nap * pow( 1.0 - saturate( dot( normal, normalize( vViewPosition ) ) ), 2.5 );
+  kept = min( kept, 1.5 ); // all of it together: no fold is a bright line
   reflectedLight.indirectDiffuse *= kept;
   reflectedLight.directDiffuse *= kept;
   reflectedLight.indirectSpecular *= sheen_ * kept;
@@ -74,16 +86,16 @@ const LIGHT = `#include <aomap_fragment>
 const inTheRoom = (m: THREE.MeshStandardMaterial) => {
   const cloth = m.name === 'sweater' || m.name === 'rib';
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { folds: { value: DEEPER.folds }, knit: { value: cloth ? (smallScreen() ? DEEPER.knitSmall : DEEPER.knit) : 1 }, sheen_: { value: SHEEN[m.name] ?? 1 } });
+    Object.assign(s.uniforms, { folds: { value: cloth ? DEEPER.folds : DEEPER.jeans }, knit: { value: cloth ? (smallScreen() ? DEEPER.knitSmall : DEEPER.knit) : m.name === 'jeans' ? DEEPER.wear : 1 }, sheen_: { value: SHEEN[m.name] ?? 1 }, nap: { value: NAP[m.name] ?? 0 } });
     s.vertexShader = `attribute float pit;\nvarying float vPit;\n${s.vertexShader}`.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vPit = pit;');
-    s.fragmentShader = `uniform float folds;\nuniform float knit;\nuniform float sheen_;\nvarying float vPit;\n${s.fragmentShader}`.replace('#include <normal_fragment_maps>', FOLDS)
+    s.fragmentShader = `uniform float folds;\nuniform float knit;\nuniform float sheen_;\nuniform float nap;\nvarying float vPit;\n${s.fragmentShader}`.replace('#include <normal_fragment_maps>', FOLDS)
       .replace('#include <map_fragment>', `#ifdef USE_MAP
     vec4 sampledDiffuseColor = texture2D( map, vMapUv );
     if ( knit > 1.0 ) { float mid = max( 0.01, dot( textureLod( map, vMapUv, 7.0 ).rgb, vec3( 0.333 ) ) ); sampledDiffuseColor.rgb *= pow( max( 0.01, dot( sampledDiffuseColor.rgb, vec3( 0.333 ) ) ) / mid, knit - 1.0 ); }
     diffuseColor *= sampledDiffuseColor;
   #endif`)
       // his own light too is the colour painted on his corners: a dark belt stays dark
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  #ifdef USE_COLOR\n    totalEmissiveRadiance *= vColor.rgb;\n  #endif\n  totalEmissiveRadiance *= vPit;')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  #ifdef USE_COLOR\n    totalEmissiveRadiance *= min( vColor.rgb, vec3( 1.0 ) );\n  #endif\n  totalEmissiveRadiance *= vPit;')
       .replace('#include <aomap_fragment>', LIGHT);
   };
   m.customProgramCacheKey = () => 'lumen-person';
@@ -105,6 +117,15 @@ const CURL = [['index', 0.3], ['middle', 0.38], ['ring', 0.42], ['pinky', 0.42]]
 const NECK = { thick: 0.09, from: 0.62, full: 0.67, thins: 0.74, to: 0.82, lift: 0.042, collar: 0.02, nape: 0.012, under: 0.012, near: 0.075, far: 0.19, axis: [[0.6, -0.055], [0.7, -0.03], [0.8, 0]] } as const;
 /** The seam of his collar: how high over the floor it is looked for, m, and how wide its shade is, m, and how much of the light is left in it. */
 const COLLAR = { from: 1.3, wide: 0.03, shade: 0.55 } as const;
+/**
+ * The locks at his nape end in points: dark on skin they were a row of thorns. So toward their ends they, and the short hairs
+ * painted on the skin under them, take the colour of the skin, as hair cut short there does. Heights and depths in the file's own measure; `skin`: how many times the hair's own colour that is.
+ */
+const NAPE = { gone: 0.782, whole: 0.828, behind: -0.02, beside: 0.03, skin: [5.6, 5, 4.7], most: 0.85 } as const;
+/** His shoes are worn leather, not white paint: this much of the file's colour. */
+const WORN: Record<string, number> = { shoe: 0.5, lace: 0.62, sole: 0.66 };
+/** Indigo that has been washed is a greyer blue than the file's. */
+const WASHED = new THREE.Color(1.1, 1.04, 0.95);
 const KNITTED = /^(sweater|rib)$/;
 const smooth = (v: number, from: number, to: number) => { const k = THREE.MathUtils.clamp((v - from) / (to - from), 0, 1); return k * k * (3 - 2 * k); };
 
@@ -141,6 +162,14 @@ function shape(m: THREE.SkinnedMesh) {
   }
   g.setAttribute('position', new THREE.BufferAttribute(to, 3));
   g.setAttribute('normal', new THREE.BufferAttribute(turned, 3));
+  const paint = g.getAttribute('color');
+  if (!/^(hair|fade)$/.test(name) || !paint) return;
+  const tint = new Float32Array(from.count * 3);
+  for (let i = 0; i < from.count; i++) {
+    const k = (1 - smooth(from.getY(i), NAPE.gone, NAPE.whole)) * (1 - smooth(from.getZ(i), NAPE.behind, NAPE.beside)) * NAPE.most;
+    tint.set([paint.getX(i), paint.getY(i), paint.getZ(i)].map((c, n) => c + (NAPE.skin[n]! - c) * k), i * 3);
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(tint, 3));
 }
 
 /** On a phone his shadow, and he in a mirror as wide as a thumb, are of a simpler shape: a corner may be so far off, m. */
@@ -210,6 +239,8 @@ export class Person implements Avatar {
         material.color.multiplyScalar(KNIT.darker);
         for (const t of [material.map, material.normalMap]) t?.repeat.divideScalar(smallScreen() ? KNIT.largerSmall : KNIT.larger);
       }
+      material.color.multiplyScalar(WORN[material.name] ?? 1);
+      if (material.name === 'jeans') material.color.multiply(WASHED);
       material.emissive.copy(material.color);
       material.emissiveMap = material.map;
       material.emissiveIntensity = OWN_LIGHT[material.name] ?? OWN;
