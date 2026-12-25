@@ -46,3 +46,19 @@ export function spreadSpots(spots: readonly Spot[], min = 48, box?: Box, rounds 
   }
   return new Map(p.map((q) => [q.id, { x: q.x, y: q.y }]));
 }
+
+/**
+ * Lamps of one room nearer to each other than `near` px become one: the first of them, one that is lit where there is one
+ * (`first`), stands for the others. Gives who stands for whom; a lamp with none close by is not in it.
+ */
+export function groupNear(spots: readonly (Spot & { room: string; first?: boolean })[], near: number): Map<string, string[]> {
+  const out = new Map<string, string[]>(), gone = new Set<string>();
+  for (const a of [...spots].sort((p, q) => Number(!!q.first) - Number(!!p.first))) {
+    if (gone.has(a.id) || !a.room) continue;
+    gone.add(a.id);
+    const by = spots.filter((b) => !gone.has(b.id) && b.room === a.room && Math.hypot(b.x - a.x, b.y - a.y) < near).map((b) => b.id);
+    for (const id of by) gone.add(id);
+    if (by.length) out.set(a.id, by);
+  }
+  return out;
+}

@@ -110,6 +110,7 @@ The shelf has the same margin at both ends. Where not all scenes fit (a phone, a
 `ui/Stage.tsx`) it shows whole cards only, as many as fit (three on a phone, two on a narrow one), and stops at the edge of a card.
 The arrow to the next ones, with its word **Next**, has a place of its own beside them, and at the end it leads back. **All off** has
 its own place last of all: it is needed most, so it is always in sight.
+Outside, the street is what you came to see: there the shelf is one low row of 48 px keys, a small picture with the name beside it, or the names alone where not all fit.
 
 - Every lamp has a button of 48 px round it, never closer than 48 px to the next (`lib/hotspots.ts`), and never under
   the keys.
@@ -144,13 +145,15 @@ The cupboards over a worktop count as furniture too (`CUPBOARDS`). While the hom
 One family of marks, so the home is a picture and not a map of pins. The lamp itself is what you see; its button of 48 px lies
 round it (`FixtureView.middleDelta`, measured from the drawn parts).
 
-- **On a computer, and on a phone while a lamp's panel is open, at rest: a small bulb** beside the shade, never over it (`besideLamps` in `look/places.ts`: right, left, over,
-  under, whichever is free; under a lamp that a wall hides): 20 px, two thirds of the key, grey while the lamp is off and in its own light while it is on
+- **On a computer, and on a phone while a lamp's panel is open, at rest: a small sign** (`signLamps` in `look/places.ts`). Beside the shade, never over it, with a
+  short stem to it; a lamp that is gone with the ceiling or stands behind a wall has it on its room, at its place or a little aside. Always on the lamp's
+  own room, off the tops of the walls and, where it can, off windows, furniture and the other lamps (from too low to see the rooms: `besideLamps`). 20 px, two thirds of the key, grey while the lamp is off and in its own light while it is on
   (`data-quiet`). It grows into the round key, away from the lamp, when the pointer or the keyboard comes to it and in the room you
   chose. The place to press is 48 px all the time, over the lamp and its small bulb both.
-- **A raised round key**, 30 px, with a light bulb on it: there on a phone, close over its lamp (`MARK_OVER`) so the fitting shows. It is made
-  like the other keys: lit on its upper edge, a soft shadow under it. The Plan has the same sign on every lamp (`.pl-sign`).
-- **Off**: cream, with a dark bulb; after dark a dim grey, so it never looks like a light. **On**: filled with the lamp's own light, with a
+- **The sign says what kind of lamp it is** (`parts/LampSign.tsx`): from the ceiling, on the floor, on a table, on a wall, a spot, a strip of light.
+- **A raised round key**, 30 px, with that sign on it: there on a phone, close over its lamp (`MARK_OVER`) so the fitting shows. It is made
+  like the other keys: lit on its upper edge, a soft shadow under it. The Plan has a bulb on every lamp (`.pl-sign`).
+- **Off**: cream, with a dark sign; after dark a dim grey, so it never looks like a light. **On**: filled with the lamp's own light, with a
   glow round it.
 - **Behind a wall** (`hiddenBy` in `lib/room-sight.ts`) or on a wall that is cut (`house.ui.cutAway`) it stands at the lamp's place just the same.
 - **Pointed at**: its name shows while the pointer or the keyboard is on it, and in the chosen room wherever there is
@@ -194,9 +197,9 @@ room before the step is worked out (`Stage.tsx`), or the home would stand where 
 
 `ui/Inspector.tsx`. The lamp's glass in its own light, its switch, brightness, warmth and glass beads for colour. The
 words under the name say what the lamp says it is doing: "Waiting for the lamp" until it has answered.
-The switch has its word, On or Off, right beside it. Brightness stands between a small sun and a big one.
+The switch stands in the row of the name on every screen; only a lamp that has not answered has words over it. Brightness stands between a small sun and a big one.
 Warmth is a word ("Warm white") on a dimmer between a candle and a snowflake (the sun means bright, on the dimmer over it). The exact kelvin, how high the lamp hangs and whether it
-answered are behind the small **Details**. On a phone the switch stands in the row of the name, and the sheet covers less than half of the screen.
+answered are behind the small **Details**. On a phone the sheet covers less than half of the screen.
 
 ### A room on Home
 

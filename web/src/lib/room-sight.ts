@@ -126,7 +126,9 @@ export function seeRooms(layout: HomeLayout, s: Sight, w: number, h: number): Ro
     for (const back of hit ? [0.004, 0.03, 0.08] : [0]) if (room < 0) room = roomAt(ax + vx * Math.max(0, best - back), az + vz * Math.max(0, best - back));
     if (!hit) return [room, 0];
     const along = (ax + vx * best - hit.x) * hit.ux + (az + vz * best - hit.z) * hit.uz + hit.from;
-    return [room < 0 ? WALL : room, hit.q.openings?.some((o) => Math.abs(along - o.at) < o.width / 2) ? 2 : 1];
+    // The wall under a window is wall.
+    const up = top * (1 - best);
+    return [room < 0 ? WALL : room, hit.q.openings?.some((o) => Math.abs(along - o.at) < o.width / 2 && up < (o.head ?? 2.1) && up > (o.kind === 'door' ? 0 : o.sill ?? 0.45)) ? 2 : 1];
   };
 
   // Only the part of the canvas the home is on: the box of its corners.
@@ -213,11 +215,11 @@ const LEAD = 260;
 const TURNS = 4;
 
 /** Covering furniture counts as this many px away from the middle of the room; what the room is known by, as many again. */
-const COVER = 400;
+const COVER = 1100;
 /** Lying on the mark of a lamp counts as this many. */
 const TOUCH = 400;
-/** Standing on a wall and not on the floor counts as this many, and on a window or a door as many again. */
-const HANG = 260;
+/** Standing on a wall and not on the floor counts as this many, and on a window or a door so many more. */
+const HANG = 180, GLASS = 480;
 /** What a kitchen and a bathroom are known by. In a small picture a name that would cover much of it stands beside the home instead. */
 const FITTED = new Set(['counter', 'island', 'fridge', 'sink', 'toilet', 'bathtub', 'shower', 'washing_machine']);
 const MOST = 0.7;
@@ -306,7 +308,7 @@ export function standNames(
             if (d * (tight ? SMALL.far : 1) + more >= far || !good(x, y)) continue;
             const r = rect(x, y, k), cost = tight
               ? more + SMALL.far * d + SMALL.cover * (over(r) + 0.5 * over(r, known)) + SMALL.hang * over(r, hung) + SMALL.glass * over(r, glazed) + SMALL.top * over(r, tops) + SMALL.out * over(r, bare) + (h ? TOUCH * touches(r) : 0)
-              : d + COVER * (over(r) + (known ? over(r, known) : 0) + (high ? 2 * over(r, high) : 0)) + HANG * on(r) + (h ? TOUCH * touches(r) : 0);
+              : d + COVER * (over(r) + (known ? over(r, known) : 0) + (high ? 2 * over(r, high) : 0)) + (hung ? HANG * over(r, hung) : 0) + (glazed ? GLASS * over(r, glazed) : 0) + (h ? TOUCH * touches(r) : 0);
             if (cost < far) { far = cost; best = { x, y, less: k !== n }; }
           }
         }
