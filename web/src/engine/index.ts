@@ -1108,7 +1108,7 @@ export async function createHouse(
   /** Fits the sun's shadow box tightly around what it falls on: the home, and seen from outside the building with it. */
   function fitShadow() {
     const box = light.aside ? model.bounds : light.boxes().sun, whole = box !== model.bounds && !!building;
-    const fit = fitSunShadow(box, light.plain ? currentSky.direction : light.toSun, whole ? building!.bounds.min.y : ground.position.y);
+    const fit = fitSunShadow(box, light.plain ? currentSky.direction : light.sunIn, whole ? building!.bounds.min.y : ground.position.y);
     const side = Math.round(light.shadowSize(shadowMapSize));
     if (sun.shadow.mapSize.x !== side) {
       sun.shadow.mapSize.setScalar(side);
@@ -1146,7 +1146,7 @@ export async function createHouse(
     hemi.groundColor.set(s.hemiGround);
     hemi.intensity = s.hemiIntensity;
     light.backdrop.set(s.hemiSky);
-    if (light.software) light.toSun.copy(s.direction).normalize();
+    if (light.software) light.sunIn.copy(light.toSun.copy(s.direction).normalize());
     applyTourFill(light.aside);
     (ground.material as THREE.ShadowMaterial).opacity = s.castShadow ? Math.min(0.32, s.sunIntensity * 0.12) : 0;
   }
@@ -1384,7 +1384,7 @@ export async function createHouse(
    */
   function lookOut() {
     const out = !!walkState && !poseTween && !light.aside;
-    if (out && building && !light.software) building.house.sunOn(renderer, light.sunlit, smallScreen());
+    if (out && building && !light.software) building.house.sunOn(renderer, light.sunOutside, smallScreen());
     if (!building || building.lookOut === out) return;
     building.lookOut = out;
     applyFade(fade);
@@ -3790,7 +3790,7 @@ export async function createHouse(
     want: () => street.want(),
     ...(light.warms && { step: (scene: THREE.Scene, eye: THREE.Camera) => light.warmer.step(scene, eye, 'photo', 1) }),
     lend: (night, withStreet, use) => (building && outside.house
-      ? (night || building.house.sunOn(renderer, light.sunlit, smallScreen()), building).lend(night, withStreet && street.on, (root) => street.lend(night, use, { house: root, sky: light.sky.dome, alone: !withStreet })) : withStreet && street.lend(night, use)),
+      ? (night || building.house.sunOn(renderer, light.sunOutside, smallScreen()), building).lend(night, withStreet && street.on, (root) => street.lend(night, use, { house: root, sky: light.sky.dome, alone: !withStreet })) : withStreet && street.lend(night, use)),
   };
 
   const house: House = {

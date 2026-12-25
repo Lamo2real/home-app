@@ -221,11 +221,16 @@ vec3 hsSkyAt(vec3 r) {
   #endif
   return c;
 }
+#ifdef LT_LIT
+#define HS_SUN_WAY ltSunWay(directionalLights[0].direction)
+#else
+#define HS_SUN_WAY directionalLights[0].direction
+#endif
 // The sun: toward it in the world, and its strength. The first light that throws a shadow.
 void hsSun(out vec3 to, out vec3 e) {
   to = vec3(0.0, 1.0, 0.0); e = vec3(0.0);
   #if ( NUM_DIR_LIGHTS > 0 )
-    to = inverseTransformDirection(directionalLights[0].direction, viewMatrix); e = directionalLights[0].color;
+    to = inverseTransformDirection(HS_SUN_WAY, viewMatrix); e = directionalLights[0].color;
     #ifdef LT_LIT
       e *= 1.0 - ltMode.y; // in the still view this light stands in for a piece of the sky, one after another
     #endif
@@ -239,7 +244,7 @@ uniform highp sampler2DShadow hsSunMap; uniform mat4 hsSunAt; uniform vec4 hsSun
 float hsSunlit(vec3 p, vec3 n) {
   if (hsOut < 0.5 || hsSunTo.w <= 0.0) return 1.0;
   #if ( NUM_DIR_LIGHTS > 0 )
-    if (dot(inverseTransformDirection(directionalLights[0].direction, viewMatrix), hsSunTo.xyz) < 0.9995) return 1.0;
+    if (dot(inverseTransformDirection(HS_SUN_WAY, viewMatrix), hsSunTo.xyz) < 0.9995) return 1.0;
   #endif
   // Taken a little before the wall, further the more the light skims it: so a wall never shades itself.
   float c = max(dot(n, hsSunTo.xyz), 0.0), t = hsSunTo.w;
@@ -850,13 +855,13 @@ reflectedLight.directDiffuse += BRDF_Lambert(material.diffuseColor) * (hsStreet(
 { vec3 flat_ = mix(vec3(1.0), vec3(1.22, 0.97, 0.8), hsMoon * smoothstep(0.985, 0.998, vHsN.y)); reflectedLight.directDiffuse *= flat_; reflectedLight.indirectDiffuse *= flat_; reflectedLight.indirectSpecular *= flat_; reflectedLight.directSpecular *= flat_; }
 // The side that looks at the sun is the brightest thing beside those rooms, and was nearly white: held back whole, its shadows with it, so its plaster keeps its cream.
 #if NUM_DIR_LIGHTS > 0
-{ float hold = 1.0 - 0.3 * hsCutOpen * (1.0 - hsLit) * (1.0 - hsOut) * (1.0 - abs(vHsN.y)) * smoothstep(0.3, 0.65, hsPale) * clamp(dot(normal, directionalLights[0].direction), 0.0, 0.5); reflectedLight.directDiffuse *= hold; reflectedLight.indirectDiffuse *= hold; }
+{ float hold = 1.0 - 0.3 * hsCutOpen * (1.0 - hsLit) * (1.0 - hsOut) * (1.0 - abs(vHsN.y)) * smoothstep(0.3, 0.65, hsPale) * clamp(dot(normal, HS_SUN_WAY), 0.0, 0.5); reflectedLight.directDiffuse *= hold; reflectedLight.indirectDiffuse *= hold; }
 #endif
 // The cut round the open home lies in the shade of walls that are not drawn, with bits of sun through their windows, and would look torn: it has the sky's even light and a share of the sun, by the way it faces alone.
 if (HS_COPING || HS_SAWN) {
   reflectedLight.directDiffuse = vec3(0.0); reflectedLight.directSpecular = vec3(0.0); reflectedLight.indirectSpecular *= 0.3;
   #if NUM_DIR_LIGHTS > 0
-  reflectedLight.directDiffuse += 0.5 * BRDF_Lambert(material.diffuseColor) * directionalLights[0].color * (HS_SAWN ? 0.35 : max(dot(normal, directionalLights[0].direction), 0.0)) * hsOpen;
+  reflectedLight.directDiffuse += 0.5 * BRDF_Lambert(material.diffuseColor) * directionalLights[0].color * (HS_SAWN ? 0.35 : max(dot(normal, HS_SUN_WAY), 0.0)) * hsOpen;
   #endif
   reflectedLight.indirectDiffuse = hsGrey(reflectedLight.indirectDiffuse, 0.4) * mix(1.7, 1.0, hsLit);
 }

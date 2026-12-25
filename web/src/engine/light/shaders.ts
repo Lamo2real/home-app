@@ -45,6 +45,10 @@ uniform vec4 ltHaze;
 uniform vec4 ltFill;
 vec3 ltW; vec3 ltWn;
 #ifdef LT_OUTSIDE
+// Toward the sun as the camera sees it, for what stands outside: a fixed mood's sun may come in at your windows from another side (rooms.ts sunInto). The still view's pieces of the sky keep their own way.
+uniform vec4 ltSunOut;
+bool ltOwnSun() { return ltSunOut.w > 0.5 && ltMode.y < 0.5; }
+vec3 ltSunWay(vec3 way) { return ltOwnSun() ? mat3(viewMatrix) * ltSunOut.xyz : way; }
 // Never in the home, said before anything is built: all that is only for its rooms is left out of these shaders, and there are many of them.
 const float ltIn = 0.0; const float ltFar = 1.0; const float ltUnder = 1.0;
 #else
@@ -631,6 +635,10 @@ export function installLight() {
   // highlights: a floor would show one dot for every direction.
   swap(C, 'lights_fragment_begin', 'getDirectionalLightInfo( directionalLight, directLight );', `getDirectionalLightInfo( directionalLight, directLight );
 		#if defined( LT_LIT ) && UNROLLED_LOOP_INDEX == 0
+		#ifdef LT_OUTSIDE
+		// (The shadows in three's map are those of the sun in the room; what is outside has its own: house/sun-map.ts, street/light.ts.)
+		if ( ltOwnSun() ) { directLight.direction = ltSunWay( directLight.direction ); directLight.visible = false; }
+		#endif
 		vec3 ltShine = reflectedLight.directSpecular;
 		material.specularColor = ltF0; material.specularF90 = ltF90; material.roughness = ltR0;
 		// A floor in the sun is wood in the sun, not a mirror of it.

@@ -258,7 +258,11 @@ ${rich ? CAR_SHAPE : ''}
       #ifdef LT_LIT
       one = ltMode.y > 0.5 ? 0.0 : 1.0; // the still view's pieces of the sky come through no leaf
       #endif
-      vec3 to = directionalLights[0].direction; float away = max(0.0, -dot(normal, to)), through = pow(max(0.0, dot(normalize(vViewPosition), -to)), 3.0);
+      vec3 to = directionalLights[0].direction;
+      #ifdef LT_LIT
+      to = ltSunWay(to);
+      #endif
+      float away = max(0.0, -dot(normal, to)), through = pow(max(0.0, dot(normalize(vViewPosition), -to)), 3.0);
       stLamps += one * directionalLights[0].color * stLit * (1.0 - 0.85 * stBare) * (0.06 + 0.26 * away + 0.36 * through) * vec3(1.1, 1.12, 0.72); }
     #endif
   }`, rough: 'roughnessFactor = 0.9;',

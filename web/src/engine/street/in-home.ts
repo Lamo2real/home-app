@@ -149,7 +149,7 @@ export class StreetHost {
   lend(night: boolean, use: (scene: THREE.Scene, lift: number) => void, own: { house?: THREE.Object3D; sky?: THREE.Object3D; alone?: boolean } = {}): boolean {
     const { house } = own, dome = night || own.alone ? undefined : own.sky, s = own.alone ? null : this.street, now = this.sky, home = this.root.parent;
     if (!(s || house) || !now || !home) return false;
-    const sky = night ? NIGHT : now, scene = new THREE.Scene(), was = this.root.visible, out = lt.ltOut.value.slice(), walking = lt.ltHome.value[3]!;
+    const sky = night ? NIGHT : now, scene = new THREE.Scene(), was = this.root.visible, out = lt.ltOut.value.slice(), sunOut = lt.ltSunOut.value[3]!, walking = lt.ltHome.value[3]!;
     const sun = new THREE.DirectionalLight(sky.sunColor, sky.sunIntensity), hemi = new THREE.HemisphereLight(sky.hemiSky, sky.hemiGround, sky.hemiIntensity);
     sun.position.set(sky.direction.x, sky.direction.y, sky.direction.z);
     try {
@@ -164,6 +164,7 @@ export class StreetHost {
       // A night outside looks the same in every photograph, whatever the home's own picture is set for now.
       if (night) { s?.setSky({ ...sky, ...this.weather }); lt.ltOut.value.set(NIGHT_SEEN); }
       lt.ltHome.value[3] = 1; // as you see it standing in a room
+      lt.ltSunOut.value[3] = 0; // this scene has a sun of its own
       if (this.clear) s?.clearView(false, true); // whatever steps aside in the building view stands in a window
       use(scene, night ? 1 : (sky.exposure ?? 1) * DAY_LIFT);
     } finally {
@@ -172,7 +173,7 @@ export class StreetHost {
       if (s) { home.add(this.root); this.root.visible = was; s.dome.visible = false; }
       if (night) this.light();
       if (this.clear) s?.clearView(true, true);
-      lt.ltOut.value.set(out); lt.ltHome.value[3] = walking;
+      lt.ltOut.value.set(out); lt.ltHome.value[3] = walking; lt.ltSunOut.value[3] = sunOut;
       sun.dispose(); hemi.dispose();
     }
     return true;

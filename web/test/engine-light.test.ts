@@ -345,7 +345,7 @@ describe('the rooms (docs/LIVE-SUN.md "The rooms")', () => {
   });
 
   it('another sky ends a still view that is half made, so it cannot put the old sun back', () => {
-    const stop = vi.fn(), requestRender = vi.fn(), at = { still: { running: true, stop }, aside: true, mode: { kind: 'preset', time: 'night' }, azimuth: () => 0, toSun: new THREE.Vector3(), h: { requestRender } };
+    const stop = vi.fn(), requestRender = vi.fn(), at = { still: { running: true, stop }, aside: true, mode: { kind: 'preset', time: 'night' }, azimuth: () => 0, toSun: new THREE.Vector3(), sunIn: new THREE.Vector3(), h: { requestRender } };
     HomeLight.prototype.resky.call(at as unknown as HomeLight);
     expect(stop).toHaveBeenCalledTimes(1);
     expect(requestRender).toHaveBeenCalled();

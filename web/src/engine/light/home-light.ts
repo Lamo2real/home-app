@@ -152,6 +152,8 @@ export class HomeLight {
   mood: Mood = MOODS.night;
   /** Toward the sun (or the moon) of this light. */
   readonly toSun = new THREE.Vector3(0.3, 0.8, 0.5).normalize();
+  /** Toward the sun that comes in at the windows: the same one, but in a corner room you walked into under a fixed mood (rooms.ts sunInto). */
+  readonly sunIn = this.toSun.clone();
   readonly sky: SkyView;
   readonly surfaces: Surfaces;
   readonly still: StillView | null;
@@ -209,7 +211,7 @@ export class HomeLight {
     this.contact = gl && !this.software ? new FloorContact(renderer) : null;
     this.still = gl && !this.software ? new StillView({
       renderer, scene, camera: h.camera, sun: h.sun, sky: this.sky,
-      mood: () => this.mood, toSun: () => this.toSun, place: () => this.place(), boxes: () => this.boxes(), fixtures: () => h.model.fixtures.values(),
+      mood: () => this.mood, toSun: () => this.sunIn, place: () => this.place(), boxes: () => this.boxes(), fixtures: () => h.model.fixtures.values(),
       windows: () => this.seenWindows(), tiled: () => !!this.here()?.tiled, lid: () => h.model.roof,
       things: () => [this.caster.things, h.figure], restWalls: (on) => { this.caster.wallsRest = on; }, reducedMotion: h.reducedMotion, warmer: this.warmer, before: h.beforeStill,
     }, this.stillCount(), () => { this.pace.worst(); h.requestRender(); }) : null;
@@ -285,6 +287,7 @@ export class HomeLight {
   /** The light of the mood as it stands, all of it again (a sky, a building, the tour's end). */
   resky() {
     const { mode } = this;
+    let inside: THREE.Vector3 | undefined;
     // A still view half made has the lights set up its own way: it would put the old sun back over the new one.
     if (this.still?.running) { this.still.stop(); this.h.requestRender(); }
     if (mode.kind === 'live') {
@@ -297,9 +300,12 @@ export class HomeLight {
         const [turn, up] = PRESET_SUN[mode.time], a = this.azimuth() + (turn * Math.PI) / 180, e = (up * Math.PI) / 180;
         this.toSun.set(Math.sin(a) * Math.cos(e), Math.sin(e), Math.cos(a) * Math.cos(e));
         const room = this.sunFor ? this.rooms.list.find((r) => r.ids.includes(this.sunFor!)) : undefined;
-        if (room && this.mood.sunE > 0.05) sunInto(room, this.toSun, this.mood.sunE > 3);
+        if (room && this.mood.sunE > 0.05) { inside = this.toSun.clone(); sunInto(room, inside); sunInto(room, this.toSun, this.mood.sunE > 3); }
       }
     }
+    // Nobody in a room can tell the one from the other: the sun lies on the floor, and the house across stands in it too.
+    this.sunIn.copy(inside ?? this.toSun);
+    put('ltSunOut', this.toSun.x, this.toSun.y, this.toSun.z, this.sunIn.distanceTo(this.toSun) > 1e-4 ? 1 : 0);
     if (this.aside) return;
     // Another mood is a cut, for the eye too; Live's sun creeping on is not.
     if (!this.creep) this.eye = null;
@@ -322,10 +328,10 @@ export class HomeLight {
     if (next === this.sunFor) return;
     this.sunFor = next;
     if (this.software || this.mode.kind !== 'preset') return;
-    const was = this.toSun.clone(), eye = this.eye;
+    const was = this.toSun.clone(), wasIn = this.sunIn.clone(), eye = this.eye;
     this.resky();
     this.eye = eye;
-    if (was.distanceTo(this.toSun) > 1e-4) this.h.refit();
+    if (was.distanceTo(this.toSun) > 1e-4 || wasIn.distanceTo(this.sunIn) > 1e-4) this.h.refit();
   }
   private sunFor: string | null = null;
   /** How much the picture outside the windows is held back, 1: not at all. */
@@ -465,7 +471,9 @@ export class HomeLight {
   private readonly bulb = new THREE.Vector3();
 
   /** Toward the sun when it shines (the figure's shadow follows it), else null. */
-  get sunlit(): THREE.Vector3 | null { return this.h.sun.intensity > 0.05 ? this.toSun : null; }
+  get sunlit(): THREE.Vector3 | null { return this.h.sun.intensity > 0.05 ? this.sunIn : null; }
+  /** The same for the house across the yard. */
+  get sunOutside(): THREE.Vector3 | null { return this.h.sun.intensity > 0.05 ? this.toSun : null; }
 
   // ---------- the tour's old look ----------
 
@@ -494,7 +502,7 @@ export class HomeLight {
     this.sky.dome.visible = !on && !plain;
     this.surfaces.far.visible = !on;
     ground.visible = on;
-    if (on) for (const k of ['ltMode', 'ltShade', 'ltHaze', 'ltOut', 'ltWb', 'ltSkyIn', 'ltHome', 'ltInside', 'ltPatchIn', 'ltDay', 'ltStreetTint', 'ltFill'] as const) put(k, 0, 0, 0, 0);
+    if (on) for (const k of ['ltMode', 'ltShade', 'ltHaze', 'ltOut', 'ltWb', 'ltSkyIn', 'ltHome', 'ltInside', 'ltSunOut', 'ltPatchIn', 'ltDay', 'ltStreetTint', 'ltFill'] as const) put(k, 0, 0, 0, 0);
     else put('ltShade', 0, 1, 0);
   }
 
@@ -565,7 +573,7 @@ export class HomeLight {
     if (!this.light || k !== target || !cut || wb.some((v, i) => Math.abs(v / this.lightFor[i]! - 1) > 0.01)) {
       this.lightFor = [...wb] as Rgb;
       this.points ??= this.findPoints();
-      this.light = lightRooms(this.rooms, model.fixtures.values(), this.points, this.sky.wallSky, this.open, k > 0.5 && m.sunE > 0.05 ? { to: this.toSun, light: state.sun } : undefined, this.greyed(wb, (1 - day) * (1 - k)), 1 + DOORS_ABOVE * (1 - day) * (1 - k));
+      this.light = lightRooms(this.rooms, model.fixtures.values(), this.points, this.sky.wallSky, this.open, k > 0.5 && m.sunE > 0.05 ? { to: this.sunIn, light: state.sun } : undefined, this.greyed(wb, (1 - day) * (1 - k)), 1 + DOORS_ABOVE * (1 - day) * (1 - k));
       this.glassFor = -2;
     }
     const made = this.caster.make([...model.fixtures.values()].map((v) => v.group), [model.roof, this.h.shutIn()]), left = this.caster.leaveOut(this.h.gone?.() ?? [], this.h.low?.());
@@ -630,7 +638,7 @@ export class HomeLight {
 
   /** Where the sun's patches lie on the floor of the room you stand in, and what they send back up (shaders.ts `ltBounce`). */
   private patches(at: RoomShape | undefined | null, here: number, sun: number) {
-    const seen = at && sun > 0.01 ? sunPatches(at, this.toSun).slice(0, MAX_PATCHES) : [];
+    const seen = at && sun > 0.01 ? sunPatches(at, this.sunIn).slice(0, MAX_PATCHES) : [];
     for (let i = 0; i < MAX_PATCHES; i++) { const q = seen[i]; put('ltPatch', q?.at[0] ?? 0, 0, q?.at[1] ?? 0, q?.size ?? 0, i); }
     // (`size` is what comes in by the window, square to the sun: the patch is longer, and as much dimmer.)
     const c = this.mood.sun;
