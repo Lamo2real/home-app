@@ -11,7 +11,51 @@ const cursorAt = (page: Page, x: number, y: number) =>
     return el ? `${el.tagName.toLowerCase()}:${getComputedStyle(el).cursor}` : 'none';
   }, [x, y]);
 
+/** Every element on the page that would show anything but the arrow. */
+const odd = (page: Page) => page.evaluate(() => [...document.querySelectorAll('*')].flatMap((e) => {
+  const c = [null, '::before', '::after'].map((p) => getComputedStyle(e, p).cursor);
+  return c.every((x) => x === 'default') ? [] : [`${e.tagName}.${e.getAttribute('class')}: ${c}`];
+}));
+
 test.describe('the cursor is always the default arrow', () => {
+  test('on every page, text fields too', async ({ page }) => {
+    test.slow();
+    for (const path of ['/', '/rooms', '/scenes', '/plan', '/tour', ...['start', 'lights', 'home', 'sun', 'building', 'app', 'people', 'me', 'help', 'credits'].map((s) => `/settings/${s}`)]) {
+      await page.goto(`${path}?demo=1`);
+      await storeReady(page);
+      await expect(page.locator('button').first()).toBeAttached();
+      expect(await odd(page), path).toEqual([]);
+    }
+  });
+
+  test('the browser never drags a link or a picture itself, which would bring its own pointer', async ({ page }) => {
+    await page.goto('/settings/credits?demo=1');
+    const link = page.locator('a[href]').first();
+    await expect(link).toBeVisible();
+    expect(await link.evaluate((a) => a.dispatchEvent(new DragEvent('dragstart', { bubbles: true, cancelable: true })))).toBe(false);
+  });
+
+  test('what you point at and press shows it instead', async ({ page }, info) => {
+    test.skip(isPhone(info), 'a finger does not point');
+    await page.goto('/settings/me?demo=1');
+    const look = (l: Locator) => l.evaluate((e) => { const s = getComputedStyle(e); return [s.filter, s.backgroundColor, s.outlineStyle, s.outlineColor, s.scale].join(' '); });
+    const nav = page.getByRole('navigation', { name: 'Settings' });
+    await expect(nav).toBeVisible();
+    for (const l of [nav.getByRole('button').first(), tabs(page, false).getByRole('button', { name: 'Rooms' }), page.locator('.side-room-btn').first(), page.locator('.side-rooms .switch, .switch').first(), page.getByRole('switch', { name: /Play sounds/ })]) {
+      await page.mouse.move(2, 2);
+      const rest = await look(l);
+      await l.hover();
+      await expect.poll(() => look(l)).not.toBe(rest);
+      expect(await odd(page)).toEqual([]);
+    }
+    const row = nav.getByRole('button').first();
+    await row.hover();
+    await page.mouse.down();
+    await expect.poll(() => row.evaluate((e) => getComputedStyle(e).scale)).not.toBe('none');
+    await page.mouse.move(2, 2); // let go elsewhere: nothing is chosen
+    await page.mouse.up();
+  });
+
   test('buttons, rows, tabs, scene chips and the 3D view', async ({ page }, info) => {
     await page.goto('/?demo=1');
     await expect(page.getByRole('navigation', { name: 'Scenes' })).toBeVisible();
@@ -35,12 +79,7 @@ test.describe('the cursor is always the default arrow', () => {
     expect(await cursorAt(page, cx + 40, cy + 10)).toMatch(/:default$/);
     await page.mouse.up();
 
-    // Every element on the page: nothing but the arrow, except text fields.
-    const odd = await page.evaluate(() => [...document.querySelectorAll('*')].flatMap((e) => {
-      const c = getComputedStyle(e).cursor;
-      return c === 'default' || (c === 'text' && e.matches('input, textarea')) ? [] : [`${e.tagName}.${e.className}: ${c}`];
-    }));
-    expect(odd).toEqual([]);
+    expect(await odd(page)).toEqual([]);
 
     await nav.getByRole('button', { name: 'Settings' }).click();
     await expect(page.getByRole('navigation', { name: 'Settings' })).toBeVisible();
@@ -51,7 +90,7 @@ test.describe('the cursor is always the default arrow', () => {
     expect(disabled.every((c) => c === 'default')).toBe(true);
   });
 
-  test('the Plan: canvas, tools, while dragging a piece and the compass; text fields keep the I-beam', async ({ page }) => {
+  test('the Plan: canvas, tools, while dragging a piece and the compass; text fields keep the arrow too', async ({ page }) => {
     await page.goto('/plan?demo=1');
     await expect(page.getByRole('application', { name: /Floor plan/ })).toBeVisible();
     await storeReady(page);
@@ -99,7 +138,7 @@ test.describe('the cursor is always the default arrow', () => {
       await page.mouse.up();
     }
 
-    // A number field keeps the typing I-beam.
+    // A number field has the arrow as well; the line that blinks in it says where you type.
     // On the phone the bottom sheet can be mid-animation when the wall is tapped, so select and open
     // the inspector until the field shows (slow software WebGL on CI makes this race visible).
     const length = page.getByLabel('Length', { exact: true });
@@ -110,7 +149,7 @@ test.describe('the cursor is always the default arrow', () => {
       await openPanel(page);
       await expect(length).toBeVisible({ timeout: 3000 });
     }).toPass({ timeout: 30_000 });
-    expect(await cursorOf(length)).toBe('text');
+    expect(await cursorOf(length)).toBe('default');
   });
 });
 

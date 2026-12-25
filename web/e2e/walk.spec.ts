@@ -692,10 +692,12 @@ test('with the mouse locked every move turns, a click switches the lamp under th
   await page.waitForTimeout(100);
   expect(await locked(page)).toBe(true);
   expect(await page.evaluate(() => window.__lumen!.house!.walkMouse)).toEqual({ locked: true, supported: true, asking: false });
+  // The browser hides its arrow while it holds the mouse: the same one stands in the middle, its tip where a click acts.
+  await expect(page.locator('.walk-dot[data-arrow] svg')).toBeVisible();
   await settled(page);
   await openMore(page);
   await page.getByRole('button', { name: 'How to walk around' }).click();
-  await expect(page.locator('.walk-hint')).toHaveText('Move the mouse to look around. W A S D to walk. Click a lamp under the dot, or press E, to turn it on or off. Click a wall to measure it. V to see through your own eyes. Esc frees the mouse; Esc again to leave.');
+  await expect(page.locator('.walk-hint')).toHaveText('Move the mouse to look around. W A S D to walk. Click a lamp under the arrow, or press E, to turn it on or off. Click a wall to measure it. V to see through your own eyes. Esc frees the mouse; Esc again to leave.');
   // Every move turns by a drag's rate, on and on: no arrow to run out of room.
   const s0 = (await spot(page))!;
   for (let i = 0; i < 10; i++) await lockedMove(page, 200, 0);

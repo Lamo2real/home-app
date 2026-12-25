@@ -6,6 +6,7 @@ import { Auth } from './auth/auth';
 import { startInstallCapture } from './lib/install';
 import { readInvite } from './lib/invite';
 import { forgetPhotos } from './lib/photo-store';
+import { keepOneArrow } from './lib/pointer';
 import { startSoundUnlock } from './lib/sound';
 import { startUpdates } from './lib/update';
 import { DemoProvider } from './providers/demo';
@@ -24,6 +25,8 @@ import './styles/app.css';
 startInstallCapture();
 // The page's light (docs/LOOK.md "One light"), before the first paint: the sky picked last time, or day and night by the clock.
 firstLight();
+// One arrow, always: the browser never starts a drag of its own, which would bring its own pointer.
+keepOneArrow();
 // The click sounds' AudioContext starts inside the first tap or key press (iOS needs that).
 startSoundUnlock();
 
