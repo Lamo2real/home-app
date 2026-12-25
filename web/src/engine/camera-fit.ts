@@ -121,11 +121,11 @@ export function outsideInsets(w: number, h = Infinity): FitInsets {
   return { l: 14, r: 14, t: Math.max(12, ins.t - 72), b: Math.max(12, ins.b - 10) };
 }
 
-/** From the air on a computer: room over the roof for the home's own sign, which the lower shelf of scenes out here gives back. */
-const SIGN = 44;
+/** From the air on a computer: room over the roof for the home's own sign; the lower shelf of scenes out here gives back that and more, so the building is as large as it can be whole. */
+const SIGN = 40, SHELF = 62;
 export function airInsets(w: number, h: number, polar: number): FitInsets {
-  const ins = outsideInsets(w, h), up = w < 768 || h <= LOW ? 0 : SIGN * (1 - fromStreet(polar));
-  return { ...ins, t: ins.t + up, b: ins.b - up };
+  const ins = outsideInsets(w, h), up = w < 768 || h <= LOW ? 0 : 1 - fromStreet(polar);
+  return { ...ins, t: ins.t + SIGN * up, b: ins.b - SHELF * up };
 }
 
 /** How much nearer than the whole building you ask to be before the camera goes in, as a share of that distance. */
