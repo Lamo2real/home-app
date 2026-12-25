@@ -390,7 +390,7 @@ export function TourStep(p: {
           {photo && (photo.url
             ? (
               <div className="imp-photo">
-                <img className="imp-thumb" src={photo.url} alt={`Photo ${si + 1} of the ${room.name}`} onClick={() => setViewing(si)} />
+                <img className="imp-thumb" data-press="" src={photo.url} alt={`Photo ${si + 1} of the ${room.name}`} onClick={() => setViewing(si)} />
                 <div className="imp-actions">
                   <button className="btn large" onClick={() => setViewing(si)}><Maximize2 size={18} aria-hidden="true" /> See it full screen</button>
                   {onPhone && originals.current.has(key) && <button className="btn large imp-save" onClick={() => save([key])}><Download size={18} aria-hidden="true" /> Save to my phone</button>}

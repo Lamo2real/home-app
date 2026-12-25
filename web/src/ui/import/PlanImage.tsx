@@ -105,7 +105,7 @@ export function ProposalCanvas(p: {
         const sel = p.pick?.type === 'room' && p.pick.id === r.id;
         return (
           <polygon key={r.id} points={r.polygon.map(pt).join(' ')} className="imp-prop-room" data-off={off || undefined} data-selected={sel || undefined}
-            strokeWidth={2 * k} onClick={() => p.onPick(sel ? null : { type: 'room', id: r.id })} data-room={r.id} />
+            strokeWidth={2 * k} onClick={() => p.onPick(sel ? null : { type: 'room', id: r.id })} data-room={r.id} data-press="" />
         );
       })}
       {plan.walls.map((w) => {
@@ -126,7 +126,7 @@ export function ProposalCanvas(p: {
             })}
             {/* A wide invisible stroke: a wall is easy to tap. */}
             <line x1={px(w.a[0])} y1={px(w.a[1])} x2={px(w.b[0])} y2={px(w.b[1])} className="imp-prop-hit" strokeWidth={48 * k}
-              onClick={() => p.onPick(sel ? null : { type: 'wall', id: w.id })} data-wall={w.id} />
+              onClick={() => p.onPick(sel ? null : { type: 'wall', id: w.id })} data-wall={w.id} data-press="" />
           </g>
         );
       })}

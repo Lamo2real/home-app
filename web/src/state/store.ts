@@ -628,6 +628,13 @@ export class Store {
     else this.set({ status: 'error', message });
   }
 
+  /** Something just asked for did not happen. A new message is heard by itself; the same one again, or none, is heard here. */
+  private refuse(say: () => void) {
+    const was = this.state.message;
+    say();
+    if (this.state.message === was) playSound('error');
+  }
+
   setVisible(visible: boolean) {
     this.visible = visible;
     if (visible && this.state.status === 'ready') { void this.refresh(); this.schedule(); }
@@ -908,7 +915,7 @@ export class Store {
     const home = this.state.home;
     if (!home) return;
     const any = hueRoomId ? home.lights.some((l) => l.roomId === hueRoomId) : home.lights.length > 0;
-    if (!any) { this.set({ message: 'There are no lamps to set yet. Add them in the Philips Hue app.' }); return; }
+    if (!any) { this.refuse(() => this.set({ message: 'There are no lamps to set yet. Add them in the Philips Hue app.' })); return; }
     const { commands, expected } = planScene(scene, home, hueRoomId, intendedHome(home, this.state.pending));
     if (scene.timeOfDay && !hueRoomId) this.set({ timeOfDay: scene.timeOfDay });
     playSound('success');
@@ -922,7 +929,7 @@ export class Store {
     catch (e) {
       // Something the owner just asked for did not happen: say so, not only the quiet "behind" note.
       if (isRateLimited(e) && this.state.status === 'ready') { this.slowDown(); this.set({ hueBusy: true, message: 'Hue is busy. Try that scene again in a moment.' }); return; }
-      this.fail(e);
+      this.refuse(() => this.fail(e));
     }
   }
 
@@ -1352,14 +1359,14 @@ export class Store {
   async saveCustomScene(scene: AppScene): Promise<boolean> {
     const targets = Object.keys(scene.lights ?? {}).length + Object.keys(scene.rooms ?? {}).length
       + Object.keys(scene.archetypes ?? {}).length + (scene.default ? 1 : 0);
-    if (!targets) { this.set({ message: 'There are no lamps to save in a scene yet.' }); return false; }
+    if (!targets) { this.refuse(() => this.set({ message: 'There are no lamps to save in a scene yet.' })); return false; }
     try {
       const saved = await this.provider.saveScene(scene);
       playSound('success');
       this.set({ customScenes: [...this.state.customScenes.filter((s) => s.id !== saved.id), saved] });
       return true;
     } catch (e) {
-      this.fail(e);
+      this.refuse(() => this.fail(e));
       return false;
     }
   }
@@ -1371,7 +1378,7 @@ export class Store {
       this.set({ customScenes: this.state.customScenes.filter((s) => s.id !== id) });
       return true;
     } catch (e) {
-      this.fail(e);
+      this.refuse(() => this.fail(e));
       return false;
     }
   }

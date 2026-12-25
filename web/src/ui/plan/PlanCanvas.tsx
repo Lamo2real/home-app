@@ -2169,7 +2169,10 @@ function SizeEditor({ store, layout, editing, size, wallKeep, onClose }: {
       onKeyDown={(e) => {
         if (e.key === 'Escape') { e.stopPropagation(); onClose(); }
         // Enter keeps the name and closes the box (the field has kept it by now).
-        if (e.key === 'Enter' && editing.kind === 'name' && (e.target as HTMLElement).tagName === 'INPUT') { e.stopPropagation(); setTimeout(onClose, 0); playSound('success'); }
+        if (e.key === 'Enter' && editing.kind === 'name' && (e.target as HTMLElement).tagName === 'INPUT') {
+          e.stopPropagation();
+          if ((e.target as HTMLInputElement).value.trim()) { setTimeout(onClose, 0); playSound('success'); } // no name: the field says so, and stays
+        }
       }}>
       <div className="plan-fields">
         {editing.kind === 'name' && nameOf ? (

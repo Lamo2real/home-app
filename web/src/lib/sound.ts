@@ -85,7 +85,7 @@ export function setSoundSettings(patch: Partial<SoundSettings>): SoundSettings {
   };
   if (next.on === cur.on && next.volume === cur.volume) return cur;
   settings = next;
-  if (!next.on) { hush(); heardAt = null; }
+  if (!next.on) { hush(); newPress(); }
   writeItem(SOUND_KEY, JSON.stringify(next));
   listeners.forEach((l) => l());
   return next;
@@ -120,7 +120,8 @@ function context(): AudioContext | null {
       if (!C) return null;
       ctx = new C();
     }
-    if (ctx.state === 'suspended') void ctx.resume().catch(() => {});
+    // Not only 'suspended': after a call or Siri an iPhone leaves it 'interrupted'.
+    if (ctx.state !== 'running' && ctx.state !== 'closed') void ctx.resume().catch(() => {});
     return ctx;
   } catch {
     return null;
@@ -139,6 +140,14 @@ function throttled(key: string, gap: number): boolean {
 /** The sound that began last, so a failure can take its place; and when a click was heard, until the next press. */
 let latest: { master: GainNode; at: number } | null = null;
 let heardAt: number | null = null;
+/** When a failure was last heard, until the next press: that press is told, so its click adds no tap. */
+let failedAt: number | null = null;
+
+/** Something new is pressed: what is heard from here on is about that. A game controller's buttons say so themselves (ui/walk-pad.ts). */
+export function newPress(): void {
+  heardAt = null;
+  failedAt = null;
+}
 
 /** Silences the sound that began last. */
 function hush() {
@@ -176,6 +185,7 @@ function render(name: SoundName, volume: number): boolean {
   // A context the browser holds suspended (no tap yet: iOS, autoplay rules) would keep the sound and
   // play it on the next tap. Drop it instead, unless a tap just happened and is resuming the context.
   if (ac.state !== 'running' && !gestureJustHappened()) return false;
+  if (ac.state !== 'running') hush(); // what waits for the browser is only the last sound, not all at once
   const master = ac.createGain();
   master.gain.value = gainFor(volume);
   master.connect(ac.destination);
@@ -207,12 +217,12 @@ export function playSound(name: SoundName): void {
     if (!s.on || s.volume <= 0) return;
     if (name === 'error' && latest && now() - latest.at < STRAIGHT_AWAY_MS && !throttling(name, THROTTLE_MS)) hush();
     if (throttled(name, THROTTLE_MS)) return;
-    render(name, s.volume);
+    if (render(name, s.volume) && name === 'error') failedAt = now();
   } catch { /* sound never breaks the app */ }
 }
 
-/** What answers a click with a sound. A slider and a place to type are not here: their value is what counts. */
-const PRESSABLE = ['button', 'a[href]', 'summary', 'select', 'label',
+/** What answers a click with a sound; `data-press` marks what is pressed but is no control by itself (a room on a picture). A slider and a place to type are not here: their value is what counts. */
+const PRESSABLE = ['[data-press]', 'button', 'a[href]', 'summary', 'select', 'label',
   ...['checkbox', 'radio', 'button', 'submit', 'reset', 'file', 'color'].map((t) => `input[type='${t}']`),
   ...['button', 'link', 'switch', 'checkbox', 'radio', 'tab', 'option', 'menuitem', 'menuitemradio', 'menuitemcheckbox'].map((r) => `[role='${r}']`)].join(',');
 
@@ -229,6 +239,7 @@ function tap(): void {
   try {
     const s = getSoundSettings();
     if (!s.on || s.volume <= 0) return;
+    if (failedAt !== null && now() - failedAt < SAME_ACTION_MS) { heardAt = now(); return; }
     if (throttled('success', THROTTLE_MS) || render('success', s.volume)) heardAt = now();
   } catch { /* sound never breaks the app */ }
 }
@@ -241,7 +252,7 @@ function tap(): void {
 export function startClickSounds(): () => void {
   let off: { el: Element; x: number; y: number } | null = null;
   const down = (e: PointerEvent) => {
-    heardAt = null;
+    newPress();
     const el = e.button === 0 && e.target instanceof Element ? e.target.closest(':disabled') : null;
     off = el?.matches(PRESSABLE) ? { el, x: e.clientX, y: e.clientY } : null;
   };
@@ -250,11 +261,14 @@ export function startClickSounds(): () => void {
     off = null;
   };
   const cancel = () => { off = null; };
-  const key = () => { heardAt = null; };
   const click = (e: Event) => { const el = pressed(e); if (el) { if (isOff(el)) playSound('error'); else tap(); } };
-  const change = (e: Event) => { if (e.target instanceof HTMLSelectElement) tap(); };
+  const change = (e: Event) => {
+    if (e.target instanceof HTMLSelectElement) tap();
+    // A file picked or a photo taken: some time after the click that asked, and an action of its own.
+    else if (e.target instanceof HTMLInputElement && e.target.type === 'file') newPress();
+  };
   const invalid = () => playSound('error'); // the browser itself refuses a form
-  const on: [string, (e: never) => void][] = [['pointerdown', down], ['pointerup', up], ['pointercancel', cancel], ['keydown', key], ['click', click], ['change', change], ['invalid', invalid]];
+  const on: [string, (e: never) => void][] = [['pointerdown', down], ['pointerup', up], ['pointercancel', cancel], ['keydown', newPress], ['click', click], ['change', change], ['invalid', invalid]];
   for (const [type, fn] of on) window.addEventListener(type, fn as EventListener, { capture: true, passive: true });
   return () => { for (const [type, fn] of on) window.removeEventListener(type, fn as EventListener, true); };
 }
@@ -305,7 +319,7 @@ export function startSoundUnlock(): void {
 export function resetSoundForTests(): void {
   ctx = null;
   latest = null;
-  heardAt = null;
+  newPress();
   lastAt.clear();
   settings = null;
   listeners.clear();

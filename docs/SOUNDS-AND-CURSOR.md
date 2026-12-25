@@ -60,7 +60,8 @@ and a new one has its sound from the start. A click, with a finger, the mouse, k
 - one that is greyed out (`disabled` or `aria-disabled`): Double Buzz
 - a form the browser refuses: Double Buzz
 
-A slider and a place to type have no click sound.
+A slider and a place to type have no click sound. What is pressed but is no control by itself (a room on the import picture, a
+house on the map) is marked `data-press`.
 
 `playSound('error')` is called where the app finds out that something failed or is refused: a lamp that can't be reached, a
 save that fails, a value that can't be used, a sign-in or network error. `playSound('success')` is for what happens without a
@@ -70,7 +71,8 @@ button: a lamp clicked in the 3D view or with a key, a drag on the Plan, a photo
 
 - A sound starts 20 ms after it is asked for. A failure within 100 ms takes the tap back, so a click that fails straight away is
   only a Double Buzz. One that fails later (the bridge says no) is a tap, then a buzz.
-- "It worked" within 2 s of a click that was heard plays nothing: the tap was its sound. The next press ends that.
+- "It worked" within 2 s of a click that was heard plays nothing: the tap was its sound. The next press ends that, and so does picking a file.
+- A failure while the button went down (a field left with a value that can't be used) is heard alone: its click adds no tap.
 - The same sound plays at most once every 60 ms.
 - Errors in audio are swallowed; sound never breaks the app. The `AudioContext` is made on the first press (iOS needs that).
 

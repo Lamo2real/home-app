@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  DEFAULT_SOUND, gainFor, getSoundSettings, playSound, previewSound, readSoundSettings, RECIPES, resetSoundForTests,
+  DEFAULT_SOUND, gainFor, getSoundSettings, newPress, playSound, previewSound, readSoundSettings, RECIPES, resetSoundForTests,
   setSoundSettings, SOUND_KEY, startClickSounds, startSoundUnlock, subscribeSound,
 } from '../src/lib/sound';
 import { memoryStorage } from './fake-provider';
@@ -151,10 +151,44 @@ describe('every click, from one place', () => {
     b.click();
     expect(heard()).toEqual([150, 150]);
     clock += 1000;
+    newPress();
     b.click();
     clock += 400;
     playSound('error');
     expect(heard()).toEqual([150, 150, 1200, 150, 150]);
+  });
+
+  it('refused while the button went down (a field left with a value that can\'t be used): only the buzz, and the next press taps again', () => {
+    const b = put('<button data-it>x</button>');
+    const down = () => b.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
+    down();
+    playSound('error');
+    clock += 90;
+    b.click();
+    playSound('success');
+    expect(heard()).toEqual([150, 150]);
+    clock += 300;
+    down();
+    b.click();
+    expect(heard()).toEqual([150, 150, 1200]);
+  });
+
+  it('a press on a game controller, and a file that was picked, are actions of their own', () => {
+    put('<button data-it>x</button>').click();
+    clock += 300;
+    newPress();
+    playSound('success');
+    clock += 300;
+    put('<input type="file" data-it>').click();
+    clock += 300;
+    document.querySelector('input')!.dispatchEvent(new Event('change', { bubbles: true }));
+    playSound('success');
+    expect(heard()).toEqual([1200, 1200, 1200, 1200]);
+  });
+
+  it('what is pressed but is no control by itself is marked', () => {
+    put('<svg><g data-press="" data-it></g></svg>').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(heard()).toEqual([1200]);
   });
 
   it('greyed out: the buzz, from the press (the browser sends no click), and not when the finger slid away', () => {
@@ -172,6 +206,7 @@ describe('every click, from one place', () => {
   it('a form the browser refuses buzzes; choosing in a drop-down taps', () => {
     put('<input required data-it>').dispatchEvent(new Event('invalid'));
     expect(heard()).toEqual([150, 150]);
+    newPress();
     put('<select data-it><option>a</option></select>').dispatchEvent(new Event('change', { bubbles: true }));
     expect(heard()).toEqual([150, 150, 1200]);
   });
@@ -277,6 +312,14 @@ describe('gesture unlock', () => {
     expect(ctx().oscs).toHaveLength(before);
   });
 
+
+  it('comes back after a phone call: an interrupted context is resumed by the next sound', () => {
+    playSound('success');
+    clock += 1000;
+    (ctx() as { state: string }).state = 'interrupted';
+    playSound('success');
+    expect(ctx().state).toBe('running');
+  });
 
   it('creates and resumes the one context on the first tap, then stops listening', () => {
     startSoundUnlock();

@@ -1074,6 +1074,7 @@ test('Back to the photos keeps the Furniture step as it was and the photo Lumen 
   // Only a look at the photos: everything on the Furniture step is as it was, and only the press itself is heard.
   await page.getByRole('button', { name: 'Back to the photos' }).click();
   await expect(page.getByRole('img', { name: 'Photo 1 of the Living room' })).toBeVisible();
+  await page.waitForTimeout(100); // two presses within 60 ms are one tap
   await clearSounds(page);
   await page.getByRole('button', { name: 'Stop the photo tour' }).click();
   await expect(page.getByRole('button', { name: 'Put Plant back' })).toBeVisible({ timeout: 30_000 });

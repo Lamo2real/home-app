@@ -114,11 +114,11 @@ function NumberField({ label, shown, unit, parse, step, onCommit, disabled, help
   };
 
   // A value typed and not yet committed is kept when the box goes away (another item was picked).
-  const pending = useRef<{ draft: string | null; commit: typeof commit }>({ draft, commit });
-  pending.current = { draft, commit };
+  const pending = useRef({ draft, commit, refused: !!error });
+  pending.current = { draft, commit, refused: !!error };
   useEffect(() => () => {
-    const { draft: d, commit: c } = pending.current;
-    if (d !== null) c(d);
+    const { draft: d, commit: c, refused } = pending.current;
+    if (d !== null && !refused) c(d); // one that was refused has been said
   }, []);
 
   const stepBy = (dir: 1 | -1, big: boolean) => {

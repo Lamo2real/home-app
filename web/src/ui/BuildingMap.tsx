@@ -70,6 +70,7 @@ export function BuildingMap({ site, candidates, pickedId, draft, rooms, photo, o
       const shape = map.L.polygon([c.ring.map(latLng), ...c.holes.map((h) => h.map(latLng))], {
         className: `bmap-building${picked ? ' bmap-picked' : ''}`, weight: picked ? 3 : 2, fillOpacity: picked ? 0.12 : 0.06,
       }).addTo(group);
+      shape.getElement()?.setAttribute('data-press', ''); // it is pressed: lib/sound.ts
       shape.on('click', () => handlers.current.onPick(c.osmId));
     }
     return () => { group.remove(); };
