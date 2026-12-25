@@ -36,7 +36,7 @@ import { BuildingView } from './building';
 import { setHouseBounce } from './house/material';
 import { flightFloor } from '../lib/facade';
 import { flightLens, flightPose, hoverPose, type Pose } from '../lib/flight';
-import { compileAndWait, type Compiler } from './compile-wait';
+import { compileAndWait, Idle, type Compiler } from './compile-wait';
 import { aimDown, BASE_FOV, boxCorners, centreOn, fitDistance, fitHome, homeStance, LOWEST, NEAR, roomBox, viewFor, type CameraView, type FitInsets } from './camera-fit';
 import { LayoutView, type EngineRef, type TourPart } from './layout-view';
 import type { HouseSpec } from '../lib/house-spec';
@@ -44,6 +44,7 @@ import { cutEase, flyEase, FLY_MS } from './light/cut';
 import { HomeLight } from './light';
 import { drawPlain, noCard } from './light/no-card';
 import { smallScreen } from './light/pace';
+import { rememberUnpack } from './unpack-known';
 import { findBacklights, shineBack } from './light/backlight';
 import { squeezeFor } from './pictures/squeeze';
 import { Mirrors } from './mirrors';
@@ -337,6 +338,8 @@ const OUT_SHUTS = 0.4;
 const WARM_MS = 1200;
 /** Without a graphics card it also waits this long after the last press or key, ms. */
 const HANDS_OFF_MS = 4000;
+/** Walking in waits no longer than this for the graphics card, ms. */
+const WALK_WAITS_MS = 2500;
 const TOUCHES = ['pointerdown', 'keydown', 'input', 'wheel'] as const;
 /** The first picture (buildFirst): the simple look's few shaders took longer than this, so this machine has none saved, ms. */
 const FRESH_MS = 150;
@@ -395,8 +398,11 @@ export async function createHouse(
   if (plainly) { made.dispose(); made.forceContextLoss(); made = newRenderer(false); }
   drawPlain(plainly); // before the home is built: its mirrors stay plain pictures there
   const renderer = made;
+  rememberUnpack(renderer.getContext?.() as WebGL2RenderingContext | undefined, renderer.domElement);
   renderer.setPixelRatio(pixelRatioFor(window.devicePixelRatio, quality));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
+  // three.js would stop the page three times for each shader to ask how it went; compile-wait.ts asks once, when that costs nothing.
+  if (renderer.debug && !import.meta.env.DEV) renderer.debug.checkShaderErrors = false;
   renderer.shadowMap.enabled = true;
   // PCF (not PCFSoft): the only filter that honours shadow.radius, which Live drives from cloud cover.
   renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -478,22 +484,31 @@ export async function createHouse(
   scene.add(windowViews.root);
   /** You while walking, and the camera behind you. */
   const walkRig = new WalkRig(opts.walkCamera ?? 'third', reducedMotion, () => requestRender(),
-    (o) => compileAndWait(renderer as unknown as Compiler, o, camera, () => !disposed, scene), personFile);
+    async (o) => { plainLights(); await compileAndWait(renderer as unknown as Compiler, o, camera, () => !disposed, scene); if (walkState && light.warms && o === walkRig.root && !disposed) await new Promise<void>((r) => { figureWaits = r; requestRender(); }); }, personFile);
   walkRig.walls = opts.walkWalls ?? 'solid';
   scene.add(walkRig.root);
+  /** The figure is there, but the graphics card has not drawn with its shaders yet: one a frame, in a corner, while you walk (figureStep). Told once that is done. */
+  let figureWaits: (() => void) | null = null;
+  const cardIdle = new Idle(renderer);
   const walkHide = new WalkHide();
   /** Simpler shapes while the home is far away and on the move: the picture that stays has all of them (light/still.ts). */
   const farShapes = new FarShapes(world, quality === 'high' && !smallScreen() ? CELL.big : CELL.small);
   const figureShadow = new FigureShadow(renderer, scene, sun, walkRig.root);
   /** The line round the lamp you can switch. */
   const lampLine = new WalkOutline(renderer);
+  /**
+   * While a still view is being made its own lamps stand in the scene, between frames too. What was built then (the person, who often comes in
+   * while you stand still) was built for those, and once more in the middle of the picture he came with, a shader at a time: two seconds and
+   * more. So the still view makes way; it would start afresh with him anyway.
+   */
+  const plainLights = () => { if (light.still?.running) { light.still.stop(); requestRender(); } };
   /** What has opened for that camera. */
   const walkOpen = new WalkOpen();
 
   /** The street round the building and out of the windows (docs/STREET.md "In the app"). */
   const street = new StreetHost({
     quality, renderer, wake: () => requestRender(), changed: () => { if (frames > 0) schedulePrewarm(); requestRender(); },
-    compile: (o) => compileAndWait(renderer as unknown as Compiler, o, camera, () => !disposed, scene),
+    compile: (o) => { plainLights(); return compileAndWait(renderer as unknown as Compiler, o, camera, () => !disposed, scene); },
   });
   scene.add(street.root);
   const mirrors = new Mirrors(renderer, scene, camera, (on, faint) => { if (!faint) walkRig.mirrored(on); else if (on) walkRig.root.visible = false; else walkRig.wear(false); walkOpen.whole(on); walkHide.whole(on); },
@@ -621,9 +636,9 @@ export async function createHouse(
   async function buildFirst() {
     hold = 'building';
     const { quick } = light, here = () => !disposed && !!hold, t0 = performance.now();
-    if (quick) await quick.with(() => compileAndWait(renderer as unknown as Compiler, scene, camera, here));
+    if (quick) await quick.with(() => compileAndWait(renderer as unknown as Compiler, scene, camera, here, undefined, undefined, true));
     // (What came meanwhile, as the photo of the ground does, is in it too.)
-    if (quick && late && here()) { late = false; await quick.with(() => compileAndWait(renderer as unknown as Compiler, scene, camera, here)); }
+    if (quick && late && here()) { late = false; await quick.with(() => compileAndWait(renderer as unknown as Compiler, scene, camera, here, undefined, undefined, true)); }
     if (!here()) return;
     const fresh = performance.now() - t0 > FRESH_MS;
     // The tour's blueprint has no simple picture: it waits on its own navy, as ever.
@@ -633,23 +648,25 @@ export async function createHouse(
     if (quick && fresh && !blueprint()) { show(); await new Promise<void>((r) => { simpleShown = r; }); }
     let built = false;
     const t1 = performance.now();
-    const all = firstShaders(simple).then(() => { built = true; });
+    // (What makes the sky's light and the floor's shadow is built beside them, not after.)
+    const whole = simple, others = light.prepare(), all = firstShaders(whole).then(() => { built = true; });
     if (quick && !simple) await Promise.race([all, new Promise((r) => setTimeout(r, GRACE_MS))]); else await all;
     if (!built && here()) show();
     await all;
     // Built in no time: they were saved after all, this machine was only busy. Then nothing has to wait for a move to end.
     const swift = performance.now() - t1 < SWIFT_MS;
-    await light.prepare();
+    await others;
     if (!here()) return;
+    let known = whole === simple;
     do {
-      late = false;
-      await firstShaders(simple);
+      if (late || !known) { late = false; await firstShaders(simple); }
+      known = false;
       const step = (cut: number | null, open: boolean) => () => {
         if (cut !== null) light.surfaces.slice(cut);
         if (open) showWorld(true);
         const more = inCorner(() => light.warmer.step(scene, camera, 'screen'));
         applyFade(fade);
-        if (simple && !blueprint()) drawSimple(); else renderer.clear();
+        if (simple && !blueprint()) keepSimple(true); else renderer.clear();
         return more;
       };
       // (While something moves in the simple picture, or a hand is on it, nothing is drawn with for the first time: it would stutter.)
@@ -668,6 +685,13 @@ export async function createHouse(
     softFrom = simple && !reducedMotion() ? performance.now() : 0;
     renderer.shadowMap.needsUpdate = true;
     requestRender();
+  }
+
+  /** The simple picture is kept, drawn again only when something in it moved or changed. `show`: and put back on the screen. */
+  function keepSimple(show = false) {
+    const at = `${camera.matrixWorld.elements.map((n) => n.toFixed(4))}|${camera.zoom}|${fade}|${renderer.domElement.width}`;
+    if (at !== keptAt) { drawSimple(); light.quick!.keep(); keptAt = at; if (!show) renderer.shadowMap.needsUpdate = true; }
+    else if (show) light.quick!.fade(1);
   }
 
   /** The simple picture's last moment: how much of it still lies over the full one, 1 .. 0. */
@@ -789,6 +813,7 @@ export async function createHouse(
       if (hold === 'yes') buildFirst().catch((e: unknown) => { console.warn('Lumen: could not prepare the first picture', e); hold = ''; requestRender(); });
       if (simple) {
         drawSimple();
+        keptAt = '';
         if (simpleShown) { setTimeout(simpleShown, 0); simpleShown = null; }
         frames++;
         if (frames === 1) setTimeout(furnish, 0);
@@ -801,9 +826,9 @@ export async function createHouse(
     const over = simple ? soft(now) : 0;
     if (over > 0) {
       // The simple picture is drawn again only while something moves in it: else the one that was kept will do.
-      const at = `${camera.matrixWorld.elements.map((n) => n.toFixed(4))}|${camera.zoom}|${fade}|${renderer.domElement.width}`;
-      if (at !== keptAt) { drawSimple(); light.quick!.keep(); keptAt = at; renderer.shadowMap.needsUpdate = true; }
+      keepSimple();
     }
+    if (figureWaits) { if (figureStep()) more = true; else { figureWaits(); figureWaits = null; } }
     figureShadow.update(walkRig.castsNew, walkRig.casts, camera);
     mirrors.before('screen', walkState && walkRig.pos);
     drawHome();
@@ -831,6 +856,14 @@ export async function createHouse(
       if (still.running && !raf) raf = requestAnimationFrame(frame);
     }
     if (!raf) planWarmWalk();
+  }
+
+  /** Draws with one more of the figure's shaders into the corner that this frame's own picture covers. True while there are more. */
+  function figureStep(): boolean {
+    if (!cardIdle.now()) return true; // still at the last one
+    const { root } = walkRig, { shadowMap } = renderer, was = root.visible, due = shadowMap.needsUpdate;
+    root.visible = true; shadowMap.needsUpdate = false;
+    try { return inCorner(() => light.warmer.step(scene, camera, 'screen', 1)); } finally { root.visible = was; shadowMap.needsUpdate = due; }
   }
 
   /** The picture, without what nobody can see in it. Each thing left out is back right after. */
@@ -1748,14 +1781,28 @@ export async function createHouse(
 
   /**
    * Walking in before what only walking shows was made ready (warmWalk): the picture that stands stays for the moment its shaders take
-   * in the background, and the way in starts then. Drawn with at once, each of them would hold the page up by itself.
+   * in the background, and the way in starts then. Drawn with at once, each of them would hold the page up by itself. The graphics card
+   * builds its own code for them only when they are first drawn with: that is done in a corner too, with the old picture put back over it.
    */
   let walkWaits = 0;
-  function waitForWalk() {
+  /** The picture that stands before a walk, to be put back: the finished one, or a copy. Null: this walk waits for nothing. */
+  function beforeWalk(): (() => void) | null {
+    const { still, quick } = light;
+    if (!light.warms || light.aside || hold || simple || walkOpen.warm || walkState || !quick) return null;
+    if (still?.done) return () => void still.redraw();
+    drawHome();
+    quick.keep();
+    return () => quick.fade(1);
+  }
+  function waitForWalk(back: (() => void) | null) {
     if (!light.warms || light.aside || hold || walkOpen.warm) return;
-    const mine = ++warmGen, t0 = performance.now(), glide = poseTween;
+    const mine = ++warmGen, t0 = performance.now(), glide = poseTween, current = () => !disposed && walkWaits === mine && !!walkState;
     walkWaits = mine;
-    void compileAndWait(renderer as unknown as Compiler, scene, camera, () => !disposed && walkWaits === mine && !!walkState).then(() => {
+    void compileAndWait(renderer as unknown as Compiler, scene, camera, current).then((built) => built && back && light.warmer.all(() => {
+      renderer.shadowMap.needsUpdate = false;
+      try { return inCorner(() => light.warmer.step(scene, camera, 'screen')); } finally { back(); renderer.shadowMap.needsUpdate = true; }
+    }, () => current() && performance.now() - t0 < WALK_WAITS_MS)).catch((e: unknown) => console.warn('Lumen: could not prepare the walk', e)).then(() => {
+      if (back && !light.still?.done) light.quick?.dispose();
       if (walkWaits !== mine) return;
       walkWaits = 0;
       if (glide && poseTween === glide) glide.t0 += performance.now() - t0;
@@ -1772,7 +1819,7 @@ export async function createHouse(
     lastTap = null;
     const s = startSpot(w, roomId, first ?? (at ? floorAt(at.clientX, at.clientY) : null), walkRig.behind(model.layout, w, camera.aspect));
     if (!s) return false;
-    const back = walkState?.back ?? roomId;
+    const back = walkState?.back ?? roomId, standing = beforeWalk();
     walkState = { world: w, yaw: s.yaw, pitch: walkRig.startPitch, roomId: walkRoomAt(w, s.pos) ?? roomId, back, keys: new Set(), stick: { forward: 0, right: 0 }, last: 0, aim: null, near: false, thumb: coarsePointer(), hover: null, stood: 0 };
     ui.move(null); // a walk fills the whole picture: no step aside for a panel is left over in its first one
     controls.enabled = false;
@@ -1784,7 +1831,7 @@ export async function createHouse(
     renderer.shadowMap.needsUpdate = true;
     dressOpen();
     glideToYou(walkState, s.pos, 900);
-    waitForWalk();
+    waitForWalk(standing);
     emitWalk();
     // A computer walking in from a mouse click or a key: the mouse is locked to the view at once (in that same
     // gesture). A finger or a pen, even on a laptop with a touch screen, locks nothing.
@@ -3638,7 +3685,9 @@ export async function createHouse(
     if (!w || !h) return;
     const first = !framed;
     framed = true;
-    sizeCanvas();
+    // Another size empties the canvas, and this comes after the page's frame: the picture was gone until the next one was drawn, on a busy
+    // machine or while a walk waits for its shaders (waitForWalk) for a second or more. So it is done right before the next one is drawn.
+    if (first) sizeCanvas(); else resizeDue = true;
     canvas.style.width = `${w}px`;
     canvas.style.height = `${h}px`;
     camera.aspect = w / h;
@@ -3657,7 +3706,7 @@ export async function createHouse(
     dprQuery = window.matchMedia?.(`(resolution: ${window.devicePixelRatio}dppx)`) ?? null;
     dprQuery?.addEventListener('change', onDprChange);
     if (disposed || !el.clientWidth || !el.clientHeight || renderer.getPixelRatio() === light.pixelRatio(pixelRatioFor(window.devicePixelRatio, quality), el.clientWidth * el.clientHeight)) return;
-    sizeCanvas();
+    if (framed) resizeDue = true; else sizeCanvas();
     renderer.shadowMap.needsUpdate = true;
     anchorsDirty = true;
     requestRender();

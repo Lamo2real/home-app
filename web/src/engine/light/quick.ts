@@ -69,7 +69,7 @@ const AIR = /* glsl */ `
 gl_FragColor.rgb = mix( quFar, gl_FragColor.rgb, exp( - dot( vViewPosition, vViewPosition ) * ltHaze.x * ltHaze.x ) );
 #endif`;
 /** The top of a cut wall says so by its colour (materials/palette.ts). */
-const COLOUR = '#include <color_fragment>\n#ifdef USE_COLOR\nif ( vColor.r > 1.5 ) diffuseColor.rgb = vColor - 2.0;\n#endif';
+const COLOUR = '#include <color_fragment>\n#ifdef USE_COLOR\nif ( vColor.r > 1.5 ) diffuseColor.rgb = vColor.rgb - 2.0;\n#endif';
 
 /** Puts the simple light into a stand-in's shader. */
 export function quickLight(s: THREE.WebGLProgramParametersWithUniforms) {

@@ -52,6 +52,8 @@ describe('the simple first picture', () => {
     expect(s.fragmentShader).not.toContain('#include <lights_fragment_begin>');
     expect(s.fragmentShader).toContain('ltPlanMap');
     expect(s.fragmentShader).toContain('quFar, gl_FragColor.rgb');
+    // Colours at the corners may have a fourth number: without `.rgb` that shader could not be built, and what has them was missing.
+    expect(s.fragmentShader).toContain('diffuseColor.rgb = vColor.rgb - 2.0');
   });
 });
 

@@ -299,7 +299,12 @@ What keeps the full look's shaders few and small:
 - A wall that turns see-through keeps its shader (`seeThrough`, house/material.ts).
 - The home's lamps are one short loop, and what is only for rooms is left out of everything outside (`shaders.ts`).
 - A shader is asked whether it is done, never read before (`compile-wait.ts`): reading waits for all that the card still has to do.
-- Walking in before its shaders are ready leaves the old picture up until they are (`waitForWalk`), and does not stop the page.
+- As soon as a shader is done the names in it are read (`readNames`, compile-wait.ts), before anything is drawn with it. three.js asks for them
+  in the middle of the first picture that needs them, and the answer comes only when the graphics card is done with everything before it:
+  that alone held the page up for six seconds of a first visit on a busy Mac.
+- What comes in later (the person, the street) is built for the plain view's lamps, never for those of a still view being made (`plainLights`).
+- Walking in before its shaders are ready leaves the old picture up until they are and have been drawn with once (`waitForWalk`, 2.5 s at
+  most), and does not stop the page. The person's shaders are drawn with one a frame, in a corner under the picture, before he comes in (`figureStep`).
 
 Without a graphics card none of this happens: that drawing has few shaders and shows as before.
 
@@ -309,7 +314,8 @@ asked for after it. What the fly-in cuts is built for its cutting plane from the
 
 The graphics card builds its own code for a shader when something is first drawn with it. `warm.ts` draws one thing with each
 new shader into a corner nobody sees, one after another, before a new kind of picture is shown, so the page never stands
-still for long. The browser keeps them for the next visit.
+still for long. Shaders that come out of the store are drawn with many at a time, on a busy machine too, where every picture takes long.
+The simple picture is drawn once meanwhile, and that copy put back (`keepSimple`). The browser keeps them for the next visit.
 
 ## A slow device
 
@@ -322,6 +328,9 @@ something else is waited for, up to five seconds a batch, with nothing more sent
 plain view back, sharp, and one more try with fewer pictures; after that it is left alone for half a minute. A browser with no
 graphics card is drawn another way (next section). The tour is never stepped
 down: it is drawn as it always was. Tests that count the canvas's points fix the step first (`house.paceForTests(0)`).
+
+The canvas gets a new size only right before a picture is drawn in it (`resizeDue`): a new size empties it, and on a busy machine the next
+picture may be a second away.
 
 ## Without a graphics card
 A remote desktop or a test machine works every point out on the processor. With the full look the first picture took over a

@@ -6,7 +6,7 @@
  */
 import * as THREE from 'three';
 
-type Program = { isReady?: () => boolean; usedTimes?: number };
+type Program = { isReady?: () => boolean; usedTimes?: number; getUniforms?: () => unknown; name?: string; program?: WebGLProgram };
 type Props = { get(m: THREE.Material): { currentProgram?: Program; programs?: Map<string, Program> } | undefined };
 /** What this needs of a WebGLRenderer (a test stands in its own). */
 export type Compiler = {
@@ -15,10 +15,13 @@ export type Compiler = {
   render?(scene: THREE.Object3D, camera: THREE.Camera): void;
   getRenderTarget?(): THREE.WebGLRenderTarget | null;
   setRenderTarget?(target: THREE.WebGLRenderTarget | null): void;
+  getContext?(): unknown;
 };
 
 /** How often the materials are asked whether their shaders are ready, ms. */
 export const POLL_MS = 10;
+/** Reading what finished shaders are made of takes no longer than this at a time, ms. */
+const READ_MS = 6;
 /** Waiting gives up after this long (a driver that never says ready), ms. */
 export const GIVE_UP_MS = 8000;
 
@@ -36,16 +39,17 @@ const nowhere = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false });
  * the fly-in cuts was built wrong, and then once more on the first picture, with the page standing still. So things are built in groups,
  * by how many planes cut them, each right after something with as many was drawn.
  */
-function compileCut(renderer: Compiler, scene: THREE.Object3D, camera: THREE.Camera, lit?: THREE.Scene): Set<THREE.Material> {
+function compileCut(renderer: Compiler, scene: THREE.Object3D, camera: THREE.Camera, lit?: THREE.Scene, shows = false): Set<THREE.Material> {
   const groups = new Map<number, { planes: THREE.Plane[]; things: THREE.Object3D[] }>();
   scene.traverse((o) => {
     const { material } = o as THREE.Mesh;
-    if (!material) return;
+    if (!material || (shows && !o.layers.mask)) return;
     const planes = (Array.isArray(material) ? material[0] : material)?.clippingPlanes ?? [], n = planes.length;
     (groups.get(n) ?? groups.set(n, { planes, things: [] }).get(n)!).things.push(o);
   });
-  // (No stand-in renderer: it has nothing to count.)
-  if (!renderer.render || typeof WebGL2RenderingContext === 'undefined' || (groups.size < 2 && !groups.get(1))) return new Set(renderer.compile(scene, camera, lit) ?? []);
+  // (No stand-in renderer: it has nothing to count. One group needs this as well: the last thing drawn may have been cut, and the person
+  // who walks in, whom nothing cuts, was built for it and then again in the picture he came with.)
+  if (!renderer.render || typeof WebGL2RenderingContext === 'undefined' || !groups.size) return new Set(renderer.compile(scene, camera, lit) ?? []);
   const all = new Set<THREE.Material>(), target = renderer.getRenderTarget!();
   try {
     for (const { planes, things } of groups.values()) {
@@ -64,16 +68,59 @@ function compileCut(renderer: Compiler, scene: THREE.Object3D, camera: THREE.Cam
   return all;
 }
 
+/** The graphics card is waited for no longer than this before a shader is read, ms. */
+const IDLE_MS = 1000;
+/** Goes up each time something is drawn with new shaders (light/warm.ts): the graphics card is busy again, for long. */
+let begun = 0;
+export const beginsNew = () => { begun++; };
+/** Says when the graphics card is done with all it was sent until now: anything asked before that stops the page. Never stops it itself. */
+export class Idle {
+  private fence: WebGLSync | null = null;
+  private from = 0;
+  private at = 0;
+  constructor(private readonly renderer: { getContext?(): unknown }) {}
+  /** True once it is done; asked again and again until then. */
+  now(): boolean {
+    const gl = this.renderer.getContext?.() as WebGL2RenderingContext | undefined;
+    if (!gl?.fenceSync || gl.isContextLost()) { this.fence = null; return true; }
+    const ask = () => { this.fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); this.at = begun; return !this.fence; };
+    if (!this.fence) { this.from = performance.now(); return ask(); }
+    const long = performance.now() - this.from > IDLE_MS;
+    if (!long && gl.getSyncParameter(this.fence, gl.SYNC_STATUS) !== gl.SIGNALED) return false;
+    gl.deleteSync(this.fence);
+    this.fence = null;
+    // More was begun since it was asked: it is asked again.
+    return long || this.at === begun || ask();
+  }
+}
+
+/** The shaders whose names have been read. */
+const read = new WeakSet<Program>();
+/**
+ * three.js asks for the names in a shader when something is first drawn with it, and that answer comes only once the graphics card
+ * is done with all it was sent: in the middle of a picture the page stood still for each one, up to a second on a busy machine. So they are
+ * asked for here, as soon as the shader is done and before anything is drawn with it. A broken one says so (three.js's own check waits
+ * three times more, and is off: engine/index.ts).
+ */
+function readNames(p: Program, renderer: Compiler) {
+  if (read.has(p) || p.usedTimes === 0 || !p.getUniforms || !p.program) return;
+  read.add(p);
+  const gl = renderer.getContext?.() as WebGL2RenderingContext | undefined;
+  if (gl?.getProgramParameter && !gl.isContextLost() && gl.getProgramParameter(p.program, gl.LINK_STATUS) === false) console.error('Lumen: a shader could not be built', p.name, gl.getProgramInfoLog(p.program));
+  p.getUniforms();
+}
+
 /**
  * Builds `scene`'s shaders for `camera` now, then resolves true once the GPU has finished them all (or there was
  * nothing to wait for), false when `current()` turned false first (a newer build) or it took too long. Never rejects.
  * `lit`: the scene whose lights it stands in, when `scene` is only a part of it (your figure, docs/WALK.md).
  * `patience`: longer than usual, where a simple picture stands meanwhile (light/quick.ts).
+ * `shows`: without what is left out of every picture now (the plate and the photo under a street that is there).
  */
-export function compileAndWait(renderer: Compiler, scene: THREE.Object3D, camera: THREE.Camera, current: () => boolean, lit?: THREE.Scene, patience = GIVE_UP_MS): Promise<boolean> {
+export function compileAndWait(renderer: Compiler, scene: THREE.Object3D, camera: THREE.Camera, current: () => boolean, lit?: THREE.Scene, patience = GIVE_UP_MS, shows = false): Promise<boolean> {
   let left: Set<THREE.Material>;
   try {
-    left = compileCut(renderer, scene, camera, lit);
+    left = compileCut(renderer, scene, camera, lit, shows);
   } catch (e) {
     console.warn('Lumen: could not prepare the home view', e);
     return Promise.resolve(false);
@@ -84,22 +131,33 @@ export function compileAndWait(renderer: Compiler, scene: THREE.Object3D, camera
   const wanted = new Map<THREE.Material, Program[]>();
   for (const m of left) wanted.set(m, [...(props?.get(m)?.programs?.values() ?? [])]);
   const done = (p: Program) => p.usedTimes === 0 || (p.isReady?.() ?? true);
-  const t0 = Date.now();
+  const t0 = Date.now(), idle = new Idle(renderer), isRead = (p: Program) => read.has(p) || p.usedTimes === 0 || !p.getUniforms || !p.program;
+  let free = false;
   return new Promise((resolve) => {
     const poll = () => {
       if (!current()) { resolve(false); return; }
+      const from = performance.now();
+      let late = false;
       try {
         for (const m of left) {
+          if (performance.now() - from > READ_MS) { late = true; break; }
           const program = props?.get(m)?.currentProgram;
           // No program: the material was thrown away (or never built); nothing to wait for.
-          if (!program || (done(program) && wanted.get(m)!.every(done))) left.delete(m);
+          if (program && !(done(program) && wanted.get(m)!.every(done))) continue;
+          if (program) {
+            const all = [program, ...wanted.get(m)!];
+            if (!all.every(isRead) && !(free ||= idle.now())) { late = true; break; }
+            for (const p of all) readNames(p, renderer);
+          }
+          left.delete(m);
         }
+        free = false;
       } catch {
         left.clear();
       }
       if (!left.size) { resolve(true); return; }
       if (Date.now() - t0 > patience) { resolve(false); return; }
-      setTimeout(poll, POLL_MS);
+      setTimeout(poll, late ? 2 : POLL_MS);
     };
     poll();
   });

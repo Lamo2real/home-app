@@ -331,7 +331,7 @@ export class StillView {
     this.ready = this.warmed = false;
     this.setUp();
     renderer.setRenderTarget(this.sample);
-    const built = compileAndWait(renderer as unknown as Compiler, scene, camera, () => turn === this.turn);
+    const built = compileAndWait(renderer as unknown as Compiler, scene, camera, () => turn === this.turn, undefined, undefined, true);
     renderer.setRenderTarget(null);
     this.restore?.(); this.restore = null;
     void built.then(() => { if (turn === this.turn) this.ready = true; });
@@ -356,7 +356,7 @@ export class StillView {
       return out!;
     };
     const mine = () => current() && !this.running;
-    if (!mine() || !(await shoot(() => compileAndWait(renderer as unknown as Compiler, scene, camera, mine))) || !mine()) return false;
+    if (!mine() || !(await shoot(() => compileAndWait(renderer as unknown as Compiler, scene, camera, mine, undefined, undefined, true))) || !mine()) return false;
     return warmer.all(() => shoot(() => warmer.step(scene, camera, 'still')), mine);
   }
 
