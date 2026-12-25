@@ -27,7 +27,7 @@ const COURSE = [-0.13, 0.03, 0.065] as const;
 const COPING = { out: 0.06, up: 0.05, down: 0.035, bevel: 0.022 } as const;
 /** How far the end face of a wall lies behind its end: a lower wall that meets it there hides the rest of it. */
 const SAWN = 0.004;
-/** What a corner's third mark says (house/material.ts): the coping's stone; the plaster of the room on the side of a wall's end. */
+/** What a corner's third mark says (house/material.ts): the coping's stone; the plaster round the side of a wall's end. */
 export const MARK = { coping: 4, sawn: 8 } as const;
 /** A corner this high is on top of its wall, wherever that is cut, a little under it a little under that (house/material.ts). */
 const TOP = 1000;
@@ -171,7 +171,7 @@ export function homeFront(solid: Solid, panes: Panes, walls: readonly (readonly 
     coping(f.a - lip, f.b + lip);
     // The shade it throws on the plaster.
     face([[f.a, TOP - down - 0.2, 0.002], [f.b, TOP - down - 0.2, 0.002], [f.b, TOP - down, 0.002], [f.a, TOP - down, 0.002]], [f.n[0], 0, f.n[1]], [1, 1, 0.2, 0.2]);
-    // Where the wall that met it is cut lower, a wall ends in plaster: right across it as outside, and round the corner to the home's own wall as in the room.
+    // Where the wall that met it is cut lower, a wall ends in plaster: right across it and round the corner to the home's own wall, as outside: in two tones it looked unfinished.
     out.solid.wall = k + FRONTS;
     for (const [end, way] of [[f.a, -1], [f.b, 1]] as const) {
       const s = end - way * SAWN, into = s - way * (f.cap + 0.06);

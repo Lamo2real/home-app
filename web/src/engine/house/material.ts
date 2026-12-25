@@ -418,8 +418,7 @@ void hsSurface() {
     hsColour *= mix(vec3(1.0), vec3(0.42, 0.4, 0.38), joint);
     hsRough = 0.9; hsMetal = 0.0; hsBump = vec3(0.0, 0.0, 1.0); hsOpen = vHsShade; hsSheet = 0.0;
   } else if (HS_SAWN) {
-    // The side of a wall's end that looks into the room: painted plaster, as the room's own walls.
-    hsColour = vec3(0.79, 0.74, 0.66) * (0.97 + 0.06 * hsNoise(vHsP.xz * 6.0 + vHsP.y * 6.0));
+    // The side of a wall's end that looks into the room: the house's own plaster, one finish round the whole end (build.ts paints the last of the home's wall beside it like stone too).
     hsRough = 0.95; hsMetal = 0.0; hsBump = vec3(0.0, 0.0, 1.0); hsOpen = 1.0; hsSheet = 0.0;
   } else if (HS_LAYER) {
     // The roof beside the home, open layer by layer (low-roof.ts LAYERS): boards, wool, concrete.
