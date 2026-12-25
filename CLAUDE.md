@@ -43,7 +43,7 @@ Lumen is a 3D smart-home PWA for Philips Hue. It is an npm workspace with one me
   - `geocode.ts`, `places.ts` — address search, place names.
   - Layout import: `layoutImport.ts` (API client), `import-image.ts` (re-encode, PDF, HEIC), `import-merge.ts`, `import-scale.ts`, `import-store.ts`, `import-flow.ts`.
   - Photo tour: `shot-planner.ts`, `phone-pairing.ts`, `photo-attempt.ts`, `timeout.ts`.
-  - Install and updates: `install.ts` (404), `nudge.ts`, `downloads.ts`, `update.ts`, `version.ts`.
+  - Install and updates: `install.ts` (404), `phone-guide.ts` (the taps for each phone and browser), `nudge.ts`, `downloads.ts`, `update.ts`, `version.ts`.
   - Home tour (docs/TOUR.md): `tour.ts` (steps, room accents, room numbers, light and sun, card choice), `tour-shots.ts` (shot times and curves), `tour-play.ts` (autoplay clock, keys, swipe, layout sizes).
   - `snap.ts` — smart snapping on the Plan (corners, ends, wall faces, guides) and stretching a strip by one end (docs/LAYOUT-EDITOR.md "Smart snapping").
   - `multi.ts` — many at once on the Plan: box picking, move, copy and paste, line up, space evenly (docs/LAYOUT-EDITOR.md "Many at once").

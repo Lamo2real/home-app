@@ -291,6 +291,21 @@ function installedNow() {
   if (fresh) set({ justInstalled: true });
 }
 
+/**
+ * "Yes, it's there": the owner says Lumen is on this phone. Safari can't tell (an app on the Home Screen
+ * keeps its own storage), so this is how the offers end there.
+ */
+export function confirmInstalled(): void {
+  installedNow();
+}
+
+/** "It's not there": take that back, and show the steps again. */
+export function forgetInstalled(): void {
+  writeItem(INSTALLED_KEY, null);
+  known = false;
+  set({ running: runningInstalled(), justInstalled: false, installedNote: false });
+}
+
 function markInstalled() {
   writeItem(INSTALLED_KEY, '1');
   deferred = null;

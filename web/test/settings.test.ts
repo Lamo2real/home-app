@@ -488,10 +488,12 @@ describe('Get the app wording per device', () => {
     expect(el.querySelector('[data-testid="getapp-this"] a.getapp-download')).not.toBeNull();
   });
 
-  it('iPhone: step 1 says what to do when Share is behind ⋯ (Safari on iOS 26)', async () => {
+  it('iPhone: every tap in order, Share behind ⋯ first (Safari on iOS 26)', async () => {
     const text = await panelAs('Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1', 5);
-    expect(text).toContain('Tap Share at the bottom');
-    expect(text).toContain('Can\'t see it? Tap ⋯ (three dots) first.');
+    expect([...el.querySelectorAll('[data-testid="getapp-this"] .guide-step strong')].map((e) => e.textContent))
+      .toEqual(['three dots', 'Share', 'View More', 'Add to Home Screen', 'Add']);
+    expect(text).toContain('Tap the three dots next to the web address.');
+    expect(text).toContain('See the Share square already? Tap that and skip step 2.');
   });
 
   it('Windows and Linux read as devices: "this Windows computer", "on the Linux computer"', async () => {

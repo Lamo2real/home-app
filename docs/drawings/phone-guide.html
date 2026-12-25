@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>UI-GUIDE-001 · Phone guide · dimensional drawing</title>
+<style>
+  :root { color-scheme: light; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px; background: #ffffff; color: #000000; font-family: Arimo, Helvetica, Arial, sans-serif; }
+  .tb { border: 1.2px solid #000000; border-radius: 16px; overflow: hidden; margin-bottom: 18px; }
+  .tb-row { display: grid; border-bottom: 0.8px solid #000000; }
+  .tb-row:last-child { border-bottom: 0; }
+  .tb-head { grid-template-columns: 2.6fr repeat(6, 1fr); }
+  .tb-cell { padding: 8px 12px; border-right: 0.8px solid #000000; min-width: 0; }
+  .tb-cell:last-child { border-right: 0; }
+  .lbl { font-size: 9.5px; letter-spacing: 0.08em; text-transform: uppercase; color: #555555; }
+  .val { font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; margin-top: 3px; }
+  .big { font-size: 24px; font-weight: 300; letter-spacing: 0.16em; text-transform: uppercase; }
+  .scope { font-size: 10.5px; letter-spacing: 0.05em; text-transform: uppercase; color: #333333; margin-top: 4px; }
+  .notes { padding: 10px 12px; font-size: 10.5px; letter-spacing: 0.03em; text-transform: uppercase; line-height: 1.55; }
+  .notes h4 { margin: 0 0 4px; font-size: 10.5px; font-weight: 700; letter-spacing: 0.08em; }
+  .notes-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 0 28px; }
+  .notes ol { margin: 0; padding-left: 20px; }
+  .keys { grid-template-columns: repeat(7, 1fr); }
+  .keys .tb-cell { font-size: 10.5px; letter-spacing: 0.04em; }
+  .keys b { font-weight: 700; text-transform: uppercase; }
+  .frame { overflow-x: auto; margin-bottom: 6px; }
+  svg.sheet { width: 100%; min-width: 1100px; display: block; background: #ffffff; }
+  .foot { display: flex; justify-content: space-between; font-size: 9.5px; letter-spacing: 0.1em; text-transform: uppercase; color: #333333; margin: 0 4px 22px; }
+  /* drawing classes (monochrome) */
+  .border { fill: none; stroke: #000000; stroke-width: 1.2; }
+  .obj { fill: #ffffff; stroke: #000000; stroke-width: 1.6; }
+  .objn { fill: none; stroke: #000000; stroke-width: 1.6; }
+  .thin { fill: none; stroke: #000000; stroke-width: 0.9; }
+  .hug { fill: #e6e6e6; stroke: #000000; stroke-width: 1; }
+  .inset { fill: #f3f3f3; stroke: #000000; stroke-width: 1; }
+  .slot { fill: none; stroke: #444444; stroke-width: 0.9; stroke-dasharray: 4 3; }
+  .slotf { fill: #fafafa; stroke: #444444; stroke-width: 0.9; stroke-dasharray: 4 3; }
+  .phantom { fill: none; stroke: #777777; stroke-width: 0.9; stroke-dasharray: 14 4; }
+  .center { fill: none; stroke: #666666; stroke-width: 0.6; stroke-dasharray: 12 3 2 3; }
+  .env { fill: none; stroke: #000000; stroke-width: 0.9; stroke-dasharray: 10 3 2 3; }
+  .ext { stroke: #000000; stroke-width: 0.55; }
+  .dim { stroke: #000000; stroke-width: 0.7; fill: none; }
+  .lead { stroke: #000000; stroke-width: 0.6; fill: none; }
+  .xmark { stroke: #555555; stroke-width: 0.7; }
+  .dt { font: 11px Arimo, Helvetica, Arial, sans-serif; fill: #000000; paint-order: stroke; stroke: #ffffff; stroke-width: 3px; stroke-linejoin: round; }
+  .sl { font: 9px Arimo, Helvetica, Arial, sans-serif; letter-spacing: 0.08em; fill: #333333; text-transform: uppercase; }
+  .vt { font: 12px Arimo, Helvetica, Arial, sans-serif; letter-spacing: 0.14em; fill: #000000; }
+  .vs { font: 9.5px Arimo, Helvetica, Arial, sans-serif; letter-spacing: 0.08em; fill: #444444; }
+  .nt { font: 10px Arimo, Helvetica, Arial, sans-serif; letter-spacing: 0.04em; fill: #000000; }
+  .tbh { font: 9.5px Arimo, Helvetica, Arial, sans-serif; letter-spacing: 0.1em; fill: #000000; font-weight: 700; }
+  .tbt { font: 9.5px Arimo, Helvetica, Arial, sans-serif; letter-spacing: 0.03em; fill: #000000; }
+  .nbt { font: 9px Arimo, Helvetica, Arial, sans-serif; fill: #000000; font-weight: 700; }
+  .rule { stroke: #000000; stroke-width: 0.8; }
+  .rule-l { stroke: #999999; stroke-width: 0.5; }
+  .bar-ok { fill: #e6e6e6; stroke: #000000; stroke-width: 0.9; }
+  .bar-low { stroke: #000000; stroke-width: 0.9; }
+  /* picture-look symbols (monochrome stand-ins for the colour tokens) */
+  .sy { fill: #ffffff; stroke: #000000; stroke-width: 1.1; }
+  .syg { fill: #e4e4e4; stroke: #000000; stroke-width: 1; }
+  .syd { fill: #b4b4b4; stroke: #000000; stroke-width: 1; }
+  .syk { fill: #1a1a1a; stroke: #000000; stroke-width: 1; }
+  .syl { fill: none; stroke: #000000; stroke-width: 0.6; }
+  .syf { fill: none; stroke: #555555; stroke-width: 0.5; }
+  .wall { fill: #1a1a1a; stroke: #000000; stroke-width: 0.8; }
+  .floor { fill: url(#oak-s1); stroke: none; }
+  .shd { fill: #000000; opacity: 0.22; }
+  .it { font: italic 500 13px Arimo, Helvetica, Arial, sans-serif; fill: #000000; paint-order: stroke; stroke: #ffffff; stroke-width: 3px; stroke-linejoin: round; }
+  .plate { fill: #ffffff; stroke: #000000; stroke-width: 1.2; }
+</style>
+</head>
+<body>
+<div class="tb">
+  <div class="tb-row tb-head"><div class="tb-cell"><div class="big">Phone guide</div><div class="scope">Put the app on the Home Screen, tap by tap · docs/INSTALL-AND-SETTINGS.md §1</div></div><div class="tb-cell"><div class="lbl">Dwg no.</div><div class="val">UI-GUIDE-001</div></div><div class="tb-cell"><div class="lbl">Rev</div><div class="val">A</div></div><div class="tb-cell"><div class="lbl">Sheets</div><div class="val">1</div></div><div class="tb-cell"><div class="lbl">Units</div><div class="val">px</div></div><div class="tb-cell"><div class="lbl">Scale</div><div class="val">As noted</div></div><div class="tb-cell"><div class="lbl">Source</div><div class="val">account.css</div></div></div>
+  <div class="tb-row notes"><h4>Notes: (unless otherwise specified)</h4><div class="notes-cols"><ol><li>Do not scale the drawing.</li><li>Slots are placeholders, not copy.</li></ol><ol start="3"><li>HUG = sized by content. FLEX = takes what is left. FILL = parent width.</li><li>No motion: the list stands still while the phone's menus cover it.</li></ol></div></div>
+</div>
+<div class="frame"><svg class="sheet" viewBox="0 0 1700 1060" role="img" aria-label="The phone guide with its dimensions"><defs><marker id="a" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 1.5 10 5 0 8.5z"/></marker></defs>
+<rect class="border" x="10" y="10" width="1680" height="1040" rx="14"/>
+<text class="vt" x="40" y="48" text-anchor="start">NOTES</text>
+<rect class="thin" x="41" y="66" width="14" height="14" rx="0"/>
+<text class="nbt" x="48" y="77" text-anchor="middle">1</text>
+<text class="nt" x="64" y="78" text-anchor="start">EVERY TAP IS IN ONE LIST: THE PHONE'S OWN MENUS COVER THE PAGE.</text>
+<rect class="thin" x="41" y="88" width="14" height="14" rx="0"/>
+<text class="nbt" x="48" y="99" text-anchor="middle">2</text>
+<text class="nt" x="64" y="100" text-anchor="start">NAME IS WRITTEN AS THE PHONE WRITES IT.</text>
+<rect class="thin" x="41" y="110" width="14" height="14" rx="0"/>
+<text class="nbt" x="48" y="121" text-anchor="middle">3</text>
+<text class="nt" x="64" y="122" text-anchor="start">THE LIT BUTTON SITS ON ITS REAL SIDE OF THE ADDRESS BAR.</text>
+<rect class="thin" x="41" y="132" width="14" height="14" rx="0"/>
+<text class="nbt" x="48" y="143" text-anchor="middle">4</text>
+<text class="nt" x="64" y="144" text-anchor="start">A STEP WITH A BAR HAS NO KEY: THE BAR SHOWS THE BUTTON.</text>
+<rect class="thin" x="41" y="154" width="14" height="14" rx="0"/>
+<text class="nbt" x="48" y="165" text-anchor="middle">5</text>
+<text class="nt" x="64" y="166" text-anchor="start">LAST STEP: THE KEY IS A WORD, ON ENAMEL.</text>
+<rect class="thin" x="41" y="176" width="14" height="14" rx="0"/>
+<text class="nbt" x="48" y="187" text-anchor="middle">6</text>
+<text class="nt" x="64" y="188" text-anchor="start">YES ENDS EVERY OFFER ON THIS PHONE.</text>
+<text class="vt" x="720" y="46" text-anchor="start">PLAN, GUIDE IN ITS CARD</text>
+<text class="vs" x="720" y="62" text-anchor="start">SCALE 1.1:1 · FIVE TAPS, SAFARI 27</text>
+<rect class="obj" x="698.0" y="90" width="407.00000000000006" height="754.6000000000001" rx="14"/>
+<rect class="slot" x="720" y="112.0" width="363.00000000000006" height="36" rx="0"/>
+<text class="sl" x="728" y="134.0" text-anchor="start">LEAD SLOT · FLEX</text>
+<circle class="inset" cx="737.6" cy="207.6" r="17.6"/>
+<text class="dt" x="737.6" y="211.6" text-anchor="middle">1</text>
+<rect class="slot" x="768.4" y="187.6" width="314.6" height="20" rx="0"/>
+<text class="sl" x="774.4" y="200.6" text-anchor="start">TAP + NAME SLOT · FLEX · WRAPS</text>
+<rect class="slot" x="768.4" y="210.6" width="314.6" height="18" rx="0"/>
+<text class="sl" x="774.4" y="222.6" text-anchor="start">HINT SLOT · FLEX · WRAPS</text>
+<rect class="inset" x="768.4" y="251.4" width="314.6" height="70.4" rx="12"/>
+<rect class="obj" x="777.1999999999999" y="271.2" width="297.0" height="41.800000000000004" rx="20.900000000000002"/>
+<rect class="hug" x="781.6" y="275.6" width="46.2" height="33.0" rx="16.5"/>
+<rect class="thin" x="797.6999999999999" y="284.1" width="14" height="14" rx="0"/>
+<text class="nbt" x="804.6999999999999" y="295.1" text-anchor="middle">3</text>
+<text class="sl" x="945.7" y="296.5" text-anchor="middle">ADDRESS SLOT</text>
+<line class="rule-l" x1="720" y1="330.6" x2="1083.0" y2="330.6"/>
+<circle class="inset" cx="737.6" cy="363.6" r="17.6"/>
+<text class="dt" x="737.6" y="367.6" text-anchor="middle">2</text>
+<rect class="slot" x="768.4" y="353.6" width="253.0" height="20" rx="0"/>
+<text class="sl" x="774.4" y="366.6" text-anchor="start">TAP + NAME SLOT · FLEX · WRAPS</text>
+<circle class="inset" cx="1058.8" cy="363.6" r="24.200000000000003"/>
+<line class="rule-l" x1="720" y1="396.6" x2="1083.0" y2="396.6"/>
+<circle class="inset" cx="737.6" cy="438.40000000000003" r="17.6"/>
+<text class="dt" x="737.6" y="442.40000000000003" text-anchor="middle">3</text>
+<rect class="slot" x="768.4" y="418.40000000000003" width="253.0" height="20" rx="0"/>
+<text class="sl" x="774.4" y="431.40000000000003" text-anchor="start">TAP + NAME SLOT · FLEX · WRAPS</text>
+<rect class="slot" x="768.4" y="441.40000000000003" width="253.0" height="18" rx="0"/>
+<text class="sl" x="774.4" y="453.40000000000003" text-anchor="start">HINT SLOT · FLEX · WRAPS</text>
+<circle class="inset" cx="1058.8" cy="438.40000000000003" r="24.200000000000003"/>
+<line class="rule-l" x1="720" y1="480.20000000000005" x2="1083.0" y2="480.20000000000005"/>
+<circle class="inset" cx="737.6" cy="513.2" r="17.6"/>
+<text class="dt" x="737.6" y="517.2" text-anchor="middle">4</text>
+<rect class="slot" x="768.4" y="503.20000000000005" width="253.0" height="20" rx="0"/>
+<text class="sl" x="774.4" y="516.2" text-anchor="start">TAP + NAME SLOT · FLEX · WRAPS</text>
+<circle class="inset" cx="1058.8" cy="513.2" r="24.200000000000003"/>
+<line class="rule-l" x1="720" y1="546.2" x2="1083.0" y2="546.2"/>
+<circle class="inset" cx="737.6" cy="579.2" r="17.6"/>
+<text class="dt" x="737.6" y="583.2" text-anchor="middle">5</text>
+<rect class="slot" x="768.4" y="569.2" width="253.0" height="20" rx="0"/>
+<text class="sl" x="774.4" y="582.2" text-anchor="start">TAP + NAME SLOT · FLEX · WRAPS</text>
+<rect class="hug" x="1023.6" y="555.0" width="59.400000000000006" height="48.400000000000006" rx="24.200000000000003"/>
+<rect class="thin" x="1046.3" y="571.2" width="14" height="14" rx="0"/>
+<text class="nbt" x="1053.3" y="582.2" text-anchor="middle">5</text>
+<line class="rule-l" x1="720" y1="629.8000000000001" x2="1083.0" y2="629.8000000000001"/>
+<rect class="slot" x="720" y="645.2" width="363.00000000000006" height="24.200000000000003" rx="0"/>
+<text class="sl" x="728" y="660.6" text-anchor="start">QUESTION SLOT · FLEX</text>
+<rect class="hug" x="720" y="678.6" width="363.00000000000006" height="57.2" rx="12"/>
+<text class="sl" x="901.5" y="711.6" text-anchor="middle">YES · ACTION · FILL</text>
+<rect class="thin" x="1056.0" y="701.4" width="14" height="14" rx="0"/>
+<text class="nbt" x="1063.0" y="712.4" text-anchor="middle">6</text>
+<rect class="slot" x="720" y="744.6" width="363.00000000000006" height="44.0" rx="0"/>
+<text class="sl" x="728" y="768.8000000000001" text-anchor="start">HINT SLOT · FLEX · WRAPS</text>
+<line class="ext" x1="1108.0" y1="330.6" x2="1136.0" y2="330.6"/>
+<line class="ext" x1="1108.0" y1="396.6" x2="1136.0" y2="396.6"/>
+<line class="dim" x1="1131.0" y1="330.6" x2="1131.0" y2="396.6" marker-start="url(#a)" marker-end="url(#a)"/>
+<text class="dt" x="1139.0" y="367.6" text-anchor="start">H1</text>
+<line class="ext" x1="1108.0" y1="396.6" x2="1136.0" y2="396.6"/>
+<line class="ext" x1="1108.0" y1="480.20000000000005" x2="1136.0" y2="480.20000000000005"/>
+<line class="dim" x1="1131.0" y1="396.6" x2="1131.0" y2="480.20000000000005" marker-start="url(#a)" marker-end="url(#a)"/>
+<text class="dt" x="1139.0" y="442.40000000000003" text-anchor="start">HUG</text>
+<line class="ext" x1="1108.0" y1="251.40000000000003" x2="1136.0" y2="251.40000000000003"/>
+<line class="ext" x1="1108.0" y1="321.8" x2="1136.0" y2="321.8"/>
+<line class="dim" x1="1131.0" y1="251.40000000000003" x2="1131.0" y2="321.8" marker-start="url(#a)" marker-end="url(#a)"/>
+<text class="dt" x="1139.0" y="290.6" text-anchor="start">H2</text>
+<line class="ext" x1="1108.0" y1="678.6" x2="1136.0" y2="678.6"/>
+<line class="ext" x1="1108.0" y1="735.8000000000001" x2="1136.0" y2="735.8000000000001"/>
+<line class="dim" x1="1131.0" y1="678.6" x2="1131.0" y2="735.8000000000001" marker-start="url(#a)" marker-end="url(#a)"/>
+<text class="dt" x="1139.0" y="711.2" text-anchor="start">H4</text>
+<line class="ext" x1="695.0" y1="90" x2="653.0" y2="90"/>
+<line class="ext" x1="695.0" y1="844.6000000000001" x2="653.0" y2="844.6000000000001"/>
+<line class="dim" x1="658.0" y1="90" x2="658.0" y2="844.6000000000001" marker-start="url(#a)" marker-end="url(#a)"/>
+<text class="dt" x="650.0" y="471.30000000000007" text-anchor="end">HUG</text>
+<line class="ext" x1="720" y1="847.6000000000001" x2="720" y2="875.6000000000001"/>
+<line class="ext" x1="1083.0" y1="847.6000000000001" x2="1083.0" y2="875.6000000000001"/>
+<line class="dim" x1="720" y1="870.6000000000001" x2="1083.0" y2="870.6000000000001" marker-start="url(#a)" marker-end="url(#a)"/>
+<text class="dt" x="901.5" y="865.6000000000001" text-anchor="middle">W = 0–520 · FILL</text>
+<line class="ext" x1="698.0" y1="847.6000000000001" x2="698.0" y2="875.6000000000001"/>
+<line class="ext" x1="720" y1="847.6000000000001" x2="720" y2="875.6000000000001"/>
+<line class="dim" x1="698.0" y1="870.6000000000001" x2="720" y2="870.6000000000001" marker-start="url(#a)" marker-end="url(#a)"/>
+<text class="dt" x="709.0" y="865.6000000000001" text-anchor="middle">S1</text>
+<text class="vt" x="60" y="290" text-anchor="start">DETAIL A, ONE STEP</text>
+<text class="vs" x="60" y="306" text-anchor="start">SCALE 2:1</text>
+<rect class="phantom" x="60" y="330" width="500" height="120" rx="0"/>
+<circle class="inset" cx="92" cy="390" r="32"/>
+<text class="dt" x="92" y="394" text-anchor="middle">N</text>
+<rect class="slot" x="148" y="368" width="300" height="44" rx="0"/>
+<text class="sl" x="160" y="394" text-anchor="start">NAME SLOT · FLEX</text>
+<circle class="inset" cx="516" cy="390" r="44"/>
+<rect class="slot" x="494" y="368" width="44" height="44" rx="0"/>
+<text class="dt" x="516" y="394" text-anchor="middle">I1</text>
+<line class="ext" x1="60" y1="453" x2="60" y2="485"/>
+<line class="ext" x1="124" y1="453" x2="124" y2="485"/>
+<line class="dim" x1="60" y1="480" x2="124" y2="480" marker-start="url(#a)" marker-end="url(#a)"/>
+<text class="dt" x="92.0" y="475" text-anchor="middle">Z1</text>
+<line class="ext" x1="124" y1="453" x2="124" y2="485"/>
+<line class="ext" x1="148" y1="453" x2="148" y2="485"/>
+<line class="dim" x1="124" y1="480" x2="148" y2="480" marker-start="url(#a)" marker-end="url(#a)"/>
+<text class="dt" x="136.0" y="475" text-anchor="middle">S2</text>
+<line class="ext" x1="448" y1="453" x2="448" y2="485"/>
+<line class="ext" x1="472" y1="453" x2="472" y2="485"/>
+<line class="dim" x1="448" y1="480" x2="472" y2="480" marker-start="url(#a)" marker-end="url(#a)"/>
+<text class="dt" x="460.0" y="475" text-anchor="middle">S2</text>
+<line class="ext" x1="472" y1="453" x2="472" y2="485"/>
+<line class="ext" x1="560" y1="453" x2="560" y2="485"/>
+<line class="dim" x1="472" y1="480" x2="560" y2="480" marker-start="url(#a)" marker-end="url(#a)"/>
+<text class="dt" x="516.0" y="475" text-anchor="middle">Z2</text>
+<line class="ext" x1="563" y1="330" x2="587" y2="330"/>
+<line class="ext" x1="563" y1="450" x2="587" y2="450"/>
+<line class="dim" x1="582" y1="330" x2="582" y2="450" marker-start="url(#a)" marker-end="url(#a)"/>
+<text class="dt" x="590" y="394.0" text-anchor="start">H1</text>
+<text class="vt" x="60" y="560" text-anchor="start">DETAIL B, WHERE THE BUTTON IS</text>
+<text class="vs" x="60" y="576" text-anchor="start">SCALE 1.6:1 · BOTTOM EDGE, LEFT SIDE</text>
+<rect class="inset" x="60" y="600" width="457.6" height="102.4" rx="18"/>
+<rect class="obj" x="72.8" y="628.8" width="432.0" height="60.800000000000004" rx="30.400000000000002"/>
+<rect class="hug" x="79.2" y="635.2" width="67.2" height="48.0" rx="24.0"/>
+<text class="sl" x="318.8" y="664.0" text-anchor="middle">ADDRESS SLOT · FLEX</text>
+<line class="ext" x1="520.6" y1="600" x2="542.6" y2="600"/>
+<line class="ext" x1="520.6" y1="702.4" x2="542.6" y2="702.4"/>
+<line class="dim" x1="537.6" y1="600" x2="537.6" y2="702.4" marker-start="url(#a)" marker-end="url(#a)"/>
+<text class="dt" x="545.6" y="655.2" text-anchor="start">H2</text>
+<line class="ext" x1="520.6" y1="628.8" x2="582.6" y2="628.8"/>
+<line class="ext" x1="520.6" y1="689.6" x2="582.6" y2="689.6"/>
+<line class="dim" x1="577.6" y1="628.8" x2="577.6" y2="689.6" marker-start="url(#a)" marker-end="url(#a)"/>
+<text class="dt" x="585.6" y="663.2" text-anchor="start">H3</text>
+<line class="ext" x1="79.2" y1="705.4" x2="79.2" y2="735.4"/>
+<line class="ext" x1="146.4" y1="705.4" x2="146.4" y2="735.4"/>
+<line class="dim" x1="79.2" y1="730.4" x2="146.4" y2="730.4" marker-start="url(#a)" marker-end="url(#a)"/>
+<text class="dt" x="112.80000000000001" y="725.4" text-anchor="middle">W1</text>
+<line class="ext" x1="504.8" y1="705.4" x2="504.8" y2="735.4"/>
+<line class="ext" x1="517.6" y1="705.4" x2="517.6" y2="735.4"/>
+<line class="dim" x1="504.8" y1="730.4" x2="517.6" y2="730.4" marker-start="url(#a)" marker-end="url(#a)"/>
+<text class="dt" x="511.20000000000005" y="725.4" text-anchor="middle">S3</text>
+<text class="vt" x="60" y="800" text-anchor="start">WHAT ENDS THE OFFERS</text>
+<rect class="obj" x="60" y="820" width="112" height="54" rx="10"/>
+<text class="sl" x="116" y="844" text-anchor="middle">GUIDE</text>
+<text class="sl" x="116" y="860" text-anchor="middle">SHOWN</text>
+<line class="dim" x1="174" y1="847" x2="198" y2="847" marker-end="url(#a)"/>
+<rect class="obj" x="200" y="820" width="112" height="54" rx="10"/>
+<text class="sl" x="256" y="844" text-anchor="middle">YES</text>
+<text class="sl" x="256" y="860" text-anchor="middle">PRESSED</text>
+<line class="dim" x1="314" y1="847" x2="338" y2="847" marker-end="url(#a)"/>
+<rect class="hug" x="340" y="820" width="112" height="54" rx="10"/>
+<text class="sl" x="396" y="844" text-anchor="middle">OFFERS</text>
+<text class="sl" x="396" y="860" text-anchor="middle">GONE</text>
+<line class="dim" x1="454" y1="847" x2="478" y2="847" marker-end="url(#a)"/>
+<rect class="obj" x="480" y="820" width="112" height="54" rx="10"/>
+<text class="sl" x="536" y="844" text-anchor="middle">NOT THERE</text>
+<text class="sl" x="536" y="860" text-anchor="middle">GUIDE AGAIN</text>
+<text class="tbh" x="1310" y="60" text-anchor="start">SPACING</text>
+<line class="rule" x1="1310" y1="67" x2="1640" y2="67"/>
+<text class="tbt" x="1310" y="84" text-anchor="start">S1</text>
+<text class="tbt" x="1354" y="84" text-anchor="start">card-pad</text>
+<text class="tbt" x="1510" y="84" text-anchor="start">20</text>
+<line class="rule-l" x1="1310" y1="91" x2="1640" y2="91"/>
+<text class="tbt" x="1310" y="104" text-anchor="start">S2</text>
+<text class="tbt" x="1354" y="104" text-anchor="start">column-gap</text>
+<text class="tbt" x="1510" y="104" text-anchor="start">12</text>
+<line class="rule-l" x1="1310" y1="111" x2="1640" y2="111"/>
+<text class="tbt" x="1310" y="124" text-anchor="start">S3</text>
+<text class="tbt" x="1354" y="124" text-anchor="start">screen-pad</text>
+<text class="tbt" x="1510" y="124" text-anchor="start">8</text>
+<line class="rule-l" x1="1310" y1="131" x2="1640" y2="131"/>
+<text class="tbt" x="1310" y="144" text-anchor="start">S4</text>
+<text class="tbt" x="1354" y="144" text-anchor="start">block-gap</text>
+<text class="tbt" x="1510" y="144" text-anchor="start">16</text>
+<line class="rule-l" x1="1310" y1="151" x2="1640" y2="151"/>
+<text class="tbh" x="1310" y="194" text-anchor="start">SIZE</text>
+<line class="rule" x1="1310" y1="201" x2="1640" y2="201"/>
+<text class="tbt" x="1310" y="218" text-anchor="start">W</text>
+<text class="tbt" x="1354" y="218" text-anchor="start">guide-w</text>
+<text class="tbt" x="1510" y="218" text-anchor="start">0–520</text>
+<line class="rule-l" x1="1310" y1="225" x2="1640" y2="225"/>
+<text class="tbt" x="1310" y="238" text-anchor="start">H1</text>
+<text class="tbt" x="1354" y="238" text-anchor="start">step-min</text>
+<text class="tbt" x="1510" y="238" text-anchor="start">60</text>
+<line class="rule-l" x1="1310" y1="245" x2="1640" y2="245"/>
+<text class="tbt" x="1310" y="258" text-anchor="start">H2</text>
+<text class="tbt" x="1354" y="258" text-anchor="start">screen-h</text>
+<text class="tbt" x="1510" y="258" text-anchor="start">64</text>
+<line class="rule-l" x1="1310" y1="265" x2="1640" y2="265"/>
+<text class="tbt" x="1310" y="278" text-anchor="start">H3</text>
+<text class="tbt" x="1354" y="278" text-anchor="start">bar-h</text>
+<text class="tbt" x="1510" y="278" text-anchor="start">38</text>
+<line class="rule-l" x1="1310" y1="285" x2="1640" y2="285"/>
+<text class="tbt" x="1310" y="298" text-anchor="start">H4</text>
+<text class="tbt" x="1354" y="298" text-anchor="start">action-h</text>
+<text class="tbt" x="1510" y="298" text-anchor="start">≥ 48</text>
+<line class="rule-l" x1="1310" y1="305" x2="1640" y2="305"/>
+<text class="tbt" x="1310" y="318" text-anchor="start">W1</text>
+<text class="tbt" x="1354" y="318" text-anchor="start">lit-w</text>
+<text class="tbt" x="1510" y="318" text-anchor="start">42</text>
+<line class="rule-l" x1="1310" y1="325" x2="1640" y2="325"/>
+<text class="tbt" x="1310" y="338" text-anchor="start">Z1</text>
+<text class="tbt" x="1354" y="338" text-anchor="start">number</text>
+<text class="tbt" x="1510" y="338" text-anchor="start">32</text>
+<line class="rule-l" x1="1310" y1="345" x2="1640" y2="345"/>
+<text class="tbt" x="1310" y="358" text-anchor="start">Z2</text>
+<text class="tbt" x="1354" y="358" text-anchor="start">key</text>
+<text class="tbt" x="1510" y="358" text-anchor="start">44</text>
+<line class="rule-l" x1="1310" y1="365" x2="1640" y2="365"/>
+<text class="tbt" x="1310" y="378" text-anchor="start">I1</text>
+<text class="tbt" x="1354" y="378" text-anchor="start">icon</text>
+<text class="tbt" x="1510" y="378" text-anchor="start">22</text>
+<line class="rule-l" x1="1310" y1="385" x2="1640" y2="385"/>
+<text class="tbh" x="1310" y="428" text-anchor="start">RADIUS</text>
+<line class="rule" x1="1310" y1="435" x2="1640" y2="435"/>
+<text class="tbt" x="1310" y="452" text-anchor="start">R1</text>
+<text class="tbt" x="1354" y="452" text-anchor="start">number</text>
+<text class="tbt" x="1510" y="452" text-anchor="start">Z1 ÷ 2 = 16</text>
+<line class="rule-l" x1="1310" y1="459" x2="1640" y2="459"/>
+<text class="tbt" x="1310" y="472" text-anchor="start">R2</text>
+<text class="tbt" x="1354" y="472" text-anchor="start">key</text>
+<text class="tbt" x="1510" y="472" text-anchor="start">Z2 ÷ 2 = 22</text>
+<line class="rule-l" x1="1310" y1="479" x2="1640" y2="479"/>
+<text class="tbt" x="1310" y="492" text-anchor="start">R3</text>
+<text class="tbt" x="1354" y="492" text-anchor="start">bar</text>
+<text class="tbt" x="1510" y="492" text-anchor="start">H3 ÷ 2 = 19</text>
+<line class="rule-l" x1="1310" y1="499" x2="1640" y2="499"/>
+<text class="tbt" x="1310" y="512" text-anchor="start">R4</text>
+<text class="tbt" x="1354" y="512" text-anchor="start">lit</text>
+<text class="tbt" x="1510" y="512" text-anchor="start">15</text>
+<line class="rule-l" x1="1310" y1="519" x2="1640" y2="519"/>
+<text class="tbh" x="1310" y="562" text-anchor="start">FIRST TAP, BY BROWSER</text>
+<line class="rule" x1="1310" y1="569" x2="1640" y2="569"/>
+<text class="tbt" x="1310" y="586" text-anchor="start">27</text>
+<text class="tbt" x="1354" y="586" text-anchor="start">safari iphone</text>
+<text class="tbt" x="1510" y="586" text-anchor="start">lines, bottom left</text>
+<line class="rule-l" x1="1310" y1="593" x2="1640" y2="593"/>
+<text class="tbt" x="1310" y="606" text-anchor="start">26</text>
+<text class="tbt" x="1354" y="606" text-anchor="start">safari iphone</text>
+<text class="tbt" x="1510" y="606" text-anchor="start">dots, bottom right</text>
+<line class="rule-l" x1="1310" y1="613" x2="1640" y2="613"/>
+<text class="tbt" x="1310" y="626" text-anchor="start">≤ 18</text>
+<text class="tbt" x="1354" y="626" text-anchor="start">safari iphone</text>
+<text class="tbt" x="1510" y="626" text-anchor="start">share, bottom middle</text>
+<line class="rule-l" x1="1310" y1="633" x2="1640" y2="633"/>
+<text class="tbt" x="1310" y="646" text-anchor="start">—</text>
+<text class="tbt" x="1354" y="646" text-anchor="start">ipad</text>
+<text class="tbt" x="1510" y="646" text-anchor="start">share, top right</text>
+<line class="rule-l" x1="1310" y1="653" x2="1640" y2="653"/>
+<text class="tbt" x="1310" y="666" text-anchor="start">—</text>
+<text class="tbt" x="1354" y="666" text-anchor="start">chrome iphone</text>
+<text class="tbt" x="1510" y="666" text-anchor="start">share, top right</text>
+<line class="rule-l" x1="1310" y1="673" x2="1640" y2="673"/>
+<text class="tbt" x="1310" y="686" text-anchor="start">—</text>
+<text class="tbt" x="1354" y="686" text-anchor="start">chrome android</text>
+<text class="tbt" x="1510" y="686" text-anchor="start">dots, top right</text>
+<line class="rule-l" x1="1310" y1="693" x2="1640" y2="693"/>
+<text class="tbt" x="1310" y="706" text-anchor="start">—</text>
+<text class="tbt" x="1354" y="706" text-anchor="start">samsung</text>
+<text class="tbt" x="1510" y="706" text-anchor="start">lines, bottom right</text>
+<line class="rule-l" x1="1310" y1="713" x2="1640" y2="713"/>
+</svg></div>
+<div class="foot"><span>2026-12-25 | UI component reference</span><span>Phone guide, architecture | 1</span></div>
+</body>
+</html>
