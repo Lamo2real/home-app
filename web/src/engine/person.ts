@@ -46,7 +46,7 @@ const ABOVE = { under: 0.5, over: 1.42 } as const;
 /** The nap of wool and cotton stands off the cloth and catches a little light where you look along it: this much of its own colour, never a line. */
 const NAP: Record<string, number> = { sweater: 0.34, rib: 0.3, jeans: 0.2 };
 /** How much deeper than in the file: the folds' slopes, and the contrast of the knit about its own middle grey. */
-const DEEPER = { folds: 1.7, jeans: 1.15, knit: 1.75, knitSmall: 1.8 } as const;
+const DEEPER = { folds: 1.7, jeans: 0.95, knit: 1.75, knitSmall: 1.8 } as const;
 /** How much of a mirror each thing is, looked along. */
 const SHEEN: Record<string, number> = { sweater: 0.15, rib: 0.15, jeans: 0.2, hair: 0.45, fade: 0.3, skin: 0.6 };
 /** The knit is this much larger than in the file, and the sweater this much darker: you see its stitches from where the camera is. */
@@ -116,14 +116,14 @@ const CURL = [['index', 0.3], ['middle', 0.38], ['ring', 0.42], ['pinky', 0.42]]
  */
 const NECK = { thick: 0.09, from: 0.62, full: 0.67, thins: 0.74, to: 0.82, lift: 0.042, collar: 0.02, nape: 0.012, under: 0.012, near: 0.075, far: 0.19, axis: [[0.6, -0.055], [0.7, -0.03], [0.8, 0]] } as const;
 /** His chin was as short as a child's and drew back: from `lip` down it comes this much lower and further ahead, in the file's own measure. */
-const CHIN = { lip: 0.762, low: 0.738, down: 0.013, ahead: 0.011 } as const;
+const CHIN = { lip: 0.762, low: 0.738, down: 0.008, ahead: 0.009 } as const;
 /** The seam of his collar: how high over the floor it is looked for, m, and how wide its shade is, m, and how much of the light is left in it. */
 const COLLAR = { from: 1.3, wide: 0.03, shade: 0.55 } as const;
 /**
  * The locks at his nape end in points: dark on skin they were a row of thorns. So toward their ends they, and the short hairs
  * painted on the skin under them, take the colour of the skin, as hair cut short there does. Heights and depths in the file's own measure; `skin`: how many times the hair's own colour that is.
  */
-const NAPE = { gone: 0.782, whole: 0.828, behind: -0.02, beside: 0.03, skin: [5.6, 5, 4.7], most: 0.85 } as const;
+const NAPE = { gone: 0.79, whole: 0.85, behind: -0.02, beside: 0.03, skin: [5.6, 5, 4.7], most: 0.93 } as const;
 /** His shoes are worn leather, not white paint: this much of the file's colour. */
 const WORN: Record<string, number> = { shoe: 0.5, lace: 0.62, sole: 0.66 };
 /** Indigo that has been washed is a greyer blue than the file's. */
@@ -137,7 +137,7 @@ function shaped(x: number, y: number, z: number, cloth: boolean): [number, numbe
   const mz = k < 1 ? low[1] + (mid[1] - low[1]) * k : mid[1] + (top[1] - mid[1]) * (k - 1), dz = z - mz, r = Math.hypot(x, dz);
   if (!cloth) {
     const s = 1 + NECK.thick * smooth(y, NECK.from, NECK.full) * (1 - smooth(y, NECK.thins, NECK.to)) * (1 - smooth(r, 0.12, 0.17));
-    const chin = (1 - smooth(y, CHIN.low, CHIN.lip)) * smooth(y, 0.69, 0.722) * smooth(z, 0.015, 0.085);
+    const chin = (1 - smooth(y, CHIN.low, CHIN.lip)) * smooth(y, 0.69, 0.722) * smooth(z, 0.04, 0.11);
     return [x * s, y - CHIN.down * chin, mz + dz * s + CHIN.ahead * chin];
   }
   const near = (1 - smooth(r, NECK.near, NECK.far)) * smooth(y, 0.5, 0.62), in_ = r ? near / r : 0;
@@ -248,6 +248,7 @@ export class Person implements Avatar {
       material.emissiveMap = material.map;
       material.emissiveIntensity = OWN_LIGHT[material.name] ?? OWN;
       material.userData.own = OWN_MORE[material.name];
+      if (material.name === 'skin') material.side = THREE.DoubleSide; // beside his ears it has gaps as thin as a hair: the room behind him showed as white specks
       if (material.name !== 'eye') inTheRoom(material);
       // The short hairs painted on his skin, down the nape and at the temples, get thinner and thinner: cut out they were specks and spikes.
       if (material.name === 'fade') Object.assign(material, { transparent: true, alphaTest: 0.03, depthWrite: false });

@@ -84,7 +84,7 @@ float thrown(vec2 a, vec2 b, vec2 thick, vec2 edge, vec2 dark) {
 ${s.fragmentShader}`.replace('#include <map_fragment>', `
   vec2 mid = (feet[0].xy + feet[1].xy) * 0.5, hips = mid + away.xy * away.z, back = mid + away.xy * away.z * ${(SHADE.shoulders / SHADE.hips).toFixed(2)}, head = mid + away.xy * away.z * ${(SHADE.tall / SHADE.hips).toFixed(2)};
   float light = 1.0;
-  for (int i = 0; i < 2; i++) { float d = fromSole(feet[i]); light *= (1.0 - 0.86 * feet[i].w * (1.0 - smoothstep(0.036, 0.098, d))) * (1.0 - 0.4 * feet[i].w * (1.0 - smoothstep(0.03, 0.3, d))); }
+  for (int i = 0; i < 2; i++) { float d = fromSole(feet[i]); light *= (1.0 - 0.86 * feet[i].w * (1.0 - smoothstep(0.036, 0.098, d))) * (1.0 - 0.46 * feet[i].w * (1.0 - smoothstep(0.03, 0.3, d))); }
   if (away.w > 0.0) {
     vec2 across = vec2(-away.y, away.x) * 0.075, thick = vec2(0.05, 0.075), edge = vec2(0.02, 0.09 * soft);
     float legs = max(thrown(feet[0].xy, hips + across * sign(dot(feet[0].xy - mid, across)), thick, edge, vec2(1.0, 0.92)), thrown(feet[1].xy, hips + across * sign(dot(feet[1].xy - mid, across)), thick, edge, vec2(1.0, 0.92)));

@@ -174,7 +174,7 @@ const made = await page.evaluate(async ({ SIDE, folds, blue, wool, ease, face, p
   const grey = ({ px }) => Float32Array.from({ length: px.length / 4 }, (_, o) => (px[o * 4] + px[o * 4 + 1] + px[o * 4 + 2]) / 3);
 
   // Denim is one even indigo: of the picture only what is finer than a seam is left, the thread as it is.
-  const INDIGO = [64, 72, 90], d = await open(blue), blues = grey(d), wide = soften(blues, d.W, d.H, d.W / 170);
+  const INDIGO = [61, 72, 95], d = await open(blue), blues = grey(d), wide = soften(blues, d.W, d.H, d.W / 170);
   for (let o = 0; o < blues.length; o++) {
     const p = o * 4, by = blues[o] / Math.max(1, wide[o]) - 1, fine = 1 + (by < 0 ? 0.8 : 0.35) * Math.max(-0.45, Math.min(0.2, by));
     if (d.px[p] <= d.px[p + 2] - 14) d.px.set(INDIGO.map((v) => v * fine), p);
@@ -225,7 +225,7 @@ const made = await page.evaluate(async ({ SIDE, folds, blue, wool, ease, face, p
     if (!bare) continue;
     pf.data[p + 1] += Math.max(0, pf.data[p] - pf.data[p + 1] - 62) * 0.5; // nor is his nose painted red
     const u = x / W, v = y / H, line = inFace(x, y) && u > 0.14 && u < 0.38 ? [0.175, 0.213].reduce((s, at) => s + Math.exp(-(((v - at - 0.008 * Math.cos((u - 0.26) * 26)) / 0.0034) ** 2)), 0) * Math.min(1, (0.12 - Math.abs(u - 0.26)) * 22) : 0;
-    const red = 0.018 * tone[1][o] + 0.022 * tone[2][o], dark = 1 + 0.02 * tone[0][o] + 0.014 * tone[1][o] - 0.03 * Math.max(0, dots[o]) - 0.055 * line;
+    const red = 0.026 * tone[1][o] + 0.028 * tone[2][o], dark = 1 + 0.02 * tone[0][o] + 0.022 * tone[1][o] - 0.03 * Math.max(0, dots[o]) - 0.08 * line;
     pf.data[p] *= 1 + (dark * (1 + 0.35 * red) - 1) * bare; pf.data[p + 1] *= 1 + (0.975 * dark * (1 - red) - 1) * bare; pf.data[p + 2] *= 1 + (0.955 * dark * (1 - 1.2 * red) - 1) * bare;
   }
   f.putImageData(pf, 0, 0);
