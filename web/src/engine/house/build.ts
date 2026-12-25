@@ -30,6 +30,8 @@ export type HouseMesh = {
   triangles: number;
   /** The top of the highest thing on the roof (engine y). */
   tallest: number;
+  /** What stands on the roofs, each as a box (x, y, z): the least and the most of it. */
+  onTop: [V3, V3][];
   /**
    * The walls of the home's house and of what is built onto it, as [nx, nz, c] on the plan: outside is where nx x + nz z > c.
    * What belongs to one has its number (from 1) in every corner; the roof's boxes and chimneys, and a house apart, have 0.
@@ -1100,7 +1102,7 @@ class Builder {
   }
 
   build(): HouseMesh {
-    const order = [this.spec.home.body, ...this.spec.bodies.map((_, i) => i).filter((i) => i !== this.spec.home.body)], block = houseBlock(this.spec);
+    const order = [this.spec.home.body, ...this.spec.bodies.map((_, i) => i).filter((i) => i !== this.spec.home.body)], block = houseBlock(this.spec), onTop: [V3, V3][] = [];
     for (const i of order) {
       const b = this.spec.bodies[i]!, edges = houseEdges(b);
       this.body = i;
@@ -1153,11 +1155,17 @@ class Builder {
       top.lid = false;
       this.dormers(b);
       this.on(null);
-      for (const t of b.things ?? []) this.thing(b, t);
+      for (const t of b.things ?? []) {
+        const from = top.pos.length;
+        this.thing(b, t);
+        const min: V3 = [Infinity, Infinity, Infinity], max: V3 = [-Infinity, -Infinity, -Infinity];
+        for (let i = from; i < top.pos.length; i++) { const k = i % 3 as 0 | 1 | 2, v = top.pos[i]!; min[k] = Math.min(min[k], v); max[k] = Math.max(max[k], v); }
+        if (top.pos.length > from) onTop.push([min, max]);
+      }
     }
     const panes = Object.values(this.panes);
     return {
-      solid: this.solid, panes: this.panes, heights: this.heights, walls: this.walls,
+      solid: this.solid, panes: this.panes, heights: this.heights, walls: this.walls, onTop,
       rings: order.map((i) => { const b = this.spec.bodies[i]!; return { outline: b.outline.map((p) => this.plan(p)), holes: (b.holes ?? []).map((h) => h.map((p) => this.plan(p))), top: b.top - this.heights.zero }; }),
       windows: panes.reduce((n, p) => n + p.count, 0),
       tallest: this.solid.roof.pos.reduce((m, v, i) => (i % 3 === 1 && v > m ? v : m), -Infinity),

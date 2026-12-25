@@ -14,6 +14,10 @@ export function bearingFrom(cx: number, cy: number, x: number, y: number): numbe
   return normalizeNorth((Math.atan2(dx, -dy) * 180) / Math.PI);
 }
 
+const WAYS = ['up', 'up, right', 'right', 'down, right', 'down', 'down, left', 'left', 'up, left'] as const;
+/** Which way north is on the plan, in words: 180 is "down". */
+export const northWord = (deg: number): string => WAYS[Math.round(normalizeNorth(deg) / 45) % 8]!;
+
 let dragCounter = 0;
 /** Where the N label sits on the needle (dial units: the ring has radius 29). */
 const N_Y = -21.5;
@@ -106,7 +110,8 @@ export function NorthCompass({ store, layout }: { store: Store; layout: HomeLayo
           <text className="pc-n" x="0" y={N_Y} textAnchor="middle" dominantBaseline="central" transform={`rotate(${-north} 0 ${N_Y})`}>N</text>
         </g>
       </svg>
-      <span className="pc-readout num" aria-hidden="true">{site ? `${fmtDeg(normalizeNorth(north))}°` : 'North'}</span>
+      {/* In words; the exact number only while it is turned. */}
+      <span className="pc-readout num" aria-hidden="true">{site ? <>North is<br />{dragging ? `${fmtDeg(normalizeNorth(north))}°` : northWord(north)}</> : 'North'}</span>
     </div>
   );
 }

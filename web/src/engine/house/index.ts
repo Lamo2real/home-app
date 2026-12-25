@@ -33,6 +33,8 @@ export class HouseModel {
   readonly pictures: HousePictures;
   readonly heights: HouseMesh['heights'];
   readonly rings: HouseMesh['rings'];
+  /** What stands on the roofs: chimneys, the lift house, hatches, each as a box. */
+  readonly onTop: HouseMesh['onTop'];
   readonly windows: number;
   readonly triangles: number;
   /** The top of the highest thing on the roof. */
@@ -71,6 +73,7 @@ export class HouseModel {
     const built = buildHouse(spec, place, o.mine), materials = materialList(spec);
     this.heights = built.heights;
     this.rings = built.rings;
+    this.onTop = built.onTop;
     this.walls = built.walls;
     this.windows = built.windows;
     this.triangles = built.triangles;

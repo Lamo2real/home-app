@@ -47,18 +47,18 @@ const PLACING: Tool[] = ['room', 'door', 'window', 'furniture', 'lamp'];
 /** Room left round the home on a phone, px: no less than showing a picked wall asks for (revealSelection: 8 + 16), so picking one never moves the plan. */
 const PHONE_PAD = 30;
 /** On a computer: clear of the panel and the list of rooms, with its lengths well inside. */
-const WIDE_PAD = 48;
+const WIDE_PAD = 34;
 /** A little more room on the side the front door is on: its words stand out there, by the arrow. */
 function withDoors(l: HomeLayout, i: Insets, phone: boolean): Insets {
   const by = { ...i };
   for (const { wall, out } of frontDoors(l)) {
     const w = l.walls[wall]!, dx = -(w.b[1] - w.a[1]) * out, dz = (w.b[0] - w.a[0]) * out;
-    if (Math.abs(dx) > Math.abs(dz)) by[dx > 0 ? 'right' : 'left'] = phone ? 20 : 30;
+    if (Math.abs(dx) > Math.abs(dz)) by[dx > 0 ? 'right' : 'left'] = phone ? 28 : 40;
   }
   return by;
 }
 /** The compass and the scale stand in a row under the home on a tall phone, px: it moves up for them where it can. */
-const COMPASS_ROW = 84;
+const COMPASS_ROW = 96;
 /** Tools that draw with taps on the plan: the phone's sheet stays down out of the way while they are on. */
 const DRAWING: Tool[] = ['wall', 'room', 'door', 'window'];
 
@@ -702,7 +702,7 @@ export function PlanPage() {
           </button>
           <button className="plan-tool plan-tool-many" aria-pressed={many} onClick={() => { setMany((m) => !m); setTool('select'); playSound('success'); }}
             aria-label="Pick many" title="Pick many things: tap each one, or drag a box round them">
-            <SquareDashedMousePointer size={18} strokeWidth={1.8} aria-hidden="true" /><span className="plan-tool-label">Many</span>
+            <SquareDashedMousePointer size={18} strokeWidth={1.8} aria-hidden="true" /><span className="plan-tool-label">Pick many</span>
           </button>
           <button className="plan-tool" onClick={fit} title="Show the whole plan" aria-label="Fit the plan to the screen">
             <Scan size={18} strokeWidth={1.8} /><span className="plan-tool-label">Show all</span>

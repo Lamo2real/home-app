@@ -16,6 +16,7 @@ import { fadeParts } from '../lib/flight';
 import { housePlace, seatHouse, type HouseSpec } from '../lib/house-spec';
 import { plateAlpha } from './blueprint';
 import { disposeObject } from './build';
+import { boxCorners } from './camera-fit';
 import { HouseModel, lampsRound } from './house';
 import { autoHouse, ROOF_LID } from './house/auto';
 import { groundMaterial } from './house/material';
@@ -217,6 +218,7 @@ export class BuildingView {
     this.bounds.max.y = h.top;
     const highest = Math.max(...house.rings.map((r) => r.top));
     for (const r of house.rings) for (const [x, z] of r.outline) this.corners.push(new THREE.Vector3(x, h.ground, z), new THREE.Vector3(x, h.top + r.top - highest, z));
+    for (const [a, b] of house.onTop) this.onTop.push(boxCorners(new THREE.Box3(new THREE.Vector3(...a), new THREE.Vector3(...b))));
     this.tallest = Math.max(h.top, house.tallest);
     const size = this.bounds.getSize(new THREE.Vector3()), mid = this.bounds.getCenter(new THREE.Vector3());
     this.groundRadius = Math.max(80, Math.hypot(size.x, size.z) * 1.6);
@@ -327,6 +329,8 @@ export class BuildingView {
   /** The middle of the rooms, for the camera to look from the home's own side. */
   /** The corners of its walls on the ground, and of its roofs: what has to be on screen for the whole of it to be. */
   readonly corners: THREE.Vector3[] = [];
+  /** What stands on the roofs, by its eight corners: from the air that has to be on screen too, and the home's sign hides none of it. */
+  readonly onTop: THREE.Vector3[][] = [];
   get homeMiddle(): P2 { return this.home; }
 
   /** The outline and courtyards on the plan of the house the home is in, for the camera's flight over the roof. */

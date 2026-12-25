@@ -1215,7 +1215,7 @@ export function PlanCanvas(p: Props) {
     const room = layout.rooms.find((r) => pointInPolygon([at[0] + into[0] * 0.4, at[1] + into[1] * 0.4], r.polygon));
     if (!room) continue;
     const sizes = phone ? [{ half: 32, high: 17, lines: 1 }, { half: 18, high: 28, lines: 2 }] as const : [{ half: 40, high: 22, lines: 1 }, { half: 24, high: 34, lines: 2 }] as const;
-    const tag = doorTagOutside(S(at), [-into[0], -into[1]], wallPx(w, s) / 2, { l: 2, t: 2, r: size.w - 2, b: size.h - 2 }, [...cover, ...dimBoxes], sizes)
+    const tag = doorTagOutside(S(at), [-into[0], -into[1]], wallPx(w, s) / 2, { l: 10, t: 2, r: size.w - 10, b: size.h - 2 }, [...cover, ...dimBoxes], sizes)
       ?? placeDoorTag(S(at), into, room.polygon.map(S), { rects: [...cover, ...standing], circles: lampCircles }, sizes);
     if (!tag) continue;
     doorTags.set(`${wall}-${index}`, tag);
