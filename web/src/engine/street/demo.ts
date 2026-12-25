@@ -37,7 +37,8 @@ const EAST: Way[] = [
 ];
 const END = 262;
 
-const PLASTER = ['#dfc897', '#d6bd8c', '#dccfb4', '#d0b6a2', '#b9bcab', '#bfbbb3', '#d6b67e', '#cba67c', '#bf9a85', '#d5cab4', '#d3c7a6', '#d6c19d'] as const, BRICK = ['#8a6153', '#7b5a4f', '#8f6757', '#6e5850'] as const, STONE = ['#b5aea1', '#c3bcae'] as const;
+/** A town was painted by many hands: most fronts are sand and grey, light and dark; one in six is a clear colour, one in eight nearly white. */
+const PLASTER = ['#dfc897', '#e8e2d5', '#a8957a', '#d0b6a2', '#c08a3e', '#bfbbb3', '#8f8878', '#d6b67e', '#cba67c', '#a4b392', '#bf9a85', '#e6dccb', '#d5cab4', '#98806a', '#b26a4a', '#d3c7a6', '#a9a69d', '#d6c19d', '#d6bd8c', '#e9e5dc', '#93a6a8', '#c4b190', '#dccfb4', '#b9bcab'] as const, BRICK = ['#8a6153', '#6b4a40', '#a0664e', '#6e5850', '#a88a6c'] as const, STONE = ['#b5aea1', '#c3bcae'] as const;
 const FRAMES = ['#ece6d8', '#ece6d8', '#e4e0d6', '#5a3a26', '#e9e2d2', '#f0ede6'] as const;
 
 function house(outline: P2[], id: number, shops: boolean, floors: number): StreetHouse {
@@ -47,7 +48,7 @@ function house(outline: P2[], id: number, shops: boolean, floors: number): Stree
   const style: WindowStyle = modern ? pick(c(7), ['broad', 'one'] as const) : pick(c(7), ['cross', 'cross', 'cross', 'two', 'cross'] as const);
   return {
     outline, holes: [], base: null, eaves,
-    roof: { kind, top: eaves + (kind === 'flat' ? 0.6 : kind === 'mansard' ? 3.6 : between(c(8), 3.4, 4.8)), look: cover, ridge: null, color: cover === 'clay' ? pick(c(9), ['#7a5341', '#6c493a', '#84604c'] as const) : cover === 'seam' ? pick(c(9), ['#5d6468', '#3b4044', '#7b858a', '#54483f', '#50574f', '#5c3a30', '#474d52', '#6f5a4c'] as const) : '#6c6f70' },
+    roof: { kind, top: eaves + (kind === 'flat' ? 0.6 : kind === 'mansard' ? 3.6 : between(c(8), 3.4, 4.8)), look: cover, ridge: null, color: cover === 'clay' ? pick(c(9), ['#7a5341', '#5c3d31', '#96593f', '#84604c', '#a06c50'] as const) : cover === 'seam' ? pick(c(9), ['#5d6468', '#2f3337', '#8e979b', '#54483f', '#5f8272', '#6e3a2d', '#474d52', '#6f5a4c'] as const) : pick(c(9), ['#6c6f70', '#a89f90', '#4b4e51', '#8b877e', '#5e635c'] as const) },
     wall: { look, color: look === 'plaster' ? pick(c(10), PLASTER) : look === 'brick' ? pick(c(10), BRICK) : pick(c(10), STONE) },
     windows: { style, floors, ground, bay: modern ? between(c(11), 3.2, 4) : between(c(11), 2.15, 2.75), width: modern ? 2.4 : between(c(12), 1.1, 1.4), height: modern ? 1.55 : between(c(13), 1.75, 2.05), frame: modern ? '#2f3336' : pick(c(14), FRAMES) },
     shops,

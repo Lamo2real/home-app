@@ -25,6 +25,7 @@ import { SUN_LEAST } from '../light/moods';
 import { CELLS } from '../light/plan-map';
 import { POOLS } from '../light/pools';
 import { lt, maps, MAX_ROOMS, roomLamps } from '../light/shared';
+import { GLOW, streetGlow } from '../light/street-glow';
 import type { HousePictures } from './pictures';
 
 export const LAMPS = 8;
@@ -124,7 +125,7 @@ export function houseUniforms(materials: HouseMaterial[], windows: HouseWindow[]
     /** 1: the roof let down round the open home (house/low-roof.ts): beside lit rooms it is grey at night, never blue. */
     hsLow: { value: 0 },
     /** Street lamps: where (y in the engine) and how strong; their colour. */
-    hsLamps: { value: Array.from({ length: LAMPS }, () => new THREE.Vector4(0, -1e4, 0, 0)) }, hsLampTint: { value: new THREE.Color('#ffcf9a') },
+    hsLamps: { value: Array.from({ length: LAMPS }, () => new THREE.Vector4(0, -1e4, 0, 0)) }, hsLampTint: { value: new THREE.Color('#ffdab2') }, ...streetGlow,
     /** Metres to the houses across the street, and how high they stand. */
     hsAcross: { value: new THREE.Vector2(20, 17) },
     /** The chimneys, on the plan: x and z, half their width; w is 1 for one that is there. Soot runs down the roof below them. */
@@ -149,6 +150,7 @@ float hsHash2(vec2 v) { return fract(sin(dot(v, vec2(127.1, 311.7))) * 43758.545
 float hsNoise(vec2 v) { vec2 i = floor(v), f = fract(v); f = f * f * (3.0 - 2.0 * f); return mix(mix(hsHash2(i), hsHash2(i + vec2(1.0, 0.0)), f.x), mix(hsHash2(i + vec2(0.0, 1.0)), hsHash2(i + 1.0), f.x), f.y); }
 // Street lamps as light that falls on a surface at p facing n: straight from the lamps, and back up from the lit street;
 // above it all a town's night sky, which is never black.
+${GLOW}
 vec3 hsStreet(vec3 p, vec3 n) {
   float e = 0.0, all = 0.0, foot = 0.0;
   for (int i = 0; i < ${LAMPS}; i++) {
@@ -160,7 +162,10 @@ vec3 hsStreet(vec3 p, vec3 n) {
   all /= ${LAMPS}.0;
   float up = max(p.y - hsGround, 0.0), high = up / 9.0;
   // The lit pavement under each lamp sends warm light back up the lowest two floors, less and less with every metre; over them a wall has only the night.
-  return hsLampTint * (1.7 * e + (all * 0.0003 / (1.0 + high * high) + foot * 0.95 * exp(-up / 3.6)) * (0.75 - 0.6 * n.y)) + all * vec3(0.0008, 0.001, 0.0014) * (0.75 + 0.5 * n.y);
+  // In a street of its own that light is read off the street's ground, two metres before the wall (light/street-glow.ts).
+  vec3 back = vec3(0.0);
+  if (stGlowAt.w > 0.0) { vec2 q = p.xz + 2.0 * n.xz - stGlowTurn.zw; q = vec2(q.x * stGlowTurn.x + q.y * stGlowTurn.y, q.x * stGlowTurn.y - q.y * stGlowTurn.x); back = stGlowOf(texture2D(stGlowMap, (q - stGlowAt.xy) * stGlowAt.z), n, up); foot = 0.0; }
+  return back + hsLampTint * (1.7 * e + (all * 0.0003 / (1.0 + high * high) + foot * 0.95 * exp(-up / 3.6)) * (0.75 - 0.6 * n.y)) + all * vec3(0.0008, 0.001, 0.0014) * (0.75 + 0.5 * n.y);
 }
 // What the sky over a town leaves on a roof (n: its face): most of it on what faces up, so a roof keeps its own colour, its seams and its
 // shape in the dark. The moon itself is a real light with shadows; where there is none (Live does not know its place) one side is a little paler (StreetSky.side).
@@ -909,7 +914,7 @@ if (HS_COPING || HS_SAWN) {
   if (k > 0.0) { vec3 grey = mix(vec3(1.1, 1.0, 0.88), vec3(1.07, 1.0, 0.92), roof_);
     reflectedLight.directDiffuse = hsPlain(reflectedLight.directDiffuse, grey, k); reflectedLight.indirectDiffuse = hsPlain(reflectedLight.indirectDiffuse, grey, k); reflectedLight.directSpecular = hsPlain(reflectedLight.directSpecular, grey, k); reflectedLight.indirectSpecular = hsPlain(reflectedLight.indirectSpecular, grey, k); } }
 // Over the lamps the town's sky still gives roofs and upper walls a faint cool light, as it does the houses round it (street/light.ts TOWN).
-reflectedLight.indirectDiffuse += hsMoon * (1.0 - hsOut) * (1.0 - hsCutOpen) * smoothstep(5.0, 13.0, vHsP.y - hsGround) * hsOpen * RECIPROCAL_PI * hsColour / (1.0 + 9.0 * dot(hsColour, vec3(0.2126, 0.7152, 0.0722))) * (1.0 - metalnessFactor) * vec3(0.06, 0.072, 0.092);
+reflectedLight.indirectDiffuse += hsMoon * (1.0 - hsOut) * (1.0 - hsCutOpen) * smoothstep(5.0, 13.0, vHsP.y - hsGround) * hsOpen * RECIPROCAL_PI * hsColour / (1.0 + 9.0 * dot(hsColour, vec3(0.2126, 0.7152, 0.0722))) * (1.0 - metalnessFactor) * (1.0 + 0.8 * max(vHsN.y, 0.0)) * vec3(0.068, 0.074, 0.084);
 #ifdef LT_LIT
 // At night the cut is as quiet a warm grey as the inner walls' tops beside it (materials/palette.ts capNight): black, it was a gap round the rooms.
 if (HS_COPING || HS_SAWN) { reflectedLight.directDiffuse *= 1.0 - hsLit; reflectedLight.indirectDiffuse = mix(reflectedLight.indirectDiffuse, dot(hsColour, vec3(0.3, 0.59, 0.11)) * capTint * 0.26 * capNight * mix(vec3(1.0), ltOut.g / max(ltOut.rgb, vec3(0.05)), step(0.5, ltOut.w)) * (0.6 + 0.4 * vHsN.y), hsLit); }
