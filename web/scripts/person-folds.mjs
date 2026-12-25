@@ -243,7 +243,7 @@ const made = await page.evaluate(async ({ SIDE, folds, wear, blue, wool, ease, f
     if (!bare) continue;
     pf.data[p + 1] += Math.max(0, pf.data[p] - pf.data[p + 1] - 58) * 0.7; // nor is his nose painted red
     const u = x / W, v = y / H, line = inFace(x, y) && u > 0.14 && u < 0.38 ? [0.175, 0.213].reduce((s, at) => s + Math.exp(-(((v - at - 0.008 * Math.cos((u - 0.26) * 26)) / 0.0034) ** 2)), 0) * Math.min(1, (0.12 - Math.abs(u - 0.26)) * 22) : 0;
-    const red = 0.03 * tone[1][o] + 0.016 * tone[2][o], dark = 1 + 0.02 * tone[0][o] + 0.022 * tone[1][o] - 0.03 * Math.max(0, dots[o]) - 0.08 * line;
+    const red = 0.026 * tone[1][o] + 0.012 * tone[2][o], dark = 1 + 0.02 * tone[0][o] + 0.022 * tone[1][o] - 0.03 * Math.max(0, dots[o]) - 0.08 * line;
     pf.data[p] *= 1 + (dark * (1 + 0.35 * red) - 1) * bare; pf.data[p + 1] *= 1 + (0.99 * dark * (1 - red) - 1) * bare; pf.data[p + 2] *= 1 + (0.995 * dark * (1 - 1.2 * red) - 1) * bare;
   }
   f.putImageData(pf, 0, 0);

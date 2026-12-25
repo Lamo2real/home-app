@@ -94,7 +94,7 @@ const inTheRoom = (m: THREE.MeshStandardMaterial) => {
     if ( knit > 1.0 ) { float mid = max( 0.01, dot( textureLod( map, vMapUv, 7.0 ).rgb, vec3( 0.333 ) ) ); sampledDiffuseColor.rgb *= pow( max( 0.01, dot( sampledDiffuseColor.rgb, vec3( 0.333 ) ) ) / mid, knit - 1.0 ); }
     diffuseColor *= sampledDiffuseColor;
     // each hair at his nape ends at a height of its own
-    if ( ends > 0.5 && vPit < 0.999 && fract( sin( floor( vMapUv.x * 260.0 ) * 12.9898 ) * 43758.5453 ) > ( vPit - 0.1 ) / 0.9 ) discard;
+    if ( ends > 0.5 && vPit < 0.999 && fract( sin( floor( vMapUv.x * 70.0 ) * 12.9898 ) * 43758.5453 ) > ( vPit - 0.1 ) / 0.9 ) discard;
   #endif`)
       // Skin shines in patches: where it is redder and darker, on ears, nose and nape, it is a little oily, the rest is dull.
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
@@ -316,6 +316,8 @@ export class Person implements Avatar {
           if (far > r) k *= 1 - 0.85 * Math.max(0, d.dot(n) / far * 0.8 + 0.2) * (r / far) ** 2;
         }
         if (name === 'jeans') k *= 0.42 + 0.58 * smooth(hem[+(p.z > 0)]! - p.y, 0, 0.09);
+        // The fold that lies over his hem faces the ceiling: lit as his shoulders are, it was a white line across his back.
+        if (name === 'sweater' && p.y < 1.15) k *= 1 - 0.6 * smooth(n.y, 0.2, 0.75);
         if (name === 'sweater' && p.y > COLLAR.from) k *= COLLAR.shade + (1 - COLLAR.shade) * Math.min(1, Math.min(...sewn.map((q) => q.distanceTo(p))) / COLLAR.wide);
         out[i] = k * (0.7 + 0.3 * smooth(p.y, 0, 0.42));
       }
