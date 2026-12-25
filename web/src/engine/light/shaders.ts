@@ -149,7 +149,7 @@ vec3 ltRoomLight() {
   if (ltSpace.z <= 0.004) return c;
   vec3 next = ltRound(int(ltSpace.y));
   // Seen from above in the evening a lit room next door throws a pool of its light in by the open door, and the far corners stay dark.
-  return mix(c, next, ltSpace.z) + 13.0 * ltSpace.z * (1.0 - ltHome.w) * (1.0 - ltHaze.w) * vec3(1.12, 1.0, 0.72) * max(next - c, vec3(0.0));
+  return mix(c, next, ltSpace.z) + 18.0 * ltSpace.z * (1.0 - ltHome.w) * (1.0 - ltHaze.w) * vec3(1.12, 1.0, 0.72) * max(next - c, vec3(0.0));
 }
 // What faces up gets a little less of what comes round; a ceiling more, most by day: the light from the windows lands on the floor first.
 float ltTurned() { return 0.92 - 0.18 * ltWn.y - 0.12 * ltHaze.w * ltHome.w * max(0.0, -ltWn.y) + 0.2 * ltHaze.w * (1.0 - ltHome.w) * max(0.0, -ltWn.y); }
@@ -250,6 +250,7 @@ float ltCorner() {
   // By day the windows are the light, and what comes round is what is left of it: the corners are plain to see.
   // In the evening it is what the lamps leave of it.
   c = mix(c, c * c, max(ltHome.w, 1.0 - ltHaze.w));
+  c *= mix(1.0, c, (1.0 - ltHome.w) * (1.0 - ltHaze.w));
   #ifdef LT_SHEER
     c *= 1.0 + 1.6 * ltInside.y;
   #endif
@@ -266,11 +267,12 @@ vec3 ltWindows() {
     if (float(i) >= ltDay.w) break;
     vec4 w = ltWindow[i], to = ltWindowTo[i];
     vec3 v = w.xyz - ltW;
-    float d2 = dot(v, v) + 0.2 * w.w;
+    // Seen from above the window is often on a wall that is cut away: right beside it there is no bright spot whose source nobody sees, and most of it lands on the floor.
+    float above_ = (1.0 - ltHome.w) * (1.0 - ltHaze.w), d2 = dot(v, v) + mix(0.2, 1.3, above_) * w.w;
     vec3 d = v * inversesqrt(d2);
     float mine = min(1.0, float(to.z == ltWhose.y) + ltWhose.w * float(to.z == ltWhose.z));
     if (up_ > 0.0) { float r2 = dot(v, v) + 1.6, a = -dot(to.xy, v.xz) / sqrt(r2); s += mine * w.w * 0.42 * (0.45 + 0.55 * max(a, 0.0)) * smoothstep(-0.9, 0.1, a) / (r2 * (0.8 + 0.09 * r2)); continue; }
-    s += mine * w.w * max(0.0, dot(ltWn, d)) * ltPane(-dot(to.xy, d.xz), d.y) / d2;
+    s += mine * w.w * max(0.0, dot(ltWn, d)) * ltPane(-dot(to.xy, d.xz), d.y) / d2 * mix(1.0, mix(0.6, 1.5, max(ltWn.y, 0.0)), above_);
   }
   return ltDay.rgb * s * mix(1.0, ltCorner(), up_);
 }
