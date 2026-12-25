@@ -36,6 +36,8 @@ export type RoomMap = {
   wall?: Uint8Array;
   /** In a large picture: 1 where a wall is seen under its topmost part, the part nothing hangs on and a name may have. */
   low?: Uint8Array;
+  /** In a large picture: 1 on the top of a wall that stands low, on your side or cut: no back wall. */
+  front?: Uint8Array;
   /** 1 on a rug. A name would rather leave it whole. */
   rug?: Uint8Array;
 };
@@ -124,7 +126,7 @@ export function seeRooms(layout: HomeLayout, s: Sight, w: number, h: number): Ro
       // Over its near side but not over its far one: the top of the wall.
       else if ((starts || u1 >= 0) && u2 >= 0 && u2 < best && top * (1 - u2) < q.top && on(u2)) { best = Math.max(0, starts ? 0 : u1); hit = q; cap = true; }
     }
-    if (cap) return [WALL, 1];
+    if (cap) return [WALL, 1, hit!.top < top / 2];
     // A hair before the wall; in a corner, where two walls meet, a little further back.
     let room = -1;
     for (const back of hit ? [0.004, 0.03, 0.08] : [0]) if (room < 0) room = roomAt(ax + vx * Math.max(0, best - back), az + vz * Math.max(0, best - back));
@@ -140,13 +142,13 @@ export function seeRooms(layout: HomeLayout, s: Sight, w: number, h: number): Ro
   const l = Math.max(0, Math.min(...box.map((p) => p[0]))), t = Math.max(0, Math.min(...box.map((p) => p[1])));
   const cols = Math.ceil((Math.min(w, Math.max(...box.map((p) => p[0]))) - l) / CELL), rows = Math.ceil((Math.min(h, Math.max(...box.map((p) => p[1]))) - t) / CELL);
   if (!(cols > 0) || !(rows > 0)) return null;
-  const at = new Int8Array(cols * rows), wall = new Uint8Array(cols * rows), low = new Uint8Array(cols * rows), rug = new Uint8Array(cols * rows);
+  const at = new Int8Array(cols * rows), wall = new Uint8Array(cols * rows), low = new Uint8Array(cols * rows), rug = new Uint8Array(cols * rows), front = new Uint8Array(cols * rows);
   const sum = rooms.map(() => ({ x: 0, y: 0, n: 0, fx: 0, fy: 0, f: 0 }));
   for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
     const x = l + (i + 0.5) * CELL, y = t + (j + 0.5) * CELL, [room, on, under] = look(x, y);
     at[j * cols + i] = room;
     wall[j * cols + i] = on;
-    if (under) low[j * cols + i] = 1;
+    if (under) (room === WALL ? front : low)[j * cols + i] = 1;
     if (room < 0) continue;
     const m = sum[room]!;
     m.x += x; m.y += y; m.n++;
@@ -164,7 +166,7 @@ export function seeRooms(layout: HomeLayout, s: Sight, w: number, h: number): Ro
     for (let j = j0; j < j1; j++) for (let i = i0; i < i1; i++) if (at[j * cols + i] === room && inside(l + (i + 0.5) * CELL, t + (j + 0.5) * CELL, shape)) if (f.kind === 'rug') rug[j * cols + i] = 1; else busy[j * cols + i] = Math.max(busy[j * cols + i]!, from !== f.position[1] ? (CELL < 8 ? 2 : 4) : FITTED.has(f.kind) ? 3 : KNOWN.has(f.kind) ? 2 : 1);
     }
   }
-  return { cell: CELL, cols, rows, l, t, at, busy, wall, rug, ...(CELL >= 8 && { low }), ids: rooms.map((r) => r.id), mid: sum.map((m) => (m.f > 12 ? { x: m.fx / m.f, y: m.fy / m.f } : m.n ? { x: m.x / m.n, y: m.y / m.n } : null)) };
+  return { cell: CELL, cols, rows, l, t, at, busy, wall, rug, ...(CELL >= 8 && { low, front }), ids: rooms.map((r) => r.id), mid: sum.map((m) => (m.f > 12 ? { x: m.fx / m.f, y: m.fy / m.f } : m.n ? { x: m.x / m.n, y: m.y / m.n } : null)) };
 }
 
 /** Where a point of the home shows on the canvas, px: the sight, turned round. */
@@ -265,7 +267,7 @@ export function standNames(
     for (let j = 0; j < rows; j++) for (let i = 0, run = 0; i < cols; i++) { if (of[j * cols + i]! >= least) run++; full[(j + 1) * (cols + 1) + i + 1] = full[j * (cols + 1) + i + 1]! + run; }
     return full;
   };
-  const full = map.busy && upTo(1), known = map.busy && upTo(2), fitted = map.busy && CELL < 8 ? upTo(3) : undefined, high = map.busy && CELL >= 8 ? upTo(4) : undefined, hung = map.wall && upTo(1, map.wall), glazed = map.wall && upTo(2, map.wall), low = map.low && upTo(1, map.low), rugs = map.rug && upTo(1, map.rug);
+  const full = map.busy && upTo(1), known = map.busy && upTo(2), fitted = map.busy && CELL < 8 ? upTo(3) : undefined, high = map.busy && CELL >= 8 ? upTo(4) : undefined, hung = map.wall && upTo(1, map.wall), glazed = map.wall && upTo(2, map.wall), low = map.low && upTo(1, map.low), rugs = map.rug && upTo(1, map.rug), fronts = map.front && upTo(1, map.front);
   // A small picture: a name may stand over the top of its room's outer wall, before it lies on what the room is known by.
   const tight = CELL < 8 && !!map.busy && !!map.wall, tops = map.busy ? upTo(1, Uint8Array.from(at, (v) => (v === WALL ? 1 : 0))) : undefined, bare = map.busy ? upTo(1, Uint8Array.from(at, (v) => (v === NONE ? 1 : 0))) : undefined;
   /** How much of a name's plate lies over it, 0 .. 1. */
@@ -275,8 +277,8 @@ export function standNames(
     const i0 = at1(r.l - l, cols), i1 = at1(r.r - l, cols), j0 = at1(r.t - t, rows), j1 = at1(r.b - t, rows);
     return (of[j1 * q + i1]! - of[j0 * q + i1]! - of[j1 * q + i0]! + of[j0 * q + i0]!) / Math.max(1, (i1 - i0) * (j1 - j0));
   };
-  /** Whether some of it lies past the home, on the street or the house behind. */
-  const past = (r: Box) => r.l < l || r.t < t || r.r > l + cols * CELL || r.b > t + rows * CELL || over(r, bare) > 0;
+  /** Whether some of it lies past the home, on the street or the house behind, or on a low wall in front. */
+  const past = (r: Box) => r.l < l || r.t < t || r.r > l + cols * CELL || r.b > t + rows * CELL || over(r, bare) > 0 || (!!fronts && over(r, fronts) > 0);
   for (const n of names) {
     const id = map.ids.indexOf(n.id), mid = map.mid[id];
     if (!mid || !n.w) continue;
