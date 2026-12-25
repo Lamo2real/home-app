@@ -319,7 +319,9 @@ Some windows have a blind, plain or in slats, pulled down as far as it happens t
 window's own number says so; the sash is two flat panes more), never on the home's floor. The lintel and the sides keep daylight off the frame and the glass. The sun and the lamps are never mirrored, so nothing glints.
 
 Looked at out of the home's own windows (`hsOut`) no opening across the yard is a bare hole: many have a thin net over the lower half,
-the room behind is a grey depth, and the glass shows a bright piece of sky over the dark side of the yard, with clouds in it.
+the ones without get a pair of curtains at their sides, and there is a room behind to look into: its back wall, its shelf and the curtains'
+edge can be told apart. The glass is two panes: it mirrors about an eighth straight on, more at a slant, and one sash in four hangs so that it
+catches more. In it the sky ends at a roof with a chimney, bent by the old glass, over the yard's own wall. A dark line of putty runs round each pane.
 
 ### Shops
 
