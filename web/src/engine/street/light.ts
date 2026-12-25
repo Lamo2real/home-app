@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import type { StreetSpec, GroundWeather, Season } from '../../lib/street-spec';
 import { drawsPlain } from '../light/no-card';
 import { homeOpen } from '../light/shared';
+import { beams, driving } from './traffic';
 import { areaOf, drawnIn, groundMap, heightMap, lampMap, openMap, shadeMap, fillRing, type Area } from './maps';
 
 export type Quality = 'high' | 'low';
@@ -106,6 +107,7 @@ export class StreetLight {
     const a = this.stillArea, n = a.cells, ground = groundMap(spec, a), h = heightMap(spec, a, ground, houseBase), open = new Float32Array(n * n), data = new Uint8Array(n * n * 4);
     for (let j = 0; j < n; j += 100) { openMap(h, a, ground, open, j, Math.min(n, j + 100)); yield; }
     const lamp = lampMap(spec, a, h, ground);
+    if (!drawsPlain()) beams(driving(spec), a, lamp.flat, (k) => h[k]! <= ground[k]! + 0.5);
     yield;
     for (let i = 0; i < n * n; i++) {
       // The rim says "open, no lamps": beyond the map everything reads it.

@@ -18,7 +18,7 @@ It is a picture of the place, not a map: nothing on it can be tapped, and nothin
   other window shows the street.
 - **When something fails** there is simply no street, and the building stands on its own ground as before. A street
   that cannot be built is not tried again until there is another one.
-- **While nothing moves, nothing is drawn.** Cars are parked, leaves are still, lamps do not flicker.
+- **While nothing moves, nothing is drawn.** Cars are parked or caught as in a photo, leaves are still, lamps do not flicker.
 - **Which devices:** one with a graphics card. Drawn by the processor alone a picture takes about a second, so such a
   browser gets no street, and the map is not asked for one. `localStorage["lumen.street"]` is `on` (draw it anyway) or
   `off` (never). The browser tests start with `off`, so they see the same with and without a graphics card; the
@@ -211,7 +211,9 @@ sky is taken off it. At night a street lamp lights the leaves round it, and the 
 and their edges are soft where the screen has several points a pixel.
 
 Limes, cherries, bushes, pines; parked cars; bicycles, benches, tables, hedges, bins, signs and
-lamps, each kind drawn in one go. The four kinds of car are one model, stretched. A car far off is a rounded one made by code (`farCar`), with bonnet, glass, pillars, wheels and lights; only past 240 m is it a plain one (a phone draws at most 80 of the rounded ones). A car's windows are dark and have no colour of their own: what they mirror of the houses loses its brown.
+lamps, each kind drawn in one go. The four kinds of car are one model: stretched, taller, and cut in another way behind (a steep back, or a boot). A car far off is a rounded one made by code (`farCar`), with bonnet, glass, pillars, wheels and lights; only past 240 m is it a plain one (a phone draws at most 80 of the rounded ones).
+**What a car is made of** is worked out in the drawing itself, from where a point lies on the car (`paint.ts`): no picture, no model and no draw more. Paint has a coat of lacquer that mirrors the sky, the houses across with their windows and the road; doors, bonnet and boot have joints; glass is dark, with the seats behind it and the light of the windows on the other side; lamps, chrome, plates (grey marks, no letters) and the spokes of the wheels are told apart. Right under a car it is black, with a soft rim (`blob` 3). A machine without a graphics card keeps the plain cars.
+**On their way** (`traffic.ts`): at most ten cars stand in their lane as if caught by a photo, clear of crossings, corners and everybody. By night only these have their lights on, and `beams` lays the light on the road before them into the lamps' own map. Parked cars are dark.
 **People** stand still, upright and calm: a man in a jumper, a woman in a coat with a bag and someone with a backpack
 walk; somebody in a long coat and a scarf and a woman in a skirt stand (a phone has three of the five). Coat, trousers,
 hair, skin, bag, height and build differ from one to the next. The drawing itself bends each one (`bodyShape`): six steps of a walk in turn, slighter or stouter, short or long hair, a knot or a hat; it costs no model and no draw. About 1000 triangles each across the street, a few simple
