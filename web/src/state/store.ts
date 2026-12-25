@@ -87,6 +87,8 @@ const CONFIRM_TIMEOUT = 4000;
 export const POLL_MS = 5000;
 const DEMO_POLL_MS = 3000;
 const PENDING_POLL_MS = 1500;
+/** A poll older than this when the app comes back is taken for lost. */
+const OLD_POLL_MS = 4000;
 /** While Hue is busy, polls slow down: doubling from POLL_MS up to this. */
 const BUSY_POLL_MAX_MS = 60_000;
 /** The longest wait the API's `retryInSeconds` can ask for: its back-off ceiling, so a bad value can't stop polling. */
@@ -222,7 +224,7 @@ type SliderEntry = { target: LightCommand['target']; command: LightTarget; expec
 function sendFailureReason(e: unknown): string | null {
   if (!(e instanceof ProviderError)) return 'unavailable';
   if (e.code === 'signed_out' || e.code === 'hue_not_linked' || e.code === 'hue_client_not_configured') return null;
-  if (e.code === 'network') return 'offline';
+  if (e.code === 'network' || e.code === 'timeout') return 'offline';
   if (e.code === 'hue_rate_limited' || e.status === 429) return 'busy';
   if (e.status >= 400 && e.status < 500) return 'rejected';
   return 'unavailable';
@@ -442,6 +444,9 @@ export class Store {
   private listeners = new Set<() => void>();
   private pollTimer: ReturnType<typeof setTimeout> | null = null;
   private inflight: Promise<boolean> | null = null;
+  /** When the poll on its way was asked for, and its number: one given up on may still answer, and is not listened to. */
+  private inflightAt = 0;
+  private poll = 0;
   private booting: Promise<void> | null = null;
   /** True once the layout is the owner's own (saved, or the stripped starting copy), not the demo's. */
   private ownLayout = false;
@@ -637,7 +642,7 @@ export class Store {
 
   setVisible(visible: boolean) {
     this.visible = visible;
-    if (visible && this.state.status === 'ready') { void this.refresh(); this.schedule(); }
+    if (visible && this.state.status === 'ready') { this.refreshNow(); this.schedule(); }
     else if (this.pollTimer) { clearTimeout(this.pollTimer); this.pollTimer = null; }
     this.syncLive();
   }
@@ -645,7 +650,7 @@ export class Store {
   setOnline(online: boolean) {
     if (!online && this.state.online) playSound('error'); // the offline toast
     this.set({ online });
-    if (online && this.state.status === 'ready') void this.refresh();
+    if (online && this.state.status === 'ready') this.refreshNow();
   }
 
   private schedule() {
@@ -658,20 +663,30 @@ export class Store {
 
   /** Fetch the truth and reconcile pending commands against it. True when the fetch worked. */
   refresh(): Promise<boolean> {
-    return this.inflight ??= this.fetchAndReconcile().finally(() => { this.inflight = null; });
+    if (this.inflight) return this.inflight;
+    this.inflightAt = Date.now();
+    const asked = this.fetchAndReconcile(++this.poll).finally(() => { if (this.inflight === asked) this.inflight = null; });
+    return this.inflight = asked;
   }
 
-  private async fetchAndReconcile(): Promise<boolean> {
+  /** Back in the app or online again: a poll from before that may never answer (lib/timeout.ts) is not waited for. */
+  private refreshNow() {
+    if (this.inflight && Date.now() - this.inflightAt > OLD_POLL_MS) { this.inflight = null; this.poll++; }
+    void this.refresh();
+  }
+
+  private async fetchAndReconcile(poll: number): Promise<boolean> {
     try {
       const askedAt = Date.now();
       const home = await this.provider.fetchHome();
+      if (poll !== this.poll) return false;
       if (this.state.status === 'unlinked' || this.state.status === 'signed_out') return false;
       if (home.stale) this.slowDown(home.retryInSeconds); else this.busyPollMs = 0;
       this.reconcile(home, askedAt);
       if (this.state.message && this.state.status === 'ready') this.set({ message: null });
       return true;
     } catch (e) {
-      this.fail(e);
+      if (poll === this.poll) this.fail(e);
       return false;
     }
   }

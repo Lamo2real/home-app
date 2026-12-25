@@ -4,6 +4,7 @@ import type {
   MeResponse, PeopleResponse, PersonResponse, Site, SkyResponse,
 } from '../../../shared/contract';
 import { findBuildings } from '../lib/building';
+import { API_TIMEOUT_MS, CHANGE_TIMEOUT_MS, COMMAND_TIMEOUT_MS, timed } from '../lib/timeout';
 import { errorCode, networkError, ProviderError, type Provider } from './types';
 
 /** The backend takes at most this many commands per request (CONTRACT.md §7). */
@@ -15,8 +16,18 @@ export class HueApiProvider implements Provider {
 
   constructor(private base: string, private token: () => Promise<string | null>) {}
 
-  /** An authenticated call to any `/api/*` route (also used by the layout-import client, src/lib/layoutImport.ts). */
-  async request<T>(method: string, path: string, body?: unknown, { signal }: { signal?: AbortSignal } = {}): Promise<T> {
+  /**
+   * An authenticated call to any `/api/*` route (also used by the layout-import client, src/lib/layoutImport.ts). It
+   * always ends: a caller with a `signal` keeps its own time limit, every other call gets `limit` ms (lib/timeout.ts).
+   */
+  request<T>(
+    method: string, path: string, body?: unknown,
+    { signal, limit = method === 'GET' ? API_TIMEOUT_MS : CHANGE_TIMEOUT_MS }: { signal?: AbortSignal; limit?: number } = {},
+  ): Promise<T> {
+    return signal ? this.ask<T>(method, path, body, signal) : timed(limit, (stop) => this.ask<T>(method, path, body, stop));
+  }
+
+  private async ask<T>(method: string, path: string, body: unknown, signal: AbortSignal): Promise<T> {
     let token: string | null;
     try { token = await this.token(); } catch (e) {
       // Could not refresh the session right now; it is still good and is kept for the next try.
@@ -33,7 +44,7 @@ export class HueApiProvider implements Provider {
           ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
         },
         body: body !== undefined ? JSON.stringify(body) : undefined,
-        ...(signal ? { signal } : {}),
+        signal,
       });
     } catch {
       throw networkError();
@@ -55,13 +66,13 @@ export class HueApiProvider implements Provider {
   async send(commands: LightCommand[]): Promise<CommandResult[]> {
     const out: CommandResult[] = [];
     for (let i = 0; i < commands.length; i += MAX_COMMANDS_PER_REQUEST) {
-      const r = await this.request<{ results: CommandResult[] }>('POST', '/lights/commands', { commands: commands.slice(i, i + MAX_COMMANDS_PER_REQUEST) });
+      const r = await this.request<{ results: CommandResult[] }>('POST', '/lights/commands', { commands: commands.slice(i, i + MAX_COMMANDS_PER_REQUEST) }, { limit: COMMAND_TIMEOUT_MS });
       out.push(...r.results);
     }
     return out;
   }
 
-  async recallHueScene(id: string) { await this.request('POST', `/hue/scenes/${encodeURIComponent(id)}/recall`); }
+  async recallHueScene(id: string) { await this.request('POST', `/hue/scenes/${encodeURIComponent(id)}/recall`, undefined, { limit: COMMAND_TIMEOUT_MS }); }
 
   async getLayout(): Promise<HomeLayout | null> {
     try { return await this.request<HomeLayout>('GET', '/layout'); }
