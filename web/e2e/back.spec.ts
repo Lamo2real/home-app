@@ -89,10 +89,15 @@ test('a reload shows the whole home with no steps left over; the tour and other 
   await expect(page).toHaveURL(/\/rooms/);
 });
 
-test('Outside closes the room and takes its step out, so Back goes to the page before', async ({ page }) => {
+test('Outside closes the room and takes its step out, so Back goes to the page before', async ({ page }, info) => {
   await open(page);
   await openRoom(page, 'kitchen');
   await expect.poll(() => steps(page)).toBe(1);
+  if (isPhone(info)) {
+    // The room's plate takes the place of the keys for the view on a phone: it is closed first.
+    await expect(page.locator('.whole-building')).toBeHidden();
+    await room(page).getByRole('button', { name: 'Back to the whole home' }).click();
+  }
   await page.locator('.whole-building').click();
   await expect.poll(() => steps(page)).toBe(0);
   await expect(room(page)).toHaveCount(0);
