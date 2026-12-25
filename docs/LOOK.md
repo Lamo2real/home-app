@@ -133,7 +133,7 @@ television, the desk, the lamp over the dinner table; found from the plan and th
 room. So the name asks what the eye sees: from the camera through a spot of the picture, past the wall tops, down to the
 first wall or floor. A name stands wholly on its own room, on the floor before the walls and off the windows (`HANG`), as near the middle of the
 floor you can see as it can and off the furniture, most of all off what the room is known by (a bed, a dining table, a worktop: `KNOWN`, `FITTED`).
-Only where a room is too small for that may its edge lie over the top of an outer wall; its middle is always on its own room. It is
+Only where a room is too small for that, or where it would lie on the cupboards or the bath (`FULL`), may its edge lie over the top of an outer wall; its middle is always on its own room. It is
 never on a lamp, another name, a key, the shelf or a panel. Where it does not fit, it stands just outside
 the home, with a short thin line to the near side of its room, which passes no lamp, no name and no other line. When a
 name finds no place at all, the names outside are placed again with that one first, once the home stands still; and last

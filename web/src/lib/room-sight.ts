@@ -287,7 +287,8 @@ export function standNames(
     };
     let hard = false, size: Name = n;
     const good = (x: number, y: number) => own(rect(x, y, size, CELL)) && clear(rect(x, y, size), hard);
-    let best: { x: number; y: number; less?: boolean } | null = null, steady: typeof best = null, far = Infinity;
+    type Place = { x: number; y: number; less?: boolean };
+    let best: Place | null = null, steady: Place | null = null, far = Infinity;
     const kept = last?.get(n.id), on = (r: Box) => (hung ? HANG * over(r, hung) : 0) + (glazed ? GLASS * over(r, glazed) : 0);
     // In a small picture: wholly inside its room, in smaller letters when that keeps it there or off the bed; only then over the walls.
     const small: Name | null = tight && n.less ? { id: n.id, ...n.less } : null;
@@ -299,7 +300,7 @@ export function standNames(
       if (kept && good(mid.x + kept.dx, mid.y + kept.dy)) { best = steady = { x: mid.x + kept.dx, y: mid.y + kept.dy, less: size !== n }; break; }
       size = n;
       if (good(mid.x, mid.y) && !over(rect(mid.x, mid.y, n)) && !on(rect(mid.x, mid.y, n))) { best = mid; break; }
-      const before = best;
+      const before: Place | null = best;
       for (const h of lamps.some((p) => p.soft) ? [false, true] : [false]) {
         hard = h;
         if (best !== before) break;
