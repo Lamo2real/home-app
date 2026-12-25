@@ -250,6 +250,12 @@ describe('what opens', () => {
     expect(Math.abs(stand(home, [-0.3, -1.7], 1.15, { aspect: PHONE }).rig.side)).toBeLessThan(THIRD.third[0] + 0.01);
     expect(Math.abs(stand(home, [-0.1, 1.5], DOWN).rig.side)).toBeLessThan(THIRD.third[1] + 0.01);
   });
+  it('in a room that runs on into the next the camera is turned away from you on a wide screen: you stand in the outer third; in a room of its own, or on a phone, it is not', () => {
+    const toe = (at: Point, yaw: number, aspect = 1224 / 982) => { const { rig } = stand(home, at, yaw, { aspect }); return rig.toe * -Math.sign(rig.side); };
+    expect(toe([-0.3, -1.7], 1.15)).toBeCloseTo(THIRD.away[1], 3);
+    expect(toe([-0.3, -1.7], 1.15, PHONE)).toBeCloseTo(0, 6);
+    expect(toe([-3, 2.4], DOWN)).toBeCloseTo(0, 6); // the bedroom
+  });
   it('a lamp beside the way to you, nearer to the camera than you, goes; one further off than you stays', () => {
     expect(thingsOpen(stand(home, [-0.1, 0.75], DOWN, { pitch: -0.08 }))).toContain('f-living-reading');
     expect(thingsOpen(stand(home, [-0.3, -1.7], 1.15, { pitch: -0.1 }))).not.toContain('living-plant');

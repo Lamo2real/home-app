@@ -19,8 +19,8 @@ export type Legs = {
   hip: number;
   /** How high over the sole the joint of its toes is: the foot rolls over it. Left out, it is on the floor. */
   joint?: number;
-  /** It stands loosely: all its weight on one leg. Left out, straighter. */
-  loose?: boolean;
+  /** It stands loosely, its weight on one leg, in this one of its ways (`LOOSE`); `moveOn` chooses it by where it stops. Left out, straighter. */
+  loose?: number;
 };
 
 /** The code-built figure's: a grown-up whose eyes are WALK.eye over the floor. */
@@ -47,6 +47,8 @@ export type BodyPose = {
   lean: number; twist: number; bank: number;
   /** Left, right. */
   legs: [LegPose, LegPose]; arms: [ArmPose, ArmPose];
+  /** Standing, the head is turned this much to the left of where it looks, and tipped to that side. */
+  head: { turn: number; tilt: number };
 };
 
 const DEG = Math.PI / 180;
@@ -115,12 +117,39 @@ export function hipJoint(h: BodyPose['hips'], i: 0 | 1, l: Legs = LEG): { x: num
 }
 
 /**
- * Standing: the weight on the right leg, the left one eased forward and out, its toes out further. The hips go `over` the leg it stands
- * on, tip (`roll`), turn (`yaw`) and are this much `lower`, the shoulders tip the other way (`bank`): m, degrees.
+ * Standing: the weight on one leg, the other one eased out, its toes a little further. The hips go `over` the leg it stands
+ * on, tip (`roll`), turn (`yaw`) and are this much `lower`, the shoulders tip the other way (`bank`): m, degrees. The arms, left and
+ * right, degrees (ArmPose, both out to their own side), and the head (degrees to the left).
  */
-const STIFF = { feet: [{ fwd: 0.06, x: -0.115, turn: 0.36 }, { fwd: -0.012, x: 0.088, turn: -0.12 }], over: 0.01, roll: 1.5, yaw: 0, lower: 0, twist: 1.5, bank: 2.4 } as const;
-const LOOSE = { feet: [{ fwd: 0.13, x: -0.15, turn: 0.55 }, { fwd: -0.02, x: 0.074, turn: -0.12 }], over: 0.046, roll: 7.5, yaw: 7, lower: 0.018, twist: -7, bank: 6.8 } as const;
-const atEase = (l: Legs) => (l.loose ? LOOSE : STIFF);
+type Standing = {
+  feet: readonly [FootAt, FootAt]; over: number; roll: number; yaw: number; lower: number; twist: number; bank: number;
+  arms: readonly [ArmPose, ArmPose]; head: { turn: number; tilt: number };
+};
+const STIFF: Standing = {
+  feet: [{ fwd: 0.06, x: -0.115, turn: 0.36 }, { fwd: -0.012, x: 0.088, turn: -0.12 }], over: 0.01, roll: 1.5, yaw: 0, lower: 0, twist: 1.5, bank: 2.4,
+  arms: [{ swing: -1, elbow: 24, out: 1.5, inward: 24 }, { swing: -3, elbow: 13, out: 0.7, inward: 9 }], head: { turn: 0, tilt: 0 },
+};
+/** A person's own ways to stand (docs/WALK.md "The figure"). */
+const LOOSE: readonly Standing[] = [
+  // On the right leg, the right hand at the hip, the left arm loose.
+  {
+    feet: [{ fwd: 0.07, x: -0.142, turn: 0.3 }, { fwd: -0.02, x: 0.07, turn: -0.14 }], over: 0.046, roll: 6.5, yaw: 5, lower: 0.016, twist: -6, bank: 5.5,
+    arms: [{ swing: 2, elbow: 24, out: 3, inward: 30 }, { swing: -27, elbow: 97, out: 34, inward: 86 }], head: { turn: 26, tilt: 3.4 },
+  },
+  // On the left leg, the hands loosely one over the other in front of him.
+  {
+    feet: [{ fwd: -0.015, x: -0.072, turn: 0.14 }, { fwd: 0.06, x: 0.132, turn: -0.26 }], over: -0.036, roll: -5, yaw: -3, lower: 0.012, twist: -4, bank: -3.6,
+    arms: [{ swing: 5.6, elbow: 66, out: 7, inward: 94 }, { swing: 5, elbow: 78, out: 8, inward: 88 }], head: { turn: 24, tilt: 1.5 },
+  },
+  // On the right leg, both arms hanging, looking about.
+  {
+    feet: [{ fwd: 0.05, x: -0.125, turn: 0.2 }, { fwd: -0.015, x: 0.074, turn: -0.1 }], over: 0.034, roll: 5, yaw: 3, lower: 0.012, twist: -6, bank: 4.2,
+    arms: [{ swing: -3, elbow: 30, out: 2.6, inward: 34 }, { swing: -9, elbow: 18, out: 4.5, inward: 14 }], head: { turn: 38, tilt: 2.5 },
+  },
+];
+const atEase = (l: Legs) => (l.loose === undefined ? STIFF : LOOSE[l.loose]!);
+/** Which way he stands here: places a step or two apart have their own. */
+export const wayToStand = ([x, z]: Point) => (((Math.floor(x / 0.9) + Math.round(z / 1.2) + 2) % 3) + 3) % 3;
 /** Turning on the spot: how much of a stride a foot carries the body, and how far it turns under it (radians: a stride turns the body by TURN_STRIDE). */
 const ROUND = { down: 0.6, by: (TURN_STRIDE * 0.6) / 2 } as const;
 
@@ -179,7 +208,7 @@ function lowerFor(l: Legs, hips: BodyPose['hips'], i: 0 | 1, at: FootAt, { along
  * `lower`: its hips are this much lower for them.
  */
 export function bodyPose(phase: number, speed: number, turning: number, b: Blend, l: Legs = LEG, moved: readonly [Shift, Shift] = [UNMOVED, UNMOVED], lower = 0): BodyPose {
-  const stride = strideLength(speed), k = Math.min(1, stride / 1.35), go = b.go, run = b.run, still = 1 - Math.max(go, b.turn);
+  const stride = strideLength(speed), k = Math.min(1, stride / 1.35), go = b.go, run = b.run, still = 1 - Math.max(go, b.turn), ease = atEase(l);
   const wave = (n: number, at = 0) => Math.cos(2 * Math.PI * n * (phase - at));
   const hips = hipsAt(phase, stride, b, l);
   hips.up -= lower;
@@ -195,17 +224,17 @@ export function bodyPose(phase: number, speed: number, turning: number, b: Blend
     const walk = { swing: (1 + 21 * k * w) * DEG, elbow: (15 + 9 * k * w) * DEG, out: 2 * DEG, inward: 8 * DEG };
     const jog = { swing: (-4 + 36 * w) * DEG, elbow: (92 + 12 * w) * DEG, out: 11 * DEG, inward: (13 + 13 * w) * DEG };
     // Both hang at his sides, clear of the body, a little bent; no two arms hang quite alike.
-    const hang = l.loose ? { swing: (i ? -12 : -4) * DEG, elbow: (i ? 22 : 36) * DEG, out: (i ? 5 : 2.6) * DEG, inward: (i ? 16 : 34) * DEG }
-      : { swing: (i ? -3 : -1) * DEG, elbow: (i ? 13 : 24) * DEG, out: (i ? 0.7 : 1.5) * DEG, inward: (i ? 9 : 24) * DEG };
-    const at = (n: keyof typeof hang) => mix(hang[n], mix(walk[n], jog[n], run), go);
+    const hang = ease.arms[i]!;
+    const at = (n: keyof ArmPose) => mix(hang[n] * DEG, mix(walk[n], jog[n], run), go);
     return { swing: at('swing'), elbow: at('elbow'), out: side * at('out'), inward: side * at('inward') };
   }) as [ArmPose, ArmPose];
   return {
     hips, legs, arms,
     lean: mix(0.5, mix(2.5, 9, run), go) * DEG,
-    twist: mix(5, 9, run) * DEG * k * go * wave(1) - atEase(l).twist * DEG * still,
+    twist: mix(5, 9, run) * DEG * k * go * wave(1) - ease.twist * DEG * still,
     // At ease the shoulders tip the other way from the hips.
-    bank: clamp(turning * speed * 0.022, -0.1, 0.1) * go - atEase(l).bank * DEG * still,
+    bank: clamp(turning * speed * 0.022, -0.1, 0.1) * go - ease.bank * DEG * still,
+    head: { turn: ease.head.turn * DEG * still, tilt: ease.head.tilt * DEG * still },
   };
 }
 
@@ -239,8 +268,8 @@ type Planted = {
   step: { k: number; at: Point; way: number; shape: Shape; long: number; lift: number; /** Where it goes in the room, when that is not its place under the body. */ to: Point | null } | null;
 };
 /** A body between two poses: how much it walks, runs and turns, where its head looks, and its feet. */
-export type Moving = Record<'go' | 'run' | 'turn' | 'yaw' | 'pitch', Eased> & { feet: readonly [Planted, Planted] | null; /** How much lower its hips are for its feet, m. */ lower: number; was: Doing | null };
-export const AT_REST: Moving = { go: [0, 0], run: [0, 0], turn: [0, 0], yaw: [0, 0], pitch: [0, 0], feet: null, lower: 0, was: null };
+export type Moving = Record<'go' | 'run' | 'turn' | 'yaw' | 'pitch', Eased> & { feet: readonly [Planted, Planted] | null; /** How much lower its hips are for its feet, m. */ lower: number; was: Doing | null; /** Which way it stands, or will when it stops. */ stand: number };
+export const AT_REST: Moving = { go: [0, 0], run: [0, 0], turn: [0, 0], yaw: [0, 0], pitch: [0, 0], feet: null, lower: 0, was: null, stand: 0 };
 
 /**
  * The hand touches what is this near, m, and between these heights; its shoulder is about this high. Anything else it
@@ -294,7 +323,9 @@ const mixShape = (a: Shape, b: Shape, k: number): Shape => ({ along: mix(a.along
  * a bend and turning on the spot; it finds its place in the stride again through the air. When the body stops, each foot
  * steps to where it stands at ease. `busy`: it is not at rest yet.
  */
-export function moveOn(m: Moving, d: Doing, dt: number, l: Legs = LEG): { moving: Moving; body: BodyPose; busy: boolean } {
+export function moveOn(m: Moving, d: Doing, dt: number, legs: Legs = LEG): { moving: Moving; body: BodyPose; busy: boolean } {
+  // Chosen while he walks, when nothing of it is seen yet, or as he is put down somewhere: standing, he never changes over.
+  const stand = !m.was || dt >= 1 || m.go[0] > 0.98 ? wayToStand(d.pos) : m.stand, l = legs.loose === undefined ? legs : { ...legs, loose: stand };
   let busy = false;
   const ease = ([v, s]: Eased, to: number, rate: number): Eased => {
     const [x, vx] = spring(v, s, to, rate, dt), there = Math.abs(x - to) < 0.002 && Math.abs(vx) < 0.02;
@@ -380,5 +411,5 @@ export function moveOn(m: Moving, d: Doing, dt: number, l: Legs = LEG): { moving
     body.twist += k * clamp(0.3 - 0.4 * Math.atan2(x, fwd), -0.35, 0.6);
     if (away < REACH.within) body.lean += k * 0.4 * smooth((Math.hypot(away, d.reach.at[1] - REACH.shoulder) - 0.6) / 0.45);
   }
-  return { moving: { go, run, turn, yaw, pitch, feet, lower, was: d }, body, busy };
+  return { moving: { go, run, turn, yaw, pitch, feet, lower, was: d, stand }, body, busy };
 }

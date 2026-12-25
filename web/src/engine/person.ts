@@ -18,9 +18,7 @@ type V = THREE.Vector3;
 type Turn = THREE.Quaternion;
 
 /** His legs, measured on his skin, m. */
-export const PERSON_LEGS: Legs = { thigh: 0.383, shin: 0.411, ankle: 0.099, heel: -0.066, ball: 0.141, toe: 0.219, hip: 0.085, joint: 0.0145, loose: true };
-/** At ease his head is turned to the left of where he faces, where the room is beside him: you see his cheek, not only his hair. It is tipped to that side, radians. */
-const EASE = { turn: 0.5, tilt: 0.06 } as const;
+export const PERSON_LEGS: Legs = { thigh: 0.383, shin: 0.411, ankle: 0.099, heel: -0.066, ball: 0.141, toe: 0.219, hip: 0.085, joint: 0.0145, loose: 0 };
 /** From his wrist to where his fingers touch, m. */
 const HAND = 0.15;
 /** His head and neck are held a little further back than the file has them, radians. */
@@ -217,6 +215,8 @@ export class Person implements Avatar {
       material.emissiveIntensity = OWN_LIGHT[material.name] ?? OWN;
       material.userData.own = OWN_MORE[material.name];
       if (material.name !== 'eye') inTheRoom(material);
+      // The short hairs painted on his skin, down the nape and at the temples, get thinner and thinner: cut out they were specks and spikes.
+      if (material.name === 'fade') Object.assign(material, { transparent: true, alphaTest: 0.03, depthWrite: false });
       material.alphaToCoverage = false; // his hair is cut out: with soft edges light specks showed all over it from a few steps away
     });
     this.skeleton = this.meshes[0]!.skeleton;
@@ -312,10 +312,10 @@ export class Person implements Avatar {
     bones.pelvis!.position.set(b.hips.x, b.hips.up, 0).sub(this.toHips.clone().applyQuaternion(hips)).applyMatrix4(this.toPelvis);
     set('spine_01', hips.clone().slerp(chest, 0.35)); set('spine_02', hips.clone().slerp(chest, 0.7)); set('spine_03', chest);
     // The head does most of the looking round, the neck and the shoulders the rest; and it stays level when the body leans.
-    const ease = 1 - Math.max(this.moving.go[0], this.moving.turn[0]), turned = yaw - twist + EASE.turn * ease;
+    const turned = yaw - twist + b.head.turn;
     const neck = chest.clone().multiply(euler(b.lean * 0.4 + pitch * 0.3 + NECK_BACK * 0.6, turned * 0.4, 0));
     set('neck_01', neck);
-    set('Head', neck.clone().multiply(euler(b.lean * 0.6 + pitch * 0.7 - NECK_BACK * 0.35, turned * 0.6, -b.bank * 0.6 + EASE.tilt * ease)));
+    set('Head', neck.clone().multiply(euler(b.lean * 0.6 + pitch * 0.7 - NECK_BACK * 0.35, turned * 0.6, -b.bank * 0.6 + b.head.tilt)));
     b.legs.forEach((l, i) => {
       const s = i ? 'r' : 'l', hip = euler(l.swing, 0, l.out, 'ZXY'), knee = hip.clone().multiply(about(AHEAD, -l.knee)), foot = euler(tipOf(l), l.turn, 0, 'YXZ');
       set(`thigh_${s}`, hip); set(`calf_${s}`, knee); set(`foot_${s}`, foot); set(`ball_${s}`, foot.clone().multiply(about(AHEAD, l.toes)));

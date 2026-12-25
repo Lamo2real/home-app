@@ -37,9 +37,11 @@ export const THIRD = {
   back: [3.1, 3.4],
   /** How far beside you it looks past, m: less on a tall, narrow screen; and where walls open, so that you stand about a third of the way in from the side of the picture. */
   shoulder: [0.25, 0.4],
-  third: [0.5, 0.52],
+  third: [0.46, 0.52],
   /** On a wide screen, where the camera is well inside your own room, this much further beside you, m: you stand in the first third of the picture and the room has the rest. */
   aside: [0, 0.22],
+  /** In a room that runs on into the next one, away from its doors, it is turned this much away from you, radians (on a tall and on a wide screen): you stand in the outer third, and the room is the picture. */
+  away: [0, 0.075],
   /** Nothing solid comes nearer to the camera than this, m. The picture starts `near` in front of it while you walk, so its corners stay out of the wall. */
   margin: 0.12,
   near: 0.05,
@@ -81,15 +83,16 @@ export const THIRD = {
    * Its lens is narrower, degrees: the picture is the room you go into, not the walls and the door round you. On a phone it is near enough
    * that the head of the wall that has gone is over the picture; on a wide screen the ceiling's lamp is in it whole.
    */
-  doorway: { back: [2.4, 2.8], shoulder: [0.4, 0.55], toe: [0.04, 0.1], dip: [0.018, 0.07], lens: [-4, -8], rate: 5 },
+  doorway: { back: [2.7, 2.8], shoulder: [0.46, 0.62], toe: [0.02, 0.06], dip: [0.036, 0.07], lens: [-3, -9], rate: 5 },
   /**
    * In a small room (a bathroom) the picture is another. The camera draws back through the open wall, `back` on a tall and on a
    * wide screen, m, and its lens is narrower on a wide screen (degrees more, on a wide and on a tall screen): tiles and a mirror at the side
    * keep their shape, and you, the bath and the mirror are in one picture. On a tall screen it is only just outside: from further back
    * the wall's head and the hall's floor frame the room like a stage. `toe`: turned in past you, radians, or a little away
-   * from you (less than 0). From further back a wide screen shows the plaster beside the open wall, not more of the room. The rate is slow: it changes as you walk in.
+   * from you (less than 0). `up`: it looks from this much lower than elsewhere, m: nearer to his shoulders and less steeply down, so the walls stand
+   * straight and the ceiling is in the picture. From further back a wide screen shows the plaster beside the open wall, not more of the room. The rate is slow: it changes as you walk in.
    */
-  snug: { lens: [-10.5, 3], back: [2.7, 2.85], dip: [0.185, 0.2], shoulder: [0.4, 0.32], toe: [0.03, -0.02], rate: 4 },
+  snug: { lens: [-10.5, 7], back: [2.7, 2.85], dip: [0.17, 0.115], shoulder: [0.34, 0.33], toe: [-0.025, -0.01], up: [-0.15, -0.22], rate: 4 },
   /** Walking across the picture it leads you by this long, s: you see more of where you go. */
   lead: 0.1,
 } as const;
@@ -302,6 +305,8 @@ export type CameraWorld = {
   outlook?: (me: Point, yaw: number) => number;
   /** How small the room you stand in is, 0 to 1 (THIRD.snug). */
   snug?: (me: Point) => number;
+  /** Your room runs on into the next one: there is more of it to look at than its own walls hold (THIRD.away). */
+  runsOn?: (me: Point) => boolean;
 };
 
 /** A floor lamp's pole, as engine/build.ts draws it: its shade starts this high, and it is this thick, m. */
@@ -486,6 +491,9 @@ export type Rig = {
   /** How much of a small room's picture it has (THIRD.snug), 0 to 1, and how fast that changes. */
   snug: number;
   snugV: number;
+  /** How much it is turned away from you (THIRD.away), 0 to 1, and how fast that changes. */
+  away: number;
+  awayV: number;
   /** Its lens, degrees up and down, and how fast that changes. */
   lens: number;
   lensV: number;
@@ -503,7 +511,7 @@ export type Rig = {
 
 /** Your own eyes: the camera sits in the figure's head. */
 export const ownEyes = (at: Point, yaw = 0): Rig =>
-  ({ me: at, eye: at, eyeV: [0, 0], side: 0, sideV: 0, arm: 0, armV: 0, up: 0, upV: 0, door: 0, doorV: 0, toe: 0, dip: 0, snug: 0, snugV: 0, lens: WALK.fov, lensV: 0, aspect: 1.6, yaw, rest: 0, seen: false, still: false });
+  ({ me: at, eye: at, eyeV: [0, 0], side: 0, sideV: 0, arm: 0, armV: 0, up: 0, upV: 0, door: 0, doorV: 0, toe: 0, dip: 0, snug: 0, snugV: 0, away: 0, awayV: 0, lens: WALK.fov, lensV: 0, aspect: 1.6, yaw, rest: 0, seen: false, still: false });
 
 /** How far the camera looks past you on a screen of this shape (width over height), m. */
 export const shoulderFor = (aspect: number) => clamp(0.18 + 0.16 * (finite(aspect) ? aspect : 1), THIRD.shoulder[0], THIRD.shoulder[1]);
@@ -515,6 +523,9 @@ const between = ([a, b]: readonly [number, number], k: number) => a + (b - a) * 
 
 /** How far the camera is turned in past you in a doorway, this far beside you, radians: never past you to the other side. */
 export const turnIn = (aspect: number, side: number) => between(THIRD.doorway.toe, wideness(aspect)) * clamp(side / between(THIRD.doorway.shoulder, wideness(aspect)), -1, 1);
+
+/** The same in a big room, away from its doors: always away from you. */
+export const awayTurn = (aspect: number, side: number) => -between(THIRD.away, wideness(aspect)) * clamp(side / thirdFor(aspect), -1, 1);
 
 /** The same in a small room: less than 0 is away from you. */
 export const snugTurn = (aspect: number, side: number) => between(THIRD.snug.toe, wideness(aspect)) * clamp(side / between(THIRD.snug.shoulder, wideness(aspect)), -1, 1);
@@ -620,10 +631,12 @@ export function moveRig(
   const [framed, framedV] = o.instant || (o.calm && !dt) ? [inDoor, 0] : ease(r.door, r.doorV, inDoor, doorway.rate, dt);
   const isSnug = third && home.crowd ? smooth(home.snug?.(me) ?? 0) * (1 - inDoor) : 0;
   const [snug, snugV] = o.instant || (o.calm && !dt) ? [isSnug, 0] : ease(r.snug, r.snugV, isSnug, THIRD.snug.rate, dt);
+  const isBig = third && home.crowd && home.runsOn?.(me) ? (1 - inDoor) * (1 - isSnug) : 0;
+  const [away, awayV] = o.instant || (o.calm && !dt) ? [isBig, 0] : ease(r.away, r.awayV, isBig, THIRD.snug.rate, dt);
   const far = home.crowd ? between([between([armFor(o.aspect), between(THIRD.snug.back, wide)], snug), between(doorway.back, wide)], framed) : THIRD.arm;
   // Higher where walls open, and more so by a door; never up into the ceiling.
   const door = third ? smooth(home.door?.(me) ?? 0) : 0;
-  const high = third && home.crowd ? clamp(home.top - THIRD.margin - WALK.eye + Math.sin(Math.min(pitch, 0)) * far, 0, THIRD.up + THIRD.door.up * door * (1 - framed * 0.4)) - between(THIRD.lower, wide) * (1 - door) * (1 - framed) * (1 - snug) : 0;
+  const high = third && home.crowd ? clamp(home.top - THIRD.margin - WALK.eye + Math.sin(Math.min(pitch, 0)) * far, 0, THIRD.up + THIRD.door.up * door * (1 - framed * 0.4)) - between(THIRD.lower, wide) * (1 - door) * (1 - framed) * (1 - snug) + between(THIRD.snug.up, wide) * snug * (1 - framed) : 0;
   const [up, upV] = o.instant || (o.calm && !dt) ? [high, 0] : ease(r.up, r.upV, high, THIRD.rise, dt);
   const w = { ...nearby(home, eye), up };
   const turn = o.instant || !dt ? 0 : turnBetween(r.yaw, yaw) / dt;
@@ -682,11 +695,11 @@ export function moveRig(
   if (arm > most) { arm = most; armV = Math.min(armV, 0); }
   const [lens, lensV] = go(r.lens, r.lensV, zoom, THIRD.zoom, 0.05);
   // Turned in only as far as it is out beside you: never past you to the other side.
-  const toe = turnIn(o.aspect, side) * framed + snugTurn(o.aspect, side) * snug;
+  const toe = turnIn(o.aspect, side) * framed + snugTurn(o.aspect, side) * snug + awayTurn(o.aspect, side) * away;
   return {
-    me, eye, eyeV, side, sideV, arm, armV, up, upV, door: framed, doorV: framedV, toe, dip: third || arm ? tip(pitch, arm, framed, snug, o.aspect) : 0, snug, snugV, lens, lensV, aspect: o.aspect, yaw, rest,
+    me, eye, eyeV, side, sideV, arm, armV, up, upV, door: framed, doorV: framedV, toe, dip: third || arm ? tip(pitch, arm, framed, snug, o.aspect) : 0, snug, snugV, away, awayV, lens, lensV, aspect: o.aspect, yaw, rest,
     seen: arm > (r.seen ? THIRD.hide : THIRD.show),
-    still: !moves && eye[0] === me[0] && eye[1] === me[1] && up === high && framed === inDoor && snug === isSnug && (stays || (side === to.side && arm === to.arm && lens === zoom)),
+    still: !moves && eye[0] === me[0] && eye[1] === me[1] && up === high && framed === inDoor && snug === isSnug && away === isBig && (stays || (side === to.side && arm === to.arm && lens === zoom)),
   };
 }
 
