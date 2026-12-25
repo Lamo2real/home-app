@@ -137,6 +137,7 @@ function shadeMaterial(s: Shade) {
  * sides the light has come further and slantwise, so it is weaker and deeper in colour.
  */
 function glowing<T extends THREE.MeshStandardMaterial>(m: T): T {
+  m.userData.shade = true; // (a window mirrors it brighter than the rest: mirrors.ts)
   if (drawsPlain()) return m;
   m.onBeforeCompile = (s) => {
     s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>

@@ -52,6 +52,12 @@ export function behindGlass(from: THREE.PerspectiveCamera, at: THREE.Vector3, n:
   to.projectionMatrix.copy(flip).multiply(from.projectionMatrix).multiply(flip);
 }
 
+/**
+ * A lit shade is many times as bright as the wall behind it. Looked at, the screen shows both as nearly white; of the little a window gives back
+ * the difference is plain to see, and with the shade's glow as it is on the screen it was a brown box in the glass. So much brighter there.
+ */
+const SHADE_IN_PANE = 4;
+
 /** So far before the eye a glass counts as seen, m. */
 const FRONT = 0.02;
 /** The part of a picture the glass covers, -1 to 1: left, right, foot, top. Null when it is out of sight. */
@@ -252,6 +258,8 @@ export class Mirrors {
     this.whole(true, !!g.faint);
     const out = [...shut, ...this.unseen(), ...(this.small && g.room.tiled ? this.elsewhere(o, g) : []), ...this.lost(h, g.faint ? TINY.faint : TINY.mirror, sees)].filter((q) => q?.visible) as THREE.Object3D[];
     for (const q of out) q.visible = false;
+    const shades = (pane ? this.shades() : []).map((s) => ({ s, was: s.emissiveIntensity }));
+    for (const { s } of shades) s.emissiveIntensity *= SHADE_IN_PANE;
     o.visible = false;
     this.simpler?.on((m) => this.simpler!.cell * this.dots(this.ballOf.get(m), h) < OFF);
     try {
@@ -265,6 +273,7 @@ export class Mirrors {
       return true;
     } finally {
       this.simpler?.off();
+      for (const { s, was } of shades) s.emissiveIntensity = was;
       for (const q of out) q.visible = true;
       o.visible = true;
       this.whole(false, !!g.faint);
@@ -276,6 +285,11 @@ export class Mirrors {
   private round: Round[] | null = null;
   private readonly ballOf = new WeakMap<THREE.Mesh, THREE.Sphere>();
   private readonly eye = new THREE.Vector3();
+
+  /** The lamps' shades (furniture/lamps.ts), each once. */
+  private shades(): THREE.MeshStandardMaterial[] {
+    return [...new Set((this.round ?? []).map((r) => r.m.material as THREE.MeshStandardMaterial))].filter((m) => m.userData?.shade);
+  }
 
   /** How many dots of the mirror's picture, `h` high, a metre is at the nearest point of `ball`. */
   private dots(ball: THREE.Sphere | undefined, h: number): number {
