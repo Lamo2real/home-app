@@ -215,11 +215,11 @@ const LEAD = 260;
 const TURNS = 4;
 
 /** Covering furniture counts as this many px away from the middle of the room; what the room is known by, as many again. */
-const COVER = 1100;
+const COVER = 400;
 /** Lying on the mark of a lamp counts as this many. */
 const TOUCH = 400;
-/** Standing on a wall and not on the floor counts as this many, and on a window or a door so many more. */
-const HANG = 180, GLASS = 480;
+/** Standing on a wall and not on the floor counts as this many, and on a window or a door as many again. */
+const HANG = 260;
 /** What a kitchen and a bathroom are known by. In a small picture a name that would cover much of it stands beside the home instead. */
 const FITTED = new Set(['counter', 'island', 'fridge', 'sink', 'toilet', 'bathtub', 'shower', 'washing_machine']);
 const MOST = 0.7;
@@ -308,7 +308,7 @@ export function standNames(
             if (d * (tight ? SMALL.far : 1) + more >= far || !good(x, y)) continue;
             const r = rect(x, y, k), cost = tight
               ? more + SMALL.far * d + SMALL.cover * (over(r) + 0.5 * over(r, known)) + SMALL.hang * over(r, hung) + SMALL.glass * over(r, glazed) + SMALL.top * over(r, tops) + SMALL.out * over(r, bare) + (h ? TOUCH * touches(r) : 0)
-              : d + COVER * (over(r) + (known ? over(r, known) : 0) + (high ? 2 * over(r, high) : 0)) + (hung ? HANG * over(r, hung) : 0) + (glazed ? GLASS * over(r, glazed) : 0) + (h ? TOUCH * touches(r) : 0);
+              : d + COVER * (over(r) + (known ? over(r, known) : 0) + (high ? 2 * over(r, high) : 0)) + HANG * on(r) + (h ? TOUCH * touches(r) : 0);
             if (cost < far) { far = cost; best = { x, y, less: k !== n }; }
           }
         }
