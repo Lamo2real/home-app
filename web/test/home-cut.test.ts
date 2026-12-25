@@ -47,6 +47,41 @@ it('ends a wall on your side about 30 cm over the floor, takes what hangs on it 
   expect(cut.heights.size).toBe(0);
 });
 
+it('leaves a low wall behind the kitchen, just under the worktop, on to the corner and the inner wall; and cuts the rest to the floor', () => {
+  const before = shapes(), worktop = 0.9;
+  /** How far a wall stands higher than its cut, along itself. */
+  const low = (i: number) => {
+    const w = layout.walls[i]!, len = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]), v = new THREE.Vector3();
+    let from = Infinity, to = -Infinity, high = -Infinity;
+    wall(i).updateWorldMatrix(true, true);
+    wall(i).traverse((o) => {
+      const p = (o as THREE.Mesh).isMesh && o.userData.cutTop ? (o as THREE.Mesh).geometry.getAttribute('position') : null;
+      for (let k = 0; p && k < p.count; k++) {
+        v.fromBufferAttribute(p, k).applyMatrix4(o.matrixWorld);
+        if (v.y < LOW + 0.1) continue;
+        const along = ((v.x - w.a[0]) * (w.b[0] - w.a[0]) + (v.z - w.a[1]) * (w.b[1] - w.a[1])) / len;
+        from = Math.min(from, along); to = Math.max(to, along); high = Math.max(high, v.y);
+      }
+    });
+    return { from, to, high };
+  };
+  cut.update(model, new Map([[0, 'all'], [1, 'all']]), () => false);
+  // The north wall: from the fridge to the corner. The east wall: from the corner to the wall of the hall, 3.2 m on.
+  const north = low(0), east = low(1);
+  expect(north.from).toBeCloseTo(3.35 - 0.65 / 2 + 5.2 - 0.02, 2);
+  expect(north.to).toBeCloseTo(10.4 + 0.12, 2);
+  expect(east.from).toBeCloseTo(-0.12, 2);
+  expect(east.to).toBeCloseTo(3.2 + 0.06 + 0.02, 2);
+  // It hides nothing that stands on the worktop, and the two never fight for a pixel at the corner.
+  for (const w of [north, east]) { expect(w.high).toBeLessThan(worktop); expect(w.high).toBeGreaterThan(worktop - 0.05); }
+  expect(north.high).not.toBeCloseTo(east.high, 4);
+  // The bedroom's wall has no kitchen: low from end to end.
+  cut.update(model, new Map([[2, 'all']]), () => false);
+  expect(top(wall(2))).toBeLessThan(LOW + 0.03);
+  cut.clear();
+  expect(shapes()).toEqual(before);
+});
+
 it('takes an inner wall down all along its line, a little at a time, and up again; at once without a clock', () => {
   const line = wholeWalls(layout.walls, [4]), cuts = new Map([...line].map((i) => [i, 'all'] as const)), none = () => false;
   // The two walls in one line, with the doors in them; none of those that meet them, and no outer wall.

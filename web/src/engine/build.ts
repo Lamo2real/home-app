@@ -334,6 +334,24 @@ export function sashOf(x0: number, x1: number, y: number, t: number, street: 1 |
   return s.made();
 }
 
+/** A low wall that is left standing behind the kitchen (home-cut.ts), from x0 to x1 along it and from `foot` up to `y`: the house's stone on both faces and its two ends, under lengths of coping a little wider than the wall. Where two of them meet, one lies a hair over the other. */
+export function lowWall(x0: number, x1: number, foot: number, y: number, t: number, index: number): THREE.BufferGeometry {
+  const s = new Section(), z = t / 2 + 0.024, thick = 0.05, top = y - (index % 7) * 0.0007, under = top - thick, a = x0 - 0.02, b = x1 + 0.02, n = Math.max(1, Math.round((b - a) / 1.15));
+  for (const x of [x0, x1]) s.upright(x, -t / 2, x, t / 2, foot, under, CUT.sill, 0.8);
+  for (const side of [-t / 2, t / 2]) {
+    s.upright(x0, side, x1, side, foot, under - 0.03, CUT.sill, 0.9);
+    s.upright(x0, side, x1, side, under - 0.03, under, CUT.sill, 0.7); // the shade the coping throws
+  }
+  for (let i = 0; i < n; i++) {
+    const p = a + ((b - a) * i) / n + (i ? 0.004 : 0), q = a + ((b - a) * (i + 1)) / n - (i < n - 1 ? 0.004 : 0), tone = 0.98 + ((i * 5) % 3) * 0.03;
+    s.flat(p, q, -z, z, top, CUT.sill, tone);
+    for (const side of [-z, z]) s.upright(p, side, q, side, under, top, CUT.sill, tone * 0.84);
+  }
+  s.flat(a, b, -z, z, top - 0.006, CUT.line, 0.8); // the joints between them
+  for (const x of [a, b]) s.upright(x, -z, x, z, under, top, CUT.sill, 0.8);
+  return s.made();
+}
+
 /** The plain back of a kitchen worktop's cupboards, `w` wide and up to `y`, seen once the wall behind it is low: board, in the cut's own even light (no room's light reaches there: it was black). */
 export function backOf(w: number, y: number, z: number): THREE.BufferGeometry {
   const s = new Section();
