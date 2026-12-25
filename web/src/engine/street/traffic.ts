@@ -6,7 +6,7 @@ import type { P2, StreetCar, StreetSpec } from '../../lib/street-spec';
 import { chance } from './solid';
 import { hasKerb, toLine } from './maps';
 
-const known = new WeakMap<StreetSpec, StreetCar[]>(), COLOURS = ['#e6e7e8', '#23364f', '#6e1f1c', '#8d9297', '#17191c', '#2f4a3d'] as const, KINDS = ['hatch', 'estate', 'suv', 'estate'] as const;
+const known = new WeakMap<StreetSpec, StreetCar[]>(), COLOURS = ['#23364f', '#e6e7e8', '#6e1f1c', '#8d9297', '#17191c', '#2f4a3d'] as const, KINDS = ['hatch', 'estate', 'suv', 'estate'] as const;
 /** Metres of road between two of them, how far from the home they are looked for, and never more than so many. */
 const EVERY = 52, REACH = 140, MOST = 10;
 
