@@ -61,6 +61,8 @@ const THROUGH = { before: 0.75, near: 0.45, after: 0.45, mine: 0.5 } as const;
 const LIMIT = 0.05;
 /** Which side of you the room is on is felt out this far round to each side, radians, in steps of so many metres and no further than `far`. */
 const OUTLOOK = { at: [0.35, 0.7, 1.05], step: 0.25, far: 5 } as const;
+/** A side wall is looked along where the picture's outer edge (this share of the way out to it) meets it no steeper than `all`, the sine, wholly, and from `none` not at all; no further off than this, m. */
+const END_ON = { at: 0.9, all: 0.25, none: 0.45, far: 12 } as const;
 /** The camera is well inside your room this far from its edges, m. */
 const ROOMY = 0.3;
 /** A room this small is a small one (THIRD.snug), m²: wholly, and no more. */
@@ -68,6 +70,8 @@ const SNUG = { all: 6.5, none: 8.5 } as const;
 
 /** From where the camera might be, the picture is felt out on so many lines to each side; a line to a wall nearer than you counts for more the nearer it is. */
 const FAN = 5;
+/** Half of what a wide picture shows side to side, radians: a wall outside it is in nobody's way. */
+const SIGHT = 0.62;
 /** Something this much nearer to the camera than you, m, and no further than this to the side of the way to you (nor than that and `lane` past you, on the camera's other side), stands in the foreground: it goes. Lower than `low` it is under the picture. A wall of your room is not in front from this far, m.
  * A standing lamp is tall, and its shade is large at the height you look at: it goes also beside you, and until it is this far past you. */
 const FRONT = { by: 0.35, side: 1.6, lane: 0.4, low: 0.5, wall: 0.35, lamp: -0.25 } as const;
@@ -111,7 +115,7 @@ export type Thing = {
 };
 
 /** All that can open in a home. `faces[i]` of `faceOf`: the face each side of each stretch is part of. */
-export type OpenPlan = { stretches: Stretch[]; faces: Face[]; faceOf: [number, number][]; things: Thing[]; rooms: { id: string; polygon: Point[]; /** Part of its edge has no wall: it runs on into the next one. */ runsOn?: boolean }[]; top: number; doors: Doorway[] };
+export type OpenPlan = { stretches: Stretch[]; faces: Face[]; faceOf: [number, number][]; things: Thing[]; rooms: { id: string; polygon: Point[]; /** Part of its edge has no wall: it runs on into the next one. */ runsOn?: boolean; /** It and all the rooms it runs on into, and on from there: one space. */ one?: ReadonlySet<string> }[]; top: number; doors: Doorway[] };
 /** A door you can walk through: its middle, along and across its wall, half its width, and the stretch it is in. */
 type Doorway = { at: Point; u: Point; n: Point; half: number; opens: boolean; stretch: number };
 
@@ -239,6 +243,25 @@ export function openPlan(layout: HomeLayout): OpenPlan {
     });
   });
 
+  // Which rooms are one space: a step over an edge without a wall leads into the next one.
+  const space = new Map(rooms.map((r) => [r.id, new Set([r.id])]));
+  for (const r of rooms as OpenPlan['rooms']) if (r.runsOn) r.polygon.forEach((p, i) => {
+    const q = r.polygon[(i + 1) % r.polygon.length]!, long = distance(p, q);
+    if (long <= 0.6) return;
+    const n: Point = [-(q[1] - p[1]) / long, (q[0] - p[0]) / long];
+    for (const k of [0.2, 0.5, 0.8]) {
+      const x: Point = [p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k];
+      if (stretches.some((s) => { const d = less(x, s.a), t = dot(d, s.u); return t > s.from - 0.05 && t < s.to + 0.05 && Math.abs(dot(d, s.n)) < s.r + 0.25; })) continue;
+      for (const side of [0.2, -0.2]) {
+        const next = rooms.find((o) => o.id !== r.id && pointInPolygon([x[0] + n[0] * side, x[1] + n[1] * side], o.polygon));
+        if (!next || space.get(next.id) === space.get(r.id)) continue;
+        const both = new Set([...space.get(r.id)!, ...space.get(next.id)!]);
+        for (const id of both) space.set(id, both);
+      }
+    }
+  });
+  for (const r of rooms as OpenPlan['rooms']) r.one = space.get(r.id);
+
   const things: Thing[] = [];
   const add = (kind: Thing['kind'], id: string, blocks: Block[], middle: Point, stands: boolean) => {
     const near = (b: Block, s: Stretch) => {
@@ -319,9 +342,30 @@ export function openWorld(layout: HomeLayout): CameraWorld {
       const right = long(1), left = long(-1);
       return right + left > 0 ? (right - left) / (right + left) : 0;
     },
+    alongWall: (cam, me, yaw, aspect, arm, side) => alongWall(openPlan(layout), [cam[0], cam[2]], me, yaw, halfWide(aspect, lensFor(aspect, arm)), side),
     runsOn: (me) => !!rooms.find((r) => pointInPolygon(me, r.polygon))?.runsOn,
     snug: (me) => small.find(({ r }) => pointInPolygon(me, r.polygon))?.much ?? 0,
   };
+}
+
+/**
+ * How much the outer edge of the picture (the side you are not on) looks along a side wall instead of at the room, 0 to 1: its doors stand there end on,
+ * as slabs and frames that show nothing. `side`: how far to the right of you the camera is.
+ */
+function alongWall(plan: OpenPlan, cam: Point, me: Point, yaw: number, wide: number, side: number): number {
+  const mine = plan.rooms.find((r) => pointInPolygon(me, r.polygon));
+  if (!mine?.runsOn) return 0;
+  // The camera on your left has you on its right: the outer edge is to the left, where yaw grows.
+  const a = yaw - Math.sign(side) * wide * END_ON.at, d: Point = [-Math.sin(a), -Math.cos(a)];
+  let near: number = END_ON.far, much = 0;
+  for (const f of plan.faces) {
+    if (past(f, cam) <= 0.02 || ![...f.rooms].some((id) => mine.one?.has(id))) continue;
+    const into = -dot(d, f.n);
+    if (into <= 1e-3) continue;
+    const way = past(f, cam) / into, t = dot(less([cam[0] + d[0] * way, cam[1] + d[1] * way], f.a), f.u);
+    if (way < near && t > f.from && t < f.to) { near = way; much = ramp(into, END_ON.none, END_ON.all); }
+  }
+  return much;
 }
 
 /** How far you can look from `p` before these rooms end, m, up to `max`. */
@@ -331,6 +375,8 @@ function sightIn(rooms: readonly { polygon: Point[] }[], p: Point, yaw: number, 
   return max;
 }
 
+/** Half of what a lens shows side to side, radians; `lens`: up and down, degrees. */
+const halfWide = (aspect: number, lens: number) => Math.atan(Math.tan((lens * Math.PI) / 360) * (finite(aspect) ? aspect : 1));
 const ramp = (v: number, none: number, all: number) => Math.max(0, Math.min(1, (v - none) / (all - none)));
 
 /** The doorway you stand in and look through: how much you do, 0 to 1, and the side of its wall you look to (as `Stretch.rooms`). Null in none. */
@@ -464,6 +510,15 @@ export function mouthOf(plan: OpenPlan, state: OpenState, s: Sight): number {
   return open.length === 1 ? open[0]! : -1;
 }
 
+/** Any of this wall stands in the picture, nearer than `deep`, m: lines are felt out to both sides of the way the camera looks. */
+function inPicture(w: Stretch, cam: Point, yaw: number, deep: number): boolean {
+  for (let i = -FAN; i <= FAN; i++) {
+    const a = yaw + (SIGHT * i) / FAN, d: Point = [-Math.sin(a), -Math.cos(a)];
+    if (w.solid.some((b) => wayTo(b, cam, d, deep) < deep)) return true;
+  }
+  return false;
+}
+
 /** The faces that are in the way now: they hide you or the dot, the camera is all but in them, or they shut out a room you are well inside of. */
 export function wallsInTheWay(plan: OpenPlan, s: Sight): Set<number> {
   const { stretches, faces, faceOf, rooms } = plan, out = new Set<number>();
@@ -485,10 +540,15 @@ export function wallsInTheWay(plan: OpenPlan, s: Sight): Set<number> {
   // In a doorway the wall round it goes, corner to corner: you see the room you go into, not a frame with your back in it.
   const d = lookThrough(plan, s.me, s.yaw), own = d && stretches[d.door.stretch];
   if (d && own && dot(less([s.cam[0], s.cam[2]], own.a), own.n) * (d.to ? -1 : 1) < 0) out.add(faceOf[d.door.stretch]![d.to]);
-  const home = rooms.find((r) => r.id === s.room);
-  if (!home || pointInPolygon([s.cam[0], s.cam[2]], home.polygon)) return out;
+  const home = rooms.find((r) => r.id === s.room), at: Point = [s.cam[0], s.cam[2]];
+  if (!home || pointInPolygon(at, home.polygon)) return out;
+  const one = home.one ?? new Set([home.id]), inOne = rooms.some((r) => one.has(r.id) && pointInPolygon(at, r.polygon));
   faces.forEach((f, i) => {
-    if (f.rooms.has(s.room!) && past(f, [s.cam[0], s.cam[2]]) <= 0.02 && past(f, s.me) > (s.still >= OPEN.still ? 0 : OPEN.inside)) out.add(i);
+    if (out.has(i) || past(f, at) > 0.02) return;
+    const own = f.rooms.has(home.id), inside = past(f, s.me);
+    if (own && inside > (s.still >= OPEN.still ? 0 : OPEN.inside)) out.add(i);
+    // (Not one you stand in the doorway of.) The others your room has, round its corner, and where it runs on into the next one that one's too: if they fill the front of the picture.
+    else if ((inside > OPEN.inside || inside < -2 * f.r - 0.05) && (own || (!inOne && [...f.rooms].some((id) => one.has(id)))) && f.stretches.some((k) => inPicture(stretches[k]!, at, s.yaw, s.arm))) out.add(i);
   });
   return out;
 }
