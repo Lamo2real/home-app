@@ -57,6 +57,8 @@ export function behindGlass(from: THREE.PerspectiveCamera, at: THREE.Vector3, n:
  * the difference is plain to see, and with the shade's glow as it is on the screen it was a brown box in the glass. So much brighter there.
  */
 const SHADE_IN_PANE = 4;
+/** And so much nearer to cream: on the screen what is that bright is nearly white, whatever its colour; in the glass it is too dim for that and was deep orange. */
+const PALER_IN_PANE = 0.12, CREAM = new THREE.Color(0.7, 1, 0.45);
 
 /** So far before the eye a glass counts as seen, m. */
 const FRONT = 0.02;
@@ -258,8 +260,8 @@ export class Mirrors {
     this.whole(true, !!g.faint);
     const out = [...shut, ...this.unseen(), ...(this.small && g.room.tiled ? this.elsewhere(o, g) : []), ...this.lost(h, g.faint ? TINY.faint : TINY.mirror, sees)].filter((q) => q?.visible) as THREE.Object3D[];
     for (const q of out) q.visible = false;
-    const shades = (pane ? this.shades() : []).map((s) => ({ s, was: s.emissiveIntensity }));
-    for (const { s } of shades) s.emissiveIntensity *= SHADE_IN_PANE;
+    const shades = (pane ? this.shades() : []).map((s) => ({ s, was: s.emissiveIntensity, hue: s.emissive.clone() }));
+    for (const { s } of shades) { s.emissiveIntensity *= SHADE_IN_PANE; s.emissive.lerp(CREAM, PALER_IN_PANE); }
     o.visible = false;
     this.simpler?.on((m) => this.simpler!.cell * this.dots(this.ballOf.get(m), h) < OFF);
     try {
@@ -273,7 +275,7 @@ export class Mirrors {
       return true;
     } finally {
       this.simpler?.off();
-      for (const { s, was } of shades) s.emissiveIntensity = was;
+      for (const { s, was, hue } of shades) { s.emissiveIntensity = was; s.emissive.copy(hue); }
       for (const q of out) q.visible = true;
       o.visible = true;
       this.whole(false, !!g.faint);

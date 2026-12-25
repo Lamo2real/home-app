@@ -167,6 +167,7 @@ describe('the room in a dark window', () => {
     expect(glow).toHaveLength(1);
     expect(glow[0]).toBeGreaterThan(3);
     expect(shade.material.emissiveIntensity).toBe(1.5);
+    expect(shade.material.emissive.getHexString()).toBe('ff8040');
   });
   it('on a phone only the wall that fills most of the picture is drawn', () => {
     vi.stubGlobal('screen', { width: 402, height: 874 });
