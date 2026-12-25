@@ -113,7 +113,7 @@ sharp picture only once you stand in a room (from above there is no sky to see).
 | Afternoon | `day` | high |
 | Sunset | `golden` | low, orange |
 | Blue hour | `blue` | none |
-| Night | `night` | one low, cool moon to the side, with soft shadows |
+| Night | `night` | one faint, cool moon to the side; the lamps and windows are the light |
 | Live, clear, by the sun's height | `night` under -6°, `blue` up to the horizon, `morning` or `golden` up to 3°, `winter` up to 12°, `low` up to 36°, `day` over that | where it is |
 | Live, cloudy | the same, over to `overcast` as the sun is veiled | fades out |
 
@@ -150,7 +150,7 @@ By day an upright wall outside gets more of the sky on the sun's side and less l
 `shaders.ts`), so walls in the shade are not one flat colour. Metal keeps about a third of the sky's blue.
 
 **No room is black.** Every space is seen with a least light (`LEAST` in `home-light.ts`): at night a dim, slightly cool
-one, as moonlight leaves a room with its lamps off (seen from above less of it, `LEAST_ABOVE`, and a cool grey, the moon in it too, `MOON_ABOVE`, its patches on the floors plainer than when you stand there, `MOON_ROOMS`: a dark room is as much in the night as the street, and an open door throws a warm pool in, and the night comes in at the windows of the rooms with no lamp on and fades across them, `NIGHT_PANE`); by day the light that finds its way into a hall or a bathroom with no
+one, as moonlight leaves a room with its lamps off (seen from above less of it, `LEAST_ABOVE`, and a cool grey, the moon in it too, `MOON_ABOVE`, its patches on the floors plainer than when you stand there, `MOON_ROOMS`, and more of a lit room comes through its open doors, `DOORS_ABOVE`: a dark room is as much in the night as the street, and an open door throws a warm pool in, and the night comes in at the windows of the rooms with no lamp on and fades across them, `NIGHT_PANE`); by day the light that finds its way into a hall or a bathroom with no
 window. A room with light of its own hardly gets any of it, and it has no side it comes from. By day the eye also takes most
 of the sky's blue out of a room, so white walls and ceilings are white; a sunset stays warm. Between two doorways that lead to
 different rooms neither counts, so the light has no edge there (`plan-map.ts`).
@@ -219,8 +219,8 @@ is lit as the ground it shows; it goes on past its edge as plain ground until th
 round it stands on a lawn. The light the ground sends back up is nearly grey, so grass never turns the walls green. Street
 lamps light the ground and the lower walls at night: the street's own, the 12 nearest to the building, or eight round the
 block when there is no street.
-**The moon of the fixed Night is a real light**: low, cool, with shadows, the key light of the picture while the sky only fills (`MOODS.night`), so every block has a lit and a dark side. It is on the house, the street and, a good deal weaker (`MOON_IN`), in the open home. Standing in a room with its lamps on there is as good as none of it (`MOON_LAMPS`), and the floor mirrors no window: next to lamplight nobody sees moonlight, it would be a grey patch on the wood that comes from nowhere.
-It gives roofs, walls and roads their shape. The sky gives so little that a side the moon does not reach is plainly dark, most under cornices, sills and balconies. A night's blue changes how bright a thing is, not its paint: roofs keep their own copper, tile or zinc (`stTown` in `street/light.ts`, the roof lines of `house/material.ts`). Live does not know where the moon is, so there no moon is drawn and nothing throws a shadow: the town's sky is only paler on one side, the side the fixed Night's moon is on (`StreetSky.side`, `hsNoMoon`, `stNoMoon`).
+**The moon of the fixed Night is a real light**: cool and faint, so a roof's two sides can be told apart (`MOODS.night`). It is not what lights the picture: the street lamps, the shops and the lit windows are, or the night looks like a dim grey day. The rooms get it as strong as before (`moonIn`). It is on the house, the street and, a good deal weaker (`MOON_IN`), in the open home. Standing in a room with its lamps on there is as good as none of it (`MOON_LAMPS`), and the floor mirrors no window: next to lamplight nobody sees moonlight, it would be a grey patch on the wood that comes from nowhere.
+The sky gives so little that a side the moon does not reach is plainly dark, most under cornices, sills and balconies. A night's blue changes how bright a thing is, not its paint: roofs keep their own copper, tile or zinc (`stTown` in `street/light.ts`, the roof lines of `house/material.ts`). Live does not know where the moon is, so there no moon is drawn and nothing throws a shadow: the town's sky is only paler on one side, the side the fixed Night's moon is on (`StreetSky.side`, `hsNoMoon`, `stNoMoon`).
 Its colour is held back on the house (`hsGrey`), and the light over a yard is low, so that a lit room is always
 brighter than what is seen through its windows (`hsGrey`, `hsDim`, `hsYard` in `house/material.ts`). Beside the open home the walls
 outside get about half of that light, the roofs more, the street and its lit pavement about half (`homeOpen`, `stHush`), so the lit rooms are the brightest thing in the picture. From blue hour on the

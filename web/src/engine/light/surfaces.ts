@@ -221,7 +221,7 @@ export class Surfaces {
       const p = near[i];
       put('ltStreet', p?.[0] ?? 0, p?.[1] ?? 0, p?.[2] ?? 0, p ? street * STREET_LAMP * lampPower(p[1] - (b?.min.y ?? 0)) : 0, i);
     }
-    put('ltStreetTint', 1, 0.72, 0.44, near.length && street > 0 ? 1 : 0);
+    put('ltStreetTint', 1, 0.63, 0.34, near.length && street > 0 ? 1 : 0);
     // The house adds its lamps up itself: with what the lit street sends back up its walls.
     this.building?.setLamps(near);
     this.building?.setGlow(0.9 * lit, ROOM_LIGHT / Math.max(0.2, exposure), street * STREET_LAMP);
