@@ -49,7 +49,7 @@ const OWN_PITCH = -0.11;
  * is tall in that light, m, `most` at most. A lamp's is this `dark`, a window's this, and beside his shadow in the sun this; `soft`: how soft
  * its edges get, a lamp is small and a window wide.
  */
-const SHADE = { y: 0.018, off: 0.09, tall: 1.62, hips: 0.88, shoulders: 1.38, most: 1.7, dark: { lamp: 0.76, window: 0.64, sun: 0.45 }, soft: { lamp: 0.55, window: 1 } } as const;
+const SHADE = { y: 0.018, off: 0.09, tall: 1.62, hips: 0.88, shoulders: 1.38, most: 1.7, dark: { lamp: 0.76, window: 0.74, sun: 0.5 }, soft: { lamp: 0.55, window: 1 } } as const;
 /** Where the middle of each shoe is when a figure does not say: to the right, ahead, m. */
 const FEET: readonly Sole[] = [{ x: -0.115, z: -0.12, up: 0, turn: 0.3 }, { x: 0.088, z: -0.06, up: 0, turn: -0.12 }];
 
@@ -84,7 +84,7 @@ float thrown(vec2 a, vec2 b, vec2 thick, vec2 edge, vec2 dark) {
 ${s.fragmentShader}`.replace('#include <map_fragment>', `
   vec2 mid = (feet[0].xy + feet[1].xy) * 0.5, hips = mid + away.xy * away.z, back = mid + away.xy * away.z * ${(SHADE.shoulders / SHADE.hips).toFixed(2)}, head = mid + away.xy * away.z * ${(SHADE.tall / SHADE.hips).toFixed(2)};
   float light = 1.0;
-  for (int i = 0; i < 2; i++) { float d = fromSole(feet[i]); light *= (1.0 - 0.86 * feet[i].w * (1.0 - smoothstep(0.036, 0.098, d))) * (1.0 - 0.46 * feet[i].w * (1.0 - smoothstep(0.03, 0.3, d))); }
+  for (int i = 0; i < 2; i++) { float d = fromSole(feet[i]); light *= (1.0 - 0.86 * feet[i].w * (1.0 - smoothstep(0.036, 0.098, d))) * (1.0 - 0.6 * feet[i].w * (1.0 - smoothstep(0.03, 0.3, d))); }
   if (away.w > 0.0) {
     vec2 across = vec2(-away.y, away.x) * 0.075, thick = vec2(0.05, 0.075), edge = vec2(0.02, 0.09 * soft);
     float legs = max(thrown(feet[0].xy, hips + across * sign(dot(feet[0].xy - mid, across)), thick, edge, vec2(1.0, 0.92)), thrown(feet[1].xy, hips + across * sign(dot(feet[1].xy - mid, across)), thick, edge, vec2(1.0, 0.92)));

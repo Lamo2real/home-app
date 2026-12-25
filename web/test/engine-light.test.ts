@@ -345,13 +345,32 @@ describe('the rooms (docs/LIVE-SUN.md "The rooms")', () => {
   });
 
   it('another sky ends a still view that is half made, so it cannot put the old sun back', () => {
-    const stop = vi.fn(), requestRender = vi.fn(), at = { still: { running: true, stop }, aside: true, mode: { kind: 'preset', time: 'night' }, azimuth: () => 0, toSun: new THREE.Vector3(), h: { requestRender } };
+    const stop = vi.fn(), requestRender = vi.fn(), at = { still: { running: true, stop }, aside: true, mode: { kind: 'preset', time: 'night' }, azimuth: () => 0, toSun: new THREE.Vector3(), sunIn: new THREE.Vector3(), h: { requestRender } };
     HomeLight.prototype.resky.call(at as unknown as HomeLight);
     expect(stop).toHaveBeenCalledTimes(1);
     expect(requestRender).toHaveBeenCalled();
     at.still.running = false;
     HomeLight.prototype.resky.call(at as unknown as HomeLight);
     expect(stop).toHaveBeenCalledTimes(1);
+  });
+
+  it('in a corner room Afternoon’s sun lies on the floor while the house across has its own; everywhere else, and in Live, there is one', () => {
+    const rooms = roomShapes(demo as unknown as HomeLayout), living = rooms.list.find((r) => r.ids.includes('living'))!, real = new THREE.Vector3(0.2, 0.5, 0.8).normalize();
+    const liveSky = (direction: THREE.Vector3) => ({ sunColor: '#fff3e0', sunIntensity: 3, hemiSky: '#cfe2ff', hemiGround: '#a89a88', hemiIntensity: 1, direction, castShadow: true, shadowSoftness: 0 });
+    const sky = (mode: object, sunFor: string | null) => {
+      const at = { aside: true, software: false, mode, sunFor, rooms, azimuth: () => 0, toSun: new THREE.Vector3(), sunIn: new THREE.Vector3(), h: {} };
+      HomeLight.prototype.resky.call(at as unknown as HomeLight);
+      return { ...at, own: lt.ltSunOut.value[3] };
+    };
+    const day = { kind: 'preset', time: 'afternoon' }, walk = sky(day, 'living');
+    expect(walk.own).toBe(1);
+    expect(sunShare(living, walk.sunIn)).toBeGreaterThan(1.5 * sunShare(living, walk.toSun));
+    expect([...lt.ltSunOut.value].slice(0, 3).map((v, i) => Math.abs(v - walk.toSun.getComponent(i)) < 1e-6)).toEqual([true, true, true]);
+    for (const one of [sky(day, null), sky({ kind: 'preset', time: 'night' }, 'living'), sky({ kind: 'live', sky: liveSky(real), morning: false }, 'living')]) {
+      expect(one.own).toBe(0);
+      expect(one.sunIn.distanceTo(one.toSun)).toBe(0);
+    }
+    expect(lt.ltSunOut.value[1]).toBeCloseTo(real.y, 6); // Live's is the real sun
   });
 });
 

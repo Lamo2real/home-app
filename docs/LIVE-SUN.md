@@ -124,8 +124,9 @@ Afternoon's sun stands to one side of the building's front, so one street front 
 the front across the yard is sunlit when you look out of a yard window. It lies in patches on the floors on the street side.
 **Walking, a fixed mood's sun comes in at the windows of the room you walked into** (`sunInto` in `rooms.ts`): slanting, on the
 sill and the floor, no higher than the mood has it, and it stays there for the whole walk. Where enough of it came in already
-nothing moves. In a room with windows on two sides Afternoon's sun comes in by the one and skims the house you see through the other, so that wall
-stands in the sun with the shadows of its own eaves, sills and balconies on it. Going out puts it back. Live's sun is the real one and never moves for this. With a high sun behind you the houses across
+nothing moves. In a room with windows on two sides Afternoon has two of them, one light and one colour: the sun in the room (`sunIn` in `home-light.ts`) lies on
+the sill and the floor, and the sun outside (`toSun`, `ltSunOut` in the shaders) skims the house you see, so that wall
+stands in the sun with the shadows of its own eaves, sills and balconies on it. From inside nobody can tell. Everywhere else they are the same. Going out puts it back. Live's sun is the real one and never moves for this. With a high sun behind you the houses across
 stand in it, and the view out of the window is held back (`SUN_ACROSS`), so they are bright but not washed out. Those shadows are real: one picture of the
 house as the sun sees it (`house/sun-map.ts`, 2048 points wide, 1024 on a phone), made at the first step into a room by day and again only when the
 sun has moved, never without a graphics card. The sun gives flat ground about
