@@ -420,7 +420,7 @@ body:has(.tod[data-open='true']) .sky-row { visibility: hidden; }
 .insp-place .insp-move { flex: 1 1 auto; }
 .insp-more > svg { transition: rotate var(--t-state); }
 .insp-more[aria-expanded='true'] > svg { rotate: 180deg; }
-.insp-details { display: grid; gap: 6px; margin: 0; font-size: var(--fs-s); }
+.insp-details { display: grid; gap: 6px; margin: 0; font-size: var(--fs-s); scroll-margin-bottom: 14px; }
 .insp-details > div { display: flex; justify-content: space-between; gap: 16px; }
 .insp-details dt { flex: none; color: var(--ink-2); }
 .insp-details dd { margin: 0; font-weight: 600; text-align: right; }
