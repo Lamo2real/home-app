@@ -526,8 +526,10 @@ function desk(k: Kit, w: number, h: number, d: number, dress: Dress) {
   }
   t.add(M.small, roundBox(0.06, 0.03, 0.105, 0.013, 3).translate(x + 0.3, mat + 0.0145, z - 0.23), '#ebe8e1');
   t.box(M.small, 0.006, 0.0014, 0.016, x + 0.3, mat + 0.029, z - 0.262, 0.0006, '#8c8a85');
-  // Its cable, down behind the desk.
-  t.pipe(M.small, [[x + 0.02, h + 0.16, z + 0.034], [x + 0.05, h + 0.06, z + 0.06], [x + 0.13, h + 0.006, z + 0.075], [x + 0.2, h + 0.004, d / 2 - 0.03], [x + 0.23, h - 0.03, d / 2 + 0.006], [x + 0.235, h - 0.3, d / 2 + 0.004]], 0.0032, 6, TRIM.black);
+  // Its cable, down through a hole in the desk: behind it is the window's board.
+  const hole = z + 0.045;
+  t.post(M.small, 0.026, 0.0024, x + 0.2, h, hole, 0.025, 24, '#2c2b2a');
+  t.pipe(M.small, [[x + 0.02, h + 0.16, z + 0.034], [x + 0.05, h + 0.06, z + 0.05], [x + 0.13, h + 0.006, z + 0.05], [x + 0.185, h + 0.012, hole], [x + 0.2, h - 0.01, hole], [x + 0.202, h - 0.16, hole - 0.02]], 0.0032, 6, TRIM.black);
   if (w > 1.1) {
     const side = dress.free(-w / 2 + 0.17, -0.02) ? -w / 2 + 0.17 : w / 2 - 0.2;
     if (dress.free(side, 0, 0.12)) { notes(t, side, h, -0.09); mug(t, side + 0.075, h, d / 2 - 0.2, '#5f7480'); pens(t, side - 0.06, h, d / 2 - 0.13); }

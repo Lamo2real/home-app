@@ -206,8 +206,8 @@ export function liveMood(s: ResolvedSky, morning: boolean): Mood {
   clear.skyE *= 1 + 0.45 * smoothstep(-4.5, -7, el);
   clear.sunE *= s.castShadow ? smoothstep(0, 4, el) : 0;
   const cloudy = opened(1.32 + 0.9 * (1 - k), { sky: 'overcast', skyE: 0.55 + 0.7 * k, tint: NONE, sat: 0.5, sunE: 0.3 * s.sunIntensity, disc: 4, haze: 0.0022 }, 1.2 * (1.32 + 0.9 * (1 - k)));
-  // (The clear day's exposure outside is made for the sun; under cloud there is none to make room for.)
-  cloudy.out = { ...cloudy.out, exposure: cloudy.out.exposure * 0.85 };
+  // (The clear day's exposure outside is made for the sun; under cloud there is none to make room for, and the eye opens: a grey day is even and light, not dusk.)
+  cloudy.out = { ...cloudy.out, exposure: cloudy.out.exposure * 1.2 };
   cloudy.lit = lerp(0.3, 0.1, k);
   return mixMood({ ...clear, sun, sunE: clear.sunE * (1 - 0.5 * veil * own) }, { ...cloudy, sun }, grey);
 }

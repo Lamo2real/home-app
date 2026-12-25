@@ -81,6 +81,45 @@ async function fetchPiece(file: string): Promise<PackedPiece | null> {
   return bytes && readPiece(bytes);
 }
 
+/** Creases in a made bed's cover: where each begins (m from the bed's middle), which way it runs, how long, how wide, how high. */
+const CREASES = [
+  [-0.7, -0.05, 0.5, 0.75, 0.045, 0.011], [-0.42, 0.12, -0.35, 0.6, 0.04, 0.009], [0.05, 0.16, 0.25, 0.85, 0.05, 0.012], [0.3, -0.02, -0.6, 0.7, 0.04, 0.01], [-0.85, -0.45, 0.2, 0.7, 0.05, 0.01],
+  [-0.15, -0.3, -0.45, 0.95, 0.05, 0.012], [0.35, -0.42, 0.4, 0.55, 0.04, 0.009], [-0.8, -0.85, 0.15, 0.8, 0.05, 0.011], [0.0, -0.95, 0.5, 0.6, 0.045, 0.01], [0.4, -0.8, -0.2, 0.6, 0.05, 0.012], [-0.45, -1.0, 0.75, 0.5, 0.04, 0.009],
+] as const;
+/** How high the cover stands at a place on the bed, m: soft folds that end in nothing, as cloth has once it is smoothed by hand. */
+const coverAt = (x: number, z: number) => {
+  let y = 0;
+  for (const [cx, cz, turn, long, wide, high] of CREASES) {
+    const c = Math.cos(turn), s = Math.sin(turn), along = ((x - cx) * c + (z - cz) * s) / long, off = -(x - cx) * s + (z - cz) * c - 0.05 * Math.sin(along * 4 + cx * 9);
+    if (along > 0 && along < 1 && Math.abs(off) < wide * 3) y += high * Math.sin(along * Math.PI) ** 0.8 * (Math.exp(-((off / wide) ** 2)) - 0.45 * Math.exp(-(((off - wide * 1.5) / wide) ** 2)));
+  }
+  return y;
+};
+/** The folds a blanket across the foot of a bed has, along its whole length and down both sides of the bed. `q`: the way across the bed and down. */
+const RUNS = [[-0.76, 0.06, 0.9], [-0.55, 0.07, 1], [-0.36, 0.055, 0.7]] as const;
+const blanketAt = (q: number, z: number) => RUNS.reduce((sum, [at, wide, high], i) => sum + high * 0.012 * (0.6 + 0.4 * Math.sin(q * (1.1 + i * 0.4) + i * 2.1)) * Math.exp(-(((z - at - 0.03 * Math.sin(q * 1.4 + i * 1.3)) / wide) ** 2)), 0);
+
+/** The bed's model is as smooth as if it had been ironed: folds in its cover and its blanket, each with its own shade (docs/MATERIALS.md "Furniture"). */
+function slept(material: string, g: THREE.BufferGeometry) {
+  const blanket = material === 'throw', part = blanket ? 0.6 : 1; // heavy wool lies flatter than the cover under it
+  if (!blanket && material !== 'linen') return;
+  const p = g.getAttribute('position'), n = g.getAttribute('normal'), c = g.getAttribute('color'), e = 0.006, v = new THREE.Vector3();
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i), top = THREE.MathUtils.smoothstep(n.getY(i), 0.55, 0.9);
+    // The cover ends where it is turned back below the pillows.
+    const cover = blanket ? top : top * THREE.MathUtils.smoothstep(-z, -0.34, -0.2) * THREE.MathUtils.smoothstep(y, 0.42, 0.5);
+    const q = x + Math.sign(x) * (0.6 - y) * 1.0, own = blanket ? blanketAt(q, z) : 0, f = cover ? coverAt(x, z) * part : 0;
+    if (!cover && !blanket) continue;
+    v.set(n.getX(i), n.getY(i), n.getZ(i));
+    const fx = cover ? ((coverAt(x + e, z) * part - f) / e) * cover : 0, fz = cover ? ((coverAt(x, z + e) * part - f) / e) * cover : 0, bz = blanket ? (blanketAt(q, z + e) - own) / e : 0;
+    p.setXYZ(i, x + v.x * own, y + v.y * own + f * cover, z + v.z * own);
+    v.set(v.x - fx, v.y, v.z - fz - bz).normalize();
+    n.setXYZ(i, v.x, v.y, v.z);
+    const lit = 1 + 0.16 * THREE.MathUtils.clamp(f / 0.008, -1, 0.35) * cover - (blanket ? 0.1 * THREE.MathUtils.clamp(1 - own / 0.006, 0, 1) - 0.03 : 0);
+    c.setXYZ(i, c.getX(i) * lit, c.getY(i) * lit, c.getZ(i) * lit);
+  }
+}
+
 function dress(id: PieceId, piece: PackedPiece): Model & { pictures: Picture[] } {
   const mats = PIECE_FILES[id].mats as unknown as Record<string, Mat>, pictures: Picture[] = [];
   // Parts without a picture (enamel, chrome, a wooden foot) are one mesh, told apart by their corners.
@@ -94,6 +133,7 @@ function dress(id: PieceId, piece: PackedPiece): Model & { pictures: Picture[] }
       plain.push(mat.two ? bothSides(p.geometry) : p.geometry);
       return [];
     }
+    if (id === 'bed') slept(p.material, p.geometry);
     const m = materialOf(mat, WORN[id]?.[p.material]);
     pictures.push(...m.pictures);
     const geometry = complete(p.geometry, m.material);
