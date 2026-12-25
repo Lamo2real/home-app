@@ -5,12 +5,14 @@
  *   even after the undo history is gone (a reload).
  *
  * Signed in, the underlay itself lives in S3 (`GET /api/import` hands out a fresh link); in the demo,
- * or until the API has a copy, it is kept in this browser (IndexedDB). Prefs are per device.
+ * or until the API has a copy, it is kept in this browser (IndexedDB). Prefs are per device. The demo keeps its
+ * picture and backup under names of their own (docs/PEOPLE.md "On a shared device").
  */
 import { useSyncExternalStore } from 'react';
 import type { HomeLayout } from '../../../shared/contract';
+import { ACCOUNT_KEY } from './account';
 import type { ImportApi } from './layoutImport';
-import { writeItem } from './storage';
+import { readItem, writeItem } from './storage';
 
 type UnderlayImage = { src: string; widthPx: number; heightPx: number; cmPerPx: number };
 /**
@@ -22,6 +24,7 @@ type UnderlayPrefs = { visible: boolean; opacity: number; offset: [number, numbe
 
 const PREFS_KEY = 'lumen.underlay';
 const BACKUP_KEY = 'lumen.import.backup';
+const DEMO_BACKUP_KEY = 'lumen.demo.import.backup';
 const DEFAULT_PREFS: UnderlayPrefs = { visible: true, opacity: 35, offset: [0, 0] };
 /** The picture may move as far as the plan reaches (LIMITS.coord, metres). */
 export const OFFSET_LIMIT = 200;
@@ -51,9 +54,12 @@ export function centredOffset(walls: readonly { a: readonly number[]; b: readonl
   return cleanOffset([cx - w / 2, cy - h / 2]);
 }
 
+let demo = false;
+const backupKey = () => (demo ? DEMO_BACKUP_KEY : BACKUP_KEY);
+
 function readBackup(): State['backup'] {
   try {
-    const v = JSON.parse(localStorage.getItem(BACKUP_KEY) ?? 'null') as State['backup'];
+    const v = JSON.parse(localStorage.getItem(backupKey()) ?? 'null') as State['backup'];
     return v && v.layout && Array.isArray(v.layout.walls) ? v : null;
   } catch { return null; }
 }
@@ -65,6 +71,12 @@ const subscribe = (f: () => void) => { subs.add(f); return () => { subs.delete(f
 
 const getImportState = () => state;
 export function useImportState(): State { return useSyncExternalStore(subscribe, getImportState, getImportState); }
+
+/** Called at boot, before anything shows: in the demo, nothing of a signed-in home's picture or old layout is read. */
+export function importsForDemo(on: boolean) {
+  demo = on;
+  set({ image: null, backup: readBackup() });
+}
 
 // ---------- prefs ----------
 
@@ -83,6 +95,7 @@ export function setUnderlayPrefs(patch: Partial<UnderlayPrefs>) {
 const DB = 'lumen-import';
 const STORE = 'files';
 const KEY = 'underlay';
+const pictureKey = () => (demo ? 'demo-underlay' : KEY);
 
 function db(): Promise<IDBDatabase | null> {
   return new Promise((resolve) => {
@@ -96,19 +109,23 @@ function db(): Promise<IDBDatabase | null> {
   });
 }
 
+/** One short visit. The connection is closed after it: an open one holds up the delete at sign-out, and WebKit may then lose it. */
 async function idb<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T>): Promise<T | null> {
   const d = await db();
   if (!d) return null;
-  return new Promise((resolve) => {
-    try {
-      const req = fn(d.transaction(STORE, mode).objectStore(STORE));
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () => resolve(null);
-    } catch { resolve(null); }
-  });
+  try {
+    return await new Promise<T | null>((resolve) => {
+      const t = d.transaction(STORE, mode);
+      let req: IDBRequest<T> | null = null;
+      t.oncomplete = () => resolve(req?.result ?? null);
+      t.onerror = t.onabort = () => resolve(null);
+      req = fn(t.objectStore(STORE));
+    });
+  } catch { return null; } finally { d.close(); }
 }
 
-type Saved = { blob: Blob; widthPx: number; heightPx: number; cmPerPx: number };
+/** `account`: who kept it (lib/account.ts). Somebody else's is never shown. */
+type Saved = { blob: Blob; widthPx: number; heightPx: number; cmPerPx: number; account?: string | null };
 let objectUrl: string | null = null;
 const showBlob = (s: Saved) => {
   if (objectUrl) URL.revokeObjectURL(objectUrl);
@@ -119,7 +136,7 @@ const showBlob = (s: Saved) => {
 /** Keeps the plan image on this device and shows it under the Plan right away. */
 export async function keepLocalUnderlay(saved: Saved): Promise<void> {
   showBlob(saved);
-  await idb('readwrite', (s) => s.put(saved, KEY));
+  await idb('readwrite', (s) => s.put({ ...saved, account: readItem(ACCOUNT_KEY) }, pictureKey()));
 }
 
 /**
@@ -134,14 +151,14 @@ export async function loadUnderlay(api: ImportApi | null): Promise<void> {
     } catch { /* offline: fall back to this device's copy */ }
   }
   if (state.image) return;
-  const saved = await idb<Saved | undefined>('readonly', (s) => s.get(KEY));
-  if (saved?.blob) showBlob(saved);
+  const saved = await idb<Saved | undefined>('readonly', (s) => s.get(pictureKey()));
+  if (saved?.blob && (demo || saved.account === undefined || saved.account === readItem(ACCOUNT_KEY))) showBlob(saved);
 }
 
 /** Removes the underlay here and, signed in, from S3. */
 export async function removeUnderlay(api: ImportApi | null): Promise<void> {
   if (api) await api.deleteUnderlay();
-  await idb('readwrite', (s) => s.delete(KEY));
+  await idb('readwrite', (s) => s.delete(pictureKey()));
   if (objectUrl) { URL.revokeObjectURL(objectUrl); objectUrl = null; }
   set({ image: null });
 }
@@ -151,11 +168,11 @@ export async function removeUnderlay(api: ImportApi | null): Promise<void> {
 /** Keeps the layout the home had before an import ("Undo / go back to my old layout"). */
 export function keepBackup(layout: HomeLayout) {
   const backup = { layout: structuredClone(layout), savedAt: Date.now() };
-  writeItem(BACKUP_KEY, JSON.stringify(backup)); // too big or private mode: undo history still has it
+  writeItem(backupKey(), JSON.stringify(backup)); // too big or private mode: undo history still has it
   set({ backup });
 }
 
 export function forgetBackup() {
-  writeItem(BACKUP_KEY, null);
+  writeItem(backupKey(), null);
   set({ backup: null });
 }

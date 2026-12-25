@@ -148,7 +148,9 @@ def set_active(svc: Services, username: str, active: bool, caller: str) -> Perso
     if active:
         svc.admin.set_enabled(username, True)
         svc.accounts.unblock(sub)
-        theirs.daylight.register(theirs.daylight.get_settings().enabled)
+        # The rule of routes/consent.py: nobody's lamps are changed who can't open Lumen to stop it.
+        may = HOUSEHOLD_GROUP in svc.admin.groups(username) or svc.consents.allowed(sub)
+        theirs.daylight.register(may and theirs.daylight.get_settings().enabled)
     else:
         svc.accounts.block(sub)  # first: their token is still good for some minutes
         theirs.daylight.register(False)

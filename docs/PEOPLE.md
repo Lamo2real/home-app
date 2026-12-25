@@ -72,9 +72,16 @@ own password.
 
 ## On a shared device
 
-When somebody else signs in on a device, what it kept about the last person's home (floor-plan picture, import
-backup, sky choice, a floor plan change not saved yet, a demo that was changed) is forgotten and the app starts again (`lib/account.ts`). The copy of the place pack goes already
-when they sign out (docs/PLACE.md "On the device").
+What a device keeps about a home (floor-plan picture, import backup, a floor plan change not saved yet, a demo that
+was changed, the street round the building and the yes to asking the map for it, photographs, the copy of the place
+pack) goes at **sign-out** (`lib/account.ts` `forgetHome`; docs/PLACE.md "On the device"), and again when somebody else
+signs in, together with their choices (sky, first view, how the picture lies), and the app starts again. The demo keeps
+its picture and import backup under names of its own, so a signed-in home's never show there.
+
+**Several windows** share one sign-in. Each keeps the session it started with: it never renews with a token another
+window stored, and only a real sign-in says whose the device is. When the device is signed out or somebody else signs
+in, the other windows save nothing more, keep nothing more on the device, and start again (`auth/auth.ts` `follow`).
+An invite for another address ends (revokes) the session that was there.
 
 ## The invite email
 

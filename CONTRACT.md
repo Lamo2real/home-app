@@ -833,7 +833,9 @@ emails), `link` (the unsubscribe link in an email), `owner` (reserved).
 **The gate.** An account with no record, or `subscribed: false`, gets **403 `consent_required`** on every route that
 touches a home. `GET /api/me`, `/api/consent`, `DELETE /api/account` and `/api/unsubscribe` stay open. The groups
 `owner` and `household` are exempt. Stopping the emails also stops the daylight worker for that account; ticking
-again starts it as it was. The web app shows its gate screen while `GET /api/me` says `consent.subscribed: false`,
+again starts it as it was, and turning the person off and on leaves it stopped until then. The phone camera routes
+(`/api/snap/*`, no sign-in) answer the same **403 `consent_required`** when the pairing code belongs to such an
+account's home. The web app shows its gate screen while `GET /api/me` says `consent.subscribed: false`,
 and sends `PUT /api/consent` with `how: "retick"`; a 409 `consent_version` there asks for a reload.
 
 **Types**: `MeResponse.consent`, `Consent`, `Person.consent`, `PeopleResponse.subscribers`.

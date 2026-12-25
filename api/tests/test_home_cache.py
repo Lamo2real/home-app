@@ -3,14 +3,17 @@ fake table are two servers. Only the cache and moto's table: nothing here has a 
 
 from __future__ import annotations
 
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
 
+from home_api.errors import ApiError
 from home_api.homes import DEFAULT_HOME
 from home_api.hue.cache import FAST_SECONDS, HueCache
 from home_api.hue.normalise import RESOURCE_TYPES
-from tests.conftest import TABLE, FakeClock
+from home_api.services import Services
+from tests.conftest import TABLE, USER, FakeClock, call, event
 
 
 @pytest.fixture
@@ -89,3 +92,19 @@ def test_nothing_is_read_while_hue_is_busy(pair: tuple[HueCache, HueCache], cloc
     clock.advance(2)
     b.freshen(RESOURCE_TYPES)
     assert b.mem.dirty_at == 0.0
+
+
+def test_the_home_route_looks_at_what_the_other_server_did_before_it_asks_what_is_due(
+    svc: Services, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The route stops at the question of what is due: nothing is ever fetched."""
+    asked: list[str] = []
+
+    def due(_: list[str]) -> list[str]:
+        asked.append("due")
+        raise ApiError(418, "far_enough", "The test ends here.")
+
+    monkeypatch.setattr(svc, "tokens", SimpleNamespace(credentials=lambda: None))
+    monkeypatch.setattr(svc, "hue_cache", SimpleNamespace(freshen=lambda _: asked.append("freshen"), due=due))
+    assert call(event("GET", "/api/home", claims=USER))[0] == 418
+    assert asked == ["freshen", "due"]

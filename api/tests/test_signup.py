@@ -18,6 +18,7 @@ from home_api.people import subscribers_csv
 from home_api.services import Services
 from tests.conftest import TABLE, Ctx, call, event
 from tests.test_layout import scene
+from tests.test_pairing import snap, tour_body
 from tests.test_people import add, as_person, pool
 
 __all__ = ["pool"]  # the fixture, used here as it is there
@@ -48,6 +49,45 @@ def test_without_the_tick_every_data_route_says_consent_required(sam: dict[str, 
     ]:
         status, out, _ = call(event(method, path, claims=sam, body={}))
         assert (status, out["error"]["code"]) == (403, "consent_required"), path
+
+
+def test_a_phone_code_closes_with_the_emails(sam: dict[str, str]) -> None:
+    assert tick(sam)[0] == 200
+    status, out, _ = call(event("POST", "/api/import/scans", claims=sam, body={}))
+    assert status == 201, out
+    path = f"/api/import/scans/{out['scan']['id']}/pairing"
+    status, out, _ = call(event("POST", path, claims=sam, body=tour_body()))
+    assert status == 201, out
+    code = out["pairing"]["code"]
+    assert snap("session", code)[0] == 200
+    stop = {"subscribed": False, "version": CONSENT_VERSION}
+    assert call(event("PUT", "/api/consent", claims=sam, body=stop))[0] == 200
+    for route, body in [
+        ("session", {}),
+        ("uploads", {"bytes": 1000}),
+        ("photos", {"photoId": "p_" + "0" * 16, "room": 0, "shot": 0}),
+        ("progress", {"room": 0, "shot": 0}),
+    ]:
+        status, out = snap(route, code, **body)
+        assert (status, out["error"]["code"]) == (403, "consent_required"), route
+    assert tick(sam, "retick")[0] == 200
+    assert snap("session", code)[0] == 200
+
+
+def test_turning_somebody_off_and_on_does_not_restart_the_lamps_of_someone_who_stopped(
+    pool: dict[str, Any], svc: Services
+) -> None:
+    person = add(pool)
+    claims = as_person(pool, person)
+    assert call(event("PUT", "/api/daylight", claims=claims, body={"enabled": True, "brightness": 40}))[0] == 200
+    stop = {"subscribed": False, "version": CONSENT_VERSION}
+    assert call(event("PUT", "/api/consent", claims=claims, body=stop))[0] == 200
+    for active in (False, True):
+        out = call(event("PUT", f"/api/users/{person['id']}/active", claims=pool["owner"], body={"active": active}))
+        assert out[0] == 200
+    assert claims["sub"] not in svc.daylight.homes()
+    assert tick(claims, "retick")[0] == 200  # ticking again starts it as it was
+    assert claims["sub"] in svc.daylight.homes()
 
 
 def test_me_works_before_the_tick_and_shows_nothing_of_a_home(sam: dict[str, str]) -> None:

@@ -3,10 +3,12 @@
  * Public client, no secret. The password goes over TLS to Cognito only, never to our API.
  * The refresh token is kept in localStorage so the installed app stays signed in (30 days);
  * access and ID tokens live in memory only. (CONTRACT.md "v1.2", sign-in inside the app.)
+ * Several windows share that storage (docs/PEOPLE.md "On a shared device"): each keeps the session it started with,
+ * and stops when the device is signed out or somebody else signs in.
  */
 import type { RuntimeConfig } from '../../../shared/contract';
-import { noteAccount } from '../lib/account';
-import { writeItem } from '../lib/storage';
+import { ACCOUNT_KEY, forgetHome, noteAccount } from '../lib/account';
+import { readItem, writeItem } from '../lib/storage';
 import { API_TIMEOUT_MS, timed } from '../lib/timeout';
 import { NETWORK_TEXT } from '../providers/types';
 
@@ -73,13 +75,46 @@ export class Auth {
   private endpoint: string;
   /** Somebody else signed in on this device since last time: the app starts again from nothing. */
   switched = false;
+  /** Called once when the device is no longer signed in as this window is (another window did that). */
+  onMoved: () => void = () => undefined;
+  /** The session this window uses. Its own: another window's is never taken for it without a look at whose it is. */
+  private session = readStored();
+  /** Whose it is (lib/account.ts). */
+  private account = readItem(ACCOUNT_KEY);
+  /** The device keeps the session: false where storage is off, and then there is nothing to compare with. */
+  private kept = !!this.session.refreshToken;
+  private moved = false;
 
   constructor(private cfg: RuntimeConfig['auth'], region: string, private fetcher: typeof fetch = (...a) => fetch(...a)) {
     this.endpoint = `https://cognito-idp.${region}.amazonaws.com/`;
   }
 
-  get email() { return this.tokens?.email ?? readStored().email; }
-  get hasSession() { return !!readStored().refreshToken || !!this.tokens; }
+  get email() { return this.tokens?.email ?? this.session.email ?? readStored().email; }
+  get hasSession() { return !!this.session.refreshToken || !!this.tokens; }
+
+  /** False when the device was signed out, or somebody else signed in: this window then has no session any more. */
+  follow(): boolean {
+    if (this.moved) return false;
+    if (!this.kept || !this.session.refreshToken) return true;
+    const stored = readStored();
+    if (stored.refreshToken === this.session.refreshToken) return true;
+    this.tokens = null;
+    if (stored.refreshToken && this.account !== null && readItem(ACCOUNT_KEY) === this.account) {
+      this.session = stored; // the same person signed in again in another window: that session is the one now
+      return true;
+    }
+    this.moved = true;
+    this.session = {};
+    this.onMoved();
+    return false;
+  }
+
+  /** Looks as soon as another window changes what the device keeps. Returns how to stop. */
+  watch(): () => void {
+    const heard = () => { this.follow(); };
+    window.addEventListener('storage', heard);
+    return () => window.removeEventListener('storage', heard);
+  }
 
   private async call<T>(action: string, body: Record<string, unknown>, keepalive = false): Promise<T> {
     let res: Response;
@@ -108,17 +143,22 @@ export class Auth {
     return json as T;
   }
 
-  private accept(r: AuthResult, email?: string) {
-    const prev = readStored();
+  /** `renewed`: the refresh token a renewal was made with. Without it this is a real sign-in. */
+  private accept(r: AuthResult, email?: string, renewed?: string) {
+    const sub = claim(r.AccessToken, 'sub');
+    // Only a sign-in says who the device is for now. (A session from before Lumen noted that is noted by its renewal.)
+    if (sub && (!renewed || readItem(ACCOUNT_KEY) === null) && noteAccount(sub)) this.switched = true;
     this.tokens = {
       accessToken: r.AccessToken,
       expiresAt: Date.now() + (r.ExpiresIn - 60) * 1000,
-      refreshToken: r.RefreshToken ?? prev.refreshToken,
-      email: claim(r.IdToken, 'email') ?? email ?? prev.email,
+      refreshToken: r.RefreshToken ?? renewed,
+      email: claim(r.IdToken, 'email') ?? email ?? this.session.email,
     };
-    store({ refreshToken: this.tokens.refreshToken, email: this.tokens.email });
-    const sub = claim(r.AccessToken, 'sub');
-    if (sub && noteAccount(sub)) this.switched = true;
+    this.session = { refreshToken: this.tokens.refreshToken, email: this.tokens.email };
+    this.account = sub ?? readItem(ACCOUNT_KEY);
+    this.moved = false;
+    store(this.session);
+    this.kept = readStored().refreshToken === this.session.refreshToken;
   }
 
   private next(r: InitiateResponse, email: string): Step {
@@ -178,16 +218,20 @@ export class Auth {
    * (offline, throttled, Cognito down): the session is still good and is kept for the next try.
    */
   async accessToken(): Promise<string | null> {
+    if (!this.follow()) return null;
     if (this.tokens && this.tokens.expiresAt > Date.now()) return this.tokens.accessToken;
-    const refreshToken = this.tokens?.refreshToken ?? readStored().refreshToken;
-    if (!refreshToken) return null;
+    const sent = this.session.refreshToken;
+    if (!sent) return null;
     // With a time limit: every call to the API waits for this one, so one that never answers would stop them all.
     this.refreshing ??= timed(API_TIMEOUT_MS, () => this.call<InitiateResponse>('InitiateAuth', {
-      AuthFlow: 'REFRESH_TOKEN_AUTH', AuthParameters: { REFRESH_TOKEN: refreshToken },
+      AuthFlow: 'REFRESH_TOKEN_AUTH', AuthParameters: { REFRESH_TOKEN: sent },
     }))
       .then((r) => {
         if (!r.AuthenticationResult) throw new AuthError('refresh', 'Session ended.');
-        this.accept(r.AuthenticationResult);
+        // Signed out, or somebody else signed in, while this was on its way: nothing of it is written.
+        if (!this.follow()) return null;
+        if (this.session.refreshToken !== sent) return this.session.refreshToken ? r.AuthenticationResult.AccessToken : null;
+        this.accept(r.AuthenticationResult, undefined, sent);
         return this.tokens!.accessToken;
       })
       .catch((e: unknown) => {
@@ -196,6 +240,9 @@ export class Auth {
         if (!(e instanceof AuthError && SESSION_ENDED.has(e.code))) {
           throw e instanceof AuthError ? e : new AuthError('network', MESSAGES.network!);
         }
+        // Only the session that was refused ends: this window may hold a newer one of the same person by now.
+        if (!this.follow()) return null;
+        if (this.session.refreshToken && this.session.refreshToken !== sent) throw new AuthError('network', MESSAGES.network!);
         this.clear({ keepEmail: true });
         return null;
       })
@@ -206,15 +253,27 @@ export class Auth {
   /** Forgets the session. keepEmail leaves the address for the sign-in field (session expired). */
   clear(opts: { keepEmail?: boolean } = {}) {
     const email = this.email;
+    const mine = this.session.refreshToken;
+    const stored = readStored().refreshToken;
     this.tokens = null;
+    this.session = opts.keepEmail && email ? { email } : {};
+    // Only this window's own session goes from the device: somebody else may have signed in since.
+    if (stored && stored !== mine) return;
     writeItem(KEY, opts.keepEmail && email ? JSON.stringify({ email }) : null);
   }
 
-  /** Revokes the refresh token at Cognito (keepalive, so it survives the reload) and starts over. */
-  signOut() {
-    const refreshToken = this.tokens?.refreshToken ?? readStored().refreshToken;
+  /** Revokes this window's refresh token at Cognito (keepalive, so it survives a reload) and forgets it. */
+  end() {
+    const refreshToken = this.session.refreshToken;
     this.clear();
     if (refreshToken) void this.call('RevokeToken', { Token: refreshToken }, true).catch(() => undefined);
+  }
+
+  /** Signs the device out: the session ends, nothing of the home stays here, and the app starts over. */
+  signOut() {
+    const ours = this.follow();
+    this.end();
+    if (ours) forgetHome();
     location.assign('/');
   }
 }
