@@ -17,6 +17,8 @@ const FOOT_M = [2.5, 8] as const;
 const LOOMS = 52, LOOMS_BACK = 58;
 /** A tall picture (a phone) stands further off and shows far more of what lies before the home: there every house nearer to the eye than this part of the way home would fill its lower half with a roof. */
 const TALL = 0.86, TALL_BACK = 0.9;
+/** Further to the side of that way than this, metres, a tall picture does not show it. */
+const TALL_SIDE = 45;
 type Block = { ring: readonly P2[]; box: [number, number, number, number]; top: number };
 type Point = { e: number; n: number; y: number; nx: number; ny: number };
 
@@ -94,7 +96,8 @@ export class Clearing {
       const hides = (of: Point[]) => { let hid = 0; if (!away) for (const p of of) { const t = lastInside(b.ring, a, [p.e, p.n]); if (t >= 0 && eye.y + (p.y - eye.y) * t < b.top) hid++; } return hid / Math.max(1, of.length); };
       const was = play && this.goal[i] === 1, dx = Math.max(b.box[0] - a[0], 0, a[0] - b.box[2]), dy = Math.max(b.box[1] - a[1], 0, a[1] - b.box[3]);
       const hx = this.home[0] - a[0], hy = this.home[1] - a[1], on = (((b.box[0] + b.box[2]) / 2 - a[0]) * hx + ((b.box[1] + b.box[3]) / 2 - a[1]) * hy) / Math.max(1, hx * hx + hy * hy), before = on > 0 && on < 0.8;
-      const far = this.tall ? Math.hypot(hx, hy, eye.y) * (was ? TALL_BACK : TALL) : 0, looms = before && Math.hypot(dx, dy, Math.max(0, eye.y - b.top)) < Math.max(far, was ? LOOMS_BACK : LOOMS);
+      const aside = Math.abs(((b.box[0] + b.box[2]) / 2 - a[0]) * hy - ((b.box[1] + b.box[3]) / 2 - a[1]) * hx) / Math.max(1, Math.hypot(hx, hy)) - Math.hypot(b.box[2] - b.box[0], b.box[3] - b.box[1]) / 2;
+      const far = this.tall && aside < TALL_SIDE ? Math.hypot(hx, hy, eye.y) * (was ? TALL_BACK : TALL) : 0, looms = before && Math.hypot(dx, dy, Math.max(0, eye.y - b.top)) < Math.max(far, was ? LOOMS_BACK : LOOMS);
       this.goal[i] = looms || hides(seen) > (was ? BACK : GOES) || hides(foot) > (was ? FOOT_BACK : FOOT_GOES) ? 1 : 0;
     });
   }
