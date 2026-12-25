@@ -44,6 +44,7 @@
   .topbar:has(.views[data-fold]) > .status { max-width: calc(100vw - 288px); min-width: var(--tap); padding: 0 10px; gap: 7px; }
   .topbar .views[data-fold] { flex: 0 0 auto; gap: 6px; }
   .views[data-fold] .chip { flex: none; min-width: 50px; min-height: var(--tap); gap: 1px; padding: 2px 7px 0; }
+  .more-signs { display: inline-flex; align-items: center; gap: 3px; }
   .views[data-fold] .whole-building .chip-text { text-transform: capitalize; }
   .topbar:has(.views[data-fold]) .tod-pill { min-width: 0; padding: 0 13px 0 11px; gap: 7px; }
   .topbar:has(.views[data-fold]) .tod-chev { display: none; }
@@ -173,6 +174,8 @@
 @media (prefers-reduced-motion: reduce) { .building-home { transition: none; } }
 /* A phone: names step aside while a panel is open. */
 @media (max-width: 767px) { .stage[data-panel] .room-tag { display: none; } .room-tag-pill { max-width: 128px; padding: 1px 6px; border-radius: 6px; font-size: var(--fs-s); } }
+/* In a room with no place for the usual ones, smaller letters (Stage.tsx LESS). */
+.room-tag[data-less] .room-tag-pill { padding: 0 3px; font-size: 0.75rem; }
 
 /* ---------- the shelf of scenes ---------- */
 .scenebar-wrap {
@@ -336,10 +339,9 @@ body:has(.tod[data-open='true']) .sky-row { visibility: hidden; }
 .insp-x { align-self: flex-start; margin: -6px -6px 0 -4px; }
 /* The bar at the top of a phone's sheet: swipe down to close. */
 .sheet-handle { display: none; }
-/* On a computer the switch has a row of its own under the name; on a phone it stands in the name's row. */
+/* On a computer the switch has a row of its own under the name, at the right edge like every other, its word beside it; on a phone it stands in the name's row. */
 .insp-head:has(> .insp-power) { flex-wrap: wrap; row-gap: 8px; }
-.insp-power { order: 1; flex: 0 0 100%; display: flex; align-items: center; justify-content: flex-start; gap: 12px; }
-.insp-power > .switch { order: -1; }
+.insp-power { order: 1; flex: 0 0 100%; display: flex; align-items: center; justify-content: flex-end; gap: 12px; }
 .state-line { display: flex; align-items: center; gap: 8px; font-weight: 600; }
 .state-line[data-state='failed'] { color: var(--bad); }
 .insp-head:has(> .insp-power) > .insp-title { flex: 1 1 0; }
@@ -352,7 +354,7 @@ body:has(.tod[data-open='true']) .sky-row { visibility: hidden; }
 .insp-details > div { display: flex; justify-content: space-between; gap: 16px; }
 .insp-details dt { flex: none; color: var(--ink-2); }
 .insp-details dd { margin: 0; font-weight: 600; text-align: right; }
-/* A small sun and a big one at the ends of Brightness; a candle at the warm end of Warmth, the sun at the cool one. */
+/* A small sun and a big one at the ends of Brightness; a candle at the warm end of Warmth, a snowflake at the cool one. */
 .dim-end { justify-self: center; color: var(--ink-2); }
 .warm-row { display: grid; grid-template-columns: 24px minmax(0, 1fr) 24px; align-items: center; gap: 10px; }
 .warm-end { color: var(--ink-2); }

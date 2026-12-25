@@ -2,7 +2,7 @@
  * Home: the 3D home and the few quiet parts round it (docs/LOOK.md "Home"): keys at the top, opal lamps on the lamps,
  * room names on small plates, the shelf of scenes. The engine draws the home; this file places the parts on it.
  */
-import { Building2, Check, ChevronLeft, ChevronRight, ChevronUp, Footprints, Hand, House as HouseIcon, Lamp as LampIcon, Lightbulb, LogOut, Play, X } from 'lucide-react';
+import { Building2, Check, ChevronLeft, ChevronRight, ChevronUp, DoorOpen, Footprints, Hand, House as HouseIcon, Lamp as LampIcon, Lightbulb, LogOut, Play, X } from 'lucide-react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent as RPointerEvent, type RefObject } from 'react';
 import type { Fixture } from '../../../shared/contract';
 import type { Anchor, House, Quality, View } from '../engine';
@@ -68,6 +68,9 @@ declare global {
 /** Kept once the tip about tapping lamps was seen. */
 const TAP_HINT = 'lumen.home.hint';
 
+/** A room's name in its smaller letters, next to the usual ones. */
+const LESS = 12 / 13;
+
 /** How long the home must hold still before the names settle, ms. */
 const STILL_MS = 160;
 
@@ -78,6 +81,7 @@ function pillSize(el: HTMLElement): [number, number] {
   const text = `${pill?.textContent ?? ''}${pill?.querySelector('.tag-lit') && el.closest('[data-grouped]') ? ' *' : ''}`;
   const got = pillSizes.get(el);
   if (got && got.vw === window.innerWidth && got.text === text) return got.size;
+  el.removeAttribute('data-less'); // measured in its usual letters; placeHotspots says again which it gets
   const size: [number, number] = pill ? [pill.offsetWidth, pill.offsetHeight] : [0, 0];
   if (size[0] > 0) pillSizes.set(el, { vw: window.innerWidth, text, size }); // not laid out yet: measure again
   return size;
@@ -428,7 +432,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
   /** Which side of its lamp each small mark stood on last: kept while it is free, so none jumps as the home turns. */
   const sides = useRef(new Map<string, number>());
   /** Each name's last step aside, px: kept while the home turns, so no name flickers from side to side. */
-  const steps = useRef(new Map<string, { dx: number; dy: number }>());
+  const steps = useRef(new Map<string, { dx: number; dy: number; less?: boolean }>());
   /** The anchors every name stands settled for. */
   const stoodAt = useRef<object | null>(null);
   const stillTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -460,11 +464,11 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
     const small = W < 768 || H < 500, metre = small && sight ? metrePx(plan, sight) : Infinity;
     grouped.current = !arranging && !store.get().focusRoom && metre < (grouped.current ? NEAR_PX : FAR_PX);
     host.parentElement!.toggleAttribute('data-grouped', grouped.current);
-    // On a computer the marks at rest are small and stand beside their lamps (docs/LOOK.md "Lamps").
-    const quiet = !small && !arranging;
-    host.parentElement!.toggleAttribute('data-quiet', quiet);
     // With a lamp's panel open, the lamps of its room are there to go on to.
     const sel = store.get().selection, picked = sel?.kind === 'light' ? plan.fixtures.find((f) => f.hueLightId === sel.id) : undefined;
+    // The marks at rest are small and stand beside their lamps: on a computer, and on a phone while a lamp's panel is open (docs/LOOK.md "Lamps").
+    const quiet = !arranging && (!small || !!picked);
+    host.parentElement!.toggleAttribute('data-quiet', quiet);
     const alone = (id: string) => !grouped.current || (!!picked && (picked.id === id || (!!picked.roomId && plan.fixtures.find((f) => f.id === id)?.roomId === picked.roomId)));
     const lifted = new Set<string>(), mine = ids.filter((id) => !id.startsWith('room:') && seen[id]?.visible && alone(id));
     // A lamp you can't see, behind a wall or gone with a cut one: its mark stands in its very place, on a computer just under it, so what shows over the wall stays in sight (docs/LOOK.md "Lamps").
@@ -515,7 +519,8 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
     // Then the names: each on its own room as it is seen from here, or beside the home with a line to it (lib/room-sight.ts).
     const names = ids.filter((id) => id.startsWith('room:') && seen[id]).map((id) => {
       const [w, h] = pillSize(hotspotRefs.current.get(id)!);
-      return { id, x: seen[id]!.x, y: seen[id]!.y, w, h };
+      // In its smaller letters (home.css [data-less]): 12 px instead of 13, on a plate with less round them.
+      return { id, x: seen[id]!.x, y: seen[id]!.y, w, h, ...(small && { less: { w: Math.ceil((w - 12) * LESS) + 8, h: Math.ceil((h - 2) * LESS) } }) };
     });
     const shown = names.filter((n) => seen[n.id]!.visible && n.w > 0);
     // The names of the picked lamp and of those in the chosen room stand beside their lamps; the rooms' names keep off them.
@@ -549,9 +554,10 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
     }
     for (const n of names) {
       const el = hotspotRefs.current.get(n.id)!, p = placed.get(n.id), id = n.id.slice(5), mid = map?.mid[map.ids.indexOf(id)];
-      if (p && mid) steps.current.set(id, { dx: p.x - mid.x, dy: p.y - mid.y });
+      if (p && mid) steps.current.set(id, { dx: p.x - mid.x, dy: p.y - mid.y, less: p.less });
       const at = p ?? n;
       el.toggleAttribute('data-settle', settled);
+      el.toggleAttribute('data-less', !!p?.less);
       // At rest on whole pixels, so its words are sharp; on the way in between, so it glides.
       const [x, y] = settled ? [Math.round(at.x), Math.round(at.y)] : [at.x.toFixed(1), at.y.toFixed(1)];
       el.style.transform = `translate3d(${x}px, ${y}px, 0) translate(-50%, -50%)`;
@@ -783,7 +789,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
               data-on={on}
               data-state={v?.state ?? 'ok'}
               data-dim={dim}
-              data-near={(!!focusRoom && f.roomId === focusRoom) || undefined}
+              data-near={(!!focusRoom && f.roomId === focusRoom && (switches || !selectedLight)) || undefined}
               data-edit={editMode}
               aria-pressed={selectedLight === f.hueLightId && !!f.hueLightId}
               aria-label={v ? `${v.light.name}, ${v.room?.name ?? ''}, ${on ? `on ${Math.round(v.shown.brightness)} %` : 'off'}` : 'Unlinked lamp'}
@@ -836,8 +842,8 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
             <div className="views">
               {canTour && tourChip}
               {switches ? <div className="view-switch" role="group" aria-label="What you see">{viewKeys('view-key')}</div> : (
-                <button className="chip glass labelled primary go-inside" onClick={() => houseRef.current?.goInside()} aria-label="Go inside your home">
-                  <HouseIcon size={20} strokeWidth={1.8} aria-hidden="true" /><span className="chip-text">Inside</span>
+                <button className="chip glass labelled go-inside" onClick={() => houseRef.current?.goInside()} aria-label="Go inside your home">
+                  <DoorOpen size={20} strokeWidth={1.8} aria-hidden="true" /><span className="chip-text">Go inside</span>
                 </button>
               )}
             </div>
@@ -1026,7 +1032,7 @@ function SceneMore({ row }: { row: RefObject<HTMLDivElement | null> }) {
   return (
     <button type="button" className="scene-more" aria-label={end ? 'Back to the first scenes' : 'More scenes'} title={end ? 'Back to the first scenes' : 'More scenes'}
       onClick={() => { const el = row.current; el?.scrollTo({ left: end ? 0 : el.scrollLeft + el.clientWidth + 4, behavior: matchesNow('(prefers-reduced-motion: reduce)') ? 'instant' : 'smooth' }); }}>
-      <Arrow size={24} strokeWidth={2.2} aria-hidden="true" /><span>{end ? 'Back' : 'More'}</span>
+      <Arrow size={24} strokeWidth={2.2} aria-hidden="true" /><span>{end ? 'Back' : 'Next'}</span>
     </button>
   );
 }

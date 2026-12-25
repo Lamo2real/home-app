@@ -72,6 +72,26 @@ describe('room names stand on their own rooms', () => {
     expect(whole / all).toBeGreaterThan(0.85);
   });
 
+  it('on a phone stands wholly inside its own room, in smaller letters where that takes it', () => {
+    let all = 0, whole = 0, less = 0;
+    const s = SCREENS[1]!;
+    for (let turn = 0; turn < 8; turn++) {
+      const sight = sightOf(cameraAt(s.w, s.h, (turn * Math.PI) / 4 + 0.3, 0.7, s.far), s.w, s.h), map = seeRooms(layout, sight, s.w, s.h)!;
+      const list = layout.rooms.map((r) => ({ id: r.id, w: 12 + r.name.length * 8, h: 19, less: { w: 6 + r.name.length * 7.4, h: 16 } }));
+      const placed = standNames(list, map, homeOutline(layout, sight), [], [], { l: 8, t: 8, r: s.w - 8, b: s.h - 8 });
+      for (const n of list) {
+        const p = placed.get(n.id), { w, h } = p?.less ? n.less : n;
+        all++;
+        if (!p || p.tip) continue;
+        if (p.less) less++;
+        const at = (x: number, y: number) => map.at[Math.floor((y - map.t) / map.cell) * map.cols + Math.floor((x - map.l) / map.cell)];
+        if ([-1, 0, 1].every((i) => [-1, 0, 1].every((j) => at(p.x + (i * w) / 2, p.y + (j * h) / 2) === map.ids.indexOf(n.id)))) whole++;
+      }
+    }
+    expect(less).toBeGreaterThan(0);
+    expect(whole / all, `${whole} of ${all}`).toBeGreaterThan(0.85);
+  });
+
   it('stands off the furniture where the room has a free spot', () => {
     const sight = sightOf(cameraAt(1224, 982, 0.7, 0.7, 17), 1224, 982), map = seeRooms(layout, sight, 1224, 982)!, list = names(0.8);
     const covered = (m: typeof map) => {

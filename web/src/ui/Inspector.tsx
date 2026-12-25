@@ -2,7 +2,7 @@
  * One lamp's panel (docs/LOOK.md "The lamp panel"): its glass in its own light, a switch, two dimmers and glass beads.
  * On a computer it stands at the right and the home makes room; on a phone it comes up from below.
  */
-import { AlertTriangle, ChevronDown, MapPin, Move, Sun, SunDim, X } from 'lucide-react';
+import { AlertTriangle, ChevronDown, MapPin, Move, Snowflake, Sun, SunDim, X } from 'lucide-react';
 import { useMemo, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent } from 'react';
 import { hexToRgb, kelvinToMirek, mirekToKelvin, rgbToXy } from '../lib/color';
 import { REASONS, navigate, useApp, useAppStore, useEscape, viewLight } from './context';
@@ -124,7 +124,7 @@ export function Inspector({ lightId, onClose }: { lightId: string; onClose: () =
             onBlur={() => setDrag((d) => ({ ...d, kelvin: undefined }))}
             aria-valuetext={shown.xy && drag.kelvin === undefined ? 'Colour' : `${warmthWord(kelvin)} white`}
           />
-          <Sun className="warm-end" size={24} strokeWidth={1.9} aria-hidden="true" />
+          <Snowflake className="warm-end" size={24} strokeWidth={1.9} aria-hidden="true" />
           </div>
         </div>
       )}

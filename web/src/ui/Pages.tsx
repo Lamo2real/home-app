@@ -10,6 +10,7 @@ import {
   describeMode, draftFromScene, duplicateScene, newDraft, openSuggestions, sceneFromDraft, suggestionScene, type ModeDraft,
 } from '../lib/modes';
 import { matchRooms } from '../lib/placement';
+import { photoName, usePhotosComing } from '../lib/photo-store';
 import { photosUrl, roomPhotosSupported } from '../lib/room-photos';
 import { activeScene, goesDark, intendedHome, roomList, roomScenes, roomScenesText } from '../lib/scenes';
 import { navigate, useApp, useAppStore } from './context';
@@ -31,6 +32,10 @@ export function RoomsPage() {
   const store = useAppStore();
   const rooms = home?.rooms ?? [];
   const unassigned = home?.lights.filter((l) => !l.roomId) ?? [];
+  // The first rooms' own photographs come first: the small ones of the scenes wait until those are there.
+  const layout = useApp((s) => s.layout);
+  const pictures = useMemo(() => (home ? [...matchRooms(layout, home).values()].slice(0, 4).map((r) => photoName({ kind: 'room', id: r.id })) : []), [layout, home]);
+  const roomsComing = usePhotosComing(pictures);
   const onCount = home?.lights.filter((l) => l.on && l.reachable).length ?? 0;
 
   return (
@@ -50,11 +55,7 @@ export function RoomsPage() {
         {status === 'unlinked' ? <ConnectHue what="your rooms" /> : !home ? <div className="empty">Loading your lights…</div>
           : !rooms.length && !home.lights.length ? <NoLamps /> : (
           <div className="room-grid">
-            {rooms.map((r, i) => {
-              // Two cards side by side: the one with fewer lines of lamps gets its scenes too, so nothing is left empty at its foot.
-              const lines = (n: number) => Math.ceil(n / 2), next = rooms[i ^ 1];
-              return <RoomPanel key={r.id} room={r} fill={!!next && lines(r.lightIds.length) < lines(next.lightIds.length)} />;
-            })}
+            {rooms.map((r) => <RoomPanel key={r.id} room={r} wait={roomsComing} />)}
             {unassigned.length > 0 && (
               <RoomPanel room={{ id: '__none', name: 'Not in a room', archetype: 'other', lightIds: unassigned.map((l) => l.id) }} />
             )}
@@ -84,7 +85,7 @@ function NoLamps({ room }: { room?: boolean }) {
   );
 }
 
-function RoomPanel({ room, fill }: { room: Room; fill?: boolean }) {
+function RoomPanel({ room, wait }: { room: Room; wait?: boolean }) {
   const store = useAppStore();
   const sum = useRoomSum(room.lightIds);
   const glow = useGlow();
@@ -119,23 +120,25 @@ function RoomPanel({ room, fill }: { room: Room; fill?: boolean }) {
         <div className="light-rows">
           {sum.views.map((v, i) => <LampRow key={v.light.id} v={v} index={i} label={real ? `${v.light.name}, ${room.name}` : v.light.name} />)}
         </div>
-        {fill && real && <RoomScenes room={room} />}
+        {real && <RoomScenes room={room} ask={!wait} />}
       </div>
     </section>
   );
 }
 
-/** Three scenes for this room alone, one press each; only on a computer, in a card shorter than the one beside it. */
-function RoomScenes({ room }: { room: Room }) {
+/** Three scenes for this room alone, one press each, with the shelf's own pictures; at the foot of every card on a computer. */
+function RoomScenes({ room, ask }: { room: Room; ask: boolean }) {
   const store = useAppStore();
   const home = useApp((s) => s.home), pending = useApp((s) => s.pending);
-  if (!home || !room.lightIds.length) return null;
+  const wide = useMediaQuery('(min-width: 1180px)');
+  if (!wide || !home || !room.lightIds.length) return null;
   const all = store.scenes, active = activeScene(all, intendedHome(home, pending), room.id);
   const some = ['reading', 'evening', 'dinner', 'work', 'night'].flatMap((id) => all.filter((s) => s.id === id && !goesDark(s, home, room.id))).slice(0, 3);
   return (
     <div className="room-scenes" role="group" aria-label={`Scenes for ${room.name}`}>
-      <span className="room-scenes-word">Scenes</span>
-      {some.map((s) => <button key={s.id} className="chip" aria-pressed={active === s.id} aria-label={`${s.name} in ${room.name}`} onClick={() => store.applyScene(s.id, room.id)}>{s.name}</button>)}
+      {some.map((s) => <button key={s.id} className="chip" aria-pressed={active === s.id} aria-label={`${s.name} in ${room.name}`} onClick={() => store.applyScene(s.id, room.id)}>
+        <Photo of={{ kind: 'scene', id: s.id }} light={s.swatch} ask={ask} /><span className="chip-text">{s.name}</span>
+      </button>)}
     </div>
   );
 }
@@ -221,10 +224,13 @@ export function ScenesPage() {
     );
   };
 
+  const newOne = (
+    <button className={tall ? 'btn scene-new' : 'btn primary'} disabled={!home || full}
+      onClick={() => home && setEditing({ draft: newDraft(home), saved: false })}><Plus size={18} aria-hidden="true" /> New scene</button>
+  );
   const makeOwn = (
     <div className="page-head-actions">
-      <button className="btn primary" disabled={!home || full}
-        onClick={() => home && setEditing({ draft: newDraft(home), saved: false })}><Plus size={18} aria-hidden="true" /> New scene</button>
+      {!tall && newOne}
       <button className="btn" onClick={() => setNaming('')} disabled={!hasLights || full}><Check size={18} aria-hidden="true" /> <span className="wide-words">Save how the lights are now</span><span className="narrow-words">Save lights as they are</span></button>
     </div>
   );
@@ -248,10 +254,10 @@ export function ScenesPage() {
         <header className="page-head">
           <div>
             <h1 className="page-title">Scenes</h1>
-            <p className="page-sub">One tap changes all the lights in {scope ? scopeName : 'your home'}.</p>
+            <p className="page-sub">{tall ? 'One tap sets the light.' : `One tap changes all the lights in ${scope ? scopeName : 'your home'}.`}</p>
             <p className="page-sub mode-now" role="status">{!hasLights ? '' : activeName ? `Showing now: ${activeName}` : (byRoom && roomScenesText(byRoom, scenes)) || 'These lights are your own mix'}</p>
           </div>
-          {!tall && makeOwn}
+          {tall ? newOne : makeOwn}
         </header>
 
         <div className="scope-picker" role="group" aria-label="Apply scenes to">
@@ -291,7 +297,7 @@ export function ScenesPage() {
           </div>
           <div className="scene-shelf">
             <div className="scene-grid all">
-              {builtIn.map((s) => card(s, describeScene(s.id)))}
+              {builtIn.map((s) => card(s, tall ? SHORT[s.id] ?? '' : describeScene(s.id)))}
               {home && !full && (
                 <button className="scene-card scene-own" disabled={!hasLights} onClick={() => setEditing({ draft: newDraft(home), saved: false })}>
                   <span className="scene-own-mount" aria-hidden="true"><span><Plus size={26} /></span></span>
@@ -305,7 +311,7 @@ export function ScenesPage() {
           </div>
         </section>
 
-        {/* On a phone the pictures come first: the keys to make one of your own stand under them. */}
+        {/* On a phone the pictures come first: New scene is beside the title, the other way to make one under them. */}
         {tall && <div className="scenes-own">{makeOwn}{nameForm}</div>}
 
         {mode === 'hue' && !!home && (
@@ -399,6 +405,11 @@ export function ScenesPage() {
     </div>
   );
 }
+
+/** The same in a few words: one line on a phone's card, so the pictures below come into sight. */
+const SHORT: Record<string, string> = {
+  reading: 'Bright, for a book', work: 'Clear, for homework', movie: 'Nearly dark', evening: 'Soft and golden', dinner: 'Golden and cosy', night: 'A tiny light', off: 'All lights go out',
+};
 
 function describeScene(id: string) {
   return ({
