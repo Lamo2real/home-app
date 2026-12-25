@@ -3947,7 +3947,7 @@ export async function createHouse(
     get frames() { return frames; },
     get simple() { return simple; },
     get refining() { return !!light.still?.running && !asked; },
-    get drawing() { return raf !== 0 || !!tourRun?.warming || !!hold || roomsLoading() || street.stats.making || (view === 'building' && !!building?.picturesComing) || prewarming || !!walkWaits || walkRig.onTheWay; },
+    get drawing() { return raf !== 0 || !!tourRun?.warming || !!hold || roomsLoading() || street.stats.making || (view === 'building' && !tourRun && !!building?.picturesComing) || prewarming || !!walkWaits || walkRig.onTheWay; },
     get light() {
       const { still, pace } = light;
       return { still: !still ? 'none' as const : still.running ? 'working' as const : still.done ? 'done' as const : still.resigned ? 'none' as const : 'waiting' as const, pictures: still?.n ?? 0, level: pace.level, exposure: renderer.toneMappingExposure, aside: light.aside };

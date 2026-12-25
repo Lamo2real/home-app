@@ -113,8 +113,8 @@ its own place last of all: it is needed most, so it is always in sight.
 Every scene is a raised key, on Home, outside and while you walk; the chosen one is blue. Night light has a yellow moon on its picture there: a room lit at
 5 % is only a dark smudge at that size.
 Outside, the street is what you came to see: there the shelf is one short low row in the middle, a small picture with its name under it, and the camera looks a little lower (`aimDown`), so the shops and the pavement stand clear of it.
-So small a picture of a whole room tells nothing, so it comes close to the one thing its scene is about (`lib/scene-aim.ts`): the lamp you read by, the
-television, the desk, the lamp over the dinner table; found from the plan and the photograph's own camera, so it holds in every home. All off has its power sign.
+So small a picture of a whole room tells nothing, so it comes close to the one thing its scene is about (`lib/scene-aim.ts`): the chair you read in (without one,
+the lamp you read by), the television, the desk, the lamp over the dinner table; found from the plan and the photograph's own camera, so it holds in every home. All off has its power sign.
 
 - Every lamp has a button of 48 px round it, never closer than 48 px to the next (`lib/hotspots.ts`), and never under
   the keys.

@@ -347,8 +347,7 @@
 /* One low line just over the shelf, so the house shows; its key to close is still pressed in the whole 48 px. */
 .scope-note.tap-hint {
   min-height: 34px; gap: 2px; padding: 0 2px 0 12px; font-size: var(--fs-s); font-weight: 600; border-radius: 9px; margin-bottom: -2px;
-  & .btn.icon { position: relative; min-width: 32px; width: 32px; min-height: 32px; height: 32px; }
-  & .btn.icon::after { content: ''; position: absolute; inset: -8px; }
+  & .btn.icon { margin: -8px; border: 8px solid transparent; border-radius: 16px; background-clip: padding-box; }
 }
 /* No room for a tip on a very small or a low screen. */
 @media (max-height: 640px) { .tap-hint { display: none; } }

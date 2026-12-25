@@ -1,6 +1,6 @@
 /**
  * Which part of a scene's photograph a low key shows (docs/LOOK.md "Home", the row outside): on so small a picture a whole room
- * tells nothing, so it comes close to the one thing the scene is about: the lamp you read by, the television, the lamp over the
+ * tells nothing, so it comes close to the one thing the scene is about: the chair you read in, the television, the lamp over the
  * dinner table. Found in the picture from the plan, so it holds in every home. Pure.
  */
 import type { HomeLayout } from '../../../shared/contract';
@@ -33,6 +33,9 @@ export function sceneAim(l: HomeLayout, scene: string, picked: string | null = n
   const lamps = (kinds: readonly string[]) => near(l.fixtures.filter((f) => f.roomId === roomId && kinds.includes(f.kind)).map((f) => lampPoint(f, world.top)));
   const things = (kinds: readonly string[]) => near(l.furniture.filter((f) => f.roomId === roomId && kinds.includes(f.kind)).map((f) => [f.position[0], f.position[1] + furnitureSize(f)[1] * 0.6, f.position[2]]));
   const at = (q: { u: number; v: number } | undefined, zoom: number): Aim | null => (q ? { x: (q.u + 1) / 2, y: (1 - q.v) / 2, zoom: Math.max(1, zoom * nearer) } : null);
+  // A picture of the chair you read in is wide enough for its lamp too; without one, the lamp alone.
+  const seat = scene === 'reading' && shot.of === 'seat' ? things(['armchair'])[0] ?? things(['bed'])[0] : undefined;
+  if (seat) return at(seat, 1.7);
   if (scene === 'reading') return at(READ_BY.flatMap((k) => lamps([k]))[0], 2.2);
   if (scene === 'movie') return at(things(['tv'])[0] ?? things(['tv_console'])[0], 2);
   if (scene === 'work') return at(things(['desk'])[0], 1.3);
