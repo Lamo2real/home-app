@@ -149,10 +149,10 @@ vec3 ltRoomLight() {
   if (ltSpace.z <= 0.004) return c;
   vec3 next = ltRound(int(ltSpace.y));
   // Seen from above in the evening a lit room next door throws a pool of its light in by the open door, and the far corners stay dark.
-  return mix(c, next, ltSpace.z) + 13.0 * ltSpace.z * (1.0 - ltHome.w) * (1.0 - ltHaze.w) * vec3(1.12, 1.0, 0.72) * max(next - c, vec3(0.0));
+  return mix(c, next, ltSpace.z) + 18.0 * ltSpace.z * (1.0 - ltHome.w) * (1.0 - ltHaze.w) * vec3(1.12, 1.0, 0.72) * max(next - c, vec3(0.0));
 }
 // What faces up gets a little less of what comes round; a ceiling more, most by day: the light from the windows lands on the floor first.
-float ltTurned() { return 0.92 - 0.18 * ltWn.y - 0.12 * ltHaze.w * ltHome.w * max(0.0, -ltWn.y) + 0.2 * ltHaze.w * (1.0 - ltHome.w) * max(0.0, -ltWn.y); }
+float ltTurned() { return 0.92 - 0.18 * ltWn.y - 0.2 * ltHaze.w * ltHome.w * max(0.0, -ltWn.y) + 0.2 * ltHaze.w * (1.0 - ltHome.w) * max(0.0, -ltWn.y); }
 // How a window shines, by how far to its side a spot is (the cosine) and how far under it (1: straight down): evenly from all of its
 // pane, and more of it down to the floor, from the sky, than up to the ceiling, from the ground.
 float ltPane(float c, float down) { return c * smoothstep(0.19, 0.34, c) * (0.95 + 0.6 * down); }
@@ -167,6 +167,8 @@ float ltStood(vec3 viewDir, vec3 viewNormal) {
 }
 // How much a floor mirrors of the windows: in lamplight a window is the dark spot of the room and leaves no sheen, and by day the wood must show through it.
 float ltFloorSheen() { return ltWn.y > 0.7 && ltW.y < 0.1 ? ltMoonIn.w : 1.0; }
+// Whether this is the ceiling of the room you stand in.
+float ltCeil() { return ltHome.w * step(ltHome.y - 0.35, ltW.y) * smoothstep(-0.6, -0.9, ltWn.y); }
 // What the sun's patches on the floor send back up: warm, on what stands beside them and on the wall under the window.
 vec3 ltBounce() {
   float s = 0.0;
@@ -176,7 +178,8 @@ vec3 ltBounce() {
     vec3 v = vec3(p.x, 0.0, p.z) - ltW; float d2 = dot(v, v);
     s += p.w * max(0.0, dot(ltWn, v) + 0.12 * sqrt(d2)) * max(0.0, -v.y) / (d2 * d2 + 0.25 * p.w * p.w);
   }
-  return ltPatchIn.rgb * s;
+  // The ceiling over a patch is where you see that light best.
+  return ltPatchIn.rgb * s * (1.0 + 0.9 * ltCeil());
 }
 // How much of a mirror glaze is (tiles, a bath): 1 smooth, 0 rough or metal.
 float ltGlazed(float rough, float metal) { return (1.0 - smoothstep(0.14, 0.34, rough)) * (1.0 - metal); }
@@ -250,6 +253,7 @@ float ltCorner() {
   // By day the windows are the light, and what comes round is what is left of it: the corners are plain to see.
   // In the evening it is what the lamps leave of it.
   c = mix(c, c * c, max(ltHome.w, 1.0 - ltHaze.w));
+  c *= mix(1.0, c, (1.0 - ltHome.w) * (1.0 - ltHaze.w));
   #ifdef LT_SHEER
     c *= 1.0 + 1.6 * ltInside.y;
   #endif
@@ -258,7 +262,6 @@ float ltCorner() {
 // The windows' own light while the view moves: bright near the glass, less across the room. The still view does it with real shadows.
 // The ceiling is lit by the whole window at once and by the ground outside, never by one point of it: evenly, a little less right over
 // the window, so it goes from light to less light with no edge. In the still view too, where a window is a cone that never gets up there.
-float ltCeil() { return ltHome.w * step(ltHome.y - 0.35, ltW.y) * smoothstep(-0.6, -0.9, ltWn.y); }
 vec3 ltWindows() {
   float up_ = ltCeil();
   float s = 0.0;
@@ -266,11 +269,12 @@ vec3 ltWindows() {
     if (float(i) >= ltDay.w) break;
     vec4 w = ltWindow[i], to = ltWindowTo[i];
     vec3 v = w.xyz - ltW;
-    float d2 = dot(v, v) + 0.2 * w.w;
+    // Seen from above the window is often on a wall that is cut away: right beside it there is no bright spot whose source nobody sees, and most of it lands on the floor.
+    float above_ = (1.0 - ltHome.w) * (1.0 - ltHaze.w), d2 = dot(v, v) + mix(0.2, 1.3, above_) * w.w;
     vec3 d = v * inversesqrt(d2);
     float mine = min(1.0, float(to.z == ltWhose.y) + ltWhose.w * float(to.z == ltWhose.z));
-    if (up_ > 0.0) { float r2 = dot(v, v) + 1.6, a = -dot(to.xy, v.xz) / sqrt(r2); s += mine * w.w * 0.42 * (0.45 + 0.55 * max(a, 0.0)) * smoothstep(-0.9, 0.1, a) / (r2 * (0.8 + 0.09 * r2)); continue; }
-    s += mine * w.w * max(0.0, dot(ltWn, d)) * ltPane(-dot(to.xy, d.xz), d.y) / d2;
+    if (up_ > 0.0) { float r2 = dot(v, v) + 1.6, a = -dot(to.xy, v.xz) / sqrt(r2); s += mine * w.w * 0.42 * (0.45 + 0.55 * max(a, 0.0)) * smoothstep(-0.9, 0.1, a) / (r2 * (0.66 + 0.125 * r2)); continue; }
+    s += mine * w.w * max(0.0, dot(ltWn, d)) * ltPane(-dot(to.xy, d.xz), d.y) / d2 * mix(1.0, mix(0.6, 1.5, max(ltWn.y, 0.0)), above_);
   }
   return ltDay.rgb * s * mix(1.0, ltCorner(), up_);
 }
@@ -288,6 +292,8 @@ vec3 ltFront() {
 // How far you look toward the sun out of a room by day: the yard is then in its own shade and the roofs' far sides flare. An eye
 // set for the shade holds that light back, so a roof keeps its colour and its seams (home-light.ts SHADE_ACROSS).
 float ltAgainst() { return ltFar * ltHome.w * smoothstep(-0.1, 0.5, dot(normalize(ltW.xz - cameraPosition.xz + 1e-4), ltHaze.yz)); }
+// A wall in the full sun, seen out of a room that has the sun in it by another window: the eye is open for that room's other view, so it is held back (home-light.ts, ltOut.w).
+float ltHeldWall() { return 1.0 - clamp(ltOut.w - 1.0, 0.0, 1.0) * ltFar * ltHome.w * smoothstep(-0.1, -0.5, dot(normalize(ltW.xz - cameraPosition.xz + 1e-4), ltHaze.yz)); }
 // Street lamps as light that falls on what is outside: no real lights and no shadows, a handful of additions.
 vec3 ltStreetLight() {
   float s = 0.0;
@@ -400,6 +406,7 @@ const SHADOW = (rays: number) => /* glsl */ `
  */
 const BEHIND = /* glsl */ `
 #ifdef ENVMAP_TYPE_CUBE_UV
+#define LT_BEHIND
 vec3 ltBehind(sampler2D light, vec3 d, float t) {
   float r = max(length(d.xz), 1e-4);
   return mix(textureCubeUV(light, normalize(vec3(d.x, 0.012 * r, d.z)), 0.01).rgb, textureCubeUV(light, normalize(vec3(d.x, 0.6 * r, d.z)), 0.6).rgb, t);
@@ -628,13 +635,15 @@ export function installLight() {
 		if ( ltIn > 0.5 && ltMode.y < 0.5 ) { float ltWood = ltFloorSheen() * ( ltWn.y > 0.7 && ltW.y < 0.1 ? 0.2 : 1.0 ); material.specularColor *= ltWood; material.specularF90 *= ltWood; }
 		if ( ltMode.y > 0.5 ) directLight.color = mix( directLight.color, ltMode.z > 0.5
 			? max( ltRoomLight(), vec3( 0.0 ) ) * ltTurned() * ltCorner() * mix( 1.0, ltUnder, mix( 0.6, 0.85, ltHaze.w ) ) * RECIPROCAL_PI * ltMode.w : directLight.color * ltSkyIn.rgb * ( 1.0 - ltHome.w ), ltIn ) * ltFront();
-		else if ( ltFar > 0.5 ) directLight.color *= 1.0 - 0.5 * ltAgainst();
+		else if ( ltFar > 0.5 ) directLight.color *= ( 1.0 - 0.5 * ltAgainst() ) * ltHeldWall();
 		if ( ltFar > 0.5 ) { float ltFlare = 1.0 - 0.88 * ltAgainst(); material.specularColor *= ltFlare; material.specularF90 *= ltFlare; }
 		// The sun's patch in a room: never so bright that the floor or the tiles under it are gone.
 		if ( ltMode.y < 0.5 && ltIn > 0.5 ) {
 			// Looked down into, a pale wall in the full sun beside open floors would burn out to white: a photographer holds it back, and its corners and the sun's edge show.
 			float ltPale = ( 1.0 - ltHome.w ) * ltHaze.w * ( 1.0 - abs( ltWn.y ) ) * smoothstep( 0.4, 0.75, dot( material.diffuseColor, vec3( 0.2126, 0.7152, 0.0722 ) ) );
 			directLight.color *= mix( 1.0, ltInside.x, ltHome.w ) * ltMoonIn.rgb * ( 1.0 - 0.55 * ltPale );
+			// Wood in the sun is a deeper, warmer wood: the curve alone would leave it pale.
+			if ( ltWn.y > 0.7 && ltW.y < 0.1 ) directLight.color *= mix( vec3( 1.0 ), 0.74 * pow( material.diffuseColor / max( dot( material.diffuseColor, vec3( 0.2126, 0.7152, 0.0722 ) ), 0.01 ), vec3( 0.25 ) ), ltHome.w * ltHaze.w );
 		}
 		#endif`);
   swap(C, 'lights_fragment_begin', '#if ( NUM_RECT_AREA_LIGHTS > 0 ) && defined( RE_Direct_RectArea )', `#if defined( LT_LIT ) && ( NUM_DIR_LIGHTS > 0 )

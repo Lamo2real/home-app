@@ -119,8 +119,8 @@ to `/settings`.
 |---|---|---|---|
 | **My lights** | lightbulb | "Connected · 4 lights" / "Not connected yet" | The Philips Hue connection: connect (with the 3 plain steps), connected state, "Add more lights" help (Hue app → Add device → Lights). Under "More", Disconnect with a confirm. |
 | **My home** | house | "6 rooms" | Match each room in the model to a Hue room (big pickers), **Draw my floor plan** (→ /plan), **Move my lamps** (arrange mode). |
-| **Sun and weather** | sun | "Stockholm area · north set" / "Not set up" | The existing Location settings (`LocationSettings`) and a shortcut to set north in the Plan. Reworded to the plain-words rules; the logic is unchanged. |
-| **Your building** | building | "6 floors · you're 3 floors up" / "Not chosen yet" | Find the building on the map, its floors and yours, place and turn the home in it, what Lumen opens on (docs/BUILDING.md "Settings → Your building"). |
+| **Sun and weather** | sun | "Stockholm area · all set" / "Stockholm area · turn the compass" / "Not set up yet" | The existing Location settings (`LocationSettings`) and a shortcut to set north in the Plan. Reworded to the plain-words rules; the logic is unchanged. |
+| **My building** | building | "6 floors · you're 3 floors up" / "Not chosen yet" | Find the building on the map, its floors and yours, place and turn the home in it, what Lumen opens on (docs/BUILDING.md "Settings → My building"). |
 | **Get the app** | download | "Put Lumen on this Mac" | The Get the app page content. Hidden when installed. |
 | **Me** | person | the email | Who is signed in, and **Sign out** with a confirm. Demo mode: **Sign in**. |
 | **Help** | question mark | "Something not working?" | 5–7 short answers with a button each where possible. Topics: "A lamp doesn't turn on", "How do I add a new bulb?", "How do I add a lamp to the plan?", "The sun looks wrong", "I'm offline", "How do I get the app?" |

@@ -12,7 +12,7 @@
  *   there without a colour (`M.shadowOnly`); its shadow goes with it, and an open door's too (`gone`, light/caster.ts). A lamp's body goes, never its light.
  * - The first fade must not stall: `wear` puts everything in its fading look for a moment, so the engine can have it
  *   compiled and drawn once beforehand (index.ts `warmWalk`). Until then things go and come at once.
- * - A door that stands open against its wall goes on its own, whole, when it would fill more than a fifth of the picture (`LEAF`).
+ * - A door that stands open against its wall goes on its own, whole, when it would fill more than a fifth of the picture (`LEAF`), or a twentieth when it stands nearer to the camera than you (`NEAR_LEAF`).
  * - Anything fixed to a wall belongs in that wall's group (`userData.wall`, `index`), so it opens with it.
  */
 import * as THREE from 'three';
@@ -40,6 +40,8 @@ const BEAM = 0.07;
 const WING = 5;
 /** An open door goes when it fills this much of the picture, and is back when it would fill less than that. */
 const LEAF = { goes: 0.2, back: 0.14 } as const;
+/** One that stands nearer to the camera than you do is a blank slab at the side of the picture: it goes when it fills this much already. */
+const NEAR_LEAF = { goes: 0.05, back: 0.03 } as const;
 /** One such door: the stretch of wall it is in, its corners in the home, whether it is away, and how much of it is there. */
 type Leaf = { item: Item; /** What the home's one shadow knows it by. */ key: string; stretch: number; corners: THREE.Vector3[]; away: boolean; shown: number };
 
@@ -245,7 +247,8 @@ export class WalkOpen {
       lens.updateMatrixWorld();
       this.m.multiplyMatrices(lens.projectionMatrix, lens.matrixWorldInverse);
       for (const l of this.leaves) {
-        l.away = !!s && shareOf(l.corners, this.m) > (l.away ? LEAF.back : LEAF.goes);
+        const most = s && this.isNear(l, s) ? NEAR_LEAF : LEAF;
+        l.away = !!s && shareOf(l.corners, this.m) > (l.away ? most.back : most.goes);
         const to = l.away ? 0 : 1, by = instant || !this.warm ? 1 : dt / OPEN.fade;
         l.shown = to ? Math.min(1, l.shown + by) : Math.max(0, l.shown - by);
         if (l.shown !== to) more = true;
@@ -261,6 +264,12 @@ export class WalkOpen {
     this.last = more ? now : 0;
     this.apply();
     return more;
+  }
+
+  /** All of this door's leaf stands before you, seen from the camera. */
+  private isNear(l: Leaf, s: Sight): boolean {
+    const x = -Math.sin(s.yaw), z = -Math.cos(s.yaw), you = (s.me[0] - s.cam[0]) * x + (s.me[1] - s.cam[2]) * z;
+    return l.corners.every((p) => (p.x - s.cam[0]) * x + (p.z - s.cam[2]) * z < you + 0.1);
   }
 
   /** Nothing is open and nothing is on its way. */

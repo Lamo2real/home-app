@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { aimDown, BASE_FOV, boxCorners, centreOn, fitDistance, fitHome, fitInsets, homeStance, LOWEST, roomBox, viewFor } from '../src/engine/camera-fit';
+import { aimDown, BASE_FOV, boxCorners, centreOn, fitDistance, fitHome, fitInsets, fitUpright, fromStreet, homeStance, LOWEST, outsideInsets, roomBox, viewFor } from '../src/engine/camera-fit';
 
 describe('camera fit', () => {
   it('a room box is its middle and its longer side', () => {
@@ -15,6 +15,25 @@ describe('camera fit', () => {
     expect(near).toBeGreaterThan(aimDown(LOWEST.wide, 110, fit, half));
     expect(near).toBeGreaterThan(aimDown(0.8, 60, fit, half));
     expect(aimDown(LOWEST.wide, 1, fit, half)).toBeLessThan(half);
+  });
+
+  it('from the street the whole building stands between the bars, as big as it may, on every screen; from the air you may go nearer', () => {
+    expect(fromStreet(0.98)).toBe(0); expect(fromStreet(LOWEST.tall)).toBe(1); expect(fromStreet(LOWEST.wide)).toBe(1);
+    const center = new THREE.Vector3(2, 9, 1), pts = boxCorners(new THREE.Box3(new THREE.Vector3(-15, 0, -12), new THREE.Vector3(19, 18, 14)));
+    for (const [w, h] of [[1512 - 288, 982], [402, 874], [874, 402], [320, 568], [2272, 1440]] as const) for (const azimuth of [-2.35, 0.4]) {
+      const camera = new THREE.PerspectiveCamera(BASE_FOV, w / h), ins = outsideInsets(w, h), polar = w / h < 0.9 ? LOWEST.tall : LOWEST.wide;
+      const seen = (dist: number, down: number) => {
+        const at = center.clone(); at.y -= down;
+        camera.position.setFromSphericalCoords(dist, polar, azimuth).add(at); camera.lookAt(at); camera.updateMatrixWorld();
+        const s = pts.map((p) => p.clone().project(camera)), x = s.map((p) => (p.x * 0.5 + 0.5) * w), y = s.map((p) => (-p.y * 0.5 + 0.5) * h);
+        return [Math.min(...x) - ins.l, w - ins.r - Math.max(...x), Math.min(...y) - ins.t, h - ins.b - Math.max(...y)] as const;
+      };
+      const fit = fitUpright(camera, w, h, center, polar, azimuth, pts, ins)!, free = seen(fit.dist, fit.down);
+      for (const f of free) expect(f).toBeGreaterThan(-3);
+      expect(Math.min(free[0], free[1], free[2] + free[3])).toBeLessThan(8);
+      expect(Math.abs(free[2] - free[3])).toBeLessThan(6);
+    }
+    expect(fitUpright(new THREE.PerspectiveCamera(), 0, 0, center, 1.2, 0, pts, outsideInsets(0, 0))).toBeNull();
   });
 
   it('a box has eight corners', () => {

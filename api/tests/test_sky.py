@@ -384,7 +384,9 @@ def test_coordinates_never_reach_the_logs(
     upstream.mock(side_effect=httpx.ConnectError(f"cannot reach {OPEN_METEO_URL}?latitude=59.33&longitude=18.06"))
     assert sky()[0] == 502
     assert [r.getMessage() for r in caplog.records] == ["sky upstream failed"]
-    logs = " ".join(str(vars(r)) for r in caplog.records)
+    # Without the record's own clock and process numbers: 1798162259.335 holds "59.33" by chance.
+    clocks = {"created", "msecs", "relativeCreated", "thread", "process"}
+    logs = " ".join(str({k: v for k, v in vars(r).items() if k not in clocks}) for r in caplog.records)
     for secret in ("59.33", "18.06", "59.3346", "18.0632"):
         assert secret not in logs
 

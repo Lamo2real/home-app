@@ -674,7 +674,7 @@ phone bug: the tiles overflow their 158 px column because the Replace / Delete r
     this edge gets its end nearest that corner moved by the same `d` with `moveWallEnd(l, w, end, p + d, true)`
     (joined walls follow, so the next wall turns with the outline).
   - `ok` is false when the op refused (the layout came back the same): the UI says "Lumen could not change that
-    wall. Change it in the Plan." and plays Step down.
+    wall. Change it in the Plan." and plays Double Buzz.
 - `applyCornerAngle(l, roomId, corner, deg): { layout, ok }` — keeps wall `corner − 1` and the length of wall
   `corner`; turns wall `corner` about its first corner to the new interior angle: corner `corner + 1` moves to
   the new point with `moveVertex`; the wall along that edge gets its far end moved with
@@ -742,7 +742,7 @@ to the Plan.
 - **Read the room again**: `readRoom(roomId, { room (cm), ceilingCm: roomCeilingCm, openings: roomOpenings,
   scanId: null, slotIds: null })`, then `navigate('/plan/import?room=<id>&job=<jobId>')`. A room already being
   read (`reading`) shows "Lumen is reading this room…" and the same link.
-- Sounds: Droplet when a photo is kept, replaced or deleted, or a read starts; Step down on every error. One
+- Sounds: Screen Tap when a photo is kept, replaced or deleted, or a read starts; Double Buzz on every error. One
   arrow cursor, nothing changes it.
 
 **Where it opens from**
@@ -785,7 +785,7 @@ to the Plan.
    The check's own flags on one wall, corner or door (`walls[i]`, `corners[i]`, `features[i]`) are not shown
    again as notices beside the furniture: the card names which one.
    Use → one `store.editLayout((l) => applyWallLength(...).layout)` (one undo step each), then
-   `shiftReviewItems` on this room's review items, Droplet; refused → the message above, Step down. Keep / No
+   `shiftReviewItems` on this room's review items, Screen Tap; refused → the message above, Double Buzz. Keep / No
    just hides the card. Lengths are shown in metres with 2 decimals, like the Plan's fields.
 4. The furniture list as now.
 
@@ -793,8 +793,8 @@ to the Plan.
 comes from `limits.maxPhotosPerRoom` (session) / `info.limits.photosPerRoom`, 150 (60 before v1.14), instead of 20. Planned shots
 stay at most 20.
 
-All words above are the exact UI strings. Touch targets ≥ 48 px, the default arrow cursor everywhere, Droplet
-on success and Step down on error, as docs/SOUNDS-AND-CURSOR.md.
+All words above are the exact UI strings. Touch targets ≥ 48 px, the default arrow cursor everywhere, Screen Tap
+on success and Double Buzz on error, as docs/SOUNDS-AND-CURSOR.md.
 
 ### From inside the room (walking)
 
@@ -849,7 +849,7 @@ e2e (`web/e2e/room-photos.spec.ts`, new; `import { test } from './test'`, helper
 grid; Replace one (slot keeps its place); Delete one with the question; Add photos; a missing ask → Take this
 photo → "You took this one" → Read the room again → review with a wall suggestion → Use 3.42 m changes the wall
 (checked through the Plan's length field) and Undo puts it back; Keep hides it; the phone dialog shows a QR code
-on a computer; 48 px targets and the default cursor on every new button; Droplet and Step down. Runs on
+on a computer; 48 px targets and the default cursor on every new button; Screen Tap and Double Buzz. Runs on
 iphone-17 and macbook-14. `layout-import.spec.ts` and `phone-camera.spec.ts` move from the scan `room-read`
 stub to the keep + `rooms/{id}/read` stubs.
 

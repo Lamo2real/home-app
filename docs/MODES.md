@@ -13,7 +13,7 @@ the Scenes page in `web/src/ui/Pages.tsx`, validation in `api/src/home_api/model
 
 The **Scenes** tab:
 
-- **New scene** opens the editor. **Save how the lights are now** (on a phone **Save lights as they are**) still names the lights as they are in one step.
+- **New scene** opens the editor. **Keep this light**, the last of the ready-made cards, names and saves how the lights are now in one step.
 - **Showing now: Cinema** under the title, and the mode's card lit up, when the lamps show a mode.
 - **Your scenes** (only once there is one): one card per scene. Tap it to switch; the pencil (**Change Cinema**) opens the editor.
 - **Ready-made**: Lumen's built-in scenes: one tap and they are on. They stand before the ideas.
@@ -37,7 +37,7 @@ The **Scenes** tab:
   slider is drawn warm to cool in the real colours. A lamp that has one white only greys the warmth out.
 - **Try it** sends the draft to the lights without saving. **Save** saves. When editing: **Duplicate** saves a
   copy ("Cinema copy") and opens it; **Delete** asks first ("Delete the mode “Cinema”?", "You can't get it back.").
-- Every control is at least 48 px; the default arrow cursor; success Droplet, error Step down.
+- Every control is at least 48 px; the default arrow cursor; success Screen Tap, error Double Buzz.
 - **Drawing:** `docs/drawings/modes.html` (UI-MD-001: the editor, its fields, room groups and footer, the
   Your modes and idea cards; `modes.png`) and the motion film `docs/drawings/modes-motion.html`. It flags one
   deviation: the room name in a room group keeps the browser's default heading margin.

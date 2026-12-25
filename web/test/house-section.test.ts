@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { KIND, ROOF_DEEP, SECTION_Y, sectionGeometry } from '../src/engine/house/section';
 import { buildHouse, lowRoof } from '../src/engine/house/build';
 import { DEMO_HOUSE } from '../src/engine/house/demo-house';
-import { FRONTS, frontTops, homeFront } from '../src/engine/house/front';
+import { FRONTS, frontTops, homeFront, MARK } from '../src/engine/house/front';
 import { LOW_RISE } from '../src/engine/house/low-roof';
 import { insideBy, outsideBy } from '../src/lib/facade';
 import { seatHouse } from '../src/lib/house-spec';
@@ -95,7 +95,8 @@ describe('the home\'s own front', () => {
   const front = homeFront(built.solid.home, built.panes.home, built.walls, [room])!;
 
   it('stands before the home\'s walls and nowhere else, with the home\'s windows in it', () => {
-    expect(front.ways).toHaveLength(4);
+    // Four fronts, and the coping alone on the wall where the rest of the house stands against the home: one stone round the whole top.
+    expect(front.ways).toHaveLength(5);
     for (let i = 0; i < front.solid.pos.length; i += 3) expect(outsideBy([front.solid.pos[i]!, front.solid.pos[i + 2]!], room)).toBeLessThan(1);
     expect(front.panes.triangles).toBeGreaterThan(8);
     expect(front.solid.triangles + front.panes.triangles).toBeLessThan(3000);
@@ -109,10 +110,24 @@ describe('the home\'s own front', () => {
     expect(deepest).toBeLessThan(0.09); // the wall is 0.2 thick, its middle on the rooms' line
     expect(deepest).toBeGreaterThan(-0.09); // and no gap before it
   });
+  it('wears one stone coping round the whole cut: over the plaster outside, over the home\'s bricks, its long edges broken', () => {
+    const { pos, nor, mat } = front.solid, d: number[] = [], ups = new Set<number>(), walls = new Set<number>();
+    for (let i = 0; i < pos.length / 3; i++) {
+      if (mat[i * 4 + 2] !== MARK.coping) continue;
+      walls.add(mat[i * 4 + 3]!); ups.add(Math.round(nor[i * 3 + 1]! * 100));
+      d.push(pos[i * 3 + 1]! - 1000);
+    }
+    expect(walls.size).toBe(front.ways.length);
+    expect(Math.min(...d)).toBeLessThan(-0.02); // it hangs down before the plaster
+    expect(Math.max(...d)).toBeGreaterThan(0.03); // and lies over the bricks (build.ts capOf: at most 0.025 over the cut)
+    expect([...ups].sort((a, b) => a - b)).toEqual([-100, 0, 71, 100]);
+    expect(mat.some((m, i) => i % 4 === 2 && m === MARK.sawn)).toBe(true);
+  });
   it('is cut low towards you and whole on the far side; a house without rooms near a wall has none', () => {
     const tops = new Float32Array(FRONTS * 2), low = front.ways.map(([x, z]) => z > 0.9 || x > 0.9);
     frontTops(front.ways, Math.SQRT1_2, Math.SQRT1_2, 2.5, tops);
-    front.ways.forEach((_, k) => { expect(tops[k]).toBeCloseTo(low[k] ? 0.99 : 2.49, 3); expect(tops[k + FRONTS]! > 0).toBe(low[k]); });
+    // Its two ends stand as high as the wall itself: beside a low one you see it sawn through.
+    front.ways.forEach((_, k) => { expect(tops[k]).toBeCloseTo(low[k] ? 0.99 : 2.49, 3); expect(tops[k + FRONTS]).toBe(tops[k]); });
     expect(homeFront(built.solid.home, built.panes.home, built.walls, [])).toBeNull();
   });
 });

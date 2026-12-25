@@ -58,7 +58,7 @@ The page is `/plan/window?id=<windowId>`, part of the Plan tab. Title: "Views ·
 In the demo the page says "In the demo Lumen can't keep photos. Sign in to add the views out of your windows."
 A window that is not in the plan any more: "Lumen can't find that window in your plan. Pick it again in the
 Plan." Errors use the import's plain words (`importErrorText`); a clash says "Someone else is changing these
-photos. Try again." Success plays Droplet, an error Step down (docs/SOUNDS-AND-CURSOR.md). Every button is at least
+photos. Try again." Success plays Screen Tap, an error Double Buzz (docs/SOUNDS-AND-CURSOR.md). Every button is at least
 48 px tall; the cursor is the one arrow.
 
 ## In 3D
@@ -100,8 +100,9 @@ photos. Try again." Success plays Droplet, an error Step down (docs/SOUNDS-AND-C
 Clean glass has no colour of its own. By day you see out through it. At night, in a lit room, it is half a mirror: you see
 the yard and, over it, your own room.
 
-- **How much:** little when you look straight at it, more the more you look along it (two panes, four faces: about a
-  seventh of the light straight on; at night the picture shows half of that, and of its walls and shelves less than half of that again: the yard is what you look at, and the lamps are what you see over it). By day it mirrors
+- **How much:** at night a twentieth of the light straight on, a tenth at a slant of 60 degrees, a third along the glass. Of a wall, a
+  shelf or a door only a sixth of that is left (on a phone an eighth): the yard is what you look at, and what shines (a lamp, the light round the TV) is
+  what you see over it. What shines is told by how bright it looks to the eye in that room (`lgEye`). By day it mirrors
   as much as glass really does, but only what is light in the room counts: no milky veil over the view.
   In a dark room there is nothing to mirror, so the glass is clear.
 - **What:** one look into the room for each point of the glass: its walls, its lighter ceiling and its floor, darker where they meet; the furniture and the
@@ -112,11 +113,13 @@ the yard and, over it, your own room.
   It is as bright as the room: lamps down, and it goes with them. Their colour is the lamps' colour.
 - **Standing still at night** it is the real room: the still view draws it from behind the panes of the two walls with windows (on a phone the one) that
   fill most of the picture (`engine/mirrors.ts` `panes`), for one in four of its pictures each, without the street. It fades in over the boxes, which lie in the same
-  place. While the view moves nothing more is drawn. There a phone leaves the boxes out,
+  place. Its walls and shelves are a little soft (`SOFT`): the eye is set on the yard, not on the pane. While the view moves nothing more is drawn. There a phone leaves the boxes out,
   which are bands and slabs in its narrow panes: the walls are a breath, and what shines is seen with its post and its glow.
 - **Its edge:** along the sash runs a hairline of shadow, 3 mm, where the glass goes into its groove. The green of glass is a hair beside it, and only
   when you look along the pane: a green rim round a window makes it a tinted card. From the side the pane mirrors its own white sash and the reveal of the wall. Both follow the measures of `windowFrame`
   (`furniture/wall-dressing.ts`): change them together. By day the room's other windows are bright in it, at night dark.
+- **The yard at night** is seen with a wide eye (`NIGHT_OUT` in `light/home-light.ts`): lamps and the lit ground light the walls from below, strongest low down (`hsYard`
+  in `house/material.ts`, the same in `street/light.ts`), ledges are grey, and the sky is a deep blue, darker the higher you look (`sky.ts`).
 - **No glints:** a lamp in the glass is a dim shade, never a bright spot, and nothing in it moves unless you do.
 - **The same moving and at rest:** the lamps, furniture and you are numbers of its own (`mirrored`), not three.js's lights. The
   still view (docs/LIVE-SUN.md "A still view gets better") puts those lights away and brings its own: read from there, the

@@ -114,6 +114,14 @@ describe('store: what plays where', () => {
     expect(played).toEqual(['success', 'success']);
   });
 
+  it('refused twice for the same reason is heard twice', async () => {
+    const { s, p } = await ready();
+    p.deleteScene = async () => { throw new ProviderError('network', 'You seem to be offline.'); };
+    expect(await s.deleteCustomScene('x')).toBe(false);
+    expect(await s.deleteCustomScene('x')).toBe(false);
+    expect(played).toEqual(['error', 'error']);
+  });
+
   it('a saved scene plays success, a refused one error', async () => {
     const { s, p } = await ready();
     expect(await s.saveCustomScene(s.captureScene('Evening', null))).toBe(true);

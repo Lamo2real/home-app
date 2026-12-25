@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page, type Route, type TestInfo } from './test';
-import { clearSounds, emptyHome, isPhone, openPanel, recordSounds, roomPhotoStore, settled, SHOTS, signedIn, sounds, storeReady, type StubLastRead, watchErrors } from './helpers';
+import { BUZZ, clearSounds, emptyHome, isPhone, openPanel, recordSounds, roomPhotoStore, settled, SHOTS, signedIn, sounds, storeReady, type StubLastRead, TAP, watchErrors } from './helpers';
 import { readFileSync } from 'node:fs';
 import type { HomeLayout } from '../../shared/contract';
 
@@ -217,7 +217,7 @@ test('from the Plan: see the room\'s photos, replace one (it keeps its place), a
   expect(put.scanId).toBe('s_room');
   expect(w.kept.rooms.get('bedroom')!.photos.map((p) => p.id)).toEqual(before);
   expect(w.kept.rooms.get('bedroom')!.photos[1]!.photoId).toBe(put.photoId);
-  await expect.poll(() => sounds(page)).toContain(900); // the sound plays a moment after the screen changes
+  await expect.poll(() => sounds(page)).toContain(TAP); // the sound plays a moment after the screen changes
 
   // Delete photo 1: asked first, "Keep" changes nothing.
   const del = tiles.nth(0).getByRole('button', { name: 'Delete photo 1' });
@@ -354,7 +354,7 @@ test('Lumen asks for a photo: take it, read the room again, use its wall length,
   await clearSounds(page);
   await use.click();
   await expect(page.getByText('The wall is now 4.12 m.')).toBeVisible();
-  await expect.poll(() => sounds(page)).toContain(900); // the sound plays a moment after the screen changes
+  await expect.poll(() => sounds(page)).toContain(TAP); // the sound plays a moment after the screen changes
   const l1 = await layoutOf(page);
   expect(edge(l1, 'bedroom', 0)).toBeCloseTo(4.12, 9);
   expect(edge(l1, 'office', 0)).toBeCloseTo(2.88, 9);
@@ -383,7 +383,7 @@ test('Lumen asks for a photo: take it, read the room again, use its wall length,
   expect(errors).toEqual([]);
 });
 
-test('add photos: on a computer the phone\'s QR code or a file; a read Lumen cannot start says why with Step down', async ({ page }, info) => {
+test('add photos: on a computer the phone\'s QR code or a file; a read Lumen cannot start says why with Double Buzz', async ({ page }, info) => {
   test.setTimeout(90_000);
   const errors = watchErrors(page, { ignore: /409|Conflict/ });
   const w = await deployed(page, { readsToday: 6 });
@@ -413,12 +413,12 @@ test('add photos: on a computer the phone\'s QR code or a file; a read Lumen can
   expect(w.kept.calls.at(-1)).toMatchObject({ method: 'POST', roomId: 'bedroom', scanId: 's_room' });
   expect(w.kept.calls.at(-1)!.photos![0]).toMatchObject({ source: 'added', ask: null });
 
-  // Six reads of this room today: the reason in plain words, and Step down.
+  // Six reads of this room today: the reason in plain words, and Double Buzz.
   await expect(page.getByTestId('read-cost')).toHaveText('Lumen has read this room 6 times today. Try again tomorrow.');
   await clearSounds(page);
   await page.getByRole('button', { name: 'Read the room again' }).click();
   await expect(page.getByRole('alert')).toHaveText('Lumen has read this room 6 times today. Try again tomorrow.');
-  await expect.poll(() => sounds(page)).toContain(440); // the sound plays a moment after the screen changes
+  await expect.poll(() => sounds(page)).toContain(BUZZ); // the sound plays a moment after the screen changes
   expect(w.reads).toHaveLength(0);
   expect(errors).toEqual([]);
 });
@@ -441,7 +441,7 @@ test('the review asks for a photo: take it there, read the room again, and the n
   await clearSounds(page);
   await takeWith(page, info, takeIt);
   await expect(asks.getByText('You took this one')).toBeVisible();
-  await expect.poll(() => sounds(page)).toContain(900); // the sound plays a moment after the screen changes
+  await expect.poll(() => sounds(page)).toContain(TAP); // the sound plays a moment after the screen changes
   expect(w.kept.calls.at(-1)!.photos![0]).toMatchObject({ source: 'missing', ask: REVIEW_ASK });
   await shot(page, info, '7-review-ask');
   // The main button now: a second read of the kept photos (the new one too), outside a scan.

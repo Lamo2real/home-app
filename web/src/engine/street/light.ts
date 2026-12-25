@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import type { StreetSpec, GroundWeather, Season } from '../../lib/street-spec';
 import { drawsPlain } from '../light/no-card';
 import { homeOpen } from '../light/shared';
+import { beams, driving } from './traffic';
 import { areaOf, drawnIn, groundMap, heightMap, lampMap, openMap, shadeMap, fillRing, type Area } from './maps';
 
 export type Quality = 'high' | 'low';
@@ -106,6 +107,7 @@ export class StreetLight {
     const a = this.stillArea, n = a.cells, ground = groundMap(spec, a), h = heightMap(spec, a, ground, houseBase), open = new Float32Array(n * n), data = new Uint8Array(n * n * 4);
     for (let j = 0; j < n; j += 100) { openMap(h, a, ground, open, j, Math.min(n, j + 100)); yield; }
     const lamp = lampMap(spec, a, h, ground);
+    if (!drawsPlain()) beams(driving(spec), a, lamp.flat, (k) => h[k]! <= ground[k]! + 0.5);
     yield;
     for (let i = 0; i < n * n; i++) {
       // The rim says "open, no lamps": beyond the map everything reads it.
@@ -137,7 +139,7 @@ export class StreetLight {
     u.stFar.value = s.air ?? 0.0012;
     // Light made by people: as bright in the picture whatever its exposure is.
     const own = 1.2 / Math.max(0.2, s.exposure ?? 1.2);
-    u.stLamp.value.setRGB(1, 0.61, 0.31).multiplyScalar(8.6 * night * own);
+    u.stLamp.value.setRGB(1, 0.58, 0.27).multiplyScalar(6.4 * night * own);
     u.stGlowK.value = own;
     // A sky sends out what falls on the ground over pi, and more than that low down. Under cloud it is as white as it is bright.
     const lum = 0.2126 * sky.r + 0.7152 * sky.g + 0.0722 * sky.b, k = s.hemiIntensity / PI, glow = night * 0.02 * own, clear = THREE.MathUtils.smoothstep(s.sunIntensity, 0.3, 1.6);
@@ -280,12 +282,14 @@ export function outside(m: THREE.MeshStandardMaterial, light: StreetLight, p: Pa
   stOpen = mix(stOpen, min(1.0, stOpen * 1.75), stSide);
   // Lamps: on the ground as they fall, on walls from where they stand; above the lamps little is left.
   // Each lamp is a cone that points down: a pool on the ground, dim between two of them; on a wall it ends in a soft edge about the first floor.
-  float stFlat = 2.0 * stS.g * stS.g; stFlat *= 1.0 / (1.0 + 0.2 * stFlat); // brightest right under the head, and less with every metre: no rim anywhere
+  float stFlat = 2.0 * stS.g * stS.g; stFlat *= 1.0 / (1.0 + 0.6 * stFlat); // brightest right under the head, and less with every metre: no rim anywhere
   stFlat *= mix(0.6, 1.2, smoothstep(0.1, 1.2, stFlat));
   vec2 stTo = stS.ba * 2.0 - 1.0; stTo = sign(stTo) * stTo * stTo * 2.0;
   float stWall = max(0.0, dot(vStN.xz, vec2(stTo.x, -stTo.y))) + 0.08 * length(stTo); float stSpot = 1.35 * stWall * stWall / (stWall + 0.4);
   float stCone = mix(0.65, 1.0, smoothstep(0.0, 3.0, vStRise)) * (1.0 - smoothstep(3.0, 9.5, vStRise));
-  vec3 stLamps = stLamp * (max(vStN.y, 0.0) * stFlat * (1.0 - smoothstep(5.5, 8.5, vStRise)) + 0.6 * stSpot * stSide * stCone + 0.03 * stFlat * exp(-vStRise / 5.0));
+  // No two lamps in a street are of one age: a bulb is a little yellower or paler than its neighbour's.
+  vec3 stBulb = mix(vec3(1.06, 0.95, 0.72), vec3(0.96, 1.03, 1.2), stNoise(vStP.xz * 0.045 + 17.0));
+  vec3 stLamps = stLamp * stBulb * (max(vStN.y, 0.0) * stFlat * (1.0 - smoothstep(5.5, 8.5, vStRise)) + 0.6 * stSpot * stSide * stCone + 0.03 * stFlat * exp(-vStRise / 5.0));
   // What the lit pavement and the windows below send back up a wall: warm, weak, gone by the third floor.
   stLamps += stNight * stGlowK * stSide * vec3(0.66, 0.4, 0.21) * (0.22 + 0.78 * min(1.0, 0.8 * stFlat + stWall)) * exp(-vStRise * vStRise / 34.0);
   // Over that a wall has only the night: cool, and paler on the side of the house that faces the moon, so a block keeps its corners.
@@ -297,7 +301,8 @@ export function outside(m: THREE.MeshStandardMaterial, light: StreetLight, p: Pa
   stLamps += stLow * stGlowK * stS.r * max(vStN.y, 0.0) * vec3(0.075, 0.09, 0.12);
   // Out of a lit room the walls across are seen with a wider eye: all of these windows' light, up to the roofs.
   #ifdef LT_LIT
-  stLamps += ltHome.w * stNight * stGlowK * stSide * (vec3(0.3, 0.2, 0.11) * (0.35 + 1.3 * stNoise(vec2(vStP.x + vStP.z, vStP.y) * 0.17 + 9.0)) + vec3(0.07));
+  // Most of it comes up from the lamps and the lit ground below.
+  stLamps += ltHome.w * stNight * stGlowK * stSide * (vec3(0.25, 0.175, 0.105) * (0.35 + 1.3 * stNoise(vec2(vStP.x + vStP.z, vStP.y) * 0.17 + 9.0)) + vec3(0.42, 0.285, 0.16) * exp(-vStRise / 9.0) + vec3(0.07));
   #endif
   ${p.light ?? ''}
   float stQuiet = 1.0 - stHush * stNight * mix(0.3, 0.62, max(vStN.y, 0.0)); stLamps *= stQuiet; stLit *= stQuiet;

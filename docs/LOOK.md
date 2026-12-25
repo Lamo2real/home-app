@@ -110,6 +110,7 @@ The shelf has the same margin at both ends. Where not all scenes fit (a phone, a
 `ui/Stage.tsx`) it shows whole cards only, as many as fit (three on a phone, two on a narrow one), and stops at the edge of a card.
 The arrow to the next ones, with its word **Next**, has a place of its own beside them, and at the end it leads back. **All off** has
 its own place last of all: it is needed most, so it is always in sight.
+Outside, the street is what you came to see: there the shelf is one low row of 48 px keys, a small picture with the name beside it, or the names alone where not all fit.
 
 - Every lamp has a button of 48 px round it, never closer than 48 px to the next (`lib/hotspots.ts`), and never under
   the keys.
@@ -144,13 +145,15 @@ The cupboards over a worktop count as furniture too (`CUPBOARDS`). While the hom
 One family of marks, so the home is a picture and not a map of pins. The lamp itself is what you see; its button of 48 px lies
 round it (`FixtureView.middleDelta`, measured from the drawn parts).
 
-- **On a computer, and on a phone while a lamp's panel is open, at rest: a small bulb** beside the shade, never over it (`besideLamps` in `look/places.ts`: right, left, over,
-  under, whichever is free; under a lamp that a wall hides): 20 px, two thirds of the key, grey while the lamp is off and in its own light while it is on
+- **On a computer, and on a phone while a lamp's panel is open, at rest: a small sign** (`signLamps` in `look/places.ts`). Beside the shade, never over it, with a
+  short stem to it; a lamp that is gone with the ceiling or stands behind a wall has it on its room, at its place or a little aside. Always on the lamp's
+  own room, off the tops of the walls and, where it can, off windows, furniture and the other lamps (from too low to see the rooms: `besideLamps`). 20 px, two thirds of the key, grey while the lamp is off and in its own light while it is on
   (`data-quiet`). It grows into the round key, away from the lamp, when the pointer or the keyboard comes to it and in the room you
   chose. The place to press is 48 px all the time, over the lamp and its small bulb both.
-- **A raised round key**, 30 px, with a light bulb on it: there on a phone, close over its lamp (`MARK_OVER`) so the fitting shows. It is made
-  like the other keys: lit on its upper edge, a soft shadow under it. The Plan has the same sign on every lamp (`.pl-sign`).
-- **Off**: cream, with a dark bulb; after dark a dim grey, so it never looks like a light. **On**: filled with the lamp's own light, with a
+- **The sign says what kind of lamp it is** (`parts/LampSign.tsx`): from the ceiling, on the floor, on a table, on a wall, a spot, a strip of light.
+- **A raised round key**, 30 px, with that sign on it: there on a phone, close over its lamp (`MARK_OVER`) so the fitting shows. It is made
+  like the other keys: lit on its upper edge, a soft shadow under it. The Plan has a bulb on every lamp (`.pl-sign`).
+- **Off**: cream, with a dark sign; after dark a dim grey, so it never looks like a light. **On**: filled with the lamp's own light, with a
   glow round it.
 - **Behind a wall** (`hiddenBy` in `lib/room-sight.ts`) or on a wall that is cut (`house.ui.cutAway`) it stands at the lamp's place just the same.
 - **Pointed at**: its name shows while the pointer or the keyboard is on it, and in the chosen room wherever there is
@@ -194,9 +197,9 @@ room before the step is worked out (`Stage.tsx`), or the home would stand where 
 
 `ui/Inspector.tsx`. The lamp's glass in its own light, its switch, brightness, warmth and glass beads for colour. The
 words under the name say what the lamp says it is doing: "Waiting for the lamp" until it has answered.
-The switch has its word, On or Off, right beside it. Brightness stands between a small sun and a big one.
+The switch stands in the row of the name on every screen; only a lamp that has not answered has words over it. Brightness stands between a small sun and a big one.
 Warmth is a word ("Warm white") on a dimmer between a candle and a snowflake (the sun means bright, on the dimmer over it). The exact kelvin, how high the lamp hangs and whether it
-answered are behind the small **Details**. On a phone the switch stands in the row of the name, and the sheet covers less than half of the screen.
+answered are behind the small **Details**. On a phone the sheet covers less than half of the screen.
 
 ### A room on Home
 
@@ -217,14 +220,16 @@ played (docs/BUILDING.md "The fly-in").
 - **Rooms**: a plate for each room with its photograph, switch, dimmer and lamps: two plates side by side on a computer,
   the photograph beside the lamps on a tablet. Two plates side by side end on one line: and every lamp's row
   is the same size. On a computer every card has the same row at its foot: three scenes for that room alone, each with its
-  picture from the shelf, blue for the one that is on (`RoomScenes`). The room's own photos open from a key in the top corner of its
-  photograph, over the ceiling, where it hides nothing.
+  picture from the shelf, blue for the one that is on (`RoomScenes`); a card with fewer lamps than the one beside it has up to six, so
+  nothing in it is left empty. The room's own photos open from a key beside its name: nothing lies on the photograph. The
+  dimmer has a small sun at one end and a big one at the other.
 - **Scenes** says in words what is on where: "Evening is on in Living room. Dining has its own light. 5 rooms are dark."
   (`roomScenesText` in `lib/scenes.ts`), and a scene that is on in some rooms says so on its card. On a phone held upright the pictures
-  come first: the sentence is only read aloud, **New scene** stands beside the title, and **Save lights as they are** under the ready-made ones. The pictures are as high as it takes for the end of the screen to fall through a row of pictures, never through their words (`--rows`).
+  come first: the sentence is only read aloud, and **New scene** stands beside the title. The pictures are as high as it takes for the end of the screen to fall through a row of pictures, never through their words (`--rows`).
 - **Scenes**: every scene is a photograph of your own home in that light: the room it is made for, or the one you pick
-  there. The one that is on has a blue frame and says so. An idea says "Add" under its words. **Make your own**
-  is the last of the ready-made cards, so their rows are full (`.scene-grid.all`). On the screen the word is
+  there. The one that is on has a blue frame and says so. An idea says "Add" under its words. **Keep this light**
+  is the last of the ready-made cards, so their rows are full (`.scene-grid.all`): its picture is the room as it is now, and it
+  saves how the lights are. The words say "pick", not "tap": a computer has no finger. On the screen the word is
   always "scene"; "mode" is only a name in the code and the API.
 - **The mode editor** (`modes.css`): a plate on a computer, a sheet from below on a phone.
 
@@ -232,7 +237,7 @@ played (docs/BUILDING.md "The fly-in").
 
 `settings.css`. A list of rows on one plate; on a computer the page stands beside it. The start checklist, People, the
 questions before something goes (`ConfirmDialog`: the safe answer is blue, the other is red words), sounds. Each row's sign has
-a quiet colour of its own. In "Your lamps now" a small glass before the names shows whether they are lit, in their own light. On a
+a quiet colour of its own. In "My lamps now" every lamp has its glass, in its own light, and its own switch. On a
 tall screen the rows stand further apart.
 
 ## Maps
@@ -270,6 +275,8 @@ Room and scene cards show the person's own 3D home. The app takes the pictures i
   and one finished after you left waits until you are back. These are 210 by 140 with fewer drawings and no
   street outside, and they are made while the view you stand before is still getting finer (`house.refining`), the chosen scene's first. Until the
   last one is there all of them are the same plain mount (`usePhotosComing`), and then they come in together.
+- Shown much smaller than it was taken (a card, a key), a photograph comes in at the size of its mount
+  (`lib/photo-small.ts`): the browser's own shrinking leaves jagged edges.
 - A scene with no lamp on in that room says "Goes dark" on its picture (`goesDark` in `lib/scenes.ts`); All off has a
   power sign (`SceneMark`). On the shelf while you walk such a scene shows
   the room with its lamps off (All off's own picture, shown a little lighter so the room can be made out; nothing more is taken) with a small moon in the corner, and on a computer the words "Goes dark" under its name. A lamp of the room's own, however low, is always seen to be on (`exposure`).

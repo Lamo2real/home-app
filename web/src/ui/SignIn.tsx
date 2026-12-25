@@ -118,6 +118,9 @@ function Frame({ title, text, top, children }: { title: string; text: string; to
 
 const isEmail = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim());
 
+/** What was typed can't be used: said in the form, and heard. */
+function refuse(say: (hint: string) => void, hint: string) { say(hint); playSound('error'); }
+
 function SignInForm({ email, setEmail, busy, error, notice, invited, errorCode, onSubmit, onForgot }: {
   email: string; setEmail: (v: string) => void; busy: boolean; error: string | null; notice?: Notice; invited: boolean; errorCode: string | null;
   onSubmit: (password: string) => void; onForgot: () => void;
@@ -132,8 +135,8 @@ function SignInForm({ email, setEmail, busy, error, notice, invited, errorCode, 
       const typedEmail = (form.elements.namedItem('email') as HTMLInputElement | null)?.value ?? email;
       const typedPassword = (form.elements.namedItem('password') as HTMLInputElement | null)?.value ?? password;
       if (typedEmail !== email) setEmail(typedEmail);
-      if (!isEmail(typedEmail)) return setHint('Enter the email address you sign in with.');
-      if (!typedPassword) return setHint('Enter your password.');
+      if (!isEmail(typedEmail)) return refuse(setHint, 'Enter the email address you sign in with.');
+      if (!typedPassword) return refuse(setHint, 'Enter your password.');
       setHint(null);
       onSubmit(typedPassword);
     }}>
@@ -180,7 +183,7 @@ function NewPasswordForm({ busy, error, cta, email, onSubmit }: {
   const [hint, setHint] = useState<string | null>(null);
   const ok = PASSWORD_RULES.every((r) => r.test(password));
   return (
-    <form className="auth-form" noValidate onSubmit={(e) => { e.preventDefault(); if (ok) { setHint(null); onSubmit(password); } else setHint('Your password needs everything on the list.'); }}>
+    <form className="auth-form" noValidate onSubmit={(e) => { e.preventDefault(); if (ok) { setHint(null); onSubmit(password); } else refuse(setHint, 'Your password needs everything on the list.'); }}>
       {/* Lets password managers save the new password against the right account. */}
       <input type="email" autoComplete="username" value={email} readOnly hidden />
       <Field label="New password">
@@ -202,8 +205,8 @@ function ResetForm({ busy, error, email, onSubmit }: {
   return (
     <form className="auth-form" noValidate onSubmit={(e) => {
       e.preventDefault();
-      if (!/^\d{6}$/.test(code.replace(/\s/g, ''))) return setHint('Enter the 6-digit code from the email.');
-      if (!PASSWORD_RULES.every((r) => r.test(password))) return setHint('Your password needs everything on the list.');
+      if (!/^\d{6}$/.test(code.replace(/\s/g, ''))) return refuse(setHint, 'Enter the 6-digit code from the email.');
+      if (!PASSWORD_RULES.every((r) => r.test(password))) return refuse(setHint, 'Your password needs everything on the list.');
       setHint(null);
       onSubmit(code, password);
     }}>
@@ -227,7 +230,7 @@ function CodeForm({ busy, error, cta, onSubmit }: { busy: boolean; error: string
   return (
     <form className="auth-form" noValidate onSubmit={(e) => {
       e.preventDefault();
-      if (!/^\d{6}$/.test(code.replace(/\s/g, ''))) return setHint('Enter the 6-digit code.');
+      if (!/^\d{6}$/.test(code.replace(/\s/g, ''))) return refuse(setHint, 'Enter the 6-digit code.');
       setHint(null);
       onSubmit(code);
     }}>

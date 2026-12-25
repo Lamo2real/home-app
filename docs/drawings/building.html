@@ -58,9 +58,9 @@
 
 <div class="tb">
   <div class="tb-row tb-id">
-    <div class="tb-cell"><div class="big">Your building</div><div class="scope">3D building view · Your home button · Go inside / Whole building chips · credit · Settings → Your building</div></div>
+    <div class="tb-cell"><div class="big">Your building</div><div class="scope">3D building view · Your home button · Inside / Outside switch · credit · Settings → Your building</div></div>
     <div class="tb-cell"><div class="lab">Dwg no.</div><div class="val">UI-BD-001</div></div>
-    <div class="tb-cell"><div class="lab">Rev</div><div class="val">A</div></div>
+    <div class="tb-cell"><div class="lab">Rev</div><div class="val">B</div></div>
     <div class="tb-cell"><div class="lab">Sheets</div><div class="val">1</div></div>
     <div class="tb-cell"><div class="lab">Units</div><div class="val">CSS px · m</div></div>
     <div class="tb-cell"><div class="lab">Scale</div><div class="val">As noted</div></div>
@@ -82,7 +82,7 @@
   <div class="tb-row tb-vars">
     <div class="tb-cell"><b>T1</b> · touch-min 48</div>
     <div class="tb-cell"><b>H3</b> · ctl-h 48</div>
-    <div class="tb-cell"><b>TF</b> · fly-in 2 s</div>
+    <div class="tb-cell"><b>TF</b> · fly-in 2.4 s</div>
     <div class="tb-cell"><b>P</b> · pad pitch = T1 + S3 = 54</div>
     <div class="tb-cell"><b>HM</b> · map 360 · phone 300</div>
     <div class="tb-cell"><b>BAY</b> · window every 3 m</div>
@@ -91,7 +91,7 @@
 </div>
 
 <div class="frame"><svg id="s1" viewBox="0 0 1700 1060" xmlns="http://www.w3.org/2000/svg"></svg></div>
-<div class="foot"><span>2026-12-16 | UI component reference</span><span>Your building, architecture | 1</span></div>
+<div class="foot"><span>2026-12-25 | UI component reference</span><span>Your building, architecture | 1</span></div>
 
 <script>
 const NS = 'http://www.w3.org/2000/svg';
@@ -201,9 +201,9 @@ begin('s1');
 title(30, 40, 'Notes', 'Building view, the fly-in and Settings → Your building');
 notes(30, 72, 392, [
   [0, 'Every code resolves in the tables. Computer 1512 vw: stage FILL 1224 × 982 beside the 288 sidebar. Phone 402 vw: stage FILL 402 × 810 above the tab bar.'],
-  [0, 'Building view: the room names, lamp buttons, Arrange and Walk in are hidden; the scene bar and the time of day stay. Only YOUR HOME, GO INSIDE and a tap on the home\'s floor go in.'],
+  [0, 'Building view: the room names, lamp buttons, Move things and Walk in are hidden; the scene bar and the time of day stay. Only YOUR HOME, INSIDE and a tap on the home\'s floor go in.'],
   [1, 'Your home: a room-tag button, HUG × T1 48 (MEAS 106.5 × 48), its pill 98.5 × 32.8, R1. Pinned to the glass band of the wall between the home and the camera.'],
-  [2, 'Go inside: a top bar chip H3 48, accent fill, last in the bar. Whole building takes the same place inside the home (computer) or the second row (phone).'],
+  [2, 'Inside and Outside: one switch H3 48, last in the top bar. The end you are at is filled with the accent. On a phone in the building view it is one key: GO INSIDE.'],
   [3, 'Credit: fs 11, bottom-left at S2 14, above the scene bar. Demo: "A made-up building (demo)". Real: the Esri photo and the OpenStreetMap outline, joined by " · ".'],
   [4, 'Settings card: one column, padding S6 18, R4 22. Map FILL × HM (360 computer, 300 phone). Every control is ≥ T1 48.'],
   [5, 'Steppers: − value + , buttons T1 × T1, value FLEX ≥ 107. Floors 1..200; your floor 0..floors − 1, in words.'],
@@ -212,13 +212,13 @@ notes(30, 72, 392, [
 ]);
 
 table(30, 474, 'Behaviour · timing', [
-  ['TF', 'fly in / out', '2 s · cubic ease in-out, two stages'],
-  ['FA', 'floors above + roof fade', '0 → 60 % of TF'],
-  ['FB', 'the rest of the building', '40 → 100 % of TF'],
+  ['TF', 'fly in / out', '2.4 s · one eased move'],
+  ['FA', 'floors above + roof lift, fade', 'from 17 % of TF · 0.5 s'],
+  ['FB', 'the rest of the building', 'stays, cut open'],
   ['RM', 'reduce motion', 'a cut · 0 s'],
   ['IF', 'standing still', '0 frames'],
   ['PZ', 'photo tiles', 'zoom 18 · low end 17 · ≤ 25'],
-  ['TP', 'chip press', 'scale 0.96 · 110 ms'],
+  ['TP', 'key press', 'scale 0.96 · 110 ms'],
 ], [40, 140, 140]);
 
 // ---- COMPUTER PLAN VIEW
@@ -227,9 +227,9 @@ title(PX, 48, 'Plan view · computer', 'Scale 0.4:1 · stage 1224 × 982 at 1512
 {
   const W = 1224, H = 982, X = v => PX + v * k, Y = v => PY + v * k;
   rect(X(0), Y(0), W * k, H * k, 0, 'obj');
-  const ch = (x, w, lab, cls = 'hug') => { rect(X(x), Y(12), w * k, 48 * k, 24 * k, cls); txt(X(x + w / 2), Y(36) + 3, lab, 'sl', { 'text-anchor': 'middle', style: 'font-size:7.5px' }); };
-  ch(14, 119.1, 'STATUS'); ch(976.9, 117.5, 'TIME'); ch(1102.3, 107.7, 'GO INSIDE', 'inset');
-  rect(X(141.1), Y(28), (968.9 - 141.1) * k, 16 * k, 0, 'phantom'); txt(X(555), Y(36) + 3, 'SPACER · FLEX', 'sl', { 'text-anchor': 'middle', style: 'font-size:7.5px;paint-order:stroke;stroke:#fff;stroke-width:3px' });
+  const ch = (x, w, lab, cls = 'hug') => { rect(X(x), Y(12), w * k, 48 * k, 12 * k, cls); txt(X(x + w / 2), Y(36) + 3, lab, 'sl', { 'text-anchor': 'middle', style: 'font-size:7.5px' }); };
+  ch(14, 119.1, 'STATUS'); ch(884, 117.5, 'TIME'); ch(1009.5, 200.5, 'INSIDE | OUTSIDE', 'inset');
+  rect(X(141.1), Y(28), (876 - 141.1) * k, 16 * k, 0, 'phantom'); txt(X(508), Y(36) + 3, 'SPACER · FLEX', 'sl', { 'text-anchor': 'middle', style: 'font-size:7.5px;paint-order:stroke;stroke:#fff;stroke-width:3px' });
   // the building, schematic: three bands, the home's band hatched
   const bx = X(260), bw = 720 * k;
   rect(bx, Y(300), bw, 150 * k, 0, 'objf');
@@ -260,9 +260,9 @@ title(PX, 48, 'Plan view · computer', 'Scale 0.4:1 · stage 1224 × 982 at 1512
   const QX = 1170, QY = 120, q = 0.45, W = 402, H = 810, X = v => QX + v * q, Y = v => QY + v * q;
   title(1140, 48, 'Plan view · phone', 'Scale 0.45:1 · 402 × 810 · building view');
   rect(X(0), Y(0), W * q, H * q, 0, 'obj');
-  rect(X(12), Y(12), 115.1 * q, 48 * q, 24 * q, 'hug');
-  rect(X(158.8), Y(12), 117.5 * q, 48 * q, 24 * q, 'hug');
-  rect(X(282.3), Y(12), 107.7 * q, 48 * q, 24 * q, 'inset');
+  rect(X(12), Y(12), 115.1 * q, 48 * q, 12 * q, 'hug');
+  rect(X(158.8), Y(12), 117.5 * q, 48 * q, 12 * q, 'hug');
+  rect(X(282.3), Y(12), 107.7 * q, 48 * q, 12 * q, 'inset');
   rect(X(40), Y(300), 322 * q, 90 * q, 0, 'objf'); hatch(X(40), Y(390), 322 * q, 24 * q); rect(X(40), Y(414), 322 * q, 150 * q, 0, 'objf');
   rect(X(151.7), Y(449.4), 98.5 * q, 32.8 * q, 16.4 * q, 'hug');
   txt(X(12), Y(735), 'CREDIT', 'sl', { style: 'font-size:7px' });
@@ -362,7 +362,7 @@ title(PX, 48, 'Plan view · computer', 'Scale 0.4:1 · stage 1224 × 982 at 1512
     ['FLOORS BELOW', 40, 'objf', 170, 100],
     ['HOME FLOOR · GLASS · ROOMS GLOW', 80, 'hug', 170, 100],
     ['FLOORS ABOVE · ROOF', 120, 'objf', 170, 100],
-    ['YOUR HOME · CHIPS · CREDIT', 160, 'thin', 120, 60],
+    ['YOUR HOME · KEYS · CREDIT', 160, 'thin', 120, 60],
   ];
   layers.forEach(([lab, z, cls, w, h], i) => {
     const g = el('g', { transform: `matrix(.94,.17,-.34,.47,${x0 + 170 + i * 10},${y0 - z})` });
@@ -385,17 +385,16 @@ title(PX, 48, 'Plan view · computer', 'Scale 0.4:1 · stage 1224 × 982 at 1512
   ], [40, 116, 124]);
   y = table(x, y, 'Size', [
     ['T1', 'touch-min', '48'],
-    ['H3', 'chip height', '48'],
+    ['H3', 'key height', '48'],
     ['P', 'pad pitch', 'T1 + S3 = 54'],
     ['HM', 'map height', '360 · phone 300'],
     ['ROW', 'building row', '56 · 2 lines 61.5'],
     ['YH', 'Your home tap', 'HUG × 48'],
-    ['GI', 'Go inside', 'HUG 107.7 × 48'],
-    ['WB', 'Whole building', 'HUG 142.1 × 48'],
+    ['GI', 'Inside · Outside', 'HUG × 48'],
   ], [40, 116, 124]);
   y = table(x, y, 'Radius', [
-    ['R1', 'chips, pill', '999'],
-    ['R2', 'buttons, rows, map', '12'],
+    ['R1', 'pill', '999'],
+    ['R2', 'keys, rows, map', '12'],
     ['R4', 'card', '22'],
   ], [40, 116, 124]);
   y = table(x, y, 'Building · metres', [

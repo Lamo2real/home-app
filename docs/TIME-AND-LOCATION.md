@@ -83,7 +83,7 @@ once.
 saved home. It never runs automatically. Live sun never reads the device's location; it uses only the
 saved `site`.
 
-**The row status** stays as it is, for example "Stockholm area · north set". It is worked out on the
+**The row status** stays as it is, for example "Stockholm area · all set". It is worked out on the
 device from the stored coordinates.
 
 **Privacy.** Coordinates sent to Open-Meteo stay rounded to 2 decimals, as today. The repo is public:

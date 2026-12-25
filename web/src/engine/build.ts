@@ -190,6 +190,10 @@ export function buildWalls(walls: Wall[], rooms: LayoutRoom[] = []) {
       solid.push(g);
       if (p.y1 >= h - 1e-3) solid.push(capOf(p.x0, p.x1, h, t, exterior, index));
     }
+    // Where it runs into an outer wall that may be cut low before it, its end is sawn through as well.
+    if (!exterior) for (const [end, x, way] of [[w.a, -t / 2, -1], [w.b, len + t / 2, 1]] as const) {
+      if (valid.some(({ w: o }) => finite(o.thickness) && o.thickness >= OUTSIDE_WALL && offLine(end, o) < o.thickness / 2 + 0.02)) solid.push(endOf(x, way, h, t));
+    }
     if (solid.length) {
       const m = mesh(joined(solid), M.wall, false, [index * 1.37, 0, index * 0.71]);
       m.userData = { wallPiece: true };
@@ -225,6 +229,21 @@ export function capOf(x0: number, x1: number, y: number, t: number, exterior: bo
   return s.made();
 }
 
+/** How far a point of the plan is from a wall's middle line. */
+function offLine(p: readonly [number, number], w: Wall): number {
+  const dx = w.b[0] - w.a[0], dz = w.b[1] - w.a[1], k = Math.min(1, Math.max(0, ((p[0] - w.a[0]) * dx + (p[1] - w.a[1]) * dz) / (dx * dx + dz * dz || 1)));
+  return Math.hypot(p[0] - w.a[0] - dx * k, p[1] - w.a[1] - dz * k);
+}
+
+/** The end of an inner wall at `x` along it, sawn through from the lowest cut up: courses of brick between its two coats of plaster. It stands inside the outer wall unless that is cut. */
+function endOf(x: number, way: 1 | -1, h: number, t: number): THREE.BufferGeometry {
+  const s = new Section(), half = t / 2, core = half - PLASTER.room, low = h * 0.4, course = 0.077, at = x + way * 0.001;
+  s.upright(at, way, -half, half, low, h, CUT.plaster);
+  s.upright(at + way * 0.0004, way, -core, core, low, h, CUT.mortar);
+  for (let i = Math.floor(low / course); i * course < h; i++) s.upright(at + way * 0.0008, way, -core, core, Math.max(low, i * course + JOINT / 2), Math.min(h, (i + 1) * course - JOINT / 2), CUT.brick, 0.88 + ((i * 7) % 11) * 0.022);
+  return s.made();
+}
+
 /**
  * The same through a window: the posts of its frame and the sashes in them, white, and the pane as one line of glass between.
  * Towards the street (`street`: that side of the wall) the stone of the reveal; towards the room it is open, down to the window board.
@@ -256,6 +275,14 @@ class Section {
     this.c.set(colour).multiplyScalar(by);
     this.pos.push(a, up, z0, a, up, z1, b, up, z1, a, up, z0, b, up, z1, b, up, z0);
     // Over 1: this is a cut (materials/palette.ts).
+    for (let i = 0; i < 6; i++) this.col.push(this.c.r + 2, this.c.g + 2, this.c.b + 2);
+  }
+  /** The same standing up across the wall at `x`, facing along it. */
+  upright(x: number, way: 1 | -1, z0: number, z1: number, y0: number, y1: number, colour: string, by = 1) {
+    if (y1 - y0 < 1e-4) return;
+    this.c.set(colour).multiplyScalar(by);
+    const [a, b] = way > 0 ? [z1, z0] : [z0, z1];
+    this.pos.push(x, y0, a, x, y0, b, x, y1, b, x, y0, a, x, y1, b, x, y1, a);
     for (let i = 0; i < 6; i++) this.col.push(this.c.r + 2, this.c.g + 2, this.c.b + 2);
   }
   made(): THREE.BufferGeometry {

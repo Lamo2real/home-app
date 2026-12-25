@@ -3,12 +3,13 @@ import {
   ChevronRight, Download, KeyRound, Lightbulb, ListChecks, Mail, Plug, Unlink, WifiOff, Sun,
 } from 'lucide-react';
 import { useEffect, useId, useState, type ReactNode } from 'react';
+import { polygonArea } from '../../lib/layout-edit';
 import { matchRooms } from '../../lib/placement';
 import { desktopAppName, useInstall } from '../../lib/install';
 import { playSound } from '../../lib/sound';
 import { checkForUpdates } from '../../lib/update';
 import { APP_VERSION } from '../../lib/version';
-import { describeLamp, navigate, useApp, useAppStore, viewLight, type LightView } from '../context';
+import { describeLamp, navigate, useApp, useAppStore, viewLight } from '../context';
 import { useMediaQuery, WIDE_QUERY } from '../media';
 import { Opal, useGlow } from '../parts/lamp';
 import { GetAppPanel } from '../GetApp';
@@ -104,15 +105,9 @@ function NextStep() {
   );
 }
 
-/** Lamps of a room that do the same are said once: "Ceiling, Arc lamp" and what they do. */
-function alike(lamps: LightView[]): { is: string; names: string; first: LightView }[] {
-  const by = new Map<string, LightView[]>();
-  for (const l of lamps) { const is = describeLamp(l); by.set(is, [...(by.get(is) ?? []), l]); }
-  return [...by].map(([is, all]) => ({ is, names: all.map((l) => l.light.name).join(', '), first: all[0]! }));
-}
-
-/** On a computer there is room beside the list: every lamp, room by room, what it does now, and the way to change it. */
+/** On a computer there is room beside the list: every lamp, room by room, what it does now and its switch. */
 function LampsNow() {
+  const store = useAppStore();
   const wide = useMediaQuery(WIDE_QUERY);
   const home = useApp((s) => s.home);
   const pending = useApp((s) => s.pending);
@@ -125,18 +120,28 @@ function LampsNow() {
     .map((r) => ({ ...r, lamps: home.lights.filter((l) => (r.id ? l.roomId === r.id : !l.roomId || !known.has(l.roomId))) })).filter((r) => r.lamps.length);
   return (
     <section className="lamps-now" aria-labelledby="lamps-now-h">
-      <H className="set-sub" id="lamps-now-h">Your lamps now</H>
-      <dl className="lamps-now-rooms">
+      <H className="set-sub" id="lamps-now-h">My lamps now</H>
+      <div className="lamps-now-rooms">
         {rooms.map((r) => (
-          <div key={r.id}>
-            <dt>{r.name}</dt>
-            {alike(r.lamps.map((l) => viewLight({ home, pending, failed }, l.id)!)).map(({ is, names, first }) => (
-              <dd key={is}><Opal on={first.shown.on && first.light.reachable} glow={glow(first.shown)} /><span>{names}</span> <span className="num">{is}</span></dd>
-            ))}
+          <div key={r.id} role="group" aria-label={r.name}>
+            <p className="lamps-now-room">{r.name}</p>
+            <ul>
+              {r.lamps.map((l) => viewLight({ home, pending, failed }, l.id)!).map((v) => (
+                <li key={v.light.id}>
+                  <Opal on={v.shown.on && v.light.reachable} glow={glow(v.shown)} />
+                  <span className="light-row-text">
+                    <span className="light-row-name">{v.light.name}</span>
+                    <span className="light-row-meta num" data-state={v.light.reachable ? v.state : 'failed'}>{describeLamp(v)}</span>
+                  </span>
+                  <button className="switch" role="switch" aria-checked={v.shown.on} aria-label={`${v.light.name}, ${r.name}`} style={glow(v.shown)}
+                    data-waiting={v.state === 'pending' || undefined} disabled={!v.light.reachable} onClick={() => store.toggleLight(v.light.id)} />
+                </li>
+              ))}
+            </ul>
           </div>
         ))}
-      </dl>
-      <button className="btn" onClick={() => navigate('/rooms')}>Change my lamps <ChevronRight size={18} aria-hidden="true" /></button>
+      </div>
+      <button className="btn" onClick={() => navigate('/rooms')}>Brightness and colour <ChevronRight size={18} aria-hidden="true" /></button>
     </section>
   );
 }
@@ -318,7 +323,20 @@ export function HomeScreen() {
 
       <H className="set-sub">Match the rooms</H>
       {mode === 'demo' ? (
-        <p className="set-help">In the demo, the rooms are already matched.</p>
+        <>
+          <p className="set-help">In the demo, the rooms are already matched.</p>
+          <ul className="home-rooms">
+            {layout.rooms.map((lr) => {
+              const lamps = layout.fixtures.filter((f) => f.roomId === lr.id).length;
+              return (
+                <li key={lr.id}>
+                  <span className="set-label">{lr.name}</span>
+                  <span className="set-help num">{polygonArea(lr.polygon).toFixed(1)} m² · {lamps} {lamps === 1 ? 'lamp' : 'lamps'}</span>
+                </li>
+              );
+            })}
+          </ul>
+        </>
       ) : !ready ? (
         <div className="set-empty">
           <p>Connect your lights first. Then you can match the rooms here.</p>

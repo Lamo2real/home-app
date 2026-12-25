@@ -277,7 +277,7 @@ started on the computer (the Mac app or a desktop browser).
   the old code gets too old: "The old code got too old. Here is a new one. Your photos are kept.") replaces
   the old one, which stops working, and carries the photos taken so far and the place in the tour over (also
   after Stop). If a new code cannot be made (for example the 20-codes limit), the computer stops asking: one
-  Step down, "The code is off", and the choices **Show a new code** and **Use this computer's camera instead**.
+  Double Buzz, "The code is off", and the choices **Show a new code** and **Use this computer's camera instead**.
 - **Use this computer's camera instead** (after the phone started) stops the code and goes on from where the
   phone was: rooms the phone finished are read already, and the photos of the room it is in are kept and sent
   with that room.
@@ -287,7 +287,7 @@ started on the computer (the Mac app or a desktop browser).
   `<input capture="environment">`), **Skip this photo**, **Skip <room>**, **Stop the photo tour**. Each photo is
   re-encoded in the phone's browser exactly like on the computer (JPEG, at most 2048 px, no EXIF or GPS). The
   end is **Done**: "Go back to your computer." A code that no longer works (stopped, too old or replaced) says
-  "This code has run out. On your computer, tap Show a new code and scan it again." Droplet on success, Step down on error, 48 px targets, the arrow
+  "This code has run out. On your computer, tap Show a new code and scan it again." Screen Tap on success, Double Buzz on error, 48 px targets, the arrow
   cursor. Works in iPhone Safari and Android Chrome (no camera permission prompt: the system camera opens).
 - **Back from another app** (owner bug 2026-12-11: on an iPhone the owner went to Slack, came back, and
   **Take the photo** showed the press but the camera never opened). iOS stops a page in the background, so a
@@ -295,7 +295,7 @@ started on the computer (the Mac app or a desktop browser).
   - every call has a time limit (`web/src/lib/timeout.ts`, AbortController): 15 s for each API call, 30 s for
     the photo's bytes to S3, 90 s for a whole photo, so "Saving the photo…" always ends;
   - when the page comes back (`visibilitychange` → visible, or `pageshow`), a photo that was saving while it
-    was away is given up (`web/src/lib/photo-attempt.ts`): one Step down and
+    was away is given up (`web/src/lib/photo-attempt.ts`): one Double Buzz and
     "That photo didn't save. Take it again.", and the button works at once. If it saved after all (its late
     answer comes back good and no newer photo was started, or `/snap`'s new look at the API lists it), the
     photo is kept and those words go away, so the page never says both "didn't save" and "saved";
@@ -387,7 +387,7 @@ pure logic in `lib/shot-planner.ts` (`prevShot`, `fillSlots`, `photoSignature`) 
   photos** (`multiple`). Several fill this shot, then the empty shots after it, in order, then become added photos
   up to the room's cap (`fillSlots`). Each goes through the same prepare and upload, one at a time, with the same
   busy, error and time limit as a taken photo. The page says "3 photos added." and, when some did not fit, "2 did
-  not fit. A room takes 150 photos."; Droplet once at the end, Step down on a failure (or when some did not fit).
+  not fit. A room takes 150 photos."; Screen Tap once at the end, Double Buzz on a failure (or when some did not fit).
 - **Save to my phone.** A web page can't put a photo into the phone's Photos by itself. The photos taken with the
   camera in this page are kept as the camera gave them (memory only; never uploaded twice). On a phone the current
   photo has **Save to my phone**, and the room's last shot and the full-screen view have **Save this room's photos to
@@ -434,7 +434,7 @@ path, so the query does not change the tab).
 ## UI rules
 
 - Plain words for a 7-year-old. 48 px targets. The cursor is always the default arrow.
-- Droplet sound on success, Step down on error.
+- Screen Tap sound on success, Double Buzz on error.
 - Dimensional drawing and motion film for the import flow, the capture guide and the review screens.
 - Works on the phone first (the camera). On a computer the photos are taken with the phone ("Phone
   camera"); the computer's own camera or a file pick is the second choice.

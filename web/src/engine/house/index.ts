@@ -24,8 +24,6 @@ function storeys(spec: HouseSpec): [number, number] {
   const f = spec.bodies[spec.home.body]!.floors, up = f.length > 2 ? (f.at(-1)! - f[1]!) / (f.length - 2) : 3;
   return [(f[1] ?? 4) - (spec.ground ?? 0), up > 2 ? up : 3];
 }
-/** The sheet metal the house has on its roof, for the flashing on the open home's walls; -1 when it has none. */
-const metalOf = (spec: HouseSpec): number => { const all = Object.values(spec.materials), own = spec.bodies[spec.home.body]!.roof?.slopes?.at(-1)?.material, i = own ? Object.keys(spec.materials).indexOf(own) : -1; return all[i]?.kind === 'seam' ? i : all.findIndex((m) => m.kind === 'seam'); };
 
 export class HouseModel {
   readonly root = new THREE.Group();
@@ -161,7 +159,7 @@ export class HouseModel {
       this.root.add(this.low);
     }
     // Without a graphics card the home keeps its plain walls: nothing more is built or drawn.
-    const front = o.rooms && o.wall && !drawsPlain() ? homeFront(built.solid.home, built.panes.home, built.walls, o.rooms, metalOf(spec)) : null;
+    const front = o.rooms && o.wall && !drawsPlain() ? homeFront(built.solid.home, built.panes.home, built.walls, o.rooms) : null;
     if (!front) return;
     this.ways = front.ways;
     const mine = { ...this.uniforms, ...this.frontOwn }, high = o.wall!;

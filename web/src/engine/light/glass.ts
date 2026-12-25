@@ -34,12 +34,14 @@ export const mirrored = {
   /** You: x, z, how tall, 1 when you are there. */
   lgYou: vecs(1),
 };
-/** The room as it really stands in the panes of a wall, for the still view. */
+/** The room as it really stands in the panes of a wall, for the still view; and the eye that looks at it. */
 export const realRoom = {
   /** The way the wall faces (x, z), how far off it is that way, 1 when there is a picture; the picture; where on it a spot of the world lies. */
   lgReal: vecs(REAL),
   lgReal0: { value: null as THREE.Texture | null }, lgReal1: { value: null as THREE.Texture | null },
   lgRealAt0: { value: new THREE.Matrix4() }, lgRealAt1: { value: new THREE.Matrix4() },
+  /** How wide the eye is open: what looks brighter than a white wall in a lit room is a lamp. */
+  lgEye: { value: 1 },
 };
 
 const INK: Record<string, string> = {
@@ -151,8 +153,12 @@ export function reflectYou(at: readonly [number, number] | null) { set('lgYou', 
 
 /** How bright a lamp's own cloth is in the glass, for its light. */
 const LAMP_SEEN = '4.8';
-/** At night: so much of what two panes mirror is seen beside the yard, and so much of the lamps in it: they hang in the room, they do not float before it. */
-const ROOM_SEEN = '0.5', LAMP_LEFT = '0.42';
+/** At night: how much of the lamps the made-up room shows in the glass: they hang in the room, they do not float before it. */
+const LAMP_LEFT = '0.42';
+/** At night: so much of a wall, a shelf or a door of the room is left in the glass beside what shines. The yard is what you look at. */
+const DULL_LEFT = { big: '0.16', small: '0.12' };
+/** How soft the still room is in the glass, metres on the pane: the eye is set on the yard, not on the pane. */
+const SOFT = '0.011';
 
 /**
  * `small`: a phone. The furniture, the doorways and the other windows as boxes are bands and slabs in its narrow panes: they are left out, the walls are only a breath,
@@ -161,13 +167,15 @@ const ROOM_SEEN = '0.5', LAMP_LEFT = '0.42';
 const MIRROR = (small: boolean) => /* glsl */ `
 varying vec2 vLgAt; varying vec2 vLgHalf; varying vec3 vLgAlong;
 uniform vec4 lgLow[${MAX_THINGS}]; uniform vec4 lgHigh[${MAX_THINGS}]; uniform vec4 lgInk[${MAX_THINGS}];
-uniform vec4 lgLamp[${MAX_SHINES}]; uniform vec4 lgLight[${MAX_SHINES}]; uniform vec4 lgYou[1];
+uniform vec4 lgLamp[${MAX_SHINES}]; uniform vec4 lgLight[${MAX_SHINES}]; uniform vec4 lgYou[1]; uniform float lgEye;
 uniform vec4 lgReal[${REAL}]; uniform sampler2D lgReal0; uniform sampler2D lgReal1; uniform mat4 lgRealAt0; uniform mat4 lgRealAt1;
+vec3 lgRoom(int i, vec3 p) { return (i == 0 ? texture2DProj(lgReal0, lgRealAt0 * vec4(p, 1.0)) : texture2DProj(lgReal1, lgRealAt1 * vec4(p, 1.0))).rgb; }
 vec3 ltGlass(vec3 toEye, vec3 n, out float share) {
   vec3 V = normalize(toEye), N = n * mat3(viewMatrix), D = -V * mat3(viewMatrix), R = reflect(D, N);
   float slant = 1.0 - clamp(dot(V, n), 0.0, 1.0), f = 0.04 + 0.96 * slant * slant * slant * slant * slant;
-  // Two panes, four faces: a seventh of the light straight on, and the eye takes some of that away: it looks through. At night the yard stays the clearer of the two; by day the room is so much darker than the outside that only a slant shows it.
-  share = 4.0 * f / (1.0 + 3.0 * f) * mix(${ROOM_SEEN}, 0.64, ltHaze.w);
+  // Two panes, four faces: by day the room is so much darker than the outside that only a slant shows it. At night a coated pane: a
+  // twentieth of the light straight on, a tenth at a slant of 60 degrees, a third along the glass.
+  share = mix(0.05 + 0.5 * slant * slant * slant * slant, 0.64 * 4.0 * f / (1.0 + 3.0 * f), ltHaze.w);
   vec3 P = cameraPosition - toEye * mat3(viewMatrix), at = P + N * 0.45;
   vec4 m = floor(texelFetch(ltPlanMap, ivec2(clamp((at.xz - ltMapBox.xy) * ltMapBox.zw, 0.001, 0.999) * ${CELLS}.0), 0) * 255.0 + 0.5);
   if (m.r > 249.0 || ltHome.w < 0.02) { share *= 0.15; return vec3(0.0); }
@@ -259,14 +267,16 @@ vec3 ltGlass(vec3 toEye, vec3 n, out float share) {
   own = mix(own, vec3(0.62, 0.6, 0.56) * mix(1.0, 1.7, ltHaze.w), wall); own = mix(own, vec3(0.74, 0.73, 0.7) * mix(1.0, 1.5, ltHaze.w), sash);
   glow *= (1.0 - wall) * (1.0 - sash); lamps *= (1.0 - wall) * (1.0 - sash) * mix(${LAMP_LEFT}, 1.0, ltHaze.w);
   vec3 seen = light * own * RECIPROCAL_PI + glow * mix(1.6, 1.0, ltHaze.w) + lamps;
-  // Standing still, the room itself: drawn from behind the pane, with all that hangs and stands in it.
+  // Standing still, the room itself: drawn from behind the pane, with all that hangs and stands in it. Its walls and shelves are soft, what shines keeps its edge.
+  vec3 lum_ = vec3(0.2126, 0.7152, 0.0722);
   for (int i = 0; i < ${REAL}; i++) {
     if (lgReal[i].w < 0.5 || dot(N.xz, lgReal[i].xy) < 0.95 || abs(dot(P.xz, lgReal[i].xy) - lgReal[i].z) > 0.12) continue;
-    seen = (i == 0 ? texture2DProj(lgReal0, lgRealAt0 * vec4(P, 1.0)) : texture2DProj(lgReal1, lgRealAt1 * vec4(P, 1.0))).rgb;
+    seen = lgRoom(i, P); vec3 soft_ = seen;
+    for (int j = 0; j < 8; j++) { float turn_ = float(j) * 2.39996, r_ = ${SOFT} * sqrt((float(j) + 1.0) / 8.0); soft_ += min(lgRoom(i, P + r_ * (vLgAlong * cos(turn_) + vec3(0.0, sin(turn_), 0.0))), vec3(3.0 / lgEye)); }
+    seen = mix(soft_ / 9.0, seen, smoothstep(0.8, 1.8, dot(seen, lum_) * lgEye));
   }
   // At night the yard is what you look at: a wall or a shelf of the room is a hint over it, and only what shines (a lamp, the light round the TV) is seen as clearly as glass gives it.
-  float shine = dot(seen, vec3(0.2126, 0.7152, 0.0722)) / max(dot(light, vec3(0.2126, 0.7152, 0.0722)) * RECIPROCAL_PI, 1e-4);
-  share *= mix(mix(${small ? '0.24' : '0.42'}, 1.0, smoothstep(0.9, 2.6, shine)), 1.0, ltHaze.w);
+  share *= mix(mix(${small ? DULL_LEFT.small : DULL_LEFT.big}, 1.0, smoothstep(1.0, 2.8, dot(seen, lum_) * lgEye)), 1.0, ltHaze.w);
   // Along the sash a hairline of shadow, where the sheet goes into its groove; the green of glass is only seen looking along it.
   float in_ = min(min(p_.x - lo_.x, hi_.x - p_.x), min(p_.y - lo_.y, hi_.y - p_.y));
   float strip = 0.7 * (1.0 - smoothstep(0.003 - px_, 0.003 + px_, in_)), green = 0.12 * smoothstep(0.45, 0.8, slant) * exp(-max(in_ - 0.003, 0.0) / 0.004);

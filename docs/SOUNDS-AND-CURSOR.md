@@ -39,53 +39,42 @@ What you point at shows it, and shows the press (`web/src/styles/respond.css`):
 
 ## Click sounds
 
-Chosen by the owner from 50 candidates (artifact "Lumen click sounds"):
-- **Success: "Droplet".** A sine wave sliding from 900 Hz to 1700 Hz (exponential), starting at 0, lasting
-  0.05 s, peak gain 0.45.
-- **Error: "Step down".**
-  - A sine at 440 Hz, starting at 0, lasting 0.09 s, gain 0.35.
-  - Then a sine at 330 Hz, starting at 0.10 s, lasting 0.16 s, gain 0.35.
+Chosen by the owner on 2026-12-25 (before that: "Droplet" and "Step down"):
+- **Click: "Screen Tap".** Two layers at once:
+  - a sine at 1200 Hz, 0.035 s, peak gain 0.5
+  - noise through a band-pass filter at 3000 Hz (Q 2), 0.012 s, peak gain 0.3
+- **Failed click: "Double Buzz".** A square tone at 150 Hz, gain 0.3, twice: at 0 for 0.08 s and at 0.11 s for 0.1 s.
 
 Each sound is made live with Web Audio. There are no audio files. The envelope for every layer is:
 - start at 0.0001
-- exponential ramp to the peak over min(4 ms, dur/4)
+- exponential ramp to the peak over 2 ms
 - exponential ramp back to 0.0001 at the end
-- stop 20 ms later
 
 Overall gain is volume² at a default volume of 0.7, so 0.49.
 
-`web/src/lib/sound.ts`:
-- `playSound('success' | 'error')`
-- One lazily created `AudioContext`, created and resumed on the first user gesture (iOS needs it inside
-  the gesture).
-- A small throttle: the same sound plays at most once every 60 ms, so a slider drag doesn't machine-gun.
-- Errors in audio are swallowed; sound never breaks the app.
-- Respects the user setting, `prefers-reduced-motion` does not apply.
+### One place for every click
 
-### When each plays
+`startClickSounds()` in `web/src/lib/sound.ts`, called once in `main.tsx`, listens on the window. No button is wired by hand,
+and a new one has its sound from the start. A click, with a finger, the mouse, keys or a gamepad, on:
+- a button, a link, a switch, a tab, a menu item, a list or tick choice, a fold-out title: Screen Tap. Choosing in a drop-down too.
+- one that is greyed out (`disabled` or `aria-disabled`): Double Buzz
+- a form the browser refuses: Double Buzz
 
-Success plays on a tap that does what was asked:
-- a lamp or room toggled
-- a scene applied
-- a time-of-day choice
-- a Plan edit committed: add, delete, undo, redo
-- Settings saved
-- the Hue connection completed
-- the app installed
+A slider and a place to type have no click sound. What is pressed but is no control by itself (a room on the import picture, a
+house on the map) is marked `data-press`.
 
-It plays once the action is sent and accepted locally (optimistic). When the bridge later confirms, it
-does not play again.
+`playSound('error')` is called where the app finds out that something failed or is refused: a lamp that can't be reached, a
+save that fails, a value that can't be used, a sign-in or network error. `playSound('success')` is for what happens without a
+button: a lamp clicked in the 3D view or with a key, a drag on the Plan, a photo that arrives from the phone.
 
-Error plays when something fails or is refused:
-- a lamp command fails (the CONTRACT §3 failed state)
-- a save is refused
-- an out-of-range value is typed
-- an invalid Plan placement
-- a sign-in failure
-- a network error toast
+### One sound an action
 
-Plain navigation plays nothing: tabs, back, opening a settings row and selecting things. That keeps it
-calm.
+- A sound starts 20 ms after it is asked for. A failure within 100 ms takes the tap back, so a click that fails straight away is
+  only a Double Buzz. One that fails later (the bridge says no) is a tap, then a buzz.
+- "It worked" within 2 s of a click that was heard plays nothing: the tap was its sound. The next press ends that, and so does picking a file.
+- A failure while the button went down (a field left with a value that can't be used) is heard alone: its click adds no tap.
+- The same sound plays at most once every 60 ms.
+- Errors in audio are swallowed; sound never breaks the app. The `AudioContext` is made on the first press (iOS needs that).
 
 ### Setting
 
@@ -95,7 +84,7 @@ calm.
   - Gain is (volume/100)².
   - It is a large, easy-to-grab slider, at least 44 px tall.
   - It shows the number as "70 %".
-  - Moving it previews the success sound, throttled to once every 150 ms while dragging.
+  - Moving it previews the tap, throttled to once every 150 ms while dragging.
   - Arrow keys move it in steps of 5.
   - The slider is greyed out and inert while sounds are off.
 - **Play-sample buttons** for both sounds.

@@ -5,7 +5,7 @@ with brick, plaster and stone, a roof with chimneys, and windows with rooms behi
 home and the camera flies into it. Code comments cite this file as `docs/BUILDING.md`.
 
 **Drawing:** `docs/drawings/building.html` (UI-BD-001: the building view on a computer and a phone, the
-**Your home** button and **Inside** and **Outside** switch, and the Settings → Your building
+**Your home** button and **Inside** and **Outside** switch, and the Settings → My building
 screen; `building.png`) and the motion film `docs/drawings/building-motion.html` (the fly-in). They show the screens
 and the buttons; the house itself is drawn there in its first, plain look.
 
@@ -16,7 +16,7 @@ and the buttons; the house itself is drawn there in its first, plain look.
 | Home tab, when the app opens | **The whole building** (the default view): the house itself, by day and by night, on the ground around it |
 | A tap on your home (its floor, walls or windows, or the **Your home** button over it), or **Inside** in the top bar | The fly-in (below), ending in the 3D home |
 | **Outside** in the top bar, inside your home | The same flight backwards |
-| Settings → **Your building** | Choose the building on a map, say how many floors it has and which one you live on, and put your home in the right place inside it |
+| Settings → **My building** | Choose the building on a map, say how many floors it has and which one you live on, and put your home in the right place inside it |
 
 Without a chosen building nothing changes: the Home tab opens on your home exactly as before, and there is no
 **Outside** end of the switch.
@@ -93,7 +93,8 @@ cut open at its floor, with the street round it: the navy grid is only in the to
 - **Outside, the camera looks a little lower the nearer and the lower it is** (`camera-fit.ts` `aimDown`): what the scene bar would hide is
   the foot of the building and its pavement. The whole building on screen: at its middle, as the flight leaves it. On an upright phone
   the camera stays a little higher (`LOWEST`), or the roof across the street hides the street.
-- **The cut has a flashing** (`house/front.ts`): the roof's own sheet metal lies on the open home's walls and is bent down over their edge.
+- **The cut is a real section** (`house/front.ts`): one stone coping lies on all the home's outer walls, over the plaster's edge and over the bricks, with broken edges, a small overhang, mortar joints and the shade it throws. Where a wall is cut lower, the one that meets it ends in sawn brick between its coats of plaster (`MARK.sawn`; inner walls: `endOf` in build.ts).
+- **From the street** the whole house stands between the bars (`fitUpright`, camera-fit.ts): the lower the camera, the further off it stays, so no roof is behind the keys. From the air you may go as near as you like.
 - **Reduce motion:** no flight and no fade, a cut to the end.
 - The engine draws only while the camera or the fade moves: the building view, standing still, draws nothing
   (CONTRACT §6).
@@ -102,7 +103,7 @@ On the way the camera stands up to 1.7 times as far off as it looks, with a lens
 the home is as large in the picture, but its walls stand up instead of leaning outward. At both ends it is the home's own lens.
 A room's name that has no place in its room yet stays away until the camera has landed, rather than hang far off on a line.
 
-## Settings → Your building
+## Settings → My building
 
 Needs the home's place (Settings → Sun and weather). Without it the screen says so and has one button there.
 
@@ -121,14 +122,14 @@ Needs the home's place (Settings → Sun and weather). Without it the screen say
    your walls come level with the building's longest wall on the way: a compass is easily some degrees off), until they
    sit where your home really is in the building. Turning starts from the north already set (Settings → Sun and
    weather, or the Plan's compass) and is the same thing: turning here sets north too.
-4. **Save my building** keeps it (Droplet). **Remove the building** asks first, then forgets it; Undo brings it
+4. **Save my building** keeps it (Screen Tap). **Remove the building** asks first, then forgets it; Undo brings it
    back (Ctrl/Cmd+Z, like any layout edit).
 5. **When Lumen opens, show** *The whole building* (default) or *Just my home*. Kept on this device only
    (`lumen.startView`), like the sky choice.
 6. **Find the street around my home** asks OpenStreetMap for the houses, streets and trees around it, once, after a
    press (docs/STREET.md "From the map"). **Forget the street** takes that back.
 
-Errors, in plain words, with Step down: "Lumen couldn't reach the building map. Check the internet and try again."
+Errors, in plain words, with Double Buzz: "Lumen couldn't reach the building map. Check the internet and try again."
 (network, timeout, a busy Overpass), and "No buildings were found right here. Check that the pin in Sun and weather
 sits on your building." (none within 60 m).
 
@@ -320,6 +321,14 @@ window's own number says so; the sash is two flat panes more), never on the home
 Looked at out of the home's own windows (`hsOut`) no opening across the yard is a bare hole: many have a thin net over the lower half,
 the room behind is a grey depth, and the glass shows a bright piece of sky over the dark side of the yard, with clouds in it.
 
+### Shops
+
+Two shop windows beside each other are one shop, and no two shops beside each other sell the same (`house/shops.ts`): books, a cafe,
+flowers, clothes, a bakery. Through the glass you see its goods on a deck right behind the pane, tables or a counter, and what stands
+along the walls; the lamps are on by day too. Over its windows is one word in letters, what it sells and never a name; a cafe and a
+flower shop have an awning. Letters and awnings are added to the house's own materials, when its spec has shop windows and room for
+them, so no spec changes. Without a graphics card there are neither.
+
 ### At night
 
 Seen from outside, plaster, stone and woodwork lose the night's blue whatever way they face (warm paint and lamplight keep their colour), a pale surround is no lighter than its wall, and a window without a lamp is dark with a breath of sky in its upper half.
@@ -356,7 +365,7 @@ is never laid on the roof.
 
 - Building view: **Your home** (the button over your floor), **Inside** (top bar).
 - Inside: **Outside** (top bar).
-- Settings row: **Your building**, status "Not chosen yet" (amber), or "6 floors · you're 3 floors up".
+- Settings row: **My building**, status "Not chosen yet" (amber), or "6 floors · you're 3 floors up".
 
 ## Files
 

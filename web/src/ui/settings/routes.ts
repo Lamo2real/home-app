@@ -11,7 +11,7 @@ export const SCREENS: readonly { id: ScreenId; label: string }[] = [
   { id: 'lights', label: 'My lights' },
   { id: 'home', label: 'My home' },
   { id: 'sun', label: 'Sun and weather' },
-  { id: 'building', label: 'Your building' },
+  { id: 'building', label: 'My building' },
   { id: 'app', label: 'Get the app' },
   { id: 'people', label: 'People' },
   { id: 'me', label: 'Me' },

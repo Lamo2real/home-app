@@ -58,6 +58,22 @@ describe('building the shaders ahead of the fly-in', () => {
     expect(done).toBe(true);
   });
 
+  it('reads the names in a shader once it is done, never before, and says so when it is broken', async () => {
+    vi.useFakeTimers();
+    let ready = false;
+    const m = new THREE.MeshBasicMaterial(), error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const p = { isReady: () => ready, getUniforms: vi.fn(), program: {} as WebGLProgram, name: 'wall' };
+    const gl = { LINK_STATUS: 1, isContextLost: () => false, getProgramParameter: () => false, getProgramInfoLog: () => 'no such name' };
+    void compileAndWait({ compile: () => new Set([m]), properties: { get: () => ({ currentProgram: p }) }, getContext: () => gl }, new THREE.Scene(), new THREE.PerspectiveCamera(), () => true);
+    await vi.advanceTimersByTimeAsync(POLL_MS * 5);
+    expect(p.getUniforms).not.toHaveBeenCalled();
+    ready = true;
+    await vi.advanceTimersByTimeAsync(POLL_MS * 2);
+    expect(p.getUniforms).toHaveBeenCalledTimes(1);
+    expect(error).toHaveBeenCalledWith(expect.any(String), 'wall', 'no such name');
+    error.mockRestore();
+  });
+
   it('stops waiting when a newer build started', async () => {
     vi.useFakeTimers();
     let gen = 1;

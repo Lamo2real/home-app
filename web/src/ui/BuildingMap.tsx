@@ -1,5 +1,5 @@
 /**
- * The map in Settings → Your building (docs/BUILDING.md "Settings → Your building"): the photo from above, the
+ * The map in Settings → My building (docs/BUILDING.md "Settings → My building"): the photo from above, the
  * buildings Find my building found (tap one to choose it), and your rooms on top, which you can drag into place.
  */
 import { useEffect, useRef, useState } from 'react';
@@ -28,7 +28,7 @@ export type BuildingMapProps = {
 };
 
 /**
- * The map in Settings → Your building (docs/BUILDING.md): the photo from above around the home, the buildings
+ * The map in Settings → My building (docs/BUILDING.md): the photo from above around the home, the buildings
  * found (tap one to pick it) and the home's rooms in the accent colour, which a mouse or one finger drags into
  * place. Keyboard and screen readers use the buttons under the map instead.
  */
@@ -70,6 +70,7 @@ export function BuildingMap({ site, candidates, pickedId, draft, rooms, photo, o
       const shape = map.L.polygon([c.ring.map(latLng), ...c.holes.map((h) => h.map(latLng))], {
         className: `bmap-building${picked ? ' bmap-picked' : ''}`, weight: picked ? 3 : 2, fillOpacity: picked ? 0.12 : 0.06,
       }).addTo(group);
+      shape.getElement()?.setAttribute('data-press', ''); // it is pressed: lib/sound.ts
       shape.on('click', () => handlers.current.onPick(c.osmId));
     }
     return () => { group.remove(); };

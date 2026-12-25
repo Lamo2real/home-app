@@ -108,6 +108,54 @@ export function aimDown(polar: number, dist: number, fit: number, half: number):
   return half * near * (0.33 + 0.53 * low);
 }
 
+/** How much this is the view from the street, 0..1: from the air you may go as near as you like, down here the houses across the street would stand in the picture. */
+export const fromStreet = (polar: number): number => THREE.MathUtils.smoothstep(polar, 1, 1.09);
+/** Outside, what the bars leave free: under the keys and over the shelf of scenes, a little in from the sides. */
+export function outsideInsets(w: number, h = Infinity): FitInsets {
+  const ins = fitInsets(w, h);
+  return { l: 14, r: 14, t: Math.max(12, ins.t - 72), b: Math.max(12, ins.b - 10) };
+}
+
+/**
+ * The whole building between the bars from this way: how far off the camera stands, and how far under `center` it looks so
+ * that what is free above the roof and before the foot is the same. Null when the screen has no room.
+ */
+export function fitUpright(
+  camera: THREE.PerspectiveCamera, w: number, h: number, center: THREE.Vector3, polar: number, azimuth: number, pts: readonly THREE.Vector3[], ins: FitInsets,
+): { dist: number; down: number } | null {
+  if (!pts.length || w - ins.l - ins.r < 40 || h - ins.t - ins.b < 40) return null;
+  fitCam.copy(camera);
+  fitCam.fov = BASE_FOV;
+  fitCam.far = 1e6;
+  fitCam.updateProjectionMatrix();
+  const at = new THREE.Vector3(), middle = (ins.t + h - ins.b) / 2;
+  let down = 0;
+  const fits = (d: number) => {
+    let x0 = 0, x1 = 0, y0 = 0, y1 = 0;
+    // A step down moves the picture up by as much, foreshortened: twice is enough to find the middle.
+    for (let pass = 0; pass < 4; pass++) {
+      at.copy(center).y -= down;
+      fitCam.position.setFromSphericalCoords(d, polar, azimuth).add(at);
+      fitCam.lookAt(at);
+      fitCam.updateMatrixWorld();
+      x0 = y0 = Infinity; x1 = y1 = -Infinity;
+      for (const p of pts) {
+        fitV.copy(p).project(fitCam);
+        if (fitV.z > 1) return false;
+        const x = (fitV.x * 0.5 + 0.5) * w, y = (-fitV.y * 0.5 + 0.5) * h;
+        x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+      }
+      if (pass < 3) down += (((y0 + y1) / 2 - middle) * 2 * d * Math.tan((BASE_FOV * Math.PI) / 360)) / (h * Math.max(0.3, Math.sin(polar)));
+    }
+    return x0 >= ins.l && x1 <= w - ins.r && y0 >= ins.t - 1 && y1 <= h - ins.b + 1;
+  };
+  let lo = 1, hi = 40;
+  for (let i = 0; i < 12; i++) { down = 0; if (fits(hi)) break; lo = hi; hi *= 1.5; }
+  for (let i = 0; i < 16; i++) { const mid = (lo + hi) / 2; down = 0; if (fits(mid)) hi = mid; else lo = mid; }
+  down = 0;
+  return fits(hi) ? { dist: hi, down } : null;
+}
+
 /** A first guess at a view of something `span` metres across round `center`, for a screen of this aspect. */
 export function viewFor(aspect: number, center: THREE.Vector3, span: number, polar: number, azimuth: number): CameraView {
   const vfov = (BASE_FOV * Math.PI) / 180;

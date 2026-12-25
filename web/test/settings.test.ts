@@ -19,7 +19,7 @@ const TABS = ['/', '/rooms', '/plan', '/scenes', '/settings'];
 
 describe('Settings routes', () => {
   it('has the ten rows in the spec’s order', () => {
-    expect(SCREENS.map((s) => s.label)).toEqual(['Getting started', 'My lights', 'My home', 'Sun and weather', 'Your building', 'Get the app', 'People', 'Me', 'Help', 'Credits']);
+    expect(SCREENS.map((s) => s.label)).toEqual(['Getting started', 'My lights', 'My home', 'Sun and weather', 'My building', 'Get the app', 'People', 'Me', 'Help', 'Credits']);
     expect(SCREENS.map((s) => settingsPath(s.id))).toEqual(
       ['/settings/start', '/settings/lights', '/settings/home', '/settings/sun', '/settings/building', '/settings/app', '/settings/people', '/settings/me', '/settings/help', '/settings/credits'],
     );
@@ -217,13 +217,13 @@ describe('Settings list and screens', () => {
     await render(() => createElement(SettingsPage, { screen: null, email: 'me@example.com', onSignOut: () => {} }), await hueStore());
     expect(el.querySelector('h1')!.textContent).toBe('Settings');
     const rows = [...el.querySelectorAll<HTMLButtonElement>('.set-row-btn')];
-    expect(rows.map((r) => r.querySelector('.set-row-name')!.textContent)).toEqual(['Getting started', 'My lights', 'My home', 'Sun and weather', 'Your building', 'Get the app', 'Me', 'Help', 'Credits']);
+    expect(rows.map((r) => r.querySelector('.set-row-name')!.textContent)).toEqual(['Getting started', 'My lights', 'My home', 'Sun and weather', 'My building', 'Get the app', 'Me', 'Help', 'Credits']);
     expect(rows.every((r) => r.querySelector('svg'))).toBe(true);
     expect(rows[0]!.textContent).toContain('of 6 done');
     expect(rows[1]!.textContent).toContain('Connected · 2 lights');
     expect(rows[1]!.querySelector('.set-status')!.getAttribute('data-tone')).toBe('ok');
     expect(rows[3]!.textContent).toContain('Not set up yet');
-    expect(rows[4]!.textContent).toBe('Your buildingNot chosen yet');
+    expect(rows[4]!.textContent).toBe('My buildingNot chosen yet');
     expect(rows[3]!.querySelector('.set-status')!.getAttribute('data-tone')).toBe('warn');
     expect(rows[5]!.textContent).toMatch(/^Get the appPut Lumen on this/);
     expect(rows[6]!.textContent).toContain('me@example.com');
@@ -234,21 +234,21 @@ describe('Settings list and screens', () => {
 
   it('Sun and weather status names the area and says whether north is set', () => {
     expect(sunStatus(undefined)).toEqual({ tone: 'warn', text: 'Not set up yet' });
-    expect(sunStatus({ lat: 59.3293, lon: 18.0686, northDeg: 180 })).toEqual({ tone: 'ok', text: 'Stockholm area · north set' });
-    expect(sunStatus({ lat: 57.7, lon: 11.97, northDeg: 0 })).toEqual({ tone: 'warn', text: 'Gothenburg area · north not set yet' });
-    expect(sunStatus({ lat: 0, lon: -150, northDeg: 90 })).toEqual({ tone: 'ok', text: 'Home place saved · north set' });
+    expect(sunStatus({ lat: 59.3293, lon: 18.0686, northDeg: 180 })).toEqual({ tone: 'ok', text: 'Stockholm area · all set' });
+    expect(sunStatus({ lat: 57.7, lon: 11.97, northDeg: 0 })).toEqual({ tone: 'warn', text: 'Gothenburg area · turn the compass' });
+    expect(sunStatus({ lat: 0, lon: -150, northDeg: 90 })).toEqual({ tone: 'ok', text: 'Home place saved · all set' });
     // A home whose north really is 0°: set once the owner turned or confirmed the compass.
-    expect(sunStatus({ lat: 57.7, lon: 11.97, northDeg: 0 }, true)).toEqual({ tone: 'ok', text: 'Gothenburg area · north set' });
+    expect(sunStatus({ lat: 57.7, lon: 11.97, northDeg: 0 }, true)).toEqual({ tone: 'ok', text: 'Gothenburg area · all set' });
   });
 
-  it('the Sun and weather row says "north set" for a 0° north the owner confirmed', async () => {
+  it('the Sun and weather row says "all set" for a 0° north the owner confirmed', async () => {
     const s = await hueStore();
     s.setSite({ lat: 59.3293, lon: 18.0686 });
     await render(() => createElement(SettingsPage, { screen: null }), s);
     const row = () => [...el.querySelectorAll('.set-row-btn')].find((r) => r.textContent!.includes('Sun and weather'))!;
-    expect(row().textContent).toContain('north not set yet');
+    expect(row().textContent).toContain('turn the compass');
     await act(async () => s.confirmNorth());
-    expect(row().textContent).toContain('Stockholm area · north set');
+    expect(row().textContent).toContain('Stockholm area · all set');
   });
 
   it('desktop: with no row chosen, the first row (My lights) is open, not an empty panel', async () => {
@@ -303,7 +303,7 @@ describe('Settings list and screens', () => {
       expect(value()).toBe('70 %');
       expect(slider.getAttribute('aria-valuetext')).toBe('70 %');
       expect([...el.querySelectorAll('.sound-samples button')].map((b) => b.textContent)).toEqual([
-        'Hear the “it worked” sound', 'Hear the “oops” sound',
+        'Hear the tap', 'Hear the “oops” buzz',
       ]);
     });
 

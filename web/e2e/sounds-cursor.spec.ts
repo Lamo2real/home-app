@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from './test';
-import { goTo, isPhone, openPanel, recordSounds, sounds, storeReady, tabs } from './helpers';
+import { BUZZ, clearSounds, goTo, isPhone, openPanel, recordSounds, sounds, storeReady, tabs, TAP } from './helpers';
 
 /** docs/SOUNDS-AND-CURSOR.md: one cursor that never changes, and the click sounds' setting. */
 
@@ -190,14 +190,15 @@ test.describe('sounds', () => {
     expect(await page.evaluate(() => JSON.parse(localStorage.getItem('lumen.sound')!))).toEqual({ on: false, volume: 80 });
   });
 
-  test('Droplet plays when a lamp is switched, Step down on a value the Plan refuses, nothing when off', async ({ page }, info) => {
+  test('a lamp switched is one Screen Tap, a value the Plan refuses a Double Buzz, nothing when off', async ({ page }, info) => {
     await recordSounds(page);
     await page.goto('/rooms?demo=1');
     await storeReady(page);
     const sw = page.locator('main').getByRole('switch').first();
     await sw.click();
-    await expect.poll(async () => (await sounds(page)).includes(900)).toBe(true);
-    expect((await sounds(page)).includes(440)).toBe(false);
+    await expect.poll(async () => (await sounds(page)).includes(TAP)).toBe(true);
+    // One sound an action: the tap is not played again when the store has sent it.
+    expect((await sounds(page)).filter((v) => v === TAP || v === BUZZ)).toEqual([TAP]);
 
     await goTo(page, 'Plan', isPhone(info));
     const length = page.getByLabel('Length', { exact: true });
@@ -212,8 +213,7 @@ test.describe('sounds', () => {
     await length.fill('long');
     await length.press('Enter');
     await expect(page.locator('.pf-error')).toBeVisible();
-    await expect.poll(async () => (await sounds(page)).includes(440)).toBe(true);
-    expect((await sounds(page)).includes(330)).toBe(true);
+    await expect.poll(async () => (await sounds(page)).includes(BUZZ)).toBe(true);
 
     // Sounds off: nothing is scheduled at all.
     await page.evaluate(() => localStorage.setItem('lumen.sound', JSON.stringify({ on: false, volume: 70 })));
@@ -222,6 +222,27 @@ test.describe('sounds', () => {
     await page.locator('main').getByRole('switch').first().click();
     await page.waitForTimeout(200);
     expect(await sounds(page)).toEqual([]);
+  });
+
+  test('every kind of control answers a click from one place; one that is greyed out buzzes', async ({ page }, info) => {
+    await recordSounds(page);
+    await page.goto('/settings/me?demo=1');
+    await storeReady(page);
+    const heard = async () => (await sounds(page)).filter((v) => v === TAP || v === BUZZ);
+    const after = async (act: () => Promise<unknown>, want: number[]) => {
+      await clearSounds(page);
+      await act();
+      await expect.poll(heard).toEqual(want);
+      await page.waitForTimeout(150); // longer than the least time between two of the same
+      expect(await heard()).toEqual(want);
+    };
+    await after(() => page.getByRole('button', { name: 'Hear the tap' }).click(), [TAP]);
+    await after(() => goTo(page, 'Rooms', isPhone(info)), [TAP]); // a tab
+    await after(() => page.locator('main').getByRole('switch').first().click(), [TAP]);
+    await after(async () => { await page.locator('main').getByRole('switch').first().focus(); await page.keyboard.press('Space'); }, [TAP]);
+    // No page has a greyed-out button at all times, so this one is put there.
+    await page.evaluate(() => { const b = document.body.appendChild(document.createElement('button')); b.disabled = true; b.innerHTML = '<span>Not now</span>'; b.id = 'off'; b.style.cssText = 'position:fixed;left:40px;top:40px;width:120px;height:60px;z-index:9999'; });
+    await after(() => page.mouse.click(100, 70), [BUZZ, BUZZ]);
   });
 });
 

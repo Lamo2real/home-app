@@ -75,4 +75,4 @@ export const fmtDeg = (d: number) => {
   return String(Object.is(v, -0) ? 0 : v);
 };
 /** Square metres with two decimals. */
-export const fmtArea = (m2: number) => m2.toFixed(2);
+export const fmtArea = (m2: number) => m2.toFixed(1);

@@ -121,7 +121,7 @@ test('a home from the map: the map is asked only after a press in Settings, once
   // A device that can't draw a street isn't asked whether it wants one.
   await page.addInitScript(() => localStorage.setItem('lumen.street', 'off'));
   await page.reload();
-  await expect(page.getByRole('heading', { name: 'Your building', exact: true }).first()).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'My building', exact: true }).first()).toBeVisible();
   await page.waitForFunction(() => window.__lumenStore?.get().placeStatus !== 'loading' && !!window.__lumenStore?.get().layout.building?.osmId);
   await expect(card).toHaveCount(0);
   expect(asked).toHaveLength(1);

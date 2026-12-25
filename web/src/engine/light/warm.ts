@@ -5,28 +5,38 @@
  * never stands still for longer than one of them takes. The next visit finds them all in the browser's own store.
  */
 import type * as THREE from 'three';
+import { beginsNew } from '../compile-wait';
 
 type Program = { id?: number };
 type Props = { get(m: THREE.Material): { currentProgram?: Program } | undefined };
 
 /** Done in less than this and the shaders came out of the store: more of them at a time, ms. */
 const QUICK_MS = 34;
+/** On a busy machine even a picture with nothing new takes longer than that. More of them at a time too while they add hardly anything to it, up to this, ms. */
+const BUSY_MS = 150, HARDLY_MS = 8;
 /** The graphics card is not waited for longer than this, ms. */
 const GIVE_UP_MS = 4000;
 
+const soon = () => new Promise<void>((r) => { setTimeout(r, 4); });
 const nextFrame = () => new Promise<number>((r) => requestAnimationFrame(r));
 
 export class Warmer {
   private readonly drawn = new Set<string>();
   /** How many at a time. */
   private many = 1;
+  /** The shortest a step took: what the picture itself costs here. */
+  private base = Infinity;
   /** Never fewer than this: where drawing the picture again after each step costs more than the shaders do (no graphics card). */
   least = 1;
 
   constructor(private readonly renderer: THREE.WebGLRenderer) {}
 
   /** The graphics card is done with the last ones: how long it took says how many come next. */
-  took(ms: number) { this.many = ms < QUICK_MS ? Math.min(200, this.many * 3) : this.least; }
+  took(ms: number) {
+    const known = this.base < Infinity, each = (ms - this.base) / this.many;
+    this.base = Math.min(this.base, ms);
+    this.many = ms < QUICK_MS || (known && ms < BUSY_MS && each < HARDLY_MS) ? Math.min(200, this.many * 3) : this.least;
+  }
 
   /**
    * Draws the next few things whose shaders are new to this `kind` of picture, with the camera, the lights and the target as they are
@@ -41,6 +51,7 @@ export class Warmer {
       if (show.has(o)) { if (o.frustumCulled) { o.frustumCulled = false; culled.push(o); } }
       else { masks.push([o, o.layers.mask]); o.layers.mask = 0; }
     });
+    beginsNew();
     try {
       this.renderer.render(scene, camera);
     } finally {
@@ -76,13 +87,14 @@ export class Warmer {
   async all(draw: () => boolean, current: () => boolean, rests: () => boolean = () => true): Promise<boolean> {
     const gl = this.renderer.getContext() as WebGL2RenderingContext;
     this.many = this.least;
+    this.base = Infinity;
     for (;;) {
       do await nextFrame(); while (current() && !rests());
       if (!current()) return false;
       const t0 = performance.now(), more = draw(), fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
       gl.flush();
       if (!more) { gl.deleteSync(fence); return true; }
-      while (fence && !gl.isContextLost() && gl.getSyncParameter(fence, gl.SYNC_STATUS) !== gl.SIGNALED && performance.now() - t0 < GIVE_UP_MS) await nextFrame();
+      while (fence && !gl.isContextLost() && gl.getSyncParameter(fence, gl.SYNC_STATUS) !== gl.SIGNALED && performance.now() - t0 < GIVE_UP_MS) await soon();
       gl.deleteSync(fence);
       this.took(performance.now() - t0);
     }

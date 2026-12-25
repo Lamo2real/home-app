@@ -120,7 +120,7 @@ pushed nearly straight at one you stand and face it, instead of creeping along i
 open for it ("Walls open for the camera"), and only the last two points and the lens are then left of what is in its way.
 
 - With nothing in the way it is 2.2 m behind your eyes, and where walls open for it 3.4 m on a wide screen and 3.1 m on a phone
-  held upright (`THIRD.arm`, `THIRD.back`), so you are in the picture from head to foot, about two fifths as tall as it is. It looks past your right shoulder (0.25 m beside you on a phone
+  held upright (`THIRD.arm`, `THIRD.back`), so you are in the picture from head to foot, about two fifths as tall as it is (a third on a phone). It looks past your right shoulder (0.25 m beside you on a phone
   held upright, up to 0.4 m on a wide screen; about 0.5 m where walls open, so you stand a third of the way in and the room is
   beside you), so the dot in the middle is never on your own head. On a phone held upright it is your left shoulder: you
   stand on the right, clear of the stick, and there it changes over only when it has to. With a wall on that
@@ -131,16 +131,19 @@ open for it ("Walls open for the camera"), and only the last two points and the 
   the picture and the room has the rest. Not where it would stand within 0.3 m of the room's edge (`withYou` in `lib/walk-walls.ts`).
 - In a room that runs on into the next one, away from its doors, it is also turned 0.075 radians away from you on a wide screen
   (`THIRD.away`): you stand in the outer third of the picture and hide little of what is ahead. It goes there and back softly.
+  Not where the picture's outer edge would look along a side wall (`alongWall` in `lib/walk-walls.ts`): its doors and frames stand there end on and show nothing. There it is
+  turned 0.045 the other way (`THIRD.along`), so the sofa, the TV and the plant are the picture.
 - **A small room** (its own walls all round, 6.5 m² and less wholly, from 8.5 m² not at all) has a picture of its own (`THIRD.snug`):
-  the camera draws back through the open wall (2.85 m on a wide screen, 2.7 m on a phone, so no wall's head crosses the top) and on a wide screen its lens is narrower, so tiles and a
+  the camera draws back through the open wall (2.6 m on a wide screen, 2.7 m on a phone, so no wall's head crosses the top) and on a wide screen its lens is narrower, so tiles and a
   mirror at the side keep their shape, and you, the bath and the mirror are in one picture. It looks from lower down there (`up`: 0.22 m, 0.15 m on a phone)
-  and less steeply, so the walls stand straight, the window is clear of the buttons and the ceiling shows; on a phone it is turned a little away from you, towards the mirror. From further back a wide screen shows the
-  plaster beside the open wall, not more of the room (tried, and three judges liked it less). A doorway is the same: 2.8 m, and a lens 9° narrower; 2.7 m and 3° on a phone (`THIRD.doorway`). What would show past the ends of the room's side
+  and less steeply, so the walls stand straight, the window is clear of the buttons and the ceiling shows; it is turned a little away from you, towards the mirror, and on a wide screen tipped down enough that your shoes stand clear of the scenes. From further back a wide screen shows the
+  plaster beside the open wall, not more of the room (tried, and three judges liked it less). A doorway is the same: 2.8 m, and a lens 9° narrower; on a phone 2.7 m, a wider lens (76°) and 0.32 m lower (`up`), so the head of the wall that has gone stays behind the buttons on top (`THIRD.doorway`). What would show past the ends of the room's side
   walls (the hall, a door's frame) is behind plain plaster in line with the open wall (`WING` in `web/src/engine/walk-open.ts`), as if you looked
   in through a wide opening. It is there only while the camera looks in through one wall of a small room. It changes softly as you walk in.
 - You start looking 8° down, and the camera is tipped down 8° more, 13° on a phone (`THIRD.dip`; on a wide screen, away from doors, it also looks from 0.16 m lower, `THIRD.lower`, so less bare floor is before you and no open wall's head juts in at the top; a little more in a doorway and when it is close to you, so your shoes stand clear of the scenes): the room and you fill the picture, not the
   ceiling, and your feet stand clear of the scenes. Looking up, or far down, takes that back (`tip`).
-- The lens is 56° up and down on a wide screen and 60° on a tall one, so tiles at the picture's edges keep their shape. It opens
+- The lens is 56° up and down on a wide screen, so tiles at the picture's edges keep their shape, and 74° on a phone held upright (`THIRD.narrow`, tipped down 3° more): that is
+  still only 41° side to side, and with less you stood before the window and the armchair. It opens
   to 70° as the camera comes near, so a tight corner still shows the room.
 - It is never in or behind a wall, the ceiling, a tall or low piece of furniture (as it is drawn: a table's chairs, a
   bed's headboard, a desk's screen) or a lamp's shade or pole, and none of them is ever between it and you, not even the
@@ -175,6 +178,9 @@ wall). The numbers are `OPEN` in `web/src/lib/walk-walls.ts`.
 - **A whole stretch goes,** from corner to corner, not a hole: when it hides you, or when the camera has passed it and
   you are more than 0.5 m into your room, or stand still for a third of a second. Its door, window glass, skirting and
   what hangs on it go along. Where one wall is shared by two stretches it is cut straight at the corner.
+- **Also the walls of the rest of your space.** A wall of your room round its corner (the hall's other arm), or of a room yours runs on into without a wall
+  (`one` in `openPlan`), opens too when the camera is behind it and it stands in the front of the picture. A test asks a grid of places over the whole home, 12 ways each:
+  no wall of another room fills half the picture before you.
 - **A beam stays** where the wall between two rooms was: its uppermost 0.07 m, across the ceiling (`BEAM` in
   `web/src/engine/walk-open.ts`). Each room has its own light; without the beam their two ceilings would meet in a bare line.
 - **The clear shoulder.** Of the places beside you the camera leaves those from where a wall that stays would fill the front
@@ -190,11 +196,12 @@ wall). The numbers are `OPEN` in `web/src/lib/walk-walls.ts`.
   over the shoulder where the walls that stay fill least of the
   picture. It goes there and back softly as you walk. Looking along the wall, or at the wall beside the door, nothing opens.
 - **A door that stands open** against its wall goes, whole, when it would fill more than a fifth of the picture, and is back
-  when it would fill less than 14 % (`LEAF` in `web/src/engine/walk-open.ts`).
+  when it would fill less than 14 % (`LEAF` in `web/src/engine/walk-open.ts`). One that stands nearer to the camera than you do is a blank slab at the
+  side of the picture: 5 % and 3 % there (`NEAR_LEAF`).
 - **A little higher.** It looks from 0.08 m over your eyes, and from up to 0.28 m over them within half a metre of a door, so
   you see the way through over your own head; never up into the ceiling. Walking across the picture it leads you by a tenth
   of a second. With walls that stop it, it does neither.
-- **Furniture and lamps** go when they stand nearer to the camera than you do and within 1.6 m of the way to you (a lamp, a
+- **Furniture and lamps** go when they stand nearer to the camera than you do and within 1.9 m of the way to you (a lamp, a
   plant or a chair in the front of the picture; a standing lamp also beside you, up to 0.25 m past you: its shade is large), when they are between the camera and you, when the camera is about to be in them, or when
   they stand against a wall that has gone and you would see their backs. A lamp's light and its pool on the floor stay.
 - It goes in 0.16 s, evenly, without grain, and comes back half a second after it was last in the way, so it never
@@ -234,12 +241,13 @@ is at rest, or as you walk in, never before the first view, and is not kept by t
 - **He is lit as the room is** (`LIGHT` in `engine/person.ts`). A room's light comes from a side: its windows by day, its lamps
   in the evening (`ltRoomFrom`). What of him faces it gets more of all light, the far side and the folds that lean from it much
   less. His own arms, the hem of his sweater and his legs keep light off what is beside and under them, and there is less down at the floor:
-  worked out once for each point, as he stands (`pits`). Cloth has no sheen when you look along it: no pale line runs round him.
+  worked out once for each point, as he stands (`pits`). What of him faces up gets more than what hangs over (`ABOVE`), so his shoulders and the
+  top of each fold are light also where his back is to the windows. The nap of the wool and the cotton is a little lighter looked along (`NAP`): soft, never a line.
 - He comes and goes in 0.14 s, grain by grain (not see-through: half gone, you never see into his head), and is gone
   before the camera is 0.2 m from his head. His hair is cut out of a picture and stays a cut-out:
   grain by grain it would look grainy for good. When you change eyes he walks on until he is gone.
 - **At ease** he stands in one of three ways (`LOOSE` in `lib/gait.ts`), chosen by where he stops (`wayToStand`: places a step or two apart have
-  their own): on his right leg with his right hand at the hip; on his left leg with his hands loosely together in front of him; or on his right leg with both
+  their own): on his right leg with his right hand at the hip; or, on his left or his right leg, with both
   arms hanging. His hips go over the leg he stands on, his shoulders tip the other way, the other leg is eased out, and his head is turned to the left, where the room is beside
   him, so you see his cheek. The way is chosen while he walks and he comes to it softly as he stops; standing, he never changes over, and nothing moves. No hand is in a
   pocket: it went through the cloth and looked cut off. The figure built from code stands straighter. His ears lie close to his head and are round, and his nape has its two cords with the hollow between them. His neck, the slope of his shoulders and his collar are put
@@ -250,10 +258,12 @@ is at rest, or as you walk in, never before the first view, and is not kept by t
   occlusion picture) says how the cloth leans at each place (green, blue) and how deep it lies (red, for the light from all
   round only), so the room's light draws them from whichever side it comes (`FOLDS` in `engine/person.ts`). Under the
   hem his brown belt shows, in the loops of his jeans. The jeans have a picture of their
-  own, drawn for each place on the legs: worn on the seat and thighs, creased behind the knees, stacked over the shoes, with side
-  seams that pucker and a sewn hem. His hair is short and dark: some 2,200 thin locks that each end in a point, lying the
+  own, drawn for each place on the legs: worn on the seat and thighs, with side seams that pucker and a sewn hem. Their folds are put on by
+  `web/scripts/person-folds.mjs`: dragged from the seat, creased behind the knees, twisted down the calf and piled on the shoes. They are a relief like the
+  sweater's, the corners of the mesh move out with them, and the blue is worn paler along their tops. His hair is short and dark: some 2,200 thin locks that each end in a point, lying the
   way hair grows (round from the crown, forward on top, down at the back), over a darker layer, so nothing pale shows
-  between them. Down the neck the locks get finer and shorter and end over hairs painted on the skin, which get thinner softly (the only part of him that is drawn see-through): no hard lower edge, no specks at the temples.
+  between them. Down the neck the locks get finer and shorter and end over hairs painted on the skin, which get thinner softly (the only part of him that is drawn see-through): no hard lower edge, no specks at the temples. The last locks at the nape go over into the colour of the skin toward their points (`NAPE`), and the hair painted
+  on the skin under them ends as softly (`person-folds.mjs`): no row of thorns.
 - He is not part of what can be tapped or picked, and he is not in Home, the tour or the Plan.
 - **While his file is on its way** (offline the first time, a slow line) nobody is drawn, never a cruder figure that is
   then swapped for him: you walk as always, and he fades in as soon as he is there. A file that can't be had is asked for

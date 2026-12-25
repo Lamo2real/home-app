@@ -19,7 +19,7 @@ import { SHADOW_CELL } from '../lod';
 import { HomeCaster } from './caster';
 import { FloorContact } from './contact';
 import { smoothstep } from './ease';
-import { clearGlass, glassThings, reflect, reflectYou, type Thing } from './glass';
+import { clearGlass, glassThings, realRoom, reflect, reflectYou, type Thing } from './glass';
 import { adaptTo, balance, EXPOSURE, lampLight, liveMood, lum, whiteOf, mix3, moodStep, MOODS, PRESET_SUN, SUN_LEAST, type Mood, type Rgb } from './moods';
 import { drawPlain, noCard } from './no-card';
 import { Pace, PACE, smallScreen, softRatio, type PaceLevel } from './pace';
@@ -88,13 +88,15 @@ const EYE = 9;
  */
 const LEAST = { night: 0.95, day: 1.4 } as const;
 /** Seen from above, with lit rooms beside them, less of it, and as good as grey (white tiles would turn it bright blue): a dark room is as much in the night as the street is, and what comes in by an open door shows. */
-const LEAST_ABOVE = 0.21, MOON_IN = 0.24, ABOVE: Readonly<Rgb> = [0.96, 1.0, 1.07], MOON_ABOVE: Readonly<Rgb> = [1.05, 1.0, 0.95];
+const LEAST_ABOVE = 0.105, MOON_IN = 0.24, ABOVE: Readonly<Rgb> = [0.99, 1.0, 1.02], MOON_ABOVE: Readonly<Rgb> = [1.22, 1.0, 0.8];
 /** Seen from above the moon's patches on the floors of the dark rooms are this much plainer: they and the open doors show which room is which. */
-const MOON_ROOMS = 2.4;
+const MOON_ROOMS = 1.3;
 /** And a lit room sends this much more through its open doors: a hall and a bathroom beside it have a warm side and a shape, and are still plainly dark. */
 const DOORS_ABOVE = 1.6;
+/** So much of the night sky falls in from above: more, and every dark room is one even pale grey. */
+const SKY_ABOVE = 0.5;
 /** Then the night comes in at the windows of the rooms that have no lamp on: this bright in the picture for a square metre of glass right before it, fading into the room. A cool grey, whatever the eye is used to. */
-const NIGHT_PANE = 1.15, NIGHT_COOL: Readonly<Rgb> = [0.97, 0.99, 1.07];
+const NIGHT_PANE = 0.9, NIGHT_COOL: Readonly<Rgb> = [0.985, 0.995, 1.04];
 /** By day, standing in a room with windows, so much of the light that comes round stays: the windows themselves are the light, strong near them and less across the room. White tiles pass it on from wall to wall: a bathroom is not grey. */
 const ROUND_DAY = 0.5, ROUND_TILED = 1.9;
 /** In the evening each lamp is a pool of light, and the wall between two of them darker: so much of what comes round stays; more in a room that only gets light through its door. */
@@ -122,12 +124,12 @@ const SHADE_ACROSS = 1.6;
 const YARD_AIR = 0.0005;
 /** White tiles all round are seen as white: wider still. */
 const TILED_WIDE = 1.2;
-/** The outside at night from a lit room: bluer. */
-const NIGHT_OUT: Readonly<Rgb> = [0.8, 0.95, 1.24];
+/** The outside at night from a room: a breath cooler than the lamps in it (a ledge over there is grey, never icy), and the eye wide enough to see the yard. The sky keeps its blue (sky.ts). */
+const NIGHT_OUT: Readonly<Rgb> = [1.62, 1.7, 1.8];
 /** What a photographer takes out of lamplight on top of its warmth: a little green. */
 const LAMP_GREEN: Readonly<Rgb> = [0.015, -0.042, 0.03];
-/** Pictures in the still view. */
-const STILL = { high: 128, low: 48 } as const;
+/** Pictures in the still view; with fewer than `least` every light's shadow is a patch of its own. */
+const STILL = { high: 128, low: 48, least: 28 } as const;
 
 /** How thick the walls' stand-ins are for the light, as a share of the wall. */
 const THIN = 0.12;
@@ -231,7 +233,7 @@ export class HomeLight {
   /** The sun and the soft light are the sky's plain numbers. */
   get plain() { return this.aside || this.software; }
 
-  private stillCount() { return Math.round((this.h.high ? STILL.high : STILL.low) * this.level.still); }
+  private stillCount() { return Math.max(STILL.least, Math.round((this.h.high ? STILL.high : STILL.low) * this.level.still)); }
 
   private stepped() {
     if (this.still) this.still.total = this.stillCount();
@@ -550,7 +552,7 @@ export class HomeLight {
     const wb = this.eye ?? look, lid = model.roof?.visible ? 1 - 0.25 * smoothstep(0, 2, m.sunE) : 1;
     // At night its own blue is taken out as well: beside warm lamps white tiles would be violet.
     const f = this.sky.flatSky, over = [f.r, f.g, f.b] as Rgb, dark = 1 - daylight(m);
-    const inHome = [0, 1, 2].map((i) => Math.pow(lid * m.home.sky * Math.pow(wb[i]!, -0.95) * Math.pow(lum(over) / Math.max(1e-6, over[i]!), 0.85 * dark), 1 - k)) as Rgb;
+    const inHome = [0, 1, 2].map((i) => Math.pow(lid * m.home.sky * SKY_ABOVE ** dark * Math.pow(wb[i]!, -0.95) * Math.pow(lum(over) / Math.max(1e-6, over[i]!), 0.85 * dark), 1 - k)) as Rgb;
     put('ltSkyIn', ...inHome, this.surfaces.far.position.y);
     // Walls outside get more of the sky from the sun's side of it, by day.
     const day = daylight(m), side = m.sunE > 0.05 ? day / (Math.hypot(this.toSun.x, this.toSun.z) || 1) : 0;
@@ -592,6 +594,7 @@ export class HomeLight {
     }
     const e = this.exposure(m, k) * this.wide;
     renderer.toneMappingExposure = e * EXPOSURE;
+    realRoom.lgEye.value = e;
     put('ltWb', ...this.eye);
     capTint.value.set(...([1.12, 1, 0.85].map((v, i) => (v * this.eye![1]) / Math.max(0.01, this.eye![i]!)) as Rgb));
     put('ltInside', Math.min(1, PATCH_MOST / Math.max(1e-3, m.sunE * e)), day * k, ((1.5 + day) * (1 - k)) / e);
@@ -613,7 +616,8 @@ export class HomeLight {
     const seen = (m.out.exposure * Math.pow(m.walk.view * this.held, k)) / e;
     // Used to the lamps' warm light, the eye sees a night outside as blue.
     const out = [0, 1, 2].map((i) => (seen * m.out.wb[i]! * Math.pow(NIGHT_OUT[i]!, k * (1 - day))) / this.eye![i]!) as Rgb;
-    put('ltOut', ...out, 1);
+    // Sun comes in by one window while another looks at a wall in the full sun (a corner room): the eye is open for the first, so that wall is held back by itself.
+    put('ltOut', ...out, 1 + k * day * Math.max(0, 1 - (1.25 * SUN_ACROSS) / this.held) * into);
     state.outside.setRGB(...out);
     this.sky.dome.material.uniforms.uHeight!.value = Math.max(1.5, camera.position.y - this.surfaces.far.position.y);
     if (k > 0.5) { this.sky.lookAt(); this.own(e * EXPOSURE); } else M.screen.emissiveIntensity = 0;

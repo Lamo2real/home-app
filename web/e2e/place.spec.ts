@@ -1,5 +1,5 @@
 /**
- * docs/PLACE.md: the owner adds a place file in Settings → Your building, it stays on this device, and it goes on Remove
+ * docs/PLACE.md: the owner adds a place file in Settings → My building, it stays on this device, and it goes on Remove
  * and on sign-out. The API and S3 are stubbed at the network, a copy of the demo home stands in, and every place is made
  * up here. The page runs under the live site's own security header (infra/site.tf), so a blocked request fails a test.
  */
@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { crc32, deflateRawSync } from 'node:zlib';
 import type { Building, HomeLayout, Place, PlaceData } from '../../shared/contract';
 import { DEMO_HOUSE } from '../src/engine/house/demo-house';
-import { clearSounds, homeFor, isPhone, recordSounds, SHOTS, signedIn, sounds, storeReady, TILE, watchErrors } from './helpers';
+import { BUZZ, clearSounds, homeFor, isPhone, recordSounds, SHOTS, signedIn, sounds, storeReady, TAP, TILE, watchErrors } from './helpers';
 import { expect, test, type Page, type TestInfo } from './test';
 
 const SAMPLE = JSON.parse(readFileSync(new URL('../src/engine/demo-layout.json', import.meta.url), 'utf8')) as HomeLayout;
@@ -27,7 +27,6 @@ const AROUND = {
   streets: [{ line: [[-60, 14], [60, 14]], width: 9, pavement: [3, 3], paving: 'asphalt', lanes: true }],
   trees: [{ at: [-8, 9], height: 8, crown: 2.5, kind: 'lime' }], lamps: [{ at: [6, 9], height: 7, kind: 'post', angle: 0 }],
 };
-const DROPLET = 900, STEP_DOWN = 440;
 /** On `/` the 3D home is drawn first, which holds everything else up on a busy machine. */
 const AFTER_3D = { timeout: 30_000 };
 
@@ -199,7 +198,7 @@ test('the owner adds a place file, watches it being sent, and it is here at once
   open();
   await expect(card(page).getByText('Your place file is in. Lumen left out notes.txt: it doesn’t need it.')).toBeVisible();
   await expect(card(page)).toContainText(/Lumen has your house, your street and 2 pictures\. Added on \D*(23|2026)/);
-  await expect.poll(() => sounds(page)).toContain(DROPLET);
+  await expect.poll(() => sounds(page)).toContain(TAP);
   await expect(card(page).getByRole('button', { name: 'Add a new place file' })).toBeFocused();
   await shot(page, info, '3-added');
 
@@ -259,7 +258,7 @@ test('what is wrong with a file is said in plain words, and what was there stays
   await clearSounds(page);
   await pick(page).setInputFiles({ name: 'holiday.zip', mimeType: 'application/zip', buffer: Buffer.from('not a zip') });
   await said('This is not a .zip file. Pick the place file you made.');
-  await expect.poll(() => sounds(page)).toContain(STEP_DOWN);
+  await expect.poll(() => sounds(page)).toContain(BUZZ);
   await shot(page, info, '4-wrong');
   await pick(page).setInputFiles(zipFile({ 'house.json': '{}', '../../elsewhere.jpg': 'x' }));
   await said('A file in this .zip points to a place outside it, so Lumen won’t open it.');

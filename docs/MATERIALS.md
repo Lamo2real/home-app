@@ -256,7 +256,7 @@ changes.
 | A door standing open | A doorway up to 1.05 m wide, flat against the wall beside it, where there is room. The front door is shut (`buildShutDoors`) |
 | Window frame, board and frame round it | Every window |
 | Radiator | Under a window in an outside wall, not in a bathroom, when nothing stands in front of it |
-| Curtains on a rod | Living room, dining room, bedrooms, office. They end on a desk's top and give way to a wardrobe |
+| Curtains on a rod | Living room, dining room, bedrooms, office. They hang from rings in narrow pleats on a sewn tape, and fall open into folds. They end on a desk's top and give way to a wardrobe |
 | Switch and socket | Beside each door, and low on a long wall |
 | Tiles | Bathroom walls, and from a worktop to the cupboards. Each is a tile of its own with a 3 mm joint of grey grout round it, a small edge that turns down to that, a slightly domed glaze, and a white and a slant its own (`tileFaces`). The window shows in the glaze with its sashes and the dark houses low in its panes, broken from tile to tile (`ltMirrored` in `light/shaders.ts`). Right over the floor, near the bath, a shelf, a towel or a mirror they grow darker (`shaded`). Without a graphics card they are one flat picture |
 | Mirror and towels | Over the basin (unless the plan has a mirror), and on a free wall. A towel is cloth folded over its rail (`towel`): thick, nearly flat, with a straight hem and its woven band |

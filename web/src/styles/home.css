@@ -68,6 +68,8 @@
   position: absolute; top: calc(100% + 8px); right: 0; z-index: 31; width: 268px; max-width: calc(100vw - 24px); display: grid; gap: 2px; padding: 6px;
   max-height: calc(100dvh - var(--below-bar) - 24px); overflow-y: auto;
 }
+/* Open, it lies over the shelf of scenes: on a low window its last rows end up there. */
+.topbar:has(.tod[data-open='true']) { z-index: 13; }
 .tod-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: var(--tap); padding: 5px 12px; border-radius: 9px; text-align: left; font-weight: 560; color: var(--ink); }
 .tod-row-icon { flex: none; color: var(--ink-2); }
 .tod-row-text { flex: 1; min-width: 0; }
@@ -102,15 +104,26 @@
   color: #3a2a18; background: radial-gradient(circle at 50% 42%, var(--g-core) 30%, var(--g-body) 88%);
   box-shadow: var(--mark), 0 0 0 1px rgba(92, 58, 22, 0.75), 0 2px 0 rgba(92, 58, 22, 0.75), 0 0 14px 5px color-mix(in srgb, var(--g-halo) 62%, transparent);
 }
-/* At rest on a computer a mark is a small bulb beside its lamp, two thirds of the key, full of light when lit. It grows into the key, away
+/* The short stem from a small mark to the shade it belongs to (--stem long, --stem-turn: which way). */
+.hotspot::before {
+  content: ''; position: absolute; left: 50%; top: 50%; display: none; width: var(--stem, 0px); height: 2px; margin-top: -1px; transform-origin: 0 50%;
+  translate: var(--ox, 0px) var(--oy, 0px); rotate: var(--stem-turn, 0rad); background: var(--lead-ink); box-shadow: 0 0 0 1px var(--lead-edge); pointer-events: none;
+}
+.stage[data-quiet] .hotspot[data-stem]:not([aria-pressed='true'])::before { display: block; }
+/* At rest on a computer a mark is a small sign beside its lamp, two thirds of the key, full of light when lit. It grows into the key, away
    from the lamp, when the pointer or the keyboard comes to it and in the room you chose (--gx, --gy: which way). */
 .stage[data-quiet] .hotspot .opal { --grow: 5px; transition: width 140ms ease-out, height 140ms ease-out, translate 140ms ease-out, scale var(--t-press) ease-out; }
 .stage[data-quiet] .hotspot .opal svg { transition: width 140ms ease-out, height 140ms ease-out; }
 .stage[data-quiet] .hotspot:is(:hover, :focus-visible, [data-near]) .opal { translate: calc(var(--ox, 0px) + var(--gx, 0) * var(--grow)) calc(var(--oy, 0px) + var(--gy, 0) * var(--grow)); }
 .stage[data-quiet] .hotspot:not(:hover, :focus-visible, [data-near], [aria-pressed='true']) .opal {
   width: 20px; height: 20px; box-shadow: var(--mark), 0 0 0 1.5px var(--key-rim), 0 1px 3px rgba(20, 16, 12, 0.4);
-  & svg { width: 13px; height: 13px; }
+  & svg { width: 14px; height: 14px; }
   &[data-on='true'] { box-shadow: var(--mark), 0 0 0 1.5px rgba(92, 58, 22, 0.8), 0 0 10px 3px color-mix(in srgb, var(--g-halo) 62%, transparent); }
+}
+/* Lamps close together, seen from far off: one sign with their number. */
+.stage[data-quiet] .hotspot[data-group]:not([aria-pressed='true']) .opal {
+  display: flex; align-items: center; justify-content: center; gap: 3px; width: 38px; border-radius: 15px;
+  &::after { content: counter(n); counter-reset: n var(--n, 0); font-size: 0.8125rem; font-weight: 700; line-height: 1; }
 }
 /* After dark the bulb of a lamp that is off has a light rim, or it would be lost in its dark room. */
 :root[data-light='night'] .stage[data-quiet] .hotspot:not(:hover, :focus-visible, [data-near], [aria-pressed='true']) .opal:not([data-on='true']) { background: #6b655d; box-shadow: var(--mark), 0 0 0 1.5px rgba(236, 226, 212, 0.75), 0 0 0 2.5px rgba(8, 6, 4, 0.55); }
@@ -235,6 +248,25 @@
 }
 @media (max-width: 767px) { .stage .scenebar[data-paged] > .scene-chip { width: 58px; } }
 
+/* Outside, the street is what you came to see: the shelf is one low row, each scene a small picture with its name beside it; where not all fit, the names alone. */
+.stage[data-view='building']:not([data-walk='true']) {
+  --shelf-h: 56px;
+  & .scene-row { padding: 4px; gap: 4px; }
+  & .scene-chip { grid-template-columns: 34px minmax(0, 1fr); align-items: center; gap: 7px; width: 122px; height: var(--tap); padding: 4px 5px; text-align: left; }
+  & .scene-chip .photo { height: 34px; border-radius: 7px; }
+  & .scene-tick { left: 11px; top: 13px; right: auto; }
+  & .scenebar[data-paged] {
+    padding: 4px;
+    & .scene-row { padding: 0; }
+    & .scene-chip { grid-template-columns: minmax(0, 1fr); align-content: center; width: calc((100% - (var(--cards) - 1) * 4px) / var(--cards)); padding: 0 3px; text-align: center; }
+    & > .scene-chip { width: 84px; }
+    @media (max-width: 767px) { & > .scene-chip { width: 58px; } }
+    & .scene-chip :is(.photo, .scene-tick) { display: none; }
+    & .scene-chip:not([aria-pressed='true']) { background: var(--mat-plate); box-shadow: var(--edge), var(--h1); } /* a name alone has to look like a key */
+    & .scene-more { height: var(--tap); }
+  }
+}
+
 /* A phone held sideways: one row of keys, the scenes by name, the sky at the right; the rest is the home. */
 @media (min-width: 768px) and (max-height: 500px) {
   .topbar { gap: 8px; padding-top: calc(8px + var(--safe-t)); flex-wrap: nowrap; }
@@ -246,8 +278,10 @@
   .scenebar-wrap { bottom: 8px; }
   .scene-row { padding: 6px; }
   .scene-chip { width: auto; min-width: 84px; min-height: var(--tap); padding: 0 12px; place-items: center; align-content: center; }
-  .stage .scene-chip .photo { display: none; }
+  /* (A key with no picture: its colour says it is the one that is on. The mark would lie on its name.) */
+  .stage .scene-chip :is(.photo, .scene-tick) { display: none; }
   .stage[data-panel] .scene-chip { width: auto; }
+  .scenebar-wrap > .scene-for { margin-bottom: -14px; }
 }
 
 /* A very small phone held sideways: the keys stand left and right of the home, the scenes are one low row of names, and all
@@ -339,9 +373,15 @@ body:has(.tod[data-open='true']) .sky-row { visibility: hidden; }
 .insp-x { align-self: flex-start; margin: -6px -6px 0 -4px; }
 /* The bar at the top of a phone's sheet: swipe down to close. */
 .sheet-handle { display: none; }
-/* On a computer the switch has a row of its own under the name, at the right edge like every other, its word beside it; on a phone it stands in the name's row. */
-.insp-head:has(> .insp-power) { flex-wrap: wrap; row-gap: 8px; }
-.insp-power { order: 1; flex: 0 0 100%; display: flex; align-items: center; justify-content: flex-end; gap: 12px; }
+/* One row on every screen: the lamp, its name, its switch and the way out. The switch says On or Off itself (blind people hear the word); only what is out of the ordinary is written, over it. */
+.insp-head:has(> .insp-power) { gap: 12px; }
+.insp-power { flex: none; display: flex; align-items: center; justify-content: flex-end; gap: 12px; }
+.insp-head > .insp-power:has(.state-line:not([data-state='ok'])) { flex-direction: column; gap: 2px; }
+.insp-head .state-line { max-width: 92px; font-size: var(--fs-s); line-height: 1.2; }
+.insp-head .state-line[data-state='ok'] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.insp-head > .insp-power + .insp-x { align-self: center; margin: 0 -6px 0 0; }
+.insp-head:has(> .insp-power) .opal.big { width: 42px; height: 42px; }
+.insp-head:has(> .insp-power) .insp-name { font-size: var(--fs-l); }
 .state-line { display: flex; align-items: center; gap: 8px; font-weight: 600; }
 .state-line[data-state='failed'] { color: var(--bad); }
 .insp-head:has(> .insp-power) > .insp-title { flex: 1 1 0; }
@@ -386,12 +426,6 @@ body:has(.tod[data-open='true']) .sky-row { visibility: hidden; }
     left: 0; right: 0; top: auto; bottom: 0; width: auto; padding: 18px 16px 12px; gap: 8px; border-radius: 22px 22px 0 0;
     max-height: calc(100% - var(--safe-t) - 250px);
   }
-  /* One row: the lamp, its name, its switch and the way out. */
-  .insp-head:has(> .insp-power) { flex-wrap: nowrap; gap: 12px; }
-  .inspector .insp-head > .insp-power { order: 0; flex: none; }
-  .insp-head > .insp-power:has(.state-line:not([data-state='ok'])) { flex-direction: column; gap: 2px; }
-  .insp-head .state-line { max-width: 92px; font-size: var(--fs-s); line-height: 1.2; }
-  .insp-head .state-line[data-state='ok'] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .insp-head > .insp-x { align-self: center; margin: 0; }
   .insp-head .opal.big { width: 42px; height: 42px; }
   .inspector .insp-name { font-size: var(--fs-l); }
@@ -420,7 +454,7 @@ body:has(.tod[data-open='true']) .sky-row { visibility: hidden; }
 
 /* The credit under a photo from above. */
 .building-credit {
-  position: absolute; left: var(--gutter); bottom: calc(16px + var(--shelf-h) + 10px); z-index: 11; padding: 4px 9px; border-radius: 6px;
+  position: absolute; left: var(--gutter); bottom: calc(16px + var(--shelf-h) + 8px); z-index: 11; padding: 4px 9px; border-radius: 6px;
   background: var(--mat-plate); color: var(--ink-2); box-shadow: var(--edge), var(--h1); font-size: var(--fs-s); max-width: calc(100% - 2 * var(--gutter));
 }
 @media (max-width: 767px) { .building-credit { left: var(--gutter-p); } }

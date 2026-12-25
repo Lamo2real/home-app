@@ -2,10 +2,9 @@
  * Getting started (docs/GETTING-STARTED.md): a new person's whole journey in the new-person demo (`?demo=1&new=1`),
  * and the self-service answers when the usual things go wrong. Nothing here reaches real Hue, AWS or email.
  */
-import { clearSounds, isPhone, recordSounds, SHOTS, signedIn, sounds } from './helpers';
+import { clearSounds, isPhone, recordSounds, SHOTS, signedIn, sounds, TAP } from './helpers';
 import { expect, test, type Page } from './test';
 
-const DROPLET = 900;
 const list = (page: Page) => page.getByTestId('setup');
 /** Goes to a page inside the app, without a reload: the demo keeps its state in memory, like the real app keeps it on the server. */
 const go = (page: Page, path: string) => page.evaluate((p) => { history.pushState(null, '', p); dispatchEvent(new PopStateEvent('popstate')); }, path);
@@ -48,12 +47,12 @@ test('a new person walks every step alone, one at a time', async ({ page }, info
   await expect(step(page, 'app')).toHaveAttribute('aria-current', 'step');
   await step(page, 'app').getByRole('button', { name: 'Skip this step' }).click();
 
-  // Connect the lights: the pretend bridge answers, a tick appears, the Droplet plays.
+  // Connect the lights: the pretend bridge answers, a tick appears, the Screen Tap plays.
   await clearSounds(page);
   await step(page, 'hue').getByRole('button', { name: 'Connect my lights' }).click();
   await expect(step(page, 'hue')).toContainText('Done');
   await expect(step(page, 'place')).toHaveAttribute('aria-current', 'step');
-  expect(await sounds(page)).toContain(DROPLET);
+  expect(await sounds(page)).toContain(TAP);
 
   // The lights screen says what comes next, so nobody has to find their own way.
   await go(page, '/settings/lights');

@@ -6,7 +6,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from './test';
-import { settled, SHOTS, watchErrors } from './helpers';
+import { isPhone, settled, SHOTS, watchErrors } from './helpers';
 import { xyToRgb } from '../src/lib/color';
 
 /** The live site's header, as infra/site.tf writes it (its own addresses stand for "none here"). */
@@ -128,8 +128,9 @@ test('a lamp lights the wall beside it in its own Hue colour', async ({ page }, 
     await page.waitForTimeout(1500);
     await settled(page, 1200, 60_000);
     // The middle one of all the lit places' hues: the walls and the ceiling, not the dark television or the floor.
-    const lit = (await pixels(page)).filter((c) => Math.max(...c) > 80 && Math.min(...c) < 0.6 * Math.max(...c)).map(hue).sort((a, b) => a - b);
-    expect(lit.length, `${name}: lit places`).toBeGreaterThan(400);
+    // A phone's tall picture has the floor and the rug in its lower half (docs/WALK.md "Seen from behind"): there the upper part counts, with as many places for its size.
+    const part = isPhone(info) ? 36 / 64 : 1, lit = (await pixels(page)).slice(0, 4096 * part).filter((c) => Math.max(...c) > 80 && Math.min(...c) < 0.6 * Math.max(...c)).map(hue).sort((a, b) => a - b);
+    expect(lit.length, `${name}: lit places`).toBeGreaterThan(400 * part);
     const wall = lit[lit.length >> 1]!, swatch = hue(xyToRgb({ x, y }));
     expect(Math.abs(((wall - swatch + 540) % 360) - 180), `${name}: the wall's hue ${wall.toFixed(0)}, its swatch's ${swatch.toFixed(0)}`).toBeLessThan(12);
     if (name === 'blue') await page.screenshot({ path: `${SHOTS}/light-blue-${info.project.name}.png`, animations: 'disabled' });

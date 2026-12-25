@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { spreadSpots } from '../src/lib/hotspots';
+import { groupNear, spreadSpots } from '../src/lib/hotspots';
 
 const dist = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
 
@@ -33,5 +33,13 @@ describe('lamp buttons never sit on top of each other', () => {
     const out = spreadSpots([{ id: 'a', x: 100, y: 100 }, { id: 'b', x: 110, y: 100 }], 48, undefined, 40, new Set(['a']));
     expect(out.get('a')).toEqual({ x: 100, y: 100 });
     expect(dist(out.get('a')!, out.get('b')!)).toBeGreaterThanOrEqual(48);
+  });
+});
+
+describe('lamps of one room close together have one sign', () => {
+  const at = (id: string, x: number, room = 'a', first = false) => ({ id, x, y: 100, room, first });
+  it('the lit one stands for the others; far ones, and those of the next room, keep their own', () => {
+    expect([...groupNear([at('off', 100), at('lit', 120, 'a', true), at('far', 190), at('next', 110, 'b')], 40)]).toEqual([['lit', ['off']]]);
+    expect(groupNear([at('p', 100), at('q', 140)], 40).size).toBe(0);
   });
 });

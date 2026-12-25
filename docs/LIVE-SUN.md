@@ -8,10 +8,9 @@ windows at the real angle, is as strong as it really is, and disappears when it 
 
 - The time-of-day control gets a sixth option, **Live** (first, and the default once the home's
   location is set). The five fixed moods stay for previewing.
-- In Live mode a small glass readout next to it says what the sky is doing, for example
-  "Sunny · sun 24° high in the south-west · 610 W/m²", "Overcast · no direct sun",
-  "Sun below the horizon · set 15:12 / rises 08:41" (before dawn the sunrise comes first:
-  "rises 08:41 / sets 15:12"). On a phone it is one short line: "Sunny · sun low", "Sun down · up 08:41". Tapping it opens a card with sunrise,
+- In Live mode a small readout next to it says what the sky is doing, in a few plain words on every screen: "Sunny · sun low",
+  "Overcast · no direct sun", "Sun down · up 08:41". Tapping it opens a card with the numbers: "Sunny · sun 24° high in the
+  south-west · 610 W/m²" or "Sun below the horizon · set 15:12 / rises 08:41" (before dawn the sunrise comes first), sunrise,
   sunset, cloud cover, direct and diffuse light, and when the weather was last updated.
 - Sun patches fall on floors, walls and furniture through the window openings drawn in the Plan, and
   move through the day. Cloud cover softens and dims the direct light; fully overcast means a grey sky, even light
@@ -150,7 +149,7 @@ By day an upright wall outside gets more of the sky on the sun's side and less l
 `shaders.ts`), so walls in the shade are not one flat colour. Metal keeps about a third of the sky's blue.
 
 **No room is black.** Every space is seen with a least light (`LEAST` in `home-light.ts`): at night a dim, slightly cool
-one, as moonlight leaves a room with its lamps off (seen from above less of it, `LEAST_ABOVE`, and a cool grey, the moon in it too, `MOON_ABOVE`, its patches on the floors plainer than when you stand there, `MOON_ROOMS`, and more of a lit room comes through its open doors, `DOORS_ABOVE`: a dark room is as much in the night as the street, and an open door throws a warm pool in, and the night comes in at the windows of the rooms with no lamp on and fades across them, `NIGHT_PANE`); by day the light that finds its way into a hall or a bathroom with no
+one, as moonlight leaves a room with its lamps off (seen from above less of it, `LEAST_ABOVE`, and a cool grey, the moon in it too, `MOON_ABOVE`, its patches on the floors plainer than when you stand there, `MOON_ROOMS`, and more of a lit room comes through its open doors, `DOORS_ABOVE`: a dark room is as much in the night as the street, and an open door throws a warm pool in, and the night comes in at the windows of the rooms with no lamp on and fades across them, `NIGHT_PANE`, softly: no bright spot on the wall beside a window that is cut away; little falls in from the open top, `SKY_ABOVE`, and the corners are darker); by day the light that finds its way into a hall or a bathroom with no
 window. A room with light of its own hardly gets any of it, and it has no side it comes from. By day the eye also takes most
 of the sky's blue out of a room, so white walls and ceilings are white; a sunset stays warm. Between two doorways that lead to
 different rooms neither counts, so the light has no edge there (`plan-map.ts`).
@@ -163,6 +162,8 @@ still view draws each window as a lamp of its size with real shadows; while you 
 them (`ltWindows`, 8 windows at most). What comes round is less where surfaces meet (`ltCorner`: skirting, ceiling, corners; where a wall meets the ceiling runs a thin cornice, `cornice` in `build.ts`),
 and curtains let the day through (`LT_SHEER`, and a window's own light goes past them); they hang a hand from the glass, so the whole pane lights them, never one point of it. The sun's patch is never so bright that the tiles under it are gone
 (`ltInside`, `PATCH_MOST`; a floor's own sheen of the sun and of the windows is held back by day, `SHEEN`, so the wood's grain shows in the patch), it lights the room from where it falls: the floor there sends warm light up at the wall, the radiator and the furniture beside it (`sunPatches`, `ltBounce`). A bathroom's white tiles send more of it back.
+
+The ceiling is lightest over a patch and toward the windows (`ltCeil`), and wood in the sun is a deeper, warmer wood, not a paler one.
 
 **Out of a window by day** you mostly look toward the sun, at the shady side of the houses across. The eye opens for that (`SHADE_ACROSS`): the
 yard is brighter than the room, as in a photograph, and never so bright that its paint turns pale. The wall across is the nearest thing out
@@ -208,7 +209,8 @@ At night the window glass mirrors the lit room, moving and at rest: docs/WINDOW-
 - **What hangs on a wall and stands out from it** (curtains, radiators, open doors) is in that shape too, so it darkens the wall and
   the floor beside it. What lies flat on it (less than 3 cm: picture frames, trim) is not. An open door that goes for the camera
   takes its shadow along, as furniture does (`leafKey`). A curtain's shadow ends a hand under its rod (`UNDER_ROD`): a lamp close by
-  shines up past it, and every fold drew a grey scratch on the wall over the rod.
+  shines up past it, and every fold drew a grey scratch on the wall over the rod. Toward that end its folds go flat behind the cloth (`FLATTENS`), or their
+  shade on each other would stop in a straight line across the curtain.
 - **Lamps' own shadows** are in the still view only.
 - Glass throws none.
 
@@ -299,7 +301,12 @@ What keeps the full look's shaders few and small:
 - A wall that turns see-through keeps its shader (`seeThrough`, house/material.ts).
 - The home's lamps are one short loop, and what is only for rooms is left out of everything outside (`shaders.ts`).
 - A shader is asked whether it is done, never read before (`compile-wait.ts`): reading waits for all that the card still has to do.
-- Walking in before its shaders are ready leaves the old picture up until they are (`waitForWalk`), and does not stop the page.
+- As soon as a shader is done the names in it are read (`readNames`, compile-wait.ts), before anything is drawn with it. three.js asks for them
+  in the middle of the first picture that needs them, and the answer comes only when the graphics card is done with everything before it:
+  that alone held the page up for six seconds of a first visit on a busy Mac.
+- What comes in later (the person, the street) is built for the plain view's lamps, never for those of a still view being made (`plainLights`).
+- Walking in before its shaders are ready leaves the old picture up until they are and have been drawn with once (`waitForWalk`, 2.5 s at
+  most), and does not stop the page. The person's shaders are drawn with one a frame, in a corner under the picture, before he comes in (`figureStep`).
 
 Without a graphics card none of this happens: that drawing has few shaders and shows as before.
 
@@ -309,7 +316,8 @@ asked for after it. What the fly-in cuts is built for its cutting plane from the
 
 The graphics card builds its own code for a shader when something is first drawn with it. `warm.ts` draws one thing with each
 new shader into a corner nobody sees, one after another, before a new kind of picture is shown, so the page never stands
-still for long. The browser keeps them for the next visit.
+still for long. Shaders that come out of the store are drawn with many at a time, on a busy machine too, where every picture takes long.
+The simple picture is drawn once meanwhile, and that copy put back (`keepSimple`). The browser keeps them for the next visit.
 
 ## A slow device
 
@@ -319,9 +327,12 @@ step that does not help is taken back and stays so: then it is not the drawing t
 for nothing. **Only what moves is drawn with fewer points:** as soon as
 the view rests it is drawn once more with all of them, and the still view is made from that. A graphics card that is busy with
 something else is waited for, up to five seconds a batch, with nothing more sent. A device that is really too slow gets the
-plain view back, sharp, and one more try with fewer pictures; after that it is left alone for half a minute. A browser with no
+plain view back, sharp, and one more try with fewer pictures (never under `STILL.least`; under `FEW` what hangs on the walls keeps only the sun off, and the grain is smoothed); after that it is left alone for half a minute. A browser with no
 graphics card is drawn another way (next section). The tour is never stepped
 down: it is drawn as it always was. Tests that count the canvas's points fix the step first (`house.paceForTests(0)`).
+
+The canvas gets a new size only right before a picture is drawn in it (`resizeDue`): a new size empties it, and on a busy machine the next
+picture may be a second away.
 
 ## Without a graphics card
 A remote desktop or a test machine works every point out on the processor. With the full look the first picture took over a

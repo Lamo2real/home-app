@@ -18,7 +18,7 @@ It is a picture of the place, not a map: nothing on it can be tapped, and nothin
   other window shows the street.
 - **When something fails** there is simply no street, and the building stands on its own ground as before. A street
   that cannot be built is not tried again until there is another one.
-- **While nothing moves, nothing is drawn.** Cars are parked, leaves are still, lamps do not flicker.
+- **While nothing moves, nothing is drawn.** Cars are parked or caught as in a photo, leaves are still, lamps do not flicker.
 - **Which devices:** one with a graphics card. Drawn by the processor alone a picture takes about a second, so such a
   browser gets no street, and the map is not asked for one. `localStorage["lumen.street"]` is `on` (draw it anyway) or
   `off` (never). The browser tests start with `off`, so they see the same with and without a graphics card; the
@@ -35,7 +35,7 @@ The engine's part is `setStreet(spec | null)`, `setWeather({ ground, season })` 
    app has the building: most corners must match, or size and place must be alike. It may have been measured from
    another point than the home's pin; then the whole street is moved.
 2. **The sample home:** its made-up street. It never asks the internet.
-3. **A building found on the map** (Settings, Your building): what OpenStreetMap knows around it, but only after the
+3. **A building found on the map** (Settings, My building): what OpenStreetMap knows around it, but only after the
    owner pressed **Find the street around my home** there. Until then the building stands on its own ground.
 4. **Anything else:** no street. A building drawn by hand is no reason to ask a map about somebody's home.
 
@@ -44,7 +44,7 @@ The engine's part is `setStreet(spec | null)`, `setWeather({ ground, season })` 
 `lib/street-osm.ts`. One question to the same Overpass server that finds the building's outline: houses, streets,
 parks, trees, lamps, crossings, benches within 260 m, and only houses up to 700 m for the skyline.
 
-- **When:** never by itself. Settings, Your building has the button **Find the street around my home**, with one line
+- **When:** never by itself. Settings, My building has the button **Find the street around my home**, with one line
   that says what is sent and to whom. It shows for a building from the map when no place pack brings a street,
   and only on a device that draws streets (`drawsStreet` in `engine/light/no-card.ts`). The yes is
   kept on this device (`lumen.streetYes`, `lib/street-yes.ts`) for that one building; another building is asked about
@@ -120,7 +120,7 @@ else comes from flat maps seen from above, worked out in the browser:
   Houses are two cells smaller in it, or a wall slantwise to the map throws a row of scallops along its foot.
 - **How much sky** each place sees, worked out once: narrow streets and courtyards are darker.
 - **The street lamps** are one picture of light, worked out once, with houses in the way. From dusk it fades in. No
-  real light is added, however many lamps there are. Each lamp has a pool of its own (`lampMap`): brightest right under its head, less with every metre and with no rim anywhere, and between two lamps the road is a dark cool grey. Nothing warm is spread over open ground, or it would all be one muddy brown. At night a small warm glow stands at each lamp's
+  real light is added, however many lamps there are. Each lamp has a pool of its own (`lampMap`), a little stronger, longer or yellower than the next one's and never white on pale paving: brightest right under its head, less with every metre and with no rim anywhere, and between two lamps the road is a dark cool grey. Nothing warm is spread over open ground, or it would all be one muddy brown. At night a small warm glow stands at each lamp's
   head, so you can see where the light comes from, from the air too (one draw call for all; none without a graphics card).
   Shop windows, and the home's own building, light the pavement right before them.
 - **Night** is dark over the roofs and lit below: a yard or a lane also gets a little light from the windows round it. What no lamp
@@ -149,6 +149,8 @@ Tiling pictures cover the ground near you. **A photo from above** takes over bet
 there is one: at street height a photo's painted cars and shadows would look wrong. A street without its own photo uses
 the one the building already has (docs/BUILDING.md).
 
+**Seen from the air** the ground is not one tone. A road was laid load by load, each another grey with a straight joint; wheels polish two paler tracks along every lane, with a darker one between them. A pavement lies in strips (`PAVED`): kerb, small stones, slabs where people walk, small stones again up to the houses. Its slabs are nearly one grey (the picture's own chequers are toned down), each stretch from another year, and where somebody dug the hole is closed with asphalt, straight along the joints. A machine without a graphics card leaves all of this out.
+
 Slabs, setts, gravel, grass and asphalt are tiling pictures. Beds (dark earth with low plants), water (dark, with small
 still waves; near its edge and from low down it mirrors the far bank, the trees and the sky) and rock are worked out over the picture that comes nearest; a street without any
 of them keeps no map for it. A lawn is never one tone: dry and clover patches, tufts, a trodden way, and bare earth at its rim. What lies where is a map of small cells, half a metre wide (75 cm on a phone); a cell on an
@@ -171,14 +173,14 @@ behind it are worked out for every pixel too.
 
 **Roofs that do not repeat.** The picture of the clay tiles is eight by eight; every tile on a roof takes one of the 64 by lot.
 Sheet metal has its standing seams drawn by the shader. A roof has one coat of paint: a sheet is only a shade off its neighbour, and from far off
-not even that; what shows is the weather, in broad soft patches, and thin runs of dirt down from the laps. Every roof out to 220 m (150 m on a
+not even that; what shows is the weather, in broad soft patches, and thin runs of dirt down from the laps. A few lengths of a metal roof were replaced and stay paler or darker, and a flat roof is mended in whole fields of darker or paler felt. Every roof out to 220 m (150 m on a
 phone, `ROOFED`) has a folded cap of its own metal or tiles on its ridge and hips (`crest`), gutters, boards along its gables, panes in its
 slopes, chimneys and dormers, a pitched one too; past the walls' own detail they are simpler shapes. Without a graphics card none of this is added.
 
 **A face of its own.** By its own number each older house gets bands between the floors, corner stones or pilasters, a
 frieze, little gables over the best floor's windows, a ground floor of another colour, wider windows in the middle or
 slimmer ones at the ends, and more or less dirt. Newer ones get coloured panels and slab edges. All of it is worked out
-for every pixel. Some fronts also have bays that stand out, over which the wall's own windows simply go on. Roofs near
+for every pixel. Some fronts also have bays that stand out, over which the wall's own windows simply go on, under a small roof of three slopes. The end wall under a pitched roof has a ledge at the eaves, two loft windows and a small round one (`GABLE`). Roofs near
 the home carry panes, pipes, boxes, aerials, rails and walks (`roofKit`), and show welds, patches and moss.
 
 **Up close it stands out for real.** On a computer, within 95 m, each window has a real sill and the best floors real hoods or little
@@ -209,7 +211,9 @@ sky is taken off it. At night a street lamp lights the leaves round it, and the 
 and their edges are soft where the screen has several points a pixel.
 
 Limes, cherries, bushes, pines; parked cars; bicycles, benches, tables, hedges, bins, signs and
-lamps, each kind drawn in one go. The four kinds of car are one model, stretched. A car far off is a rounded one made by code (`farCar`), with bonnet, glass, pillars, wheels and lights; only past 240 m is it a plain one (a phone draws at most 80 of the rounded ones). A car's windows are dark and have no colour of their own: what they mirror of the houses loses its brown.
+lamps, each kind drawn in one go. The four kinds of car are one model: stretched, taller, and cut in another way behind (a steep back, or a boot). A car far off is a rounded one made by code (`farCar`), with bonnet, glass, pillars, wheels and lights; only past 240 m is it a plain one (a phone draws at most 80 of the rounded ones).
+**What a car is made of** is worked out in the drawing itself, from where a point lies on the car (`paint.ts`): no picture, no model and no draw more. Paint has a coat of lacquer that mirrors the sky, the houses across with their windows and the road; doors, bonnet and boot have joints; glass is dark, with the seats behind it and the light of the windows on the other side; lamps, chrome, plates (grey marks, no letters) and the spokes of the wheels are told apart. Right under a car it is black, with a soft rim (`blob` 3). A machine without a graphics card keeps the plain cars.
+**On their way** (`traffic.ts`): at most ten cars stand in their lane as if caught by a photo, clear of crossings, corners and everybody. By night only these have their lights on, and `beams` lays the light on the road before them into the lamps' own map. Parked cars are dark.
 **People** stand still, upright and calm: a man in a jumper, a woman in a coat with a bag and someone with a backpack
 walk; somebody in a long coat and a scarf and a woman in a skirt stand (a phone has three of the five). Coat, trousers,
 hair, skin, bag, height and build differ from one to the next. The drawing itself bends each one (`bodyShape`): six steps of a walk in turn, slighter or stouter, short or long hair, a knot or a hat; it costs no model and no draw. About 1000 triangles each across the street, a few simple

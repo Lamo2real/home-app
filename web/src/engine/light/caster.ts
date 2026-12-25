@@ -27,14 +27,19 @@ export const leafKey = (m: THREE.Mesh, leaf: number) => `${m.uuid}:${leaf}`;
 
 /**
  * A curtain's shadow ends this far under its rod, m. A lamp standing close by shines up past it, and every fold would draw a grey scratch on the wall over the
- * rod; so it falls behind the cloth, where nobody sees it.
+ * rod; so it falls behind the cloth, where nobody sees it. Further down than that its folds go flat, and lie behind the cloth itself, over `FLATTENS` m: else the
+ * shade of one fold on the next would end in a straight line across the curtain.
  */
-const UNDER_ROD = 0.16;
+const UNDER_ROD = 0.16, FLATTENS = [0.2, 0.95] as const;
 function lowerTop(g: THREE.BufferGeometry) {
   const p = (g.getAttribute('position') as THREE.BufferAttribute).array;
-  let top = -Infinity;
-  for (let i = 1; i < p.length; i += 3) top = Math.max(top, p[i]!);
-  for (let i = 1; i < p.length; i += 3) p[i] = Math.min(p[i]!, top - UNDER_ROD);
+  let top = -Infinity, back = Infinity;
+  for (let i = 1; i < p.length; i += 3) { top = Math.max(top, p[i]!); back = Math.min(back, Math.abs(p[i + 1]!)); }
+  for (let i = 1; i < p.length; i += 3) {
+    const z = p[i + 1]!, flat = 1 - THREE.MathUtils.smoothstep(top - p[i]!, ...FLATTENS);
+    p[i + 1] = Math.sign(z) * (Math.abs(z) + (back - 0.012 - Math.abs(z)) * flat);
+    p[i] = Math.min(p[i]!, top - UNDER_ROD);
+  }
 }
 
 /** Keeps only the triangles that reach further from the middle of the wall (z = 0) than `from`, and of those the ones `which` picks. */

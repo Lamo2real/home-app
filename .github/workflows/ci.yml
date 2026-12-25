@@ -55,6 +55,8 @@ jobs:
             timeout -k 10 180 npx playwright install --with-deps ${{ matrix.project == 'iphone-17' && 'webkit' || 'chromium' }} && exit 0
             echo "Browser install failed or took too long (attempt $attempt), retrying"
             sudo pkill -x apt-get || true; sleep 20; sudo dpkg --configure -a || true
+            # The next attempt asks Ubuntu's own server, not the same slow mirror again (only while the list names another).
+            if grep -v azure /etc/apt/apt-mirrors.txt | grep -q '^http'; then sudo sed -i '/azure/d' /etc/apt/apt-mirrors.txt; fi
           done
           exit 1
         working-directory: web

@@ -64,7 +64,7 @@ export type AppState = {
   online: boolean;
   /**
    * The owner turned or confirmed the Plan's compass for this home (kept on this device). North 0
-   * is also the starting value, so this is how a home whose north really is 0° shows "north set".
+   * is also the starting value, so this is how a home whose north really is 0° shows "all set".
    */
   northConfirmed: boolean;
   /** Getting started (docs/GETTING-STARTED.md): what was skipped, put away or tried, kept per person on this device. */
@@ -628,6 +628,13 @@ export class Store {
     else this.set({ status: 'error', message });
   }
 
+  /** Something just asked for did not happen. A new message is heard by itself; the same one again, or none, is heard here. */
+  private refuse(say: () => void) {
+    const was = this.state.message;
+    say();
+    if (this.state.message === was) playSound('error');
+  }
+
   setVisible(visible: boolean) {
     this.visible = visible;
     if (visible && this.state.status === 'ready') { void this.refresh(); this.schedule(); }
@@ -908,7 +915,7 @@ export class Store {
     const home = this.state.home;
     if (!home) return;
     const any = hueRoomId ? home.lights.some((l) => l.roomId === hueRoomId) : home.lights.length > 0;
-    if (!any) { this.set({ message: 'There are no lamps to set yet. Add them in the Philips Hue app.' }); return; }
+    if (!any) { this.refuse(() => this.set({ message: 'There are no lamps to set yet. Add them in the Philips Hue app.' })); return; }
     const { commands, expected } = planScene(scene, home, hueRoomId, intendedHome(home, this.state.pending));
     if (scene.timeOfDay && !hueRoomId) this.set({ timeOfDay: scene.timeOfDay });
     playSound('success');
@@ -922,7 +929,7 @@ export class Store {
     catch (e) {
       // Something the owner just asked for did not happen: say so, not only the quiet "behind" note.
       if (isRateLimited(e) && this.state.status === 'ready') { this.slowDown(); this.set({ hueBusy: true, message: 'Hue is busy. Try that scene again in a moment.' }); return; }
-      this.fail(e);
+      this.refuse(() => this.fail(e));
     }
   }
 
@@ -979,7 +986,7 @@ export class Store {
   /** Whether north was set when the home's location was last forgotten (so Undo can bring it back). */
   private northBeforeForget = false;
 
-  /** Keeps "north set" in step when Undo/Redo brings the home's location back or takes it away. */
+  /** Keeps "all set" in step when Undo/Redo brings the home's location back or takes it away. */
   private syncNorthWithSite(hadSite: boolean) {
     const hasSite = !!this.state.layout.site;
     if (!hadSite && hasSite && this.northBeforeForget && !this.state.northConfirmed) {
@@ -1352,14 +1359,14 @@ export class Store {
   async saveCustomScene(scene: AppScene): Promise<boolean> {
     const targets = Object.keys(scene.lights ?? {}).length + Object.keys(scene.rooms ?? {}).length
       + Object.keys(scene.archetypes ?? {}).length + (scene.default ? 1 : 0);
-    if (!targets) { this.set({ message: 'There are no lamps to save in a scene yet.' }); return false; }
+    if (!targets) { this.refuse(() => this.set({ message: 'There are no lamps to save in a scene yet.' })); return false; }
     try {
       const saved = await this.provider.saveScene(scene);
       playSound('success');
       this.set({ customScenes: [...this.state.customScenes.filter((s) => s.id !== saved.id), saved] });
       return true;
     } catch (e) {
-      this.fail(e);
+      this.refuse(() => this.fail(e));
       return false;
     }
   }
@@ -1371,7 +1378,7 @@ export class Store {
       this.set({ customScenes: this.state.customScenes.filter((s) => s.id !== id) });
       return true;
     } catch (e) {
-      this.fail(e);
+      this.refuse(() => this.fail(e));
       return false;
     }
   }

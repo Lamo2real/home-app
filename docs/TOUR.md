@@ -183,7 +183,7 @@ No energy number: Hue does not report watts, and a guess from bulb types would b
 - Words (a 7-year-old can read them): "Tour", "Floor plan", "Walls up", "Your whole home", "Play again",
   "Done", "Pause", "Play", "Next room", "Previous room", "Leave the tour".
 - Sounds: none while it plays. **Done** and the end of the tour make no sound either; the only sound is
-  Step down if the tour could not start (the engine is not ready). Success is Droplet, as everywhere.
+  Double Buzz if the tour could not start (the engine is not ready). Success is Screen Tap, as everywhere.
 - Cursor: the default arrow, always. The tour never locks the mouse.
 - Screen readers: the HUD and the card are one live region (`aria-live="polite"`) that reads "Step 2 of 8,
   Kitchen, 7.0 square metres, lamps on 1 of 2" once per step. Counting numbers are `aria-hidden`, the

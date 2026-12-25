@@ -28,7 +28,7 @@ export type WalkFigure = {
 };
 
 /** The person's file, with his pictures in full and at half the size. Hosted files are kept for a year: a new one gets a new name (scripts/person.mjs). */
-export const PERSON_FILE = { full: '/assets/person/person-6.bin', small: '/assets/person/person-6-small.bin' } as const;
+export const PERSON_FILE = { full: '/assets/person/person-7.bin', small: '/assets/person/person-7-small.bin' } as const;
 /** His file could not be had while you walk: it is asked for again after this long, ms, then twice as long, and so on up to the last. */
 const AGAIN_MS = { first: 3000, last: 60_000 } as const;
 /** The figure comes and goes in this long, s; and at once as the camera comes this near to its head (m: some of it goes, all of it has gone), so you never see into it. */
@@ -41,7 +41,7 @@ const CUT_FROM = 0.3;
 /** Further to the side than this, radians, the body turns to what the hand goes for; and after so long, s, the hand lets it be. */
 const TO_THE_SIDE = 1.05, GIVES_UP = 0.8;
 /** You look a little down when you walk in with your own eyes, radians. */
-const OWN_PITCH = -0.06;
+const OWN_PITCH = -0.11;
 /**
  * The shade under him, `y` m over the floor (over a rug and the lamps' pools of light): dark only right under each sole, gone when the
  * shoe is `off` the floor, with a faint breath of it round about; and one soft shadow away from the light he stands in (`HomeLight.comesFrom`),
@@ -82,7 +82,7 @@ float thrown(vec2 a, vec2 b, vec2 thick, vec2 edge, vec2 dark) {
 ${s.fragmentShader}`.replace('#include <map_fragment>', `
   vec2 mid = (feet[0].xy + feet[1].xy) * 0.5, hips = mid + away.xy * away.z, top = mid + away.xy * away.z * ${(SHADE.tall / SHADE.hips).toFixed(2)};
   float light = 1.0;
-  for (int i = 0; i < 2; i++) { float d = fromSole(feet[i]); light *= (1.0 - 0.85 * feet[i].w * (1.0 - smoothstep(0.035, 0.09, d))) * (1.0 - 0.3 * feet[i].w * (1.0 - smoothstep(0.03, 0.28, d))); }
+  for (int i = 0; i < 2; i++) { float d = fromSole(feet[i]); light *= (1.0 - 0.9 * feet[i].w * (1.0 - smoothstep(0.035, 0.1, d))) * (1.0 - 0.42 * feet[i].w * (1.0 - smoothstep(0.03, 0.3, d))); }
   if (away.w > 0.0) {
     float legs = max(thrown(feet[0].xy, hips, vec2(0.05, 0.1), vec2(0.035, 0.13), vec2(1.0, 0.8)), thrown(feet[1].xy, hips, vec2(0.05, 0.1), vec2(0.035, 0.13), vec2(1.0, 0.8)));
     light *= 1.0 - away.w * max(legs, thrown(hips, top, vec2(0.13, 0.2), vec2(0.15, 0.32), vec2(0.8, 0.12)));

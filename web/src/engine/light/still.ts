@@ -97,6 +97,8 @@ const RETRY_MS = 30_000;
 
 /** All of them go when the view has moved for this long. */
 const MOVING_MS = 700;
+/** With fewer pictures than this what hangs on the walls (curtains, radiators) keeps only the sun off: a handful of its other shadows never run into one another, they are sooty patches on the wall. */
+const FEW = 64;
 /** Bigger than this and the working pictures would take too much memory: no still view, pixels. */
 const MAX_PIXELS = 9_500_000;
 /**
@@ -184,8 +186,8 @@ export class StillView {
         }`,
     });
     this.show = new THREE.ShaderMaterial({
-      uniforms: { asIs: { value: false }, a: { value: null }, b: { value: null }, n: { value: 1 }, k: { value: 0 }, soft: { value: new THREE.Vector2() }, ltWb: lt.ltWb }, depthTest: false, depthWrite: false, vertexShader: FULL,
-      fragmentShader: `uniform bool asIs; uniform sampler2D a; uniform sampler2D b; uniform float n; uniform float k; uniform vec2 soft; varying vec2 vUv; ${HASH}
+      uniforms: { asIs: { value: false }, a: { value: null }, b: { value: null }, n: { value: 1 }, k: { value: 0 }, near: { value: 70 }, soft: { value: new THREE.Vector2() }, ltWb: lt.ltWb }, depthTest: false, depthWrite: false, vertexShader: FULL,
+      fragmentShader: `uniform bool asIs; uniform sampler2D a; uniform sampler2D b; uniform float n; uniform float k; uniform float near; uniform vec2 soft; varying vec2 vUv; ${HASH}
         void main() {
           if (asIs) { gl_FragColor = texture2D(a, vUv); return; }
           vec4 light = texture2D(b, vUv) / n;
@@ -195,7 +197,7 @@ export class StillView {
             for (int j = -2; j <= 2; j++) for (int i = -2; i <= 2; i++) {
               if (i == 0 && j == 0) continue;
               vec3 c = texture2D(b, vUv + vec2(float(i), float(j)) * soft).rgb / n; float d = (dot(c, vec3(0.3, 0.5, 0.2)) - own) / own;
-              sum += vec4(c, 1.0) * exp(-d * d * 70.0 - 0.25 * float(i * i + j * j));
+              sum += vec4(c, 1.0) * exp(-d * d * near - 0.25 * float(i * i + j * j));
             }
             light.rgb = sum.rgb / sum.a;
           }
@@ -247,6 +249,9 @@ export class StillView {
     this.putBack();
     return true;
   }
+
+  /** So few pictures that each one's shadows would show (a slow device), standing in a room. */
+  private get few() { return this.inside && this.total < FEW; }
 
   /** What stands on the screen, copied off it. */
   private keep() {
@@ -331,7 +336,7 @@ export class StillView {
     this.ready = this.warmed = false;
     this.setUp();
     renderer.setRenderTarget(this.sample);
-    const built = compileAndWait(renderer as unknown as Compiler, scene, camera, () => turn === this.turn);
+    const built = compileAndWait(renderer as unknown as Compiler, scene, camera, () => turn === this.turn, undefined, undefined, true);
     renderer.setRenderTarget(null);
     this.restore?.(); this.restore = null;
     void built.then(() => { if (turn === this.turn) this.ready = true; });
@@ -356,7 +361,7 @@ export class StillView {
       return out!;
     };
     const mine = () => current() && !this.running;
-    if (!mine() || !(await shoot(() => compileAndWait(renderer as unknown as Compiler, scene, camera, mine))) || !mine()) return false;
+    if (!mine() || !(await shoot(() => compileAndWait(renderer as unknown as Compiler, scene, camera, mine, undefined, undefined, true))) || !mine()) return false;
     return warmer.all(() => shoot(() => warmer.step(scene, camera, 'still')), mine);
   }
 
@@ -455,7 +460,8 @@ export class StillView {
     this.shown++;
     s.a!.value = this.plain; s.b!.value = this.sum!.texture; s.n!.value = n; s.k!.value = k;
     const [w, h] = this.whole;
-    if (this.h.place() === 'inside') (s.soft!.value as THREE.Vector2).set(0, 0); else (s.soft!.value as THREE.Vector2).set(1 / w, 1 / h);
+    s.near!.value = this.few ? 30 : 70; // a handful of pictures leave a coarser grain
+    if (this.h.place() === 'inside' && !this.few) (s.soft!.value as THREE.Vector2).set(0, 0); else (s.soft!.value as THREE.Vector2).set(1 / w, 1 / h);
     this.toScreen();
   }
 
@@ -483,6 +489,7 @@ export class StillView {
     undo.push(() => {
       sun.color.copy(keep.color); sun.intensity = keep.intensity; sun.position.copy(keep.pos); sun.target.position.copy(keep.target);
       s.radius = keep.radius; s.bias = keep.bias; s.normalBias = keep.normalBias;
+      c.userData.pane = false;
       sun.updateMatrixWorld(); sun.target.updateMatrixWorld();
       [c.left, c.right, c.top, c.bottom, c.near, c.far] = keep.box; c.updateProjectionMatrix();
       if (frame) camera.setViewOffset(frame.fullWidth, frame.fullHeight, frame.offsetX, frame.offsetY, frame.width, frame.height); else camera.clearViewOffset();
@@ -555,9 +562,9 @@ export class StillView {
       s.angle = e.angle!; s.penumbra = e.penumbra!;
       s.target.position.copy(s.position).add(e.aim!); s.target.updateMatrixWorld();
       s.shadow.camera.far = e.distance || 14;
-      s.shadow.camera.userData.pane = !!e.wide;
+      s.shadow.camera.userData.pane = !!e.wide || this.few;
       lt.ltLampRoom.value[1] = e.wide ?? 0;
-    } else lt.ltLampRoom.value[2] = e.shade ?? 0;
+    } else { lt.ltLampRoom.value[2] = e.shade ?? 0; l.shadow.camera.userData.pane = this.few; }
     l.updateMatrixWorld();
   }
 
@@ -596,6 +603,7 @@ export class StillView {
     sun.target.position.copy(c); sun.position.copy(c).addScaledVector(d, radius + 1);
     sun.updateMatrixWorld(); sun.target.updateMatrixWorld();
     const sc = sun.shadow.camera;
+    sc.userData.pane = this.few && !isSun;
     sc.left = sc.bottom = -radius; sc.right = sc.top = radius; sc.near = 0.1;
     sc.far = 2 * radius + 1 + Math.min(300, (2 * radius) / Math.max(0.05, Math.abs(d.y)));
     sc.updateProjectionMatrix();

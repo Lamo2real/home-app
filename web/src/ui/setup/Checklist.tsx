@@ -68,7 +68,7 @@ export function SetupScreen() {
   const doneCount = steps.filter((x) => x.done).length;
   const before = useRef(doneCount);
 
-  // A step that just became true: the Droplet, once (never on the first look, never for a skip or going back).
+  // A step that just became true: the Screen Tap, once (never on the first look, never for a skip or going back).
   useEffect(() => {
     if (first.current) { first.current = false; before.current = doneCount; return; }
     if (doneCount > before.current) playSound('success');
