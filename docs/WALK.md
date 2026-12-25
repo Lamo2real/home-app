@@ -232,8 +232,9 @@ is at rest, or as you walk in, never before the first view, and is not kept by t
   bend, and his eyes and head go where you look. When something holds him his legs slow down too. Standing, nothing
   moves.
 - **His shadow** in the sun is his own: the home's is kept, and only his is drawn again for each step ("Cheap"). Under
-  each sole it is dark, only as large as the sole and gone when the shoe is 9 cm off the floor. From his shoes one soft shadow goes
-  away from the light he stands in, a leg from each, that joins at his hips and gets wider and fainter the further it goes: by day from the
+  each sole and close round it is dark, and gone when the shoe is 9 cm off the floor. From his shoes one shadow with his own shape goes
+  away from the light he stands in: two legs, his back up to the shoulders and his head, softer and fainter the further it goes; a lamp's has clearer edges
+  than a window's (`SHADE`). It comes by day from the
   room's windows, in the evening from the one lamp of the room that shines on him most (`HomeLight.comesFrom`). One flat piece of
   floor works it all out in its shader (`makeShade` and `underFoot` in `engine/walk-rig.ts`), so he stands on the floor also where there is no sun.
 - **He is never a black shape.** He has a little light of his own, more of it on the jeans and the hair (`OWN_MORE` in
@@ -241,14 +242,13 @@ is at rest, or as you walk in, never before the first view, and is not kept by t
 - **He is lit as the room is** (`LIGHT` in `engine/person.ts`). A room's light comes from a side: its windows by day, its lamps
   in the evening (`ltRoomFrom`). What of him faces it gets more of all light, the far side and the folds that lean from it much
   less. His own arms, the hem of his sweater and his legs keep light off what is beside and under them, and there is less down at the floor:
-  worked out once for each point, as he stands (`pits`). What of him faces up gets more than what hangs over (`ABOVE`), so his shoulders and the
+  worked out once for each point, as he stands (`pits`): no light or shade is painted on his clothes. What of him faces up gets more than what hangs over (`ABOVE`), so his shoulders and the
   top of each fold are light also where his back is to the windows. The nap of the wool and the cotton is a little lighter looked along (`NAP`): soft, never a line.
 - He comes and goes in 0.14 s, grain by grain (not see-through: half gone, you never see into his head), and is gone
   before the camera is 0.2 m from his head. His hair is cut out of a picture and stays a cut-out:
   grain by grain it would look grainy for good. When you change eyes he walks on until he is gone.
 - **At ease** he stands in one of three ways (`LOOSE` in `lib/gait.ts`), chosen by where he stops (`wayToStand`: places a step or two apart have
-  their own): on his right leg with his right hand at the hip; or, on his left or his right leg, with both
-  arms hanging. His hips go over the leg he stands on, his shoulders tip the other way, the other leg is eased out, and his head is turned to the left, where the room is beside
+  their own): twice on his right leg, once on his left, always with both arms hanging by his sides. His hips go over the leg he stands on, his shoulders tip the other way, the other leg is eased out, and his head is turned to the left, where the room is beside
   him, so you see his cheek. The way is chosen while he walks and he comes to it softly as he stops; standing, he never changes over, and nothing moves. No hand is in a
   pocket: it went through the cloth and looked cut off. The figure built from code stands straighter. His ears lie close to his head and are round, and his nape has its two cords with the hollow between them. His neck, the slope of his shoulders and his collar are put
   right as the file comes in (`NECK` in `web/src/engine/person.ts`), and the sweater goes in under the ribs of its collar, with a line of shade in the seam (`COLLAR`).
@@ -258,9 +258,10 @@ is at rest, or as you walk in, never before the first view, and is not kept by t
   occlusion picture) says how the cloth leans at each place (green, blue) and how deep it lies (red, for the light from all
   round only), so the room's light draws them from whichever side it comes (`FOLDS` in `engine/person.ts`). Under the
   hem his brown belt shows, in the loops of his jeans. The jeans have a picture of their
-  own, drawn for each place on the legs: worn on the seat and thighs, with side seams that pucker and a sewn hem. Their folds are put on by
+  own, drawn for each place on the legs: one even indigo, with side seams that pucker, pockets and a sewn hem, and nothing painted that looks like light or wear. Their folds are put on by
   `web/scripts/person-folds.mjs`: dragged from the seat, creased behind the knees, twisted down the calf and piled on the shoes. They are a relief like the
-  sweater's, the corners of the mesh move out with them, and the blue is worn paler along their tops. His hair is short and dark: some 2,200 thin locks that each end in a point, lying the
+  sweater's, the corners of the mesh move out with them. The same script takes the clouds out of the wool and the uneven bits between the sweater's folds, gives his skin its tone and pores
+  and lets the hair painted on his forehead and temples get thinner hair by hair. His hair is short and dark: some 2,200 thin locks that each end in a point, lying the
   way hair grows (round from the crown, forward on top, down at the back), over a darker layer, so nothing pale shows
   between them. Down the neck the locks get finer and shorter and end over hairs painted on the skin, which get thinner softly (the only part of him that is drawn see-through): no hard lower edge, no specks at the temples. The last locks at the nape go over into the colour of the skin toward their points (`NAPE`), and the hair painted
   on the skin under them ends as softly (`person-folds.mjs`): no row of thorns.
