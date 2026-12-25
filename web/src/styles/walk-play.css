@@ -187,7 +187,11 @@
 .photo[data-wait] > .photo-night { opacity: 0; }
 .scene-chip .photo-none { display: flex; left: 50%; right: auto; bottom: 3px; translate: -50% 0; padding: 0 5px; border-radius: 5px; font-size: 0.6875rem; letter-spacing: -0.01em; }
 .scene-chip .photo { container-type: inline-size; }
-@container (max-width: 90px) { .photo-none-more { display: none; } }
+/* On a phone's key in two short lines; on the smallest pictures, which have the words read out, only the first. */
+@container (max-width: 90px) { .scene-chip .photo-none { display: block; padding: 1px 5px 2px; line-height: 1.15; text-align: center; } .photo-none-more { display: block; } }
+@container (max-width: 64px) { .photo-none-more { display: none; } }
+/* All off has a sign of its own in the middle of its small picture: blue is enough to say that it is on. */
+.scene-chip:has(.photo-off) .scene-tick { display: none; }
 .photo-night svg { height: 62%; width: auto; fill: currentColor; stroke-width: 1.5; }
 .scene-chip-dark { display: none; }
 @media (min-width: 480px) and (min-height: 501px) {
