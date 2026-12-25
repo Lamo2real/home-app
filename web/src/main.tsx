@@ -1,8 +1,9 @@
 /** Boot: runtime config (CONTRACT.md §8), sign-in or demo, install-prompt capture (docs/INSTALL-AND-SETTINGS.md "How it installs"), mounting. */
-import { StrictMode, useEffect } from 'react';
+import { StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import type { RuntimeConfig } from '../../shared/contract';
 import { Auth } from './auth/auth';
+import { readConfig, type BootConfig } from './lib/boot-config';
+import { needsTick } from './lib/consent';
 import { startInstallCapture } from './lib/install';
 import { readInvite } from './lib/invite';
 import { forgetPhotos } from './lib/photo-store';
@@ -11,14 +12,16 @@ import { startClickSounds, startSoundUnlock } from './lib/sound';
 import { startUpdates } from './lib/update';
 import { DemoProvider } from './providers/demo';
 import { HueApiProvider } from './providers/hue-api';
+import { NETWORK_TEXT } from './providers/types';
 import { Store } from './state/store';
 import { BrandMark } from './ui/BrandMark';
+import { ConsentGate } from './ui/ConsentGate';
 import { StoreContext, useAppStore, useApp } from './ui/context';
 import { firstLight, followSky } from './ui/look/light';
 import { Shell } from './ui/Shell';
 import { SignIn } from './ui/SignIn';
 import { SnapPage } from './ui/snap/SnapPage';
-import { landing } from './ui/settings/routes';
+import { FirstStop } from './ui/settings/routes';
 import './styles/app.css';
 
 // Before anything async: the browser may offer its install dialog (beforeinstallprompt) right away.
@@ -51,31 +54,27 @@ if (invited) {
   history.replaceState(null, '', '/');
 }
 
-async function loadConfig(): Promise<RuntimeConfig | null> {
+async function loadConfig(): Promise<BootConfig> {
   const params = new URLSearchParams(location.search);
   if (params.has('demo')) sessionStorage.setItem(DEMO_KEY, '1');
   // `?demo=1&new=1`: the demo as a new person sees it, so the getting-started steps can be walked (docs/GETTING-STARTED.md).
   if (params.has('demo') && params.has('new')) sessionStorage.setItem(DEMO_NEW_KEY, '1');
-  if (sessionStorage.getItem(DEMO_KEY)) return null;
-  try {
-    const res = await fetch('/config.json', { cache: 'no-store' });
-    if (!res.ok || !(res.headers.get('content-type') ?? '').includes('json')) return null;
-    return (await res.json()) as RuntimeConfig;
-  } catch {
-    return null;
-  }
+  if (sessionStorage.getItem(DEMO_KEY)) return { kind: 'none' };
+  return readConfig();
 }
 
-type Boot = { store: Store; auth: Auth | null };
+type Boot = { store: Store; auth: Auth | null; provider?: HueApiProvider };
 
-async function boot(): Promise<Boot> {
-  const cfg = await loadConfig();
-  if (!cfg) {
+async function boot(): Promise<Boot | null> {
+  const found = await loadConfig();
+  if (found.kind === 'unreachable') return null;
+  if (found.kind === 'none') {
     const store = new Store(new DemoProvider(undefined, { fresh: sessionStorage.getItem(DEMO_NEW_KEY) === '1' }));
     followSky(store);
     void store.boot();
     return { store, auth: null };
   }
+  const cfg = found.config;
   const auth = new Auth(cfg.auth, cfg.region);
   // Somebody else was signed in on this device: the invite is for the person opening it now.
   if (invited && auth.email?.toLowerCase() !== invited) auth.clear();
@@ -83,17 +82,21 @@ async function boot(): Promise<Boot> {
   const store = new Store(provider, { status: auth.hasSession ? 'booting' : 'signed_out' });
   followSky(store);
   void store.boot();
-  return { store, auth };
+  return { store, auth, provider };
 }
 
 declare global { interface Window { __lumenStore?: Store } }
 
 function App({ ctx }: { ctx: Boot }) {
-  const { store, auth } = ctx;
+  const { store, auth, provider } = ctx;
   window.__lumenStore = store; // for tests and the console
   useEffect(() => {
     const vis = () => store.setVisible(document.visibilityState === 'visible');
-    const on = () => store.setOnline(true);
+    const on = () => {
+      store.setOnline(true);
+      // Opened with no internet: nobody has to find "Try again" once it is back.
+      if (store.get().status === 'error') void store.retry();
+    };
     const off = () => store.setOnline(false);
     document.addEventListener('visibilitychange', vis);
     window.addEventListener('online', on);
@@ -106,24 +109,35 @@ function App({ ctx }: { ctx: Boot }) {
   }, [store]);
   return (
     <StoreContext.Provider value={store}>
-      <Gate auth={auth} />
+      <Gate auth={auth} provider={provider} />
     </StoreContext.Provider>
   );
 }
 
-function Gate({ auth }: { auth: Auth | null }) {
+/** Where this start opens (settings/routes.ts). */
+const firstStop = new FirstStop();
+
+function Gate({ auth, provider }: Pick<Boot, 'auth' | 'provider'>) {
   const store = useAppStore();
   const status = useApp((s) => s.status);
   const message = useApp((s) => s.message);
+  const unticked = useApp((s) => needsTick(s.me));
+  /** Ticked here: if the home can't be reached after that, the screen says so and doesn't ask for the tick again. */
+  const [agreed, setAgreed] = useState(false);
   // Photographs of the home and its place pack never stay on a device you have signed out of (docs/LOOK.md "Photographs", docs/PLACE.md).
   const signOut = auth ? () => { forgetPhotos(); void store.forgetPlace().then(() => auth.signOut()); } : undefined;
   const signIn = () => { store.signedOut(); history.replaceState(null, '', '/'); };
 
   if (status === 'signed_out' && auth) {
+    firstStop.again();
     return <SignIn auth={auth} reason={message} invited={invited} onSignedIn={() => (auth.switched ? location.assign('/') : store.signedIn())} />;
   }
   if (status === 'booting') {
     return <Splash title="Lumen" text="Finding your lights…" />;
+  }
+  if (unticked && provider && signOut && !(agreed && status === 'error')) {
+    // Before anything of a home: without the tick the API refuses all of it (docs/SIGNUP.md "The gate").
+    return <ConsentGate api={provider} email={auth?.email} onTicked={() => { setAgreed(true); void store.retry(); }} onSignOut={signOut} />;
   }
   if (status === 'hue_busy') {
     // Hue said "too many requests" before the home loaded: no dead end, the app tries again by itself.
@@ -141,7 +155,7 @@ function Gate({ auth }: { auth: Auth | null }) {
     );
   }
   // Back from Philips: My lights. Signed in with no bridge yet: Settings is the first stop.
-  const to = landing(location.pathname, location.search, status === 'unlinked');
+  const to = firstStop.to(location.pathname, location.search, status === 'unlinked');
   if (to) history.replaceState(null, '', to);
   return <Shell email={auth?.email} onSignOut={signOut} onSignIn={auth ? signIn : leaveDemo} />;
 }
@@ -159,12 +173,26 @@ function Splash({ title, text, children }: { title: string; text: string; childr
   );
 }
 
+/** Nothing of this device's own to open yet, and no way to ask: it starts by itself when the internet is back. */
+function Unreachable() {
+  useEffect(() => {
+    const again = () => location.reload();
+    window.addEventListener('online', again);
+    return () => window.removeEventListener('online', again);
+  }, []);
+  return (
+    <Splash title="Can't reach Lumen right now" text={NETWORK_TEXT}>
+      <button className="btn primary large" onClick={() => location.reload()}>Try again</button>
+    </Splash>
+  );
+}
+
 if (location.pathname === '/snap') {
   // The phone camera's page (docs/LAYOUT-IMPORT.md "Phone camera"): no sign-in, no home, only the photo tour.
-  void loadConfig().then((cfg) => {
+  void loadConfig().then((found) => {
     createRoot(document.getElementById('root')!).render(
       <StrictMode>
-        <SnapPage apiBase={cfg?.apiBase ?? null} />
+        {found.kind === 'unreachable' ? <Unreachable /> : <SnapPage apiBase={found.kind === 'config' ? found.config.apiBase : null} />}
       </StrictMode>,
     );
   });
@@ -172,7 +200,7 @@ if (location.pathname === '/snap') {
   boot().then((ctx) => {
     createRoot(document.getElementById('root')!).render(
       <StrictMode>
-        <App ctx={ctx} />
+        {ctx ? <App ctx={ctx} /> : <Unreachable />}
       </StrictMode>,
     );
   });
