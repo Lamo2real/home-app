@@ -128,7 +128,7 @@ const WEATHER = /* glsl */ `{
     float rubbed = stNoise(q * vec2(1.7, 2.1) + 15.0) * 0.5 + stNoise(q * vec2(5.3, 6.1)) * 0.3 + stNoise(q * 17.0) * 0.4 * (1.0 - smoothstep(0.03, 0.09, wide)) + 0.2 * smoothstep(0.03, 0.09, wide);
     // A leaking joint of the gutter here and there: one run under it, as wide and as long as it happens to be, and clean wall between.
     float lane = floor(q.x / 2.7), lot = stH2(vec2(lane, 3.0)), mid_ = (0.25 + 0.5 * stH2(vec2(lane, 11.0))) * 2.7, half_ = 0.09 + 0.3 * stH2(vec2(lane, 17.0)), long_ = 0.8 + 6.0 * pow(stH2(vec2(lane, 23.0)), 2.0), fall = (eaves - v) / long_;
-    float drip = step(lot, 0.3) * (0.35 + 0.65 * stH2(vec2(lane, 29.0))) * (1.0 - smoothstep(0.1, 1.0, fall)) * smoothstep(half_, 0.0, abs(q.x - lane * 2.7 - mid_) * (1.0 + 0.8 * fall)) * (0.55 + 0.75 * stNoise(vec2(q.x * 19.0, v * 0.5)));
+    float drip = step(lot, 0.42) * (0.35 + 0.65 * stH2(vec2(lane, 29.0))) * (1.0 - smoothstep(0.1, 1.0, fall)) * smoothstep(half_, 0.0, abs(q.x - lane * 2.7 - mid_) * (1.0 + 0.8 * fall)) * (0.55 + 0.75 * stNoise(vec2(q.x * 19.0, v * 0.5)));
     float l = dot(wall, vec3(0.2126, 0.7152, 0.0722)); wall = mix(wall, l * vec3(1.13, 1.02, 0.83), 0.16 + 0.34 * smoothstep(0.3, 0.75, field));
     wall *= (0.86 + 0.26 * field) * (1.0 + (0.17 + 0.17 * smoothstep(0.02, 0.07, wide)) * (rubbed - 0.6)) * mix(vec3(1.0), vec3(0.7, 0.68, 0.65), min(1.0, drip * (0.6 + 0.6 * old)));
     wall *= mix(vec3(1.0), vec3(0.66, 0.63, 0.59), 0.75 * smoothstep(3.4, 0.3, v + 2.4 * (field - 0.4)));
@@ -248,9 +248,9 @@ const WALL_COLOR = () => /* glsl */ `
         vec2 by = -sign(sunT.xy) * 0.05; float cast_ = stSpan(x + by.x * -1.0, -hw - 0.15, hw + 0.15, pw.x) * stSpan(y - by.y, y0 - 0.02, y1 + 0.17, pw.y) * close * (1.0 - band); stSunK *= 1.0 - 0.7 * cast_; stSkyK *= 1.0 - 0.2 * cast_; wall = mix(wall, trim, band * 0.9);
         float sill = stSpan(x, -hw - 0.12, hw + 0.12, pw.x) * stSpan(y, y0 - 0.07, y0, pw.y) * close; wall = mix(wall, vec3(0.3, 0.31, 0.32), sill * 0.75);
         float drop = 0.2 * sunT.y / sz; stSunK *= 1.0 - 0.95 * close * stSpan(x, -hw - 0.12, hw + 0.12, pw.x + 0.02) * stSpan(y, y0 - 0.07 - drop, y0 - 0.07, pw.y + 0.01);
-        // Rain off one end of a sill, at one window in four, never the same length or strength twice.
+        // Rain off one end of a sill, at two windows in five, never the same length or strength twice.
         float end_ = stH2(cell + vec2(x > 0.0 ? 7.7 : 3.1, 29.0)), much = stH2(cell + vec2(x > 0.0 ? 5.3 : 1.9, 53.0)), down_ = (y0 - 0.07 - y) / (0.3 + 0.55 * much * much);
-        float run = step(end_, 0.22) * step(0.0, down_) * (1.0 - smoothstep(0.1, 1.0, down_)) * smoothstep(0.05 + 0.09 * end_ / 0.22, 0.0, abs(abs(x) - hw - 0.04)) * (0.6 + 0.6 * stNoise(vec2(u * 23.0, y * 0.7))); wall *= mix(vec3(1.0), vec3(0.6, 0.57, 0.53), min(1.0, run * (0.45 + 0.6 * much)) * close);
+        float run = step(end_, 0.42) * step(0.0, down_) * (1.0 - smoothstep(0.1, 1.0, down_)) * smoothstep(0.05 + 0.09 * end_ / 0.42, 0.0, abs(abs(x) - hw - 0.04)) * (0.6 + 0.6 * stNoise(vec2(u * 23.0, y * 0.7))); wall *= mix(vec3(1.0), vec3(0.6, 0.57, 0.53), min(1.0, run * (0.45 + 0.6 * much)) * close);
       }
       if (kind > 0.5 && kind < 1.5) { // the shop's name board
         float board = stSpan(x, -hw, hw, pw.x) * stSpan(y, y1 + 0.08, y1 + 0.52, pw.y); vec3 bc = mix(vec3(0.05, 0.07, 0.09), mix(vec3(0.3, 0.06, 0.05), vec3(0.06, 0.2, 0.15), step(0.5, s3)), step(0.45, stH2(vec2(seed * 91.0, 3.0))));
@@ -301,10 +301,10 @@ const WALL_COLOR = () => /* glsl */ `
       float sheen = smoothstep(0.1, 1.15, (g.y - y0) / (y1 - y0) + 0.9 * (stH2(cell + step(0.0, g.x) * 3.3 + 23.0) - 0.5) + 0.35 * clamp(v / 18.0, 0.0, 1.0)) * (1.0 - stNight);
       // Over the front it changes: a bright cloud in some panes, deep blue in others, and some look into the room.
       float hang = stH2(cell + step(0.0, g.x) * 5.1 + 3.0) - 0.5, drift = stNoise(vec2(u * 0.13 + seed * 9.0, v * 0.17 + seed * 5.0) + hang * 0.9), cloud = smoothstep(0.38, 0.72, stNoise(vec2(u * 0.4, v * 0.42 + seed * 3.0) + drift * 2.0 + hang * 2.0));
-      vec3 up_ = mix(stHaze, stZenith, 0.55 + 0.4 * abs(R.y)); up_ = mix(up_ * vec3(0.72, 0.8, 0.9), up_ * vec3(1.42, 1.34, 1.22), cloud);
+      vec3 up_ = mix(stHaze, stZenith, 0.55 + 0.4 * abs(R.y)); up_ = mix(up_ * vec3(0.54, 0.6, 0.67), up_ * vec3(1.42, 1.34, 1.22), cloud);
       // Seen from above, a pane shows the street and the dark ground floors over there.
       mirror *= mix(vec3(1.0), mix(vec3(0.44, 0.5, 0.58), vec3(1.0), smoothstep(-0.55, 0.05, R.y)), 1.0 - stNight);
-      mirror = mix(mirror, up_, clamp(sheen * mix(0.2, 0.95, drift), 0.0, 0.85)); F = mix(F, max(F, 0.42 * drift + 0.06), (1.0 - stNight) * step(kind, 1.5));
+      mirror = mix(mirror, up_, clamp(sheen * mix(0.2, 0.95, drift), 0.0, 0.85)); F = mix(F, max(F, mix(0.03, 0.58, smoothstep(0.25, 0.75, drift + 0.4 * hang))), (1.0 - stNight) * step(kind, 1.5));
       stGlow = glass * ((1.0 - F) * behind + F * mirror); stGlass = glass;
       // ---- frame, reveal
       vec3 fc = kind > 1.5 ? mix(vec3(0.14, 0.075, 0.04), vec3(0.05, 0.09, 0.075), step(0.5, stH2(vec2(seed * 77.0, 1.0)))) : kind > 0.5 ? vec3(0.06, 0.06, 0.065) : frameC;

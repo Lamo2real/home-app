@@ -203,9 +203,9 @@ export function parkLamp(h: number): THREE.BufferGeometry { return new Shape().p
 export function lampStandIn(): THREE.BufferGeometry { return new Shape().pole(0, -0.3, 0, 0, 0.29, 0.1, linear('#3a4043'), 8).pole(0, -0.38, -0.3, 0, 0.19, 0.19, linear('#e9e4d6'), 8, 0.4, LOOK.glow).done(); }
 /** A round bush of leafy twigs: flat pieces of the leaf picture, turned every way, over a dark core. One metre high. */
 export function bush(n: number): THREE.BufferGeometry {
-  const s = new Solid({ tone: 4, look: 4, uv: 2 }), c = linear('#30351f'), more = (k: number) => [[k, k, k, 1], [240, 0, LOOK.leaf, 0]], N = 6;
+  const s = new Solid({ tone: 4, look: 4, uv: 2 }), c = linear('#4b5430'), more = (k: number) => [[k, k, k, 1], [240, 0, LOOK.leaf, 0]], N = 6, heart = n < 30 ? 0.8 : 1; // from far off few twigs hide its middle: it is smaller there
   const id: number[][] = [];
-  for (let j = 0; j <= N; j++) { const row: number[] = [], v = (j / N) * Math.PI; for (let i = 0; i <= N * 2; i++) { const w = (i / (N * 2)) * Math.PI * 2, k = 0.25 + 0.04 * Math.sin(w * 3 + j); row.push(s.corner(Math.sin(v) * Math.cos(w) * k, 0.3 + Math.cos(v) * k, Math.sin(v) * Math.sin(w) * k, Math.sin(v) * Math.cos(w), Math.cos(v), Math.sin(v) * Math.sin(w), [...c, 1], [240, 0, LOOK.plain, 0], [0, 0])); } id.push(row); }
+  for (let j = 0; j <= N; j++) { const row: number[] = [], v = (j / N) * Math.PI; for (let i = 0; i <= N * 2; i++) { const w = (i / (N * 2)) * Math.PI * 2, k = heart * (0.25 + 0.04 * Math.sin(w * 3 + j)); row.push(s.corner(Math.sin(v) * Math.cos(w) * k, 0.3 + Math.cos(v) * k, Math.sin(v) * Math.sin(w) * k, Math.sin(v) * Math.cos(w), Math.cos(v), Math.sin(v) * Math.sin(w), [...c, 1], [240, 0, LOOK.plain, 0], [0, 0])); } id.push(row); }
   for (let j = 0; j < N; j++) for (let i = 0; i < N * 2; i++) { const p = id[j]![i]!, q = id[j]![i + 1]!, d = id[j + 1]![i]!, e = id[j + 1]![i + 1]!; if (j) s.tri(p, q, e); if (j < N - 1) s.tri(p, e, d); }
   for (let i = 0; i < n; i++) {
     const up = 1 - 1.75 * ((i + 0.5) / n), w = i * 2.39996, r = Math.sqrt(Math.max(0, 1 - up * up)), d = new THREE.Vector3(Math.cos(w) * r, up, Math.sin(w) * r).normalize(), size = (0.34 + 0.1 * chance(i, 3)) * (n < 30 ? 1.4 : 1); // few twigs are larger ones, or its dark middle shows from the air

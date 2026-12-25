@@ -310,7 +310,7 @@ vec3 stMirrored(vec2 from, vec3 d) {
     stC = mix(stC, vec3(0.19, 0.155, 0.11) * (0.75 + 0.5 * stN3), 0.75 * worn_);
     stC *= 1.0 - 0.28 * smoothstep(0.05, 0.36, side_) * (1.0 - step(0.5, side_));
     float stone_ = stSpan2(side_, 0.36, 0.56, e_) * smoothstep(0.2, 0.34, stNoise(stG * 0.9 + 63.0));
-    stC = mix(stC, vec3(0.34, 0.33, 0.305) * (0.78 + 0.4 * stHash(floor(stG * 1.6) + 11.0)), 0.9 * stone_);
+    stC = mix(stC, vec3(0.46, 0.445, 0.41) * (0.74 + 0.4 * stHash(floor(stG * 1.6) + 11.0)), 0.9 * stone_);
   }`}
   // A bed is dark earth with low plants, fewer in winter; rock is pale and cracked; water is dark and mirrors the sky.
   vec3 stO = stRoadHere ? vec3(0.0) : smoothstep(0.32, 0.68, stOv + vec3(0.24, 0.08, 0.16) * (stN3 - 0.5));

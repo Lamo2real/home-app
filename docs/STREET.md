@@ -120,7 +120,7 @@ else comes from flat maps seen from above, worked out in the browser:
   Houses are two cells smaller in it, or a wall slantwise to the map throws a row of scallops along its foot.
 - **How much sky** each place sees, worked out once: narrow streets and courtyards are darker.
 - **The street lamps** are one picture of light, worked out once, with houses in the way. From dusk it fades in. No
-  real light is added, however many lamps there are. Each lamp has a pool of its own (`lampMap`), a little stronger, longer or yellower than the next one's and never white on pale paving: brightest right under its head, less with every metre and with no rim anywhere, and past its pool its warmth is soon gone: between two lamps the road is a dark cool grey, lit by the sky alone (`TOWN` leaves the ground most of its cool). Nothing warm is spread over open ground, or it would all be one muddy brown. At night a small warm glow stands at each lamp's
+  real light is added, however many lamps there are. Each lamp has a pool of its own (`lampMap`), a little stronger, longer or yellower than the next one's and never white on pale paving: brightest right under its head, less with every metre and with no rim anywhere, and past its pool its warmth is soon gone: between two lamps the road is a dark cool grey, lit by the sky alone (`TOWN` leaves the ground most of its cool). Nothing warm is spread over open ground, or it would all be one muddy brown. People and what stands about take the lamps' light on the side that turns to them, and the town's sky all round. At night a small warm glow stands at each lamp's
   head, so you can see where the light comes from, from the air too (one draw call for all; none without a graphics card).
   Shop windows, and the home's own building, light the pavement right before them.
 - **Night** is dark over the roofs and lit below: a yard or a lane also gets a little light from the windows round it. What no lamp
@@ -197,7 +197,7 @@ mesh, so they cost triangles but no draw calls.
 `clear.ts`. In the building view a house that hides more than a tenth of the near walls of the home's own house goes, and
 comes back when it hides less than a twentieth. So does one that hides more than 16 % of the pavement and the street at the foot of
 those walls: a building seen without its street stands on nothing. It fades in a quarter of a second as a fine grain; with Reduce Motion it
-is simply gone. On its plot lies a small garden: a lawn with narrow gravel paths (`ground.ts`), bushes along its rim, a small tree or two and a bench (`crowd.ts` `gardens`); nothing of what grows there is drawn while the house stands. While you fly in, walk or look out of a window every house stands. The lamps'
+is simply gone. On its plot lies a small garden, with shrubs of five sizes (`SHRUBS`) and four greens (`stShrub`) and a sunken row of stones between lawn and path: a lawn with narrow gravel paths (`ground.ts`), bushes along its rim, a small tree or two and a bench (`crowd.ts` `gardens`); nothing of what grows there is drawn while the house stands. While you fly in, walk or look out of a window every house stands. The lamps'
 wires stay to be seen from the air, fainter with distance, and end at 170 m: a lamp never hangs on nothing.
 
 In a tall picture (a phone) every house goes that is nearer to the eye than 86 % of the way home (`TALL`): from so far off its roof would fill the lower half of the screen and hide the street.

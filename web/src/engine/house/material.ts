@@ -339,7 +339,7 @@ void hsSurface() {
     c = mix(c, c * mix(vec3(1.05, 1.0, 0.9), vec3(0.95, 1.0, 1.08), bay_), 0.85 * own_);
     // Under a sill and under the eaves rain takes the dust down in thin threads, each ending where it happens to: there the wall has less of the sky too, so its own shade says where that is.
     float drip_ = smoothstep(0.03, 0.34, 1.0 - vHsShade) * smoothstep(0.42, 0.74, hsNoise(vec2(vHsUv.x * 7.3, vHsUv.y * 0.35 + 3.0)) * 0.6 + hsNoise(vec2(vHsUv.x * 19.0, vHsUv.y * 0.6 + 41.0)) * 0.4);
-    c *= mix(vec3(1.0), vec3(0.6, 0.575, 0.53), mix(0.62, 0.34, hsOut) * drip_);
+    c *= mix(vec3(1.0), vec3(0.6, 0.575, 0.53), mix(0.42, 0.26, hsOut) * drip_);
     // Right under a ledge, and in the corner beside a surround, the sun and the wall opposite do not reach either, and the dust stays there.
     c *= mix(vec3(1.0), vec3(0.5, 0.48, 0.46), smoothstep(mix(0.82, 0.98, max(own_, 0.5 * hsOut)), 0.3, vHsShade));
     // The street's dirt: strongest at the foot, its upper edge uneven.
