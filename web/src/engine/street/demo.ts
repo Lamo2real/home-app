@@ -47,9 +47,9 @@ function house(outline: P2[], id: number, shops: boolean, floors: number): Stree
   const style: WindowStyle = modern ? pick(c(7), ['broad', 'one'] as const) : pick(c(7), ['cross', 'cross', 'cross', 'two', 'cross'] as const);
   return {
     outline, holes: [], base: null, eaves,
-    roof: { kind, top: eaves + (kind === 'flat' ? 0.6 : kind === 'mansard' ? 3.6 : between(c(8), 3.4, 4.8)), look: cover, ridge: null, color: cover === 'clay' ? pick(c(9), ['#7a5341', '#6c493a', '#84604c'] as const) : cover === 'seam' ? pick(c(9), ['#5d6468', '#474d52', '#6c777d', '#5f6669', '#5a6f65', '#4f3a33'] as const) : '#6c6f70' },
+    roof: { kind, top: eaves + (kind === 'flat' ? 0.6 : kind === 'mansard' ? 3.6 : between(c(8), 3.4, 4.8)), look: cover, ridge: null, color: cover === 'clay' ? pick(c(9), ['#7a5341', '#6c493a', '#84604c'] as const) : cover === 'seam' ? pick(c(9), ['#5d6468', '#3b4044', '#7b858a', '#54483f', '#5f7a6c', '#5c3a30', '#474d52', '#6f5a4c'] as const) : '#6c6f70' },
     wall: { look, color: look === 'plaster' ? pick(c(10), PLASTER) : look === 'brick' ? pick(c(10), BRICK) : pick(c(10), STONE) },
-    windows: { style, floors, ground, bay: modern ? between(c(11), 3.2, 4) : between(c(11), 2.5, 3.2), width: modern ? 2.3 : between(c(12), 1.05, 1.35), height: modern ? 1.45 : between(c(13), 1.65, 1.95), frame: modern ? '#2f3336' : pick(c(14), FRAMES) },
+    windows: { style, floors, ground, bay: modern ? between(c(11), 3.2, 4) : between(c(11), 2.15, 2.75), width: modern ? 2.4 : between(c(12), 1.1, 1.4), height: modern ? 1.55 : between(c(13), 1.75, 2.05), frame: modern ? '#2f3336' : pick(c(14), FRAMES) },
     shops,
   };
 }
