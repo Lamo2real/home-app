@@ -6,6 +6,7 @@
  */
 import type { HousePoint } from '../../lib/house-spec';
 import { insideBy } from '../../lib/facade';
+import { CUT_SHARE } from '../../lib/room-sight';
 import { Panes, Solid, type V3 } from './mesh';
 
 /** As many walls as may stand before one home. */
@@ -24,16 +25,22 @@ const PROUD = 0.014;
 const COURSE = [-0.13, 0.03, 0.065] as const;
 /** The stone coping on the cut: how far it stands out over the plaster, how high it stands over the cut (the home's own bricks lie under it), how far it hangs down before the plaster, and its bevel, metres. */
 const COPING = { out: 0.06, up: 0.05, down: 0.035, bevel: 0.022 } as const;
-/** How far the sawn face of a wall lies behind its end: a lower wall that meets it there hides the rest of it. */
+/** How far the end face of a wall lies behind its end: a lower wall that meets it there hides the rest of it. */
 const SAWN = 0.004;
-/** What a corner's third mark says (house/material.ts): the coping's stone; the wall sawn through, bricks between two coats of plaster. */
+/** What a corner's third mark says (house/material.ts): the coping's stone; the plaster of the room on the side of a wall's end. */
 export const MARK = { coping: 4, sawn: 8 } as const;
 /** A corner this high is on top of its wall, wherever that is cut, a little under it a little under that (house/material.ts). */
 const TOP = 1000;
-/** The share of its height a wall towards you keeps (engine/index.ts, the dollhouse cut). */
-const LOW = 0.4;
+/** Where a whole wall meets one that is cut low, the low one goes up to it in steps: how much of the way each of them stands, and how long it is, metres. */
+const STEPS = [0.58, 0.3, 0.11] as const, STEP = 0.3;
+/** As many steps as there may be round one home: three at both walls of six corners. */
+const MOST = 36;
+/** The heights the shader is told: of the walls, of their ends, of the steps. */
+export const TOPS = FRONTS * 2 + MOST;
 
-export type HomeFront = { solid: Solid; panes: Panes; ways: HousePoint[] };
+/** A step on wall `k`, up to wall `to`: it stands there while `k` is cut and `to` is not. */
+type Step = { k: number; to: number; share: number };
+export type HomeFront = { solid: Solid; panes: Panes; ways: HousePoint[]; steps: Step[] };
 type Way = { w: number; n: HousePoint; u: HousePoint; c: number; a: number; b: number; mat: number; cap: number };
 
 /** Half as thick as an outer wall of a home is, metres: its middle runs on the rooms' line. */
@@ -64,9 +71,9 @@ function outerWalls(rooms: readonly HousePoint[][]): { n: HousePoint; c: number;
   return whole;
 }
 
-/** `walls`: the built walls (which way they face, and how far out they stand); `rooms`: the home on the plan. */
-export function homeFront(solid: Solid, panes: Panes, walls: readonly (readonly [number, number, number])[], rooms: readonly HousePoint[][]): HomeFront | null {
-  const out: HomeFront = { solid: new Solid(), panes: new Panes(), ways: [] }, found: Way[] = [];
+/** `walls`: the built walls (which way they face, and how far out they stand); `rooms`: the home on the plan; `high`: how high its walls are. */
+export function homeFront(solid: Solid, panes: Panes, walls: readonly (readonly [number, number, number])[], rooms: readonly HousePoint[][], high = 2.5): HomeFront | null {
+  const out: HomeFront = { solid: new Solid(), panes: new Panes(), ways: [], steps: [] }, found: Way[] = [];
   const corners = solid.pos.length / 3, reach = new Map<number, [number, number, number]>();
   for (let i = 0; i < corners; i++) {
     const w = solid.mat[i * 4 + 3]!, n = walls[w - 1];
@@ -94,6 +101,12 @@ export function homeFront(solid: Solid, panes: Panes, walls: readonly (readonly 
     let left: [number, number][] = [[from, to]];
     for (const f of fronts) if (f.n[0] * n[0] + f.n[1] * n[1] > 0.95 && Math.abs(c - f.c) < NEAR) left = left.flatMap(([a, b]): [number, number][] => (f.b <= a || f.a >= b ? [[a, b]] : [[a, f.a], [f.b, b]]));
     for (const [a, b] of left) if (b - a > 0.5 && found.length < FRONTS) found.push({ w: -1, n, u: [n[1], -n[0]], c: c + WALL, a: a === from ? a - WALL : a, b: b === to ? b + WALL : b, mat: found[0]!.mat, cap: WALL + OVER });
+  }
+  // Such a wall goes on to the face of the front it meets at a corner: ending behind it, its end stood back in a slot of its own.
+  for (const f of found) if (f.w < 0) for (const g of fronts) {
+    const way = g.n[0] * f.u[0] + g.n[1] * f.u[1];
+    if (way > 0.95 && Math.abs(g.c - f.b) < 0.95) f.b = g.c;
+    if (way < -0.95 && Math.abs(-g.c - f.a) < 0.95) f.a = -g.c;
   }
   out.ways = found.map((f) => f.n);
 
@@ -140,31 +153,56 @@ export function homeFront(solid: Solid, panes: Panes, walls: readonly (readonly 
   // The cut itself, and the two ends of each wall.
   found.forEach((f, k) => {
     out.solid.wall = k;
-    const face = (p: V3[], n: V3, shade: number | number[]) => out.solid.face(p.map((q) => world(f, q)), p.map(([s, y, d]) => [s, n[1] ? d : Math.min(y, 3)]), f.mat, shade, n);
+    const face = (p: V3[], n: V3, shade: number | number[]) => out.solid.face(p.map((q) => world(f, q)), p.map(([s, y, d]) => [Math.abs(n[0] * f.u[0] + n[2] * f.u[1]) > 0.5 ? d : s, n[1] ? d : Math.min(y, 3)]), f.mat, shade, n);
     /** A part of the cut itself: `uv` in metres, along it and across it. */
     const cut = (mark: number, p: V3[], uv: HousePoint[], n: V3, shade: number | number[]) => {
       const from = out.solid.mat.length;
       out.solid.face(p.map((q) => world(f, q)), uv, f.mat, shade, n);
       for (let i = from + 2; i < out.solid.mat.length; i += 4) out.solid.mat[i] = mark;
     };
-    // The coping: one course of stone round the whole cut, over the plaster's edge and the bricks, its long edges broken; the next wall's lies a hair higher, so they never fight for a pixel where they meet.
-    const { out: lip, up, down, bevel } = COPING, y2 = TOP + up + k * 0.0012, a = f.a - lip, b = f.b + lip, turn = Math.SQRT1_2;
-    const side: [HousePoint, number][] = [[[0, TOP - down], 0.35], [[lip, TOP - down], 1], [[lip, y2 - bevel], 1], [[lip - bevel, y2], 1], [[bevel - f.cap, y2], 1], [[-f.cap, y2 - bevel], 1], [[-f.cap, TOP], 0.8]];
-    const ways: V3[] = [[0, -1, 0], [f.n[0], 0, f.n[1]], [f.n[0] * turn, turn, f.n[1] * turn], [0, 1, 0], [-f.n[0] * turn, turn, -f.n[1] * turn], [-f.n[0], 0, -f.n[1]]];
-    let round = 0;
-    ways.forEach((n, i) => {
-      const [[d0, h0], s0] = side[i]!, [[d1, h1], s1] = side[i + 1]!, next = round + Math.hypot(d1 - d0, h1 - h0);
-      cut(MARK.coping, [[a, h0, d0], [b, h0, d0], [b, h1, d1], [a, h1, d1]], [[a, round], [b, round], [b, next], [a, next]], n, i ? [s0, s0, s1, s1] : 0.35);
-      round = next;
-    });
-    for (const [s, way] of [[a, -1], [b, 1]] as const) cut(MARK.coping, side.map(([[d, h]]): V3 => [s, h, d]), side.map(([[d, h]]): HousePoint => [s, h - TOP + d]), [f.u[0] * way, 0, f.u[1] * way], 1);
+    // The coping: one course of stone, over the plaster's edge and the bricks, its long edges broken; the next wall's lies a hair higher, so they never fight for a pixel where they meet.
+    const { out: lip, up, down, bevel } = COPING;
+    const coping = (a: number, b: number) => {
+      const y2 = TOP + up + k * 0.0012, turn = Math.SQRT1_2;
+      const side: [HousePoint, number][] = [[[0, TOP - down], 0.35], [[lip, TOP - down], 1], [[lip, y2 - bevel], 1], [[lip - bevel, y2], 1], [[bevel - f.cap, y2], 1], [[-f.cap, y2 - bevel], 1], [[-f.cap, TOP], 0.8]];
+      const ways: V3[] = [[0, -1, 0], [f.n[0], 0, f.n[1]], [f.n[0] * turn, turn, f.n[1] * turn], [0, 1, 0], [-f.n[0] * turn, turn, -f.n[1] * turn], [-f.n[0], 0, -f.n[1]]];
+      let round = 0;
+      ways.forEach((n, i) => {
+        const [[d0, h0], s0] = side[i]!, [[d1, h1], s1] = side[i + 1]!, next = round + Math.hypot(d1 - d0, h1 - h0);
+        cut(MARK.coping, [[a, h0, d0], [b, h0, d0], [b, h1, d1], [a, h1, d1]], [[a, round], [b, round], [b, next], [a, next]], n, i ? [s0, s0, s1, s1] : 0.35);
+        round = next;
+      });
+      for (const [s, way] of [[a, -1], [b, 1]] as const) cut(MARK.coping, side.map(([[d, h]]): V3 => [s, h, d]), side.map(([[d, h]]): HousePoint => [s, h - TOP + d]), [f.u[0] * way, 0, f.u[1] * way], 1);
+    };
+    coping(f.a - lip, f.b + lip);
+    // At a corner, up to the wall that meets it there: three steps, each a piece of the wall in plaster under a stone of its own.
+    for (const [end, way] of [[f.a, 1], [f.b, -1]] as const) {
+      const at: HousePoint = [f.u[0] * end + f.n[0] * f.c, f.u[1] * end + f.n[1] * f.c];
+      const to = found.findIndex((g, j) => j !== k && Math.abs(g.n[0] * f.n[0] + g.n[1] * f.n[1]) < 0.5 && [g.a, g.b].some((e) => Math.hypot(g.u[0] * e + g.n[0] * g.c - at[0], g.u[1] * e + g.n[1] * g.c - at[1]) < 0.7));
+      if (to < 0 || out.steps.length + STEPS.length > MOST) continue;
+      // From that wall's face in the room.
+      const g = found[to]!, inner = (g.n[0] * f.u[0] + g.n[1] * f.u[1]) * (g.c - g.cap);
+      STEPS.forEach((share, i) => {
+        out.solid.wall = FRONTS * 2 + out.steps.length;
+        out.steps.push({ k, to, share });
+        const s0 = inner + way * STEP * i, s1 = s0 + way * STEP, tall = high * (1 - CUT_SHARE) * share, foot = TOP - tall + 0.02, y0 = high * CUT_SHARE, y1 = y0 + tall;
+        out.solid.face(([[s0, foot, 0], [s1, foot, 0], [s1, TOP, 0], [s0, TOP, 0]] as V3[]).map((q) => world(f, q)), [[s0, y0], [s1, y0], [s1, y1], [s0, y1]], f.mat, 1, [f.n[0], 0, f.n[1]]);
+        out.solid.face(([[s1, foot, 0], [s1, foot, -f.cap], [s1, TOP, -f.cap], [s1, TOP, 0]] as V3[]).map((q) => world(f, q)), [[0, y0], [f.cap, y0], [f.cap, y1], [0, y1]], f.mat, 1, [f.u[0] * way, 0, f.u[1] * way]);
+        cut(MARK.sawn, [[s0, foot, -f.cap], [s1, foot, -f.cap], [s1, TOP, -f.cap], [s0, TOP, -f.cap]], [[s0, y0], [s1, y0], [s1, y1], [s0, y1]], [-f.n[0], 0, -f.n[1]], 1);
+        coping(Math.min(s0, s1 + way * lip), Math.max(s0, s1 + way * lip));
+      });
+    }
+    out.solid.wall = k;
     // The shade it throws on the plaster.
     face([[f.a, TOP - down - 0.2, 0.002], [f.b, TOP - down - 0.2, 0.002], [f.b, TOP - down, 0.002], [f.a, TOP - down, 0.002]], [f.n[0], 0, f.n[1]], [1, 1, 0.2, 0.2]);
-    if (f.w < 0) {
-      out.solid.wall = k + FRONTS;
-      for (const [end, way] of [[f.a, -1], [f.b, 1]] as const) cut(MARK.sawn, [[end + way * 0.002, FOOT, 0], [end + way * 0.002, TOP, 0], [end + way * 0.002, TOP, -f.cap], [end + way * 0.002, FOOT, -f.cap]], [[0, 0], [0, 3], [f.cap, 3], [f.cap, 0]], [f.u[0] * way, 0, f.u[1] * way], 1);
-      return;
+    // Where the wall that met it is cut lower, a wall ends in plaster: right across it as outside, and round the corner to the home's own wall as in the room.
+    out.solid.wall = k + FRONTS;
+    for (const [end, way] of [[f.a, -1], [f.b, 1]] as const) {
+      const s = end - way * SAWN, into = s - way * (f.cap + 0.06);
+      face([[s, FOOT, 0], [s, TOP, 0], [s, TOP, -f.cap], [s, FOOT, -f.cap]].map((q) => q as V3), [f.u[0] * way, 0, f.u[1] * way], 1);
+      cut(MARK.sawn, [[s, FOOT, -f.cap], [s, TOP, -f.cap], [into, TOP, -f.cap], [into, FOOT, -f.cap]], [[0.1, 0], [0.1, 3], [0.16 + f.cap, 3], [0.16 + f.cap, 0]], [-f.n[0], 0, -f.n[1]], 1);
     }
+    if (f.w < 0) return;
     // The floor's edge: a course round the home where its floor lies on the storey below, and the shade it throws on the wall there.
     out.solid.wall = k;
     const [y0, y1, d] = COURSE;
@@ -173,23 +211,14 @@ export function homeFront(solid: Solid, panes: Panes, walls: readonly (readonly 
     face([[f.a, y0, 0], [f.b, y0, 0], [f.b, y0, d], [f.a, y0, d]], [0, -1, 0], 0.4);
     face([[f.a, y0 - 0.1, 0.001], [f.b, y0 - 0.1, 0.001], [f.b, y0, PROUD], [f.a, y0, PROUD]], [f.n[0], 0, f.n[1]], [1, 1, 0.35, 0.35]);
     face([[f.a, y1, PROUD], [f.b, y1, PROUD], [f.b, y1 + 0.09, 0.001], [f.a, y1 + 0.09, 0.001]], [f.n[0], 0, f.n[1]], [0.6, 0.6, 1, 1]);
-    out.solid.wall = k + FRONTS;
-    // Where the wall that met it is cut lower, a wall ends in the same sawn bricks: right across it, and round the corner to the home's own wall.
-    for (const [end, way] of [[f.a, -1], [f.b, 1]] as const) {
-      const s = end - way * SAWN, into = s - way * (f.cap + 0.06);
-      cut(MARK.sawn, [[s, FOOT, 0], [s, TOP, 0], [s, TOP, -f.cap], [s, FOOT, -f.cap]], [[0, 0], [0, 3], [f.cap, 3], [f.cap, 0]], [f.u[0] * way, 0, f.u[1] * way], 1);
-      cut(MARK.sawn, [[s, FOOT, -f.cap], [s, TOP, -f.cap], [into, TOP, -f.cap], [into, FOOT, -f.cap]], [[0.1, 0], [0.1, 3], [0.16 + f.cap, 3], [0.16 + f.cap, 0]], [-f.n[0], 0, -f.n[1]], 1);
-    }
   });
   return out;
 }
 
-/** How high each of them stands (and, from `FRONTS` on, its two ends), seen by a camera that looks from `x, z` (level, one long): as the home's own walls behind them. */
-export function frontTops(ways: readonly HousePoint[], x: number, z: number, wall: number, tops: Float32Array): void {
-  // A hair under the dark cap of the home's own wall.
-  ways.forEach((n, k) => {
-    const to = n[0] * x + n[1] * z;
-    tops[k] = wall * (to > 0.3 ? LOW : 1) - 0.01;
-    tops[k + FRONTS] = tops[k]!;
-  });
+/** How high each of them stands (from `FRONTS` on its two ends, then the steps), seen by a camera that looks from `x, z` (level, one long): as the home's own walls behind them. */
+export function frontTops({ ways, steps }: Pick<HomeFront, 'ways' | 'steps'>, x: number, z: number, wall: number, tops: Float32Array): void {
+  const low = ways.map((n) => n[0] * x + n[1] * z > 0.3), at = (share: number) => wall * share - 0.01; // a hair under the cap of the home's own wall
+  low.forEach((is, k) => { tops[k] = tops[k + FRONTS] = at(is ? CUT_SHARE : 1); });
+  // A step that is not needed lies far below, out of every picture.
+  steps.forEach((s, i) => { tops[FRONTS * 2 + i] = low[s.k] && !low[s.to] ? at(CUT_SHARE + (1 - CUT_SHARE) * s.share) : -1e4; });
 }

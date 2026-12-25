@@ -57,7 +57,8 @@ import { WalkHide } from './walk-hide';
 import { CELL, FarShapes } from './lod';
 import { outlook } from './sectors';
 import { onCeiling } from './furniture/lamps';
-import { CUT_SHARE, gapFor, HomeCut, type Cuts, type Gap } from './home-cut';
+import { HomeCut, wholeWalls, type Cuts } from './home-cut';
+import { CUT_SHARE } from '../lib/room-sight';
 import { PERSON_FILE, WalkRig, type WalkFigure } from './walk-rig';
 import { StreetHost, type StreetWeather } from './street/in-home';
 import { WindowViewLayer } from './window-views';
@@ -793,7 +794,7 @@ export async function createHouse(
       }
       aimOutside();
       if (controls.update()) { more = true; anchorsDirty = true; }
-      updateCutaway();
+      if (updateCutaway()) more = true;
     }
 
     if (fadeTween && stepFade(now)) more = true;
@@ -944,22 +945,23 @@ export async function createHouse(
   const camDir = new THREE.Vector3();
   /** The lamp whose panel is open (ui.lamp). By day the sun drowns a lamp: this one alone is drawn as strong as SHOWN. */
   let shownLamp: string | null = null;
-  function updateCutaway() {
+  /** True while an inner wall is on its way. */
+  function updateCutaway(): boolean {
     const walls = model.walls;
-    if (!walls) return;
+    if (!walls) return false;
     camDir.copy(camera.position).sub(controls.target);
     camDir.y = 0;
-    if (camDir.lengthSq() < 1e-6) return;
+    if (camDir.lengthSq() < 1e-6) return homeCut.moving;
     camDir.normalize();
     // Shadows do not change: full-height shadow-only twins (build.ts) block the sun, not these.
-    const cuts = new Map<number, Gap | 'all'>();
+    const cuts = new Map<number, 'all'>();
     for (const o of walls.children) {
       const u = o.userData as { wall?: boolean; exterior?: boolean; nx?: number; nz?: number; index?: number };
       if (u.wall && u.exterior && u.nx! * camDir.x + u.nz! * camDir.z > 0.3) cuts.set(u.index!, 'all');
     }
     const rays = lampRays(cuts);
     // A machine with no graphics card makes nothing new: there a wall is drawn low as it is.
-    if (light.software) { squash(walls, cuts); return; }
+    if (light.software) { squash(walls, cuts); return false; }
     const cutsThrough = (f: Furniture) => {
       const [w, h, d] = furnitureSize(f), turn = ((f.rotation ?? 0) * Math.PI) / 180, c = Math.cos(turn), s = Math.sin(turn);
       return rays.some(({ p, r }) => {
@@ -971,7 +973,8 @@ export async function createHouse(
         return false;
       });
     };
-    homeCut.update(model, cuts, cutsThrough);
+    homeCut.update(model, cuts, cutsThrough, reducedMotion() ? undefined : performance.now());
+    return homeCut.moving;
   }
   const homeCut = new HomeCut();
   let squashed: Cuts = new Map();
@@ -983,30 +986,29 @@ export async function createHouse(
       const hung = u.exterior ? null : o.children.find((c) => c.name === 'dressing');
       if (hung) hung.visible = !low;
     }
-    squashed = new Map([...cuts].map(([i]) => [i, 'all'] as const));
+    squashed = new Map(cuts);
   }
 
   /**
-   * The walls between you and the lamp whose panel is open get a gap, so the lamp itself is what its ring is round
-   * (docs/LOOK.md "Lamps"): only there, the rest of them stands. Gone again when another lamp is picked. The lines from the
+   * The walls between you and the lamp whose panel is open go down, each as far as it runs, so the lamp itself is what its
+   * ring is round (docs/LOOK.md "Lamps"). Up again when another lamp is picked. The lines from the
    * lamp to you come back, for what stands in their way.
    */
-  function lampRays(cuts: Map<number, Gap | 'all'>): { p: THREE.Vector3; r: THREE.Vector3 }[] {
+  function lampRays(cuts: Map<number, 'all'>): { p: THREE.Vector3; r: THREE.Vector3 }[] {
     const v = shownLamp ? views.get(shownLamp) : undefined;
     if (!v) return [];
-    const side = new THREE.Vector3(-camDir.z, 0, camDir.x), need = new Map<number, [number, number]>();
+    const side = new THREE.Vector3(-camDir.z, 0, camDir.x), need = new Set<number>();
     // Its middle and both its sides.
     const rays = [0, -0.3, 0.3].map((k) => { const p = v.source.clone().addScaledVector(side, k); return { p, r: camera.position.clone().sub(p) }; });
     for (const { p, r } of rays) model.layout.walls.forEach((w, i) => {
       if (cuts.has(i)) return;
-      const ux = w.b[0] - w.a[0], uz = w.b[1] - w.a[1], den = r.x * uz - r.z * ux, len = Math.hypot(ux, uz);
+      const ux = w.b[0] - w.a[0], uz = w.b[1] - w.a[1], den = r.x * uz - r.z * ux;
       if (Math.abs(den) < 1e-9) return;
       const dx = w.a[0] - p.x, dz = w.a[1] - p.z, t = (dx * uz - dz * ux) / den, s = (dx * r.z - dz * r.x) / den;
       if (!(t > 0.002 && t < 1 && s >= -0.02 && s <= 1.02 && p.y + r.y * t < (w.height && w.height > 0 ? w.height : WALL_HEIGHT))) return;
-      const n = need.get(i);
-      need.set(i, n ? [Math.min(n[0], s * len), Math.max(n[1], s * len)] : [s * len, s * len]);
+      need.add(i);
     });
-    for (const [i, [a, b]] of need) cuts.set(i, gapFor(model.layout.walls[i]!, a, b, homeCut.cuts.get(i)));
+    for (const i of wholeWalls(model.layout.walls, need)) cuts.set(i, 'all');
     return rays;
   }
 

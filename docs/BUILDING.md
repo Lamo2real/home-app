@@ -93,7 +93,7 @@ cut open at its floor, with the street round it: the navy grid is only in the to
 - **Outside, the camera looks a little lower the nearer and the lower it is** (`camera-fit.ts` `aimDown`): what the scene bar would hide is
   the foot of the building and its pavement. The whole building on screen: at its middle, as the flight leaves it. On an upright phone
   the camera stays a little higher (`LOWEST`), or the roof across the street hides the street.
-- **The cut is a real section** (`house/front.ts`): one stone coping lies on all the home's outer walls, over the plaster's edge and over the bricks, with broken edges, a small overhang, mortar joints and the shade it throws. Where a wall is cut lower, the one that meets it ends in sawn brick between its coats of plaster (`MARK.sawn`; inner walls: `endOf` in build.ts).
+- **The cut is a real section** (`house/front.ts`): one stone coping lies on all the home's outer walls, over the plaster's edge and over the bricks, with broken edges, a small overhang, mortar joints and the shade it throws. At a corner where a whole wall meets a low one, the low one goes up to it in three steps, each under a stone of its own (`STEPS`; `frontTops` says which stand). The ends of walls are plastered (`MARK.sawn`: the side that looks into the room).
 - **From the street** the whole house stands between the bars (`fitUpright`, camera-fit.ts): the lower the camera, the further off it stays, so no roof is behind the keys. From the air you may go as near as you like.
 - **Reduce motion:** no flight and no fade, a cut to the end.
 - The engine draws only while the camera or the fade moves: the building view, standing still, draws nothing

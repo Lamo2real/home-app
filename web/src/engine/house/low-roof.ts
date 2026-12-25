@@ -52,8 +52,14 @@ function halves(shape: Corner[], a: HousePoint, b: HousePoint): [Corner[], Corne
 }
 
 const area2 = (r: readonly HousePoint[]) => r.reduce((t, p, i) => { const q = r[(i + 1) % r.length]!; return t + p[0] * q[1] - q[0] * p[1]; }, 0);
-/** The rooms out to the far side of their walls. */
-const wideRooms = (rooms: readonly HousePoint[][]): HousePoint[][] => rooms.filter((r) => r.length > 2).map((r) => insetRing(r, r.map(() => (area2(r) > 0 ? -SKIN : SKIN))));
+/** The rooms, that much wider on every side. */
+const wideRooms = (rooms: readonly HousePoint[][], by: number): HousePoint[][] => rooms.filter((r) => r.length > 2).map((r) => insetRing(r, r.map(() => (area2(r) > 0 ? -by : by))));
+/**
+ * Beside the home's wall the roof is a section, as in a model of a house: each layer ends a little before the one on it. From where to where
+ * from the rooms' line it lies open, and how far under the roof's face, metres; `mark`: what it is of (house/material.ts).
+ */
+const LAYERS = [{ to: 0.68, in: 0.56, under: 0.035, mark: 12 }, { to: 0.56, in: 0.4, under: 0.075, mark: 16 }, { to: 0.4, in: 0.21, under: 0.29, mark: 20 }] as const;
+const ENDS = LAYERS[0].to;
 /** A room's wall is a front where the house ends this near behind it. */
 const FRONT = 0.95;
 /** Where a front runs right before the rooms, all from their walls out past it: no strip of the roof's edge stays on the home. */
@@ -82,7 +88,7 @@ const size = (s: Corner[]) => Math.hypot(...s.slice(1, -1).reduce((t, c, i): V3 
 
 /** `from` without what lies over the rooms, closed towards them with an upright side as high as the roof is there (`height`, engine y; null off the roof). */
 export function cutRound(from: Solid, rooms: readonly HousePoint[][], inFrom: (p: HousePoint) => number, height: (p: HousePoint) => number | null, mat: number): Solid {
-  const out = new Solid(), wide = wideRooms(rooms), fronts = before(rooms, inFrom);
+  const out = new Solid(), wide = wideRooms(rooms, ENDS), fronts = before(rooms, inFrom);
   // Every room in triangles that all go round the same way: a triangle is taken out of a shape side by side.
   const cutters = [...wide, ...fronts].flatMap((r) => THREE.ShapeUtils.triangulateShape(r.map(([x, z]) => new THREE.Vector2(x, z)), []).map((t) => {
     const [a, b, c] = t.map((i) => r[i!]!) as [HousePoint, HousePoint, HousePoint];
@@ -103,11 +109,12 @@ export function cutRound(from: Solid, rooms: readonly HousePoint[][], inFrom: (p
     }
     const n = from.nor.slice(i * 3, i * 3 + 3) as V3;
     // A cut along a side leaves slivers without area.
-    for (const s of shapes) if (size(s) > 1e-4) out.face(s.map((c) => c.p), s.map((c) => c.uv), from.mat[i * 4]!, from.mat[i * 4 + 1]! / 255, n);
+    for (const s of shapes) if (size(s) > 1e-3) out.face(s.map((c) => c.p), s.map((c) => c.uv), from.mat[i * 4]!, from.mat[i * 4 + 1]! / 255, n);
   }
-  // The side towards the rooms, a step at a time: it follows the roof's slopes.
-  for (const r of wide) r.forEach((a, i) => {
-    const b = r[(i + 1) % r.length]!, l = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.ceil(l / 0.2));
+  // The side towards the rooms, a step at a time: it follows the roof's slopes. The tin ends first, then the boards under it, the wool between the rafters, the floor's concrete.
+  const rings = [ENDS, ...LAYERS.map((l) => l.in)].map((by) => wideRooms(rooms, by));
+  wide.forEach((r, which) => r.forEach((a, i) => {
+    const j = (i + 1) % r.length, b = r[j]!, l = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.ceil(l / 0.2));
     if (l < 1e-6) return;
     const u: HousePoint = [(b[0] - a[0]) / l, (b[1] - a[1]) / l];
     let away: HousePoint = [u[1], -u[0]];
@@ -116,12 +123,29 @@ export function cutRound(from: Solid, rooms: readonly HousePoint[][], inFrom: (p
       const p: HousePoint = [a[0] + (u[0] * l * k) / n + away[0] * 0.02, a[1] + (u[1] * l * k) / n + away[1] * 0.02];
       return [...wide, ...fronts].some((q) => insideBy(p, q) > 0.01) ? null : height(p);
     };
-    for (let k = 0; k < n; k++) {
-      const h0 = top(k), h1 = top(k + 1);
-      if (h0 === null || h1 === null) continue;
-      const at = (s: number, y: number): V3 => [a[0] + (u[0] * l * s) / n, y, a[1] + (u[1] * l * s) / n], x0 = (l * k) / n, x1 = (l * (k + 1)) / n;
-      out.face([at(k, -0.1), at(k + 1, -0.1), at(k + 1, h1 + 0.03), at(k, h0 + 0.03)], [[x0, 0], [x1, 0], [x1, h1], [x0, h0]], mat, 0.85, [-away[0], 0, -away[1]]);
+    /** Along this side, `s` of its steps on, as far out as layer `q` ends. */
+    const at = (q: number, s: number, y: number): V3 => { const c = rings[q]![which]!, p = c[i]!, e = c[j]!; return [p[0] + ((e[0] - p[0]) * s) / n, y, p[1] + ((e[1] - p[1]) * s) / n]; };
+    const put = (p: V3[], nor: V3, mark: number, shade: number) => {
+      const from = out.mat.length;
+      out.face(p, p.map((c): HousePoint => [c[0] * u[0] + c[2] * u[1], nor[1] ? c[0] * away[0] + c[2] * away[1] : c[1]]), mat, shade, nor);
+      for (let c = from + 2; c < out.mat.length; c += 4) out.mat[c] = mark;
+    };
+    const home: V3 = [-away[0], 0, -away[1]];
+    const tops = Array.from({ length: n + 1 }, (_, k) => top(k));
+    for (let k = 0, e = 1; k < n; k = e, e = k + 1) {
+      const h0 = tops[k]!, h = tops[e]!;
+      if (h0 === null || h === null) continue;
+      // As far on as the roof goes in one straight line.
+      while (e < n && tops[e + 1] !== null && Math.abs(tops[e + 1]! - h0 - (h - h0) * (e + 1 - k)) < 0.004) e++;
+      const h1 = tops[e]!;
+      const deep = (h: number, under: number) => Math.max(h - under, -0.015 - under * 0.02);
+      put([at(0, k, deep(h0, LAYERS[0].under)), at(0, e, deep(h1, LAYERS[0].under)), at(0, e, h1 + 0.03), at(0, k, h0 + 0.03)], home, 0, 0.85);
+      LAYERS.forEach((q, i) => {
+        const y0 = deep(h0, q.under), y1 = deep(h1, q.under), next = LAYERS[i + 1];
+        put([at(i, k, y0), at(i, e, y1), at(i + 1, e, y1), at(i + 1, k, y0)], [0, 1, 0], q.mark, 0.9);
+        put([at(i + 1, k, next ? deep(h0, next.under) : -0.1), at(i + 1, e, next ? deep(h1, next.under) : -0.1), at(i + 1, e, y1), at(i + 1, k, y0)], home, q.mark, 0.8);
+      });
     }
-  });
+  }));
   return out;
 }

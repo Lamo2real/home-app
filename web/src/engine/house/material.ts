@@ -18,7 +18,7 @@ import type { HouseKind, HouseMaterial, HouseWindow } from '../../lib/house-spec
 import { drawsPlain } from '../light/no-card';
 import { quickLight } from '../light/quick';
 import { AJAR, OPEN, TEAR, TEARS } from './mesh';
-import { FRONTS } from './front';
+import { TOPS } from './front';
 import { SHOP_GLSL, SHOPS } from './shops';
 import { registerMaterial } from '../light/materials';
 import { SUN_LEAST } from '../light/moods';
@@ -101,7 +101,7 @@ export function houseUniforms(materials: HouseMaterial[], windows: HouseWindow[]
     /** 1: the house is open: what lies pressed on the cut is plain and dark. */
     hsLid: { value: 0 },
     /** The home's own front (house/front.ts), 0 for anything else: how high each of its walls stands. */
-    hsFront: { value: 0 }, hsTops: { value: new Float32Array(FRONTS * 2) },
+    hsFront: { value: 0 }, hsTops: { value: new Float32Array(TOPS) },
     hsGround: { value: ground },
     /** Where the first floor over the ground lies, over the ground, and how high a floor is, metres: a front was plastered floor by floor. */
     hsFloors: { value: new THREE.Vector2(floors[0], floors[1]) },
@@ -234,7 +234,8 @@ flat varying float vHsMat; varying vec2 vHsUv; varying float vHsShade; varying f
 float hwBand(float p, float a, float b, float w) { return smoothstep(a - w, a + w, p) * (1.0 - smoothstep(b - w, b + w, p)); }
 vec3 hsColour; vec3 hsBump; float hsRough; float hsMetal; float hsOpen; float hsFlat; float hsSheet; float hsPale;
 #define HS_COPING (vHsRim > 5e3 && vHsRim < 1.5e4)
-#define HS_SAWN (vHsRim > 1.5e4 && vHsRim < 1e5)
+#define HS_SAWN (vHsRim > 1.5e4 && vHsRim < 2.5e4)
+#define HS_LAYER (vHsRim > 2.5e4 && vHsRim < 1e5)
 void hsSurface() {
   int i = int(vHsMat + 0.5);
   vec4 A = hsMatA[i], B = hsMatB[i], C = hsMatC[i], D = hsMatD[i];
@@ -388,14 +389,16 @@ void hsSurface() {
     hsColour *= mix(vec3(1.0), vec3(0.42, 0.4, 0.38), joint);
     hsRough = 0.9; hsMetal = 0.0; hsBump = vec3(0.0, 0.0, 1.0); hsOpen = vHsShade; hsSheet = 0.0;
   } else if (HS_SAWN) {
-    // The wall sawn through: courses of brick in their mortar, a coat of plaster outside.
-    vec2 q = vec2(vHsUv.x, vHsUv.y) / vec2(0.25, 0.077); float row = floor(q.y); q.x += 0.5 * mod(row, 2.0);
-    vec2 e = (0.5 - abs(fract(q) - 0.5)) * vec2(0.25, 0.077), w = vec2(fwidth(vHsUv.x), fwidth(vHsUv.y)) * 0.7;
-    float brick = smoothstep(0.004, 0.007 + w.x, e.x) * smoothstep(0.004, 0.007 + w.y, e.y) * (1.0 - smoothstep(0.03, 0.09, max(w.x, w.y)) * 0.25);
-    vec3 stone = vec3(0.462, 0.275, 0.188) * (0.8 + 0.4 * hsHash2(vec2(floor(q.x), row))) * (0.9 + 0.2 * hsNoise(vHsUv * 60.0));
-    hsColour = mix(vec3(0.62, 0.53, 0.43), stone, brick);
-    hsColour = mix(vec3(0.76, 0.69, 0.59), hsColour, smoothstep(0.022, 0.024 + w.x, vHsUv.x));
+    // The side of a wall's end that looks into the room: painted plaster, as the room's own walls.
+    hsColour = vec3(0.79, 0.74, 0.66) * (0.97 + 0.06 * hsNoise(vHsP.xz * 6.0 + vHsP.y * 6.0));
     hsRough = 0.95; hsMetal = 0.0; hsBump = vec3(0.0, 0.0, 1.0); hsOpen = 1.0; hsSheet = 0.0;
+  } else if (HS_LAYER) {
+    // The roof beside the home, open layer by layer (low-roof.ts LAYERS): boards, wool, concrete.
+    float fine = 1.0 - smoothstep(0.004, 0.02, wide), grain = hsNoise(vHsUv * vec2(9.0, 60.0));
+    if (vHsRim < 4.4e4) { float b = vHsUv.x / 0.16, gap = (0.5 - abs(fract(b) - 0.5)) * 0.16; hsColour = vec3(0.25, 0.175, 0.115) * (0.8 + 0.4 * hsHash(floor(b) + 3.0)) * (1.0 + 0.3 * fine * (grain - 0.5)) * mix(1.0, 0.35, (1.0 - smoothstep(0.004, 0.008 + 0.7 * fwidth(vHsUv.x), gap)) * min(1.0, 0.012 / max(fwidth(vHsUv.x), 0.012) + 0.3)); }
+    else if (vHsRim < 4.8e4) hsColour = vec3(0.4, 0.34, 0.23) * (0.8 + 0.25 * hsNoise(vHsUv * 14.0) + 0.2 * fine * hsNoise(vHsUv * 70.0));
+    else hsColour = vec3(0.3, 0.29, 0.275) * (0.86 + 0.2 * hsNoise(vHsUv * 5.0) + 0.16 * fine * hsNoise(vHsUv * 90.0));
+    hsRough = 0.95; hsMetal = 0.0; hsBump = vec3(0.0, 0.0, 1.0); hsOpen = vHsShade; hsSheet = 0.0;
   }
 }
 // The relief's normal in the surface's own directions, from how its picture lies on the screen.
@@ -670,7 +673,8 @@ bool hsHidden(float wall) { uint w = uint(wall + 0.5); return ((hsBehind[w >> 5]
 `;
 
 const VERTEX_HEAD = /* glsl */ `
-uniform float hsCut; uniform float hsTop; uniform float hsOut; uniform float hsFront; uniform float hsTops[${FRONTS * 2}];
+uniform float hsCut; uniform float hsTop; uniform float hsOut; uniform float hsFront; uniform vec4 hsTops[${TOPS / 4}];
+float hsTopOf(float wall) { int i = int(wall + 0.5); return hsTops[i >> 2][i & 3]; }
 varying vec3 vHsP; varying vec3 vHsN;
 // What stands over the cut lies just under it, the highest on top.
 float hsSink(float y) { return y <= hsCut ? y : hsCut - 0.002 - max(hsTop - y, 0.0) * 0.008; }
@@ -786,7 +790,7 @@ export function wallMaterial(u: HouseUniforms): THREE.MeshStandardMaterial {
     Object.assign(s.uniforms, u);
     s.vertexShader = s.vertexShader
       .replace('#include <common>', `#include <common>\n${VERTEX_HEAD}${BEHIND}\nattribute vec4 hsMat; uniform float hsLid; flat varying float vHsMat; varying vec2 vHsUv; varying float vHsShade; varying float vHsTear; varying float vHsY; varying float vHsOver; flat varying float vHsRim;`)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvHsMat = hsMat.x; vHsShade = hsMat.y / 255.0; vHsUv = uv; vHsTear = abs(normal.y) < 0.1 && uv.x > ${(TEAR * 0.75).toFixed(1)} ? floor(uv.x / ${TEAR.toFixed(1)} + 0.25) : 0.0; vHsUv.x -= ${TEAR.toFixed(1)} * vHsTear; vHsTear /= ${TEARS.toFixed(1)}; vHsY = hsFront > 0.5 && position.y > 900.0 ? 0.0 : position.y;\n${VERTEX_BODY.replace('HS_TOP', '(position.y > 900.0 ? hsTops[int(hsMat.w + 0.5)] + position.y - 1000.0 : 1e6)')}\nvHsRim = hsFront > 0.5 ? hsTops[int(hsMat.w + 0.5)] : 1e6;\nif (hsMat.z > 3.5) vHsRim = hsMat.z > 7.5 ? 2e4 : 1e4;\nvHsOver = position.y > hsCut && abs(hsMat.z - 1.0) > 0.5 ? 1.0 : 0.0;\nif (position.y > hsCut) transformed.y = mix(transformed.y, vHsOver > 0.5 ? hsCut : hsCut - 0.025, hsLid);\n${leftOut(`(${BEFORE.walls} || hsHidden(hsMat.w))`)}`);
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvHsMat = hsMat.x; vHsShade = hsMat.y / 255.0; vHsUv = uv; vHsTear = abs(normal.y) < 0.1 && uv.x > ${(TEAR * 0.75).toFixed(1)} ? floor(uv.x / ${TEAR.toFixed(1)} + 0.25) : 0.0; vHsUv.x -= ${TEAR.toFixed(1)} * vHsTear; vHsTear /= ${TEARS.toFixed(1)}; vHsY = hsFront > 0.5 && position.y > 900.0 ? 0.0 : position.y;\n${VERTEX_BODY.replace('HS_TOP', '(position.y > 900.0 ? hsTopOf(hsMat.w) + position.y - 1000.0 : 1e6)')}\nvHsRim = hsFront > 0.5 ? hsTopOf(hsMat.w) : 1e6;\nif (hsMat.z > 3.5) vHsRim = hsMat.z > 11.5 ? 3e4 + 1e3 * hsMat.z : hsMat.z > 7.5 ? 2e4 : 1e4;\nvHsOver = position.y > hsCut && abs(hsMat.z - 1.0) > 0.5 ? 1.0 : 0.0;\nif (position.y > hsCut) transformed.y = mix(transformed.y, vHsOver > 0.5 ? hsCut : hsCut - 0.025, hsLid);\n${leftOut(`(${BEFORE.walls} || hsHidden(hsMat.w))`)}`);
     s.fragmentShader = s.fragmentShader
       .replace('#include <shadowmap_pars_fragment>', `#include <shadowmap_pars_fragment>\n${counts(COMMON + WALLS, u)}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\nif (vHsY > vHsRim) discard;\n${GONE}${OPEN_CUT}hsSurface();\ndiffuseColor.rgb = hsColour;`)
@@ -880,7 +884,7 @@ export function paneMaterial(u: HouseUniforms): THREE.MeshStandardMaterial {
     Object.assign(s.uniforms, u);
     s.vertexShader = s.vertexShader
       .replace('#include <common>', `#include <common>\n${VERTEX_HEAD}\nattribute vec4 hsWin; attribute vec4 hsInfo; varying vec4 vHwAt; flat varying vec4 vHwInfo;`)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvHwAt = hsWin; vHwInfo = hsInfo;\n${VERTEX_BODY.replace('HS_TOP', 'hsTops[int(hsInfo.w * 0.25 + 0.1)]')}\nvHwAt.y -= position.y - vHsP.y;\n${leftOut(BEFORE.panes)}`);
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvHwAt = hsWin; vHwInfo = hsInfo;\n${VERTEX_BODY.replace('HS_TOP', 'hsTopOf(floor(hsInfo.w * 0.25 + 0.1))')}\nvHwAt.y -= position.y - vHsP.y;\n${leftOut(BEFORE.panes)}`);
     s.fragmentShader = s.fragmentShader
       .replace('#include <shadowmap_pars_fragment>', `#include <shadowmap_pars_fragment>\n${counts(COMMON + OPENINGS_GLSL, u)}`)
       .replace('#include <color_fragment>', '#include <color_fragment>\nhw = hwLook();\ndiffuseColor.rgb = hw.colour;')

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { KIND, ROOF_DEEP, SECTION_Y, sectionGeometry } from '../src/engine/house/section';
 import { buildHouse, lowRoof } from '../src/engine/house/build';
 import { DEMO_HOUSE } from '../src/engine/house/demo-house';
-import { FRONTS, frontTops, homeFront, MARK } from '../src/engine/house/front';
+import { FRONTS, frontTops, homeFront, MARK, TOPS } from '../src/engine/house/front';
 import { LOW_RISE } from '../src/engine/house/low-roof';
 import { insideBy, outsideBy } from '../src/lib/facade';
 import { seatHouse } from '../src/lib/house-spec';
@@ -117,17 +117,22 @@ describe('the home\'s own front', () => {
       walls.add(mat[i * 4 + 3]!); ups.add(Math.round(nor[i * 3 + 1]! * 100));
       d.push(pos[i * 3 + 1]! - 1000);
     }
-    expect(walls.size).toBe(front.ways.length);
+    expect(walls.size).toBe(front.ways.length + front.steps.length); // and a stone on every step at a corner
     expect(Math.min(...d)).toBeLessThan(-0.02); // it hangs down before the plaster
     expect(Math.max(...d)).toBeGreaterThan(0.03); // and lies over the bricks (build.ts capOf: at most 0.025 over the cut)
     expect([...ups].sort((a, b) => a - b)).toEqual([-100, 0, 71, 100]);
     expect(mat.some((m, i) => i % 4 === 2 && m === MARK.sawn)).toBe(true);
   });
   it('is cut low towards you and whole on the far side; a house without rooms near a wall has none', () => {
-    const tops = new Float32Array(FRONTS * 2), low = front.ways.map(([x, z]) => z > 0.9 || x > 0.9);
-    frontTops(front.ways, Math.SQRT1_2, Math.SQRT1_2, 2.5, tops);
-    // Its two ends stand as high as the wall itself: beside a low one you see it sawn through.
-    front.ways.forEach((_, k) => { expect(tops[k]).toBeCloseTo(low[k] ? 0.99 : 2.49, 3); expect(tops[k + FRONTS]).toBe(tops[k]); });
+    const tops = new Float32Array(TOPS), low = front.ways.map(([x, z]) => z > 0.9 || x > 0.9);
+    frontTops(front, Math.SQRT1_2, Math.SQRT1_2, 2.5, tops);
+    // Its two ends stand as high as the wall itself: beside a low one you see it end.
+    front.ways.forEach((_, k) => { expect(tops[k]).toBeCloseTo(low[k] ? 0.29 : 2.49, 3); expect(tops[k + FRONTS]).toBe(tops[k]); });
+    // Where a low one meets a whole one it goes up to it in three steps, each under the last; no other step is in the picture.
+    const up = front.steps.map((s, i) => ({ ...s, y: tops[FRONTS * 2 + i]! })).filter((s) => s.y > -100);
+    expect(up.length).toBeGreaterThanOrEqual(6);
+    expect(up.length % 3).toBe(0);
+    up.forEach((s, i) => { expect(low[s.k] && !low[s.to]).toBe(true); expect(s.y).toBeGreaterThan(0.4); expect(s.y).toBeLessThan(i % 3 ? up[i - 1]!.y : 2); });
     expect(homeFront(built.solid.home, built.panes.home, built.walls, [])).toBeNull();
   });
 });
