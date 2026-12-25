@@ -125,7 +125,7 @@ else comes from flat maps seen from above, worked out in the browser:
   head, so you can see where the light comes from, from the air too (one draw call for all; none without a graphics card).
   Shop windows, and the home's own building, light the pavement right before them.
 - **The light that comes back** (`engine/light/street-glow.ts`, `glowOf` in `maps.ts`): one more flat picture, 0.64 MB (0.2 on a phone), made with the lamps'.
-  In rgb what each shop window throws on the pavement, warm or nearly white by the shop; in a how light the ground is round about, the pools run into one another.
+  In rgb what each shop window throws on the pavement, warm or paler by the shop, never near white (beside the lamps that is a cold patch); in a how light the ground is round about, the pools run into one another.
   Walls read it two metres before themselves, all else right below: most goes to what faces down (balconies, bays, awnings), none to what faces up, and it
   is gone about four floors up. The home's own house reads the same picture (`hsStreet`). Without a street, or without a graphics card, nothing of it is there.
 - **Night** is dark over the roofs and lit below: a yard or a lane also gets a little light from the windows round it. What no lamp

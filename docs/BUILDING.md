@@ -325,6 +325,7 @@ catches more. In it the sky ends at a roof with a chimney, bent by the old glass
 
 **What the weather does to the stone** (`WALLS`): every length of a surround, a corner stone or the cornice has a shade of its own, with soot in soft runs.
 What lies open to the rain (the top of the cornice, a hood, a sill) is covered with folded zinc: bare plaster there was a white band round the house.
+At night the town's sky lies on it, low down too: zinc is dark, and without that light it was a black line round every floor. With the home open the walls round it also keep a warm breath of the lit windows, so the home stands in a yard and not in a hole.
 Window frames were not all painted in the same year: some are white, most have gone cream or grey.
 
 ### Shops

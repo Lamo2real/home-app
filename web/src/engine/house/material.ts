@@ -934,6 +934,11 @@ if (HS_COPING || HS_SAWN) {
     reflectedLight.directDiffuse = hsPlain(reflectedLight.directDiffuse, grey, k); reflectedLight.indirectDiffuse = hsPlain(reflectedLight.indirectDiffuse, grey, k); reflectedLight.directSpecular = hsPlain(reflectedLight.directSpecular, grey, k); reflectedLight.indirectSpecular = hsPlain(reflectedLight.indirectSpecular, grey, k); } }
 // Over the lamps the town's sky still gives roofs and upper walls a faint cool light, as it does the houses round it (street/light.ts TOWN).
 reflectedLight.indirectDiffuse += hsMoon * (1.0 - hsOut) * (1.0 - hsCutOpen) * smoothstep(5.0, 13.0, vHsP.y - hsGround) * hsOpen * RECIPROCAL_PI * hsColour / (1.0 + 9.0 * dot(hsColour, vec3(0.2126, 0.7152, 0.0722))) * (1.0 - metalnessFactor) * (1.0 + 0.8 * max(vHsN.y, 0.0)) * vec3(0.068, 0.074, 0.084);
+// Zinc is dark: without a light of its own it would be a black line round every floor. That sky lies on the ledges low down too, and on all of them where the open home holds the house back;
+// there the walls keep a breath of the windows round them, warm and most of it low. Roofs have their own light.
+{ float high_ = vHsP.y - hsGround, up_ = max(vHsN.y, 0.0), low_ = mix(1.0 - smoothstep(5.0, 13.0, high_), 1.0, hsCutOpen);
+  reflectedLight.indirectDiffuse += hsMoon * (1.0 - hsOut) * (1.0 - step(0.1, hsRoof[int(vHsMat + 0.5)])) * smoothstep(2.0, 3.5, high_) * hsOpen * RECIPROCAL_PI * hsColour / (1.0 + 9.0 * dot(hsColour, vec3(0.2126, 0.7152, 0.0722))) * (1.0 - metalnessFactor)
+    * (1.4 * up_ * low_ * vec3(0.075, 0.073, 0.07) + hsCutOpen * (1.0 - abs(vHsN.y)) * mix(1.2, 0.45, smoothstep(4.0, 15.0, high_)) * vec3(0.084, 0.07, 0.056)); }
 #ifdef LT_LIT
 // At night the cut is as quiet a warm grey as the inner walls' tops beside it (materials/palette.ts capNight): black, it was a gap round the rooms.
 if (HS_COPING || HS_SAWN) { reflectedLight.directDiffuse *= 1.0 - hsLit; reflectedLight.indirectDiffuse = mix(reflectedLight.indirectDiffuse, dot(hsColour, vec3(0.3, 0.59, 0.11)) * capTint * 0.26 * capNight * mix(vec3(1.0), ltOut.g / max(ltOut.rgb, vec3(0.05)), step(0.5, ltOut.w)) * (0.6 + 0.4 * vHsN.y), hsLit); }
