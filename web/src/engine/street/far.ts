@@ -9,7 +9,7 @@ import { drawsPlain } from '../light/no-card';
 import { outside, type StreetLight } from './light';
 import { Solid, chance, linear } from './solid';
 
-const WALLS = ['#cdbb97', '#c9a98a', '#b9b1a3', '#d8cdb8', '#b58069', '#c7b187', '#9d8f80', '#dcd6c9'], ROOFS = ['#6d7276', '#87949b', '#7d5a4e', '#585b60', '#9aa19f', '#6b5f58'];
+const WALLS = ['#cdbb97', '#a88468', '#b9b1a3', '#e6dfd1', '#a5664c', '#c7b187', '#857767', '#e2dccf', '#c1924c', '#d2b69a', '#9fae90', '#bfa988'], ROOFS = ['#6d7276', '#93a0a6', '#8a4f3c', '#43474c', '#a8a79e', '#6b5f58', '#5f8074', '#9a6448'];
 /** Chimneys on a roof that is near enough to have a shape. */
 const STACKS = 3;
 /** How wide one house of a row is, metres. The shader begins another one at the same places. */
@@ -62,7 +62,9 @@ const ROW = /* glsl */ `
 // Curtains in some panes, sky in the upper part of others, and the lintel's shade over each.
 const PANES = /* glsl */ `float who = stHash(id + 11.0), top_ = smoothstep(0.5, 0.78, f.y); vec3 dark = vec3(0.075, 0.085, 0.1);
       vec3 pane = who < 0.28 ? vec3(0.34, 0.32, 0.28) * (1.0 - 0.45 * top_) : mix(dark, vec3(0.24, 0.31, 0.4), (who > 0.62 ? 0.75 : 0.25) * (1.0 - stNight) * smoothstep(0.3, 0.7, f.y)) * (1.0 - 0.5 * smoothstep(0.7, 0.8, f.y));
-      c = mix(c, mix(pane, vec3(0.13, 0.145, 0.165), max(far.x, far.y)) * mix(1.0, 0.3, stNight * step(who, 0.28)) + 0.25 * stHaze, win * 0.86);`;
+      c = mix(c, mix(pane, vec3(0.13, 0.145, 0.165), max(far.x, far.y)) * mix(1.0, 0.3, stNight * step(who, 0.28)) + 0.25 * stHaze, win * 0.86);
+      // No pane hangs quite true: most show the dark room, one here and there the bright sky.
+      c = mix(c, vec3(0.62, 0.68, 0.74), 0.8 * win * step(0.9, stHash(id + 57.0)) * smoothstep(0.24, 0.6, f.y) * (1.0 - stNight) * (1.0 - max(far.x, far.y)));`;
 
 /** One row: each house has its own height, colour and roof (a ridge, a mansard or a flat one) and a chimney at the wall it shares with the next. */
 function buildRow(S: Solid, b: FarBlock, many: number, id: readonly [number, number]): void {
