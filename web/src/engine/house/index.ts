@@ -62,7 +62,7 @@ export class HouseModel {
 
   /** The home's own front, standing round its rooms once the house is open (front.ts); its walls, where they face, and what its shaders read. */
   private readonly front: THREE.Mesh[] = [];
-  private readonly tops: Pick<HomeFront, 'ways' | 'steps'> = { ways: [], steps: [] };
+  private readonly tops: Pick<HomeFront, 'ways'> = { ways: [] };
   private readonly frontOwn = { hsCut: { value: 1e6 }, hsLid: { value: 0 }, hsFade: { value: 1 }, hsFront: { value: 1 }, hsTops: { value: new Float32Array(TOPS).fill(1) } };
 
   /** `was`: the house this one takes the place of, not yet disposed of: its pictures are used again when they fit. */
@@ -161,7 +161,7 @@ export class HouseModel {
       this.root.add(this.low);
     }
     // Without a graphics card the home keeps its plain walls: nothing more is built or drawn.
-    const front = o.rooms && o.wall && !drawsPlain() ? homeFront(built.solid.home, built.panes.home, built.walls, o.rooms, o.wall) : null;
+    const front = o.rooms && o.wall && !drawsPlain() ? homeFront(built.solid.home, built.panes.home, built.walls, o.rooms) : null;
     if (!front) return;
     this.tops = front;
     const mine = { ...this.uniforms, ...this.frontOwn }, high = o.wall!;

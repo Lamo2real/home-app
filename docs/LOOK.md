@@ -178,7 +178,8 @@ arrange. One on a cord stays.
 `engine/home-cut.ts`. The open home is cut as a model is cut, never squeezed: the outer walls on your side end about
 30 cm over the floor (`CUT_SHARE` in `lib/room-sight.ts`), under the windows' boards, so you see the pillows, the bedside tables and the desk behind them. Of what
 is on them only the skirting stays: curtains, radiators, door frames, a TV or a cupboard go. A window down to the floor shows the posts of its frame (`sashOf` in `engine/build.ts`). A wardrobe or a
-bookcase that stands against such a wall ends at 0.4 of the room's height (`PIECE_SHARE`) and is closed on top. The
+bookcase that stands against such a wall ends at 0.4 of the room's height (`PIECE_SHARE`) and is no block: you look into it. Every board and book that is cut through is closed by itself (`cutShape`),
+a wardrobe shows what hangs and lies in it (`wardrobeInside` in `engine/build.ts`), and both have a back of thin board (`caseBack`). The
 top of a wall is bricks in mortar between two coats of plaster (`capOf` in `engine/build.ts`), in the sky's even light by day and a quiet
 warm grey at night. The lamp whose panel is open is never behind a wall: the inner wall before it goes down to the same height, all of it, with
 the walls that go on in its line (`lampRays`, `wholeWalls`), in 320 ms (at once with *Reduce motion*), and up again after. Shadows of walls and photographs keep the
