@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DAY_LOOK, brightness, dimness, exposure, lampShare, photoSky, seenLamp, skyStep, whiteBalance, type SkyIn } from '../src/lib/photo-sky';
+import { DAY_LOOK, brightness, coolness, dimness, exposure, lampShare, lifted, photoSky, seenLamp, skyStep, whiteBalance, type SkyIn } from '../src/lib/photo-sky';
 
 /** The sky in a photograph (docs/LOOK.md "Photographs"). */
 const at = (altitude: number, direct = 1, way = 200): SkyIn => {
@@ -79,6 +79,17 @@ describe('how much the picture is lifted', () => {
     const low = whiteBalance(0, 1), full = whiteBalance(0);
     expect(low[0] / low[2]).toBeGreaterThan(full[0] / full[2]);
     expect(whiteBalance(1, 1)).toEqual(whiteBalance(1));
+  });
+  it('as small as a stamp only a night light is dark, a dinner is lifted, and light to work by is told from light to read by', () => {
+    expect(dimness(0.05, true)).toBe(1);
+    expect(dimness(0.15, true)).toBe(0);
+    expect(dimness(0.15)).toBeGreaterThan(0.5);
+    expect(lifted(0.05)).toBe(0);
+    expect(lifted(0.15)).toBe(1);
+    expect(lifted(0.55)).toBe(0);
+    expect(coolness([1, 0.62, 0.38])).toBeGreaterThan(0.7); // 4000 K
+    expect(coolness([1, 0.5, 0.23])).toBe(0); // 3300 K
+    expect(coolness([0.3, 0.1, 1])).toBe(0); // a coloured lamp
   });
   it('light to read or work by is brighter in its picture than an evening’s', () => {
     expect(brightness(0.5)).toBe(0);

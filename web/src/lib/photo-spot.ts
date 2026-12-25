@@ -71,11 +71,11 @@ export function mainPieces(l: HomeLayout, roomId: string): Set<number> {
 }
 
 /** What else counts: big plain fronts nobody wants a picture of (`dull`: a fridge, a wardrobe), what lies outside the room (`out`), and that the main piece stands on the floor in full view (`whole`). */
-export type Taste = { dull?: ReadonlySet<number>; out?: (x: number, z: number) => boolean; whole?: boolean; /** The piece is seen from near by. */ close?: boolean };
+export type Taste = { dull?: ReadonlySet<number>; out?: (x: number, z: number) => boolean; whole?: boolean; /** The piece is seen from near by. */ close?: boolean; /** How much its lamps in the picture count: a room's card is there to work them. */ lamps?: number };
 /** How good a picture is; -Infinity for one with something right in front. Higher is better. */
 export function scoreSpot(w: PhotoWorld, s: PhotoSpot, lamps: readonly P3[], roomId: string, cols = 12, rows = 8, main: ReadonlySet<number> = new Set(), ofLamps = false, taste: Taste = {}): number {
   const seen = new Map<string, number>(), middle = new Map<string, number>(), tall = new Map<string, number>(), own = new Set<string>();
-  let depth = 0, windows = 0, floor = 0, near = 0, shade = 0, mid = 0, star = 0, other = 0, beside = 0, slabs = 0, dull = 0, away = 0;
+  let depth = 0, windows = 0, floor = 0, near = 0, shade = 0, mid = 0, star = 0, other = 0, beside = 0, slabs = 0, dull = 0, away = 0, side = 0;
   const all = cols * rows;
   const edge = [0, 0];
   for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) {
@@ -99,6 +99,7 @@ export function scoreSpot(w: PhotoWorld, s: PhotoSpot, lamps: readonly P3[], roo
       else if (h.what === 'thing' && h.roomId) other++;
       if (h.what === 'thing' && main.has(h.id) && Math.abs(u) < 0.7) star++;
       if (h.what === 'thing' && h.t < 1.5) near++;
+      if (h.what === 'thing' && h.t < 0.9) side++;
       if (h.what === 'wall' && h.t < 1.3) beside++;
       if (h.id >= LAMP_ID && h.t < 2.6) shade++;
     }
@@ -112,7 +113,7 @@ export function scoreSpot(w: PhotoWorld, s: PhotoSpot, lamps: readonly P3[], roo
     if (k.startsWith('thing')) { things += (own.has(k) ? 1 : 0.35) * (n / all); if (n / all > 0.012) pieces += own.has(k) ? 1 : 0.2; }
     else wall = Math.max(wall, n / all);
   }
-  const lit = lamps.filter((p) => { const q = inPicture(s, p); return q && Math.abs(q.u) < 0.94 && Math.abs(q.v) < (ofLamps ? 0.6 : 0.94) && sees(w, s.pos, p); }).length; // a picture of a lamp has all of it
+  const lit = lamps.filter((p) => { const q = inPicture(s, p); return q && Math.abs(q.u) < 0.94 && Math.abs(q.v) < (ofLamps ? 0.6 : taste.lamps ? 0.84 : 0.94) && sees(w, s.pos, p); }).length; // a picture of a lamp has all of it
   const share = windows / all, bare = Math.max(0, ...middle.values()) / Math.max(1, mid), bulk = Math.max(0, ...tall.values()) / Math.max(1, mid);
   // The main piece stands whole in the picture, not cut off at its edge: its top corners are all in it.
   let corners = 0, inside = 0;
@@ -126,7 +127,7 @@ export function scoreSpot(w: PhotoWorld, s: PhotoSpot, lamps: readonly P3[], roo
     + 1.0 * (1 - clamp(Math.abs(things - 0.34) / 0.34))
     + 1.1 * Math.min(pieces, 5) / 5
     + 0.7 * clamp(share / 0.05) - 1.2 * clamp((share - 0.3) / 0.3)
-    + (ofLamps ? 5 : 1.1) * (lamps.length ? lit / Math.min(lamps.length, 4) : 0)
+    + (ofLamps ? 5 : taste.lamps ?? 1.1) * (lamps.length ? lit / Math.min(lamps.length, 4) : 0)
     + 0.4 * (1 - clamp(Math.abs(floor / all - 0.24) / 0.24))
     - (taste.close ? 0.4 : 1) * (2.4 * clamp((wall - 0.42) / 0.4)) // (what hangs or stands at a wall has that wall behind it)
     - (taste.close ? 0.4 : 1) * 2 * clamp((bare - 0.35) / 0.2) // nobody frames a bare wall
@@ -135,6 +136,7 @@ export function scoreSpot(w: PhotoWorld, s: PhotoSpot, lamps: readonly P3[], roo
     - 2.6 * clamp((beside / all - 0.015) / 0.12) // a door frame may stand at the edge, not a slab of wall
     - (slabs === 1 ? 0.9 : 0) - 0.7 * cut // one side of the picture is only a wall or the end of a cupboard
     - 1.6 * clamp(shade / all / 0.05)
+    - (taste.whole ? 4 : 0) * clamp(side / all / 0.04) // the end of a shelf right beside the camera is only a strip of brown
     - 3 * clamp((dull / all - 0.05) / 0.12)
     - 9 * clamp((away / all - 0.08) / 0.3) // a picture of one room, not of the one behind it
     - 0.5 * (s.fov - 42) / 14; // a wide lens stretches what stands at its edges
@@ -199,6 +201,8 @@ export function* photoSpotSteps(layout: HomeLayout, roomId: string, world: Photo
     const ux = (a[0] - p[0]) / la, uz = (a[1] - p[1]) / la, vx = (b[0] - p[0]) / lb, vz = (b[1] - p[1]) / lb;
     // In the corner, clear of both walls; and in the middle of the wall that starts here.
     for (const d of [0.38, 0.75]) spots.push([p[0] + (ux + vx) * d, p[1] + (uz + vz) * d]);
+    // Of the whole room also a step along either wall: past the side of a shelf that stands beside the corner.
+    if (of === 'room') for (const [d, e] of [[0.38, 0.62], [0.62, 0.38]] as const) spots.push([p[0] + ux * d + vx * e, p[1] + uz * d + vz * e]);
     for (const t of [0.3, 0.5, 0.7]) for (const s of [1, -1]) spots.push([p[0] + vx * lb * t - vz * s * 0.36, p[1] + vz * lb * t + vx * s * 0.36]);
   }
   // Of one more piece: from a step or two before it, wherever that is.
@@ -217,7 +221,7 @@ export function* photoSpotSteps(layout: HomeLayout, roomId: string, world: Photo
   }
   const taste: Taste = {
     dull: new Set(layout.furniture.flatMap((f, i) => (f.kind === 'fridge' || f.kind === 'wardrobe' ? [i] : []))),
-    out: of === 'across' || of === 'other' ? (x, z) => !inside(x, z) : undefined, whole: of === 'room', close: of === 'other',
+    out: of === 'across' || of === 'other' ? (x, z) => !inside(x, z) : undefined, whole: of === 'room', close: of === 'other', lamps: of === 'room' ? 6 : of === 'across' ? 2 : undefined,
   };
   // The sofa is seen from where one would sit down in it, not from behind its back.
   const sofa = of === 'sofa' || of === 'room' ? layout.furniture[[...main].find((i) => layout.furniture[i]!.kind === 'sofa') ?? -1] : undefined, turned = ((sofa?.rotation ?? 0) * Math.PI) / 180;

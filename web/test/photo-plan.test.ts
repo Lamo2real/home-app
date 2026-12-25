@@ -108,8 +108,8 @@ it('for the whole home a book is read in the armchair and a film is on the telev
   expect(at('~scene@living:reading')).toEqual({ roomId: 'living', of: 'seat' }); // the small one on the room's own card
   // The large ones of one room on Scenes are all from one spot, so their light can be compared.
   expect(at('scene@living:movie')).toEqual({ roomId: 'living', of: 'room' });
-  // Every picture is of the room picked, never of another: without a desk, another piece of it.
-  expect(at('scene:work', into)).toEqual({ roomId: 'living', of: 'other' });
+  // Every picture is of the room picked, never of another: without a desk, the whole of it from the other side, so its bright light shows.
+  expect(at('scene:work', into)).toEqual({ roomId: 'living', of: 'across' });
   for (const r of l.rooms) for (const s of ['reading', 'work', 'movie', 'evening', 'dinner', 'night', 'off']) expect(at(`scene:${s}`, { roomId: r.id, hueRoomId: null }).roomId).toBe(r.id);
   const five = ['reading', 'work', 'movie', 'evening', 'dinner'].map((s) => { const v = at(`scene:${s}`, into); return `${v.roomId}|${v.of}`; });
   expect(new Set(five).size).toBe(5); // never the same view twice

@@ -223,7 +223,7 @@ played (docs/BUILDING.md "The fly-in").
 
 - **Rooms**: a plate for each room with its photograph, switch, dimmer and lamps: two plates side by side on a computer,
   the photograph beside the lamps on a tablet. Two plates side by side are the same line for line: photographs of one height, then the name, the
-  slider and the lamps; what the card with fewer lamps has left over is under them. On a computer every card has the same row at its foot: three scenes for that room alone, each with a
+  slider and the lamps; what the card with fewer lamps has left over is shared by them, so its last line and its scenes stand level with the other's and there is no hole. On a computer every card has the same row at its foot: three scenes for that room alone, each with a
   small picture of what the scene is about there, blue for the one that is on (`RoomScenes`); the three come in together, and every key is as wide as the
   next. A card with fewer lamps than the one beside it has six where the room has six. The room's own photos open from a key beside its name, with its word (under the sign on a phone): nothing lies on the photograph. The
   dimmer has a small sun at one end and a big one at the other.
@@ -290,13 +290,13 @@ Room and scene cards show the person's own 3D home. The app takes the pictures i
   (`lib/photo-small.ts`): the browser's own shrinking leaves jagged edges.
 - A scene with no lamp on in that room (`goesDark` in `lib/scenes.ts`) says what a press does: "Lights go off", with a small power sign, on its picture or under its name. On Home and while you walk it shows
   the room with its lamps off (All off's own picture, shown a little lighter so the room can be made out; nothing more is taken). Where the room is dark already such a key could do nothing (`nothingToDo`): on Home, on Scenes and while you walk it lies pressed in and says "No lamp for it" (in two lines on a phone's key, "No lamp" on a still smaller picture).
-  All off has a power sign, and Night light a small moon in the corner (`SceneMark`): its picture is of the dim lamp, seen to be on in the dark room. A lamp of the room's own, however low, is always seen to be on (`exposure`).
+  All off has a power sign, and Night light a small moon in the corner (`SceneMark`): its picture is of the dim lamp, seen to be on in the dark room. On a small key of a room it leaves dark the moon is large and in the middle, so nobody takes it for All off. A lamp of the room's own, however low, is always seen to be on (`exposure`).
 - A photograph has a key made of everything that can be seen in it. It is made again only when the key changes: a lamp,
   the furniture, a wall, or 5° of sun (about 20 minutes), a step of cloud. The whole night is one light.
 
 **Where the camera stands** (`lib/photo-spot.ts`): in a corner or a doorway, 1.45 m up. Every spot is tried with a
 coarse picture of plain blocks (`lib/photo-rays.ts`). The best one shows depth, the room's own things and its lamps, has
-nothing right in front, and no bare wall or tall cupboard in the middle, and hardly any of a fridge or a wardrobe. The sofa is seen from its front, down to its feet. The room's main piece (`MAIN`: the table, the bed,
+nothing right in front, and no bare wall or tall cupboard in the middle, and hardly any of a fridge or a wardrobe. The sofa is seen from its front, down to its feet, with a lamp of the room whole in the picture (a room's card is there to work its lamps) and no strip of a shelf beside the camera. The room's main piece (`MAIN`: the table, the bed,
 the desk, the worktop, the bath, the bench in the hallway) stands whole in it, and the next room's things count against it.
 A hallway is seen straight down it, at its bench and coats, from about two and a half metres (`downTheHall`): from a corner a
 narrow hallway is only a wall. A picture of its lamps is taken from further off. Choosing takes a while, so it waits for the
@@ -327,7 +327,7 @@ camera does: what stands upright stands upright. A spot with a wall along one si
   is a soft amber, never an orange fog. Coloured lamps keep their colour.
 - The camera corrects a lamp's colour only half way, so a golden scene looks golden and Work looks cool beside it (`whiteBalance`).
 - Light to read or work by, with its lamps near full, has a bright picture (`brightness`).
-- A scene that sets its lamps low has a low picture (`dimness`): darker and warmer, as Movie really is. Night light is only one
+- A scene that sets its lamps low has a low picture (`dimness`): darker and warmer, as Movie really is. On a picture as small as a stamp only a night light may be that dark: a dinner at 15 % is lifted until a child sees the lamp and what it lights (`lifted`), and cool light to work by is brighter and whiter there than light to read by (`coolness`). Night light is only one
   small lamp, so its picture is of that lamp, all of it, in the bathroom (`OF_LAMPS` in `lib/photo-plan.ts`), not of the furniture. By day a lit shade is
   drawn stronger, or it would vanish before a white door, and a lamp's light on walls and floors is nearly lost in daylight
   (`lampShare`), as when you walk there.

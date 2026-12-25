@@ -14,7 +14,7 @@ import { matchRooms } from './placement';
 import { planScene } from './scenes';
 
 /** Change this when the pictures come out differently: old ones are then made again. */
-export const PHOTO_VERSION = 25;
+export const PHOTO_VERSION = 26;
 
 export type LampShown = { rgb: RGB3; level: number };
 export type PhotoSpec = {
@@ -69,7 +69,7 @@ const OF: Readonly<Record<string, Subject>> = { 'scene:night': 'lamps', 'scene:r
  * else of another part of it: what it would like, the best first. No two of the built-in ones share a view while the room has another left.
  */
 const NEAR: readonly (readonly [scene: string, wants: readonly Subject[]])[] = [
-  ['scene:reading', ['seat', 'other', 'lamps', 'across']], ['scene:evening', ['sofa', 'other', 'across', 'lamps', 'room']], ['scene:work', ['desk', 'other', 'room']],
+  ['scene:reading', ['seat', 'other', 'lamps', 'across']], ['scene:evening', ['sofa', 'other', 'across', 'lamps', 'room']], ['scene:work', ['desk', 'across', 'other', 'room']],
   ['scene:dinner', ['table', 'lamps', 'room']], ['scene:movie', ['screen', 'across', 'room']], ['scene:night', ['lamps']],
 ];
 /** The view of each of them in one room. */
