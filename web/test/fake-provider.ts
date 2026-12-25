@@ -103,7 +103,8 @@ export class FakeHue implements Provider {
     }
   }
 
-  async recallHueScene() {}
+  onRecall: Handler<void> | null = null;
+  async recallHueScene() { this.count('recallHueScene'); if (this.onRecall) return this.onRecall(); }
 
   async getLayout(): Promise<HomeLayout | null> {
     this.count('getLayout');

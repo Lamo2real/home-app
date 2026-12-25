@@ -217,6 +217,12 @@ const OFFERED_KEY = 'lumen.hue.offered';
 /** A slider target waiting to be sent: one command, the lights it should move to `expected`. */
 type SliderEntry = { target: LightCommand['target']; command: LightTarget; expected: Map<string, LightTarget> };
 
+/** A request to these lamps, on its way or (not `sent` yet) waiting for the one before it. */
+type Flight = { lamps: Set<string>; sent: boolean; done: Promise<unknown> };
+
+/** Does this new target replace a slider move still waiting? Only a plain "on" does not: it leaves the brightness alone. */
+const replaces = (t: LightTarget | undefined) => !!t && (!t.on || Object.keys(t).length > 1);
+
 /**
  * Why a whole send failed, as a per-lamp reason (the request never reached the bridge,
  * so "the bridge refused" would be wrong). Null when the session or link ended instead.
@@ -456,6 +462,10 @@ export class Store {
   private sliderQueue = new Map<string, SliderEntry>();
   private sliderTimer: ReturnType<typeof setTimeout> | null = null;
   private sliderInFlight = false;
+  /** Requests to the lamps, in the order they were asked for: two about the same lamp never overtake each other. */
+  private flights = new Set<Flight>();
+  /** When a request to each lamp last ended: the lamp gets its 4 seconds to report back from there. */
+  private answeredAt = new Map<string, number>();
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
   private saving = false;
   private saveAgain = false;
@@ -712,11 +722,12 @@ export class Store {
     for (const l of home.lights) {
       const p = pending[l.id];
       if (p) {
-        // Sent after this snapshot was asked for: it says nothing about that command yet.
-        if (p.since > askedAt) { /* wait for the next one */ }
+        // Sent after this snapshot was asked for, or not sent yet: it says nothing about that command.
+        if (p.since > askedAt || this.waiting(l.id)) { /* wait for the next one */ }
         else if (matches(l, p.target)) { delete pending[l.id]; delete failed[l.id]; delete targets[l.id]; }
         // A stale snapshot says nothing new about the lamp: wait for a fresh one before calling it failed.
-        else if (!home.stale && now - p.since > CONFIRM_TIMEOUT) {
+        // Nor does the time count while the request is on its way: a scene over many lamps takes a while.
+        else if (!home.stale && !this.onItsWay(l.id) && now - Math.max(p.since, this.answeredAt.get(l.id) ?? 0) > CONFIRM_TIMEOUT) {
           delete pending[l.id];
           failed[l.id] = l.reachable ? 'timeout' : 'unreachable';
           targets[l.id] = p.target;
@@ -804,7 +815,7 @@ export class Store {
     for (const r of results) {
       if (r.ok) continue;
       const ids = r.target.type === 'light' ? [r.target.id]
-        : this.state.home?.rooms.find((x) => x.groupedLightId === r.target.id)?.lightIds ?? [];
+        : this.lampsOfGroup(r.target.id);
       this.markFailed(ids, expected, r.error ?? 'rejected');
     }
   }
@@ -815,13 +826,70 @@ export class Store {
     this.fail(e);
   }
 
-  private async run(commands: ReturnType<typeof toCommand>[], expected: Map<string, LightTarget>) {
+  private async run(commands: LightCommand[], expected: Map<string, LightTarget>) {
     if (!commands.length) return;
+    this.dropSliders((id) => replaces(expected.get(id)));
     this.markPending(expected);
+    await this.deliver(commands, expected);
+  }
+
+  /** Sends commands in their turn, and marks what did not work. */
+  private async deliver(commands: LightCommand[], expected: Map<string, LightTarget>) {
+    const lamps = new Set(expected.keys());
+    for (const c of commands) if (c.target.type === 'grouped_light') for (const id of this.lampsOfGroup(c.target.id)) lamps.add(id);
     try {
-      this.applyResults(await this.provider.send(commands), expected);
+      this.applyResults(await this.inTurn(lamps, () => this.provider.send(commands)), expected);
     } catch (e) {
       this.failSend(expected, e);
+    }
+  }
+
+  private lampsOfGroup(groupedLightId: string): string[] {
+    return this.state.home?.rooms.find((x) => x.groupedLightId === groupedLightId)?.lightIds ?? [];
+  }
+
+  /**
+   * Runs `send` once every earlier request about one of these lamps has ended, so the last thing pressed is the last
+   * thing a lamp hears. Requests about other lamps go side by side. Each one ends (the provider's time limits).
+   */
+  private inTurn<T>(lamps: Set<string>, send: () => Promise<T>): Promise<T> {
+    const before = [...this.flights].filter((f) => [...lamps].some((id) => f.lamps.has(id))).map((f) => f.done);
+    const flight: Flight = { lamps, sent: !before.length, done: Promise.resolve() };
+    this.flights.add(flight);
+    const work = (async () => {
+      try {
+        if (before.length) { await Promise.all(before); flight.sent = true; }
+        return await send();
+      } finally {
+        this.flights.delete(flight);
+        const now = Date.now();
+        for (const id of lamps) this.answeredAt.set(id, now);
+      }
+    })();
+    flight.done = work.catch(() => undefined);
+    return work;
+  }
+
+  /** A request to this lamp has not gone out yet. */
+  private waiting(id: string) { return [...this.flights].some((f) => !f.sent && f.lamps.has(id)); }
+  /** Something was asked of this lamp that has no answer yet. */
+  private onItsWay(id: string) {
+    return [...this.flights].some((f) => f.lamps.has(id)) || [...this.sliderQueue.values()].some((q) => q.expected.has(id));
+  }
+
+  /**
+   * Forgets slider moves still waiting for these lamps: a newer press took their place, and sent late they would undo
+   * it. A room's move goes on for its other lamps, one by one.
+   */
+  private dropSliders(gone: (lightId: string) => boolean) {
+    for (const [key, q] of [...this.sliderQueue]) {
+      const rest = [...q.expected].filter(([id]) => !gone(id));
+      if (rest.length === q.expected.size) continue;
+      this.sliderQueue.delete(key);
+      for (const [id, t] of rest) {
+        // A lamp with a move of its own in the queue moved after the room did: that one stands.
+        if (!this.sliderQueue.has(`light:${id}`)) this.sliderQueue.set(`light:${id}`, { target: { type: 'light', id }, command: t, expected: new Map([[id, t]]) });
+      }
     }
   }
 
@@ -877,14 +945,9 @@ export class Store {
     const expected = new Map<string, LightTarget>();
     for (const b of batch) for (const [id, t] of b.expected) expected.set(id, t);
     this.sliderInFlight = true;
-    try {
-      this.applyResults(await this.provider.send(batch.map((b) => toCommand(b.target, b.command, SLIDER_TRANSITION_MS))), expected);
-    } catch (e) {
-      this.failSend(expected, e);
-    } finally {
-      this.sliderInFlight = false;
-      if (this.sliderQueue.size) this.sliderTimer ??= setTimeout(() => void this.flushSliders(), 0);
-    }
+    await this.deliver(batch.map((b) => toCommand(b.target, b.command, SLIDER_TRANSITION_MS)), expected);
+    this.sliderInFlight = false;
+    if (this.sliderQueue.size) this.sliderTimer ??= setTimeout(() => void this.flushSliders(), 0);
   }
 
   setRoomOn(hueRoomId: string, on: boolean) {
@@ -940,7 +1003,14 @@ export class Store {
 
   async recallHueScene(id: string) {
     playSound('success');
-    try { await this.provider.recallHueScene(id); await this.refresh(); }
+    // The scene decides about its lamps now: slider moves still waiting are dropped, and nothing asked before is expected.
+    const home = this.state.home;
+    const room = home?.hueScenes.find((x) => x.id === id)?.roomId ?? null;
+    const inRoom = home?.lights.filter((l) => l.roomId === room) ?? [];
+    const lamps = new Set((inRoom.length ? inRoom : home?.lights ?? []).map((l) => l.id));
+    this.dropSliders((x) => lamps.has(x));
+    this.set({ pending: Object.fromEntries(Object.entries(this.state.pending).filter(([x]) => !lamps.has(x))) });
+    try { await this.inTurn(lamps, () => this.provider.recallHueScene(id)); await this.refresh(); }
     catch (e) {
       // Something the owner just asked for did not happen: say so, not only the quiet "behind" note.
       if (isRateLimited(e) && this.state.status === 'ready') { this.slowDown(); this.set({ hueBusy: true, message: 'Hue is busy. Try that scene again in a moment.' }); return; }
