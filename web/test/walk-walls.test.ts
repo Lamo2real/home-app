@@ -284,7 +284,7 @@ describe('what opens', () => {
         if (full / 21 > 0.3) third++;
       }
       expect(places).toBeGreaterThan(2000);
-      expect(third / places).toBeLessThan(0.006);
+      expect(third / places).toBeLessThan(0.005);
     }
   }, 60_000);
   it('a lamp beside the way to you, nearer to the camera than you, goes; one further off than you stays', () => {
@@ -312,6 +312,8 @@ describe('what opens', () => {
     expect(thingsOpen(lamp)).toContain('f-living-reading');
     const beside = thingsOpen(stand(home, [-0.3, -1.7], 1.15, { aspect: 1224 / 982, pitch: -0.1 })); // a tall lamp beside you: its shade would be the largest thing in the picture
     expect(beside).toContain('f-living-reading');
+    expect(beside).toEqual(expect.arrayContaining(['dining-table', 'dining-chair-1', 'dining-chair-3'])); // the whole dining place, not all but half a chair at the edge
+    expect(beside).not.toContain('living-plant');
     expect(beside).not.toContain('f-living-arc'); // the one at the far wall stays
     const rnd = seeded(5), ground = walkWorld(home);
     for (let n = 0; n < 200;) {
