@@ -164,7 +164,7 @@ open for it ("Walls open for the camera"), and only the last two points and the 
 
 **Aiming.** The dot acts on what is ahead of *you*, not on what the camera sees first. Your own figure is never in the
 way of a tap, and neither is anything between the camera and you. Only the side of a wall that you are on can be measured.
-When you change eyes, what is under the dot stays under it, so a lamp you were about to click is still the one.
+When you change eyes, what is under the dot stays under it, so a lamp you were about to click is still the one. How far the camera turns away from you is chosen once, for the way you looked then, and after three seconds at most the place is let go of: so the camera always comes to rest.
 
 **Room, views and light.** The room you are in is the one the figure stands in, wherever the camera is. The figure's
 shadow falls where the sun falls: it is drawn again only while you stand in the sun, and at rest nothing is drawn at all.

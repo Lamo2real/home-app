@@ -63,6 +63,42 @@ async function walking() {
 
 afterEach(() => { vi.restoreAllMocks(); });
 
+describe('changing over to the view from behind', () => {
+  it('comes to rest, with what was under the dot still there, on every wide screen and at every pace', () => {
+    // From here the outer edge of the picture looks along a side wall: the turn away from it and the aim went after each other for ever.
+    const layout = demo as unknown as HomeLayout, world = walkWorld(layout), yaw = -Math.PI, still = { forward: 0, right: 0 } as WalkInput;
+    for (const aspect of [1.4, 1.6, 1.65, 1.7, 1.78, 2]) for (const dt of [1 / 60, 0.1, 0.45]) {
+      const rig = new WalkRig('first', () => false, () => {});
+      rig.walls = 'open';
+      const tilt = rig.startPitch; // your own eyes'
+      rig.enter(layout, world, [-2.445, -1.5], yaw, tilt, aspect);
+      const far = (p: THREE.Vector3, y: number, pitch: number) => new THREE.Vector3(0, 0, -2.4).applyQuaternion(rig.view(y, pitch).q).add(p), eye = rig.view(yaw, tilt).pos, aim = far(eye, yaw, tilt);
+      rig.setCamera('third', [aim.x, aim.y, aim.z]);
+      let at = { yaw, pitch: tilt, more: true }, t = 0;
+      while (at.more && t < 12) { at = rig.step({ world, input: still, yaw: at.yaw, pitch: at.pitch, aspect, dt }); t += dt; }
+      expect([aspect, dt, at.more]).toEqual([aspect, dt, false]);
+      const v = rig.view(at.yaw, at.pitch), dir = new THREE.Vector3(0, 0, -1).applyQuaternion(v.q), to = aim.clone().sub(v.pos).normalize();
+      expect(dir.angleTo(to)).toBeLessThan(0.03);
+      // And it stays there: a later picture does not turn it anew.
+      const next = rig.step({ world, input: still, yaw: at.yaw, pitch: at.pitch, aspect, dt });
+      expect([next.more, next.yaw, rig.view(next.yaw, next.pitch).q.angleTo(v.q) < 1e-3]).toEqual([false, at.yaw, true]);
+    }
+  });
+  it('comes to rest also where each hair of a turn moves the camera by another', () => {
+    const layout = demo as unknown as HomeLayout, world = walkWorld(layout), still = { forward: 0, right: 0 } as WalkInput;
+    for (const [x, z, yaw] of [[-3, -1.5, Math.PI / 2], [-4, 0.5, -Math.PI], [-3, -0.1, -Math.PI]] as const) {
+      const rig = new WalkRig('first', () => false, () => {}), tilt = rig.startPitch;
+      rig.walls = 'open';
+      rig.enter(layout, world, [x, z], yaw, tilt, 1.78);
+      const { pos, q } = rig.view(yaw, tilt), aim = new THREE.Vector3(0, 0, -2.4).applyQuaternion(q).add(pos);
+      rig.setCamera('third', [aim.x, aim.y, aim.z]);
+      let at = { yaw: yaw as number, pitch: tilt, more: true }, t = 0;
+      while (at.more && t < 8) { at = rig.step({ world, input: still, yaw: at.yaw, pitch: at.pitch, aspect: 1.78, dt: 1 / 60 }); t += 1 / 60; }
+      expect([x, z, at.more]).toEqual([x, z, false]);
+    }
+  });
+});
+
 describe('you from frame to frame', () => {
   it('breathes only while the camera itself moves, and asks for no frame for it', async () => {
     const { frame } = await walking(), breath = () => (pose as { breath?: number }).breath;
