@@ -221,15 +221,16 @@ played (docs/BUILDING.md "The fly-in").
 
 - **Rooms**: a plate for each room with its photograph, switch, dimmer and lamps: two plates side by side on a computer,
   the photograph beside the lamps on a tablet. Two plates side by side end on one line: and every lamp's row
-  is the same size. On a computer every card has the same row at its foot: three scenes for that room alone, each with its
-  picture from the shelf, blue for the one that is on (`RoomScenes`); a card with fewer lamps than the one beside it has up to six, so
-  nothing in it is left empty. The room's own photos open from a key beside its name: nothing lies on the photograph. The
+  is the same size. On a computer every card has the same row at its foot: three scenes for that room alone, each with a
+  small picture of that very room, blue for the one that is on (`RoomScenes`); the three come in together, and every key is as wide as the
+  next. A card with fewer lamps than the one beside it has six where the room has six. The room's own photos open from a key beside its name: nothing lies on the photograph. The
   dimmer has a small sun at one end and a big one at the other.
 - **Scenes** says in words what is on where: "Evening is on in Living room. Dining has its own light. 5 rooms are dark."
   (`roomScenesText` in `lib/scenes.ts`), and a scene that is on in some rooms says so on its card. On a phone held upright the pictures
   come first: the sentence is only read aloud, and **New scene** stands beside the title. The pictures are as high as it takes for the end of the screen to fall through a row of pictures, never through their words (`--rows`).
 - **Scenes**: every scene is a photograph of your own home in that light: the room it is made for, or the one you pick
-  there. The one that is on has a blue frame and says so. An idea says "Add" under its words. **Keep this light**
+  there. For the whole home each is seen from the spot that tells it best (`OF` in `lib/photo-plan.ts`): Reading is the armchair, Movie
+  the television; in one room they all share a spot, so they can be compared. A laptop shows three in a row. The one that is on has a blue frame and says so. An idea says "Add" under its words. **Keep this light**
   is the last of the ready-made cards, so their rows are full (`.scene-grid.all`): its picture is the room as it is now, and it
   saves how the lights are. The words say "pick", not "tap": a computer has no finger. On the screen the word is
   always "scene"; "mode" is only a name in the code and the API.
@@ -239,8 +240,9 @@ played (docs/BUILDING.md "The fly-in").
 
 `settings.css`. A list of rows on one plate; on a computer the page stands beside it. The start checklist, People, the
 questions before something goes (`ConfirmDialog`: the safe answer is blue, the other is red words), sounds. Each row's sign has
-a quiet colour of its own. In "My lamps now" every lamp has its glass, in its own light, and its own switch. On a
-tall screen the rows stand further apart.
+a quiet colour of its own. "My lamps now" is one line a room: what it does, the signs of its
+lamps (`parts/LampSign.tsx`, the same as over the 3D home, each in its own light) and one switch; a press opens its lamps, each
+with its own switch, one room at a time, so the page stays on one screen. On a tall screen the rows stand further apart.
 
 ## Maps
 

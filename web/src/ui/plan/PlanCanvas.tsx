@@ -26,6 +26,7 @@ import { lowEnd } from '../media';
 import { frontDoors, gridShown, hasDrawing, innerWall } from '../../lib/plan-look';
 import { dimBox, doorTagOutside, labelBox, overlaps, placeDoorTag, placeLabel, type DoorTag, type Rect } from './labels';
 import { along, chandelierReach, facing, fixtureBounds, isLineKind, lineEnds, rotationAlong, WALL_PLATE } from './lamps';
+import { LampSign } from '../parts/LampSign';
 import type { Draft, Tool, ToolOptions } from './types';
 import { cm, fmtArea, fmtLen, MINOR_GRID_SCALE, toPlan, toScreen, zoomAt, type Size, type View } from './viewport';
 
@@ -1994,11 +1995,13 @@ function symbolRadius(f: Fixture, scale: number): number {
 }
 
 /** Half the size of a lamp's sign, px. */
-const signRadius = (scale: number) => Math.min(10, Math.max(6.5, 0.13 * scale));
+const signRadius = (scale: number) => Math.min(10, Math.max(7.5, 0.13 * scale));
+/** The short stem from such a lamp to its sign, px: as over the 3D home. */
+const STEM = 7;
 
 /**
- * A lamp that stands (by the bed, on the desk, on the floor) is seen from above, so its sign is beside it, not on it: over, right of,
- * left of or under it, the first that is clear of walls, other lamps and other furniture. No clear place: over it.
+ * A lamp that stands (by the bed, on the desk, on the floor) is seen from above, so its sign is beside it on a short stem, not on it: over, right of,
+ * left of or under it, or at a slant, the first that is clear of walls, other lamps and other furniture. No clear place: over it.
  */
 function signsBeside(layout: HomeLayout, view: View, furniture: Rect[]): Map<string, Point> {
   const out = new Map<string, Point>(), s = view.scale, r = signRadius(s);
@@ -2010,8 +2013,8 @@ function signsBeside(layout: HomeLayout, view: View, furniture: Rect[]): Map<str
   };
   for (const { f, c } of at) {
     if (f.kind !== 'table_lamp' && f.kind !== 'floor_lamp') continue;
-    const d = symbolRadius(f, s) + r * 0.72;
-    const spots = ([[0, -d], [d, 0], [-d, 0], [0, d]] as Point[]).map(([x, y]): Point => [c[0] + x, c[1] + y]);
+    const d = symbolRadius(f, s) + STEM + r, k = d * Math.SQRT1_2;
+    const spots = ([[0, -d], [d, 0], [-d, 0], [0, d], [k, -k], [-k, -k], [k, k], [-k, k]] as Point[]).map(([x, y]): Point => [c[0] + x, c[1] + y]);
     const others = furniture.filter((b) => !(c[0] > b.l && c[0] < b.r && c[1] > b.t && c[1] < b.b));
     const clear = (p: Point) => walls.every((w) => toLine(p, w.a, w.b) > w.t + r)
       && at.every((o) => o.f === f || Math.hypot(o.c[0] - p[0], o.c[1] - p[1]) > symbolRadius(o.f, s) + r)
@@ -2041,13 +2044,13 @@ function FixtureSymbol({ f, view, linked, lit, selected, warn, signAt }: { f: Fi
     <circle key={key} className="pl-shade" cx={cx} cy={cy} r={Math.max(2.5, (r.shade.diameter / 2) * s)}
       style={lit ? { fill: r.shade.color } : undefined} data-lit={lit} data-style={r.shade.style} />
   );
-  /** The sign every lamp has on Home too: a small round key with a bulb on it, grey while off, full of light while on. */
+  /** The sign every lamp has on Home too: a small round key that says its kind, grey while off, full of light while on. One a lamp. */
   const sign = (x = c[0], y = c[1]) => {
-    const r = signRadius(s), k = (r * 1.24) / 24;
+    const r = signRadius(s);
     return (
       <g key="sign" className="pl-sign" data-lit={lit} data-linked={linked} data-warn={warn}>
         <circle cx={x} cy={y} r={r} />
-        <path transform={`translate(${x - 12 * k} ${y - 12 * k}) scale(${k})`} d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5M9 18h6M10 22h4" />
+        <LampSign kind={f.kind} at={{ x, y, size: r * 1.4 }} />
       </g>
     );
   };
@@ -2151,9 +2154,9 @@ function FixtureSymbol({ f, view, linked, lit, selected, warn, signAt }: { f: Fi
     case 'bulb':
       return <g>{glow}<circle {...core} cx={c[0]} cy={c[1]} r={5} />{sign()}</g>;
     default:
-      // A lamp that stands: its shade from above, open at the top, and its sign beside it.
+      // A lamp that stands: its cloth shade from above, open at the top, a thing in the room like the rest; a short stem goes to its sign.
       if (signAt) {
-        const R = symbolRadius(f, s);
+        const R = symbolRadius(f, s), dx = signAt[0] - c[0], dy = signAt[1] - c[1], far = Math.hypot(dx, dy) || 1, from: Point = [c[0] + (dx / far) * R * 0.8, c[1] + (dy / far) * R * 0.8];
         return (
           <g>
             {glow}
@@ -2161,7 +2164,9 @@ function FixtureSymbol({ f, view, linked, lit, selected, warn, signAt }: { f: Fi
               <circle className="pl-shade pl-shade-top" cx={c[0]} cy={c[1]} r={R} data-lit={lit} data-style={r.shade.style} />
               <circle className="pl-shade-open" cx={c[0]} cy={c[1]} r={R * 0.62} data-lit={lit} />
             </> : null}
-            <circle {...core} cx={c[0]} cy={c[1]} r={r.shade ? Math.max(1.8, R * 0.2) : 6} />
+            <circle {...core} className={r.shade ? 'pl-lamp pl-lamp-in' : 'pl-lamp'} cx={c[0]} cy={c[1]} r={r.shade ? Math.max(1.8, R * 0.2) : 6} />
+            <line className="pl-stem pl-stem-edge" x1={from[0]} y1={from[1]} x2={signAt[0]} y2={signAt[1]} />
+            <line className="pl-stem" x1={from[0]} y1={from[1]} x2={signAt[0]} y2={signAt[1]} />
             {sign(signAt[0], signAt[1])}
           </g>
         );

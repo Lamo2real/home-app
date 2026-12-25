@@ -4,15 +4,24 @@
  * always carry the meaning.
  */
 import { Moon, Power } from 'lucide-react';
-import { useMemo, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { smallerPhoto } from '../../lib/photo-small';
 import { aimStyle, type Aim } from '../../lib/scene-aim';
-import { useHomePhoto, type PhotoOf } from '../../lib/photo-store';
+import { photoName, seePhoto, useHomePhoto, type PhotoOf } from '../../lib/photo-store';
 
 /** `ask`: false while the card is out of sight, so no picture is taken for it. `wait`: the others of its set are not all there yet: a plain mount until they are. */
 export function Photo({ of, light, ask = true, wait = false, className = '', aim, children }: { of: PhotoOf; light?: string; ask?: boolean; wait?: boolean; className?: string; /** Which part of it a low key shows. */ aim?: () => Aim | null; children?: ReactNode }) {
   const made = useHomePhoto(of, ask), url = wait ? null : made;
   const part = useMemo(() => (url && aim ? aim() : null), [url]);
+  // What you can see is made first.
+  const mount = useRef<HTMLSpanElement>(null), name = photoName(of);
+  useEffect(() => {
+    if (!mount.current || typeof IntersectionObserver === 'undefined') return;
+    let leave: (() => void) | null = null;
+    const io = new IntersectionObserver((all) => { const seen = all[all.length - 1]!.isIntersecting; if (seen === !!leave) return; if (leave) { leave(); leave = null; } else leave = seePhoto(name); });
+    io.observe(mount.current);
+    return () => { io.disconnect(); leave?.(); };
+  }, [name]);
   // A new picture fades in over the old one, which goes once it is covered. Taken away, both go: the card is of another room now.
   const [pair, setPair] = useState<{ top: string | null; under: string | null; ready: boolean }>({ top: url, under: null, ready: true });
   if (url !== pair.top) setPair({ top: url, under: !url ? null : pair.ready ? pair.top : pair.under, ready: false });
@@ -26,7 +35,7 @@ export function Photo({ of, light, ask = true, wait = false, className = '', aim
     void job.then((fit) => (fit ? setSmall((s) => ({ ...(pair.under && s[pair.under] ? { [pair.under]: s[pair.under]! } : {}), [at]: fit })) : ready()));
   };
   return (
-    <span className={`photo ${className}`} data-empty={!pair.top || undefined} data-wait={wait || undefined} style={{ ...(light && { '--light': light }), ...(part && aimStyle(part)) } as CSSProperties}>
+    <span ref={mount} className={`photo ${className}`} data-empty={!pair.top || undefined} data-wait={wait || undefined} style={{ ...(light && { '--light': light }), ...(part && aimStyle(part)) } as CSSProperties}>
       {pair.under && <img src={small[pair.under] ?? pair.under} alt="" draggable={false} />}
       {pair.top && (
         <img key={pair.top} src={small[pair.top] ?? pair.top} alt="" data-in={pair.ready} decoding="async" draggable={false}

@@ -48,7 +48,7 @@ function useStatuses(setup: ReturnType<typeof useSetup>, email?: string): Record
       : { tone: 'warn', text: `${progress.passed} of ${progress.total} done · next: ${progress.current!.title}` },
     lights: mode === 'demo' ? { tone: 'info', text: 'Pretend lights (demo)' }
       : me?.hue.linked ? { tone: 'ok', text: `Connected · ${lights} ${lights === 1 ? 'light' : 'lights'}` }
-      : { tone: 'warn', text: 'Not connected yet — tap to connect' },
+      : { tone: 'warn', text: 'Not connected yet. Open to connect' },
     home: { tone: 'info', text: `${rooms} ${rooms === 1 ? 'room' : 'rooms'}` },
     sun: sunStatus(layout.site, northConfirmed),
     building: layout.building ? { tone: 'ok', text: buildingStatus(layout.building) } : { tone: 'warn', text: 'Not chosen yet' },
