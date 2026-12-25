@@ -54,6 +54,8 @@ export const DARK = '#2a2420';
 /** On a scene's picture with hardly any light in it, why: All off has the power sign, Night light a yellow moon (a room lit at 5 % is only a dark smudge), a scene that leaves this room dark says so. */
 export function SceneMark({ scene, dark }: { scene: { id: string }; dark: boolean }) {
   if (scene.id === 'off') return <span className="photo-off" aria-hidden="true"><Power /></span>;
-  if (scene.id === 'night') return <span className="photo-night" aria-hidden="true"><Moon /></span>;
-  return dark ? <span className="photo-dark" aria-hidden="true"><Moon size={12} /> Goes dark</span> : null;
+  return <>
+    {scene.id === 'night' && <span className="photo-night" aria-hidden="true"><Moon /></span>}
+    {dark && <span className="photo-dark" aria-hidden="true"><Moon size={12} /> Goes dark</span>}
+  </>;
 }

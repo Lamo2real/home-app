@@ -111,7 +111,7 @@ export function scoreSpot(w: PhotoWorld, s: PhotoSpot, lamps: readonly P3[], roo
     const q = inPicture(s, [b.x + b.ax[0] * b.hw * i + b.az[0] * b.hd * j, b.y1, b.z + b.ax[1] * b.hw * i + b.az[1] * b.hd * j]);
     if (q && Math.abs(q.u) < 0.95 && Math.abs(q.v) < 0.95) inside++;
   }
-  return (corners ? 2 * (inside / corners) : 0) + (main.size ? 2.6 * clamp(star / all / 0.13) - 1.4 * clamp((other / all - 0.02) / 0.1) : 0)
+  return (corners ? 2 * (inside / corners) : 0) + (main.size ? 2.6 * clamp(star / all / 0.13) - 1.4 * clamp((other / all - 0.02) / 0.1) : ofLamps ? -2 * clamp((other / all - 0.02) / 0.1) : 0)
     + 1.1 * clamp(depth / all / 4)
     + 1.0 * (1 - clamp(Math.abs(things - 0.34) / 0.34))
     + 1.1 * Math.min(pieces, 5) / 5

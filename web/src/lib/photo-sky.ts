@@ -70,7 +70,7 @@ export const lampShare = (day: number): number => 1 - 0.88 * day;
 export function exposure(average: number, day: number, lit = 1, dim = 0, keen = 0): number {
   const a = Math.log(Math.max(1e-4, average));
   // A low lamp of the room's own is still seen to be on: a night light is dim, never black.
-  const dark = Math.max(Math.log(0.34 + 0.1 * lit) - 0.42 * a, lit === 1 ? Math.log(0.07) - a : -Infinity) + Math.log(1 - 0.52 * dim) + Math.log(1 + 0.5 * keen);
+  const dark = Math.max(Math.log(0.34 + 0.1 * lit) - 0.42 * a, lit === 1 ? Math.log(0.07) - a : -Infinity) + Math.log(1 - 0.52 * dim) + Math.log(1 + 0.95 * keen);
   return Math.exp(dark * (1 - day) + (Math.log(DAY_LOOK) - a) * day);
 }
 /**

@@ -90,12 +90,12 @@ test('Walking: the shelf shows the room you stand in, in each light, and never t
   await unfold();
   await expect(page.locator('.scene-for')).toHaveText('For Bathroom');
   await taken();
-  const bath = await strip();
   await page.screenshot({ path: `${SHOTS}/photos-walk-${info.project.name}.png` });
   // Two that leave the room dark say so; All off has its own sign.
   await expect(page.locator('.scene-chip', { hasText: 'Movie' }).locator('.photo-dark')).toHaveText('Goes dark');
-  const src = (name: string) => page.locator('.scene-chip', { hasText: name }).locator('img').last().getAttribute('src');
+  const src = (name: string) => page.locator('.scene-chip', { hasText: name }).locator('img').last().getAttribute('src', { timeout: 1000 });
   await expect.poll(() => src('Movie')).not.toBeNull();
+  const own = [await src('Evening'), await src('All off')];
   expect(await src('Movie')).toBe(await src('All off'));
   await expect(page.locator('.scenebar .photo-mood')).toHaveCount(2);
   await expect(page.locator('.scene-chip', { hasText: 'Night light' }).locator('.photo-dark')).toHaveCount(0);
@@ -108,8 +108,10 @@ test('Walking: the shelf shows the room you stand in, in each light, and never t
   await enter('kitchen');
   await unfold();
   await expect(page.locator('.scene-for')).toHaveText('For Kitchen');
-  await expect.poll(async () => (await strip()).some((s) => s && bath.includes(s)), { timeout: 5000 }).toBe(false);
+  // (A scene that is about nothing in either room, Work in a bathroom, has the whole home's picture in both.)
+  await expect.poll(async () => { const now = [await src('Evening').catch(() => null), await src('All off').catch(() => null)]; return now.some((s) => s && own.includes(s)); }, { timeout: 5000 }).toBe(false);
   await taken();
+  expect(own).not.toContain(await src('Evening'));
   expect(errors).toEqual([]);
 });
 
