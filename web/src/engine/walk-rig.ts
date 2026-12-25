@@ -36,6 +36,8 @@ const FADE_S = 0.14;
 const HEAD = { some: 0.3, all: 0.2 } as const;
 /** What you aim at stays under the dot only when it is at least this far from you, m: nearer, the view would swing round for it. */
 const HOLD_FROM = 1.2;
+/** And for so long at most, s: by then the camera is in its place to a hair, and each hair's turn would move it by another for ever. */
+const HOLD_FOR = 3;
 /** Moved further than this by a change of the plan, m, the camera is with you at once. */
 const CUT_FROM = 0.3;
 /** Further to the side than this, radians, the body turns to what the hand goes for; and after so long, s, the hand lets it be. */
@@ -133,6 +135,10 @@ export class WalkRig {
   private look: readonly [yaw: number, pitch: number] = [0, 0];
   /** The place under the dot when the camera began to change over: it stays there until you look or walk elsewhere. */
   private hold: Vec3 | null = null;
+  /** The way you looked then, kept for as long as you stand and look on: the camera is not turned anew once the place is let go of. */
+  private held: number | undefined;
+  /** For how long the place has been held, s. */
+  private holding = 0;
   private on = false;
   /** Where the right hand goes, how far at most, how long it waited for the body to turn there, and for how long it is on its way, s. */
   private hand: { at: Vec3; most: number; waited: number; t: number } | null = null;
@@ -212,6 +218,7 @@ export class WalkRig {
     this.fig = standAt(pos, yaw);
     this.look = [yaw, pitch];
     this.hold = this.hand = null;
+    this.held = undefined;
     this.cut = this.reduced();
     this.rig = moveRig(this.home, world, ownEyes(pos, yaw), pos, yaw, pitch, { camera: this.eyes, aspect, dt: 0, instant: true });
     // Not there to be drawn yet, he is not said to be: his shade alone would lie on the floor, then fade away again. He is there at once when he can be.
@@ -235,6 +242,8 @@ export class WalkRig {
     this.eyes = c;
     this.cut = this.reduced();
     this.hold = this.on && aim && distance([aim[0], aim[2]], this.fig.pos) > HOLD_FROM ? aim : null;
+    this.held = this.hold ? this.look[0] : undefined;
+    this.holding = 0;
     if (this.on && c === 'third') this.dress();
   }
 
@@ -281,15 +290,15 @@ export class WalkRig {
     // Half a stride further on, or round to its start again: that is where a foot comes down. Not when it only stands up straight.
     const half = (p: number) => Math.floor(p * 2) % 2;
     this.landed = gone && half(before) !== half(this.stride) ? (half(this.stride) as 0 | 1) : null;
-    if (input.forward || input.right || yaw !== this.look[0] || pitch !== this.look[1]) this.hold = null;
-    const move = () => { this.rig = moveRig(this.home, world, this.rig, this.fig.pos, yaw, pitch, { camera: this.eyes, aspect, dt, instant: this.cut, calm, vel: calm ? undefined : this.fig.vel }); };
+    if (input.forward || input.right || yaw !== this.look[0] || pitch !== this.look[1]) { this.hold = null; this.held = undefined; }
+    const move = () => { this.rig = moveRig(this.home, world, this.rig, this.fig.pos, yaw, pitch, { camera: this.eyes, aspect, dt, instant: this.cut, calm, vel: calm ? undefined : this.fig.vel, held: this.held }); };
     move();
     if (this.hold) {
       const a = aimPast(this.rig, this.hold);
       yaw += turnBetween(yaw, a.yaw);
       pitch = clampPitch(a.pitch);
       if (this.cut) move(); // its place for the way you look now
-      if (this.rig.still) this.hold = null;
+      if (this.rig.still || (this.holding += dt) > HOLD_FOR) this.hold = null;
     }
     this.look = [yaw, pitch];
     return { yaw, pitch, more: !!this.hold || !this.rig.still || (this.eyes === 'third' && !standsStill(this.fig)) };
