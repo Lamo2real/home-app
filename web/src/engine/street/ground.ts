@@ -250,7 +250,7 @@ vec3 stMirrored(vec2 from, vec3 d) {
   if (stRoadHere) {
     float along = -stKerb, stPxm = max(length(stDx), length(stDy));
     ${drawsPlain() ? '' : 'stC = mix(vec3(0.112, 0.114, 0.117), stC, mix(0.6, 0.2, smoothstep(0.005, 0.018, stPxm))); // the picture has soft clouds half a metre wide: they are toned down, and WORN below puts in the grain'}
-    stC *= ${drawsPlain() ? 'vec3(0.695, 0.69, 0.682)' : 'mix(vec3(0.53, 0.56, 0.595), vec3(0.6, 0.592, 0.58), stNight)'} * (0.985 + ${drawsPlain() ? '0.04 * (stN2 - 0.5) + 0.05 * (stN3 - 0.5)' : '0.015 * (stN2 - 0.5) + 0.02 * (stN3 - 0.5)'}); // a dark grey: a little cool of its own, or a low sun makes it sand
+    stC *= ${drawsPlain() ? 'vec3(0.695, 0.69, 0.682)' : 'mix(vec3(0.54, 0.56, 0.585), vec3(0.56, 0.585, 0.625), stNight)'} * (0.985 + ${drawsPlain() ? '0.04 * (stN2 - 0.5) + 0.05 * (stN3 - 0.5)' : '0.015 * (stN2 - 0.5) + 0.02 * (stN3 - 0.5)'}); // a dark grey: a little cool of its own, or a low sun makes it sand
     // Where cars stand the asphalt is older and darker, with drips of oil.
     stC *= 1.0 - ${drawsPlain() ? '0.1 * (1.0 - smoothstep(2.05, 2.05 + max(0.06, stPxm), along)) * (0.6 + 0.8 * stN1) - 0.12 * (1.0 - smoothstep(0.7, 1.5, abs(along - 1.1) * 2.0)) * smoothstep(0.62, 0.8, stN3)' : '0.07 * (1.0 - smoothstep(2.12 - stPxm, 2.12 + stPxm, along))'};
     // Pieces laid anew: straight-edged, a little darker or paler than what lies round them, with a thin seam of tar.
@@ -348,7 +348,7 @@ vec3 stMirrored(vec2 from, vec3 d) {
     rough: 'roughnessFactor = mix(0.93, 0.28, stSoak);',
     mirror: 'stShine',
     // The lamps stand at the crossings: under each the dark road shows its pool as plainly as the pale pavement does, and next to lamps the moon counts for less.
-    light: 'if (vLevel < 0.5) { stLamps *= vec3(1.72, 1.68, 1.62); stLamps += stLow * stGlowK * vec3(0.125, 0.108, 0.082); } stLit *= 1.0 - 0.45 * stNight;',
+    light: 'if (vLevel < 0.5) { stLamps *= vec3(1.72, 1.68, 1.62); stLamps += stLow * stGlowK * vec3(0.075, 0.095, 0.13); } stLit *= 1.0 - 0.45 * stNight;',
     // Dry asphalt is worn smooth: looking along it toward a street lamp a long soft sheen lies on it, wider than the lamp's own pool.
     last: /* glsl */ `
   if (vLevel < 0.5 && stNight > 0.02) {

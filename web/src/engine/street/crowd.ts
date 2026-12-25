@@ -134,7 +134,8 @@ export function buildCrowd(spec: StreetSpec, light: StreetLight, quality: Qualit
   const heads: number[] = [];
   spec.lamps.forEach((l) => {
     const [e, n] = l.at, foot = groundAt(spec.ground, e, n);
-    heads.push(e, foot + l.height, -n);
+    // The middle of its glass, as the shapes have it (shapes.ts): a post stands on the pavement and hangs its ball over the road.
+    heads.push(e, l.kind === 'wire' ? foot + l.height + 0.04 : l.kind === 'park' ? y(e, n) + l.height * 0.926 : y(e - Math.sin((l.angle * Math.PI) / 180) * 0.9, n - Math.cos((l.angle * Math.PI) / 180) * 0.9) + l.height - 0.03, -n);
     if (l.kind === 'wire') {
       add('wire', e, foot + l.height + 0.38, n, facing(l.angle) + Math.PI / 2, [1, 1, 1], 0.6);
       // The wire goes to the houses on both sides.
@@ -203,6 +204,7 @@ ${rich ? CAR_SHAPE : ''}
     else if (kind == 11.0) { float w = fract(dot(vPaint, vec3(13.1, 47.7, 91.3))); c *= w < 0.34 ? vec3(0.018, 0.012, 0.009) : w < 0.66 ? vec3(0.05, 0.028, 0.014) : w < 0.8 ? vec3(0.17, 0.115, 0.05) : w < 0.88 ? vec3(0.11, 0.035, 0.014) : vec3(0.2, 0.195, 0.19); }
     else if (kind == 12.0) { float w = fract(dot(vPaint, vec3(61.7, 23.9, 53.3))); c *= w < 0.5 ? vec3(0.58, 0.34, 0.24) : w < 0.75 ? vec3(0.44, 0.25, 0.16) : w < 0.9 ? vec3(0.24, 0.12, 0.07) : vec3(0.1, 0.05, 0.03); }
     else if (kind == 13.0) { float w = fract(dot(vPaint, vec3(83.1, 11.9, 41.3))); c *= w < 0.3 ? vec3(0.12, 0.055, 0.025) : w < 0.5 ? vec3(0.025) : w < 0.65 ? vec3(0.22, 0.05, 0.04) : w < 0.8 ? vec3(0.05, 0.09, 0.12) : vec3(0.3, 0.24, 0.15); } // a bag, a scarf
+    if (kind > 8.5 && kind < 13.5) c += stNight * vec3(0.02, 0.022, 0.026) * (1.0 - smoothstep(0.02, 0.1, max(c.r, max(c.g, c.b)))); // black cloth is a dark grey once a lamp falls on it
     ${rich ? CAR_COLOR : ''}
     c = mix(c, vec3(0.8, 0.83, 0.88), stSnow * smoothstep(0.55, 0.85, vStN.y) * (kind == 5.0 ? 0.0 : 0.93));
     stMirror *= 1.0 - 0.85 * stSnow * smoothstep(0.55, 0.85, vStN.y);
@@ -214,6 +216,9 @@ ${rich ? CAR_SHAPE : ''}
     stGlow *= (mix(vec3(0.62, 0.27, 0.075), vec3(1.5, 0.92, 0.42), k * k) + vec3(1.5, 1.15, 0.72) * bulb) * (1.0 - 0.45 * held) * (1.0 - 0.4 * under); }
   totalEmissiveRadiance += stGlow;`, mirror: 'stMirror', road: 0.28, seen: (rich ? 'vCar.w != 0.0 ? vec3(0.0) : ' : '') + 'stPane > 0.5 ? mix(vec3(dot(stIn, vec3(0.2126, 0.7152, 0.0722))) * vec3(0.9, 1.0, 1.13), stIn, 0.25) : stIn',
     // The sun on a door is a sheen, not a pale patch with a hard edge.
+    // At night people and what stands about are lit by the lamps on the side that turns to them, by the pavement from below and by the town's sky all round: nobody is a black cut-out.
+    light: `if (stMirror < 0.05 && vLook.z != 5.0) { float one = length(stTo), to = one > 1e-3 ? dot(vStN.xz, vec2(stTo.x, -stTo.y)) / one : 0.0;
+    stLamps += stLamp * (min(one, 0.8) * (0.06 + 0.24 * max(0.0, 0.35 + 0.65 * to)) + 0.05 * stFlat) + stNight * stGlowK * vec3(0.3, 0.37, 0.5) * (0.55 + 0.45 * vStN.y); }`,
     last: `if (stMirror > 0.5) reflectedLight.directSpecular *= 0.35;${rich ? CAR_LAST : ''}`,
   });
   // Every instanced draw brings its own colour; three only declares it for `vColor`, which is not wanted here.
@@ -402,13 +407,13 @@ ${rich ? CAR_SHAPE : ''}
     const g = new THREE.BufferGeometry(), px = { value: 1 }, view = new THREE.Vector2(); g.setAttribute('position', new THREE.Float32BufferAttribute(heads, 3));
     const m = registerMaterial(new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { stPx: px, stNight: light.uniforms.stNight, stGlowK: light.uniforms.stGlowK },
-      vertexShader: 'uniform float stPx; uniform float stNight; varying float vFar; void main() { vec4 p = modelViewMatrix * vec4(position, 1.0); p.z += 0.4; gl_Position = stNight > 0.02 ? projectionMatrix * p : vec4(2.0, 2.0, 2.0, 1.0); vFar = 1.0 / (1.0 + pow(max(0.0, -p.z) / 150.0, 2.0)); gl_PointSize = clamp(3.4 * stPx / max(0.1, -p.z), 5.0, 220.0); }',
+      vertexShader: 'uniform float stPx; uniform float stNight; varying float vFar; void main() { vec4 p = modelViewMatrix * vec4(position, 1.0); p.xyz *= 1.0 - 0.4 / max(1.0, -p.z); gl_Position = stNight > 0.02 ? projectionMatrix * p : vec4(2.0, 2.0, 2.0, 1.0); vFar = 1.0 / (1.0 + pow(max(0.0, -p.z) / 150.0, 2.0)); gl_PointSize = clamp(2.3 * stPx / max(0.1, -p.z), 5.0, 220.0); }',
       fragmentShader: `uniform float stNight; uniform float stGlowK; varying float vFar; void main() {
         float r = length(gl_PointCoord - 0.5) * 2.0, soft = max(0.0, 1.0 - r);
         #ifdef TONE_MAPPING
           soft *= 0.72; // while the view moves it is added to a finished picture, where the same light looks twice as strong as in the still one
         #endif
-        gl_FragColor = vec4(vec3(1.0, 0.55, 0.23) * stNight * stGlowK * (0.95 * pow(soft, 4.0) + 0.16 * soft * soft) * vFar, 1.0);
+        gl_FragColor = vec4(vec3(1.0, 0.55, 0.23) * stNight * stGlowK * (1.7 * pow(soft, 5.0) + 0.09 * soft * soft) * vFar, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
