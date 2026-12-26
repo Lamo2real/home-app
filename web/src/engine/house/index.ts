@@ -10,6 +10,7 @@ import { drawsPlain } from '../light/no-card';
 import { houseMaterials, shopGlows } from './shops';
 import { groundMaterial, houseUniforms, LAMPS, nightLightMaterial, nightLights, seeThrough, STACKS, paneMaterial, shadowMaterial, wallMaterial, windowGlow, windowGlowMaterial, type HouseUniforms } from './material';
 import { TOPS, frontTops, homeFront, type HomeFront } from './front';
+import { clearRooms } from './clear-rooms';
 import { HousePictures } from './pictures';
 import { sectionGeometry } from './section';
 import { bySector } from '../sectors';
@@ -17,6 +18,9 @@ import { SunMap } from './sun-map';
 
 /** The pieces' names in the scene. */
 export const PIECE_NAMES: Record<Piece, string> = { below: 'below', home: 'home-floor', above: 'above', roof: 'roof' };
+
+/** How high the rooms are taken to be when the layout has no wall that says, metres. */
+const ROOM_HIGH = 2.5;
 
 /** The piece that lifts off is drawn after everything it is seen through. */
 const VEIL = 20;
@@ -77,6 +81,9 @@ export class HouseModel {
   constructor(spec: HouseSpec, place: HousePlace, o: { anisotropy?: number; small?: boolean; mine?: (x: number, z: number) => boolean; was?: HouseModel; rooms?: HousePoint[][]; wall?: number } = {}) {
     this.root.name = 'house';
     const built = buildHouse(spec, place, o.mine), materials = materialList(spec);
+    // The front is copied from the house as built, before what lies in the rooms is marked. Without a graphics card there is none.
+    const front = o.rooms && o.wall && !drawsPlain() ? homeFront(built.solid.home, built.panes.home, built.walls, o.rooms) : null;
+    if (o.rooms) clearRooms(built, o.rooms, o.wall || ROOM_HIGH);
     this.heights = built.heights;
     this.rings = built.rings;
     this.onTop = built.onTop;
@@ -189,7 +196,6 @@ export class HouseModel {
       this.root.add(this.low);
     }
     // Without a graphics card the home keeps its plain walls: nothing more is built or drawn.
-    const front = o.rooms && o.wall && !drawsPlain() ? homeFront(built.solid.home, built.panes.home, built.walls, o.rooms) : null;
     if (!front) return;
     this.tops = front;
     const mine = { ...this.uniforms, ...this.frontOwn }, high = o.wall!;

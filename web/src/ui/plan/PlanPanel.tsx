@@ -32,6 +32,7 @@ import { toolHelpText, useTouch } from './input';
 import { LampIcon } from './lamps';
 import type { Tool, ToolOptions } from './types';
 import { cm, fmtArea } from './viewport';
+import type { HintId } from '../../lib/first-hints';
 
 const COORD = LIMITS.coord * 100;
 const SIZE = LIMITS.size * 100;
@@ -44,6 +45,9 @@ type Props = {
   tool: Tool;
   options: ToolOptions;
   onOptions: (o: Partial<ToolOptions>) => void;
+  phone?: boolean;
+  /** The first-use tip to show, if any. */
+  tip?: { id: HintId; text: string; onGot: () => void };
   category: FurnitureCategory;
   onCategory: (c: FurnitureCategory) => void;
   warnings: LayoutWarning[];
@@ -230,6 +234,16 @@ export function PlanPanel(p: Props) {
   else if (tool !== 'select') body = <ToolPanel {...p} />;
   else body = <Overview {...p} />;
 
+  // The first-use tip (docs/LAYOUT-EDITOR.md "First-use tips"): at the top of the panel; in the head of a
+  // phone's sheet while it is down, where it shows.
+  const tipInHead = !!p.phone && !p.open;
+  const tip = p.tip && (
+    <div className="plan-tip plan-panel-tip" data-tip={p.tip.id}>
+      <span role="status">{p.tip.text}</span>
+      <button className="btn small ghost" onClick={p.tip.onGot}>Got it</button>
+    </div>
+  );
+
   const showsRooms = !p.open && !sel && !many && tool === 'select' && p.layout.rooms.length > 0;
 
   // The bar on top of the phone's sheet: tap to open or close it, or drag it up or down.
@@ -288,6 +302,7 @@ export function PlanPanel(p: Props) {
             {p.open ? 'Close' : 'More'} {p.open ? <ChevronDown size={18} /> : <ChevronUp size={18} />}
           </button>
         )}
+        {tipInHead && tip}
       </div>
       {/* A tall phone, the sheet down and nothing picked: the rooms are at hand under the plan (plan.css shows them there only). */}
       {showsRooms && (
@@ -300,7 +315,7 @@ export function PlanPanel(p: Props) {
         </div>
       )}
       {/* Keyed by what it shows, so a new selection or tool starts at its top. */}
-      <div className="plan-panel-body" id="plan-panel-body" key={many ? 'group' : sel ? JSON.stringify(sel) : `tool-${tool}`}>{body}</div>
+      <div className="plan-panel-body" id="plan-panel-body" key={many ? 'group' : sel ? JSON.stringify(sel) : `tool-${tool}`}>{!tipInHead && tip}{body}</div>
     </aside>
   );
 }

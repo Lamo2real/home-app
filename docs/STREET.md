@@ -243,7 +243,10 @@ building (its yards are outside), on any floor, by day or night.
 - **What would stand there whole** is not put there at all, so there is never half of it outside your wall: cars, people,
   lamps, bikes, benches, signs, bushes, and a tree whose trunk is in it. A long thing is measured from end to end, and a
   lamp from its pole to its glass.
-- **What goes with a thing goes with it**: its shadow, and a lamp’s glow at night.
+- **What goes with a thing goes with it**: its shadow, and a lamp’s glow at night. A lamp left out lights nothing, no
+  pool on the ground and no wall, and a car on its way that is left out has no headlights on the road: the map of the
+  lamps' light is then worked out again, once for each home or place (`leaveOut` in `light.ts`).
+- **Nothing drives into your home:** the street is a still picture, so a car never comes or goes while you look.
 - With the home open nothing hangs over your rooms either. In the building view it does: a crown over your roof stays.
 - Under your floor the street is as it is: higher up, the cars below are still there.
 

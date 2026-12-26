@@ -132,6 +132,8 @@ type Props = {
   wallKeep?: 'a' | 'b' | 'mid';
   /** Runs an action from the bar next to the selection or the menu (docs/LAYOUT-EDITOR.md "The bar, the menu and the keys"). */
   onAction?: (id: ActionId) => void;
+  /** Which buttons float next to what is picked, when that changes: none when the bar does not show. */
+  onBarShown?: (ids: ActionId[]) => void;
   /** Something has been copied, so Paste can be offered. */
   canPaste?: boolean;
   /** Which kinds of thing are hidden or locked on this device (docs/LAYOUT-EDITOR.md "Layers, lock and groups"). */
@@ -1119,6 +1121,10 @@ export function PlanCanvas(p: Props) {
   const placed = barList.length && pickedBox && barSize.w ? placeBar(pickedBox, size, barSize, cover) : null;
   // Hidden, not squeezed, when nothing near the selection is free (a phone with its sheet open has its own buttons).
   const barAt = placed?.clear ? placed : null;
+  // Told to the page, so a tip names only buttons that show. Not mid-drag: the bar is only out of the way then.
+  const barShown = barAt ? barList.map((a) => a.id).join() : '';
+  const { onBarShown } = p;
+  useEffect(() => { if (!busy) onBarShown?.(barShown ? barShown.split(',') as ActionId[] : []); }, [barShown, busy, onBarShown]);
   const onBarAction = (id: ActionId, from: HTMLElement) => {
     if (id === 'more' || id === 'line-up') {
       const w = wrapRef.current!.getBoundingClientRect(), r = from.getBoundingClientRect();

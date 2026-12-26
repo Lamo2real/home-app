@@ -318,7 +318,14 @@ word and is at least 48 px.
 Each tool says what a tap does while it is on (the line under the tool bar). On top of that, the first
 time something new shows, one sentence says what to do with it, with **Got it** (`lib/first-hints.ts`):
 the plan itself ("Click a thing to pick it…", or "Tap…" on a phone), the bar next to a picked thing,
-and many picked. One shows at a time, the newest first. A tip counts as seen once the owner does what it
+and many picked. One shows at a time, the newest first.
+
+The tip stands in the panel, never on the plan, so it lies on no room name or door tag: at the top of
+the side panel or the open sheet, and in the head of a phone's sheet while it is down (on a phone on its
+side it takes the title's place; on the smallest upright phone the title's and More's, and the grab still
+opens the sheet). It names only what is on screen: the buttons the bar has for that very thing, and where
+no bar shows, the panel ("All you can do with it is right here"). A plan nobody moved takes the room back
+when the sheet gets lower. A tip counts as seen once the owner does what it
 says (picking a thing passes the first, using the bar passes the second) or taps Got it, and it is kept
 as seen on this device (`lumen.plan.hints`). Nothing shows while a tool is on, something is being drawn,
 or the plan is empty (the empty plan has its own card). Browser tests start with every tip seen.

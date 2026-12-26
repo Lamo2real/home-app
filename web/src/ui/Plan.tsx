@@ -148,10 +148,11 @@ export function PlanPage() {
   // How high the phone's sheet stands while it is down: the compass and the scale keep clear of it. The plan keeps clear of
   // it as it is with its room keys, and stays there when they step out for a tool or a picked piece: the home never jumps.
   const sheetDown = useRef({ high: 74, on: 0 });
+  const remeasure = useRef(() => {});
   useLayoutEffect(() => {
     const plan = planRef.current, sheet = plan?.querySelector<HTMLElement>('.plan-panel');
     if (!phone || !plan || !sheet) return;
-    const measure = () => {
+    const measure = remeasure.current = () => {
       if (sheet.dataset.open !== 'false' || !sheet.offsetHeight) return;
       if (sheet.dataset.rooms || sheetDown.current.on !== innerHeight) sheetDown.current = { high: sheet.offsetHeight, on: innerHeight };
       plan.style.setProperty('--plan-sheet-collapsed', `${sheet.offsetHeight}px`);
@@ -181,7 +182,9 @@ export function PlanPage() {
     return phone ? { top: Math.max(64, barBottom), right: 0, bottom: sheetDown.current.high - 2, left: 0 } : { top: Math.max(72, barBottom), right: 0, bottom: 36, left: 0 };
   }, [phone]);
   const whole = useCallback(() => fitView(layoutBounds(store.get().layout), size, withDoors(store.get().layout, insets(), phone), phone ? PHONE_PAD : WIDE_PAD, phone && sheetDown.current.high > 100 ? COMPASS_ROW : 0), [size, insets, phone, store]);
-  const fit = useCallback(() => { if (size.w && size.h) setView(whole()); }, [size, whole]);
+  /** The view the last fit made: the same one still up means the plan was not moved since. */
+  const fitted = useRef<View | null>(null);
+  const fit = useCallback(() => { if (size.w && size.h) setView(fitted.current = whole()); }, [size, whole]);
 
   // First frame with a size: frame the whole home.
   useEffect(() => { if (!view && size.w && size.h) fit(); }, [view, size, fit]);
@@ -634,6 +637,14 @@ export function PlanPage() {
   const v = view ?? { ox: size.w / 2, oy: size.h / 2, scale: 60 };
   const emptyPlan = layout.walls.length === 0 && layout.rooms.length === 0;
   const tip = keysOpen || confirm ? null : nextHint(seenTips, { tool, picked: !!selection, many: group.length > 1, drawing: !!draft || emptyPlan });
+  const [barShown, setBarShown] = useState<ActionId[]>([]);
+  /** Got it: the phone's sheet gets lower, and a plan nobody moved takes the room back. */
+  const gotIt = (id: HintId) => {
+    const unmoved = phone && !selection && !group.length && viewRef.current === fitted.current;
+    keepSeen(new Set([...seenTips, id]));
+    playSound('success');
+    if (unmoved) requestAnimationFrame(() => { remeasure.current(); fit(); });
+  };
   // While a tool is on, a one-line prompt says what the next tap does (touch has no hover preview),
   // with one button: the way out, or the way to finish.
   const verb = touch ? 'Tap' : 'Click';
@@ -679,7 +690,7 @@ export function PlanPage() {
         onAlsoHere={setAlsoHere} onTouchTap={onTouchTap} wallKeep={wallKeep}
         group={group} onGroup={pickGroup} many={many} canPaste={hasClip} layers={layers}
         // On a phone the open sheet has its own buttons: the bar shows when the sheet is down.
-        onAction={phone && sheetOpen ? undefined : onAction}
+        onAction={phone && sheetOpen ? undefined : onAction} onBarShown={setBarShown}
       >
         <div className="plan-toolbar glass" role="toolbar" aria-label="Plan tools" ref={barRef} data-end={barEnd} onScroll={measureBar}>
           <div className="plan-tools" role="group" aria-label="Tools">
@@ -729,12 +740,6 @@ export function PlanPage() {
           </div>
         )}
         <NorthCompass store={store} layout={layout} />
-        {tip && !goneNote && !drawing && (
-          <div className="plan-drawing plan-tip glass" data-tip={tip}>
-            <span role="status">{hintText(tip, touch)}</span>
-            <button className="btn small ghost" onClick={() => { keepSeen(new Set([...seenTips, tip])); playSound('success'); }}>Got it</button>
-          </div>
-        )}
         {goneNote && !drawing && (
           <div className="plan-drawing glass" data-testid="photos-gone-note"><span role="status">{goneNote}</span></div>
         )}
@@ -758,6 +763,8 @@ export function PlanPage() {
         onSelect={selectOne} onDelete={onDelete} onDuplicate={onDuplicate} onConfirm={setConfirm} layers={layers} onLayers={setLayers} onAction={onAction}
         open={sheetOpen} onToggle={() => setSheetOpen((o) => !o)} onOpen={setSheetOpen}
         wallKeep={wallKeep} onWallKeep={setWallKeep} alsoHere={alsoHere} onCancelTool={() => setTool('select')}
+        // The tip stands in the panel, never on the plan: there it would lie over room names.
+        phone={phone} tip={tip && !goneNote && !drawing ? { id: tip, text: hintText(tip, touch, { bar: barShown, closed: phone && !sheetOpen }), onGot: () => gotIt(tip) } : undefined}
         group={group} onGroup={pickGroup} onAlign={onAlign} onSpread={onSpread} onCopy={() => onCopy()} onSelectSimilar={onSelectSimilar}
         onPickMore={() => { setMany(true); playSound('success'); }} picking={many} onShowKeys={() => setKeysOpen(true)}
       />

@@ -37,10 +37,48 @@ const TOP = 1000;
 export const TOPS = FRONTS * 2;
 
 export type HomeFront = { solid: Solid; panes: Panes; ways: HousePoint[] };
-type Way = { w: number; n: HousePoint; u: HousePoint; c: number; a: number; b: number; mat: number; cap: number; back: number };
+/** `a`, `b`: its ends along the wall, `a0`, `b0` as the house's wall has them; `push`: how far out of the house's wall it stands, for rooms that reach past that. */
+type Way = { w: number; n: HousePoint; u: HousePoint; c: number; a: number; b: number; a0: number; b0: number; push: number; near: number; mat: number; cap: number; back: number };
 
 /** Half as thick as an outer wall of a home is, metres: its middle runs on the rooms' line. */
 const WALL = 0.1;
+/** How far past a wall's line the rooms reach, between its ends: the furthest point of any of them there. */
+function farthest({ n: [nx, nz], u: [ux, uz], c, a, b }: Pick<Way, 'n' | 'u' | 'c' | 'a' | 'b'>, rooms: readonly HousePoint[][]): number {
+  let far = -Infinity;
+  const from = a + 0.05, to = b - 0.05;
+  for (const r of rooms) r.forEach(([x, z], i) => {
+    const [x1, z1] = r[(i + 1) % r.length]!, s0 = x * ux + z * uz, s1 = x1 * ux + z1 * uz, d0 = x * nx + z * nz - c, d1 = x1 * nx + z1 * nz - c;
+    // The part of this side that lies between the two ends.
+    let t0 = 0, t1 = 1;
+    if (Math.abs(s1 - s0) < 1e-9) { if (s0 < from || s0 > to) return; } else {
+      const p = (from - s0) / (s1 - s0), q = (to - s0) / (s1 - s0);
+      t0 = Math.max(0, Math.min(p, q)); t1 = Math.min(1, Math.max(p, q));
+    }
+    if (t0 <= t1) far = Math.max(far, d0 + (d1 - d0) * t0, d0 + (d1 - d0) * t1);
+  });
+  return far;
+}
+
+/**
+ * A home saved a little out of its building reaches past some of its walls (docs/BUILDING.md "The fly-in"): the front there
+ * stands out before the home's own wall, and the fronts beside it go on to meet it. One that would have to stand further out
+ * than `NEAR` is left out, and the home's own wall stands there under the coping.
+ */
+function standOut(found: Way[], rooms: readonly HousePoint[][]): Way[] {
+  let fronts = found;
+  // Twice: a front that goes on to meet another may come before rooms it did not reach.
+  for (let pass = 0; pass < 2; pass++) {
+    fronts = fronts.filter((f) => { f.push = Math.max(f.push, farthest(f, rooms) + WALL, 0); return f.push <= NEAR; });
+    for (const f of fronts) for (const g of fronts) {
+      const way = g.n[0] * f.u[0] + g.n[1] * f.u[1];
+      if (!g.push) continue;
+      if (way > 0.95 && Math.abs(g.c - f.b) < 0.95) f.b = Math.max(f.b, g.c + g.push);
+      if (way < -0.95 && Math.abs(-g.c - f.a) < 0.95) f.a = Math.min(f.a, -g.c - g.push);
+    }
+  }
+  return fronts;
+}
+
 /** The home's outer walls: every side of its rooms with no room behind it, those that go on in one line as one. */
 function outerWalls(rooms: readonly HousePoint[][]): { n: HousePoint; c: number; from: number; to: number }[] {
   const lines: { n: HousePoint; c: number; from: number; to: number }[] = [];
@@ -88,21 +126,27 @@ export function homeFront(solid: Solid, panes: Panes, walls: readonly (readonly 
     }
     // To the wall's own end where that is near: round a corner the front goes on.
     a = from > a - 0.6 ? from : a - PAST; b = to < b + 0.6 ? to : b + PAST;
-    if (b - a > 0.5 && found.length < FRONTS) found.push({ w, n: [nx, nz], u: [nz, -nx], c, a, b, mat, cap: Math.min(CAP, Math.max(DEEP, OVER - near)), back: WALL - near + SAWN });
+    if (b - a > 0.5 && found.length < FRONTS) found.push({ w, n: [nx, nz], u: [nz, -nx], c, a, b, a0: a, b0: b, push: 0, near, mat, cap: 0, back: 0 });
   }
   if (!found.length) return null;
+  const stone = found[0]!.mat, fronts = standOut(found, rooms);
+  for (const f of fronts) {
+    const near = f.push ? -WALL : Math.max(f.near, farthest(f, rooms));
+    f.cap = Math.min(CAP, Math.max(DEEP, OVER - near));
+    f.back = WALL - near + SAWN;
+  }
+  found.splice(0, found.length, ...fronts);
   // Where the rest of the house stands against the home there is no front: its own wall alone, under the same coping.
-  const fronts = found.slice();
   for (const { n, c, from, to } of outerWalls(rooms)) {
     let left: [number, number][] = [[from, to]];
     for (const f of fronts) if (f.n[0] * n[0] + f.n[1] * n[1] > 0.95 && Math.abs(c - f.c) < NEAR) left = left.flatMap(([a, b]): [number, number][] => (f.b <= a || f.a >= b ? [[a, b]] : [[a, f.a], [f.b, b]]));
-    for (const [a, b] of left) if (b - a > 0.5 && found.length < FRONTS) found.push({ w: -1, n, u: [n[1], -n[0]], c: c + WALL, a: a === from ? a - WALL : a, b: b === to ? b + WALL : b, mat: found[0]!.mat, cap: WALL + OVER, back: 2 * WALL + SAWN });
+    for (const [a, b] of left) if (b - a > 0.5 && found.length < FRONTS) found.push({ w: -1, n, u: [n[1], -n[0]], c: c + WALL, a: a === from ? a - WALL : a, b: b === to ? b + WALL : b, a0: a, b0: b, push: 0, near: 0, mat: stone, cap: WALL + OVER, back: 2 * WALL + SAWN });
   }
   // Such a wall goes on to the face of the front it meets at a corner: ending behind it, its end stood back in a slot of its own.
   for (const f of found) if (f.w < 0) for (const g of fronts) {
     const way = g.n[0] * f.u[0] + g.n[1] * f.u[1];
-    if (way > 0.95 && Math.abs(g.c - f.b) < 0.95) f.b = g.c;
-    if (way < -0.95 && Math.abs(-g.c - f.a) < 0.95) f.a = -g.c;
+    if (way > 0.95 && Math.abs(g.c - f.b) < 0.95) f.b = g.c + g.push;
+    if (way < -0.95 && Math.abs(-g.c - f.a) < 0.95) f.a = -g.c - g.push;
   }
   out.ways = found.map((f) => f.n);
 
@@ -116,19 +160,21 @@ export function homeFront(solid: Solid, panes: Panes, walls: readonly (readonly 
       found.forEach((f, k) => {
         if (f.w < 0 || (own && own !== f.w)) return;
         const p = i.map((j): V3 => { const x = from.pos[j * 3]!, z = from.pos[j * 3 + 2]!; return [x * f.u[0] + z * f.u[1], from.pos[j * 3 + 1]!, x * f.n[0] + z * f.n[1] - f.c]; });
-        const past = Math.max(...p.map((q) => q[0])) < f.a || Math.min(...p.map((q) => q[0])) > f.b;
+        const past = Math.max(...p.map((q) => q[0])) < f.a0 || Math.min(...p.map((q) => q[0])) > f.b0;
         // What faces another way than any front (a corner's other side) belongs to the one it faces with.
         const far = Math.abs(p[0]![2] + p[1]![2] + p[2]![2]) / 3 + 0.5 * (1 - Math.abs(from.nor[i[0]! * 3]! * f.n[0] + from.nor[i[0]! * 3 + 2]! * f.n[1]));
         if (past || far >= least) return;
         best = k; least = far; at = p;
       });
       if (best < 0) continue;
-      const f = found[best]!, q = at.map(([s, y, d]): V3 => [Math.min(f.b, Math.max(f.a, s)), Math.abs(y) < 0.005 ? FOOT : y, Math.max(-DEEP, d)]);
+      // Where a front goes on further to meet one that stands out, its end goes with it.
+      const f = found[best]!, along = (s: number) => (f.b > f.b0 && s > f.b0 - 0.02 ? f.b : f.a < f.a0 && s < f.a0 + 0.02 ? f.a : Math.min(f.b, Math.max(f.a, s)));
+      const q = at.map(([s, y, d]): V3 => [along(s), Math.abs(y) < 0.005 ? FOOT : y, Math.max(-DEEP, d)]);
       put(f, best, i, q);
     }
   };
   const out_ = (y: number) => (y === FOOT ? PROUD : 0);
-  const world = (f: Way, [s, y, d]: V3): V3 => [f.u[0] * s + f.n[0] * (f.c + d + out_(y)), y, f.u[1] * s + f.n[1] * (f.c + d + out_(y))];
+  const world = (f: Way, [s, y, d]: V3): V3 => [f.u[0] * s + f.n[0] * (f.c + f.push + d + out_(y)), y, f.u[1] * s + f.n[1] * (f.c + f.push + d + out_(y))];
   each(solid, (f, k, i, at) => {
     const s = out.solid, first = s.pos.length / 3;
     i.forEach((j, q) => {
@@ -180,8 +226,8 @@ export function homeFront(solid: Solid, panes: Panes, walls: readonly (readonly 
       face([[s, FOOT, 0], [s, TOP, 0], [s, TOP, -f.cap], [s, FOOT, -f.cap]].map((q) => q as V3), [f.u[0] * way, 0, f.u[1] * way], 1);
       cut(MARK.sawn, [[s, FOOT, -f.cap], [s, TOP, -f.cap], [into, TOP, -f.cap], [into, FOOT, -f.cap]], [[0.1, 0], [0.1, 3], [0.16 + f.cap, 3], [0.16 + f.cap, 0]], [-f.n[0], 0, -f.n[1]], 1);
       // At a corner of the home the same plaster goes on over the end of the home's own wall, whose paint was a cream strip beside it: a hair before it, down to where the low wall begins.
-      const at: HousePoint = [f.u[0] * end + f.n[0] * f.c, f.u[1] * end + f.n[1] * f.c];
-      if (f.back <= f.cap || !found.some((g) => (g.n[0] * f.u[0] + g.n[1] * f.u[1]) * way > 0.95 && Math.abs(g.c - end * way) < 0.15 && at[0] * g.u[0] + at[1] * g.u[1] > g.a - 0.3 && at[0] * g.u[0] + at[1] * g.u[1] < g.b + 0.3)) continue;
+      const at: HousePoint = [f.u[0] * end + f.n[0] * (f.c + f.push), f.u[1] * end + f.n[1] * (f.c + f.push)];
+      if (f.back <= f.cap || !found.some((g) => (g.n[0] * f.u[0] + g.n[1] * f.u[1]) * way > 0.95 && Math.abs(g.c + g.push - end * way) < 0.15 && at[0] * g.u[0] + at[1] * g.u[1] > g.a - 0.3 && at[0] * g.u[0] + at[1] * g.u[1] < g.b + 0.3)) continue;
       const q = end + way * SAWN, room = q - way * (2 * WALL - SAWN);
       face([[q, LOW, -f.cap + 0.001], [q, TOP, -f.cap + 0.001], [q, TOP, -f.back], [q, LOW, -f.back]].map((v) => v as V3), [f.u[0] * way, 0, f.u[1] * way], 1);
       cut(MARK.sawn, [[q, LOW, -f.back], [q, TOP, -f.back], [room, TOP, -f.back], [room, LOW, -f.back]], [[0.1, 0], [0.1, 3], [0.3, 3], [0.3, 0]], [-f.n[0], 0, -f.n[1]], 1);
