@@ -185,7 +185,7 @@ export function SignIn({ auth, onSignedIn, reason, invited }: {
 
     case 'code':
       return (
-        <Frame title="Check your email" text={`We sent a 6-digit code to ${view.email}.`} 
+        <Frame title="Check your email" text={`We sent a 6-digit code to ${view.email}.`}
           // Back to where they came from: the form to fix the address, or sign-in.
           top={<BackLink busy={busy} onClick={() => { leaveCode(); go({ kind: draft.name ? 'sign_up' : 'sign_in' }); }} />}>
           {view.sent && <p className="auth-notice ok" role="status"><Check size={16} aria-hidden />New code sent. Use the newest one.</p>}
