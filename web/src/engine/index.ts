@@ -1681,8 +1681,10 @@ export async function createHouse(
       scene.add(building.root);
       fitFar();
     }
-    street.place(next.building ? { origin: next.building.origin, northDeg: north, ground: buildingHeights(next.building).ground } : null,
-      next.rooms.map((r) => (r.polygon ?? []).filter((p) => Number.isFinite(p[0]) && Number.isFinite(p[1])) as [number, number][]).filter((r) => r.length > 2));
+    const heights = next.building ? buildingHeights(next.building) : null;
+    street.place(next.building ? { origin: next.building.origin, northDeg: north, ground: heights!.ground } : null,
+      next.rooms.map((r) => (r.polygon ?? []).filter((p) => Number.isFinite(p[0]) && Number.isFinite(p[1])) as [number, number][]).filter((r) => r.length > 2),
+      next.building ? { footprint: next.building.footprint, holes: next.building.holes ?? [], top: heights!.top } : null);
     streetLamps();
     light.dress(groundPhoto, north);
     if (!first) { fitShadow(); renderer.shadowMap.needsUpdate = true; }

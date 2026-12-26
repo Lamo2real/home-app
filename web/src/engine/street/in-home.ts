@@ -12,6 +12,7 @@ import { readItem } from '../../lib/storage';
 import type { GroundWeather, Season, StreetSpec } from '../../lib/street-spec';
 import { lt } from '../light/shared';
 import type { Quality, Street, StreetSky } from './index';
+import { KeepOut, type HomeSpace } from './keep';
 import type { RoomPoint } from './clear';
 import { bySector } from '../sectors';
 
@@ -64,6 +65,8 @@ export class StreetHost {
   /** The home's rooms on the plan, and the same as points in the street's axes; null without a building. */
   private rooms: P2[][] | null = null;
   private open: RoomPoint[] | null = null;
+  /** Your rooms and building: nothing of the street shows there (keep.ts). */
+  private readonly keep = new KeepOut();
   private wanted = false;
   /** This one could not be made: it is not tried again on every picture. */
   private failed = false;
@@ -101,8 +104,9 @@ export class StreetHost {
   }
 
   /** Null: the home has no building, so it stands in no street. */
-  place(spot: StreetSpot | null, rooms: P2[][] | null = null): void {
+  place(spot: StreetSpot | null, rooms: P2[][] | null = null, building: Omit<HomeSpace, 'rooms'> | null = null): void {
     this.spot = spot;
+    this.keep.set(spot && building ? { rooms: rooms ?? [], ...building } : null);
     this.rooms = rooms;
     this.open = this.points();
     this.street?.clearView(this.clear, true, this.open);
@@ -141,6 +145,7 @@ export class StreetHost {
   clearView(on: boolean): void {
     if (on === this.clear) return;
     this.clear = on;
+    this.keep.open(on);
     this.street?.clearView(on, stillWished(), this.open);
     if (this.root.visible) this.o.wake();
   }
@@ -207,7 +212,7 @@ export class StreetHost {
     });
   }
 
-  dispose(): void { this.turn++; this.spec = null; this.street?.dispose(); this.street = null; }
+  dispose(): void { this.turn++; this.spec = null; this.street?.dispose(); this.street = null; this.keep.dispose(); }
 
   private put(): void {
     const g = this.street?.group, s = this.spot;
@@ -232,7 +237,7 @@ export class StreetHost {
       await rest();
       const { createStreetSlowly } = await import('./index');
       if (!current()) return;
-      made = await createStreetSlowly({ spec, sky: { ...this.sky!, ...this.weather }, quality: this.quality, anisotropy: this.anisotropy, wake: () => { if (current() && this.root.visible) this.o.wake(); } }, async () => { await rest(); return current(); });
+      made = await createStreetSlowly({ spec, sky: { ...this.sky!, ...this.weather }, quality: this.quality, anisotropy: this.anisotropy, keep: this.keep, wake: () => { if (current() && this.root.visible) this.o.wake(); } }, async () => { await rest(); return current(); });
       if (!made || !current()) { made?.dispose(); return; }
       await this.o.compile(made.group);
       if (!current()) { made.dispose(); return; }
