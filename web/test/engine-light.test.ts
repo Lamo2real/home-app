@@ -124,10 +124,19 @@ describe("a house seen from a side of its own (docs/LIVE-SUN.md \"The moods\")",
   it('turns a sun from behind the viewer, or from behind the house, round to a flank, on its own side', () => {
     for (let seen = -180; seen < 180; seen += 25) for (let home = -180; home < 180; home += 5) {
       const before = Math.atan2(Math.sin((home + turn - seen) * rad), Math.cos((home + turn - seen) * rad)) / rad, after = flank(home, seen);
-      expect(Math.abs(after), `${home} ${seen}`).toBeGreaterThanOrEqual(100 - 1e-6);
+      expect(Math.abs(after), `${home} ${seen}`).toBeGreaterThanOrEqual(50 - 1e-6);
       expect(Math.abs(after), `${home} ${seen}`).toBeLessThanOrEqual(125 + 1e-6);
       if (Math.abs(before) > 1 && Math.abs(before) < 179) expect(Math.sign(after)).toBe(Math.sign(before));
     }
+  });
+
+  it('is for Afternoon alone: the low suns and the moon stay where the home has them', () => {
+    const asked: boolean[] = [];
+    for (const time of ['sunrise', 'afternoon', 'sunset', 'blue_hour', 'night'] as const) {
+      const at = { aside: true, software: false, mode: { kind: 'preset', time }, azimuth: (day: boolean) => (asked.push(day), 0), toSun: new THREE.Vector3(), sunIn: new THREE.Vector3(), h: {} };
+      HomeLight.prototype.resky.call(at as unknown as HomeLight);
+    }
+    expect(asked).toEqual([false, true, false, false, false]);
   });
 });
 

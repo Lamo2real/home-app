@@ -155,9 +155,8 @@ covers. It has the grain of its stone chips, and all that years do to it is fine
 
 Tiling pictures cover the ground near you. **A photo from above** takes over between 26 and 70 m over the street, when
 there is one: at street height a photo's painted cars and shadows would look wrong. A street without its own photo uses
-the one the building already has (docs/BUILDING.md). The photo was taken in daylight, with its own sun in it, so it is
-laid on darker than it is, its shadows lifted a little (`stTaken` in `ground.ts`), and at night not at all: its painted
-shadows would be holes between the lamps, so the drawn ground takes over.
+the one the building already has (docs/BUILDING.md). The photo was taken in daylight, so at night it is not laid on at
+all: its painted shadows would be holes between the lamps, and the drawn ground takes over.
 
 **Seen from the air** the ground is not one tone. By day asphalt and paving are a cool grey of their own, or a low sun would make them sand; the shade on them is cooler than the sun beside it. A road was laid load by load, each another grey with a straight joint; wheels polish two paler tracks along every lane, with a darker one between them. A pavement lies in strips (`PAVED`): kerb, small stones, slabs where people walk, small stones again up to the houses. Its slabs are nearly one grey (the picture's own chequers are toned down), each stretch from another year, and where somebody dug the hole is closed with asphalt, straight along the joints. A machine without a graphics card leaves all of this out.
 

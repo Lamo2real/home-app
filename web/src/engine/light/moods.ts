@@ -229,8 +229,8 @@ export const PRESET_SUN: Record<TimeOfDay, [number, number]> = {
   sunrise: [-62, 9], afternoon: [-60, 41], sunset: [-58, 8], blue_hour: [-50, 40], night: [-60, 38],
 };
 
-/** How far round from where you look the afternoon's sun may stand, degrees. Nearer than this both walls you see are lit flat and every shadow hides behind what throws it; further, both are in the shade. */
-const FLANK = { least: 100, most: 125 } as const;
+/** How far round from where you look the afternoon's sun may stand, degrees. Nearer than this the walls are lit flat and pale, every shadow hidden behind what throws it; further than the most it is behind the house, and every wall you see is in the shade. */
+const FLANK = { least: 50, most: 125 } as const;
 
 /**
  * The azimuth PRESET_SUN turns from, for a house that says from which side it is seen (`seen`): `home` (from the
