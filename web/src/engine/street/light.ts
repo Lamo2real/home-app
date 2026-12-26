@@ -5,7 +5,7 @@
  */
 import * as THREE from 'three';
 import { KEEP_GLSL, KeepOut } from './keep';
-import type { StreetSpec, GroundWeather, Season } from '../../lib/street-spec';
+import type { StreetCar, StreetLamp, StreetSpec, GroundWeather, Season } from '../../lib/street-spec';
 import { drawsPlain } from '../light/no-card';
 import { POOLS } from '../light/pools';
 import { homeOpen, PAST } from '../light/shared';
@@ -73,6 +73,9 @@ export class StreetLight {
   private readonly high: Float32Array; private readonly withCars: Float32Array;
   private readonly shade: Float32Array; private readonly rim: Float32Array; private readonly half: Uint16Array;
   private glow: THREE.DataTexture | null = null;
+  /** Lamps and cars that are not put there, being in your home (crowd.ts): they light nothing. */
+  private gone: ReadonlySet<StreetLamp | StreetCar> = new Set();
+  private pools: (() => { data: Uint8Array<ArrayBuffer>; glow?: Uint8Array<ArrayBuffer> }) | null = null;
   private carsInMap = false;
   private baked: { x: number; y: number; z: number } | null = null;
 
@@ -112,28 +115,43 @@ export class StreetLight {
 
   /** What never changes with the sky: how open each place is, and the lamps' light. */
   private *still(spec: StreetSpec, houseBase: (i: number) => number): Generator<void, THREE.DataTexture> {
-    const a = this.stillArea, n = a.cells, ground = groundMap(spec, a), h = heightMap(spec, a, ground, houseBase), open = new Float32Array(n * n), data = new Uint8Array(n * n * 4);
+    const a = this.stillArea, n = a.cells, ground = groundMap(spec, a), h = heightMap(spec, a, ground, houseBase), open = new Float32Array(n * n);
     for (let j = 0; j < n; j += 100) { openMap(h, a, ground, open, j, Math.min(n, j + 100)); yield; }
-    const shops = drawsPlain() ? undefined : new Float32Array(n * n * 3), lamp = lampMap(spec, a, h, ground, shops);
-    if (shops) {
-      yield;
-      const g = this.glow = new THREE.DataTexture(glowOf(a, h, ground, lamp.flat, shops), n, n, THREE.RGBAFormat, THREE.UnsignedByteType);
+    this.pools = () => {
+      const data = new Uint8Array(n * n * 4), shops = drawsPlain() ? undefined : new Float32Array(n * n * 3);
+      const lamp = lampMap({ ...spec, lamps: spec.lamps.filter((l) => !this.gone.has(l)) }, a, h, ground, shops);
+      const glow = shops && glowOf(a, h, ground, lamp.flat, shops); // what the lit ground sends back is without the headlights
+      if (!drawsPlain()) beams(driving(spec).filter((c) => !this.gone.has(c)), a, lamp.flat, (k) => h[k]! <= ground[k]! + 0.5);
+      for (let i = 0; i < n * n; i++) {
+        // The rim says "open, no lamps": beyond the map everything reads it.
+        const x = i % n, y = (i - x) / n, rim = x === 0 || y === 0 || x === n - 1 || y === n - 1;
+        data[i * 4] = rim ? 200 : Math.round(open[i]! * 255);
+        data[i * 4 + 1] = rim ? 0 : Math.round(255 * Math.sqrt(Math.min(1, lamp.flat[i]! / 2)));
+        data[i * 4 + 2] = rim ? 128 : signed(lamp.east[i]!);
+        data[i * 4 + 3] = rim ? 128 : signed(lamp.north[i]!);
+      }
+      return { data, glow };
+    };
+    const { data, glow } = this.pools();
+    if (glow) {
+      const g = this.glow = new THREE.DataTexture(glow, n, n, THREE.RGBAFormat, THREE.UnsignedByteType);
       g.minFilter = g.magFilter = THREE.LinearFilter; g.needsUpdate = true;
     }
-    if (!drawsPlain()) beams(driving(spec), a, lamp.flat, (k) => h[k]! <= ground[k]! + 0.5);
     yield;
-    for (let i = 0; i < n * n; i++) {
-      // The rim says "open, no lamps": beyond the map everything reads it.
-      const x = i % n, y = (i - x) / n, rim = x === 0 || y === 0 || x === n - 1 || y === n - 1;
-      data[i * 4] = rim ? 200 : Math.round(open[i]! * 255);
-      data[i * 4 + 1] = rim ? 0 : Math.round(255 * Math.sqrt(Math.min(1, lamp.flat[i]! / 2)));
-      data[i * 4 + 2] = rim ? 128 : signed(lamp.east[i]!);
-      data[i * 4 + 3] = rim ? 128 : signed(lamp.north[i]!);
-    }
     const t = new THREE.DataTexture(data, n, n, THREE.RGBAFormat, THREE.UnsignedByteType);
     t.minFilter = t.magFilter = THREE.LinearFilter;
     t.needsUpdate = true;
     return t;
+  }
+
+  /** These lamps and cars are not put there, and no others: their light goes from the ground and the walls, or comes back. */
+  leaveOut(gone: ReadonlySet<StreetLamp | StreetCar>): void {
+    const still = this.uniforms.stStill.value;
+    if (!still || !this.pools || (gone.size === this.gone.size && [...gone].every((g) => this.gone.has(g)))) return;
+    this.gone = gone;
+    const { data, glow } = this.pools();
+    (still.image.data as Uint8Array).set(data); still.needsUpdate = true;
+    if (glow && this.glow) { (this.glow.image.data as Uint8Array).set(glow); this.glow.needsUpdate = true; }
   }
 
   /** `turn`: from the scene's axes to the street's own; `at`: where its own zero lies in the scene. */
