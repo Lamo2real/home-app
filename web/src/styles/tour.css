@@ -256,6 +256,8 @@
 /* ----- computer (docs/TOUR.md "Phone (390 wide) and computer layouts") ----- */
 .tour[data-wide] .tour-hud-slot { left: var(--tour-g); top: 0; bottom: 0; width: var(--tour-hud); }
 .tour[data-wide] .tour-hud { top: 22%; left: 0; right: 0; }
+/* On the plan step the home comes into the column's free part (Tour.tsx planLeft): the block is as wide as its words. */
+.tour[data-wide][data-plan] .tour-hud { right: auto; }
 .tour[data-wide] .tour-side { right: var(--tour-g); top: 0; bottom: 0; width: var(--tour-card); align-content: center; }
 
 /* ----- phone: the HUD on top, the card docked above the controls ----- */
