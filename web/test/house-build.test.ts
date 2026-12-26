@@ -174,6 +174,16 @@ describe('a house from its spec', () => {
     }
   });
 
+  it('puts nothing over a front door that would poke into the eaves or through the cornice', () => {
+    for (let k = 0; k < 60; k++) for (const [levels, levelHeight] of [[1, 2.6], [1, 3], [2, 2.6], [5, 2.6], [5, 3.4]] as const) {
+      const s = autoHouse(made(9 + (k % 5), 7, { levels, levelHeight }, k * 17)), door = s.windows.door!, b = s.bodies[0]!, low = levels > 2 ? b.floors![1]! : b.top;
+      const top = door.surround?.top, lip = door.surround?.width ?? 0;
+      // How far up each thing over a door reaches (build.ts `opening`).
+      const reach = door.height + 0.03 + Math.max(door.lamp ? 0.51 : 0, top === 'gable' ? lip + 0.15 + 0.2 * (door.width + 2 * lip + 0.14) : top === 'hood' ? lip + 0.15 : top === 'key' ? lip + 0.1 : lip);
+      expect(reach, `${k}: ${levels} floors of ${levelHeight} m, ${top ?? 'lamp'}`).toBeLessThan(levels === 2 ? low + 0.8 : low);
+    }
+  });
+
   it('gives a long block a door for every stair, a good way apart', () => {
     const s = autoHouse(made(72, 12, { levels: 5 }));
     expect(cleanHouse(structuredClone(s)).error).toBeNull();

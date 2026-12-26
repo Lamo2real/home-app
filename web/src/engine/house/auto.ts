@@ -77,6 +77,10 @@ export function autoHouse(b: Building, toward: P2 = [0, 1]): HouseSpec {
   const main: HouseWindow = { kind: 'window', width: wide, height: high, parts: 2, colour: look.sash, reveal: 0.15, sill: windowsill, ...glazing, ...(around ? { surround: around } : {}) };
   const gf = h.groundFloor, lowSill = b.levels > 2 ? 1.15 : 0.85, lowHigh = Math.max(0.8, Math.min(1.75, gf - lowSill - 0.75));
   const doorHigh = Math.min(old ? 2.75 : 2.4, gf - 0.45);
+  // Over the front door, never more than there is room for: a small house has a lamp, a little roof or a gable (that one, and on one floor
+  // the lamp, would run into the eaves), a rich old front a hood or a keystone.
+  const over = pick(19, 3), lamp = small && over === 0 && (b.levels > 1 || gf - doorHigh >= 0.55);
+  const doorTop = small ? (lamp ? undefined : over === 2 && b.levels > 1 ? 'gable' : over === 0 ? 'key' : 'hood') : rich ? (over ? 'hood' : 'key') : undefined;
   const types: Record<string, HouseWindow> = {
     main, slim: { ...main, width: 0.8, parts: 1 },
     first: rich ? { ...main, surround: { material: 'trim', width: 0.15, out: 0.06, top: pick(4, 2) ? 'hood' : 'gable' } } : main,
@@ -84,8 +88,8 @@ export function autoHouse(b: Building, toward: P2 = [0, 1]): HouseSpec {
     lowslim: { kind: 'window', width: 0.75, height: lowHigh, parts: 1, colour: look.sash, reveal: 0.2, sill: windowsill },
     shop: { kind: 'shop', width: 2.1, height: Math.max(1.4, gf - 1.45), parts: 2, transom: round2(Math.max(1.4, gf - 1.45) * 0.74), colour: '#2f3b37', reveal: 0.25, sill: { material: 'base', out: 0.05, height: 0.1 } },
     door: {
-      kind: 'door', width: small ? 1.1 : 1.55, height: doorHigh, parts: small ? 1 : 2, transom: round2(doorHigh - (small ? 0.45 : 0.55)), ...(small ? {} : { bars: [1, 3] as HousePoint }), colour: DOORS[pick(18, DOORS.length)]!, reveal: 0.3, ...(small ? { lamp: 'iron' } : {}),
-      surround: { material: 'trim', width: small ? 0.14 : 0.2, out: 0.08, ...(rich || small ? { top: (['hood', 'gable', 'key'] as const)[pick(19, 3)]! } : {}) },
+      kind: 'door', width: small ? 1.1 : 1.55, height: doorHigh, parts: small ? 1 : 2, transom: round2(doorHigh - (small ? 0.45 : 0.55)), ...(small ? {} : { bars: [1, 3] as HousePoint }), colour: DOORS[pick(18, DOORS.length)]!, reveal: 0.3, ...(lamp ? { lamp: 'iron' } : {}),
+      surround: { material: 'trim', width: small ? 0.14 : 0.2, out: 0.08, ...(doorTop ? { top: doorTop } : {}) },
     },
   };
   // The other stairs' doors are the front door's colour, without its stone and its bars.
