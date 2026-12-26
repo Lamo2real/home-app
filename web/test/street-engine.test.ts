@@ -6,6 +6,7 @@ import { createStreet, createStreetSlowly, STREET_LIMIT, type Quality, type Stre
 import { demoStreet } from '../src/engine/street/demo';
 import { passersBy } from '../src/engine/street/crowd';
 import { HIDDEN, pickLevels, type Kind } from '../src/engine/street/levels';
+import { KERB_M } from '../src/engine/street/ground';
 import { areaOf, drawnIn, glowOf, groundMap, heightMap, lampMap, openMap, roadMap, readMap, shadeMap, shareRing } from '../src/engine/street/maps';
 import { StreetLight } from '../src/engine/street/light';
 import { gunzip, LOOK, readPack } from '../src/engine/street/pack';
@@ -258,6 +259,67 @@ describe('the ground', () => {
     for (let e = -4; e < 4; e += 0.25) expect(at(e, 45)[2]).toBeGreaterThanOrEqual(253);
     expect(at(-9, 37)).toEqual([0, 255, 0, 0]);
     s.dispose();
+  });
+  it('gives a slanted path straight sides: the cells along its edge take only a share of the paving', () => {
+    const s = createStreet({ spec: readStreet({ v: 1, streets: [{ line: [[-30, 10], [30, 40]], width: 4, pavement: [0, 0], paving: 'asphalt' }] }).spec, sky: SKY, quality: 'high' });
+    const mat = (s.group.getObjectByName('street-ground') as THREE.Mesh).material as THREE.Material, shader = { uniforms: {} as Record<string, THREE.IUniform>, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader };
+    mat.onBeforeCompile(shader as unknown as THREE.WebGLProgramParametersWithUniforms, null as unknown as THREE.WebGLRenderer);
+    const t = shader.uniforms.stKinds!.value as THREE.DataTexture, f = shader.uniforms.stFine!.value as THREE.Vector3, n = t.image.width as number, cell = 1 / (f.z * n), asphalt = Float32Array.from({ length: n * n }, (_, i) => (t.image.data as Uint8Array)[i * 4 + 3]! / 255);
+    // Read between the cells, as the shader does: half way, all along both sides.
+    const a = { x0: f.x, y0: f.y, size: n * cell, cells: n, cell }, len = Math.hypot(60, 30), off: P2 = [(-30 / len) * 2, (60 / len) * 2];
+    for (const side of [1, -1]) for (let u = 0.1; u <= 0.9; u += 0.013) expect(Math.abs(readMap(asphalt, a, -30 + 60 * u + off[0] * side, 10 + 30 * u + off[1] * side) - 0.5)).toBeLessThan(0.02);
+    s.dispose();
+  });
+  it('paints the bays of a car park on its asphalt, and no kerb lines round the cars in it', () => {
+    const lot: P2[] = [[-10, 20], [10, 20], [10, 25], [-10, 25]], car = { at: [-6.25, 22.5] as P2, angle: 0, kind: 'estate' as const, color: '#334455' };
+    const painted = (areas: unknown[], cars: unknown[]) => {
+      const s = createStreet({ spec: readStreet({ v: 1, areas, cars }).spec, sky: SKY, quality: 'high' }), m = s.group.getObjectByName('street-marks') as THREE.Mesh | undefined;
+      const p = m ? [...(m.geometry.getAttribute('position').array as Float32Array)] : [];
+      s.dispose();
+      return Array.from({ length: p.length / 3 }, (_, i): P2 => [p[i * 3]!, -p[i * 3 + 2]!]);
+    };
+    const bays = painted([{ kind: 'parking', ring: lot }], []);
+    // Eight bays of 2.5 m: nine lines across the row, and one along each of its long sides.
+    for (let i = 0; i <= 8; i++) expect(bays.some(([e, n]) => Math.abs(e - (-10 + i * 2.5)) < 0.06 && n > 22 && n < 23), `line ${i}`).toBe(true);
+    for (const side of [20, 25]) expect(bays.some(([e, n]) => Math.abs(e) < 1 && Math.abs(n - side) < 0.06)).toBe(true);
+    expect(bays.every(([e, n]) => e > -10.1 && e < 10.1 && n > 19.9 && n < 25.1)).toBe(true);
+    expect(painted([{ kind: 'parking', ring: lot }], [car])).toEqual(bays);
+    expect(painted([{ kind: 'asphalt', ring: lot }], [])).toEqual([]);
+    // A whole yard says nothing about where its bays are.
+    expect(painted([{ kind: 'parking', ring: [[-10, 20], [10, 20], [10, 40], [-10, 40]] }], [])).toEqual([]);
+  });
+  it('lays the bay lines on top of the yard, which lies a kerb higher than the road', () => {
+    const lot: P2[] = [[-10, 20], [10, 20], [10, 25], [-10, 25]];
+    const heights = (streets: unknown[]) => {
+      const s = createStreet({ spec: readStreet({ v: 1, streets, areas: [{ kind: 'parking', ring: lot }] }).spec, sky: SKY, quality: 'high' });
+      const p = [...((s.group.getObjectByName('street-marks') as THREE.Mesh).geometry.getAttribute('position').array as Float32Array)];
+      s.dispose();
+      // Only the bays: a street paints lines of its own.
+      return p.filter((_, i) => i % 3 === 1 && -p[i + 1]! > 19 && -p[i + 1]! < 26);
+    };
+    expect(Math.min(...heights([]))).toBeGreaterThan(KERB_M);
+    // On a wide street's own asphalt they lie on the road.
+    expect(Math.max(...heights([{ line: [[-40, 22.5], [40, 22.5]], width: 14, pavement: [2, 2], paving: 'asphalt' }]))).toBeLessThan(KERB_M / 2);
+  });
+  it('gives an area and a small garden straight sides too', () => {
+    const ring: P2[] = [[-20, 30], [6, 43], [-2, 59], [-28, 46]];
+    const read = (spec: object, channel: number) => {
+      const s = createStreet({ spec: readStreet({ v: 1, ...spec }).spec, sky: SKY, quality: 'high' });
+      const mat = (s.group.getObjectByName('street-ground') as THREE.Mesh).material as THREE.Material, shader = { uniforms: {} as Record<string, THREE.IUniform>, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader };
+      mat.onBeforeCompile(shader as unknown as THREE.WebGLProgramParametersWithUniforms, null as unknown as THREE.WebGLRenderer);
+      const t = shader.uniforms.stKinds!.value as THREE.DataTexture, f = shader.uniforms.stFine!.value as THREE.Vector3, n = t.image.width as number, map = Float32Array.from({ length: n * n }, (_, i) => (t.image.data as Uint8Array)[i * 4 + channel]! / 255);
+      s.dispose();
+      return (e: number, o: number) => readMap(map, { x0: f.x, y0: f.y, size: 1 / f.z, cells: n, cell: 1 / f.z / n }, e, o);
+    };
+    // Half way along a side, read between the cells as the shader does: half, all along it.
+    const straight = (at: (e: number, o: number) => number, p: P2, q: P2) => { for (let u = 0.15; u <= 0.85; u += 0.011) expect(Math.abs(at(p[0] + (q[0] - p[0]) * u, p[1] + (q[1] - p[1]) * u) - 0.5)).toBeLessThan(0.02); };
+    const car = read({ areas: [{ kind: 'parking', ring }] }, 3);
+    ring.forEach((p, i) => straight(car, p, ring[(i + 1) % ring.length]!));
+    // The lawn of a garden stops 45 cm inside the plot (grass is the third channel).
+    const plot: P2[] = [[-20, 30], [6, 43], [-2, 59], [-28, 46]], lawn = read({ houses: [{ outline: plot, eaves: 10 }] }, 2), l = Math.hypot(26, 13), in2: P2 = [(-13 / l) * 0.45, (26 / l) * 0.45];
+    const a: P2 = [plot[0]![0] + in2[0], plot[0]![1] + in2[1]], b: P2 = [plot[1]![0] + in2[0], plot[1]![1] + in2[1]];
+    // Away from the path across the middle of the plot.
+    straight(lawn, a, [a[0] + (b[0] - a[0]) * 0.4, a[1] + (b[1] - a[1]) * 0.4]);
   });
   it('keeps no second map where nothing needs one', () => {
     const { s, over } = lies(['grass', 'gravel'], 'high');
