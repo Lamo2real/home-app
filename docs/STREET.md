@@ -69,7 +69,7 @@ is flat.
 |---|---|
 | `ground` | Up to 4 square grids of heights in centimetres, finest first |
 | `streets` | Middle line, width, pavements left and right, paving, painted lanes |
-| `areas`, `crossings` | Grass, gravel, setts, slabs, asphalt, rock, beds, water; zebra crossings. A later area lies over an earlier one |
+| `areas`, `crossings` | Grass, gravel, setts, slabs, asphalt, rock, beds, water, car parks; zebra crossings. A later area lies over an earlier one |
 | `home` | The home's own house (and yard houses that belong to it): the street leaves its place free |
 | `houses` | Outline, courtyards, eaves, roof, wall, windows, shops |
 | `far` | Plain blocks for the skyline. A tower whose `base` is null stands on the street's own ground |
@@ -156,6 +156,8 @@ the one the building already has (docs/BUILDING.md).
 
 **Seen from the air** the ground is not one tone. By day asphalt and paving are a cool grey of their own, or a low sun would make them sand; the shade on them is cooler than the sun beside it. A road was laid load by load, each another grey with a straight joint; wheels polish two paler tracks along every lane, with a darker one between them. A pavement lies in strips (`PAVED`): kerb, small stones, slabs where people walk, small stones again up to the houses. Its slabs are nearly one grey (the picture's own chequers are toned down), each stretch from another year, and where somebody dug the hole is closed with asphalt, straight along the joints. A machine without a graphics card leaves all of this out.
 
+**A car park** (`parking`) is asphalt with painted bays. One area is one row: a rectangle as deep as a bay (2 to 7.5 m), which gets a line round it and one every 2.5 m or so along its longest side. Cars parked in it keep the headings the data gives them. A deeper area is plain asphalt. A path without a kerb gives the cells along its edge a share, so a path at any angle has straight sides.
+
 Slabs, setts, gravel, grass and asphalt are tiling pictures. Beds (dark earth with low plants), water (dark, with small
 still waves; near its edge and from low down it mirrors the far bank, the trees and the sky) and rock are worked out over the picture that comes nearest; a street without any
 of them keeps no map for it. A lawn is never one tone: dry and clover patches, tufts, a trodden way, and bare earth at its rim. What lies where is a map of small cells, half a metre wide (75 cm on a phone); a cell on an
@@ -187,7 +189,7 @@ slopes, chimneys and dormers, a pitched one too; past the walls' own detail they
 **A face of its own.** By its own number each older house gets bands between the floors, corner stones or pilasters, a
 frieze, little gables over the best floor's windows, a ground floor of another colour, wider windows in the middle or
 slimmer ones at the ends, and more or less dirt. Newer ones get coloured panels and slab edges. All of it is worked out
-for every pixel. Some fronts also have bays that stand out, over which the wall's own windows simply go on, under a small roof of three slopes. Each side of a bay has a narrow window of its own on every floor. A wall against a lower neighbour is a fire wall (`FIREWALL`): brick where the plaster came off, the chimneys' breast, iron ties and a few small stair windows. The end wall under a pitched roof has a ledge at the eaves, two loft windows and a small round one (`GABLE`). Roofs near
+for every pixel. Some fronts also have bays that stand out, over which the wall's own windows simply go on, under a small roof of three slopes. Each side of a bay has a narrow window of its own on every floor. A wall against a lower neighbour is a fire wall (`FIREWALL`): brick showing faintly where the plaster wore thin, the chimneys' breast, iron ties and a few small stair windows. The end wall under a pitched roof has a ledge at the eaves, two loft windows and a small round one (`GABLE`). Roofs near
 the home carry panes, pipes, boxes, aerials, rails and walks (`roofKit`), and show welds, patches and moss.
 
 **Up close it stands out for real.** On a computer, within 95 m, each window has a real sill and the best floors real hoods or little

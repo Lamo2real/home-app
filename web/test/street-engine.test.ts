@@ -259,6 +259,34 @@ describe('the ground', () => {
     expect(at(-9, 37)).toEqual([0, 255, 0, 0]);
     s.dispose();
   });
+  it('gives a slanted path straight sides: the cells along its edge take only a share of the paving', () => {
+    const s = createStreet({ spec: readStreet({ v: 1, streets: [{ line: [[-30, 10], [30, 40]], width: 4, pavement: [0, 0], paving: 'asphalt' }] }).spec, sky: SKY, quality: 'high' });
+    const mat = (s.group.getObjectByName('street-ground') as THREE.Mesh).material as THREE.Material, shader = { uniforms: {} as Record<string, THREE.IUniform>, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader };
+    mat.onBeforeCompile(shader as unknown as THREE.WebGLProgramParametersWithUniforms, null as unknown as THREE.WebGLRenderer);
+    const t = shader.uniforms.stKinds!.value as THREE.DataTexture, f = shader.uniforms.stFine!.value as THREE.Vector3, n = t.image.width as number, cell = 1 / (f.z * n), asphalt = Float32Array.from({ length: n * n }, (_, i) => (t.image.data as Uint8Array)[i * 4 + 3]! / 255);
+    // Read between the cells, as the shader does: half way, all along both sides.
+    const a = { x0: f.x, y0: f.y, size: n * cell, cells: n, cell }, len = Math.hypot(60, 30), off: P2 = [(-30 / len) * 2, (60 / len) * 2];
+    for (const side of [1, -1]) for (let u = 0.1; u <= 0.9; u += 0.013) expect(Math.abs(readMap(asphalt, a, -30 + 60 * u + off[0] * side, 10 + 30 * u + off[1] * side) - 0.5)).toBeLessThan(0.02);
+    s.dispose();
+  });
+  it('paints the bays of a car park on its asphalt, and no kerb lines round the cars in it', () => {
+    const lot: P2[] = [[-10, 20], [10, 20], [10, 25], [-10, 25]], car = { at: [-6.25, 22.5] as P2, angle: 0, kind: 'estate' as const, color: '#334455' };
+    const painted = (areas: unknown[], cars: unknown[]) => {
+      const s = createStreet({ spec: readStreet({ v: 1, areas, cars }).spec, sky: SKY, quality: 'high' }), m = s.group.getObjectByName('street-marks') as THREE.Mesh | undefined;
+      const p = m ? [...(m.geometry.getAttribute('position').array as Float32Array)] : [];
+      s.dispose();
+      return Array.from({ length: p.length / 3 }, (_, i): P2 => [p[i * 3]!, -p[i * 3 + 2]!]);
+    };
+    const bays = painted([{ kind: 'parking', ring: lot }], []);
+    // Eight bays of 2.5 m: nine lines across the row, and one along each of its long sides.
+    for (let i = 0; i <= 8; i++) expect(bays.some(([e, n]) => Math.abs(e - (-10 + i * 2.5)) < 0.06 && n > 22 && n < 23), `line ${i}`).toBe(true);
+    for (const side of [20, 25]) expect(bays.some(([e, n]) => Math.abs(e) < 1 && Math.abs(n - side) < 0.06)).toBe(true);
+    expect(bays.every(([e, n]) => e > -10.1 && e < 10.1 && n > 19.9 && n < 25.1)).toBe(true);
+    expect(painted([{ kind: 'parking', ring: lot }], [car])).toEqual(bays);
+    expect(painted([{ kind: 'asphalt', ring: lot }], [])).toEqual([]);
+    // A whole yard says nothing about where its bays are.
+    expect(painted([{ kind: 'parking', ring: [[-10, 20], [10, 20], [10, 40], [-10, 40]] }], [])).toEqual([]);
+  });
   it('keeps no second map where nothing needs one', () => {
     const { s, over } = lies(['grass', 'gravel'], 'high');
     expect(over.image.width).toBe(1);
