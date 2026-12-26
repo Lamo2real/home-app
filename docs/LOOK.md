@@ -257,7 +257,7 @@ played (docs/BUILDING.md "The fly-in").
 `pages.css`, `ui/Pages.tsx`.
 
 - **Rooms**: a plate for each room with its photograph, switch, dimmer and lamps: two plates side by side on a computer,
-  the photograph beside the lamps on a tablet. Two plates side by side are the same line for line: photographs of one height, then the name, the
+  the photograph beside the lamps on a tablet where the card has room for both in its letters, else on top. Two plates side by side are the same line for line: photographs of one height, then the name, the
   slider and the lamps; what the card with fewer lamps has left over is shared by them, so its last line and its scenes stand level with the other's and there is no hole. On a computer every card has the same row at its foot: three scenes for that room alone, each with a
   small picture of what the scene is about there, blue for the one that is on (`RoomScenes`); the three come in together, and every key is as wide as the
   next. A card with fewer lamps than the one beside it has six where the room has six. The room's own photos open from a key beside its name, with its word (under the sign on a phone): nothing lies on the photograph. The
@@ -275,7 +275,8 @@ played (docs/BUILDING.md "The fly-in").
 
 ## Settings
 
-`settings.css`. A list of rows on one plate; on a computer the page stands beside it. The start checklist, People, the
+`settings.css`. A list of rows on one plate; on a computer and a tablet on its side the page stands beside it (from 1024 px,
+and on a phone held sideways); on an upright tablet and a phone there is one at a time (`SPLIT_QUERY`). The start checklist, People, the
 questions before something goes (`ConfirmDialog`: the safe answer is blue, the other is red words), sounds. Each row's sign has
 a quiet colour of its own. "My lamps now" is one line a room: what it does, the signs of its
 lamps (`parts/LampSign.tsx`, the same as over the 3D home, each in its own light) and one switch; a press opens its lamps, each
@@ -294,7 +295,7 @@ the light is that of the clock.
 
 `plan.css`. The Plan is a drawing lying on the plaster wall; its tools are keys on a plate. The picture of the rooms has
 its own look (docs/LAYOUT-EDITOR.md). On a phone, pieces of furniture and lamps are picked from a low sheet, and the
-whole plan moves up to stay in sight above it.
+whole plan moves up to stay in sight above it. On an upright tablet the panel stands under the drawing, not beside it.
 
 ## Import
 

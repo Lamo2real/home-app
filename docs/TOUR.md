@@ -174,7 +174,9 @@ No energy number: Hue does not report watts, and a guess from bulb types would b
   **In a low window** (under 560 high and at least 640 wide: a laptop's page at 200 %, a phone on its side) the words
   stand left, the card or the room list right and the home between them, so nothing lies on the plan; a longer list
   scrolls. The owner's letter size counts as the window's: letters twice as large get the layout of a window half as
-  large (`tourLayout`, `textScale`, `sideSizes` in `lib/tour-play.ts`).
+  large (`tourLayout`, `textScale`, `sideSizes` in `lib/tour-play.ts`). Under 740 wide the two columns are narrower
+  (140 and 216), so the keys stay off the list. In a docked window from 900 wide the plan's room list is four in a
+  line and the plan comes down to it, so its names fit.
 - Bottom centre: **Previous**, **Pause / Play**, **Next**, each 48 × 48, with a row of N + 1 thin step
   marks above them. The current mark fills as its time runs out (a plain line growing, no glow).
 - Keys (computer): **→** / **←** next and previous, **Space** pause / play, **Home** / **End** first and

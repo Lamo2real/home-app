@@ -152,6 +152,15 @@ function houseFor({ mode, layout, place }: Pick<AppState, 'mode' | 'layout' | 'p
 /** The keys stand in two columns, left and right of the home (styles/home.css "A very small phone held sideways"). */
 const keysAtSides = (bar: Element) => getComputedStyle(bar).display === 'grid';
 
+/** The line over the shelf says how high it stands (--note-h on the stage): a room's plate ends over it (home.css). */
+function keepNoteHeight(note: HTMLElement | null) {
+  const stage = note?.closest<HTMLElement>('.stage');
+  if (!note || !stage || typeof ResizeObserver !== 'function') return;
+  const sizes = new ResizeObserver(() => stage.style.setProperty('--note-h', `${note.offsetHeight}px`));
+  sizes.observe(note);
+  return () => { sizes.disconnect(); stage.style.removeProperty('--note-h'); };
+}
+
 export function Stage({ visible, touring = false, onEngine }: { visible: boolean; touring?: boolean; onEngine?: (e: TourEngine) => void }) {
   const store = useAppStore();
   const quality = useRef<Quality>(lowEnd() ? 'low' : 'high').current;
@@ -418,14 +427,17 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
     // the credit's top.
     // It stands over the roof, on a thin stem that comes down to the home's own floor.
     const roof = anchorsRef.current['building:roof'], bar = roomFor.current ?? (hostRef.current && measureRoom(hostRef.current));
-    let y = Math.max(Math.min(roof?.y ?? at.y, at.y - 64), bar ? bar.lamps.t + 8 : 0);
+    // Nor under the sun's line, which stands below the top keys in the middle of a phone.
+    const half = home.offsetWidth / 2, sun = bar?.sun;
+    const top = bar ? Math.max(bar.lamps.t + 8, sun && at.x + half > sun.l && at.x - half < sun.r ? sun.b + 4 + home.offsetHeight / 2 : 0) : 0;
+    let y = Math.max(Math.min(roof?.y ?? at.y, at.y - 64), top);
     const frame = home.offsetParent, credit = home.closest('.stage')?.querySelector<HTMLElement>('.building-credit');
     if (frame && credit) {
       const limit = credit.getBoundingClientRect().top - frame.getBoundingClientRect().top - 8 - home.offsetHeight / 2;
       if (limit > 0) y = Math.min(y, limit);
     }
     // It hides no chimney: up on a longer pole, or a little to the side, pole and foot with it.
-    const off = houseRef.current?.ui?.flying?.() ? { dx: 0, y } : signOff({ x: at.x, y, w: home.offsetWidth, h: home.offsetHeight }, roof?.over ?? [], bar ? bar.lamps.t + 8 : 0);
+    const off = houseRef.current?.ui?.flying?.() ? { dx: 0, y } : signOff({ x: at.x, y, w: home.offsetWidth, h: home.offsetHeight }, roof?.over ?? [], top);
     y = off.y;
     home.style.transform = `translate3d(${(at.x + off.dx).toFixed(1)}px, ${y.toFixed(1)}px, 0) translate(-50%, -50%)`;
     home.style.visibility = at.visible ? '' : 'hidden';
@@ -433,7 +445,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
   }
 
   /** Where names and lamps may not stand: the keys, the shelf, an open panel. Read again when something moved or changed. */
-  const roomFor = useRef<{ at: number; blocks: Box[]; names: Box; lamps: Box; panel: Box | null } | null>(null);
+  const roomFor = useRef<{ at: number; blocks: Box[]; names: Box; lamps: Box; panel: Box | null; sun: Box | null } | null>(null);
   function measureRoom(host: HTMLElement) {
     const f = host.getBoundingClientRect(), stage = host.parentElement!;
     const boxes = (what: string): Box[] => [...stage.querySelectorAll<HTMLElement>(what)]
@@ -447,7 +459,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
     const bar = stage.querySelector('.topbar')?.getBoundingClientRect();
     const top = bar && bar.height > 0 && !keysAtSides(stage.querySelector('.topbar')!) ? bar.bottom - f.top + 4 : 0;
     const low = bars.filter((b) => b.t > host.clientHeight * 0.4 && wide(b)).reduce((n, b) => Math.min(n, b.t), host.clientHeight);
-    roomFor.current = { at: performance.now(), blocks: panel ? [...bars, panel] : bars, panel, names: box, lamps: { l: 24, r: host.clientWidth - 24, t: Math.max(24, top + 24), b: Math.max(top + 60, low - 24) } };
+    roomFor.current = { at: performance.now(), blocks: panel ? [...bars, panel] : bars, panel, sun: boxes('.sky-chip')[0] ?? null, names: box, lamps: { l: 24, r: host.clientWidth - 24, t: Math.max(24, top + 24), b: Math.max(top + 60, low - 24) } };
     return roomFor.current;
   }
 
@@ -972,12 +984,12 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
           ) : notLinked ? null : walking ? (
             unlinkedFocus && shelf && <p className="scope-note glass wrap" role="status">{focusName} isn't linked to a Hue room yet, so scenes change the whole home.</p>
           ) : unlinkedFocus ? (
-            <p className="scope-note glass wrap" role="status">
+            <p ref={keepNoteHeight} className="scope-note glass wrap" role="status">
               {focusName} isn't linked to a Hue room yet. Link it in Settings, or
               <button className="scope-link" onClick={() => store.setFocusRoom(null)}>use the whole home</button>
             </p>
           ) : focusName ? (
-            <p className="scope-note glass">Scenes change {focusName} only <button onClick={() => store.setFocusRoom(null)} aria-label="Apply scenes to the whole home" className="btn icon ghost"><X size={18} aria-hidden="true" /></button></p>
+            <p ref={keepNoteHeight} className="scope-note glass">Scenes change {focusName} only <button onClick={() => store.setFocusRoom(null)} aria-label="Apply scenes to the whole home" className="btn icon ghost"><X size={18} aria-hidden="true" /></button></p>
           ) : hinting ? (
             <p className="scope-note glass tap-hint" role="status">
               <span className="tap-hint-near">{coarse ? 'Tap' : 'Click'} a lamp to change its light</span><span className="tap-hint-far">Tap a room, then tap a lamp</span>

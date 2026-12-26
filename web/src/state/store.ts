@@ -960,7 +960,13 @@ export class Store {
     const pending = { ...this.state.pending };
     const failed = { ...this.state.failed };
     const since = Date.now();
-    for (const [id, target] of expected) { pending[id] = { target, since }; delete failed[id]; delete this.failedTargets[id]; }
+    for (const [id, target] of expected) {
+      // Off keeps the brightness last asked for (never sent), so on again before the answer uses it, not the old report.
+      const kept = !target.on && target.brightness === undefined ? pending[id]?.target.brightness : undefined;
+      const next = kept === undefined ? target : { ...target, brightness: kept };
+      if (next !== target) expected.set(id, next); // a failed send is matched by this very object
+      pending[id] = { target: next, since }; delete failed[id]; delete this.failedTargets[id];
+    }
     this.set({ pending, failed });
     this.schedule();
   }
@@ -1115,7 +1121,9 @@ export class Store {
     if (this.light(id)?.reachable === false) { playSound('error'); return; }
     const t = this.intended(id);
     if (!t) return;
-    const next: LightTarget = t.on ? { on: false } : { on: true, brightness: Math.max(t.brightness ?? 0, MIN_ON_BRIGHTNESS) };
+    // Off keeps the brightness it had (never sent), so on again before the answer comes back at that, not at the lowest.
+    const was = t.brightness ?? this.light(id)?.brightness;
+    const next: LightTarget = t.on ? { on: false, brightness: was } : { on: true, brightness: Math.max(was ?? 0, MIN_ON_BRIGHTNESS) };
     playSound('success'); // sent and accepted locally; the bridge's confirmation plays nothing
     void this.run([toCommand({ type: 'light', id }, next, TOGGLE_TRANSITION_MS)], new Map([[id, next]]));
   }
@@ -1167,7 +1175,7 @@ export class Store {
     const expected = new Map<string, LightTarget>();
     for (const id of room.lightIds) {
       const prev = this.intended(id);
-      expected.set(id, on ? { on: true, brightness: Math.max(prev?.brightness ?? 0, MIN_ON_BRIGHTNESS) } : { on: false });
+      expected.set(id, on ? { on: true, brightness: Math.max(prev?.brightness ?? this.light(id)?.brightness ?? 0, MIN_ON_BRIGHTNESS) } : { on: false });
     }
     const commands = room.groupedLightId
       ? [toCommand({ type: 'grouped_light', id: room.groupedLightId }, on ? { on: true } : { on: false }, ROOM_TRANSITION_MS)]

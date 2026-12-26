@@ -98,6 +98,46 @@ describe('a press right after a slider', () => {
   });
 });
 
+describe('off and on again before the bridge has answered', () => {
+  it('the lamp comes back at its own brightness, not at the lowest', async () => {
+    const { s, sent } = await slow(['l1']);
+    s.toggleLight('l1');
+    await vi.advanceTimersByTimeAsync(100);
+    s.toggleLight('l1');
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(sent).toEqual(['l1 off', 'l1 on 50']);
+  });
+
+  it('at the brightness just chosen with the slider', async () => {
+    const { s, sent, lamp } = await slow(['l1']);
+    s.adjustLight('l1', { brightness: 80 });
+    await vi.advanceTimersByTimeAsync(200);
+    s.toggleLight('l1');
+    s.toggleLight('l1');
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(sent.at(-1)).toBe('l1 on 80');
+    expect(lamp('l1').brightness).toBe(80);
+  });
+
+  it('at the slider’s brightness when the room was switched off in between', async () => {
+    const { s, sent } = await slow(['l1']);
+    s.adjustLight('l1', { brightness: 80 });
+    await vi.advanceTimersByTimeAsync(200);
+    s.setRoomOn('r1', false);
+    s.toggleLight('l1');
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(sent.at(-1)).toBe('l1 on 80');
+  });
+
+  it('also when the room was switched off', async () => {
+    const { s, sent } = await slow(['l1']);
+    s.setRoomOn('r1', false);
+    s.toggleLight('l1');
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(sent.at(-1)).toBe('l1 on 50');
+  });
+});
+
 it('presses on different lamps do not wait for each other', async () => {
   const { s, sent } = await slow(['l1', 'l2']);
   s.toggleLight('l1');

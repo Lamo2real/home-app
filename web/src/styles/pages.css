@@ -23,7 +23,7 @@
 
 /* ---------- Rooms: a plate per room, its photograph on top (beside its lamps on a tablet), two next to each other on a computer ---------- */
 .rooms-head > div { flex-basis: 9rem; }
-.room-grid { display: grid; gap: 20px; container-type: inline-size; }
+.room-grid { display: grid; gap: 20px; container: rooms / inline-size; }
 .room-panel { display: grid; align-content: start; gap: 14px; padding: 12px 12px 10px; border-radius: 18px; }
 .room-panel-body { display: grid; align-content: start; gap: 10px; min-width: 0; padding: 0 4px; }
 .room-print { position: relative; display: grid; }
@@ -34,18 +34,16 @@
 .room-dim-sign { flex: none; color: var(--ink-2); }
 .room-panel .room-dim { gap: 10px; }
 .room-panel-head { display: flex; align-items: center; gap: 14px; }
-/* With larger letters the name keeps a line of its own and the switch goes under, to the right. */
-.room-panel-head { flex-wrap: wrap; }
-.room-panel-head > div { flex: 1 1 6rem; min-width: 0; }
+.room-panel-head { flex-wrap: wrap; } /* with larger letters the keys take a line under the name */
+.room-panel-head > div { flex: 1 1 8em; min-width: 0; }
 .room-panel-head > .switch { margin-left: auto; }
 .room-panel-name { font: 650 var(--fs-xl)/1.2 var(--font-display); letter-spacing: -0.01em; overflow-wrap: anywhere; }
 .room-panel-meta { margin-top: 2px; font-size: var(--fs-m); color: var(--ink-2); }
 .room-panel-bad { color: var(--bad); }
 @media (min-width: 768px) { .room-grid { gap: 24px; } }
-/* Beside its lamps only where both have room, counted in letters: with larger ones, or on a tablet held upright, the
-   photograph stays on top. */
-@media (max-width: 1179px) {
-  @container (min-width: 36rem) {
+/* Beside its lamps only where the card has room for both, counted in letters: else on top, as on a phone. */
+@media (min-width: 768px) and (max-width: 1179px) {
+  @container rooms (min-width: 38em) {
     .room-panel { grid-template-columns: minmax(0, 260px) minmax(0, 1fr); gap: 26px; padding: 18px 24px 18px 18px; }
     .room-panel[data-print='false'] { grid-template-columns: minmax(0, 1fr); padding-left: 24px; }
     .room-print .photo { aspect-ratio: auto; height: 100%; min-height: 174px; }

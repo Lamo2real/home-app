@@ -5,7 +5,7 @@ import { putOnLine, useInstall } from '../../lib/install';
 import { areaName } from '../../lib/places';
 import type { Site } from '../../../../shared/contract';
 import { navigate, useApp } from '../context';
-import { useMediaQuery, WIDE_QUERY } from '../media';
+import { SPLIT_QUERY, useMediaQuery } from '../media';
 import { AppScreen, HelpScreen, HomeScreen, LightsScreen, MeScreen, StatusText, SunScreen, type SettingsProps, type Tone } from './Screens';
 import { BuildingScreen } from './BuildingScreen';
 import { CreditsScreen } from './Credits';
@@ -18,8 +18,8 @@ const ICON: Record<ScreenId, LucideIcon> = {
   start: ListChecks, lights: Lightbulb, home: House, sun: Sun, building: Building2, app: Download, people: Users, me: UserRound, help: CircleHelp, credits: HeartHandshake,
 };
 
-/** Desktop (the sidebar's breakpoint): the list on the left, the chosen screen on the right. */
-const useWide = () => useMediaQuery(WIDE_QUERY);
+/** With room for both: the list on the left, the chosen screen on the right. */
+const useWide = () => useMediaQuery(SPLIT_QUERY);
 
 /**
  * "Stockholm area · all set" (§2 list). North 0 is also the starting value, so it is only "set" once
@@ -62,7 +62,7 @@ function useStatuses(setup: ReturnType<typeof useSetup>, email?: string): Record
 
 /**
  * Settings (docs/INSTALL-AND-SETTINGS.md §2): a list of big rows, each opening one screen.
- * Phone: list → screen → back. Desktop: the list stays on the left, the screen shows on the right.
+ * Phone and upright tablet: list → screen → back. Wider: the list stays on the left, the screen shows on the right.
  */
 export function SettingsPage({ screen: asked, ...props }: SettingsProps & { screen: ScreenId | null }) {
   // People is the owner's (and the demo's): anyone else who types its address sees the list.
@@ -106,7 +106,7 @@ export function SettingsPage({ screen: asked, ...props }: SettingsProps & { scre
             </div>
           </header>
         )}
-        <div className="settings-split" data-open={open}>
+        <div className="settings-split" data-open={open} data-split={wide || undefined}>
           {(wide || !open) && (
             <nav aria-label="Settings">
               <ul className="set-list" ref={list}>
