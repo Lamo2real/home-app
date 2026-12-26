@@ -164,11 +164,14 @@ test('letters twice as large on a tablet held upright: Rooms and Settings stay i
     expect(await page.locator('.page').evaluate((e) => e.scrollWidth - e.clientWidth), `Rooms at ${width} moves sideways`).toBeLessThanOrEqual(0);
     // A room's name is whole on its line, not a few letters under one another.
     expect(await page.locator('.room-panel-name').evaluateAll((els) => els.filter((e) => e.getBoundingClientRect().height > 1.5 * parseFloat(getComputedStyle(e).lineHeight) * e.textContent!.split(' ').length).map((e) => e.textContent)), `names at ${width}`).toEqual([]);
-    await page.goto('/settings?demo=1');
-    await storeReady(page);
-    await expect(page.locator('.set-screen')).toBeVisible();
-    expect(await past(page, '.set-list, .set-screen, .set-screen *'), `Settings at ${width}`).toEqual([]);
-    expect(await page.locator('.page').evaluate((e) => e.scrollWidth - e.clientWidth), `Settings at ${width} moves sideways`).toBeLessThanOrEqual(0);
+    // One at a time on an upright tablet (docs/LOOK.md "Settings"): the list, then a screen.
+    for (const [path, shown] of [['/settings', '.set-list'], ['/settings/lights', '.set-screen']] as const) {
+      await page.goto(`${path}?demo=1`);
+      await storeReady(page);
+      await expect(page.locator(shown)).toBeVisible();
+      expect(await past(page, '.set-list, .set-screen, .set-screen *'), `${path} at ${width}`).toEqual([]);
+      expect(await page.locator('.page').evaluate((e) => e.scrollWidth - e.clientWidth), `${path} at ${width} moves sideways`).toBeLessThanOrEqual(0);
+    }
     expect((await box(page.locator('.set-screen'))).r - (await box(page.locator('.set-screen'))).l, `the screen's column at ${width}`).toBeGreaterThan(280);
   }
 });
