@@ -119,6 +119,16 @@ describe('off and on again before the bridge has answered', () => {
     expect(lamp('l1').brightness).toBe(80);
   });
 
+  it('at the slider’s brightness when the room was switched off in between', async () => {
+    const { s, sent } = await slow(['l1']);
+    s.adjustLight('l1', { brightness: 80 });
+    await vi.advanceTimersByTimeAsync(200);
+    s.setRoomOn('r1', false);
+    s.toggleLight('l1');
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(sent.at(-1)).toBe('l1 on 80');
+  });
+
   it('also when the room was switched off', async () => {
     const { s, sent } = await slow(['l1']);
     s.setRoomOn('r1', false);

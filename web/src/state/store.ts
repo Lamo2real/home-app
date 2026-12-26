@@ -882,7 +882,13 @@ export class Store {
     const pending = { ...this.state.pending };
     const failed = { ...this.state.failed };
     const since = Date.now();
-    for (const [id, target] of expected) { pending[id] = { target, since }; delete failed[id]; delete this.failedTargets[id]; }
+    for (const [id, target] of expected) {
+      // Off keeps the brightness last asked for (never sent), so on again before the answer uses it, not the old report.
+      const kept = !target.on && target.brightness === undefined ? pending[id]?.target.brightness : undefined;
+      const next = kept === undefined ? target : { ...target, brightness: kept };
+      if (next !== target) expected.set(id, next); // a failed send is matched by this very object
+      pending[id] = { target: next, since }; delete failed[id]; delete this.failedTargets[id];
+    }
     this.set({ pending, failed });
     this.schedule();
   }

@@ -151,6 +151,15 @@ function houseFor({ mode, layout, place }: Pick<AppState, 'mode' | 'layout' | 'p
 /** The keys stand in two columns, left and right of the home (styles/home.css "A very small phone held sideways"). */
 const keysAtSides = (bar: Element) => getComputedStyle(bar).display === 'grid';
 
+/** The line over the shelf says how high it stands (--note-h on the stage): a room's plate ends over it (home.css). */
+function keepNoteHeight(note: HTMLElement | null) {
+  const stage = note?.closest<HTMLElement>('.stage');
+  if (!note || !stage || typeof ResizeObserver !== 'function') return;
+  const sizes = new ResizeObserver(() => stage.style.setProperty('--note-h', `${note.offsetHeight}px`));
+  sizes.observe(note);
+  return () => { sizes.disconnect(); stage.style.removeProperty('--note-h'); };
+}
+
 export function Stage({ visible, touring = false, onEngine }: { visible: boolean; touring?: boolean; onEngine?: (e: TourEngine) => void }) {
   const store = useAppStore();
   const quality = useRef<Quality>(lowEnd() ? 'low' : 'high').current;
@@ -965,12 +974,12 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
           ) : notLinked ? null : walking ? (
             unlinkedFocus && shelf && <p className="scope-note glass wrap" role="status">{focusName} isn't linked to a Hue room yet, so scenes change the whole home.</p>
           ) : unlinkedFocus ? (
-            <p className="scope-note glass wrap" role="status">
+            <p ref={keepNoteHeight} className="scope-note glass wrap" role="status">
               {focusName} isn't linked to a Hue room yet. Link it in Settings, or
               <button className="scope-link" onClick={() => store.setFocusRoom(null)}>use the whole home</button>
             </p>
           ) : focusName ? (
-            <p className="scope-note glass">Scenes change {focusName} only <button onClick={() => store.setFocusRoom(null)} aria-label="Apply scenes to the whole home" className="btn icon ghost"><X size={18} aria-hidden="true" /></button></p>
+            <p ref={keepNoteHeight} className="scope-note glass">Scenes change {focusName} only <button onClick={() => store.setFocusRoom(null)} aria-label="Apply scenes to the whole home" className="btn icon ghost"><X size={18} aria-hidden="true" /></button></p>
           ) : hinting ? (
             <p className="scope-note glass tap-hint" role="status">
               <span className="tap-hint-near">{coarse ? 'Tap' : 'Click'} a lamp to change its light</span><span className="tap-hint-far">Tap a room, then tap a lamp</span>

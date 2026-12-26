@@ -200,6 +200,17 @@ test('letters twice as large, a tablet: Rooms, the Plan’s tip, the foot of the
   expect(await foot.evaluate((e) => e.scrollHeight - e.clientHeight), 'all of the foot').toBeLessThanOrEqual(1);
 });
 
+test('letters twice as large, a tablet on its side: the room’s keys show without scrolling, the plate just over the line', async ({ page }) => {
+  await twice(page);
+  await open(page, 1024, 768);
+  await room(page, 'living');
+  await settled(page);
+  await expect(page.locator('.room-show-walk')).toBeInViewport({ ratio: 0.99 });
+  await expect.poll(async () => (await box(page.locator('.scope-note'))).t - (await box(page.locator('.room-view'))).b, { message: 'the line has the room it needs, no more' }).toBeLessThan(16);
+  expect((await box(page.locator('.scope-note'))).t).toBeGreaterThanOrEqual((await box(page.locator('.room-view'))).b - 1);
+  await page.screenshot({ path: `${SHOTS}/tablet-letters-1024.png` });
+});
+
 test('outside on the narrowest phone, the sign “Your home” stands under the sun’s line', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('lumen.startView', 'building'));
   await open(page, 360, 640);

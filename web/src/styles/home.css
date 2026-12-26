@@ -250,10 +250,11 @@
   .stage[data-panel] .scene-chip .photo { height: 62px; }
 }
 /* A tablet has no place for it beside a room's plate: the shelf keeps the whole width, and the plate ends over it (its list scrolls).
-   3.625rem (58 px, more with larger letters) is the line over the shelf that says whose scenes these are. */
+   --note-h is the height of the line over the shelf that says whose scenes these are, as Stage.tsx measures it: with large
+   letters on a narrow tablet it takes two lines. */
 @media (min-width: 768px) and (max-width: 1199px) and (min-height: 501px) {
   .stage[data-panel] .scenebar-wrap { right: 0; }
-  .stage > .room-view { max-height: calc(100% - var(--below-bar) - 8px - var(--above-scenes) - 3.625rem - 8px); }
+  .stage > .room-view { max-height: calc(100% - var(--below-bar) - 8px - var(--above-scenes) - var(--note-h, 56px) - 10px); }
 }
 
 /* Not every scene fits, on a phone, a tablet or beside an open panel (Stage.tsx shelfCards): whole pictures only, as many
@@ -445,10 +446,10 @@ body:has(.tod[data-open='true']) .sky-row { visibility: hidden; }
 /* The room's plate. */
 .room-dim { display: flex; align-items: center; gap: 14px; }
 .room-dim .slider { flex: 1; min-width: 0; }
-/* The lamps' list keeps room for one switch, however large the letters: past that the whole plate scrolls. */
+/* The lamps' list keeps room for one switch, however large the letters (72 px at most): past that the whole plate scrolls. */
 .room-view { grid-template-rows: auto auto 1fr auto; }
 .room-view .insp-head { gap: 12px; }
-.room-view .light-rows { min-height: 3.625rem; margin: 0 -6px; padding: 0 6px; overflow-y: auto; scrollbar-width: none; box-shadow: var(--sh-row); }
+.room-view .light-rows { min-height: min(3.625rem, 72px); margin: 0 -6px; padding: 0 6px; overflow-y: auto; scrollbar-width: none; box-shadow: var(--sh-row); }
 .room-view-foot { display: flex; gap: 10px; }
 .room-view-foot .room-show-walk { flex: 1; }
 
