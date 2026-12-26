@@ -40,6 +40,9 @@ export function registerMaterial<T extends THREE.Material>(m: T, { outside = tru
   return m;
 }
 
+/** Whether a material was joined as a finished picture. Its define is an empty string, which counts as false: ask this. */
+export const isFinished = (m: THREE.Material | undefined) => m?.defines?.LT_FINISHED !== undefined;
+
 /** A material that only the blueprint tour draws: it keeps three's own shader, and is built as quickly as ever. */
 export function onlyOnTour<T extends THREE.Material>(m: T): T {
   m.defines = { ...m.defines, LT_ASIDE: '' };
