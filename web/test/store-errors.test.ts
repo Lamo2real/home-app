@@ -113,3 +113,14 @@ it('the error screen tries again by itself when the internet is back', async () 
   await vi.advanceTimersByTimeAsync(0);
   expect(s.get().status).toBe('ready');
 });
+
+it('what a poll said goes when Hue is then disconnected', async () => {
+  const p = new FakeHue();
+  const s = await bootStore(p);
+  p.onFetch = () => Promise.reject(new ProviderError('hue_unavailable', 'x', 502));
+  await s.refresh();
+  expect(s.get().message).toMatch(/Bridge isn’t answering/);
+  p.onFetch = () => Promise.reject(new ProviderError('hue_not_linked', 'x', 409));
+  await s.refresh();
+  expect(s.get()).toMatchObject({ status: 'unlinked', message: null });
+});

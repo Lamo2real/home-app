@@ -1,7 +1,7 @@
 /**
  * A floor plan change the server does not have yet (docs/LAYOUT-EDITOR.md "Saving"): kept on this device, under the
- * account's own key, until it is saved, so closing Lumen without internet loses nothing. It goes when the owner signs
- * out or somebody else signs in (lib/account.ts).
+ * account's own key, until it is saved, so closing Lumen without internet loses nothing. A second window with a change
+ * of its own takes a key of its own. All of it goes when the owner signs out or somebody else signs in (lib/account.ts).
  */
 import type { HomeLayout } from '../../../shared/contract';
 import { localStore, readItem, writeItem } from './storage';
@@ -12,7 +12,12 @@ export type Unsent = {
   layout: HomeLayout;
   /** `print` of every copy sent without an answer: the server may hold one of them after all. */
   tried: string[];
+  /** Some of those copies themselves: what another device changed on top of one is told from what it did before. */
+  copies: HomeLayout[];
 };
+
+/** Where one window's copy is, and exactly what was written there. */
+export type Kept = { key: string; text: string };
 
 const PREFIX = 'lumen.unsent.';
 const keyFor = (sub: string) => `${PREFIX}${sub}`;
@@ -23,35 +28,57 @@ const isLayout = (v: unknown): v is HomeLayout => {
     && [l.rooms, l.walls, l.furniture, l.fixtures].every(Array.isArray);
 };
 
-/** What was kept for this account, or null when there is nothing (or nothing that can be read). */
-export function readUnsent(sub: string): Unsent | null {
+function allKeys(): string[] {
   try {
-    const v = JSON.parse(readItem(keyFor(sub)) ?? 'null') as Partial<Unsent> | null;
-    if (!v || !isLayout(v.layout)) return null;
-    return {
-      base: isLayout(v.base) ? v.base : null, layout: v.layout,
-      tried: Array.isArray(v.tried) ? v.tried.filter((x): x is string => typeof x === 'string') : [],
-    };
-  } catch { return null; }
+    const s = localStore();
+    return s ? Array.from({ length: s.length }, (_, i) => s.key(i)).filter((k): k is string => !!k?.startsWith(PREFIX)) : [];
+  } catch { return []; }
 }
 
-/** Keeps it, and gives back exactly what was written (for `dropUnsent`). */
-export function keepUnsent(sub: string, unsent: Unsent): string {
-  const text = JSON.stringify(unsent);
-  writeItem(keyFor(sub), text);
-  return text;
+/** What was kept for this account, one entry for each window that had a change. Empty when nothing can be read. */
+export function readUnsent(sub: string): (Unsent & { kept: Kept })[] {
+  const main = keyFor(sub);
+  return allKeys().filter((k) => k === main || k.startsWith(`${main}#`)).sort().flatMap((key) => {
+    try {
+      const text = readItem(key) ?? 'null';
+      const v = JSON.parse(text) as Partial<Unsent> | null;
+      if (!v || !isLayout(v.layout)) return [];
+      return [{
+        base: isLayout(v.base) ? v.base : null, layout: v.layout,
+        tried: Array.isArray(v.tried) ? v.tried.filter((x): x is string => typeof x === 'string') : [],
+        copies: Array.isArray(v.copies) ? v.copies.filter(isLayout) : [],
+        kept: { key, text },
+      }];
+    } catch { return []; }
+  });
+}
+
+/**
+ * Keeps it, over `mine` (what this window wrote before) if that is still there, never over another window's copy.
+ * Null when the browser would not take it (storage full or off): then nothing old stays in its place either, for an
+ * old copy would come back over what was saved since. With no internet nothing can be saved, so the old one stays
+ * (`offline`, and `mine` is given back): it is all there would be if Lumen were closed now.
+ */
+export function keepUnsent(sub: string, unsent: Unsent, mine: Kept | null, offline = false): Kept | null {
+  const own = mine && readItem(mine.key) === mine.text ? mine.key : null;
+  const key = own ?? (readItem(keyFor(sub)) === null ? keyFor(sub) : `${keyFor(sub)}#${Math.random().toString(36).slice(2, 8)}`);
+  // The copies sent are the first to go when there is little room.
+  for (const u of [unsent, { ...unsent, copies: [] }]) {
+    const text = JSON.stringify(u);
+    writeItem(key, text);
+    if (readItem(key) === text) return { key, text };
+  }
+  if (offline && own) return mine;
+  writeItem(key, null);
+  return null;
 }
 
 /** Saved. Only what this window wrote goes: another window may have kept something newer. */
-export function dropUnsent(sub: string, text: string): void {
-  if (readItem(keyFor(sub)) === text) writeItem(keyFor(sub), null);
+export function dropUnsent(kept: Kept): void {
+  if (readItem(kept.key) === kept.text) writeItem(kept.key, null);
 }
 
 /** Nothing stays on this device, whoever's it is. */
 export function forgetUnsent(): void {
-  try {
-    const s = localStore();
-    if (!s) return;
-    Array.from({ length: s.length }, (_, i) => s.key(i)).forEach((k) => { if (k?.startsWith(PREFIX)) s.removeItem(k); });
-  } catch { /* storage is off: nothing is kept there */ }
+  allKeys().forEach((k) => writeItem(k, null));
 }

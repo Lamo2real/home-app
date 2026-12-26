@@ -133,3 +133,102 @@ it('a lamp that took the command and never changed still fails, 4 s after the an
   await s.refresh();
   expect(s.get().failed.l1).toBe('timeout');
 });
+
+describe('a lamp that is slow to answer', () => {
+  it('is not switched on and off long after the last press: only the last one waits', async () => {
+    const { s, sent, lamp } = await slow(['l1'], 2000);
+    for (let i = 0; i < 9; i++) {
+      s.toggleLight('l1');
+      await vi.advanceTimersByTimeAsync(200);
+    }
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(sent).toEqual(['l1 off', 'l1 off']);
+    expect(lamp('l1').on).toBe(false);
+    expect(s.get().failed).toEqual({});
+  });
+
+  it('a press on one lamp takes it out of a waiting room press, which goes on for the others', async () => {
+    const { s, sent, lamp } = await slow(['l1', 'l2'], 2000);
+    s.toggleLight('l1');
+    s.setRoomOn('r1', false);
+    s.toggleLight('l1');
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(sent).toEqual(['l1 off', 'l2 off', 'l1 on 30']);
+    expect([lamp('l1').on, lamp('l2').on]).toEqual([true, false]);
+  });
+
+  it('a press that waited behind a hung request is not sent an hour later', async () => {
+    const { p, s } = await slow(['l1']);
+    const sent: string[] = [];
+    let give!: () => void;
+    p.onSend = (cs) => { sent.push(cs.map(words).join(', ')); return new Promise((r) => { give = () => r([]); }); };
+    s.toggleLight('l1');
+    await vi.advanceTimersByTimeAsync(300);
+    s.toggleLight('l1');
+    vi.setSystemTime(Date.now() + 3_600_000);
+    give();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sent).toEqual(['l1 off']);
+    expect(s.get().failed).toEqual({ l1: 'timeout' });
+  });
+
+  it('nor is a slider move, or a scene of the bridge', async () => {
+    const { p, s } = await slow(['l1']);
+    const sent: string[] = [];
+    let give!: () => void;
+    p.onSend = (cs) => { sent.push(cs.map(words).join(', ')); return new Promise((r) => { give = () => r([]); }); };
+    s.adjustLight('l1', { brightness: 60 });
+    await vi.advanceTimersByTimeAsync(200);
+    s.adjustLight('l1', { brightness: 80 });
+    void s.recallHueScene('x');
+    vi.setSystemTime(Date.now() + 3_600_000);
+    give();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(sent).toEqual(['l1 on 60']);
+    expect(p.calls.recallHueScene ?? 0).toBe(0);
+  });
+});
+
+describe('a plug in the room (on and off only)', () => {
+  it.each([50, 200])('switched off %i ms after the room slider, it stays off', async (gap) => {
+    const { p, s, sent, lamp } = await slow(['l1', 'plug']);
+    lamp('plug').supports.dimming = false;
+    await s.refresh();
+    s.setRoomBrightness('r1', 80);
+    await vi.advanceTimersByTimeAsync(gap);
+    s.toggleLight('plug');
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(lamp('plug').on).toBe(false);
+    expect(lamp('l1').brightness).toBe(80);
+    expect(p.calls.send).toBe(sent.length);
+  });
+
+  it('nor does a room slider still waiting its turn switch it back on', async () => {
+    const { s, sent, lamp } = await slow(['l1', 'plug'], 2000);
+    lamp('plug').supports.dimming = false;
+    await s.refresh();
+    s.toggleLight('l1');
+    s.setRoomBrightness('r1', 80);
+    await vi.advanceTimersByTimeAsync(200); // the slider's move is now waiting behind the press
+    s.toggleLight('plug');
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(lamp('plug').on).toBe(false);
+    expect(lamp('l1').brightness).toBe(80);
+    expect(sent.join()).not.toContain('g1');
+  });
+});
+
+it('after a scene of the bridge, a poll asked for before it is not what is shown', async () => {
+  const { p, s } = await slow(['l1']);
+  let old!: () => void;
+  const before = structuredClone(p.home);
+  p.onFetch = () => new Promise((r) => { old = () => r(before); });
+  void s.refresh();
+  p.onFetch = null;
+  p.onRecall = async () => { p.home.lights[0]!.on = false; };
+  const done = s.recallHueScene('x');
+  await vi.advanceTimersByTimeAsync(0);
+  old();
+  await done;
+  expect(s.light('l1')!.on).toBe(false);
+});
