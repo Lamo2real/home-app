@@ -110,6 +110,58 @@ describe('your home', () => {
     }, 60_000);
   }
 
+  it('takes with it what goes with a thing: its shadow and its glow', () => {
+    const made: StreetSpec = {
+      ...readStreet(demoStreet()).spec, ground: [], streets: [], houses: [], cars: [], things: [],
+      // A lime with its trunk in a room, and a post outside the wall on a pole that stands inside it.
+      trees: [{ at: en(2, 2), height: 14, crown: 4, kind: 'lime' }],
+      lamps: [{ at: en(0, 4.6), height: 5.6, kind: 'post', angle: 0 }, { at: en(-2, 1), height: 4, kind: 'park', angle: 0 }],
+    };
+    const keep = new KeepOut(), s = stand(made, keep);
+    /** How many of each are drawn: the thing itself, or what goes with it. */
+    const drawn = (name: string) => {
+      let n = 0;
+      s.group.traverse((o) => {
+        const m = o as THREE.InstancedMesh;
+        if (!o.name.startsWith(name)) return;
+        const on = m.geometry.getAttribute('on');
+        n += on ? Array.from(on.array).filter((v) => v > 0.5).length : m.isInstancedMesh ? m.count : 1;
+      });
+      return n;
+    };
+    const all = ['street-lime', 'street-post', 'street-park', 'street-tree-shade', 'street-lamp-glow', 'street-under', 'street-cast'];
+    look(s);
+    for (const n of all) expect(drawn(n), n).toBeGreaterThan(0);
+    keep.set(HOME); look(s);
+    for (const n of all) expect(drawn(n), n).toBe(0);
+    // Higher up they stand under your floor, all of them again.
+    s.group.position.y = buildingHeights({ ...BUILDING, floor: 5 }).ground; keep.set(HOME); look(s);
+    for (const n of ['street-tree-shade', 'street-lamp-glow']) expect(drawn(n), n).toBeGreaterThan(0);
+    s.dispose(); keep.dispose();
+  }, 60_000);
+
+  it('knows how long a bench or a hedge is: none runs into your wall', () => {
+    // Its middle stands 0.8 m out from the room, and it reaches 1.15 m or 1.2 m towards it.
+    const made: StreetSpec = {
+      ...readStreet(demoStreet()).spec, ground: [], streets: [], houses: [], cars: [], trees: [], lamps: [],
+      things: [{ at: en(0, 4.7), angle: 90, kind: 'bench' }, { at: en(2, -4.7), angle: 90, kind: 'hedge' }, { at: en(0, 8), angle: 90, kind: 'bench' }],
+    };
+    const keep = new KeepOut(), s = stand(made, keep), m = new THREE.Matrix4(), p = new THREE.Vector3();
+    const places = () => {
+      const out: string[] = [];
+      s.group.traverse((o) => {
+        const mesh = o as THREE.InstancedMesh;
+        if (mesh.isInstancedMesh && /bench|hedge/.test(mesh.name)) for (let i = 0; i < mesh.count; i++) { mesh.getMatrixAt(i, m); p.setFromMatrixPosition(m).applyMatrix4(mesh.matrixWorld); out.push(`${mesh.name.split('-')[1]} ${p.z.toFixed(1)}`); }
+      });
+      return out.sort();
+    };
+    look(s);
+    expect(places()).toEqual(['bench 4.7', 'bench 8.0', 'hedge -4.7']);
+    keep.set(HOME); look(s);
+    expect(places()).toEqual(['bench 8.0']);
+    s.dispose(); keep.dispose();
+  }, 60_000);
+
   it('is left out by everything the street draws: ground, houses, crowns, shadows, wires and glows', () => {
     const keep = new KeepOut(), s = stand(worst(), keep), seen: string[] = [];
     s.group.traverse((o) => {

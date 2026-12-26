@@ -98,7 +98,7 @@ type Rgb = readonly [number, number, number];
 export type Crowd = THREE.LOD & { stats: () => number; still: number; load: (anisotropy: number) => Promise<void>; setSeason: (s: Season) => void; dispose: () => void; changed: () => void };
 
 export function buildCrowd(spec: StreetSpec, light: StreetLight, quality: Quality, room: number, roads: { map: Float32Array; area: Area }, wake: () => void, away?: (house: number) => boolean): Crowd {
-  const list = sorts(quality), of = (n: string) => list.findIndex((s) => s.name === n), items: Item[] = [], shadows: { at: THREE.Vector3; w: number; h: number; name: 'lime' | 'cherry'; slope: [number, number] }[] = [];
+  const list = sorts(quality), of = (n: string) => list.findIndex((s) => s.name === n), items: Item[] = [], shadows: { at: THREE.Vector3; w: number; h: number; name: 'lime' | 'cherry'; slope: [number, number]; item: number }[] = [];
   const dark = new Solid({ blob: 4 }), under: { item: number }[] = [], wires: number[] = [], onRoad = (e: number, n: number) => (Math.abs(e) < roads.area.size / 2 && Math.abs(n) < roads.area.size / 2 ? readMap(roads.map, roads.area, e, n) < 0 : spec.streets.some((s) => hasKerb(s) && toLine(s.line, e, n).d < s.width / 2));
   const y = (e: number, n: number) => groundAt(spec.ground, e, n) + (onRoad(e, n) ? 0 : KERB_M);
   const blob = (e: number, n: number, l: number, w: number, turn: number, k: number, round = 0) => { const c = Math.cos(turn), q = Math.sin(turn), Y = y(e, n) + 0.02, v = ([[-1, -1], [1, -1], [1, 1], [-1, 1]] as const).map(([a, b]) => { const x = a * w, z = b * l, ex = e + c * x + q * z, no = n - (-q * x + c * z); return dark.corner(ex, Math.max(Y, groundAt(spec.ground, ex, no) + 0.02 + (Y - 0.02 - groundAt(spec.ground, e, n))), -no, 0, 1, 0, [a, b, round ? -k : k, round]); }); for (let q = 0; q < 4; q++) under.push({ item: items.length - 1 }); dark.tri(v[0]!, v[2]!, v[1]!); dark.tri(v[0]!, v[3]!, v[2]!); };
@@ -109,6 +109,11 @@ export function buildCrowd(spec: StreetSpec, light: StreetLight, quality: Qualit
   };
   /** Where the thing just added stands on the ground. */
   const stands = (at: THREE.Vector3[], r = 0.4, tall = 3.5) => { items.at(-1)!.foot = { at, r, tall }; };
+  /** The same for what is long, `l` by `w` half as its shadow is: its middle, its ends and half way there. */
+  const standsLong = (turn: number, l: number, w: number, tall = 3.5) => {
+    const at = items.at(-1)!.at, along = new THREE.Vector3(w > l ? Math.abs(w - l) : 0, 0, w > l ? 0 : Math.abs(l - w)).applyAxisAngle(new THREE.Vector3(0, 1, 0), turn);
+    stands([-1, -0.5, 0, 0.5, 1].map((t) => at.clone().addScaledVector(along, t)), Math.min(l, w), tall);
+  };
   // What throws a shadow on the ground, as one or two plain bodies: middle and half size of each, in the thing's own axes; a round one has a negative first half.
   const casts: { item: number; at: THREE.Vector3; turn: number; a: Body; b: Body; slope: [number, number] }[] = [];
   const cast = (at: THREE.Vector3, turn: number, a: Body, b: Body = a) => { const e = at.x, n = -at.z; if (!drawsPlain() && Math.hypot(e, n) < (quality === 'high' ? 150 : 80)) casts.push({ item: items.length - 1, at, turn, a, b, slope: [(groundAt(spec.ground, e + 2, n) - groundAt(spec.ground, e - 2, n)) / 4, (groundAt(spec.ground, e, n - 2) - groundAt(spec.ground, e, n + 2)) / 4] }); };
@@ -123,11 +128,11 @@ export function buildCrowd(spec: StreetSpec, light: StreetLight, quality: Qualit
     // Only the trunk: a crown may stand against your wall, and what of it would come in is not drawn (keep.ts).
     stands([items.at(-1)!.at], 0.4, t.height);
     blob(e, n, 0.75 * up + 0.3, 0.75 * up + 0.3, 0, 0.6, 1);
-    if (Math.hypot(e, n) < (quality === 'high' ? 150 : 70)) shadows.push({ at: new THREE.Vector3(e, h, -n), w: SHEET[t.kind].size[0] * wide, h: SHEET[t.kind].size[1] * up, name: t.kind, slope: [(groundAt(spec.ground, e + 4, n) - groundAt(spec.ground, e - 4, n)) / 8, (groundAt(spec.ground, e, n - 4) - groundAt(spec.ground, e, n + 4)) / 8] });
+    if (Math.hypot(e, n) < (quality === 'high' ? 150 : 70)) shadows.push({ at: new THREE.Vector3(e, h, -n), w: SHEET[t.kind].size[0] * wide, h: SHEET[t.kind].size[1] * up, name: t.kind, item: items.length - 1, slope: [(groundAt(spec.ground, e + 4, n) - groundAt(spec.ground, e - 4, n)) / 8, (groundAt(spec.ground, e, n - 4) - groundAt(spec.ground, e, n + 4)) / 8] });
   };
   spec.trees.forEach(plant);
   // The small gardens where houses step aside (clear.ts). A machine without a graphics card keeps the plain lawn.
-  if (away && !drawsPlain()) gardens(spec).forEach((g, i) => { if (g.kind === 'bench') add('bench', g.at[0], y(...g.at), g.at[1], facing(g.angle), [1, 1, 1], 1.6); else plant(g, 1000 + i); items.at(-1)!.plot = g.plot; });
+  if (away && !drawsPlain()) gardens(spec).forEach((g, i) => { if (g.kind === 'bench') { add('bench', g.at[0], y(...g.at), g.at[1], facing(g.angle), [1, 1, 1], 1.6); standsLong(facing(g.angle), 0.5, 1.15); } else plant(g, 1000 + i); items.at(-1)!.plot = g.plot; });
   const rich = !drawsPlain(), onTheirWay = rich ? driving(spec) : [];
   [...spec.cars, ...onTheirWay].forEach((c, i) => {
     const drives = i >= spec.cars.length, tail = c.kind === 'estate' && chance(i, 9) < 0.5 ? BOOT : TAIL[c.kind];
@@ -139,7 +144,7 @@ export function buildCrowd(spec: StreetSpec, light: StreetLight, quality: Qualit
     // Drawn at the height of the pavement: a shadow that runs over the kerb goes on there.
     cast(new THREE.Vector3(e, h + KERB_M, -n), w, [0, 0.55 + b[2] / 2, 0, 0.87, 0.38 + b[2] / 2, 2.1 * b[0]], [0, 1.1 + b[1] * 0.3 + b[2], -0.5 * b[0], 0.7, 0.34 + b[1] * 0.25, 1.22 * b[0]]);
   });
-  const heads: number[] = [];
+  const heads: number[] = [], lit: number[] = []; // each lamp's glass, and which thing it is
   spec.lamps.forEach((l) => {
     const [e, n] = l.at, foot = groundAt(spec.ground, e, n);
     // The middle of its glass, as the shapes have it (shapes.ts): a post stands on the pavement and hangs its ball over the road.
@@ -147,11 +152,12 @@ export function buildCrowd(spec: StreetSpec, light: StreetLight, quality: Qualit
     if (l.kind === 'wire') {
       add('wire', e, foot + l.height + 0.38, n, facing(l.angle) + Math.PI / 2, [1, 1, 1], 0.6);
       stands([items.at(-1)!.at], 0.3, 0.5);
+      lit.push(items.length - 1);
       // The wire goes to the houses on both sides.
       const ux = Math.sin((l.angle * Math.PI) / 180), uy = Math.cos((l.angle * Math.PI) / 180), Y = foot + l.height + 0.4;
       for (const s of [1, -1]) { const d = wireTo(spec, e, n, ux * s, uy * s); let px = e, py = Y, pn = n; for (let q = 1; q <= 4; q++) { const t = q / 4, x = e + ux * s * d * t, o = n + uy * s * d * t, h = Y + 1.1 * t * t; wires.push(px, py, -pn, x, h, -o); px = x; py = h; pn = o; } }
-    } else if (l.kind === 'park') { add('park', e, y(e, n), n, 0, [1, l.height / 3.6, 1], l.height); stands([items.at(-1)!.at], 0.3, l.height); cast(new THREE.Vector3(e, y(e, n), -n), 0, [0, l.height / 2, 0, 0.05, l.height / 2, 0.05], [0, l.height * 0.93, 0, -0.2, l.height * 0.06, 0.2]); }
-    else { const w = (l.angle * Math.PI) / 180, pe = e - Math.sin(w) * 0.9, pn = n - Math.cos(w) * 0.9; add('post', e, y(pe, pn), n, facing(l.angle) - Math.PI / 2, [1, 1, 1], l.height, '#ffffff', [0, 0, 0, l.height]); stands([items.at(-1)!.at, new THREE.Vector3(e, y(pe, pn), -n)], 0.3, l.height + 0.4); blob(pe, pn, 0.3, 0.3, 0, 0.6); cast(new THREE.Vector3(e, y(pe, pn), -n), facing(l.angle) - Math.PI / 2, [-0.9, l.height / 2 + 0.3, 0, 0.055, l.height / 2 + 0.3, 0.055], [0, l.height + 0.1, 0, -0.26, 0.1, 0.26]); }
+    } else if (l.kind === 'park') { add('park', e, y(e, n), n, 0, [1, l.height / 3.6, 1], l.height); lit.push(items.length - 1); stands([items.at(-1)!.at], 0.3, l.height); cast(new THREE.Vector3(e, y(e, n), -n), 0, [0, l.height / 2, 0, 0.05, l.height / 2, 0.05], [0, l.height * 0.93, 0, -0.2, l.height * 0.06, 0.2]); }
+    else { const w = (l.angle * Math.PI) / 180, pe = e - Math.sin(w) * 0.9, pn = n - Math.cos(w) * 0.9; add('post', e, y(pe, pn), n, facing(l.angle) - Math.PI / 2, [1, 1, 1], l.height, '#ffffff', [0, 0, 0, l.height]); lit.push(items.length - 1); stands([items.at(-1)!.at, new THREE.Vector3(pe, y(pe, pn), -pn)], 0.3, l.height + 0.4); blob(pe, pn, 0.3, 0.3, 0, 0.6); cast(new THREE.Vector3(e, y(pe, pn), -n), facing(l.angle) - Math.PI / 2, [-0.9, l.height / 2 + 0.3, 0, 0.055, l.height / 2 + 0.3, 0.055], [0, l.height + 0.1, 0, -0.26, 0.1, 0.26]); }
   });
   const THING: Record<ThingKind, [string, number, number]> = { bin: ['bin', 0.4, 0.4], bench: ['bench', 0.5, 1.15], bike: ['bike', 0.85, 0.3], stand: ['stand', 0.12, 0.5], sign: ['sign', 0.14, 0.14], box: ['box', 0.32, 0.6], bollard: ['bollard', 0.12, 0.12], signal: ['signal', 0.18, 0.18], hedge: ['hedge', 0.5, 1.2], table: ['table', 0.95, 1.0], shelter: ['shelter', 1.75, 1.75], dome: ['dome', 0.75, 0.75], cafe: ['cafe', 1.1, 1.1], walker: ['man', 0.86, 0.72], person: ['long', 0.74, 0.74], caller: ['long', 0.74, 0.74] };
   // A machine without a graphics card keeps to what stood there before: no people, no cafés, nothing more to fetch.
@@ -168,7 +174,7 @@ export function buildCrowd(spec: StreetSpec, light: StreetLight, quality: Qualit
     const pose: Item['body'] = person ? [STRIDE[name] ?? 0, t.kind === 'walker' ? STEPS[step % STEPS.length]! : 1, (WOMEN.has(name) ? [0, 1, 2, 0, 0, 3] : [0, 0, 0, 3, 0, 1])[Math.floor(chance(i, 23) * 6)]! + 0.02 + 0.96 * chance(i, 24), WOMEN.has(name) ? -1.53 : -1.6] : [1, 0, 0, 0];
     add(name, e, y(e, n), n, turn, [wide, tall, wide], t.kind === 'shelter' || t.kind === 'cafe' ? 3 : 1.6, own ? own[Math.floor(chance(i, 4) * own.length)] : '#ffffff', pose);
     if (person) items.at(-1)!.color.multiplyScalar(0.8 + 0.4 * chance(i, 25));
-    stands([items.at(-1)!.at], person ? 0.3 : Math.min(l, w), person ? 2 : 3.5);
+    if (person) stands([items.at(-1)!.at], 0.3, 2); else standsLong(turn, l, w);
     blob(e, n, l, w, turn, person ? 1 : 0.75, person ? 2 : 0);
     const body = BODIES[t.kind];
     if (body) cast(new THREE.Vector3(e, y(e, n), -n), turn, ...body);
@@ -328,6 +334,9 @@ ${rich ? CAR_SHAPE : ''}
   let still = 0;
   // A shadow goes with its thing: what is too far off, or too much for this machine to draw, throws none.
   const follow: { on: THREE.BufferAttribute; item: number[] }[] = [];
+  // A tree's shadow and a lamp's glow are drawn however its thing is, or not at all: they go only with what is not put in your home.
+  const withThing: typeof follow = [];
+  const onlyWith = (g: THREE.BufferGeometry, item: number[], per: typeof THREE.BufferAttribute) => { const on = new per(new Float32Array(item.length).fill(1), 1); g.setAttribute('on', on); withThing.push({ on, item }); };
   if (dark.triangles) {
     const m = keptOut(new THREE.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6, vertexShader: 'attribute vec4 blob; attribute float on; varying vec4 vB; void main() { vB = blob; gl_Position = on > 0.5 ? projectionMatrix * modelViewMatrix * vec4(position, 1.0) : vec4(2.0, 2.0, 2.0, 1.0); }', fragmentShader: `varying vec4 vB; void main() {
       // Under a car: black below its floor, a dark edge along the sills, then a wide soft rim.
@@ -342,9 +351,10 @@ ${rich ? CAR_SHAPE : ''}
     shadows.forEach((s, i) => { at.set([s.at.x, s.at.y + 0.03, s.at.z], i * 3); size.set([s.w, s.h, ...s.slope], i * 4); const r = SHEET[s.name].side[i % 2]!; rect.set([r[0] / 1024, 1 - (r[1] + r[3]) / 512, r[2] / 1024, r[3] / 512], i * 4); });
     g.setAttribute('position', new THREE.Float32BufferAttribute([-0.5, 0, 0, 0.5, 0, 0, 0.5, 1, 0, -0.5, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
     g.setAttribute('at', new THREE.InstancedBufferAttribute(at, 3)); g.setAttribute('size', new THREE.InstancedBufferAttribute(size, 4)); g.setAttribute('rect', new THREE.InstancedBufferAttribute(rect, 4)); g.instanceCount = n;
+    onlyWith(g, shadows.map((s) => s.item), THREE.InstancedBufferAttribute);
     const u = light.uniforms, m = keptOut(new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -5, side: THREE.DoubleSide, uniforms: { stSunTo: u.stSunTo, stSunPart: u.stSunPart, stSunMap: u.stSunMap, stMap: u.stMap, stSheet: sheet },
-      vertexShader: 'attribute vec3 at; attribute vec4 size; attribute vec4 rect; uniform vec3 stSunTo; varying vec2 vUv2; varying vec3 vP; varying float vUp; void main() { vUp = position.y; vec2 to = -stSunTo.xz / max(stSunTo.y, 0.12), across = normalize(vec2(-stSunTo.z, stSunTo.x) + 1e-5); vec2 d = across * position.x * size.x + to * position.y * size.y; vP = vec3(at.x + d.x, at.y + d.x * size.z + d.y * size.w, at.z + d.y); vUv2 = rect.xy + vec2(position.x + 0.5, position.y) * rect.zw; gl_Position = projectionMatrix * modelViewMatrix * vec4(vP, 1.0); }',
+      vertexShader: 'attribute float on; attribute vec3 at; attribute vec4 size; attribute vec4 rect; uniform vec3 stSunTo; varying vec2 vUv2; varying vec3 vP; varying float vUp; void main() { vUp = position.y; vec2 to = -stSunTo.xz / max(stSunTo.y, 0.12), across = normalize(vec2(-stSunTo.z, stSunTo.x) + 1e-5); vec2 d = across * position.x * size.x + to * position.y * size.y; vP = vec3(at.x + d.x, at.y + d.x * size.z + d.y * size.w, at.z + d.y); vUv2 = rect.xy + vec2(position.x + 0.5, position.y) * rect.zw; gl_Position = on > 0.5 ? projectionMatrix * modelViewMatrix * vec4(vP, 1.0) : vec4(2.0, 2.0, 2.0, 1.0); }',
       fragmentShader: 'uniform sampler2D stSheet; uniform sampler2D stSunMap; uniform vec4 stMap; uniform float stSunPart; varying vec2 vUv2; varying vec3 vP; varying float vUp; void main() { float dark = texture2D(stSunMap, (vec2(vP.x, -vP.z) - stMap.xy) * stMap.z).g, a = smoothstep(0.08, 0.85, texture2D(stSheet, vec2(vUv2.x, vUv2.y * 0.5 + 0.5), 1.6 + 1.8 * vUp).r); gl_FragColor = vec4(0.0, 0.0, 0.0, a * mix(0.88, 0.74, vUp) * stSunPart * smoothstep(-stMap.w, stMap.w, vP.y + 0.1 - dark)); }',
     }), light.keep, 'vP');
     const mesh = new THREE.Mesh(g, m); mesh.name = 'street-tree-shade'; mesh.frustumCulled = false; mesh.renderOrder = 2; lod.add(mesh); drop.push(g, m); still += n * 2;
@@ -415,9 +425,10 @@ ${rich ? CAR_SHAPE : ''}
   // A machine without a graphics card does without it.
   if (heads.length && !drawsPlain()) {
     const g = new THREE.BufferGeometry(), px = { value: 1 }, view = new THREE.Vector2(); g.setAttribute('position', new THREE.Float32BufferAttribute(heads, 3));
+    onlyWith(g, lit, THREE.Float32BufferAttribute);
     const m = registerMaterial(keptOut(new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { stPx: px, stNight: light.uniforms.stNight, stGlowK: light.uniforms.stGlowK },
-      vertexShader: `uniform float stPx; uniform float stNight; varying float vFar; void main() { vec4 p = modelViewMatrix * vec4(position, 1.0); p.xyz *= 1.0 - 0.4 / max(1.0, -p.z); gl_Position = stNight > 0.02 ? projectionMatrix * p : vec4(2.0, 2.0, 2.0, 1.0); vFar = 1.0 / (1.0 + pow(max(0.0, -p.z - ${PAST}) / 150.0, 2.0)); gl_PointSize = clamp(2.3 * stPx / max(0.1, -p.z), 5.0, 220.0); }`,
+      vertexShader: `attribute float on; uniform float stPx; uniform float stNight; varying float vFar; void main() { vec4 p = modelViewMatrix * vec4(position, 1.0); p.xyz *= 1.0 - 0.4 / max(1.0, -p.z); gl_Position = stNight > 0.02 && on > 0.5 ? projectionMatrix * p : vec4(2.0, 2.0, 2.0, 1.0); vFar = 1.0 / (1.0 + pow(max(0.0, -p.z - ${PAST}) / 150.0, 2.0)); gl_PointSize = clamp(2.3 * stPx / max(0.1, -p.z), 5.0, 220.0); }`,
       fragmentShader: `uniform float stNight; uniform float stGlowK; varying float vFar; void main() {
         float r = length(gl_PointCoord - 0.5) * 2.0, soft = max(0.0, 1.0 - r);
         #ifdef TONE_MAPPING
@@ -443,6 +454,7 @@ ${rich ? CAR_SHAPE : ''}
     if (kept === light.keep.version && placed.equals(lod.matrixWorld)) return;
     kept = light.keep.version; placed.copy(lod.matrixWorld); stale = true;
     items.forEach((it, i) => { const f = it.foot!; inHome[i] = f.at.some((a) => { spot.copy(a).applyMatrix4(placed); return light.keep.hits(spot.x, spot.z, f.r, spot.y + f.tall); }) ? 1 : 0; });
+    for (const { on, item } of withThing) { item.forEach((i, j) => on.setX(j, inHome[i] ? 0 : 1)); on.needsUpdate = true; }
   };
   lod.autoUpdate = true;
   lod.update = (camera: THREE.Camera) => {
