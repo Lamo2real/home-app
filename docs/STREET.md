@@ -241,7 +241,9 @@ building (its yards are outside), on any floor, by day or night.
   tree crowns, shadows, wires, the lamps' glow. So what a new part of the street is made of must use `outside` or
   `keptOut`; `test/street-keep.test.ts` asks every one of them.
 - **What would stand there whole** is not put there at all, so there is never half of it outside your wall: cars, people,
-  lamps, bikes, benches, signs, bushes, and a tree whose trunk is in it.
+  lamps, bikes, benches, signs, bushes, and a tree whose trunk is in it. A long thing is measured from end to end, and a
+  lamp from its pole to its glass.
+- **What goes with a thing goes with it**: its shadow, and a lamp’s glow at night.
 - With the home open nothing hangs over your rooms either. In the building view it does: a crown over your roof stays.
 - Under your floor the street is as it is: higher up, the cars below are still there.
 
