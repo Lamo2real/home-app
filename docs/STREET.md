@@ -135,6 +135,9 @@ else comes from flat maps seen from above, worked out in the browser:
 - **Haze** goes in before the tone curve, so far houses sink into the sky's own colour. In the home's scene the street adds
   none near you (`air: 0`): engine/light draws the haze over everything there, and twice of it was a grey veil over the whole town.
   Only seen from outside, and only from about 150 m on, the street lays some air of its own between the houses: paler and cooler with every block, never over the home or the street beside it.
+  A big building seen whole stands the eye much further off than the sample home does, above all on a phone: from 200 m
+  on, all the air (the engine's haze too) and the fading of the lamps' halos begin that much further out (`PAST` in
+  `engine/light/shared.ts`).
 - **Night's blue** is taken out of the neighbours' plaster and stone, and half of it out of their roofs (`stTown`), as the home's own house has it (`hsTown`): pale and pink walls beside it looked lilac.
 
 `setSky` takes the engine's sky. A scene with a real sky behind it passes its colours (`haze`, `zenith`), its
@@ -152,7 +155,8 @@ covers. It has the grain of its stone chips, and all that years do to it is fine
 
 Tiling pictures cover the ground near you. **A photo from above** takes over between 26 and 70 m over the street, when
 there is one: at street height a photo's painted cars and shadows would look wrong. A street without its own photo uses
-the one the building already has (docs/BUILDING.md).
+the one the building already has (docs/BUILDING.md). The photo was taken in daylight, so at night it is not laid on at
+all: its painted shadows would be holes between the lamps, and the drawn ground takes over.
 
 **Seen from the air** the ground is not one tone. By day asphalt and paving are a cool grey of their own, or a low sun would make them sand; the shade on them is cooler than the sun beside it. A road was laid load by load, each another grey with a straight joint; wheels polish two paler tracks along every lane, with a darker one between them. A pavement lies in strips (`PAVED`): kerb, small stones, slabs where people walk, small stones again up to the houses. Its slabs are nearly one grey (the picture's own chequers are toned down), each stretch from another year, and where somebody dug the hole is closed with asphalt, straight along the joints. A machine without a graphics card leaves all of this out.
 
