@@ -276,6 +276,29 @@ describe('Walk settings', () => {
     expect(row('Footsteps').disabled).toBe(true);
     expect(row('Footsteps').textContent).toContain('All sounds are off in Settings.');
   });
+  it('Escape shuts it also when the keyboard is on the page (Safari, after a press on a switch), not the walk', async () => {
+    await open();
+    (document.activeElement as HTMLElement).blur();
+    const heard = vi.fn();
+    window.addEventListener('keydown', heard);
+    await press('Escape', document.body, { key: 'Escape' });
+    window.removeEventListener('keydown', heard);
+    expect([el.querySelector('.walk-settings'), heard.mock.calls.length]).toEqual([null, 0]);
+  });
+  it('a press anywhere else shuts it; a finger on the view does only that, a mouse click goes on to lock', async () => {
+    const view = document.createElement('canvas'), heard = vi.fn();
+    document.body.append(view);
+    view.addEventListener('pointerdown', heard);
+    const down = (on: Element, pointerType: string) => act(async () => { on.dispatchEvent(Object.assign(new Event('pointerdown', { bubbles: true }), { pointerType })); });
+    await open();
+    await down(row('Footsteps'), 'touch');
+    expect(el.querySelector('.walk-settings')).not.toBeNull();
+    await down(view, 'touch');
+    expect([el.querySelector('.walk-settings'), heard.mock.calls.length]).toEqual([null, 0]);
+    await click(button('More'));
+    await down(view, 'mouse');
+    expect([el.querySelector('.walk-settings'), heard.mock.calls.length]).toEqual([null, 1]);
+  });
   it('steps aside for a wall’s sheet', async () => {
     await open();
     await draw({ stick: false, sheet: true });

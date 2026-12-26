@@ -372,6 +372,8 @@ export function HomeScreen() {
         </div>
       ) : !layout.rooms.length ? (
         <p className="set-help">Your floor plan has no rooms yet. Draw them first.</p>
+      ) : !home!.rooms.length ? (
+        <p className="set-help">The Hue app has no rooms yet. In the Hue app, make your rooms and put your lamps in them. Then come back.</p>
       ) : (
         <div className="set-picks">
           {layout.rooms.map((lr) => {

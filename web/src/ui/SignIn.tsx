@@ -96,6 +96,7 @@ export function SignIn({ auth, onSignedIn, reason, invited }: {
               await auth.confirmForgotPassword(view.email, code, password);
               go({ kind: 'sign_in', notice: { text: 'Password changed. Sign in with your new one.', tone: 'ok' } });
             })} />
+          <p className="auth-help">No email? Look in your junk mail. If you were invited and have never signed in, no code will come: use the password in your invite email.</p>
         </Frame>
       );
   }
@@ -276,8 +277,9 @@ function PasswordInput({ id, name, value, onChange, autoComplete, autoFocus, des
 function CodeInput({ id, value, onChange, autoFocus }: { id: string; value: string; onChange: (v: string) => void; autoFocus?: boolean }) {
   return (
     <input id={id} className="input auth-input auth-code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]*"
-      maxLength={7} required value={value} autoFocus={autoFocus} placeholder="123456"
-      onChange={(e) => onChange(e.target.value.replace(/[^\d ]/g, ''))} />
+      required value={value} autoFocus={autoFocus} placeholder="123456"
+      // No maxLength: a paste with spaces or words around the code keeps all six digits.
+      onChange={(e) => onChange(e.target.value.replace(/\D/g, '').slice(0, 6))} />
   );
 }
 

@@ -429,7 +429,9 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
     const roof = anchorsRef.current['building:roof'], bar = roomFor.current ?? (hostRef.current && measureRoom(hostRef.current));
     // Nor under the sun's line, which stands below the top keys in the middle of a phone.
     const half = home.offsetWidth / 2, sun = bar?.sun;
-    const top = bar ? Math.max(bar.lamps.t + 8, sun && at.x + half > sun.l && at.x - half < sun.r ? sun.b + 4 + home.offsetHeight / 2 : 0) : 0;
+    // The sign may step a little aside (signOff), so it counts as under the line that much sooner.
+    const reach = half + Math.max(0, half - 16);
+    const top = bar ? Math.max(bar.lamps.t + 8, sun && at.x + reach > sun.l && at.x - reach < sun.r ? sun.b + 4 + home.offsetHeight / 2 : 0) : 0;
     let y = Math.max(Math.min(roof?.y ?? at.y, at.y - 64), top);
     const frame = home.offsetParent, credit = home.closest('.stage')?.querySelector<HTMLElement>('.building-credit');
     if (frame && credit) {
@@ -749,7 +751,8 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
   const aim = aimView ? { name: aimView.light.name, on: aimView.shown.on, reachable: aimView.light.reachable, pending: aimView.state === 'pending' } : null;
   const inBuilding = view === 'building';
   // The Your home button can mount after the engine's last anchors (a still camera sends no more): place it now.
-  useLayoutEffect(() => { if (inBuilding) placeHomeButton(); }, [inBuilding, marked]);
+  // The sun's line may come or grow after the camera came to rest: what stands in the way is read again.
+  useLayoutEffect(() => { if (inBuilding) { roomFor.current = null; placeHomeButton(); } }, [inBuilding, marked, sunView]);
   const credit = !layout.building ? ''
     : mode === 'demo' ? 'A made-up building (demo)'
     : [photoShown && IMAGERY_CREDIT, layout.building.osmId && OUTLINE_CREDIT, ...streetCredits].filter(Boolean).join(' · ');

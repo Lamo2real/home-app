@@ -309,6 +309,10 @@ export function svgAtSize(text: string, own: { width: number; height: number }, 
   });
 }
 
+/** Without the namespace a browser does not draw an SVG at all (one copied out of a web page has none). */
+const withNamespace = (svg: string) =>
+  svg.replace(/<svg\b[^>]*>/i, (tag) => (attr(tag, 'xmlns') === null ? tag.replace(/<svg\b/i, '<svg xmlns="http://www.w3.org/2000/svg"') : tag));
+
 async function svgDecode(text: string, width: number, height: number): Promise<Decoded> {
   const url = URL.createObjectURL(new Blob([text], { type: 'image/svg+xml' }));
   try {
@@ -335,7 +339,7 @@ export async function reencodeSvg(
   const k = max / Math.max(own.width, own.height); // vector: drawn at full size, small ones too
   const width = Math.max(1, Math.round(own.width * k)), height = Math.max(1, Math.round(own.height * k));
   let decoded: Decoded;
-  try { decoded = await (deps.svg ?? svgDecode)(svgAtSize(text, own, width, height), width, height); } catch { throw new UnreadableImage(); }
+  try { decoded = await (deps.svg ?? svgDecode)(withNamespace(svgAtSize(text, own, width, height)), width, height); } catch { throw new UnreadableImage(); }
   const r = await encodeDecoded(decoded, deps, max);
   return own.pageMm ? { ...r, pageMm: own.pageMm } : r;
 }

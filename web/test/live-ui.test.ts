@@ -133,7 +133,8 @@ describe('Settings → Sun and weather → where the home is', () => {
     expect(el.textContent).toContain('59.3293, 18.0686');
     expect(el.textContent).toContain('Stockholm area');
     expect(el.textContent).toContain('North is at the bottom of your plan.');
-    expect(el.textContent).toMatch(/Lumen keeps only two numbers for your home, never its address/);
+    expect(el.textContent).toMatch(/Lumen never keeps your address\. It keeps two numbers for your home and, once you say which building is yours, that building’s outline, floors and colour\./);
+    expect(el.textContent).toContain('The map you can open here is theirs too');
 
     // One tap only asks, in a dialog: nothing is removed yet, and "Keep" (focused) leaves it all as it was.
     const dialog = () => document.querySelector('[role="alertdialog"]');

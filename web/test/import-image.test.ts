@@ -233,3 +233,16 @@ describe('SVG floor plans', () => {
     await expect(reencodeSvg(new Blob(['<svg viewBox="0 0 1 1"/>']), { encode, svg: async () => { throw new Error('x'); } })).rejects.toBeInstanceOf(UnreadableImage);
   });
 });
+
+describe('an SVG with no namespace', () => {
+  it('gets one, so the browser draws it', async () => {
+    const seen: string[] = [];
+    const draw = async (svg: string) => reencodeSvg(new Blob([svg], { type: 'image/svg+xml' }), {
+      svg: async (text, width, height) => { seen.push(text); return { width, height, source: {} as CanvasImageSource }; },
+      encode: async () => new Blob([jpegWithExif() as BlobPart], { type: 'image/jpeg' }),
+    });
+    await draw('<svg width="100" height="50"><path d="M0 0H10"/></svg>');
+    await draw('<svg xmlns="http://www.w3.org/2000/svg" width="100" height="50"/>');
+    for (const text of seen) expect(text.match(/\sxmlns="http:\/\/www\.w3\.org\/2000\/svg"/g)).toHaveLength(1);
+  });
+});

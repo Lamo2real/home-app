@@ -92,7 +92,7 @@ const NAMED: Record<string, string> = { white: '#e6e2d8', black: '#3a3a3a', grey
 /** A colour from the map, calmed: nobody's house is pure red. */
 function colourOf(v: string | undefined): string | null {
   if (!v) return null;
-  const named = NAMED[v.trim().toLowerCase().replace(/^(light|dark)_?/, '')], m = /^#?([0-9a-f]{6})$/i.exec(v.trim()) ?? /^#([0-9a-f]{3})$/i.exec(v.trim());
+  const word = v.trim().toLowerCase().replace(/^(light|dark)_?/, ''), named = Object.hasOwn(NAMED, word) ? NAMED[word] : undefined, m = /^#?([0-9a-f]{6})$/i.exec(v.trim()) ?? /^#([0-9a-f]{3})$/i.exec(v.trim());
   const hex = named ?? (m ? `#${m[1]!.length === 3 ? [...m[1]!].map((c) => c + c).join('') : m[1]!}` : null);
   if (!hex) return null;
   const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)), g = (c[0]! + c[1]! + c[2]!) / 3;

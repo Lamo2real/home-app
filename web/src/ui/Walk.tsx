@@ -264,13 +264,38 @@ function Row({ icon, name, state, on, disabled, onToggle }: { icon: ReactNode; n
 function WalkSettings({ house, onEyes, map, onMap, coarse, pad, onClose, children }: { children?: ReactNode; house: House | null; onEyes: () => void; map: boolean; onMap: (on: boolean) => void; coarse: boolean; pad: boolean; onClose: () => void }) {
   const steps = useStepsOn(), { on: sounds, volume } = useSoundSettings(), silent = !sounds || !volume;
   const [walls, setWalls] = useState(() => house?.walkWalls ?? 'open'), open = walls === 'open';
-  const first = useRef<HTMLButtonElement>(null);
+  const first = useRef<HTMLButtonElement>(null), card = useRef<HTMLElement>(null);
   useEffect(() => { first.current?.focus({ preventScroll: true }); }, []);
+  // Escape and a press anywhere else shut the card. Heard on the window: Safari gives a pressed switch no keyboard, so the
+  // Escape after it came from the page, and ended the walk instead.
+  const close = useRef(onClose);
+  close.current = onClose;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const own = (e.target as Element).closest?.('[role="dialog"], [role="listbox"], [role="alertdialog"]');
+      if (e.key !== 'Escape' || (own && own !== card.current)) return; // a list or a card with its own Escape
+      e.preventDefault();
+      e.stopPropagation();
+      close.current();
+    };
+    const onDown = (e: PointerEvent) => {
+      const t = e.target as Element;
+      if (card.current?.contains(t) || t.closest?.('.walk-set')) return; // More shuts it itself
+      // A finger on the view only shuts the card: no lamp switches and no wall opens under it. A mouse click goes on, and locks the mouse.
+      if (t.tagName === 'CANVAS' && e.pointerType !== 'mouse') e.stopPropagation();
+      close.current();
+    };
+    window.addEventListener('keydown', onKey, true);
+    window.addEventListener('pointerdown', onDown, true);
+    return () => {
+      window.removeEventListener('keydown', onKey, true);
+      window.removeEventListener('pointerdown', onDown, true);
+    };
+  }, []);
   return (
-    <section className="walk-settings glass" role="dialog" aria-label="Walk settings" onKeyDown={(e) => {
-      if (e.key === 'Escape') { e.stopPropagation(); onClose(); }
+    <section ref={card} className="walk-settings glass" role="dialog" aria-label="Walk settings" onKeyDown={(e) => {
       // The engine leaves a card's keys alone, and V is written on it.
-      else if (e.code === 'KeyV' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) onEyes();
+      if (e.code === 'KeyV' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) onEyes();
     }}>
       <div className="walk-window-head">
         <h2 className="walk-window-title">Walking</h2>

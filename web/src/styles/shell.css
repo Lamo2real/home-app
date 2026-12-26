@@ -63,7 +63,7 @@
 
 .side-section { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 120px; margin-top: 14px; }
 .side-title { padding: 0 8px 4px; font-size: var(--fs-m); font-weight: 620; letter-spacing: 0; }
-.side-list { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; overflow: hidden auto; min-height: 0; margin: -18px -14px 0; padding: 18px 14px 0; scrollbar-width: none; }
+.side-list { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; overflow: hidden auto; min-height: 0; margin: -4px -14px 0; padding: 4px 14px 0; scrollbar-width: none; }
 .side-list::-webkit-scrollbar { display: none; }
 .side-room { display: flex; align-items: center; min-height: 52px; border-radius: var(--r2); }
 .side-room[data-focused='true'] { background: var(--slot); box-shadow: var(--cut); }
@@ -108,5 +108,5 @@
 }
 .splash-card .brand-mark { width: 60px; height: 60px; border-radius: 15px; margin-bottom: 4px; }
 .splash-title { font-size: var(--fs-2xl); font-weight: 650; letter-spacing: -0.02em; line-height: 1.15; }
-.splash-text { max-width: 34ch; color: var(--ink-2); }
+.splash-text { max-width: 34ch; color: var(--ink-2); overflow-wrap: anywhere; } /* a long email address breaks, never leaves the card */
 .splash-actions { display: grid; gap: 10px; width: 100%; margin-top: 8px; }

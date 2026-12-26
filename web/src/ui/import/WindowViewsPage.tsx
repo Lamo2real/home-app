@@ -24,7 +24,6 @@ type Slot = { time: WindowViewTime; angle: WindowViewAngle };
 export function WindowViewsPage() {
   const store = useAppStore();
   const layout = useApp((s) => s.layout);
-  const ready = useApp((s) => s.status === 'ready');
   const [id] = useState(() => windowViewsId(location.search));
   const ref = id ? findWindow(layout, id) : null;
   const frame = ref ? windowFrame(layout, ref.wall, ref.index) : null;
@@ -44,11 +43,11 @@ export function WindowViewsPage() {
   const got = useCallback((wv: WindowViews) => { rememberWindowViews(wv); setError(null); playSound('success'); }, []);
 
   useEffect(() => {
-    if (!api) return;
+    if (!api || !id) return;
     let live = true;
     refreshWindowViews(api, true).then(() => { if (live) setLoaded(true); }, (e: unknown) => { if (live) fail(e); });
     return () => { live = false; };
-  }, [api, fail]);
+  }, [api, id, fail]);
 
   // Uploads that never became a view (a skipped step on the phone) go when the owner leaves this page.
   useEffect(() => () => {
@@ -77,13 +76,14 @@ export function WindowViewsPage() {
       {backToPlan}
     </>);
   }
-  if (ready && (!id || !frame)) {
+  // With or without the lights: the pages only show once the plan is read.
+  if (!id || !frame) {
     return frameOf(<>
       <p className="notice warn" role="alert"><CircleAlert size={16} aria-hidden="true" /> Lumen can't find that window in your plan. Pick it again in the Plan.</p>
       {backToPlan}
     </>);
   }
-  if (!id || !frame || !loaded) return frameOf(<p className="imp-help" role="status">Opening the photos…</p>);
+  if (!loaded) return frameOf(<p className="imp-help" role="status">Opening the photos…</p>);
 
   const keepFile = async (slot: Slot, file: Blob) => {
     setBusy(`${slot.time}:${slot.angle}`);
