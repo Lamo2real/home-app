@@ -303,6 +303,8 @@ class Building(BaseModel):
     roof_height: Annotated[float, Field(ge=0.5, le=30, allow_inf_nan=False)] | None = None
     origin: BuildingPoint
     osm_id: Annotated[str, Field(pattern=r"^(way|relation)/\d{1,15}$")] | None = None
+    # v1.26: the walls' colour as the owner said it.
+    colour: Annotated[str, Field(pattern=r"^#[0-9a-f]{6}$")] | None = None
 
     @model_validator(mode="after")
     def _consistent(self) -> Building:

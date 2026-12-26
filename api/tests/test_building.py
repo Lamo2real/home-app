@@ -63,6 +63,19 @@ def test_largest_building_is_accepted(svc: Services) -> None:
     assert status == 200, saved
 
 
+def test_the_walls_colour_is_kept(svc: Services) -> None:
+    status, _ = put(building(colour="#8c4a38"))
+    assert status == 200
+    _, got, _ = call(event("GET", "/api/layout", claims=USER))
+    assert got["building"]["colour"] == "#8c4a38"
+
+
+@pytest.mark.parametrize("bad", ["red", "#FFF", "#8C4A38", "#8c4a3"])
+def test_a_colour_that_is_not_one_is_rejected(svc: Services, bad: str) -> None:
+    status, _ = put(building(colour=bad))
+    assert status == 400
+
+
 @pytest.mark.parametrize(
     ("change", "where"),
     [

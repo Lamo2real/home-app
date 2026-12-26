@@ -15,6 +15,7 @@ import { useGlow } from '../parts/lamp';
 import { LampMark, RoomWords, useRoomSum } from '../parts/room';
 import { GetAppPanel } from '../GetApp';
 import { LocationSettings } from '../LocationSettings';
+import { PlaceFinding } from './PlaceFinding';
 import { useSetup } from '../setup/Checklist';
 import { OwnPlanControls } from '../import/OwnPlanControls';
 import { ConfirmDialog } from './ConfirmDialog';
@@ -409,6 +410,7 @@ export function SunScreen() {
   return (
     <>
       <p className="set-lead">Lumen can light your home with the real sun and the real clouds outside. For that it needs to know where your home is, and which way is north.</p>
+      {status === 'ready' || status === 'unlinked' ? <PlaceFinding /> : null}
       {status === 'ready' || status === 'unlinked' ? <LocationSettings /> : <p className="set-help">Loading…</p>}
       {status === 'ready' || status === 'unlinked' ? <DaylightSettingsCard /> : null}
     </>

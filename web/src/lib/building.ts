@@ -127,7 +127,42 @@ export type BuildingCandidate = {
   height: number | null;
   roof: Building['roof'];
   roofHeight: number | null;
+  /** The walls' colour when the map says one, as the nearest of HOUSE_COLOURS. */
+  colour?: string | null;
 };
+
+// ---------- the walls' colour ----------
+
+/** The colours the owner picks from (docs/BUILDING.md "Saving your place"). `brick`: drawn with bricks, the others with plaster. */
+export const HOUSE_COLOURS = [
+  { id: 'white', label: 'White', hex: '#ded8c8', brick: false },
+  { id: 'yellow', label: 'Yellow', hex: '#d2b060', brick: false },
+  { id: 'pink', label: 'Pink', hex: '#cf9c84', brick: false },
+  { id: 'red', label: 'Red brick', hex: '#8c4a38', brick: true },
+  { id: 'brown', label: 'Brown brick', hex: '#6f5040', brick: true },
+  { id: 'grey', label: 'Grey', hex: '#a3a29c', brick: false },
+  { id: 'green', label: 'Green', hex: '#9aa98a', brick: false },
+] as const;
+
+type ColourId = (typeof HOUSE_COLOURS)[number]['id'];
+const COLOUR_NAMES: Record<string, ColourId> = {
+  white: 'white', cream: 'white', beige: 'white', yellow: 'yellow', orange: 'yellow', ochre: 'yellow', pink: 'pink', salmon: 'pink',
+  red: 'red', maroon: 'red', brown: 'brown', grey: 'grey', gray: 'grey', silver: 'grey', black: 'grey', green: 'green',
+};
+
+/** OpenStreetMap's `building:colour` (a name or #rgb / #rrggbb) as the nearest of HOUSE_COLOURS; null when it says nothing usable. */
+export function nearestColour(v: unknown): string | null {
+  if (typeof v !== 'string') return null;
+  const word = v.trim().toLowerCase();
+  const named = COLOUR_NAMES[word.replace(/^(light|dark)[ _-]?/, '')];
+  if (named) return HOUSE_COLOURS.find((c) => c.id === named)!.hex;
+  const m = /^#([0-9a-f]{6}|[0-9a-f]{3})$/.exec(word);
+  if (!m) return null;
+  const rgb = (hex: string) => [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  const a = rgb(m[1]!.length === 3 ? [...m[1]!].map((c) => c + c).join('') : m[1]!);
+  const off = (hex: string) => rgb(hex.slice(1)).reduce((sum, x, i) => sum + (x - a[i]!) ** 2, 0);
+  return [...HOUSE_COLOURS].sort((x, y) => off(x.hex) - off(y.hex))[0]!.hex;
+}
 
 /** The Overpass query: every building way and multipolygon within `radius` metres, with their shapes. */
 export function overpassQuery(site: Pick<Site, 'lat' | 'lon'>, radius = SEARCH_RADIUS_M): string {
@@ -214,6 +249,7 @@ export function parseOverpass(body: unknown, site: Pick<Site, 'lat' | 'lon'>): B
       height: osmNumber(tags.height),
       roof: FLAT_ROOFS.has(shape) ? 'flat' : 'pitched',
       roofHeight: osmNumber(tags['roof:height']),
+      ...(nearestColour(tags['building:colour']) ? { colour: nearestColour(tags['building:colour']) } : {}),
       d,
     });
   }
@@ -363,6 +399,8 @@ export function cleanBuilding(v: unknown): Building | undefined {
   if (o.holes) b.holes = o.holes as P2[][];
   if (o.roofHeight !== undefined) b.roofHeight = o.roofHeight as number;
   if (o.osmId !== undefined) b.osmId = o.osmId as string;
+  // A colour that isn't one is left out; the building stays.
+  if (typeof o.colour === 'string' && /^#[0-9a-f]{6}$/.test(o.colour)) b.colour = o.colour;
   return b;
 }
 

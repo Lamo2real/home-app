@@ -179,6 +179,7 @@ export type Building = {
   roofHeight?: number;             // pitched only, 0.5..30 m (default 3)
   origin: [number, number];        // the plan point where site.lat/lon is (the ground photo's pin)
   osmId?: string;                  // 'way/<id>' | 'relation/<id>'
+  colour?: string;                 // v1.26: the walls' colour as the owner said it, '#rrggbb'
 };
 
 /** v1.4. lat/lon in degrees, WGS84, kept to 4 decimals. northDeg: clockwise angle (degrees) from plan "up" (-z) to true north; 0 = plan up is north. */

@@ -1297,11 +1297,12 @@ export class Store {
 
   /**
    * The building the home is in, placed with `northDeg` (Settings → Your building): one undoable edit. Placing it
-   * turns north, so north counts as set. `null` forgets the building.
+   * turns north, so north counts as set; a building put there by itself (`northSet: false`) says nothing about north.
+   * `null` forgets the building.
    */
-  setBuilding(building: Building | null, northDeg?: number): boolean {
+  setBuilding(building: Building | null, northDeg?: number, { northSet = true } = {}): boolean {
     const changed = this.editLayout((l) => setBuilding(l, building, northDeg));
-    if (changed && building) this.confirmNorth();
+    if (changed && building && northSet) this.confirmNorth();
     return changed;
   }
 

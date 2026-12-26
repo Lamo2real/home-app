@@ -36,7 +36,8 @@ The engine's part is `setStreet(spec | null)`, `setWeather({ ground, season })` 
    another point than the home's pin; then the whole street is moved.
 2. **The sample home:** its made-up street. It never asks the internet.
 3. **A building found on the map** (Settings, My building): what OpenStreetMap knows around it, but only after the
-   owner pressed **Find the street around my home** there. Until then the building stands on its own ground.
+   owner saved their home's place or pressed **Find the street around my home**. Until then the building stands on
+   its own ground.
 4. **Anything else:** no street. A building drawn by hand is no reason to ask a map about somebody's home.
 
 ## From the map
@@ -44,8 +45,9 @@ The engine's part is `setStreet(spec | null)`, `setWeather({ ground, season })` 
 `lib/street-osm.ts`. One question to the same Overpass server that finds the building's outline: houses, streets,
 parks, trees, lamps, crossings, benches within 260 m, and only houses up to 700 m for the skyline.
 
-- **When:** never by itself. Settings, My building has the button **Find the street around my home**, with one line
-  that says what is sent and to whom. It shows for a building from the map when no place pack brings a street,
+- **When:** never by itself, only after a press that has said what is sent and to whom: saving your home's place
+  (docs/BUILDING.md "Saving your place"), or **Find the street around my home** in Settings, My building. The button
+  shows for a building from the map when no place pack brings a street,
   and only on a device that draws streets (`drawsStreet` in `engine/light/no-card.ts`). The yes is
   kept on this device (`lumen.streetYes`, `lib/street-yes.ts`) for that one building; another building is asked about
   anew, and **Forget the street** takes the yes and the kept street away. Somebody else signing in clears both.
@@ -218,6 +220,11 @@ wires stay to be seen from the air, fainter with distance, and end at 170 m: a l
 In a tall picture (a phone) every house goes that is nearer to the eye than 86 % of the way home (`TALL`): from so far off its roof would fill the lower half of the screen and hide the street.
 In a wide one so does a house right before the home (`WIDE`), up to 76 m from the eye: its roof filled a corner of the picture.
 A house also goes when it stands within 52 m right before the eye, between it and the home (`LOOMS`): only a cropped piece of its wall or roof would be in the picture. While the camera moves there is some play, so nothing flickers; once it rests the choice is made again without play. The same view so always shows the same houses, whichever way the camera came.
+
+**With the home open** (the home view) a house goes only when it stands between the eye and the home's rooms: it hides more
+than 5 % of a few points 1.2 m over their floors, and comes back under 2 %. That is mostly the other part of a house the map
+holds in two, or the neighbour built against it: without this it covered the rooms whole. From inside the rooms nothing
+stands before them, so while you walk every house stands.
 
 ## Trees, cars and small things
 
