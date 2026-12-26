@@ -358,7 +358,8 @@ While one is there the words say A instead of E, and Walk settings lists its but
 ## Walk settings
 
 Behind **More**, the last key on top (on a phone held upright, bottom right), on every screen: **My eyes** or **From behind**, **How to
-walk**, and the switches Small map, Walls open for you and Footsteps, each kept on this device and never in the account. So the
+walk**, and the switches Small map, Walls open for you and Footsteps, each kept on this device and never in the account. Esc or
+a press anywhere else shuts it; a finger on the view does only that. So the
 keys over the room are only where you are, the time of day, **Leave** and **More**; how the lamps are connected shows on top
 only when something is wrong. V and M work without opening it. There are no goals, no points and no badges: walking is for looking at your lamps.
 
