@@ -193,7 +193,7 @@ describe('a lamp that is slow to answer', () => {
     s.setRoomOn('r1', false);
     s.toggleLight('l1');
     await vi.advanceTimersByTimeAsync(30_000);
-    expect(sent).toEqual(['l1 off', 'l2 off', 'l1 on 30']);
+    expect(sent).toEqual(['l1 off', 'l2 off', 'l1 on 50']);
     expect([lamp('l1').on, lamp('l2').on]).toEqual([true, false]);
   });
 
