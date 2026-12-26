@@ -178,6 +178,20 @@ describe('the small map', () => {
   });
 });
 
+describe('the hint', () => {
+  it('asked for while it is still up, stays its whole 6 s from then', async () => {
+    const hint = () => el.querySelector('.walk-hint');
+    await draw();
+    await pass(4000);
+    await click(button('More'));
+    await click(button('How to walk around'));
+    await pass(5900);
+    expect(hint()).not.toBeNull();
+    await pass(200);
+    expect(hint()).toBeNull();
+  });
+});
+
 describe('a phone held upright', () => {
   beforeEach(() => { tight = coarse = true; });
   it('has one button, More: your eyes, the help and the settings are behind it', async () => {

@@ -398,8 +398,8 @@ down. Nothing moves on by itself. The figure's legs still step.
 
 ## Words
 
-- Hint, shown for 6 s after walking in, and again from **More**, **How to walk**: computer "Move the mouse to look around. W A S
-  D to walk. Click a lamp under the arrow, or press E, to turn it on or off. Click a wall to measure it. V to see
+- Hint, shown for 6 s after walking in, and for 6 s again from **More**, **How to walk** (also while it is still up):
+  computer "Move the mouse to look around. W A S D to walk. Click a lamp under the arrow, or press E, to turn it on or off. Click a wall to measure it. V to see
   through your own eyes. Esc frees the mouse; Esc again to leave."; where the mouse can't be locked "Move the mouse to
   look. Keep it near an edge to turn round. W A S D to walk. Click a lamp, or press E, to turn it on or off. Click a
   wall to measure it. V to see through your own eyes. Esc to leave."; phone "Drag to look around. Use the stick to walk.

@@ -63,10 +63,11 @@ export function WalkHud({ house, aim, coarse, stick, sheet, bigMap = false, onBi
   /** A wall's sheet or a window's card is open: it has the mouse, so no note asks for a click on the view. */
   sheet: boolean;
 }) {
-  const [hint, setHint] = useState(true);
+  // 0: gone; else which showing it is, so asking again while it is still up gives it its whole time again.
+  const [hint, setHint] = useState(1);
   useEffect(() => {
     if (!hint) return;
-    const t = setTimeout(() => setHint(false), HINT_MS);
+    const t = setTimeout(() => setHint(0), HINT_MS);
     return () => clearTimeout(t);
   }, [hint]);
 
@@ -141,7 +142,7 @@ export function WalkHud({ house, aim, coarse, stick, sheet, bigMap = false, onBi
   // Freed mid-walk (Esc, another window): a click on the view locks it again.
   const freed = locks && !mouse!.locked && !mouse!.asking && !sheet;
   // The note takes the hint's place at once (More still shows the hint).
-  useEffect(() => { if (freed) setHint(false); }, [freed]);
+  useEffect(() => { if (freed) setHint(0); }, [freed]);
 
   // The mouse locked to the view: the arrow stands in the middle, and a press shows on the lamp's name.
   const arrow = locks && mouse!.locked;
@@ -208,7 +209,7 @@ export function WalkHud({ house, aim, coarse, stick, sheet, bigMap = false, onBi
             <EyesIcon size={20} strokeWidth={1.8} aria-hidden="true" />
             <span className="walk-row-text"><span className="walk-row-name">{third ? 'My eyes' : 'From behind'}{!coarse && <kbd className="walk-key">V</kbd>}</span><span className="walk-row-state">{third ? 'See the room as you would see it.' : 'See yourself walk.'}</span></span>
           </button>
-          <button type="button" className="walk-row" aria-label="How to walk around" onClick={() => { setSettings(false); setHint(true); }}>
+          <button type="button" className="walk-row" aria-label="How to walk around" onClick={() => { setSettings(false); setHint((n) => n + 1); }}>
             <HelpCircle size={20} strokeWidth={1.8} aria-hidden="true" />
             <span className="walk-row-text"><span className="walk-row-name">How to walk</span><span className="walk-row-state">Look round, walk and tap.</span></span>
           </button>
