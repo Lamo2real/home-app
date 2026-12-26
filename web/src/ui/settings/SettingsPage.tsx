@@ -42,10 +42,9 @@ function useStatuses(setup: ReturnType<typeof useSetup>, email?: string): Record
   const { platform, downloaded } = useInstall();
   const lights = home?.lights.length ?? 0;
   const rooms = layout.rooms.length;
-  const { progress } = setup;
   return {
-    start: progress.complete ? { tone: 'ok', text: 'Everything is done' }
-      : { tone: 'warn', text: `${progress.passed} of ${progress.total} done · next: ${progress.current!.title}` },
+    // Only the lights are needed (docs/GETTING-STARTED.md), so only they are spoken of.
+    start: setup.steps.some((x) => x.id === 'hue' && x.done) ? { tone: 'ok', text: 'Your lamps work' } : { tone: 'warn', text: 'Connect your lights' },
     lights: mode === 'demo' ? { tone: 'info', text: 'Pretend lights (demo)' }
       : me?.hue.linked ? { tone: 'ok', text: `Connected · ${lights} ${lights === 1 ? 'light' : 'lights'}` }
       : { tone: 'warn', text: 'Not connected yet. Open to connect' },

@@ -76,7 +76,7 @@ describe('coordinates typed by hand', () => {
     expect(fmtCoord(-0.00001)).toBe('0');
   });
   it('explains every geolocation failure with what to do instead', () => {
-    for (const c of [1, 2, 3, 'unsupported', 'insecure'] as const) expect(geolocationError(c)).toMatch(/search for your home’s address above/i);
+    for (const c of [1, 2, 3, 'unsupported', 'insecure'] as const) expect(geolocationError(c)).toMatch(/search for your home’s address below/i);
     expect(geolocationError(1)).toContain('isn’t allowed to see where you are');
   });
 });
@@ -89,7 +89,7 @@ describe('Settings → Sun and weather → where the home is', () => {
     await render(s, () => createElement(LocationSettings));
     expect(el.textContent).toContain('Not set yet');
     expect(getCurrentPosition).not.toHaveBeenCalled();
-    await act(async () => button(/I’m at home right now/)!.click());
+    await act(async () => button(/I’m at home now/)!.click());
     expect(getCurrentPosition).toHaveBeenCalledTimes(1);
     expect(s.get().layout.site).toEqual({ lat: 59.3293, lon: 18.0686, northDeg: 0 });
     expect(input('First number (latitude)').value).toBe('59.3293');
@@ -101,12 +101,12 @@ describe('Settings → Sun and weather → where the home is', () => {
     vi.stubGlobal('navigator', { ...navigator, geolocation: { getCurrentPosition: (_ok: PositionCallback, fail: PositionErrorCallback) => fail({ code: 1 } as GeolocationPositionError) } });
     const { s } = await hueStore(null);
     await render(s, () => createElement(LocationSettings));
-    await act(async () => button(/I’m at home right now/)!.click());
+    await act(async () => button(/I’m at home now/)!.click());
     expect(el.querySelector('[role="alert"]')!.textContent).toContain('isn’t allowed to see where you are');
     expect(s.get().layout.site).toBeUndefined();
 
     vi.stubGlobal('navigator', { ...navigator, geolocation: undefined });
-    await act(async () => button(/I’m at home right now/)!.click());
+    await act(async () => button(/I’m at home now/)!.click());
     expect(el.querySelector('[role="alert"]')!.textContent).toContain('can’t tell where you are');
   });
 
@@ -164,21 +164,36 @@ describe('Settings → Sun and weather → where the home is', () => {
     expect(el.textContent).not.toContain('Lumen forgot where your home is.');
   });
 
-  it('this device’s location is only a small secondary button, never run by itself', async () => {
+  it('two big choices first, the device’s location and the address, and the device is never asked by itself', async () => {
     const getCurrentPosition = vi.fn();
     vi.stubGlobal('navigator', { ...navigator, geolocation: { getCurrentPosition } });
     const { s } = await hueStore(null);
     await render(s, () => createElement(LocationSettings));
-    const device = button(/I’m at home right now — use this (phone|tablet|computer)’s location/)!;
-    expect(device.className).toBe('btn small ghost');
-    await act(async () => { s.setSite(SITE); });
-    expect(button(/I’m at home right now/)!.className).toBe('btn small ghost');
-    // The main action is the address search.
+    const device = button(/I’m at home now/)!;
+    const address = el.querySelector('input[type="search"]')!;
+    expect(device.className).toBe('btn primary large');
+    expect(device.compareDocumentPosition(address) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(document.getElementById(device.getAttribute('aria-describedby')!.split(' ')[0]!)!.textContent).toMatch(/^Uses this (phone|tablet|computer)’s location/);
     expect(button(/^\s*Search$/)!.className).toBe('btn primary');
+    // North waits until there is a place.
+    expect(button(/Set which way is north/)).toBeUndefined();
+    await act(async () => { s.setSite(SITE); });
+    expect(button(/I’m at home now/)!.className).toBe('btn large');
+    expect(button(/Set which way is north/)).toBeDefined();
     expect(getCurrentPosition).not.toHaveBeenCalled();
   });
 
-  it('"I’m at home right now" asks first when a home is saved, and can be undone', async () => {
+  it('what is sent is folded under “What is sent?”, with all its words', async () => {
+    const { s } = await hueStore(null);
+    await render(s, () => createElement(LocationSettings));
+    const fold = [...el.querySelectorAll('details')].find((d) => d.querySelector('summary')!.textContent!.trim() === 'What is sent?')!;
+    expect(fold.open).toBe(false);
+    expect(fold.querySelector('[data-testid="place-sends"]')).not.toBeNull();
+    expect(fold.textContent).toContain('Lumen never keeps your address.');
+    expect(fold.textContent).toContain('only when you press Show the map');
+  });
+
+  it('"I’m at home now" asks first when a home is saved, and can be undone', async () => {
     const getCurrentPosition = vi.fn((ok: PositionCallback) => ok({ coords: { latitude: 48.8566, longitude: 2.3522, accuracy: 30 } } as GeolocationPosition));
     vi.stubGlobal('navigator', { ...navigator, geolocation: { getCurrentPosition } });
     const { s } = await hueStore(SITE);
@@ -186,7 +201,7 @@ describe('Settings → Sun and weather → where the home is', () => {
     const dialog = () => document.querySelector('[role="alertdialog"]');
 
     // One tap only asks; keeping it changes nothing and never asks the device.
-    await act(async () => button(/I’m at home right now/)!.click());
+    await act(async () => button(/I’m at home now/)!.click());
     expect(dialog()!.textContent).toContain('Move your home to where you are now?');
     expect(document.activeElement).toBe(button(/^Keep it where it is$/));
     await act(async () => button(/^Keep it where it is$/)!.click());
@@ -195,7 +210,7 @@ describe('Settings → Sun and weather → where the home is', () => {
     expect(s.get().layout.site).toEqual(SITE);
 
     // Yes: moved, with an Undo that puts the old place back.
-    await act(async () => button(/I’m at home right now/)!.click());
+    await act(async () => button(/I’m at home now/)!.click());
     await act(async () => button(/^Yes, my home is here$/)!.click());
     expect(getCurrentPosition).toHaveBeenCalledTimes(1);
     expect(s.get().layout.site).toMatchObject({ lat: 48.8566, lon: 2.3522, northDeg: SITE.northDeg });
@@ -277,6 +292,28 @@ describe('Plan: north compass', () => {
     expect(s.get().layout.site!.northDeg).toBe(14);
     await act(async () => { s.undoLayout(); });
     expect(s.get().layout.site!.northDeg).toBe(0);
+  });
+
+  it('a tap on the card turns nothing; a drag does', async () => {
+    const { s } = await hueStore({ ...SITE, northDeg: 0 });
+    await render(s, () => createElement(Compass, { store: s }));
+    const dial = el.querySelector<HTMLElement>('[role="slider"]')!;
+    dial.setPointerCapture = () => {};
+    // The dial: 64 px, its centre at (32, 32).
+    dial.querySelector('svg')!.getBoundingClientRect = () => ({ left: 0, top: 0, width: 64, height: 64 }) as DOMRect;
+    const point = (type: string, clientX: number, clientY: number) => act(async () => { dial.dispatchEvent(new MouseEvent(type, { clientX, clientY, button: 0, bubbles: true })); });
+    // A tap on the words under the needle, with a finger's wobble.
+    await point('pointerdown', 32, 70);
+    await point('pointermove', 34, 72);
+    await point('pointerup', 34, 72);
+    expect(s.get().layout.site!.northDeg).toBe(0);
+    expect(s.get().northConfirmed).toBe(false);
+    await point('pointerdown', 32, 8);
+    await point('pointermove', 60, 32);
+    expect(dial.dataset.dragging).toBe('true');
+    await point('pointerup', 60, 32);
+    expect(s.get().layout.site!.northDeg).toBe(90);
+    expect(s.get().northConfirmed).toBe(true);
   });
 
   it('without a site it rests and says why', async () => {

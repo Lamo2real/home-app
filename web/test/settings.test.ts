@@ -230,7 +230,7 @@ describe('Settings list and screens', () => {
     const rows = [...el.querySelectorAll<HTMLButtonElement>('.set-row-btn')];
     expect(rows.map((r) => r.querySelector('.set-row-name')!.textContent)).toEqual(['Getting started', 'My lights', 'My home', 'Sun and weather', 'My building', 'Get the app', 'Me', 'Help', 'Credits']);
     expect(rows.every((r) => r.querySelector('svg'))).toBe(true);
-    expect(rows[0]!.textContent).toContain('of 6 done');
+    expect(rows[0]!.textContent).toBe('Getting startedYour lamps work');
     expect(rows[1]!.textContent).toContain('Connected · 2 lights');
     expect(rows[1]!.querySelector('.set-status')!.getAttribute('data-tone')).toBe('ok');
     expect(rows[3]!.textContent).toContain('Not set up yet');

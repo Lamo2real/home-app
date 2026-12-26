@@ -1,47 +1,42 @@
 /**
- * Getting started (docs/GETTING-STARTED.md "The checklist"): the steps a new person walks, in order, and how each
- * one is known to be done. Pure, so vitest covers it. A step is done because of what is true (Hue linked, a floor
- * plan drawn, lamps in rooms), never because a button was pressed. Only "tried a scene" and "skipped" are kept.
+ * Getting started (docs/GETTING-STARTED.md "The checklist"): the four steps of a new person, in order, and how each
+ * one is known to be done. Only connecting the lights is needed; the other three make it look like their home. Pure,
+ * so vitest covers it. A step is done because of what is true (Hue linked, a floor plan drawn, a place saved), never
+ * because a button was pressed. Only "skipped" and "put away" are kept.
  */
-import type { HomeLayout, HomeState } from '../../../shared/contract';
+import type { HomeLayout } from '../../../shared/contract';
 import demoLayout from '../engine/demo-layout.json';
 
-export type StepId = 'app' | 'hue' | 'place' | 'plan' | 'lamps' | 'scene';
+export type StepId = 'hue' | 'plan' | 'place' | 'app';
 
 export type SetupFacts = {
   /** Lumen is on this device (installed, running as an app, or the desktop app). */
   installed: boolean;
   /** The Hue Bridge is connected (in the demo: the pretend bridge was connected). */
   hueLinked: boolean;
-  /** Where the home is, and that north was set or confirmed. */
+  /** Where the home is was saved. North is not part of it. */
   hasSite: boolean;
-  northConfirmed: boolean;
   layout: HomeLayout;
-  home: HomeState | null;
-  /** A scene or mode was tried at least once. */
-  sceneTried: boolean;
 };
 
 /** What is kept for one person on this device. */
-export type SetupKept = { skipped: StepId[]; hidden: boolean; sceneTried: boolean };
+export type SetupKept = { skipped: StepId[]; hidden: boolean };
 
-export const NO_SETUP: SetupKept = { skipped: [], hidden: false, sceneTried: false };
+export const NO_SETUP: SetupKept = { skipped: [], hidden: false };
 
 export type SetupStep = {
   id: StepId;
   /** "Connect your lights" */
   title: string;
-  /** One short sentence: why this step. */
+  /** One or two short sentences under it: what you need, or what you get. */
   why: string;
-  /** The big button's words. */
-  button: string;
-  /** Where the button goes. */
+  /** Where the step is done. */
   path: string;
   done: boolean;
   skipped: boolean;
 };
 
-const ORDER: StepId[] = ['app', 'hue', 'place', 'plan', 'lamps', 'scene'];
+const ORDER: StepId[] = ['hue', 'plan', 'place', 'app'];
 export const isStepId = (v: unknown): v is StepId => ORDER.includes(v as StepId);
 
 /** What makes a plan this home's own: its rooms and walls. Saving a place or a lamp doesn't touch these. */
@@ -58,64 +53,26 @@ export function planDrawn(layout: HomeLayout): boolean {
   return layout.walls.length > 0 && layout.rooms.length > 0 && shape(layout) !== SAMPLE;
 }
 
-/** How many Hue lights have a lamp on the plan, standing in one of its rooms. */
-export function lampsPlaced(layout: HomeLayout, home: HomeState | null): { total: number; placed: number } {
-  if (!home) return { total: 0, placed: 0 };
-  const placed = home.lights.filter((l) => {
-    const f = layout.fixtures.find((x) => x.hueLightId === l.id);
-    return !!f && layout.rooms.some((r) => r.id === f.roomId);
-  }).length;
-  return { total: home.lights.length, placed };
-}
-
-const TEXT: Record<StepId, Pick<SetupStep, 'title' | 'why' | 'button' | 'path'>> = {
-  app: { title: 'Put Lumen on this device', why: 'It opens like a real app, with its own icon, and it is quicker.', button: 'Show me how', path: '/settings/app' },
-  hue: { title: 'Connect your lights', why: 'Lumen needs your Hue Bridge to turn your lights on and off.', button: 'Connect my lights', path: '/settings/lights' },
-  place: { title: 'Say where your home is', why: 'So the sun in the picture shines from the right side.', button: 'Set my place', path: '/settings/sun' },
-  plan: { title: 'Draw your floor plan', why: 'Your home on the screen, room by room.', button: 'Make my floor plan', path: '/plan' },
-  lamps: { title: 'Put your lamps in their rooms', why: 'Each lamp goes where it really hangs, so you can tap it.', button: 'Place my lamps', path: '/plan' },
-  scene: { title: 'Try a scene', why: 'One tap sets the mood for the whole room.', button: 'Try a scene', path: '/scenes' },
+const TEXT: Record<StepId, Pick<SetupStep, 'title' | 'why' | 'path'>> = {
+  hue: { title: 'Connect your lights', why: 'You need the Hue Bridge, the small white box. Sign in with your Hue app account, then press Accept.', path: '/settings/lights' },
+  plan: { title: 'Make your rooms', why: 'So the picture shows your own home.', path: '/plan' },
+  place: { title: 'Say where you live', why: 'So the sun shines from the right side.', path: '/settings/sun' },
+  app: { title: 'Put Lumen on this device', why: 'It gets its own icon, like any app.', path: '/settings/app' },
 };
 
-/** The steps, in the order a new person does them, with what is done and what was skipped. */
+/** The steps, in the order of the list, with what is done and what was skipped. */
 export function setupSteps(f: SetupFacts, kept: SetupKept = NO_SETUP): SetupStep[] {
-  const { total, placed } = lampsPlaced(f.layout, f.home);
-  const done: Record<StepId, boolean> = {
-    app: f.installed,
-    hue: f.hueLinked,
-    place: f.hasSite && f.northConfirmed,
-    plan: planDrawn(f.layout),
-    // Nothing to place until the lights are connected and a plan exists.
-    lamps: planDrawn(f.layout) && total > 0 && placed === total,
-    scene: kept.sceneTried,
-  };
+  const done: Record<StepId, boolean> = { hue: f.hueLinked, plan: planDrawn(f.layout), place: f.hasSite, app: f.installed };
   return ORDER.map((id) => ({ id, ...TEXT[id], done: done[id], skipped: !done[id] && kept.skipped.includes(id) }));
 }
 
-export type SetupProgress = {
-  /** Steps done or skipped. */
-  passed: number;
-  total: number;
-  /** The first step not done and not skipped: "you are here". Null when there is none. */
-  current: SetupStep | null;
-  complete: boolean;
-};
+/** The steps without which Lumen does not work. Everything else is there if you like. */
+const CORE: StepId[] = ['hue'];
+export const isNeeded = (id: StepId) => CORE.includes(id);
 
-export function setupProgress(steps: SetupStep[]): SetupProgress {
-  const passed = steps.filter((s) => s.done || s.skipped).length;
-  const current = steps.find((s) => !s.done && !s.skipped) ?? null;
-  return { passed, total: steps.length, current, complete: current === null };
-}
-
-/** The steps without which Lumen is not yet "your home". The install and the first scene are only suggestions. */
-const CORE: StepId[] = ['hue', 'place', 'plan', 'lamps'];
-
-/**
- * Whether the "Getting started" chip over the home shows: one of the four core steps is open, and it was not put
- * away. Someone whose home is already set up never sees it, even if they never tried a scene.
- */
+/** Whether the chip over the home shows: the lights are not connected, and it was not skipped or put away. */
 export const setupWanted = (steps: SetupStep[], kept: SetupKept) =>
-  !kept.hidden && steps.some((s) => CORE.includes(s.id) && !s.done && !s.skipped);
+  !kept.hidden && steps.some((s) => isNeeded(s.id) && !s.done && !s.skipped);
 
 export function readSetup(raw: string | null): SetupKept {
   if (!raw) return NO_SETUP;
@@ -124,7 +81,6 @@ export function readSetup(raw: string | null): SetupKept {
     return {
       skipped: Array.isArray(v.skipped) ? v.skipped.filter(isStepId) : [],
       hidden: v.hidden === true,
-      sceneTried: v.sceneTried === true,
     };
   } catch { return NO_SETUP; }
 }

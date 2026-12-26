@@ -59,7 +59,7 @@ def test_other_emails_keep_cognitos_words() -> None:
 
 
 def test_the_email_lists_the_same_steps_as_the_app() -> None:
-    """The invite and the app's Getting started list say the same six things, in the same order."""
+    """The invite and the app's Getting started list say the same four things, in the same order."""
     import re
     from pathlib import Path
 

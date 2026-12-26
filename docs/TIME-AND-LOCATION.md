@@ -66,7 +66,7 @@ once.
 2. **Map with a draggable pin**, only after a press (the owner's rule: no map server is asked by itself):
    - Under the saved place stands **Show the map**, with "The map comes from OpenStreetMap. It is asked for the
      streets around your home." Until that press, or until a place that was found is picked, nothing is asked of
-     OpenStreetMap. It is asked anew on each visit to the page. The privacy line at the foot of the page says so too.
+     OpenStreetMap. It is asked anew on each visit to the page. The words under **What is sent?** say so too.
    - Leaflet with OpenStreetMap tiles, `https://tile.openstreetmap.org/{z}/{x}/{y}.png`.
    - Zoomed to the building, around zoom 18. The owner drags the pin, or taps the map, onto the exact
      building.
@@ -80,10 +80,13 @@ once.
    `northDeg` is kept.
    - Success sound and a plain confirmation: "Saved. The sun now follows your home."
 
-**Device location is demoted.** "Use this device's location" becomes a small secondary option, worded
-"I'm at home right now — use this phone's location". It needs the existing confirm when replacing a
-saved home. It never runs automatically. Live sun never reads the device's location; it uses only the
-saved `site`.
+**Two big choices first** (docs/GETTING-STARTED.md "Say where you live"): **I'm at home now**, then the address
+box. **I'm at home now** uses this device's location (the line under it says "phone", "tablet" or "computer") and
+is the blue key until a place is saved. It needs the existing confirm when replacing a saved home. It never runs
+automatically. Live sun never reads the device's location; it uses only the saved `site`.
+
+**What is sent?** The long words about what goes to whom, and what Lumen keeps, are folded under this one line,
+all of them. **Set which way is north** shows only once a place is saved.
 
 **The row status** stays as it is, for example "Stockholm area · all set". It is worked out on the
 device from the stored coordinates.
@@ -116,7 +119,7 @@ the screen says first what is sent to the public map server (docs/BUILDING.md "S
 - **Location:** `web/src/lib/geocode.ts` (Nominatim URL, result parsing, 1 request/s throttle, 4-decimal
   rounding, no storage) and `web/src/ui/HomeMap.tsx` (Leaflet from npm, loaded on first use, OSM tiles,
   48 × 56 pin with drag, tap-to-place and arrow keys). Typed coordinates moved into "Or type the two
-  numbers". The device-location button says "phone", "tablet" or "computer" to match the device.
+  numbers". The line under the device-location button says "phone", "tablet" or "computer" to match the device.
 - **CSP:** `infra/site.tf` adds only `https://nominatim.openstreetmap.org` (connect-src) and
   `https://tile.openstreetmap.org` (img-src); `infra/tests/main.tftest.hcl` checks exactly that.
 - **Tests:** `web/test/geocode.test.ts`, `web/test/time-of-day.test.ts`, `web/e2e/time-and-location.spec.ts`

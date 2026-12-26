@@ -19,13 +19,15 @@ const WAYS = ['up', 'up right', 'right', 'down right', 'down', 'down left', 'lef
 export const northWord = (deg: number): string => WAYS[Math.round(normalizeNorth(deg) / 45) % 8]!;
 
 let dragCounter = 0;
+/** A press that moves less than this (px) is a tap: a finger wobbles, and a tap must never turn north. */
+const TAP_SLOP = 8;
 /** Where the N label sits on the needle (dial units: the ring has radius 29). */
 const N_Y = -21.5;
 
 /**
- * The Plan's north handle: the needle points to true north on the plan. Drag it round (whole
- * degrees; it settles on the 45° marks when close), or use the arrow keys (1°, Shift 15°). One
- * drag is one undo step. Without a location there is no site to store north in, so it rests.
+ * The Plan's north handle (docs/GETTING-STARTED.md "North"): the needle points to true north on the plan. Drag it
+ * round (whole degrees; it settles on the 45° marks when close), or use the arrow keys (1°, Shift 15°). A tap does
+ * nothing. One drag is one undo step. Without a location there is no site to store north in, so it rests.
  */
 export function NorthCompass({ store, layout }: { store: Store; layout: HomeLayout }) {
   const site = layout.site;
@@ -33,6 +35,8 @@ export function NorthCompass({ store, layout }: { store: Store; layout: HomeLayo
   const ref = useRef<HTMLDivElement>(null);
   const dial = useRef<SVGSVGElement>(null);
   const drag = useRef<string | null>(null);
+  /** Where the press began, while the key is held. */
+  const press = useRef<{ x: number; y: number } | null>(null);
   const [dragging, setDragging] = useState(false);
 
   const apply = (deg: number, key: string) => {
@@ -56,13 +60,21 @@ export function NorthCompass({ store, layout }: { store: Store; layout: HomeLayo
     e.preventDefault();
     e.currentTarget.setPointerCapture(e.pointerId);
     ref.current?.focus({ preventScroll: true });
-    store.endLayoutGesture();
-    drag.current = `north-${++dragCounter}`;
-    setDragging(true);
+    press.current = { x: e.clientX, y: e.clientY };
+  };
+  const onMove = (e: RPointerEvent<HTMLDivElement>) => {
+    const from = press.current;
+    if (!from) return;
+    if (!drag.current) {
+      if (Math.hypot(e.clientX - from.x, e.clientY - from.y) < TAP_SLOP) return;
+      store.endLayoutGesture();
+      drag.current = `north-${++dragCounter}`;
+      setDragging(true);
+    }
     pointAt(e);
   };
-  const onMove = (e: RPointerEvent<HTMLDivElement>) => { if (drag.current) pointAt(e); };
   const onUp = () => {
+    press.current = null;
     if (!drag.current) return;
     drag.current = null;
     setDragging(false);

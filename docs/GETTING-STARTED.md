@@ -7,34 +7,42 @@ words, one step at a time. Nothing in the contract changes: this is all in the w
 
 | # | What happens | Where it used to go wrong | What is there now |
 |---|---|---|---|
-| 0 | The invite email arrives | Not sure what to do; the password is a long word chain that is easy to mistype | The email shows the 3 sign-in steps, then the same 6 steps the app shows. Sign-in says to copy the password if it is wrong |
+| 0 | The invite email arrives | Not sure what to do; the password is a long word chain that is easy to mistype | The email shows the 3 sign-in steps, then the same 4 steps the app shows. Sign-in says to copy the password if it is wrong |
 | 1 | First sign-in, choosing a password | A password older than 7 days is refused, and "ask whoever invited you" was all it said | The screen says exactly what to press (Settings, People, Send invite again) and copies a message to send |
 | 2 | (Optional) a code from an authenticator app | Not asked unless the owner turned it on | Unchanged |
-| 3 | Put Lumen on this device | The idea of installing was only a pop-up that went away | Step 1 of the list, with the "Show me how" page for this device. Can be skipped |
-| 4 | Connect the lights (Philips account, the bridge) | "Not found" errors named codes; no way to know what to check | Each failure says what happened and what to check, in three short lines. A bridge with no lights has its own message |
-| 5 | Say where the home is, and which way is north | The sun was wrong with no hint why | Step 3; it is done only when the place is set **and** the compass was turned or confirmed |
-| 6 | Draw the floor plan | The first plan is a sample, easy to take for "my home" | Step 4 says it is an example; two ways: draw it, or take photos and let Lumen draw it |
-| 7 | Put the lamps in their rooms | Lamps wait in a picker, nothing said they were missing | Step 5 is done only when every Hue light has a lamp in a room |
-| 8 | Try a scene | Nobody told them it was there | Step 6 |
+| 3 | Connect the lights (Philips account, the bridge) | Six steps came first and around it, and it was not clear which one mattered; "not found" errors named codes | One big key that goes straight to Philips, one line under it. Each failure says what happened and what to check |
+| 4 | Everything after that | A person thought Lumen did not work until every step was ticked | "Your lamps work." and **Try them**. The other three are there if you like |
 
 ## The checklist
 
-Settings → **Getting started** is the first row for anyone with a real home. A round chip on the Home screen
-(**Step 3 of 6**) opens it. Both are there until the four core steps (lights, place, plan, lamps) are done or
-skipped; then the chip goes. The list stays in Settings, and shows "Everything is done".
+Settings → **Getting started** is the first row for anyone with a real home. A chip on the Home screen
+(**Start here**) opens it. A first sign-in without a bridge lands on Getting started instead of Settings.
 
-Six steps, always in this order:
+Four steps, always in this order:
 
-1. **Put Lumen on this device** (install; skippable)
-2. **Connect your lights**
-3. **Say where your home is**
-4. **Draw your floor plan**
-5. **Put your lamps in their rooms**
-6. **Try a scene**
+1. **Connect your lights** (the only one that is needed)
+2. **Make your rooms**
+3. **Say where you live**
+4. **Put Lumen on this device**
 
-The list shows a numbered mark for each step, a tick when it is done, and "You are here" on the first step that is
-neither done nor skipped. Only that step is open: its why line, one big button, and **Skip this step**. A skipped
-step shows "Skipped" and **Bring it back**. The Screen Tap plays when a step becomes done, never on the first look.
+The first step is on its own plate. Until the lights are connected it has one big key, **Connect my lights**, with
+one line under it: "You need the Hue Bridge, the small white box. Sign in with your Hue app account, then press
+Accept." Once they are connected it says **Your lamps work.** with one big key, **Try them** (to Rooms). A bridge
+with no lamps says so instead, with **Add lamps** (to My lights).
+
+The other three stand under **Make it look like your home, if you like**: quiet rows, each one a key to its page,
+with a tick and "Done" once it is so. Nothing counts them as something still to do: there is no "3 of 4" and no
+progress bar, and the Settings row says only **Connect your lights** or **Your lamps work**.
+
+**The chip** is there until the lights are connected, and then it goes. **Skip this step** (on the first step) and
+**Hide the reminder on Home** put it away too; a skipped step says "Skipped", never "Done", and **Bring it back**
+undoes it. The Screen Tap plays when a step becomes done, never on the first look.
+
+**Connect my lights** in the list asks the API for the Philips address and goes there (in the new-person demo it
+connects the pretend bridge). If the address cannot be had, Double Buzz, and My lights opens, which says what is
+wrong. Back from Philips, My lights has **Try them**.
+
+Installing stays encouraged as before: its pop-up, chip and side-bar button are not part of this list.
 
 ### How a step is known to be done
 
@@ -42,18 +50,18 @@ From what is true (`web/src/lib/setup.ts`), not from clicks:
 
 | Step | Done when |
 |---|---|
-| Put Lumen on this device | installed, running as an app, or the desktop app |
 | Connect your lights | the API says the bridge is linked |
-| Say where your home is | the home has a place **and** north is set or confirmed |
-| Draw your floor plan | the layout has walls and rooms and they are not the untouched sample (saving a place or a lamp does not count) |
-| Put your lamps in their rooms | the plan is drawn and every Hue light has a lamp in one of its rooms |
-| Try a scene | a scene or mode was applied (kept per person on this device; the only click-based one) |
+| Make your rooms | the layout has walls and rooms and they are not the untouched sample (saving a place or a lamp does not count) |
+| Say where you live | the home has a place (north is not needed) |
+| Put Lumen on this device | installed, running as an app, or the desktop app |
 
-Kept on this device per person (`lumen.setup.<sub>`): the skipped steps, whether the chip was put away, and that a
-scene was tried. A new sign-in on a shared device starts fresh.
+Kept on this device per person (`lumen.setup.<sub>`): a skipped step, and whether the chip was put away. A new
+sign-in on a shared device starts fresh.
 
-A person whose home is already set up never sees the chip, even if they never tried a scene: it waits only on the
-four core steps. A first sign-in without a bridge lands on Getting started instead of Settings.
+### North
+
+North is for later: the sun is right once north is, but no step waits for it. The compass on the Plan turns when its
+needle is dragged (8 px or more) or with the arrow keys. A tap on it does nothing.
 
 ## When something goes wrong
 
@@ -68,13 +76,13 @@ four core steps. A first sign-in without a bridge lands on Getting started inste
 
 ## Help
 
-Settings → Help is written for an eight-year-old and lists the steps first, in order (1. the email … 7. a scene),
+Settings → Help is written for an eight-year-old: the invite email first, then the steps in the order of the list,
 then what goes wrong. The same words are in this file.
 
 ## Demo for a new person
 
 `/?demo=1&new=1` is the demo as a new person sees it: the pretend bridge is **not** connected until
-**Connect my lights** is pressed, the plan is the sample, and no place is set. Everything else in the checklist is
+**Connect my lights** is pressed, the plan is the sample, and no place is set. **Try them** shows its pretend lamps. Everything else in the checklist is
 real code. `/?demo=1` alone is unchanged and shows no checklist. e2e walks it in `web/e2e/getting-started.spec.ts`.
 This one keeps nothing: it starts anew each time it is opened.
 
@@ -93,5 +101,5 @@ all of it back. What was kept goes too when somebody else signs in on the device
 
 ## The invite email
 
-`api/src/home_api/mail.py` lists the six titles after the three sign-in steps. `api/tests/test_mail.py` reads
+`api/src/home_api/mail.py` lists the four titles after the three sign-in steps. `api/tests/test_mail.py` reads
 `web/src/lib/setup.ts` and fails if the two lists ever differ.

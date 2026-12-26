@@ -93,12 +93,10 @@ def sign_in_link(origin: str, email: str) -> str:
 
 # The steps of the app's Getting started list, word for word (web/src/lib/setup.ts; test_mail.py keeps them equal).
 GETTING_STARTED = [
-    "Put Lumen on this device",
     "Connect your lights",
-    "Say where your home is",
-    "Draw your floor plan",
-    "Put your lamps in their rooms",
-    "Try a scene",
+    "Make your rooms",
+    "Say where you live",
+    "Put Lumen on this device",
 ]
 
 
@@ -111,7 +109,7 @@ def invite(name: str, email: str, origin: str, username: str, password: str) -> 
         + _row(_text("Your password", 14, SOFT, 700), "4px 32px 6px")
         + _row(_secret(password))
         + _row(_button("Open Lumen", url), "8px 32px 20px", "center")
-        + _row(_text("Then Lumen shows you six small steps, one at a time:", 16, INK, 700), "8px 32px 10px")
+        + _row(_text("Then Lumen shows you four steps. Only the first one is needed:", 16, INK, 700), "8px 32px 10px")
         + _row(_steps(GETTING_STARTED))
         + _row(_text(f"Your email is <b>{escape(email)}</b>", 15, SOFT))
         # Cognito refuses the message without the username placeholder; it is not something anyone needs.
@@ -134,7 +132,7 @@ def signup(name: str, code: str) -> tuple[str, str]:
     rows = (
         _row(_text(f"{hello} type this code in Lumen to finish making your account."))
         + _row(_secret(code))
-        + _row(_text("Then you sign in, and Lumen shows you six small steps, one at a time.", 16))
+        + _row(_text("Then you sign in and connect your lights. That is all Lumen needs.", 16))
     )
     footer = "The code works for 24 hours. If you didn't make a Lumen account, you can ignore this email."
     return "Your Lumen code", _page("Your code to finish making your Lumen account.", "Welcome to Lumen", rows, footer)

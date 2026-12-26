@@ -10,88 +10,84 @@ const list = (page: Page) => page.getByTestId('setup');
 const go = (page: Page, path: string) => page.evaluate((p) => { history.pushState(null, '', p); dispatchEvent(new PopStateEvent('popstate')); }, path);
 const step = (page: Page, id: string) => page.locator(`[data-step="${id}"]`);
 
+const chipOf = (page: Page) => page.getByRole('button', { name: /^Start here:/ });
+
 /** Opens the list through the chip on Home, as a new person would. */
 async function openList(page: Page, phone: boolean) {
-  await page.getByRole('button', { name: /^Getting started\. Step/ }).click();
+  await chipOf(page).click();
   await expect(list(page)).toBeVisible();
   if (phone) await expect(page.getByRole('heading', { name: 'Getting started', level: 1 })).toBeVisible();
 }
 
-test('a new person walks every step alone, one at a time', async ({ page }, info) => {
+test('a new person connects the lights, and that is all that is needed', async ({ page }, info) => {
   const phone = isPhone(info);
   await recordSounds(page);
   await page.goto('/?demo=1&new=1');
   await page.waitForFunction(() => window.__lumenStore?.get().status === 'ready');
 
-  // Home says where they are, with no help from anybody.
-  const chip = page.getByRole('button', { name: /^Getting started\. Step 1 of 6: Put Lumen on this device/ });
-  await expect(chip).toBeVisible();
+  // Home says the one thing to do, with no help from anybody.
+  await expect(chipOf(page)).toHaveAccessibleName('Start here: Connect your lights');
+  // The whole of its words, never cut off.
+  expect(await chipOf(page).locator('.chip-text').evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
   await openList(page, phone);
-  await expect(list(page)).toContainText('0 of 6 done');
-  await expect(step(page, 'app')).toHaveAttribute('aria-current', 'step');
-  await expect(step(page, 'app')).toContainText('You are here');
+  await expect(list(page).locator('[data-step]')).toHaveCount(4);
+  await expect(list(page).locator('.setup-title')).toHaveText(['Connect your lights', 'Make your rooms', 'Say where you live', 'Put Lumen on this device']);
+  await expect(list(page)).toContainText('Make it look like your home, if you like');
+  await expect(list(page)).toContainText('You need the Hue Bridge, the small white box. Sign in with your Hue app account, then press Accept.');
+  // Nothing is counted as still to do.
+  await expect(list(page)).not.toContainText(' of 4');
   await page.screenshot({ path: `${SHOTS}/getting-started-1-${info.project.name}.png` });
 
-  // Only the step they are on has a big button; the others wait.
-  await expect(list(page).getByRole('button', { name: 'Show me how' })).toBeVisible();
+  // One big key, and every row is big enough for a finger.
   await expect(list(page).locator('.btn.primary')).toHaveCount(1);
-  const box = await list(page).locator('.btn.primary').boundingBox();
-  expect(box!.height).toBeGreaterThanOrEqual(48);
+  expect((await list(page).locator('.btn.primary').boundingBox())!.height).toBeGreaterThanOrEqual(48);
+  for (const row of await list(page).locator('.setup-row').all()) expect((await row.boundingBox())!.height).toBeGreaterThanOrEqual(48);
 
-  // Skip the install: it counts as passed, and can come back.
-  await step(page, 'app').getByRole('button', { name: 'Skip this step' }).click();
-  await expect(step(page, 'app')).toContainText('Skipped');
-  await expect(step(page, 'hue')).toHaveAttribute('aria-current', 'step');
-  await expect(list(page)).toContainText('1 of 6 done');
-  await step(page, 'app').getByRole('button', { name: 'Bring it back' }).click();
-  await expect(step(page, 'app')).toHaveAttribute('aria-current', 'step');
-  await step(page, 'app').getByRole('button', { name: 'Skip this step' }).click();
+  // Skipping the lights puts the reminder away, is never called done, and can come back.
+  await step(page, 'hue').getByRole('button', { name: 'Skip this step' }).click();
+  await expect(step(page, 'hue')).toContainText('Skipped');
+  await expect(step(page, 'hue')).not.toContainText('Done');
+  await go(page, '/');
+  await expect(chipOf(page)).toHaveCount(0);
+  await go(page, '/settings/start');
+  await step(page, 'hue').getByRole('button', { name: 'Bring it back' }).click();
 
   // Connect the lights: the pretend bridge answers, a tick appears, the Screen Tap plays.
   await clearSounds(page);
   await step(page, 'hue').getByRole('button', { name: 'Connect my lights' }).click();
   await expect(step(page, 'hue')).toContainText('Done');
-  await expect(step(page, 'place')).toHaveAttribute('aria-current', 'step');
+  await expect(list(page)).toContainText('Your lamps work.');
+  await expect(list(page).locator('.btn.primary')).toHaveCount(1);
   expect(await sounds(page)).toContain(TAP);
+  await page.screenshot({ path: `${SHOTS}/getting-started-2-${info.project.name}.png` });
 
-  // The lights screen says what comes next, so nobody has to find their own way.
+  // The chip is gone from Home, whatever else is left.
+  await go(page, '/');
+  await expect(chipOf(page)).toHaveCount(0);
+
+  // The lights screen leads straight to the lamps.
   await go(page, '/settings/lights');
   await expect(page.getByText('Your pretend lights are connected')).toBeVisible();
-  await page.getByRole('button', { name: /^Next: Say where your home is/ }).click();
-  await expect(list(page)).toBeVisible();
+  await page.getByRole('button', { name: 'Try them' }).click();
+  await expect(page).toHaveURL(/\/rooms$/);
 
-  // Say where the home is: found out from the real state, not from a click on the step.
-  await page.evaluate(() => { const s = window.__lumenStore!; s.setSite({ lat: 59.33, lon: 18.07, northDeg: 0 }); s.confirmNorth(); });
+  // Where you live: the row opens the page, and saving the place is enough. Found out from the real state.
+  await go(page, '/settings/start');
+  await step(page, 'place').getByRole('button').click();
+  await expect(page).toHaveURL(/\/settings\/sun$/);
+  await expect(page.getByRole('button', { name: 'I’m at home now' })).toBeVisible();
+  await page.evaluate(() => window.__lumenStore!.setSite({ lat: 59.33, lon: 18.07 }));
+  await go(page, '/settings/start');
   await expect(step(page, 'place')).toContainText('Done');
-  await expect(step(page, 'plan')).toHaveAttribute('aria-current', 'step');
-  await expect(step(page, 'plan')).toContainText('only an example');
-  await expect(step(page, 'plan').getByRole('button', { name: 'Take photos and let Lumen draw it' })).toBeVisible();
 
-  // The plan step's big button opens the Plan.
-  await step(page, 'plan').getByRole('button', { name: /Make my floor plan/ }).click();
+  // The rooms row opens the Plan. They make it their own (here: a room gets its real name), and it is ticked. Saving
+  // the place above did not count: it saved the sample as it was.
+  await expect(step(page, 'plan')).not.toContainText('Done');
+  await step(page, 'plan').getByRole('button').click();
   await expect(page.getByRole('application', { name: /Floor plan/ })).toBeVisible();
-  // They make the plan their own (here: a room gets its real name), and the list moves on by itself. Saving the
-  // place above did not count: it saved the sample as it was.
   await page.evaluate(() => window.__lumenStore!.editLayout((l) => ({ ...l, rooms: l.rooms.map((r, i) => (i === 0 ? { ...r, name: 'Studio' } : r)) })));
   await go(page, '/settings/start');
   await expect(step(page, 'plan')).toContainText('Done');
-  await expect(step(page, 'lamps')).toContainText('Done');
-  await expect(step(page, 'scene')).toHaveAttribute('aria-current', 'step');
-  await page.screenshot({ path: `${SHOTS}/getting-started-2-${info.project.name}.png` });
-
-  // The four core steps are done: the chip is gone from Home. One more suggestion is left in the list.
-  await go(page, '/');
-  await expect(page.getByRole('button', { name: /^Getting started\. Step/ })).toHaveCount(0);
-
-  // Try a scene: the list is finished and says so.
-  await go(page, '/settings/start');
-  await step(page, 'scene').getByRole('button', { name: 'Try a scene' }).click();
-  await page.locator('.scene-card:not(.idea-card)').first().click();
-  await go(page, '/settings/start');
-  await expect(list(page)).toContainText('Everything is done');
-  await expect(list(page)).toContainText('6 of 6 done');
-  await expect(list(page).locator('.btn.primary')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Hide the reminder on Home' })).toBeVisible();
   await page.screenshot({ path: `${SHOTS}/getting-started-3-${info.project.name}.png` });
 });
 
@@ -102,19 +98,45 @@ test('the chip can be put away and brought back, and the ready-made demo has no 
   await openList(page, phone);
   await page.getByRole('button', { name: 'Hide the reminder on Home' }).click();
   await go(page, '/');
-  await expect(page.getByRole('button', { name: /^Getting started\. Step/ })).toHaveCount(0);
+  await expect(chipOf(page)).toHaveCount(0);
   await go(page, '/settings/start');
   await page.getByRole('button', { name: 'Show the reminder on Home again' }).click();
   await go(page, '/');
-  await expect(page.getByRole('button', { name: /^Getting started\. Step/ })).toBeVisible();
+  await expect(chipOf(page)).toBeVisible();
 
   // The ready-made demo is for looking around: no chip, no row.
   await page.evaluate(() => sessionStorage.clear());
   await page.goto('/?demo=1');
   await page.waitForFunction(() => window.__lumenStore?.get().status === 'ready');
-  await expect(page.getByRole('button', { name: /^Getting started\. Step/ })).toHaveCount(0);
+  await expect(chipOf(page)).toHaveCount(0);
   await go(page, '/settings/start');
   await expect(list(page)).toHaveCount(0);
+});
+
+test('Connect my lights in the list goes straight to Philips; without an address, to My lights', async ({ page }, info) => {
+  test.skip(info.project.name !== 'macbook-14' && info.project.name !== 'iphone-17', 'one of each is enough');
+  await signedIn(page, { hue: { linked: false, clientConfigured: true } });
+  const asked: string[] = [];
+  let fail = false;
+  await page.route('**/api/**', (r) => {
+    const url = r.request().url();
+    if (url.includes('/api/me')) return r.fallback();
+    if (url.includes('/api/hue/authorize')) {
+      asked.push(url);
+      // Never the real Philips: a page of this app stands in for theirs.
+      return fail ? r.fulfill({ status: 500, json: { error: { code: 'internal', message: 'x' } } }) : r.fulfill({ json: { url: '/settings/help?philips=stub' } });
+    }
+    return r.fulfill({ status: 404, json: { error: { code: 'not_found', message: 'x' } } });
+  });
+  await page.goto('/settings/start');
+  await step(page, 'hue').getByRole('button', { name: 'Connect my lights' }).click();
+  await expect(page).toHaveURL(/philips=stub/);
+  expect(asked).toHaveLength(1);
+
+  fail = true;
+  await page.goto('/settings/start');
+  await step(page, 'hue').getByRole('button', { name: 'Connect my lights' }).click();
+  await expect(page).toHaveURL(/\/settings\/lights$/);
 });
 
 test('a Hue link that failed says what happened and what to check', async ({ page }, info) => {

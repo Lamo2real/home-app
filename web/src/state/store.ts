@@ -1225,7 +1225,6 @@ export class Store {
     const { commands, expected } = planScene(scene, home, hueRoomId, intendedHome(home, this.state.pending));
     if (scene.timeOfDay && !hueRoomId) this.set({ timeOfDay: scene.timeOfDay });
     playSound('success');
-    this.keepSetup({ sceneTried: true });
     void this.run(commands, expected);
   }
 
@@ -1333,8 +1332,7 @@ export class Store {
 
   private keepSetup(patch: Partial<SetupKept>) {
     const next = { ...this.state.setup, ...patch };
-    if (next.sceneTried === this.state.setup.sceneTried && next.hidden === this.state.setup.hidden
-      && next.skipped.join() === this.state.setup.skipped.join()) return;
+    if (next.hidden === this.state.setup.hidden && next.skipped.join() === this.state.setup.skipped.join()) return;
     writeItem(this.setupKey(), JSON.stringify(next));
     this.set({ setup: next });
   }

@@ -230,7 +230,7 @@ test('Settings: the location from this device, only when asked for', async ({ pa
   await expect(section).toContainText('Not set yet');
   expect(await page.evaluate(() => (window as unknown as { __geoAsks: number }).__geoAsks)).toBe(0);
 
-  await section.getByRole('button', { name: /I’m at home right now — use this (phone|computer)’s location/ }).click();
+  await section.getByRole('button', { name: 'I’m at home now' }).click();
   await section.getByText('Or type the two numbers').click();
   await expect(section.getByLabel('Latitude')).toHaveValue('59.3293');
   await expect(section.getByLabel('Longitude')).toHaveValue('18.0686');
@@ -269,7 +269,7 @@ test('Settings: location access refused says what to do instead', async ({ page 
   });
   await openHome(page);
   await goToSun(page, isPhone(info));
-  await page.getByRole('button', { name: /I’m at home right now/ }).click();
+  await page.getByRole('button', { name: 'I’m at home now' }).click();
   await expect(page.getByRole('alert')).toContainText('Lumen isn’t allowed to see where you are');
 });
 

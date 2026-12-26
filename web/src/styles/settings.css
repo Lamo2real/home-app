@@ -242,32 +242,36 @@
 /* ---------- Getting started (docs/GETTING-STARTED.md) ---------- */
 .setup { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; max-width: 680px; }
 .setup > * { margin: 0; }
-.setup-count { display: flex; align-items: center; gap: 14px; color: var(--ink-2); }
-.setup-count b { color: var(--ink); }
-.setup-bar { flex: 1; height: 14px; border-radius: 7px; background: var(--mat-channel); box-shadow: var(--cut-rim), var(--cut); overflow: hidden; }
-.setup-bar > span { display: block; height: 100%; background: linear-gradient(180deg, var(--enamel-lit), var(--enamel)); border-radius: 7px; transition: width var(--t-glide) var(--ease-out); }
-.setup-list { list-style: none; margin: 0; padding: 0; }
 .setup-step { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 14px; align-items: start; min-height: 66px; padding: 13px 0; }
-.setup-step + .setup-step { box-shadow: var(--sh-row); }
-.setup-step[data-state='here'] { margin: 8px 0; padding: 16px; border-radius: var(--r2); background: var(--slot); box-shadow: var(--cut-rim), var(--cut); }
-.setup-step[data-state='here'] + .setup-step { box-shadow: none; }
-.setup-mark { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; font-weight: 650; background: var(--slot); box-shadow: var(--cut-rim), var(--cut); }
-.setup-step[data-state='done'] .setup-mark { background: var(--led-ok); box-shadow: var(--h1); color: #fff; }
-:root[data-light='night'] .setup-step[data-state='done'] .setup-mark { color: #10200f; }
-.setup-step[data-state='here'] .setup-mark { background: var(--mat-enamel); box-shadow: var(--sh-enamel); color: var(--on-enamel); }
+/* The one needed step is on its own plate, with the big key. */
+.setup-main { padding: 16px; border-radius: var(--r2); background: var(--slot); box-shadow: var(--cut-rim), var(--cut); }
+.setup-mark { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: var(--slot); box-shadow: var(--cut-rim), var(--cut); }
+[data-state='done'] .setup-mark { background: var(--led-ok); box-shadow: var(--h1); color: #fff; }
+:root[data-light='night'] [data-state='done'] .setup-mark { color: #10200f; }
+.setup-main[data-state='here'] .setup-mark { background: var(--mat-enamel); box-shadow: var(--sh-enamel); color: var(--on-enamel); }
 .setup-body { display: grid; gap: 10px; min-width: 0; padding-top: 8px; }
 .setup-body > * { margin: 0; }
 .setup-title { font-size: var(--fs-l); font-weight: 600; line-height: 1.35; }
 .setup-tag { font-weight: 500; font-size: var(--fs-m); color: var(--ink-2); }
-.setup-tag.here { color: var(--ink); }
-.setup-why { line-height: 1.5; }
-.setup-help { color: var(--ink-2); line-height: 1.5; max-width: 60ch; }
+.setup-why { color: var(--ink-2); line-height: 1.5; max-width: 60ch; }
+.setup-works { font-size: var(--fs-l); line-height: 1.5; }
 .setup .btn.ghost { padding-left: 4px; padding-right: 4px; }
-.setup-back { justify-self: start; }
+.setup-skip { justify-self: start; }
+/* The three that are there if you like: quiet rows, each one a key. */
+.setup > .setup-more { margin-top: 8px; font-size: var(--fs-m); font-weight: 600; color: var(--ink-2); line-height: 1.4; }
+.setup-list { list-style: none; margin: 0; padding: 0; }
+.setup-list > li + li { box-shadow: var(--sh-row); }
+.setup-list .setup-step { width: 100%; text-align: left; border-radius: var(--r2); }
+.setup-list .setup-body { gap: 2px; padding-top: 0; }
+.setup-list .setup-mark { align-self: center; }
+.setup-list .setup-body { align-self: center; }
+.setup-row { grid-template-columns: 40px minmax(0, 1fr) 20px; }
+.setup-row > svg { align-self: center; color: var(--ink-2); }
+@media (hover: hover) { .setup-row:hover { background: var(--groove-lit); } }
 .auth-help { display: grid; gap: 10px; margin: 0; padding: 14px 16px; border-radius: var(--r2); background: var(--slot); box-shadow: var(--cut); line-height: 1.5; }
 .auth-help > p { margin: 0; }
 .auth-help .btn { justify-self: start; }
 
-@media (prefers-reduced-motion: reduce) { .sound-more, .person-chev, .setup-bar > span { transition: none; } .confirm-backdrop, .confirm { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .sound-more, .person-chev { transition: none; } .confirm-backdrop, .confirm { animation: none; } }
 /* The narrowest window: a row's state is said whole, on two lines. */
 @media (max-width: 359px) { .set-row-text .set-status > span:last-child { white-space: normal; } }

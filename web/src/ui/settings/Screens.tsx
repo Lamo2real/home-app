@@ -95,14 +95,16 @@ function hueErrorText(reason: string | null): ReactNode {
   }
 }
 
-/** After connecting: a way back to the list, so nobody has to find their own way. Only while there is a next step. */
+/** Just connected (back from Philips, or the new person's demo): one key to the lamps, so nobody has to find their own way. */
 function NextStep() {
-  const { applies, progress, kept } = useSetup();
-  if (!applies || kept.hidden || !progress.current) return null;
+  const { applies, fresh } = useSetup();
+  // Read at the first drawing: the screen tidies the address right after.
+  const [justLinked] = useState(() => new URLSearchParams(location.search).get('hue') === 'linked');
+  if (!applies || !(fresh || justLinked)) return null;
   return (
     <div className="set-actions">
-      <button className="btn primary large" onClick={() => navigate(settingsPath('start'))}>
-        Next: {progress.current.title} <ChevronRight size={18} aria-hidden="true" />
+      <button className="btn primary large" onClick={() => navigate('/rooms')}>
+        Try them <ChevronRight size={18} aria-hidden="true" />
       </button>
     </div>
   );
@@ -411,7 +413,7 @@ export function SunScreen() {
   const status = useApp((s) => s.status);
   return (
     <>
-      <p className="set-lead">Lumen can light your home with the real sun and the real clouds outside. For that it needs to know where your home is, and which way is north.</p>
+      <p className="set-lead">Lumen can light your home with the real sun and the real clouds outside.</p>
       {status === 'ready' || status === 'unlinked' ? <PlaceFinding /> : null}
       {status === 'ready' || status === 'unlinked' ? <LocationSettings /> : <p className="set-help">Loading…</p>}
       {status === 'ready' || status === 'unlinked' ? <DaylightSettingsCard /> : null}
