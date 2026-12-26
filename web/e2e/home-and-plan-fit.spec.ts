@@ -315,3 +315,32 @@ test('choosing furniture or a lamp on a phone leaves the whole plan in sight, an
   await expect(sheet).toHaveAttribute('data-open', 'false');
   await expect.poll(tops).toEqual(before);
 });
+
+test('in a narrow window the keys on Home stay small and the sun line keeps off the home\'s sign', async ({ page }, info) => {
+  test.skip(isPhone(info), 'a computer window made narrow');
+  test.setTimeout(150_000);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  for (const width of [500, 646]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto('/?demo=1');
+    await hotspotsSettled(page);
+    const keys = async () => {
+      for (const key of await page.locator('.views .chip:visible').all()) {
+        const r = (await key.boundingBox())!;
+        expect(r.height, `a key's height at ${width}`).toBeGreaterThanOrEqual(48);
+        expect(r.height, `a key's height at ${width}`).toBeLessThanOrEqual(52);
+        expect(r.width, `a key's width at ${width}`).toBeLessThanOrEqual(170);
+      }
+    };
+    await keys();
+    await page.getByRole('button', { name: 'Outside: show the whole building' }).click();
+    const sign = page.locator('.building-home'), sun = page.locator('.sky-chip');
+    await expect(sign).toBeEnabled();
+    await expect.poll(async () => {
+      const a = await sign.boundingBox(), b = await sun.boundingBox();
+      return !!a && !!b && (a.y >= b.y + b.height || a.x >= b.x + b.width || b.x >= a.x + a.width);
+    }).toBe(true);
+    await keys();
+    await page.screenshot({ path: `${SHOTS}/home-narrow-${width}-${info.project.name}.png` });
+  }
+});

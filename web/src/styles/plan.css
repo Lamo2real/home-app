@@ -589,3 +589,5 @@
   .plan[data-sheet='true'] .plan-compass { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { .plan-selbar, .pf-step, .plan-arrange-btn, .plan-cat-item, .plan-lamp-item, .pc-needle { transition: none; } .plan-dialog, .plan-empty-card, .plan-panel { animation: none; } }
+/* The narrowest window: the home's name is whole. */
+@media (max-width: 359px) { .plan-panel-title { flex-wrap: wrap; row-gap: 0; } .plan-panel-title h2 { flex-shrink: 0; max-width: 100%; } }
