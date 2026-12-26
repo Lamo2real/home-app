@@ -26,10 +26,13 @@ const CITY: readonly Style[] = [
 const NEWER: readonly Style[] = [render('#d8d2c4', '#3b3f42'), render('#c9b9a0', '#e8e4da'), render('#e2ddd2', '#5b4a3a'), { ...brick('#7f5a4c', '#8d837a', '#c9c2b4'), old: false }];
 const round2 = (v: number) => Math.round(v * 100) / 100;
 
+/** What the two brick swatches are painted with: the light lifts a wall a long way, so the brick itself is deeper than its swatch. */
+const BRICK_PAINT: Record<string, string> = { '#8c4a38': '#722415', '#6f5040': '#5a3828' };
+
 /** The style in the colour the owner said the walls are (docs/BUILDING.md "Saving your place"): bricks for a brick colour. */
 function painted(s: Style, colour: string): Style {
   const bricks = HOUSE_COLOURS.some((c) => c.brick && c.hex === colour);
-  const wall: HouseMaterial = bricks ? { kind: 'brick', colour, joint: '#9d9186' } : { kind: s.old ? 'plaster' : 'render', colour };
+  const wall: HouseMaterial = bricks ? { kind: 'brick', colour: BRICK_PAINT[colour] ?? colour, joint: '#8a766c' } : { kind: s.old ? 'plaster' : 'render', colour };
   // A newer house has its trim in the wall's own colour.
   return { ...s, wall, trim: s.old ? (bricks ? { kind: 'plaster', colour: '#d8cfbd' } : s.trim) : { kind: 'plaster', colour } };
 }

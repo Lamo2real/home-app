@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import type { GroundPhoto } from '../../lib/aerial';
 import type { StreetSpec } from '../../lib/street-spec';
-import { Clearing } from './clear';
+import { Clearing, type RoomPoint } from './clear';
 import { buildCrowd } from './crowd';
 import { buildFar } from './far';
 import { buildGround } from './ground';
@@ -31,8 +31,8 @@ export type Street = {
   setPhotos: (photos: readonly GroundPhoto[]) => void;
   /** Loads the pictures and models. The street is whole before, only plainer. */
   load: () => Promise<void>;
-  /** In the building view houses that hide the home go; `instant`: without a fade. */
-  clearView: (on: boolean, instant: boolean) => void;
+  /** In the building view (`on`) houses that hide the home go; else with `rooms`, those that stand before them. `instant`: without a fade. */
+  clearView: (on: boolean, instant: boolean, rooms?: readonly RoomPoint[] | null) => void;
   /** A plain sky behind the street, for a scene that has none of its own. */
   dome: THREE.Mesh;
   /** Metres from the home to the street's far rim. */
@@ -61,7 +61,7 @@ function* streetInPieces({ spec, sky, quality, wake = () => {}, anisotropy = 8 }
   const group = new THREE.Group();
   group.name = 'street';
   const dome = skyDome();
-  let q = quality, now = sky, photos: readonly GroundPhoto[] = [], loading = false, clear = false, instant = false;
+  let q = quality, now = sky, photos: readonly GroundPhoto[] = [], loading = false, clear = false, instant = false, rooms: readonly RoomPoint[] | null = null;
 
   function* build(quality: Quality) {
     const bases = spec.houses.map((h) => baseOf(spec, h)), light = new StreetLight(quality);
@@ -74,7 +74,7 @@ function* streetInPieces({ spec, sky, quality, wake = () => {}, anisotropy = 8 }
     const crowd = buildCrowd(spec, light, quality, Math.max(0, limit - fixed - far.triangles), ground.roads, wake, (i) => clearing.away(i)), parts = [ground.group, houses.group, ...(far.mesh ? [far.mesh] : []), crowd];
     // The crowd is asked before every picture where the camera is: so are the houses in its way.
     const look = crowd.update, eye = new THREE.Vector3(), inv = new THREE.Matrix4();
-    clearing.set(clear, true);
+    clearing.set(clear, true, rooms);
     crowd.update = (camera: THREE.Camera) => { const turns = clearing.turns; eye.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(inv.copy(crowd.matrixWorld).invert()); if (clearing.look(eye, performance.now(), ((camera as THREE.PerspectiveCamera).aspect ?? 1) < 0.8)) void Promise.resolve().then(wake); if (clearing.turns !== turns) crowd.changed(); look(camera); };
     // Solid parts are drawn after the home's own rooms, so what walls hide costs nothing; see-through ones before the
     // window glass, which they lie behind. Only the meshes: three sorts by a group's order before it looks at a mesh's.
@@ -98,7 +98,7 @@ function* streetInPieces({ spec, sky, quality, wake = () => {}, anisotropy = 8 }
   light();
   return {
     group, dome, reach: 1700,
-    clearView(on, now2) { clear = on; instant = now2; built.clearing.set(clear, instant); },
+    clearView(on, now2, open = null) { clear = on; instant = now2; rooms = open; built.clearing.set(clear, instant, rooms); },
     setSky(s) { now = { ...now, ...s }; light(); },
     setQuality(next) {
       if (next === q) return;

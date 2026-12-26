@@ -213,6 +213,11 @@ In a tall picture (a phone) every house goes that is nearer to the eye than 86 %
 In a wide one so does a house right before the home (`WIDE`), up to 76 m from the eye: its roof filled a corner of the picture.
 A house also goes when it stands within 52 m right before the eye, between it and the home (`LOOMS`): only a cropped piece of its wall or roof would be in the picture. While the camera moves there is some play, so nothing flickers; once it rests the choice is made again without play. The same view so always shows the same houses, whichever way the camera came.
 
+**With the home open** (the home view) a house goes only when it stands between the eye and the home's rooms: it hides more
+than 5 % of a few points 1.2 m over their floors, and comes back under 2 %. That is mostly the other part of a house the map
+holds in two, or the neighbour built against it: without this it covered the rooms whole. From inside the rooms nothing
+stands before them, so while you walk every house stands.
+
 ## Trees, cars and small things
 
 `crowd.ts`, `trees.ts`, `shapes.ts`. **A tree** is grown by code: a trunk, limbs, branches, and a

@@ -85,7 +85,7 @@ describe('the colour', () => {
     const b: Building = { footprint: box(-10, -8, 10, 6), levels: 5, levelHeight: 3, floor: 1, roof: 'flat', origin: [0, 0] };
     expect(cleanBuilding({ ...b, colour: red.hex })).toEqual({ ...b, colour: red.hex });
     expect(cleanBuilding({ ...b, colour: 'red' })).toEqual(b);
-    expect(autoHouse({ ...b, colour: red.hex }).materials.wall).toMatchObject({ kind: 'brick', colour: red.hex });
+    expect(autoHouse({ ...b, colour: red.hex }).materials.wall).toMatchObject({ kind: 'brick', colour: '#722415' });
     expect(autoHouse({ ...b, colour: white.hex }).materials.wall!.colour).toBe(white.hex);
     // A colour the person said is not overruled by the demo's own house.
     expect(demoHouse(DEMO_BUILDING)).not.toBeNull();
@@ -174,6 +174,31 @@ describe('the run', () => {
     await lost.finder.finish();
     expect(lost.ways.save).toHaveBeenCalledTimes(1);
     expect(lost.finder.get()).toMatchObject({ step: 'done', street: 'failed' });
+  });
+
+  it('puts the rooms inside the chosen part, also when the dot is in the other one', async () => {
+    for (const id of ['way/1', 'way/2']) {
+      const { finder, building } = fakes([SOUTH, NORTH]);
+      await finder.start('k');
+      await finder.pick(id);
+      finder.answer({ colour: null });
+      await finder.finish();
+      for (const p of ROOMS[0]!.polygon!) expect(metresOff(p, building()!.footprint)).toBe(0);
+      // With the dot in the part they stay right at it.
+      if (id === 'way/1') expect(building()!.origin).toEqual([0, 0]);
+    }
+  });
+
+  it('never writes over a building saved by hand while it was asking', async () => {
+    const byHand: Building = { footprint: box(-10, -26, 10, -6), levels: 3, levelHeight: 3, floor: 1, roof: 'flat', origin: [0, 0], osmId: 'way/2' };
+    const { finder, ways, building } = fakes([SOUTH, NORTH]);
+    await finder.start('k');
+    await finder.pick('way/1');
+    finder.answer({ colour: null });
+    ways.save(byHand); // Settings, My building
+    await finder.finish();
+    expect(building()).toBe(byHand);
+    expect(finder.get()).toBeNull();
   });
 
   it('drops an answer for a run that was closed or started again', async () => {

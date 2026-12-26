@@ -87,7 +87,7 @@ test('saving your place finds your building: which part, floors and colour, then
 
   // The map holds the house as two parts: one tap.
   await expect(card(page)).toContainText('Which part is yours?');
-  await expect(card(page)).toContainText('The map holds this house in 2 parts.');
+  await expect(card(page)).toContainText('The map has 2 parts built against each other here.');
   await expect(card(page).locator('.place-choice')).toHaveCount(2);
   await expect(card(page).locator('.place-other')).toHaveCount(1);
   const south = card(page).getByRole('button', { name: /The southern part.*the dot is on it/ });

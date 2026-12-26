@@ -6,7 +6,7 @@
  */
 import type { Building, LayoutRoom, Site } from '../../../shared/contract';
 import {
-  BuildingSearchError, buildingFrom, DEFAULT_LEVELS, homeMiddle, levelsOf, planToEnu, pointInRing,
+  BuildingSearchError, buildingFrom, DEFAULT_LEVELS, homeMiddle, levelsOf, moveHome, planToEnu, pointInRing,
   type BuildingCandidate, type P2,
 } from './building';
 
@@ -71,6 +71,37 @@ export function stillHere(b: Building, site: Site): boolean {
   return metresOff([0, 0], b.footprint.map((p) => planToEnu(p, site.northDeg, b.origin))) <= SURE_M;
 }
 
+/** A room's corner this little outside the outline still counts as inside it. */
+const IN_M = 0.3;
+
+/**
+ * How far from the dot the rooms go (metres east and north) to lie inside the chosen outline: the dot may be on the
+ * other part of the house, on the street or close to a wall. The shortest such way, in steps of a metre or so; where
+ * not every corner fits, as many as can.
+ */
+export function homeShift(c: BuildingCandidate, rooms: LayoutRoom[], northDeg: number): P2 {
+  const mid = homeMiddle(rooms);
+  const corners = rooms.flatMap((r) => r.polygon ?? []).filter((p) => Number.isFinite(p[0]) && Number.isFinite(p[1])).map((p) => planToEnu(p, northDeg, mid));
+  if (!corners.length) corners.push([0, 0]);
+  const inside = ([de, dn]: P2) => corners.filter(([e, n]) => {
+    const p: P2 = [e + de, n + dn];
+    return metresOff(p, c.ring) <= IN_M && !c.holes.some((h) => pointInRing(p, h));
+  }).length;
+  let best: P2 = [0, 0], most = inside(best);
+  if (most === corners.length) return best;
+  const east = c.ring.map((p) => p[0]), north = c.ring.map((p) => p[1]);
+  const [e0, e1, n0, n1] = [Math.min(...east), Math.max(...east), Math.min(...north), Math.max(...north)];
+  const step = Math.max(1, Math.max(e1 - e0, n1 - n0) / 60), ways: P2[] = [];
+  for (let e = e0; e <= e1; e += step) for (let n = n0; n <= n1; n += step) ways.push([e, n]);
+  ways.sort((a, b) => Math.hypot(...a) - Math.hypot(...b));
+  for (const way of ways) {
+    const k = inside(way);
+    if (k > most) [best, most] = [way, k];
+    if (most === corners.length) break;
+  }
+  return best;
+}
+
 // ---------- the run ----------
 
 export type StreetResult = 'got' | 'failed' | 'none';
@@ -105,11 +136,15 @@ export type FinderWays = {
   street(b: Building, site: Site): Promise<StreetResult>;
 };
 
+/** What tells a building saved by hand from the one there was when the run started. */
+const markOf = (b: Building | undefined) => JSON.stringify(b ? [b.osmId, b.levels, b.floor, b.colour, b.footprint[0]] : null);
+
 export class PlaceFinder {
   state: Finding | null = null;
   /** Which home and place this run is for: the screen shows nothing of a run for another. */
   key = '';
   private run = 0;
+  private had = '';
   private heard = new Set<() => void>();
 
   constructor(private ways: FinderWays) {}
@@ -126,6 +161,7 @@ export class PlaceFinder {
   async start(key: string): Promise<void> {
     const run = ++this.run, { site, building } = this.ways.home();
     this.key = key;
+    this.had = markOf(building);
     if (!site) return this.set(null);
     if (building && stillHere(building, site)) return this.streetStep(run, building, site, true);
     this.set({ step: 'looking' });
@@ -173,12 +209,21 @@ export class PlaceFinder {
     this.set({ ...s, answers });
   }
 
+  /** Whether the building was saved or removed by hand while the run was still asking: its answer must not replace that. */
+  overtaken(): boolean {
+    const step = this.state?.step;
+    return !!step && step !== 'street' && step !== 'done' && markOf(this.ways.home().building) !== this.had;
+  }
+
   /** The floors and the colour are said: the building is saved, then the street is fetched. */
   async finish(): Promise<void> {
+    if (this.overtaken()) return this.close();
     const s = this.state, { site, rooms } = this.ways.home();
     if (s?.step !== 'ask' || !site || (s.answers.askColour && s.answers.colour === undefined)) return;
     const { levels, floor, colour, askColour } = s.answers;
-    const building = buildingFrom(s.pick, { northDeg: site.northDeg, at: homeMiddle(rooms), levels, floor });
+    const byDot = buildingFrom(s.pick, { northDeg: site.northDeg, at: homeMiddle(rooms), levels, floor });
+    const [east, north] = homeShift(s.pick, rooms, site.northDeg);
+    const building = east || north ? moveHome(byDot, site.northDeg, east, north) : byDot;
     if (askColour && colour) building.colour = colour;
     this.ways.save(building);
     await this.streetStep(this.run, building, site, false);

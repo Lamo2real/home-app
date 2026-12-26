@@ -7,7 +7,7 @@ import { AlertTriangle, Check, ChevronRight, Loader, X } from 'lucide-react';
 import { useEffect, useId, useRef, useSyncExternalStore } from 'react';
 import { BUILDING_LIMITS } from '../../../../shared/contract';
 import { drawsStreet } from '../../engine/light/no-card';
-import { floorWords, levelsOf, outlineSize, type BuildingCandidate, type P2 } from '../../lib/building';
+import { floorWords, levelsOf, outlineSize, readStartView, type BuildingCandidate, type P2 } from '../../lib/building';
 import { centreOf, choiceNames, metresOff, PlaceFinder, type Finding } from '../../lib/place-auto';
 import { playSound } from '../../lib/sound';
 import { findStreet } from '../../lib/street-source';
@@ -149,6 +149,8 @@ export function PlaceFinding() {
       el.scrollIntoView?.({ block: 'nearest' });
     }
   }, [step]);
+  // Saved by hand in the meantime (My building): the questions are over.
+  useEffect(() => { if (finder.overtaken()) finder.close(); }, [finder, building, step]);
   if (!shown) return null;
 
   const names = finding.step === 'which' || finding.step === 'ask' ? choiceNames(finding.choices, finding.parts) : [];
@@ -179,12 +181,12 @@ export function PlaceFinding() {
             : finding.why === 'offline' ? 'You seem to be offline. Connect to the internet and try again.'
               : 'Lumen couldn’t reach the building map. Check the internet and try again.'}</span></p>
         <p className="set-help">Your home’s place is saved all the same.</p>
-        <div className="set-actions"><button type="button" className="btn primary" onClick={() => startFinding(store)}>Try again</button>{close}</div>
+        <div className="set-actions"><button type="button" className="btn primary" onClick={() => startFinding(store)}>Try again</button>{byHand}{close}</div>
       </>)}
 
       {finding.step === 'which' && (<>
         <p className="set-label">{finding.parts ? 'Which part is yours?' : 'Which building is yours?'}</p>
-        <p className="set-help">{finding.parts ? `The map holds this house in ${finding.choices.length} parts. Tap the one your home is in.` : finding.choices.length === 1 ? 'The pin isn’t on it. Tap it if this is your building.' : 'Tap the one your home is in.'}</p>
+        <p className="set-help">{finding.parts ? `The map has ${finding.choices.length} parts built against each other here. Tap the one your home is in.` : finding.choices.length === 1 ? 'The pin isn’t on it. Tap it if this is your building.' : 'Tap the one your home is in.'}</p>
         <Outlines found={finding.found} choices={finding.choices} onPick={(osmId) => void finder.pick(osmId)} />
         <ul className="bset-list" aria-label="Which one is yours">
           {finding.choices.map((c, i) => {
@@ -233,17 +235,17 @@ export function PlaceFinding() {
       {finding.step === 'done' && (<>
         <p className="loc-done" role="status"><span>{
           finding.kept ? (demo ? 'Your made-up building and street are ready.' : 'Your building is still the one you saved.')
-            : 'Your home now opens on your building.'}</span></p>
+            : readStartView() === 'home' ? 'Your building is saved.' : 'Your home now opens on your building.'}</span></p>
         {finding.street === 'failed' && <p className="notice warn"><AlertTriangle size={16} /><span>Lumen couldn’t get the street from the map just now. In ten minutes you can ask again in My building.</span></p>}
         {!finding.kept && (
           <p className="set-help">
-            Lumen put your rooms where the dot is.{' '}
+            Lumen put your rooms in your building, by the dot.{' '}
             {northSet ? 'If they sit wrong in the building, move them in My building.' : 'It doesn’t know yet which way they face: turn them in My building until they sit right. That also sets north.'}
           </p>
         )}
         <div className="set-actions">
           <button type="button" className="btn primary" onClick={() => navigate('/')}>See it</button>
-          {!finding.kept && <button type="button" className="btn" onClick={() => navigate(settingsPath('building'))}>Put my home in its place</button>}
+          {finding.kept ? byHand : <button type="button" className="btn" onClick={() => navigate(settingsPath('building'))}>Put my home in its place</button>}
           {close}
         </div>
       </>)}

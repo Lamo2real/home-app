@@ -118,18 +118,24 @@ device's location**.
 - **Your building.** The same question to the map as **Find my building**. The house under the pin (or the one within
   10 m, with no other within 15 m) is taken. Where the map holds that house as several parts (outlines that touch),
   it asks **Which part is yours?**; where it cannot tell between houses, **Which building is yours?** Both show the
-  outlines, north up, drawn from the answer already there (no map is loaded), and one tap picks. **Choose it on the
+  outlines, north up, drawn from the answer already there (no map is loaded), and one tap picks. Houses in a row
+  touch too, so the words say only that the parts are built against each other. **Choose it on the
   map** opens My building, and **Not now** leaves everything as it was.
 - **Floors and colour.** The floors start as in My building. **What colour is your building?** has seven swatches and
   **Not sure**. Nothing is picked for you unless the map says the colour (`building:colour`, the nearest swatch, and it
   says so), and **That's my building** waits for an answer. A place file that holds your house brings its own colours,
-  so then it is not asked. **Not this one** goes back to the outlines.
+  so then it is not asked. **Not this one** goes back to the outlines. The two brick colours are painted deeper
+  than their swatches, or the daylight turns red brick pink.
+- **Where the rooms go.** By the dot, and inside the chosen outline: where the dot is on the other part of the
+  house, on the street or close to a wall, the rooms are moved the shortest way in (`homeShift`).
 - **The street.** Asked for at once after that press, as **Find the street around my home** does (docs/STREET.md
   "From the map"). If it does not come, the card says so and the building stays.
 - **North.** The save never turns north, and never counts it as set: the map says where the walls are, not which way
   your rooms face inside them. The card says to turn them in My building, which sets north.
 - **A building already saved** under the new pin (within 10 m of its outline) is kept as it is: only the street is
-  looked for. Moving the pin elsewhere starts again.
+  looked for, and **Choose it on the map** stays offered. Moving the pin elsewhere starts again.
+- **By hand meanwhile.** A building saved or removed in My building while the card still asks ends the card:
+  its answer never replaces that.
 - **Errors** are the two of **Find my building**, with Double Buzz, **Try again** and **Choose it on the map**.
 - Leaving the screen does not stop it; the card is there on the way back. A reload forgets the card, not what was saved.
 

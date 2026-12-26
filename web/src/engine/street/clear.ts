@@ -3,6 +3,8 @@
  * goes when it hides a good part of the home's own house, or stands so near before the eye that only a cropped piece of
  * its wall or roof would be in the picture; it comes back when it no longer does. Never while you walk. On the way there
  * is some play in both, so nothing flickers; once the eye rests only where it is counts, not the way it came.
+ * With the home open (the home view) only a house that stands before its rooms goes: it may be the other part of the
+ * same house, built against it, and it would cover them whole.
  */
 import * as THREE from 'three';
 import { ownHouses, type P2, type StreetSpec } from '../../lib/street-spec';
@@ -21,6 +23,10 @@ const WIDE = 0.72, WIDE_BACK = 0.76, WIDE_MOST = 76, WIDE_SIDE = 18;
 const TALL = 0.86, TALL_BACK = 0.9;
 /** Further to the side of that way than this, metres, a tall picture does not show it. */
 const TALL_SIDE = 45;
+/** With the home open: a house that hides more than this part of the points in its rooms goes. */
+const ROOM_GOES = 0.05, ROOM_BACK = 0.02;
+/** A point in the home's rooms: east, north and height in the street's own axes. */
+export type RoomPoint = readonly [number, number, number];
 type Block = { ring: readonly P2[]; box: [number, number, number, number]; top: number };
 type Point = { e: number; n: number; y: number; nx: number; ny: number };
 
@@ -46,6 +52,7 @@ export class Clearing {
   private readonly rests = new THREE.Vector3(Infinity, 0, 0);
   /** Goes up whenever a house has gone or come back: what grows on its plot (crowd.ts) follows. */
   turns = 0;
+  private rooms: readonly RoomPoint[] | null = null;
   private home: P2 = [0, 0]; private on = false; private instant = false; private at = 0; private moving = false; private tall = false;
 
   constructor(spec: StreetSpec, baseOf: (i: number) => number) {
@@ -65,7 +72,7 @@ export class Clearing {
   }
 
   /** A photograph out of a window has every house standing for a moment (street/in-home.ts). Back at the same place the same ones are gone, for the choice of a resting eye keeps nothing from before. */
-  set(on: boolean, instant: boolean): void { this.on = on; this.instant = instant; this.eye.x = this.rests.x = Infinity; this.moving = false; }
+  set(on: boolean, instant: boolean, rooms: readonly RoomPoint[] | null = null): void { this.on = on; this.rooms = rooms; this.instant = instant; this.eye.x = this.rests.x = Infinity; this.moving = false; }
 
   /** The house has gone, or is going: its plot is to be seen. */
   away(i: number): boolean { return this.now[i]! > 0; }
@@ -73,7 +80,8 @@ export class Clearing {
   /** The eye in the street's own axes. True while a house is still going or coming. */
   look(eye: THREE.Vector3, time: number, tall = false): boolean {
     if (tall !== this.tall) { this.tall = tall; this.eye.x = this.rests.x = Infinity; }
-    if (!this.on) this.goal.fill(0);
+    const judged = this.on || !!this.rooms;
+    if (!judged) this.goal.fill(0);
     else {
       const still = eye.distanceToSquared(this.rests) < 1e-6;
       if (!still && !this.instant) { this.moving = true; if (eye.distanceToSquared(this.eye) > 0.25) { this.eye.copy(eye); this.choose(eye, true); } }
@@ -82,7 +90,7 @@ export class Clearing {
     }
     const step = this.instant ? 1 : Math.min(1, Math.min(50, time - this.at) / FADE_MS);
     this.at = time;
-    let more = this.on && this.moving, changed = false; // one more picture after the last step: then it rests
+    let more = judged && this.moving, changed = false; // one more picture after the last step: then it rests
     for (let i = 0; i < this.goal.length; i++) {
       const to = this.goal[i]!, d = to - this.now[i]!;
       if (!d) continue;
@@ -97,6 +105,7 @@ export class Clearing {
 
   /** `play`: what stands goes a little later, and what is gone comes back a little later. */
   private choose(eye: THREE.Vector3, play: boolean): void {
+    if (!this.on) return this.chooseRooms(eye, play);
     const a: P2 = [eye.x, -eye.z], near = (p: Point) => (a[0] - p.e) * p.nx + (a[1] - p.n) * p.ny > 0, seen = this.points.filter(near), foot = this.foot.filter(near);
     if (!seen.length) return;
     const all = [...seen, ...foot], lo = [Math.min(a[0], ...all.map((p) => p.e)), Math.min(a[1], ...all.map((p) => p.n))], hi = [Math.max(a[0], ...all.map((p) => p.e)), Math.max(a[1], ...all.map((p) => p.n))];
@@ -108,6 +117,16 @@ export class Clearing {
       const aside = Math.abs(((b.box[0] + b.box[2]) / 2 - a[0]) * hy - ((b.box[1] + b.box[3]) / 2 - a[1]) * hx) / Math.max(1, Math.hypot(hx, hy)) - Math.hypot(b.box[2] - b.box[0], b.box[3] - b.box[1]) / 2;
       const way = Math.hypot(hx, hy, eye.y), far = this.tall ? (aside < TALL_SIDE ? way * (was ? TALL_BACK : TALL) : 0) : aside < WIDE_SIDE ? Math.min(WIDE_MOST, way * (was ? WIDE_BACK : WIDE)) : 0, looms = before && Math.hypot(dx, dy, Math.max(0, eye.y - b.top)) < Math.max(far, was ? LOOMS_BACK : LOOMS);
       this.goal[i] = looms || hides(seen) > (was ? BACK : GOES) || hides(foot) > (was ? FOOT_BACK : FOOT_GOES) ? 1 : 0;
+    });
+  }
+
+  /** The home open: only what stands between the eye and its rooms. From inside them nothing does. */
+  private chooseRooms(eye: THREE.Vector3, play: boolean): void {
+    const a: P2 = [eye.x, -eye.z], rooms = this.rooms!;
+    this.blocks.forEach((b, i) => {
+      let hid = 0;
+      for (const [e, n, y] of rooms) { const t = lastInside(b.ring, a, [e, n]); if (t >= 0 && eye.y + (y - eye.y) * t < b.top) hid++; }
+      this.goal[i] = hid / Math.max(1, rooms.length) > (play && this.goal[i] === 1 ? ROOM_BACK : ROOM_GOES) ? 1 : 0;
     });
   }
 
