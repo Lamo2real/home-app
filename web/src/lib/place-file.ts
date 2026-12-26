@@ -4,8 +4,9 @@
  * and JPEG or WebP pictures are taken, without what a camera adds to them (where, when and with what they were taken).
  * What does not fit throws a ProviderError with a plain sentence.
  */
-import { PLACE_LIMITS as MAX, type PlaceData, type PlaceSpec } from '../../../shared/contract';
+import { PLACE_LIMITS as MAX, type Building, type PlaceData, type PlaceSpec } from '../../../shared/contract';
 import { ProviderError } from '../providers/types';
+import { planToEnu } from './building';
 import { blobBytes, reencodeImage } from './import-image';
 
 /** A place pack ready to send. */
@@ -139,6 +140,24 @@ export async function canBuild({ data }: Pick<PlaceParcel, 'data'>): Promise<voi
   try { if (data.street) readStreet(data.street); } catch (e) {
     throw bad(e instanceof StreetSpecError && e.code === 'newer_version' ? 'This street was made for a newer Lumen. Update Lumen, then try again.' : 'Lumen can’t build this street. The street file isn’t one it knows.');
   }
+}
+
+/**
+ * Which of the house and the street in a pack Home leaves out, because they were made for another building than the
+ * saved one. Asked the way the 3D view asks (engine/building.ts, lib/street-source.ts), so the card can say it.
+ */
+export async function madeElsewhere(
+  { house, street }: Pick<PlaceData, 'house' | 'street'> | { house: PlaceSpec | null; street: PlaceSpec | null },
+  building: Pick<Building, 'footprint' | 'origin'>, northDeg: number,
+): Promise<('house' | 'street')[]> {
+  const [{ cleanHouse, seatHouse }, { fitStreet, readStreet }] = await Promise.all([import('./house-spec'), import('./street-spec')]);
+  const out: ('house' | 'street')[] = [];
+  const { spec } = house ? cleanHouse(house) : { spec: null };
+  if (spec && !seatHouse(spec, building, northDeg)) out.push('house');
+  try {
+    if (street && !fitStreet(readStreet(street).spec, building.footprint.map((p) => planToEnu(p, northDeg, building.origin)))) out.push('street');
+  } catch { /* a street this Lumen can't read is left out whatever the building */ }
+  return out;
 }
 
 /** Why the API would refuse this JSON (api/src/home_api/importer/place.py `_check_values`), or null. */

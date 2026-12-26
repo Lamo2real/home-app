@@ -8,7 +8,7 @@ import { demoHomeLayout } from '../src/providers/demo';
 import { tourFacts } from '../src/lib/tour';
 import {
   beatMs, dockHeight, DOCK_CARD_H, goTo, holdPlay, isWide, keyAction, landed, markAt, next, PLAY_MS, playing, previous, restart,
-  sameShot, setHidden, settle, shotFor, SIDE_NARROW, sideSizes, startPlay, stepMs, stepView, swipeAction, textScale, togglePause, tourLayout, wakeIn, wideSizes,
+  sameShot, setHidden, settle, shotFor, sideBySide, SIDE_NARROW, sideSizes, startPlay, stepMs, stepView, swipeAction, textScale, togglePause, tourLayout, wakeIn, wideSizes,
   type PlayState,
 } from '../src/lib/tour-play';
 
@@ -201,8 +201,15 @@ describe('layout', () => {
     expect([tourLayout(756, 491), tourLayout(874, 402)]).toEqual(['side', 'side']);
     expect(tourLayout(480, 500)).toBe('tight'); // no height, and no width beside the home either
     expect([tourLayout(1512, 982, 2), tourLayout(402, 874, 2)]).toEqual(['side', 'tight']);
+    // The smallest phone on its side, and a wide window too short for the computer layout: a docked card would lie on the home.
+    expect([tourLayout(568, 320), tourLayout(1280, 600), tourLayout(1280, 640), tourLayout(800, 600)]).toEqual(['side', 'side', 'wide', 'dock']);
+    const small = sideSizes(1, 568);
+    expect(568 - 2 * small.gutter - small.hud - small.card, 'something of the home between the columns at 568').toBeGreaterThanOrEqual(150);
     // Something is left between the columns for the home, and for the three keys under it.
     for (const w of [640, 756, 874]) { const s = sideSizes(); expect(w - 2 * s.gutter - s.hud - s.card).toBeGreaterThanOrEqual(160); }
+  });
+  it('stands the words and the card side by side only where a tight window lies on its side and is low', () => {
+    expect([sideBySide(568, 320), sideBySide(874, 402), sideBySide(402, 874), sideBySide(768, 1024), sideBySide(1024, 768)]).toEqual([true, true, false, false, false]);
   });
   it('knows the usual size of a letter, which is larger on a big monitor', () => {
     expect([textScale(16, 1512), textScale(17, 2560), textScale(32, 1512), textScale(34, 2560)]).toEqual([1, 1, 2, 2]);

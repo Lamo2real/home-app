@@ -95,7 +95,7 @@ cut open at its floor, with the street round it: the navy grid is only in the to
   the foot of the building and its pavement. The whole building on screen: at its middle, as the flight leaves it. On an upright phone
   the camera stays a little higher (`LOWEST`), or the roof across the street hides the street.
 - **The cut is a real section** (`house/front.ts`): one stone coping lies on all the home's outer walls, over the plaster's edge and over the bricks, with broken edges, a small overhang, mortar joints and the shade it throws. At a corner where a whole wall meets a low one, the whole one ends in one straight cut from its stone down to the low one's: nothing stands in between (`frontTops`). The ends of walls are plastered (`MARK.sawn`: the side that looks into the room), at a corner over the end of the home's own wall too, so an end is one colour.
-- **From the street** the whole house stands between the bars (`fitUpright`, camera-fit.ts): the lower the camera, the further off it stays, so no roof is behind the keys. From the air the camera rests where the whole building, with its chimneys and lift house, just fits under the keys (`holdWhole`); zoom in further and it goes as near as you like. The home's sign stands clear of the chimneys (`signOff`, lib/hotspots.ts), up on a longer pole first, or a little aside with its pole and foot: the pole is always at its middle.
+- **From the street** the whole house stands between the bars (`fitUpright`, camera-fit.ts): the lower the camera, the further off it stays, so no roof is behind the keys. From the air the camera rests where the whole building, with its chimneys and lift house, just fits under the keys (`holdWhole`); zoom in further and it goes as near as you like. The home's sign stands clear of the chimneys (`signOff`, lib/hotspots.ts), up on a longer pole first, or a little aside with its pole and foot: the pole is always at its middle. It never touches the sun's line: in a low window, where there is no room between that line and the photo's credit, a sign that is clear of the credit sideways may stand as low as the shelf. On a very small phone held sideways the keys outside are one row, each its own size, and the sun's line stands at the right under them.
 - **Reduce motion:** no flight and no fade, a cut to the end.
 - The engine draws only while the camera or the fade moves: the building view, standing still, draws nothing
   (CONTRACT §6).
@@ -303,7 +303,9 @@ stays pitched round a courtyard unless the wings are too narrow to carry it. Win
 some houses have flower boxes. An old street front of four floors or more is dressed by the same number: bay windows
 one in from its ends or one in its middle, an iron balcony over the door, stones at its corners, arches under the cornice. A
 newer house has balconies in columns, a plain oblong under a pitched roof mostly has gables, an old one dormers. The front door is on the street wall the first view looks at. A big block (700 windows
-or more) has plain windows without stone, and a huge one never more than about 1,500 windows. It is a guess: a believable
+or more) has plain windows without stone, and a huge one about 1,500 windows. A tower of very many floors and walls, where
+each wall's one column would come to more than the 3,000 a house file holds, leaves its narrowest walls blank, the ones
+about as wide spread all round it, and never the front door's. It is a guess: a believable
 house of that size, not your house.
 
 ### The demo house

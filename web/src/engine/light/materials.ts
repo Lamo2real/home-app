@@ -21,7 +21,7 @@ export type JoinOptions = {
  */
 export function registerMaterial<T extends THREE.Material>(m: T, { outside = true, cut = false, finished = false }: JoinOptions = {}): T {
   const own = m as unknown as THREE.ShaderMaterial;
-  if (outside && !m.defines?.LT_OUTSIDE) {
+  if (outside && m.defines?.LT_OUTSIDE === undefined) {
     m.defines = { ...m.defines, LT_OUTSIDE: '' };
     if (own.isShaderMaterial) {
       Object.assign(own.uniforms, { ltOut: lt.ltOut, ltWb: lt.ltWb });
@@ -39,6 +39,9 @@ export function registerMaterial<T extends THREE.Material>(m: T, { outside = tru
   m.needsUpdate = true;
   return m;
 }
+
+/** Whether a material was joined as a finished picture. Its define is an empty string, which counts as false: ask this. (So is `LT_OUTSIDE`, above.) */
+export const isFinished = (m: THREE.Material | undefined) => m?.defines?.LT_FINISHED !== undefined;
 
 /** A material that only the blueprint tour draws: it keeps three's own shader, and is built as quickly as ever. */
 export function onlyOnTour<T extends THREE.Material>(m: T): T {

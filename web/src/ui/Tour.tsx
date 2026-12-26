@@ -18,7 +18,7 @@ import { WALL_DEFAULTS } from '../lib/layout-edit';
 import { fmtArea, fmtMetres, insetPolygon, labelsThatFit, placeLabel, spokenStep, stepLabel, stepCounter, tourFacts, type BigNumber, type TourFacts, type TourStat } from '../lib/tour';
 import {
   DOCK_CARD_H, dockHeight, goTo, LEGEND_FOUR_MIN, SIDE_NARROW, keyAction, landed, markAt, next, playing, previous, restart, sameShot, setHidden, settle, sideSizes,
-  shotFor, startPlay, stepView, swipeAction, textScale, togglePause, tourLayout, wakeIn, wideSizes, DOCK_CHART, type PlayState, type StepView,
+  shotFor, sideBySide, startPlay, stepView, swipeAction, textScale, togglePause, tourLayout, wakeIn, wideSizes, DOCK_CHART, type PlayState, type StepView,
 } from '../lib/tour-play';
 import { flightFrames, moveMs, shotMs } from '../lib/tour-shots';
 import { navigate, useApp, useAppStore } from './context';
@@ -71,7 +71,9 @@ export function Tour({ house, failed, quality }: TourEngine) {
   // The charts are drawings: they grow whole with their card's letters. Docked with large letters the chart stands under
   // the number, as large as the card has room for (its 12 px from each side, 16 inside and 1 of line).
   const stack = kind === 'tight' && scale > 1;
-  const grown = wide || side ? scale : stack ? Math.max(1, Math.min(scale, (Math.min(w - 24, 560) - 34) / DOCK_CHART.w)) : 1;
+  // A phone on its side with large letters: the words on the left half, the card on the right (styles/tour.css "pair").
+  const pair = stack && sideBySide(w, h);
+  const grown = wide || side ? scale : stack ? Math.max(1, Math.min(scale, (pair ? (w - 24) / 2 - 42 : Math.min(w - 24, 560) - 34) / DOCK_CHART.w)) : 1;
   const facts = useMemo(() => tourFacts(layout, home, { now: new Date(now), pending }), [layout, home, pending, now]);
   const can = facts.steps.length > 0;
   const blocked = failed || (!!house && !can);
@@ -122,6 +124,8 @@ export function Tour({ house, failed, quality }: TourEngine) {
         planLeft: r(Math.min(hud.right, hud.left + PLAN_HUD_WORDS * scale) - root.left),
       };
     }
+    // Two halves of words and card: no room is left between them, so the home is drawn behind both, above the keys.
+    if (kind === 'tight' && scale > 1 && sideBySide(window.innerWidth, window.innerHeight)) return { top: 8, left: 0, right: 0, bottom: r(root.bottom - ctl.top) };
     // A phone: the dock, or a card taller than it (the whole home's, or any card at a large text size).
     const card = sideRef.current?.firstElementChild?.getBoundingClientRect();
     // A wide dock's list of rooms is two lines, lower than the card's place: the plan may come down to it.
@@ -225,8 +229,9 @@ export function Tour({ house, failed, quality }: TourEngine) {
     const slot = sideRef.current;
     if (!slot) return;
     slot.scrollTop = 0;
+    if (hudRef.current) hudRef.current.scrollTop = 0;
     const words = hudRef.current?.querySelector('.tour-hud');
-    if (kind !== 'tight' || !words) { slot.style.top = ''; return; }
+    if (kind !== 'tight' || pair || !words) { slot.style.top = ''; return; }
     const under = (e: Element) => `${Math.round(e.getBoundingClientRect().bottom - rootRef.current!.getBoundingClientRect().top) + 8}px`;
     const put = () => {
       slot.style.top = under(words);
@@ -237,7 +242,7 @@ export function Tour({ house, failed, quality }: TourEngine) {
     const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(put);
     ro?.observe(words);
     return () => ro?.disconnect();
-  }, [kind, shown.n, w, h]);
+  }, [kind, pair, shown.n, w, h]);
 
   // The blueprint fades only round the words, the card and the buttons (house.tour.setMask): measured each time a step's
   // words are laid out, so the mask follows each card's own size and the rest of the screen keeps its blueprint.
@@ -350,7 +355,7 @@ export function Tour({ house, failed, quality }: TourEngine) {
   }
 
   return (
-    <div ref={rootRef} className="tour" data-wide={wide || undefined} data-side={side ? (narrow ? 'narrow' : true) : undefined} data-four={(kind === 'dock' && w >= LEGEND_FOUR_MIN) || undefined} data-tight={kind === 'tight' || undefined} data-stack={stack || undefined} data-reduced={reduced || undefined}
+    <div ref={rootRef} className="tour" data-wide={wide || undefined} data-side={side ? (narrow ? 'narrow' : true) : undefined} data-four={(kind === 'dock' && w >= LEGEND_FOUR_MIN) || undefined} data-tight={kind === 'tight' || undefined} data-stack={stack || undefined} data-pair={pair || undefined} data-reduced={reduced || undefined}
       data-plan={(play.step === 0 && play.beat === 'plan') || undefined}
       style={{
         ['--dock-h' as string]: `${dockHeight(rooms)}px`, ['--dock-card-h' as string]: `${DOCK_CARD_H}px`, ['--tour-g' as string]: `${sizes.gutter}px`,

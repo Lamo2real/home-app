@@ -4,6 +4,7 @@
  * real lamp or the home's own lamps. Haze goes in before the tone curve, so far houses sink into the sky's own colour.
  */
 import * as THREE from 'three';
+import { KEEP_GLSL, KeepOut } from './keep';
 import type { StreetSpec, GroundWeather, Season } from '../../lib/street-spec';
 import { drawsPlain } from '../light/no-card';
 import { POOLS } from '../light/pools';
@@ -75,7 +76,8 @@ export class StreetLight {
   private carsInMap = false;
   private baked: { x: number; y: number; z: number } | null = null;
 
-  constructor(readonly quality: Quality) {
+  constructor(readonly quality: Quality, readonly keep = new KeepOut()) {
+    Object.assign(this.uniforms, keep.uniforms);
     this.sunArea = areaOf(HALF[quality], SUN_CELLS[quality]);
     this.stillArea = areaOf(HALF[quality], STILL_CELLS[quality]);
     const S = this.sunArea, n = S.cells;
@@ -295,7 +297,9 @@ export function outside(m: THREE.MeshStandardMaterial, light: StreetLight, p: Pa
     const off = (p.off ?? 0.6).toFixed(2);
     let f = shader.fragmentShader
       .replace('#define STANDARD', '#define STANDARD\n#undef USE_SHADOWMAP')
-      .replace('#include <common>', `#include <common>\n${HEAD}\n${p.fragmentHead ?? ''}`)
+      .replace('#include <common>', `#include <common>\n${HEAD}\n${KEEP_GLSL}\n${p.fragmentHead ?? ''}`)
+      // Nothing of the street shows in your home (keep.ts).
+      .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>\n  if (stInHome(vStW)) discard;`)
       .replace('#include <lights_fragment_begin>', `
   vec3 stAt = vStP + vStN * ${off};
   vec2 stUv = (vec2(stAt.x, -stAt.z) - stMap.xy) * stMap.z;

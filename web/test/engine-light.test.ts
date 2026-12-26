@@ -5,6 +5,7 @@ import type { Fixture, HomeLayout } from '../../shared/contract';
 import CREDITS from '../public/assets/sky/CREDITS.md?raw';
 import { buildFixture } from '../src/engine/build';
 import { onSky, registerMaterial, requestRender, setStreetLamps, skyState } from '../src/engine/light';
+import { isFinished } from '../src/engine/light/materials';
 import { CUT_FLOOR, cutEase, cutHeight, flyEase } from '../src/engine/light/cut';
 import { HomeLight } from '../src/engine/light/home-light';
 import {
@@ -561,12 +562,24 @@ describe('joining the light (docs/LIVE-SUN.md "Joining the light")', () => {
     expect(m.fragmentShader).toContain('uniform vec4 ltOut;');
   });
 
+  it('joining an outside material a second time adds nothing: the define is an empty string, which counts as false', () => {
+    const m = registerMaterial(new THREE.ShaderMaterial({ fragmentShader: 'void main() {\n#include <tonemapping_fragment>\n}' }));
+    const once = m.fragmentShader;
+    registerMaterial(m);
+    expect(m.fragmentShader).toBe(once);
+    expect(m.fragmentShader.match(/uniform vec4 ltOut;/g)).toHaveLength(1);
+  });
+
   it('a finished picture says so, and gets the numbers for its way back through the still view’s curve', () => {
     const photo = registerMaterial(new THREE.ShaderMaterial({ toneMapped: false }), { outside: false, finished: true });
     const line = registerMaterial(new THREE.LineBasicMaterial({ toneMapped: false }), { outside: false, finished: true });
     expect(photo.defines).toHaveProperty('LT_FINISHED');
     expect(photo.uniforms.ltBack).toBe(lt.ltBack);
     expect(line.defines).toHaveProperty('LT_FINISHED');
+    // The still view asks this, and leaves such a picture's hue alone. The define is '', so it must not be asked as true or false.
+    expect([photo, line].map(isFinished)).toEqual([true, true]);
+    expect(isFinished(registerMaterial(new THREE.MeshStandardMaterial()))).toBe(false);
+    expect(isFinished(undefined)).toBe(false);
     // While the view moves it is drawn as it is.
     expect(lt.ltBack.value.every((v) => v === 0)).toBe(true);
   });

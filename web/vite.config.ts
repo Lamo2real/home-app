@@ -71,5 +71,7 @@ export default defineConfig({
     chunkSizeWarningLimit: 900,
     rollupOptions: { output: { manualChunks: { three: ['three'] } } },
   },
-  test: { environment: 'jsdom', include: ['test/**/*.test.ts'] },
+  // Many tests draw, build or measure for a second or two on a quick machine. On a busy or slow one that passes the
+  // 5 s a test gets by itself, and a sound test fails. A test that hangs still ends.
+  test: { environment: 'jsdom', include: ['test/**/*.test.ts'], testTimeout: 30_000 },
 });

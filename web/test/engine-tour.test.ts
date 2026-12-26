@@ -576,6 +576,24 @@ describe('house.tour (CONTRACT v1.18)', () => {
     h.dispose();
   });
 
+  it('keeps it hidden when the photo from above arrives while the tour runs', async () => {
+    const { h } = await house({ ...layout, building: DEMO_BUILDING }, 'home');
+    const building = () => { let b: THREE.Object3D | undefined; scene().traverse((o) => { if (o.getObjectByName('roof') && o.parent === scene()) b = o; }); return b!; };
+    h.tour.start(INSETS);
+    run(h, { kind: 'plan' });
+    // It is made after the first picture, on a slow machine after the tour has begun.
+    h.setGround({ image: document.createElement('canvas'), west: -80, east: 80, south: -80, north: 80 });
+    settle();
+    expect(building().visible).toBe(false);
+    h.setGround(null);
+    settle();
+    expect(building().visible).toBe(false);
+    h.tour.end();
+    settle();
+    expect(building().visible).toBe(true);
+    h.dispose();
+  });
+
   it('keeps its own reach: which of the rug and the lamps\' pools of light shows hangs on the depth\'s last digit', async () => {
     const { h } = await house({ ...layout, building: DEMO_BUILDING }, 'home');
     const far = () => (renders.at(-1)!.camera as THREE.PerspectiveCamera).far;

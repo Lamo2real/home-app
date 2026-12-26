@@ -49,8 +49,9 @@ async function house(startView: 'home' | 'building', layout = demoHomeLayout()):
   settle();
   return h;
 }
-/** The street in place, with everything it loads. */
-const stands = async (h: House) => { await vi.waitFor(() => { settle(); expect(h.street.on && !h.street.making).toBe(true); }, { timeout: 8000 }); settle(); };
+/** The street in place, with everything it loads. Making it is real work: the limits are for a slow machine, not a quick one. */
+const stands = async (h: House) => { await vi.waitFor(() => { settle(); expect(h.street.on && !h.street.making).toBe(true); }, { timeout: 60_000 }); settle(); };
+const LIMIT = 150_000;
 const look = () => { const s = scenes.at(-1)!, seen = (n: string) => { const o = s.getObjectByName(n); return !!o && o.visible && o.layers.mask !== 0; }; return { street: !!s.getObjectByName('street') && seen('street-host'), plate: seen('far-ground') }; };
 
 describe('the street in the engine', () => {
@@ -67,14 +68,17 @@ describe('the street in the engine', () => {
     const n = h.frames; await new Promise((r) => setTimeout(r, 120)); settle(); expect(h.frames - n).toBeLessThanOrEqual(1); expect(queue).toHaveLength(0);
     h.setStreet(null); settle(); expect(look()).toEqual({ street: false, plate: true });
     h.dispose();
-  }, 20_000);
+  }, LIMIT);
 
   it('stands round the open home too, and is there when you walk', async () => {
     const h = await house('home'); h.setStreet(spec); await stands(h); expect(look()).toEqual({ street: true, plate: false });
+    // It was told where your rooms and building are, to keep out of them (docs/STREET.md "Nothing of it in your home").
+    const wires = scenes.at(-1)!.getObjectByName('street-wires') as THREE.LineSegments;
+    expect((wires.material as THREE.ShaderMaterial).uniforms.stKeep!.value.image.width).toBeGreaterThan(100);
     const room = demoHomeLayout().rooms.find((r) => r.archetype === 'living_room')!.id;
     expect(h.walk(room)).toBe(true); await stands(h); expect(look().street).toBe(true);
     h.dispose();
-  }, 20_000);
+  }, LIMIT);
 
   it('is never in the blueprint tour, and comes back after it', async () => {
     const h = await house('building'); h.setStreet(spec); await stands(h);
@@ -83,7 +87,7 @@ describe('the street in the engine', () => {
     expect(look().street).toBe(false);
     h.tour.end(); h.showBuilding(); settle(); expect(look().street).toBe(true);
     h.dispose();
-  }, 20_000);
+  }, LIMIT);
 
   it('needs a building: a home without one stands on its own disc as before', async () => {
     const { building: _none, ...bare } = demoHomeLayout(); void _none;

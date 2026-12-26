@@ -271,7 +271,9 @@ export const isWide = (width: number, height: number) => width >= WIDE_MIN.width
 export const textScale = (rem: number, width: number) => Math.max(1, rem / (width >= 2200 ? 17 : 16) || 1);
 
 /** Below this height the words and the card can't stand over and under the home: they stand beside it, from this width. */
-export const LOW = { height: 560, width: 640 };
+export const LOW = { height: 560, width: 560 };
+/** A wide window too short for the computer layout: docked, its card would lie on the home, so they stand beside it too. */
+export const SHORT = { height: WIDE_MIN.height, width: 900 };
 
 /**
  * Which layout a window takes. Letters twice as large need what a window half as large needs, as when the whole page is
@@ -280,9 +282,15 @@ export const LOW = { height: 560, width: 640 };
 export function tourLayout(width: number, height: number, scale = 1): 'wide' | 'side' | 'dock' | 'tight' {
   const w = width / scale, h = height / scale;
   if (isWide(w, h)) return 'wide';
-  if (h < LOW.height && w >= LOW.width) return 'side';
+  if ((h < LOW.height && w >= LOW.width) || (h < SHORT.height && w >= SHORT.width)) return 'side';
   return h < LOW.height || scale >= 1.25 ? 'tight' : 'dock';
 }
+
+/**
+ * A tight window on its side and lower than this (a phone, with large letters): the words and the card can't stand over
+ * and under each other, so they stand in two halves side by side, each scrolling on its own.
+ */
+export const sideBySide = (width: number, height: number) => width > height && height < 500;
 
 /** The phone card's height (HP = 2·16 + 24 + 2·12 + 64 + 40). */
 export const DOCK_CARD_H = 184;

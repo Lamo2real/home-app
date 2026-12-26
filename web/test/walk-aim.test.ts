@@ -51,6 +51,12 @@ describe('where a lamp’s words go', () => {
     const wide: Box = { x0: 20, y0: 300, x1: 380, y1: 400 }, p = wordsBeside(size, wide, null, area, [{ x0: 12, y0: 200, x1: 390, y1: 290 }]);
     expect([p.side, on(wide, p)]).toEqual(['under', false]);
   });
+  it('slides along over the lamp when every side has a key on it: a very small phone', () => {
+    const lamp: Box = { x0: 180, y0: 360, x1: 220, y1: 500 }, keys: Box[] = [{ x0: 0, y0: 220, x1: 190, y1: 700 }, { x0: 190, y0: 360, x1: 402, y1: 700 }];
+    const p = wordsBeside(size, lamp, null, area, keys);
+    expect(p.side).toBe('over');
+    expect([...keys, lamp].map((k) => on(k, p))).toEqual([false, false, false]);
+  });
   it('stays on its side while that is about as good', () => {
     const lamp: Box = { x0: 180, y0: 360, x1: 220, y1: 500 };
     expect(wordsBeside(size, lamp, null, area, []).side).toBe('left');

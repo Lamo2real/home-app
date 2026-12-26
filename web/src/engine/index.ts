@@ -1682,8 +1682,10 @@ export async function createHouse(
       scene.add(building.root);
       fitFar();
     }
-    street.place(next.building ? { origin: next.building.origin, northDeg: north, ground: buildingHeights(next.building).ground } : null,
-      next.rooms.map((r) => (r.polygon ?? []).filter((p) => Number.isFinite(p[0]) && Number.isFinite(p[1])) as [number, number][]).filter((r) => r.length > 2));
+    const heights = next.building ? buildingHeights(next.building) : null;
+    street.place(next.building ? { origin: next.building.origin, northDeg: north, ground: heights!.ground } : null,
+      next.rooms.map((r) => (r.polygon ?? []).filter((p) => Number.isFinite(p[0]) && Number.isFinite(p[1])) as [number, number][]).filter((r) => r.length > 2),
+      next.building ? { footprint: next.building.footprint, holes: next.building.holes ?? [], top: heights!.top } : null);
     streetLamps();
     light.dress(groundPhoto, north);
     if (!first) { fitShadow(); renderer.shadowMap.needsUpdate = true; }
@@ -3872,6 +3874,8 @@ export async function createHouse(
       building?.setGround(photo, model.layout.site?.northDeg ?? 0);
       street.setPhotos(photo ? [photo].flat() : []);
       light.dress(photo, model.layout.site?.northDeg ?? 0);
+      // A new photo shows the building again. It can arrive after the tour has begun, which hides it (applyFade).
+      if (building && light.aside) building.root.visible = false;
       if (hold === 'building') late = true;
       fitFar();
       if (frames > 0) schedulePrewarm();

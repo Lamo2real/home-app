@@ -1,8 +1,19 @@
 /** A machine without a graphics card: the materials are plain colours that look no picture up (docs/MATERIALS.md "Two sizes"). */
 import * as THREE from 'three';
-import { describe, expect, it } from 'vitest';
-import { dressFor, startRooms, use, whole, type RoomHost } from '../src/engine/materials/library';
-import { M } from '../src/engine/materials/palette';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { RoomHost } from '../src/engine/materials/library';
+
+// What machine this is, is kept for the life of the page: each test takes the materials of a fresh one.
+let dressFor: typeof import('../src/engine/materials/library').dressFor;
+let startRooms: typeof import('../src/engine/materials/library').startRooms;
+let use: typeof import('../src/engine/materials/library').use;
+let whole: typeof import('../src/engine/materials/library').whole;
+let M: typeof import('../src/engine/materials/palette').M;
+beforeEach(async () => {
+  vi.resetModules();
+  ({ dressFor, startRooms, use, whole } = await import('../src/engine/materials/library'));
+  ({ M } = await import('../src/engine/materials/palette'));
+});
 
 const solid = () => (Object.entries(M) as [string, THREE.Material][]).filter((e): e is [string, THREE.MeshStandardMaterial] => (e[1] as THREE.MeshStandardMaterial).vertexColors);
 const looksUp = (m: THREE.MeshStandardMaterial) => [m.normalMap, m.aoMap, m.roughnessMap, m.metalnessMap].filter(Boolean).length;
@@ -30,6 +41,7 @@ describe('without a graphics card', () => {
   });
 
   it('what is made later is plain from the start, and nothing is fetched', () => {
+    dressFor({ plain: true }); // (the engine has said what machine this is)
     const lamp = whole(new THREE.MeshStandardMaterial({ color: '#c0ffee', roughness: 0.3 }));
     expect([lamp.map, lamp.vertexColors, looksUp(lamp), lamp.color.getHexString(), lamp.roughness]).toEqual([null, true, 0, 'c0ffee', 0.3]);
     let asked = 0;

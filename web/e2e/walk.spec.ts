@@ -985,6 +985,8 @@ test('walk up to a lamp: it gets a line round it and a few words; E, or the butt
   const boxes = await page.evaluate(() => window.__lumen!.house!.walkBoxes);
   const x = card.x - stage.x, y = card.y - stage.y;
   for (const b of [boxes.lamp!, boxes.you!]) expect(Math.max(b.x0 - x - card.width, x - b.x1, b.y0 - y - card.height, y - b.y1)).toBeGreaterThan(-6);
+  // And on the screen: an upright phone's More key stands at the foot, and once pushed them off it.
+  expect(y >= 0 && y + card.height <= stage.height * 0.8, `over the keys at the foot, not under them: ${Math.round(y)} of ${stage.height}`).toBe(true);
   await page.screenshot({ path: `${SHOTS}/walk-lamp-${info.project.name}.png` });
 });
 
