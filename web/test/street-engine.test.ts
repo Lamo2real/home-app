@@ -501,6 +501,22 @@ it('things that come into view when a panel moves the picture aside are drawn, t
   s.dispose();
 });
 
+it('only your eye says which house stands before the rooms: a mirror’s camera and the blind ones that draw shadows wake nothing', async () => {
+  const wake = vi.fn(), s = createStreet({ spec: demoStreet(), sky: SKY, quality: 'low', wake }), crowd = s.group.getObjectByName('street-cast')!.parent as THREE.LOD;
+  const at = (y: number, data = {}) => { const c = new THREE.PerspectiveCamera(70, 1.25, 0.1, 2600); c.position.set(1, y, 2); c.updateMatrixWorld(); Object.assign(c.userData, data); return c; };
+  s.clearView(false, false, [[0, 0, 7]]); // the home open, or you walking in it
+  s.group.updateMatrixWorld(true);
+  const woken = async (c: THREE.Camera) => { wake.mockClear(); crowd.update(c); await Promise.resolve(); return wake.mock.calls.length; };
+  const you = at(8);
+  await woken(you); await woken(you);
+  expect(await woken(you)).toBe(0); // you stand still
+  for (const other of [at(-1e5, { blind: true }), at(-1e4, { blind: true }), at(30, { mirror: true })]) {
+    expect(await woken(other)).toBe(0);
+    expect(await woken(you)).toBe(0);
+  }
+  s.dispose();
+});
+
 it('a shadow goes with its thing: from too far off to see anybody, nobody throws one', () => {
   const s = createStreet({ spec: demoStreet(), sky: SKY, quality: 'low' }), cam = new THREE.PerspectiveCamera(30, 0.5, 0.1, 2600), crowd = s.group.getObjectByName('street-people-shade')!.parent as THREE.LOD;
   const on = (h: number) => { cam.position.set(20, h, 20); cam.lookAt(0, 0, 0); cam.updateMatrixWorld(); s.group.updateMatrixWorld(true); crowd.update(cam); return [...((crowd.getObjectByName('street-people-shade') as THREE.Mesh).geometry.getAttribute('on').array as Float32Array)].reduce((a, b) => a + b, 0); };

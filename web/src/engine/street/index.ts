@@ -75,7 +75,10 @@ function* streetInPieces({ spec, sky, quality, wake = () => {}, anisotropy = 8 }
     // The crowd is asked before every picture where the camera is: so are the houses in its way.
     const look = crowd.update, eye = new THREE.Vector3(), inv = new THREE.Matrix4();
     clearing.set(clear, true, rooms);
-    crowd.update = (camera: THREE.Camera) => { const turns = clearing.turns; eye.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(inv.copy(crowd.matrixWorld).invert()); if (clearing.look(eye, performance.now(), ((camera as THREE.PerspectiveCamera).aspect ?? 1) < 0.8)) void Promise.resolve().then(wake); if (clearing.turns !== turns) crowd.changed(); look(camera); };
+    // Only your eye says which house stands in its way. A mirror's camera, and the blind ones that only have the shadows drawn
+    // (mirrors.ts, person-shadow.ts), stand somewhere else: judged by them too, the street would be drawn for ever.
+    const judge = (camera: THREE.Camera) => { const turns = clearing.turns; eye.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(inv.copy(crowd.matrixWorld).invert()); if (clearing.look(eye, performance.now(), ((camera as THREE.PerspectiveCamera).aspect ?? 1) < 0.8)) void Promise.resolve().then(wake); if (clearing.turns !== turns) crowd.changed(); };
+    crowd.update = (camera: THREE.Camera) => { if (!camera.userData.mirror && !camera.userData.blind) judge(camera); look(camera); };
     // Solid parts are drawn after the home's own rooms, so what walls hide costs nothing; see-through ones before the
     // window glass, which they lie behind. Only the meshes: three sorts by a group's order before it looks at a mesh's.
     for (const p of parts) p.traverse((o) => {

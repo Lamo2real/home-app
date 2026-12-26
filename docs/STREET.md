@@ -225,6 +225,7 @@ A house also goes when it stands within 52 m right before the eye, between it an
 than 5 % of a few points 1.2 m over their floors, and comes back under 2 %. That is mostly the other part of a house the map
 holds in two, or the neighbour built against it: without this it covered the rooms whole. From inside the rooms nothing
 stands before them, so while you walk every house stands.
+Only your own eye judges this: a mirror’s camera and the ones that draw shadows stand elsewhere and are not asked.
 
 ## Trees, cars and small things
 
