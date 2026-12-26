@@ -409,6 +409,7 @@
 .tour[data-pair] .tour-hud-slot { left: max(8px, env(safe-area-inset-left, 0px)); right: calc(50% + 4px); pointer-events: auto; }
 .tour[data-pair] .tour-hud { top: 0; left: 4px; right: 0; }
 .tour[data-pair] .tour-title { white-space: normal; }
+.tour[data-pair] .tour-walls { width: 100%; } /* the whole half: at 60 % of it "0 %" broke in two */
 /* The card starts under the close key. */
 .tour[data-pair][data-tight]:not([data-wide]) .tour-side { top: calc(var(--safe-t) + 8px + var(--tap) + 8px); left: calc(50% + 4px); right: max(8px, env(safe-area-inset-right, 0px)); }
 .tour[data-pair][data-tight]:not([data-wide]) .tour-side > * { margin: 0 auto; }

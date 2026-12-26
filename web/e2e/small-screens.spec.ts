@@ -188,6 +188,8 @@ test('the tour on a phone on its side with letters twice as large: no words over
       const all = [...TOUR.filter((s) => s !== '.tour-side'), '.tour-eyebrow', '.tour-side', '.tour-room-label', '.tour-dim-text'];
       await expect.poll(async () => onEachOther(await boxes(page, all, true)), { message: at }).toEqual([]);
       expect(onEachOther(await boxes(page, CARD, true)), `inside the card, ${at}`).toEqual([]);
+      const wrapped = (els: Element[]) => els.filter((e) => e.getBoundingClientRect().height > parseFloat(getComputedStyle(e).fontSize) * 1.9).map((e) => e.textContent);
+      expect(await page.locator('.tour-walls-head > span').evaluateAll(wrapped), `“Walls up” and its number keep their lines, ${at}`).toEqual([]);
       expect(await page.locator('.tour-hud-slot, .tour-side').evaluateAll((els) => els.map((e) => e.scrollWidth - e.clientWidth)), `neither half is cut at its side, ${at}`).toEqual([0, 0]);
       await page.screenshot({ path: `${SHOTS}/small-tour-large-${n}-${w}.png` });
       // What does not fit is a scroll away, in each half on its own.
@@ -339,6 +341,9 @@ test('walking in the lowest window with a mouse: the lamp’s name lies on no ke
     await expect.poll(async () => onEachOther(await boxes(page, ['.walk-aim', '.walk-set', '.topbar > :not(.spacer):not(.views)', '.scenebar', '.scenebar-wrap > .scene-for'])).filter((s) => s.startsWith('.walk-aim')), { message: `pitch ${pitch}` }).toEqual([]);
     await page.screenshot({ path: `${SHOTS}/small-walk-aim-mouse${pitch}.png` });
   }
+  // With no place beside its lamp it stands where the styles put it: over the dot, off the scenes.
+  await page.locator('.walk-aim').evaluate((e: HTMLElement) => { delete e.dataset.beside; e.style.translate = ''; });
+  expect(onEachOther(await boxes(page, ['.walk-aim', '.walk-dot', '.walk-set', '.topbar > :not(.spacer):not(.views)', '.scenebar', '.scenebar-wrap > .scene-for'])).filter((s) => s.startsWith('.walk-aim'))).toEqual([]);
 });
 
 // ---------- outside: the home's sign and the sun's line ----------
