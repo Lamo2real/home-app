@@ -21,7 +21,7 @@ import { HomeCaster } from './caster';
 import { FloorContact } from './contact';
 import { smoothstep } from './ease';
 import { clearGlass, glassThings, realRoom, reflect, reflectYou, type Thing } from './glass';
-import { adaptTo, balance, EXPOSURE, lampLight, liveMood, lum, whiteOf, mix3, moodStep, MOODS, PRESET_SUN, SUN_LEAST, type Mood, type Rgb } from './moods';
+import { adaptTo, balance, EXPOSURE, lampLight, litFrom, liveMood, lum, whiteOf, mix3, moodStep, MOODS, PRESET_SUN, SUN_LEAST, type Mood, type Rgb } from './moods';
 import { drawPlain, noCard } from './no-card';
 import { Pace, PACE, smallScreen, softRatio, type PaceLevel } from './pace';
 import { LEAN, lightRooms, NO_ROOMS, roomShapes, sunInto, sunPatches, sunShare, windowKey, windowLight, type RoomShape, type Rooms, type RoomsLight } from './rooms';
@@ -352,14 +352,16 @@ export class HomeLight {
   /** How much the picture outside the windows is held back, 1: not at all. */
   private held = 1;
 
-  /** The way the building faces you: from its middle to the home's. */
+  /**
+   * The way the building faces you: from its middle to the home's. A house that says from which side it is seen may
+   * have its home elsewhere: then the sun is turned to that side's flank (moods.ts litFrom).
+   */
   private azimuth() {
     const b = this.h.building();
-    if (b) {
-      const c = b.bounds.getCenter(new THREE.Vector3()), [x, z] = b.homeMiddle;
-      if (Math.hypot(x - c.x, z - c.z) > 1) return Math.atan2(x - c.x, z - c.z);
-    }
-    return this.h.facing();
+    if (!b) return this.h.facing();
+    const c = b.bounds.getCenter(new THREE.Vector3()), [x, z] = b.homeMiddle;
+    const home = Math.hypot(x - c.x, z - c.z) > 1 ? Math.atan2(x - c.x, z - c.z) : this.h.facing();
+    return b.seenFrom ? litFrom(home, Math.atan2(b.seenFrom[0], b.seenFrom[1])) : home;
   }
 
   /** Makes the sky's light, and everything that follows from it. */

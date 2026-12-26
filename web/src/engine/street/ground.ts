@@ -185,10 +185,13 @@ varying float vStUp; uniform sampler2D stPhoto; uniform vec4 stPhotoAt; uniform 
 vec2 stPhotoUv(vec2 g, vec4 at, vec2 t) { vec2 q = g - at.xy; return vec2(t.x * q.x - t.y * q.y, t.y * q.x + t.x * q.y) * at.zw + 0.5; }
 float stIn(vec2 uv) { vec2 e = min(uv, 1.0 - uv); return smoothstep(0.0, 0.12, min(e.x, e.y)); }
 // The ground seen from high up: the photo, sharp first, wide round it, faded into what lies there at its rim. Its cars
-// and shadows are painted on, so it only comes with height: nothing of it below 26 m, not even from a window.
+// and shadows are painted on, so it only comes with height: nothing of it below 26 m, not even from a window. Its own
+// sun is in it, so at full strength it would be lit twice, pale as sand (and its shadows twice as black, hence the
+// floor under it). By night those painted shadows would be holes between the lamps: the drawn ground takes over.
+vec3 stTaken(vec3 photo) { return 0.55 * photo + 0.022; }
 vec3 stFromAbove(vec3 c, vec2 g, float share) {
-  float high = share * smoothstep(26.0, 70.0, vStUp); vec2 a = stPhotoUv(g, stWideAt, stWideTurn), b = stPhotoUv(g, stPhotoAt, stPhotoTurn);
-  vec3 w = texture2D(stWide, a).rgb, p = texture2D(stPhoto, b).rgb;
+  float high = share * smoothstep(26.0, 70.0, vStUp) * (1.0 - stNight); vec2 a = stPhotoUv(g, stWideAt, stWideTurn), b = stPhotoUv(g, stPhotoAt, stPhotoTurn);
+  vec3 w = stTaken(texture2D(stWide, a).rgb), p = stTaken(texture2D(stPhoto, b).rgb);
   if (stWideAt.z > 0.0) c = mix(c, w, stIn(a) * high);
   if (stPhotoAt.z > 0.0) c = mix(c, p, stIn(b) * high);
   return c;

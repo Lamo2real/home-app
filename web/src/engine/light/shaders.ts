@@ -10,7 +10,7 @@
 import * as THREE from 'three';
 import { smallScreen } from './pace';
 import { CELLS } from './plan-map';
-import { BOUNCE, lt, maps, MAX_DOORS, MAX_PATCHES, MAX_POINTS, MAX_ROOMS, MAX_STREET_LAMPS, MAX_WINDOWS } from './shared';
+import { BOUNCE, lt, maps, MAX_DOORS, MAX_PATCHES, MAX_POINTS, MAX_ROOMS, MAX_STREET_LAMPS, MAX_WINDOWS, PAST } from './shared';
 
 /** How far the lens blurs what is far away outside, as a share of its distance; the houses across the yard are sharp. */
 const LENS_WIDE = '0.0011';
@@ -484,7 +484,7 @@ const AIR = /* glsl */ `
   #ifdef ENVMAP_TYPE_CUBE_UV
   if (ltHaze.x > 0.0 && ltFar > 0.5) {
     vec3 ltD = ltW - cameraPosition;
-    float ltT = exp(-dot(ltD, ltD) * ltHaze.x * ltHaze.x);
+    float ltL = max(0.0, length(ltD) - ${PAST}), ltT = exp(-ltL * ltL * ltHaze.x * ltHaze.x);
     if (ltT < 0.998) gl_FragColor.rgb = mix(ltBehind(envMap, ltD, ltT), gl_FragColor.rgb, ltT);
   }
   #endif

@@ -24,6 +24,11 @@ const vec = () => ({ value: new Float32Array(4) });
 export const MAX_PATCHES = 3;
 const vecs = (n: number) => ({ value: new Float32Array(4 * n) });
 
+/**
+ * GLSL: how many metres the eye stands further off than it ever does from the sample home (docs/STREET.md "Light"). The
+ * air is thinner by so much: a big building seen whole on a phone, from 350 m, was behind a veil.
+ */
+export const PAST = 'max(0.0, length(cameraPosition) - 200.0)';
 /** How far the house is cut open over the home, 0 .. 1 (surfaces.ts): the street beside it is then held back (engine/street/light.ts). */
 export const homeOpen = { value: 0 };
 /** What each room of the home gets from its own lamps alone, three numbers a room (rooms.ts): for its windows, seen from outside. */
