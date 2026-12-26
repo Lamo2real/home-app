@@ -257,7 +257,11 @@ repository: the app gets it at run time (`house.setHouse`, CONTRACT v1.24). Only
 `auto.ts` makes a believable house from what the map knows: outline, courtyards, floors and kind of roof. A number made
 from the outline picks the rest, so a house looks the same every time and its neighbours look different: old plaster with
 stone round the windows, brick, or a newer rendered block; shops on the ground floor of some; a small house with a tiled
-roof; a tower with big plain windows. An old street front of four floors or more is dressed by the same number: bay windows
+roof, its own paint (white, barn red, butter, blue, sage or brick), a coloured
+front door with a lamp or a little roof over it and a plain door at the back; a tower with big plain windows. A long front (the front door's wall, 27 m or
+more, three floors or more) has a door about every 18 m, one for every stair. The kind of roof is the map's: a pitched one
+stays pitched round a courtyard unless the wings are too narrow to carry it. Windows are divided in one of a few ways, and
+some houses have flower boxes. An old street front of four floors or more is dressed by the same number: bay windows
 one in from its ends or one in its middle, an iron balcony over the door, stones at its corners, arches under the cornice. A
 newer house has balconies in columns, a plain oblong under a pitched roof mostly has gables, an old one dormers. The front door is on the street wall the first view looks at. A big block (700 windows
 or more) has plain windows without stone, and a huge one never more than about 1,500 windows. It is a guess: a believable

@@ -160,6 +160,48 @@ describe('a house from its spec', () => {
     for (const [what, n] of Object.entries(seen)) { expect(n, what).toBeGreaterThan(15); expect(n, what).toBeLessThan(225); }
   });
 
+  const made = (w: number, d: number, more: Partial<Building> = {}, at = 0): Building => ({ ...DEMO_BUILDING, footprint: [[at, 0], [at + w, 0], [at + w, d], [at, d]], holes: undefined, levels: 2, floor: 0, roof: 'pitched', ...more });
+  const doorsOf = (s: HouseSpec, window = 'door') => s.bodies[0]!.fronts.flatMap((f) => (f.windows ?? []).filter((g) => g.window === window).flatMap((g) => g.x));
+
+  it('gives neighbouring small houses their own paint and door, each with a way in at the front and the back', () => {
+    const row = Array.from({ length: 12 }, (_, k) => autoHouse(made(9, 7, {}, k * 11)));
+    expect(new Set(row.map((s) => s.materials.wall!.colour)).size).toBeGreaterThan(3);
+    expect(new Set(row.map((s) => s.windows.door!.colour)).size).toBeGreaterThan(2);
+    for (const s of row) {
+      expect(cleanHouse(structuredClone(s)).error).toBeNull();
+      expect(doorsOf(s)).toHaveLength(1);
+      expect(doorsOf(s, 'back')).toHaveLength(1);
+    }
+  });
+
+  it('puts nothing over a front door that would poke into the eaves or through the cornice', () => {
+    for (let k = 0; k < 60; k++) for (const [levels, levelHeight] of [[1, 2.6], [1, 3], [2, 2.6], [5, 2.6], [5, 3.4]] as const) {
+      const s = autoHouse(made(9 + (k % 5), 7, { levels, levelHeight }, k * 17)), door = s.windows.door!, b = s.bodies[0]!, low = levels > 2 ? b.floors![1]! : b.top;
+      const top = door.surround?.top, lip = door.surround?.width ?? 0;
+      // How far up each thing over a door reaches (build.ts `opening`).
+      const reach = door.height + 0.03 + Math.max(door.lamp ? 0.51 : 0, top === 'gable' ? lip + 0.15 + 0.2 * (door.width + 2 * lip + 0.14) : top === 'hood' ? lip + 0.15 : top === 'key' ? lip + 0.1 : lip);
+      expect(reach, `${k}: ${levels} floors of ${levelHeight} m, ${top ?? 'lamp'}`).toBeLessThan(levels === 2 ? low + 0.8 : low);
+    }
+  });
+
+  it('gives a long block a door for every stair, a good way apart', () => {
+    const s = autoHouse(made(72, 12, { levels: 5 }));
+    expect(cleanHouse(structuredClone(s)).error).toBeNull();
+    const long = s.bodies[0]!.fronts.map((f) => (f.windows ?? []).filter((g) => g.window === 'door' || g.window === 'stair').flatMap((g) => g.x).sort((p, q) => p - q)).filter((x) => x.length > 1);
+    expect(long.length).toBeGreaterThan(0);
+    for (const x of long) x.slice(1).forEach((v, i) => expect(v - x[i]!).toBeGreaterThan(10));
+    expect(build(s).triangles).toBeLessThan(80_000);
+  });
+
+  it('keeps the roof the map says round a courtyard, unless the wings are too narrow to carry one', () => {
+    const court = (in_: number): Building => made(30, 30, { levels: 4, holes: [[[in_, in_], [30 - in_, in_], [30 - in_, 30 - in_], [in_, 30 - in_]]] });
+    const wide = autoHouse(court(9)), narrow = autoHouse(court(1.5));
+    expect(cleanHouse(structuredClone(wide)).error).toBeNull();
+    expect(wide.bodies[0]!.roof.slopes).toBeDefined();
+    expect(narrow.bodies[0]!.roof.slopes).toBeUndefined();
+    expect(build(wide).heights.top).toBeGreaterThan(build(autoHouse({ ...court(9), roof: 'flat' })).heights.top);
+  });
+
   it('stands wherever the frame puts it: turned, moved, and the same size', () => {
     const s = plain(), m = buildHouse(s, housePlace({ frame: { on: 'map', at: [40, 20], turn: 30 } }, 0, [0, 0])), xs = m.solid.home.pos.filter((_, i) => i % 3 === 0), zs = m.solid.home.pos.filter((_, i) => i % 3 === 2);
     expect(Math.hypot(xs[0]! - 40, zs[0]! + 20)).toBeLessThan(0.01);
