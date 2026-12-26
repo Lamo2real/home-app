@@ -36,7 +36,8 @@ A new wording is a new version. Everyone who ticked an older one is gated until 
 ## The gate
 
 No record, or `subscribed: false`, or an old version: every route that touches a home answers **403
-`consent_required`** (`routes/common.py` `home()`). `GET /api/me` still works and says so (`consent`), and the web
+`consent_required`** (`routes/common.py` `home()`; the phone camera's `/api/snap/*` asks the same of the
+code's home, `routes/snap.py`). Turning such a person off and on leaves their daylight lamps alone (`people.py`). `GET /api/me` still works and says so (`consent`), and the web
 app then shows one screen in place of everything else (`web/src/ui/ConsentGate.tsx`): **the box** with the exact words
 (`web/src/lib/consent.ts`), never ticked for the person, and **Start**; or **Sign out**; or **Delete my account**, which
 asks first. After the tick Lumen starts again. When the words have changed since the page was loaded (409

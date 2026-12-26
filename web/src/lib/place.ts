@@ -233,7 +233,8 @@ function download(url: string): Promise<Uint8Array> {
 
 // ---------- this device's copy ----------
 
-const DB = 'lumen-place', STORE = 'files', PACK = 'pack';
+export const PLACE_DB = 'lumen-place';
+const STORE = 'files', PACK = 'pack';
 /** Bytes, not Blobs: some browsers lose a kept Blob. */
 type Kept = Pick<Place, 'id' | 'savedAt' | 'bytes'> & { who: string; json: Uint8Array };
 
@@ -242,7 +243,7 @@ function device<T>(mode: IDBTransactionMode, run: (s: IDBObjectStore) => IDBRequ
   return new Promise((resolve) => {
     const nothing = () => resolve(null);
     try {
-      const open = indexedDB.open(DB, 1);
+      const open = indexedDB.open(PLACE_DB, 1);
       open.onupgradeneeded = () => { open.result.createObjectStore(STORE); };
       open.onerror = nothing;
       open.onsuccess = () => {

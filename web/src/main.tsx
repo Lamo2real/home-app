@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { Auth } from './auth/auth';
 import { readConfig, type BootConfig } from './lib/boot-config';
 import { needsTick } from './lib/consent';
+import { importsForDemo } from './lib/import-store';
 import { startInstallCapture } from './lib/install';
 import { readInvite } from './lib/invite';
 import { forgetPhotos } from './lib/photo-store';
@@ -69,6 +70,7 @@ async function boot(): Promise<Boot | null> {
   if (found.kind === 'unreachable') return null; // an invite stays in the address for the next try
   if (invited) history.replaceState(null, '', '/');
   if (found.kind === 'none') {
+    importsForDemo(true);
     const store = new Store(new DemoProvider(undefined, { fresh: sessionStorage.getItem(DEMO_NEW_KEY) === '1' }));
     followSky(store);
     void store.boot();
@@ -77,9 +79,12 @@ async function boot(): Promise<Boot | null> {
   const cfg = found.config;
   const auth = new Auth(cfg.auth, cfg.region);
   // Somebody else was signed in on this device: the invite is for the person opening it now.
-  if (invited && auth.email?.toLowerCase() !== invited) auth.clear();
+  if (invited && auth.email?.toLowerCase() !== invited) auth.end();
   const provider = new HueApiProvider(cfg.apiBase, () => auth.accessToken());
-  const store = new Store(provider, { status: auth.hasSession ? 'booting' : 'signed_out' });
+  const store = new Store(provider, { status: auth.hasSession ? 'booting' : 'signed_out', stillHere: () => auth.follow() });
+  // Another window signed out, or somebody else signed in: nothing more is saved from this one, and it starts again.
+  auth.onMoved = () => { store.signedOut(); forgetPhotos(); location.assign('/'); };
+  auth.watch();
   followSky(store);
   void store.boot();
   return { store, auth, provider };

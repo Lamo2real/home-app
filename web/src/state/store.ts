@@ -601,7 +601,11 @@ export class Store {
   private messageFrom: 'poll' | 'save' | null = null;
   private messageTimer: ReturnType<typeof setTimeout> | null = null;
 
-  constructor(public provider: Provider, opts: { status?: Status } = {}) {
+  /** False once the device is signed in as somebody else, or as nobody (auth/auth.ts `follow`). */
+  private stillHere: () => boolean;
+
+  constructor(public provider: Provider, opts: { status?: Status; stillHere?: () => boolean } = {}) {
+    this.stillHere = opts.stillHere ?? (() => true);
     const chosen = readSkyPref();
     this.places = new PlaceKeeper(provider, () => (this.state.status === 'signed_out' ? null : this.state.me), (s) => this.set(s));
     this.state = {
@@ -1739,7 +1743,7 @@ export class Store {
 
   private keepOnDevice() {
     const sub = this.state.me?.user.sub;
-    if (this.provider.kind !== 'hue' || !sub || !this.unsaved) return;
+    if (this.provider.kind !== 'hue' || !sub || !this.unsaved || !this.stillHere()) return;
     const copies = this.copies.slice(0, KEPT_COPIES); // not all of them: the storage is small
     const was = this.kept;
     this.kept = keepUnsent(sub, { base: this.savedLayout, layout: this.state.layout, tried: this.tried, copies }, was, !this.state.online);
