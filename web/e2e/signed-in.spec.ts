@@ -32,7 +32,7 @@ test('a scene that could not be saved says so on the card itself', async ({ page
   const card = page.getByRole('dialog', { name: 'New scene' });
   await card.getByLabel('Name', { exact: true }).fill('Film night');
   await card.getByRole('button', { name: 'Save', exact: true }).click();
-  await expect(card.getByRole('alert')).toHaveText('Lumen couldn’t save it. Check your internet and try again.');
+  await expect(card.getByRole('alert')).toHaveText('Lumen isn’t answering right now. Try again in a moment.');
   await expect(card.getByRole('alert')).toBeInViewport();
 });
 
@@ -48,6 +48,33 @@ test('when the home can’t be reached, there is still a way to sign out', async
   const revoked = page.waitForRequest((r) => !!r.headers()['x-amz-target']?.endsWith('.RevokeToken'));
   await page.getByRole('button', { name: 'Yes, sign me out' }).click();
   await revoked;
+});
+
+test('a fault on a scene card is gone once that card is, also after Delete', async ({ page }) => {
+  await api(page);
+  const film = { id: 'c1', name: 'Film night', rooms: {}, default: { on: true, brightness: 40, mirek: 366 } };
+  await page.route('**/api/scenes', (r) => r.fulfill({ json: { scenes: [film] } }));
+  await page.route('**/api/scenes/**', (r) => (r.request().method() === 'DELETE' ? r.fulfill({ json: {} }) : r.fulfill(fail(500, 'internal_error'))));
+  await open(page, '/scenes');
+  await page.getByRole('button', { name: 'Change Film night' }).click();
+  const card = page.getByRole('dialog', { name: /Film night|scene/i }).first();
+  await card.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(card.getByRole('alert')).toBeVisible();
+  await card.getByRole('button', { name: 'Delete' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Delete', exact: true }).click();
+  await expect(card).toHaveCount(0);
+  await page.getByRole('button', { name: 'New scene' }).click();
+  await expect(page.getByRole('dialog', { name: 'New scene' })).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'New scene' }).getByRole('alert')).toHaveCount(0);
+});
+
+test('while Hue is busy there is still a way to sign out', async ({ page }) => {
+  await api(page);
+  await page.route('**/api/home', (r) => r.fulfill(fail(429, 'hue_busy')));
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Hue is busy' })).toBeVisible();
+  await page.getByRole('button', { name: 'Sign out…' }).click();
+  await expect(page.getByRole('button', { name: 'Yes, sign me out' })).toBeVisible();
 });
 
 test('a Hue room with no lamps has no switch that does nothing', async ({ page }) => {

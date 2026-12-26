@@ -180,6 +180,7 @@ export function ScenesPage() {
   const [saving, setSaving] = useState(false);
   // The message at the top is behind the editor's card: a save that did not work is said on the card too.
   const [saveFailed, setSaveFailed] = useState(false);
+  const message = useApp((s) => s.message);
   const [adding, setAdding] = useState<string | null>(null);
   // Deleting a saved scene asks first: it can't be brought back.
   const [deleting, setDeleting] = useState<{ id: string; name: string } | null>(null);
@@ -189,6 +190,8 @@ export function ScenesPage() {
   const scenes = store.scenes;
   // A room picked here can be deleted in the Hue app meanwhile: back to the whole home.
   useEffect(() => { if (scope && home && !home.rooms.some((r) => r.id === scope)) setScope(null); }, [scope, home]);
+  // However the card closes (also by Delete), the next one opens without the last one's fault.
+  useEffect(() => { if (!editing) setSaveFailed(false); }, [editing]);
   // Loaded again with the editor open, its step of Back is left over: out with it (lib/home-history.ts).
   useEffect(() => {
     const drop = () => dropCardStep();
@@ -390,8 +393,8 @@ export function ScenesPage() {
           <ModeEditor
             key={editing.draft.id} // a duplicate opens as itself, not on top of the original's draft
             home={home} initial={editing.draft} saved={editing.saved} busy={saving}
-            onClose={() => { if (!saving) { setEditing(null); setSaveFailed(false); } }}
-            error={saveFailed ? 'Lumen couldn’t save it. Check your internet and try again.' : null}
+            onClose={() => { if (!saving) setEditing(null); }}
+            error={saveFailed ? message ?? 'Lumen couldn’t save it. Try again.' : null}
             onSave={save}
             onTry={(d) => store.applySceneObject(sceneFromDraft(d), null)}
             onDuplicate={async (d) => {
