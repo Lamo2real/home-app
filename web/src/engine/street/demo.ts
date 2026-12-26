@@ -173,7 +173,7 @@ export function demoStreet(): StreetSpec {
       }
       for (let v = -120, k = 0; v < 120; v += 6.5, k++) {
         const r = (q: number) => chance(wi, s + 11, k, q);
-        if (r(1) > (w.posts ? 0.7 : 0.5) || !free(v, 0.5)) continue;
+        if (r(1) > (w.posts ? 0.84 : 0.66) || !free(v, 0.5)) continue;
         const off = between(r(2), w.width / 2 + 0.8, wall - 0.75), way = dir + (r(3) < 0.5 ? 0 : 180);
         if (r(4) < 0.16) { if (put(v, off, 'person', dir, 0.7) && !put(v + 0.95, off, r(5) < 0.3 ? 'caller' : 'person', dir + 180 + 14, 0.7)) things.pop(); } // two who talk, or nobody
         else if (r(4) < 0.26) { const [x, y] = at(v, s * off); if (Math.abs(x + 5) > 23 || Math.abs(y - 8) > 20) put(v, off, 'caller', street, 0.8); } // round the home's own house nobody stands alone

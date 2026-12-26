@@ -259,6 +259,16 @@ describe('the ground', () => {
     expect(at(-9, 37)).toEqual([0, 255, 0, 0]);
     s.dispose();
   });
+  it('lays lawn where nothing is known, gravel along a wall, and paving, not lawn, beside a shopping street', () => {
+    const spec = readStreet({ v: 1, streets: [{ line: [[-40, 40], [40, 40]], width: 6, pavement: [0, 0], paving: 'slabs' }], houses: [{ outline: [[-10, -40], [10, -40], [10, -30], [-10, -30]], eaves: 10 }] }).spec, s = createStreet({ spec, sky: SKY, quality: 'high' });
+    const mat = (s.group.getObjectByName('street-ground') as THREE.Mesh).material as THREE.Material, shader = { uniforms: {} as Record<string, THREE.IUniform>, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader };
+    mat.onBeforeCompile(shader as unknown as THREE.WebGLProgramParametersWithUniforms, null as unknown as THREE.WebGLRenderer);
+    const t = shader.uniforms.stKinds!.value as THREE.DataTexture, f = shader.uniforms.stFine!.value as THREE.Vector3, n = t.image.width as number, at = (e: number, o: number) => { const k = Math.floor((o - f.y) * f.z * n) * n + Math.floor((e - f.x) * f.z * n); return [...(t.image.data as Uint8Array).slice(k * 4, k * 4 + 4)]; };
+    const grass = [0, 0, 255, 0], gravel = [0, 255, 0, 0], slabs = [0, 0, 0, 0];
+    expect(at(30, 0)).toEqual(grass); expect(at(0, -28.8)).toEqual(gravel); expect(at(0, -20)).toEqual(grass);
+    expect(at(0, 40)).toEqual(slabs); expect(at(0, 45.5)).toEqual(slabs); expect(at(0, 34.5)).toEqual(slabs); expect(at(0, 50)).toEqual(grass);
+    s.dispose();
+  });
   it('keeps no second map where nothing needs one', () => {
     const { s, over } = lies(['grass', 'gravel'], 'high');
     expect(over.image.width).toBe(1);
