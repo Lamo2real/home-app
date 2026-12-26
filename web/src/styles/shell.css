@@ -108,5 +108,5 @@
 }
 .splash-card .brand-mark { width: 60px; height: 60px; border-radius: 15px; margin-bottom: 4px; }
 .splash-title { font-size: var(--fs-2xl); font-weight: 650; letter-spacing: -0.02em; line-height: 1.15; }
-.splash-text { max-width: 34ch; color: var(--ink-2); }
+.splash-text { max-width: 34ch; color: var(--ink-2); overflow-wrap: anywhere; } /* a long email address breaks, never leaves the card */
 .splash-actions { display: grid; gap: 10px; width: 100%; margin-top: 8px; }

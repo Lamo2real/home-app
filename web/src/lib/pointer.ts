@@ -21,3 +21,20 @@ export function keepOneArrow(doc: Document = document): () => void {
 
 /** Fill and edge of the computer's own arrow: black with a white edge on a Mac, white with a black edge elsewhere. */
 export const pointerLook = (ua: string): [fill: string, edge: string] => (/Mac OS X|Macintosh/.test(ua) ? ['#000', '#fff'] : ['#fff', '#000']);
+
+/**
+ * A file dropped anywhere but a drop box does nothing: the browser would otherwise open it in place of Lumen, and
+ * what was on the screen (a half-done floor plan) would be gone. A drop box says yes first, with preventDefault.
+ */
+export function keepFileDrops(win: Window = window): () => void {
+  const files = (e: DragEvent) => Array.from(e.dataTransfer?.types ?? []).includes('Files');
+  const over = (e: DragEvent) => {
+    if (e.defaultPrevented || !files(e)) return;
+    e.preventDefault();
+    e.dataTransfer!.dropEffect = 'none';
+  };
+  const drop = (e: DragEvent) => { if (files(e)) e.preventDefault(); };
+  win.addEventListener('dragover', over);
+  win.addEventListener('drop', drop);
+  return () => { win.removeEventListener('dragover', over); win.removeEventListener('drop', drop); };
+}
