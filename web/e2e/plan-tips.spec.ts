@@ -76,6 +76,14 @@ test('the tip covers no room name or tag and names only what is on screen, at ev
     await page.waitForTimeout(400); // the sheet comes up and the plan moves under it
     await checkTip(page, 'bar', `${size}, a room picked`);
     await page.screenshot({ path: `${SHOTS}/plan-tip-${size}-picked.png` });
+    if (width < 768) {
+      // Picking more puts the phone's sheet down again, with its head still saying what is picked.
+      await page.getByRole('button', { name: 'Pick more', exact: true }).click();
+      await expect(page.locator('.plan-panel'), size).toHaveAttribute('data-open', 'false');
+      await checkTip(page, 'bar', `${size}, picking more`);
+      await expect(page.locator('.plan-tip'), size).toContainText('here to see all you can do with it.');
+      await page.screenshot({ path: `${SHOTS}/plan-tip-${size}-more.png` });
+    }
     await page.keyboard.press('Control+a');
     await checkTip(page, 'many', `${size}, everything picked`);
     await page.locator('.plan-tip').getByRole('button', { name: 'Got it' }).click();

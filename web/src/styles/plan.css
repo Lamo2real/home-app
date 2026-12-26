@@ -556,11 +556,11 @@
   .plan-keys { display: none; }
 }
 
-/* The smallest upright phone has no height for another row: while the sheet is down the tip stands in place of its head's
-   words and More (the grab over the whole head still opens it), so the plan keeps its names. */
+/* The smallest upright phone has no height for another row: with the sheet down and nothing picked, the tip stands in place of
+   the head's words and More (the grab over the whole head still opens it), so the plan keeps its names. */
 @media (max-width: 767px) and (max-height: 600px) and (orientation: portrait) {
-  .plan-panel-head:has(> .plan-panel-tip) { padding: 16px 8px 6px; }
-  .plan-panel-head:has(> .plan-panel-tip) > :is(.plan-panel-title, .plan-panel-more) { display: none; }
+  .plan-panel-head:has(> .plan-panel-tip):has(> .plan-panel-more) { padding: 16px 8px 6px; }
+  .plan-panel-head:has(> .plan-panel-tip):has(> .plan-panel-more) > :is(.plan-panel-title, .plan-panel-more) { display: none; }
 }
 /* A phone on its side has no height for another row either, but has the width: the tip takes the title's place. */
 @media (max-width: 767px) and (max-height: 500px) and (orientation: landscape) {
