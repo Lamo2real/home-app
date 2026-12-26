@@ -12,7 +12,7 @@ import { reliefZ } from '../pictures/squeeze';
 import { GROUND_FILES, layers, picture, plainLayers, setOf } from './assets';
 import { boundsOf } from './houses';
 import { outside, type Quality, type StreetLight } from './light';
-import { areaOf, contours, fillRing, hasKerb, readMap, roadMap, shareRing, simplify, toLine, type Area } from './maps';
+import { areaOf, contours, EDGE_RAMP, fillRing, hasKerb, readMap, roadMap, shareRing, simplify, toLine, type Area } from './maps';
 
 export const KERB_M = 0.12;
 const LAYERS = ['asphalt', 'slabs', 'setts', 'gravel', 'grass'] as const;
@@ -20,8 +20,6 @@ const LAYERS = ['asphalt', 'slabs', 'setts', 'gravel', 'grass'] as const;
 const TILE = { asphalt: [2.5, '#747473', '#5e5f60'], slabs: [1.8, '#908c85', '#a29d95'], setts: [1, '#8a8680', '#85817b'], gravel: [2, '#aeaaa1', '#a2998a'], grass: [1.4, '#5e6a3a', '#5b6146'] } as const;
 /** Kinds of ground that are no picture but a look of their own, in the order of their place in `stOver`. */
 const OWN_LOOK: readonly AreaKind[] = ['bed', 'water', 'rock'];
-/** Over how many cells a path's edge goes from all to nothing: wide enough that reading between the cells stays straight once the shader sharpens it. */
-const PATH_RAMP = 2.5;
 /** The most pieces of line all car parks of one street are painted with. */
 const BAY_PIECES = 1500;
 const inside = (ring: readonly P2[], [x, y]: P2): boolean => ring.reduce((odd, a, i) => { const b = ring[(i + 1) % ring.length]!; return a[1] > y !== b[1] > y && x < a[0] + ((y - a[1]) / (b[1] - a[1])) * (b[0] - a[0]) ? !odd : odd; }, false);
@@ -146,13 +144,20 @@ export function* buildGround(spec: StreetSpec, light: StreetLight, quality: Qual
             paved[k] = 1;
             if (w.d < s.width / 2 + 0.6) put(k, s.paving === 'setts' && w.d < s.width / 2 + 0.3 ? 'setts' : 'slabs');
           } else {
-            const share = Math.min(1, (s.width / 2 - w.d) / (fine.cell * PATH_RAMP) + 0.5);
+            const share = Math.min(1, (s.width / 2 - w.d) / (fine.cell * EDGE_RAMP) + 0.5);
             if (share > path[k]!) { path[k] = share; laid[k] = s.paving; }
           }
         }
       }
     }
     for (let i = 0; i < cells * cells; i++) if (!paved[i] && road[i]! > 0) put(i, 'gravel');
+    // A kind laid over what is there already, as much of it as its share.
+    const under = new Uint8Array(8);
+    const lay = (i: number, k: AreaKind, share: number) => {
+      under.set(kinds.subarray(i * 4, i * 4 + 4)); if (special) under.set(over.subarray(i * 4, i * 4 + 4), 4);
+      put(i, k);
+      for (let q = 0; q < 4; q++) { kinds[i * 4 + q] = Math.round(under[q]! * (1 - share) + kinds[i * 4 + q]! * share); if (special) over[i * 4 + q] = Math.round(under[4 + q]! * (1 - share) + over[i * 4 + q]! * share); }
+    };
     // Where a house steps aside (clear.ts) lies a small garden and not bare sand: a lawn up to the bushes on its rim (crowd.ts), with a narrow gravel path across each way.
     for (const h of spec.houses) {
       const o = h.outline, box = boundsOf(o), mx = (box[0] + box[2]) / 2, my = (box[1] + box[3]) / 2;
@@ -162,17 +167,13 @@ export function* buildGround(spec: StreetSpec, light: StreetLight, quality: Qual
       fillRing(fine, [o], (i) => {
         if (paved[i] || path[i]! >= 0.5 || road[i]! <= 0) return;
         const e = fine.x0 + ((i % cells) + 0.5) * fine.cell, n = fine.y0 + (Math.floor(i / cells) + 0.5) * fine.cell, x = e - mx, y = n - my;
-        if (toLine(rim, e, n).d > 0.45 && Math.abs(x * ux + y * uy) > 0.75 && Math.abs(x * uy - y * ux) > 0.75) put(i, 'grass');
+        // As for an area: the cells along the lawn's sides take only their share of it.
+        const share = Math.min(1, Math.min(toLine(rim, e, n).d - 0.45, Math.abs(x * ux + y * uy) - 0.75, Math.abs(x * uy - y * ux) - 0.75) / (fine.cell * EDGE_RAMP) + 0.5);
+        if (share > 0) lay(i, 'grass', share);
       });
     }
     // The paths over the yard and its gardens; a path never cuts a real pavement.
-    const under = new Uint8Array(8);
-    path.forEach((share, i) => {
-      if (!(share > 0) || paved[i]) return;
-      under.set(kinds.subarray(i * 4, i * 4 + 4)); if (special) under.set(over.subarray(i * 4, i * 4 + 4), 4);
-      put(i, laid[i]!);
-      for (let q = 0; q < 4; q++) { kinds[i * 4 + q] = Math.round(under[q]! * (1 - share) + kinds[i * 4 + q]! * share); if (special) over[i * 4 + q] = Math.round(under[4 + q]! * (1 - share) + over[i * 4 + q]! * share); }
-    });
+    path.forEach((share, i) => { if (share > 0 && !paved[i]) lay(i, laid[i]!, share); });
     // An area takes only its share of the cells on its edge: first of what lay there before all areas, then of the areas
     // before it, so two lawns side by side leave no seam.
     const maps = special ? [kinds, over] : [kinds], bare = maps.map((m) => m.slice()), taken = new Float32Array(cells * cells), old = new Float32Array(8);
@@ -473,7 +474,8 @@ vec3 stMirrored(vec2 from, vec3 d) {
   let pieces = 0;
   const line = (a: P2, b: P2) => {
     const l = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.ceil(l / 1.25), ux = (b[0] - a[0]) / (l || 1), uy = (b[1] - a[1]) / (l || 1);
-    for (let i = 0; i < n && pieces < BAY_PIECES; i++, pieces++) { const t = (i + 0.5) / n, p: P2 = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; if (!far(p)) quad(p, ux, uy, l / n, 0.1, 0); }
+    // Off the road the ground lies a kerb higher, and paint laid at the road's height would be under it.
+    for (let i = 0; i < n && pieces < BAY_PIECES; i++, pieces++) { const t = (i + 0.5) / n, p: P2 = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; if (!far(p)) quad(p, ux, uy, l / n, 0.1, 0, readMap(road, fine, p[0], p[1]) > 0.1 ? KERB_M : 0); }
   };
   for (const { ring } of lots) {
     // The row runs along the ring's longest side.

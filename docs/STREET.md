@@ -156,7 +156,9 @@ the one the building already has (docs/BUILDING.md).
 
 **Seen from the air** the ground is not one tone. By day asphalt and paving are a cool grey of their own, or a low sun would make them sand; the shade on them is cooler than the sun beside it. A road was laid load by load, each another grey with a straight joint; wheels polish two paler tracks along every lane, with a darker one between them. A pavement lies in strips (`PAVED`): kerb, small stones, slabs where people walk, small stones again up to the houses. Its slabs are nearly one grey (the picture's own chequers are toned down), each stretch from another year, and where somebody dug the hole is closed with asphalt, straight along the joints. A machine without a graphics card leaves all of this out.
 
-**A car park** (`parking`) is asphalt with painted bays. One area is one row: a rectangle as deep as a bay (2 to 7.5 m), which gets a line round it and one every 2.5 m or so along its longest side. Cars parked in it keep the headings the data gives them. A deeper area is plain asphalt. A path without a kerb gives the cells along its edge a share, so a path at any angle has straight sides.
+**A car park** (`parking`) is asphalt with painted bays. One area is one row: a rectangle as deep as a bay (2 to 7.5 m), which gets a line round it and one every 2.5 m or so along its longest side. Cars parked in it keep the headings the data gives them. A deeper area is plain asphalt.
+
+**Straight sides.** Every area, every path without a kerb and the small gardens give the cells along a side their share by the distance to it (`EDGE_RAMP`, fewer cells for a narrow strip), so a side at any angle is a straight line and no row of saw teeth.
 
 Slabs, setts, gravel, grass and asphalt are tiling pictures. Beds (dark earth with low plants), water (dark, with small
 still waves; near its edge and from low down it mirrors the far bank, the trees and the sky) and rock are worked out over the picture that comes nearest; a street without any

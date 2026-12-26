@@ -31,26 +31,42 @@ export function fillRing(a: Area, rings: readonly (readonly P2[])[], put: (i: nu
   }
 }
 
-/** Like `fillRing`, but every cell the ring touches also hears how much of it lies inside, 0..1: read smoothly, a slanted edge is then a straight line, no stairs. */
+/** Over how many cells a side of an area or a path goes from all to nothing: wide enough that reading between the cells stays straight once the ground's shader sharpens it. */
+export const EDGE_RAMP = 2.5;
+
+/**
+ * Like `fillRing`, but every cell near a side hears its share, 0..1, by how far its middle is from that side: read between
+ * the cells, a side at any angle is then a straight line, no stairs and no saw teeth. A narrow strip goes over fewer
+ * cells, so its middle stays whole.
+ */
 export function shareRing(a: Area, ring: readonly P2[], put: (i: number, share: number) => void): void {
-  const n = a.cells, rows = 4, line = new Float32Array(n), xs: number[] = [];
-  let lo = Infinity, hi = -Infinity;
-  for (const p of ring) { lo = Math.min(lo, p[1]); hi = Math.max(hi, p[1]); }
-  for (let j = Math.max(0, Math.floor((lo - a.y0) / a.cell)), j1 = Math.min(n - 1, Math.floor((hi - a.y0) / a.cell)); j <= j1; j++) {
-    let from = n, to = -1;
-    for (let s = 0; s < rows; s++) {
-      const y = a.y0 + (j + (s + 0.5) / rows) * a.cell;
-      xs.length = 0;
-      for (let k = 0; k < ring.length; k++) { const p = ring[k]!, q = ring[(k + 1) % ring.length]!; if (p[1] <= y !== q[1] <= y) xs.push((p[0] + ((y - p[1]) / (q[1] - p[1])) * (q[0] - p[0]) - a.x0) / a.cell); }
-      xs.sort((m, o) => m - o);
-      for (let k = 0; k + 1 < xs.length; k += 2) {
-        const l = Math.max(0, xs[k]!), r = Math.min(n, xs[k + 1]!), i0 = Math.floor(l), i1 = Math.min(n - 1, Math.floor(r));
-        if (r <= l) continue;
-        for (let i = i0; i <= i1; i++) line[i]! += (Math.min(r, i + 1) - Math.max(l, i)) / rows;
-        from = Math.min(from, i0); to = Math.max(to, i1);
+  let twice = 0, round = 0, x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  ring.forEach((p, k) => { const q = ring[(k + 1) % ring.length]!; twice += p[0] * q[1] - q[0] * p[1]; round += Math.hypot(q[0] - p[0], q[1] - p[1]); x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); });
+  // Half the ramp, in metres. Twice the ground over the way round is about how wide a strip is.
+  const half = (Math.min(EDGE_RAMP, Math.max(1, Math.abs(twice) / (round || 1) / a.cell)) * a.cell) / 2;
+  const first = (v: number, from: number) => Math.max(0, Math.ceil((v - from) / a.cell - 0.5)), last = (v: number, from: number) => Math.min(a.cells - 1, Math.floor((v - from) / a.cell - 0.5));
+  const i0 = first(x0 - half, a.x0), i1 = last(x1 + half, a.x0), j0 = first(y0 - half, a.y0), j1 = last(y1 + half, a.y0), w = i1 - i0 + 1;
+  if (w <= 0 || j1 < j0) return;
+  const near = new Float32Array(w * (j1 - j0 + 1)).fill(half), inside = new Uint8Array(near.length);
+  fillRing(a, [ring], (i) => { inside[(Math.floor(i / a.cells) - j0) * w + (i % a.cells) - i0] = 1; });
+  ring.forEach((p, k) => {
+    const q = ring[(k + 1) % ring.length]!, dx = q[0] - p[0], dy = q[1] - p[1], long = dx * dx + dy * dy || 1;
+    for (let j = first(Math.min(p[1], q[1]) - half, a.y0), end = last(Math.max(p[1], q[1]) + half, a.y0); j <= end; j++) {
+      const y = a.y0 + (j + 0.5) * a.cell;
+      // Only the piece of the side that comes near this row: a long slanted side would else cost its whole box.
+      let t0 = 0, t1 = 1;
+      if (dy) { const u = (y - half - p[1]) / dy, v = (y + half - p[1]) / dy; t0 = Math.max(0, Math.min(u, v)); t1 = Math.min(1, Math.max(u, v)); }
+      if (t0 > t1) continue;
+      const from = p[0] + dx * t0, to = p[0] + dx * t1;
+      for (let i = first(Math.min(from, to) - half, a.x0), stop = last(Math.max(from, to) + half, a.x0); i <= stop; i++) {
+        const x = a.x0 + (i + 0.5) * a.cell, t = Math.min(1, Math.max(0, ((x - p[0]) * dx + (y - p[1]) * dy) / long)), c = (j - j0) * w + i - i0;
+        near[c] = Math.min(near[c]!, Math.hypot(x - p[0] - dx * t, y - p[1] - dy * t));
       }
     }
-    for (let i = from; i <= to; i++) { if (line[i]! > 0.001) put(j * n + i, Math.min(1, line[i]!)); line[i] = 0; }
+  });
+  for (let c = 0; c < near.length; c++) {
+    const share = 0.5 + ((inside[c] ? 1 : -1) * near[c]!) / (2 * half);
+    if (share > 0.001) put((j0 + Math.floor(c / w)) * a.cells + i0 + (c % w), Math.min(1, share));
   }
 }
 
