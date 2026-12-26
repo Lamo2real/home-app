@@ -310,14 +310,16 @@ describe('a game controller', () => {
   let pad: { axes: number[]; down: number[] } | null = null;
   beforeEach(() => {
     pad = null;
-    Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: () => [pad && { connected: true, mapping: 'standard', axes: pad.axes, buttons: Array.from({ length: 17 }, (_, i) => ({ pressed: pad!.down.includes(i), value: 0 })) }] });
+    // A counted function of its own, not a spy put on afterwards: putting a spy back (again, in the hook for every test)
+    // would hand the made-up controller on to the tests that come next.
+    Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: vi.fn(() => [pad && { connected: true, mapping: 'standard', axes: pad.axes, buttons: Array.from({ length: 17 }, (_, i) => ({ pressed: pad!.down.includes(i), value: 0 })) }]) });
   });
   afterEach(() => { delete (navigator as { getGamepads?: unknown }).getGamepads; });
   const now = async (axes: number[], ...down: number[]) => { pad = { axes, down }; await pass(PAD.every + 20); };
   const REST = [0, 0, 0, 0];
 
   it('is asked for only once there is one; then the words name its button, and each button does its own', async () => {
-    const asked = vi.spyOn(navigator, 'getGamepads');
+    const asked = navigator.getGamepads;
     await draw({ aim: LAMP });
     await pass(1000);
     expect(asked).toHaveBeenCalledTimes(1);
