@@ -190,11 +190,16 @@ export function autoHouse(b: Building, toward: P2 = [0, 1]): HouseSpec {
   const dormers = pitch.map((i) => { const e = edges[i]!, n = windowBays(e.length); return { edge: i, x: Array.from({ length: n }, (_, k) => round2(((k + 0.5) * e.length) / n)).filter((x, k) => k % 2 === 1 && x > 3 && x < e.length - 3), z: round2(top + 0.75), window: 'dormer', width: 1.35, height: 1.35, back: 0.75, deep: 2.6, material: 'cap', roof: 'slope', top: (pick(11, 2) ? 'gable' : 'flat') as 'gable' | 'flat' }; }).filter((d) => d.x.length);
 
   // A house file holds so many windows and no more (lib/house-spec.ts). A tower of very many floors and walls would
-  // have more, each wall keeping a column of them: its narrowest walls are left blank until the rest fit, every other
-  // one first, so that a round tower has no blind side. Never the wall with the front door.
+  // have more, each wall keeping a column of them: its narrowest walls are left blank until the rest fit. Walls within
+  // half a metre count as one width, and among those every other one goes first, then every other one of what is left,
+  // and so on, so that a round tower has no blind side. Never the wall with the front door.
   const held = (f: HouseFront) => (f.windows ?? []).reduce((n, g) => n + g.x.length * g.z.length, 0);
   let tooMany = fronts.reduce((n, f) => n + held(f), 0) + dormers.reduce((n, d) => n + d.x.length, 0) - HOUSE_LIMITS.openings;
-  for (const i of all.filter((i) => i !== doorEdge).sort((i, j) => Math.round(edges[i]!.length - edges[j]!.length) || (j % 2) - (i % 2) || i - j)) {
+  const narrowFirst = all.filter((i) => i !== doorEdge).sort((i, j) => edges[i]!.length - edges[j]!.length), width: number[] = [];
+  let from = -1;
+  for (const i of narrowFirst) { if (edges[i]!.length > from + 0.5) from = edges[i]!.length; width[i] = from; }
+  const turn = (i: number) => i & -i || edges.length; // odd walls 1, then 2, 4, 8 ..., the first wall last
+  for (const i of narrowFirst.sort((i, j) => width[i]! - width[j]! || turn(i) - turn(j) || i - j)) {
     if (tooMany <= 0) break;
     tooMany -= held(fronts[i]!);
     delete fronts[i]!.windows;

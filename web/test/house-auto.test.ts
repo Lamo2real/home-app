@@ -82,6 +82,30 @@ describe('a made-up house (docs/BUILDING.md "Without a HouseSpec")', () => {
     expect(wrong).toEqual([]);
   });
 
+  it('spreads a huge round tower’s blank walls all round it, and leaves the narrow walls of an uneven one blank first', () => {
+    const tower = (footprint: P[], levels: number) => {
+      const body = autoHouse({ footprint, levels, levelHeight: 3, floor: 1, roof: 'flat', origin: [0, 0] }).bodies[0]!, o = body.outline;
+      const long = o.map((p, i) => Math.hypot(o[(i + 1) % o.length]![0] - p[0], o[(i + 1) % o.length]![1] - p[1]));
+      return { long, lit: body.fronts.map((f) => !!f.windows), door: body.fronts.map((f) => !!f.windows?.some((g) => g.window === 'door')) };
+    };
+    // Sides of 2π m, and of 6.5 m: there the centimetre the outline is rounded to puts some on each side of a half.
+    for (const side of [2 * Math.PI, 6.5]) for (const levels of [80, 120, 200]) for (const walls of [20, 40, 90, 91, 200]) {
+      const r = side / (2 * Math.sin(Math.PI / walls)), { lit } = tower(Array.from({ length: walls }, (_, i): P => [Math.cos((i / walls) * Math.PI * 2) * r, Math.sin((i / walls) * Math.PI * 2) * r]), levels);
+      let run = 0, blind = 0;
+      for (let i = 0; i < lit.length * 2; i++) { run = lit[i % lit.length] ? 0 : run + 1; blind = Math.max(blind, run); }
+      // No side is blind: from one wall with windows to the next is at most twice as far as if they stood evenly.
+      expect(blind, `${side} m, ${levels} floors, ${walls} walls`).toBeLessThan((2 * lit.length) / lit.filter(Boolean).length);
+    }
+    // Uneven walls: never a blank one clearly wider than one with windows (the door's wall keeps its own).
+    for (let seed = 1; seed <= 100; seed++) {
+      let s = seed;
+      const rnd = () => (s = (s * 48271) % 2147483647) / 2147483647, walls = 40 + Math.floor(rnd() * 60);
+      const { long, lit, door } = tower(Array.from({ length: walls }, (_, i): P => { const a = ((i + 0.7 * rnd()) / walls) * Math.PI * 2; return [Math.cos(a) * walls * 1.2, Math.sin(a) * walls * 1.2]; }), 120);
+      const widestBlank = Math.max(0, ...long.filter((_, i) => !lit[i])), narrowestLit = Math.min(...long.filter((_, i) => lit[i] && !door[i]));
+      expect(widestBlank, `seed ${seed}`).toBeLessThan(narrowestLit + 0.6);
+    }
+  });
+
   it('keeps the balcony over the door inside a street wall of one or two windows', () => {
     // Narrow fronts of an old block of four floors and more, where a balcony 2.4 m wide does not always fit.
     const wrong: string[] = [];
