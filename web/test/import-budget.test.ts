@@ -3,7 +3,7 @@ import {
   importErrorText, isNoScan, nextUtcMidnight, outOfReads, outOfReadsText, resetTimeText, SCAN_KEY, scanKeeper, waitForJob,
   type ImportApi, type ImportInfo, type Job, type Scan,
 } from '../src/lib/layoutImport';
-import { hasCode } from '../src/providers/types';
+import { hasCode, ProviderError } from '../src/providers/types';
 
 const hhmm = (d: Date) => new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(d);
 const scan = (id: string): Scan => ({ id, createdAt: '', planReads: 0, roomReads: 0, photos: 0, plans: 0, usage: { inputTokens: 0, outputTokens: 0, calls: 0 } });
@@ -126,5 +126,44 @@ describe('waiting for a read', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it.each([
+    ['no internet', () => Promise.reject(new ProviderError('network', 'No connection.'))],
+    ['a sign-in that could not be checked', () => Promise.reject(new ProviderError('auth_unavailable', 'Later.'))],
+    ['a busy server', () => Promise.reject(new ProviderError('http_429', 'Busy.', 429))],
+    ['a server in trouble', () => Promise.reject(new ProviderError('http_503', 'Down.', 503))],
+    ['a check that is never answered', () => new Promise<never>(() => {})],
+  ])('one check lost to %s does not throw the read away', async (_, lost) => {
+    vi.useFakeTimers();
+    try {
+      let n = 0;
+      const api = { job: () => { n += 1; return n === 3 ? lost() : Promise.resolve(job(n >= 5 ? 'done' : 'running')); } } as unknown as ImportApi;
+      const read = waitForJob(api, job('queued'));
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect((await read).status).toBe('done');
+      expect(n).toBe(5);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a real answer still ends the wait at once: the job is gone, or the session is over', async () => {
+    for (const e of [new ProviderError('no_job', 'Gone.', 404), new ProviderError('signed_out', 'Sign in again.', 401)]) {
+      const check = vi.fn().mockRejectedValue(e);
+      await expect(waitForJob({ job: check } as unknown as ImportApi, job('queued'), { everyMs: 1 })).rejects.toBe(e);
+      expect(check).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it('with no internet for good, it gives up at the time limit', async () => {
+    const api = { job: () => Promise.reject(new ProviderError('network', 'No connection.')) } as unknown as ImportApi;
+    await expect(waitForJob(api, job('queued'), { everyMs: 1, timeoutMs: 20 })).rejects.toMatchObject({ code: 'timeout' });
+  });
+
+  it('stopped by the person while a check is on its way: a late answer changes nothing', async () => {
+    const ctl = new AbortController();
+    const api = { job: async () => { ctl.abort(); return job('done'); } } as unknown as ImportApi;
+    await expect(waitForJob(api, job('queued'), { everyMs: 1, signal: ctl.signal })).rejects.toMatchObject({ code: 'cancelled' });
   });
 });

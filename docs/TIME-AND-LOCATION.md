@@ -62,9 +62,11 @@ once.
      Nominatim only when the owner searches.
    - Respect Nominatim's policy: at most one request per second, no autocomplete, the attribution
      "Search by OpenStreetMap" shown, and a clear error when it fails. The error points at the other
-     way in that is on screen: the pin on the map, or, before a home is saved and so with no map, the
-     two numbers (which open).
-2. **Map with a draggable pin:**
+     way in that is on screen: the pin on the map, or, with no map shown, the two numbers (which open).
+2. **Map with a draggable pin**, only after a press (the owner's rule: no map server is asked by itself):
+   - Under the saved place stands **Show the map**, with "The map comes from OpenStreetMap. It is asked for the
+     streets around your home." Until that press, or until a place that was found is picked, nothing is asked of
+     OpenStreetMap. It is asked anew on each visit to the page. The privacy line at the foot of the page says so too.
    - Leaflet with OpenStreetMap tiles, `https://tile.openstreetmap.org/{z}/{x}/{y}.png`.
    - Zoomed to the building, around zoom 18. The owner drags the pin, or taps the map, onto the exact
      building.

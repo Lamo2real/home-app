@@ -218,14 +218,49 @@
 .toast:not(:has(.btn)) { padding: 12px 16px; } /* only words: as much room after them as before */
 /* Hue busy: a quiet note. Nothing to press, so it never catches a tap meant for the home. */
 .toast.quiet { color: var(--ink-2); pointer-events: none; }
+/* No internet: one line, then the one word (Shell.tsx OfflineNote). On the Plan it stands below the bar of tools and what is said under it. */
+.toast.offline[data-small] { gap: 8px; padding: 5px 12px; border-radius: var(--r2); font-size: var(--fs-s); font-weight: 600; animation: none; }
+/* On a phone's Home it stands at the left, beside the line about the sun. */
+@media (max-width: 767px) { .main[data-home] > .toast.offline[data-small] { gap: 6px; margin-left: 0; padding: 5px 8px; } }
+/* Held upright, the line about the sun, in the middle, would reach under it: the line keeps clear of the word. The word
+   is given the room of its widest letters (3.2 rem, a wide font) and 30 px of dot and air, so both know its width. */
+@media (max-width: 479px) {
+  .main[data-home] > .toast.offline[data-small] { justify-content: center; min-width: calc(3.2rem + 30px); }
+  .main[data-home]:has(> .toast.offline[data-small]) .sky-row { padding-left: calc(var(--gutter-p) + 3.2rem + 32px); }
+}
+.main:has(> .plan) > .toast.offline { top: calc(10px + var(--plan-bar-h, 110px) + 8px + var(--safe-t)); }
+@media (min-width: 768px) { .main:has(> .plan) > .toast.offline { top: calc(14px + var(--plan-bar-h, 58px) + 66px + var(--safe-t)); } }
 .empty { padding: 28px; text-align: center; color: var(--ink-2); display: grid; gap: 12px; justify-items: center; }
 
 .groove { height: 2px; margin: 0; border: 0; background: linear-gradient(var(--groove) 50%, var(--groove-lit) 50%); }
 
-/* Windows' high contrast mode paints its own colours: keep every edge. */
+/* Windows' high contrast mode paints its own colours: keep every edge, what is chosen, and nothing to see through.
+   !important, for the files after this one say their own colours of the same things. */
 @media (forced-colors: active) {
-  .plate, .panel, .glass, .btn, .chip, .seg, .input, .select, .value, .switch::before, .switch::after, .opal { border: 1px solid ButtonText; }
-  .switch:is([aria-checked='true'], [data-on='true'])::before, .opal[data-on='true'] { background: Highlight; forced-color-adjust: none; }
+  .plate, .panel, .glass, .btn, .chip, .seg, .input, .select, .value, .switch::before, .switch::after, .opal, .scene-chip { border: 1px solid ButtonText; }
+  .plate, .panel, .glass, .tour .card, .tour .tour-legend { background-color: Canvas !important; }
+  .btn, .chip, .view-switch, .scene-chip, .room-tag-pill, .hotspot-label, .tour-btn { background-color: ButtonFace !important; }
+  .view-switch > button { border-color: ButtonFace !important; }
+  .view-switch > button[aria-pressed='true'] { border-color: Highlight !important; }
+  .switch:is([aria-checked='true'], [data-on='true'])::before, .opal[data-on='true']:not(:where(.bead > .opal)) { background: Highlight; forced-color-adjust: none; }
+  /* A bead's colour is the thing you choose: it stays its own, and the picked one has the system's ring. */
+  .bead > .opal { forced-color-adjust: none; }
+  .bead[aria-pressed='true'] > .opal { outline-color: Highlight; }
+  /* The one that is chosen: the page, the scene, the tool, the room. A lamp's mark, a glass bead and a switch have a sign of their own. */
+  :is([aria-current='page'], [aria-pressed='true'], [aria-checked='true'], [aria-selected='true']):not([role='switch'], .switch, .hotspot, .bead) {
+    background: Highlight !important; color: HighlightText !important; forced-color-adjust: none;
+    & :not(.photo, .photo *, .opal, .opal *, .scene-tick, .scene-tick *) { color: inherit !important; }
+    &:focus-visible { outline-color: ButtonText; }
+  }
+  /* A slider: its line, filled up to where it stands; warmth and colour keep the colours you choose from. */
+  .slider { forced-color-adjust: none; }
+  .slider::-webkit-slider-runnable-track { border: 1px solid ButtonText; background: linear-gradient(Highlight 0 0) 0 0 / var(--lit-to) 100% no-repeat, Canvas; box-shadow: none; }
+  .slider::-moz-range-track { border: 1px solid ButtonText; background: linear-gradient(Highlight 0 0) 0 0 / var(--lit-to) 100% no-repeat, Canvas; box-shadow: none; }
+  .slider::-webkit-slider-thumb { border: 2px solid ButtonText; background: ButtonFace; box-shadow: none; }
+  .slider::-moz-range-thumb { border: 2px solid ButtonText; background: ButtonFace; box-shadow: none; }
+  .slider:focus-visible { outline-color: Highlight; }
   .shell::before { display: none; }
 }
+/* Larger letters: a row is as high as its two lines, never squeezed over the next one; the list scrolls. */
+.side-list, .room-view .light-rows { grid-auto-rows: max-content; }
 @media (prefers-contrast: more) { .plate, .panel, .glass, .btn, .chip, .segmented, .value, .input { outline: 1px solid var(--ink-2); outline-offset: -1px; } }

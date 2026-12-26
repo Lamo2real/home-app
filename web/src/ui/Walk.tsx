@@ -19,7 +19,7 @@ import { useWindowViews, viewsLine, windowViewsUrl } from '../lib/window-views';
 import { scenesByPad, useWalkPad } from './walk-pad';
 import { WalkMap } from './WalkMap';
 import '../styles/walk-play.css';
-import { navigate } from './context';
+import { navigate, useApp } from './context';
 import { COARSE_QUERY, useMediaQuery } from './media';
 
 /** A finger or a pen, not a mouse: the stick shows and the words say "drag". */
@@ -63,10 +63,11 @@ export function WalkHud({ house, aim, coarse, stick, sheet, bigMap = false, onBi
   /** A wall's sheet or a window's card is open: it has the mouse, so no note asks for a click on the view. */
   sheet: boolean;
 }) {
-  const [hint, setHint] = useState(true);
+  // 0: gone; else which showing it is, so asking again while it is still up gives it its whole time again.
+  const [hint, setHint] = useState(1);
   useEffect(() => {
     if (!hint) return;
-    const t = setTimeout(() => setHint(false), HINT_MS);
+    const t = setTimeout(() => setHint(0), HINT_MS);
     return () => clearTimeout(t);
   }, [hint]);
 
@@ -141,7 +142,7 @@ export function WalkHud({ house, aim, coarse, stick, sheet, bigMap = false, onBi
   // Freed mid-walk (Esc, another window): a click on the view locks it again.
   const freed = locks && !mouse!.locked && !mouse!.asking && !sheet;
   // The note takes the hint's place at once (More still shows the hint).
-  useEffect(() => { if (freed) setHint(false); }, [freed]);
+  useEffect(() => { if (freed) setHint(0); }, [freed]);
 
   // The mouse locked to the view: the arrow stands in the middle, and a press shows on the lamp's name.
   const arrow = locks && mouse!.locked;
@@ -208,7 +209,7 @@ export function WalkHud({ house, aim, coarse, stick, sheet, bigMap = false, onBi
             <EyesIcon size={20} strokeWidth={1.8} aria-hidden="true" />
             <span className="walk-row-text"><span className="walk-row-name">{third ? 'My eyes' : 'From behind'}{!coarse && <kbd className="walk-key">V</kbd>}</span><span className="walk-row-state">{third ? 'See the room as you would see it.' : 'See yourself walk.'}</span></span>
           </button>
-          <button type="button" className="walk-row" aria-label="How to walk around" onClick={() => { setSettings(false); setHint(true); }}>
+          <button type="button" className="walk-row" aria-label="How to walk around" onClick={() => { setSettings(false); setHint((n) => n + 1); }}>
             <HelpCircle size={20} strokeWidth={1.8} aria-hidden="true" />
             <span className="walk-row-text"><span className="walk-row-name">How to walk</span><span className="walk-row-state">Look round, walk and tap.</span></span>
           </button>
@@ -340,16 +341,33 @@ function Stick({ house }: { house: House | null }) {
 /** A window tapped while walking: how many photos of its view there are, and the way to take them. */
 export function WalkWindowCard({ id, onClose }: { id: string; onClose: () => void }) {
   const views = useWindowViews(id);
+  const demo = useApp((s) => s.mode === 'demo'); // it keeps no photos: the page for them is a dead end, and going there ends the walk
+  const close = useRef(onClose);
+  close.current = onClose;
+  // Escape closes the card alone. The walk hears keys on the window too, and would end with it, so the card hears them first.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const own = (e.target as Element).closest?.('[role="dialog"], [role="listbox"], [role="alertdialog"]');
+      if (e.key !== 'Escape' || (own && !own.classList.contains('walk-window'))) return; // a list or a card with its own Escape
+      e.preventDefault();
+      e.stopPropagation();
+      close.current();
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, []);
   return (
     <section className="walk-window glass" role="dialog" aria-label="This window">
       <div className="walk-window-head">
         <h2 className="walk-window-title">This window</h2>
         <button className="btn ghost rp-close" onClick={onClose} aria-label="Close"><X size={18} aria-hidden="true" /></button>
       </div>
-      <p className="walk-window-line">{viewsLine(views)}</p>
-      <button className="btn primary large" onClick={() => navigate(windowViewsUrl(id))}>
-        <Mountain size={18} aria-hidden="true" /> {views.length ? 'See the photos of the view' : 'Take photos of the view'}
-      </button>
+      <p className="walk-window-line">{demo ? 'Photos of the view need you to sign in. Here in the demo you can walk on and look around.' : viewsLine(views)}</p>
+      {!demo && (
+        <button className="btn primary large" onClick={() => navigate(windowViewsUrl(id))}>
+          <Mountain size={18} aria-hidden="true" /> {views.length ? 'See the photos of the view' : 'Take photos of the view'}
+        </button>
+      )}
     </section>
   );
 }

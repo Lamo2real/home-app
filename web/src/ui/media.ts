@@ -7,6 +7,11 @@ import { useEffect, useState } from 'react';
 /** A phone-sized window. The sidebar and desktop layouts start at 768 px. */
 export const PHONE_QUERY = '(max-width: 767px)';
 export const WIDE_QUERY = '(min-width: 768px)';
+/**
+ * Room for Settings' list and the chosen screen side by side. An upright tablet (768 to 1023 px) has the side keys too,
+ * which leave no room for both; a phone on its side has narrow ones, so it keeps the two.
+ */
+export const SPLIT_QUERY = '(min-width: 1024px), (min-width: 768px) and (max-height: 500px)';
 /** A finger or a pen, not a mouse. */
 export const COARSE_QUERY = '(pointer: coarse)';
 

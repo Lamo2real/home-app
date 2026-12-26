@@ -31,7 +31,8 @@ export type Pin = { lat: number; lon: number };
 /**
  * The map in Settings → Sun and weather: OpenStreetMap tiles around the home and one big pin the owner
  * drags (or moves by tapping the map, or with the arrow keys when the pin has focus) onto the exact
- * building. `view` changes when the map should jump (a search result was picked); dragging doesn't.
+ * building. It asks OpenStreetMap's server as soon as it is drawn, so it is drawn only after a press
+ * (LocationSettings). `view` changes when the map should jump (a search result was picked); dragging doesn't.
  */
 export function HomeMap({ pin, view, onPin }: { pin: Pin; view: number; onPin: (p: Pin) => void }) {
   const hostRef = useRef<HTMLDivElement>(null);

@@ -95,6 +95,8 @@ export async function signedIn(page: Page, opts: { hue?: MeResponse['hue']; cogn
   });
   const hue = opts.hue ?? { linked: true, clientConfigured: true, bridgeId: 'b' };
   await page.route('**/api/me', (r) => r.fulfill({ json: { user: { sub: 'u', email: 'me@example.com' }, hue } }));
+  // The plan is asked for with or without a bridge. Nothing saved yet, unless a spec stubs its own after this.
+  await page.route('**/api/layout', (r) => r.fulfill({ status: 404, json: { error: { code: 'no_layout', message: 'No layout has been saved yet.' } } }));
 }
 
 /** Collects page errors and console errors from now on. `ignore`: console errors the spec expects; `failedRequests`: count requests that fail too. */

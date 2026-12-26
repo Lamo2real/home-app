@@ -1,5 +1,5 @@
 import { expect, test, type Page } from './test';
-import { isPhone, SHOTS } from './helpers';
+import { goTo, isPhone, SHOTS, signedIn } from './helpers';
 
 const idToken = `x.${Buffer.from(JSON.stringify({ email: 'me@example.com' })).toString('base64url')}.y`;
 
@@ -23,6 +23,7 @@ async function deployed(page: Page, opts: { firstSignIn?: boolean } = {}) {
     return r.fulfill({ json: {} });
   });
   await page.route('**/api/me', (r) => r.fulfill({ json: { user: { sub: 'u', email: 'me@example.com' }, hue: { linked: false, clientConfigured: false } } }));
+  await page.route('**/api/layout', (r) => r.fulfill({ status: 404, json: { error: { code: 'no_layout', message: 'No layout has been saved yet.' } } }));
   return seen;
 }
 
@@ -88,4 +89,92 @@ test('forgot password: code by email, new password, back to sign in', async ({ p
   await expect(page.getByRole('status')).toHaveText('Password changed. Sign in with your new one.');
   await expect(page.getByLabel('Email')).toHaveValue('me@example.com');
   expect(seen).toEqual(['ForgotPassword', 'ConfirmForgotPassword']);
+});
+
+/** What the running store says: the demo home must never stand in for somebody's own. */
+const mode = (page: Page) => page.evaluate(() => window.__lumenStore!.get().mode);
+
+test('opened with no internet: their own Lumen that can’t be reached, never the demo, and it goes on by itself', async ({ page }, info) => {
+  const settings = page.getByRole('heading', { level: 1, name: isPhone(info) ? 'Getting started' : 'Settings' });
+  await signedIn(page, { hue: { linked: false, clientConfigured: true } });
+  await page.goto('/');
+  await expect(settings).toBeVisible();
+  let online = false;
+  // Asked before the stubs under it: the page itself still loads, as from the service worker.
+  for (const url of ['**/config.json', '**/api/**', 'https://cognito-idp.eu-north-1.amazonaws.com/']) {
+    await page.route(url, (r) => (online ? r.fallback() : r.abort('internetdisconnected')));
+  }
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Can\'t reach your home right now' })).toBeVisible();
+  expect(await mode(page)).toBe('hue');
+  online = true;
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await expect(settings).toBeVisible();
+});
+
+test('the very first start with no internet says so, and starts when it is back', async ({ page }) => {
+  let online = false;
+  await deployed(page);
+  await page.route('**/config.json', (r) => (online ? r.fallback() : r.abort('internetdisconnected')));
+  await page.goto('/?invite=1#email=me@example.com');
+  await expect(page.getByRole('heading', { name: 'Can\'t reach Lumen right now' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
+  online = true;
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  // The invite is not lost on the way.
+  await expect(page.getByRole('heading', { name: 'Welcome to Lumen' })).toBeVisible();
+  await expect(page.getByLabel('Email')).toHaveValue('me@example.com');
+  await expect(page).toHaveURL(/\/$/);
+});
+
+test('somebody invited ticks the emails box once, by hand, and is in', async ({ page }, info) => {
+  await signedIn(page);
+  let subscribed = false;
+  const sent: unknown[] = [];
+  const consent = () => ({ subscribed, exempt: false, version: subscribed ? '1' : null, at: null, how: subscribed ? 'retick' : null });
+  await page.route('**/api/me', (r) => r.fulfill({ json: { user: { sub: 'u', email: 'me@example.com' }, hue: { linked: false, clientConfigured: true }, consent: consent() } }));
+  await page.route('**/api/consent', (r) => {
+    sent.push([r.request().method(), r.request().postDataJSON()]);
+    subscribed = true;
+    return r.fulfill({ json: { consent: consent() } });
+  });
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Tick the box to start' })).toBeVisible();
+  const tick = page.getByRole('checkbox', { name: 'Lumen is free. In return, you get emails from Lumen' });
+  await expect(tick).not.toBeChecked();
+  await expect(page.getByRole('navigation')).toHaveCount(0); // nothing of a home to press yet
+  // The browser has drawn it: right after a page with the 3D home, Chromium takes no picture before the first frame.
+  await page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))));
+  await page.screenshot({ path: `${SHOTS}/${info.project.name}-consent.png` });
+  for (const el of await page.locator('.auth-card').locator('button, label').all()) {
+    expect((await el.boundingBox())!.height, await el.textContent() ?? '').toBeGreaterThanOrEqual(47.5);
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+
+  await page.getByRole('button', { name: 'Start', exact: true }).click();
+  await expect(page.getByRole('alert')).toHaveText('Tick the box first. Then press Start.');
+  expect(sent).toEqual([]);
+
+  await page.getByRole('button', { name: 'Delete my account' }).click();
+  await expect(page.getByRole('alertdialog')).toContainText('gone for good');
+  // It rises into place first: a picture before that shows no question.
+  await page.locator('.confirm-backdrop').evaluate((e) => Promise.all(e.getAnimations({ subtree: true }).map((x) => x.finished)));
+  await page.screenshot({ path: `${SHOTS}/${info.project.name}-consent-delete.png` });
+  await page.getByRole('button', { name: 'Keep my account' }).click();
+
+  await tick.check();
+  await page.getByRole('button', { name: 'Start', exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1, name: isPhone(info) ? 'Getting started' : 'Settings' })).toBeVisible();
+  expect(sent).toEqual([['PUT', { subscribed: true, version: '1', how: 'retick' }]]);
+});
+
+test('with no bridge, Getting started comes first once: a try-again on the Plan stays on the Plan', async ({ page }, info) => {
+  await signedIn(page, { hue: { linked: false, clientConfigured: true } });
+  await page.goto('/');
+  await expect(page).toHaveURL(/\/settings\/start$/);
+  await goTo(page, 'Plan', isPhone(info));
+  await expect(page).toHaveURL(/\/plan$/);
+  await page.evaluate(() => window.__lumenStore!.retry());
+  await expect(page.locator('.splash')).toHaveCount(0);
+  await expect(page).toHaveURL(/\/plan$/);
 });

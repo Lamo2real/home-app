@@ -64,3 +64,20 @@ export function landing(pathname: string, search: string, unlinked: boolean): st
   if (unlinked && !isSettingsPath(pathname) && pathname !== '/get-app') return settingsPath('start') + search;
   return null;
 }
+
+/**
+ * `landing` for the first page of a start only: a page load, or a sign-in. The gate draws again whenever a message
+ * comes or a try-again ends, and somebody who has walked to the Plan by then must stay there.
+ */
+export class FirstStop {
+  private landed = false;
+
+  to(pathname: string, search: string, unlinked: boolean): string | null {
+    if (this.landed) return null;
+    this.landed = true;
+    return landing(pathname, search, unlinked);
+  }
+
+  /** Signed out: the next sign-in is a new start. */
+  again() { this.landed = false; }
+}

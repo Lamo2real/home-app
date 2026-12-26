@@ -6,9 +6,10 @@ import type { House } from '../src/engine';
 import * as footsteps from '../src/lib/footsteps';
 import { resetSoundForTests, setSoundSettings } from '../src/lib/sound';
 import { PAD } from '../src/lib/walk-pad';
-import type { Store } from '../src/state/store';
+import { DemoProvider } from '../src/providers/demo';
+import { Store } from '../src/state/store';
 import { StoreContext } from '../src/ui/context';
-import { WalkHud } from '../src/ui/Walk';
+import { WalkHud, WalkWindowCard } from '../src/ui/Walk';
 import { hueHome, light, memoryStorage } from './fake-provider';
 import { hueStore } from './helpers';
 
@@ -92,6 +93,34 @@ describe('the words under the dot', () => {
   });
 });
 
+describe('a window tapped while walking', () => {
+  const card = (s: Store) => act(async () => { root.render(createElement(StoreContext.Provider, { value: s }, createElement(WalkWindowCard, { id: 'w1', onClose() {} }))); });
+  it('has the way to its photos; in the demo, which keeps none, words and no key that leads nowhere', async () => {
+    await card(store);
+    expect(button(' Take photos of the view')).toBeDefined();
+    await card(new Store(new DemoProvider([0, 0])));
+    expect([...el.querySelectorAll('button')].map((b) => b.getAttribute('aria-label'))).toEqual(['Close']);
+    expect(el.textContent).toContain('Photos of the view need you to sign in.');
+  });
+});
+
+describe('Escape on the window card', () => {
+  it('closes the card alone: the walk, which hears keys on the window, never hears it', async () => {
+    const onClose = vi.fn(), walk = vi.fn();
+    window.addEventListener('keydown', walk);
+    await act(async () => { root.render(createElement(StoreContext.Provider, { value: store }, createElement(WalkWindowCard, { id: 'w1', onClose }))); });
+    await press('Escape');
+    expect(onClose).toHaveBeenCalledOnce();
+    expect(walk).not.toHaveBeenCalled();
+    await press('KeyW');
+    expect(walk).toHaveBeenCalledOnce();
+    await act(async () => root.render(null));
+    await press('Escape');
+    expect(walk).toHaveBeenCalledTimes(2);
+    window.removeEventListener('keydown', walk);
+  });
+});
+
 describe('the small map', () => {
   it('on a phone the key in the top row opens the big one, and a press on it puts it away', async () => {
     const onBigMap = vi.fn();
@@ -146,6 +175,20 @@ describe('the small map', () => {
     await click(button('More')); // a phone held upright: behind the one button
     await click(button('Small map'));
     expect(map()).not.toBeNull();
+  });
+});
+
+describe('the hint', () => {
+  it('asked for while it is still up, stays its whole 6 s from then', async () => {
+    const hint = () => el.querySelector('.walk-hint');
+    await draw();
+    await pass(4000);
+    await click(button('More'));
+    await click(button('How to walk around'));
+    await pass(5900);
+    expect(hint()).not.toBeNull();
+    await pass(200);
+    expect(hint()).toBeNull();
   });
 });
 

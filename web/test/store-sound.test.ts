@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ProviderError } from '../src/providers/types';
-import { NORTH_SET_KEY } from '../src/state/store';
+import { DemoProvider } from '../src/providers/demo';
+import { NORTH_SET_KEY, Store } from '../src/state/store';
 import { FakeHue, memoryStorage } from './fake-provider';
 import { bootStore } from './helpers';
 
@@ -101,6 +102,15 @@ describe('store: what plays where', () => {
     expect(played).toEqual([]);
     s.setOnline(false);
     expect(played).toEqual(['error']);
+  });
+
+  it('going offline is quiet in the demo: its pretend lamps go on, and no note is shown', async () => {
+    const s = new Store(new DemoProvider([0, 0]));
+    await s.boot();
+    played.length = 0;
+    s.setOnline(false);
+    expect(played).toEqual([]);
+    s.setVisible(false); // no more polls after this test
   });
 
   it('Plan undo and redo play success; nothing to undo is quiet', async () => {

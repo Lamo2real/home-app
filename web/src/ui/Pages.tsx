@@ -6,6 +6,7 @@ import { Images, Pencil, Plus, Power, Check } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { AppScene, Room } from '../../../shared/contract';
 import { MODE_LIMITS } from '../../../shared/contract';
+import { dropCardStep } from '../lib/home-history';
 import {
   describeMode, draftFromScene, duplicateScene, newDraft, openSuggestions, sceneFromDraft, suggestionScene, type ModeDraft,
 } from '../lib/modes';
@@ -184,6 +185,13 @@ export function ScenesPage() {
   const [deleteFailed, setDeleteFailed] = useState(false);
   const tall = useMediaQuery('(max-width: 479px)');
   const scenes = store.scenes;
+  // Loaded again with the editor open, its step of Back is left over: out with it (lib/home-history.ts).
+  useEffect(() => {
+    const drop = () => dropCardStep();
+    drop();
+    window.addEventListener('popstate', drop);
+    return () => window.removeEventListener('popstate', drop);
+  }, []);
   const builtIn = scenes.filter((s) => s.builtIn);
   const active = useMemo(() => (home ? activeScene(scenes, intendedHome(home, pending), scope) : null), [home, pending, scenes, scope]);
   const activeName = scenes.find((s) => s.id === active)?.name;

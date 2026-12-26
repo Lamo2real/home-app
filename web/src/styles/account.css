@@ -45,6 +45,11 @@
 .auth-spinner { width: 18px; height: 18px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.4); border-top-color: #fff; animation: spin 0.8s linear infinite; }
 .auth-demo { display: inline-flex; align-items: center; min-height: var(--tap); margin-top: 6px; color: var(--link); font-weight: 560; text-decoration: none; }
 
+/* The emails tick (ui/ConsentGate.tsx): the box and its words are one big key. */
+.consent-tick { display: grid; grid-template-columns: 32px minmax(0, 1fr); align-items: start; gap: 14px; padding: 16px; border-radius: var(--r2); background: var(--slot); box-shadow: var(--cut-rim), var(--cut); font-size: var(--fs-l); line-height: 1.45; }
+.consent-tick input { width: 32px; height: 32px; margin: 0; accent-color: var(--enamel); }
+.consent-other { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 8px; margin-top: 4px; }
+
 /* ---------- get the app (docs/INSTALL-AND-SETTINGS.md §1) ---------- */
 .getapp-back { margin: -4px 0 0 -8px; padding: 0 12px 0 6px; }
 @media (min-width: 768px) { .getapp-back { display: none; } }

@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useRef } from 'react';
 import type { Light, LightTarget, Room } from '../../../shared/contract';
 import { lightRgb, rgbToHex, xyToRgb, mirekToRgb } from '../lib/color';
+import { afterStepOut } from '../lib/home-history';
 import { useStore, type AppState, type Store } from '../state/store';
 import { lightWord } from './look/words';
 
@@ -85,6 +86,7 @@ export const REASONS: Record<string, string> = {
 };
 
 export function navigate(path: string) {
+  if (afterStepOut(() => navigate(path))) return; // a panel on Home was closed this moment (lib/home-history.ts)
   if (location.pathname === path) return;
   history.pushState(null, '', path);
   window.dispatchEvent(new PopStateEvent('popstate'));

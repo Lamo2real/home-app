@@ -4,10 +4,14 @@ import type {
   MeResponse, PeopleResponse, PersonResponse, Site, SkyResponse,
 } from '../../../shared/contract';
 import { findBuildings } from '../lib/building';
+import { API_TIMEOUT_MS, CHANGE_TIMEOUT_MS, COMMAND_TIMEOUT_MS, timed } from '../lib/timeout';
 import { errorCode, networkError, ProviderError, type Provider } from './types';
 
 /** The backend takes at most this many commands per request (CONTRACT.md §7). */
 const MAX_COMMANDS_PER_REQUEST = 50;
+
+/** A browser refuses a request that outlives its page over 64 KiB, all of them together: a little under it. */
+const OUTLIVE_MAX_BYTES = 60_000;
 
 /** Talks to our backend (CONTRACT.md §7), which talks to the Hue Remote API. */
 export class HueApiProvider implements Provider {
@@ -15,8 +19,19 @@ export class HueApiProvider implements Provider {
 
   constructor(private base: string, private token: () => Promise<string | null>) {}
 
-  /** An authenticated call to any `/api/*` route (also used by the layout-import client, src/lib/layoutImport.ts). */
-  async request<T>(method: string, path: string, body?: unknown, { signal }: { signal?: AbortSignal } = {}): Promise<T> {
+  /**
+   * An authenticated call to any `/api/*` route (also used by the layout-import client, src/lib/layoutImport.ts). It
+   * always ends: a caller with a `signal` keeps its own time limit, every other call gets `limit` ms (lib/timeout.ts).
+   */
+  request<T>(
+    method: string, path: string, body?: unknown,
+    { signal, limit = method === 'GET' ? API_TIMEOUT_MS : CHANGE_TIMEOUT_MS, outlive }: { signal?: AbortSignal; limit?: number; outlive?: boolean } = {},
+  ): Promise<T> {
+    return signal ? this.ask<T>(method, path, body, signal, outlive) : timed(limit, (stop) => this.ask<T>(method, path, body, stop, outlive));
+  }
+
+  /** `outlive`: it goes on when the page is closed or loaded again, if it is small enough for the browser to allow that. */
+  private async ask<T>(method: string, path: string, body: unknown, signal: AbortSignal, outlive = false): Promise<T> {
     let token: string | null;
     try { token = await this.token(); } catch (e) {
       // Could not refresh the session right now; it is still good and is kept for the next try.
@@ -24,6 +39,7 @@ export class HueApiProvider implements Provider {
       throw new ProviderError('auth_unavailable', "Couldn't check your sign-in just now. Trying again shortly.");
     }
     if (!token) throw new ProviderError('signed_out', 'Your session ended. Sign in again.', 401);
+    const text = body !== undefined ? JSON.stringify(body) : undefined;
     let res: Response;
     try {
       res = await fetch(`${this.base}${path}`, {
@@ -32,8 +48,9 @@ export class HueApiProvider implements Provider {
           Authorization: `Bearer ${token}`,
           ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
         },
-        body: body !== undefined ? JSON.stringify(body) : undefined,
-        ...(signal ? { signal } : {}),
+        body: text,
+        signal,
+        ...(outlive && text && new Blob([text]).size <= OUTLIVE_MAX_BYTES ? { keepalive: true } : {}),
       });
     } catch {
       throw networkError();
@@ -55,20 +72,25 @@ export class HueApiProvider implements Provider {
   async send(commands: LightCommand[]): Promise<CommandResult[]> {
     const out: CommandResult[] = [];
     for (let i = 0; i < commands.length; i += MAX_COMMANDS_PER_REQUEST) {
-      const r = await this.request<{ results: CommandResult[] }>('POST', '/lights/commands', { commands: commands.slice(i, i + MAX_COMMANDS_PER_REQUEST) });
+      const r = await this.request<{ results: CommandResult[] }>('POST', '/lights/commands', { commands: commands.slice(i, i + MAX_COMMANDS_PER_REQUEST) }, { limit: COMMAND_TIMEOUT_MS });
       out.push(...r.results);
     }
     return out;
   }
 
-  async recallHueScene(id: string) { await this.request('POST', `/hue/scenes/${encodeURIComponent(id)}/recall`); }
+  async recallHueScene(id: string) { await this.request('POST', `/hue/scenes/${encodeURIComponent(id)}/recall`, undefined, { limit: COMMAND_TIMEOUT_MS }); }
 
   async getLayout(): Promise<HomeLayout | null> {
-    try { return await this.request<HomeLayout>('GET', '/layout'); }
+    let layout: HomeLayout | null;
+    try { layout = await this.request<HomeLayout | null>('GET', '/layout'); }
     catch (e) { if (e instanceof ProviderError && e.status === 404) return null; throw e; }
+    // Only a 404 means "nothing saved yet". A page that is not our API's (a hotel's Wi-Fi sign-in) says nothing about the plan.
+    if (!layout) throw new ProviderError('bad_answer', 'Lumen isn’t answering right now. Try again in a moment.');
+    return layout;
   }
 
-  saveLayout(layout: HomeLayout) { return this.request<HomeLayout>('PUT', '/layout', layout); }
+  /** Sent when Lumen is left, too (Store.setVisible): the browser must not drop it with the page. */
+  saveLayout(layout: HomeLayout) { return this.request<HomeLayout>('PUT', '/layout', layout, { outlive: true }); }
   async listScenes() { return (await this.request<{ scenes: AppScene[] }>('GET', '/scenes')).scenes; }
   saveScene(s: AppScene) { return this.request<AppScene>('PUT', `/scenes/${encodeURIComponent(s.id)}`, s); }
   async deleteScene(id: string) { await this.request('DELETE', `/scenes/${encodeURIComponent(id)}`); }

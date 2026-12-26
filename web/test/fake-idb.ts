@@ -13,7 +13,9 @@ export function fakeIndexedDB(how: { silent?: boolean } = {}) {
         transaction: () => {
           const t: Record<string, unknown> = {};
           later(() => later(() => (t.oncomplete as (() => void) | undefined)?.()));
-          return Object.assign(t, { objectStore: (s: string) => { const m = stores.get(s)!; return { get: (k: string) => ({ result: structuredClone(m.get(k)) }), put: (v: unknown, k: string) => { m.set(k, structuredClone(v)); return { result: k }; }, clear: () => { m.clear(); return {}; } }; } });
+          /** A request answers before its transaction is complete, as in the browser. */
+          const answer = <R extends object>(r: R) => { later(() => (r as { onsuccess?: () => void }).onsuccess?.()); return r; };
+          return Object.assign(t, { objectStore: (s: string) => { const m = stores.get(s)!; return { get: (k: string) => answer({ result: structuredClone(m.get(k)) }), put: (v: unknown, k: string) => { m.set(k, structuredClone(v)); return answer({ result: k }); }, clear: () => { m.clear(); return answer({}); } }; } });
         },
       };
       later(() => { if (fresh) (req.onupgradeneeded as (() => void) | undefined)?.(); (req.onsuccess as (() => void) | undefined)?.(); });

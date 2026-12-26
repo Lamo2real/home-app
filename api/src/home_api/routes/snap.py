@@ -24,6 +24,7 @@ from pydantic import Field
 
 from home_api.clock import iso
 from home_api.errors import ApiError
+from home_api.homes import DEFAULT_HOME
 from home_api.importer import limits, pairing, photos
 from home_api.importer.jobs import scan_or_404
 from home_api.importer.jpeg import has_metadata, jpeg_size
@@ -60,6 +61,9 @@ def _open() -> tuple[Services, pairing.Pairing, dict[str, Any]]:
         raise ApiError(400, "invalid_request", "A JSON object is required.")
     found = get_services().pairings.use(body.get("code"))
     check_active(found.home)  # a turned-off or removed person's phone stops too
+    # So does the phone of someone who stopped the emails (docs/SIGNUP.md "The gate"). The shared home is exempt.
+    if found.home != DEFAULT_HOME and not get_services().consents.allowed(found.home):
+        raise ApiError(403, "consent_required", "Open Lumen on your computer, tick the emails box, then try again.")
     return get_services().for_home(found.home), found, body
 
 

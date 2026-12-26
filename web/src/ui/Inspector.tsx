@@ -3,10 +3,11 @@
  * On a computer it stands at the right and the home makes room; on a phone it comes up from below.
  */
 import { AlertTriangle, ChevronDown, MapPin, Move, Snowflake, Sun, SunDim, X } from 'lucide-react';
-import { useMemo, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent } from 'react';
 import { hexToRgb, kelvinToMirek, mirekToKelvin, rgbToXy } from '../lib/color';
 import { REASONS, navigate, useApp, useAppStore, useEscape, viewLight } from './context';
 import { BEADS, isBead, placeWord, warmthWord } from './look/words';
+import { matchesNow } from './media';
 import { doneOnce, useIgnite } from './motion';
 import { Opal, useGlow } from './parts/lamp';
 
@@ -34,6 +35,9 @@ export function Inspector({ lightId, onClose }: { lightId: string; onClose: () =
   const [drag, setDrag] = useState<{ brightness?: number; kelvin?: number }>({});
   /** The exact numbers, and where the lamp's state comes from: asked for, not in the way. */
   const [details, setDetails] = useState(false);
+  const facts = useRef<HTMLDListElement>(null);
+  // They open at the end of the panel: on a small screen it scrolls to them, or the key would look dead.
+  useEffect(() => { if (details) facts.current?.scrollIntoView?.({ block: 'nearest', behavior: matchesNow('(prefers-reduced-motion: reduce)') ? 'instant' : 'smooth' }); }, [details]);
   useEscape(onClose);
 
   const lit = !!view && view.shown.on && view.light.reachable;
@@ -160,7 +164,7 @@ export function Inspector({ lightId, onClose }: { lightId: string; onClose: () =
         )}
       </div>
       {details && (
-        <dl className="insp-details">
+        <dl className="insp-details" ref={facts}>
           {light.supports.ct && !(shown.xy && drag.kelvin === undefined) && <div><dt>Exact warmth</dt><dd className="num">{Math.round(kelvin / 100) * 100} K</dd></div>}
           {fixture && <div><dt>How high it is</dt><dd className="num">{Math.round(fixture.position[1] * 100)} cm</dd></div>}
           {(demo || light.reachable) && <div><dt>{demo ? 'Is it real?' : 'Did it work?'}</dt><dd>{lampTruth(demo, light.reachable)}</dd></div>}
@@ -173,7 +177,7 @@ export function Inspector({ lightId, onClose }: { lightId: string; onClose: () =
 }
 
 /** The warm end of Warmth: light like a candle's. */
-function Candle() {
+export function Candle() {
   return (
     <svg className="warm-end" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M12 2.5c2 2.2 2.6 3.4 2.6 4.6a2.6 2.6 0 0 1-5.2 0c0-1.2.6-2.4 2.6-4.6Z" fill="#f7b14d" /><path d="M12 9.7V12M8.5 12h7v9.5h-7zM6 21.5h12" />

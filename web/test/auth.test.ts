@@ -40,6 +40,21 @@ describe('in-app sign-in', () => {
     expect(disk).not.toContain('access-1');
   });
 
+  it('a sign-in check that never answers gives up, and the next one asks again', async () => {
+    vi.useFakeTimers();
+    try {
+      localStorage.setItem('lumen.auth', JSON.stringify({ refreshToken: 'r' }));
+      const fetcher = vi.fn(() => new Promise<Response>(() => {}));
+      const auth = new Auth({ clientId: 'c' }, 'eu-north-1', fetcher as unknown as typeof fetch);
+      const first = expect(auth.accessToken()).rejects.toMatchObject({ code: 'network' });
+      await vi.advanceTimersByTimeAsync(15_000);
+      await first;
+      void auth.accessToken().catch(() => undefined);
+      expect(fetcher).toHaveBeenCalledTimes(2);
+      expect(auth.hasSession).toBe(true);
+    } finally { vi.useRealTimers(); }
+  });
+
   it('first sign-in with a temporary password asks for a new one', async () => {
     const { calls, fetcher } = fakeCognito((t) => t === 'InitiateAuth'
       ? { json: { ChallengeName: 'NEW_PASSWORD_REQUIRED', Session: 's1' } }

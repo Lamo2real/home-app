@@ -93,10 +93,24 @@ cream at night, as it does at home. Only a lamp that is on and answers shines.
 - Corners: 6 (`--r1`), 10 (`--r2`), 14 (`--r3`), 20 (`--r4`).
 - One arrow cursor everywhere (docs/SOUNDS-AND-CURSOR.md).
 
+### Larger letters, high contrast
+
+- Every size of a word is in rem, so it grows with the letters set in the browser. The side plate grows with them up to
+  28 % of the screen, a row in a list is as high as its two lines and the list scrolls, and the five words of a phone's
+  bar grow as far as they fit beside each other (`--tab-most`).
+- Windows' high contrast mode has its own colours (`forced-colors` in `parts.css`): what is chosen has the system's
+  highlight, plates over the home are solid, and a slider is a line filled up to its cap.
+- `e2e/access.spec.ts` checks both, and that the keyboard's ring shows on the Plan's drawing.
+
 ## The frame
 
 `shell.css`. A computer has the side plate: the five pages, then the rooms with their opal and switch, then the download
 key. A phone has the five pages at the bottom. The chosen page lies on a blue enamel plate that slides to the next one.
+Each page has its own title in the browser's tab ("Rooms, Lumen"; `pageTitle` in `Shell.tsx`).
+
+Without internet a note says so in full for 6 seconds, then it is one small word, "Offline". It catches no press, stands
+below the tools on the Plan, and says it in full again when a lamp could not be asked. The demo's lamps are pretend and
+need no internet, so there it says nothing.
 
 ## Home
 
@@ -190,8 +204,10 @@ whole shape (`userData.whole`). A machine with no graphics card makes nothing ne
 ### The home makes room
 
 `lib/make-room.ts`, `look/make-room.ts`. When a panel opens, the picture of the home moves out from under it, and gets
-smaller only when it must (380 ms; at once with *Reduce motion*). Over a phone's sheet there is no place for a whole home: the
-room of the lamp you pressed fills it (up to 1.7 times as big), and the lamp always stays in sight. Lamps behind the panel wait there; none is pushed out of its place. The
+smaller only when it must (380 ms; at once with *Reduce motion*). Where a whole home has no place (over a phone's sheet,
+on a tablet, in a room you opened) the room of the lamp you pressed fills what is free (up to 1.7 times as big). Free is the part beside
+the panel, or the part under it where the room gets a good deal bigger there, as on a tablet held upright (`roomiest`). On every screen the
+lamp you pressed stays in sight. In a room on a tablet the shelf of scenes keeps the whole width and the room's plate ends over it. Lamps behind the panel wait there; none is pushed out of its place. The
 engine only shifts the picture (`house.ui.move`), so the camera and what you can press are the same as before. While you
 move things (Move) it stands still, so nothing slips away from under your finger. The step is worked out before the next
 picture is drawn, for the place the camera is on its way to, so leaving a walk ends the same with and without *Reduce motion*;
@@ -204,13 +220,31 @@ room before the step is worked out (`Stage.tsx`), or the home would stand where 
 words under the name say what the lamp says it is doing: "Waiting for the lamp" until it has answered.
 The switch stands in the row of the name on every screen; only a lamp that has not answered has words over it. Brightness stands between a small sun and a big one.
 Warmth is a word ("Warm white") on a dimmer between a candle and a snowflake (the sun means bright, on the dimmer over it). The exact kelvin, how high the lamp hangs and whether it
-answered are behind the small **Details**. On a phone the sheet covers less than half of the screen.
+answered are behind the small **Details**; on a small screen the panel scrolls to them. On a phone the sheet covers less than half of the screen.
 
 ### A room on Home
 
 `ui/RoomView.tsx`. The camera goes to the room and a plate stands beside it: the room's switch, its dimmer, its lamps,
 **Walk in**, and the room before and after. Esc or the arrow goes back. Scenes then change only this room; a line over
 the shelf says so.
+
+**Back** (`lib/home-history.ts`, `useHomeSteps` in `ui/home-keys.ts`). The browser's or the phone's Back closes the top
+one: the walk, then the lamp, then the room, then it goes to the page before. Each of them is one step in the browser's
+history, at the same address, with what is open written in it.
+
+- From room to room, or lamp to lamp, the step is written over: going through all the rooms is still one Back.
+- Closed by its key, the arrow, a swipe or Escape, its step is taken out again, so no Back ever does nothing. A page
+  opened in the same moment waits until that is done (`navigate`).
+- Forward opens again what was open. Coming back from another page or the tour, the room is open and the lamp and the
+  walk are not. After a reload the whole home shows and the old steps are gone.
+- Outside is no step: it closes the room. The installed app on a computer has no Back key; every panel has its own.
+
+**The keyboard** (`useKeyboardPlace`). A panel opened with a key gets the keyboard. Closed, the keyboard goes back to the
+name, the mark or the line that opened it, as soon as that shows again. After Outside it is on Go inside, and the other
+way round. A finger or a mouse moves nothing, so no ring is drawn for them.
+
+**No 3D.** Where the browser can't draw the home, or its files did not come, one sentence says so with a large **Open
+Rooms**. The names, the lamps, Move things, Inside, Outside and Walk in are left out; the scenes stay.
 
 ### The opening
 
@@ -223,7 +257,7 @@ played (docs/BUILDING.md "The fly-in").
 `pages.css`, `ui/Pages.tsx`.
 
 - **Rooms**: a plate for each room with its photograph, switch, dimmer and lamps: two plates side by side on a computer,
-  the photograph beside the lamps on a tablet. Two plates side by side are the same line for line: photographs of one height, then the name, the
+  the photograph beside the lamps on a tablet where the card has room for both in its letters, else on top. Two plates side by side are the same line for line: photographs of one height, then the name, the
   slider and the lamps; what the card with fewer lamps has left over is shared by them, so its last line and its scenes stand level with the other's and there is no hole. On a computer every card has the same row at its foot: three scenes for that room alone, each with a
   small picture of what the scene is about there, blue for the one that is on (`RoomScenes`); the three come in together, and every key is as wide as the
   next. A card with fewer lamps than the one beside it has six where the room has six. The room's own photos open from a key beside its name, with its word (under the sign on a phone): nothing lies on the photograph. The
@@ -241,7 +275,8 @@ played (docs/BUILDING.md "The fly-in").
 
 ## Settings
 
-`settings.css`. A list of rows on one plate; on a computer the page stands beside it. The start checklist, People, the
+`settings.css`. A list of rows on one plate; on a computer and a tablet on its side the page stands beside it (from 1024 px,
+and on a phone held sideways); on an upright tablet and a phone there is one at a time (`SPLIT_QUERY`). The start checklist, People, the
 questions before something goes (`ConfirmDialog`: the safe answer is blue, the other is red words), sounds. Each row's sign has
 a quiet colour of its own. "My lamps now" is one line a room: what it does, the signs of its
 lamps (`parts/LampSign.tsx`, the same as over the 3D home, each in its own light) and one switch; a press opens its lamps, each
@@ -260,7 +295,7 @@ the light is that of the clock.
 
 `plan.css`. The Plan is a drawing lying on the plaster wall; its tools are keys on a plate. The picture of the rooms has
 its own look (docs/LAYOUT-EDITOR.md). On a phone, pieces of furniture and lamps are picked from a low sheet, and the
-whole plan moves up to stay in sight above it.
+whole plan moves up to stay in sight above it. On an upright tablet the panel stands under the drawing, not beside it.
 
 ## Import
 
@@ -367,7 +402,8 @@ of this hour on a room's card. Nothing shimmers, and nothing is drawn for it. A 
 ## Words
 
 Plain, short, true. Whites are "warm white", "soft white", "cool white"; colours have the names of the beads
-(`look/words.ts`). Numbers like kelvin stay in the lamp's own panel.
+(`look/words.ts`). Numbers like kelvin stay in the lamp's own panel and
+behind Details on a scene's card.
 
 ## Installed on an iPhone
 

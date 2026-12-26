@@ -41,7 +41,8 @@
   .topbar:has(.views[data-fold]) { gap: 8px 6px; }
   .topbar:has(.views[data-fold]) > :is(.spacer, .tod) { order: 1; }
   .topbar:has(.views[data-fold]) > .walk-in { order: 2; }
-  .topbar:has(.views[data-fold]) > .status { max-width: calc(100vw - 302px); min-width: var(--tap); padding: 0 10px; gap: 7px; }
+  /* Its one short word (Demo, Connect, Hue) is never cut, however wide the letters are. */
+  .topbar:has(.views[data-fold]) > .status { max-width: none; min-width: var(--tap); padding: 0 10px; gap: 7px; }
   .topbar .views[data-fold] { flex: 0 0 auto; gap: 6px; }
   .views[data-fold] .chip { flex: none; min-width: 50px; min-height: var(--tap); gap: 1px; padding: 2px 7px 0; }
   .views[data-fold] .whole-building .chip-text { text-transform: capitalize; }
@@ -50,8 +51,9 @@
 /* The narrowest: the time of day is its word and its arrow, so all of them still stand in one row. */
 /* The empty stretch counts no gap of its own, so the row stays one row with wide letters too. */
 @media (max-width: 479px) { .topbar:has(.views[data-fold]) > .spacer { margin-left: -6px; } }
-@media (max-width: 392px) { .topbar:has(.views[data-fold]) > .status { max-width: calc(100vw - 288px); } .topbar:has(.views[data-fold]) .tod-pill { padding: 0 6px 0 10px; gap: 3px; } .topbar:has(.views[data-fold]) .tod-pill > svg:not(.tod-chev) { display: none; } .topbar:has(.views[data-fold]) .tod-chev { width: 14px; } }
-@media (max-width: 374px) { .topbar:has(.views[data-fold]) > .status .chip-text { display: none; } .topbar:has(.views[data-fold]) > .status { justify-content: center; } }
+@media (max-width: 392px) { .topbar:has(.views[data-fold]) .tod-pill { padding: 0 6px 0 10px; gap: 3px; } .topbar:has(.views[data-fold]) .tod-pill > svg:not(.tod-chev) { display: none; } .topbar:has(.views[data-fold]) .tod-chev { width: 14px; } }
+/* How you are connected is its dot with its word under it, like Outside and More beside it. */
+@media (max-width: 374px) { .topbar:has(.views[data-fold]) > .status { flex-direction: column; justify-content: center; gap: 5px; padding: 4px 4px 0; font-size: 0.8125rem; line-height: 1.2; } }
 @media (max-width: 339px) { .topbar:has(.views[data-fold]) { gap: 8px 4px; } .topbar .views[data-fold] { gap: 4px; } .topbar:has(.views[data-fold]) .tod-pill { padding: 0 4px 0 8px; } }
 /* Its list hangs from the row of keys, not from the key, so it is wholly on the narrowest screen. */
 .topbar .more-list { right: var(--gutter-p); width: 256px; }
@@ -248,6 +250,26 @@
   .stage[data-panel] .scene-chip { width: 106px; }
   .stage[data-panel] .scene-chip .photo { height: 62px; }
 }
+/* A tablet has no place for it beside a room's plate: the shelf keeps the whole width, and the plate ends over it (its list scrolls).
+   --note-h is the height of the line over the shelf that says whose scenes these are, as Stage.tsx measures it: with large
+   letters on a narrow tablet it takes two lines. */
+@media (min-width: 768px) and (max-width: 1199px) and (min-height: 501px) {
+  .stage[data-panel] .scenebar-wrap { right: 0; }
+  .stage > .room-view { max-height: calc(100% - var(--below-bar) - 8px - var(--above-scenes) - var(--note-h, 56px) - 10px); }
+}
+/* A low one (a small tablet lying down, with the browser's bars): with pictures on the shelf the plate has no room for a
+   lamp over its keys, so while something is open the scenes are their names, as on a phone held sideways. */
+@media (min-width: 768px) and (max-width: 1199px) and (min-height: 501px) and (max-height: 639px) {
+  .stage[data-panel] { --shelf-h: 60px; --above-scenes: calc(8px + var(--shelf-h) + 8px); }
+  .stage[data-panel] .scenebar-wrap { bottom: 8px; }
+  .stage[data-panel] .scene-row { padding: 6px; }
+  .stage[data-panel] .scene-chip { width: auto; min-width: 84px; min-height: var(--tap); padding: 0 12px; place-items: center; align-content: center; }
+  .stage[data-panel] .scene-chip :is(.photo, .scene-tick) { display: none; }
+  /* Narrow too, the keys over the home stand in two rows: the plate's own air goes, so that a whole lamp still shows. */
+  .stage > .room-view { gap: 6px; padding-block: 10px; }
+  /* One lamp, its own height: at the lowest, 58 px of list ran under the keys. */
+  .stage > .room-view .light-rows { min-height: 51px; }
+}
 
 /* Not every scene fits, on a phone, a tablet or beside an open panel (Stage.tsx shelfCards): whole pictures only, as many
    as fit, each stop on the edge of one. The key to more has a place of its own beside them, and so has All off. */
@@ -412,7 +434,7 @@ body:has(.tod[data-open='true']) .sky-row { visibility: hidden; }
 .insp-place .insp-move { flex: 1 1 auto; }
 .insp-more > svg { transition: rotate var(--t-state); }
 .insp-more[aria-expanded='true'] > svg { rotate: 180deg; }
-.insp-details { display: grid; gap: 6px; margin: 0; font-size: var(--fs-s); }
+.insp-details { display: grid; gap: 6px; margin: 0; font-size: var(--fs-s); scroll-margin-bottom: 14px; }
 .insp-details > div { display: flex; justify-content: space-between; gap: 16px; }
 .insp-details dt { flex: none; color: var(--ink-2); }
 .insp-details dd { margin: 0; font-weight: 600; text-align: right; }
@@ -438,9 +460,10 @@ body:has(.tod[data-open='true']) .sky-row { visibility: hidden; }
 /* The room's plate. */
 .room-dim { display: flex; align-items: center; gap: 14px; }
 .room-dim .slider { flex: 1; min-width: 0; }
-.room-view { grid-template-rows: auto auto minmax(0, 1fr) auto; }
+/* The lamps' list keeps room for one switch, however large the letters (72 px at most): past that the whole plate scrolls. */
+.room-view { grid-template-rows: auto auto 1fr auto; }
 .room-view .insp-head { gap: 12px; }
-.room-view .light-rows { min-height: 0; margin: 0 -6px; padding: 0 6px; overflow-y: auto; scrollbar-width: none; box-shadow: var(--sh-row); }
+.room-view .light-rows { min-height: min(3.625rem, 72px); margin: 0 -6px; padding: 0 6px; overflow-y: auto; scrollbar-width: none; box-shadow: var(--sh-row); }
 .room-view-foot { display: flex; gap: 10px; }
 .room-view-foot .room-show-walk { flex: 1; }
 

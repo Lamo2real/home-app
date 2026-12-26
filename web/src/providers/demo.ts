@@ -7,6 +7,7 @@ import demoLayout from '../engine/demo-layout.json';
 import { planToEnu, type BuildingCandidate, type P2 } from '../lib/building';
 import { DEFAULT_DAYLIGHT } from '../lib/daylight';
 import { unlinkedCopy } from '../lib/placement';
+import { readItem, writeItem } from '../lib/storage';
 import { clearSkyDiffuse, clearSkyDirect, sunPosition, sunTimes } from '../lib/sun';
 import { ProviderError, type Provider } from './types';
 
@@ -100,7 +101,8 @@ function initialHome(layout: HomeLayout): HomeState {
       return {
         id, name, archetype, roomId: f.roomId,
         on: evening,
-        brightness: evening ? 55 : 0,
+        // A lamp that is off remembers how bright it was, as a real one does: switched on, its room lights up.
+        brightness: evening ? 55 : 60,
         mirek: 400, xy: null, colorMode: 'ct',
         supports: { dimming: true, ct: true, color },
         mirekRange: [153, 500],
@@ -120,6 +122,20 @@ function initialHome(layout: HomeLayout): HomeState {
     fetchedAt: new Date().toISOString(),
   };
 }
+
+/** What this device keeps of the demo: a changed plan and the scenes made in it (docs/GETTING-STARTED.md "The demo"). */
+export const DEMO_LAYOUT_KEY = 'lumen.demo.layout';
+export const DEMO_SCENES_KEY = 'lumen.demo.scenes';
+
+/** What was kept under `key`, if it can still be read and `fits`; anything else counts as nothing kept. */
+function kept<T>(key: string, fits: (x: T) => boolean): T | null {
+  try {
+    const x = JSON.parse(readItem(key) ?? 'null') as T | null;
+    return x && fits(x) ? x : null;
+  } catch { return null; }
+}
+const isLayout = (l: HomeLayout) => typeof l.version === 'number' && [l.rooms, l.walls, l.furniture, l.fixtures].every(Array.isArray);
+const areScenes = (all: AppScene[]) => Array.isArray(all) && all.every((s) => !!s && typeof s.id === 'string' && typeof s.name === 'string');
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -150,7 +166,11 @@ export class DemoProvider implements Provider {
   constructor(private latency: [number, number] = [120, 450], opts: { fresh?: boolean } = {}) {
     this.fresh = !!opts.fresh;
     this.linked = !this.fresh;
-    if (this.fresh) {
+    if (!this.fresh) {
+      // The pretend bridge keeps all its lamps and rooms, whatever was changed on the plan.
+      this.layout = kept(DEMO_LAYOUT_KEY, isLayout) ?? this.layout;
+      this.scenes = kept(DEMO_SCENES_KEY, areScenes) ?? this.scenes;
+    } else {
       const sample = demoHomeLayout();
       this.home = initialHome(sample);
       this.layout = { ...unlinkedCopy(sample), placeholder: true };
@@ -161,6 +181,18 @@ export class DemoProvider implements Provider {
 
   /** The new person's demo: "Connect my lights" pretends to reach the bridge. */
   pretendConnect() { this.linked = true; }
+
+  /** Kept on this device only, so a reload does not lose it. The new person's demo starts anew each time. */
+  private keep(key: string, value: unknown) { if (!this.fresh) writeItem(key, JSON.stringify(value)); }
+
+  /** "Start the demo again": the demo as it was the first time, with nothing kept. */
+  startAgain() {
+    this.layout = demoHomeLayout();
+    this.home = initialHome(this.layout);
+    this.scenes = [];
+    writeItem(DEMO_LAYOUT_KEY, null);
+    writeItem(DEMO_SCENES_KEY, null);
+  }
 
   /** Commands land in the order they were sent, as a bridge applies them: each waits for the one before. */
   private landed: Promise<unknown> = Promise.resolve();
@@ -209,12 +241,14 @@ export class DemoProvider implements Provider {
 
   async saveLayout(layout: HomeLayout): Promise<HomeLayout> {
     this.layout = { ...structuredClone(layout), version: layout.version + 1 };
+    this.keep(DEMO_LAYOUT_KEY, this.layout);
     return structuredClone(this.layout);
   }
 
   async listScenes() { return structuredClone(this.scenes); }
-  async saveScene(s: AppScene) { this.scenes = [...this.scenes.filter((x) => x.id !== s.id), s]; return s; }
-  async deleteScene(id: string) { this.scenes = this.scenes.filter((x) => x.id !== id); }
+  async saveScene(s: AppScene) { this.setScenes([...this.scenes.filter((x) => x.id !== s.id), s]); return s; }
+  async deleteScene(id: string) { this.setScenes(this.scenes.filter((x) => x.id !== id)); }
+  private setScenes(scenes: AppScene[]) { this.scenes = scenes; this.keep(DEMO_SCENES_KEY, scenes); }
   async hueAuthorizeUrl(): Promise<string> { throw new Error('Sign in to connect your Hue bridge.'); }
   async unlinkHue() {}
 

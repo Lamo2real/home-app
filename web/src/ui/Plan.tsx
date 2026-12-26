@@ -134,7 +134,8 @@ export function PlanPage() {
     if (!el) return;
     setBarEnd(el.scrollLeft + el.clientWidth >= el.scrollWidth - 2);
     // A narrow phone or wider letters put the tools on another row: what stands under the bar follows its real height.
-    if (el.offsetHeight) el.closest<HTMLElement>('.plan')?.style.setProperty('--plan-bar-h', `${el.offsetHeight}px`);
+    // The page round it knows it too: the offline note stands below the bar (parts.css).
+    if (el.offsetHeight) for (const box of ['.plan', '.main']) el.closest<HTMLElement>(box)?.style.setProperty('--plan-bar-h', `${el.offsetHeight}px`);
   }, []);
   useEffect(() => {
     measureBar();

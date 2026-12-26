@@ -18,6 +18,7 @@ import { LocationSettings } from '../LocationSettings';
 import { useSetup } from '../setup/Checklist';
 import { OwnPlanControls } from '../import/OwnPlanControls';
 import { ConfirmDialog } from './ConfirmDialog';
+import { DemoAgain } from './DemoAgain';
 import { useHeading } from './headings';
 import { settingsPath } from './routes';
 import { DaylightSettingsCard } from './Daylight';
@@ -230,6 +231,7 @@ export function LightsScreen({ onSignIn }: SettingsProps) {
         <StatusText tone="info">These are pretend lights, so you can try Lumen</StatusText>
         <p className="set-lead">To use your own lights, sign in first. Then you can connect your {BRIDGE}.</p>
         {onSignIn && <div className="set-actions"><button className="btn primary large" onClick={onSignIn}><LogIn size={18} /> Sign in</button></div>}
+        <DemoAgain />
         <LampsNow />
       </>
     );

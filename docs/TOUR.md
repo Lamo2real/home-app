@@ -40,7 +40,8 @@ Top right, always: `STEP n / N` in small caps (n = 0 shows `PLAN`), N = R+1, and
 - Dimension lines: the home's overall width along the bottom and depth along the left side, from the
   layout bounds, in metres with two decimals ("10.40 m"). Drawn in HTML over the canvas at projected
   points (`anchors`), so they stay crisp.
-- Inside each room on the plan: its name and area in small white type (the same anchors as the room tags). The
+- Inside each room on the plan: its name and area in white, both 13 px, on a small dark plate, so they read on the
+  brightest blue (the same anchors as the room tags). The
   anchor is a point well inside the room's outline (its pole of inaccessibility, `labelPoint` in `lib/tour.ts`), so
   an L-shaped room's label sits in the room and not in the room its box covers. Its box keeps 8 px inside the room's
   walls on screen: when it would cross them it slides from the anchor (up to 48 px) to where it fits, else it shows the
@@ -170,6 +171,12 @@ No energy number: Hue does not report watts, and a guess from bulb types would b
   on before a step was seen; the walls go on to the first room as soon as they are up (`lib/tour-play.ts`).
 - **Computer or phone layout** is chosen by the window, not the device: the computer layout from 1100 × 640
   (side inset 32 px, HUD 300 px, card 320 px below 1300 wide), the docked phone layout below it.
+  **In a low window** (under 560 high and at least 640 wide: a laptop's page at 200 %, a phone on its side) the words
+  stand left, the card or the room list right and the home between them, so nothing lies on the plan; a longer list
+  scrolls. The owner's letter size counts as the window's: letters twice as large get the layout of a window half as
+  large (`tourLayout`, `textScale`, `sideSizes` in `lib/tour-play.ts`). Under 740 wide the two columns are narrower
+  (140 and 216), so the keys stay off the list. In a docked window from 900 wide the plan's room list is four in a
+  line and the plan comes down to it, so its names fit.
 - Bottom centre: **Previous**, **Pause / Play**, **Next**, each 48 × 48, with a row of N + 1 thin step
   marks above them. The current mark fills as its time runs out (a plain line growing, no glow).
 - Keys (computer): **→** / **←** next and previous, **Space** pause / play, **Home** / **End** first and
@@ -229,6 +236,10 @@ The system sans stays (`--font`, `--font-display`). New roles:
 | Page title | `--fs-2xl` | 700 | unchanged size, heavier |
 | Caps | 10.5px | 600 | uppercase, letter-spacing 0.16em, `--text-3`. Labels of three words at most; never a sentence |
 | Stat label / value | 11px `--text-3` / 15px `--text` | 500 / 600 | value tabular |
+
+These are the sizes at the usual letter size. In `tour.css` they are written in `--u` (one px of the drawing, a
+sixteenth of a rem), so they grow with the letters the owner has set; the numeral and the big metric, already large,
+keep theirs unless their column grew too, and a chart grows whole with its card.
 
 Body text stays `--fs-m` in sentence case. Every number on screen uses `font-variant-numeric:
 tabular-nums` (the `.num` class already exists).

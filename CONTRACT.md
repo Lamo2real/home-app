@@ -197,7 +197,10 @@ The deployed app fetches `/config.json` (written at deploy):
   "auth": { "clientId": "…" } }
 ```
 
-No `/config.json`, or `?demo=1`: the app runs on the demo provider with no sign-in.
+No `/config.json` (404, 403, or a page that is not this JSON), or `?demo=1`: the app runs on the demo provider with no
+sign-in. No answer (no internet, nothing within 5 s, 408, 429 or 5xx) is not "no config": the app then uses the last
+config that worked on this device (`localStorage` `lumen.config`), and with none kept it says "Can't reach Lumen right
+now" and starts by itself when the internet is back. The demo never stands in for somebody's own home.
 
 ## v1.1 (2026-12-10) — additions found while building
 
@@ -351,8 +354,9 @@ Hue's cloud answered 429 and the app stopped at "Can't reach your home right now
 Lambda container (DynamoDB, `HOME#default` / `HUE#RES#<type>`, plus each warm container's memory) keeps:
 
 - `light` and `grouped_light`: asked again at most every 6 s, and on the next call after a light command
-  or scene recall (`HUE#DIRTY`); whatever is due is read in one call (`GET /clip/v2/resource`), because Hue
-  allows 50 000 calls per app per 24 h;
+  or scene recall (`HUE#DIRTY`). Every container looks at that mark before it answers, at most once a second, so
+  a lamp changed through one container does not come back in its old state from another. Whatever is due is read
+  in one call (`GET /clip/v2/resource`), because Hue allows 50 000 calls per app per 24 h;
 - `room`, `device`, `scene`, `zigbee_connectivity`, `bridge`: asked again at most every 60 s.
 
 When Hue answers 429 (to a poll, a command or a scene recall), no container calls Hue for `GET /api/home`
@@ -829,7 +833,10 @@ emails), `link` (the unsubscribe link in an email), `owner` (reserved).
 **The gate.** An account with no record, or `subscribed: false`, gets **403 `consent_required`** on every route that
 touches a home. `GET /api/me`, `/api/consent`, `DELETE /api/account` and `/api/unsubscribe` stay open. The groups
 `owner` and `household` are exempt. Stopping the emails also stops the daylight worker for that account; ticking
-again starts it as it was.
+again starts it as it was, and turning the person off and on leaves it stopped until then. The phone camera routes
+(`/api/snap/*`, no sign-in) answer the same **403 `consent_required`** when the pairing code belongs to such an
+account's home. The web app shows its gate screen while `GET /api/me` says `consent.subscribed: false`,
+and sends `PUT /api/consent` with `how: "retick"`; a 409 `consent_version` there asks for a reload.
 
 **Types**: `MeResponse.consent`, `Consent`, `Person.consent`, `PeopleResponse.subscribers`.
 

@@ -34,7 +34,8 @@ and are never shown.
 - **Plan → a window → View out of the window → Photos of the view (n of 6).** Opens the page below. Choosing a
   window reads the list when it is older than 10 minutes (one read at a time), so the count is right.
 - **Walking inside a room, tap or click the window glass.** A small card says how many photos there are and
-  what is still missing, with **Take photos of the view** (or **See the photos of the view**). From the dollhouse
+  what is still missing, with **Take photos of the view** (or **See the photos of the view**). In the demo, which keeps no
+  photos, the card says "Photos of the view need you to sign in." and has no key, so the walk goes on. From the dollhouse
   a tap still goes through the glass to the room behind it, as before.
 
 ## Screens

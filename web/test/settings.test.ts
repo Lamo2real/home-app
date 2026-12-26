@@ -5,7 +5,7 @@ import { resetInstallForTests, startInstallCapture } from '../src/lib/install';
 import { Store } from '../src/state/store';
 import { StoreContext } from '../src/ui/context';
 import { ConfirmDialog, dialogKey, nextFocus } from '../src/ui/settings/ConfirmDialog';
-import { landing, SCREENS, screenFor, isSettingsPath, settingsPath, tabFor, visibleScreens } from '../src/ui/settings/routes';
+import { FirstStop, landing, SCREENS, screenFor, isSettingsPath, settingsPath, tabFor, visibleScreens } from '../src/ui/settings/routes';
 import { SettingsPage, sunStatus } from '../src/ui/settings/SettingsPage';
 import { GetAppPanel } from '../src/ui/GetApp';
 import { resetReleaseForTests, type Release } from '../src/lib/downloads';
@@ -73,6 +73,17 @@ describe('Settings routes', () => {
     expect(landing('/settings/sun', '', true)).toBeNull();
     expect(landing('/get-app', '', true)).toBeNull();
     expect(landing('/rooms', '', false)).toBeNull();
+  });
+
+  it('picks the first page once per start: walking to the Plan with no bridge is not undone by the next message', () => {
+    const first = new FirstStop();
+    expect(first.to('/', '', true)).toBe('/settings/start');
+    expect(first.to('/plan', '', true)).toBeNull(); // a failed save drew the gate again
+    first.again(); // signed out, and in again
+    expect(first.to('/', '', true)).toBe('/settings/start');
+    const stay = new FirstStop();
+    expect(stay.to('/rooms', '', false)).toBeNull();
+    expect(stay.to('/rooms', '', true)).toBeNull(); // the bridge went away later: stay on the page
   });
 });
 

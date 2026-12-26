@@ -8,7 +8,7 @@ import { demoHomeLayout } from '../src/providers/demo';
 import { tourFacts } from '../src/lib/tour';
 import {
   beatMs, dockHeight, DOCK_CARD_H, goTo, holdPlay, isWide, keyAction, landed, markAt, next, PLAY_MS, playing, previous, restart,
-  sameShot, setHidden, settle, shotFor, startPlay, stepMs, stepView, swipeAction, togglePause, wakeIn, wideSizes,
+  sameShot, setHidden, settle, shotFor, SIDE_NARROW, sideSizes, startPlay, stepMs, stepView, swipeAction, textScale, togglePause, tourLayout, wakeIn, wideSizes,
   type PlayState,
 } from '../src/lib/tour-play';
 
@@ -195,6 +195,29 @@ describe('layout', () => {
     expect(wideSizes(1728)).toMatchObject({ card: 400, chart: 358 });
     expect(wideSizes(1200)).toMatchObject({ gutter: 32, card: 320 });
   });
+  it('stands the words beside the home in a low window, and gives larger letters the layout of a smaller one', () => {
+    expect([tourLayout(1512, 982), tourLayout(402, 874), tourLayout(768, 1024)]).toEqual(['wide', 'dock', 'dock']);
+    // The same laptop with its page at 200 %, and a phone on its side.
+    expect([tourLayout(756, 491), tourLayout(874, 402)]).toEqual(['side', 'side']);
+    expect(tourLayout(480, 500)).toBe('tight'); // no height, and no width beside the home either
+    expect([tourLayout(1512, 982, 2), tourLayout(402, 874, 2)]).toEqual(['side', 'tight']);
+    // Something is left between the columns for the home, and for the three keys under it.
+    for (const w of [640, 756, 874]) { const s = sideSizes(); expect(w - 2 * s.gutter - s.hud - s.card).toBeGreaterThanOrEqual(160); }
+  });
+  it('knows the usual size of a letter, which is larger on a big monitor', () => {
+    expect([textScale(16, 1512), textScale(17, 2560), textScale(32, 1512), textScale(34, 2560)]).toEqual([1, 1, 2, 2]);
+    expect(textScale(12, 1512)).toBe(1); // smaller ones fit as it is
+    expect(textScale(NaN, 1512)).toBe(1);
+  });
+  it('narrows the low window’s columns on a small phone on its side, so the home keeps a third of it', () => {
+    for (const w of [640, 667, SIDE_NARROW - 1, SIDE_NARROW, 874]) {
+      const s = sideSizes(1, w);
+      expect(w - 2 * s.gutter - s.hud - s.card, `at ${w}`).toBeGreaterThanOrEqual(w / 3);
+    }
+    expect(sideSizes(1, 756)).toEqual(sideSizes()); // a computer at 200 % keeps the wider ones
+    expect(sideSizes(2, 1280).card).toBe(2 * sideSizes(1, 640).card); // letters twice as large count as half the width
+  });
+
   it("the phone's dock fits the card or the two-column legend", () => {
     expect(dockHeight(1)).toBe(DOCK_CARD_H);
     expect(dockHeight(7)).toBe(2 * 6 + 4 * 48);

@@ -11,14 +11,15 @@
 }
 .tab {
   position: relative; display: grid; justify-items: center; align-content: center; gap: 3px; min-height: 54px; min-width: 0;
-  border-radius: 12px; color: var(--ink-2); font-size: var(--fs-s); font-weight: 560; line-height: 1.2; transition: color var(--t-state);
+  border-radius: 12px; color: var(--ink-2); font-size: min(var(--fs-s), max(13px, var(--tab-most))); font-weight: 560; line-height: 1.2; transition: color var(--t-state);
+  --tab-most: 4vw; /* larger letters: as large as five words side by side can be */
 }
 .tab[aria-current='page'] { color: var(--on-enamel); }
 
 /* A very small phone held sideways: picture and word side by side, as low as a finger allows. */
 @media (max-width: 767px) and (max-height: 430px) and (orientation: landscape) {
   .tabbar { padding-top: 2px; padding-bottom: calc(2px + var(--safe-b)); }
-  .tab { grid-auto-flow: column; justify-content: center; align-items: center; gap: 6px; min-height: var(--tap); }
+  .tab { grid-auto-flow: column; justify-content: center; align-items: center; gap: 6px; min-height: var(--tap); --tab-most: 3.2vw; }
 }
 
 /* Installed on an iPhone the page can end above the screen's edge; the phone fills what is left with the body's colour (iOS
@@ -29,7 +30,8 @@
 /* ---------- computer: the side ---------- */
 .sidebar { display: none; }
 @media (min-width: 768px) {
-  .shell { grid-template-columns: var(--sidebar) 1fr; grid-template-rows: 1fr; }
+  /* Wider with larger letters, up to a good quarter of the screen; at the usual size --sidebar is the wider one. */
+  .shell { grid-template-columns: max(var(--sidebar), min(17rem, 28vw)) 1fr; grid-template-rows: 1fr; }
   .tabbar { display: none; }
   .sidebar {
     position: relative; z-index: 20; display: flex; flex-direction: column; gap: 4px; min-height: 0; overflow-y: auto; scrollbar-width: none;
@@ -61,7 +63,7 @@
 
 .side-section { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 120px; margin-top: 14px; }
 .side-title { padding: 0 8px 4px; font-size: var(--fs-m); font-weight: 620; letter-spacing: 0; }
-.side-list { display: grid; align-content: start; overflow: hidden auto; min-height: 0; margin: -18px -14px 0; padding: 18px 14px 0; scrollbar-width: none; }
+.side-list { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; overflow: hidden auto; min-height: 0; margin: -18px -14px 0; padding: 18px 14px 0; scrollbar-width: none; }
 .side-list::-webkit-scrollbar { display: none; }
 .side-room { display: flex; align-items: center; min-height: 52px; border-radius: var(--r2); }
 .side-room[data-focused='true'] { background: var(--slot); box-shadow: var(--cut); }
@@ -71,7 +73,11 @@
 .side-room-meta { display: block; font-size: var(--fs-s); color: var(--ink-3); }
 .side-room[data-focused='true'] .side-room-meta { color: var(--ink-2); }
 
-.side-getapp { width: 100%; margin-top: 10px; }
+/* The foot keeps its own height with any letters: the list of rooms above is what gives way. */
+.side-getapp, .side-installed, .side-downloaded, .side-foot { flex: none; }
+.side-getapp { width: 100%; margin-top: 10px; white-space: normal; }
+/* In a low window the room list, which scrolls, gives way: these keep the height of their words. */
+.side-getapp, .side-installed, .side-downloaded, .side-foot { flex: none; }
 .side-installed, .side-downloaded { display: flex; align-items: center; gap: 9px; min-height: var(--tap); margin-top: 10px; padding: 0 8px; font-size: var(--fs-s); color: var(--ink-2); }
 .side-installed svg, .side-downloaded svg { color: var(--led-ok); }
 .side-downloaded-text { flex: 1; min-width: 0; white-space: nowrap; }
@@ -81,6 +87,7 @@
 
 /* A phone held sideways: the side is five small keys, like the bar below when it is held upright. */
 @media (min-width: 768px) and (max-height: 500px) {
+  .shell { grid-template-columns: max(var(--sidebar), calc(5.5rem + env(safe-area-inset-left, 0px))) 1fr; }
   .sidebar { padding: calc(8px + var(--safe-t)) 6px 8px calc(6px + env(safe-area-inset-left, 0px)); }
   .main { padding-right: env(safe-area-inset-right, 0px); }
   .brand, .side-section, .side-getapp, .side-installed, .side-downloaded, .side-foot { display: none; }
