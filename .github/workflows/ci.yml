@@ -32,7 +32,9 @@ jobs:
     # A pull request has no inputs (and GitHub treats a missing input as equal to false), so check the event.
     if: ${{ github.event_name == 'pull_request' || inputs.browser-tests }}
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # The runners are not all as fast: the same code took monitor-32 2/3 21 minutes on one and more than 30 on another.
+    # walk (25 to 28 minutes on macbook-14) is one file, which more numbered parts would not split.
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
