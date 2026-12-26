@@ -17,6 +17,8 @@ import { areaOf, contours, fillRing, hasKerb, readMap, roadMap, shareRing, simpl
 export const KERB_M = 0.12;
 /** How far the gravel along a house's walls reaches, metres, where nothing is known of the ground. */
 const APRON_M = 2.5;
+/** A way for walkers this wide is a shopping street: its paving goes on this far to each side, or it got lawns for verges. */
+const WALK_WIDE_M = 5, BESIDE_M = 4;
 const LAYERS = ['asphalt', 'slabs', 'setts', 'gravel', 'grass'] as const;
 /** Metres one picture covers, its own mean colour, and the colour it should have here. */
 const TILE = { asphalt: [2.5, '#747473', '#5e5f60'], slabs: [1.8, '#908c85', '#a29d95'], setts: [1, '#8a8680', '#85817b'], gravel: [2, '#aeaaa1', '#a2998a'], grass: [1.4, '#5e6a3a', '#5b6146'] } as const;
@@ -131,12 +133,12 @@ export function* buildGround(spec: StreetSpec, light: StreetLight, quality: Qual
     // Behind the pavement lies green; only along the walls a dry strip of fine gravel. Bare ground all the way read as a sand pit.
     const paved = new Uint8Array(cells * cells), kerbs = spec.streets.filter(hasKerb);
     for (const s of spec.streets) {
-      const reach = s.width / 2 + Math.max(...s.pavement) + 1, isRoad = kerbs.includes(s);
+      const isRoad = kerbs.includes(s), beside = !isRoad && s.width >= WALK_WIDE_M ? BESIDE_M : 0, reach = s.width / 2 + Math.max(...s.pavement) + 1 + beside;
       for (let q = 0; q + 1 < s.line.length; q++) {
         const a = s.line[q]!, b = s.line[q + 1]!, i0 = Math.max(0, Math.floor((Math.min(a[0], b[0]) - reach - fine.x0) / fine.cell)), i1 = Math.min(cells - 1, Math.ceil((Math.max(a[0], b[0]) + reach - fine.x0) / fine.cell)), j0 = Math.max(0, Math.floor((Math.min(a[1], b[1]) - reach - fine.y0) / fine.cell)), j1 = Math.min(cells - 1, Math.ceil((Math.max(a[1], b[1]) + reach - fine.y0) / fine.cell));
         for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
           const w = toLine([a, b], fine.x0 + (i + 0.5) * fine.cell, fine.y0 + (j + 0.5) * fine.cell), k = j * cells + i, wide = s.width / 2 + (isRoad ? s.pavement[w.side > 0 ? 0 : 1] : 0);
-          if (w.d > wide + (isRoad ? 0.4 : 0)) continue;
+          if (w.d > wide + (isRoad ? 0.4 : beside)) continue;
           if (!isRoad && paved[k] === 1) continue; // a path never cuts a real pavement
           paved[k] = isRoad ? 1 : 2;
           if (w.d < s.width / 2 + 0.6 || !isRoad) put(k, isRoad ? (s.paving === 'setts' && w.d < s.width / 2 + 0.3 ? 'setts' : 'slabs') : s.paving);
