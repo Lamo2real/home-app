@@ -36,7 +36,8 @@ The engine's part is `setStreet(spec | null)`, `setWeather({ ground, season })` 
    another point than the home's pin; then the whole street is moved.
 2. **The sample home:** its made-up street. It never asks the internet.
 3. **A building found on the map** (Settings, My building): what OpenStreetMap knows around it, but only after the
-   owner pressed **Find the street around my home** there. Until then the building stands on its own ground.
+   owner saved their home's place or pressed **Find the street around my home**. Until then the building stands on
+   its own ground.
 4. **Anything else:** no street. A building drawn by hand is no reason to ask a map about somebody's home.
 
 ## From the map
@@ -44,8 +45,9 @@ The engine's part is `setStreet(spec | null)`, `setWeather({ ground, season })` 
 `lib/street-osm.ts`. One question to the same Overpass server that finds the building's outline: houses, streets,
 parks, trees, lamps, crossings, benches within 260 m, and only houses up to 700 m for the skyline.
 
-- **When:** never by itself. Settings, My building has the button **Find the street around my home**, with one line
-  that says what is sent and to whom. It shows for a building from the map when no place pack brings a street,
+- **When:** never by itself, only after a press that has said what is sent and to whom: saving your home's place
+  (docs/BUILDING.md "Saving your place"), or **Find the street around my home** in Settings, My building. The button
+  shows for a building from the map when no place pack brings a street,
   and only on a device that draws streets (`drawsStreet` in `engine/light/no-card.ts`). The yes is
   kept on this device (`lumen.streetYes`, `lib/street-yes.ts`) for that one building; another building is asked about
   anew, and **Forget the street** takes the yes and the kept street away. Somebody else signing in clears both.
@@ -69,7 +71,7 @@ is flat.
 |---|---|
 | `ground` | Up to 4 square grids of heights in centimetres, finest first |
 | `streets` | Middle line, width, pavements left and right, paving, painted lanes |
-| `areas`, `crossings` | Grass, gravel, setts, slabs, asphalt, rock, beds, water; zebra crossings. A later area lies over an earlier one |
+| `areas`, `crossings` | Grass, gravel, setts, slabs, asphalt, rock, beds, water, car parks; zebra crossings. A later area lies over an earlier one |
 | `home` | The home's own house (and yard houses that belong to it): the street leaves its place free |
 | `houses` | Outline, courtyards, eaves, roof, wall, windows, shops |
 | `far` | Plain blocks for the skyline. A tower whose `base` is null stands on the street's own ground |
@@ -135,6 +137,9 @@ else comes from flat maps seen from above, worked out in the browser:
 - **Haze** goes in before the tone curve, so far houses sink into the sky's own colour. In the home's scene the street adds
   none near you (`air: 0`): engine/light draws the haze over everything there, and twice of it was a grey veil over the whole town.
   Only seen from outside, and only from about 150 m on, the street lays some air of its own between the houses: paler and cooler with every block, never over the home or the street beside it.
+  A big building seen whole stands the eye much further off than the sample home does, above all on a phone: from 200 m
+  on, all the air (the engine's haze too) and the fading of the lamps' halos begin that much further out (`PAST` in
+  `engine/light/shared.ts`).
 - **Night's blue** is taken out of the neighbours' plaster and stone, and half of it out of their roofs (`stTown`), as the home's own house has it (`hsTown`): pale and pink walls beside it looked lilac.
 
 `setSky` takes the engine's sky. A scene with a real sky behind it passes its colours (`haze`, `zenith`), its
@@ -152,9 +157,14 @@ covers. It has the grain of its stone chips, and all that years do to it is fine
 
 Tiling pictures cover the ground near you. **A photo from above** takes over between 26 and 70 m over the street, when
 there is one: at street height a photo's painted cars and shadows would look wrong. A street without its own photo uses
-the one the building already has (docs/BUILDING.md).
+the one the building already has (docs/BUILDING.md). The photo was taken in daylight, so at night it is not laid on at
+all: its painted shadows would be holes between the lamps, and the drawn ground takes over.
 
 **Seen from the air** the ground is not one tone. By day asphalt and paving are a cool grey of their own, or a low sun would make them sand; the shade on them is cooler than the sun beside it. A road was laid load by load, each another grey with a straight joint; wheels polish two paler tracks along every lane, with a darker one between them. A pavement lies in strips (`PAVED`): kerb, small stones, slabs where people walk, small stones again up to the houses. Its slabs are nearly one grey (the picture's own chequers are toned down), each stretch from another year, and where somebody dug the hole is closed with asphalt, straight along the joints. A machine without a graphics card leaves all of this out.
+
+**A car park** (`parking`) is asphalt with painted bays. One area is one row: a rectangle as deep as a bay (2 to 7.5 m), which gets a line round it and one every 2.5 m or so along its longest side. Cars parked in it keep the headings the data gives them. A deeper area is plain asphalt.
+
+**Straight sides.** Every area, every path without a kerb and the small gardens give the cells along a side their share by the distance to it (`EDGE_RAMP`, fewer cells for a narrow strip), so a side at any angle is a straight line and no row of saw teeth.
 
 Slabs, setts, gravel, grass and asphalt are tiling pictures. Beds (dark earth with low plants), water (dark, with small
 still waves; near its edge and from low down it mirrors the far bank, the trees and the sky) and rock are worked out over the picture that comes nearest; a street without any
@@ -187,7 +197,7 @@ slopes, chimneys and dormers, a pitched one too; past the walls' own detail they
 **A face of its own.** By its own number each older house gets bands between the floors, corner stones or pilasters, a
 frieze, little gables over the best floor's windows, a ground floor of another colour, wider windows in the middle or
 slimmer ones at the ends, and more or less dirt. Newer ones get coloured panels and slab edges. All of it is worked out
-for every pixel. Some fronts also have bays that stand out, over which the wall's own windows simply go on, under a small roof of three slopes. Each side of a bay has a narrow window of its own on every floor. A wall against a lower neighbour is a fire wall (`FIREWALL`): brick where the plaster came off, the chimneys' breast, iron ties and a few small stair windows. The end wall under a pitched roof has a ledge at the eaves, two loft windows and a small round one (`GABLE`). Roofs near
+for every pixel. Some fronts also have bays that stand out, over which the wall's own windows simply go on, under a small roof of three slopes. Each side of a bay has a narrow window of its own on every floor. A wall against a lower neighbour is a fire wall (`FIREWALL`): brick showing faintly where the plaster wore thin, the chimneys' breast, iron ties and a few small stair windows. The end wall under a pitched roof has a ledge at the eaves, two loft windows and a small round one (`GABLE`). Roofs near
 the home carry panes, pipes, boxes, aerials, rails and walks (`roofKit`), and show welds, patches and moss.
 
 **Up close it stands out for real.** On a computer, within 95 m, each window has a real sill and the best floors real hoods or little
@@ -210,6 +220,12 @@ wires stay to be seen from the air, fainter with distance, and end at 170 m: a l
 In a tall picture (a phone) every house goes that is nearer to the eye than 86 % of the way home (`TALL`): from so far off its roof would fill the lower half of the screen and hide the street.
 In a wide one so does a house right before the home (`WIDE`), up to 76 m from the eye: its roof filled a corner of the picture.
 A house also goes when it stands within 52 m right before the eye, between it and the home (`LOOMS`): only a cropped piece of its wall or roof would be in the picture. While the camera moves there is some play, so nothing flickers; once it rests the choice is made again without play. The same view so always shows the same houses, whichever way the camera came.
+
+**With the home open** (the home view) a house goes only when it stands between the eye and the home's rooms: it hides more
+than 5 % of a few points 1.2 m over their floors, and comes back under 2 %. That is mostly the other part of a house the map
+holds in two, or the neighbour built against it: without this it covered the rooms whole. From inside the rooms nothing
+stands before them, so while you walk every house stands.
+Only your own eye judges this: a mirror’s camera and the ones that draw shadows stand elsewhere and are not asked.
 
 ## Trees, cars and small things
 

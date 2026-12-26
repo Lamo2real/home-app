@@ -16,7 +16,7 @@ export function useStreet(house: House | null, { demo, layout, sky, now, place =
   const { building, site } = layout, mayAsk = useStreetYes(building?.osmId);
   // The building where it stands in the world: moving the home about inside it changes nothing out there.
   // A device that draws no street (no graphics card) never asks for one, and the map is left alone. So it is until the
-  // owner pressed the button in Settings, My building.
+  // owner saved the home's place or pressed the button in Settings, My building.
   const key = house?.street?.able && building && site ? JSON.stringify([demo, mayAsk, site.lat, site.lon, building.osmId, building.levels, building.levelHeight, building.footprint.map((p) => planToEnu(p, site.northDeg, building.origin).map(Math.round))]) : null;
   useEffect(() => {
     if (!house || !key || !building || !site) return;

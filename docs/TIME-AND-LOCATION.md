@@ -104,6 +104,9 @@ Load Leaflet from the npm bundle, not a CDN, so `script-src` stays `'self'`. Upd
   stored site and that Live uses it. Also check that the device-location button asks first.
 - Infra: the CSP includes exactly those hosts.
 
+**Saving does the rest.** Saving the place (this screen's three ways) also finds the building and the street round it;
+the screen says first what is sent to the public map server (docs/BUILDING.md "Saving your place").
+
 ## Status (built 2026-12-10)
 
 - **Dropdown:** `web/src/ui/TimeOfDayMenu.tsx` (pill + listbox, scrim that swallows the outside tap so no lamp

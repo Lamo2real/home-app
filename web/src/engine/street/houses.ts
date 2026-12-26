@@ -145,12 +145,13 @@ const GABLE = /* glsl */ `if (!blank && dressed && v > eaves - 0.3 && L > 7.0) {
     stGlass = pane; stGlow = pane * 0.22 * mix(stHaze, stZenith, 0.5); stRough = mix(stRough, 0.5, pane); stSkyK *= 1.0 - 0.45 * hole; stSunK *= 1.0 - 0.75 * hole * smoothstep(1.2, 1.75, y);
   }`;
 
-/** A wall without windows, seen over a lower neighbour: bricks under old plaster that came off in places, the breast of the chimneys that run up in it, iron ties, and now and then a small window for a stair. */
+/** A wall without windows, seen over a lower neighbour: bricks showing faintly where old plaster wore thin, the breast of the chimneys that run up in it, iron ties, and now and then a small window for a stair. */
 const FIREWALL = /* glsl */ `if (blank && L > 5.0 && floors > 1.5) {
-    float bare = smoothstep(0.52, 0.56, stNoise(vec2(u * 0.23 + seed * 71.0, v * 0.2)) * 0.62 + stNoise(vec2(u * 0.9 + seed * 9.0, v * 0.8)) * 0.3 + stNoise(vec2(u, v) * 5.0) * 0.1), edge2 = bare * (1.0 - smoothstep(0.56, 0.6, stNoise(vec2(u * 0.23 + seed * 71.0, v * 0.2)) * 0.62 + stNoise(vec2(u * 0.9 + seed * 9.0, v * 0.8)) * 0.3 + stNoise(vec2(u, v) * 5.0) * 0.1));
+    // The patches are few, soft at their rims and pale: hard dark ones on a light wall read as two walls flickering through each other.
+    float old2 = stNoise(vec2(u * 0.23 + seed * 71.0, v * 0.2)) * 0.62 + stNoise(vec2(u * 0.9 + seed * 9.0, v * 0.8)) * 0.3 + stNoise(vec2(u, v) * 5.0) * 0.1, bare = smoothstep(0.56, 0.7, old2), edge2 = bare * (1.0 - smoothstep(0.66, 0.76, old2));
     vec2 b = vec2(u, v) / vec2(0.26, 0.085); b.x += 0.5 * mod(floor(b.y), 2.0); vec2 f = abs(fract(b) - 0.5), w2 = fwidth(b); float seen = 1.0 - smoothstep(0.35, 0.9, w2.y);
     vec3 brick = mix(vec3(0.27, 0.135, 0.095), vec3(0.2, 0.115, 0.09), stNoise(vec2(u * 0.4, v * 0.5) + seed * 5.0)) * mix(1.0, 0.76 + 0.48 * stHash(floor(b) + 7.0), seen); brick = mix(brick, vec3(0.36, 0.33, 0.29), 0.75 * seen * max(smoothstep(0.42 - w2.x, 0.46, f.x), smoothstep(0.36 - w2.y * 0.5, 0.44, f.y)));
-    wall = mix(wall, brick, bare); wall *= 1.0 - 0.28 * edge2 * close;
+    wall = mix(wall, mix(brick, wall, 0.45), bare); wall *= 1.0 - 0.08 * edge2 * close;
     // The chimneys' breast stands a hand out of the wall: a lit side, a dark side, soot at its top.
     float mid = L * (0.3 + 0.4 * stH2(vec2(seed * 37.0, 3.0))), on = u - mid, breast = stSpan(on, -0.75, 0.75, pw.x), rimB = stSpan(abs(on), 0.7, 0.86, pw.x);
     wall *= (1.0 + 0.07 * breast) * mix(1.0, sunT.x * on > 0.0 ? 1.12 : 0.62, rimB) * (1.0 - 0.3 * breast * smoothstep(eaves - 3.5, eaves + 1.0, v));

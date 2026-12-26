@@ -241,13 +241,16 @@ export function table(): THREE.BufferGeometry {
   for (const x of [-0.62, 0.62]) { s.box(x, 0.39, 0, 0.07, 0.07, 1.5, old, 0.9).box(x, 0.68, 0, 0.07, 0.07, 0.7, old, 0.9); for (const z of [-0.3, 0.3]) s.box(x, 0.36, z, 0.08, 0.72, 0.08, old, 0.9); for (const z of [-0.68, 0.68]) s.box(x, 0.21, z, 0.08, 0.42, 0.08, old, 0.9); }
   return s.done();
 }
-/** An open shelter: four posts, beams and a pale roof with a small edge. Side by side they make a long one. */
+/** An open shelter: four posts, beams and a roof of grey metal sheets with their standing seams and a dark edge. Side by side they make a long one. */
 export function shelter(): THREE.BufferGeometry {
-  const s = new Shape(), post2 = linear('#b9b4a8'), roof = linear('#dad8d0');
+  const s = new Shape(), post2 = linear('#b9b4a8'), roof = linear('#8f8e89'), seam = linear('#aeada7'), edge = linear('#5d5a55');
   for (const x of [-1.42, 1.42]) for (const z of [-1.42, 1.42]) s.box(x, 1.2, z, 0.1, 2.4, 0.1, post2, 0.8);
   for (const z of [-1.42, 0, 1.42]) s.box(0, 2.42, z, 3, 0.14, 0.07, post2, 0.8);
   for (const x of [-1.42, 1.42]) s.box(x, 2.3, 0, 0.07, 0.12, 2.9, post2, 0.8);
-  s.box(0, 2.53, 0, 3.02, 0.08, 3.02, roof, 0.7).box(0, 2.5, 1.5, 3.02, 0.16, 0.03, roof, 0.7).box(0, 2.5, -1.5, 3.02, 0.16, 0.03, roof, 0.7);
+  // Seen from a window above, a bare pale slab is a white hole in the yard: seams and an edge say what it is.
+  s.box(0, 2.53, 0, 3.02, 0.08, 3.02, roof, 0.75);
+  for (let i = 0; i < 6; i++) s.box(-1.25 + i * 0.5, 2.59, 0, 0.05, 0.05, 3.02, seam, 0.6);
+  for (const z of [-1.5, 1.5]) s.box(0, 2.52, z, 3.04, 0.16, 0.06, edge, 0.7);
   return s.done();
 }
 /** A roof light in the ground: a white dome on a low frame. */

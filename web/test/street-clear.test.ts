@@ -70,6 +70,19 @@ describe('houses in the way of the home', () => {
       c.set(true, true); c.look(eye, 3); expect(gone(c)).toEqual(before);
     }
   });
+  it('with the home open, a house that stands before its rooms goes, also the part built against it; walking in them nothing does', () => {
+    // Built against the home's south wall and north wall, both taller than the home's floor.
+    const joined = readStreet({ v: 1, home: { outline: box(-10, -8, 10, 8), holes: [], top: 18, yard: [] }, houses: [house(-10, -26, 10, -8), house(-10, 8, 10, 26)] }).spec, c = new Clearing(joined, () => 0);
+    const rooms: [number, number, number][] = [];
+    for (const e of [-6, 0, 6]) for (const n of [-5, 0, 5]) rooms.push([e, n, 7]);
+    const data = () => [...(c.texture.image.data as Uint8Array)], south = joined.houses.findIndex((h) => h.outline.every((p) => p[1] <= -8));
+    c.set(false, true, rooms);
+    c.look(SOUTH, 0); expect(data()).toEqual(south === 0 ? [255, 0] : [0, 255]); expect(c.away(south)).toBe(true);
+    c.look(HIGH, 1); expect(data()).toEqual([0, 0]);
+    c.look(new THREE.Vector3(3, 8, -2), 2); expect(data()).toEqual([0, 0]); // in a room, walking
+    // Without the rooms (no building, or a picture out of a window) every house stands.
+    c.look(SOUTH, 3); c.set(false, true); c.look(SOUTH, 4); expect(data()).toEqual([0, 0]);
+  });
   it('knows where a line leaves an outline', () => {
     const r = box(4, -1, 6, 1) as [number, number][];
     expect(lastInside(r, [0, 0], [10, 0])).toBeCloseTo(0.6); expect(lastInside(r, [0, 5], [10, 5])).toBe(-1);

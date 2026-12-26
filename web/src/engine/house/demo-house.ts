@@ -240,9 +240,9 @@ export const DEMO_HOUSE: HouseSpec = {
   home: { body: 0, floor: 3, seen: [-0.3, 1] },
 };
 
-/** The demo's own house while the demo stands in it: null once another building, or other floors, are chosen in Settings. */
+/** The demo's own house while the demo stands in it: null once another building, other floors or a colour are chosen in Settings. */
 export function demoHouse(b: Building | undefined): HouseSpec | null {
-  if (!b || b.levels !== FLOORS.length || b.roof !== 'flat') return null;
+  if (!b || b.levels !== FLOORS.length || b.roof !== 'flat' || b.colour) return null;
   const [long, short] = outlineSize(b.footprint);
   return Math.abs(long - 34) < 0.5 && Math.abs(short - 26) < 0.5 ? DEMO_HOUSE : null;
 }

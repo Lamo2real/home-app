@@ -8,7 +8,7 @@ import { onSky, registerMaterial, requestRender, setStreetLamps, skyState } from
 import { CUT_FLOOR, cutEase, cutHeight, flyEase } from '../src/engine/light/cut';
 import { HomeLight } from '../src/engine/light/home-light';
 import {
-  adaptTo, balance, clearMood, lampLight, liveMood, lum, mixMood, MOODS, moodStep, whiteOf, type Rgb, type SkyName,
+  adaptTo, balance, clearMood, lampLight, litFrom, liveMood, lum, mixMood, MOODS, moodStep, PRESET_SUN, whiteOf, type Rgb, type SkyName,
 } from '../src/engine/light/moods';
 import { drawsWithoutCard, noCard, SLOW_MS, softwareDrawn } from '../src/engine/light/no-card';
 import { PACE, Pace, smallScreen, SOFT_MOVING, SOFT_POINTS, softRatio } from '../src/engine/light/pace';
@@ -109,6 +109,34 @@ describe('moods (docs/LIVE-SUN.md "The moods")', () => {
     expect(m.skyE).toBeLessThan(afternoon.skyE);
     expect(moodStep(night, night)).toBe(0);
     expect(moodStep(night, afternoon)).toBe(1);
+  });
+});
+
+describe("a house seen from a side of its own (docs/LIVE-SUN.md \"The moods\")", () => {
+  const rad = Math.PI / 180, turn = PRESET_SUN.afternoon[0];
+  /** How far round from the view the afternoon's sun stands, -180 .. 180 degrees. */
+  const flank = (home: number, seen: number) => { const a = (litFrom(home * rad, seen * rad) / rad + turn - seen) * rad; return Math.atan2(Math.sin(a), Math.cos(a)) / rad; };
+
+  it('leaves the sun as it was where it already stands to the side', () => {
+    for (const [home, seen] of [[175, 10], [-175, 10], [52, -110], [180, 0]] as const) expect(litFrom(home * rad, seen * rad)).toBe(home * rad);
+  });
+
+  it('turns a sun from behind the viewer, or from behind the house, round to a flank, on its own side', () => {
+    for (let seen = -180; seen < 180; seen += 25) for (let home = -180; home < 180; home += 5) {
+      const before = Math.atan2(Math.sin((home + turn - seen) * rad), Math.cos((home + turn - seen) * rad)) / rad, after = flank(home, seen);
+      expect(Math.abs(after), `${home} ${seen}`).toBeGreaterThanOrEqual(50 - 1e-6);
+      expect(Math.abs(after), `${home} ${seen}`).toBeLessThanOrEqual(125 + 1e-6);
+      if (Math.abs(before) > 1 && Math.abs(before) < 179) expect(Math.sign(after)).toBe(Math.sign(before));
+    }
+  });
+
+  it('is for Afternoon alone: the low suns and the moon stay where the home has them', () => {
+    const asked: boolean[] = [];
+    for (const time of ['sunrise', 'afternoon', 'sunset', 'blue_hour', 'night'] as const) {
+      const at = { aside: true, software: false, mode: { kind: 'preset', time }, azimuth: (day: boolean) => (asked.push(day), 0), toSun: new THREE.Vector3(), sunIn: new THREE.Vector3(), h: {} };
+      HomeLight.prototype.resky.call(at as unknown as HomeLight);
+    }
+    expect(asked).toEqual([false, true, false, false, false]);
   });
 });
 

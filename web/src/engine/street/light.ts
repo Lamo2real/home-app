@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import type { StreetSpec, GroundWeather, Season } from '../../lib/street-spec';
 import { drawsPlain } from '../light/no-card';
 import { POOLS } from '../light/pools';
-import { homeOpen } from '../light/shared';
+import { homeOpen, PAST } from '../light/shared';
 import { GLOW, setGlowMap, streetGlow } from '../light/street-glow';
 import { beams, driving } from './traffic';
 import { areaOf, drawnIn, glowOf, groundMap, heightMap, lampMap, openMap, shadeMap, fillRing, type Area } from './maps';
@@ -358,7 +358,7 @@ export function outside(m: THREE.MeshStandardMaterial, light: StreetLight, p: Pa
       .replace('#include <tonemapping_fragment>', `
   { float stD = length(vViewPosition) * stFar; gl_FragColor.rgb = mix(stHaze, gl_FragColor.rgb, exp(-stD * stD - stD * 0.12)); }
   #ifdef LT_LIT // from outside the town's own air lies between: past the home every street is paler and cooler than the one before it. Out of a room engine/light has it.
-  { float stOn = max(length(vViewPosition) - 145.0, 0.0), stBetween = 1.0 - exp(-stOn * mix(0.0005, 0.0018, stNight) * smoothstep(0.0, 120.0, stOn) * (1.0 - ltHome.w)); gl_FragColor.rgb = mix(gl_FragColor.rgb, stHaze * mix(vec3(0.93, 1.08, 1.24), vec3(0.95, 0.76, 0.58), stNight), stBetween); }
+  { float stOn = max(length(vViewPosition) - 145.0 - ${PAST}, 0.0), stBetween = 1.0 - exp(-stOn * mix(0.0005, 0.0018, stNight) * smoothstep(0.0, 120.0, stOn) * (1.0 - ltHome.w)); gl_FragColor.rgb = mix(gl_FragColor.rgb, stHaze * mix(vec3(0.93, 1.08, 1.24), vec3(0.95, 0.76, 0.58), stNight), stBetween); }
   #endif
   #include <tonemapping_fragment>`);
     f = f.replace('#include <color_fragment>', `#include <color_fragment>\n${p.color ?? ''}

@@ -18,7 +18,7 @@ export type HeightGrid = { x: number; y: number; cell: number; cols: number; row
 export type Paving = 'asphalt' | 'slabs' | 'setts' | 'gravel';
 /** A street, lane or path along its middle line. `pavement`: how wide the pavement is on its left and right side. */
 export type StreetLine = { line: P2[]; width: number; pavement: [number, number]; paving: Paving; /** Painted lines down its middle. */ lanes: boolean };
-export type AreaKind = 'grass' | 'gravel' | 'setts' | 'slabs' | 'asphalt' | 'rock' | 'bed' | 'water';
+export type AreaKind = 'grass' | 'gravel' | 'setts' | 'slabs' | 'asphalt' | 'rock' | 'bed' | 'water' | 'parking';
 export type StreetArea = { ring: P2[]; kind: AreaKind };
 /** A zebra crossing: its middle, how long it is across the street, how wide, and the compass way you walk over it. */
 export type Crossing = { at: P2; length: number; width: number; angle: number };
@@ -133,7 +133,7 @@ function ring(v: unknown, least = 4): P2[] | null {
 const holesOf = (v: unknown): P2[][] => list(v).slice(0, STREET_MAX.holes).map((h) => ring(h)).filter((h): h is P2[] => !!h);
 
 const PAVING = ['asphalt', 'slabs', 'setts', 'gravel'] as const;
-const AREAS = ['grass', 'gravel', 'setts', 'slabs', 'asphalt', 'rock', 'bed', 'water'] as const;
+const AREAS = ['grass', 'gravel', 'setts', 'slabs', 'asphalt', 'rock', 'bed', 'water', 'parking'] as const;
 const H = 400; // no house or hill is higher than this over the home's street
 
 function gridOf(v: unknown): HeightGrid | null {

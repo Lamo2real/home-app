@@ -116,6 +116,7 @@ export class Mirrors {
     /** Simpler shapes for what is small in it. */
     private readonly simpler: FarShapes | null = null) {
     this.away.position.set(0, -1e5, 0);
+    this.away.userData.blind = true;
     this.cam.userData.mirror = true;
     this.cam.matrixAutoUpdate = this.cam.matrixWorldAutoUpdate = false;
   }
