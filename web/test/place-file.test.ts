@@ -226,12 +226,21 @@ describe('a place file and the saved building', () => {
     expect(await madeElsewhere({ house: null, street: { v: 2 } }, shed, 0)).toEqual([]);
   });
 
+  // Why the card names the pin as well as the building: a house drawn on a map stands by the pin, a street by corners.
+  it('leaves out a house drawn on a map when the pin is far from where it was, though the building is the right one', async () => {
+    const onMap = { house: { ...DEMO_HOUSE, frame: { ...DEMO_HOUSE.frame, on: 'map' } } as never, street: around };
+    expect(await madeElsewhere(onMap, { footprint: BLOCK, origin: [10, 0] }, 0)).toEqual([]);
+    expect(await madeElsewhere(onMap, { footprint: BLOCK, origin: [50, 0] }, 0)).toEqual(['house']);
+  });
+
   it('the card says what is left to do before Home shows it', () => {
     const at = { site: {}, building: {} }, two = { house: {}, street: {} };
     expect(seeText({ site: undefined, building: undefined }, [], two)).toBe('To see it on Home, first set where your home is, in Sun and weather.');
     expect(seeText({ site: {}, building: undefined }, [], two)).toBe('To see it on Home, find your building above and press Save my building.');
     expect(seeText(at, [], two)).toBeNull();
-    expect(seeText(at, ['house', 'street'], two)).toMatch(/^Home doesn’t show it: the file was made for another building/);
+    expect(seeText(at, ['house', 'street'], two)).toMatch(/^Home doesn’t show it: the file doesn’t fit the building you saved\./);
+    // The pin, not the building, may be what is off: the card says that way out too.
+    expect(seeText(at, ['house'], two)).toContain('type your home’s address again in Sun and weather');
     expect(seeText(at, ['house'], { house: {}, street: null })).toMatch(/^Home doesn’t show it: /);
     expect(seeText(at, ['house'], two)).toMatch(/^Home doesn’t show your house: /);
     expect(seeText(at, ['street'], two)).toMatch(/^Home doesn’t show your street: /);

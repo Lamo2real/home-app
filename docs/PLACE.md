@@ -69,9 +69,10 @@ Settings → My building, the last card, **Your real house and street** (`ui/set
   not work.
 - What is wrong with a file is said in one plain sentence that names it. Success plays Screen Tap, an error Double Buzz.
 - A pack that is in may still not be on Home. The card then says what is left to do, on every visit: set where the home
-  is (Sun and weather), save the building, or, when the pack was made for **another building** than the saved one (its
-  house or street is left out), find the building again and pick the right one. The map can draw one house as two
-  buildings, and only one of them fits.
+  is (Sun and weather), save the building, or, when its house or street **doesn't fit** the saved building (and so is
+  left out), find the building again and pick the right one. The map can draw one house as two buildings, and only one
+  of them fits. A house is also left out when the home's pin is some metres (20 for a house the map draws in parts, 40
+  otherwise) from where it was when the pack was made, so the card names the pin too: type the home's address again.
 - The demo says what the card is for. For somebody who shares another person's home there is no card, not even for the
   moment before the API has said so.
 - With a keyboard, focus stays in the card while its buttons are away, and comes back to the first one.

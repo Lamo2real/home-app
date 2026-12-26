@@ -30,14 +30,16 @@ export function leftText(left: readonly string[]): string | null {
 
 /**
  * What still stands between the file and Home, or null when nothing does. Without a saved building Home shows none of
- * it, and with another building than the one it was made for it leaves it out: both without a word of their own.
+ * it, and a house or street that doesn't fit the saved one is left out: both without a word of their own. A house
+ * doesn't fit for two reasons that look the same from here: another building was saved, or the pin is some metres from
+ * where it was when the file was made (lib/house-spec.ts `seatHouse`). So both ways out are said.
  */
 export function seeText(at: { site: unknown; building: unknown }, elsewhere: readonly ('house' | 'street')[], p: Pick<PlacePack, 'house' | 'street'>): string | null {
   if (!at.site) return 'To see it on Home, first set where your home is, in Sun and weather.';
   if (!at.building) return 'To see it on Home, find your building above and press Save my building.';
   if (!elsewhere.length) return null;
   const what = elsewhere.length === [p.house, p.street].filter(Boolean).length ? 'it' : `your ${elsewhere[0]}`;
-  return `Home doesn’t show ${what}: the file was made for another building than the one you saved. Find your building again above, pick the right one and press Save my building. The map can draw one house as two buildings.`;
+  return `Home doesn’t show ${what}: the file doesn’t fit the building you saved. Find your building again above, pick the right one and press Save my building. The map can draw one house as two. If none fits, type your home’s address again in Sun and weather, so the pin is at your front door.`;
 }
 
 export function PlaceFile() {
@@ -156,7 +158,7 @@ export function PlaceFile() {
         {error && <p className="notice warn" role="alert"><AlertTriangle size={16} /><span>{error}</span></p>}
         {done === 'removed' && !place && <p className="loc-removed" role="status">Your place file is gone.</p>}
         {done && done !== 'removed' && <p className="loc-done" role="status">Your place file is in. {done.left}</p>}
-        {see && <p className="notice warn" data-testid="place-unseen"><AlertTriangle size={16} aria-hidden="true" /><span>{see}</span></p>}
+        {see && <p className="notice warn" role="status" data-testid="place-unseen"><AlertTriangle size={16} aria-hidden="true" /><span>{see}</span></p>}
         {status === 'failed' && !place && !work && (
           <p className="loc-removed">
             <span>Lumen couldn’t look if you have one already.</span>

@@ -315,7 +315,7 @@ test('a file made for another building than the saved one says so, and stops say
   await deployed(page, { data: { v: 1, house: HOUSE, street: AROUND, files: [] }, files: {} }, shed);
   await openCard(page);
   const unseen = card(page).getByTestId('place-unseen');
-  await expect(unseen).toContainText('Home doesn’t show it: the file was made for another building than the one you saved.');
+  await expect(unseen).toContainText('Home doesn’t show it: the file doesn’t fit the building you saved.');
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
   await shot(page, info, '7-other-building');
   await page.evaluate((b) => window.__lumenStore!.setBuilding(b), BLOCK);
