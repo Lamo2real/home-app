@@ -9,7 +9,7 @@ import { memoryStorage } from './fake-provider';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-type Answer = { status?: number; json: unknown };
+type Answer = { status?: number; json: unknown; wait?: Promise<void> };
 const no = (__type: string, message = ''): Answer => ({ status: 400, json: { __type, message } });
 const idToken = `x.${btoa(JSON.stringify({ email: 'kim@example.com' })).replace(/=+$/, '')}.y`;
 const tokens: Answer = { json: { AuthenticationResult: { AccessToken: 'a', ExpiresIn: 3600, IdToken: idToken, RefreshToken: 'r' } } };
@@ -22,6 +22,7 @@ const fetcher = (async (_url: RequestInfo | URL, init?: RequestInit) => {
   const target = String((init!.headers as Record<string, string>)['X-Amz-Target']).split('.').pop()!;
   calls.push([target, JSON.parse(String(init!.body))]);
   const r = answers[target]?.shift() ?? (target === 'InitiateAuth' ? tokens : { json: {} });
+  await r.wait;
   return new Response(JSON.stringify(r.json), { status: r.status ?? 200 });
 }) as typeof fetch;
 const asked = () => calls.map(([t]) => t);
@@ -129,6 +130,7 @@ describe('the form', () => {
   it('an address that has an account says to sign in, and keeps no tick', async () => {
     answers.SignUp = [no('UsernameExistsException', 'An account with the given email already exists.')];
     answers.InitiateAuth = [no('NotAuthorizedException', 'Incorrect username or password.')];
+    answers.ResendConfirmationCode = [no('InvalidParameterException', 'User is already confirmed.')];
     await fill();
     await press('Make my account');
     expect(alert()).toBe('You already have an account. Sign in.');
@@ -146,6 +148,40 @@ describe('the form', () => {
     expect(asked()).toEqual(['SignUp', 'InitiateAuth', 'ResendConfirmationCode']);
     expect(heading()).toBe('Check your email');
     expect(keptTick()?.code).toBe(true);
+  });
+
+  it('somebody who started with another password, never finished, is not stuck', async () => {
+    answers.SignUp = [no('UsernameExistsException')];
+    answers.InitiateAuth = [no('NotAuthorizedException', 'Incorrect username or password.'), no('NotAuthorizedException')];
+    await fill();
+    await press('Make my account');
+    expect(heading()).toBe('Check your email');
+    // The account keeps its first password: the new one does not open it, and the screen says what to do.
+    await typeCode();
+    expect(box.querySelector('[role=status]')!.textContent).toContain('press Forgot password');
+  });
+
+  it('a refused new code still shows the code screen: an earlier code works', async () => {
+    answers.InitiateAuth = [no('UserNotConfirmedException')];
+    answers.ResendConfirmationCode = [no('LimitExceededException', 'Attempt limit exceeded, please try after some time.')];
+    type('Email', 'kim@example.com');
+    type('Password', GOOD);
+    await press('Sign in');
+    expect(heading()).toBe('Check your email');
+    expect(alert()).toBe('Too many attempts. Wait a few minutes and try again.');
+    await typeCode();
+    expect(onSignedIn).toHaveBeenCalledTimes(1);
+  });
+
+  it('Back waits while something is on its way', async () => {
+    let answer!: () => void;
+    answers.SignUp = [{ json: {}, wait: new Promise<void>((ok) => { answer = ok; }) }];
+    await fill();
+    await press('Make my account');
+    expect(button(' Back').disabled).toBe(true);
+    await act(async () => { answer(); });
+    expect(heading()).toBe('Check your email');
+    expect(button(' Back').disabled).toBe(false);
   });
 
   it('the daily email limit and closed sign-up say what to do', async () => {

@@ -129,12 +129,14 @@ export class Auth {
   private async call<T>(action: string, body: Record<string, unknown>, keepalive = false): Promise<T> {
     let res: Response;
     try {
-      res = await this.fetcher(this.endpoint, {
+      // With a time limit: a button waits for this, and so does Back.
+      res = await timed(API_TIMEOUT_MS, (signal) => this.fetcher(this.endpoint, {
         method: 'POST',
         keepalive,
+        signal,
         headers: { 'Content-Type': 'application/x-amz-json-1.1', 'X-Amz-Target': `AWSCognitoIdentityProviderService.${action}` },
         body: JSON.stringify({ ClientId: this.cfg.clientId, ...body }),
-      });
+      }));
     } catch {
       throw new AuthError('network', MESSAGES.network!);
     }
@@ -315,10 +317,18 @@ export class Auth {
 }
 
 /** Mirrors the user pool's password policy (infra/auth.tf) so the screen can show it live. */
+// Cognito's own list of symbols; a space counts only in the middle.
+const SYMBOL = /[\^$*.[\]{}()?\-"!@#%&/\\,><':;|_~`+=]|\S \S/;
+
 export const PASSWORD_RULES: { label: string; test: (p: string) => boolean }[] = [
   { label: '12 or more characters', test: (p) => p.length >= 12 },
   { label: 'An uppercase letter', test: (p) => /[A-Z]/.test(p) },
   { label: 'A lowercase letter', test: (p) => /[a-z]/.test(p) },
   { label: 'A number', test: (p) => /[0-9]/.test(p) },
-  { label: 'A symbol', test: (p) => /[^A-Za-z0-9\s]/.test(p) },
+  { label: 'A symbol, like ! or ?', test: (p) => SYMBOL.test(p) },
 ];
+
+/** What is wrong with a new password, in words that say what to do, or null. Cognito refuses a space at either end. */
+export const passwordProblem = (p: string): string | null =>
+  !PASSWORD_RULES.every((r) => r.test(p)) ? 'Your password needs everything on the list.'
+    : p !== p.trim() ? 'Take out the space at the start or end of your password.' : null;

@@ -26,8 +26,11 @@ Nobody gets stuck half way:
 
 - A phone may load Lumen again while the person reads their email: the code screen comes back (kept in the tab).
   After that the password is no longer in memory, so they type it once to sign in.
-- Signing in, or making the account again, before the code was typed sends a new code and asks for it.
-- An address that already has an account says so and offers **Sign in**.
+- Signing in, or making the account again, before the code was typed sends a new code and asks for it. If the new
+  code is refused (too many), the code screen still opens: an earlier code works.
+- Making the account again with another password still leads to the code. The first password stays; **Forgot
+  password** changes it.
+- An address that already has a finished account says so and offers **Sign in**.
 
 The owner has nothing to do per sign-up. **Add a person** in Settings → People still works, for someone who should
 not make their own account.

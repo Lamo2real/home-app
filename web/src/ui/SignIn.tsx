@@ -1,6 +1,6 @@
 import { ArrowLeft, Check, Eye, EyeOff } from 'lucide-react';
 import { useId, useState, type FormEvent, type ReactNode } from 'react';
-import { AuthError, PASSWORD_RULES, type Auth, type Step } from '../auth/auth';
+import { AuthError, PASSWORD_RULES, passwordProblem, type Auth, type Step } from '../auth/auth';
 import { CONSENT_WORDING, keepTick, keptTick, leaveCode } from '../lib/consent';
 import { cleanName } from '../lib/people';
 import { playSound } from '../lib/sound';
@@ -52,14 +52,19 @@ export function SignIn({ auth, onSignedIn, reason, invited }: {
 
   const go = (v: View) => { setError(null); setErrorCode(null); setView(v); };
   const after = (step: Step) => (step.kind === 'done' ? onSignedIn() : go(step));
-  const back = <BackLink onClick={() => go({ kind: 'sign_in' })} />;
+  // Not while something is on its way: its answer would move the screen they went to.
+  const back = <BackLink busy={busy} onClick={() => go({ kind: 'sign_in' })} />;
 
-  /** Never typed their code: a new one is sent and they type it now. */
-  async function toCode(address: string, password: string) {
-    await auth.resendCode(address);
+  function showCode(address: string, password: string) {
     setDraft((d) => ({ ...d, password }));
-    if (keptTick()?.email === address) keepTick(address, true);
     go({ kind: 'code', email: address });
+  }
+
+  /** Never typed their code: they type it now. A new one is asked for; if that is refused, an earlier one still works. */
+  async function toCode(address: string, password: string) {
+    if (keptTick()?.email === address) keepTick(address, true);
+    showCode(address, password);
+    await auth.resendCode(address);
   }
 
   async function signIn(password: string) {
@@ -80,12 +85,18 @@ export function SignIn({ auth, onSignedIn, reason, invited }: {
         await after(step);
       } catch (e2) {
         if (e2 instanceof AuthError && e2.code === 'UserNotConfirmedException') { keepTick(address, true); await toCode(address, draft.password); return; }
-        throw e2 instanceof AuthError && e2.code === 'NotAuthorizedException' ? e : e2;
+        if (!(e2 instanceof AuthError && e2.code === 'NotAuthorizedException')) throw e2;
+        // Another password than theirs, or started with another one and never finished. Only the second gets a code.
+        try { await auth.resendCode(address); } catch (e3) {
+          throw e3 instanceof AuthError && e3.code === 'AlreadyConfirmed' ? e : e3;
+        }
+        keepTick(address, true);
+        showCode(address, draft.password);
       }
       return;
     }
     keepTick(address, true);
-    go({ kind: 'code', email: address });
+    showCode(address, draft.password);
   }
 
   async function finish(address: string, code: string) {
@@ -151,7 +162,7 @@ export function SignIn({ auth, onSignedIn, reason, invited }: {
 
     case 'reset':
       return (
-        <Frame title="Check your email" text={`If ${view.email} has a Lumen account, a code is on its way. It can take a minute.`} top={<BackLink onClick={() => go({ kind: 'forgot' })} />}>
+        <Frame title="Check your email" text={`If ${view.email} has a Lumen account, a code is on its way. It can take a minute.`} top={<BackLink busy={busy} onClick={() => go({ kind: 'forgot' })} />}>
           <ResetForm busy={busy} error={error} email={view.email}
             onSubmit={(code, password) => run(async () => {
               await auth.confirmForgotPassword(view.email, code, password);
@@ -176,7 +187,7 @@ export function SignIn({ auth, onSignedIn, reason, invited }: {
       return (
         <Frame title="Check your email" text={`We sent a 6-digit code to ${view.email}.`} 
           // Back to where they came from: the form to fix the address, or sign-in.
-          top={<BackLink onClick={() => { leaveCode(); go({ kind: draft.name ? 'sign_up' : 'sign_in' }); }} />}>
+          top={<BackLink busy={busy} onClick={() => { leaveCode(); go({ kind: draft.name ? 'sign_up' : 'sign_in' }); }} />}>
           {view.sent && <p className="auth-notice ok" role="status"><Check size={16} aria-hidden />New code sent. Use the newest one.</p>}
           {/* A new code empties the box: the old one no longer works. */}
           <CodeForm key={view.sent ?? 0} busy={busy} error={error} cta="Finish" onSubmit={(code) => run(() => finish(view.email, code))} />
@@ -240,7 +251,7 @@ function SignInForm({ email, setEmail, busy, error, notice, invited, errorCode, 
           autoCapitalize="none" spellCheck={false} required value={email} autoFocus={!email}
           onChange={(e) => setEmail(e.target.value)} />}
       </Field>
-      <Field label="Password" aside={<button type="button" className="auth-link" onClick={onForgot}>Forgot password?</button>}>
+      <Field label="Password" aside={<button type="button" className="auth-link" disabled={busy} onClick={onForgot}>Forgot password?</button>}>
         {(id) => <PasswordInput id={id} name="password" value={password} onChange={setPassword} autoComplete="current-password" autoFocus={!!email} />}
       </Field>
       <ErrorLine error={hint ?? error} />
@@ -264,8 +275,7 @@ function SignUpForm({ email, setEmail, draft, setDraft, busy, error, onSubmit }:
   const problem = !name ? 'Type your name.'
     : name.length > 60 || /[<>]/.test(name) ? 'Use a shorter name, without < or >.'
     : !isEmail(email) || email.trim().length > 128 ? 'Type your email, like name@example.com.'
-    : !PASSWORD_RULES.every((r) => r.test(draft.password)) ? 'Your password needs everything on the list.'
-    : !draft.ticked ? 'Tick the box first.' : null;
+    : passwordProblem(draft.password) ?? (!draft.ticked ? 'Tick the box first.' : null);
   return (
     <form className="auth-form" noValidate onSubmit={(e) => {
       e.preventDefault();
@@ -317,9 +327,9 @@ function NewPasswordForm({ busy, error, cta, email, onSubmit }: {
 }) {
   const [password, setPassword] = useState('');
   const [hint, setHint] = useState<string | null>(null);
-  const ok = PASSWORD_RULES.every((r) => r.test(password));
+  const problem = passwordProblem(password);
   return (
-    <form className="auth-form" noValidate onSubmit={(e) => { e.preventDefault(); if (ok) { setHint(null); onSubmit(password); } else refuse(setHint, 'Your password needs everything on the list.'); }}>
+    <form className="auth-form" noValidate onSubmit={(e) => { e.preventDefault(); if (!problem) { setHint(null); onSubmit(password); } else refuse(setHint, problem); }}>
       {/* Lets password managers save the new password against the right account. */}
       <input type="email" autoComplete="username" value={email} readOnly hidden />
       <Field label="New password">
@@ -342,7 +352,8 @@ function ResetForm({ busy, error, email, onSubmit }: {
     <form className="auth-form" noValidate onSubmit={(e) => {
       e.preventDefault();
       if (!/^\d{6}$/.test(code.replace(/\s/g, ''))) return refuse(setHint, 'Enter the 6-digit code from the email.');
-      if (!PASSWORD_RULES.every((r) => r.test(password))) return refuse(setHint, 'Your password needs everything on the list.');
+      const problem = passwordProblem(password);
+      if (problem) return refuse(setHint, problem);
       setHint(null);
       onSubmit(code, password);
     }}>
@@ -446,9 +457,9 @@ function Submit({ busy, children }: { busy: boolean; children: ReactNode }) {
   );
 }
 
-function BackLink({ onClick }: { onClick: () => void }) {
+function BackLink({ busy, onClick }: { busy: boolean; onClick: () => void }) {
   return (
-    <button type="button" className="auth-back" onClick={onClick}>
+    <button type="button" className="auth-back" disabled={busy} onClick={onClick}>
       <ArrowLeft size={16} aria-hidden /> Back
     </button>
   );

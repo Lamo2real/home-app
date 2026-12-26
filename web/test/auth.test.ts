@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { Auth, AuthError, PASSWORD_RULES } from '../src/auth/auth';
+import { Auth, AuthError, PASSWORD_RULES, passwordProblem } from '../src/auth/auth';
 import { memoryStorage } from './fake-provider';
 
 type Call = { target: string; body: Record<string, any> };
@@ -89,6 +89,12 @@ describe('in-app sign-in', () => {
       { target: 'ResendConfirmationCode', body: { ClientId: 'c', Username: 'kim@example.com' } },
     ]);
     expect(auth.hasSession).toBe(false);
+  });
+
+  it('the password list takes the symbols Cognito takes, and no space at the ends', () => {
+    expect(passwordProblem('Solrosenärfin12')).toBe('Your password needs everything on the list.'); // ä is no symbol to Cognito
+    for (const good of ['Abcdefghij1!', 'Abcdefghij1-', 'Abcdefghij1\\', 'Abcdefghij1]', 'Abcde fghij1']) expect(passwordProblem(good), good).toBeNull();
+    expect(passwordProblem(' Abcdefghij1!')).toBe('Take out the space at the start or end of your password.');
   });
 
   it('a code typed for an account that is already confirmed counts as done', async () => {
