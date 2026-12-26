@@ -104,6 +104,23 @@ describe('a window tapped while walking', () => {
   });
 });
 
+describe('Escape on the window card', () => {
+  it('closes the card alone: the walk, which hears keys on the window, never hears it', async () => {
+    const onClose = vi.fn(), walk = vi.fn();
+    window.addEventListener('keydown', walk);
+    await act(async () => { root.render(createElement(StoreContext.Provider, { value: store }, createElement(WalkWindowCard, { id: 'w1', onClose }))); });
+    await press('Escape');
+    expect(onClose).toHaveBeenCalledOnce();
+    expect(walk).not.toHaveBeenCalled();
+    await press('KeyW');
+    expect(walk).toHaveBeenCalledOnce();
+    await act(async () => root.render(null));
+    await press('Escape');
+    expect(walk).toHaveBeenCalledTimes(2);
+    window.removeEventListener('keydown', walk);
+  });
+});
+
 describe('the small map', () => {
   it('on a phone the key in the top row opens the big one, and a press on it puts it away', async () => {
     const onBigMap = vi.fn();

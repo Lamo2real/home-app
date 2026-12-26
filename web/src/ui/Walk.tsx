@@ -341,6 +341,20 @@ function Stick({ house }: { house: House | null }) {
 export function WalkWindowCard({ id, onClose }: { id: string; onClose: () => void }) {
   const views = useWindowViews(id);
   const demo = useApp((s) => s.mode === 'demo'); // it keeps no photos: the page for them is a dead end, and going there ends the walk
+  const close = useRef(onClose);
+  close.current = onClose;
+  // Escape closes the card alone. The walk hears keys on the window too, and would end with it, so the card hears them first.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const own = (e.target as Element).closest?.('[role="dialog"], [role="listbox"], [role="alertdialog"]');
+      if (e.key !== 'Escape' || (own && !own.classList.contains('walk-window'))) return; // a list or a card with its own Escape
+      e.preventDefault();
+      e.stopPropagation();
+      close.current();
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, []);
   return (
     <section className="walk-window glass" role="dialog" aria-label="This window">
       <div className="walk-window-head">

@@ -14,6 +14,7 @@ import type { HouseSpec } from '../lib/house-spec';
 import { readWalkWalls } from '../lib/walk-walls';
 import { readWalkCamera, rememberWalkCamera } from '../lib/third-person';
 import { setWalkActive } from '../lib/activity';
+import { enterTour } from '../lib/home-history';
 import { groupNear, signOff, spreadSpots, type Box } from '../lib/hotspots';
 import { hiddenBy, metrePx, homeOutline, seeRooms, spotOf, standNames, type Lamp, type Sight, type Stand } from '../lib/room-sight';
 import { furnitureLabel, furnitureSize, resolveFixture } from '../lib/catalog';
@@ -323,6 +324,15 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
   // A room tapped on Home: its plate stands beside it (docs/LOOK.md "A room on Home"), unless a lamp's panel is there.
   const roomShown = ready && !failed && visible && !touring && !intro && !walking && !editMode && view === 'home' && showsRoom(layout, focusRoom) ? focusRoom : null;
   const roomPlate = roomShown && selection?.kind !== 'light' ? roomShown : null;
+  // With no 3D there is nothing to drag here: "Move my lamps" (Settings, My home) goes on to the Plan, where they move too.
+  // Written over Home's step, so Back leads to Settings again. Before useHomeSteps: once it has put a step in for a picked
+  // room, Back from the Plan would stop on Home.
+  useEffect(() => {
+    if (!failed || !editMode || !visible) return;
+    store.setEditMode(false);
+    history.replaceState(null, '', '/plan');
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  }, [failed, editMode, visible]);
   // Back closes the top one (docs/LOOK.md "Back"), and the keyboard goes where the eye goes (docs/LOOK.md "The keyboard").
   useHomeSteps(houseRef, walkingRef, visible && !touring, [visible, touring, focusRoom, selection, !!walking, ready]);
   useKeyboardPlace(hostRef, visible && !touring && !intro && !walking, view, selection?.kind === 'light' ? { lamp: selection.id } : roomPlate ? { room: roomPlate } : null);
@@ -734,7 +744,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
   const canWalk = !!focusName && !failed && !editMode && !walking && !notDrawn;
   const canTour = !editMode && !failed && tourRooms(layout).length > 0;
   /** The way into the home tour (docs/TOUR.md "What the owner sees"); the keyboard comes back here after it. */
-  const startTour = () => { store.select(null); navigate('/tour'); };
+  const startTour = () => { store.select(null); enterTour(navigate); };
   const tourChip = (
     <button ref={tourRef} className="chip glass labelled tour-chip" onClick={startTour}
       aria-label="Take a tour of your home" title="Take a tour of your home">

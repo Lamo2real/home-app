@@ -12,6 +12,7 @@
 import { ChevronLeft, ChevronRight, Pause, Play, X } from 'lucide-react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
 import type { Anchor, House, Quality, TourEvent, TourInsets, TourShot } from '../engine';
+import { leaveTour } from '../lib/home-history';
 import { playSound } from '../lib/sound';
 import { WALL_DEFAULTS } from '../lib/layout-edit';
 import { fmtArea, fmtMetres, insetPolygon, labelsThatFit, placeLabel, spokenStep, stepLabel, stepCounter, tourFacts, type BigNumber, type TourFacts, type TourStat } from '../lib/tour';
@@ -289,7 +290,7 @@ export function Tour({ house, failed, quality }: TourEngine) {
   }, [started, house]);
 
   // ----- input -----
-  const leave = () => navigate('/');
+  const leave = () => leaveTour(navigate); // back to Home, the way you came
   const onKeyRef = useRef<(e: KeyboardEvent) => void>(() => {});
   onKeyRef.current = (e: KeyboardEvent) => {
     if (e.metaKey || e.ctrlKey || e.altKey) return;

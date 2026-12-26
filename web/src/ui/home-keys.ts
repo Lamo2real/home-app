@@ -28,6 +28,12 @@ export function useHomeSteps(house: RefObject<House | null>, walking: RefObject<
         if (now.lamp !== want.lamp) store.select(id ? { kind: 'light', id } : null);
         if (want.walk && !walking.current && room(want.room)) house.current?.walk(want.room!);
       },
+      // The time of day's list, or More's: a press beside it closes it, and so does Back.
+      closeMenu: () => {
+        const beside = document.querySelector<HTMLElement>('.stage .tod-scrim');
+        beside?.click();
+        return !!beside;
+      },
     };
     const h = (steps.current = homeHistory(host));
     return () => h.stop();
@@ -123,7 +129,8 @@ export function useKeyboardPlace(host: RefObject<HTMLElement | null>, on: boolea
       if (!plate || plate.contains(key)) return;
       plate.tabIndex = -1;
       seek(() => [plate]);
-    } else if (was.panel?.room && gone) {
+    } else if (was.panel?.room && (gone || key.matches('.hotspot'))) {
+      // A lamp's mark hides again with the whole home in view, so it counts as gone: on to the room's name.
       const id = was.panel.room, opener = from.current.room;
       seek(() => [opener?.closest('.room-tag') ? null : opener, nameOf(id)], () => all('.whole-building, .more-key'));
     }
