@@ -231,7 +231,7 @@ Only your own eye judges this: a mirror’s camera and the ones that draw shadow
 
 `crowd.ts`, `trees.ts`, `shapes.ts`. **A tree** is grown by code: a trunk, limbs, branches, and a
 tuft of leafy twigs at the end of each branch, with gaps between them where branches and sky show. Near, further off and
-far away are the same tree with fewer and bigger twigs. In winter it is the same tree again, and its twigs carry no leaves.
+far away are the same tree with fewer and bigger twigs. In winter it is the same tree again, and its twigs carry no leaves; they are dark, thick and fairly straight.
 A leaf takes the light the way its tuft and its crown face, the sun gets dimmer on its way through the crown, some of it
 comes through the leaves, and a house's shadow creeps over a crown softly. A crown keeps one dull green: the blue of the
 sky is taken off it. At night a street lamp lights the leaves round it, and the town's sky and windows light every crown a little, so none is a black hole. The pictures of the twigs are drawn by code too,

@@ -62,8 +62,8 @@ export const errorCode = (e: unknown): string | undefined => {
 /** True when `e` is an API error with this code. */
 export const hasCode = (e: unknown, code: string) => errorCode(e) === code;
 
-/** The error's own sentence when it is short enough to show, else `fallback`. */
+/** The error's own sentence when it is short enough to show, else `fallback`. A fault in the code itself is never one. */
 export function shortMessage(e: unknown, fallback = 'Something went wrong. Try again.'): string {
-  const msg = (e as { message?: unknown } | null)?.message;
+  const msg = e instanceof TypeError || e instanceof ReferenceError || e instanceof SyntaxError || e instanceof RangeError ? '' : (e as { message?: unknown } | null)?.message;
   return typeof msg === 'string' && msg && msg.length < 160 ? msg : fallback;
 }

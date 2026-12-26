@@ -60,7 +60,7 @@ export function StreetAround() {
         </div>
       </>) : (<>
         <p className="set-help">Lumen can draw the houses, streets and trees around your home. It has to ask a map for them.</p>
-        <p className="set-help">When you press the button, your home’s place on the map is sent to OpenStreetMap’s free map server (overpass-api.de). Your name is not sent. Until you press it, nothing is sent.</p>
+        <p className="set-help">When you press the button, your home’s place on the map is sent to OpenStreetMap’s free map server (overpass-api.de). Your name is not sent. Saving your home’s place asks for the street too.</p>
         <div className="set-actions">
           <button className="btn primary" onClick={() => void find()} disabled={busy}><Search size={16} aria-hidden="true" /> {busy ? 'Looking…' : 'Find the street around my home'}</button>
         </div>

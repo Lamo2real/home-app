@@ -8,7 +8,7 @@ import { importsForDemo } from './lib/import-store';
 import { startInstallCapture } from './lib/install';
 import { readInvite } from './lib/invite';
 import { forgetPhotos } from './lib/photo-store';
-import { keepOneArrow } from './lib/pointer';
+import { keepFileDrops, keepOneArrow } from './lib/pointer';
 import { startClickSounds, startSoundUnlock } from './lib/sound';
 import { startUpdates } from './lib/update';
 import { DemoProvider } from './providers/demo';
@@ -22,6 +22,7 @@ import { firstLight, followSky } from './ui/look/light';
 import { Shell } from './ui/Shell';
 import { SignIn } from './ui/SignIn';
 import { SnapPage } from './ui/snap/SnapPage';
+import { ConfirmDialog } from './ui/settings/ConfirmDialog';
 import { FirstStop } from './ui/settings/routes';
 import './styles/app.css';
 
@@ -31,6 +32,8 @@ startInstallCapture();
 firstLight();
 // One arrow, always: the browser never starts a drag of its own, which would bring its own pointer.
 keepOneArrow();
+// A dropped file never takes Lumen's place in the window.
+keepFileDrops();
 // The click sounds' AudioContext starts inside the first tap or key press (iOS needs that).
 startSoundUnlock();
 // Every button, link, switch, tab and menu item answers a click from here (docs/SOUNDS-AND-CURSOR.md "Click sounds").
@@ -140,11 +143,14 @@ function Gate({ auth, provider }: Pick<Boot, 'auth' | 'provider'>) {
     // Before anything of a home: without the tick the API refuses all of it (docs/SIGNUP.md "The gate").
     return <ConsentGate api={provider} email={auth?.email} onTicked={() => { setAgreed(true); void store.retry(); }} onSignOut={signOut} />;
   }
+  // Never stuck here: somebody signed in with the wrong account, or with a bridge that stays away, can leave.
+  const leave = signOut && <SignOutKey onSignOut={signOut} />;
   if (status === 'hue_busy') {
     // Hue said "too many requests" before the home loaded: no dead end, the app tries again by itself.
     return (
       <Splash title="Hue is busy" text="Trying again by itself…">
         <button className="btn primary large" onClick={() => { void store.retry(); }}>Try again</button>
+        {leave}
       </Splash>
     );
   }
@@ -152,6 +158,7 @@ function Gate({ auth, provider }: Pick<Boot, 'auth' | 'provider'>) {
     return (
       <Splash title="Can't reach your home right now" text={message ?? 'Something went wrong. Try again.'}>
         <button className="btn primary large" onClick={() => { void store.retry(); }}>Try again</button>
+        {leave}
       </Splash>
     );
   }
@@ -159,6 +166,22 @@ function Gate({ auth, provider }: Pick<Boot, 'auth' | 'provider'>) {
   const to = firstStop.to(location.pathname, location.search, status === 'unlinked');
   if (to) history.replaceState(null, '', to);
   return <Shell email={auth?.email} onSignOut={signOut} onSignIn={auth ? signIn : leaveDemo} />;
+}
+
+/** "Sign out…", asked twice, as in Settings → Me. */
+function SignOutKey({ onSignOut }: { onSignOut: () => void }) {
+  const [asking, setAsking] = useState(false);
+  return (
+    <>
+      <button className="btn large" onClick={() => setAsking(true)}>Sign out…</button>
+      {asking && (
+        <ConfirmDialog title="Sign out of Lumen?" confirmLabel="Yes, sign me out"
+          onConfirm={() => { setAsking(false); onSignOut(); }} onCancel={() => setAsking(false)}>
+          <p>You will need your email and password to come back in. Your lights and your home stay just as they are.</p>
+        </ConfirmDialog>
+      )}
+    </>
+  );
 }
 
 function Splash({ title, text, children }: { title: string; text: string; children?: React.ReactNode }) {

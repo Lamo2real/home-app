@@ -94,7 +94,7 @@ test('a home from the map: the map is asked only after a press in Settings, once
   expect(asked, 'nothing goes out by itself').toHaveLength(0);
   await page.goto('/settings/building');
   const card = page.getByTestId('street-around'), find = card.getByRole('button', { name: 'Find the street around my home' });
-  await expect(card).toContainText('Until you press it, nothing is sent.');
+  await expect(card).toContainText('Saving your home’s place asks for the street too.');
   await expect(card).toContainText('your home’s place on the map is sent to OpenStreetMap’s free map server');
   expect((await find.boundingBox())!.height).toBeGreaterThanOrEqual(47.5);
   expect(asked).toHaveLength(0);

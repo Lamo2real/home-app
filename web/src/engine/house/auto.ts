@@ -2,7 +2,9 @@
  * A believable house for a home that has no HouseSpec (docs/BUILDING.md "Without a HouseSpec"): worked out from what
  * OpenStreetMap knows, its outline, courtyards, floors and kind of roof. Everything else is chosen by a number made
  * from the outline, so a house looks the same every time and its neighbours look different: old plaster with stone
- * round the windows, brick, or a newer rendered block; a small house with a tiled roof; a tower with big plain windows.
+ * round the windows, brick, or a newer rendered block; a small house with a tiled roof, a coloured front
+ * door and a back door; a tower with big plain windows. A long block has a door for every stair, and the roof is the
+ * map's: a pitched one stays pitched round a courtyard. Windows are divided in one of a few ways, some with flower boxes.
  * An old street front gets what such fronts have: bay windows one in from its ends or one in its middle, a balcony over
  * the door, stones at its corners, arches under the cornice, dormers in a pitched roof. A newer one has balconies in columns.
  */
@@ -23,6 +25,10 @@ const CITY: readonly Style[] = [
   plaster('#d2b683', '#e4dac4'), plaster('#cfa287', '#e6dccb', '#a8988a'), plaster('#ddd3bd', '#efe9da', '#b0a797'), plaster('#b4b59f', '#dedbc9', '#9d998b'),
   brick('#8c5645', '#9d9186', '#d8cfbd'), brick('#a3714f', '#a99b8b', '#ded4c1'), plaster('#c6b69c', '#e5dcca', '#9f9585', '#4a4036'), plaster('#d9c7a8', '#ece4d2', '#a5998a'),
 ];
+/** A small house's front door: green, blue, red, oak or near black. */
+const DOORS = ['#33503f', '#2f4560', '#7c3229', '#6b4a2b', '#2c2c2e'] as const;
+/** On a long street wall there is another way in about every so many metres. */
+const STAIR_M = 18;
 const NEWER: readonly Style[] = [render('#d8d2c4', '#3b3f42'), render('#c9b9a0', '#e8e4da'), render('#e2ddd2', '#5b4a3a'), { ...brick('#7f5a4c', '#8d837a', '#c9c2b4'), old: false }];
 const round2 = (v: number) => Math.round(v * 100) / 100;
 
@@ -69,17 +75,35 @@ export function autoHouse(b: Building, toward: P2 = [0, 1]): HouseSpec {
   const columns = edges.reduce((n, e) => n + windowBays(e.length), 0), every = Math.max(1, Math.ceil((columns * b.levels) / 1500)), rich = columns * b.levels < 700 && old;
   const lh = b.levelHeight, sill = small || old ? 0.8 : 0.7, high = Math.min(old ? 1.72 : 1.5, lh - 1.15), wide = old ? 1.2 : tower ? 1.9 : 1.55;
   const around = rich ? { material: 'trim', width: 0.13, out: 0.045 } : small ? { material: 'trim', width: 0.1, out: 0.025 } : undefined, windowsill = { material: rich ? 'trim' : 'cap', out: 0.07, height: rich ? 0.09 : 0.05 };
-  const main: HouseWindow = { kind: 'window', width: wide, height: high, parts: 2, colour: style.sash, reveal: 0.15, sill: windowsill, ...(old || small ? { transom: round2(high * 0.68) } : {}), ...(around ? { surround: around } : {}) };
+  // How the windows are divided: a bar high up, many small panes (not on a big block: too much to draw), or three sashes.
+  const panes = columns * b.levels < 150 ? pick(16, 3) : 0;
+  const glazing: Partial<HouseWindow> = old || small ? (panes === 1 ? { bars: [1, 3] } : panes === 2 && small ? { bars: [2, 3] } : { transom: round2(high * 0.68) }) : panes === 2 && wide >= 1.5 ? { parts: 3 } : {};
+  const flowers = small && pick(17, 2) === 0 ? { flowers: { box: 'iron', leaves: 'leaves', bloom: 'bloom' } } : {};
+  const main: HouseWindow = { kind: 'window', width: wide, height: high, parts: 2, colour: style.sash, reveal: 0.15, sill: windowsill, ...glazing, ...(around ? { surround: around } : {}) };
   const gf = h.groundFloor, lowSill = b.levels > 2 ? 1.15 : 0.85, lowHigh = Math.max(0.8, Math.min(1.75, gf - lowSill - 0.75));
   const doorHigh = Math.min(old ? 2.75 : 2.4, gf - 0.45);
+  // Over the front door, never more than there is room for: a small house has a lamp, a little roof or a gable (that one, and on one floor
+  // the lamp, would run into the eaves), a rich old front a hood.
+  const over = pick(19, 3), lamp = small && over === 0 && (b.levels > 1 || gf - doorHigh >= 0.55);
+  const doorTop = small ? (lamp ? undefined : over === 2 && b.levels > 1 ? 'gable' : over === 0 ? 'key' : 'hood') : rich ? 'hood' : undefined;
   const types: Record<string, HouseWindow> = {
     main, slim: { ...main, width: 0.8, parts: 1 },
     first: rich ? { ...main, surround: { material: 'trim', width: 0.15, out: 0.06, top: pick(4, 2) ? 'hood' : 'gable' } } : main,
     low: { kind: 'window', width: Math.min(wide, 1.25), height: lowHigh, parts: 2, colour: style.sash, reveal: 0.2, sill: windowsill, ...(old ? { transom: round2(lowHigh * 0.68) } : {}), ...(small ? { surround: around } : {}) },
     lowslim: { kind: 'window', width: 0.75, height: lowHigh, parts: 1, colour: style.sash, reveal: 0.2, sill: windowsill },
     shop: { kind: 'shop', width: 2.1, height: Math.max(1.4, gf - 1.45), parts: 2, transom: round2(Math.max(1.4, gf - 1.45) * 0.74), colour: '#2f3b37', reveal: 0.25, sill: { material: 'base', out: 0.05, height: 0.1 } },
-    door: { kind: 'door', width: 1.55, height: doorHigh, parts: 2, transom: round2(doorHigh - 0.55), bars: [1, 3], colour: old ? '#4b3322' : '#2f3b3f', reveal: 0.3, surround: { material: 'trim', width: 0.2, out: 0.08, ...(rich || small ? { top: 'hood' as const } : {}) } },
+    door: {
+      kind: 'door', width: small ? 1.1 : 1.55, height: doorHigh, parts: small ? 1 : 2, transom: round2(doorHigh - (small ? 0.45 : 0.55)), ...(small ? {} : { bars: [1, 3] as HousePoint }), colour: small ? DOORS[pick(18, DOORS.length)]! : old ? '#4b3322' : '#2f3b3f', reveal: 0.3, ...(lamp ? { lamp: 'iron' } : {}),
+      surround: { material: 'trim', width: small ? 0.14 : 0.2, out: 0.08, ...(doorTop ? { top: doorTop } : {}) },
+    },
   };
+  // The other stairs' doors are the front door's colour, in a plainer frame and without its bars.
+  types.stair = { kind: 'door', width: 1.25, height: doorHigh, parts: 1, transom: round2(doorHigh - 0.5), colour: types.door!.colour!, reveal: 0.25, surround: { material: 'trim', width: 0.14, out: 0.05 } };
+  if (flowers.flowers) types.boxed = { ...main, ...flowers };
+  // A small house has a second, plain door at its back.
+  const faces = (i: number): P2 => { const e = edges[i]!; return [(e.b[1] - e.a[1]) / (e.length || 1), (e.a[0] - e.b[0]) / (e.length || 1)]; };
+  const behind = small && doorEdge >= 0 ? edges.map((_, i) => i).filter((i) => edges[i]!.ring === 0 && i !== doorEdge && windowBays(edges[i]!.length) >= 2 && faces(i)[0] * faces(doorEdge)[0] + faces(i)[1] * faces(doorEdge)[1] < -0.7).sort((i, j) => edges[j]!.length - edges[i]!.length)[0] ?? -1 : -1;
+  if (behind >= 0) types.back = { kind: 'door', width: 0.95, height: Math.min(2.15, gf - 0.45), parts: 1, colour: types.door!.colour!, reveal: 0.2 };
   // What an old front is dressed with: bay windows (two, or one in the middle), a balcony over the door, arches at the top.
   const dressed = rich && b.levels >= 4, bays = dressed ? pick(7, 5) : 0, arches = dressed && pick(8, 2) > 0, topFloor = floors.length - 1, tall = round2(high + sill - 0.1);
   if (arches) types.top = { ...main, head: 'segment', rise: 0.16 };
@@ -118,15 +142,27 @@ export function autoHouse(b: Building, toward: P2 = [0, 1]): HouseSpec {
         const put = (window: string, x: number[], z: number) => { const key = `${window} ${x}`, was = rows.get(key); if (!x.length) return; if (was) was.z.push(z); else rows.set(key, { window, x, z: [z] }); };
         upper.forEach((z, i) => {
           const top = i === upper.length - 1, tallHere = i === 0 ? [...over, ...stack] : stack;
-          put(first && i === 0 ? 'first' : top && arches && inStreet && t === 'main' ? 'top' : t, xs.filter((x) => !tallHere.includes(x) && (top || !at.includes(x))), z);
+          const kind = first && i === 0 ? 'first' : top && arches && inStreet && t === 'main' ? 'top' : t === 'main' && flowers.flowers && i === 0 ? 'boxed' : t;
+          put(kind, xs.filter((x) => !tallHere.includes(x) && (top || !at.includes(x))), z);
           put('french', tallHere, round2(z - sill + 0.1));
         });
         out.push(...rows.values());
       }
-      const ground = xs.filter((x) => dx === null || Math.abs(x - dx) > 0.1), shop = shops && inStreet && e.length > 9 && w >= 2.6;
+      // The ways in on this wall: the front door, and on a long block a door for every further stair.
+      const doors = dx !== null && w >= 1.9 ? [dx] : [];
+      if (dx !== null && !small && b.levels >= 3 && w >= 1.9 && e.length >= STAIR_M * 1.5) {
+        const stairs = Math.round(e.length / STAIR_M);
+        for (let k = 0; k < stairs; k++) { const x = round2((Math.floor(((k + 0.5) * n) / stairs) + 0.5) * w); if (doors.every((d) => Math.abs(d - x) > STAIR_M * 0.6)) doors.push(x); }
+      }
+      const back = i === behind && w >= 1.9 ? round2((n - 0.5) * w) : null, ways = back === null ? doors : [back];
+      const ground = xs.filter((x) => ways.every((d) => Math.abs(x - d) > 0.1)), shop = shops && inStreet && e.length > 9 && w >= 2.6;
       const low = shop ? 'shop' : fits('low') ? 'low' : fits('lowslim') ? 'lowslim' : null;
       if (low && ground.length) out.push({ window: low, x: ground, z: [shop ? 0.55 : small ? 0.85 : lowSill] });
-      if (dx !== null && w >= 1.9) out.push({ window: 'door', x: [dx], z: [0.03] });
+      if (back !== null) out.push({ window: 'back', x: [back], z: [0.03] });
+      else if (doors.length) {
+        out.push({ window: 'door', x: [doors[0]!], z: [0.03] });
+        if (doors.length > 1) out.push({ window: 'stair', x: doors.slice(1).sort((p, q) => p - q), z: [0.03] });
+      }
     }
     const plain = e.ring > 0;
     return { edges: [i], walls: small ? [{ to: 0.45, material: 'base' }, { material: 'wall' }] : b.levels > 1 ? [{ to: plain ? 0.6 : round2(line - 0.27), material: 'base' }, { material: 'wall' }] : [{ to: 0.45, material: 'base' }, { material: 'wall' }], ...(out.length ? { windows: out } : {}), ...(front.bays?.length ? { bays: front.bays } : {}), ...(front.balconies?.length ? { balconies: front.balconies } : {}) };
@@ -136,9 +172,10 @@ export function autoHouse(b: Building, toward: P2 = [0, 1]): HouseSpec {
   if (b.levels > 1 && !small) trims.push({ z: round2(line - 0.3), profile: old ? [[0, 0], [0.06, 0.05], [0.06, 0.17], [0.13, 0.24], [0.13, 0.3], [0, 0.35]] : [[0, 0], [0.03, 0], [0.03, 0.12], [0, 0.14]], material: 'trim', edges: streets });
   // A thin line under the top floor's windows.
   if (dressed && topFloor > 1 && pick(9, 2)) trims.push({ z: round2(floors[topFloor]! + sill - 0.24), profile: [[0, 0], [0.05, 0.03], [0.05, 0.1], [0, 0.13]], material: 'trim', edges: streets, round: true });
-  const flat = !(b.roof === 'pitched' && !holes.length);
+  // The roof the map says: a pitched one round a courtyard too, when its wings are deep enough to carry one.
+  const flat = b.roof !== 'pitched' || (holes.length > 0 && roofRoom([outline, ...holes], () => true) < 1.5);
   if (old) trims.push({ z: round2(top - 0.42), profile: [[0, 0], [0.05, 0.05], [0.05, 0.16], [0.2, 0.3], [0.3, 0.36], [0.3, 0.46], [0, 0.52]], material: 'trim', edges: streets, ...(rich ? { blocks: { every: 0.6, width: 0.17, height: 0.14, out: 0.2, z: 0.14, material: 'trim' } } : {}) });
-  const rise = z(h.top) - top, deep = flat ? 0 : roofRoom([outline], () => true, Math.max(1, rise / Math.tan((34 * Math.PI) / 180)));
+  const rise = z(h.top) - top, deep = flat ? 0 : roofRoom([outline, ...holes], () => true, Math.max(1, rise / Math.tan((34 * Math.PI) / 180)));
   const roofTile: HouseMaterial = small || pick(5, 2) ? { kind: 'tiles', colour: ['#8f5642', '#7d4a3b', '#5a5450'][pick(6, 3)]! } : { kind: 'seam', colour: ['#454340', '#5f5c57', '#7f9384'][pick(6, 3)]! };
 
   // A plain oblong under a pitched roof has a gable at each end, as most have; anything else a roof that slopes on every side.
@@ -173,6 +210,7 @@ export function autoHouse(b: Building, toward: P2 = [0, 1]): HouseSpec {
       wall: style.wall, base: small ? { kind: 'ashlar', colour: '#8f8a82' } : style.base, trim: style.trim,
       lid: { kind: 'felt', colour: '#5d5b57' }, slope: roofTile, cap: { kind: 'plain', colour: old ? '#5f5b54' : '#7d7a74', rough: 0.8 }, bay: { kind: 'seam', colour: pick(12, 2) ? '#87988a' : '#625e57', rough: 0.8 }, iron: { kind: 'plain', colour: '#24272a', rough: 0.5 },
       pot: { kind: 'plain', colour: '#6f4a3b', rough: 0.9 },
+      ...(flowers.flowers ? { leaves: { kind: 'plain' as const, colour: '#4d6b38', rough: 0.9 }, bloom: { kind: 'plain' as const, colour: ['#b8413a', '#d9a62e', '#c76b8e', '#e8e2d4'][pick(20, 4)]!, rough: 0.8 } } : {}),
       chimney: { kind: 'brick', colour: '#86584a', joint: '#a0968a' },
       balcony: { kind: 'plain', colour: style.old ? '#24272a' : ['#8d9a94', '#b9b1a2', '#6b5647'][pick(13, 3)]!, rough: 0.7 },
     },

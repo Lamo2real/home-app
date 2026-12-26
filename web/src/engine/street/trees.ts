@@ -104,11 +104,11 @@ export function grownTree(name: TreeName, fine: 0 | 1 | 2 | 3): THREE.BufferGeom
 export const CUT = 0.42;
 /**
  * Four sprays drawn by code, each growing up from the middle of its lower edge: a stem, side stems, and leaves along
- * them with air between; `bare`: only the twigs, more and finer. Every smaller size keeps as much of it as the big one,
+ * them with air between; `bare`: only the twigs. Every smaller size keeps as much of it as the big one,
  * or far trees would thin out to a ragged net.
  */
 export function spraySheet(bare = false): THREE.DataTexture {
-  const n = 512, half = n / 2, d = new Uint8Array(n * n * 4), wood = [108, 98, 86];
+  const n = 512, half = n / 2, d = new Uint8Array(n * n * 4), wood = bare ? [78, 68, 60] : [108, 98, 86], calm = bare ? 0.5 : 1; // bare twigs: darker, thicker and straighter, or a winter tree reads as a pale scribble
   for (let i = 0; i < d.length; i += 4) { const c = bare ? wood : [82, 91, 58]; d[i] = c[0]!; d[i + 1] = c[1]!; d[i + 2] = c[2]!; }
   const dot = (x: number, y: number, c: readonly number[], X: number, Y: number) => { if (x < X + 2 || y < Y || x > X + half - 3 || y > Y + half - 3) return; const o = ((y | 0) * n + (x | 0)) * 4; d[o] = c[0]!; d[o + 1] = c[1]!; d[o + 2] = c[2]!; d[o + 3] = 255; };
   for (let cell = 0; cell < 4; cell++) {
@@ -119,11 +119,11 @@ export function spraySheet(bare = false): THREE.DataTexture {
       for (let t = 0; t < long; t += 0.5) { const a = way + (bend * t) / long, w = w0 * (1 - 0.7 * (t / long)); x += Math.cos(a) * 0.5; y += Math.sin(a) * 0.5; for (let q = -w; q <= w; q += 0.5) dot(X + x - Math.sin(a) * q, Y + y + Math.cos(a) * q, wood, X, Y); places.push([x, y, a]); }
       return places;
     };
-    const stem = twig(half / 2, 0, Math.PI / 2 + (c(1) - 0.5) * 0.24, 218, bare ? 2.4 : 1.6, (c(2) - 0.5) * 0.7), many = bare ? 13 : 11;
+    const stem = twig(half / 2, 0, Math.PI / 2 + (c(1) - 0.5) * 0.24, 218, bare ? 3.6 : 1.6, (c(2) - 0.5) * 0.7 * calm), many = 11;
     for (let k = 0; k < many; k++) {
       const t = 0.1 + 0.84 * ((k + 0.5 * c(k, 3)) / many), [x, y, a] = stem[Math.floor(t * (stem.length - 1))]!, s = k % 2 ? 1 : -1, long = 112 * Math.sin(Math.PI * (0.24 + 0.62 * t)) * (0.75 + 0.45 * c(k, 4));
-      const arm = twig(x, y, a + s * (0.65 + 0.45 * c(k, 5)), long, bare ? 1.6 : 1, -s * 0.35);
-      if (bare) for (let j = 0, n2 = Math.max(3, Math.round(long / 13)); j < n2; j++) { const [px, py, pa] = arm[Math.floor(((j + 0.7) / n2) * (arm.length - 1))]!, o = j % 2 ? 1 : -1; twig(px, py, pa + o * (0.5 + 0.5 * c(k, j, 6)), 16 + 26 * c(k, j, 7), 0.9, -o * 0.3); }
+      const arm = twig(x, y, a + s * (0.65 + 0.45 * c(k, 5)), long, bare ? 2.4 : 1, -s * 0.35 * calm);
+      if (bare) for (let j = 0, n2 = Math.max(2, Math.round(long / 19)); j < n2; j++) { const [px, py, pa] = arm[Math.floor(((j + 0.7) / n2) * (arm.length - 1))]!, o = j % 2 ? 1 : -1; twig(px, py, pa + o * (0.5 + 0.5 * c(k, j, 6)), 16 + 26 * c(k, j, 7), 1.3, -o * 0.3 * calm); }
     }
     if (bare) continue;
     // Leaves sit together at the ends of the twigs, sixty small ones to a shoot, with air between the bunches: gaps this wide are

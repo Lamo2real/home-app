@@ -55,6 +55,10 @@ describe('the map’s answer as a street', () => {
       expect(s.streets.some((w) => w.line.some((_, i) => i > 0 && Math.abs(d(c.at, w.line[i - 1]!, w.line[i]!) - (w.width / 2 - 1.12)) < 0.1))).toBe(true);
     }
   });
+  it('takes a word no colour has for none, whatever it is', () => {
+    const tags = { building: 'yes', 'building:levels': '3' };
+    for (const word of ['constructor', '__proto__', 'toString']) expect(one({ ...tags, 'building:colour': word, 'roof:colour': word }).wall.color, word).toBe(one(tags).wall.color);
+  });
   it('believes what the map says about a house', () => {
     const h = one({ building: 'apartments', 'building:levels': '5', 'roof:shape': 'gabled', 'roof:material': 'roof_tiles', 'building:material': 'brick', 'building:colour': 'red', 'roof:levels': '1' });
     expect(h.windows.floors).toBe(5); expect(h.eaves).toBeGreaterThan(14); expect(h.eaves).toBeLessThan(19);

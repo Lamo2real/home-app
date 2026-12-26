@@ -154,7 +154,9 @@ const COLOUR_NAMES: Record<string, ColourId> = {
 export function nearestColour(v: unknown): string | null {
   if (typeof v !== 'string') return null;
   const word = v.trim().toLowerCase();
-  const named = COLOUR_NAMES[word.replace(/^(light|dark)[ _-]?/, '')];
+  const plain = word.replace(/^(light|dark)[ _-]?/, '');
+  // Anybody may write the map's tags: "constructor" is no colour.
+  const named = Object.hasOwn(COLOUR_NAMES, plain) ? COLOUR_NAMES[plain] : undefined;
   if (named) return HOUSE_COLOURS.find((c) => c.id === named)!.hex;
   const m = /^#([0-9a-f]{6}|[0-9a-f]{3})$/.exec(word);
   if (!m) return null;

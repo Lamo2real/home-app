@@ -269,3 +269,5 @@
 .auth-help .btn { justify-self: start; }
 
 @media (prefers-reduced-motion: reduce) { .sound-more, .person-chev, .setup-bar > span { transition: none; } .confirm-backdrop, .confirm { animation: none; } }
+/* The narrowest window: a row's state is said whole, on two lines. */
+@media (max-width: 359px) { .set-row-text .set-status > span:last-child { white-space: normal; } }

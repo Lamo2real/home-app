@@ -54,8 +54,8 @@ export function deviceWord(): 'phone' | 'tablet' | 'computer' {
  * It is the apartment's own place, set once: found by its address (OpenStreetMap's search, only when
  * the owner presses Search) and put exactly on the building with a pin on a map, which is asked for only
  * by **Show the map** or by picking a place that was found. The device's own
- * location is only a small extra, used only when tapped. Nothing but the two numbers (4 decimals) is
- * stored; the address typed is never kept.
+ * location is only a small extra, used only when tapped. The place is two numbers (4 decimals), and
+ * saving it goes on to find the building (settings/PlaceFinding.tsx); the address typed is never kept.
  */
 export function LocationSettings() {
   const H = useHeading();
@@ -322,7 +322,7 @@ export function LocationSettings() {
       </details>
 
       <p className="set-help loc-privacy">
-        Lumen keeps only two numbers for your home, never its address. The address you type goes only to OpenStreetMap’s search, and only when you press Search. The map is theirs too: it is asked for the streets around your home only when you press Show the map or pick a place you found.
+        Lumen never keeps your address. It keeps two numbers for your home and, once you say which building is yours, that building’s outline, floors and colour. The address you type goes only to OpenStreetMap’s search, and only when you press Search. The map you can open here is theirs too: it is asked for the streets around your home only when you press Show the map or pick a place you found.
       </p>
 
       <div className="set-actions">

@@ -76,6 +76,8 @@ describe('the colour', () => {
     expect(nearestColour('#8a4a3a')).toBe(red.hex);
     expect(nearestColour('sparkly')).toBeNull();
     expect(nearestColour(undefined)).toBeNull();
+    // Anybody may write the map's tags.
+    for (const word of ['constructor', '__proto__', 'toString', 'light_constructor']) expect(nearestColour(word), word).toBeNull();
     const way = (tags: object) => ({ elements: [{ type: 'way', id: 9, tags: { building: 'yes', ...tags }, geometry: [...SOUTH.ring, SOUTH.ring[0]!].map((p) => fromEnu(p, SITE)) }] });
     expect(parseOverpass(way({ 'building:colour': 'red' }), SITE)[0]!.colour).toBe(red.hex);
     expect(parseOverpass(way({}), SITE)[0]).not.toHaveProperty('colour');
@@ -90,6 +92,16 @@ describe('the colour', () => {
     // A colour the person said is not overruled by the demo's own house.
     expect(demoHouse(DEMO_BUILDING)).not.toBeNull();
     expect(demoHouse({ ...DEMO_BUILDING, colour: red.hex })).toBeNull();
+  });
+
+  // A small house otherwise gets a style by the number made from its outline: what the person said comes first.
+  it('is painted on small houses too, never a paint of their own', () => {
+    const painted: Record<string, string> = { [red.hex]: '#722415', [HOUSE_COLOURS[4].hex]: '#5a3828' };
+    for (const c of HOUSE_COLOURS) for (let k = 0; k < 12; k++) for (const [levels, roof] of [[1, 'pitched'], [2, 'pitched'], [2, 'flat'], [5, 'flat'], [10, 'flat']] as const) {
+      const house = autoHouse({ footprint: box(k * 11, 0, k * 11 + 9, 7), levels, levelHeight: 3, floor: 0, roof, origin: [0, 0], colour: c.hex });
+      expect(house.materials.wall, `${c.id}, ${levels} floors, house ${k}`).toMatchObject({ colour: painted[c.hex] ?? c.hex });
+      expect(house.materials.wall!.kind === 'brick', `${c.id}, house ${k}`).toBe(c.brick);
+    }
   });
 });
 

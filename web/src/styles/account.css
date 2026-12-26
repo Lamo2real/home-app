@@ -201,3 +201,5 @@
 }
 .set-version { display: grid; gap: 4px; padding-top: 16px; box-shadow: var(--sh-row); }
 @media (prefers-reduced-motion: reduce) { .getapp-tile, .getapp-instead-toggle svg { transition: none; } }
+/* The narrowest window (320): the download button takes two lines rather than run off the side. */
+@media (max-width: 374px) { .getapp-desktop { grid-template-columns: minmax(0, 1fr); } .btn.getapp-download, .btn.getapp-download-wait { max-width: 100%; white-space: normal; text-align: center; padding: 6px 14px; } }
