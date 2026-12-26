@@ -6,6 +6,8 @@ import * as THREE from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createStreet, type StreetSky } from '../src/engine/street';
 import { demoStreet } from '../src/engine/street/demo';
+import { driving } from '../src/engine/street/traffic';
+import { streetGlow } from '../src/engine/light/street-glow';
 import { KeepOut, type HomeSpace } from '../src/engine/street/keep';
 import { buildingHeights, fromEnu, planToEnu, pointInRing, SLAB_M, type P2 } from '../src/lib/building';
 import { streetFromMap } from '../src/lib/street-osm';
@@ -138,6 +140,51 @@ describe('your home', () => {
     s.group.position.y = buildingHeights({ ...BUILDING, floor: 5 }).ground; keep.set(HOME); look(s);
     for (const n of ['street-tree-shade', 'street-lamp-glow']) expect(drawn(n), n).toBeGreaterThan(0);
     s.dispose(); keep.dispose();
+  }, 60_000);
+
+  it('takes the light of what is left out too: a lamp’s pool and a driving car’s headlights', () => {
+    const demo = readStreet(demoStreet()).spec, road = demo.streets.find((o) => o.paving === 'asphalt' && o.width >= 8)!;
+    const bare: StreetSpec = { ...demo, ground: [], houses: [], home: null, cars: [], trees: [], things: [], crossings: [], streets: [], lamps: [] };
+    // A road past the home, a lamp in a room, and another far from everything.
+    const lamps: StreetSpec['lamps'] = [{ at: en(0, 0), height: 5.6, kind: 'post', angle: 0 }, { at: en(60, 40), height: 8, kind: 'post', angle: 0 }];
+    const made: StreetSpec = { ...bare, streets: [{ ...road, line: [[-120, 20], [120, 20]] }], lamps };
+    const cars = driving(made);
+    expect(cars.length).toBeGreaterThan(1);
+    // Your home: a room round the lamp, and one round the first car on its way.
+    const room = ([x, y]: P2): P2[] => [[x - 3, y - 3], [x + 3, y - 3], [x + 3, y + 3], [x - 3, y + 3]];
+    const home: HomeSpace = { rooms: [room(en(...lamps[0]!.at)), room(en(...cars[0]!.at))], footprint: [], holes: [], top: 12 };
+    /** The street's light on the ground: the map every surface reads, and what the lit road sends up the walls. */
+    const maps = (t: ReturnType<typeof stand>) => {
+      let still: THREE.DataTexture | undefined;
+      t.group.traverse((o) => {
+        const m = (o as THREE.Mesh).material as THREE.Material | undefined;
+        if (still || !(m instanceof THREE.MeshStandardMaterial)) return;
+        const shader = { uniforms: {} as Record<string, { value: THREE.DataTexture }>, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader };
+        m.onBeforeCompile(shader as never, null as never);
+        still = shader.uniforms.stStill!.value;
+      });
+      const glow = streetGlow.stGlowMap.value!;
+      return () => ({ still: Uint8Array.from(still!.image.data as Uint8Array), glow: Uint8Array.from(glow.image.data as Uint8Array) });
+    };
+    const lit = (l: { still: Uint8Array }) => l.still.filter((v, i) => i % 4 === 1 && v > 0).length;
+    const keep = new KeepOut(), s = stand(made, keep), light = maps(s);
+    look(s);
+    const whole = light();
+    keep.set(home); look(s);
+    const kept = light();
+    expect(lit(kept)).toBeLessThan(lit(whole));
+    // Exactly the light of what still stands: the far lamp, and the other cars' headlights.
+    const rest: StreetSpec = { ...made, lamps: [lamps[1]!] };
+    driving(rest).shift(); // the street remembers its cars by its data, so this one has one car fewer
+    const none = new KeepOut(), t = stand(rest, none), other = maps(t)();
+    const differ = (a: Uint8Array, b: Uint8Array) => a.reduce((n, v, i) => n + (Math.abs(v - b[i]!) > 1 ? 1 : 0), 0);
+    expect(differ(kept.still, other.still)).toBe(0);
+    expect(differ(kept.glow, other.glow)).toBe(0);
+    // Another home, or none: the light is there again.
+    keep.set(null); look(s);
+    expect(differ(light().still, whole.still)).toBe(0);
+    expect(differ(light().glow, whole.glow)).toBe(0);
+    s.dispose(); t.dispose(); keep.dispose(); none.dispose();
   }, 60_000);
 
   it('knows how long a bench or a hedge is: none runs into your wall', () => {

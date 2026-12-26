@@ -9,7 +9,7 @@ import { noCard, STREET_KEY } from '../light/no-card';
 import type { GroundPhoto } from '../../lib/aerial';
 import { enuToPlan, planToEnu, type P2 } from '../../lib/building';
 import { readItem } from '../../lib/storage';
-import type { GroundWeather, Season, StreetSpec } from '../../lib/street-spec';
+import { groundAt, type GroundWeather, type Season, type StreetSpec } from '../../lib/street-spec';
 import { lt } from '../light/shared';
 import type { Quality, Street, StreetSky } from './index';
 import { KeepOut, type HomeSpace } from './keep';
@@ -121,11 +121,17 @@ export class StreetHost {
     this.start();
   }
 
-  /** Where the heads of this street's lamps are, in the scene (x, y up, z); null without a street or a place for it. */
+  /** Where the heads of this street's lamps are, in the scene (x, y up, z), without those left out of your home; null without a street or a place for it. */
   lampHeads(): [number, number, number][] | null {
     const s = this.spot;
     if (this.never || !s || !this.spec?.lamps.length) return null;
-    return this.spec.lamps.map((l) => { const [x, z] = enuToPlan(l.at, s.northDeg, s.origin); return [x, s.ground + l.height, z]; });
+    const spec = this.spec;
+    return spec.lamps.flatMap((l): [number, number, number][] => {
+      const [e, n] = l.at, w = (l.angle * Math.PI) / 180, [x, z] = enuToPlan(l.at, s.northDeg, s.origin), y = s.ground + l.height;
+      // As crowd.ts leaves it out: its glass, or a post's pole, stands in your home. What is not there lights no wall.
+      const feet = l.kind === 'post' ? [[x, z] as P2, enuToPlan([e - Math.sin(w) * 0.9, n - Math.cos(w) * 0.9], s.northDeg, s.origin)] : [[x, z] as P2];
+      return feet.some(([u, v]) => this.keep.hits(u, v, 0.3, y + groundAt(spec.ground, e, n) + 0.4)) ? [] : [[x, y, z]];
+    });
   }
 
   setWeather(w: StreetWeather): void {

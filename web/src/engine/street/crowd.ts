@@ -5,7 +5,7 @@
  * Nothing runs between frames.
  */
 import * as THREE from 'three';
-import { groundAt, ownHouses, seasonOf, type CarKind, type P2, type Season, type StreetSpec, type StreetThing, type StreetTree, type ThingKind } from '../../lib/street-spec';
+import { groundAt, ownHouses, seasonOf, type CarKind, type P2, type Season, type StreetCar, type StreetLamp, type StreetSpec, type StreetThing, type StreetTree, type ThingKind } from '../../lib/street-spec';
 import { STREET_FILES, geometryOf, pack, plain, tile } from './assets';
 import { KERB_M } from './ground';
 import { keptOut } from './keep';
@@ -133,7 +133,7 @@ export function buildCrowd(spec: StreetSpec, light: StreetLight, quality: Qualit
   spec.trees.forEach(plant);
   // The small gardens where houses step aside (clear.ts). A machine without a graphics card keeps the plain lawn.
   if (away && !drawsPlain()) gardens(spec).forEach((g, i) => { if (g.kind === 'bench') { add('bench', g.at[0], y(...g.at), g.at[1], facing(g.angle), [1, 1, 1], 1.6); standsLong(facing(g.angle), 0.5, 1.15); } else plant(g, 1000 + i); items.at(-1)!.plot = g.plot; });
-  const rich = !drawsPlain(), onTheirWay = rich ? driving(spec) : [];
+  const rich = !drawsPlain(), onTheirWay = rich ? driving(spec) : [], carsAt = items.length;
   [...spec.cars, ...onTheirWay].forEach((c, i) => {
     const drives = i >= spec.cars.length, tail = c.kind === 'estate' && chance(i, 9) < 0.5 ? BOOT : TAIL[c.kind];
     const [e, n] = c.at, w = facing(c.angle), b = BODY[c.kind], fx = Math.sin((c.angle * Math.PI) / 180), fy = Math.cos((c.angle * Math.PI) / 180), rise = Math.atan2(groundAt(spec.ground, e + fx * 1.3, n + fy * 1.3) - groundAt(spec.ground, e - fx * 1.3, n - fy * 1.3), 2.6), h = y(e, n);
@@ -455,6 +455,8 @@ ${rich ? CAR_SHAPE : ''}
     kept = light.keep.version; placed.copy(lod.matrixWorld); stale = true;
     items.forEach((it, i) => { const f = it.foot!; inHome[i] = f.at.some((a) => { spot.copy(a).applyMatrix4(placed); return light.keep.hits(spot.x, spot.z, f.r, spot.y + f.tall); }) ? 1 : 0; });
     for (const { on, item } of withThing) { item.forEach((i, j) => on.setX(j, inHome[i] ? 0 : 1)); on.needsUpdate = true; }
+    // Nor does it light anything: no pool round a lamp's foot, no headlights on the road.
+    light.leaveOut(new Set<StreetLamp | StreetCar>([...spec.lamps.filter((_, i) => inHome[lit[i]!]), ...onTheirWay.filter((_, i) => inHome[carsAt + spec.cars.length + i])]));
   };
   lod.autoUpdate = true;
   lod.update = (camera: THREE.Camera) => {

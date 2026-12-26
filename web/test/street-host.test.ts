@@ -74,6 +74,17 @@ describe('the street in the home’s scene', () => {
     h.setSky({ ...SKY, sunIntensity: 0 }); expect(made[0]!.skies.at(-1)).toMatchObject({ sunIntensity: 0, ground: 'snow' });
     expect(made[0]!.dome.visible).toBe(false); // the home's own sky stands behind it
   });
+  it('names no lamp head that is left out of your home', () => {
+    const h = host(), lamp = (e: number, n: number, kind: 'park' | 'post') => ({ at: [e, n], height: 4, kind, angle: 0 });
+    // The plan's north is its own; the home's zero is the street's. One lamp in the room, one post whose pole alone is in it, one outside.
+    h.place({ origin: [0, 0], northDeg: 0, ground: -0.2 }, [[[-3, -3], [3, -3], [3, 3], [-3, 3]]], { footprint: [], holes: [], top: 12 });
+    h.set(town([], { lamps: [lamp(1, 1, 'park'), lamp(0, 3.8, 'post'), lamp(20, 0, 'park')] }));
+    expect(h.lampHeads()!.map((p) => p[0])).toEqual([20]);
+    // Three floors up the same lamps stand under your floor.
+    h.place({ origin: [0, 0], northDeg: 0, ground: -9 }, [[[-3, -3], [3, -3], [3, 3], [-3, 3]]], { footprint: [], holes: [], top: 12 });
+    expect(h.lampHeads()).toHaveLength(3);
+    h.dispose();
+  });
   it('is lent to a photograph with the building before it and the sky of the home, and all are back right after', async () => {
     const h = ready(host()), home = new THREE.Scene(), house = new THREE.Group(), sky = new THREE.Mesh(), kept = [...lt.ltHome.value];
     home.add(h.root, house, sky); await done(h); h.show(false);
