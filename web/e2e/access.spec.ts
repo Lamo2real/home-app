@@ -3,8 +3,8 @@
  * as large lie over nothing, Windows' high contrast mode shows what is chosen, the offline note gets out of the way,
  * every page says its name, and the tour can be read in a low window.
  */
-import { expect, test, type Locator, type Page } from './test';
-import { goTo, isPhone, openPlan, storeReady } from './helpers';
+import { expect, test, type Locator, type Page, type TestInfo } from './test';
+import { goTo, isPhone, openPlan, settled, signedIn, storeReady } from './helpers';
 
 const box = async (l: Locator) => { const b = (await l.boundingBox())!; return { l: b.x, t: b.y, r: b.x + b.width, b: b.y + b.height }; };
 type Box = Awaited<ReturnType<typeof box>>;
@@ -123,6 +123,145 @@ test('high contrast mode: the chosen page, tool and scene stand out, and plates 
   expect(await page.locator('.room-view .slider').first().evaluate((e) => getComputedStyle(e).getPropertyValue('forced-color-adjust'))).toBe('none');
 });
 
+/** Sizes a test sets itself need one project: the phone's for a phone's size, one computer for the rest. */
+const onPhone = (info: TestInfo) => test.skip(!isPhone(info), 'a phone’s size');
+const onComputer = (info: TestInfo) => test.skip(info.project.name !== 'macbook-14', 'sets its own sizes');
+
+/** Whether every letter of an element's words is inside it, and inside the window. */
+const whole = (l: Locator) => l.evaluate((e) => {
+  const b = e.getBoundingClientRect(), r = document.createRange();
+  r.selectNodeContents(e);
+  return [...r.getClientRects()].every((w) => w.left >= b.left - 0.5 && w.right <= b.right + 0.5 && w.top >= b.top - 1.5 && w.bottom <= b.bottom + 1.5
+    && w.right <= innerWidth && w.bottom <= innerHeight) && e.scrollWidth <= e.clientWidth + 1;
+});
+
+/** The part of an element that is painted: what a box that scrolls or clips round it lets through. */
+const seenBox = (l: Locator): Promise<Box> => l.evaluate((e) => {
+  let { left: l, top: t, right: r, bottom: b } = e.getBoundingClientRect();
+  for (let p = e.parentElement; p; p = p.parentElement) {
+    if (getComputedStyle(p).overflowY === 'visible') continue;
+    const c = p.getBoundingClientRect();
+    l = Math.max(l, c.left); t = Math.max(t, c.top); r = Math.min(r, c.right); b = Math.min(b, c.bottom);
+  }
+  return { l, t, r, b };
+});
+
+/** What stands past the window's side, or makes the page move sideways. */
+const past = (page: Page, sel: string) => page.locator(sel).evaluateAll((els) => els.flatMap((e) => {
+  const r = e.getBoundingClientRect();
+  return r.width && (r.right > innerWidth + 0.5 || r.left < -0.5) ? [`${e.className} ${Math.round(r.left)}..${Math.round(r.right)}`] : [];
+}));
+
+test('letters twice as large on a tablet held upright: Rooms and Settings stay inside the window', async ({ page }, info) => {
+  onComputer(info);
+  await twice(page);
+  for (const [width, height] of [[768, 1024], [820, 1180]] as const) {
+    await page.setViewportSize({ width, height });
+    await page.goto('/rooms?demo=1');
+    await storeReady(page);
+    await expect(page.locator('.room-panel').first()).toBeVisible();
+    expect(await past(page, '.room-panel, .room-panel .switch, .room-panel .slider, .light-row-name'), `Rooms at ${width}`).toEqual([]);
+    expect(await page.locator('.page').evaluate((e) => e.scrollWidth - e.clientWidth), `Rooms at ${width} moves sideways`).toBeLessThanOrEqual(0);
+    // A room's name is whole on its line, not a few letters under one another.
+    expect(await page.locator('.room-panel-name').evaluateAll((els) => els.filter((e) => e.getBoundingClientRect().height > 1.5 * parseFloat(getComputedStyle(e).lineHeight) * e.textContent!.split(' ').length).map((e) => e.textContent)), `names at ${width}`).toEqual([]);
+    await page.goto('/settings?demo=1');
+    await storeReady(page);
+    await expect(page.locator('.set-screen')).toBeVisible();
+    expect(await past(page, '.set-list, .set-screen, .set-screen *'), `Settings at ${width}`).toEqual([]);
+    expect(await page.locator('.page').evaluate((e) => e.scrollWidth - e.clientWidth), `Settings at ${width} moves sideways`).toBeLessThanOrEqual(0);
+    expect((await box(page.locator('.set-screen'))).r - (await box(page.locator('.set-screen'))).l, `the screen's column at ${width}`).toBeGreaterThan(280);
+  }
+});
+
+test('letters twice as large in a small computer window: how Lumen is connected lies under no key', async ({ page }, info) => {
+  onComputer(info);
+  await twice(page);
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await page.goto('/?demo=1');
+  await storeReady(page);
+  const foot = await box(page.locator('.side-foot'));
+  expect(foot.b).toBeLessThanOrEqual(768);
+  expect(await whole(page.locator('.side-foot'))).toBe(true);
+  expect(apart(foot, await box(page.locator('.side-getapp')))).toBe(true);
+});
+
+test('a small phone with no internet: the small word lies on no key', async ({ page, context }, info) => {
+  onPhone(info);
+  await page.setViewportSize({ width: 360, height: 640 });
+  await page.goto('/?demo=1');
+  await storeReady(page);
+  await context.setOffline(true);
+  await page.waitForFunction(() => !window.__lumenStore!.get().online);
+  await real(page);
+  const note = page.locator('.toast.offline');
+  await expect(note).toHaveText('Offline', { timeout: 20_000 });
+  await expect(page.locator('.sky-chip')).toBeVisible();
+  const word = await box(note);
+  for (const key of await page.locator('.sky-chip, .topbar .chip:visible').all()) expect(apart(word, await box(key))).toBe(true);
+  // With letters twice as large the line keeps clear of the word and no more, so it is not squeezed into a column.
+  await page.evaluate(() => { document.documentElement.style.setProperty('font-size', '200%', 'important'); });
+  const big = await box(note);
+  const clear = await page.locator('.sky-row').evaluate((e) => e.getBoundingClientRect().left + parseFloat(getComputedStyle(e).paddingLeft));
+  expect(clear - big.r, 'room kept after the word').toBeGreaterThanOrEqual(0);
+  expect(clear - big.r, 'room kept after the word').toBeLessThanOrEqual(20);
+});
+
+test('My lights on a tablet on its side: every room’s switch is inside the window', async ({ page }, info) => {
+  onComputer(info);
+  // 844×390 is a phone on its side, wide enough for the list and the screen side by side.
+  for (const [width, height] of [[1024, 768], [844, 390]] as const) {
+    await page.setViewportSize({ width, height });
+    await page.goto('/settings/lights?demo=1');
+    await storeReady(page);
+    await expect(page.locator('.lamps-now .switch').first()).toBeVisible();
+    expect(await past(page, '.lamps-now .switch, .lamps-now-key, .lamps-now-head .btn'), `at ${width}`).toEqual([]);
+    expect(await page.locator('.page').evaluate((e) => e.scrollWidth - e.clientWidth), `at ${width} moves sideways`).toBeLessThanOrEqual(0);
+  }
+});
+
+test('a phone 375 wide: the key says Connect, the whole word', async ({ page }, info) => {
+  onPhone(info);
+  await signedIn(page, { hue: { linked: false, clientConfigured: true } });
+  // 393 is the newer phones' width, where the key was cut too.
+  for (const width of [375, 393]) {
+    await page.setViewportSize({ width, height: 667 });
+    await page.goto('/');
+    await goTo(page, 'Home', true); // a new person is taken to Getting started first
+    const word = page.locator('.topbar .status').getByText('Connect', { exact: true });
+    await expect(word).toBeVisible();
+    expect(await whole(word), `at ${width}`).toBe(true);
+    const key = await box(page.locator('.topbar .status')), w = await box(word);
+    expect(w.l >= key.l && w.r <= key.r, `in its key at ${width}`).toBe(true);
+  }
+  // Once the reminder is put away, the key at its full width still leaves one row, with the longest time of day too.
+  await goTo(page, 'Settings', true);
+  await page.getByRole('navigation', { name: 'Settings' }).getByRole('button', { name: /Getting started/ }).click();
+  await page.getByRole('button', { name: 'Hide the reminder on Home' }).click();
+  await goTo(page, 'Home', true);
+  await page.getByRole('button', { name: /^Time of day:/ }).click();
+  await page.getByRole('option', { name: /^Afternoon/ }).click();
+  for (const width of [375, 393]) {
+    await page.setViewportSize({ width, height: 667 });
+    const tops = await page.locator('.topbar .chip:visible').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().top));
+    expect(tops.length).toBe(3);
+    expect(Math.max(...tops) - Math.min(...tops), `one row at ${width}`).toBeLessThan(8);
+    expect(await whole(page.locator('.topbar .status').getByText('Connect', { exact: true })), `at ${width}`).toBe(true);
+  }
+});
+
+test('letters twice as large: the Plan’s compass keeps its words on its plate', async ({ page }, info) => {
+  await twice(page);
+  await openPlan(page);
+  const compass = page.locator('.plan-compass');
+  await expect(compass).toBeVisible();
+  const plate = await box(compass), words = await box(page.locator('.pc-readout'));
+  expect(words.l).toBeGreaterThanOrEqual(plate.l);
+  expect(words.r).toBeLessThanOrEqual(plate.r);
+  expect(words.b).toBeLessThanOrEqual(plate.b);
+  expect(plate.b).toBeLessThanOrEqual(page.viewportSize()!.height);
+  expect(await whole(page.locator('.pc-readout')), info.project.name).toBe(true);
+});
+
 test.describe('the tour', () => {
   const plan = async (page: Page) => {
     await page.goto('/tour?demo=1');
@@ -182,5 +321,68 @@ test.describe('the tour', () => {
     await expect(page.locator('.tour-card')).toHaveAttribute('data-vis', 'in', { timeout: 30_000 });
     const lines = await page.locator('.tour-card, .tour-card .stat').all();
     for (const l of lines) expect(apart(await box(l), keys)).toBe(true);
+  });
+
+  test('letters twice as large on a small phone: the card lies over none of the words', async ({ page }, info) => {
+    onPhone(info);
+    await twice(page);
+    await page.setViewportSize({ width: 360, height: 640 });
+    await plan(page);
+    for (const key of ['1', 'End'] as const) { // a room's card, and the last one with its two keys
+      await page.keyboard.press(key);
+      const card = page.locator('.tour-card');
+      await expect(card).toHaveAttribute('data-vis', 'in', { timeout: 30_000 });
+      await expect(page.locator('.tour-hud')).toHaveAttribute('data-vis', 'in');
+      const [c, words, keys] = [await seenBox(card), await box(page.locator('.tour-hud')), await box(page.locator('.tour-buttons'))];
+      expect(apart(c, words), `card and words, key ${key}`).toBe(true);
+      expect(apart(c, keys), `card and keys, key ${key}`).toBe(true);
+      for (const top of await page.locator('.tour-top > *:visible').all()) {
+        for (const big of await page.locator('.tour-numeral > *').all()) expect(apart(await box(top), await box(big)), `the step and the room's number, key ${key}`).toBe(true);
+      }
+      // Tall enough to read, and what does not fit is reached by scrolling it.
+      expect(c.b - c.t, `the card's height, key ${key}`).toBeGreaterThanOrEqual(120);
+      const last = card.locator(key === 'End' ? '.tour-end' : '.tour-stats .stat').last();
+      await last.scrollIntoViewIfNeeded();
+      const seen = await seenBox(last), all = await box(last);
+      expect(seen.b - seen.t, `its last line, key ${key}`).toBeGreaterThanOrEqual(all.b - all.t - 1);
+    }
+  });
+
+  test('larger letters on a small phone on its side: the card is not cut to a strip', async ({ page }, info) => {
+    onPhone(info);
+    await twice(page);
+    await page.setViewportSize({ width: 667, height: 375 });
+    await plan(page);
+    for (const key of ['1', 'End'] as const) {
+      await page.keyboard.press(key);
+      const card = page.locator('.tour-card');
+      await expect(card).toHaveAttribute('data-vis', 'in', { timeout: 30_000 });
+      const [c, close, keys] = [await seenBox(card), await box(page.locator('.tour-top')), await box(page.locator('.tour-buttons'))];
+      expect(c.b - c.t, `the card's height, key ${key}`).toBeGreaterThanOrEqual(120);
+      expect(apart(c, close), `card and close key, key ${key}`).toBe(true);
+      expect(apart(c, keys), `card and keys, key ${key}`).toBe(true);
+      const last = card.locator(key === 'End' ? '.tour-end' : '.tour-stats .stat').last();
+      await last.scrollIntoViewIfNeeded();
+      const seen = await seenBox(last), all = await box(last);
+      expect(seen.b - seen.t, `its last line, key ${key}`).toBeGreaterThanOrEqual(all.b - all.t - 1);
+    }
+  });
+
+  test('its charts’ words grow with the letters too, on a phone and an upright tablet', async ({ page }, info) => {
+    await twice(page);
+    if (info.project.name === 'macbook-14') await page.setViewportSize({ width: 820, height: 1180 });
+    await plan(page);
+    // How high a chart's words are drawn: about 1.2 times their size, so 20 px and more is twice the usual 10.
+    for (const [key, words] of [['1', '.tc-bar-label, .tc-label'], ['3', '.tc-bar-label, .tc-label']] as const) {
+      await page.keyboard.press(key);
+      await expect(page.locator('.tour-card')).toHaveAttribute('data-vis', 'in', { timeout: 30_000 });
+      const high = await page.locator(words).evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height));
+      for (const h of high) expect(h, `chart words, step ${key}`).toBeGreaterThanOrEqual(20);
+      // Grown, the chart is still inside its card.
+      const card = await box(page.locator('.tour-card'));
+      const chart = await box(page.locator('.tour-chart'));
+      expect(chart.l).toBeGreaterThanOrEqual(card.l);
+      expect(chart.r).toBeLessThanOrEqual(card.r);
+    }
   });
 });

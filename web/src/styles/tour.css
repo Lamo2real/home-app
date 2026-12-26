@@ -323,6 +323,19 @@
 .tour:is([data-side], [data-tight]) .tour-side { grid-auto-rows: max-content; }
 .tour[data-tight] .tour-legend { max-height: 24vh; overflow-y: auto; touch-action: pan-y; }
 .tour[data-tight] .tour-shade { height: 50%; background: linear-gradient(180deg, rgba(5, 8, 15, 0.86) 70%, rgba(5, 8, 15, 0)); }
+/* The card's slot is what is left between the words (Tour.tsx sets its top) and the keys. The card stands at its foot and,
+   higher than the slot, scrolls from its head: it lies over the words only where hardly anything is left under them, and
+   then the slot starts under the close key. 4 px round it for the corner marks. */
+.tour[data-tight]:not([data-wide]) .tour-side {
+  display: flex; flex-direction: column; height: auto; padding: 4px; left: 8px; right: 8px; bottom: calc(var(--safe-b) + 8px + var(--tap) + 8px + 2px + 4px);
+  overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; touch-action: pan-y;
+}
+.tour[data-tight]:not([data-wide]) .tour-side > * { flex: none; margin: auto auto 0; }
+/* The step's number stands large at the left: its small twin at the right would lie on it. */
+.tour[data-tight] .tour-counter { display: none; }
+/* Larger letters, docked: the chart under its number, so that it can grow as they did. */
+.tour[data-stack] .tour-card .tour-card-main { grid-template-columns: minmax(0, 1fr); }
+.tour[data-stack] .tour-chart { justify-self: center; }
 
 /* A tour that can't start: a plain note in the middle. */
 .tour-blocked { display: grid; place-items: center; padding: 24px; background: var(--bg); }

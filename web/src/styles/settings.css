@@ -4,6 +4,7 @@
  */
 .settings-page .page-inner { max-width: 1280px; }
 .settings-split { display: grid; gap: 16px; align-items: start; }
+.settings-page .page-inner { container-type: inline-size; }
 @media (min-width: 768px) {
   .settings-split { grid-template-columns: minmax(280px, 360px) minmax(0, 1fr); gap: 24px; }
   .settings-split > nav { position: sticky; top: 0; }
@@ -74,7 +75,7 @@
 .set-help { color: var(--ink-2); font-size: var(--fs-m); line-height: 1.45; max-width: 66ch; }
 
 /* What the lamps do now: one line a room, with its lamps' signs and one switch, all of it on one screen. A press opens its lamps under it, two in a line where they fit. */
-.lamps-now { display: grid; gap: 8px; margin-top: 4px; padding-top: 16px; box-shadow: var(--sh-row); }
+.lamps-now { display: grid; gap: 8px; margin-top: 4px; padding-top: 16px; box-shadow: var(--sh-row); container-type: inline-size; }
 .lamps-now-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 16px; }
 .lamps-now .set-sub { margin: 0; }
 .lamps-now ul { list-style: none; margin: 0; padding: 0; }
@@ -87,6 +88,8 @@
 .lamps-now-room[data-open='true'] .lamps-now-go { rotate: 0deg; }
 @media (prefers-reduced-motion: reduce) { .lamps-now-go { transition: none; } }
 .lamps-now-signs { flex: none; display: flex; align-items: center; gap: 8px; color: var(--ink-2); font-weight: 600; }
+/* A narrow column beside the list (a tablet on its side): the signs pushed each room's switch off the window. */
+@container (max-width: 15.9rem) { .lamps-now-signs { display: none; } }
 /* What each lamp is, not a key of its own: its sign alone, flat, in its light's colour when it is on. */
 .lamps-now-signs .opal.sign { width: 24px; height: 24px; background: none; box-shadow: none; color: var(--ink-3); opacity: 0.6; }
 .lamps-now-signs .opal.sign[data-on='true'] { color: #b8690a; opacity: 1; }
@@ -110,6 +113,16 @@
 .problem-detail { margin-top: 6px; color: var(--ink-2); }
 .problem-detail summary { display: inline-flex; align-items: center; min-height: var(--tap); color: var(--link); text-decoration: underline; text-underline-offset: 3px; }
 .problem-detail code { font-size: 0.95em; }
+
+/* No room for two plates side by side, counted in letters (a tablet held upright, or larger letters): one at a time, as
+   on a phone. With none chosen the list stands over the first screen. */
+@container (max-width: 39.9rem) {
+  .settings-split { grid-template-columns: minmax(0, 1fr); }
+  .settings-split > nav { position: static; }
+  .settings-split[data-open='true'] > nav { display: none; }
+  .set-screen .btn.ghost.set-back { position: static; margin: 0 0 0 -8px; }
+  .set-screen .set-back ~ .set-screen-title { padding-right: 0; }
+}
 
 /* Long words on a key may take two lines. */
 .settings-page .btn, .confirm .btn { white-space: normal; text-align: center; padding-top: 10px; padding-bottom: 10px; }
