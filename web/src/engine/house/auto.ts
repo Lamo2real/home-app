@@ -133,8 +133,10 @@ export function autoHouse(b: Building, toward: P2 = [0, 1]): HouseSpec {
         // A balcony over the front door; in a newer house a column of them at every third window.
         const over = dressed && dx !== null && t === 'main' && !at.some((x) => Math.abs(x - dx) < W) ? xs.filter((x) => Math.abs(x - dx) < 0.1) : [];
         const stack = !old && !small && t === 'main' && n >= 4 && w > 2.6 && every === 1 ? xs.filter((_, k) => k % 3 === 1) : [];
+        // The one over the door is as wide as its wall lets it: on a wall of one or two windows the door stands near a corner.
+        const half = (x: number) => Math.min(1.2, Math.floor((Math.min(x, e.length - x) - 0.05) * 100) / 100);
         front.balconies = [
-          ...over.map((x) => ({ x: [round2(x - 1.2), round2(x + 1.2)] as [number, number], z: [round2(line + 0.06)], out: 0.85, slab: { material: 'trim', thick: 0.16 }, rail: { kind: 'bars' as const, material: 'iron', height: 1 } })),
+          ...over.map((x) => ({ x: [round2(x - half(x)), round2(x + half(x))] as [number, number], z: [round2(line + 0.06)], out: 0.85, slab: { material: 'trim', thick: 0.16 }, rail: { kind: 'bars' as const, material: 'iron', height: 1 } })),
           ...stack.map((x) => ({ x: [round2(x - 1.25), round2(x + 1.25)] as [number, number], z: floors.slice(1).map((v) => round2(v + 0.02)), out: 1.3, slab: { material: 'cap', thick: 0.16 }, rail: { kind: 'sheet' as const, material: 'balcony', height: 1.02 } })),
         ];
         // Every floor's windows, then rows that are alike as one grid.
