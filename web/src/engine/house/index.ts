@@ -46,6 +46,7 @@ export class HouseModel {
   /** What the lit ones let out at night, and how much of it shows: none once the house opens. */
   private readonly glow: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> | null = null;
   private readonly glowOn = { value: 1 };
+  private readonly glowLift = { value: 0 };
   /** The spill round the neighbours' lit windows and the lamps over the doors: made the first time the lamps are on. */
   private nights: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> | null = null;
   private nightsFrom: Parameters<typeof nightLights> | null = null;
@@ -151,7 +152,7 @@ export class HouseModel {
           // The home's own have their glow already; doors, gates, shops and vents none.
           if (g.info[k * 4 + 3]! & 1 || kinds_[g.info[k * 4]!] !== 'window') continue;
           const at = (i: number) => g.pos.slice(i * 3, i * 3 + 3) as [number, number, number], [a, b] = [at(k), at(k + 1)];
-          lit.push({ at: new THREE.Vector3((a[0] + b[0]) / 2, a[1] + g.win[k * 4 + 3]! / 2, (a[2] + b[2]) / 2), n: [g.nor[k * 3]!, g.nor[k * 3 + 2]!], wide: g.win[k * 4 + 2]!, tall: g.win[k * 4 + 3]!, rank: g.info[k * 4 + 2]! / 255 });
+          lit.push({ at: new THREE.Vector3((a[0] + b[0]) / 2, a[1] + g.win[k * 4 + 3]! / 2, (a[2] + b[2]) / 2), n: [g.nor[k * 3]!, g.nor[k * 3 + 2]!], wide: g.win[k * 4 + 2]!, tall: g.win[k * 4 + 3]!, rank: g.info[k * 4 + 2]! / 255, up: piece !== 'below' });
         }
       }
       if (lit.length || near.length) this.nightsFrom = [lit, near];
@@ -232,6 +233,7 @@ export class HouseModel {
     if (this.low) this.low.visible = open;
     for (const m of this.front) m.visible = open;
     this.glowOn.value = k * k;
+    this.glowLift.value = lift;
     if (this.glow) this.glow.position.y = lift;
     this.showGlow();
     for (const m of this.upper) {
@@ -252,7 +254,7 @@ export class HouseModel {
     const lit = this.uniforms.hsLit.value > 0.02 && !this.uniforms.hsOut.value;
     if (this.glow) this.glow.visible = lit && this.glowOn.value > 0.004;
     if (lit && !this.nights && this.nightsFrom) {
-      this.nights = new THREE.Mesh(nightLights(...this.nightsFrom), nightLightMaterial(this.uniforms, this.glowOn));
+      this.nights = new THREE.Mesh(nightLights(...this.nightsFrom), nightLightMaterial(this.uniforms, this.glowOn, this.glowLift));
       this.nights.name = 'night-lights';
       this.nights.renderOrder = 6;
       this.nights.raycast = () => {};

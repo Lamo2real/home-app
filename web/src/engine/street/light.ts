@@ -322,14 +322,14 @@ export function outside(m: THREE.MeshStandardMaterial, light: StreetLight, p: Pa
   vec4 stGl = texture2D(stGlowMap, (vec2(vStP.x + 2.0 * vStN.x, -vStP.z - 2.0 * vStN.z) - stGlowAt.xy) * stGlowAt.z);
   stLamps += stGlowOf(stGl, vStN, vStRise) + stGlowAt.w * 11.0 * stGl.rgb * stGl.rgb * max(vStN.y, 0.0) * exp(-vStRise * 0.8);
   // The lamps over the home house's doors (light/street-glow.ts).
-  stLamps += stGlowAt.w * ${DOOR_LAMP.toFixed(1)} * stDoorLight(vStW, vStWN);
+  stLamps += stDoorLight(vStW, vStWN, stGlowAt.w * ${DOOR_LAMP.toFixed(1)});
   // Where no lamp reaches, a town still has the light of its windows: warm on the walls, in soft patches, and a little on open ground.
   // A dark wall takes it as much as a pale one, or it is a black wall. Beside lamps it is not there at all.
   float stFill = stGlowAt.w * ${TOWN_LIGHT.toFixed(1)} * (1.0 - smoothstep(0.12, 0.42, stGl.a));
   #ifdef LT_LIT
   stFill *= 1.0 - ltHome.w; // out of a room the walls across have their own light, below
   #endif
-  stLamps += stFill * (stSide * vec3(0.05, 0.035, 0.023) / (0.1 + 1.5 * dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722))) * (0.55 + 0.9 * ltPools(vStP, vStN)) * mix(1.0, 0.65, smoothstep(2.0, 20.0, vStRise)) * stOpen
+  if (stFill > 0.0) stLamps += stFill * (stSide * vec3(0.05, 0.035, 0.023) / (0.1 + 1.5 * dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722))) * (0.55 + 0.9 * ltPools(vStP, vStN)) * mix(1.0, 0.65, smoothstep(2.0, 20.0, vStRise)) * stOpen
     + max(vStN.y, 0.0) * (1.0 - smoothstep(0.5, 4.0, vStRise)) * stS.r * vec3(0.05, 0.036, 0.022)
     + max(vStN.y, 0.0) * smoothstep(4.0, 9.0, vStRise) * vec3(0.022, 0.015, 0.01) / (0.1 + 1.5 * dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)))); // the town's glow on a roof, a dark one too`}
   // Over that a wall has only the night: cool, and paler on the side of the house that faces the moon, so a block keeps its corners.

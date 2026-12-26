@@ -5,6 +5,7 @@ import type { LayoutRoom } from '../../shared/contract';
 import { BuildingView } from '../src/engine/building';
 import { DEMO_HOUSE } from '../src/engine/house/demo-house';
 import { AJAR } from '../src/engine/house/mesh';
+import { setDoorLamps, streetGlow } from '../src/engine/light/street-glow';
 import { buildingHeights } from '../src/lib/building';
 import { outsideBy, PARAPET_M } from '../src/lib/facade';
 import { DEMO_BUILDING, demoHomeLayout } from '../src/providers/demo';
@@ -300,6 +301,16 @@ describe('the building around the home (docs/BUILDING.md "How it is drawn")', ()
       const x = (pos.getX(i * 4) + pos.getX(i * 4 + 2)) / 2, y = (pos.getY(i * 4) + pos.getY(i * 4 + 2)) / 2, z = (pos.getZ(i * 4) + pos.getZ(i * 4 + 2)) / 2;
       expect(v.house.ownWindows.some((w) => w.at.distanceTo(new THREE.Vector3(x, y, z)) < 0.45)).toBe(false);
     }
+    // On the way in, what belongs to a window of the floors that lift off goes up with them, the whole quad of it.
+    const up = night.geometry.getAttribute('glowUp'), lift = (night.material as unknown as THREE.ShaderMaterial).uniforms.glowLift!;
+    const quads = [...Array(up.count / 4).keys()].map((i) => [0, 1, 2, 3].map((j) => up.getX(i * 4 + j)));
+    expect(quads.every((q) => q.every((x) => x === q[0]))).toBe(true);
+    expect(quads.some((q) => q[0] === 1)).toBe(true);
+    expect(quads.some((q) => q[0] === 0)).toBe(true);
+    v.house.setOpen(0.5, 3, 8);
+    expect(lift.value).toBe(3);
+    v.house.setOpen(1, 0, 8);
+    expect(lift.value).toBe(0);
     v.house.setLookOut(true); // you stand inside
     expect(night.visible).toBe(false);
     v.house.setLookOut(false);
@@ -534,5 +545,18 @@ describe('the building around the home (docs/BUILDING.md "How it is drawn")', ()
     expect(now()).toEqual(was);
     expect(() => v.lend(true, true, () => { throw new Error('no'); })).toThrow('no'); expect(now()).toEqual(was);
     v.dispose();
+  });
+});
+
+describe('the lamps over the doors', () => {
+  it('are counted only inside the box their light is in', () => {
+    const { stDoorLo: lo, stDoorHi: hi } = streetGlow, inside = (p: THREE.Vector3) => new THREE.Box3(lo.value, hi.value).containsPoint(p);
+    setDoorLamps([{ at: [0, 2.5, 0], power: 1 }, { at: [20, 3, -4], power: 1.3 }]);
+    expect(inside(new THREE.Vector3(27.9, 0, -4))).toBe(true);
+    expect(inside(new THREE.Vector3(10, 5.4, 0))).toBe(true); // as high as the higher lamp still reaches
+    expect(inside(new THREE.Vector3(10, 6, 0))).toBe(false); // the floors above
+    expect(inside(new THREE.Vector3(29, 0, -4))).toBe(false); // the far street
+    setDoorLamps([]);
+    expect(inside(new THREE.Vector3(0, 0, 0))).toBe(false);
   });
 });

@@ -206,13 +206,10 @@ vec2 stPhotoUv(vec2 g, vec4 at, vec2 t) { vec2 q = g - at.xy; return vec2(t.x * 
 float stIn(vec2 uv) { vec2 e = min(uv, 1.0 - uv); return smoothstep(0.0, 0.12, min(e.x, e.y)); }
 // The ground seen from high up: the photo, sharp first, wide round it, faded into what lies there at its rim. Its cars
 // and shadows are painted on, so it only comes with height: nothing of it below 26 m, not even from a window. By night
-// those painted shadows would be holes between the lamps: the drawn ground takes over. Its darkest places are shadows
-// that the drawn light shades once more, so only those are lifted, and the blue ones taken towards grey: what grows there
-// is greener than it is blue and keeps its colour, and the sunny ground stays as it is.
-vec3 stOpenShade(vec3 c) { float l = dot(c, vec3(0.2126, 0.7152, 0.0722)), k = 1.0 - smoothstep(0.02, 0.22, l); c = mix(c, vec3(l), 0.65 * k * smoothstep(-0.006, 0.012, c.b - c.g)); return c * (1.0 + 1.1 * k) + 0.018 * k; }
+// those painted shadows would be holes between the lamps: the drawn ground takes over.
 vec3 stFromAbove(vec3 c, vec2 g, float share) {
   float high = share * smoothstep(26.0, 70.0, vStUp) * (1.0 - stNight); vec2 a = stPhotoUv(g, stWideAt, stWideTurn), b = stPhotoUv(g, stPhotoAt, stPhotoTurn);
-  vec3 w = stOpenShade(texture2D(stWide, a).rgb), p = stOpenShade(texture2D(stPhoto, b).rgb);
+  vec3 w = texture2D(stWide, a).rgb, p = texture2D(stPhoto, b).rgb;
   if (stWideAt.z > 0.0) c = mix(c, w, stIn(a) * high);
   if (stPhotoAt.z > 0.0) c = mix(c, p, stIn(b) * high);
   return c;
