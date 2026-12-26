@@ -1,6 +1,7 @@
 /** The still view always begins and always ends (docs/LIVE-SUN.md "A still view gets better", "A slow device"; src/engine/light/still.ts). */
 import * as THREE from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { registerMaterial } from '../src/engine/light';
 import { MOODS } from '../src/engine/light/moods';
 import { PACE, Pace } from '../src/engine/light/pace';
 import { StillView, sunWide, type StillHost } from '../src/engine/light/still';
@@ -65,6 +66,21 @@ describe('the still view', () => {
     still.begin();
     expect(await run(still)).toBeLessThan(10_000);
     expect(tooSlow).toHaveBeenCalledTimes(1);
+  });
+
+  // What is a finished picture (a photo out of the window) keeps its own colours only if the curve can tell it by the alpha.
+  it('has a finished picture take its share out of the alpha while the light is added up, and gives it back as it was', async () => {
+    const host = card(() => 5), seen = new Set<string>();
+    const shape = (finished: boolean) => new THREE.Mesh(new THREE.PlaneGeometry(), registerMaterial(new THREE.MeshBasicMaterial({ toneMapped: false }), { outside: false, finished }));
+    const photo = shape(true), wall = shape(false);
+    host.scene.add(photo, wall);
+    const how = () => [photo, wall].map((m) => (m.material.blending === THREE.CustomBlending && m.material.blendDstAlpha === THREE.OneMinusSrcAlphaFactor ? 'out' : 'as ever')).join(', ');
+    Object.assign(host.renderer, { render: (scene: unknown) => { if (scene === host.scene) seen.add(how()); } });
+    const still = new StillView(host, 48, vi.fn());
+    still.begin();
+    await run(still);
+    expect([...seen]).toContain('out, as ever');
+    expect(how()).toBe('as ever, as ever');
   });
 
   it('by day the sun keeps its own size in a room, so its patch has the window’s shape; the moon stays soft', () => {
