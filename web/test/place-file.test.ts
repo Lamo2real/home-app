@@ -2,7 +2,8 @@
 import { describe, expect, it } from 'vitest';
 import { PLACE_LIMITS, type PlaceData } from '../../shared/contract';
 import { DEMO_HOUSE } from '../src/engine/house/demo-house';
-import { canBuild, cleanPicture, readPlaceFolder, readPlaceZip } from '../src/lib/place-file';
+import { canBuild, cleanPicture, madeElsewhere, readPlaceFolder, readPlaceZip } from '../src/lib/place-file';
+import { seeText } from '../src/ui/settings/PlaceFile';
 
 // The web types have no Node typings, so the module names are built at run time.
 const node = <T>(name: string) => import(/* @vite-ignore */ ['node', name].join(':')) as Promise<T>;
@@ -204,6 +205,36 @@ describe('before a place file is sent', () => {
     expect(await said(HOUSE)).toBe('Lumen can’t build this house. In the house file, frame should be a group of named values.');
     expect(await said(null, { v: 2 })).toBe('This street was made for a newer Lumen. Update Lumen, then try again.');
     expect(await said(null, { trees: [] })).toBe('Lumen can’t build this street. The street file isn’t one it knows.');
+  });
+});
+
+describe('a place file and the saved building', () => {
+  type Ring = [number, number][];
+  /** The made-up block the demo's house was made for, its zero on the pin, and a street made for it. */
+  const BLOCK: Ring = [[-12, -4], [22, -4], [22, 22], [-12, 22]], block = { footprint: BLOCK, origin: [0, 0] as [number, number] };
+  const shed = { footprint: [[0, 0], [8, 0], [8, 6], [0, 6]] as Ring, origin: [0, 0] as [number, number] };
+  const around = { v: 1, home: { outline: BLOCK.map(([x, z]) => [x, -z]), top: 22 } };
+  const both = { house: DEMO_HOUSE as never, street: around };
+
+  it('says which of them was made for another building', async () => {
+    expect(await madeElsewhere(both, block, 0)).toEqual([]);
+    expect(await madeElsewhere(both, shed, 0)).toEqual(['house', 'street']);
+    expect(await madeElsewhere({ house: DEMO_HOUSE as never, street: null }, shed, 0)).toEqual(['house']);
+    expect(await madeElsewhere({ house: null, street: around }, shed, 0)).toEqual(['street']);
+    // A street that doesn't say where its home is stands anywhere, and one this Lumen can't read is not about the building.
+    expect(await madeElsewhere({ house: null, street: { v: 1 } }, shed, 0)).toEqual([]);
+    expect(await madeElsewhere({ house: null, street: { v: 2 } }, shed, 0)).toEqual([]);
+  });
+
+  it('the card says what is left to do before Home shows it', () => {
+    const at = { site: {}, building: {} }, two = { house: {}, street: {} };
+    expect(seeText({ site: undefined, building: undefined }, [], two)).toBe('To see it on Home, first set where your home is, in Sun and weather.');
+    expect(seeText({ site: {}, building: undefined }, [], two)).toBe('To see it on Home, find your building above and press Save my building.');
+    expect(seeText(at, [], two)).toBeNull();
+    expect(seeText(at, ['house', 'street'], two)).toMatch(/^Home doesn’t show it: the file was made for another building/);
+    expect(seeText(at, ['house'], { house: {}, street: null })).toMatch(/^Home doesn’t show it: /);
+    expect(seeText(at, ['house'], two)).toMatch(/^Home doesn’t show your house: /);
+    expect(seeText(at, ['street'], two)).toMatch(/^Home doesn’t show your street: /);
   });
 });
 

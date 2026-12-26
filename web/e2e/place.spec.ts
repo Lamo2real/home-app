@@ -200,6 +200,8 @@ test('the owner adds a place file, watches it being sent, and it is here at once
   await expect(card(page)).toContainText(/Lumen has your house, your street and 2 pictures\. Added on \D*(23|2026)/);
   await expect.poll(() => sounds(page)).toContain(TAP);
   await expect(card(page).getByRole('button', { name: 'Add a new place file' })).toBeFocused();
+  // No building saved yet: Home would show nothing of it, so the card says what to do.
+  await expect(card(page).getByTestId('place-unseen')).toHaveText('To see it on Home, find your building above and press Save my building.');
   await shot(page, info, '3-added');
 
   // Straight to the bucket with the link alone, and nothing of what the camera wrote.
@@ -286,9 +288,14 @@ test('what is wrong with a file is said in plain words, and what was there stays
 
 test('its house and street stand in the 3D home, and the map is not asked for a street', async ({ page }) => {
   test.setTimeout(240_000);
+  await page.goto('/?demo=1');
+  const above = await photo(page, '#6b7f5a');
+  await page.evaluate(() => sessionStorage.clear());
+  const errors = watchErrors(page);
   await page.addInitScript(() => { localStorage.setItem('lumen.street', 'on'); localStorage.setItem('lumen.startView', 'building'); });
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await deployed(page, { data: { v: 1, house: HOUSE, street: AROUND, files: [] }, files: {} }, BLOCK);
+  const street = { ...AROUND, photos: [{ url: 'above.jpg', west: -60, east: 60, south: -60, north: 60 }] };
+  const w = await deployed(page, { data: { v: 1, house: HOUSE, street, files: ['above.jpg'] }, files: { 'above.jpg': above } }, BLOCK);
   const asked: string[] = [], warned: string[] = [];
   page.on('request', (r) => { if (r.url().includes('overpass')) asked.push(r.url()); });
   page.on('console', (m) => { if (/place file cannot be used/.test(m.text())) warned.push(m.text()); });
@@ -298,6 +305,22 @@ test('its house and street stand in the 3D home, and the map is not asked for a 
   expect(await page.evaluate(() => window.__lumen!.house!.street.triangles)).toBeGreaterThan(500);
   expect(asked).toEqual([]);
   expect(warned).toEqual([]);
+  expect(w.asked).toContain('GET bucket place/l_1/above.jpg');
+  expect(errors).toEqual([]); // the live header lets the picture be drawn
+});
+
+test('a file made for another building than the saved one says so, and stops saying it once that one is saved', async ({ page }, info) => {
+  // A shed, far smaller than the block the house and the street were made for.
+  const shed: Building = { ...BLOCK, footprint: [[0, 0], [8, 0], [8, 6], [0, 6]], holes: [], osmId: 'way/2' };
+  await deployed(page, { data: { v: 1, house: HOUSE, street: AROUND, files: [] }, files: {} }, shed);
+  await openCard(page);
+  const unseen = card(page).getByTestId('place-unseen');
+  await expect(unseen).toContainText('Home doesn’t show it: the file was made for another building than the one you saved.');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+  await shot(page, info, '7-other-building');
+  await page.evaluate((b) => window.__lumenStore!.setBuilding(b), BLOCK);
+  await expect(unseen).toHaveCount(0);
+  await expect(card(page)).toContainText('Lumen has your house and your street');
 });
 
 test('a photo taken with the phone held upright stays upright', async ({ page }) => {

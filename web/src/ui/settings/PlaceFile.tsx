@@ -5,7 +5,7 @@
 import { AlertTriangle, FileArchive, FolderOpen, Trash2 } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import type { PlacePack, PlaceStep } from '../../lib/place';
-import { canBuild, readPlaceFolder, readPlaceZip, type PlaceParcel } from '../../lib/place-file';
+import { canBuild, madeElsewhere, readPlaceFolder, readPlaceZip, type PlaceParcel } from '../../lib/place-file';
 import { playSound } from '../../lib/sound';
 import { errorText } from '../../state/store';
 import { useApp, useAppStore } from '../context';
@@ -28,6 +28,18 @@ export function leftText(left: readonly string[]): string | null {
   return `Lumen left out ${left.length > 3 ? `${names} and ${left.length - 3} more` : names}: ${left.length === 1 ? 'it doesn’t need it' : 'it doesn’t need them'}.`;
 }
 
+/**
+ * What still stands between the file and Home, or null when nothing does. Without a saved building Home shows none of
+ * it, and with another building than the one it was made for it leaves it out: both without a word of their own.
+ */
+export function seeText(at: { site: unknown; building: unknown }, elsewhere: readonly ('house' | 'street')[], p: Pick<PlacePack, 'house' | 'street'>): string | null {
+  if (!at.site) return 'To see it on Home, first set where your home is, in Sun and weather.';
+  if (!at.building) return 'To see it on Home, find your building above and press Save my building.';
+  if (!elsewhere.length) return null;
+  const what = elsewhere.length === [p.house, p.street].filter(Boolean).length ? 'it' : `your ${elsewhere[0]}`;
+  return `Home doesn’t show ${what}: the file was made for another building than the one you saved. Find your building again above, pick the right one and press Save my building. The map can draw one house as two buildings.`;
+}
+
 export function PlaceFile() {
   const H = useHeading();
   const id = useId();
@@ -35,6 +47,9 @@ export function PlaceFile() {
   const demo = useApp((s) => s.mode === 'demo');
   const place = useApp((s) => s.place);
   const status = useApp((s) => s.placeStatus);
+  const site = useApp((s) => s.layout.site);
+  const building = useApp((s) => s.layout.building);
+  const [elsewhere, setElsewhere] = useState<('house' | 'street')[]>([]);
   const folders = !useMediaQuery(COARSE_QUERY); // a phone has no folder to pick
   const [work, setWork] = useState<'reading' | PlaceStep | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -49,6 +64,14 @@ export function PlaceFile() {
     void store.loadPlace();
     return () => stop.current?.abort(); // leaving the page stops the sending, as the card says
   }, [store]);
+
+  const north = site?.northDeg ?? 0;
+  useEffect(() => {
+    let stale = false;
+    setElsewhere([]);
+    if (place && building) void madeElsewhere(place, building, north).then((w) => { if (!stale) setElsewhere(w); }, () => {});
+    return () => { stale = true; };
+  }, [place, building, north]);
 
   // The button that was pressed goes away while a file is sent, and Remove with the pack: the keyboard stays in this card
   // instead of falling back to the top of the page. Somebody who went elsewhere meanwhile stays there.
@@ -91,6 +114,7 @@ export function PlaceFile() {
   if (!demo && (status === 'off' || (status === 'loading' && !place && !busy))) return null;
   const sending = work !== null && typeof work === 'object';
   const part = sending ? work.part : work === 'checking' ? 1 : 0; // no sliding bar: nothing loops (docs/MOTION.md)
+  const see = place && !work ? seeText({ site, building }, elsewhere, place) : null;
 
   return (
     <section ref={box} tabIndex={-1} className="panel set-card bset" aria-labelledby={`${id}-h`} data-testid="place-file">
@@ -132,6 +156,7 @@ export function PlaceFile() {
         {error && <p className="notice warn" role="alert"><AlertTriangle size={16} /><span>{error}</span></p>}
         {done === 'removed' && !place && <p className="loc-removed" role="status">Your place file is gone.</p>}
         {done && done !== 'removed' && <p className="loc-done" role="status">Your place file is in. {done.left}</p>}
+        {see && <p className="notice warn" data-testid="place-unseen"><AlertTriangle size={16} aria-hidden="true" /><span>{see}</span></p>}
         {status === 'failed' && !place && !work && (
           <p className="loc-removed">
             <span>Lumen couldn’t look if you have one already.</span>
