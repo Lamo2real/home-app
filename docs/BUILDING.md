@@ -16,6 +16,7 @@ and the buttons; the house itself is drawn there in its first, plain look.
 | Home tab, when the app opens | **The whole building** (the default view): the house itself, by day and by night, on the ground around it |
 | A tap on your home (its floor, walls or windows, or the **Your home** button over it), or **Inside** in the top bar | The fly-in (below), ending in the 3D home |
 | **Outside** in the top bar, inside your home | The same flight backwards |
+| Settings → Sun and weather, saving your place | Lumen finds your building and the street round it, and asks the two things only you know ("Saving your place", below) |
 | Settings → **My building** | Choose the building on a map, say how many floors it has and which one you live on, and put your home in the right place inside it |
 
 Without a chosen building nothing changes: the Home tab opens on your home exactly as before, and there is no
@@ -103,6 +104,35 @@ On the way the camera stands up to 1.7 times as far off as it looks, with a lens
 the home is as large in the picture, but its walls stand up instead of leaning outward. At both ends it is the home's own lens.
 A room's name that has no place in its room yet stays away until the camera has landed, rather than hang far off on a line.
 
+## Saving your place
+
+Saving where your home is does the rest, without a visit to My building (`lib/place-auto.ts`,
+`ui/settings/PlaceFinding.tsx`). It starts from a press only: **This is my home**, **Save location** or **Use this
+device's location**.
+
+- **Said first.** Above those buttons stands, in plain words: the two numbers of the place are sent to
+  OpenStreetMap's free map server (`overpass-api.de`), Esri is asked for the photo of the area, and the name and the
+  address are not sent. In the demo it says that nothing is sent to the map. A screen reader hears it with each button.
+- **Progress.** A card, **Setting up your home**, lists four steps with a word each (Done, Working…, Your turn, Next):
+  your home's place, your building, floors and colour, the street around you.
+- **Your building.** The same question to the map as **Find my building**. The house under the pin (or the one within
+  10 m, with no other within 15 m) is taken. Where the map holds that house as several parts (outlines that touch),
+  it asks **Which part is yours?**; where it cannot tell between houses, **Which building is yours?** Both show the
+  outlines, north up, drawn from the answer already there (no map is loaded), and one tap picks. **Choose it on the
+  map** opens My building, and **Not now** leaves everything as it was.
+- **Floors and colour.** The floors start as in My building. **What colour is your building?** has seven swatches and
+  **Not sure**. Nothing is picked for you unless the map says the colour (`building:colour`, the nearest swatch, and it
+  says so), and **That's my building** waits for an answer. A place file that holds your house brings its own colours,
+  so then it is not asked. **Not this one** goes back to the outlines.
+- **The street.** Asked for at once after that press, as **Find the street around my home** does (docs/STREET.md
+  "From the map"). If it does not come, the card says so and the building stays.
+- **North.** The save never turns north, and never counts it as set: the map says where the walls are, not which way
+  your rooms face inside them. The card says to turn them in My building, which sets north.
+- **A building already saved** under the new pin (within 10 m of its outline) is kept as it is: only the street is
+  looked for. Moving the pin elsewhere starts again.
+- **Errors** are the two of **Find my building**, with Double Buzz, **Try again** and **Choose it on the map**.
+- Leaving the screen does not stop it; the card is there on the way back. A reload forgets the card, not what was saved.
+
 ## Settings → My building
 
 Needs the home's place (Settings → Sun and weather). Without it the screen says so and has one button there.
@@ -116,7 +146,8 @@ Needs the home's place (Settings → Sun and weather). Without it the screen say
    (or its `height` ÷ 3 m). When the map doesn't know, it starts at 4 and says: "The map doesn't say. Count the
    floors and set it here." "Which floor is your home on?" counts up from the ground: "On the ground floor",
    "1 floor up", "2 floors up"… (the same in every country, unlike "first floor"). Each is a − / + pair of 48 px
-   buttons around the number.
+   buttons around the number. Under them, **What colour is your building?** (the swatches of "Saving your place");
+   not shown when your place file holds your house.
 3. **Put your home in place.** Your home's rooms are drawn on the map in the accent colour. Drag them (mouse or
    one finger), or use the arrow buttons (50 cm a press) and **Turn left / Turn right** (5° a press, less when
    your walls come level with the building's longest wall on the way: a compass is easily some degrees off), until they
@@ -137,8 +168,8 @@ sits on your building." (none within 60 m).
 
 | What | From | When | Kept |
 |---|---|---|---|
-| Building outlines, floors, height, roof shape | OpenStreetMap, through the Overpass API (`overpass-api.de`, ODbL) | Only when **Find my building** is pressed | The chosen outline, in plan metres, in the layout (below). Names and addresses from the map are never kept |
-| The street round the building (docs/STREET.md) | OpenStreetMap, the same server | Only after **Find the street around my home** is pressed (shown when no place pack brings a street). The yes is kept on this device, for that building | On this device for 90 days, without names or addresses |
+| Building outlines, floors, height, roof shape, colour | OpenStreetMap, through the Overpass API (`overpass-api.de`, ODbL) | Only when **Find my building** is pressed, or your home's place is saved | The chosen outline, in plan metres, in the layout (below). Names and addresses from the map are never kept |
+| The street round the building (docs/STREET.md) | OpenStreetMap, the same server | Only after your home's place is saved, or **Find the street around my home** is pressed (and only when no place pack brings a street). The yes is kept on this device, for that building | On this device for 90 days, without names or addresses |
 | The photo from above | Esri World Imagery tiles (`server.arcgisonline.com`) | Settings map, and once per app start in the building view | Not by Lumen (the browser's own cache) |
 | How sharp Esri's photo is there | Esri's source table (`World_Imagery/MapServer/identify`, the same host) | Once per app start in the building view | Not kept |
 
@@ -170,13 +201,15 @@ sits on your building." (none within 60 m).
 - `origin`: the plan point where the home's saved place (`site.lat`/`lon`) is. The ground photo is pinned there,
   turned by `site.northDeg`, so the photo and the outline always agree.
 - `osmId`: where the outline came from (`way/123`), for the credit.
+- `colour` (CONTRACT v1.26): the walls' colour as the owner said it (`#rrggbb`). The house drawn without a HouseSpec
+  takes it: brick for the two brick swatches, plaster or render for the others (`engine/house/auto.ts`).
 
 Keeping things in step:
 - Turning north (Settings → Sun and weather, the Plan's compass) turns the building and its `origin` about the
   middle of your home by the same angle: the building stays put in the real world and your home turns inside it.
 - Moving the home's pin moves `origin` with it, so the photo still lies under the outline.
 - Once saved, the building needs no further Overpass call: the outline is in the layout. The street round it is asked for
-  only when its own button is pressed (docs/STREET.md "From the map"). Picking another building
+  only after a press that says so (docs/STREET.md "From the map"). Picking another building
   asks Overpass again.
 
 ## How it is drawn
@@ -381,6 +414,9 @@ is never laid on the roof.
 
 - `web/src/lib/building.ts`: pure rules. The Overpass query and its answer, metres around a point, outline to plan,
   turning and moving, the camera's start view, `cleanBuilding`. Tested in `web/test/building.test.ts`.
+- `web/src/lib/place-auto.ts`: saving your place: which house and which part, the questions, the run. `web/src/ui/settings/PlaceFinding.tsx`
+  (the note and the card) and `HouseQuestions.tsx` (floors and colour). Tested in `web/test/place-auto.test.ts` and
+  `web/e2e/place-auto.spec.ts`.
 - `web/src/lib/house-spec.ts`: the HouseSpec, its checks, where the house stands. Tested in `web/test/house-spec.test.ts`.
 - `web/src/lib/facade.ts`: which way walls face, where the front door is, the contact shadow, the flight's floor. Tested in
   `web/test/facade.test.ts`.

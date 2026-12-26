@@ -36,7 +36,8 @@ The engine's part is `setStreet(spec | null)`, `setWeather({ ground, season })` 
    another point than the home's pin; then the whole street is moved.
 2. **The sample home:** its made-up street. It never asks the internet.
 3. **A building found on the map** (Settings, My building): what OpenStreetMap knows around it, but only after the
-   owner pressed **Find the street around my home** there. Until then the building stands on its own ground.
+   owner saved their home's place or pressed **Find the street around my home**. Until then the building stands on
+   its own ground.
 4. **Anything else:** no street. A building drawn by hand is no reason to ask a map about somebody's home.
 
 ## From the map
@@ -44,8 +45,9 @@ The engine's part is `setStreet(spec | null)`, `setWeather({ ground, season })` 
 `lib/street-osm.ts`. One question to the same Overpass server that finds the building's outline: houses, streets,
 parks, trees, lamps, crossings, benches within 260 m, and only houses up to 700 m for the skyline.
 
-- **When:** never by itself. Settings, My building has the button **Find the street around my home**, with one line
-  that says what is sent and to whom. It shows for a building from the map when no place pack brings a street,
+- **When:** never by itself, only after a press that has said what is sent and to whom: saving your home's place
+  (docs/BUILDING.md "Saving your place"), or **Find the street around my home** in Settings, My building. The button
+  shows for a building from the map when no place pack brings a street,
   and only on a device that draws streets (`drawsStreet` in `engine/light/no-card.ts`). The yes is
   kept on this device (`lumen.streetYes`, `lib/street-yes.ts`) for that one building; another building is asked about
   anew, and **Forget the street** takes the yes and the kept street away. Somebody else signing in clears both.

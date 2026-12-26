@@ -1,8 +1,9 @@
 /**
- * Settings → My building (docs/BUILDING.md "Settings → My building"): find the building on the map, its floors
- * and yours, place and turn the home in it, save or remove it, and what Lumen opens on. The rules are in lib/building.
+ * Settings → My building (docs/BUILDING.md "Settings → My building"): find the building on the map, its floors,
+ * colour and your floor, place and turn the home in it, save or remove it, and what Lumen opens on. The rules are in
+ * lib/building.
  */
-import { AlertTriangle, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Building2, Minus, Plus, RotateCcw, RotateCw, Search, Trash2, Undo2 } from 'lucide-react';
+import { AlertTriangle, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Building2, RotateCcw, RotateCw, Search, Trash2, Undo2 } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import type { Building } from '../../../../shared/contract';
 import { BUILDING_LIMITS } from '../../../../shared/contract';
@@ -16,6 +17,7 @@ import { deviceWord } from '../LocationSettings';
 import { navigate, useApp, useAppStore } from '../context';
 import { ConfirmDialog } from './ConfirmDialog';
 import { useHeading } from './headings';
+import { ColourPick, Stepper } from './HouseQuestions';
 import { PlaceFile } from './PlaceFile';
 import { settingsPath } from './routes';
 import { StreetAround } from './StreetAround';
@@ -37,20 +39,6 @@ export function candidateLabel(c: BuildingCandidate, i: number): string {
     .filter(Boolean).join(' · ');
 }
 
-function Stepper({ label, value, min, max, words, onChange }: { label: string; value: number; min: number; max: number; words: string; onChange: (v: number) => void }) {
-  const id = useId();
-  return (
-    <div className="bset-stepper" role="group" aria-labelledby={id}>
-      <span className="set-label" id={id}>{label}</span>
-      <div className="bset-stepper-row">
-        <button type="button" className="btn icon" aria-label={`${label}: one less`} disabled={value <= min} onClick={() => onChange(value - 1)}><Minus size={18} /></button>
-        <output className="bset-value num" aria-live="polite">{words}</output>
-        <button type="button" className="btn icon" aria-label={`${label}: one more`} disabled={value >= max} onClick={() => onChange(value + 1)}><Plus size={18} /></button>
-      </div>
-    </div>
-  );
-}
-
 /**
  * Settings → My building (docs/BUILDING.md "Settings → My building"): find the building on a map, say how
  * many floors it has and which one the home is on, put the home in its place, and save. Nothing is kept until
@@ -63,6 +51,7 @@ export function BuildingScreen() {
   const saved = useApp((s) => s.layout.building);
   const rooms = useApp((s) => s.layout.rooms);
   const mode = useApp((s) => s.mode);
+  const ownHouse = useApp((s) => !!s.place?.house);
   const id = useId();
   const [candidates, setCandidates] = useState<BuildingCandidate[] | null>(null);
   const [search, setSearch] = useState<{ busy: boolean; error: string | null }>({ busy: false, error: null });
@@ -95,8 +84,11 @@ export function BuildingScreen() {
   const pick = (c: BuildingCandidate) => {
     const levels = levelsOf(c);
     const n = levels ?? DEFAULT_LEVELS;
+    // The colour the owner said stays theirs; else the map's, when it says one.
+    const building = buildingFrom(c, { northDeg: draft?.northDeg ?? site.northDeg, at: middle, levels: n, floor: draft?.building.floor ?? 0 });
+    const colour = draft?.building.colour ?? c.colour;
     setDraft({
-      building: buildingFrom(c, { northDeg: draft?.northDeg ?? site.northDeg, at: middle, levels: n, floor: draft?.building.floor ?? 0 }),
+      building: colour ? { ...building, colour } : building,
       northDeg: draft?.northDeg ?? site.northDeg, pickedId: c.osmId, levelsKnown: levels !== null,
     });
     setDone(null);
@@ -129,6 +121,7 @@ export function BuildingScreen() {
   const setLevels = (levels: number) => edit((d) => ({ ...d, building: { ...d.building, levels, floor: Math.min(d.building.floor, levels - 1) } }));
   const setFloor = (floor: number) => edit((d) => ({ ...d, building: { ...d.building, floor } }));
   const move = (east: number, north: number) => edit((d) => ({ ...d, building: moveHome(d.building, d.northDeg, east, north) }));
+  const setColour = (colour: string | null) => edit((d) => { const { colour: _was, ...building } = d.building; return { ...d, building: colour ? { ...building, colour } : building }; });
   const turnBy = (deg: number) => edit((d) => ({ ...d, ...turnHome(d.building, d.northDeg, turnStep(d.building, deg), middle) }));
   const dirty = !!draft && (!saved || JSON.stringify(draft.building) !== JSON.stringify(saved) || draft.northDeg !== site.northDeg);
 
@@ -178,6 +171,7 @@ export function BuildingScreen() {
           {!draft.levelsKnown && <p className="set-help">The map doesn’t say. Count the floors and set it here.</p>}
           <Stepper label="Which floor is your home on?" value={draft.building.floor} min={0} max={draft.building.levels - 1}
             words={floorWords(draft.building.floor)} onChange={setFloor} />
+          {!ownHouse && <ColourPick value={draft.building.colour ?? null} onChange={setColour} />}
 
           <H className="section-title" id={`${id}-place`}>Put your home in its place</H>
           <p className="set-help">Drag your home on the map, or use these buttons, until it sits where it really is in the building.</p>
