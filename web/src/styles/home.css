@@ -43,6 +43,17 @@
   .topbar .views:not([data-fold]) { flex-wrap: wrap; }
 }
 
+/* A very small phone on its side, outside: one row of keys, each its own size, so the home's sign has the middle to itself
+   (the sun's line stands at the right under them). */
+@media (max-width: 767px) and (max-height: 430px) and (orientation: landscape) {
+  .stage[data-view='building']:not([data-walk='true']) {
+    & .topbar { gap: 6px; padding: calc(6px + var(--safe-t)) max(8px, env(safe-area-inset-right)) 0 max(8px, env(safe-area-inset-left)); }
+    & .topbar .views { display: contents; }
+    & .topbar .views .chip { flex: 0 0 auto; min-height: var(--tap); }
+    & .sky-row { justify-content: flex-end; padding: 0 max(8px, env(safe-area-inset-right)) 0 8px; }
+  }
+}
+
 /* A phone held upright: one row. How you are connected, the way out to the building and More on the left, the time of day on the right. */
 @media (max-width: 479px) {
   .topbar:has(.views[data-fold]) { gap: 8px 6px; }
@@ -359,6 +370,7 @@
   .stage[data-panel] .topbar .views { display: none !important; }
   .stage:not([data-walk='true'], [data-view='building']) .sky-row { display: none; }
   .scenebar-wrap { bottom: 6px; padding: 0 8px; }
+  .scenebar-wrap > .scene-for { margin-bottom: -14px; }
   .scene-row { padding: 4px; }
   .stage .scene-chip { display: grid; place-items: center; align-content: center; width: auto; min-width: 66px; min-height: var(--tap); padding: 0 11px; }
   .stage .scene-chip :is(.photo, .scene-tick) { display: none; }

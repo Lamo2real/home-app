@@ -116,12 +116,17 @@ async function house(l: HomeLayout = layout, startView?: 'home' | 'building', gr
 
 const camera = () => renders.at(-1)!.camera;
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** Waits for the warm-up's `n`th corner draw (a slow machine takes longer than any fixed sleep), then a moment for one too many. */
+async function compiled(n: number, after: number) {
+  await vi.waitFor(() => expect(compiles.length).toBeGreaterThanOrEqual(n), { timeout: 20_000 });
+  await wait(after);
+}
 
 describe('the fly-in (docs/BUILDING.md "The fly-in")', () => {
   it('draws the flight\'s first frame once beforehand, and again after the light changes, then nothing while still', async () => {
     const h = await house(layout, 'building');
     expect(h.view).toBe('building');
-    await wait(20);
+    await compiled(1, 20);
     // One corner draw with the home shown (the prewarm), then the building again at once.
     expect(compiles.length).toBe(1);
     const prewarm = compiles[0] as THREE.Scene;
@@ -131,7 +136,7 @@ describe('the fly-in (docs/BUILDING.md "The fly-in")', () => {
     const frames = h.frames;
     h.setTimeOfDay('afternoon');
     settle();
-    await wait(400);
+    await compiled(2, 400);
     expect(compiles.length).toBe(2);
     settle();
     expect(h.frames - frames).toBeLessThan(4);

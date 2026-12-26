@@ -677,7 +677,7 @@ export function PlanPage() {
         draft={draft} onDraft={setDraft} onCreated={onCreated} warnings={warnings} lightNames={lightNames} lightsOn={lightsOn}
         onGesture={onGesture} onTool={setTool} underlay={underlay}
         onAlsoHere={setAlsoHere} onTouchTap={onTouchTap} wallKeep={wallKeep}
-        group={group} onGroup={pickGroup} many={many} canPaste={hasClip} layers={layers} coverKey={sheetOpen ? 'open' : 'shut'}
+        group={group} onGroup={pickGroup} many={many} canPaste={hasClip} layers={layers}
         // On a phone the open sheet has its own buttons: the bar shows when the sheet is down.
         onAction={phone && sheetOpen ? undefined : onAction}
       >

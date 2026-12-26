@@ -11,7 +11,7 @@
 import type { Building } from '../../../../shared/contract';
 import { buildingHeights, HOUSE_COLOURS, pointInRing, SLAB_M, windowBays, type P2 } from '../../lib/building';
 import { buildingSeed, facadeOf, hash32, PARAPET_M, PARAPET_T } from '../../lib/facade';
-import { EAVES_M, houseArea2, houseEdges, HOUSE_VERSION, type HouseBay, type HouseFace, type HouseFront, type HouseGrid, type HouseMaterial, type HousePoint, type HouseSpec, type HouseTrim, type HouseWindow } from '../../lib/house-spec';
+import { EAVES_M, houseArea2, houseEdges, HOUSE_LIMITS, HOUSE_VERSION, type HouseBay, type HouseFace, type HouseFront, type HouseGrid, type HouseMaterial, type HousePoint, type HouseSpec, type HouseTrim, type HouseWindow } from '../../lib/house-spec';
 import { roofRoom } from './build';
 
 /** The material on top of a flat roof: the photo from above may be laid on it. */
@@ -53,6 +53,9 @@ function tidyRing(ring: readonly P2[], ccw: boolean): HousePoint[] {
   });
   return houseArea2(r) > 0 === ccw ? r : r.reverse();
 }
+
+/** A tower's floors in lists no longer than a house file takes (lib/house-spec.ts): the same things, in more than one. */
+const inLists = (z: number[], most: number) => Array.from({ length: Math.ceil(z.length / most) }, (_, i) => z.slice(i * most, (i + 1) * most));
 
 /** `toward`: the way (plan x, z) the first view looks from; the front door goes on the wall it sees best. */
 export function autoHouse(b: Building, toward: P2 = [0, 1]): HouseSpec {
@@ -133,9 +136,11 @@ export function autoHouse(b: Building, toward: P2 = [0, 1]): HouseSpec {
         // A balcony over the front door; in a newer house a column of them at every third window.
         const over = dressed && dx !== null && t === 'main' && !at.some((x) => Math.abs(x - dx) < W) ? xs.filter((x) => Math.abs(x - dx) < 0.1) : [];
         const stack = !old && !small && t === 'main' && n >= 4 && w > 2.6 && every === 1 ? xs.filter((_, k) => k % 3 === 1) : [];
+        // The one over the door is as wide as its wall lets it: on a wall of one or two windows the door stands near a corner.
+        const half = (x: number) => Math.min(1.2, Math.floor((Math.min(x, e.length - x) - 0.05) * 100) / 100);
         front.balconies = [
-          ...over.map((x) => ({ x: [round2(x - 1.2), round2(x + 1.2)] as [number, number], z: [round2(line + 0.06)], out: 0.85, slab: { material: 'trim', thick: 0.16 }, rail: { kind: 'bars' as const, material: 'iron', height: 1 } })),
-          ...stack.map((x) => ({ x: [round2(x - 1.25), round2(x + 1.25)] as [number, number], z: floors.slice(1).map((v) => round2(v + 0.02)), out: 1.3, slab: { material: 'cap', thick: 0.16 }, rail: { kind: 'sheet' as const, material: 'balcony', height: 1.02 } })),
+          ...over.map((x) => ({ x: [round2(x - half(x)), round2(x + half(x))] as [number, number], z: [round2(line + 0.06)], out: 0.85, slab: { material: 'trim', thick: 0.16 }, rail: { kind: 'bars' as const, material: 'iron', height: 1 } })),
+          ...stack.flatMap((x) => inLists(floors.slice(1).map((v) => round2(v + 0.02)), 60).map((z) => ({ x: [round2(x - 1.25), round2(x + 1.25)] as [number, number], z, out: 1.3, slab: { material: 'cap', thick: 0.16 }, rail: { kind: 'sheet' as const, material: 'balcony', height: 1.02 } }))),
         ];
         // Every floor's windows, then rows that are alike as one grid.
         const rows = new Map<string, HouseGrid>();
@@ -146,7 +151,7 @@ export function autoHouse(b: Building, toward: P2 = [0, 1]): HouseSpec {
           put(kind, xs.filter((x) => !tallHere.includes(x) && (top || !at.includes(x))), z);
           put('french', tallHere, round2(z - sill + 0.1));
         });
-        out.push(...rows.values());
+        out.push(...[...rows.values()].flatMap((r) => inLists(r.z, 100).map((z) => ({ ...r, z }))));
       }
       // The ways in on this wall: the front door, and on a long block a door for every further stair.
       const doors = dx !== null && w >= 1.9 ? [dx] : [];
@@ -184,6 +189,22 @@ export function autoHouse(b: Building, toward: P2 = [0, 1]): HouseSpec {
   if (pitch.length) types.dormer = { kind: 'window', width: 0.95, height: 1.1, parts: 2, colour: style.sash, reveal: 0.06 };
   const dormers = pitch.map((i) => { const e = edges[i]!, n = windowBays(e.length); return { edge: i, x: Array.from({ length: n }, (_, k) => round2(((k + 0.5) * e.length) / n)).filter((x, k) => k % 2 === 1 && x > 3 && x < e.length - 3), z: round2(top + 0.75), window: 'dormer', width: 1.35, height: 1.35, back: 0.75, deep: 2.6, material: 'cap', roof: 'slope', top: (pick(11, 2) ? 'gable' : 'flat') as 'gable' | 'flat' }; }).filter((d) => d.x.length);
 
+  // A house file holds so many windows and no more (lib/house-spec.ts). A tower of very many floors and walls would
+  // have more, each wall keeping a column of them: its narrowest walls are left blank until the rest fit. Walls within
+  // half a metre count as one width, and among those every other one goes first, then every other one of what is left,
+  // and so on, so that a round tower has no blind side. Never the wall with the front door.
+  const held = (f: HouseFront) => (f.windows ?? []).reduce((n, g) => n + g.x.length * g.z.length, 0);
+  let tooMany = fronts.reduce((n, f) => n + held(f), 0) + dormers.reduce((n, d) => n + d.x.length, 0) - HOUSE_LIMITS.openings;
+  const narrowFirst = all.filter((i) => i !== doorEdge).sort((i, j) => edges[i]!.length - edges[j]!.length), width: number[] = [];
+  let from = -1;
+  for (const i of narrowFirst) { if (edges[i]!.length > from + 0.5) from = edges[i]!.length; width[i] = from; }
+  const turn = (i: number) => i & -i || edges.length; // odd walls 1, then 2, 4, 8 ..., the first wall last
+  for (const i of narrowFirst.sort((i, j) => width[i]! - width[j]! || turn(i) - turn(j) || i - j)) {
+    if (tooMany <= 0) break;
+    tooMany -= held(fronts[i]!);
+    delete fronts[i]!.windows;
+  }
+
   const things: NonNullable<HouseSpec['bodies'][number]['things']> = [];
   // A few chimneys and boxes on the roof's middle, well inside the walls. A real house's flat roof stays bare: its
   // photo from above shows what really stands on it.
@@ -200,7 +221,7 @@ export function autoHouse(b: Building, toward: P2 = [0, 1]): HouseSpec {
     old || small || !flat ? { kind: 'chimney', at, size: small ? [0.75, 0.6, 1.3] : [i % 2 ? 0.75 : 1.8, i % 2 ? 1.8 : 0.75, 1.35], material: 'chimney', cap: 'cap', pot: 'pot' }
       : i % 3 === 0 ? { kind: 'box', at, size: [2.6, 2.2, 1.9], material: 'wall', cap: 'cap' } : { kind: 'cowl', at, size: [0.55, 0.55, 0.9], material: 'cap' }));
 
-  const pipes = small ? [] : streets.filter((i) => edges[i]!.length > 6 && !(fronts[i]!.windows ?? []).some((g) => g.x.some((x) => x - types[g.window]!.width / 2 < 0.5))).map((edge) => ({ edge, x: 0.28, z: [0.3, round2(top - 0.5)] as [number, number], material: 'cap' }));
+  const pipes = small ? [] : streets.filter((i) => edges[i]!.length > 6 && !(fronts[i]!.windows ?? []).some((g) => g.x.some((x) => x - types[g.window]!.width / 2 < 0.5))).map((edge) => ({ edge, x: 0.28, z: [0.3, round2(top - 0.5)] as [number, number], material: 'cap' })).slice(0, 80); // (as many as a house file takes)
 
   return {
     version: HOUSE_VERSION,

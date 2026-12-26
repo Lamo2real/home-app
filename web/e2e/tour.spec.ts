@@ -251,3 +251,27 @@ test('Reduce motion: every step is an instant cut, nothing counts, no wash', asy
   await page.waitForTimeout(1000);
   expect(await page.evaluate(() => window.__lumen!.frames())).toBe(f1);
 });
+
+test('round the blueprint drawing there is only the navy: the building stays away, without a graphics card too', async ({ page }, info) => {
+  test.skip(info.project.name !== 'macbook-14', 'one computer is enough; headless Chromium has no graphics card');
+  await page.goto('/tour?demo=1');
+  await pause(page);
+  await still(page);
+  // A strip under the words, where nothing but the backdrop is drawn: the building's walls and ground are light.
+  const light = async () => {
+    const shot = (await page.screenshot({ clip: { x: 0, y: 760, width: 260, height: 180 } })).toString('base64');
+    return page.evaluate(async (data) => {
+      const img = await createImageBitmap(await (await fetch(`data:image/png;base64,${data}`)).blob());
+      const g = new OffscreenCanvas(img.width, img.height).getContext('2d')!;
+      g.drawImage(img, 0, 0);
+      const px = g.getImageData(0, 0, img.width, img.height).data;
+      let sum = 0;
+      for (let i = 0; i < px.length; i += 4) sum += (px[i]! + px[i + 1]! + px[i + 2]!) / 3;
+      return sum / (px.length / 4);
+    }, shot);
+  };
+  // The photo from above is made after the first picture: give it its time, then look.
+  await page.waitForTimeout(3_000);
+  await still(page);
+  expect(await light(), 'how light the backdrop is, of 255').toBeLessThan(50);
+});
