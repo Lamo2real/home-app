@@ -164,3 +164,5 @@
 /* Naming how the lights are now. */
 .scene-save { display: flex; gap: 10px; margin-top: 18px; padding: 16px; }
 @media (max-width: 479px) { .scene-save { flex-wrap: wrap; } .scene-save .input { flex: 1 0 100%; } }
+/* The narrowest window: a scene's words are whole, on two lines. */
+@media (max-width: 359px) { .scenes-page .scene-grid.all .scene-card-meta { white-space: normal; } }
