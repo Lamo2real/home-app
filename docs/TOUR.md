@@ -176,9 +176,11 @@ No energy number: Hue does not report watts, and a guess from bulb types would b
   between them, so nothing lies on the plan. Under 500 high the list is two rooms a line, each area under its name, so
   seven rooms show at once; a longer list scrolls.
   **On a short phone held upright** (under 600 high, as 320 × 568) the words are smaller and the walls' bar stands
-  beside them, so they end above the plan. Under 360 wide each room's area stands under its name, and under 400 wide
-  each of the three numbers is as wide as it is, so no name is cut and no size breaks in two
-  (`web/e2e/small-screens.spec.ts` checks the boxes). The owner's letter size counts as the window's: letters twice as large get the layout of a window half as
+  beside them, so they end above the plan. Under 375 wide each room's area stands under its name, and under 400 wide
+  each of the HUD's three numbers is as wide as it is. Docked, the card's three numbers are thirds, and a longer one
+  takes what it needs, so no name is cut and neither a size nor "Warm white" breaks in two
+  (`web/e2e/small-screens.spec.ts` checks the boxes).
+  The owner's letter size counts as the window's: letters twice as large get the layout of a window half as
   large (`tourLayout`, `textScale`, `sideSizes` in `lib/tour-play.ts`). Under 740 wide the two columns are narrower
   (140 and 216), so the keys stay off the list. In a docked window from 900 wide the plan's room list is four in a
   line and the plan comes down to it, so its names fit.

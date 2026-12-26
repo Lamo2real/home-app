@@ -328,7 +328,7 @@
 
 /* ----- small and short screens (docs/TOUR.md "Phone and computer layouts"): nothing on anything else ----- */
 /* A narrow or a low screen: each room's area stands under its name, so no name is cut short. */
-@media (max-width: 359px), (max-height: 500px) {
+@media (max-width: 374px), (max-height: 500px) {
   .tour:not([data-wide], [data-tight]) .tour-legend-row { grid-template-columns: 8px minmax(0, 1fr); gap: 0 4px; padding: 0 3px; align-content: center; line-height: 1.25; }
   .tour:not([data-wide], [data-tight]) .tour-legend-area { grid-column: 2; }
 }
@@ -363,10 +363,11 @@
   .tour[data-side] .tour-chart { justify-self: center; zoom: calc(var(--grown, 1) * 0.7); }
   .tour[data-side] .tour-stats { gap: 2px; }
 }
-/* The narrowest phone: the card's three numbers each as wide as it is, so "Warm white" keeps to one line. */
+/* Docked, the card's three numbers are thirds, and a longer one takes what it needs, so "Warm white" keeps to one line. */
+.tour:not([data-wide], [data-side], [data-tight]) .tour-stats { grid-template-columns: repeat(3, minmax(max-content, 1fr)); }
+/* The narrowest phone: still smaller. */
 @media (max-width: 359px) {
   .tour:not([data-wide], [data-side], [data-tight]) .tour-card { padding-inline: 12px; }
-  .tour:not([data-wide], [data-side], [data-tight]) .tour-stats { grid-template-columns: repeat(3, auto); justify-content: space-between; }
   .tour:not([data-wide], [data-side], [data-tight]) .tour-stats .stat-value { font-size: calc(13.5 * var(--u)); }
 }
 /* A narrow phone: each number as wide as it is, so a size like "5.80 × 4.60 m" keeps to one line. */

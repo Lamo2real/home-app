@@ -62,6 +62,10 @@ const spilt = (page: Page) => page.evaluate(() => {
 /** Words cut short by their own box. */
 const cut = (page: Page, sel: string) => page.locator(sel).evaluateAll((els) => els.filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent));
 
+/** Numbers and words of a stat that broke onto a second line ("Warm / white"); a note under one is meant to be there. */
+const broken = (page: Page) => page.locator('.tour-rows .stat-value, .tour-card .tour-stats .stat-value').evaluateAll((els) =>
+  els.filter((e) => !e.querySelector('.tour-note') && e.getBoundingClientRect().height > parseFloat(getComputedStyle(e).fontSize) * 1.9).map((e) => e.textContent));
+
 /** Every key shown here is a whole 48 px, inside the window, and nothing lies over its middle. */
 const badKeys = (page: Page, sel: string) => page.locator(sel).evaluateAll((els) => (els as HTMLButtonElement[]).flatMap((e) => {
   const r = e.getBoundingClientRect();
@@ -103,6 +107,7 @@ async function tidy(page: Page, at: string) {
   await expect.poll(async () => onEachOther(await boxes(page, TOUR)), { message: at }).toEqual([]);
   expect(onEachOther(await boxes(page, CARD)), `inside the card, ${at}`).toEqual([]);
   expect(await cut(page, '.tour-legend-name, .tour-legend-area, .tour-stats .stat-value, .tour-rows .stat-value'), at).toEqual([]);
+  expect(await broken(page), `one line each, ${at}`).toEqual([]);
   expect(await badKeys(page, '.tour-buttons button, .tour-top button, .tour-end button'), at).toEqual([]);
   expect(await spilt(page), `nothing ends past the card or its column, ${at}`).toBeLessThanOrEqual(1);
   const size = page.viewportSize()!;
@@ -119,10 +124,10 @@ async function allRooms(page: Page, at: string) {
   expect(await badKeys(page, '.tour-legend-row'), at).toEqual([]);
 }
 
-test('the tour on the smallest phone (320 x 568 and 375 x 667): the plan, a room, the whole home', async ({ page }, info) => {
+test('the tour on phones held upright (320 x 568 to 402 x 874): the plan, a room, the whole home', async ({ page }, info) => {
   test.skip(info.project.name !== 'iphone-17', 'a phone’s own sizes');
   test.setTimeout(180_000);
-  for (const [w, h] of [[320, 568], [375, 667]] as const) {
+  for (const [w, h] of [[320, 568], [360, 640], [375, 667], [402, 874]] as const) {
     await openTour(page, w, h);
     await step(page, 0);
     await expect(page.locator('.tour-dim-text')).toHaveCount(2, { timeout: 60_000 });
@@ -205,15 +210,39 @@ test('walking on a short window: the line about scenes lies on no control', asyn
   for (const [w, h] of [[844, 390], [568, 320], [320, 568], [768, 1024]] as const) {
     await page.setViewportSize({ width: w, height: h });
     await walkUnlinked(page);
-    if (w < 480) await page.locator('.walk-scenes[aria-expanded="false"]').click();
     const note = page.locator('.scenebar-wrap > .scope-note');
-    // It waits for the walking tip to go.
+    // It waits for the walking tip to go. The scenes are opened after that, with the picture at rest: the stick goes up
+    // over the line, and the lamp's name has to make way for it though nothing else moves.
     await expect(page.locator('.walk-hint')).toHaveCount(0, { timeout: 30_000 });
+    if (w < 480) await page.locator('.walk-scenes[aria-expanded="false"]').click();
     await expect(note).toBeVisible();
+    if (w < 480) {
+      await expect(page.locator('.stage')).toHaveAttribute('style', /--note-h/); // the stick has gone up
+      await page.waitForTimeout(500);
+      // Looked at once, not polled: the lamp's name must not lie under the stick until something else redraws it.
+      expect(onEachOther(await boxes(page, ['.walk-aim', '.walk-stick', '.walk-stick-say', '.walk-hand'])), `at once, ${w} x ${h}`).toEqual([]);
+    }
     await expect.poll(async () => onEachOther(await boxes(page, WALK)), { message: `at ${w} x ${h}` }).toEqual([]);
     expect(await badKeys(page, '.walk-hand, .topbar button'), `at ${w} x ${h}`).toEqual([]);
     await page.screenshot({ path: `${SHOTS}/small-walk-note-${w}.png` });
   }
+});
+
+test('walking in a narrow window with a mouse: the line about scenes lies on neither the small map nor a key', async ({ page }, info) => {
+  test.skip(info.project.name !== 'macbook-14', 'sets its own size');
+  await page.setViewportSize({ width: 420, height: 760 });
+  await page.goto('/?demo=1');
+  await page.waitForFunction(() => (window.__lumen?.frames() ?? 0) > 0);
+  await settled(page);
+  await page.evaluate(() => window.__lumenStore!.linkRoom('living', 'no-such-hue-room'));
+  await page.evaluate(() => window.__lumen!.house!.walk('living'));
+  await expect(page.locator('.walk-room')).toContainText('Living room');
+  await expect(page.locator('.walk-hint')).toHaveCount(0, { timeout: 30_000 });
+  await page.locator('.walk-scenes[aria-expanded="false"]').click();
+  await expect(page.locator('.scenebar-wrap > .scope-note')).toBeVisible();
+  await expect(page.locator('.walk-map')).toBeVisible();
+  await expect.poll(async () => onEachOther(await boxes(page, ['.scenebar-wrap > .scope-note', '.walk-map', '.scenebar', '.walk-scenes', '.walk-set', '.topbar > :not(.spacer):not(.views)']))).toEqual([]);
+  await page.screenshot({ path: `${SHOTS}/small-walk-note-mouse.png` });
 });
 
 test('walking in a low window with a mouse: every row of the settings card can be reached', async ({ page }, info) => {

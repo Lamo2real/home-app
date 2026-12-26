@@ -153,7 +153,7 @@ function houseFor({ mode, layout, place }: Pick<AppState, 'mode' | 'layout' | 'p
 const keysAtSides = (bar: Element) => getComputedStyle(bar).display === 'grid';
 
 /** The line over the shelf says how high it stands (--note-h on the stage): a room's plate ends over it (home.css), and while
- *  walking on a phone held upright the stick and the lamp's key stand over it (walk-play.css). */
+ *  walking on a phone held upright the stick, the lamp's key and the small map stand over it (walk-play.css). */
 function keepNoteHeight(note: HTMLElement | null) {
   const stage = note?.closest<HTMLElement>('.stage');
   if (!note || !stage || typeof ResizeObserver !== 'function') return;

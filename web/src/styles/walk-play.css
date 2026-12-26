@@ -220,14 +220,15 @@
 @media (min-width: 480px) {
   .stage[data-walk='true']:has(.walk-stick, .walk-map-box) .scenebar-wrap > .scope-note.wrap { margin: 0 144px 0 128px; padding: 6px 12px; font-size: var(--fs-s); line-height: 1.35; }
 }
-/* A phone held upright has no room beside them: they stand over it. */
+/* A phone held upright has no room beside them: they stand over it, and so does the small map (a narrow window's; the big
+   map is opened over everything). */
 @media (max-width: 479px) {
-  .stage[data-walk='true']:has(.scenebar-wrap > .scope-note) :is(.walk-stick, .chip.walk-hand) { margin-bottom: calc(var(--note-h, 0px) + 8px); }
+  .stage[data-walk='true']:has(.scenebar-wrap > .scope-note) :is(.walk-stick, .chip.walk-hand, .walk-map-box[data-big='false']) { margin-bottom: calc(var(--note-h, 0px) + 8px); }
 }
 /* A short window: while the walking tip is up, the line waits for it to go. */
 @media (max-height: 600px) {
   .stage[data-walk='true']:has(.walk-hint) .scenebar-wrap > .scope-note { opacity: 0; pointer-events: none; } /* still read aloud */
-  .stage[data-walk='true']:has(.walk-hint):has(.scenebar-wrap > .scope-note) :is(.walk-stick, .chip.walk-hand) { margin-bottom: 0; }
+  .stage[data-walk='true']:has(.walk-hint):has(.scenebar-wrap > .scope-note) :is(.walk-stick, .chip.walk-hand, .walk-map-box[data-big='false']) { margin-bottom: 0; }
 }
 /* The lowest, a small phone on its side: the stick's words sit close on it, under the room's key, and the tip has the
    middle to itself. */

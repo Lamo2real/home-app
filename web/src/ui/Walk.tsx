@@ -246,6 +246,15 @@ function useWordsBeside(house: House | null, name: string | null) {
     const off = house?.on('anchors', () => place.current());
     return () => { off?.(); };
   }, [house]);
+  // The controls move while the picture stands still: the line about scenes comes, and the stick goes up over it (--note-h
+  // on the stage, set after this has placed the words).
+  useEffect(() => {
+    const stage = card.current?.closest('.stage');
+    if (!stage || typeof MutationObserver !== 'function') return;
+    const moved = new MutationObserver(() => place.current());
+    moved.observe(stage, { attributeFilter: ['style'] });
+    return () => moved.disconnect();
+  });
   return card;
 }
 
