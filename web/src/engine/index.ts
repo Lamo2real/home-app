@@ -5,7 +5,6 @@
  * (docs/TOUR.md "Engine API (CONTRACT v1.18)"). Drawn on demand only.
  */
 import * as THREE from 'three';
-import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import type { Furniture, HomeLayout, HomeState, Light, TimeOfDay, WindowViews } from '../../../shared/contract';
 import { lightRgb } from '../lib/color';
 import { cameraWorld, glideAt, glideBetween, glideLook, sameSide, THIRD, type Facing, type Glide, type WalkCamera } from '../lib/third-person';
@@ -36,7 +35,8 @@ import { BuildingView } from './building';
 import { setHouseBounce } from './house/material';
 import { flightFloor } from '../lib/facade';
 import { flightLens, flightPose, hoverPose, type Pose } from '../lib/flight';
-import { compileAndWait, Idle, type Compiler } from './compile-wait';
+import { compileAndWait, deleteWhenBuilt, Idle, type Compiler } from './compile-wait';
+import { SteadyOrbit } from './steady-orbit';
 import { aimDown, airInsets, BASE_FOV, boxCorners, centreOn, fitDistance, fitHome, fitUpright, fromStreet, HOLD, holdWhole, homeStance, LOWEST, NEAR, nearFor, roomBox, viewFor, type CameraView, type FitInsets } from './camera-fit';
 import { LayoutView, type EngineRef, type TourPart } from './layout-view';
 import type { HouseSpec } from '../lib/house-spec';
@@ -402,6 +402,7 @@ export async function createHouse(
   drawPlain(plainly); // before the home is built: its mirrors stay plain pictures there
   const renderer = made;
   rememberUnpack(renderer.getContext?.() as WebGL2RenderingContext | undefined, renderer.domElement);
+  deleteWhenBuilt(renderer.getContext?.() as WebGL2RenderingContext | undefined);
   renderer.setPixelRatio(pixelRatioFor(window.devicePixelRatio, quality));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   // three.js would stop the page three times for each shader to ask how it went; compile-wait.ts asks once, when that costs nothing.
@@ -428,7 +429,7 @@ export async function createHouse(
     taken: () => (tourRun ? 'tour' : walkState ? 'walk' : null), redraw: () => { anchorsDirty = true; requestRender(); },
     steady: (c) => light.still?.steady(c), bar: (px) => setBar(px), lamp: (id) => showLamp(id), cutAway: (id) => homeCut.gone(id) || aloft(id), flying: () => !!cameraTween?.flight, low: () => (light.software ? squashed : homeCut.cuts), halt: () => { if (light.still?.running) light.still.stop(); },
   });
-  const controls = new OrbitControls(camera, canvas);
+  const controls = new SteadyOrbit(camera, canvas);
   controls.enableDamping = true;
   controls.dampingFactor = 0.09;
   controls.minPolarAngle = 0.12;

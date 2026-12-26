@@ -1,7 +1,7 @@
 /** engine/compile-wait.ts: the home's shaders built ahead of the fly-in, safe when materials go away meanwhile. */
 import * as THREE from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { compileAndWait, POLL_MS } from '../src/engine/compile-wait';
+import { compileAndWait, deleteWhenBuilt, GIVE_UP_MS, POLL_MS } from '../src/engine/compile-wait';
 
 /** A renderer whose programs get ready after `readyAfter` polls; a disposed material loses its program, as in three. */
 function fakeRenderer(materials: THREE.Material[], readyAfter = 3) {
@@ -120,5 +120,52 @@ describe('building the shaders ahead of the fly-in', () => {
     expect(built).toEqual([[whole, 0], [whole, 0], [cut, 1]]);
     expect(target).toBe(canvas);
     vi.unstubAllGlobals();
+  });
+});
+
+describe('throwing a shader away', () => {
+  /** A card that builds in the background: `built` says when the one program it is asked about is done. */
+  function card(o: { parallel?: boolean; lost?: boolean } = {}) {
+    const state = { built: false, lost: !!o.lost, deleted: [] as unknown[] };
+    const gl = {
+      getExtension: () => (o.parallel === false ? null : { COMPLETION_STATUS_KHR: 0x91b1 }),
+      getProgramParameter: () => state.built,
+      isContextLost: () => state.lost,
+      deleteProgram: (p: unknown) => { state.deleted.push(p); },
+    };
+    deleteWhenBuilt(gl as unknown as WebGL2RenderingContext);
+    return { state, drop: (p: unknown) => (gl.deleteProgram as (p: unknown) => void)(p) };
+  }
+  const program = { name: 'a program' };
+
+  it('waits while the card is still building it: deleted then, Chrome asks after it and warns', async () => {
+    vi.useFakeTimers();
+    const c = card();
+    c.drop(program);
+    await vi.advanceTimersByTimeAsync(POLL_MS * 5);
+    expect(c.state.deleted).toEqual([]);
+    c.state.built = true;
+    await vi.advanceTimersByTimeAsync(POLL_MS);
+    expect(c.state.deleted).toEqual([program]);
+  });
+
+  it('deletes at once what is built, on a card that builds in the foreground, and on a lost one', () => {
+    const built = card();
+    built.state.built = true;
+    built.drop(program);
+    expect(built.state.deleted).toEqual([program]);
+    for (const c of [card({ parallel: false }), card({ lost: true })]) {
+      c.drop(program);
+      expect(c.state.deleted).toEqual([program]);
+    }
+  });
+
+  it('does not wait for ever', async () => {
+    vi.useFakeTimers();
+    const c = card();
+    c.drop(program);
+    await vi.advanceTimersByTimeAsync(GIVE_UP_MS + POLL_MS);
+    expect(c.state.deleted).toEqual([program]);
+    expect(vi.getTimerCount()).toBe(0);
   });
 });

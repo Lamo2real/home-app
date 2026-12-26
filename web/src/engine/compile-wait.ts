@@ -110,6 +110,25 @@ export class Idle {
   }
 }
 
+/**
+ * A shader thrown away while the card is still building it (the first house, as the place arrives with the owner's own) is asked
+ * after once more by Chrome itself, when it is gone: a run of "GL_INVALID_VALUE: glGetProgramiv: Program object expected" in the
+ * console. So it is deleted once it is built (or after GIVE_UP_MS, from a card that never says so).
+ */
+export function deleteWhenBuilt(gl: WebGL2RenderingContext | null | undefined) {
+  const built = gl?.getExtension?.('KHR_parallel_shader_compile')?.COMPLETION_STATUS_KHR;
+  if (!gl || built === undefined) return;
+  const drop = gl.deleteProgram.bind(gl);
+  gl.deleteProgram = (program) => {
+    const t0 = Date.now();
+    const go = () => {
+      if (program && !gl.isContextLost() && gl.getProgramParameter(program, built) === false && Date.now() - t0 < GIVE_UP_MS) setTimeout(go, POLL_MS);
+      else drop(program);
+    };
+    go();
+  };
+}
+
 /** Thrown away with the last material that used it. (Two materials that share a list of shaders both give theirs back: then it is less than none.) */
 const gone = (p: Program) => p.usedTimes !== undefined && p.usedTimes <= 0;
 /** The shaders whose names have been read. */
