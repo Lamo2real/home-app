@@ -453,10 +453,10 @@ is never laid on the roof.
 - `web/src/lib/flight.ts`: the fly-in's two stages, its curve and its fade. Tested in `web/test/flight.test.ts`.
 - `web/src/lib/demo-ground.ts`: the demo's made-up street.
 - `web/src/engine/building.ts`: the house on its ground, the cut of the fly-in. `web/src/engine/house/`: `index.ts` (the
-  house in the scene), `build.ts` and `mesh.ts` (spec to triangles), `low-roof.ts` (the house's own roof, let down round the open home), `section.ts` (the same for a flat roof, and the floor under the home), `rings.ts` (moving an outline in and out), `front.ts` (your home's piece of the front then), `material.ts` (how walls and windows look),
+  house in the scene), `build.ts` and `mesh.ts` (spec to triangles), `low-roof.ts` (the house's own roof, let down round the open home), `section.ts` (the same for a flat roof, and the floor under the home), `rings.ts` (moving an outline in and out), `front.ts` (your home's piece of the front then), `clear-rooms.ts` (nothing of the house inside your rooms), `material.ts` (how walls and windows look),
   `pictures.ts` (the materials' pictures), `auto.ts` and `demo-house.ts`. `web/src/engine/index.ts`: the view, the fly-in,
   taps on your home. Tested in `web/test/engine-building.test.ts`, `web/test/house-build.test.ts`,
-  `web/test/house-material.test.ts` and `web/test/engine-flyin.test.ts`.
+  `web/test/house-material.test.ts`, `web/test/house-clear-rooms.test.ts` and `web/test/engine-flyin.test.ts`.
 - `web/src/ui/settings/BuildingScreen.tsx`, `web/src/ui/BuildingMap.tsx`: the Settings screen and its map.
 - `web/src/ui/Stage.tsx`: the chips and the **Your home** button.
 - `api/src/home_api/models.py` `Building`: validation and limits.
@@ -468,3 +468,13 @@ is never laid on the roof.
 Walking inside, you look out at the yard and the house across it: the whole building stands round you, but for the wall right before your rooms.
 By day the sun's own shadows lie on it, from eaves, sills, balconies, dormers and the wings (`house/sun-map.ts`): one picture of the house from the
 sun, drawn at the first walk by day and again only when the sun has moved. Without a graphics card it is not made.
+
+**Nothing of your own building shows inside your rooms**, also when the home is saved a little out of the building:
+
+- What of a wall, balcony, floor or window passes more than 5 cm into a room is left out while you look out
+  (`house/clear-rooms.ts`). From the street it is there as ever. What only reaches into your home's own wall is left
+  alone, so a home that sits right in its building is drawn as before.
+- From above, your home's piece of the front stands out before your wall as far as your rooms reach past the house's
+  wall, and the fronts beside it go on to meet it. Past about 1 m that side has no front: your own wall stands there
+  under the stone edge.
+- Only your own building is meant. Houses of the street are kept out of the way by other rules (docs/STREET.md).
