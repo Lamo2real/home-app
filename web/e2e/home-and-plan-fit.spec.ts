@@ -344,3 +344,33 @@ test('in a narrow window the keys on Home stay small and the sun line keeps off 
     await page.screenshot({ path: `${SHOTS}/home-narrow-${width}-${info.project.name}.png` });
   }
 });
+
+test('opened on the building in the narrowest window, the home\'s sign is clear of the sun line', async ({ page }, info) => {
+  test.skip(isPhone(info), 'a computer window made narrow');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.addInitScript(() => localStorage.setItem('lumen.startView', 'building'));
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto('/?demo=1');
+  await expect(page.locator('.building-home')).toBeEnabled();
+  const sign = page.locator('.building-home .room-tag-pill'), sun = page.locator('.sky-chip');
+  await expect(sun).toBeVisible();
+  await page.waitForTimeout(1_000); // (the camera and the sun's line come to rest)
+  const a = (await sign.boundingBox())!, b = (await sun.boundingBox())!;
+  expect(a.y >= b.y + b.height || a.y + a.height <= b.y || a.x >= b.x + b.width || b.x >= a.x + a.width, JSON.stringify({ a, b })).toBe(true);
+});
+
+test('in a narrow window with wide letters no key on Home runs off the side', async ({ page }, info) => {
+  test.skip(isPhone(info), 'a computer window made narrow');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.setViewportSize({ width: 480, height: 800 });
+  await page.goto('/?demo=1');
+  await page.addStyleTag({ content: '* { font-family: Verdana, sans-serif !important; letter-spacing: 0.02em !important; }' });
+  await hotspotsSettled(page);
+  const keys = page.locator('.views .chip:visible');
+  await expect(keys).toHaveCount(4);
+  for (const key of await keys.all()) {
+    const r = (await key.boundingBox())!;
+    expect(r.x).toBeGreaterThanOrEqual(0);
+    expect(r.x + r.width).toBeLessThanOrEqual(480);
+  }
+});

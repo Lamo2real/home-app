@@ -39,6 +39,8 @@
 @media (max-width: 767px) and (min-height: 431px) {
   .views:not([data-fold]) .chip { flex: 0 0 auto; flex-direction: row; justify-content: center; gap: 8px; min-height: var(--tap); padding: 0 14px; font-size: var(--fs-m); }
   .views:not([data-fold]) .chip-text { padding: 0; white-space: nowrap; }
+  /* Wide letters in a narrow window: the last key goes to a row of its own rather than off the side. */
+  .topbar .views:not([data-fold]) { flex-wrap: wrap; }
 }
 
 /* A phone held upright: one row. How you are connected, the way out to the building and More on the left, the time of day on the right. */
