@@ -73,6 +73,24 @@ describe('the still view', () => {
     expect(sunWide(4, false, 0)).toBe(4);
   });
 
+  // With Reduce motion no picture is shown on the way, and showing one is what aimed the renderer at the canvas again. It was left
+  // aimed at the sum: a tour opened meanwhile drew its rooms where nobody saw them (docs/LIVE-SUN.md "A still view gets better").
+  it.each([true, false])('between two frames the renderer draws onto the screen, also when something else comes then (Reduce motion %s)', async (reduced) => {
+    const host = card(() => 5);
+    let target: unknown = null;
+    Object.assign(host.renderer, { setRenderTarget: (t: unknown) => { target = t; } });
+    host.reducedMotion = () => reduced;
+    const still = new StillView(host, 48, vi.fn());
+    still.begin();
+    for (let more = true, steps = 0; more && steps < 1000; steps++) {
+      await vi.advanceTimersByTimeAsync(16);
+      more = still.step();
+      expect(target).toBeNull();
+    }
+    expect(still.done).toBe(true);
+    still.dispose();
+  });
+
   it('once it is done only the picture on the screen is kept, and that one can be put back or begun again from', async () => {
     const drop = vi.spyOn(THREE.WebGLRenderTarget.prototype, 'dispose'), copy = vi.fn(), host = card(() => 5);
     (host.renderer as unknown as { copyFramebufferToTexture: () => void }).copyFramebufferToTexture = copy;
