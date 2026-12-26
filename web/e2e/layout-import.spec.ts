@@ -1299,6 +1299,10 @@ test('a scan that has had all its room reads is let go: the next import starts a
   await page.getByRole('button', { name: 'Stop the photo tour' }).click();
   await expect(page.getByRole('alert').filter({ hasText: 'Lumen has looked at enough rooms for this scan.' })).toBeVisible({ timeout: 30_000 });
   await expect.poll(() => storedScan(page)).toBeNull();
+  // Not before the new layout is saved (the save waits 800 ms): leaving sends it at once, the page goes before the answer
+  // comes, and WebKit prints that as an error.
+  await expect.poll(() => api.puts.length).toBeGreaterThan(0);
+  await expect.poll(() => page.evaluate(() => window.__lumenStore!.get().layout.version)).toBe(api.layout.version);
   // Back later in the same tab: a new scan, and its rooms are read.
   await tourWithAPhoto(page, info);
   await expect(page.getByRole('img', { name: 'Photo 1 of the Living room' })).toBeVisible();
