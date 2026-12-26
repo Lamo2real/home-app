@@ -192,12 +192,12 @@ function SideRooms() {
                 <Opal on={on.length > 0} glow={own} />
                 <span className="side-room-text">
                   <span className="side-room-name">{r.name}</span>
-                  <span className="side-room-meta num">{on.length ? `${on.length} on` : 'Off'}</span>
+                  <span className="side-room-meta num">{on.length ? `${on.length} on` : views.length ? 'Off' : 'No lamps yet'}</span>
                 </span>
               </button>
               {!layoutRoom && <span className="sr-only" id={`side-room-why-${r.id}`}>{r.name} isn’t on your floor plan yet. Match it in Settings, My home.</span>}
-              <button className="switch" role="switch" aria-checked={on.length > 0} aria-label={r.name} style={own}
-                onClick={() => { startWave(r.id); store.setRoomOn(r.id, on.length === 0); }} />
+              {views.length > 0 && <button className="switch" role="switch" aria-checked={on.length > 0} aria-label={r.name} style={own}
+                onClick={() => { startWave(r.id); store.setRoomOn(r.id, on.length === 0); }} />}
             </div>
           );
         })}

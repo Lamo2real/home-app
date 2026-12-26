@@ -120,12 +120,12 @@ function RoomPanel({ room, wait, spare }: { room: Room; wait?: boolean; spare?: 
               <Images size={20} aria-hidden="true" /> <span className="room-photos-word">Photos</span>
             </button>
           )}
-          {real && (
+          {real && sum.views.length > 0 && (
             <button className="switch" role="switch" aria-checked={anyOn} aria-label={room.name} style={sum.lit[0] ? glow(sum.lit[0].shown) : undefined}
               onClick={() => { startWave(true); store.setRoomOn(room.id, !anyOn); }} />
           )}
         </div>
-        {real && <RoomDimmer roomId={room.id} name={room.name} sum={sum} signs />}
+        {real && sum.views.length > 0 && <RoomDimmer roomId={room.id} name={room.name} sum={sum} signs />}
         <div className="light-rows">
           {sum.views.map((v, i) => <LampRow key={v.light.id} v={v} index={i} label={real ? `${v.light.name}, ${room.name}` : v.light.name} />)}
         </div>
@@ -178,6 +178,8 @@ export function ScenesPage() {
   const [naming, setNaming] = useState<string | null>(null);
   const [editing, setEditing] = useState<Editing | null>(null);
   const [saving, setSaving] = useState(false);
+  // The message at the top is behind the editor's card: a save that did not work is said on the card too.
+  const [saveFailed, setSaveFailed] = useState(false);
   const [adding, setAdding] = useState<string | null>(null);
   // Deleting a saved scene asks first: it can't be brought back.
   const [deleting, setDeleting] = useState<{ id: string; name: string } | null>(null);
@@ -185,6 +187,8 @@ export function ScenesPage() {
   const [deleteFailed, setDeleteFailed] = useState(false);
   const tall = useMediaQuery('(max-width: 479px)');
   const scenes = store.scenes;
+  // A room picked here can be deleted in the Hue app meanwhile: back to the whole home.
+  useEffect(() => { if (scope && home && !home.rooms.some((r) => r.id === scope)) setScope(null); }, [scope, home]);
   // Loaded again with the editor open, its step of Back is left over: out with it (lib/home-history.ts).
   useEffect(() => {
     const drop = () => dropCardStep();
@@ -220,8 +224,10 @@ export function ScenesPage() {
 
   const save = async (draft: ModeDraft) => {
     setSaving(true);
+    setSaveFailed(false);
     const ok = await store.saveCustomScene(sceneFromDraft(draft)); // Screen Tap when saved, Double Buzz if not
     setSaving(false);
+    setSaveFailed(!ok);
     if (ok) setEditing(null);
   };
 
@@ -384,7 +390,8 @@ export function ScenesPage() {
           <ModeEditor
             key={editing.draft.id} // a duplicate opens as itself, not on top of the original's draft
             home={home} initial={editing.draft} saved={editing.saved} busy={saving}
-            onClose={() => { if (!saving) setEditing(null); }}
+            onClose={() => { if (!saving) { setEditing(null); setSaveFailed(false); } }}
+            error={saveFailed ? 'Lumen couldn’t save it. Check your internet and try again.' : null}
             onSave={save}
             onTry={(d) => store.applySceneObject(sceneFromDraft(d), null)}
             onDuplicate={async (d) => {
@@ -392,6 +399,7 @@ export function ScenesPage() {
               const copy = duplicateScene(sceneFromDraft(d), store.scenes.map((x) => x.name));
               const ok = await store.saveCustomScene(copy);
               setSaving(false);
+              setSaveFailed(!ok);
               if (ok) setEditing({ draft: draftFromScene(copy, home), saved: true });
             }}
             onDelete={() => setDeleting({ id: editing.draft.id, name: editing.draft.name })}

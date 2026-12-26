@@ -63,7 +63,7 @@
 
 .side-section { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 120px; margin-top: 14px; }
 .side-title { padding: 0 8px 4px; font-size: var(--fs-m); font-weight: 620; letter-spacing: 0; }
-.side-list { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; overflow: hidden auto; min-height: 0; margin: -18px -14px 0; padding: 18px 14px 0; scrollbar-width: none; }
+.side-list { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; overflow: hidden auto; min-height: 0; margin: -4px -14px 0; padding: 4px 14px 0; scrollbar-width: none; }
 .side-list::-webkit-scrollbar { display: none; }
 .side-room { display: flex; align-items: center; min-height: 52px; border-radius: var(--r2); }
 .side-room[data-focused='true'] { background: var(--slot); box-shadow: var(--cut); }

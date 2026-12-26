@@ -140,7 +140,7 @@
 .scene-card .photo { width: 100%; }
 .scene-card-text { display: block; min-width: 0; padding: 0 4px; }
 .scene-card-name { display: block; font-weight: 640; font-size: var(--fs-l); line-height: 1.25; overflow-wrap: anywhere; }
-.scene-card-meta { display: block; margin-top: 3px; font-size: var(--fs-s); line-height: 1.4; color: var(--ink-2); }
+.scene-card-meta { display: block; overflow-wrap: anywhere; margin-top: 3px; font-size: var(--fs-s); line-height: 1.4; color: var(--ink-2); }
 @media (hover: hover) { .scene-card:hover:not(:disabled, [aria-disabled='true']) { background: var(--mat-lit); } }
 .scene-card:active:not(:disabled, [aria-disabled='true']) { transform: translateY(1px) scale(0.995); box-shadow: var(--edge), var(--h1); }
 .scene-card[aria-pressed='true'] { box-shadow: 0 0 0 3px var(--enamel), 0 0 0 4px var(--enamel-lit), var(--h2); }

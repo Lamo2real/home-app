@@ -29,6 +29,8 @@ export type ModeEditorProps = {
   /** True when editing a saved mode: shows Duplicate and Delete. */
   saved: boolean;
   busy: boolean;
+  /** A save that did not work, in plain words. */
+  error?: string | null;
   onSave: (d: ModeDraft) => void;
   onTry: (d: ModeDraft) => void;
   onDuplicate: (d: ModeDraft) => void;
@@ -36,7 +38,7 @@ export type ModeEditorProps = {
   onClose: () => void;
 };
 
-export function ModeEditor({ home, initial, saved, busy, onSave, onTry, onDuplicate, onDelete, onClose }: ModeEditorProps) {
+export function ModeEditor({ home, initial, saved, busy, error, onSave, onTry, onDuplicate, onDelete, onClose }: ModeEditorProps) {
   const [d, setD] = useState<ModeDraft>(initial);
   const titleId = useId();
   const nameId = useId();
@@ -144,6 +146,7 @@ export function ModeEditor({ home, initial, saved, busy, onSave, onTry, onDuplic
 
         <footer className="mode-foot">
           {problem && <p className="mode-problem" role="status">{problem}</p>}
+          {error && !problem && <p className="mode-problem" role="alert">{error}</p>}
           <div className="mode-actions">
             <button type="button" className="btn" disabled={!hasTargets || busy} onClick={() => onTry(d)}><Play size={16} /> Try it</button>
             {saved && <button type="button" className="btn" disabled={busy || !named} onClick={() => onDuplicate(d)}><Copy size={16} /> Duplicate</button>}
