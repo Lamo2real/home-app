@@ -1100,3 +1100,49 @@ test('a game controller walks, looks, runs, switches lamps and leaves', async ({
   await pad([0, 0, 0, 0], 9);
   await expect(page.locator('.walk-room')).toHaveCount(0);
 });
+
+test('Walk settings shut with Escape after a press on a switch, and the walk goes on', async ({ page }, info) => {
+  test.skip(isPhone(info), 'keys are the computer’s');
+  await page.evaluate(() => window.__lumen!.house!.walk('living'));
+  await openMore(page);
+  await page.getByRole('switch', { name: /Footsteps/ }).click();
+  // Safari gives a pressed switch no keyboard: the page has it. Said here, so every browser tries that case.
+  await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog', { name: 'Walk settings' })).toHaveCount(0);
+  expect(await spot(page)).not.toBeNull();
+});
+
+test('a phone held upright: a window’s card stands over the stick and its words, not on them', async ({ page }, info) => {
+  test.skip(!isPhone(info), 'the stick is the phone’s');
+  await page.evaluate(() => window.__lumen!.house!.walk('living'));
+  await settled(page);
+  // The nearest window's glass: a finger tried over the view, looking round until a card opens.
+  const card = page.getByRole('dialog', { name: 'This window' });
+  const tried = await page.evaluate(async () => {
+    const h = window.__lumen!.house!, c = document.querySelector('.stage canvas')!, r = c.getBoundingClientRect();
+    let hit = false;
+    const off = h.on('select', (e) => { if (e.kind === 'window') hit = true; });
+    for (const yaw of [0, 1.57, 3.14, 4.7, 0.7, 2.3]) {
+      h.placeForTests(h.walkSpot!.pos, yaw, 0);
+      await new Promise((s) => setTimeout(s, 500));
+      for (let fy = 0.3; fy < 0.7 && !hit; fy += 0.08) for (let fx = 0.15; fx < 0.9 && !hit; fx += 0.14) {
+        const at = { clientX: r.x + r.width * fx, clientY: r.y + r.height * fy, pointerId: 9, pointerType: 'touch', isPrimary: true, bubbles: true };
+        c.dispatchEvent(new PointerEvent('pointerdown', at));
+        c.dispatchEvent(new PointerEvent('pointerup', at));
+        // A wall's sheet on the way: shut it and try on.
+        await new Promise((s) => setTimeout(s, 0));
+        document.querySelector<HTMLElement>('.wall-close')?.click();
+      }
+      if (hit) break;
+    }
+    off();
+    return hit;
+  });
+  expect(tried).toBe(true);
+  await expect(card).toBeVisible();
+  await card.evaluate((e) => Promise.all(e.getAnimations().map((a) => a.finished)));
+  const c = (await card.boundingBox())!, stick = (await page.locator('.walk-stick').boundingBox())!;
+  const say = await page.locator('.walk-stick-say').boundingBox();
+  expect(c.y + c.height).toBeLessThanOrEqual(say?.y ?? stick.y);
+});

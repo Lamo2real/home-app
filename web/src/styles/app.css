@@ -86,7 +86,7 @@
 .walk-window-line { margin: 0; font-size: var(--fs-s); color: var(--text-2); line-height: 1.45; }
 @media (max-width: 479px) {
   /* On a phone the stick is bottom left: the card goes above it, full width. */
-  .walk-window { right: var(--gutter-p); left: var(--gutter-p); width: auto; bottom: calc(var(--above-scenes) + 8px + 120px + 12px); }
+  .walk-window { right: var(--gutter-p); left: var(--gutter-p); width: auto; bottom: calc(var(--above-scenes) + 16px + 120px + 40px); } /* over "Push to walk" too */
 }
 /* The page: one section per time, three steps each. */
 .wv-time { display: grid; gap: 10px; padding-top: 16px; box-shadow: var(--sh-row); }
