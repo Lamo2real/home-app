@@ -11,7 +11,7 @@
 import type { Building } from '../../../../shared/contract';
 import { buildingHeights, HOUSE_COLOURS, pointInRing, SLAB_M, windowBays, type P2 } from '../../lib/building';
 import { buildingSeed, facadeOf, hash32, PARAPET_M, PARAPET_T } from '../../lib/facade';
-import { EAVES_M, houseArea2, houseEdges, HOUSE_VERSION, type HouseBay, type HouseFace, type HouseFront, type HouseGrid, type HouseMaterial, type HousePoint, type HouseSpec, type HouseTrim, type HouseWindow } from '../../lib/house-spec';
+import { EAVES_M, houseArea2, houseEdges, HOUSE_LIMITS, HOUSE_VERSION, type HouseBay, type HouseFace, type HouseFront, type HouseGrid, type HouseMaterial, type HousePoint, type HouseSpec, type HouseTrim, type HouseWindow } from '../../lib/house-spec';
 import { roofRoom } from './build';
 
 /** The material on top of a flat roof: the photo from above may be laid on it. */
@@ -189,6 +189,17 @@ export function autoHouse(b: Building, toward: P2 = [0, 1]): HouseSpec {
   if (pitch.length) types.dormer = { kind: 'window', width: 0.95, height: 1.1, parts: 2, colour: style.sash, reveal: 0.06 };
   const dormers = pitch.map((i) => { const e = edges[i]!, n = windowBays(e.length); return { edge: i, x: Array.from({ length: n }, (_, k) => round2(((k + 0.5) * e.length) / n)).filter((x, k) => k % 2 === 1 && x > 3 && x < e.length - 3), z: round2(top + 0.75), window: 'dormer', width: 1.35, height: 1.35, back: 0.75, deep: 2.6, material: 'cap', roof: 'slope', top: (pick(11, 2) ? 'gable' : 'flat') as 'gable' | 'flat' }; }).filter((d) => d.x.length);
 
+  // A house file holds so many windows and no more (lib/house-spec.ts). A tower of very many floors and walls would
+  // have more, each wall keeping a column of them: its narrowest walls are left blank until the rest fit, every other
+  // one first, so that a round tower has no blind side. Never the wall with the front door.
+  const held = (f: HouseFront) => (f.windows ?? []).reduce((n, g) => n + g.x.length * g.z.length, 0);
+  let tooMany = fronts.reduce((n, f) => n + held(f), 0) + dormers.reduce((n, d) => n + d.x.length, 0) - HOUSE_LIMITS.openings;
+  for (const i of all.filter((i) => i !== doorEdge).sort((i, j) => Math.round(edges[i]!.length - edges[j]!.length) || (j % 2) - (i % 2) || i - j)) {
+    if (tooMany <= 0) break;
+    tooMany -= held(fronts[i]!);
+    delete fronts[i]!.windows;
+  }
+
   const things: NonNullable<HouseSpec['bodies'][number]['things']> = [];
   // A few chimneys and boxes on the roof's middle, well inside the walls. A real house's flat roof stays bare: its
   // photo from above shows what really stands on it.
@@ -205,7 +216,7 @@ export function autoHouse(b: Building, toward: P2 = [0, 1]): HouseSpec {
     old || small || !flat ? { kind: 'chimney', at, size: small ? [0.75, 0.6, 1.3] : [i % 2 ? 0.75 : 1.8, i % 2 ? 1.8 : 0.75, 1.35], material: 'chimney', cap: 'cap', pot: 'pot' }
       : i % 3 === 0 ? { kind: 'box', at, size: [2.6, 2.2, 1.9], material: 'wall', cap: 'cap' } : { kind: 'cowl', at, size: [0.55, 0.55, 0.9], material: 'cap' }));
 
-  const pipes = small ? [] : streets.filter((i) => edges[i]!.length > 6 && !(fronts[i]!.windows ?? []).some((g) => g.x.some((x) => x - types[g.window]!.width / 2 < 0.5))).map((edge) => ({ edge, x: 0.28, z: [0.3, round2(top - 0.5)] as [number, number], material: 'cap' }));
+  const pipes = small ? [] : streets.filter((i) => edges[i]!.length > 6 && !(fronts[i]!.windows ?? []).some((g) => g.x.some((x) => x - types[g.window]!.width / 2 < 0.5))).map((edge) => ({ edge, x: 0.28, z: [0.3, round2(top - 0.5)] as [number, number], material: 'cap' })).slice(0, 80); // (as many as a house file takes)
 
   return {
     version: HOUSE_VERSION,
