@@ -67,7 +67,7 @@ test('the lamp whose panel is open is in sight, on a tablet and a computer, from
 });
 
 test('a low tablet window: the plate’s keys are whole and lie on no lamp, and the shelf says No lamp for it', async ({ page }) => {
-  for (const [w, h] of [[768, 520], [1024, 520], [1024, 552], [1024, 600], [768, 640], [1024, 640]] as const) {
+  for (const [w, h] of [[768, 501], [768, 520], [1024, 520], [1024, 552], [1024, 600], [768, 640], [1024, 640]] as const) {
     await open(page, w, h);
     await room(page, 'kitchen');
     const plate = page.getByRole('region', { name: 'Kitchen lights' });

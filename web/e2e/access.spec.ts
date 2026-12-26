@@ -198,6 +198,25 @@ test('a small phone with no internet: the small word lies on no key', async ({ p
   await expect(page.locator('.sky-chip')).toBeVisible();
   const word = await box(note);
   for (const key of await page.locator('.sky-chip, .topbar .chip:visible').all()) expect(apart(word, await box(key))).toBe(true);
+  // With letters twice as large the line keeps clear of the word and no more, so it is not squeezed into a column.
+  await page.evaluate(() => { document.documentElement.style.setProperty('font-size', '200%', 'important'); });
+  const big = await box(note);
+  const clear = await page.locator('.sky-row').evaluate((e) => e.getBoundingClientRect().left + parseFloat(getComputedStyle(e).paddingLeft));
+  expect(clear - big.r, 'room kept after the word').toBeGreaterThanOrEqual(0);
+  expect(clear - big.r, 'room kept after the word').toBeLessThanOrEqual(20);
+});
+
+test('My lights on a tablet on its side: every room’s switch is inside the window', async ({ page }, info) => {
+  onComputer(info);
+  // 844×390 is a phone on its side, wide enough for the list and the screen side by side.
+  for (const [width, height] of [[1024, 768], [844, 390]] as const) {
+    await page.setViewportSize({ width, height });
+    await page.goto('/settings/lights?demo=1');
+    await storeReady(page);
+    await expect(page.locator('.lamps-now .switch').first()).toBeVisible();
+    expect(await past(page, '.lamps-now .switch, .lamps-now-key, .lamps-now-head .btn'), `at ${width}`).toEqual([]);
+    expect(await page.locator('.page').evaluate((e) => e.scrollWidth - e.clientWidth), `at ${width} moves sideways`).toBeLessThanOrEqual(0);
+  }
 });
 
 test('a phone 375 wide: the key says Connect, the whole word', async ({ page }, info) => {
@@ -322,6 +341,26 @@ test.describe('the tour', () => {
       }
       // Tall enough to read, and what does not fit is reached by scrolling it.
       expect(c.b - c.t, `the card's height, key ${key}`).toBeGreaterThanOrEqual(120);
+      const last = card.locator(key === 'End' ? '.tour-end' : '.tour-stats .stat').last();
+      await last.scrollIntoViewIfNeeded();
+      const seen = await seenBox(last), all = await box(last);
+      expect(seen.b - seen.t, `its last line, key ${key}`).toBeGreaterThanOrEqual(all.b - all.t - 1);
+    }
+  });
+
+  test('larger letters on a small phone on its side: the card is not cut to a strip', async ({ page }, info) => {
+    onPhone(info);
+    await twice(page);
+    await page.setViewportSize({ width: 667, height: 375 });
+    await plan(page);
+    for (const key of ['1', 'End'] as const) {
+      await page.keyboard.press(key);
+      const card = page.locator('.tour-card');
+      await expect(card).toHaveAttribute('data-vis', 'in', { timeout: 30_000 });
+      const [c, close, keys] = [await seenBox(card), await box(page.locator('.tour-top')), await box(page.locator('.tour-buttons'))];
+      expect(c.b - c.t, `the card's height, key ${key}`).toBeGreaterThanOrEqual(120);
+      expect(apart(c, close), `card and close key, key ${key}`).toBe(true);
+      expect(apart(c, keys), `card and keys, key ${key}`).toBe(true);
       const last = card.locator(key === 'End' ? '.tour-end' : '.tour-stats .stat').last();
       await last.scrollIntoViewIfNeeded();
       const seen = await seenBox(last), all = await box(last);

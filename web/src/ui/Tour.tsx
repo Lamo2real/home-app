@@ -44,6 +44,9 @@ export function useWindowSize() {
   return size;
 }
 
+/** The least height of the card worth showing under the words, px. */
+const CARD_LEAST = 120;
+
 /** How large the owner's letters are, and the layout that follows (lib/tour-play.ts `tourLayout`). */
 function roomFor(w: number, h: number) {
   const scale = textScale(parseFloat(getComputedStyle(document.documentElement).fontSize), w);
@@ -213,14 +216,20 @@ export function Tour({ house, failed, quality }: TourEngine) {
   }, []);
 
   // Docked with large letters or hardly any height, the card's slot starts where the words end, and a card higher than
-  // what is left scrolls in it: it never lies over the words (styles/tour.css "tight"). Before the insets are read.
+  // what is left scrolls in it: it lies over the words only where less than CARD_LEAST is left under them (a phone on its
+  // side), and then starts under the close key (styles/tour.css "tight"). Before the insets are read.
   useLayoutEffect(() => {
     const slot = sideRef.current;
     if (!slot) return;
     slot.scrollTop = 0;
     const words = hudRef.current?.querySelector('.tour-hud');
     if (kind !== 'tight' || !words) { slot.style.top = ''; return; }
-    const put = () => { slot.style.top = `${Math.round(words.getBoundingClientRect().bottom - rootRef.current!.getBoundingClientRect().top) + 8}px`; };
+    const under = (e: Element) => `${Math.round(e.getBoundingClientRect().bottom - rootRef.current!.getBoundingClientRect().top) + 8}px`;
+    const put = () => {
+      slot.style.top = under(words);
+      // A card cut to a strip, or to nothing, reads as nothing and hides its two keys. (8: the slot's own padding.)
+      if (slot.clientHeight - 8 < CARD_LEAST) slot.style.top = under(topRef.current!);
+    };
     put();
     const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(put);
     ro?.observe(words);

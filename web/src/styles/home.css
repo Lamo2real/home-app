@@ -267,6 +267,8 @@
   .stage[data-panel] .scene-chip :is(.photo, .scene-tick) { display: none; }
   /* Narrow too, the keys over the home stand in two rows: the plate's own air goes, so that a whole lamp still shows. */
   .stage > .room-view { gap: 6px; padding-block: 10px; }
+  /* One lamp, its own height: at the lowest, 58 px of list ran under the keys. */
+  .stage > .room-view .light-rows { min-height: 51px; }
 }
 
 /* Not every scene fits, on a phone, a tablet or beside an open panel (Stage.tsx shelfCards): whole pictures only, as many

@@ -222,8 +222,9 @@
 .toast.offline[data-small] { gap: 8px; padding: 5px 12px; border-radius: var(--r2); font-size: var(--fs-s); font-weight: 600; animation: none; }
 /* On a phone's Home it stands at the left, beside the line about the sun. */
 @media (max-width: 767px) { .main[data-home] > .toast.offline[data-small] { gap: 6px; margin-left: 0; padding: 5px 8px; } }
-/* On a small one the line about the sun, in the middle, would reach under it: the line keeps clear of its 5 rem. */
-@media (max-width: 400px) { .main[data-home]:has(> .toast.offline[data-small]) .sky-row { padding-left: calc(var(--gutter-p) + 5rem); } }
+/* On a small one the line about the sun, in the middle, would reach under it: the line keeps clear of the word, which is
+   its letters and 40 px of dot and air (5 rem at the usual size, 3.75 with letters twice as large). */
+@media (max-width: 400px) { .main[data-home]:has(> .toast.offline[data-small]) .sky-row { padding-left: calc(var(--gutter-p) + 2.5rem + 40px); } }
 .main:has(> .plan) > .toast.offline { top: calc(10px + var(--plan-bar-h, 110px) + 8px + var(--safe-t)); }
 @media (min-width: 768px) { .main:has(> .plan) > .toast.offline { top: calc(14px + var(--plan-bar-h, 58px) + 66px + var(--safe-t)); } }
 .empty { padding: 28px; text-align: center; color: var(--ink-2); display: grid; gap: 12px; justify-items: center; }
