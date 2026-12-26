@@ -8,8 +8,9 @@ import type { StreetSpec, GroundWeather, Season } from '../../lib/street-spec';
 import { drawsPlain } from '../light/no-card';
 import { POOLS } from '../light/pools';
 import { homeOpen } from '../light/shared';
+import { GLOW, setGlowMap, streetGlow } from '../light/street-glow';
 import { beams, driving } from './traffic';
-import { areaOf, drawnIn, groundMap, heightMap, lampMap, openMap, shadeMap, fillRing, type Area } from './maps';
+import { areaOf, drawnIn, glowOf, groundMap, heightMap, lampMap, openMap, shadeMap, fillRing, type Area } from './maps';
 
 export type Quality = 'high' | 'low';
 /** The sky as the engine has it (engine/sun.ts `ResolvedSky` fits), and what lies on the ground. */
@@ -53,6 +54,8 @@ export class StreetLight {
     stAcross: { value: new THREE.Color() }, stBounce: { value: new THREE.Color() },
     /** The way to the sun in the street's own axes, and how much of the light on open ground is the sun's. */
     stSunTo: { value: new THREE.Vector3(0, 1, 0) }, stSunPart: { value: 0 },
+    /** Under a clear sky the eye is set for what lies in the sun: how much more of the sun there is out there, and how much less of the sky. Both 1 under cloud, at night, and without a graphics card. */
+    stTone: { value: new THREE.Vector2(1, 1) },
     /** 1 while no moon is up as a light of its own (Live does not know its place): the walls' and roofs' side toward it is then a little paler. */
     stNoMoon: { value: 1 },
     /** 0 by day .. 1 at night; rain on the ground; snow on it. */
@@ -62,11 +65,12 @@ export class StreetLight {
     /** Lit windows and lamp heads: how bright against a picture exposed at 1.2. */
     stGlowK: { value: 1 },
     /** The home lies open: at night the street beside it steps back, so the lit rooms are what you see first. */
-    stHush: homeOpen,
+    stHush: homeOpen, ...streetGlow,
   };
   readonly sunArea: Area; readonly stillArea: Area;
   private readonly high: Float32Array; private readonly withCars: Float32Array;
   private readonly shade: Float32Array; private readonly rim: Float32Array; private readonly half: Uint16Array;
+  private glow: THREE.DataTexture | null = null;
   private carsInMap = false;
   private baked: { x: number; y: number; z: number } | null = null;
 
@@ -107,7 +111,12 @@ export class StreetLight {
   private *still(spec: StreetSpec, houseBase: (i: number) => number): Generator<void, THREE.DataTexture> {
     const a = this.stillArea, n = a.cells, ground = groundMap(spec, a), h = heightMap(spec, a, ground, houseBase), open = new Float32Array(n * n), data = new Uint8Array(n * n * 4);
     for (let j = 0; j < n; j += 100) { openMap(h, a, ground, open, j, Math.min(n, j + 100)); yield; }
-    const lamp = lampMap(spec, a, h, ground);
+    const shops = drawsPlain() ? undefined : new Float32Array(n * n * 3), lamp = lampMap(spec, a, h, ground, shops);
+    if (shops) {
+      yield;
+      const g = this.glow = new THREE.DataTexture(glowOf(a, h, ground, lamp.flat, shops), n, n, THREE.RGBAFormat, THREE.UnsignedByteType);
+      g.minFilter = g.magFilter = THREE.LinearFilter; g.needsUpdate = true;
+    }
     if (!drawsPlain()) beams(driving(spec), a, lamp.flat, (k) => h[k]! <= ground[k]! + 0.5);
     yield;
     for (let i = 0; i < n * n; i++) {
@@ -124,8 +133,8 @@ export class StreetLight {
     return t;
   }
 
-  /** `turn`: from the scene's axes to the street's own. */
-  setSky(s: StreetSky, turn: THREE.Quaternion): void {
+  /** `turn`: from the scene's axes to the street's own; `at`: where its own zero lies in the scene. */
+  setSky(s: StreetSky, turn: THREE.Quaternion, at?: THREE.Vector3): void {
     const u = this.uniforms, d = new THREE.Vector3(s.direction.x, s.direction.y, s.direction.z).normalize().applyQuaternion(turn);
     const night = THREE.MathUtils.smoothstep(s.lampGain, 0.58, 0.95), sky = new THREE.Color(s.hemiSky), sun = new THREE.Color(s.sunColor), PI = Math.PI;
     u.stNight.value = night;
@@ -140,10 +149,18 @@ export class StreetLight {
     u.stFar.value = s.air ?? 0.0012;
     // Light made by people: as bright in the picture whatever its exposure is.
     const own = 1.2 / Math.max(0.2, s.exposure ?? 1.2);
-    u.stLamp.value.setRGB(1, 0.68, 0.4).multiplyScalar(6.6 * night * own);
+    u.stLamp.value.setRGB(1, 0.72, 0.47).multiplyScalar(6.6 * night * own);
+    if (this.glow) {
+      const A = this.stillArea, w = 2 * Math.atan2(turn.y, turn.w);
+      setGlowMap(this.glow);
+      u.stGlowAt.value.set(A.x0, A.y0, 1 / A.size, night * own);
+      u.stGlowTurn.value.set(Math.cos(w), Math.sin(w), at?.x ?? 0, at?.z ?? 0);
+    }
     u.stGlowK.value = own;
     // A sky sends out what falls on the ground over pi, and more than that low down. Under cloud it is as white as it is bright.
     const lum = 0.2126 * sky.r + 0.7152 * sky.g + 0.0722 * sky.b, k = s.hemiIntensity / PI, glow = night * 0.02 * own, clear = THREE.MathUtils.smoothstep(s.sunIntensity, 0.3, 1.6);
+    const bright = drawsPlain() ? 0 : clear * (1 - night);
+    u.stTone.value.set(1 + 0.16 * bright, 1 - 0.3 * bright);
     const low = 1.75, top = THREE.MathUtils.lerp(1.55, 0.95, clear);
     if (s.haze) u.stHaze.value.setRGB(...(s.haze as [number, number, number]));
     else u.stHaze.value.setRGB((sky.r * 0.6 + lum * 0.4) * k * low + glow, (sky.g * 0.6 + lum * 0.4) * k * low + glow * 0.78, (sky.b * 0.6 + lum * 0.4) * k * low + glow * 0.6);
@@ -167,7 +184,7 @@ export class StreetLight {
     this.uniforms.stSunMap.value!.needsUpdate = true;
   }
 
-  dispose(): void { this.uniforms.stSunMap.value?.dispose(); this.uniforms.stStill.value?.dispose(); }
+  dispose(): void { this.uniforms.stSunMap.value?.dispose(); this.uniforms.stStill.value?.dispose(); if (this.glow) { if (streetGlow.stGlowMap.value === this.glow) setGlowMap(null); this.glow.dispose(); } }
 }
 
 export type Patch = {
@@ -199,9 +216,10 @@ export type Patch = {
 };
 
 const HEAD = /* glsl */ `${POOLS}
+${GLOW}
 varying vec3 vStP; varying vec3 vStN; varying float vStRise;
 uniform sampler2D stSunMap; uniform sampler2D stStill; uniform vec4 stMap;
-uniform vec3 stLamp; uniform vec3 stHaze; uniform vec3 stZenith; uniform vec3 stAcross; uniform vec3 stBounce; uniform vec3 stSunTo; uniform float stGlowK; uniform float stHush; uniform float stBare; uniform float stSunPart; uniform float stFar; uniform float stNight; uniform float stMoon; uniform float stNoMoon; uniform float stWet; uniform float stSnow;
+uniform vec3 stLamp; uniform vec3 stHaze; uniform vec3 stZenith; uniform vec3 stAcross; uniform vec3 stBounce; uniform vec3 stSunTo; uniform float stGlowK; uniform float stHush; uniform float stBare; uniform float stSunPart; uniform vec2 stTone; uniform float stFar; uniform float stNight; uniform float stMoon; uniform float stNoMoon; uniform float stWet; uniform float stSnow;
 float stHash(vec2 p) { p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x * 7.13); }
 float stNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(stHash(i), stHash(i + vec2(1.0, 0.0)), f.x), mix(stHash(i + vec2(0.0, 1.0)), stHash(i + 1.0), f.x), f.y); }
 // A pale trim or old copper under a dark sky: the eye has nothing to call it white by, so it stays near the wall it sits on and keeps little of its colour.
@@ -248,7 +266,7 @@ const TOWN = /* glsl */ `{ float k = stMoon * mix(0.7, 1.0, stSide) * (vStRise >
   float roof_ = k * smoothstep(0.2, 0.5, vStN.y) * step(5.0, vStRise); // a roof mirrors a sky that is as good as black
   reflectedLight.directDiffuse = stTown(reflectedLight.directDiffuse, material.diffuseColor, k); reflectedLight.indirectDiffuse = stTown(reflectedLight.indirectDiffuse, material.diffuseColor, k); reflectedLight.indirectSpecular *= (1.0 - 0.5 * k) * (1.0 - 0.6 * roof_); reflectedLight.directSpecular *= (1.0 - 0.5 * k) * (1.0 - 0.6 * roof_);
   // Over the lamps the town's sky still gives roofs and upper walls a faint cool light, so they are not one flat black.
-  reflectedLight.indirectDiffuse += k * (1.0 - stHush) * smoothstep(5.0, 13.0, vStRise) * stOpen * RECIPROCAL_PI * material.diffuseColor / (1.0 + 9.0 * dot(material.diffuseColor, vec3(0.2126, 0.7152, 0.0722))) * vec3(0.06, 0.072, 0.092); }`;
+  reflectedLight.indirectDiffuse += k * (1.0 - stHush) * smoothstep(5.0, 13.0, vStRise) * stOpen * RECIPROCAL_PI * material.diffuseColor / (1.0 + 9.0 * dot(material.diffuseColor, vec3(0.2126, 0.7152, 0.0722))) * (1.0 + 0.8 * max(vStN.y, 0.0)) * vec3(0.066, 0.074, 0.088); }`; // what faces up sees most of that sky: a roof parts from the wall under it
 
 /** Adds the street's light to one of three's standard materials. */
 export function outside(m: THREE.MeshStandardMaterial, light: StreetLight, p: Patch): THREE.MeshStandardMaterial {
@@ -269,9 +287,9 @@ export function outside(m: THREE.MeshStandardMaterial, light: StreetLight, p: Pa
       .replace(/#if \( NUM_(POINT|SPOT|RECT_AREA)_LIGHTS > 0 \)/g, '#if 0 && ( NUM_$1_LIGHTS > 0 )')
       .replace('getDirectionalLightInfo( directionalLight, directLight );', `getDirectionalLightInfo( directionalLight, directLight );
   #ifdef LT_LIT
-    directLight.color *= (ltMode.y > 0.5 ? stOpen : stLit) * stHeld(diffuseColor.rgb) * (1.0 - 0.65 * ltHome.w * stNight * stSide); // the still view's one piece of the sky at a time (engine/light)
+    directLight.color *= (ltMode.y > 0.5 ? stOpen * stTone2.y : stLit * stTone2.x) * stHeld(diffuseColor.rgb) * (1.0 - 0.65 * ltHome.w * stNight * stSide); // the still view's one piece of the sky at a time (engine/light)
   #else
-    directLight.color *= stLit * stHeld(diffuseColor.rgb);
+    directLight.color *= stLit * stTone2.x * stHeld(diffuseColor.rgb);
   #endif`);
     const off = (p.off ?? 0.6).toFixed(2);
     let f = shader.fragmentShader
@@ -298,8 +316,10 @@ export function outside(m: THREE.MeshStandardMaterial, light: StreetLight, p: Pa
   // No two lamps in a street are of one age: a bulb is a little yellower or paler than its neighbour's.
   vec3 stBulb = mix(vec3(1.06, 0.95, 0.72), vec3(0.96, 1.03, 1.2), stNoise(vStP.xz * 0.045 + 17.0));
   vec3 stLamps = stLamp * stBulb * (max(vStN.y, 0.0) * stFlat * (1.0 - smoothstep(5.5, 8.5, vStRise)) + 0.6 * stSpot * stSide * stCone + 0.03 * stFlat * exp(-vStRise / 5.0));
-  // What the lit pavement and the windows below send back up a wall: warm, weak, gone by the third floor.
-  stLamps += stNight * stGlowK * stSide * vec3(0.66, 0.4, 0.21) * (0.1 + 0.9 * min(1.0, 0.8 * stFlat + stWall)) * exp(-vStRise * vStRise / 24.0);
+  ${drawsPlain() ? `// What the lit pavement and the windows below send back up a wall: warm, weak, gone by the third floor.
+  stLamps += stNight * stGlowK * stSide * vec3(0.66, 0.4, 0.21) * (0.1 + 0.9 * min(1.0, 0.8 * stFlat + stWall)) * exp(-vStRise * vStRise / 24.0);` : `// What the lit ground sends back up, read two metres before a wall and right under anything else (light/street-glow.ts); and each shop window's own light on the pavement before it.
+  vec4 stGl = texture2D(stGlowMap, (vec2(vStP.x + 2.0 * vStN.x, -vStP.z - 2.0 * vStN.z) - stGlowAt.xy) * stGlowAt.z);
+  stLamps += stGlowOf(stGl, vStN, vStRise) + stGlowAt.w * 11.0 * stGl.rgb * stGl.rgb * max(vStN.y, 0.0) * exp(-vStRise * 0.8);`}
   // Over that a wall has only the night: cool, and paler on the side of the house that faces the moon, so a block keeps its corners.
   stLamps += stMoon * stSide * vec3(0.9, 0.98, 1.1) * (0.018 + 0.4 * stNoMoon * max(dot(vStN, stSunTo), 0.0) * stHeld(diffuseColor.rgb)) * stOpen;
   // At night a yard or a lane is lit a little by the windows round it: warm, in soft patches, and none of it reaches the roofs.
@@ -312,6 +332,10 @@ export function outside(m: THREE.MeshStandardMaterial, light: StreetLight, p: Pa
   // Each lit window and lamp is a pool of its own on them (light/pools.ts); the ground sends a little up.
   stLamps += ltHome.w * stNight * stGlowK * stSide * (vec3(0.25, 0.175, 0.105) * (0.1 + 2.8 * ltPools(vStP, vStN)) + vec3(0.36, 0.245, 0.14) * exp(-vStRise / 6.0) + vec3(0.045));
   #endif
+  vec2 stTone2 = stTone;
+  #ifdef LT_LIT
+  stTone2 = mix(stTone, vec2(1.0), ltHome.w); // out of a room the light outside is set for that room (engine/light)
+  #endif
   ${p.light ?? ''}
   float stQuiet = 1.0 - stHush * stNight * mix(0.3, 0.62, max(vStN.y, 0.0)); stLamps *= stQuiet; stLit *= stQuiet;
   ${lights}`)
@@ -320,8 +344,8 @@ export function outside(m: THREE.MeshStandardMaterial, light: StreetLight, p: Pa
       .replace('#include <lights_fragment_end>', `
   // At night the sky gives little: it is the moon that shows which way a wall or a roof faces.
   float stDusk = 1.0 - stNight * mix(0.45, 0.2, stLift); irradiance *= stDusk; iblIrradiance *= stDusk;
-  irradiance = irradiance * stOpen * stHeld(diffuseColor.rgb) + stBounce * (1.0 - 0.85 * stOpen) * (1.0 + 1.2 * (1.0 - stOpen) * (1.0 - stOpen)) * mix(1.0, 0.8, stSide) + stLamps;
-  iblIrradiance *= stOpen * stHeld(diffuseColor.rgb);
+  irradiance = irradiance * stTone2.y * stOpen * stHeld(diffuseColor.rgb) + stBounce * (1.0 - 0.85 * stOpen) * (1.0 + 1.2 * (1.0 - stOpen) * (1.0 - stOpen)) * mix(1.0, 0.8, stSide) + stLamps;
+  iblIrradiance *= stTone2.y * stOpen * stHeld(diffuseColor.rgb);
   // What mirrors the street does it itself, just below: the houses across stand in it, which no map of the sky knows.
   radiance *= ${p.mirror ? `1.0 - min(1.0, ${p.mirror})` : 'stOpen * stOpen'};
   #include <lights_fragment_end>

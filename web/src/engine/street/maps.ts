@@ -171,9 +171,11 @@ export function openMap(h: Float32Array, a: Area, ground: Float32Array, out: Flo
   return out;
 }
 
+/** No two shops have the same lamps: a baker's are warm, a clothes shop's paler; but beside the street lamps anything near white is a cold patch on the pavement, so all are warm. Linear, equally bright. */
+const SHOP_LIGHT = [[1.36, 0.92, 0.46], [1.28, 0.94, 0.54], [1.22, 0.96, 0.6], [1.17, 0.97, 0.67]] as const;
 export type LampLight = { /** Light on the flat ground. */ flat: Float32Array; /** Light at 5 m up, as an arrow toward where it comes from (east, north). */ east: Float32Array; north: Float32Array };
 /** The street lamps' light, stopped by the houses. One lamp 8 m up gives 1 straight below it. */
-export function lampMap(spec: StreetSpec, a: Area, h: Float32Array, ground: Float32Array): LampLight {
+export function lampMap(spec: StreetSpec, a: Area, h: Float32Array, ground: Float32Array, /** The shops' light goes in here, red, green and blue apart, and not into `flat`. */ shops?: Float32Array): LampLight {
   const n = a.cells, flat = new Float32Array(n * n), east = new Float32Array(n * n), north = new Float32Array(n * n);
   for (const l of spec.lamps) {
     const ci = (l.at[0] - a.x0) / a.cell - 0.5, cj = (l.at[1] - a.y0) / a.cell - 0.5, reach = l.kind === 'park' ? 18 : 34, r = Math.ceil(reach / a.cell);
@@ -221,12 +223,15 @@ export function lampMap(spec: StreetSpec, a: Area, h: Float32Array, ground: Floa
     for (let k = 0; k < ring.length; k++) {
       const p = ring[k]!, q = ring[(k + 1) % ring.length]!, l = Math.hypot(q[0] - p[0], q[1] - p[1]), many = Math.floor(l / 4);
       for (let m = 0; m < many; m++) for (const side of [1, -1]) {
+        const tint = SHOP_LIGHT[Math.floor(4 * (Math.abs(Math.sin(k * 12.9898 + Math.floor(m / 2) * 78.233 + p[0]) * 43758.5453) % 1))]!;
         const t = (m + 0.5) / many, x = p[0] + (q[0] - p[0]) * t + (side * (q[1] - p[1])) / l, y = p[1] + (q[1] - p[1]) * t - (side * (q[0] - p[0])) / l;
         const ci = (x - a.x0) / a.cell - 0.5, cj = (y - a.y0) / a.cell - 0.5, r = Math.ceil(6 / a.cell), mi = Math.round(ci), mj = Math.round(cj), at = mj * n + mi;
         if (mi < r || mj < r || mi >= n - r || mj >= n - r || h[at]! > ground[at]! + 0.5) continue;
         for (let j = mj - r; j <= mj + r; j++) for (let i = mi - r; i <= mi + r; i++) {
           const d2 = ((ci - i) ** 2 + (cj - j) ** 2) * a.cell * a.cell, edge = 1 - d2 / 36, o = j * n + i;
-          if (edge > 0 && h[o]! <= ground[o]! + 0.5) flat[o]! += (power * edge * edge) / (1 + d2 / 3);
+          if (edge <= 0 || h[o]! > ground[o]! + 0.5) continue;
+          const e = (power * edge * edge) / (1 + d2 / 3);
+          if (shops) for (let q = 0; q < 3; q++) shops[o * 3 + q]! += e * tint[q]!; else flat[o]! += e;
         }
       }
     }
@@ -234,6 +239,29 @@ export function lampMap(spec: StreetSpec, a: Area, h: Float32Array, ground: Floa
   for (const o of spec.houses) if (o.shops) spill(o.outline, 0.5);
   if (spec.home) spill(spec.home.outline, 0.36);
   return { flat, east, north };
+}
+
+/**
+ * What the lit ground sends back up (light/street-glow.ts): the shops' light in rgb, and in a how light the ground is round about,
+ * every pool run into its neighbours over some six metres. Only open ground counts, so a wall reads the street it stands at and
+ * never the dark inside of its house.
+ */
+export function glowOf(a: Area, h: Float32Array, ground: Float32Array, flat: Float32Array, shops: Float32Array): Uint8Array<ArrayBuffer> {
+  const n = a.cells, sum = new Float32Array(n * n), of = new Float32Array(n * n), next = new Float32Array(n * n), r = Math.max(1, Math.round(2.6 / a.cell)), out = new Uint8Array(n * n * 4);
+  for (let k = 0; k < n * n; k++) if (h[k]! <= ground[k]! + 0.5) { of[k] = 1; sum[k] = Math.min(1.2, flat[k]! + (shops[k * 3]! + shops[k * 3 + 1]! + shops[k * 3 + 2]!) / 3); }
+  // Three runs of a plain mean each way are as good as a bell.
+  const run = (m: Float32Array, step: number, line: number) => {
+    for (let j = 0; j < n; j++) { let s = 0; for (let i = -r; i < n; i++) { if (i + r < n) s += m[j * line + (i + r) * step]!; if (i - r - 1 >= 0) s -= m[j * line + (i - r - 1) * step]!; if (i >= 0) next[j * line + i * step] = s / (2 * r + 1); } }
+    m.set(next);
+  };
+  for (const m of [sum, of]) for (let k = 0; k < 3; k++) { run(m, 1, n); run(m, n, 1); }
+  const root = (v: number) => Math.round(255 * Math.sqrt(Math.min(1, Math.max(0, v) / 2)));
+  for (let j = 1; j < n - 1; j++) for (let i = 1; i < n - 1; i++) { // the rim stays dark: beyond the map everything reads it
+    const k = j * n + i;
+    for (let q = 0; q < 3; q++) out[k * 4 + q] = root(shops[k * 3 + q]!);
+    out[k * 4 + 3] = root(sum[k]! / Math.max(0.12, of[k]!));
+  }
+  return out;
 }
 
 // ---------- streets ----------

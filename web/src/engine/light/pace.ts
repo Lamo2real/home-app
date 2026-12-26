@@ -12,6 +12,9 @@ const LONG_MS = 2500;
 /** A step is worth keeping when it saves at least this share. */
 const WORTH = 0.9;
 
+/** So many still views given up, and the device is slow, not only busy: then it stays at its lowest step. */
+const GIVE_UPS = 4;
+
 export type PaceLevel = {
   /** The picture's points, against what the screen has. */
   points: number;
@@ -36,6 +39,10 @@ export class Pace {
   private last = 0;
   private was = 0;
   private settled = false;
+  /** Where it was before the still view was given up, how often that happened, and whether the shorter one after it came easily. */
+  private before: { level: number; settled: boolean } | null = null;
+  private givenUp = 0;
+  private easy = false;
   /** The picture stands still and has every point the screen has, however slow the device: only what moves is drawn with fewer. */
   sharp = false;
 
@@ -75,18 +82,33 @@ export class Pace {
   /** The picture's points now, against what the screen has. */
   get points() { return this.sharp ? 1 : PACE[this.level]!.points; }
 
-  /** It moves (false) or came to rest (true). True when its number of points changed with that: it is drawn in its new size. */
+  /** A picture was drawn: it moves (false) or came to rest (true). True when it is to be drawn once more, with other points or shadows. */
   still(on: boolean): boolean {
-    const was = this.points;
+    const was = this.points, back = this.easy ? this.before : null;
     this.sharp = on;
-    return this.points !== was;
+    if (back) {
+      // The machine was only busy for a while. The picture is another one anyway: from here on it is drawn as it was before that.
+      this.fix(back.level);
+      this.settled = back.settled; this.times = [];
+    }
+    return !!back || this.points !== was;
   }
 
   /** From now on it stays at this level, whatever comes. */
-  fix(level: number) { this.settled = true; this.step(level); }
+  fix(level: number) { this.before = null; this.easy = false; this.settled = true; this.step(level); }
 
-  /** The still view found the device far too slow. */
-  worst() { this.fix(PACE.length - 1); }
+  /** The still view found the device far too slow. Not for good the first times: a machine may only have been busy (`finished`). */
+  worst() {
+    const before = ++this.givenUp < GIVE_UPS ? (this.before ?? { level: this.level, settled: this.settled }) : null;
+    this.fix(PACE.length - 1);
+    this.before = before;
+  }
+
+  /** A still view is finished; `easily`: its pictures came quickly. After one that was given up it is as it was before, from the next picture on. */
+  finished(easily: boolean) {
+    this.easy = easily && !!this.before;
+    if (easily && !this.before) this.givenUp = 0;
+  }
 
   private step(level: number) {
     if (level === this.level || level < 0) return;

@@ -533,7 +533,7 @@ export async function createHouse(
     walkRoom: () => (walkState ? walkState.roomId : undefined), walkedInto: () => walkState?.back ?? null, gliding: () => !!poseTween, shutIn: () => ceiling,
     relight: () => reapplyLamps(), refit: () => { fitShadow(); renderer.shadowMap.needsUpdate = true; },
     requestRender: () => requestRender(), resize: () => { resizeDue = true; }, reducedMotion,
-    skyMade: (sky) => { street.setSky(sky); setHouseBounce(sky); }, gone: () => walkOpen.gone(), low: () => homeCut.heights, beforeStill: (i) => mirrors.before('light', walkState && walkRig.pos, i),
+    skyMade: (sky) => { street.setSky(sky); setHouseBounce(sky); }, gone: () => walkOpen.gone(), low: () => homeCut.heights, quietly: () => { creeping = true; requestRender(); creeping = false; }, beforeStill: (i) => mirrors.before('light', walkState && walkRig.pos, i),
   }, opts.layout);
 
   // ---------- render on demand ----------
@@ -3969,7 +3969,7 @@ export async function createHouse(
     get frames() { return frames; },
     get simple() { return simple; },
     get refining() { return !!light.still?.running && !asked; },
-    get drawing() { return raf !== 0 || !!tourRun?.warming || !!hold || roomsLoading() || street.stats.making || (view === 'building' && !tourRun && !!building?.picturesComing) || prewarming || !!walkWaits || walkRig.onTheWay; },
+    get drawing() { return raf !== 0 || !!tourRun?.warming || !!hold || roomsLoading() || street.stats.making || (view === 'building' && !tourRun && !!building?.picturesComing) || prewarming || !!walkWaits || walkRig.onTheWay || light.baking; },
     get light() {
       const { still, pace } = light;
       return { still: !still ? 'none' as const : still.running ? 'working' as const : still.done ? 'done' as const : still.resigned ? 'none' as const : 'waiting' as const, pictures: still?.n ?? 0, level: pace.level, exposure: renderer.toneMappingExposure, aside: light.aside };

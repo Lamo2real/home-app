@@ -10,10 +10,35 @@
 import * as THREE from 'three';
 import { smallScreen } from './pace';
 import { CELLS } from './plan-map';
-import { lt, maps, MAX_DOORS, MAX_PATCHES, MAX_POINTS, MAX_ROOMS, MAX_STREET_LAMPS, MAX_WINDOWS } from './shared';
+import { BOUNCE, lt, maps, MAX_DOORS, MAX_PATCHES, MAX_POINTS, MAX_ROOMS, MAX_STREET_LAMPS, MAX_WINDOWS } from './shared';
 
 /** How far the lens blurs what is far away outside, as a share of its distance; the houses across the yard are sharp. */
 const LENS_WIDE = '0.0011';
+
+/** The light that bounced goes on top of a room's own falling off: how strong, how much of its colour, and how much of its shape (bounce.ts). */
+const BAKED_K = { night: '1.0401', day: '1.0601' }, BAKED_HUE = '0.5001', BAKED_SHAPE = { night: '0.5001', day: '0.3501' };
+
+const BAKED = /* glsl */ `#ifndef LT_OUTSIDE
+// What bounced off everything in space number i, here and on a surface that faces this way, as a share of the middle of that space (bounce-rays.ts); below zero: not worked out.
+vec3 ltBaked(int i) {
+  vec4 a = texelFetch(ltBakeMap, ivec2(2 * i, 0), 0), b = texelFetch(ltBakeMap, ivec2(2 * i + 1, 0), 0);
+  if (b.x < 1.0) return vec3(-1.0);
+  vec2 size = vec2(textureSize(ltBakeMap, 0)), g = clamp((ltW.xz - a.xy) * a.zw, vec2(0.0), b.xy - 1.0) + 0.5;
+  float y = clamp((ltW.y - ltBake.x) * ltBake.y, 0.0, ltBake.z - 1.0), low = min(floor(y), ltBake.z - 2.0);
+  vec3 c;
+  for (int q = 0; q < 3; q++) {
+    vec2 at = b.zw + vec2(low * b.x, float(q) * b.y) + g;
+    vec4 s = mix(textureLod(ltBakeMap, at / size, 0.0), textureLod(ltBakeMap, (at + vec2(b.x, 0.0)) / size, 0.0), y - low);
+    vec3 v = s.yzw / max(s.x, 1e-4);
+    float t = 1.0 + dot(v, ltWn);
+    c[q] = s.x * t * t / (1.0 + dot(v, v) / 3.0);
+  }
+  // The eye takes a white ceiling for white: half of the floor's own colour is left on it. How bright, by part only: the room's own falling off (ltRound) stays.
+  float l = max(dot(c, vec3(0.2126, 0.7152, 0.0722)), 0.05);
+  return mix(vec3(1.0), c / l, ${BAKED_HUE}) * pow(l, mix(${BAKED_SHAPE.night}, ${BAKED_SHAPE.day}, ltHaze.w)) * mix(${BAKED_K.night}, ${BAKED_K.day}, ltHaze.w);
+}
+#endif
+`;
 
 const PLACE = /* glsl */ `
 #if defined( STANDARD ) && defined( USE_ENVMAP )
@@ -51,8 +76,9 @@ uniform vec4 ltSunOut;
 bool ltOwnSun() { return ltSunOut.w > 0.5 && ltMode.y < 0.5; }
 vec3 ltSunWay(vec3 way) { return ltOwnSun() ? mat3(viewMatrix) * ltSunOut.xyz : way; }
 // Never in the home, said before anything is built: all that is only for its rooms is left out of these shaders, and there are many of them.
-const float ltIn = 0.0; const float ltFar = 1.0; const float ltUnder = 1.0;
+const float ltIn = 0.0; const float ltFar = 1.0; const float ltUnder = 1.0;${BOUNCE ? ' const vec4 ltBake = vec4(0.0);' : ''}
 #else
+${BOUNCE ? 'uniform vec4 ltBake;\nuniform sampler2D ltBakeMap;' : ''}
 float ltIn = 0.0; float ltFar = 0.0;
 // What the furniture over it leaves of the light on the floor.
 float ltUnder = 1.0;
@@ -142,11 +168,15 @@ float ltShaded(float kind, vec3 to) {
 vec3 ltReach(float room, vec3 lamp, vec3 at) {
   return ltLamp * min(1.0, ltWhose.x + float(room == 0.0) + float(room == ltWhose.y) + (ltNear > 0.0 && room == ltWhose.z ? ltThrough(lamp, at) : 0.0) + ltAbove * float(room == ltWhose.z));
 }
-vec3 ltRound(int i) {
+${BOUNCE ? BAKED : ''}vec3 ltRound(int i) {
+  ${BOUNCE ? `vec3 baked = vec3(1.0);
+  #ifndef LT_OUTSIDE
+  if (ltBake.w * ltHome.w > 0.5) { baked = ltBaked(i); if (baked.r < 0.0) baked = vec3(1.0); }
+  #endif` : ''}
   // More of it comes from the side of the room where the light is, so a body has a light and a dark side; far from it there is less.
   vec3 to = ltRoomFrom[i].xyz - ltW;
   float d = length(to);
-  return ltRoomAmb[i].rgb * (1.0 + ltRoomFrom[i].w * dot(ltWn, to / (d + 0.4))) * mix(1.2 - 0.75 * smoothstep(0.1, 1.4, d / ltRoomAmb[i].w), 1.3 - 0.75 * smoothstep(0.1, 1.4, d / ltRoomAmb[i].w), ltHaze.w * ltHome.w) * mix(1.0, 1.6 - 1.15 * smoothstep(0.15, 1.2, d / ltRoomAmb[i].w), ltHome.w * (1.0 - ltHaze.w));
+  return ltRoomAmb[i].rgb * (1.0 + ltRoomFrom[i].w * dot(ltWn, to / (d + 0.4))) * mix(1.2 - 0.75 * smoothstep(0.1, 1.4, d / ltRoomAmb[i].w), 1.3 - 0.75 * smoothstep(0.1, 1.4, d / ltRoomAmb[i].w), ltHaze.w * ltHome.w) * mix(1.0, 1.6 - 1.15 * smoothstep(0.15, 1.2, d / ltRoomAmb[i].w), ltHome.w * (1.0 - ltHaze.w))${BOUNCE ? ' * baked' : ''};
 }
 // The light that comes round in the room this spot is in; below zero in no room.
 vec3 ltRoomLight() {
@@ -288,6 +318,10 @@ float ltCorner() {
   #endif
   return c;
 }
+// How much of what comes round is left here, by which way a surface faces and how near a corner it is.
+float ltLeft() {
+  return ltTurned() * ltCorner();
+}
 // The windows' own light while the view moves: bright near the glass, less across the room. The still view does it with real shadows.
 // The ceiling is lit by the whole window at once and by the ground outside, never by one point of it: evenly, a little less right over
 // the window, so it goes from light to less light with no edge. In the still view too, where a window is a cone that never gets up there.
@@ -351,7 +385,7 @@ const SOFT = /* glsl */ `
     vec3 ltSky = mix(mix(vec3(1.0), ltSkyIn.rgb, ltIn), ltOpen * ltSkyIn.rgb, ltInRoom);
     iblIrradiance += (1.0 - ltMode.x) * ltUnder * ltFront() * ltSky * getIBLIrradiance( geometryNormal );
     ltAmb = ltInRoom * max(ltAmb, vec3(0.0));
-    iblIrradiance += (1.0 - ltMode.z) * ltUnder * ltAmb * ltTurned() * ltCorner();
+    iblIrradiance += (1.0 - ltMode.z) * ltUnder * ltAmb * ltLeft();
     if (ltDay.w > 0.5 && ltInRoom > 0.5) iblIrradiance += max(1.0 - ltMode.z, ltCeil()) * ltUnder * ltWindows();
     if (ltPatchIn.w > 0.5 && ltPatchIn.w == ltWhose.y && ltInRoom > 0.5) iblIrradiance += ltUnder * ltBounce() * mix(ltCorner(), 1.0, ltCeil());
     // The home's walls cut open from above: their outer side gets the street's lamps, their dark tops never go black.
@@ -676,7 +710,7 @@ export function installLight() {
 		// A floor in the sun is wood in the sun, not a mirror of it.
 		if ( ltIn > 0.5 && ltMode.y < 0.5 ) { float ltWood = ltFloorSheen() * ( ltWn.y > 0.7 && ltW.y < 0.1 ? 0.2 : 1.0 ); material.specularColor *= ltWood; material.specularF90 *= ltWood; }
 		if ( ltMode.y > 0.5 ) directLight.color = mix( directLight.color, ltMode.z > 0.5
-			? max( ltRoomLight(), vec3( 0.0 ) ) * ltTurned() * ltCorner() * mix( 1.0, ltUnder, mix( 0.6, 0.85, ltHaze.w ) ) * RECIPROCAL_PI * ltMode.w : directLight.color * ltSkyIn.rgb * ( 1.0 - ltHome.w ), ltIn ) * ltFront();
+			? max( ltRoomLight(), vec3( 0.0 ) ) * ltLeft() * mix( 1.0, ltUnder, mix( 0.6, 0.85, ltHaze.w ) ) * RECIPROCAL_PI * ltMode.w : directLight.color * ltSkyIn.rgb * ( 1.0 - ltHome.w ), ltIn ) * ltFront();
 		else if ( ltFar > 0.5 ) directLight.color *= ( 1.0 - 0.5 * ltAgainst() ) * ltHeldWall();
 		if ( ltFar > 0.5 ) { float ltFlare = 1.0 - 0.88 * ltAgainst(); material.specularColor *= ltFlare; material.specularF90 *= ltFlare; }
 		// The sun's patch in a room: never so bright that the floor or the tiles under it are gone.
@@ -685,7 +719,7 @@ export function installLight() {
 			float ltPale = ( 1.0 - ltHome.w ) * ltHaze.w * ( 1.0 - abs( ltWn.y ) ) * smoothstep( 0.4, 0.75, dot( material.diffuseColor, vec3( 0.2126, 0.7152, 0.0722 ) ) );
 			directLight.color *= mix( 1.0, ltInside.x, ltHome.w ) * ltMoonIn.rgb * ( 1.0 - 0.55 * ltPale );
 			// Wood in the sun is a deeper, warmer wood: the curve alone would leave it pale.
-			if ( ltWn.y > 0.7 && ltW.y < 0.1 ) directLight.color *= mix( vec3( 1.0 ), 0.74 * pow( material.diffuseColor / max( dot( material.diffuseColor, vec3( 0.2126, 0.7152, 0.0722 ) ), 0.01 ), vec3( 0.25 ) ), ltHome.w * ltHaze.w );
+			if ( ltWn.y > 0.7 && ltW.y < 0.1 ) directLight.color *= mix( vec3( 1.0 ), 0.9 * pow( material.diffuseColor / max( dot( material.diffuseColor, vec3( 0.2126, 0.7152, 0.0722 ) ), 0.01 ), vec3( 0.25 ) ), ltHome.w * ltHaze.w );
 		}
 		#endif`);
   swap(C, 'lights_fragment_begin', '#if ( NUM_RECT_AREA_LIGHTS > 0 ) && defined( RE_Direct_RectArea )', `#if defined( LT_LIT ) && ( NUM_DIR_LIGHTS > 0 )

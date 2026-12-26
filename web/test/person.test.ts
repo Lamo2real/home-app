@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { AvatarPose } from '../src/engine/avatar';
 import { loadPerson, PERSON_HIPS, PERSON_LEGS } from '../src/engine/person';
+import { lt } from '../src/engine/light/shared';
 import { PERSON_FILE } from '../src/engine/walk-rig';
 import { AT_REST, moveOn, wayToStand } from '../src/lib/gait';
 import { standAt, moveFigure, type Figure } from '../src/lib/third-person';
@@ -243,6 +244,39 @@ describe('the person', () => {
     expect(mean('jeans', top - 0.05, top + 0.01)).toBeLessThan(0.8 * legs);
     expect(mean('jeans', 0, 0.12)).toBeLessThan(0.95 * legs);
     expect(mean('sweater', 1.38, 1.5)).toBeGreaterThan(0.85);
+  });
+  it('his hair thins out over his forehead and before his ears, lies along his head, and keeps his lashes', async () => {
+    const [{ m }] = skins((await person()).object).filter((s) => s.name === 'hair') as [Skin], p = m.geometry.getAttribute('position'), pit = m.geometry.getAttribute('pit');
+    const all = Array.from({ length: p.count }, (_, i) => ({ x: p.getX(i) * 0.9, y: (p.getY(i) + 1) * 0.9, z: p.getZ(i) * 0.9, much: pit.getX(i) }));
+    const mean = (some: typeof all) => { expect(some.length).toBeGreaterThan(10); return some.reduce((n, q) => n + q.much, 0) / some.length; }, front = all.filter((q) => q.z > 0.05);
+    expect(mean(front.filter((q) => q.y > 1.74 && q.y < 1.757))).toBeLessThan(0.6);
+    expect(mean(front.filter((q) => q.y > 1.78))).toBeGreaterThan(0.95);
+    expect(mean(front.filter((q) => q.y < 1.69))).toBe(1); // his lashes
+    // From one hair to those round it, on top of his head: none stands up by itself.
+    const top = all.filter((q) => q.y > 1.76).map((q) => { const d = [q.x, q.y - 1.69, q.z + 0.005], r = Math.hypot(...d); return { d: d.map((v) => v / r), r }; });
+    for (const q of top.filter((_, i) => i % 40 === 0)) { const near = top.filter((o) => q.d.reduce((n, v, k) => n + v * o.d[k]!, 0) > 0.99); expect(q.r - near.reduce((n, o) => n + o.r, 0) / near.length).toBeLessThan(0.005); }
+  });
+  it('his scalp comes up under the hair on his crown, and no painted hair hangs below his hairline', async () => {
+    const all = skins((await person()).object), at = (name: string) => { const p = all.find((s) => s.name === name)!.m.geometry.getAttribute('position'); return Array.from({ length: p.count }, (_, i) => [p.getX(i) * 0.9, (p.getY(i) + 1) * 0.9, p.getZ(i) * 0.9] as const); };
+    const round = (some: ReturnType<typeof at>) => some.map(([x, y, z]) => { const d = [x, y - 1.69, z + 0.005], r = Math.hypot(...d); return { d: d.map((v) => v / r), r }; });
+    // From his scalp up to the middle one of the locks round it: at 9 mm the room showed through between them.
+    const locks = round(at('hair').filter((p) => p[1] > 1.7)), crown = round(at('skin').filter((p) => p[1] > 1.75 && p[2] < 0.01));
+    expect(crown.length).toBeGreaterThan(20);
+    for (const q of crown) { const off = locks.filter((o) => q.d.reduce((n, v, k) => n + v * o.d[k]!, 0) > 0.985).map((o) => o.r - q.r).sort((a, b) => a - b); expect(off[off.length >> 1]!).toBeLessThan(0.0045); }
+    const g = all.find((s) => s.name === 'fade')!.m.geometry, p = at('fade'), ids = Array.from(g.index!.array);
+    const low = ids.filter((_, i) => { const t = ids.slice(i - (i % 3), i - (i % 3) + 3); return new Set(t).size === 3 && t.some((k) => p[k]![1] < 1.754 && p[k]![2] > 0.051); });
+    expect(low).toEqual([]);
+  });
+  it('one shader for all of him: chance decides each hair in the still view, by its picture number, and light runs round skin only', async () => {
+    const made = skins((await person()).object).filter((s) => s.name !== 'eye').map(({ m, name }) => {
+      const s = { uniforms: {} as Record<string, THREE.IUniform>, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader };
+      (m.material as THREE.Material).onBeforeCompile(s as unknown as THREE.WebGLProgramParametersWithUniforms, null as unknown as THREE.WebGLRenderer);
+      return { name, s };
+    });
+    expect(new Set(made.map(({ s }) => s.fragmentShader)).size).toBe(1);
+    for (const { name, s } of made) { expect(s.uniforms.still_, name).toBe(lt.ltShade); expect(s.uniforms.uneven!.value, name).toBe(name === 'skin' ? 1 : 0); expect(s.uniforms.ends!.value, name).toBe(name === 'hair' ? 1 : 0); }
+    expect(made[0]!.s.fragmentShader).toContain('#define RE_Direct personDirect');
+    expect(made[0]!.s.fragmentShader).not.toContain('#include <alphatest_fragment>');
   });
   it('is light enough for a phone: under 50 000 triangles, under 1.3 MB on the way, and his hair is cut out, not see-through; only the short hairs painted on his skin get thinner softly', async () => {
     const all = skins((await person()).object);

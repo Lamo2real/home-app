@@ -87,7 +87,7 @@ function streetOf(el: El): StreetLine | null {
 
 // ---------- houses ----------
 
-const PLASTER = ['#e4ddd0', '#d8c9ac', '#cfae9b', '#b2b3a3', '#b9b5ad', '#d3ba8a', '#c7a57c', '#dcd2bf', '#c9bd9f', '#d6c3a6'] as const, BRICK = ['#8a6153', '#7b5a4f', '#9c7763', '#6e5850'] as const, STONE = ['#b5aea1', '#c3bcae', '#a9a59c'] as const;
+const PLASTER = ['#e4ddd0', '#d8c9ac', '#cfae9b', '#b2b3a3', '#b9b5ad', '#d3ba8a', '#c7a57c', '#dcd2bf', '#c9bd9f', '#d6c3a6', '#ebe6da', '#a8957a', '#c08a3e', '#a4b392', '#98806a', '#b26a4a'] as const, BRICK = ['#8a6153', '#7b5a4f', '#9c7763', '#6e5850'] as const, STONE = ['#b5aea1', '#c3bcae', '#a9a59c'] as const;
 const NAMED: Record<string, string> = { white: '#e6e2d8', black: '#3a3a3a', grey: '#a5a5a2', gray: '#a5a5a2', red: '#8f5146', brown: '#80604c', yellow: '#d9bd82', beige: '#d8c9ac', orange: '#c48a5c', green: '#93a08a', blue: '#8d9dac', pink: '#d3b0a4' };
 /** A colour from the map, calmed: nobody's house is pure red. */
 function colourOf(v: string | undefined): string | null {
@@ -112,7 +112,7 @@ function houseOf(el: El, outline: P2[], holes: P2[][], usual: number, busy: bool
   const cover = roofKind === 'flat' ? 'felt' : /tile/.test(t['roof:material'] ?? '') ? 'clay' : /metal|copper|zinc|tin/.test(t['roof:material'] ?? '') ? 'seam' : small ? (c(6) < 0.7 ? 'clay' : 'felt') : c(6) < 0.62 ? 'seam' : 'clay';
   return {
     outline, holes, base: null, eaves: r2(walls),
-    roof: { kind: roofKind, top: r2(walls + rise), look: cover, ridge: null, color: colourOf(t['roof:colour']) ?? (cover === 'clay' ? pick(['#7f5b4c', '#745144', '#8a6452'], c(9)) : cover === 'seam' ? pick(['#5d6468', '#474d52', '#87949b', '#6f7679', '#a3b8ab'], c(9)) : '#6c6f70') },
+    roof: { kind: roofKind, top: r2(walls + rise), look: cover, ridge: null, color: colourOf(t['roof:colour']) ?? (cover === 'clay' ? pick(['#7f5b4c', '#5f4136', '#96593f', '#8a6452'], c(9)) : cover === 'seam' ? pick(['#5d6468', '#33383c', '#93a0a6', '#6f7679', '#a3b8ab', '#6e3a2d'], c(9)) : pick(['#6c6f70', '#a89f90', '#4b4e51', '#8b877e'], c(9))) },
     wall: { look, color: colourOf(t['building:colour']) ?? pick(look === 'plaster' ? PLASTER : look === 'brick' ? BRICK : STONE, c(10)) },
     windows: { style: modern ? pick(['broad', 'one'] as const, c(7)) : pick(['cross', 'cross', 'two', 'two'] as const, c(7)), floors: shed ? 0 : floors, ground, bay: modern ? 3.2 + 0.8 * c(11) : 2.6 + 0.7 * c(11), width: modern ? 2.2 : 1.1 + 0.25 * c(12), height: modern ? 1.45 : small ? 1.3 : 1.6 + 0.25 * c(13), frame: modern ? '#2f3336' : pick(['#ece6d8', '#e4e0d6', '#5a3a26', '#3f4d44', '#f0ede6'], c(14)) },
     shops: !shed && !small && (!!t.shop || kind === 'retail' || (busy && c(15) < 0.6)),

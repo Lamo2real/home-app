@@ -225,7 +225,7 @@ wall). The numbers are `OPEN` in `web/src/lib/walk-walls.ts`.
 free of rights (CC0; `CREDITS.txt` there says who made what). The file is plain glTF packed with gzip, which every
 browser unpacks by itself: the site's security header allows no WebAssembly, and he needs none. It is fetched while Home
 is at rest, or as you walk in, never before the first view, and is not kept by the service worker.
-`web/scripts/person.mjs` makes it.
+`web/scripts/person.mjs` makes it, `person-folds.mjs` puts the folds in his clothes and `person-face.mjs` does his face, his hair and the creases at elbow and knee.
 
 - **He walks by your steps, not by a recording** (`web/src/lib/gait.ts`, on his own legs). A foot that is down stays
   where it is to within a centimetre, at every speed, round bends and turning on the spot. So it does when he sets off
@@ -270,6 +270,17 @@ is at rest, or as you walk in, never before the first view, and is not kept by t
   way hair grows (round from the crown, forward on top, down at the back), over a darker layer, so nothing pale shows
   between them. They lie in tufts, each a little lighter or darker (`TUFTS`); none stands off the others, for by a window the gaps were bald grey patches. It hardly shines (`SHEEN.hair`). Down the neck the locks get finer and shorter and end over hairs painted on the skin, which get thinner softly (the only part of him that is drawn see-through): no hard lower edge, no specks at the temples. The last locks at the nape go over into the colour of the skin toward their points (`NAPE`), and there each hair ends at a height of its own (`ends` in `engine/person.ts`), and the hair painted
   on the skin under them ends as softly (`person-folds.mjs`): no row of thorns.
+- **His hair is soft at its edge** (`HAIRLINE` and `HAIRS` in `engine/person.ts`). Over his forehead and beside his eyes there are fewer and fewer locks over the last
+  2.5 cm, on the short hairs painted under them: it was a row of dark teeth. While the view moves each point of a lock is there or not, as
+  before; in the still view chance decides, anew for each of its pictures (`ltShade.x`), and their average is fine hair with nothing to sort. On his crown the locks
+  lie along his head (`person-face.mjs`): they stood up in spikes. They still stood up to 9 mm off his scalp there, and near its edge the room showed through as pale specks: his
+  scalp comes up under them. The short hairs painted over his forehead end where his hair does.
+- **Light goes into his skin** (`SKIN`): it runs a quarter further round him than round cloth, and in the half-shade red is what comes out. All of him still has one shader.
+- **His face** (`web/scripts/person-face.mjs`) is painted by where a point is on his head, in the large and the small picture alike: brows hair by hair, the fold
+  of the lid, shade under brow, nose and lower lip, the line of his lips, a hint of beard, redder ears and knuckles. His eyes lie 3 mm deeper and his brows stand
+  out by 1.7 mm, so he has a face from the side too.
+- **Creases where a limb bends** (`crease` in the same script): from the inside of the elbow and the back of the knee they run round the limb and
+  spread. They are part of the same reliefs as the folds, and are there also when the limb is straight, as in worn cloth.
 - He is not part of what can be tapped or picked, and he is not in Home, the tour or the Plan.
 - **While his file is on its way** (offline the first time, a slow line) nobody is drawn, never a cruder figure that is
   then swapped for him: you walk as always, and he fades in as soon as he is there. A file that can't be had is asked for
