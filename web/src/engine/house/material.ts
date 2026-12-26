@@ -29,6 +29,10 @@ import { GLOW, streetGlow } from '../light/street-glow';
 import type { HousePictures } from './pictures';
 
 export const LAMPS = 8;
+/** How strong the lamp over a door is (light/street-glow.ts stDoorLight), the street's own too. */
+export const DOOR_LAMP = 8;
+/** The windows' and the town's light on a wall at night, from the lamps' own measure of the picture's exposure (stGlowAt.w) to 1 at the Night mood. */
+export const TOWN_LIGHT = 5.5;
 /** A picture's size on the wall, metres, and how rough the material is, unless the house says otherwise; how strong its relief, its weather and its tone's own light and dark are. */
 const KINDS: Record<HouseKind, { tile: [number, number]; rough: number; relief: number; stain: number; grain?: number }> = {
   plain: { tile: [2, 2], rough: 0.62, relief: 0, stain: 0.25 },
@@ -151,6 +155,8 @@ float hsNoise(vec2 v) { vec2 i = floor(v), f = fract(v); f = f * f * (3.0 - 2.0 
 // Street lamps as light that falls on a surface at p facing n: straight from the lamps, and back up from the lit street;
 // above it all a town's night sky, which is never black.
 ${GLOW}
+#define DOOR_LAMP ${DOOR_LAMP.toFixed(1)}
+#define TOWN_LIGHT ${TOWN_LIGHT.toFixed(1)}
 vec3 hsStreet(vec3 p, vec3 n) {
   float e = 0.0, all = 0.0, foot = 0.0;
   for (int i = 0; i < ${LAMPS}; i++) {
@@ -165,7 +171,9 @@ vec3 hsStreet(vec3 p, vec3 n) {
   // In a street of its own that light is read off the street's ground, two metres before the wall (light/street-glow.ts).
   vec3 back = vec3(0.0);
   if (stGlowAt.w > 0.0) { vec2 q = p.xz + 2.0 * n.xz - stGlowTurn.zw; q = vec2(q.x * stGlowTurn.x + q.y * stGlowTurn.y, q.x * stGlowTurn.y - q.y * stGlowTurn.x); back = stGlowOf(texture2D(stGlowMap, (q - stGlowAt.xy) * stGlowAt.z), n, up); foot = 0.0; }
-  return back + hsLampTint * (1.7 * e + (all * 0.0003 / (1.0 + high * high) + foot * 0.95 * exp(-up / 3.6)) * (0.75 - 0.6 * n.y)) + all * vec3(0.0008, 0.001, 0.0014) * (0.75 + 0.5 * n.y);
+  // The lamps over the house's own doors (light/street-glow.ts); without a street they come on with the night all the same.
+  vec3 doors_ = stDoorLight(p, n, DOOR_LAMP * (stGlowAt.w > 0.0 ? stGlowAt.w : hsMoon * hsGain * 0.63));
+  return back + doors_ + hsLampTint * (1.7 * e + (all * 0.0003 / (1.0 + high * high) + foot * 0.95 * exp(-up / 3.6)) * (0.75 - 0.6 * n.y)) + all * vec3(0.0008, 0.001, 0.0014) * (0.75 + 0.5 * n.y);
 }
 // What the sky over a town leaves on a roof (n: its face): most of it on what faces up, so a roof keeps its own colour, its seams and its
 // shape in the dark. The moon itself is a real light with shadows; where there is none (Live does not know its place) one side is a little paler (StreetSky.side).
@@ -890,6 +898,9 @@ reflectedLight.indirectDiffuse *= hsOpen; reflectedLight.indirectSpecular *= hsO
 { float over = max(hsPale - 0.3, 0.0) * (1.0 - 0.6 * hsLit), own = dot(hsColour, vec3(0.2126, 0.7152, 0.0722)) / max(hsPale, 0.05); reflectedLight.directDiffuse *= pow(clamp(own, 0.4, 1.4), 3.0 * over) / (1.0 + mix(mix(2.4, 5.0 + 1.2 * hsCutOpen * (1.0 - hsLit), max(hsCutOpen, 0.4 * hsLit)), 3.2, hsOut) * over); }
 reflectedLight.directDiffuse += BRDF_Lambert(material.diffuseColor) * (hsStreet(vHsP, inverseTransformDirection(normal, viewMatrix)) + hsYard(vHsP, inverseTransformDirection(normal, viewMatrix)) + hsFromYard(vHsP, vHsN) * (1.0 + 0.4 * hsOut) + hsOntoLedge(vHsN) * (1.0 - step(0.3, hsRoof[int(vHsMat + 0.5)]))) * hsOpen;
 { reflectedLight.directDiffuse += RECIPROCAL_PI * hsColour * hsMoonlit(inverseTransformDirection(normal, viewMatrix)) * max(hsSheet, 0.85 * (1.0 - abs(vHsN.y))) * mix(1.0, hsOpen, 0.6) * hsHeld(hsColour) / (1.0 + 2.0 * hsPale); }
+// At night a block has the light of its own windows and of its town on it: warm, in soft patches, a little more low down. A dark brick takes it as much as a pale render, or it is a black wall.
+{ float k = hsMoon * (stGlowAt.w > 0.0 ? TOWN_LIGHT * stGlowAt.w : 1.0) * (1.0 - hsOut) * (1.0 - 0.7 * hsCutOpen) * (1.0 - step(0.2, hsRoof[int(vHsMat + 0.5)])) * (1.0 - abs(vHsN.y)) * (1.0 - metalnessFactor);
+  if (k > 0.0) reflectedLight.indirectDiffuse += k * RECIPROCAL_PI * hsColour / (0.1 + 1.5 * dot(hsColour, vec3(0.2126, 0.7152, 0.0722))) * vec3(0.05, 0.035, 0.023) * (0.5 + 0.9 * ltPools(vHsP, vHsN)) * mix(1.05, 0.55, smoothstep(2.0, 20.0, vHsP.y - hsGround)) * hsOpen; }
 // A shop's board and letters under their small lamps, and its cloth with the window's light behind it.
 { float own_ = max(-1.0 - hsMatA[int(vHsMat + 0.5)].w, 0.0); if (own_ > 0.0) reflectedLight.directDiffuse += hsColour * vec3(1.0, 0.76, 0.5) * own_ * hsLit * hsGain * (1.0 - hsOut) * (0.25 + 0.75 * vHsShade); }
 #ifdef LT_LIT
@@ -1030,6 +1041,80 @@ void main() {
 }`,
   }));
 }
+/** How far past a lit window its spill reaches, metres. */
+const SPILL_REACH = { side: 0.45, up: 0.4, down: 1.0 } as const;
+/** How far before the pane the spill is drawn, clear of the wall's face, and about how far in the pane is (house/build.ts `reveal`). */
+const SPILL_OUT = 0.3, SPILL_DEEP = 0.2;
+
+/**
+ * What else of a house's own light shows from outside at night (docs/BUILDING.md "At night"): a soft warm spill on the wall round
+ * each of the neighbours' lit windows, and the glass of the lamp over each door with its small bloom. One draw call.
+ * `glowAt`: metres from the middle and half the size; `glowIn`: the way it faces (x, z), when its window is lit, and 0 a window, 1 a lamp's glass, 2 its bloom.
+ */
+export function nightLightMaterial(u: HouseUniforms, on: { value: number }, lift: { value: number }): THREE.ShaderMaterial {
+  return registerMaterial(new THREE.ShaderMaterial({
+    name: 'house-night-lights', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    uniforms: { hsLit: u.hsLit, hsGain: u.hsGain, hsFade: u.hsFade, glowOn: on, glowLift: lift },
+    vertexShader: `attribute vec4 glowAt; attribute vec4 glowIn; attribute float glowUp; uniform float hsLit; uniform float hsGain; uniform float hsFade; uniform float glowOn; uniform float glowLift; varying vec4 vAt; varying vec3 vGlow; varying float vKind;
+void main() {
+  vKind = glowIn.w; vAt = glowAt;
+  // As the panes decide it (hwLook): a window is lit when enough of the lamps are on for its turn. What belongs to a
+  // window of the part that lifts off (glowUp) goes up and away with it, the whole quad.
+  float lit = (vKind > 0.5 ? step(0.02, hsLit) : step(glowIn.z, hsLit * 0.42)) * mix(hsFade, glowOn, glowUp);
+  vec3 spot = position + vec3(0.0, glowUp * glowLift, 0.0);
+  vec3 warm = mix(vec3(1.0, 0.55, 0.24), vec3(1.0, 0.76, 0.52), fract(glowIn.z * 37.0));
+  vGlow = (vKind > 0.5 ? vec3(1.0, 0.7, 0.4) : warm) * hsGain * hsLit * lit;
+  // A window's spill is drawn clear of the wall and read where the look through it meets the wall, so it does not float before it.
+  if (vKind < 0.5) { vec3 look = (modelMatrix * vec4(spot, 1.0)).xyz - cameraPosition; vAt.xy += vec2(dot(look.xz, vec2(glowIn.y, -glowIn.x)), look.y) / max(-dot(look.xz, glowIn.xy), 0.25 * length(look)) * ${(SPILL_OUT - SPILL_DEEP).toFixed(2)}; }
+  gl_Position = lit > 0.0 ? projectionMatrix * modelViewMatrix * vec4(spot, 1.0) : vec4(2.0, 2.0, 2.0, 1.0);
+}`,
+    fragmentShader: `varying vec4 vAt; varying vec3 vGlow; varying float vKind;
+void main() {
+  vec2 p = vAt.xy, h = vAt.zw;
+  float light;
+  if (vKind > 1.5) { float r = length(p / h); light = 0.2 * pow(max(1.0 - r, 0.0), 2.5); }
+  else if (vKind > 0.5) light = 2.6;
+  else {
+    vec2 off = max(abs(p) - h, 0.0);
+    if (off.x + off.y <= 0.0) discard;
+    float under = step(p.y, 0.0) * (1.0 - smoothstep(-0.2, 0.2, abs(p.x) - h.x));
+    float edge = (1.0 - smoothstep(0.2, ${SPILL_REACH.side.toFixed(2)}, off.x)) * (1.0 - smoothstep(0.6, ${SPILL_REACH.down.toFixed(2)}, off.y));
+    light = (0.028 * exp(-dot(off, off) / 0.045) + 0.028 * under * exp(-off.y / 0.4)) * edge;
+  }
+  gl_FragColor = vec4(vGlow * light, 1.0);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}`,
+  }));
+}
+/** The quads and lamp glasses of `nightLightMaterial`. `windows`: each neighbour's window that may light up, with its turn (0..1); `up`: it lifts off with the house. */
+export function nightLights(windows: readonly { at: THREE.Vector3; n: readonly [number, number]; wide: number; tall: number; rank: number; up: boolean }[], doors: readonly { glass: readonly [number, number, number]; n: readonly [number, number, number] }[]): THREE.BufferGeometry {
+  const pos: number[] = [], at: number[] = [], extra: number[] = [], ups: number[] = [], index: number[] = [];
+  const quad = (corners: readonly (readonly [number, number, number])[], local: readonly (readonly [number, number])[], half: readonly [number, number], n: readonly [number, number], rank: number, kind: number, up = false) => {
+    const k = pos.length / 3;
+    corners.forEach((c, j) => { pos.push(...c); at.push(local[j]![0], local[j]![1], ...half); extra.push(n[0], n[1], rank, kind); ups.push(up ? 1 : 0); });
+    index.push(k, k + 1, k + 2, k, k + 2, k + 3);
+  };
+  const CORNERS = [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const;
+  for (const w of windows) {
+    const [nx, nz] = w.n, hw = w.wide / 2, hh = w.tall / 2;
+    const local = CORNERS.map(([x, y]): [number, number] => [x * (hw + SPILL_REACH.side), y * (hh + (y > 0 ? SPILL_REACH.up : SPILL_REACH.down))]);
+    quad(local.map(([u, v]) => [w.at.x + nz * u + nx * SPILL_OUT, w.at.y + v, w.at.z - nx * u + nz * SPILL_OUT]), local, [hw, hh], w.n, w.rank, 0, w.up);
+  }
+  for (const d of doors) {
+    const n: [number, number] = [d.n[0], d.n[2]], [x, y, z] = d.glass;
+    const at_ = (u: number, v: number, out: number): [number, number, number] => [x + n[1] * u + n[0] * out, y + v, z - n[0] * u + n[1] * out];
+    // The glass: its face, and seen from below or above.
+    quad(CORNERS.map(([a, b]) => at_(a * 0.13, b * 0.07, 0.09)), CORNERS, [1, 1], n, 0, 1);
+    quad(CORNERS.map(([a, b]) => at_(a * 0.13, -0.07, b > 0 ? 0 : 0.09)), CORNERS, [1, 1], n, 0, 1);
+    quad(CORNERS.map(([a, b]) => at_(a * 0.7, b * 0.55, 0.16)), CORNERS.map(([a, b]): [number, number] => [a * 0.7, b * 0.55]), [0.7, 0.55], n, 0, 2);
+  }
+  const g = new THREE.BufferGeometry().setIndex(index);
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('glowAt', new THREE.Float32BufferAttribute(at, 4)); g.setAttribute('glowIn', new THREE.Float32BufferAttribute(extra, 4));
+  g.setAttribute('glowUp', new THREE.Float32BufferAttribute(ups, 1));
+  return g;
+}
+
 /** How far that light reaches past the window, metres. */
 export const GLOW_REACH = { side: 0.6, up: 0.6, down: 1.1 } as const;
 /** How far in the glass stands. */

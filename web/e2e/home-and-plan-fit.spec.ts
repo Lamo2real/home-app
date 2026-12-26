@@ -313,7 +313,16 @@ test('choosing furniture or a lamp on a phone leaves the whole plan in sight, an
   expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize()!.width);
   await last.click();
   await expect(sheet).toHaveAttribute('data-open', 'false');
-  await expect.poll(tops).toEqual(before);
+  // If the names do not come back, say what floats over the plan, so a build machine's log tells why.
+  await expect.poll(tops).toEqual(before).catch(async (e: Error) => {
+    const state = await page.evaluate(() => ({
+      over: [...document.querySelectorAll('.plan-toolbar, .plan-drawing, .plan-hint, .plan-scale, .plan-compass, .plan-panel, .plan-canvas')]
+        .map((n) => { const r = n.getBoundingClientRect(); return `${n.getAttribute('class')} y${Math.round(r.y)} ${Math.round(r.width)}x${Math.round(r.height)} ${(n.textContent ?? '').slice(0, 60)}`; }),
+      names: [...document.querySelectorAll('.pl-room-label')].map((n) => { const r = n.getBoundingClientRect(); return `${n.textContent} ${Math.round(r.x)},${Math.round(r.y)}`; }),
+      furniture: document.querySelectorAll('.pl-furniture > *').length,
+    }));
+    throw new Error(`${e.message}\nOn the plan: ${JSON.stringify(state)}`);
+  });
 });
 
 test('in a narrow window the keys on Home stay small and the sun line keeps off the home\'s sign', async ({ page }, info) => {

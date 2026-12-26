@@ -397,9 +397,18 @@ sills, cornices and old copper are held back under the night sky (`hsHeld`; `stH
 pavement sends back fades over the lowest two floors (`hsStreet`; added up in the shader: no real lights). Over that a wall has the moon on one side and the town's cool sky on the others (`hsDim`), and until the house opens a faint cool light on its roofs and upper walls, held back on pale ones, as the houses round it have. The lamps themselves are not drawn here; a street can say where its own stand
 (`setLamps`).
 
+**Lamps over the doors.** Every door, gate and garage at street level has a small lamp just over it, taken from the spec's own
+openings, so any house gets them. Its glass and a small bloom are drawn, and the sixteen nearest the home light the wall, the
+yard and the street round them (`stDoor` in `light/street-glow.ts`: added up in the shader, no real lights).
+**The neighbours' lit windows** lay a soft warm spill on the wall round them and under the sill (`nightLightMaterial`: one draw
+together with the lamps' glass, made the first time the lamps come on; gone from inside, and above the floor the house opens on).
+**No wall is black.** Where no lamp reaches, a wall takes a little warm light from the town's windows, in soft patches: a dark
+brick as much as a pale render, a little less higher up, so red brick still reads as red. The houses round it take the same, and
+their roofs a little of it (docs/STREET.md "Light"). None of these three is there without a graphics card.
+
 ### Cheap
 
-Seven draw calls for the house (eight at night), nine with the ground, and one shadow picture that is drawn again only when the sun or the cut
+Seven draw calls for the house (nine at night), nine with the ground, and one shadow picture that is drawn again only when the sun or the cut
 moves. 0 frames while still. The house is built from the layout when the engine starts, so it is in the first frame. Phones
 and the low quality path take the smaller pictures. When the graphics card throws everything out (a phone that slept), the
 pictures are put in again, one a frame; until they are back the materials are plain.
