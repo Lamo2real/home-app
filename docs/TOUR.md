@@ -171,9 +171,14 @@ No energy number: Hue does not report watts, and a guess from bulb types would b
   on before a step was seen; the walls go on to the first room as soon as they are up (`lib/tour-play.ts`).
 - **Computer or phone layout** is chosen by the window, not the device: the computer layout from 1100 × 640
   (side inset 32 px, HUD 300 px, card 320 px below 1300 wide), the docked phone layout below it.
-  **In a low window** (under 560 high and at least 640 wide: a laptop's page at 200 %, a phone on its side) the words
-  stand left, the card or the room list right and the home between them, so nothing lies on the plan; a longer list
-  scrolls. The owner's letter size counts as the window's: letters twice as large get the layout of a window half as
+  **In a low window** (under 560 high and at least 560 wide: a laptop's page at 200 %, a phone on its side; and under
+  640 high from 900 wide, a short computer window) the words stand left, the card or the room list right and the home
+  between them, so nothing lies on the plan. Under 500 high the list is two rooms a line, each area under its name, so
+  seven rooms show at once; a longer list scrolls.
+  **On a short phone held upright** (under 600 high, as 320 × 568) the words are smaller and the walls' bar stands
+  beside them, so they end above the plan. Under 360 wide each room's area stands under its name, and under 400 wide
+  each of the three numbers is as wide as it is, so no name is cut and no size breaks in two
+  (`web/e2e/small-screens.spec.ts` checks the boxes). The owner's letter size counts as the window's: letters twice as large get the layout of a window half as
   large (`tourLayout`, `textScale`, `sideSizes` in `lib/tour-play.ts`). Under 740 wide the two columns are narrower
   (140 and 216), so the keys stay off the list. In a docked window from 900 wide the plan's room list is four in a
   line and the plan comes down to it, so its names fit.

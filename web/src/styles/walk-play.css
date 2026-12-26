@@ -87,6 +87,10 @@
   .walk-map-box[data-big='true'] { --map: 176px; }
 }
 @media (max-width: 479px) { .walk-map-box[data-big='true'] { --map: 222px; } }
+/* A low window, with a mouse too: the settings card scrolls, so that no row of it is above the window. */
+@media (max-height: 500px) {
+  .walk-settings { bottom: calc(12px + var(--safe-b)); max-height: calc(100% - 24px - var(--safe-b)); overflow-y: auto; }
+}
 /* A phone held upright: the lamp's name stands over the dot and over your head; under the dot it lay on your shoulder. */
 @media (pointer: coarse) and (orientation: portrait) {
   .walk-aim-live .walk-aim:not([data-beside]) { top: auto; bottom: calc(50% + 34px); }
@@ -210,3 +214,26 @@
 @media (min-width: 480px) and (max-width: 1400px) { .scene-chip .scene-chip-dark { display: none; } } /* its picture has the sign, or the words */
 @media (min-width: 1401px) and (min-height: 501px) { .stage[data-walk='true'] .photo-none { display: none; } } /* the words stand beside it */
 .scene-chip .photo-mood:not([data-wait]) { background: #24252a; }
+
+/* The unlinked room's line over the shelf never lies on a thumb's control (docs/WALK.md "The line about scenes").
+   From 480 wide it stands between the stick (or the small map) and the lamp's key. */
+@media (min-width: 480px) {
+  .stage[data-walk='true']:has(.walk-stick, .walk-map-box) .scenebar-wrap > .scope-note.wrap { margin: 0 144px 0 128px; padding: 6px 12px; font-size: var(--fs-s); line-height: 1.35; }
+}
+/* A phone held upright has no room beside them: they stand over it. */
+@media (max-width: 479px) {
+  .stage[data-walk='true']:has(.scenebar-wrap > .scope-note) :is(.walk-stick, .chip.walk-hand) { margin-bottom: calc(var(--note-h, 0px) + 8px); }
+}
+/* A short window: while the walking tip is up, the line waits for it to go. */
+@media (max-height: 600px) {
+  .stage[data-walk='true']:has(.walk-hint) .scenebar-wrap > .scope-note { opacity: 0; pointer-events: none; } /* still read aloud */
+  .stage[data-walk='true']:has(.walk-hint):has(.scenebar-wrap > .scope-note) :is(.walk-stick, .chip.walk-hand) { margin-bottom: 0; }
+}
+/* The lowest, a small phone on its side: the stick's words sit close on it, under the room's key, and the tip has the
+   middle to itself. */
+@media (max-height: 340px) {
+  .stage[data-walk='true'] .walk-stick { width: 108px; height: 108px; bottom: var(--above-scenes); }
+  .walk-stick-say { bottom: calc(100% + 2px); }
+  .walk-aim-live:has(~ .walk-hint) .walk-aim { opacity: 0; }
+}
+

@@ -201,6 +201,10 @@ describe('layout', () => {
     expect([tourLayout(756, 491), tourLayout(874, 402)]).toEqual(['side', 'side']);
     expect(tourLayout(480, 500)).toBe('tight'); // no height, and no width beside the home either
     expect([tourLayout(1512, 982, 2), tourLayout(402, 874, 2)]).toEqual(['side', 'tight']);
+    // The smallest phone on its side, and a wide window too short for the computer layout: a docked card would lie on the home.
+    expect([tourLayout(568, 320), tourLayout(1280, 600), tourLayout(1280, 640), tourLayout(800, 600)]).toEqual(['side', 'side', 'wide', 'dock']);
+    const small = sideSizes(1, 568);
+    expect(568 - 2 * small.gutter - small.hud - small.card, 'something of the home between the columns at 568').toBeGreaterThanOrEqual(150);
     // Something is left between the columns for the home, and for the three keys under it.
     for (const w of [640, 756, 874]) { const s = sideSizes(); expect(w - 2 * s.gutter - s.hud - s.card).toBeGreaterThanOrEqual(160); }
   });

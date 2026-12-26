@@ -97,6 +97,9 @@ A game controller does all of it too ("A game controller").
 - The scene bar stays, so you can try every scene from where you stand. On a computer or a tablet it is one low row while you
   walk, a small picture beside each name: it lies on the floor in front of you, not across your legs. In a room no Hue room is linked to, it
   stays too, with a short note that its scenes change the whole home.
+- **The line about scenes** (a room no Hue room is linked to) never lies on a control. From 480 wide it stands between
+  the stick (or the small map) and the lamp's key; on a phone held upright both stand over it. In a window up to 600
+  high it waits while the walking tip is up (`walk-play.css`, `web/e2e/small-screens.spec.ts`).
 - The name under the dot says whether the lamp is on, and "Can’t reach this lamp" when Hue can't reach it; such a
   lamp is not switched (the error sound plays), the same as in the light panel.
 - The view is wider when you walk in (70° through your own eyes instead of 32°; "Seen from behind" has its own), the
