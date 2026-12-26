@@ -322,15 +322,18 @@ function shows(saved: HomeLayout, copy: HomeLayout, theirs: HomeLayout): boolean
  * and then made thicker over there stays one wall. Null on any doubt, for what the copy had is not sent again: two
  * devices can draw the same wall, so its other changes must be in theirs too, and the server's version must have moved
  * twice (that save, then theirs). The oldest copy that explains it.
+ * `spent`: a copy's marks that had left this window before without the rest of it (kept here, another window can have
+ * saved them), so finding them in theirs says nothing about this copy.
  */
-function landed(saved: HomeLayout | null, copies: HomeLayout[], theirs: HomeLayout): HomeLayout | null {
+function landed(saved: HomeLayout | null, copies: HomeLayout[], theirs: HomeLayout, spent: (copy: HomeLayout) => string[] | undefined): HomeLayout | null {
   if (!saved || theirs.version < saved.version + 2) return null;
   const had = marks(saved);
   const there = marks(theirs);
   const added = copies.map((copy) => ({ copy, new: [...marks(copy)].filter((m) => !had.has(m)) }));
   const proven = added.flatMap((a) => a.new.filter((m) => there.has(m)));
   if (!proven.length) return null;
-  return added.find((a) => proven.every((m) => a.new.includes(m)) && shows(saved, a.copy, theirs))?.copy ?? null;
+  return added.find((a) => proven.every((m) => a.new.includes(m)) && proven.some((m) => !spent(a.copy)?.includes(m))
+    && shows(saved, a.copy, theirs))?.copy ?? null;
 }
 
 type Keyed = { id: string };
@@ -571,6 +574,10 @@ export class Store {
    */
   private tried: string[] = [];
   private copies: HomeLayout[] = [];
+  /** Each mark of a plan that left this window (kept here or sent): all the marks of the first one that had it. */
+  private firstLeft = new Map<string, Set<string>>();
+  /** For a copy in `copies`: its marks that can't show it arrived (`landed`). */
+  private spent = new WeakMap<HomeLayout, string[]>();
   /** What this device keeps of the unsaved layout, as written. */
   private kept: Kept | null = null;
   /** Other windows' copies whose changes this one holds: they go once that is written here, or the server has it. */
@@ -738,8 +745,10 @@ export class Store {
       let layout = unsent ? this.bringBack(unsent, loaded) : loaded;
       // Changed in two windows: the other one's changes go on top too.
       for (const o of others) {
-        const from = (loaded && landed(o.base, o.copies, loaded)) ?? o.base;
-        layout = rebaseLayout(from, withCleanBuilding(withCleanSite(o.layout)), layout!);
+        const from = (loaded && landed(o.base, o.copies, loaded, (c) => o.spent?.[o.copies.indexOf(c)])) ?? o.base;
+        const theirCopy = withCleanBuilding(withCleanSite(o.layout));
+        layout = rebaseLayout(from, theirCopy, layout!);
+        this.leaves(theirCopy);
       }
       // Nothing saved yet: start from the demo geometry without its links, once. A later boot
       // keeps the lamps already placed this session instead of stripping them again. Every window
@@ -1708,7 +1717,20 @@ export class Store {
     if (!this.tried.includes(p)) this.tried = [...this.tried.slice(-19), p];
     if (this.state.online && this.copies.length < MAX_COPIES && !this.copies.some((c) => print(c) === p)) {
       this.copies = [...this.copies, copy];
+      const had = this.savedLayout ? marks(this.savedLayout) : new Set<string>();
+      const added = [...marks(copy)].filter((m) => !had.has(m));
+      this.spent.set(copy, added.filter((m) => {
+        const first = this.firstLeft.get(m);
+        return !!first && !added.every((other) => first.has(other));
+      }));
     }
+    this.leaves(copy);
+  }
+
+  /** `layout` is on its way out of this window: what it has can reach the server by another road from now on. */
+  private leaves(layout: HomeLayout) {
+    const all = marks(layout);
+    for (const m of all) if (!this.firstLeft.has(m)) this.firstLeft.set(m, all);
   }
 
   /** The server's copy, checked. Null when it has none. */
@@ -1722,7 +1744,8 @@ export class Store {
     // Theirs is what this device started from, or sent without hearing back: nobody else changed anything.
     const now = print(theirs);
     if (this.tried.includes(now) || (this.savedLayout && print(this.savedLayout) === now)) return { ...local, version: theirs.version };
-    return rebaseLayout(landed(this.savedLayout, this.copies, theirs) ?? this.savedLayout, local, theirs);
+    const from = landed(this.savedLayout, this.copies, theirs, (c) => this.spent.get(c)) ?? this.savedLayout;
+    return rebaseLayout(from, local, theirs);
   }
 
   /** Changes the server never got, on top of what it has now (`loaded`, null when it has nothing). */
@@ -1731,6 +1754,11 @@ export class Store {
     this.savedLayout = unsent.base;
     this.tried = [...unsent.tried, print(layout)]; // it may have been on its way when Lumen was closed
     this.copies = [...unsent.copies];
+    // Kept by an earlier visit: what left then, and which marks of its copies were already known elsewhere.
+    if (!this.unsaved) {
+      unsent.copies.forEach((c, i) => { this.spent.set(c, unsent.spent?.[i] ?? []); this.leaves(c); });
+      this.leaves(layout);
+    }
     return loaded ? this.onTopOf(loaded, layout) : layout;
   }
 
@@ -1753,8 +1781,10 @@ export class Store {
     const sub = this.state.me?.user.sub;
     if (this.provider.kind !== 'hue' || !sub || !this.unsaved || !this.stillHere()) return;
     const copies = this.copies.slice(0, KEPT_COPIES); // not all of them: the storage is small
+    const spent = copies.map((c) => this.spent.get(c) ?? []);
     const was = this.kept;
-    this.kept = keepUnsent(sub, { base: this.savedLayout, layout: this.state.layout, tried: this.tried, copies }, was, !this.state.online);
+    this.leaves(this.state.layout);
+    this.kept = keepUnsent(sub, { base: this.savedLayout, layout: this.state.layout, tried: this.tried, copies, spent }, was, !this.state.online);
     if (this.kept && this.kept !== was) this.dropMerged(); // written
   }
 

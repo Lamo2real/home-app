@@ -14,6 +14,8 @@ export type Unsent = {
   tried: string[];
   /** Some of those copies themselves: what another device changed on top of one is told from what it did before. */
   copies: HomeLayout[];
+  /** For each of `copies`, what in it can't show that it arrived (Store `landed`). */
+  spent?: string[][];
 };
 
 /** Where one window's copy is, and exactly what was written there. */
@@ -27,6 +29,8 @@ const isLayout = (v: unknown): v is HomeLayout => {
   return !!l && typeof l === 'object' && typeof l.version === 'number' && typeof l.name === 'string'
     && [l.rooms, l.walls, l.furniture, l.fixtures].every(Array.isArray);
 };
+
+const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
 
 function allKeys(): string[] {
   try {
@@ -45,8 +49,9 @@ export function readUnsent(sub: string): (Unsent & { kept: Kept })[] {
       if (!v || !isLayout(v.layout)) return [];
       return [{
         base: isLayout(v.base) ? v.base : null, layout: v.layout,
-        tried: Array.isArray(v.tried) ? v.tried.filter((x): x is string => typeof x === 'string') : [],
+        tried: strings(v.tried),
         copies: Array.isArray(v.copies) ? v.copies.filter(isLayout) : [],
+        spent: Array.isArray(v.copies) ? v.copies.flatMap((c, i) => (isLayout(c) ? [strings(v.spent?.[i])] : [])) : [],
         kept: { key, text },
       }];
     } catch { return []; }

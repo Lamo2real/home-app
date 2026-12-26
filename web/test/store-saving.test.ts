@@ -613,3 +613,29 @@ it('the Plan\'s sign stands while a change is not on the server, also after Dism
   await vi.advanceTimersByTimeAsync(60_000);
   expect(s.get().notSaved).toBe(false);
 });
+
+describe('a wall a second window saved for this one does not prove that a later save from here arrived', () => {
+  const wall = (s: Store, x: number) => s.editLayout((l) => addWall(l, [x, 20], [x + 2, 20]));
+
+  it.each([['still open', false], ['closed and opened again', true]])('the newer wall stays when this window is %s', async (_how, closed) => {
+    const { p, s } = await home();
+    const walls = p.stored!.walls.length;
+    s.setOnline(false);
+    p.onSave = offline;
+    wall(s, 20);
+    await saved(); // kept on the device
+    p.onSave = null;
+    await bootStore(p); // a second window takes it along and saves it
+    await saved();
+    p.commitLayout({ ...structuredClone(p.stored!), name: 'THEIRS' }); // and saves once more
+    p.onSave = offline;
+    wall(s, 30);
+    await saved();
+    s.setOnline(true); // this window's first request with the internet back gets nowhere
+    await saved();
+    p.onSave = null;
+    if (closed) await bootStore(p);
+    await vi.advanceTimersByTimeAsync(70_000);
+    expect(p.stored!.walls.slice(walls).map((w) => w.a[0]).sort()).toEqual([20, 30]);
+  });
+});
