@@ -1,8 +1,6 @@
 /**
  * The house made up from a map outline (engine/house/auto.ts, docs/BUILDING.md "Without a HouseSpec"): whatever
- * outline, floors and roof a map gives, what comes out is a house `cleanHouse` takes as a file of its own. Not
- * covered: a tower of 80 floors and more with 20 walls and more can hold more windows than a file may (3000). The
- * app draws it all the same, as it never reads a made-up house as a file.
+ * outline, floors and roof a map gives, what comes out is a house `cleanHouse` takes as a file of its own.
  */
 import { describe, expect, it } from 'vitest';
 import type { Building } from '../../shared/contract';
@@ -67,6 +65,45 @@ describe('a made-up house (docs/BUILDING.md "Without a HouseSpec")', () => {
       if (error) wrong.push(`${levels} floors, ${w} x ${d}: ${error}`);
     }
     expect(wrong).toEqual([]);
+  });
+
+  it('keeps within the windows a house file may hold, for a tower of many floors and many walls', () => {
+    const wrong: string[] = [];
+    for (const levels of [80, 120, 200]) for (const walls of [20, 40, 90, 200]) {
+      const r = Math.max(20, walls), footprint = Array.from({ length: walls }, (_, i): P => [Math.cos((i / walls) * Math.PI * 2) * r, Math.sin((i / walls) * Math.PI * 2) * r]);
+      const spec = autoHouse({ footprint, levels, levelHeight: 3, floor: 1, roof: 'flat', origin: [0, 0] }), error = cleanHouse(spec).error;
+      if (error) wrong.push(`${levels} floors, ${walls} walls: ${error}`);
+      // What is left still looks lived in: at least half as many windows as fit, up every floor, and the front door.
+      const grids = spec.bodies[0]!.fronts.flatMap((f) => f.windows ?? []);
+      expect(grids.reduce((n, g) => n + g.x.length * g.z.length, 0), `${levels} floors, ${walls} walls`).toBeGreaterThan(1500);
+      expect(new Set(grids.flatMap((g) => g.z)).size, `${levels} floors, ${walls} walls`).toBeGreaterThanOrEqual(levels);
+      expect(grids.some((g) => g.window === 'door'), `${levels} floors, ${walls} walls`).toBe(true);
+    }
+    expect(wrong).toEqual([]);
+  });
+
+  it('spreads a huge round tower’s blank walls all round it, and leaves the narrow walls of an uneven one blank first', () => {
+    const tower = (footprint: P[], levels: number) => {
+      const body = autoHouse({ footprint, levels, levelHeight: 3, floor: 1, roof: 'flat', origin: [0, 0] }).bodies[0]!, o = body.outline;
+      const long = o.map((p, i) => Math.hypot(o[(i + 1) % o.length]![0] - p[0], o[(i + 1) % o.length]![1] - p[1]));
+      return { long, lit: body.fronts.map((f) => !!f.windows), door: body.fronts.map((f) => !!f.windows?.some((g) => g.window === 'door')) };
+    };
+    // Sides of 2π m, and of 6.5 m: there the centimetre the outline is rounded to puts some on each side of a half.
+    for (const side of [2 * Math.PI, 6.5]) for (const levels of [80, 120, 200]) for (const walls of [20, 40, 90, 91, 200]) {
+      const r = side / (2 * Math.sin(Math.PI / walls)), { lit } = tower(Array.from({ length: walls }, (_, i): P => [Math.cos((i / walls) * Math.PI * 2) * r, Math.sin((i / walls) * Math.PI * 2) * r]), levels);
+      let run = 0, blind = 0;
+      for (let i = 0; i < lit.length * 2; i++) { run = lit[i % lit.length] ? 0 : run + 1; blind = Math.max(blind, run); }
+      // No side is blind: from one wall with windows to the next is at most twice as far as if they stood evenly.
+      expect(blind, `${side} m, ${levels} floors, ${walls} walls`).toBeLessThan((2 * lit.length) / lit.filter(Boolean).length);
+    }
+    // Uneven walls: never a blank one clearly wider than one with windows (the door's wall keeps its own).
+    for (let seed = 1; seed <= 100; seed++) {
+      let s = seed;
+      const rnd = () => (s = (s * 48271) % 2147483647) / 2147483647, walls = 40 + Math.floor(rnd() * 60);
+      const { long, lit, door } = tower(Array.from({ length: walls }, (_, i): P => { const a = ((i + 0.7 * rnd()) / walls) * Math.PI * 2; return [Math.cos(a) * walls * 1.2, Math.sin(a) * walls * 1.2]; }), 120);
+      const widestBlank = Math.max(0, ...long.filter((_, i) => !lit[i])), narrowestLit = Math.min(...long.filter((_, i) => lit[i] && !door[i]));
+      expect(widestBlank, `seed ${seed}`).toBeLessThan(narrowestLit + 0.6);
+    }
   });
 
   it('keeps the balcony over the door inside a street wall of one or two windows', () => {

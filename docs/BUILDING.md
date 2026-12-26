@@ -303,7 +303,9 @@ stays pitched round a courtyard unless the wings are too narrow to carry it. Win
 some houses have flower boxes. An old street front of four floors or more is dressed by the same number: bay windows
 one in from its ends or one in its middle, an iron balcony over the door, stones at its corners, arches under the cornice. A
 newer house has balconies in columns, a plain oblong under a pitched roof mostly has gables, an old one dormers. The front door is on the street wall the first view looks at. A big block (700 windows
-or more) has plain windows without stone, and a huge one never more than about 1,500 windows. It is a guess: a believable
+or more) has plain windows without stone, and a huge one about 1,500 windows. A tower of very many floors and walls, where
+each wall's one column would come to more than the 3,000 a house file holds, leaves its narrowest walls blank, the ones
+about as wide spread all round it, and never the front door's. It is a guess: a believable
 house of that size, not your house.
 
 ### The demo house

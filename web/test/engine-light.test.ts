@@ -562,6 +562,14 @@ describe('joining the light (docs/LIVE-SUN.md "Joining the light")', () => {
     expect(m.fragmentShader).toContain('uniform vec4 ltOut;');
   });
 
+  it('joining an outside material a second time adds nothing: the define is an empty string, which counts as false', () => {
+    const m = registerMaterial(new THREE.ShaderMaterial({ fragmentShader: 'void main() {\n#include <tonemapping_fragment>\n}' }));
+    const once = m.fragmentShader;
+    registerMaterial(m);
+    expect(m.fragmentShader).toBe(once);
+    expect(m.fragmentShader.match(/uniform vec4 ltOut;/g)).toHaveLength(1);
+  });
+
   it('a finished picture says so, and gets the numbers for its way back through the still view’s curve', () => {
     const photo = registerMaterial(new THREE.ShaderMaterial({ toneMapped: false }), { outside: false, finished: true });
     const line = registerMaterial(new THREE.LineBasicMaterial({ toneMapped: false }), { outside: false, finished: true });
