@@ -91,6 +91,63 @@ test('forgot password: code by email, new password, back to sign in', async ({ p
   expect(seen).toEqual(['ForgotPassword', 'ConfirmForgotPassword']);
 });
 
+/** Everything on the card that is pressed is at least 48 px high, and nothing runs off the side. */
+async function easyToPress(page: Page) {
+  for (const el of await page.locator('.auth-card').locator('button, a, input:not([type=checkbox], [hidden]), label.consent-tick').all()) {
+    expect((await el.boundingBox())!.height, await el.evaluate((e) => e.outerHTML.slice(0, 90))).toBeGreaterThanOrEqual(47.5);
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+}
+
+test('make an account: the box, the emailed code, the tick is recorded and they are in', async ({ page }, info) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  const seen = await deployed(page);
+  const ticks: unknown[] = [];
+  await page.route('**/api/consent', (r) => {
+    ticks.push([r.request().method(), r.request().postDataJSON()]);
+    return r.fulfill({ json: { consent: { subscribed: true, exempt: false, version: '1', at: null, how: 'signup' } } });
+  });
+  await page.goto('/');
+  await easyToPress(page);
+  await page.screenshot({ path: `${SHOTS}/${info.project.name}-signup-start.png` });
+  await page.getByRole('button', { name: 'Make an account' }).click();
+  await expect(page.getByRole('heading', { name: 'Make an account' })).toBeVisible();
+
+  const make = page.getByRole('button', { name: 'Make my account' });
+  await page.getByLabel('Your name').fill('Kim');
+  await page.getByLabel('Email', { exact: true }).fill('me@example.com');
+  await page.getByLabel('Password', { exact: true }).fill('A-much-better-Passw0rd');
+  const tick = page.getByRole('checkbox', { name: 'Lumen is free. In return, you get emails from Lumen' });
+  await expect(tick).not.toBeChecked();
+  await make.click();
+  await expect(page.getByRole('alert')).toHaveText('Tick the box first.');
+  expect(seen).toEqual([]);
+  await easyToPress(page);
+  await page.screenshot({ path: `${SHOTS}/${info.project.name}-signup.png`, fullPage: true });
+  await tick.check();
+  await make.click();
+
+  await expect(page.getByRole('heading', { name: 'Check your email' })).toBeVisible();
+  // A phone may load Lumen again while somebody is in their email: the code screen is still there.
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Check your email' })).toBeVisible();
+  await page.getByRole('button', { name: 'Send a new code' }).click();
+  await expect(page.getByRole('status')).toHaveText('New code sent. Use the newest one.');
+  await easyToPress(page);
+  await page.screenshot({ path: `${SHOTS}/${info.project.name}-signup-code.png` });
+  await page.getByLabel('6-digit code').fill('123456');
+  await page.getByRole('button', { name: 'Finish' }).click();
+  // The reload forgot the password (it is never stored): they type it once.
+  await expect(page.getByRole('status')).toHaveText('Your account is ready. Type your password.');
+  await page.getByLabel('Password', { exact: true }).fill('A-much-better-Passw0rd');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: isPhone(info) ? 'Getting started' : 'Settings' })).toBeVisible();
+  expect(seen).toEqual(['SignUp', 'ResendConfirmationCode', 'ConfirmSignUp', 'InitiateAuth']);
+  expect(ticks).toEqual([['PUT', { subscribed: true, version: '1', how: 'signup' }]]);
+  expect(errors).toEqual([]);
+});
+
 /** What the running store says: the demo home must never stand in for somebody's own. */
 const mode = (page: Page) => page.evaluate(() => window.__lumenStore!.get().mode);
 

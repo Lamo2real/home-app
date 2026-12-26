@@ -13,9 +13,21 @@ chose this: a **required tick**, and **leaving the list ends access**. CONTRACT.
 
 1. Opens Lumen and presses **Make an account**: name, email, password.
 2. Ticks the box (it cannot be skipped): "Lumen is free. In return, you get emails from Lumen (news and offers). You
-   can stop them any time, but then Lumen stops working for you." Next to it: **Terms and privacy** (a draft page).
-3. Gets a 6-digit code by email (Lumen's own words, `mail.py`) and types it. Nothing works before this.
+   can stop them any time, but then Lumen stops working for you."
+3. Gets a 6-digit code by email (Lumen's own words, `mail.py`) and types it. Nothing works before this. **Send a new
+   code** sends another.
 4. Is signed in, and lands in **Getting started** ([GETTING-STARTED.md](GETTING-STARTED.md)).
+
+The screens are `web/src/ui/SignIn.tsx`; they call Cognito's `SignUp`, `ConfirmSignUp` and `ResendConfirmationCode`
+(`web/src/auth/auth.ts`). `SignUp` sends only `name` as an attribute: the app may not write `email`, and Cognito fills
+it in from the username. **Make an account** is not offered on an invite's link.
+
+Nobody gets stuck half way:
+
+- A phone may load Lumen again while the person reads their email: the code screen comes back (kept in the tab).
+  After that the password is no longer in memory, so they type it once to sign in.
+- Signing in, or making the account again, before the code was typed sends a new code and asks for it.
+- An address that already has an account says so and offers **Sign in**.
 
 The owner has nothing to do per sign-up. **Add a person** in Settings → People still works, for someone who should
 not make their own account.
@@ -27,9 +39,10 @@ not make their own account.
 `how` (`signup`, `retick`, `stop`, `link`), the wording itself, and the last 20 changes in `events`. It is the
 source of truth. The record is deleted with the account.
 
-The tick is made in the browser right after the first sign-in (the box was ticked before the code step, and kept in
-the tab until then). If someone makes an account some other way, or the tab was lost, they have no record, and the
-gate below asks them to tick. So the rule is enforced on the server, not in the sign-up form.
+The tick is made in the browser right after the first sign-in (`how: "signup"`; the box was ticked before the code
+step, and kept in the tab until then, never with the password). If someone makes an account some other way, the tab
+was lost, or saving the tick failed, they have no record, and the gate below asks them to tick. So the rule is
+enforced on the server, not in the sign-up form.
 
 A new wording is a new version. Everyone who ticked an older one is gated until they tick the new words.
 
@@ -81,14 +94,14 @@ here. Backups keep deleted data for up to 35 days.
 
 ## What is not built yet
 
-In the web app: **Make an account** (so today people come in through an invite, and tick on the gate), Settings → **Stop
-emails**, the `/unsubscribe` page, `/terms`, and Delete my account in Settings → Me (the gate has it). The API for them
-is ready.
+In the web app: Settings → **Stop emails**, the `/unsubscribe` page, `/terms` (and **Terms and privacy** next to the box
+on the sign-up screen), and Delete my account in Settings → Me (the gate has it). The API for the first two and the
+last is ready.
 
 Sending the marketing emails (needs a domain and SES, and a plain-text part in the emails). The list, the consent
 proof and the unsubscribe link are ready for it.
 
 ## Terms and privacy
 
-`/terms` (public, linked from sign-up): what is collected, the email deal, how to stop and how to delete, in plain
+`/terms` (not built yet; public, to be linked from sign-up): what is collected, the email deal, how to stop and how to delete, in plain
 words, marked **draft** for the owner to check. It is not legal advice.

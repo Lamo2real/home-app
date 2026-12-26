@@ -1,6 +1,8 @@
 import { ArrowLeft, Check, Eye, EyeOff } from 'lucide-react';
 import { useId, useState, type FormEvent, type ReactNode } from 'react';
 import { AuthError, PASSWORD_RULES, type Auth, type Step } from '../auth/auth';
+import { CONSENT_WORDING, keepTick, keptTick, leaveCode } from '../lib/consent';
+import { cleanName } from '../lib/people';
 import { playSound } from '../lib/sound';
 import { BrandMark } from './BrandMark';
 
@@ -11,14 +13,27 @@ type View =
   | Extract<Step, { kind: 'new_password' }>
   | Extract<Step, { kind: 'mfa' }>
   | { kind: 'forgot' }
-  | { kind: 'reset'; email: string };
+  | { kind: 'reset'; email: string }
+  | { kind: 'sign_up' }
+  | { kind: 'code'; email: string; sent?: number };
 
-/** Lumen's own sign-in: same room, same light as the app. */
+/** What the sign-up form holds, kept while the code screen is open. In memory only. */
+type Draft = { name: string; password: string; ticked: boolean };
+
+/** A reload while somebody was reading their email comes back to the code screen (lib/consent.ts). */
+function firstView(reason: string | null | undefined, invited: string | null | undefined): View {
+  const waiting = !reason && !invited ? keptTick() : null;
+  if (waiting?.code) return { kind: 'code', email: waiting.email };
+  return { kind: 'sign_in', notice: reason ? { text: reason, tone: 'info' } : undefined };
+}
+
+/** Lumen's own sign-in and sign-up: same room, same light as the app. */
 export function SignIn({ auth, onSignedIn, reason, invited }: {
-  auth: Auth; onSignedIn: () => void; reason?: string | null; invited?: string | null;
+  auth: Auth; onSignedIn: () => void | Promise<void>; reason?: string | null; invited?: string | null;
 }) {
-  const [view, setView] = useState<View>(() => ({ kind: 'sign_in', notice: reason ? { text: reason, tone: 'info' } : undefined }));
-  const [email, setEmail] = useState(() => invited ?? auth.email ?? '');
+  const [view, setView] = useState<View>(() => firstView(reason, invited));
+  const [email, setEmail] = useState(() => invited ?? (view.kind === 'code' ? view.email : auth.email) ?? '');
+  const [draft, setDraft] = useState<Draft>({ name: '', password: '', ticked: false });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [errorCode, setErrorCode] = useState<string | null>(null);
@@ -39,6 +54,51 @@ export function SignIn({ auth, onSignedIn, reason, invited }: {
   const after = (step: Step) => (step.kind === 'done' ? onSignedIn() : go(step));
   const back = <BackLink onClick={() => go({ kind: 'sign_in' })} />;
 
+  /** Never typed their code: a new one is sent and they type it now. */
+  async function toCode(address: string, password: string) {
+    await auth.resendCode(address);
+    setDraft((d) => ({ ...d, password }));
+    if (keptTick()?.email === address) keepTick(address, true);
+    go({ kind: 'code', email: address });
+  }
+
+  async function signIn(password: string) {
+    try { await after(await auth.signIn(email, password)); } catch (e) {
+      if (!(e instanceof AuthError && e.code === 'UserNotConfirmedException')) throw e;
+      await toCode(email.trim().toLowerCase(), password);
+    }
+  }
+
+  async function makeAccount() {
+    const address = email.trim().toLowerCase();
+    try { await auth.signUp(cleanName(draft.name), address, draft.password); } catch (e) {
+      if (!(e instanceof AuthError && e.code === 'UsernameExistsException')) throw e;
+      // Often their own, from a moment ago: the password they typed tells.
+      try {
+        const step = await auth.signIn(address, draft.password);
+        keepTick(address, false);
+        await after(step);
+      } catch (e2) {
+        if (e2 instanceof AuthError && e2.code === 'UserNotConfirmedException') { keepTick(address, true); await toCode(address, draft.password); return; }
+        throw e2 instanceof AuthError && e2.code === 'NotAuthorizedException' ? e : e2;
+      }
+      return;
+    }
+    keepTick(address, true);
+    go({ kind: 'code', email: address });
+  }
+
+  async function finish(address: string, code: string) {
+    await auth.confirmSignUp(address, code);
+    leaveCode();
+    const ready = (text: string) => go({ kind: 'sign_in', notice: { text, tone: 'ok' } });
+    // After a reload the password is gone from memory: they type it once.
+    if (!draft.password) return ready('Your account is ready. Type your password.');
+    try { await after(await auth.signIn(address, draft.password)); } catch {
+      ready('Your account is ready. Sign in. If your password does not work, press Forgot password.');
+    }
+  }
+
   switch (view.kind) {
     case 'sign_in':
       return (
@@ -46,9 +106,10 @@ export function SignIn({ auth, onSignedIn, reason, invited }: {
           text={invited ? 'Type the password from your email. Then you choose your own.' : 'Sign in to see your apartment and every Hue lamp in it, live.'}>
           <SignInForm
             email={email} setEmail={setEmail} busy={busy} error={error} notice={view.notice} invited={!!invited} errorCode={errorCode}
-            onSubmit={(password) => run(async () => after(await auth.signIn(email, password)))}
+            onSubmit={(password) => run(() => signIn(password))}
             onForgot={() => go({ kind: 'forgot' })}
           />
+          {!invited && <button type="button" className="btn large auth-make" disabled={busy} onClick={() => go({ kind: 'sign_up' })}>Make an account</button>}
           <a className="auth-demo" href="/?demo=1">Look around the demo</a>
         </Frame>
       );
@@ -99,10 +160,42 @@ export function SignIn({ auth, onSignedIn, reason, invited }: {
           <p className="auth-help">No email? Look in your junk mail. If you were invited and have never signed in, no code will come: use the password in your invite email.</p>
         </Frame>
       );
+
+    case 'sign_up':
+      return (
+        <Frame title="Make an account" top={back}>
+          <SignUpForm
+            email={email} setEmail={setEmail} draft={draft} setDraft={setDraft} busy={busy} error={error}
+            onSubmit={() => run(makeAccount)}
+          />
+          {errorCode === 'UsernameExistsException' && <button type="button" className="btn large auth-make" onClick={() => go({ kind: 'sign_in' })}>Sign in</button>}
+        </Frame>
+      );
+
+    case 'code':
+      return (
+        <Frame title="Check your email" text={`We sent a 6-digit code to ${view.email}.`} 
+          // Back to where they came from: the form to fix the address, or sign-in.
+          top={<BackLink onClick={() => { leaveCode(); go({ kind: draft.name ? 'sign_up' : 'sign_in' }); }} />}>
+          {view.sent && <p className="auth-notice ok" role="status"><Check size={16} aria-hidden />New code sent. Use the newest one.</p>}
+          {/* A new code empties the box: the old one no longer works. */}
+          <CodeForm key={view.sent ?? 0} busy={busy} error={error} cta="Finish" onSubmit={(code) => run(() => finish(view.email, code))} />
+          <button type="button" className="btn ghost" disabled={busy} onClick={() => run(async () => {
+            try { await auth.resendCode(view.email); } catch (e) {
+              if (!(e instanceof AuthError && e.code === 'AlreadyConfirmed')) throw e;
+              leaveCode();
+              go({ kind: 'sign_in', notice: { text: e.message, tone: 'ok' } });
+              return;
+            }
+            go({ kind: 'code', email: view.email, sent: (view.sent ?? 0) + 1 });
+          })}>Send a new code</button>
+          <p className="auth-help">No email? Look in your junk mail.</p>
+        </Frame>
+      );
   }
 }
 
-function Frame({ title, text, top, children }: { title: string; text: string; top?: ReactNode; children: ReactNode }) {
+function Frame({ title, text, top, children }: { title: string; text?: string; top?: ReactNode; children: ReactNode }) {
   return (
     <main className="splash auth">
       <div className="auth-glow" aria-hidden />
@@ -110,7 +203,7 @@ function Frame({ title, text, top, children }: { title: string; text: string; to
         <div className="auth-top">{top}</div>
         <BrandMark />
         <h1 className="splash-title">{title}</h1>
-        <p className="splash-text">{text}</p>
+        {text && <p className="splash-text">{text}</p>}
         {children}
       </div>
     </main>
@@ -156,6 +249,48 @@ function SignInForm({ email, setEmail, busy, error, notice, invited, errorCode, 
         <p className="auth-help">The first password is in your email. It looks like <b>Tiger-Lamp-River-47</b>. Copy it from the email, so every letter and dash is right.</p>
       )}
       <Submit busy={busy}>Sign in</Submit>
+    </form>
+  );
+}
+
+/** Name, email, password and the emails box (docs/SIGNUP.md "What a new person does"). The box is never ticked for them. */
+function SignUpForm({ email, setEmail, draft, setDraft, busy, error, onSubmit }: {
+  email: string; setEmail: (v: string) => void; draft: Draft; setDraft: (d: Draft) => void; busy: boolean; error: string | null;
+  onSubmit: () => void;
+}) {
+  const [hint, setHint] = useState<string | null>(null);
+  const set = (part: Partial<Draft>) => { setHint(null); setDraft({ ...draft, ...part }); };
+  const name = cleanName(draft.name);
+  const problem = !name ? 'Type your name.'
+    : name.length > 60 || /[<>]/.test(name) ? 'Use a shorter name, without < or >.'
+    : !isEmail(email) || email.trim().length > 128 ? 'Type your email, like name@example.com.'
+    : !PASSWORD_RULES.every((r) => r.test(draft.password)) ? 'Your password needs everything on the list.'
+    : !draft.ticked ? 'Tick the box first.' : null;
+  return (
+    <form className="auth-form" noValidate onSubmit={(e) => {
+      e.preventDefault();
+      if (problem) return refuse(setHint, problem);
+      setHint(null);
+      onSubmit();
+    }}>
+      <Field label="Your name">
+        {(id) => <input id={id} className="input auth-input" type="text" name="name" autoComplete="name" autoCapitalize="words"
+          spellCheck={false} required value={draft.name} onChange={(e) => set({ name: e.target.value })} autoFocus />}
+      </Field>
+      <Field label="Email">
+        {(id) => <input id={id} className="input auth-input" type="email" name="email" autoComplete="username" inputMode="email"
+          autoCapitalize="none" spellCheck={false} required value={email} onChange={(e) => { setHint(null); setEmail(e.target.value); }} />}
+      </Field>
+      <Field label="Password">
+        {(id) => <PasswordInput id={id} value={draft.password} onChange={(password) => set({ password })} autoComplete="new-password" describedBy="signup-password-rules" />}
+      </Field>
+      <Rules password={draft.password} id="signup-password-rules" />
+      <label className="consent-tick">
+        <input type="checkbox" required checked={draft.ticked} disabled={busy} onChange={(e) => set({ ticked: e.target.checked })} />
+        <span>{CONSENT_WORDING}</span>
+      </label>
+      <ErrorLine error={hint ?? error} />
+      <Submit busy={busy}>Make my account</Submit>
     </form>
   );
 }

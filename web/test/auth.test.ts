@@ -76,6 +76,26 @@ describe('in-app sign-in', () => {
     expect(calls[1]!.body.ChallengeResponses.SOFTWARE_TOKEN_MFA_CODE).toBe('123456');
   });
 
+  it('signs up with the name only as an attribute, confirms with the code and can send a new one', async () => {
+    const { calls, fetcher } = fakeCognito(() => ({ json: {} }));
+    const auth = new Auth({ clientId: 'c' }, 'eu-north-1', fetcher);
+    await auth.signUp('Kim', ' Kim@Example.com ', 'pw');
+    await auth.confirmSignUp('Kim@Example.com', '123 456');
+    await auth.resendCode('Kim@Example.com');
+    expect(calls).toEqual([
+      // `email` must not be sent: the app client may not write it (infra/auth.tf). Cognito takes it from the username.
+      { target: 'SignUp', body: { ClientId: 'c', Username: 'kim@example.com', Password: 'pw', UserAttributes: [{ Name: 'name', Value: 'Kim' }] } },
+      { target: 'ConfirmSignUp', body: { ClientId: 'c', Username: 'kim@example.com', ConfirmationCode: '123456' } },
+      { target: 'ResendConfirmationCode', body: { ClientId: 'c', Username: 'kim@example.com' } },
+    ]);
+    expect(auth.hasSession).toBe(false);
+  });
+
+  it('a code typed for an account that is already confirmed counts as done', async () => {
+    const done = fakeCognito(() => ({ status: 400, json: { __type: 'NotAuthorizedException', message: 'User cannot be confirmed. Current status is CONFIRMED' } }));
+    await expect(new Auth({ clientId: 'c' }, 'eu-north-1', done.fetcher).confirmSignUp('a@b.co', '123456')).resolves.toBeUndefined();
+  });
+
   it('turns Cognito errors into plain words, without revealing whether an account exists', async () => {
     const { fetcher } = fakeCognito(() => ({ status: 400, json: { __type: 'NotAuthorizedException', message: 'Incorrect username or password.' } }));
     const auth = new Auth({ clientId: 'c' }, 'eu-north-1', fetcher);

@@ -16,7 +16,7 @@ Lumen is a 3D smart-home PWA for Philips Hue. It is an npm workspace with one me
 - `src/state/store.ts` (1408) — the single app store (`useSyncExternalStore`): status, home, layout, scenes, sky pref, polling and Hue-busy retry, undo history. Open it for any app-state or data-flow change.
 - `src/state/live.ts` — Live sky state derived from site, weather and sun.
 - `src/providers/` — `types.ts` (the `Provider` interface and `ProviderError(code, message, status)`), `hue-api.ts` (the real backend client), `demo.ts` (demo home and site).
-- `src/auth/auth.ts` — in-app Cognito sign-in (direct user-pool API).
+- `src/auth/auth.ts` — in-app Cognito sign-in and sign-up (direct user-pool API).
 - `src/engine/` — three.js renderer. `home.ts` is what Home loads of it, apart from the rest of the app; `home-cut.ts` cuts the open home's walls down like a model's.
   - `index.ts` (3653) — Engine class: public API (CONTRACT §6), camera, sky modes, quality, walking, the ground grid (`grid` option) and `house.tour`. It hands the work to the files below.
   - `build.ts` (736) — meshes for floors, walls, ceilings, furniture, fixtures and shadow stand-ins.
