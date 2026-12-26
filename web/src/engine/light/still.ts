@@ -16,6 +16,7 @@ import { SHADOW_LAYER } from '../build';
 import { resolveFixture } from '../../lib/catalog';
 import { compileAndWait, flatReady, type Compiler } from '../compile-wait';
 import { smoothstep } from './ease';
+import { isFinished } from './materials';
 import { SUN_LEAST, type Mood } from './moods';
 import { smallScreen } from './pace';
 import { windowKey, windowLight, type RoomShape } from './rooms';
@@ -572,7 +573,7 @@ export class StillView {
     scene.traverse((o) => {
       if (o.userData.painted && o.visible) set(o, 'visible', false);
       const m = (o as THREE.Mesh).material as THREE.Material | undefined;
-      if (!m?.defines?.LT_FINISHED) return;
+      if (!m || !isFinished(m)) return;
       set(m, 'blending', THREE.CustomBlending); set(m, 'blendSrcAlpha', THREE.ZeroFactor); set(m, 'blendDstAlpha', THREE.OneMinusSrcAlphaFactor);
     });
     this.inside = place === 'inside';
