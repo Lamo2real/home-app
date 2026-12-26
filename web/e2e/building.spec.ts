@@ -120,6 +120,19 @@ test('zoomed out as far as you may, the ground fades away: never cut off in a ha
   expect(step).toBeLessThan(20);
 });
 
+test('from the street, held as near as you may come, every way round comes to rest', async ({ page }) => {
+  await startOnBuilding(page);
+  await openDemo(page);
+  // Nearer than the whole house: from street height the camera is held at its least distance, a limit whose rounding
+  // once had the view drawn for ever from some ways round (engine/steady-orbit.ts).
+  // Which ways round are restless depends on the screen's size, so: every twelfth of the way, and both sides of due north.
+  for (const azimuth of [3.1416, -3.1416, ...Array.from({ length: 12 }, (_, i) => -Math.PI + (i * Math.PI) / 6 + 0.00001)]) {
+    await page.evaluate((a) => window.__lumen!.house!.orbitForTests({ distance: 24, polar: 1.2, azimuth: a }), azimuth);
+    await settled(page);
+    expect(await drawnAtRest(page, 300), `azimuth ${azimuth.toFixed(2)}`).toBe(0);
+  }
+});
+
 test('reduce motion: no flight, a cut straight in', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await startOnBuilding(page);

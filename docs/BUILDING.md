@@ -415,6 +415,12 @@ moves. 0 frames while still. The house is built from the layout when the engine 
 and the low quality path take the smaller pictures. When the graphics card throws everything out (a phone that slept), the
 pictures are put in again, one a frame; until they are back the materials are plain.
 
+"While still" counts at the ends of the zoom too, and from the street, where the camera is held at the nearest it may come:
+three.js reads the distance back from the camera's place, a last decimal outside the limit it was put on, and took that for a
+zoom on every frame (`engine/steady-orbit.ts`). A shader thrown away while it is still being built (your own place arrives
+during the first visit) is deleted once it is built: deleted sooner, Chrome asks after it and warns in the console
+(`engine/compile-wait.ts`).
+
 ## Demo
 
 The demo home stands in a made-up six-floor block round a courtyard ("Demo block", not a real place), on the third floor up,
