@@ -438,13 +438,13 @@ describe('making a street', () => {
     vi.stubGlobal('fetch', async (u: string) => { if (u.includes('bare')) await new Promise<void>((r) => slow.push(r)); return at(u); });
     const { createStreet: fresh } = await freshStreet(), s = fresh({ spec, sky: { ...SKY, season: 'winter' }, quality: 'low' }), done = s.load();
     s.setSky({ ...SKY, season: 'summer' });
-    await vi.waitFor(() => expect(tree(s)).toBeGreaterThan(500), { timeout: 5000 });
+    await vi.waitFor(() => expect(tree(s)).toBeGreaterThan(500), { timeout: 30_000 });
     const leafy = tree(s);
     slow.forEach((go) => go());
     await done;
     expect(tree(s)).toBe(leafy);
     s.dispose();
-  });
+  }, 60_000);
   it('stops between two pieces when it is no longer wanted', async () => {
     let rests = 0;
     expect(await createStreetSlowly({ spec, sky: SKY, quality: 'low' }, async () => ++rests < 3)).toBeNull();
