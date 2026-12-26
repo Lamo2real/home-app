@@ -8,7 +8,7 @@ import { importsForDemo } from './lib/import-store';
 import { startInstallCapture } from './lib/install';
 import { readInvite } from './lib/invite';
 import { forgetPhotos } from './lib/photo-store';
-import { keepOneArrow } from './lib/pointer';
+import { keepFileDrops, keepOneArrow } from './lib/pointer';
 import { startClickSounds, startSoundUnlock } from './lib/sound';
 import { startUpdates } from './lib/update';
 import { DemoProvider } from './providers/demo';
@@ -32,6 +32,8 @@ startInstallCapture();
 firstLight();
 // One arrow, always: the browser never starts a drag of its own, which would bring its own pointer.
 keepOneArrow();
+// A dropped file never takes Lumen's place in the window.
+keepFileDrops();
 // The click sounds' AudioContext starts inside the first tap or key press (iOS needs that).
 startSoundUnlock();
 // Every button, link, switch, tab and menu item answers a click from here (docs/SOUNDS-AND-CURSOR.md "Click sounds").

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { keepOneArrow, pointerLook } from '../src/lib/pointer';
+import { keepFileDrops, keepOneArrow, pointerLook } from '../src/lib/pointer';
 
 /** docs/SOUNDS-AND-CURSOR.md "Cursor". */
 describe('one arrow', () => {
@@ -22,5 +22,35 @@ describe('one arrow', () => {
   it('the drawn arrow looks like the computer\'s own', () => {
     expect(pointerLook('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)')).toEqual(['#000', '#fff']);
     expect(pointerLook('Mozilla/5.0 (Windows NT 10.0; Win64; x64)')).toEqual(['#fff', '#000']);
+  });
+});
+
+/** docs/LAYOUT-IMPORT.md step 1: a file dropped beside the box must not take Lumen's place in the window. */
+describe('dropped files', () => {
+  const drag = (type: string, types: string[]) => {
+    const e = new Event(type, { bubbles: true, cancelable: true });
+    Object.defineProperty(e, 'dataTransfer', { value: { types, dropEffect: 'copy' } });
+    return e as DragEvent;
+  };
+  it('are refused outside a drop box, and left to a box that took them', () => {
+    const off = keepFileDrops();
+    const loose = drag('dragover', ['Files']);
+    document.body.dispatchEvent(loose);
+    expect([loose.defaultPrevented, loose.dataTransfer!.dropEffect]).toEqual([true, 'none']);
+    const drop = drag('drop', ['Files']);
+    document.body.dispatchEvent(drop);
+    expect(drop.defaultPrevented).toBe(true);
+
+    const box = document.body.appendChild(document.createElement('div'));
+    box.addEventListener('dragover', (e) => e.preventDefault());
+    const taken = drag('dragover', ['Files']);
+    box.dispatchEvent(taken);
+    expect(taken.dataTransfer!.dropEffect).toBe('copy');
+    box.remove();
+
+    const words = drag('dragover', ['text/plain']);
+    document.body.dispatchEvent(words);
+    expect(words.defaultPrevented).toBe(false);
+    off();
   });
 });

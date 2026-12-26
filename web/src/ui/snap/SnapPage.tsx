@@ -14,7 +14,7 @@ type State =
   | { id: 'tour'; session: SnapSession; given: Given }
   | { id: 'finishing'; error?: string }
   | { id: 'done' }
-  | { id: 'gone'; text: string; title?: string };
+  | { id: 'gone'; text: string; title?: string; again?: boolean };
 
 /** Photos the API says are saved, keyed `room:shot` (the phone has no picture of them after a reload). */
 type Given = Record<string, { url: string; photoId: string }>;
@@ -41,6 +41,8 @@ export function SnapPage({ apiBase }: { apiBase: string | null }) {
       : !apiBase ? { id: 'gone', text: 'This page works with your own Lumen. Scan the code on your computer.' }
         : { id: 'loading' });
   const at = useRef<TourAt>({ room: 0, shot: 0 });
+  /** "Try again" after the first load failed for a passing reason (no internet, a busy moment). */
+  const [tries, setTries] = useState(0);
 
   // A new code scanned into this same tab only changes the #: start again with it.
   useEffect(() => {
@@ -59,9 +61,15 @@ export function SnapPage({ apiBase }: { apiBase: string | null }) {
       at.current = session.at;
       setState(session.done ? { id: 'done' } : { id: 'tour', session, given: givenFrom(session) });
       playSound('success');
-    }).catch((e) => { if (live) gone(e); });
+    }).catch((e) => {
+      if (!live) return;
+      if (codeIsGone(e)) { gone(e); return; }
+      // The code may be fine: say what happened and let them try again, not "this code does not work".
+      setState({ id: 'gone', title: 'The photo tour did not open', text: snapErrorText(e), again: true });
+      playSound('error');
+    });
     return () => { live = false; };
-  }, [api, gone]);
+  }, [api, gone, tries]);
 
   // Back from another app: is the code still good, and what is saved? The tour stays where it is on this phone
   // (only the phone moves it), and the computer is told that place again in case the last word got lost.
@@ -151,6 +159,7 @@ export function SnapPage({ apiBase }: { apiBase: string | null }) {
           <span className="imp-done-mark snap-gone-mark" aria-hidden="true"><CircleAlert size={22} /></span>
           <h2>{state.title ?? 'This code does not work'}</h2>
           <p role="alert">{state.text}</p>
+          {state.again && <button className="btn primary large" onClick={() => { setState({ id: 'loading' }); setTries((n) => n + 1); }}>Try again</button>}
         </div>
       );
       break;
