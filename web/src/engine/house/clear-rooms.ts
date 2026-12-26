@@ -50,6 +50,17 @@ function prisms(rooms: readonly HousePoint[][], high: number): { faces: Face[]; 
 }
 
 type Prisms = ReturnType<typeof prisms>;
+/** Whether a triangle lies wholly to one side of the box round all the rooms: nearly all of a house does, and is not looked at further. */
+function apart(pos: number[], by: Prisms): (i: number, j: number, k: number) => boolean {
+  const min = [0, 1, 2].map((a) => Math.min(...by.map((p) => p.min[a]!))), max = [0, 1, 2].map((a) => Math.max(...by.map((p) => p.max[a]!)));
+  return (i, j, k) => {
+    for (let a = 0; a < 3; a++) {
+      const u = pos[i * 3 + a]!, v = pos[j * 3 + a]!, w = pos[k * 3 + a]!;
+      if ((u <= min[a]! && v <= min[a]! && w <= min[a]!) || (u >= max[a]! && v >= max[a]! && w >= max[a]!)) return true;
+    }
+    return false;
+  };
+}
 /** A shape parted by the prisms: what lies in none of them, and what lies in one. */
 function part(shape: Corner[], by: Prisms): { out: Corner[][]; in: Corner[][] } {
   let out = [shape];
@@ -94,10 +105,11 @@ function solid(s: Solid, by: Prisms, rooms: HousePoint[][]): void {
     }
     for (let i = 1; i < shape.length - 1; i++) index.push(first, first + i, first + i + 1);
   };
+  const far = apart(s.pos, by);
   let parted = false;
   for (let t = 0; t < s.index.length; t += 3) {
     const [i, j, k] = [s.index[t]!, s.index[t + 1]!, s.index[t + 2]!];
-    const cut = s.mat[i * 4 + 2]! & 2 ? null : part([corner(i), corner(j), corner(k)], by);
+    const cut = far(i, j, k) || s.mat[i * 4 + 2]! & 2 ? null : part([corner(i), corner(j), corner(k)], by);
     if (!cut || !deep(cut.in, rooms)) { index.push(i, j, k); continue; }
     parted = true;
     for (const shape of cut.out) add(shape, 0);
@@ -112,8 +124,11 @@ function solid(s: Solid, by: Prisms, rooms: HousePoint[][]): void {
 function panes(p: Panes, by: Prisms, rooms: HousePoint[][]): void {
   const corner = (i: number): Corner => p.pos.slice(i * 3, i * 3 + 3);
   // Every triangle of an opening begins at its first corner (mesh.ts Panes.pane).
-  const inside = new Set<number>();
-  for (let t = 0; t < p.index.length; t += 3) if (deep(part([corner(p.index[t]!), corner(p.index[t + 1]!), corner(p.index[t + 2]!)], by).in, rooms)) inside.add(p.index[t]!);
+  const inside = new Set<number>(), far = apart(p.pos, by);
+  for (let t = 0; t < p.index.length; t += 3) {
+    const [i, j, k] = [p.index[t]!, p.index[t + 1]!, p.index[t + 2]!];
+    if (!far(i, j, k) && deep(part([corner(i), corner(j), corner(k)], by).in, rooms)) inside.add(i);
+  }
   for (let t = 0; t < p.index.length; t += 3) if (inside.has(p.index[t]!)) for (let k = 0; k < 3; k++) p.info[p.index[t + k]! * 4 + 3]! |= 2;
 }
 
