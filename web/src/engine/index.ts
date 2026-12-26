@@ -3871,6 +3871,8 @@ export async function createHouse(
       building?.setGround(photo, model.layout.site?.northDeg ?? 0);
       street.setPhotos(photo ? [photo].flat() : []);
       light.dress(photo, model.layout.site?.northDeg ?? 0);
+      // A new photo shows the building again. It can arrive after the tour has begun, which hides it (applyFade).
+      if (building && light.aside) building.root.visible = false;
       if (hold === 'building') late = true;
       fitFar();
       if (frames > 0) schedulePrewarm();

@@ -184,6 +184,10 @@ No energy number: Hue does not report watts, and a guess from bulb types would b
   large (`tourLayout`, `textScale`, `sideSizes` in `lib/tour-play.ts`). Under 740 wide the two columns are narrower
   (140 and 216), so the keys stay off the list. In a docked window from 900 wide the plan's room list is four in a
   line and the plan comes down to it, so its names fit.
+  **A phone held sideways with letters twice as large** (docked, large letters, wider than high and under 500 high;
+  `sideBySide`) has no height for words over a card: the words take the left half and the card or the room list the
+  right, each scrolling on its own, over a navy shade, with the keys at the foot. The plan's own labels are left out
+  there, as they would lie under the words.
 - Bottom centre: **Previous**, **Pause / Play**, **Next**, each 48 × 48, with a row of N + 1 thin step
   marks above them. The current mark fills as its time runs out (a plain line growing, no glow).
 - Keys (computer): **→** / **←** next and previous, **Space** pause / play, **Home** / **End** first and
@@ -332,7 +336,8 @@ house.tour.end(): void;                       // back to the camera, view and lo
 house.on('tour', ({ shot, phase: 'moving' | 'filling' | 'still', progress }) => {});
 ```
 
-While the tour runs: the orbit controls are off, the building is hidden, edit mode and walking are not
+While the tour runs: the orbit controls are off, the building is hidden (also when its photo from above arrives
+late, as on a machine without a graphics card), edit mode and walking are not
 allowed (`walk()` returns false), and `focusRoom` only records where to go back to.
 
 How the engine does it (`engine/blueprint.ts`, `lib/tour-shots.ts`):

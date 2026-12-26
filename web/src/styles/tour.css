@@ -398,6 +398,29 @@
 .tour[data-stack] .tour-card .tour-card-main { grid-template-columns: minmax(0, 1fr); }
 .tour[data-stack] .tour-chart { justify-self: center; }
 
+/* ----- pair: larger letters on a phone held sideways. No height for words over a card, so they stand in two halves, each
+   scrolling on its own, over a navy shade; the keys keep the foot. The plan's labels would lie under the words. ----- */
+.tour[data-pair] .tour-shade { height: 100%; background: rgba(5, 8, 15, 0.86); }
+.tour[data-pair] .tour-plan-marks { display: none; }
+.tour[data-pair] .tour-hud-slot, .tour[data-pair][data-tight]:not([data-wide]) .tour-side {
+  top: calc(var(--safe-t) + 8px); bottom: calc(var(--safe-b) + 8px + var(--tap) + 8px + 2px + 4px); height: auto;
+  overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; touch-action: pan-y;
+}
+.tour[data-pair] .tour-hud-slot { left: max(8px, env(safe-area-inset-left, 0px)); right: calc(50% + 4px); pointer-events: auto; }
+.tour[data-pair] .tour-hud { top: 0; left: 4px; right: 0; }
+.tour[data-pair] .tour-title { white-space: normal; }
+/* The card starts under the close key. */
+.tour[data-pair][data-tight]:not([data-wide]) .tour-side { top: calc(var(--safe-t) + 8px + var(--tap) + 8px); left: calc(50% + 4px); right: max(8px, env(safe-area-inset-right, 0px)); }
+.tour[data-pair][data-tight]:not([data-wide]) .tour-side > * { margin: 0 auto; }
+/* The card is as wide as its half, never wider: long words and its two keys take a line each. */
+.tour[data-pair] .tour-card, .tour[data-pair] .tour-end { grid-template-columns: minmax(0, 1fr); }
+.tour[data-pair] .tour-card .card-head { flex-wrap: wrap; row-gap: 2px; }
+.tour[data-pair] .tour-big { overflow-wrap: anywhere; }
+/* The list scrolls with its half; each room's area stands under its name, so no name is cut. */
+.tour[data-pair] .tour-legend { max-height: none; overflow: visible; }
+.tour[data-pair][data-tight] .tour-legend-row { grid-template-columns: 8px minmax(0, 1fr); gap: 0 4px; padding: 0 3px; align-content: center; line-height: 1.25; }
+.tour[data-pair][data-tight] .tour-legend-area { grid-column: 2; }
+
 /* A tour that can't start: a plain note in the middle. */
 .tour-blocked { display: grid; place-items: center; padding: 24px; background: var(--bg); }
 .tour-blocked > * { position: static; }
