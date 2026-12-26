@@ -161,6 +161,9 @@ still waves; near its edge and from low down it mirrors the far bank, the trees 
 of them keeps no map for it. A lawn is never one tone: dry and clover patches, tufts, a trodden way, and bare earth at its rim. What lies where is a map of small cells, half a metre wide (75 cm on a phone); a cell on an
 edge holds the share each kind has of it, so the edge of a bed or a lawn is a straight line, not stairs.
 
+Where the data says nothing of the ground behind a pavement it is green, with a strip of fine gravel along the houses' walls (`APRON_M`):
+bare gravel all the way read as a sand pit.
+
 **A yard** is what many windows look at, so it deserves as much as the street: say what lies there with `areas`, and
 put bushes, hedges, tables, benches, bikes and a low lamp in it.
 
@@ -215,7 +218,7 @@ A house also goes when it stands within 52 m right before the eye, between it an
 
 `crowd.ts`, `trees.ts`, `shapes.ts`. **A tree** is grown by code: a trunk, limbs, branches, and a
 tuft of leafy twigs at the end of each branch, with gaps between them where branches and sky show. Near, further off and
-far away are the same tree with fewer and bigger twigs. In winter it is the same tree again, and its twigs carry no leaves.
+far away are the same tree with fewer and bigger twigs. In winter it is the same tree again, and its twigs carry no leaves; they are dark, thick and fairly straight.
 A leaf takes the light the way its tuft and its crown face, the sun gets dimmer on its way through the crown, some of it
 comes through the leaves, and a house's shadow creeps over a crown softly. A crown keeps one dull green: the blue of the
 sky is taken off it. At night a street lamp lights the leaves round it, and the town's sky and windows light every crown a little, so none is a black hole. The pictures of the twigs are drawn by code too,

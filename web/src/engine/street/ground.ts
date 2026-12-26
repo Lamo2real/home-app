@@ -15,6 +15,8 @@ import { outside, type Quality, type StreetLight } from './light';
 import { areaOf, contours, fillRing, hasKerb, readMap, roadMap, shareRing, simplify, toLine, type Area } from './maps';
 
 export const KERB_M = 0.12;
+/** How far the gravel along a house's walls reaches, metres, where nothing is known of the ground. */
+const APRON_M = 2.5;
 const LAYERS = ['asphalt', 'slabs', 'setts', 'gravel', 'grass'] as const;
 /** Metres one picture covers, its own mean colour, and the colour it should have here. */
 const TILE = { asphalt: [2.5, '#747473', '#5e5f60'], slabs: [1.8, '#908c85', '#a29d95'], setts: [1, '#8a8680', '#85817b'], gravel: [2, '#aeaaa1', '#a2998a'], grass: [1.4, '#5e6a3a', '#5b6146'] } as const;
@@ -126,7 +128,7 @@ export function* buildGround(spec: StreetSpec, light: StreetLight, quality: Qual
     if (special) for (let q = 0; q < 3; q++) over[o + q] = q === own ? 255 : 0;
   };
   {
-    // Behind the pavement lies a yard: fine gravel.
+    // Behind the pavement lies green; only along the walls a dry strip of fine gravel. Bare ground all the way read as a sand pit.
     const paved = new Uint8Array(cells * cells), kerbs = spec.streets.filter(hasKerb);
     for (const s of spec.streets) {
       const reach = s.width / 2 + Math.max(...s.pavement) + 1, isRoad = kerbs.includes(s);
@@ -141,7 +143,15 @@ export function* buildGround(spec: StreetSpec, light: StreetLight, quality: Qual
         }
       }
     }
-    for (let i = 0; i < cells * cells; i++) if (!paved[i] && road[i]! > 0) put(i, 'gravel');
+    for (let i = 0; i < cells * cells; i++) if (!paved[i] && road[i]! > 0) put(i, 'grass');
+    const walls = [...spec.houses.map((h) => h.outline), ...ownHouses(spec).flatMap((o) => o.rings)];
+    for (const ring of walls) ring.forEach((a, q) => {
+      const b = ring[(q + 1) % ring.length]!, i0 = Math.max(0, Math.floor((Math.min(a[0], b[0]) - APRON_M - fine.x0) / fine.cell)), i1 = Math.min(cells - 1, Math.ceil((Math.max(a[0], b[0]) + APRON_M - fine.x0) / fine.cell)), j0 = Math.max(0, Math.floor((Math.min(a[1], b[1]) - APRON_M - fine.y0) / fine.cell)), j1 = Math.min(cells - 1, Math.ceil((Math.max(a[1], b[1]) + APRON_M - fine.y0) / fine.cell));
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+        const k = j * cells + i;
+        if (!paved[k] && road[k]! > 0 && toLine([a, b], fine.x0 + (i + 0.5) * fine.cell, fine.y0 + (j + 0.5) * fine.cell).d < APRON_M) put(k, 'gravel');
+      }
+    });
     // Where a house steps aside (clear.ts) lies a small garden and not bare sand: a lawn up to the bushes on its rim (crowd.ts), with a narrow gravel path across each way.
     for (const h of spec.houses) {
       const o = h.outline, box = boundsOf(o), mx = (box[0] + box[2]) / 2, my = (box[1] + box[3]) / 2;

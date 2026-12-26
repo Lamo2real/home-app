@@ -554,7 +554,7 @@ export function passersBy(spec: StreetSpec): StreetThing[] {
   const out: StreetThing[] = [], taken: { at: P2; r: number }[] = [...spec.things.map((t) => ({ at: t.at, r: t.kind === 'hedge' || t.kind === 'table' || t.kind === 'shelter' ? 2 : 1 })), ...spec.lamps.map((l) => ({ at: l.at, r: 0.9 })), ...spec.trees.map((t) => ({ at: t.at, r: t.kind === 'bush' ? t.crown + 0.4 : 0.9 })), ...spec.cars.map((c) => ({ at: c.at, r: 2.4 }))];
   spec.streets.filter(hasKerb).forEach((s, si) => s.line.slice(1).forEach((b, i) => {
     const a = s.line[i]!, l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, ux = (b[0] - a[0]) / l, uy = (b[1] - a[1]) / l, way = (Math.atan2(ux, uy) * 180) / Math.PI;
-    for (let t = 3, k = 0; t < l - 2 && out.length < 64; t += 7, k++) for (const e of [1, -1]) {
+    for (let t = 3, k = 0; t < l - 2 && out.length < 110; t += 5.5, k++) for (const e of [1, -1]) {
       const r = (q: number) => chance(si, i, k, e + 2, q), walk = s.pavement[e > 0 ? 0 : 1], off = e * (s.width / 2 + 0.7 + r(1) * (walk - 1.4)), p: P2 = [a[0] + ux * t - uy * off, a[1] + uy * t + ux * off];
       if (r(2) > 0.5 || walk < 1.6 || Math.hypot(p[0], p[1]) > 110 || taken.some((o) => Math.hypot(o.at[0] - p[0], o.at[1] - p[1]) < o.r)) continue;
       if (spec.streets.some((o) => o !== s && toLine(o.line, p[0], p[1]).d < o.width / 2 + 0.5) || [...spec.houses.map((h) => h.outline), ...ownHouses(spec).map((o) => o.rings[0]!)].some((ring) => within(ring, p))) continue;
