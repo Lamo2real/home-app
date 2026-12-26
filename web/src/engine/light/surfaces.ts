@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import type { GroundPhoto } from '../../lib/aerial';
 import type { BuildingView } from '../building';
 import { lampPower, lampsRound } from '../house';
+import { DOORS, setDoorLamps } from './street-glow';
 import { plainGround } from '../house/material';
 import { clamp01 } from './ease';
 import { capNight } from '../materials/palette';
@@ -150,6 +151,7 @@ export class Surfaces {
     this.far.position.set(mid?.x ?? 0, building ? building.bounds.min.y - 0.04 : groundY, mid?.z ?? 0);
     this.photo(photos, northDeg);
     this.placeLamps();
+    setDoorLamps(building?.house.doors.slice(0, DOORS) ?? []);
     if (!building) { homeOpen.value = 0; this.cutAt = 1e6; cutPlane.constant = 1e6; return; }
     for (const o of building.root.children) this.part(o as THREE.Mesh);
     this.slice(this.standing);
@@ -229,6 +231,7 @@ export class Surfaces {
   }
 
   dispose() {
+    setDoorLamps([]);
     this.building = null; homeOpen.value = 0;
     this.shown = null;
     this.fa.faMap.value?.dispose();

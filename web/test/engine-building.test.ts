@@ -5,6 +5,7 @@ import type { LayoutRoom } from '../../shared/contract';
 import { BuildingView } from '../src/engine/building';
 import { DEMO_HOUSE } from '../src/engine/house/demo-house';
 import { AJAR } from '../src/engine/house/mesh';
+import { setDoorLamps, streetGlow } from '../src/engine/light/street-glow';
 import { buildingHeights } from '../src/lib/building';
 import { outsideBy, PARAPET_M } from '../src/lib/facade';
 import { DEMO_BUILDING, demoHomeLayout } from '../src/providers/demo';
@@ -281,6 +282,43 @@ describe('the building around the home (docs/BUILDING.md "How it is drawn")', ()
     v.dispose();
   });
 
+  it('the lamps over the doors and the light round the neighbours\' lit windows: nothing of them by day, one more draw at night', () => {
+    const home = demoHomeLayout(), v = new BuildingView(DEMO_BUILDING, home.rooms, 1, home.site!.northDeg, { house: DEMO_HOUSE });
+    const draws = () => { let n = 0; v.house.root.traverseVisible((o) => { if (o instanceof THREE.Mesh) n++; }); return n; };
+    // The lamps hang just above a person's head over the ground, one for each door, gate or garage at street level.
+    expect(v.house.doors.length).toBeGreaterThan(0);
+    for (const d of v.house.doors) { expect(d.at[1] - buildingHeights(DEMO_BUILDING).ground).toBeGreaterThan(2); expect(d.at[1] - buildingHeights(DEMO_BUILDING).ground).toBeLessThan(6); }
+    expect(v.root.getObjectByName('night-lights')).toBeFalsy();
+    const day = draws();
+    v.house.setNight(0.9, 1, 8);
+    const night = mesh(v, 'night-lights'), at = night.geometry.getAttribute('glowIn');
+    expect(night.visible).toBe(true);
+    expect(draws()).toBe(day + 2); // this and the home's own window glow
+    // None of the spills is on a window of the home's own: those have their glow already.
+    const spills = [...Array(at.count / 4).keys()].filter((i) => at.getW(i * 4) === 0), pos = night.geometry.getAttribute('position');
+    expect(spills.length).toBeGreaterThan(0);
+    for (const i of spills) {
+      const x = (pos.getX(i * 4) + pos.getX(i * 4 + 2)) / 2, y = (pos.getY(i * 4) + pos.getY(i * 4 + 2)) / 2, z = (pos.getZ(i * 4) + pos.getZ(i * 4 + 2)) / 2;
+      expect(v.house.ownWindows.some((w) => w.at.distanceTo(new THREE.Vector3(x, y, z)) < 0.45)).toBe(false);
+    }
+    // On the way in, what belongs to a window of the floors that lift off goes up with them, the whole quad of it.
+    const up = night.geometry.getAttribute('glowUp'), lift = (night.material as unknown as THREE.ShaderMaterial).uniforms.glowLift!;
+    const quads = [...Array(up.count / 4).keys()].map((i) => [0, 1, 2, 3].map((j) => up.getX(i * 4 + j)));
+    expect(quads.every((q) => q.every((x) => x === q[0]))).toBe(true);
+    expect(quads.some((q) => q[0] === 1)).toBe(true);
+    expect(quads.some((q) => q[0] === 0)).toBe(true);
+    v.house.setOpen(0.5, 3, 8);
+    expect(lift.value).toBe(3);
+    v.house.setOpen(1, 0, 8);
+    expect(lift.value).toBe(0);
+    v.house.setLookOut(true); // you stand inside
+    expect(night.visible).toBe(false);
+    v.house.setLookOut(false);
+    v.house.setNight(0, 1, 0);
+    expect(night.visible).toBe(false);
+    v.dispose();
+  });
+
   it('the Your home mark ends on one of the home\'s own windows that the camera sees, and stays there', () => {
     const home = demoHomeLayout(), v = new BuildingView(DEMO_BUILDING, home.rooms, 1, home.site!.northDeg, { house: DEMO_HOUSE }), own = v.house.ownWindows;
     expect(own.length).toBeGreaterThan(4);
@@ -507,5 +545,18 @@ describe('the building around the home (docs/BUILDING.md "How it is drawn")', ()
     expect(now()).toEqual(was);
     expect(() => v.lend(true, true, () => { throw new Error('no'); })).toThrow('no'); expect(now()).toEqual(was);
     v.dispose();
+  });
+});
+
+describe('the lamps over the doors', () => {
+  it('are counted only inside the box their light is in', () => {
+    const { stDoorLo: lo, stDoorHi: hi } = streetGlow, inside = (p: THREE.Vector3) => new THREE.Box3(lo.value, hi.value).containsPoint(p);
+    setDoorLamps([{ at: [0, 2.5, 0], power: 1 }, { at: [20, 3, -4], power: 1.3 }]);
+    expect(inside(new THREE.Vector3(27.9, 0, -4))).toBe(true);
+    expect(inside(new THREE.Vector3(10, 5.4, 0))).toBe(true); // as high as the higher lamp still reaches
+    expect(inside(new THREE.Vector3(10, 6, 0))).toBe(false); // the floors above
+    expect(inside(new THREE.Vector3(29, 0, -4))).toBe(false); // the far street
+    setDoorLamps([]);
+    expect(inside(new THREE.Vector3(0, 0, 0))).toBe(false);
   });
 });

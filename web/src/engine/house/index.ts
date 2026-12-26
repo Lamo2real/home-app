@@ -8,7 +8,7 @@ import { housePoint, type HousePlace, type HousePoint, type HouseSpec } from '..
 import { buildHouse, lowRoof, materialList, onRoofs, PIECES, windowList, type HouseMesh, type Piece } from './build';
 import { drawsPlain } from '../light/no-card';
 import { houseMaterials, shopGlows } from './shops';
-import { groundMaterial, houseUniforms, LAMPS, seeThrough, STACKS, paneMaterial, shadowMaterial, wallMaterial, windowGlow, windowGlowMaterial, type HouseUniforms } from './material';
+import { groundMaterial, houseUniforms, LAMPS, nightLightMaterial, nightLights, seeThrough, STACKS, paneMaterial, shadowMaterial, wallMaterial, windowGlow, windowGlowMaterial, type HouseUniforms } from './material';
 import { TOPS, frontTops, homeFront, type HomeFront } from './front';
 import { HousePictures } from './pictures';
 import { sectionGeometry } from './section';
@@ -46,6 +46,12 @@ export class HouseModel {
   /** What the lit ones let out at night, and how much of it shows: none once the house opens. */
   private readonly glow: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> | null = null;
   private readonly glowOn = { value: 1 };
+  private readonly glowLift = { value: 0 };
+  /** The spill round the neighbours' lit windows and the lamps over the doors: made the first time the lamps are on. */
+  private nights: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> | null = null;
+  private nightsFrom: Parameters<typeof nightLights> | null = null;
+  /** Where the lamp over each door hangs and how strong it is, the nearest to the home first. */
+  readonly doors: { at: [number, number, number]; power: number }[] = [];
   private readonly meshes: { piece: Piece; mesh: THREE.Mesh }[] = [];
   private readonly walls: HouseMesh['walls'];
   /** The home's floor, the floors over it and the roof: the fly-in lifts them off as one piece. */
@@ -132,6 +138,25 @@ export class HouseModel {
       this.glow.raycast = () => {};
       this.root.add(this.glow);
     }
+    if (!drawsPlain()) {
+      const kinds_ = Object.values(spec.windows).map((w) => w.kind), own = this.ownWindows, mid = own.reduce((a, w) => a.add(w.at), new THREE.Vector3()).divideScalar(own.length || 1);
+      const near = [...built.doors].sort((a, b) => Math.hypot(a.at[0] - mid.x, a.at[2] - mid.z) - Math.hypot(b.at[0] - mid.x, b.at[2] - mid.z));
+      for (const d of near) this.doors.push({ at: d.at, power: d.wide > 1.8 ? 1.3 : 1 });
+      const lit: Parameters<typeof nightLights>[0][number][] = [];
+      for (const piece of ['below', 'home', 'above'] as const) {
+        const g = built.panes[piece];
+        for (let t = 0, last = -1; t < g.index.length; t += 3) {
+          const k = g.index[t]!;
+          if (k === last) continue;
+          last = k;
+          // The home's own have their glow already; doors, gates, shops and vents none.
+          if (g.info[k * 4 + 3]! & 1 || kinds_[g.info[k * 4]!] !== 'window') continue;
+          const at = (i: number) => g.pos.slice(i * 3, i * 3 + 3) as [number, number, number], [a, b] = [at(k), at(k + 1)];
+          lit.push({ at: new THREE.Vector3((a[0] + b[0]) / 2, a[1] + g.win[k * 4 + 3]! / 2, (a[2] + b[2]) / 2), n: [g.nor[k * 3]!, g.nor[k * 3 + 2]!], wide: g.win[k * 4 + 2]!, tall: g.win[k * 4 + 3]!, rank: g.info[k * 4 + 2]! / 255, up: piece !== 'below' });
+        }
+      }
+      if (lit.length || near.length) this.nightsFrom = [lit, near];
+    }
     // Without a graphics card the flat roof of section.ts stays: nothing more is built or drawn.
     const lowered = o.rooms?.length && !drawsPlain() ? lowRoof(spec, place, o.rooms) : null;
     const cut = sectionGeometry(built.rings, o.rooms ?? [], lowered?.wears), corners = (o.rooms ?? []).flat();
@@ -208,6 +233,7 @@ export class HouseModel {
     if (this.low) this.low.visible = open;
     for (const m of this.front) m.visible = open;
     this.glowOn.value = k * k;
+    this.glowLift.value = lift;
     if (this.glow) this.glow.position.y = lift;
     this.showGlow();
     for (const m of this.upper) {
@@ -224,7 +250,18 @@ export class HouseModel {
   /** For the view out of the home's windows: leaves out the wall right before its rooms and every wall you are behind, or puts them back. */
   setLookOut(on: boolean) { this.uniforms.hsOut.value = on ? 1 : 0; this.showGlow(); }
 
-  private showGlow() { if (this.glow) this.glow.visible = this.uniforms.hsLit.value > 0.02 && this.glowOn.value > 0.004 && !this.uniforms.hsOut.value; }
+  private showGlow() {
+    const lit = this.uniforms.hsLit.value > 0.02 && !this.uniforms.hsOut.value;
+    if (this.glow) this.glow.visible = lit && this.glowOn.value > 0.004;
+    if (lit && !this.nights && this.nightsFrom) {
+      this.nights = new THREE.Mesh(nightLights(...this.nightsFrom), nightLightMaterial(this.uniforms, this.glowOn, this.glowLift));
+      this.nights.name = 'night-lights';
+      this.nights.renderOrder = 6;
+      this.nights.raycast = () => {};
+      this.root.add(this.nights);
+    }
+    if (this.nights) this.nights.visible = lit;
+  }
 
   /** Marks the walls that an eye at x, z on the plan is behind. */
   private lookFrom(x: number, z: number) {
@@ -285,6 +322,8 @@ export class HouseModel {
     if (this.low) { this.low.geometry.dispose(); seen.add(this.low.material).add(this.low.customDepthMaterial!); }
     this.glow?.geometry.dispose();
     this.glow?.material.dispose();
+    this.nights?.geometry.dispose();
+    this.nights?.material.dispose();
     this.section?.geometry.dispose();
     this.section?.material.dispose();
     this.veilMaterial.dispose();
