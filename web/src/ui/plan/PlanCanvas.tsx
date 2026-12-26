@@ -332,9 +332,14 @@ export function PlanCanvas(p: Props) {
       setCover((old) => (JSON.stringify(old) === JSON.stringify(boxes) ? old : boxes));
     };
     const sizes = new ResizeObserver(measure);
+    // Each is taken up once, when it comes, and let go when it goes. Watching one anew each time raises an error in
+    // Safari ("ResizeObserver loop"): the plan's style changes while sizes are still being told.
+    let watched: HTMLElement[] = [];
     const watch = () => {
-      sizes.disconnect();
-      for (const n of [el, sheet(), ...floating()]) if (n) sizes.observe(n);
+      const now = [el, sheet(), ...floating()].filter((n): n is HTMLElement => !!n);
+      for (const n of watched) if (!now.includes(n)) sizes.unobserve(n);
+      for (const n of now) if (!watched.includes(n)) sizes.observe(n);
+      watched = now;
       measure();
     };
     // Something came or went; or the plan's own style moved things (the sheet's and the bar's heights, set

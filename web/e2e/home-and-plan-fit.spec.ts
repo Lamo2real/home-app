@@ -353,6 +353,19 @@ test('the room names come back when the sheet\'s height is told late, as on a sl
   await expect.poll(() => namesAt(page)).toEqual(before);
 });
 
+test('choosing a tool on a phone raises no error while what floats over the plan moves', async ({ page }, info) => {
+  test.skip(!isPhone(info), 'the sheet is the phone\'s');
+  const errors = watchErrors(page);
+  await openPlan(page);
+  await stopsMoving(page.locator('.plan-compass'));
+  // The sheet loses its room keys, so its height is told on and the note moves, all while sizes are being told.
+  for (const name of ['Wall', 'Select', 'Door', 'Select']) {
+    await page.getByRole('button', { name, exact: true }).click();
+    await stopsMoving(page.locator('.plan-compass'));
+  }
+  expect(errors).toEqual([]);
+});
+
 test('the room names come back when a first-use tip is put away', async ({ page }, info) => {
   test.skip(!isPhone(info), 'the tip lies on the rooms only on a phone');
   await openPlan(page);
