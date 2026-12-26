@@ -1106,6 +1106,8 @@ test('Walk settings shut with Escape after a press on a switch, and the walk goe
   await page.evaluate(() => window.__lumen!.house!.walk('living'));
   await openMore(page);
   await page.getByRole('switch', { name: /Footsteps/ }).click();
+  // Safari gives a pressed switch no keyboard: the page has it. Said here, so every browser tries that case.
+  await page.evaluate(() => (document.activeElement as HTMLElement).blur());
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog', { name: 'Walk settings' })).toHaveCount(0);
   expect(await spot(page)).not.toBeNull();
