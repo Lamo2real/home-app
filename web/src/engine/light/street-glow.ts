@@ -4,6 +4,8 @@
  * (house/material.ts), so both stand in the same light. rgb: what shop windows throw on the ground, each in its own colour;
  * a: how light the ground is round about, the lamps' pools run into one another. Both are stored as square roots of half.
  * Without a street, or without a graphics card, it stays black and `power` 0: then nothing here counts.
+ *
+ * The lamps over the doors of the home's house (docs/BUILDING.md "At night") are here too, for the same two readers.
  */
 import * as THREE from 'three';
 
@@ -15,7 +17,15 @@ export const streetGlow = {
   stGlowAt: { value: new THREE.Vector4(0, 0, 0, 0) },
   /** From the scene to the street: cosine and sine of its turn, and where its own zero lies (x, z). */
   stGlowTurn: { value: new THREE.Vector4(1, 0, 0, 0) },
+  /** The lamps over doors: where each hangs, in the scene, and w how strong; w 0 ends the list. */
+  stDoor: { value: Array.from({ length: 16 }, () => new THREE.Vector4(0, -1e4, 0, 0)) },
 };
+/** How many lamps over doors are counted. */
+export const DOORS = 16;
+/** The lamps over the doors of the house that stands now, the most telling first; none: nothing. */
+export function setDoorLamps(at: readonly { at: readonly [number, number, number]; power: number }[]) {
+  streetGlow.stDoor.value.forEach((v, i) => { const d = at[i]; if (d) v.set(d.at[0], d.at[1], d.at[2], d.power); else v.set(0, -1e4, 0, 0); });
+}
 /** Another street's picture, or none again. */
 export function setGlowMap(t: THREE.Texture | null) { streetGlow.stGlowMap.value = t ?? none; if (!t) streetGlow.stGlowAt.value.w = 0; }
 
@@ -24,7 +34,20 @@ export function setGlowMap(t: THREE.Texture | null) { streetGlow.stGlowMap.value
  * goes to what faces down, none to what faces up, and it is gone about four floors up. Light from many places at once: it has no edge.
  */
 export const GLOW = /* glsl */ `
-uniform sampler2D stGlowMap; uniform vec4 stGlowAt; uniform vec4 stGlowTurn;
+uniform sampler2D stGlowMap; uniform vec4 stGlowAt; uniform vec4 stGlowTurn; uniform vec4 stDoor[${DOORS}];
+// What the lamps over the doors throw on a surface at p (in the scene) facing n: each shines down and a little back onto its own wall, and is gone some seven metres off.
+vec3 stDoorLight(vec3 p, vec3 n) {
+  float e = 0.0;
+  for (int i = 0; i < ${DOORS}; i++) {
+    vec4 l = stDoor[i];
+    if (l.w <= 0.0) break;
+    vec3 v = l.xyz - p; float d2 = dot(v, v);
+    if (d2 > 64.0) continue;
+    float inv = inversesqrt(d2 + 0.05), c = dot(n, v) * inv;
+    e += l.w * (0.25 * step(-0.05, c) + 0.75 * max(c, 0.0)) * smoothstep(-0.3, 0.45, v.y * inv) / (1.0 + 0.45 * d2) * (1.0 - smoothstep(30.0, 64.0, d2));
+  }
+  return vec3(1.0, 0.64, 0.34) * e;
+}
 vec3 stGlowOf(vec4 g, vec3 n, float up) {
   g = 2.0 * g * g;
   return stGlowAt.w * (vec3(1.0, 0.8, 0.6) * 1.65 * g.a + 1.1 * g.rgb) * (0.5 - 0.5 * n.y) * (0.75 * exp(-up / 7.0) + 0.45 * exp(-up / 2.2));

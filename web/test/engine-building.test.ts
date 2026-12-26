@@ -281,6 +281,33 @@ describe('the building around the home (docs/BUILDING.md "How it is drawn")', ()
     v.dispose();
   });
 
+  it('the lamps over the doors and the light round the neighbours\' lit windows: nothing of them by day, one more draw at night', () => {
+    const home = demoHomeLayout(), v = new BuildingView(DEMO_BUILDING, home.rooms, 1, home.site!.northDeg, { house: DEMO_HOUSE });
+    const draws = () => { let n = 0; v.house.root.traverseVisible((o) => { if (o instanceof THREE.Mesh) n++; }); return n; };
+    // The lamps hang just above a person's head over the ground, one for each door, gate or garage at street level.
+    expect(v.house.doors.length).toBeGreaterThan(0);
+    for (const d of v.house.doors) { expect(d.at[1] - buildingHeights(DEMO_BUILDING).ground).toBeGreaterThan(2); expect(d.at[1] - buildingHeights(DEMO_BUILDING).ground).toBeLessThan(6); }
+    expect(v.root.getObjectByName('night-lights')).toBeFalsy();
+    const day = draws();
+    v.house.setNight(0.9, 1, 8);
+    const night = mesh(v, 'night-lights'), at = night.geometry.getAttribute('glowIn');
+    expect(night.visible).toBe(true);
+    expect(draws()).toBe(day + 2); // this and the home's own window glow
+    // None of the spills is on a window of the home's own: those have their glow already.
+    const spills = [...Array(at.count / 4).keys()].filter((i) => at.getW(i * 4) === 0), pos = night.geometry.getAttribute('position');
+    expect(spills.length).toBeGreaterThan(0);
+    for (const i of spills) {
+      const x = (pos.getX(i * 4) + pos.getX(i * 4 + 2)) / 2, y = (pos.getY(i * 4) + pos.getY(i * 4 + 2)) / 2, z = (pos.getZ(i * 4) + pos.getZ(i * 4 + 2)) / 2;
+      expect(v.house.ownWindows.some((w) => w.at.distanceTo(new THREE.Vector3(x, y, z)) < 0.45)).toBe(false);
+    }
+    v.house.setLookOut(true); // you stand inside
+    expect(night.visible).toBe(false);
+    v.house.setLookOut(false);
+    v.house.setNight(0, 1, 0);
+    expect(night.visible).toBe(false);
+    v.dispose();
+  });
+
   it('the Your home mark ends on one of the home\'s own windows that the camera sees, and stays there', () => {
     const home = demoHomeLayout(), v = new BuildingView(DEMO_BUILDING, home.rooms, 1, home.site!.northDeg, { house: DEMO_HOUSE }), own = v.house.ownWindows;
     expect(own.length).toBeGreaterThan(4);

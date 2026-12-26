@@ -133,6 +133,10 @@ else comes from flat maps seen from above, worked out in the browser:
 - **Night** is dark over the roofs and lit below: a yard or a lane also gets a little light from the windows round it. What no lamp
   reaches has only cool moonlight, and shadows of the fixed Night's moon, so a block keeps its corners, and from the second floor up a faint cool light of the town's sky, less on pale walls, so roofs do not sink into one flat black (the end of `TOWN`; the home's own house has the same). Dry asphalt has a long soft sheen toward a street lamp. A lamp's ball of milk glass is brightest where its bulb is, dimmer and warmer toward its rim, with the holder dark in it; no part of it is one flat white, and the glow round it begins at the glass. A street lamp is a cone that points down: on a wall its
   light ends in a soft edge about the second floor, and over that only a weak warm glow from the pavement is left. Open ground between the lamps gets a little of the town's lit sky, so a crossing still reads: the pools are wide and run into each other, and between them the road is dim and even, never black. The same sky lies faintly on every car's lacquer, so a black car keeps its shape. A post's lamp is a ball of milk glass under a small cap, lit from the air too, with a small halo that gets fainter with distance.
+- **Warm where no lamp is.** Walls far from every lamp take a little warm light of the town's windows, in soft patches, a dark
+  one as much as a pale one; open ground beside a house a little, and roofs a faint grey-warm, so a slate roof is not navy
+  black. Where a lamp's glow lies there is none of it, so a lit street looks as before. The lamps over the doors of the home's
+  house light the street too (docs/BUILDING.md "At night").
 - **Lit windows** glow from dusk on, about a third of them (`share` in `houses.ts`), each a room with its own lamp behind the glass.
 - **Haze** goes in before the tone curve, so far houses sink into the sky's own colour. In the home's scene the street adds
   none near you (`air: 0`): engine/light draws the haze over everything there, and twice of it was a grey veil over the whole town.
@@ -158,7 +162,9 @@ covers. It has the grain of its stone chips, and all that years do to it is fine
 Tiling pictures cover the ground near you. **A photo from above** takes over between 26 and 70 m over the street, when
 there is one: at street height a photo's painted cars and shadows would look wrong. A street without its own photo uses
 the one the building already has (docs/BUILDING.md). The photo was taken in daylight, so at night it is not laid on at
-all: its painted shadows would be holes between the lamps, and the drawn ground takes over.
+all: its painted shadows would be holes between the lamps, and the drawn ground takes over. By day its darkest places are
+shadows that the drawn light shades once more, so those are lifted and their blue taken toward grey (`stOpenShade`): what grows
+there keeps its colour, and the sunny ground is left as it is.
 
 **Seen from the air** the ground is not one tone. By day asphalt and paving are a cool grey of their own, or a low sun would make them sand; the shade on them is cooler than the sun beside it. A road was laid load by load, each another grey with a straight joint; wheels polish two paler tracks along every lane, with a darker one between them. A pavement lies in strips (`PAVED`): kerb, small stones, slabs where people walk, small stones again up to the houses. Its slabs are nearly one grey (the picture's own chequers are toned down), each stretch from another year, and where somebody dug the hole is closed with asphalt, straight along the joints. A machine without a graphics card leaves all of this out.
 

@@ -32,6 +32,8 @@ export type HouseMesh = {
   tallest: number;
   /** What stands on the roofs, each as a box (x, y, z): the least and the most of it. */
   onTop: [V3, V3][];
+  /** The doors and gates at the foot of the walls: where the lamp over each hangs (x, y, z), its glass (also x, y, z), the way the wall faces (x, z) and how wide the opening is. */
+  doors: { at: V3; glass: V3; n: V3; wide: number }[];
   /**
    * The walls of the home's house and of what is built onto it, as [nx, nz, c] on the plan: outside is where nx x + nz z > c.
    * What belongs to one has its number (from 1) in every corner; the roof's boxes and chimneys, and a house apart, have 0.
@@ -144,6 +146,7 @@ class Builder {
   /** How many cracks it has so far: a huge block gets no more than `CRACKED`. */
   private cracked = 0;
   private readonly walls: HouseMesh['walls'] = [];
+  private readonly doors: HouseMesh['doors'] = [];
   /** How many walls came before this body's own; -1 while they are not counted. */
   private first = -1;
 
@@ -404,6 +407,11 @@ class Builder {
     else if (t.kind !== 'door' && t.kind !== 'gate' && t.kind !== 'garage') s.face([w.at(x, z, 0), w.at(x + W, z, 0), w.at(x + W, z, -deep), w.at(x, z, -deep)], [[x, 0], [x + W, 0], [x + W, deep], [x, deep]], inside, [0.9 * dim, 0.9 * dim, 0.6 * dim, 0.6 * dim], [0, 1, 0]);
     else if (deep > 0.02) this.rect(s, w, x, x + W, z - 0.02, z, -deep, inside, 0.5);
     if (!this.bare && t.flowers && e && !home && piece !== 'home' && (hash >>> 22) % 4 === 0) this.flowers(s, w, x + 0.06, x + W - 0.06, z, e.out + out, t.flowers, hash);
+    // Every way in has a lamp over it (docs/BUILDING.md "At night"); not a door up on a balcony or a roof.
+    if (!this.bare && (t.kind === 'door' || t.kind === 'gate' || t.kind === 'garage') && z - this.heights.zero - this.heights.ground < 1.6) {
+      const c = x + W / 2, y = z + H + 0.3;
+      this.doors.push({ at: w.at(c, y, 0.55), glass: w.at(c, y - 0.02, t.lamp ? 0.23 : 0.1), n: w.way(0, 0, 1), wide: W });
+    }
     if (t.lamp && !this.bare) {
       // An arm out of the wall, a shade like a plate, and the glass under it.
       const m = this.m(t.lamp), c = x + W / 2, y = z + H + 0.42;
@@ -1193,7 +1201,7 @@ class Builder {
     }
     const panes = Object.values(this.panes);
     return {
-      solid: this.solid, panes: this.panes, heights: this.heights, walls: this.walls, onTop,
+      solid: this.solid, panes: this.panes, heights: this.heights, walls: this.walls, onTop, doors: this.doors,
       rings: order.map((i) => { const b = this.spec.bodies[i]!; return { outline: b.outline.map((p) => this.plan(p)), holes: (b.holes ?? []).map((h) => h.map((p) => this.plan(p))), top: b.top - this.heights.zero }; }),
       windows: panes.reduce((n, p) => n + p.count, 0),
       tallest: this.solid.roof.pos.reduce((m, v, i) => (i % 3 === 1 && v > m ? v : m), -Infinity),

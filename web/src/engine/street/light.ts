@@ -8,6 +8,7 @@ import type { StreetSpec, GroundWeather, Season } from '../../lib/street-spec';
 import { drawsPlain } from '../light/no-card';
 import { POOLS } from '../light/pools';
 import { homeOpen, PAST } from '../light/shared';
+import { DOOR_LAMP, TOWN_LIGHT } from '../house/material';
 import { GLOW, setGlowMap, streetGlow } from '../light/street-glow';
 import { beams, driving } from './traffic';
 import { areaOf, drawnIn, glowOf, groundMap, heightMap, lampMap, openMap, shadeMap, fillRing, type Area } from './maps';
@@ -217,7 +218,7 @@ export type Patch = {
 
 const HEAD = /* glsl */ `${POOLS}
 ${GLOW}
-varying vec3 vStP; varying vec3 vStN; varying float vStRise;
+varying vec3 vStP; varying vec3 vStN; varying float vStRise; varying vec3 vStW; varying vec3 vStWN;
 uniform sampler2D stSunMap; uniform sampler2D stStill; uniform vec4 stMap;
 uniform vec3 stLamp; uniform vec3 stHaze; uniform vec3 stZenith; uniform vec3 stAcross; uniform vec3 stBounce; uniform vec3 stSunTo; uniform float stGlowK; uniform float stHush; uniform float stBare; uniform float stSunPart; uniform vec2 stTone; uniform float stFar; uniform float stNight; uniform float stMoon; uniform float stNoMoon; uniform float stWet; uniform float stSnow;
 float stHash(vec2 p) { p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x * 7.13); }
@@ -273,14 +274,14 @@ export function outside(m: THREE.MeshStandardMaterial, light: StreetLight, p: Pa
   m.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, light.uniforms, p.uniforms);
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vStP; varying vec3 vStN; varying float vStRise;\n${p.vertexHead ?? ''}`)
+      .replace('#include <common>', `#include <common>\nvarying vec3 vStP; varying vec3 vStN; varying float vStRise; varying vec3 vStW; varying vec3 vStWN;\n${p.vertexHead ?? ''}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
   ${p.shape ?? ''}
   vec4 stQ = vec4(transformed, 1.0); vec3 stM = objectNormal;
   #ifdef USE_INSTANCING
     stQ = instanceMatrix * stQ; stM = mat3(instanceMatrix) * stM;
   #endif
-  vStP = stQ.xyz; vStN = normalize(stM); vStRise = ${p.rise ?? '0.0'};
+  vStP = stQ.xyz; vStN = normalize(stM); vStW = (modelMatrix * stQ).xyz; vStWN = normalize(mat3(modelMatrix) * stM); vStRise = ${p.rise ?? '0.0'};
   ${p.vertex ?? ''}`);
     // The home's lamps never reach the street: left out here, or every pixel outside would add up sixteen of them.
     const lights = THREE.ShaderChunk.lights_fragment_begin
@@ -319,7 +320,18 @@ export function outside(m: THREE.MeshStandardMaterial, light: StreetLight, p: Pa
   ${drawsPlain() ? `// What the lit pavement and the windows below send back up a wall: warm, weak, gone by the third floor.
   stLamps += stNight * stGlowK * stSide * vec3(0.66, 0.4, 0.21) * (0.1 + 0.9 * min(1.0, 0.8 * stFlat + stWall)) * exp(-vStRise * vStRise / 24.0);` : `// What the lit ground sends back up, read two metres before a wall and right under anything else (light/street-glow.ts); and each shop window's own light on the pavement before it.
   vec4 stGl = texture2D(stGlowMap, (vec2(vStP.x + 2.0 * vStN.x, -vStP.z - 2.0 * vStN.z) - stGlowAt.xy) * stGlowAt.z);
-  stLamps += stGlowOf(stGl, vStN, vStRise) + stGlowAt.w * 11.0 * stGl.rgb * stGl.rgb * max(vStN.y, 0.0) * exp(-vStRise * 0.8);`}
+  stLamps += stGlowOf(stGl, vStN, vStRise) + stGlowAt.w * 11.0 * stGl.rgb * stGl.rgb * max(vStN.y, 0.0) * exp(-vStRise * 0.8);
+  // The lamps over the home house's doors (light/street-glow.ts).
+  stLamps += stGlowAt.w * ${DOOR_LAMP.toFixed(1)} * stDoorLight(vStW, vStWN);
+  // Where no lamp reaches, a town still has the light of its windows: warm on the walls, in soft patches, and a little on open ground.
+  // A dark wall takes it as much as a pale one, or it is a black wall. Beside lamps it is not there at all.
+  float stFill = stGlowAt.w * ${TOWN_LIGHT.toFixed(1)} * (1.0 - smoothstep(0.12, 0.42, stGl.a));
+  #ifdef LT_LIT
+  stFill *= 1.0 - ltHome.w; // out of a room the walls across have their own light, below
+  #endif
+  stLamps += stFill * (stSide * vec3(0.05, 0.035, 0.023) / (0.1 + 1.5 * dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722))) * (0.55 + 0.9 * ltPools(vStP, vStN)) * mix(1.0, 0.65, smoothstep(2.0, 20.0, vStRise)) * stOpen
+    + max(vStN.y, 0.0) * (1.0 - smoothstep(0.5, 4.0, vStRise)) * stS.r * vec3(0.05, 0.036, 0.022)
+    + max(vStN.y, 0.0) * smoothstep(4.0, 9.0, vStRise) * vec3(0.022, 0.015, 0.01) / (0.1 + 1.5 * dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)))); // the town's glow on a roof, a dark one too`}
   // Over that a wall has only the night: cool, and paler on the side of the house that faces the moon, so a block keeps its corners.
   stLamps += stMoon * stSide * vec3(0.9, 0.98, 1.1) * (0.018 + 0.4 * stNoMoon * max(dot(vStN, stSunTo), 0.0) * stHeld(diffuseColor.rgb)) * stOpen;
   // At night a yard or a lane is lit a little by the windows round it: warm, in soft patches, and none of it reaches the roofs.
