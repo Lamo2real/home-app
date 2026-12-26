@@ -275,6 +275,8 @@
   left: 12px; right: 12px; bottom: calc(var(--safe-b) + 8px + var(--tap) + 8px + 2px + 8px);
   height: var(--dock-h); align-content: end; justify-items: center;
 }
+/* Docked, a card taller than the dock grows upward, never down over the step marks. */
+.tour:not([data-wide], [data-side], [data-tight]) .tour-side { height: auto; min-height: var(--dock-h); }
 .tour:not([data-wide]) .tour-side > * { width: 100%; max-width: 560px; }
 .tour:not([data-wide]) .tour-card { padding: 16px; gap: 12px; }
 /* Every room's card is the same height on a phone, so its top edge never moves from step to step. */
@@ -322,6 +324,55 @@
   .tour[data-side] .tour-whole .tour-card-main { grid-template-columns: minmax(0, 1fr) 150px; }
   .tour[data-side='narrow'] .tour-whole .tour-card-main { grid-template-columns: minmax(0, 1fr) auto; }
   .tour[data-side] .tour-ring-most { display: none; }
+}
+
+/* ----- small and short screens (docs/TOUR.md "Phone and computer layouts"): nothing on anything else ----- */
+/* A narrow or a low screen: each room's area stands under its name, so no name is cut short. */
+@media (max-width: 374px), (max-height: 500px) {
+  .tour:not([data-wide], [data-tight]) .tour-legend-row { grid-template-columns: 8px minmax(0, 1fr); gap: 0 4px; padding: 0 3px; align-content: center; line-height: 1.25; }
+  .tour:not([data-wide], [data-tight]) .tour-legend-area { grid-column: 2; }
+}
+/* Beside the words on a low screen, two rooms a line, so that all of them are on the screen at once. */
+@media (max-height: 500px) {
+  .tour[data-side] .tour-legend { padding: 2px; }
+  .tour[data-side] .tour-legend ul { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 4px; }
+}
+/* A short phone held upright: smaller words, so they end above the plan, and the walls' bar stands beside them. */
+@media (max-height: 599px) {
+  .tour:not([data-wide], [data-side], [data-tight]) .tour-hud-slot { height: calc(var(--safe-t) + 12px + 132px); }
+  .tour:not([data-wide], [data-side], [data-tight]) .tour-shade { height: calc(var(--safe-t) + 12px + 132px + 40px); }
+  .tour:not([data-wide], [data-side], [data-tight]) .tour-numeral .numeral { font-size: 40px; }
+  .tour:not([data-wide], [data-side], [data-tight]) .tour-title { margin-top: 2px; font-size: calc(20 * var(--u)); }
+  .tour:not([data-wide], [data-side], [data-tight]) .tour-caps { margin-top: 2px; }
+  .tour:not([data-wide], [data-side], [data-tight]) .tour-rows { margin-top: 8px; }
+  .tour:not([data-wide], [data-side], [data-tight]) .tour-walls { position: absolute; top: 52px; right: 0; width: 112px; margin: 0; }
+  .tour:not([data-wide], [data-side], [data-tight]) .tour-whole { gap: 8px; padding: 12px 16px; }
+  .tour:not([data-wide], [data-side], [data-tight]) .tour-ring-most { display: none; }
+}
+/* A narrow side column: the card is as wide as the column, never wider, and its two keys sit by their words. */
+.tour[data-side] .tour-side { grid-template-columns: minmax(0, 1fr); }
+.tour[data-side='narrow'] .tour-end { grid-template-columns: auto minmax(0, 1fr); }
+.tour[data-side='narrow'] .tour-end .btn { padding: 0 8px; font-size: var(--fs-s); }
+/* The lowest, a small phone on its side: everything in the card a size smaller, so that it needs no scrolling. */
+@media (max-height: 340px) {
+  .tour[data-side] .tour-card { gap: 6px; padding: 8px 10px; }
+  .tour[data-side] .tour-card .card-head { min-height: 20px; }
+  .tour[data-side] .tour-card-main { gap: 4px; }
+  .tour[data-side] .tour-big { gap: 2px; }
+  .tour[data-side] .tour-big .metric { font-size: calc(30 * var(--u)); }
+  .tour[data-side] .tour-chart { justify-self: center; zoom: calc(var(--grown, 1) * 0.7); }
+  .tour[data-side] .tour-stats { gap: 2px; }
+}
+/* Docked, the card's three numbers are thirds, and a longer one takes what it needs, so "Warm white" keeps to one line. */
+.tour:not([data-wide], [data-side], [data-tight]) .tour-stats { grid-template-columns: repeat(3, minmax(max-content, 1fr)); }
+/* The narrowest phone: still smaller. */
+@media (max-width: 359px) {
+  .tour:not([data-wide], [data-side], [data-tight]) .tour-card { padding-inline: 12px; }
+  .tour:not([data-wide], [data-side], [data-tight]) .tour-stats .stat-value { font-size: calc(13.5 * var(--u)); }
+}
+/* A narrow phone: each number as wide as it is, so a size like "5.80 × 4.60 m" keeps to one line. */
+@media (max-width: 399px) {
+  .tour:not([data-wide], [data-side], [data-tight]) .tour-rows { grid-template-columns: auto auto minmax(max-content, 1fr); column-gap: 16px; }
 }
 
 /* ----- larger letters on a small screen, or no height at all: three numbers are three lines, and the room list is folded: it scrolls ----- */

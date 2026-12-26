@@ -233,7 +233,7 @@ function useWordsBeside(house: House | null, name: string | null) {
     if (!stage || !lamp) { delete el.dataset.beside; el.style.translate = ''; return; }
     const r = stage.getBoundingClientRect(), pad = 12;
     const box = (e: Element): Box => { const b = e.getBoundingClientRect(); return { x0: b.left - r.left - 8, y0: b.top - r.top - 8, x1: b.right - r.left + 8, y1: b.bottom - r.top + 8 }; };
-    const taken = [...stage.querySelectorAll('.topbar > :not(.spacer), .walk-map, .walk-hint, .walk-set, .walk-stick, .walk-hand, .scenebar, .walk-scenes')].map(box);
+    const taken = [...stage.querySelectorAll('.topbar > :not(.spacer), .walk-map, .walk-hint, .walk-set, .walk-stick, .walk-stick-say, .walk-hand, .scenebar, .walk-scenes, .scenebar-wrap > .scope-note')].map(box);
     taken.push({ x0: r.width / 2 - 14, y0: r.height / 2 - 14, x1: r.width / 2 + 14, y1: r.height / 2 + 14 }); // the dot
     const at = wordsBeside([el.offsetWidth, el.offsetHeight], lamp, you, { x0: pad, y0: pad, x1: r.width - pad, y1: r.height - pad }, taken, side.current);
     side.current = at.side;
@@ -246,6 +246,15 @@ function useWordsBeside(house: House | null, name: string | null) {
     const off = house?.on('anchors', () => place.current());
     return () => { off?.(); };
   }, [house]);
+  // The controls move while the picture stands still: the line about scenes comes, and the stick goes up over it (--note-h
+  // on the stage, set after this has placed the words).
+  useEffect(() => {
+    const stage = card.current?.closest('.stage');
+    if (!stage || typeof MutationObserver !== 'function') return;
+    const moved = new MutationObserver(() => place.current());
+    moved.observe(stage, { attributeFilter: ['style'] });
+    return () => moved.disconnect();
+  });
   return card;
 }
 

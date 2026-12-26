@@ -152,7 +152,8 @@ function houseFor({ mode, layout, place }: Pick<AppState, 'mode' | 'layout' | 'p
 /** The keys stand in two columns, left and right of the home (styles/home.css "A very small phone held sideways"). */
 const keysAtSides = (bar: Element) => getComputedStyle(bar).display === 'grid';
 
-/** The line over the shelf says how high it stands (--note-h on the stage): a room's plate ends over it (home.css). */
+/** The line over the shelf says how high it stands (--note-h on the stage): a room's plate ends over it (home.css), and while
+ *  walking on a phone held upright the stick, the lamp's key and the small map stand over it (walk-play.css). */
 function keepNoteHeight(note: HTMLElement | null) {
   const stage = note?.closest<HTMLElement>('.stage');
   if (!note || !stage || typeof ResizeObserver !== 'function') return;
@@ -433,13 +434,22 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
     const reach = half + Math.max(0, half - 16);
     const top = bar ? Math.max(bar.lamps.t + 8, sun && at.x + reach > sun.l && at.x - reach < sun.r ? sun.b + 4 + home.offsetHeight / 2 : 0) : 0;
     let y = Math.max(Math.min(roof?.y ?? at.y, at.y - 64), top);
-    const frame = home.offsetParent, credit = home.closest('.stage')?.querySelector<HTMLElement>('.building-credit');
+    const frame = home.offsetParent, stage = home.closest('.stage');
+    const credit = stage?.querySelector<HTMLElement>('.building-credit');
+    const over = [...(roof?.over ?? [])];
     if (frame && credit) {
-      const limit = credit.getBoundingClientRect().top - frame.getBoundingClientRect().top - 8 - home.offsetHeight / 2;
+      const f = frame.getBoundingClientRect(), c = credit.getBoundingClientRect();
+      const words = { l: c.left - f.left, r: c.right - f.left, t: c.top - f.top, b: c.bottom - f.top };
+      // Beside the credit, not over it, the sign may stand as low as the shelf: in a low window there is no room for
+      // it between the sun's line and the credit's top.
+      const shelf = stage!.querySelector('.scenebar')?.getBoundingClientRect();
+      const beside = !!shelf && (at.x - half > words.r + 4 || at.x + half < words.l - 4);
+      const limit = (beside ? shelf.top - f.top : words.t) - 8 - home.offsetHeight / 2;
       if (limit > 0) y = Math.min(y, limit);
+      if (beside) over.push(words); // nor does a step aside take it onto the credit
     }
     // It hides no chimney: up on a longer pole, or a little to the side, pole and foot with it.
-    const off = houseRef.current?.ui?.flying?.() ? { dx: 0, y } : signOff({ x: at.x, y, w: home.offsetWidth, h: home.offsetHeight }, roof?.over ?? [], top);
+    const off = houseRef.current?.ui?.flying?.() ? { dx: 0, y } : signOff({ x: at.x, y, w: home.offsetWidth, h: home.offsetHeight }, over, top);
     y = off.y;
     home.style.transform = `translate3d(${(at.x + off.dx).toFixed(1)}px, ${y.toFixed(1)}px, 0) translate(-50%, -50%)`;
     home.style.visibility = at.visible ? '' : 'hidden';
@@ -985,7 +995,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
               </p>
             )
           ) : notLinked ? null : walking ? (
-            unlinkedFocus && shelf && <p className="scope-note glass wrap" role="status">{focusName} isn't linked to a Hue room yet, so scenes change the whole home.</p>
+            unlinkedFocus && shelf && <p ref={keepNoteHeight} className="scope-note glass wrap" role="status">{focusName} isn't linked to a Hue room yet, so scenes change the whole home.</p>
           ) : unlinkedFocus ? (
             <p ref={keepNoteHeight} className="scope-note glass wrap" role="status">
               {focusName} isn't linked to a Hue room yet. Link it in Settings, or
