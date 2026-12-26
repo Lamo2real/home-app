@@ -260,14 +260,16 @@ describe('the ground', () => {
     expect(at(-9, 37)).toEqual([0, 255, 0, 0]);
     s.dispose();
   });
-  it('lays lawn where nothing is known, gravel along a wall, and paving, not lawn, beside a shopping street', () => {
-    const spec = readStreet({ v: 1, streets: [{ line: [[-40, 40], [40, 40]], width: 6, pavement: [0, 0], paving: 'slabs' }], houses: [{ outline: [[-10, -40], [10, -40], [10, -30], [-10, -30]], eaves: 10 }] }).spec, s = createStreet({ spec, sky: SKY, quality: 'high' });
+  it('lays gravel where nothing is known, and the paths across a garden where a house stepped aside run unbroken', () => {
+    const spec = readStreet({ v: 1, houses: [{ outline: [[-6, -42], [6, -42], [6, -30], [-6, -30]], eaves: 10 }] }).spec, s = createStreet({ spec, sky: SKY, quality: 'high' });
     const mat = (s.group.getObjectByName('street-ground') as THREE.Mesh).material as THREE.Material, shader = { uniforms: {} as Record<string, THREE.IUniform>, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader };
     mat.onBeforeCompile(shader as unknown as THREE.WebGLProgramParametersWithUniforms, null as unknown as THREE.WebGLRenderer);
     const t = shader.uniforms.stKinds!.value as THREE.DataTexture, f = shader.uniforms.stFine!.value as THREE.Vector3, n = t.image.width as number, at = (e: number, o: number) => { const k = Math.floor((o - f.y) * f.z * n) * n + Math.floor((e - f.x) * f.z * n); return [...(t.image.data as Uint8Array).slice(k * 4, k * 4 + 4)]; };
-    const grass = [0, 0, 255, 0], gravel = [0, 255, 0, 0], slabs = [0, 0, 0, 0];
-    expect(at(30, 0)).toEqual(grass); expect(at(0, -28.8)).toEqual(gravel); expect(at(0, -20)).toEqual(grass);
-    expect(at(0, 40)).toEqual(slabs); expect(at(0, 45.5)).toEqual(slabs); expect(at(0, 34.5)).toEqual(slabs); expect(at(0, 50)).toEqual(grass);
+    const grass = [0, 0, 255, 0], gravel = [0, 255, 0, 0];
+    expect(at(30, 0)).toEqual(gravel); expect(at(3, -33)).toEqual(grass); expect(at(-3, -39)).toEqual(grass);
+    // Gravel all the way; the cells by the lawn's rim hold a share of grass, so their edge is a straight line.
+    for (let o = -41.5; o < -30; o += 0.5) expect(at(0, o)[1], `the path up the middle at ${o}`).toBeGreaterThan(200);
+    for (let e = -5.5; e < 6; e += 0.5) expect(at(e, -36)[1], `the path across the middle at ${e}`).toBeGreaterThan(200);
     s.dispose();
   });
   it('gives a slanted path straight sides: the cells along its edge take only a share of the paving', () => {
@@ -372,6 +374,12 @@ describe('the sample street’s life', () => {
   const s = demoStreet(), people = s.things.filter((t) => t.kind === 'walker' || t.kind === 'person' || t.kind === 'caller');
   it('fits the format, with people and cafés on the pavements', () => {
     expect(readStreet(s).lost).toBe(0); expect(people.length).toBeGreaterThan(40); expect(s.things.filter((t) => t.kind === 'cafe').length).toBeGreaterThan(10);
+  });
+  // A thing's colour goes by its place in the list: somebody put in early would repaint every parasol and bicycle after them.
+  it('puts the latest people down after everything else, so no parasol or bicycle changes colour for them', () => {
+    const last = s.things.findIndex((t) => t.kind === 'bench' && t.at[0] === 5.5 && t.at[1] === -6.4), after = s.things.slice(last + 1);
+    expect(last).toBeGreaterThan(0); expect(after.length).toBeGreaterThan(10);
+    expect(after.filter((t) => t.kind !== 'walker')).toEqual([]);
   });
   it('nobody stands in a car or in a lamp post, and tables keep off the road', () => {
     const reach = (p: P2, a: P2, b: P2) => { const l = (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2, k = Math.max(0, Math.min(1, ((p[0] - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1])) / l)); return Math.hypot(a[0] + k * (b[0] - a[0]) - p[0], a[1] + k * (b[1] - a[1]) - p[1]); };

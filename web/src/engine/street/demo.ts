@@ -159,6 +159,8 @@ export function demoStreet(): StreetSpec {
     if (![p, q].every((o) => apart(o) && roomy(o, 0.7))) return;
     if (chance(i, 97) < 0.6) things.push({ at: p, angle: l.angle + 90 * side, kind: 'person' }, { at: q, angle: l.angle - 90 * side + 12, kind: 'person' }); else things.push({ at: p, angle: l.angle + 90 * side, kind: 'walker' });
   });
+  // A few more people, put down after everything else: a thing's colour goes by its place in the list, and no parasol may change for them.
+  const more: (() => void)[] = [];
   all.forEach((w, wi) => {
     const cross = w.along === 'n' ? EAST : NORTH, dir = w.along === 'n' ? 0 : 90, at = (along: number, off: number): P2 => bend(w.along === 'n' ? [w.at + off, along] : [along, w.at - off]), free = (v: number, m: number) => cross.every((c) => Math.abs(c.at - v) > c.width / 2 + m);
     if (Math.abs(w.at) > 125) return;
@@ -175,6 +177,7 @@ export function demoStreet(): StreetSpec {
         const r = (q: number) => chance(wi, s + 11, k, q);
         if (r(1) > (w.posts ? 0.84 : 0.66) || !free(v, 0.5)) continue;
         const off = between(r(2), w.width / 2 + 0.8, wall - 0.75), way = dir + (r(3) < 0.5 ? 0 : 180);
+        if (r(1) > (w.posts ? 0.7 : 0.5)) { more.push(() => put(v, off, 'walker', way + (r(6) - 0.5) * 16, 0.8)); continue; }
         if (r(4) < 0.16) { if (put(v, off, 'person', dir, 0.7) && !put(v + 0.95, off, r(5) < 0.3 ? 'caller' : 'person', dir + 180 + 14, 0.7)) things.pop(); } // two who talk, or nobody
         else if (r(4) < 0.26) { const [x, y] = at(v, s * off); if (Math.abs(x + 5) > 23 || Math.abs(y - 8) > 20) put(v, off, 'caller', street, 0.8); } // round the home's own house nobody stands alone
         else { put(v, off, 'walker', way + (r(6) - 0.5) * 16, 0.8); if (r(7) < 0.3) put(v + 0.25, off + (off > wall - 1.5 ? -0.75 : 0.75), 'walker', way + (r(6) - 0.5) * 16, 0.6); }
@@ -190,6 +193,7 @@ export function demoStreet(): StreetSpec {
     }
   });
   things.push({ at: [-6, -7.6], angle: 90, kind: 'bike' }, { at: [-4.7, -7.6], angle: 92, kind: 'bike' }, { at: [-5.4, -7.6], angle: 90, kind: 'stand' }, { at: [5.5, -6.4], angle: 0, kind: 'bench' });
+  more.forEach((add) => add());
   // Small things at the far end of the quarter are never drawn: left out, so the street keeps to its limits.
   for (let i = things.length; i--;) if (Math.hypot(...things[i]!.at) > 160 && ['bike', 'stand', 'bin', 'box', 'sign'].includes(things[i]!.kind)) things.splice(i, 1);
   // ---------- the town further out

@@ -296,7 +296,7 @@ repository: the app gets it at run time (`house.setHouse`, CONTRACT v1.24). Only
 `auto.ts` makes a believable house from what the map knows: outline, courtyards, floors and kind of roof. A number made
 from the outline picks the rest, so a house looks the same every time and its neighbours look different: old plaster with
 stone round the windows, brick, or a newer rendered block; shops on the ground floor of some; a small house with a tiled
-roof, its own paint (white, barn red, butter, blue, sage or brick), a coloured
+roof, a coloured
 front door with a lamp or a little roof over it and a plain door at the back; a tower with big plain windows. A long front (the front door's wall, 27 m or
 more, three floors or more) has a door about every 18 m, one for every stair. The kind of roof is the map's: a pitched one
 stays pitched round a courtyard unless the wings are too narrow to carry it. Windows are divided in one of a few ways, and

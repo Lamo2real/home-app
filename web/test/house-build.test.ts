@@ -184,12 +184,23 @@ describe('a house from its spec', () => {
     }
   });
 
+  const WALLS = ['plaster #ddd3bd', 'plaster #cfa287', 'plaster #cfa287', 'brick #8c5645', 'plaster #ddd3bd', 'brick #7f5a4c'];
+
+  // A person's house must not change under them: the walls of a house known only from the map come from its outline alone.
+  it('keeps the walls a house had before: brick stays brick, and no colour changes', () => {
+    const walls = ([[9, 7, 2], [12, 9, 2], [20, 14, 3], [30, 14, 5], [24, 12, 8], [72, 12, 5]] as const).map(([w, d, levels]) => { const m = autoHouse(made(w, d, { levels })).materials.wall!; return `${m.kind} ${m.colour}`; });
+    expect(walls).toEqual(WALLS);
+  });
+
   it('gives a long block a door for every stair, a good way apart', () => {
     const s = autoHouse(made(72, 12, { levels: 5 }));
     expect(cleanHouse(structuredClone(s)).error).toBeNull();
     const long = s.bodies[0]!.fronts.map((f) => (f.windows ?? []).filter((g) => g.window === 'door' || g.window === 'stair').flatMap((g) => g.x).sort((p, q) => p - q)).filter((x) => x.length > 1);
     expect(long.length).toBeGreaterThan(0);
     for (const x of long) x.slice(1).forEach((v, i) => expect(v - x[i]!).toBeGreaterThan(10));
+    // The further doors are framed, in the front door's quiet colour: no bright slabs between the shops.
+    expect(s.windows.stair).toMatchObject({ colour: s.windows.door!.colour, surround: { material: 'trim' } });
+    expect(['#4b3322', '#2f3b3f']).toContain(s.windows.door!.colour);
     expect(build(s).triangles).toBeLessThan(80_000);
   });
 

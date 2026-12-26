@@ -171,10 +171,6 @@ still waves; near its edge and from low down it mirrors the far bank, the trees 
 of them keeps no map for it. A lawn is never one tone: dry and clover patches, tufts, a trodden way, and bare earth at its rim. What lies where is a map of small cells, half a metre wide (75 cm on a phone); a cell on an
 edge holds the share each kind has of it, so the edge of a bed or a lawn is a straight line, not stairs.
 
-Where the data says nothing of the ground behind a pavement it is green, with a strip of fine gravel along the houses' walls (`APRON_M`):
-bare gravel all the way read as a sand pit. A wide way for walkers only
-(a shopping street) keeps its own paving 4 m to each side, so it gets no lawn for verges.
-
 **A yard** is what many windows look at, so it deserves as much as the street: say what lies there with `areas`, and
 put bushes, hedges, tables, benches, bikes and a low lamp in it.
 
