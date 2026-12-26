@@ -1,6 +1,8 @@
 /**
  * The house made up from a map outline (engine/house/auto.ts, docs/BUILDING.md "Without a HouseSpec"): whatever
- * outline, floors and roof the map gives, what comes out is a house `cleanHouse` takes as a file of its own.
+ * outline, floors and roof a map gives, what comes out is a house `cleanHouse` takes as a file of its own. Not
+ * covered: a tower of 80 floors and more with 20 walls and more can hold more windows than a file may (3000). The
+ * app draws it all the same, as it never reads a made-up house as a file.
  */
 import { describe, expect, it } from 'vitest';
 import type { Building } from '../../shared/contract';
@@ -52,6 +54,17 @@ describe('a made-up house (docs/BUILDING.md "Without a HouseSpec")', () => {
     for (let seed = 1; seed <= 1000; seed++) {
       const { building, toward } = madeUp(seed), error = refused(building, toward);
       if (error) wrong.push(`${seed}: ${error}`);
+    }
+    expect(wrong).toEqual([]);
+  });
+
+  it('is a house cleanHouse takes, for an oblong tower of up to 200 floors', () => {
+    // A map may say up to 200 floors (CONTRACT v1.13); one list in a house takes no more than 60 balcony heights or 100 window rows.
+    const wrong: string[] = [];
+    for (const levels of [60, 61, 62, 63, 99, 100, 101, 102, 103, 150, 200]) for (const [w, d] of [[20, 12], [11, 11], [40, 15]] as const) {
+      const building: Building = { footprint: [[0, 0], [w, 0], [w, d], [0, d]], levels, levelHeight: 3, floor: 1, roof: 'flat', origin: [0, 0] };
+      const error = refused(building);
+      if (error) wrong.push(`${levels} floors, ${w} x ${d}: ${error}`);
     }
     expect(wrong).toEqual([]);
   });

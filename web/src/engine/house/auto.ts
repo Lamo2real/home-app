@@ -54,6 +54,9 @@ function tidyRing(ring: readonly P2[], ccw: boolean): HousePoint[] {
   return houseArea2(r) > 0 === ccw ? r : r.reverse();
 }
 
+/** A tower's floors in lists no longer than a house file takes (lib/house-spec.ts): the same things, in more than one. */
+const inLists = (z: number[], most: number) => Array.from({ length: Math.ceil(z.length / most) }, (_, i) => z.slice(i * most, (i + 1) * most));
+
 /** `toward`: the way (plan x, z) the first view looks from; the front door goes on the wall it sees best. */
 export function autoHouse(b: Building, toward: P2 = [0, 1]): HouseSpec {
   const h = buildingHeights(b), seed = buildingSeed(b.footprint), pick = (n: number, of: number) => hash32(seed, n) % of;
@@ -137,7 +140,7 @@ export function autoHouse(b: Building, toward: P2 = [0, 1]): HouseSpec {
         const half = (x: number) => Math.min(1.2, Math.floor((Math.min(x, e.length - x) - 0.05) * 100) / 100);
         front.balconies = [
           ...over.map((x) => ({ x: [round2(x - half(x)), round2(x + half(x))] as [number, number], z: [round2(line + 0.06)], out: 0.85, slab: { material: 'trim', thick: 0.16 }, rail: { kind: 'bars' as const, material: 'iron', height: 1 } })),
-          ...stack.map((x) => ({ x: [round2(x - 1.25), round2(x + 1.25)] as [number, number], z: floors.slice(1).map((v) => round2(v + 0.02)), out: 1.3, slab: { material: 'cap', thick: 0.16 }, rail: { kind: 'sheet' as const, material: 'balcony', height: 1.02 } })),
+          ...stack.flatMap((x) => inLists(floors.slice(1).map((v) => round2(v + 0.02)), 60).map((z) => ({ x: [round2(x - 1.25), round2(x + 1.25)] as [number, number], z, out: 1.3, slab: { material: 'cap', thick: 0.16 }, rail: { kind: 'sheet' as const, material: 'balcony', height: 1.02 } }))),
         ];
         // Every floor's windows, then rows that are alike as one grid.
         const rows = new Map<string, HouseGrid>();
@@ -148,7 +151,7 @@ export function autoHouse(b: Building, toward: P2 = [0, 1]): HouseSpec {
           put(kind, xs.filter((x) => !tallHere.includes(x) && (top || !at.includes(x))), z);
           put('french', tallHere, round2(z - sill + 0.1));
         });
-        out.push(...rows.values());
+        out.push(...[...rows.values()].flatMap((r) => inLists(r.z, 100).map((z) => ({ ...r, z }))));
       }
       // The ways in on this wall: the front door, and on a long block a door for every further stair.
       const doors = dx !== null && w >= 1.9 ? [dx] : [];
