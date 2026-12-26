@@ -10,6 +10,7 @@ import { COARSE_QUERY, matchesNow } from './media';
 import { ConfirmDialog } from './settings/ConfirmDialog';
 import { HomeMap, type Pin } from './HomeMap';
 import { useHeading } from './settings/headings';
+import { PlaceSends, startFinding } from './settings/PlaceFinding';
 
 type Parsed = { ok: true; value: number } | { ok: false; error: string };
 
@@ -63,6 +64,7 @@ export function LocationSettings() {
   const latId = useId();
   const lonId = useId();
   const searchId = useId();
+  const sendsId = useId();
   const [lat, setLat] = useState(site ? fmtCoord(site.lat) : '');
   const [lon, setLon] = useState(site ? fmtCoord(site.lon) : '');
   const [errors, setErrors] = useState<{ lat?: string; lon?: string }>({});
@@ -120,6 +122,7 @@ export function LocationSettings() {
     if (!a.ok || !b.ok) { playSound('error'); return; }
     store.setSite({ lat: a.value, lon: b.value });
     saved('Saved. Lumen now knows where your home is.');
+    startFinding(store);
   };
 
   /** "This is my home": the pin becomes the home (north stays as it was). */
@@ -127,6 +130,7 @@ export function LocationSettings() {
     if (!pin) return;
     store.setSite({ lat: pin.lat, lon: pin.lon });
     saved('Saved. The sun now follows your home.');
+    startFinding(store);
   };
 
   const runSearch = async (e: React.FormEvent) => {
@@ -177,6 +181,7 @@ export function LocationSettings() {
       (pos) => {
         const next: Partial<Site> = { lat: pos.coords.latitude, lon: pos.coords.longitude };
         store.setSite(next);
+        startFinding(store);
         playSound('success');
         setMovedFrom(from);
         const acc = pos.coords.accuracy;
@@ -194,6 +199,7 @@ export function LocationSettings() {
       <p className="set-help loc-lead">
         Lumen uses this to show the real sun and weather on your home, even when you are away.
       </p>
+      <PlaceSends id={sendsId} />
 
       <div className="loc-current" aria-live="polite">
         {site ? (
@@ -249,8 +255,9 @@ export function LocationSettings() {
         <div className="loc-map" ref={mapRef} tabIndex={-1} role="group" aria-label="Your home on the map">
           <HomeMap pin={pin} view={view} onPin={(p) => { setPin(p); setGeo((g) => ({ ...g, done: null })); }} />
           <p className="set-help">Drag the pin onto your building, or {matchesNow(COARSE_QUERY) ? 'tap' : 'click'} the map where it is.</p>
+          {pinMoved && <p className="set-help">Saving also asks the map about this spot, to find your building.</p>}
           <div className="set-actions">
-            <button ref={saveRef} className="btn primary" onClick={savePin} disabled={!pinMoved}>
+            <button ref={saveRef} className="btn primary" onClick={savePin} disabled={!pinMoved} aria-describedby={sendsId}>
               <Home size={16} aria-hidden="true" /> This is my home
             </button>
           </div>
@@ -271,7 +278,7 @@ export function LocationSettings() {
 
       <div className="loc-device">
         {/* Only when tapped, and only meant for when the owner is at home: never the main way. */}
-        <button className="btn small ghost" onClick={() => (site ? setMoving(true) : useDevice())} disabled={geo.busy}>
+        <button className="btn small ghost" onClick={() => (site ? setMoving(true) : useDevice())} disabled={geo.busy} aria-describedby={sendsId}>
           <LocateFixed size={14} aria-hidden="true" />{' '}
           {geo.busy ? 'Looking for you…' : `I’m at home right now — use this ${device}’s location`}
         </button>
@@ -310,7 +317,7 @@ export function LocationSettings() {
             />
             {errors.lon && <p className="pf-error" id={`${lonId}-err`} role="alert">{errors.lon}</p>}
           </div>
-          <button className="btn" type="submit" disabled={!dirty}>Save location</button>
+          <button className="btn" type="submit" disabled={!dirty} aria-describedby={sendsId}>Save location</button>
         </form>
       </details>
 

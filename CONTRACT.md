@@ -1086,3 +1086,15 @@ Rules:
 - One sky lights the rooms, the house and the street. The street's lamps light all three; without a street there are eight
   round the block.
 - Nothing waits for a street, a house or a photograph. 0 frames when nothing moves.
+
+## v1.26 (2026-12-26) — the building's colour
+
+Spec: `docs/BUILDING.md` "Saving your place". Added to `Building` (v1.13), optional:
+
+```ts
+type Building = { /* …as v1.13… */ colour?: string }; // the walls' colour as the owner said it, '#rrggbb', lower case
+```
+
+The API refuses (400) anything else. The app drops a colour it reads back that is not one, keeping the building. Without
+a HouseSpec the house is drawn in this colour; a HouseSpec keeps its own. Without the field the house is drawn as before.
+No HTTP route changes.

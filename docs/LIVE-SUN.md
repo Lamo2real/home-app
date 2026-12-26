@@ -122,6 +122,10 @@ is the nearer one's.
 
 Afternoon's sun stands to one side of the building's front, so one street front is in the sun and the next in shade, and
 the front across the yard is sunlit when you look out of a yard window. It lies in patches on the floors on the street side.
+The fixed moods turn their sun from the way the building's middle sees the home. A house that says from which side it is
+seen (`home.seen`) may have its home elsewhere, and the afternoon sun could then stand nearly behind the viewer (walls
+lit flat and pale, shadows hidden) or behind the house. So there the afternoon sun is kept 50 to 125 degrees round from
+the view, on its own side (`litFrom` in `moods.ts`). The other fixed moods are not turned.
 **Walking, a fixed mood's sun comes in at the windows of the room you walked into** (`sunInto` in `rooms.ts`): slanting, on the
 sill and the floor, no higher than the mood has it, and it stays there for the whole walk. Where enough of it came in already
 nothing moves. In a room with windows on two sides Afternoon has two of them, one light and one colour: the sun in the room (`sunIn` in `home-light.ts`) lies on

@@ -10,6 +10,7 @@ import { STREET_FILES, geometryOf, pack, plain, tile } from './assets';
 import { KERB_M } from './ground';
 import { drawsPlain } from '../light/no-card';
 import { registerMaterial } from '../light/materials';
+import { PAST } from '../light/shared';
 import { outside, type Quality, type StreetLight } from './light';
 import { hasKerb, readMap, toLine, type Area } from './maps';
 import { HIDDEN, pickLevels, type Kind } from './levels';
@@ -407,7 +408,7 @@ ${rich ? CAR_SHAPE : ''}
     const g = new THREE.BufferGeometry(), px = { value: 1 }, view = new THREE.Vector2(); g.setAttribute('position', new THREE.Float32BufferAttribute(heads, 3));
     const m = registerMaterial(new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { stPx: px, stNight: light.uniforms.stNight, stGlowK: light.uniforms.stGlowK },
-      vertexShader: 'uniform float stPx; uniform float stNight; varying float vFar; void main() { vec4 p = modelViewMatrix * vec4(position, 1.0); p.xyz *= 1.0 - 0.4 / max(1.0, -p.z); gl_Position = stNight > 0.02 ? projectionMatrix * p : vec4(2.0, 2.0, 2.0, 1.0); vFar = 1.0 / (1.0 + pow(max(0.0, -p.z) / 150.0, 2.0)); gl_PointSize = clamp(2.3 * stPx / max(0.1, -p.z), 5.0, 220.0); }',
+      vertexShader: `uniform float stPx; uniform float stNight; varying float vFar; void main() { vec4 p = modelViewMatrix * vec4(position, 1.0); p.xyz *= 1.0 - 0.4 / max(1.0, -p.z); gl_Position = stNight > 0.02 ? projectionMatrix * p : vec4(2.0, 2.0, 2.0, 1.0); vFar = 1.0 / (1.0 + pow(max(0.0, -p.z - ${PAST}) / 150.0, 2.0)); gl_PointSize = clamp(2.3 * stPx / max(0.1, -p.z), 5.0, 220.0); }`,
       fragmentShader: `uniform float stNight; uniform float stGlowK; varying float vFar; void main() {
         float r = length(gl_PointCoord - 0.5) * 2.0, soft = max(0.0, 1.0 - r);
         #ifdef TONE_MAPPING

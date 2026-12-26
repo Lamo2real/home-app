@@ -10,7 +10,7 @@
 import * as THREE from 'three';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import { CELLS } from './plan-map';
-import { lt, maps, MAX_POINTS, MAX_ROOMS, MAX_STREET_LAMPS } from './shared';
+import { lt, maps, MAX_POINTS, MAX_ROOMS, MAX_STREET_LAMPS, PAST } from './shared';
 import type { SkyView } from './sky';
 
 /** What lights a stand-in, on top of the light's own numbers (shared.ts). */
@@ -66,7 +66,7 @@ const LIGHT = /* glsl */ `
 /** What is far off fades into the sky, as in the full look. */
 const AIR = /* glsl */ `
 #ifdef LT_OUTSIDE
-gl_FragColor.rgb = mix( quFar, gl_FragColor.rgb, exp( - dot( vViewPosition, vViewPosition ) * ltHaze.x * ltHaze.x ) );
+gl_FragColor.rgb = mix( quFar, gl_FragColor.rgb, exp( - pow( max( 0.0, length( vViewPosition ) - ${PAST} ) * ltHaze.x, 2.0 ) ) );
 #endif`;
 /** The top of a cut wall says so by its colour (materials/palette.ts). */
 const COLOUR = '#include <color_fragment>\n#ifdef USE_COLOR\nif ( vColor.r > 1.5 ) diffuseColor.rgb = vColor.rgb - 2.0;\n#endif';

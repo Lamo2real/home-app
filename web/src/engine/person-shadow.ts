@@ -13,7 +13,7 @@ import { compileAndWait, type Compiler } from './compile-wait';
 type Inside = Omit<THREE.WebGLRenderer, 'properties'> & { properties?: { get(o: object): { __webglFramebuffer?: WebGLFramebuffer } } };
 
 /** Sees nothing: drawing with it draws the shadows alone. */
-const blind = () => { const c = new THREE.PerspectiveCamera(1, 1, 0.01, 0.02); c.position.y = -1e4; c.lookAt(0, -2e4, 0); return c; };
+const blind = () => { const c = new THREE.PerspectiveCamera(1, 1, 0.01, 0.02); c.position.y = -1e4; c.lookAt(0, -2e4, 0); c.userData.blind = true; return c; };
 
 /**
  * The scene's shadows alone, with a camera that sees nothing. What is never left out by where it stands (you, the street) would

@@ -9,7 +9,7 @@
  * the door, stones at its corners, arches under the cornice, dormers in a pitched roof. A newer one has balconies in columns.
  */
 import type { Building } from '../../../../shared/contract';
-import { buildingHeights, pointInRing, SLAB_M, windowBays, type P2 } from '../../lib/building';
+import { buildingHeights, HOUSE_COLOURS, pointInRing, SLAB_M, windowBays, type P2 } from '../../lib/building';
 import { buildingSeed, facadeOf, hash32, PARAPET_M, PARAPET_T } from '../../lib/facade';
 import { EAVES_M, houseArea2, houseEdges, HOUSE_VERSION, type HouseBay, type HouseFace, type HouseFront, type HouseGrid, type HouseMaterial, type HousePoint, type HouseSpec, type HouseTrim, type HouseWindow } from '../../lib/house-spec';
 import { roofRoom } from './build';
@@ -37,6 +37,17 @@ const STAIR_M = 18;
 const NEWER: readonly Style[] = [render('#d8d2c4', '#3b3f42'), render('#c9b9a0', '#e8e4da'), render('#e2ddd2', '#5b4a3a'), { ...brick('#7f5a4c', '#8d837a', '#c9c2b4'), old: false }];
 const round2 = (v: number) => Math.round(v * 100) / 100;
 
+/** What the two brick swatches are painted with: the light lifts a wall a long way, so the brick itself is deeper than its swatch. */
+const BRICK_PAINT: Record<string, string> = { '#8c4a38': '#722415', '#6f5040': '#5a3828' };
+
+/** The style in the colour the owner said the walls are (docs/BUILDING.md "Saving your place"): bricks for a brick colour. */
+function painted(s: Style, colour: string): Style {
+  const bricks = HOUSE_COLOURS.some((c) => c.brick && c.hex === colour);
+  const wall: HouseMaterial = bricks ? { kind: 'brick', colour: BRICK_PAINT[colour] ?? colour, joint: '#8a766c' } : { kind: s.old ? 'plaster' : 'render', colour };
+  // A newer house has its trim in the wall's own colour.
+  return { ...s, wall, trim: s.old ? (bricks ? { kind: 'plaster', colour: '#d8cfbd' } : s.trim) : { kind: 'plaster', colour } };
+}
+
 /** The outline as the spec draws it (y up the plan), without corners that are not corners. */
 function tidyRing(ring: readonly P2[], ccw: boolean): HousePoint[] {
   let r = ring.map(([x, z]): HousePoint => [round2(x), round2(-z)]);
@@ -56,7 +67,8 @@ export function autoHouse(b: Building, toward: P2 = [0, 1]): HouseSpec {
   // Where one stands on each floor: its slab's thickness over the line buildingHeights counts from.
   const floors = Array.from({ length: b.levels }, (_, i) => round2(SLAB_M + (i === 0 ? 0 : h.groundFloor + (i - 1) * b.levelHeight)));
   const top = z(h.eaves), line = floors[1] ?? top, area = Math.abs(houseArea2(outline)) / 2, small = b.levels <= 2 && area < 320, tower = b.levels >= 9;
-  const style = tower ? NEWER[pick(1, NEWER.length)]! : small ? CITY[pick(1, CITY.length)]! : pick(2, 5) === 0 ? NEWER[pick(1, NEWER.length)]! : CITY[pick(1, CITY.length)]!;
+  const chosen = tower ? NEWER[pick(1, NEWER.length)]! : small ? CITY[pick(1, CITY.length)]! : pick(2, 5) === 0 ? NEWER[pick(1, NEWER.length)]! : CITY[pick(1, CITY.length)]!;
+  const style = b.colour ? painted(chosen, b.colour) : chosen;
   const old = style.old && !small, edges = houseEdges({ outline, holes });
 
   // The front door: where the plain rules put it (lib/facade.ts), found again on the tidied outline.

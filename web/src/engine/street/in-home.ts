@@ -7,11 +7,12 @@
 import * as THREE from 'three';
 import { noCard, STREET_KEY } from '../light/no-card';
 import type { GroundPhoto } from '../../lib/aerial';
-import { enuToPlan, type P2 } from '../../lib/building';
+import { enuToPlan, planToEnu, type P2 } from '../../lib/building';
 import { readItem } from '../../lib/storage';
 import type { GroundWeather, Season, StreetSpec } from '../../lib/street-spec';
 import { lt } from '../light/shared';
 import type { Quality, Street, StreetSky } from './index';
+import type { RoomPoint } from './clear';
 import { bySector } from '../sectors';
 
 export type StreetWeather = { ground: GroundWeather; season: Season };
@@ -36,6 +37,8 @@ const isPhone = () => typeof matchMedia === 'function' && matchMedia('(max-width
 const stillWished = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 const rest = () => new Promise<void>((go) => { if (typeof requestIdleCallback === 'function') requestIdleCallback(() => go(), { timeout: 120 }); else setTimeout(go, 12); });
 
+/** How high in the rooms is looked for what stands before them, metres over the floor, and how far in from their corners. */
+const SEEN_M = 1.2, IN = 0.85;
 /** By day the houses outside are brighter than the room, as from inside while you walk. */
 const DAY_LIFT = 2.2;
 /** The street in the photograph of a scene: every one of them is taken at night, in the light of the night you walk in (light/moods.ts). */
@@ -58,6 +61,9 @@ export class StreetHost {
   private turn = 0;
   private making = false;
   private clear = false;
+  /** The home's rooms on the plan, and the same as points in the street's axes; null without a building. */
+  private rooms: P2[][] | null = null;
+  private open: RoomPoint[] | null = null;
   private wanted = false;
   /** This one could not be made: it is not tried again on every picture. */
   private failed = false;
@@ -95,8 +101,11 @@ export class StreetHost {
   }
 
   /** Null: the home has no building, so it stands in no street. */
-  place(spot: StreetSpot | null): void {
+  place(spot: StreetSpot | null, rooms: P2[][] | null = null): void {
     this.spot = spot;
+    this.rooms = rooms;
+    this.open = this.points();
+    this.street?.clearView(this.clear, true, this.open);
     this.put();
     this.start();
   }
@@ -132,7 +141,7 @@ export class StreetHost {
   clearView(on: boolean): void {
     if (on === this.clear) return;
     this.clear = on;
-    this.street?.clearView(on, stillWished());
+    this.street?.clearView(on, stillWished(), this.open);
     if (this.root.visible) this.o.wake();
   }
 
@@ -165,14 +174,14 @@ export class StreetHost {
       if (night) { s?.setSky({ ...sky, ...this.weather }); lt.ltOut.value.set(NIGHT_SEEN); }
       lt.ltHome.value[3] = 1; // as you see it standing in a room
       lt.ltSunOut.value[3] = 0; // this scene has a sun of its own
-      if (this.clear) s?.clearView(false, true); // whatever steps aside in the building view stands in a window
+      s?.clearView(false, true); // whatever steps aside in the building view or before the open home stands in a window
       use(scene, night ? 1 : (sky.exposure ?? 1) * DAY_LIFT);
     } finally {
       if (house) home.add(house);
       if (s && dome) home.add(dome);
       if (s) { home.add(this.root); this.root.visible = was; s.dome.visible = false; }
       if (night) this.light();
-      if (this.clear) s?.clearView(true, true);
+      s?.clearView(this.clear, true, this.open);
       lt.ltOut.value.set(out); lt.ltHome.value[3] = walking; lt.ltSunOut.value[3] = sunOut;
       sun.dispose(); hemi.dispose();
     }
@@ -183,6 +192,19 @@ export class StreetHost {
   show(on: boolean): void {
     this.root.visible = on && !!this.spot;
     this.start();
+  }
+
+  /** A few points in each room, a little in from its corners, so a wall shared with a neighbour counts as this side of it. */
+  private points(): RoomPoint[] | null {
+    const s = this.spot;
+    if (!s || !this.rooms?.length) return null;
+    return this.rooms.flatMap((r) => {
+      const mid: P2 = [r.reduce((a, p) => a + p[0], 0) / r.length, r.reduce((a, p) => a + p[1], 0) / r.length];
+      return [mid, ...r.map((p): P2 => [mid[0] + (p[0] - mid[0]) * IN, mid[1] + (p[1] - mid[1]) * IN])].map((p): RoomPoint => {
+        const [e, n] = planToEnu(p, s.northDeg, s.origin);
+        return [e, n, SEEN_M - s.ground];
+      });
+    });
   }
 
   dispose(): void { this.turn++; this.spec = null; this.street?.dispose(); this.street = null; }
@@ -215,7 +237,7 @@ export class StreetHost {
       await this.o.compile(made.group);
       if (!current()) { made.dispose(); return; }
       made.dome.visible = false; // the home's own sky stands behind it
-      made.clearView(this.clear, true);
+      made.clearView(this.clear, true, this.open);
       this.street = made;
       this.root.add(made.group);
       this.put();
