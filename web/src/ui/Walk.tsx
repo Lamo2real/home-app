@@ -233,9 +233,12 @@ function useWordsBeside(house: House | null, name: string | null) {
     if (!stage || !lamp) { delete el.dataset.beside; el.style.translate = ''; return; }
     const r = stage.getBoundingClientRect(), pad = 12;
     const box = (e: Element): Box => { const b = e.getBoundingClientRect(); return { x0: b.left - r.left - 8, y0: b.top - r.top - 8, x1: b.right - r.left + 8, y1: b.bottom - r.top + 8 }; };
-    const taken = [...stage.querySelectorAll('.topbar > :not(.spacer), .walk-map, .walk-hint, .walk-set, .walk-stick, .walk-stick-say, .walk-hand, .scenebar, .walk-scenes, .scenebar-wrap > .scope-note')].map(box);
+    const taken = [...stage.querySelectorAll('.topbar > :not(.spacer), .walk-map, .walk-hint, .walk-set, .walk-stick, .walk-stick-say, .walk-hand, .scenebar, .walk-scenes, .scenebar-wrap > .scene-for, .scenebar-wrap > .scope-note')].map(box);
     taken.push({ x0: r.width / 2 - 14, y0: r.height / 2 - 14, x1: r.width / 2 + 14, y1: r.height / 2 + 14 }); // the dot
-    const at = wordsBeside([el.offsetWidth, el.offsetHeight], lamp, you, { x0: pad, y0: pad, x1: r.width - pad, y1: r.height - pad }, taken, side.current);
+    // The top row of keys is no place for it, however full the screen: in a low window it lay on the time of day.
+    // (Not `.walk-set`: on a phone held upright More stands at the foot, and the words went under the screen.)
+    const top = Math.max(pad, ...[...stage.querySelectorAll('.topbar > :not(.spacer)')].map((e) => box(e).y1));
+    const at = wordsBeside([el.offsetWidth, el.offsetHeight], lamp, you, { x0: pad, y0: top, x1: r.width - pad, y1: r.height - pad }, taken, side.current);
     side.current = at.side;
     el.dataset.beside = at.side;
     el.style.translate = `${Math.round(at.x)}px ${Math.round(at.y)}px`;

@@ -286,6 +286,12 @@ export function tourLayout(width: number, height: number, scale = 1): 'wide' | '
   return h < LOW.height || scale >= 1.25 ? 'tight' : 'dock';
 }
 
+/**
+ * A tight window on its side and lower than this (a phone, with large letters): the words and the card can't stand over
+ * and under each other, so they stand in two halves side by side, each scrolling on its own.
+ */
+export const sideBySide = (width: number, height: number) => width > height && height < 500;
+
 /** The phone card's height (HP = 2·16 + 24 + 2·12 + 64 + 40). */
 export const DOCK_CARD_H = 184;
 /** A legend row on the phone (T1). */

@@ -91,6 +91,10 @@
 @media (max-height: 500px) {
   .walk-settings { bottom: calc(12px + var(--safe-b)); max-height: calc(100% - 24px - var(--safe-b)); overflow-y: auto; }
 }
+/* The lowest window with a mouse: a name with no place beside its lamp has no room under the dot, above the scenes: over it. */
+@media (pointer: fine) and (max-height: 340px) {
+  .walk-aim-live .walk-aim:not([data-beside]) { top: calc(50% - 68px); }
+}
 /* A phone held upright: the lamp's name stands over the dot and over your head; under the dot it lay on your shoulder. */
 @media (pointer: coarse) and (orientation: portrait) {
   .walk-aim-live .walk-aim:not([data-beside]) { top: auto; bottom: calc(50% + 34px); }
@@ -106,6 +110,11 @@
   /* Below the bar on the smallest phone too. */
   .walk-settings { bottom: calc(12px + var(--safe-b)); max-height: calc(100% - 24px - var(--safe-b)); overflow-y: auto; }
   .walk-settings .walk-row { min-height: 48px; padding-block: 2px; }
+}
+
+/* A very small window on its side: the seven keys a little narrower, so All off shows whole without a scroll. */
+@media (min-width: 480px) and (max-width: 767px) and (max-height: 430px) and (orientation: landscape) {
+  .stage[data-walk='true'] .scene-chip { min-width: 60px; padding: 0 8px; }
 }
 
 /* Its picture over its word: the arrow that says it opens a list stands beside the picture. */

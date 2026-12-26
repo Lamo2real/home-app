@@ -22,9 +22,9 @@ type Box = { name: string; l: number; t: number; r: number; b: number };
 
 /**
  * The boxes of everything these selectors show (a hidden or faded one is not on the screen). A line of words is as wide
- * as its words, not as the row it stands in.
+ * as its words, not as the row it stands in. `clip`: only what shows inside the areas that scroll it.
  */
-const boxes = (page: Page, selectors: readonly string[]): Promise<Box[]> => page.evaluate((all) => all.flatMap((sel) => [...document.querySelectorAll<HTMLElement>(sel)].flatMap((e, i) => {
+const boxes = (page: Page, selectors: readonly string[], clip = false): Promise<Box[]> => page.evaluate(({ all, clip }) => all.flatMap((sel) => [...document.querySelectorAll<HTMLElement>(sel)].flatMap((e, i) => {
   for (let n: Element | null = e; n; n = n.parentElement) {
     const cs = getComputedStyle(n);
     if (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) === 0) return [];
@@ -36,8 +36,14 @@ const boxes = (page: Page, selectors: readonly string[]): Promise<Box[]> => page
     const words = range.getBoundingClientRect();
     r = { left: words.left, right: words.right, top: r.top, bottom: r.bottom, width: words.width, height: r.height };
   }
-  return r.width > 1 && r.height > 1 ? [{ name: `${sel} ${i}`, l: r.left, t: r.top, r: r.right, b: r.bottom }] : [];
-})), [...selectors]);
+  const b = { name: `${sel} ${i}`, l: r.left, t: r.top, r: r.right, b: r.bottom };
+  for (let n = e.parentElement; clip && n; n = n.parentElement) {
+    if (getComputedStyle(n).overflowY === 'visible') continue;
+    const in_ = n.getBoundingClientRect();
+    b.l = Math.max(b.l, in_.left); b.t = Math.max(b.t, in_.top); b.r = Math.min(b.r, in_.right); b.b = Math.min(b.b, in_.bottom);
+  }
+  return b.r - b.l > 1 && b.b - b.t > 1 ? [b] : [];
+})), { all: [...selectors], clip });
 
 /** Which of these lie on each other (half a pixel of rounding is let by). */
 function onEachOther(list: readonly Box[]): string[] {
@@ -166,6 +172,45 @@ test('the tour on a small phone on its side (568 x 320, 844 x 390): words, home 
   }
 });
 
+test('the tour on a phone on its side with letters twice as large: no words over words, and all of it can be reached', async ({ page }, info) => {
+  test.skip(info.project.name !== 'iphone-17', 'a phone’s own sizes');
+  test.setTimeout(240_000);
+  await page.addInitScript(() => {
+    const put = () => { const s = document.createElement('style'); s.textContent = ':root { font-size: 32px !important; }'; document.head.append(s); };
+    if (document.head) put(); else document.addEventListener('DOMContentLoaded', put);
+  });
+  for (const [w, h] of [[568, 320], [844, 390]] as const) {
+    await openTour(page, w, h);
+    for (const n of [0, 1, 6, 8]) {
+      await step(page, n);
+      const at = `step ${n} at ${w} x ${h}`;
+      // The plan's own labels count too: they would lie under the words.
+      const all = [...TOUR.filter((s) => s !== '.tour-side'), '.tour-eyebrow', '.tour-side', '.tour-room-label', '.tour-dim-text'];
+      await expect.poll(async () => onEachOther(await boxes(page, all, true)), { message: at }).toEqual([]);
+      expect(onEachOther(await boxes(page, CARD, true)), `inside the card, ${at}`).toEqual([]);
+      const wrapped = (els: Element[]) => els.filter((e) => e.getBoundingClientRect().height > parseFloat(getComputedStyle(e).fontSize) * 1.9).map((e) => e.textContent);
+      expect(await page.locator('.tour-walls-head > span').evaluateAll(wrapped), `“Walls up” and its number keep their lines, ${at}`).toEqual([]);
+      expect(await page.locator('.tour-hud-slot, .tour-side').evaluateAll((els) => els.map((e) => e.scrollWidth - e.clientWidth)), `neither half is cut at its side, ${at}`).toEqual([0, 0]);
+      await page.screenshot({ path: `${SHOTS}/small-tour-large-${n}-${w}.png` });
+      // What does not fit is a scroll away, in each half on its own.
+      for (const part of await page.locator('.tour-hud .stat, .tour-card .tour-stats .stat, .tour-legend-row, .tour-end .btn').all()) {
+        // Its own half is scrolled, as a finger would: nothing round it moves. Again if the card still grows.
+        await expect(async () => {
+          await part.evaluate((e) => {
+            let by = e.parentElement!;
+            while (!/auto|scroll/.test(getComputedStyle(by).overflowY)) by = by.parentElement!;
+            const own = e.getBoundingClientRect(), all = by.getBoundingClientRect();
+            by.scrollTop += own.top < all.top ? own.top - all.top - 1 : Math.max(0, own.bottom - all.bottom + 1);
+          });
+          await expect(part).toBeInViewport({ ratio: 0.99, timeout: 500 });
+        }, `${await part.textContent()}, ${at}`).toPass({ timeout: 15_000 });
+      }
+      expect(await badKeys(page, '.tour-buttons button, .tour-top button'), at).toEqual([]);
+    }
+    expect(await badKeys(page, '.tour-end button'), `the last two keys, at ${w} x ${h}`).toEqual([]);
+  }
+});
+
 test('the tour in a short wide window (1280 x 600): the card stands beside the home, not on it', async ({ page }, info) => {
   test.skip(info.project.name !== 'macbook-14', 'sets its own size');
   await openTour(page, 1280, 600);
@@ -263,6 +308,42 @@ test('walking in a low window with a mouse: every row of the settings card can b
     await row.scrollIntoViewIfNeeded();
     await expect(row).toBeInViewport({ ratio: 1 });
   }
+});
+
+test('walking in the lowest window with a mouse: the lamp’s name lies on no key, and All off shows whole', async ({ page }, info) => {
+  test.skip(info.project.name !== 'macbook-14', 'sets its own size');
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 568, height: 320 });
+  await page.goto('/?demo=1');
+  await page.waitForFunction(() => (window.__lumen?.frames() ?? 0) > 0);
+  await settled(page);
+  await page.evaluate(() => window.__lumen!.house!.walk('living'));
+  await expect(page.locator('.walk-room')).toContainText('Living room');
+  await expect(page.locator('.walk-hint')).toHaveCount(0, { timeout: 30_000 });
+  const off = page.locator('.scene-chip', { hasText: 'All off' });
+  await expect.poll(async () => {
+    const [chip] = await boxes(page, ['.scene-chip:has(.photo-off)'], true);
+    return chip ? chip.r - chip.l - (await off.evaluate((e) => e.getBoundingClientRect().width)) : -99;
+  }, { message: 'All off is whole before the row is scrolled' }).toBeGreaterThanOrEqual(-0.5);
+  // Looking down the room at the strip by the TV: its name used to stand on the time of day.
+  for (const pitch of [-0.5, -0.07]) {
+    await page.evaluate((pitch) => {
+      const h = window.__lumen!.house!, q: [number, number] = [-5.07, -1], p: [number, number] = [q[0], q[1] - 1.2];
+      let yaw = Math.atan2(p[0] - q[0], p[1] - q[1]);
+      for (let i = 0; i < 8; i++) {
+        h.placeForTests(p, yaw, pitch);
+        const { eye, toe } = h.walkFigure!;
+        yaw = Math.atan2(eye[0] - q[0], eye[2] - q[1]) - toe;
+      }
+      h.placeForTests(p, yaw, pitch);
+    }, pitch);
+    await expect(page.locator('.walk-aim[data-beside]')).toContainText('TV', { timeout: 30_000 });
+    await expect.poll(async () => onEachOther(await boxes(page, ['.walk-aim', '.walk-set', '.topbar > :not(.spacer):not(.views)', '.scenebar', '.scenebar-wrap > .scene-for'])).filter((s) => s.startsWith('.walk-aim')), { message: `pitch ${pitch}` }).toEqual([]);
+    await page.screenshot({ path: `${SHOTS}/small-walk-aim-mouse${pitch}.png` });
+  }
+  // With no place beside its lamp it stands where the styles put it: over the dot, off the scenes.
+  await page.locator('.walk-aim').evaluate((e: HTMLElement) => { delete e.dataset.beside; e.style.translate = ''; });
+  expect(onEachOther(await boxes(page, ['.walk-aim', '.walk-dot', '.walk-set', '.topbar > :not(.spacer):not(.views)', '.scenebar', '.scenebar-wrap > .scene-for'])).filter((s) => s.startsWith('.walk-aim'))).toEqual([]);
 });
 
 // ---------- outside: the home's sign and the sun's line ----------

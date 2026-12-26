@@ -101,6 +101,8 @@ A game controller does all of it too ("A game controller").
   the stick (or the small map) and the lamp's key; on a phone held upright, or in a window that narrow, the stick, the
   lamp's key and the small map stand over it, and the lamp's name is placed again when they move. In a window up to 600
   high it waits while the walking tip is up (`walk-play.css`, `web/e2e/small-screens.spec.ts`).
+  A lamp's name beside its lamp never goes up onto the top row of keys. In the lowest window (568 × 320) the scene
+  keys are a little narrower, so that All off shows whole without a scroll.
 - The name under the dot says whether the lamp is on, and "Can’t reach this lamp" when Hue can't reach it; such a
   lamp is not switched (the error sound plays), the same as in the light panel.
 - The view is wider when you walk in (70° through your own eyes instead of 32°; "Seen from behind" has its own), the
