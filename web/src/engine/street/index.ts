@@ -10,6 +10,7 @@ import { Clearing, type RoomPoint } from './clear';
 import { buildCrowd } from './crowd';
 import { buildFar } from './far';
 import { buildGround } from './ground';
+import type { KeepOut } from './keep';
 import { baseOf, buildHouses } from './houses';
 import { StreetLight, type Quality, type StreetSky } from './light';
 import { skyDome } from './sky-dome';
@@ -22,7 +23,7 @@ export const STREET_LIMIT: Record<Quality, number> = { high: 600_000, low: 200_0
 const HOUSE_SHARE = 0.6;
 const FAR_SHARE: Record<Quality, number> = { high: 130_000, low: 30_000 };
 
-export type StreetOptions = { spec: StreetSpec; sky: StreetSky; quality: Quality; /** Called when a late picture or model has come. */ wake?: () => void; anisotropy?: number };
+export type StreetOptions = { spec: StreetSpec; sky: StreetSky; quality: Quality; /** Called when a late picture or model has come. */ wake?: () => void; anisotropy?: number; /** Where nothing of it may show: your home. */ keep?: KeepOut };
 export type Street = {
   group: THREE.Group;
   setSky: (sky: StreetSky) => void;
@@ -57,14 +58,14 @@ export async function createStreetSlowly(o: StreetOptions, rest: () => Promise<b
   }
 }
 
-function* streetInPieces({ spec, sky, quality, wake = () => {}, anisotropy = 8 }: StreetOptions): Generator<void, Street> {
+function* streetInPieces({ spec, sky, quality, wake = () => {}, anisotropy = 8, keep }: StreetOptions): Generator<void, Street> {
   const group = new THREE.Group();
   group.name = 'street';
   const dome = skyDome();
   let q = quality, now = sky, photos: readonly GroundPhoto[] = [], loading = false, clear = false, instant = false, rooms: readonly RoomPoint[] | null = null;
 
   function* build(quality: Quality) {
-    const bases = spec.houses.map((h) => baseOf(spec, h)), light = new StreetLight(quality);
+    const bases = spec.houses.map((h) => baseOf(spec, h)), light = new StreetLight(quality, keep);
     yield* light.bake(spec, (i) => bases[i]!);
     const ground = yield* buildGround(spec, light, quality);
     yield;

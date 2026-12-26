@@ -72,6 +72,9 @@ describe('the street in the engine', () => {
 
   it('stands round the open home too, and is there when you walk', async () => {
     const h = await house('home'); h.setStreet(spec); await stands(h); expect(look()).toEqual({ street: true, plate: false });
+    // It was told where your rooms and building are, to keep out of them (docs/STREET.md "Nothing of it in your home").
+    const wires = scenes.at(-1)!.getObjectByName('street-wires') as THREE.LineSegments;
+    expect((wires.material as THREE.ShaderMaterial).uniforms.stKeep!.value.image.width).toBeGreaterThan(100);
     const room = demoHomeLayout().rooms.find((r) => r.archetype === 'living_room')!.id;
     expect(h.walk(room)).toBe(true); await stands(h); expect(look().street).toBe(true);
     h.dispose();

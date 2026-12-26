@@ -231,6 +231,22 @@ holds in two, or the neighbour built against it: without this it covered the roo
 stands before them, so while you walk every house stands.
 Only your own eye judges this: a mirror’s camera and the ones that draw shadows stand elsewhere and are not asked.
 
+## Nothing of it in your home
+
+`keep.ts`. A street is never exact: a map may draw a road along your wall or the house next door into it, and a home may
+be saved a metre or two out. Nothing of the street is ever drawn in your rooms (with their walls) or inside your own
+building (its yards are outside), on any floor, by day or night.
+
+- **Every material of the street** leaves out what would be drawn there: ground, houses and their balconies and awnings,
+  tree crowns, shadows, wires, the lamps' glow. So what a new part of the street is made of must use `outside` or
+  `keptOut`; `test/street-keep.test.ts` asks every one of them.
+- **What would stand there whole** is not put there at all, so there is never half of it outside your wall: cars, people,
+  lamps, bikes, benches, signs, bushes, and a tree whose trunk is in it. A long thing is measured from end to end, and a
+  lamp from its pole to its glass.
+- **What goes with a thing goes with it**: its shadow, and a lamp’s glow at night.
+- With the home open nothing hangs over your rooms either. In the building view it does: a crown over your roof stays.
+- Under your floor the street is as it is: higher up, the cars below are still there.
+
 ## Trees, cars and small things
 
 `crowd.ts`, `trees.ts`, `shapes.ts`. **A tree** is grown by code: a trunk, limbs, branches, and a
@@ -285,5 +301,5 @@ lawn with a tree, beds, a table, bikes and a lamp (`ownYard`), because back wind
 
 ## Tests
 
-`street-spec`, `street-engine`, `street-osm`, `street-source`, `street-host` and `engine-street` in `web/test`, and
+`street-spec`, `street-engine`, `street-osm`, `street-source`, `street-host`, `street-keep` and `engine-street` in `web/test`, and
 `web/e2e/street.spec.ts`. No test asks the real map: `web/e2e/test.ts` answers for it.
