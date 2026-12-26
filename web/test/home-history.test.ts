@@ -270,6 +270,15 @@ describe('out of the tour', () => {
     h.stop();
   });
 
+  it('a page opened while the history is still being tidied keeps its own address', async () => {
+    enterTour(navigate);
+    leaveTour(navigate);
+    navigate('/plan'); // waits for the step out
+    expect(location.pathname).toBe('/');
+    await popped();
+    expect(location.pathname).toBe('/plan');
+  });
+
   it('opened at /tour, it goes on to Home', () => {
     history.pushState(null, '', '/tour');
     leaveTour(navigate);

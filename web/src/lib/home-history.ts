@@ -125,8 +125,12 @@ let level = () => {};
 export function leaveTour(navigate: (path: string) => void, win: Window = window): void {
   const back = fromHome(win.history.state) && !going;
   navigate('/');
-  // Two steps: the tour's, and the one just put in. Home's address stays plain, as the tour always left it.
-  if (back) stepOut(win, 2, () => {}, () => { win.history.replaceState(win.history.state, '', '/'); level(); });
+  // Two steps: the tour's, and the one just put in. Home's address stays plain, as the tour always left it; a page
+  // opened in the meantime keeps its own.
+  if (back) stepOut(win, 2, () => {}, () => {
+    if (win.location.pathname === '/') win.history.replaceState(win.history.state, '', '/');
+    level();
+  });
 }
 
 export type HomeHost = {

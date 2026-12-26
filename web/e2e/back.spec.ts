@@ -176,7 +176,9 @@ test('a browser with no 3D: one plain sentence and the way to Rooms, and no key 
   await page.screenshot({ path: `${SHOTS}/no-3d-${info.project.name}.png` });
   await key.click();
   await expect(page).toHaveURL(/\/rooms$/);
-  // "Move my lamps" in Settings has nothing to drag on this Home: it goes on to the Plan, and Back leads to Settings.
+  // "Move my lamps" in Settings has nothing to drag on this Home: it goes on to the Plan, and Back leads to Settings,
+  // with a room picked too (as the side wall's room key does).
+  await openRoom(page, 'kitchen');
   await goTo(page, 'Settings', isPhone(info));
   await page.getByRole('navigation', { name: 'Settings' }).getByRole('button', { name: /My home/ }).click();
   await page.getByRole('button', { name: 'Move my lamps' }).click();

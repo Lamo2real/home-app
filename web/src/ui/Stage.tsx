@@ -324,6 +324,15 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
   // A room tapped on Home: its plate stands beside it (docs/LOOK.md "A room on Home"), unless a lamp's panel is there.
   const roomShown = ready && !failed && visible && !touring && !intro && !walking && !editMode && view === 'home' && showsRoom(layout, focusRoom) ? focusRoom : null;
   const roomPlate = roomShown && selection?.kind !== 'light' ? roomShown : null;
+  // With no 3D there is nothing to drag here: "Move my lamps" (Settings, My home) goes on to the Plan, where they move too.
+  // Written over Home's step, so Back leads to Settings again. Before useHomeSteps: once it has put a step in for a picked
+  // room, Back from the Plan would stop on Home.
+  useEffect(() => {
+    if (!failed || !editMode || !visible) return;
+    store.setEditMode(false);
+    history.replaceState(null, '', '/plan');
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  }, [failed, editMode, visible]);
   // Back closes the top one (docs/LOOK.md "Back"), and the keyboard goes where the eye goes (docs/LOOK.md "The keyboard").
   useHomeSteps(houseRef, walkingRef, visible && !touring, [visible, touring, focusRoom, selection, !!walking, ready]);
   useKeyboardPlace(hostRef, visible && !touring && !intro && !walking, view, selection?.kind === 'light' ? { lamp: selection.id } : roomPlate ? { room: roomPlate } : null);
@@ -363,14 +372,6 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
     // `site` and the building's box are in the key.
   }, [photoKey]);
   useEffect(() => { houseRef.current?.setEditMode(editMode); if (!editMode) setPiece(null); }, [editMode, ready]);
-  // With no 3D there is nothing to drag here: "Move my lamps" (Settings, My home) goes on to the Plan, where they move too.
-  // Written over Home's step, so Back leads to Settings again.
-  useEffect(() => {
-    if (!failed || !editMode || !visible) return;
-    store.setEditMode(false);
-    history.replaceState(null, '', '/plan');
-    window.dispatchEvent(new PopStateEvent('popstate'));
-  }, [failed, editMode, visible]);
   // The piece or lamp selected on the Plan stays outlined while arranging in 3D.
   const hl = editMode && (planSelection?.type === 'furniture' || planSelection?.type === 'fixture') ? planSelection : null;
   const hlKind = hl?.type ?? null;
