@@ -126,7 +126,7 @@ export function PeopleScreen() {
                   <span className="person-face" aria-hidden="true">{initial(p)}</span>
                   <span className="person-text">
                     <span className="person-name">{displayName(p)}</span>
-                    <span className="person-email">{p.email}</span>
+                    {p.name && <span className="person-email">{p.email}</span>}
                     <span className="set-status" data-tone={TONE[p.status]}>
                       <span>{STATUS_WORDS[p.status]}</span>
                     </span>
