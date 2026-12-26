@@ -134,8 +134,6 @@ type Props = {
   onAction?: (id: ActionId) => void;
   /** Something has been copied, so Paste can be offered. */
   canPaste?: boolean;
-  /** Changes when something over the plan opens or closes (the phone's sheet): what covers the plan is measured again. */
-  coverKey?: string;
   /** Which kinds of thing are hidden or locked on this device (docs/LAYOUT-EDITOR.md "Layers, lock and groups"). */
   layers?: LayerView;
   warnings: LayoutWarning[];
@@ -314,28 +312,45 @@ export function PlanCanvas(p: Props) {
   }, []);
 
   // ----- what floats over the plan -----
-  // The tool bar, the drawing note, hints, the scale, the compass and the phone's sheet cover the plan:
-  // room names and the home's outer lengths keep out from under them (docs/LAYOUT-EDITOR.md "The picture
-  // look"). Measured when the canvas or the tool changes, never while the plan moves.
+  // The tool bar, the compass, the scale, a tip or a note, a hint and the phone's sheet cover the plan: room
+  // names and the home's outer lengths keep out from under them (docs/LAYOUT-EDITOR.md "The picture look").
+  // Measured when one of them comes, goes, changes size or is moved, whatever did it, so the boxes are never
+  // old ones; never just because the plan moves.
   const [cover, setCover] = useState<Rect[]>([]);
   useLayoutEffect(() => {
+    const el = wrapRef.current!, plan = el.closest<HTMLElement>('.plan') ?? el;
+    const floating = () => [...el.querySelectorAll<HTMLElement>(':scope > :is(.plan-toolbar, .plan-drawing, .plan-hint, .plan-scale, .plan-compass)')];
+    const sheet = () => plan.querySelector<HTMLElement>(':scope > .plan-panel');
     const measure = () => {
-    const el = wrapRef.current;
-    if (!el) return;
-    const w = el.getBoundingClientRect();
-    const boxes: Rect[] = [];
-    const add = (r: DOMRect) => { if (r.width > 0 && r.height > 0) boxes.push({ l: r.left - w.left - 4, t: r.top - w.top - 4, r: r.right - w.left + 4, b: r.bottom - w.top + 4 }); };
-    el.querySelectorAll<HTMLElement>('.plan-toolbar, .plan-drawing, .plan-hint, .plan-scale, .plan-compass').forEach((n) => add(n.getBoundingClientRect()));
-    const panel = el.closest('.plan')?.querySelector<HTMLElement>('.plan-panel')?.getBoundingClientRect();
-    // The phone's sheet along the bottom (not the inspector column beside the plan).
-    if (panel && panel.left <= w.left + 1 && panel.top > w.top + 40) add(panel);
-    setCover((old) => (JSON.stringify(old) === JSON.stringify(boxes) ? old : boxes));
+      const w = el.getBoundingClientRect();
+      const boxes: Rect[] = [];
+      const add = (r: DOMRect) => { if (r.width > 0 && r.height > 0) boxes.push({ l: r.left - w.left - 4, t: r.top - w.top - 4, r: r.right - w.left + 4, b: r.bottom - w.top + 4 }); };
+      floating().forEach((n) => add(n.getBoundingClientRect()));
+      const panel = sheet()?.getBoundingClientRect();
+      // The phone's sheet along the bottom (not the inspector column beside the plan).
+      if (panel && panel.left <= w.left + 1 && panel.top > w.top + 40) add(panel);
+      setCover((old) => (JSON.stringify(old) === JSON.stringify(boxes) ? old : boxes));
     };
-    measure();
-    // Again once the phone's sheet has finished sliding.
-    const t = setTimeout(measure, 360);
-    return () => clearTimeout(t);
-  }, [size.w, size.h, tool, hint, !!draft, !!selection, p.coverKey]);
+    const sizes = new ResizeObserver(measure);
+    const watch = () => {
+      sizes.disconnect();
+      for (const n of [el, sheet(), ...floating()]) if (n) sizes.observe(n);
+      measure();
+    };
+    // Something came or went; or the plan's own style moved things (the sheet's and the bar's heights, set
+    // by Plan.tsx when it hears of them), or the sheet opened or shut.
+    const changes = new MutationObserver(watch);
+    changes.observe(el, { childList: true });
+    changes.observe(plan, { childList: true, attributes: true });
+    // The sheet has slid into place.
+    plan.addEventListener('animationend', measure);
+    watch();
+    return () => {
+      sizes.disconnect();
+      changes.disconnect();
+      plan.removeEventListener('animationend', measure);
+    };
+  }, []);
 
   // ----- wheel and trackpad: pinch (ctrl/meta wheel, Safari gestures) zooms, two-finger scroll pans -----
   useEffect(() => {

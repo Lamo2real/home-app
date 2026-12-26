@@ -325,6 +325,51 @@ test('choosing furniture or a lamp on a phone leaves the whole plan in sight, an
   });
 });
 
+/** Where every room's name is on the Plan. */
+const namesAt = (page: Page) => page.locator('.pl-room-label').evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return `${e.textContent} ${Math.round(r.x)},${Math.round(r.y)}`; }));
+
+test('the room names come back when the sheet\'s height is told late, as on a slow device', async ({ page }, info) => {
+  test.skip(!isPhone(info), 'the sheet is the phone\'s');
+  // Every size report comes 0.6 s late, so what floats over the plan moves well after the last tap.
+  await page.addInitScript(() => {
+    const Sizes = window.ResizeObserver;
+    window.ResizeObserver = class extends Sizes {
+      constructor(told: ResizeObserverCallback) { super((entries, watcher) => { setTimeout(() => told(entries, watcher), 600); }); }
+    };
+  });
+  await page.goto('/plan?demo=1');
+  await storeReady(page);
+  await expect(page.locator('.pl-room-label').first()).toBeVisible();
+  await stopsMoving(page.locator('.plan-compass'));
+  await page.waitForTimeout(1_000); // (the late reports are all in)
+  const before = await namesAt(page);
+  await page.getByRole('button', { name: 'Furniture', exact: true }).click();
+  await stopsMoving(page.locator('.plan-panel'));
+  const last = page.locator('.plan-cat-item').last();
+  await last.scrollIntoViewIfNeeded();
+  await last.click();
+  await expect(page.locator('.plan-panel')).toHaveAttribute('data-open', 'false');
+  await page.waitForTimeout(1_000);
+  await expect.poll(() => namesAt(page)).toEqual(before);
+});
+
+test('the room names come back when a first-use tip is put away', async ({ page }, info) => {
+  test.skip(!isPhone(info), 'the tip lies on the rooms only on a phone');
+  await openPlan(page);
+  await expect(page.locator('.pl-room-label').first()).toBeVisible();
+  await stopsMoving(page.locator('.plan-compass'));
+  const without = await namesAt(page);
+  await page.addInitScript(() => localStorage.setItem('lumen.plan.hints', '[]'));
+  await page.reload();
+  await storeReady(page);
+  const tip = page.locator('.plan-tip');
+  await expect(tip).toBeVisible();
+  await expect.poll(() => namesAt(page), { message: 'the names step out from under the tip' }).not.toEqual(without);
+  await page.getByRole('button', { name: 'Got it' }).click();
+  await expect(tip).toHaveCount(0);
+  await expect.poll(() => namesAt(page)).toEqual(without);
+});
+
 test('in a narrow window the keys on Home stay small and the sun line keeps off the home\'s sign', async ({ page }, info) => {
   test.skip(isPhone(info), 'a computer window made narrow');
   test.setTimeout(150_000);
