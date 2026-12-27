@@ -1,0 +1,10 @@
+/* Scan a lamp (docs/HUE.md "Scanning the code on a lamp"). Loaded with ui/ScanLamp.tsx; the sheet is .confirm. */
+.confirm.scan-lamp { grid-template-columns: minmax(0, 1fr); line-height: 1.45; outline: none; }
+.scan-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.scan-view { height: min(320px, 40vh); border-radius: var(--r2); overflow: hidden; background: var(--slot-2); }
+.scan-view video { display: block; width: 100%; height: 100%; object-fit: cover; }
+.scan-keys { display: flex; flex-wrap: wrap; gap: 10px; }
+.scan-keys > .btn { flex: 1 1 11rem; }
+.scan-type { display: grid; gap: 8px; }
+.scan-type .input { text-transform: uppercase; letter-spacing: 0.12em; }
+.scan-bad { color: var(--bad); }

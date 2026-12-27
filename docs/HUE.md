@@ -127,6 +127,24 @@ The shapes come from community copies, not from Philips' own pages: openhue-api
 that the room kept its other lamps. If the screen says it can't search, or nothing is found with or without the
 code, add the bulb in the Hue app and note which message showed (CloudWatch has the status Hue answered with).
 
+## Scanning the code on a lamp
+
+`ui/ScanLamp.tsx` is a sheet that finds out which lamp is in the person's hand, and only reports it
+(`onFound({mac, code})` or `onFound({serial})`); it calls no API.
+
+A Hue lamp's square code reads `HUE:Z:<36 hex> M:<16 hex> D:<..> A:<4 digits>` (`lib/hue-qr.ts`). M is the lamp's
+Zigbee address. Z is its install code, a secret: never logged, stored or put in a URL, and no real one is ever
+committed. A Matter code (`MT:`) can't be used with a Hue Bridge. The 6 characters printed on a lamp are not in
+the square code.
+
+- The camera starts only on a tap, asks for the back camera, and stops when a lamp's code is read, when the sheet
+  closes and when the page is hidden (it starts again on return). The address is not changed while it is on.
+- "Take a photo" and typing the 6 characters are beside it. A refused or missing camera leaves both.
+- The reader is `lib/qr-read.ts`: the browser's `BarcodeDetector`. Where there is none (iPhone, Safari, Firefox)
+  only typing is shown. A library for those waits for the owner's yes and goes into that one file, in a worker.
+- In the desktop app the camera is never asked for (macOS ends an app that has no words for it): it says to scan
+  with a phone, and offers typing.
+
 ## Being gentle
 
 Commands go one at a time, at least 100 ms apart (`grouped_light` counted the same), with one retry

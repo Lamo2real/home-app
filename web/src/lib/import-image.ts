@@ -92,7 +92,7 @@ export type ReencodeDeps = {
 type Reencoded = { blob: Blob; width: number; height: number };
 
 /** Decodes with the photo's own orientation applied (a portrait phone photo stays portrait). */
-async function browserDecode(file: Blob): Promise<Decoded> {
+export async function browserDecode(file: Blob): Promise<Decoded> {
   if (typeof createImageBitmap === 'function') {
     try {
       const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
