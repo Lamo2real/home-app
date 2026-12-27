@@ -1122,3 +1122,26 @@ VERIFIED over Hue's cloud**: nobody has yet added a real bulb this way. All thre
   Hue app. 409 `hue_room_unavailable`: Hue answers 403, 404 or 405 to the room change. 404 `not_found`: no such lamp or
   room. 503 `hue_rate_limited` during a back-off, when Hue is not asked at all. 409 `hue_not_linked` and 502
   `hue_unavailable` as elsewhere.
+
+## v1.28 (2026-12-27) — scan a lamp
+
+Spec: `docs/HUE.md` "Finding new lamps". A lamp's Hue QR code holds its Zigbee address and its install code. **NOT
+VERIFIED over Hue's cloud**: nobody has yet given a real bridge an install code this way. Both routes (§7) need
+sign-in. Types: `InstallCode`, `LampIdentity`.
+
+| Method | Path | Body | Response |
+| --- | --- | --- | --- |
+| POST | `/api/hue/identify` | `{ mac: string }` | `LampIdentity` = `{ lightId: string }` that lamp has the address, or `{ lightId: null }` none has |
+| POST | `/api/hue/search` | `{ code?: string }` or `{ installCode?: InstallCode }` = `{ mac, code }` | `{ ok: true }` the bridge starts looking |
+
+- `mac` is 8 bytes with colons, any case. `installCode.code` is 36 characters, `0-9` and `A-F`, any case (the v1.27
+  `code` is still the 6 printed characters). Anything else, or `code` and `installCode` together, is 400
+  `invalid_request`.
+- The install code is a secret. It is passed to the bridge and nowhere else: never logged, stored, put in a URL or
+  repeated in an error.
+- `identify` only reads. It also marks the cached Hue lamps, devices and rooms as due when it finds one (v1.6), so a
+  lamp just added in the Hue app shows on the next `GET /api/home`.
+- With `installCode` the API gives the bridge the code (`add_install_codes`) and then starts the search.
+  `search_allow_default_link_key` is never sent. 409 `hue_code_refused`: the bridge has no search or does not offer
+  `add_install_codes`, or Hue refuses the code or the search that goes with it. 503 `hue_rate_limited`, 409
+  `hue_not_linked` and 502 `hue_unavailable` as elsewhere.

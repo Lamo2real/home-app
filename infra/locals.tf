@@ -39,6 +39,8 @@ locals {
     "POST /api/hue/search"          = true
     "GET /api/hue/search"           = true
     "PUT /api/hue/lights/{id}/room" = true
+    # Scanning a lamp's QR code (CONTRACT.md v1.28).
+    "POST /api/hue/identify" = true
     # People (docs/PEOPLE.md): the Lambda lets only the `owner` group through.
     "GET /api/users"                 = true
     "POST /api/users"                = true

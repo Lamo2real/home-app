@@ -1,6 +1,6 @@
-"""Hue routes (docs/HUE.md, CONTRACT.md sections 2, 3 and 7, and v1.27): link and unlink, the HomeState, light
-commands, Hue scene recall, finding new lamps and putting one in a room. Every Hue call goes through the shared cache
-and back-off (home_api/hue/cache.py)."""
+"""Hue routes (docs/HUE.md, CONTRACT.md sections 2, 3 and 7, v1.27 and v1.28): link and unlink, the HomeState, light
+commands, Hue scene recall, finding new lamps, naming a scanned one and putting one in a room. Every Hue call goes
+through the shared cache and back-off (home_api/hue/cache.py)."""
 
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ from home_api.hue.client import HueApiError, retry_after
 from home_api.hue.commands import BATCH_BUDGET, CommandSender
 from home_api.hue.normalise import RESOURCE_TYPES, normalise
 from home_api.log import logger
-from home_api.models import ID_RE, CommandsRequest, HomeState, LampRoomRequest, SearchRequest
+from home_api.models import ID_RE, CommandsRequest, HomeState, IdentifyRequest, LampRoomRequest, SearchRequest
 from home_api.routes.common import claims, json_body, json_response, parse_body
 from home_api.routes.common import home as my_home
 from home_api.services import Services, get_services
@@ -301,22 +301,58 @@ def _search_unavailable() -> ApiError:
     )
 
 
+def _code_refused() -> ApiError:
+    return ApiError(
+        409,
+        "hue_code_refused",
+        "Your bridge didn't take the lamp's code. Add the lamp in the Hue app, then scan it again.",
+    )
+
+
 @router.post("/api/hue/search")
 def search() -> dict[str, Any]:
-    """The bridge looks for new lamps (CONTRACT.md v1.27). NOT VERIFIED over Hue's cloud (docs/HUE.md)."""
+    """The bridge looks for new lamps (CONTRACT.md v1.27), with a scanned lamp's install code when there is one
+    (v1.28). NOT VERIFIED over Hue's cloud (docs/HUE.md)."""
     svc = my_home(router)
     req = parse_body(router, SearchRequest)
     _not_busy(svc)
+    scanned = req.install_code
+    refusal = _code_refused() if scanned else _search_unavailable()
+    deadline = svc.clock.monotonic() + BATCH_BUDGET
     try:
         found = lamps.discovery(svc.hue)
         if found is None:
-            raise _search_unavailable()
+            raise refusal
         path = f"{lamps.DISCOVERY}/{found['id']}"
-        lamps.done(svc.hue.request("PUT", path, lamps.search_body(req.code)), lamps.DISCOVERY)
+        if scanned is None:
+            lamps.done(svc.hue.request("PUT", path, lamps.search_body(req.code)), lamps.DISCOVERY)
+        elif lamps.INSTALL_CODES not in found:
+            logger.info("hue takes no install codes")
+            raise refusal
+        else:
+            sender = CommandSender(svc.hue, svc.clock)  # paced, one retry, inside the deadline
+            if not lamps.add_install_code(sender, path, scanned.mac, scanned.code, deadline):
+                raise refusal
     except HueApiError as exc:
-        raise _not_done(svc, exc, _search_unavailable()) from exc
+        raise _not_done(svc, exc, refusal) from exc
     svc.hue_cache.mark_arrived()
     return {"ok": True}
+
+
+@router.post("/api/hue/identify")
+def identify() -> dict[str, Any]:
+    """Which lamp has a scanned QR code's Zigbee address (CONTRACT.md v1.28). Reads only, so it works whether or not
+    the bridge takes install codes."""
+    svc = my_home(router)
+    req = parse_body(router, IdentifyRequest)
+    _not_busy(svc)
+    try:
+        light_id = lamps.lamp_at(svc.hue.get_resources(""), req.mac)
+    except HueApiError as exc:
+        raise _not_done(svc, exc) from exc
+    if light_id is not None:
+        svc.hue_cache.mark_arrived()  # perhaps just added in the Hue app: the next poll shows it
+    return {"lightId": light_id}
 
 
 @router.get("/api/hue/search")

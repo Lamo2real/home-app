@@ -97,7 +97,7 @@ run "plan" {
 
   # ---- API routes and auth
   assert {
-    condition     = length(aws_apigatewayv2_route.routes) == 62
+    condition     = length(aws_apigatewayv2_route.routes) == 63
     error_message = "Every CONTRACT.md section 7 route must exist"
   }
   assert {

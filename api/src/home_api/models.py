@@ -79,9 +79,46 @@ def _lamp_code(code: str) -> str:
     return code
 
 
+# ---- CONTRACT.md v1.28: scan a lamp (docs/HUE.md "Finding new lamps") ----------------------------------
+# The install code is the lamp's secret. These messages never repeat what was sent, and `hide_input_in_errors` keeps
+# it out of a ValidationError's text too.
+def _mac(mac: str) -> str:
+    """A lamp's Zigbee address, 8 bytes with colons, in lower case as Hue writes it."""
+    if not re.fullmatch(r"[0-9A-Fa-f]{2}(:[0-9A-Fa-f]{2}){7}", mac):
+        raise PydanticCustomError("lamp_mac", "the address is 8 bytes with colons")
+    return mac.lower()
+
+
+def _install_code(code: str) -> str:
+    if not re.fullmatch(r"[0-9A-Fa-f]{36}", code):
+        raise PydanticCustomError("install_code", "the install code is 36 characters, 0-9 and A-F")
+    return code.upper()
+
+
+Mac = Annotated[str, AfterValidator(_mac)]
+
+
+class IdentifyRequest(_In):
+    model_config = ConfigDict(extra="ignore", hide_input_in_errors=True)
+    mac: Mac
+
+
+class InstallCode(_In):
+    model_config = ConfigDict(extra="ignore", hide_input_in_errors=True)
+    mac: Mac
+    code: Annotated[str, AfterValidator(_install_code), Field(repr=False)]
+
+
 class SearchRequest(_In):
-    model_config = ConfigDict(extra="ignore")
+    model_config = ConfigDict(extra="ignore", hide_input_in_errors=True)
     code: Annotated[str, Field(max_length=16), AfterValidator(_lamp_code)] | None = None
+    install_code: InstallCode | None = None
+
+    @model_validator(mode="after")
+    def _one_way(self) -> SearchRequest:
+        if self.code is not None and self.install_code is not None:
+            raise PydanticCustomError("one_code", "send a code or an installCode, not both")
+        return self
 
 
 class LampRoomRequest(_In):
