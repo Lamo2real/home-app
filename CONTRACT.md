@@ -1159,6 +1159,8 @@ type Fixture = { /* …as before… */ standsOn?: string }; // table_lamp only: 
 ```
 
 The API checks the id's shape only (as every layout id) and keeps what it gets. A link to a piece that is not there, to
-one with no flat top, or on another kind of lamp is not an error: the app drops it, and such a table lamp is on the floor.
+one with no flat top, on another kind of lamp, or with the lamp beside the piece or off its top's height is not an
+error: the app drops it, and such a table lamp stands on what is under it (else the floor). A table lamp saved without
+`standsOn` at the height of the top under it is read as standing on that piece.
 A linked lamp's `position` is still where it is drawn (its height the top of the piece), so a reader that does not know
 the field draws it right. No HTTP route changes.

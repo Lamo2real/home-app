@@ -2522,6 +2522,8 @@ export async function createHouse(
   let editMode = false;
   let dragging: EngineRef | null = null;
   let grab: { dx: number; dz: number } | null = null;
+  /** A table lamp's drag: from the pointer to the lamp on screen. */
+  let held: [number, number] | null = null;
   let queuedLayout: HomeLayout | null = null;
   const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   const hit = new THREE.Vector3();
@@ -2531,6 +2533,12 @@ export async function createHouse(
     return raycaster.ray.intersectPlane(plane, hit);
   }
 
+  /** From the pointer to where `obj` is drawn, in screen pixels. */
+  function screenOffset(obj: THREE.Object3D, clientX: number, clientY: number): [number, number] {
+    const r = canvas.getBoundingClientRect(), p = obj.getWorldPosition(new THREE.Vector3()).project(camera);
+    return [r.left + ((p.x + 1) / 2) * r.width - clientX, r.top + ((1 - p.y) / 2) * r.height - clientY];
+  }
+
   function beginDrag(target: EngineRef | string, clientX?: number, clientY?: number) {
     const ref: EngineRef = typeof target === 'string' ? { kind: 'fixture', id: target } : target;
     const obj = model.objectFor(ref);
@@ -2538,7 +2546,12 @@ export async function createHouse(
     dragging = obj && height !== null ? { kind: ref.kind, id: ref.id } : null;
     controls.enabled = !dragging;
     grab = null;
+    held = null;
     if (!dragging || !obj) return;
+    if (model.isTableLamp(dragging)) {
+      if (clientX !== undefined && clientY !== undefined) held = screenOffset(obj, clientX, clientY);
+      return;
+    }
     plane.constant = -height!;
     if (clientX !== undefined && clientY !== undefined && pointerOnPlane(clientX, clientY)) {
       grab = { dx: obj.position.x - hit.x, dz: obj.position.z - hit.z };
@@ -2548,7 +2561,22 @@ export async function createHouse(
   function dragTo(clientX: number, clientY: number) {
     if (!dragging) return;
     const obj = model.objectFor(dragging);
-    if (!obj || !pointerOnPlane(clientX, clientY)) return;
+    if (!obj) return;
+    if (model.isTableLamp(dragging)) {
+      // Held by the spot on screen it was taken by, so it can climb from the floor onto a table and down again.
+      held ??= screenOffset(obj, clientX, clientY);
+      const x = clientX + held[0], y = clientY + held[1];
+      const spot = model.tableSpot((h) => {
+        plane.constant = -h;
+        const p = pointerOnPlane(x, y);
+        return p ? [p.x, p.z] : null;
+      });
+      if (!spot || !model.moveTo(dragging, spot.p[0], spot.p[1], spot.y)) return;
+      anchorsDirty = true;
+      requestRender();
+      return;
+    }
+    if (!pointerOnPlane(clientX, clientY)) return;
     // No grab point from beginDrag: keep the item where it was relative to the first move.
     grab ??= { dx: obj.position.x - hit.x, dz: obj.position.z - hit.z };
     if (!model.moveTo(dragging, hit.x + grab.dx, hit.z + grab.dz)) return;

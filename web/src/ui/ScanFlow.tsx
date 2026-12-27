@@ -96,7 +96,8 @@ export function ScanFlow() {
       await store.provider.searchLamps('serial' in what ? what.serial : what);
     } catch (e) {
       if (mine !== run.current) return;
-      if (hasCode(e, 'hue_code_refused')) { playSound('error'); setStep({ at: 'refused' }); }
+      // Refused either way: asking again would be refused again.
+      if (hasCode(e, 'hue_code_refused') || hasCode(e, 'hue_search_unavailable')) { playSound('error'); setStep({ at: 'refused' }); }
       else fail(e, () => void add());
       return;
     }

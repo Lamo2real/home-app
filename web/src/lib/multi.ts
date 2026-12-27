@@ -213,6 +213,14 @@ export function pasteClip(l: HomeLayout, clip: Clip, offset: Point, makeId: (pre
 
 // ---------- line up, space evenly ----------
 
+type Move = [ElementRef, number, number];
+
+/** Each by its own way (worked out on the plan as it was). Lamps last: each stands on what is under it once that is there. */
+function moveEach(l: HomeLayout, moves: Move[]): HomeLayout {
+  return [...moves].sort((a, b) => Number(a[0].type === 'fixture') - Number(b[0].type === 'fixture'))
+    .reduce((out, [r, dx, dz]) => translate(out, r, dx, dz), l);
+}
+
 export type AlignMode = 'left' | 'centre' | 'right' | 'top' | 'middle' | 'bottom';
 
 /**
@@ -224,7 +232,7 @@ export function alignMany(l: HomeLayout, refs: ElementRef[], mode: AlignMode): H
   const list = withoutRiders(l, cleanRefs(l, refs)).filter((r) => r.type !== 'opening');
   const all = unionBounds(l, list);
   if (!all || list.length < 2) return l;
-  let out = l;
+  const moves: Move[] = [];
   for (const r of list) {
     const b = boundsOf(l, r)!;
     let dx = 0, dz = 0;
@@ -234,9 +242,9 @@ export function alignMany(l: HomeLayout, refs: ElementRef[], mode: AlignMode): H
     else if (mode === 'top') dz = all[1] - b[1];
     else if (mode === 'bottom') dz = all[3] - b[3];
     else dz = (all[1] + all[3]) / 2 - (b[1] + b[3]) / 2;
-    out = translate(out, r, r6(dx), r6(dz));
+    moves.push([r, r6(dx), r6(dz)]);
   }
-  return out;
+  return moveEach(l, moves);
 }
 
 /**
@@ -254,13 +262,13 @@ export function distributeMany(l: HomeLayout, refs: ElementRef[], axis: 'x' | 'y
   const sizes = items.reduce((s, x) => s + (x.b[i1] - x.b[i0]), 0);
   const gap = (last.b[i1] - first.b[i0] - sizes) / (items.length - 1);
   let at = first.b[i1] + gap;
-  let out = l;
+  const moves: Move[] = [];
   for (const x of items.slice(1, -1)) {
     const d = r6(at - x.b[i0]);
-    out = translate(out, x.r, axis === 'x' ? d : 0, axis === 'y' ? d : 0);
+    moves.push([x.r, axis === 'x' ? d : 0, axis === 'y' ? d : 0]);
     at += x.b[i1] - x.b[i0] + gap;
   }
-  return out;
+  return moveEach(l, moves);
 }
 
 /** "3 things" in plain words: "2 walls and a sofa" is too long for the sheet's title; this counts them. */

@@ -4,7 +4,7 @@
  */
 import { useRef, useSyncExternalStore } from 'react';
 import type {
-  AppScene, Building, CommandResult, FixtureKind, HomeLayout, HomeState, Light, LightCommand, LightTarget, MeResponse, Site, SkyResponse,
+  AppScene, Building, CommandResult, Fixture, FixtureKind, HomeLayout, HomeState, Light, LightCommand, LightTarget, MeResponse, Site, SkyResponse,
   TimeOfDay, Wall,
 } from '../../../shared/contract';
 import { cleanBuilding } from '../lib/building';
@@ -14,7 +14,7 @@ import { BUILT_IN_SCENES, intendedHome, matches, planScene, toCommand } from '..
 import { matchRooms, placeLights, unlinkedCopy } from '../lib/placement';
 import { replaceable, roomsFromHue, swapsHome } from '../lib/rooms-from-hue';
 import {
-  cleanFixture, elementExists, emptyLayout, History, JOIN_TOLERANCE, moveFixture as moveLayoutFixture, normalizeNorth,
+  cleanFixture, elementExists, emptyLayout, followPiece, gatherLamps, History, JOIN_TOLERANCE, moveFixture as moveLayoutFixture, normalizeNorth,
   setBuilding, setFixtureHeight, setFixtureRotation, setSite, settleLamps, standLamp, updateRoom, validLatitude, validLongitude, wallMount, withWindowIds,
   type ElementRef, type Point,
 } from '../lib/layout-edit';
@@ -549,11 +549,21 @@ export function rebaseLayout(base: HomeLayout | null, local: HomeLayout, fresh: 
     rs = rs.map((r) => (r.id !== item.id && r.hueRoomId === item.hueRoomId ? (({ hueRoomId: _d, ...rest }) => rest)(r) : r));
   }
   next.rooms = rs;
-  // A table deleted or moved on one device with its lamp moved on the other: the lamps changed here stand on what is
-  // under them in the merged plan, never in the air or on nothing.
-  const were = new Map(base?.fixtures.map((x) => [x.id, canon(x)]));
-  const stood = new Set(local.fixtures.filter((x) => x.standsOn && were.get(x.id) !== canon(x)).map((x) => x.id));
-  if (stood.size) next.fixtures = next.fixtures.map((x) => (stood.has(x.id) ? standLamp(next, x) : x));
+  // A table moved on one device with a lamp put on it on the other: the lamp follows the table from where it was on
+  // the side that put the lamp there. With the table gone it stands on what is under it, never in the air.
+  const were = new Map(base?.fixtures.map((x) => [x.id, x]));
+  const mineNow = new Map(local.fixtures.map((x) => [x.id, x]));
+  const theirsNow = new Map(fresh.fixtures.map((x) => [x.id, x]));
+  const spot = (x: Fixture) => canon([x.position, x.standsOn]);
+  next.fixtures = next.fixtures.map((x) => {
+    const here = mineNow.get(x.id), was = were.get(x.id);
+    const byMe = !!here && (!was || spot(here) !== spot(was));
+    const on = (byMe ? here : theirsNow.get(x.id))?.standsOn;
+    if (on === undefined || x.kind !== 'table_lamp') return x;
+    if (!next.furniture.some((f) => f.id === on)) return standLamp(next, x);
+    const from = (byMe ? local : fresh).furniture.find((f) => f.id === on);
+    return from ? followPiece(next, { ...x, standsOn: on }, from) : x;
+  });
   return settleLamps(next);
 }
 
@@ -1716,11 +1726,13 @@ export class Store {
    * key per gesture, e.g. a drag, so the whole drag undoes at once). Saved like every layout
    * change. True when the layout changed.
    */
-  editLayout(op: (layout: HomeLayout) => HomeLayout, opts: { coalesceKey?: string } = {}): boolean {
+  editLayout(op: (layout: HomeLayout) => HomeLayout, opts: { coalesceKey?: string; dragging?: boolean } = {}): boolean {
     const current = this.state.layout;
     // A window drawn, or a door made a window, gets its id in the same step (docs/WINDOW-VIEWS.md "Window ids").
-    const result = withWindowIds(op(current));
-    if (result === current) return false;
+    const made = withWindowIds(op(current));
+    if (made === current) return false;
+    // A table drawn or moved over a lamp on the floor takes it up, in the same step; a drag does when it ends.
+    const result = opts.dragging ? made : gatherLamps(current, made);
     this.anchorHistory();
     const next = result.version === current.version ? result : { ...result, version: current.version };
     this.history.push(next, opts.coalesceKey ?? null);
@@ -1729,7 +1741,15 @@ export class Store {
   }
 
   /** Ends the current coalesced gesture: the next edit is its own undo step even with the same key. */
-  endLayoutGesture() { this.history.breakCoalescing(); }
+  endLayoutGesture() {
+    const before = this.history.beforeGesture, now = this.state.layout;
+    const stood = before ? gatherLamps(before, now) : now;
+    if (stood !== now) {
+      this.history.amend(stood);
+      this.applyLayout(stood);
+    }
+    this.history.breakCoalescing();
+  }
 
   undoLayout(): boolean {
     this.anchorHistory();

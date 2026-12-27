@@ -137,8 +137,8 @@ goes from the lamp's code to its place (`ui/ScanFlow.tsx`):
    its type can be changed or it can be moved; a lamp with no place goes on to step 3. An unknown one offers **Add
    this lamp**. Only that press writes to the bridge.
 2. **Adding.** The search of "Finding new lamps", with the code's install code (or the typed 6 characters): the same
-   wait, then the lamp with its switch and its room. A bridge that refuses the code: "Add it in the Hue app, then scan
-   it again. Lumen will know which one it is."
+   wait, then the lamp with its switch and its room. A bridge that refuses the code, or cannot search: "Add it in the
+   Hue app, then scan it again. Lumen will know which one it is." There is no "Try again": it would be refused again.
 3. **What is it?** Big pictures: Ceiling, Hanging, Wall, Floor, Table, Strip, and the other types under **More**.
 4. **Place it.** The Plan opens with that lamp and type picked: one tap places it, and the tool goes back to Select. A
    table lamp tapped on a table stands on it (docs/LAYOUT-EDITOR.md "On the table").

@@ -70,6 +70,18 @@ describe('after the code', () => {
     expect(p.codes).toEqual([{ mac: '00:00:00:00:00:00:00:aa', code: '0'.repeat(36) }]);
   });
 
+  it('offers no second try to a bridge that cannot search', async () => {
+    const p = new FakeHue();
+    p.onSearch = async () => { throw new ProviderError('hue_search_unavailable', 'no', 409); };
+    await open(p);
+    await photo();
+    await press('Add this lamp');
+    expect(sheet().textContent).toContain('Add it in the Hue app, then scan it again.');
+    expect([...sheet().querySelectorAll('button')].map((b) => b.textContent!.trim())).not.toContain('Try again');
+    await press('Scan again');
+    expect(sheet().querySelector('input[type="file"]')).not.toBeNull();
+  });
+
   it('a found lamp goes on to the Plan as the kind picked, for the owner to place', async () => {
     const p = new FakeHue();
     const store = await open(p);

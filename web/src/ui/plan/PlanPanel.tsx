@@ -912,7 +912,8 @@ function LampPicker(p: Props) {
   const touch = useTouch();
   const click = touch ? 'Tap' : 'Click';
   const line = kind === 'strip' || kind === 'track';
-  const where = kind === 'wall' ? `${click} near the wall where` : line ? `Drag on the plan along where` : `${click} the plan where`;
+  const table = kind === 'table_lamp';
+  const where = kind === 'wall' ? `${click} near the wall where` : line ? `Drag on the plan along where` : table ? `${click} the table where` : `${click} the plan where`;
   return (
     <>
       <section className="plan-group plan-your-lamps" aria-labelledby="plan-yours-h">
@@ -920,7 +921,7 @@ function LampPicker(p: Props) {
         {!p.home ? <p className="plan-note">Connect your Hue Bridge in Settings to place your real lights.</p>
           : unplaced.length === 0 ? <p className="plan-note">Every lamp is on the plan.</p> : (
           <>
-            <p className="plan-tool-help">{picked ? <>{where} <strong>{picked.name}</strong> is.</> : `${click} a lamp’s name, then the plan where it is.`}</p>
+            <p className="plan-tool-help">{picked ? <>{where} <strong>{picked.name}</strong> {table ? 'stands' : 'is'}.</> : `${click} a lamp’s name, then the plan where it is.`}</p>
             <ul className="plan-list" aria-label="Your lamps">
               {unplaced.map((l) => (
                 <li key={l.id}>

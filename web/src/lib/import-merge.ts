@@ -6,7 +6,7 @@
 import type { FixtureKind, HomeLayout, RoomArchetype } from '../../../shared/contract';
 import { ARCHETYPES, catalogItem, fieldApplies, furnitureLabel, isFixtureKind, lampKind, lengthRange, FIXTURE_RANGES } from './catalog';
 import {
-  addFixture, addFurniture, addOpening, addRoomPolygon, addWall, deleteFixture, deleteFurniture, emptyLayout, newId, WALL_DEFAULTS, type FixtureProps, type Point,
+  addFixture, addFurniture, addOpening, addRoomPolygon, addWall, deleteFixture, deleteFurniture, emptyLayout, newId, restand, WALL_DEFAULTS, type FixtureProps, type Point,
 } from './layout-edit';
 import type { Flag, PlanResult, ProposedFurniture, ProposedLamp, RoomResult } from './layoutImport';
 
@@ -194,7 +194,9 @@ export function replaceRoomFill(base: HomeLayout, roomId: string, items: ReviewI
     return !same;
   });
   const fill = applyRoomFill(l, roomId, fresh, ids);
-  return { ...fill, removed, kept: linked.length, already };
+  // A kept lamp that stood on a table stands on the one read where it was.
+  const layout = linked.reduce((out, f) => (f.standsOn === undefined ? out : restand(out, f.id)), fill.layout);
+  return { ...fill, layout, removed, kept: linked.length, already };
 }
 
 /**

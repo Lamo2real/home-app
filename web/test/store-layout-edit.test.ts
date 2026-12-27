@@ -120,6 +120,30 @@ describe('editLayout, undo and redo', () => {
     expect(s.get().layoutHistory.canUndo).toBe(false);
   });
 
+  it('a table dragged over a lamp on the floor takes it up only where the drag ends, in one undo step', async () => {
+    const p = new FakeHue();
+    p.home = hueHome([]);
+    const { s } = await booted(p);
+    s.editLayout((l) => addFixture(addFurniture(l, 'coffee_table', [20, 20], { id: 'c' }), 'table_lamp', [24, 20], { id: 't' }));
+    const lamp = () => s.get().layout.fixtures.find((f) => f.id === 't')!;
+    const drag = (x: number) => s.editLayout((l) => moveFurniture(l, 'c', [x, 20]), { coalesceKey: 'drag', dragging: true });
+    // Passed over on the way: left where it is.
+    drag(24);
+    drag(28);
+    s.endLayoutGesture();
+    expect(lamp().position).toEqual([24, 0, 20]);
+    drag(24);
+    expect(lamp().standsOn).toBeUndefined();
+    s.endLayoutGesture();
+    expect(lamp()).toMatchObject({ standsOn: 'c', position: [24, 0.38, 20] });
+    s.undoLayout();
+    expect(lamp().position).toEqual([24, 0, 20]);
+    expect(s.get().layout.furniture.find((f) => f.id === 'c')!.position).toEqual([28, 0, 20]);
+    // One edit that is no drag (drawn, typed, an arrow key) takes it up at once.
+    s.editLayout((l) => addFurniture(l, 'desk', [24, 20], { id: 'd' }));
+    expect(lamp()).toMatchObject({ standsOn: 'd', position: [24, 0.75, 20] });
+  });
+
   it('keeps at least 100 undo steps', async () => {
     const p = new FakeHue();
     p.home = hueHome([]);
@@ -375,6 +399,23 @@ describe('rebaseLayout', () => {
     l = addFixture(l, 'ceiling', [6, 1], { id: 'f2' });
     return { ...l, placeholder: true, version: 3 };
   };
+
+  it('a lamp put on a table on one side follows the table moved on the other', () => {
+    const bare = addFurniture(base(), 'desk', [2, 2], { id: 'desk' });
+    const moved = moveFurniture(bare, 'desk', [6, 2]);
+    const added = addFixture(bare, 'table_lamp', [2.2, 2], { id: 'lamp' });
+    const onIt = { standsOn: 'desk', position: [6.2, 0.75, 2] };
+    const lamp = (l: ReturnType<typeof base>) => l.fixtures.find((f) => f.id === 'lamp')!;
+    // Put there on the other device, the table moved here; and the reverse.
+    expect(lamp(rebaseLayout(bare, moved, added))).toMatchObject(onIt);
+    expect(lamp(rebaseLayout(bare, added, moved))).toMatchObject(onIt);
+    // A lamp there already, moved onto the table on one side.
+    const floor = addFixture(bare, 'table_lamp', [1, 1], { id: 'lamp' });
+    const put = moveFixture(floor, 'lamp', [2.2, 2]);
+    const gone = moveFurniture(floor, 'desk', [6, 2]);
+    expect(lamp(rebaseLayout(floor, gone, put))).toMatchObject(onIt);
+    expect(lamp(rebaseLayout(floor, put, gone))).toMatchObject(onIt);
+  });
 
   it('a table deleted there while its lamp was moved on it here leaves no link to nothing', () => {
     let b = addFurniture(base(), 'desk', [2, 2], { id: 'desk' });

@@ -857,15 +857,51 @@ function halfTop(f: Furniture): Point {
 /** How high the top of a piece stands above the floor, m. */
 const topHeight = (f: Furniture) => elevation(f.position[1] + furnitureSize(f)[1]);
 
+/** `p` is over this piece's flat top, `slack` metres of its edge included. */
+function over(f: Furniture, p: Point, slack = EDGE): boolean {
+  if (!TOPS.has(f.kind)) return false;
+  const [x, z] = toPiece(f, p), [hw, hd] = halfTop(f);
+  return Math.abs(x) <= hw + slack && Math.abs(z) <= hd + slack;
+}
+
 /** The piece whose flat top is under `p`; with one over another, the highest. Null: there is only floor. */
 export function topAt(l: Pick<HomeLayout, 'furniture'>, p: Point): Furniture | null {
   let best: Furniture | null = null;
+  for (const f of l.furniture) if (over(f, p) && (!best || topHeight(f) > topHeight(best))) best = f;
+  return best;
+}
+
+/** How far inside an edge a lamp put beside a table is set down, m. */
+const INSET = 0.05;
+
+/** A finger that just misses a table means the table: `p`, or the nearest spot on a flat top within `reach` metres. */
+export function nearTop(l: Pick<HomeLayout, 'furniture'>, p: Point, reach: number): Point {
+  if (topAt(l, p)) return p;
+  let best: { to: Point; d: number } | null = null;
   for (const f of l.furniture) {
     if (!TOPS.has(f.kind)) continue;
     const [x, z] = toPiece(f, p), [hw, hd] = halfTop(f);
-    if (Math.abs(x) <= hw + EDGE && Math.abs(z) <= hd + EDGE && (!best || topHeight(f) > topHeight(best))) best = f;
+    const d = Math.hypot(Math.max(0, Math.abs(x) - hw), Math.max(0, Math.abs(z) - hd));
+    if (d > reach || (best && d >= best.d)) continue;
+    const w = Math.max(0, hw - INSET), deep = Math.max(0, hd - INSET);
+    best = { to: fromPiece(f, [clamp(x, -w, w), clamp(z, -deep, deep)]), d };
   }
-  return best;
+  return best?.to ?? p;
+}
+
+/**
+ * Where a table lamp held in the 3D view is: `at(y)` is the spot the pointer's ray meets at height y. The highest flat
+ * top the ray meets wins over the floor behind it.
+ */
+export function spotUnderRay(l: Pick<HomeLayout, 'furniture'>, at: (y: number) => Point | null): { p: Point; y: number } | null {
+  const tops = [...new Set(l.furniture.filter((f) => TOPS.has(f.kind)).map(topHeight))].sort((a, b) => b - a);
+  for (const y of tops) {
+    const p = at(y);
+    const on = p && topAt(l, p);
+    if (p && on && topHeight(on) === y) return { p, y };
+  }
+  const p = at(0);
+  return p && { p, y: 0 };
 }
 
 /** Off whatever it stood on and down on the floor. */
@@ -910,14 +946,64 @@ function carried(l: HomeLayout, x: Fixture, was: Furniture, now: Furniture, how:
   return { ...x, position: [to[0], topHeight(now), to[1]], roomId: moved ? roomIdAfterMove(l, to, x.roomId) : x.roomId };
 }
 
+/** A link or a height this far out is a rounding, not another spot, m. */
+const SLACK = 0.01;
+/** A table lamp saved with no link, this near a top's height, stood on it, m. */
+const NEAR_TOP = 0.03;
+
 /**
- * Drops a link no lamp can have: not a table lamp, or the piece is gone or has no flat top (a plan changed on two
- * devices, or by another program). A table lamp let go this way is on the floor. The same object when all are sound.
+ * Puts right what a plan changed on two devices, saved by an older app or changed by another program can hold. A link
+ * no lamp can have (not a table lamp, the piece gone or with no flat top, the lamp beside it or not at its height) is
+ * dropped, and the table lamp stands on what is under it. A table lamp with no link at the height of the top under it
+ * (saved before lamps could stand on tables) stands on that piece, where it is. The same object when all is sound.
  */
 export function settleLamps(l: HomeLayout): HomeLayout {
-  const sound = (x: Fixture) => x.standsOn === undefined || (x.kind === 'table_lamp' && l.furniture.some((f) => f.id === x.standsOn && TOPS.has(f.kind)));
-  if (l.fixtures.every(sound)) return l;
-  return { ...l, fixtures: l.fixtures.map((x) => (sound(x) ? x : x.kind === 'table_lamp' ? onFloor(x) : standLamp(l, x))) };
+  let changed = false;
+  const fixtures = l.fixtures.map((x) => {
+    const at: Point = [x.position[0], x.position[2]];
+    if (x.standsOn !== undefined) {
+      const on = x.kind === 'table_lamp' ? l.furniture.find((f) => f.id === x.standsOn) : undefined;
+      if (on && over(on, at, SLACK) && Math.abs(x.position[1] - topHeight(on)) <= SLACK) return x;
+      changed = true;
+      return standLamp(l, x);
+    }
+    const on = x.kind === 'table_lamp' ? topAt(l, at) : null;
+    if (!on || Math.abs(x.position[1] - topHeight(on)) > NEAR_TOP) return x;
+    changed = true;
+    return { ...x, standsOn: on.id, position: [at[0], topHeight(on), at[1]] as Fixture['position'] };
+  });
+  return changed ? { ...l, fixtures } : l;
+}
+
+/**
+ * A lamp whose link and spot were made while its piece was `from` (the other device's copy, say) goes the way the piece
+ * went to where it is in `l`: moved or turned, the lamp rides along; resized, it keeps its spot on the new top.
+ */
+export function followPiece(l: HomeLayout, x: Fixture, from: Furniture): Fixture {
+  const now = l.furniture.find((f) => f.id === from.id);
+  if (!now || x.kind !== 'table_lamp') return x;
+  const same = furnitureSize(now).join() === furnitureSize(from).join() && now.kind === from.kind;
+  return carried(l, x, from, now, same ? 'ride' : 'keep');
+}
+
+/**
+ * Table lamps on the floor under a piece that has just been drawn, moved or changed over them stand on it. Run when an
+ * edit is done, never on each step of a drag: a table dragged across the room picks up no lamps on its way.
+ */
+export function gatherLamps(before: HomeLayout, after: HomeLayout): HomeLayout {
+  if (before.furniture === after.furniture) return after;
+  const was = new Map(before.furniture.map((f) => [f.id, f]));
+  const changed = after.furniture.filter((f) => was.get(f.id) !== f);
+  let gathered = false;
+  const fixtures = after.fixtures.map((x) => {
+    if (x.kind !== 'table_lamp' || x.standsOn !== undefined || x.position[1] !== 0) return x;
+    const at: Point = [x.position[0], x.position[2]];
+    // Only a piece that has newly come over it: one that was over it already leaves it where it was put.
+    if (!changed.some((f) => over(f, at) && !(was.has(f.id) && over(was.get(f.id)!, at)))) return x;
+    gathered = true;
+    return standLamp(after, x);
+  });
+  return gathered ? { ...after, fixtures } : after;
 }
 
 /** A piece's name inside a sentence: "coffee table", "TV console". */
@@ -941,7 +1027,12 @@ export function standWords(before: HomeLayout, after: HomeLayout): string | null
       if (!after.furniture.some((f) => f.id === old)) gone ??= before.furniture.find((f) => f.id === old);
     }
   }
-  if (!down.length) return null;
+  if (!down.length) {
+    // One table lamp put down by itself with no table under it: said, or it looks to be on the table beside it.
+    const added = after.fixtures.filter((x) => !was.has(x.id));
+    const lone = added.length === 1 && before.furniture === after.furniture ? added[0]! : null;
+    return lone?.kind === 'table_lamp' && !lone.standsOn && lone.position[1] === 0 ? 'On the floor.' : null;
+  }
   if (!gone) return 'Now on the floor.';
   return `The ${pieceWords(gone.kind)} is gone. ${down.length > 1 ? 'The lamps are' : 'The lamp is'} on the floor now.`;
 }
@@ -998,14 +1089,18 @@ export function moveFurniture(l: HomeLayout, id: string, p: Point): HomeLayout {
 
 /**
  * A piece's size and middle in one step (dragging a side of it on the Plan): the far side stays where it was, and so do
- * the lamps standing on it, unless the new top no longer reaches under them.
+ * the lamps standing on it, unless the new top no longer reaches under them. `riders`: its lamps as they stood when the
+ * drag began, so one pulled in by a smaller top goes back when the top grows again in the same drag.
  */
-export function resizeFurnitureAt(l: HomeLayout, id: string, s: [number, number, number], p: Point): HomeLayout {
+export function resizeFurnitureAt(l: HomeLayout, id: string, s: [number, number, number], p: Point, riders: Fixture[] = []): HomeLayout {
   if (!s.every(Number.isFinite) || !finitePoint(p)) return l;
   const to = pt(p);
-  return setFurniture(l, id, (f) => ({
+  const began = new Map(riders.map((x) => [x.id, x]));
+  const from = riders.length ? { ...l, fixtures: l.fixtures.map((x) => (x.standsOn === id ? began.get(x.id) ?? x : x)) } : l;
+  const out = setFurniture(from, id, (f) => ({
     ...f, size: [size(s[0]), size(s[1]), size(s[2])], position: [to[0], f.position[1], to[1]], roomId: roomIdAfterMove(l, to, f.roomId),
   }), 'keep');
+  return out === from ? l : out;
 }
 
 export function setFurnitureElevation(l: HomeLayout, id: string, y: number): HomeLayout {
@@ -1661,6 +1756,12 @@ export class History {
     this.index++;
     return this.present;
   }
+
+  /** The layout before the gesture being joined into one step; null when there is none. */
+  get beforeGesture(): HomeLayout | null { return this.lastKey === null || this.index === 0 ? null : this.stack[this.index - 1]!; }
+
+  /** Puts `layout` in place of the present step. */
+  amend(layout: HomeLayout): void { this.stack[this.index] = layout; }
 
   /** The next push starts a new step even with the same key. */
   breakCoalescing(): void { this.lastKey = null; }

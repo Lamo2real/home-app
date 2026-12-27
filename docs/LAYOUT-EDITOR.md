@@ -75,7 +75,15 @@ A table lamp stands on a piece of furniture and goes where it goes (CONTRACT v1.
 - **Put a table lamp over a top** (add, drag, arrow keys, X and Y, or a lamp changed into a table lamp): it
   stands on that piece, at the height of its top. Off every top it stands on the floor. A lamp read from a
   photo with nothing under it keeps the height that was read. The Plan says "On the coffee table. Move the
-  coffee table and the lamp comes too." and, off it, "Now on the floor."
+  coffee table and the lamp comes too." and, off it, "Now on the floor." A lamp newly put down with no table
+  under it says "On the floor." A finger's tap a few pixels beside a top counts as on it. While a table lamp
+  is being placed, the Plan says "Tap the table where <name> stands."
+- **Dragging**: the lamp covers much of a small table, so a drag that starts on a table lamp standing on a piece
+  moves the piece (the lamp comes along), also right after the lamp was placed. A press on the lamp picks it;
+  a drag then moves the lamp. A picked piece is drawn with its lamps on top of it. In 3D Arrange a dragged piece
+  takes its lamps along, and a dragged table lamp climbs onto the top the pointer is over.
+- **A table comes to a lamp**: a piece drawn, or moved, resized or made another kind over a table lamp on the
+  floor takes it up, in the same edit. A drag does this where it ends, not on the way.
 - **The piece changes, its lamps follow**: moved or turned, they move and turn round with it, into its room;
   resized, raised or made another kind, their height follows and they keep their spot, pulled in where the new
   top no longer reaches. Made a kind with no flat top, they go to the floor.
@@ -89,6 +97,10 @@ A table lamp stands on a piece of furniture and goes where it goes (CONTRACT v1.
 - **Panel**: a table lamp says "Stands on: Coffee table" or "Stands on: the floor" ("something not on the
   plan" for one at a height of its own). Typing a height takes it off its table.
 - All of it is part of the one edit, so one Undo takes it back. A dragged piece does not snap to its own lamps.
+- **Plans from before, or changed elsewhere**: a table lamp with no link within 3 cm of the height of the top
+  under it stands on that piece, without moving. A link that no longer fits (the piece gone or moved away) is
+  dropped and the lamp stands on what is under it. In a merge of two devices' changes a lamp follows the piece
+  from where it was on the side that put the lamp there.
 
 ## Units and coordinates
 
@@ -125,7 +137,9 @@ The Plan is made so a first-time owner cannot get it wrong (the owner's words: "
   rectangular room has Width and Length fields; every side's length on the plan is a button that opens
   a box to type it. Corners are numbered. A tap on an edge's + only says "Drag the + to add a corner there."
 - **Furniture.** Size comes first in the sheet (Width, Depth, Height, Turned); "Exact position" holds
-  X, Y and Raised. A selected piece has square handles on its sides and corners to stretch it.
+  X, Y and Raised. A selected piece has square handles on its sides and corners to stretch it. On a piece
+  narrower on screen than two of their press circles, the circles lie wholly outside it (and the turn knob stands
+  farther out), so a drag inside a small piece always moves it.
 - **Furniture kinds** (`FURNITURE_CATALOG` in `web/src/lib/catalog.ts`, by picker group): Living: sofa,
   armchair, coffee table, TV console, TV, bookshelf. Dining: dining table, chair, bench. Kitchen: counter,
   kitchen island, fridge. Bedroom: bed, nightstand, wardrobe. Office: desk. Bathroom: bathtub, sink,

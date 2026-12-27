@@ -151,6 +151,23 @@ describe('engine layout: incremental rebuild', () => {
     expect(v.fixtures.get('f2')!.group.parent).toBe(v.root);
   });
 
+  it('a table held in the 3D view takes its lamps along, and puts them back when let go where it was', () => {
+    const l = base();
+    l.furniture.push({ id: 'ct', kind: 'coffee_table', roomId: 'a', position: [2, 0, 1], rotation: 0, size: [1, 0.4, 0.6] });
+    l.fixtures.push({ id: 't', kind: 'table_lamp', roomId: 'a', position: [2.2, 0.4, 1], standsOn: 'ct' });
+    const v = new LayoutView(l, 16);
+    const at = () => v.fixtures.get('t')!.group.position.toArray().map((n) => Math.round(n * 100) / 100);
+    const ref = { kind: 'furniture', id: 'ct' } as const;
+    v.moveTo(ref, 3, 1.5);
+    expect(at()).toEqual([3.2, 0.4, 1.5]);
+    v.revert(ref);
+    expect(at()).toEqual([2.2, 0.4, 1]);
+    expect(v.isTableLamp({ kind: 'fixture', id: 't' })).toBe(true);
+    expect(v.isTableLamp(ref)).toBe(false);
+    v.moveTo({ kind: 'fixture', id: 't' }, 1, 1, 0);
+    expect(at()).toEqual([1, 0, 1]);
+  });
+
   it('gives real light to the first lamps only, and re-ranks after a removal', () => {
     const l = base();
     l.fixtures = [0, 1, 2].map((i) => ({ id: `f${i}`, kind: 'bulb', roomId: 'a', position: [i, 2, 1] }) as Fixture);

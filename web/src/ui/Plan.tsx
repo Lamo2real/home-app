@@ -727,7 +727,7 @@ export function PlanPage() {
     : tool === 'furniture' && picked ? { text: `${verb} the plan to place the ${pieceName}`, action: 'cancel', change: true }
     // A phone's sheet may be down with a lamp picked: the line says which one the next tap places.
     : tool === 'lamp' && (picked || (phone && !sheetOpen && lampName)) ? {
-      text: lampName ? `${verb} the plan where ${lampName} is` : `${verb} the plan to place the ${lampKind(options.lampKind).label.toLowerCase()}`,
+      text: lampName ? (options.lampKind === 'table_lamp' ? `${verb} the table where ${lampName} stands` : `${verb} the plan where ${lampName} is`) : `${verb} the plan to place the ${lampKind(options.lampKind).label.toLowerCase()}`,
       action: 'cancel', change: true,
     }
     : null;

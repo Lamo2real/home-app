@@ -2,12 +2,12 @@
 import { describe, expect, it } from 'vitest';
 import type { Fixture, Furniture, HomeLayout } from '../../shared/contract';
 import demoLayout from '../src/engine/demo-layout.json';
-import { applyRoomFill, type ReviewItem } from '../src/lib/import-merge';
+import { applyRoomFill, replaceRoomFill, type ReviewItem } from '../src/lib/import-merge';
 import { catalogItem, TOPS } from '../src/lib/catalog';
 import {
   addFixture, addFurniture, addRoomRect, changeFixtureKind, deleteFurniture, deleteRoom, duplicateFixture, duplicateFurniture,
-  emptyLayout, History, linkFixture, moveFixture, moveFurniture, nudge, resizeFurniture, resizeFurnitureAt, rotateFurniture,
-  setFixtureHeight, setFurnitureElevation, setFurnitureKind, settleLamps, standWords, topAt,
+  emptyLayout, gatherLamps, History, linkFixture, moveFixture, moveFurniture, nearTop, nudge, resizeFurniture, resizeFurnitureAt,
+  rotateFurniture, setFixtureHeight, setFurnitureElevation, setFurnitureKind, settleLamps, spotUnderRay, standWords, topAt,
 } from '../src/lib/layout-edit';
 import { setLocked } from '../src/lib/arrange';
 import { alignMany, copyRefs, distributeMany, pasteClip, translateMany } from '../src/lib/multi';
@@ -220,6 +220,23 @@ describe('many at once', () => {
     expect(lamp(d).position[0] - piece(d, 'table').position[0]).toBeCloseTo(0.3, 6);
   });
 
+  it('a lamp picked before the table it lands on is lined up or spaced after it', () => {
+    let l = addFurniture(addFurniture(room(), 'desk', [4, 3], { id: 'desk' }), 'sofa', [5, 1], { id: 'sofa' });
+    l = moveFixture(l, 't', [1, 2.6]);
+    const lampFirst = [{ type: 'fixture', id: 't' }, { type: 'furniture', id: 'desk' }, { type: 'furniture', id: 'sofa' }] as const;
+    const tablesFirst = [...lampFirst.slice(1), lampFirst[0]];
+    for (const mode of ['left', 'centre', 'right', 'top', 'middle', 'bottom'] as const) {
+      expect(alignMany(l, [...lampFirst], mode).fixtures, mode).toEqual(alignMany(l, tablesFirst, mode).fixtures);
+    }
+    for (const axis of ['x', 'y'] as const) {
+      expect(distributeMany(l, [...lampFirst], axis).fixtures, axis).toEqual(distributeMany(l, tablesFirst, axis).fixtures);
+    }
+    // Both to the middle: the desk gets there first, and the lamp stands on it.
+    const d = moveFixture(addFurniture(room(), 'desk', [4, 3], { id: 'desk' }), 't', [1, 3]);
+    const met = alignMany(d, [{ type: 'fixture', id: 't' }, { type: 'furniture', id: 'desk' }], 'centre');
+    expect(lamp(met)).toMatchObject({ standsOn: 'desk', position: [met.furniture.find((f) => f.id === 'desk')!.position[0], 0.75, 3] });
+  });
+
   it('a table and its own lamp alone are not lined up against each other', () => {
     const l = moveFixture(room(), 't', [2.5, 2]);
     expect(alignMany(l, [...both], 'left')).toBe(l);
@@ -279,6 +296,12 @@ describe('what the Plan says', () => {
     expect(standWords(two, deleteFurniture(two, 'table'))).toBe('The coffee table is gone. The lamps are on the floor now.');
   });
 
+  it('says so when a lamp put down by itself found no table', () => {
+    const l = addFurniture(addRoomRect(emptyLayout(), [0, 0], [6, 4], { id: 'r1' }), 'coffee_table', [2, 2], { id: 'table' });
+    expect(standWords(l, addFixture(l, 'table_lamp', [3, 2], { id: 't' }))).toBe('On the floor.');
+    expect(standWords(l, addFixture(l, 'floor_lamp', [3, 2], { id: 'f' }))).toBeNull();
+  });
+
   it('says nothing when nobody was put anywhere or taken off', () => {
     const l = room();
     expect(standWords(l, moveFurniture(l, 'table', [4, 2]))).toBeNull();
@@ -286,5 +309,71 @@ describe('what the Plan says', () => {
     expect(standWords(l, setFixtureHeight(l, 't', 0.9))).toBeNull();
     expect(standWords(l, changeFixtureKind(l, 't', 'ceiling'))).toBeNull();
     expect(standWords(deleteFurniture(l, 'table'), l)).toBeNull(); // undone: the table came back with its lamp
+  });
+});
+
+describe('a table that comes to a lamp on the floor', () => {
+  const floor = () => moveFixture(room(), 't', [4, 3]);
+
+  it('takes it up when it is drawn or moved over it, and only then', () => {
+    const l = floor(), drawn = addFurniture(l, 'desk', [4, 3], { id: 'desk' });
+    expect(lamp(gatherLamps(l, drawn))).toMatchObject({ standsOn: 'desk', position: [4, 0.75, 3] });
+    const moved = moveFurniture(l, 'table', [4, 3]);
+    expect(lamp(gatherLamps(l, moved))).toMatchObject({ standsOn: 'table', position: [4, 0.38, 3] });
+    const sofa = addFurniture(l, 'sofa', [4, 3], { id: 'sofa' });
+    expect(gatherLamps(l, sofa)).toBe(sofa);
+    // Put under a table by a typed height, it stays there while that table is turned.
+    const under = setFixtureHeight(room(), 't', 0), turned = rotateFurniture(under, 'table', 5);
+    expect(gatherLamps(under, turned)).toBe(turned);
+    expect(gatherLamps(l, l)).toBe(l);
+  });
+
+  it('a lamp pulled in by a smaller top goes back when the same drag grows it again', () => {
+    const l = room(), riders = l.fixtures.filter((f) => f.standsOn === 'table');
+    const small = resizeFurnitureAt(l, 'table', [0.4, 0.38, 0.6], [2, 2], riders);
+    expect(lamp(small).position[0]).toBe(2.2);
+    expect(lamp(resizeFurnitureAt(small, 'table', [1.1, 0.38, 0.6], [2, 2], riders)).position).toEqual([2.3, 0.38, 2]);
+    expect(resizeFurnitureAt(small, 'table', [0.4, 0.38, 0.6], [2, 2], riders)).toBe(small);
+  });
+});
+
+describe('plans from before, or from elsewhere', () => {
+  it('a table lamp saved with no link at a top’s height stands on that piece, where it is', () => {
+    const l = room(), bare = (y: number) => ({ ...l, fixtures: [{ id: 't', kind: 'table_lamp' as const, roomId: 'r1', position: [2.3, y, 2] as [number, number, number] }] });
+    expect(lamp(settleLamps(bare(0.4)))).toMatchObject({ standsOn: 'table', position: [2.3, 0.38, 2] });
+    for (const y of [0, 0.6]) { const other = bare(y); expect(settleLamps(other)).toBe(other); }
+  });
+
+  it('a link the table has moved away from is not kept in the air', () => {
+    const l = room(), stale = { ...l, furniture: [{ ...piece(l, 'table'), position: [4, 0, 2] as [number, number, number] }] };
+    expect(lamp(settleLamps(stale))).toEqual({ id: 't', kind: 'table_lamp', roomId: 'r1', position: [2.3, 0, 2] });
+    const low = { ...l, furniture: [{ ...piece(l, 'table'), position: [2, 0.2, 2] as [number, number, number] }] };
+    expect(lamp(settleLamps(low))).toMatchObject({ standsOn: 'table', position: [2.3, 0.58, 2] });
+  });
+
+  it('a room read again puts the kept Hue lamp on the new table where the old one stood', () => {
+    const l = linkFixture(room(), 't', 'hue-1');
+    const items = [{ key: 'f:1', type: 'furniture', accepted: true, item: { id: 'c', kind: 'nightstand', position: [230, 0, 200], sizeCm: [45, 50, 40] }, flags: [] }] as unknown as ReviewItem[];
+    const out = replaceRoomFill(l, 'r1', items, { furniture: () => 'new' });
+    expect(lamp(out.layout)).toMatchObject({ standsOn: 'new', position: [2.3, 0.5, 2], hueLightId: 'hue-1' });
+  });
+});
+
+describe('finding the table', () => {
+  it('a finger just beside a top means the top; farther off means the floor', () => {
+    const l = room();
+    expect(nearTop(l, [2.3, 2], 0.2)).toEqual([2.3, 2]);
+    const to = nearTop(l, [2.65, 2], 0.2);
+    expect(topAt(l, to)?.id).toBe('table');
+    expect(to[0]).toBeCloseTo(2.5, 6);
+    expect(nearTop(l, [3, 2], 0.2)).toEqual([3, 2]);
+  });
+
+  it('a held lamp goes on the top the pointer’s ray meets, not the floor behind it', () => {
+    // A ray coming down at 45 degrees towards -z: at height y it is at z = 1.2 + y.
+    const ray = (y: number): [number, number] => [2, 1.5 + y];
+    expect(spotUnderRay(room(), ray)).toEqual({ p: [2, 1.88], y: 0.38 });
+    expect(spotUnderRay(room(), (y) => [5, 1 + y])).toEqual({ p: [5, 1], y: 0 });
+    expect(spotUnderRay(room(), () => null)).toBeNull();
   });
 });
