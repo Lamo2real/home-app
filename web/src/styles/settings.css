@@ -31,6 +31,7 @@
 .set-row-icon[data-screen='app'] { --own: #2b559f; }
 .set-row-icon[data-screen='people'] { --own: #3d7550; }
 .set-row-icon[data-screen='me'] { --own: #71558a; }
+.set-row-icon[data-screen='emails'] { --own: #8a5a2b; }
 .set-row-icon[data-screen='help'] { --own: #4f6270; }
 .set-row-icon[data-screen='credits'] { --own: #a1465c; }
 /* A tall screen has the room: the rows stand further apart, and the plates fill more of the wall. */

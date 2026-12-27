@@ -549,6 +549,7 @@ export class Store {
   /** True once the server's layout was read (or it had none): the layout is the owner's own. Nothing is saved before. */
   private ownLayout = false;
   /** Target of each failed command: the failure holds until a report matches it (CONTRACT §3). */
+  private leaving = false;
   private failedTargets: Record<string, LightTarget> = {};
   /** Newest slider target per command target; at most one slider request is in flight. */
   private sliderQueue = new Map<string, SliderEntry>();
@@ -801,6 +802,7 @@ export class Store {
 
   /** `from`: 'poll' when nobody asked for what failed. */
   private fail(e: unknown, from: 'poll' | null = null) {
+    if (this.leaving) return;
     if (e instanceof ProviderError && e.code === 'signed_out') { this.set({ status: 'signed_out', message: e.message }); return; }
     if (e instanceof ProviderError && (e.code === 'hue_not_linked' || e.code === 'hue_client_not_configured')) { this.enterUnlinked(); return; }
     const { status } = this.state;
@@ -1352,6 +1354,20 @@ export class Store {
   async refreshMe() {
     try { this.set({ me: await this.provider.me() }); } catch { /* the next boot reads it */ }
   }
+
+  /** Stops the emails, and with them Lumen: `me` says so, and the app goes to the tick screen (docs/SIGNUP.md). */
+  async stopEmails() {
+    // The answer says it: asking `me` again could fail, and leave the person on a screen that no longer works.
+    const { consent } = await this.provider.stopEmails!();
+    if (this.state.me) this.set({ me: { ...this.state.me, consent } });
+    if (isClosed(this.state.me)) this.enterUnlinked();
+  }
+
+  /**
+   * Delete my account is on its way. The API turns the account off as its first step, so what a poll says meanwhile
+   * ("turned off") must not take the person from the question they are answering.
+   */
+  setLeaving(on: boolean) { this.leaving = on; }
 
   /** The owner turned or confirmed the compass: north is set, even when it is 0°. */
   confirmNorth() {

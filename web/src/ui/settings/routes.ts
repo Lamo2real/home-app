@@ -3,7 +3,7 @@
  * /settings/<id>. Pure helpers, for the Shell, the sign-in gate and tests.
  */
 
-export type ScreenId = 'start' | 'lights' | 'home' | 'sun' | 'building' | 'app' | 'people' | 'me' | 'help' | 'credits';
+export type ScreenId = 'start' | 'lights' | 'home' | 'sun' | 'building' | 'app' | 'people' | 'me' | 'emails' | 'help' | 'credits';
 
 /** The rows of the Settings list, in order. */
 export const SCREENS: readonly { id: ScreenId; label: string }[] = [
@@ -15,6 +15,7 @@ export const SCREENS: readonly { id: ScreenId; label: string }[] = [
   { id: 'app', label: 'Get the app' },
   { id: 'people', label: 'People' },
   { id: 'me', label: 'Me' },
+  { id: 'emails', label: 'Stop emails' },
   { id: 'help', label: 'Help' },
   { id: 'credits', label: 'Credits' },
 ];
@@ -40,11 +41,12 @@ export function screenFor(path: string): ScreenId | null | undefined {
 
 /**
  * The rows to show. Get the app goes away once Lumen is installed; People is the owner's only; Getting started is
- * for real homes and the new person's demo (`setup`), not the ready-made demo.
+ * for real homes and the new person's demo (`setup`), not the ready-made demo; Stop emails is for an account that
+ * gets them (`mails`), not the owner, the household or the demo.
  */
-export function visibleScreens(installed: boolean, owner = false, setup = false): ScreenId[] {
+export function visibleScreens(installed: boolean, owner = false, setup = false, mails = false): ScreenId[] {
   return SCREENS.map((s) => s.id)
-    .filter((id) => (id !== 'app' || !installed) && (id !== 'people' || owner) && (id !== 'start' || setup));
+    .filter((id) => (id !== 'app' || !installed) && (id !== 'people' || owner) && (id !== 'start' || setup) && (id !== 'emails' || mails));
 }
 
 /** The tab a path lights up. Settings, its screens and /get-app all light Settings. */

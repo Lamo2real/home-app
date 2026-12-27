@@ -5,6 +5,7 @@ import { CONSENT_WORDING, keepTick, keptTick, leaveCode } from '../lib/consent';
 import { cleanName } from '../lib/people';
 import { playSound } from '../lib/sound';
 import { BrandMark } from './BrandMark';
+import { TermsLink } from './TermsLink';
 
 type Notice = { text: string; tone: 'ok' | 'info' };
 
@@ -299,6 +300,7 @@ function SignUpForm({ email, setEmail, draft, setDraft, busy, error, onSubmit }:
         <input type="checkbox" required checked={draft.ticked} disabled={busy} onChange={(e) => set({ ticked: e.target.checked })} />
         <span>{CONSENT_WORDING}</span>
       </label>
+      <TermsLink />
       <ErrorLine error={hint ?? error} />
       <Submit busy={busy}>Make my account</Submit>
     </form>

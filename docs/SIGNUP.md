@@ -65,12 +65,15 @@ Someone the owner adds has no record either, so they see the gate once, after ch
 
 ## Stop emails, and the unsubscribe link
 
-- Settings → **Stop emails** warns what happens (Lumen stops working until they tick again) and asks first.
+- Settings → **Stop emails** warns what happens (Lumen stops working until they tick again) and asks first. Then the
+  gate screen is all there is. The row is only there for an account that gets the emails: not the owner, the household
+  or the demo.
 - `POST /api/unsubscribe` takes a signed token and needs no sign-in. The token is `v1.<sub>.<hmac>`; the key is a
   random value kept in the table (`SECRET` / `UNSUBSCRIBE`), made on first use. `unsubscribe_url()` builds the page
   link `…/unsubscribe#t=<token>` (the token is after `#`, so no log has it), and the same token works as the
   `List-Unsubscribe` URL with `List-Unsubscribe-Post: List-Unsubscribe=One-Click` (RFC 8058). The page asks for one
-  tap, then posts. No expiry: an old email must still work.
+  tap, then posts (`web/src/ui/UnsubscribePage.tsx`); nothing is sent before the tap, since mail programs open links by
+  themselves. No expiry: an old email must still work.
 
 ## The owner's list
 
@@ -83,7 +86,11 @@ code is not listed.
 
 Settings → Me → **Delete my account**, and on the gate screen. It removes the home, photos, Hue link, consent record
 and the account (`people.erase`), the same as the owner's delete. The owner and household can't delete themselves
-here. Backups keep deleted data for up to 35 days.
+here, and Settings → Me has no such button for them. Backups keep deleted data for up to 35 days.
+
+The API turns the account off before it erases, so a try that breaks half way can't be made again by the person: the
+web never reads "turned off" as "deleted" (`lib/consent.ts`) and sends them to the owner, who finishes it in Settings →
+People.
 
 ## Limits for strangers
 
@@ -97,14 +104,16 @@ here. Backups keep deleted data for up to 35 days.
 
 ## What is not built yet
 
-In the web app: Settings → **Stop emails**, the `/unsubscribe` page, `/terms` (and **Terms and privacy** next to the box
-on the sign-up screen), and Delete my account in Settings → Me (the gate has it). The API for the first two and the
-last is ready.
-
 Sending the marketing emails (needs a domain and SES, and a plain-text part in the emails). The list, the consent
 proof and the unsubscribe link are ready for it.
 
 ## Terms and privacy
 
-`/terms` (not built yet; public, to be linked from sign-up): what is collected, the email deal, how to stop and how to delete, in plain
-words, marked **draft** for the owner to check. It is not legal advice.
+`/terms` (`web/src/ui/TermsPage.tsx`; public, no sign-in): what is collected, who else gets some of it, the email deal,
+how to stop and how to delete, in plain words, marked **draft** for the owner to check. It is not legal advice. **Terms
+and privacy** under the box, on the sign-up screen and the gate, opens it in a new tab, so what was typed stays. A
+change to what Lumen keeps, or to who gets it, changes that page too.
+
+Before it stops being a draft it needs what only the owner can write: who runs Lumen (the data controller), how to
+reach them, the legal reason for each use, and the person's rights (see, correct, take with them, complain to the
+authority).
