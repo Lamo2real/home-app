@@ -36,23 +36,48 @@ export function unplacedLights(layout: HomeLayout, home: HomeState): Light[] {
 /** Two lamps closer than this on the plan look like one: one hides the other. */
 const TOO_CLOSE = 0.35;
 
-/**
- * Somewhere in the room with no lamp yet: the middle, then a ring round it (the golden angle keeps them apart). In a
- * room too small or too full for that, a tighter spiral, so two lamps still never share a spot.
- */
-function freeSpot(room: LayoutRoom, taken: readonly Fixture[]): Point {
+/** The spots a new lamp can take, best first: the middle, then round it (the golden angle keeps them apart). */
+function* spiral(room: LayoutRoom, radius: (n: number) => number): Generator<Point> {
   const [cx, cz] = polygonCentroid(room.polygon);
-  const spiral = (gap: number, radius: (n: number) => number): Point | null => {
-    for (let n = 0; n < 600; n++) {
-      const r = n === 0 ? 0 : radius(n);
-      const p: Point = [round(cx + Math.cos(n * 2.399963) * r), round(cz + Math.sin(n * 2.399963) * r)];
-      if (!pointInPolygon(p, room.polygon)) continue;
+  for (let n = 0; n < 600; n++) {
+    const r = n === 0 ? 0 : radius(n);
+    const p: Point = [round(cx + Math.cos(n * 2.399963) * r), round(cz + Math.sin(n * 2.399963) * r)];
+    if (pointInPolygon(p, room.polygon)) yield p;
+  }
+}
+const wide = (n: number) => 0.55 + 0.25 * Math.sqrt(n);
+/** For a room too small or too full for the wide one, so two lamps still never share a spot. */
+const tight = (n: number) => 0.08 * Math.sqrt(n);
+
+/** Somewhere in the room with no lamp yet. */
+function freeSpot(room: LayoutRoom, taken: readonly Fixture[]): Point {
+  const free = (gap: number, radius: (n: number) => number): Point | null => {
+    for (const p of spiral(room, radius)) {
       if (taken.every((f) => Math.hypot(f.position[0] - p[0], f.position[2] - p[1]) >= gap)) return p;
     }
     return null;
   };
-  return spiral(TOO_CLOSE, (n) => 0.55 + 0.25 * Math.sqrt(n)) ?? spiral(0.05, (n) => 0.08 * Math.sqrt(n))
-    ?? [round(cx + 0.06 * taken.length), round(cz)];
+  const [cx, cz] = polygonCentroid(room.polygon);
+  return free(TOO_CLOSE, wide) ?? free(0.05, tight) ?? [round(cx + 0.06 * taken.length), round(cz)];
+}
+
+/**
+ * Is this lamp one `placeLights` made, still as it left it: where automatic placing puts lamps, with nothing set on it?
+ * A lamp the owner dragged, raised or changed is not (lib/rooms-from-hue `isSampleHome`).
+ */
+export function asPlaced(layout: HomeLayout, f: Fixture): boolean {
+  const room = layout.rooms.find((r) => r.id === f.roomId);
+  const set = [f.tilt, f.length, f.arms, f.heads, f.shade, f.group].some((v) => v !== undefined) || f.locked;
+  if (!room || !f.id.startsWith('f-') || set || f.position[1] !== lampKind(f.kind).height) return false;
+  const is = (at: Point, rotation = 0) => f.position[0] === at[0] && f.position[2] === at[1] && (f.rotation ?? 0) === rotation;
+  for (const radius of [wide, tight]) {
+    for (const spot of spiral(room, radius)) {
+      if (is(spot)) return true;
+      const mount = f.kind === 'wall' ? wallMount(layout, spot) : null;
+      if (mount && is(mount.at, mount.rotation)) return true;
+    }
+  }
+  return false;
 }
 
 /**

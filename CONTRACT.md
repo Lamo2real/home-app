@@ -1118,6 +1118,8 @@ VERIFIED over Hue's cloud**: nobody has yet added a real bulb this way. All thre
   It shows "Searching" for at least 10 s before it believes `active: false`, asks every 5 s and stops after 2 minutes.
 - The room move reads the rooms afresh, takes the lamp's device out of any other room and appends it to the chosen
   room's full list. A room's list is replaced whole, so when the read fails nothing is changed.
+- One move at a time in a home: while one runs, another is 409 `hue_room_busy` (a lock that runs out by itself after
+  20 s). A move is not all-or-nothing: when Hue refuses or fails after the lamp has left its old room, it is in none.
 - 409 `hue_search_unavailable`: the bridge has no search, or Hue answers 403, 404 or 405 to it. The lamp is added in the
   Hue app. 409 `hue_room_unavailable`: Hue answers 403, 404 or 405 to the room change. 404 `not_found`: no such lamp or
   room. 503 `hue_rate_limited` during a back-off, when Hue is not asked at all. 409 `hue_not_linked` and 502

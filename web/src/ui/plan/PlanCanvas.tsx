@@ -117,6 +117,8 @@ type Props = {
   onGesture?: (active: boolean) => void;
   /** Picks a tool (the empty plan's buttons). */
   onTool?: (t: Tool) => void;
+  /** "Use my Hue rooms" on an empty plan; absent where there are no Hue rooms to draw it from. */
+  onHueRooms?: () => void;
   /** Everything under the last tap (top first, rooms left out): the page offers the others as "Also here". */
   onAlsoHere?: (refs: ElementRef[]) => void;
   /** A finger lifted after a tap on the plan: the page ignores the click the browser sends after it. */
@@ -1891,6 +1893,7 @@ export function PlanCanvas(p: Props) {
             <p>Add a PDF or a picture of your floor plan and Lumen copies its walls and rooms. Or draw them yourself; every size can be typed exactly.</p>
             <div className="plan-empty-actions">
               <button className="btn primary" onClick={() => navigate('/plan/import')}>Use my own floor plan</button>
+              {p.onHueRooms && <button className="btn plan-empty-hue" onClick={p.onHueRooms}>Use my Hue rooms</button>}
               <button className="btn" onClick={() => p.onTool?.('wall')}>Draw walls</button>
               <button className="btn" onClick={() => p.onTool?.('room')}>Draw a room</button>
             </div>

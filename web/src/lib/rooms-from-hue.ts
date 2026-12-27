@@ -1,14 +1,14 @@
 /**
  * A home made from the Hue rooms (docs/LAYOUT-EDITOR.md "A home from your Hue rooms"): one box for each Hue room with
  * lamps, named and linked as in Hue, sharing walls, with doors so walking reaches every room, a window in each room and
- * the lamps in their places. Also: is the plan still the untouched sample home? Pure.
+ * the lamps in their places. Also: is the plan still the untouched sample home, and may this take its place? Pure.
  */
-import type { HomeLayout, HomeState, LayoutRoom } from '../../../shared/contract';
+import type { Fixture, HomeLayout, HomeState, LayoutRoom } from '../../../shared/contract';
 import demoLayout from '../engine/demo-layout.json';
 import {
   addOpening, addRoomPolygon, addWall, emptyLayout, r6, wallLength, withWindowIds, type Point,
 } from './layout-edit';
-import { OTHER_ROOM, placeLights } from './placement';
+import { OTHER_ROOM, asPlaced, fixtureKindFor, placeLights, unplacedLights } from './placement';
 
 /** A room's size along the row, and across it, metres. */
 const ALONG = 4;
@@ -90,22 +90,51 @@ export function otherHome(was: Footprint, now: Footprint): boolean {
 }
 
 const sample = demoLayout as unknown as HomeLayout;
+/** Everything the owner can change. Not window ids and links to Hue: the app fills those in by itself. */
 const shape = (l: HomeLayout) => JSON.stringify([
-  l.walls.map((w) => [w.a, w.b, w.thickness ?? null, (w.openings ?? []).map((o) => [o.kind, o.at, o.width])]),
-  l.rooms.map((r) => [r.id, r.name, r.archetype, r.floor ?? null, r.polygon]),
-  l.furniture.map((f) => [f.id, f.kind, f.position, f.rotation ?? 0, f.size ?? null]),
+  l.walls.map((w) => [w.a, w.b, w.thickness, w.height, !!w.locked, (w.openings ?? []).map((o) => [o.kind, o.at, o.width, o.sill, o.head])]),
+  l.rooms.map((r) => [r.id, r.name, r.archetype, r.floor, r.polygon, !!r.locked]),
+  l.furniture.map((f) => [f.id, f.kind, f.position, f.rotation ?? 0, f.size, !!f.locked, f.group]),
 ]);
 const sampleShape = shape(sample);
-const sampleLamps = sample.fixtures.map((f) => ({ id: f.id, at: f.position.join() }));
+const lamp = (f: Fixture) => JSON.stringify([
+  f.kind, f.roomId, f.position, f.rotation ?? 0, f.tilt, f.length, f.arms, f.heads, f.shade, !!f.locked, f.group,
+]);
+const sampleLamps = new Map(sample.fixtures.map((f) => [f.id, lamp(f)]));
 
 /**
  * Is the plan still the example home, with nothing of the owner's drawn on it? Its name, the place, a building and
- * which Hue lamps and rooms are linked may differ: none of that draws anything. A wall, a room, a piece or a lamp of
- * the sample moved or gone, or a lamp the owner added by hand, makes it theirs.
+ * which Hue lamps and rooms are linked may differ: none of that draws anything. A wall, a room, a piece or a lamp
+ * changed, moved or gone, or a lamp the owner added, makes it theirs. Lamps automatic placing added may be there, as
+ * it left them. With `home`, a plan some of whose lamps were taken off is theirs too.
  */
-export function isSampleHome(layout: HomeLayout): boolean {
+export function isSampleHome(layout: HomeLayout, home?: HomeState): boolean {
   if (layout.placeholder) return true;
   if (shape(layout) !== sampleShape) return false;
-  const mine = new Map(layout.fixtures.map((f) => [f.id, f.position.join()]));
-  return sampleLamps.every((f) => mine.get(f.id) === f.at) && !layout.fixtures.some((f) => f.id.startsWith('fx-'));
+  if (layout.fixtures.filter((f) => sampleLamps.get(f.id) === lamp(f)).length !== sampleLamps.size) return false;
+  const lights = new Map(home?.lights.map((l) => [l.id, l]));
+  const added = layout.fixtures.filter((f) => !sampleLamps.has(f.id));
+  const theirs = added.some((f) => {
+    const light = f.hueLightId ? lights.get(f.hueLightId) : undefined;
+    return !asPlaced(layout, f) || (!!light && f.kind !== fixtureKindFor(light.archetype));
+  });
+  if (theirs) return false;
+  if (!home) return true;
+  // None placed at all is a plan no lamp was ever put on, not one a lamp was taken off.
+  const missing = unplacedLights(layout, home).length;
+  return !missing || missing === home.lights.length;
 }
+
+/** A plan with nothing on it. */
+export const isBlank = (l: HomeLayout) => !l.walls.length && !l.rooms.length && !l.furniture.length && !l.fixtures.length;
+
+/** May a home from the Hue rooms take this plan's place? Only where it has nothing of the owner's to lose. */
+export const replaceable = (layout: HomeLayout, home?: HomeState) => isBlank(layout) || isSampleHome(layout, home);
+
+/** A home `roomsFromHue` drew: every room is one of Hue's (or holds the lamps that have none), none the example's. */
+const fromHue = (l: HomeLayout) => l.rooms.length > 0
+  && l.rooms.every((r) => (!!r.hueRoomId || r.name === OTHER_ROOM) && !sample.rooms.some((s) => s.id === r.id));
+
+/** `to` is `from` swapped whole: the example (or empty) home for one from the Hue rooms, or back again with Undo. */
+export const swapsHome = (from: HomeLayout, to: HomeLayout) =>
+  (replaceable(from) && fromHue(to)) || (fromHue(from) && replaceable(to));

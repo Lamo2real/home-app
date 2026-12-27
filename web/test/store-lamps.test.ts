@@ -4,6 +4,7 @@ import type { HomeLayout } from '../../shared/contract';
 import demo from '../src/engine/demo-layout.json';
 import { unlinkedCopy, unplacedLights } from '../src/lib/placement';
 import { ProviderError } from '../src/providers/types';
+import { NOT_PUT_TEXT } from '../src/state/store';
 import { FakeHue, hueHome, light, memoryStorage } from './fake-provider';
 import { bootStore, hueStore, twoRooms } from './helpers';
 
@@ -91,7 +92,7 @@ describe('a home from the Hue rooms', () => {
     p.stored = { ...unlinkedCopy(demo as unknown as HomeLayout), version: 1, placeholder: false };
     const s = await bootStore(p);
     const before = s.get().layout.rooms.map((r) => r.name);
-    expect(s.makeRoomsFromHue(false)).toBe(true);
+    expect(await s.makeRoomsFromHue(false)).toBe(true);
     expect(s.get().layout.rooms.map((r) => r.name)).toEqual(['Living']);
     expect(linked(s.get().layout)).toEqual(['l1', 'l2', 'l3']);
     s.undoLayout();
@@ -101,8 +102,110 @@ describe('a home from the Hue rooms', () => {
   it('never goes over a plan the owner made', async () => {
     const { s } = await hueStore(null);
     s.editLayout((l) => ({ ...twoRooms(), version: l.version, placeholder: false }));
-    expect(s.makeRoomsFromHue(false)).toBe(false);
+    expect(await s.makeRoomsFromHue(false)).toBe(false);
     expect(s.get().layout.rooms.map((r) => r.name)).toEqual(['A', 'B']);
+  });
+});
+
+describe('the example home on one device, a plan of the owner on another', () => {
+  const example = (): HomeLayout => ({ ...unlinkedCopy(demo as unknown as HomeLayout), version: 1, placeholder: false });
+  const two = async () => {
+    const p = bridge();
+    p.stored = example();
+    return { p, s: await bootStore(p) };
+  };
+  /** Another device saves `plan` over what the server has. */
+  const elsewhere = (p: FakeHue, plan: HomeLayout) => p.commitLayout({ ...plan, version: p.stored!.version });
+  const names = (l: HomeLayout) => l.rooms.map((r) => r.name);
+  const saved = async (s: Awaited<ReturnType<typeof two>>['s']) => {
+    s.setVisible(false); // hiding sends what waits to be saved
+    await vi.waitFor(() => expect(s.layoutSavePending()).toBe(false));
+  };
+
+  it('is not written over by a tab that still shows the example', async () => {
+    const { p, s } = await two();
+    elsewhere(p, twoRooms());
+    const before = structuredClone(p.stored);
+    expect(await s.makeRoomsFromHue(false)).toBe(false);
+    expect(p.stored).toEqual(before);
+    expect(names(s.get().layout)).toEqual(['A', 'B']);
+    expect(s.get()).toMatchObject({ message: NOT_PUT_TEXT, layoutHistory: { canUndo: false } });
+  });
+
+  it('is not mixed with the new home when it is saved while that is on its way', async () => {
+    const { p, s } = await two();
+    expect(await s.makeRoomsFromHue(false)).toBe(true);
+    elsewhere(p, twoRooms());
+    const before = structuredClone(p.stored);
+    await saved(s);
+    expect(p.stored).toEqual(before);
+    expect(names(s.get().layout)).toEqual(['A', 'B']);
+    expect(s.get()).toMatchObject({ message: NOT_PUT_TEXT, layoutHistory: { canUndo: false } });
+  });
+
+  it('gets one home, not two, when both devices press the button', async () => {
+    const { p, s } = await two();
+    const other = await bootStore(p);
+    expect(await s.makeRoomsFromHue(false)).toBe(true);
+    expect(await other.makeRoomsFromHue(true)).toBe(true);
+    await saved(s);
+    const first = structuredClone(p.stored);
+    await saved(other);
+    expect(p.stored).toEqual(first);
+    expect(other.get().layout).toEqual(first);
+  });
+
+  it('gets no example back from an Undo after it was changed elsewhere', async () => {
+    const { p, s } = await two();
+    await s.makeRoomsFromHue(false);
+    await saved(s);
+    elsewhere(p, { ...p.stored!, walls: p.stored!.walls.slice(1) });
+    const before = structuredClone(p.stored);
+    s.undoLayout();
+    await saved(s);
+    expect(p.stored).toEqual(before);
+    expect(s.get().layout).toEqual(before);
+  });
+
+  it('still takes the new home when the other device only said where the home is', async () => {
+    const { p, s } = await two();
+    await s.makeRoomsFromHue(false);
+    const site = { lat: 1, lon: 2, northDeg: 0 };
+    elsewhere(p, { ...p.stored!, site });
+    await saved(s);
+    expect(p.stored).toMatchObject({ site });
+    expect(names(p.stored!)).toEqual(['Living']);
+    expect(p.stored!.fixtures).toHaveLength(3);
+  });
+
+  it('drops a new home kept on the device when the app starts and finds a plan', async () => {
+    const { p, s } = await two();
+    p.onSave = () => Promise.reject(new ProviderError('network', 'No connection.'));
+    await s.makeRoomsFromHue(false);
+    s.setVisible(false);
+    await vi.waitFor(() => expect(s.get().notSaved).toBe(true));
+    p.onSave = null;
+    elsewhere(p, twoRooms());
+    const before = structuredClone(p.stored);
+    const next = await bootStore(p);
+    expect(p.stored).toEqual(before);
+    expect(names(next.get().layout)).toEqual(['A', 'B']);
+    expect(next.get().message).toBe(NOT_PUT_TEXT);
+  });
+});
+
+describe('the same lamps put on the plan from two devices', () => {
+  it('are there once', async () => {
+    const p = bridge();
+    p.stored = own();
+    const s = await bootStore(p);
+    const other = await bootStore(p);
+    for (const x of [s, other]) x.putLampsInRooms(['l1', 'l2', 'l3']);
+    for (const x of [s, other]) {
+      x.setVisible(false);
+      await vi.waitFor(() => expect(x.layoutSavePending()).toBe(false));
+    }
+    expect(p.stored!.fixtures.map((f) => f.hueLightId).sort()).toEqual(['l1', 'l2', 'l3']);
   });
 });
 

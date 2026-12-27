@@ -12,7 +12,7 @@ import { fixtureKindForArchetype } from '../lib/catalog';
 import demoLayout from '../engine/demo-layout.json';
 import { BUILT_IN_SCENES, intendedHome, matches, planScene, toCommand } from '../lib/scenes';
 import { matchRooms, placeLights, unlinkedCopy } from '../lib/placement';
-import { isSampleHome, roomsFromHue } from '../lib/rooms-from-hue';
+import { replaceable, roomsFromHue, swapsHome } from '../lib/rooms-from-hue';
 import {
   cleanFixture, elementExists, emptyLayout, History, JOIN_TOLERANCE, moveFixture as moveLayoutFixture, normalizeNorth,
   setBuilding, setFixtureHeight, setFixtureRotation, setSite, updateRoom, validLatitude, validLongitude, wallMount, withWindowIds,
@@ -130,6 +130,8 @@ const STALE_PRESS_MS = 10_000;
 /** Signing out waits this long for a last try at saving the floor plan. */
 const SIGN_OUT_SAVE_MS = 4000;
 export const NOT_SAVED_TEXT = 'Your floor plan is not saved yet. Lumen keeps trying by itself.';
+/** A home swapped whole met one drawn elsewhere (`mergeLayouts`). */
+export const NOT_PUT_TEXT = 'Your plan was changed on another device, so that change was not made. This is the newest plan.';
 /** What the owner is told stays this long, or until Dismiss. */
 export const MESSAGE_MS = 10_000;
 
@@ -486,7 +488,8 @@ function mergeWalls(base: Wall[] | undefined, local: Wall[], next: Wall[]): Wall
  * (what the server has now), so a genuine conflict keeps both devices' edits: additions and
  * deletions of walls, rooms, furniture and lamps, and changed fields of each. A Hue light shown
  * by a lamp on the server is not taken over by a lamp linked here (a lamp added here is still
- * added, unlinked); a Hue room linked here is taken from any other model room.
+ * added, unlinked, unless the app itself made it for that light); a Hue room linked here is taken
+ * from any other model room.
  */
 export function rebaseLayout(base: HomeLayout | null, local: HomeLayout, fresh: HomeLayout): HomeLayout {
   const next = structuredClone(fresh);
@@ -509,8 +512,15 @@ export function rebaseLayout(base: HomeLayout | null, local: HomeLayout, fresh: 
   next.furniture = mergeById(base?.furniture, local.furniture, next.furniture).items;
 
   // Lamps: links are applied after every other change, and only to a light no other lamp shows.
-  // A lamp added here always joins (with its exact place); its link follows below, if the light is free.
-  const fixtures = mergeById(base?.fixtures, local.fixtures, next.fixtures, {
+  // A lamp added here joins (with its exact place); its link follows below, if the light is free. Not one the app made
+  // for a Hue light the server already shows: two devices placing the same lamp make one, not two on one spot.
+  const theirIds = new Set(next.fixtures.map((f) => f.id));
+  const shown = new Set(next.fixtures.map((f) => f.hueLightId));
+  const had = new Set(base?.fixtures.map((f) => f.id));
+  const made = local.fixtures.filter((f) => !had.has(f.id) && !theirIds.has(f.id) && !!f.hueLightId && shown.has(f.hueLightId)
+    && f.id.startsWith(`f-${f.hueLightId.slice(0, 8)}-`));
+  const mine = local.fixtures.filter((f) => !made.includes(f));
+  const fixtures = mergeById(base?.fixtures, mine, next.fixtures, {
     skipField: (k) => k === 'hueLightId',
     added: (f) => (({ hueLightId: _d, ...rest }) => rest)(f),
   });
@@ -536,6 +546,23 @@ export function rebaseLayout(base: HomeLayout | null, local: HomeLayout, fresh: 
   }
   next.rooms = rs;
   return next;
+}
+
+/** The same walls, rooms, furniture and lamps: nothing drawn differs. */
+const sameDrawing = (a: HomeLayout, b: HomeLayout) =>
+  canon([a.walls, a.rooms, a.furniture, a.fixtures]) === canon([b.walls, b.rooms, b.furniture, b.fixtures]);
+
+/**
+ * `rebaseLayout`, but a home swapped whole (from the Hue rooms, or its Undo) is never mixed with one the other device
+ * drew: then `theirs` itself comes back, and the change made here is dropped (docs/LAYOUT-EDITOR.md "A home from your
+ * Hue rooms").
+ */
+function mergeLayouts(base: HomeLayout | null, local: HomeLayout, theirs: HomeLayout): HomeLayout {
+  const merged = rebaseLayout(base, local, theirs);
+  if (!base || !swapsHome(base, local)) return merged;
+  if (!replaceable(theirs) && !sameDrawing(theirs, base)) return theirs;
+  const { walls, rooms, furniture, fixtures } = structuredClone(local);
+  return { ...merged, walls, rooms, furniture, fixtures };
 }
 
 /** Same layout content (a save only changes the version, keeping every part). */
@@ -763,11 +790,14 @@ export class Store {
       if (kept) this.kept = kept.kept;
       const unsent = this.unsaved ? { base: this.savedLayout, layout: this.state.layout, tried: this.tried, copies: this.copies } : kept;
       let layout = unsent ? this.bringBack(unsent, loaded) : loaded;
+      let dropped = !!unsent && !!loaded && layout === loaded;
       // Changed in two windows: the other one's changes go on top too.
       for (const o of others) {
         const from = (loaded && landed(o.base, o.copies, loaded, (c) => o.spent?.[o.copies.indexOf(c)])) ?? o.base;
         const theirCopy = withCleanBuilding(withCleanSite(o.layout));
-        layout = rebaseLayout(from, theirCopy, layout!);
+        const merged = mergeLayouts(from, theirCopy, layout!);
+        dropped ||= merged === layout;
+        layout = merged;
         this.leaves(theirCopy);
       }
       // Nothing saved yet: start from the demo geometry without its links, once. A later boot
@@ -794,13 +824,18 @@ export class Store {
         this.queueLayoutSave();
         if (others.length) this.keepOnDevice(); // one copy that holds them all, in place of theirs
       } else this.settled();
-      if (!linked) { this.enterUnlinked(true); return; }
+      if (!linked) {
+        this.enterUnlinked(true);
+        if (dropped) this.say(NOT_PUT_TEXT);
+        return;
+      }
       // A failed first fetch leaves the status fail() chose (error, unlinked, signed_out).
       if (!(await this.refresh())) return;
       this.stopBusyRetry();
       this.busyRetryMs = 0;
       if (hue) writeFlag(this.personKey(HAD_HUE_KEY), true);
       this.set({ status: 'ready', message: null, lampsLost: false, bridgeSilent: false });
+      if (dropped) this.say(NOT_PUT_TEXT);
       this.schedule();
       void this.loadPlace();
     } catch (e) {
@@ -1420,14 +1455,28 @@ export class Store {
   }
 
   /**
-   * "Use my Hue rooms": the example home gives way to one drawn from the Hue rooms, in one undo step. Never over a plan
-   * the owner made. Where the home is, and its building, stay.
+   * "Use my Hue rooms": the example (or an empty) home gives way to one drawn from the Hue rooms, in one undo step. Never
+   * over a plan the owner made, on this device or another: the server's copy is read first. Where the home is, and its
+   * building, stay.
    */
-  makeRoomsFromHue(tall: boolean): boolean {
+  async makeRoomsFromHue(tall: boolean): Promise<boolean> {
     const home = this.state.home;
-    if (!home) return false;
+    if (!home || !replaceable(this.state.layout, home)) return false;
+    if (this.unsaved) await this.saveLayoutNow();
+    let theirs: HomeLayout | null;
+    try { theirs = await this.readLayout(); } catch (e) { this.refuse(() => this.say(errorText(e))); return false; }
+    if (theirs && !replaceable(theirs)) {
+      // Drawn on another device since this window read it: that is shown, and left as it is.
+      if (!this.unsaved) {
+        this.savedLayout = theirs;
+        this.set({ layout: withWindowIds(theirs), planSelection: null });
+        this.resetHistory();
+      }
+      this.refuse(() => this.say(NOT_PUT_TEXT));
+      return false;
+    }
     return this.editLayout((l) => {
-      const made = isSampleHome(l) ? roomsFromHue(home, { tall, name: l.name }) : null;
+      const made = replaceable(l, home) ? roomsFromHue(home, { tall, name: l.name }) : null;
       return made ? { ...made, ...(l.site ? { site: l.site } : {}), ...(l.building ? { building: l.building } : {}) } : l;
     });
   }
@@ -1808,6 +1857,12 @@ export class Store {
         this.tried = [];
         this.copies = [];
         this.set({ layout, planSelection: this.selectionAfter(was, layout) });
+        if (layout === theirs) { // what was made here is dropped: no Undo back into it
+          this.resetHistory();
+          this.settled();
+          this.say(NOT_PUT_TEXT);
+          return;
+        }
         this.keepOnDevice();
       } catch (e) { this.notSaved(e); return; }
     }
@@ -1846,7 +1901,7 @@ export class Store {
     const now = print(theirs);
     if (this.tried.includes(now) || (this.savedLayout && print(this.savedLayout) === now)) return { ...local, version: theirs.version };
     const from = landed(this.savedLayout, this.copies, theirs, (c) => this.spent.get(c)) ?? this.savedLayout;
-    return rebaseLayout(from, local, theirs);
+    return mergeLayouts(from, local, theirs);
   }
 
   /** Changes the server never got, on top of what it has now (`loaded`, null when it has nothing). */

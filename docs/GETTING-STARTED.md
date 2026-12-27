@@ -61,7 +61,8 @@ sign-in on a shared device starts fresh.
 ### North
 
 North is for later: the sun is right once north is, but no step waits for it. The compass on the Plan turns when its
-needle is dragged (8 px or more) or with the arrow keys. A tap on it does nothing.
+needle is dragged (8 px or more) or with the arrow keys. A tap on it turns nothing: it shows one line for 5 s, "Drag
+the needle until N points north." (before a place is saved: "Say where you live first.").
 
 ## When something goes wrong
 

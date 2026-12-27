@@ -7,6 +7,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalS
 import type { Fixture } from '../../../shared/contract';
 import type { Anchor, House, Quality, View } from '../engine';
 import { findImagerySource, IMAGERY_CREDIT, loadGroundPhoto, OUTLINE_CREDIT, photoLayers, photoZoom } from '../lib/aerial';
+import { playSound } from '../lib/sound';
 import { drawsPlain } from '../engine/light/no-card';
 import { demoGround } from '../lib/demo-ground';
 import { planToEnu, readStartView } from '../lib/building';
@@ -19,7 +20,7 @@ import { groupNear, signOff, spreadSpots, type Box } from '../lib/hotspots';
 import { hiddenBy, metrePx, homeOutline, seeRooms, spotOf, standNames, type Lamp, type Sight, type Stand } from '../lib/room-sight';
 import { furnitureLabel, furnitureSize, resolveFixture } from '../lib/catalog';
 import { LIMITS, moveFurniture, resizeFurniture, rotateFurniture } from '../lib/layout-edit';
-import { footprint, otherHome, type Footprint } from '../lib/rooms-from-hue';
+import { footprint, isSampleHome, otherHome, type Footprint } from '../lib/rooms-from-hue';
 import { importApiFor } from '../lib/layoutImport';
 import { cachedWindowViews, refreshWindowViews, subscribeWindowViews } from '../lib/window-views';
 import { CmField, DegField } from './plan/fields';
@@ -52,7 +53,7 @@ import { RoomView } from './RoomView';
 import { readItem, writeItem } from '../lib/storage';
 import { useHomeMakesRoom } from './look/make-room';
 import { startPhotos } from './look/photos';
-import { LampsNote, useMissingLamps } from './LampsNote';
+import { EXAMPLE_AWAY, LampsNote, useMissingLamps } from './LampsNote';
 import { photoName, preferPhoto, usePhotosComing } from '../lib/photo-store';
 import { useHomeSteps, useKeyboardPlace } from './home-keys';
 import { INTRO_KEY, introPlayed, shouldPlayIntro, showsRoom } from '../lib/home-show';
@@ -714,6 +715,16 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
   const unplaced = !!home && !notLinked && !noLamps && (notDrawn || !layout.fixtures.some((f) => f.hueLightId));
   // Some lamps or all of them have no place on the plan (docs/LAYOUT-EDITOR.md "Lamps that are not on the plan").
   const missing = useMissingLamps();
+  /** Lights connected and still the example home on screen: Home says so once (docs/LAYOUT-EDITOR.md). */
+  const connectedHome = useApp((s) => (s.mode === 'hue' ? s.status === 'ready' : !!store.provider.fresh && !!s.me?.hue.linked));
+  const exampleAway = useApp((s) => s.lampsAway.includes(EXAMPLE_AWAY));
+  const exampleHome = useMemo(() => connectedHome && !exampleAway && !!home?.lights.length && isSampleHome(layout, home), [connectedHome, exampleAway, home, layout]);
+  const [making, setMaking] = useState(false);
+  const fromHueRooms = async () => {
+    setMaking(true);
+    if (await store.makeRoomsFromHue(window.innerHeight > window.innerWidth)) playSound('success');
+    setMaking(false);
+  };
   // Why there are no lamps at all: Hue's side let go of Lumen, or the bridge did not answer at the start.
   const lampsLost = useApp((s) => s.lampsLost);
   const bridgeSilent = useApp((s) => s.bridgeSilent);
@@ -1081,11 +1092,20 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
               </div>
             </div>
           )}
-          {!editMode && !walking && (
-            <LampsNote lamps={missing} className="empty-note glass" testId="home-empty">
+          {!editMode && !walking && (exampleHome ? (
+            <div className="empty-note lamps-bar glass" role="status" data-testid="home-example">
+              <strong>This is an example home.</strong>
+              <div className="empty-note-actions">
+                <button className="btn primary" disabled={making} onClick={() => void fromHueRooms()}>Use my Hue rooms</button>
+                <button className="btn" onClick={() => { store.putAwayLamps([EXAMPLE_AWAY]); playSound('success'); }}>Not now</button>
+              </div>
+            </div>
+          ) : (
+            // With lamps already on the plan the home works: one slim bar, so it stays in sight.
+            <LampsNote lamps={missing} className={unplaced ? 'empty-note glass' : 'empty-note lamps-bar glass'} testId="home-empty">
               {unplaced && <button className="btn" onClick={() => navigate('/rooms')}>Use the lamp list</button>}
             </LampsNote>
-          )}
+          ))}
           {!editMode && !notLinked && !noLamps && scenesHere && (
             <>
             {shelf && <>

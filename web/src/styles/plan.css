@@ -489,6 +489,14 @@
 .plan-empty-card p { margin: 8px 0 18px; color: var(--ink-2); line-height: 1.5; }
 .plan-empty-actions { display: flex; flex-wrap: wrap; gap: 10px; }
 .arrange-note { max-width: min(560px, calc(100vw - 24px)); }
+/* A short upright phone with the Hue rooms on offer: four keys and no paragraph, so all of them are above the sheet. */
+@media (max-width: 767px) and (max-height: 700px) and (orientation: portrait) {
+  .plan[data-sheet='false'] .plan-empty:has(.plan-empty-hue) { padding: calc(var(--plan-inset) + var(--plan-bar-h) + 6px + var(--safe-t)) 8px calc(var(--plan-sheet-collapsed) + 4px); }
+  .plan-empty:has(.plan-empty-hue) .plan-empty-card { padding: 10px 12px; }
+  .plan-empty:has(.plan-empty-hue) p { display: none; }
+  .plan-empty:has(.plan-empty-hue) .plan-empty-actions { margin-top: 8px; gap: 8px; }
+  .plan-empty:has(.plan-empty-hue) .btn { flex: 1 1 40%; padding-inline: 8px; }
+}
 
 /* The panel's head: the phone keeps Duplicate and Delete here. */
 .plan-panel-tools { display: flex; align-items: center; gap: 2px; }
@@ -591,6 +599,11 @@
   display: grid; grid-template-rows: 66px auto; justify-items: center; align-content: start; touch-action: none; user-select: none; -webkit-user-select: none;
 }
 .plan-compass[data-dragging='true'] { outline: 3px solid var(--focus); }
+/* What a tap on the compass answers: one line, just left of it. */
+.plan-compass-hint {
+  position: absolute; right: calc(var(--plan-inset) + var(--safe-r) + 96px); bottom: var(--plan-inset); z-index: 4; max-width: 190px; margin: 0; padding: 10px 14px; border-radius: var(--r3);
+  font-size: var(--fs-s); font-weight: 600; line-height: 1.35;
+}
 .plan-compass[data-disabled='true'] { opacity: 0.6; }
 .plan-compass svg { width: 64px; height: 64px; overflow: visible; }
 .pc-ring { fill: var(--slot); stroke: var(--rim); stroke-width: 1; }
@@ -606,10 +619,11 @@
 @media (max-width: 767px) {
   .plan-compass { bottom: calc(var(--plan-sheet-collapsed) + var(--plan-inset)); min-width: 70px; min-height: 96px; grid-template-rows: 55px auto; padding: 6px 4px 2px; } /* no wider than its words: it lies on the plan, where your finger draws */
   .plan-compass svg { width: 54px; height: 54px; }
+  .plan-compass-hint { right: calc(var(--plan-inset) + var(--safe-r) + 80px); bottom: calc(var(--plan-sheet-collapsed) + var(--plan-inset)); }
   /* Smaller dial: only the four main marks, so the N has room to be read. */
   .pc-tick:not([data-major='true']) { display: none; }
   .pc-n { font-size: 11px; }
-  .plan[data-sheet='true'] .plan-compass { display: none; }
+  .plan[data-sheet='true'] :is(.plan-compass, .plan-compass-hint) { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { .plan-selbar, .pf-step, .plan-arrange-btn, .plan-cat-item, .plan-lamp-item, .pc-needle { transition: none; } .plan-dialog, .plan-empty-card, .plan-panel { animation: none; } }
 /* The narrowest window: the home's name is whole. */

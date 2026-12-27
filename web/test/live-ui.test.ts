@@ -316,6 +316,25 @@ describe('Plan: north compass', () => {
     expect(s.get().northConfirmed).toBe(true);
   });
 
+  it('a tap says how to set north; a drag does not', async () => {
+    const { s } = await hueStore({ ...SITE, northDeg: 0 });
+    await render(s, () => createElement(Compass, { store: s }));
+    const dial = el.querySelector<HTMLElement>('[role="slider"]')!;
+    dial.setPointerCapture = () => {};
+    dial.querySelector('svg')!.getBoundingClientRect = () => ({ left: 0, top: 0, width: 64, height: 64 }) as DOMRect;
+    const point = (type: string, clientX: number, clientY: number) => act(async () => { dial.dispatchEvent(new MouseEvent(type, { clientX, clientY, button: 0, bubbles: true })); });
+    const hint = () => el.querySelector('.plan-compass-hint')?.textContent;
+    await point('pointerdown', 32, 8);
+    await point('pointermove', 60, 32);
+    await point('pointerup', 60, 32);
+    await point('click', 60, 32);
+    expect(hint()).toBeUndefined();
+    await point('pointerdown', 32, 70);
+    await point('pointerup', 32, 70);
+    await point('click', 32, 70);
+    expect(hint()).toBe('Drag the needle until N points north.');
+  });
+
   it('without a site it rests and says why', async () => {
     const { s } = await hueStore(null);
     await render(s, () => createElement(Compass, { store: s }));
@@ -324,5 +343,7 @@ describe('Plan: north compass', () => {
     expect(dial.getAttribute('aria-valuetext')).toContain('Settings');
     await act(async () => { dial.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })); });
     expect(s.get().layout.site).toBeUndefined();
+    await act(async () => { dial.click(); });
+    expect(el.querySelector('.plan-compass-hint')!.textContent).toBe('Say where you live first.');
   });
 });

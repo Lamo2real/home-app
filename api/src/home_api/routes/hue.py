@@ -34,6 +34,8 @@ STALE_MAX_SECONDS = 600.0
 STATE_COOKIE = "lumen_hue"
 
 MAX_COMMANDS = 50
+# A room move holds the home's lock no longer than this: longer than the API function may run (infra/api.tf).
+ROOMS_LOCK_SECONDS = 20
 
 
 def _redirect(query: dict[str, str]) -> Response[str]:
@@ -342,9 +344,21 @@ def lamp_room(light_id: str) -> dict[str, Any]:
         raise ApiError(400, "invalid_request", "Invalid light id.")
     req = parse_body(router, LampRoomRequest)
     _not_busy(svc)
+    # One move at a time in a home: each one reads the rooms' lists and writes them back whole.
+    held = svc.store.lock("rooms", ROOMS_LOCK_SECONDS)
+    if held is None:
+        raise ApiError(409, "hue_room_busy", "Another lamp is being moved. Try again in a moment.")
+    try:
+        _move_lamp(svc, light_id, req.room_id)
+    finally:
+        svc.store.unlock("rooms", held)
+    return {"ok": True}
+
+
+def _move_lamp(svc: Services, light_id: str, target: str) -> None:
     deadline = svc.clock.monotonic() + BATCH_BUDGET
     try:
-        changes = lamps.room_changes(svc.hue.get_resources(""), light_id, req.room_id)
+        changes = lamps.room_changes(svc.hue.get_resources(""), light_id, target)
     except HueApiError as exc:
         raise _not_done(svc, exc) from exc  # nothing was read, so nothing is changed
     sender = CommandSender(svc.hue, svc.clock)  # paced, one retry, inside the deadline
@@ -357,4 +371,3 @@ def lamp_room(light_id: str) -> dict[str, Any]:
     finally:
         if changes:
             svc.hue_cache.mark_arrived()  # also after a half-done move: the app shows what Hue now says
-    return {"ok": True}

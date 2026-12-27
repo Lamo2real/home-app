@@ -17,7 +17,7 @@ import {
 } from '../lib/multi';
 import { playSound } from '../lib/sound';
 import { unplacedLights } from '../lib/placement';
-import { isSampleHome } from '../lib/rooms-from-hue';
+import { isBlank, isSampleHome } from '../lib/rooms-from-hue';
 import { LampsNote, useMissingLamps } from './LampsNote';
 import { canTurn, quarterTurn, type ActionId } from '../lib/plan-actions';
 import { changeable, groupOf, groupThese, isLocked, loadLayers, pickable, reorder, saveLayers, setLocked, ungroup, type LayerView } from '../lib/arrange';
@@ -715,13 +715,20 @@ export function PlanPage() {
   // ----- the one thing to do next (docs/LAYOUT-EDITOR.md "A home from your Hue rooms") -----
   const connected = useApp((s) => (s.mode === 'hue' ? s.status === 'ready' : !!store.provider.fresh && !!s.me?.hue.linked));
   const lampsLost = useApp((s) => s.lampsLost);
-  const example = useMemo(() => connected && !!home && isSampleHome(layout), [connected, home, layout]);
+  /** A real home, or the new person's demo, with no bridge connected yet. */
+  const unconnected = useApp((s) => (s.mode === 'hue' ? s.status === 'unlinked' : !!store.provider.fresh && !s.me?.hue.linked));
+  const example = useMemo(() => (connected || unconnected) && isSampleHome(layout, home ?? undefined), [connected, unconnected, home, layout]);
+  const canMake = connected && !!home?.lights.length;
   const missing = useMissingLamps();
   /** Said once the home was made from the Hue rooms, until "OK". */
   const [madeNote, setMadeNote] = useState(false);
-  const fromHueRooms = () => {
-    // Held upright, the rows of rooms run down the screen.
-    if (!store.makeRoomsFromHue(window.innerHeight > window.innerWidth)) { playSound('error'); return; }
+  const [making, setMaking] = useState(false);
+  const fromHueRooms = async () => {
+    setMaking(true);
+    // Held upright, the rows of rooms run down the screen. A refusal says why, with its own sound.
+    const made = await store.makeRoomsFromHue(window.innerHeight > window.innerWidth);
+    setMaking(false);
+    if (!made) return;
     playSound('success');
     select(null);
     setSheetOpen(false);
@@ -737,13 +744,14 @@ export function PlanPage() {
     <div className="plan-next" data-testid="plan-example">
       <strong role="status">This is an example home.</strong>
       <div className="empty-note-actions">
-        {!!home?.lights.length && <button className="btn primary" onClick={fromHueRooms}>Use my Hue rooms</button>}
+        {canMake && <button className="btn primary" disabled={making} onClick={() => void fromHueRooms()}>Use my Hue rooms</button>}
+        {unconnected && <button className="btn primary" onClick={() => navigate('/settings/lights')}>Connect my lights</button>}
         <button className="btn" onClick={() => navigate('/plan/import')}>Use a picture of my floor plan</button>
       </div>
     </div>
   ) : madeNote ? (
     <div className="plan-next">
-      <span role="status">These are your Hue rooms. Change anything you like. Undo brings the example back.</span>
+      <span role="status">These are your Hue rooms. Change anything you like. Undo takes it back.</span>
       <div className="empty-note-actions"><button className="btn" onClick={() => setMadeNote(false)}>OK</button></div>
     </div>
   ) : missing.shown ? <LampsNote lamps={missing} className="plan-next" testId="plan-lamps" /> : undefined;
@@ -765,6 +773,7 @@ export function PlanPage() {
         draft={draft} onDraft={setDraft} onCreated={onCreated} warnings={warnings} lightNames={lightNames} lightsOn={lightsOn}
         onGesture={onGesture} onTool={setTool} underlay={underlay}
         onAlsoHere={setAlsoHere} onTouchTap={onTouchTap} wallKeep={wallKeep}
+        onHueRooms={canMake && isBlank(layout) && !making ? () => void fromHueRooms() : undefined}
         group={group} onGroup={pickGroup} many={many} canPaste={hasClip} layers={layers}
         // On a phone the open sheet has its own buttons: the bar shows when the sheet is down.
         onAction={phone && sheetOpen ? undefined : onAction} onBarShown={setBarShown}
