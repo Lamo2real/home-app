@@ -56,7 +56,7 @@ class AutomationStore:
         """False: somebody else wrote it first. The other attributes (the lease) stay."""
         packed = zlib.compress(json.dumps(doc, separators=(",", ":")).encode(), 9)
         if len(packed) > MAX_STORED_BYTES:
-            raise ApiError(400, "invalid_request", "Your automations are too large. Choose fewer lamps in them.")
+            raise ApiError(400, "invalid_request", "Your Clock has too much in it. Choose fewer lamps.")
         condition = "attribute_not_exists(#c)" if expected == 0 else "#c = :old"
         values: dict[str, Any] = {":doc": {"B": packed}, ":new": {"N": str(expected + 1)}}
         if expected:
@@ -90,7 +90,7 @@ class AutomationStore:
             if self._write(SK_LIST, "version", [dump(a) for a in after], version):
                 self.register(any(a.enabled for a in after))
                 return after
-        raise ApiError(409, "version_conflict", "Your automations were changed elsewhere. Try again.")
+        raise ApiError(409, "version_conflict", "Your Clock was changed somewhere else. Try again.")
 
     # ---- which homes the worker visits ------------------------------------------------------------------
     def homes(self) -> list[str]:
@@ -121,7 +121,7 @@ class AutomationStore:
             edit(doc)
             if self._write(SK_STATE, "rev", doc, rev):
                 return
-        raise ApiError(409, "version_conflict", "Your automations were changed elsewhere. Try again.")
+        raise ApiError(409, "version_conflict", "Your Clock was changed somewhere else. Try again.")
 
     def take_lease(self) -> bool:
         """Hold the home for one run. False: another run holds it right now."""

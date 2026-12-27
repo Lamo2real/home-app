@@ -381,7 +381,7 @@ export class DemoProvider implements Provider {
     await wait(30);
     if (prefs.version !== this.prefs.version) throw new ProviderError('version_conflict', 'This was changed on another device.', 409);
     const fault = prefsFault(prefs);
-    if (fault) throw new ProviderError(fault, fault === 'prefs_too_large' ? 'That is more than Lumen can keep. Delete some shortcuts or zones.' : 'Lumen couldn’t save that.', 400);
+    if (fault) throw new ProviderError(fault, fault === 'prefs_too_large' ? 'That is more than Lumen can keep. Delete some buttons or groups of lamps.' : 'Lumen couldn’t save that.', 400);
     this.prefs = { ...structuredClone(prefs), version: prefs.version + 1 };
     this.keep(DEMO_PREFS_KEY, this.prefs);
     return structuredClone(this.prefs);
@@ -497,7 +497,7 @@ export class DemoProvider implements Provider {
 
   private hueZone(id: string): Room {
     const z = this.home.hueZones?.find((x) => x.id === id);
-    if (!z) throw gone('zone');
+    if (!z) throw gone('group of lamps');
     return z;
   }
 
@@ -566,7 +566,7 @@ export class DemoProvider implements Provider {
 
   private automation(id: string): Automation {
     const a = this.automations.find((x) => x.id === id);
-    if (!a) throw gone('automation');
+    if (!a) throw gone('time');
     return a;
   }
 
@@ -580,7 +580,7 @@ export class DemoProvider implements Provider {
   async saveAutomation(a: Automation): Promise<AutomationResponse> {
     await this.delay();
     const there = this.automations.some((x) => x.id === a.id);
-    if (!there && this.automations.length >= AUTOMATION_LIMITS.max) throw new ProviderError('too_many_automations', 'You have 40 automations. Delete one first.', 409);
+    if (!there && this.automations.length >= AUTOMATION_LIMITS.max) throw new ProviderError('too_many_automations', 'Your Clock is full. Delete one first.', 409);
     const times = a.kind === 'timer' ? [] : a.kind === 'day' ? a.slots.map((s) => s.time) : [a.time, ...(a.kind === 'schedule' && a.end ? [a.end] : [])];
     if (!this.layout.site && times.some((t) => t.at !== 'clock')) throw new ProviderError('no_site', 'Lumen needs to know where your home is for sunrise and sunset.', 409);
     this.setAutomations(there ? this.automations.map((x) => (x.id === a.id ? structuredClone(a) : x)) : [...this.automations, structuredClone(a)]);
@@ -617,7 +617,7 @@ export class DemoProvider implements Provider {
   }
 
   private bridgeAutomation(id: string) {
-    if (!this.bridgeAutomations.some((x) => x.id === id)) throw gone('automation');
+    if (!this.bridgeAutomations.some((x) => x.id === id)) throw gone('time');
   }
 
   async setBridgeAutomation(id: string, enabled: boolean) {

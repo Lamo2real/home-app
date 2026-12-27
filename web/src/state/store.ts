@@ -1559,9 +1559,9 @@ export class Store {
     const home = this.state.home;
     if (!home || this.state.status !== 'ready') return false;
     const shortcut = shortcutById(this.state.prefs.shortcuts, id);
-    if (!shortcut) { this.refuse(() => this.say('That shortcut is not there any more.')); return false; }
+    if (!shortcut) { this.refuse(() => this.say('That button is not there any more.')); return false; }
     const plan = shortcutPlan(shortcut.action, { home, zones: this.state.prefs.zones, scenes: this.scenes }, intendedHome(home, this.state.pending));
-    if (!plan) { this.refuse(() => this.say('What that shortcut sets is not there any more.')); return false; }
+    if (!plan) { this.refuse(() => this.say('What that button sets is not there any more.')); return false; }
     if ('hueSceneId' in plan) { await this.recallHueScene(plan.hueSceneId); return true; }
     this.remember(plan.expected.keys());
     playSound('success');

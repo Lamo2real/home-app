@@ -30,7 +30,7 @@ def _entry(state: dict[str, Any], automation_id: str) -> Entry:
 def _find(automations: list[Automation], automation_id: str) -> Automation:
     found = next((a for a in automations if a.id == automation_id), None)
     if found is None:
-        raise ApiError(404, "not_found", "No such automation.")
+        raise ApiError(404, "not_found", "That is not set any more.")
     return found
 
 
@@ -106,7 +106,7 @@ def put_automation(automation_id: str) -> dict[str, Any]:
         if any(a.id == automation_id for a in current):
             return [auto if a.id == automation_id else a for a in current]
         if len(current) >= AUTOMATIONS_MAX:
-            raise ApiError(409, "too_many_automations", "You have 40 automations. Delete one first.")
+            raise ApiError(409, "too_many_automations", "Your Clock is full. Delete one first.")
         return [*current, auto]
 
     svc.automations.change(edit)

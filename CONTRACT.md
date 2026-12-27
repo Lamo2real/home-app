@@ -1455,17 +1455,17 @@ Room changes are one at a time in a home (409 `hue_room_busy`) and, as in v1.27,
 | Status | Code | Sentence |
 | --- | --- | --- |
 | 409 | `hue_room_unavailable` | "Lumen couldn't change that room. Do it in the Hue app." (v1.27's sentence stays for moving a new lamp) |
-| 409 | `hue_zone_unavailable` | "Lumen couldn't change that zone. Do it in the Hue app." |
+| 409 | `hue_zone_unavailable` | "Lumen couldn't change that group of lamps. Do it in the Hue app." |
 | 409 | `hue_rename_unavailable` | "Lumen couldn't rename it. Rename it in the Hue app." |
 | 409 | `hue_delete_unavailable` | "Lumen couldn't remove it. Remove it in the Hue app." |
 | 409 | `hue_motion_unavailable` | "Lumen couldn't change that sensor. Do it in the Hue app." |
 | 409 | `hue_update_unavailable` | "Lumen couldn't start the update. Start it in the Hue app." |
 | 409 | `hue_power_unavailable` | "Lumen couldn't set what happens after a power cut. Set it in the Hue app." |
 | 409 | `hue_scene_unavailable` | "Lumen couldn't change that scene. Change it in the Hue app." |
-| 409 | `hue_automation_unavailable` | "Lumen couldn't change that automation. Change it in the Hue app." |
-| 409 | `too_many_automations` | "You have 40 automations. Delete one first." |
-| 400 | `prefs_too_large` | "That is more than Lumen can keep. Delete some shortcuts or zones." |
-| 429 | `mood_daily_limit` | "That is all the ideas for today. More after midnight (UTC)." |
+| 409 | `hue_automation_unavailable` | "Lumen couldn't change that. Change it in the Hue app." |
+| 409 | `too_many_automations` | "Your Clock is full. Delete one first." |
+| 400 | `prefs_too_large` | "That is more than Lumen can keep. Delete some buttons or groups of lamps." |
+| 429 | `mood_daily_limit` | "That is all the ideas for today. More tomorrow." |
 
 ### Stored (backend)
 

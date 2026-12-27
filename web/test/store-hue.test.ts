@@ -197,7 +197,7 @@ describe('shortcuts', () => {
     await tick();
     expect([lamp('l1').on, lamp('l2').on]).toEqual([false, false]);
     expect(await s.runShortcut('nope')).toBe(false);
-    expect(s.get().message).toBe('That shortcut is not there any more.');
+    expect(s.get().message).toBe('That button is not there any more.');
   });
 });
 

@@ -24,7 +24,7 @@ NO_IDEA = "Lumen couldn't make an idea from that. Try other words."
 
 
 def daily_limit() -> ApiError:
-    return ApiError(429, "mood_daily_limit", "That is all the ideas for today. More after midnight (UTC).")
+    return ApiError(429, "mood_daily_limit", "That is all the ideas for today. More tomorrow.")
 
 
 def start(svc: Services, job_input: dict[str, Any]) -> dict[str, Any]:

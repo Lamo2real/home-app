@@ -23,9 +23,7 @@ def _scene_refused() -> ApiError:
 
 
 def _automation_refused() -> ApiError:
-    return ApiError(
-        409, "hue_automation_unavailable", "Lumen couldn't change that automation. Change it in the Hue app."
-    )
+    return ApiError(409, "hue_automation_unavailable", "Lumen couldn't change that. Change it in the Hue app.")
 
 
 def _delete_refused() -> ApiError:

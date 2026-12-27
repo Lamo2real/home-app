@@ -25,7 +25,7 @@ def _room_refused() -> ApiError:
 
 
 def _zone_refused() -> ApiError:
-    return ApiError(409, "hue_zone_unavailable", "Lumen couldn't change that zone. Do it in the Hue app.")
+    return ApiError(409, "hue_zone_unavailable", "Lumen couldn't change that group of lamps. Do it in the Hue app.")
 
 
 def _delete_refused() -> ApiError:

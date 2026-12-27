@@ -9,7 +9,7 @@ import { ProviderError } from '../providers/types';
 import type { Host } from './host';
 
 const MAX_CLASHES = 5;
-export const TOO_MUCH_TEXT = 'That is more than Lumen can keep. Delete some shortcuts or zones.';
+export const TOO_MUCH_TEXT = 'That is more than Lumen can keep. Delete some buttons or groups of lamps.';
 export const NOT_REACHED_TEXT = 'Lumen can’t reach your saved things just now. Try again in a moment.';
 
 type Waiting = { change: PrefsChange; done: (saved: boolean) => void };

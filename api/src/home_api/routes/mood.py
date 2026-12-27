@@ -29,7 +29,7 @@ def ask_mood() -> Response[str]:
         if req.group_id not in zones and req.group_id not in {
             g["id"] for g in [*state["rooms"], *state.get("hueZones", [])]
         }:
-            raise ApiError(404, "not_found", "No such room or zone.")
+            raise ApiError(404, "not_found", "No such room or group of lamps.")
         lamps = resolve(state, zones, AutoTargets(group_ids=[req.group_id], light_ids=[]))
     if not lamps:
         raise ApiError(400, "invalid_request", "There are no lamps there.")

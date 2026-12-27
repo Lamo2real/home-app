@@ -42,7 +42,7 @@ def empty() -> dict[str, Any]:
 
 
 def too_large() -> ApiError:
-    return ApiError(400, "prefs_too_large", "That is more than Lumen can keep. Delete some shortcuts or zones.")
+    return ApiError(400, "prefs_too_large", "That is more than Lumen can keep. Delete some buttons or groups of lamps.")
 
 
 class PrefsStore:

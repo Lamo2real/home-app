@@ -166,6 +166,9 @@ goes from the lamp's code to its place (`ui/ScanFlow.tsx`):
 3. **What is it?** Big pictures: Ceiling, Hanging, Wall, Floor, Table, Strip, and the other types under **More**.
 4. **Place it.** The Plan opens with that lamp and type picked: one tap places it, and the tool goes back to Select. A
    table lamp tapped on a table stands on it (docs/LAYOUT-EDITOR.md "On the table").
+   The plan puts a lamp in the room that is tapped, whatever room its switches know it in. When the two differ, the
+   sheet comes back ("A different room") and says it still goes on and off with the room picked, with **Tap again in
+   the <room>** or **Leave it there**.
 
 A Hue lamp is never placed twice. While the sheet is open, a lamp that turns up is not given a place by itself
 (`store.holdNewLamps`). In the demo, **Try with a pretend lamp** walks the whole way with a made-up code.

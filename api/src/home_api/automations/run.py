@@ -53,7 +53,7 @@ BREATHE_SECONDS = 1.5  # one breath, before the timer's look
 BUSY = "Hue was busy, so this had to wait."
 DOWN = "Hue didn't answer. Check that the bridge has power and internet."
 NOT_LINKED = "Hue isn't connected."
-CAPPED = "Lumen has asked Hue enough for today. It starts again after midnight (UTC)."
+CAPPED = "Lumen has asked Hue enough for today. It starts again tomorrow."
 
 Look = StateLook | LightsLook | HueSceneLook
 

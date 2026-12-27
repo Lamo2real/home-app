@@ -18,7 +18,7 @@ On **Scenes**, under the row of rooms. It asks for the room picked there, or for
 - Four picture keys: **Cosy**, **Homework**, **Party**, **Sleepy**. One press asks.
 - While it works: "Thinking…", words only. Go and the four keys rest. You can leave the page; the idea is there
   when you come back.
-- The app looks again every 1.5 s and gives up after 90 s ("That took too long. Try again.").
+- The app looks again every 2 s and gives up after 90 s ("That took too long. Try again.").
 
 ## The idea
 

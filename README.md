@@ -2,6 +2,8 @@
 
 Your apartment as a live 3D model, and every Philips Hue lamp in it. Tap a lamp in the model and the real one follows. One tap on a scene changes a room or the whole home. A change shows as pending until the bulb itself confirms it.
 
+It also does the everyday jobs of the Hue app in plain words and big keys: a room to an exact brightness and warmth in three presses, your own one-press buttons with Undo, rooms and groups of lamps, colour and moving light, scenes, a Clock that wakes you and switches off, switches and sensors, and "Tell me a mood". What Hue's cloud does not allow, and what has not yet been tried on a real bridge, is listed in [docs/HUE.md](docs/HUE.md).
+
 Runs as an installable web app: a bottom tab bar on iPhone, a sidebar on MacBook and large monitors.
 
 Try it without signing in: `npm run dev`, then open http://localhost:5173/?demo=1 (simulated lights), or http://localhost:5173/tour?demo=1 for the home tour.
@@ -16,6 +18,11 @@ Try it without signing in: `npm run dev`, then open http://localhost:5173/?demo=
 | API | Python 3.13 on Lambda: Hue Remote API (OAuth, CLIP v2), layout and scenes in DynamoDB | [api](api) |
 | Infra | Terraform: CloudFront + S3, API Gateway, Lambda, DynamoDB, Secrets Manager, Cognito, GitHub OIDC | [infra](infra) |
 | Hue notes | Sources, what is verified, hardware checklist | [docs/HUE.md](docs/HUE.md) |
+| Buttons | A room's light in three presses, kept as a button, on Home or on the phone's Home Screen, with Undo | [docs/SHORTCUTS.md](docs/SHORTCUTS.md) |
+| Clock | Wake up, go to sleep, every day, through the day, lamps off in a few minutes | [docs/AUTOMATIONS.md](docs/AUTOMATIONS.md) |
+| Scenes | Your own and ready-made ones, folders, from a photo, shared by link | [docs/MODES.md](docs/MODES.md) |
+| Switches and sensors | Battery, on and off, software, adding and removing | [docs/DEVICES.md](docs/DEVICES.md) |
+| Tell me a mood | Claude on Amazon Bedrock proposes a light; nothing changes until you say | [docs/MOOD.md](docs/MOOD.md) |
 | Deploy | Ordered runbook | [docs/DEPLOY.md](docs/DEPLOY.md) |
 | People | The owner adds people; each gets their own home | [docs/PEOPLE.md](docs/PEOPLE.md) |
 | Sign-up | Anyone can sign up; the price is the owner's emails | [docs/SIGNUP.md](docs/SIGNUP.md) |

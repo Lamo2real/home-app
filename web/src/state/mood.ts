@@ -2,7 +2,7 @@
 import type { GroupId, MoodJob } from '../../../shared/contract';
 import type { Host } from './host';
 
-export const MOOD_POLL_MS = 1500;
+export const MOOD_POLL_MS = 2000;
 /** An idea not there by now is not coming. */
 export const MOOD_WAIT_MS = 90_000;
 export const MOOD_SLOW_TEXT = 'That took too long. Try again.';
