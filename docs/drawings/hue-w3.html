@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UI-HUE-W3 · One lamp and several lamps · dimensional drawing</title>
+<style>
+  :root { color-scheme: light; }
+  body { margin: 0; padding: 24px; background: #fff; color: #000; font-family: Arimo, Helvetica, Arial, sans-serif; }
+  .tb { display: grid; grid-template-columns: 3fr repeat(4, 1fr); border: 1.2px solid #000; border-radius: 16px; overflow: hidden; margin-bottom: 18px; }
+  .tb > div { padding: 10px 14px; border-right: .8px solid #000; }
+  .tb > div:last-child { border-right: 0; }
+  .big { font-size: 22px; font-weight: 300; letter-spacing: .14em; text-transform: uppercase; }
+  .lab { font-size: 9.5px; letter-spacing: .08em; text-transform: uppercase; color: #555; margin-bottom: 4px; }
+  .val { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+  svg { display: block; width: 100%; min-width: 1100px; }
+  svg text { font-family: Arimo, Helvetica, Arial, sans-serif; fill: #000; }
+  .ol, .thin, .slot, .dim, .ext, .ldr, .cl, .phantom { fill: none; stroke: #000; }
+  .ol { stroke-width: 1.4; } .ol-f, .tcell { fill: #fff; stroke: #000; stroke-width: 1.2; } .tcell { stroke-width: .6; }
+  .thin { stroke-width: .8; } .dim, .ldr { stroke-width: .7; } .ext { stroke-width: .55; }
+  .slot { stroke-width: .8; stroke-dasharray: 4 3; } .cl { stroke-width: .5; stroke-dasharray: 14 3 3 3; } .phantom { stroke-width: .9; stroke-dasharray: 12 4; }
+  .hug { fill: #e4e4e4; stroke: #000; stroke-width: .9; } .inset { fill: #f3f3f3; stroke: #000; stroke-width: .9; }
+  .vt { font-size: 12px; letter-spacing: .12em; text-transform: uppercase; font-weight: 700; }
+  .vs, .sl2 { font-size: 9px; letter-spacing: .06em; text-transform: uppercase; fill: #444; }
+  .sl { font-size: 9px; letter-spacing: .06em; text-transform: uppercase; }
+  .nt { font-size: 11px; } .th { font-size: 9.5px; font-weight: 700; text-transform: uppercase; } .tc { font-size: 9.5px; }
+  .dt { font-size: 10.5px; paint-order: stroke; stroke: #fff; stroke-width: 3px; }
+  /* Motion: the sheet draws itself once, line by line, and stops. Solid lines only: a dashed line keeps its dashes. */
+  .ol.draw, .ol-f.draw, .hug.draw, .inset.draw, .thin.draw, .dim.draw, .ext.draw, .ldr.draw, .tcell.draw { stroke-dasharray: 1; stroke-dashoffset: 1; animation: draw 1.6s ease-out forwards; }
+  g.sheet-in text { opacity: 0; animation: show .8s ease-out 1.4s forwards; }
+  @keyframes draw { to { stroke-dashoffset: 0; } }
+  @keyframes show { to { opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) { .draw, g.sheet-in text { animation: none !important; stroke-dashoffset: 0 !important; opacity: 1 !important; } }
+  button { min-width: 96px; min-height: 48px; border: 1px solid #000; border-radius: 12px; background: #fff; font: 12px Arimo, Helvetica, Arial, sans-serif; letter-spacing: .1em; text-transform: uppercase; }
+</style>
+</head>
+<body>
+<div class="tb">
+  <div><div class="big">One lamp and several lamps</div><div class="val">Panel · stripes · moving light · colour wheel · after a power cut · help</div></div>
+  <div><div class="lab">Dwg no.</div><div class="val">UI-HUE-W3</div></div>
+  <div><div class="lab">Rev</div><div class="val">A</div></div>
+  <div><div class="lab">Units</div><div class="val">CSS px</div></div>
+  <div><div class="lab">Source</div><div class="val">Inspector.tsx · ui/lamp · lamp-panel.css</div></div>
+</div>
+<svg viewBox="0 0 1800 1600" role="img" aria-label="Dimensional drawing of the lamp panel and its pages">
+<defs><marker id="a" viewBox="0 0 8 8" refX="4" refY="4" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1 L8 4 L0 7 Z"/></marker></defs>
+<g class="sheet-in">
+<text class="vt" x="40" y="40" text-anchor="start">View A · One lamp, phone 402</text>
+<text class="vs" x="40" y="54" text-anchor="start">Home · the sheet scrolls · first screen ends at the dashed line</text>
+<rect class="ol draw" pathLength="1" x="80" y="70" width="402" height="930" rx="22"/>
+<rect class="thin draw" pathLength="1" x="261.0" y="78" width="40" height="5" rx="3"/>
+<circle class="ol draw" pathLength="1" cx="117" cy="114" r="21"/>
+<text class="nt" x="152" y="110" text-anchor="start">Arc lamp</text>
+<text class="sl2" x="152" y="126" text-anchor="start">Living room</text>
+<rect class="ol draw" pathLength="1" x="342" y="98" width="62" height="32" rx="16"/>
+<circle class="ol draw" pathLength="1" cx="388" cy="114" r="14"/>
+<rect class="ol draw" pathLength="1" x="418" y="90" width="48" height="48" rx="10"/>
+<text class="sl" x="442.0" y="118.0" text-anchor="middle">Close</text>
+<text class="nt" x="96" y="166" text-anchor="start">How bright?</text>
+<rect class="ol draw" pathLength="1" x="96.0" y="174" width="86.5" height="64" rx="10"/>
+<text class="sl" x="139.25" y="206.0" text-anchor="middle">Tiny</text>
+<text class="sl2" x="139.25" y="219.0" text-anchor="middle">10 %</text>
+<rect class="ol draw" pathLength="1" x="190.5" y="174" width="86.5" height="64" rx="10"/>
+<text class="sl" x="233.75" y="206.0" text-anchor="middle">Low</text>
+<text class="sl2" x="233.75" y="219.0" text-anchor="middle">40 %</text>
+<rect class="hug draw" pathLength="1" x="285.0" y="174" width="86.5" height="64" rx="10"/>
+<text class="sl" x="328.25" y="206.0" text-anchor="middle">Bright</text>
+<text class="sl2" x="328.25" y="219.0" text-anchor="middle">70 %</text>
+<rect class="ol draw" pathLength="1" x="379.5" y="174" width="86.5" height="64" rx="10"/>
+<text class="sl" x="422.75" y="206.0" text-anchor="middle">Full</text>
+<text class="sl2" x="422.75" y="219.0" text-anchor="middle">100 %</text>
+<line class="ext draw" pathLength="1" x1="190.5" y1="163" x2="190.5" y2="173"/>
+<line class="ext draw" pathLength="1" x1="277" y1="163" x2="277" y2="173"/>
+<line class="dim draw" pathLength="1" x1="190.5" y1="168" x2="277" y2="168" marker-start="url(#a)" marker-end="url(#a)"/>
+<text class="dt" x="233.75" y="164" text-anchor="middle">T3</text>
+<line class="ext draw" pathLength="1" x1="65" y1="174" x2="75" y2="174"/>
+<line class="ext draw" pathLength="1" x1="65" y1="238" x2="75" y2="238"/>
+<line class="dim draw" pathLength="1" x1="70" y1="174" x2="70" y2="238" marker-start="url(#a)" marker-end="url(#a)"/>
+<text class="dt" transform="translate(66 206.0) rotate(-90)" text-anchor="middle">H1 64</text>
+<rect class="inset draw" pathLength="1" x="96" y="260" width="274" height="20" rx="10"/>
+<rect class="ol-f draw" pathLength="1" x="260.4" y="250" width="36" height="40" rx="8"/>
+<rect class="ol draw" pathLength="1" x="378" y="246" width="88" height="48" rx="10"/>
+<text class="sl" x="422.0" y="274.0" text-anchor="middle">70 %</text>
+<line class="ext draw" pathLength="1" x1="378" y1="303" x2="378" y2="313"/>
+<line class="ext draw" pathLength="1" x1="466" y1="303" x2="466" y2="313"/>
+<line class="dim draw" pathLength="1" x1="378" y1="308" x2="466" y2="308" marker-start="url(#a)" marker-end="url(#a)"/>
+<text class="dt" x="422.0" y="304" text-anchor="middle">88</text>
+<text class="nt" x="96" y="328" text-anchor="start">How warm?</text>
+<rect class="ol draw" pathLength="1" x="96.0" y="336" width="86.5" height="64" rx="10"/>
+<text class="sl" x="139.25" y="368.0" text-anchor="middle">Candle</text>
+<text class="sl2" x="139.25" y="381.0" text-anchor="middle">2200 K</text>
+<rect class="ol draw" pathLength="1" x="190.5" y="336" width="86.5" height="64" rx="10"/>
+<text class="sl" x="233.75" y="368.0" text-anchor="middle">Warm</text>
+<text class="sl2" x="233.75" y="381.0" text-anchor="middle">2700 K</text>
+<rect class="ol draw" pathLength="1" x="285.0" y="336" width="86.5" height="64" rx="10"/>
+<text class="sl" x="328.25" y="368.0" text-anchor="middle">Soft</text>
+<text class="sl2" x="328.25" y="381.0" text-anchor="middle">4000 K</text>
+<rect class="ol draw" pathLength="1" x="379.5" y="336" width="86.5" height="64" rx="10"/>
+<text class="sl" x="422.75" y="368.0" text-anchor="middle">Cool</text>
+<text class="sl2" x="422.75" y="381.0" text-anchor="middle">5500 K</text>
+<rect class="inset draw" pathLength="1" x="96" y="422" width="274" height="20" rx="10"/>
+<rect class="ol-f draw" pathLength="1" x="260.4" y="412" width="36" height="40" rx="8"/>
+<rect class="ol draw" pathLength="1" x="378" y="408" width="88" height="48" rx="10"/>
+<text class="sl" x="422.0" y="436.0" text-anchor="middle">2500 K</text>
+<line class="ext draw" pathLength="1" x1="65" y1="408" x2="75" y2="408"/>
+<line class="ext draw" pathLength="1" x1="65" y1="456" x2="75" y2="456"/>
+<line class="dim draw" pathLength="1" x1="70" y1="408" x2="70" y2="456" marker-start="url(#a)" marker-end="url(#a)"/>
+<text class="dt" transform="translate(66 432.0) rotate(-90)" text-anchor="middle">T1 48</text>
+<line class="phantom draw" pathLength="1" x1="46" y1="497" x2="516" y2="497"/>
+<text class="sl" x="488" y="492" text-anchor="start">H2</text>
+<text class="nt" x="96" y="484" text-anchor="start">Colour</text>
+<text class="sl2" x="96" y="502" text-anchor="start">Used before</text>
+<circle class="ol draw" pathLength="1" cx="120" cy="532" r="18"/>
+<circle class="ol draw" pathLength="1" cx="172" cy="532" r="18"/>
+<circle class="ol draw" pathLength="1" cx="224" cy="532" r="18"/>
+<line class="ext draw" pathLength="1" x1="96" y1="559" x2="96" y2="569"/>
+<line class="ext draw" pathLength="1" x1="144" y1="559" x2="144" y2="569"/>
+<line class="dim draw" pathLength="1" x1="96" y1="564" x2="144" y2="564" marker-start="url(#a)" marker-end="url(#a)"/>
+<text class="dt" x="120.0" y="560" text-anchor="middle">48</text>
+<circle class="ol draw" pathLength="1" cx="139.25" cy="596" r="18"/>
+<text class="sl2" x="139.25" y="629" text-anchor="middle">Red</text>
+<circle class="ol draw" pathLength="1" cx="233.75" cy="596" r="18"/>
+<text class="sl2" x="233.75" y="629" text-anchor="middle">Orange</text>
+<circle class="ol draw" pathLength="1" cx="328.25" cy="596" r="18"/>
+<text class="sl2" x="328.25" y="629" text-anchor="middle">Yellow</text>
+<circle class="ol draw" pathLength="1" cx="422.75" cy="596" r="18"/>
+<text class="sl2" x="422.75" y="629" text-anchor="middle">Green</text>
+<circle class="ol draw" pathLength="1" cx="139.25" cy="668" r="18"/>
+<text class="sl2" x="139.25" y="701" text-anchor="middle">Light blue</text>
+<circle class="ol draw" pathLength="1" cx="233.75" cy="668" r="18"/>
+<text class="sl2" x="233.75" y="701" text-anchor="middle">Blue</text>
+<circle class="ol draw" pathLength="1" cx="328.25" cy="668" r="18"/>
+<text class="sl2" x="328.25" y="701" text-anchor="middle">Purple</text>
+<circle class="ol draw" pathLength="1" cx="422.75" cy="668" r="18"/>
+<text class="sl2" x="422.75" y="701" text-anchor="middle">Pink</text>
+<rect class="ol draw" pathLength="1" x="96" y="710" width="181" height="48" rx="10"/>
+<text class="sl" x="186.5" y="738.0" text-anchor="middle">Any colour</text>
+<rect class="ol draw" pathLength="1" x="285" y="710" width="181" height="48" rx="10"/>
+<text class="sl" x="375.5" y="738.0" text-anchor="middle">Back to white</text>
+<text class="sl2" x="96" y="782" text-anchor="start">Stands on the floor</text>
+<rect class="ol draw" pathLength="1" x="96.0" y="790" width="181.0" height="48" rx="10"/>
+<text class="sl" x="186.5" y="818.0" text-anchor="middle">Blink it</text>
+<rect class="ol draw" pathLength="1" x="285.0" y="790" width="181.0" height="48" rx="10"/>
+<text class="sl" x="375.5" y="818.0" text-anchor="middle">Moving light</text>
+<rect class="ol draw" pathLength="1" x="96.0" y="846" width="181.0" height="48" rx="10"/>
+<text class="sl" x="186.5" y="874.0" text-anchor="middle">Stripes</text>
+<rect class="ol draw" pathLength="1" x="285.0" y="846" width="181.0" height="48" rx="10"/>
+<text class="sl" x="375.5" y="874.0" text-anchor="middle">More</text>
+<rect class="ol draw" pathLength="1" x="96.0" y="902" width="181.0" height="48" rx="10"/>
+<text class="sl" x="186.5" y="930.0" text-anchor="middle">Change where it is</text>
+<rect class="ol draw" pathLength="1" x="285.0" y="902" width="181.0" height="48" rx="10"/>
+<text class="sl" x="375.5" y="930.0" text-anchor="middle">Details</text>
+<line class="ext draw" pathLength="1" x1="80" y1="1009" x2="80" y2="1019"/>
+<line class="ext draw" pathLength="1" x1="482" y1="1009" x2="482" y2="1019"/>
+<line class="dim draw" pathLength="1" x1="80" y1="1014" x2="482" y2="1014" marker-start="url(#a)" marker-end="url(#a)"/>
+<text class="dt" x="281.0" y="1010" text-anchor="middle">402</text>
+<line class="ext draw" pathLength="1" x1="501" y1="70" x2="511" y2="70"/>
+<line class="ext draw" pathLength="1" x1="501" y1="497" x2="511" y2="497"/>
+<line class="dim draw" pathLength="1" x1="506" y1="70" x2="506" y2="497" marker-start="url(#a)" marker-end="url(#a)"/>
+<text class="dt" transform="translate(502 283.5) rotate(-90)" text-anchor="middle">under half</text>
+<text class="vt" x="600" y="40" text-anchor="start">View B · Stripes</text>
+<text class="vs" x="600" y="54" text-anchor="start">A page of the panel · press a dot, then a colour</text>
+<rect class="ol draw" pathLength="1" x="600" y="70" width="356" height="600" rx="22"/>
+<rect class="thin draw" pathLength="1" x="758.0" y="78" width="40" height="5" rx="3"/>
+<rect class="ol draw" pathLength="1" x="618" y="94" width="48" height="48" rx="10"/>
+<text class="sl" x="642.0" y="122.0" text-anchor="middle">&lt;</text>
+<text class="nt" x="678" y="115" text-anchor="start">Stripes</text>
+<text class="sl2" x="678" y="130" text-anchor="start">TV backlight</text>
+<text class="sl2" x="618" y="166" text-anchor="start">Press a dot, then a colour.</text>
+<rect class="inset draw" pathLength="1" x="618" y="174" width="320" height="64" rx="14"/>
+<circle class="slot draw" pathLength="1" cx="671.3333333333334" cy="206" r="24"/>
+<circle class="ol-f draw" pathLength="1" cx="671.3333333333334" cy="206" r="17"/>
+<text class="sl" x="671.3333333333334" y="210" text-anchor="middle">1</text>
+<circle class="slot draw" pathLength="1" cx="778.0" cy="206" r="24"/>
+<circle class="ol-f draw" pathLength="1" cx="778.0" cy="206" r="17"/>
+<text class="sl" x="778.0" y="210" text-anchor="middle">2</text>
+<circle class="slot draw" pathLength="1" cx="884.6666666666667" cy="206" r="24"/>
+<circle class="ol-f draw" pathLength="1" cx="884.6666666666667" cy="206" r="17"/>
+<text class="sl" x="884.6666666666667" y="210" text-anchor="middle">3</text>
+<line class="ext draw" pathLength="1" x1="969" y1="174" x2="979" y2="174"/>
+<line class="ext draw" pathLength="1" x1="969" y1="238" x2="979" y2="238"/>
+<line class="dim draw" pathLength="1" x1="974" y1="174" x2="974" y2="238" marker-start="url(#a)" marker-end="url(#a)"/>
+<text class="dt" transform="translate(970 206.0) rotate(-90)" text-anchor="middle">64</text>
+<rect class="ol draw" pathLength="1" x="618" y="246" width="156" height="48" rx="10"/>
+<text class="sl" x="696.0" y="274.0" text-anchor="middle">+ One more</text>
+<rect class="ol draw" pathLength="1" x="782" y="246" width="156" height="48" rx="10"/>
+<text class="sl" x="860.0" y="274.0" text-anchor="middle">- One less</text>
+<circle class="ol draw" pathLength="1" cx="655.0" cy="324" r="18"/>
+<text class="sl2" x="655.0" y="357" text-anchor="middle">Red</text>
+<circle class="ol draw" pathLength="1" cx="737.0" cy="324" r="18"/>
+<text class="sl2" x="737.0" y="357" text-anchor="middle">Orange</text>
+<circle class="ol draw" pathLength="1" cx="819.0" cy="324" r="18"/>
+<text class="sl2" x="819.0" y="357" text-anchor="middle">Yellow</text>
+<circle class="ol draw" pathLength="1" cx="901.0" cy="324" r="18"/>
+<text class="sl2" x="901.0" y="357" text-anchor="middle">Green</text>
+<circle class="ol draw" pathLength="1" cx="655.0" cy="396" r="18"/>
+<text class="sl2" x="655.0" y="429" text-anchor="middle">Light blue</text>
+<circle class="ol draw" pathLength="1" cx="737.0" cy="396" r="18"/>
+<text class="sl2" x="737.0" y="429" text-anchor="middle">Blue</text>
+<circle class="ol draw" pathLength="1" cx="819.0" cy="396" r="18"/>
+<text class="sl2" x="819.0" y="429" text-anchor="middle">Purple</text>
+<circle class="ol draw" pathLength="1" cx="901.0" cy="396" r="18"/>
+<text class="sl2" x="901.0" y="429" text-anchor="middle">Pink</text>
+<rect class="ol draw" pathLength="1" x="618" y="438" width="156" height="48" rx="10"/>
+<text class="sl" x="696.0" y="466.0" text-anchor="middle">Any colour</text>
+<rect class="ol draw" pathLength="1" x="782" y="438" width="156" height="48" rx="10"/>
+<text class="sl" x="860.0" y="466.0" text-anchor="middle">Back to white</text>
+<rect class="hug draw" pathLength="1" x="618.0" y="494" width="156.0" height="64" rx="10"/>
+<text class="sl" x="696.0" y="530.0" text-anchor="middle">Linear</text>
+<rect class="ol draw" pathLength="1" x="782.0" y="494" width="156.0" height="64" rx="10"/>
+<text class="sl" x="860.0" y="530.0" text-anchor="middle">Mirrored</text>
+<rect class="ol draw" pathLength="1" x="618.0" y="566" width="156.0" height="64" rx="10"/>
+<text class="sl" x="696.0" y="602.0" text-anchor="middle">Scattered</text>
+<rect class="ol draw" pathLength="1" x="782.0" y="566" width="156.0" height="64" rx="10"/>
+<text class="sl" x="860.0" y="602.0" text-anchor="middle">Segmented</text>
+<line class="ext draw" pathLength="1" x1="600" y1="679" x2="600" y2="689"/>
+<line class="ext draw" pathLength="1" x1="956" y1="679" x2="956" y2="689"/>
+<line class="dim draw" pathLength="1" x1="600" y1="684" x2="956" y2="684" marker-start="url(#a)" marker-end="url(#a)"/>
+<text class="dt" x="778.0" y="680" text-anchor="middle">W 356</text>
+<text class="vt" x="1010" y="40" text-anchor="start">View C · Moving light</text>
+<text class="vs" x="1010" y="54" text-anchor="start">Only the lamp&#x27;s own, gentle ones · nothing flashes</text>
+<rect class="ol draw" pathLength="1" x="1010" y="70" width="356" height="500" rx="22"/>
+<rect class="thin draw" pathLength="1" x="1168.0" y="78" width="40" height="5" rx="3"/>
+<rect class="ol draw" pathLength="1" x="1028" y="94" width="48" height="48" rx="10"/>
+<text class="sl" x="1052.0" y="122.0" text-anchor="middle">&lt;</text>
+<text class="nt" x="1088" y="115" text-anchor="start">Moving light</text>
+<text class="sl2" x="1088" y="130" text-anchor="start">Arc lamp</text>
+<rect class="ol draw" pathLength="1" x="1028.0" y="156" width="101.33333333333333" height="64" rx="10"/>
+<text class="sl" x="1078.6666666666667" y="192.0" text-anchor="middle">None</text>
+<rect class="hug draw" pathLength="1" x="1137.3333333333333" y="156" width="101.33333333333333" height="64" rx="10"/>
+<text class="sl" x="1188.0" y="192.0" text-anchor="middle">Candle</text>
+<rect class="ol draw" pathLength="1" x="1246.6666666666667" y="156" width="101.33333333333333" height="64" rx="10"/>
+<text class="sl" x="1297.3333333333335" y="192.0" text-anchor="middle">Fireplace</text>
+<rect class="ol draw" pathLength="1" x="1028.0" y="228" width="101.33333333333333" height="64" rx="10"/>
+<text class="sl" x="1078.6666666666667" y="264.0" text-anchor="middle">Sparkle</text>
+<rect class="ol draw" pathLength="1" x="1137.3333333333333" y="228" width="101.33333333333333" height="64" rx="10"/>
+<text class="sl" x="1188.0" y="264.0" text-anchor="middle">Glisten</text>
+<rect class="ol draw" pathLength="1" x="1246.6666666666667" y="228" width="101.33333333333333" height="64" rx="10"/>
+<text class="sl" x="1297.3333333333335" y="264.0" text-anchor="middle">Opal</text>
+<rect class="ol draw" pathLength="1" x="1028.0" y="300" width="101.33333333333333" height="64" rx="10"/>
+<text class="sl" x="1078.6666666666667" y="336.0" text-anchor="middle">Prism</text>
+<rect class="ol draw" pathLength="1" x="1137.3333333333333" y="300" width="101.33333333333333" height="64" rx="10"/>
+<text class="sl" x="1188.0" y="336.0" text-anchor="middle">Sunbeam</text>
+<rect class="ol draw" pathLength="1" x="1246.6666666666667" y="300" width="101.33333333333333" height="64" rx="10"/>
+<text class="sl" x="1297.3333333333335" y="336.0" text-anchor="middle">Under water</text>
+<rect class="ol draw" pathLength="1" x="1028.0" y="372" width="101.33333333333333" height="64" rx="10"/>
+<text class="sl" x="1078.6666666666667" y="408.0" text-anchor="middle">Magic</text>
+<rect class="ol draw" pathLength="1" x="1137.3333333333333" y="372" width="101.33333333333333" height="64" rx="10"/>
+<text class="sl" x="1188.0" y="408.0" text-anchor="middle">Stars</text>
+<text class="nt" x="1028" y="458" text-anchor="start">Speed</text>
+<rect class="ol draw" pathLength="1" x="1028" y="466" width="156" height="48" rx="10"/>
+<text class="sl" x="1106.0" y="494.0" text-anchor="middle">Slow</text>
+<rect class="hug draw" pathLength="1" x="1192" y="466" width="156" height="48" rx="10"/>
+<text class="sl" x="1270.0" y="494.0" text-anchor="middle">Normal</text>
+<text class="vt" x="1420" y="40" text-anchor="start">View D · Several lamps</text>
+<text class="vs" x="1420" y="54" text-anchor="start">Tick, Next, then the same two questions</text>
+<rect class="ol draw" pathLength="1" x="1420" y="70" width="356" height="440" rx="22"/>
+<rect class="thin draw" pathLength="1" x="1578.0" y="78" width="40" height="5" rx="3"/>
+<rect class="ol draw" pathLength="1" x="1438" y="94" width="48" height="48" rx="10"/>
+<text class="sl" x="1462.0" y="122.0" text-anchor="middle">&lt;</text>
+<text class="nt" x="1498" y="115" text-anchor="start">Pick several lamps</text>
+<text class="sl2" x="1498" y="130" text-anchor="start">Living room</text>
+<rect class="ol draw" pathLength="1" x="1438" y="156" width="320" height="48" rx="10"/>
+<text class="sl" x="1598.0" y="184.0" text-anchor="middle">Tick all</text>
+<rect class="hug draw" pathLength="1" x="1438" y="212" width="320" height="48" rx="10"/>
+<rect class="ol-f draw" pathLength="1" x="1450" y="225" width="22" height="22" rx="4"/>
+<circle class="ol-f draw" pathLength="1" cx="1498" cy="236" r="16"/>
+<text class="sl" x="1524" y="240" text-anchor="start">Ceiling</text>
+<text class="sl" x="1461" y="240" text-anchor="middle">v</text>
+<rect class="hug draw" pathLength="1" x="1438" y="268" width="320" height="48" rx="10"/>
+<rect class="ol-f draw" pathLength="1" x="1450" y="281" width="22" height="22" rx="4"/>
+<circle class="ol-f draw" pathLength="1" cx="1498" cy="292" r="16"/>
+<text class="sl" x="1524" y="296" text-anchor="start">Arc lamp</text>
+<text class="sl" x="1461" y="296" text-anchor="middle">v</text>
+<rect class="ol draw" pathLength="1" x="1438" y="324" width="320" height="48" rx="10"/>
+<rect class="ol-f draw" pathLength="1" x="1450" y="337" width="22" height="22" rx="4"/>
+<circle class="ol-f draw" pathLength="1" cx="1498" cy="348" r="16"/>
+<text class="sl" x="1524" y="352" text-anchor="start">Reading lamp</text>
+<rect class="ol draw" pathLength="1" x="1438" y="380" width="320" height="48" rx="10"/>
+<rect class="ol-f draw" pathLength="1" x="1450" y="393" width="22" height="22" rx="4"/>
+<circle class="ol-f draw" pathLength="1" cx="1498" cy="404" r="16"/>
+<text class="sl" x="1524" y="408" text-anchor="start">TV backlight</text>
+<rect class="hug draw" pathLength="1" x="1438" y="436" width="320" height="48" rx="10"/>
+<text class="sl" x="1598.0" y="464.0" text-anchor="middle">Next: set 2 lamps</text>
+<text class="vt" x="600" y="730" text-anchor="start">View E · More</text>
+<text class="vs" x="600" y="744" text-anchor="start">Name · picture · after a power cut · about · scene · forget</text>
+<rect class="ol draw" pathLength="1" x="600" y="760" width="356" height="830" rx="22"/>
+<rect class="thin draw" pathLength="1" x="758.0" y="768" width="40" height="5" rx="3"/>
+<rect class="ol draw" pathLength="1" x="618" y="784" width="48" height="48" rx="10"/>
+<text class="sl" x="642.0" y="812.0" text-anchor="middle">&lt;</text>
+<text class="nt" x="678" y="805" text-anchor="start">More</text>
+<text class="sl2" x="678" y="820" text-anchor="start">Arc lamp</text>
+<text class="sl" x="618" y="856" text-anchor="start">Name</text>
+<rect class="inset draw" pathLength="1" x="618" y="862" width="320" height="48" rx="10"/>
+<text class="nt" x="630" y="891" text-anchor="start">Arc lamp</text>
+<text class="sl" x="618" y="928" text-anchor="start">Picture</text>
+<rect class="ol draw" pathLength="1" x="618.0" y="934" width="101.33333333333333" height="64" rx="10"/>
+<text class="sl" x="668.6666666666666" y="970.0" text-anchor="middle">Bulb</text>
+<rect class="ol draw" pathLength="1" x="727.3333333333334" y="934" width="101.33333333333333" height="64" rx="10"/>
+<text class="sl" x="778.0" y="970.0" text-anchor="middle">Ceiling</text>
+<rect class="ol draw" pathLength="1" x="836.6666666666666" y="934" width="101.33333333333333" height="64" rx="10"/>
+<text class="sl" x="887.3333333333333" y="970.0" text-anchor="middle">Hanging</text>
+<rect class="hug draw" pathLength="1" x="618.0" y="1006" width="101.33333333333333" height="64" rx="10"/>
+<text class="sl" x="668.6666666666666" y="1042.0" text-anchor="middle">Floor lamp</text>
+<rect class="ol draw" pathLength="1" x="727.3333333333334" y="1006" width="101.33333333333333" height="64" rx="10"/>
+<text class="sl" x="778.0" y="1042.0" text-anchor="middle">Table lamp</text>
+<rect class="ol draw" pathLength="1" x="836.6666666666666" y="1006" width="101.33333333333333" height="64" rx="10"/>
+<text class="sl" x="887.3333333333333" y="1042.0" text-anchor="middle">Spot</text>
+<rect class="ol draw" pathLength="1" x="618.0" y="1078" width="101.33333333333333" height="64" rx="10"/>
+<text class="sl" x="668.6666666666666" y="1114.0" text-anchor="middle">Wall lamp</text>
+<rect class="ol draw" pathLength="1" x="727.3333333333334" y="1078" width="101.33333333333333" height="64" rx="10"/>
+<text class="sl" x="778.0" y="1114.0" text-anchor="middle">Strip</text>
+<text class="sl" x="618" y="1160" text-anchor="start">After a power cut</text>
+<rect class="ol draw" pathLength="1" x="618.0" y="1166" width="320.0" height="48" rx="10"/>
+<text class="sl" x="778.0" y="1194.0" text-anchor="middle">Turn on warm and bright</text>
+<rect class="hug draw" pathLength="1" x="618.0" y="1222" width="320.0" height="48" rx="10"/>
+<text class="sl" x="778.0" y="1250.0" text-anchor="middle">Like before the cut</text>
+<rect class="ol draw" pathLength="1" x="618.0" y="1278" width="320.0" height="48" rx="10"/>
+<text class="sl" x="778.0" y="1306.0" text-anchor="middle">Turn on like last time</text>
+<rect class="ol draw" pathLength="1" x="618.0" y="1334" width="320.0" height="48" rx="10"/>
+<text class="sl" x="778.0" y="1362.0" text-anchor="middle">My own light</text>
+<rect class="ol draw" pathLength="1" x="618.0" y="1390" width="320.0" height="48" rx="10"/>
+<text class="sl" x="778.0" y="1418.0" text-anchor="middle">All lamps too</text>
+<text class="sl2" x="618" y="1456" text-anchor="start">About this lamp: model, software, address</text>
+<rect class="ol draw" pathLength="1" x="618" y="1466" width="320" height="48" rx="10"/>
+<text class="sl" x="778.0" y="1494.0" text-anchor="middle">Put a scene on this lamp</text>
+<rect class="ol draw" pathLength="1" x="618" y="1522" width="320" height="48" rx="10"/>
+<text class="sl" x="778.0" y="1550.0" text-anchor="middle">Forget this lamp (asks first)</text>
+<text class="vt" x="1010" y="730" text-anchor="start">View F · What can I do?</text>
+<text class="vs" x="1010" y="744" text-anchor="start">For a lamp that does not answer</text>
+<rect class="ol draw" pathLength="1" x="1010" y="760" width="356" height="330" rx="22"/>
+<rect class="thin draw" pathLength="1" x="1168.0" y="768" width="40" height="5" rx="3"/>
+<rect class="ol draw" pathLength="1" x="1028" y="784" width="48" height="48" rx="10"/>
+<text class="sl" x="1052.0" y="812.0" text-anchor="middle">&lt;</text>
+<text class="nt" x="1088" y="805" text-anchor="start">What can I do?</text>
+<text class="sl2" x="1088" y="820" text-anchor="start">Reading lamp</text>
+<rect class="ol draw" pathLength="1" x="1028" y="846" width="320" height="56" rx="10"/>
+<circle class="ol draw" pathLength="1" cx="1054" cy="874" r="14"/>
+<text class="sl" x="1054" y="878" text-anchor="middle">1</text>
+<circle class="thin draw" pathLength="1" cx="1096" cy="874" r="12"/>
+<text class="sl" x="1120" y="878" text-anchor="start">Turn the wall switch on.</text>
+<rect class="ol draw" pathLength="1" x="1028" y="910" width="320" height="56" rx="10"/>
+<circle class="ol draw" pathLength="1" cx="1054" cy="938" r="14"/>
+<text class="sl" x="1054" y="942" text-anchor="middle">2</text>
+<circle class="thin draw" pathLength="1" cx="1096" cy="938" r="12"/>
+<text class="sl" x="1120" y="942" text-anchor="start">Wait one minute.</text>
+<rect class="ol draw" pathLength="1" x="1028" y="974" width="320" height="56" rx="10"/>
+<circle class="ol draw" pathLength="1" cx="1054" cy="1002" r="14"/>
+<text class="sl" x="1054" y="1006" text-anchor="middle">3</text>
+<circle class="thin draw" pathLength="1" cx="1096" cy="1002" r="12"/>
+<text class="sl" x="1120" y="1006" text-anchor="start">Look in Switches and sensors.</text>
+<rect class="ol draw" pathLength="1" x="1028" y="1038" width="320" height="48" rx="10"/>
+<text class="sl" x="1188.0" y="1066.0" text-anchor="middle">Switches and sensors</text>
+<text class="vt" x="1420" y="730" text-anchor="start">View G · Any colour</text>
+<text class="vs" x="1420" y="744" text-anchor="start">Drag, or arrow keys · drawn once, only the ring moves</text>
+<circle class="ol draw" pathLength="1" cx="1598" cy="900" r="120"/>
+<line class="cl draw" pathLength="1" x1="1468" y1="900" x2="1728" y2="900"/>
+<line class="cl draw" pathLength="1" x1="1598" y1="770" x2="1598" y2="1030"/>
+<circle class="ol-f draw" pathLength="1" cx="1548" cy="946" r="12"/>
+<line class="ext draw" pathLength="1" x1="1478" y1="1041" x2="1478" y2="1051"/>
+<line class="ext draw" pathLength="1" x1="1718" y1="1041" x2="1718" y2="1051"/>
+<line class="dim draw" pathLength="1" x1="1478" y1="1046" x2="1718" y2="1046" marker-start="url(#a)" marker-end="url(#a)"/>
+<text class="dt" x="1598.0" y="1042" text-anchor="middle">D1 240</text>
+<line class="ldr draw" pathLength="1" x1="1556" y1="940" x2="1638" y2="880"/>
+<text class="dt" x="1642" y="876" text-anchor="start">ring 24</text>
+<text class="vt" x="1420" y="1140" text-anchor="start">View T · Sizes</text>
+<text class="vs" x="1420" y="1154" text-anchor="start">CSS px</text>
+<rect class="tcell draw" pathLength="1" x="1420" y="1168" width="46" height="22" rx="0"/>
+<text class="th" x="1426" y="1183" text-anchor="start">Code</text>
+<rect class="tcell draw" pathLength="1" x="1466" y="1168" width="80" height="22" rx="0"/>
+<text class="th" x="1472" y="1183" text-anchor="start">Size</text>
+<rect class="tcell draw" pathLength="1" x="1546" y="1168" width="232" height="22" rx="0"/>
+<text class="th" x="1552" y="1183" text-anchor="start">What</text>
+<rect class="tcell draw" pathLength="1" x="1420" y="1190" width="46" height="22" rx="0"/>
+<text class="tc" x="1426" y="1205" text-anchor="start">W</text>
+<rect class="tcell draw" pathLength="1" x="1466" y="1190" width="80" height="22" rx="0"/>
+<text class="tc" x="1472" y="1205" text-anchor="start">356</text>
+<rect class="tcell draw" pathLength="1" x="1546" y="1190" width="232" height="22" rx="0"/>
+<text class="tc" x="1552" y="1205" text-anchor="start">panel on a computer (--panel-w)</text>
+<rect class="tcell draw" pathLength="1" x="1420" y="1212" width="46" height="22" rx="0"/>
+<text class="tc" x="1426" y="1227" text-anchor="start">T1</text>
+<rect class="tcell draw" pathLength="1" x="1466" y="1212" width="80" height="22" rx="0"/>
+<text class="tc" x="1472" y="1227" text-anchor="start">48</text>
+<rect class="tcell draw" pathLength="1" x="1546" y="1212" width="232" height="22" rx="0"/>
+<text class="tc" x="1552" y="1227" text-anchor="start">every key, at least</text>
+<rect class="tcell draw" pathLength="1" x="1420" y="1234" width="46" height="22" rx="0"/>
+<text class="tc" x="1426" y="1249" text-anchor="start">T3</text>
+<rect class="tcell draw" pathLength="1" x="1466" y="1234" width="80" height="22" rx="0"/>
+<text class="tc" x="1472" y="1249" text-anchor="start">(w - 24) / 4</text>
+<rect class="tcell draw" pathLength="1" x="1546" y="1234" width="232" height="22" rx="0"/>
+<text class="tc" x="1552" y="1249" text-anchor="start">how bright, how warm keys</text>
+<rect class="tcell draw" pathLength="1" x="1420" y="1256" width="46" height="22" rx="0"/>
+<text class="tc" x="1426" y="1271" text-anchor="start">H1</text>
+<rect class="tcell draw" pathLength="1" x="1466" y="1256" width="80" height="22" rx="0"/>
+<text class="tc" x="1472" y="1271" text-anchor="start">64</text>
+<rect class="tcell draw" pathLength="1" x="1546" y="1256" width="232" height="22" rx="0"/>
+<text class="tc" x="1552" y="1271" text-anchor="start">picture keys and colour cells</text>
+<rect class="tcell draw" pathLength="1" x="1420" y="1278" width="46" height="22" rx="0"/>
+<text class="tc" x="1426" y="1293" text-anchor="start">H2</text>
+<rect class="tcell draw" pathLength="1" x="1466" y="1278" width="80" height="22" rx="0"/>
+<text class="tc" x="1472" y="1293" text-anchor="start">50 % - 4</text>
+<rect class="tcell draw" pathLength="1" x="1546" y="1278" width="232" height="22" rx="0"/>
+<text class="tc" x="1552" y="1293" text-anchor="start">the phone sheet on Home</text>
+<rect class="tcell draw" pathLength="1" x="1420" y="1300" width="46" height="22" rx="0"/>
+<text class="tc" x="1426" y="1315" text-anchor="start">H3</text>
+<rect class="tcell draw" pathLength="1" x="1466" y="1300" width="80" height="22" rx="0"/>
+<text class="tc" x="1472" y="1315" text-anchor="start">100 % - 64</text>
+<rect class="tcell draw" pathLength="1" x="1546" y="1300" width="232" height="22" rx="0"/>
+<text class="tc" x="1552" y="1315" text-anchor="start">its other pages</text>
+<rect class="tcell draw" pathLength="1" x="1420" y="1322" width="46" height="22" rx="0"/>
+<text class="tc" x="1426" y="1337" text-anchor="start">D1</text>
+<rect class="tcell draw" pathLength="1" x="1466" y="1322" width="80" height="22" rx="0"/>
+<text class="tc" x="1472" y="1337" text-anchor="start">240</text>
+<rect class="tcell draw" pathLength="1" x="1546" y="1322" width="232" height="22" rx="0"/>
+<text class="tc" x="1552" y="1337" text-anchor="start">colour wheel</text>
+<rect class="tcell draw" pathLength="1" x="1420" y="1344" width="46" height="22" rx="0"/>
+<text class="tc" x="1426" y="1359" text-anchor="start">G</text>
+<rect class="tcell draw" pathLength="1" x="1466" y="1344" width="80" height="22" rx="0"/>
+<text class="tc" x="1472" y="1359" text-anchor="start">8</text>
+<rect class="tcell draw" pathLength="1" x="1546" y="1344" width="232" height="22" rx="0"/>
+<text class="tc" x="1552" y="1359" text-anchor="start">gap between keys</text>
+<rect class="tcell draw" pathLength="1" x="1420" y="1366" width="46" height="22" rx="0"/>
+<text class="tc" x="1426" y="1381" text-anchor="start">B</text>
+<rect class="tcell draw" pathLength="1" x="1466" y="1366" width="80" height="22" rx="0"/>
+<text class="tc" x="1472" y="1381" text-anchor="start">3 s</text>
+<rect class="tcell draw" pathLength="1" x="1546" y="1366" width="232" height="22" rx="0"/>
+<text class="tc" x="1552" y="1381" text-anchor="start">between two blinks</text>
+<text class="vt" x="1010" y="1140" text-anchor="start">View N · Notes</text>
+<text class="vs" x="1010" y="1154" text-anchor="start">Unless otherwise specified</text>
+<text class="nt" x="1010" y="1176" text-anchor="start">1. Every change goes to the lamp at once. No Apply key.</text>
+<text class="nt" x="1010" y="1194" text-anchor="start">2. A key a lamp cannot do is not drawn, or greyed with why.</text>
+<text class="nt" x="1010" y="1212" text-anchor="start">3. Blink it: one breath, then 3 s rest.</text>
+<text class="nt" x="1010" y="1230" text-anchor="start">4. Moving light: unknown effect names are left out.</text>
+<text class="nt" x="1010" y="1248" text-anchor="start">5. Stripes send nothing until something changes.</text>
+<text class="nt" x="1010" y="1266" text-anchor="start">6. Several lamps: a drag is sent once the hand rests 250 ms.</text>
+<text class="nt" x="1010" y="1284" text-anchor="start">7. Esc goes back a page, then closes the panel.</text>
+<text class="nt" x="1010" y="1302" text-anchor="start">8. No motion of its own: the rest frame is 0 frames.</text>
+</g>
+</svg>
+<p><button type="button" onclick="const g=document.querySelector('.sheet-in'),p=g.parentNode;p.appendChild(g.cloneNode(true));g.remove()">Draw again</button></p>
+</body>
+</html>
