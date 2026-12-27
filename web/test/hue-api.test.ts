@@ -49,3 +49,19 @@ it('a floor plan save goes on when the page is closed; one too large for that is
   await vi.advanceTimersByTimeAsync(0);
   expect(last()).toBeUndefined();
 });
+
+it('a search sends a printed code or what a QR holds, and identify sends the address: all in the body, not the URL', async () => {
+  const answer = vi.fn(async (..._a: unknown[]) => new Response('{"ok":true,"lightId":null}'));
+  vi.stubGlobal('fetch', answer);
+  const p = new HueApiProvider('/api', async () => 't'), qr = { mac: '00:00:00:00:00:00:00:02', code: '0'.repeat(36) };
+  await p.searchLamps();
+  await p.searchLamps('1A2B3C');
+  await p.searchLamps(qr);
+  expect(await p.identifyLamp(qr.mac)).toMatchObject({ lightId: null });
+  expect(answer.mock.calls.map(([url, init]) => [url, JSON.parse((init as RequestInit).body as string)])).toEqual([
+    ['/api/hue/search', {}],
+    ['/api/hue/search', { code: '1A2B3C' }],
+    ['/api/hue/search', { installCode: qr }],
+    ['/api/hue/identify', { mac: qr.mac }],
+  ]);
+});

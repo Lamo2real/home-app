@@ -1,7 +1,7 @@
 import type {
   AppScene, CommandResult, DaylightResponse, DaylightSettings, HomeLayout, HomeState, Light, LightCommand, MeResponse,
   SkyResponse,
-  Person,
+  Person, InstallCode,
 } from '../../shared/contract';
 import type { BuildingCandidate } from '../src/lib/building';
 import { ProviderError, type Provider } from '../src/providers/types';
@@ -142,10 +142,13 @@ export class FakeHue implements Provider {
   }
   async hueAuthorizeUrl() { return 'https://example.invalid/authorize'; }
   /** Find new lamps (CONTRACT v1.27): the codes searched with, whether the bridge is still looking, and what a try throws. */
-  codes: (string | undefined)[] = [];
+  codes: (string | InstallCode | undefined)[] = [];
+  /** Scanning (v1.28): the lamp at each address Hue knows. */
+  addresses: Record<string, string> = {};
   searching = false;
   onSearch: Handler<void> | null = null;
-  async searchLamps(code?: string) { this.count('searchLamps'); this.codes.push(code); if (this.onSearch) return this.onSearch(); }
+  async searchLamps(code?: string | InstallCode) { this.count('searchLamps'); this.codes.push(code); if (this.onSearch) return this.onSearch(); }
+  async identifyLamp(mac: string) { this.count('identifyLamp'); return { lightId: this.addresses[mac.toLowerCase()] ?? null }; }
   async lampSearch() { this.count('lampSearch'); return { active: this.searching }; }
   async setLampRoom(lightId: string, roomId: string) {
     this.count('setLampRoom');

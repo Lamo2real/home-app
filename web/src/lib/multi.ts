@@ -5,7 +5,7 @@
  */
 import type { Fixture, Furniture, HomeLayout, LayoutRoom, Wall } from '../../../shared/contract';
 import {
-  deleteElement, elementBounds, elementExists, LIMITS, moveFixture, moveFurniture, newId, r6, sameRef, translate,
+  deleteElement, elementBounds, elementExists, LIMITS, moveFixture, moveFurniture, newId, r6, restand, sameRef, translate,
   withWindowIds, type ElementRef, type Point,
 } from './layout-edit';
 import { fixtureLineEnds } from './snap';
@@ -92,11 +92,19 @@ export function cleanRefs(l: HomeLayout, refs: ElementRef[]): ElementRef[] {
   return out;
 }
 
+/** Without the lamps standing on a piece that is among them: they go with it, and are not moved a second time. */
+function withoutRiders(l: HomeLayout, refs: ElementRef[]): ElementRef[] {
+  const pieces = new Set(refs.flatMap((r) => (r.type === 'furniture' ? [r.id] : [])));
+  return refs.filter((r) => r.type !== 'fixture' || !pieces.has(l.fixtures.find((f) => f.id === r.id)?.standsOn ?? ''));
+}
+
 /** Moves them all by the same amount (metres). Walls move on their own: a joint to a wall left behind opens. */
 export function translateMany(l: HomeLayout, refs: ElementRef[], dx: number, dz: number): HomeLayout {
   if (!Number.isFinite(dx) || !Number.isFinite(dz) || (dx === 0 && dz === 0)) return l;
   let out = l;
-  for (const r of cleanRefs(l, refs)) out = translate(out, r, dx, dz);
+  // Furniture first: a lamp moved with them stands on what is under it once that is in its new place.
+  const list = withoutRiders(l, cleanRefs(l, refs)).sort((a, b) => Number(a.type === 'fixture') - Number(b.type === 'fixture'));
+  for (const r of list) out = translate(out, r, dx, dz);
   return out;
 }
 
@@ -118,12 +126,16 @@ export function deleteMany(l: HomeLayout, refs: ElementRef[]): HomeLayout {
 
 // ---------- the clipboard ----------
 
-/** What Copy keeps: deep copies, so later edits never change it. */
-export type Clip = { walls: Wall[]; rooms: LayoutRoom[]; furniture: Furniture[]; fixtures: Fixture[] };
+/** What Copy keeps: deep copies, so later edits never change it. `riders`: lamps that came along with their table. */
+export type Clip = { walls: Wall[]; rooms: LayoutRoom[]; furniture: Furniture[]; fixtures: Fixture[]; riders?: string[] };
 
 const clone = <T,>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 
-export function copyRefs(l: HomeLayout, refs: ElementRef[]): Clip | null {
+/**
+ * A piece of furniture is copied with the lamps standing on it. `riders: false` (Cut) leaves the unpicked ones: cutting
+ * a table leaves its lamps on the floor, as deleting it does, so they are not there twice after Paste.
+ */
+export function copyRefs(l: HomeLayout, refs: ElementRef[], opts: { riders?: boolean } = {}): Clip | null {
   const list = cleanRefs(l, refs);
   const clip: Clip = { walls: [], rooms: [], furniture: [], fixtures: [] };
   for (const r of list) {
@@ -131,6 +143,11 @@ export function copyRefs(l: HomeLayout, refs: ElementRef[]): Clip | null {
     else if (r.type === 'room') clip.rooms.push(clone(l.rooms.find((x) => x.id === r.id)!));
     else if (r.type === 'furniture') clip.furniture.push(clone(l.furniture.find((x) => x.id === r.id)!));
     else if (r.type === 'fixture') clip.fixtures.push(clone(l.fixtures.find((x) => x.id === r.id)!));
+  }
+  if (opts.riders !== false) {
+    const picked = new Set(clip.fixtures.map((f) => f.id)), pieces = new Set(clip.furniture.map((f) => f.id));
+    const riders = l.fixtures.filter((f) => f.standsOn !== undefined && pieces.has(f.standsOn) && !picked.has(f.id));
+    if (riders.length) { clip.fixtures.push(...riders.map(clone)); clip.riders = riders.map((f) => f.id); }
   }
   return clip.walls.length + clip.rooms.length + clip.furniture.length + clip.fixtures.length ? clip : null;
 }
@@ -170,17 +187,39 @@ export function pasteClip(l: HomeLayout, clip: Clip, offset: Point, makeId: (pre
   });
   let out = touch(l, { walls: [...l.walls, ...walls], rooms: [...l.rooms, ...rooms] });
   if (walls.some((w) => w.openings?.some((o) => o.kind === 'window'))) out = withWindowIds(out);
-  const furniture = clip.furniture.map((f) => ({ ...clone(f), id: makeId('fu'), roomId: roomIds.get(f.roomId) ?? f.roomId }));
-  // A lamp on the plan shows one Hue light: the copy starts unlinked.
-  const fixtures = clip.fixtures.map((f) => { const c = { ...clone(f), id: makeId('fx'), roomId: roomIds.get(f.roomId) ?? f.roomId }; delete c.hueLightId; return c; });
-  out = touch(out, { furniture: [...out.furniture, ...furniture], fixtures: [...out.fixtures, ...fixtures] });
-  // Moved with the ops that also work out which room each one now stands in.
+  const pieceIds = new Map<string, string>();
+  const furniture = clip.furniture.map((f) => { const id = makeId('fu'); pieceIds.set(f.id, id); return { ...clone(f), id, roomId: roomIds.get(f.roomId) ?? f.roomId }; });
+  // A lamp on the plan shows one Hue light: the copy starts unlinked. One on a copied table stands on the copy.
+  const fixtures = clip.fixtures.map((f) => {
+    const c = { ...clone(f), id: makeId('fx'), roomId: roomIds.get(f.roomId) ?? f.roomId };
+    delete c.hueLightId;
+    const on = f.standsOn === undefined ? undefined : pieceIds.get(f.standsOn);
+    if (on) c.standsOn = on;
+    return { lamp: c, along: !!on, rider: !!clip.riders?.includes(f.id) };
+  });
+  out = touch(out, { furniture: [...out.furniture, ...furniture], fixtures: [...out.fixtures, ...fixtures.map((f) => f.lamp)] });
+  // Moved with the ops that also work out which room each one now stands in. A table takes its lamps with it.
   for (const f of furniture) { out = moveFurniture(out, f.id, sh([f.position[0], f.position[2]])); refs.push({ type: 'furniture', id: f.id }); }
-  for (const f of fixtures) { out = moveFixture(out, f.id, sh([f.position[0], f.position[2]])); refs.push({ type: 'fixture', id: f.id }); }
+  for (const { lamp: f, along, rider } of fixtures) {
+    // What was not asked for is not picked: it comes with its table.
+    if (!rider) refs.push({ type: 'fixture', id: f.id });
+    if (along) continue;
+    out = moveFixture(out, f.id, sh([f.position[0], f.position[2]]));
+    // Its table was not copied: it stands on what is under it now.
+    if (f.standsOn !== undefined) out = restand(out, f.id);
+  }
   return { layout: out, refs };
 }
 
 // ---------- line up, space evenly ----------
+
+type Move = [ElementRef, number, number];
+
+/** Each by its own way (worked out on the plan as it was). Lamps last: each stands on what is under it once that is there. */
+function moveEach(l: HomeLayout, moves: Move[]): HomeLayout {
+  return [...moves].sort((a, b) => Number(a[0].type === 'fixture') - Number(b[0].type === 'fixture'))
+    .reduce((out, [r, dx, dz]) => translate(out, r, dx, dz), l);
+}
 
 export type AlignMode = 'left' | 'centre' | 'right' | 'top' | 'middle' | 'bottom';
 
@@ -190,10 +229,10 @@ export type AlignMode = 'left' | 'centre' | 'right' | 'top' | 'middle' | 'bottom
  * their walls, so they are left out.
  */
 export function alignMany(l: HomeLayout, refs: ElementRef[], mode: AlignMode): HomeLayout {
-  const list = cleanRefs(l, refs).filter((r) => r.type !== 'opening');
+  const list = withoutRiders(l, cleanRefs(l, refs)).filter((r) => r.type !== 'opening');
   const all = unionBounds(l, list);
   if (!all || list.length < 2) return l;
-  let out = l;
+  const moves: Move[] = [];
   for (const r of list) {
     const b = boundsOf(l, r)!;
     let dx = 0, dz = 0;
@@ -203,9 +242,9 @@ export function alignMany(l: HomeLayout, refs: ElementRef[], mode: AlignMode): H
     else if (mode === 'top') dz = all[1] - b[1];
     else if (mode === 'bottom') dz = all[3] - b[3];
     else dz = (all[1] + all[3]) / 2 - (b[1] + b[3]) / 2;
-    out = translate(out, r, r6(dx), r6(dz));
+    moves.push([r, r6(dx), r6(dz)]);
   }
-  return out;
+  return moveEach(l, moves);
 }
 
 /**
@@ -214,7 +253,7 @@ export function alignMany(l: HomeLayout, refs: ElementRef[], mode: AlignMode): H
  * Needs three or more.
  */
 export function distributeMany(l: HomeLayout, refs: ElementRef[], axis: 'x' | 'y'): HomeLayout {
-  const list = cleanRefs(l, refs).filter((r) => r.type !== 'opening');
+  const list = withoutRiders(l, cleanRefs(l, refs)).filter((r) => r.type !== 'opening');
   if (list.length < 3) return l;
   const i0 = axis === 'x' ? 0 : 1, i1 = axis === 'x' ? 2 : 3;
   const items = list.map((r) => ({ r, b: boundsOf(l, r)! })).filter((x) => x.b);
@@ -223,13 +262,13 @@ export function distributeMany(l: HomeLayout, refs: ElementRef[], axis: 'x' | 'y
   const sizes = items.reduce((s, x) => s + (x.b[i1] - x.b[i0]), 0);
   const gap = (last.b[i1] - first.b[i0] - sizes) / (items.length - 1);
   let at = first.b[i1] + gap;
-  let out = l;
+  const moves: Move[] = [];
   for (const x of items.slice(1, -1)) {
     const d = r6(at - x.b[i0]);
-    out = translate(out, x.r, axis === 'x' ? d : 0, axis === 'y' ? d : 0);
+    moves.push([x.r, axis === 'x' ? d : 0, axis === 'y' ? d : 0]);
     at += x.b[i1] - x.b[i0] + gap;
   }
-  return out;
+  return moveEach(l, moves);
 }
 
 /** "3 things" in plain words: "2 walls and a sofa" is too long for the sheet's title; this counts them. */

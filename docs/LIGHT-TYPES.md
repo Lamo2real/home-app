@@ -13,7 +13,7 @@ everything else in the Plan (docs/LAYOUT-EDITOR.md).
 | Wall light | `wall` | on a wall face, facing into the room | a small sconce on a back plate | wash up and down the wall, small pool |
 | Chandelier | `chandelier` | hangs from the ceiling | a centre stem with `arms` arms, a bulb (or small shade) on each | wide, bright, many sparkle points |
 | Floor lamp | `floor_lamp` | stands on the floor | base, pole, shade | pool around it, glow through the shade |
-| Table lamp | `table_lamp` | stands on furniture (height = table top) | base, body, shade | small pool on the table and floor |
+| Table lamp | `table_lamp` | stands on furniture (height = table top; docs/LAYOUT-EDITOR.md "On the table"), else on the floor | base, body, shade | small pool on the table and floor |
 | Spotlight | `spot` | surface-mounted on the ceiling or a wall, can be aimed | a short can on a swivel | a narrow cone in the aimed direction |
 | Track lighting | `track` | a rail on the ceiling, `length` long, with `heads` heads | rail plus small aimed heads along it | one narrow cone per head, all aimed the same way |
 | Recessed spotlight / downlight | `recessed` | flush inside the ceiling | a thin trim ring with a dark lens | a tight cone straight down |
@@ -67,6 +67,8 @@ aim across its rail. The Plan (`ui/plan/lamps.tsx`) and the 3D view (`engine/bui
 - **Plan symbols are drawn to scale:** a strip and a track are lines of their real length, a wall light
   is a half-disc against its wall, and a chandelier shows its arms. Shade diameter shows as the circle
   around a lamp that has one.
+- **What is it?** (after a lamp is scanned, docs/HUE.md "Scan a lamp"): the same icons, big: Ceiling, Hanging
+  (pendant), Wall, Floor, Table, Strip, and the rest under More.
 - **Inspector**, for the selected light:
   - its type (changeable)
   - x and y in cm, and height above the floor in cm

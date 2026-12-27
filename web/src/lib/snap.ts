@@ -300,7 +300,8 @@ export function layoutSnapTargets(l: HomeLayout, mode: 'faces' | 'lines', skip: 
     centres.push(fp.centre);
   }
   for (const f of l.fixtures) {
-    if (f.id === skip.fixture) continue;
+    // The piece being dragged takes its own lamps with it: it does not snap to them.
+    if (f.id === skip.fixture || (skip.furniture !== undefined && f.standsOn === skip.furniture)) continue;
     if (f.kind === 'strip' || f.kind === 'track') for (const p of fixtureLineEnds(f)) points.push({ p, kind: 'end' });
     else points.push({ p: [f.position[0], f.position[2]], kind: 'end' });
   }

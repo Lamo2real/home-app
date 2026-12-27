@@ -6,7 +6,7 @@
 import type { FixtureKind, HomeLayout, RoomArchetype } from '../../../shared/contract';
 import { ARCHETYPES, catalogItem, fieldApplies, furnitureLabel, isFixtureKind, lampKind, lengthRange, FIXTURE_RANGES } from './catalog';
 import {
-  addFixture, addFurniture, addOpening, addRoomPolygon, addWall, deleteFixture, deleteFurniture, emptyLayout, newId, WALL_DEFAULTS, type FixtureProps, type Point,
+  addFixture, addFurniture, addOpening, addRoomPolygon, addWall, deleteFixture, deleteFurniture, emptyLayout, newId, restand, WALL_DEFAULTS, type FixtureProps, type Point,
 } from './layout-edit';
 import type { Flag, PlanResult, ProposedFurniture, ProposedLamp, RoomResult } from './layoutImport';
 
@@ -138,7 +138,8 @@ export type FillMerge = { layout: HomeLayout; added: number; skipped: number };
 export function applyRoomFill(base: HomeLayout, roomId: string, items: ReviewItem[], ids: { furniture?: () => string; fixture?: () => string } = {}): FillMerge {
   let l = base;
   let added = 0, skipped = 0;
-  for (const it of items) {
+  // Furniture first: a table lamp among them stands on its table.
+  for (const it of [...items].sort((a, b) => Number(a.type === 'lamp') - Number(b.type === 'lamp'))) {
     if (!it.accepted) continue;
     let next: HomeLayout;
     if (it.type === 'furniture') {
@@ -193,7 +194,9 @@ export function replaceRoomFill(base: HomeLayout, roomId: string, items: ReviewI
     return !same;
   });
   const fill = applyRoomFill(l, roomId, fresh, ids);
-  return { ...fill, removed, kept: linked.length, already };
+  // A kept lamp that stood on a table stands on the one read where it was.
+  const layout = linked.reduce((out, f) => (f.standsOn === undefined ? out : restand(out, f.id)), fill.layout);
+  return { ...fill, layout, removed, kept: linked.length, already };
 }
 
 /**

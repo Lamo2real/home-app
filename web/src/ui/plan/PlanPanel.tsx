@@ -2,9 +2,10 @@ import {
   AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignHorizontalSpaceAround, AlignStartHorizontal,
   AlignStartVertical, AlignVerticalSpaceAround, ClipboardCopy, CopyPlus,
 } from 'lucide-react';
+import { ScanButton } from '../settings/FindLamps';
 import { AlertTriangle, BringToFront, Camera, ChevronDown, ChevronUp, Copy, Eraser, Eye, EyeOff, Group as GroupIcon, Home as HomeIcon, Images, Lightbulb, Lock, LockOpen, Mountain, Plus, SendToBack, Trash2, Ungroup, X } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from 'react';
-import type { FixtureKind, HomeLayout, HomeState, RoomArchetype, Shade, ShadeStyle } from '../../../../shared/contract';
+import type { Fixture, FixtureKind, HomeLayout, HomeState, RoomArchetype, Shade, ShadeStyle } from '../../../../shared/contract';
 import {
   ARCHETYPES, carriesShade, catalogItem, fieldApplies, FIXTURE_RANGES, fixtureKindForArchetype, FLOORS, FURNITURE_CATALOG,
   FURNITURE_CATEGORIES, furnitureLabel, furnitureSize, LAMP_GROUPS, LAMP_KINDS, lampKind, lengthRange, resolveFixture, SHADE_STYLES,
@@ -701,6 +702,13 @@ function FurnitureInspector(p: Props & { id: string }) {
   );
 }
 
+/** What a table lamp stands on, as the panel says it. */
+function standsOn(l: HomeLayout, f: Fixture) {
+  const on = l.furniture.find((x) => x.id === f.standsOn);
+  if (on) return furnitureLabel(on.kind);
+  return f.position[1] === 0 ? 'the floor' : 'something not on the plan';
+}
+
 function FixtureInspector(p: Props & { id: string }) {
   const commit = useCommit(p.store);
   const f = p.layout.fixtures.find((x) => x.id === p.id);
@@ -724,7 +732,7 @@ function FixtureInspector(p: Props & { id: string }) {
     track: 'X and Y are the centre of the rail. Height is the ceiling it hangs from.',
     wall: 'X and Y are the point on the wall face. Height is above the floor.',
     floor_lamp: 'X and Y are where it stands. Height is the floor it stands on, usually 0.',
-    table_lamp: 'X and Y are where it stands. Height is the table top.',
+    table_lamp: 'X and Y are where it stands. Put it on a table and it moves with the table. Typing a height takes it off.',
     strip: 'X and Y are where the strip starts. Height is above the floor.',
     bulb: 'X and Y are where it is. Height is above the floor.',
   };
@@ -738,6 +746,7 @@ function FixtureInspector(p: Props & { id: string }) {
           onChange={(v) => p.store.editLayout((l) => linkFixture(l, id, v || null))} />
       </Group>
       <Group title="Position" note={where[f.kind]}>
+        {f.kind === 'table_lamp' && <p className="plan-note plan-stands">Stands on: {standsOn(p.layout, f)}</p>}
         <CmField label="X" value={f.position[0]} min={-COORD} max={COORD} onCommit={commit((l, v: number) => moveFixture(l, id, [v, cur(l).position[2]]))} />
         <CmField label="Y" value={f.position[2]} min={-COORD} max={COORD} onCommit={commit((l, v: number) => moveFixture(l, id, [cur(l).position[0], v]))} />
         <CmField label="Height" value={f.position[1]} min={0} max={SIZE} onCommit={commit((l, v: number) => setFixtureHeight(l, id, v))} />
@@ -903,7 +912,8 @@ function LampPicker(p: Props) {
   const touch = useTouch();
   const click = touch ? 'Tap' : 'Click';
   const line = kind === 'strip' || kind === 'track';
-  const where = kind === 'wall' ? `${click} near the wall where` : line ? `Drag on the plan along where` : `${click} the plan where`;
+  const table = kind === 'table_lamp';
+  const where = kind === 'wall' ? `${click} near the wall where` : line ? `Drag on the plan along where` : table ? `${click} the table where` : `${click} the plan where`;
   return (
     <>
       <section className="plan-group plan-your-lamps" aria-labelledby="plan-yours-h">
@@ -911,7 +921,7 @@ function LampPicker(p: Props) {
         {!p.home ? <p className="plan-note">Connect your Hue Bridge in Settings to place your real lights.</p>
           : unplaced.length === 0 ? <p className="plan-note">Every lamp is on the plan.</p> : (
           <>
-            <p className="plan-tool-help">{picked ? <>{where} <strong>{picked.name}</strong> is.</> : `${click} a lamp’s name, then the plan where it is.`}</p>
+            <p className="plan-tool-help">{picked ? <>{where} <strong>{picked.name}</strong> {table ? 'stands' : 'is'}.</> : `${click} a lamp’s name, then the plan where it is.`}</p>
             <ul className="plan-list" aria-label="Your lamps">
               {unplaced.map((l) => (
                 <li key={l.id}>
@@ -928,6 +938,7 @@ function LampPicker(p: Props) {
             </ul>
           </>
         )}
+        {p.home && <ScanButton />}
       </section>
       <section className="plan-group" aria-labelledby="plan-shapes-h">
         <h3 className="plan-group-title" id="plan-shapes-h">Lamp shapes</h3>

@@ -1,7 +1,7 @@
 /** The real backend client (CONTRACT.md §7; docs/HUE.md "Being gentle"). */
 import type {
-  ApiError, AppScene, CommandResult, DaylightResponse, DaylightSettings, HomeLayout, HomeState, LampSearch, LightCommand,
-  MeResponse, PeopleResponse, PersonResponse, Site, SkyResponse,
+  ApiError, AppScene, CommandResult, DaylightResponse, DaylightSettings, HomeLayout, HomeState, InstallCode,
+  LampIdentity, LampSearch, LightCommand, MeResponse, PeopleResponse, PersonResponse, Site, SkyResponse,
 } from '../../../shared/contract';
 import { findBuildings } from '../lib/building';
 import { deleteAccount, stopEmails } from '../lib/consent';
@@ -97,7 +97,10 @@ export class HueApiProvider implements Provider {
   async deleteScene(id: string) { await this.request('DELETE', `/scenes/${encodeURIComponent(id)}`); }
   async hueAuthorizeUrl() { return (await this.request<{ url: string }>('GET', '/hue/authorize')).url; }
   async unlinkHue() { await this.request('DELETE', '/hue/link'); }
-  async searchLamps(code?: string) { await this.request('POST', '/hue/search', code ? { code } : {}); }
+  async searchLamps(by?: string | InstallCode) {
+    await this.request('POST', '/hue/search', !by ? {} : typeof by === 'string' ? { code: by } : { installCode: by });
+  }
+  identifyLamp(mac: string) { return this.request<LampIdentity>('POST', '/hue/identify', { mac }); }
   lampSearch() { return this.request<LampSearch>('GET', '/hue/search'); }
   async setLampRoom(lightId: string, roomId: string) { await this.request('PUT', `/hue/lights/${encodeURIComponent(lightId)}/room`, { roomId }); }
 

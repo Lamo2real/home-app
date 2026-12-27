@@ -14,6 +14,7 @@ import { RoomPhotosPage } from './import/RoomPhotosPage';
 import { WindowViewsPage } from './import/WindowViewsPage';
 import { Opal, useGlow } from './parts/lamp';
 import { PlanPage } from './Plan';
+import { ScanFlow } from './ScanFlow';
 import { screenFor, screenLabel, tabFor } from './settings/routes';
 import { SettingsPage } from './settings/SettingsPage';
 import { hueNotLinked, Stage } from './Stage';
@@ -58,6 +59,7 @@ export function Shell(props: { email?: string; onSignOut?: () => void; onSignIn?
   const demo = useApp((s) => s.mode === 'demo'); // pretend lamps need no internet
   const lampOpen = useApp((s) => s.selection !== null);
   const notSaved = useApp((s) => s.notSaved);
+  const scanning = useApp((s) => s.scanning);
   const getApp = path === '/get-app';
   // /settings and /settings/<screen> are the Settings tab; /get-app lights it too (on the phone it is
   // reached from Settings) but is its own page, with no 3D view behind it.
@@ -115,6 +117,7 @@ export function Shell(props: { email?: string; onSignOut?: () => void; onSignIn?
         <WelcomeCard visible={current === '/' && !lampOpen && !touring} />
         <UpdatePrompt hold={current === '/plan' || touring} />
         <InstallDone />
+        {scanning && <ScanFlow />}
         {!online && !demo && <OfflineNote notSaved={notSaved && current === '/plan'} />}
         {/* On the Plan a change the server does not have yet keeps its small sign, also after Dismiss. */}
         {online && notSaved && current === '/plan' && !message && (

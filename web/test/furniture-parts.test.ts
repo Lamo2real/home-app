@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Fixture, FixtureKind, Furniture, HomeLayout } from '../../shared/contract';
 import { buildFixture, buildFurnitureItem } from '../src/engine/build';
-import { FURNITURE_CATALOG } from '../src/lib/catalog';
+import { FURNITURE_CATALOG, TOPS } from '../src/lib/catalog';
 import { cameraWorld, type Block } from '../src/lib/third-person';
 import { walkWorld, WALK } from '../src/lib/walk';
 
@@ -61,6 +61,22 @@ describe('furniture is in the way where it is drawn', () => {
     const low = f.kind === 'rug' || (f.position[1] ?? 0) > WALK.headroom ? [] : seen.filter((p) => p.y > WALK.stepOver);
     if (!low.length) expect(feet).toHaveLength(0);
     else expect(most(low.map((p) => least(feet.map((b) => outside(b, p)))))).toBeLessThan(0.045);
+  });
+});
+
+describe('a table lamp stands on a top that is drawn there', () => {
+  const flat = FURNITURE_CATALOG.filter((c) => TOPS.has(c.kind)).flatMap((c) => [[c.kind, c, 1], [c.kind, c, 1.3]] as const);
+  it.each(flat)('%s at %s', (_, c, k) => {
+    const f: Furniture = { id: 'f', kind: c.kind, roomId: 'a', position: [0, c.elevation ?? 0, 0], size: [c.size[0] * k, c.size[1] * k, c.size[2] * k] };
+    const top = f.position[1] + f.size![1];
+    // Where a lamp stands, nothing else is put: straight down on that spot is the top itself.
+    for (const [x, z] of [[0, 0], [-0.3 * f.size![0], 0.2 * f.size![2]]] as const) {
+      const o = buildFurnitureItem(f, { lamps: [[x, z]] });
+      o.updateMatrixWorld(true);
+      // A counter has a cupboard over it: the ray starts under that.
+      const hit = new THREE.Raycaster(new THREE.Vector3(x, top + 0.3, z), new THREE.Vector3(0, -1, 0)).intersectObject(o, true).find((h) => !h.object.userData.decor);
+      expect(hit?.point.y).toBeCloseTo(top, 2);
+    }
   });
 });
 

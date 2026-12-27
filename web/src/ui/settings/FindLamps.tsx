@@ -2,8 +2,8 @@
  * Find new lamps (docs/HUE.md "Finding new lamps"; CONTRACT.md v1.27): one button, the wait, each lamp that turned up
  * with "Which room is it in?", and what to do when none did.
  */
-import { Check, Search } from 'lucide-react';
-import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { Check, QrCode, Search } from 'lucide-react';
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import type { Light } from '../../../../shared/contract';
 import { lampCode, watchSearch } from '../../lib/find-lamps';
 import { playSound } from '../../lib/sound';
@@ -14,15 +14,15 @@ import { LampMark } from '../parts/room';
 import { useHeading } from './headings';
 import '../../styles/my-lights.css';
 
-/** What a search that failed says, by the API's error code. */
-function searchTrouble(code: string): string {
+/** What a search that failed says, by the API's error code. `retry`: the press that starts it over. */
+export function searchTrouble(code: string, retry = 'press Find new lamps again'): string {
   switch (code) {
     case 'hue_search_unavailable':
       return 'Lumen can’t search with your bridge. Add the lamp in the Hue app: tap Add device, then Lights. It shows up here.';
-    case 'hue_rate_limited': return 'Hue is busy. Wait a minute, then press Find new lamps again.';
+    case 'hue_rate_limited': return `Hue is busy. Wait a minute, then ${retry}.`;
     case 'hue_not_linked': return 'Your lights are not connected any more. Connect them again first.';
-    case 'network': return 'No connection. Check your internet, then press Find new lamps again.';
-    default: return 'Your Hue Bridge didn’t answer. Check it has power, then press Find new lamps again.';
+    case 'network': return `No connection. Check your internet, then ${retry}.`;
+    default: return `Your Hue Bridge didn’t answer. Check it has power, then ${retry}.`;
   }
 }
 
@@ -95,10 +95,7 @@ export function FindLamps({ primary }: { primary?: boolean }) {
       {nothing && <p className="set-label" role="status">No new lamp yet. Switch it on near the Hue Bridge and try again.</p>}
       {trouble && <p className="notice warn" role="alert">{searchTrouble(trouble)}</p>}
       {searching ? (
-        <div className="find-wait" role="status">
-          <span className="spinner" aria-hidden="true" />
-          <p><b>Searching…</b> Keep the new lamp switched on. This can take 2 minutes.</p>
-        </div>
+        <SearchWait />
       ) : (
         <div className="set-actions">
           {cannot
@@ -108,6 +105,7 @@ export function FindLamps({ primary }: { primary?: boolean }) {
                 <Search size={18} aria-hidden="true" /> Find new lamps
               </button>
             )}
+          <ScanButton />
         </div>
       )}
       {nothing && (
@@ -128,8 +126,31 @@ export function FindLamps({ primary }: { primary?: boolean }) {
   );
 }
 
+/** The wait while the bridge looks. */
+export function SearchWait() {
+  return (
+    <div className="find-wait" role="status">
+      <span className="spinner" aria-hidden="true" />
+      <p><b>Searching…</b> Keep the new lamp switched on. This can take 2 minutes.</p>
+    </div>
+  );
+}
+
+/** Opens "Scan a lamp" (docs/HUE.md "Scan a lamp"). */
+export function ScanButton() {
+  const store = useAppStore();
+  const home = useApp((s) => s.home);
+  return (
+    <button type="button" className="btn large" disabled={!home} onClick={() => store.openScan()}>
+      <QrCode size={18} aria-hidden="true" /> Scan a lamp
+    </button>
+  );
+}
+
 /** One lamp that turned up: its switch, and the rooms to put it in. */
-function FoundLamp({ lamp, moving, onMoving }: { lamp: Light; moving: boolean; onMoving: (on: boolean) => void }) {
+export function FoundLamp({ lamp, moving, onMoving, children }: {
+  lamp: Light; moving: boolean; onMoving: (on: boolean) => void; children?: ReactNode;
+}) {
   const store = useAppStore();
   const rooms = useApp((s) => s.home?.rooms) ?? [];
   const view = useApp((s) => viewLight(s, lamp.id));
@@ -175,6 +196,7 @@ function FoundLamp({ lamp, moving, onMoving }: { lamp: Light; moving: boolean; o
         </div>
       ) : <p className="set-help">The Hue app has no rooms yet. Make one there and put the lamp in it.</p>}
       {failed && <p className="find-bad" role="alert">{failed}</p>}
+      {children}
     </li>
   );
 }

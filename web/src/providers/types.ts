@@ -1,7 +1,7 @@
 /** The `Provider` interface the store talks to, and `ProviderError` for the API error shape (CONTRACT.md §7). */
 import type {
-  AppScene, Consent, CommandResult, DaylightResponse, DaylightSettings, HomeLayout, HomeState, LampSearch, LightCommand,
-  MeResponse, Site, Person, SkyResponse,
+  AppScene, CommandResult, Consent, DaylightResponse, DaylightSettings, HomeLayout, HomeState, InstallCode, LampIdentity,
+  LampSearch, LightCommand, MeResponse, Site, Person, SkyResponse,
 } from '../../../shared/contract';
 import type { BuildingCandidate } from '../lib/building';
 
@@ -23,9 +23,12 @@ export interface Provider {
   unlinkHue(): Promise<void>;
   /**
    * Find new lamps (CONTRACT v1.27 `POST /api/hue/search`, docs/HUE.md): the bridge looks for bulbs, with the code
-   * printed on one if it is given.
+   * printed on one (a string) or what its QR code holds (v1.28) if it is given. A bridge that will not take a QR's
+   * install code is a `ProviderError` `hue_code_refused`.
    */
-  searchLamps(code?: string): Promise<void>;
+  searchLamps(by?: string | InstallCode): Promise<void>;
+  /** `POST /api/hue/identify` (v1.28): which lamp has a scanned address. Reads only. */
+  identifyLamp(mac: string): Promise<LampIdentity>;
   /** `GET /api/hue/search`: whether it is still looking. */
   lampSearch(): Promise<LampSearch>;
   /** `PUT /api/hue/lights/{id}/room`: puts the lamp in that Hue room. */

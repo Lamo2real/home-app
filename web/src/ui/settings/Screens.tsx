@@ -633,7 +633,7 @@ export function HelpScreen() {
     },
     {
       q: 'Put my lamps where they really are', Icon: House,
-      a: 'Open the Plan and press Lamp. Under Your lamps one is picked: tap where it hangs or stands, and the next one is picked. To move a lamp, press Select and drag it.',
+      a: 'Open the Plan and press Lamp. Under Your lamps one is picked: tap where it hangs or stands, and the next one is picked. A table lamp tapped on a table stands on it. Press Scan a lamp to find one by its square code. To move a lamp, press Select and drag it.',
       button: { label: 'Open the Plan', go: () => navigate('/plan') },
     },
     {
@@ -658,7 +658,7 @@ export function HelpScreen() {
     },
     {
       q: 'How do I add a new bulb?', Icon: Lightbulb,
-      a: 'Screw it in and switch it on, near the Hue Bridge. Open My lights and press Find new lamps. Or add it in the Hue app: tap Add device, then Lights.',
+      a: 'Screw it in and switch it on, near the Hue Bridge. Open My lights and press Scan a lamp, then point the camera at the square code on it. No code? Press Find new lamps. Or add it in the Hue app: tap Add device, then Lights.',
       button: { label: 'Open My lights', go: () => navigate(settingsPath('lights')) },
     },
     {

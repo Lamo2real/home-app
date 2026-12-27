@@ -128,7 +128,10 @@ test('the Lamp tool places all 11 light types, grouped, each with its own icon',
     await expect(page.locator('.plan-panel-title h2')).toHaveText(label);
   }
   expect((await layout(page)).fixtures.filter((f) => f.kind === 'floor_lamp').at(-1)!.position[1]).toBe(0);
-  expect((await layout(page)).fixtures.filter((f) => f.kind === 'table_lamp').at(-1)!.position[1]).toBe(0.75);
+  // A table lamp stands on what was tapped: that table's top, or the floor.
+  const sample = await layout(page), tl = sample.fixtures.filter((f) => f.kind === 'table_lamp').at(-1)!;
+  const under = sample.furniture.find((f) => f.id === tl.standsOn);
+  expect(tl.position[1]).toBe(under ? under.position[1] + under.size![1] : 0);
 
   // A wall light snaps onto the nearest wall face and faces into the room.
   await pickLamp(page, 'Wall light');

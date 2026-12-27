@@ -4,7 +4,7 @@ import {
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType } from 'react';
 import type { FurnitureCategory } from '../lib/catalog';
 import {
-  deleteElement, DOOR_DEFAULTS, duplicateElement, elementBounds, newId, nudge, rotateFurniture, setFixtureRotation, validate, WINDOW_DEFAULTS, type ElementRef, type NudgeDirection,
+  deleteElement, DOOR_DEFAULTS, duplicateElement, elementBounds, newId, nudge, rotateFurniture, setFixtureRotation, standWords, validate, WINDOW_DEFAULTS, type ElementRef, type NudgeDirection,
   type WallKeep,
 } from '../lib/layout-edit';
 import { fixtureKindForArchetype, furnitureLabel, lampKind } from '../lib/catalog';
@@ -382,11 +382,30 @@ export function PlanPage() {
     if (tool === 'lamp' && options.lampLight && !unplaced.some((l) => l.id === options.lampLight)) setOptions((o) => withLamp(o, unplaced[0]));
   }, [tool, options.lampLight, unplaced]);
 
+  // A scanned lamp (docs/HUE.md "Scan a lamp"): shown where it is when it has a place, else picked with its kind, so
+  // one tap places it. Never a second place for the same lamp.
+  const lampForPlan = useApp((s) => s.lampForPlan);
+  const scanned = useRef<string | null>(null);
+  useEffect(() => {
+    if (!lampForPlan) return;
+    const { lightId, kind } = lampForPlan;
+    store.setLampForPlan(null);
+    const placed = store.get().layout.fixtures.find((f) => f.hueLightId === lightId);
+    if (placed || !kind) { setTool('select'); selectOne(placed ? { type: 'fixture', id: placed.id } : null); return; }
+    setTool('lamp');
+    setOptions((o) => ({ ...o, lampLight: lightId, lampKind: kind }));
+    setPicked(true);
+    scanned.current = lightId;
+  }, [lampForPlan, store, setTool, selectOne]);
+
   // Plan edits committed (add, delete; undo and redo in the store) play the success sound.
   const onCreated = useCallback((ref: ElementRef) => {
     playSound('success');
     // One of your lamps got its place: the next one is picked, and the tool stays on.
-    const at = tool === 'lamp' && ref.type === 'fixture' ? unplaced.findIndex((l) => l.id === options.lampLight) : -1;
+    // A scanned lamp is the only one asked for: after its tap it is picked, not the next one.
+    const one = scanned.current !== null && scanned.current === options.lampLight;
+    scanned.current = null;
+    const at = !one && tool === 'lamp' && ref.type === 'fixture' ? unplaced.findIndex((l) => l.id === options.lampLight) : -1;
     const rest = at < 0 ? [] : unplaced.filter((l) => l.id !== options.lampLight);
     if (rest.length) {
       setOptions((o) => withLamp(o, rest[at] ?? rest[0]));
@@ -410,6 +429,22 @@ export function PlanPage() {
     const t = setTimeout(() => setGoneNote(null), 8000);
     return () => clearTimeout(t);
   }, [goneNote]);
+  // A table lamp put on a table or taken off one is said once (docs/LAYOUT-EDITOR.md "On the table").
+  const [standNote, setStandNote] = useState<string | null>(null);
+  const stoodIn = useRef(layout);
+  useEffect(() => {
+    const was = stoodIn.current, said = history.canUndo ? standWords(was, layout) : null;
+    stoodIn.current = layout;
+    const links = (l: HomeLayout) => l.fixtures.map((f) => f.standsOn ?? '').join();
+    // What was said is taken back once it may not be so any more (an Undo, say).
+    if (said) setStandNote(said);
+    else if (links(was) !== links(layout)) setStandNote(null);
+  }, [layout, history.canUndo]);
+  useEffect(() => {
+    if (!standNote) return;
+    const t = setTimeout(() => setStandNote(null), 6000);
+    return () => clearTimeout(t);
+  }, [standNote]);
   const onDelete = useCallback(() => {
     if (group.length) {
       const refs = free(group);
@@ -440,7 +475,7 @@ export function PlanPage() {
   }, [store, pickGroup]);
   const onCopy = useCallback((cut = false) => {
     const refs = picked_();
-    const c = copyRefs(store.get().layout, refs);
+    const c = copyRefs(store.get().layout, refs, { riders: !cut });
     if (!c) return;
     clip.current = { clip: c, pasted: cut ? -1 : 0 };
     setHasClip(true);
@@ -584,7 +619,7 @@ export function PlanPage() {
   groupRef.current = group;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (confirm || e.defaultPrevented) return;
+      if (confirm || e.defaultPrevented || store.get().scanning) return;
       const mod = e.metaKey || e.ctrlKey;
       const typing = isTyping(e.target);
       const key = e.key.toLowerCase();
@@ -692,7 +727,7 @@ export function PlanPage() {
     : tool === 'furniture' && picked ? { text: `${verb} the plan to place the ${pieceName}`, action: 'cancel', change: true }
     // A phone's sheet may be down with a lamp picked: the line says which one the next tap places.
     : tool === 'lamp' && (picked || (phone && !sheetOpen && lampName)) ? {
-      text: lampName ? `${verb} the plan where ${lampName} is` : `${verb} the plan to place the ${lampKind(options.lampKind).label.toLowerCase()}`,
+      text: lampName ? (options.lampKind === 'table_lamp' ? `${verb} the table where ${lampName} stands` : `${verb} the plan where ${lampName} is`) : `${verb} the plan to place the ${lampKind(options.lampKind).label.toLowerCase()}`,
       action: 'cancel', change: true,
     }
     : null;
@@ -829,9 +864,12 @@ export function PlanPage() {
         {goneNote && !drawing && (
           <div className="plan-drawing glass" data-testid="photos-gone-note"><span role="status">{goneNote}</span></div>
         )}
+        {standNote && !goneNote && !drawing && (
+          <div className="plan-drawing plan-stand-note glass" data-testid="stand-note"><span role="status">{standNote}</span></div>
+        )}
         {drawing && (
           <div className="plan-drawing glass">
-            <span role="status">{drawing.text}</span>
+            <span role="status">{standNote ?? drawing.text}</span>
             {drawing.change && (
               <button className="btn small ghost" onClick={onDrawingChange}>{tool === 'door' || tool === 'window' ? 'Width' : 'Change'}</button>
             )}
@@ -850,7 +888,7 @@ export function PlanPage() {
         open={sheetOpen} onToggle={() => setSheetOpen((o) => !o)} onOpen={setSheetOpen}
         wallKeep={wallKeep} onWallKeep={setWallKeep} alsoHere={alsoHere} onCancelTool={() => setTool('select')}
         // The tip stands in the panel, never on the plan: there it would lie over room names.
-        phone={phone} notice={notice} tip={tip && !goneNote && !drawing ? { id: tip, text: hintText(tip, touch, { bar: barShown, closed: phone && !sheetOpen }), onGot: () => gotIt(tip) } : undefined}
+        phone={phone} notice={notice} tip={tip && !goneNote && !standNote && !drawing ? { id: tip, text: hintText(tip, touch, { bar: barShown, closed: phone && !sheetOpen }), onGot: () => gotIt(tip) } : undefined}
         group={group} onGroup={pickGroup} onAlign={onAlign} onSpread={onSpread} onCopy={() => onCopy()} onSelectSimilar={onSelectSimilar}
         onPickMore={() => { setMany(true); playSound('success'); }} picking={many} onShowKeys={() => setKeysOpen(true)}
       />

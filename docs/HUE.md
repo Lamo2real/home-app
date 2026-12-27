@@ -88,6 +88,8 @@ device" does, and asks which room each found lamp is in.
 | Find the search service | `GET /route/clip/v2/resource/zigbee_device_discovery` → `data[0].id`, `status` `ready` or `active` | `hue/lamps.py` |
 | Start | `PUT …/zigbee_device_discovery/{id}` `{"action":{"action_type":"search"}}`, with a code also `"search_codes":["1A2B3C"]` inside `action` | `search_body` |
 | Choose a room | `PUT …/room/{id}` `{"children":[…]}`: the whole list, with the lamp's **device**; a device is in one room | `room_changes` |
+| Start with a QR's install code | `PUT …/zigbee_device_discovery/{id}` `{"add_install_codes":{"install_codes":[{"mac_address":"…","ic":"<36 hex>"}]}}`, then the search | `add_install_code` |
+| Which lamp is at an address | `GET /route/clip/v2/resource`: `zigbee_connectivity` has `mac_address` and `owner` (device), the device's `services` has the light | `lamp_at` |
 
 The code is the six characters (0-9, A-F) printed on a lamp; a typed letter O is read as 0.
 `search_allow_default_link_key` is never sent: it lets a lamp join with the well-known Zigbee key. A room move
@@ -99,6 +101,13 @@ before 10 s, and stops after 2 minutes. A bridge with no search service, or a 40
 
 A new lamp that Hue has in no room yet is still given a place on the plan when it appears
 (docs/LAYOUT-EDITOR.md "Lamps that are not on the plan"). Choosing its room moves it to that room on the plan too.
+
+**A scanned lamp** (CONTRACT.md v1.28). `POST /api/hue/identify` only reads, so it names a lamp Hue already has
+(one added in the Hue app too) whatever the bridge does with install codes. A search given a QR's install code first
+looks for `add_install_codes` on the search service. If the bridge refuses the code on its own, it is sent once more
+with the search in the same `PUT`. No such field, or a refusal, is `hue_code_refused`: add the lamp in the Hue app,
+then scan it again. The install code is the lamp's secret: it goes from the request to the bridge and is never
+logged, stored or put in a URL or an error.
 
 The shapes come from community copies, not from Philips' own pages: openhue-api
 (`github.com/openhue/openhue-api` `src/zigbee_device_discovery/`), aiohue
@@ -112,11 +121,47 @@ The shapes come from community copies, not from Philips' own pages: openhue-api
 3. That the cloud accepts the room `PUT` from this app.
 4. That the Remote API has no event stream, so the app has to poll; a found lamp may show up later than the search.
 5. A lamp still paired with another bridge may not be found at all until it is reset or added by its code.
+6. That a bridge takes a QR's install code (`add_install_codes`) through the cloud. Only a real bulb can tell.
 
 **How the owner tries it.** Take a spare or reset Hue bulb, screw it in near the bridge and switch it on. Press
 **Find new lamps** and wait. If it is found, choose its room and check in the Hue app that it is in that room and
 that the room kept its other lamps. If the screen says it can't search, or nothing is found with or without the
 code, add the bulb in the Hue app and note which message showed (CloudWatch has the status Hue answered with).
+
+## Scan a lamp
+
+**Scan a lamp** stands next to **Find new lamps** in My lights and under **Your lamps** in the Plan's Lamp tool. It
+goes from the lamp's code to its place (`ui/ScanFlow.tsx`):
+
+1. **The code.** A lamp Hue already has is named ("This is Arc lamp."): **Show it on the plan** picks it there, where
+   its type can be changed or it can be moved; a lamp with no place goes on to step 3. An unknown one offers **Add
+   this lamp**. Only that press writes to the bridge.
+2. **Adding.** The search of "Finding new lamps", with the code's install code (or the typed 6 characters): the same
+   wait, then the lamp with its switch and its room. A bridge that refuses the code, or cannot search: "Add it in the
+   Hue app, then scan it again. Lumen will know which one it is." There is no "Try again": it would be refused again.
+3. **What is it?** Big pictures: Ceiling, Hanging, Wall, Floor, Table, Strip, and the other types under **More**.
+4. **Place it.** The Plan opens with that lamp and type picked: one tap places it, and the tool goes back to Select. A
+   table lamp tapped on a table stands on it (docs/LAYOUT-EDITOR.md "On the table").
+
+A Hue lamp is never placed twice. While the sheet is open, a lamp that turns up is not given a place by itself
+(`store.holdNewLamps`). In the demo, **Try with a pretend lamp** walks the whole way with a made-up code.
+
+`ui/ScanLamp.tsx` is the first step: it finds out which lamp is in the person's hand, and only reports it
+(`onFound({mac, code})` or `onFound({serial})`); it calls no API.
+
+A Hue lamp's square code reads `HUE:Z:<36 hex> M:<16 hex> D:<..> A:<4 digits>` (`lib/hue-qr.ts`). M is the lamp's
+Zigbee address. Z is its install code, a secret: never logged, stored or put in a URL, and no real one is ever
+committed. A Matter code (`MT:`) can't be used with a Hue Bridge. The 6 characters printed on a lamp are not in
+the square code.
+
+- The camera starts only on a tap, asks for the back camera, and stops when a lamp's code is read, when the sheet
+  closes and when the page is hidden (it starts again on return). The address is not changed while it is on.
+- "Take a photo" and typing the 6 characters are beside it. A refused or missing camera leaves both.
+- The reader is `lib/qr-read.ts`: the browser's `BarcodeDetector`. Where there is none (iPhone, Safari, Firefox),
+  the `qr` library reads it in a worker (`lib/qr-library.ts`), so the camera picture stays smooth. Nothing is
+  downloaded from anywhere else.
+- In the desktop app the camera is never asked for (macOS ends an app that has no words for it): it says to scan
+  with a phone, and offers typing.
 
 ## Being gentle
 
@@ -166,3 +211,6 @@ Unlinking (`DELETE /api/hue/link`) only forgets them on our side. To also revoke
 11. **Find new lamps** with a spare bulb (see "Finding new lamps"): it is found, or the screen says how to add it.
 12. Choose the found lamp's room: the Hue app shows it there, and every lamp that was in the room still is.
 13. Search with the 6-character code of a second bulb, if there is one.
+14. Scan the QR code of a lamp that is already added: Lumen says which one it is.
+15. Scan the QR code of a new bulb and add it: it is found, or the screen says to add it in the Hue app (CloudWatch
+    says `hue takes no install codes` or `hue refused the install code`, never the code).

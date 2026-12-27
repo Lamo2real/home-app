@@ -4,7 +4,7 @@
  */
 import { useRef, useSyncExternalStore } from 'react';
 import type {
-  AppScene, Building, CommandResult, FixtureKind, HomeLayout, HomeState, Light, LightCommand, LightTarget, MeResponse, Site, SkyResponse,
+  AppScene, Building, CommandResult, Fixture, FixtureKind, HomeLayout, HomeState, Light, LightCommand, LightTarget, MeResponse, Site, SkyResponse,
   TimeOfDay, Wall,
 } from '../../../shared/contract';
 import { cleanBuilding } from '../lib/building';
@@ -14,8 +14,8 @@ import { BUILT_IN_SCENES, intendedHome, matches, planScene, toCommand } from '..
 import { matchRooms, placeLights, unlinkedCopy } from '../lib/placement';
 import { replaceable, roomsFromHue, swapsHome } from '../lib/rooms-from-hue';
 import {
-  cleanFixture, elementExists, emptyLayout, History, JOIN_TOLERANCE, moveFixture as moveLayoutFixture, normalizeNorth,
-  setBuilding, setFixtureHeight, setFixtureRotation, setSite, updateRoom, validLatitude, validLongitude, wallMount, withWindowIds,
+  cleanFixture, elementExists, emptyLayout, followPiece, gatherLamps, History, JOIN_TOLERANCE, moveFixture as moveLayoutFixture, normalizeNorth,
+  setBuilding, setFixtureHeight, setFixtureRotation, setSite, settleLamps, standLamp, updateRoom, validLatitude, validLongitude, wallMount, withWindowIds,
   type ElementRef, type Point,
 } from '../lib/layout-edit';
 import type { Provider } from '../providers/types';
@@ -62,6 +62,10 @@ export type AppState = {
   editMode: boolean;
   /** Element selected on the Plan (docs/LAYOUT-EDITOR.md). */
   planSelection: ElementRef | null;
+  /** The "Scan a lamp" sheet is open (docs/HUE.md "Scan a lamp"). */
+  scanning: boolean;
+  /** A scanned lamp the Plan is to show (it has a place) or to place next, as `kind`. The Plan takes it, once. */
+  lampForPlan: { lightId: string; kind?: FixtureKind } | null;
   layoutHistory: { canUndo: boolean; canRedo: boolean };
   /** A save of the floor plan did not work, and the server still does not have it: the Plan says so. */
   notSaved: boolean;
@@ -545,7 +549,22 @@ export function rebaseLayout(base: HomeLayout | null, local: HomeLayout, fresh: 
     rs = rs.map((r) => (r.id !== item.id && r.hueRoomId === item.hueRoomId ? (({ hueRoomId: _d, ...rest }) => rest)(r) : r));
   }
   next.rooms = rs;
-  return next;
+  // A table moved on one device with a lamp put on it on the other: the lamp follows the table from where it was on
+  // the side that put the lamp there. With the table gone it stands on what is under it, never in the air.
+  const were = new Map(base?.fixtures.map((x) => [x.id, x]));
+  const mineNow = new Map(local.fixtures.map((x) => [x.id, x]));
+  const theirsNow = new Map(fresh.fixtures.map((x) => [x.id, x]));
+  const spot = (x: Fixture) => canon([x.position, x.standsOn]);
+  next.fixtures = next.fixtures.map((x) => {
+    const here = mineNow.get(x.id), was = were.get(x.id);
+    const byMe = !!here && (!was || spot(here) !== spot(was));
+    const on = (byMe ? here : theirsNow.get(x.id))?.standsOn;
+    if (on === undefined || x.kind !== 'table_lamp') return x;
+    if (!next.furniture.some((f) => f.id === on)) return standLamp(next, x);
+    const from = (byMe ? local : fresh).furniture.find((f) => f.id === on);
+    return from ? followPiece(next, { ...x, standsOn: on }, from) : x;
+  });
+  return settleLamps(next);
 }
 
 /** The same walls, rooms, furniture and lamps: nothing drawn differs. */
@@ -634,6 +653,10 @@ export class Store {
   private visible = document.visibilityState === 'visible';
   /** Hue light ids auto-placement has already seen, per bridge (also kept in localStorage). */
   private offered = new Map<string, Set<string>>();
+  /** While a lamp is being scanned: the lamps there were before. */
+  private holding: ReadonlySet<string> | null = null;
+  /** Lamps that turned up during a scan: their owner places them, never auto-placement. */
+  private byHand = new Set<string>();
   /** Live: the 30 s sun step and the weather refresh, running only while visible and in use. */
   private liveRunning = false;
   private sunTimer: ReturnType<typeof setInterval> | null = null;
@@ -679,6 +702,8 @@ export class Store {
       now: Date.now(),
       editMode: false,
       planSelection: null,
+      scanning: false,
+      lampForPlan: null,
       layoutHistory: { canUndo: false, canRedo: false },
       notSaved: false,
       lastSync: null,
@@ -1030,9 +1055,10 @@ export class Store {
       this.offered.set(key, all);
       writeItem(key, JSON.stringify([...all]));
     }
-    if (layout.placeholder) return null;
+    if (this.holding) for (const id of ids) if (!this.holding.has(id)) this.byHand.add(id);
+    if (layout.placeholder) return this.byHand.size ? new Set(ids.filter((id) => !this.byHand.has(id))) : null;
     // First sight of this bridge on an edited layout: nothing is new, nothing is placed.
-    return new Set(seen ? ids.filter((id) => !seen.has(id)) : []);
+    return new Set(seen ? ids.filter((id) => !seen.has(id) && !this.byHand.has(id)) : []);
   }
 
   // ---------- commands ----------
@@ -1676,7 +1702,9 @@ export class Store {
       if (!f) return l;
       const to: Point = [position[0], position[2]];
       const mount = f.kind === 'wall' ? wallMount(l, to) : null;
-      const moved = setFixtureHeight(moveLayoutFixture(l, fixtureId, mount?.at ?? to), fixtureId, position[1]);
+      const there = moveLayoutFixture(l, fixtureId, mount?.at ?? to);
+      // A table lamp's height is what it stands on where it was let go, not where the drag held it.
+      const moved = f.kind === 'table_lamp' ? there : setFixtureHeight(there, fixtureId, position[1]);
       return mount ? setFixtureRotation(moved, fixtureId, mount.rotation) : moved;
     });
   }
@@ -1698,11 +1726,13 @@ export class Store {
    * key per gesture, e.g. a drag, so the whole drag undoes at once). Saved like every layout
    * change. True when the layout changed.
    */
-  editLayout(op: (layout: HomeLayout) => HomeLayout, opts: { coalesceKey?: string } = {}): boolean {
+  editLayout(op: (layout: HomeLayout) => HomeLayout, opts: { coalesceKey?: string; dragging?: boolean } = {}): boolean {
     const current = this.state.layout;
     // A window drawn, or a door made a window, gets its id in the same step (docs/WINDOW-VIEWS.md "Window ids").
-    const result = withWindowIds(op(current));
-    if (result === current) return false;
+    const made = withWindowIds(op(current));
+    if (made === current) return false;
+    // A table drawn or moved over a lamp on the floor takes it up, in the same step; a drag does when it ends.
+    const result = opts.dragging ? made : gatherLamps(current, made);
     this.anchorHistory();
     const next = result.version === current.version ? result : { ...result, version: current.version };
     this.history.push(next, opts.coalesceKey ?? null);
@@ -1711,7 +1741,15 @@ export class Store {
   }
 
   /** Ends the current coalesced gesture: the next edit is its own undo step even with the same key. */
-  endLayoutGesture() { this.history.breakCoalescing(); }
+  endLayoutGesture() {
+    const before = this.history.beforeGesture, now = this.state.layout;
+    const stood = before ? gatherLamps(before, now) : now;
+    if (stood !== now) {
+      this.history.amend(stood);
+      this.applyLayout(stood);
+    }
+    this.history.breakCoalescing();
+  }
 
   undoLayout(): boolean {
     this.anchorHistory();
@@ -1748,6 +1786,19 @@ export class Store {
     // The sample is a floor plan: the home stays where it is (and faces the way it did).
     const site = this.state.layout.site;
     this.editLayout(() => ({ ...layout, placeholder: false, ...(site ? { site } : {}) }));
+  }
+
+  openScan() { this.set({ scanning: true }); }
+  closeScan() { this.set({ scanning: false }); }
+  setLampForPlan(lampForPlan: AppState['lampForPlan']) { this.set({ lampForPlan }); }
+
+  /**
+   * While a lamp is scanned (docs/HUE.md "Scan a lamp") a lamp that turns up is not given a place by itself: the
+   * owner places it. Returns how to stop.
+   */
+  holdNewLamps(): () => void {
+    this.holding = new Set(this.state.home?.lights.map((l) => l.id));
+    return () => { this.holding = null; };
   }
 
   setPlanSelection(planSelection: ElementRef | null) {
@@ -1908,7 +1959,7 @@ export class Store {
   /** The server's copy, checked. Null when it has none. */
   private async readLayout(): Promise<HomeLayout | null> {
     const loaded = await this.provider.getLayout();
-    return loaded && withCleanBuilding(withCleanSite(loaded));
+    return loaded && settleLamps(withCleanBuilding(withCleanSite(loaded)));
   }
 
   /** `local` with everything changed here since the server's last known copy, on top of `theirs`. */

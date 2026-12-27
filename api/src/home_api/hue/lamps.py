@@ -1,4 +1,5 @@
-"""Finding new lamps and putting one in a room (CONTRACT.md v1.27; docs/HUE.md "Finding new lamps").
+"""Finding new lamps, naming one from its QR code and putting one in a room (CONTRACT.md v1.27 and v1.28;
+docs/HUE.md "Finding new lamps").
 
 NOT VERIFIED over Hue's cloud: the shapes come from community copies of CLIP v2, and nothing here has been sent to a
 real bridge. The routes are in home_api/routes/hue.py.
@@ -12,9 +13,13 @@ import httpx
 
 from home_api.errors import ApiError
 from home_api.hue.client import HueApiError, HueClient, retry_after
+from home_api.hue.commands import CommandSender
+from home_api.log import logger
 from home_api.models import ID_RE
 
 DISCOVERY = "zigbee_device_discovery"
+# The search service has this field on a bridge that takes a lamp's install code (the code in its QR).
+INSTALL_CODES = "add_install_codes"
 # What Hue answers when a call is not there, or not allowed, through the cloud.
 NOT_OFFERED = frozenset({403, 404, 405})
 
@@ -31,6 +36,58 @@ def search_body(code: str | None) -> dict[str, Any]:
     if code:
         action["search_codes"] = [code]
     return {"action": action}
+
+
+def add_install_code(sender: CommandSender, path: str, mac: str, code: str, deadline: float) -> bool:
+    """Hand the bridge a lamp's install code and start a search. False: the bridge said no. Any other failure is a
+    `HueApiError`. The body and Hue's answer to it are never logged: both can hold the code."""
+    add: dict[str, Any] = {INSTALL_CODES: {"install_codes": [{"mac_address": mac, "ic": code}]}}
+    resp = sender.put(path, add, deadline)
+    if _said_no(resp):
+        # A bridge may want the search in the same request: once more with both.
+        resp = sender.put(path, {**add, **search_body(None)}, deadline)
+    elif resp.status_code < 300:
+        done(resp, DISCOVERY)
+        resp = sender.put(path, search_body(None), deadline)
+    if _said_no(resp):
+        logger.info("hue refused the install code", extra={"status": resp.status_code})
+        return False
+    done(resp, DISCOVERY)
+    return True
+
+
+def _said_no(resp: httpx.Response) -> bool:
+    """Hue read the request and would not do it: a 4xx that is not about the link (401) or the pace (429), or errors
+    with no data."""
+    if 400 <= resp.status_code < 500:
+        return resp.status_code not in (401, 429)
+    if resp.status_code >= 300:
+        return False
+    try:
+        body = resp.json()
+        return bool(body.get("errors")) and not body.get("data")
+    except (ValueError, AttributeError):
+        return False
+
+
+def lamp_at(everything: list[dict[str, Any]], mac: str) -> str | None:
+    """The light at a Zigbee address (lower case): `zigbee_connectivity` has the address and names the device, the
+    device names its light. None when no lamp Hue knows has it."""
+    owners = [
+        r.get("owner")
+        for r in everything
+        if r.get("type") == "zigbee_connectivity" and str(r.get("mac_address", "")).lower() == mac
+    ]
+    devices = {o.get("rid") for o in owners if isinstance(o, dict) and o.get("rtype") == "device"}
+    for device in everything:
+        if device.get("type") != "device" or device.get("id") not in devices:
+            continue
+        for service in device.get("services") or []:
+            if isinstance(service, dict) and service.get("rtype") == "light":
+                rid = str(service.get("rid", ""))
+                if ID_RE.match(rid):
+                    return rid
+    return None
 
 
 def done(resp: httpx.Response, path: str) -> None:

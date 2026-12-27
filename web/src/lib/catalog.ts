@@ -73,6 +73,13 @@ export function catalogItem(kind: string): CatalogItem | undefined {
 export const furnitureSize = (f: Pick<Furniture, 'kind' | 'size'>): [number, number, number] =>
   f.size ?? catalogItem(f.kind)?.size ?? UNKNOWN_FURNITURE_SIZE;
 
+/**
+ * Kinds with a flat top things stand on: a table lamp stands on one (docs/LAYOUT-EDITOR.md "On the table"), and a TV
+ * in front of a window has its foot on one. The top is the piece's underside plus its height (web/test/furniture-parts.test.ts
+ * holds that against the drawing).
+ */
+export const TOPS: ReadonlySet<string> = new Set(['coffee_table', 'tv_console', 'nightstand', 'dining_table', 'desk', 'cabinet', 'counter', 'island', 'shelf', 'bookshelf']);
+
 /** A box of a piece of furniture, in its own frame: its middle, half its width and depth, and from how high up to how high over the piece's position, m. */
 export type FurniturePart = { x: number; z: number; hw: number; hd: number; y0: number; y1: number };
 

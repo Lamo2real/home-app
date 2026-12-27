@@ -291,7 +291,8 @@
 .plan-panel-tip { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px 8px; padding: 6px 6px 6px 12px; border-radius: var(--r2); background: var(--slot); box-shadow: var(--cut); font-size: var(--fs-s); line-height: 1.35; }
 .plan-panel-tip > span { flex: 1 1 14em; min-width: 0; }
 /* Above the sheet's grab, which lies over the whole head. */
-.plan-panel-tip > button { flex: none; position: relative; z-index: 1; min-width: var(--tap); min-height: var(--tap); }
+/* One pixel over a finger's height: between two pixels, 48 can measure as 47.99998. */
+.plan-panel-tip > button { flex: none; position: relative; z-index: 1; min-width: var(--tap); min-height: calc(var(--tap) + 1px); }
 .plan-panel-head > .plan-panel-tip { grid-column: 1 / -1; }
 .plan-panel-head:has(> .plan-panel-tip) > .plan-panel-more { margin-right: 0; }
 .plan-panel-body > .plan-panel-tip { margin-bottom: 14px; }
@@ -352,6 +353,7 @@
 .plan-panel-body { flex: 1; min-height: 0; overflow: auto; padding: 14px 20px 28px; overscroll-behavior: contain; box-shadow: var(--sh-row); }
 
 .plan-group { margin-top: 20px; padding-top: 18px; box-shadow: var(--sh-row); }
+.plan-your-lamps > .btn { width: 100%; margin-top: 10px; }
 .plan-panel-body > .plan-group:first-child { margin-top: 0; padding-top: 0; box-shadow: none; }
 .plan-group-title { font-size: var(--fs-m); font-weight: 650; margin: 0 0 10px; display: flex; align-items: center; gap: 8px; }
 .plan-count { font-weight: 600; background: var(--slot); padding: 2px 9px; border-radius: 10px; }
@@ -587,6 +589,8 @@
   .plan-room-key:last-child:nth-child(odd) { grid-column: 1 / -1; }
   /* What the tool does next stands just under the home: never over its top wall, nor low where a finger draws. */
   .plan-drawing { top: auto; bottom: calc(var(--plan-sheet-collapsed) + var(--plan-inset) + 146px); }
+  /* Said with the lamp's sheet open (on a table, off it): under the tools, where the sheet never covers it. */
+  .plan-drawing.plan-stand-note { top: calc(var(--plan-inset) + var(--plan-bar-h) + 6px + var(--safe-t)); bottom: auto; }
 }
 .plan-room-key { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: var(--tap); min-width: 0; padding: 0 14px; border-radius: 11px; background: var(--mat-plate); box-shadow: var(--edge), var(--h1); color: var(--ink); font-weight: 600; text-align: left; }
 .plan-room-key > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

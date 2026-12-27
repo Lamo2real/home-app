@@ -4,9 +4,9 @@ import { catalogItem, furnitureLabel, furnitureSize, lampKind, lengthRange, reso
 import {
   addFixture, addFurniture, addOpeningFitted, addRoomPolygon, addRoomRect, addWall, addWallsAlong, distance, distanceToWall,
   elementBounds, END_SNAP_RADIUS, fitOpeningAt, insertVertex, LIMITS, moveFixture, moveFurniture, moveRoom, moveVertex,
-  moveWallCarry, moveWallEnd, nearestWallDistances, newId, nextRoomName, pointOnWall, polygonArea, polygonCentroid, projectOnWall, r6,
-  removeVertex, resizeFurniture, resizeOpeningEdge, rotateFurniture, sameRef, setFixtureLine, setFixtureRotation, setRoomEdgeLength, setWallLengthKeep,
-  slideOpening, snap, snapPoint, snapToWallEnds, updateRoom, wallAngle, wallEndsAt, wallJoints, wallLength,
+  moveWallCarry, moveWallEnd, nearestWallDistances, nearTop, newId, nextRoomName, pointOnWall, polygonArea, polygonCentroid, projectOnWall, r6,
+  removeVertex, resizeFurnitureAt, resizeOpeningEdge, rotateFurniture, sameRef, setFixtureLine, setFixtureRotation, setRoomEdgeLength, setWallLengthKeep,
+  slideOpening, snap, snapPoint, snapToWallEnds, topAt, updateRoom, wallAngle, wallEndsAt, wallJoints, wallLength,
   pointInPolygon, wallMount, WALL_DEFAULTS, type ElementRef, type LayoutWarning, type Point, type WallEndRef,
 } from '../../lib/layout-edit';
 import { furniturePoints, isSquareAngle, layoutSnapTargets, rotationBetween, snapMove, snapToTargets, SNAP_PX, SNAP_PX_TOUCH, stretchLine, type SnapResult, type SnapTargets } from '../../lib/snap';
@@ -32,6 +32,10 @@ import { cm, fmtArea, fmtLen, MINOR_GRID_SCALE, toPlan, toScreen, zoomAt, type S
 
 /** Radius (px) of the target round an end handle: 48 px across, the smallest a finger should get. */
 const END_HIT = 24;
+/** A piece narrower than two size-handle circles on screen (px) wears them outside, so its middle still moves it. */
+const NARROW = 72;
+/** A tap this near a table top with a finger (screen px) is a tap on the table, for a table lamp. */
+const TABLE_REACH = 12;
 /** Unit normal (screen) of the line a-b, turned a quarter to the left. */
 const unitNormal = (a: Point, b: Point): Point => {
   const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
@@ -73,7 +77,7 @@ type Gesture =
   | { type: 'vertex'; id: number; key: string; room: string; index: number; snap: Smart; grab?: Point }
   | { type: 'rotate'; id: number; key: string; furniture: string }
   | { type: 'oresize'; id: number; key: string; wall: number; index: number; side: 'start' | 'end'; sig: string }
-  | { type: 'fresize'; id: number; key: string; furniture: string; c: Point; rot: number; size: [number, number, number]; hx: -1 | 0 | 1; hy: -1 | 0 | 1 }
+  | { type: 'fresize'; id: number; key: string; furniture: string; c: Point; rot: number; size: [number, number, number]; hx: -1 | 0 | 1; hy: -1 | 0 | 1; grab: Point; riders: Fixture[] }
   | { type: 'rect'; id: number; start: Point }
   | { type: 'line'; id: number; start: Point; snap: Smart; exact: boolean }
   | { type: 'box'; id: number; start: Point; add: boolean }
@@ -181,6 +185,12 @@ function constrain(from: Point, p: Point, step: number): Point {
   const a = Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) * (Math.PI / 4);
   const l = step > 0 ? snap(len, step) : Math.round(len * 100) / 100;
   return [from[0] + Math.cos(a) * l, from[1] + Math.sin(a) * l];
+}
+
+/** A plan point in the frame of a piece standing at `c`, turned `rot` degrees (drawn with rotate(-rot) on screen). */
+function inPiece(q: Point, c: Point, rot: number): Point {
+  const t = (rot * Math.PI) / 180, dx = q[0] - c[0], dy = q[1] - c[1];
+  return [dx * Math.cos(t) - dy * Math.sin(t), dx * Math.sin(t) + dy * Math.cos(t)];
 }
 
 /** The thing a hit belongs to: a handle's owner, or the thing itself. */
@@ -428,7 +438,14 @@ export function PlanCanvas(p: Props) {
     return () => svg.removeEventListener('touchend', onTouchEnd);
   }, []);
 
-  const edit = (op: (l: HomeLayout) => HomeLayout, key?: string) => store.editLayout(op, key ? { coalesceKey: key } : {});
+  // A key is a drag's: what a piece takes up (a lamp on the floor) is worked out when the drag ends.
+  const edit = (op: (l: HomeLayout) => HomeLayout, key?: string) => store.editLayout(op, key ? { coalesceKey: key, dragging: true } : {});
+
+  /** The lamp the last tap with the Lamp tool put down: picked, but not by a press on it. */
+  const justPlaced = useRef<string | null>(null);
+  useEffect(() => {
+    if (!(selection?.type === 'fixture' && selection.id === justPlaced.current)) justPlaced.current = null;
+  }, [selKey]);
 
   /**
    * Snapped plan point: wall ends within 15 cm first (when asked, whatever the grid step), else
@@ -514,6 +531,7 @@ export function PlanCanvas(p: Props) {
           const i = stack.findIndex((r) => sameRef(r, g.hit!.kind === 'element' ? g.hit!.ref : null));
           pick = stack[(i + 1) % stack.length]!;
         }
+        justPlaced.current = null; // picked by a press: a drag now moves what was pressed
         p.onSelect(pick);
         p.onAlsoHere?.(stack);
         return;
@@ -586,12 +604,30 @@ export function PlanCanvas(p: Props) {
         const mount = kind === 'wall' ? wallMount(l, at, snapLen) : null;
         const ok = mount
           ? edit((x) => addFixture(x, kind, mount.at, { id, hueLightId, rotation: mount.rotation }))
-          : edit((x) => addFixture(x, kind, snapAt(at), { id, hueLightId }));
-        if (ok) p.onCreated({ type: 'fixture', id });
+          : edit((x) => addFixture(x, kind, kind === 'table_lamp' ? tableSpot(x, at, g.touch) : snapAt(at), { id, hueLightId }));
+        if (ok) { justPlaced.current = id; p.onCreated({ type: 'fixture', id }); }
         else refuse('That lamp could not be placed here.');
         return;
       }
     }
+  }
+
+  /** Where a table lamp tapped at `at` goes: the grid's spot, but never off the table that was tapped (or just missed). */
+  function tableSpot(l: HomeLayout, at: Point, touch: boolean): Point {
+    const grid = snapAt(at);
+    if (topAt(l, grid)) return grid;
+    const near = nearTop(l, at, touch ? TABLE_REACH / view.scale : 0);
+    if (!topAt(l, near)) return grid;
+    const cm: Point = [roundCm(near[0]), roundCm(near[1])];
+    return topAt(l, cm) ? cm : near;
+  }
+
+  /** The table under a lamp that stands on one, when a drag may move it. */
+  function tableUnder(l: HomeLayout, lampId: string): ElementRef | null {
+    const id = l.fixtures.find((x) => x.id === lampId)?.standsOn;
+    if (!id || !l.furniture.some((f) => f.id === id) || groupOf(l, { type: 'fixture', id: lampId }).length > 1) return null;
+    const ref: ElementRef = { type: 'furniture', id };
+    return isLocked(l, ref) || layers.hidden.includes(layerOf(ref)) ? null : ref;
   }
 
   // ----- a press that moved: what it drags -----
@@ -610,18 +646,27 @@ export function PlanCanvas(p: Props) {
     // with the mouse always, with a finger when Many is on (a finger otherwise moves the plan).
     const onFloor = !g.hit || (g.hit.kind === 'element' && g.hit.ref.type === 'room' && !g.wasSelected && !inGroup(g.hit.ref));
     if (tool === 'select' && onFloor && (!g.touch || p.many) && p.onGroup) return { type: 'box', id: g.id, start: g.plan, add: g.shift || g.meta };
+    // A table lamp covers much of its table: a drag on it moves the table, unless the lamp was picked by a press.
+    let hit = g.hit;
+    if (tool === 'select' && hit?.kind === 'element' && hit.ref.type === 'fixture' && !(group.length > 1 && inGroup(hit.ref))) {
+      const under = tableUnder(l, hit.ref.id);
+      if (under && (!g.wasSelected || justPlaced.current === hit.ref.id)) {
+        hit = { kind: 'element', ref: under };
+        if (!inGroup(under)) p.onSelect(under);
+      }
+    }
     // Pressing one of many picked things moves them all.
-    if (tool === 'select' && g.hit?.kind === 'element' && group.length > 1 && inGroup(g.hit.ref)) {
+    if (tool === 'select' && hit?.kind === 'element' && group.length > 1 && inGroup(hit.ref)) {
       const refs = changeable(l, group, layers);
       if (!refs.length) { lockedNote(); return pan; }
       return { type: 'moveMany', id: g.id, key, refs, sx: g.sx, sy: g.sy, applied: [0, 0] };
     }
-    if (tool !== 'select' || !g.hit) return pan;
+    if (tool !== 'select' || !hit) return pan;
     // A locked thing stays where it is: the drag moves the plan instead.
-    if (isLocked(l, ownerOf(g.hit))) { if (g.wasSelected) lockedNote(); return pan; }
+    if (isLocked(l, ownerOf(hit))) { if (g.wasSelected) lockedNote(); return pan; }
     // One of a group moves the whole group.
-    if (g.hit.kind === 'element') {
-      const mates = groupOf(l, g.hit.ref);
+    if (hit.kind === 'element') {
+      const mates = groupOf(l, hit.ref);
       if (mates.length > 1) {
         const refs = changeable(l, mates, layers);
         if (!refs.length) return pan;
@@ -629,7 +674,7 @@ export function PlanCanvas(p: Props) {
         return { type: 'moveMany', id: g.id, key, refs, sx: g.sx, sy: g.sy, applied: [0, 0] };
       }
     }
-    const h = g.hit;
+    const h = hit;
     switch (h.kind) {
       case 'end': {
         const w = l.walls[h.wall];
@@ -669,7 +714,11 @@ export function PlanCanvas(p: Props) {
       case 'fside': {
         const f = l.furniture.find((x) => x.id === h.id);
         if (!f) return pan;
-        return { type: 'fresize', id: g.id, key, furniture: f.id, c: [f.position[0], f.position[2]], rot: f.rotation ?? 0, size: furnitureSize(f), hx: h.sx, hy: h.sy };
+        const c: Point = [f.position[0], f.position[2]], rot = f.rotation ?? 0, box = furnitureSize(f);
+        // Where on the handle it was grabbed: the side keeps that offset from the pointer, so it never jumps.
+        const [lx, ly] = inPiece(g.plan, c, rot);
+        const grab: Point = [h.sx ? lx - (h.sx * box[0]) / 2 : 0, h.sy ? ly - (h.sy * box[2]) / 2 : 0];
+        return { type: 'fresize', id: g.id, key, furniture: f.id, c, rot, size: box, hx: h.sx, hy: h.sy, grab, riders: l.fixtures.filter((x) => x.standsOn === f.id) };
       }
       case 'edge': return pan;
       case 'wlen': {
@@ -803,10 +852,8 @@ export function PlanCanvas(p: Props) {
       case 'fresize': {
         // The side held moves; the opposite side stays where it was.
         const t = (g.rot * Math.PI) / 180;
-        const dx = cur[0] - g.c[0], dy = cur[1] - g.c[1];
-        // Plan to the piece's own frame (drawn with rotate(-rot) in screen space).
-        const lx = dx * Math.cos(t) - dy * Math.sin(t);
-        const ly = dx * Math.sin(t) + dy * Math.cos(t);
+        const [px0, py0] = inPiece(cur, g.c, g.rot);
+        const lx = px0 - g.grab[0], ly = py0 - g.grab[1];
         const [w0, h0, d0] = g.size;
         let x0 = -w0 / 2, x1 = w0 / 2, y0 = -d0 / 2, y1 = d0 / 2;
         const min = 0.05;
@@ -818,7 +865,7 @@ export function PlanCanvas(p: Props) {
         // Back to the plan: rotate by -rot.
         const px = g.c[0] + cx * Math.cos(t) + cy * Math.sin(t);
         const py = g.c[1] - cx * Math.sin(t) + cy * Math.cos(t);
-        edit((l) => moveFurniture(resizeFurniture(l, g.furniture, [r6(x1 - x0), h0, r6(y1 - y0)]), g.furniture, [r6(px), r6(py)]), g.key);
+        edit((l) => resizeFurnitureAt(l, g.furniture, [r6(x1 - x0), h0, r6(y1 - y0)], [r6(px), r6(py)], g.riders), g.key);
         return;
       }
       case 'end': {
@@ -1114,7 +1161,9 @@ export function PlanCanvas(p: Props) {
     if (!b) return null;
     const A = toScreen(view, [b[0], b[1]]), B = toScreen(view, [b[2], b[3]]);
     // Clear of the rotate handle, and of the length tags beside a room or wall: those are buttons, 48 px tall.
-    const pad = manyPicked ? 16 : sel?.type === 'room' || sel?.type === 'wall' ? 44 : sel?.type === 'furniture' ? 34 : 16;
+    // A shallow piece wears its knob farther out.
+    const narrow = sel?.type === 'furniture' && Math.abs(B[1] - A[1]) < NARROW;
+    const pad = manyPicked ? 16 : sel?.type === 'room' || sel?.type === 'wall' ? 44 : sel?.type === 'furniture' ? (narrow ? 68 : 34) : 16;
     return { l: Math.min(A[0], B[0]) - pad, t: Math.min(A[1], B[1]) - pad, r: Math.max(A[0], B[0]) + pad, b: Math.max(A[1], B[1]) + pad };
   }, [manyPicked, group, sel, layout, view]);
   // Not while picking many on a phone: the bar would lie on the next thing to tap, and the sheet has the same buttons.
@@ -1562,8 +1611,17 @@ export function PlanCanvas(p: Props) {
       const [w, , d] = furnitureSize(f);
       const c = S([f.position[0], f.position[2]]);
       const W = Math.max(3, w * s), D = Math.max(3, d * s);
-      const reach = D / 2 + 28;
+      // A shallow piece's top handle is outside it: the knob stands clear beyond.
+      const reach = D / 2 + (D < NARROW ? 62 : 28);
       overlay.push(furnitureNode(f, true));
+      // What stands on it is drawn again too, so you see it come along (not a hit target).
+      for (const x of layout.fixtures.filter((q) => q.standsOn === f.id)) {
+        overlay.push(
+          <g key={`lift-${x.id}`} className="pl-lifted-lamp" pointerEvents="none">
+            <FixtureSymbol f={x} view={view} linked={!!x.hueLightId} lit={!!x.hueLightId && p.lightsOn.has(x.hueLightId)} selected={false} warn={false} signAt={signs.get(x.id)} />
+          </g>,
+        );
+      }
       overlay.push(
         <g key="sel" transform={`translate(${c[0]} ${c[1]}) rotate(${-(f.rotation ?? 0)})`}>
           <rect className="pl-sel-rect" x={-W / 2 - 3} y={-D / 2 - 3} width={W + 6} height={D + 6} rx={5} />
@@ -1574,11 +1632,13 @@ export function PlanCanvas(p: Props) {
           {/* Squares on the sides and corners stretch it; the opposite side stays put. Small pieces get side squares only. */}
           {([[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]] as const).filter(([hx, hy]) => (hx && hy ? W > 40 && D > 40 : true)).map(([hx, hy]) => {
             const x = (hx * (W + 6)) / 2, y = (hy * (D + 6)) / 2;
-            if (hx === 0 && hy === -1 && D / 2 + 28 - 20 < 22) return null; // the rotate knob sits there
+            const r = hx && hy ? 16 : 18;
+            // Where it is pressed: on a narrow piece wholly outside it, so a drag inside always moves it.
+            const cx = hx && W < NARROW ? hx * (W / 2 + r) : x, cy = hy && D < NARROW ? hy * (D / 2 + r) : y;
             return (
               <g key={`h${hx}${hy}`}>
                 <rect className="pl-handle pl-size-handle" x={x - 5} y={y - 5} width={10} height={10} rx={2} />
-                <circle className="pl-hit-area" cx={x} cy={y} r={hx && hy ? 16 : 18} data-hit="fside" data-id={f.id} data-sx={hx} data-sy={hy}>
+                <circle className="pl-hit-area" cx={cx} cy={cy} r={r} data-hit="fside" data-id={f.id} data-sx={hx} data-sy={hy}>
                   <title>Drag to make it bigger or smaller</title>
                 </circle>
               </g>

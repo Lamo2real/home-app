@@ -12,7 +12,7 @@ import { aroundOf } from './furniture/context';
 import { modelsHere } from './furniture/pieces';
 import { drawDressing } from './furniture/wall-dressing';
 import { dressingPlan } from './furniture/wall-plan';
-import { pointInPolygon } from '../lib/layout-edit';
+import { pointInPolygon, spotUnderRay, type Point } from '../lib/layout-edit';
 import { registerMaterial } from './light/materials';
 
 /** Something in the model the owner can pick, drag and highlight. */
@@ -231,16 +231,37 @@ export class LayoutView {
     return this.fixtureEntries.get(ref.id)?.view.source.y ?? null;
   }
 
-  /** Moves an item across the floor (height kept), held inside the home's bounds. */
-  moveTo(ref: EngineRef, x: number, z: number): boolean {
+  /** A table lamp, held at the pointer, goes on tops and floor rather than level (docs/LAYOUT-EDITOR.md "On the table"). */
+  isTableLamp(ref: EngineRef): boolean {
+    return ref.kind === 'fixture' && this.fixtureEntries.get(ref.id)?.view.fixture.kind === 'table_lamp';
+  }
+
+  /** Where a held table lamp is: `at(y)` is the spot the pointer's ray meets at height y. */
+  tableSpot(at: (y: number) => Point | null) { return spotUnderRay(this.layout, at); }
+
+  /** The lamps standing on a piece, drawn `dx`, `dz` from their places in the layout. */
+  private rideAlong(piece: string, dx: number, dz: number) {
+    for (const e of this.fixtureEntries.values()) {
+      const f = e.view.fixture;
+      if (f.standsOn === piece) placeFixture(e.view, f.position[0] + dx, f.position[1], f.position[2] + dz);
+    }
+  }
+
+  /** Moves an item across the floor (height kept, or `y`), held inside the home's bounds. Its lamps go with a piece. */
+  moveTo(ref: EngineRef, x: number, z: number, y?: number): boolean {
     const obj = this.objectFor(ref);
     if (!obj || !Number.isFinite(x) || !Number.isFinite(z)) return false;
     const m = ref.kind === 'fixture' ? 0.15 : 0;
     const b = this.bounds;
     const px = THREE.MathUtils.clamp(x, b.min.x + m, b.max.x - m);
     const pz = THREE.MathUtils.clamp(z, b.min.z + m, b.max.z - m);
-    if (ref.kind === 'fixture') placeFixture(this.fixtureEntries.get(ref.id)!.view, px, obj.position.y, pz);
-    else { obj.position.x = px; obj.position.z = pz; }
+    if (ref.kind === 'fixture') placeFixture(this.fixtureEntries.get(ref.id)!.view, px, y ?? obj.position.y, pz);
+    else {
+      obj.position.x = px;
+      obj.position.z = pz;
+      const at = this.furniture.get(ref.id)!.item.position;
+      this.rideAlong(ref.id, px - at[0], pz - at[2]);
+    }
     return true;
   }
 
@@ -265,6 +286,7 @@ export class LayoutView {
     const roomId = room?.id ?? null;
     if (ref.kind === 'furniture') {
       const e = this.furniture.get(ref.id)!;
+      this.rideAlong(ref.id, position[0] - e.item.position[0], position[2] - e.item.position[2]);
       e.item = { ...e.item, position, roomId: roomId ?? e.item.roomId };
       e.obj.userData.roomId = e.item.roomId;
       placeFurniture(e.obj, e.item);
@@ -283,6 +305,7 @@ export class LayoutView {
     if (ref.kind === 'furniture') {
       const e = this.furniture.get(ref.id);
       if (e) placeFurniture(e.obj, e.item);
+      this.rideAlong(ref.id, 0, 0);
       return;
     }
     const e = this.fixtureEntries.get(ref.id);
