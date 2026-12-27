@@ -1,1 +1,89 @@
-/* Automations (docs/AUTOMATIONS.md). */
+/* The Clock (docs/AUTOMATIONS.md, docs/drawings/hue-w5.html): keys 48 px and more, every one with its words. */
+.clock { container-type: inline-size; }
+.clock-grid { display: grid; gap: 16px; }
+.clock-left, .clock-right { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-content: start; min-width: 0; }
+@container (min-width: 760px) { .clock-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px; } }
+/* One column: the form has the page to itself. */
+@container (max-width: 759px) {
+  .clock[data-open] .clock-left { display: none; }
+}
+
+.clock-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.clock-away.btn { min-height: 64px; padding: 0 8px; }
+.clock-doors { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.clock-door.chip, .clock-door.btn { flex-direction: column; justify-content: center; gap: 8px; min-width: 0; min-height: 112px; padding: 8px 4px; white-space: normal; text-align: center; }
+
+.clock-choices { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
+.clock-choices > .chip { min-width: var(--tap); }
+.clock-rooms > .chip { padding: 0 14px; }
+.clock-choices:is(.clock-days, .clock-two, .clock-three, .clock-four) { display: grid; }
+.clock-choices:is(.clock-days, .clock-two) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.clock-choices.clock-three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.clock-choices.clock-four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.clock-choices:is(.clock-days, .clock-two, .clock-three, .clock-four) > .chip { min-height: 56px; padding: 0 4px; white-space: normal; text-align: center; }
+
+/* ---------- lamps off in ---------- */
+.clock-timer.plate { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 14px; }
+.clock-minutes { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+.clock-minute.btn { flex-direction: column; gap: 0; min-width: 0; min-height: 64px; padding: 0 2px; }
+.clock-minute > .num { font-size: 1.375rem; font-weight: 650; line-height: 1.1; }
+.clock-unit { font-size: var(--fs-s); font-weight: 500; color: var(--ink-2); }
+.clock-toggle.btn { justify-content: space-between; width: 100%; padding: 0 4px 0 14px; white-space: normal; text-align: left; }
+.clock-going { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.clock-going > p[role='status'] { display: flex; align-items: center; gap: 8px; font-weight: 620; }
+
+/* ---------- what is set ---------- */
+.clock-set, .clock-bridge, .clock-room { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; min-width: 0; }
+.clock-rows { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.clock-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 8px; }
+.clock-row-hue { grid-template-columns: minmax(0, 1fr) auto auto; }
+.clock-row-open.btn, .clock-daylight.btn { justify-content: flex-start; gap: 10px; width: 100%; min-width: 0; min-height: 64px; padding: 8px 10px; white-space: normal; text-align: left; }
+.clock-row-plain { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 64px; padding: 8px 10px; }
+.clock-sign { display: grid; flex: none; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--slot); box-shadow: var(--cut); }
+.clock-row-text { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.clock-row-name { font-size: var(--fs-m); font-weight: 640; line-height: 1.25; }
+.clock-row-sub { font-size: var(--fs-s); font-weight: 500; line-height: 1.35; color: var(--ink-2); }
+.clock-row[data-off] .clock-row-name { color: var(--ink-2); }
+.clock-row > .clock-bad { grid-column: 1 / -1; }
+.clock-row-delete.btn { flex-direction: column; gap: 0; min-width: 56px; padding: 0 4px; font-size: var(--fs-s); }
+.clock-daylight > :last-child { margin-left: auto; }
+
+/* ---------- a form ---------- */
+.clock-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-content: start; min-width: 0; outline: none; }
+.clock-form.plate { padding: 14px; }
+.clock-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.clock-body[hidden] { display: none; }
+.clock-head { display: flex; align-items: center; gap: 12px; }
+.clock-form-title { display: flex; align-items: center; gap: 8px; font: 660 var(--fs-xl)/1.2 var(--font-display); }
+.clock-step { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; min-width: 0; }
+.clock-step-title { display: flex; align-items: center; gap: 8px; margin: 0; font-size: var(--fs-l); font-weight: 620; line-height: 1.3; }
+.clock-num { display: grid; flex: none; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--slot); box-shadow: var(--cut); font-size: var(--fs-m); }
+.clock-say { font-size: var(--fs-m); line-height: 1.45; color: var(--ink-2); }
+.clock-say:empty { display: none; }
+.clock-bad { font-size: var(--fs-s); font-weight: 560; line-height: 1.4; color: var(--bad); }
+.clock-stepper { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px; }
+.clock-stepper .btn.icon { width: 64px; min-height: 56px; }
+.clock-big { display: grid; place-items: center; min-height: 56px; font-size: 1.75rem; font-weight: 650; color: var(--ink); }
+.clock-big-word { font-size: var(--fs-l); text-align: center; }
+.clock-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.clock-tile.chip { flex-direction: column; justify-content: center; gap: 6px; min-width: 0; min-height: 80px; padding: 8px 4px; white-space: normal; text-align: center; }
+.clock-tile-name { max-width: 100%; overflow-wrap: anywhere; font-size: var(--fs-s); line-height: 1.25; }
+.clock-wide { width: 100%; }
+/* Save stays in reach while the questions scroll: at the very foot of the page, past the page's own room below. */
+.clock-save { position: sticky; bottom: -32px; z-index: 2; margin: -8px -14px; padding: 8px 14px; background: var(--plate); box-shadow: 0 -1px 0 var(--groove); }
+@media (min-width: 768px) { .clock-save { bottom: -56px; } }
+/* Last in its plate: it takes the plate's own foot and corners. */
+.clock-form.plate .clock-save:last-child { margin-bottom: -14px; padding-bottom: 14px; border-radius: 0 0 var(--r3) var(--r3); }
+.clock-form:not(.plate) .clock-save { position: static; margin: 0; padding: 0; background: none; box-shadow: none; }
+.clock-need p { margin: 0 0 8px; }
+
+/* ---------- through the day ---------- */
+.clock-slots { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.clock-slot { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 10px; border-radius: var(--r2); background: var(--slot); box-shadow: var(--cut); }
+.value.clock-slot-time { min-width: 88px; min-height: var(--tap); font-size: var(--fs-l); color: var(--ink); background: var(--plate); }
+.clock-slot-sun { font-weight: 600; }
+.clock-slot-line { display: grid; grid-column: 1 / -1; grid-template-columns: 96px minmax(0, 1fr); align-items: center; gap: 8px; font-size: var(--fs-m); }
+.clock-slot-off.btn { grid-column: 1 / -1; justify-self: end; }
+
+.clock-done { margin-bottom: 14px; padding: 12px 14px; border-radius: var(--r2); background: var(--slot); box-shadow: var(--cut); font-size: var(--fs-m); font-weight: 600; }
+.clock-room .clock-door.btn { min-height: 80px; }

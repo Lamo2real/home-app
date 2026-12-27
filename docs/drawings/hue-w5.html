@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UI-CLOCK-001 · The Clock · Dimensional drawing</title>
+<style>
+  :root { color-scheme: light; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 28px; background: #fff; color: #000; font-family: Arimo, Helvetica, Arial, sans-serif; }
+  .tb { border: 1.2px solid #000; border-radius: 16px; overflow: hidden; margin-bottom: 22px; }
+  .tb-row { display: grid; border-bottom: 0.8px solid #000; }
+  .tb-row:last-child { border-bottom: 0; }
+  .tb-id { grid-template-columns: 2.6fr repeat(6, 1fr); }
+  .tb-cell { padding: 10px 14px; border-right: 0.8px solid #000; }
+  .tb-cell:last-child { border-right: 0; }
+  .lab { font-size: 9.5px; letter-spacing: .08em; text-transform: uppercase; color: #555; margin-bottom: 4px; }
+  .val { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; }
+  .big { font-size: 24px; font-weight: 300; letter-spacing: .16em; text-transform: uppercase; }
+  .scope { font-size: 11px; color: #333; margin-top: 4px; text-transform: uppercase; letter-spacing: .05em; }
+  .tb-notes { padding: 12px 14px; }
+  .tb-notes ol { margin: 6px 0 0; padding-left: 18px; columns: 2; column-gap: 40px; font-size: 11px; line-height: 1.55; }
+  .tb-vars { grid-template-columns: repeat(7, 1fr); }
+  .tb-vars .tb-cell { font-size: 11px; }
+  .frame { overflow-x: auto; margin-bottom: 6px; }
+  .frame svg { width: 100%; min-width: 1100px; display: block; }
+  .foot { display: flex; justify-content: space-between; font-size: 10px; letter-spacing: .1em; text-transform: uppercase; color: #333; margin: 0 4px 26px; }
+  svg text { font-family: Arimo, Helvetica, Arial, sans-serif; fill: #000; }
+  .sheet { fill: #fff; stroke: #000; stroke-width: 1.2; }
+  .obj { fill: none; stroke: #000; stroke-width: 1.6; }
+  .objf { fill: #fff; stroke: #000; stroke-width: 1.6; }
+  .thin { fill: none; stroke: #000; stroke-width: 0.8; }
+  .slot { fill: none; stroke: #000; stroke-width: 0.8; stroke-dasharray: 4 3; }
+  .hug { fill: #e4e4e4; stroke: #000; stroke-width: 0.9; }
+  .on { fill: #777; stroke: #000; stroke-width: 0.9; }
+  .inset { fill: #f3f3f3; stroke: #000; stroke-width: 0.9; }
+  .phantom { fill: none; stroke: #000; stroke-width: 0.8; stroke-dasharray: 12 4; }
+  .dim, .ext, .ldr { stroke: #000; fill: none; }
+  .dim { stroke-width: 0.7; } .ext { stroke-width: 0.55; } .ldr { stroke-width: 0.6; }
+  .dt { font-size: 11px; paint-order: stroke; stroke: #fff; stroke-width: 3px; stroke-linejoin: round; }
+  .sl { font-size: 9px; letter-spacing: .08em; text-transform: uppercase; fill: #222; }
+  .sl.w { fill: #fff; }
+  .vt { font-size: 12px; letter-spacing: .12em; text-transform: uppercase; font-weight: 700; }
+  .vs { font-size: 9.5px; letter-spacing: .06em; text-transform: uppercase; fill: #444; }
+  .nt { font-size: 10.5px; }
+  .tt { font-size: 10.5px; letter-spacing: .1em; text-transform: uppercase; font-weight: 700; }
+  .tc { font-size: 10px; }
+  .tcell { fill: #fff; stroke: #000; stroke-width: 0.6; }
+  .thead { fill: #ececec; stroke: #000; stroke-width: 0.6; }
+  /* The film: 10 s, lines draw, then each tap changes one thing. */
+  .draw { stroke-dasharray: 1; stroke-dashoffset: 1; animation: draw 10s ease-out infinite; }
+  .tap { opacity: 0; transform-box: fill-box; transform-origin: center; animation: tap 10s ease-out infinite; }
+  .then { opacity: 0; animation: then 10s ease-out infinite; }
+  @keyframes draw { 0% { stroke-dashoffset: 1; } 12%, 100% { stroke-dashoffset: 0; } }
+  @keyframes tap { 0% { opacity: 0; transform: scale(1.8); } 4% { opacity: 1; transform: scale(1); } 12% { opacity: 1; } 18%, 100% { opacity: 0; transform: scale(1); } }
+  @keyframes then { 0% { opacity: 0; } 6%, 80% { opacity: 1; } 90%, 100% { opacity: 0; } }
+  @media (prefers-reduced-motion: reduce), print { .draw, .then { animation: none; opacity: 1; stroke-dashoffset: 0; } .tap { animation: none; opacity: 1; } }
+</style>
+</head>
+<body>
+
+<div class="tb">
+  <div class="tb-row tb-id">
+    <div class="tb-cell"><div class="big">The Clock</div><div class="scope">Leaving and home · Wake up, Go to sleep, Every day · through the day · countdown · what is set · Hue app list · one room's clock</div></div>
+    <div class="tb-cell"><div class="lab">Dwg no.</div><div class="val">UI-CLOCK-001</div></div>
+    <div class="tb-cell"><div class="lab">Rev</div><div class="val">A</div></div>
+    <div class="tb-cell"><div class="lab">Sheets</div><div class="val">2</div></div>
+    <div class="tb-cell"><div class="lab">Units</div><div class="val">CSS px</div></div>
+    <div class="tb-cell"><div class="lab">Scale</div><div class="val">As noted</div></div>
+    <div class="tb-cell"><div class="lab">Source</div><div class="val">Rendered build · 402 &amp; 1512 vw</div></div>
+  </div>
+  <div class="tb-row"><div class="tb-notes">
+    <div class="lab">Notes: (unless otherwise specified)</div>
+    <ol>
+      <li>Do not scale the drawing; use the codes and the tables.</li>
+      <li>Values measured with getBoundingClientRect on the running build (demo home) at 402 × 874 (webkit) and 1512 × 982 (chromium).</li>
+      <li>Slots are placeholders, not copy. Text widths are never dimensioned.</li>
+      <li>P = phone, D = desktop. FLEX = takes remaining space · FILL = parent width.</li>
+      <li>Every control is at least T1 48 both ways and carries its words. A greyed Save says why above it.</li>
+      <li>Grayscale only. Dark fill = chosen key.</li>
+      <li>The app adds no animation here; sheet 2 is the film of the taps only.</li>
+      <li>Code: web/src/ui/automations/, web/src/lib/automations.ts, web/src/styles/automations.css. Contract: CONTRACT.md v1.29.</li>
+    </ol>
+  </div></div>
+  <div class="tb-row tb-vars">
+    <div class="tb-cell"><b>T1</b> · touch-min 48</div>
+    <div class="tb-cell"><b>G</b> · key gap 8</div>
+    <div class="tb-cell"><b>S</b> · section gap 16</div>
+    <div class="tb-cell"><b>H1</b> · away key 64</div>
+    <div class="tb-cell"><b>H2</b> · door 112</div>
+    <div class="tb-cell"><b>MW</b> · minute = (W − 2·PP − 4·G) / 5</div>
+    <div class="tb-cell"><b>SB</b> · save bar = 8 + 52 + 14 = 74</div>
+  </div>
+</div>
+
+<div class="frame"><svg id="s1" viewBox="0 0 1700 1180" xmlns="http://www.w3.org/2000/svg"></svg></div>
+<div class="foot"><span>2026-12-27 | UI component reference</span><span>The Clock, architecture | 1</span></div>
+<div class="frame"><svg id="s2" viewBox="0 0 1700 560" xmlns="http://www.w3.org/2000/svg"></svg></div>
+<div class="foot"><span>2026-12-27 | UI component reference</span><span>The Clock, motion · 10 s loop | 2</span></div>
+
+<script>
+const NS = 'http://www.w3.org/2000/svg';
+let S, AR;
+function el(tag, a = {}, p = S) { const e = document.createElementNS(NS, tag); for (const k in a) e.setAttribute(k, a[k]); p.appendChild(e); return e; }
+function txt(x, y, s, cls = 'dt', a = {}, p = S) { const t = el('text', { x, y, class: cls, ...a }, p); t.textContent = s; return t; }
+function line(x1, y1, x2, y2, cls = 'thin', a = {}, p = S) { return el('line', { x1, y1, x2, y2, class: cls, ...a }, p); }
+function rect(x, y, w, h, rx = 0, cls = 'obj', a = {}, p = S) { return el('rect', { x, y, width: w, height: h, rx, class: cls, ...a }, p); }
+function circ(cx, cy, r, cls = 'obj', a = {}, p = S) { return el('circle', { cx, cy, r, class: cls, ...a }, p); }
+function label(x, y, s, a = {}, p = S) { return txt(x, y, s, a.w ? 'sl w' : 'sl', { 'text-anchor': 'middle', ...a }, p); }
+function key(x, y, w, h, rx, name, cls = 'hug', p = S) {
+  rect(x, y, w, h, rx, cls, {}, p);
+  if (name) label(x + w / 2, y + h / 2 + 3, name, cls === 'on' ? { w: 1 } : {}, p);
+}
+function begin(id, w, h) {
+  S = document.getElementById(id); AR = 'ar-' + id;
+  const m = el('marker', { id: AR, viewBox: '0 0 10 10', refX: 10, refY: 5, markerWidth: 7, markerHeight: 7, orient: 'auto-start-reverse', markerUnits: 'userSpaceOnUse' }, el('defs'));
+  el('path', { d: 'M0,1.6 L10,5 L0,8.4 z', fill: '#000' }, m);
+  rect(8, 8, w - 16, h - 16, 14, 'sheet');
+}
+const arrow = (x1, y1, x2, y2, both = true) => el('line', { x1, y1, x2, y2, class: 'dim', 'marker-end': `url(#${AR})`, ...(both ? { 'marker-start': `url(#${AR})` } : {}) });
+// dimension lines: e1, e2 = the edge each extension line starts from (null = none)
+function dimH(x1, x2, y, e, name, o = {}) {
+  if (e != null) for (const x of [x1, x2]) line(x, e + (Math.sign(y - e) || 1) * 3, x, y + (Math.sign(y - e) || 1) * 5, 'ext');
+  if (Math.abs(x2 - x1) >= 28) arrow(x1, y, x2, y);
+  else { arrow(x1 - 12, y, x1, y, false); arrow(x2 + 12, y, x2, y, false); line(x1, y, x2, y, 'dim'); }
+  txt((x1 + x2) / 2 + (o.dx || 0), o.below ? y + 13 : y - 4, name, 'dt', { 'text-anchor': 'middle' });
+}
+function dimV(y1, y2, x, e, name, o = {}) {
+  if (e != null) for (const y of [y1, y2]) line(e + (Math.sign(x - e) || 1) * 3, y, x + (Math.sign(x - e) || 1) * 5, y, 'ext');
+  if (Math.abs(y2 - y1) >= 28) arrow(x, y1, x, y2);
+  else { arrow(x, y1 - 12, x, y1, false); arrow(x, y2 + 12, x, y2, false); line(x, y1, x, y2, 'dim'); }
+  const left = o.side === 'l';
+  txt(left ? x - 6 : x + 6, (y1 + y2) / 2 + 4 + (o.dy || 0), name, 'dt', left ? { 'text-anchor': 'end' } : {});
+}
+function callout(px, py, ex, ey, name, dir = 'r') {
+  circ(px, py, 1.8, '', { fill: '#000' });
+  line(px, py, ex, ey, 'ldr');
+  const sx = ex + (dir === 'r' ? 14 : -14);
+  line(ex, ey, sx, ey, 'ldr');
+  name.split('\n').forEach((l, i) => txt(sx + (dir === 'r' ? 4 : -4), ey + 4 + i * 12, l, 'dt', { 'text-anchor': dir === 'r' ? 'start' : 'end' }));
+}
+function title(x, y, t, sub) { txt(x, y, t, 'vt'); if (sub) txt(x, y + 13, sub, 'vs'); }
+function table(x, y, name, head, rows, w) {
+  txt(x, y, name, 'tt'); y += 6; const W = w.reduce((a, b) => a + b, 0);
+  const row = (cells, cls, style) => {
+    rect(x, y, W, 16, 0, cls);
+    let cx = x; cells.forEach((c, i) => { if (i) line(cx, y, cx, y + 16, 'thin', { 'stroke-width': 0.6 }); txt(cx + 4, y + 11.5, c, 'tc', style || (i === 0 ? { style: 'font-weight:700' } : {})); cx += w[i]; });
+    y += 16;
+  };
+  row(head, 'thead', { style: 'font-weight:700;font-size:9px;letter-spacing:.08em' });
+  rows.forEach((r) => row(r, 'tcell'));
+  return y + 24;
+}
+function wrap(x, y, width, list, lh = 13) {
+  const cpl = Math.floor(width / 5.4);
+  for (const t of list) {
+    let cur = '';
+    for (const word of t.split(' ')) {
+      if ((cur + ' ' + word).trim().length > cpl) { txt(x, y, cur.trim(), 'nt'); y += lh; cur = word; } else cur += ' ' + word;
+    }
+    txt(x, y, cur.trim(), 'nt'); y += lh + 6;
+  }
+  return y;
+}
+
+/* ===================================================== SHEET 1 */
+begin('s1', 1700, 1180);
+
+/* ---- tables ---- */
+let ty = table(30, 40, 'Sizes', ['CODE', 'WHAT', 'P 402', 'D 1512'], [
+  ['PP', 'page padding side', '16', '40'],
+  ['W', 'clock width', '370', '1120'],
+  ['CW', 'one column', '370', '544'],
+  ['CG', 'column gap', '-', '32'],
+  ['H1', 'leaving / home key', '181 × 64', '268 × 64'],
+  ['H2', 'door key', '118 × 112', '176 × 112'],
+  ['PL', 'plate padding · radius', '14 · 14', '14 · 14'],
+  ['C1', 'room chip h · pad x', '48 · 14', '48 · 14'],
+  ['MW', 'minute key', '62 × 64', '96.8 × 64'],
+  ['TG', 'blink switch row', '342 × 48', '516 × 48'],
+  ['RW', 'row key', '290 × 64', '464 × 64'],
+  ['SW', 'row switch', '72 × 48', '72 × 48'],
+  ['SG', 'row sign circle', '40', '40'],
+  ['BK', 'back key', '48 × 48', '48 × 48'],
+  ['NB', 'step number', '26', '26'],
+  ['ST', 'minus / plus', '64 × 56', '64 × 56'],
+  ['NF', 'time field (28 px)', '198 × 56', '372 × 56'],
+  ['D2', 'day key, 2 across', '167 × 56', '254 × 56'],
+  ['D3', 'choice, 3 across', '108.7 × 56', '166.7 × 56'],
+  ['LT', 'light tile, 3 across', 'min h 80', 'min h 80'],
+  ['SV', 'Save', '342 × 52', '516 × 52'],
+], [34, 150, 66, 66]);
+ty = table(30, ty, 'Taps from Home', ['JOB', 'TAPS', 'PATH'], [
+  ['Countdown, 30 min', '2', 'Clock · 30 min'],
+  ['Wake up, as filled', '3', 'Clock · Wake up · Save'],
+  ['Switch one off', '2', 'Clock · its switch'],
+  ['Stop a countdown', '2', 'Clock · Stop'],
+  ['Leaving', '2', 'Clock · I’m leaving'],
+], [110, 38, 168]);
+title(30, ty, 'Behaviour');
+wrap(30, ty + 18, 316, [
+  'Wake time = when it is fully bright. Sleep and Every day time = when the change starts.',
+  'A room has one countdown; a new one replaces it. Countdowns are not listed under Already set.',
+  'One column: an open form hides the keys above it. Two columns: the form takes the right one.',
+  'The number pad takes the form’s place; Back returns to the same spot, with More still open.',
+  'Sun times need the home’s place; without it the form says so and links to Sun and weather.',
+  'Delete asks first. Try it changes the lamps now and leaves an Undo note.',
+]);
+
+/* ---- phone, the screen ---- */
+{
+  const k = 0.82, x = 440, y = 76, X = (v) => x + v * k, Y = (v) => y + v * k;
+  title(x, 40, 'Plan view · Clock, phone', 'Scale 0.82:1 · fold at 808 · page scrolls');
+  rect(X(0), Y(0), 402 * k, 1113 * k, 8, 'obj');
+  txt(X(16), Y(52), 'CLOCK', 'vt', { style: 'font-size:18px' });
+  txt(X(16), Y(80), 'SUB LINE', 'sl');
+  key(X(16), Y(98), 181 * k, 64 * k, 8, 'I’M LEAVING');
+  key(X(205), Y(98), 181 * k, 64 * k, 8, 'I’M HOME');
+  ['WAKE UP', 'GO TO SLEEP', 'EVERY DAY'].forEach((n, i) => key(X(16 + i * 126), Y(178), 118 * k, 112 * k, 8, n));
+  rect(X(16), Y(306), 370 * k, 465 * k, 11, 'inset');
+  txt(X(30), Y(336), 'LAMPS OFF IN', 'sl');
+  const chips = [[30, 351, 111, 1], [149, 351, 76], [233, 351, 85], [30, 407, 86], [124, 407, 96], [228, 407, 74], [30, 463, 100], [138, 463, 111], [30, 519, 135], [173, 519, 121]];
+  chips.forEach(([cx, cy, cw, on]) => key(X(cx), Y(cy), cw * k, 48 * k, 8, on ? 'ROOM' : '', on ? 'on' : 'hug'));
+  ['5', '10', '30', '60', 'OTHER'].forEach((n, i) => key(X(30 + i * 70), Y(577), 62 * k, 64 * k, 8, n));
+  key(X(30), Y(651), 342 * k, 48 * k, 8, 'ONE SOFT BLINK · SWITCH');
+  label(X(130), Y(737), 'ROOM OFF AT 21:30');
+  key(X(280), Y(709), 92 * k, 48 * k, 8, 'STOP');
+  txt(X(16), Y(803), 'ALREADY SET', 'sl');
+  for (let i = 0; i < 3; i++) {
+    const ry = 817 + i * 72;
+    key(X(16), Y(ry), 290 * k, 64 * k, 8, 'TITLE · ROOM · DAYS');
+    circ(X(46), Y(ry + 32), 20 * k, 'objf', { 'stroke-width': 0.9 });
+    key(X(314), Y(ry + 8), 72 * k, 48 * k, 11, 'ON');
+  }
+  key(X(16), Y(1041), 370 * k, 64 * k, 8, 'FOLLOW THE DAYLIGHT ›');
+  line(X(-12), Y(808), X(414), Y(808), 'phantom');
+  txt(X(406), Y(804), 'FOLD', 'sl');
+  dimH(X(0), X(16), Y(1113) + 16, Y(1113), 'PP', { below: true, dx: -10 });
+  dimH(X(16), X(386), Y(1113) + 16, Y(1113), 'W 370', { below: true });
+  dimV(Y(98), Y(162), X(0) - 14, X(16), 'H1', { side: 'l' });
+  dimV(Y(162), Y(178), X(0) - 14, null, 'S', { side: 'l' });
+  dimV(Y(178), Y(290), X(0) - 14, X(16), 'H2', { side: 'l' });
+  dimV(Y(290), Y(306), X(0) - 14, null, 'S', { side: 'l' });
+  dimV(Y(577), Y(641), X(0) - 14, X(30), 'MW h', { side: 'l' });
+  dimV(Y(817), Y(881), X(0) - 14, X(16), 'RW', { side: 'l' });
+  dimV(Y(881), Y(889), X(0) - 14, null, 'G', { side: 'l' });
+  dimH(X(30), X(92), Y(577) - 8, null, 'MW');
+  dimH(X(92), X(100), Y(577) - 8, null, 'G', { dx: 6 });
+  callout(X(372), Y(315), X(414), Y(300), 'PL 14\nR 14');
+  callout(X(225), Y(360), X(414), Y(380), 'C1 48');
+  callout(X(380), Y(840), X(414), Y(850), 'SW');
+}
+
+/* ---- phone, a form ---- */
+{
+  const k = 0.82, x = 880, y = 76, X = (v) => x + v * k, Y = (v) => y + v * k;
+  title(x, 40, 'Plan view · Wake up, phone', 'Scale 0.82:1 · Save stays at the foot');
+  rect(X(0), Y(0), 402 * k, 808 * k, 8, 'obj');
+  txt(X(16), Y(52), 'CLOCK', 'vt', { style: 'font-size:18px' });
+  rect(X(16), Y(98), 370 * k, 710 * k, 11, 'inset');
+  key(X(30), Y(112), 48 * k, 48 * k, 8, '‹');
+  txt(X(92), Y(141), 'WAKE UP', 'vt');
+  const step = (n, name, at) => { circ(X(43), Y(at + 13), 13 * k, 'objf', { 'stroke-width': 0.9 }); label(X(43), Y(at + 17), n); txt(X(64), Y(at + 17), name, 'sl'); };
+  step('1', 'WHICH ROOM?', 176);
+  [[30, 210, 111], [149, 210, 76], [233, 210, 85], [30, 266, 86], [124, 266, 96, 1], [228, 266, 74], [30, 322, 100], [138, 322, 111], [30, 378, 135], [173, 378, 121]]
+    .forEach(([cx, cy, cw, on]) => key(X(cx), Y(cy), cw * k, 48 * k, 8, on ? 'BEDROOM' : '', on ? 'on' : 'hug'));
+  step('2', 'WHAT TIME?', 442);
+  key(X(30), Y(476), 64 * k, 56 * k, 8, '−');
+  rect(X(102), Y(476), 198 * k, 56 * k, 5, 'objf', { 'stroke-width': 0.9 }); txt(X(201), Y(510), '7:00', 'vt', { 'text-anchor': 'middle', style: 'font-size:17px' });
+  key(X(308), Y(476), 64 * k, 56 * k, 8, '+');
+  label(X(201), Y(556), 'STARTS AT 6:40. BRIGHT AT 7:00.');
+  step('3', 'WHICH DAYS?', 578);
+  [['SCHOOL DAYS', 30, 612, 1], ['WEEKEND', 205, 612], ['EVERY DAY', 30, 676], ['ONCE', 205, 676]].forEach(([n, cx, cy, on]) => key(X(cx), Y(cy), 167 * k, 56 * k, 8, n, on ? 'on' : 'hug'));
+  rect(X(16), Y(734), 370 * k, 74 * k, 0, 'objf');
+  key(X(30), Y(742), 342 * k, 52 * k, 8, 'SAVE', 'on');
+  dimV(Y(112), Y(160), X(402) + 16, X(78), 'BK 48', { side: 'r' });
+  dimV(Y(160), Y(176), X(402) + 16, null, 'S', { side: 'r' });
+  dimV(Y(202), Y(210), X(402) + 16, null, 'G', { side: 'r' });
+  dimV(Y(476), Y(532), X(402) + 16, X(372), 'ST 56', { side: 'r' }); // widths of ST and NF: the table
+  dimV(Y(612), Y(668), X(402) + 16, X(372), 'D2', { side: 'r' });
+  dimV(Y(734), Y(808), X(402) + 16, X(386), 'SB 74', { side: 'r' });
+  dimH(X(30), X(372), Y(808) + 16, Y(794), 'SV 342', { below: true });
+}
+
+/* ---- desktop placement ---- */
+{
+  const k = 0.25, x = 1270, y = 76, X = (v) => x + v * k, Y = (v) => y + v * k;
+  title(x, 40, 'Viewport placement · desktop', 'Scale 0.25:1 · 1512 × 982 · form open');
+  rect(X(0), Y(0), 1512 * k, 982 * k, 4, 'obj');
+  rect(X(0), Y(0), 288 * k, 982 * k, 0, 'inset'); label(X(144), Y(500), 'SIDE BAR');
+  key(X(340), Y(119), 268 * k, 64 * k, 3, ''); key(X(616), Y(119), 268 * k, 64 * k, 3, '');
+  [0, 1, 2].forEach((i) => key(X(340 + i * 184), Y(199), 176 * k, 112 * k, 3, ''));
+  rect(X(340), Y(327), 544 * k, 409 * k, 4, 'inset'); label(X(612), Y(540), 'LAMPS OFF IN');
+  rect(X(916), Y(119), 544 * k, 863 * k, 4, 'inset'); label(X(1188), Y(500), 'THE OPEN FORM');
+  key(X(930), Y(916), 516 * k, 52 * k, 3, 'SAVE', 'on');
+  dimH(X(340), X(884), Y(982) + 16, Y(982), 'CW 544', { below: true });
+  dimH(X(884), X(916), Y(982) + 16, Y(982), 'CG 32', { below: true });
+  dimH(X(916), X(1460), Y(982) + 16, Y(982), 'CW 544', { below: true });
+  txt(x, Y(982) + 46, 'NO FORM: RIGHT COLUMN = ALREADY SET,', 'sl');
+  txt(x, Y(982) + 58, 'DAYLIGHT ROW, MADE IN THE HUE APP', 'sl');
+}
+
+/* ---- details at 1:1 ---- */
+{
+  const x = 1280, y = 500;
+  title(x, y, 'Detail A · one row, phone', 'Scale 1:1');
+  key(x, y + 34, 290, 64, 10, ''); circ(x + 30, y + 66, 20, 'objf', { 'stroke-width': 0.9 }); label(x + 30, y + 69, 'SIGN');
+  txt(x + 60, y + 61, 'WAKE UP AT 7:00', 'sl'); txt(x + 60, y + 80, 'BEDROOM · SCHOOL DAYS', 'sl');
+  key(x + 298, y + 42, 72, 48, 14, 'ON');
+  dimH(x, x + 10, y + 114, y + 98, '10', { below: true });
+  dimH(x + 10, x + 50, y + 114, y + 98, 'SG 40', { below: true });
+  dimH(x + 290, x + 298, y + 114, y + 98, 'G', { below: true });
+  dimH(x + 298, x + 370, y + 114, y + 90, 'SW 72', { below: true });
+}
+{
+  const x = 1280, y = 670;
+  title(x, y, 'Detail B · Made in the Hue app', 'Scale 1:1 · name · switch · delete');
+  rect(x, y + 34, 242, 64, 0, 'slot'); circ(x + 30, y + 66, 20, 'objf', { 'stroke-width': 0.9 }); txt(x + 60, y + 69, 'NAME · FLEX', 'sl');
+  key(x + 250, y + 42, 56, 48, 14, 'ON'); key(x + 314, y + 42, 56, 48, 10, 'DELETE');
+  dimH(x + 314, x + 370, y + 114, y + 90, '56', { below: true });
+}
+{
+  const x = 1280, y = 830;
+  title(x, y, 'Detail C · through the day, one time', 'Scale 0.8:1 · 2 to 10 of them');
+  const k = 0.8, Y = (v) => y + 34 + v * k, X = (v) => x + v * k;
+  rect(X(0), Y(0), 342 * k, 228 * k, 8, 'inset');
+  key(X(10), Y(10), 224 * k, 48 * k, 8, 'AT A TIME ▾'); key(X(242), Y(10), 90 * k, 48 * k, 5, '7:00');
+  txt(X(10), Y(95), 'LIGHT', 'sl'); key(X(114), Y(66), 218 * k, 48 * k, 8, 'MORNING ▾');
+  txt(X(10), Y(151), 'HOW SLOWLY', 'sl'); key(X(114), Y(122), 218 * k, 48 * k, 8, '30 MINUTES ▾');
+  rect(X(238), Y(174), 94 * k, 48 * k, 8, 'slot'); label(X(285), Y(202), 'REMOVE');
+  dimV(Y(10), Y(58), X(342) + 14, X(332), 'T1', { side: 'r' });
+  dimV(Y(58), Y(66), X(342) + 14, null, 'G', { side: 'r' });
+  dimH(X(10), X(106), Y(228) + 14, Y(228), '96', { below: true });
+  txt(x, Y(228) + 46, 'LAST ROW: ADD A TIME · THEN “ONLY LAMPS THAT ARE ON CHANGE.”', 'sl');
+}
+
+/* ===================================================== SHEET 2 · the film */
+begin('s2', 1700, 560);
+title(30, 40, 'Motion · the taps', 'Two taps for a countdown, three for waking up · 10 s loop · still when motion is reduced');
+function phone(x, caption, at) {
+  const g = el('g', { class: 'then', style: `animation-delay:${at}s` });
+  rect(x, 84, 241, 420, 24, 'obj draw', { pathLength: 1, style: `animation-delay:${at}s` });
+  txt(x + 120, 530, caption, 'vt', { 'text-anchor': 'middle', style: 'font-size:10px' }, g);
+  return g;
+}
+function tap(x, y, at) { circ(x, y, 13, 'thin tap', { style: `animation-delay:${at}s;stroke-width:2.4` }); }
+function tabbar(x, on, g) {
+  line(x, 462, x + 241, 462, 'thin', {}, g);
+  ['HOME', 'ROOMS', 'SCENES', 'CLOCK', 'SET.'].forEach((n, i) => { if (i === on) rect(x + 6 + i * 46, 468, 44, 28, 8, 'on', {}, g); label(x + 28 + i * 46, 485, n, i === on ? { w: 1 } : {}, g); });
+}
+function clockTop(x, g, door) {
+  txt(x + 14, 116, 'CLOCK', 'vt', {}, g);
+  key(x + 12, 126, 105, 34, 7, 'I’M LEAVING', 'hug', g); key(x + 124, 126, 105, 34, 7, 'I’M HOME', 'hug', g);
+  ['WAKE UP', 'SLEEP', 'EVERY DAY'].forEach((n, i) => key(x + 12 + i * 73, 168, 71, 62, 7, n, door === i ? 'on' : 'hug', g));
+}
+function minutes(x, g, on) {
+  rect(x + 12, 240, 217, 196, 10, 'inset', {}, g);
+  txt(x + 22, 260, 'LAMPS OFF IN', 'sl', {}, g);
+  key(x + 22, 270, 92, 30, 7, 'LIVING ROOM', 'on', g); key(x + 120, 270, 60, 30, 7, 'BEDROOM', 'hug', g);
+  ['5', '10', '30', '60', '…'].forEach((n, i) => key(x + 22 + i * 40, 312, 36, 40, 7, n, on === i ? 'on' : 'hug', g));
+}
+{ // 1 Home
+  const x = 40, g = phone(x, '0 · HOME', 0);
+  txt(x + 14, 116, 'HOME', 'vt', {}, g); rect(x + 14, 128, 213, 320, 10, 'slot', {}, g); label(x + 120, 292, '3D HOME', {}, g);
+  tabbar(x, 0, g); tap(x + 166, 482, 1);
+}
+{ // 2 Clock
+  const x = 370, g = phone(x, '1 · TAP “CLOCK”', 1.4);
+  clockTop(x, g, -1); minutes(x, g, -1); tabbar(x, 3, g); tap(x + 120, 332, 2.8);
+}
+{ // 3 countdown going
+  const x = 700, g = phone(x, '2 · TAP “30 MIN” · GOING', 3.2);
+  clockTop(x, g, -1); minutes(x, g, 2);
+  txt(x + 22, 395, 'LIVING ROOM OFF AT 21:30', 'sl', {}, g); key(x + 172, 378, 48, 28, 7, 'STOP', 'hug', g);
+  tabbar(x, 3, g); tap(x + 48, 199, 5);
+}
+{ // 4 wake form
+  const x = 1030, g = phone(x, '3 · TAP “WAKE UP” · FILLED IN', 5.4);
+  key(x + 12, 100, 30, 30, 7, '‹', 'hug', g); txt(x + 52, 120, 'WAKE UP', 'vt', {}, g);
+  txt(x + 14, 154, '1 WHICH ROOM?', 'sl', {}, g); key(x + 12, 162, 80, 30, 7, 'BEDROOM', 'on', g);
+  txt(x + 14, 216, '2 WHAT TIME?', 'sl', {}, g); key(x + 12, 224, 40, 36, 7, '−', 'hug', g); key(x + 58, 224, 125, 36, 5, '7:00', 'inset', g); key(x + 189, 224, 40, 36, 7, '+', 'hug', g);
+  txt(x + 14, 284, '3 WHICH DAYS?', 'sl', {}, g); key(x + 12, 292, 106, 36, 7, 'SCHOOL DAYS', 'on', g); key(x + 123, 292, 106, 36, 7, 'WEEKEND', 'hug', g);
+  txt(x + 14, 352, '4 HOW SLOWLY?', 'sl', {}, g); ['10', '20', '30'].forEach((n, i) => key(x + 12 + i * 73, 360, 71, 36, 7, n + ' MIN', i === 1 ? 'on' : 'hug', g));
+  key(x + 12, 418, 217, 38, 7, 'SAVE', 'on', g);
+  tabbar(x, 3, g); tap(x + 120, 437, 7);
+}
+{ // 5 saved
+  const x = 1360, g = phone(x, '4 · TAP “SAVE” · SAID AND LISTED', 7.4);
+  rect(x + 12, 100, 217, 40, 8, 'inset', {}, g); txt(x + 20, 117, 'SAVED: WAKE UP AT 7:00,', 'sl', {}, g); txt(x + 20, 131, 'BEDROOM · SCHOOL DAYS.', 'sl', {}, g);
+  txt(x + 14, 170, 'ALREADY SET', 'sl', {}, g);
+  [0, 1, 2, 3].forEach((i) => { key(x + 12, 180 + i * 50, 170, 42, 7, i === 3 ? 'WAKE UP AT 7:00' : 'ROW', 'hug', g); key(x + 188, 186 + i * 50, 41, 30, 10, 'ON', 'hug', g); });
+  tabbar(x, 3, g);
+}
+[281, 611, 941, 1271].forEach((x, i) => el('path', { d: `M${x + 14},294 H${x + 70} m-8,-5 l8,5 l-8,5`, class: 'thin draw', pathLength: 1, style: `animation-delay:${1.2 + i * 2}s` }));
+</script>
+</body>
+</html>
