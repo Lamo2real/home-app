@@ -1,4 +1,4 @@
-/** Scan a lamp (docs/HUE.md "Scanning the code on a lamp"): the camera, the photo and typing. Every code is made up. */
+/** Scan a lamp (docs/HUE.md "Scan a lamp"): the camera, the photo and typing. Every code is made up. */
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';

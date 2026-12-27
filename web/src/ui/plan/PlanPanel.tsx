@@ -2,6 +2,7 @@ import {
   AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignHorizontalSpaceAround, AlignStartHorizontal,
   AlignStartVertical, AlignVerticalSpaceAround, ClipboardCopy, CopyPlus,
 } from 'lucide-react';
+import { ScanButton } from '../settings/FindLamps';
 import { AlertTriangle, BringToFront, Camera, ChevronDown, ChevronUp, Copy, Eraser, Eye, EyeOff, Group as GroupIcon, Home as HomeIcon, Images, Lightbulb, Lock, LockOpen, Mountain, Plus, SendToBack, Trash2, Ungroup, X } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from 'react';
 import type { Fixture, FixtureKind, HomeLayout, HomeState, RoomArchetype, Shade, ShadeStyle } from '../../../../shared/contract';
@@ -936,6 +937,7 @@ function LampPicker(p: Props) {
             </ul>
           </>
         )}
+        {p.home && <ScanButton />}
       </section>
       <section className="plan-group" aria-labelledby="plan-shapes-h">
         <h3 className="plan-group-title" id="plan-shapes-h">Lamp shapes</h3>

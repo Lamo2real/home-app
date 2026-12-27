@@ -1,4 +1,4 @@
-/** The square code on a lamp and its reader (docs/HUE.md "Scanning the code on a lamp"). Every code here is made up. */
+/** The square code on a lamp and its reader (docs/HUE.md "Scan a lamp"). Every code here is made up. */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { parseHueQr } from '../src/lib/hue-qr';
 import { qrReaderReady, readQr, resetQrReadForTests } from '../src/lib/qr-read';

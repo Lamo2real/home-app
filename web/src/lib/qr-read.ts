@@ -1,7 +1,8 @@
 /**
- * Reads a square (QR) code in a picture (docs/HUE.md "Scanning the code on a lamp"). The one place a reader is plugged
- * in: today the browser's own BarcodeDetector, where it has one (Safari and Firefox have none).
+ * Reads a square (QR) code in a picture (docs/HUE.md "Scan a lamp"). The one place a reader is plugged
+ * in: the browser's own BarcodeDetector where it has one, else the `qr` library in a worker (Safari and Firefox).
  */
+import { readWithLibrary } from './qr-library';
 
 type Detector = { detect(image: ImageData): Promise<{ rawValue: string }[]> };
 type DetectorClass = { new (options: { formats: string[] }): Detector; getSupportedFormats(): Promise<string[]> };
@@ -11,13 +12,16 @@ const browserDetector = () => (globalThis as { BarcodeDetector?: DetectorClass }
 
 let fake: Reader | null = null;
 let ready: Promise<boolean> | null = null;
+/** The browser can read square codes itself. */
+let native = false;
 let detector: Detector | null = null;
 
 /** Whether this device can read a square code at all. */
 export function qrReaderReady(): Promise<boolean> {
   if (fake) return Promise.resolve(true);
   return (ready ??= (async () => {
-    try { return !!(await browserDetector()?.getSupportedFormats())?.includes('qr_code'); } catch { return false; }
+    try { native = !!(await browserDetector()?.getSupportedFormats())?.includes('qr_code'); } catch { native = false; }
+    return native || typeof Worker !== 'undefined';
   })());
 }
 
@@ -26,6 +30,7 @@ export async function readQr(image: ImageData): Promise<string | null> {
   if (fake) return fake(image);
   if (!(await qrReaderReady())) return null;
   try {
+    if (!native) return await readWithLibrary(image);
     detector ??= new (browserDetector()!)({ formats: ['qr_code'] });
     const found = await detector.detect(image);
     return (found.find((f) => /^\s*HUE:/i.test(f.rawValue)) ?? found[0])?.rawValue ?? null;

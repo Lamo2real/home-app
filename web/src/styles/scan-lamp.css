@@ -1,4 +1,4 @@
-/* Scan a lamp (docs/HUE.md "Scanning the code on a lamp"). Loaded with ui/ScanLamp.tsx; the sheet is .confirm. */
+/* Scan a lamp (docs/HUE.md "Scan a lamp"). Loaded with ui/ScanLamp.tsx; the sheet is .confirm. */
 .confirm.scan-lamp { grid-template-columns: minmax(0, 1fr); line-height: 1.45; outline: none; }
 .scan-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .scan-view { height: min(320px, 40vh); border-radius: var(--r2); overflow: hidden; background: var(--slot-2); }
@@ -8,3 +8,11 @@
 .scan-type { display: grid; gap: 8px; }
 .scan-type .input { text-transform: uppercase; letter-spacing: 0.12em; }
 .scan-bad { color: var(--bad); }
+.scan-name { font-size: var(--fs-l); font-weight: 650; overflow-wrap: anywhere; }
+.scan-lamp .find-found .find-lamp { box-shadow: none; }
+/* What is it?: big pictures, three across. */
+.scan-kinds { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.confirm .btn.scan-kind { flex-direction: column; justify-content: center; gap: 6px; min-height: 96px; padding: 10px 4px; line-height: 1.2; }
+.scan-more summary { display: flex; align-items: center; gap: 8px; min-height: var(--tap); list-style: none; font-weight: 600; }
+.scan-more summary::-webkit-details-marker { display: none; }
+.scan-more[open] summary > svg { transform: rotate(180deg); }

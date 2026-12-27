@@ -38,4 +38,4 @@ Photos you take or choose are yours. The pictures of your rooms on the cards are
 - [Lucide](https://lucide.dev), ISC: the small icons.
 - [PDF.js](https://mozilla.github.io/pdf.js/), Apache 2.0: reads a floor plan from a PDF.
 - [QR Code Generator](https://github.com/kazuhikoarase/qrcode-generator), MIT: draws the code your phone reads.
-- [qr](https://github.com/paulmillr/qr), MIT or Apache 2.0: reads the code on a lamp.
+- [qr reader](https://github.com/paulmillr/qr), MIT or Apache 2.0: reads the code on a lamp.

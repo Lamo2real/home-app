@@ -49,7 +49,9 @@ away for those lamps on this device. A Hue room the plan does not have is named 
 room its lamps went into.
 
 The **Lamp tool** lists **Your lamps** first, with the first one without a place already picked: tap
-the plan where it is. The next is then picked and the tool stays on. The lamp shapes come after.
+the plan where it is. The next is then picked and the tool stays on. **Scan a lamp** under the list finds a lamp
+by the code on it (docs/HUE.md "Scan a lamp"); a scanned lamp is placed alone, and the tool goes back to Select.
+The lamp shapes come after.
 
 Lamps that were connected and no longer are (disconnected on Philips' side) are said so on Home and
 the Plan: **"Your lamps were disconnected."** with **Connect my lights**. A bridge that does not

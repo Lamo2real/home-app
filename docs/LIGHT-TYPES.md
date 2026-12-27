@@ -67,6 +67,8 @@ aim across its rail. The Plan (`ui/plan/lamps.tsx`) and the 3D view (`engine/bui
 - **Plan symbols are drawn to scale:** a strip and a track are lines of their real length, a wall light
   is a half-disc against its wall, and a chandelier shows its arms. Shade diameter shows as the circle
   around a lamp that has one.
+- **What is it?** (after a lamp is scanned, docs/HUE.md "Scan a lamp"): the same icons, big: Ceiling, Hanging
+  (pendant), Wall, Floor, Table, Strip, and the rest under More.
 - **Inspector**, for the selected light:
   - its type (changeable)
   - x and y in cm, and height above the floor in cm

@@ -1,5 +1,5 @@
 /**
- * The square code on a Hue lamp or its box (docs/HUE.md "Scanning the code on a lamp"):
+ * The square code on a Hue lamp or its box (docs/HUE.md "Scan a lamp"):
  * `HUE:Z:<36 hex> M:<16 hex> D:<..> A:<4 digits>`. M is the lamp's Zigbee address. Z is its install code, a secret:
  * never logged, stored or put in a URL. No checksum is checked here; the bridge checks the code.
  */

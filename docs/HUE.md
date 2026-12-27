@@ -127,9 +127,25 @@ The shapes come from community copies, not from Philips' own pages: openhue-api
 that the room kept its other lamps. If the screen says it can't search, or nothing is found with or without the
 code, add the bulb in the Hue app and note which message showed (CloudWatch has the status Hue answered with).
 
-## Scanning the code on a lamp
+## Scan a lamp
 
-`ui/ScanLamp.tsx` is a sheet that finds out which lamp is in the person's hand, and only reports it
+**Scan a lamp** stands next to **Find new lamps** in My lights and under **Your lamps** in the Plan's Lamp tool. It
+goes from the lamp's code to its place (`ui/ScanFlow.tsx`):
+
+1. **The code.** A lamp Hue already has is named ("This is Arc lamp."): **Show it on the plan** picks it there, where
+   its type can be changed or it can be moved; a lamp with no place goes on to step 3. An unknown one offers **Add
+   this lamp**. Only that press writes to the bridge.
+2. **Adding.** The search of "Finding new lamps", with the code's install code (or the typed 6 characters): the same
+   wait, then the lamp with its switch and its room. A bridge that refuses the code: "Add it in the Hue app, then scan
+   it again. Lumen will know which one it is."
+3. **What is it?** Big pictures: Ceiling, Hanging, Wall, Floor, Table, Strip, and the other types under **More**.
+4. **Place it.** The Plan opens with that lamp and type picked: one tap places it, and the tool goes back to Select. A
+   table lamp tapped on a table stands on it (docs/LAYOUT-EDITOR.md "On the table").
+
+A Hue lamp is never placed twice. While the sheet is open, a lamp that turns up is not given a place by itself
+(`store.holdNewLamps`). In the demo, **Try with a pretend lamp** walks the whole way with a made-up code.
+
+`ui/ScanLamp.tsx` is the first step: it finds out which lamp is in the person's hand, and only reports it
 (`onFound({mac, code})` or `onFound({serial})`); it calls no API.
 
 A Hue lamp's square code reads `HUE:Z:<36 hex> M:<16 hex> D:<..> A:<4 digits>` (`lib/hue-qr.ts`). M is the lamp's
@@ -140,8 +156,9 @@ the square code.
 - The camera starts only on a tap, asks for the back camera, and stops when a lamp's code is read, when the sheet
   closes and when the page is hidden (it starts again on return). The address is not changed while it is on.
 - "Take a photo" and typing the 6 characters are beside it. A refused or missing camera leaves both.
-- The reader is `lib/qr-read.ts`: the browser's `BarcodeDetector`. Where there is none (iPhone, Safari, Firefox)
-  only typing is shown. A library for those waits for the owner's yes and goes into that one file, in a worker.
+- The reader is `lib/qr-read.ts`: the browser's `BarcodeDetector`. Where there is none (iPhone, Safari, Firefox),
+  the `qr` library reads it in a worker (`lib/qr-library.ts`), so the camera picture stays smooth. Nothing is
+  downloaded from anywhere else.
 - In the desktop app the camera is never asked for (macOS ends an app that has no words for it): it says to scan
   with a phone, and offers typing.
 

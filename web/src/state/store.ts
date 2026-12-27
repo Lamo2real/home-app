@@ -62,6 +62,10 @@ export type AppState = {
   editMode: boolean;
   /** Element selected on the Plan (docs/LAYOUT-EDITOR.md). */
   planSelection: ElementRef | null;
+  /** The "Scan a lamp" sheet is open (docs/HUE.md "Scan a lamp"). */
+  scanning: boolean;
+  /** A scanned lamp the Plan is to show (it has a place) or to place next, as `kind`. The Plan takes it, once. */
+  lampForPlan: { lightId: string; kind?: FixtureKind } | null;
   layoutHistory: { canUndo: boolean; canRedo: boolean };
   /** A save of the floor plan did not work, and the server still does not have it: the Plan says so. */
   notSaved: boolean;
@@ -611,6 +615,10 @@ export class Store {
   private visible = document.visibilityState === 'visible';
   /** Hue light ids auto-placement has already seen, per bridge (also kept in localStorage). */
   private offered = new Map<string, Set<string>>();
+  /** While a lamp is being scanned: the lamps there were before. */
+  private holding: ReadonlySet<string> | null = null;
+  /** Lamps that turned up during a scan: their owner places them, never auto-placement. */
+  private byHand = new Set<string>();
   /** Live: the 30 s sun step and the weather refresh, running only while visible and in use. */
   private liveRunning = false;
   private sunTimer: ReturnType<typeof setInterval> | null = null;
@@ -656,6 +664,8 @@ export class Store {
       now: Date.now(),
       editMode: false,
       planSelection: null,
+      scanning: false,
+      lampForPlan: null,
       layoutHistory: { canUndo: false, canRedo: false },
       notSaved: false,
       lastSync: null,
@@ -998,9 +1008,10 @@ export class Store {
       this.offered.set(key, all);
       writeItem(key, JSON.stringify([...all]));
     }
-    if (layout.placeholder) return null;
+    if (this.holding) for (const id of ids) if (!this.holding.has(id)) this.byHand.add(id);
+    if (layout.placeholder) return this.byHand.size ? new Set(ids.filter((id) => !this.byHand.has(id))) : null;
     // First sight of this bridge on an edited layout: nothing is new, nothing is placed.
-    return new Set(seen ? ids.filter((id) => !seen.has(id)) : []);
+    return new Set(seen ? ids.filter((id) => !seen.has(id) && !this.byHand.has(id)) : []);
   }
 
   // ---------- commands ----------
@@ -1690,6 +1701,19 @@ export class Store {
     // The sample is a floor plan: the home stays where it is (and faces the way it did).
     const site = this.state.layout.site;
     this.editLayout(() => ({ ...layout, placeholder: false, ...(site ? { site } : {}) }));
+  }
+
+  openScan() { this.set({ scanning: true }); }
+  closeScan() { this.set({ scanning: false }); }
+  setLampForPlan(lampForPlan: AppState['lampForPlan']) { this.set({ lampForPlan }); }
+
+  /**
+   * While a lamp is scanned (docs/HUE.md "Scan a lamp") a lamp that turns up is not given a place by itself: the
+   * owner places it. Returns how to stop.
+   */
+  holdNewLamps(): () => void {
+    this.holding = new Set(this.state.home?.lights.map((l) => l.id));
+    return () => { this.holding = null; };
   }
 
   setPlanSelection(planSelection: ElementRef | null) {

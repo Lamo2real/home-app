@@ -143,3 +143,24 @@ describe('lamps disconnected, and a bridge that does not answer', () => {
     expect((await bootStore(p)).get()).toMatchObject({ status: 'unlinked', lampsLost: true });
   });
 });
+
+describe('a lamp that turns up while it is being scanned (docs/HUE.md "Scan a lamp")', () => {
+  for (const [name, plan] of [['the owner’s plan', own()], ['the starting plan', { ...own(), placeholder: true }]] as const) {
+    it(`is left for the owner to place, on ${name}, and one found later is placed as before`, async () => {
+      const p = bridge();
+      p.stored = plan;
+      const s = await bootStore(p);
+      const release = s.holdNewLamps();
+      p.home = hueHome([...p.home.lights, light('scanned')]);
+      await s.refresh();
+      expect(linked(s.get().layout)).not.toContain('scanned');
+      release();
+      await s.refresh();
+      expect(linked(s.get().layout)).not.toContain('scanned');
+      p.home = hueHome([...p.home.lights, light('later')]);
+      await s.refresh();
+      expect(linked(s.get().layout)).toContain('later');
+      expect(linked(s.get().layout)).not.toContain('scanned');
+    });
+  }
+});

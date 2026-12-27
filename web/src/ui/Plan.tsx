@@ -382,11 +382,30 @@ export function PlanPage() {
     if (tool === 'lamp' && options.lampLight && !unplaced.some((l) => l.id === options.lampLight)) setOptions((o) => withLamp(o, unplaced[0]));
   }, [tool, options.lampLight, unplaced]);
 
+  // A scanned lamp (docs/HUE.md "Scan a lamp"): shown where it is when it has a place, else picked with its kind, so
+  // one tap places it. Never a second place for the same lamp.
+  const lampForPlan = useApp((s) => s.lampForPlan);
+  const scanned = useRef<string | null>(null);
+  useEffect(() => {
+    if (!lampForPlan) return;
+    const { lightId, kind } = lampForPlan;
+    store.setLampForPlan(null);
+    const placed = store.get().layout.fixtures.find((f) => f.hueLightId === lightId);
+    if (placed || !kind) { setTool('select'); selectOne(placed ? { type: 'fixture', id: placed.id } : null); return; }
+    setTool('lamp');
+    setOptions((o) => ({ ...o, lampLight: lightId, lampKind: kind }));
+    setPicked(true);
+    scanned.current = lightId;
+  }, [lampForPlan, store, setTool, selectOne]);
+
   // Plan edits committed (add, delete; undo and redo in the store) play the success sound.
   const onCreated = useCallback((ref: ElementRef) => {
     playSound('success');
     // One of your lamps got its place: the next one is picked, and the tool stays on.
-    const at = tool === 'lamp' && ref.type === 'fixture' ? unplaced.findIndex((l) => l.id === options.lampLight) : -1;
+    // A scanned lamp is the only one asked for: after its tap it is picked, not the next one.
+    const one = scanned.current !== null && scanned.current === options.lampLight;
+    scanned.current = null;
+    const at = !one && tool === 'lamp' && ref.type === 'fixture' ? unplaced.findIndex((l) => l.id === options.lampLight) : -1;
     const rest = at < 0 ? [] : unplaced.filter((l) => l.id !== options.lampLight);
     if (rest.length) {
       setOptions((o) => withLamp(o, rest[at] ?? rest[0]));
@@ -600,7 +619,7 @@ export function PlanPage() {
   groupRef.current = group;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (confirm || e.defaultPrevented) return;
+      if (confirm || e.defaultPrevented || store.get().scanning) return;
       const mod = e.metaKey || e.ctrlKey;
       const typing = isTyping(e.target);
       const key = e.key.toLowerCase();

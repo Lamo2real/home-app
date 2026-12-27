@@ -1,10 +1,10 @@
 /**
- * Scan a lamp (docs/HUE.md "Scanning the code on a lamp"): a sheet with the camera, "Take a photo" and typing the 6
+ * Scan a lamp (docs/HUE.md "Scan a lamp"): a sheet with the camera, "Take a photo" and typing the 6
  * characters. It only says what it found; it calls no API. The camera starts on a tap, stops when something is found,
  * on close and when the page is hidden, and starts again on return. The page's address is not changed while it is on.
  */
 import { Camera, ImagePlus, X } from 'lucide-react';
-import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { lampCode } from '../lib/find-lamps';
 import { parseHueQr } from '../lib/hue-qr';
@@ -36,7 +36,47 @@ function pixels(canvas: HTMLCanvasElement, source: CanvasImageSource, w: number,
   return ctx.getImageData(0, 0, width, height);
 }
 
-export function ScanLamp({ onFound, onClose }: { onFound: (found: ScanFound) => void; onClose: () => void }) {
+/** The sheet over everything: Escape closes, Tab stays inside, focus goes back where it came from. */
+export function ScanSheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+  const id = useId();
+  const box = useRef<HTMLDivElement>(null);
+  const close = useRef(onClose);
+  close.current = onClose;
+  useEffect(() => {
+    const opener = dialogOpener();
+    box.current?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      const what = dialogKey(e.key);
+      if (what === 'cancel') { e.preventDefault(); e.stopPropagation(); close.current(); return; }
+      if (what !== 'trap' || !box.current) return;
+      const items = [...box.current.querySelectorAll<HTMLElement>(FOCUSABLE)];
+      const next = nextFocus(items.length, items.indexOf(document.activeElement as HTMLElement), e.shiftKey);
+      if (next < 0) return;
+      e.preventDefault();
+      items[next]!.focus();
+    };
+    document.addEventListener('keydown', onKey, true);
+    return () => {
+      document.removeEventListener('keydown', onKey, true);
+      if (opener && document.contains(opener)) opener.focus();
+    };
+  }, []);
+  return createPortal(
+    <div className="confirm-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div ref={box} className="confirm glass scan-lamp" role="dialog" aria-modal="true" aria-labelledby={`${id}-h`} tabIndex={-1}>
+        <div className="scan-head">
+          <h2 className="confirm-title" id={`${id}-h`}>{title}</h2>
+          <button className="btn ghost icon" onClick={onClose} aria-label="Close"><X size={20} aria-hidden="true" /></button>
+        </div>
+        {children}
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
+/** `children`: one more way in, under the camera and the photo (the demo's pretend lamp). */
+export function ScanLamp({ onFound, onClose, children }: { onFound: (found: ScanFound) => void; onClose: () => void; children?: ReactNode }) {
   const id = useId();
   // The Mac app has no words for the camera in its Info.plist: asking for it there would end the app.
   const [desktop] = useState(() => !!detectDesktopShell(navigator.userAgent, window.__LUMEN_DESKTOP__));
@@ -48,15 +88,12 @@ export function ScanLamp({ onFound, onClose }: { onFound: (found: ScanFound) => 
   const [photoKey, setPhotoKey] = useState(0);
   const [typed, setTyped] = useState('');
   const [bad, setBad] = useState(false);
-  const box = useRef<HTMLDivElement>(null);
   const video = useRef<HTMLVideoElement>(null);
   const said = useRef<string | null>(null);
   /** Goes up with every new thing the person does, and on close: an older photo still being read is then ignored. */
   const attempt = useRef(0);
   const found = useRef(onFound);
   found.current = onFound;
-  const close = useRef(onClose);
-  close.current = onClose;
 
   /** What went wrong, with a buzz; the same words again stay quiet (the camera sees the same code over and over). */
   const say = (words: string) => {
@@ -146,27 +183,8 @@ export function ScanLamp({ onFound, onClose }: { onFound: (found: ScanFound) => 
     return stop;
   }, [live]);
 
-  // A sheet over everything: Escape closes, Tab stays inside, focus goes back where it came from.
-  useEffect(() => {
-    const opener = dialogOpener();
-    box.current?.focus();
-    const onKey = (e: KeyboardEvent) => {
-      const what = dialogKey(e.key);
-      if (what === 'cancel') { e.preventDefault(); e.stopPropagation(); close.current(); return; }
-      if (what !== 'trap' || !box.current) return;
-      const items = [...box.current.querySelectorAll<HTMLElement>(FOCUSABLE)];
-      const next = nextFocus(items.length, items.indexOf(document.activeElement as HTMLElement), e.shiftKey);
-      if (next < 0) return;
-      e.preventDefault();
-      items[next]!.focus();
-    };
-    document.addEventListener('keydown', onKey, true);
-    return () => {
-      attempt.current++;
-      document.removeEventListener('keydown', onKey, true);
-      if (opener && document.contains(opener)) opener.focus();
-    };
-  }, []);
+  // A photo still being read when the sheet goes is ignored.
+  useEffect(() => () => { attempt.current++; }, []);
 
   const photo = async (file: File) => {
     const mine = fresh();
@@ -200,49 +218,43 @@ export function ScanLamp({ onFound, onClose }: { onFound: (found: ScanFound) => 
   };
 
   const canScan = !desktop && ready === true;
-  return createPortal(
-    <div className="confirm-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div ref={box} className="confirm glass scan-lamp" role="dialog" aria-modal="true" aria-labelledby={`${id}-h`} tabIndex={-1}>
-        <div className="scan-head">
-          <h2 className="confirm-title" id={`${id}-h`}>Scan a lamp</h2>
-          <button className="btn ghost icon" onClick={onClose} aria-label="Close"><X size={20} aria-hidden="true" /></button>
-        </div>
-        {desktop && <p><b>Scan with your phone.</b> Open Lumen there and scan the lamp. Or type the 6 characters here.</p>}
-        {!desktop && ready === false && <p>This device can’t read the square code yet. Type the 6 characters on the lamp.</p>}
-        {canScan && (
-          <>
-            <p>Point the camera at the square code on the lamp or its box.</p>
-            {wanted && (
-              <div className="scan-view">
-                <video ref={video} playsInline muted aria-label="Camera" />
-              </div>
-            )}
-            <div className="scan-keys">
-              {!wanted && (
-                <button className="btn large primary" onClick={() => { fresh(); setWanted(true); }}>
-                  <Camera size={18} aria-hidden="true" /> Open the camera
-                </button>
-              )}
-              <label className="btn large imp-file" data-busy={reading || undefined}>
-                <ImagePlus size={18} aria-hidden="true" /> {reading ? 'Reading the photo…' : 'Take a photo'}
-                <input key={photoKey} type="file" accept="image/*" capture="environment" className="sr-only" disabled={reading}
-                  onClick={() => setWanted(false)} onChange={(e) => { const file = e.target.files?.[0]; if (file) void photo(file); }} />
-              </label>
+  return (
+    <ScanSheet title="Scan a lamp" onClose={onClose}>
+      {desktop && <p><b>Scan with your phone.</b> Open Lumen there and scan the lamp. Or type the 6 characters here.</p>}
+      {!desktop && ready === false && <p>This device can’t read the square code yet. Type the 6 characters on the lamp.</p>}
+      {canScan && (
+        <>
+          <p>Point the camera at the square code on the lamp or its box.</p>
+          {wanted && (
+            <div className="scan-view">
+              <video ref={video} playsInline muted aria-label="Camera" />
             </div>
-          </>
-        )}
-        {note && <p className="notice warn" role="alert">{note}</p>}
-        <form className="scan-type" onSubmit={submit} noValidate>
-          <label className="set-label" htmlFor={`${id}-code`}>Type the 6 characters</label>
-          <input id={`${id}-code`} className="input" value={typed} placeholder="1A2B3C" maxLength={12}
-            autoCapitalize="characters" autoComplete="off" autoCorrect="off" spellCheck={false} enterKeyHint="done"
-            aria-invalid={bad || undefined} aria-describedby={bad ? `${id}-bad` : undefined}
-            onChange={(e) => { setTyped(e.target.value); setBad(false); }} />
-          {bad && <p className="scan-bad" id={`${id}-bad`} role="alert">The code is 6 long: numbers, and letters from A to F.</p>}
-          <button className="btn large" type="submit">Use this code</button>
-        </form>
-      </div>
-    </div>,
-    document.body,
+          )}
+          <div className="scan-keys">
+            {!wanted && (
+              <button className="btn large primary" onClick={() => { fresh(); setWanted(true); }}>
+                <Camera size={18} aria-hidden="true" /> Open the camera
+              </button>
+            )}
+            <label className="btn large imp-file" data-busy={reading || undefined}>
+              <ImagePlus size={18} aria-hidden="true" /> {reading ? 'Reading the photo…' : 'Take a photo'}
+              <input key={photoKey} type="file" accept="image/*" capture="environment" className="sr-only" disabled={reading}
+                onClick={() => setWanted(false)} onChange={(e) => { const file = e.target.files?.[0]; if (file) void photo(file); }} />
+            </label>
+          </div>
+        </>
+      )}
+      {note && <p className="notice warn" role="alert">{note}</p>}
+      {children}
+      <form className="scan-type" onSubmit={submit} noValidate>
+        <label className="set-label" htmlFor={`${id}-code`}>Type the 6 characters</label>
+        <input id={`${id}-code`} className="input" value={typed} placeholder="1A2B3C" maxLength={12}
+          autoCapitalize="characters" autoComplete="off" autoCorrect="off" spellCheck={false} enterKeyHint="done"
+          aria-invalid={bad || undefined} aria-describedby={bad ? `${id}-bad` : undefined}
+          onChange={(e) => { setTyped(e.target.value); setBad(false); }} />
+        {bad && <p className="scan-bad" id={`${id}-bad`} role="alert">The code is 6 long: numbers, and letters from A to F.</p>}
+        <button className="btn large" type="submit">Use this code</button>
+      </form>
+    </ScanSheet>
   );
 }
