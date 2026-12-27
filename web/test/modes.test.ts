@@ -3,8 +3,8 @@ import { describe, expect, it } from 'vitest';
 import type { AppScene, HomeLayout, HomeState, Light } from '../../shared/contract';
 import { clampKelvin, kelvinToContractMirek, mirekToShownKelvin } from '../src/lib/color';
 import {
-  SUGGESTIONS, captureDraft, copyName, describeMode, draftFromScene, draftHasTargets, duplicateScene, newDraft,
-  openSuggestions, sceneFromDraft, suggestionScene, tvSideLights,
+  SUGGESTIONS, canMix, captureDraft, cleanTarget, copyName, copyToGroup, dealOut, describeMode, draftFromScene, draftHasTargets, duplicateScene,
+  folderOf, freeName, mixTargets, moveToFolder, newDraft, openSuggestions, palette, reorder, sceneFromDraft, suggestionScene, tvSideLights,
 } from '../src/lib/modes';
 import { activeScene, planScene } from '../src/lib/scenes';
 import { FakeHue, hueHome, light as fakeLight } from './fake-provider';
@@ -236,5 +236,58 @@ describe('store: tapping a mode', () => {
     s.applySceneObject(mode);
     await new Promise((r) => setTimeout(r, 0));
     expect(sent).toEqual([1]);
+  });
+});
+
+describe('a scene as a set of colours (docs/MODES.md "More")', () => {
+  const a = { on: true, brightness: 80, mirek: 300 }, b = { on: true, brightness: 20, xy: { x: 0.2, y: 0.2 } }, off = { on: false };
+  const room = { id: 'bed', kind: 'room', name: 'Bedroom', archetype: 'bedroom' as const, lightIds: ['x', 'y', 'z'] };
+
+  it('palette: each setting once, lit ones first and brightest first; dealt out in turn', () => {
+    expect(palette([off, b, a, a])).toEqual([a, b, off]);
+    expect(dealOut([off, b, a], ['1', '2', '3'])).toEqual({ 1: a, 2: b, 3: a });
+    expect(dealOut([off], ['1'])).toEqual({ 1: off });
+    expect(dealOut([], ['1'])).toEqual({});
+  });
+
+  it('copies to a room: its colours go round the lamps there, and the name says where', () => {
+    const scene: AppScene = { id: 's', name: 'Film', builtIn: false, swatch: '#111111', lights: { p: a, q: b } };
+    const got = copyToGroup(scene, [a, b], room, ['Film in Bedroom'], 'mode-1');
+    expect(got).toEqual({ id: 'mode-1', name: 'Film in Bedroom 2', builtIn: false, swatch: '#111111', lights: { x: a, y: b, z: a } });
+    expect(copyToGroup(scene, [a], { ...room, id: 'z_1', kind: 'lumen' }, [], 'mode-2').groupId).toBe('z_1');
+    // What the scene says for that kind of room is kept.
+    const reading: AppScene = { id: 'r', name: 'Reading', builtIn: true, swatch: '#222222', default: a, archetypes: { bedroom: b } };
+    expect(copyToGroup(reading, [a], room, [], 'mode-3').lights).toEqual({ x: b, y: b, z: b });
+  });
+
+  it('mixes the lit settings between the lamps and leaves off lamps off', () => {
+    const targets = { x: a, y: b, z: off };
+    expect(canMix(targets)).toBe(true);
+    expect(canMix({ x: a, y: a, z: off })).toBe(false);
+    for (const r of [0, 0.5, 0.999]) expect(mixTargets(targets, () => r)).toEqual({ x: b, y: a, z: off });
+    expect(mixTargets({ x: a, y: a }, () => 0.3)).toEqual({ x: a, y: a });
+  });
+
+  it('keeps stripes and a moving light through the editor, and a moved warmth drops the stripes', () => {
+    const home = hueHome([fakeLight('l1'), fakeLight('l2')]);
+    const striped = { on: true, brightness: 50, gradient: { points: [{ x: 0.2, y: 0.2 }, { x: 0.5, y: 0.4 }], mode: 'segmented_palette' as const } };
+    const candle = { on: true, brightness: 40, mirek: 400, effect: { name: 'candle' } };
+    const scene: AppScene = { id: 'mode-fx', name: 'Fx', builtIn: false, swatch: '#ffffff', lights: { l1: striped, l2: candle } };
+    const again = sceneFromDraft(draftFromScene(scene, home));
+    expect(again.lights ?? {}).toMatchObject({ l1: { gradient: striped.gradient }, l2: { effect: { name: 'candle' } } });
+    const plain = cleanTarget({ on: true, brightness: 50, kelvin: 3000, gradient: undefined, effect: undefined });
+    expect(Object.keys(plain)).toEqual(['on', 'brightness', 'kelvin']);
+  });
+
+  it('orders a shelf and keeps the others, and puts a scene in one folder at most', () => {
+    expect(reorder(['z', 'a'], ['a', 'b', 'c'], 'b', -1)).toEqual(['b', 'a', 'c', 'z']);
+    expect(reorder([], ['a', 'b'], 'b', 1)).toBeNull();
+    expect(reorder([], ['a', 'b'], 'nobody', 1)).toBeNull();
+    const folders = [{ id: 'f1', name: 'One', sceneIds: ['a'] }, { id: 'f2', name: 'Two', sceneIds: [] }];
+    const moved = moveToFolder(folders, 'a', 'f2');
+    expect(moved.map((f) => f.sceneIds)).toEqual([[], ['a']]);
+    expect(folderOf(moved, 'a')!.id).toBe('f2');
+    expect(moveToFolder(moved, 'a', null).map((f) => f.sceneIds)).toEqual([[], []]);
+    expect(freeName('Sea', ['sea', 'Sea 2'])).toBe('Sea 3');
   });
 });

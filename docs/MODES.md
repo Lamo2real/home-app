@@ -7,7 +7,9 @@ over, anything."
 
 Contract: CONTRACT.md v1.8. A mode is a custom `AppScene` (`builtIn: false`) stored by the existing
 `/api/scenes` routes. Code: `web/src/lib/modes.ts` (pure, `web/test/modes.test.ts`), `web/src/ui/ModeEditor.tsx`,
-the Scenes page in `web/src/ui/Pages.tsx`, validation in `api/src/home_api/models.py` and `routes/layout.py`.
+the Scenes page in `web/src/ui/ScenesPage.tsx` with its parts in `web/src/ui/scenes/`, validation in
+`api/src/home_api/models.py` and `routes/layout.py`. Everything else on the page is CONTRACT.md v1.29 (below, "More",
+"Folders", "Ready-made", "From a photo", "Spread by place", "Share", "From the Hue app").
 
 ## What the owner sees
 
@@ -15,11 +17,67 @@ The **Scenes** tab:
 
 - **New scene** opens the editor. **Keep this light**, the last of the ready-made cards, names and saves how the lights are now in one step.
 - **Showing now: Cinema** under the title, and the mode's card lit up, when the lamps show a mode.
-- **Your scenes** (only once there is one): one card per scene. Tap it to switch; the pencil (**Change Cinema**) opens the editor.
-- **Ready-made**: Lumen's built-in scenes: one tap and they are on. They stand before the ideas.
+- **Your scenes** (once there is a scene or a folder): one card per scene. Tap it to switch; **More** holds the rest.
+- **Ready-made**: Lumen's built-in scenes, one kind at a time: one tap and they are on. They stand before the ideas.
+- **Find a scene**, **New from a photo** and **Spread by place** stand over the lists.
 - **Ideas**: Cinema, Reading, Deep work, Evening work, Late night work, Friends over, Night, Daylight. One tap on its raised
   **Add** key adds it as a mode (with the success sound); it then leaves Ideas and can be changed like any other.
-- The room chips at the top still decide where a tap applies: the whole home, or one room's part of the mode.
+- The chips at the top still decide where a tap applies: the whole home, one room, or one zone (from the Hue app
+  or made here). A zone or room deleted meanwhile falls back to **Whole home**.
+- Every change to the lamps or the scenes offers **Undo** (`ui/undo-note.ts`).
+
+## More
+
+Every card but **All off** has a **More** key. It opens a small plate with, in this order: **Change**, **Reset** (a
+ready-made scene that was changed), **Copy to a room**, **Move to folder**, **Earlier**, **Later**, **Mix it up**,
+**Share**, **Delete** (your own scenes only). A key that can't be used is greyed and says why under the keys. Escape,
+the browser's Back, **Close** and a press beside the plate close it.
+
+- **Change** opens the editor. On a ready-made scene the name stays, no lamp can be left alone and there is no
+  Duplicate or Delete; what was changed is kept beside the scene (`prefs.readyScenes`), and the card says
+  "Changed by you" until **Reset**.
+- **Copy to a room** (or zone) deals the scene's settings, brightest first, round the lamps there, and saves them as a
+  new scene "Film in Bedroom".
+- **Earlier** and **Later** move the card on its shelf, per room or zone (`prefs.sceneOrder`).
+- **Mix it up** moves the lit settings between the lamps, saves that and puts it on. Lamps that are off stay off.
+- A lamp's stripes (gradient) and moving light (effect) are kept through the editor. Moving **Warmth** makes it white.
+
+## Folders
+
+**New folder**, then **Move to folder** on a card. Press a folder to see only what is in it; **Change folder** renames
+it or deletes it (its scenes stay). A scene is in one folder at most. Folders are `prefs.sceneFolders`.
+
+## Ready-made
+
+The seven first scenes are **Every day**. Fourteen more are in `web/src/lib/ready-scenes.ts`, each one setting for
+every lamp: **Cosy** (Fireplace, Candle night, Cosy sofa, Sunset), **Day** (Morning, Bright day, Homework, Tidy up),
+**Night** (Sleepy, Story time), **Colours** (Sea, Forest, Party, Berry). **Keep this light** stands on Every day.
+
+## From a photo
+
+**New from a photo** takes or picks a picture, reads up to five colours from a small copy of it
+(`lib/photo-colours.ts`) and hands them round the lamps at 60 %. **Try it**, or **Keep it** as "Photo colours".
+The photo is never sent or saved.
+
+## Spread by place
+
+Two colours and a way: **Left to right**, or **Window to wall** (needs a window on the plan). Each lamp gets the mix
+for where it stands on the floor plan (`lib/spatial-scene.ts`), at 70 %. Needs two of the lamps on the plan.
+
+## Share
+
+**Share** makes a link, `/scenes#share=…`, that holds the name and the colours only: no lamp, room or account
+(`lib/share-scene.ts`). The phone's share sheet where there is one, else **Copy link**. Opening it shows "Someone
+sent you a scene" with the colours, **Try it**, **Keep it** and **No thanks**; the link's part is read once and taken
+out of the address. Anything that is not a good scene is refused: "That link does not work. Ask for a new one."
+
+## From the Hue app
+
+Shown with a linked bridge (and in the demo): each scene with its room or zone. Press it to use it. **Play** starts a
+moving one; while it moves a plate offers **Slow**, **Normal**, **Fast** and **Stop**. **Change** opens its own
+plate: name, each lamp on or off and how bright, how fast it moves and whether it starts moving by itself, **Save**
+and **Delete** (asks first). A scene that changes through the day has a switch. When the bridge will not take a
+change, the plate says so in the server's words.
 
 ## The editor
 
@@ -43,6 +101,8 @@ The **Scenes** tab:
 - **Try it** sends the draft to the lights without saving. **Save** saves. When editing: **Duplicate** saves a
   copy ("Cinema copy") and opens it; **Delete** asks first ("Delete the mode “Cinema”?", "You can't get it back.").
 - Every control is at least 48 px; the default arrow cursor; success Screen Tap, error Double Buzz.
+- **Drawing** of the rest of the page: `docs/drawings/hue-w4.html` (UI-SC-004: More, folders, kinds, the photo,
+  place and share plates, the moving scene and the Hue scene plate).
 - **Drawing:** `docs/drawings/modes.html` (UI-MD-001: the editor, its fields, room groups and footer, the
   Your modes and idea cards; `modes.png`) and the motion film `docs/drawings/modes-motion.html`. It flags one
   deviation: the room name in a room group keeps the browser's default heading margin.

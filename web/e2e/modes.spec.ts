@@ -28,6 +28,12 @@ test('make, switch to, change, duplicate and delete light modes', async ({ page 
   const ideas = page.getByRole('region', { name: 'Ideas' });
   const mine = page.getByRole('region', { name: 'Your scenes' });
   await big(ideas.getByRole('button', { name: 'Add Cinema' }), page.getByRole('button', { name: 'New scene' }));
+  const change = async (name: string) => {
+    await mine.getByRole('button', { name: `More for ${name}`, exact: true }).click();
+    const menu = page.getByRole('dialog', { name, exact: true });
+    await big(menu.getByRole('button', { name: 'Change', exact: true }));
+    await menu.getByRole('button', { name: 'Change', exact: true }).click();
+  };
   const before = (await sounds(page)).length;
   await ideas.getByRole('button', { name: 'Add Cinema' }).click();
   const cinema = mine.getByRole('button', { name: /^Cinema/ });
@@ -41,8 +47,8 @@ test('make, switch to, change, duplicate and delete light modes', async ({ page 
   await expect(cinema).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByRole('status').filter({ hasText: 'Showing now: Cinema' })).toBeVisible();
 
-  // Change it: a new name, warmer, brighter.
-  await mine.getByRole('button', { name: 'Change Cinema' }).click();
+  // Change it (under More): a new name, warmer, brighter.
+  await change('Cinema');
   const editor = page.getByRole('dialog', { name: 'Change this scene' });
   await expect(editor).toBeVisible();
   await editor.getByLabel('Name').fill('Film night');
@@ -70,7 +76,7 @@ test('make, switch to, change, duplicate and delete light modes', async ({ page 
   await expect(mine.getByRole('button', { name: /^Cinema/ })).toHaveCount(0);
 
   // Open it again: the numbers are exactly as typed.
-  await mine.getByRole('button', { name: 'Change Film night' }).click();
+  await change('Film night');
   await editor.getByRole('button', { name: 'Bedroom: details' }).click();
   await expect(editor.getByRole('listitem', { name: 'Bedroom' }).getByRole('textbox', { name: 'Warmth' })).toHaveValue('2400');
   await expect(editor.getByRole('listitem', { name: 'Bedroom' }).getByRole('textbox', { name: 'Brightness' })).toHaveValue('35');
