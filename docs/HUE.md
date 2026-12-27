@@ -94,7 +94,8 @@ device" does, and asks which room each found lamp is in.
 The code is the six characters (0-9, A-F) printed on a lamp; a typed letter O is read as 0.
 `search_allow_default_link_key` is never sent: it lets a lamp join with the well-known Zigbee key. A room move
 reads the rooms fresh just before writing, takes the lamp out of any other room first, and writes nothing if the
-read is incomplete, because the PUT replaces the list. The app looks every 5 s, does not believe the search is over
+read is incomplete, because the PUT replaces the list. A home moves one lamp at a time (a lock in the table;
+a second move meanwhile is `hue_room_busy`), so two presses, or two devices, never write over each other's list. The app looks every 5 s, does not believe the search is over
 before 10 s, and stops after 2 minutes. A bridge with no search service, or a 403/404/405, is
 `hue_search_unavailable`: the screen says to add the lamp in the Hue app.
 

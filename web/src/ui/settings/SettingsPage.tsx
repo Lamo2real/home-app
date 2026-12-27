@@ -1,4 +1,4 @@
-import { ArrowLeft, Building2, ChevronRight, CircleHelp, Download, HeartHandshake, House, Lightbulb, ListChecks, Sun, UserRound, Users, type LucideIcon } from 'lucide-react';
+import { ArrowLeft, Building2, ChevronRight, CircleHelp, Download, HeartHandshake, House, Lightbulb, ListChecks, MailX, Sun, UserRound, Users, type LucideIcon } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { buildingStatus } from '../../lib/building';
 import { putOnLine, useInstall } from '../../lib/install';
@@ -6,7 +6,7 @@ import { areaName } from '../../lib/places';
 import type { Site } from '../../../../shared/contract';
 import { navigate, useApp } from '../context';
 import { SPLIT_QUERY, useMediaQuery } from '../media';
-import { AppScreen, HelpScreen, HomeScreen, LightsScreen, MeScreen, StatusText, SunScreen, type SettingsProps, type Tone } from './Screens';
+import { AppScreen, HelpScreen, HomeScreen, LightsScreen, MeScreen, StatusText, StopEmailsScreen, SunScreen, useHasAccount, type SettingsProps, type Tone } from './Screens';
 import { BuildingScreen } from './BuildingScreen';
 import { CreditsScreen } from './Credits';
 import { PeopleScreen } from './People';
@@ -15,7 +15,7 @@ import { SubHeadingLevel } from './headings';
 import { SETTINGS, screenLabel, settingsPath, visibleScreens, type ScreenId } from './routes';
 
 const ICON: Record<ScreenId, LucideIcon> = {
-  start: ListChecks, lights: Lightbulb, home: House, sun: Sun, building: Building2, app: Download, people: Users, me: UserRound, help: CircleHelp, credits: HeartHandshake,
+  start: ListChecks, lights: Lightbulb, home: House, sun: Sun, building: Building2, app: Download, people: Users, me: UserRound, emails: MailX, help: CircleHelp, credits: HeartHandshake,
 };
 
 /** With room for both: the list on the left, the chosen screen on the right. */
@@ -54,6 +54,7 @@ function useStatuses(setup: ReturnType<typeof useSetup>, email?: string): Record
     app: downloaded ? { tone: 'ok', text: 'On this computer' } : { tone: 'info', text: putOnLine(platform) },
     people: { tone: 'info', text: 'Who can use Lumen' },
     me: mode === 'demo' ? { tone: 'info', text: 'Demo · not signed in' } : { tone: 'info', text: email ?? me?.user.email ?? 'Signed in' },
+    emails: { tone: 'info', text: 'You get Lumen’s emails' },
     help: { tone: 'info', text: 'Something not working?' },
     credits: { tone: 'info', text: 'Who made the pieces' },
   };
@@ -67,12 +68,13 @@ export function SettingsPage({ screen: asked, ...props }: SettingsProps & { scre
   // People is the owner's (and the demo's): anyone else who types its address sees the list.
   const owner = useApp((s) => s.mode === 'demo' || s.me?.user.owner === true);
   const setup = useSetup();
-  const screen = (asked === 'people' && !owner) || (asked === 'start' && !setup.applies) ? null : asked;
+  const mails = useHasAccount();
+  const screen = (asked === 'people' && !owner) || (asked === 'start' && !setup.applies) || (asked === 'emails' && !mails) ? null : asked;
   const wide = useWide();
   const { installed } = useInstall();
   const mode = useApp((s) => s.mode);
   const statuses = useStatuses(setup, props.email);
-  const rows = visibleScreens(installed, owner, setup.applies);
+  const rows = visibleScreens(installed, owner, setup.applies, mails);
   const heading = useRef<HTMLHeadingElement>(null);
   const list = useRef<HTMLUListElement>(null);
   const last = useRef<ScreenId | null>(screen);
@@ -158,6 +160,7 @@ function Screen({ id, ...props }: SettingsProps & { id: ScreenId }) {
     case 'app': return <AppScreen />;
     case 'people': return <PeopleScreen />;
     case 'me': return <MeScreen {...props} />;
+    case 'emails': return <StopEmailsScreen />;
     case 'help': return <HelpScreen />;
     case 'credits': return <CreditsScreen />;
   }

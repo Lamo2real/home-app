@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { HomeLayout, HomeState, Light } from '../../shared/contract';
 import demo from '../src/engine/demo-layout.json';
 import { pointInPolygon, polygonCentroid, validate, type Point } from '../src/lib/layout-edit';
-import { OTHER_ROOM, unlinkedCopy, unplacedLights } from '../src/lib/placement';
+import { OTHER_ROOM, placeLights, unlinkedCopy, unplacedLights } from '../src/lib/placement';
 import { footprint, isSampleHome, otherHome, roomsFromHue } from '../src/lib/rooms-from-hue';
 import { isFree, walkWorld, WALK } from '../src/lib/walk';
 import { light } from './fake-provider';
@@ -110,6 +110,51 @@ describe('the untouched sample home', () => {
     added.fixtures.push({ ...added.fixtures[0]!, id: 'fx-1' });
     expect(isSampleHome(added)).toBe(false);
     expect(isSampleHome({ ...roomsFromHue(bridge(2))! })).toBe(false);
+  });
+});
+
+describe('the sample home with Hue lamps on it', () => {
+  /** A living room with more lamps than the example has there, so some are added by automatic placing. */
+  const home: HomeState = {
+    source: 'hue', fetchedAt: '', hueScenes: [],
+    rooms: [{ id: 'h', name: 'Living room', archetype: 'living_room', lightIds: [], groupedLightId: 'g' }],
+    lights: Array.from({ length: 12 }, (_, i) => light(`lamp${i}`, { roomId: 'h', archetype: i === 11 ? 'wall_lantern' : 'classic_bulb' })),
+  };
+  const placed = () => ({ ...placeLights(unlinkedCopy(sample), home).layout, placeholder: false });
+  const added = (l: HomeLayout) => l.fixtures.filter((f) => f.id.startsWith('f-'));
+
+  it('is still the example as automatic placing left it', () => {
+    const l = placed();
+    expect(added(l).length).toBeGreaterThan(2);
+    expect(isSampleHome(l, home)).toBe(true);
+    expect(isSampleHome(l)).toBe(true);
+    // None placed at all is a plan no lamp was ever put on.
+    expect(isSampleHome({ ...unlinkedCopy(sample), placeholder: false }, home)).toBe(true);
+  });
+
+  it('is the owner\u2019s once a lamp is dragged, changed or taken off', () => {
+    const dragged = placed();
+    added(dragged)[0]!.position = [-1.23, added(dragged)[0]!.position[1], 0.11];
+    expect(isSampleHome(dragged)).toBe(false);
+    const raised = placed();
+    added(raised)[0]!.position[1] += 0.1;
+    expect(isSampleHome(raised)).toBe(false);
+    const gone = placed();
+    gone.fixtures.splice(gone.fixtures.indexOf(added(gone)[0]!), 1);
+    expect(isSampleHome(gone, home)).toBe(false);
+  });
+
+  it('is the owner\u2019s once a height, a sill or a lamp\u2019s setting is changed', () => {
+    const tall = placed();
+    tall.walls[0]!.height = 3.4;
+    expect(isSampleHome(tall)).toBe(false);
+    const window_ = placed();
+    const opening = window_.walls.flatMap((w) => w.openings ?? []).find((o) => o.kind === 'window')!;
+    opening.sill = 0.2;
+    expect(isSampleHome(window_)).toBe(false);
+    const locked = placed();
+    locked.fixtures[0]!.locked = true;
+    expect(isSampleHome(locked)).toBe(false);
   });
 });
 

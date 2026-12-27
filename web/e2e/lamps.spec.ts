@@ -14,8 +14,11 @@ test('a new person turns the example home into their Hue rooms, and one Undo tak
   await page.goto('/?demo=1&new=1');
   await storeReady(page);
   await go(page, '/plan');
-  // Not connected: nothing to draw the rooms from.
-  await expect(page.getByTestId('plan-example')).toHaveCount(0);
+  // Not connected: nothing to draw the rooms from, and the card says what to do first.
+  const early = page.getByTestId('plan-example');
+  await expect(early).toContainText('This is an example home.');
+  await expect(early.getByRole('button', { name: 'Connect my lights' })).toBeVisible();
+  await expect(early.getByRole('button', { name: 'Use my Hue rooms' })).toHaveCount(0);
   await page.evaluate(async () => {
     const store = window.__lumenStore!;
     (store.provider as unknown as { pretendConnect(): void }).pretendConnect();
@@ -41,6 +44,40 @@ test('a new person turns the example home into their Hue rooms, and one Undo tak
   await page.getByRole('button', { name: 'Undo' }).click();
   expect((await layout(page)).walls.length).toBe(before);
   await expect(page.getByTestId('plan-example')).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('Home says it is the example home, an empty plan offers the Hue rooms, and a lamp off the plan gets a slim bar', async ({ page }, info) => {
+  const errors = watchErrors(page);
+  if (isPhone(info)) await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto('/?demo=1&new=1');
+  await storeReady(page);
+  await page.evaluate(async () => {
+    const store = window.__lumenStore!;
+    (store.provider as unknown as { pretendConnect(): void }).pretendConnect();
+    await store.refreshMe();
+  });
+  const example = page.getByTestId('home-example');
+  await expect(example).toContainText('This is an example home.');
+  await expect(example.getByRole('button', { name: 'Not now' })).toBeVisible();
+  expect((await example.boundingBox())!.height).toBeLessThan(150);
+  await page.screenshot({ path: `${SHOTS}/lamps-home-example-${info.project.name}.png` });
+
+  await go(page, '/plan');
+  await page.evaluate(() => window.__lumenStore!.clearLayout());
+  await page.getByRole('region', { name: 'Draw your home' }).getByRole('button', { name: 'Use my Hue rooms' }).click();
+  await expect.poll(async () => (await layout(page)).rooms.length).toBeGreaterThan(0);
+
+  await go(page, '/');
+  await expect(example).toHaveCount(0);
+  await page.evaluate(() => window.__lumenStore!.editLayout((l) => ({ ...l, fixtures: l.fixtures.slice(1) })));
+  const bar = page.getByTestId('home-empty');
+  await expect(bar).toContainText('1 lamp is not on your plan');
+  for (const name of ['Put it in its room', 'Not now']) {
+    expect((await bar.getByRole('button', { name }).boundingBox())!.height, name).toBeGreaterThanOrEqual(48);
+  }
+  expect((await bar.boundingBox())!.height).toBeLessThan(150);
+  await page.screenshot({ path: `${SHOTS}/lamps-home-bar-${info.project.name}.png` });
   expect(errors).toEqual([]);
 });
 

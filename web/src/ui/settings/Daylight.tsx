@@ -23,6 +23,8 @@ export function DaylightSettingsCard() {
   const provider = store.provider;
   const home = useApp((s) => s.home);
   const rooms = home?.rooms ?? [];
+  // Where the home is, and the save that took it to the API: tonight is asked for again after either.
+  const placed = useApp((s) => `${s.layout.version}:${s.layout.site?.lat ?? ''},${s.layout.site?.lon ?? ''}`);
   const id = useId();
   const [data, setData] = useState<DaylightResponse | null>(null);
   const [trouble, setTrouble] = useState<string | null>(null);
@@ -41,7 +43,7 @@ export function DaylightSettingsCard() {
     void load();
     const t = window.setInterval(() => void load(), REFRESH_MS);
     return () => window.clearInterval(t);
-  }, [load]);
+  }, [load, placed]);
 
   const settings = data?.settings ?? DEFAULT_DAYLIGHT;
   const save = async (next: DaylightSettings) => {

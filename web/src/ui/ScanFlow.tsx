@@ -35,6 +35,8 @@ export function ScanFlow() {
   const layout = useApp((s) => s.layout);
   const demo = useApp((s) => s.mode === 'demo');
   const [step, setStep] = useState<Step>({ at: 'scan' });
+  /** A found lamp is on its way to a room: one at a time (as in Find new lamps). */
+  const [moving, setMoving] = useState(false);
   /** What the code said. */
   const read = useRef<ScanFound | null>(null);
   /** Goes up with every new ask and on close: an older answer is then ignored. */
@@ -221,7 +223,7 @@ export function ScanFlow() {
             {step.ids.map((id) => {
               const l = lamp(id);
               return l && (
-                <FoundLamp key={id} lamp={l}>
+                <FoundLamp key={id} lamp={l} moving={moving} onMoving={setMoving}>
                   <button className="btn large primary" onClick={() => setStep({ at: 'kind', lightId: id })}>{step.ids.length === 1 ? 'Next' : 'This is my lamp'}</button>
                 </FoundLamp>
               );

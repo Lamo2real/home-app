@@ -37,6 +37,8 @@ export function FindLamps({ primary }: { primary?: boolean }) {
   const [trouble, setTrouble] = useState<string | null>(null);
   const [typed, setTyped] = useState('');
   const [badCode, setBadCode] = useState(false);
+  /** A lamp is on its way to a room. One at a time: each move rewrites the rooms' whole lists (CONTRACT v1.27). */
+  const [moving, setMoving] = useState(false);
   const stop = useRef<(() => void) | null>(null);
   const run = useRef(0);
   const heard = useRef(0);
@@ -86,7 +88,7 @@ export function FindLamps({ primary }: { primary?: boolean }) {
         <>
           <p className="set-label" role="status">{found.length === 1 ? 'Found a new lamp.' : `Found ${found.length} new lamps.`}</p>
           {found.length > 1 && <p className="set-help">Press a switch to see which lamp is which.</p>}
-          <ul className="find-found">{found.map((l) => <FoundLamp key={l.id} lamp={l} />)}</ul>
+          <ul className="find-found">{found.map((l) => <FoundLamp key={l.id} lamp={l} moving={moving} onMoving={setMoving} />)}</ul>
         </>
       )}
       {phase === 'idle' && <p className="set-help">Screw it in and switch it on, near the Hue Bridge.</p>}
@@ -146,19 +148,20 @@ export function ScanButton() {
 }
 
 /** One lamp that turned up: its switch, and the rooms to put it in. */
-export function FoundLamp({ lamp, children }: { lamp: Light; children?: ReactNode }) {
+export function FoundLamp({ lamp, moving, onMoving, children }: {
+  lamp: Light; moving: boolean; onMoving: (on: boolean) => void; children?: ReactNode;
+}) {
   const store = useAppStore();
   const rooms = useApp((s) => s.home?.rooms) ?? [];
   const view = useApp((s) => viewLight(s, lamp.id));
   const glow = useGlow();
-  const [busy, setBusy] = useState(false);
   const [put, setPut] = useState<string | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const room = rooms.find((r) => r.id === (put ?? lamp.roomId));
   const on = view?.shown.on ?? lamp.on;
 
   const choose = async (roomId: string) => {
-    setBusy(true);
+    onMoving(true);
     setFailed(null);
     try {
       await store.provider.setLampRoom(lamp.id, roomId);
@@ -171,7 +174,7 @@ export function FoundLamp({ lamp, children }: { lamp: Light; children?: ReactNod
         ? 'Lumen couldn’t put it in a room. Choose the room in the Hue app.'
         : 'That didn’t work. Wait a moment, then press the room again.');
     }
-    setBusy(false);
+    onMoving(false);
   };
 
   return (
@@ -188,7 +191,7 @@ export function FoundLamp({ lamp, children }: { lamp: Light; children?: ReactNod
         <div role="group" aria-label={`Room for ${lamp.name}`}>
           <p className="set-label">Which room is it in?</p>
           <div className="set-actions">
-            {rooms.map((r) => <button key={r.id} className="btn" disabled={busy} onClick={() => void choose(r.id)}>{r.name}</button>)}
+            {rooms.map((r) => <button key={r.id} className="btn" disabled={moving} onClick={() => void choose(r.id)}>{r.name}</button>)}
           </div>
         </div>
       ) : <p className="set-help">The Hue app has no rooms yet. Make one there and put the lamp in it.</p>}

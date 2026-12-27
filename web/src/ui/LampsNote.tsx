@@ -9,6 +9,9 @@ import { useApp, useAppStore } from './context';
 
 export type MissingLamps = ReturnType<typeof useMissingLamps>;
 
+/** Kept with the lamps put away (no Hue light has this id): Home's "This is an example home." was closed here. */
+export const EXAMPLE_AWAY = 'example-home';
+
 /** The connected lamps with no place on a drawn plan that the owner has not put away, and what can be done. */
 export function useMissingLamps() {
   const store = useAppStore();
