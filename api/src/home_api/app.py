@@ -10,13 +10,19 @@ from aws_lambda_powertools.utilities.typing import LambdaContext
 from home_api.errors import ApiError
 from home_api.log import logger
 from home_api.routes import (
+    automations,
     consent,
     daylight,
+    devices,
     hue,
+    hue_rooms,
+    hue_scenes,
     importer,
     layout,
+    mood,
     pairing,
     place,
+    prefs,
     rooms,
     sky,
     snap,
@@ -40,6 +46,12 @@ app.include_router(snap.router)
 app.include_router(daylight.router)
 app.include_router(users.router)
 app.include_router(consent.router)
+app.include_router(prefs.router)
+app.include_router(devices.router)
+app.include_router(hue_rooms.router)
+app.include_router(hue_scenes.router)
+app.include_router(automations.router)
+app.include_router(mood.router)
 
 
 def _error(status: int, code: str, message: str) -> Response[str]:

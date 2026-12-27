@@ -253,6 +253,9 @@ _PARAMS = {
     "window_id": "win-1",
     "time": "day",
     "angle": "left",
+    "device_id": "d1",
+    "zone_id": "z1",
+    "automation_id": "a1",
 }
 
 

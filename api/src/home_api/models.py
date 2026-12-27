@@ -10,8 +10,9 @@ from __future__ import annotations
 import math
 import re
 from typing import Annotated, Any, Literal, NotRequired, TypedDict
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, TypeAdapter, model_validator
 from pydantic.alias_generators import to_camel
 from pydantic_core import PydanticCustomError
 
@@ -49,6 +50,48 @@ class Target(_In):
     id: Id
 
 
+# CONTRACT v1.29 (docs/HUE.md "Colour points and effects"). Names a lamp does not know are answered by the bridge.
+GradientMode = Literal[
+    "interpolated_palette", "interpolated_palette_mirrored", "random_pixelated", "segmented_palette",
+]  # fmt: skip
+GRADIENT_MODES: tuple[GradientMode, ...] = (
+    "interpolated_palette", "interpolated_palette_mirrored", "random_pixelated", "segmented_palette",
+)  # fmt: skip
+GRADIENT_POINTS_MAX = 5
+TIMED_EFFECT_MS = (1000, 3_600_000)
+EffectName = Annotated[str, Field(pattern=r"^[a-z_]{1,32}$")]
+
+
+class Gradient(_In):
+    points: Annotated[list[XY], Field(min_length=2, max_length=GRADIENT_POINTS_MAX)]
+    mode: GradientMode | None = None
+
+
+class LightEffect(_In):
+    """`speed` 0..1; the strength of an effect is the lamp's brightness. `no_effect` stops it."""
+
+    name: EffectName
+    xy: XY | None = None
+    mirek: Mirek | None = None
+    speed: Unit | None = None
+
+
+class TimedEffect(_In):
+    name: Literal["sunrise", "sunset", "no_effect"]
+    duration_ms: Annotated[int, Field(ge=TIMED_EFFECT_MS[0], le=TIMED_EFFECT_MS[1])] | None = None
+
+    @model_validator(mode="after")
+    def _needs_time(self) -> TimedEffect:
+        if self.name != "no_effect" and self.duration_ms is None:
+            raise ValueError("durationMs is needed for a timed effect")
+        return self
+
+
+# What a command can change (`transitionMs` alone changes nothing), and what only a single lamp takes.
+COMMAND_FIELDS = ("on", "brightness", "mirek", "xy", "gradient", "effect", "timed_effect", "alert")
+LAMP_ONLY_FIELDS = ("gradient", "effect", "timed_effect")
+
+
 class LightCommand(_In):
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True, extra="ignore")
     target: Target
@@ -57,11 +100,18 @@ class LightCommand(_In):
     mirek: Mirek | None = None
     xy: XY | None = None
     transition_ms: Annotated[int, Field(ge=0, le=60_000)] | None = None
+    gradient: Gradient | None = None
+    effect: LightEffect | None = None
+    timed_effect: TimedEffect | None = None
+    alert: Literal["breathe"] | None = None  # one breath; nothing Lumen sends repeats it
 
     @model_validator(mode="after")
     def _has_change(self) -> LightCommand:
-        if self.on is None and self.brightness is None and self.mirek is None and self.xy is None:
-            raise ValueError("a command needs at least one of on, brightness, mirek, xy")
+        if all(getattr(self, name) is None for name in COMMAND_FIELDS):
+            raise ValueError("a command needs at least one of on, brightness, mirek, xy, gradient, effect, "
+                             "timedEffect, alert")  # fmt: skip
+        if self.target.type != "light" and any(getattr(self, name) is not None for name in LAMP_ONLY_FIELDS):
+            raise ValueError("gradient, effect and timedEffect are for one light, not a group")
         return self
 
 
@@ -113,6 +163,7 @@ class SearchRequest(_In):
     model_config = ConfigDict(extra="ignore", hide_input_in_errors=True)
     code: Annotated[str, Field(max_length=16), AfterValidator(_lamp_code)] | None = None
     install_code: InstallCode | None = None
+    for_: Annotated[Literal["accessory"] | None, Field(alias="for")] = None  # v1.29: a switch, sensor or module
 
     @model_validator(mode="after")
     def _one_way(self) -> SearchRequest:
@@ -123,7 +174,7 @@ class SearchRequest(_In):
 
 class LampRoomRequest(_In):
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True, extra="ignore")
-    room_id: Id
+    room_id: Id | None  # v1.29: null takes the lamp out of its room
 
 
 # ---- section 4: app scenes --------------------------------------------------------------------------
@@ -132,6 +183,8 @@ class LightTarget(_In):
     brightness: Brightness | None = None
     mirek: Mirek | None = None
     xy: XY | None = None
+    gradient: Gradient | None = None  # v1.29
+    effect: LightEffect | None = None
 
 
 # CONTRACT v1.8 (docs/MODES.md): a saved scene is an owner's light mode.
@@ -164,6 +217,7 @@ class AppScene(_In):
     archetypes: dict[RoomArchetype, LightTarget] | None = None
     rooms: Annotated[dict[TargetKey, LightTarget], Field(max_length=MAX_SCENE_TARGETS)] | None = None
     lights: Annotated[dict[TargetKey, LightTarget], Field(max_length=MAX_SCENE_TARGETS)] | None = None
+    group_id: Id | None = None  # v1.29: the zone or room it was made for
 
 
 # ---- section 5: layout ------------------------------------------------------------------------------
@@ -480,6 +534,19 @@ class Supports(TypedDict):
     color: bool
 
 
+Connectivity = Literal["connected", "disconnected", "connectivity_issue", "unidirectional_incoming"]
+CONNECTIVITY: tuple[Connectivity, ...] = (
+    "connected", "disconnected", "connectivity_issue", "unidirectional_incoming",
+)  # fmt: skip
+
+
+class GradientOut(TypedDict):
+    points: list[XYOut]
+    mode: GradientMode
+    modes: list[GradientMode]
+    maxPoints: int
+
+
 class LightOut(TypedDict):
     id: str
     name: str
@@ -493,6 +560,14 @@ class LightOut(TypedDict):
     supports: Supports
     mirekRange: list[int]
     reachable: bool
+    # v1.29: absent when the lamp has nothing of the kind.
+    deviceId: NotRequired[str]
+    connectivity: NotRequired[Connectivity]
+    gradient: NotRequired[GradientOut]
+    effects: NotRequired[list[str]]
+    effect: NotRequired[dict[str, Any] | None]  # LightEffect
+    timedEffects: NotRequired[list[str]]
+    powerUp: NotRequired[dict[str, Any]]  # PowerUp
 
 
 class RoomOut(TypedDict):
@@ -507,6 +582,19 @@ class HueSceneOut(TypedDict):
     id: str
     name: str
     roomId: str | None
+    zoneId: NotRequired[str | None]  # v1.29
+    dynamic: NotRequired[bool]
+    speed: NotRequired[float]
+    autoDynamic: NotRequired[bool]
+    status: NotRequired[Literal["inactive", "static", "dynamic"]]
+
+
+class SmartSceneOut(TypedDict):
+    id: str
+    name: str
+    roomId: str | None
+    zoneId: str | None
+    active: bool
 
 
 class BridgeOut(TypedDict):
@@ -524,6 +612,9 @@ class HomeState(TypedDict):
     stale: bool  # true when Hue is busy or down and this is the last good snapshot
     staleSince: NotRequired[str]  # with stale: since when Hue has been refusing (ISO 8601 UTC)
     retryInSeconds: NotRequired[int]  # with stale and a back-off: when the backend will ask Hue again
+    hueZones: NotRequired[list[RoomOut]]  # v1.29: the zones made in the Hue app
+    allGroupedLightId: NotRequired[str]  # v1.29: the grouped_light of bridge_home
+    smartScenes: NotRequired[list[SmartSceneOut]]  # v1.29
 
 
 # ---- GET /api/sky (docs/LIVE-SUN.md "Weather") --------------------------------------------------------
@@ -598,3 +689,405 @@ class Person(TypedDict):
     you: bool
     createdAt: str | None
     consent: Consent | None
+
+
+# ================================================================================================================
+# CONTRACT v1.29: everything the Hue app does (shared/contract.ts, the v1.29 block)
+# ================================================================================================================
+
+RoomSection = Literal["scenes", "lamps", "switches", "automations"]
+PREFS_SHORTCUTS = 50
+PREFS_ZONES = 40
+PREFS_ZONE_LIGHTS = 200
+PREFS_FOLDERS = 40
+PREFS_FOLDER_SCENES = 200
+PREFS_ENTRIES = 500
+
+
+def _named(maximum: int) -> AfterValidator:
+    def check(name: str) -> str:
+        name = name.strip()
+        if not 1 <= len(name) <= maximum:
+            raise ValueError(f"the name must be 1 to {maximum} characters")
+        return name
+
+    return AfterValidator(check)
+
+
+Name = Annotated[str, _named(MODE_NAME_MAX)]  # Lumen's own names
+HueName = Annotated[str, _named(32)]  # what the bridge takes
+Flag = Annotated[bool, Field(strict=True)]
+
+
+# ---- HomePrefs (docs/HUE.md "Lumen's own settings") ------------------------------------------------------------
+class SetAction(_In):
+    type: Literal["set"]
+    group_id: Id
+    on: Flag
+    brightness: Brightness | None = None
+    kelvin: Annotated[int, Field(ge=2000, le=6500, strict=True)] | None = None
+    xy: XY | None = None
+
+
+class SceneRunAction(_In):
+    type: Literal["scene"]
+    scene_id: Id
+    group_id: Id | None = None
+
+
+class HueSceneRunAction(_In):
+    type: Literal["hueScene"]
+    scene_id: Id
+
+
+ShortcutAction = Annotated[SetAction | SceneRunAction | HueSceneRunAction, Field(discriminator="type")]
+
+
+class Shortcut(_In):
+    id: Id
+    name: Name
+    pinned: Flag
+    action: ShortcutAction
+
+
+class LumenZone(_In):
+    id: Annotated[str, Field(pattern=r"^z_[0-9a-f]{16}$")]
+    name: Name
+    archetype: RoomArchetype
+    light_ids: Annotated[list[Id], Field(max_length=PREFS_ZONE_LIGHTS)]
+
+
+class SceneFolder(_In):
+    id: Id
+    name: Name
+    scene_ids: Annotated[list[Id], Field(max_length=PREFS_FOLDER_SCENES)]
+
+
+class ReadyScene(_In):
+    swatch: Annotated[str, Field(pattern=r"^#[0-9A-Fa-f]{3,8}$")] | None = None
+    default: LightTarget | None = None
+    rooms: Annotated[dict[TargetKey, LightTarget], Field(max_length=MAX_SCENE_TARGETS)] | None = None
+    lights: Annotated[dict[TargetKey, LightTarget], Field(max_length=MAX_SCENE_TARGETS)] | None = None
+
+
+IdList = Annotated[list[Id], Field(max_length=PREFS_ENTRIES)]
+OrderBy = Annotated[dict[Id, IdList], Field(max_length=PREFS_ENTRIES)]
+
+
+class HomePrefs(_In):
+    version: Annotated[int, Field(ge=0)]
+    shortcuts: Annotated[list[Shortcut], Field(max_length=PREFS_SHORTCUTS)] = []
+    group_order: IdList = []
+    hidden_groups: IdList = []
+    all_switch_hidden: Flag = False
+    zones: Annotated[list[LumenZone], Field(max_length=PREFS_ZONES)] = []
+    section_order: Annotated[list[RoomSection], Field(max_length=8)] = []
+    light_order: OrderBy = {}
+    scene_order: OrderBy = {}
+    scene_folders: Annotated[list[SceneFolder], Field(max_length=PREFS_FOLDERS)] = []
+    ready_scenes: Annotated[dict[Id, ReadyScene], Field(max_length=PREFS_ENTRIES)] = {}
+
+    @model_validator(mode="after")
+    def _unique_ids(self) -> HomePrefs:
+        for field, ids in (
+            ("shortcuts", [s.id for s in self.shortcuts]),
+            ("zones", [z.id for z in self.zones]),
+            ("sceneFolders", [f.id for f in self.scene_folders]),
+        ):
+            if len(set(ids)) != len(ids):
+                raise ValueError(f"duplicate id in {field}")
+        return self
+
+
+# ---- automations (docs/HUE.md "Automations on the server") -----------------------------------------------------
+Weekday = Literal["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
+WEEKDAYS: tuple[Weekday, ...] = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+AUTOMATIONS_MAX = 40
+FADE_MAX_MIN = 60
+AUTO_GROUPS_MAX = 50
+AUTO_LIGHTS_MAX = 200
+
+
+def _time_zone(name: str) -> str:
+    """An IANA name `zoneinfo` knows. The pattern comes first: the name is used to open a file."""
+    if len(name) > 64 or not re.fullmatch(r"[A-Za-z][A-Za-z0-9_+\-]*(/[A-Za-z0-9_+\-]+)*", name):
+        raise ValueError("not a time zone")
+    try:
+        ZoneInfo(name)
+    except (ZoneInfoNotFoundError, ValueError, OSError) as exc:
+        raise ValueError("not a time zone") from exc
+    return name
+
+
+TimeZone = Annotated[str, AfterValidator(_time_zone)]
+
+
+class ClockTime(_In):
+    at: Literal["clock"]
+    time: Annotated[str, Field(pattern=r"^([01][0-9]|2[0-3]):[0-5][0-9]$")]
+
+
+class SunTime(_In):
+    at: Literal["sunrise", "sunset"]
+    offset_min: Annotated[int, Field(ge=-180, le=180, strict=True)]
+
+
+TimeSpec = Annotated[ClockTime | SunTime, Field(discriminator="at")]
+
+
+class AutoTargets(_In):
+    group_ids: Annotated[list[Id], Field(max_length=AUTO_GROUPS_MAX)]
+    light_ids: Annotated[list[Id], Field(max_length=AUTO_LIGHTS_MAX)]
+
+    @model_validator(mode="after")
+    def _something(self) -> AutoTargets:
+        if not self.group_ids and not self.light_ids:
+            raise ValueError("choose a room or a lamp")
+        return self
+
+
+class StateLook(_In):
+    kind: Literal["state"]
+    state: LightTarget
+
+
+class LightsLook(_In):
+    kind: Literal["lights"]
+    name: Name
+    scene_id: Id | None = None
+    lights: Annotated[dict[Id, LightTarget], Field(min_length=1, max_length=MAX_SCENE_TARGETS)]
+
+
+class HueSceneLook(_In):
+    kind: Literal["hueScene"]
+    scene_id: Id
+
+
+AutoLook = Annotated[StateLook | LightsLook | HueSceneLook, Field(discriminator="kind")]
+
+
+class DaySlot(_In):
+    time: TimeSpec
+    look: AutoLook
+    fade_min: Annotated[int, Field(ge=0, le=FADE_MAX_MIN, strict=True)]
+
+
+Days = Annotated[list[Weekday], Field(max_length=7)]
+FadeMin = Annotated[int, Field(ge=1, le=FADE_MAX_MIN, strict=True)]
+
+
+class _Automation(_In):
+    id: Id
+    name: Name
+    enabled: Flag
+    time_zone: TimeZone
+    targets: AutoTargets
+
+
+class WakeAutomation(_Automation):
+    kind: Literal["wake"]
+    time: TimeSpec  # when the lamps are fully on: the fade ends here
+    days: Days
+    fade_min: FadeMin
+    brightness: Annotated[float, Field(ge=1, le=100)]
+    mirek: Mirek | None = None
+    off_after_min: Annotated[int, Field(ge=1, le=720, strict=True)] | None = None
+
+
+class SleepAutomation(_Automation):
+    kind: Literal["sleep"]
+    time: TimeSpec  # when the fade starts
+    days: Days
+    fade_min: FadeMin
+    end: Literal["off", "nightlight"]
+
+
+class ScheduleAutomation(_Automation):
+    kind: Literal["schedule"]
+    time: TimeSpec
+    days: Days
+    look: AutoLook
+    fade_min: Annotated[int, Field(ge=0, le=FADE_MAX_MIN, strict=True)]
+    end: TimeSpec | None = None
+
+
+class DayAutomation(_Automation):
+    kind: Literal["day"]
+    days: Annotated[list[Weekday], Field(min_length=1, max_length=7)]
+    slots: Annotated[list[DaySlot], Field(min_length=2, max_length=10)]
+
+
+class TimerAutomation(_Automation):
+    kind: Literal["timer"]
+    minutes: Annotated[int, Field(ge=1, le=720, strict=True)]
+    flash: Flag
+    look: AutoLook
+
+
+Automation = WakeAutomation | SleepAutomation | ScheduleAutomation | DayAutomation | TimerAutomation
+AUTOMATION: TypeAdapter[Automation] = TypeAdapter(Annotated[Automation, Field(discriminator="kind")])
+
+
+class EnabledRequest(_In):
+    model_config = ConfigDict(extra="ignore")
+    enabled: Flag
+
+
+class AutomationStateOut(TypedDict):
+    id: str
+    running: bool
+    nextAt: str | None
+    endsAt: str | None
+    lastRunAt: str | None
+    lastError: str | None
+
+
+class BridgeAutomationOut(TypedDict):
+    id: str
+    name: str
+    enabled: bool
+    status: str | None
+
+
+# ---- devices, rooms, zones and the Hue app's scenes (docs/HUE.md "Writes to the bridge") -----------------------
+class DeviceChange(_In):
+    model_config = ConfigDict(extra="ignore")
+    name: HueName | None = None
+    archetype: Annotated[str, Field(pattern=r"^[a-z0-9_]{1,40}$")] | None = None
+
+    @model_validator(mode="after")
+    def _something(self) -> DeviceChange:
+        if self.name is None and self.archetype is None:
+            raise ValueError("send a name or an archetype")
+        return self
+
+
+class MotionChange(_In):
+    model_config = ConfigDict(extra="ignore")
+    enabled: Flag | None = None
+    sensitivity: Annotated[int, Field(ge=0, le=100, strict=True)] | None = None
+
+    @model_validator(mode="after")
+    def _something(self) -> MotionChange:
+        if self.enabled is None and self.sensitivity is None:
+            raise ValueError("send enabled or sensitivity")
+        return self
+
+
+class PowerUp(_In):
+    preset: Literal["safety", "powerfail", "last_on_state", "custom"]
+    on: Literal["on", "off", "toggle", "previous"] | None = None
+    brightness: Brightness | None = None
+    mirek: Mirek | None = None
+    xy: XY | None = None
+
+    @model_validator(mode="after")
+    def _custom_only(self) -> PowerUp:
+        if self.preset != "custom" and any(v is not None for v in (self.on, self.brightness, self.mirek, self.xy)):
+            raise ValueError("on, brightness, mirek and xy go with the custom preset only")
+        if self.mirek is not None and self.xy is not None:
+            raise ValueError("send mirek or xy, not both")
+        return self
+
+
+class PowerUpRequest(_In):
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True, extra="ignore")
+    light_ids: Annotated[list[Id], Field(min_length=1, max_length=50)]
+    power_up: PowerUp
+
+
+GroupLights = Annotated[list[Id], Field(max_length=AUTO_LIGHTS_MAX)]
+
+
+class RoomCreate(_In):
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True, extra="ignore")
+    name: HueName
+    archetype: RoomArchetype
+    light_ids: GroupLights | None = None
+
+
+class GroupChange(_In):
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True, extra="ignore")
+    name: HueName | None = None
+    archetype: RoomArchetype | None = None
+    light_ids: GroupLights | None = None  # the group's whole list
+
+    @model_validator(mode="after")
+    def _something(self) -> GroupChange:
+        if self.name is None and self.archetype is None and self.light_ids is None:
+            raise ValueError("send a name, an archetype or lightIds")
+        return self
+
+
+class HueSceneChange(_In):
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True, extra="ignore")
+    name: HueName | None = None
+    speed: Unit | None = None
+    auto_dynamic: Flag | None = None
+    lights: Annotated[dict[Id, LightTarget], Field(min_length=1, max_length=AUTO_LIGHTS_MAX)] | None = None
+
+    @model_validator(mode="after")
+    def _something(self) -> HueSceneChange:
+        if self.name is None and self.speed is None and self.auto_dynamic is None and self.lights is None:
+            raise ValueError("send a name, speed, autoDynamic or lights")
+        return self
+
+
+class SceneRecall(_In):
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True, extra="ignore")
+    action: Literal["active", "dynamic_palette", "static"] | None = None
+    speed: Unit | None = None
+    brightness: Brightness | None = None
+    transition_ms: Annotated[int, Field(ge=0, le=TIMED_EFFECT_MS[1])] | None = None
+
+
+class SmartSceneRequest(_In):
+    model_config = ConfigDict(extra="ignore")
+    on: Flag
+
+
+class DeviceOut(TypedDict):
+    id: str
+    name: str
+    category: Literal["light", "plug", "switch", "sensor", "bridge", "other"]
+    archetype: str
+    roomId: str | None
+    lightIds: list[str]
+    productName: str
+    modelId: str
+    manufacturer: str
+    firmware: str
+    zigbeeAddress: NotRequired[str]
+    connectivity: NotRequired[Connectivity]
+    battery: NotRequired[dict[str, Any]]
+    motion: NotRequired[dict[str, Any]]  # enabled, sensitivity, maxSensitivity: never whether it sees motion
+    buttons: NotRequired[int]
+    update: NotRequired[str]
+
+
+class DevicesResponse(TypedDict):
+    devices: list[DeviceOut]
+    fetchedAt: str
+    stale: bool
+
+
+# ---- describe a mood (docs/HUE.md "Describe a mood") -----------------------------------------------------------
+MOOD_TEXT_MAX = 300
+MOOD_SAY_MAX = 200
+
+
+class MoodRequest(_In):
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True, extra="ignore")
+    text: Annotated[str, AfterValidator(str.strip), Field(min_length=1, max_length=MOOD_TEXT_MAX)]
+    group_id: Id | None = None
+    time_zone: TimeZone
+
+
+class MoodJobOut(TypedDict):
+    id: str
+    status: Literal["queued", "running", "done", "failed"]
+    createdAt: str
+    text: str
+    groupId: str | None
+    result: dict[str, Any] | None  # MoodResult: say, scene, automation
+    error: dict[str, str] | None

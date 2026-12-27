@@ -1,6 +1,6 @@
 """Hue routes (docs/HUE.md, CONTRACT.md sections 2, 3 and 7, v1.27 and v1.28): link and unlink, the HomeState, light
 commands, Hue scene recall, finding new lamps, naming a scanned one and putting one in a room. Every Hue call goes
-through the shared cache and back-off (home_api/hue/cache.py)."""
+through the shared cache and back-off (home_api/hue/cache.py, routes/hue_common.py)."""
 
 from __future__ import annotations
 
@@ -19,23 +19,27 @@ from home_api.homes import DEFAULT_HOME
 from home_api.hue import lamps, oauth
 from home_api.hue.client import HueApiError, retry_after
 from home_api.hue.commands import BATCH_BUDGET, CommandSender
-from home_api.hue.normalise import RESOURCE_TYPES, normalise
+from home_api.hue.normalise import CORE_TYPES, RESOURCE_TYPES, normalise
 from home_api.log import logger
-from home_api.models import ID_RE, CommandsRequest, HomeState, IdentifyRequest, LampRoomRequest, SearchRequest
+from home_api.models import (
+    ID_RE,
+    CommandsRequest,
+    HomeState,
+    IdentifyRequest,
+    LampRoomRequest,
+    SceneRecall,
+    SearchRequest,
+)
 from home_api.routes.common import claims, json_body, json_response, parse_body
 from home_api.routes.common import home as my_home
+from home_api.routes.hue_common import hue_failure, not_busy, not_done, read_everything, rooms_lock, snapshot
 from home_api.services import Services, get_services
 
 router = APIGatewayHttpRouter()
 
-# Hue down (not busy) for longer than this: the real error, not an ever older snapshot. A 429 always serves the
-# snapshot: the back-off is what makes Hue answer again, and `staleSince` says how old it is.
-STALE_MAX_SECONDS = 600.0
 STATE_COOKIE = "lumen_hue"
 
 MAX_COMMANDS = 50
-# A room move holds the home's lock no longer than this: longer than the API function may run (infra/api.tf).
-ROOMS_LOCK_SECONDS = 20
 
 
 def _redirect(query: dict[str, str]) -> Response[str]:
@@ -139,58 +143,6 @@ def unlink() -> dict[str, Any]:
     return {"ok": True}
 
 
-def _hue_failure(svc: Services, exc: HueApiError) -> ApiError:
-    if exc.status == 429:
-        return ApiError(503, "hue_rate_limited", "Hue is busy. Try again in a moment.")
-    if exc.status in (401, 403):
-        # A 401 here already survived a forced refresh (HueClient.request); a 403 means the application key
-        # was revoked (bridge reset, or removed in the Hue app). The stored link is dead: forget it so
-        # /api/me says `linked: false` and the app offers Connect again.
-        logger.warning("hue link revoked", extra={"status": exc.status, "resource": exc.path})
-        svc.tokens.clear()
-        svc.hue_cache.forget()
-        return ApiError(409, "hue_not_linked", "Hue refused the authorisation. Connect Hue again.")
-    logger.warning("hue unavailable", extra={"status": exc.status, "resource": exc.path})
-    return ApiError(
-        502, "hue_unavailable", "Your Hue Bridge isn't answering. Check it has power and internet, then try again."
-    )
-
-
-def _fetch(svc: Services, rtypes: list[str]) -> tuple[dict[str, list[dict[str, Any]]], list[HueApiError]]:
-    """Fetch `rtypes` from Hue without bursts: the Hue cloud answers 429 to several calls at once.
-
-    More than one type due: ONE call to `resource`, split by type (Hue counts every call against a daily
-    allowance of 50 000). A single type: one call.
-    """
-    got: dict[str, list[dict[str, Any]]] = {}
-    errors: list[HueApiError] = []
-    if len(rtypes) > 1:
-        try:
-            everything = svc.hue.get_resources("")
-        except HueApiError as exc:
-            return got, [exc]
-        for rtype in rtypes:
-            got[rtype] = [item for item in everything if item.get("type") == rtype]
-        return got, errors
-    for rtype in rtypes:
-        try:
-            got[rtype] = svc.hue.get_resources(rtype)
-        except HueApiError as exc:
-            errors.append(exc)
-            if exc.status in (401, 403, 429):
-                break  # asking again now only makes it worse
-    return got, errors
-
-
-def _worst(errors: list[HueApiError]) -> HueApiError:
-    """The error that decides the answer: a refused link first, then a rate limit, then anything else."""
-    for statuses in ((401, 403), (429,)):
-        for exc in errors:
-            if exc.status in statuses:
-                return exc
-    return errors[0]
-
-
 @router.get("/api/home")
 def home() -> HomeState:
     """HomeState from the shared Hue cache (home_api/hue/cache.py): Hue is only asked for what is due.
@@ -199,43 +151,20 @@ def home() -> HomeState:
     all the old errors stand (503 hue_rate_limited, 502 hue_unavailable).
     """
     svc = my_home(router)
-    cache = svc.hue_cache
-    svc.tokens.credentials()  # 409 hue_not_linked before any fan-out; refreshes once, not seven times
-    cache.freshen(RESOURCE_TYPES)  # another container may have changed a lamp, fetched already or started a back-off
-    due = cache.due(RESOURCE_TYPES)
-    backoff = cache.backing_off()
-    failure: HueApiError | None = None
-    if due and backoff is None:
-        fetched_at = svc.clock.now()
-        got, errors = _fetch(svc, due)
-        for rtype, data in got.items():
-            cache.save(rtype, data, fetched_at)
-        if errors:
-            failure = _worst(errors)
-            logger.warning("hue fetch failed", extra={"status": failure.status, "resource": failure.path})
-            if failure.status in (401, 403):
-                raise _hue_failure(svc, failure) from failure
-            if failure.status == 429:
-                limited = [e.retry_after for e in errors if e.status == 429 and e.retry_after]
-                backoff = cache.rate_limited(max(limited) if limited else None)
-        else:
-            cache.recovered()
-    entries = cache.mem.entries
-    if any(rtype not in entries for rtype in RESOURCE_TYPES):
-        # Nothing good to fall back on.
-        if failure is not None:
-            raise _hue_failure(svc, failure)
-        raise _hue_failure(svc, HueApiError(429, "home"))  # backing off before the first snapshot
-    lights_at = entries["light"].fetched
-    if failure is not None and failure.status != 429 and svc.clock.now() - lights_at > STALE_MAX_SECONDS:
-        raise _hue_failure(svc, failure)
-    state = normalise({rtype: entries[rtype].data for rtype in RESOURCE_TYPES}, iso(lights_at))
-    if backoff is not None or failure is not None:
+    reading = snapshot(svc, RESOURCE_TYPES, CORE_TYPES)
+    state = normalise(reading.data, iso(reading.fetched))
+    if reading.stale:
         state["stale"] = True
-        state["staleSince"] = iso(backoff.since if backoff is not None else lights_at)
-        if backoff is not None:
-            state["retryInSeconds"] = max(1, math.ceil(backoff.until - svc.clock.now()))
+        state["staleSince"] = iso(reading.backoff.since if reading.backoff is not None else reading.fetched)
+        if reading.backoff is not None:
+            state["retryInSeconds"] = max(1, math.ceil(reading.backoff.until - svc.clock.now()))
     return state
+
+
+def _effects_v2(svc: Services) -> set[str]:
+    """The lights that take effects the newer way (`effects_v2`)."""
+    lights = snapshot(svc, ("light",)).data["light"]
+    return {str(light.get("id")) for light in lights if "effects_v2" in light}
 
 
 @router.post("/api/lights/commands")
@@ -247,7 +176,8 @@ def commands() -> dict[str, Any]:
     req = parse_body(router, CommandsRequest, body)
     if not req.commands:
         return {"results": []}
-    sender = CommandSender(svc.hue, svc.clock)
+    newer = _effects_v2(svc) if any(c.effect is not None for c in req.commands) else set()
+    sender = CommandSender(svc.hue, svc.clock, effects_v2=newer)
     results = sender.send(req.commands)
     if any(r.get("error") == "rate_limited" for r in results):
         svc.hue_cache.rate_limited(sender.retry_after)  # polls stop asking Hue too, so the commands get through sooner
@@ -256,51 +186,51 @@ def commands() -> dict[str, Any]:
     return {"results": results}
 
 
+def _recall_body(req: SceneRecall) -> dict[str, Any]:
+    recall: dict[str, Any] = {"action": req.action or "active"}
+    if req.transition_ms is not None:
+        recall["duration"] = req.transition_ms
+    if req.brightness is not None:
+        recall["dimming"] = {"brightness": req.brightness}
+    body: dict[str, Any] = {"recall": recall}
+    if req.speed is not None:
+        body["speed"] = req.speed
+    return body
+
+
 @router.post("/api/hue/scenes/<scene_id>/recall")
 def recall(scene_id: str) -> Response[str]:
+    """Run a Hue scene. v1.29, all optional: play it (`dynamic_palette`), stop playing (`active`), speed, brightness
+    and a fade."""
     svc = my_home(router)
     if not ID_RE.match(scene_id):
         raise ApiError(400, "invalid_request", "Invalid scene id.")
+    req = parse_body(router, SceneRecall) if router.current_event.decoded_body else SceneRecall()
+    asked_more = bool(req.model_fields_set)
     try:
-        resp = CommandSender(svc.hue, svc.clock).recall_scene(scene_id)
+        resp = CommandSender(svc.hue, svc.clock).recall_scene(scene_id, _recall_body(req))
     except HueApiError as exc:  # timeout or network error
         logger.warning("hue scene recall failed", extra={"status": exc.status})
-        raise _hue_failure(svc, exc) from exc
+        raise hue_failure(svc, exc) from exc
     if resp.status_code == 404:
         raise ApiError(404, "not_found", "No such Hue scene.")
     if resp.status_code == 429:
         svc.hue_cache.rate_limited(retry_after(resp))
+    elif asked_more and lamps.said_no(resp):
+        raise ApiError(409, "hue_scene_unavailable", "Lumen couldn't change that scene. Change it in the Hue app.")
     if resp.status_code >= 400:
-        raise _hue_failure(svc, HueApiError(resp.status_code, "scene"))
+        raise hue_failure(svc, HueApiError(resp.status_code, "scene"))
     svc.hue_cache.mark_lights_dirty()  # a scene changes lights: the next poll fetches them again
     return json_response(200, {"ok": True})
 
 
-def _not_busy(svc: Services) -> None:
-    """Before a Hue call somebody asked for: none during a back-off, since it would only be refused again."""
-    svc.tokens.credentials()  # 409 hue_not_linked first
-    svc.hue_cache.freshen(RESOURCE_TYPES)  # another container may have started the back-off
-    if svc.hue_cache.backing_off() is not None:
-        raise ApiError(503, "hue_rate_limited", "Hue is busy. Try again in a moment.")
-
-
-def _not_done(svc: Services, exc: HueApiError, refusal: ApiError | None = None) -> ApiError:
-    """The answer for a Hue call that failed. `refusal`: what to say when Hue does not offer or allow this call;
-    without it a 401 or 403 means the link itself is gone, as for every read."""
-    if exc.status == 429:
-        svc.hue_cache.rate_limited(exc.retry_after)
-    if refusal is not None and exc.status in lamps.NOT_OFFERED:
-        logger.info("hue does not offer this", extra={"status": exc.status, "resource": exc.path})
-        return refusal
-    return _hue_failure(svc, exc)
-
-
-def _search_unavailable() -> ApiError:
-    return ApiError(
-        409,
-        "hue_search_unavailable",
-        "Lumen can't search for lamps with your bridge. Add it in the Hue app: tap Add device, then Lights.",
+def _search_unavailable(accessory: bool = False) -> ApiError:
+    message = (
+        "Lumen can't search for switches and sensors with your bridge. Add it in the Hue app: tap Add device."
+        if accessory
+        else "Lumen can't search for lamps with your bridge. Add it in the Hue app: tap Add device, then Lights."
     )
+    return ApiError(409, "hue_search_unavailable", message)
 
 
 def _code_refused() -> ApiError:
@@ -317,9 +247,9 @@ def search() -> dict[str, Any]:
     (v1.28). NOT VERIFIED over Hue's cloud (docs/HUE.md)."""
     svc = my_home(router)
     req = parse_body(router, SearchRequest)
-    _not_busy(svc)
+    not_busy(svc)
     scanned = req.install_code
-    refusal = _code_refused() if scanned else _search_unavailable()
+    refusal = _code_refused() if scanned else _search_unavailable(req.for_ == "accessory")
     deadline = svc.clock.monotonic() + BATCH_BUDGET
     try:
         found = lamps.discovery(svc.hue)
@@ -336,7 +266,7 @@ def search() -> dict[str, Any]:
             if not lamps.add_install_code(sender, path, scanned.mac, scanned.code, deadline):
                 raise refusal
     except HueApiError as exc:
-        raise _not_done(svc, exc, refusal) from exc
+        raise not_done(svc, exc, refusal) from exc
     svc.hue_cache.mark_arrived()
     return {"ok": True}
 
@@ -347,11 +277,11 @@ def identify() -> dict[str, Any]:
     the bridge takes install codes."""
     svc = my_home(router)
     req = parse_body(router, IdentifyRequest)
-    _not_busy(svc)
+    not_busy(svc)
     try:
         light_id = lamps.lamp_at(svc.hue.get_resources(""), req.mac)
     except HueApiError as exc:
-        raise _not_done(svc, exc) from exc
+        raise not_done(svc, exc) from exc
     if light_id is not None:
         svc.hue_cache.mark_arrived()  # perhaps just added in the Hue app: the next poll shows it
     return {"lightId": light_id}
@@ -361,11 +291,11 @@ def identify() -> dict[str, Any]:
 def searching() -> dict[str, Any]:
     """Whether the bridge is still looking. Every ask also makes the next poll of the home fetch what arrived."""
     svc = my_home(router)
-    _not_busy(svc)
+    not_busy(svc)
     try:
         found = lamps.discovery(svc.hue)
     except HueApiError as exc:
-        raise _not_done(svc, exc, _search_unavailable()) from exc
+        raise not_done(svc, exc, _search_unavailable()) from exc
     if found is None:
         raise _search_unavailable()
     svc.hue_cache.mark_arrived()
@@ -379,31 +309,22 @@ def lamp_room(light_id: str) -> dict[str, Any]:
     if not ID_RE.match(light_id):
         raise ApiError(400, "invalid_request", "Invalid light id.")
     req = parse_body(router, LampRoomRequest)
-    _not_busy(svc)
-    # One move at a time in a home: each one reads the rooms' lists and writes them back whole.
-    held = svc.store.lock("rooms", ROOMS_LOCK_SECONDS)
-    if held is None:
-        raise ApiError(409, "hue_room_busy", "Another lamp is being moved. Try again in a moment.")
-    try:
+    not_busy(svc)
+    with rooms_lock(svc):  # one move at a time in a home
         _move_lamp(svc, light_id, req.room_id)
-    finally:
-        svc.store.unlock("rooms", held)
     return {"ok": True}
 
 
-def _move_lamp(svc: Services, light_id: str, target: str) -> None:
+def _move_lamp(svc: Services, light_id: str, target: str | None) -> None:
     deadline = svc.clock.monotonic() + BATCH_BUDGET
-    try:
-        changes = lamps.room_changes(svc.hue.get_resources(""), light_id, target)
-    except HueApiError as exc:
-        raise _not_done(svc, exc) from exc  # nothing was read, so nothing is changed
+    changes = lamps.room_changes(read_everything(svc), light_id, target)  # a `HueApiError` here changes nothing
     sender = CommandSender(svc.hue, svc.clock)  # paced, one retry, inside the deadline
     refusal = ApiError(409, "hue_room_unavailable", "Lumen couldn't put it in a room. Choose the room in the Hue app.")
     try:
         for room_id, body in changes:
             lamps.done(sender.put(f"room/{room_id}", body, deadline), "room")
     except HueApiError as exc:
-        raise _not_done(svc, exc, refusal) from exc
+        raise not_done(svc, exc, refusal) from exc
     finally:
         if changes:
             svc.hue_cache.mark_arrived()  # also after a half-done move: the app shows what Hue now says

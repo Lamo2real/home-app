@@ -10,6 +10,7 @@ import httpx
 from botocore.config import Config
 
 from home_api.accounts import Accounts
+from home_api.automations.store import AutomationStore
 from home_api.clock import Clock, SystemClock
 from home_api.config import Settings
 from home_api.consent import Consents
@@ -22,6 +23,8 @@ from home_api.hue.tokens import TableTokens, TokenManager
 from home_api.importer.pairing import PairingStore
 from home_api.importer.photos import PhotoBucket
 from home_api.importer.store import ImportStore
+from home_api.mood.store import MoodStore
+from home_api.prefs import PrefsStore
 from home_api.secrets import SecretsStore
 from home_api.sky import SKY_TIMEOUT, SkyService
 from home_api.store import Store
@@ -55,6 +58,9 @@ class Services:
     accounts: Accounts
     admin: AdminDirectory
     consents: Consents
+    prefs: PrefsStore
+    automations: AutomationStore
+    moods: MoodStore
     home: str | None = None  # None: the shared services; the home's stores refuse to work (homes.Scope)
     _homes: dict[str, Services] = field(default_factory=dict, repr=False)
 
@@ -83,6 +89,9 @@ class Services:
                 pairings=PairingStore(self.ddb, table, clock, home),
                 photos=self.photos.for_home(home),
                 daylight=DaylightStore(self.ddb, table, clock, home),
+                prefs=PrefsStore(self.ddb, table, home),
+                automations=AutomationStore(self.ddb, table, clock, home),
+                moods=MoodStore(self.ddb, table, clock, home),
             )
             self._homes[home] = scoped
         return scoped
@@ -140,6 +149,9 @@ def build_services(
         accounts=Accounts(ddb, settings.table_name, clock),
         admin=AdminDirectory(idp, settings.user_pool_id),
         consents=Consents(ddb, settings.table_name, clock),
+        prefs=PrefsStore(ddb, settings.table_name),
+        automations=AutomationStore(ddb, settings.table_name, clock),
+        moods=MoodStore(ddb, settings.table_name, clock),
     )
 
 

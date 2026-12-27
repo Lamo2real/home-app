@@ -284,10 +284,11 @@ def read(
     time_left: Callable[[], float],
     captions: Sequence[str] | None = None,
     usage: Usage | None = None,
+    system: str = SYSTEM,
 ) -> ReadOutcome:
     """Ask until the answer validates: primary, primary, then escalation. Never raises for an AI problem.
     `captions[i]` goes as a text block just before image i (an empty one adds no block). `usage`: add this read's
-    tokens to it (the passes of one room read share one)."""
+    tokens to it (the passes of one room read share one). `system`: the mood ideas have their own (mood/model.py)."""
     usage = Usage() if usage is None else usage
     content: list[ContentBlockParam] = []
     for i, img in enumerate(images):
@@ -310,7 +311,7 @@ def read(
             message = client.messages.create(
                 model=model,
                 max_tokens=limits.MAX_OUTPUT_TOKENS,
-                system=SYSTEM,
+                system=system,
                 messages=messages,
                 tools=[tool],
                 tool_choice={"type": "auto"},  # forced tool use is refused on these models; the prompt asks for it

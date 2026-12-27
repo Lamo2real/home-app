@@ -117,6 +117,25 @@ def sun_elevation(ts: float, lat: float, lon: float) -> float:
     return elevation + _refraction(elevation)
 
 
+# The sun's centre 0.833 degrees below the horizon: its top edge on it, refraction included (NOAA).
+SUNRISE_ZENITH = 90.833
+
+
+def sun_times(midnight: float, lat: float, lon: float) -> tuple[float | None, float | None]:
+    """Sunrise and sunset (UTC epoch seconds) of the day whose UTC midnight is `midnight`, at a site. None for one
+    that does not happen (midnight sun, polar night)."""
+    noon = midnight + DAY / 2 - lon / 360 * DAY
+    declination, eq_time = _solar_coords(noon)
+    phi, dec = lat * RAD, declination * RAD
+    below = math.cos(SUNRISE_ZENITH * RAD) - math.sin(phi) * math.sin(dec)
+    reach = math.cos(phi) * math.cos(dec)
+    if reach <= 0 or abs(below) > reach:
+        return None, None
+    half_day = math.acos(below / reach) * DEG * 240  # 240 seconds of time to a degree of hour angle
+    solar_noon = midnight + (720 - 4 * lon - eq_time) * 60
+    return solar_noon - half_day, solar_noon + half_day
+
+
 def is_evening(ts: float, lon: float) -> bool:
     """The sun is on its way down: between solar noon and solar midnight."""
     return 0.0 <= hour_angle(ts, lon) < 180.0

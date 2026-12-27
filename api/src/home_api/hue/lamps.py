@@ -43,20 +43,20 @@ def add_install_code(sender: CommandSender, path: str, mac: str, code: str, dead
     `HueApiError`. The body and Hue's answer to it are never logged: both can hold the code."""
     add: dict[str, Any] = {INSTALL_CODES: {"install_codes": [{"mac_address": mac, "ic": code}]}}
     resp = sender.put(path, add, deadline)
-    if _said_no(resp):
+    if said_no(resp):
         # A bridge may want the search in the same request: once more with both.
         resp = sender.put(path, {**add, **search_body(None)}, deadline)
     elif resp.status_code < 300:
         done(resp, DISCOVERY)
         resp = sender.put(path, search_body(None), deadline)
-    if _said_no(resp):
+    if said_no(resp):
         logger.info("hue refused the install code", extra={"status": resp.status_code})
         return False
     done(resp, DISCOVERY)
     return True
 
 
-def _said_no(resp: httpx.Response) -> bool:
+def said_no(resp: httpx.Response) -> bool:
     """Hue read the request and would not do it: a 4xx that is not about the link (401) or the pace (429), or errors
     with no data."""
     if 400 <= resp.status_code < 500:
@@ -104,14 +104,17 @@ def done(resp: httpx.Response, path: str) -> None:
         raise HueApiError(502, path)
 
 
-def room_changes(everything: list[dict[str, Any]], light_id: str, room_id: str) -> list[tuple[str, dict[str, Any]]]:
+def room_changes(
+    everything: list[dict[str, Any]], light_id: str, room_id: str | None
+) -> list[tuple[str, dict[str, Any]]]:
     """The room PUTs that move a lamp's device into `room_id`: out of every other room first (a device is in one
-    room), then into this one with all its other children. A room's PUT replaces its whole list, so a list that
-    was not read in full is never written: that is a `HueApiError` and nothing is changed."""
+    room), then into this one with all its other children. None: out of its room, into no other. A room's PUT replaces
+    its whole list, so a list that was not read in full is never written: that is a `HueApiError` and nothing is
+    changed."""
     rooms = [r for r in everything if r.get("type") == "room"]
     light = next((x for x in everything if x.get("type") == "light" and x.get("id") == light_id), None)
     target = next((r for r in rooms if r.get("id") == room_id), None)
-    if light is None or target is None:
+    if light is None or (target is None and room_id is not None):
         raise ApiError(404, "not_found", "That lamp or room is not there any more.")
     owner = light.get("owner")
     device = owner.get("rid") if isinstance(owner, dict) and owner.get("rtype") == "device" else None
@@ -127,8 +130,8 @@ def room_changes(everything: list[dict[str, Any]], light_id: str, room_id: str) 
     for room in rooms:
         if room is not target and any(this_lamp(c) for c in room["children"]):
             changes.append((str(room["id"]), {"children": [c for c in room["children"] if not this_lamp(c)]}))
-    if not any(
+    if target is not None and not any(
         isinstance(c, dict) and c.get("rtype") == "device" and c.get("rid") == device for c in target["children"]
     ):
-        changes.append((room_id, {"children": [*target["children"], {"rid": device, "rtype": "device"}]}))
+        changes.append((str(room_id), {"children": [*target["children"], {"rid": device, "rtype": "device"}]}))
     return changes

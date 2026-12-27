@@ -7,6 +7,9 @@ on every poll is what got the home rate limited (Hue answered 429 and the app sh
 - room, device, scene, bridge and zigbee_connectivity at most every `SLOW_SECONDS`;
 - after a light command or scene recall the fast types are marked dirty, so the next poll fetches them again,
   whichever container answers it: `freshen` reads the shared mark first (one small read, at most once a second);
+- after a write to the bridge's own things (a room, zone, scene, device or Hue automation) everything is marked, so
+  the next read fetches it again, still in one call;
+- what a motion sensor or a button last saw is taken out before anything is kept (Hue's terms bar security use);
 - while the bridge searches for new lamps, and after a lamp changes rooms (CONTRACT.md v1.27), the lamps, devices and
   rooms are marked too (`ARRIVAL_TYPES`), so what arrived shows on the next poll and not a minute later;
 - when Hue answers 429, nobody calls Hue until the back-off ends: Retry-After when Hue sends it, else 30 s,
@@ -18,7 +21,8 @@ the home's `HOME#<home>` (one Query reads them together):
 
 - `HUE#RES#<type>`  raw CLIP list as zlib-compressed JSON in `docz`, `fetched` (epoch seconds)
 - `HUE#BACKOFF`     `until`, `delay` (seconds), `since` (epoch seconds of the first 429 in a row)
-- `HUE#DIRTY`       `at` (epoch seconds of the last light command), `arrived` (of the last lamp search or room move)
+- `HUE#DIRTY`       `at` (epoch seconds of the last light command), `arrived` (of the last lamp search or room
+                    move), `changed` (of the last write to the bridge's things)
 - `HUE#RESET`       `at` (epoch seconds of the last link, unlink or revoked link): anything fetched before it
                     belonged to another link and is dropped by every container on its next sync
 
@@ -44,7 +48,9 @@ if TYPE_CHECKING:
 
 FAST_TYPES = ("light", "grouped_light")
 # What a new lamp, or a lamp in another room, changes.
-ARRIVAL_TYPES = ("light", "grouped_light", "device", "room", "zigbee_connectivity")
+ARRIVAL_TYPES = ("light", "grouped_light", "device", "room", "zigbee_connectivity", "zone", "bridge_home")
+# The field of a resource that says what a sensor saw or which button was pressed: never kept.
+READINGS = {"motion": "motion", "button": "button"}
 # Hue allows 50 000 cloud calls per app per 24 h. The lights are read in ONE call at most every 6 s: at most
 # 14 400 calls a day even with a window open all day, plus one call a minute for the rest.
 FAST_SECONDS = 6.0
@@ -88,6 +94,7 @@ class Snapshot:
     backoff: Backoff | None = None
     dirty_at: float = 0.0
     arrived_at: float = 0.0
+    changed_at: float = 0.0
     reset_at: float = 0.0
     looked: float = 0.0
 
@@ -111,6 +118,7 @@ class HueCache:
             dirty = entry is not None and (
                 (rtype in FAST_TYPES and entry.fetched < self.mem.dirty_at)
                 or (rtype in ARRIVAL_TYPES and entry.fetched < self.mem.arrived_at)
+                or entry.fetched < self.mem.changed_at
             )
             if old or dirty:
                 out.append(rtype)
@@ -148,11 +156,13 @@ class HueCache:
             logger.warning("hue cache read failed", extra={"errorType": type(exc).__name__})
 
     def _hear(self, item: dict[str, Any]) -> None:
-        """The marks of the `HUE#DIRTY` item. Either one may be the only one there."""
+        """The marks of the `HUE#DIRTY` item. Any one may be the only one there."""
         if "at" in item:
             self.mem.dirty_at = max(self.mem.dirty_at, float(item["at"]["N"]))
         if "arrived" in item:
             self.mem.arrived_at = max(self.mem.arrived_at, float(item["arrived"]["N"]))
+        if "changed" in item:
+            self.mem.changed_at = max(self.mem.changed_at, float(item["changed"]["N"]))
 
     def sync(self) -> None:
         """Merge DynamoDB into this container's copy (newer wins). Errors are logged and ignored."""
@@ -197,6 +207,8 @@ class HueCache:
     def save(self, rtype: str, data: list[dict[str, Any]], fetched: float) -> None:
         if fetched <= self.mem.reset_at:
             return  # asked before the link changed: it belongs to the old link
+        if reading := READINGS.get(rtype):
+            data = [{k: v for k, v in item.items() if k != reading} for item in data]
         self.mem.entries[rtype] = Entry(fetched, data)
         docz = zlib.compress(json.dumps(data, separators=(",", ":")).encode(), 6)
         if len(docz) > MAX_STORED_BYTES:
@@ -272,6 +284,10 @@ class HueCache:
     def mark_arrived(self) -> None:
         """A lamp search is running, or a lamp changed rooms: the next poll fetches lamps, devices and rooms."""
         self.mem.arrived_at = self._mark("arrived")
+
+    def mark_changed(self) -> None:
+        """A room, zone, scene, device or Hue automation was written: the next read fetches it again."""
+        self.mem.changed_at = self._mark("changed")
 
     def _mark(self, name: str) -> float:
         """Write one mark of the `HUE#DIRTY` item and leave the other as it is."""

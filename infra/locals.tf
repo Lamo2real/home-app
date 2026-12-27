@@ -85,6 +85,33 @@ locals {
     "POST /api/place/uploads" = true
     "PUT /api/place"          = true
     "DELETE /api/place"       = true
+    # Everything the Hue app does (CONTRACT.md v1.29, docs/HUE.md).
+    "GET /api/prefs"                    = true
+    "PUT /api/prefs"                    = true
+    "GET /api/devices"                  = true
+    "PUT /api/hue/devices/{id}"         = true
+    "DELETE /api/hue/devices/{id}"      = true
+    "PUT /api/hue/devices/{id}/motion"  = true
+    "POST /api/hue/devices/{id}/update" = true
+    "PUT /api/hue/power-up"             = true
+    "POST /api/hue/rooms"               = true
+    "PUT /api/hue/rooms/{id}"           = true
+    "DELETE /api/hue/rooms/{id}"        = true
+    "PUT /api/hue/zones/{id}"           = true
+    "DELETE /api/hue/zones/{id}"        = true
+    "GET /api/hue/scenes/{id}"          = true
+    "PUT /api/hue/scenes/{id}"          = true
+    "DELETE /api/hue/scenes/{id}"       = true
+    "PUT /api/hue/smart-scenes/{id}"    = true
+    "PUT /api/hue/automations/{id}"     = true
+    "DELETE /api/hue/automations/{id}"  = true
+    "GET /api/automations"              = true
+    "PUT /api/automations/{id}"         = true
+    "DELETE /api/automations/{id}"      = true
+    "POST /api/automations/{id}/run"    = true
+    "POST /api/automations/{id}/stop"   = true
+    "POST /api/mood"                    = true
+    "GET /api/mood/{id}"                = true
   }
 
   # The phone camera (docs/LAYOUT-IMPORT.md "Phone camera"): the phone has no sign-in. The pairing code in the

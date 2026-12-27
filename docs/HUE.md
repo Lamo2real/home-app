@@ -3,6 +3,9 @@
 > **Status (2026-12-12):** the live app runs against the owner's real Hue. The automated Hue tests were
 > removed on 2026-12-12; Hue is tested by hand with the checklist at the end, and no test can reach the
 > real Hue cloud.
+>
+> **CONTRACT.md v1.29** adds what the Hue app does beyond lamps and scenes. None of it has been tried on a real bridge:
+> see the hardware checklist, items 16 to 33.
 
 The backend talks to the owner's bridge through the **Hue Remote API**: OAuth2 against
 `api.meethue.com`, then CLIP v2 proxied by the cloud. No local network access is needed, so the
@@ -52,6 +55,27 @@ All fetched 2026-12-10.
 | scene | `metadata.name`, `group.rid/rtype`, recall `PUT {"recall":{"action":"active"}}` | S4 ✔ | `hue/commands.py` |
 | light / grouped_light PUT | `on`, `dimming`, `color_temperature`, `color.xy`, `dynamics.duration` (ms) | S4, S5 ✔ | `command_body` |
 | Rate limit | 429 exists; no published numbers | S7 ✔ | |
+
+**Added with v1.29.** From community copies (S4, and `aiohue/v2/models/` of
+`github.com/home-assistant-libs/aiohue`, read 2026-12-27), none of them tried through the cloud from this app. Readers
+ignore mode, effect, preset and state names they do not know.
+
+| Call | Shape | Code |
+| --- | --- | --- |
+| Gradient | light `gradient`: `points_capable`, `mode`, `mode_values`; PUT `{"gradient":{"points":[{"color":{"xy":…}}],"mode":…}}` | `hue/commands.py` |
+| Effects | `effects_v2.action.effect_values`, `.status.effect/parameters`; PUT `{"effects_v2":{"action":{"effect","parameters"}}}`; older lamps `effects.effect` | `effect_body` |
+| Sunrise, sunset | `timed_effects.effect_values`; PUT `{"timed_effects":{"effect","duration"}}` (ms) | `command_body` |
+| One breath | PUT `{"alert":{"action":"breathe"}}` | |
+| After a power cut | light `powerup`; PUT `{"powerup":{"preset", "on", "dimming", "color"}}` | `power_up_body` |
+| Zones, whole home | `zone.children` (rtype light); `bridge_home.services` (its `grouped_light`) | `hue/normalise.py` |
+| Scene detail | `scene.actions[].target/action`, `palette`, `speed`, `auto_dynamic`, `status.active`; recall `action` `active`, `static` or `dynamic_palette`, `duration`, `dimming` | `hue/scene_changes.py` |
+| Timed scenes | `smart_scene.state`; PUT `{"recall":{"action":"activate"}}` or `deactivate` | `routes/hue_scenes.py` |
+| Hue automations | `behavior_instance`: `enabled`, `status`, `metadata.name`; PUT `{"enabled":…}`, DELETE | `hue/behaviours.py` |
+| Devices | `device` (`product_data`, `services`), `zigbee_connectivity.mac_address`, `device_power.power_state` | `hue/devices.py` |
+| Rename, icon, remove | PUT `device/{id}` `{"metadata":{"name","archetype"}}`, DELETE `device/{id}` | `routes/devices.py` |
+| Motion sensor | `motion.enabled`, `.sensitivity.sensitivity/sensitivity_max`; PUT the same | `motion_body` |
+| Firmware | `device_software_update.state`; PUT `{"install":{"install_state":"install"}}` | `INSTALL` |
+| Rooms | POST `room` `{"type":"room","metadata":…,"children":[…devices]}`, PUT, DELETE | `hue/groups.py` |
 
 ## Assumptions not verified by any fetched source
 
@@ -165,8 +189,12 @@ the square code.
 
 ## Being gentle
 
-Commands go one at a time, at least 100 ms apart (`grouped_light` counted the same), with one retry
-after 1 s on 429 or 503 (none when a 429's Retry-After asks for longer). A batch stops sending after 10 s (Lambda timeout 15 s); the rest fail with
+Commands go one at a time, at least 100 ms apart, and at least 1 s between two `grouped_light` commands: the bridge
+takes about one group command a second (S5). Where waiting that second would leave a command of the batch unsent (only
+an old app asks for so many groups), it goes on the 100 ms gap, so the value a slider was left at, which comes last, is
+still sent. The pacing is inside one request only; the app holds a group to one command a second between requests.
+There is one retry after 1 s on 429 or 503 (none when a 429's Retry-After asks for longer, and a POST only after a
+429). A batch stops sending after 10 s (Lambda timeout 15 s); the rest fail with
 `timeout`. `GET /api/home` does not ask Hue on every call (CONTRACT.md v1.6): Hue allows each app **50 000 cloud
 calls per 24 hours** (`X-RateLimit-Limit: 50000;w=86400`), and on 2026-12-11 Lumen used them all up (windows
 left open all day, 7 calls per refresh). Now the lights come from Hue at most every 6 s (sooner after a
@@ -181,12 +209,94 @@ behind."
 Starting a search, looking in on it and moving a lamp mark the lights, groups, devices, rooms and connectivity as
 due, so the next `GET /api/home` reads them again instead of waiting out the 60 s. The back-off still holds.
 
+A change to a room, zone, scene, device or Hue automation marks everything as due (`changed` on `HUE#DIRTY`), so the
+next read fetches it again, still in one call. What a motion sensor saw is taken out before anything is kept.
+
 ## The last press wins
 
 `state/store.ts` sends two requests about the same lamp one after the other, in the order they were pressed; requests
 about other lamps go side by side. A slider move still waiting is dropped when a newer press (off, a room, a scene)
 decides about the same lamp. A lamp has 4 seconds to report a change, counted from the answer to its request, not
 from the press. Every request has a time limit (`lib/timeout.ts`), so one that never answers can't hold up the rest.
+
+## Colour points and effects
+
+`Light` says what a lamp can do (`gradient`, `effects`, `timedEffects`, `powerUp`); a field that is not there means the
+app offers nothing for it. `gradient`, `effect` and `timedEffect` go to one lamp, never a group. An effect goes as
+`effects_v2` to a lamp that has it (with colour, white and speed), else as `effects` (the name only). There is one
+breath and nothing Lumen sends repeats it.
+
+## Writes to the bridge
+
+A PUT is documented; a POST, a DELETE and the firmware install through the cloud are **not proven**. For those, and for
+every write here, Hue saying no (403, 404, 405, another 4xx that is not 401 or 429, or errors with no data) is one plain
+sentence that sends the owner to the Hue app (CONTRACT.md v1.29 "Errors, added"). Nothing is written during a back-off.
+
+- **Rooms and zones** (`routes/hue_rooms.py`). Lists are read fresh just before writing and written whole. A device is
+  in one room, so a moved lamp leaves its old room; switches and sensors placed in a room stay. A new room takes the
+  lamps that are in no room with it, and the others move only after it exists, so a bridge that will not make rooms
+  takes no lamp out of anything. One change at a time in a home (`hue_room_busy`); several PUTs are not all-or-nothing.
+- **Zones** made in Lumen are Lumen's own (`HomePrefs.zones`), switched lamp by lamp; nothing is POSTed for them. Zones
+  made in the Hue app can be renamed, changed and removed.
+- **Devices** (`routes/devices.py`): the list comes from the shared cache. The bridge itself cannot be removed. Whether
+  a sensor sees anything is never read, kept or shown (Hue's terms bar security functions).
+- **Bridge scenes** (`routes/hue_scenes.py`): read, rename, speed, auto-play, replace what each lamp shows, remove.
+
+## Lumen's own settings
+
+`GET`/`PUT /api/prefs` (`HomePrefs`: shortcuts, order, hidden groups, Lumen's zones, scene folders, changed ready-made
+scenes). One item `PREFS` under the home, saved only when `version` matches (`409 version_conflict`). Neither route
+calls Hue.
+
+## Automations on the server
+
+Lumen's own automations are run by Lumen with PUT; nothing is made on the bridge (`api/src/home_api/automations/`). The
+daylight Lambda runs **every minute**: it ticks the automations, then runs daylight for a home whose last daylight run
+is 5 minutes old.
+
+- `time` means: **wake up**, when the lamps are fully on (the fade ends then); **sleep** and **schedule**, when it
+  starts. A sun time is worked out for the layout's site (`409 no_site` without one). A time saved after it passed does
+  not count; an event more than 10 minutes late is left out. No days: once, then it switches itself off.
+- Wake up and sleep use a lamp's `sunrise` or `sunset` where it has one, else one step a minute. A lamp switched off
+  during the fade is left off. Sleep never switches a lamp on; it closes a minute early, while its lamps are still on to
+  take a night light.
+- The day's light never switches a lamp on or off. It looks at its steps and every 5 minutes; a lamp somebody else
+  changed is left alone until the next step, or until it was off and on again.
+- A timer counts to the minute (it may ring up to a minute late), breathes once and applies its look.
+- Play runs the first step at once; Stop ends a fade, sunrise or countdown and switches nothing off.
+- Hue is asked only when something is due or running, never during a back-off, and at most **600 times a home a UTC
+  day** (the worker; a press in the app is not counted). Busy or down: it tries again the next minute, inside the 10.
+- Memory: `AUTOMATION#STATE`. The app and the worker both write it; what the app changed while a run was going stands.
+- The Hue app's own automations are listed beside Lumen's, switched and removed, never read further or edited.
+
+**For later screens and behaviour:** the list, `run` and `stop` are all the web needs. A new kind is a model in
+`models.py`, its times in `automations/model.py` and its steps in `automations/run.py`.
+
+## Describe a mood
+
+`POST /api/mood` records a job and invokes the import worker (`mood/job.py`); `GET /api/mood/{id}` polls it. Claude on
+Amazon Bedrock, the same models and role as floor plans. Sent: the owner's words, the rooms' and lamps' names and what
+each lamp can do, with made-up refs for ids. The answer is a strict tool call; whatever names no lamp of the request or
+asks a lamp for something it cannot do is dropped (`mood/model.py`). Nothing is saved and no lamp changes until the
+owner presses Try or Keep. Limits a UTC day: 20 ideas for the first home, 5 for another, 100 in all; a job that fails
+before a model call is not counted. Jobs are kept a day.
+
+## Not built, and why
+
+Nothing here is faked in the app.
+
+| What | Why |
+| --- | --- |
+| Hue's scene gallery (D23) | Signify's content; no endpoint was found. |
+| Screen, video, game and music sync; entertainment areas (G1, G2) | They stream to the bridge on the home network, which the cloud link cannot carry. |
+| Sync box, Hue Sync TV app, Spotify, sports, strips without a bridge (G3 to G8) | Signify's own apps and services, or a sync box API nobody has researched. |
+| Hue Secure: arming, alarms, cameras, doorbells, listening, alerts, plans (H1 to H12) and mimic presence (E8) | Hue's developer terms bar security functions. |
+| Coming and leaving home by the phone's location (E9, E10) | A web app cannot watch location in the background. The one-tap shortcuts "I'm leaving" and "I'm home" stand in. |
+| Switch buttons and dials, wall modules, motion and contact rules, sensor groups, MotionAware (F1 to F7, F11 to F17) | The bridge's configuration shape is unpublished; it needs a real bridge to read. |
+| Gradient orientation, direction styles, two-part lamps (B11, B12, B15) | No API field is known. |
+| Automatic firmware updates on or off (C7) | No resource was found. |
+| Bridge setup, moving to a Bridge Pro, Hue accounts, other smart-home platforms, widgets, Bluetooth (I1, I3, I6, I8, I11, I12) | They happen on the device, inside Signify's account or in another platform. |
+| Sonos from Hue switches, several bridges or homes, Hue's family permissions, Matter, Siri phrases, message choice (F9, I4, I5, I7, I9, I10, I13) | Not researched or not proven at API level. |
 
 ## Secrets
 
@@ -214,3 +324,25 @@ Unlinking (`DELETE /api/hue/link`) only forgets them on our side. To also revoke
 14. Scan the QR code of a lamp that is already added: Lumen says which one it is.
 15. Scan the QR code of a new bulb and add it: it is found, or the screen says to add it in the Hue app (CloudWatch
     says `hue takes no install codes` or `hue refused the install code`, never the code).
+
+Added with v1.29. None is tried; a refusal shows its sentence, and CloudWatch has `hue refused a change` with the status.
+
+16. Make a room with two lamps, one of them already in another room: the Hue app shows it, and the other room kept
+    its other lamps (POST).
+17. Rename that room, change its icon, move a lamp into it and take one out of it (no room).
+18. Remove that room (DELETE). Rename and remove a zone made in the Hue app.
+19. Rename a lamp and change its icon. Remove a spare lamp or switch (DELETE), then add it again.
+20. Search with `for: accessory` finds a switch or sensor.
+21. A motion sensor: off, on, another sensitivity.
+22. A firmware update that is waiting starts to install.
+23. What a lamp does after a power cut: set each preset, then cut the power.
+24. A gradient strip takes 2 to 5 colours and each mode. Each effect starts, changes colour and speed, and stops.
+25. `sunrise` and `sunset` run for the time asked, and `no_effect` stops them. Note whether sunset switches the lamp off.
+26. A Hue scene: open it, change a lamp, rename it, play and stop it, remove one made for this test (DELETE).
+27. A timed (smart) scene on and off.
+28. A Hue app automation off, on and removed (DELETE).
+29. Wake up with light on a lamp with `sunrise` and one without: both arrive at the set time.
+30. Go to sleep, both endings. A schedule with an end. A 2-minute timer with the flash.
+31. The day's light for an evening: change a lamp by hand, and it is left alone until the next step.
+32. Watch CloudWatch for a day: `automation run` only when something was due, and no 429.
+33. Drag a room's slider for 10 s: about one group command a second, and the last value is what the room shows.

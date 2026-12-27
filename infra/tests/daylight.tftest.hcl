@@ -51,10 +51,10 @@ run "daylight" {
 
   assert {
     condition = (
-      aws_cloudwatch_event_rule.daylight.schedule_expression == "rate(5 minutes)" &&
+      aws_cloudwatch_event_rule.daylight.schedule_expression == "rate(1 minute)" &&
       aws_cloudwatch_event_rule.daylight.name == "home-app-daylight"
     )
-    error_message = "One run every 5 minutes, under a home-app-* rule name (the deploy role's events scope)"
+    error_message = "One run every minute, under a home-app-* rule name (the deploy role's events scope)"
   }
 
   assert {
