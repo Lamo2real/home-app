@@ -3,15 +3,20 @@
  * not have it, what kind of lamp it is, and then the Plan, where one tap places it. ui/ScanLamp.tsx reads the code; the
  * wait and the found lamp are Find new lamps' own (ui/settings/FindLamps.tsx). The install code is only held here, in
  * memory, while the sheet is open.
+ *
+ * The Plan puts a lamp in the room that is tapped, whatever room its switches know it in. When the two differ, the sheet
+ * comes back and says so, with a way to tap again.
  */
 import { ChevronDown } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { FixtureKind } from '../../../shared/contract';
 import { LAMP_KINDS } from '../lib/catalog';
 import { watchSearch } from '../lib/find-lamps';
+import { matchRooms } from '../lib/placement';
 import { playSound } from '../lib/sound';
 import { DEMO_NEW_QR } from '../providers/demo';
 import { errorCode, hasCode } from '../providers/types';
+import type { Store } from '../state/store';
 import { navigate, useApp, useAppStore } from './context';
 import { LampIcon } from './plan/lamps';
 import { ScanLamp, ScanSheet, type ScanFound } from './ScanLamp';
@@ -21,7 +26,43 @@ type Step =
   | { at: 'scan' | 'looking' | 'add' | 'searching' | 'none' | 'refused' }
   | { at: 'known' | 'kind'; lightId: string }
   | { at: 'found'; ids: string[] }
-  | { at: 'trouble'; code: string; retry: () => void };
+  | { at: 'trouble'; code: string; retry: () => void }
+  | ({ at: 'elsewhere' } & Elsewhere);
+
+/** A lamp tapped into another room than the one its switches know it in: `picked` that one, `put` where it went. */
+type Elsewhere = { lightId: string; kind: FixtureKind; picked: string; put: string };
+
+/** Said when the sheet opens again. */
+let elsewhere: Elsewhere | null = null;
+/** The wait for the tap on the Plan, which outlasts the sheet. */
+let stopWaiting: (() => void) | null = null;
+/** The sheet comes back a moment after the tap: the lamp is seen where it went first, and the tap cannot close it. */
+export const ELSEWHERE_MS = 600;
+
+function waitForTap(store: Store, lightId: string, kind: FixtureKind) {
+  stopWaiting?.();
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const unsubscribe = store.subscribe(() => {
+    const { layout, home } = store.get();
+    const placed = layout.fixtures.find((f) => f.hueLightId === lightId);
+    if (!placed || !home || timer) return;
+    unsubscribe();
+    const picked = home.rooms.find((r) => r.id === home.lights.find((l) => l.id === lightId)?.roomId);
+    const put = layout.rooms.find((r) => r.id === placed.roomId);
+    if (!picked || !put || matchRooms(layout, home).get(picked.id)?.id === put.id) return;
+    timer = setTimeout(() => {
+      elsewhere = { lightId, kind, picked: picked.name, put: put.name };
+      store.openScan();
+    }, ELSEWHERE_MS);
+  });
+  stopWaiting = () => { unsubscribe(); if (timer) clearTimeout(timer); };
+}
+
+export function resetScanFlowForTests() {
+  stopWaiting?.();
+  stopWaiting = null;
+  elsewhere = null;
+}
 
 /** The pictures offered first; every other kind is under More. */
 const MAIN: [FixtureKind, string][] = [
@@ -34,7 +75,9 @@ export function ScanFlow() {
   const home = useApp((s) => s.home);
   const layout = useApp((s) => s.layout);
   const demo = useApp((s) => s.mode === 'demo');
-  const [step, setStep] = useState<Step>({ at: 'scan' });
+  const [step, setStep] = useState<Step>(() => (elsewhere ? { at: 'elsewhere', ...elsewhere } : { at: 'scan' }));
+  // Said once: the next scan starts at the code.
+  useEffect(() => { elsewhere = null; }, []);
   /** A found lamp is on its way to a room: one at a time (as in Find new lamps). */
   const [moving, setMoving] = useState(false);
   /** What the code said. */
@@ -143,8 +186,15 @@ export function ScanFlow() {
   /** Over to the Plan: the lamp shown where it is, or ready to be placed as `kind`. */
   const toPlan = (lightId: string, kind?: FixtureKind) => {
     store.setLampForPlan({ lightId, kind });
+    if (kind) waitForTap(store, lightId, kind);
     close();
     navigate('/plan');
+  };
+
+  /** Takes the tap back, and the lamp is ready to be tapped again. */
+  const tapAgain = ({ lightId, kind }: Elsewhere) => {
+    store.undoLayout();
+    toPlan(lightId, kind);
   };
 
   if (step.at === 'scan') {
@@ -157,7 +207,7 @@ export function ScanFlow() {
 
   const addKey = <button className="btn large primary" onClick={() => void add()}>Add this lamp</button>;
   const scanKey = <button className="btn large" onClick={again}>Scan again</button>;
-  const title = step.at === 'kind' ? 'What is it?' : 'Scan a lamp';
+  const title = step.at === 'kind' ? 'What is it?' : step.at === 'elsewhere' ? 'A different room' : 'Scan a lamp';
   const kinds = (list: [FixtureKind, string][], lightId: string) => (
     <div className="scan-kinds" role="group" aria-label={list === MAIN ? 'Type of lamp' : 'More types of lamp'}>
       {list.map(([kind, words]) => (
@@ -230,6 +280,14 @@ export function ScanFlow() {
               );
             })}
           </ul>
+        </>
+      )}
+      {step.at === 'elsewhere' && (
+        <>
+          <p className="scan-name" role="status">You put the lamp in the {step.put}.</p>
+          <p>But you picked the {step.picked} for it. It still goes on and off with the {step.picked}.</p>
+          <button className="btn large primary" onClick={() => tapAgain(step)}>Tap again in the {step.picked}</button>
+          <button className="btn large" onClick={close}>Leave it there</button>
         </>
       )}
       {step.at === 'kind' && (

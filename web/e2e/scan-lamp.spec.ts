@@ -111,6 +111,15 @@ test('scan a lamp in the demo: add it, say it is a table lamp, tap a table, and 
   await expect(page.getByRole('toolbar', { name: 'Plan tools' }).getByRole('button', { name: 'Select', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await page.screenshot({ path: `${SHOTS}/scan-6-placed-${info.project.name}.png` });
 
+  // The table is in the living room and Office was picked: the sheet comes back and says so.
+  await expect(sheet(page)).toContainText('You put the lamp in the Living room.');
+  await expect(sheet(page)).toContainText('But you picked the Office for it. It still goes on and off with the Office.');
+  expect(await badly(page)).toEqual([]);
+  await page.screenshot({ path: `${SHOTS}/scan-6-elsewhere-${info.project.name}.png`, animations: 'disabled' });
+  await sheet(page).getByRole('button', { name: 'Leave it there' }).click();
+  await expect(sheet(page)).toHaveCount(0);
+  expect((await mine())[0]).toMatchObject({ standsOn: 'living-coffee' });
+
   // Scanned again, from the Plan's own list: it is known, and shown where it is.
   await tool(page, 'Lamp');
   if (isPhone(info)) await openPanel(page);
