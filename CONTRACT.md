@@ -1164,3 +1164,312 @@ error: the app drops it, and such a table lamp stands on what is under it (else 
 `standsOn` at the height of the top under it is read as standing on that piece.
 A linked lamp's `position` is still where it is drawn (its height the top of the piece), so a reader that does not know
 the field draws it right. No HTTP route changes.
+
+## v1.29 (2026-12-27) — everything the Hue app does, kept simple
+
+Specs: `docs/HUE.md` (also what is not built and why, and the hardware checklist), `docs/SHORTCUTS.md`,
+`docs/AUTOMATIONS.md`, `docs/MODES.md`, `docs/LOOK.md`. Types: `shared/contract.ts`, the v1.29 block. Ids like A13 are
+rows of the feature list.
+
+**Old clients keep working.** Every field added to a stored or sent shape is optional, no field or route changes its
+meaning, and no old request becomes wrong. What Lumen keeps about order, hiding, folders and shortcuts is in a new
+document (`HomePrefs`), so an old app that saves a mode or a layout cannot drop it. Readers ignore preset, effect,
+mode and state names they do not know.
+
+**NOT VERIFIED over Hue's cloud:** every POST and DELETE below, the firmware install, and every field marked
+*unproven* in `docs/HUE.md`. Hue answering 403, 404 or 405 to one of these gives its one plain sentence (the table
+under "Errors").
+
+### Groups
+
+A `GroupId` names a set of lamps: a Hue room id, a Hue zone id, a Lumen zone id (`z_<16 hex>`) or `'home'` (every
+lamp). Hue rooms and zones have a `groupedLightId`; `'home'` has `HomeState.allGroupedLightId`; a Lumen zone has none
+and is switched lamp by lamp.
+
+### HomeState (§2), added
+
+```ts
+type HomeState = { /* …as before… */
+  hueZones?: Room[];            // zones made in the Hue app; the same shape as a room (A18, A14, A16)
+  allGroupedLightId?: string;   // the grouped_light of bridge_home: every lamp in one command (A6, A10)
+  smartScenes?: SmartScene[];   // the Hue app's timed scenes (D19)
+};
+type Light = { /* …as before… */
+  deviceId?: string;            // its Hue device (rename, delete, details)
+  connectivity?: 'connected' | 'disconnected' | 'connectivity_issue' | 'unidirectional_incoming';  // B21
+  gradient?: { points: XY[]; mode: GradientMode; modes: GradientMode[]; maxPoints: number };       // B9, B10
+  effects?: string[];           // the effects this lamp offers (B13), 'no_effect' not listed; absent: none
+  effect?: LightEffect | null;  // the one running
+  timedEffects?: string[];      // 'sunrise' | 'sunset' (E2, E3)
+  powerUp?: PowerUp;            // what it does when the power comes back (B19); absent: it can't be set
+};
+type GradientMode = 'interpolated_palette' | 'interpolated_palette_mirrored' | 'random_pixelated' | 'segmented_palette';
+// shown as Linear, Mirrored, Scattered, Segmented; the colour count is the number of points (2..maxPoints, at most 5)
+type LightEffect = { name: string; xy?: XY; mirek?: number; speed?: number };  // speed 0..1; strength is brightness
+type PowerUp = {
+  preset: 'safety' | 'powerfail' | 'last_on_state' | 'custom';
+  on?: 'on' | 'off' | 'toggle' | 'previous'; brightness?: number; mirek?: number; xy?: XY;  // 'custom' only
+};
+type HueScene = { /* …id, name, roomId… */
+  zoneId?: string | null;       // set when the scene belongs to a Hue zone (roomId is then null)
+  dynamic?: boolean;            // it has a palette that can play (D13)
+  speed?: number;               // 0..1
+  autoDynamic?: boolean;        // it starts playing by itself
+  status?: 'inactive' | 'static' | 'dynamic';
+};
+type SmartScene = { id: string; name: string; roomId: string | null; zoneId: string | null; active: boolean };
+```
+
+The demo and older backends leave all of these out. A missing field means the app offers nothing for it, or shows the
+control greyed with the reason; it is never faked.
+
+### Commands (§3), added
+
+```ts
+type LightCommand = { /* …target, on, brightness, mirek, xy, transitionMs… */
+  gradient?: { points: XY[]; mode?: GradientMode };   // 2..5 points
+  effect?: LightEffect;                               // name 'no_effect' stops it
+  timedEffect?: { name: 'sunrise' | 'sunset' | 'no_effect'; durationMs?: number };  // 1000..3_600_000, needed unless no_effect
+  alert?: 'breathe';                                  // one breath: identify a lamp (B18), the end of a timer (E4)
+};
+```
+
+- A command needs at least one of `on, brightness, mirek, xy, gradient, effect, timedEffect, alert`.
+- `gradient`, `effect` and `timedEffect` are for `target.type: 'light'` only; on a `grouped_light` they are 400
+  `invalid_request`. A lamp that lacks the thing answers `ok: false`, `error: 'rejected'`.
+- The backend sends `effect` as `effects_v2` when the lamp has it, else as `effects` (name only).
+- There is one breath and no flashing: nothing Lumen sends repeats an alert.
+- Confirmation: `gradient` = the same mode and every point within 0.01; `effect` = the same name. `timedEffect` and
+  `alert` are not confirmed: they are done when accepted.
+
+**Pacing (replaces §7's "10 per second, grouped_light counted the same").** Hue allows about one `grouped_light`
+command a second.
+- Backend: at least 100 ms between any two commands, and at least 1 s between two `grouped_light` commands of a batch.
+  Where waiting that second would leave a command unsent inside the batch's 10 s (only an old app can ask for so many),
+  it goes on the 100 ms gap.
+- App: a batch holds at most one `grouped_light` command; the other lamps go one by one (every lamp alike: the
+  `allGroupedLightId`). A held slider sends a group at most once a second, newest value wins, and **the value it was
+  left at is always sent**; if that last one comes back `rate_limited` or `unavailable` it is sent once more.
+
+**Undo (O4)** is the app's: it keeps what the lamps of the last change showed before it, in memory only, and sends that.
+
+### Scenes (§4), added
+
+```ts
+type LightTarget = { /* …on, brightness, mirek, xy… */ gradient?: { points: XY[]; mode?: GradientMode }; effect?: LightEffect };
+type AppScene = { /* …as before… */ groupId?: string };   // the zone or room it was made for (D16, D18)
+```
+
+- A scene for a zone names the zone's lamps in `lights`. `groupId` only says where it is listed.
+- **Ready-made scenes (D8, D9)** ship with the app, in categories. A change to one is kept in
+  `HomePrefs.readyScenes[id]`; Reset removes that entry. `PUT /api/scenes` still refuses `builtIn: true`.
+- **Shared scene (D17):** the link `/scenes#share=<base64url of SharedScene>`. It carries colours, never an id, and the
+  part after `#` is never sent to a server.
+  `type SharedScene = { v: 1; name: string; swatch: string; targets: LightTarget[] }` (1..20).
+- **From a photo (D11), shuffle (D10), placed by where lamps are (D21)** are worked out in the app and saved as
+  ordinary modes. A photo never leaves the device.
+
+### Lumen's own data: `HomePrefs`
+
+One document per home, kept by the backend (the demo: on the device), saved like the layout: `version` is checked, a
+stale save is 409 `version_conflict`, and the app reads again and makes its change on the newer one.
+
+```ts
+type RoomSection = 'scenes' | 'lamps' | 'switches' | 'automations';
+type LumenZone = { id: string; name: string; archetype: RoomArchetype; lightIds: string[] };      // A18
+type ShortcutAction =
+  | { type: 'set'; groupId: string; on: boolean; brightness?: number; kelvin?: number; xy?: XY }  // O1, O2
+  | { type: 'scene'; sceneId: string; groupId?: string }                                          // a mode or ready-made
+  | { type: 'hueScene'; sceneId: string };
+type Shortcut = { id: string; name: string; pinned: boolean; action: ShortcutAction };
+type SceneFolder = { id: string; name: string; sceneIds: string[] };                              // D14
+type ReadyScene = { swatch?: string; default?: LightTarget; rooms?: Record<string, LightTarget>; lights?: Record<string, LightTarget> };
+type HomePrefs = {
+  version: number;
+  shortcuts: Shortcut[];                  // in the owner's order (O5); pinned ones are on Home
+  groupOrder: string[];                   // rooms and zones (A8); those not listed follow in their own order
+  hiddenGroups: string[];                 // A7
+  allSwitchHidden: boolean;               // A6
+  zones: LumenZone[];
+  sectionOrder: RoomSection[];            // the room screen (A12); missing ones follow
+  lightOrder: Record<string, string[]>;   // GroupId -> light ids (A20)
+  sceneOrder: Record<string, string[]>;   // GroupId -> scene ids (A20, D15)
+  sceneFolders: SceneFolder[];
+  readyScenes: Record<string, ReadyScene>;
+};
+```
+
+Limits (`PREFS_LIMITS`; more is 400 `prefs_too_large`, a wrong value 400 `invalid_request`): 50 shortcuts, 40 zones of 200 lamps,
+40 folders of 200 scenes, 500 entries in an order list or record, names 1..40 characters. `kelvin` is a whole number
+2000..6500, sent to the lamps as mirek `round(1 000 000 / kelvin)` kept inside each lamp's `mirekRange`; the tile and
+the sheet show the number that was typed. Ids that are not there any more are skipped, not errors.
+
+**Shortcuts and links.** `/go/<id>` (id: `^[A-Za-z0-9_-]{1,64}$`) is a page of the app for one shortcut (O3). Opened
+from a Home Screen icon (display mode standalone) it runs at once and shows Done and Undo; in a browser tab it shows
+one Turn on key, so a preview or a reload changes nothing. Two ids are always there: **`leaving`** ("I'm leaving",
+every lamp off) and **`home`** ("I'm home", the ready-made Evening until the owner chooses another; a saved shortcut
+with that id replaces the default). They stand in for location automations, which a web app cannot run.
+
+**Kept on the device only:** recent colours (`lumen.recentColours`, at most 8, B5) and compact room cards
+(`lumen.home.compact`, A5).
+
+### Automations (E1 to E7, D19, D20)
+
+Lumen's own, run by Lumen's worker with PUT. Those made in the Hue app are listed beside them, switched and deleted,
+never edited.
+
+```ts
+type Weekday = 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun';
+type TimeSpec =
+  | { at: 'clock'; time: string }                              // 'HH:MM' in the automation's timeZone
+  | { at: 'sunrise' | 'sunset'; offsetMin: number };           // -180..180, at the layout's site (E7)
+type AutoTargets = { groupIds: string[]; lightIds: string[] }; // at least one of the two has an entry
+type AutoLook =
+  | { kind: 'state'; state: LightTarget }
+  | { kind: 'lights'; name: string; sceneId?: string; lights: Record<string, LightTarget> }  // a scene as it was saved
+  | { kind: 'hueScene'; sceneId: string };                     // recalled; targets are the scene's own
+type DaySlot = { time: TimeSpec; look: AutoLook; fadeMin: number };
+type AutomationBase = { id: string; name: string; enabled: boolean; timeZone: string; targets: AutoTargets };
+type Automation = AutomationBase & (
+  | { kind: 'wake'; time: TimeSpec; days: Weekday[]; fadeMin: number; brightness: number; mirek?: number; offAfterMin?: number }
+  | { kind: 'sleep'; time: TimeSpec; days: Weekday[]; fadeMin: number; end: 'off' | 'nightlight' }
+  | { kind: 'schedule'; time: TimeSpec; days: Weekday[]; look: AutoLook; fadeMin: number; end?: TimeSpec }
+  | { kind: 'day'; days: Weekday[]; slots: DaySlot[] }         // natural light (D19) and all-day scenes (D20)
+  | { kind: 'timer'; minutes: number; flash: boolean; look: AutoLook }
+);
+type AutomationState = {
+  id: string; running: boolean;
+  nextAt: string | null; endsAt: string | null; lastRunAt: string | null;  // ISO 8601 UTC
+  lastError: string | null;                                    // one plain sentence
+};
+type BridgeAutomation = { id: string; name: string; enabled: boolean; status: string | null };
+```
+
+- Limits (`AUTOMATION_LIMITS`): 40 automations; names 1..40; `fadeMin` 1..60 (`schedule` and a slot: 0..60);
+  `brightness` 1..100; `offAfterMin` 1..720; `minutes` 1..720; 2..10 slots; 50 groups and 200 lamps in `targets`.
+  `timeZone` is an IANA name the app fills from the browser.
+- `days: []` runs once and then switches itself off (`enabled: false`); a `day` automation names 1..7 days.
+- A scene in a look is a copy of its settings, because the worker does not know the ready-made scenes. When the owner
+  changes a mode, the app saves the automations that carry its `sceneId` again.
+- A sun time needs the layout's `site`: saving without one is 409 `no_site`.
+- **Running.** A `wake` or `sleep` uses the lamp's `sunrise`/`sunset` timed effect where it has one, else one step a
+  minute. A `day` automation never switches a lamp on or off: it sets the lamps that are on, and leaves one that
+  somebody else changed until the next slot, or until it was off and on again. A `timer` waits, then breathes once
+  (`flash`) and applies `look`. An event more than 10 minutes late is left out.
+- The worker ticks every minute. It asks Hue only when something is due or running (a `day` automation: at its steps,
+  else at most every 5 minutes), never during a back-off (v1.6), and at most 600 times a home a UTC day. Daylight
+  (v1.7) behaves as before.
+- **Play and stop (E5).** `run` does the first step itself, so the lamps answer at once: `wake`/`sleep` start the fade
+  now, `schedule` applies its look, `day` the slot of this hour, `timer` starts counting. `stop` ends the fade, the
+  sunrise or the countdown; it switches nothing off. A `timer` is started by `run` (the app saves it and runs it).
+
+### Devices (B16 to B21, C3 to C6, F8, F10)
+
+```ts
+type DeviceCategory = 'light' | 'plug' | 'switch' | 'sensor' | 'bridge' | 'other';
+type Device = {
+  id: string; name: string; category: DeviceCategory; archetype: string;
+  roomId: string | null; lightIds: string[];
+  productName: string; modelId: string; manufacturer: string; firmware: string;
+  zigbeeAddress?: string;                  // Hue gives no serial number: this address is what there is
+  connectivity?: Light['connectivity'];
+  battery?: { level: number | null; state: 'normal' | 'low' | 'critical' | null };
+  motion?: { enabled: boolean; sensitivity: number | null; maxSensitivity: number | null };
+  buttons?: number;
+  update?: 'no_update' | 'update_pending' | 'ready_to_install' | 'installing' | 'unknown';
+};
+type DevicesResponse = { devices: Device[]; fetchedAt: string; stale: boolean };
+```
+
+Lumen never reads or shows whether a sensor sees motion (Hue's terms bar security functions).
+
+### AI: describe a mood (D22)
+
+Claude on Amazon Bedrock through the import worker, as for floor plans. It proposes; nothing is saved and no lamp
+changes until the owner presses Try or Keep.
+
+```ts
+type MoodRequest = { text: string; groupId?: string; timeZone: string };  // text 1..300 characters
+type MoodResult = { say: string; scene: AppScene | null; automation: Automation | null };  // at least one of the two
+type MoodJob = {
+  id: string;                               // m_<16 hex>
+  status: 'queued' | 'running' | 'done' | 'failed';
+  createdAt: string; text: string; groupId: string | null;
+  result: MoodResult | null;
+  error: { code: string; message: string } | null;
+};
+```
+
+Sent to the model: the owner's words, the rooms' and lamps' names and what each lamp can do. Nothing else. The
+backend drops anything in the answer that names no lamp of the request or that a lamp cannot do. A `scene` has
+`builtIn: false` and an id `mood-…`. Jobs are kept one day. Daily limit (UTC): 20 for the first home, 5 for any other
+home, 100 for all together (429 `mood_daily_limit`); a job that fails before a model call is not counted.
+
+### HTTP API (§7), added
+
+All need the Cognito token and pass the gate (v1.17). Calls that ask Hue answer 503 `hue_rate_limited` during a
+back-off without asking, 409 `hue_not_linked`, 502 `hue_unavailable` and 404 `not_found` as elsewhere. Ids match
+`^[A-Za-z0-9_-]{1,64}$` (else 400 `invalid_request`).
+
+| Method | Path | Body | Response | Rows |
+| --- | --- | --- | --- | --- |
+| GET | `/api/prefs` | | `HomePrefs` (never 404: nothing saved is `version: 0` with empty lists) | |
+| PUT | `/api/prefs` | `HomePrefs` | `HomePrefs` with `version + 1`; 409 `version_conflict`; 400 `prefs_too_large` | |
+| GET | `/api/devices` | | `DevicesResponse`, from the shared cache (stale as `/api/home` is) | C5 |
+| PUT | `/api/hue/devices/{id}` | `{ name?, archetype? }` (name 1..32) | `{ ok: true }`: renames a lamp, switch or sensor | B16, B17 |
+| DELETE | `/api/hue/devices/{id}` | | `{ ok: true }`: the bridge forgets it (a reset) | C3, F8 |
+| PUT | `/api/hue/devices/{id}/motion` | `{ enabled?, sensitivity? }` | `{ ok: true }` | F10 |
+| POST | `/api/hue/devices/{id}/update` | | `{ ok: true }`: the install is asked for | C6 |
+| PUT | `/api/hue/power-up` | `{ lightIds: string[], powerUp: PowerUp }` (1..50) | `{ results: CommandResult[] }`; 409 `hue_power_unavailable` when none took it | B19 |
+| POST | `/api/hue/rooms` | `{ name, archetype, lightIds? }` (name 1..32) | 201 `{ id }` | A13 |
+| PUT | `/api/hue/rooms/{id}` | `{ name?, archetype?, lightIds? }` | `{ ok: true }`; `lightIds` is the room's whole list | A14, A15, A17 |
+| DELETE | `/api/hue/rooms/{id}` | | `{ ok: true }` | A16 |
+| PUT | `/api/hue/zones/{id}` | `{ name?, archetype?, lightIds? }` | `{ ok: true }` | A14, A15 |
+| DELETE | `/api/hue/zones/{id}` | | `{ ok: true }` | A16 |
+| GET | `/api/hue/scenes/{id}` | | `HueSceneDetail` = `HueScene` + `{ lights: Record<lightId, LightTarget>, palette: XY[] }` | B6, B7, D7 |
+| PUT | `/api/hue/scenes/{id}` | `{ name?, speed?, autoDynamic?, lights? }` (`lights` replaces the list) | `{ ok: true }` | D7, D13 |
+| DELETE | `/api/hue/scenes/{id}` | | `{ ok: true }` | D7 |
+| PUT | `/api/hue/smart-scenes/{id}` | `{ on: boolean }` | `{ ok: true }` | D19 |
+| PUT | `/api/hue/automations/{id}` | `{ enabled: boolean }` | `{ ok: true }` | E1 |
+| DELETE | `/api/hue/automations/{id}` | | `{ ok: true }` | E1 |
+| GET | `/api/automations` | | `{ automations: Automation[], states: AutomationState[], bridge: BridgeAutomation[] }`; Hue down or not linked: `bridge: []` | A11, E1 |
+| PUT | `/api/automations/{id}` | `Automation` | `{ automation, state }`; 409 `too_many_automations`, 409 `no_site` | E2 to E4, E6, E7 |
+| DELETE | `/api/automations/{id}` | | `{ ok: true }` | E1 |
+| POST | `/api/automations/{id}/run` | | `{ state: AutomationState }` | E5 |
+| POST | `/api/automations/{id}/stop` | | `{ state: AutomationState }` | E5 |
+| POST | `/api/mood` | `MoodRequest` | 202 `{ job: MoodJob }`; 429 `mood_daily_limit`, 409 `ai_not_connected`, 503 `worker_unavailable` | D22 |
+| GET | `/api/mood/{id}` | | `{ job: MoodJob }`; 404 `no_job` | D22 |
+
+Changed, old bodies still right:
+
+- `POST /api/hue/scenes/{id}/recall` takes an optional `{ action?: 'active' | 'dynamic_palette' | 'static', speed?,
+  brightness?, transitionMs? }`: `dynamic_palette` plays, `active` stops playing (D13).
+- `PUT /api/hue/lights/{id}/room`: `roomId` may be `null`, which takes the lamp out of its room (A17).
+- `POST /api/hue/search` takes an optional `for: 'accessory'` (a switch, sensor or module, C4): the same search, and
+  the sentences say so.
+
+Room changes are one at a time in a home (409 `hue_room_busy`) and, as in v1.27, not all-or-nothing.
+
+### Errors, added
+
+| Status | Code | Sentence |
+| --- | --- | --- |
+| 409 | `hue_room_unavailable` | "Lumen couldn't change that room. Do it in the Hue app." (v1.27's sentence stays for moving a new lamp) |
+| 409 | `hue_zone_unavailable` | "Lumen couldn't change that zone. Do it in the Hue app." |
+| 409 | `hue_rename_unavailable` | "Lumen couldn't rename it. Rename it in the Hue app." |
+| 409 | `hue_delete_unavailable` | "Lumen couldn't remove it. Remove it in the Hue app." |
+| 409 | `hue_motion_unavailable` | "Lumen couldn't change that sensor. Do it in the Hue app." |
+| 409 | `hue_update_unavailable` | "Lumen couldn't start the update. Start it in the Hue app." |
+| 409 | `hue_power_unavailable` | "Lumen couldn't set what happens after a power cut. Set it in the Hue app." |
+| 409 | `hue_scene_unavailable` | "Lumen couldn't change that scene. Change it in the Hue app." |
+| 409 | `hue_automation_unavailable` | "Lumen couldn't change that automation. Change it in the Hue app." |
+| 409 | `too_many_automations` | "You have 40 automations. Delete one first." |
+| 400 | `prefs_too_large` | "That is more than Lumen can keep. Delete some shortcuts or zones." |
+| 429 | `mood_daily_limit` | "That is all the ideas for today. More after midnight (UTC)." |
+
+### Stored (backend)
+
+Under `HOME#<home>`, all removed with the person (v1.16): `PREFS` (`doc`, `version`); `AUTOMATIONS` (`doc`,
+`version`); `AUTOMATION#STATE` (the worker's memory, `lease`, the day's Hue calls); `MOODJOB#<id>` (`ttl` one day);
+`MOODUSER#<day>`. Besides: `AUTOHOMES`/`INDEX` (the homes besides the first with an automation on; turned off with the
+daylight worker when a person is turned off or stops the emails) and `MOODDAY#<day>` (`ttl`).
