@@ -91,6 +91,71 @@ test('a new person connects the lights, and that is all that is needed', async (
   await page.screenshot({ path: `${SHOTS}/getting-started-3-${info.project.name}.png` });
 });
 
+test('the whole new setup, by its own keys only: lights, a new lamp, rooms, place and this device', async ({ page, context }, info) => {
+  test.skip(info.project.name !== 'macbook-14' && info.project.name !== 'iphone-17', 'one of each is enough');
+  const phone = isPhone(info);
+  // Nothing outside this computer: the demo needs none of it.
+  await page.route((url) => url.protocol.startsWith('http') && url.hostname !== 'localhost', (r) => r.abort('blockedbyclient'));
+  await context.grantPermissions(['geolocation']);
+  await context.setGeolocation({ latitude: 59.33, longitude: 18.07 });
+  const shot = (name: string) => page.screenshot({ path: `${SHOTS}/easy-walk-${name}-${info.project.name}.png` });
+  await page.goto('/?demo=1&new=1');
+  await page.waitForFunction(() => window.__lumenStore?.get().status === 'ready');
+
+  await openList(page, phone);
+  await list(page).getByRole('button', { name: 'Connect my lights' }).click();
+  await list(page).getByRole('button', { name: 'Try them' }).click();
+  await expect(page).toHaveURL(/\/rooms$/);
+
+  // A new bulb: found, put in a room, and it is in that room on the plan too.
+  await go(page, '/settings/lights');
+  await page.getByRole('button', { name: 'Find new lamps' }).click();
+  await page.getByRole('group', { name: /^Room for / }).getByRole('button', { name: 'Bedroom' }).click({ timeout: 20_000 });
+  await expect(page.getByText('It is in Bedroom.')).toBeVisible();
+  const rooms = () => page.evaluate(() => {
+    const { layout } = window.__lumenStore!.get();
+    return layout.fixtures.filter((f) => f.hueLightId === 'demo-new-lamp').map((f) => layout.rooms.find((r) => r.id === f.roomId)?.name);
+  });
+  await expect.poll(rooms).toEqual(['Bedroom']);
+  await shot('1-found');
+
+  await go(page, '/settings/start');
+  await step(page, 'plan').getByRole('button').click();
+  const card = page.getByTestId('plan-example');
+  await expect(card).toContainText('This is an example home.');
+  await expect(card.getByRole('button', { name: 'Use a picture of my floor plan' })).toBeInViewport({ ratio: 1 });
+  await shot('2-example');
+  // The other way in leads somewhere too.
+  await card.getByRole('button', { name: 'Use a picture of my floor plan' }).click();
+  await expect(page).toHaveURL(/\/plan\/import$/);
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  await shot('2b-picture');
+  await go(page, '/plan');
+  await card.getByRole('button', { name: 'Use my Hue rooms' }).click();
+  await expect(card).toHaveCount(0);
+  await expect(page.getByText('These are your Hue rooms.')).toBeVisible();
+  // Every lamp has its place, the new one in the room that was chosen.
+  await expect(page.getByTestId('plan-lamps')).toHaveCount(0);
+  await expect.poll(rooms).toEqual(['Bedroom']);
+  await shot('3-rooms');
+
+  await go(page, '/settings/start');
+  await expect(step(page, 'plan')).toContainText('Done');
+  await step(page, 'place').getByRole('button').click();
+  await page.getByRole('button', { name: 'I’m at home now' }).click();
+  await page.waitForFunction(() => !!window.__lumenStore?.get().layout.site);
+  await go(page, '/settings/start');
+  await expect(step(page, 'place')).toContainText('Done');
+  await step(page, 'app').getByRole('button').click();
+  await expect(page).toHaveURL(/\/settings\/app$/);
+  await expect(page.getByTestId('setup')).toHaveCount(0);
+  await shot('4-app');
+
+  await go(page, '/');
+  await expect(chipOf(page)).toHaveCount(0);
+  await shot('5-home');
+});
+
 test('the chip can be put away and brought back, and the ready-made demo has no checklist', async ({ page }, info) => {
   const phone = isPhone(info);
   await page.goto('/?demo=1&new=1');
