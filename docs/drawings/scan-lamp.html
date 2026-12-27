@@ -197,8 +197,12 @@ function body(g, top, h, label, w) {
 function key(g, top, label, kind = '', icon = false, x0 = 22, w = null, h = 52) {
   const { X, Y, k, W } = g; const kw = w ?? W - 44;
   rect(X(x0), Y(top), kw * k, h * k, 10 * k, kind === 'primary' ? 'prim' : 'objf', { style: 'stroke-width:1' });
-  if (icon) xbox(X(x0 + kw / 2 - 64), Y(top + h / 2 - 9), 18 * k, 18 * k);
-  if (label) txt(X(x0 + kw / 2) + (icon ? 9 * k : 0), Y(top + h / 2) + 3, label, 'sl', { 'text-anchor': 'middle', style: kind === 'primary' ? 'fill:#fff;font-weight:700' : '' });
+  const t = label && txt(X(x0 + kw / 2) + (icon ? 13.5 * k : 0), Y(top + h / 2) + 3, label, 'sl', { 'text-anchor': 'middle', style: kind === 'primary' ? 'fill:#fff;font-weight:700' : '' });
+  if (!icon) return;
+  // The icon box sits S6 before the words, however long they are.
+  const ix = +t.getAttribute('x') - t.getComputedTextLength() / 2 - 27 * k;
+  xbox(ix, Y(top + h / 2 - 9), 18 * k, 18 * k);
+  return ix + 18 * k;
 }
 function form(g, top) {
   const { X, Y, k } = g;
@@ -245,7 +249,7 @@ vt(30, 280, 'Shadow envelope', 'Scale 0.3:1 · default afternoon light');
   line(X(W / 2), y - 6, X(W / 2), y + H + 8, 'cl');
   headRow(g, 'Title slot · hug');
   body(g, 84, 43.5, 'Body slot · fill · wraps');
-  key(g, 141.5, 'Primary action · fill', 'primary', true);
+  const iconEnd = key(g, 141.5, 'Primary action · fill', 'primary', true);
   key(g, 207.5, 'Action · fill', '', true);
   key(g, 273.5, 'Extra action slot · demo only');
   form(g, 339.5);
@@ -259,7 +263,7 @@ vt(30, 280, 'Shadow envelope', 'Scale 0.3:1 · default afternoon light');
   // right: radii, notes, detail ring
   rad(X(W), y + H, 20, 'br', 'R1', 26);
   rad(X(340), Y(325.5), 10, 'br', 'R3', 30);
-  circ(X(135), Y(159), 1.8, 'objf', { style: 'fill:#000;stroke:none' }); el('path', { d: `M${X(135)} ${Y(159)} L${X(156)} ${Y(134.5)} H${X(W) + 14}`, class: 'ldr' }); txt(X(W) + 18, Y(134.5) + 3.5, 'I3 · S6', 'nt');
+  circ(iconEnd, Y(159), 1.8, 'objf', { style: 'fill:#000;stroke:none' }); el('path', { d: `M${iconEnd} ${Y(159)} L${iconEnd + 21} ${Y(134.5)} H${X(W) + 14}`, class: 'ldr' }); txt(X(W) + 18, Y(134.5) + 3.5, 'I3 · S6', 'nt');
   nb(X(W) + 16, Y(216), 3); line(X(340), Y(207.5 + 26), X(W) + 9, Y(218), 'ldr');
   nb(X(W) + 16, Y(394), 5); line(X(340), Y(394), X(W) + 9, Y(394), 'ldr');
   nb(x + 26, y - 1, 1);
