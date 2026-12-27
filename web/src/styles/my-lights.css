@@ -1,0 +1,16 @@
+/* My lights: finding new lamps (docs/HUE.md "Finding new lamps"). Loaded with ui/settings/FindLamps.tsx. */
+.find-lamps { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding-top: 16px; box-shadow: var(--sh-row); }
+.find-lamps .set-sub { margin: 0; }
+.find-wait { display: flex; align-items: center; gap: 12px; min-height: 52px; line-height: 1.45; }
+.find-found { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.find-lamp { display: grid; gap: 10px; }
+.find-lamp-head { display: flex; align-items: center; gap: 12px; }
+.find-lamp-head .set-label { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.find-lamp [role='group'] { display: grid; gap: 8px; }
+.find-in { display: flex; align-items: center; gap: 8px; }
+.find-code { display: grid; gap: 8px; justify-items: start; margin-top: 6px; }
+.find-code .input { width: min(100%, 14rem); text-transform: uppercase; letter-spacing: 0.12em; }
+.find-bad { color: var(--bad); line-height: 1.45; }
+
+/* On a phone the lamps are listed under their room's name: the row of signs would only say it twice. */
+@media (max-width: 767px) { .lamps-now-room[data-open='true'] .lamps-now-signs { display: none; } }

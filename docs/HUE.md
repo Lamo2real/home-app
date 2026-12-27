@@ -9,7 +9,7 @@ The backend talks to the owner's bridge through the **Hue Remote API**: OAuth2 a
 Lambda can reach the bridge from AWS. Only the owner's own bridge and Philips account are used; the
 bridge is paired with Philips' documented virtual link button, nothing is bypassed.
 
-**Before linking:** the Philips Hue account used at **Settings → Connect Hue** must own a Home that
+**Before linking:** the Philips Hue account used at **Settings → My lights → Connect my lights** must own a Home that
 contains the bridge. Set the bridge up in the Philips Hue app, signed in with that account, first. The
 Remote API only routes to bridges registered to the account; with none, the virtual link button or app
 key step fails (`/settings?hue=error&reason=link_button_failed` or `app_key_failed`). Registering the
@@ -65,6 +65,55 @@ All fetched 2026-12-10.
 8. The cloud keeps working for the household after one bridge is linked; multiple bridges per account are not handled (the first `bridge` resource wins).
 9. Room archetype mapping from Hue's 40 values onto the contract's 13 (e.g. `guest_room` → `bedroom`, `nursery` → `kids_bedroom`, unknown → `other`) is our choice.
 
+## When connecting fails
+
+The callback comes back to `/settings?hue=error&reason=…`. My lights shows, at the top and without scrolling: what
+happened, one thing to try, and **Connect my lights**. The steps for doing it are folded under **Help me**.
+
+| reason | What it says to try |
+| --- | --- |
+| `link_button_failed`, `app_key_failed` | "Lumen couldn’t find your Hue Bridge." Sign in to Philips with the same account as in the Hue app. |
+| `access_denied` | Press the button again and say yes at Philips. |
+| `invalid_state` | Start and finish in the same browser. |
+| `token_exchange_failed`, `client_not_configured` | "This is a fault in Lumen, not in your lights." Tell the person who invited you. Never anything about the bridge. |
+| anything else | Connecting didn’t finish; try again. |
+
+## Finding new lamps
+
+CONTRACT.md v1.27. **Settings → My lights → Find new lamps** asks the bridge to look, the way the Hue app's "Add
+device" does, and asks which room each found lamp is in.
+
+| Call | Shape | Code |
+| --- | --- | --- |
+| Find the search service | `GET /route/clip/v2/resource/zigbee_device_discovery` → `data[0].id`, `status` `ready` or `active` | `hue/lamps.py` |
+| Start | `PUT …/zigbee_device_discovery/{id}` `{"action":{"action_type":"search"}}`, with a code also `"search_codes":["1A2B3C"]` inside `action` | `search_body` |
+| Choose a room | `PUT …/room/{id}` `{"children":[…]}`: the whole list, with the lamp's **device**; a device is in one room | `room_changes` |
+
+The code is the six characters (0-9, A-F) printed on a lamp; a typed letter O is read as 0.
+`search_allow_default_link_key` is never sent: it lets a lamp join with the well-known Zigbee key. A room move
+reads the rooms fresh just before writing, takes the lamp out of any other room first, and writes nothing if the
+read is incomplete, because the PUT replaces the list. The app looks every 5 s, does not believe the search is over
+before 10 s, and stops after 2 minutes. A bridge with no search service, or a 403/404/405, is
+`hue_search_unavailable`: the screen says to add the lamp in the Hue app.
+
+The shapes come from community copies, not from Philips' own pages: openhue-api
+(`github.com/openhue/openhue-api` `src/zigbee_device_discovery/`), aiohue
+(`github.com/home-assistant-libs/aiohue` `aiohue/v2/models/zigbee_device_discovery.py`) and huxel
+(`github.com/janigowski/huxel` `packages/client/docs/clip-v2/`). Read 2026-12-27.
+
+**Not proven, and no test covers it** (Hue tests stay removed):
+
+1. That a search can be started through the cloud (`/route`) at all. No source shows one.
+2. That `search_codes` works on a real bridge (openhue-api does not list it).
+3. That the cloud accepts the room `PUT` from this app.
+4. That the Remote API has no event stream, so the app has to poll; a found lamp may show up later than the search.
+5. A lamp still paired with another bridge may not be found at all until it is reset or added by its code.
+
+**How the owner tries it.** Take a spare or reset Hue bulb, screw it in near the bridge and switch it on. Press
+**Find new lamps** and wait. If it is found, choose its room and check in the Hue app that it is in that room and
+that the room kept its other lamps. If the screen says it can't search, or nothing is found with or without the
+code, add the bulb in the Hue app and note which message showed (CloudWatch has the status Hue answered with).
+
 ## Being gentle
 
 Commands go one at a time, at least 100 ms apart (`grouped_light` counted the same), with one retry
@@ -79,6 +128,9 @@ are open. After a 429 nobody asks Hue for the home until the back-off ends: Retr
 allowance used up (`X-RateLimit-Remaining: 0`) `X-RateLimit-Reset`, else 30 s doubling to 5 min. Meanwhile
 the app gets the last good snapshot marked `stale` and shows "Hue is busy. Lights may be a few seconds
 behind."
+
+Starting a search, looking in on it and moving a lamp mark the lights, groups, devices, rooms and connectivity as
+due, so the next `GET /api/home` reads them again instead of waiting out the 60 s. The back-off still holds.
 
 ## The last press wins
 
@@ -107,3 +159,6 @@ Unlinking (`DELETE /api/hue/link`) only forgets them on our side. To also revoke
 8. Dragging a slider fast (the app's worst case) never produces a 429 in the logs.
 9. Set `accessExpiresAt` 30 minutes ahead by hand; the next call refreshes, saves a new refresh token, and keeps working.
 10. Decline consent once: the app lands on `/settings?hue=error&reason=access_denied`.
+11. **Find new lamps** with a spare bulb (see "Finding new lamps"): it is found, or the screen says how to add it.
+12. Choose the found lamp's room: the Hue app shows it there, and every lamp that was in the room still is.
+13. Search with the 6-character code of a second bulb, if there is one.

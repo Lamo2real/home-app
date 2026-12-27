@@ -201,6 +201,9 @@ export type SkyResponse = {
 
 export type ApiError = { error: { code: string; message: string } };
 
+/** v1.27 `GET /api/hue/search`: whether the bridge is still looking for new lamps (docs/HUE.md "Finding new lamps"). */
+export type LampSearch = { active: boolean };
+
 export type MeResponse = {
   user: { sub: string; email?: string; owner?: boolean }; // v1.16: owner = may open Settings → People
   hue: { linked: boolean; bridgeId?: string; linkedAt?: string; clientConfigured: boolean };

@@ -7,6 +7,8 @@ on every poll is what got the home rate limited (Hue answered 429 and the app sh
 - room, device, scene, bridge and zigbee_connectivity at most every `SLOW_SECONDS`;
 - after a light command or scene recall the fast types are marked dirty, so the next poll fetches them again,
   whichever container answers it: `freshen` reads the shared mark first (one small read, at most once a second);
+- while the bridge searches for new lamps, and after a lamp changes rooms (CONTRACT.md v1.27), the lamps, devices and
+  rooms are marked too (`ARRIVAL_TYPES`), so what arrived shows on the next poll and not a minute later;
 - when Hue answers 429, nobody calls Hue until the back-off ends: Retry-After when Hue sends it, else 30 s,
   doubling on each 429 in a row up to 5 minutes. A successful fetch ends the back-off.
 
@@ -16,7 +18,7 @@ the home's `HOME#<home>` (one Query reads them together):
 
 - `HUE#RES#<type>`  raw CLIP list as zlib-compressed JSON in `docz`, `fetched` (epoch seconds)
 - `HUE#BACKOFF`     `until`, `delay` (seconds), `since` (epoch seconds of the first 429 in a row)
-- `HUE#DIRTY`       `at` (epoch seconds of the last light command)
+- `HUE#DIRTY`       `at` (epoch seconds of the last light command), `arrived` (of the last lamp search or room move)
 - `HUE#RESET`       `at` (epoch seconds of the last link, unlink or revoked link): anything fetched before it
                     belonged to another link and is dropped by every container on its next sync
 
@@ -41,6 +43,8 @@ if TYPE_CHECKING:
     from mypy_boto3_dynamodb import DynamoDBClient
 
 FAST_TYPES = ("light", "grouped_light")
+# What a new lamp, or a lamp in another room, changes.
+ARRIVAL_TYPES = ("light", "grouped_light", "device", "room", "zigbee_connectivity")
 # Hue allows 50 000 cloud calls per app per 24 h. The lights are read in ONE call at most every 6 s: at most
 # 14 400 calls a day even with a window open all day, plus one call a minute for the rest.
 FAST_SECONDS = 6.0
@@ -83,6 +87,7 @@ class Snapshot:
     entries: dict[str, Entry] = field(default_factory=dict)
     backoff: Backoff | None = None
     dirty_at: float = 0.0
+    arrived_at: float = 0.0
     reset_at: float = 0.0
     looked: float = 0.0
 
@@ -103,7 +108,10 @@ class HueCache:
         for rtype in types:
             entry = self.mem.entries.get(rtype)
             old = entry is None or now - entry.fetched >= _max_age(rtype)
-            dirty = entry is not None and rtype in FAST_TYPES and entry.fetched < self.mem.dirty_at
+            dirty = entry is not None and (
+                (rtype in FAST_TYPES and entry.fetched < self.mem.dirty_at)
+                or (rtype in ARRIVAL_TYPES and entry.fetched < self.mem.arrived_at)
+            )
             if old or dirty:
                 out.append(rtype)
         return out
@@ -135,9 +143,16 @@ class HueCache:
                 ConsistentRead=True,
             ).get("Item")
             if item:
-                self.mem.dirty_at = max(self.mem.dirty_at, float(item["at"]["N"]))
+                self._hear(item)
         except (ClientError, BotoCoreError, ValueError, KeyError) as exc:
             logger.warning("hue cache read failed", extra={"errorType": type(exc).__name__})
+
+    def _hear(self, item: dict[str, Any]) -> None:
+        """The marks of the `HUE#DIRTY` item. Either one may be the only one there."""
+        if "at" in item:
+            self.mem.dirty_at = max(self.mem.dirty_at, float(item["at"]["N"]))
+        if "arrived" in item:
+            self.mem.arrived_at = max(self.mem.arrived_at, float(item["arrived"]["N"]))
 
     def sync(self) -> None:
         """Merge DynamoDB into this container's copy (newer wins). Errors are logged and ignored."""
@@ -163,7 +178,7 @@ class HueCache:
             elif sk == SK_BACKOFF:
                 backoff = Backoff(float(item["until"]["N"]), float(item["delay"]["N"]), float(item["since"]["N"]))
             elif sk == SK_DIRTY:
-                self.mem.dirty_at = max(self.mem.dirty_at, float(item["at"]["N"]))
+                self._hear(item)
         # A link change elsewhere: what this container still holds belongs to the old link.
         self.mem.entries = {k: e for k, e in self.mem.entries.items() if e.fetched > self.mem.reset_at}
         # DynamoDB is the shared truth for the back-off: another container may have ended it.
@@ -252,9 +267,26 @@ class HueCache:
 
     def mark_lights_dirty(self) -> None:
         """A light command or scene recall went out: the next poll fetches lights again."""
+        self.mem.dirty_at = self._mark("at")
+
+    def mark_arrived(self) -> None:
+        """A lamp search is running, or a lamp changed rooms: the next poll fetches lamps, devices and rooms."""
+        self.mem.arrived_at = self._mark("arrived")
+
+    def _mark(self, name: str) -> float:
+        """Write one mark of the `HUE#DIRTY` item and leave the other as it is."""
         at = self._clock.now()
-        self.mem.dirty_at = at
-        self._put({"sk": {"S": SK_DIRTY}, "at": {"N": repr(at)}})
+        try:
+            self._db.update_item(
+                TableName=self._table,
+                Key={"pk": {"S": self._scope.pk}, "sk": {"S": SK_DIRTY}},
+                UpdateExpression="SET #m = :at",
+                ExpressionAttributeNames={"#m": name},
+                ExpressionAttributeValues={":at": {"N": repr(at)}},
+            )
+        except (ClientError, BotoCoreError) as exc:
+            logger.warning("hue cache write failed", extra={"errorType": type(exc).__name__})
+        return at
 
     def _put(self, attrs: dict[str, Any]) -> None:
         try:

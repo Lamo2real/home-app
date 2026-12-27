@@ -123,10 +123,11 @@ test('a Hue link that failed says what happened and what to check', async ({ pag
   await page.goto('/settings?hue=error&reason=link_button_failed');
   const alert = page.getByRole('alert').filter({ hasText: 'couldn’t find your Hue Bridge' });
   await expect(alert).toBeVisible();
-  await expect(alert.locator('li')).toHaveCount(3);
   await expect(alert).toContainText('same account');
   await expect(alert).not.toContainText('link_button_failed'.toUpperCase());
-  await expect(page.getByRole('button', { name: 'Connect my lights' }).first()).toBeVisible();
+  // The error, one thing to try and the button: all on the screen without scrolling, on a phone too.
+  await expect(alert).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole('button', { name: 'Connect my lights' }).first()).toBeInViewport({ ratio: 1 });
   await page.screenshot({ path: `${SHOTS}/getting-started-hue-error-${info.project.name}.png` });
 });
 
@@ -154,7 +155,7 @@ test('Help is in the order a new person needs it', async ({ page }, info) => {
   const questions = page.locator('.help-q');
   await expect(questions.first()).toContainText('1. I got an email from Lumen');
   const all = (await questions.allTextContents()).map((q) => q.trim());
-  expect(all.slice(0, 3)).toEqual(['1. I got an email from Lumen. What now?', 'The password in my email stopped working', '2. Put Lumen on my phone or computer']);
-  expect(all).toContain('7. Try a scene');
+  expect(all.slice(0, 3)).toEqual(['1. I got an email from Lumen. What now?', 'The password in my email stopped working', '2. Connect your lights']);
+  expect(all).toContain('5. Put Lumen on this device');
   void info;
 });

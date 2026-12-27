@@ -245,6 +245,7 @@ PUBLIC_ROUTES = {
 _PARAMS = {
     "person_id": "p1",
     "scene_id": "s1",
+    "light_id": "l1",
     "scan_id": "s_0000000000000000",
     "job_id": "j_0000000000000000",
     "room_id": "r1",
