@@ -1,1 +1,44 @@
 /* Switches, sensors and devices (docs/DEVICES.md). */
+.devices { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; min-width: 0; }
+.devices .segmented .seg { flex: 1 1 0; padding: 0 6px; }
+.device-list { list-style: none; margin: 0; padding: 0; display: grid; }
+.device-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.device-row + .device-row { box-shadow: var(--sh-row); }
+.device-open {
+  flex: 1; min-width: 0; display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 12px; align-items: center;
+  min-height: 64px; padding: 8px 4px; text-align: left; border-radius: var(--r2); color: var(--ink);
+}
+.device-sign {
+  flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%;
+  background: var(--slot); box-shadow: var(--cut-rim), var(--cut); color: var(--ink);
+}
+.device-text { display: grid; gap: 2px; min-width: 0; }
+.device-name { font-size: 1rem; font-weight: 620; line-height: 1.3; overflow-wrap: anywhere; }
+.device-sub { font-size: var(--fs-s); line-height: 1.35; color: var(--ink-2); }
+.device-sub .led { margin-right: 6px; }
+.device-sub[data-warn] { color: var(--ink); font-weight: 560; }
+.device-toggle { flex: none; display: grid; justify-items: center; font-size: var(--fs-s); line-height: 1.2; color: var(--ink-2); }
+.device-none { display: grid; gap: 10px; justify-items: start; color: var(--ink-2); line-height: 1.45; }
+
+/* The sheet of one. A tall one starts at the top and scrolls; it is never cut off above the screen. */
+.confirm-backdrop.device-backdrop { display: flex; flex-direction: column; align-items: center; }
+.device-backdrop > .confirm { flex: none; margin-block: auto; }
+.confirm.device-sheet { grid-template-columns: minmax(0, 1fr); line-height: 1.45; outline: none; }
+.device-head { display: flex; align-items: center; gap: 12px; }
+.device-title { flex: 1; min-width: 0; }
+.device-title .confirm-title { overflow-wrap: anywhere; }
+.device-head > .btn { margin-right: -14px; }
+.device-part { display: grid; gap: 8px; }
+.device-part > .btn { justify-self: stretch; }
+.device-h { font-size: var(--fs-l); font-weight: 620; line-height: 1.3; }
+.device-battery { display: flex; align-items: center; gap: 8px; }
+.device-battery[data-low] { font-weight: 620; }
+.device-battery[data-low] svg { color: var(--led-warn); }
+.device-onoff { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: var(--tap); font-weight: 600; }
+.device-ways { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.device-ways .chip { padding: 0 4px; white-space: normal; }
+.device-name-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+.device-about dl { margin: 0; display: grid; gap: 6px; font-size: var(--fs-s); }
+.device-about dl > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; }
+.device-about dt { color: var(--ink-2); }
+.device-about dd { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
