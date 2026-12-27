@@ -3,10 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { HomeLayout } from '../../shared/contract';
 import { DemoProvider } from '../src/providers/demo';
 import { emptyLayout } from '../src/lib/layout-edit';
-import { NO_SETUP, planDrawn, readSetup, setupProgress, setupSteps, setupWanted, type SetupFacts } from '../src/lib/setup';
+import { NO_SETUP, planDrawn, readSetup, setupSteps, setupWanted, type SetupFacts } from '../src/lib/setup';
 import { unlinkedCopy } from '../src/lib/placement';
 import demoLayout from '../src/engine/demo-layout.json';
-import { bootStore, storedDemo } from './helpers';
+import { bootStore } from './helpers';
 import { FakeHue, memoryStorage } from './fake-provider';
 
 const site = { lat: 59.3, lon: 18.1, northDeg: 0 };
@@ -18,7 +18,7 @@ const drawn = (): HomeLayout => {
 };
 const sample = (): HomeLayout => ({ ...(structuredClone(demoLayout) as HomeLayout), placeholder: false });
 const facts = (over: Partial<SetupFacts> = {}): SetupFacts => ({
-  installed: false, hueLinked: false, hasSite: false, northConfirmed: false, layout: emptyLayout(), home: null, sceneTried: false, ...over,
+  installed: false, hueLinked: false, hasSite: false, layout: emptyLayout(), ...over,
 });
 
 vi.mock('../src/lib/sound', () => ({ playSound: () => {} }));
@@ -26,31 +26,28 @@ beforeEach(() => { vi.stubGlobal('localStorage', memoryStorage()); });
 afterEach(() => { vi.unstubAllGlobals(); });
 
 describe('the steps', () => {
-  it('start with the install, then the lights, the place, the plan, the lamps and a scene', () => {
+  it('are four: the lights, the rooms, where you live, then this device', () => {
     const steps = setupSteps(facts());
-    expect(steps.map((s) => s.id)).toEqual(['app', 'hue', 'place', 'plan', 'lamps', 'scene']);
+    expect(steps.map((s) => s.title)).toEqual(['Connect your lights', 'Make your rooms', 'Say where you live', 'Put Lumen on this device']);
     expect(steps.every((s) => !s.done)).toBe(true);
-    expect(setupProgress(steps).current?.id).toBe('app');
   });
 
-  it('every step has plain words, a why and a button', () => {
+  it('every step has plain words and a place to do it', () => {
     for (const s of setupSteps(facts())) {
       expect(s.title.length).toBeGreaterThan(5);
       expect(s.why.endsWith('.')).toBe(true);
-      expect(s.button.split(' ').length).toBeLessThanOrEqual(5);
       expect(s.path.startsWith('/')).toBe(true);
     }
   });
 
   it('knows a step is done from what is true, not from a click', () => {
-    const home = { source: 'hue', rooms: [], lights: [], hueScenes: [], fetchedAt: '' } as never;
-    const s = setupSteps(facts({ installed: true, hueLinked: true, hasSite: true, northConfirmed: true, layout: drawn(), home }));
-    expect(s.map((x) => [x.id, x.done])).toEqual([['app', true], ['hue', true], ['place', true], ['plan', true], ['lamps', false], ['scene', false]]);
+    const s = setupSteps(facts({ installed: true, hueLinked: true, hasSite: true, layout: drawn() }));
+    expect(s.map((x) => [x.id, x.done])).toEqual([['hue', true], ['plan', true], ['place', true], ['app', true]]);
   });
 
-  it('a place needs north too, not only an address', () => {
-    expect(setupSteps(facts({ hasSite: true })).find((s) => s.id === 'place')!.done).toBe(false);
-    expect(setupSteps(facts({ hasSite: true, northConfirmed: true })).find((s) => s.id === 'place')!.done).toBe(true);
+  it('a saved place is enough: north is not asked for', () => {
+    expect(setupSteps(facts()).find((s) => s.id === 'place')!.done).toBe(false);
+    expect(setupSteps(facts({ hasSite: true })).find((s) => s.id === 'place')!.done).toBe(true);
   });
 
   it('the sample plan is not a floor plan yet; an edited one is', () => {
@@ -60,63 +57,31 @@ describe('the steps', () => {
     expect(planDrawn(drawn())).toBe(true);
     expect(planDrawn(emptyLayout())).toBe(false);
   });
-
-  it('lamps are done when every light has a lamp in one of the rooms, once the plan is drawn', async () => {
-    const p = new FakeHue();
-    p.stored = storedDemo(site);
-    const s = await bootStore(p);
-    const { home } = s.get();
-    // The bridge's lights are new to this plan: they wait for a lamp each.
-    const layout = structuredClone(s.get().layout);
-    const sampleName = layout.rooms[0]!.name;
-    layout.rooms[0]!.name = 'Studio';
-    layout.fixtures.forEach((f) => { delete f.hueLightId; });
-    expect(setupSteps(facts({ layout, home })).find((x) => x.id === 'lamps')!.done).toBe(false);
-    home!.lights.forEach((l, i) => { layout.fixtures.filter((f) => !f.hueLightId)[i]!.hueLightId = l.id; });
-    const steps = (l: HomeLayout) => setupSteps(facts({ layout: l, home }));
-    expect(steps(layout).find((x) => x.id === 'lamps')!.done).toBe(true);
-    // A lamp taken off its light: that light is waiting to be placed again.
-    const gone = structuredClone(layout);
-    delete gone.fixtures.find((f) => f.hueLightId)!.hueLightId;
-    expect(steps(gone).find((x) => x.id === 'lamps')!.done).toBe(false);
-    // The sample plan: nothing to place yet.
-    const untouched = structuredClone(layout);
-    untouched.rooms[0]!.name = sampleName;
-    expect(steps(untouched).find((x) => x.id === 'lamps')!.done).toBe(false);
-  });
 });
 
-describe('where you are', () => {
-  it('is the first step not done and not skipped', () => {
-    const steps = setupSteps(facts({ installed: true, hueLinked: true }), { ...NO_SETUP, skipped: ['place'] });
-    const p = setupProgress(steps);
-    expect(p.current?.id).toBe('plan');
-    expect(p.passed).toBe(3);
-    expect(p.complete).toBe(false);
+describe('what is still needed', () => {
+  it('only the lights: the chip goes once they are connected, whatever else is open', () => {
+    expect(setupWanted(setupSteps(facts()), NO_SETUP)).toBe(true);
+    expect(setupWanted(setupSteps(facts({ hueLinked: true })), NO_SETUP)).toBe(false);
+    expect(setupWanted(setupSteps(facts({ installed: true, hasSite: true, layout: drawn() })), NO_SETUP)).toBe(true);
   });
 
-  it('is complete when every step is done or skipped', () => {
-    const steps = setupSteps(facts(), { ...NO_SETUP, skipped: ['app', 'hue', 'place', 'plan', 'lamps', 'scene'] });
-    expect(setupProgress(steps).complete).toBe(true);
-    expect(setupProgress(steps).current).toBeNull();
+  it('the chip can be put away, and skipping the lights puts it away too', () => {
+    expect(setupWanted(setupSteps(facts()), { ...NO_SETUP, hidden: true })).toBe(false);
+    const kept = { ...NO_SETUP, skipped: ['hue' as const] };
+    const steps = setupSteps(facts(), kept);
+    expect(steps[0]).toMatchObject({ done: false, skipped: true });
+    expect(setupWanted(steps, kept)).toBe(false);
   });
 
   it('a skipped step that is then done counts as done, not skipped', () => {
-    const steps = setupSteps(facts({ installed: true }), { ...NO_SETUP, skipped: ['app'] });
+    const steps = setupSteps(facts({ hueLinked: true }), { ...NO_SETUP, skipped: ['hue'] });
     expect(steps[0]).toMatchObject({ done: true, skipped: false });
   });
 
-  it('the chip waits only on the four core steps, and can be put away', () => {
-    const done = facts({ installed: true });
-    expect(setupWanted(setupSteps(done), NO_SETUP)).toBe(true);
-    expect(setupWanted(setupSteps(done), { ...NO_SETUP, hidden: true })).toBe(false);
-    // Nobody is nagged about a scene or the install once their home is set up.
-    const set = setupSteps(facts({ hueLinked: true, hasSite: true, northConfirmed: true, layout: drawn(), home: { source: 'hue', rooms: [], lights: [], hueScenes: [], fetchedAt: '' } as never }), NO_SETUP);
-    expect(setupWanted(set.map((s) => (s.id === 'lamps' ? { ...s, done: true } : s)), NO_SETUP)).toBe(false);
-  });
-
-  it('what is kept reads back, and a broken value starts over', () => {
-    expect(readSetup(JSON.stringify({ skipped: ['hue', 'nope'], hidden: true, sceneTried: true }))).toEqual({ skipped: ['hue'], hidden: true, sceneTried: true });
+  it('what is kept reads back, a step that is gone is dropped, and a broken value starts over', () => {
+    // 'lamps' and 'scene' were steps once: what an older version kept still reads.
+    expect(readSetup(JSON.stringify({ skipped: ['hue', 'lamps', 'scene', 'nope'], hidden: true, sceneTried: true }))).toEqual({ skipped: ['hue'], hidden: true });
     expect(readSetup('{broken')).toEqual(NO_SETUP);
     expect(readSetup(null)).toEqual(NO_SETUP);
   });
@@ -127,18 +92,10 @@ describe('what the store keeps', () => {
     const s = await bootStore(new FakeHue());
     s.skipSetupStep('app');
     s.hideSetup(true);
-    expect(s.get().setup).toEqual({ skipped: ['app'], hidden: true, sceneTried: false });
+    expect(s.get().setup).toEqual({ skipped: ['app'], hidden: true });
     expect(JSON.parse(localStorage.getItem('lumen.setup.u')!)).toMatchObject({ skipped: ['app'], hidden: true });
     s.skipSetupStep('app', false);
     expect(s.get().setup.skipped).toEqual([]);
-  });
-
-  it('trying a scene is remembered', async () => {
-    const p = new FakeHue();
-    p.stored = storedDemo(site);
-    const s = await bootStore(p);
-    s.applySceneObject({ id: 'x', name: 'X', builtIn: false, lights: {} } as never);
-    expect(s.get().setup.sceneTried).toBe(true);
   });
 });
 
@@ -161,11 +118,11 @@ describe('the new person’s demo', () => {
     expect((await d.getLayout())!.site).toBeDefined();
   });
 
-  it('walks the steps one by one on a booted store', async () => {
+  it('walks the steps on a booted store', async () => {
     const d = new DemoProvider([0, 0], { fresh: true });
     const s = await bootStore(d);
-    let { layout, home } = s.get();
-    const steps = () => setupSteps(facts({ hueLinked: !!s.get().me?.hue.linked, layout: s.get().layout, home: s.get().home, hasSite: !!s.get().layout.site, northConfirmed: s.get().northConfirmed }), s.get().setup);
+    const { layout, home } = s.get();
+    const steps = () => setupSteps(facts({ hueLinked: !!s.get().me?.hue.linked, layout: s.get().layout, hasSite: !!s.get().layout.site }), s.get().setup);
     expect(steps().filter((x) => x.done)).toHaveLength(0);
     expect(layout.placeholder).toBe(true);
     expect(home!.lights.length).toBeGreaterThan(0);

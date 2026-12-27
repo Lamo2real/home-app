@@ -1098,3 +1098,29 @@ type Building = { /* …as v1.13… */ colour?: string }; // the walls' colour a
 The API refuses (400) anything else. The app drops a colour it reads back that is not one, keeping the building. Without
 a HouseSpec the house is drawn in this colour; a HouseSpec keeps its own. Without the field the house is drawn as before.
 No HTTP route changes.
+
+## v1.27 (2026-12-27) — find new lamps
+
+Spec: `docs/HUE.md` "Finding new lamps". The bridge searches for bulbs and Lumen puts a found one in a Hue room. **NOT
+VERIFIED over Hue's cloud**: nobody has yet added a real bulb this way. All three routes (§7) need sign-in.
+
+| Method | Path | Body | Response |
+| --- | --- | --- | --- |
+| POST | `/api/hue/search` | `{ code?: string }` | `{ ok: true }` the bridge starts looking |
+| GET | `/api/hue/search` | | `LampSearch` = `{ active: boolean }` |
+| PUT | `/api/hue/lights/{id}/room` | `{ roomId: string }` | `{ ok: true }` the lamp is in that Hue room |
+
+- `code` is the six characters printed on a lamp: `0-9` and `A-F`. The API upper-cases it and reads a letter O as zero;
+  anything else is 400 `invalid_request`. It is passed to the bridge as its `search_codes`.
+  `search_allow_default_link_key` is never sent.
+- `GET /api/hue/search` also marks the cached Hue lamps, devices and rooms as due (v1.6), so the next `GET /api/home`
+  shows what arrived. The app finds the new lamps by comparing lamp ids with the ones it had when the button was pressed.
+  It shows "Searching" for at least 10 s before it believes `active: false`, asks every 5 s and stops after 2 minutes.
+- The room move reads the rooms afresh, takes the lamp's device out of any other room and appends it to the chosen
+  room's full list. A room's list is replaced whole, so when the read fails nothing is changed.
+- One move at a time in a home: while one runs, another is 409 `hue_room_busy` (a lock that runs out by itself after
+  20 s). A move is not all-or-nothing: when Hue refuses or fails after the lamp has left its old room, it is in none.
+- 409 `hue_search_unavailable`: the bridge has no search, or Hue answers 403, 404 or 405 to it. The lamp is added in the
+  Hue app. 409 `hue_room_unavailable`: Hue answers 403, 404 or 405 to the room change. 404 `not_found`: no such lamp or
+  room. 503 `hue_rate_limited` during a back-off, when Hue is not asked at all. 409 `hue_not_linked` and 502
+  `hue_unavailable` as elsewhere.

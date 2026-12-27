@@ -1,7 +1,7 @@
 /** The demo home and site: pretend lights with no backend, used by `?demo=1` (docs/INSTALL-AND-SETTINGS.md). */
 import type {
-  AppScene, Building, CommandResult, DaylightResponse, DaylightSettings, DaylightStatus, HomeLayout, HomeState, Light,
-  LightCommand, MeResponse, Site, SkyResponse, Person,
+  AppScene, Building, CommandResult, DaylightResponse, DaylightSettings, DaylightStatus, HomeLayout, HomeState,
+  LampSearch, Light, LightCommand, MeResponse, Site, SkyResponse, Person,
 } from '../../../shared/contract';
 import demoLayout from '../engine/demo-layout.json';
 import { planToEnu, type BuildingCandidate, type P2 } from '../lib/building';
@@ -88,6 +88,15 @@ const NAMES: Record<string, [string, string]> = {
   'demo-bath-ceiling': ['Ceiling', 'recessed_ceiling'],
 };
 
+/** Find new lamps in the demo (docs/HUE.md "Finding new lamps"): one pretend lamp, a moment after the search starts. */
+export const DEMO_NEW_LAMP: Light = {
+  id: 'demo-new-lamp', name: 'New colour lamp', archetype: 'sultan_bulb', roomId: null,
+  on: true, brightness: 100, mirek: 366, xy: null, colorMode: 'ct',
+  supports: { dimming: true, ct: true, color: true }, mirekRange: [153, 500], reachable: true,
+};
+export const DEMO_FOUND_MS = 4000;
+export const DEMO_SEARCH_MS = 8000;
+
 const COLOR = new Set(['demo-living-tv', 'demo-kitchen-strip', 'demo-living-arc', 'demo-office-desk']);
 
 function initialHome(layout: HomeLayout): HomeState {
@@ -158,6 +167,8 @@ export class DemoProvider implements Provider {
   private daylight: DaylightSettings = { ...DEFAULT_DAYLIGHT };
   private people: Person[] = demoPeople();
   private nextPerson = 1;
+  /** When the pretend bridge last started looking for lamps. */
+  private searchedAt: number | null = null;
 
   /** A new person's demo: the pretend bridge starts not connected, the plan is the sample copy, no place is set. */
   readonly fresh: boolean;
@@ -190,6 +201,7 @@ export class DemoProvider implements Provider {
     this.layout = demoHomeLayout();
     this.home = initialHome(this.layout);
     this.scenes = [];
+    this.searchedAt = null;
     writeItem(DEMO_LAYOUT_KEY, null);
     writeItem(DEMO_SCENES_KEY, null);
   }
@@ -208,6 +220,7 @@ export class DemoProvider implements Provider {
 
   async fetchHome(): Promise<HomeState> {
     await wait(40);
+    this.arrive();
     return structuredClone({ ...this.home, fetchedAt: new Date().toISOString() });
   }
 
@@ -251,6 +264,33 @@ export class DemoProvider implements Provider {
   private setScenes(scenes: AppScene[]) { this.scenes = scenes; this.keep(DEMO_SCENES_KEY, scenes); }
   async hueAuthorizeUrl(): Promise<string> { throw new Error('Sign in to connect your Hue bridge.'); }
   async unlinkHue() {}
+
+  async searchLamps() {
+    await this.delay();
+    this.searchedAt = Date.now();
+  }
+
+  async lampSearch(): Promise<LampSearch> {
+    await wait(30);
+    this.arrive();
+    return { active: this.searchedAt !== null && Date.now() - this.searchedAt < DEMO_SEARCH_MS };
+  }
+
+  /** The pretend lamp turns up once, a few seconds into the first search. */
+  private arrive() {
+    if (this.searchedAt === null || Date.now() - this.searchedAt < DEMO_FOUND_MS) return;
+    if (!this.home.lights.some((l) => l.id === DEMO_NEW_LAMP.id)) this.home.lights.push(structuredClone(DEMO_NEW_LAMP));
+  }
+
+  async setLampRoom(lightId: string, roomId: string) {
+    await this.delay();
+    const lamp = this.home.lights.find((l) => l.id === lightId);
+    const room = this.home.rooms.find((r) => r.id === roomId);
+    if (!lamp || !room) throw new ProviderError('not_found', 'That lamp or room is not there any more.', 404);
+    for (const r of this.home.rooms) r.lightIds = r.lightIds.filter((id) => id !== lightId);
+    room.lightIds.push(lightId);
+    lamp.roomId = roomId;
+  }
 
   async getSky(): Promise<SkyResponse | null> {
     await wait(30);

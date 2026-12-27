@@ -10,6 +10,7 @@ Items (`HOME#<home>`: one partition per home, home_api/homes.py; the first home 
 - `HOME#<home>` / `HUE#RES#<type>`, `HUE#BACKOFF`, `HUE#DIRTY`, `HUE#RESET`   the shared Hue cache and back-off
                                    (home_api/hue/cache.py, CONTRACT.md v1.6)
 - `HOME#<home>` / `HUELINK`        a person's Hue tokens (the default home's are in Secrets Manager)
+- `HOME#<home>` / `LOCK#<name>`    a short lock: the holder's `token`, free again after `until` (epoch seconds)
 - `ACCOUNT#<sub>` / `BLOCK`, `DAYLIGHTHOMES` / `INDEX`   home_api/accounts.py, daylight/store.py
 
 Documents are stored as JSON strings so floats (xy, positions) never need Decimal conversion.
@@ -18,14 +19,16 @@ Documents are stored as JSON strings so floats (xy, positions) never need Decima
 from __future__ import annotations
 
 import json
+import secrets
 import zlib
 from typing import TYPE_CHECKING, Any
 
-from botocore.exceptions import ClientError
+from botocore.exceptions import BotoCoreError, ClientError
 
 from home_api.clock import Clock
 from home_api.errors import ApiError
 from home_api.homes import DEFAULT_HOME, Scope
+from home_api.log import logger
 
 if TYPE_CHECKING:
     from mypy_boto3_dynamodb import DynamoDBClient
@@ -92,6 +95,43 @@ class Store:
                 ) from exc
             raise
         return saved
+
+    # ---- locks --------------------------------------------------------------------------------------
+    def lock(self, name: str, seconds: int) -> str | None:
+        """Take this home's lock `name` for at most `seconds`: the token to `unlock` it with, or None while another
+        request holds it. For a change that reads a list and writes it back whole."""
+        token, now = secrets.token_hex(8), self._clock.now()
+        try:
+            self._db.put_item(
+                TableName=self._table,
+                Item={
+                    "pk": {"S": self._scope.pk},
+                    "sk": {"S": f"LOCK#{name}"},
+                    "token": {"S": token},
+                    "until": {"N": repr(float(now + seconds))},
+                },
+                ConditionExpression="attribute_not_exists(pk) OR #u < :now",
+                ExpressionAttributeNames={"#u": "until"},
+                ExpressionAttributeValues={":now": {"N": repr(float(now))}},
+            )
+        except ClientError as exc:
+            if failed_condition(exc):
+                return None
+            raise
+        return token
+
+    def unlock(self, name: str, token: str) -> None:
+        """Give the lock back, unless it ran out and somebody else has it now. A failure leaves it to run out."""
+        try:
+            self._db.delete_item(
+                TableName=self._table,
+                Key={"pk": {"S": self._scope.pk}, "sk": {"S": f"LOCK#{name}"}},
+                ConditionExpression="#t = :t",
+                ExpressionAttributeNames={"#t": "token"},
+                ExpressionAttributeValues={":t": {"S": token}},
+            )
+        except (ClientError, BotoCoreError) as exc:
+            logger.warning("unlock failed", extra={"errorType": type(exc).__name__})
 
     # ---- custom scenes ------------------------------------------------------------------------------
     def list_scenes(self) -> list[dict[str, Any]]:

@@ -1,12 +1,15 @@
 /** Matches Hue rooms and lights to the layout's rooms and lamps (docs/LIGHT-TYPES.md "Hue", CONTRACT.md §5). */
-import type { Fixture, FixtureKind, HomeLayout, HomeState, LayoutRoom, Room } from '../../../shared/contract';
+import type { Fixture, FixtureKind, HomeLayout, HomeState, LayoutRoom, Light, Room } from '../../../shared/contract';
 import { fixtureKindForArchetype, lampKind } from './catalog';
-import { polygonCentroid } from './layout-edit';
+import { pointInPolygon, polygonCentroid, wallMount, type Point } from './layout-edit';
 
 /** Hue light archetype → how the lamp is drawn (docs/LIGHT-TYPES.md "Hue"). */
 export function fixtureKindFor(archetype: string): FixtureKind {
   return fixtureKindForArchetype(archetype);
 }
+
+/** The room a home made from the Hue rooms keeps for lamps with no Hue room (lib/rooms-from-hue). */
+export const OTHER_ROOM = 'Other lamps';
 
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
 
@@ -23,9 +26,63 @@ export function matchRooms(layout: HomeLayout, home: HomeState): Map<string, Lay
   return out;
 }
 
+/** The Hue lights no lamp on the plan shows, room by room in the Hue app's order, lamps with no room last. */
+export function unplacedLights(layout: HomeLayout, home: HomeState): Light[] {
+  const placed = new Set(layout.fixtures.map((f) => f.hueLightId));
+  const at = (l: Light) => { const i = home.rooms.findIndex((r) => r.id === l.roomId); return i < 0 ? home.rooms.length : i; };
+  return home.lights.filter((l) => !placed.has(l.id)).sort((a, b) => at(a) - at(b));
+}
+
+/** Two lamps closer than this on the plan look like one: one hides the other. */
+const TOO_CLOSE = 0.35;
+
+/** The spots a new lamp can take, best first: the middle, then round it (the golden angle keeps them apart). */
+function* spiral(room: LayoutRoom, radius: (n: number) => number): Generator<Point> {
+  const [cx, cz] = polygonCentroid(room.polygon);
+  for (let n = 0; n < 600; n++) {
+    const r = n === 0 ? 0 : radius(n);
+    const p: Point = [round(cx + Math.cos(n * 2.399963) * r), round(cz + Math.sin(n * 2.399963) * r)];
+    if (pointInPolygon(p, room.polygon)) yield p;
+  }
+}
+const wide = (n: number) => 0.55 + 0.25 * Math.sqrt(n);
+/** For a room too small or too full for the wide one, so two lamps still never share a spot. */
+const tight = (n: number) => 0.08 * Math.sqrt(n);
+
+/** Somewhere in the room with no lamp yet. */
+function freeSpot(room: LayoutRoom, taken: readonly Fixture[]): Point {
+  const free = (gap: number, radius: (n: number) => number): Point | null => {
+    for (const p of spiral(room, radius)) {
+      if (taken.every((f) => Math.hypot(f.position[0] - p[0], f.position[2] - p[1]) >= gap)) return p;
+    }
+    return null;
+  };
+  const [cx, cz] = polygonCentroid(room.polygon);
+  return free(TOO_CLOSE, wide) ?? free(0.05, tight) ?? [round(cx + 0.06 * taken.length), round(cz)];
+}
+
+/**
+ * Is this lamp one `placeLights` made, still as it left it: where automatic placing puts lamps, with nothing set on it?
+ * A lamp the owner dragged, raised or changed is not (lib/rooms-from-hue `isSampleHome`).
+ */
+export function asPlaced(layout: HomeLayout, f: Fixture): boolean {
+  const room = layout.rooms.find((r) => r.id === f.roomId);
+  const set = [f.tilt, f.length, f.arms, f.heads, f.shade, f.group].some((v) => v !== undefined) || f.locked;
+  if (!room || !f.id.startsWith('f-') || set || f.position[1] !== lampKind(f.kind).height) return false;
+  const is = (at: Point, rotation = 0) => f.position[0] === at[0] && f.position[2] === at[1] && (f.rotation ?? 0) === rotation;
+  for (const radius of [wide, tight]) {
+    for (const spot of spiral(room, radius)) {
+      if (is(spot)) return true;
+      const mount = f.kind === 'wall' ? wallMount(layout, spot) : null;
+      if (mount && is(mount.at, mount.rotation)) return true;
+    }
+  }
+  return false;
+}
+
 /**
  * Make sure every Hue light has a lamp in the model. Reuses unlinked fixtures of the same
- * kind in the matched room first, then adds new ones in a ring around the room's centre.
+ * kind in the matched room first, then adds new ones round the room's centre, never on top of another lamp.
  * Returns a new layout and whether anything changed. Never moves a lamp the owner placed.
  * `only` limits which lights may be placed or linked (null: every light); links to lights that
  * left the bridge are forgotten either way.
@@ -46,12 +103,10 @@ export function placeLights(
     }
   }
 
-  const fallbackRoom = next.rooms[0];
-  const ringCount = new Map<string, number>();
   for (const light of home.lights) {
     if (linked.has(light.id) || (only && !only.has(light.id))) continue;
     const hueRoom = home.rooms.find((r) => r.id === light.roomId);
-    const room = (hueRoom && rooms.get(hueRoom.id)) ?? fallbackRoom;
+    const room = (hueRoom ? rooms.get(hueRoom.id) : next.rooms.find((r) => r.name === OTHER_ROOM)) ?? next.rooms[0];
     if (!room) continue;
     const kind = fixtureKindFor(light.archetype);
     const spare = next.fixtures.find((f) => f.roomId === room.id && !f.hueLightId && f.kind === kind)
@@ -59,15 +114,17 @@ export function placeLights(
     if (spare) {
       spare.hueLightId = light.id; linked.add(light.id); changed = true; continue;
     }
-    const [cx, cz] = polygonCentroid(room.polygon);
-    const n = ringCount.get(room.id) ?? 0;
-    ringCount.set(room.id, n + 1);
-    const angle = n * 2.399963; // golden angle keeps new lamps apart
-    const r = n === 0 ? 0 : 0.55 + 0.25 * Math.sqrt(n);
+    const spot = freeSpot(room, next.fixtures);
+    // A wall light goes on the nearest wall face, facing into the room, unless a lamp is there already.
+    const mount = kind === 'wall' ? wallMount(next, spot) : null;
+    const onWall = mount && next.fixtures.every((f) => Math.hypot(f.position[0] - mount.at[0], f.position[2] - mount.at[1]) >= TOO_CLOSE)
+      ? mount : null;
+    const at = onWall?.at ?? spot;
     const fixture: Fixture = {
       id: `f-${light.id.slice(0, 8)}-${Math.random().toString(36).slice(2, 6)}`,
       kind, roomId: room.id,
-      position: [round(cx + Math.cos(angle) * r), lampKind(kind).height, round(cz + Math.sin(angle) * r)],
+      position: [at[0], lampKind(kind).height, at[1]],
+      ...(onWall ? { rotation: onWall.rotation } : {}),
       hueLightId: light.id,
     };
     next.fixtures.push(fixture); linked.add(light.id); changed = true;

@@ -1,5 +1,6 @@
-"""Hue routes (docs/HUE.md, CONTRACT.md sections 2, 3 and 7): link and unlink, the HomeState, light commands and
-Hue scene recall. Every Hue call goes through the shared cache and back-off (home_api/hue/cache.py)."""
+"""Hue routes (docs/HUE.md, CONTRACT.md sections 2, 3 and 7, and v1.27): link and unlink, the HomeState, light
+commands, Hue scene recall, finding new lamps and putting one in a room. Every Hue call goes through the shared cache
+and back-off (home_api/hue/cache.py)."""
 
 from __future__ import annotations
 
@@ -15,12 +16,12 @@ from aws_lambda_powertools.event_handler.router import APIGatewayHttpRouter
 from home_api.clock import iso
 from home_api.errors import ApiError
 from home_api.homes import DEFAULT_HOME
-from home_api.hue import oauth
+from home_api.hue import lamps, oauth
 from home_api.hue.client import HueApiError, retry_after
-from home_api.hue.commands import CommandSender
+from home_api.hue.commands import BATCH_BUDGET, CommandSender
 from home_api.hue.normalise import RESOURCE_TYPES, normalise
 from home_api.log import logger
-from home_api.models import ID_RE, CommandsRequest, HomeState
+from home_api.models import ID_RE, CommandsRequest, HomeState, LampRoomRequest, SearchRequest
 from home_api.routes.common import claims, json_body, json_response, parse_body
 from home_api.routes.common import home as my_home
 from home_api.services import Services, get_services
@@ -33,6 +34,8 @@ STALE_MAX_SECONDS = 600.0
 STATE_COOKIE = "lumen_hue"
 
 MAX_COMMANDS = 50
+# A room move holds the home's lock no longer than this: longer than the API function may run (infra/api.tf).
+ROOMS_LOCK_SECONDS = 20
 
 
 def _redirect(query: dict[str, str]) -> Response[str]:
@@ -271,3 +274,100 @@ def recall(scene_id: str) -> Response[str]:
         raise _hue_failure(svc, HueApiError(resp.status_code, "scene"))
     svc.hue_cache.mark_lights_dirty()  # a scene changes lights: the next poll fetches them again
     return json_response(200, {"ok": True})
+
+
+def _not_busy(svc: Services) -> None:
+    """Before a Hue call somebody asked for: none during a back-off, since it would only be refused again."""
+    svc.tokens.credentials()  # 409 hue_not_linked first
+    svc.hue_cache.freshen(RESOURCE_TYPES)  # another container may have started the back-off
+    if svc.hue_cache.backing_off() is not None:
+        raise ApiError(503, "hue_rate_limited", "Hue is busy. Try again in a moment.")
+
+
+def _not_done(svc: Services, exc: HueApiError, refusal: ApiError | None = None) -> ApiError:
+    """The answer for a Hue call that failed. `refusal`: what to say when Hue does not offer or allow this call;
+    without it a 401 or 403 means the link itself is gone, as for every read."""
+    if exc.status == 429:
+        svc.hue_cache.rate_limited(exc.retry_after)
+    if refusal is not None and exc.status in lamps.NOT_OFFERED:
+        logger.info("hue does not offer this", extra={"status": exc.status, "resource": exc.path})
+        return refusal
+    return _hue_failure(svc, exc)
+
+
+def _search_unavailable() -> ApiError:
+    return ApiError(
+        409,
+        "hue_search_unavailable",
+        "Lumen can't search for lamps with your bridge. Add it in the Hue app: tap Add device, then Lights.",
+    )
+
+
+@router.post("/api/hue/search")
+def search() -> dict[str, Any]:
+    """The bridge looks for new lamps (CONTRACT.md v1.27). NOT VERIFIED over Hue's cloud (docs/HUE.md)."""
+    svc = my_home(router)
+    req = parse_body(router, SearchRequest)
+    _not_busy(svc)
+    try:
+        found = lamps.discovery(svc.hue)
+        if found is None:
+            raise _search_unavailable()
+        path = f"{lamps.DISCOVERY}/{found['id']}"
+        lamps.done(svc.hue.request("PUT", path, lamps.search_body(req.code)), lamps.DISCOVERY)
+    except HueApiError as exc:
+        raise _not_done(svc, exc, _search_unavailable()) from exc
+    svc.hue_cache.mark_arrived()
+    return {"ok": True}
+
+
+@router.get("/api/hue/search")
+def searching() -> dict[str, Any]:
+    """Whether the bridge is still looking. Every ask also makes the next poll of the home fetch what arrived."""
+    svc = my_home(router)
+    _not_busy(svc)
+    try:
+        found = lamps.discovery(svc.hue)
+    except HueApiError as exc:
+        raise _not_done(svc, exc, _search_unavailable()) from exc
+    if found is None:
+        raise _search_unavailable()
+    svc.hue_cache.mark_arrived()
+    return {"active": found.get("status") == "active"}
+
+
+@router.put("/api/hue/lights/<light_id>/room")
+def lamp_room(light_id: str) -> dict[str, Any]:
+    """Put a lamp in a Hue room. The rooms are read fresh: a room's PUT replaces its whole list of devices."""
+    svc = my_home(router)
+    if not ID_RE.match(light_id):
+        raise ApiError(400, "invalid_request", "Invalid light id.")
+    req = parse_body(router, LampRoomRequest)
+    _not_busy(svc)
+    # One move at a time in a home: each one reads the rooms' lists and writes them back whole.
+    held = svc.store.lock("rooms", ROOMS_LOCK_SECONDS)
+    if held is None:
+        raise ApiError(409, "hue_room_busy", "Another lamp is being moved. Try again in a moment.")
+    try:
+        _move_lamp(svc, light_id, req.room_id)
+    finally:
+        svc.store.unlock("rooms", held)
+    return {"ok": True}
+
+
+def _move_lamp(svc: Services, light_id: str, target: str) -> None:
+    deadline = svc.clock.monotonic() + BATCH_BUDGET
+    try:
+        changes = lamps.room_changes(svc.hue.get_resources(""), light_id, target)
+    except HueApiError as exc:
+        raise _not_done(svc, exc) from exc  # nothing was read, so nothing is changed
+    sender = CommandSender(svc.hue, svc.clock)  # paced, one retry, inside the deadline
+    refusal = ApiError(409, "hue_room_unavailable", "Lumen couldn't put it in a room. Choose the room in the Hue app.")
+    try:
+        for room_id, body in changes:
+            lamps.done(sender.put(f"room/{room_id}", body, deadline), "room")
+    except HueApiError as exc:
+        raise _not_done(svc, exc, refusal) from exc
+    finally:
+        if changes:
+            svc.hue_cache.mark_arrived()  # also after a half-done move: the app shows what Hue now says

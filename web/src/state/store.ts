@@ -12,6 +12,7 @@ import { fixtureKindForArchetype } from '../lib/catalog';
 import demoLayout from '../engine/demo-layout.json';
 import { BUILT_IN_SCENES, intendedHome, matches, planScene, toCommand } from '../lib/scenes';
 import { matchRooms, placeLights, unlinkedCopy } from '../lib/placement';
+import { replaceable, roomsFromHue, swapsHome } from '../lib/rooms-from-hue';
 import {
   cleanFixture, elementExists, emptyLayout, History, JOIN_TOLERANCE, moveFixture as moveLayoutFixture, normalizeNorth,
   setBuilding, setFixtureHeight, setFixtureRotation, setSite, updateRoom, validLatitude, validLongitude, wallMount, withWindowIds,
@@ -73,6 +74,12 @@ export type AppState = {
   northConfirmed: boolean;
   /** Getting started (docs/GETTING-STARTED.md): what was skipped, put away or tried, kept per person on this device. */
   setup: SetupKept;
+  /** Lamps the owner put away from the "not on your plan" note, kept per person on this device. */
+  lampsAway: string[];
+  /** The bridge was connected on this device before, and Hue's side no longer lets Lumen in. */
+  lampsLost: boolean;
+  /** The Hue Bridge did not answer at the start: the owner may open Lumen without the lamps and connect again. */
+  bridgeSilent: boolean;
   /**
    * Hue is busy (rate limited) or the API served its last good snapshot (`stale`): the home stays on
    * screen with a quiet note, and polling slows down until Hue answers again.
@@ -123,6 +130,8 @@ const STALE_PRESS_MS = 10_000;
 /** Signing out waits this long for a last try at saving the floor plan. */
 const SIGN_OUT_SAVE_MS = 4000;
 export const NOT_SAVED_TEXT = 'Your floor plan is not saved yet. Lumen keeps trying by itself.';
+/** A home swapped whole met one drawn elsewhere (`mergeLayouts`). */
+export const NOT_PUT_TEXT = 'Your plan was changed on another device, so that change was not made. This is the newest plan.';
 /** What the owner is told stays this long, or until Dismiss. */
 export const MESSAGE_MS = 10_000;
 
@@ -232,6 +241,16 @@ const writeFlag = (key: string, on: boolean) => writeItem(key, on ? '1' : null);
 
 /** localStorage prefix of the Hue light ids auto-placement has seen, per bridge. */
 const OFFERED_KEY = 'lumen.hue.offered';
+/** localStorage prefixes, per person: the bridge was connected here once; lamps put away from the note. */
+const HAD_HUE_KEY = 'lumen.hue.had';
+const AWAY_KEY = 'lumen.lamps.away';
+
+const readIds = (key: string): string[] => {
+  try {
+    const ids: unknown = JSON.parse(readItem(key) ?? '[]');
+    return Array.isArray(ids) ? ids.filter((x): x is string => typeof x === 'string') : [];
+  } catch { return []; }
+};
 
 /** A slider target waiting to be sent: one command, the lights it should move to `expected`. */
 type SliderEntry = { target: LightCommand['target']; command: LightTarget; expected: Map<string, LightTarget>; at: number };
@@ -469,7 +488,8 @@ function mergeWalls(base: Wall[] | undefined, local: Wall[], next: Wall[]): Wall
  * (what the server has now), so a genuine conflict keeps both devices' edits: additions and
  * deletions of walls, rooms, furniture and lamps, and changed fields of each. A Hue light shown
  * by a lamp on the server is not taken over by a lamp linked here (a lamp added here is still
- * added, unlinked); a Hue room linked here is taken from any other model room.
+ * added, unlinked, unless the app itself made it for that light); a Hue room linked here is taken
+ * from any other model room.
  */
 export function rebaseLayout(base: HomeLayout | null, local: HomeLayout, fresh: HomeLayout): HomeLayout {
   const next = structuredClone(fresh);
@@ -492,8 +512,15 @@ export function rebaseLayout(base: HomeLayout | null, local: HomeLayout, fresh: 
   next.furniture = mergeById(base?.furniture, local.furniture, next.furniture).items;
 
   // Lamps: links are applied after every other change, and only to a light no other lamp shows.
-  // A lamp added here always joins (with its exact place); its link follows below, if the light is free.
-  const fixtures = mergeById(base?.fixtures, local.fixtures, next.fixtures, {
+  // A lamp added here joins (with its exact place); its link follows below, if the light is free. Not one the app made
+  // for a Hue light the server already shows: two devices placing the same lamp make one, not two on one spot.
+  const theirIds = new Set(next.fixtures.map((f) => f.id));
+  const shown = new Set(next.fixtures.map((f) => f.hueLightId));
+  const had = new Set(base?.fixtures.map((f) => f.id));
+  const made = local.fixtures.filter((f) => !had.has(f.id) && !theirIds.has(f.id) && !!f.hueLightId && shown.has(f.hueLightId)
+    && f.id.startsWith(`f-${f.hueLightId.slice(0, 8)}-`));
+  const mine = local.fixtures.filter((f) => !made.includes(f));
+  const fixtures = mergeById(base?.fixtures, mine, next.fixtures, {
     skipField: (k) => k === 'hueLightId',
     added: (f) => (({ hueLightId: _d, ...rest }) => rest)(f),
   });
@@ -519,6 +546,23 @@ export function rebaseLayout(base: HomeLayout | null, local: HomeLayout, fresh: 
   }
   next.rooms = rs;
   return next;
+}
+
+/** The same walls, rooms, furniture and lamps: nothing drawn differs. */
+const sameDrawing = (a: HomeLayout, b: HomeLayout) =>
+  canon([a.walls, a.rooms, a.furniture, a.fixtures]) === canon([b.walls, b.rooms, b.furniture, b.fixtures]);
+
+/**
+ * `rebaseLayout`, but a home swapped whole (from the Hue rooms, or its Undo) is never mixed with one the other device
+ * drew: then `theirs` itself comes back, and the change made here is dropped (docs/LAYOUT-EDITOR.md "A home from your
+ * Hue rooms").
+ */
+function mergeLayouts(base: HomeLayout | null, local: HomeLayout, theirs: HomeLayout): HomeLayout {
+  const merged = rebaseLayout(base, local, theirs);
+  if (!base || !swapsHome(base, local)) return merged;
+  if (!replaceable(theirs) && !sameDrawing(theirs, base)) return theirs;
+  const { walls, rooms, furniture, fixtures } = structuredClone(local);
+  return { ...merged, walls, rooms, furniture, fixtures };
 }
 
 /** Same layout content (a save only changes the version, keeping every part). */
@@ -641,6 +685,9 @@ export class Store {
       online: navigator.onLine,
       northConfirmed: false,
       setup: NO_SETUP,
+      lampsAway: [],
+      lampsLost: false,
+      bridgeSilent: false,
       hueBusy: false,
       ...this.places.start,
     };
@@ -729,7 +776,7 @@ export class Store {
     try {
       const me = await this.provider.me();
       if (this.state.me && this.state.me.user.sub !== me.user.sub) this.forgetLayout(); // somebody else's
-      this.set({ me, northConfirmed: readFlag(this.northKey(me)), setup: readSetup(readItem(this.setupKey(me))) });
+      this.set({ me, northConfirmed: readFlag(this.northKey(me)), setup: readSetup(readItem(this.setupKey(me))), lampsAway: readIds(this.personKey(AWAY_KEY, me)) });
       const hue = this.provider.kind === 'hue';
       const linked = !hue || me.hue.linked;
       // The emails box is not ticked yet: the API keeps the home closed (CONTRACT v1.17), and nothing is made up instead.
@@ -744,11 +791,14 @@ export class Store {
       if (kept) this.kept = kept.kept;
       const unsent = this.unsaved ? { base: this.savedLayout, layout: this.state.layout, tried: this.tried, copies: this.copies } : kept;
       let layout = unsent ? this.bringBack(unsent, loaded) : loaded;
+      let dropped = !!unsent && !!loaded && layout === loaded;
       // Changed in two windows: the other one's changes go on top too.
       for (const o of others) {
         const from = (loaded && landed(o.base, o.copies, loaded, (c) => o.spent?.[o.copies.indexOf(c)])) ?? o.base;
         const theirCopy = withCleanBuilding(withCleanSite(o.layout));
-        layout = rebaseLayout(from, theirCopy, layout!);
+        const merged = mergeLayouts(from, theirCopy, layout!);
+        dropped ||= merged === layout;
+        layout = merged;
         this.leaves(theirCopy);
       }
       // Nothing saved yet: start from the demo geometry without its links, once. A later boot
@@ -775,12 +825,18 @@ export class Store {
         this.queueLayoutSave();
         if (others.length) this.keepOnDevice(); // one copy that holds them all, in place of theirs
       } else this.settled();
-      if (!linked) { this.enterUnlinked(); return; }
+      if (!linked) {
+        this.enterUnlinked(true);
+        if (dropped) this.say(NOT_PUT_TEXT);
+        return;
+      }
       // A failed first fetch leaves the status fail() chose (error, unlinked, signed_out).
       if (!(await this.refresh())) return;
       this.stopBusyRetry();
       this.busyRetryMs = 0;
-      this.set({ status: 'ready', message: null });
+      if (hue) writeFlag(this.personKey(HAD_HUE_KEY), true);
+      this.set({ status: 'ready', message: null, lampsLost: false, bridgeSilent: false });
+      if (dropped) this.say(NOT_PUT_TEXT);
       this.schedule();
       void this.loadPlace();
     } catch (e) {
@@ -788,8 +844,11 @@ export class Store {
     }
   }
 
-  /** Signed in, no bridge: nothing of the demo home may show, and nothing polls. */
-  private enterUnlinked() {
+  /**
+   * Signed in, no bridge: nothing of the demo home may show, and nothing polls. `gone`: the link to Hue is what is
+   * missing, so where it was there before, the owner is told the lamps were disconnected.
+   */
+  private enterUnlinked(gone = false) {
     if (this.pollTimer) { clearTimeout(this.pollTimer); this.pollTimer = null; }
     const layout = this.ownLayout ? this.state.layout : unlinkedCopy(this.state.layout);
     this.failedTargets = {};
@@ -797,14 +856,25 @@ export class Store {
     const me = this.state.me?.hue.linked ? { ...this.state.me, hue: { ...this.state.me.hue, linked: false } } : this.state.me;
     // What a poll said goes: no good poll can come any more to take it away.
     const message = this.messageFrom === 'poll' ? null : this.state.message;
-    this.set({ status: 'unlinked', me, message, home: null, layout, selection: null, pending: {}, failed: {}, editMode: false });
+    const lampsLost = gone && this.provider.kind === 'hue' && readFlag(this.personKey(HAD_HUE_KEY));
+    this.set({ status: 'unlinked', me, message, home: null, layout, selection: null, pending: {}, failed: {}, editMode: false, lampsLost, bridgeSilent: false });
   }
+
+  /** The bridge did not answer at the start: open Lumen without the lamps, so My lights can connect them again. */
+  openWithoutLamps() {
+    if (this.state.status !== 'error') return;
+    this.enterUnlinked();
+    this.set({ message: null, bridgeSilent: true });
+  }
+
+  /** The owner disconnected the lamps here: that is no surprise to tell them about later. */
+  forgetHadLamps() { writeFlag(this.personKey(HAD_HUE_KEY), false); }
 
   /** `from`: 'poll' when nobody asked for what failed. */
   private fail(e: unknown, from: 'poll' | null = null) {
     if (this.leaving) return;
     if (e instanceof ProviderError && e.code === 'signed_out') { this.set({ status: 'signed_out', message: e.message }); return; }
-    if (e instanceof ProviderError && (e.code === 'hue_not_linked' || e.code === 'hue_client_not_configured')) { this.enterUnlinked(); return; }
+    if (e instanceof ProviderError && (e.code === 'hue_not_linked' || e.code === 'hue_client_not_configured')) { this.enterUnlinked(e.code === 'hue_not_linked'); return; }
     const { status } = this.state;
     // The emails were stopped somewhere else (docs/SIGNUP.md): `me` says so now, and the app asks for the tick.
     if (e instanceof ProviderError && e.code === 'consent_required' && status !== 'booting' && !isClosed(this.state.me)) {
@@ -820,7 +890,7 @@ export class Store {
     const message = errorText(e);
     // A page that is open stays open (a plan can be drawn before Hue is connected); only the start has an error screen.
     if (status === 'ready' || status === 'unlinked') this.say(message, from);
-    else this.set({ status: 'error', message });
+    else this.set({ status: 'error', message, bridgeSilent: e instanceof ProviderError && e.code === 'hue_unavailable' });
   }
 
   /** Something just asked for did not happen. A new message is heard by itself; the same one again, or none, is heard here. */
@@ -1227,7 +1297,6 @@ export class Store {
     const { commands, expected } = planScene(scene, home, hueRoomId, intendedHome(home, this.state.pending));
     if (scene.timeOfDay && !hueRoomId) this.set({ timeOfDay: scene.timeOfDay });
     playSound('success');
-    this.keepSetup({ sceneTried: true });
     void this.run(commands, expected);
   }
 
@@ -1330,13 +1399,93 @@ export class Store {
   // ---------- getting started ----------
 
   private setupKey(me = this.state.me): string {
-    return `lumen.setup.${this.provider.kind === 'demo' ? 'demo' : me?.user.sub ?? 'home'}`;
+    return this.personKey('lumen.setup', me);
+  }
+
+  /** A key of this device's storage for the person signed in (or the demo). */
+  private personKey(prefix: string, me = this.state.me): string {
+    return `${prefix}.${this.provider.kind === 'demo' ? 'demo' : me?.user.sub ?? 'home'}`;
+  }
+
+  // ---------- lamps and rooms (docs/LAYOUT-EDITOR.md "Lamps that are not on the plan") ----------
+
+  /** "Not now" on the note about lamps that are not on the plan: it stays away for these lamps. */
+  putAwayLamps(ids: readonly string[]) {
+    const lampsAway = [...new Set([...this.state.lampsAway, ...ids])];
+    writeItem(this.personKey(AWAY_KEY), JSON.stringify(lampsAway));
+    this.set({ lampsAway });
+  }
+
+  /**
+   * "Put them in their rooms": the one press that brings back a lamp the owner deleted or unlinked (placing by itself
+   * never does). One undo step. `elsewhere`: Hue rooms that are not on the plan, whose lamps went `into` another room.
+   */
+  putLampsInRooms(ids: readonly string[]): { done: boolean; elsewhere: string[]; into: string } {
+    const home = this.state.home;
+    if (!home) return { done: false, elsewhere: [], into: '' };
+    const only = new Set(ids);
+    const matched = matchRooms(this.state.layout, home);
+    const elsewhere = home.rooms.filter((r) => !matched.has(r.id) && home.lights.some((l) => l.roomId === r.id && only.has(l.id))).map((r) => r.name);
+    const done = this.editLayout((l) => {
+      const placed = placeLights(l, home, only);
+      return placed.changed ? { ...placed.layout, placeholder: false } : l;
+    });
+    return { done, elsewhere, into: this.state.layout.rooms[0]?.name ?? '' };
+  }
+
+  /**
+   * A lamp just found was given its Hue room (docs/HUE.md "Finding new lamps"): where the plan had already put it in
+   * another room, it goes to that room. A lamp shape that was there before stays where it is, without the lamp.
+   */
+  followLampRoom(lightId: string, hueRoomId: string) {
+    const home = this.state.home;
+    const room = home && matchRooms(this.state.layout, home).get(hueRoomId);
+    if (!home || !room) return;
+    const moved = { ...home, lights: home.lights.map((x) => (x.id === lightId ? { ...x, roomId: hueRoomId } : x)) };
+    this.editLayout((l) => {
+      const at = l.fixtures.find((f) => f.hueLightId === lightId);
+      if (!at || at.roomId === room.id) return l;
+      // placeLights names the lamps it makes "f-<lamp>-...": only one of those is taken away.
+      const made = at.id.startsWith(`f-${lightId.slice(0, 8)}-`);
+      const fixtures = l.fixtures.flatMap((f) => {
+        if (f !== at) return [f];
+        const { hueLightId: _, ...shape } = f;
+        return made ? [] : [shape];
+      });
+      return placeLights({ ...l, fixtures }, moved, new Set([lightId])).layout;
+    });
+  }
+
+  /**
+   * "Use my Hue rooms": the example (or an empty) home gives way to one drawn from the Hue rooms, in one undo step. Never
+   * over a plan the owner made, on this device or another: the server's copy is read first. Where the home is, and its
+   * building, stay.
+   */
+  async makeRoomsFromHue(tall: boolean): Promise<boolean> {
+    const home = this.state.home;
+    if (!home || !replaceable(this.state.layout, home)) return false;
+    if (this.unsaved) await this.saveLayoutNow();
+    let theirs: HomeLayout | null;
+    try { theirs = await this.readLayout(); } catch (e) { this.refuse(() => this.say(errorText(e))); return false; }
+    if (theirs && !replaceable(theirs)) {
+      // Drawn on another device since this window read it: that is shown, and left as it is.
+      if (!this.unsaved) {
+        this.savedLayout = theirs;
+        this.set({ layout: withWindowIds(theirs), planSelection: null });
+        this.resetHistory();
+      }
+      this.refuse(() => this.say(NOT_PUT_TEXT));
+      return false;
+    }
+    return this.editLayout((l) => {
+      const made = replaceable(l, home) ? roomsFromHue(home, { tall, name: l.name }) : null;
+      return made ? { ...made, ...(l.site ? { site: l.site } : {}), ...(l.building ? { building: l.building } : {}) } : l;
+    });
   }
 
   private keepSetup(patch: Partial<SetupKept>) {
     const next = { ...this.state.setup, ...patch };
-    if (next.sceneTried === this.state.setup.sceneTried && next.hidden === this.state.setup.hidden
-      && next.skipped.join() === this.state.setup.skipped.join()) return;
+    if (next.hidden === this.state.setup.hidden && next.skipped.join() === this.state.setup.skipped.join()) return;
     writeItem(this.setupKey(), JSON.stringify(next));
     this.set({ setup: next });
   }
@@ -1724,6 +1873,12 @@ export class Store {
         this.tried = [];
         this.copies = [];
         this.set({ layout, planSelection: this.selectionAfter(was, layout) });
+        if (layout === theirs) { // what was made here is dropped: no Undo back into it
+          this.resetHistory();
+          this.settled();
+          this.say(NOT_PUT_TEXT);
+          return;
+        }
         this.keepOnDevice();
       } catch (e) { this.notSaved(e); return; }
     }
@@ -1762,7 +1917,7 @@ export class Store {
     const now = print(theirs);
     if (this.tried.includes(now) || (this.savedLayout && print(this.savedLayout) === now)) return { ...local, version: theirs.version };
     const from = landed(this.savedLayout, this.copies, theirs, (c) => this.spent.get(c)) ?? this.savedLayout;
-    return rebaseLayout(from, local, theirs);
+    return mergeLayouts(from, local, theirs);
   }
 
   /** Changes the server never got, on top of what it has now (`loaded`, null when it has nothing). */

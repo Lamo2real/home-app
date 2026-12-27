@@ -22,6 +22,7 @@ import { importApiFor } from '../../lib/layoutImport';
 import { refreshWindowViews, useWindowViews, VIEWS_PER_WINDOW, windowViewsUrl } from '../../lib/window-views';
 import { playSound } from '../../lib/sound';
 import { refKey, type AlignMode } from '../../lib/multi';
+import { unplacedLights } from '../../lib/placement';
 import { canGroup, canReorder, inAnyGroup, isLocked, LAYERS, toggleLayer, type LayerView } from '../../lib/arrange';
 import type { ActionId } from '../../lib/plan-actions';
 import type { Store } from '../../state/store';
@@ -48,6 +49,11 @@ type Props = {
   phone?: boolean;
   /** The first-use tip to show, if any. */
   tip?: { id: HintId; text: string; onGot: () => void };
+  /**
+   * The one thing to do next, if there is one: the example home, lamps that are not on the plan, lamps disconnected
+   * (docs/LAYOUT-EDITOR.md "A home from your Hue rooms"). It stands where the tip does, and before it.
+   */
+  notice?: ReactNode;
   category: FurnitureCategory;
   onCategory: (c: FurnitureCategory) => void;
   warnings: LayoutWarning[];
@@ -237,14 +243,15 @@ export function PlanPanel(p: Props) {
   // The first-use tip (docs/LAYOUT-EDITOR.md "First-use tips"): at the top of the panel; in the head of a
   // phone's sheet while it is down, where it shows.
   const tipInHead = !!p.phone && !p.open;
-  const tip = p.tip && (
+  const notice = !sel && !many && tool === 'select' ? p.notice : undefined;
+  const tip = notice || (p.tip && (
     <div className="plan-tip plan-panel-tip" data-tip={p.tip.id}>
       <span role="status">{p.tip.text}</span>
       <button className="btn small ghost" onClick={p.tip.onGot}>Got it</button>
     </div>
-  );
+  ));
 
-  const showsRooms = !p.open && !sel && !many && tool === 'select' && p.layout.rooms.length > 0;
+  const showsRooms = !p.open && !sel && !many && !notice && tool === 'select' && p.layout.rooms.length > 0;
 
   // The bar on top of the phone's sheet: tap to open or close it, or drag it up or down.
   const drag = useRef<{ y: number; moved: boolean } | null>(null);
@@ -265,7 +272,7 @@ export function PlanPanel(p: Props) {
   const onGrabUp = () => { setTimeout(() => { drag.current = null; }, 0); };
 
   return (
-    <aside className="plan-panel" data-open={p.open} data-rooms={showsRooms || undefined} aria-label="Plan inspector">
+    <aside className="plan-panel" data-open={p.open} data-rooms={showsRooms || undefined} data-notice={notice ? true : undefined} aria-label="Plan inspector">
       <div className="plan-panel-head">
         <button className="plan-panel-grab" onClick={() => { if (!drag.current?.moved) p.onToggle(); }} aria-expanded={p.open} aria-controls="plan-panel-body"
           onPointerDown={onGrabDown} onPointerMove={onGrabMove} onPointerUp={onGrabUp} onPointerCancel={onGrabUp}
@@ -884,54 +891,66 @@ function FurniturePicker(p: Props) {
   );
 }
 
+/**
+ * The Lamp tool (docs/LAYOUT-EDITOR.md "Your lamps"): your own lamps first, one of them picked already, then the
+ * shapes a lamp can have.
+ */
 function LampPicker(p: Props) {
-  const placed = new Set(p.layout.fixtures.map((f) => f.hueLightId).filter(Boolean));
-  const unplaced = (p.home?.lights ?? []).filter((l) => !placed.has(l.id));
+  const unplaced = p.home ? unplacedLights(p.layout, p.home) : [];
   const rooms = new Map((p.home?.rooms ?? []).map((r) => [r.id, r.name]));
   const kind = p.options.lampKind;
+  const picked = unplaced.find((l) => l.id === p.options.lampLight);
   const touch = useTouch();
-  const click = touch ? 'tap' : 'click';
-  const how = kind === 'wall' ? `then ${click} near a wall: it goes on the nearest wall, facing into the room.`
-    : kind === 'strip' || kind === 'track' ? `then drag on the plan from where it starts to where it ends. A ${click} places ${cm(lampKind(kind).defaults.length ?? 1)} cm.`
-    : `then ${click} the plan where it is.`;
+  const click = touch ? 'Tap' : 'Click';
+  const line = kind === 'strip' || kind === 'track';
+  const where = kind === 'wall' ? `${click} near the wall where` : line ? `Drag on the plan along where` : `${click} the plan where`;
   return (
     <>
-      <p className="plan-tool-help">Pick a type, {how}{unplaced.length ? ' Pick a Hue light first to place it linked.' : ''}</p>
-      <div className="plan-lamp-picker" role="group" aria-label="Type of lamp">
-        {LAMP_GROUPS.map((g) => (
-          <section key={g.id} className="plan-lamp-group" aria-label={g.label}>
-            <h3 className="plan-group-title">{g.label}</h3>
-            <div className="plan-lamp-grid">
-              {LAMP_KINDS.filter((k) => k.group === g.id).map((k) => (
-                <button key={k.kind} className="plan-lamp-item" aria-pressed={kind === k.kind} data-kind={k.kind}
-                  onClick={() => p.onOptions({ lampKind: k.kind })}>
-                  <LampIcon kind={k.kind} />
-                  <span>{k.label}</span>
-                </button>
-              ))}
-            </div>
-          </section>
-        ))}
-      </div>
-      <section className="plan-group">
-        <h3 className="plan-group-title">Unplaced Hue lights</h3>
+      <section className="plan-group plan-your-lamps" aria-labelledby="plan-yours-h">
+        <h3 className="plan-group-title" id="plan-yours-h">Your lamps {unplaced.length > 0 && <span className="plan-count num">{unplaced.length}</span>}</h3>
         {!p.home ? <p className="plan-note">Connect your Hue Bridge in Settings to place your real lights.</p>
-          : unplaced.length === 0 ? <p className="plan-note">Every Hue light is on the plan.</p> : (
-          <ul className="plan-list" aria-label="Unplaced Hue lights">
-            {unplaced.map((l) => (
-              <li key={l.id}>
-                <button className="plan-list-btn" aria-pressed={p.options.lampLight === l.id}
-                  onClick={() => p.onOptions(p.options.lampLight === l.id
-                    ? { lampLight: null }
-                    : { lampLight: l.id, lampKind: fixtureKindForArchetype(l.archetype) })}>
-                  <Lightbulb size={16} aria-hidden="true" />
-                  <span>{l.name}</span>
-                  <span>{rooms.get(l.roomId ?? '') ?? 'No room'}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
+          : unplaced.length === 0 ? <p className="plan-note">Every lamp is on the plan.</p> : (
+          <>
+            <p className="plan-tool-help">{picked ? <>{where} <strong>{picked.name}</strong> is.</> : `${click} a lamp’s name, then the plan where it is.`}</p>
+            <ul className="plan-list" aria-label="Your lamps">
+              {unplaced.map((l) => (
+                <li key={l.id}>
+                  <button className="plan-list-btn" aria-pressed={p.options.lampLight === l.id}
+                    onClick={() => p.onOptions(p.options.lampLight === l.id
+                      ? { lampLight: null }
+                      : { lampLight: l.id, lampKind: fixtureKindForArchetype(l.archetype) })}>
+                    <Lightbulb size={16} aria-hidden="true" />
+                    <span>{l.name}</span>
+                    <span>{rooms.get(l.roomId ?? '') ?? 'No room'}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </>
         )}
+      </section>
+      <section className="plan-group" aria-labelledby="plan-shapes-h">
+        <h3 className="plan-group-title" id="plan-shapes-h">Lamp shapes</h3>
+        <p className={unplaced.length ? 'plan-note' : 'plan-tool-help'}>{unplaced.length ? 'Lumen picks the shape for you. Change it here if it looks different.'
+          : `Pick a shape, then ${kind === 'wall' ? `${click.toLowerCase()} near a wall: it goes on the nearest wall, facing into the room.`
+            : line ? `drag on the plan from where it starts to where it ends. A ${click.toLowerCase()} places ${cm(lampKind(kind).defaults.length ?? 1)} cm.`
+            : `${click.toLowerCase()} the plan where it is.`}`}</p>
+        <div className="plan-lamp-picker" role="group" aria-label="Type of lamp">
+          {LAMP_GROUPS.map((g) => (
+            <section key={g.id} className="plan-lamp-group" aria-label={g.label}>
+              <h3 className="plan-group-title">{g.label}</h3>
+              <div className="plan-lamp-grid">
+                {LAMP_KINDS.filter((k) => k.group === g.id).map((k) => (
+                  <button key={k.kind} className="plan-lamp-item" aria-pressed={kind === k.kind} data-kind={k.kind}
+                    onClick={() => p.onOptions({ lampKind: k.kind })}>
+                    <LampIcon kind={k.kind} />
+                    <span>{k.label}</span>
+                  </button>
+                ))}
+              </div>
+            </section>
+          ))}
+        </div>
       </section>
     </>
   );

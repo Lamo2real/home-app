@@ -281,7 +281,8 @@ test('this device’s location asks first when a home is saved, and never runs b
   await openHome(page);
   await goToSun(page, phone);
   const section = page.getByRole('region', { name: 'Where is your home?' });
-  const device = section.getByRole('button', { name: phone ? 'I’m at home right now — use this phone’s location' : 'I’m at home right now — use this computer’s location' });
+  const device = section.getByRole('button', { name: 'I’m at home now' });
+  await expect(section.getByText(`Uses this ${phone ? 'phone' : 'computer'}’s location`)).toBeVisible();
   await expect(device).toBeVisible();
   expect((await device.boundingBox())!.height).toBeGreaterThanOrEqual(47.5);
   expect(await page.evaluate(() => (window as unknown as { __geoAsks: number }).__geoAsks)).toBe(0);

@@ -235,7 +235,7 @@ describe('Settings list and screens', () => {
     const rows = [...el.querySelectorAll<HTMLButtonElement>('.set-row-btn')];
     expect(rows.map((r) => r.querySelector('.set-row-name')!.textContent)).toEqual(['Getting started', 'My lights', 'My home', 'Sun and weather', 'My building', 'Get the app', 'Me', 'Help', 'Credits']);
     expect(rows.every((r) => r.querySelector('svg'))).toBe(true);
-    expect(rows[0]!.textContent).toContain('of 6 done');
+    expect(rows[0]!.textContent).toBe('Getting startedYour lamps work');
     expect(rows[1]!.textContent).toContain('Connected · 2 lights');
     expect(rows[1]!.querySelector('.set-status')!.getAttribute('data-tone')).toBe('ok');
     expect(rows[3]!.textContent).toContain('Not set up yet');
@@ -409,9 +409,9 @@ describe('Settings list and screens', () => {
     const questions = [...el.querySelectorAll('.help-q')].map((q) => q.textContent!.trim());
     // In the order a new person meets them (docs/GETTING-STARTED.md "Help"): the steps first, then what goes wrong.
     expect(questions).toEqual([
-      '1. I got an email from Lumen. What now?', 'The password in my email stopped working', '2. Put Lumen on my phone or computer',
-      '3. Connect my lights', '4. Say where my home is', '5. Draw my floor plan', '6. Put my lamps in their rooms', '7. Try a scene',
-      'Show me my steps again', 'I see a home that is not mine', 'A lamp doesn’t turn on', 'How do I add a new bulb?', 'I’m offline',
+      '1. I got an email from Lumen. What now?', 'The password in my email stopped working', '2. Connect your lights',
+      '3. Make your rooms', '4. Say where you live', '5. Put Lumen on this device', 'Put my lamps where they really are',
+      'Change all the lamps at once', 'Show me my steps again', 'I see a home that is not mine', 'A lamp doesn’t turn on', 'How do I add a new bulb?', 'I’m offline',
       'Is Lumen up to date?',
     ]);
     expect(el.querySelectorAll('.help-card .btn')).toHaveLength(12); // the last is Check for updates
@@ -419,9 +419,12 @@ describe('Settings list and screens', () => {
     expect(location.pathname).toBe('/settings');
   });
 
-  it('My lights, not connected: the plain steps and one verb button', async () => {
+  it('My lights, not connected: one question, one verb button, and the steps folded away', async () => {
     await render(() => createElement(SettingsPage, { screen: 'lights' }), await hueStore(false));
-    expect(el.textContent).toContain('Hue Bridge (the small white box your lights talk to)');
+    expect(el.textContent).toContain('Do you have the Hue Bridge, the small white box? Lumen needs it. Bulbs that only use Bluetooth can’t be used.');
+    const help = el.querySelector<HTMLDetailsElement>('.set-screen details.set-more')!;
+    expect(help.open).toBe(false);
+    expect(help.querySelector('summary')!.textContent!.trim()).toBe('Help me');
     expect(el.querySelectorAll('.steps li')).toHaveLength(4);
     // Before linking (docs/HUE.md): the bridge must be in the same Philips account first.
     expect(el.querySelector('.steps li')!.textContent).toBe('Set up the bridge in the Hue app with the Philips account you will use here.');

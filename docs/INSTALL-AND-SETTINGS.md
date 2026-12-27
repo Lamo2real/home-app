@@ -142,7 +142,7 @@ to `/settings`.
 
 | Row | Icon | Status line | Screen holds |
 |---|---|---|---|
-| **My lights** | lightbulb | "Connected · 4 lights" / "Not connected yet" | The Philips Hue connection: connect (with the 3 plain steps), connected state, "Add more lights" help (Hue app → Add device → Lights). Under "More", Disconnect with a confirm. |
+| **My lights** | lightbulb | "Connected · 4 lights" / "Not connected yet" | The Philips Hue connection: one question and one key to connect (the steps folded under "Help me"), connected state with the lamps' names, "Find new lamps" (docs/HUE.md "Finding new lamps"). Under "More", Disconnect with a confirm. |
 | **My home** | house | "6 rooms" | Match each room in the model to a Hue room (big pickers), **Draw my floor plan** (→ /plan), **Move my lamps** (arrange mode). |
 | **Sun and weather** | sun | "Stockholm area · all set" / "Stockholm area · turn the compass" / "Not set up yet" | The existing Location settings (`LocationSettings`) and a shortcut to set north in the Plan. Reworded to the plain-words rules; the logic is unchanged. |
 | **My building** | building | "6 floors · you're 3 floors up" / "Not chosen yet" | Find the building on the map, its floors and yours, place and turn the home in it, what Lumen opens on (docs/BUILDING.md "Settings → My building"). |

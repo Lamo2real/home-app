@@ -51,7 +51,8 @@
 .home-map.leaflet-container .leaflet-control-attribution { font: 500 12px/1.5 var(--font); background: var(--plate); color: var(--ink-2); padding: 3px 9px; border-top-left-radius: var(--r1); }
 .home-map.leaflet-container .leaflet-control-attribution a { color: var(--link); }
 
-.loc-device .btn.ghost { padding-left: 0; padding-right: 0; text-align: left; justify-content: flex-start; }
+.loc-device { display: grid; justify-items: start; gap: 8px; }
+.loc-device > * { margin: 0; }
 .loc-numbers { box-shadow: var(--sh-row); padding-top: 8px; }
 .loc-numbers-chev { flex: none; transition: transform var(--t-state) var(--ease-out); }
 .loc-numbers[open] .loc-numbers-chev { transform: rotate(90deg); }

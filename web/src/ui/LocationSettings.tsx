@@ -1,4 +1,4 @@
-import { AlertTriangle, ChevronRight, Compass, Home, LocateFixed, Map as MapIcon, MapPin, Search, Trash2, Undo2 } from 'lucide-react';
+import { AlertTriangle, ChevronDown, ChevronRight, Compass, Home, LocateFixed, Map as MapIcon, MapPin, Search, Trash2, Undo2 } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import type { Site } from '../../../shared/contract';
 import { SITE_DECIMALS } from '../lib/layout-edit';
@@ -32,11 +32,11 @@ export const fmtCoord = (v: number) => String(Number(v.toFixed(SITE_DECIMALS)));
 /** Why the device's location couldn't be had, for the owner, and what to do instead. */
 export function geolocationError(code: number | 'unsupported' | 'insecure'): string {
   switch (code) {
-    case 'unsupported': return 'This browser can’t tell where you are. Search for your home’s address above instead.';
-    case 'insecure': return 'This page isn’t allowed to ask where you are. Search for your home’s address above instead.';
-    case 1: return 'Lumen isn’t allowed to see where you are. Turn on location for this site in your browser’s settings, or search for your home’s address above.';
-    case 3: return 'Finding you took too long. Try again, or search for your home’s address above.';
-    default: return 'This device couldn’t find where it is. Try again, or search for your home’s address above.';
+    case 'unsupported': return 'This browser can’t tell where you are. Search for your home’s address below instead.';
+    case 'insecure': return 'This page isn’t allowed to ask where you are. Search for your home’s address below instead.';
+    case 1: return 'Lumen isn’t allowed to see where you are. Turn on location for this site in your browser’s settings, or search for your home’s address below.';
+    case 3: return 'Finding you took too long. Try again, or search for your home’s address below.';
+    default: return 'This device couldn’t find where it is. Try again, or search for your home’s address below.';
   }
 }
 
@@ -51,11 +51,11 @@ export function deviceWord(): 'phone' | 'tablet' | 'computer' {
 
 /**
  * Settings → Sun and weather: where the home is, for the Live sky (docs/TIME-AND-LOCATION.md §2).
- * It is the apartment's own place, set once: found by its address (OpenStreetMap's search, only when
- * the owner presses Search) and put exactly on the building with a pin on a map, which is asked for only
- * by **Show the map** or by picking a place that was found. The device's own
- * location is only a small extra, used only when tapped. The place is two numbers (4 decimals), and
- * saving it goes on to find the building (settings/PlaceFinding.tsx); the address typed is never kept.
+ * It is the apartment's own place, set once. Two big choices: **I'm at home now** (this device's location, only
+ * when pressed) or the address (OpenStreetMap's search, only when the owner presses Search), put exactly on the
+ * building with a pin on a map, which is asked for only by **Show the map** or by picking a place that was found.
+ * What is sent to whom is folded under **What is sent?**. The place is two numbers (4 decimals), and saving it
+ * goes on to find the building (settings/PlaceFinding.tsx); the address typed is never kept.
  */
 export function LocationSettings() {
   const H = useHeading();
@@ -65,6 +65,7 @@ export function LocationSettings() {
   const lonId = useId();
   const searchId = useId();
   const sendsId = useId();
+  const hereId = useId();
   const [lat, setLat] = useState(site ? fmtCoord(site.lat) : '');
   const [lon, setLon] = useState(site ? fmtCoord(site.lon) : '');
   const [errors, setErrors] = useState<{ lat?: string; lon?: string }>({});
@@ -196,10 +197,6 @@ export function LocationSettings() {
   return (
     <section className="panel set-card" aria-labelledby="loc-h">
       <H className="section-title" id="loc-h">Where is your home?</H>
-      <p className="set-help loc-lead">
-        Lumen uses this to show the real sun and weather on your home, even when you are away.
-      </p>
-      <PlaceSends id={sendsId} />
 
       <div className="loc-current" aria-live="polite">
         {site ? (
@@ -210,6 +207,36 @@ export function LocationSettings() {
           </>
         ) : <span className="loc-value loc-unset">Not set yet</span>}
       </div>
+
+      <div className="loc-device">
+        {/* The device's location only when pressed: the big way while no place is saved. */}
+        <button className={site ? 'btn large' : 'btn primary large'} onClick={() => (site ? setMoving(true) : useDevice())} disabled={geo.busy} aria-describedby={`${hereId} ${sendsId}`}>
+          <LocateFixed size={18} aria-hidden="true" /> {geo.busy ? 'Looking for you…' : 'I’m at home now'}
+        </button>
+        <p className="set-help" id={hereId}>Uses this {device}’s location, and finds your building.</p>
+      </div>
+      {geo.error && <p className="notice warn" role="alert"><AlertTriangle size={16} /><span>{geo.error}</span></p>}
+      {geo.done && !geo.error && (
+        <p className="loc-done" role="status">
+          <span>{geo.done}{movedFrom && site ? ' Your home moved to here.' : ''}</span>
+          {movedFrom && site && (
+            <button className="btn small" onClick={() => { store.setSite(movedFrom); playSound('success'); setMovedFrom(null); setGeo({ busy: false, error: null, done: 'Your home is back where it was.' }); }}>
+              <Undo2 size={14} /> Undo
+            </button>
+          )}
+        </p>
+      )}
+      {site && moving && (
+        <ConfirmDialog
+          title="Move your home to where you are now?"
+          cancelLabel="Keep it where it is"
+          confirmLabel="Yes, my home is here"
+          onCancel={() => setMoving(false)}
+          onConfirm={() => { setMoving(false); useDevice(site); }}
+        >
+          <p>Only do this when you are at home. If you are at work or on holiday, the sun on your home will be wrong.</p>
+        </ConfirmDialog>
+      )}
 
       <form className="loc-search" role="search" aria-label="Find your home by its address" onSubmit={runSearch} noValidate>
         <label className="pf-label" htmlFor={searchId}>Type your home’s address</label>
@@ -264,37 +291,6 @@ export function LocationSettings() {
         </div>
       )}
 
-      {geo.error && <p className="notice warn" role="alert"><AlertTriangle size={16} /><span>{geo.error}</span></p>}
-      {geo.done && !geo.error && (
-        <p className="loc-done" role="status">
-          <span>{geo.done}{movedFrom && site ? ' Your home moved to here.' : ''}</span>
-          {movedFrom && site && (
-            <button className="btn small" onClick={() => { store.setSite(movedFrom); playSound('success'); setMovedFrom(null); setGeo({ busy: false, error: null, done: 'Your home is back where it was.' }); }}>
-              <Undo2 size={14} /> Undo
-            </button>
-          )}
-        </p>
-      )}
-
-      <div className="loc-device">
-        {/* Only when tapped, and only meant for when the owner is at home: never the main way. */}
-        <button className="btn small ghost" onClick={() => (site ? setMoving(true) : useDevice())} disabled={geo.busy} aria-describedby={sendsId}>
-          <LocateFixed size={14} aria-hidden="true" />{' '}
-          {geo.busy ? 'Looking for you…' : `I’m at home right now — use this ${device}’s location`}
-        </button>
-      </div>
-      {site && moving && (
-        <ConfirmDialog
-          title="Move your home to where you are now?"
-          cancelLabel="Keep it where it is"
-          confirmLabel="Yes, my home is here"
-          onCancel={() => setMoving(false)}
-          onConfirm={() => { setMoving(false); useDevice(site); }}
-        >
-          <p>Only do this when you are at home. If you are at work or on holiday, the sun on your home will be wrong.</p>
-        </ConfirmDialog>
-      )}
-
       <details ref={numbersRef} className="loc-numbers">
         <summary><ChevronRight className="loc-numbers-chev" size={16} aria-hidden="true" />Or type the two numbers</summary>
         <p className="set-help loc-hint">A map app shows them when you press and hold on your home.</p>
@@ -321,21 +317,28 @@ export function LocationSettings() {
         </form>
       </details>
 
-      <p className="set-help loc-privacy">
-        Lumen never keeps your address. It keeps two numbers for your home and, once you say which building is yours, that building’s outline, floors and colour. The address you type goes only to OpenStreetMap’s search, and only when you press Search. The map you can open here is theirs too: it is asked for the streets around your home only when you press Show the map or pick a place you found.
-      </p>
+      <details className="set-more">
+        <summary><ChevronDown size={18} aria-hidden="true" /> What is sent?</summary>
+        <PlaceSends id={sendsId} />
+        <p className="set-help loc-privacy">
+          Lumen never keeps your address. It keeps two numbers for your home and, once you say which building is yours, that building’s outline, floors and colour. The address you type goes only to OpenStreetMap’s search, and only when you press Search. The map you can open here is theirs too: it is asked for the streets around your home only when you press Show the map or pick a place you found.
+        </p>
+      </details>
 
-      <div className="set-actions">
-        <button className="btn" onClick={() => navigate('/plan')} disabled={!site} title={site ? undefined : 'Say where your home is first'}>
-          <Compass size={16} /> Set which way is north
-        </button>
-        {site && (
-          <button className="btn ghost danger" onClick={() => setRemoval('confirm')}>
-            <Trash2 size={16} /> Forget where my home is…
-          </button>
-        )}
-      </div>
-      {!site && <p className="set-help">Say where your home is first. Then you can set which way is north on your plan.</p>}
+      {/* North is for later, and only means something once there is a place. */}
+      {site && (
+        <>
+          <div className="set-actions">
+            <button className="btn" onClick={() => navigate('/plan')} aria-describedby={`${hereId}-north`}>
+              <Compass size={16} /> Set which way is north
+            </button>
+            <button className="btn ghost danger" onClick={() => setRemoval('confirm')}>
+              <Trash2 size={16} /> Forget where my home is…
+            </button>
+          </div>
+          <p className="set-help" id={`${hereId}-north`}>For north, drag the little compass on your plan until N points north.</p>
+        </>
+      )}
       {site && removal === 'confirm' && (
         <ConfirmDialog
           title="Forget where your home is?"

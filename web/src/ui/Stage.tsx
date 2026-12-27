@@ -7,6 +7,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalS
 import type { Fixture } from '../../../shared/contract';
 import type { Anchor, House, Quality, View } from '../engine';
 import { findImagerySource, IMAGERY_CREDIT, loadGroundPhoto, OUTLINE_CREDIT, photoLayers, photoZoom } from '../lib/aerial';
+import { playSound } from '../lib/sound';
 import { drawsPlain } from '../engine/light/no-card';
 import { demoGround } from '../lib/demo-ground';
 import { planToEnu, readStartView } from '../lib/building';
@@ -19,6 +20,7 @@ import { groupNear, signOff, spreadSpots, type Box } from '../lib/hotspots';
 import { hiddenBy, metrePx, homeOutline, seeRooms, spotOf, standNames, type Lamp, type Sight, type Stand } from '../lib/room-sight';
 import { furnitureLabel, furnitureSize, resolveFixture } from '../lib/catalog';
 import { LIMITS, moveFurniture, resizeFurniture, rotateFurniture } from '../lib/layout-edit';
+import { footprint, isSampleHome, otherHome, type Footprint } from '../lib/rooms-from-hue';
 import { importApiFor } from '../lib/layoutImport';
 import { cachedWindowViews, refreshWindowViews, subscribeWindowViews } from '../lib/window-views';
 import { CmField, DegField } from './plan/fields';
@@ -51,6 +53,7 @@ import { RoomView } from './RoomView';
 import { readItem, writeItem } from '../lib/storage';
 import { useHomeMakesRoom } from './look/make-room';
 import { startPhotos } from './look/photos';
+import { EXAMPLE_AWAY, LampsNote, useMissingLamps } from './LampsNote';
 import { photoName, preferPhoto, usePhotosComing } from '../lib/photo-store';
 import { useHomeSteps, useKeyboardPlace } from './home-keys';
 import { INTRO_KEY, introPlayed, shouldPlayIntro, showsRoom } from '../lib/home-show';
@@ -311,6 +314,19 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
   }, []);
 
   useEffect(() => { houseRef.current?.setLayout(layout); }, [layout, ready]);
+  // Another home altogether (made from the Hue rooms, Undo of that, a floor plan brought in): the whole of it is framed
+  // again once it is on screen, or the old home's camera would cut it off.
+  const framedFor = useRef<Footprint | null>(null);
+  const reframe = useRef(false);
+  useEffect(() => {
+    if (!ready) return;
+    const now = footprint(layout);
+    if (now) {
+      if (framedFor.current && otherHome(framedFor.current, now)) reframe.current = true;
+      framedFor.current = now;
+    }
+    if (reframe.current && visible && !touring && !walkingRef.current) { reframe.current = false; houseRef.current?.resetView(); }
+  }, [layout, ready, visible]);
   // The real house from the place pack; the demo's is made up (docs/BUILDING.md "The demo house").
   const houseSpec = useMemo(() => houseFor({ mode, layout, place }), [mode, layout.building, place, ready]);
   useEffect(() => { houseRef.current?.setHouse(houseSpec); }, [houseSpec, ready]);
@@ -697,6 +713,21 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
   // note the owner sees only an empty grid (PRODUCT.md: the home is the interface).
   const notDrawn = layout.walls.length === 0;
   const unplaced = !!home && !notLinked && !noLamps && (notDrawn || !layout.fixtures.some((f) => f.hueLightId));
+  // Some lamps or all of them have no place on the plan (docs/LAYOUT-EDITOR.md "Lamps that are not on the plan").
+  const missing = useMissingLamps();
+  /** Lights connected and still the example home on screen: Home says so once (docs/LAYOUT-EDITOR.md). */
+  const connectedHome = useApp((s) => (s.mode === 'hue' ? s.status === 'ready' : !!store.provider.fresh && !!s.me?.hue.linked));
+  const exampleAway = useApp((s) => s.lampsAway.includes(EXAMPLE_AWAY));
+  const exampleHome = useMemo(() => connectedHome && !exampleAway && !!home?.lights.length && isSampleHome(layout, home), [connectedHome, exampleAway, home, layout]);
+  const [making, setMaking] = useState(false);
+  const fromHueRooms = async () => {
+    setMaking(true);
+    if (await store.makeRoomsFromHue(window.innerHeight > window.innerWidth)) playSound('success');
+    setMaking(false);
+  };
+  // Why there are no lamps at all: Hue's side let go of Lumen, or the bridge did not answer at the start.
+  const lampsLost = useApp((s) => s.lampsLost);
+  const bridgeSilent = useApp((s) => s.bridgeSilent);
   // Focused on a model room that no Hue room is linked to: a scene here would hit the whole home.
   const unlinkedFocus = !!focusRoom && !!home && !notLinked && !hueFocus;
   // Walking keeps the scene bar (docs/WALK.md); in an unlinked room its scenes change the whole home.
@@ -748,7 +779,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
   const [hint, setHint] = useState(() => readItem(TAP_HINT) === null);
   const endHint = () => { setHint(false); writeItem(TAP_HINT, 'seen'); };
   useEffect(() => { if (selectedLight && hint) endHint(); }, [selectedLight]);
-  const hinting = hint && !failed && !!home && view === 'home' && !marked && !intro && !focusRoom && !unplaced && !noLamps && !notLinked && fixtures.length > 0;
+  const hinting = hint && !failed && !!home && view === 'home' && !marked && !intro && !focusRoom && !unplaced && !missing.shown && !noLamps && !notLinked && fixtures.length > 0;
   const walkName = walking ? layout.rooms.find((r) => r.id === (walking.roomId ?? focusRoom))?.name ?? 'Your home' : null;
   const lights = { home, pending, failed: failedLights };
   /** How many lamps are on in a room. */
@@ -1009,13 +1040,27 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
               <button onClick={endHint} aria-label="Close this tip" className="btn icon"><X size={18} aria-hidden="true" /></button>
             </p>
           ) : null}
-          {!editMode && notLinked && (
+          {!editMode && notLinked && (lampsLost ? (
+            <div className="empty-note glass" role="status" data-testid="home-lamps-lost">
+              <strong>Your lamps were disconnected.</strong>
+              <button className="btn primary" onClick={() => navigate('/settings/lights')}>Connect my lights</button>
+            </div>
+          ) : bridgeSilent ? (
+            <div className="empty-note glass" role="status">
+              <strong>Your Hue Bridge isn’t answering</strong>
+              <span>Check it has power and internet. If it is a new bridge, connect your lights again.</span>
+              <div className="empty-note-actions">
+                <button className="btn primary" onClick={() => void store.retry()}>Try again</button>
+                <button className="btn" onClick={() => navigate('/settings/lights')}>Connect my lights</button>
+              </div>
+            </div>
+          ) : (
             <div className="empty-note glass" role="status">
               <strong>Connect your Hue Bridge</strong>
               <span>Lumen shows and controls your lamps once it can reach your bridge.</span>
               <button className="btn primary" onClick={() => navigate('/settings/lights')}>Go to Settings</button>
             </div>
-          )}
+          ))}
           {!editMode && !notLinked && noLamps && notDrawn && (
             <div className="empty-note glass" role="status" data-testid="home-add-plan">
               <strong>Add your floor plan</strong>
@@ -1033,7 +1078,8 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
               <span>In the Hue app, choose Add device, then Lights. Each lamp shows up here within a few seconds.</span>
             </div>
           )}
-          {!editMode && !walking && unplaced && (
+          {/* With no wall, or no room a lamp could be put in yet. */}
+          {!editMode && !walking && unplaced && (notDrawn || !layout.rooms.length) && (
             <div className="empty-note glass" role="status" data-testid="home-empty">
               <strong>{notDrawn ? 'Your home isn’t drawn yet' : 'Put your lamps on the plan'}</strong>
               <span>{notDrawn
@@ -1046,6 +1092,20 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
               </div>
             </div>
           )}
+          {!editMode && !walking && (exampleHome ? (
+            <div className="empty-note lamps-bar glass" role="status" data-testid="home-example">
+              <strong>This is an example home.</strong>
+              <div className="empty-note-actions">
+                <button className="btn primary" disabled={making} onClick={() => void fromHueRooms()}>Use my Hue rooms</button>
+                <button className="btn" onClick={() => { store.putAwayLamps([EXAMPLE_AWAY]); playSound('success'); }}>Not now</button>
+              </div>
+            </div>
+          ) : (
+            // With lamps already on the plan the home works: one slim bar, so it stays in sight.
+            <LampsNote lamps={missing} className={unplaced ? 'empty-note glass' : 'empty-note lamps-bar glass'} testId="home-empty">
+              {unplaced && <button className="btn" onClick={() => navigate('/rooms')}>Use the lamp list</button>}
+            </LampsNote>
+          ))}
           {!editMode && !notLinked && !noLamps && scenesHere && (
             <>
             {shelf && <>

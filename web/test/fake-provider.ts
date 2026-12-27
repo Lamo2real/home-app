@@ -141,6 +141,20 @@ export class FakeHue implements Provider {
     this.scenes = this.scenes.filter((x) => x.id !== id);
   }
   async hueAuthorizeUrl() { return 'https://example.invalid/authorize'; }
+  /** Find new lamps (CONTRACT v1.27): the codes searched with, whether the bridge is still looking, and what a try throws. */
+  codes: (string | undefined)[] = [];
+  searching = false;
+  onSearch: Handler<void> | null = null;
+  async searchLamps(code?: string) { this.count('searchLamps'); this.codes.push(code); if (this.onSearch) return this.onSearch(); }
+  async lampSearch() { this.count('lampSearch'); return { active: this.searching }; }
+  async setLampRoom(lightId: string, roomId: string) {
+    this.count('setLampRoom');
+    for (const r of this.home.rooms) r.lightIds = r.lightIds.filter((id) => id !== lightId);
+    this.home.rooms.find((r) => r.id === roomId)?.lightIds.push(lightId);
+    const lamp = this.home.lights.find((l) => l.id === lightId);
+    if (lamp) lamp.roomId = roomId;
+  }
+
   async unlinkHue() { this.count('unlinkHue'); if (this.onUnlink) return this.onUnlink(); }
   async getDaylight(): Promise<DaylightResponse> {
     this.count('getDaylight');

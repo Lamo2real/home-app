@@ -1,7 +1,7 @@
 /** The `Provider` interface the store talks to, and `ProviderError` for the API error shape (CONTRACT.md §7). */
 import type {
-  AppScene, Consent, CommandResult, DaylightResponse, DaylightSettings, HomeLayout, HomeState, LightCommand, MeResponse, Site,
-  Person, SkyResponse,
+  AppScene, Consent, CommandResult, DaylightResponse, DaylightSettings, HomeLayout, HomeState, LampSearch, LightCommand,
+  MeResponse, Site, Person, SkyResponse,
 } from '../../../shared/contract';
 import type { BuildingCandidate } from '../lib/building';
 
@@ -21,6 +21,15 @@ export interface Provider {
   deleteScene(id: string): Promise<void>;
   hueAuthorizeUrl(): Promise<string>;
   unlinkHue(): Promise<void>;
+  /**
+   * Find new lamps (CONTRACT v1.27 `POST /api/hue/search`, docs/HUE.md): the bridge looks for bulbs, with the code
+   * printed on one if it is given.
+   */
+  searchLamps(code?: string): Promise<void>;
+  /** `GET /api/hue/search`: whether it is still looking. */
+  lampSearch(): Promise<LampSearch>;
+  /** `PUT /api/hue/lights/{id}/room`: puts the lamp in that Hue room. */
+  setLampRoom(lightId: string, roomId: string): Promise<void>;
   /**
    * The weather over the home right now (CONTRACT v1.4 `GET /api/sky`), for the Live sky. Null
    * when the saved layout has no `site` yet (409 `no_site`). Throws ProviderError otherwise.

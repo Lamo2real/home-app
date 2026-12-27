@@ -1,4 +1,4 @@
-import { useRef, useState, type KeyboardEvent, type PointerEvent as RPointerEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent as RPointerEvent } from 'react';
 import type { HomeLayout } from '../../../../shared/contract';
 import { normalizeNorth, setNorth } from '../../lib/layout-edit';
 import type { Store } from '../../state/store';
@@ -19,13 +19,18 @@ const WAYS = ['up', 'up right', 'right', 'down right', 'down', 'down left', 'lef
 export const northWord = (deg: number): string => WAYS[Math.round(normalizeNorth(deg) / 45) % 8]!;
 
 let dragCounter = 0;
+/** A press that moves less than this (px) is a tap: a finger wobbles, and a tap must never turn north. */
+const TAP_SLOP = 8;
+/** How long the line a tap shows stays. */
+const HINT_MS = 5000;
 /** Where the N label sits on the needle (dial units: the ring has radius 29). */
 const N_Y = -21.5;
 
 /**
- * The Plan's north handle: the needle points to true north on the plan. Drag it round (whole
- * degrees; it settles on the 45° marks when close), or use the arrow keys (1°, Shift 15°). One
- * drag is one undo step. Without a location there is no site to store north in, so it rests.
+ * The Plan's north handle (docs/GETTING-STARTED.md "North"): the needle points to true north on the plan. Drag it
+ * round (whole degrees; it settles on the 45° marks when close), or use the arrow keys (1°, Shift 15°). A tap turns
+ * nothing: it says what to do. One drag is one undo step. Without a location there is no site to store north in, so
+ * it rests.
  */
 export function NorthCompass({ store, layout }: { store: Store; layout: HomeLayout }) {
   const site = layout.site;
@@ -33,7 +38,17 @@ export function NorthCompass({ store, layout }: { store: Store; layout: HomeLayo
   const ref = useRef<HTMLDivElement>(null);
   const dial = useRef<SVGSVGElement>(null);
   const drag = useRef<string | null>(null);
+  /** Where the press began, while the key is held. */
+  const press = useRef<{ x: number; y: number } | null>(null);
   const [dragging, setDragging] = useState(false);
+  /** This press has turned the needle: the click that ends it is not a tap. */
+  const turned = useRef(false);
+  const [hint, setHint] = useState(false);
+  useEffect(() => {
+    if (!hint) return;
+    const t = window.setTimeout(() => setHint(false), HINT_MS);
+    return () => window.clearTimeout(t);
+  }, [hint]);
 
   const apply = (deg: number, key: string) => {
     store.editLayout((l) => setNorth(l, deg), { coalesceKey: key });
@@ -52,17 +67,28 @@ export function NorthCompass({ store, layout }: { store: Store; layout: HomeLayo
   };
 
   const onDown = (e: RPointerEvent<HTMLDivElement>) => {
+    turned.current = false;
     if (!site || e.button !== 0) return;
     e.preventDefault();
     e.currentTarget.setPointerCapture(e.pointerId);
     ref.current?.focus({ preventScroll: true });
-    store.endLayoutGesture();
-    drag.current = `north-${++dragCounter}`;
-    setDragging(true);
+    press.current = { x: e.clientX, y: e.clientY };
+  };
+  const onMove = (e: RPointerEvent<HTMLDivElement>) => {
+    const from = press.current;
+    if (!from) return;
+    if (!drag.current) {
+      if (Math.hypot(e.clientX - from.x, e.clientY - from.y) < TAP_SLOP) return;
+      store.endLayoutGesture();
+      turned.current = true;
+      setHint(false);
+      drag.current = `north-${++dragCounter}`;
+      setDragging(true);
+    }
     pointAt(e);
   };
-  const onMove = (e: RPointerEvent<HTMLDivElement>) => { if (drag.current) pointAt(e); };
   const onUp = () => {
+    press.current = null;
     if (!drag.current) return;
     drag.current = null;
     setDragging(false);
@@ -90,28 +116,32 @@ export function NorthCompass({ store, layout }: { store: Store; layout: HomeLayo
 
   const label = site ? `North, ${fmtDeg(north)}° clockwise from the top of the plan` : 'North. Set the home’s location in Settings first';
   return (
-    <div
-      ref={ref} className="plan-compass glass" data-disabled={!site} data-dragging={dragging}
-      role="slider" tabIndex={site ? 0 : -1} aria-label="North" aria-valuemin={0} aria-valuemax={359.9}
-      aria-valuenow={site ? north : undefined} aria-valuetext={label} aria-disabled={!site || undefined}
-      title={site ? 'Drag to point the needle at true north' : 'Set the home’s location in Settings to use north'}
-      onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} onKeyDown={onKey}
-    >
-      <svg ref={dial} viewBox="-32 -32 64 64" aria-hidden="true">
-        <circle className="pc-ring" r="29" />
-        {Array.from({ length: 24 }, (_, i) => (
-          <line key={i} className="pc-tick" data-major={i % 6 === 0} x1="0" y1={-29} x2="0" y2={i % 6 === 0 ? -25.5 : -27.2} transform={`rotate(${i * 15})`} />
-        ))}
-        <g className="pc-needle" style={{ transform: `rotate(${north}deg)` }}>
-          {/* The north half is the longer one; the N sits just past its tip, upright whatever the angle. */}
-          <path className="pc-north" d="M0 -16.5 L4.4 0 L-4.4 0 Z" />
-          <path className="pc-south" d="M0 12 L4.4 0 L-4.4 0 Z" />
-          <circle className="pc-hub" r="2.2" />
-          <text className="pc-n" x="0" y={N_Y} textAnchor="middle" dominantBaseline="central" transform={`rotate(${-north} 0 ${N_Y})`}>N</text>
-        </g>
-      </svg>
-      {/* In words; the exact number only while it is turned. */}
-      <span className="pc-readout num" aria-hidden="true">{site ? <>North is<br />{dragging ? `${fmtDeg(normalizeNorth(north))}°` : northWord(north)}</> : 'North'}</span>
-    </div>
+    <>
+      <div
+        ref={ref} className="plan-compass glass" data-disabled={!site} data-dragging={dragging}
+        role="slider" tabIndex={site ? 0 : -1} aria-label="North" aria-valuemin={0} aria-valuemax={359.9}
+        aria-valuenow={site ? north : undefined} aria-valuetext={label} aria-disabled={!site || undefined}
+        title={site ? 'Drag to point the needle at true north' : 'Set the home’s location in Settings to use north'}
+        onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} onKeyDown={onKey}
+        onClick={() => { if (!turned.current) setHint(true); }}
+      >
+        <svg ref={dial} viewBox="-32 -32 64 64" aria-hidden="true">
+          <circle className="pc-ring" r="29" />
+          {Array.from({ length: 24 }, (_, i) => (
+            <line key={i} className="pc-tick" data-major={i % 6 === 0} x1="0" y1={-29} x2="0" y2={i % 6 === 0 ? -25.5 : -27.2} transform={`rotate(${i * 15})`} />
+          ))}
+          <g className="pc-needle" style={{ transform: `rotate(${north}deg)` }}>
+            {/* The north half is the longer one; the N sits just past its tip, upright whatever the angle. */}
+            <path className="pc-north" d="M0 -16.5 L4.4 0 L-4.4 0 Z" />
+            <path className="pc-south" d="M0 12 L4.4 0 L-4.4 0 Z" />
+            <circle className="pc-hub" r="2.2" />
+            <text className="pc-n" x="0" y={N_Y} textAnchor="middle" dominantBaseline="central" transform={`rotate(${-north} 0 ${N_Y})`}>N</text>
+          </g>
+        </svg>
+        {/* In words; the exact number only while it is turned. */}
+        <span className="pc-readout num" aria-hidden="true">{site ? <>North is<br />{dragging ? `${fmtDeg(normalizeNorth(north))}°` : northWord(north)}</> : 'North'}</span>
+      </div>
+      {hint && <p className="plan-compass-hint glass" role="status">{site ? 'Drag the needle until N points north.' : 'Say where you live first.'}</p>}
+    </>
   );
 }
