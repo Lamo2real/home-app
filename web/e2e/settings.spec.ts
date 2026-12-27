@@ -8,6 +8,8 @@ import type { HomeLayout } from '../../shared/contract';
 const SAMPLE = JSON.parse(readFileSync(new URL('../src/engine/demo-layout.json', import.meta.url), 'utf8')) as HomeLayout;
 const ROWS = [
   { id: 'lights', name: 'My lights' },
+  { id: 'devices', name: 'Switches and devices' },
+  { id: 'automations', name: 'Automations' },
   { id: 'home', name: 'My home' },
   { id: 'sun', name: 'Sun and weather' },
   { id: 'building', name: 'My building' },

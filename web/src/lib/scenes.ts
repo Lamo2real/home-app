@@ -1,8 +1,9 @@
 /** Built-in scenes (CONTRACT.md §4). Values follow the contract: brightness 0..100, mirek 153..500. */
-import type { AppScene, HomeState, Light, LightCommand, LightTarget, Room } from '../../../shared/contract';
+import type { AppScene, GroupId, HomePrefs, HomeState, Light, LightCommand, LightEffect, LightTarget, LumenZone, Room } from '../../../shared/contract';
+import { groupById, HOME_GROUP, WARM_WHITE } from './groups';
 
 /** Warm white shared by Evening and Dinner, so the two read as one family (mirek 400 ≈ 2500 K). */
-export const WARM_WHITE = 400;
+export { WARM_WHITE };
 
 export const BUILT_IN_SCENES: AppScene[] = [
   {
@@ -60,6 +61,17 @@ export const BUILT_IN_SCENES: AppScene[] = [
   { id: 'off', name: 'All off', builtIn: true, swatch: '#2a2420', default: { on: false } },
 ];
 
+/** The ready-made scenes as the owner has changed them (D9, `HomePrefs.readyScenes`); removing a change resets one. */
+export function readyScenes(changes: HomePrefs['readyScenes'] = {}): AppScene[] {
+  return BUILT_IN_SCENES.map((s) => {
+    const c = changes[s.id];
+    if (!c) return s;
+    // A new setting for the whole home replaces the ones by kind of room, which would win over it.
+    const { archetypes, ...rest } = s;
+    return { ...rest, ...(c.default ? {} : { archetypes }), ...c };
+  });
+}
+
 export function resolveTarget(scene: AppScene, light: Light, room: Room | undefined): LightTarget | null {
   return (
     scene.lights?.[light.id] ??
@@ -70,21 +82,34 @@ export function resolveTarget(scene: AppScene, light: Light, room: Room | undefi
   );
 }
 
+/** The effect running now, or null. */
+export const runningEffect = (l: Light): LightEffect | null => (l.effect && l.effect.name !== 'no_effect' ? l.effect : null);
+
 /** Clamp a target to what the bulb can do. Colour bulbs that can't do xy fall back to warm white. */
 export function fitTarget(t: LightTarget, light: Light): LightTarget {
   const out: LightTarget = { on: t.on };
   if (!t.on) return out;
   if (t.brightness !== undefined && light.supports.dimming) out.brightness = Math.min(100, Math.max(0, t.brightness));
-  if (t.xy && light.supports.color) out.xy = t.xy;
+  if (t.effect && (t.effect.name === 'no_effect' ? !!light.effects : light.effects?.includes(t.effect.name))) out.effect = t.effect;
+  if (t.gradient && light.gradient) {
+    const { points, mode } = t.gradient;
+    out.gradient = { points: points.slice(0, light.gradient.maxPoints), ...(mode && light.gradient.modes.includes(mode) ? { mode } : {}) };
+    return out;
+  }
+  // A gradient on a lamp that has none shows as its first colour.
+  const xy = t.xy ?? t.gradient?.points[0];
+  if (xy && light.supports.color) out.xy = xy;
   else if (t.mirek !== undefined && light.supports.ct) {
     out.mirek = Math.min(light.mirekRange[1], Math.max(light.mirekRange[0], t.mirek));
-  } else if (t.xy && light.supports.ct) out.mirek = WARM_WHITE;
+  } else if (xy && light.supports.ct) out.mirek = Math.min(light.mirekRange[1], Math.max(light.mirekRange[0], WARM_WHITE));
   return out;
 }
 
 const sameTarget = (a: LightTarget, b: LightTarget) =>
   a.on === b.on && a.brightness === b.brightness && a.mirek === b.mirek &&
   a.xy?.x === b.xy?.x && a.xy?.y === b.xy?.y;
+/** A gradient and an effect are said lamp by lamp, never to a group. */
+const lampOnly = (t: LightTarget) => !!t.gradient || !!t.effect;
 
 export type ScenePlan = { commands: LightCommand[]; expected: Map<string, LightTarget> };
 
@@ -92,32 +117,45 @@ export type ScenePlan = { commands: LightCommand[]; expected: Map<string, LightT
  * Turn a scene into commands. When every light in a room resolves to the same target
  * and the room has a grouped light, send one grouped command (gentle on the bridge).
  * With `shown` (the home as it will be once pending commands land), lamps already there are skipped.
+ * `groupId`: a room, a zone (`zones`: Lumen's own), 'home' or null for the whole home.
  */
-export function planScene(scene: AppScene, home: HomeState, roomId: string | null = null, shown?: HomeState): ScenePlan {
-  const plan = planAll(scene, home, roomId);
+export function planScene(scene: AppScene, home: HomeState, groupId: GroupId | null = null, shown?: HomeState, zones?: LumenZone[]): ScenePlan {
+  const plan = planAll(scene, home, groupId, zones);
   if (!shown) return plan;
   // CONTRACT v1.8: a lamp already showing its target needs no call (the Hue budget is shared).
   const now = new Map(shown.lights.map((l) => [l.id, l]));
   const done = (id: string) => { const l = now.get(id); const t = plan.expected.get(id); return !!l && !!t && matches(l, t); };
   const commands = plan.commands.filter((c) => c.target.type === 'light'
     ? !done(c.target.id)
-    : !(home.rooms.find((r) => r.groupedLightId === c.target.id)?.lightIds ?? []).every(done));
+    : !(groupsOf(home).find((r) => r.groupedLightId === c.target.id)?.lightIds ?? []).every(done));
   const expected = new Map([...plan.expected].filter(([id]) => !done(id)));
   return { commands, expected };
 }
 
-function planAll(scene: AppScene, home: HomeState, roomId: string | null): ScenePlan {
+const groupsOf = (home: HomeState): Room[] => [...home.rooms, ...(home.hueZones ?? [])];
+
+function planAll(scene: AppScene, home: HomeState, groupId: GroupId | null, zones?: LumenZone[]): ScenePlan {
   const commands: LightCommand[] = [];
   const expected = new Map<string, LightTarget>();
-  const rooms = roomId ? home.rooms.filter((r) => r.id === roomId) : home.rooms;
+  const whole = !groupId || groupId === HOME_GROUP;
   const byId = new Map(home.lights.map((l) => [l.id, l]));
   const handled = new Set<string>();
+  const roomOf = (l: Light) => home.rooms.find((r) => r.lightIds.includes(l.id));
+  const zone = whole || home.rooms.some((r) => r.id === groupId) ? undefined : groupById(home, { zones }, groupId);
+  const groups = whole ? home.rooms : zone ? [zone] : home.rooms.filter((r) => r.id === groupId);
 
-  for (const room of rooms) {
-    const lights = room.lightIds.map((id) => byId.get(id)).filter((l): l is Light => !!l);
+  const ending = (l: Light, t: LightTarget): LightTarget => {
+    const fitted = fitTarget(t, l);
+    // A scene without an effect ends the one running.
+    return fitted.on && !fitted.effect && runningEffect(l) ? { ...fitted, effect: { name: 'no_effect' } } : fitted;
+  };
+
+  for (const group of groups) {
+    const lights = group.lightIds.map((id) => byId.get(id)).filter((l): l is Light => !!l);
     const targets = lights.map((l) => {
-      const t = resolveTarget(scene, l, room);
-      return t ? fitTarget(t, l) : null;
+      // A zone's lamps keep what the scene says for the room each is in.
+      const t = resolveTarget(scene, l, zone ? roomOf(l) : (group as Room));
+      return t ? ending(l, t) : null;
     });
     lights.forEach((l, i) => {
       const t = targets[i];
@@ -125,9 +163,9 @@ function planAll(scene: AppScene, home: HomeState, roomId: string | null): Scene
       handled.add(l.id);
     });
     const first = targets[0];
-    const uniform = !!first && targets.every((t) => t && sameTarget(t, first));
-    if (uniform && room.groupedLightId && lights.length > 1) {
-      commands.push(toCommand({ type: 'grouped_light', id: room.groupedLightId }, first));
+    const uniform = !!first && !lampOnly(first) && targets.every((t) => t && !lampOnly(t) && sameTarget(t, first));
+    if (uniform && group.groupedLightId && lights.length > 1) {
+      commands.push(toCommand({ type: 'grouped_light', id: group.groupedLightId }, first));
     } else {
       lights.forEach((l, i) => {
         const t = targets[i];
@@ -136,13 +174,13 @@ function planAll(scene: AppScene, home: HomeState, roomId: string | null): Scene
     }
   }
 
-  if (!roomId) {
+  if (whole) {
     // Lights not in any room still follow the default.
     for (const l of home.lights) {
       if (handled.has(l.id)) continue;
       const t = resolveTarget(scene, l, undefined);
       if (!t) continue;
-      const fitted = fitTarget(t, l);
+      const fitted = ending(l, t);
       expected.set(l.id, fitted);
       commands.push(toCommand({ type: 'light', id: l.id }, fitted));
     }
@@ -167,6 +205,10 @@ export function toCommand(target: LightCommand['target'], t: LightTarget, transi
     if (t.brightness !== undefined) c.brightness = t.brightness;
     if (t.mirek !== undefined) c.mirek = t.mirek;
     if (t.xy) c.xy = t.xy;
+    if (target.type === 'light') {
+      if (t.gradient) c.gradient = t.gradient;
+      if (t.effect) c.effect = t.effect;
+    }
   }
   return c;
 }
@@ -177,9 +219,17 @@ export function matches(light: Light, t: LightTarget): boolean {
   if (!t.on) return true;
   if (t.brightness !== undefined && Math.abs(light.brightness - t.brightness) > 1) return false;
   if (t.mirek !== undefined && (light.mirek === null || Math.abs(light.mirek - t.mirek) > 2)) return false;
-  if (t.xy && (!light.xy || Math.abs(light.xy.x - t.xy.x) > 0.01 || Math.abs(light.xy.y - t.xy.y) > 0.01)) return false;
+  if (t.xy && (!light.xy || !sameColour(light.xy, t.xy))) return false;
+  if (t.gradient) {
+    const g = light.gradient;
+    if (!g || (t.gradient.mode && g.mode !== t.gradient.mode) || g.points.length !== t.gradient.points.length
+      || !t.gradient.points.every((p, i) => sameColour(g.points[i]!, p))) return false;
+  }
+  if (t.effect && (runningEffect(light)?.name ?? 'no_effect') !== t.effect.name) return false;
   return true;
 }
+
+const sameColour = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.abs(a.x - b.x) <= 0.01 && Math.abs(a.y - b.y) <= 0.01;
 
 /**
  * The home as it will be once every sent command confirms: each light with a pending target shows
@@ -190,7 +240,13 @@ export function intendedHome(home: HomeState, pending: Record<string, { target: 
   const lights = home.lights.map((l) => {
     const t = pending[l.id]?.target;
     if (!t) return l;
-    return { ...l, on: t.on, brightness: t.brightness ?? l.brightness, mirek: t.mirek ?? l.mirek, xy: t.xy ?? l.xy };
+    return {
+      ...l, on: t.on, brightness: t.brightness ?? l.brightness, mirek: t.mirek ?? l.mirek, xy: t.xy ?? l.xy,
+      ...(t.gradient && l.gradient ? { gradient: { ...l.gradient, ...t.gradient } } : {}),
+      // A colour asked for takes a gradient's place.
+      ...(!t.gradient && l.gradient && (t.xy || t.mirek !== undefined) ? { gradient: { ...l.gradient, points: [] } } : {}),
+      ...(t.effect ? { effect: t.effect.name === 'no_effect' ? null : t.effect } : {}),
+    };
   });
   return { ...home, lights };
 }

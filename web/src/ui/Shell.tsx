@@ -8,7 +8,10 @@ import { playSound } from '../lib/sound';
 import { BrandMark } from './BrandMark';
 import { navigate, useApp, useAppStore, viewLight } from './context';
 import { GetAppPage } from './GetApp';
+import { goId } from '../lib/shortcuts';
+import { GoPage } from './GoPage';
 import { RoomsPage, ScenesPage } from './Pages';
+import { UndoBar } from './UndoBar';
 import { ImportPage } from './import/ImportPage';
 import { RoomPhotosPage } from './import/RoomPhotosPage';
 import { WindowViewsPage } from './import/WindowViewsPage';
@@ -37,6 +40,7 @@ const PAGES: Record<string, string> = {
 };
 export function pageTitle(path: string): string {
   const screen = screenFor(path);
+  if (goId(path)) return 'Shortcut, Lumen';
   return `${PAGES[path] ?? (screen ? screenLabel(screen) : TABS.find((t) => t.path === tabFor(path, TABS.map((x) => x.path)))!.label)}, Lumen`;
 }
 
@@ -71,6 +75,8 @@ export function Shell(props: { email?: string; onSignOut?: () => void; onSignIn?
   const screen = screenFor(path) ?? null;
   // The home tour (docs/TOUR.md) is part of the Home tab: /tour falls to '/' in tabFor, so a reload lands in it.
   const touring = path === '/tour';
+  // A shortcut's link (/go/<id>) opens over Home, which tabFor gives it.
+  const go = goId(path);
   const [engine, setEngine] = useState<TourEngine>({ house: null, failed: false, quality: 'high' });
 
   useEffect(() => { store.select(null); }, [current, store]);
@@ -114,7 +120,9 @@ export function Shell(props: { email?: string; onSignOut?: () => void; onSignIn?
         {current === '/settings' && <SettingsPage {...props} screen={screen} />}
         {getApp && <GetAppPage />}
         {/* Never over a lamp's sheet: the card steps aside while a lamp is chosen and comes back after. */}
-        <WelcomeCard visible={current === '/' && !lampOpen && !touring} />
+        <WelcomeCard visible={current === '/' && !lampOpen && !touring && !go} />
+        {go && <GoPage key={go} id={go} />}
+        <UndoBar />
         <UpdatePrompt hold={current === '/plan' || touring} />
         <InstallDone />
         {scanning && <ScanFlow />}

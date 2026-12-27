@@ -1,14 +1,24 @@
 /** The demo home and site: pretend lights with no backend, used by `?demo=1` (docs/INSTALL-AND-SETTINGS.md). */
 import type {
-  AppScene, Building, CommandResult, DaylightResponse, DaylightSettings, DaylightStatus, HomeLayout, HomeState,
-  InstallCode, LampIdentity, LampSearch, Light, LightCommand, MeResponse, Site, SkyResponse, Person,
+  AppScene, Automation, AutomationResponse, AutomationState, AutomationsResponse, AutoLook, BridgeAutomation, Building,
+  CommandResult, DaylightResponse, DaylightSettings, DaylightStatus, Device, DeviceChange, DevicesResponse, GroupChange,
+  HomeLayout, HomePrefs, HomeState, HueSceneChange, HueSceneDetail, InstallCode, LampIdentity, LampSearch, Light,
+  LightCommand, LightTarget, MeResponse, MoodJob, MoodRequest, MotionChange, PowerUp, Room, RoomArchetype, SceneRecall,
+  Site, SkyResponse, Person, SmartScene,
 } from '../../../shared/contract';
+import { AUTOMATION_LIMITS, MOOD_LIMITS } from '../../../shared/contract';
 import demoLayout from '../engine/demo-layout.json';
 import { planToEnu, type BuildingCandidate, type P2 } from '../lib/building';
 import { DEFAULT_DAYLIGHT } from '../lib/daylight';
+import { targetLamps } from '../lib/looks';
 import { unlinkedCopy } from '../lib/placement';
+import { cleanPrefs, emptyPrefs, prefsFault } from '../lib/prefs';
+import { fitTarget, toCommand } from '../lib/scenes';
 import { readItem, writeItem } from '../lib/storage';
 import { clearSkyDiffuse, clearSkyDirect, sunPosition, sunTimes } from '../lib/sun';
+import {
+  demoAccessories, demoAutomations, demoBridgeAutomations, demoHome, demoHueScenes, demoMood, demoNextAt, demoPrefs, idleState,
+} from './demo-home';
 import { ProviderError, type Provider } from './types';
 
 /**
@@ -70,24 +80,6 @@ export function demoSky(site: Site, now: Date): SkyResponse {
   };
 }
 
-const NAMES: Record<string, [string, string]> = {
-  'demo-living-ceiling': ['Ceiling', 'ceiling_round'],
-  'demo-living-arc': ['Arc lamp', 'floor_shade'],
-  'demo-living-reading': ['Reading lamp', 'floor_lantern'],
-  'demo-living-tv': ['TV backlight', 'hue_lightstrip_tv'],
-  'demo-dining-pendant': ['Table pendant', 'pendant_round'],
-  'demo-kitchen-ceiling': ['Ceiling', 'ceiling_square'],
-  'demo-kitchen-strip': ['Under-cabinet', 'hue_lightstrip'],
-  'demo-hall-ceiling': ['Ceiling', 'ceiling_round'],
-  'demo-hall-entry': ['Entry spot', 'recessed_ceiling'],
-  'demo-bedroom-ceiling': ['Ceiling', 'ceiling_round'],
-  'demo-bedroom-left': ['Bedside left', 'table_shade'],
-  'demo-bedroom-right': ['Bedside right', 'table_shade'],
-  'demo-office-ceiling': ['Ceiling', 'ceiling_round'],
-  'demo-office-desk': ['Desk lamp', 'table_wash'],
-  'demo-bath-ceiling': ['Ceiling', 'recessed_ceiling'],
-};
-
 /** Find new lamps in the demo (docs/HUE.md "Finding new lamps"): one pretend lamp, a moment after the search starts. */
 export const DEMO_NEW_LAMP: Light = {
   id: 'demo-new-lamp', name: 'New colour lamp', archetype: 'sultan_bulb', roomId: null,
@@ -106,45 +98,17 @@ export const DEMO_KNOWN_QR: InstallCode = { mac: '00:00:00:00:00:00:00:01', code
 export const DEMO_NEW_QR: InstallCode = { mac: '00:00:00:00:00:00:00:02', code: '0'.repeat(36) };
 export const DEMO_KNOWN_LAMP_ID = 'demo-living-arc';
 export const DEMO_QR_LAMP: Light = { ...DEMO_NEW_LAMP, id: 'demo-qr-lamp', name: 'Scanned lamp' };
+/** The pretend switch a search for one finds, and how long its pretend update and idea take. */
+export const DEMO_NEW_SWITCH = 'demo-new-switch';
+export const DEMO_UPDATE_MS = 6000;
+export const DEMO_MOOD_MS = 1500;
 
-const COLOR = new Set(['demo-living-tv', 'demo-kitchen-strip', 'demo-living-arc', 'demo-office-desk']);
-
-function initialHome(layout: HomeLayout): HomeState {
-  const lights: Light[] = layout.fixtures
-    .filter((f) => f.hueLightId)
-    .map((f) => {
-      const id = f.hueLightId!;
-      const [name, archetype] = NAMES[id] ?? ['Light', 'classic_bulb'];
-      const color = COLOR.has(id);
-      const evening = f.roomId === 'living' || f.roomId === 'dining';
-      return {
-        id, name, archetype, roomId: f.roomId,
-        on: evening,
-        // A lamp that is off remembers how bright it was, as a real one does: switched on, its room lights up.
-        brightness: evening ? 55 : 60,
-        mirek: 400, xy: null, colorMode: 'ct',
-        supports: { dimming: true, ct: true, color },
-        mirekRange: [153, 500],
-        reachable: true,
-      } satisfies Light;
-    });
-  return {
-    source: 'demo',
-    bridge: { id: 'demo-bridge', name: 'Demo bridge' },
-    rooms: layout.rooms.map((r) => ({
-      id: r.id, name: r.name, archetype: r.archetype,
-      lightIds: lights.filter((l) => l.roomId === r.id).map((l) => l.id),
-      groupedLightId: `grp-${r.id}`,
-    })),
-    lights,
-    hueScenes: [],
-    fetchedAt: new Date().toISOString(),
-  };
-}
 
 /** What this device keeps of the demo: a changed plan and the scenes made in it (docs/GETTING-STARTED.md "The demo"). */
 export const DEMO_LAYOUT_KEY = 'lumen.demo.layout';
 export const DEMO_SCENES_KEY = 'lumen.demo.scenes';
+export const DEMO_PREFS_KEY = 'lumen.demo.prefs';
+export const DEMO_AUTOMATIONS_KEY = 'lumen.demo.automations';
 
 /** What was kept under `key`, if it can still be read and `fits`; anything else counts as nothing kept. */
 function kept<T>(key: string, fits: (x: T) => boolean): T | null {
@@ -156,12 +120,28 @@ function kept<T>(key: string, fits: (x: T) => boolean): T | null {
 const isLayout = (l: HomeLayout) => typeof l.version === 'number' && [l.rooms, l.walls, l.furniture, l.fixtures].every(Array.isArray);
 const areScenes = (all: AppScene[]) => Array.isArray(all) && all.every((s) => !!s && typeof s.id === 'string' && typeof s.name === 'string');
 
+const areAutomations = (all: Automation[]) => Array.isArray(all) && all.every((a) => !!a && typeof a.id === 'string' && typeof a.kind === 'string' && !!a.targets);
+const zone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
+const gone = (what: string) => new ProviderError('not_found', `That ${what} is not there any more.`, 404);
+
+/** A command as a pretend lamp takes it. */
+function apply(l: Light, c: LightCommand) {
+  if (c.on !== undefined) l.on = c.on;
+  if (c.brightness !== undefined && l.supports.dimming) l.brightness = c.brightness;
+  const plain = () => { if (l.gradient) l.gradient = { ...l.gradient, points: [] }; };
+  if (c.mirek !== undefined && l.supports.ct) { l.mirek = c.mirek; l.xy = null; l.colorMode = 'ct'; plain(); }
+  if (c.xy && l.supports.color) { l.xy = c.xy; l.mirek = null; l.colorMode = 'xy'; plain(); }
+  if (c.gradient && l.gradient) {
+    l.gradient = { ...l.gradient, points: c.gradient.points, mode: c.gradient.mode ?? l.gradient.mode };
+    l.xy = c.gradient.points[0] ?? null; l.mirek = null; l.colorMode = 'xy';
+  }
+  if (c.effect && l.effects) l.effect = c.effect.name === 'no_effect' ? null : c.effect;
+  // A sunrise begins by switching the lamp on.
+  if (c.timedEffect?.name === 'sunrise') l.on = true;
+}
+
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-/**
- * Simulated bridge. Commands land after 120–450 ms, like real hardware, so the
- * pending state shows in the UI exactly as it will with Hue.
- */
 /** Made-up people for Settings → People in the demo. Nobody is emailed. */
 const demoPeople = (): Person[] => [
   { id: 'demo', name: 'You', email: 'you@example.com', status: 'active', role: 'owner', you: true, createdAt: null },
@@ -169,13 +149,30 @@ const demoPeople = (): Person[] => [
   { id: 'demo-sam', name: 'Sam', email: 'sam@example.com', status: 'invited', role: 'member', you: false, createdAt: null },
 ];
 
+/**
+ * Simulated bridge. Commands land after 120–450 ms, like real hardware, so the
+ * pending state shows in the UI exactly as it will with Hue.
+ */
 export class DemoProvider implements Provider {
   readonly kind = 'demo' as const;
   private layout: HomeLayout = demoHomeLayout();
-  private home: HomeState = initialHome(this.layout);
+  private home: HomeState = demoHome(this.layout);
   private scenes: AppScene[] = [];
   private daylight: DaylightSettings = { ...DEFAULT_DAYLIGHT };
   private people: Person[] = demoPeople();
+  private hueScenes: HueSceneDetail[] = demoHueScenes();
+  private smartScenes: SmartScene[] = this.home.smartScenes ?? [];
+  private prefs: HomePrefs = demoPrefs();
+  private accessories: Device[] = demoAccessories();
+  private automations: Automation[] = demoAutomations(zone());
+  private states = new Map<string, AutomationState>();
+  private bridgeAutomations: BridgeAutomation[] = demoBridgeAutomations();
+  private moods = new Map<string, { job: MoodJob; at: number }>();
+  private made = 0;
+  private accessorySearchedAt: number | null = null;
+  /** When each pretend firmware install began, by device id. */
+  private installing = new Map<string, number>();
+  private updated = new Set<string>();
   private nextPerson = 1;
   /** When the pretend bridge last started looking for lamps. */
   private searchedAt: number | null = null;
@@ -194,9 +191,14 @@ export class DemoProvider implements Provider {
       // The pretend bridge keeps all its lamps and rooms, whatever was changed on the plan.
       this.layout = kept(DEMO_LAYOUT_KEY, isLayout) ?? this.layout;
       this.scenes = kept(DEMO_SCENES_KEY, areScenes) ?? this.scenes;
+      this.prefs = cleanPrefs(kept<unknown>(DEMO_PREFS_KEY, (x) => !!x)) ?? this.prefs;
+      this.automations = kept(DEMO_AUTOMATIONS_KEY, areAutomations) ?? this.automations;
     } else {
+      this.prefs = emptyPrefs();
+      this.automations = [];
+      this.bridgeAutomations = [];
       const sample = demoHomeLayout();
-      this.home = initialHome(sample);
+      this.home = demoHome(sample);
       this.layout = { ...unlinkedCopy(sample), placeholder: true };
       delete this.layout.site;
       delete this.layout.building;
@@ -212,13 +214,23 @@ export class DemoProvider implements Provider {
   /** "Start the demo again": the demo as it was the first time, with nothing kept. */
   startAgain() {
     this.layout = demoHomeLayout();
-    this.home = initialHome(this.layout);
+    this.home = demoHome(this.layout);
     this.scenes = [];
     this.searchedAt = null;
     this.sought = null;
     this.scanned = null;
-    writeItem(DEMO_LAYOUT_KEY, null);
-    writeItem(DEMO_SCENES_KEY, null);
+    this.hueScenes = demoHueScenes();
+    this.smartScenes = this.home.smartScenes ?? [];
+    this.prefs = demoPrefs();
+    this.accessories = demoAccessories();
+    this.automations = demoAutomations(zone());
+    this.states = new Map();
+    this.bridgeAutomations = demoBridgeAutomations();
+    this.moods = new Map();
+    this.accessorySearchedAt = null;
+    this.installing = new Map();
+    this.updated = new Set();
+    for (const key of [DEMO_LAYOUT_KEY, DEMO_SCENES_KEY, DEMO_PREFS_KEY, DEMO_AUTOMATIONS_KEY]) writeItem(key, null);
   }
 
   /** Commands land in the order they were sent, as a bridge applies them: each waits for the one before. */
@@ -236,32 +248,54 @@ export class DemoProvider implements Provider {
   async fetchHome(): Promise<HomeState> {
     await wait(40);
     this.arrive();
-    return structuredClone({ ...this.home, fetchedAt: new Date().toISOString() });
+    return structuredClone({
+      ...this.home, fetchedAt: new Date().toISOString(),
+      hueScenes: this.hueScenes.map(({ lights: _l, palette: _p, ...s }) => s), smartScenes: this.smartScenes,
+    });
+  }
+
+  /** Every group Hue switches: rooms, zones and the whole home. */
+  private grouped(id: string): string[] {
+    if (id === this.home.allGroupedLightId) return this.home.lights.map((l) => l.id);
+    return [...this.home.rooms, ...(this.home.hueZones ?? [])].find((r) => r.groupedLightId === id)?.lightIds ?? [];
   }
 
   async send(commands: LightCommand[]): Promise<CommandResult[]> {
     const results: CommandResult[] = [];
     for (const c of commands) {
-      const ids = c.target.type === 'grouped_light'
-        ? this.home.rooms.find((r) => r.groupedLightId === c.target.id)?.lightIds ?? []
-        : [c.target.id];
+      const ids = c.target.type === 'grouped_light' ? this.grouped(c.target.id) : [c.target.id];
       if (!ids.length) { results.push({ target: c.target, ok: false, error: 'not_found' }); continue; }
       results.push({ target: c.target, ok: true });
       this.landed = Promise.all([this.landed, this.delay()]).then(() => {
         for (const id of ids) {
           const l = this.home.lights.find((x) => x.id === id);
-          if (!l || !l.reachable) continue;
-          if (c.on !== undefined) l.on = c.on;
-          if (c.brightness !== undefined) l.brightness = c.brightness;
-          if (c.mirek !== undefined && l.supports.ct) { l.mirek = c.mirek; l.xy = null; l.colorMode = 'ct'; }
-          if (c.xy && l.supports.color) { l.xy = c.xy; l.mirek = null; l.colorMode = 'xy'; }
+          if (l?.reachable) apply(l, c);
         }
       });
     }
     return results;
   }
 
-  async recallHueScene(): Promise<void> {}
+  private hueScene(id: string): HueSceneDetail {
+    const s = this.hueScenes.find((x) => x.id === id);
+    if (!s) throw gone('scene');
+    return s;
+  }
+
+  async recallHueScene(id: string, recall?: SceneRecall): Promise<void> {
+    const scene = this.hueScenes.find((x) => x.id === id);
+    if (!scene) return; // the Hue app's scene is gone: the store's next look at the home says what there is
+    await this.delay();
+    for (const [lightId, t] of Object.entries(scene.lights)) {
+      const l = this.home.lights.find((x) => x.id === lightId);
+      if (!l?.reachable) continue;
+      apply(l, toCommand({ type: 'light', id: lightId }, fitTarget(recall?.brightness !== undefined && t.on ? { ...t, brightness: recall.brightness } : t, l)));
+    }
+    const room = scene.roomId ?? scene.zoneId;
+    for (const s of this.hueScenes) if ((s.roomId ?? s.zoneId) === room) s.status = 'inactive';
+    scene.status = recall?.action === 'dynamic_palette' || (!recall?.action && scene.autoDynamic) ? 'dynamic' : 'static';
+    if (recall?.speed !== undefined) scene.speed = recall.speed;
+  }
 
   async getLayout(): Promise<HomeLayout> {
     return structuredClone(this.layout);
@@ -297,11 +331,15 @@ export class DemoProvider implements Provider {
   async lampSearch(): Promise<LampSearch> {
     await wait(30);
     this.arrive();
-    return { active: this.searchedAt !== null && Date.now() - this.searchedAt < DEMO_SEARCH_MS };
+    return { active: [this.searchedAt, this.accessorySearchedAt].some((at) => at !== null && Date.now() - at < DEMO_SEARCH_MS) };
   }
 
   /** A pretend lamp turns up once, a few seconds into a search: one for Find new lamps, one for a scanned QR. */
   private arrive() {
+    if (this.accessorySearchedAt !== null && Date.now() - this.accessorySearchedAt >= DEMO_FOUND_MS
+      && !this.accessories.some((d) => d.id === DEMO_NEW_SWITCH)) {
+      this.accessories.push({ ...demoAccessories()[0]!, id: DEMO_NEW_SWITCH, name: 'New dimmer switch', roomId: null, zigbeeAddress: '00:00:00:00:00:00:02:99' });
+    }
     if (this.searchedAt === null || Date.now() - this.searchedAt < DEMO_FOUND_MS) return;
     const lamp = this.sought ? DEMO_QR_LAMP : DEMO_NEW_LAMP;
     if (this.home.lights.some((l) => l.id === lamp.id)) return;
@@ -309,14 +347,309 @@ export class DemoProvider implements Provider {
     if (this.sought) this.scanned = this.sought;
   }
 
-  async setLampRoom(lightId: string, roomId: string) {
-    await this.delay();
-    const lamp = this.home.lights.find((l) => l.id === lightId);
-    const room = this.home.rooms.find((r) => r.id === roomId);
-    if (!lamp || !room) throw new ProviderError('not_found', 'That lamp or room is not there any more.', 404);
+  private lamp(id: string): Light {
+    const l = this.home.lights.find((x) => x.id === id);
+    if (!l) throw gone('lamp');
+    return l;
+  }
+
+  private room(id: string): Room {
+    const r = this.home.rooms.find((x) => x.id === id);
+    if (!r) throw gone('room');
+    return r;
+  }
+
+  private moveLamp(lightId: string, roomId: string | null) {
     for (const r of this.home.rooms) r.lightIds = r.lightIds.filter((id) => id !== lightId);
-    room.lightIds.push(lightId);
-    lamp.roomId = roomId;
+    if (roomId) this.room(roomId).lightIds.push(lightId);
+    this.lamp(lightId).roomId = roomId;
+  }
+
+  async setLampRoom(lightId: string, roomId: string | null) {
+    await this.delay();
+    if (!this.home.lights.some((l) => l.id === lightId) || (roomId && !this.home.rooms.some((r) => r.id === roomId))) {
+      throw new ProviderError('not_found', 'That lamp or room is not there any more.', 404);
+    }
+    this.moveLamp(lightId, roomId);
+  }
+
+  // ---------- v1.29: Lumen's own order and shortcuts ----------
+
+  async getPrefs(): Promise<HomePrefs> { await wait(30); return structuredClone(this.prefs); }
+
+  async savePrefs(prefs: HomePrefs): Promise<HomePrefs> {
+    await wait(30);
+    if (prefs.version !== this.prefs.version) throw new ProviderError('version_conflict', 'This was changed on another device.', 409);
+    const fault = prefsFault(prefs);
+    if (fault) throw new ProviderError(fault, fault === 'prefs_too_large' ? 'That is more than Lumen can keep. Delete some shortcuts or zones.' : 'Lumen couldn’t save that.', 400);
+    this.prefs = { ...structuredClone(prefs), version: prefs.version + 1 };
+    this.keep(DEMO_PREFS_KEY, this.prefs);
+    return structuredClone(this.prefs);
+  }
+
+  // ---------- devices ----------
+
+  private lampDevices(): Device[] {
+    return this.home.lights.map((l, i) => ({
+      id: l.deviceId ?? `dev-${l.id}`, name: l.name, category: 'light', archetype: l.archetype, roomId: l.roomId, lightIds: [l.id],
+      productName: l.gradient ? 'Hue gradient lightstrip' : l.supports.color ? 'Hue color lamp' : 'Hue white ambiance lamp',
+      modelId: l.gradient ? 'DEMO-GRADIENT' : l.supports.color ? 'DEMO-COLOR' : 'DEMO-WHITE', manufacturer: 'Demo', firmware: '1.116.3',
+      zigbeeAddress: `00:00:00:00:00:00:10:${i.toString(16).padStart(2, '0')}`,
+      connectivity: l.reachable ? 'connected' : 'disconnected', update: 'no_update',
+    }));
+  }
+
+  private allDevices(): Device[] {
+    this.arrive();
+    const now = Date.now();
+    for (const [id, at] of this.installing) if (now - at >= DEMO_UPDATE_MS) { this.installing.delete(id); this.updated.add(id); }
+    return [...this.lampDevices(), ...this.accessories].map((d): Device => (
+      this.installing.has(d.id) ? { ...d, update: 'installing' } : this.updated.has(d.id) ? { ...d, update: 'no_update' } : d
+    ));
+  }
+
+  private findDevice(id: string): Device {
+    const d = this.allDevices().find((x) => x.id === id);
+    if (!d) throw gone('device');
+    return d;
+  }
+
+  async listDevices(): Promise<DevicesResponse> {
+    await wait(30);
+    return structuredClone({ devices: this.allDevices(), fetchedAt: new Date().toISOString(), stale: false });
+  }
+
+  async changeDevice(id: string, change: DeviceChange) {
+    await this.delay();
+    const d = this.findDevice(id);
+    const lamp = d.category === 'light' ? this.lamp(d.lightIds[0]!) : null;
+    if (lamp) Object.assign(lamp, change);
+    else this.accessories = this.accessories.map((x) => (x.id === id ? { ...x, ...change } : x));
+  }
+
+  async deleteDevice(id: string) {
+    await this.delay();
+    const d = this.findDevice(id);
+    for (const lightId of d.lightIds) {
+      this.home.lights = this.home.lights.filter((l) => l.id !== lightId);
+      for (const r of [...this.home.rooms, ...(this.home.hueZones ?? [])]) r.lightIds = r.lightIds.filter((x) => x !== lightId);
+    }
+    this.accessories = this.accessories.filter((x) => x.id !== id);
+  }
+
+  async setMotion(id: string, change: MotionChange) {
+    await this.delay();
+    const d = this.accessories.find((x) => x.id === id);
+    if (!d?.motion) throw gone('sensor');
+    d.motion = { ...d.motion, ...change };
+  }
+
+  async installUpdate(id: string) {
+    await this.delay();
+    this.findDevice(id);
+    this.installing.set(id, Date.now());
+  }
+
+  async setPowerUp(lightIds: string[], powerUp: PowerUp): Promise<CommandResult[]> {
+    await this.delay();
+    return lightIds.map((id) => {
+      const l = this.home.lights.find((x) => x.id === id);
+      const target = { type: 'light' as const, id };
+      if (!l?.powerUp) return { target, ok: false, error: l ? 'rejected' : 'not_found' };
+      l.powerUp = structuredClone(powerUp);
+      return { target, ok: true };
+    });
+  }
+
+  async searchAccessories() {
+    await this.delay();
+    this.accessorySearchedAt = Date.now();
+  }
+
+  // ---------- rooms and zones ----------
+
+  private setRoomLamps(room: Room, lightIds: string[]) {
+    for (const id of room.lightIds.filter((x) => !lightIds.includes(x))) this.moveLamp(id, null);
+    for (const id of lightIds) if (!room.lightIds.includes(id)) this.moveLamp(id, room.id);
+  }
+
+  async createRoom({ name, archetype, lightIds = [] }: { name: string; archetype: RoomArchetype; lightIds?: string[] }) {
+    await this.delay();
+    const id = `demo-room-${++this.made}`;
+    const room: Room = { id, name, archetype, lightIds: [], groupedLightId: `grp-${id}` };
+    this.home.rooms.push(room);
+    this.setRoomLamps(room, lightIds);
+    return { id };
+  }
+
+  async changeRoom(id: string, { lightIds, ...change }: GroupChange) {
+    await this.delay();
+    const room = this.room(id);
+    Object.assign(room, change);
+    if (lightIds) this.setRoomLamps(room, lightIds);
+  }
+
+  async deleteRoom(id: string) {
+    await this.delay();
+    this.setRoomLamps(this.room(id), []);
+    this.home.rooms = this.home.rooms.filter((r) => r.id !== id);
+  }
+
+  private hueZone(id: string): Room {
+    const z = this.home.hueZones?.find((x) => x.id === id);
+    if (!z) throw gone('zone');
+    return z;
+  }
+
+  async changeZone(id: string, change: GroupChange) {
+    await this.delay();
+    Object.assign(this.hueZone(id), change);
+  }
+
+  async deleteZone(id: string) {
+    await this.delay();
+    this.hueZone(id);
+    this.home.hueZones = this.home.hueZones!.filter((z) => z.id !== id);
+  }
+
+  // ---------- the Hue app's scenes ----------
+
+  async getHueScene(id: string) { await wait(30); return structuredClone(this.hueScene(id)); }
+
+  async changeHueScene(id: string, change: HueSceneChange) {
+    await this.delay();
+    Object.assign(this.hueScene(id), structuredClone(change));
+  }
+
+  async deleteHueScene(id: string) {
+    await this.delay();
+    this.hueScene(id);
+    this.hueScenes = this.hueScenes.filter((s) => s.id !== id);
+  }
+
+  async setSmartScene(id: string, on: boolean) {
+    await this.delay();
+    if (!this.smartScenes.some((s) => s.id === id)) throw gone('scene');
+    this.smartScenes = this.smartScenes.map((s) => (s.id === id ? { ...s, active: on } : s));
+  }
+
+  // ---------- automations ----------
+
+  private applyLook(a: Automation, look: AutoLook) {
+    if (look.kind === 'hueScene') { void this.recallHueScene(look.sceneId); return; }
+    const each: [string, LightTarget][] = look.kind === 'lights'
+      ? Object.entries(look.lights)
+      : targetLamps(a, this.home, this.prefs.zones).map((id) => [id, look.state]);
+    for (const [id, t] of each) {
+      const l = this.home.lights.find((x) => x.id === id);
+      if (l?.reachable) apply(l, toCommand({ type: 'light', id }, fitTarget(t, l)));
+    }
+  }
+
+  /** What a run ends with, once its time is up. */
+  private finish(a: Automation) {
+    if (a.kind === 'wake') this.applyLook(a, { kind: 'state', state: { on: true, brightness: a.brightness, ...(a.mirek ? { mirek: a.mirek } : {}) } });
+    else if (a.kind === 'sleep') this.applyLook(a, { kind: 'state', state: a.end === 'off' ? { on: false } : { on: true, brightness: 1, mirek: 454 } });
+    else if (a.kind === 'timer') this.applyLook(a, a.look);
+  }
+
+  private stateOf(a: Automation): AutomationState {
+    const now = new Date();
+    let s = this.states.get(a.id) ?? idleState(a.id);
+    if (s.running && s.endsAt && Date.parse(s.endsAt) <= now.getTime()) {
+      this.finish(a);
+      s = { ...s, running: false, endsAt: null };
+      this.states.set(a.id, s);
+    }
+    return { ...s, nextAt: demoNextAt(a, now, this.layout.site ?? null) };
+  }
+
+  private automation(id: string): Automation {
+    const a = this.automations.find((x) => x.id === id);
+    if (!a) throw gone('automation');
+    return a;
+  }
+
+  private setAutomations(all: Automation[]) { this.automations = all; this.keep(DEMO_AUTOMATIONS_KEY, all); }
+
+  async getAutomations(): Promise<AutomationsResponse> {
+    await wait(30);
+    return structuredClone({ automations: this.automations, states: this.automations.map((a) => this.stateOf(a)), bridge: this.bridgeAutomations });
+  }
+
+  async saveAutomation(a: Automation): Promise<AutomationResponse> {
+    await this.delay();
+    const there = this.automations.some((x) => x.id === a.id);
+    if (!there && this.automations.length >= AUTOMATION_LIMITS.max) throw new ProviderError('too_many_automations', 'You have 40 automations. Delete one first.', 409);
+    const times = a.kind === 'timer' ? [] : a.kind === 'day' ? a.slots.map((s) => s.time) : [a.time, ...(a.kind === 'schedule' && a.end ? [a.end] : [])];
+    if (!this.layout.site && times.some((t) => t.at !== 'clock')) throw new ProviderError('no_site', 'Lumen needs to know where your home is for sunrise and sunset.', 409);
+    this.setAutomations(there ? this.automations.map((x) => (x.id === a.id ? structuredClone(a) : x)) : [...this.automations, structuredClone(a)]);
+    return structuredClone({ automation: a, state: this.stateOf(a) });
+  }
+
+  async deleteAutomation(id: string) {
+    await this.delay();
+    this.automation(id);
+    this.states.delete(id);
+    this.setAutomations(this.automations.filter((a) => a.id !== id));
+  }
+
+  async runAutomation(id: string): Promise<AutomationState> {
+    await this.delay();
+    const a = this.automation(id);
+    const now = Date.now();
+    const minutes = a.kind === 'wake' || a.kind === 'sleep' ? a.fadeMin : a.kind === 'timer' ? a.minutes : 0;
+    if (a.kind === 'wake') this.applyLook(a, { kind: 'state', state: { on: true, brightness: 1, ...(a.mirek ? { mirek: a.mirek } : {}) } });
+    else if (a.kind === 'schedule') this.applyLook(a, a.look);
+    else if (a.kind === 'day') this.applyLook(a, a.slots[0]!.look);
+    this.states.set(id, {
+      ...idleState(id), running: minutes > 0, lastRunAt: new Date(now).toISOString(),
+      endsAt: minutes > 0 ? new Date(now + minutes * 60_000).toISOString() : null,
+    });
+    return this.stateOf(a);
+  }
+
+  async stopAutomation(id: string): Promise<AutomationState> {
+    await this.delay();
+    const a = this.automation(id);
+    this.states.set(id, { ...(this.states.get(id) ?? idleState(id)), running: false, endsAt: null });
+    return this.stateOf(a);
+  }
+
+  private bridgeAutomation(id: string) {
+    if (!this.bridgeAutomations.some((x) => x.id === id)) throw gone('automation');
+  }
+
+  async setBridgeAutomation(id: string, enabled: boolean) {
+    await this.delay();
+    this.bridgeAutomation(id);
+    this.bridgeAutomations = this.bridgeAutomations.map((x) => (x.id === id ? { ...x, enabled, status: enabled ? 'running' : 'disabled' } : x));
+  }
+
+  async deleteBridgeAutomation(id: string) {
+    await this.delay();
+    this.bridgeAutomation(id);
+    this.bridgeAutomations = this.bridgeAutomations.filter((x) => x.id !== id);
+  }
+
+  // ---------- describe a mood: a fixed sample, no model ----------
+
+  async startMood({ text, groupId }: MoodRequest): Promise<MoodJob> {
+    await wait(30);
+    if (!text.trim() || text.length > MOOD_LIMITS.textMax) throw new ProviderError('invalid_request', 'Write a few words first.', 400);
+    const job: MoodJob = {
+      id: `m_${(++this.made).toString(16).padStart(16, '0')}`, status: 'queued', createdAt: new Date().toISOString(),
+      text, groupId: groupId ?? null, result: null, error: null,
+    };
+    this.moods.set(job.id, { job, at: Date.now() });
+    return { ...job };
+  }
+
+  async getMood(id: string): Promise<MoodJob> {
+    await wait(30);
+    const m = this.moods.get(id);
+    if (!m) throw new ProviderError('no_job', 'That idea is not there any more.', 404);
+    return Date.now() - m.at >= DEMO_MOOD_MS ? { ...m.job, status: 'done', result: demoMood() } : { ...m.job, status: 'running' };
   }
 
   async getSky(): Promise<SkyResponse | null> {
@@ -391,7 +724,7 @@ export class DemoProvider implements Provider {
   /** Tests: make a light stop answering. */
   setReachable(id: string, reachable: boolean) {
     const l = this.home.lights.find((x) => x.id === id);
-    if (l) l.reachable = reachable;
+    if (l) { l.reachable = reachable; l.connectivity = reachable ? 'connected' : 'disconnected'; }
   }
 }
 
