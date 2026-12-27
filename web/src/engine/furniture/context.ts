@@ -4,7 +4,7 @@
  * front of a window. Worked out from the plan alone and pure, so an edit that changes none of it rebuilds nothing.
  */
 import type { Furniture, HomeLayout, Wall } from '../../../../shared/contract';
-import { furnitureSize, hasChairs } from '../../lib/catalog';
+import { furnitureSize, hasChairs, TOPS } from '../../lib/catalog';
 
 export type Span = [from: number, to: number];
 
@@ -113,9 +113,6 @@ function counterOf(f: Furniture, layout: Pick<HomeLayout, 'furniture' | 'walls'>
     inset: setIn(f, layout.walls),
   };
 }
-
-/** Kinds with a top things stand on. */
-const TOPS = new Set(['coffee_table', 'tv_console', 'nightstand', 'dining_table', 'desk', 'cabinet', 'counter', 'island', 'shelf', 'bookshelf']);
 
 export function aroundOf(f: Furniture, layout: Pick<HomeLayout, 'furniture' | 'fixtures' | 'walls' | 'rooms'>): Around {
   const out: Around = {};

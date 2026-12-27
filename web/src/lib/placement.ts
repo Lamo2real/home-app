@@ -1,7 +1,7 @@
 /** Matches Hue rooms and lights to the layout's rooms and lamps (docs/LIGHT-TYPES.md "Hue", CONTRACT.md §5). */
 import type { Fixture, FixtureKind, HomeLayout, HomeState, LayoutRoom, Light, Room } from '../../../shared/contract';
 import { fixtureKindForArchetype, lampKind } from './catalog';
-import { pointInPolygon, polygonCentroid, wallMount, type Point } from './layout-edit';
+import { pointInPolygon, polygonCentroid, standLamp, wallMount, type Point } from './layout-edit';
 
 /** Hue light archetype → how the lamp is drawn (docs/LIGHT-TYPES.md "Hue"). */
 export function fixtureKindFor(archetype: string): FixtureKind {
@@ -102,7 +102,8 @@ export function placeLights(
       ...(onWall ? { rotation: onWall.rotation } : {}),
       hueLightId: light.id,
     };
-    next.fixtures.push(fixture); linked.add(light.id); changed = true;
+    // A table lamp stands on the table it landed on, else on the floor.
+    next.fixtures.push(standLamp(next, fixture)); linked.add(light.id); changed = true;
   }
   return { layout: next, changed };
 }

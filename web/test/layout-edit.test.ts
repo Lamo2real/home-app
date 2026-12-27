@@ -409,9 +409,10 @@ describe('furniture', () => {
 describe('fixtures', () => {
   it('adds at the kind height, moves, sets height and kind', () => {
     let l = addFixture(box(), 'table_lamp', [1, 1], { id: 't' });
-    expect(l.fixtures.at(-1)).toEqual({ id: 't', kind: 'table_lamp', roomId: 'r1', position: [1, 0.75, 1] });
+    // No table under it: a table lamp is on the floor (the "on the table" tests below put one on a table).
+    expect(l.fixtures.at(-1)).toEqual({ id: 't', kind: 'table_lamp', roomId: 'r1', position: [1, 0, 1] });
     l = moveFixture(l, 't', [3, 2]);
-    expect(l.fixtures.at(-1)!.position).toEqual([3, 0.75, 2]);
+    expect(l.fixtures.at(-1)!.position).toEqual([3, 0, 2]);
     l = setFixtureHeight(l, 't', 1.2);
     expect(l.fixtures.at(-1)!.position[1]).toBe(1.2);
     l = setFixtureHeight(l, 't', -1);
@@ -796,7 +797,8 @@ describe('light types (docs/LIGHT-TYPES.md)', () => {
   it('adds every kind, with optional fields that apply and are in range', () => {
     for (const k of LAMP_KINDS) {
       const l = at(k.kind);
-      expect(fx(l, 'x')).toEqual({ id: 'x', kind: k.kind, roomId: 'r1', position: [1, k.height, 1] });
+      // With no table under it a table lamp is on the floor.
+      expect(fx(l, 'x')).toEqual({ id: 'x', kind: k.kind, roomId: 'r1', position: [1, k.kind === 'table_lamp' ? 0 : k.height, 1] });
     }
     const strip = addFixture(box(), 'strip', [1, 1], { id: 's', length: 2.37, rotation: 90 });
     expect(fx(strip, 's')).toMatchObject({ length: 2.37, rotation: 90 });
@@ -924,7 +926,7 @@ describe('light types (docs/LIGHT-TYPES.md)', () => {
     expect(h('ceiling', 'floor_lamp')).toBe(0);
     expect(h('pendant', 'floor_lamp')).toBe(0);
     expect(h('pendant', 'recessed')).toBe(lampKind('recessed').height);
-    expect(h('floor_lamp', 'table_lamp')).toBe(lampKind('table_lamp').height);
+    expect(h('floor_lamp', 'table_lamp')).toBe(0); // no table there: the floor
     expect(h('table_lamp', 'pendant')).toBe(lampKind('pendant').height);
     expect(h('ceiling', 'wall')).toBe(lampKind('wall').height);
     expect(h('strip', 'ceiling', 0.4)).toBe(lampKind('ceiling').height);

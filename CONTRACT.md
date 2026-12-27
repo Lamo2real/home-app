@@ -1122,3 +1122,16 @@ VERIFIED over Hue's cloud**: nobody has yet added a real bulb this way. All thre
   Hue app. 409 `hue_room_unavailable`: Hue answers 403, 404 or 405 to the room change. 404 `not_found`: no such lamp or
   room. 503 `hue_rate_limited` during a back-off, when Hue is not asked at all. 409 `hue_not_linked` and 502
   `hue_unavailable` as elsewhere.
+
+## v1.29 (2026-12-27) — on the table
+
+Spec: `docs/LAYOUT-EDITOR.md` "On the table". Added to `Fixture` (§5), optional:
+
+```ts
+type Fixture = { /* …as before… */ standsOn?: string }; // table_lamp only: the id of the furniture it stands on
+```
+
+The API checks the id's shape only (as every layout id) and keeps what it gets. A link to a piece that is not there, to
+one with no flat top, or on another kind of lamp is not an error: the app drops it, and such a table lamp is on the floor.
+A linked lamp's `position` is still where it is drawn (its height the top of the piece), so a reader that does not know
+the field draws it right. No HTTP route changes.

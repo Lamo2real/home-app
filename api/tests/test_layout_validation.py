@@ -140,6 +140,8 @@ def _set(path: str, value: Any) -> Callable[[dict[str, Any]], None]:
         (_set("fixtures.0.id", "f" * 65), "fixtures.0.id"),
         (_set("fixtures.0.roomId", ""), "fixtures.0.roomId"),
         (_set("fixtures.0.hueLightId", "l" * 65), "fixtures.0.hueLightId"),
+        (_set("fixtures.0.standsOn", "t" * 65), "fixtures.0.standsOn"),
+        (_set("fixtures.0.standsOn", ""), "fixtures.0.standsOn"),
         (_set("furniture.0.roomId", "r" * 65), "furniture.0.roomId"),
         (_set("furniture.0.kind", "Sofa"), "furniture.0.kind"),
         (_set("furniture.0.kind", "sofa-2"), "furniture.0.kind"),
@@ -369,6 +371,17 @@ def test_every_light_type_and_its_fields_are_accepted(svc: Services, fixture: di
     status, saved = put(_with_fixture(fixture))
     assert status == 200, saved
     assert saved["fixtures"] == [fixture]  # stored exactly as sent, null shade included
+
+
+@pytest.mark.parametrize("piece", ["u1", "no-such-piece"])
+def test_what_a_table_lamp_stands_on_is_kept_as_sent(svc: Services, piece: str) -> None:
+    # CONTRACT v1.29: only the id's shape is checked. A link to nothing is no error: the web drops it.
+    lamp = _fixture_of("table_lamp", standsOn=piece)
+    status, saved = put(_with_fixture(lamp))
+    assert status == 200, saved
+    assert saved["fixtures"] == [lamp]
+    _, got, _ = call(event("GET", "/api/layout", claims=USER))
+    assert got["fixtures"] == [lamp]
 
 
 @pytest.mark.parametrize(

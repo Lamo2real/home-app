@@ -15,7 +15,7 @@ import { matchRooms, placeLights, unlinkedCopy } from '../lib/placement';
 import { isSampleHome, roomsFromHue } from '../lib/rooms-from-hue';
 import {
   cleanFixture, elementExists, emptyLayout, History, JOIN_TOLERANCE, moveFixture as moveLayoutFixture, normalizeNorth,
-  setBuilding, setFixtureHeight, setFixtureRotation, setSite, updateRoom, validLatitude, validLongitude, wallMount, withWindowIds,
+  setBuilding, setFixtureHeight, setFixtureRotation, setSite, settleLamps, standLamp, updateRoom, validLatitude, validLongitude, wallMount, withWindowIds,
   type ElementRef, type Point,
 } from '../lib/layout-edit';
 import type { Provider } from '../providers/types';
@@ -535,7 +535,12 @@ export function rebaseLayout(base: HomeLayout | null, local: HomeLayout, fresh: 
     rs = rs.map((r) => (r.id !== item.id && r.hueRoomId === item.hueRoomId ? (({ hueRoomId: _d, ...rest }) => rest)(r) : r));
   }
   next.rooms = rs;
-  return next;
+  // A table deleted or moved on one device with its lamp moved on the other: the lamps changed here stand on what is
+  // under them in the merged plan, never in the air or on nothing.
+  const were = new Map(base?.fixtures.map((x) => [x.id, canon(x)]));
+  const stood = new Set(local.fixtures.filter((x) => x.standsOn && were.get(x.id) !== canon(x)).map((x) => x.id));
+  if (stood.size) next.fixtures = next.fixtures.map((x) => (stood.has(x.id) ? standLamp(next, x) : x));
+  return settleLamps(next);
 }
 
 /** Same layout content (a save only changes the version, keeping every part). */
@@ -1611,7 +1616,9 @@ export class Store {
       if (!f) return l;
       const to: Point = [position[0], position[2]];
       const mount = f.kind === 'wall' ? wallMount(l, to) : null;
-      const moved = setFixtureHeight(moveLayoutFixture(l, fixtureId, mount?.at ?? to), fixtureId, position[1]);
+      const there = moveLayoutFixture(l, fixtureId, mount?.at ?? to);
+      // A table lamp's height is what it stands on where it was let go, not where the drag held it.
+      const moved = f.kind === 'table_lamp' ? there : setFixtureHeight(there, fixtureId, position[1]);
       return mount ? setFixtureRotation(moved, fixtureId, mount.rotation) : moved;
     });
   }
@@ -1837,7 +1844,7 @@ export class Store {
   /** The server's copy, checked. Null when it has none. */
   private async readLayout(): Promise<HomeLayout | null> {
     const loaded = await this.provider.getLayout();
-    return loaded && withCleanBuilding(withCleanSite(loaded));
+    return loaded && settleLamps(withCleanBuilding(withCleanSite(loaded)));
   }
 
   /** `local` with everything changed here since the server's last known copy, on top of `theirs`. */

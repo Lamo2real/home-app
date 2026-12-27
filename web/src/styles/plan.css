@@ -579,6 +579,8 @@
   .plan-room-key:last-child:nth-child(odd) { grid-column: 1 / -1; }
   /* What the tool does next stands just under the home: never over its top wall, nor low where a finger draws. */
   .plan-drawing { top: auto; bottom: calc(var(--plan-sheet-collapsed) + var(--plan-inset) + 146px); }
+  /* Said with the lamp's sheet open (on a table, off it): under the tools, where the sheet never covers it. */
+  .plan-drawing.plan-stand-note { top: calc(var(--plan-inset) + var(--plan-bar-h) + 6px + var(--safe-t)); bottom: auto; }
 }
 .plan-room-key { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: var(--tap); min-width: 0; padding: 0 14px; border-radius: 11px; background: var(--mat-plate); box-shadow: var(--edge), var(--h1); color: var(--ink); font-weight: 600; text-align: left; }
 .plan-room-key > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

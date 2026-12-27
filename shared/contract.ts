@@ -116,6 +116,8 @@ export type Fixture = {
   /** The mount point (docs/LIGHT-TYPES.md): ceiling point, wall-face point, floor/table-top point, strip start, track centre. */
   position: [number, number, number];
   hueLightId?: string;
+  /** v1.29, table_lamp only: the id of the piece of furniture whose flat top it stands on. Absent: on nothing drawn. */
+  standsOn?: string;
   // v1.5, all optional; absent means the kind's default. Only on the kinds named; the API refuses others.
   /** wall, spot, track, strip: degrees about the vertical axis, plan view, -360..360. Default 0. */
   rotation?: number;
