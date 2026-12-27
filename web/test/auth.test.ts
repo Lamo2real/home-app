@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { Auth, AuthError, PASSWORD_RULES } from '../src/auth/auth';
+import { Auth, AuthError, PASSWORD_RULES, passwordProblem } from '../src/auth/auth';
 import { memoryStorage } from './fake-provider';
 
 type Call = { target: string; body: Record<string, any> };
@@ -74,6 +74,32 @@ describe('in-app sign-in', () => {
     expect(step.kind).toBe('mfa');
     await auth.confirmMfa(step as never, '123 456');
     expect(calls[1]!.body.ChallengeResponses.SOFTWARE_TOKEN_MFA_CODE).toBe('123456');
+  });
+
+  it('signs up with the name only as an attribute, confirms with the code and can send a new one', async () => {
+    const { calls, fetcher } = fakeCognito(() => ({ json: {} }));
+    const auth = new Auth({ clientId: 'c' }, 'eu-north-1', fetcher);
+    await auth.signUp('Kim', ' Kim@Example.com ', 'pw');
+    await auth.confirmSignUp('Kim@Example.com', '123 456');
+    await auth.resendCode('Kim@Example.com');
+    expect(calls).toEqual([
+      // `email` must not be sent: the app client may not write it (infra/auth.tf). Cognito takes it from the username.
+      { target: 'SignUp', body: { ClientId: 'c', Username: 'kim@example.com', Password: 'pw', UserAttributes: [{ Name: 'name', Value: 'Kim' }] } },
+      { target: 'ConfirmSignUp', body: { ClientId: 'c', Username: 'kim@example.com', ConfirmationCode: '123456' } },
+      { target: 'ResendConfirmationCode', body: { ClientId: 'c', Username: 'kim@example.com' } },
+    ]);
+    expect(auth.hasSession).toBe(false);
+  });
+
+  it('the password list takes the symbols Cognito takes, and no space at the ends', () => {
+    expect(passwordProblem('Solrosenärfin12')).toBe('Your password needs everything on the list.'); // ä is no symbol to Cognito
+    for (const good of ['Abcdefghij1!', 'Abcdefghij1-', 'Abcdefghij1\\', 'Abcdefghij1]', 'Abcde fghij1']) expect(passwordProblem(good), good).toBeNull();
+    expect(passwordProblem(' Abcdefghij1!')).toBe('Take out the space at the start or end of your password.');
+  });
+
+  it('a code typed for an account that is already confirmed counts as done', async () => {
+    const done = fakeCognito(() => ({ status: 400, json: { __type: 'NotAuthorizedException', message: 'User cannot be confirmed. Current status is CONFIRMED' } }));
+    await expect(new Auth({ clientId: 'c' }, 'eu-north-1', done.fetcher).confirmSignUp('a@b.co', '123456')).resolves.toBeUndefined();
   });
 
   it('turns Cognito errors into plain words, without revealing whether an account exists', async () => {
