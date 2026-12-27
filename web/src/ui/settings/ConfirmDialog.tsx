@@ -40,7 +40,7 @@ export function dialogOpener(explicit?: HTMLElement | null): HTMLElement | null 
   return lastPressed && document.contains(lastPressed) ? lastPressed : null;
 }
 
-const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+export const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 export type ConfirmProps = {
   /** A question: "Disconnect your lights?" */
