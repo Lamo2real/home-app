@@ -291,7 +291,8 @@
 .plan-panel-tip { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px 8px; padding: 6px 6px 6px 12px; border-radius: var(--r2); background: var(--slot); box-shadow: var(--cut); font-size: var(--fs-s); line-height: 1.35; }
 .plan-panel-tip > span { flex: 1 1 14em; min-width: 0; }
 /* Above the sheet's grab, which lies over the whole head. */
-.plan-panel-tip > button { flex: none; position: relative; z-index: 1; min-width: var(--tap); min-height: var(--tap); }
+/* One pixel over a finger's height: between two pixels, 48 can measure as 47.99998. */
+.plan-panel-tip > button { flex: none; position: relative; z-index: 1; min-width: var(--tap); min-height: calc(var(--tap) + 1px); }
 .plan-panel-head > .plan-panel-tip { grid-column: 1 / -1; }
 .plan-panel-head:has(> .plan-panel-tip) > .plan-panel-more { margin-right: 0; }
 .plan-panel-body > .plan-panel-tip { margin-bottom: 14px; }
