@@ -1,13 +1,12 @@
-import { AlarmClock, ArrowLeft, Building2, ChevronRight, CircleHelp, Download, HeartHandshake, House, Lightbulb, ListChecks, MailX, Sun, ToggleRight, UserRound, Users, type LucideIcon } from 'lucide-react';
+import { ArrowLeft, Building2, ChevronRight, CircleHelp, Download, HeartHandshake, House, Lightbulb, ListChecks, MailX, PencilRuler, Sun, ToggleRight, UserRound, Users, type LucideIcon } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { buildingStatus } from '../../lib/building';
 import { putOnLine, useInstall } from '../../lib/install';
 import { areaName } from '../../lib/places';
 import type { Site } from '../../../../shared/contract';
 import { navigate, useApp } from '../context';
-import { SPLIT_QUERY, useMediaQuery } from '../media';
+import { PHONE_QUERY, SPLIT_QUERY, useMediaQuery } from '../media';
 import { AppScreen, HelpScreen, HomeScreen, LightsScreen, MeScreen, StatusText, StopEmailsScreen, SunScreen, useHasAccount, type SettingsProps, type Tone } from './Screens';
-import { AutomationsScreen } from '../automations/AutomationsScreen';
 import { DevicesScreen } from '../devices/DevicesScreen';
 import { BuildingScreen } from './BuildingScreen';
 import { CreditsScreen } from './Credits';
@@ -17,7 +16,7 @@ import { SubHeadingLevel } from './headings';
 import { SETTINGS, screenLabel, settingsPath, visibleScreens, type ScreenId } from './routes';
 
 const ICON: Record<ScreenId, LucideIcon> = {
-  start: ListChecks, lights: Lightbulb, devices: ToggleRight, automations: AlarmClock, home: House, sun: Sun, building: Building2, app: Download, people: Users, me: UserRound, emails: MailX, help: CircleHelp, credits: HeartHandshake,
+  start: ListChecks, lights: Lightbulb, devices: ToggleRight, home: House, sun: Sun, building: Building2, app: Download, people: Users, me: UserRound, emails: MailX, help: CircleHelp, credits: HeartHandshake,
 };
 
 /** With room for both: the list on the left, the chosen screen on the right. */
@@ -51,7 +50,6 @@ function useStatuses(setup: ReturnType<typeof useSetup>, email?: string): Record
       : me?.hue.linked ? { tone: 'ok', text: `Connected · ${lights} ${lights === 1 ? 'light' : 'lights'}` }
       : { tone: 'warn', text: 'Not connected yet. Open to connect' },
     devices: { tone: 'info', text: 'Switches, sensors and lamps' },
-    automations: { tone: 'info', text: 'Wake up, sleep and timers' },
     home: { tone: 'info', text: `${rooms} ${rooms === 1 ? 'room' : 'rooms'}` },
     sun: sunStatus(layout.site, northConfirmed),
     building: layout.building ? { tone: 'ok', text: buildingStatus(layout.building) } : { tone: 'warn', text: 'Not chosen yet' },
@@ -67,6 +65,7 @@ function useStatuses(setup: ReturnType<typeof useSetup>, email?: string): Record
 /**
  * Settings (docs/INSTALL-AND-SETTINGS.md §2): a list of big rows, each opening one screen.
  * Phone and upright tablet: list → screen → back. Wider: the list stays on the left, the screen shows on the right.
+ * A phone's bar has no Plan: the first row, Draw my home, opens it.
  */
 export function SettingsPage({ screen: asked, ...props }: SettingsProps & { screen: ScreenId | null }) {
   // People is the owner's (and the demo's): anyone else who types its address sees the list.
@@ -75,6 +74,7 @@ export function SettingsPage({ screen: asked, ...props }: SettingsProps & { scre
   const mails = useHasAccount();
   const screen = (asked === 'people' && !owner) || (asked === 'start' && !setup.applies) || (asked === 'emails' && !mails) ? null : asked;
   const wide = useWide();
+  const phone = useMediaQuery(PHONE_QUERY);
   const { installed } = useInstall();
   const mode = useApp((s) => s.mode);
   const statuses = useStatuses(setup, props.email);
@@ -115,6 +115,18 @@ export function SettingsPage({ screen: asked, ...props }: SettingsProps & { scre
           {(wide || !open) && (
             <nav aria-label="Settings">
               <ul className="set-list" ref={list}>
+                {phone && (
+                  <li>
+                    <button className="set-row-btn" onClick={() => navigate('/plan')}>
+                      <span className="set-row-icon" data-screen="draw"><PencilRuler size={22} aria-hidden="true" /></span>
+                      <span className="set-row-text">
+                        <span className="set-row-name">Draw my home</span>
+                        <StatusText tone="info">Walls, rooms and lamps</StatusText>
+                      </span>
+                      <ChevronRight className="set-row-go" size={20} aria-hidden="true" />
+                    </button>
+                  </li>
+                )}
                 {rows.map((id) => {
                   const Icon = ICON[id];
                   const s = statuses[id];
@@ -159,7 +171,6 @@ function Screen({ id, ...props }: SettingsProps & { id: ScreenId }) {
     case 'start': return <SetupScreen />;
     case 'lights': return <LightsScreen {...props} />;
     case 'devices': return <DevicesScreen />;
-    case 'automations': return <AutomationsScreen />;
     case 'home': return <HomeScreen />;
     case 'sun': return <SunScreen />;
     case 'building': return <BuildingScreen />;

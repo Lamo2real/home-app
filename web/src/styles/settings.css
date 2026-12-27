@@ -25,6 +25,7 @@
 .set-row-icon { --own: #6b6258; }
 .set-row-icon[data-screen='start'] { --own: #2f6f4f; }
 .set-row-icon[data-screen='lights'] { --own: #a8690f; }
+.set-row-icon[data-screen='draw'] { --own: #46627a; }
 .set-row-icon[data-screen='home'] { --own: #a5503a; }
 .set-row-icon[data-screen='sun'] { --own: #2f7191; }
 .set-row-icon[data-screen='building'] { --own: #7d6546; }

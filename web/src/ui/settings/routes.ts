@@ -1,16 +1,18 @@
 /**
  * Settings routes (docs/INSTALL-AND-SETTINGS.md §2): the list at /settings and one screen per row at
- * /settings/<id>. Pure helpers, for the Shell, the sign-in gate and tests.
+ * /settings/<id>. Also which tab any path lights, and a room's own address. Pure helpers, for the Shell, the sign-in gate
+ * and tests.
  */
+import type { GroupId } from '../../../../shared/contract';
 
-export type ScreenId = 'start' | 'lights' | 'devices' | 'automations' | 'home' | 'sun' | 'building' | 'app' | 'people' | 'me' | 'emails' | 'help' | 'credits';
+
+export type ScreenId = 'start' | 'lights' | 'devices' | 'home' | 'sun' | 'building' | 'app' | 'people' | 'me' | 'emails' | 'help' | 'credits';
 
 /** The rows of the Settings list, in order. */
 export const SCREENS: readonly { id: ScreenId; label: string }[] = [
   { id: 'start', label: 'Getting started' },
   { id: 'lights', label: 'My lights' },
-  { id: 'devices', label: 'Switches and devices' },
-  { id: 'automations', label: 'Automations' },
+  { id: 'devices', label: 'Switches and sensors' },
   { id: 'home', label: 'My home' },
   { id: 'sun', label: 'Sun and weather' },
   { id: 'building', label: 'My building' },
@@ -51,9 +53,15 @@ export function visibleScreens(installed: boolean, owner = false, setup = false,
     .filter((id) => (id !== 'app' || !installed) && (id !== 'people' || owner) && (id !== 'start' || setup) && (id !== 'emails' || mails));
 }
 
-/** The tab a path lights up. Settings, its screens and /get-app all light Settings. */
+/** A room's or group's own screen. */
+export const roomPath = (id: GroupId) => `/rooms/${id}`;
+/** The room or group /rooms/<id> opens, or null. */
+export const roomOf = (path: string): GroupId | null => /^\/rooms\/([^/]+)\/?$/.exec(path)?.[1] ?? null;
+
+/** The tab a path lights up. Settings, its screens and /get-app all light Settings; a room's screen lights Rooms. */
 export function tabFor(path: string, tabs: readonly string[]): string {
   if (isSettingsPath(path) || path === '/get-app') return SETTINGS;
+  if (roomOf(path)) return '/rooms';
   return tabs.includes(path) ? path : '/';
 }
 

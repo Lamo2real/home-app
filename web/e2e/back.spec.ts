@@ -67,13 +67,17 @@ test('closed by its own key, the arrow or Escape, nothing is left for Back; room
   await expect(page).toHaveURL(/\/rooms/);
 });
 
-test('a reload shows the whole home with no steps left over; the tour and other pages go back to the room', async ({ page }) => {
+test('a reload shows the whole home with no steps left over; the tour and other pages go back to the room', async ({ page }, info) => {
   await open(page);
   await openRoom(page, 'kitchen');
   await expect.poll(() => steps(page)).toBe(1);
-  await page.locator('nav.tabbar .tab, aside.sidebar .nav-item').filter({ hasText: 'Plan', visible: true }).click();
+  await goTo(page, 'Plan', isPhone(info));
   await expect(page).toHaveURL(/\/plan$/);
   await page.goBack();
+  if (isPhone(info)) { // a phone goes to the Plan by way of Settings, which is one more step back
+    await expect(page).toHaveURL(/\/settings$/);
+    await page.goBack();
+  }
   await expect(room(page, /^Kitchen/)).toBeVisible();
   // The tour, and back from it.
   await page.evaluate(() => { history.pushState(null, '', '/tour'); window.dispatchEvent(new PopStateEvent('popstate')); });

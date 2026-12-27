@@ -75,6 +75,8 @@ load the wall is plain. It is not in the service worker's first download.
   moved) is `--mark`, a layer of its own, so the lamp's light never puts it out.
 - **Photograph** (`<Photo>`, `.photo`): a picture on a mount, always 3 wide to 2 high.
 - **Room parts** (`ui/parts/room.tsx`): what a room's lamps do in words, its dimmer, one line per lamp.
+- **How bright, how warm** (`ui/parts/light-keys.tsx`): four picture keys, a slider and its number. Pressing the number
+  opens the **number pad** (`NumberPad.tsx`) in the same plate. **Colours** (`ColourBeads.tsx`): eight with their names.
 
 ## True lamp light
 
@@ -104,9 +106,11 @@ cream at night, as it does at home. Only a lamp that is on and answers shines.
 
 ## The frame
 
-`shell.css`. A computer has the side plate: the five pages, then the rooms with their opal and switch, then the download
-key. A phone has the five pages at the bottom. The chosen page lies on a blue enamel plate that slides to the next one.
-Each page has its own title in the browser's tab ("Rooms, Lumen"; `pageTitle` in `Shell.tsx`).
+`shell.css`. A computer has the side plate: the six pages (Home, Rooms, Scenes, Clock, Plan, Settings), then the rooms
+with their opal and switch, then the download key. A phone has five at the bottom: the Plan opens from the first row of
+Settings, **Draw my home**, and Settings stays lit there. A button's own page (`/go/<id>`) has neither. The chosen page
+lies on a blue enamel plate that slides to the next one. Each page has its own title in the browser's tab
+("Rooms, Lumen"; `pageTitle` in `Shell.tsx`).
 
 Without internet a note says so in full for 6 seconds, then it is one small word, "Offline". It catches no press, stands
 below the tools on the Plan, and says it in full again when a lamp could not be asked. The demo's lamps are pretend and

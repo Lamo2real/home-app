@@ -3,19 +3,19 @@
  */
 import { Images, Power } from 'lucide-react';
 import { useMemo } from 'react';
-import type { AppScene, Room } from '../../../shared/contract';
+import type { Room } from '../../../shared/contract';
 import { matchRooms } from '../lib/placement';
 import { photoName, usePhotosComing } from '../lib/photo-store';
 import { photosUrl, roomPhotosSupported } from '../lib/room-photos';
-import { activeScene, goesDark, intendedHome } from '../lib/scenes';
 import { navigate, useApp, useAppStore } from './context';
 import { Inspector } from './Inspector';
 import { useMediaQuery } from './media';
 import { useWave } from './motion';
-import { ConnectHue, NoLamps, NOT_ON_PLAN } from './parts/empty';
+import { ConnectHue, NoLamps } from './parts/empty';
 import { useGlow } from './parts/lamp';
 import { Photo } from './parts/Photo';
 import { LampRow, RoomDimmer, RoomWords, useRoomSum } from './parts/room';
+import { PAIR_QUERY, RoomScenes } from './parts/room-scenes';
 
 export function RoomsPage() {
   const home = useApp((s) => s.home);
@@ -63,7 +63,7 @@ export function RoomsPage() {
 }
 
 /** Rooms side by side, and their lamps two in a line (styles/pages.css). */
-const PAIR_QUERY = '(min-width: 1180px)', TWO_LAMPS_QUERY = '(min-width: 1400px)';
+const TWO_LAMPS_QUERY = '(min-width: 1400px)';
 
 function RoomPanel({ room, wait, spare }: { room: Room; wait?: boolean; spare?: boolean }) {
   const store = useAppStore();
@@ -105,29 +105,5 @@ function RoomPanel({ room, wait, spare }: { room: Room; wait?: boolean; spare?: 
         {real && <RoomScenes room={room} planRoom={layoutRoomId} ask={!wait} many={!!spare} />}
       </div>
     </section>
-  );
-}
-
-/**
- * Three scenes for this room alone (`many`: six), one press each, always three in a row, so every key on the page is as wide as the next.
- * Their pictures are of this very room (`planRoom`), and come in together: until all are there each is the same plain mount.
- */
-function RoomScenes({ room, planRoom, ask, many }: { room: Room; planRoom: string | null; ask: boolean; many: boolean }) {
-  const store = useAppStore();
-  const home = useApp((s) => s.home), pending = useApp((s) => s.pending);
-  const wide = useMediaQuery(PAIR_QUERY);
-  const all = store.scenes;
-  const can = home ? ['reading', 'evening', 'dinner', 'work', 'movie', 'night'].flatMap((id) => all.filter((s) => s.id === id && !goesDark(s, home, room.id))) : [];
-  const shown = can.slice(0, many && can.length >= 6 ? 6 : 3), of = (s: AppScene) => ({ kind: 'scene', id: s.id, room: planRoom ?? NOT_ON_PLAN, small: true }) as const;
-  const coming = usePhotosComing(shown.map((s) => photoName(of(s))));
-  if (!wide || !home || !room.lightIds.length) return null;
-  const active = activeScene(all, intendedHome(home, pending), room.id);
-  return (
-    <div className="room-scenes" role="group" aria-label={`Scenes for ${room.name}`}>
-      <p className="room-scenes-title" aria-hidden="true">Scenes for this room</p>
-      {shown.map((s) => <button key={s.id} className="chip" aria-pressed={active === s.id} aria-label={`${s.name} in ${room.name}`} onClick={() => store.applyScene(s.id, room.id)}>
-        <Photo of={of(s)} light={s.swatch} ask={ask} wait={coming} /><span className="chip-text">{s.name}</span>
-      </button>)}
-    </div>
   );
 }

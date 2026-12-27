@@ -136,8 +136,11 @@ declare global {
 /** The app's main navigation: the tab bar on a phone, the sidebar elsewhere. */
 export const tabs = (page: Page, phone: boolean) => (phone ? page.locator('nav.tabbar') : page.locator('aside.sidebar nav'));
 
-export async function goTo(page: Page, name: 'Home' | 'Rooms' | 'Plan' | 'Scenes' | 'Settings', phone: boolean) {
-  await tabs(page, phone).getByRole('button', { name }).click();
+/** A phone's bar has no Plan: it opens from the first row of Settings, "Draw my home". */
+export async function goTo(page: Page, name: 'Home' | 'Rooms' | 'Plan' | 'Scenes' | 'Clock' | 'Settings', phone: boolean) {
+  const viaSettings = phone && name === 'Plan';
+  await tabs(page, phone).getByRole('button', { name: viaSettings ? 'Settings' : name }).click();
+  if (viaSettings) await page.getByRole('navigation', { name: 'Settings' }).getByRole('button', { name: /^Draw my home/ }).click();
 }
 
 /** Waits until the store has loaded the home. */

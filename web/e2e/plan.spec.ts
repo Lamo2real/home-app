@@ -24,12 +24,12 @@ async function emptyPlan(page: Page) {
 
 test.beforeEach(async ({ page }) => { await openPlan(page); });
 
-test('the Plan tab sits between Rooms and Scenes and shows the sample home', async ({ page }, info) => {
+test('the Plan is a tab on a computer and part of Settings on a phone, and shows the sample home', async ({ page }, info) => {
   const errors = watchErrors(page);
   const nav = tabs(page, isPhone(info));
   const names = await nav.getByRole('button').allInnerTexts();
-  expect(names.map((n) => n.trim())).toEqual(['Home', 'Rooms', 'Plan', 'Scenes', 'Settings']);
-  await expect(nav.getByRole('button', { name: 'Plan' })).toHaveAttribute('aria-current', 'page');
+  expect(names.map((n) => n.trim())).toEqual(isPhone(info) ? ['Home', 'Rooms', 'Scenes', 'Clock', 'Settings'] : ['Home', 'Rooms', 'Scenes', 'Clock', 'Plan', 'Settings']);
+  await expect(nav.getByRole('button', { name: isPhone(info) ? 'Settings' : 'Plan' })).toHaveAttribute('aria-current', 'page');
   await expect(page.locator('.pl-hit[data-hit="wall"]')).toHaveCount(11);
   await expect(page.locator('[data-wall-label="0"]')).toHaveText('10.4 m');
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);

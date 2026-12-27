@@ -8,8 +8,7 @@ import type { HomeLayout } from '../../shared/contract';
 const SAMPLE = JSON.parse(readFileSync(new URL('../src/engine/demo-layout.json', import.meta.url), 'utf8')) as HomeLayout;
 const ROWS = [
   { id: 'lights', name: 'My lights' },
-  { id: 'devices', name: 'Switches and devices' },
-  { id: 'automations', name: 'Automations' },
+  { id: 'devices', name: 'Switches and sensors' },
   { id: 'home', name: 'My home' },
   { id: 'sun', name: 'Sun and weather' },
   { id: 'building', name: 'My building' },
@@ -75,8 +74,17 @@ test('every row opens its screen, and the back button returns to the list', asyn
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/settings?demo=1');
   await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
-  await expect(list(page).getByRole('button')).toHaveCount(ROWS.length);
+  // A phone's list starts with the way to the Plan, which a computer has as a tab.
+  await expect(list(page).getByRole('button')).toHaveCount(ROWS.length + (phone ? 1 : 0));
   expect(await smallTargets(page)).toEqual([]);
+  if (phone) {
+    await expect(list(page).getByRole('button').first()).toHaveText(/^Draw my home/);
+    await row(page, 'Draw my home').click();
+    await expect(page).toHaveURL(/\/plan$/);
+    await expect(page.locator('nav.tabbar .tab[aria-current="page"]')).toHaveText(/Settings/);
+    await page.locator('nav.tabbar .tab', { hasText: 'Settings' }).click();
+    await expect(list(page)).toBeVisible();
+  }
 
   for (const { id, name } of ROWS) {
     await row(page, name).click();

@@ -1,5 +1,5 @@
-/** The frame round every screen (docs/LOOK.md "The frame"): the side wall with its keys on a computer, five keys along the bottom of a phone. */
-import { CircleCheck, Download, House, Lamp, LayoutGrid, PencilRuler, SlidersHorizontal } from 'lucide-react';
+/** The frame round every screen (docs/LOOK.md "The frame"): the side wall with its six keys on a computer, five keys along the bottom of a phone. */
+import { AlarmClock, CircleCheck, Download, House, Lamp, LayoutGrid, PencilRuler, SlidersHorizontal } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { DOWNLOADS } from '../lib/downloads';
 import { getAppLabel, noteInstalledSeen, useInstall } from '../lib/install';
@@ -10,6 +10,8 @@ import { navigate, useApp, useAppStore, viewLight } from './context';
 import { GetAppPage } from './GetApp';
 import { goId } from '../lib/shortcuts';
 import { GoPage } from './GoPage';
+import { AutomationsScreen } from './automations/AutomationsScreen';
+import { RoomScreen } from './rooms/RoomScreen';
 import { RoomsPage, ScenesPage } from './Pages';
 import { UndoBar } from './UndoBar';
 import { ImportPage } from './import/ImportPage';
@@ -18,7 +20,7 @@ import { WindowViewsPage } from './import/WindowViewsPage';
 import { Opal, useGlow } from './parts/lamp';
 import { PlanPage } from './Plan';
 import { ScanFlow } from './ScanFlow';
-import { screenFor, screenLabel, tabFor } from './settings/routes';
+import { roomOf, screenFor, screenLabel, SETTINGS, tabFor } from './settings/routes';
 import { SettingsPage } from './settings/SettingsPage';
 import { hueNotLinked, Stage } from './Stage';
 import { Tour, type TourEngine } from './Tour';
@@ -29,10 +31,13 @@ import { InstallDone, WelcomeCard } from './Welcome';
 const TABS = [
   { path: '/', label: 'Home', Icon: House },
   { path: '/rooms', label: 'Rooms', Icon: LayoutGrid },
-  { path: '/plan', label: 'Plan', Icon: PencilRuler },
   { path: '/scenes', label: 'Scenes', Icon: Lamp },
+  { path: '/clock', label: 'Clock', Icon: AlarmClock },
+  { path: '/plan', label: 'Plan', Icon: PencilRuler },
   { path: '/settings', label: 'Settings', Icon: SlidersHorizontal },
 ] as const;
+/** A phone's bar has no Plan: it opens from Settings ("Draw my home"), and the Settings tab is lit there. */
+const BAR = TABS.filter((t) => t.path !== '/plan');
 
 /** What each page of its own is called in the browser's tab, its history and to a screen reader. */
 const PAGES: Record<string, string> = {
@@ -40,7 +45,7 @@ const PAGES: Record<string, string> = {
 };
 export function pageTitle(path: string): string {
   const screen = screenFor(path);
-  if (goId(path)) return 'Shortcut, Lumen';
+  if (goId(path)) return 'Button, Lumen';
   return `${PAGES[path] ?? (screen ? screenLabel(screen) : TABS.find((t) => t.path === tabFor(path, TABS.map((x) => x.path)))!.label)}, Lumen`;
 }
 
@@ -72,10 +77,12 @@ export function Shell(props: { email?: string; onSignOut?: () => void; onSignIn?
   const importing = path === '/plan/import' || path === '/plan/photos' || path === '/plan/window';
   const tab = importing ? '/plan' : tabFor(path, TABS.map((t) => t.path));
   const current = getApp ? null : tab;
+  const barTab = tab === '/plan' ? SETTINGS : tab;
+  const room = roomOf(path);
   const screen = screenFor(path) ?? null;
   // The home tour (docs/TOUR.md) is part of the Home tab: /tour falls to '/' in tabFor, so a reload lands in it.
   const touring = path === '/tour';
-  // A shortcut's link (/go/<id>) opens over Home, which tabFor gives it.
+  // A button's link (/go/<id>) is a page of its own, with no tabs.
   const go = goId(path);
   const [engine, setEngine] = useState<TourEngine>({ house: null, failed: false, quality: 'high' });
 
@@ -84,10 +91,10 @@ export function Shell(props: { email?: string; onSignOut?: () => void; onSignIn?
   useEffect(() => { document.title = pageTitle(path); return () => { document.title = 'Lumen'; }; }, [path]);
   // The highlight under the chosen tab slides from the old tab to the new one (docs/MOTION.md).
   const [navRef, navBox, navStill] = useIndicator<HTMLElement>(current);
-  const [barRef, barBox, barStill] = useIndicator<HTMLElement>(tab);
+  const [barRef, barBox, barStill] = useIndicator<HTMLElement>(barTab);
 
   return (
-    <div className="shell" data-tour={touring || undefined}>
+    <div className="shell" data-tour={touring || undefined} data-go={go ? true : undefined}>
       <aside className="sidebar" aria-label="Navigation">
         <div className="brand">
           <BrandMark />
@@ -110,13 +117,14 @@ export function Shell(props: { email?: string; onSignOut?: () => void; onSignIn?
       </aside>
 
       <main className="main" data-home={current === '/' || undefined}>
-        {current === '/' && !touring && <h1 className="sr-only">Home</h1>}
-        <Stage visible={current === '/'} touring={touring} onEngine={setEngine} />
+        {current === '/' && !touring && !go && <h1 className="sr-only">Home</h1>}
+        <Stage visible={current === '/' && !go} touring={touring} onEngine={setEngine} />
         {touring && <Tour {...engine} />}
-        {current === '/rooms' && <RoomsPage />}
+        {current === '/rooms' && (room ? <RoomScreen key={room} groupId={room} onClose={() => navigate('/rooms')} /> : <RoomsPage />)}
         {current === '/plan' && (!importing ? <PlanPage />
           : path === '/plan/photos' ? <RoomPhotosPage /> : path === '/plan/window' ? <WindowViewsPage /> : <ImportPage />)}
         {current === '/scenes' && <ScenesPage />}
+        {current === '/clock' && <AutomationsScreen />}
         {current === '/settings' && <SettingsPage {...props} screen={screen} />}
         {getApp && <GetAppPage />}
         {/* Never over a lamp's sheet: the card steps aside while a lamp is chosen and comes back after. */}
@@ -145,8 +153,8 @@ export function Shell(props: { email?: string; onSignOut?: () => void; onSignIn?
 
       <nav className="tabbar" aria-label="Navigation" ref={barRef}>
         <Indicator className="tab-ind" box={barBox} still={barStill} />
-        {TABS.map(({ path: p, label, Icon }) => (
-          <button key={p} className="tab" aria-current={tab === p ? 'page' : undefined} onClick={() => navigate(p)}>
+        {BAR.map(({ path: p, label, Icon }) => (
+          <button key={p} className="tab" aria-current={barTab === p ? 'page' : undefined} onClick={() => navigate(p)}>
             <Icon size={22} strokeWidth={1.8} aria-hidden="true" />
             {label}
           </button>

@@ -11,6 +11,11 @@ import { groupById, HOME_GROUP, HOME_GROUP_NAME } from './groups';
 import { planLook, type Planned } from './looks';
 import { planScene } from './scenes';
 
+/** The "How bright?" keys: word, percent. */
+export const BRIGHT_KEYS = [['Tiny', 10], ['Low', 40], ['Bright', 70], ['Full', 100]] as const;
+/** The "How warm?" keys: word, Kelvin. */
+export const WARM_KEYS = [['Candle', 2200], ['Warm', 2700], ['Soft', 4000], ['Cool', 5500]] as const;
+
 /** "I'm leaving" and "I'm home" stand in for location automations, which a web app cannot run. */
 export const DEFAULT_SHORTCUTS: readonly Shortcut[] = [
   { id: FIXED_SHORTCUTS.leaving, name: 'I’m leaving', pinned: false, action: { type: 'set', groupId: HOME_GROUP, on: false } },
