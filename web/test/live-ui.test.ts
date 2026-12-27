@@ -8,6 +8,7 @@ import { StoreContext, useApp } from '../src/ui/context';
 import { fmtCoord, geolocationError, LocationSettings, parseCoordinate } from '../src/ui/LocationSettings';
 import { bearingFrom, NorthCompass } from '../src/ui/plan/NorthCompass';
 import { LivePrompt, SkyReadout } from '../src/ui/SkyReadout';
+import { memoryStorage } from './fake-provider';
 import { hueStore } from './helpers';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -48,7 +49,8 @@ function type(i: HTMLInputElement, value: string) {
   i.dispatchEvent(new Event('input', { bubbles: true }));
 }
 
-beforeEach(() => { history.replaceState(null, '', '/settings'); });
+// Each test starts with nothing kept on the device: Node 22 (CI) keeps localStorage between tests, newer Node does not.
+beforeEach(() => { history.replaceState(null, '', '/settings'); vi.stubGlobal('localStorage', memoryStorage()); });
 afterEach(async () => {
   await act(async () => root?.unmount());
   root = null;
