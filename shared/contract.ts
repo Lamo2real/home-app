@@ -204,6 +204,15 @@ export type ApiError = { error: { code: string; message: string } };
 /** v1.27 `GET /api/hue/search`: whether the bridge is still looking for new lamps (docs/HUE.md "Finding new lamps"). */
 export type LampSearch = { active: boolean };
 
+/**
+ * v1.28 what a lamp's Hue QR code holds (docs/HUE.md "Finding new lamps"): its Zigbee address (8 bytes with colons) and
+ * its install code (36 hex). The code is the lamp's secret: never logged, stored or put in a URL.
+ */
+export type InstallCode = { mac: string; code: string };
+
+/** v1.28 `POST /api/hue/identify`: the lamp with that address, or null when Hue knows none. */
+export type LampIdentity = { lightId: string | null };
+
 export type MeResponse = {
   user: { sub: string; email?: string; owner?: boolean }; // v1.16: owner = may open Settings → People
   hue: { linked: boolean; bridgeId?: string; linkedAt?: string; clientConfigured: boolean };

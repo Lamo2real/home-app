@@ -88,6 +88,8 @@ device" does, and asks which room each found lamp is in.
 | Find the search service | `GET /route/clip/v2/resource/zigbee_device_discovery` → `data[0].id`, `status` `ready` or `active` | `hue/lamps.py` |
 | Start | `PUT …/zigbee_device_discovery/{id}` `{"action":{"action_type":"search"}}`, with a code also `"search_codes":["1A2B3C"]` inside `action` | `search_body` |
 | Choose a room | `PUT …/room/{id}` `{"children":[…]}`: the whole list, with the lamp's **device**; a device is in one room | `room_changes` |
+| Start with a QR's install code | `PUT …/zigbee_device_discovery/{id}` `{"add_install_codes":{"install_codes":[{"mac_address":"…","ic":"<36 hex>"}]}}`, then the search | `add_install_code` |
+| Which lamp is at an address | `GET /route/clip/v2/resource`: `zigbee_connectivity` has `mac_address` and `owner` (device), the device's `services` has the light | `lamp_at` |
 
 The code is the six characters (0-9, A-F) printed on a lamp; a typed letter O is read as 0.
 `search_allow_default_link_key` is never sent: it lets a lamp join with the well-known Zigbee key. A room move
@@ -98,6 +100,13 @@ before 10 s, and stops after 2 minutes. A bridge with no search service, or a 40
 
 A new lamp that Hue has in no room yet is still given a place on the plan when it appears
 (docs/LAYOUT-EDITOR.md "Lamps that are not on the plan"). Choosing its room moves it to that room on the plan too.
+
+**A scanned lamp** (CONTRACT.md v1.28). `POST /api/hue/identify` only reads, so it names a lamp Hue already has
+(one added in the Hue app too) whatever the bridge does with install codes. A search given a QR's install code first
+looks for `add_install_codes` on the search service. If the bridge refuses the code on its own, it is sent once more
+with the search in the same `PUT`. No such field, or a refusal, is `hue_code_refused`: add the lamp in the Hue app,
+then scan it again. The install code is the lamp's secret: it goes from the request to the bridge and is never
+logged, stored or put in a URL or an error.
 
 The shapes come from community copies, not from Philips' own pages: openhue-api
 (`github.com/openhue/openhue-api` `src/zigbee_device_discovery/`), aiohue
@@ -111,6 +120,7 @@ The shapes come from community copies, not from Philips' own pages: openhue-api
 3. That the cloud accepts the room `PUT` from this app.
 4. That the Remote API has no event stream, so the app has to poll; a found lamp may show up later than the search.
 5. A lamp still paired with another bridge may not be found at all until it is reset or added by its code.
+6. That a bridge takes a QR's install code (`add_install_codes`) through the cloud. Only a real bulb can tell.
 
 **How the owner tries it.** Take a spare or reset Hue bulb, screw it in near the bridge and switch it on. Press
 **Find new lamps** and wait. If it is found, choose its room and check in the Hue app that it is in that room and
@@ -165,3 +175,6 @@ Unlinking (`DELETE /api/hue/link`) only forgets them on our side. To also revoke
 11. **Find new lamps** with a spare bulb (see "Finding new lamps"): it is found, or the screen says how to add it.
 12. Choose the found lamp's room: the Hue app shows it there, and every lamp that was in the room still is.
 13. Search with the 6-character code of a second bulb, if there is one.
+14. Scan the QR code of a lamp that is already added: Lumen says which one it is.
+15. Scan the QR code of a new bulb and add it: it is found, or the screen says to add it in the Hue app (CloudWatch
+    says `hue takes no install codes` or `hue refused the install code`, never the code).

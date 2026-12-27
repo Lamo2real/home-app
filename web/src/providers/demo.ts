@@ -1,7 +1,7 @@
 /** The demo home and site: pretend lights with no backend, used by `?demo=1` (docs/INSTALL-AND-SETTINGS.md). */
 import type {
   AppScene, Building, CommandResult, DaylightResponse, DaylightSettings, DaylightStatus, HomeLayout, HomeState,
-  LampSearch, Light, LightCommand, MeResponse, Site, SkyResponse, Person,
+  InstallCode, LampIdentity, LampSearch, Light, LightCommand, MeResponse, Site, SkyResponse, Person,
 } from '../../../shared/contract';
 import demoLayout from '../engine/demo-layout.json';
 import { planToEnu, type BuildingCandidate, type P2 } from '../lib/building';
@@ -97,6 +97,16 @@ export const DEMO_NEW_LAMP: Light = {
 export const DEMO_FOUND_MS = 4000;
 export const DEMO_SEARCH_MS = 8000;
 
+/**
+ * Scanning in the demo (docs/HUE.md "Finding new lamps"): two pretend QR codes, made up. The first is on a lamp the
+ * demo home has already; searching with the second (or any other) adds one more pretend lamp, which then has its
+ * address.
+ */
+export const DEMO_KNOWN_QR: InstallCode = { mac: '00:00:00:00:00:00:00:01', code: '0'.repeat(36) };
+export const DEMO_NEW_QR: InstallCode = { mac: '00:00:00:00:00:00:00:02', code: '0'.repeat(36) };
+export const DEMO_KNOWN_LAMP_ID = 'demo-living-arc';
+export const DEMO_QR_LAMP: Light = { ...DEMO_NEW_LAMP, id: 'demo-qr-lamp', name: 'Scanned lamp' };
+
 const COLOR = new Set(['demo-living-tv', 'demo-kitchen-strip', 'demo-living-arc', 'demo-office-desk']);
 
 function initialHome(layout: HomeLayout): HomeState {
@@ -169,6 +179,9 @@ export class DemoProvider implements Provider {
   private nextPerson = 1;
   /** When the pretend bridge last started looking for lamps. */
   private searchedAt: number | null = null;
+  /** The address of the pretend QR that search was given, and of the one whose lamp has turned up. */
+  private sought: string | null = null;
+  private scanned: string | null = null;
 
   /** A new person's demo: the pretend bridge starts not connected, the plan is the sample copy, no place is set. */
   readonly fresh: boolean;
@@ -202,6 +215,8 @@ export class DemoProvider implements Provider {
     this.home = initialHome(this.layout);
     this.scenes = [];
     this.searchedAt = null;
+    this.sought = null;
+    this.scanned = null;
     writeItem(DEMO_LAYOUT_KEY, null);
     writeItem(DEMO_SCENES_KEY, null);
   }
@@ -265,9 +280,18 @@ export class DemoProvider implements Provider {
   async hueAuthorizeUrl(): Promise<string> { throw new Error('Sign in to connect your Hue bridge.'); }
   async unlinkHue() {}
 
-  async searchLamps() {
+  async searchLamps(by?: string | InstallCode) {
     await this.delay();
     this.searchedAt = Date.now();
+    this.sought = typeof by === 'object' ? by.mac.toLowerCase() : null;
+  }
+
+  async identifyLamp(mac: string): Promise<LampIdentity> {
+    await wait(30);
+    this.arrive();
+    const at = mac.toLowerCase();
+    if (at === DEMO_KNOWN_QR.mac) return { lightId: DEMO_KNOWN_LAMP_ID };
+    return { lightId: at === this.scanned ? DEMO_QR_LAMP.id : null };
   }
 
   async lampSearch(): Promise<LampSearch> {
@@ -276,10 +300,13 @@ export class DemoProvider implements Provider {
     return { active: this.searchedAt !== null && Date.now() - this.searchedAt < DEMO_SEARCH_MS };
   }
 
-  /** The pretend lamp turns up once, a few seconds into the first search. */
+  /** A pretend lamp turns up once, a few seconds into a search: one for Find new lamps, one for a scanned QR. */
   private arrive() {
     if (this.searchedAt === null || Date.now() - this.searchedAt < DEMO_FOUND_MS) return;
-    if (!this.home.lights.some((l) => l.id === DEMO_NEW_LAMP.id)) this.home.lights.push(structuredClone(DEMO_NEW_LAMP));
+    const lamp = this.sought ? DEMO_QR_LAMP : DEMO_NEW_LAMP;
+    if (this.home.lights.some((l) => l.id === lamp.id)) return;
+    this.home.lights.push(structuredClone(lamp));
+    if (this.sought) this.scanned = this.sought;
   }
 
   async setLampRoom(lightId: string, roomId: string) {
