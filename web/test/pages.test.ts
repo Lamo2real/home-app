@@ -77,7 +77,7 @@ describe('Scenes page (findings 26, 15)', () => {
   it('the scenes that work with one tap come first, the ideas to add last, each with a raised key', async () => {
     await render(await bootStore(new FakeHue()), () => createElement(ScenesPage));
     const titles = [...el.querySelectorAll('.section-title')].map((e) => e.textContent);
-    expect(titles[0]).toBe('Ready-made');
+    expect(titles.slice(0, 2)).toEqual(['My buttons', 'Ready-made']); // both are one press (docs/SHORTCUTS.md)
     expect(titles.at(-1)).toBe('Ideas');
     const adds = [...el.querySelectorAll('.idea-card .idea-add')];
     expect(adds.length).toBeGreaterThan(4);
@@ -120,7 +120,8 @@ describe('Scenes page: deleting a saved mode asks first', () => {
   // Delete lives in the mode editor, opened from the card's More key.
   const openDelete = async () => {
     await act(async () => buttons(/^More for Cozy$/)[0]!.click());
-    await act(async () => [...document.querySelectorAll('button')].find((b) => b.textContent!.trim() === 'Change')!.click());
+    // inside the More plate: the page's "My buttons" has a Change key of its own.
+    await act(async () => [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find((b) => b.textContent!.trim() === 'Change')!.click());
     await act(async () => [...document.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === 'Delete Cozy')!.click());
   };
 
