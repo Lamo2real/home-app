@@ -23,7 +23,37 @@ plan shows where to start (draw walls or a room).
 
 Hue lights are placed automatically only while the layout is still the starting copy, and after
 that only for a light the bridge never reported before (a new bulb). A lamp the owner deleted or
-unlinked is never brought back; its light waits in the Lamp tool's "Unplaced Hue lights".
+unlinked is never brought back by itself; it waits in the Lamp tool's "Your lamps", and only the
+owner's own press puts it back (see "Lamps that are not on the plan"). No two lamps are ever placed
+on the same spot.
+
+## A home from your Hue rooms
+
+While the plan is still the untouched example home (a real home, lights connected), the Plan says
+**"This is an example home."** with two ways on: **Use my Hue rooms** and **Use a picture of my
+floor plan**. It is never offered over a plan the owner made (`isSampleHome` in
+`lib/rooms-from-hue.ts`: a wall, room, piece or sample lamp moved or gone, or a lamp added by hand,
+makes it theirs; its name, place, building and light links do not count).
+
+**Use my Hue rooms** draws one box for each Hue room that has lamps, named and linked as in Hue, in
+two rows at most so every room has an outer wall. Each has a window; doors join the rooms so walking
+reaches all of them; lamps with no Hue room stand in a room "Other lamps". Held upright, the rows run
+down the screen. It is one edit: one Undo brings the example back. Home then frames the new home
+again (`otherHome`), as after any change that moves or resizes the home a lot.
+
+## Lamps that are not on the plan
+
+Whenever a connected lamp has no place on a drawn plan, Home and the Plan say **"N lamps are not on
+your plan"** with **Put them in their rooms** (one undo step) and **Not now**, which puts the note
+away for those lamps on this device. A Hue room the plan does not have is named afterwards, with the
+room its lamps went into.
+
+The **Lamp tool** lists **Your lamps** first, with the first one without a place already picked: tap
+the plan where it is. The next is then picked and the tool stays on. The lamp shapes come after.
+
+Lamps that were connected and no longer are (disconnected on Philips' side) are said so on Home and
+the Plan: **"Your lamps were disconnected."** with **Connect my lights**. A bridge that does not
+answer when the app starts offers **Try again** and **Connect my lights again**.
 
 ## Units and coordinates
 

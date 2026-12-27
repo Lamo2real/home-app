@@ -163,7 +163,8 @@ test('an empty plan says what to do on Home, and lamps not on the plan too', asy
   // Lamps not put on the plan: the note, the Plan, and the lamp list.
   await page.evaluate(() => window.__lumenStore!.editLayout((l) => ({ ...l, fixtures: l.fixtures.map(({ hueLightId: _h, ...f }) => f) })));
   const note = page.getByTestId('home-empty');
-  await expect(note).toContainText('Put your lamps on the plan');
+  await expect(note).toContainText(/\d+ lamps are not on your plan/);
+  await expect(note.getByRole('button', { name: 'Put them in their rooms' })).toBeVisible();
   await expect(note.getByRole('button', { name: 'Use the lamp list' })).toBeVisible();
 
   // No walls at all.

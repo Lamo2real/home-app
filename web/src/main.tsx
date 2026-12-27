@@ -126,6 +126,8 @@ function Gate({ auth, provider }: Pick<Boot, 'auth' | 'provider'>) {
   const status = useApp((s) => s.status);
   const message = useApp((s) => s.message);
   const unticked = useApp((s) => needsTick(s.me));
+  const bridgeSilent = useApp((s) => s.bridgeSilent);
+  const lampsLost = useApp((s) => s.lampsLost);
   /** Ticked here: if the home can't be reached after that, the screen says so and doesn't ask for the tick again. */
   const [agreed, setAgreed] = useState(false);
   // Photographs of the home and its place pack never stay on a device you have signed out of (docs/LOOK.md "Photographs", docs/PLACE.md).
@@ -163,12 +165,17 @@ function Gate({ auth, provider }: Pick<Boot, 'auth' | 'provider'>) {
     return (
       <Splash title="Can't reach your home right now" text={message ?? 'Something went wrong. Try again.'}>
         <button className="btn primary large" onClick={() => { void store.retry(); }}>Try again</button>
+        {/* A bridge that was replaced never answers again: the way to connect the new one (docs/HUE.md). */}
+        {bridgeSilent && (
+          <button className="btn large" onClick={() => { history.replaceState(null, '', '/settings/lights'); store.openWithoutLamps(); }}>Connect my lights again</button>
+        )}
         {leave}
       </Splash>
     );
   }
-  // Back from Philips: My lights. Signed in with no bridge yet: Settings is the first stop.
-  const to = firstStop.to(location.pathname, location.search, status === 'unlinked');
+  // Back from Philips: My lights. Signed in with no bridge yet: Settings is the first stop. Lamps that were
+  // disconnected are said so where the person is, on Home, with the button to connect them again.
+  const to = firstStop.to(location.pathname, location.search, status === 'unlinked' && !lampsLost);
   if (to) history.replaceState(null, '', to);
   return <Shell email={auth?.email} onSignOut={signOut} onSignIn={auth ? signIn : leaveDemo} />;
 }

@@ -614,3 +614,24 @@
 @media (prefers-reduced-motion: reduce) { .plan-selbar, .pf-step, .plan-arrange-btn, .plan-cat-item, .plan-lamp-item, .pc-needle { transition: none; } .plan-dialog, .plan-empty-card, .plan-panel { animation: none; } }
 /* The narrowest window: the home's name is whole. */
 @media (max-width: 374px) { .plan-panel-title { flex-wrap: wrap; row-gap: 0; } .plan-panel-title h2 { flex-shrink: 0; max-width: 100%; } }
+
+/* The one thing to do next, at the top of the panel or in the head of a phone's sheet while it is down
+   (docs/LAYOUT-EDITOR.md "A home from your Hue rooms"). */
+.plan-next { display: grid; gap: 8px; justify-items: start; padding: 4px 0 8px; line-height: 1.4; }
+.plan-panel-head > .plan-next { grid-column: 1 / -1; }
+.plan-panel-body > .plan-next { margin-bottom: 14px; }
+.plan-next > strong { font-size: var(--fs-l); font-weight: 650; color: var(--ink); }
+.plan-next .btn { min-height: 48px; }
+@media (max-width: 767px) {
+  /* The grab keeps to the title's row: what stands under it is there to be read and pressed. */
+  .plan-panel-head:has(> .plan-next) .plan-panel-grab { bottom: auto; height: 74px; }
+}
+/* A phone on its side has little height and much width: the words and the keys stand in one row. */
+@media (max-width: 767px) and (max-height: 500px) and (orientation: landscape) {
+  .plan-panel-head > .plan-next { grid-auto-flow: column; justify-content: start; align-items: center; }
+}
+/* A short upright phone: the two ways on stand side by side, so the plan keeps its height. */
+@media (max-width: 767px) and (max-height: 700px) and (orientation: portrait) {
+  .plan-panel-head > .plan-next .empty-note-actions { flex-wrap: nowrap; }
+  .plan-panel-head > .plan-next .btn { flex: 1 1 0; min-width: 0; white-space: normal; line-height: 1.25; }
+}
