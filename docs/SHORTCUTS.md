@@ -1,0 +1,73 @@
+# The owner's buttons, Keep this and Undo
+
+Home, the room's sheet, "My buttons", the All lamps switch, the Undo bar and a button's own page (CONTRACT.md "v1.29").
+On screen a shortcut is a **button**. Drawing: `docs/drawings/hue-w1.html`.
+
+## My buttons
+
+`ui/home/ShortcutTiles.tsx` (`where="home"`), a plate 72 px high right over the shelf of scenes, `aria-label="My buttons"`.
+
+- **All lamps** first (`ui/home/AllSwitch.tsx`): on while any lamp is on. Left out when `prefs.allSwitchHidden`.
+- Each pinned button: its light's glass (a scene: its colour; one that turns lamps off: the power sign), its name, and
+  "40 % · 2700 K", "Scene" or "Off". A button that still has the name it was given shows the room's name, for the line
+  under it says the rest. Blue while the lamps are what it asks for (`buttonShows`, `lib/buttons.ts`).
+- **New button** last. The row scrolls sideways.
+- A computer's keys 1 to 9 press the first nine, while no field, dialog, panel or walk has the keyboard.
+- Not shown while walking, while things are moved, in the tour, the opening, on a phone held sideways, on a phone with a
+  panel open, or on a window 700 px high or less with a panel open.
+
+With `where="scenes"` it is the Scenes page's section: every button (with **I'm leaving** and **I'm home**, which can be
+changed and moved, not deleted), **New button** and **Change** / **Done**. In Change each has Change, Delete (at once,
+with Undo), Earlier, Later and a **Show on Home** switch.
+
+## The room's sheet
+
+`ui/room/RoomSheet.tsx` (`store.setGroup`), in `ui/RoomView.tsx` on Home (`variant="home"`); `variant="page"` is the light
+alone, for a room's own screen and a new button.
+
+The number shown is the mean of the lamps that are on. A Kelvin asked for stays the number shown while every lamp is as
+near to it as it can get (`roomLight`). What a lamp can't do is greyed with the reason. A room that is on the floor plan
+and not in Hue keeps its keys (sent lamp by lamp), and Keep this says why it can't.
+
+## Keep this, and a new button
+
+`ui/room/KeepSheet.tsx` takes the place of the light in the same plate: a preview, the name (filled in, 40 letters at
+most), **Save**. At 50 buttons Save is greyed: "You have 50 buttons. Delete one first." After saving from a room,
+**Put on my phone** shows the button's address and three pictured steps.
+
+`ui/room/NewButton.tsx`: "Which room?" (each room's photograph, and Whole home), then that room's light, then Keep this.
+Six presses in all.
+
+## Undo
+
+`ui/UndoBar.tsx`, one plate with `role="status"`: what changed, and **Undo**. Whoever changes something says it with
+`noteUndo` (`ui/undo-note.ts`); a lamp change nobody put into words reads "Lamps changed." It stays until the next
+change, another tab, or ten seconds, and waits behind a message. After Undo it reads "Put back." Phone: under the top
+bar. Computer: bottom middle, over the shelf.
+
+## A button's own page
+
+`ui/GoPage.tsx` at `/go/<id>`. In a browser tab one key, **Turn on**. Opened as the installed app it runs at once and says
+"Done", with Undo and Open Lumen. An id that is gone: "This button is gone." Nothing runs before the home is loaded.
+
+## Room cards
+
+`ui/home/RoomCards.tsx`: a tap turns a room on or off, a drag sideways dims it, the arrow keys too. A zone or a group is
+marked "Group". **Open** goes to its screen.
+
+## Taps (a phone / a computer)
+
+| Job | Taps |
+|---|---|
+| All lamps off or on | 1 / 1 |
+| Press a button | 1 / 1, or its number key |
+| Undo | 1 / 1 |
+| A room on or off | 2 / 1 |
+| A room to 40 % and 2700 K | 3 / 3 |
+| A room to 3150 K typed | 7 / 3, with typing and Return |
+| A room to 35 % typed | 5 / 3, with typing and Return |
+| A room's colour | 3 / 3 |
+| Keep this room's light, from the open room | 2 |
+| A new button from nothing | 6 / 6 |
+
+Tests: `web/test/buttons`, `room-sheet`, `shortcut-tiles`, `undo-bar`, `go-page`; `web/e2e/hue-shortcuts.spec.ts`.
