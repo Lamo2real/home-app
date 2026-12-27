@@ -169,9 +169,9 @@ export const NOT_PUT_TEXT = 'Your plan was changed on another device, so that ch
 /** What the owner is told stays this long, or until Dismiss. */
 export const MESSAGE_MS = 10_000;
 
-/** Hue (or the API on its behalf) said "too many requests". */
+/** Hue (or the API on its behalf) said "too many requests". The day's AI ideas used up is a 429 too, but not Hue's. */
 function isRateLimited(e: unknown): boolean {
-  return e instanceof ProviderError && (e.code === 'hue_rate_limited' || e.status === 429);
+  return e instanceof ProviderError && (e.code === 'hue_rate_limited' || (e.status === 429 && e.code !== 'mood_daily_limit'));
 }
 
 /**

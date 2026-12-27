@@ -82,4 +82,8 @@ describe('the scene an automation keeps', () => {
     expect(next.kind === 'schedule' && next.look).toEqual(lookFromScene(scene, home(), ['s', 'l1']));
     expect(withScene(automation, { ...scene, id: 'custom-2' }, home())).toBeNull();
   });
+
+  it('stays as it was when the scene now sets none of its lamps (the API takes no empty one)', () => {
+    expect(withScene(automation, { ...scene, lights: {} }, home())).toBeNull();
+  });
 });

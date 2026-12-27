@@ -92,8 +92,11 @@ export function withScene(a: Automation, scene: AppScene, home: HomeState, zones
   const lamps = targetLamps(a, home, zones);
   const again = (look: AutoLook): AutoLook => {
     if (look.kind !== 'lights' || look.sceneId !== scene.id) return look;
+    const taken = lookFromScene(scene, home, lamps);
+    // A scene that now sets none of these lamps: the old copy stays, as the API takes no empty one.
+    if (taken.kind === 'lights' && !Object.keys(taken.lights).length) return look;
     changed = true;
-    return lookFromScene(scene, home, lamps);
+    return taken;
   };
   const next: Automation = a.kind === 'day' ? { ...a, slots: a.slots.map((s) => ({ ...s, look: again(s.look) })) }
     : a.kind === 'schedule' || a.kind === 'timer' ? { ...a, look: again(a.look) } : a;

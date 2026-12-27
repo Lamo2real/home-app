@@ -242,4 +242,12 @@ describe('writes to the bridge, devices and automations', () => {
     s.mood.clear();
     expect(s.get().mood).toBeNull();
   });
+
+  it('says the day’s ideas are used up, not that Hue is busy', async () => {
+    const { p, s } = await setup();
+    const text = 'That is all the ideas for today. More after midnight (UTC).';
+    p.startMood = () => Promise.reject(new ProviderError('mood_daily_limit', text, 429));
+    expect(await s.mood.ask('warm')).toBeNull();
+    expect([s.get().message, s.get().hueBusy]).toEqual([text, false]);
+  });
 });
