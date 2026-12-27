@@ -117,9 +117,10 @@ describe('Scenes page (findings 26, 15)', () => {
 
 describe('Scenes page: deleting a saved mode asks first', () => {
   const anyButton = (label: RegExp) => [...document.querySelectorAll('button')].find((b) => label.test(b.textContent ?? ''));
-  // Delete lives in the mode editor, opened with the card's pencil.
+  // Delete lives in the mode editor, opened from the card's More key.
   const openDelete = async () => {
-    await act(async () => buttons(/^Change Cozy$/)[0]!.click());
+    await act(async () => buttons(/^More for Cozy$/)[0]!.click());
+    await act(async () => [...document.querySelectorAll('button')].find((b) => b.textContent!.trim() === 'Change')!.click());
     await act(async () => [...document.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === 'Delete Cozy')!.click());
   };
 

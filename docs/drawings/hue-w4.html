@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UI-SC-004 · Scenes: More, folders, ready-made, photo, place, share, Hue scenes · Dimensional drawing</title>
+<style>
+  :root { color-scheme: light; }
+  * { box-sizing: border-box; cursor: default; }
+  body { margin: 0; padding: 28px; background: #fff; color: #000; font-family: Arimo, Helvetica, Arial, sans-serif; }
+  .tb { border: 1.2px solid #000; border-radius: 16px; overflow: hidden; margin-bottom: 22px; }
+  .tb-row { display: grid; border-bottom: 0.8px solid #000; }
+  .tb-row:last-child { border-bottom: 0; }
+  .tb-id { grid-template-columns: 2.6fr repeat(6, 1fr); }
+  .tb-cell { padding: 10px 14px; border-right: 0.8px solid #000; }
+  .tb-cell:last-child { border-right: 0; }
+  .lab { font-size: 9.5px; letter-spacing: .08em; text-transform: uppercase; color: #555; margin-bottom: 4px; }
+  .val { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; }
+  .big { font-size: 24px; font-weight: 300; letter-spacing: .16em; text-transform: uppercase; }
+  .scope { font-size: 11px; color: #333; margin-top: 4px; text-transform: uppercase; letter-spacing: .05em; }
+  .tb-notes { padding: 12px 14px; }
+  .tb-notes ol { margin: 6px 0 0; padding-left: 18px; columns: 2; column-gap: 40px; font-size: 11px; line-height: 1.55; }
+  .tb-vars { grid-template-columns: repeat(6, 1fr); }
+  .tb-vars .tb-cell { font-size: 11px; }
+  .frame { overflow-x: auto; margin-bottom: 6px; }
+  .frame svg { width: 100%; min-width: 1100px; display: block; }
+  .foot { display: flex; justify-content: space-between; font-size: 10px; letter-spacing: .1em; text-transform: uppercase; color: #333; margin: 0 4px 26px; }
+  button { font: 700 11px Arimo, Helvetica, Arial, sans-serif; letter-spacing: .12em; text-transform: uppercase; min-width: 120px; min-height: 48px; border: 1.2px solid #000; border-radius: 10px; background: #fff; color: #000; }
+  svg text { font-family: Arimo, Helvetica, Arial, sans-serif; fill: #000; }
+  .sheet { fill: #fff; stroke: #000; stroke-width: 1.2; }
+  .objf { fill: #fff; stroke: #000; stroke-width: 1.4; }
+  .thin { fill: none; stroke: #000; stroke-width: 0.8; }
+  .slot { fill: none; stroke: #000; stroke-width: 0.8; stroke-dasharray: 4 3; }
+  .hug { fill: #e4e4e4; stroke: #000; stroke-width: 0.9; }
+  .inset { fill: #f3f3f3; stroke: #000; stroke-width: 0.9; }
+  .prim { fill: #444; stroke: #000; stroke-width: 1; }
+  .off { fill: #fff; stroke: #888; stroke-width: 0.9; stroke-dasharray: 2 2; }
+  .dim, .ldr { stroke: #000; stroke-width: 0.7; fill: none; }
+  .ext { stroke: #000; stroke-width: 0.55; fill: none; }
+  .dt { font-size: 11px; paint-order: stroke; stroke: #fff; stroke-width: 3px; stroke-linejoin: round; }
+  .sl { font-size: 9px; letter-spacing: .06em; text-transform: uppercase; fill: #222; }
+  .vt { font-size: 12px; letter-spacing: .12em; text-transform: uppercase; font-weight: 700; }
+  .vs { font-size: 9.5px; letter-spacing: .06em; text-transform: uppercase; fill: #444; }
+  .nt { font-size: 10.5px; }
+  .nb rect { fill: #fff; stroke: #000; stroke-width: 0.9; }
+  .nb text { font-size: 9.5px; font-weight: 700; }
+  .tc { font-size: 10px; }
+  #film .sl { font-size: 6.5px; letter-spacing: .03em; }
+  .tcell { fill: #fff; stroke: #000; stroke-width: 0.6; }
+  .thead { fill: #ececec; stroke: #000; stroke-width: 0.6; }
+</style>
+</head>
+<body>
+
+<div class="tb">
+  <div class="tb-row tb-id">
+    <div class="tb-cell"><div class="big">Scenes: everything on the page</div><div class="scope">More on a card · folders · kinds · from a photo · spread by place · share · moving scenes · Hue scene plate</div></div>
+    <div class="tb-cell"><div class="lab">Dwg no.</div><div class="val">UI-SC-004</div></div>
+    <div class="tb-cell"><div class="lab">Rev</div><div class="val">A</div></div>
+    <div class="tb-cell"><div class="lab">Sheets</div><div class="val">1 + film</div></div>
+    <div class="tb-cell"><div class="lab">Units</div><div class="val">CSS px</div></div>
+    <div class="tb-cell"><div class="lab">Scale</div><div class="val">As noted</div></div>
+    <div class="tb-cell"><div class="lab">Source</div><div class="val">ScenesPage.tsx · ui/scenes/ · scenes.css · docs/MODES.md</div></div>
+  </div>
+  <div class="tb-row"><div class="tb-notes">
+    <div class="lab">Notes: (unless otherwise specified)</div>
+    <ol>
+      <li>Do not scale the drawing; use the figures and the table.</li>
+      <li>Measured on the rendered demo at 402 × 874 and 1512 × 982, root font 16 px.</li>
+      <li>Grayscale only. Dark fill = the first key. Dotted = a key that cannot be used; the words under it say why.</li>
+      <li>Every key is at least T × T. The arrow stays the default arrow everywhere.</li>
+      <li>A plate comes up from below at 402, and stands in the middle at 1512. Escape, Back, Close and a press beside it close it.</li>
+      <li>Delete asks first, in a second plate over this one.</li>
+      <li>The bridge's own refusal is shown in the server's words inside the Hue scene plate.</li>
+      <li>Nothing on the page moves by itself, also while a Hue scene is moving.</li>
+    </ol>
+  </div></div>
+  <div class="tb-row tb-vars">
+    <div class="tb-cell"><b>T</b> · touch 48</div>
+    <div class="tb-cell"><b>P</b> · plate min(520, 100%), phone 100%</div>
+    <div class="tb-cell"><b>G</b> · gap 8 · stack 12</div>
+    <div class="tb-cell"><b>S</b> · plate pad 20</div>
+    <div class="tb-cell"><b>R1 · R2 · R4</b> · key 10 · card 14 · plate 20</div>
+    <div class="tb-cell"><b>D</b> · colour dot 48, six at most</div>
+  </div>
+</div>
+
+<div class="frame"><svg id="s1" viewBox="0 0 1700 1180" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Dimensional drawing of the Scenes page and its plates"></svg></div>
+<div class="foot"><span>2026-12-27 | UI component reference</span><span>Scenes: everything on the page | 1</span></div>
+
+<div class="vt" style="font-size:12px;letter-spacing:.12em;text-transform:uppercase;font-weight:700;margin-bottom:8px">Film · how it moves</div>
+<div style="display:flex;gap:12px;align-items:center;margin-bottom:8px"><button type="button" id="play">Play again</button><span id="clock" style="font-size:11px;letter-spacing:.08em;text-transform:uppercase"></span></div>
+<div class="frame"><svg id="film" viewBox="0 0 1700 620" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Animated drawing: More is pressed, the plate comes up over a darkened page, Share is pressed, then Close"></svg></div>
+<div class="foot"><span>Scrim: fade 220 ms ease-out. Plate: rise 8 px and fade, 380 ms cubic-bezier(.22, 1, .36, 1). Reduced motion: none.</span><span>10 s loop</span></div>
+
+<script>
+const NS = 'http://www.w3.org/2000/svg';
+let S;
+function el(tag, a = {}, p = S) { const e = document.createElementNS(NS, tag); for (const k in a) e.setAttribute(k, a[k]); p.appendChild(e); return e; }
+function txt(x, y, s, cls = 'dt', a = {}, p = S) { const t = el('text', { x, y, class: cls, ...a }, p); t.textContent = s; return t; }
+function line(x1, y1, x2, y2, cls = 'thin', a = {}, p = S) { return el('line', { x1, y1, x2, y2, class: cls, ...a }, p); }
+function rect(x, y, w, h, rx = 0, cls = 'objf', p = S) { return el('rect', { x, y, width: w, height: h, rx, class: cls }, p); }
+function circ(cx, cy, r, cls = 'thin', p = S) { return el('circle', { cx, cy, r, class: cls }, p); }
+const mid = (x, y, w, h, s, p = S, style = '') => txt(x + w / 2, y + h / 2 + 3, s, 'sl', { 'text-anchor': 'middle', style }, p);
+function arrow(x1, y1, x2, y2) {
+  return el('line', { x1, y1, x2, y2, class: 'dim', 'marker-start': 'url(#ar)', 'marker-end': 'url(#ar)' });
+}
+function dimH(x1, x2, y, from, label) { line(x1, from, x1, y + 4, 'ext'); line(x2, from, x2, y + 4, 'ext'); arrow(x1, y, x2, y); txt((x1 + x2) / 2, y - 4, label, 'dt', { 'text-anchor': 'middle' }); }
+function dimV(y1, y2, x, from, label, side = 1) { line(from, y1, x + 4 * side, y1, 'ext'); line(from, y2, x + 4 * side, y2, 'ext'); arrow(x, y1, x, y2); txt(x + 6 * side, (y1 + y2) / 2 + 4, label, 'dt', side < 0 ? { 'text-anchor': 'end' } : {}); }
+function note(x, y, s, a = {}) { txt(x, y, s, 'nt', a); }
+function nb(x, y, n) { const g = el('g', { class: 'nb' }); rect(x - 7, y - 7, 14, 14, 0, '', g); txt(x, y + 3.5, String(n), '', { 'text-anchor': 'middle' }, g); }
+function vt(x, y, title, sub) { txt(x, y, title, 'vt'); txt(x, y + 13, sub, 'vs'); }
+/** A key with its words, at scale k. */
+function key(x, y, w, h, label, kind = 'objf', k = 1, p = S) {
+  rect(x, y, w * k, h * k, 10 * k, kind, p);
+  mid(x, y, w * k, h * k, label, p, kind === 'prim' ? 'fill:#fff;font-weight:700' : '');
+}
+function seg(x, y, w, k, words, on) {
+  rect(x, y, w * k, 56 * k, 14 * k, 'inset');
+  const each = (w - 8) / words.length;
+  words.forEach((s, i) => key(x + (4 + i * each) * k, y + 4 * k, each, 48, s, i === on ? 'prim' : 'off', k));
+}
+function card(x, y, w, h, k, name, more = true) {
+  rect(x, y, w * k, h * k, 14 * k, 'objf');
+  rect(x + 8 * k, y + 8 * k, (w - 16) * k, (w - 16) / 1.5 * k, 5 * k, 'hug');
+  if (more) key(x + (w - 14 - 80) * k, y + 14 * k, 80, 48, '··· More', 'objf', k);
+  txt(x + 12 * k, y + (h - 22) * k, name, 'sl');
+  line(x + 12 * k, y + (h - 10) * k, x + (w - 40) * k, y + (h - 10) * k, 'slot');
+}
+
+// =====================================================================
+S = document.getElementById('s1');
+const defs = el('defs');
+const m = el('marker', { id: 'ar', viewBox: '0 0 10 10', refX: 10, refY: 5, markerWidth: 7, markerHeight: 7, orient: 'auto-start-reverse', markerUnits: 'userSpaceOnUse' }, defs);
+el('path', { d: 'M0,1.6 L10,5 L0,8.4 z', fill: '#000' }, m);
+rect(8, 8, 1684, 1164, 14, 'sheet');
+
+// ---------- A: the page on a phone ----------
+vt(40, 44, 'A · The page, phone', '402 wide · 1:1.25');
+{
+  const k = 0.8, x = 90, y = 80, X = (v) => x + v * k, Y = (v) => y + v * k;
+  rect(x, y, 402 * k, 1040 * k, 0, 'thin');
+  txt(X(16), Y(42), 'Scenes', 'vt'); key(X(250), Y(22), 136, 48, '+ New scene', 'objf', k);
+  seg(X(16), Y(88), 370, k, ['Whole home', 'Living room', 'Dining'], 0);
+  rect(X(16), Y(162), 370 * k, 48 * k, 10 * k, 'inset'); txt(X(56), Y(190), 'Find a scene', 'sl');
+  key(X(16), Y(218), 181, 48, 'New from a photo', 'objf', k); key(X(205), Y(218), 181, 48, 'Spread by place', 'objf', k);
+  txt(X(16), Y(296), 'Ready-made', 'vt');
+  seg(X(16), Y(315), 370, k, ['Every day', 'Cosy', 'Day', 'Night', 'Colours'], 0);
+  [['Reading', 16, 385], ['Work', 207, 385], ['Movie', 16, 576], ['Evening', 207, 576]].forEach(([n, cx, cy]) => card(X(cx), Y(cy), 179, 181, k, n));
+  txt(X(16), Y(796), 'From the Hue app', 'vt');
+  rect(X(16), Y(812), 370 * k, 68 * k, 14 * k, 'objf'); txt(X(28), Y(850), 'Natural light · changes through the day', 'sl');
+  rect(X(320), Y(822), 56 * k, 48 * k, 14 * k, 'inset');
+  [[16, 'Relax'], [207, 'Northern lights']].forEach(([cx, n], i) => {
+    rect(X(cx), Y(894), 179 * k, 84 * k, 14 * k, 'objf'); txt(X(cx + 14), Y(940), n, 'sl');
+    if (i === 0) key(X(cx), Y(986), 179, 48, 'Change'); else { key(X(cx), Y(986), 85, 48, 'Play', 'objf', k); key(X(cx + 94), Y(986), 85, 48, 'Change', 'objf', k); }
+    if (i === 0) { S.lastChild.remove(); S.lastChild.remove(); key(X(cx), Y(986), 179, 48, 'Change', 'objf', k); }
+  });
+  dimH(X(0), X(16), Y(1062), Y(978), '16');
+  dimH(X(16), X(195), Y(1062), Y(1034), '179'); dimH(X(195), X(207), Y(1062), Y(1034), '12');
+  dimH(X(0), X(402), y - 12, y, '402');
+  dimV(Y(162), Y(210), X(402) + 14, X(386), '48'); dimV(Y(210), Y(218), X(402) + 40, X(386), 'G 8');
+  dimV(Y(315), Y(371), X(402) + 14, X(386), '56'); dimV(Y(385), Y(566), X(402) + 14, X(386), '181');
+  dimV(Y(812), Y(880), X(402) + 14, X(386), '68'); dimV(Y(894), Y(978), X(402) + 14, X(386), '84'); dimV(Y(986), Y(1034), X(402) + 14, X(386), 'T 48');
+  nb(X(8), Y(315), 8);
+}
+
+// ---------- B: More on a card ----------
+vt(500, 44, 'B · More on a card', 'Plate 402 × 342 · 1:1');
+{
+  const x = 500, y = 90;
+  rect(x, y, 402, 342, 20, 'objf');
+  txt(x + 20, y + 46, 'Sea', 'vt'); key(x + 344, y + 14, 48, 48, '×', 'slot');
+  const words = ['Change', 'Copy to a room', 'Move to folder', 'Earlier', 'Later', 'Mix it up', 'Share'];
+  words.forEach((w, i) => key(x + 20 + (i % 2) * 185, y + 74 + Math.floor(i / 2) * 64, 177, 56, w, w === 'Earlier' || w === 'Mix it up' ? 'off' : 'objf'));
+  note(x + 205, y + 298, 'It is the first one.'); note(x + 205, y + 316, 'Nothing to mix: all alike.');
+  dimH(x, x + 402, y - 12, y + 20, 'P 402');
+  dimH(x + 20, x + 197, y + 358, y + 322, '177'); dimH(x + 197, x + 205, y + 358, y + 322, '8');
+  dimH(x + 382, x + 402, y + 358, y + 322, 'S 20');
+  dimV(y + 74, y + 130, x + 418, x + 382, '56'); dimV(y + 130, y + 138, x + 446, x + 382, 'G 8');
+  note(x, y + 380, 'A changed ready-made one also has Reset. Your own also has Delete.');
+  nb(x + 372, y + 376, 6);
+}
+
+// ---------- C: the card and its key ----------
+vt(980, 190, 'C · The card and its More key', '1.6:1 of the phone card');
+{
+  const k = 1.6, x = 990, y = 230;
+  card(x, y, 179, 181, k, 'Sea · showing now');
+  circ(x + 33 * k, y + 33 * k, 17 * k, 'thin'); txt(x + 33 * k, y + 37 * k, '✓', 'vt', { 'text-anchor': 'middle' });
+  dimH(x + 85 * k, x + 165 * k, y - 12, y + 14 * k, '80');
+  dimV(y + 14 * k, y + 62 * k, x + 179 * k + 16, x + 165 * k, 'T 48');
+  dimV(y, y + 14 * k, x + 179 * k + 16, x + 165 * k, '14');
+  dimH(x, x + 179 * k, y + 181 * k + 24, y + 181 * k, '179 (computer 265)');
+  note(x, y + 181 * k + 48, 'The tick moves left: the key has the right corner.');
+  note(x, y + 181 * k + 62, 'From 768 the key is 20 in from the edges.');
+}
+
+// ---------- D: moving scene ----------
+vt(1440, 44, 'E · A moving scene', 'Plate 370 × 110 · 0.55:1');
+{
+  const k = 0.62, x = 1440, y = 80;
+  rect(x, y, 370 * k, 110 * k, 14 * k, 'objf');
+  txt(x + 12 * k, y + 28 * k, '≈ Northern lights is moving', 'sl');
+  seg(x + 12 * k, y + 42 * k, 248, k, ['Slow', 'Normal', 'Fast'], 1);
+  key(x + 268 * k, y + 46 * k, 90, 48, '□ Stop', 'objf', k);
+  dimH(x, x + 370 * k, y + 110 * k + 20, y + 110 * k, '370 (computer 640)');
+  note(x, y + 116, 'Speed 0.2 · 0.5 · 0.9');
+}
+
+// ---------- E: folders ----------
+vt(980, 44, 'D · Folders', 'Row of keys · 1:1');
+{
+  const x = 980, y = 80;
+  key(x, y, 50, 48, 'All', 'prim'); key(x + 58, y, 92, 48, 'Summer', 'off'); key(x + 158, y, 136, 48, 'New folder'); key(x + 302, y, 136, 48, 'Change folder');
+  dimH(x + 50, x + 58, y + 68, y + 48, '8'); dimH(x + 158, x + 294, y + 68, y + 48, '136');
+  note(x, y + 90, 'Change folder shows only while one is picked. A deleted folder keeps its scenes.');
+}
+
+// ---------- F: spread by place ----------
+vt(500, 500, 'F · Spread by place', 'Plate 402 × 599 · 0.8:1');
+{
+  const k = 0.8, x = 520, y = 540, X = (v) => x + v * k, Y = (v) => y + v * k;
+  rect(x, y, 402 * k, 599 * k, 20 * k, 'objf');
+  txt(X(20), Y(46), 'Spread by place', 'vt'); key(X(344), Y(14), 48, 48, '×', 'slot', k);
+  txt(X(20), Y(96), 'Two colours. A mix in between.', 'sl');
+  [[118, 'First colour'], [290, 'Last colour']].forEach(([top, s], j) => {
+    txt(X(20), Y(top), s, 'sl');
+    ['Red', 'Orange', 'Yellow', 'Green', 'Light blue', 'Blue', 'Purple', 'Pink'].forEach((c, i) => {
+      const cx = X(20 + (i % 4) * 93 + 42), cy = Y(top + 14 + Math.floor(i / 4) * 72 + 22);
+      circ(cx, cy, 18 * k, 'hug'); if (i === (j ? 4 : 1)) circ(cx, cy, 24 * k, 'thin');
+      txt(cx, cy + 32 * k, c, 'sl', { 'text-anchor': 'middle' });
+    });
+  });
+  seg(X(20), Y(463), 362, k, ['Left to right', 'Window to wall'], 0);
+  key(X(20), Y(531), 177, 48, '▷ Try it', 'objf', k); key(X(205), Y(531), 177, 48, '☆ Keep it', 'prim', k);
+  dimV(y, y + 599 * k, x - 16, x, '599', -1);
+  dimV(Y(132), Y(196), X(402) + 14, X(382), '64'); dimV(Y(463), Y(519), X(402) + 14, X(382), '56'); dimV(Y(531), Y(579), X(402) + 14, X(382), 'T 48');
+}
+
+// ---------- G: from a photo ----------
+vt(920, 700, 'G · New from a photo', 'Plate 402 wide · 0.8:1');
+{
+  const k = 0.8, x = 930, y = 740, X = (v) => x + v * k, Y = (v) => y + v * k;
+  rect(x, y, 402 * k, 340 * k, 20 * k, 'objf');
+  txt(X(20), Y(46), 'New from a photo', 'vt'); key(X(344), Y(14), 48, 48, '×', 'slot', k);
+  txt(X(20), Y(92), 'The photo stays on this device.', 'sl');
+  key(X(20), Y(128), 177, 48, 'Take a photo', 'objf', k); key(X(205), Y(128), 177, 48, 'Pick a photo', 'objf', k);
+  for (let i = 0; i < 5; i++) circ(X(85 + i * 58), Y(214), 24 * k, 'hug');
+  key(X(20), Y(260), 177, 48, '▷ Try it', 'objf', k); key(X(205), Y(260), 177, 48, '☆ Keep it', 'prim', k);
+  dimH(X(61), X(109), Y(360), Y(238), 'D 48'); dimH(X(109), X(119), Y(360), Y(238), '10');
+}
+
+// ---------- H: share and a sent scene ----------
+vt(1310, 420, 'H · Share and a sent scene', 'Plates 520 wide · 0.65:1');
+{
+  const k = 0.65, x = 1320, y = 460, X = (v) => x + v * k, Y = (v) => y + v * k;
+  rect(x, y, 520 * k, 258 * k, 20 * k, 'objf');
+  txt(X(20), Y(46), 'Share Sea', 'vt');
+  txt(X(20), Y(96), 'It only holds the colours.', 'sl');
+  key(X(20), Y(130), 480, 48, 'Copy link', 'prim', k);
+  rect(X(20), Y(190), 480 * k, 48 * k, 10 * k, 'inset'); txt(X(34), Y(218), '…/scenes#share=…', 'sl');
+  const y2 = y + 200, Z = (v) => y2 + v * k;
+  rect(x, y2, 520 * k, 290 * k, 20 * k, 'objf');
+  txt(X(20), Z(46), 'Someone sent you a scene', 'vt');
+  txt(X(20), Z(92), 'Name of the scene', 'sl');
+  for (let i = 0; i < 6; i++) circ(X(115 + i * 58), Z(134), 24 * k, 'hug');
+  key(X(20), Z(176), 236, 48, '▷ Try it', 'objf', k); key(X(264), Z(176), 236, 48, '☆ Keep it', 'prim', k);
+  txt(X(260), Z(260), 'No thanks', 'sl', { 'text-anchor': 'middle' });
+  dimH(x, x + 520 * k, y - 12, y, 'P 520');
+}
+
+// ---------- I: the Hue scene plate ----------
+vt(500, 1052, 'I · Change this Hue scene', 'See the table');
+['Name (32 at most). One row a lamp: name, % or Off,', 'switch 72 × 48, brightness 48 high. A moving one also:', 'Slow · Normal · Fast, “Starts moving by itself”.', 'Delete and Save 177 × 48.'].forEach((s, i) => note(500, 1086 + i * 15, s));
+
+// ---------- the table ----------
+{
+  const x = 920, y = 1060, cols = [190, 130, 130], rows = [
+    ['Part', '402 × 874', '1512 × 982'], ['Plate (More)', '402 × 342', '520 × 342'], ['Find + two keys', '370 × 104', '360 + 185 + 165'],
+    ['Kinds of scene', '370 × 56', '334 × 56'], ['Ready-made card', '179 × 181', '265 × 243'],
+  ];
+  rows.forEach((r, i) => { let cx = x; r.forEach((c, j) => { rect(cx, y + i * 19 - 4, cols[j], 19, 0, i ? 'tcell' : 'thead'); txt(cx + 6, y + i * 19 + 9, c, 'tc'); cx += cols[j]; }); });
+}
+
+// =====================================================================
+// The film: the page, a press on More, the plate up, Share, Close. One loop of 10 s.
+S = document.getElementById('film');
+rect(8, 8, 1684, 604, 14, 'sheet');
+const phone = (x) => {
+  const g = el('g', {});
+  const k = 0.64, X = (v) => x + v * k, Y = (v) => 36 + v * k;
+  rect(x, 36, 402 * k, 874 * k, 24, 'thin', g);
+  return { g, k, X, Y };
+};
+const f = phone(720);
+{
+  const { k, X, Y } = f;
+  txt(X(16), Y(42), 'Scenes', 'vt'); seg(X(16), Y(88), 370, k, ['Whole home', 'Living room', 'Dining'], 0);
+  rect(X(16), Y(162), 370 * k, 48 * k, 10 * k, 'inset'); txt(X(56), Y(190), 'Find a scene', 'sl');
+  key(X(16), Y(218), 181, 48, 'New from a photo', 'objf', k); key(X(205), Y(218), 181, 48, 'Spread by place', 'objf', k);
+  txt(X(16), Y(296), 'Ready-made', 'vt');
+  seg(X(16), Y(315), 370, k, ['Every day', 'Cosy', 'Day', 'Night', 'Colours'], 4);
+  [['Sea', 16, 385], ['Forest', 207, 385], ['Party', 16, 576], ['Berry', 207, 576]].forEach(([n, cx, cy]) => card(X(cx), Y(cy), 179, 181, k, n));
+}
+const scrim = el('rect', { x: 720, y: 36, width: 402 * f.k, height: 874 * f.k, rx: 24, fill: '#000', opacity: 0 });
+const plate = el('g', { opacity: 0 });
+{
+  const { k, X, Y } = f;
+  rect(X(0), Y(532), 402 * k, 342 * k, 20 * k, 'objf', plate);
+  txt(X(20), Y(578), 'Sea', 'vt', {}, plate);
+  const menu = el('g', {}, plate), link = el('g', { opacity: 0 }, plate);
+  ['Change', 'Copy to a room', 'Move to folder', 'Earlier', 'Later', 'Mix it up', 'Share'].forEach((w, i) =>
+    key(X(20 + (i % 2) * 185), Y(606 + Math.floor(i / 2) * 64), 177, 56, w, w === 'Earlier' || w === 'Mix it up' ? 'off' : 'objf', k, menu));
+  txt(X(20), Y(640), 'It only holds the colours.', 'sl', {}, link);
+  key(X(20), Y(670), 362, 48, 'Copy link', 'prim', k, link);
+  rect(X(20), Y(730), 362 * k, 48 * k, 10 * k, 'inset', link);
+  plate.menu = menu; plate.link = link;
+}
+const finger = el('circle', { r: 15, fill: 'none', stroke: '#000', 'stroke-width': 2, opacity: 0 });
+const words = [[0, 'Press a card: the light changes.'], [1800, 'Press More: the page darkens, the plate comes up.'], [5200, 'Press Share: the same plate, new words.'], [8400, 'Close: the plate is gone at once.']];
+const caption = txt(60, 300, '', 'vt');
+const at = (t, a, d) => Math.max(0, Math.min(1, (t - a) / d));
+const out = (p) => 1 - Math.pow(1 - p, 4); // close to cubic-bezier(.22, 1, .36, 1)
+const spots = [[1500, 138, 413], [4900, 108, 798], [8100, 368, 570]]; // [when, x, y] in phone px
+function frame(t) {
+  const up = t >= 1800 && t < 8400;
+  const rise = out(at(t, 1800, 380));
+  scrim.setAttribute('opacity', up ? 0.35 * at(t, 1800, 220) : 0);
+  plate.setAttribute('opacity', up ? rise : 0);
+  plate.setAttribute('transform', `translate(0 ${8 * f.k * (1 - rise)})`);
+  plate.menu.setAttribute('opacity', t < 5200 ? 1 : 0);
+  plate.link.setAttribute('opacity', t < 5200 ? 0 : 1);
+  const s = spots.find(([w]) => t >= w && t < w + 450);
+  finger.setAttribute('opacity', s ? 1 : 0);
+  if (s) { finger.setAttribute('cx', f.X(s[1])); finger.setAttribute('cy', f.Y(s[2])); finger.setAttribute('r', 8 + 12 * at(t, s[0], 450)); }
+  caption.textContent = words.filter(([w]) => t >= w).pop()[1];
+  document.getElementById('clock').textContent = `${(t / 1000).toFixed(1)} s`;
+}
+let start = null, raf = 0;
+function run(now) { if (start === null) start = now; frame((now - start) % 10000); raf = requestAnimationFrame(run); }
+function play() { cancelAnimationFrame(raf); start = null; raf = requestAnimationFrame(run); }
+document.getElementById('play').addEventListener('click', play);
+// Reduced motion: one still frame, the plate up.
+if (matchMedia('(prefers-reduced-motion: reduce)').matches) frame(3000); else play();
+</script>
+</body>
+</html>

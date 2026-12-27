@@ -3,13 +3,21 @@
  * a draft the form edits, turned into an AppScene to save, and back again to edit; the suggestions; the
  * "use how my lights are now" capture. The store saves and applies; the page only draws this.
  */
-import type { AppScene, HomeLayout, HomeState, Light, LightTarget, Room, XY } from '../../../shared/contract';
+import type {
+  AppScene, GradientMode, HomeLayout, HomeState, Light, LightEffect, LightTarget, ReadyScene, Room, SceneFolder, XY,
+} from '../../../shared/contract';
 import { MODE_LIMITS } from '../../../shared/contract';
 import { clampKelvin, kelvinToContractMirek, kelvinToRgb, mirekToShownKelvin, rgbToHex, whiteWord } from './color';
 import { resolveTarget } from './scenes';
 
-/** One lamp's (or one room's) setting in the editor. Kelvin as the owner sees it; `xy` only when captured from a colour lamp. */
-export type DraftTarget = { on: boolean; brightness: number; kelvin: number; xy?: XY };
+/**
+ * One lamp's (or one room's) setting in the editor. Kelvin as the owner sees it; `xy` only when captured from a colour
+ * lamp. `gradient` (stripes) and `effect` (moving light) are carried as they were, so editing never loses them.
+ */
+export type DraftTarget = {
+  on: boolean; brightness: number; kelvin: number; xy?: XY;
+  gradient?: { points: XY[]; mode?: GradientMode }; effect?: LightEffect;
+};
 
 /** How a room takes part: left alone, one setting for the whole room, or each lamp on its own. */
 export type RoomUse = 'skip' | 'room' | 'lamps';
@@ -44,13 +52,16 @@ export function cleanTarget(t: DraftTarget): DraftTarget {
   const b = Number.isFinite(t.brightness) ? t.brightness : DEFAULT_TARGET.brightness;
   const out: DraftTarget = { on: t.on, brightness: Math.round(Math.min(100, Math.max(0, b))), kelvin: clampKelvin(t.kelvin) };
   if (t.xy) out.xy = t.xy;
+  if (t.gradient) out.gradient = t.gradient;
+  if (t.effect) out.effect = t.effect;
   return out;
 }
 
 function toLightTarget(t: DraftTarget): LightTarget {
   if (!t.on) return { on: false };
   const c = cleanTarget(t);
-  return c.xy ? { on: true, brightness: c.brightness, xy: c.xy } : { on: true, brightness: c.brightness, mirek: kelvinToContractMirek(c.kelvin) };
+  const colour = c.gradient ? { gradient: c.gradient } : c.xy ? { xy: c.xy } : { mirek: kelvinToContractMirek(c.kelvin) };
+  return { on: true, brightness: c.brightness, ...colour, ...(c.effect ? { effect: c.effect } : {}) };
 }
 
 function fromLightTarget(t: LightTarget, fallback: DraftTarget = DEFAULT_TARGET): DraftTarget {
@@ -60,18 +71,23 @@ function fromLightTarget(t: LightTarget, fallback: DraftTarget = DEFAULT_TARGET)
     kelvin: t.mirek !== undefined ? mirekToShownKelvin(t.mirek) : fallback.kelvin,
   };
   if (t.xy) out.xy = t.xy;
+  if (t.gradient) out.gradient = t.gradient;
+  if (t.effect) out.effect = t.effect;
   return cleanTarget(out);
 }
 
 /** The lamp as it is right now, as an editor setting. */
 function fromLight(l: Light): DraftTarget {
   const out: DraftTarget = { on: l.on, brightness: Math.round(l.brightness), kelvin: l.mirek ? mirekToShownKelvin(l.mirek) : DEFAULT_TARGET.kelvin };
-  if (l.colorMode === 'xy' && l.xy) out.xy = l.xy;
+  if (l.gradient?.points.length) out.gradient = { points: l.gradient.points, mode: l.gradient.mode };
+  else if (l.colorMode === 'xy' && l.xy) out.xy = l.xy;
+  if (l.effect && l.effect.name !== 'no_effect') out.effect = l.effect;
   return cleanTarget(out);
 }
 
 const sameDraft = (a: DraftTarget, b: DraftTarget) =>
-  a.on === b.on && (!a.on || (a.brightness === b.brightness && a.kelvin === b.kelvin && a.xy?.x === b.xy?.x && a.xy?.y === b.xy?.y));
+  a.on === b.on && (!a.on || (a.brightness === b.brightness && a.kelvin === b.kelvin && a.xy?.x === b.xy?.x && a.xy?.y === b.xy?.y
+    && JSON.stringify([a.gradient, a.effect]) === JSON.stringify([b.gradient, b.effect])));
 
 const lampsOf = (room: Room, home: HomeState) =>
   room.lightIds.map((id) => home.lights.find((l) => l.id === id)).filter((l): l is Light => !!l);
@@ -262,7 +278,7 @@ export function openSuggestions(saved: AppScene[]): Suggestion[] {
 
 /** Words for a mode card: "Whole home · 10 % · warm white", or "3 rooms" when it varies. */
 export function describeMode(scene: AppScene, home: HomeState | null): string {
-  const one = (t: LightTarget) => (t.on ? `${Math.round(t.brightness ?? 100)} %${t.xy ? '' : t.mirek ? ` · ${whiteWord(t.mirek)}` : ''}` : 'Off');
+  const one = (t: LightTarget) => (t.on ? `${Math.round(t.brightness ?? 100)} %${t.xy || t.gradient ? '' : t.mirek ? ` · ${whiteWord(t.mirek)}` : ''}` : 'Off');
   const rooms = Object.keys(scene.rooms ?? {}).length;
   const lights = Object.keys(scene.lights ?? {}).length;
   if (scene.default && !rooms && !lights) return `Whole home · ${one(scene.default)}`;
@@ -274,4 +290,103 @@ export function describeMode(scene: AppScene, home: HomeState | null): string {
     return `${home?.rooms.find((r) => r.id === rid)?.name ?? 'One room'} · ${one(t)}`;
   }
   return roomIds.size === 1 ? '1 room' : `${roomIds.size} rooms`;
+}
+
+// ---- A scene's lights as a set of colours: copy to a room, mix it up (docs/MODES.md "More") -------------
+
+/** A new name that no scene has yet: "Sea", then "Sea 2". */
+export function freeName(name: string, taken: string[]): string {
+  const used = new Set(taken.map((n) => n.trim().toLowerCase()));
+  for (let i = 1; ; i++) {
+    const tail = i === 1 ? '' : ` ${i}`;
+    const candidate = name.trim().slice(0, MODE_LIMITS.nameMax - tail.length).trim() + tail;
+    if (!used.has(candidate.toLowerCase())) return candidate;
+  }
+}
+
+/** Every different setting in a list, the lit ones first, brightest first. */
+export function palette(targets: LightTarget[]): LightTarget[] {
+  const seen = new Map(targets.map((t) => [JSON.stringify(t), t]));
+  return [...seen.values()].sort((a, b) => Number(b.on) - Number(a.on) || (b.brightness ?? 100) - (a.brightness ?? 100));
+}
+
+/** The palette handed round these lamps in turn. A palette with light in it gives every lamp a lit setting. */
+export function dealOut(targets: LightTarget[], lampIds: string[]): Record<string, LightTarget> {
+  const all = palette(targets);
+  const lit = all.filter((t) => t.on);
+  const from = lit.length ? lit : all;
+  return Object.fromEntries(from.length ? lampIds.map((id, i) => [id, from[i % from.length]!]) : []);
+}
+
+/**
+ * "Copy to a room" (D16): a new scene with the same look for the lamps of another room or group. A setting the scene
+ * has for that room, that kind of room or that very lamp is kept; the others get the scene's colours in turn.
+ * `source`: what each lamp of the scene shows where it was made.
+ */
+export function copyToGroup(
+  scene: AppScene, source: LightTarget[], group: { id: string; kind: string; name: string; lightIds: string[]; archetype: Room['archetype'] },
+  taken: string[], id = newModeId(),
+): AppScene {
+  const dealt = dealOut(source, group.lightIds);
+  const own = group.kind === 'room' ? scene.rooms?.[group.id] ?? scene.archetypes?.[group.archetype] : undefined;
+  const lights = Object.fromEntries(group.lightIds.map((lid) => [lid, scene.lights?.[lid] ?? own ?? dealt[lid] ?? { on: false }]));
+  return {
+    id, name: freeName(`${scene.name} in ${group.name}`, taken), builtIn: false, swatch: scene.swatch, lights,
+    ...(group.kind === 'room' ? {} : { groupId: group.id }),
+  };
+}
+
+/** Whether the lamps of a scene have at least two different lit settings, so that mixing them changes something. */
+export const canMix = (targets: Record<string, LightTarget>): boolean =>
+  new Set(Object.values(targets).filter((t) => t.on).map((t) => JSON.stringify(t))).size > 1;
+
+/**
+ * "Mix it up" (D10): the lit settings move to other lamps; lamps that are off stay off. Every time it really changes
+ * something: a shuffle that lands where it started is turned one place on.
+ */
+export function mixTargets(targets: Record<string, LightTarget>, rand: () => number = Math.random): Record<string, LightTarget> {
+  const ids = Object.keys(targets).filter((id) => targets[id]!.on);
+  const was = ids.map((id) => JSON.stringify(targets[id]));
+  let mixed = ids.map((id) => targets[id]!);
+  for (let i = mixed.length - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1));
+    [mixed[i], mixed[j]] = [mixed[j]!, mixed[i]!];
+  }
+  for (let turn = 0; turn < ids.length && canMix(targets) && mixed.every((t, i) => JSON.stringify(t) === was[i]); turn++) {
+    mixed = [...mixed.slice(1), mixed[0]!];
+  }
+  return { ...targets, ...Object.fromEntries(ids.map((id, i) => [id, mixed[i]!])) };
+}
+
+/** A ready-made scene as the editor saved it (D8): what `HomePrefs.readyScenes` keeps. */
+export function readyChange(scene: AppScene): ReadyScene {
+  const { swatch, default: all, rooms, lights } = scene;
+  return { swatch, ...(all ? { default: all } : {}), ...(rooms ? { rooms } : {}), ...(lights ? { lights } : {}) };
+}
+
+// ---- Folders and order (D14, D15) -------------------------------------------------------------------------
+
+export const newFolderId = (now = Date.now(), rand = Math.random()) =>
+  `f-${now.toString(36)}${Math.floor(rand * 36 ** 4).toString(36).padStart(4, '0')}`;
+
+export const folderOf = (folders: SceneFolder[], sceneId: string): SceneFolder | undefined => folders.find((f) => f.sceneIds.includes(sceneId));
+
+/** A scene is in one folder at most; null takes it out of every folder. */
+export function moveToFolder(folders: SceneFolder[], sceneId: string, folderId: string | null): SceneFolder[] {
+  return folders.map((f) => {
+    const rest = f.sceneIds.filter((x) => x !== sceneId);
+    return { ...f, sceneIds: f.id === folderId ? [...rest, sceneId] : rest };
+  });
+}
+
+/**
+ * "Earlier" and "Later": the new order list of a group after one scene of a shelf (`shown`, as it stands now) moves one
+ * place. Ids of other shelves keep their places in `order`. Null when it is at that end already.
+ */
+export function reorder(order: string[], shown: string[], id: string, by: -1 | 1): string[] | null {
+  const at = shown.indexOf(id), to = at + by;
+  if (at < 0 || to < 0 || to >= shown.length) return null;
+  const next = [...shown];
+  [next[at], next[to]] = [next[to]!, next[at]!];
+  return [...next, ...order.filter((x) => !shown.includes(x))];
 }
