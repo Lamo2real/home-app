@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UI-SCAN-001 · Scan sheet and type choices · Dimensional drawing</title>
+<style>
+  :root { color-scheme: light; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 28px; background: #fff; color: #000; font-family: Arimo, Helvetica, Arial, sans-serif; }
+  .tb { border: 1.2px solid #000; border-radius: 16px; overflow: hidden; margin-bottom: 22px; }
+  .tb-row { display: grid; border-bottom: 0.8px solid #000; }
+  .tb-row:last-child { border-bottom: 0; }
+  .tb-id { grid-template-columns: 2.6fr repeat(6, 1fr); }
+  .tb-cell { padding: 10px 14px; border-right: 0.8px solid #000; }
+  .tb-cell:last-child { border-right: 0; }
+  .lab { font-size: 9.5px; letter-spacing: .08em; text-transform: uppercase; color: #555; margin-bottom: 4px; }
+  .val { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; }
+  .big { font-size: 24px; font-weight: 300; letter-spacing: .16em; text-transform: uppercase; }
+  .scope { font-size: 11px; color: #333; margin-top: 4px; text-transform: uppercase; letter-spacing: .05em; }
+  .tb-notes { padding: 12px 14px; }
+  .tb-notes ol { margin: 6px 0 0; padding-left: 18px; columns: 2; column-gap: 40px; font-size: 11px; line-height: 1.55; }
+  .tb-vars { grid-template-columns: repeat(7, 1fr); }
+  .tb-vars .tb-cell { font-size: 11px; }
+  .tb-vars b { font-weight: 700; letter-spacing: .04em; }
+  .frame { overflow-x: auto; border: 0; margin-bottom: 6px; }
+  .frame svg { width: 100%; min-width: 1100px; display: block; }
+  .foot { display: flex; justify-content: space-between; font-size: 10px; letter-spacing: .1em; text-transform: uppercase; color: #333; margin: 0 4px 26px; }
+  svg text { font-family: Arimo, Helvetica, Arial, sans-serif; fill: #000; }
+  .sheet { fill: #fff; stroke: #000; stroke-width: 1.2; }
+  .obj { fill: none; stroke: #000; stroke-width: 1.6; }
+  .objf { fill: #fff; stroke: #000; stroke-width: 1.6; }
+  .thin { fill: none; stroke: #000; stroke-width: 0.8; }
+  .slot { fill: none; stroke: #000; stroke-width: 0.8; stroke-dasharray: 4 3; }
+  .hug { fill: #e4e4e4; stroke: #000; stroke-width: 0.9; }
+  .inset { fill: #f3f3f3; stroke: #000; stroke-width: 0.9; }
+  .phantom { fill: none; stroke: #000; stroke-width: 0.8; stroke-dasharray: 12 4; }
+  .env { fill: none; stroke: #000; stroke-width: 0.8; stroke-dasharray: 12 3 2 3; }
+  .cl { fill: none; stroke: #000; stroke-width: 0.5; stroke-dasharray: 14 3 3 3; }
+  .ghost { fill: none; stroke: #888; stroke-width: 0.9; stroke-dasharray: 2 2; }
+  .dim { stroke: #000; stroke-width: 0.7; fill: none; }
+  .ext { stroke: #000; stroke-width: 0.55; fill: none; }
+  .ldr { stroke: #000; stroke-width: 0.6; fill: none; }
+  .dt { font-size: 11px; paint-order: stroke; stroke: #fff; stroke-width: 3px; stroke-linejoin: round; }
+  .sl { font-size: 9px; letter-spacing: .08em; text-transform: uppercase; fill: #222; }
+  .vt { font-size: 12px; letter-spacing: .12em; text-transform: uppercase; font-weight: 700; }
+  .vs { font-size: 9.5px; letter-spacing: .06em; text-transform: uppercase; fill: #444; }
+  .nt { font-size: 10.5px; }
+  .nb rect { fill: #fff; stroke: #000; stroke-width: 0.9; }
+  .nb text { font-size: 9.5px; font-weight: 700; }
+  .tt { font-size: 10.5px; letter-spacing: .1em; text-transform: uppercase; font-weight: 700; }
+  .tc { font-size: 10px; }
+  .tcell { fill: #fff; stroke: #000; stroke-width: 0.6; }
+  .thead { fill: #ececec; stroke: #000; stroke-width: 0.6; }
+  /* this sheet only */
+  .prim { fill: #444; stroke: #000; }
+</style>
+</head>
+<body>
+
+<div class="tb">
+  <div class="tb-row tb-id">
+    <div class="tb-cell"><div class="big">Scan sheet and type choices</div><div class="scope">Sheet over a scrim · camera, photo and typed code · its states · "what is it?" picture tiles · More</div></div>
+    <div class="tb-cell"><div class="lab">Dwg no.</div><div class="val">UI-SCAN-001</div></div>
+    <div class="tb-cell"><div class="lab">Rev</div><div class="val">A</div></div>
+    <div class="tb-cell"><div class="lab">Sheets</div><div class="val">1</div></div>
+    <div class="tb-cell"><div class="lab">Units</div><div class="val">CSS px</div></div>
+    <div class="tb-cell"><div class="lab">Scale</div><div class="val">As noted</div></div>
+    <div class="tb-cell"><div class="lab">Source</div><div class="val">ScanLamp.tsx · ScanFlow.tsx · FindLamps.tsx · scan-lamp.css · settings.css</div></div>
+  </div>
+  <div class="tb-row"><div class="tb-notes">
+    <div class="lab">Notes: (unless otherwise specified)</div>
+    <ol>
+      <li>Do not scale the drawing; use the codes and the tables.</li>
+      <li>Units are screen CSS px at 1× with root font 16 px (17 px at ≥ 2200 px wide: rem sizes grow).</li>
+      <li>Measured on the rendered UI at 402 × 874, checked at 1512 × 982 and 320 × 640. Plan views are the 402 wide screen.</li>
+      <li>Slots are placeholders. HUG = sized by content, FLEX = takes what is left, FILL = content width.</li>
+      <li>Grayscale only. Dark fill = the primary key. Dashed = slot. Boxed numbers point to the notes on the sheet.</li>
+      <li>The sheet has no border; edges are light and shadow. Colours and shadow direction follow the app's light.</li>
+      <li>Every control is at least T1 high: close, keys, field, More, room keys, switch, tiles.</li>
+      <li>Behaviour is in the project docs, section "Scan a lamp". The cursor is the default arrow at all times.</li>
+    </ol>
+  </div></div>
+  <div class="tb-row tb-vars">
+    <div class="tb-cell"><b>W</b> · sheet-w min(420, 100% − 2·V1)</div>
+    <div class="tb-cell"><b>S1 · S3</b> · pad 22 · stack 14</div>
+    <div class="tb-cell"><b>T1 · H2</b> · touch 48 · key 52</div>
+    <div class="tb-cell"><b>M1</b> · reach −(z1 − i1) ÷ 2 = −14</div>
+    <div class="tb-cell"><b>C</b> · tile-w (w − 2·s1 − (n−1)·s4) ÷ n</div>
+    <div class="tb-cell"><b>H6</b> · tile-h max(96, 2·s8 + i2 + s7 + l·18)</div>
+    <div class="tb-cell"><b>R1 · R3</b> · sheet 20 · control 10</div>
+  </div>
+</div>
+
+<div class="frame"><svg id="s1" viewBox="0 0 1700 1060" xmlns="http://www.w3.org/2000/svg"></svg></div>
+<div class="foot"><span>2026-12-27 | UI component reference</span><span>Scan sheet and type choices | 1</span></div>
+
+<script>
+const NS = 'http://www.w3.org/2000/svg';
+let S, AR, HT, uid = 0;
+function el(tag, a = {}, p = S) { const e = document.createElementNS(NS, tag); for (const k in a) e.setAttribute(k, a[k]); p.appendChild(e); return e; }
+function txt(x, y, s, cls = 'dt', a = {}, p = S) { const t = el('text', { x, y, class: cls, ...a }, p); t.textContent = s; return t; }
+function line(x1, y1, x2, y2, cls = 'thin', a = {}, p = S) { return el('line', { x1, y1, x2, y2, class: cls, ...a }, p); }
+function rect(x, y, w, h, rx = 0, cls = 'obj', a = {}, p = S) { return el('rect', { x, y, width: w, height: h, rx, class: cls, ...a }, p); }
+function circ(cx, cy, r, cls = 'obj', a = {}, p = S) { return el('circle', { cx, cy, r, class: cls, ...a }, p); }
+function xbox(x, y, w, h) { rect(x, y, w, h, 0, 'slot'); line(x, y, x + w, y + h, 'slot'); line(x + w, y, x, y + h, 'slot'); }
+function slot(x, y, w, h, label, rx = 0) { rect(x, y, w, h, rx, 'slot'); if (label) txt(x + w / 2, y + h / 2 + 3, label, 'sl', { 'text-anchor': 'middle' }); }
+
+function begin(id) {
+  S = document.getElementById(id); uid++; AR = 'ar' + uid; HT = 'ht' + uid;
+  const d = el('defs');
+  const m = el('marker', { id: AR, viewBox: '0 0 10 10', refX: 10, refY: 5, markerWidth: 7, markerHeight: 7, orient: 'auto-start-reverse', markerUnits: 'userSpaceOnUse' }, d);
+  el('path', { d: 'M0,1.6 L10,5 L0,8.4 z', fill: '#000' }, m);
+  const p = el('pattern', { id: HT, width: 5, height: 5, patternUnits: 'userSpaceOnUse', patternTransform: 'rotate(45)' }, d);
+  el('line', { x1: 0, y1: 0, x2: 0, y2: 5, stroke: '#666', 'stroke-width': 0.7 }, p);
+  rect(8, 8, 1684, 1044, 14, 'sheet');
+}
+function arrowLine(x1, y1, x2, y2, both = true) {
+  const a = { class: 'dim', 'marker-end': `url(#${AR})` }; if (both) a['marker-start'] = `url(#${AR})`;
+  return el('line', { x1, y1, x2, y2, ...a });
+}
+function hatch(x, y, w, h, rx = 0) { return el('rect', { x, y, width: w, height: h, rx, fill: `url(#${HT})`, stroke: '#000', 'stroke-width': 0.6 }); }
+
+function dimH(x1, x2, y, e1, e2, label, o = {}) {
+  for (const [x, e] of [[x1, e1], [x2, e2]]) {
+    if (e == null) continue; const s = Math.sign(y - e) || 1;
+    line(x, e + s * 3, x, y + s * 5, 'ext');
+  }
+  const span = Math.abs(x2 - x1);
+  if (span >= 28) arrowLine(x1, y, x2, y);
+  else { arrowLine(x1 - 12, y, x1, y, false); arrowLine(x2 + 12, y, x2, y, false); line(x1, y, x2, y, 'dim'); }
+  const tx = (o.c ?? (x1 + x2) / 2) + (o.dx || 0);
+  txt(tx, o.below ? y + 13 + (o.dy || 0) : y - 4 + (o.dy || 0), label, 'dt', { 'text-anchor': 'middle' });
+}
+
+function dimV(y1, y2, x, e1, e2, label, o = {}) {
+  for (const [y, e] of [[y1, e1], [y2, e2]]) {
+    if (e == null) continue; const s = Math.sign(x - e) || 1;
+    line(e + s * 3, y, x + s * 5, y, 'ext');
+  }
+  const span = Math.abs(y2 - y1);
+  if (span >= 28) arrowLine(x, y1, x, y2);
+  else { arrowLine(x, y1 - 12, x, y1, false); arrowLine(x, y2 + 12, x, y2, false); line(x, y1, x, y2, 'dim'); }
+  const ty = (y1 + y2) / 2 + (o.dy || 0);
+  if (o.side === 'l') txt(x - 6 + (o.dx || 0), ty + 4, label, 'dt', { 'text-anchor': 'end' });
+  else if (o.side === 'r') txt(x + 6 + (o.dx || 0), ty + 4, label, 'dt');
+  else txt(x - 5, ty, label, 'dt', { 'text-anchor': 'middle', transform: `rotate(-90 ${x - 5} ${ty})` });
+}
+function callout(px, py, ex, ey, label, dir = 1) {
+  circ(px, py, 1.8, 'objf', { style: 'fill:#000;stroke:none' });
+  line(px, py, ex, ey, 'ldr'); line(ex, ey, ex + 14 * dir, ey, 'ldr');
+  txt(ex + 18 * dir, ey + 3.5, label, 'nt', dir < 0 ? { 'text-anchor': 'end' } : {});
+}
+
+
+function rad(cx, cy, r, c, label, len = 24) { // radius leader at a rounded corner
+  const sx = c.includes('r') ? 1 : -1, sy = c.includes('b') ? 1 : -1;
+  const px = cx - sx * r * 0.293, py = cy - sy * r * 0.293, ex = px + sx * len * 0.75, ey = py + sy * len * 0.6;
+  arrowLine(ex, ey, px, py, false); line(ex, ey, ex + sx * 8, ey, 'ldr');
+  txt(ex + sx * 11, ey + 3.5, label, 'nt', sx < 0 ? { 'text-anchor': 'end' } : {});
+}
+
+function detailRef(cx, cy, r, label, lx, ly) {
+  circ(cx, cy, r, 'slot');
+  if (label) { line(cx + r * 0.7, cy - r * 0.7, lx, ly, 'ldr'); txt(lx + 4, ly + 3, label, 'nt'); }
+}
+
+begin('s1');
+function nb(x, y, n) { const g = el('g', { class: 'nb' }); rect(x - 7, y - 7, 14, 14, 0, '', {}, g); txt(x, y + 3.5, String(n), '', { 'text-anchor': 'middle' }, g); }
+
+function vt(x, y, title, sub) { txt(x, y, title, 'vt'); txt(x, y + 13, sub, 'vs'); }
+function chain(x, ext, y0, k, stops, o = {}) { // vertical chain: stops [at, label of the span that starts here]
+  for (let i = 0; i < stops.length - 1; i++) {
+    const [a, label] = stops[i], b = stops[i + 1][0];
+    dimV(y0 + a * k, y0 + b * k, x, ext, ext, label, { side: 'l', ...o });
+  }
+}
+const mid = (x, y, w, h, label, cls = 'sl', style = '') => txt(x + w / 2, y + h / 2 + 3, label, cls, { 'text-anchor': 'middle', style });
+
+// ---------- parts of the sheet, drawn at scale k from its top left corner ----------
+function shell(x, y, W, H, k, labels = true) {
+  rect(x, y, W * k, H * k, 20 * k, 'objf', { style: `stroke-width:${k >= 1 ? 1.6 : 1.2}` });
+  const X = (v) => x + v * k, Y = (v) => y + v * k;
+  return { X, Y, k, W };
+}
+function headRow(g, title) {
+  const { X, Y, k, W } = g;
+  slot(X(22), Y(33.5), 112 * k, 25 * k, title);
+  rect(X(W - 56), Y(22), 48 * k, 48 * k, 10 * k, 'slot');
+  xbox(X(W - 42), Y(36), 20 * k, 20 * k);
+}
+function body(g, top, h, label, w) {
+  const { X, Y, k, W } = g;
+  rect(X(22), Y(top), (w ?? W - 44) * k, h * k, 0, 'hug');
+  if (label) mid(X(22), Y(top), (w ?? W - 44) * k, h * k, label);
+}
+function key(g, top, label, kind = '', icon = false, x0 = 22, w = null, h = 52) {
+  const { X, Y, k, W } = g; const kw = w ?? W - 44;
+  rect(X(x0), Y(top), kw * k, h * k, 10 * k, kind === 'primary' ? 'prim' : 'objf', { style: 'stroke-width:1' });
+  if (icon) xbox(X(x0 + kw / 2 - 64), Y(top + h / 2 - 9), 18 * k, 18 * k);
+  if (label) txt(X(x0 + kw / 2) + (icon ? 9 * k : 0), Y(top + h / 2) + 3, label, 'sl', { 'text-anchor': 'middle', style: kind === 'primary' ? 'fill:#fff;font-weight:700' : '' });
+}
+function form(g, top) {
+  const { X, Y, k } = g;
+  rect(X(22), Y(top), 168 * k, 21.75 * k, 0, 'hug'); if (k >= 1) mid(X(22), Y(top), 168 * k, 21.75 * k, 'Label slot');
+  rect(X(22), Y(top + 29.75), (g.W - 44) * k, 48 * k, 10 * k, 'inset');
+  if (k >= 1) txt(X(36), Y(top + 29.75 + 24) + 3, 'VALUE SLOT', 'sl');
+  key(g, top + 85.75, k >= 1 ? 'Action' : '');
+}
+
+// =====================================================================
+// Notes
+txt(30, 36, 'NOTES', 'vt');
+[[1, 'CENTRED ON BOTH AXES OVER A FULL-BLEED SCRIM.'], [0, 'TALLER THAN THE SCREEN: THE SCRIM SCROLLS.'],
+ [2, 'CROSS: ITS ICON BOX ENDS ON THE CONTENT EDGE;'], [0, 'THE 48 KEY REACHES INTO S1 BY M1.'],
+ [3, 'KEYS: ONE TO A LINE, FILL, S3 APART.'],
+ [4, 'CAMERA WELL ONLY AFTER A PRESS; THE CAMERA'], [0, 'KEY THEN LEAVES.'],
+ [5, 'ERROR LINE COMES UNDER THE FIELD (HUG, S4).'],
+ [6, 'A ROW OF TILES: ICONS START ON ONE LINE, FIRST'], [0, 'LABEL LINES SHARE A BASELINE, EQUAL HEIGHTS.'],
+ [7, 'TILES ACROSS: N = 3; N = 2 AT VIEWPORT ≤ 359.'],
+ [8, 'MORE IS CLOSED AT FIRST.']].forEach(([n, s], i) => {
+  const y = 58 + i * 16.5; if (n) nb(37, y - 3.5, n); txt(52, y, s, 'nt', { style: 'font-size:9.5px' });
+});
+
+// =====================================================================
+// Shadow envelope (under the notes)
+vt(30, 280, 'Shadow envelope', 'Scale 0.3:1 · default afternoon light');
+{
+  const k = 0.3, x = 110, y = 318, w = 362 * k, h = 499 * k, e1 = 27 * k, e2 = 45 * k, e3 = 63 * k;
+  rect(x - e2, y - e1, w + 2 * e2, h + e1 + e3, 20 * k + 6, 'env');
+  hatch(x - 7.8 * k, y + 18 * k, w, h, 6);
+  rect(x, y, w, h, 6, 'objf', { style: 'stroke-width:1.2' });
+  mid(x, y, w, h, 'Sheet');
+  dimV(y - e1, y, x + w + 36, x + w + e2, x + w, 'E1', { side: 'r' });
+  dimV(y + h, y + h + e3, x + w + 36, x + w, x + w + e2, 'E3', { side: 'r' });
+  dimH(x - e2, x, y + h + e3 + 14, y + h + e3, y + h, 'E2', { below: true });
+}
+
+// =====================================================================
+// A · the scan sheet, 1:1
+{
+  const x = 428, y = 100, W = 362, H = 499.25;
+  vt(x, 34, 'A · Scan sheet', 'Scale 1:1 · before the camera is opened');
+  const g = shell(x, y, W, H, 1); const { X, Y } = g;
+  line(X(W / 2), y - 6, X(W / 2), y + H + 8, 'cl');
+  headRow(g, 'Title slot · hug');
+  body(g, 84, 43.5, 'Body slot · fill · wraps');
+  key(g, 141.5, 'Primary action · fill', 'primary', true);
+  key(g, 207.5, 'Action · fill', '', true);
+  key(g, 273.5, 'Extra action slot · demo only');
+  form(g, 339.5);
+  // top
+  dimH(x, X(22), y - 14, y, Y(22), 'S1'); dimH(X(22), X(340), y - 14, Y(22), Y(22), 'FILL'); dimH(X(340), X(W), y - 14, Y(22), y, 'S1');
+  dimH(x, X(W), y - 32, y - 14, y - 14, 'W = 280–420');
+  // left chain
+  chain(x - 16, x, y, 1, [[0, 'S1'], [22, 'H1'], [70, 'S3'], [84, 'HUG'], [127.5, 'S3'], [141.5, 'H2'], [193.5, 'S3'], [207.5, 'H2'],
+    [259.5, 'S3'], [273.5, 'H2'], [325.5, 'S3'], [339.5, 'HUG'], [361.25, 'S4'], [369.25, 'H3'], [417.25, 'S4'], [425.25, 'H2'], [477.25, 'S1'], [499.25, '']]);
+  dimV(y, y + H, x - 58, x - 16, x - 16, '(REF 499)');
+  // right: radii, notes, detail ring
+  rad(X(W), y + H, 20, 'br', 'R1', 26);
+  rad(X(340), Y(325.5), 10, 'br', 'R3', 30);
+  circ(X(135), Y(159), 1.8, 'objf', { style: 'fill:#000;stroke:none' }); el('path', { d: `M${X(135)} ${Y(159)} L${X(156)} ${Y(134.5)} H${X(W) + 14}`, class: 'ldr' }); txt(X(W) + 18, Y(134.5) + 3.5, 'I3 · S6', 'nt');
+  nb(X(W) + 16, Y(216), 3); line(X(340), Y(207.5 + 26), X(W) + 9, Y(218), 'ldr');
+  nb(X(W) + 16, Y(394), 5); line(X(340), Y(394), X(W) + 9, Y(394), 'ldr');
+  nb(x + 26, y - 1, 1);
+  circ(X(W - 32), Y(46), 34, 'slot'); line(X(W - 66), Y(46), X(276), Y(46), 'ldr'); txt(X(273), Y(46) + 3.5, 'DETAIL C', 'nt', { 'text-anchor': 'end' });
+}
+
+// =====================================================================
+// B · what is it?, More open, 1:1
+{
+  const x = 888, y = 100, W = 362, H = 657.75, C = 100.67;
+  const xs = [22, 130.67, 239.33];
+  vt(x, 34, 'B · "What is it?" tiles', 'Scale 1:1 · More open · height (REF 658)');
+  const g = shell(x, y, W, H, 1); const { X, Y } = g;
+  line(X(W / 2), y - 6, X(W / 2), y + H + 8, 'cl');
+  headRow(g, 'Title slot · hug');
+  body(g, 84, 21.75, 'Body slot · fill');
+  const tile = (i, top, h, lines) => {
+    const tx = X(xs[i]), ty = Y(top);
+    rect(tx, ty, C, h, 10, 'objf', { style: 'stroke-width:1' });
+    xbox(tx + (C - 44) / 2, ty + 14, 44, 44);
+    for (let l = 0; l < lines; l++) slot(tx + 14, ty + 64 + l * 18 + 2, C - 28, 14, l ? '' : 'Label');
+  };
+  for (const top of [119.75, 223.75]) for (let i = 0; i < 3; i++) tile(i, top, 96, 1);
+  // summary
+  rect(X(22), Y(333.75), 318, 48, 0, 'slot'); xbox(X(22), Y(348.75), 18, 18);
+  txt(X(48), Y(357.75) + 3, 'SUMMARY SLOT · MORE', 'sl');
+  [1, 3, 1].forEach((n, i) => tile(i, 381.75, 132, n));
+  [2, 1].forEach((n, i) => tile(i, 521.75, 114, n));
+  // top: tile chain
+  [[0, 22, 'S1'], [22, 122.67, 'C'], [122.67, 130.67, 'S4'], [130.67, 231.33, 'C'], [231.33, 239.33, 'S4'], [239.33, 340, 'C'], [340, 362, 'S1']]
+    .forEach(([a, b, l]) => dimH(X(a), X(b), y - 12, y + (a ? 22 : 0), y + (b < 362 ? 22 : 0), l));
+  dimH(x, X(W), y - 30, y - 12, y - 12, 'W');
+  chain(x - 16, x, y, 1, [[0, 'S1'], [22, 'H1'], [70, 'S3'], [84, 'HUG'], [105.75, 'S3'], [119.75, 'H6'], [215.75, 'S4'], [223.75, 'H6'],
+    [319.75, 'S3'], [333.75, 'H5'], [381.75, 'H6'], [513.75, 'S4'], [521.75, 'H6'], [635.75, 'S1'], [657.75, '']]);
+  nb(X(312), Y(663) - 12, 7);
+  nb(X(204), Y(357.75), 8);
+  detailRef(X(122 + 4), Y(447), 58, '', X(122), Y(447));
+  line(X(166), Y(488), X(250), Y(572), 'ldr'); txt(X(254), Y(580), 'DETAIL D', 'nt');
+}
+
+// =====================================================================
+// C · head row, right end (detail)
+{
+  const k = 2, x = 372, y = 676;
+  vt(352, 646, 'Detail C · head row', 'Scale 2:1 · cross and content edge');
+  const W = 118; // the right 118 px of the sheet
+  el('path', { d: `M${x} ${y} H${x + W * k - 40} Q${x + W * k} ${y} ${x + W * k} ${y + 40} V${y + 92 * k}`, class: 'obj' });
+  const X = (v) => x + (v - (362 - W)) * k, Y = (v) => y + v * k;
+  slot(x - 10, Y(33.5), X(288) - x + 10, 25 * k, 'Title · S5 · flex');
+  rect(X(306), Y(22), 96, 96, 20, 'slot');
+  rect(X(320), Y(36), 40, 40, 0, 'hug'); xbox(X(320), Y(36), 40, 40);
+  line(X(340), y - 4, X(340), Y(100), 'env');
+  txt(X(340) - 4, Y(100) + 10, 'CONTENT EDGE', 'sl', { 'text-anchor': 'end' });
+  dimH(X(306), X(354), Y(2) + 14, Y(22), Y(22), 'Z1', { dy: 0 });
+  dimH(X(320), X(340), Y(78), Y(76), Y(76), 'I1', { below: true });
+  dimH(X(340), X(354), Y(78), Y(76), Y(70), '−M1', { below: true, dx: 14 });
+  dimH(X(340), X(362), y - 12, y + 4, y + 30, 'S1');
+  dimV(Y(0), Y(22), X(362) + 16, X(354), X(354), 'S1', { side: 'r' });
+  dimV(Y(22), Y(70), X(362) + 16, X(354), X(354), 'H1', { side: 'r' });
+  nb(X(296), Y(16), 2);
+}
+
+// =====================================================================
+// E · camera open
+{
+  const k = 0.5, x = 646, y = 660, W = 362, H = 767.25;
+  vt(x, 634, 'State · camera open', 'Scale 0.5:1');
+  const g = shell(x, y, W, H, k); const { X, Y } = g;
+  headRow(g, ''); body(g, 84, 43.5, '');
+  rect(X(22), Y(141.5), 318 * k, 320 * k, 10 * k, 'inset'); xbox(X(22), Y(141.5), 318 * k, 320 * k);
+  mid(X(22), Y(300), 318 * k, 20 * k, 'Camera slot · cover', 'dt');
+  key(g, 475.5, 'Action', '', false); key(g, 541.5, 'Extra'); form(g, 607.5);
+  dimV(Y(141.5), Y(461.5), X(W) + 14, X(340), X(340), 'H4', { side: 'r' });
+  nb(X(W) + 16, Y(510), 4);
+}
+
+// =====================================================================
+// D · two tiles of one row
+{
+  const k = 1.6, x = 925, y = 808, C = 100.67;
+  vt(888, 782, 'Detail D · one row of tiles', 'Scale 1.6:1 · a one-line and a three-line label');
+  const tile = (tx, lines) => {
+    rect(tx, y, C * k, 132 * k, 10 * k, 'objf');
+    rect(tx + (C - 44) / 2 * k, y + 14 * k, 44 * k, 44 * k, 0, 'slot'); xbox(tx + (C - 44) / 2 * k, y + 14 * k, 44 * k, 44 * k);
+    for (let l = 0; l < lines; l++) { rect(tx + 8 * k, y + (64 + l * 18) * k, (C - 16) * k, 18 * k, 0, 'hug'); mid(tx + 8 * k, y + (64 + l * 18) * k, (C - 16) * k, 18 * k, 'Label line'); }
+  };
+  const x2 = x + (C + 8) * k;
+  tile(x, 1); tile(x2, 3);
+  line(x - 8, y + 14 * k, x2 + C * k + 8, y + 14 * k, 'env');
+  line(x - 8, y + 77 * k, x2 + C * k + 8, y + 77 * k, 'env');
+  dimV(y, y + 14 * k, x - 20, x, x, 'S8', { side: 'l' });
+  dimV(y + 14 * k, y + 58 * k, x - 20, x, x, 'I2', { side: 'l' });
+  dimV(y + 58 * k, y + 64 * k, x - 20, x, x, 'S7', { side: 'l', dy: 1 });
+  dimV(y + 64 * k, y + 82 * k, x - 20, x, x, 'F4', { side: 'l', dy: 3 });
+  dimV(y, y + 132 * k, x - 46, x - 20, x - 20, 'H6', { side: 'l' });
+  dimH(x + C * k, x2, y + 132 * k + 12, y + 132 * k, y + 132 * k, 'S4', { below: true });
+  dimH(x2, x2 + C * k, y + 132 * k + 12, y + 132 * k, y + 132 * k, 'C', { below: true });
+  rad(x, y + 132 * k, 16, 'bl', 'R3', 18);
+  nb(x2 + C * k - 16, y + 12, 6);
+}
+
+// =====================================================================
+// States, 0.5:1
+{
+  const k = 0.5;
+  vt(1272, 620, 'States of the sheet', 'Scale 0.5:1 · same head row, S1 and S3');
+  const label = (x, y, s) => txt(x, y - 6, s, 'sl', { style: 'font-weight:700' });
+  // found
+  let x = 1272, y = 656;
+  label(x, y, 'Found · switch, room keys');
+  let g = shell(x, y, 362, 541.5, k); headRow(g, ''); body(g, 84, 21.75, '', 160);
+  rect(g.X(22), g.Y(119.75), 318 * k, 399.75 * k, 10 * k, 'inset');
+  circ(g.X(54), g.Y(157.75), 16 * k, 'slot'); body({ ...g, X: (v) => g.X(v + 60) }, 147, 21.75, '', 110);
+  rect(g.X(252), g.Y(133.75), 72 * k, 48 * k, 14 * k, 'objf', { style: 'stroke-width:1' });
+  [[38, 221.5, 115], [163, 221.5, 77.4], [38, 279.5, 86], [134, 279.5, 87.5], [38, 337.5, 96.5], [144.5, 337.5, 75.4], [38, 395.5, 101.5]]
+    .forEach(([kx, ky, kw]) => key(g, ky, '', '', false, kx, kw, 48));
+  key(g, 453.5, 'Primary', 'primary', false, 38, 286);
+  dimH(g.X(324), g.X(340), g.Y(424), null, null, 'S2');
+  dimV(g.Y(221.5), g.Y(269.5), g.X(362) + 12, g.X(341), g.X(341), 'T1', { side: 'r' });
+  dimV(g.Y(269.5), g.Y(279.5), g.X(362) + 12, g.X(341), g.X(341), 'S9', { side: 'r' });
+  // searching
+  y = 964; label(x, y, 'Searching');
+  g = shell(x, y, 362, 158, k); headRow(g, '');
+  circ(g.X(29), g.Y(110), 7 * k, 'obj'); body({ ...g, X: (v) => g.X(v + 26) }, 88.25, 43.5, 'Body slot', 292);
+  // known
+  x = 1492; y = 656; label(x, y, 'Known lamp');
+  g = shell(x, y, 362, 298.4, k); headRow(g, ''); body(g, 84, 24.65, 'Name slot', 200); body(g, 122.6, 21.75, '', 150);
+  key(g, 158.4, 'Primary', 'primary'); key(g, 224.4, 'Action');
+  // new lamp
+  y = 834; label(x, y, 'New lamp · add');
+  g = shell(x, y, 362, 281.5, k); headRow(g, ''); body(g, 84, 43.5, 'Body slot');
+  key(g, 141.5, 'Primary', 'primary'); key(g, 207.5, 'Action');
+  ['NONE · REFUSED · TROUBLE:', 'NOTICE (PAD 12 / 14, R3),', 'THEN KEYS, S3 APART'].forEach((t, i) => txt(x, 996 + i * 13, t, 'sl'));
+}
+
+// =====================================================================
+// Layers (exploded)
+vt(30, 544, 'Layers', 'Exploded · back to front');
+{
+  const s = 0.42, tx = 190;
+  const layer = (z, draw) => { const g = el('g', { transform: `matrix(${0.94 * s},${0.17 * s},${-0.34 * s},${0.47 * s},${tx},${z})` }); draw(g); };
+  const r = (g, x, y, w, h, rx, cls, a = {}) => rect(x, y, w, h, rx, cls, { 'vector-effect': 'non-scaling-stroke', ...a }, g);
+  layer(900, (g) => r(g, -24, -24, 410, 548, 0, 'phantom'));
+  layer(826, (g) => r(g, -24, -24, 410, 548, 0, 'inset', { style: 'fill:#dedede;fill-opacity:.9' }));
+  layer(752, (g) => r(g, -8, 18, 362, 499, 20, '', { fill: `url(#${HT})`, stroke: '#000', 'stroke-width': 0.6 }));
+  layer(678, (g) => r(g, 0, 0, 362, 499, 20, 'objf'));
+  layer(622, (g) => { r(g, 22, 84, 318, 44, 0, 'hug'); r(g, 22, 369, 318, 48, 10, 'inset'); });
+  layer(590, (g) => { for (const y of [141, 207, 273, 425]) r(g, 22, y, 318, 52, 10, 'objf'); r(g, 306, 22, 48, 48, 10, 'slot'); r(g, 22, 34, 112, 25, 0, 'hug'); });
+  [['Keys, title', 620], ['Field, body', 668], ['Sheet', 724], ['Shadow', 798], ['Scrim', 884], ['Page', 968]].forEach(([s2, y]) => {
+    txt(30, y + 3.5, s2.toUpperCase(), 'sl'); line(100, y, 138, y, 'ldr'); circ(138, y, 1.8, 'objf', { style: 'fill:#000;stroke:none' });
+  });
+}
+
+// =====================================================================
+// Tables
+function tbl(x, y, title, rows) {
+  const w = [30, 88, 90];
+  txt(x, y + 10, title, 'tt'); y += 16;
+  [['Code', 'Variable', 'Value'], ...rows].forEach((r, i) => {
+    let cx = x;
+    r.forEach((c, j) => {
+      rect(cx, y, w[j], 17, 0, i ? 'tcell' : 'thead');
+      txt(cx + 4, y + 12, c, 'tc', { style: `font-size:${c.length > 18 ? 8 : 9.5}px${!i || !j ? ';font-weight:700' : ''}` });
+      cx += w[j];
+    });
+    y += 17;
+  });
+  return y + 12;
+}
+let ty = tbl(1262, 26, 'Spacing', [
+  ['S1', 'sheet-pad', '22'], ['S2', 'card-pad-x / y', '16 / 14'], ['S3', 'stack-gap', '14'], ['S4', 'inner-gap', '8'],
+  ['S5', 'head-min-gap', '12'], ['S6', 'key-icon-gap', '9'], ['S7', 'tile-gap', '6'], ['S8', 'tile-pad-y / x', '14 / 4'],
+  ['S9', 'room-key-gap', '10'], ['S10', 'field-pad-x', '14'], ['M1', 'cross-reach', '−(Z1−I1)÷2 = −14'], ['V1', 'screen-margin', 'max(20, safe)']]);
+ty = tbl(1262, ty, 'Radius', [['R1', 'r-sheet', '20'], ['R3', 'r-control', '10'], ['R4', 'r-round', 'h ÷ 2'], ['R5', 'r-switch', '14']]);
+tbl(1262, ty, 'Type (size / line)', [['F1', 'title · 700', '20 / 25'], ['F2', 'body · 400', '15 / 21.75'], ['F3', 'key · 560', '16 / 19.2'], ['F4', 'tile · 560', '15 / 18']]);
+let sy = tbl(1476, 26, 'Size', [
+  ['W', 'sheet-w', 'min(420, 100%−40)'], ['T1', 'touch-min', '48'], ['H1', 'head-h', 'T1 = 48'], ['H2', 'key-h (min)', '52'],
+  ['H3', 'field-h', 'T1 = 48'], ['H4', 'camera-h', 'min(320, 40vh)'], ['H5', 'summary-h', 'T1 = 48'], ['H6', 'tile-h', 'see formula'],
+  ['Z1', 'cross-key', 'T1 = 48'], ['I1', 'cross-icon', '20'], ['I2', 'lamp-icon', '44'], ['I3', 'key-icon', '18'],
+  ['C', 'tile-w at 362', '100.7'], ['N', 'tiles-across', '3 · (≤ 359: 2)']]);
+tbl(1476, sy, 'Shadow (default light)', [['Y', 'offset-y', '18'], ['X', 'offset-x', '−7.8'], ['BL', 'blur', '45'], ['SP', 'spread', '0'],
+  ['E1', 'envelope-top', 'BL+SP−Y = 27'], ['E2', 'envelope-side', 'BL+SP∓X = 37…53'], ['E3', 'envelope-bottom', 'BL+SP+Y = 63']]);
+</script>
+</body>
+</html>
