@@ -3,7 +3,7 @@ import type { Building, HomeLayout } from '../../shared/contract';
 import demoLayout from '../src/engine/demo-layout.json';
 import {
   addFixture, addFurniture, addOpening, addRoomRect, addWall, deleteFixture, deleteFurniture, deleteRoom, deleteWall,
-  emptyLayout, linkFixture, moveFurniture, moveWall, moveWallEnd, r6, renameLayout, roomAt, updateRoom, updateWall, validate,
+  emptyLayout, linkFixture, moveFixture, moveFurniture, moveWall, moveWallEnd, r6, renameLayout, roomAt, updateRoom, updateWall, validate,
   addShade, changeFixtureKind, fixtureProblems, removeShade, setFixtureArms, setFixtureLength, setFixtureRotation, updateShade,
 } from '../src/lib/layout-edit';
 import { defaultShade } from '../src/lib/catalog';
@@ -159,6 +159,33 @@ describe('editLayout, undo and redo', () => {
     expect(moved.rotation).toBe(0); // faces +z, into the living room
     expect(moved.roomId).toBe(roomAt(s.get().layout, [0.4, -3.7])!.id);
     expect(validate(s.get().layout).filter((w) => w.ref.type === 'fixture' && w.ref.id === 'sconce')).toEqual([]);
+  });
+
+  it('a table lamp dragged in 3D takes the height of what it lands on, not the height it was held at', async () => {
+    const p = new FakeHue();
+    p.home = hueHome([]);
+    const { s } = await booted(p);
+    const lamp = () => s.get().layout.fixtures.find((x) => x.id === 'f-bedroom-left')!;
+    s.moveFixture('f-bedroom-left', [-3.0, 0.5, -1.6]); // onto the coffee table
+    expect(lamp()).toMatchObject({ standsOn: 'living-coffee', position: [-3, 0.38, -1.6] });
+    s.moveFixture('f-bedroom-left', [-4.0, 0.38, -0.5]); // bare floor
+    expect(lamp().standsOn).toBeUndefined();
+    expect(lamp().position).toEqual([-4, 0, -0.5]);
+    s.undoLayout();
+    expect(lamp().standsOn).toBe('living-coffee');
+  });
+
+  it('a saved plan with a link to a table that is gone is read without it, the lamp on the floor', async () => {
+    const p = new FakeHue();
+    p.home = hueHome([]);
+    const old = structuredClone(demoLayout) as HomeLayout;
+    old.furniture = old.furniture.filter((f) => f.id !== 'office-desk');
+    p.stored = { ...old, version: 3, placeholder: false };
+    const { s } = await booted(p);
+    const lamp = s.get().layout.fixtures.find((x) => x.id === 'f-office-desk')!;
+    expect(lamp.standsOn).toBeUndefined();
+    expect(lamp.position[1]).toBe(0);
+    expect(lamp.hueLightId).toBe('demo-office-desk');
   });
 
   it('linking a Hue room is undoable and does not mark the plan as the real one', async () => {
@@ -348,6 +375,16 @@ describe('rebaseLayout', () => {
     l = addFixture(l, 'ceiling', [6, 1], { id: 'f2' });
     return { ...l, placeholder: true, version: 3 };
   };
+
+  it('a table deleted there while its lamp was moved on it here leaves no link to nothing', () => {
+    let b = addFurniture(base(), 'desk', [2, 2], { id: 'desk' });
+    b = addFixture(b, 'table_lamp', [2, 2], { id: 'lamp' });
+    const local = moveFixture(b, 'lamp', [2.2, 2]);
+    const out = rebaseLayout(b, local, deleteFurniture(b, 'desk'));
+    const lamp = out.fixtures.find((f) => f.id === 'lamp')!;
+    expect(lamp.standsOn).toBeUndefined();
+    expect(lamp.position).toEqual([2.2, 0, 2]);
+  });
 
   it('merges field by field: a move here and a rename there both survive', () => {
     const b = base();

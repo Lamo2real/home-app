@@ -518,3 +518,60 @@ test('a wall inside the home shows its length only under the mouse or when selec
   await page.mouse.move(5, 5);
   await expect(page.locator(`[data-wall-label="${spot!.i}"]`)).toHaveCount(0);
 });
+
+test('a table lamp put on a table stands on it, moves with it, and stays on the floor when the table goes', async ({ page }, info) => {
+  const errors = watchErrors(page);
+  const table = page.locator('[data-hit="furniture"][data-id="living-coffee"]');
+  const before = (await layout(page)).fixtures.length;
+  await tool(page, 'Lamp');
+  await openPanel(page);
+  await page.getByRole('group', { name: 'Type of lamp' }).getByRole('button', { name: 'Table lamp', exact: true }).click();
+  await expect(page.locator('.plan-drawing')).toContainText('place the table lamp');
+  await stopsMoving(table);
+  const box = (await table.boundingBox())!;
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await expect.poll(async () => (await layout(page)).fixtures.length).toBe(before + 1);
+  const lamp = async () => (await layout(page)).fixtures[before]!;
+  const coffee = async () => (await layout(page)).furniture.find((f) => f.id === 'living-coffee')!;
+  expect(await lamp()).toMatchObject({ kind: 'table_lamp', standsOn: 'living-coffee' });
+  expect((await lamp()).position[1]).toBe(0.38);
+  await expect(page.getByTestId('stand-note')).toHaveText('On the coffee table. Move the coffee table and the lamp comes too.');
+  // Really on screen, with nothing over it (on a phone the lamp's sheet is open by now).
+  const seen = () => page.getByTestId('stand-note').evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+  });
+  await stopsMoving(page.locator('.plan-panel'));
+  expect(await seen()).toBe(true);
+  await openPanel(page);
+  await expect(page.locator('.plan-stands')).toHaveText('Stands on: Coffee table');
+  await stopsMoving(page.locator('.plan-panel'));
+  await page.screenshot({ path: `${SHOTS}/on-the-table-${info.project.name}.png` });
+
+  // The table's X typed: the lamp goes the same way.
+  const was = { lamp: (await lamp()).position, table: (await coffee()).position };
+  await page.evaluate(() => window.__lumenStore!.setPlanSelection({ type: 'furniture', id: 'living-coffee' }));
+  await openPanel(page);
+  await page.locator('.plan-details summary').click();
+  const x = page.locator('.plan-panel').getByLabel('X', { exact: true });
+  await x.fill(String(Math.round(was.table[0] * 100) - 40));
+  await x.press('Enter');
+  await expect.poll(async () => (await coffee()).position[0]).toBeCloseTo(was.table[0] - 0.4, 5);
+  expect((await lamp()).position[0]).toBeCloseTo(was.lamp[0] - 0.4, 5);
+  expect((await lamp()).standsOn).toBe('living-coffee');
+
+  await page.locator('.plan-panel').getByRole('button', { name: /Delete/ }).click();
+  await expect.poll(async () => (await coffee()) === undefined).toBe(true);
+  expect(await lamp()).toMatchObject({ kind: 'table_lamp' });
+  expect((await lamp()).standsOn).toBeUndefined();
+  expect((await lamp()).position[1]).toBe(0);
+  await expect(page.getByTestId('stand-note')).toHaveText('The coffee table is gone. The lamp is on the floor now.');
+  await page.screenshot({ path: `${SHOTS}/on-the-floor-${info.project.name}.png` });
+
+  // One undo brings the table back with the lamp on it.
+  await page.getByRole('toolbar', { name: 'Plan tools' }).getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect.poll(async () => (await lamp()).standsOn).toBe('living-coffee');
+  await expect(page.getByTestId('stand-note')).toHaveCount(0); // what is no longer so is not still said
+  expect(errors).toEqual([]);
+});
+

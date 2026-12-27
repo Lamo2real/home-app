@@ -5,7 +5,7 @@ import {
   addFixture, addFurniture, addOpeningFitted, addRoomPolygon, addRoomRect, addWall, addWallsAlong, distance, distanceToWall,
   elementBounds, END_SNAP_RADIUS, fitOpeningAt, insertVertex, LIMITS, moveFixture, moveFurniture, moveRoom, moveVertex,
   moveWallCarry, moveWallEnd, nearestWallDistances, newId, nextRoomName, pointOnWall, polygonArea, polygonCentroid, projectOnWall, r6,
-  removeVertex, resizeFurniture, resizeOpeningEdge, rotateFurniture, sameRef, setFixtureLine, setFixtureRotation, setRoomEdgeLength, setWallLengthKeep,
+  removeVertex, resizeFurnitureAt, resizeOpeningEdge, rotateFurniture, sameRef, setFixtureLine, setFixtureRotation, setRoomEdgeLength, setWallLengthKeep,
   slideOpening, snap, snapPoint, snapToWallEnds, updateRoom, wallAngle, wallEndsAt, wallJoints, wallLength,
   pointInPolygon, wallMount, WALL_DEFAULTS, type ElementRef, type LayoutWarning, type Point, type WallEndRef,
 } from '../../lib/layout-edit';
@@ -816,7 +816,7 @@ export function PlanCanvas(p: Props) {
         // Back to the plan: rotate by -rot.
         const px = g.c[0] + cx * Math.cos(t) + cy * Math.sin(t);
         const py = g.c[1] - cx * Math.sin(t) + cy * Math.cos(t);
-        edit((l) => moveFurniture(resizeFurniture(l, g.furniture, [r6(x1 - x0), h0, r6(y1 - y0)]), g.furniture, [r6(px), r6(py)]), g.key);
+        edit((l) => resizeFurnitureAt(l, g.furniture, [r6(x1 - x0), h0, r6(y1 - y0)], [r6(px), r6(py)]), g.key);
         return;
       }
       case 'end': {

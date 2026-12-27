@@ -138,7 +138,8 @@ export type FillMerge = { layout: HomeLayout; added: number; skipped: number };
 export function applyRoomFill(base: HomeLayout, roomId: string, items: ReviewItem[], ids: { furniture?: () => string; fixture?: () => string } = {}): FillMerge {
   let l = base;
   let added = 0, skipped = 0;
-  for (const it of items) {
+  // Furniture first: a table lamp among them stands on its table.
+  for (const it of [...items].sort((a, b) => Number(a.type === 'lamp') - Number(b.type === 'lamp'))) {
     if (!it.accepted) continue;
     let next: HomeLayout;
     if (it.type === 'furniture') {

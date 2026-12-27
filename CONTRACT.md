@@ -1123,9 +1123,11 @@ VERIFIED over Hue's cloud**: nobody has yet added a real bulb this way. All thre
   room. 503 `hue_rate_limited` during a back-off, when Hue is not asked at all. 409 `hue_not_linked` and 502
   `hue_unavailable` as elsewhere.
 
-## v1.28 (2026-12-27) — scan a lamp
+## v1.28 (2026-12-27) — scan a lamp, and keep a table lamp on its table
 
-Spec: `docs/HUE.md` "Finding new lamps". A lamp's Hue QR code holds its Zigbee address and its install code. **NOT
+### Scan a lamp
+
+Spec: `docs/HUE.md` "Scan a lamp". A lamp's Hue QR code holds its Zigbee address and its install code. **NOT
 VERIFIED over Hue's cloud**: nobody has yet given a real bridge an install code this way. Both routes (§7) need
 sign-in. Types: `InstallCode`, `LampIdentity`.
 
@@ -1145,3 +1147,16 @@ sign-in. Types: `InstallCode`, `LampIdentity`.
   `search_allow_default_link_key` is never sent. 409 `hue_code_refused`: the bridge has no search or does not offer
   `add_install_codes`, or Hue refuses the code or the search that goes with it. 503 `hue_rate_limited`, 409
   `hue_not_linked` and 502 `hue_unavailable` as elsewhere.
+
+### On the table
+
+Spec: `docs/LAYOUT-EDITOR.md` "On the table". Added to `Fixture` (§5), optional:
+
+```ts
+type Fixture = { /* …as before… */ standsOn?: string }; // table_lamp only: the id of the furniture it stands on
+```
+
+The API checks the id's shape only (as every layout id) and keeps what it gets. A link to a piece that is not there, to
+one with no flat top, or on another kind of lamp is not an error: the app drops it, and such a table lamp is on the floor.
+A linked lamp's `position` is still where it is drawn (its height the top of the piece), so a reader that does not know
+the field draws it right. No HTTP route changes.

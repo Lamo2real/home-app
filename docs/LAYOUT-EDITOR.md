@@ -55,6 +55,32 @@ Lamps that were connected and no longer are (disconnected on Philips' side) are 
 the Plan: **"Your lamps were disconnected."** with **Connect my lights**. A bridge that does not
 answer when the app starts offers **Try again** and **Connect my lights again**.
 
+## On the table
+
+A table lamp stands on a piece of furniture and goes where it goes (CONTRACT v1.28, `lib/layout-edit.ts`
+`standLamp`). Floor lamps stand on the floor and ceiling lamps hang, so they need no link.
+
+- **Flat tops** (`lib/catalog.ts` `TOPS`): coffee table, TV console, nightstand, dining table, desk, counter,
+  kitchen island, cabinet, shelf, bookshelf. The top is the piece's underside plus its height. With one over
+  another, the highest counts.
+- **Put a table lamp over a top** (add, drag, arrow keys, X and Y, or a lamp changed into a table lamp): it
+  stands on that piece, at the height of its top. Off every top it stands on the floor. A lamp read from a
+  photo with nothing under it keeps the height that was read. The Plan says "On the coffee table. Move the
+  coffee table and the lamp comes too." and, off it, "Now on the floor."
+- **The piece changes, its lamps follow**: moved or turned, they move and turn round with it, into its room;
+  resized, raised or made another kind, their height follows and they keep their spot, pulled in where the new
+  top no longer reaches. Made a kind with no flat top, they go to the floor.
+- **The piece goes** (deleted, or its room photographed again): the lamps stay, on the floor, with their Hue
+  lamp. "The coffee table is gone. The lamp is on the floor now."
+- **Copies**: duplicating or copying a piece copies its lamps, standing on the copy, with no Hue lamp yet. Cut
+  takes only what is picked: an unpicked lamp stays behind on the floor. A copied lamp without its table stands
+  on what is under it.
+- **Many at once**: a lamp picked together with its table goes with the table and is not moved a second time.
+  A locked lamp still rides its table.
+- **Panel**: a table lamp says "Stands on: Coffee table" or "Stands on: the floor" ("something not on the
+  plan" for one at a height of its own). Typing a height takes it off its table.
+- All of it is part of the one edit, so one Undo takes it back. A dragged piece does not snap to its own lamps.
+
 ## Units and coordinates
 
 - The stored layout stays in metres (CONTRACT §5): plan x = layout x, plan y = layout z. Heights are

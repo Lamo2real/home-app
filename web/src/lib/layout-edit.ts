@@ -14,8 +14,8 @@ import type {
 } from '../../../shared/contract';
 import { followSite, homeMiddle } from './building';
 import {
-  archetypeLabel, catalogItem, defaultFloor, defaultShade, FIXTURE_FIELDS, FIXTURE_RANGES, furnitureSize, isFixtureKind, lampKind,
-  lengthRange, resolveFixture, SHADE_STYLES, UNKNOWN_FURNITURE_SIZE, type FixtureField, type FloorKind,
+  archetypeLabel, catalogItem, defaultFloor, defaultShade, FIXTURE_FIELDS, FIXTURE_RANGES, furnitureLabel, furnitureSize, isFixtureKind, lampKind, lengthRange,
+  resolveFixture, SHADE_STYLES, TOPS, UNKNOWN_FURNITURE_SIZE, type FixtureField, type FloorKind,
 } from './catalog';
 import { clamp } from './math';
 
@@ -831,16 +831,134 @@ export function deleteRoom(l: HomeLayout, id: string): HomeLayout {
   return touch(rest, { furniture: reassign(l.furniture), fixtures: reassign(l.fixtures) });
 }
 
+// ---------- on the table (CONTRACT v1.28, docs/LAYOUT-EDITOR.md "On the table") ----------
+
+/** How far past an edge still counts as on the top, m: a lamp clamped to an edge of a turned piece stays on it. */
+const EDGE = 1e-5;
+
+/** A plan place in a piece's own frame: x along it, z towards its front. */
+function toPiece(f: Furniture, [px, pz]: Point): Point {
+  const t = ((f.rotation ?? 0) * Math.PI) / 180, dx = px - f.position[0], dz = pz - f.position[2];
+  return [dx * Math.cos(t) - dz * Math.sin(t), dx * Math.sin(t) + dz * Math.cos(t)];
+}
+
+/** The other way: a place in the piece's own frame, on the plan. */
+function fromPiece(f: Furniture, [x, z]: Point): Point {
+  const t = ((f.rotation ?? 0) * Math.PI) / 180;
+  return pt([f.position[0] + x * Math.cos(t) + z * Math.sin(t), f.position[2] - x * Math.sin(t) + z * Math.cos(t)]);
+}
+
+/** Half a piece's width and depth. */
+function halfTop(f: Furniture): Point {
+  const [w, , d] = furnitureSize(f);
+  return [Math.abs(w) / 2, Math.abs(d) / 2];
+}
+
+/** How high the top of a piece stands above the floor, m. */
+const topHeight = (f: Furniture) => elevation(f.position[1] + furnitureSize(f)[1]);
+
+/** The piece whose flat top is under `p`; with one over another, the highest. Null: there is only floor. */
+export function topAt(l: Pick<HomeLayout, 'furniture'>, p: Point): Furniture | null {
+  let best: Furniture | null = null;
+  for (const f of l.furniture) {
+    if (!TOPS.has(f.kind)) continue;
+    const [x, z] = toPiece(f, p), [hw, hd] = halfTop(f);
+    if (Math.abs(x) <= hw + EDGE && Math.abs(z) <= hd + EDGE && (!best || topHeight(f) > topHeight(best))) best = f;
+  }
+  return best;
+}
+
+/** Off whatever it stood on and down on the floor. */
+function onFloor(x: Fixture): Fixture {
+  const { standsOn: _drop, ...rest } = x;
+  return { ...rest, position: [x.position[0], 0, x.position[2]] };
+}
+
+/**
+ * A lamp where it now is: a table lamp over a flat top stands on it, else on the floor. Every other kind stands on
+ * nothing and keeps its height.
+ */
+export function standLamp(l: Pick<HomeLayout, 'furniture'>, x: Fixture): Fixture {
+  if (x.kind !== 'table_lamp') {
+    if (x.standsOn === undefined) return x;
+    const { standsOn: _drop, ...rest } = x;
+    return rest;
+  }
+  const on = topAt(l, [x.position[0], x.position[2]]);
+  return on ? { ...x, standsOn: on.id, position: [x.position[0], topHeight(on), x.position[2]] } : onFloor(x);
+}
+
+/** The lamp `id` on what is under it now, as `standLamp` says. */
+export function restand(l: HomeLayout, id: string): HomeLayout {
+  return setFixture(l, id, (x) => standLamp(l, x));
+}
+
+/** A lamp standing on the piece that changed from `was` to `now`. */
+function carried(l: HomeLayout, x: Fixture, was: Furniture, now: Furniture, how: 'ride' | 'keep'): Fixture {
+  if (!TOPS.has(now.kind)) return onFloor(x);
+  const at: Point = [x.position[0], x.position[2]];
+  let to = at;
+  if (how === 'ride') {
+    to = (now.rotation ?? 0) === (was.rotation ?? 0)
+      ? pt([at[0] + now.position[0] - was.position[0], at[1] + now.position[2] - was.position[2]])
+      : fromPiece(now, toPiece(was, at));
+  } else {
+    const [px, pz] = toPiece(now, at), [hw, hd] = halfTop(now);
+    if (Math.abs(px) > hw + EDGE || Math.abs(pz) > hd + EDGE) to = fromPiece(now, [clamp(px, -hw, hw), clamp(pz, -hd, hd)]);
+  }
+  const moved = to[0] !== at[0] || to[1] !== at[1];
+  return { ...x, position: [to[0], topHeight(now), to[1]], roomId: moved ? roomIdAfterMove(l, to, x.roomId) : x.roomId };
+}
+
+/**
+ * Drops a link no lamp can have: not a table lamp, or the piece is gone or has no flat top (a plan changed on two
+ * devices, or by another program). A table lamp let go this way is on the floor. The same object when all are sound.
+ */
+export function settleLamps(l: HomeLayout): HomeLayout {
+  const sound = (x: Fixture) => x.standsOn === undefined || (x.kind === 'table_lamp' && l.furniture.some((f) => f.id === x.standsOn && TOPS.has(f.kind)));
+  if (l.fixtures.every(sound)) return l;
+  return { ...l, fixtures: l.fixtures.map((x) => (sound(x) ? x : x.kind === 'table_lamp' ? onFloor(x) : standLamp(l, x))) };
+}
+
+/** A piece's name inside a sentence: "coffee table", "TV console". */
+const pieceWords = (kind: string) => furnitureLabel(kind).replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase());
+
+/** What the Plan says when an edit put a table lamp on something or took it off; null when it did neither. */
+export function standWords(before: HomeLayout, after: HomeLayout): string | null {
+  if (before.fixtures === after.fixtures) return null;
+  const was = new Map(before.fixtures.map((x) => [x.id, x]));
+  const down: string[] = [];
+  let gone: Furniture | undefined;
+  for (const x of after.fixtures) {
+    if (x.kind !== 'table_lamp') continue;
+    const old = was.get(x.id)?.standsOn;
+    if (x.standsOn && x.standsOn !== old) {
+      // A lamp that came along with a new or returned piece was not put there by itself.
+      const on = before.furniture.some((f) => f.id === x.standsOn) && after.furniture.find((f) => f.id === x.standsOn);
+      if (on) return `On the ${pieceWords(on.kind)}. Move the ${pieceWords(on.kind)} and the lamp comes too.`;
+    } else if (old && !x.standsOn && x.position[1] === 0) {
+      down.push(x.id);
+      if (!after.furniture.some((f) => f.id === old)) gone ??= before.furniture.find((f) => f.id === old);
+    }
+  }
+  if (!down.length) return null;
+  if (!gone) return 'Now on the floor.';
+  return `The ${pieceWords(gone.kind)} is gone. ${down.length > 1 ? 'The lamps are' : 'The lamp is'} on the floor now.`;
+}
+
 // ---------- furniture ----------
 
-function setFurniture(l: HomeLayout, id: string, fn: (f: Furniture) => Furniture | null): HomeLayout {
+/** A lamp stands on `ride`: it goes with the piece. `keep`: it stays where it is, inside the piece's new top. */
+function setFurniture(l: HomeLayout, id: string, fn: (f: Furniture) => Furniture | null, how: 'ride' | 'keep' = 'ride'): HomeLayout {
   const i = l.furniture.findIndex((f) => f.id === id);
   if (i < 0) return l;
-  const next = fn(l.furniture[i]!);
-  if (!next || JSON.stringify(next) === JSON.stringify(l.furniture[i])) return l;
+  const was = l.furniture[i]!, next = fn(was);
+  if (!next || JSON.stringify(next) === JSON.stringify(was)) return l;
   const furniture = l.furniture.slice();
   furniture[i] = next;
-  return touch(l, { furniture });
+  const out = touch(l, { furniture });
+  if (!l.fixtures.some((x) => x.standsOn === id)) return out;
+  return { ...out, fixtures: l.fixtures.map((x) => (x.standsOn === id && x.kind === 'table_lamp' ? carried(out, x, was, next, how) : x)) };
 }
 
 type FurnitureOpts = {
@@ -878,6 +996,18 @@ export function moveFurniture(l: HomeLayout, id: string, p: Point): HomeLayout {
   }));
 }
 
+/**
+ * A piece's size and middle in one step (dragging a side of it on the Plan): the far side stays where it was, and so do
+ * the lamps standing on it, unless the new top no longer reaches under them.
+ */
+export function resizeFurnitureAt(l: HomeLayout, id: string, s: [number, number, number], p: Point): HomeLayout {
+  if (!s.every(Number.isFinite) || !finitePoint(p)) return l;
+  const to = pt(p);
+  return setFurniture(l, id, (f) => ({
+    ...f, size: [size(s[0]), size(s[1]), size(s[2])], position: [to[0], f.position[1], to[1]], roomId: roomIdAfterMove(l, to, f.roomId),
+  }), 'keep');
+}
+
 export function setFurnitureElevation(l: HomeLayout, id: string, y: number): HomeLayout {
   if (!Number.isFinite(y)) return l;
   return setFurniture(l, id, (f) => ({ ...f, position: [f.position[0], elevation(y), f.position[2]] }));
@@ -892,26 +1022,35 @@ export function rotateFurniture(l: HomeLayout, id: string, degrees: number): Hom
 /** Width (x), height (y), depth (z) in metres, each kept in (0, 50]. */
 export function resizeFurniture(l: HomeLayout, id: string, s: [number, number, number]): HomeLayout {
   if (!s.every(Number.isFinite)) return l;
-  return setFurniture(l, id, (f) => ({ ...f, size: [size(s[0]), size(s[1]), size(s[2])] }));
+  return setFurniture(l, id, (f) => ({ ...f, size: [size(s[0]), size(s[1]), size(s[2])] }), 'keep');
 }
 
 export function setFurnitureKind(l: HomeLayout, id: string, kind: string): HomeLayout {
   if (!/^[a-z_]{1,32}$/.test(kind)) return l;
-  return setFurniture(l, id, (f) => ({ ...f, kind }));
+  return setFurniture(l, id, (f) => ({ ...f, kind }), 'keep');
 }
 
-/** A copy offset 20 cm on both axes. */
+/** A copy offset 20 cm on both axes, with copies of the lamps standing on it (not linked to any Hue light). */
 export function duplicateFurniture(l: HomeLayout, id: string, copyId = newId('fu')): HomeLayout {
   const f = l.furniture.find((x) => x.id === id);
   if (!f || l.furniture.length >= LIMITS.furniture || l.furniture.some((x) => x.id === copyId)) return l;
   const p = pt([f.position[0] + DUPLICATE_OFFSET, f.position[2] + DUPLICATE_OFFSET]);
   const copy: Furniture = { ...structuredClone(f), id: copyId, position: [p[0], f.position[1], p[1]], roomId: roomIdAfterMove(l, p, f.roomId) };
-  return touch(l, { furniture: [...l.furniture, copy] });
+  const out = touch(l, { furniture: [...l.furniture, copy] });
+  const riders = l.fixtures.filter((x) => x.standsOn === id).slice(0, Math.max(0, LIMITS.fixtures - l.fixtures.length));
+  if (!riders.length) return out;
+  const lamps = riders.map((x): Fixture => {
+    const at = pt([x.position[0] + p[0] - f.position[0], x.position[2] + p[1] - f.position[2]]);
+    return { ...unlinked(structuredClone(x)), id: newId('fx'), standsOn: copyId, position: [at[0], x.position[1], at[1]], roomId: roomIdAfterMove(l, at, x.roomId) };
+  });
+  return { ...out, fixtures: [...l.fixtures, ...lamps] };
 }
 
 export function deleteFurniture(l: HomeLayout, id: string): HomeLayout {
   if (!l.furniture.some((f) => f.id === id)) return l;
-  return touch(l, { furniture: l.furniture.filter((f) => f.id !== id) });
+  const out = touch(l, { furniture: l.furniture.filter((f) => f.id !== id) });
+  // Its lamps stay, on the floor: a lamp is never deleted with its table.
+  return l.fixtures.some((x) => x.standsOn === id) ? { ...out, fixtures: l.fixtures.map((x) => (x.standsOn === id ? onFloor(x) : x)) } : out;
 }
 
 // ---------- fixtures (lamps) ----------
@@ -1006,7 +1145,8 @@ function withProps(f: Fixture, props: FixtureProps): Fixture | null {
 }
 
 /**
- * Places a lamp of `kind` at `p`, at the kind's default height. Optional v1.5 fields (a strip's
+ * Places a lamp of `kind` at `p`, at the kind's default height; a table lamp on the flat top under it, else on the floor
+ * (or at the height said, when one is). Optional v1.5 fields (a strip's
  * length and rotation from a click-drag, say) must apply to the kind and be in range, else
  * nothing is added; fields not given stay absent (the kind's defaults).
  */
@@ -1020,12 +1160,15 @@ export function addFixture(
   const at = pt(p);
   const props: FixtureProps = {};
   for (const field of FIXTURE_FIELDS) if (opts[field] !== undefined) (props as Record<string, unknown>)[field] = opts[field];
-  const f = withProps({
+  const made = withProps({
     id, kind,
     roomId: opts.roomId ?? roomIdFor(l, at, l.rooms[0]?.id ?? 'unassigned'),
     position: [at[0], elevation(opts.height ?? lampKind(kind).height), at[1]],
   }, props);
-  if (!f) return l;
+  if (!made) return l;
+  const stood = standLamp(l, made);
+  // A height said outright (read from a photo) stays where nothing is under the lamp.
+  const f = stood.standsOn || opts.height === undefined ? stood : made;
   let fixtures = [...l.fixtures, f];
   if (opts.hueLightId) {
     fixtures = fixtures.map((x) => (x.hueLightId === opts.hueLightId ? unlinked(x) : x));
@@ -1043,15 +1186,22 @@ function unlinked(f: Fixture): Fixture {
 export function moveFixture(l: HomeLayout, id: string, p: Point): HomeLayout {
   if (!finitePoint(p)) return l;
   const to = pt(p);
-  return setFixture(l, id, (f) => ({
-    ...f, position: [to[0], f.position[1], to[1]], roomId: roomIdAfterMove(l, to, f.roomId),
-  }));
+  return setFixture(l, id, (f) => {
+    const next: Fixture = { ...f, position: [to[0], f.position[1], to[1]], roomId: roomIdAfterMove(l, to, f.roomId) };
+    // A table lamp moved to another spot stands on what is under it there.
+    return f.kind === 'table_lamp' && (to[0] !== f.position[0] || to[1] !== f.position[2]) ? standLamp(l, next) : next;
+  });
 }
 
-/** Height above the floor in metres. */
+/** Height above the floor in metres. Another height takes a lamp off its table. */
 export function setFixtureHeight(l: HomeLayout, id: string, height: number): HomeLayout {
   if (!Number.isFinite(height)) return l;
-  return setFixture(l, id, (f) => ({ ...f, position: [f.position[0], elevation(height), f.position[2]] }));
+  return setFixture(l, id, (f) => {
+    const y = elevation(height);
+    if (y === f.position[1]) return null;
+    const { standsOn: _drop, ...rest } = f;
+    return { ...rest, position: [f.position[0], y, f.position[2]] };
+  });
 }
 
 /**
@@ -1154,6 +1304,7 @@ function withFixtureKind(f: Fixture, kind: FixtureKind): Fixture {
     z -= (d[1] * r.length) / 2;
   }
   next.position = [coord(x), elevation(y), coord(z)];
+  delete next.standsOn;
   return next;
 }
 
@@ -1213,7 +1364,7 @@ export function changeFixtureKind(l: HomeLayout, id: string, kind: FixtureKind, 
       next.position = [coord(m.at[0]), next.position[1], coord(m.at[1])];
       next.rotation = m.rotation;
     }
-    return next;
+    return kind === 'table_lamp' ? standLamp(l, next) : next;
   });
 }
 
@@ -1236,6 +1387,10 @@ export function cleanFixture(f: Fixture): Fixture {
       next ??= { ...f };
       delete next[field];
     }
+  }
+  if (f.standsOn !== undefined && f.kind !== 'table_lamp') {
+    next ??= { ...f };
+    delete next.standsOn;
   }
   return next ?? f;
 }
@@ -1281,13 +1436,13 @@ export function linkFixture(l: HomeLayout, id: string, hueLightId: string | null
   return touch(l, { fixtures });
 }
 
-/** A copy offset 20 cm on both axes, not linked to any Hue light. */
+/** A copy offset 20 cm on both axes, not linked to any Hue light; a table lamp stands on what is under the copy. */
 export function duplicateFixture(l: HomeLayout, id: string, copyId = newId('fx')): HomeLayout {
   const f = l.fixtures.find((x) => x.id === id);
   if (!f || l.fixtures.length >= LIMITS.fixtures || l.fixtures.some((x) => x.id === copyId)) return l;
   const p = pt([f.position[0] + DUPLICATE_OFFSET, f.position[2] + DUPLICATE_OFFSET]);
   const copy: Fixture = { ...unlinked(structuredClone(f)), id: copyId, position: [p[0], f.position[1], p[1]], roomId: roomIdAfterMove(l, p, f.roomId) };
-  return touch(l, { fixtures: [...l.fixtures, copy] });
+  return touch(l, { fixtures: [...l.fixtures, f.kind === 'table_lamp' ? standLamp(l, copy) : copy] });
 }
 
 /** Removes the lamp from the model; the Hue light itself stays on the bridge. */

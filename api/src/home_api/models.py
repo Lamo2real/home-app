@@ -268,6 +268,8 @@ class Fixture(_In):
     shade: Shade | None = None  # absent: the kind's built-in shade; null: no shade
     locked: bool | None = None  # v1.19
     group: LayoutId | None = None  # v1.19: picked and moved together
+    # v1.28: the furniture a table lamp stands on. Only the id's shape: a link to nothing is no error, the web drops it.
+    stands_on: LayoutId | None = None
 
     @model_validator(mode="after")
     def _fields_fit_kind(self) -> Fixture:
