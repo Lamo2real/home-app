@@ -50,6 +50,9 @@ import type { TourEngine } from './Tour';
 import { HomeIntro } from './HomeShow';
 import { MoreKey } from './MoreKey';
 import { RoomView } from './RoomView';
+import { ShortcutTiles } from './home/ShortcutTiles';
+import { noteUndo } from './undo-note';
+import { changeWords } from '../lib/buttons';
 import { readItem, writeItem } from '../lib/storage';
 import { useHomeMakesRoom } from './look/make-room';
 import { startPhotos } from './look/photos';
@@ -224,6 +227,8 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
   /** How far each lamp button was nudged off its lamp (px); kept while arranging. */
   const nudges = useRef(new Map<string, { dx: number; dy: number }>());
   editModeRef.current = editMode;
+  const touringRef = useRef(touring);
+  touringRef.current = touring;
   const planSelection = useApp((s) => s.planSelection);
   const mode = useApp((s) => s.mode);
   const status = useApp((s) => s.status);
@@ -497,6 +502,8 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
   const drawn = useRef(new Map<string, { x: number; y: number }>());
   /** Which side of its lamp each small mark stood on last: kept while it is free, so none jumps as the home turns. */
   const sides = useRef(new Map<string, number>());
+  /** The sides as they were before the tour, given back once the camera is home: flying back over the keys would change them. */
+  const beforeTour = useRef<{ sides: Map<string, number>; moved: boolean } | null>(null);
   /** Each name's last step aside, px: kept while the home turns, so no name flickers from side to side. */
   const steps = useRef(new Map<string, { dx: number; dy: number; less?: boolean }>());
   /** The anchors every name stands settled for. */
@@ -528,6 +535,9 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
     const sight = houseRef.current?.ui?.sight() ?? null, plan = store.get().layout, W = host.clientWidth, H = host.clientHeight;
     // From far away on a small screen a lamp is too small to press: its room's name stands for it (docs/LOOK.md "Lamps").
     const small = W < 768 || H < 500, metre = small && sight ? metrePx(plan, sight) : Infinity;
+    const was = touringRef.current ? null : beforeTour.current;
+    if (was && !settled) was.moved = true;
+    else if (was) { sides.current = new Map(was.sides); if (was.moved) beforeTour.current = null; }
     grouped.current = !arranging && !store.get().focusRoom && metre < (grouped.current ? NEAR_PX : FAR_PX);
     host.parentElement!.toggleAttribute('data-grouped', grouped.current);
     // With a lamp's panel open, the lamps of its room are there to go on to.
@@ -685,6 +695,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
   // Leaving the tour puts the keyboard back on the Tour button, or on More, which holds it on a phone (docs/TOUR.md "Controls").
   const wasTouring = useRef(touring);
   useEffect(() => {
+    if (!wasTouring.current && touring) beforeTour.current = { sides: new Map(sides.current), moved: false };
     if (wasTouring.current && !touring) requestAnimationFrame(() => tourRef.current?.focus({ preventScroll: true }));
     wasTouring.current = touring;
   }, [touring]);
@@ -1108,11 +1119,18 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
           ))}
           {!editMode && !notLinked && !noLamps && scenesHere && (
             <>
+            {/* The owner's buttons stand over the shelf (docs/SHORTCUTS.md); walking has its own keys. */}
+            {!walking && <ShortcutTiles where="home" />}
             {shelf && <>
             {walking && !unlinkedFocus && <p className="scene-for plate near">For <span>{walkName}</span></p>}
             <nav className="scenebar plate near" aria-label="Scenes" data-paged={cards ? '' : undefined} style={cards ? { ['--cards' as string]: cards } : undefined}>
               {(() => { const chip = (s: (typeof scenes)[number]) => (
-                <button key={s.id} className="scene-chip" aria-pressed={active === s.id} aria-disabled={idleHere(s) || undefined} aria-description={idleHere(s) ? 'There is no lamp for it in this room' : darkHere(s) ? 'The lights in this room go off' : undefined} onClick={() => { if (!idleHere(s)) store.applyScene(s.id, hueFocus); }}>
+                <button key={s.id} className="scene-chip" aria-pressed={active === s.id} aria-disabled={idleHere(s) || undefined} aria-description={idleHere(s) ? 'There is no lamp for it in this room' : darkHere(s) ? 'The lights in this room go off' : undefined} onClick={() => {
+                  if (idleHere(s)) return;
+                  store.applyScene(s.id, hueFocus);
+                  const where = hueFocus ? focusName ?? null : null;
+                  noteUndo(s.id === 'off' ? changeWords(where, { on: false }) : `${s.name} is on.`);
+                }}>
                   {darkHere(s)
                     // A scene that leaves this room dark: the room with its lamps off, which is the picture All off has already.
                     ? <Photo className="photo-mood" of={{ kind: 'scene', id: 'off' }} light={DARK} ask={visible} wait={picturesComing}><SceneMark scene={s} dark none={idleHere(s)} /></Photo>

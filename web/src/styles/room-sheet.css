@@ -1,1 +1,108 @@
-/* The room sheet (docs/LOOK.md). */
+/* The room sheet, a new button and the room cards (docs/LOOK.md "A room on Home", docs/SHORTCUTS.md). */
+.room-sheet { display: flex; flex-direction: column; gap: 10px; min-width: 0; min-height: 0; }
+.room-body { flex: 1 1 auto; display: flex; flex-direction: column; gap: 10px; min-height: 0; margin: 0 -6px; padding: 2px 6px; overflow-y: auto; scrollbar-width: none; }
+.room-body > * { flex: none; }
+.room-light { display: grid; gap: 10px; min-width: 0; }
+.room-light > .light-why, .room-sheet .light-why { margin: 0; font-size: var(--fs-s); color: var(--ink-2); line-height: 1.35; }
+.room-light-keys { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.room-light-keys .btn, .room-kept { min-height: var(--tap); }
+.room-hint { margin: 0; font-weight: 600; }
+.sheet-head { display: flex; align-items: center; gap: 10px; }
+.sheet-title { margin: 0; font-size: var(--fs-l); font-weight: 650; line-height: 1.3; }
+
+/* Typing a number or keeping a button: the plate is for that alone, as tall as it needs, and the keys to other rooms
+   step aside until it is done. */
+.room-view > .room-sheet:not([data-view='light'], [data-view='colour'], [data-view='several']) { overflow-y: auto; scrollbar-width: none; }
+.room-view:has(.room-sheet:is([data-view='bright'], [data-view='warm'], [data-view='keep'], [data-view='phone'])) > .room-view-foot { display: none; }
+@media (max-width: 767px) and (min-height: 431px) {
+  .inspector.room-view:has(.room-sheet:is([data-view='bright'], [data-view='warm'])) { max-height: min(calc(100% - var(--safe-t) - 80px), 640px); }
+}
+
+/* On a computer the lamps scroll, the light stays. */
+@media (min-width: 768px) {
+  .room-view .room-body .light-rows { flex: 0 1 auto; min-height: 58px; }
+}
+/* A low tablet window: the plate's own edges give way, the light keys come first and one lamp stands over the foot. */
+@media (min-width: 768px) and (max-height: 700px) {
+  .stage > .room-view.inspector { gap: 4px; padding-block: 6px; }
+  .room-view > .room-sheet { gap: 4px; }
+  .room-view .room-body { gap: 4px; padding-block: 0; }
+  .room-view .room-body .room-light { flex: none; max-height: 132px; gap: 6px; overflow-y: auto; scrollbar-width: none; }
+  .room-view .light-set { gap: 4px; }
+  .room-view .light-key.chip { min-height: 52px; padding: 3px 2px; gap: 0; line-height: 1.2; }
+  .room-view .light-key-pic { display: none; }
+  .stage > .room-view .room-body .light-rows { flex: 0 0 48px; min-height: 48px; }
+}
+@media (min-width: 768px) and (max-height: 620px) { .room-view .room-body .room-light { max-height: 96px; } }
+/* Lower still: the two questions are left to the reader of the screen, so one whole row of keys shows. */
+@media (min-width: 768px) and (max-height: 560px) {
+  .room-view .light-set-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .room-view .room-body .room-light { max-height: 48px; }
+  .room-view .light-key.chip { min-height: 48px; }
+}
+/* A phone: the light is all there without scrolling (the keys are still 48 px and more); its lamps and scenes come by
+   scrolling. */
+@media (max-width: 767px) and (min-height: 431px) {
+  .inspector.room-view { padding-top: 10px; }
+  .room-view > .room-sheet { gap: 4px; }
+  .room-view .room-light { gap: 6px; }
+  .room-view .light-set { gap: 4px; }
+  .room-view .light-set-title { font-size: var(--fs-m); line-height: 1.2; }
+  .room-view .light-key.chip { min-height: 52px; padding: 3px 2px; gap: 0; line-height: 1.2; }
+  .room-view .light-key-pic { height: 20px; }
+  .room-view .light-key-pic .opal { width: 20px; height: 20px; }
+  .room-view .light-key-pic .opal svg { width: 14px; height: 14px; }
+  .room-view .light-key-pic > svg { width: 18px; height: 18px; }
+}
+
+/* ---------- Keep this as a button ---------- */
+.keep-sheet, .keep-form { display: grid; gap: 10px; min-width: 0; }
+.keep-preview { padding: 8px 12px; }
+.keep-label { font-weight: 620; }
+.keep-form .input { min-height: var(--tap); }
+.keep-save { width: 100%; justify-content: center; }
+.keep-show { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.phone-steps { display: grid; gap: 8px; }
+.phone-steps p { margin: 0; }
+.phone-steps a { text-decoration: none; overflow-wrap: anywhere; }
+.phone-steps ol { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; counter-reset: step; }
+.phone-steps li { display: flex; align-items: center; gap: 10px; counter-increment: step; }
+.phone-steps li::before { content: counter(step); font-weight: 700; min-width: 1ch; }
+
+/* ---------- a plate over the page: a new button, or a change to one ---------- */
+.sheet-over { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(20, 16, 12, 0.32); }
+.sheet-box { position: relative; display: flex; flex-direction: column; gap: 12px; width: min(560px, 100%); max-height: min(720px, 100%); padding: 16px; overflow-y: auto; outline: none; }
+.sheet-box > * { flex: none; }
+.sheet-box > .sheet-title { min-height: var(--tap); display: flex; align-items: center; padding-right: 56px; }
+.sheet-close { position: absolute; top: 16px; right: 16px; }
+.sheet-box > .keep-sheet .sheet-head { padding-right: 56px; }
+@media (max-width: 767px) {
+  .sheet-over { align-items: flex-end; padding: 0; }
+  .sheet-box { width: 100%; max-height: calc(100% - var(--safe-t) - 24px); border-radius: 22px 22px 0 0; padding-bottom: calc(16px + var(--safe-b)); }
+}
+.room-pick { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.room-pick-tile { display: grid; gap: 6px; padding: 5px 5px 8px; border-radius: 9px; background: var(--mat-plate); box-shadow: var(--edge), var(--h1); color: var(--ink); text-align: center; }
+.room-pick-tile > .photo, .room-pick-blank { width: 100%; height: auto; aspect-ratio: 3 / 2; border-radius: 6px; }
+.room-pick-blank { display: grid; place-items: center; background: var(--groove); box-shadow: var(--cut); }
+.room-pick-name { font-size: 1rem; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
+@media (max-width: 767px) { .room-pick { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* ---------- small room cards: a tap turns on or off, a drag sideways dims ---------- */
+.room-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
+@media (max-width: 767px) { .room-cards { grid-template-columns: 1fr 1fr; gap: 8px; } }
+.room-card { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: 1fr auto; height: 104px; overflow: hidden; }
+.room-card::before { content: ''; position: absolute; inset: 0 auto 0 0; width: var(--level); background: color-mix(in srgb, var(--g-body, #f6c98a) 45%, transparent); pointer-events: none; }
+.room-card > * { position: relative; }
+.room-card-body { grid-area: 1 / 1 / 3 / 3; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 8px 80px 8px 12px; text-align: left; color: var(--ink); touch-action: pan-y; border-radius: inherit; }
+.room-card-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-weight: 650; line-height: 1.2; }
+.room-card-level { font-size: var(--fs-m); color: var(--ink-2); }
+.room-card-group { font-size: var(--fs-s); color: var(--ink-2); }
+.room-card > .switch { grid-area: 1 / 2; align-self: start; margin: 2px 4px 0 0; }
+.room-card > .room-card-open { grid-area: 2 / 2; justify-self: end; margin: 0 4px 4px 0; min-height: var(--tap); }
+
+/* A phone on its side: too low for parts that scroll each on their own, so the whole plate scrolls as one. */
+@media (max-height: 460px) {
+  .room-view > .room-sheet { flex: none; }
+  .room-view .room-body { flex: none; overflow: visible; }
+  .stage > .room-view .room-body :is(.room-light, .light-rows) { flex: none; min-height: 0; overflow: visible; }
+}

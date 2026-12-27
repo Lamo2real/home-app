@@ -2,10 +2,12 @@
 import { Sun, SunDim } from 'lucide-react';
 import { useState, type CSSProperties } from 'react';
 import type { Light } from '../../../../shared/contract';
+import { changeWords } from '../../lib/buttons';
 import { fixtureKindForArchetype } from '../../lib/catalog';
 import { describeLamp, useApp, useAppStore, viewLight, type LightView } from '../context';
 import { Opal, useGlow } from './lamp';
 import { LampSign } from './LampSign';
+import { noteUndo } from '../undo-note';
 
 export type RoomSum = { views: LightView[]; lit: LightView[]; avg: number; away: number };
 
@@ -74,7 +76,10 @@ export function LampRow({ v, label, index = 0 }: { v: LightView; label?: string;
         </span>
       </button>
       <button className="switch" role="switch" aria-checked={v.shown.on} aria-label={label ?? v.light.name} style={own}
-        data-waiting={v.state === 'pending' || undefined} disabled={!v.light.reachable} onClick={() => store.toggleLight(v.light.id)} />
+        data-waiting={v.state === 'pending' || undefined} disabled={!v.light.reachable} onClick={() => {
+        store.toggleLight(v.light.id);
+        noteUndo(changeWords(v.light.name, { on: !v.shown.on }));
+      }} />
     </div>
   );
 }

@@ -1,16 +1,16 @@
 /**
  * A room on Home (docs/LOOK.md "A room on Home"): the camera goes to it, and this plate stands beside it with the
- * room's switch, its dimmer and its lamps. On a phone it comes up from below. Esc or the arrow goes back to the whole
- * home, the arrow keys (or a swipe along the plate) to the next room, and Walk in puts you inside it.
+ * room's switch, its light (ui/room/RoomSheet.tsx) and its lamps. On a phone it comes up from below. Esc or the arrow
+ * goes back to the whole home, the arrow keys (or a swipe along the plate) to the next room, and Walk in puts you
+ * inside it.
  */
-import { ArrowLeft, ChevronLeft, ChevronRight, Footprints } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Footprints } from 'lucide-react';
 import { useEffect, useMemo, useRef, type PointerEvent as RPointerEvent, type RefObject } from 'react';
 import { neighbourRoom, roomLampIds } from '../lib/home-show';
 import { swipeAction } from '../lib/tour-play';
 import { useApp, useAppStore } from './context';
 import { useWave } from './motion';
-import { useGlow } from './parts/lamp';
-import { LampRow, RoomDimmer, RoomWords, useRoomSum } from './parts/room';
+import { RoomSheet } from './room/RoomSheet';
 
 export function RoomView({ roomId, walkRef, onWalk }: {
   roomId: string;
@@ -22,13 +22,10 @@ export function RoomView({ roomId, walkRef, onWalk }: {
   const store = useAppStore();
   const layout = useApp((s) => s.layout);
   const home = useApp((s) => s.home);
-  const glow = useGlow();
-  const [wave, startWave] = useWave<true>();
+  const [wave] = useWave<true>();
   const lampIds = useMemo(() => roomLampIds(layout, home, roomId), [layout, home, roomId]);
-  const sum = useRoomSum(lampIds);
   const hueId = store.hueRoomFor(roomId);
   const name = layout.rooms.find((r) => r.id === roomId)?.name ?? 'This room';
-  const anyOn = sum.lit.length > 0;
   const go = (dir: 1 | -1) => { const n = neighbourRoom(store.get().layout, roomId, dir); if (n) store.setFocusRoom(n); };
   const more = neighbourRoom(layout, roomId, 1) !== null;
 
@@ -37,7 +34,7 @@ export function RoomView({ roomId, walkRef, onWalk }: {
     const on = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented) return;
       const t = e.target as HTMLElement | null;
-      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable || t.getAttribute('role') === 'option')) return;
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable || t.getAttribute('role') === 'option' || t.getAttribute('role') === 'slider')) return;
       if (e.key === 'Escape') store.setFocusRoom(null);
       else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); go(e.key === 'ArrowRight' ? 1 : -1); }
     };
@@ -47,7 +44,7 @@ export function RoomView({ roomId, walkRef, onWalk }: {
 
   const down = useRef<{ x: number; y: number; id: number } | null>(null);
   const onDown = (e: RPointerEvent) => {
-    if (e.isPrimary && !(e.target as Element).closest('input')) down.current = { x: e.clientX, y: e.clientY, id: e.pointerId };
+    if (e.isPrimary && !(e.target as Element).closest('input, .room-body')) down.current = { x: e.clientX, y: e.clientY, id: e.pointerId };
   };
   const onUp = (e: RPointerEvent) => {
     const d = down.current;
@@ -61,21 +58,7 @@ export function RoomView({ roomId, walkRef, onWalk }: {
   return (
     <section className="inspector room-view plate near" role="region" aria-label={`${name} lights`} data-wave={wave || undefined}
       onPointerDown={onDown} onPointerUp={onUp} onPointerCancel={() => { down.current = null; }}>
-      <div className="insp-head">
-        <button className="btn icon" onClick={() => store.setFocusRoom(null)} aria-label="Back to the whole home" title="Back to the whole home (Esc)">
-          <ArrowLeft size={20} aria-hidden="true" />
-        </button>
-        <div className="insp-title">
-          <h2 className="insp-name">{name}</h2>
-          <p className="insp-sub num"><RoomWords sum={sum} /></p>
-        </div>
-        {hueId && sum.views.length > 0 && (
-          <button className="switch" role="switch" aria-checked={anyOn} aria-label={`All of ${name}`} style={sum.lit[0] ? glow(sum.lit[0].shown) : undefined}
-            onClick={() => { startWave(true); store.setRoomOn(hueId, !anyOn); }} />
-        )}
-      </div>
-      {hueId && sum.views.length > 0 && <RoomDimmer roomId={hueId} name={name} sum={sum} />}
-      {sum.views.length > 0 && <div className="light-rows">{sum.views.map((v, i) => <LampRow key={v.light.id} v={v} index={i} />)}</div>}
+      <RoomSheet key={roomId} groupId={hueId ?? ''} variant="home" name={name} lampIds={lampIds} />
       <div className="room-view-foot">
         <button className="btn icon" disabled={!more} onClick={() => go(-1)} aria-label="Previous room" title="Previous room (←)"><ChevronLeft size={22} aria-hidden="true" /></button>
         <button ref={walkRef} className="btn primary room-show-walk" onClick={(e) => onWalk(roomId, (e.nativeEvent as PointerEvent).pointerType ?? '')}

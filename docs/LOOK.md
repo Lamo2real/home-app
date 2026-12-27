@@ -220,6 +220,10 @@ room before the step is worked out (`Stage.tsx`), or the home would stand where 
 
 ### The lamp panel
 
+The lamp panel and a room's sheet have the same two questions: **How bright?** (Tiny 10, Low 40, Bright 70, Full 100 %) and
+**How warm?** (Candle 2200, Warm 2700, Soft 4000, Cool 5500 K), each with its slider and its number, which opens a number pad
+for an exact one (`ui/parts/light-keys.tsx`, `ui/parts/NumberPad.tsx`). The room's sheet shows kelvin and percent.
+
 `ui/Inspector.tsx`. The lamp's glass in its own light, its switch, brightness, warmth and glass beads for colour. The
 words under the name say what the lamp says it is doing: "Waiting for the lamp" until it has answered.
 The switch stands in the row of the name on every screen; only a lamp that has not answered has words over it. Brightness stands between a small sun and a big one.
@@ -228,9 +232,14 @@ answered are behind the small **Details**; on a small screen the panel scrolls t
 
 ### A room on Home
 
-`ui/RoomView.tsx`. The camera goes to the room and a plate stands beside it: the room's switch, its dimmer, its lamps,
-**Walk in**, and the room before and after. Esc or the arrow goes back. Scenes then change only this room; a line over
+`ui/RoomView.tsx`, `ui/room/RoomSheet.tsx`. The camera goes to the room and a plate stands beside it: the room's switch,
+**How bright?**, **How warm?**, **Colour** and **Keep this**, its lamps, **Pick several lamps**, and at the foot the room
+before, **Walk in** and the room after. A phone's plate is at most 58 % of the screen high (480 px): the light is all there,
+the lamps and this room's scenes come by scrolling. On a computer the lamps scroll under the light. While a number is typed
+or a button is kept the plate is for that alone. Esc or the arrow goes back. Scenes then change only this room; a line over
 the shelf says so.
+
+The owner's buttons, the row over the shelf, **Undo** and the button's own page are in docs/SHORTCUTS.md.
 
 **Back** (`lib/home-history.ts`, `useHomeSteps` in `ui/home-keys.ts`). The browser's or the phone's Back closes the top
 one: the walk, then the lamp, then the room, then it goes to the page before. Each of them is one step in the browser's
@@ -406,7 +415,7 @@ of this hour on a room's card. Nothing shimmers, and nothing is drawn for it. A 
 ## Words
 
 Plain, short, true. Whites are "warm white", "soft white", "cool white"; colours have the names of the beads
-(`look/words.ts`). Numbers like kelvin stay in the lamp's own panel and
+(`look/words.ts`). Numbers (percent and kelvin) are in the lamp's own panel, the room's sheet, the owner's buttons and
 behind Details on a scene's card.
 
 ## Installed on an iPhone
