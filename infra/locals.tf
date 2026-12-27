@@ -35,6 +35,10 @@ locals {
     "GET /api/sky"                     = true
     "GET /api/daylight"                = true
     "PUT /api/daylight"                = true
+    # Finding new lamps (CONTRACT.md v1.27).
+    "POST /api/hue/search"          = true
+    "GET /api/hue/search"           = true
+    "PUT /api/hue/lights/{id}/room" = true
     # People (docs/PEOPLE.md): the Lambda lets only the `owner` group through.
     "GET /api/users"                 = true
     "POST /api/users"                = true

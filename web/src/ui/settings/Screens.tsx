@@ -1,12 +1,13 @@
 import {
   AlertTriangle, ChevronDown, ExternalLink, House, Lamp, LogIn, LogOut, Move, PencilRuler, RefreshCw,
-  ChevronRight, Download, KeyRound, Lightbulb, ListChecks, Mail, Plug, Unlink, WifiOff, Sun,
+  ChevronRight, Download, KeyRound, Lightbulb, ListChecks, Mail, Palette, Plug, Unlink, WifiOff, Sun,
 } from 'lucide-react';
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import { polygonArea } from '../../lib/layout-edit';
 import { matchRooms } from '../../lib/placement';
 import { desktopAppName, useInstall } from '../../lib/install';
 import { playSound } from '../../lib/sound';
+import { hasCode } from '../../providers/types';
 import { checkForUpdates } from '../../lib/update';
 import { APP_VERSION } from '../../lib/version';
 import { describeLamp, navigate, useApp, useAppStore } from '../context';
@@ -19,6 +20,7 @@ import { PlaceFinding } from './PlaceFinding';
 import { useSetup } from '../setup/Checklist';
 import { OwnPlanControls } from '../import/OwnPlanControls';
 import { ConfirmDialog } from './ConfirmDialog';
+import { FindLamps } from './FindLamps';
 import { DemoAgain } from './DemoAgain';
 import { useHeading } from './headings';
 import { settingsPath } from './routes';
@@ -64,34 +66,30 @@ const detailOf = (e: unknown) => (e instanceof Error && e.message ? e.message : 
 
 /** "Hue Bridge (the small white box your lights talk to)": said in full the first time. */
 const BRIDGE = <>Hue Bridge <span className="set-aside">(the small white box your lights talk to)</span></>;
+/** As the one question of a not yet connected home asks it. */
+const BRIDGE_SHORT = 'Hue Bridge, the small white box';
 
 // ---------- My lights ----------
 
 /**
- * What to say when the trip to Philips comes back with `?hue=error&reason=…` (docs/HUE.md). The reason
- * is Lumen's own code, so each one gets advice that can actually fix it.
+ * What to say when the trip to Philips comes back with `?hue=error&reason=…` (docs/HUE.md "When connecting fails"):
+ * what happened and one thing to try. The reason is Lumen's own code.
  */
-function hueErrorText(reason: string | null): ReactNode {
+function hueTrouble(reason: string | null): { what: string; todo: ReactNode } {
+  const press = <b>Connect my lights</b>;
   switch (reason) {
     case 'link_button_failed':
     case 'app_key_failed':
-      return (
-        <>
-          Philips said yes, but Lumen couldn’t find your Hue Bridge. Check these three things, then press <b>Connect my lights</b> again:
-          <ol className="steps big problem-steps">
-            <li><span>The Hue Bridge is plugged in and its little lights are on.</span></li>
-            <li><span>Your phone or computer is online.</span></li>
-            <li><span>You signed in to Philips with the <b>same account</b> you use in the <b>Hue app</b>. Open the Hue app and look under Settings, then Bridges.</span></li>
-          </ol>
-        </>
-      );
+      return { what: 'Lumen couldn’t find your Hue Bridge.', todo: <>Sign in to Philips with the <b>same account</b> as in your <b>Hue app</b>. Press {press}.</> };
     case 'access_denied':
-      return <>You said no on the Philips page. That is fine. Press <b>Connect my lights</b> to try again, then press <b>Accept</b> on the Philips page.</>;
+      return { what: 'You said no on the Philips page. That is fine.', todo: <>Press {press}, then press <b>Accept</b>.</> };
     case 'invalid_state':
-    case 'missing_params':
-      return <>That took too long, so Lumen stopped. Press <b>Connect my lights</b> again and finish the Philips page without a long break.</>;
+      return { what: 'Lumen couldn’t finish the sign-in.', todo: <>Start and finish in the same browser. Press {press} here and stay until you are back.</> };
+    case 'token_exchange_failed':
+    case 'client_not_configured':
+      return { what: 'This is a fault in Lumen, not in your lights.', todo: 'Tell the person who invited you. Try again later.' };
     default:
-      return <>Connecting didn’t finish. Press <b>Connect my lights</b> to try again. If it keeps happening, unplug the Hue Bridge for 10 seconds, plug it back in, wait one minute, and try once more.</>;
+      return { what: 'Connecting didn’t finish.', todo: <>Wait a minute, then press {press} again.</> };
   }
 }
 
@@ -152,13 +150,17 @@ function RoomNow({ room, open, onOpen }: { room: LampsRoom; open: boolean; onOpe
   );
 }
 
-/** On a computer there is room beside the list: every room in one line, all of them on the screen at once. One is open at a time. */
+/**
+ * Every lamp, room by room. On a computer every room is one line, all of them on the screen at once, and one is open at
+ * a time. On a phone each room is open, so the lamps' names are there to see, until it is closed.
+ */
 function LampsNow() {
   const wide = useMediaQuery(WIDE_QUERY);
   const home = useApp((s) => s.home);
   const H = useHeading();
   const [open, setOpen] = useState<string | null>(null);
-  if (!wide || !home?.lights.length) return null;
+  const [shut, setShut] = useState<ReadonlySet<string>>(new Set());
+  if (!home?.lights.length) return null;
   const known = new Set(home.rooms.map((r) => r.id));
   const rooms: LampsRoom[] = [...home.rooms, { id: '', name: 'No room' }]
     .map((r) => ({ id: r.id, name: r.name, lightIds: home.lights.filter((l) => (r.id ? l.roomId === r.id : !l.roomId || !known.has(l.roomId))).map((l) => l.id) })).filter((r) => r.lightIds.length);
@@ -169,7 +171,11 @@ function LampsNow() {
         <button className="btn" onClick={() => navigate('/rooms')}>Brightness and colour <ChevronRight size={18} aria-hidden="true" /></button>
       </div>
       <ul className="lamps-now-rooms">
-        {rooms.map((r) => <RoomNow key={r.id} room={r} open={open === r.id} onOpen={() => setOpen(open === r.id ? null : r.id)} />)}
+        {rooms.map((r) => (
+          <RoomNow key={r.id} room={r} open={wide ? open === r.id : !shut.has(r.id)}
+            onOpen={() => (wide ? setOpen(open === r.id ? null : r.id)
+              : setShut((was) => { const next = new Set(was); if (!next.delete(r.id)) next.add(r.id); return next; }))} />
+        ))}
       </ul>
     </section>
   );
@@ -184,7 +190,6 @@ export function LightsScreen({ onSignIn }: SettingsProps) {
   const [error, setError] = useState<Trouble>(null);
   const [asking, setAsking] = useState(false);
   const [askError, setAskError] = useState<Trouble>(null);
-  const H = useHeading();
   const params = new URLSearchParams(location.search);
   const hueResult = params.get('hue');
 
@@ -198,7 +203,14 @@ export function LightsScreen({ onSignIn }: SettingsProps) {
   const connect = async () => {
     setBusy(true); setError(null);
     try { location.assign(await store.provider.hueAuthorizeUrl()); }
-    catch (e) { playSound('error'); setError({ text: 'Connecting didn’t start. Check that you are online, then press Connect my lights again.', detail: detailOf(e) }); setBusy(false); }
+    catch (e) {
+      playSound('error');
+      const text = hasCode(e, 'hue_client_not_configured')
+        ? 'This is a fault in Lumen, not in your lights. Tell the person who invited you.'
+        : 'Connecting didn’t start. Check that you are online, then press Connect my lights again.';
+      setError({ text, detail: detailOf(e) });
+      setBusy(false);
+    }
   };
 
   const disconnect = async () => {
@@ -213,11 +225,13 @@ export function LightsScreen({ onSignIn }: SettingsProps) {
       <>
         <StatusText tone="ok">Your pretend lights are connected</StatusText>
         <NextStep />
+        <FindLamps />
+        <LampsNow />
       </>
     ) : (
       <>
         <StatusText tone="warn">Not connected yet</StatusText>
-        <p className="set-lead">In the real app, this is where you connect your {BRIDGE}. Here the bridge is pretend.</p>
+        <p className="set-lead">In the real app, this is where you connect your {BRIDGE}. Here the box is pretend, so just press the button.</p>
         <div className="set-actions">
           <button className="btn primary large" onClick={() => {
             (store.provider as unknown as { pretendConnect(): void }).pretendConnect();
@@ -234,6 +248,7 @@ export function LightsScreen({ onSignIn }: SettingsProps) {
         <StatusText tone="info">These are pretend lights, so you can try Lumen</StatusText>
         <p className="set-lead">To use your own lights, sign in first. Then you can connect your {BRIDGE}.</p>
         {onSignIn && <div className="set-actions"><button className="btn primary large" onClick={onSignIn}><LogIn size={18} /> Sign in</button></div>}
+        <FindLamps />
         <DemoAgain />
         <LampsNow />
       </>
@@ -246,15 +261,9 @@ export function LightsScreen({ onSignIn }: SettingsProps) {
     return (
       <>
         <StatusText tone="ok">Your lights are connected</StatusText>
-        {lights === 0 && home && (
-          <Problem tone="info" role="status"
-            text="Philips knows your bridge, but it has no lights yet. In the Hue app, tap Add device, then Lights. Then press Check again."
-          />
-        )}
-        {lights === 0 && home && (
-          <div className="set-actions"><button className="btn" onClick={() => void store.refresh()}>Check again</button></div>
-        )}
-        <NextStep />
+        {lights === 0 && home && <p className="set-lead">Your Hue Bridge has no lamps yet. Switch one on near it and press <b>Find new lamps</b>.</p>}
+        {/* With no lamp yet, finding one is the only thing to do. */}
+        {!(home && lights === 0) && <NextStep />}
         <div className="set-card-inner">
           <div className="set-label">{home?.bridge?.name ?? 'Hue Bridge'}</div>
           <p className="set-help num">
@@ -262,14 +271,8 @@ export function LightsScreen({ onSignIn }: SettingsProps) {
             {me.hue.linkedAt ? ` · connected on ${new Date(me.hue.linkedAt).toLocaleDateString()}` : ''}
           </p>
         </div>
+        <FindLamps primary={!!home && lights === 0} />
         <LampsNow />
-
-        <H className="set-sub">Add more lights</H>
-        <ol className="steps big">
-          <li><span>Screw in the new bulb and switch it on.</span></li>
-          <li><span>Open the <b>Hue app</b> and tap <b>Add device</b>, then <b>Lights</b>.</span></li>
-          <li><span>Come back here. The new light shows up by itself.</span></li>
-        </ol>
 
         <details className="set-more">
           <summary><ChevronDown size={18} aria-hidden="true" /> More</summary>
@@ -298,25 +301,22 @@ export function LightsScreen({ onSignIn }: SettingsProps) {
   }
 
   const notReady = me ? !me.hue.clientConfigured : false;
+  const wrong = hueResult === 'error' ? hueTrouble(params.get('reason')) : null;
   return (
     <>
       <StatusText tone="warn">Not connected yet</StatusText>
-      <p className="set-lead">Lumen talks to your lights through your {BRIDGE}. Connect it once, then you can use your lights from anywhere.</p>
-      <ol className="steps big">
-        <li><span>Set up the bridge in the <b>Hue app</b> with the Philips account you will use here.</span></li>
-        <li><span>Check that the Hue Bridge is plugged in and its lights are on.</span></li>
-        <li><span>Press <b>Connect my lights</b>. Philips asks you to sign in and say yes.</span></li>
-        <li><span>You come back here, and all your lamps show up.</span></li>
-      </ol>
-      {hueResult === 'error' && (
+      {/* After a failure it comes first: what happened, one thing to try and the button, with nothing above them. */}
+      {wrong ? (
         <Problem
-          text={hueErrorText(params.get('reason'))}
+          text={<><b>{wrong.what}</b> {wrong.todo}</>}
           detail={params.get('reason') ? `Code: ${params.get('reason')}` : undefined}
         />
+      ) : (
+        <p className="set-lead">Do you have the {BRIDGE_SHORT}? Lumen needs it. Bulbs that only use Bluetooth can’t be used.</p>
       )}
       {notReady && (
         <Problem tone="info" role="status"
-          text="Lumen isn’t ready to connect yet. The person who set up Lumen needs to finish one step first. Then come back here and connect."
+          text="This is a fault in Lumen: it isn’t ready to connect yet. The person who set up Lumen needs to finish one step first."
           detail={<>For the person who set up Lumen: run <code>scripts/set-hue-client.sh</code> once.</>}
         />
       )}
@@ -326,6 +326,15 @@ export function LightsScreen({ onSignIn }: SettingsProps) {
           <ExternalLink size={18} /> {busy ? 'Opening Philips…' : 'Connect my lights'}
         </button>
       </div>
+      <details className="set-more">
+        <summary><ChevronDown size={18} aria-hidden="true" /> Help me</summary>
+        <ol className="steps big">
+          <li><span>Set up the bridge in the <b>Hue app</b> with the Philips account you will use here.</span></li>
+          <li><span>Check that the Hue Bridge is plugged in and its lights are on.</span></li>
+          <li><span>Press <b>Connect my lights</b>. Philips asks you to sign in and say yes.</span></li>
+          <li><span>You come back here, and all your lamps show up.</span></li>
+        </ol>
+      </details>
     </>
   );
 }
@@ -507,7 +516,7 @@ export function HelpScreen() {
   const store = useAppStore();
   const { installed } = useInstall();
   const H = useHeading();
-  // In the order a new person meets them: the invite, then each step of Getting started, then when things go wrong.
+  // In the order a new person meets them: the invite, then each step of Getting started, then the lamps and what goes wrong.
   const topics: Topic[] = [
     {
       q: '1. I got an email from Lumen. What now?', Icon: Mail,
@@ -518,43 +527,43 @@ export function HelpScreen() {
       a: 'The first password lasts 7 days. Ask the person who invited you to open Settings, then People, tap your name and press Send invite again. A new email comes. If you made your own password and forgot it, press Forgot password on the sign-in page.',
     },
     {
-      q: '2. Put Lumen on my phone or computer', Icon: Download,
+      q: '2. Connect your lights', Icon: Plug,
+      a: 'You need the Hue Bridge, the small white box. Press Connect my lights, sign in with your Hue app account, and press Accept. Bulbs that only use Bluetooth can’t be used.',
+      button: { label: 'Open My lights', go: () => navigate(settingsPath('lights')) },
+    },
+    {
+      q: '3. Make your rooms', Icon: PencilRuler,
+      a: 'Open the Plan. If it shows an example home, press Use my Hue rooms, or use a picture of your floor plan. To draw a room yourself, press Room and drag a box.',
+      button: { label: 'Open the Plan', go: () => navigate('/plan') },
+    },
+    {
+      q: '4. Say where you live', Icon: Sun,
+      a: 'Press I’m at home now while you are there, or type your address. Then the sun in the picture shines like the real one.',
+      button: { label: 'Open Sun and weather', go: () => navigate(settingsPath('sun')) },
+    },
+    {
+      q: '5. Put Lumen on this device', Icon: Download,
       a: installed ? 'Lumen is already on this device. Open it from your desktop or Home Screen.' : 'Lumen can live on your phone or computer like any other app. It is quicker, and it has its own icon.',
       button: installed ? undefined : { label: 'Get the app', go: () => navigate(settingsPath('app')) },
     },
     {
-      q: '3. Connect my lights', Icon: Plug,
-      a: 'Plug in the Hue Bridge, the small white box. Press Connect my lights, sign in to Philips with the account from your Hue app, and press Accept. If it says it could not find your bridge, check the bridge has power and you used the same Philips account as in the Hue app.',
-      button: { label: 'Open My lights', go: () => navigate(settingsPath('lights')) },
-    },
-    {
-      q: '4. Say where my home is', Icon: Sun,
-      a: 'Type your street or town, then turn the compass until the arrow points to the real north. Now the sun in the picture shines from the right side.',
-      button: { label: 'Open Sun and weather', go: () => navigate(settingsPath('sun')) },
-    },
-    {
-      q: '5. Draw my floor plan', Icon: PencilRuler,
-      a: 'Open the Plan. Tap Room, then tap the corners of your room, one by one. Or take photos of your rooms, and Lumen draws the plan for you.',
+      q: 'Put my lamps where they really are', Icon: House,
+      a: 'Open the Plan and press Lamp. Under Your lamps one is picked: tap where it hangs or stands, and the next one is picked. To move a lamp, press Select and drag it.',
       button: { label: 'Open the Plan', go: () => navigate('/plan') },
     },
     {
-      q: '6. Put my lamps in their rooms', Icon: House,
-      a: 'Open the Plan and tap Arrange. Drag each lamp to the spot where it really hangs or stands. To add a lamp that is missing, tap Lamp at the top, then tap the spot.',
-      button: { label: 'Open the Plan', go: () => navigate('/plan') },
-    },
-    {
-      q: '7. Try a scene', Icon: Lightbulb,
+      q: 'Change all the lamps at once', Icon: Palette,
       a: 'Open Scenes and tap one. All the lamps change together. You can make your own scenes there too.',
       button: { label: 'Open Scenes', go: () => navigate('/scenes') },
     },
     {
       q: 'Show me my steps again', Icon: ListChecks,
-      a: 'Getting started lists every step, ticks the ones that are done, and shows the one you are on.',
+      a: 'Getting started shows your steps and ticks the ones that are done. Only Connect your lights is needed.',
       button: { label: 'Open Getting started', go: () => navigate(settingsPath('start')) },
     },
     {
       q: 'I see a home that is not mine', Icon: House,
-      a: 'Look at Me to see who is signed in. If that email is not yours, sign out and sign in with your own. If it is yours, the home you see is only an example. Draw your own in step 5, and it replaces the example.',
+      a: 'Look at Me to see who is signed in. If that email is not yours, sign out and sign in with your own. If it is yours, the home you see is only an example. Open the Plan and press Use my Hue rooms, or draw your own.',
       button: { label: 'Open Me', go: () => navigate(settingsPath('me')) },
     },
     {
@@ -564,7 +573,7 @@ export function HelpScreen() {
     },
     {
       q: 'How do I add a new bulb?', Icon: Lightbulb,
-      a: 'Screw in the bulb and switch it on. In the Hue app, tap Add device, then Lights. It shows up in Lumen by itself.',
+      a: 'Screw it in and switch it on, near the Hue Bridge. Open My lights and press Find new lamps. Or add it in the Hue app: tap Add device, then Lights.',
       button: { label: 'Open My lights', go: () => navigate(settingsPath('lights')) },
     },
     {

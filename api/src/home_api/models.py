@@ -70,6 +70,25 @@ class CommandsRequest(_In):
     commands: list[LightCommand]
 
 
+# ---- CONTRACT.md v1.27: find new lamps (docs/HUE.md "Finding new lamps") -----------------------------
+def _lamp_code(code: str) -> str:
+    """The 6 characters printed on a lamp, 0-9 and A-F, however they were typed. A letter O is a zero."""
+    code = code.strip().upper().replace("O", "0")
+    if not re.fullmatch(r"[0-9A-F]{6}", code):
+        raise PydanticCustomError("lamp_code", "the code is 6 characters, 0-9 and A-F")
+    return code
+
+
+class SearchRequest(_In):
+    model_config = ConfigDict(extra="ignore")
+    code: Annotated[str, Field(max_length=16), AfterValidator(_lamp_code)] | None = None
+
+
+class LampRoomRequest(_In):
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True, extra="ignore")
+    room_id: Id
+
+
 # ---- section 4: app scenes --------------------------------------------------------------------------
 class LightTarget(_In):
     on: bool
