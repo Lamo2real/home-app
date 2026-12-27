@@ -153,7 +153,7 @@ function ConnectStep({ step: s }: { step: SetupStep }) {
             <p className="setup-works" role="status">{empty ? 'Your bridge is connected. It has no lamps yet.' : 'Your lamps work.'}</p>
             <div className="set-actions">
               <button className="btn primary large" onClick={() => navigate(empty ? s.path : '/rooms')}>
-                {empty ? 'Add lamps' : 'Try them'} <ChevronRight size={18} aria-hidden="true" />
+                {empty ? 'Find new lamps' : 'Try them'} <ChevronRight size={18} aria-hidden="true" />
               </button>
             </div>
           </>

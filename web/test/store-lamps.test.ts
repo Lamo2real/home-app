@@ -54,6 +54,37 @@ describe('lamps that are not on the plan', () => {
   });
 });
 
+describe('a lamp just found, once its room is chosen', () => {
+  /** The owner's plan, a bridge with a second room, and a new lamp that Hue has in no room yet. */
+  const found = async (plan: HomeLayout) => {
+    const p = bridge();
+    p.home.rooms.push({ id: 'r2', name: 'B', archetype: 'kitchen', lightIds: [], groupedLightId: 'g2' });
+    p.stored = plan;
+    const s = await bootStore(p);
+    p.home.lights.push(light('new-lamp', { roomId: null }));
+    await s.refresh();
+    return s;
+  };
+  const roomOf = (l: HomeLayout) => l.fixtures.filter((f) => f.hueLightId === 'new-lamp').map((f) => f.roomId);
+
+  it('moves to that room on the plan too', async () => {
+    const s = await found(own());
+    expect(roomOf(s.get().layout)).toEqual(['a']);
+    s.followLampRoom('new-lamp', 'r2');
+    expect(roomOf(s.get().layout)).toEqual(['b']);
+    expect(s.get().layout.fixtures).toHaveLength(1);
+  });
+
+  it('leaves a lamp shape the owner drew where it is', async () => {
+    const drawn = { id: 'fx-mine', kind: 'ceiling' as const, roomId: 'a', position: [1, 2.4, 1] as [number, number, number] };
+    const s = await found({ ...own(), fixtures: [drawn] });
+    expect(s.get().layout.fixtures).toMatchObject([{ id: 'fx-mine', hueLightId: 'new-lamp' }]);
+    s.followLampRoom('new-lamp', 'r2');
+    expect(s.get().layout.fixtures[0]).toEqual(drawn);
+    expect(roomOf(s.get().layout)).toEqual(['b']);
+  });
+});
+
 describe('a home from the Hue rooms', () => {
   it('takes the place of the example home, and one Undo brings it back', async () => {
     const p = bridge();

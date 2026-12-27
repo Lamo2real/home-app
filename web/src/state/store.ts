@@ -1397,6 +1397,29 @@ export class Store {
   }
 
   /**
+   * A lamp just found was given its Hue room (docs/HUE.md "Finding new lamps"): where the plan had already put it in
+   * another room, it goes to that room. A lamp shape that was there before stays where it is, without the lamp.
+   */
+  followLampRoom(lightId: string, hueRoomId: string) {
+    const home = this.state.home;
+    const room = home && matchRooms(this.state.layout, home).get(hueRoomId);
+    if (!home || !room) return;
+    const moved = { ...home, lights: home.lights.map((x) => (x.id === lightId ? { ...x, roomId: hueRoomId } : x)) };
+    this.editLayout((l) => {
+      const at = l.fixtures.find((f) => f.hueLightId === lightId);
+      if (!at || at.roomId === room.id) return l;
+      // placeLights names the lamps it makes "f-<lamp>-...": only one of those is taken away.
+      const made = at.id.startsWith(`f-${lightId.slice(0, 8)}-`);
+      const fixtures = l.fixtures.flatMap((f) => {
+        if (f !== at) return [f];
+        const { hueLightId: _, ...shape } = f;
+        return made ? [] : [shape];
+      });
+      return placeLights({ ...l, fixtures }, moved, new Set([lightId])).layout;
+    });
+  }
+
+  /**
    * "Use my Hue rooms": the example home gives way to one drawn from the Hue rooms, in one undo step. Never over a plan
    * the owner made. Where the home is, and its building, stay.
    */

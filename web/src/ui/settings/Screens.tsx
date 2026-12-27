@@ -356,7 +356,7 @@ export function HomeScreen() {
     <>
       <p className="set-lead">
         {layout.placeholder
-          ? 'This is a sample home, not your own yet. Draw your floor plan, then tell Lumen which room is which.'
+          ? 'This is an example home, not your own yet. Draw your floor plan, then tell Lumen which room is which.'
           : 'Tell Lumen which room in your home is which room in the Hue app.'}
       </p>
 

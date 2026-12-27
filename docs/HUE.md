@@ -96,6 +96,9 @@ read is incomplete, because the PUT replaces the list. The app looks every 5 s, 
 before 10 s, and stops after 2 minutes. A bridge with no search service, or a 403/404/405, is
 `hue_search_unavailable`: the screen says to add the lamp in the Hue app.
 
+A new lamp that Hue has in no room yet is still given a place on the plan when it appears
+(docs/LAYOUT-EDITOR.md "Lamps that are not on the plan"). Choosing its room moves it to that room on the plan too.
+
 The shapes come from community copies, not from Philips' own pages: openhue-api
 (`github.com/openhue/openhue-api` `src/zigbee_device_discovery/`), aiohue
 (`github.com/home-assistant-libs/aiohue` `aiohue/v2/models/zigbee_device_discovery.py`) and huxel

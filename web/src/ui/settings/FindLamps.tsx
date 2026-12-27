@@ -144,6 +144,7 @@ function FoundLamp({ lamp }: { lamp: Light }) {
     try {
       await store.provider.setLampRoom(lamp.id, roomId);
       setPut(roomId);
+      store.followLampRoom(lamp.id, roomId);
       await store.refresh();
     } catch (e) {
       playSound('error');

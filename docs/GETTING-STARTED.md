@@ -28,7 +28,7 @@ Four steps, always in this order:
 The first step is on its own plate. Until the lights are connected it has one big key, **Connect my lights**, with
 one line under it: "You need the Hue Bridge, the small white box. Sign in with your Hue app account, then press
 Accept." Once they are connected it says **Your lamps work.** with one big key, **Try them** (to Rooms). A bridge
-with no lamps says so instead, with **Add lamps** (to My lights).
+with no lamps says so instead, with **Find new lamps** (to My lights).
 
 The other three stand under **Make it look like your home, if you like**: quiet rows, each one a key to its page,
 with a tick and "Done" once it is so. Nothing counts them as something still to do: there is no "3 of 4" and no
