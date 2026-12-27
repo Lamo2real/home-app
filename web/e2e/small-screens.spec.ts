@@ -105,6 +105,10 @@ async function step(page: Page, n: number) {
   await expect(page.locator('.tour-hud .numeral')).toHaveText(`0${n}`, { timeout: 30_000 });
   await expect(page.locator('.tour-hud')).toHaveAttribute('data-vis', 'in', { timeout: 30_000 });
   await page.waitForFunction(() => !window.__lumen!.house!.drawing, undefined, { timeout: 30_000 });
+  // The words and the card fade in, and the card's corner marks slide in from just outside it: measured before
+  // that ends (a slow machine), the words still count as unseen and the card as a few px too wide.
+  await page.waitForFunction(() => !document.querySelector('.tour')!.getAnimations({ subtree: true })
+    .some((a) => a.playState === 'running' && a.effect?.getComputedTiming().iterations !== Infinity), undefined, { timeout: 30_000 });
 }
 
 /** Nothing on anything else, inside the window: the words, the card or the list, the keys. */

@@ -397,6 +397,11 @@
 .empty-note.lamps-bar strong { font-size: var(--fs-m); }
 .empty-note.lamps-bar .empty-note-actions { margin: 0; gap: 8px; }
 .empty-note.lamps-bar .btn { min-height: 48px; }
+/* The narrowest phones: the two keys share one row whatever the font, and a long one takes two lines. */
+@media (max-width: 374px) {
+  .empty-note.lamps-bar .empty-note-actions { flex-wrap: nowrap; width: 100%; }
+  .empty-note.lamps-bar .btn { flex: 1 1 auto; min-width: 0; padding-inline: 10px; white-space: normal; line-height: 1.2; }
+}
 
 /* ---------- the sky, in Live ---------- */
 .sky-row { position: absolute; left: 0; right: 0; top: var(--below-bar); z-index: 11; display: flex; justify-content: flex-end; padding: 0 var(--gutter); pointer-events: none; }
