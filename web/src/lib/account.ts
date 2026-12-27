@@ -11,7 +11,7 @@ import { forgetUnsent } from './unsent';
 
 export const ACCOUNT_KEY = 'lumen.account';
 /** Shows a home, or says where it is. */
-const HOME = ['lumen.import.backup', 'lumen.demo.import.backup', 'lumen.demo.layout', 'lumen.demo.scenes'];
+const HOME = ['lumen.import.backup', 'lumen.demo.import.backup', 'lumen.demo.layout', 'lumen.demo.scenes', 'lumen.demo.prefs', 'lumen.demo.automations'];
 const HOME_SESSION = ['lumen.import.scan'];
 const HOME_DB = ['lumen-import', STREET_DB, PLACE_DB];
 /** One person's choices, which show nothing of a home: kept over their own sign-out. Sound, install and update choices stay for all. */

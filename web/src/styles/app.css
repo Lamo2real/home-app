@@ -9,6 +9,13 @@
 @import './home.css';
 @import './pages.css';
 @import './modes.css';
+@import './rooms.css';
+@import './room-sheet.css';
+@import './lamp-panel.css';
+@import './scenes.css';
+@import './automations.css';
+@import './devices.css';
+@import './mood.css';
 @import './settings.css';
 @import './maps.css';
 @import './plan.css';

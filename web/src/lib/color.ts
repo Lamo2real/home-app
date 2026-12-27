@@ -96,3 +96,11 @@ export function mirekToShownKelvin(mirek: number): number {
 
 /** A white in words an 8-year-old knows; the exact kelvin is in the lamp's own panel (docs/LOOK.md "Words"). */
 export const whiteWord = (mirek: number) => (mirek > 350 ? 'warm white' : mirek > 220 ? 'soft white' : 'cool white');
+
+// ---- A lamp's own range (CONTRACT.md "v1.29 Lumen's own data": a typed Kelvin is kept inside each lamp's mirek) ----
+
+/** The warmest and coolest Kelvin a lamp reaches, as shown: "This lamp goes down to 2200 K". */
+export const kelvinRange = ([low, high]: readonly [number, number]): [number, number] => [mirekToShownKelvin(high), mirekToShownKelvin(low)];
+
+/** A typed Kelvin as the mirek this lamp is told. */
+export const kelvinToLampMirek = (kelvin: number, [low, high]: readonly [number, number]) => clamp(kelvinToContractMirek(kelvin), low, high);

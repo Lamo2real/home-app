@@ -3,12 +3,14 @@
  * /settings/<id>. Pure helpers, for the Shell, the sign-in gate and tests.
  */
 
-export type ScreenId = 'start' | 'lights' | 'home' | 'sun' | 'building' | 'app' | 'people' | 'me' | 'emails' | 'help' | 'credits';
+export type ScreenId = 'start' | 'lights' | 'devices' | 'automations' | 'home' | 'sun' | 'building' | 'app' | 'people' | 'me' | 'emails' | 'help' | 'credits';
 
 /** The rows of the Settings list, in order. */
 export const SCREENS: readonly { id: ScreenId; label: string }[] = [
   { id: 'start', label: 'Getting started' },
   { id: 'lights', label: 'My lights' },
+  { id: 'devices', label: 'Switches and devices' },
+  { id: 'automations', label: 'Automations' },
   { id: 'home', label: 'My home' },
   { id: 'sun', label: 'Sun and weather' },
   { id: 'building', label: 'My building' },

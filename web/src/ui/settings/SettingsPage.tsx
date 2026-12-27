@@ -1,4 +1,4 @@
-import { ArrowLeft, Building2, ChevronRight, CircleHelp, Download, HeartHandshake, House, Lightbulb, ListChecks, MailX, Sun, UserRound, Users, type LucideIcon } from 'lucide-react';
+import { AlarmClock, ArrowLeft, Building2, ChevronRight, CircleHelp, Download, HeartHandshake, House, Lightbulb, ListChecks, MailX, Sun, ToggleRight, UserRound, Users, type LucideIcon } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { buildingStatus } from '../../lib/building';
 import { putOnLine, useInstall } from '../../lib/install';
@@ -7,6 +7,8 @@ import type { Site } from '../../../../shared/contract';
 import { navigate, useApp } from '../context';
 import { SPLIT_QUERY, useMediaQuery } from '../media';
 import { AppScreen, HelpScreen, HomeScreen, LightsScreen, MeScreen, StatusText, StopEmailsScreen, SunScreen, useHasAccount, type SettingsProps, type Tone } from './Screens';
+import { AutomationsScreen } from '../automations/AutomationsScreen';
+import { DevicesScreen } from '../devices/DevicesScreen';
 import { BuildingScreen } from './BuildingScreen';
 import { CreditsScreen } from './Credits';
 import { PeopleScreen } from './People';
@@ -15,7 +17,7 @@ import { SubHeadingLevel } from './headings';
 import { SETTINGS, screenLabel, settingsPath, visibleScreens, type ScreenId } from './routes';
 
 const ICON: Record<ScreenId, LucideIcon> = {
-  start: ListChecks, lights: Lightbulb, home: House, sun: Sun, building: Building2, app: Download, people: Users, me: UserRound, emails: MailX, help: CircleHelp, credits: HeartHandshake,
+  start: ListChecks, lights: Lightbulb, devices: ToggleRight, automations: AlarmClock, home: House, sun: Sun, building: Building2, app: Download, people: Users, me: UserRound, emails: MailX, help: CircleHelp, credits: HeartHandshake,
 };
 
 /** With room for both: the list on the left, the chosen screen on the right. */
@@ -48,6 +50,8 @@ function useStatuses(setup: ReturnType<typeof useSetup>, email?: string): Record
     lights: mode === 'demo' ? { tone: 'info', text: 'Pretend lights (demo)' }
       : me?.hue.linked ? { tone: 'ok', text: `Connected · ${lights} ${lights === 1 ? 'light' : 'lights'}` }
       : { tone: 'warn', text: 'Not connected yet. Open to connect' },
+    devices: { tone: 'info', text: 'Switches, sensors and lamps' },
+    automations: { tone: 'info', text: 'Wake up, sleep and timers' },
     home: { tone: 'info', text: `${rooms} ${rooms === 1 ? 'room' : 'rooms'}` },
     sun: sunStatus(layout.site, northConfirmed),
     building: layout.building ? { tone: 'ok', text: buildingStatus(layout.building) } : { tone: 'warn', text: 'Not chosen yet' },
@@ -154,6 +158,8 @@ function Screen({ id, ...props }: SettingsProps & { id: ScreenId }) {
   switch (id) {
     case 'start': return <SetupScreen />;
     case 'lights': return <LightsScreen {...props} />;
+    case 'devices': return <DevicesScreen />;
+    case 'automations': return <AutomationsScreen />;
     case 'home': return <HomeScreen />;
     case 'sun': return <SunScreen />;
     case 'building': return <BuildingScreen />;

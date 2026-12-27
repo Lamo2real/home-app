@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useRef } from 'react';
-import type { Light, LightTarget, Room } from '../../../shared/contract';
+import type { Light, GradientTarget, LightEffect, LightTarget, Room } from '../../../shared/contract';
 import { lightRgb, rgbToHex, xyToRgb, mirekToRgb } from '../lib/color';
 import { afterStepOut } from '../lib/home-history';
 import { useStore, type AppState, type Store } from '../state/store';
@@ -32,7 +32,11 @@ export type LightView = {
   light: Light;
   room: Room | undefined;
   /** What to show in controls: the pending target if any, else the bulb's report. */
-  shown: { on: boolean; brightness: number; mirek: number | null; xy: { x: number; y: number } | null };
+  shown: {
+    on: boolean; brightness: number; mirek: number | null; xy: { x: number; y: number } | null;
+    /** v1.29, only on a lamp that shows one. */
+    gradient?: GradientTarget; effect?: LightEffect;
+  };
   state: 'ok' | 'pending' | 'failed';
   reason: string | null;
   color: string;           // CSS colour of the light as shown
@@ -42,11 +46,16 @@ export function viewLight(s: Pick<AppState, 'home' | 'pending' | 'failed'>, id: 
   const light = s.home?.lights.find((l) => l.id === id);
   if (!light) return null;
   const p: LightTarget | undefined = s.pending[id]?.target;
-  const shown = {
+  // A colour asked for takes a gradient's place; an effect stays until it is ended.
+  const gradient = p?.gradient ?? (p?.xy || p?.mirek !== undefined || !light.gradient?.points.length ? undefined : { points: light.gradient.points, mode: light.gradient.mode });
+  const effect = p?.effect ?? light.effect;
+  const shown: LightView['shown'] = {
     on: p ? p.on : light.on,
     brightness: p?.brightness ?? light.brightness,
     mirek: p ? (p.xy ? null : p.mirek ?? light.mirek) : light.mirek,
     xy: p ? (p.mirek !== undefined ? null : p.xy ?? light.xy) : light.xy,
+    ...(gradient ? { gradient } : {}),
+    ...(effect && effect.name !== 'no_effect' ? { effect } : {}),
   };
   const rgb = shown.xy ? xyToRgb(shown.xy) : shown.mirek ? mirekToRgb(shown.mirek) : lightRgb(light);
   return {
