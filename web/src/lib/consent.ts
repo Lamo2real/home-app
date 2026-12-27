@@ -3,12 +3,35 @@
  * sign-up and on the gate, and the API records which version was ticked. `api/tests/test_signup.py` keeps them equal
  * to `api/src/home_api/consent.py`. A new wording is a new version, and everyone is asked again.
  */
-import type { Consent, MeResponse } from '../../../shared/contract';
+import type { ApiError, Consent, MeResponse } from '../../../shared/contract';
+import { hasCode, networkError, ProviderError } from '../providers/types';
 import { readItem, writeItem } from './storage';
 import { API_TIMEOUT_MS, timed } from './timeout';
 
 export const CONSENT_VERSION = '1';
 export const CONSENT_WORDING = 'Lumen is free. In return, you get emails from Lumen (news and offers). You can stop them any time, but then Lumen stops working for you.';
+
+/** Settings → Stop emails: the API closes the home until they tick again (docs/SIGNUP.md "Stop emails"). */
+export const stopEmails = (api: Caller) => timed(API_TIMEOUT_MS, (signal) =>
+  api.request<{ consent: Consent }>('PUT', '/consent', { subscribed: false, version: CONSENT_VERSION, how: 'stop' }, { signal }));
+
+/**
+ * The stop link of an email (`/unsubscribe#t=<token>`): no sign-in, the signed token is the proof. `bad_token` (400):
+ * this link can never work.
+ */
+export const unsubscribe = (apiBase: string, token: string) => timed(API_TIMEOUT_MS, async (signal) => {
+  let res: Response;
+  try {
+    res = await fetch(`${apiBase}/unsubscribe`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token }), signal });
+  } catch { throw networkError(); }
+  const json = (await res.json().catch(() => null)) as { ok?: boolean } & Partial<ApiError> | null;
+  // Only our API's own "ok" counts: a hotel's Wi-Fi sign-in page answers 200 too.
+  if (res.ok && json?.ok) return;
+  throw new ProviderError(json?.error?.code ?? `http_${res.status}`, json?.error?.message ?? 'That did not work. Try again in a moment.', res.status);
+});
+
+/** The question before an account goes, on the tick screen and in Settings → Me. */
+export const DELETE_WORDS = 'Your home, your photos and your floor plan in Lumen are gone for good. Your real lamps stay as they are.';
 
 /** Every photo and file of the home goes too, so it may take a while. */
 const DELETE_TIMEOUT_MS = 30_000;
@@ -58,5 +81,14 @@ export async function sendTick(api: Caller, email: string | undefined): Promise<
   try { await agree(api, 'signup', t.version); } catch { /* the gate screen */ }
 }
 
-/** Deletes this person's account with their home, photos and Hue link (docs/SIGNUP.md "Deleting my account"). */
-export const deleteAccount = (api: Caller) => timed(DELETE_TIMEOUT_MS, (signal) => api.request('DELETE', '/account', undefined, { signal }));
+const DELETE_UNSURE = 'Lumen could not check that your account is deleted. Ask the person who runs Lumen.';
+
+/**
+ * Deletes this person's account with their home, photos and Hue link (docs/SIGNUP.md "Deleting my account").
+ * "Signed out" is never "deleted": the API turns the account off before it erases, so after a try that broke half
+ * way, the next one is refused like this with things still there.
+ */
+export const deleteAccount = (api: Caller) => timed(DELETE_TIMEOUT_MS, async (signal) => {
+  try { return await api.request('DELETE', '/account', undefined, { signal }); }
+  catch (e) { throw hasCode(e, 'signed_out') ? new ProviderError('delete_unsure', DELETE_UNSURE) : e; }
+});

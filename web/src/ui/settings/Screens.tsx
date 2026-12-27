@@ -1,9 +1,12 @@
 import {
   AlertTriangle, ChevronDown, ExternalLink, House, Lamp, LogIn, LogOut, Move, PencilRuler, RefreshCw,
-  ChevronRight, Download, KeyRound, Lightbulb, ListChecks, Mail, Palette, Plug, Unlink, WifiOff, Sun,
+  ChevronRight, Download, KeyRound, Lightbulb, ListChecks, Mail, MailX, Palette, Plug, Trash2, Unlink, WifiOff, Sun,
 } from 'lucide-react';
 import { useEffect, useId, useState, type ReactNode } from 'react';
+import { noteAccount } from '../../lib/account';
+import { DELETE_WORDS } from '../../lib/consent';
 import { polygonArea } from '../../lib/layout-edit';
+import { shortMessage } from '../../providers/types';
 import { matchRooms } from '../../lib/placement';
 import { desktopAppName, useInstall } from '../../lib/install';
 import { playSound } from '../../lib/sound';
@@ -451,7 +454,88 @@ export function AppScreen() {
 
 // ---------- Me ----------
 
+/** An account of the person's own that gets the emails: not the demo, the owner or the household (docs/SIGNUP.md "The gate"). */
+export function useHasAccount(): boolean {
+  return useApp((s) => s.mode !== 'demo' && s.me?.consent?.exempt === false);
+}
+
+/** Settings → Stop emails: says what happens, then asks (docs/SIGNUP.md "Stop emails"). */
+export function StopEmailsScreen() {
+  const store = useAppStore();
+  const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const stop = async () => {
+    setBusy(true); setError(null);
+    // It worked: the app goes to the tick screen, and this one is gone with it.
+    try { await store.stopEmails(); }
+    catch (e) { playSound('error'); setError(shortMessage(e)); setBusy(false); }
+  };
+
+  return (
+    <>
+      <p className="set-lead">Lumen is free because you get emails from Lumen.</p>
+      <p className="set-lead">If you stop the emails, <b>Lumen stops working for you</b> until you tick the box again. Your home stays saved.</p>
+      <div className="set-actions">
+        <button className="btn large danger" onClick={() => { setError(null); setAsking(true); }}><MailX size={18} /> Stop emails…</button>
+      </div>
+      {asking && (
+        <ConfirmDialog
+          title="Stop the emails?" confirmLabel="Yes, stop the emails" cancelLabel="Keep the emails" busy={busy} error={error}
+          onConfirm={() => void stop()} onCancel={() => { if (!busy) setAsking(false); }}
+        >
+          <p>Lumen will stop working for you, on every phone and computer, until you tick the box again.</p>
+          <p>Your lamps still work with their switches and the Hue app.</p>
+        </ConfirmDialog>
+      )}
+    </>
+  );
+}
+
+/** Settings → Me → Delete my account: the same question as on the tick screen (docs/SIGNUP.md "Deleting my account"). */
+function DeleteAccount({ onSignOut }: { onSignOut: () => void }) {
+  const store = useAppStore();
+  const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const H = useHeading();
+  // Left with the question open (the browser's Back): polls are heard again.
+  useEffect(() => () => store.setLeaving(false), [store]);
+
+  const remove = async () => {
+    setBusy(true); setError(null);
+    store.setLeaving(true);
+    try {
+      await store.provider.deleteAccount!();
+      // What this device keeps about the home goes with it.
+      noteAccount('');
+      onSignOut();
+    } catch (e) { playSound('error'); setError(shortMessage(e)); setBusy(false); }
+  };
+
+  const keep = () => { if (!busy) { setAsking(false); store.setLeaving(false); } };
+
+  return (
+    <section className="set-version" aria-labelledby="set-account-h">
+      <H className="set-sub" id="set-account-h">My account</H>
+      <div className="set-actions">
+        <button className="btn danger" onClick={() => { setError(null); setAsking(true); }}><Trash2 size={16} /> Delete my account…</button>
+      </div>
+      {asking && (
+        <ConfirmDialog
+          title="Delete your account?" confirmLabel="Yes, delete my account" cancelLabel="Keep my account" busy={busy} error={error}
+          onConfirm={() => void remove()} onCancel={keep}
+        >
+          {DELETE_WORDS}
+        </ConfirmDialog>
+      )}
+    </section>
+  );
+}
+
 export function MeScreen({ email, onSignOut, onSignIn }: SettingsProps) {
+  const account = useHasAccount();
   const mode = useApp((s) => s.mode);
   const me = useApp((s) => s.me);
   const [asking, setAsking] = useState(false);
@@ -491,6 +575,7 @@ export function MeScreen({ email, onSignOut, onSignIn }: SettingsProps) {
       )}
       <SoundSettings />
       <VersionInfo />
+      {account && <DeleteAccount onSignOut={onSignOut} />}
     </>
   );
 }

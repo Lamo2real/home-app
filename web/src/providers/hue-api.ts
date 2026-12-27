@@ -4,6 +4,7 @@ import type {
   MeResponse, PeopleResponse, PersonResponse, Site, SkyResponse,
 } from '../../../shared/contract';
 import { findBuildings } from '../lib/building';
+import { deleteAccount, stopEmails } from '../lib/consent';
 import { API_TIMEOUT_MS, CHANGE_TIMEOUT_MS, COMMAND_TIMEOUT_MS, timed } from '../lib/timeout';
 import { errorCode, networkError, ProviderError, type Provider } from './types';
 
@@ -118,4 +119,6 @@ export class HueApiProvider implements Provider {
   invitePerson(id: string) { return this.person('POST', `/${encodeURIComponent(id)}/invite`); }
   setPersonActive(id: string, active: boolean) { return this.person('PUT', `/${encodeURIComponent(id)}/active`, { active }); }
   async deletePerson(id: string) { await this.request('DELETE', `/users/${encodeURIComponent(id)}`); }
+  stopEmails() { return stopEmails(this); }
+  deleteAccount() { return deleteAccount(this); }
 }

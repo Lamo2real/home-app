@@ -1,6 +1,6 @@
 /** The `Provider` interface the store talks to, and `ProviderError` for the API error shape (CONTRACT.md §7). */
 import type {
-  AppScene, CommandResult, DaylightResponse, DaylightSettings, HomeLayout, HomeState, LampSearch, LightCommand,
+  AppScene, Consent, CommandResult, DaylightResponse, DaylightSettings, HomeLayout, HomeState, LampSearch, LightCommand,
   MeResponse, Site, Person, SkyResponse,
 } from '../../../shared/contract';
 import type { BuildingCandidate } from '../lib/building';
@@ -51,6 +51,9 @@ export interface Provider {
   invitePerson(id: string): Promise<Person>;
   setPersonActive(id: string, active: boolean): Promise<Person>;
   deletePerson(id: string): Promise<void>;
+  /** Settings → Stop emails and Delete my account (CONTRACT v1.17). Real accounts only: the demo has neither. */
+  stopEmails?(): Promise<{ consent: Consent }>;
+  deleteAccount?(): Promise<unknown>;
 }
 
 export class ProviderError extends Error {
