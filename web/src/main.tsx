@@ -3,7 +3,7 @@ import { StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Auth } from './auth/auth';
 import { readConfig, type BootConfig } from './lib/boot-config';
-import { needsTick } from './lib/consent';
+import { needsTick, sendTick } from './lib/consent';
 import { importsForDemo } from './lib/import-store';
 import { startInstallCapture } from './lib/install';
 import { readInvite } from './lib/invite';
@@ -134,7 +134,12 @@ function Gate({ auth, provider }: Pick<Boot, 'auth' | 'provider'>) {
 
   if (status === 'signed_out' && auth) {
     firstStop.again();
-    return <SignIn auth={auth} reason={message} invited={invited} onSignedIn={() => (auth.switched ? location.assign('/') : store.signedIn())} />;
+    const signedIn = async () => {
+      // The box ticked at sign-up is recorded before anything of a home is asked for (docs/SIGNUP.md "The consent record").
+      if (provider) await sendTick(provider, auth.email);
+      if (auth.switched) location.assign('/'); else void store.signedIn();
+    };
+    return <SignIn auth={auth} reason={message} invited={invited} onSignedIn={signedIn} />;
   }
   if (status === 'booting') {
     return <Splash title="Lumen" text="Finding your lights…" />;

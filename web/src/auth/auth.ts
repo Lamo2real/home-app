@@ -1,5 +1,5 @@
 /**
- * Sign-in inside the app, talking to the Cognito user pool API directly (no hosted page).
+ * Sign-in and sign-up (docs/SIGNUP.md) inside the app, talking to the Cognito user pool API directly (no hosted page).
  * Public client, no secret. The password goes over TLS to Cognito only, never to our API.
  * The refresh token is kept in localStorage so the installed app stays signed in (30 days);
  * access and ID tokens live in memory only. (CONTRACT.md "v1.2", sign-in inside the app.)
@@ -32,13 +32,18 @@ const MESSAGES: Record<string, string> = {
   NotAuthorizedException: 'That email and password don’t match.',
   UserNotFoundException: 'That email and password don’t match.',
   PasswordResetRequiredException: 'You need a new password. Use “Forgot password” to get a code.',
-  InvalidPasswordException: 'That password doesn’t meet the rules below.',
+  InvalidPasswordException: 'Pick a password with everything on the list.',
   CodeMismatchException: 'That code isn’t right. Check it and try again.',
   ExpiredCodeException: 'That code has expired. Ask for a new one.',
   LimitExceededException: 'Too many attempts. Wait a few minutes and try again.',
   TooManyRequestsException: 'Too many attempts. Wait a few minutes and try again.',
   TooManyFailedAttemptsException: 'Too many attempts. Wait a few minutes and try again.',
-  UserNotConfirmedException: 'This account isn’t active yet. Ask the owner to invite you again.',
+  UserNotConfirmedException: 'Type the code from your email first.',
+  UsernameExistsException: 'You already have an account. Sign in.',
+  CodeDeliveryFailureException: 'We couldn’t send the email. Check your email address and try again.',
+  AlreadyConfirmed: 'Your account is ready. Sign in.',
+  EmailLimit: 'Lumen can’t send more emails today. Try again tomorrow.',
+  SignUpClosed: 'New accounts are closed right now. Try again later.',
   SessionExpired: 'That took too long. Sign in again.',
   TempPasswordExpired: 'The password in your email has run out.',
   UserDisabled: 'This account is turned off. Ask the person who invited you.',
@@ -124,12 +129,14 @@ export class Auth {
   private async call<T>(action: string, body: Record<string, unknown>, keepalive = false): Promise<T> {
     let res: Response;
     try {
-      res = await this.fetcher(this.endpoint, {
+      // With a time limit: a button waits for this, and so does Back.
+      res = await timed(API_TIMEOUT_MS, (signal) => this.fetcher(this.endpoint, {
         method: 'POST',
         keepalive,
+        signal,
         headers: { 'Content-Type': 'application/x-amz-json-1.1', 'X-Amz-Target': `AWSCognitoIdentityProviderService.${action}` },
         body: JSON.stringify({ ClientId: this.cfg.clientId, ...body }),
-      });
+      }));
     } catch {
       throw new AuthError('network', MESSAGES.network!);
     }
@@ -138,10 +145,13 @@ export class Auth {
       const code = String(json.__type ?? 'Unknown').split('#').pop()!;
       const raw = typeof json.message === 'string' ? json.message : '';
       // Cognito reports lockout and expired challenge sessions as NotAuthorized with specific messages.
-      const mapped = code !== 'NotAuthorizedException' ? code
+      const mapped = /already confirmed|current status is confirmed/i.test(raw) ? 'AlreadyConfirmed'
+        : /daily email limit/i.test(raw) ? 'EmailLimit'
+        : code !== 'NotAuthorizedException' ? code
         : /attempts exceeded/i.test(raw) ? 'LimitExceededException'
         : /temporary password has expired/i.test(raw) ? 'TempPasswordExpired'
         : /user is disabled/i.test(raw) ? 'UserDisabled'
+        : /signup is not permitted/i.test(raw) ? 'SignUpClosed'
         : /session/i.test(raw) ? 'SessionExpired' : code;
       throw new AuthError(mapped, MESSAGES[mapped] ?? 'Something went wrong. Try again.');
     }
@@ -197,6 +207,26 @@ export class Auth {
       ChallengeResponses: { USERNAME: step.email, SOFTWARE_TOKEN_MFA_CODE: normCode(code) },
     });
     return this.next(r, step.email);
+  }
+
+  /**
+   * Makes an account and has Cognito email a 6-digit code. Nothing works until `confirmSignUp`. Only `name` is sent
+   * as an attribute: the app may not write `email` (infra/auth.tf), Cognito fills it in from the username.
+   */
+  async signUp(name: string, email: string, password: string): Promise<void> {
+    await this.call('SignUp', { Username: normEmail(email), Password: password, UserAttributes: [{ Name: 'name', Value: name }] });
+  }
+
+  async confirmSignUp(email: string, code: string): Promise<void> {
+    try {
+      await this.call('ConfirmSignUp', { Username: normEmail(email), ConfirmationCode: normCode(code) });
+    } catch (e) {
+      if (!(e instanceof AuthError && e.code === 'AlreadyConfirmed')) throw e; // the first answer was lost on its way
+    }
+  }
+
+  async resendCode(email: string): Promise<void> {
+    await this.call('ResendConfirmationCode', { Username: normEmail(email) });
   }
 
   /**
@@ -287,10 +317,18 @@ export class Auth {
 }
 
 /** Mirrors the user pool's password policy (infra/auth.tf) so the screen can show it live. */
+// Cognito's own list of symbols; a space counts only in the middle.
+const SYMBOL = /[\^$*.[\]{}()?\-"!@#%&/\\,><':;|_~`+=]|\S \S/;
+
 export const PASSWORD_RULES: { label: string; test: (p: string) => boolean }[] = [
   { label: '12 or more characters', test: (p) => p.length >= 12 },
   { label: 'An uppercase letter', test: (p) => /[A-Z]/.test(p) },
   { label: 'A lowercase letter', test: (p) => /[a-z]/.test(p) },
   { label: 'A number', test: (p) => /[0-9]/.test(p) },
-  { label: 'A symbol', test: (p) => /[^A-Za-z0-9\s]/.test(p) },
+  { label: 'A symbol, like ! or ?', test: (p) => SYMBOL.test(p) },
 ];
+
+/** What is wrong with a new password, in words that say what to do, or null. Cognito refuses a space at either end. */
+export const passwordProblem = (p: string): string | null =>
+  !PASSWORD_RULES.every((r) => r.test(p)) ? 'Your password needs everything on the list.'
+    : p !== p.trim() ? 'Take out the space at the start or end of your password.' : null;

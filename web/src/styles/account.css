@@ -40,6 +40,7 @@
 .auth-notice { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border-radius: var(--r2); background: var(--slot); box-shadow: var(--cut); line-height: 1.4; margin: 0; }
 .auth-notice.ok svg { color: var(--led-ok); margin-top: 2px; }
 .auth-submit { width: 100%; margin-top: 4px; }
+.auth-make { width: 100%; }
 .auth-submit:disabled { opacity: 1; background: var(--slot); box-shadow: var(--cut); color: var(--ink-2); }
 .auth-submit[aria-busy='true'] { background: var(--mat-enamel); box-shadow: var(--sh-enamel); }
 .auth-spinner { width: 18px; height: 18px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.4); border-top-color: #fff; animation: spin 0.8s linear infinite; }
