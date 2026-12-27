@@ -92,6 +92,14 @@ describe('the gate', () => {
     expect(localStorage.getItem('lumen.import.backup')).toBeNull();
   });
 
+  it('a delete refused as "signed out" is not shown as done: it says to ask', async () => {
+    request.mockRejectedValue(new ProviderError('signed_out', 'This account is turned off.', 401));
+    await press(button('Delete my account'));
+    await press(button('Yes, delete my account'));
+    expect(document.querySelector('[role=alertdialog]')!.textContent).toContain('could not check');
+    expect(onSignOut).not.toHaveBeenCalled();
+  });
+
   it('lets the wrong person sign out', async () => {
     await press(button('Sign out'));
     expect(onSignOut).toHaveBeenCalledTimes(1);

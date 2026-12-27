@@ -22,6 +22,8 @@ import { firstLight, followSky } from './ui/look/light';
 import { Shell } from './ui/Shell';
 import { SignIn } from './ui/SignIn';
 import { SnapPage } from './ui/snap/SnapPage';
+import { TermsPage } from './ui/TermsPage';
+import { UnsubscribePage } from './ui/UnsubscribePage';
 import { ConfirmDialog } from './ui/settings/ConfirmDialog';
 import { FirstStop } from './ui/settings/routes';
 import './styles/app.css';
@@ -216,7 +218,21 @@ function Unreachable() {
   );
 }
 
-if (location.pathname === '/snap') {
+/** Pages for anybody: no sign-in, no home (docs/SIGNUP.md "Terms and privacy" and "Stop emails"). */
+const publicPath = location.pathname.replace(/\/+$/, '');
+
+if (publicPath === '/terms') {
+  createRoot(document.getElementById('root')!).render(<StrictMode><TermsPage /></StrictMode>);
+} else if (publicPath === '/unsubscribe') {
+  // The real API also in a tab that has been in the demo: the link is from an email.
+  void readConfig().then((found) => {
+    createRoot(document.getElementById('root')!).render(
+      <StrictMode>
+        {found.kind === 'unreachable' ? <Unreachable /> : <UnsubscribePage apiBase={found.kind === 'config' ? found.config.apiBase : null} />}
+      </StrictMode>,
+    );
+  });
+} else if (location.pathname === '/snap') {
   // The phone camera's page (docs/LAYOUT-IMPORT.md "Phone camera"): no sign-in, no home, only the photo tour.
   void loadConfig().then((found) => {
     createRoot(document.getElementById('root')!).render(

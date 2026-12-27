@@ -5,10 +5,11 @@
  */
 import { useState, type FormEvent } from 'react';
 import { noteAccount } from '../lib/account';
-import { agree, CONSENT_WORDING, deleteAccount } from '../lib/consent';
+import { agree, CONSENT_WORDING, deleteAccount, DELETE_WORDS } from '../lib/consent';
 import { playSound } from '../lib/sound';
 import { hasCode, shortMessage } from '../providers/types';
 import { BrandMark } from './BrandMark';
+import { TermsLink } from './TermsLink';
 import { ConfirmDialog } from './settings/ConfirmDialog';
 
 export function ConsentGate({ api, email, onTicked, onSignOut }: {
@@ -62,6 +63,7 @@ export function ConsentGate({ api, email, onTicked, onSignOut }: {
                 <input type="checkbox" required checked={ticked} disabled={busy} onChange={(e) => { setTicked(e.target.checked); setError(null); }} />
                 <span>{CONSENT_WORDING}</span>
               </label>
+              <TermsLink />
               <p className="auth-error" role="alert">{asking ? null : error}</p>
               <button type="submit" className="btn primary large auth-submit" disabled={busy} aria-busy={busy}>
                 {busy ? <span className="auth-spinner" aria-label="Working" /> : 'Start'}
@@ -81,7 +83,7 @@ export function ConsentGate({ api, email, onTicked, onSignOut }: {
           // What this device keeps about the home goes with it.
           onConfirm={() => { void run(() => deleteAccount(api), () => { noteAccount(''); onSignOut(); }); }}
         >
-          Your home, your photos and your floor plan in Lumen are gone for good. Your real lamps stay as they are.
+          {DELETE_WORDS}
         </ConfirmDialog>
       )}
     </main>

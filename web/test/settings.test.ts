@@ -18,10 +18,10 @@ import { bootStore } from './helpers';
 const TABS = ['/', '/rooms', '/plan', '/scenes', '/settings'];
 
 describe('Settings routes', () => {
-  it('has the ten rows in the spec’s order', () => {
-    expect(SCREENS.map((s) => s.label)).toEqual(['Getting started', 'My lights', 'My home', 'Sun and weather', 'My building', 'Get the app', 'People', 'Me', 'Help', 'Credits']);
+  it('has the eleven rows in the spec’s order', () => {
+    expect(SCREENS.map((s) => s.label)).toEqual(['Getting started', 'My lights', 'My home', 'Sun and weather', 'My building', 'Get the app', 'People', 'Me', 'Stop emails', 'Help', 'Credits']);
     expect(SCREENS.map((s) => settingsPath(s.id))).toEqual(
-      ['/settings/start', '/settings/lights', '/settings/home', '/settings/sun', '/settings/building', '/settings/app', '/settings/people', '/settings/me', '/settings/help', '/settings/credits'],
+      ['/settings/start', '/settings/lights', '/settings/home', '/settings/sun', '/settings/building', '/settings/app', '/settings/people', '/settings/me', '/settings/emails', '/settings/help', '/settings/credits'],
     );
   });
 
@@ -58,6 +58,11 @@ describe('Settings routes', () => {
   it('shows Getting started only for real homes and the new person’s demo', () => {
     expect(visibleScreens(false, false, true)).toEqual(['start', 'lights', 'home', 'sun', 'building', 'app', 'me', 'help', 'credits']);
     expect(visibleScreens(false)).not.toContain('start');
+  });
+
+  it('shows Stop emails only to an account that gets them', () => {
+    expect(visibleScreens(true)).not.toContain('emails');
+    expect(visibleScreens(true, false, false, true)).toEqual(['lights', 'home', 'sun', 'building', 'me', 'emails', 'help', 'credits']);
   });
 
   it('lands a return from Philips on My lights, keeping the query', () => {
