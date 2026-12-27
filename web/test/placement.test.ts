@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { HomeLayout, HomeState, Light } from '../../shared/contract';
 import demo from '../src/engine/demo-layout.json';
-import { fixtureKindFor, matchRooms, placeLights, unlinkedCopy } from '../src/lib/placement';
+import { fixtureKindFor, matchRooms, placeLights, unlinkedCopy, unplacedLights } from '../src/lib/placement';
 
 const L = (id: string, roomId: string | null, archetype: string): Light => ({
   id, name: id, archetype, roomId, on: true, brightness: 50, mirek: 366, xy: null, colorMode: 'ct',
@@ -49,5 +49,20 @@ describe('placement', () => {
     const linked = structuredClone(base);
     linked.rooms.find((r) => r.id === 'office')!.hueRoomId = 'h-kitchen';
     expect(matchRooms(linked, home).get('h-kitchen')?.id).toBe('office');
+  });
+
+  it('never puts two lamps on the same spot, however many there are', () => {
+    const many: HomeState = { ...home, lights: Array.from({ length: 40 }, (_, i) => L(`n${i}`, 'h-kitchen', i % 3 ? 'classic_bulb' : 'wall_shade')) };
+    const { fixtures } = placeLights(base, many).layout;
+    const mine = fixtures.filter((f) => f.hueLightId);
+    expect(mine).toHaveLength(40);
+    for (const a of mine) {
+      for (const b of fixtures) if (a !== b && b.hueLightId) expect(Math.hypot(a.position[0] - b.position[0], a.position[2] - b.position[2])).toBeGreaterThan(0.04);
+    }
+  });
+
+  it('lists the lamps with no place, room by room, the roomless last', () => {
+    expect(unplacedLights(base, home).map((l) => l.id)).toEqual(['l1', 'l2', 'l3', 'l4', 'l5', 'l6', 'k1', 'lost']);
+    expect(unplacedLights(placeLights(base, home).layout, home)).toEqual([]);
   });
 });

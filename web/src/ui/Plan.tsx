@@ -7,7 +7,7 @@ import {
   deleteElement, DOOR_DEFAULTS, duplicateElement, elementBounds, newId, nudge, rotateFurniture, setFixtureRotation, validate, WINDOW_DEFAULTS, type ElementRef, type NudgeDirection,
   type WallKeep,
 } from '../lib/layout-edit';
-import { furnitureLabel, lampKind } from '../lib/catalog';
+import { fixtureKindForArchetype, furnitureLabel, lampKind } from '../lib/catalog';
 import { setPlanDraft, setPlanGesture } from '../lib/activity';
 import { loadUnderlay, setUnderlayPrefs, useImportState } from '../lib/import-store';
 import { importApiFor } from '../lib/layoutImport';
@@ -16,11 +16,14 @@ import {
   alignMany, allRefs, cleanRefs, copyRefs, deleteMany, distributeMany, pasteClip, similarRefs, translateMany, type AlignMode, type Clip,
 } from '../lib/multi';
 import { playSound } from '../lib/sound';
+import { unplacedLights } from '../lib/placement';
+import { isSampleHome } from '../lib/rooms-from-hue';
+import { LampsNote, useMissingLamps } from './LampsNote';
 import { canTurn, quarterTurn, type ActionId } from '../lib/plan-actions';
 import { changeable, groupOf, groupThese, isLocked, loadLayers, pickable, reorder, saveLayers, setLocked, ungroup, type LayerView } from '../lib/arrange';
 import { KeysSheet } from './plan/SelectionBar';
 import { hintText, loadSeen, markPassed, nextHint, saveSeen, type HintId } from '../lib/first-hints';
-import { useApp, useAppStore } from './context';
+import { navigate, useApp, useAppStore } from './context';
 import { commitPolygon, PlanCanvas } from './plan/PlanCanvas';
 import { useTouch } from './plan/input';
 import { PHONE_QUERY, useMediaQuery } from './media';
@@ -28,7 +31,7 @@ import { fixtureBounds } from './plan/lamps';
 import { NorthCompass } from './plan/NorthCompass';
 import { PlanPanel } from './plan/PlanPanel';
 import { DEFAULT_SNAP, SNAP_STEPS, type Draft, type Tool, type ToolOptions } from './plan/types';
-import type { HomeLayout } from '../../../shared/contract';
+import type { HomeLayout, Light } from '../../../shared/contract';
 import { frontDoors } from '../lib/plan-look';
 import { fitView, layoutBounds, type Insets, type Size, type View } from './plan/viewport';
 
@@ -44,6 +47,9 @@ const TOOLS: ToolDef[] = [
 ];
 /** Tools that put one thing down and hand back to Select, with it selected (a room too, once it is closed). */
 const PLACING: Tool[] = ['room', 'door', 'window', 'furniture', 'lamp'];
+/** The Lamp tool's options with one of your lamps picked: its own shape comes with it. */
+const withLamp = (o: ToolOptions, l: Light | undefined): ToolOptions =>
+  (l ? { ...o, lampLight: l.id, lampKind: fixtureKindForArchetype(l.archetype) } : { ...o, lampLight: null });
 /** Room left round the home on a phone, px: no less than showing a picked wall asks for (revealSelection: 8 + 16), so picking one never moves the plan. */
 const PHONE_PAD = 30;
 /** On a computer: clear of the panel and the list of rooms, with its lengths well inside. */
@@ -154,7 +160,7 @@ export function PlanPage() {
     if (!phone || !plan || !sheet) return;
     const measure = remeasure.current = () => {
       if (sheet.dataset.open !== 'false' || !sheet.offsetHeight) return;
-      if (sheet.dataset.rooms || sheetDown.current.on !== innerHeight) sheetDown.current = { high: sheet.offsetHeight, on: innerHeight };
+      if (sheet.dataset.rooms || sheet.dataset.notice || sheetDown.current.on !== innerHeight) sheetDown.current = { high: sheet.offsetHeight, on: innerHeight };
       plan.style.setProperty('--plan-sheet-collapsed', `${sheet.offsetHeight}px`);
     };
     measure();
@@ -351,6 +357,11 @@ export function PlanPage() {
     setPicked(false);
     setAlsoHere([]);
     if (t !== 'select') { store.setPlanSelection(null); setGroupState([]); }
+    // The Lamp tool starts with your first lamp that has no place picked (docs/LAYOUT-EDITOR.md "Your lamps").
+    if (t === 'lamp') {
+      const { layout: l, home: h } = store.get();
+      setOptions((o) => withLamp(o, h ? unplacedLights(l, h)[0] : undefined));
+    }
   }, [store]);
   const onOptions = useCallback((o: Partial<ToolOptions>) => {
     setOptions((cur) => ({ ...cur, ...o }));
@@ -365,9 +376,24 @@ export function PlanPage() {
     if (last !== null && last !== undefined) store.setPlanSelection({ type: 'wall', index: last });
   }, [draft, store]);
 
+  const unplaced = useMemo(() => (home ? unplacedLights(layout, home) : []), [layout, home]);
+  // The picked lamp got its place some other way (Redo, another device): the first one still without one is picked.
+  useEffect(() => {
+    if (tool === 'lamp' && options.lampLight && !unplaced.some((l) => l.id === options.lampLight)) setOptions((o) => withLamp(o, unplaced[0]));
+  }, [tool, options.lampLight, unplaced]);
+
   // Plan edits committed (add, delete; undo and redo in the store) play the success sound.
   const onCreated = useCallback((ref: ElementRef) => {
     playSound('success');
+    // One of your lamps got its place: the next one is picked, and the tool stays on.
+    const at = tool === 'lamp' && ref.type === 'fixture' ? unplaced.findIndex((l) => l.id === options.lampLight) : -1;
+    const rest = at < 0 ? [] : unplaced.filter((l) => l.id !== options.lampLight);
+    if (rest.length) {
+      setOptions((o) => withLamp(o, rest[at] ?? rest[0]));
+      store.setPlanSelection(null);
+      setAlsoHere([]);
+      return;
+    }
     store.setPlanSelection(ref);
     setAlsoHere([]);
     if (PLACING.includes(tool)) {
@@ -375,7 +401,7 @@ export function PlanPage() {
       setPicked(false);
       if (tool === 'lamp') setOptions((o) => ({ ...o, lampLight: null }));
     }
-  }, [store, tool]);
+  }, [store, tool, unplaced, options.lampLight]);
 
   // A deleted room's photos go a day later (docs/ROOM-PHOTOS.md "Room deleted"): said once, with how to keep them.
   const [goneNote, setGoneNote] = useState<string | null>(null);
@@ -651,6 +677,9 @@ export function PlanPage() {
   const corners = draft?.kind === 'polygon' ? draft.points.length : 0;
   const wallLen = draft?.kind === 'wall' && draft.lastWall !== null ? layout.walls[draft.lastWall] : undefined;
   const pieceName = furnitureLabel(options.furnitureKind);
+  const lamp = unplaced.find((l) => l.id === options.lampLight);
+  const lampRoom = home?.rooms.find((r) => r.id === lamp?.roomId)?.name;
+  const lampName = lamp ? `${lamp.name}${lampRoom ? ` (${lampRoom})` : ''}` : null;
   const drawing: { text: string; action: 'cancel' | 'done' | 'close'; change?: boolean } | null =
     tool === 'wall' ? (draft?.kind === 'wall'
       ? { text: wallLen ? `${verb} where the next wall ends (last one ${cmText(wallLen)})` : `${verb} where this wall ends`, action: 'done' }
@@ -661,7 +690,11 @@ export function PlanPage() {
       : { text: `${verb} the first corner to close`, action: 'close' })
     : tool === 'door' || tool === 'window' ? { text: `${verb} a wall to add a ${tool}, ${Math.round((tool === 'door' ? options.doorWidth : options.windowWidth) * 100)} cm wide`, action: 'cancel', change: true }
     : tool === 'furniture' && picked ? { text: `${verb} the plan to place the ${pieceName}`, action: 'cancel', change: true }
-    : tool === 'lamp' && picked ? { text: `${verb} the plan to place the ${lampKind(options.lampKind).label.toLowerCase()}`, action: 'cancel', change: true }
+    // A phone's sheet may be down with a lamp picked: the line says which one the next tap places.
+    : tool === 'lamp' && (picked || (phone && !sheetOpen && lampName)) ? {
+      text: lampName ? `${verb} the plan where ${lampName} is` : `${verb} the plan to place the ${lampKind(options.lampKind).label.toLowerCase()}`,
+      action: 'cancel', change: true,
+    }
     : null;
   const onDrawingAction = () => {
     if (drawing?.action === 'close' && draft?.kind === 'polygon') {
@@ -678,6 +711,50 @@ export function PlanPage() {
     if (tool === 'furniture' || tool === 'lamp') setPicked(false);
     setSheetOpen(true);
   };
+
+  // ----- the one thing to do next (docs/LAYOUT-EDITOR.md "A home from your Hue rooms") -----
+  const connected = useApp((s) => (s.mode === 'hue' ? s.status === 'ready' : !!store.provider.fresh && !!s.me?.hue.linked));
+  const lampsLost = useApp((s) => s.lampsLost);
+  const example = useMemo(() => connected && !!home && isSampleHome(layout), [connected, home, layout]);
+  const missing = useMissingLamps();
+  /** Said once the home was made from the Hue rooms, until "OK". */
+  const [madeNote, setMadeNote] = useState(false);
+  const fromHueRooms = () => {
+    // Held upright, the rows of rooms run down the screen.
+    if (!store.makeRoomsFromHue(window.innerHeight > window.innerWidth)) { playSound('error'); return; }
+    playSound('success');
+    select(null);
+    setSheetOpen(false);
+    setMadeNote(true);
+    requestAnimationFrame(() => { remeasure.current(); fit(); });
+  };
+  const notice = lampsLost ? (
+    <div className="plan-next" data-testid="plan-lamps-lost">
+      <strong role="status">Your lamps were disconnected.</strong>
+      <div className="empty-note-actions"><button className="btn primary" onClick={() => navigate('/settings/lights')}>Connect my lights</button></div>
+    </div>
+  ) : example ? (
+    <div className="plan-next" data-testid="plan-example">
+      <strong role="status">This is an example home.</strong>
+      <div className="empty-note-actions">
+        {!!home?.lights.length && <button className="btn primary" onClick={fromHueRooms}>Use my Hue rooms</button>}
+        <button className="btn" onClick={() => navigate('/plan/import')}>Use a picture of my floor plan</button>
+      </div>
+    </div>
+  ) : madeNote ? (
+    <div className="plan-next">
+      <span role="status">These are your Hue rooms. Change anything you like. Undo brings the example back.</span>
+      <div className="empty-note-actions"><button className="btn" onClick={() => setMadeNote(false)}>OK</button></div>
+    </div>
+  ) : missing.shown ? <LampsNote lamps={missing} className="plan-next" testId="plan-lamps" /> : undefined;
+  // It comes or goes: a phone's plan that nobody moved, with nothing picked, takes the room there is now. A thing just
+  // drawn or picked keeps the view that shows it above the sheet.
+  const noticed = !!notice;
+  useEffect(() => {
+    if (!phone || tool !== 'select' || selection || group.length || viewRef.current !== fitted.current) return;
+    const t = requestAnimationFrame(() => { remeasure.current(); fit(); });
+    return () => cancelAnimationFrame(t);
+  }, [noticed, phone, fit]);
 
   return (
     <div className="plan" data-sheet={sheetOpen} ref={planRef}>
@@ -764,7 +841,7 @@ export function PlanPage() {
         open={sheetOpen} onToggle={() => setSheetOpen((o) => !o)} onOpen={setSheetOpen}
         wallKeep={wallKeep} onWallKeep={setWallKeep} alsoHere={alsoHere} onCancelTool={() => setTool('select')}
         // The tip stands in the panel, never on the plan: there it would lie over room names.
-        phone={phone} tip={tip && !goneNote && !drawing ? { id: tip, text: hintText(tip, touch, { bar: barShown, closed: phone && !sheetOpen }), onGot: () => gotIt(tip) } : undefined}
+        phone={phone} notice={notice} tip={tip && !goneNote && !drawing ? { id: tip, text: hintText(tip, touch, { bar: barShown, closed: phone && !sheetOpen }), onGot: () => gotIt(tip) } : undefined}
         group={group} onGroup={pickGroup} onAlign={onAlign} onSpread={onSpread} onCopy={() => onCopy()} onSelectSimilar={onSelectSimilar}
         onPickMore={() => { setMany(true); playSound('success'); }} picking={many} onShowKeys={() => setKeysOpen(true)}
       />

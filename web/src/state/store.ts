@@ -12,6 +12,7 @@ import { fixtureKindForArchetype } from '../lib/catalog';
 import demoLayout from '../engine/demo-layout.json';
 import { BUILT_IN_SCENES, intendedHome, matches, planScene, toCommand } from '../lib/scenes';
 import { matchRooms, placeLights, unlinkedCopy } from '../lib/placement';
+import { isSampleHome, roomsFromHue } from '../lib/rooms-from-hue';
 import {
   cleanFixture, elementExists, emptyLayout, History, JOIN_TOLERANCE, moveFixture as moveLayoutFixture, normalizeNorth,
   setBuilding, setFixtureHeight, setFixtureRotation, setSite, updateRoom, validLatitude, validLongitude, wallMount, withWindowIds,
@@ -73,6 +74,12 @@ export type AppState = {
   northConfirmed: boolean;
   /** Getting started (docs/GETTING-STARTED.md): what was skipped, put away or tried, kept per person on this device. */
   setup: SetupKept;
+  /** Lamps the owner put away from the "not on your plan" note, kept per person on this device. */
+  lampsAway: string[];
+  /** The bridge was connected on this device before, and Hue's side no longer lets Lumen in. */
+  lampsLost: boolean;
+  /** The Hue Bridge did not answer at the start: the owner may open Lumen without the lamps and connect again. */
+  bridgeSilent: boolean;
   /**
    * Hue is busy (rate limited) or the API served its last good snapshot (`stale`): the home stays on
    * screen with a quiet note, and polling slows down until Hue answers again.
@@ -232,6 +239,16 @@ const writeFlag = (key: string, on: boolean) => writeItem(key, on ? '1' : null);
 
 /** localStorage prefix of the Hue light ids auto-placement has seen, per bridge. */
 const OFFERED_KEY = 'lumen.hue.offered';
+/** localStorage prefixes, per person: the bridge was connected here once; lamps put away from the note. */
+const HAD_HUE_KEY = 'lumen.hue.had';
+const AWAY_KEY = 'lumen.lamps.away';
+
+const readIds = (key: string): string[] => {
+  try {
+    const ids: unknown = JSON.parse(readItem(key) ?? '[]');
+    return Array.isArray(ids) ? ids.filter((x): x is string => typeof x === 'string') : [];
+  } catch { return []; }
+};
 
 /** A slider target waiting to be sent: one command, the lights it should move to `expected`. */
 type SliderEntry = { target: LightCommand['target']; command: LightTarget; expected: Map<string, LightTarget>; at: number };
@@ -640,6 +657,9 @@ export class Store {
       online: navigator.onLine,
       northConfirmed: false,
       setup: NO_SETUP,
+      lampsAway: [],
+      lampsLost: false,
+      bridgeSilent: false,
       hueBusy: false,
       ...this.places.start,
     };
@@ -728,7 +748,7 @@ export class Store {
     try {
       const me = await this.provider.me();
       if (this.state.me && this.state.me.user.sub !== me.user.sub) this.forgetLayout(); // somebody else's
-      this.set({ me, northConfirmed: readFlag(this.northKey(me)), setup: readSetup(readItem(this.setupKey(me))) });
+      this.set({ me, northConfirmed: readFlag(this.northKey(me)), setup: readSetup(readItem(this.setupKey(me))), lampsAway: readIds(this.personKey(AWAY_KEY, me)) });
       const hue = this.provider.kind === 'hue';
       const linked = !hue || me.hue.linked;
       // The emails box is not ticked yet: the API keeps the home closed (CONTRACT v1.17), and nothing is made up instead.
@@ -774,12 +794,13 @@ export class Store {
         this.queueLayoutSave();
         if (others.length) this.keepOnDevice(); // one copy that holds them all, in place of theirs
       } else this.settled();
-      if (!linked) { this.enterUnlinked(); return; }
+      if (!linked) { this.enterUnlinked(true); return; }
       // A failed first fetch leaves the status fail() chose (error, unlinked, signed_out).
       if (!(await this.refresh())) return;
       this.stopBusyRetry();
       this.busyRetryMs = 0;
-      this.set({ status: 'ready', message: null });
+      if (hue) writeFlag(this.personKey(HAD_HUE_KEY), true);
+      this.set({ status: 'ready', message: null, lampsLost: false, bridgeSilent: false });
       this.schedule();
       void this.loadPlace();
     } catch (e) {
@@ -787,8 +808,11 @@ export class Store {
     }
   }
 
-  /** Signed in, no bridge: nothing of the demo home may show, and nothing polls. */
-  private enterUnlinked() {
+  /**
+   * Signed in, no bridge: nothing of the demo home may show, and nothing polls. `gone`: the link to Hue is what is
+   * missing, so where it was there before, the owner is told the lamps were disconnected.
+   */
+  private enterUnlinked(gone = false) {
     if (this.pollTimer) { clearTimeout(this.pollTimer); this.pollTimer = null; }
     const layout = this.ownLayout ? this.state.layout : unlinkedCopy(this.state.layout);
     this.failedTargets = {};
@@ -796,13 +820,24 @@ export class Store {
     const me = this.state.me?.hue.linked ? { ...this.state.me, hue: { ...this.state.me.hue, linked: false } } : this.state.me;
     // What a poll said goes: no good poll can come any more to take it away.
     const message = this.messageFrom === 'poll' ? null : this.state.message;
-    this.set({ status: 'unlinked', me, message, home: null, layout, selection: null, pending: {}, failed: {}, editMode: false });
+    const lampsLost = gone && this.provider.kind === 'hue' && readFlag(this.personKey(HAD_HUE_KEY));
+    this.set({ status: 'unlinked', me, message, home: null, layout, selection: null, pending: {}, failed: {}, editMode: false, lampsLost, bridgeSilent: false });
   }
+
+  /** The bridge did not answer at the start: open Lumen without the lamps, so My lights can connect them again. */
+  openWithoutLamps() {
+    if (this.state.status !== 'error') return;
+    this.enterUnlinked();
+    this.set({ message: null, bridgeSilent: true });
+  }
+
+  /** The owner disconnected the lamps here: that is no surprise to tell them about later. */
+  forgetHadLamps() { writeFlag(this.personKey(HAD_HUE_KEY), false); }
 
   /** `from`: 'poll' when nobody asked for what failed. */
   private fail(e: unknown, from: 'poll' | null = null) {
     if (e instanceof ProviderError && e.code === 'signed_out') { this.set({ status: 'signed_out', message: e.message }); return; }
-    if (e instanceof ProviderError && (e.code === 'hue_not_linked' || e.code === 'hue_client_not_configured')) { this.enterUnlinked(); return; }
+    if (e instanceof ProviderError && (e.code === 'hue_not_linked' || e.code === 'hue_client_not_configured')) { this.enterUnlinked(e.code === 'hue_not_linked'); return; }
     const { status } = this.state;
     // The emails were stopped somewhere else (docs/SIGNUP.md): `me` says so now, and the app asks for the tick.
     if (e instanceof ProviderError && e.code === 'consent_required' && status !== 'booting' && !isClosed(this.state.me)) {
@@ -818,7 +853,7 @@ export class Store {
     const message = errorText(e);
     // A page that is open stays open (a plan can be drawn before Hue is connected); only the start has an error screen.
     if (status === 'ready' || status === 'unlinked') this.say(message, from);
-    else this.set({ status: 'error', message });
+    else this.set({ status: 'error', message, bridgeSilent: e instanceof ProviderError && e.code === 'hue_unavailable' });
   }
 
   /** Something just asked for did not happen. A new message is heard by itself; the same one again, or none, is heard here. */
@@ -1328,7 +1363,51 @@ export class Store {
   // ---------- getting started ----------
 
   private setupKey(me = this.state.me): string {
-    return `lumen.setup.${this.provider.kind === 'demo' ? 'demo' : me?.user.sub ?? 'home'}`;
+    return this.personKey('lumen.setup', me);
+  }
+
+  /** A key of this device's storage for the person signed in (or the demo). */
+  private personKey(prefix: string, me = this.state.me): string {
+    return `${prefix}.${this.provider.kind === 'demo' ? 'demo' : me?.user.sub ?? 'home'}`;
+  }
+
+  // ---------- lamps and rooms (docs/LAYOUT-EDITOR.md "Lamps that are not on the plan") ----------
+
+  /** "Not now" on the note about lamps that are not on the plan: it stays away for these lamps. */
+  putAwayLamps(ids: readonly string[]) {
+    const lampsAway = [...new Set([...this.state.lampsAway, ...ids])];
+    writeItem(this.personKey(AWAY_KEY), JSON.stringify(lampsAway));
+    this.set({ lampsAway });
+  }
+
+  /**
+   * "Put them in their rooms": the one press that brings back a lamp the owner deleted or unlinked (placing by itself
+   * never does). One undo step. `elsewhere`: Hue rooms that are not on the plan, whose lamps went `into` another room.
+   */
+  putLampsInRooms(ids: readonly string[]): { done: boolean; elsewhere: string[]; into: string } {
+    const home = this.state.home;
+    if (!home) return { done: false, elsewhere: [], into: '' };
+    const only = new Set(ids);
+    const matched = matchRooms(this.state.layout, home);
+    const elsewhere = home.rooms.filter((r) => !matched.has(r.id) && home.lights.some((l) => l.roomId === r.id && only.has(l.id))).map((r) => r.name);
+    const done = this.editLayout((l) => {
+      const placed = placeLights(l, home, only);
+      return placed.changed ? { ...placed.layout, placeholder: false } : l;
+    });
+    return { done, elsewhere, into: this.state.layout.rooms[0]?.name ?? '' };
+  }
+
+  /**
+   * "Use my Hue rooms": the example home gives way to one drawn from the Hue rooms, in one undo step. Never over a plan
+   * the owner made. Where the home is, and its building, stay.
+   */
+  makeRoomsFromHue(tall: boolean): boolean {
+    const home = this.state.home;
+    if (!home) return false;
+    return this.editLayout((l) => {
+      const made = isSampleHome(l) ? roomsFromHue(home, { tall, name: l.name }) : null;
+      return made ? { ...made, ...(l.site ? { site: l.site } : {}), ...(l.building ? { building: l.building } : {}) } : l;
+    });
   }
 
   private keepSetup(patch: Partial<SetupKept>) {

@@ -201,7 +201,7 @@ export function LightsScreen({ onSignIn }: SettingsProps) {
 
   const disconnect = async () => {
     setBusy(true); setAskError(null);
-    try { await store.provider.unlinkHue(); location.reload(); }
+    try { await store.provider.unlinkHue(); store.forgetHadLamps(); location.reload(); }
     catch (e) { playSound('error'); setAskError({ text: 'Disconnecting didn’t work. Check that you are online, then try again.', detail: detailOf(e) }); setBusy(false); }
   };
 
