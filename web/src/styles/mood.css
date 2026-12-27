@@ -1,1 +1,27 @@
-/* Describe a mood (docs/MOOD.md). */
+/* Tell me a mood (docs/MOOD.md). One plate: the field, four picture keys, then the idea under a groove. */
+.mood-title { margin-bottom: 10px; font: 640 var(--fs-l)/1.25 var(--font-display); }
+.mood-plate { display: grid; gap: 8px; max-width: 640px; padding: 12px; }
+.mood-ask { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+.mood-go { min-width: 72px; }
+.mood-examples { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.chip.mood-example { flex-direction: column; justify-content: center; gap: 4px; min-width: 0; min-height: 60px; padding: 6px 2px; font-size: var(--fs-s); }
+@media (max-width: 359px) { .mood-examples { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.mood-why { font-size: var(--fs-s); line-height: 1.4; color: var(--ink-2); }
+.mood-status { font-size: var(--fs-m); line-height: 1.4; color: var(--ink-2); }
+/* Read out when its words come; until then it takes no room. */
+.mood-status:empty { position: absolute; width: 1px; height: 1px; overflow: hidden; }
+.mood-answer { display: grid; gap: 10px; padding-top: 12px; box-shadow: var(--sh-row); }
+.mood-say { font-size: var(--fs-m); line-height: 1.45; overflow-wrap: anywhere; }
+.mood-what { display: flex; align-items: center; gap: 10px; min-width: 0; font-size: var(--fs-m); font-weight: 620; line-height: 1.3; }
+.mood-what > span:last-child { min-width: 0; overflow-wrap: anywhere; }
+.mood-what > svg { flex: none; }
+.mood-dots { display: flex; flex: none; gap: 6px; }
+.mood-dots .opal { width: 24px; height: 24px; }
+/* Try it is the next step: it has a line of its own on a phone. */
+.mood-keys { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.mood-keys .btn { min-height: 52px; }
+.mood-try { grid-column: 1 / -1; }
+@media (min-width: 560px) {
+  .mood-keys[data-try='true'] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .mood-try { grid-column: auto; }
+}
