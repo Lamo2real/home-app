@@ -281,7 +281,7 @@ test('high contrast mode leaves the colour beads their own colours', async ({ pa
     const s = window.__lumenStore!, id = s.get().home!.lights.find((l) => l.supports.color)!.id;
     s.select({ kind: 'light', id });
   });
-  const beads = lamp(page).locator('.bead:not(.any) > .opal');
+  const beads = lamp(page).locator('.colour-bead > .opal');
   await expect(beads).toHaveCount(8);
   const looks = await beads.evaluateAll((els) => els.map((e) => getComputedStyle(e).backgroundImage));
   expect(looks.filter((l) => l === 'none')).toEqual([]);

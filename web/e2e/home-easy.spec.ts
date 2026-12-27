@@ -74,10 +74,11 @@ test('phone: the scene shelf shows whole pictures only, its arrow beside them; t
   const sheet = page.getByRole('dialog', { name: /controls$/ });
   await expect(sheet).toBeVisible();
   await expect.poll(async () => (await sheet.boundingBox())!.height).toBeLessThan(page.viewportSize()!.height / 2);
-  // The exact warmth is there for who wants it, and out of the way until then.
-  await expect(sheet.getByText(/\d{4} K/)).toHaveCount(0);
+  // The lamp's own exact warmth, in words and figures, is there for who wants it, and out of the way until then. (The
+  // warmth keys and their number window say their kelvin on the panel.)
+  await expect(sheet.locator('.insp-details')).toHaveCount(0);
   await sheet.getByRole('button', { name: /Details/ }).click();
-  await expect(sheet.getByText(/\d{4} K/)).toBeVisible();
+  await expect(sheet.locator('.insp-details').getByText(/\d{4} K/)).toBeVisible();
 });
 
 test('computer: a lamp’s mark at rest is a small bulb off its shade; it grows to the key under the pointer, for the keyboard and in the chosen room', async ({ page }, info) => {
