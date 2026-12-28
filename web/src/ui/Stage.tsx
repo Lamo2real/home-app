@@ -506,6 +506,8 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
   const sides = useRef(new Map<string, number>());
   /** The sides as they were before the tour, given back once the camera is home: flying back over the keys would change them. */
   const beforeTour = useRef<{ sides: Map<string, number>; moved: boolean } | null>(null);
+  // Kept as the tour comes up, before the marks are placed again with its bars gone (a layout effect runs before that one).
+  useLayoutEffect(() => { if (touring && sides.current.size) beforeTour.current = { sides: new Map(sides.current), moved: false }; }, [touring]);
   /** Each name's last step aside, px: kept while the home turns, so no name flickers from side to side. */
   const steps = useRef(new Map<string, { dx: number; dy: number; less?: boolean }>());
   /** The anchors every name stands settled for. */
@@ -697,7 +699,6 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
   // Leaving the tour puts the keyboard back on the Tour button, or on More, which holds it on a phone (docs/TOUR.md "Controls").
   const wasTouring = useRef(touring);
   useEffect(() => {
-    if (!wasTouring.current && touring) beforeTour.current = { sides: new Map(sides.current), moved: false };
     if (wasTouring.current && !touring) requestAnimationFrame(() => tourRef.current?.focus({ preventScroll: true }));
     wasTouring.current = touring;
   }, [touring]);

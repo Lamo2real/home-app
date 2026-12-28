@@ -57,6 +57,19 @@ describe('room names stand on their own rooms', () => {
     expect(inside / all).toBeGreaterThan(0.5);
   });
 
+  it('takes the same place when the camera comes back a rounding error away: a name whose edge lies on a line of the grid', () => {
+    for (const s of SCREENS) for (let turn = 0; turn < 8; turn++) {
+      const sight = sightOf(cameraAt(s.w, s.h, (turn * Math.PI) / 4 + 0.3, 0.7, s.far), s.w, s.h), map = seeRooms(layout, sight, s.w, s.h)!;
+      const outline = homeOutline(layout, sight), box = { l: 8, t: 8, r: s.w - 8, b: s.h - 8 };
+      // As wide and high as whole cells of the grid, and a lamp in the middle of each room: every name has to look for a place.
+      const list: Name[] = layout.rooms.map((r) => ({ id: r.id, w: 8 * map.cell, h: 3 * map.cell }));
+      const lamps = map.mid.filter(Boolean).map((m) => ({ x: m!.x, y: m!.y, r: 10 }));
+      const stands = (shift: number) => [...standNames(list, { ...map, l: map.l + shift, t: map.t + shift }, outline, lamps, [], box)].map(([id, p]) => `${id} ${p.x.toFixed(6)} ${p.y.toFixed(6)}`);
+      const first = stands(0);
+      for (const shift of [1e-13, -1e-13, 7e-13, -3e-12]) expect(stands(shift), `${s.name}, turn ${turn}, ${shift}`).toEqual(first);
+    }
+  });
+
   it('stands wholly on its own room where the room has the space: never out over the street', () => {
     let whole = 0, all = 0;
     const s = SCREENS[0]!, spots = (map: ReturnType<typeof seeRooms> & object, p: { x: number; y: number }, n: { w: number; h: number }) => {

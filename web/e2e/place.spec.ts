@@ -291,6 +291,8 @@ test('its house and street stand in the 3D home, and the map is not asked for a 
   await page.goto('/?demo=1');
   const above = await photo(page, '#6b7f5a');
   await page.evaluate(() => sessionStorage.clear());
+  // The demo page is left first: its pictures still on the way are cut off by the next one, and WebKit calls that an error.
+  await page.goto('about:blank');
   const errors = watchErrors(page);
   await page.addInitScript(() => { localStorage.setItem('lumen.street', 'on'); localStorage.setItem('lumen.startView', 'building'); });
   await page.emulateMedia({ reducedMotion: 'reduce' });
