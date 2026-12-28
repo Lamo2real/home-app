@@ -53,17 +53,52 @@ export function strays(l: HomeLayout): Clash[] {
 function carriedOut(before: HomeLayout, after: HomeLayout, copy: boolean, walls: boolean): Clash[] {
   const at = (l: HomeLayout, t: Thing) => (t.type === 'furniture' ? l.furniture : l.fixtures).find((x) => x.id === t.id)?.position;
   const moved = changed(before, after), keys = new Set(moved.map(thingKey));
-  // A wall drawn right past something leaves it outside without its ever moving: its room is there, but no longer round it.
-  const left = walls ? strays(after).map((c) => c.a).filter((t) => {
-    const was = at(before, t), room = was && roomAt(before, [was[0], was[2]]);
-    return !keys.has(thingKey(t)) && !!room && after.rooms.some((r) => r.id === room.id);
-  }) : [];
-  return [...moved, ...left].flatMap((t) => {
+  const gone = moved.filter((t) => {
     const was = at(before, t), now = at(after, t);
-    if (!now || roomAt(after, [now[0], now[2]])) return [];
-    if (was ? !roomAt(before, [was[0], was[2]]) : !(copy && after.rooms.length)) return [];
-    return [{ a: t, b: null, depth: 0, push: [0, 0] as [number, number], door: false, out: true }];
+    if (!now || roomAt(after, [now[0], now[2]])) return false;
+    return was ? !!roomAt(before, [was[0], was[2]]) : copy && after.rooms.length > 0;
   });
+  // A wall drawn right past something leaves it on the other side without its ever moving: outside its room as it is now.
+  const things: Thing[] = !walls ? [] : [...after.furniture.map((x) => ({ type: 'furniture' as const, id: x.id })), ...after.fixtures.map((x) => ({ type: 'fixture' as const, id: x.id }))];
+  const left = things.filter((t) => {
+    const p = at(after, t)!, room = !keys.has(thingKey(t)) && roomAt(before, [p[0], p[2]]);
+    const now = room ? after.rooms.find((r) => r.id === room.id) : undefined;
+    return !!room && !!now && JSON.stringify(now.polygon) !== JSON.stringify(room.polygon) && !pointInPolygon([p[0], p[2]], now.polygon);
+  });
+  return [...gone, ...left].map((t) => ({ a: t, b: null, depth: 0, push: [0, 0] as Point, door: false, out: true }));
+}
+
+/**
+ * What is mounted on a wall goes with it when the wall is moved sideways: wall lights, strips, and whatever hangs there
+ * (a TV, a mirror, a shelf). A locked one stays.
+ */
+function carryMounted(before: HomeLayout, after: HomeLayout): HomeLayout {
+  if (before.walls.length !== after.walls.length) return after;
+  const mounted = [
+    ...after.fixtures.filter((f) => f.kind === 'wall' || (f.kind === 'strip' && f.position[1] > 0.05))
+      .map((f) => ({ t: { type: 'fixture' as const, id: f.id }, item: f, half: 0.06 })),
+    ...after.furniture.filter(hangs).map((f) => ({ t: { type: 'furniture' as const, id: f.id }, item: f, half: Math.abs(furnitureSize(f)[2]) / 2 })),
+  ];
+  const was = shapes(before), now = shapes(after), done = new Set<string>();
+  let out = after;
+  before.walls.forEach((w, i) => {
+    const to = after.walls[i]!, len = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]);
+    if (to === w || len < 0.01) return;
+    const along: Point = [(w.b[0] - w.a[0]) / len, (w.b[1] - w.a[1]) / len], n: Point = [-along[1], along[0]];
+    const across = (from: readonly number[], end: readonly number[]) => (end[0]! - from[0]!) * n[0] + (end[1]! - from[1]!) * n[1];
+    const by = across(w.a, to.a);
+    if (Math.abs(by) < 0.001 || Math.abs(by - across(w.b, to.b)) > 0.01) return;
+    for (const { t, item, half } of mounted) {
+      const key = thingKey(t);
+      if (done.has(key) || item.locked || was.get(key) !== now.get(key)) continue;
+      const rx = item.position[0] - w.a[0], rz = item.position[2] - w.a[1], run = rx * along[0] + rz * along[1];
+      const gap = Math.abs(rx * n[0] + rz * n[1]) - (w.thickness ?? 0.12) / 2;
+      if (run < -0.05 || run > len + 0.05 || gap < -0.05 || gap > half + 0.06) continue;
+      done.add(key);
+      out = shift(out, [t], [n[0] * by, n[1] * by]);
+    }
+  });
+  return out;
 }
 
 const wallsOf = (l: HomeLayout) => JSON.stringify(l.walls.map((w) => [w.a, w.b, w.thickness, w.height]));
@@ -235,8 +270,11 @@ export type Fit =
   | { ok: false; words: string; things: Thing[] };
 
 /** Why a change is not made, naming what is in the way. */
+/** The overlap to speak of: something carried out of the home, else the deepest. */
+const chief = (bad: readonly Clash[]) => bad.find((c) => c.out) ?? bad.reduce((a, b) => (b.depth > a.depth ? b : a));
+
 function refusal(l: HomeLayout, bad: readonly Clash[], moved: readonly Thing[]): { words: string; things: Thing[] } {
-  const c = bad[0]!;
+  const c = chief(bad);
   const keys = new Set(moved.map(thingKey));
   if (c.out && keys.has(thingKey(c.a))) return { words: `The ${thingName(l, c.a)} can’t go outside your home.`, things: [c.a] };
   if (!c.b) {
@@ -283,7 +321,8 @@ function pushed(before: HomeLayout, after: HomeLayout, bad: readonly Clash[]): F
   let out = after;
   for (const t of things.values()) {
     const item = (t.type === 'furniture' ? out.furniture : out.fixtures).find((x) => x.id === t.id);
-    const off = item?.locked ? null : freeSpot(out, [t], PUSH, before);
+    const held = item?.locked || out.fixtures.some((x) => x.standsOn === t.id && x.locked);
+    const off = held ? null : freeSpot(out, [t], PUSH, before);
     if (!off) return null;
     out = shift(out, [t], off);
   }
@@ -294,11 +333,13 @@ function pushed(before: HomeLayout, after: HomeLayout, bad: readonly Clash[]): F
 }
 
 /** The change from `before` to `after` as it may be made: as it is, moved clear (within `reach` metres), or not at all. */
-export function fit(before: HomeLayout, after: HomeLayout, reach: number, { copy = false } = {}): Fit {
+export function fit(before: HomeLayout, made: HomeLayout, reach: number, { copy = false } = {}): Fit {
+  const after = !copy && before.walls !== made.walls ? carryMounted(before, made) : made;
   const bad = newClashes(before, after, copy);
   if (!bad.length) return { ok: true, layout: after, words: null };
   const moved = changed(before, after);
-  if (reach > 0 && wallsOf(before) !== wallsOf(after)) {
+  // Only a wall already there pushes: one newly drawn or pasted is put somewhere else.
+  if (reach > 0 && !copy && before.walls.length === after.walls.length && wallsOf(before) !== wallsOf(after)) {
     const along = pushed(before, after, bad);
     if (along) return along;
   }
@@ -310,7 +351,7 @@ export function fit(before: HomeLayout, after: HomeLayout, reach: number, { copy
     if (off) {
       const clear = shift(after, moved, off);
       if (!newClashes(before, clear, copy).length) {
-        const c = bad[0]!, subject = moved.some((t) => thingKey(t) === thingKey(c.a)) ? c.a : c.b!;
+        const c = chief(bad), subject = moved.some((t) => thingKey(t) === thingKey(c.a)) ? c.a : c.b!;
         const other = c.b && thingKey(subject) === thingKey(c.a) ? c.b : c.a;
         const name = thingName(after, subject), from = otherName(after, subject, other);
         const what = !c.b ? (c.door ? 'the doorway' : 'the wall') : from.startsWith('another ') ? `the other ${from.slice(8)}` : from;

@@ -133,6 +133,41 @@ describe('what a change may do', () => {
     expect(fit(l, to(-0.5), 0.4).ok).toBe(true);
   });
 
+  it('does not let a wall be drawn past a piece into the room next door', () => {
+    let l = room();
+    l = addWall(l, [3, 0], [3, 4], { thickness: 0.2 });
+    l = { ...l, rooms: [] };
+    l = addRoomRect(addRoomRect(l, [0, 0], [3, 4], { id: 'a' }), [3, 0], [6, 4], { id: 'b' });
+    l = sofa(l, [2, 1.5], 's', 90);
+    // Past the sofa with room left on its side: it is pushed there. With none left: refused.
+    const past = fit(l, moveWallCarry(l, 4, -1.7, 0), 0.4);
+    expect(past.ok && past.layout.furniture[0]!.position[0]).toBeLessThan(0.75);
+    expect(fit(l, moveWallCarry(l, 4, -2.2, 0), 0.4)).toMatchObject({ ok: false, words: 'The sofa is in the way. Move it first.' });
+    const nudge = fit(l, moveWallCarry(l, 4, -0.6, 0), 0.4);
+    expect(nudge.ok && nudge.words).toBe('Moved the sofa out of the wall’s way.');
+    expect(nudge.ok && nudge.layout.furniture[0]!.position[0]).toBeLessThan(2.4);
+  });
+
+  it('takes a wall light and a TV along with their wall, and leaves a locked lamp’s table where it is', () => {
+    let l = lamp(room(), 'wall', [0.1, 1.5], 'w');
+    l = put(l, 'tv', [0.125, 2.8], 'tv', { rotation: 90, size: [1, 0.6, 0.05] });
+    for (const dx of [0.5, -0.5]) {
+      const r = fit(l, moveWallCarry(l, 3, dx, 0), 0.4);
+      expect(r.ok, r.words ?? '').toBe(true);
+      expect(r.ok && r.layout.fixtures[0]!.position[0]).toBeCloseTo(l.fixtures[0]!.position[0] + dx, 3);
+      expect(r.ok && r.layout.furniture[0]!.position[0]).toBeCloseTo(0.125 + dx, 3);
+    }
+    let t = put(room(), 'coffee_table', [0.8, 1.5], 'c', { size: [1, 0.4, 0.6] });
+    t = lamp(t, 'table_lamp', [0.8, 1.5], 'on');
+    t = { ...t, fixtures: t.fixtures.map((f) => ({ ...f, standsOn: 'c', locked: true })) };
+    expect(fit(t, moveWallCarry(t, 3, 0.6, 0), 0.4).ok).toBe(false);
+  });
+
+  it('refuses a wall newly drawn through a piece; it moves nothing', () => {
+    const l = sofa(room(), [2, 1.5]);
+    expect(fit(l, addWall(l, [2.5, 0], [2.5, 3]), 0.4)).toMatchObject({ ok: false, words: 'The sofa is in the way. Move it first.' });
+  });
+
   it('does not let a wall be drawn right past a piece, which would leave it outside', () => {
     const l = sofa(room(), [3, 0.7]);
     const r = fit(l, moveWallCarry(l, 0, 0, 2), 0.4);
