@@ -10,6 +10,10 @@
   /* While you arrange, the lamp you drag has to stand clear of the sheet. */
   .lamp-panel[data-arrange] .insp-place { display: none; }
 }
+/* A small one needs a little more, or the Colour key stays behind the tab bar. */
+@media (max-width: 767px) and (min-height: 431px) and (max-height: 700px) {
+  .stage > .lamp-panel:not([data-page]) { max-height: calc(50% + 40px); }
+}
 
 .lamp-panel .insp-colour { display: none; gap: 10px; min-height: var(--tap); }
 .insp-colour-dot { flex: none; width: 24px; height: 24px; border-radius: 50%; background: conic-gradient(#e5484d, #f5a524, #f2d42c, #46a758, #3e9eea, #8e4ec6, #e5484d); box-shadow: 0 0 0 1px var(--rim); }

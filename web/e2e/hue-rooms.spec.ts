@@ -174,3 +174,22 @@ test('a new group of lamps, put in order, hidden and back', async ({ page }, inf
   await page.getByRole('button', { name: 'Done' }).click();
   await expect(page.locator('.room-panel-name', { hasText: 'Hallway' })).toHaveCount(1);
 });
+
+test('a new room on a small phone: Save and why it rests are in sight over the tab bar', async ({ page }, info) => {
+  test.skip(!isPhone(info), 'a phone screen');
+  await page.setViewportSize({ width: 375, height: 667 });
+  await goTo(page, 'Rooms', true);
+  await page.getByRole('button', { name: 'New room' }).click();
+  const save = page.getByRole('button', { name: 'Save' });
+  const clear = () => save.evaluate((e) => {
+    const r = e.getBoundingClientRect(), at = document.elementFromPoint(r.left + r.width / 2, r.bottom - 4);
+    return r.top >= 0 && !!at && e.contains(at);
+  });
+  await expect.poll(clear).toBe(true);
+  await expect(page.getByText('Give it a name first.')).toBeInViewport();
+  await shot(page, 'new-small', info.project.name);
+  await page.getByRole('textbox', { name: 'Name' }).fill('Play room');
+  await page.getByRole('checkbox', { name: 'Desk lamp' }).click();
+  await expect.poll(clear).toBe(true);
+  await noSideScroll(page);
+});

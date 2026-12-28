@@ -63,6 +63,9 @@ describe('words for the Clock', () => {
     expect(keptWords(true, false)).toBe('Kept. Find it in Your scenes.');
     expect(keptWords(false, true)).toBe('Kept. Find it in the Clock.');
     expect(keptWords(true, true)).toBe('Kept. Find it in Your scenes and in the Clock.');
+    // A countdown keeps nothing: it is there to see, with its Stop.
+    expect(keptWords(false, false, true)).toBe('');
+    expect(keptWords(true, false, true)).toBe('Kept. Find it in Your scenes. The countdown has started.');
   });
 });
 

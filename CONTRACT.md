@@ -1366,7 +1366,11 @@ type BridgeAutomation = { id: string; name: string; enabled: boolean; status: st
   kept for switching off, a schedule's end and timers. Daylight (v1.7) behaves as before.
 - **Saving again.** A `PUT` that changes only `name`, or the colours of a `lights` look with the same `sceneId`, keeps
   what is running. Any other change starts it afresh; lamps it switched on are still switched off by the new `end` or
-  `offAfterMin` (at the next tick when that time has passed).
+  `offAfterMin` (at the next tick when that time has passed). A `sleep` saved while it dims goes on: the same lamps, from
+  where they are, to the new `end` over the new `fadeMin` counted from when it began (at least a minute from now).
+- **Lamps that do not answer.** A sunrise or sunset that a lamp did not take is tried once more at the next tick; the
+  fade of the others goes on whatever it answers, and it is still part of the end. A `run` of a `schedule` or `day` that
+  did not reach every lamp says so in `lastError`, and the next one sends the lamps not showing it yet first.
 - **Play and stop (E5).** `run` does the first step itself, so the lamps answer at once: `wake`/`sleep` start the fade
   now, `schedule` applies its look, `day` the slot of this hour, `timer` starts counting. `stop` ends the fade, the
   sunrise or the countdown; it switches nothing off. A `timer` is started by `run` (the app saves it and runs it).
@@ -1412,7 +1416,9 @@ Sent to the model: the owner's words, the rooms' and lamps' names and what each 
 backend drops anything in the answer that names no lamp of the request or that a lamp cannot do. A `scene` has
 `builtIn: false` and an id `mood-…`. Jobs are kept one day. Daily limit (UTC): 20 for the first home, 5 for any other
 home, 80 for the other homes together, so the first home's 20 are always there and 100 is the most in all (429
-`mood_daily_limit`); a job that fails before a model call is not counted.
+`mood_daily_limit`). A job is not counted when no model call can have been paid for: it failed before the call, or
+the model was not switched on, was busy or could not be reached (`ai_not_connected`, `ai_busy`, `ai_unavailable`). One
+that timed out, or whose answer was no use, is counted.
 
 ### HTTP API (§7), added
 

@@ -38,7 +38,8 @@ Undo.
 | Every day (`Schedule.tsx`) | the first room, 18:00, every day, Evening | room, a time or sunrise or sunset (moved by 15 minutes a press), days, what, how slowly, when to stop |
 | Change through the day (`DaySlots.tsx`) | Morning 7:00, Bright day 12:00, Evening 18:00, Sleepy 22:00 | 2 to 10 times, each with a light and how slowly |
 
-Back closes the number pad, then the form (`ui/use-card-step.ts`); on a room's screen **Change room** too. In the
+Back closes the number pad, then the form (`ui/use-card-step.ts`), and the number pad of **Lamps off in** too; on a
+room's screen **Change room** too. In the
 number pad one or two digits are the hour (7 is 07:00), three or four are hours and minutes.
 
 "What" is one of the scenes that light those lamps, the light of one of the owner's buttons, a scene made in the Hue app

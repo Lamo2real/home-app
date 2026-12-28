@@ -72,6 +72,47 @@ describe('a slider move still waiting for its turn', () => {
   });
 });
 
+describe('a lamp that only dims, beside one with whites', () => {
+  async function mixed() {
+    const at = await setup();
+    at.p.home.lights[1] = light('l2', { on: true, brightness: 55, supports: { dimming: true, ct: false, color: false } });
+    await at.s.refresh();
+    return at;
+  }
+
+  it.each([false, true])('gets the brightness still waiting when the warmth follows (slide: %s)', async (slide) => {
+    const { s, tick, lamps, held } = await mixed();
+    await held();
+    s.setGroup('r1', { brightness: 10 }, { slide: true });
+    await tick(100);
+    s.setGroup('r1', { kelvin: 2700 }, { slide });
+    await tick(8000);
+    expect(lamps().map(([b]) => b)).toEqual([10, 10]);
+    await s.refresh();
+    expect(s.get().failed).toEqual({});
+    expect(s.get().pending).toEqual({});
+  });
+});
+
+describe('dragging how bright a group of Lumen’s is', () => {
+  it('leaves a plug as it is, while a press of on still switches it', async () => {
+    const p = new FakeHue();
+    p.home = hueHome([
+      light('l1', { on: false, brightness: 55 }),
+      light('l2', { on: false, supports: { dimming: false, ct: false, color: false } }),
+    ]);
+    const s = await bootStore(p);
+    await s.prefs.load();
+    await s.prefs.edit((x) => ({ ...x, zones: [{ id: 'z_1', name: 'Mine', archetype: 'other', lightIds: ['l1', 'l2'] }] }));
+    s.setRoomBrightness('z_1', 40);
+    await vi.advanceTimersByTimeAsync(8000);
+    expect(p.home.lights.map((l) => l.on)).toEqual([true, false]);
+    s.setGroup('z_1', { on: true });
+    await vi.advanceTimersByTimeAsync(8000);
+    expect(p.home.lights.map((l) => l.on)).toEqual([true, true]);
+  });
+});
+
 it('the screen keeps the brightness just pressed while the warmth is on its way', async () => {
   const { p, s, tick } = await setup();
   p.apply = false;

@@ -5,6 +5,8 @@ from __future__ import annotations
 
 from typing import Any
 
+import anthropic
+import httpx2
 import pytest
 
 from home_api.errors import ApiError
@@ -14,7 +16,7 @@ from home_api.mood import model
 from home_api.services import Services
 
 from .conftest import USER, Ctx, FakeClock, FakeLambda, call, event
-from .helpers import Stub, denied, text_answer, tool_answer
+from .helpers import BEDROCK, Stub, denied, text_answer, tool_answer
 
 
 class WorkerCtx(Ctx):
@@ -46,6 +48,9 @@ LAMPS = [
         "mirek": [153, 500],
     },
 ]
+
+
+REQUEST = httpx2.Request("POST", BEDROCK)
 
 
 def raw(**extra: Any) -> model.RawMood:
@@ -164,6 +169,27 @@ def test_failures(svc: Services, monkeypatch: pytest.MonkeyPatch) -> None:
     assert fetch(job["id"])[1]["job"]["error"]["code"] == "ai_not_connected"
     with pytest.raises(ApiError, match=r"switched on"):
         jobs.start(svc, dict(JOB_INPUT))
+
+
+@pytest.mark.parametrize(
+    ("error", "code", "counted"),
+    [
+        (
+            lambda: anthropic.RateLimitError("busy", response=httpx2.Response(429, request=REQUEST), body=None),
+            "ai_busy",
+            0,
+        ),
+        (lambda: anthropic.APIConnectionError(request=REQUEST), "ai_unavailable", 0),
+        (lambda: anthropic.APITimeoutError(request=REQUEST), "ai_timeout", 1),  # it may have been paid for
+    ],
+)
+def test_an_idea_whose_call_failed_is_given_back(
+    svc: Services, monkeypatch: pytest.MonkeyPatch, error: Any, code: str, counted: int
+) -> None:
+    job = jobs.start(svc, dict(JOB_INPUT))
+    run(job["id"], monkeypatch, error())
+    assert fetch(job["id"])[1]["job"]["error"]["code"] == code
+    assert sum(svc.moods.take() is not None for _ in range(25)) == 20 - counted
 
 
 def test_the_daily_limit_and_what_gives_one_back(svc: Services, lambdas: FakeLambda) -> None:

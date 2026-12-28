@@ -17,7 +17,7 @@ import { useRoomSum } from '../parts/room';
 import { KeepSheet } from '../room/KeepSheet';
 import { NewButton } from '../room/NewButton';
 import { SheetOver } from '../room/SheetOver';
-import { noteUndo, undoNote } from '../undo-note';
+import { awaitNote, noteUndo, undoNote } from '../undo-note';
 import { AllSwitch } from './AllSwitch';
 import { TileFace } from './TileFace';
 
@@ -49,7 +49,8 @@ export function ShortcutTiles({ where, active = true }: ShortcutTilesProps) {
     const words = ranWords(s, context);
     const at = Date.now();
     // Said once it is true, unless something newer has been said meanwhile.
-    void store.runShortcut(s.id).then((ok) => { if (ok && (undoNote()?.at ?? 0) <= at) noteUndo(words); });
+    const said = awaitNote();
+    void store.runShortcut(s.id).then((ok) => { if (ok && (undoNote()?.at ?? 0) <= at) noteUndo(words); }).finally(said);
   };
 
   // Home left: its sheets go with it.

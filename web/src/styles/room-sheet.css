@@ -65,6 +65,9 @@
 .phone-steps { display: grid; gap: 8px; }
 .phone-steps p { margin: 0; }
 .phone-steps a { text-decoration: none; overflow-wrap: anywhere; }
+.phone-steps li > .btn { min-height: var(--tap); }
+.phone-address { font-size: var(--fs-s); color: var(--ink-2); overflow-wrap: anywhere; }
+.go-steps { justify-items: start; text-align: left; }
 .phone-steps .imp-qr { width: min(200px, 100%); justify-self: center; }
 .phone-steps .input { min-width: 0; min-height: var(--tap); }
 .phone-steps p[role='status']:empty { display: none; }

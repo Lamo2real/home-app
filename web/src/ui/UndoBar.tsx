@@ -7,7 +7,7 @@ import { Undo2 } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useWalkingNow } from '../lib/activity';
 import { useApp, useAppStore } from './context';
-import { dropUndoNote, useUndoNote } from './undo-note';
+import { dropUndoNote, useNoteComing, useUndoNote } from './undo-note';
 
 /** How long it stays. */
 export const UNDO_MS = 10_000;
@@ -15,6 +15,7 @@ export const UNDO_MS = 10_000;
 export function UndoBar() {
   const store = useAppStore();
   const note = useUndoNote();
+  const coming = useNoteComing();
   const lampUndo = useApp((s) => s.lampUndo);
   const message = useApp((s) => !!s.message);
   const walking = useWalkingNow();
@@ -22,7 +23,8 @@ export function UndoBar() {
   const [back, setBack] = useState<number | null>(null);
   // A lamp change nobody put into words is newer than what was said before it: it takes the bar, and Undo with it.
   const unsaid = !!lampUndo && (!note || lampUndo.at > note.at + 50);
-  const words = unsaid ? 'Lamps changed.' : note?.text ?? null;
+  // (Not while the words are still on their way: the press is being sent.)
+  const words = unsaid ? (coming ? null : 'Lamps changed.') : note?.text ?? null;
   const own = unsaid ? undefined : note?.undo;
   const canUndo = !!own || !!lampUndo;
   const shown = back ? 'Put back.' : words && canUndo ? words : null;

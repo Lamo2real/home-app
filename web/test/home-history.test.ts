@@ -221,6 +221,23 @@ describe('a card over a page (the scene editor)', () => {
     await p;
   });
 
+  it('a card on a card (a number pad on a plate): one Back closes the top one only', async () => {
+    let under = () => {}, over = () => {};
+    const plate = vi.fn(() => { queueMicrotask(under); return false; });
+    const pad = vi.fn(() => { queueMicrotask(over); return false; });
+    under = cardStep(plate);
+    over = cardStep(pad);
+    await back();
+    await tick();
+    expect(pad).toHaveBeenCalledOnce();
+    expect(plate).not.toHaveBeenCalled();
+    expect(location.pathname).toBe('/scenes');
+    await back();
+    await tick();
+    expect(plate).toHaveBeenCalledOnce();
+    expect(history.state).toEqual({ base: true });
+  });
+
   it('a step left over from before a reload is taken out', async () => {
     history.pushState({ lumenCard: true }, '');
     const p = popped();

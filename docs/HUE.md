@@ -226,7 +226,8 @@ from the press. Every request has a time limit (`lib/timeout.ts`), so one that n
 
 `Light` says what a lamp can do (`gradient`, `effects`, `timedEffects`, `powerUp`); a field that is not there means the
 app offers nothing for it. `gradient`, `effect` and `timedEffect` go to one lamp, never a group. An effect goes as
-`effects_v2` to a lamp that has it (with colour, white and speed), else as `effects` (the name only). There is one
+`effects_v2` to a lamp that has it (with colour, white and speed; only such a lamp gets the Speed keys), else as
+`effects` (the name only). There is one
 breath and nothing Lumen sends repeats it.
 
 ## Writes to the bridge
@@ -268,7 +269,10 @@ is 5 minutes old.
   changed is left alone until the next step, or until it was off and on again.
 - A timer counts to the minute (it may ring up to a minute late), breathes once and applies its look.
 - Play runs the first step at once; Stop ends a fade, sunrise or countdown and switches nothing off. A press has the
-  app's 10 s to send (the API Lambda ends at 15); lamps of a fade not reached in that are started by the next tick.
+  app's 10 s to send (the API Lambda ends at 15); lamps of a fade not reached in that are started by the next tick. A
+  schedule or day that did not reach every lamp says so, and pressing again starts with those.
+- A lamp that refuses its command never holds up the others' fade, and stays part of its end.
+- Saving Go to sleep while it dims does not call it off: it goes on to the new end over the new length.
 - Saving one while its lamps are on keeps the switch-off (CONTRACT.md "Saving again"). One without days that missed
   its time switches itself off.
 - Hue is asked only when something is due or running, never during a back-off. While the bridge does not answer it is
@@ -292,7 +296,8 @@ each lamp can do, with made-up refs for ids. The model is a global inference pro
 the EU; a line in the box and `/terms` say what is sent. The answer is a strict tool call; whatever names no lamp of the request or
 asks a lamp for something it cannot do is dropped (`mood/model.py`). Nothing is saved and no lamp changes until the
 owner presses Try or Keep. Limits a UTC day: 20 ideas for the first home, 5 for another, and the others share 80, so they
-can never use up the first home's 20 (100 in all); a job that fails before a model call is not counted. A mood is a
+can never use up the first home's 20 (100 in all); a job is not counted when no model call can have been paid for (the
+model not switched on, busy or not reached), and is when it timed out or its answer was no use. A mood is a
 small ask: low effort, at most 12,000 output tokens, one more try, and 75 s in all, inside the app's 90 s. Jobs are kept a day.
 
 ## Not built, and why

@@ -31,6 +31,9 @@
 .clock-toggle.btn { justify-content: space-between; width: 100%; padding: 0 4px 0 14px; white-space: normal; text-align: left; }
 .clock-going { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
 .clock-going > p[role='status'] { display: flex; align-items: center; gap: 8px; font-weight: 620; }
+.clock-now { display: grid; gap: 8px; scroll-margin: 12px; }
+.clock-now:empty { display: none; }
+.clock-timer { scroll-margin: 12px; }
 
 /* ---------- what is set ---------- */
 .clock-set, .clock-bridge, .clock-room { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; min-width: 0; }

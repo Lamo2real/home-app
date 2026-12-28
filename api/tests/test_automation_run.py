@@ -12,6 +12,7 @@ from home_api.automations.run import (
     CAPPED,
     DOWN,
     MISSED,
+    PART,
     Engine,
     Entry,
     done_for_good,
@@ -367,6 +368,114 @@ def test_lamps_not_reached_in_time_are_started_by_the_next_tick() -> None:
     port.sent.clear()
     engine(port, ts(3, 2, 12, 2)).tick(wake, entry)
     assert port.sent == []  # they rise by themselves
+
+
+class Refuses(FakePort):
+    """Lamp 'a' answers every command with an error."""
+
+    def send(self, commands: list[LightCommand]) -> list[bool]:
+        done = super().send([c for c in commands if c.target.id != "a"])
+        oks = iter(done)
+        return [c.target.id != "a" and next(oks) for c in commands]
+
+
+def night(**extra: Any) -> Any:
+    return make("sleep", fadeMin=30, time={"at": "clock", "time": "23:00"}, **extra)
+
+
+def test_one_lamp_that_refuses_does_not_freeze_the_others() -> None:
+    port = Refuses(
+        lamp("a", on=False, timedEffects=["sunrise"]), lamp("b", on=False), lamp("c", on=False, brightness=9)
+    )
+    wake, entry = make("wake"), Entry()
+    seen = []
+    for minute in range(31):
+        engine(port, ts(3, 2, 6, 30 + minute) if minute < 30 else ts(3, 2, 7)).tick(wake, entry)
+        seen.append(port.state["lights"][1]["brightness"])
+        assert entry.last_error is None
+    assert seen[1] < seen[6] < seen[11] < seen[30] == 80.0  # it rose step by step
+
+    # Sunsets that all refuse do not hold back the lamps dimmed step by step.
+    port = Refuses(lamp("a", timedEffects=["sunset"]), lamp("b", brightness=80))
+    entry = Entry()
+    engine(port, ts(3, 2, 23)).tick(night(), entry)
+    engine(port, ts(3, 2, 23, 1)).tick(night(), entry)
+    assert entry.fired == "2026-03-02" and port.state["lights"][1]["brightness"] < 80
+
+
+def test_a_lamp_that_misses_both_tries_is_still_part_of_the_end() -> None:
+    class Flaky(FakePort):
+        skip: tuple[str, ...] = ()
+
+        def send(self, commands: list[LightCommand]) -> list[bool]:
+            oks = iter(super().send([c for c in commands if c.target.id not in self.skip]))
+            return [c.target.id not in self.skip and next(oks) for c in commands]
+
+    port = Flaky(*[lamp(i, timedEffects=["sunset"]) for i in "abc"])
+    entry = Entry()
+    port.skip = ("b", "c")
+    engine(port, ts(3, 2, 23)).tick(night(), entry)
+    port.skip = ("c",)
+    engine(port, ts(3, 2, 23, 1)).tick(night(), entry)
+    port.skip = ()
+    assert entry.run is not None and sorted(entry.run["lamps"]) == ["a", "b", "c"]
+    engine(port, ts(3, 2, 23, 29)).tick(night(), entry)
+    assert not any(x["on"] for x in port.state["lights"])
+
+    for fx in (["sunrise"], []):  # a wake up gives it its light too
+        port = Flaky(lamp("a", on=False, timedEffects=fx), lamp("b", on=False, timedEffects=["sunrise"]))
+        wake, entry = make("wake"), Entry()
+        port.skip = ("a",)
+        engine(port, ts(3, 2, 6, 30)).tick(wake, entry)
+        engine(port, ts(3, 2, 6, 31)).tick(wake, entry)
+        port.skip = ()
+        engine(port, ts(3, 2, 7)).tick(wake, entry)
+        assert port.state["lights"][0]["on"] and port.state["lights"][0]["brightness"] == 80.0
+
+
+@pytest.mark.parametrize("extra", [{"fadeMin": 45}, {"end": "nightlight"}, {"targets": {"lightIds": ["z"]}}])
+def test_a_sunset_changed_while_it_runs_goes_on(extra: dict[str, Any]) -> None:
+    port = FakePort(lamp("a", timedEffects=["sunset"]), lamp("b", brightness=80))
+    old, entry = night(), Entry(since=ts(3, 1, 12))
+    engine(port, ts(3, 2, 23)).tick(old, entry)
+    engine(port, ts(3, 2, 23, 5)).tick(old, entry)
+    dimmed = port.state["lights"][1]["brightness"]
+    targets = (
+        {"groupIds": [], **extra.get("targets", {})} if "targets" in extra else {"groupIds": ["home"], "lightIds": []}
+    )
+    new = make("sleep", **{"fadeMin": 30, **extra, "targets": targets, "time": {"at": "clock", "time": "23:00"}})
+    goes_on, saved = saved_again(old, new, entry, ts(3, 2, 23, 10), None)
+    assert not goes_on and saved.run is not None and saved.fired == entry.fired
+    port.sent.clear()
+    engine(port, ts(3, 2, 23, 11)).tick(new, saved)
+    sent = {c["to"]: c for c in port.sent}
+    assert sent["a"]["timedEffect"]["name"] == "sunset" and sent["b"]["brightness"] < dimmed  # never brighter again
+    for minute in range(12, 60):
+        engine(port, ts(3, 2, 23, minute)).tick(new, saved)
+    ends = [(x["on"], x["brightness"]) for x in port.state["lights"]]
+    assert ends == ([(True, 5.0)] * 2 if extra.get("end") == "nightlight" else [(False, x[1]) for x in ends])
+    assert saved.run is None
+
+
+def test_play_says_when_not_every_lamp_was_reached_and_the_next_press_starts_with_those() -> None:
+    class Slow(FakePort):
+        reach = 2
+
+        def send(self, commands: list[LightCommand]) -> list[bool]:
+            done = super().send(commands[: self.reach])
+            return done + [False] * (len(commands) - len(done))
+
+    port = Slow(*[lamp(i, on=False) for i in "abcd"])
+    lights = {i: {"on": True, "brightness": 20 + n} for n, i in enumerate("abcd")}  # each its own: no group command
+    look = {"kind": "lights", "name": "Mine", "lights": lights}
+    schedule, entry = make("schedule", look=look), Entry()
+    engine(port, ts(3, 2, 12)).play(schedule, entry)
+    assert entry.last_error == PART and [x["on"] for x in port.state["lights"]] == [True, True, False, False]
+    engine(port, ts(3, 2, 12, 1)).play(schedule, entry)
+    assert all(x["on"] for x in port.state["lights"])
+    port.reach = 9
+    engine(port, ts(3, 2, 12, 2)).play(schedule, entry)
+    assert entry.last_error is None
 
 
 # ---- saving one again while its lamps are on ----------------------------------------------------------------------

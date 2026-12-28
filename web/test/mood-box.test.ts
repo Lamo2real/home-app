@@ -138,6 +138,7 @@ describe('asking', () => {
     expect(p.calls.runAutomation).toBe(1);
     expect(s.get().automations!.states.find((x) => x.id === 'mood-2')?.running).toBe(true);
     expect(el.querySelector('[data-testid="clock-going"]')!.textContent).toContain('Living off');
+    expect(el.querySelector('.mood-status')!.textContent).not.toContain('Kept');  // nothing was saved
     await press(named(el, 'Stop'));
     expect(p.calls.stopAutomation).toBe(1);
     expect(el.querySelector('[data-testid="clock-going"]')).toBeNull();

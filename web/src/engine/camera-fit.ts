@@ -19,6 +19,8 @@ export type CameraView = { pos: THREE.Vector3; target: THREE.Vector3 };
 
 /** A phone held sideways (styles/home.css "a phone held sideways"): one row of keys, scenes by name, the sky at the right. */
 const LOW = 500;
+/** The buttons' row is kept free only while the home still has this much height, px: a short phone needs it for itself. */
+export const HOME_LEAST = 230;
 
 /**
  * Where the home has to fit, in canvas pixels: under the keys at the top and the sky row, above the shelf of scenes,
@@ -26,7 +28,8 @@ const LOW = 500;
  * `bar`: how far down the keys really reach, px, when that is known: on a narrow phone they can take a row more, and an
  * installed app keeps them clear of the camera hole. Below 0: a very small phone held sideways, where the keys stand at
  * both sides (styles/home.css) and the home has the whole height between them, down to one low row of scenes.
- * `row`: the height of the owner's buttons over the shelf of scenes (docs/SHORTCUTS.md), 0 where there are none.
+ * `row`: the height of the owner's buttons over the shelf of scenes (docs/SHORTCUTS.md), and of a tip over them; 0 where
+ * there are none. On a screen too short for both (`HOME_LEAST`) the home keeps its size and the row lies over its foot.
  */
 export function fitInsets(w: number, h = Infinity, bar = 0, row = 0) {
   if (bar < 0) return { l: 112, r: 124, t: 26, b: 6 + 56 + 8 };
@@ -35,7 +38,8 @@ export function fitInsets(w: number, h = Infinity, bar = 0, row = 0) {
   const phone = w < 768;
   const top = Math.max(12 + 48 + (phone ? 8 + 60 : 0), bar) + 8 + 48 + 8; // the keys (two rows on a phone) and the sky row
   const bottom = phone ? 12 + 92 + 8 : 16 + 118 + 8; // the shelf of scenes and the space round it
-  return { l: m, r: m, t: top + m, b: bottom + row + m };
+  const spare = Math.max(0, h - (top + m) - (bottom + m) - HOME_LEAST);
+  return { l: m, r: m, t: top + m, b: bottom + Math.min(row, spare) + m };
 }
 
 /**

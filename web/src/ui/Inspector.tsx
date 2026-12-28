@@ -153,7 +153,7 @@ export function Inspector({ lightId, onClose }: { lightId: string; onClose: () =
       return (
         <Effects
           name={light.name} effects={effects} running={shown.effect} disabled={gone} onBack={() => setPage(null)}
-          colour={light.effectColour && light.supports.color} warmth={light.effectColour && light.supports.ct} dims={light.supports.dimming}
+          colour={light.effectColour && light.supports.color} warmth={light.effectColour && light.supports.ct} dims={light.supports.dimming} paced={light.effectColour}
           onPick={(name, speed) => {
             // A new speed keeps the colour picked for the one running.
             const now = shown.effect?.name === name ? shown.effect : undefined;
