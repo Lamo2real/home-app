@@ -17,6 +17,7 @@ import { housePlace, seatHouse, type HouseSpec } from '../lib/house-spec';
 import { plateAlpha } from './blueprint';
 import { disposeObject } from './build';
 import { boxCorners } from './camera-fit';
+import type { HouseWay } from './house/build';
 import { HouseModel, lampsRound } from './house';
 import { autoHouse, ROOF_LID } from './house/auto';
 import { groundMaterial } from './house/material';
@@ -140,8 +141,8 @@ export type BuildingOptions = {
   small?: boolean;
   /** How high the home's own walls are, metres: once the house is open its front stands before them. Without it there is none. */
   wall?: number;
-  /** The middles of the home's doors on the plan: a balcony of its own is drawn only with a door out to it. */
-  ways?: readonly P2[];
+  /** The home's doors on the plan: a balcony of its own is drawn only with a door out to it. */
+  ways?: readonly HouseWay[];
   /** Called when a picture has arrived and the view should be drawn again. Without it no pictures are fetched. */
   onChange?: () => void;
   /** The building this one takes the place of, not yet disposed of: what still fits of it is used again. */

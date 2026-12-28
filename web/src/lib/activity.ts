@@ -43,6 +43,17 @@ export function setOpeningActive(on: boolean): void {
   tell();
 }
 
+/** Home asks something in the place where the welcome card would stand (ui/StreetOffer.tsx): the card waits. */
+let question = false;
+export function setQuestionUp(on: boolean): void {
+  if (question === on) return;
+  question = on;
+  tell();
+}
+export function useQuestionUp(): boolean {
+  return useSyncExternalStore(subscribeActivity, () => question, () => false);
+}
+
 /** Walking inside a room, or Home's opening playing: a card over the view would block the room and the keys. */
 export function walkingNow(): boolean {
   return walking || opening;

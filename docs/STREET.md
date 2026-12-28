@@ -53,7 +53,8 @@ parks, trees, lamps, crossings, benches within 260 m, and only houses up to 700 
   anew, and **Forget the street** takes the yes and the kept street away. Somebody else signing in clears both.
 - **On a second device:** the yes is not shared, so a computer that was never asked shows only the flat photo from
   above. Home then offers **Show them** once, saying what is sent (`ui/StreetOffer.tsx`); **Not now** is remembered for
-  that building (`lumen.streetNo`). It waits while Home has something to say about the home itself.
+  that building (`lumen.streetNo`). It waits while Home has something to say about the home itself, and the welcome
+  card waits for it. A device that draws without its graphics card draws no street, and Settings says so.
 - **What goes out:** the home's place to five decimals, as the building search already sends it. No cookies, no name.
 - **What is kept:** shapes and kinds. Names, addresses and house numbers are never read into the street.
 - **How often:** once. The street is kept on this device (IndexedDB `lumen-street`) for 90 days and is forgotten when

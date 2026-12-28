@@ -5,7 +5,7 @@
  */
 import * as THREE from 'three';
 import { housePoint, type HousePlace, type HousePoint, type HouseSpec } from '../../lib/house-spec';
-import { buildHouse, lowRoof, materialList, onRoofs, PIECES, windowList, type HouseMesh, type Piece } from './build';
+import { buildHouse, lowRoof, materialList, onRoofs, PIECES, windowList, type HouseMesh, type Piece, type HouseWay } from './build';
 import { drawsPlain } from '../light/no-card';
 import { houseMaterials, shopGlows } from './shops';
 import { groundMaterial, houseUniforms, LAMPS, nightLightMaterial, nightLights, seeThrough, STACKS, paneMaterial, shadowMaterial, wallMaterial, windowGlow, windowGlowMaterial, type HouseUniforms } from './material';
@@ -78,7 +78,7 @@ export class HouseModel {
   private readonly frontOwn = { hsCut: { value: 1e6 }, hsLid: { value: 0 }, hsFade: { value: 1 }, hsFront: { value: 1 }, hsTops: { value: new Float32Array(TOPS).fill(1) } };
 
   /** `was`: the house this one takes the place of, not yet disposed of: its pictures are used again when they fit. */
-  constructor(spec: HouseSpec, place: HousePlace, o: { anisotropy?: number; small?: boolean; mine?: (x: number, z: number) => boolean; was?: HouseModel; rooms?: HousePoint[][]; wall?: number; ways?: readonly HousePoint[] } = {}) {
+  constructor(spec: HouseSpec, place: HousePlace, o: { anisotropy?: number; small?: boolean; mine?: (x: number, z: number) => boolean; was?: HouseModel; rooms?: HousePoint[][]; wall?: number; ways?: readonly HouseWay[] } = {}) {
     this.root.name = 'house';
     const built = buildHouse(spec, place, o.mine, o.ways), materials = materialList(spec);
     // The front is copied from the house as built, before what lies in the rooms is marked. Without a graphics card there is none.

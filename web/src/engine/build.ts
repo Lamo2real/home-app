@@ -463,11 +463,11 @@ export function wallTop(walls: Wall[]): number {
   return top;
 }
 
-/** The middle of every door of a plan (x, z). */
-export function doorMiddles(walls: Wall[]): [number, number][] {
+/** Every door of a plan: its middle (x, z) and the way its wall runs (x, z, one metre of it). */
+export function doorWays(walls: Wall[]): [number, number, number, number][] {
   return walls.filter(drawableWall).flatMap((w) => {
     const [dx, dz] = [w.b[0] - w.a[0], w.b[1] - w.a[1]], l = Math.hypot(dx, dz) || 1;
-    return (w.openings ?? []).filter((o) => o.kind === 'door' && finite(o.at)).map((o): [number, number] => [w.a[0] + (dx / l) * o.at, w.a[1] + (dz / l) * o.at]);
+    return (w.openings ?? []).filter((o) => o.kind === 'door' && finite(o.at)).map((o): [number, number, number, number] => [w.a[0] + (dx / l) * o.at, w.a[1] + (dz / l) * o.at, dx / l, dz / l]);
   });
 }
 

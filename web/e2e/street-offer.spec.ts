@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import type { Building, HomeLayout } from '../../shared/contract';
 import { fromEnu, type P2 } from '../src/lib/building';
 import { homeFor, openHome, settled, SHOTS, signedIn, TILE } from './helpers';
-import { expect, test } from './test';
+import { expect, test, type Page } from './test';
 
 const SAMPLE = JSON.parse(readFileSync(new URL('../src/engine/demo-layout.json', import.meta.url), 'utf8')) as HomeLayout;
 const SITE = { lat: 46.5, lon: 8.25, northDeg: 180 };
@@ -21,17 +21,23 @@ const layout: HomeLayout = { ...structuredClone(SAMPLE), placeholder: false, ver
 
 test.use({ deviceScaleFactor: 1 });
 
-test('a second device offers the street on Home, asks the map only after the press, and Not now stays', async ({ page }, info) => {
-  const asked: string[] = [], open = { 'access-control-allow-origin': '*' };
+/** A linked home with a saved building, on a device that was never asked about the street. */
+async function stub(page: Page) {
+  const open = { 'access-control-allow-origin': '*' };
   await signedIn(page);
   await page.route('**/api/home', (r) => r.fulfill({ json: homeFor(layout) }));
   await page.route('**/api/scenes', (r) => r.fulfill({ json: { scenes: [] } }));
   await page.route('**/api/sky', (r) => r.fulfill({ json: { cloudCover: 10, directRadiation: 500, diffuseRadiation: 90, isDay: true, condition: 'clear', fetchedAt: new Date().toISOString(), stale: false } }));
   await page.route('**/api/daylight', (r) => r.fulfill({ status: 404, json: { error: { code: 'not_found', message: 'None.' } } }));
   await page.route('**/api/layout', (r) => r.fulfill({ json: layout }));
-  await page.route('https://overpass-api.de/api/interpreter', (r) => { asked.push(r.request().postData() ?? ''); return r.fulfill({ json: { elements }, headers: open }); });
   await page.route('https://server.arcgisonline.com/**', (r) => (r.request().url().includes('/identify') ? r.fulfill({ json: { results: [] }, headers: open }) : r.fulfill({ body: TILE, contentType: 'image/png', headers: open })));
   await page.addInitScript(() => localStorage.setItem('lumen.street', 'on'));
+}
+
+test('a second device offers the street on Home, asks the map only after the press, and Not now stays', async ({ page }, info) => {
+  const asked: string[] = [], open = { 'access-control-allow-origin': '*' };
+  await stub(page);
+  await page.route('https://overpass-api.de/api/interpreter', (r) => { asked.push(r.request().postData() ?? ''); return r.fulfill({ json: { elements }, headers: open }); });
   await openHome(page);
   const offer = page.getByTestId('street-offer');
   await expect(offer).toBeVisible();
@@ -54,4 +60,26 @@ test('a second device offers the street on Home, asks the map only after the pre
   await page.reload();
   await page.waitForFunction(() => (window.__lumen?.frames() ?? 0) > 0);
   await expect(offer).toBeHidden();
+});
+
+test('the press goes on when an opened room takes the note away, and the welcome card waits for the note', async ({ page }) => {
+  let asked = 0, answer = () => {};
+  const open = { 'access-control-allow-origin': '*' }, held = new Promise<void>((done) => { answer = done; });
+  await stub(page);
+  await page.route('https://overpass-api.de/api/interpreter', async (r) => { asked++; await held; await r.fulfill({ json: { elements }, headers: open }); });
+  await page.goto('/?nudge=1');
+  await page.waitForFunction(() => (window.__lumen?.frames() ?? 0) > 0);
+  const offer = page.getByTestId('street-offer');
+  await expect(offer).toBeVisible();
+  await settled(page);
+  await expect(page.getByTestId('welcome')).toHaveCount(0);
+  await offer.getByRole('button', { name: 'Show them' }).click();
+  // A room opened takes the note away, on a phone and on a computer alike.
+  await page.getByRole('button', { name: 'Living room', exact: true }).first().click();
+  await expect(offer).toBeHidden();
+  answer();
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('lumen.streetYes'))).toBe('way/101');
+  expect(asked).toBe(1);
+  await page.keyboard.press('Escape');
+  await expect(offer).toHaveCount(0);
 });

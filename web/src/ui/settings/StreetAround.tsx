@@ -5,9 +5,10 @@
  */
 import { AlertTriangle, Search, Trash2 } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
-import { drawsStreet } from '../../engine/light/no-card';
+import { drawsStreet, STREET_KEY } from '../../engine/light/no-card';
 import { playSound } from '../../lib/sound';
-import { findStreet, forgetStreet } from '../../lib/street-source';
+import { readItem } from '../../lib/storage';
+import { findStreet, forgetStreet, packStreetFits } from '../../lib/street-source';
 import { sayStreetYes, useStreetYes } from '../../lib/street-yes';
 import { navigate, useApp } from '../context';
 import { deviceWord } from '../LocationSettings';
@@ -19,7 +20,7 @@ export function StreetAround() {
   const demo = useApp((s) => s.mode === 'demo');
   const site = useApp((s) => s.layout.site);
   const building = useApp((s) => s.layout.building);
-  const hasOwn = useApp((s) => !!s.place?.street);
+  const packed = useApp((s) => s.place?.street);
   const looking = useApp((s) => s.placeStatus === 'loading' && !s.place);
   const yes = useStreetYes(building?.osmId);
   const [busy, setBusy] = useState(false);
@@ -31,10 +32,19 @@ export function StreetAround() {
   useEffect(() => { if (used.current && document.activeElement === document.body) box.current?.focus({ preventScroll: true }); }, [yes, busy]);
 
   // A place file that brings the street, a made-up home, a building drawn by hand: nothing to ask the map.
-  if (demo || !site || !building?.osmId || hasOwn || looking) return null;
-  // This device can't draw a street: nothing to ask for. What was kept can still be forgotten.
+  if (demo || !site || !building?.osmId || (packed && packStreetFits(packed, building, site)) || looking) return null;
+  // This device can't draw a street: nothing to ask for, and the card says why. What was kept can still be forgotten.
   const draws = drawsStreet();
-  if (!draws && !yes) return null;
+  if (!draws && !yes) {
+    // Turned off on this device on purpose: nothing to say.
+    if (readItem(STREET_KEY) === 'off') return null;
+    return (
+      <section className="panel set-card bset" aria-labelledby={`${id}-h`} data-testid="street-around">
+        <H className="section-title" id={`${id}-h`}>The street around your home</H>
+        <p className="set-help">This {deviceWord()} draws without its graphics card, so it can’t show the houses around you. Turn on “graphics acceleration” in your browser’s settings, then load Lumen again.</p>
+      </section>
+    );
+  }
   const osmId = building.osmId;
 
   const find = async () => {

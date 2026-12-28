@@ -1134,7 +1134,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
             </div>
           )}
           {/* One note at a time: nothing about the street while there is something to say about the home itself. */}
-          {!editMode && !walking && !touring && !exampleHome && !unplaced && !notLinked && !noLamps && !missing.shown && <StreetOffer />}
+          {ready && !failed && !editMode && !walking && !roomShown && !exampleHome && !unplaced && !notLinked && !noLamps && !missing.shown && <StreetOffer />}
           {!editMode && !walking && (exampleHome ? (
             <div className="empty-note lamps-bar glass" role="status" data-testid="home-example">
               <strong>This is an example home.</strong>

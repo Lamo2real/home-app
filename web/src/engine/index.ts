@@ -27,7 +27,7 @@ import {
   maskStrength, ownWallCut, frontWallCut, pickPolar, polygonCentre, roomContext, ROOM_PAD, roomAzimuths, roomFramePoints, shotLevel, shotTime, SMALL_ROOM_M2,
   swingGain, unfillGlow, visibleShare, radiusAt, insetRects, stallSkip, typicalFrame, type MaskRect, wallScale, approach, type Block, type Occluder, type TourEvent, type TourInsets, type TourPhase, type TourShot, type TourStartOptions, TOUR_MS,
 } from '../lib/tour-shots';
-import { WALL_HEIGHT, SHADOW_LAYER, buildCeiling, trimOf, buildShutDoors, disposeObject, wallTop, doorMiddles } from './build';
+import { WALL_HEIGHT, SHADOW_LAYER, buildCeiling, trimOf, buildShutDoors, disposeObject, wallTop, doorWays } from './build';
 import { dressFor, rehearse, roomSkyOn, roomsFit, roomsLoading, startRooms, stopRooms, type RoomHost } from './materials/library';
 import {
   buildGroundGrid, buildRing, FOCUS_EDGE, FOCUS_FILL, FOCUS_FLOOR, lookOf, partEdges, setBlueprintStrength, setGlow, setGlowStrength, setLook,
@@ -1693,7 +1693,7 @@ export async function createHouse(
     const own = at ? houseSpec!.bodies[houseSpec!.home.body]! : null;
     const shell = own && { footprint: own.outline.map((p) => housePoint(at!, p)), holes: (own.holes ?? []).map((r) => r.map((p) => housePoint(at!, p))) };
     const seated = next.building && !(at && houseSpec!.frame.on === 'plan') ? seatHome(next.building, next.rooms, next.walls, shell) : null;
-    const stands = seated?.building ?? next.building, drawnNorth = north + (seated?.turn ?? 0), ways = doorMiddles(next.walls), seat = `${drawnNorth} ${stands?.origin} ${ways}`;
+    const stands = seated?.building ?? next.building, drawnNorth = north + (seated?.turn ?? 0), ways = doorWays(next.walls), seat = `${drawnNorth} ${stands?.origin} ${ways}`;
     if (builtFrom && builtFrom.wall === wall && builtFrom.building === next.building && builtFrom.rooms === next.rooms && builtFrom.north === north && builtFrom.house === houseSpec && builtFrom.seat === seat) return false;
     // On the Plan or in Settings nobody sees it, and every step of a drag there changes the rooms: it is built once, when
     // Home shows again (setActive).

@@ -50,6 +50,9 @@ const NOOK = 1.5;
 const CONTACT = 0.012;
 /** At most so many cracks in one house. */
 const CRACKED = 80;
+/** A door of the plan: its middle (x, z) and the way its wall runs. */
+export type HouseWay = readonly [number, number, number, number];
+
 /** What keeps daylight off the wall under it: a balcony, a sill. How far down, and how much of the light right below it. */
 type Over = { x0: number; x1: number; z: number; reach: number; k: number; side: number };
 /** Where rain runs down a wall: from `z` down, how wide, how long, how strong (0..1). `line`: only a ledge at that height, which ends a run. */
@@ -150,7 +153,7 @@ class Builder {
   /** How many walls came before this body's own; -1 while they are not counted. */
   private first = -1;
 
-  constructor(readonly spec: HouseSpec, readonly place: HousePlace, private readonly mine?: (x: number, z: number) => boolean, private readonly ways: readonly HousePoint[] = []) {
+  constructor(readonly spec: HouseSpec, readonly place: HousePlace, private readonly mine?: (x: number, z: number) => boolean, private readonly ways: readonly HouseWay[] = []) {
     const h = this.heights = houseHeights(spec);
     this.band = [h.zero, h.zero + h.home[1]];
     this.mats = Object.fromEntries(Object.keys(houseMaterials(spec)).map((k, i) => [k, i]));
@@ -203,35 +206,60 @@ class Builder {
   }
 
   /**
-   * The front without a balcony of the home's own that it has no door out to (docs/BUILDING.md "Your balcony"): one
-   * before its rooms, on any floor, with no door of the plan behind it. Its windows stay, flush in the wall, and a
-   * door-high one becomes an ordinary window.
+   * The body without a balcony of the home's own that it has no door out to (docs/BUILDING.md "Your balcony"). Each of
+   * its fronts is then given wall by wall, so mouldings and corner stones see the same windows as the walls do.
    */
-  private yours(w: Wall, f: HouseFront): HouseFront {
-    if (this.body !== this.spec.home.body || !this.mine || !f.balconies?.length) return f;
-    const gone = f.balconies.filter((y) => {
+  private yours(b: HouseBody): HouseBody {
+    if (!this.mine) return b;
+    const edges = houseEdges(b);
+    let any = false;
+    const fronts = b.fronts.flatMap((f) => f.edges.map((e) => {
+      const g = this.yourFront(this.edgeWall(edges[e]!.a, edges[e]!.b), f);
+      any ||= g !== f;
+      return { ...g, edges: [e] };
+    }));
+    return any ? { ...b, fronts } : b;
+  }
+
+  /**
+   * One wall's front without the balconies that would be the home's: those before its rooms, on any floor, with no door
+   * of the plan in the wall behind them. The windows stay, flush in the wall, and a door-high one becomes an ordinary one.
+   */
+  private yourFront(w: Wall, f: HouseFront): HouseFront {
+    // `mine` reaches past the home's corners; taken from both sides at once that margin is nearly gone, so a neighbour's
+    // balcony that only starts near the corner stays.
+    const behind = (x: number) => [-0.75, 0.75].every((d) => { const p = w.at(x + d, 0); return this.mine!(p[0], p[2]); });
+    const gone = (f.balconies ?? []).filter((y) => {
       const [x0, x1] = y.x;
       let before = 0;
-      for (let x = x0 + 0.125; x < x1; x += 0.25) { const p = w.at(x, 0); if (this.mine!(p[0], p[2])) before++; }
-      // Half a metre of it: a neighbour's that only ends near the home's corner stays.
-      return before > 1 && !this.ways.some((d) => {
-        const u = (d[0] - w.o[0]) * w.u[0] + (d[1] - w.o[1]) * w.u[1], out = (d[0] - w.o[0]) * w.n[0] + (d[1] - w.o[1]) * w.n[1];
-        return u > x0 - 0.2 && u < x1 + 0.2 && Math.abs(out) < 1.2;
+      for (let x = x0 + 0.125; x < x1; x += 0.25) if (behind(x)) before++;
+      return before > 1 && !this.ways.some(([px, pz, dx, dz]) => {
+        const u = (px - w.o[0]) * w.u[0] + (pz - w.o[1]) * w.u[1], out = (px - w.o[0]) * w.n[0] + (pz - w.o[1]) * w.n[1];
+        // A door in a wall that runs along this one: a door between two rooms leads nowhere near a balcony.
+        return Math.abs(dx * w.u[0] + dz * w.u[1]) > 0.9 && u > x0 - 0.2 && u < x1 + 0.2 && Math.abs(out) < Math.max(1.2, (y.deep ?? 0) + 0.5);
       });
     });
     if (!gone.length) return f;
-    const types = this.spec.windows, plain = types.main ? 'main' : types.plain ? 'plain' : null;
-    const on = (x: number) => gone.some((y) => x > y.x[0] && x < y.x[1]);
+    const types = this.spec.windows;
+    const plain = types.main ? 'main' : types.plain ? 'plain' : Object.keys(types).find((k) => types[k]!.kind === 'window' && types[k]!.height < 1.9);
+    const lifted = (from: string) => Math.max(0, types[from]!.height - (plain ? types[plain]!.height : 0));
+    const under = (x: number, z: number) => gone.some((y) => x > y.x[0] && x < y.x[1] && y.z.some((floor) => Math.abs(z - floor) < 0.3));
     const windows = (f.windows ?? []).flatMap((g): HouseGrid[] => {
-      if (!plain || (g.window !== 'french' && g.window !== 'balcony')) return [g];
-      const lift = Math.max(0, types[g.window]!.height - types[plain]!.height);
-      return [{ ...g, x: g.x.filter((x) => !on(x)) }, { window: plain, x: g.x.filter(on), z: g.z.map((z) => z + lift) }].filter((v) => v.x.length);
+      const t = types[g.window]!;
+      if (!plain || t.height < 1.9 || (t.kind !== 'window' && t.kind !== 'door') || !g.x.some((x) => g.z.some((z) => under(x, z)))) return [g];
+      return g.z.flatMap((z) => [
+        { ...g, x: g.x.filter((x) => !under(x, z)), z: [z] },
+        { window: plain, x: g.x.filter((x) => under(x, z)), z: [z + lifted(g.window)] },
+      ].filter((v) => v.x.length));
     });
-    for (const y of gone) for (const g of y.back?.windows ?? []) {
-      const z = y.z.flatMap((floor) => g.z.filter((v) => v >= 0.4).map((v) => floor + v));
-      if (z.length) windows.push({ window: g.window, x: g.x.map((v) => y.x[0] + v), z });
+    for (const y of gone) {
+      // What was on the wall at the back of a sunk balcony: its windows, or, where it only had doors, windows for those.
+      const back = (y.back?.windows ?? []).flatMap((g) => g.z.map((z) => ({ window: g.window, x: g.x, z })));
+      const sills = back.filter((g) => g.z >= 0.4);
+      const put = sills.length || !plain ? sills : back.map((g) => ({ window: plain, x: g.x, z: g.z + lifted(g.window) }));
+      for (const g of put) windows.push({ window: g.window, x: g.x.map((v) => y.x[0] + v), z: y.z.map((floor) => floor + g.z) });
     }
-    return { ...f, windows, balconies: f.balconies.filter((y) => !gone.includes(y)) };
+    return { ...f, windows, balconies: f.balconies!.filter((y) => !gone.includes(y)) };
   }
 
   /** Where along a wall the home's rooms begin and end behind it, to a quarter of a metre. */
@@ -1172,13 +1200,14 @@ class Builder {
   build(): HouseMesh {
     const order = [this.spec.home.body, ...this.spec.bodies.map((_, i) => i).filter((i) => i !== this.spec.home.body)], block = houseBlock(this.spec), onTop: [V3, V3][] = [];
     for (const i of order) {
-      const b = this.spec.bodies[i]!, edges = houseEdges(b);
+      const whole = this.spec.bodies[i]!, own = block.includes(whole);
       this.body = i;
-      this.first = block.includes(b) ? this.walls.length : -1;
+      const b = own ? this.yours(whole) : whole, edges = houseEdges(b);
+      this.first = own ? this.walls.length : -1;
       if (this.first >= 0) for (const e of edges) { const w = this.edgeWall(e.a, e.b); this.walls.push([w.n[0], w.n[1], w.n[0] * w.o[0] + w.n[1] * w.o[1]]); }
-      for (const front of b.fronts) for (const e of front.edges) {
+      for (const f of b.fronts) for (const e of f.edges) {
         this.on(e);
-        const w = this.edgeWall(edges[e]!.a, edges[e]!.b), f = this.yours(w, front);
+        const w = this.edgeWall(edges[e]!.a, edges[e]!.b);
         const taken: Hole[] = [
           ...(f.bays ?? []).map((y) => ({ x0: y.x[0], x1: y.x[1], z0: y.z[0], z1: y.z[1] })),
           ...(f.balconies ?? []).flatMap((y) => (y.deep ? y.z.map((z) => ({ x0: y.x[0], x1: y.x[1], z0: z, z1: z + (y.tall ?? 2.4) })) : [])),
@@ -1243,11 +1272,11 @@ class Builder {
 }
 
 /**
- * `ways`: the middles of the home's doors on the plan, for its balconies.
+ * `ways`: the home's doors on the plan, for its balconies.
  * `mine`: whether a wall there (plan x, z) has the home's rooms behind it. Its windows are the home's own unless the spec
  * says which are, and it is out of the way while you look out of them.
  */
-export const buildHouse = (spec: HouseSpec, place: HousePlace, mine?: (x: number, z: number) => boolean, ways?: readonly HousePoint[]): HouseMesh => new Builder(spec, place, mine, ways).build();
+export const buildHouse = (spec: HouseSpec, place: HousePlace, mine?: (x: number, z: number) => boolean, ways?: readonly HouseWay[]): HouseMesh => new Builder(spec, place, mine, ways).build();
 
 /** The roof round the open home (low-roof.ts), and which of the house's rings (HouseMesh.rings) wear it. */
 export function lowRoof(spec: HouseSpec, place: HousePlace, rooms: readonly HousePoint[][]): { solid: Solid; wears: boolean[] } | null {
