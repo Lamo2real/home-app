@@ -14,11 +14,21 @@ export type PlaceStreet = { data: unknown; picture: (name: string) => Promise<st
 export type StreetWish = { demo: boolean; /** The owner said yes to asking the map. Without it nothing goes out. */ mayAsk: boolean; building: Building; site: Pick<Site, 'lat' | 'lon' | 'northDeg'>; place?: PlaceStreet | null };
 type Ways = { fetch?: typeof fetch; signal?: AbortSignal; now?: () => number };
 
+/** Checked, and moved to where the home's building stands; null when it belongs to another building. */
+function fittedTo(raw: unknown, outline: P2[]): StreetSpec | null {
+  const { spec } = readStreet(raw), by = fitStreet(spec, outline);
+  return by && (by[0] || by[1] ? moveStreet(spec, by) : spec);
+}
+
+/** Whether the place file's street is one for this building. One that isn't is passed over, and the map may be asked. */
+export function packStreetFits(data: unknown, building: Building, site: StreetWish['site']): boolean {
+  try { return !!fittedTo(data, building.footprint.map((p) => planToEnu([p[0], p[1]], site.northDeg, building.origin))); } catch { return false; }
+}
+
 export async function findStreet(w: StreetWish, ways: Ways = {}): Promise<StreetSpec | null> {
   const enu = (p: readonly [number, number]): P2 => planToEnu([p[0], p[1]], w.site.northDeg, w.building.origin);
   const outline = w.building.footprint.map(enu), h = buildingHeights(w.building);
-  /** Checked, and moved to where the home's building stands; null when it belongs to another building. */
-  const fitted = (raw: unknown): StreetSpec | null => { const { spec } = readStreet(raw), by = fitStreet(spec, outline); return by && (by[0] || by[1] ? moveStreet(spec, by) : spec); };
+  const fitted = (raw: unknown) => fittedTo(raw, outline);
   if (w.place?.data) {
     try { const s = fitted(await withPictures(w.place.data, w.place.picture)); if (s) return s; } catch (e) { console.warn('Lumen: the street in the place file cannot be used', e); }
   }

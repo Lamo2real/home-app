@@ -1,5 +1,6 @@
 /** The house's triangles, made from its HouseSpec (docs/BUILDING.md "How it is built"). Numbers only, no WebGL. */
 import { describe, expect, it } from 'vitest';
+import { doorWays } from '../src/engine/build';
 import { autoHouse } from '../src/engine/house/auto';
 import { buildHouse, insetRing, onRoofs, openingLine, PIECES, roofRoom, type HouseMesh } from '../src/engine/house/build';
 import { DEMO_HOUSE } from '../src/engine/house/demo-house';
@@ -8,7 +9,7 @@ import { houseMaterials, shopGlows, SHOPS, shopsOf, sortOf, wordStrokes } from '
 import { drawPlain } from '../src/engine/light/no-card';
 import { bayLine, cleanHouse, houseHoles, housePlace, type HousePoint, type HouseSpec } from '../src/lib/house-spec';
 import { DEMO_BUILDING } from '../src/providers/demo';
-import type { Building } from '../../shared/contract';
+import type { Building, LayoutRoom, Wall } from '../../shared/contract';
 
 /** A brick house of 10 x 8 m on two floors, the walls 6 m high, the home upstairs. */
 const plain = (more: Partial<HouseSpec['bodies'][number]> = {}): HouseSpec => ({
@@ -339,6 +340,53 @@ describe('a house from its spec', () => {
     expect(full.ends).toEqual([WALL]);
   });
 
+  it('draws a balcony of the home\'s own only with a door out to it, and keeps its window', () => {
+    const s = plain();
+    s.windows.main = { kind: 'window', width: 1, height: 1.4 };
+    s.windows.french = { kind: 'window', width: 1, height: 2.2 };
+    s.bodies[0]!.fronts[0]!.windows = [{ window: 'main', x: [1], z: [3.8] }, { window: 'french', x: [4.5, 8.5], z: [3.1] }];
+    s.bodies[0]!.fronts[0]!.balconies = [3.5, 7.5].map((x) => ({ x: [x, x + 2] as HousePoint, z: [3.1], out: 1, slab: { material: 'trim', thick: 0.15 }, rail: { kind: 'sheet' as const, material: 'trim', height: 1 } }));
+    expect(cleanHouse(structuredClone(s)).error).toBeNull();
+    /** How far a balcony stands out before the front wall (z 0), between x0 and x1. */
+    const out = (m: HouseMesh, x0: number, x1: number) => Math.max(0, ...PIECES.flatMap((p) => [...triangles(m.solid[p])].flatMap((t) => t.p.filter((q) => q[0] > x0 && q[0] < x1).map((q) => q[2]))));
+    // The home's rooms are behind the wall from x 3 to 6.
+    const mine = (x: number, z: number) => x > 3 && x < 6 && z > -1.05;
+    const none = buildHouse(s, housePlace(s), mine);
+    expect(out(none, 3.5, 5.5)).toBeLessThan(0.1);
+    expect(out(none, 7.5, 9.5)).toBeGreaterThan(0.9);
+    // The door-high window there is an ordinary one now; the neighbour's stays a door.
+    const panes = (m: HouseMesh) => m.panes.home.win.filter((_, i) => i % 4 === 3).map((v) => Math.round(v * 10) / 10);
+    expect(new Set(panes(none))).toEqual(new Set([1.4, 2.2]));
+    expect(panes(none).filter((v) => v === 2.2).length).toBe(panes(buildHouse(s, housePlace(s))).filter((v) => v === 2.2).length / 2);
+    // With a door of the plan behind it, it is theirs to have.
+    expect(out(buildHouse(s, housePlace(s), mine, [[4.5, -0.3, 1, 0]]), 3.5, 5.5)).toBeGreaterThan(0.9);
+    // A door elsewhere, or one in the middle of the home, is no way out to it.
+    expect(out(buildHouse(s, housePlace(s), mine, [[4.5, -3, 1, 0], [7, -0.3, 1, 0]]), 3.5, 5.5)).toBeLessThan(0.1);
+    // A wide door that opens partly onto it is a way out too.
+    expect(out(buildHouse(s, housePlace(s), mine, [[5.9, -0.15, 1, 0, 1.2]]), 3.5, 5.5)).toBeGreaterThan(0.9);
+    // Nor is a door in a partition that only comes near the outside wall.
+    expect(out(buildHouse(s, housePlace(s), mine, [[4.5, -0.9, 0, 1]]), 3.5, 5.5)).toBeLessThan(0.1);
+  });
+
+  it('keeps a window where a sunk balcony had only doors, and leaves a neighbour\'s by the corner', () => {
+    const s = plain();
+    s.windows.main = { kind: 'window', width: 1, height: 1.4 };
+    s.windows.glass = { kind: 'door', width: 1, height: 2.2 };
+    const rail = { kind: 'sheet' as const, material: 'trim', height: 1 }, slab = { material: 'trim', thick: 0.15 };
+    s.bodies[0]!.fronts[0]!.windows = [];
+    s.bodies[0]!.fronts[0]!.balconies = [{ x: [3.5, 6.5], z: [3.1], out: 0, deep: 1.2, slab, rail, back: { walls: [{ material: 'wall' }], windows: [{ window: 'glass', x: [0.8, 2.2], z: [0.05] }] } }];
+    expect(cleanHouse(structuredClone(s)).error).toBeNull();
+    const panes = (m: HouseMesh) => m.panes.home.win.filter((_, i) => i % 4 === 3).map((v) => Math.round(v * 10) / 10);
+    const mine = (x: number, z: number) => x > 2 && x < 8 && z > -1.05;
+    expect(new Set(panes(buildHouse(s, housePlace(s))))).toEqual(new Set([2.2]));
+    expect(new Set(panes(buildHouse(s, housePlace(s), mine)))).toEqual(new Set([1.4]));
+    // The home ends at 6.2 (and `mine` reaches 1.05 m on): a balcony from 6.8 is the neighbour's.
+    s.bodies[0]!.fronts[0]!.balconies = [{ x: [6.8, 9.2], z: [3.1], out: 1, slab, rail }];
+    const near = (x: number, z: number) => x > 1 && x < 7.25 && z > -1.05;
+    const far = PIECES.flatMap((p) => [...triangles(buildHouse(s, housePlace(s), near).solid[p])].flatMap((t) => t.p.map((q) => q[2])));
+    expect(Math.max(...far)).toBeGreaterThan(0.9);
+  });
+
   it('lets a door through a moulding, with what frames it', () => {
     const s = plain({ trims: [{ z: 0.4, profile: [[0.06, -0.4], [0.06, 0], [0, 0.05]], material: 'trim', edges: [0] }] });
     s.windows.d = { kind: 'door', width: 1, height: 2.2, surround: { material: 'trim', width: 0.2, out: 0.1 } };
@@ -489,5 +537,15 @@ describe('what only stands on a roof (the moon reaches it at night, docs/LIVE-SU
     // The same stone in a wall as well: that wall would shine at night, so it does not count.
     const wall = { ...DEMO_HOUSE, bodies: DEMO_HOUSE.bodies.map((b, i) => (i ? b : { ...b, pipes: [...(b.pipes ?? []), { edge: 0, x: 1, z: [0, 3] as [number, number], material: 'brick' }] })) };
     expect(onRoofs(wall)[names.indexOf('brick')]).toBe(false);
+  });
+});
+
+describe('doorWays', () => {
+  const wall = (z: number): Wall => ({ a: [0, z], b: [6, z], openings: [{ kind: 'door', at: 3, width: 1 }] } as Wall);
+  const room = (z0: number, z1: number, archetype = 'living'): LayoutRoom => ({ id: `r${z0}`, name: 'Room', archetype, polygon: [[0, z0], [6, z0], [6, z1], [0, z1]] } as LayoutRoom);
+  it('takes a door in an outside wall, and one out to a balcony drawn as a room, but not one between two rooms', () => {
+    expect(doorWays([wall(0)], [room(-4, 0)])).toEqual([[3, 0, 1, 0, 0.5]]);
+    expect(doorWays([wall(0)], [room(-4, 0), room(0, 1.5, 'balcony')])).toHaveLength(1);
+    expect(doorWays([wall(-1.2)], [room(-4, -1.2), room(-1.2, 0)])).toEqual([]);
   });
 });

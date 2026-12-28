@@ -6,7 +6,8 @@ import { forgetPhotos } from './photo-store';
 import { PLACE_DB } from './place';
 import { readItem, writeItem } from './storage';
 import { STREET_DB } from './street-source';
-import { sayStreetYes } from './street-yes';
+import { stopAsking } from './street-ask';
+import { sayStreetYes, STREET_NO_KEY } from './street-yes';
 import { forgetUnsent } from './unsent';
 
 export const ACCOUNT_KEY = 'lumen.account';
@@ -20,7 +21,9 @@ const CHOICES = ['lumen.underlay', 'lumen.sky', 'lumen.startView'];
 /** Everything this device keeps of a home, gone: at sign-out, and for another account. */
 export function forgetHome(): void {
   HOME.forEach((k) => writeItem(k, null));
+  stopAsking();
   sayStreetYes(null);
+  writeItem(STREET_NO_KEY, null);
   forgetUnsent();
   HOME_SESSION.forEach((k) => writeItem(k, null, 'session'));
   try { HOME_DB.forEach((db) => indexedDB.deleteDatabase(db)); } catch { /* no IndexedDB: nothing is kept there */ }
