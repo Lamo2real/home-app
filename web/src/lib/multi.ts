@@ -211,6 +211,17 @@ export function pasteClip(l: HomeLayout, clip: Clip, offset: Point, makeId: (pre
   return { layout: out, refs };
 }
 
+/**
+ * Where a paste may go, best first: a little to the side; and for walls, which would land on what stands inside the ones
+ * copied, beside them.
+ */
+export function pasteOffsets(clip: Clip, step: number): Point[] {
+  const near: Point = [0.3 * step, 0.3 * step];
+  if (!clip.walls.length) return [near];
+  const ends = clip.walls.flatMap((w) => [w.a, w.b]), span = (i: 0 | 1) => (Math.max(...ends.map((p) => p[i])) - Math.min(...ends.map((p) => p[i])) + 0.3) * Math.max(1, step);
+  return [near, [span(0), 0], [0, span(1)], [-span(0), 0], [0, -span(1)]];
+}
+
 // ---------- line up, space evenly ----------
 
 type Move = [ElementRef, number, number];

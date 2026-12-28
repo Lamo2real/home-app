@@ -242,4 +242,32 @@ describe('what three reviewers got past the first version', () => {
     expect(top(t.layout, 'a').position).toEqual([3, 0, 2]);
     expect(found(t.layout)).toEqual([]);
   });
+
+  it('hangs things the right way round on every wall, and on one a degree off', () => {
+    for (const [at, turn] of [[[3, 0.11], 0], [[3, 3.89], 180], [[0.11, 2], 90], [[5.89, 2], -90], [[3, 0.11], 1]] as const) {
+      const l = room(), r = fit(l, put(l, 'tv', [...at], 'tv', { size: [1.4, 0.8, 0.06], rotation: turn }), 0.4);
+      expect(r.ok, `${at} ${turn}`).toBe(true);
+      expect(r.ok && found(r.layout)).toEqual([]);
+    }
+  });
+
+  it('a TV tapped into the wall over a sideboard still goes above it, and a copied shelf stays on the wall', () => {
+    const l = put(room(), 'cabinet', [3, 0.33], 'c', { size: [1.2, 1, 0.46] });
+    const r = fit(l, put(l, 'tv', [3, 0.1], 'tv', { size: [1.4, 0.8, 0.06] }), 0.4);
+    expect(r.ok && r.words).toBe('Put the TV above the cabinet.');
+    const shelf = put(room(), 'shelf', [3, 0.22], 's', { size: [0.8, 0.04, 0.24] });
+    const copy = fit(shelf, put(shelf, 'shelf', [3.2, 0.42], 's2', { size: [0.8, 0.04, 0.24] }), 3, { copy: true });
+    expect(copy.ok && copy.layout.furniture[1]!.position[2]).toBeCloseTo(0.222, 2);
+  });
+
+  it('a rug already in a wall is not dragged further through it', () => {
+    const l = put(room(), 'rug', [1, 2], 'r', { size: [2, 0.01, 1.4] });
+    expect(newClashes(l, moveFurniture(l, 'r', [0.2, 2]))).toHaveLength(1);
+  });
+
+  it('“Move them out” brings what stands on a wall’s middle line into the home', () => {
+    const t = tidy(put(room(), 'plant', [3, 4], 'p', { size: [0.4, 1, 0.4] }));
+    expect(t.layout.furniture[0]!.position[2]).toBeLessThan(3.9);
+  });
 });
+

@@ -141,7 +141,8 @@ export function meet(a: Solid, b: Solid, flat = false, touch = TOUCH): { depth: 
       push = [ux * sign * into, uz * sign * into];
     }
   }
-  return { depth: Math.min(depth, tall), push };
+  // A rug or a recessed light is a centimetre tall: how deep it is in something is how far across, not how far up.
+  return { depth: tall < 2 * TOUCH ? depth : Math.min(depth, tall), push };
 }
 
 /** Every wall `a` is in, the deepest way into each. */

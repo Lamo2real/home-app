@@ -2085,6 +2085,8 @@ export class Store {
    * is judged when let go (`endLayoutGesture`). `trusted`: a whole plan put back or made by the app itself.
    */
   editLayout(op: (layout: HomeLayout) => HomeLayout, opts: { coalesceKey?: string; dragging?: boolean; reach?: number; trusted?: boolean; copy?: boolean } = {}): boolean {
+    // Another change while something is held (R, a button under a second finger): the drag is judged first.
+    if (this.dragged && !opts.dragging && !opts.trusted) this.endLayoutGesture();
     const current = this.state.layout;
     // A window drawn, or a door made a window, gets its id in the same step (docs/WINDOW-VIEWS.md "Window ids").
     const made = withWindowIds(op(current));
@@ -2297,6 +2299,8 @@ export class Store {
 
   private async sendLayout() {
     for (let clashes = 0; ; clashes++) {
+      // Something was picked up and held where it may not be left while this save was being sorted out.
+      if (this.holdSave) return;
       const sent = this.state.layout;
       // Noted before it goes: Lumen may be closed, or a later copy kept, while it is on its way.
       const { tried, copies } = this;

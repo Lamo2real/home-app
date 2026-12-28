@@ -2,6 +2,7 @@ import {
   AppWindow, BrickWall, SquareDashedMousePointer, DoorOpen, Image as ImageIcon, Lamp, Magnet, MousePointer2, Redo2, Scan, Sofa, Square, Undo2,
 } from 'lucide-react';
 import { clashes, thingKey } from '../lib/clash';
+import { fit as judge } from '../lib/fit';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType } from 'react';
 import type { FurnitureCategory } from '../lib/catalog';
 import {
@@ -14,7 +15,7 @@ import { loadUnderlay, setUnderlayPrefs, useImportState } from '../lib/import-st
 import { importApiFor } from '../lib/layoutImport';
 import { roomPhotoCount } from '../lib/room-photos';
 import {
-  alignMany, allRefs, cleanRefs, copyRefs, deleteMany, distributeMany, pasteClip, similarRefs, translateMany, type AlignMode, type Clip,
+  alignMany, allRefs, cleanRefs, copyRefs, deleteMany, distributeMany, pasteClip, pasteOffsets, similarRefs, translateMany, type AlignMode, type Clip,
 } from '../lib/multi';
 import { playSound } from '../lib/sound';
 import { unplacedLights } from '../lib/placement';
@@ -477,7 +478,9 @@ export function PlanPage() {
   /** Puts a copy of what Copy kept on the plan, a step further out each time, and picks it. */
   const paste = useCallback((c: Clip, step: number) => {
     let added: ElementRef[] = [];
-    const ok = store.editLayout((l) => { const r = pasteClip(l, c, [0.3 * step, 0.3 * step]); added = r.refs; return r.layout; }, { reach: COPY_REACH, copy: true });
+    const now = store.get().layout, offsets = pasteOffsets(c, step);
+    const at = offsets.find((o) => judge(now, pasteClip(now, c, o).layout, COPY_REACH, { copy: true }).ok) ?? offsets[0]!;
+    const ok = store.editLayout((l) => { const r = pasteClip(l, c, at); added = r.refs; return r.layout; }, { reach: COPY_REACH, copy: true });
     if (ok && added.length) { playSound('success'); pickGroup(added); }
     else playSound('error');
     return ok;

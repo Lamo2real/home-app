@@ -1,5 +1,5 @@
 /** Matches Hue rooms and lights to the layout's rooms and lamps (docs/LIGHT-TYPES.md "Hue", CONTRACT.md §5). */
-import { bodies, inWall, lampBody, together, wallSolids } from './clash';
+import { furnitureBody, inWall, lampBody, together, wallSolids } from './clash';
 import type { Fixture, FixtureKind, HomeLayout, HomeState, LayoutRoom, Light, Room } from '../../../shared/contract';
 import { fixtureKindForArchetype, lampKind } from './catalog';
 import { pointInPolygon, polygonCentroid, standLamp, wallMount, type Point } from './layout-edit';
@@ -118,7 +118,9 @@ export function placeLights(
       spare.hueLightId = light.id; linked.add(light.id); changed = true; continue;
     }
     const id = `f-${light.id.slice(0, 8)}-${Math.random().toString(36).slice(2, 6)}`;
-    const walls = wallSolids(next.walls), others = bodies(next);
+    // Worked out afresh each time: `next` is still being added to, so nothing kept for it would do (lib/clash.ts `bodies`).
+    const walls = wallSolids(next.walls);
+    const others = [...next.furniture.map((f) => furnitureBody(f, next)), ...next.fixtures.map(lampBody)];
     const make = (spot: Point): Fixture => {
       // A wall light goes on the nearest wall face, facing into the room, unless a lamp is there already.
       const mount = kind === 'wall' ? wallMount(next, spot) : null;

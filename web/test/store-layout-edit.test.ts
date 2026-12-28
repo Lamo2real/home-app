@@ -2,11 +2,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Building, HomeLayout } from '../../shared/contract';
 import demoLayout from '../src/engine/demo-layout.json';
 import {
+  rotateFurniture,
   addFixture, addFurniture, addOpening, addRoomRect, addWall, deleteFixture, deleteFurniture, deleteRoom, deleteWall,
   emptyLayout, linkFixture, moveFixture, moveFurniture, moveWall, moveWallEnd, r6, renameLayout, roomAt, updateRoom, updateWall, validate,
   addShade, changeFixtureKind, fixtureProblems, removeShade, setFixtureArms, setFixtureLength, setFixtureRotation, updateShade,
 } from '../src/lib/layout-edit';
 import { defaultShade } from '../src/lib/catalog';
+import { newClashes } from '../src/lib/fit';
 import { NOT_SAVED_TEXT, rebaseLayout } from '../src/state/store';
 import { FakeHue, hueHome, light } from './fake-provider';
 import { bootStore } from './helpers';
@@ -268,6 +270,22 @@ describe('plan selection', () => {
     expect(s.get().planSelection).toBeNull();
     s.setPlanSelection(null);
     expect(s.get().planSelection).toBeNull();
+  });
+});
+
+describe('nothing overlaps, mid-drag too', () => {
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('a turn while a piece is held in a wall judges the drag first, so the piece is never left in the wall', async () => {
+    const { s } = await booted();
+    const was = sofa(s.get().layout).position;
+    s.editLayout((l) => moveFurniture(l, 'living-sofa', [was[0], -5]), { coalesceKey: 'drag-1', dragging: true });
+    // Half round, so its outline is the same: only the drag is at stake.
+    s.editLayout((l) => rotateFurniture(l, 'living-sofa', (sofa(l).rotation ?? 0) + 180));
+    s.endLayoutGesture();
+    expect(sofa(s.get().layout).position).toEqual(was);
+    expect(newClashes(demoLayout as unknown as HomeLayout, s.get().layout)).toEqual([]);
   });
 });
 

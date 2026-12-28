@@ -108,22 +108,26 @@ const slid = (b: Body, [dx, dz]: Point): Body => ({ ...b, x: b.x + dx, z: b.z + 
 const hangs = (f: Furniture) => f.kind === 'tv' || f.kind === 'mirror' || f.position[1] > 0.05;
 
 /**
- * The wall a hanging piece's back is to (or in): the move that brings it flush against that wall, and the way along it.
- * Null when it is not at a wall.
+ * The wall a hanging piece's back is to (or in), at most `give` metres behind it: the move that brings it flush against
+ * that wall, and the way along it. Null when it is not at a wall, or looks into it.
  */
-function rail(l: HomeLayout, f: Furniture): { base: Point; along: Point } | null {
+function rail(l: HomeLayout, f: Furniture, give = 0.06): { base: Point; along: Point } | null {
   const t = ((f.rotation ?? 0) * Math.PI) / 180, front: Point = [Math.sin(t), Math.cos(t)];
-  const d = Math.abs(furnitureSize(f)[2]), back: Point = [f.position[0] - (front[0] * d) / 2, f.position[2] - (front[1] * d) / 2];
+  const [width, , d] = furnitureSize(f).map(Math.abs) as [number, number, number];
+  const back: Point = [f.position[0] - (front[0] * d) / 2, f.position[2] - (front[1] * d) / 2];
   let best: { base: Point; along: Point; off: number } | null = null;
   for (const w of wallSolids(l.walls)) {
-    const along: Point = [w.c, -w.s];
-    if (Math.abs(along[0] * front[0] + along[1] * front[1]) > 0.1) continue;
+    const along: Point = [w.c, -w.s], skew = Math.abs(along[0] * front[0] + along[1] * front[1]);
+    if (skew > 0.1) continue;
+    // Straight out of the wall, towards the way the piece looks.
+    const side = -along[1] * front[0] + along[0] * front[1] < 0 ? -1 : 1, out: Point = [-along[1] * side, along[0] * side];
     const rx = back[0] - w.wall.a[0], rz = back[1] - w.wall.a[1], run = rx * along[0] + rz * along[1];
     if (run < -w.hd || run > w.len + w.hd) continue;
-    // How far the back stands before the face of the wall on its side.
-    const off = rx * front[0] + rz * front[1] - w.hd;
-    if (off > 0.06 || off < -(d + 2 * w.hd) || (best && Math.abs(off) >= Math.abs(best.off))) continue;
-    best = { base: [front[0] * (FLUSH - off), front[1] * (FLUSH - off)], along, off };
+    if ((f.position[0] - w.wall.a[0]) * out[0] + (f.position[2] - w.wall.a[1]) * out[1] <= 0) continue;
+    // How far the back's nearest corner stands before the wall's face.
+    const off = rx * out[0] + rz * out[1] - w.hd - (width / 2) * skew;
+    if (off > give || off < -(d + 2 * w.hd) || (best && Math.abs(off) >= Math.abs(best.off))) continue;
+    best = { base: [out[0] * (FLUSH - off), out[1] * (FLUSH - off)], along, off };
   }
   return best;
 }
@@ -133,7 +137,7 @@ function rail(l: HomeLayout, f: Furniture): { base: Point; along: Point } | null
  * metres; null when there is none. They stay in the room they are in (or were in, `from`). What hangs on a wall stays on
  * it, and a lamp on a table stays on its table.
  */
-export function freeSpot(l: HomeLayout, movers: readonly Thing[], reach: number, from: HomeLayout = l): Point | null {
+export function freeSpot(l: HomeLayout, movers: readonly Thing[], reach: number, from: HomeLayout = l, give?: number): Point | null {
   const carried = riders(l, movers), moving = new Set([...movers, ...carried].map(thingKey));
   const all = bodies(l), mine = all.filter((b) => moving.has(thingKey(b.ref)));
   if (!mine.length) return null;
@@ -176,7 +180,7 @@ export function freeSpot(l: HomeLayout, movers: readonly Thing[], reach: number,
   // What hangs on a wall slides along it, never off it.
   const only = movers.length === 1 ? movers[0]! : null;
   const piece = only?.type === 'furniture' ? l.furniture.find((f) => f.id === only.id) : undefined;
-  const track = piece && hangs(piece) ? rail(l, piece) : null;
+  const track = piece && hangs(piece) ? rail(l, piece, give) : null;
   if (track) {
     for (let r = 0; r <= reach; r = step(r)) {
       for (const k of r ? [r, -r] : [0]) {
@@ -233,25 +237,29 @@ function refusal(l: HomeLayout, bad: readonly Clash[], moved: readonly Thing[]):
   return { words: `The ${thingName(l, mine)} can’t go there: ${otherName(l, mine, other)} is in the way.`, things: [mine, other] };
 }
 
+/** As far up as a shelf, TV or mirror is lifted to clear what is under it; further and it goes beside instead, m. */
+const LIFT = 0.7;
+
 /**
- * A shelf, TV or mirror newly put where something lower already stands goes above it, if the wall is tall enough: a TV
- * over a sideboard. Null when nothing is in its way below, or there is no room over it.
+ * A shelf, TV or mirror newly put on a wall where something lower already stands goes above it, if the wall is tall
+ * enough: a TV over a sideboard. Null when it is not new, not at a wall, or there is no room over what is in its way.
  */
-function hungOver(before: HomeLayout, after: HomeLayout, bad: readonly Clash[]): Fit | null {
-  const c = bad[0]!;
-  if (!c.b) return null;
-  const f = after.furniture.find((x) => x.id === (c.a.type === 'furniture' ? c.a.id : null) && !before.furniture.some((y) => y.id === x.id))
-    ?? after.furniture.find((x) => c.b!.type === 'furniture' && x.id === c.b!.id && !before.furniture.some((y) => y.id === x.id));
-  if (!f || !(f.kind === 'tv' || f.kind === 'mirror' || f.kind === 'shelf')) return null;
-  const all = bodies(after);
-  const under = bad.flatMap((x) => (x.b ? [x.a, x.b] : [])).filter((t) => !(t.type === 'furniture' && t.id === f.id));
-  const top = Math.max(0, ...all.filter((b) => under.some((t) => thingKey(t) === thingKey(b.ref))).flatMap((b) => b.solids.map((s) => s.y1)));
+function hungOver(before: HomeLayout, after: HomeLayout, bad: readonly Clash[], copy: boolean): Fit | null {
+  const in_ = new Set(bad.flatMap((c) => (c.b ? [c.a, c.b] : [c.a])).filter((t) => t.type === 'furniture').map((t) => t.id));
+  const f = after.furniture.find((x) => in_.has(x.id) && (x.kind === 'tv' || x.kind === 'mirror' || x.kind === 'shelf') && !before.furniture.some((y) => y.id === x.id));
+  const track = f && rail(after, f, copy ? 1 : undefined);
+  if (!f || !track) return null;
+  const ref: Thing = { type: 'furniture', id: f.id };
+  const flush = translate(after, ref, ...track.base);
+  const me = bodies(flush).find((b) => thingKey(b.ref) === thingKey(ref))!;
+  const under = bodies(flush).filter((b) => b !== me && together(me, b, FLUSH));
+  if (!under.length) return null;
+  const top = Math.max(...under.flatMap((b) => b.solids.map((s) => s.y1)));
   const h = Math.abs(furnitureSize(f)[1]), y = top + 0.02 + (f.kind === 'tv' ? h / 2 : 0);
-  if (!under.length || top + 0.02 + h > Math.max(2.5, ...after.walls.map((w) => w.height ?? 2.5))) return null;
-  const up = setFurnitureElevation(after, f.id, y);
-  if (newClashes(before, up).length) return null;
-  const below = under[0]!;
-  return { ok: true, layout: up, words: `Put the ${thingName(after, { type: 'furniture', id: f.id })} above ${otherName(after, { type: 'furniture', id: f.id }, below)}.` };
+  if (y - f.position[1] > LIFT || top + 0.02 + h > Math.max(2.5, ...after.walls.map((w) => w.height ?? 2.5))) return null;
+  const up = setFurnitureElevation(flush, f.id, y);
+  if (newClashes(before, up, copy).length) return null;
+  return { ok: true, layout: up, words: `Put the ${thingName(after, ref)} above ${otherName(after, ref, under[0]!.ref)}.` };
 }
 
 /** The change from `before` to `after` as it may be made: as it is, moved clear (within `reach` metres), or not at all. */
@@ -260,9 +268,10 @@ export function fit(before: HomeLayout, after: HomeLayout, reach: number, { copy
   if (!bad.length) return { ok: true, layout: after, words: null };
   const moved = changed(before, after);
   if (reach > 0 && moved.length && wallsOf(before) === wallsOf(after)) {
-    const up = hungOver(before, after, bad);
+    // A new one goes above what is under it; a copy goes beside the first, and only then above.
+    const up = copy ? null : hungOver(before, after, bad, copy);
     if (up) return up;
-    const off = freeSpot(after, moved, reach, before);
+    const off = freeSpot(after, moved, reach, before, copy ? 1 : undefined);
     if (off) {
       const clear = shift(after, moved, off);
       if (!newClashes(before, clear, copy).length) {
@@ -273,6 +282,8 @@ export function fit(before: HomeLayout, after: HomeLayout, reach: number, { copy
         return { ok: true, layout: clear, words: c.out ? `Moved the ${name} back inside.` : `Moved the ${name} clear of ${what}.` };
       }
     }
+    const over = copy ? hungOver(before, after, bad, copy) : null;
+    if (over) return over;
   }
   return { ok: false, ...refusal(after, bad, moved) };
 }
@@ -283,9 +294,16 @@ function outOfWalls(l: HomeLayout, t: Thing, reach: number): Point | null {
   if (!mine) return null;
   let off: Point = [0, 0];
   for (let i = 0; i < 6; i++) {
-    const b = { ...mine, x: mine.x + off[0], z: mine.z + off[1], solids: mine.solids.map((s) => ({ ...s, x: s.x + off[0], z: s.z + off[1] })) };
+    const b = slid(mine, off);
     const c = inWall(b, walls, FLUSH);
-    if (!c) return Math.hypot(...off) <= reach ? off : null;
+    if (!c) {
+      if (Math.hypot(...off) > reach) return null;
+      const room = (dx: number, dz: number) => !l.rooms.length || !!roomAt(l, [mine.x + dx, mine.z + dz]);
+      // Dead on a wall's middle line either side is as short: the one inside the home.
+      if (room(...off) || !room(-off[0], -off[1])) return off;
+      const other = slid(mine, [-off[0], -off[1]]);
+      return inWall(other, walls, FLUSH) ? off : [-off[0], -off[1]];
+    }
     const k = 1 + 0.001 / Math.max(0.001, Math.hypot(...c.push));
     off = [off[0] + c.push[0] * k, off[1] + c.push[1] * k];
   }
