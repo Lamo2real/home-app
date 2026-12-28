@@ -180,6 +180,23 @@ describe('what a change may do', () => {
     expect(r.ok && r.layout.furniture[0]!.position).toEqual(l.furniture[0]!.position);
   });
 
+  it('counts each wall by itself when walls move: already in one does not excuse a second', () => {
+    const l = sofa(room(), [1.2, 0.4]);
+    const r = fit(l, moveWallCarry(l, 3, 0.55, 0), 0.4);
+    expect(r.ok ? found(r.layout).filter((c) => c.endsWith('wall')).length : 1).toBeLessThanOrEqual(1);
+    expect(r.ok && r.layout.furniture[0]!.position[0]).not.toBe(1.2);
+  });
+
+  it('slides nothing through a wall into the next room', () => {
+    let l = room();
+    l = addWall(l, [3, 0], [3, 4], { thickness: 0.2 });
+    l = addRoomRect(addRoomRect({ ...l, rooms: [] }, [0, 0], [3, 4], { id: 'a' }), [3, 0], [6, 4], { id: 'b' });
+    l = put(put(l, 'cabinet', [0.4, 2], 'p', { size: [0.6, 1, 0.6] }), 'cabinet', [2.6, 2], 'q', { size: [0.6, 1, 0.6] });
+    const r = fit(l, moveWallCarry(l, 3, 2, 0), 0.4);
+    if (r.ok) for (const f of r.layout.furniture) expect(f.position[0]).toBeLessThan(2.9);
+    else expect(r.words).toContain('in the way');
+  });
+
   it('refuses a wall newly drawn through a piece; it moves nothing', () => {
     const l = sofa(room(), [2, 1.5]);
     expect(fit(l, addWall(l, [2.5, 0], [2.5, 3]), 0.4)).toMatchObject({ ok: false, words: 'The sofa is in the way. Move it first.' });

@@ -58,11 +58,21 @@ function carriedOut(before: HomeLayout, after: HomeLayout, copy: boolean, walls:
   // A wall drawn right past something leaves it on the other side without its ever moving: outside its room as it is now.
   const things: Thing[] = !walls ? [] : [...after.furniture.map((x) => ({ type: 'furniture' as const, id: x.id })), ...after.fixtures.map((x) => ({ type: 'fixture' as const, id: x.id }))];
   const sides = things.length ? moves(before, after) : [];
+  const stayed = after.walls.filter((w) => before.walls.some((x) => wallsOf({ ...before, walls: [x] }) === wallsOf({ ...after, walls: [w] }))).map(lineOf);
+  /** Still against a wall that did not move: in the house, however the floor's outline was redrawn. */
+  const against = (t: Thing, x: number, z: number) => {
+    const f = t.type === 'furniture' ? after.furniture.find((y) => y.id === t.id) : undefined;
+    const half = f ? Math.abs(furnitureSize(f)[2]) / 2 : 0.1;
+    return stayed.some((l) => l.along(x, z) && Math.abs(l.off(x, z)) <= l.half + half + 0.1);
+  };
   const left = things.filter((t) => {
     const p = at(after, t)!, room = !keys.has(thingKey(t)) && roomAt(before, [p[0], p[2]]);
     const now = room ? after.rooms.find((r) => r.id === room.id) : undefined;
-    // Its room is drawn without it, and a wall really did go over it: a floor that only changed shape leaves it be.
-    return !!room && !!now && !pointInPolygon([p[0], p[2]], now.polygon) && sides.some((m) => {
+    if (!room || !now || pointInPolygon([p[0], p[2]], now.polygon)) return false;
+    // On no floor at all: outside, unless its own wall still holds it.
+    if (!roomAt(after, [p[0], p[2]])) return JSON.stringify(now.polygon) !== JSON.stringify(room.polygon) && !against(t, p[0], p[2]);
+    // In another room's floor: left behind only when a wall really did go over it.
+    return sides.some((m) => {
       const a = m.old.off(p[0], p[2]), b = m.now.off(p[0], p[2]);
       return (m.old.along(p[0], p[2]) || m.now.along(p[0], p[2])) && (a < 0) !== (b < 0);
     });
@@ -168,15 +178,18 @@ export function newClashes(before: HomeLayout, after: HomeLayout, copy = false):
   const was = new Map(clashes(before).map((c) => [clashKey(c), c.depth]));
   const moved = new Set(changed(before, after).map(thingKey));
   const deeper = (c: Clash, old: number | undefined) => old === undefined || c.depth > old + 0.001;
-  const solid = walls ? [] : wallSolids(after.walls);
+  // A wall keeps its place in the list when it moves; when walls come or go, it is known by where it is.
+  const same = before.walls.length === after.walls.length;
+  const depths = (l: HomeLayout, solids: readonly WallSolid[], t: Thing) => new Map(wallDepths(l, solids, t)
+    .map((x) => [same ? String(l.walls.findIndex((w) => `${w.a},${w.b}` === x.wall)) : x.wall!, x]));
+  const was_ = wallSolids(before.walls), is = wallSolids(after.walls);
   return now.flatMap((c) => {
     if (c.out) return [c];
-    const theirs = moved.has(thingKey(c.a)) || (!!c.b && moved.has(thingKey(c.b)));
-    if (theirs && !c.b && !walls) {
-      const old = new Map(wallDepths(before, solid, c.a).map((x) => [x.wall, x.depth]));
-      return wallDepths(after, solid, c.a).filter((x) => deeper(x, old.get(x.wall))).slice(0, 1);
-    }
-    return (theirs || (!c.b && walls)) && deeper(c, was.get(clashKey(c))) ? [c] : [];
+    // Two things: new or deeper is new, whoever moved (a window taken out can redraw cupboards into a lamp).
+    if (c.b) return deeper(c, was.get(clashKey(c))) ? [c] : [];
+    if (!walls && !moved.has(thingKey(c.a))) return [];
+    const old = depths(before, was_, c.a);
+    return [...depths(after, is, c.a)].filter(([id, x]) => deeper(x, old.get(id)?.depth)).map(([, x]) => x).slice(0, 1);
   });
 }
 
@@ -328,6 +341,9 @@ function refusal(l: HomeLayout, bad: readonly Clash[], moved: readonly Thing[]):
     if (!keys.has(thingKey(c.a))) return { words: `The ${name} is in the way. Move it first.`, things: [c.a] };
     return { words: c.door ? `The ${name} can’t stand in a doorway.` : `The ${name} can’t go inside a wall.`, things: [c.a] };
   }
+  if (!keys.has(thingKey(c.a)) && !keys.has(thingKey(c.b))) {
+    return { words: `The ${thingName(l, c.a)} would end up inside ${otherName(l, c.a, c.b)}. Move one of them first.`, things: [c.a, c.b] };
+  }
   const [mine, other] = keys.has(thingKey(c.a)) ? [c.a, c.b] : [c.b, c.a];
   return { words: `The ${thingName(l, mine)} can’t go there: ${otherName(l, mine, other)} is in the way.`, things: [mine, other] };
 }
@@ -376,6 +392,14 @@ function clearOfWalls(before: HomeLayout, after: HomeLayout, out: HomeLayout, t:
 const heldDown = (l: HomeLayout, t: Thing) =>
   !!(t.type === 'furniture' ? l.furniture : l.fixtures).find((x) => x.id === t.id)?.locked || l.fixtures.some((x) => x.standsOn === t.id && x.locked);
 
+/** Whether `t` is no longer on the floor of the room it was in. */
+function leftItsRoom(before: HomeLayout, out: HomeLayout, t: Thing): boolean {
+  const at = (l: HomeLayout) => (t.type === 'furniture' ? l.furniture : l.fixtures).find((x) => x.id === t.id)!.position;
+  const was = at(before), now = at(out), room = roomAt(before, [was[0], was[2]]);
+  const there = room && out.rooms.find((r) => r.id === room.id);
+  return !!there && !pointInPolygon([now[0], now[2]], there.polygon);
+}
+
 /**
  * What a moved wall runs into slides with it, by just as much, and so does whatever that then runs into: a counter and
  * the fridge beside it stay side by side. Null when something is locked or ends up in another wall.
@@ -401,6 +425,7 @@ function slideAlong(before: HomeLayout, after: HomeLayout, bad: readonly Clash[]
     for (const [key, { t, off }] of step) {
       if (heldDown(out, t)) return null;
       out = shift(out, [t], off);
+      if (leftItsRoom(before, out, t)) return null;
       by.set(key, off);
       mine.set(key, t);
     }
