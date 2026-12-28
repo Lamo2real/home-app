@@ -115,6 +115,39 @@ test('idle draws nothing', async ({ page }) => {
   expect(await drawnAtRest(page, 2000)).toBe(0);
 });
 
+// A page other than Home takes the home out of sight while its first picture is still to come (docs/LIVE-SUN.md "A first visit").
+// Where the machine's speed decides how far it had got, both ends are set here.
+for (const late of ['first frame', 'shaders'] as const) {
+  test(`a home put out of sight before its first picture rests, and draws when it shows (late ${late})`, async ({ page }, info) => {
+    await page.addInitScript((late) => {
+      const w = window as unknown as { asked: number; goes: boolean };
+      w.asked = 0;
+      const raf = window.requestAnimationFrame.bind(window), caf = window.cancelAnimationFrame.bind(window);
+      // The first frame: until the test says so every one comes a moment late, after the page has put the home away. (Below nought: a late one's number.)
+      if (late === 'first frame') {
+        window.requestAnimationFrame = (f) => { w.asked++; return w.goes ? raf(f) : -window.setTimeout(() => raf(f), 300); };
+        window.cancelAnimationFrame = (id) => { if (id < 0) window.clearTimeout(-id); else caf(id); };
+        return;
+      }
+      // The shaders: not done until the test says so.
+      window.requestAnimationFrame = (f) => { w.asked++; return raf(f); };
+      const get = WebGL2RenderingContext.prototype.getProgramParameter;
+      WebGL2RenderingContext.prototype.getProgramParameter = function (p, n) { return n === 0x91b1 && !w.goes ? false : get.call(this, p, n); };
+    }, late);
+    await page.goto('/scenes?demo=1');
+    await page.waitForFunction(() => !!window.__lumen?.house);
+    await page.waitForTimeout(500); // the home is out of sight by now, and what it waited for still to come
+    await page.evaluate(() => { (window as unknown as { goes: boolean }).goes = true; });
+    await settled(page);
+    const asked = () => page.evaluate(() => (window as unknown as { asked: number }).asked);
+    const before = await asked();
+    await page.waitForTimeout(500);
+    expect(await asked()).toBe(before); // nothing waits from one frame to the next
+    await goTo(page, 'Home', isPhone(info));
+    await page.waitForFunction(() => window.__lumen!.frames() > 0 && !window.__lumen!.house!.drawing, undefined, { timeout: 60_000 });
+  });
+}
+
 test('room focus scopes scenes to that room', async ({ page }, info) => {
   test.skip(isPhone(info), 'room tags are desktop-only; phones focus from Rooms');
   await page.locator('.room-tag', { hasText: 'Dining' }).click();

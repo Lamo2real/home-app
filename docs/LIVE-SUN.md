@@ -335,6 +335,8 @@ lamps, but no reflections and no fine grain. It moves and answers like the full 
 shaders built in the background, draws with each once in a corner while nothing moves, then fades the full look in over
 0.6 s, once (at once with Reduce Motion). The street comes in with it: the building's own ground lies there until then. A device that has the shaders saved goes
 straight to the full look when it is ready within 0.4 s. The studio's little pictures wait for the full look (`simple` in the `frame` event).
+On another page the home is out of sight and no frame is booked: what can be built without one still is, and the rest waits
+until Home shows.
 
 What keeps the full look's shaders few and small:
 

@@ -631,6 +631,8 @@ export async function createHouse(
   let keptAt = '';
   /** Told once the simple picture has been drawn. */
   let simpleShown: (() => void) | null = null;
+  /** The first picture is worked on, or a frame will take it further. Out of sight none is booked: a wait for one is no work (setActive). */
+  const holding = () => !!hold && (active || (hold === 'building' && !simpleShown));
   /** What came while the first picture was being built (the photo of the ground, the street, the furniture): its shaders are still to be built. */
   let late = false;
   /** Has the shaders of all that shows built in the background; `all`: of the hidden home too. */
@@ -683,8 +685,9 @@ export async function createHouse(
         if (simple && !blueprint()) keepSimple(true); else renderer.clear();
         return more;
       };
-      // (While something moves in the simple picture, or a hand is on it, nothing is drawn with for the first time: it would stutter.)
-      const rests = () => !simple || swift || blueprint() || (atRest() && performance.now() - touchedAt > HAND_MS);
+      // (While something moves in the simple picture, or a hand is on it, nothing is drawn with for the first time: it would stutter.
+      // Out of sight nothing can, and no frame comes that would bring that picture to rest: it would ask every frame for good.)
+      const rests = () => !active || !simple || swift || blueprint() || (atRest() && performance.now() - touchedAt > HAND_MS);
       // The picture that comes, cut a little: what only the cut shows is drawn with too. Behind a simple picture there is time for
       // the way in or out as well: half open, and at its other end.
       const first: [number | null, boolean] = [building && fade === 1 ? 0.97 : null, false];
@@ -4004,7 +4007,7 @@ export async function createHouse(
     get frames() { return frames; },
     get simple() { return simple; },
     get refining() { return !!light.still?.running && !asked; },
-    get drawing() { return raf !== 0 || !!tourRun?.warming || !!hold || roomsLoading() || street.stats.making || (view === 'building' && !tourRun && !!building?.picturesComing) || prewarming || !!walkWaits || walkRig.onTheWay || light.baking; },
+    get drawing() { return raf !== 0 || !!tourRun?.warming || holding() || roomsLoading() || street.stats.making || (view === 'building' && !tourRun && !!building?.picturesComing) || prewarming || !!walkWaits || walkRig.onTheWay || light.baking; },
     get light() {
       const { still, pace } = light;
       return { still: !still ? 'none' as const : still.running ? 'working' as const : still.done ? 'done' as const : still.resigned ? 'none' as const : 'waiting' as const, pictures: still?.n ?? 0, level: pace.level, exposure: renderer.toneMappingExposure, aside: light.aside };
