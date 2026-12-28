@@ -140,6 +140,8 @@ export type BuildingOptions = {
   small?: boolean;
   /** How high the home's own walls are, metres: once the house is open its front stands before them. Without it there is none. */
   wall?: number;
+  /** The middles of the home's doors on the plan: a balcony of its own is drawn only with a door out to it. */
+  ways?: readonly P2[];
   /** Called when a picture has arrived and the view should be drawn again. Without it no pictures are fetched. */
   onChange?: () => void;
   /** The building this one takes the place of, not yet disposed of: what still fits of it is used again. */
@@ -208,7 +210,7 @@ export class BuildingView {
     const mine = (x: number, z: number) => shapes.some((r) => outsideBy([x, z], r) < OWN_M);
     const place = seat ?? housePlace(spec, northDeg, building.origin), seen = spec.home.seen;
     if (seen && Math.hypot(...seen) > 1e-6) this.seenFrom = [place.x[0] * seen[0] + place.y[0] * seen[1], place.x[1] * seen[0] + place.y[1] * seen[1]];
-    const house = this.house = new HouseModel(spec, place, { anisotropy, small: o.small || onPhone(), mine, was: o.was?.house, rooms: shapes, wall: o.wall });
+    const house = this.house = new HouseModel(spec, place, { anisotropy, small: o.small || onPhone(), mine, was: o.was?.house, rooms: shapes, wall: o.wall, ways: o.ways });
     if (o.onChange) house.load(o.onChange);
     this.root.add(house.root);
     for (const m of house.homeFloor) { m.userData = { kind: 'building-home' }; this.pickables.push(m); }

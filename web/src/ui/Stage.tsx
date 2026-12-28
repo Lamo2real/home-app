@@ -46,6 +46,7 @@ import { useCoarsePointer, useTallPhone, WalkHud, WalkWindowCard } from './Walk'
 import { lowEnd, matchesNow, PHONE_QUERY, useMediaQuery } from './media';
 import { WalkMini } from './WalkMap';
 import { useStreet } from './useStreet';
+import { StreetOffer } from './StreetOffer';
 import { WallSheet, type WallPick } from './WallSheet';
 import { GetAppChip } from './Welcome';
 import { SetupChip } from './setup/Checklist';
@@ -1132,6 +1133,8 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
               </div>
             </div>
           )}
+          {/* One note at a time: nothing about the street while there is something to say about the home itself. */}
+          {!editMode && !walking && !touring && !exampleHome && !unplaced && !notLinked && !noLamps && !missing.shown && <StreetOffer />}
           {!editMode && !walking && (exampleHome ? (
             <div className="empty-note lamps-bar glass" role="status" data-testid="home-example">
               <strong>This is an example home.</strong>

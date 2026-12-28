@@ -7,6 +7,8 @@ import { readItem, writeItem } from './storage';
 
 /** Forgotten when somebody else signs in (lib/account.ts). */
 export const STREET_YES_KEY = 'lumen.streetYes';
+/** "Not now" to the offer on Home, for that one building (ui/StreetOffer.tsx). */
+export const STREET_NO_KEY = 'lumen.streetNo';
 const heard = new Set<() => void>();
 /** For this visit when the browser keeps nothing. */
 let now: string | null | undefined;

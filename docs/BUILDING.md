@@ -187,6 +187,12 @@ which drew the home as a box set back on the roof. So the 3D view stands it agai
 It is only how the home is drawn: nothing saved changes. In **My building** the arrows still choose where along the
 wall the home sits, and a move towards another wall puts it against that one.
 
+## Your balcony
+
+A balcony right before the home's own rooms reads as the home's, on whatever floor it hangs. So it is drawn only when
+the plan has a door in the wall behind it (`house/build.ts` `yours`). Without one the whole column is left out and the
+windows stay. The neighbours' balconies stay.
+
 ## Where the data comes from, and what is kept
 
 | What | From | When | Kept |

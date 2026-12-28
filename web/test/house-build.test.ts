@@ -339,6 +339,30 @@ describe('a house from its spec', () => {
     expect(full.ends).toEqual([WALL]);
   });
 
+  it('draws a balcony of the home\'s own only with a door out to it, and keeps its window', () => {
+    const s = plain();
+    s.windows.main = { kind: 'window', width: 1, height: 1.4 };
+    s.windows.french = { kind: 'window', width: 1, height: 2.2 };
+    s.bodies[0]!.fronts[0]!.windows = [{ window: 'main', x: [1], z: [3.8] }, { window: 'french', x: [4.5, 8.5], z: [3.1] }];
+    s.bodies[0]!.fronts[0]!.balconies = [3.5, 7.5].map((x) => ({ x: [x, x + 2] as HousePoint, z: [3.1], out: 1, slab: { material: 'trim', thick: 0.15 }, rail: { kind: 'sheet' as const, material: 'trim', height: 1 } }));
+    expect(cleanHouse(structuredClone(s)).error).toBeNull();
+    /** How far a balcony stands out before the front wall (z 0), between x0 and x1. */
+    const out = (m: HouseMesh, x0: number, x1: number) => Math.max(0, ...PIECES.flatMap((p) => [...triangles(m.solid[p])].flatMap((t) => t.p.filter((q) => q[0] > x0 && q[0] < x1).map((q) => q[2]))));
+    // The home's rooms are behind the wall from x 3 to 6.
+    const mine = (x: number, z: number) => x > 3 && x < 6 && z > -1.05;
+    const none = buildHouse(s, housePlace(s), mine);
+    expect(out(none, 3.5, 5.5)).toBeLessThan(0.1);
+    expect(out(none, 7.5, 9.5)).toBeGreaterThan(0.9);
+    // The door-high window there is an ordinary one now; the neighbour's stays a door.
+    const panes = (m: HouseMesh) => m.panes.home.win.filter((_, i) => i % 4 === 3).map((v) => Math.round(v * 10) / 10);
+    expect(new Set(panes(none))).toEqual(new Set([1.4, 2.2]));
+    expect(panes(none).filter((v) => v === 2.2).length).toBe(panes(buildHouse(s, housePlace(s))).filter((v) => v === 2.2).length / 2);
+    // With a door of the plan behind it, it is theirs to have.
+    expect(out(buildHouse(s, housePlace(s), mine, [[4.5, -0.3]]), 3.5, 5.5)).toBeGreaterThan(0.9);
+    // A door elsewhere, or one in the middle of the home, is no way out to it.
+    expect(out(buildHouse(s, housePlace(s), mine, [[4.5, -3], [7, -0.3]]), 3.5, 5.5)).toBeLessThan(0.1);
+  });
+
   it('lets a door through a moulding, with what frames it', () => {
     const s = plain({ trims: [{ z: 0.4, profile: [[0.06, -0.4], [0.06, 0], [0, 0.05]], material: 'trim', edges: [0] }] });
     s.windows.d = { kind: 'door', width: 1, height: 2.2, surround: { material: 'trim', width: 0.2, out: 0.1 } };

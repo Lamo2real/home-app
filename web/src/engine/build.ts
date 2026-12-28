@@ -463,6 +463,14 @@ export function wallTop(walls: Wall[]): number {
   return top;
 }
 
+/** The middle of every door of a plan (x, z). */
+export function doorMiddles(walls: Wall[]): [number, number][] {
+  return walls.filter(drawableWall).flatMap((w) => {
+    const [dx, dz] = [w.b[0] - w.a[0], w.b[1] - w.a[1]], l = Math.hypot(dx, dz) || 1;
+    return (w.openings ?? []).filter((o) => o.kind === 'door' && finite(o.at)).map((o): [number, number] => [w.a[0] + (dx / l) * o.at, w.a[1] + (dz / l) * o.at]);
+  });
+}
+
 /** How thick the lid over a room is, m: as far as light would have to creep to get in under it. */
 const LID = 0.3;
 /** Rooms open to the sky: no roof over them. */
