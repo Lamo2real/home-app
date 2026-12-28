@@ -150,6 +150,7 @@ describe('what a change may do', () => {
 
   it('takes a wall light and a TV along with their wall, and leaves a locked lamp’s table where it is', () => {
     let l = lamp(room(), 'wall', [0.1, 1.5], 'w');
+    l = { ...l, fixtures: l.fixtures.map((f) => ({ ...f, rotation: 90 })) }; // facing out of the wall it is on
     l = put(l, 'tv', [0.125, 2.8], 'tv', { rotation: 90, size: [1, 0.6, 0.05] });
     for (const dx of [0.5, -0.5]) {
       const r = fit(l, moveWallCarry(l, 3, dx, 0), 0.4);
@@ -161,6 +162,22 @@ describe('what a change may do', () => {
     t = lamp(t, 'table_lamp', [0.8, 1.5], 'on');
     t = { ...t, fixtures: t.fixtures.map((f) => ({ ...f, standsOn: 'c', locked: true })) };
     expect(fit(t, moveWallCarry(t, 3, 0.6, 0), 0.4).ok).toBe(false);
+  });
+
+  it('slides what a moved wall runs into by just as much, and what that then runs into', () => {
+    let l = put(room(), 'cabinet', [3, 0.4], 'a', { size: [0.8, 1, 0.6] });
+    l = put(l, 'cabinet', [3, 1.02], 'b', { size: [0.8, 1, 0.6] });
+    const r = fit(l, moveWallCarry(l, 0, 0, 0.1), 0.4);
+    expect(r.ok && r.words).toBe('Moved 2 things out of the wall’s way.');
+    expect(r.ok && r.layout.furniture.map((f) => f.position[2])).toEqual([expect.closeTo(0.5, 2), expect.closeTo(1.12, 2)]);
+  });
+
+  it('leaves where it is what only stands near the moved wall, or is mounted on another one', () => {
+    let l = lamp(room(), 'wall', [0.5, 0.1], 'corner');
+    l = put(l, 'shelf', [0.3, 3.775], 's', { rotation: 180, size: [0.3, 0.04, 0.25] });
+    const r = fit(l, moveWallCarry(l, 3, -0.5, 0), 0.4);
+    expect(r.ok && r.layout.fixtures[0]!.position).toEqual(l.fixtures[0]!.position);
+    expect(r.ok && r.layout.furniture[0]!.position).toEqual(l.furniture[0]!.position);
   });
 
   it('refuses a wall newly drawn through a piece; it moves nothing', () => {
