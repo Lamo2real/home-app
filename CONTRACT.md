@@ -1367,7 +1367,8 @@ type BridgeAutomation = { id: string; name: string; enabled: boolean; status: st
 - **Saving again.** A `PUT` that changes only `name`, or the colours of a `lights` look with the same `sceneId`, keeps
   what is running. Any other change starts it afresh; lamps it switched on are still switched off by the new `end` or
   `offAfterMin` (at the next tick when that time has passed). A `sleep` saved while it dims goes on: the same lamps, from
-  where they are, to the new `end` over the new `fadeMin` counted from when it began (at least a minute from now).
+  where they are, to the new `end` over the new `fadeMin` counted from when it began (at least a minute from now). One
+  not started by `run` whose `time` is moved to within the next 12 hours waits for that time instead.
 - **Lamps that do not answer.** A sunrise or sunset that a lamp did not take is tried once more at the next tick; the
   fade of the others goes on whatever it answers, and it is still part of the end. A `run` of a `schedule` or `day` that
   did not reach every lamp says so in `lastError`, and the next one sends the lamps not showing it yet first.

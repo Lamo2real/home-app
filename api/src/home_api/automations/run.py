@@ -50,6 +50,7 @@ STEP_SECONDS = 300.0  # a fade without a timed effect: one step in five minutes,
 STEP_EARLY = 5.0  # a tick this much before the next step takes it: the ticks do not come to the second
 # While the bridge does not answer, a day automation asks again after these, the last one from then on.
 DOWN_WAITS = (60.0, 300.0, 600.0, 1200.0, 1800.0)
+PUT_OFF_SECONDS = 12 * 3600.0  # a start moved this close ahead is still tonight's
 DEFAULT_MS = 400
 EFFECT_MS_MAX = 3_600_000
 BREATHE_SECONDS = 1.5  # one breath, before the timer's look
@@ -218,13 +219,22 @@ def saved_again(old: Automation, new: Automation, entry: Entry, now: float, site
             }
     dimming = run.get("stage") == "fade" and old.enabled and new.enabled
     if dimming and isinstance(old, SleepAutomation) and isinstance(new, SleepAutomation):
-        fresh.run = _sunset_goes_on(old, new, run, now)
+        fresh.run = None if _put_off(old, new, run, now, site) else _sunset_goes_on(old, new, run, now)
     same_start = all(getattr(old, name, None) == getattr(new, name, None) for name in ("time", "days"))
     # A wake up still getting light starts over with the new settings at the next tick.
     rising = isinstance(new, WakeAutomation) and run.get("stage") == "fade" and run["to"] > now
     if old.enabled and new.enabled and same_start and not rising:
         fresh.fired = entry.fired  # it has had its time today, or its once
     return False, fresh
+
+
+def _put_off(old: SleepAutomation, new: SleepAutomation, run: dict[str, Any], now: float, site: Site | None) -> bool:
+    """A sunset under way whose start is moved to later tonight waits for the new time, unless somebody pressed
+    Play. Moved earlier, its next time is tomorrow, so it goes on: the lamps are not left on all night."""
+    if run.get("manual") or old.time == new.time:
+        return False
+    due = next_at(new, now, now, None, site)
+    return due is not None and due - now < PUT_OFF_SECONDS
 
 
 def _sunset_goes_on(old: SleepAutomation, new: SleepAutomation, run: dict[str, Any], now: float) -> dict[str, Any]:
@@ -538,8 +548,8 @@ class Engine:
 
     def _catch_up(self, auto: WakeAutomation | SleepAutomation, run: dict[str, Any]) -> bool:
         """One more try for the lamps the first go did not reach. Whatever they answer, the fade goes on: one that
-        refuses again stays in the run for its end. Sunrises and sunsets are started here, the other lamps by the
-        step that follows. False: there was nothing to try."""
+        refuses again stays in the run for its end. Sunrises and sunsets are started here, and a wake up's plugs are
+        switched on; the other lamps are the step's that follows. False: there was nothing to try."""
         todo = {light_id for light_id, lamp in run["lamps"].items() if lamp.get("todo")}
         if not todo:
             return False
@@ -551,6 +561,8 @@ class Engine:
                 effect = {"name": "sunrise" if wake else "sunset", "durationMs": left_ms}
                 values: Values = {"on": True, "timedEffect": effect} if wake else {"timedEffect": effect}
                 pairs.append(([lamp["id"]], command(lamp["id"], values, None)))
+            elif lamp["id"] in todo and wake and run["lamps"][lamp["id"]].get("still"):
+                pairs.append(([lamp["id"]], command(lamp["id"], {"on": True}, None)))  # a plug: no step comes to it
         taken = self._send(pairs, must=False)
         for light_id in todo:
             del run["lamps"][light_id]["todo"]

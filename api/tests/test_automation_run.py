@@ -457,6 +457,45 @@ def test_a_sunset_changed_while_it_runs_goes_on(extra: dict[str, Any]) -> None:
     assert saved.run is None
 
 
+def test_a_plug_that_misses_the_first_command_of_a_wake_up_is_switched_on_at_the_next_tick() -> None:
+    class Once(FakePort):
+        refused = False
+
+        def send(self, commands: list[LightCommand]) -> list[bool]:
+            if not self.refused and any(c.target.id == "p" for c in commands):
+                self.refused = True
+                done = super().send([c for c in commands if c.target.id != "p"])
+                oks = iter(done)
+                return [c.target.id != "p" and next(oks) for c in commands]
+            return super().send(commands)
+
+    plug = lamp("p", on=False, supports={"dimming": False, "ct": False, "color": False})
+    port = Once(lamp("a", on=False), plug)
+    wake, entry = make("wake"), Entry(since=ts(3, 1, 20))
+    engine(port, ts(3, 2, 6, 30)).tick(wake, entry)
+    assert not port.state["lights"][1]["on"]
+    engine(port, ts(3, 2, 6, 31)).tick(wake, entry)
+    assert port.state["lights"][1]["on"]
+
+
+def test_a_sunset_moved_to_later_tonight_waits_and_one_moved_earlier_goes_on() -> None:
+    port = FakePort(lamp("a", timedEffects=["sunset"]), lamp("b", brightness=80))
+    old, entry = night(), Entry(since=ts(3, 2, 12))
+    engine(port, ts(3, 2, 23)).tick(old, entry)
+    assert entry.run is not None and entry.run["stage"] == "fade"
+    later = make("sleep", fadeMin=30, time={"at": "clock", "time": "23:45"})
+    _, saved = saved_again(old, later, entry, ts(3, 2, 23, 6), None)
+    assert saved.run is None and saved.fired is None
+    for minute in range(7, 45):
+        engine(port, ts(3, 2, 23, minute)).tick(later, saved)
+    assert [x["on"] for x in port.state["lights"]] == [True, True]  # past the old end, still on
+    engine(port, ts(3, 2, 23, 45)).tick(later, saved)
+    assert saved.run is not None and saved.run["stage"] == "fade"
+    earlier = make("sleep", fadeMin=30, time={"at": "clock", "time": "22:00"})
+    _, again = saved_again(later, earlier, saved, ts(3, 2, 23, 50), None)
+    assert again.run is not None
+
+
 def test_play_says_when_not_every_lamp_was_reached_and_the_next_press_starts_with_those() -> None:
     class Slow(FakePort):
         reach = 2

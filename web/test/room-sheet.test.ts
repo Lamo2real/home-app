@@ -5,7 +5,7 @@ import { StoreContext } from '../src/ui/context';
 import { pointSpot, spotXy } from '../src/ui/lamp/ColourWheel';
 import { NewButton } from '../src/ui/room/NewButton';
 import { RoomSheet } from '../src/ui/room/RoomSheet';
-import { resetUndoNoteForTests, undoNote } from '../src/ui/undo-note';
+import { dropUndoNote, resetUndoNoteForTests, undoNote } from '../src/ui/undo-note';
 import { resetAskedForTests } from '../src/lib/buttons';
 import { FakeHue, hueHome, light, memoryStorage } from './fake-provider';
 import { bootStore } from './helpers';
@@ -59,6 +59,25 @@ it('keeps the light as a button in two presses', async () => {
   expect(undoNote()?.text).toBe('Button saved.');
   await act(async () => undoNote()!.undo!());
   expect(s.get().prefs.shortcuts.some((x) => x.id === made.id)).toBe(false);
+});
+
+it('offers “Put on my phone” only for the light just kept, and never brings it back', async () => {
+  const s = await booted();
+  const el = await of(s, createElement(RoomSheet, { groupId: 'r1', variant: 'page' }));
+  const keys = () => [...el.querySelectorAll('.room-light-keys button')].map((b) => b.textContent!.trim());
+  await press(named(el, /^Keep this/));
+  await press(named(el, 'Save'));
+  expect(keys()).toEqual(['Colour', 'Put on my phone']);
+  await new Promise((r) => setTimeout(r, 120));
+  await press(named(el, /^Low/));
+  expect(keys()).toEqual(['Colour', 'Keep this']);
+  await act(async () => dropUndoNote()); // the Undo bar goes after 10 s, on Undo and on a tab change
+  expect(keys()).toEqual(['Colour', 'Keep this']);
+
+  await press(named(el, /^Keep this/));
+  await press(named(el, 'Save'));
+  await act(async () => { undoNote()!.undo!(); dropUndoNote(); }); // Undo on “Button saved.”
+  expect(keys()).toEqual(['Colour', 'Keep this']);
 });
 
 it('starts a new button by asking which room', async () => {

@@ -63,7 +63,13 @@ export function RoomSheet({ groupId, variant, hint, onSaved, name: given, lampId
   const [kept, setKept] = useState<{ id: string; at: number } | null>(null);
   const [wave, startWave] = useWave<true>();
   const said = useUndoNote();
+  const buttons = useApp((s) => s.prefs.shortcuts);
   const id = useId();
+
+  // The next thing said forgets it for good: the Undo bar going away does not bring it back.
+  useEffect(() => {
+    if (view !== 'phone' && kept && said && said.at > kept.at + 50) setKept(null);
+  }, [view, kept, said]);
 
   // Esc goes back to the light first, not out of the room.
   const away = view === 'colour' || view === 'keep' || view === 'phone' || view === 'several';
@@ -157,7 +163,8 @@ export function RoomSheet({ groupId, variant, hint, onSaved, name: given, lampId
   const rows = variant === 'home' && sum.views.length > 0;
   // The layout's room that shows this Hue room: its photographs are of it.
   const planRoom = variant === 'home' && group ? matchRooms(layout, home).get(group.id)?.id ?? null : null;
-  const justKept = !!kept && (!said || said.at <= kept.at + 50);
+  // Only while that button is there: an Undo, or a save that failed, takes it away again.
+  const justKept = !!kept && (!said || said.at <= kept.at + 50) && buttons.some((b) => b.id === kept.id);
 
   const section = (
     <div className="room-light">
