@@ -6,8 +6,8 @@
  */
 import * as THREE from 'three';
 import {
-  bayLine, EAVES_M, houseArea2, houseBlock, houseEdges, houseHoles, houseHeights, housePoint,
-  type HouseBalcony, type HouseBay, type HouseBody, type HouseFace, type HouseFront, type HouseGrid, type HouseMaterial, type HousePlace, type HousePoint, type HouseRoof, type HouseSpec, type HouseThing, type HouseTrim, type HouseWindow,
+  accessBox, ACCESS_SIZE, bayLine, EAVES_M, houseArea2, houseBlock, houseEdges, houseHoles, houseHeights, housePoint, signBox,
+  type HouseAccess, type HouseBalcony, type HouseBay, type HouseBody, type HouseFace, type HouseFront, type HouseGrid, type HouseMaterial, type HousePlace, type HousePoint, type HouseRoof, type HouseSign, type HouseSpec, type HouseSpan, type HouseThing, type HouseTrim, type HouseWindow,
 } from '../../lib/house-spec';
 import { pointInRing } from '../../lib/building';
 import { hash32, insideBy, outsideBy } from '../../lib/facade';
@@ -48,6 +48,8 @@ const EPS = 1e-4;
 const NOOK = 1.5;
 /** How far out of the wall the shade round a surround, under a sill and behind a pipe begins, metres. */
 const CONTACT = 0.012;
+/** How far a sign's board stands out of the wall: past the ledge of the wall over it, or from above that would hide the words. */
+const BOARD_OUT = 0.17;
 /** At most so many cracks in one house. */
 const CRACKED = 80;
 /** A door of the plan: its middle (x, z), the way its wall runs and half its width. */
@@ -271,7 +273,7 @@ class Builder {
   }
 
   /** A flat piece of wall with everything in it. */
-  private face(w: Wall, z0: number, z1: number, face: HouseFace, other: Hole[] = [], o: { edge?: number; at?: number; roofed?: boolean; dim?: number; stains?: boolean; over?: Over[]; drips?: Drip[]; nooks?: [boolean, boolean]; before?: Hole[] } = {}) {
+  private face(w: Wall, z0: number, z1: number, face: HouseFace, other: Hole[] = [], o: { edge?: number; at?: number; roofed?: boolean; dim?: number; stains?: boolean; over?: Over[]; drips?: Drip[]; nooks?: [boolean, boolean]; before?: Hole[]; named?: boolean } = {}) {
     const wins = this.holesOf(face), holes: Hole[] = [...wins, ...other], panels = face.panels ?? [], dim = o.dim ?? 1;
     const shops = new Map<number, number>(), groups = shopsOf(wins.flatMap((h, at) => (this.spec.windows[h.window]!.kind === 'shop' ? [{ at, x: (h.x0 + h.x1) / 2 }] : [])));
     for (const g of groups) { const sort = sortOf(this.shops++); for (const i of g) shops.set(i, sort); }
@@ -321,7 +323,7 @@ class Builder {
       this.cracks(w, wins, holes, bends, lit, materialAt, z0, o.edge ?? 99);
       drips.forEach((d, i) => this.tear(w, d, holes, lines, bends, lit, materialAt, z0, hash32(this.body, i, Math.round(d.x * 50))));
     }
-    if (!this.bare) for (const g of groups) this.shopFront(w, g.map((i) => wins[i]!), SHOPS[shops.get(g[0]!)!]!, [...holes, ...(o.before ?? [])], z1);
+    if (!this.bare) for (const g of groups) this.shopFront(w, g.map((i) => wins[i]!), SHOPS[shops.get(g[0]!)!]!, [...holes, ...(o.before ?? [])], z1, o.named);
     for (const [i, h] of wins.entries()) {
       const wall = materialAt(h.x0 - 1e-3, (h.z0 + h.z1) / 2);
       this.opening(w, h.window, h.x0, h.z0, wall, o.edge, dim, o.at, shops.get(i));
@@ -488,33 +490,87 @@ class Builder {
   /**
    * A shop's board over its windows with its word on it in raised letters, and its awnings. The board runs over both windows where nothing is
    * in the way, else over one of them. A house whose materials leave no room for theirs, or a wall with no room for the word, goes without.
+   * `named`: the front has signs of its own, so no word and no board for one.
    */
-  private shopFront(w: Wall, wins: (Hole & { window: string })[], shop: (typeof SHOPS)[number], holes: Hole[], z1: number) {
+  private shopFront(w: Wall, wins: (Hole & { window: string })[], shop: (typeof SHOPS)[number], holes: Hole[], z1: number, named = false) {
     if (this.mats['~letters'] === undefined) return;
-    const top = Math.max(...wins.map((h) => h.z1)), left = wins[0]!.x0, right = wins.at(-1)!.x1, mid = (left + right) / 2, s = this.solid[this.piece(top)], f = w.shift;
+    const top = Math.max(...wins.map((h) => h.z1)), left = wins[0]!.x0, right = wins.at(-1)!.x1, mid = (left + right) / 2, s = this.solid[this.piece(top)];
     const high = 0.42, z = top + 0.01, tall = 0.56, { strokes, wide } = wordStrokes(shop.word, high), half = wide / 2 + 0.16;
     const free = ([x, r]: readonly [number, number]) => x - r > 0 && x + r < w.length && !holes.some((h) => h.x1 > x - r && h.x0 < x + r && h.z1 > z + 0.02 && h.z0 < z + tall);
     const reach = Math.max(0, (right - left) / 2 + 0.6 - half), over = wins.map((h): [number, number] => [(h.x0 + h.x1) / 2, Math.max(half, (h.x1 - h.x0) / 2 + 0.1)]);
     const aside = Array.from({ length: Math.floor(reach / 0.1) + 1 }, (_, i) => i * 0.1).flatMap((d): [number, number][] => [[mid + d, half], [mid - d, half]]);
-    const at = ([[mid, Math.max(half, (right - left) / 2 + 0.12)], [mid, half], ...over, ...aside] as [number, number][]).find(free);
+    const at = named ? undefined : ([[mid, Math.max(half, (right - left) / 2 + 0.12)], [mid, half], ...over, ...aside] as [number, number][]).find(free);
     if (at && z + tall < z1 && this.piece(z + tall) === this.piece(top)) {
       const [c, r] = at, wood = this.m(shop.board), ink = this.m('~letters'), d = 0.17, out = d + 0.05; // out past the ledge of the wall over it, or from above that would hide the word
       this.box(s, w, c - r, c + r, z + 0.04, z + tall - 0.05, 0, d, wood);
       // A ledge over it that keeps the rain off, a small one under it.
       this.box(s, w, c - r - 0.04, c + r + 0.04, z + tall - 0.05, z + tall, 0, d + 0.02, wood, { top: 0.015 });
       this.box(s, w, c - r - 0.02, c + r + 0.02, z, z + 0.04, 0, d + 0.02, wood);
-      const y0 = z + 0.045 + (tall - 0.095 - high) / 2;
-      const near = this.shops <= DRESSED;
-      for (const q of strokes) {
-        const p = q.map(([x, y]): HousePoint => [c + x, y0 + y]);
-        s.face(p.map(([x, y]) => w.at(x, y, out)), p.map(([x, y]) => [x + f, y]), ink, 1, w.way(0, 0, 1));
-        if (!near) continue;
-        // Its sides, and the shade it throws on the board, down to one side.
-        p.forEach((a, i) => { const b = p[(i + 1) % 4]!, l = Math.hypot(b[0] - a[0], b[1] - a[1]); s.face([w.at(a[0], a[1], d), w.at(b[0], b[1], d), w.at(b[0], b[1], out), w.at(a[0], a[1], out)], [[0, 0], [l, 0], [l, 0.05], [0, 0.05]], ink, 0.45, w.way((b[1] - a[1]) / l, -(b[0] - a[0]) / l, 0)); });
-        s.face(p.map(([x, y]) => w.at(x + 0.022, y - 0.028, d + 0.002)), p.map(([x, y]) => [x + f, y]), wood, 0.12, w.way(0, 0, 1));
-      }
+      this.raised(s, w, strokes, c, z + 0.045 + (tall - 0.095 - high) / 2, d, out, ink, this.shops <= DRESSED, { material: wood, by: [0.022, -0.028] });
     }
     if (shop.cloth) for (const h of wins) this.awning(s, w, h.x0 - 0.1, h.x1 + 0.1, h.z1 - 0.03, this.m(shop.cloth.material), this.m('~cream'), shop.cloth.striped, this.m('~board'), this.shops <= DRESSED);
+  }
+
+  /**
+   * A word's strokes (shops.ts) round `c` along the wall, their foot at `y0`, standing from `d` to `out`. `near`: with their sides, and,
+   * on a board, the shade each throws on it, down to one side.
+   */
+  private raised(s: Solid, w: Wall, strokes: HousePoint[][], c: number, y0: number, d: number, out: number, ink: number, near: boolean, shade?: { material: number; by: HousePoint }) {
+    const f = w.shift;
+    for (const q of strokes) {
+      const p = q.map(([x, y]): HousePoint => [c + x, y0 + y]);
+      s.face(p.map(([x, y]) => w.at(x, y, out)), p.map(([x, y]) => [x + f, y]), ink, 1, w.way(0, 0, 1));
+      if (!near) continue;
+      p.forEach((a, i) => { const b = p[(i + 1) % 4]!, l = Math.hypot(b[0] - a[0], b[1] - a[1]); s.face([w.at(a[0], a[1], d), w.at(b[0], b[1], d), w.at(b[0], b[1], out), w.at(a[0], a[1], out)], [[0, 0], [l, 0], [l, 0.05], [0, 0.05]], ink, 0.45, w.way((b[1] - a[1]) / l, -(b[0] - a[0]) / l, 0)); });
+      if (shade) s.face(p.map(([x, y]) => w.at(x + shade.by[0], y + shade.by[1], d + 0.002)), p.map(([x, y]) => [x + f, y]), shade.material, 0.12, w.way(0, 0, 1));
+    }
+  }
+
+  /** Which piece something from z0 to z1 is in; null when it reaches over the home's floor or ceiling, where the house comes apart. */
+  private whole([z0, z1]: HouseSpan): 'below' | 'home' | 'above' | null { const piece = this.piece(z0 + EPS); return this.piece(z1 - EPS) === piece ? piece : null; }
+
+  /** A sign of the file's own: its words in raised letters, on its board when it has one. */
+  private sign(w: Wall, g: HouseSign) {
+    const box = signBox(g), piece = this.whole(box.z);
+    if (!piece) return;
+    const s = this.solid[piece], back = g.board === undefined ? 0 : BOARD_OUT, k = g.size / 0.42;
+    s.before = [box.x[0], g.x, box.x[1]].some((x) => this.before(w, x, piece));
+    if (g.board !== undefined) this.box(s, w, box.x[0], box.x[1], box.z[0], box.z[1], 0, back, this.m(g.board));
+    this.raised(s, w, wordStrokes(g.text, g.size).strokes, g.x, g.z, back, back + Math.max(0.012, Math.min(0.05, g.size * 0.12)), this.m(g.letters), !this.bare,
+      g.board === undefined ? undefined : { material: this.m(g.board), by: [0.022 * k, -0.028 * k] });
+    s.before = false;
+  }
+
+  /**
+   * A door panel: a small box on the wall with a status light, and on its face three by four keys, a round field to hold a tag to with a
+   * pale wave mark, or both. No key has a digit on it. A house with no room for their materials has the light in the keys' and the mark in the box's.
+   */
+  private panel(w: Wall, a: HouseAccess) {
+    const box = accessBox(a), piece = this.whole(box.z);
+    if (!piece) return;
+    const s = this.solid[piece], [x0, x1] = box.x, [z0, z1] = box.z, out = ACCESS_SIZE[2], d = out + 0.002, key = this.m(a.keys), code = a.how !== 'tag', tag = a.how !== 'code';
+    const led = this.mats['~led'] === undefined ? key : this.m('~led'), mark = this.mats['~wave'] === undefined ? this.m(a.body) : this.m('~wave');
+    s.before = this.before(w, a.x, piece);
+    this.box(s, w, x0, x1, z0, z1, 0, out, this.m(a.body));
+    this.rect(s, w, a.x - 0.018, a.x + 0.018, z1 - 0.028, z1 - 0.012, d, led);
+    // Keys alone have the whole face, under a tag field only its lower half.
+    const high = tag ? 0.03 : 0.05, foot = tag ? 0.018 : 0.03;
+    if (code) for (let row = 0; row < 4; row++) for (let col = 0; col < 3; col++) {
+      const x = a.x - 0.0775 + col * 0.055, z = z0 + foot + row * (high + (tag ? 0.006 : 0.014));
+      this.rect(s, w, x, x + 0.045, z, z + high, d, key, 0.8);
+    }
+    if (tag) {
+      const r = code ? 0.058 : 0.08, zm = z0 + (code ? 0.22 : 0.14);
+      const disc = Array.from({ length: 16 }, (_, i): HousePoint => [a.x + Math.cos((i / 16) * 2 * Math.PI) * r, zm + Math.sin((i / 16) * 2 * Math.PI) * r]);
+      s.face(disc.map(([x, z]) => w.at(x, z, d)), disc, key, 0.9, w.way(0, 0, 1));
+      // Three short arcs, one outside the other.
+      for (let ring = 1; ring <= 3; ring++) for (let i = 0; i < 3; i++) {
+        const at = (k: number, q: number): HousePoint => { const t = ((k / 3) * 2 - 1) * 0.85; return [a.x - 0.35 * r + Math.cos(t) * q, zm + Math.sin(t) * q]; }, q = ring * 0.34 * r, half = 0.06 * r;
+        const p = [at(i, q - half), at(i, q + half), at(i + 1, q + half), at(i + 1, q - half)];
+        s.face(p.map(([x, z]) => w.at(x, z, d + 0.001)), p, mark, 1, w.way(0, 0, 1));
+      }
+    }
+    s.before = false;
   }
 
   /**
@@ -608,11 +664,11 @@ class Builder {
     }
   }
 
-  private bay(w: Wall, b: HouseBay, edge: number) {
+  private bay(w: Wall, b: HouseBay, edge: number, named: boolean) {
     const line = bayLine(b), [z0, z1] = b.z;
     line.slice(1).forEach((q, i) => {
       const f = b.faces[Math.min(i, b.faces.length - 1)]!;
-      this.face(w.between(line[i]!, q), z0, z1, f, [], { edge, at: (b.x[0] + b.x[1]) / 2, dim: i === 0 || i === line.length - 2 ? 0.92 : 1 });
+      this.face(w.between(line[i]!, q), z0, z1, f, [], { edge, at: (b.x[0] + b.x[1]) / 2, dim: i === 0 || i === line.length - 2 ? 0.92 : 1, named });
     });
     const mid = (b.x[0] + b.x[1]) / 2, shrink = (k: number, o: number): HousePoint[] => line.map(([x, d]) => [mid + (x - mid) * k, d * o]);
     const low = this.solid[this.piece(z0 - 0.05)], high = this.solid[this.piece(z1 + 0.05)];
@@ -1239,9 +1295,13 @@ class Builder {
           ...(f.bays ?? []).map((y) => ({ x0: y.x[0], x1: y.x[1], z0: y.z[0] - (y.foot?.down ?? 0) - 0.6, z1: y.z[1] })),
           ...(f.balconies ?? []).filter((y) => y.out > 0.3).flatMap((y) => y.z.map((z) => ({ x0: y.x[0], x1: y.x[1], z0: z - 0.9, z1: z }))),
         ];
-        this.face(w, b.foot, b.top, f, taken, { edge: e, before, roofed: true, over, drips, nooks, stains: b.floors.length < 11 });
-        for (const y of f.bays ?? []) this.bay(w, y, e);
+        const named = !!f.signs?.length;
+        this.face(w, b.foot, b.top, f, taken, { edge: e, before, roofed: true, over, drips, nooks, stains: b.floors.length < 11, named });
+        for (const y of f.bays ?? []) this.bay(w, y, e, named);
         for (const y of f.balconies ?? []) for (const z of y.z) this.balcony(w, y, z);
+        // After the wall itself: the home's own front (front.ts) takes its plaster from what it meets first.
+        for (const g of f.signs ?? []) this.sign(w, g);
+        for (const a of f.access ?? []) this.panel(w, a);
       }
       for (const t of b.trims ?? []) this.trim(b, t);
       this.quoins(b);

@@ -32,6 +32,11 @@ The browser reads it (`lib/place-file.ts`) and trusts none of it:
 - Passwords, big-file (ZIP64) and split archives, and any way of packing but the two normal ones are refused.
 - Only `.json`, `.jpg`, `.jpeg` and `.webp` are read. Anything else is left out, and the card says which.
 
+`street.json` may list what is on each ground floor (shops, doors, garages, their signs; docs/STREET.md "Shop fronts
+and signs") and `house.json` may give signs and code panels of its own (docs/BUILDING.md "Shops"). The pack is private,
+so it is the one place where real shop names may stand. Even there, signs are for businesses and plain notices: never a
+resident's name, a door code or a phone number. There is no field for a code.
+
 ## Pictures
 
 Kept as they are, not drawn again, so a picture keeps its sharpness and its colours. Before sending, the browser takes

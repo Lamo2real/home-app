@@ -1,10 +1,11 @@
 /**
  * The shops in a house's ground floor (docs/BUILDING.md "Shops"): which shop is behind which window, its word in raised letters on a
- * painted board, and its awning. Two windows beside each other are one shop, and no two shops beside each other sell the same. The words say what is
- * sold, never a name. What is seen through the glass is drawn in the shader (SHOP_GLSL).
+ * painted board, and its awning. Two windows beside each other are one shop, and no two shops beside each other sell the same. These words say what is
+ * sold, never a name; a front with signs of its own (the HouseSpec) has none of them. What is seen through the glass is drawn in the shader (SHOP_GLSL).
  */
 import type { HouseMaterial, HousePoint, HouseSpec } from '../../lib/house-spec';
 import { HOUSE_LIMITS } from '../../lib/house-spec';
+import { LETTER_GAP, lettersWide, STROKE, strokeLetters } from '../../lib/stroke-letters';
 
 /** What the shader knows a shop by: its place in this list. `board`: the painted board its word stands on. `cloth`: its awning, one colour or striped with cream. */
 export const SHOPS: readonly { word: string; board: string; cloth?: { material: string; striped: boolean } }[] = [
@@ -23,14 +24,22 @@ const OWN: Record<string, HouseMaterial> = {
   '~green': { kind: 'plain', colour: '#263f30', rough: 0.95 },
   '~cream': { kind: 'plain', colour: '#cfc3a6', rough: 0.95 },
 };
-/** How softly a shop's letters, their board and its cloth are lit at night: small lamps over the board, the window's light through the cloth. */
-const GLOWS: Record<string, number> = { '~letters': 0.5, '~board': 0.2, '~wine': 0.2, '~red': 0.12, '~green': 0.12, '~cream': 0.09 };
+/** What a door panel has of its own: its status light, and the pale mark on the field a tag is held to. */
+const PANELS: Record<string, HouseMaterial> = {
+  '~led': { kind: 'plain', colour: '#37d967', rough: 0.3 },
+  '~wave': { kind: 'plain', colour: '#dfe3e6', rough: 0.5 },
+};
+/** How softly a shop's letters, their board and its cloth are lit at night: small lamps over the board, the window's light through the cloth. A panel's light shines. */
+const GLOWS: Record<string, number> = { '~letters': 0.5, '~board': 0.2, '~wine': 0.2, '~red': 0.12, '~green': 0.12, '~cream': 0.09, '~led': 1, '~wave': 0.25 };
 /** The same for each of a house's materials, in their order: 0 for its own. */
 export const shopGlows = (names: string[]): number[] => names.map((n) => GLOWS[n] ?? 0);
-/** A house's materials, with those of its shops when it has any and there is room for them. */
+/** A house's materials, with those of its shops and its door panels when it has any and there is room for them. */
 export function houseMaterials(spec: HouseSpec): Record<string, HouseMaterial> {
-  const own = Object.keys(spec.materials).length + Object.keys(OWN).length <= HOUSE_LIMITS.materials && Object.values(spec.windows).some((w) => w.kind === 'shop');
-  return own ? { ...spec.materials, ...OWN } : spec.materials;
+  let all = spec.materials;
+  const add = (more: Record<string, HouseMaterial>) => { if (Object.keys(all).length + Object.keys(more).length <= HOUSE_LIMITS.materials) all = { ...all, ...more }; };
+  if (Object.values(spec.windows).some((w) => w.kind === 'shop')) add(OWN);
+  if (spec.bodies.some((b) => b.fronts.some((f) => f.access?.length))) add(PANELS);
+  return all;
 }
 
 /** So many shops of a house have raised letters and cloth in folds: the rest of a very big one are simpler. */
@@ -49,27 +58,9 @@ export function shopsOf(middles: { at: number; x: number }[]): number[][] {
 /** The `turn`-th shop of a house: what it sells. */
 export const sortOf = (turn: number): number => (turn * 2) % SHOPS.length;
 
-/** Every letter the words need, as lines in a box one high. */
-const LETTERS: Record<string, { wide: number; lines: number[][] }> = {
-  A: { wide: 0.62, lines: [[0, 0, 0.31, 1, 0.62, 0], [0.12, 0.33, 0.5, 0.33]] },
-  B: { wide: 0.55, lines: [[0, 0, 0, 1, 0.38, 1, 0.5, 0.88, 0.5, 0.64, 0.38, 0.52, 0, 0.52], [0.38, 0.52, 0.55, 0.4, 0.55, 0.13, 0.42, 0, 0, 0]] },
-  C: { wide: 0.56, lines: [[0.56, 0.84, 0.42, 1, 0.14, 1, 0, 0.84, 0, 0.16, 0.14, 0, 0.42, 0, 0.56, 0.16]] },
-  E: { wide: 0.48, lines: [[0.48, 1, 0, 1, 0, 0, 0.48, 0], [0, 0.52, 0.42, 0.52]] },
-  F: { wide: 0.48, lines: [[0.48, 1, 0, 1, 0, 0], [0, 0.52, 0.42, 0.52]] },
-  H: { wide: 0.56, lines: [[0, 0, 0, 1], [0.56, 0, 0.56, 1], [0, 0.52, 0.56, 0.52]] },
-  K: { wide: 0.56, lines: [[0, 0, 0, 1], [0.54, 1, 0, 0.4], [0.17, 0.59, 0.56, 0]] },
-  L: { wide: 0.46, lines: [[0, 1, 0, 0, 0.46, 0]] },
-  O: { wide: 0.58, lines: [[0.15, 0, 0.43, 0, 0.58, 0.16, 0.58, 0.84, 0.43, 1, 0.15, 1, 0, 0.84, 0, 0.16, 0.15, 0]] },
-  R: { wide: 0.55, lines: [[0, 0, 0, 1, 0.4, 1, 0.54, 0.86, 0.54, 0.64, 0.4, 0.5, 0, 0.5], [0.3, 0.5, 0.55, 0]] },
-  S: { wide: 0.55, lines: [[0.54, 0.86, 0.42, 1, 0.14, 1, 0, 0.86, 0, 0.66, 0.12, 0.54, 0.43, 0.46, 0.55, 0.34, 0.55, 0.14, 0.42, 0, 0.14, 0, 0, 0.14]] },
-  T: { wide: 0.56, lines: [[0, 1, 0.56, 1], [0.28, 1, 0.28, 0]] },
-  W: { wide: 0.84, lines: [[0, 1, 0.21, 0, 0.42, 0.85, 0.63, 0, 0.84, 1]] },
-  Y: { wide: 0.58, lines: [[0, 1, 0.29, 0.48, 0.58, 1], [0.29, 0.48, 0.29, 0]] },
-};
-const GAP = 0.24, THICK = 0.145;
 /** A word's strokes, each four corners counter-clockwise, in a line `high` metres high round x = 0; and how wide it is. */
 export function wordStrokes(word: string, high: number): { strokes: HousePoint[][]; wide: number } {
-  const all = [...word].map((c) => LETTERS[c]!), wide = all.reduce((n, l) => n + l.wide + GAP, -GAP), strokes: HousePoint[][] = [], h = THICK / 2;
+  const all = strokeLetters(word), wide = lettersWide(all), strokes: HousePoint[][] = [], h = STROKE / 2;
   let x = -wide / 2;
   for (const l of all) {
     for (const line of l.lines) for (let i = 0; i < line.length - 2; i += 2) {
@@ -77,7 +68,7 @@ export function wordStrokes(word: string, high: number): { strokes: HousePoint[]
       // Each a little longer than its line, so two meet in a corner.
       strokes.push([[a - u * 0.6 + v, b - v * 0.6 - u], [c + u * 0.6 + v, d + v * 0.6 - u], [c + u * 0.6 - v, d + v * 0.6 + u], [a - u * 0.6 - v, b - v * 0.6 + u]].map(([p, q]): HousePoint => [(x + p!) * high, q! * high]));
     }
-    x += l.wide + GAP;
+    x += l.wide + LETTER_GAP;
   }
   return { strokes, wide: wide * high };
 }

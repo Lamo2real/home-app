@@ -7,11 +7,16 @@ import { LOOK } from './pack';
 import { Solid, chance, linear } from './solid';
 
 type Tone = [number, number, number];
+/**
+ * A look beside those of the model files (`LOOK`): the part takes the thing's own colour from the street's data
+ * (`StreetThing.colors`), matte, with no sheen as lacquer has (crowd.ts).
+ */
+export const TINT = 14;
 /** Corners with a colour and a look, as the packed models have them. */
 export class Shape {
   private readonly s = new Solid({ tone: 4, look: 4 });
   private more(c: Tone, rough: number, kind: number, metal = 0): number[][] { return [[...c, 1], [rough * 255, metal * 255, kind, 0]]; }
-  box(x: number, y: number, z: number, w: number, h: number, d: number, c: Tone, rough = 0.7, kind: number = LOOK.plain, metal = 0): this { this.s.box(x, y, z, w / 2, h / 2, d / 2, 1, 0, this.more(c, rough, kind, metal), ''); return this; }
+  box(x: number, y: number, z: number, w: number, h: number, d: number, c: Tone, rough = 0.7, kind: number = LOOK.plain, metal = 0, skip = ''): this { this.s.box(x, y, z, w / 2, h / 2, d / 2, 1, 0, this.more(c, rough, kind, metal), skip); return this; }
   /** A pole or a drum: `n` sides, wider or narrower at the top. */
   pole(x: number, y0: number, y1: number, z: number, r0: number, r1: number, c: Tone, n = 8, rough = 0.6, kind: number = LOOK.plain, metal = 0, cap = true): this {
     const m = this.more(c, rough, kind, metal), low: number[] = [], high: number[] = [];
@@ -55,14 +60,26 @@ export class Shape {
     return this;
   }
   /** Half a ball on the flat, `r` wide and `h` high. */
-  bowl(x: number, y: number, z: number, r: number, h: number, c: Tone, rough: number, n = 14, rows = 4): this {
-    const m = this.more(c, rough, LOOK.plain), v: number[][] = [];
+  bowl(x: number, y: number, z: number, r: number, h: number, c: Tone, rough: number, n = 14, rows = 4, kind: number = LOOK.plain): this {
+    const m = this.more(c, rough, kind), v: number[][] = [];
     for (let j = 0; j <= rows; j++) { const a = (j / rows) * 0.5 * Math.PI, row: number[] = []; for (let i = 0; i <= n; i++) { const w = (i / n) * Math.PI * 2, k = Math.cos(a), up = (Math.sin(a) * r) / h, l = Math.hypot(k, up); row.push(this.s.corner(x + Math.cos(w) * k * r, y + Math.sin(a) * h, z + Math.sin(w) * k * r, (Math.cos(w) * k) / l, up / l, (Math.sin(w) * k) / l, ...m)); } v.push(row); }
     for (let j = 0; j < rows; j++) for (let i = 0; i < n; i++) { this.s.tri(v[j]![i]!, v[j + 1]![i]!, v[j + 1]![i + 1]!); this.s.tri(v[j]![i]!, v[j + 1]![i + 1]!, v[j]![i + 1]!); }
     return this;
   }
   /** A flat round plate that looks to the south. */
   disc(x: number, y: number, z: number, r: number, c: Tone, n = 16, kind: number = LOOK.plain): this { const m = this.more(c, 0.6, kind), v: number[] = []; for (let i = 0; i < n; i++) { const w = (i / n) * Math.PI * 2; v.push(this.s.corner(x + Math.cos(w) * r, y + Math.sin(w) * r, z, 0, 0, 1, ...m)); } for (let i = 1; i + 1 < n; i++) this.s.tri(v[0]!, v[i]!, v[i + 1]!); return this; }
+  /** A flat rectangle that looks to the south, `w` wide and `h` high. */
+  plate(x: number, y: number, z: number, w: number, h: number, c: Tone, rough = 0.7, kind: number = LOOK.plain): this { this.s.face([[x - w / 2, y - h / 2, z], [x + w / 2, y - h / 2, z], [x + w / 2, y + h / 2, z], [x - w / 2, y + h / 2, z]], ...this.more(c, rough, kind)); return this; }
+  /** A flat rectangle that looks up, `w` wide and `d` deep. */
+  top(x: number, y: number, z: number, w: number, d: number, c: Tone, rough = 0.7, kind: number = LOOK.plain): this { this.s.face([[x - w / 2, y, z + d / 2], [x + w / 2, y, z + d / 2], [x + w / 2, y, z - d / 2], [x - w / 2, y, z - d / 2]], ...this.more(c, rough, kind)); return this; }
+  /** A wheel: a drum that lies across, from `x0` to `x1`. */
+  wheel(x0: number, x1: number, y: number, z: number, r: number, c: Tone, n = 8, rough = 0.9): this {
+    const m = this.more(c, rough, LOOK.plain), at = (x: number, i: number) => { const w = (i / n) * Math.PI * 2; return [x, y + Math.sin(w) * r, z + Math.cos(w) * r]; };
+    for (let i = 0; i < n; i++) this.s.face([at(x0, i), at(x1, i), at(x1, i + 1), at(x0, i + 1)], ...m);
+    this.s.face(Array.from({ length: n }, (_, i) => at(x0, i)), ...m);
+    this.s.face(Array.from({ length: n }, (_, i) => at(x1, n - i)), ...m);
+    return this;
+  }
   /** Colours are kept as the models have them: 0..1, linear. */
   done(): THREE.BufferGeometry { return this.s.geometry(); }
 }
@@ -282,4 +299,127 @@ export function ready(g: THREE.BufferGeometry, round = false): THREE.BufferGeome
     for (let i = 0; i < p.count; i++) if (kind(i) === LOOK.cloth || kind(i) === LOOK.trousers) { const s = sums.get(key(i)); if (s && s.lengthSq() > 1e-12) { b.copy(s).normalize(); normal.setXYZ(i, b.x, b.y, b.z); } }
   }
   return g;
+}
+
+// ---------- bins, a keypad post and what stands in a yard (docs/STREET.md "Shop fronts and signs")
+// Each in two forms: as seen from a window across, and for a handful of corners from far off.
+
+const BLACK = linear('#0b0c0d'), PALE = linear('#c9cbc6'), SAND = linear('#c3ab7c');
+/** Shades of the thing's own colour. */
+const OWN: Tone = [1, 1, 1], OWN_DIM: Tone = [0.8, 0.8, 0.8];
+
+/** A waste basket on a post: a tapered basket with a dark mouth under a small hood. */
+export function litter(far = false): THREE.BufferGeometry {
+  const s = new Shape();
+  if (far) return s.pole(0, 0, 0.6, -0.04, 0.04, 0.04, DARK, 3, 0.6, LOOK.plain, 0, false).pole(0, 0.52, 0.98, 0, 0.18, 0.24, OWN, 4, 0.6, TINT, 0, false).pole(0, 1.08, 1.18, 0, 0.26, 0.08, OWN_DIM, 4, 0.6, TINT).done();
+  s.pole(0, 0, 1.13, -0.21, 0.035, 0.035, DARK, 6, 0.5, LOOK.plain, 0.4, false).box(0, 0.76, -0.19, 0.08, 0.06, 0.06, DARK, 0.6);
+  s.pole(0, 0.5, 0.97, 0.02, 0.165, 0.21, OWN, 12, 0.6, TINT, 0, false).pole(0, 0.95, 1.0, 0.02, 0.225, 0.225, OWN_DIM, 12, 0.5, TINT, 0, false);
+  // What is in it is dark, and the hood stands clear over it: the gap between them is the mouth.
+  s.pole(0, 0.95, 0.956, 0.02, 0.212, 0.212, BLACK, 12, 0.95);
+  return s.loft([[1.1, 0.24, 0.24, 0.02], [1.16, 0.19, 0.19, 0.02], [1.19, 0.01, 0.01, 0.02]], OWN_DIM, 0.5, TINT, 12).done();
+}
+/** A recycling container, 1.2 m square and 1.6 high: a grey body, a coloured lid, and a mouth in front, round or a slot. */
+export function container(slot: boolean, far = false): THREE.BufferGeometry {
+  const s = new Shape(), body = linear('#8b908e');
+  if (far) {
+    s.box(0, 0.72, 0, 1.16, 1.44, 1.16, body, 0.7).box(0, 1.52, 0, 1.2, 0.16, 1.2, OWN, 0.5, TINT);
+    return s.plate(0, slot ? 1.2 : 1.14, 0.583, slot ? 0.66 : 0.3, slot ? 0.12 : 0.3, BLACK, 0.95).done();
+  }
+  s.box(0, 0.05, 0, 1.02, 0.1, 1.02, DARK, 0.9).box(0, 0.76, 0, 1.14, 1.32, 1.14, body, 0.7);
+  s.box(0, 1.47, 0, 1.2, 0.1, 1.2, OWN, 0.5, TINT).box(0, 1.55, 0, 0.92, 0.06, 0.92, OWN_DIM, 0.5, TINT).box(0, 1.6, 0, 0.18, 0.04, 0.07, DARK, 0.6);
+  if (slot) s.plate(0, 1.2, 0.574, 0.76, 0.22, OWN, 0.6, TINT).plate(0, 1.2, 0.577, 0.62, 0.08, BLACK, 0.95);
+  else s.disc(0, 1.14, 0.574, 0.21, OWN, 14, TINT).disc(0, 1.14, 0.577, 0.14, BLACK, 14);
+  return s.plate(0, 0.66, 0.574, 0.44, 0.3, PALE, 0.6).plate(0, 0.74, 0.577, 0.32, 0.06, OWN, 0.6, TINT).done();
+}
+/** A wheeled yard bin: wider at the top, a sloped lid, two wheels at the back and a grip over them. */
+export function wheelie(far = false): THREE.BufferGeometry {
+  const s = new Shape(), tyre = linear('#141516');
+  if (far) return s.side([[-0.31, 1.07], [-0.21, 0.12], [0.24, 0.03], [0.32, 1.01]], 0.52, -0.03, OWN, 0.6, TINT).side([[-0.24, 0.2], [-0.33, 0.01], [-0.15, 0.01]], 0.56, 0, tyre, 0.9, LOOK.plain).done();
+  // Side views go round: back top, back foot, front foot, front top.
+  s.side([[-0.29, 0.97], [-0.2, 0.12], [0.24, 0.03], [0.31, 0.97]], 0.5, -0.04, OWN_DIM, 0.6, TINT).side([[-0.34, 1.08], [-0.34, 0.97], [0.34, 0.97], [0.34, 1.02]], 0.6, 0, OWN, 0.45, TINT);
+  for (const k of [-1, 1]) s.wheel(k * 0.29 - 0.03, k * 0.29 + 0.03, 0.1, -0.24, 0.1, tyre).rod([k * 0.22, 1.02, -0.32], [k * 0.22, 1.05, -0.39], 0.016, DARK, 0.6);
+  return s.rod([-0.25, 1.05, -0.39], [0.25, 1.05, -0.39], 0.018, DARK, 0.6).done();
+}
+/** A post with a keypad for a drive: twelve keys, a field for a tag with a wave on it, and a small green light. No digits are ever shown. */
+export function reader(far = false): THREE.BufferGeometry {
+  const s = new Shape();
+  if (far) return s.pole(0, 0, 1.2, 0, 0.045, 0.045, OWN_DIM, 3, 0.5, TINT, 0, false).pole(0, 1.2, 1.46, 0, 0.09, 0.09, OWN, 4, 0.5, TINT).done();
+  s.box(0, 0.01, 0, 0.18, 0.02, 0.18, DARK, 0.8).box(0, 0.61, 0, 0.07, 1.2, 0.07, OWN_DIM, 0.5, TINT);
+  s.box(0, 1.33, 0, 0.16, 0.26, 0.07, OWN, 0.5, TINT).box(0, 1.475, 0.01, 0.18, 0.03, 0.11, DARK, 0.5).plate(0, 1.325, 0.036, 0.13, 0.22, BLACK, 0.5);
+  for (let row = 0; row < 4; row++) for (const x of [-0.036, 0, 0.036]) s.plate(x, 1.235 + row * 0.033, 0.037, 0.027, 0.024, PALE, 0.5);
+  s.plate(-0.008, 1.395, 0.037, 0.082, 0.052, linear('#3c4449'), 0.4);
+  for (let k = 0; k < 3; k++) s.plate(-0.022 + k * 0.014, 1.395, 0.038, 0.005, 0.014 + k * 0.012, PALE, 0.5);
+  return s.plate(0.048, 1.42, 0.037, 0.012, 0.012, linear('#2ad08a'), 0.3, LOOK.head).done();
+}
+/** A planter a metre long: a box on two feet, a rim round dark soil, and low leafy mounds. */
+export function planter(far = false): THREE.BufferGeometry {
+  const s = new Shape(), leaf = [linear('#41602f'), linear('#587a3a'), linear('#35502c')];
+  if (far) {
+    s.box(0, 0.23, 0, 1, 0.46, 0.43, OWN, 0.9, TINT, 0, 'b');
+    for (const [i, x] of [-0.3, 0, 0.3].entries()) s.bowl(x, 0.46, 0, 0.19, 0.2 + (i % 2) * 0.06, leaf[i]!, 0.95, 5, 1, LOOK.leaf);
+    return s.done();
+  }
+  for (const x of [-0.38, 0.38]) s.box(x, 0.025, 0, 0.08, 0.05, 0.38, DARK, 0.9);
+  s.box(0, 0.24, 0, 0.96, 0.38, 0.39, OWN_DIM, 0.9, TINT);
+  for (const z of [-0.19, 0.19]) s.box(0, 0.45, z, 1, 0.05, 0.05, OWN, 0.8, TINT);
+  for (const x of [-0.475, 0.475]) s.box(x, 0.45, 0, 0.05, 0.05, 0.33, OWN, 0.8, TINT);
+  s.top(0, 0.445, 0, 0.91, 0.34, linear('#2e231a'), 0.95);
+  [[-0.3, 0.01, 0.19, 0.18], [-0.07, -0.02, 0.2, 0.27], [0.16, 0.02, 0.19, 0.2], [0.34, -0.01, 0.15, 0.23]].forEach(([x, z, r, h], i) => s.bowl(x!, 0.44, z!, r!, h!, leaf[i % 3]!, 0.95, 6, 2, LOOK.leaf));
+  return s.done();
+}
+/**
+ * A clump of flowers 0.8 m wide: low leaves of the leaf picture and blooms over them, which take the thing's own
+ * colour. It is drawn with the bushes' material (crowd.ts `wood`): in winter the blooms are gone and the leaves brown.
+ */
+export function flowers(far = false): THREE.BufferGeometry {
+  const s = new Solid({ tone: 4, look: 4, uv: 2 }), leaves = far ? 5 : 22, blooms = far ? 7 : 24;
+  for (let i = 0; i < leaves; i++) {
+    const w = i * 2.39996, r = Math.sqrt((i + 0.5) / leaves), out = new THREE.Vector3(Math.cos(w), 0, Math.sin(w)), at = out.clone().multiplyScalar(0.2 * r);
+    const way = out.clone().multiplyScalar(0.3 + 0.7 * r).add(new THREE.Vector3(0, 1.1 - 0.6 * r, 0)).normalize(), side = new THREE.Vector3(-out.z, 0, out.x), size = (far ? 0.34 : 0.22) * (0.85 + 0.3 * chance(i, 3)), q = Math.floor(chance(i, 9) * 4), u0 = (q % 2) * 0.5, v0 = q > 1 ? 0.5 : 0, k = 0.95 + 0.35 * chance(i, 5); // the green is the leaf picture's own, as on a bush
+    const v = ([[-0.5, 0], [0.5, 0], [0.5, 1], [-0.5, 1]] as const).map(([x, y]) => { const p = at.clone().addScaledVector(side, x * size).addScaledVector(way, y * size), t = k * (0.75 + 0.35 * y); return s.corner(p.x, Math.max(0.005, p.y), p.z, out.x * 0.5, 0.85, out.z * 0.5, [t, t, t, 1], [240, 0, LOOK.leaf, 0], [u0 + (x + 0.5) * 0.5, v0 + y * 0.5]); });
+    s.tri(v[0]!, v[1]!, v[2]!); s.tri(v[0]!, v[2]!, v[3]!);
+  }
+  for (let i = 0; i < blooms; i++) {
+    const w = i * 2.39996 + 1.1, r = 0.34 * Math.sqrt((i + 0.5) / blooms), x = Math.cos(w) * r, z = Math.sin(w) * r, y = 0.34 - 0.3 * r + 0.08 * chance(i, 11), h = (far ? 0.075 : 0.045) * (0.8 + 0.4 * chance(i, 13)), k = 0.75 + 0.35 * chance(i, 17), lean = 0.3 * chance(i, 19);
+    const v = ([[h, 0], [0, -h], [-h, 0], [0, h]] as const).map(([a, b]) => s.corner(x + a, y - lean * (a * Math.cos(w) + b * Math.sin(w)), z + b, 0, 1, 0, [k, k, k, 1], [200, 0, TINT, 0], [0, 0]));
+    s.tri(v[0]!, v[1]!, v[2]!); s.tri(v[0]!, v[2]!, v[3]!);
+  }
+  return s.geometry();
+}
+/** A sandpit 1.5 m square: four boards, sand in it with a heap, and a board to sit on in two corners. */
+export function sandpit(far = false): THREE.BufferGeometry {
+  const s = new Shape();
+  if (far) return s.box(0, 0.1, 0, 1.5, 0.2, 1.5, OWN, 0.9, TINT).top(0, 0.202, 0, 1.34, 1.34, SAND, 0.95).done();
+  for (const k of [-0.71, 0.71]) s.box(0, 0.12, k, 1.5, 0.24, 0.08, OWN, 0.9, TINT, 0, 'b').box(k, 0.12, 0, 0.08, 0.24, 1.34, OWN_DIM, 0.9, TINT, 0, 'b');
+  s.top(0, 0.16, 0, 1.36, 1.36, SAND, 0.95);
+  for (const k of [-1, 1]) s.top(k * 0.55, 0.245, k * 0.55, 0.4, 0.4, OWN, 0.8, TINT);
+  return s.bowl(0.18, 0.16, -0.14, 0.28, 0.13, SAND, 0.95, 5, 1).done();
+}
+/** A swing for two: a frame of two A-shaped ends and a beam, and two seats on chains. */
+export function swing(far = false): THREE.BufferGeometry {
+  const s = new Shape(), seat = linear('#2b2e31');
+  for (const x of [-1.14, 1.14]) for (const z of [-0.6, 0.6]) s.rod([x, 0.05, z], [x, 2.12, 0], 0.052, OWN, 0.8, TINT);
+  if (far) {
+    s.rod([-1.2, 2.12, 0], [1.2, 2.12, 0], 0.055, OWN_DIM, 0.8, TINT);
+    for (const x of [-0.48, 0.48]) s.plate(x, 1.3, 0, 0.03, 1.56, DARK, 0.6).top(x, 0.52, 0, 0.46, 0.2, seat, 0.7);
+    return s.done();
+  }
+  s.box(0, 2.12, 0, 2.4, 0.1, 0.1, OWN_DIM, 0.8, TINT);
+  for (const x of [-1.14, 1.14]) s.rod([x, 0.85, -0.36], [x, 0.85, 0.36], 0.035, OWN_DIM, 0.8, TINT);
+  for (const x of [-0.48, 0.48]) { s.box(x, 0.5, 0, 0.46, 0.04, 0.18, seat, 0.7); for (const o of [-0.2, 0.2]) s.rod([x + o, 0.52, 0], [x + o, 2.08, 0], 0.012, STEEL, 0.5); }
+  return s.done();
+}
+/** A small pergola, 2.5 by 1.9 m: four posts, two beams, rafters across them and a brace in each corner. */
+export function pergola(far = false): THREE.BufferGeometry {
+  const s = new Shape(), posts = [[-1.12, -0.75], [1.12, -0.75], [-1.12, 0.75], [1.12, 0.75]] as const;
+  if (far) {
+    for (const [x, z] of posts) s.rod([x, 0.07, z], [x, 2.24, z], 0.07, OWN_DIM, 0.85, TINT);
+    for (const z of [-0.75, 0.75]) s.rod([-1.25, 2.26, z], [1.25, 2.26, z], 0.07, OWN, 0.85, TINT);
+    for (let k = 0; k < 5; k++) s.top(-1.05 + k * 0.525, 2.38, 0, 0.08, 1.9, OWN, 0.85, TINT);
+    return s.done();
+  }
+  for (const [x, z] of posts) s.box(x, 1.11, z, 0.11, 2.22, 0.11, OWN_DIM, 0.85, TINT).rod([x, 1.82, z], [x - Math.sign(x) * 0.38, 2.2, z], 0.035, OWN_DIM, 0.85, TINT);
+  for (const z of [-0.75, 0.75]) s.box(0, 2.24, z, 2.5, 0.12, 0.09, OWN, 0.85, TINT);
+  for (let k = 0; k < 6; k++) s.box(-1.1 + k * 0.44, 2.34, 0, 0.06, 0.08, 1.9, OWN, 0.85, TINT);
+  return s.done();
 }

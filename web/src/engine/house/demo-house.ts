@@ -100,8 +100,9 @@ export const DEMO_HOUSE: HouseSpec = {
     iron: { kind: 'plain', colour: '#1d2021', rough: 0.45 },
     slab: { kind: 'plaster', colour: '#b5ad9c' },
     brick: { kind: 'brick', colour: '#8a6352', joint: '#9a8f83' },
+    // Pale letters that show at night, for a sign on the house. A house with shops has room for 26 materials of its own.
+    signink: { kind: 'plain', colour: '#f3ecd8', rough: 0.6, glow: 0.5 },
     cap: { kind: 'plain', colour: '#66615a', rough: 0.8 },
-    pot: { kind: 'plain', colour: '#6f4a3b', rough: 0.9 },
     lift: { kind: 'render', colour: '#b3ab9c' },
   },
   windows: {
@@ -116,6 +117,7 @@ export const DEMO_HOUSE: HouseSpec = {
     shop: { kind: 'shop', width: 2.35, height: 2.7, head: 'segment', rise: 0.4, parts: 3, transom: 1.95, colour: '#2c3a34', reveal: 0.32, sill: { material: 'granite', out: 0.06, height: 0.14 } },
     portal: { kind: 'door', width: 1.9, height: 3.05, head: 'round', parts: 2, transom: 2.15, bars: [1, 3], colour: '#4a2f1c', reveal: 0.42, frame: 0.08, surround: { material: 'cream', width: 0.3, out: 0.12, top: 'key' } },
     plain: { kind: 'window', width: 1.15, height: 1.55, parts: 2, transom: 1.05, colour: '#e6e0d1', reveal: 0.3, surround: { material: 'cream', width: 0.15, out: 0.055, top: 'hood' }, sill: { material: 'slab', out: 0.13, height: 0.1 }, flowers: { box: 'clay', leaves: 'leaves', bloom: 'bloom' } },
+    carport: { kind: 'garage', width: 2.7, height: 2.5, colour: '#46606e', reveal: 0.22, surround: { material: 'cream', width: 0.14, out: 0.05 } },
     yarddoor: { kind: 'door', width: 1.05, height: 2.2, parts: 1, bars: [1, 3], colour: '#3f4f47', reveal: 0.2, lamp: 'iron' },
     balcony: { kind: 'window', width: 1.3, height: 2.15, parts: 2, transom: 1.6, colour: '#e6e0d1', reveal: 0.3, surround: { material: 'cream', width: 0.15, out: 0.055, top: 'hood' }, sill: { material: 'slab', out: 0.05, height: 0.05 } },
     french: { kind: 'window', width: 1.3, height: 2.35, parts: 2, transom: 1.72, colour: '#ece6d8', reveal: 0.17, surround: { material: 'cream', width: 0.17, out: 0.07, top: 'gable' } },
@@ -134,12 +136,15 @@ export const DEMO_HOUSE: HouseSpec = {
       floors: FLOORS,
       fronts: [
         {
+          // The home's own stairs' side, seen from the air: a garage with a code panel by it, and a name over a door (made up).
           edges: [0], walls: street,
+          signs: [{ text: 'Quillmoss Paper', x: 14.55, z: 3.42, size: 0.3, board: 'iron', letters: 'signink' }],
+          access: [{ how: 'code', x: 19.5, z: 1.3, body: 'zinc', keys: 'iron' }],
           windows: [
             { window: 'h18', x: [2.2], z: on(LOW, UP.slice(0, 1)) }, { window: 'h14', x: [5.7], z: on(LOW, UP.slice(0, 1)) }, { window: 'h12', x: [11.9, 14.3, 16.5, 18.7, 20.9], z: on(LOW, UP.slice(0, 1)) },
             { window: 'w18', x: [2.2], z: on(LOW, UP.slice(1)) }, { window: 'w14', x: [5.7], z: on(LOW, UP.slice(1)) }, { window: 'w12', x: [11.9, 14.3, 16.5, 18.7, 20.9], z: on(LOW, UP.slice(1)) },
             { window: 'bath', x: [8.2], z: on(BATH) },
-            { window: 'plain', x: [2.2, 5.7, 8.2, 14.3, 16.5, 18.7, 20.9], z: [1.45] }, { window: 'portal', x: [11.9], z: [0.02] },
+            { window: 'plain', x: [2.2, 5.7, 8.2, 14.3, 20.9], z: [1.45] }, { window: 'portal', x: [11.9], z: [0.02] }, { window: 'carport', x: [17.6], z: [0.02] },
           ],
         },
         { edges: [1], walls: street, windows: [{ window: 'h12', x: [1.6, 4.5, 7.4, 10.3, 13.2, 16.2], z: on(LOW, UP.slice(0, 1)) }, { window: 'w12', x: [1.6, 4.5, 7.4, 10.3, 13.2, 16.2], z: on(LOW, UP.slice(1)) }, { window: 'shop', x: [3, 6.8, 11, 15], z: [0.62] }] },
@@ -167,8 +172,8 @@ export const DEMO_HOUSE: HouseSpec = {
       ],
       roof: { material: 'lid', slopes, dormers: [dormers(0, [2.2, 5.7, 11.9, 16.5, 20.2], TOP), dormers(1, [3, 7.4, 11.7, 16], TOP), dormers(3, [3, 7.2, 11.4], TOP, false), dormers(6, [1.9, 5.4, 8.9], TOP, false)] },
       things: [
-        { kind: 'chimney', at: [-1.2, 0.2], size: [2.2, 0.75, 1.6], material: 'brick', cap: 'cap', pot: 'pot' },
-        { kind: 'chimney', at: [12.9, 9.6], size: [0.75, 2.2, 1.5], material: 'brick', cap: 'cap', pot: 'pot' },
+        { kind: 'chimney', at: [-1.2, 0.2], size: [2.2, 0.75, 1.6], material: 'brick', cap: 'cap', pot: 'sheetside' },
+        { kind: 'chimney', at: [12.9, 9.6], size: [0.75, 2.2, 1.5], material: 'brick', cap: 'cap', pot: 'sheetside' },
         { kind: 'box', at: [11.8, -1], size: [2.6, 2.1, 1.7], material: 'lift', cap: 'zinc' },
         { kind: 'hatch', at: [12.6, 4.6], size: [0.9, 0.9, 0.35], material: 'zinc' },
         { kind: 'cowl', at: [2.4, -0.4], size: [0.42, 0.42, 0.85], material: 'cap' },
@@ -212,10 +217,10 @@ export const DEMO_HOUSE: HouseSpec = {
       ],
       roof: { material: 'lid', slopes: FRONT_SLOPES, dormers: [small(4, [1.9, 5.1, 8.5, 12.3, 17, 21.7, 25.5, 28.9, 32.1]), small(5, [2.6, 6.2, 9.6, 13, 16.4, 19.8, 23.4]), small(2, [4.4, 10, 15.6]), small(1, [6.5, 12.9])] },
       things: [
-        { kind: 'chimney', at: [-7.4, 18.2], size: [2.2, 0.75, 1.5], material: 'brick', cap: 'cap', pot: 'pot' },
-        { kind: 'chimney', at: [3.4, 18], size: [2.6, 0.75, 1.6], material: 'brick', cap: 'cap', pot: 'pot' },
-        { kind: 'chimney', at: [12.6, 18.2], size: [2.2, 0.75, 1.5], material: 'brick', cap: 'cap', pot: 'pot' },
-        { kind: 'chimney', at: [-13.9, 5], size: [0.75, 2, 1.5], material: 'brick', cap: 'cap', pot: 'pot' },
+        { kind: 'chimney', at: [-7.4, 18.2], size: [2.2, 0.75, 1.5], material: 'brick', cap: 'cap', pot: 'sheetside' },
+        { kind: 'chimney', at: [3.4, 18], size: [2.6, 0.75, 1.6], material: 'brick', cap: 'cap', pot: 'sheetside' },
+        { kind: 'chimney', at: [12.6, 18.2], size: [2.2, 0.75, 1.5], material: 'brick', cap: 'cap', pot: 'sheetside' },
+        { kind: 'chimney', at: [-13.9, 5], size: [0.75, 2, 1.5], material: 'brick', cap: 'cap', pot: 'sheetside' },
         { kind: 'hatch', at: [-1.6, 18.4], size: [0.8, 0.8, 0.3], material: 'zinc' },
         { kind: 'cowl', at: [8.2, 18.2], size: [0.42, 0.42, 0.85], material: 'cap' },
         { kind: 'cowl', at: [-13.8, 11], size: [0.42, 0.42, 0.85], material: 'cap' },

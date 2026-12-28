@@ -2,6 +2,7 @@
  * The street in the whole engine (docs/STREET.md "In the app"): it shows round the building and while you walk, never
  * in the tour's blueprint look, and the home's own ground gives way to it. jsdom has no WebGL: a stand-in draws.
  */
+import { DEMO_HOUSE } from '../src/engine/house/demo-house';
 import * as THREE from 'three';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { House } from '../src/engine';
@@ -67,6 +68,17 @@ describe('the street in the engine', () => {
     expect(h.street.triangles).toBeGreaterThan(50_000); expect(h.street.triangles).toBeLessThanOrEqual(600_000);
     const n = h.frames; await new Promise((r) => setTimeout(r, 120)); settle(); expect(h.frames - n).toBeLessThanOrEqual(1); expect(queue).toHaveLength(0);
     h.setStreet(null); settle(); expect(look()).toEqual({ street: false, plate: true });
+    h.dispose();
+  }, LIMIT);
+
+  it('lies at the foot of the home\'s own house, where its file says the pavement is', async () => {
+    const h = await house('building');
+    // A metre more between the pavement and the floors than the building saved in the app works out to.
+    h.setHouse({ ...DEMO_HOUSE, ground: DEMO_HOUSE.ground - 1 }); settle();
+    h.setStreet(spec); await stands(h);
+    const scene = scenes.at(-1)!, at = scene.getObjectByName('street')!.position.y;
+    expect(at).toBeCloseTo(buildingHeights(DEMO_BUILDING).ground - 1);
+    expect(scene.getObjectByName('ground')!.position.y).toBeCloseTo(at - 0.03);
     h.dispose();
   }, LIMIT);
 

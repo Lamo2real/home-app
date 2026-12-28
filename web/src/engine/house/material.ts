@@ -75,7 +75,9 @@ export function houseUniforms(materials: HouseMaterial[], windows: HouseWindow[]
     const o = KINDS[m.kind], tile = m.tile ?? o.tile;
     k.set(m.colour);
     const layer = pictures.layer(m.kind);
-    a[i]!.set(k.r, k.g, k.b, layer < 0 ? layer - (glows[i] ?? 0) : layer); // w: its picture; with none -1, and so much less as it is softly lit at night (shops.ts)
+    // w: its picture, -1 for none; how softly it is lit at night (the file's own, or a shop's: shops.ts) is so much under -1, or 0.4 of it over the picture's number.
+    const lit = m.glow ?? glows[i] ?? 0;
+    a[i]!.set(k.r, k.g, k.b, layer < 0 ? layer - lit : layer + 0.4 * lit);
     k.set(m.joint ?? m.colour);
     b[i]!.set(k.r, k.g, k.b, m.kind === 'brick' ? 1 : 0);
     c[i]!.set(1 / tile[0], 1 / tile[1], m.rough ?? o.rough, m.metal ?? 0);
@@ -588,10 +590,19 @@ Hw hwLook() {
   Hw o; o.colour = B.rgb; o.glow = vec3(0.0); o.glass = 0.0; o.rough = 0.5; o.open = 1.0;
   float glass = 1.0;
   if (kind > 3.5) {
-    // A garage door in broad boards, or a vent's slats.
+    // A garage door in broad sections, or a vent's slats.
     float each = kind > 4.5 ? 0.075 : 0.52, y = fract(p.y / each) * each, line = hwSpan(y, 0.0, kind > 4.5 ? 0.03 : 0.014, a);
     float rim = 1.0 - hwIn(min(min(p.x, S.x - p.x), hwTop(p, S, B.w, C.z)) - 0.06, a);
     o.colour *= mix(1.0, kind > 4.5 ? 0.35 : 0.5, line * (1.0 - rim) * mix(0.3, 1.0, fine)) * (0.94 + 0.08 * hsHash(floor(p.y / each) + s)); o.rough = 0.6;
+    if (kind < 4.5) {
+      // The top edge of each section catches the light, a rubber seal closes it at the foot, and there is a handle to lift it by.
+      o.colour *= 1.0 + 0.25 * hwSpan(y, 0.016, 0.036, a) * (1.0 - rim) * fine;
+      o.colour = mix(o.colour, vec3(0.015), 1.0 - hwIn(p.y - 0.045, a));
+      float x = p.x - S.x * 0.5, grip = hwSpan(x, -0.09, 0.09, a) * hwSpan(p.y, 0.88, 0.915, a);
+      o.colour = mix(o.colour, vec3(0.025), grip);
+      o.colour = mix(o.colour, vec3(0.45), hwSpan(x, -0.08, 0.08, a) * hwSpan(p.y, 0.915, 0.928, a) * fine);
+      o.rough = mix(o.rough, 0.35, grip);
+    }
     return o;
   }
   float sash = D.w;
@@ -902,7 +913,7 @@ reflectedLight.directDiffuse += BRDF_Lambert(material.diffuseColor) * (hsStreet(
 { float k = hsMoon * (stGlowAt.w > 0.0 ? TOWN_LIGHT * stGlowAt.w : 1.0) * (1.0 - hsOut) * (1.0 - 0.7 * hsCutOpen) * (1.0 - step(0.2, hsRoof[int(vHsMat + 0.5)])) * (1.0 - abs(vHsN.y)) * (1.0 - metalnessFactor);
   if (k > 0.0) reflectedLight.indirectDiffuse += k * RECIPROCAL_PI * hsColour / (0.1 + 1.5 * dot(hsColour, vec3(0.2126, 0.7152, 0.0722))) * vec3(0.05, 0.035, 0.023) * (0.5 + 0.9 * ltPools(vHsP, vHsN)) * mix(1.05, 0.55, smoothstep(2.0, 20.0, vHsP.y - hsGround)) * hsOpen; }
 // A shop's board and letters under their small lamps, and its cloth with the window's light behind it.
-{ float own_ = max(-1.0 - hsMatA[int(vHsMat + 0.5)].w, 0.0); if (own_ > 0.0) reflectedLight.directDiffuse += hsColour * vec3(1.0, 0.76, 0.5) * own_ * hsLit * hsGain * (1.0 - hsOut) * (0.25 + 0.75 * vHsShade); }
+{ float w_ = hsMatA[int(vHsMat + 0.5)].w, own_ = w_ < 0.0 ? max(-1.0 - w_, 0.0) : fract(w_) * 2.5; if (own_ > 0.0) reflectedLight.directDiffuse += hsColour * vec3(1.0, 0.76, 0.5) * own_ * hsLit * hsGain * (1.0 - hsOut) * (0.25 + 0.75 * vHsShade); }
 #ifdef LT_LIT
 { float back_ = mix(1.0, ltHeldWall(), 0.75); reflectedLight.directDiffuse *= back_; reflectedLight.indirectDiffuse *= back_; reflectedLight.indirectSpecular *= back_; }
 #endif

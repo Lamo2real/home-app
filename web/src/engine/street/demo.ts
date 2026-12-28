@@ -5,7 +5,7 @@
  */
 import { DEMO_BUILDING, DEMO_SITE } from '../../providers/demo';
 import { buildingHeights, planToEnu } from '../../lib/building';
-import { carColor, type AreaKind, type CarKind, type P2, type RoofKind, type RoofLook, type StreetCar, type StreetHouse, type StreetLamp, type StreetSpec, type StreetThing, type StreetTree, type WallLook, type WindowStyle } from '../../lib/street-spec';
+import { carColor, wallAt, type AreaKind, type CarKind, type FrontSign, type P2, type RoofKind, type RoofLook, type StreetCar, type StreetFront, type StreetHouse, type StreetLamp, type StreetSpec, type StreetThing, type StreetTree, type WallLook, type WindowStyle } from '../../lib/street-spec';
 import { chance } from './solid';
 
 const between = (v: number, a: number, b: number) => a + (b - a) * v;
@@ -192,10 +192,15 @@ export function demoStreet(): StreetSpec {
       if (apart(p)) things.push({ at: p, angle: c.angle + (chance(i, k, 93) < 0.5 ? 0 : 180), kind: 'walker' });
     }
   });
+  // Added late: a thing's colour goes by its place in the list, and hardly any comes after.
+  furniture(things);
+  for (const hole of home.holes) yardExtras(hole, areas, things);
   things.push({ at: [-6, -7.6], angle: 90, kind: 'bike' }, { at: [-4.7, -7.6], angle: 92, kind: 'bike' }, { at: [-5.4, -7.6], angle: 90, kind: 'stand' }, { at: [5.5, -6.4], angle: 0, kind: 'bench' });
   more.forEach((add) => add());
   // Small things at the far end of the quarter are never drawn: left out, so the street keeps to its limits.
   for (let i = things.length; i--;) if (Math.hypot(...things[i]!.at) > 160 && ['bike', 'stand', 'bin', 'box', 'sign'].includes(things[i]!.kind)) things.splice(i, 1);
+  // ---------- what the home's windows look at: the houses are all made, so no number of chance changes for them
+  shopRow(houses);
   // ---------- the town further out
   const far: StreetSpec['far'] = [];
   for (let gx = -15; gx <= 15; gx++) for (let gy = -15; gy <= 15; gy++) {
@@ -211,6 +216,89 @@ export function demoStreet(): StreetSpec {
   for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) cm.push(Math.round(100 * hill(-450 + i * 10, -450 + j * 10)));
   const lane = (w: Way) => { const line: P2[] = []; for (let v = -END; v <= END; v += 14) line.push(bend(w.along === 'n' ? [w.at, v] : [v, w.at])); return { line, width: w.width, pavement: [w.walk, w.walk] as [number, number], paving: 'asphalt' as const, lanes: w.lanes }; };
   return { v: 1, credits: [], latitude: DEMO_SITE.lat, ground: [{ x: -450, y: -450, cell: 10, cols: G, rows: G, cm }], streets: all.map(lane), areas, crossings, home, houses, far, trees, lamps, cars, things, photos: [] };
+}
+
+/** A front with only what differs from a plain window; a sign with only what differs from a plain board. */
+const front = (f: Pick<StreetFront, 'kind' | 'width' | 'height'> & Partial<StreetFront>): Omit<StreetFront, 'at'> => ({
+  trade: 'empty', sill: 0, panes: 2, transom: null, frame: '#2e3236', clad: null, leaf: 'glass', leafColor: '#33383d', door: null, film: null, awning: null, lit: 0.8, warm: 3000, access: null, signs: [], ...f,
+});
+const sign = (s: Pick<FrontSign, 'text' | 'z' | 'size'> & Partial<FrontSign>): FrontSign => ({ how: 'board', font: 'sans', color: '#f4f1e8', back: null, icon: 'none', x: 0, wide: null, glow: 'none', ...s });
+
+/**
+ * The street fronts across from the home's back windows (docs/STREET.md "The sample street"): the two houses on the
+ * other side of the narrow street. Every name is made up. Metres east of the home's pin; the walls stand 37 m north.
+ */
+const FRONTS: readonly [east: number, front: Omit<StreetFront, 'at'>][] = [
+  [-20.9, front({ kind: 'window', width: 1.3, height: 1.6, sill: 1, panes: 2, transom: 0.45, frame: '#e9e2d2', lit: 0.45, warm: 2700 })],
+  [-18.1, front({
+    kind: 'garage', width: 2.9, height: 2.5, panes: 4, frame: '#d9d4c7', clad: '#d9d4c7', leaf: 'steel', leafColor: '#46606e', lit: 0,
+    access: { how: 'code', side: 'right', z: 1.25, color: '#c3c7cb' },
+    signs: [sign({ text: 'No parking', how: 'plate', font: 'bold', color: '#b3261e', back: '#f4f1e8', z: 2.78, size: 0.15 })],
+  })],
+  [-14.9, front({
+    kind: 'door', width: 1.3, height: 2.75, transom: 0.45, frame: '#e9e2d2', clad: '#e9e2d2', leaf: 'wood', leafColor: '#2f5a48', lit: 0.55, warm: 2700,
+    access: { how: 'both', side: 'right', z: 1.3, color: '#c3c7cb' },
+  })],
+  [-10.95, front({
+    kind: 'shop', trade: 'cafe', width: 4.5, height: 2.75, sill: 0.35, panes: 3, transom: 0.5, door: 1, frame: '#f0e6d2', clad: '#7c2f2a', lit: 0.9, warm: 2600,
+    awning: { color: '#8c2f2a', stripe: '#f1e8d5', out: 1.25, drop: 0.2 },
+    signs: [
+      sign({ text: 'Puddle & Crumb', font: 'script', color: '#f7edd6', back: '#7c2f2a', icon: 'cup', z: 3.38, size: 0.31, glow: 'lamps' }),
+      sign({ text: '', how: 'blade', color: '#f7edd6', back: '#7c2f2a', icon: 'cup', x: -2.3, z: 2.95, size: 0.34, glow: 'face' }),
+    ],
+  })],
+  [-6.3, front({
+    kind: 'shop', trade: 'books', width: 4, height: 2.85, sill: 0.35, panes: 3, transom: 0.55, door: 0, frame: '#d8c9a0', clad: '#1f3a30', lit: 0.85, warm: 2900,
+    signs: [sign({ text: 'Tinderleaf Books', font: 'serif', color: '#f0d589', back: '#1f3a30', icon: 'book', z: 3.38, size: 0.31, wide: 4, glow: 'lamps' })],
+  })],
+  [0.4, front({
+    kind: 'gym', trade: 'gym', width: 7, height: 2.6, sill: 0.3, panes: 5, door: 0, frame: '#23262b', clad: '#2b2e33', lit: 1, warm: 4600,
+    film: { from: 0, to: 0.55, color: '#dbe4e8', cover: 0.85 },
+    signs: [sign({ text: 'Bramblewick Gym', how: 'box', font: 'condensed', color: '#ffffff', back: '#1b5a86', icon: 'barbell', z: 3.12, size: 0.44, glow: 'face' })],
+  })],
+  [6.6, front({
+    kind: 'shop', trade: 'flowers', width: 3.6, height: 2.5, sill: 0.4, panes: 2, door: 1, frame: '#31513f', clad: '#e8e2d3', lit: 0.85, warm: 3200,
+    signs: [sign({ text: 'Fernwhistle Flowers', how: 'letters', font: 'slab', color: '#1f4632', icon: 'leaf', z: 3.32, size: 0.27, glow: 'halo' })],
+  })],
+  [10.35, front({ kind: 'window', width: 1.3, height: 1.6, sill: 1, panes: 2, transom: 0.45, frame: '#e9e2d2', lit: 0.3, warm: 2700 })],
+];
+function shopRow(houses: StreetHouse[]): void {
+  for (const [east, f] of FRONTS) {
+    const at: P2 = [east, 37], house = houses.find((h) => (wallAt(h, at)?.off ?? 9) < 0.5);
+    if (!house) continue;
+    const w = wallAt(house, at)!, k = w.along / w.length;
+    (house.fronts ??= []).push({ at: [w.a[0] + (w.b[0] - w.a[0]) * k, w.a[1] + (w.b[1] - w.a[1]) * k], ...structuredClone(f) });
+  }
+}
+
+/** Before those fronts: a row of recycling containers in four colours, and two litter baskets. */
+function furniture(things: StreetThing[]): void {
+  things.push(
+    { at: [11.4, 34.75], angle: 180, kind: 'container', row: 4, colors: ['#2f6b45', '#2a5d8f', '#c9992b', '#6b7075'] },
+    { at: [-8.55, 34.4], angle: 180, kind: 'litter' },
+    { at: [4.4, 34.4], angle: 180, kind: 'litter' },
+  );
+  // Tables stand before the café only, so that no parasol hides another name. Changed where they are in the list: a thing's
+  // colour goes by its place in it.
+  let table = 0;
+  for (const t of things) {
+    if (t.kind !== 'cafe' || t.at[1] < 34 || t.at[1] > 37 || t.at[0] < -13 || t.at[0] > 8.6) continue;
+    if (table < 2) t.at = [table++ ? -9.9 : -12.3, t.at[1]];
+    else { t.kind = 'walker'; t.angle = 90; }
+  }
+}
+
+/** More in the home's own yard: yard bins at the east wall, a small pergola with a planter by it, and flowers in a bed along the south wall. */
+function yardExtras(hole: P2[], areas: { ring: P2[]; kind: AreaKind }[], things: StreetThing[]): void {
+  const xs = hole.map((p) => p[0]), ys = hole.map((p) => p[1]), w = Math.min(...xs), e = Math.max(...xs), s = Math.min(...ys), n = Math.max(...ys);
+  if (e - w < 16 || n - s < 9) return;
+  areas.push({ ring: [[w + 3.8, s + 0.25], [w + 11.6, s + 0.25], [w + 11.6, s + 1.25], [w + 3.8, s + 1.25]], kind: 'bed' });
+  for (const x of [w + 4.4, w + 8.3]) things.push({ at: [x, s + 0.75], angle: 0, kind: 'flowers', row: 4, colors: ['#c8496b', '#e0b43a', '#8f7fd0', '#e9e2ee'] });
+  things.push(
+    { at: [e - 0.55, s + 2.2], angle: 270, kind: 'wheelie', row: 3, colors: ['#3d4347', '#2f6b45', '#2a5d8f'] },
+    { at: [e - 3.5, s + 2.6], angle: 0, kind: 'pergola' },
+    { at: [e - 3.5, s + 0.55], angle: 0, kind: 'planter' },
+  );
 }
 
 /** What people put in a yard: a bed with bushes along its north side and a hedge before it, tables, bikes under the wall, a low lamp. */

@@ -36,7 +36,8 @@ function worst(): StreetSpec {
     cars: [{ at: en(1.8, -2.2), angle: 90, kind: 'suv', color: '#e6e7e8' }, ...s.cars],
     trees: [{ at: en(-3, -1.5), height: 14, crown: 4, kind: 'lime' }, { at: en(3, 2), height: 1.5, crown: 1, kind: 'bush' }, { at: en(-4, 2), height: 9, crown: 2, kind: 'pine' }, ...s.trees],
     lamps: [{ at: en(2.5, 1), height: 5.6, kind: 'post', angle: 0 }, { at: en(-1, -2), height: 8, kind: 'wire', angle: 0 }, { at: en(0, 2), height: 4, kind: 'park', angle: 0 }, ...s.lamps],
-    things: [...(['walker', 'person', 'cafe', 'sign', 'signal', 'bench', 'bike', 'hedge', 'shelter', 'table', 'bin'] as const).map((kind, i) => ({ at: en(-4.5 + i * 0.85, i % 2 ? -0.5 : 0.3), angle: i * 40, kind })), ...s.things],
+    things: [...(['walker', 'person', 'cafe', 'sign', 'signal', 'bench', 'bike', 'hedge', 'shelter', 'table', 'bin'] as const).map((kind, i) => ({ at: en(-4.5 + i * 0.85, i % 2 ? -0.5 : 0.3), angle: i * 40, kind })),
+      ...(['litter', 'container', 'wheelie', 'reader', 'planter', 'flowers', 'sandpit', 'swing', 'pergola'] as const).map((kind, i) => ({ at: en(-4.2 + i, i % 2 ? 1.6 : -1.8), angle: i * 40, kind })), ...s.things],
   };
 }
 
@@ -206,6 +207,30 @@ describe('your home', () => {
     expect(places()).toEqual(['bench 4.7', 'bench 8.0', 'hedge -4.7']);
     keep.set(HOME); look(s);
     expect(places()).toEqual(['bench 8.0']);
+    s.dispose(); keep.dispose();
+  }, 60_000);
+
+  it('asks for every piece of a row: one that runs into your home stops at the wall', () => {
+    // Recycling containers from the yard toward your rooms, one every 1.26 m along the plan's y.
+    const [x0, y0] = en(0, 9), [x1, y1] = en(0, 8);
+    const made: StreetSpec = {
+      ...readStreet(demoStreet()).spec, ground: [], streets: [], houses: [], cars: [], trees: [], lamps: [],
+      things: [{ at: [x0, y0], angle: ((Math.atan2(-(y1 - y0), x1 - x0) * 180) / Math.PI + 360) % 360, kind: 'container', row: 8 }],
+    };
+    const keep = new KeepOut(), s = stand(made, keep), m = new THREE.Matrix4(), p = new THREE.Vector3();
+    const places = () => {
+      const out: number[] = [];
+      s.group.traverse((o) => {
+        const mesh = o as THREE.InstancedMesh;
+        if (mesh.isInstancedMesh && mesh.name.startsWith('street-container')) for (let i = 0; i < mesh.count; i++) { mesh.getMatrixAt(i, m); p.setFromMatrixPosition(m).applyMatrix4(mesh.matrixWorld); out.push(Number(p.z.toFixed(2))); }
+      });
+      return out.sort((a, b) => b - a);
+    };
+    look(s);
+    expect(places()).toEqual([9, 7.74, 6.48, 5.22, 3.96, 2.7, 1.44, 0.18]);
+    keep.set(HOME); look(s);
+    // Your wall is at 3.9 m and the container reaches 0.6 m round its middle.
+    expect(places()).toEqual([9, 7.74, 6.48, 5.22]);
     s.dispose(); keep.dispose();
   }, 60_000);
 

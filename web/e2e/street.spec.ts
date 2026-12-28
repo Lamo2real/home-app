@@ -76,6 +76,23 @@ test('the street stands round the open home, and you see it out of your windows 
   await page.screenshot({ path: `${SHOTS}/street-window-${info.project.name}.png` });
 });
 
+test('a picture at night from the window across from the shop fronts: no errors, and nothing flickers', async ({ page }, info) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  await withStreet(page, 'home');
+  await page.goto('/?demo=1');
+  await stands(page);
+  await page.evaluate(() => { const h = window.__lumen!.house!; h.setWalkCamera('first'); h.walk('office'); });
+  await stands(page);
+  // At the office window, looking down and across the back street at the cafe, the book shop and the gym.
+  await page.evaluate(() => { window.__lumenStore!.setTimeOfDay('night'); window.__lumen!.house!.placeForTests([0.3, 3.75], Math.PI, -0.8); });
+  await settled(page, 1500, 120_000);
+  expect(await drawnAtRest(page, 1000)).toBe(0);
+  await page.screenshot({ path: `${SHOTS}/street-fronts-night-${info.project.name}.png` });
+  expect(errors).toEqual([]);
+});
+
 test('a home from the map: the map is asked only after a press in Settings, once, thanked, and not again on the next visit', async ({ page }, info) => {
   const asked: string[] = [], layout: HomeLayout = { ...structuredClone(SAMPLE), placeholder: false, version: 3, site: FAKE_SITE, building: { footprint: FOOTPRINT, origin: [0, 0], levels: 5, floor: 2, levelHeight: 3, roof: 'flat', osmId: 'way/101' } as Building };
   await signedIn(page);
