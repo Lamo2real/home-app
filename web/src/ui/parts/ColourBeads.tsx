@@ -16,10 +16,13 @@ export type ColourBeadsProps = {
   /** The line under them; when disabled, the reason (`WHITE_ONLY`). */
   why?: string | null;
   onPick: (xy: XY) => void;
+  /** The wheel being dragged, when that is not asked for as a press of a bead is; `onDragEnd` when the hand lets go. */
+  onDrag?: (xy: XY) => void;
+  onDragEnd?: () => void;
   onWhite: (kelvin: number) => void;
 };
 
-export function ColourBeads({ value, disabled, why, onPick, onWhite }: ColourBeadsProps) {
+export function ColourBeads({ value, disabled, why, onPick, onDrag, onDragEnd, onWhite }: ColourBeadsProps) {
   const glow = useGlow();
   const [any, setAny] = useState(false);
   const id = useId();
@@ -41,7 +44,7 @@ export function ColourBeads({ value, disabled, why, onPick, onWhite }: ColourBea
           <Lightbulb size={18} aria-hidden="true" /> Back to white
         </button>
       </div>
-      {any && !disabled && <ColourWheel value={value ?? null} onPick={onPick} />}
+      {any && !disabled && <ColourWheel value={value ?? null} onPick={onDrag ?? onPick} onDone={onDragEnd} />}
       {why && <p className="light-why" id={id}>{why}</p>}
     </div>
   );

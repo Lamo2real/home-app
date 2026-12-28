@@ -2,6 +2,7 @@
 import { act, createElement } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { StoreContext } from '../src/ui/context';
+import { pointSpot, spotXy } from '../src/ui/lamp/ColourWheel';
 import { NewButton } from '../src/ui/room/NewButton';
 import { RoomSheet } from '../src/ui/room/RoomSheet';
 import { resetUndoNoteForTests, undoNote } from '../src/ui/undo-note';
@@ -72,4 +73,35 @@ it('starts a new button by asking which room', async () => {
   await press(named(sheet, /^Keep this/));
   await press(named(sheet, 'Save'));
   expect(closed).toHaveBeenCalled();
+});
+
+it('sends a drag on the colour wheel as a slider: one group command a second, the last colour, one Undo', async () => {
+  vi.useFakeTimers();
+  try {
+    const colour = (id: string) => light(id, { on: true, brightness: 80, supports: { dimming: true, ct: true, color: true } });
+    const s = await booted([colour('l1'), colour('l2')]);
+    const send = vi.spyOn((s as unknown as { provider: FakeHue }).provider, 'send');
+    const el = await of(s, createElement(RoomSheet, { groupId: 'r1', variant: 'page' }));
+    await press(named(el, 'Colour'));
+    await press(named(el, 'Any colour'));
+    const wheel = el.querySelector<HTMLElement>('[role="slider"][aria-label="Colour wheel"]')!;
+    wheel.getBoundingClientRect = () => ({ left: 0, top: 0, width: 240, height: 240 }) as DOMRect;
+    const pointer = (type: string, x: number) => act(async () => {
+      wheel.dispatchEvent(new MouseEvent(type, { bubbles: true, clientX: x, clientY: 120 }));
+    });
+    await pointer('pointerdown', 130);
+    for (let x = 135; x <= 230; x += 5) {
+      await pointer('pointermove', x);
+      await act(async () => { await vi.advanceTimersByTimeAsync(100); });
+    }
+    await pointer('pointerup', 230);
+    await act(async () => { await vi.advanceTimersByTimeAsync(3000); });
+    // Twenty moves in two seconds: the first at once, then one a second, the last colour last.
+    expect(send.mock.calls.length).toBeLessThanOrEqual(3);
+    expect(send.mock.calls.at(-1)![0]).toEqual([expect.objectContaining({ target: { type: 'grouped_light', id: 'g1' }, xy: spotXy(pointSpot((230 / 240) * 2 - 1, 0)) })]);
+    await act(async () => { s.undoLamps(); await vi.advanceTimersByTimeAsync(3000); await s.refresh(); });
+    expect([s.light('l1')!.xy, s.light('l1')!.mirek]).toEqual([null, 366]);
+  } finally {
+    vi.useRealTimers();
+  }
 });
