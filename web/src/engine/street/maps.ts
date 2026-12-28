@@ -195,7 +195,6 @@ function frontTint(kelvin: number): readonly number[] {
   return a.map((v, i) => v + (b[i]! - v) * t);
 }
 export type LampLight = { /** Light on the flat ground. */ flat: Float32Array; /** Light at 5 m up, as an arrow toward where it comes from (east, north). */ east: Float32Array; north: Float32Array };
-/** The street lamps' light, stopped by the houses. One lamp 8 m up gives 1 straight below it. */
 /** Whether a wall of a house's outline is on a street: a road with a kerb runs close by, and the wall is wide enough to show its shops there (houses.ts). */
 export function streetWall(kerbs: StreetSpec['streets'], a: P2, b: P2): boolean {
   if (Math.hypot(b[0] - a[0], b[1] - a[1]) <= 5) return false;
@@ -206,6 +205,7 @@ export function streetWall(kerbs: StreetSpec['streets'], a: P2, b: P2): boolean 
   return best < reach;
 }
 
+/** The street lamps' light, stopped by the houses. One lamp 8 m up gives 1 straight below it. */
 export function lampMap(spec: StreetSpec, a: Area, h: Float32Array, ground: Float32Array, /** The shops' light goes in here, red, green and blue apart, and not into `flat`. */ shops?: Float32Array): LampLight {
   const n = a.cells, flat = new Float32Array(n * n), east = new Float32Array(n * n), north = new Float32Array(n * n);
   for (const l of spec.lamps) {

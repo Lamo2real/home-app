@@ -543,7 +543,7 @@ class Builder {
 
   /**
    * A door panel: a small box on the wall with a status light, and on its face three by four keys, a round field to hold a tag to with a
-   * pale wave mark, or both. No key has a digit on it. A house with no room for the light's and the mark's materials has them in its keys'.
+   * pale wave mark, or both. No key has a digit on it. A house with no room for their materials has the light in the keys' and the mark in the box's.
    */
   private panel(w: Wall, a: HouseAccess) {
     const box = accessBox(a), piece = this.whole(box.z);

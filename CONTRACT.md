@@ -1569,7 +1569,8 @@ A thing counts as `row` pieces toward the 1200.
 - **A wall with fronts owns its ground floor:** it draws no window, sill, awning or shop pattern of its own there, and no
   rain pipe where a front or its sign stands, so the data lists every ground-floor opening that should show, plain
   windows too.
-- **Signs never overlap** on a wall: a later one moves over or under an earlier one, or is left out.
+- **Flat signs never overlap** on a wall: a later one moves over or under an earlier one, or is left out. Blades, which
+  stand out from the wall, are not moved: the data keeps two of them apart.
 - **Text:** control, format (direction marks too) and private-use characters are taken out, tabs and line breaks are a
   space, spaces are joined, and 28 letters stay. Nothing left and no icon: the sign goes. A text is only ever drawn to a
   canvas: never HTML, a link, a log line, a label or an error text. There is no field for a logo or a picture.
