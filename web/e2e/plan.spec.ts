@@ -304,6 +304,14 @@ test('pressing an unselected piece and dragging it moves it exactly as far as th
   expect(pick).not.toBeNull();
   // Alone on an empty floor, so nothing can stop it: what does stop a piece is plan-overlap.spec.ts.
   await page.evaluate((id) => window.__lumenStore!.editLayout((l) => ({ ...l, walls: [], rooms: [], fixtures: [], furniture: l.furniture.filter((f) => f.id === id) })), pick!.id);
+  // The Plan frames an untouched floor anew when a card over it goes, as here, and one lone piece then fills the screen:
+  // that may come after the scale is read. So the plan is moved a little first, as by hand (the middle button pans).
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(done)))));
+  const floor = (await page.locator('.plan-svg').boundingBox())!;
+  await page.mouse.move(floor.x + floor.width / 2, floor.y + floor.height / 2);
+  await page.mouse.down({ button: 'middle' });
+  await page.mouse.move(floor.x + floor.width / 2 + 12, floor.y + floor.height / 2, { steps: 3 });
+  await page.mouse.up({ button: 'middle' });
   pick!.box = await page.evaluate((id) => document.querySelector(`[data-hit="furniture"][data-id="${id}"]`)!.getBoundingClientRect().toJSON() as DOMRect, pick!.id);
   const scale0 = await page.evaluate(() => {
     const a = document.querySelector('.plan-scale-bar') as HTMLElement;
