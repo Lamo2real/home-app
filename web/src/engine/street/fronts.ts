@@ -14,6 +14,8 @@ import { MORE_TRADES, ROOM, shopGlass } from './shop-glass';
 import { SIGN_PAD, SIGN_ROW, type SignSheet } from './sign-sheet';
 import { Solid, chance, linear } from './solid';
 
+/** How high an entrance's door is where it goes down to a pavement lower than its front. */
+const DOOR_HIGH = 2.3;
 /** Triangles for all fronts and signs together, out of the houses' share. */
 export const FRONT_ROOM: Record<Quality, number> = { high: 24_000, low: 8_000 };
 /** The most triangles one front may take: within `NEAR_M` of the home, up to `FAR_M`, and beyond. */
@@ -24,7 +26,7 @@ const KEEP = 10;
 /** The panel stands this far before its wall, metres; signs a little before it. */
 const OUT = 0.06, SIGN_OUT = 0.075, GLASS_OUT = 0.062;
 /** Texels in one row of the numbers' picture. */
-const WIDE = 8;
+const WIDE = 9;
 const KINDS: readonly StreetFront['kind'][] = ['shop', 'gym', 'window', 'door', 'garage', 'gate'];
 /** As the shaders know them: 0..4 the walls' own shops (shop-glass.ts), 5..7 `MORE_TRADES`, then the gym and the empty shop. */
 export const TRADES: readonly StreetFront['trade'][] = ['clothes', 'books', 'flowers', 'bread', 'office', 'grocery', 'cafe', 'salon', 'gym', 'empty'];
@@ -101,10 +103,12 @@ export class Fronts {
       // a little over each other are each cut half way, or they would flicker through one another.
       const margin = (gap: number, shared: boolean) => (shared && gap < 0 ? gap / 2 : f.clad ? Math.max(0, Math.min(0.18, shared ? gap / 2 : gap)) : 0);
       const mL = margin(gapL, !!before), mR = margin(gapR, !!after), mT = f.clad ? 0.12 : 0;
-      // On a slope it stands on the highest of the pavement along it, or the ground would cover a part of it. It still
+      // On a slope it stands on the highest of the pavement along it, or the ground would cover a part of it (a door
+      // alone, on the ground where it is; an entrance's leaf goes down to that, in `front`). It still
       // ends under the windows of the first floor and under the roof: the sill goes down first, then the height, and
       // with too little left it is not there at all.
-      const ground = [s - w / 2, s, s + w / 2].map((u) => at.pavement([a[0] + dir[0] * u, a[1] + dir[1] * u])), py = Math.max(...ground);
+      const ground = [s - w / 2, s, s + w / 2].map((u) => at.pavement([a[0] + dir[0] * u, a[1] + dir[1] * u]));
+      const py = f.kind === 'door' ? ground[1]! : Math.max(...ground);
       const room = at.base + Math.min(at.eaves, at.ground + 0.6) - py - mT;
       const sill = Math.min(f.sill, Math.max(0, room - f.height)), height = Math.min(f.height, room - sill);
       const dist = Math.hypot(f.at[0], f.at[1]), cap = dist < NEAR_M ? ONE_FRONT.near : dist < FAR_M ? ONE_FRONT.mid : ONE_FRONT.far;
@@ -160,6 +164,8 @@ export class Fronts {
 
     const garage = f.kind === 'garage' || f.kind === 'gate', entrance = (f.kind === 'shop' || f.kind === 'gym') && f.door !== null;
     const doorW = Math.min(1.1, w), doorX = entrance ? -w / 2 + doorW / 2 + f.door! * (w - doorW) : 0;
+    // How far under its front the pavement lies at an entrance's own door: the leaf and what goes with it go down to it.
+    const down = entrance ? Math.max(0, py - wall.pavement([a[0] + dir[0] * (s + doorX), a[1] + dir[1] * (s + doorX)])) : 0;
     const row = this.row([
       [...linear(f.frame), KINDS.indexOf(f.kind)],
       [...linear(f.clad ?? f.frame), f.clad ? 1 : 0],
@@ -169,10 +175,11 @@ export class Fronts {
       [...linear(f.film?.color ?? '#000000'), f.lit],
       [...warmth(f.warm), chance(house, Math.round(f.at[0] * 10), Math.round(f.at[1] * 10))],
       [...linear(f.access?.color ?? '#000000'), f.access ? READS.indexOf(f.access.how) : -1],
+      [down],
     ]);
 
     // ---- the panel: down past the pavement where the opening or the colour round it goes to the ground, for a slope
-    const u0 = s - w / 2 - mL, u1 = s + w / 2 + mR, top = f.sill + height + mT, low = f.clad || f.sill < 0.01 || entrance ? foot - 0.3 : f.sill;
+    const u0 = s - w / 2 - mL, u1 = s + w / 2 + mR, top = f.sill + height + mT, low = f.clad || f.sill < 0.01 || entrance ? Math.min(foot, -down) - 0.3 : f.sill;
     flat(u0, u1, low, top, OUT, row, 0, (u, v) => [u - s, v, w, height]);
 
     // ---- the signs' faces come first: with too little room the rest goes before them
@@ -232,7 +239,7 @@ export class Fronts {
     // ---- the keypad or tag reader beside the entrance
     if (f.access && can(2)) {
       const k = f.access.side === 'right' ? 1 : -1, edge = entrance ? doorX + (k * doorW) / 2 : (k * w) / 2;
-      const u = Math.min(wall.length - UNIT[0], Math.max(UNIT[0], s + edge + k * 0.14)), y = f.access.z;
+      const u = Math.min(wall.length - UNIT[0], Math.max(UNIT[0], s + edge + k * 0.14)), y = f.access.z - down;
       const boxed = can(12) && solid(10, () => box(u, y, UNIT[0] / 2, UNIT[1] / 2, OUT, OUT + UNIT[2], [...linear(f.access!.color, 0.8), 0.45]));
       flat(u - UNIT[0] / 2, u + UNIT[0] / 2, y - UNIT[1] / 2, y + UNIT[1] / 2, boxed ? OUT + UNIT[2] + 0.001 : GLASS_OUT + 0.003, row, 2, (x, z) => [x - u + UNIT[0] / 2, z - y + UNIT[1] / 2, UNIT[0], UNIT[1]]);
     }
@@ -249,8 +256,8 @@ export class Fronts {
     if (f.kind === 'door' || entrance) {
       const cx = entrance ? doorX : 0, dw = entrance ? doorW : w;
       // The handle on the latch side, at the height of a hand.
-      solid(10, () => box(s + cx + dw / 2 - 0.14, 1.07, 0.016, 0.16, OUT + 0.02, OUT + 0.065, metal));
-      solid(10, () => box(s + cx, 0.015, dw / 2 + 0.04, 0.015, 0, OUT + 0.06, stone));
+      solid(10, () => box(s + cx + dw / 2 - 0.14, 1.07 - down, 0.016, 0.16, OUT + 0.02, OUT + 0.065, metal));
+      solid(10, () => box(s + cx, 0.015 - down, dw / 2 + 0.04, 0.015, 0, OUT + 0.06, stone));
     } else if (f.kind === 'garage') {
       solid(10, () => box(s, 0.95, 0.09, 0.016, OUT, OUT + 0.035, dark));
       solid(10, () => box(s, 0.012, w / 2, 0.012, OUT, OUT + 0.02, dark));
@@ -447,10 +454,12 @@ const FRONT_COLOR = (plain: boolean): string => /* glsl */ `
     vec2 pw = max(fwidth(vFrAt.xy) * 0.7, vec2(1e-4)); float wide = max(pw.x, pw.y);
     bool entrance = kind < 1.5 && door > -0.5;
     float dw = min(1.1, W), dx = x - (-hw + 0.5 * dw + door * (W - dw)), dtop = y1 - max(transom, 0.0);
+    // Where the pavement at the door lies under the front, the leaf goes down to it and keeps a door's height; over it is glass.
+    float down = texelFetch(stFronts, ivec2(8, row), 0).x, yd = y + down, dhigh = down > 0.1 ? min(dtop, ${DOOR_HIGH.toFixed(2)} - down) : dtop;
     bool inDoor = entrance && abs(dx) < 0.5 * dw && y < dtop;
     bool inside = abs(x) < hw && y < y1 && (y > y0 || inDoor);
     vec3 frameC = r0.rgb, stone = vec3(0.2, 0.19, 0.175), steel = vec3(0.42, 0.44, 0.46);
-    if (y < 0.0 && abs(x) < hw && (y0 < 0.02 || inDoor)) {
+    if (y < (inDoor ? -down : 0.0) && abs(x) < hw && (y0 < 0.02 || inDoor)) {
       col = stone * (0.8 + 0.4 * stNoise(vec2(x, y) * 7.0));                      // the step, down to where a slope leaves it
     } else if (!inside) {
       if (r1.a < 0.5) discard;                                                     // the wall's own
@@ -459,6 +468,7 @@ const FRONT_COLOR = (plain: boolean): string => /* glsl */ `
       col *= 1.0 - 0.45 * (1.0 - smoothstep(0.08 - pw.y, 0.08 + pw.y, y));
     } else {
       vec2 g = vec2(x, y) + par * 0.09;                                            // what is set back in the opening
+      if (y < 0.0) g.y = max(g.y, 0.02);                                            // under the floor of a room there is none
       float glass = 0.0, fmask = 0.0, edgeX = hw - abs(x), edge = min(edgeX, y1 - y);
       vec3 solidC = frameC;
       if (kind < 2.5) {
@@ -473,9 +483,9 @@ const FRONT_COLOR = (plain: boolean): string => /* glsl */ `
           float ex = 0.5 * dw - abs(dx);
           fmask = max(fmask, stSpan(ex, -0.03, 0.075, pw.x) * (1.0 - smoothstep(dtop - pw.y, dtop + pw.y, y)));      // the door's stiles, and the posts beside it
           if (inDoor) {
-            fmask = max(fmask, max(stSpan(y, dtop - 0.08, dtop, pw.y), stSpan(y, 0.95, 0.99, pw.y)));
-            if (y < 0.24) { solidC = mix(frameC, steel, stSpan(y, 0.04, 0.2, pw.y) * stSpan(ex, 0.09, 9.0, pw.x)); fmask = 1.0; }   // the kick plate
-            float grip = stSpan(dx, 0.5 * dw - 0.155, 0.5 * dw - 0.125, pw.x) * stSpan(y, 0.92, 1.23, pw.y);
+            fmask = max(fmask, max(stSpan(y, dhigh - 0.08, dhigh, pw.y), stSpan(yd, 0.95, 0.99, pw.y)));
+            if (yd < 0.24) { solidC = mix(frameC, steel, stSpan(yd, 0.04, 0.2, pw.y) * stSpan(ex, 0.09, 9.0, pw.x)); fmask = 1.0; }   // the kick plate
+            float grip = stSpan(dx, 0.5 * dw - 0.155, 0.5 * dw - 0.125, pw.x) * stSpan(yd, 0.92, 1.23, pw.y);
             if (grip > 0.5) { solidC = vec3(0.62, 0.64, 0.66); fmask = 1.0; }
           }
         }

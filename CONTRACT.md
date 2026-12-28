@@ -1565,7 +1565,8 @@ A thing counts as `row` pieces toward the 1200.
 - **Height:** an opening ends at least 20 cm under `windows.ground` and under `eaves`. Signs may hang higher. Both are
   over the pavement: where that stands high on a slope, what is drawn still ends by 60 cm over `windows.ground` and
   under `eaves` (the sill goes down first, then the height; a front with less than its kind's least height left is not
-  drawn).
+  drawn). A `door` front stands on the pavement at its middle; a shop's or gym's entrance goes down to the pavement at
+  its own place, and `access.z` is over that.
 - **A wall with fronts owns its ground floor:** it draws no window, sill, awning or shop pattern of its own there, and no
   rain pipe where a front or its sign stands, so the data lists every ground-floor opening that should show, plain
   windows too.

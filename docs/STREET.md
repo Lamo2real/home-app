@@ -236,6 +236,8 @@ beside the door and up to four signs are its own choice.
 - **On a slope** a front stands on the highest of the pavement along it and reaches down to the lowest (the step, or the
   colour round it). It still ends under the windows of the first floor and under the roof: the sill goes down first,
   then the height. With less left than its kind needs it is not drawn, and a wall with none drawn keeps its own windows.
+  A door on its own stands on the pavement where it is. A shop's or gym's entrance keeps its windows where they are and
+  takes its door, step, handle and keypad down to the pavement at the door, with glass over the door.
 - **Nothing lies over something else.** Two fronts that overlap a little are each cut half way. A flat sign that would lie
   over another on the same wall goes over or under it, or is left out; beside a neighbour that has a name, a board
   stays on its own side of the middle between them. An awning ends short of a sign that stands out across it.

@@ -250,7 +250,9 @@ describe('fronts that have to share a wall, or stand on a slope', () => {
       return Array.from({ length: all.length / 4 }, (_, i) => { const q = all.slice(i * 4, i * 4 + 4), x = q.map((c) => c.x), y = q.map((c) => c.y); return { x0: Math.min(...x), x1: Math.max(...x), y0: Math.min(...y), y1: Math.max(...y), z: q[0]!.z }; });
     };
     const cloth = () => (bits.triangles ? corners(new THREE.Mesh(bits.geometry()), 'tone').filter((c) => c.at[0]! > 0.2 && c.at[1]! < 0.01 && c.at[2]! < 0.01) : []);
-    return { spans, quads, cloth };
+    /** How low and how high the small solid things go that stand near x along the street. */
+    const solids = (x: number) => (bits.triangles ? corners(new THREE.Mesh(bits.geometry()), 'tone').filter((c) => Math.abs(c.x - x) < 0.02).map((c) => c.y) : []);
+    return { spans, quads, cloth, solids };
   }
   const board = (text: string, more: object = {}) => ({ text, how: 'board', size: 0.3, z: 3.1, ...more });
   const overlapping = (q: { x0: number; x1: number; y0: number; y1: number }[]) => q.flatMap((a, i) => q.slice(i + 1).filter((b) => Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0) > 0.006 && Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0) > 0.006));
@@ -261,6 +263,27 @@ describe('fronts that have to share a wall, or stand on a slope', () => {
     // The opening begins 30 cm over the highest of it.
     expect(panel!.y1).toBeCloseTo(0.85 + 0.3 + 2.6, 5);
     expect(panel!.y0).toBeCloseTo(0.35 - 0.3, 5);
+  });
+
+  it('takes an entrance\'s door, its handle and keypad down to the pavement at the door', () => {
+    // 20 cm up every metre; the door is at the low end of a 5 m front, so its own pavement is 0.89 m under the highest.
+    const slope = (x: number) => 0.2 * (x + 6), access = { how: 'code', side: 'right', z: 1.2 };
+    const d = drawn([front(0, { width: 5, sill: 0.3, height: 2.6, door: 0, access })], slope);
+    const at = slope(-2.5 + 0.55);
+    // The handle, at the latch side of the door, is at the height of a hand over the pavement there.
+    const handle = d.solids(-2.5 + 1.1 - 0.14 + 0.016);
+    expect(handle.length).toBeGreaterThan(0);
+    expect(Math.min(...handle)).toBeCloseTo(at + 1.07 - 0.16, 5);
+    // The keypad beside it is a hand's height over that pavement too, not over the windows' own foot.
+    const pad = d.quads(2)[0]!;
+    expect((pad.y0 + pad.y1) / 2).toBeCloseTo(at + 1.2, 5);
+    // The windows stay where they were: on the highest of the pavement, up to the floor above.
+    expect(d.quads(0)[0]!.y1).toBeCloseTo(3.8 + 0.6, 5);
+  });
+
+  it('stands a door alone on the pavement where it is', () => {
+    const [panel] = drawn([front(0, { kind: 'door', width: 1.2, height: 2.2 })], (x) => 0.2 * (x + 6)).quads(0);
+    expect(panel!.y1).toBeCloseTo(1.2 + 2.2, 5);
   });
 
   it('ends under the windows of the floor above: the sill goes down first, then the height', () => {
