@@ -17,6 +17,7 @@ import {
   archetypeLabel, catalogItem, defaultFloor, defaultShade, FIXTURE_FIELDS, FIXTURE_RANGES, furnitureLabel, furnitureSize, isFixtureKind, lampKind, lengthRange,
   resolveFixture, SHADE_STYLES, TOPS, UNKNOWN_FURNITURE_SIZE, type FixtureField, type FloorKind,
 } from './catalog';
+import { clashes, clashWords, thingKey } from './clash';
 import { clamp } from './math';
 
 export type Point = [number, number];
@@ -1703,6 +1704,15 @@ export function validate(l: HomeLayout): LayoutWarning[] {
     if (outside(f.position[0], f.position[2])) out.push({ ref, message: 'This lamp stands outside every room.' });
     for (const message of fixtureProblems(f)) out.push({ ref, message });
   }
+  // Nothing inside a wall or inside another thing (lib/clash.ts): each side of an overlap is marked, once.
+  const marked = new Set<string>();
+  for (const c of clashes(l)) {
+    for (const t of c.b ? [c.a, c.b] : [c.a]) {
+      if (marked.has(thingKey(t))) continue;
+      marked.add(thingKey(t));
+      out.push({ ref: { type: t.type, id: t.id }, message: clashWords(l, c, t) });
+    }
+  }
   return out;
 }
 
@@ -1762,6 +1772,14 @@ export class History {
 
   /** Puts `layout` in place of the present step. */
   amend(layout: HomeLayout): void { this.stack[this.index] = layout; }
+
+  /** Takes the present step out, as if it had not been made. */
+  drop(): void {
+    if (!this.index) return;
+    this.stack.length = this.index;
+    this.index--;
+    this.lastKey = null;
+  }
 
   /** The next push starts a new step even with the same key. */
   breakCoalescing(): void { this.lastKey = null; }

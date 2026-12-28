@@ -90,11 +90,30 @@ export function otherHome(was: Footprint, now: Footprint): boolean {
 }
 
 const sample = demoLayout as unknown as HomeLayout;
+/** How some of the example home's things were before they were moved clear of its walls: a copy saved then is still the example. */
+const WAS: Record<string, { position: [number, number, number]; size?: [number, number, number] }> = {
+  'living-shelf': { position: [-3.6, 0, 0.6] },
+  'kitchen-counter-n': { position: [4.44, 0, -3.45], size: [1.52, 0.9, 0.62] },
+  'kitchen-counter-e': { position: [4.86, 0, -2.04], size: [2.18, 0.9, 0.62] },
+  'kitchen-fridge': { position: [3.35, 0, -3.42] },
+  'bedroom-bed': { position: [-3.2, 0, 2.7], size: [1.8, 0.55, 2.1] },
+  'bedroom-wardrobe': { position: [-4.88, 0, 1.55], size: [1.4, 2.1, 0.6] },
+  'office-desk': { position: [0.3, 0, 3.42] },
+  'office-shelf': { position: [-1, 0, 2] },
+  'bath-toilet': { position: [2.2, 0, 1.15] },
+  'f-office-desk': { position: [0.9, 0.75, 3.45] },
+};
+const nowAt = <T extends { id: string; position: number[]; size?: number[] }>(x: T): T => {
+  const was = WAS[x.id];
+  if (!was || String(x.position) !== String(was.position) || (was.size && String(x.size) !== String(was.size))) return x;
+  const is = [...sample.furniture, ...sample.fixtures].find((y) => y.id === x.id) as T | undefined;
+  return is ? { ...x, position: is.position, ...(was.size ? { size: is.size } : {}) } : x;
+};
 /** Everything the owner can change. Not window ids and links to Hue: the app fills those in by itself. */
 const shape = (l: HomeLayout) => JSON.stringify([
   l.walls.map((w) => [w.a, w.b, w.thickness, w.height, !!w.locked, (w.openings ?? []).map((o) => [o.kind, o.at, o.width, o.sill, o.head])]),
   l.rooms.map((r) => [r.id, r.name, r.archetype, r.floor, r.polygon, !!r.locked]),
-  l.furniture.map((f) => [f.id, f.kind, f.position, f.rotation ?? 0, f.size, !!f.locked, f.group]),
+  l.furniture.map(nowAt).map((f) => [f.id, f.kind, f.position, f.rotation ?? 0, f.size, !!f.locked, f.group]),
 ]);
 const sampleShape = shape(sample);
 const lamp = (f: Fixture) => JSON.stringify([
@@ -111,7 +130,7 @@ const sampleLamps = new Map(sample.fixtures.map((f) => [f.id, lamp(f)]));
 export function isSampleHome(layout: HomeLayout, home?: HomeState): boolean {
   if (layout.placeholder) return true;
   if (shape(layout) !== sampleShape) return false;
-  if (layout.fixtures.filter((f) => sampleLamps.get(f.id) === lamp(f)).length !== sampleLamps.size) return false;
+  if (layout.fixtures.filter((f) => sampleLamps.get(f.id) === lamp(nowAt(f))).length !== sampleLamps.size) return false;
   const lights = new Map(home?.lights.map((l) => [l.id, l]));
   const added = layout.fixtures.filter((f) => !sampleLamps.has(f.id));
   const theirs = added.some((f) => {

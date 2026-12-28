@@ -1,4 +1,7 @@
 import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from 'react';
+import { bodies, clashes, clashWords, outline, thingKey } from '../../lib/clash';
+import { fit, REACH, strays } from '../../lib/fit';
+import { useWhy } from '../useWhy';
 import type { Fixture, Furniture, HomeLayout, Opening, Wall } from '../../../../shared/contract';
 import { catalogItem, furnitureLabel, furnitureSize, lampKind, lengthRange, resolveFixture, UNKNOWN_FURNITURE_SIZE } from '../../lib/catalog';
 import {
@@ -148,6 +151,8 @@ type Props = {
   lightNames: Map<string, string>;
   /** The Hue lights that are on now: only their lamps glow. */
   lightsOn: ReadonlySet<string>;
+  /** What the app last said about a change it refused or moved. */
+  note?: { words: string; ref: ElementRef | null; n: number } | null;
   children?: ReactNode;
   /** The owner's plan picture, drawn faintly under everything for tracing (docs/LAYOUT-IMPORT.md). */
   /** `offset`: the picture's top-left corner on the plan, metres. */
@@ -422,6 +427,9 @@ export function PlanCanvas(p: Props) {
     const t = setTimeout(() => setHint(null), 2600);
     return () => clearTimeout(t);
   }, [hint]);
+
+  // Why a change to the plan was refused, or where the app moved it (docs/LAYOUT-EDITOR.md "Nothing overlaps").
+  const why = useWhy(p.note);
 
   // Leaving a drawing tool forgets the hover preview, and any hint about the old tool.
   useEffect(() => { setCursor(null); setRect(null); setLine(null); setHint(null); }, [tool]);
@@ -1128,6 +1136,10 @@ export function PlanCanvas(p: Props) {
   }, [layout.walls]);
   const warned = useMemo(() => new Set(warnings.map((w) => JSON.stringify(w.ref))), [warnings]);
   const isWarned = (ref: ElementRef) => warned.has(JSON.stringify(ref));
+  // What is inside a wall or another thing is painted red over its real shape, with the reason beside it.
+  const met = useMemo(() => clashes(layout), [layout]);
+  const outside = useMemo(() => strays(layout), [layout]);
+  const solids = useMemo(() => new Map(met.length || outside.length ? bodies(layout).map((b) => [thingKey(b.ref), b]) : []), [met, outside, layout]);
   const sel = selection;
   const bar = scaleBar(s);
 
@@ -1831,7 +1843,12 @@ export function PlanCanvas(p: Props) {
   if (cursor && tool === 'furniture') {
     const [w, , d] = catalogItem(options.furnitureKind)?.size ?? UNKNOWN_FURNITURE_SIZE;
     const C = S(cursor);
-    preview.push(<rect key="ghost" className="pl-ghost" x={C[0] - (w * s) / 2} y={C[1] - (d * s) / 2} width={w * s} height={d * s} rx={3} />);
+    // Where a tap would really put it: moved flush when it is just inside something, red where it may not go at all.
+    const would = fit(layout, addFurniture(layout, options.furnitureKind, snapAt(cursor), { id: 'ghost' }), REACH);
+    const at = would.ok ? would.layout.furniture.find((f) => f.id === 'ghost') : undefined;
+    const G = at ? S([at.position[0], at.position[2]]) : C;
+    preview.push(<rect key="ghost" className="pl-ghost" data-ok={would.ok} x={G[0] - (w * s) / 2} y={G[1] - (d * s) / 2} width={w * s} height={d * s} rx={3} />);
+    if (!would.ok) preview.push(<SizeTag key="why" at={[C[0], C[1] - (d * s) / 2 - 16]} text={would.words} warn />);
   }
   if (line) {
     const [a, b] = line;
@@ -1857,12 +1874,42 @@ export function PlanCanvas(p: Props) {
       preview.push(<g key="ghost" className="pl-ghost-fixture"><FixtureSymbol f={ghost} view={view} linked={false} lit={false} selected={false} warn={false} /></g>);
     } else {
       const C = S(cursor);
-      preview.push(<circle key="ghost" className="pl-ghost" cx={C[0]} cy={C[1]} r={Math.max(7, symbolRadius({ id: 'ghost', kind: k, roomId: '', position: [0, 0, 0] }, s))} />);
+      const would = fit(layout, addFixture(layout, k, k === 'table_lamp' ? tableSpot(layout, cursor, false) : snapAt(cursor), { id: 'ghost' }), REACH);
+      preview.push(<circle key="ghost" className="pl-ghost" data-ok={would.ok} cx={C[0]} cy={C[1]} r={Math.max(7, symbolRadius({ id: 'ghost', kind: k, roomId: '', position: [0, 0, 0] }, s))} />);
+      if (!would.ok) preview.push(<SizeTag key="why" at={[C[0], C[1] - 26]} text={would.words} warn />);
     }
   }
   if (cursor && (tool === 'wall' || tool === 'room')) {
     const C = S(cursor);
     preview.push(<circle key="cur" className="pl-cursor" cx={C[0]} cy={C[1]} r={3.5} />);
+  }
+
+  // ----- what overlaps, and what is outside the home -----
+  const clashMarks: ReactNode[] = [];
+  const said = new Set<string>(), painted = new Set<string>();
+  for (const c of [...met, ...outside]) {
+    for (const t of c.b ? [c.a, c.b] : [c.a]) {
+      const key = thingKey(t), b = solids.get(key);
+      if (!b || painted.has(key) || !shown(t.type === 'furniture' ? 'furniture' : 'lamps')) continue;
+      painted.add(key);
+      const C = S([b.x, b.z]);
+      clashMarks.push(
+        <g key={key} className="pl-clash" data-id={t.id}>
+          {b.solids.map((x, i) => <polygon key={i} points={outline(x).map((q) => S(q).join(',')).join(' ')} />)}
+          {/* A lamp's foot is small: a ring so it is seen at any zoom. */}
+          {t.type === 'fixture' && <circle cx={C[0]} cy={C[1]} r={15} />}
+        </g>,
+      );
+    }
+  }
+  for (const c of [...met, ...outside]) {
+    // One reason for each overlap: beside the one picked, else the smaller or later of the two.
+    const picked = sel && (sel.type === 'furniture' || sel.type === 'fixture') && sel.type === c.a.type && sel.id === c.a.id;
+    const subject = c.b && !picked ? c.b : c.a;
+    const key = thingKey(subject), b = solids.get(key);
+    if (!b || said.has(key) || said.size >= 6 || !painted.has(key)) continue;
+    said.add(key);
+    clashMarks.push(<SizeTag key={`why-${key}`} at={S([b.x, b.z])} text={c.out ? 'It is outside your home.' : clashWords(layout, c, subject)} warn />);
   }
 
   // ----- grid -----
@@ -1926,6 +1973,7 @@ export function PlanCanvas(p: Props) {
         {shown('furniture') && <g className="pl-furniture" data-layer="furniture" pointerEvents={off('furniture')}>{furnitureNodes}</g>}
         {shown('rooms') && <g pointerEvents="none">{roomLabels}</g>}
         {shown('lamps') && <g className="pl-lamps" data-layer="lamps" pointerEvents={off('lamps')}>{fixtureNodes}</g>}
+        <g className="pl-clashes" pointerEvents="none">{clashMarks}</g>
         <g pointerEvents="none">{lockMarks}</g>
         <g pointerEvents="none">{dimNodes}</g>
         <g pointerEvents="none">{guides}</g>
@@ -1936,7 +1984,8 @@ export function PlanCanvas(p: Props) {
         <span className="plan-scale-bar" style={{ width: bar.m * s }} />
         <span>{bar.label}</span>
       </div>
-      {hint && <div className="plan-hint glass" role="status">{hint}</div>}
+      {why ? <div className="plan-hint plan-why glass" role="status" data-bad={why.ref ? true : undefined}>{why.words}</div>
+        : hint && <div className="plan-hint glass" role="status">{hint}</div>}
       {barList.length > 0 && (
         <SelectionBar actions={barList} at={barAt} onAction={onBarAction} onSize={onBarSize}
           open={menu?.kind === 'more' ? 'more' : menu?.kind === 'lineup' ? 'line-up' : null} />

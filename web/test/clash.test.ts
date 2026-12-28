@@ -1,0 +1,175 @@
+/** Nothing inside a wall or inside another thing (docs/LAYOUT-EDITOR.md "Nothing overlaps"). */
+import { describe, expect, it } from 'vitest';
+import demoLayout from '../src/engine/demo-layout.json';
+import type { FixtureKind, Furniture, HomeLayout } from '../../shared/contract';
+import { clashes, clashWords, thingKey } from '../src/lib/clash';
+import { fit, freeSpot, newClashes, tidy } from '../src/lib/fit';
+import { addFixture, addFurniture, addOpening, addRoomRect, addWall, emptyLayout, moveFurniture, moveWall, resizeFurniture, validate, type Point } from '../src/lib/layout-edit';
+
+/** A 6 × 4 m room, its walls 0.2 thick: the floor runs from 0.1 to 5.9 and from 0.1 to 3.9. */
+function room(): HomeLayout {
+  let l = emptyLayout('Box');
+  l = addWall(l, [0, 0], [6, 0], { thickness: 0.2 });
+  l = addWall(l, [6, 0], [6, 4], { thickness: 0.2 });
+  l = addWall(l, [6, 4], [0, 4], { thickness: 0.2 });
+  l = addWall(l, [0, 4], [0, 0], { thickness: 0.2 });
+  return addRoomRect(l, [0, 0], [6, 4], { id: 'r1' });
+}
+const put = (l: HomeLayout, kind: Furniture['kind'], p: Point, id: string, o: { rotation?: number; size?: [number, number, number] } = {}) => addFurniture(l, kind, p, { id, ...o });
+const lamp = (l: HomeLayout, kind: FixtureKind, p: Point, id: string) => addFixture(l, kind, p, { id });
+const found = (l: HomeLayout) => clashes(l).map((c) => `${thingKey(c.a)} ${c.b ? thingKey(c.b) : 'wall'}`);
+/** A sofa 2 × 1 × 0.8 m, which keeps the arithmetic easy. */
+const sofa = (l: HomeLayout, p: Point, id = 's', rotation = 0) => put(l, 'sofa', p, id, { rotation, size: [2, 0.8, 1] });
+
+describe('walls', () => {
+  it('a piece flush against a wall is fine, and one sunk into it is not', () => {
+    expect(found(sofa(room(), [3, 0.6]))).toEqual([]);
+    expect(found(sofa(room(), [3, 0.55]))).toEqual(['furniture:s wall']);
+  });
+
+  it('a turned piece is judged as it stands', () => {
+    expect(found(sofa(room(), [0.6, 2], 's', 90))).toEqual([]);
+    expect(found(sofa(room(), [0.6, 2]))).toEqual(['furniture:s wall']);
+    // Turned a quarter: its corner reaches the wall its sides would clear.
+    expect(found(sofa(room(), [3, 0.9], 's', 45))).toEqual(['furniture:s wall']);
+  });
+
+  it('nothing stands in a doorway or in a window’s wall', () => {
+    let l = addOpening(room(), 0, 'door', 3);
+    l = sofa(l, [3, 0.3]);
+    const [c] = clashes(l);
+    expect(clashWords(l, c!, c!.a)).toBe('It stands in a doorway.');
+  });
+
+  it('a lamp in a wall is caught, a wall light on its face and a tape strip along it are not', () => {
+    expect(found(lamp(room(), 'floor_lamp', [3, 0.1], 'f'))).toEqual(['fixture:f wall']);
+    let l = room();
+    l = addFixture(l, 'wall', [3, 0.1], { id: 'w', rotation: 0 });
+    l = addFixture(l, 'strip', [1, 0.1], { id: 't', rotation: 0, length: 2 });
+    expect(found(l)).toEqual([]);
+  });
+});
+
+describe('two things', () => {
+  it('side by side touching is fine, into each other is not', () => {
+    expect(found(sofa(sofa(room(), [1.1, 2], 'a'), [3.1, 2], 'b'))).toEqual([]);
+    const l = sofa(sofa(room(), [1.1, 2], 'a'), [2.9, 2], 'b');
+    expect(found(l)).toEqual(['furniture:a furniture:b']);
+    const [c] = clashes(l);
+    expect([clashWords(l, c!, c!.a), clashWords(l, c!, c!.b!)]).toEqual(['It overlaps the sofa.', 'It overlaps the sofa.']);
+  });
+
+  it('a lamp on a table, a rug under anything and a chair tucked under a table are fine', () => {
+    let l = put(room(), 'rug', [3, 2], 'rug');
+    l = put(l, 'coffee_table', [3, 2], 'c');
+    l = lamp(l, 'table_lamp', [3, 2], 'f');
+    expect(l.fixtures[0]!.standsOn).toBe('c');
+    expect(found(l)).toEqual([]);
+    let t = put(room(), 'dining_table', [3, 2], 't', { size: [1.6, 0.75, 0.9] });
+    t = put(t, 'chair', [3, 1.45], 'ch');
+    expect(found(t)).toEqual([]);
+  });
+
+  it('a chair through a table’s leg is not', () => {
+    let t = put(room(), 'dining_table', [3, 2], 't', { size: [1.6, 0.75, 0.9] });
+    t = put(t, 'chair', [2.27, 1.62], 'ch');
+    expect(found(t)).toEqual(['furniture:t furniture:ch']);
+  });
+
+  it('two rugs don’t lie in each other', () => {
+    expect(found(put(put(room(), 'rug', [2, 2], 'a'), 'rug', [2.5, 2], 'b'))).toEqual(['furniture:a furniture:b']);
+  });
+
+  it('a lamp inside a sofa is caught', () => {
+    expect(found(lamp(sofa(room(), [3, 2]), 'floor_lamp', [3, 2], 'f'))).toEqual(['furniture:s fixture:f']);
+  });
+});
+
+describe('what a change may do', () => {
+  const base = () => sofa(sofa(room(), [1.5, 2], 'a'), [4.5, 2], 'b');
+
+  it('moves what was let go just inside a wall flush against it', () => {
+    const l = base();
+    const r = fit(l, moveFurniture(l, 'a', [1.5, 0.45]), 0.4);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.layout.furniture[0]!.position[2]).toBeCloseTo(0.6, 2);
+    expect(r.words).toBe('Moved the sofa clear of the wall.');
+    expect(found(r.layout)).toEqual([]);
+  });
+
+  it('refuses what has no clear spot close by, and says what is in the way', () => {
+    const l = base();
+    const onTop = fit(l, moveFurniture(l, 'a', [4.5, 2]), 0.4);
+    expect(onTop).toMatchObject({ ok: false, words: 'The sofa can’t go there: the sofa is in the way.' });
+    expect(fit(l, moveFurniture(l, 'a', [1.5, 0]), 0.3)).toMatchObject({ ok: false, words: 'The sofa can’t go inside a wall.' });
+    expect(fit(l, moveFurniture(l, 'a', [1.5, 0.5]), 0)).toMatchObject({ ok: false });
+  });
+
+  it('never carries a thing through a wall into the next room', () => {
+    let l = addWall(room(), [3, 0], [3, 4]);
+    l = put(l, 'plant', [2, 2], 'p', { size: [0.4, 1, 0.4] });
+    const r = fit(l, moveFurniture(l, 'p', [2.95, 2]), 1);
+    expect(r.ok && r.layout.furniture[0]!.position[0]).toBeLessThan(3);
+  });
+
+  it('never lets a piece be carried out of the home', () => {
+    const l = base();
+    expect(fit(l, moveFurniture(l, 'a', [1.5, -2]), 0.4)).toMatchObject({ ok: false, words: 'The sofa can’t go outside your home.' });
+    // Something that stood outside all along (a balcony not drawn as a room) can still be moved about.
+    const out = sofa(room(), [3, -3], 'a');
+    expect(fit(out, moveFurniture(out, 'a', [3, -4]), 0.4).ok).toBe(true);
+  });
+
+  it('refuses a wall moved into a piece', () => {
+    const l = base();
+    expect(fit(l, moveWall(l, 0, 0, 1.7), 0.4)).toMatchObject({ ok: false, words: 'The sofa is in the way. Move it first.' });
+    expect(fit(l, moveWall(l, 0, 0, -0.5), 0.4).ok).toBe(true);
+  });
+
+  it('refuses a piece made bigger into a wall, and lets one already in a wall be brought out bit by bit', () => {
+    const l = sofa(room(), [3, 0.6], 'a');
+    expect(fit(l, resizeFurniture(l, 'a', [2, 0.8, 4]), 0.4).ok).toBe(false);
+    const sunk = sofa(room(), [3, 0.3], 'a');
+    expect(newClashes(sunk, moveFurniture(sunk, 'a', [3, 0.4]))).toEqual([]);
+    expect(newClashes(sunk, moveFurniture(sunk, 'a', [3, 0.2]))).toHaveLength(1);
+    // Something else edited meanwhile is not held up by it.
+    expect(newClashes(sunk, put(sunk, 'plant', [5, 3], 'p'))).toEqual([]);
+  });
+
+  it('takes the lamp on a table along with it', () => {
+    let l = put(room(), 'coffee_table', [3, 2], 'c', { size: [1, 0.4, 0.6] });
+    l = lamp(l, 'table_lamp', [3, 2], 'f');
+    const r = fit(l, moveFurniture(l, 'c', [0.55, 2]), 0.4);
+    expect(r.ok && r.layout.fixtures[0]!.position[0]).toBeCloseTo(r.ok ? r.layout.furniture[0]!.position[0] : 0, 6);
+    expect(r.ok && found(r.layout)).toEqual([]);
+  });
+
+  it('slides a wall light along its wall only', () => {
+    let l = addFixture(room(), 'wall', [3, 0.1], { id: 'w', rotation: 0 });
+    l = put(l, 'wardrobe', [3, 0.4], 'wd', { size: [1, 2.1, 0.6] });
+    const off = freeSpot(l, [{ type: 'fixture', id: 'w' }], 1);
+    expect(off?.[1]).toBeCloseTo(0, 6);
+  });
+});
+
+describe('a plan that already overlaps', () => {
+  it('marks both things, and “Move them out” leaves nothing overlapping', () => {
+    let l = sofa(room(), [3, 0.45], 'a');
+    l = put(l, 'plant', [3.4, 0.9], 'p', { size: [0.4, 1, 0.4] });
+    expect(validate(l).map((w) => w.message).sort()).toEqual(['It is inside a wall.', 'It overlaps the sofa.']);
+    const t = tidy(l);
+    expect(t.left).toEqual([]);
+    expect(found(t.layout)).toEqual([]);
+    expect(t.moved).toBeGreaterThan(0);
+  });
+
+  it('says what it could not place', () => {
+    const t = tidy(put(room(), 'sofa', [3, 2], 'big', { size: [8, 0.8, 1] }));
+    expect(t).toMatchObject({ moved: 0, left: [{ type: 'furniture', id: 'big' }] });
+  });
+
+  it('the example home has nothing inside a wall or anything else', () => {
+    expect(clashes(demoLayout as unknown as HomeLayout)).toEqual([]);
+  });
+});

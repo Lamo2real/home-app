@@ -518,8 +518,10 @@ describe('validate', () => {
       { ref: { type: 'opening', wall: 1, index: 0 }, message: 'This door does not fit on its wall.' },
       { ref: { type: 'furniture', id: 'out' }, message: expect.stringMatching(/outside every room/) },
       { ref: { type: 'fixture', id: 'out-lamp' }, message: expect.stringMatching(/outside every room/) },
+      // The shortened wall now runs through the sofa.
+      { ref: { type: 'furniture', id: 's1' }, message: 'It is inside a wall.' },
     ]));
-    expect(w).toHaveLength(6);
+    expect(w).toHaveLength(7);
   });
 });
 

@@ -1,4 +1,5 @@
 /** Matches Hue rooms and lights to the layout's rooms and lamps (docs/LIGHT-TYPES.md "Hue", CONTRACT.md §5). */
+import { bodies, inWall, lampBody, together, wallSolids } from './clash';
 import type { Fixture, FixtureKind, HomeLayout, HomeState, LayoutRoom, Light, Room } from '../../../shared/contract';
 import { fixtureKindForArchetype, lampKind } from './catalog';
 import { pointInPolygon, polygonCentroid, standLamp, wallMount, type Point } from './layout-edit';
@@ -49,16 +50,18 @@ const wide = (n: number) => 0.55 + 0.25 * Math.sqrt(n);
 /** For a room too small or too full for the wide one, so two lamps still never share a spot. */
 const tight = (n: number) => 0.08 * Math.sqrt(n);
 
-/** Somewhere in the room with no lamp yet. */
-function freeSpot(room: LayoutRoom, taken: readonly Fixture[]): Point {
-  const free = (gap: number, radius: (n: number) => number): Point | null => {
+/** Somewhere in the room with no lamp yet, where `clear` says the lamp is in no wall and no piece. */
+function freeSpot(room: LayoutRoom, taken: readonly Fixture[], clear: (p: Point) => boolean): Point {
+  const free = (gap: number, radius: (n: number) => number, ok: (p: Point) => boolean): Point | null => {
     for (const p of spiral(room, radius)) {
-      if (taken.every((f) => Math.hypot(f.position[0] - p[0], f.position[2] - p[1]) >= gap)) return p;
+      if (taken.every((f) => Math.hypot(f.position[0] - p[0], f.position[2] - p[1]) >= gap) && ok(p)) return p;
     }
     return null;
   };
+  const any = () => true;
   const [cx, cz] = polygonCentroid(room.polygon);
-  return free(TOO_CLOSE, wide) ?? free(0.05, tight) ?? [round(cx + 0.06 * taken.length), round(cz)];
+  return free(TOO_CLOSE, wide, clear) ?? free(0.05, tight, clear) ?? free(TOO_CLOSE, wide, any) ?? free(0.05, tight, any)
+    ?? [round(cx + 0.06 * taken.length), round(cz)];
 }
 
 /**
@@ -114,21 +117,24 @@ export function placeLights(
     if (spare) {
       spare.hueLightId = light.id; linked.add(light.id); changed = true; continue;
     }
-    const spot = freeSpot(room, next.fixtures);
-    // A wall light goes on the nearest wall face, facing into the room, unless a lamp is there already.
-    const mount = kind === 'wall' ? wallMount(next, spot) : null;
-    const onWall = mount && next.fixtures.every((f) => Math.hypot(f.position[0] - mount.at[0], f.position[2] - mount.at[1]) >= TOO_CLOSE)
-      ? mount : null;
-    const at = onWall?.at ?? spot;
-    const fixture: Fixture = {
-      id: `f-${light.id.slice(0, 8)}-${Math.random().toString(36).slice(2, 6)}`,
-      kind, roomId: room.id,
-      position: [at[0], lampKind(kind).height, at[1]],
-      ...(onWall ? { rotation: onWall.rotation } : {}),
-      hueLightId: light.id,
+    const id = `f-${light.id.slice(0, 8)}-${Math.random().toString(36).slice(2, 6)}`;
+    const walls = wallSolids(next.walls), others = bodies(next);
+    const make = (spot: Point): Fixture => {
+      // A wall light goes on the nearest wall face, facing into the room, unless a lamp is there already.
+      const mount = kind === 'wall' ? wallMount(next, spot) : null;
+      const onWall = mount && next.fixtures.every((f) => Math.hypot(f.position[0] - mount.at[0], f.position[2] - mount.at[1]) >= TOO_CLOSE)
+        ? mount : null;
+      const at = onWall?.at ?? spot;
+      // A table lamp stands on the table it landed on, else on the floor.
+      return standLamp(next, {
+        id, kind, roomId: room.id, position: [at[0], lampKind(kind).height, at[1]], ...(onWall ? { rotation: onWall.rotation } : {}), hueLightId: light.id,
+      });
     };
-    // A table lamp stands on the table it landed on, else on the floor.
-    next.fixtures.push(standLamp(next, fixture)); linked.add(light.id); changed = true;
+    const clear = (spot: Point) => {
+      const lamp = lampBody(make(spot));
+      return !inWall(lamp, walls) && others.every((o) => !together(lamp, o));
+    };
+    next.fixtures.push(make(freeSpot(room, next.fixtures, clear))); linked.add(light.id); changed = true;
   }
   return { layout: next, changed };
 }

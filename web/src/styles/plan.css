@@ -85,6 +85,9 @@
 .pl-furn[data-selected='true'] { stroke: var(--plan-mark); fill: color-mix(in srgb, var(--plan-mark) 10%, transparent); }
 .pl-furn[data-warn='true'] { stroke: var(--plan-bad); stroke-dasharray: 4 3; }
 .pl-furn[data-lifted='true'] { stroke-width: 1.5; }
+/* Inside a wall or another thing (docs/LAYOUT-EDITOR.md "Nothing overlaps"): its real shape in red, over everything. */
+.pl-clash polygon { fill: color-mix(in srgb, var(--plan-bad) 48%, transparent); stroke: var(--plan-bad); stroke-width: 2; stroke-linejoin: round; }
+.pl-clash circle { fill: none; stroke: var(--plan-bad); stroke-width: 3; }
 .pl-furn-label { fill: var(--plan-label); font: 500 10.5px var(--font); pointer-events: none; paint-order: stroke; stroke: var(--plan-halo); stroke-width: 3px; stroke-linejoin: round; }
 /* Furniture drawings (lib/plan-look.ts furnitureSymbol): plain shapes, one thin detail line. */
 .pl-sy { stroke: var(--plan-line); stroke-width: 0.6; vector-effect: non-scaling-stroke; }
@@ -233,6 +236,7 @@
 .pl-draft-close { fill: color-mix(in srgb, var(--plan-mark) 20%, transparent); stroke: var(--plan-mark); stroke-width: 2; }
 .pl-draft-poly, .pl-draft-rect { fill: color-mix(in srgb, var(--plan-mark) 10%, transparent); stroke: var(--plan-mark); stroke-width: 1.5; stroke-dasharray: 6 4; }
 .pl-ghost { fill: color-mix(in srgb, var(--plan-mark) 12%, transparent); stroke: var(--plan-mark); stroke-width: 1.2; stroke-dasharray: 4 3; }
+.pl-ghost[data-ok='false'] { fill: color-mix(in srgb, var(--plan-bad) 40%, transparent); stroke: var(--plan-bad); stroke-width: 2.5; stroke-dasharray: none; }
 .pl-ghost-opening { stroke: color-mix(in srgb, var(--plan-mark) 65%, transparent); }
 .pl-cursor { fill: var(--plan-mark); }
 .pl-sel-wall { stroke: color-mix(in srgb, var(--plan-mark) 45%, transparent); stroke-linecap: butt; pointer-events: none; }
@@ -301,6 +305,9 @@
   position: absolute; left: 16px; right: 16px; margin-inline: auto; width: fit-content; bottom: 56px; z-index: 4; max-width: 440px;
   padding: 12px 16px; border-radius: var(--r3); text-align: center; animation: fade var(--t-state) var(--ease-out);
 }
+/* Why something may not go where it was let go: clear of the compass, and red. */
+.plan-why { right: 132px; }
+.plan-why[data-bad] { background: var(--mat-red); color: #fff; font-weight: 640; }
 .plan-size-edit { position: absolute; z-index: 6; padding: 14px; border-radius: var(--r3); display: grid; gap: 10px; }
 .plan-size-edit-actions { display: flex; justify-content: flex-end; }
 

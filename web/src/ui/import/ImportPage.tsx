@@ -375,7 +375,7 @@ export function ImportPage() {
       }
       const merged = planToLayout(store.get().layout, s.plan, { removedRooms, removedWalls, rooms });
       keepBackup(store.get().layout);
-      store.editLayout(() => merged.layout);
+      store.editLayout(() => merged.layout, { trusted: true });
       store.setPlanSelection(null);
       setTour(planTour(store.get().layout));
       setStep({ id: 'applied' });
@@ -390,7 +390,7 @@ export function ImportPage() {
   const undoImport = () => {
     const b = backup;
     if (!b) return;
-    store.editLayout(() => ({ ...b.layout, version: store.get().layout.version }));
+    store.editLayout(() => ({ ...b.layout, version: store.get().layout.version }), { trusted: true });
     forgetBackup();
     playSound('success');
     navigate('/plan');
@@ -552,14 +552,14 @@ export function ImportPage() {
     const skippedText = (n: number) => `${n} ${n === 1 ? 'thing' : 'things'} could not be added. You can add ${n === 1 ? 'it' : 'them'} in the Plan.`;
     if (replace) {
       const { layout: next, added, removed, skipped } = replaceRoomFill(store.get().layout, roomId, items);
-      if (added || removed) { store.editLayout(() => next); setReplaced(true); }
+      if (added || removed) { store.editLayout(() => next, { trusted: true }); setReplaced(true); }
       setNotice(skipped ? skippedText(skipped) : null);
       if (retakeId) setStep({ id: 'done' });
       playSound(skipped ? 'error' : 'success');
       return;
     }
     const { layout: next, added, skipped } = applyRoomFill(store.get().layout, roomId, items);
-    if (added) store.editLayout(() => next);
+    if (added) store.editLayout(() => next, { trusted: true });
     if (skipped) {
       setNotice(skippedText(skipped));
       playSound('error');
