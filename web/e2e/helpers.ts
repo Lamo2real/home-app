@@ -216,7 +216,10 @@ export async function drawnAtRest(page: Page, ms = 500): Promise<number> {
   return (await look()).drawn;
 }
 
-/** Waits until an element stops moving: a sheet sliding up, or the plan panning above it. */
+/**
+ * Waits until an element stops moving: a sheet sliding up, or the plan panning above it. On CI's software GL a look
+ * can take seconds while the page draws, so there is time for two looks there.
+ */
 export async function stopsMoving(target: Locator) {
   let last = '';
   await expect.poll(async () => {
@@ -224,7 +227,7 @@ export async function stopsMoving(target: Locator) {
     const still = now === last && now !== 'null'; // an element not drawn yet is not still
     last = now;
     return still;
-  }, { timeout: 10_000, intervals: [100] }).toBe(true);
+  }, { timeout: process.env.CI ? 60_000 : 10_000, intervals: [100] }).toBe(true);
 }
 
 /** Width and height from a JPEG's SOF segment. */
