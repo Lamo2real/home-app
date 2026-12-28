@@ -105,6 +105,25 @@ describe('typing a number', () => {
     expect(padValue('time', '2575')).toEqual({ value: 23 * 60 + 59, said: 'There is no such time. This is 23:59.' });
   });
 
+  it('reads one or two digits of a time as the hour, and shows it while typing', async () => {
+    expect(padValue('time', '7')).toEqual({ value: 7 * 60, said: null });
+    expect(padValue('time', '21')).toEqual({ value: 21 * 60, said: null });
+    expect(padValue('time', '0')).toEqual({ value: 0, said: null });
+    expect(padValue('time', '45')).toEqual({ value: 23 * 60, said: 'There is no such time. This is 23:00.' });
+    const { el, onDone } = await pad({ kind: 'time', value: 6 * 60 + 40 });
+    expect(line(el)).toBe('Type 7 for 07:00, or 730 for 07:30.');
+    await type(el, '7');
+    expect(big(el)).toBe('07:00');
+    await press(named(el, 'Done'));
+    expect(onDone).toHaveBeenCalledWith(7 * 60);
+  });
+
+  it('clears an untouched time whole on Erase', async () => {
+    const { el } = await pad({ kind: 'time', value: 7 * 60 });
+    await press(named(el, 'Erase'));
+    expect(big(el)).toBe('–');
+  });
+
   it('a computer’s keys type too, and the panel behind hears none of them', async () => {
     const behind = vi.fn();
     window.addEventListener('keydown', behind);

@@ -213,3 +213,47 @@ test('leaving, the daylight row and the Hue app’s own', async ({ page }, info)
   await page.getByRole('button', { name: /^Follow the daylight/ }).click();
   await expect(page).toHaveURL(/\/settings\/sun$/);
 });
+
+test('Back closes a form and stays where you are; the Rooms list keeps its place', async ({ page }, info) => {
+  const errors = watchErrors(page);
+  await openDemo(page);
+  await clockTab(page, isPhone(info)).click();
+  await page.getByRole('button', { name: 'Wake up', exact: true }).click();
+  const wake = form(page, 'Wake up');
+  await wake.getByRole('button', { name: '7:00, type a time' }).click();
+  await page.getByRole('button', { name: '7', exact: true }).click();
+  await expect(page.locator('.number-big')).toHaveText('07:00');
+  await page.goBack();
+  await expect(wake.getByRole('button', { name: '7:00, type a time' })).toBeVisible();
+  await page.goBack();
+  await expect(wake).toHaveCount(0);
+  await expect(page).toHaveURL(/\/clock$/);
+
+  // The Hue app's own scenes of the room can be picked.
+  await page.getByRole('button', { name: 'Every day', exact: true }).first().click();
+  const every = form(page, 'Every day');
+  const own = every.getByRole('group', { name: 'Scenes from the Hue app' });
+  await own.getByRole('button', { name: 'Northern lights' }).click();
+  await own.scrollIntoViewIfNeeded();
+  await shot(page, info.project.name, 'hue-scenes');
+  expect(await small(page)).toEqual([]);
+  expect(await sideways(page)).toBeLessThanOrEqual(0);
+  await every.getByRole('button', { name: 'Back' }).click();
+
+  await tabs(page, isPhone(info)).getByRole('button', { name: 'Rooms' }).click();
+  const list = page.locator('.rooms-page');
+  // The last room, not a group of lamps.
+  const open = page.locator('.room-panel:not(:has(.rooms-group-mark))').getByRole('button', { name: /^Open: colour and warmth/ }).last();
+  await open.scrollIntoViewIfNeeded();
+  const was = await list.evaluate((e) => e.scrollTop);
+  expect(was).toBeGreaterThan(0);
+  await open.click();
+  await page.getByRole('button', { name: 'Change room' }).click();
+  await expect(page.getByRole('heading', { name: 'Which lamps?' })).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole('button', { name: 'Change room' })).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(/\/rooms$/);
+  await expect.poll(() => list.evaluate((e) => e.scrollTop)).toBeGreaterThan(was - 40);
+  expect(errors).toEqual([]);
+});

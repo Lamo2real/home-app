@@ -5,9 +5,21 @@ from __future__ import annotations
 
 from typing import Any
 
-from home_api.automations.run import BUSY, CAPPED, Engine, Entry, done_for_good, state_of
-from home_api.automations.worker import run_home
-from home_api.daylight.worker import HueBusy, daylight_due
+import pytest
+
+from home_api.automations.run import (
+    BUSY,
+    CAPPED,
+    DOWN,
+    MISSED,
+    Engine,
+    Entry,
+    done_for_good,
+    saved_again,
+    state_of,
+)
+from home_api.automations.worker import DAILY_HUE_CALLS, ENDING_HUE_CALLS, run_home
+from home_api.daylight.worker import HueBusy, HueDown, daylight_due
 from home_api.models import LightCommand
 from home_api.services import Services
 
@@ -73,12 +85,13 @@ def test_a_wake_up_uses_the_sunrise_of_a_lamp_that_has_one_and_steps_the_others(
     port.sent.clear()
     engine(port, ts(3, 2, 6, 45)).tick(wake, entry)
     assert [c["to"] for c in port.sent] == ["b"]  # the other rises by itself
-    assert 40 < port.sent[0]["brightness"] < 45
+    assert 53 < port.sent[0]["brightness"] < 55  # where it is to be in five minutes
+    assert port.sent[0]["transitionMs"] == 300_000  # and it fades all the way there
 
     port.sent.clear()
     engine(port, ts(3, 2, 7)).tick(wake, entry)
     assert [(c["to"], c["brightness"]) for c in port.sent] == [("all", 80.0)]  # one command for the home
-    assert entry.run == {"stage": "hold", "offAt": ts(3, 2, 8), "manual": None}
+    assert entry.run == {"stage": "hold", "at": ts(3, 2, 7), "offAt": ts(3, 2, 8), "manual": None}
 
     port.sent.clear()
     engine(port, ts(3, 2, 8)).tick(wake, entry)
@@ -190,6 +203,263 @@ def test_stop_ends_the_sunrise_and_switches_nothing_off() -> None:
     assert entry.run is None
 
 
+# ---- what a day costs, and what it may never cost -------------------------------------------------------------
+
+
+def minutes(port: FakePort, auto: Any, entry: Entry, start: float, count: int, used: int = 0) -> int:
+    """The worker's round, one tick a minute, with its real ceiling and reserve. The Hue calls made."""
+    before = port.calls
+    for minute in range(count):
+        port.calls = 0
+        e = engine(port, start + minute * 60, used=used, limit=DAILY_HUE_CALLS, reserve=ENDING_HUE_CALLS)
+        e.tick(auto, entry)
+        used += port.calls
+    total, port.calls = used, before
+    return total
+
+
+def many(count: int, **extra: Any) -> FakePort:
+    """Lamps with no timed effect, each at its own brightness: nothing can be grouped."""
+    return FakePort(*[lamp(f"l{i}", brightness=30.0 + i, **extra) for i in range(count)])
+
+
+@pytest.mark.parametrize(("lamps", "fade"), [(20, 30), (12, 60), (30, 20)])
+def test_a_long_fade_is_cheap_and_ends_with_the_lamps_off(lamps: int, fade: int) -> None:
+    port, entry = many(lamps), Entry()
+    sleep = make("sleep", fadeMin=fade)
+    used = minutes(port, sleep, entry, ts(3, 2, 23), fade + 12)
+    assert used <= 200
+    assert not any(x["on"] for x in port.state["lights"]) and entry.run is None and entry.last_error is None
+
+
+def test_a_whole_room_that_gets_the_same_is_one_command() -> None:
+    port = FakePort(*[lamp(f"l{i}", on=False) for i in range(20)])
+    wake, entry = make("wake"), Entry()
+    used = minutes(port, wake, entry, ts(3, 2, 6, 30), 42)
+    assert {c["to"] for c in port.sent} == {"all"}
+    assert used <= 16  # a half-hour wake up of 20 lamps: the start, five steps and the end, each one read and one send
+
+
+def test_a_plug_is_not_switched_on_again_and_again() -> None:
+    plug = lamp("p", on=False, supports={"dimming": False, "ct": False, "color": False})
+    port, entry = FakePort(plug), Entry()
+    minutes(port, make("wake"), entry, ts(3, 2, 6, 30), 30)
+    assert len(port.sent) == 1 and port.calls == 0
+
+
+def test_the_ceiling_never_keeps_a_lamp_on() -> None:
+    port = FakePort(lamp("a", on=False))
+    schedule, entry = make("schedule", end={"at": "clock", "time": "19:00"}), Entry()
+    engine(port, ts(3, 2, 18)).tick(schedule, entry)
+    full = {"used": DAILY_HUE_CALLS, "limit": DAILY_HUE_CALLS, "reserve": ENDING_HUE_CALLS}
+    engine(port, ts(3, 2, 19), **full).tick(schedule, entry)
+    assert port.sent[-1]["on"] is False and entry.run is None
+
+    port.state["lights"][0]["on"] = True
+    timer, rung = make("timer", flash=False), Entry(run={"stage": "timer", "to": ts(3, 2, 20)})
+    engine(port, ts(3, 2, 20), **full).tick(timer, rung)
+    assert port.sent[-1]["on"] is False and rung.run is None
+
+    fading, night = make("sleep"), Entry()
+    port.state["lights"][0]["on"] = True
+    engine(port, ts(3, 2, 23), **full).tick(fading, night)
+    port.sent.clear()
+    engine(port, ts(3, 2, 23, 10), **full).tick(fading, night)
+    assert night.last_error == CAPPED and port.sent == []  # the steps wait
+    engine(port, ts(3, 2, 23, 29), **full).tick(fading, night)
+    assert port.sent[-1]["on"] is False and night.run is None  # the end does not
+
+    on = make("schedule", time={"at": "clock", "time": "18:00"})
+    late = Entry()
+    engine(port, ts(3, 3, 18), **full).tick(on, late)
+    assert late.last_error == CAPPED  # switching on is routine
+    gone = {"used": DAILY_HUE_CALLS + ENDING_HUE_CALLS, "limit": DAILY_HUE_CALLS, "reserve": ENDING_HUE_CALLS}
+    hold = Entry(run={"stage": "hold", "offAt": ts(3, 3, 19)})
+    engine(port, ts(3, 3, 19), **gone).tick(on, hold)
+    assert hold.last_error == CAPPED  # the reserve has an end too
+
+
+class Unplugged(FakePort):
+    """A bridge that never answers: the call is made and counted, then fails."""
+
+    down = True
+
+    def read(self) -> Any:
+        if not self.down:
+            return super().read()
+        self.calls += 1
+        raise HueDown("stale")
+
+
+def day_light(**extra: Any) -> Any:
+    look = {"kind": "state", "state": {"on": True, "brightness": 70}}
+    slots = [{"time": {"at": "clock", "time": t}, "look": look, "fadeMin": 0} for t in ("07:00", "20:00")]
+    return make("day", slots=slots, **extra)
+
+
+def test_a_bridge_off_for_a_whole_day_is_asked_less_and_less() -> None:
+    port, entry = Unplugged(lamp("a")), Entry()
+    day = day_light()
+    used = minutes(port, day, entry, ts(3, 2, 8), 1440)
+    assert used <= 60 and entry.last_error == DOWN
+    port.down = False
+    minutes(port, day, entry, ts(3, 3, 8), 31)  # within half an hour of the bridge coming back
+    assert port.sent and entry.fails == 0 and entry.last_error is None
+
+
+def test_one_tick_asks_a_silent_bridge_once() -> None:
+    port = Unplugged(lamp("a"))
+    e = engine(port, ts(3, 2, 12))
+    for _ in range(5):
+        entry = Entry()
+        e.tick(day_light(), entry)
+        assert entry.last_error == DOWN
+    assert port.calls == 1
+
+
+def test_a_once_automation_that_could_not_run_does_not_run_tomorrow() -> None:
+    port = Unplugged(lamp("a", on=False))
+    wake, entry = make("wake"), Entry(since=ts(3, 1, 20))
+    minutes(port, wake, entry, ts(3, 2, 6, 30), 45)
+    assert entry.fired == "2026-03-02" and entry.last_error == DOWN and done_for_good(wake, entry)
+
+    port = FakePort(lamp("a", on=False))  # the worker did not run at all
+    entry = Entry(since=ts(3, 1, 20))
+    engine(port, ts(3, 3, 6, 30)).tick(wake, entry)
+    assert port.sent == [] and entry.last_error == MISSED and done_for_good(wake, entry)
+
+    entry = Entry(since=ts(3, 2, 12))  # saved after today's time: tomorrow is its time
+    engine(port, ts(3, 3, 6, 30)).tick(wake, entry)
+    assert entry.fired == "2026-03-03" and port.sent
+
+
+def test_a_timer_that_has_to_try_again_does_not_blink_again() -> None:
+    class Refuses(FakePort):
+        def send(self, commands: list[LightCommand]) -> list[bool]:
+            ok = super().send(commands)
+            return ok if commands[0].alert else [False] * len(commands)
+
+    port = Refuses(lamp("a"))
+    timer, entry = make("timer"), Entry(run={"stage": "timer", "to": ts(3, 2, 12)})
+    for minute in range(12):
+        engine(port, ts(3, 2, 12, minute)).tick(timer, entry)
+    assert [c.get("alert") for c in port.sent].count("breathe") == 1
+    assert len(port.sent) > 2  # the look itself was tried again
+
+
+def test_lamps_not_reached_in_time_are_started_by_the_next_tick() -> None:
+    class Slow(FakePort):
+        reach = 1
+
+        def send(self, commands: list[LightCommand]) -> list[bool]:
+            done = super().send(commands[: self.reach])
+            return done + [False] * (len(commands) - len(done))
+
+    port = Slow(*[lamp(i, on=False, timedEffects=["sunrise"]) for i in "abc"])
+    wake, entry = make("wake", enabled=False), Entry()
+    engine(port, ts(3, 2, 12)).play(wake, entry)
+    assert entry.run is not None and sorted(entry.run["lamps"]) == ["a", "b", "c"]
+    port.reach = 9
+    port.sent.clear()
+    engine(port, ts(3, 2, 12, 1)).tick(wake, entry)
+    assert [(c["to"], c["timedEffect"]["name"]) for c in port.sent] == [("b", "sunrise"), ("c", "sunrise")]
+    assert not any(one.get("todo") for one in entry.run["lamps"].values())
+    port.sent.clear()
+    engine(port, ts(3, 2, 12, 2)).tick(wake, entry)
+    assert port.sent == []  # they rise by themselves
+
+
+# ---- saving one again while its lamps are on ----------------------------------------------------------------------
+
+
+def on_at_six(**extra: Any) -> tuple[Any, Entry]:
+    """A schedule 18:00 to 23:00 that has switched its lamp on."""
+    old = make("schedule", end={"at": "clock", "time": "23:00"}, **extra)
+    entry = Entry(since=ts(3, 2, 12))
+    engine(FakePort(lamp("a", on=False)), ts(3, 2, 18)).tick(old, entry)
+    return old, entry
+
+
+def test_a_new_stop_time_is_kept_while_the_lamps_are_on() -> None:
+    old, entry = on_at_six()
+    new = make("schedule", end={"at": "clock", "time": "22:00"})
+    goes_on, saved = saved_again(old, new, entry, ts(3, 2, 20), None)
+    assert not goes_on and saved.run is not None and saved.run["offAt"] == ts(3, 2, 22)
+    port = FakePort(lamp("a"))
+    engine(port, ts(3, 2, 22)).tick(new, saved)
+    assert port.sent == [{"to": "a", "on": False, "transitionMs": 400}]
+    assert done_for_good(new, saved)  # it had its once: not again tomorrow
+
+    passed = make("schedule", end={"at": "clock", "time": "19:00"})
+    _, saved = saved_again(old, passed, entry, ts(3, 2, 20), None)
+    assert saved.run is not None and saved.run["offAt"] == ts(3, 2, 20)  # at the next tick
+
+
+def test_no_stop_time_any_more_or_switched_off_leaves_the_lamps() -> None:
+    old, entry = on_at_six()
+    assert saved_again(old, make("schedule"), entry, ts(3, 2, 20), None)[1].run is None
+    off = make("schedule", enabled=False, end={"at": "clock", "time": "23:00"})
+    assert saved_again(old, off, entry, ts(3, 2, 20), None)[1].run is None
+
+
+def test_another_room_switches_off_the_lamps_that_were_switched_on() -> None:
+    old, entry = on_at_six()
+    new = make("schedule", end={"at": "clock", "time": "23:00"}, targets={"groupIds": [], "lightIds": ["b"]})
+    _, saved = saved_again(old, new, entry, ts(3, 2, 20), None)
+    port = FakePort(lamp("a"), lamp("b"))
+    engine(port, ts(3, 2, 23)).tick(new, saved)
+    assert not any(x["on"] for x in port.state["lights"])  # "home", as it was when they went on
+
+
+def test_a_changed_off_after_counts_from_the_wake_up() -> None:
+    old, entry = make("wake", days=["mon"], offAfterMin=120), Entry()
+    engine(FakePort(lamp("a", on=False)), ts(3, 2, 6, 30)).tick(old, entry)  # still getting light
+    new = make("wake", days=["mon"], offAfterMin=30)
+    _, saved = saved_again(old, new, entry, ts(3, 2, 6, 40), None)
+    assert saved.run is not None and saved.run["stage"] == "hold" and saved.run["offAt"] == ts(3, 2, 7, 30)
+
+
+def test_a_wake_up_changed_while_it_gets_light_starts_over_with_the_new_settings() -> None:
+    old, entry = make("wake"), Entry(since=ts(3, 1, 20))
+    engine(FakePort(lamp("a", on=False)), ts(3, 2, 6, 30)).tick(old, entry)
+    new = make("wake", brightness=40)
+    _, saved = saved_again(old, new, entry, ts(3, 2, 6, 40), None)
+    port = FakePort(lamp("a"))
+    engine(port, ts(3, 2, 6, 41)).tick(new, saved)
+    engine(port, ts(3, 2, 7)).tick(new, saved)
+    assert port.sent[-1]["brightness"] == 40.0 and done_for_good(new, saved)
+
+
+def scene_look(brightness: int, scene_id: str = "s1") -> dict[str, Any]:
+    lights = {"a": {"on": True, "brightness": brightness}}
+    return {"kind": "lights", "name": "Mine", "sceneId": scene_id, "lights": lights}
+
+
+def test_a_scene_that_gets_new_colours_keeps_what_is_running() -> None:
+    old, new = make("timer", look=scene_look(50)), make("timer", look=scene_look(80), name="Other words")
+    entry = Entry(since=ts(3, 2, 12), run={"stage": "timer", "to": ts(3, 2, 13)})
+    goes_on, saved = saved_again(old, new, entry, ts(3, 2, 12, 10), None)
+    assert goes_on and saved.run == entry.run and saved.since == entry.since and saved.stamp == ts(3, 2, 12, 10)
+    assert not saved_again(old, make("timer", look=scene_look(50, "s2")), entry, ts(3, 2, 12, 10), None)[0]
+    assert not saved_again(old, make("timer", look=scene_look(50), minutes=9), entry, ts(3, 2, 12, 10), None)[0]
+
+
+def test_new_colours_for_the_days_light_leave_the_hand_changed_lamps() -> None:
+    def day(brightness: int) -> Any:
+        slots = [
+            {"time": {"at": "clock", "time": t}, "look": scene_look(brightness), "fadeMin": 0}
+            for t in ("07:00", "20:00")
+        ]
+        return make("day", slots=slots)
+
+    memory = {"a": {"hands": False, "slot": "x"}, "b": {"hands": True, "slot": "x"}}
+    entry = Entry(since=ts(3, 2, 12), slot="x", memory=memory, checked=ts(3, 2, 12))
+    goes_on, saved = saved_again(day(50), day(80), entry, ts(3, 2, 12, 1), None)
+    assert goes_on and list(saved.memory) == ["b"] and saved.checked == 0.0
+    renamed = make("day", slots=day(50).model_dump(by_alias=True)["slots"], name="Other words")
+    assert saved_again(day(50), renamed, entry, ts(3, 2, 12, 1), None)[1].memory == memory
+
+
 # ---- the worker and the routes ----------------------------------------------------------------------------------
 def put(automation_id: str, body: Any) -> tuple[int, Any]:
     status, answer, _ = call(event("PUT", f"/api/automations/{automation_id}", body=body, claims=USER))
@@ -254,6 +524,35 @@ def test_a_change_made_while_the_tick_ran_stands(svc: Services, clock: FakeClock
     run_home(svc, lambda: SavedMeanwhile(lamp("a", on=False)))
     entry = svc.automations.state()["entries"]["a1"]
     assert entry["fired"] is None and entry["stamp"] == clock.now()
+
+
+def test_changing_the_stop_time_through_the_api_still_switches_off(svc: Services, clock: FakeClock) -> None:
+    svc.tokens.load = lambda *a, **k: object()  # type: ignore[method-assign, assignment, return-value]
+    clock.t = ts(12, 10, 17, 59)
+    end = {"at": "clock", "time": "23:00"}
+    assert put("a1", body_of("schedule", end=end))[0] == 200
+    port = FakePort(lamp("a", on=False))
+    clock.t = ts(12, 10, 18)
+    run_home(svc, lambda: port)
+    clock.t = ts(12, 10, 20)
+    status, saved = put("a1", body_of("schedule", end={"at": "clock", "time": "22:00"}))
+    assert status == 200 and saved["state"]["running"] is True
+    assert saved["state"]["endsAt"] == "2026-12-10T21:00:00.000Z"
+    clock.t = ts(12, 10, 22)
+    run_home(svc, lambda: port)
+    assert port.sent[-1]["on"] is False and svc.automations.load()[0].enabled is False
+
+
+def test_a_step_of_a_fade_is_remembered(svc: Services, clock: FakeClock) -> None:
+    svc.tokens.load = lambda *a, **k: object()  # type: ignore[method-assign, assignment, return-value]
+    clock.t = ts(12, 10, 6)
+    assert put("a1", body_of("wake"))[0] == 200
+    port = FakePort(lamp("a", on=False))
+    for minute in (30, 31, 32):
+        clock.t = ts(12, 10, 6, minute)
+        run_home(svc, lambda: port)
+    assert len(port.sent) == 2  # the start and one step: the next is five minutes on
+    assert svc.automations.state()["entries"]["a1"]["run"]["next"] > clock.now()
 
 
 def test_a_run_holds_the_home(svc: Services) -> None:

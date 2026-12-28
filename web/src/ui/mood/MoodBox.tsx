@@ -2,13 +2,15 @@
  * Tell me a mood (docs/MOOD.md): say how it should feel, Lumen asks Claude for an idea (`store.mood`), and nothing
  * changes until Try it or Keep it. `groupId` absent: the whole home.
  */
-import { AlarmClock, BookOpen, Moon, PartyPopper, Play, Sofa, Star, X } from 'lucide-react';
+import { AlarmClock, BookOpen, Moon, PartyPopper, Play, Sofa, Star, Timer, X } from 'lucide-react';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { MODE_LIMITS, MOOD_LIMITS, type GroupId } from '../../../../shared/contract';
 import {
   clockWords, ideaAutomation, ideaDots, ideaScene, keptWords, MOOD_EXAMPLES, NOT_CONNECTED_TEXT, NO_IDEA_TEXT,
 } from '../../lib/mood';
+import { inRoomsTimer, type Of } from '../../lib/automations';
 import { playSound } from '../../lib/sound';
+import { RunningTimers } from '../automations/Timer';
 import { useApp, useAppStore } from '../context';
 import { Opal, useGlow } from '../parts/lamp';
 import { noteUndo } from '../undo-note';
@@ -27,6 +29,8 @@ export function MoodBox({ groupId }: { groupId?: GroupId }) {
   const [asking, setAsking] = useState(false);
   const [keeping, setKeeping] = useState(false);
   const [kept, setKept] = useState('');
+  /** The countdown Start began: it is shown with its Stop. */
+  const [counting, setCounting] = useState<string | null>(null);
   const [off, setOff] = useState(false);
   const here = useRef(true);
   useEffect(() => { here.current = true; return () => { here.current = false; }; }, []);
@@ -42,6 +46,7 @@ export function MoodBox({ groupId }: { groupId?: GroupId }) {
     if (!words.trim() || busy || why) return;
     store.mood.clear();
     setKept('');
+    setCounting(null);
     setAsking(true);
     const got = await store.mood.ask(words.trim(), groupId);
     if (!here.current) return;
@@ -64,16 +69,26 @@ export function MoodBox({ groupId }: { groupId?: GroupId }) {
     store.applySceneObject(scene, scene.groupId ?? null);
     if (store.get().lampUndo !== before) noteUndo(`${scene.name} is on.`);
   };
+  const timer = automation?.kind === 'timer' ? automation : null;
+  /** A countdown that is only saved never runs and shows nowhere: it is started. Its id, or null when that failed. */
+  const start = async (a: Of<'timer'>) => {
+    if (!store.get().automations) await store.automations.load();
+    const next = inRoomsTimer(store.get().automations?.automations ?? [], a);
+    return (await store.automations.startTimer(next)) ? next.id : null;
+  };
   const keep = async () => {
     setKeeping(true);
     let ok = true;
+    let started: string | null = null;
     if (scene) ok = await store.saveCustomScene(scene);
-    if (ok && automation) ok = await store.automations.save(automation);
+    if (ok && timer) ok = !!(started = await start(timer));
+    else if (ok && automation) ok = await store.automations.save(automation);
     if (!here.current) return;
     setKeeping(false);
     if (!ok) return;
     store.mood.clear();
-    setKept(keptWords(!!scene, !!automation));
+    setCounting(started);
+    setKept(keptWords(!!scene, !!automation && !timer));
   };
 
   return (
@@ -100,6 +115,7 @@ export function MoodBox({ groupId }: { groupId?: GroupId }) {
 
         {why && <p className="mood-why" id="mood-why">{why}</p>}
         <p className="mood-status" role="status">{busy ? 'Thinking…' : kept}</p>
+        {counting && <RunningTimers id={counting} />}
         {!busy && job?.status === 'failed' && !notConnected && <p className="mood-answer mood-say" role="alert">{job.error?.message || NO_IDEA_TEXT}</p>}
 
         {done?.result && (
@@ -120,7 +136,7 @@ export function MoodBox({ groupId }: { groupId?: GroupId }) {
             <div className="mood-keys" data-try={!!scene}>
               {scene && <button type="button" className="btn primary mood-try" onClick={tryIt}><Play size={18} aria-hidden="true" /> Try it</button>}
               <button type="button" className={scene ? 'btn' : 'btn primary'} disabled={full || keeping} aria-describedby={full ? 'mood-full' : undefined} onClick={() => void keep()}>
-                <Star size={18} aria-hidden="true" /> Keep it
+                {timer ? <><Timer size={18} aria-hidden="true" /> {scene ? 'Keep and start' : 'Start'}</> : <><Star size={18} aria-hidden="true" /> Keep it</>}
               </button>
               <button type="button" className="btn" disabled={keeping} onClick={() => store.mood.clear()}><X size={18} aria-hidden="true" /> No thanks</button>
             </div>

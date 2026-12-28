@@ -19,7 +19,7 @@ from home_api.models import HomeState, LightCommand
 from home_api.routes.hue_common import Reading, snapshot
 from home_api.services import Services
 
-SEND_BUDGET = 25.0  # seconds for one batch of commands
+SEND_BUDGET = 25.0  # seconds for one batch of commands in the worker; a route passes the app's shorter one
 
 
 def _translate(exc: ApiError) -> Exception:
@@ -31,8 +31,10 @@ def _translate(exc: ApiError) -> Exception:
 
 
 class HueAutomationPort:
-    def __init__(self, svc: Services) -> None:
+    def __init__(self, svc: Services, budget: float = SEND_BUDGET) -> None:
+        """`budget`: seconds for one batch of commands; it must fit in the Lambda's own timeout."""
         self._svc = svc
+        self._budget = budget
         self.calls = 0
 
     def backing_off(self) -> bool:
@@ -65,7 +67,7 @@ class HueAutomationPort:
     def _sender(self) -> CommandSender:
         lights = self._svc.hue_cache.mem.entries.get("light")
         newer = {str(x.get("id")) for x in lights.data if "effects_v2" in x} if lights else set()
-        return CommandSender(self._svc.hue, self._svc.clock, budget=SEND_BUDGET, effects_v2=newer)
+        return CommandSender(self._svc.hue, self._svc.clock, budget=self._budget, effects_v2=newer)
 
     def send(self, commands: list[LightCommand]) -> list[bool]:
         svc = self._svc
