@@ -85,6 +85,21 @@ def due(auto: Timed, now: float, since: float, fired: str | None, site: Site | N
     return None
 
 
+def missed_once(auto: Timed, now: float, since: float, site: Site | None) -> str | None:
+    """One without days: the local date of its one time, once that is more than 10 minutes gone. None: it has days,
+    its time is still to come, or when it was saved is not known."""
+    if auto.days or since <= 0:
+        return None
+    zone = ZoneInfo(auto.time_zone)
+    saved = local_date(since, zone)
+    for offset in range(-1, 9):
+        day = saved + timedelta(days=offset)
+        at = occurrence(auto.time, day, zone, site)
+        if at is not None and at >= since:
+            return day.isoformat() if now > at + LATE_SECONDS else None
+    return None
+
+
 def next_at(auto: Automation, now: float, since: float, fired: str | None, site: Site | None) -> float | None:
     """The next time it is set for (a day automation: its next step). None: off, a timer, or never."""
     if not auto.enabled or isinstance(auto, TimerAutomation):

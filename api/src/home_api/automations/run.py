@@ -6,11 +6,12 @@ is due or running. Nothing here makes or edits anything on the bridge: it sends 
 
 from __future__ import annotations
 
-from collections.abc import Callable
-from dataclasses import dataclass, field
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass, field, replace
 from typing import Any, Protocol
 
-from home_api.automations.model import LATE_SECONDS, current_slot, due, end_after, next_at
+from home_api.automations.model import LATE_SECONDS, current_slot, due, end_after, missed_once, next_at
 from home_api.automations.steps import (
     NIGHTLIGHT,
     Values,
@@ -44,8 +45,11 @@ from home_api.models import (
     dump,
 )
 
-DAY_CHECK_SECONDS = 300.0  # a day automation between its steps looks this often
-STEP_MS = 60_000  # a fade without a timed effect: one step a tick
+DAY_CHECK_SECONDS = 300.0  # day automations between their steps look this often, all on the same tick
+STEP_SECONDS = 300.0  # a fade without a timed effect: one step in five minutes, faded to over that time
+STEP_EARLY = 5.0  # a tick this much before the next step takes it: the ticks do not come to the second
+# While the bridge does not answer, a day automation asks again after these, the last one from then on.
+DOWN_WAITS = (60.0, 300.0, 600.0, 1200.0, 1800.0)
 DEFAULT_MS = 400
 EFFECT_MS_MAX = 3_600_000
 BREATHE_SECONDS = 1.5  # one breath, before the timer's look
@@ -54,6 +58,7 @@ BUSY = "Hue was busy, so this had to wait."
 DOWN = "Hue didn't answer. Check that the bridge has power and internet."
 NOT_LINKED = "Hue isn't connected."
 CAPPED = "Lumen has asked Hue enough for today. It starts again tomorrow."
+MISSED = "Lumen couldn't do this in time, so it is switched off."
 
 Look = StateLook | LightsLook | HueSceneLook
 
@@ -97,6 +102,8 @@ class Entry:
     memory: dict[str, dict[str, Any]] = field(default_factory=dict)  # day: what each lamp was last sent
     slot: str | None = None  # day: the step it is at
     checked: float = 0.0
+    fails: int = 0  # day: how often in a row the bridge did not answer
+    retry: float = 0.0  # day: not asked again before this
     last_run_at: float | None = None
     last_error: str | None = None
 
@@ -109,6 +116,8 @@ class Entry:
             "memory": self.memory,
             "slot": self.slot,
             "checked": self.checked,
+            "fails": self.fails,
+            "retry": self.retry,
             "lastRunAt": self.last_run_at,
             "lastError": self.last_error,
         }
@@ -126,6 +135,8 @@ class Entry:
             memory=dict(memory) if isinstance(memory, dict) else {},
             slot=doc.get("slot"),
             checked=float(doc.get("checked") or 0.0),
+            fails=int(doc.get("fails") or 0),
+            retry=float(doc.get("retry") or 0.0),
             last_run_at=doc.get("lastRunAt"),
             last_error=doc.get("lastError"),
         )
@@ -153,6 +164,70 @@ def done_for_good(auto: Automation, entry: Entry) -> bool:
     return auto.enabled and not auto.days and entry.fired is not None and entry.run is None
 
 
+def _whole(auto: Automation) -> dict[str, Any]:
+    """Every setting but the name, those left out of the request too, so that two alike compare equal."""
+    data = auto.model_dump(by_alias=True, mode="json")
+    data.pop("name", None)
+    return data
+
+
+def _without_colours(auto: Automation) -> dict[str, Any]:
+    """What it does, without its name and without the colours taken from its scenes."""
+    data = _whole(auto)
+    for holder in (data, *data.get("slots", [])):
+        look = holder.get("look")
+        if look and look["kind"] == "lights" and look.get("sceneId"):
+            look.pop("lights", None)
+            look.pop("name", None)
+    return data
+
+
+def _off_at(auto: Automation, start: float, site: Site | None) -> float | None:
+    """When what started at `start` switches off, by the settings `auto` has now. None: it does not."""
+    if isinstance(auto, WakeAutomation):
+        return None if auto.off_after_min is None else start + auto.off_after_min * 60
+    if isinstance(auto, ScheduleAutomation):
+        return end_after(auto, start, site)
+    return None
+
+
+def saved_again(old: Automation, new: Automation, entry: Entry, now: float, site: Site | None) -> tuple[bool, Entry]:
+    """What is remembered once `old` is saved again as `new`. True: only its name or its scenes' colours changed, so
+    what is running goes on. False: it starts afresh, and lamps it switched on are still switched off when the new
+    settings say so."""
+    if entry.since and _without_colours(old) == _without_colours(new):
+        kept = replace(entry, stamp=now)
+        if isinstance(new, DayAutomation) and _whole(old) != _whole(new):
+            # The new colours go out at the next tick, to the lamps nobody has changed by hand.
+            kept.memory = {light_id: m for light_id, m in entry.memory.items() if m.get("hands")}
+            kept.checked = 0.0
+        return True, kept
+    fresh = Entry(since=now, stamp=now)
+    run = entry.run or {}
+    if new.enabled and old.kind == new.kind and run.get("offAt") is not None and run.get("at") is not None:
+        off_at = _off_at(new, run["at"], site)
+        if off_at is not None:
+            fresh.run = {
+                "stage": "hold",
+                "at": run["at"],
+                "offAt": max(off_at, now),  # passed already: at the next tick
+                "manual": run.get("manual"),
+                "targets": run.get("targets") or dump(old.targets),  # the lamps it switched on
+            }
+    same_start = all(getattr(old, name, None) == getattr(new, name, None) for name in ("time", "days"))
+    # A wake up still getting light starts over with the new settings at the next tick.
+    rising = isinstance(new, WakeAutomation) and run.get("stage") == "fade" and run["to"] > now
+    if old.enabled and new.enabled and same_start and not rising:
+        fresh.fired = entry.fired  # it has had its time today, or its once
+    return False, fresh
+
+
+def _turns_off(look: Look) -> bool:
+    if isinstance(look, StateLook):
+        return not look.state.on
+    return isinstance(look, LightsLook) and not any(target.on for target in look.lights.values())
+
+
 class Engine:
     def __init__(
         self,
@@ -162,6 +237,7 @@ class Engine:
         zones: dict[str, list[str]],
         used: int = 0,
         limit: int | None = None,
+        reserve: int = 0,
     ) -> None:
         self.port = port
         self.now = now
@@ -169,19 +245,44 @@ class Engine:
         self.zones = zones
         self._used = used  # Hue calls already made today
         self._limit = limit  # None: somebody is asking, no ceiling
+        self._reserve = reserve  # calls above the ceiling, for switching lamps off and for timers only
+        self._ending = False
         self._home: HomeState | None = None
+        self._down: Exception | None = None  # the bridge did not answer: not asked again in this tick
 
     # ---- Hue, counted -------------------------------------------------------------------------------
     def _ask(self, calls: int) -> None:
+        if self._down is not None:
+            raise self._down
         if self.port.backing_off():
             raise HueBusy
-        if self._limit is not None and self._used + self.port.calls + calls > self._limit:
+        ceiling = None if self._limit is None else self._limit + (self._reserve if self._ending else 0)
+        if ceiling is not None and self._used + self.port.calls + calls > ceiling:
             raise Capped
+
+    @contextmanager
+    def _spare(self, ending: bool = True) -> Iterator[None]:
+        """What is asked inside may use the reserve: the day's ceiling never keeps a lamp on."""
+        before = self._ending
+        self._ending = before or ending
+        try:
+            yield
+        finally:
+            self._ending = before
+
+    @contextmanager
+    def _reading(self) -> Iterator[None]:
+        self._ask(1)
+        try:
+            yield
+        except (HueDown, NotLinked) as exc:
+            self._down = exc
+            raise
 
     def _read(self) -> HomeState:
         if self._home is None:
-            self._ask(1)
-            self._home = self.port.read()
+            with self._reading():
+                self._home = self.port.read()
         return self._home
 
     def _lamps(self, targets: AutoTargets) -> list[LightOut]:
@@ -205,8 +306,8 @@ class Engine:
         elif isinstance(look, LightsLook):
             wanted = {light_id: dump(target) for light_id, target in look.lights.items()}
         else:
-            self._ask(1)
-            wanted = self.port.scene(look.scene_id)
+            with self._reading():
+                wanted = self.port.scene(look.scene_id)
         return {
             lamp["id"]: values
             for lamp in lamps
@@ -251,12 +352,19 @@ class Engine:
                 self._advance(auto, entry)
             return
         if isinstance(auto, DayAutomation):
-            self._day(auto, entry)
+            self._day_when_due(auto, entry)
             return
         if entry.run is not None:
             self._advance(auto, entry)
         if isinstance(auto, TimerAutomation):
             return
+        if entry.fired is None and entry.run is None:
+            missed = missed_once(auto, self.now, entry.since, self.site)
+            if missed is not None:
+                entry.fired = missed  # done_for_good: not tomorrow instead
+                if entry.last_error not in (DOWN, NOT_LINKED):
+                    entry.last_error = MISSED
+                return
         event = due(auto, self.now, entry.since, entry.fired, self.site)
         if event is not None:
             self._start(auto, entry, event.at)
@@ -272,42 +380,44 @@ class Engine:
         if isinstance(auto, WakeAutomation):
             self._start_wake(auto, entry, at)
         elif isinstance(auto, SleepAutomation):
-            self._start_sleep(auto, entry, at)
+            with self._spare():
+                self._start_sleep(auto, entry, at)
         else:
-            self._apply(auto.look, auto.targets, auto.fade_min * 60_000 or DEFAULT_MS)
+            with self._spare(_turns_off(auto.look)):
+                self._apply(auto.look, auto.targets, auto.fade_min * 60_000 or DEFAULT_MS)
             off_at = end_after(auto, at, self.site)
-            entry.run = None if off_at is None else {"stage": "hold", "offAt": off_at}
+            entry.run = None if off_at is None else {"stage": "hold", "at": at, "offAt": off_at}
         self._did(entry)
 
     def _start_wake(self, auto: WakeAutomation, entry: Entry, at: float) -> None:
-        off_at = None if auto.off_after_min is None else at + auto.off_after_min * 60
+        off_at = _off_at(auto, at, self.site)
         end = max(at, self.now)
         fade_ms = min(EFFECT_MS_MAX, int((end - self.now) * 1000))
         lamps = self._lamps(auto.targets)
         pairs: list[tuple[list[str], LightCommand]] = []
+        plain: dict[str, Values] = {}
         fx: set[str] = set()
         for lamp in lamps:
             if fade_ms >= 1000 and "sunrise" in lamp.get("timedEffects", []):
                 fx.add(lamp["id"])
-                values: Values | None = {"on": True, "timedEffect": {"name": "sunrise", "durationMs": fade_ms}}
-                transition = None
-            else:
-                p = 0.0 if fade_ms else 1.0
-                values = fit(lamp, wake_values(p, auto.brightness, auto.mirek))
-                transition = DEFAULT_MS
-            if values:
-                pairs.append(([lamp["id"]], command(lamp["id"], values, transition)))
+                values: Values = {"on": True, "timedEffect": {"name": "sunrise", "durationMs": fade_ms}}
+                pairs.append(([lamp["id"]], command(lamp["id"], values, None)))
+            elif fitted := fit(lamp, wake_values(0.0 if fade_ms else 1.0, auto.brightness, auto.mirek)):
+                plain[lamp["id"]] = fitted
+        if plain:  # a whole room that gets the same is one group command
+            pairs.extend(commands(self._read(), auto.targets, plain, DEFAULT_MS))
         sent = self._send(pairs)
         if fade_ms < 1000:
-            entry.run = None if off_at is None else {"stage": "hold", "offAt": off_at}
+            entry.run = None if off_at is None else {"stage": "hold", "at": at, "offAt": off_at}
             return
-        entry.run = {
-            "stage": "fade",
-            "from": self.now,
-            "to": end,
-            "offAt": off_at,
-            "lamps": {light_id: {"fx": light_id in fx} for light_id in sorted(sent)},
-        }
+        fading: dict[str, dict[str, Any]] = {}
+        for light_id in sorted(fx | set(plain)):
+            fading[light_id] = {"fx": light_id in fx}
+            if light_id in plain and set(plain[light_id]) <= {"on"}:
+                fading[light_id]["still"] = True  # a plug: nothing to fade
+            if light_id not in sent:
+                fading[light_id]["todo"] = True  # not reached in time: the next tick starts it
+        entry.run = {"stage": "fade", "at": at, "from": self.now, "to": end, "offAt": off_at, "lamps": fading}
 
     def _start_sleep(self, auto: SleepAutomation, entry: Entry, at: float) -> None:
         end = max(self.now + 60.0, at + auto.fade_min * 60)
@@ -321,8 +431,13 @@ class Engine:
                 values: Values = {"timedEffect": {"name": "sunset", "durationMs": fade_ms}}
                 pairs.append(([lamp["id"]], command(lamp["id"], values, None)))
             fading[lamp["id"]] = {"fx": fx, "b": lamp["brightness"], "m": lamp["mirek"]}
+            if not fx and not lamp["supports"]["dimming"] and not lamp["supports"]["ct"]:
+                fading[lamp["id"]]["still"] = True
         if pairs:
-            self._send(pairs)
+            sent = self._send(pairs)
+            for light_id, one in fading.items():
+                if one["fx"] and light_id not in sent:
+                    one["todo"] = True
         entry.run = None
         if fading:
             entry.run = {"stage": "fade", "from": self.now, "to": end, "end": auto.end, "lamps": fading}
@@ -338,22 +453,30 @@ class Engine:
             if self.now > run["to"] + LATE_SECONDS:
                 entry.run = None
             elif self.now >= close:
-                self._finish(auto, run)
+                with self._spare():
+                    self._finish(auto, run)
                 off_at = run.get("offAt")
-                entry.run = None if off_at is None else {"stage": "hold", "offAt": off_at, "manual": run.get("manual")}
+                entry.run = None
+                if off_at is not None:
+                    entry.run = {"stage": "hold", "at": run.get("at"), "offAt": off_at, "manual": run.get("manual")}
                 self._did(entry)
+            elif self._catch_up(auto, run):
+                entry.last_error = None
             else:
-                self._step(auto, entry, run)
+                self._step(auto, entry, run, close)
         elif stage == "hold":
             if self.now >= run["offAt"]:
                 if self.now - run["offAt"] <= LATE_SECONDS:
-                    self._switch_off(auto.targets)
+                    targets = run.get("targets")
+                    with self._spare():
+                        self._switch_off(AutoTargets.model_validate(targets) if targets else auto.targets)
                     self._did(entry)
                 entry.run = None
         elif stage == "timer" and isinstance(auto, TimerAutomation):
             if self.now >= run["to"]:
                 if self.now - run["to"] <= LATE_SECONDS:
-                    self._ring(auto)
+                    with self._spare():
+                        self._ring(auto, run)
                     self._did(entry)
                 entry.run = None
         else:
@@ -362,15 +485,48 @@ class Engine:
     def _still_on(self, auto: WakeAutomation | SleepAutomation, ids: set[str]) -> list[LightOut]:
         return [lamp for lamp in self._lamps(auto.targets) if lamp["id"] in ids and lamp["on"]]
 
-    def _step(self, auto: WakeAutomation | SleepAutomation, entry: Entry, run: dict[str, Any]) -> None:
+    def _catch_up(self, auto: WakeAutomation | SleepAutomation, run: dict[str, Any]) -> bool:
+        """Start the lamps the first go did not reach, once. False: there are none."""
+        todo = {light_id for light_id, lamp in run["lamps"].items() if lamp.get("todo")}
+        if not todo:
+            return False
+        wake = isinstance(auto, WakeAutomation)
+        left_ms = max(1000, min(EFFECT_MS_MAX, int((run["to"] - self.now) * 1000)))
+        pairs: list[tuple[list[str], LightCommand]] = []
+        plain: dict[str, Values] = {}
+        for lamp in self._lamps(auto.targets):
+            if lamp["id"] not in todo or not (wake or lamp["on"]):
+                continue
+            if run["lamps"][lamp["id"]]["fx"]:
+                effect = {"name": "sunrise" if wake else "sunset", "durationMs": left_ms}
+                values: Values = {"on": True, "timedEffect": effect} if wake else {"timedEffect": effect}
+                pairs.append(([lamp["id"]], command(lamp["id"], values, None)))
+            elif isinstance(auto, WakeAutomation):
+                p = progress(run["from"], run["to"], self.now)
+                if fitted := fit(lamp, wake_values(p, auto.brightness, auto.mirek)):
+                    plain[lamp["id"]] = fitted
+        if plain:
+            pairs.extend(commands(self._read(), auto.targets, plain, DEFAULT_MS))
+        taken = self._send(pairs)
+        for light_id in todo:
+            if light_id in taken:
+                del run["lamps"][light_id]["todo"]
+            else:
+                del run["lamps"][light_id]
+        return True
+
+    def _step(self, auto: WakeAutomation | SleepAutomation, entry: Entry, run: dict[str, Any], close: float) -> None:
         """One step of a fade for the lamps without a timed effect. One somebody switched off is left alone."""
-        stepped = {light_id for light_id, lamp in run["lamps"].items() if not lamp["fx"]}
+        if self.now < run.get("next", 0.0):
+            return  # still on its way to the last step
+        stepped = {light_id for light_id, lamp in run["lamps"].items() if not lamp["fx"] and not lamp.get("still")}
         if not stepped:
             return  # the lamps fade by themselves: Hue is not asked
         lamps = self._still_on(auto, stepped)
         for gone in stepped - {lamp["id"] for lamp in lamps}:
             del run["lamps"][gone]
-        p = progress(run["from"], run["to"], self.now + STEP_MS / 1000)
+        until = min(self.now + STEP_SECONDS, close)
+        p = progress(run["from"], close, until)
         values: dict[str, Values] = {}
         for lamp in lamps:
             if isinstance(auto, WakeAutomation):
@@ -380,13 +536,17 @@ class Engine:
                 wanted = sleep_values(p, start["b"], start["m"], auto.end == "nightlight")
             if fitted := fit(lamp, wanted):
                 values[lamp["id"]] = fitted
-        transition = min(STEP_MS, int((run["to"] - self.now) * 1000))
-        self._send(commands(self._read(), None, values, transition))
+        self._send(commands(self._read(), auto.targets, values, int((until - self.now) * 1000)))
+        run["next"] = until - STEP_EARLY
         entry.last_error = None
 
     def _finish(self, auto: WakeAutomation | SleepAutomation, run: dict[str, Any]) -> None:
         values: dict[str, Values] = {}
-        for lamp in self._still_on(auto, set(run["lamps"])):
+        wake = isinstance(auto, WakeAutomation)
+        for lamp in self._lamps(auto.targets):
+            mine = run["lamps"].get(lamp["id"])
+            if mine is None or not (lamp["on"] or (wake and mine.get("todo"))):
+                continue
             if isinstance(auto, WakeAutomation):
                 wanted: Values = wake_values(1.0, auto.brightness, auto.mirek)
             elif auto.end == "nightlight":
@@ -397,9 +557,10 @@ class Engine:
                 values[lamp["id"]] = fitted
         self._send(commands(self._read(), auto.targets, values, DEFAULT_MS))
 
-    def _ring(self, auto: TimerAutomation) -> None:
-        """The timer is up: one breath, then its look."""
-        if auto.flash:
+    def _ring(self, auto: TimerAutomation, run: dict[str, Any]) -> None:
+        """The timer is up: one breath, then its look. A second try only applies the look."""
+        if auto.flash and not run.get("breathed"):
+            run["breathed"] = True  # first: whatever fails next, the lamps do not blink again
             breathe = [
                 ([lamp["id"]], command(lamp["id"], {"alert": "breathe"}, None))
                 for lamp in self._lamps(auto.targets)
@@ -411,6 +572,18 @@ class Engine:
         self._apply(auto.look, auto.targets, DEFAULT_MS)
 
     # ---- the day's light --------------------------------------------------------------------------------
+    def _day_when_due(self, auto: DayAutomation, entry: Entry) -> None:
+        """A bridge that does not answer is asked less and less often, not every minute."""
+        if self.now < entry.retry - STEP_EARLY:
+            return
+        try:
+            self._day(auto, entry)
+        except (HueDown, NotLinked):
+            entry.retry = self.now + DOWN_WAITS[min(entry.fails, len(DOWN_WAITS) - 1)]
+            entry.fails += 1
+            raise
+        entry.fails, entry.retry = 0, 0.0
+
     def _day(self, auto: DayAutomation, entry: Entry, any_day: bool = False) -> None:
         """Set the lamps that are on to the step of this hour; never switch one on or off; leave one somebody else
         changed until the next step, or until it was off and on again."""
@@ -420,7 +593,7 @@ class Engine:
             return
         key, slot = current
         changed = key != entry.slot
-        if not changed and self.now - entry.checked < DAY_CHECK_SECONDS:
+        if not changed and self.now // DAY_CHECK_SECONDS == entry.checked // DAY_CHECK_SECONDS:
             return
         lamps = self._lamps(auto.targets)
         wanted = self._look_values(slot.look, lamps)
@@ -442,8 +615,8 @@ class Engine:
                 old = {**old, "hands": True}
             memory[lamp["id"]] = old
         transition = fade_ms if changed else DEFAULT_MS
-        # Lamp by lamp: a group command would not leave out the lamps that are off.
-        taken = self._send(commands(self._read(), None, send, transition))
+        # A group command only where every lamp of the group gets the same: one that is off is never in `send`.
+        taken = self._send(commands(self._read(), auto.targets, send, transition))
         for light_id in taken:
             memory[light_id] = {
                 "slot": key,

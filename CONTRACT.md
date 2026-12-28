@@ -1352,13 +1352,19 @@ type BridgeAutomation = { id: string; name: string; enabled: boolean; status: st
 - A scene in a look is a copy of its settings, because the worker does not know the ready-made scenes. When the owner
   changes a mode, the app saves the automations that carry its `sceneId` again.
 - A sun time needs the layout's `site`: saving without one is 409 `no_site`.
-- **Running.** A `wake` or `sleep` uses the lamp's `sunrise`/`sunset` timed effect where it has one, else one step a
-  minute. A `day` automation never switches a lamp on or off: it sets the lamps that are on, and leaves one that
-  somebody else changed until the next slot, or until it was off and on again. A `timer` waits, then breathes once
-  (`flash`) and applies `look`. An event more than 10 minutes late is left out.
+- **Running.** A `wake` or `sleep` uses the lamp's `sunrise`/`sunset` timed effect where it has one, else one step
+  every five minutes, faded to over that time (a room that gets the same is one group command). A `day` automation never
+  switches a lamp on or off: it sets the lamps that are on, and leaves one that somebody else changed until the next
+  slot, or until it was off and on again (so the app offers no "Off" in its slots). A `timer` waits, then breathes once
+  (`flash`, never again on a second try) and applies `look`. An event more than 10 minutes late is left out; one with
+  `days: []` whose time was missed switches itself off, it does not run the next day.
 - The worker ticks every minute. It asks Hue only when something is due or running (a `day` automation: at its steps,
-  else at most every 5 minutes), never during a back-off (v1.6), and at most 600 times a home a UTC day. Daylight
-  (v1.7) behaves as before.
+  else at most every 5 minutes, all of a home's on the same tick; while the bridge does not answer, after 1, 5, 10, 20
+  and then every 30 minutes), never during a back-off (v1.6), and at most 2000 times a home a UTC day, with 1000 more
+  kept for switching off, a schedule's end and timers. Daylight (v1.7) behaves as before.
+- **Saving again.** A `PUT` that changes only `name`, or the colours of a `lights` look with the same `sceneId`, keeps
+  what is running. Any other change starts it afresh; lamps it switched on are still switched off by the new `end` or
+  `offAfterMin` (at the next tick when that time has passed).
 - **Play and stop (E5).** `run` does the first step itself, so the lamps answer at once: `wake`/`sleep` start the fade
   now, `schedule` applies its look, `day` the slot of this hour, `timer` starts counting. `stop` ends the fade, the
   sunrise or the countdown; it switches nothing off. A `timer` is started by `run` (the app saves it and runs it).

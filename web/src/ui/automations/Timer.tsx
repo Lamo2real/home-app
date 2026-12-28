@@ -7,15 +7,15 @@ import { useApp, useAppStore } from '../context';
 import { NumberPad } from '../parts/NumberPad';
 import { RoomChips } from './parts';
 
-/** The countdowns going now, each with Stop, and what went wrong with one. `groupId`: only that room's. */
-export function RunningTimers({ groupId }: { groupId?: string }) {
+/** The countdowns going now, each with Stop, and what went wrong with one. `groupId`: only that room's; `id`: only it. */
+export function RunningTimers({ groupId, id }: { groupId?: string; id?: string }) {
   const store = useAppStore();
   const home = useApp((s) => s.home)!;
   const zones = useApp((s) => s.prefs.zones);
   const all = useApp((s) => s.automations);
   return (
     <>
-      {all?.automations.filter((a) => a.kind === 'timer' && (!groupId || oneGroupOf(a.targets) === groupId)).map((a) => {
+      {all?.automations.filter((a) => a.kind === 'timer' && (!groupId || oneGroupOf(a.targets) === groupId) && (!id || a.id === id)).map((a) => {
         const state = all.states.find((s) => s.id === a.id);
         const words = state ? runningWords(a, state, home, zones) : null;
         if (!words && !state?.lastError) return null;

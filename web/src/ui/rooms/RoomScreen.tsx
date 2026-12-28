@@ -22,6 +22,7 @@ import { RoomScenes } from '../parts/room-scenes';
 import { RoomSheet } from '../room/RoomSheet';
 import { HueSceneEditor } from '../scenes/HueSceneEditor';
 import { noteUndo } from '../undo-note';
+import { useCardStep, useDropCardStep } from '../use-card-step';
 import { Done, HiddenRooms, OrderList, PutInOrder } from './Order';
 import { NewRoom, RoomEdit } from './RoomEdit';
 import { NewGroup, ZoneEditor } from './ZoneEditor';
@@ -47,6 +48,9 @@ function OneRoom({ groupId, onClose }: { groupId: GroupId; onClose: () => void }
   const selection = useApp((s) => s.selection);
   const [changing, setChanging] = useState(false);
   const group = useMemo(() => (home ? store.group(groupId) : undefined), [home, prefs, groupId, store]);
+  // "Change room" takes the screen: Back returns to the room, not to the list.
+  useDropCardStep();
+  useCardStep(changing && !!group, () => { setChanging(false); return false; });
   // A lamp's panel opened here does not follow to the list.
   useEffect(() => () => store.select(null), [store]);
 

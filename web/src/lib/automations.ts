@@ -136,12 +136,22 @@ export function lookWords(look: AutoLook, home: HomeState): string {
   return DAY_LIGHTS.find((d) => sameState(d.state, look.state))?.name ?? 'Light on';
 }
 
-export type LookTile = { key: string; name: string; look: AutoLook; swatch?: string; state?: LightTarget };
+/** `hue`: a scene made in the Hue app, listed under its own words. */
+export type LookTile = { key: string; name: string; look: AutoLook; swatch?: string; state?: LightTarget; hue?: true };
 export type LookSources = { home: HomeState; zones: LumenZone[]; scenes: readonly AppScene[]; shortcuts: readonly Shortcut[] };
 
+/** A look that lights nothing: a day's time only changes lamps that are on, so it is not offered there. */
+export const lightsNothing = (look: AutoLook) =>
+  (look.kind === 'state' ? !look.state.on : look.kind === 'lights' && !Object.values(look.lights).some((t) => t.on));
+
+/** The Hue app's scenes of the rooms and zones meant. */
+const hueScenesFor = (targets: AutoTargets, home: HomeState) =>
+  home.hueScenes.filter((s) => targets.groupIds.includes(s.roomId ?? s.zoneId ?? HOME_GROUP));
+
 /**
- * What a light can be (SPEC 10 "What?"): the scenes that light these lamps, the light of the owner's buttons, and Off.
- * A scene is copied for these lamps, as the worker knows no scene.
+ * What a light can be (SPEC 10 "What?"): the scenes that light these lamps, the light of the owner's buttons, the Hue
+ * app's scenes of these rooms, and Off. A Lumen scene is copied for these lamps, as the worker knows no scene; a Hue
+ * one is played on the bridge.
  */
 export function lookTiles(targets: AutoTargets, { home, zones, scenes, shortcuts }: LookSources): LookTile[] {
   const lampIds = targetLamps({ targets } as Automation, home, zones);
@@ -159,6 +169,7 @@ export function lookTiles(targets: AutoTargets, { home, zones, scenes, shortcuts
       tiles.push({ key: `button:${b.id}`, name: b.name, state, look: { kind: 'state', state } });
     }
   }
+  for (const s of hueScenesFor(targets, home)) tiles.push({ key: `hue:${s.id}`, name: s.name, hue: true, look: { kind: 'hueScene', sceneId: s.id } });
   tiles.push({ key: 'off', name: 'Off', look: { kind: 'state', state: { on: false } } });
   return tiles;
 }
@@ -200,6 +211,16 @@ export function retarget<A extends Automation>(a: A, targets: AutoTargets, { hom
   const next = { ...a, targets };
   const lampIds = targetLamps(next, home, zones);
   const again = (look: AutoLook): AutoLook => {
+    // A Hue scene lights its own room: the new room's scene of the same name, else the evening light.
+    if (look.kind === 'hueScene') {
+      const here = hueScenesFor(targets, home);
+      if (here.some((s) => s.id === look.sceneId)) return look;
+      const name = home.hueScenes.find((s) => s.id === look.sceneId)?.name;
+      const twin = here.find((s) => s.name === name);
+      if (twin) return { kind: 'hueScene', sceneId: twin.id };
+      const evening = scenes.find((s) => s.id === 'evening');
+      return evening ? lookFromScene(evening, home, lampIds) : { kind: 'state', state: { ...DAY_LIGHTS[2]!.state } };
+    }
     if (look.kind !== 'lights' || !look.sceneId) return look;
     const scene = scenes.find((s) => s.id === look.sceneId);
     return scene ? lookFromScene(scene, home, lampIds) : look;
@@ -250,6 +271,13 @@ export function runningWords(a: Automation, state: AutomationState, home: HomeSt
 // ---------- timers ----------
 
 export const TIMER_KEYS = [5, 10, 30, 60] as const;
+
+/** A timer made elsewhere (a mood) takes the place of its room's timer, so a room has one countdown. */
+export function inRoomsTimer(all: readonly Automation[], a: Of<'timer'>): Of<'timer'> {
+  const group = oneGroupOf(a.targets);
+  const old = group ? all.find((x) => x.kind === 'timer' && oneGroupOf(x.targets) === group) : undefined;
+  return old ? { ...a, id: old.id } : a;
+}
 
 /** A room's timer is one automation, used again: its id, else a new one. */
 export function timerFor(all: readonly Automation[], groupId: string, n: { id: string; timeZone: string }, minutes: number, flash: boolean, where: string): Of<'timer'> {

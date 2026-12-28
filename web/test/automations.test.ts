@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Automation, HomeState } from '../../shared/contract';
 import { AUTOMATION_LIMITS } from '../../shared/contract';
 import {
-  addSlot, atWords, autoName, clockText, daysWords, endLight, firstRoom, fromMinutes, lookTiles, lookWords, movedOffset,
+  addSlot, atWords, autoName, clockText, daysWords, endLight, firstRoom, fromMinutes, inRoomsTimer, lightsNothing, lookTiles, lookWords, movedOffset,
   needsSun, newAutomationId, newDay, newSchedule, newSleep, newWake, oneGroupOf, retarget, roomChoices, rowSub, rowTitle,
   runningWords, shiftTime, slotNow, sunWords, timerFor, touches, whereWords, NIGHT_LIGHT,
 } from '../src/lib/automations';
@@ -13,6 +13,8 @@ import { listedGroups } from '../src/lib/groups';
 import { DemoProvider } from '../src/providers/demo';
 import { AutomationsScreen } from '../src/ui/automations/AutomationsScreen';
 import { RoomAutomations } from '../src/ui/automations/RoomAutomations';
+import { RoomScreen } from '../src/ui/rooms/RoomScreen';
+import { RoomsPage } from '../src/ui/RoomsPage';
 import { StoreContext } from '../src/ui/context';
 import { resetUndoNoteForTests, undoNote } from '../src/ui/undo-note';
 import type { Store } from '../src/state/store';
@@ -155,6 +157,105 @@ describe('new ones', () => {
     const moved = retarget(newSchedule({ ...n, groupId: one!.id }, evening.look), { groupIds: [two!.id], lightIds: [] }, src);
     expect(moved.look.kind).toBe('lights');
     if (moved.look.kind === 'lights') expect(Object.keys(moved.look.lights).every((id) => two!.lightIds.includes(id))).toBe(true);
+  });
+});
+
+describe('the Hue app’s own scenes', () => {
+  const src = async () => {
+    const s = await demo();
+    return { s, src: { home: s.get().home!, zones: s.get().prefs.zones, scenes: s.scenes, shortcuts: s.get().prefs.shortcuts } };
+  };
+  const of = (groupId: string) => ({ groupIds: [groupId], lightIds: [] });
+
+  it('are offered for their own room or zone, with Off still last', async () => {
+    const { src: from } = await src();
+    const tiles = lookTiles(of('living'), from);
+    expect(tiles.filter((t) => t.hue).map((t) => t.name)).toEqual(['Relax', 'Northern lights']);
+    expect(tiles.filter((t) => t.hue)[0]!.look).toEqual({ kind: 'hueScene', sceneId: 'demo-hs-relax' });
+    expect(tiles[tiles.length - 1]!.key).toBe('off');
+    expect(lookTiles(of('demo-zone-corner'), from).filter((t) => t.hue).map((t) => t.name)).toEqual(['Sunset corner']);
+    expect(lookTiles(of('kitchen'), from).some((t) => t.hue)).toBe(false);
+  });
+
+  it('do not follow to another room: its scene of the same name, else the evening light', async () => {
+    const { src: from } = await src();
+    const relax = newSchedule({ ...n, groupId: 'living' }, { kind: 'hueScene', sceneId: 'demo-hs-relax' });
+    expect(retarget(relax, of('living'), from).look).toEqual(relax.look);
+    const moved = retarget(relax, of('bedroom'), from).look;
+    expect(moved).toMatchObject({ kind: 'lights', sceneId: 'evening' });
+  });
+
+  it('knows what lights nothing', () => {
+    expect(lightsNothing({ kind: 'state', state: { on: false } })).toBe(true);
+    expect(lightsNothing({ kind: 'lights', name: 'x', lights: { l1: { on: false } } })).toBe(true);
+    expect(lightsNothing({ kind: 'lights', name: 'x', lights: { l1: { on: false }, l2: { on: true } } })).toBe(false);
+    expect(lightsNothing({ kind: 'hueScene', sceneId: 'h1' })).toBe(false);
+  });
+
+  it('are picked for Every day, and for a time of the day, where Off is not', async () => {
+    const s = await demo();
+    const el = await draw(at(s, createElement(AutomationsScreen)));
+    await settle();
+    await press(named(el, 'Every day'));
+    await press(named(el, 'Living room'));
+    await press(named(el, 'Northern lights'));
+    await press(named(el, 'Save'));
+    await settle();
+    expect(s.get().automations!.automations.some((a) => a.kind === 'schedule' && a.look.kind === 'hueScene' && a.look.sceneId === 'demo-hs-aurora')).toBe(true);
+    await press(named(el, 'Every day'));
+    await press(named(el, 'Living room'));
+    await press(named(el, 'Change through the day'));
+    const options = [...el.querySelector('select[aria-label="Light at 7:00"]')!.querySelectorAll('option')].map((o) => o.textContent);
+    expect(options).toContain('Northern lights');
+    expect(options).not.toContain('Off');
+  });
+
+  it('gives a room one countdown, whoever starts it', () => {
+    const first = timerFor([], 'r-bed', n, 10, false, 'Bedroom');
+    expect(inRoomsTimer([first], { ...first, id: 'mood-1' }).id).toBe(first.id);
+    expect(inRoomsTimer([first], { ...first, id: 'mood-1', targets: { groupIds: ['r-office'], lightIds: [] } }).id).toBe('mood-1');
+  });
+});
+
+describe('Back', () => {
+  const back = () => act(async () => { history.back(); await new Promise((r) => setTimeout(r, 80)); });
+  /** At a page, once the steps the forms of earlier tests left have been taken out. */
+  const stand = async (path: string) => { await settle(); history.pushState(null, '', path); };
+
+  it('closes the number pad, then the form, and stays on the Clock', async () => {
+    await stand('/clock');
+    const s = await demo();
+    const el = await draw(at(s, createElement(AutomationsScreen)));
+    await settle();
+    await press(named(el, 'Wake up'));
+    await press(named(el, /^7:00/));
+    await back();
+    expect(el.querySelector('.number-pad')).toBeNull();
+    expect(el.querySelector('.clock-form')).not.toBeNull();
+    await back();
+    expect(el.querySelector('.clock-form')).toBeNull();
+    expect(location.pathname).toBe('/clock');
+  });
+
+  it('returns from Change room to the room', async () => {
+    await stand('/rooms/bedroom');
+    const s = await demo();
+    const el = await draw(at(s, createElement(RoomScreen, { groupId: 'bedroom', onClose: () => {} })));
+    await settle();
+    await press(named(el, 'Change room'));
+    expect(el.textContent).toContain('Which lamps?');
+    await back();
+    expect(el.textContent).not.toContain('Which lamps?');
+    expect(location.pathname).toBe('/rooms/bedroom');
+  });
+
+  it('keeps the place in the Rooms list', async () => {
+    const s = await demo();
+    let el = await draw(at(s, createElement(RoomsPage)));
+    el.querySelector<HTMLElement>('.rooms-page')!.scrollTop = 420;
+    await undraw();
+    el = await draw(at(s, createElement(RoomsPage)));
+    expect(el.querySelector<HTMLElement>('.rooms-page')!.scrollTop).toBe(420);
   });
 });
 

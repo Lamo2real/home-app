@@ -3,7 +3,7 @@
  * person's own 3D home; or small cards. A search box above, and the keys for new rooms, order and what is hidden below.
  */
 import { ArrowUpDown, ChevronRight, EyeOff, Images, Plus, Power } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Room } from '../../../shared/contract';
 import { inOrder, listedGroups, type Group } from '../lib/groups';
 import { matchRooms } from '../lib/placement';
@@ -27,7 +27,16 @@ import { noteUndo } from './undo-note';
 /** Small cards instead of big ones, kept on this device (CONTRACT "v1.29 Kept on the device only"). */
 export const COMPACT_KEY = 'lumen.home.compact';
 
+/** Where the list was scrolled to, so coming back from a room lands where you were. */
+let scrolled = 0;
+
 export function RoomsPage() {
+  const page = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = page.current!;
+    el.scrollTop = scrolled;
+    return () => { scrolled = el.scrollTop; };
+  }, []);
   const home = useApp((s) => s.home);
   const status = useApp((s) => s.status);
   const selection = useApp((s) => s.selection);
@@ -51,7 +60,7 @@ export function RoomsPage() {
 
   const allOff = () => { store.applyScene('off'); noteUndo('All lamps are off.'); };
   return (
-    <div className="page rooms-page">
+    <div className="page rooms-page" ref={page}>
       <div className="page-inner">
         <header className="page-head rooms-head">
           <div>

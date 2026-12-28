@@ -119,6 +119,25 @@ describe('asking', () => {
     expect(p.calls.saveAutomation).toBe(1);
   });
 
+  const timer = { id: 'mood-2', name: 'Timer', enabled: true, timeZone: 'UTC', targets: { groupIds: ['r1'], lightIds: [] }, kind: 'timer' as const, minutes: 20, flash: false, look: { kind: 'state' as const, state: { on: false } } };
+
+  it('starts a countdown with Start, shows it with its Stop and stops it', async () => {
+    const p = new FakeHue();
+    p.moodJobs = [answer({ groupId: 'r1', result: { say: 'Off soon.', scene: null, automation: timer } })];
+    const { el, s } = await open(p, 'r1');
+    await press(named(el, 'Sleepy'));
+    await wait();
+    expect([...el.querySelectorAll('.mood-keys button')].map((b) => b.textContent!.trim())).toEqual(['Start', 'No thanks']);
+    await press(named(el, 'Start'));
+    expect(p.calls.saveAutomation).toBe(1);
+    expect(p.calls.runAutomation).toBe(1);
+    expect(s.get().automations!.states.find((x) => x.id === 'mood-2')?.running).toBe(true);
+    expect(el.querySelector('[data-testid="clock-going"]')!.textContent).toContain('Living off');
+    await press(named(el, 'Stop'));
+    expect(p.calls.stopAutomation).toBe(1);
+    expect(el.querySelector('[data-testid="clock-going"]')).toBeNull();
+  });
+
   it('keeps the idea on screen when saving does not work', async () => {
     const p = new FakeHue();
     p.moodJobs = [answer()];

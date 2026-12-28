@@ -37,17 +37,21 @@ const PADS: Record<PadKind, Pad> = {
   },
   time: {
     title: 'What time?', min: 0, max: 1439, step: 5, digits: 4, show: (n) => clock(hhmm(n)),
-    line: () => 'Type 0730 for 07:30.', edge: (n) => `There is no such time. This is ${clock(hhmm(n))}.`,
+    line: () => 'Type 7 for 07:00, or 730 for 07:30.', edge: (n) => `There is no such time. This is ${clock(hhmm(n))}.`,
   },
 };
+
+/** One or two digits of a time are the hour alone ("7" is 07:00, "21" is 21:00); three or four are hmm and hhmm. */
+const asClock = (typed: string) => Number(typed) * (typed.length <= 2 ? 100 : 1);
 
 /** What typed digits come to, and what to say when they are past an end: the nearest end is what is sent. */
 export function padValue(kind: PadKind, typed: string, range?: readonly [number, number]): { value: number; said: string | null } {
   const pad = PADS[kind], [min, max] = range ?? [pad.min, pad.max];
   const n = Number(typed);
   if (kind === 'time') {
-    const value = Math.min(23, Math.floor(n / 100)) * 60 + Math.min(59, n % 100);
-    return { value, said: hhmm(value) === n ? null : pad.edge(value, false) };
+    const t = asClock(typed);
+    const value = Math.min(23, Math.floor(t / 100)) * 60 + Math.min(59, t % 100);
+    return { value, said: hhmm(value) === t ? null : pad.edge(value, false) };
   }
   const value = Math.min(max, Math.max(min, n));
   return { value, said: value === n ? null : pad.edge(value, n < min) };
@@ -81,10 +85,11 @@ export function NumberPad({ kind, value, name, light, range, onStep, onDone, onB
   const [typed, setTyped] = useState<string | null>(null);
   const [said, setSaid] = useState<string | null>(null);
   const now = typed ? padValue(kind, typed, range).value : base;
-  const big = typed === null ? pad.show(base) : typed === '' ? '–' : kind === 'time' ? clock(Number(typed)) : pad.show(Number(typed));
+  const big = typed === null ? pad.show(base) : typed === '' ? '–' : kind === 'time' ? clock(asClock(typed)) : pad.show(Number(typed));
 
   const press = (d: string) => { setSaid(null); setTyped((t) => ((t ?? '').length >= pad.digits ? t : (t ?? '') + d)); };
-  const erase = () => { setSaid(null); setTyped((t) => (t ?? String(kind === 'time' ? hhmm(base) : base)).slice(0, -1)); };
+  // A time untouched is cleared whole: its digits cut short would read as another hour.
+  const erase = () => { setSaid(null); setTyped((t) => (t ?? (kind === 'time' ? '' : String(base))).slice(0, -1)); };
   const step = (dir: 1 | -1) => {
     const to = now + dir * pad.step;
     const next = kind === 'time' ? (to + 1440) % 1440 : Math.min(max, Math.max(min, to));

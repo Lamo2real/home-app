@@ -14,6 +14,7 @@ import { allShortcuts } from '../../lib/shortcuts';
 import { navigate, useApp, useAppStore } from '../context';
 import { ConnectHue, NoLamps } from '../parts/empty';
 import { noteUndo } from '../undo-note';
+import { useDropCardStep } from '../use-card-step';
 import { BridgeList } from './BridgeList';
 import { Editor } from './Editor';
 import { AutomationRows } from './parts';
@@ -55,6 +56,7 @@ function Clock() {
   const [form, setForm] = useState<FormAutomation | null>(null);
   const [done, setDone] = useState('');
   const box = useRef<HTMLDivElement>(null);
+  useDropCardStep();
   // After Save the page is at its top again, where it says what was saved.
   useLayoutEffect(() => { if (done) box.current?.closest('.page')?.scrollTo?.({ top: 0 }); }, [done]);
 
