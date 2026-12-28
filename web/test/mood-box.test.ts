@@ -44,6 +44,11 @@ const type = (el: HTMLElement, value: string) => act(async () => {
 });
 
 describe('asking', () => {
+  it('says that an AI reads the words and the names, before anything is sent', async () => {
+    const { el } = await open();
+    expect(el.querySelector('.mood-ai')!.textContent).toBe('An AI reads your words and the names of your rooms and lamps.');
+  });
+
   it('asks for an example with one press, says Thinking, then shows the idea; no lamp changes until Try it', async () => {
     const p = new FakeHue();
     p.moodJobs = [answer()];

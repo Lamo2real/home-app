@@ -107,17 +107,28 @@ def run_job(svc: Services, job_id: str, time_left: Callable[[], float], client_f
     if not svc.moods.save(job, "queued"):
         return
     asked = False
+    began = svc.clock.now()
+    first, *_, last = ai_models(svc)
+
+    def mood_time_left() -> float:
+        """The worker's time, cut to what the app will wait for (ai.read keeps its own reserve off this)."""
+        spent = svc.clock.now() - began
+        return min(time_left(), limits.MOOD_SECONDS + limits.WORKER_RESERVE_SECONDS - spent)
+
     try:
         lamps = job_input["lamps"]
         asked = True
         outcome = ai.read(
             client_factory=client_factory,
-            models=ai_models(svc),
+            models=(first, last),
+            effort=limits.MOOD_EFFORT,
+            max_tokens=limits.MOOD_MAX_OUTPUT_TOKENS,
+            sdk_retries=limits.MOOD_SDK_RETRIES,
             tool=model.TOOL,
             raw_model=model.RawMood,
             prompt=model.prompt(job_input["text"], lamps),
             images=[],
-            time_left=time_left,
+            time_left=mood_time_left,
             system=model.SYSTEM,
         )
         if outcome.error_code == "ai_not_connected":

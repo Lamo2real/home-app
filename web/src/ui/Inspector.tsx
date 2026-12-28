@@ -18,11 +18,12 @@ import { matchesNow } from './media';
 import { doneOnce, useIgnite } from './motion';
 import { ColourBeads } from './parts/ColourBeads';
 import { Opal, useGlow } from './parts/lamp';
+import { PageHead } from './lamp/PageHead';
 import { BrightBlock, Candle, WarmBlock, warmNote } from './parts/light-keys';
 import { NumberPad } from './parts/NumberPad';
 import { noteUndo } from './undo-note';
 
-type Page = 'bright' | 'warm' | 'effects' | 'stripes' | 'more' | 'help' | null;
+type Page = 'bright' | 'warm' | 'colour' | 'effects' | 'stripes' | 'more' | 'help' | null;
 
 /** How long "Blink it" waits before it can blink again: one blink at a time, never a flashing lamp. */
 export const BLINK_REST_MS = 3000;
@@ -111,6 +112,23 @@ export function Inspector({ lightId, onClose }: { lightId: string; onClose: () =
   };
   const toggle = () => { store.toggleLight(light.id); say(`is ${shown.on ? 'off' : 'on'}`); };
 
+  const colours = () => (
+    <>
+      {recent.length > 0 && (
+        <div className="recent-colours" role="group" aria-label="Colours used before">
+          <p className="light-why">Used before</p>
+          {recent.map((xy) => (
+            <button type="button" key={`${xy.x},${xy.y}`} className="recent-colour" disabled={gone} aria-label={`${nearestBead(xy).name}, used before`}
+              aria-pressed={!!shown.xy && !shown.gradient && Math.hypot(shown.xy.x - xy.x, shown.xy.y - xy.y) < 0.02} onClick={() => colour(xy)}>
+              <Opal on glow={glow({ xy, brightness: 45 })} />
+            </button>
+          ))}
+        </div>
+      )}
+      <ColourBeads value={shown.gradient ? null : shown.xy} disabled={gone} onPick={colour} onWhite={warm} />
+    </>
+  );
+
   const body = () => {
     if (page === 'bright' || page === 'warm') {
       return (
@@ -121,6 +139,7 @@ export function Inspector({ lightId, onClose }: { lightId: string; onClose: () =
         />
       );
     }
+    if (page === 'colour') return <><PageHead title="Colour" name={light.name} onBack={() => setPage(null)} />{colours()}</>;
     if (page === 'effects') {
       return (
         <Effects
@@ -191,6 +210,12 @@ export function Inspector({ lightId, onClose }: { lightId: string; onClose: () =
           onKey={bright} onSlide={bright} onType={() => setPage('bright')}
         />
       )}
+      {/* A phone's sheet over Home is low: the colours are under its edge, so a key says they are there. */}
+      {light.supports.color && (
+        <button type="button" className="btn insp-colour" disabled={gone} onClick={() => setPage('colour')}>
+          <span className="insp-colour-dot" aria-hidden="true" /> Colour
+        </button>
+      )}
       {light.supports.ct && (
         <WarmBlock
           kelvin={kelvin} range={range} colour={coloured} disabled={gone}
@@ -203,18 +228,7 @@ export function Inspector({ lightId, onClose }: { lightId: string; onClose: () =
       {light.supports.color && (
         <div className="light-set">
           <h3 className="light-set-title">Colour</h3>
-          {recent.length > 0 && (
-            <div className="recent-colours" role="group" aria-label="Colours used before">
-              <p className="light-why">Used before</p>
-              {recent.map((xy) => (
-                <button type="button" key={`${xy.x},${xy.y}`} className="recent-colour" disabled={gone} aria-label={`${nearestBead(xy).name}, used before`}
-                  aria-pressed={!!shown.xy && !shown.gradient && Math.hypot(shown.xy.x - xy.x, shown.xy.y - xy.y) < 0.02} onClick={() => colour(xy)}>
-                  <Opal on glow={glow({ xy, brightness: 45 })} />
-                </button>
-              ))}
-            </div>
-          )}
-          <ColourBeads value={shown.gradient ? null : shown.xy} disabled={gone} onPick={colour} onWhite={warm} />
+          {colours()}
         </div>
       )}
 

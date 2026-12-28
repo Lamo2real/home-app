@@ -279,10 +279,12 @@ is 5 minutes old.
 
 `POST /api/mood` records a job and invokes the import worker (`mood/job.py`); `GET /api/mood/{id}` polls it. Claude on
 Amazon Bedrock, the same models and role as floor plans. Sent: the owner's words, the rooms' and lamps' names and what
-each lamp can do, with made-up refs for ids. The answer is a strict tool call; whatever names no lamp of the request or
+each lamp can do, with made-up refs for ids. The model is a global inference profile, so this may be handled outside
+the EU; a line in the box and `/terms` say what is sent. The answer is a strict tool call; whatever names no lamp of the request or
 asks a lamp for something it cannot do is dropped (`mood/model.py`). Nothing is saved and no lamp changes until the
-owner presses Try or Keep. Limits a UTC day: 20 ideas for the first home, 5 for another, 100 in all; a job that fails
-before a model call is not counted. Jobs are kept a day.
+owner presses Try or Keep. Limits a UTC day: 20 ideas for the first home, 5 for another, and the others share 80, so they
+can never use up the first home's 20 (100 in all); a job that fails before a model call is not counted. A mood is a
+small ask: low effort, at most 12,000 output tokens, one more try, and 75 s in all, inside the app's 90 s. Jobs are kept a day.
 
 ## Not built, and why
 
@@ -296,6 +298,7 @@ Nothing here is faked in the app.
 | Hue Secure: arming, alarms, cameras, doorbells, listening, alerts, plans (H1 to H12) and mimic presence (E8) | Hue's developer terms bar security functions. |
 | Coming and leaving home by the phone's location (E9, E10) | A web app cannot watch location in the background. The one-tap shortcuts "I'm leaving" and "I'm home" stand in. |
 | Switch buttons and dials, wall modules, motion and contact rules, sensor groups, MotionAware (F1 to F7, F11 to F17) | The bridge's configuration shape is unpublished; it needs a real bridge to read. |
+| Suggesting a group of lamps while a switch is added (A19) | It belongs to button setup (F1), which is not built. Adding a switch or sensor offers only **Name it**. |
 | Gradient orientation, direction styles, two-part lamps (B11, B12, B15) | No API field is known. |
 | Automatic firmware updates on or off (C7) | No resource was found. |
 | Bridge setup, moving to a Bridge Pro, Hue accounts, other smart-home platforms, widgets, Bluetooth (I1, I3, I6, I8, I11, I12) | They happen on the device, inside Signify's account or in another platform. |

@@ -22,6 +22,7 @@ export function MoodBox({ groupId }: { groupId?: GroupId }) {
   const home = useApp((s) => s.home);
   const job = useApp((s) => s.mood);
   const custom = useApp((s) => s.customScenes);
+  const demo = useApp((s) => s.mode === 'demo'); // the pretend idea is made here: nothing is sent
   const glow = useGlow();
   const [text, setText] = useState('');
   const [asking, setAsking] = useState(false);
@@ -86,6 +87,7 @@ export function MoodBox({ groupId }: { groupId?: GroupId }) {
             onKeyDown={onKey} onChange={(e) => setText(e.target.value)} />
           <button className={done ? 'btn mood-go' : 'btn primary mood-go'} type="button" disabled={!!why || busy || !text.trim()} aria-describedby={why ? 'mood-why' : undefined} onClick={() => void ask(text)}>Go</button>
         </div>
+        {!demo && <p className="light-why mood-ai">An AI reads your words and the names of your rooms and lamps.</p>}
         <div className="mood-examples" role="group" aria-label="Examples">
           {MOOD_EXAMPLES.map((word) => {
             const Picture = PICTURES[word];

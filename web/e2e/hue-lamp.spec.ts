@@ -94,6 +94,37 @@ test('how bright is two presses from a lamp’s mark, and its colour two', async
   expect(errors).toEqual([]);
 });
 
+test('on a phone’s Home a Colour key says the colours are there; the name and Close stay put', async ({ page }, info) => {
+  const errors = watchErrors(page);
+  await living(page);
+  await mark(page, 'Arc lamp').click();
+  await stopsMoving(panel(page));
+  const colour = key(page, 'Colour');
+  if (!isPhone(info)) {
+    await expect(colour).toHaveCount(0); // the whole panel is on the screen: the colours speak for themselves
+    return;
+  }
+  await expect(colour).toBeInViewport({ ratio: 1 });
+  await page.screenshot({ path: `${SHOTS}/hue-lamp-colour-key-${info.project.name}.png` });
+  // Scrolled to the end of the panel, the name, the switch and Close are still there.
+  await panel(page).evaluate((el) => { el.scrollTop = el.scrollHeight; });
+  await expect(key(page, 'Close')).toBeInViewport({ ratio: 1 });
+  await expect(panel(page).getByRole('switch', { name: 'Arc lamp' })).toBeInViewport({ ratio: 1 });
+  await page.screenshot({ path: `${SHOTS}/hue-lamp-head-stays-${info.project.name}.png` });
+  await panel(page).evaluate((el) => { el.scrollTop = 0; });
+
+  await colour.click();
+  await stopsMoving(panel(page));
+  await expect(key(page, 'Blue')).toBeInViewport({ ratio: 1 });
+  await sizes(page, 'the colour page');
+  await page.screenshot({ path: `${SHOTS}/hue-lamp-colour-page-${info.project.name}.png` });
+  await key(page, 'Red').click();
+  await expect.poll(async () => (await lamp(page, 'demo-living-arc')).xy).toEqual({ x: 0.68, y: 0.31 });
+  await key(page, 'Back').click();
+  await expect(colour).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
 test('blink is two presses, moving light three, stripes four; then nothing is drawn', async ({ page }, info) => {
   const errors = watchErrors(page);
   await living(page);

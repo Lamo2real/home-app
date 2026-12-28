@@ -13,7 +13,7 @@ with the word On or Off.
 ## The sheet of one
 
 Press a row. **Name** (32 at most). A sensor: on or off, and **How easily it notices?** **A little / Normal / A lot**
-(0, half of the most, the most). A switch: how many buttons, which are set up in the Hue app. **About it**: what Hue
+(0, half of the most, the most), and a line saying that which lamps it switches, and when, is set in the Hue app. A switch: how many buttons, which are set up in the Hue app. **About it**: what Hue
 says it is. **Remove** asks first. The bridge has no Name and no Remove. What a device does not send is not shown, and
 whether a sensor sees movement is never read or shown.
 

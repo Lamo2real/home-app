@@ -2,7 +2,7 @@
 
 - `HOME#<home>` / `MOODJOB#<id>`    `status`, the job as JSON in `doc`, what goes to the model in `input`, `ttl` a day
 - `HOME#<home>` / `MOODUSER#<day>`  `asked`: this home's ideas that UTC day, `ttl` two days
-- `MOODDAY#<day>` / `MOODDAY`       `asked`: everybody's, `ttl` two days
+- `MOODDAY#<day>` / `MOODDAY`       `asked`: the ideas of every home but the first, `ttl` two days
 
 The import worker's role has GetItem and UpdateItem only, and that is all it needs here.
 """
@@ -21,10 +21,12 @@ from home_api.store import failed_condition
 if TYPE_CHECKING:
     from mypy_boto3_dynamodb import DynamoDBClient
 
-# Ideas a UTC day: the first home, any other home, and everybody together.
+# Ideas a UTC day: the first home, any other home, and everybody together. The first home's are set aside: the other
+# homes share what is left, so no number of sign-ups can use them up.
 OWNER_PER_DAY = 20
 PERSON_PER_DAY = 5
 ALL_PER_DAY = 100
+OTHERS_PER_DAY = ALL_PER_DAY - OWNER_PER_DAY
 
 
 class MoodStore:
@@ -44,17 +46,18 @@ class MoodStore:
     def take(self) -> str | None:
         """Hold one of today's ideas. The day it counts on (to give it back), or None when none are left."""
         day = utc_day(self._clock.now())
-        maximum = OWNER_PER_DAY if self._scope.home == DEFAULT_HOME else PERSON_PER_DAY
-        if not self._count(self._home_key(day), maximum):
+        first = self._scope.home == DEFAULT_HOME
+        if not self._count(self._home_key(day), OWNER_PER_DAY if first else PERSON_PER_DAY):
             return None
-        if not self._count(self._day_key(day), ALL_PER_DAY):
+        if not first and not self._count(self._day_key(day), OTHERS_PER_DAY):
             self._uncount(self._home_key(day))
             return None
         return day
 
     def give_back(self, day: str) -> None:
         self._uncount(self._home_key(day))
-        self._uncount(self._day_key(day))
+        if self._scope.home != DEFAULT_HOME:
+            self._uncount(self._day_key(day))
 
     def _count(self, key: dict[str, Any], maximum: int) -> bool:
         try:
