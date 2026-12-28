@@ -133,7 +133,9 @@ test('the Lamp tool places all 11 light types, grouped, each with its own icon',
   const under = sample.furniture.find((f) => f.id === tl.standsOn);
   expect(tl.position[1]).toBe(under ? under.position[1] + under.size![1] : 0);
 
-  // A wall light snaps onto the nearest wall face and faces into the room.
+  // A wall light snaps onto the nearest wall face and faces into the room. The furniture goes first: a wall light is
+  // refused where something stands against the wall (plan-overlap.spec.ts).
+  await page.evaluate(() => window.__lumenStore!.editLayout((l) => ({ ...l, furniture: [] }), { trusted: true }));
   await pickLamp(page, 'Wall light');
   const w0 = await homeArea(page);
   const wl = await tapPlace(page, w0.left + 10, w0.cy);

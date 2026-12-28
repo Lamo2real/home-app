@@ -117,6 +117,8 @@ test('phone: the open sheet has its own buttons; with the sheet down, the bar sh
   const before = await rotation(page, 'bedroom-bed');
   await bar(page).getByRole('button', { name: 'Turn' }).click();
   await expect.poll(() => rotation(page, 'bedroom-bed')).not.toBe(before);
+  // The bedroom has no floor for a second double bed, which would be refused: this one is made narrow and left alone.
+  await page.evaluate(() => window.__lumenStore!.editLayout((l) => ({ ...l, furniture: l.furniture.filter((f) => f.id === 'bedroom-bed').map((f) => ({ ...f, size: [0.9, 0.55, 2] as [number, number, number] })) }), { trusted: true }));
   const count = (await layout(page)).furniture.length;
   await bar(page).getByRole('button', { name: 'More' }).click();
   await page.getByRole('menu', { name: 'More' }).getByRole('menuitem', { name: /Make a copy/ }).click();
