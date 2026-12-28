@@ -34,7 +34,7 @@ describe('search', () => {
     ]);
     expect(hits[0]!.open).toEqual({ path: '/rooms/z_1' });
     expect(hits[1]!.open).toEqual({ lamp: 'l1' });
-    expect(hits[2]!.open).toEqual({ path: '/scenes' });
+    expect(hits[2]!.open).toEqual({ path: '/scenes#scene=reading' });
   });
 
   it('the room of a lamp counts too', () => {

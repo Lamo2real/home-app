@@ -19,7 +19,10 @@ export function DaySlots({ draft, rooms, room, onRoom, tiles, change, askPad }: 
 }) {
   const home = useApp((s) => s.home)!;
   const site = useApp((s) => !!s.layout.site);
+  // Morning, Bright day and Sleepy are also ready-made scenes with the same light: once is enough until one is changed.
+  const changed = useApp((s) => s.prefs.readyScenes);
   const lights: LookTile[] = [...DAY_LIGHTS.map((d) => ({ key: d.key, name: d.name, look: { kind: 'state' as const, state: d.state } })), ...tiles];
+  const twice = (t: LookTile) => t.key.startsWith('scene:ready-') && !changed[t.key.slice('scene:'.length)] && DAY_LIGHTS.some((d) => d.name === t.name);
   const set = (i: number, patch: Partial<DaySlot>) => change({ slots: draft.slots.map((s, j) => (j === i ? { ...s, ...patch } : s)) });
   const when = (i: number, at: string) => set(i, { time: (at === 'clock' ? { at, time: '12:00' } : { at, offsetMin: 0 }) as TimeSpec });
   return (
@@ -49,7 +52,7 @@ export function DaySlots({ draft, rooms, room, onRoom, tiles, change, askPad }: 
                   <select className="select" aria-label={`Light ${at}`} value={picked?.key ?? ''}
                     onChange={(e) => { const t = lights.find((x) => x.key === e.target.value); if (t) set(i, { look: t.look }); }}>
                     {!picked && <option value="">{lookWords(s.look, home)}</option>}
-                    {lights.map((t) => <option key={t.key} value={t.key}>{t.name}</option>)}
+                    {lights.filter((t) => t === picked || !twice(t)).map((t) => <option key={t.key} value={t.key}>{t.name}</option>)}
                   </select>
                 </label>
                 <label className="clock-slot-line">

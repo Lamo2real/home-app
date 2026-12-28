@@ -40,6 +40,7 @@ function lampExtras(id: string, color: boolean): Partial<Light> {
     mirekRange: NARROW.has(id) ? [153, 454] : [153, 500],
     effects: color ? [...DEMO_EFFECTS] : ['candle', 'sparkle'],
     effect: null,
+    effectColour: true,
     timedEffects: ['sunrise', 'sunset'],
     powerUp: { preset: 'safety' },
     ...(GRADIENT.has(id)

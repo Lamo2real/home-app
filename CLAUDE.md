@@ -39,7 +39,7 @@ Lumen is a 3D smart-home PWA for Philips Hue. It is an npm workspace with one me
 - `src/lib/` — pure logic, mostly tested in `web/test`.
   - `layout-edit.ts` (2002) — every pure HomeLayout edit op, validation, geometry, History. Open it for any wall, room, furniture or lamp CRUD.
   - `catalog.ts` — light types and furniture catalog, and each piece as it is drawn (`furnitureParts`: what you walk into), and the tops a table lamp stands on (`TOPS`).
-  - `scenes.ts` — built-in scenes. `modes.ts` — the owner's light modes (editor draft, ideas). `placement.ts` — match Hue lights to lamps. `color.ts` — kelvin, mirek, xy to RGB.
+  - `scenes.ts` — built-in scenes. `ready-scenes.ts` — the other ready-made ones and every scene there is to pick; `scene-colours.ts` — the colours a lamp can take from scenes. `modes.ts` — the owner's light modes (editor draft, ideas). `placement.ts` — match Hue lights to lamps. `color.ts` — kelvin, mirek, xy to RGB.
   - `sun.ts` (475) — solar position and light colour.
   - `geocode.ts`, `places.ts` — address search, place names.
   - Layout import: `layoutImport.ts` (API client), `import-image.ts` (re-encode, PDF, HEIC), `import-merge.ts`, `import-scale.ts`, `import-store.ts`, `import-flow.ts`.

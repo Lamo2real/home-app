@@ -1,11 +1,12 @@
 /**
  * "Keep this as a button" (docs/SHORTCUTS.md): a preview, its name, Save, Put on my phone. Content only: it takes the
  * place of what is in the plate it was opened from.
- * `groupId`: a new button from this room's or group's light now. `shortcutId`: change that button (Show on Home too).
+ * `groupId`: a new button from this room's or group's light now. `action`: a new button that does that (a scene).
+ * `shortcutId`: change that button (Show on Home too).
  */
 import { Check, ChevronLeft, Share, Smartphone, SquarePlus, SquareArrowOutUpRight } from 'lucide-react';
 import { useId, useState } from 'react';
-import type { GroupId, Shortcut } from '../../../../shared/contract';
+import type { GroupId, Shortcut, ShortcutAction } from '../../../../shared/contract';
 import { PREFS_LIMITS } from '../../../../shared/contract';
 import { askedKelvin, isFixed } from '../../lib/buttons';
 import { kelvinToContractMirek } from '../../lib/color';
@@ -19,9 +20,10 @@ export type KeepSheetProps = {
   /** Back, and after Save. */
   onClose: () => void;
   onSaved?: () => void;
-} & ({ groupId: GroupId; shortcutId?: undefined } | { shortcutId: string; groupId?: undefined });
+} & ({ groupId: GroupId; shortcutId?: undefined; action?: undefined } | { shortcutId: string; groupId?: undefined; action?: undefined }
+  | { action: ShortcutAction; groupId?: undefined; shortcutId?: undefined });
 
-export function KeepSheet({ onClose, onSaved, groupId, shortcutId }: KeepSheetProps) {
+export function KeepSheet({ onClose, onSaved, groupId, shortcutId, action: given }: KeepSheetProps) {
   const store = useAppStore();
   const home = useApp((s) => s.home);
   const prefs = useApp((s) => s.prefs);
@@ -30,7 +32,7 @@ export function KeepSheet({ onClose, onSaved, groupId, shortcutId }: KeepSheetPr
   const id = useId();
   const saved = shortcutId ? shortcutById(prefs.shortcuts, shortcutId) : undefined;
   const context = home ? { home, zones: prefs.zones, scenes } : null;
-  const action = saved?.action ?? (home && groupId
+  const action = saved?.action ?? given ?? (home && groupId
     ? actionFromGroup(home, prefs.zones, groupId, Object.fromEntries(Object.entries(pending).map(([k, p]) => [k, p.target])))
     : null);
   // Lamps that stop short of the Kelvin asked for still keep the number that was asked.
@@ -61,7 +63,7 @@ export function KeepSheet({ onClose, onSaved, groupId, shortcutId }: KeepSheetPr
     <div className="keep-sheet">
       <div className="sheet-head">
         <button type="button" className="btn icon" onClick={onClose} aria-label="Back" title="Back"><ChevronLeft size={22} aria-hidden="true" /></button>
-        <h3 className="sheet-title">{saved ? 'Change this button' : 'Keep this as a button'}</h3>
+        <h3 className="sheet-title">{saved ? 'Change this button' : given ? 'Make a button' : 'Keep this as a button'}</h3>
       </div>
       <div className="keep-preview plate"><TileFace button={button} context={context} /></div>
       <form className="keep-form" onSubmit={(e) => { e.preventDefault(); save(); }}>

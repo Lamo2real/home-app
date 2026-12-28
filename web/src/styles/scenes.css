@@ -72,10 +72,14 @@
 .hue-lamps > li { display: grid; gap: 4px; padding-top: 10px; box-shadow: var(--sh-row); }
 .hue-lamp-head { display: flex; align-items: center; gap: 10px; }
 .hue-lamp-name { flex: 1; min-width: 0; font-weight: 580; overflow-wrap: anywhere; }
+.hue-dot { display: grid; place-items: center; flex: none; width: var(--tap); height: var(--tap); border-radius: 50%; }
+.hue-dot > .opal { width: 36px; height: 36px; }
+.hue-dot[aria-expanded='true'] > .opal { outline: 3px solid var(--focus); outline-offset: 3px; }
+.hue-tint { display: grid; gap: 12px; padding: 8px 0; }
 .hue-auto { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: var(--tap); margin-top: 8px; text-align: left; }
 @media (forced-colors: active) {
   .scene-sheet { border: 1px solid CanvasText; background: Canvas; }
-  .scene-dot { forced-color-adjust: none; }
+  .scene-dot, .hue-dot > .opal { forced-color-adjust: none; }
 }
 /* On a phone the plate comes up from below, as the scene editor does. */
 @media (max-width: 479px) {

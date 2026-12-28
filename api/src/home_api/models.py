@@ -566,6 +566,7 @@ class LightOut(TypedDict):
     gradient: NotRequired[GradientOut]
     effects: NotRequired[list[str]]
     effect: NotRequired[dict[str, Any] | None]  # LightEffect
+    effectColour: NotRequired[bool]  # its effects take a colour, a white and a speed (effects_v2)
     timedEffects: NotRequired[list[str]]
     powerUp: NotRequired[dict[str, Any]]  # PowerUp
 

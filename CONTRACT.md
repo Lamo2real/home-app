@@ -1200,6 +1200,7 @@ type Light = { /* …as before… */
   gradient?: { points: XY[]; mode: GradientMode; modes: GradientMode[]; maxPoints: number };       // B9, B10
   effects?: string[];           // the effects this lamp offers (B13), 'no_effect' not listed; absent: none
   effect?: LightEffect | null;  // the one running
+  effectColour?: boolean;       // its effects take `xy`, `mirek` and `speed` (`effects_v2`); absent: the name only (B14)
   timedEffects?: string[];      // 'sunrise' | 'sunset' (E2, E3)
   powerUp?: PowerUp;            // what it does when the power comes back (B19); absent: it can't be set
 };
