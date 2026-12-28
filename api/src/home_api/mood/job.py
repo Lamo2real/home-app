@@ -1,6 +1,6 @@
 """A mood job: the API records it and invokes the import worker; the worker asks Claude and stores the answer
-(docs/HUE.md "Describe a mood"). The same way of failing and giving the day's idea back as a floor-plan read
-(importer/jobs.py): only when no model call can have been paid for."""
+(docs/HUE.md "Describe a mood"). The day's idea is given back when no model call can have been paid for: the worker
+never started, or Bedrock refused, was busy or could not be reached. A call that timed out may have been paid for."""
 
 from __future__ import annotations
 
@@ -151,7 +151,9 @@ def run_job(svc: Services, job_id: str, time_left: Callable[[], float], client_f
                 error = ("ai_unreadable", NO_IDEA)
             else:
                 error = (outcome.error_code, outcome.error_message or NO_IDEA)
-            unpaid = outcome.usage.calls == 0 and (outcome.attempts == 0 or outcome.error_code == "ai_not_connected")
+            # No answer at all: Bedrock charges nothing for a call it refused or never got, but may for one it was still
+            # working on when we gave up.
+            unpaid = outcome.usage.calls == 0 and (outcome.attempts == 0 or outcome.error_code != "ai_timeout")
             _fail(svc, job, job_input, error, expect="running", refund=unpaid)
             return
         job.update(status="done", updatedAt=iso(svc.clock.now()), result=found_result)

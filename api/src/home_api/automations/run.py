@@ -59,6 +59,8 @@ DOWN = "Hue didn't answer. Check that the bridge has power and internet."
 NOT_LINKED = "Hue isn't connected."
 CAPPED = "Lumen has asked Hue enough for today. It starts again tomorrow."
 MISSED = "Lumen couldn't do this in time, so it is switched off."
+# A Play press that did not reach every lamp. Pressing again starts with the ones it did not reach.
+PART = "Some lamps didn't change. Check they have power, then press Play now again."
 
 Look = StateLook | LightsLook | HueSceneLook
 
@@ -194,7 +196,7 @@ def _off_at(auto: Automation, start: float, site: Site | None) -> float | None:
 def saved_again(old: Automation, new: Automation, entry: Entry, now: float, site: Site | None) -> tuple[bool, Entry]:
     """What is remembered once `old` is saved again as `new`. True: only its name or its scenes' colours changed, so
     what is running goes on. False: it starts afresh, and lamps it switched on are still switched off when the new
-    settings say so."""
+    settings say so. A sunset under way goes on with the new end and fade length."""
     if entry.since and _without_colours(old) == _without_colours(new):
         kept = replace(entry, stamp=now)
         if isinstance(new, DayAutomation) and _whole(old) != _whole(new):
@@ -214,12 +216,59 @@ def saved_again(old: Automation, new: Automation, entry: Entry, now: float, site
                 "manual": run.get("manual"),
                 "targets": run.get("targets") or dump(old.targets),  # the lamps it switched on
             }
+    dimming = run.get("stage") == "fade" and old.enabled and new.enabled
+    if dimming and isinstance(old, SleepAutomation) and isinstance(new, SleepAutomation):
+        fresh.run = _sunset_goes_on(old, new, run, now)
     same_start = all(getattr(old, name, None) == getattr(new, name, None) for name in ("time", "days"))
     # A wake up still getting light starts over with the new settings at the next tick.
     rising = isinstance(new, WakeAutomation) and run.get("stage") == "fade" and run["to"] > now
     if old.enabled and new.enabled and same_start and not rising:
         fresh.fired = entry.fired  # it has had its time today, or its once
     return False, fresh
+
+
+def _sunset_goes_on(old: SleepAutomation, new: SleepAutomation, run: dict[str, Any], now: float) -> dict[str, Any]:
+    """A sunset under way when its settings are saved: the same lamps go on from where they are, to the new end over
+    the new length. The save stops the bridge's own sunsets, so those are started again with the time left."""
+    p = progress(run["from"], run["to"] - 60.0, now)
+    lamps: dict[str, dict[str, Any]] = {}
+    for light_id, was in run["lamps"].items():
+        lamp = {k: v for k, v in was.items() if k not in ("todo", "missed")}
+        if lamp["fx"]:
+            lamp["todo"] = True
+        elif not lamp.get("still"):
+            here = sleep_values(p, lamp["b"], lamp["m"], old.end == "nightlight")
+            lamp["b"], lamp["m"] = here["brightness"], here["mirek"]
+        lamps[light_id] = lamp
+    at = run.get("at", run["from"])
+    return {
+        "stage": "fade",
+        "at": at,
+        "from": now,
+        "to": max(now + 60.0, at + new.fade_min * 60),
+        "end": new.end,
+        "manual": run.get("manual"),
+        "targets": run.get("targets") or dump(old.targets),  # the lamps it was dimming
+        "lamps": lamps,
+    }
+
+
+def _meant(auto: WakeAutomation | SleepAutomation, run: dict[str, Any]) -> AutoTargets:
+    """Whom a fade is for: those it started with, where a save has changed them since."""
+    targets = run.get("targets")
+    return AutoTargets.model_validate(targets) if targets else auto.targets
+
+
+def _unshown_first(values: dict[str, Values], lamps: list[LightOut]) -> dict[str, Values]:
+    """The lamps that do not show it yet go first, so a second Play reaches those the first had no time for."""
+    shows = {
+        lamp["id"]
+        for lamp in lamps
+        if (wanted := values.get(lamp["id"])) is not None
+        and lamp["on"] == wanted.get("on", lamp["on"])
+        and not differs(lamp, wanted)
+    }
+    return dict(sorted(values.items(), key=lambda item: item[0] in shows))
 
 
 def _turns_off(look: Look) -> bool:
@@ -249,6 +298,7 @@ class Engine:
         self._ending = False
         self._home: HomeState | None = None
         self._down: Exception | None = None  # the bridge did not answer: not asked again in this tick
+        self._unreached: set[str] = set()  # lamps whose command was not taken
 
     # ---- Hue, counted -------------------------------------------------------------------------------
     def _ask(self, calls: int) -> None:
@@ -288,15 +338,17 @@ class Engine:
     def _lamps(self, targets: AutoTargets) -> list[LightOut]:
         return resolve(self._read(), self.zones, targets)
 
-    def _send(self, pairs: list[tuple[list[str], LightCommand]]) -> set[str]:
-        """The lamps that took their command. None at all: `HueDown`, so the event is tried again."""
+    def _send(self, pairs: list[tuple[list[str], LightCommand]], must: bool = True) -> set[str]:
+        """The lamps that took their command. None at all: `HueDown`, so the event is tried again, unless not `must`."""
         if not pairs:
             return set()
         self._ask(len(pairs))
         oks = self.port.send([cmd for _, cmd in pairs])
-        if not any(oks):
+        if must and not any(oks):
             raise HueDown("commands failed")
-        return {light_id for (ids, _), ok in zip(pairs, oks, strict=True) if ok for light_id in ids}
+        taken = {light_id for (ids, _), ok in zip(pairs, oks, strict=True) if ok for light_id in ids}
+        self._unreached |= {light_id for ids, _ in pairs for light_id in ids} - taken
+        return taken
 
     # ---- looks ----------------------------------------------------------------------------------------
     def _look_values(self, look: Look, lamps: list[LightOut]) -> dict[str, Values]:
@@ -320,7 +372,8 @@ class Engine:
             if not self.port.recall(look.scene_id, transition_ms):
                 raise HueDown("scene refused")
             return
-        values = self._look_values(look, self._lamps(targets))
+        lamps = self._lamps(targets)
+        values = _unshown_first(self._look_values(look, lamps), lamps)
         self._send(commands(self._read(), targets, values, transition_ms))
 
     def _switch_off(self, targets: AutoTargets) -> None:
@@ -434,13 +487,14 @@ class Engine:
             if not fx and not lamp["supports"]["dimming"] and not lamp["supports"]["ct"]:
                 fading[lamp["id"]]["still"] = True
         if pairs:
-            sent = self._send(pairs)
+            # Where other lamps are dimmed step by step, sunsets that all refuse do not hold those back.
+            sent = self._send(pairs, must=not any(not one["fx"] and not one.get("still") for one in fading.values()))
             for light_id, one in fading.items():
                 if one["fx"] and light_id not in sent:
                     one["todo"] = True
         entry.run = None
         if fading:
-            entry.run = {"stage": "fade", "from": self.now, "to": end, "end": auto.end, "lamps": fading}
+            entry.run = {"stage": "fade", "at": at, "from": self.now, "to": end, "end": auto.end, "lamps": fading}
 
     # ---- running ------------------------------------------------------------------------------------------
     def _advance(self, auto: Automation, entry: Entry) -> None:
@@ -460,9 +514,9 @@ class Engine:
                 if off_at is not None:
                     entry.run = {"stage": "hold", "at": run.get("at"), "offAt": off_at, "manual": run.get("manual")}
                 self._did(entry)
-            elif self._catch_up(auto, run):
-                entry.last_error = None
             else:
+                if self._catch_up(auto, run):
+                    entry.last_error = None
                 self._step(auto, entry, run, close)
         elif stage == "hold":
             if self.now >= run["offAt"]:
@@ -482,37 +536,26 @@ class Engine:
         else:
             entry.run = None  # the automation changed its kind under the run
 
-    def _still_on(self, auto: WakeAutomation | SleepAutomation, ids: set[str]) -> list[LightOut]:
-        return [lamp for lamp in self._lamps(auto.targets) if lamp["id"] in ids and lamp["on"]]
-
     def _catch_up(self, auto: WakeAutomation | SleepAutomation, run: dict[str, Any]) -> bool:
-        """Start the lamps the first go did not reach, once. False: there are none."""
+        """One more try for the lamps the first go did not reach. Whatever they answer, the fade goes on: one that
+        refuses again stays in the run for its end. Sunrises and sunsets are started here, the other lamps by the
+        step that follows. False: there was nothing to try."""
         todo = {light_id for light_id, lamp in run["lamps"].items() if lamp.get("todo")}
         if not todo:
             return False
         wake = isinstance(auto, WakeAutomation)
         left_ms = max(1000, min(EFFECT_MS_MAX, int((run["to"] - self.now) * 1000)))
         pairs: list[tuple[list[str], LightCommand]] = []
-        plain: dict[str, Values] = {}
-        for lamp in self._lamps(auto.targets):
-            if lamp["id"] not in todo or not (wake or lamp["on"]):
-                continue
-            if run["lamps"][lamp["id"]]["fx"]:
+        for lamp in self._lamps(_meant(auto, run)):
+            if lamp["id"] in todo and run["lamps"][lamp["id"]]["fx"] and (wake or lamp["on"]):
                 effect = {"name": "sunrise" if wake else "sunset", "durationMs": left_ms}
                 values: Values = {"on": True, "timedEffect": effect} if wake else {"timedEffect": effect}
                 pairs.append(([lamp["id"]], command(lamp["id"], values, None)))
-            elif isinstance(auto, WakeAutomation):
-                p = progress(run["from"], run["to"], self.now)
-                if fitted := fit(lamp, wake_values(p, auto.brightness, auto.mirek)):
-                    plain[lamp["id"]] = fitted
-        if plain:
-            pairs.extend(commands(self._read(), auto.targets, plain, DEFAULT_MS))
-        taken = self._send(pairs)
+        taken = self._send(pairs, must=False)
         for light_id in todo:
-            if light_id in taken:
-                del run["lamps"][light_id]["todo"]
-            else:
-                del run["lamps"][light_id]
+            del run["lamps"][light_id]["todo"]
+            if light_id not in taken:
+                run["lamps"][light_id]["missed"] = True
         return True
 
     def _step(self, auto: WakeAutomation | SleepAutomation, entry: Entry, run: dict[str, Any], close: float) -> None:
@@ -522,7 +565,14 @@ class Engine:
         stepped = {light_id for light_id, lamp in run["lamps"].items() if not lamp["fx"] and not lamp.get("still")}
         if not stepped:
             return  # the lamps fade by themselves: Hue is not asked
-        lamps = self._still_on(auto, stepped)
+        targets = _meant(auto, run)
+        # A wake up lamp never reached yet is off because it was never switched on, not because somebody did.
+        rising = isinstance(auto, WakeAutomation)
+        lamps = [
+            lamp
+            for lamp in self._lamps(targets)
+            if lamp["id"] in stepped and (lamp["on"] or (rising and run["lamps"][lamp["id"]].get("missed")))
+        ]
         for gone in stepped - {lamp["id"] for lamp in lamps}:
             del run["lamps"][gone]
         until = min(self.now + STEP_SECONDS, close)
@@ -536,16 +586,20 @@ class Engine:
                 wanted = sleep_values(p, start["b"], start["m"], auto.end == "nightlight")
             if fitted := fit(lamp, wanted):
                 values[lamp["id"]] = fitted
-        self._send(commands(self._read(), auto.targets, values, int((until - self.now) * 1000)))
+        # Only lamps that already refused are left: their no does not count as a silent bridge.
+        must = any(not run["lamps"][light_id].get("missed") for light_id in values)
+        for light_id in self._send(commands(self._read(), targets, values, int((until - self.now) * 1000)), must):
+            run["lamps"][light_id].pop("missed", None)
         run["next"] = until - STEP_EARLY
         entry.last_error = None
 
     def _finish(self, auto: WakeAutomation | SleepAutomation, run: dict[str, Any]) -> None:
         values: dict[str, Values] = {}
         wake = isinstance(auto, WakeAutomation)
-        for lamp in self._lamps(auto.targets):
+        targets = _meant(auto, run)
+        for lamp in self._lamps(targets):
             mine = run["lamps"].get(lamp["id"])
-            if mine is None or not (lamp["on"] or (wake and mine.get("todo"))):
+            if mine is None or not (lamp["on"] or (wake and (mine.get("todo") or mine.get("missed")))):
                 continue
             if isinstance(auto, WakeAutomation):
                 wanted: Values = wake_values(1.0, auto.brightness, auto.mirek)
@@ -555,7 +609,7 @@ class Engine:
                 wanted = {"on": False}
             if fitted := fit(lamp, wanted):
                 values[lamp["id"]] = fitted
-        self._send(commands(self._read(), auto.targets, values, DEFAULT_MS))
+        self._send(commands(self._read(), targets, values, DEFAULT_MS))
 
     def _ring(self, auto: TimerAutomation, run: dict[str, Any]) -> None:
         """The timer is up: one breath, then its look. A second try only applies the look."""
@@ -615,6 +669,7 @@ class Engine:
                 old = {**old, "hands": True}
             memory[lamp["id"]] = old
         transition = fade_ms if changed else DEFAULT_MS
+        send = _unshown_first(send, lamps)
         # A group command only where every lamp of the group gets the same: one that is off is never in `send`.
         taken = self._send(commands(self._read(), auto.targets, send, transition))
         for light_id in taken:
@@ -645,6 +700,9 @@ class Engine:
             self._start(auto, entry, at)
         if entry.run is not None:
             entry.run["manual"] = True
+        # A sunrise or sunset is carried on by the worker; a look or the day's step is not sent again soon: say so.
+        if self._unreached and isinstance(auto, ScheduleAutomation | DayAutomation):
+            entry.last_error = PART
 
     def stop(self, auto: Automation, entry: Entry) -> None:
         """End the fade, the sunrise or the countdown. Nothing is switched off. Raises HueBusy, HueDown,
