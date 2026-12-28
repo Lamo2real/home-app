@@ -97,8 +97,11 @@ test('add furniture from the catalogue, set exact size and rotation, drag it, un
   // Picking a piece brings the plan back into view (the phone's sheet steps down) and says what a tap does.
   await expect(page.locator('.plan-drawing')).toContainText('place the Bed');
   const a = await freeArea(page);
-  await page.mouse.click(a.cx, a.cy);
-  await expect.poll(async () => (await layout(page)).furniture.length).toBe(before + 1);
+  // The sample home has no spare floor for a bed, and a bed is refused where something stands: the furniture goes first,
+  // and the bed goes down in the middle of the living room.
+  await page.evaluate(() => window.__lumenStore!.editLayout((l) => ({ ...l, furniture: [], fixtures: [] })));
+  await page.mouse.click(a.cx - (a.cx - a.left) * 0.4, a.cy);
+  await expect.poll(async () => (await layout(page)).furniture.length).toBe(1);
   const added = (await layout(page)).furniture.at(-1)!;
   expect(added.kind).toBe('bed');
 
@@ -298,6 +301,9 @@ test('pressing an unselected piece and dragging it moves it exactly as far as th
     return r.find((x) => x.box.bottom < canvas.bottom - 90 && x.box.width > 14 && x.box.height > 14 && free(x)) ?? null;
   });
   expect(pick).not.toBeNull();
+  // Alone on an empty floor, so nothing can stop it: what does stop a piece is plan-overlap.spec.ts.
+  await page.evaluate((id) => window.__lumenStore!.editLayout((l) => ({ ...l, walls: [], rooms: [], fixtures: [], furniture: l.furniture.filter((f) => f.id === id) })), pick!.id);
+  pick!.box = await page.evaluate((id) => document.querySelector(`[data-hit="furniture"][data-id="${id}"]`)!.getBoundingClientRect().toJSON() as DOMRect, pick!.id);
   const scale0 = await page.evaluate(() => {
     const a = document.querySelector('.plan-scale-bar') as HTMLElement;
     return a.getBoundingClientRect().width;

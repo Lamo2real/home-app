@@ -206,7 +206,9 @@ test('a lamp\'s fields, shade and type are edited exactly; undo and delete work'
   await panel.getByLabel('Style', { exact: true }).selectOption('bell');
   await panel.getByLabel('Colour', { exact: true }).fill('#a0c4de');
   await expect.poll(async () => (await fixture(page, f.id))!.shade).toEqual({ style: 'bell', color: '#a0c4de', diameter: 0.48, height: 0.26 });
-  // Too big is made to fit, and the field says so; then it is set back.
+  // Too big is made to fit, and the field says so; then it is set back. In the middle of the living room, where a shade
+  // that wide touches nothing: one that would is refused instead (plan-overlap.spec.ts).
+  await page.evaluate((id) => window.__lumenStore!.editLayout((l) => ({ ...l, fixtures: l.fixtures.map((x) => (x.id === id ? { ...x, position: [-2.4, x.position[1], -1.6] } : x)) })), f.id);
   await diameter.fill('400');
   await diameter.press('Enter');
   await expect(panel.locator('.pf-note')).toContainText('Made it 150 cm, the most it can be here.');

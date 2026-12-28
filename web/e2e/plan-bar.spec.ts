@@ -60,7 +60,9 @@ test('a right-click on open floor offers Pick everything; many picked, the bar l
   await expect(bar(page).getByRole('button')).toHaveText(['Line up', 'Copy', 'Delete', 'More']);
   await page.keyboard.press('Escape');
 
-  // Two chairs, then the bar's Line up → Top edges.
+  // Two chairs, then the bar's Line up → Top edges. The second goes out to the side first, and the table away: lined up
+  // where it stands it would land on the first or back into the table, which the plan refuses (plan-overlap.spec.ts).
+  await page.evaluate(() => window.__lumenStore!.editLayout((l) => ({ ...l, furniture: l.furniture.filter((f) => f.id !== 'dining-table').map((f) => (f.id === 'dining-chair-3' ? { ...f, position: [0.89, 0, -1.57] } : f)) })));
   for (const id of ['dining-chair-1', 'dining-chair-3']) {
     const c = (await page.locator(`[data-hit="furniture"][data-id="${id}"]`).first().boundingBox())!;
     await page.keyboard.down('Shift');

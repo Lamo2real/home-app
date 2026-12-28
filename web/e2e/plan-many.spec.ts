@@ -8,6 +8,9 @@ import { isPhone, layout, openPanel, openPlan, SHOTS, stopsMoving } from './help
 const hit = (id: string) => `[data-hit="furniture"][data-id="${id}"]`;
 const at = async (page: Page, id: string) => (await layout(page)).furniture.find((f) => f.id === id)?.position;
 
+/** Chairs slide under a table, never into each other (0.46 × 0.48 m, square to the plan). */
+const apart = (a: number[], b: number[]) => Math.abs(a[0]! - b[0]!) >= 0.45 || Math.abs(a[2]! - b[2]!) >= 0.47;
+
 async function centre(page: Page, selector: string) {
   await stopsMoving(page.locator(selector).first());
   const b = (await page.locator(selector).first().boundingBox())!;
@@ -46,6 +49,9 @@ test.beforeEach(async ({ page }) => { await openPlan(page); });
 test('pick three chairs, line them up, space them evenly, delete them, and undo each', async ({ page }, info) => {
   const phone = isPhone(info);
   const chairs = ['dining-chair-1', 'dining-chair-2', 'dining-chair-3'];
+  // Out to the side first, and the table away: lined up where it stands it would land on chair 1 or back into the table,
+  // which the plan refuses (plan-overlap.spec.ts).
+  await page.evaluate(() => window.__lumenStore!.editLayout((l) => ({ ...l, furniture: l.furniture.filter((f) => f.id !== 'dining-table').map((f) => (f.id === 'dining-chair-3' ? { ...f, position: [0.89, 0, -1.57] } : f)) })));
   await pick(page, phone, chairs);
   if (!phone) await expect(page.locator('.pl-group-item')).toHaveCount(3);
   await page.screenshot({ path: `${SHOTS}/plan-many-${info.project.name}.png` });
@@ -77,7 +83,11 @@ test('duplicate many: the copies are picked and sit a little to the side', async
   await expect.poll(async () => (await layout(page)).furniture.length).toBe(before + 2);
   const added = (await layout(page)).furniture.slice(-2);
   expect(added.map((f) => f.kind)).toEqual(['chair', 'chair']);
-  expect(added[0].position[0]).toBeCloseTo(1.35 + 0.3, 5);
+  const all = (await layout(page)).furniture.filter((f) => f.kind === 'chair' && f.roomId === 'dining');
+  for (const a of added) {
+    for (const b of all) if (b.id !== a.id) expect(apart(a.position, b.position), `${a.id} is clear of ${b.id}`).toBe(true);
+    expect(Math.hypot(a.position[0] - 1.8, a.position[2] + 2.83)).toBeLessThan(1.6);
+  }
   await expect(page.locator('.plan-panel')).toContainText('2 things picked');
   await page.evaluate(() => window.__lumenStore!.undoLayout());
   await expect.poll(async () => (await layout(page)).furniture.length).toBe(before);
@@ -136,6 +146,6 @@ test('Cmd+A picks everything; copy and paste puts copies beside them; Esc lets g
   await expect.poll(async () => (await layout(page)).furniture.length).toBe(before.furniture.length + 2);
   await page.keyboard.press(`${mod}+v`); // a second paste lands further along, not on the first
   await expect.poll(async () => (await layout(page)).furniture.length).toBe(before.furniture.length + 4);
-  const xs = (await layout(page)).furniture.slice(-4).map((f) => f.position[0]);
-  expect(xs[2]).toBeCloseTo(xs[0] + 0.3, 5);
+  const chairs = (await layout(page)).furniture.filter((f) => f.kind === 'chair');
+  for (const a of chairs.slice(-4)) for (const b of chairs) if (b.id !== a.id) expect(apart(a.position, b.position), `${a.id} is clear of ${b.id}`).toBe(true);
 });
