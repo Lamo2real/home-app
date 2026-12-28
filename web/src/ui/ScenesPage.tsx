@@ -3,9 +3,9 @@
  * folders, the ready-made ones by kind, the Hue app's, and ideas. Cards carry a photograph taken from the person's own
  * 3D home; "More" on a card holds everything else.
  */
-import { Check, Ellipsis, Images, MoveHorizontal, Pencil, Play, Plus, Search } from 'lucide-react';
+import { Check, Ellipsis, Images, MoveHorizontal, Pencil, Play, Plus, Search, SquarePlus } from 'lucide-react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { AppScene, HueScene, LightTarget, XY } from '../../../shared/contract';
+import type { AppScene, HueScene, LightTarget, ShortcutAction, XY } from '../../../shared/contract';
 import { MODE_LIMITS } from '../../../shared/contract';
 import { rgbToHex, xyToRgb } from '../lib/color';
 import { listedGroups, inOrder, type Group } from '../lib/groups';
@@ -16,13 +16,16 @@ import {
 } from '../lib/modes';
 import { photoLights, type PhotoColour } from '../lib/photo-colours';
 import { matchRooms } from '../lib/placement';
-import { removeFolder, saveFolder, setReadyScene, setSceneOrder } from '../lib/prefs';
+import { removeFolder, saveFolder, setSceneOrder } from '../lib/prefs';
 import { activeIn, readyMade, sceneTargets, type SceneKind } from '../lib/ready-scenes';
 import { intendedHome, resolveTarget, roomList, roomScenes, roomScenesText } from '../lib/scenes';
+import { SCENE_PREFIX } from '../lib/search';
 import { fromShared, readShare, sharedScene, shareLink, SHARE_PREFIX } from '../lib/share-scene';
 import { spreadLights, spreadWhy, type Spread } from '../lib/spatial-scene';
 import { useApp, useAppStore } from './context';
 import { ShortcutTiles } from './home/ShortcutTiles';
+import { KeepSheet } from './room/KeepSheet';
+import { SheetOver } from './room/SheetOver';
 import { ModeEditor } from './ModeEditor';
 import { MoodBox } from './mood/MoodBox';
 import { useMediaQuery } from './media';
@@ -70,6 +73,10 @@ export function ScenesPage() {
   const [folderId, setFolder] = useState<string | null>(null);
   const [kind, setKind] = useState<SceneKind>('Every day');
   const [query, setQuery] = useState('');
+  // The scene a search sent us to, until its card has been brought into sight.
+  const [sought, setSought] = useState<string | null>(null);
+  const [buttonFor, setButtonFor] = useState<ShortcutAction | null>(null);
+  const pageRef = useRef<HTMLDivElement>(null);
   const [making, setMaking] = useState<'photo' | 'place' | null>(null);
   const [hueEdit, setHueEdit] = useState<string | null>(null);
   // A scene somebody sent (docs/MODES.md "Share"). The link's part is read once and taken out of the address.
@@ -80,10 +87,16 @@ export function ScenesPage() {
   // Before the plate's own step into the history (a later effect), so no Back ever brings the link's part back.
   useLayoutEffect(() => {
     const read = () => {
-      if (!location.hash.startsWith(SHARE_PREFIX)) return;
-      const got = readShare(location.hash);
-      if (got) setShared(got);
-      setBadLink(!got);
+      const wanted = location.hash.startsWith(SCENE_PREFIX) ? decodeURIComponent(location.hash.slice(SCENE_PREFIX.length)) : null;
+      if (wanted) {
+        const made = readyMade().find((r) => r.scene.id === wanted);
+        if (made) setKind(made.kind);
+        setSought(wanted);
+      } else if (location.hash.startsWith(SHARE_PREFIX)) {
+        const got = readShare(location.hash);
+        if (got) setShared(got);
+        setBadLink(!got);
+      } else return;
       history.replaceState(history.state, '', location.pathname + location.search);
     };
     read();
@@ -106,7 +119,7 @@ export function ScenesPage() {
   }, []);
 
   const ready = useMemo(() => readyMade(prefs.readyScenes), [prefs.readyScenes]);
-  const all = useMemo(() => [...ready.map((r) => r.scene), ...custom], [ready, custom]);
+  const all = useMemo(() => store.scenes, [store, ready, custom]);
   const intended = useMemo(() => (home ? intendedHome(home, pending) : null), [home, pending]);
   const active = useMemo(() => (intended ? activeIn(all, intended, scope, prefs.zones) : null), [intended, all, scope, prefs.zones]);
   const activeName = all.find((s) => s.id === active)?.name;
@@ -114,6 +127,14 @@ export function ScenesPage() {
   const byRoom = useMemo(() => (intended && !scope && !active ? roomScenes(all, intended) : null), [intended, all, scope, active]);
   // The room chooser scrolls sideways on a phone: its ends fade where there is more, and the room picked is wholly in sight.
   const rowRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!sought || !home) return;
+    const at = [...(pageRef.current?.querySelectorAll<HTMLElement>('[data-scene]') ?? [])].find((e) => e.dataset.scene === sought);
+    if (!at) return;
+    at.scrollIntoView?.({ block: 'center', behavior: 'instant' });
+    at.querySelector<HTMLButtonElement>('button.scene-card')?.focus({ preventScroll: true });
+    setSought(null);
+  }, [sought, home, kind, custom]);
   useEffect(() => {
     const row = rowRef.current, on = row?.querySelector<HTMLElement>('[aria-pressed="true"]');
     if (!row) return;
@@ -166,7 +187,7 @@ export function ScenesPage() {
     setSaveFailed(false);
     const scene = sceneFromDraft(draft);
     const ok = editing?.ready
-      ? await store.prefs.edit(setReadyScene(scene.id, readyChange(scene))) // Screen Tap when saved, Double Buzz if not
+      ? await store.changeReadyScene(scene.id, readyChange(scene)) // Screen Tap when saved, Double Buzz if not
       : await store.saveCustomScene(scene);
     setSaving(false);
     setSaveFailed(!ok);
@@ -188,7 +209,7 @@ export function ScenesPage() {
     const meta = none ? 'No lamp for it in this room' : dark ? 'The lights in this room go off' : about;
     const partly = byRoom?.on.get(s.id);
     return (
-      <div key={s.id} className="scene-cell">
+      <div key={s.id} className="scene-cell" data-scene={s.id}>
         <button className="scene-card" aria-pressed={active === s.id} aria-disabled={none || undefined} disabled={!hasLights} onClick={() => { if (!none) apply(s); }}>
           <Photo of={{ kind: 'scene', id: s.id, room: photoRoom }} light={dark ? DARK : s.swatch}><SceneMark scene={s} dark={dark} none={none} /></Photo>
           {active === s.id && <span className="scene-tick" aria-hidden="true"><Check size={18} strokeWidth={3} /></span>}
@@ -244,7 +265,7 @@ export function ScenesPage() {
 
   const recall = (s: HueScene) => { void store.recallHueScene(s.id); noteUndo(`${s.name} is on.`); };
   const hueCard = (s: HueScene) => (
-    <div key={s.id} className="hue-cell">
+    <div key={s.id} className="hue-cell" data-scene={s.id}>
       <button className="scene-card hue-card" onClick={() => recall(s)}>
         <span className="scene-card-text">
           <span className="scene-card-name">{s.name}</span>
@@ -259,6 +280,7 @@ export function ScenesPage() {
           </button>
         )}
         <button className="btn" aria-label={`Change ${s.name}`} onClick={() => setHueEdit(s.id)}><Pencil size={18} aria-hidden="true" /> Change</button>
+        <button className="btn" aria-label={`Make a button for ${s.name}`} onClick={() => setButtonFor({ type: 'hueScene', sceneId: s.id })}><SquarePlus size={18} aria-hidden="true" /> Make a button</button>
       </div>
     </div>
   );
@@ -279,18 +301,19 @@ export function ScenesPage() {
       const lights = mixTargets(settings);
       const next: AppScene = { ...s, lights: { ...s.lights, ...lights } };
       // A ready-made one keeps only what changed, so what it says by kind of room stays for the other rooms.
-      const kept = own ? store.saveCustomScene(next) : store.prefs.edit(setReadyScene(s.id, { ...was, swatch: s.swatch, lights: next.lights }));
+      const kept = own ? store.saveCustomScene(next) : store.changeReadyScene(s.id, { ...was, swatch: s.swatch, lights: next.lights });
       void kept.then((ok) => {
         if (!ok) return;
         store.applySceneObject(next, scope);
-        noteUndo(`${s.name} is mixed up.`, () => { store.undoLamps(); void (own ? store.saveCustomScene(s) : store.prefs.edit(setReadyScene(s.id, was ?? null))); });
+        noteUndo(`${s.name} is mixed up.`, () => { store.undoLamps(); void (own ? store.saveCustomScene(s) : store.changeReadyScene(s.id, was ?? null)); });
       });
     };
     return (
       <SceneMenu
         scene={s}
         onChange={() => change(s)}
-        onReset={!own && was ? () => void store.prefs.edit(setReadyScene(s.id, null)).then((ok) => { if (ok) noteUndo(`${s.name} is as new.`, () => void store.prefs.edit(setReadyScene(s.id, was))); }) : undefined}
+        onButton={() => setButtonFor({ type: 'scene', sceneId: s.id, ...(scope ? { groupId: scope } : {}) })}
+        onReset={!own && was ? () => void store.changeReadyScene(s.id, null).then((ok) => { if (ok) noteUndo(`${s.name} is as new.`, () => void store.changeReadyScene(s.id, was)); }) : undefined}
         onDelete={own ? () => setDeleting({ id: s.id, name: s.name }) : undefined}
         order={shelf ? { earlier: move(-1), later: move(1) } : undefined}
         copyTo={full ? [] : groups.filter((g) => g.id !== scope && g.lightIds.length > 0)}
@@ -318,7 +341,7 @@ export function ScenesPage() {
   const fromPlace = (ends: [XY, XY], by: Spread) => made('Colours by place', rgbToHex(xyToRgb(ends[0])), spreadLights(lampIds, layout, ends, by));
 
   return (
-    <div className="page scenes-page">
+    <div ref={pageRef} className="page scenes-page">
       <div className="page-inner">
         <header className="page-head">
           <div>
@@ -340,7 +363,7 @@ export function ScenesPage() {
 
         {status === 'unlinked' ? <ConnectHue what="and use scenes" />
           : !home ? <div className="empty">Loading your lights…</div>
-          : !hasLights && <NoLamps room={!!scope} />}
+          : !hasLights && <NoLamps roomId={scope} />}
 
         {badLink && <p className="notice warn" role="alert">That link does not work. Ask for a new one.</p>}
 
@@ -470,6 +493,11 @@ export function ScenesPage() {
             onKeep={async () => { if (!full && await keep({ ...fromShared(shared, lampIds, newDraft(home!).id, freeName(shared.name, names())), ...(group && group.kind !== 'room' ? { groupId: group.id } : {}) }, 'Scene saved.')) setShared(null); }} />
         )}
         {hueEdit && <HueSceneEditor sceneId={hueEdit} onClose={() => setHueEdit(null)} />}
+        {buttonFor && (
+          <SheetOver label="Make a button" onClose={() => setButtonFor(null)}>
+            <KeepSheet action={buttonFor} onClose={() => setButtonFor(null)} />
+          </SheetOver>
+        )}
 
         {editing && home && (
           <ModeEditor

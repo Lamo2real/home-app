@@ -260,15 +260,24 @@ is 5 minutes old.
 - `time` means: **wake up**, when the lamps are fully on (the fade ends then); **sleep** and **schedule**, when it
   starts. A sun time is worked out for the layout's site (`409 no_site` without one). A time saved after it passed does
   not count; an event more than 10 minutes late is left out. No days: once, then it switches itself off.
-- Wake up and sleep use a lamp's `sunrise` or `sunset` where it has one, else one step a minute. A lamp switched off
-  during the fade is left off. Sleep never switches a lamp on; it closes a minute early, while its lamps are still on to
-  take a night light.
+- Wake up and sleep use a lamp's `sunrise` or `sunset` where it has one, else one step every five minutes, faded to
+  over that time. A room, zone or home whose lamps all get the same is one group command. A plug is switched on once.
+  A lamp switched off during the fade is left off. Sleep never switches a lamp on; it closes a minute early, while its
+  lamps are still on to take a night light.
 - The day's light never switches a lamp on or off. It looks at its steps and every 5 minutes; a lamp somebody else
   changed is left alone until the next step, or until it was off and on again.
 - A timer counts to the minute (it may ring up to a minute late), breathes once and applies its look.
-- Play runs the first step at once; Stop ends a fade, sunrise or countdown and switches nothing off.
-- Hue is asked only when something is due or running, never during a back-off, and at most **600 times a home a UTC
-  day** (the worker; a press in the app is not counted). Busy or down: it tries again the next minute, inside the 10.
+- Play runs the first step at once; Stop ends a fade, sunrise or countdown and switches nothing off. A press has the
+  app's 10 s to send (the API Lambda ends at 15); lamps of a fade not reached in that are started by the next tick.
+- Saving one while its lamps are on keeps the switch-off (CONTRACT.md "Saving again"). One without days that missed
+  its time switches itself off.
+- Hue is asked only when something is due or running, never during a back-off. While the bridge does not answer it is
+  asked after 1, 5, 10, 20 and then every 30 minutes (about 50 calls a day), and once a tick.
+- **The budget** (the worker; a press in the app is not counted), per home and UTC day: **2000** calls, and **1000**
+  more kept for switching lamps off, a schedule's end, going to sleep and timers, so the ceiling never leaves a lamp on.
+  A busy day is under 1000: the day's light 300 to 400 (288 looks), a half-hour fade of 20 lamps one by one about 130
+  (14 for a room as one group), a schedule or timer a few. Hue allows the whole app 50 000 a day. Busy or down: it
+  tries again the next minute, inside the 10.
 - Memory: `AUTOMATION#STATE`. The app and the worker both write it; what the app changed while a run was going stands.
 - The Hue app's own automations are listed beside Lumen's, switched and removed, never read further or edited.
 
@@ -279,10 +288,12 @@ is 5 minutes old.
 
 `POST /api/mood` records a job and invokes the import worker (`mood/job.py`); `GET /api/mood/{id}` polls it. Claude on
 Amazon Bedrock, the same models and role as floor plans. Sent: the owner's words, the rooms' and lamps' names and what
-each lamp can do, with made-up refs for ids. The answer is a strict tool call; whatever names no lamp of the request or
+each lamp can do, with made-up refs for ids. The model is a global inference profile, so this may be handled outside
+the EU; a line in the box and `/terms` say what is sent. The answer is a strict tool call; whatever names no lamp of the request or
 asks a lamp for something it cannot do is dropped (`mood/model.py`). Nothing is saved and no lamp changes until the
-owner presses Try or Keep. Limits a UTC day: 20 ideas for the first home, 5 for another, 100 in all; a job that fails
-before a model call is not counted. Jobs are kept a day.
+owner presses Try or Keep. Limits a UTC day: 20 ideas for the first home, 5 for another, and the others share 80, so they
+can never use up the first home's 20 (100 in all); a job that fails before a model call is not counted. A mood is a
+small ask: low effort, at most 12,000 output tokens, one more try, and 75 s in all, inside the app's 90 s. Jobs are kept a day.
 
 ## Not built, and why
 
@@ -296,6 +307,7 @@ Nothing here is faked in the app.
 | Hue Secure: arming, alarms, cameras, doorbells, listening, alerts, plans (H1 to H12) and mimic presence (E8) | Hue's developer terms bar security functions. |
 | Coming and leaving home by the phone's location (E9, E10) | A web app cannot watch location in the background. The one-tap shortcuts "I'm leaving" and "I'm home" stand in. |
 | Switch buttons and dials, wall modules, motion and contact rules, sensor groups, MotionAware (F1 to F7, F11 to F17) | The bridge's configuration shape is unpublished; it needs a real bridge to read. |
+| Suggesting a group of lamps while a switch is added (A19) | It belongs to button setup (F1), which is not built. Adding a switch or sensor offers only **Name it**. |
 | Gradient orientation, direction styles, two-part lamps (B11, B12, B15) | No API field is known. |
 | Automatic firmware updates on or off (C7) | No resource was found. |
 | Bridge setup, moving to a Bridge Pro, Hue accounts, other smart-home platforms, widgets, Bluetooth (I1, I3, I6, I8, I11, I12) | They happen on the device, inside Signify's account or in another platform. |

@@ -199,6 +199,20 @@ test('the Hue app’s scenes: play, how fast, stop, change, delete and the timed
   await timed.click();
   await expect(timed).toHaveAttribute('aria-checked', 'true');
 
+  // As on a real bridge: a moving scene takes over from the timed one, and an ordinary scene ends the movement.
+  await hue.getByRole('button', { name: 'Play Northern lights' }).click();
+  await expect(moving).toBeVisible();
+  await expect(timed).toHaveAttribute('aria-checked', 'false');
+  await timed.click();
+  await expect(moving).toHaveCount(0);
+  await expect(timed).toHaveAttribute('aria-checked', 'true');
+  await hue.getByRole('button', { name: 'Play Northern lights' }).click();
+  await expect(moving).toBeVisible();
+  await page.getByRole('button', { name: /^Reading Bright/ }).click();
+  await expect(moving).toHaveCount(0);
+  await timed.click();
+  await expect(timed).toHaveAttribute('aria-checked', 'true');
+
   await hue.getByRole('button', { name: 'Change Relax' }).click();
   const editor = page.getByRole('dialog', { name: 'Change this Hue scene' });
   await editor.getByLabel('Name', { exact: true }).fill('Chill');

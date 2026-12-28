@@ -33,6 +33,16 @@ export function Schedule({ draft, rooms, room, onRoom, tiles, change, askPad, on
   const glow = useGlow();
   const site = useApp((s) => !!s.layout.site);
   const picked = tiles.find((t) => sameLook(t.look, draft.look));
+  const hue = tiles.filter((t) => t.hue);
+  const tile = (t: LookTile) => (
+    <button type="button" key={t.key} className="chip clock-tile" aria-pressed={picked?.key === t.key} onClick={() => change({ look: t.look })}>
+      {t.key === 'off' ? <Power size={24} aria-hidden="true" />
+        : t.state ? <Opal on glow={glow({ xy: t.state.xy, mirek: t.state.mirek, brightness: t.state.brightness ?? 60 })} />
+          : <Opal on glow={{ '--g-core': '#fff', '--g-body': t.swatch ?? '#ffd9a8', '--g-halo': t.swatch ?? '#ffd9a8' } as CSSProperties} />}
+      {/* A number is never parted from its sign. */}
+      <span className="clock-tile-name">{t.name.replace(/(\d) (?=%|K\b)/g, '$1\u00a0')}</span>
+    </button>
+  );
   return (
     <>
       <Step n={1} title="Which room?"><RoomChips rooms={rooms} value={room} onPick={onRoom} /></Step>
@@ -44,17 +54,13 @@ export function Schedule({ draft, rooms, room, onRoom, tiles, change, askPad, on
       </Step>
       <Step n={3} title="Which days?"><DayChips days={draft.days} onPick={(days) => change({ days })} /></Step>
       <Step n={4} title="What light?" help={picked ? undefined : 'Now: the light it has had.'}>
-        <div className="clock-tiles" role="group" aria-label="What light?">
-          {tiles.map((t) => (
-            <button type="button" key={t.key} className="chip clock-tile" aria-pressed={picked?.key === t.key} onClick={() => change({ look: t.look })}>
-              {t.key === 'off' ? <Power size={24} aria-hidden="true" />
-                : t.state ? <Opal on glow={glow({ xy: t.state.xy, mirek: t.state.mirek, brightness: t.state.brightness ?? 60 })} />
-                  : <Opal on glow={{ '--g-core': '#fff', '--g-body': t.swatch ?? '#ffd9a8', '--g-halo': t.swatch ?? '#ffd9a8' } as CSSProperties} />}
-              {/* A number is never parted from its sign. */}
-              <span className="clock-tile-name">{t.name.replace(/(\d) (?=%|K\b)/g, '$1\u00a0')}</span>
-            </button>
-          ))}
-        </div>
+        <div className="clock-tiles" role="group" aria-label="What light?">{tiles.filter((t) => !t.hue).map(tile)}</div>
+        {hue.length > 0 && (
+          <>
+            <h4 className="clock-step-title">From the Hue app</h4>
+            <div className="clock-tiles" role="group" aria-label="Scenes from the Hue app">{hue.map(tile)}</div>
+          </>
+        )}
       </Step>
       <Step n={5} title="How slowly?">
         <Choices label="How slowly?" className="clock-four" value={draft.fadeMin} items={SLOW} onPick={(fadeMin) => change({ fadeMin })} />

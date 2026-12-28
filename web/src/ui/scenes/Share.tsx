@@ -1,5 +1,5 @@
 /**
- * Sending a scene to somebody, and opening one that was sent (docs/MODES.md "Share"). The link carries colours only
+ * Sending a scene to somebody, and opening one that was sent (docs/MODES.md "Share"). The link carries the scene's name and colours only
  * (lib/share-scene.ts): the phone's own share sheet where there is one, else Copy link.
  */
 import { Check, Copy, Play, Send, Star } from 'lucide-react';
@@ -39,7 +39,7 @@ export function ShareLink({ name, link }: { name: string; link: string }) {
   };
   return (
     <>
-      <p className="scene-sheet-text">Send this link. Whoever opens it can try your scene. It only holds the colours.</p>
+      <p className="scene-sheet-text">Send this link. Whoever opens it can try your scene. It holds the scene’s name and its colours, nothing else.</p>
       <div className="scene-sheet-keys">
         {can && (
           <button type="button" className="btn primary" onClick={() => void navigator.share({ title: `Lumen scene: ${name}`, url: link }).catch(() => {})}>

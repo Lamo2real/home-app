@@ -1,5 +1,5 @@
 /** What "More" on a scene's card offers (docs/MODES.md "More"): every key has its word; what it can't do says why. */
-import { ArrowDown, ArrowUp, Check, Copy, FolderInput, Pencil, RotateCcw, Send, Shuffle, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Check, Copy, FolderInput, Pencil, RotateCcw, Send, Shuffle, SquarePlus, Trash2 } from 'lucide-react';
 import { useId, useState } from 'react';
 import type { AppScene, SceneFolder } from '../../../../shared/contract';
 import type { Group } from '../../lib/groups';
@@ -14,6 +14,8 @@ export type SceneMenuProps = {
   onReset?: () => void;
   onChange?: () => void;
   onDelete?: () => void;
+  /** A one-press button that puts this scene on. */
+  onButton: () => void;
   /** Absent: this card stands in no list that has an order (a search). */
   order?: { earlier: (() => void) | null; later: (() => void) | null };
   copyTo: Group[];
@@ -41,6 +43,7 @@ export function SceneMenu(p: SceneMenuProps) {
           <div className="scene-menu">
             {p.onChange && <button type="button" className="btn" onClick={done(p.onChange)}><Pencil size={18} aria-hidden="true" /> Change</button>}
             {p.onReset && <button type="button" className="btn" onClick={done(p.onReset)}><RotateCcw size={18} aria-hidden="true" /> Reset</button>}
+            <button type="button" className="btn" onClick={done(p.onButton)}><SquarePlus size={18} aria-hidden="true" /> Make a button</button>
             <button type="button" className="btn" disabled={!p.copyTo.length} onClick={() => setStep('copy')}><Copy size={18} aria-hidden="true" /> Copy to a room</button>
             <button type="button" className="btn" onClick={() => setStep('folder')}><FolderInput size={18} aria-hidden="true" /> Move to folder</button>
             {order && <button type="button" className="btn" disabled={!order.earlier} aria-describedby={atEnd ? orderId : undefined} onClick={order.earlier ? done(order.earlier) : undefined}><ArrowUp size={18} aria-hidden="true" /> Earlier</button>}

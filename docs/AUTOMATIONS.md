@@ -16,7 +16,8 @@ what is set or the open form. A phone shows one or the other.
    watch where a phone is, so these stand in for that.
 2. **Wake up**, **Go to sleep**, **Every day**.
 3. **Lamps off in**: pick a room, then 5, 10, 30 or 60 minutes, or **Other** (the number pad, 1 to 720). One press
-   saves the room's timer and starts it. "One soft blink at the end" is one breath, never a flash. A running one says
+   saves the room's timer and starts it. A countdown from **Tell me a mood** is started the same way (**Start**, and it
+   takes the room's timer). "One soft blink at the end" is one breath, never a flash. A running one says
    "Living room off at 21:30" with **Stop**; there is no countdown on screen.
 4. **Already set**: a row each, with a switch. Press a row to change it; **Play now** or **Stop** and **Delete** are
    inside. Delete asks first. A fault shows under its row in one sentence.
@@ -37,7 +38,11 @@ Undo.
 | Every day (`Schedule.tsx`) | the first room, 18:00, every day, Evening | room, a time or sunrise or sunset (moved by 15 minutes a press), days, what, how slowly, when to stop |
 | Change through the day (`DaySlots.tsx`) | Morning 7:00, Bright day 12:00, Evening 18:00, Sleepy 22:00 | 2 to 10 times, each with a light and how slowly |
 
-"What" is one of the scenes that light those lamps, the light of one of the owner's buttons, or Off. A scene is saved
+Back closes the number pad, then the form (`ui/use-card-step.ts`); on a room's screen **Change room** too. In the
+number pad one or two digits are the hour (7 is 07:00), three or four are hours and minutes.
+
+"What" is one of the scenes that light those lamps, the light of one of the owner's buttons, a scene made in the Hue app
+for that room or zone, or Off (not offered in "Change through the day", which only changes lamps that are on). A scene is saved
 as a copy of its settings, because the server does not know the ready-made ones; changing the scene saves the
 automations that carry it again (`store.automations.sceneChanged`).
 

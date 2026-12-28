@@ -7,6 +7,7 @@ import type {
   GroupId, HomePrefs, LumenZone, ReadyScene, RoomSection, SceneFolder, Shortcut,
 } from '../../../shared/contract';
 import { PREFS_LIMITS } from '../../../shared/contract';
+import { allShortcuts, isFixed } from './shortcuts';
 
 export type PrefsChange = (p: HomePrefs) => HomePrefs;
 
@@ -54,7 +55,10 @@ function move<T extends { id: string }>(list: T[], id: string, to: number): T[] 
   return [...rest.slice(0, to), item, ...rest.slice(to)];
 }
 
-export const saveShortcut = (s: Shortcut): PrefsChange => (p) => ({ ...p, shortcuts: upsert(p.shortcuts, s) });
+/** "I'm leaving" or "I'm home" saved for the first time is written with its neighbour, so neither moves among the tiles. */
+export const saveShortcut = (s: Shortcut): PrefsChange => (p) => ({
+  ...p, shortcuts: upsert(isFixed(s.id) && !p.shortcuts.some((x) => x.id === s.id) ? allShortcuts(p.shortcuts) : p.shortcuts, s),
+});
 export const removeShortcut = (id: string): PrefsChange => (p) => ({ ...p, shortcuts: without(p.shortcuts, id) });
 /** `to`: its place among the saved ones, 0 first. */
 export const moveShortcut = (id: string, to: number): PrefsChange => (p) => ({ ...p, shortcuts: move(p.shortcuts, id, to) });

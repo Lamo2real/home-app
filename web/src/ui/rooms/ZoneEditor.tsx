@@ -5,7 +5,7 @@
 import { useState } from 'react';
 import { newZoneId, removeZone, saveZone } from '../../lib/prefs';
 import { useApp, useAppStore } from '../context';
-import { replacePath, toRooms } from './Frame';
+import { replacePath } from './Frame';
 import { changedParts, GroupForm, type GroupValues } from './RoomEdit';
 
 export function NewGroup({ onBack }: { onBack: () => void }) {
@@ -21,7 +21,7 @@ export function NewGroup({ onBack }: { onBack: () => void }) {
   );
 }
 
-export function ZoneEditor({ groupId, onBack }: { groupId: string; onBack: () => void }) {
+export function ZoneEditor({ groupId, onBack, onGone }: { groupId: string; onBack: () => void; onGone: () => void }) {
   const store = useAppStore();
   const own = useApp((s) => s.prefs.zones.find((z) => z.id === groupId));
   const hue = useApp((s) => s.home?.hueZones?.find((z) => z.id === groupId));
@@ -30,7 +30,7 @@ export function ZoneEditor({ groupId, onBack }: { groupId: string; onBack: () =>
   const [lumen] = useState(() => !!own);
   if (!start) return null;
   return (
-    <GroupForm title="Change group" start={start} room={false} onBack={onBack}
+    <GroupForm title="Change group" start={start} room={false} bridgeId={lumen ? null : groupId} onBack={onBack}
       onSave={async (values) => {
         const change = changedParts(start, values);
         const ok = !Object.keys(change).length
@@ -40,7 +40,7 @@ export function ZoneEditor({ groupId, onBack }: { groupId: string; onBack: () =>
       }}
       onDelete={async () => {
         const ok = await (lumen ? store.prefs.edit(removeZone(groupId)) : store.rooms.deleteZone(groupId));
-        if (ok) toRooms();
+        if (ok) onGone();
         return ok;
       }} />
   );

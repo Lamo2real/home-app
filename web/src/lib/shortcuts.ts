@@ -27,6 +27,8 @@ export function allShortcuts(saved: readonly Shortcut[]): Shortcut[] {
   return [...saved, ...DEFAULT_SHORTCUTS.filter((d) => !saved.some((s) => s.id === d.id))];
 }
 
+export const isFixed = (id: string) => id === FIXED_SHORTCUTS.leaving || id === FIXED_SHORTCUTS.home;
+
 export const shortcutById = (saved: readonly Shortcut[], id: string): Shortcut | undefined => allShortcuts(saved).find((s) => s.id === id);
 
 export const newShortcutId = (now = Date.now(), rand = Math.random()) =>
@@ -93,8 +95,8 @@ export function shortcutName(action: ShortcutAction, context: ShortcutContext): 
 }
 
 /**
- * A group as it is now, as a shortcut's action ("Keep this"): the mean of the lamps that are on, and the colour of the
- * first of them. Null when the group has no lamps.
+ * A group as it is now, as a shortcut's action ("Keep this"): the mean of the lamps that are on, and the colour or warmth
+ * of the first of them that has one (a plug or a dim-only lamp has none). Null when the group has no lamps.
  */
 export function actionFromGroup(home: HomeState, zones: LumenZone[], groupId: string, shown: Record<string, LightTarget> = {}): ShortcutAction | null {
   const group = groupById(home, { zones }, groupId);
@@ -104,7 +106,7 @@ export function actionFromGroup(home: HomeState, zones: LumenZone[], groupId: st
   if (!lit.length) return { type: 'set', groupId, on: false };
   const dim = lit.filter(({ l }) => l.supports.dimming).map(({ l, t }) => t?.brightness ?? l.brightness);
   const brightness = dim.length ? Math.round(dim.reduce((a, b) => a + b, 0) / dim.length) : undefined;
-  const { l, t } = lit[0]!;
+  const { l, t } = lit.find(({ l, t }) => !!t?.xy || t?.mirek !== undefined || (l.supports.color && l.colorMode === 'xy' && !!l.xy) || !!l.mirek) ?? lit[0]!;
   const xy = t?.xy ?? (t?.mirek === undefined && l.colorMode === 'xy' ? l.xy ?? undefined : undefined);
   const mirek = t?.mirek ?? l.mirek;
   return {

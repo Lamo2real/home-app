@@ -141,6 +141,7 @@ export function DeviceSheet({ device, onClose }: { device: Device; onClose: () =
         )}
 
         {device.category === 'switch' && <p>{buttonWords(device.buttons)}</p>}
+        {device.category === 'sensor' && <p>Which lamps it switches, and when, is set in the Hue app.</p>}
 
         {!bridge && (
           <form className="device-part" onSubmit={rename}>

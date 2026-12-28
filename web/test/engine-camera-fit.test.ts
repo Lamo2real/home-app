@@ -62,6 +62,14 @@ describe('camera fit', () => {
     expect(fitInsets(390).b).toBeLessThan(fitInsets(1440).b);
   });
 
+  it('keeps the row of the owner’s buttons free too, outside as well', () => {
+    for (const [w, h] of [[375, 667], [1280, 650]]) {
+      expect(fitInsets(w!, h, 0, 80).b).toBe(fitInsets(w!, h).b + 80);
+      expect(outsideInsets(w!, h, 80).b).toBe(outsideInsets(w!, h).b + 80);
+      expect(airInsets(w!, h!, 0.86, 80).b).toBe(airInsets(w!, h!, 0.86).b + 80);
+    }
+  });
+
   it('makes room for keys that take another row, and never less than for the usual ones', () => {
     expect(fitInsets(320, 502, 100)).toEqual(fitInsets(320, 502));
     expect(fitInsets(320, 502, 184).t).toBe(fitInsets(320, 502).t + 56);

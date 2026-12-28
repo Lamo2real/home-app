@@ -145,6 +145,9 @@ def test_a_job_through_the_import_worker(svc: Services, lambdas: FakeLambda, mon
     assert lambdas.invocations[0]["Payload"] == {"importJobId": job["id"], "home": "default"}
     stub = run(job["id"], monkeypatch, tool_answer("suggest_mood", SCENE))
     assert stub.calls[0]["system"] == model.SYSTEM
+    # A mood is a small ask: not a room read's settings, and done inside the 90 s the app waits.
+    assert stub.calls[0]["output_config"] == {"effort": "low"} and stub.calls[0]["max_tokens"] == 12_000
+    assert stub.timeouts == [75.0] and stub.retries == [0]
     status, body = fetch(job["id"])
     assert status == 200 and body["job"]["status"] == "done"
     assert body["job"]["result"]["scene"]["name"] == "Cosy"
@@ -153,7 +156,8 @@ def test_a_job_through_the_import_worker(svc: Services, lambdas: FakeLambda, mon
 
 def test_failures(svc: Services, monkeypatch: pytest.MonkeyPatch) -> None:
     job = jobs.start(svc, dict(JOB_INPUT))
-    run(job["id"], monkeypatch, *[text_answer("no")] * 3)
+    stub = run(job["id"], monkeypatch, *[text_answer("no")] * 2)
+    assert len(stub.calls) == 2  # one more try, no third
     assert fetch(job["id"])[1]["job"]["error"] == {"code": "ai_unreadable", "message": jobs.NO_IDEA}
     job = jobs.start(svc, dict(JOB_INPUT))
     run(job["id"], monkeypatch, denied())
@@ -175,6 +179,19 @@ def test_the_daily_limit_and_what_gives_one_back(svc: Services, lambdas: FakeLam
     assert limit.value.code == "mood_daily_limit"
     other = svc.for_home("22222222-2222-4333-8444-555555555555")
     assert [other.moods.take() is not None for _ in range(6)] == [True] * 5 + [False]
+
+
+def test_other_homes_cannot_use_up_the_first_homes_ideas(svc: Services) -> None:
+    homes = [svc.for_home(f"22222222-2222-4333-8444-{i:012d}") for i in range(17)]
+    taken = [sum(h.moods.take() is not None for _ in range(5)) for h in homes]
+    assert taken == [5] * 16 + [0]  # 80 between them
+    day = svc.moods.take()
+    assert day is not None
+    assert [svc.moods.take() is not None for _ in range(20)] == [True] * 19 + [False]  # 20, so 100 in all
+    svc.moods.give_back(day)  # the first home's own: it gives the others nothing
+    assert homes[16].moods.take() is None
+    homes[0].moods.give_back(day)
+    assert homes[16].moods.take() == day
 
 
 def test_a_job_whose_worker_is_gone(svc: Services, clock: FakeClock) -> None:

@@ -6,7 +6,7 @@ import { Check, ChevronLeft, Eye, Play, Square, Trash2 } from 'lucide-react';
 import { useLayoutEffect, useRef, useState } from 'react';
 import {
   autoName, endLight, lookTiles, needsSun, oneGroupOf, retarget, roomChoices, rowTitle, whereWords, newDay, newAutomationId,
-  firstRoom, type FormAutomation,
+  firstRoom, slotNow, type FormAutomation,
 } from '../../lib/automations';
 import { listedGroups } from '../../lib/groups';
 import { targetLamps } from '../../lib/looks';
@@ -14,6 +14,7 @@ import { useApp, useAppStore, useEscape } from '../context';
 import { NumberPad } from '../parts/NumberPad';
 import { ConfirmDialog } from '../settings/ConfirmDialog';
 import { noteUndo } from '../undo-note';
+import { useCardStep } from '../use-card-step';
 import { DaySlots } from './DaySlots';
 import { KIND_ICON, type AskPad } from './parts';
 import { Schedule } from './Schedule';
@@ -36,6 +37,12 @@ export function Editor({ initial, bare, onClose, onSaved }: { initial: FormAutom
   const [tried, setTried] = useState('');
   const box = useRef<HTMLDivElement>(null);
   useEscape(() => { if (!asking) onClose(); });
+  // Back closes the number pad first, then the form.
+  useCardStep(true, () => {
+    if (pad) { setPad(null); return true; }
+    onClose();
+    return false;
+  });
   /** Where the questions were scrolled to when the number pad took their place. */
   const at = useRef(0);
   const page = () => box.current?.closest<HTMLElement>('.page');
@@ -84,7 +91,10 @@ export function Editor({ initial, bare, onClose, onSaved }: { initial: FormAutom
   const tryIt = () => {
     const light = endLight(draft, home, zones, new Date());
     if (light) store.setLamps(light);
-    else if (draft.kind === 'schedule' && draft.look.kind === 'hueScene') void store.recallHueScene(draft.look.sceneId);
+    else {
+      const now = draft.kind === 'schedule' ? draft.look : draft.kind === 'day' ? slotNow(draft.slots, new Date()).look : null;
+      if (now?.kind === 'hueScene') void store.recallHueScene(now.sceneId);
+    }
     noteUndo(`Trying the light in ${where}.`);
     setTried(`Look: the lamps in ${where} changed.`);
   };

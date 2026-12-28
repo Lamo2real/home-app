@@ -8,9 +8,10 @@ import { ArrowLeft, ChevronLeft, ListChecks, Palette, Smartphone, Star } from 'l
 import { useEffect, useId, useState } from 'react';
 import type { GroupId } from '../../../../shared/contract';
 import { askedKelvin, askKelvin, changeWords, roomLight } from '../../lib/buttons';
-import { groupById, HOME_GROUP, type Group } from '../../lib/groups';
+import { groupById, HOME_GROUP, inOrder, type Group } from '../../lib/groups';
 import { planLook, type Look } from '../../lib/looks';
 import { matchRooms } from '../../lib/placement';
+import { playSound } from '../../lib/sound';
 import { useApp, useAppStore } from '../context';
 import { MultiColour } from '../lamp/MultiColour';
 import { nearestBead } from '../look/words';
@@ -23,7 +24,8 @@ import { NumberPad } from '../parts/NumberPad';
 import { LampRow, RoomWords, useRoomSum } from '../parts/room';
 import { RoomScenes } from '../parts/room-scenes';
 import { noteUndo, useUndoNote } from '../undo-note';
-import { KeepSheet, PhoneSteps } from './KeepSheet';
+import { KeepSheet } from './KeepSheet';
+import { PhoneSteps } from './PhoneSteps';
 
 export type RoomSheetProps = {
   groupId: GroupId;
@@ -46,8 +48,10 @@ export function RoomSheet({ groupId, variant, hint, onSaved, name: given, lampId
   const layout = useApp((s) => s.layout);
   const group = useApp((s) => (s.home ? groupById(s.home, s.prefs, groupId) : undefined));
   const name = given ?? group?.name ?? 'This room';
+  const lightOrder = useApp((s) => s.prefs.lightOrder);
   const ids = lampIds ?? group?.lightIds ?? [];
-  const sum = useRoomSum(ids);
+  // The owner's order of this room's lamps (A20), here as on the Rooms page.
+  const sum = useRoomSum(inOrder(ids, lightOrder[groupId], (lamp) => lamp));
   const own = useRoomSum(group?.lightIds ?? ids);
   const isHome = groupId === HOME_GROUP;
   const key = group?.id ?? ids.join();
@@ -88,7 +92,8 @@ export function RoomSheet({ groupId, variant, hint, onSaved, name: given, lampId
     if (group) store.setGroup(group.id, look, { slide });
     else {
       const { expected } = planLook(store.get().home!, { id: '', kind: 'room', name, archetype: 'other', lightIds: ids } satisfies Group, look, 400);
-      if (slide) for (const [lamp, target] of expected) store.adjustLight(lamp, target);
+      // One gesture for all of them, so that one Undo puts every lamp back.
+      if (slide) for (const [lamp, target] of expected) store.adjustLight(lamp, target, `group:${key}`);
       else store.setLamps(Object.fromEntries(expected));
     }
     noteUndo(changeWords(isHome ? null : name, look, look.xy ? nearestBead(look.xy).name : undefined));
@@ -147,7 +152,9 @@ export function RoomSheet({ groupId, variant, hint, onSaved, name: given, lampId
       {view === 'colour' ? (
         <>
           {back('Colour')}
-          <ColourBeads value={light.xy} disabled={!!whyColour} why={whyColour} onPick={(xy) => apply({ xy })} onWhite={(kelvin) => apply({ kelvin })} />
+          {/* The wheel is a slider: paced (Hue takes about one group command a second), one Undo and one sound a drag. */}
+          <ColourBeads value={light.xy} disabled={!!whyColour} why={whyColour} onPick={(xy) => apply({ xy })} onWhite={(kelvin) => apply({ kelvin })}
+            onDrag={(xy) => apply({ xy }, true)} onDragEnd={() => playSound('success')} />
         </>
       ) : (
         <>

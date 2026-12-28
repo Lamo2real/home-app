@@ -228,7 +228,13 @@ for an exact one (`ui/parts/light-keys.tsx`, `ui/parts/NumberPad.tsx`). The room
 words under the name say what the lamp says it is doing: "Waiting for the lamp" until it has answered.
 The switch stands in the row of the name on every screen; only a lamp that has not answered has words over it. Brightness stands between a small sun and a big one.
 Warmth is a word ("Warm white") on a dimmer between a candle and a snowflake (the sun means bright, on the dimmer over it). The exact kelvin, how high the lamp hangs and whether it
-answered are behind the small **Details**; on a small screen the panel scrolls to them. On a phone the sheet covers less than half of the screen.
+answered are behind the small **Details**; on a small screen the panel scrolls to them. On a phone the sheet covers less than half of the screen. There, on Home, a **Colour** key under the brightness
+opens the colours on their own page, and the name, switch and Close stay at the top while the panel scrolls.
+
+Over the beads: **Colours of <scene>**, those of the scene that is on in the lamp's room (a Hue app scene first), or
+else **From your scenes** (`ui/lamp/SceneColours.tsx`); several lamps picked at once have the same row. While a moving
+light runs, its page offers a warmth and a colour for it where the lamp can (`Light.effectColour`); How bright is how
+strong it is.
 
 ### A room on Home
 
@@ -251,6 +257,8 @@ history, at the same address, with what is open written in it.
 - Forward opens again what was open. Coming back from another page or the tour, the room is open and the lamp and the
   walk are not. After a reload the whole home shows and the old steps are gone.
 - Outside is no step: it closes the room. The installed app on a computer has no Back key; every panel has its own.
+- A Clock form and Change room take their page's place, so each is one step too (`ui/use-card-step.ts`): Back closes the
+  number pad first, then the form, and the page stays.
 
 **The keyboard** (`useKeyboardPlace`). A panel opened with a key gets the keyboard. Closed, the keyboard goes back to the
 name, the mark or the line that opened it, as soon as that shows again. After Outside it is on Go inside, and the other

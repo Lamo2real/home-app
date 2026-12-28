@@ -4,7 +4,7 @@
  * the last change is done.
  */
 import { expect, test, type Locator, type Page, type TestInfo } from './test';
-import { drawnAtRest, isPhone, settled, SHOTS, stopsMoving, watchErrors } from './helpers';
+import { drawnAtRest, goTo, isPhone, settled, SHOTS, stopsMoving, watchErrors } from './helpers';
 
 /** Every lamp of a room (or the home) as the pretend Hue has confirmed it: brightness, 0 when off. */
 const lamps = (page: Page, roomId?: string) => page.evaluate((id) => {
@@ -90,8 +90,23 @@ test('all lamps off and on, a button, and Undo: one press each', async ({ page }
   expect(undo.taps).toBe(1);
   await expect(bar(page)).toHaveCount(0);
 
-  // A computer's number keys press the first nine.
+  // The row is as wide as the shelf under it.
+  const wide = async (what: string) => (await page.locator(what).boundingBox())!;
+  const row = await wide('.buttons-row'), shelf = await wide('.scenebar');
+  expect(Math.abs(row.width - shelf.width)).toBeLessThanOrEqual(1);
+  expect(Math.abs(row.x - shelf.x)).toBeLessThanOrEqual(1);
+
+  // A computer's number keys press the first nine, on Home only.
   if (!isPhone(info)) {
+    const before = await lamps(page);
+    for (const tab of ['Clock', 'Rooms'] as const) {
+      await goTo(page, tab, false);
+      await page.keyboard.press('1');
+      await page.waitForTimeout(400);
+      expect(await lamps(page)).toEqual(before);
+    }
+    await goTo(page, 'Home', false);
+    await settled(page);
     await page.keyboard.press('1');
     await expect.poll(() => lamps(page, 'living')).toEqual([40, 40, 40, 40]);
   }
@@ -241,6 +256,39 @@ test('a button’s own page: Turn on, Undo, and a button that is gone', async ({
   await page.getByRole('link', { name: 'Open Lumen' }).click();
   await expect(page.getByRole('group', { name: 'My buttons' })).toBeVisible();
   expect(errors).toEqual([]);
+});
+
+test('in the installed app, “Put on my phone” switches nothing and has no link to press', async ({ page }, info) => {
+  await page.addInitScript(() => Object.defineProperty(navigator, 'standalone', { configurable: true, value: true }));
+  await start(page);
+  await goTo(page, 'Scenes', isPhone(info));
+  const before = await lamps(page);
+  const mine = page.getByRole('region', { name: 'My buttons' });
+  await mine.getByRole('button', { name: 'Change', exact: true }).click();
+  await mine.getByRole('group', { name: 'Living room 40 % 2700 K' }).getByRole('button', { name: 'Change' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Change this button' });
+  await sheet.getByRole('button', { name: 'Put on my phone' }).click();
+  await expect(sheet.getByRole('textbox', { name: 'Link to this button' })).toHaveValue(/\/go\/demo-cosy$/);
+  await expect(sheet.locator('.phone-steps a')).toHaveCount(0);
+  if (!isPhone(info)) await expect(sheet.getByRole('img', { name: /QR code/ })).toBeVisible();
+  await sheet.locator('.phone-steps').scrollIntoViewIfNeeded();
+  await shot(page, info, 'phone-steps-installed');
+  // What the button does can be changed there, with the lamps left as they are.
+  await sheet.locator('.keep-does').click();
+  const low = sheet.getByRole('button', { name: /Full/ });
+  await low.scrollIntoViewIfNeeded();
+  await low.click();
+  await sheet.locator('.button-does').scrollIntoViewIfNeeded();
+  await shot(page, info, 'change-does');
+  expect(await noSideScroll(page)).toBeLessThanOrEqual(0);
+  const small = await sheet.locator('button, input').evaluateAll((els) => els.map((e) => {
+    const r = e.getBoundingClientRect();
+    return { name: e.getAttribute('aria-label') ?? e.textContent, type: (e as HTMLInputElement).type, size: Math.min(r.width, r.height) };
+  }).filter((x) => x.size > 0 && x.size < 47.5 && x.type !== 'range'));
+  expect(small).toEqual([]);
+  await sheet.getByRole('button', { name: 'Save' }).click();
+  await expect(sheet).toHaveCount(0);
+  expect(await lamps(page)).toEqual(before);
 });
 
 test('with reduced motion nothing here moves', async ({ page }) => {

@@ -8,7 +8,7 @@ import { useId, useState, type ReactNode } from 'react';
 import type { GroupChange, Light, RoomArchetype } from '../../../../shared/contract';
 import { useApp, useAppStore } from '../context';
 import { ConfirmDialog } from '../settings/ConfirmDialog';
-import { replacePath, RoomsFrame, toRooms } from './Frame';
+import { replacePath, RoomsFrame } from './Frame';
 
 export const NAME_MAX = 32;
 
@@ -30,13 +30,15 @@ export function changedParts(was: GroupValues, now: GroupValues): GroupChange {
   };
 }
 
-export function GroupForm({ title, start, room, roomId, onBack, onSave, onDelete }: {
+export function GroupForm({ title, start, room, roomId, bridgeId = roomId, onBack, onSave, onDelete }: {
   title: string;
   start: GroupValues;
   /** A room of the bridge: a lamp is in one room at most. Else a group of lamps, which needs one. */
   room: boolean;
   /** The room being changed; null for a new one. */
   roomId?: string | null;
+  /** The bridge's room or group being changed, which has Hue's own scenes. None for a group of Lumen's. */
+  bridgeId?: string | null;
   onBack: () => void;
   /** False: it did not work, and the form stays. */
   onSave: (values: GroupValues) => Promise<boolean>;
@@ -51,6 +53,11 @@ export function GroupForm({ title, start, room, roomId, onBack, onSave, onDelete
   const [asking, setAsking] = useState(false);
   const id = useId();
   const what = room ? 'room' : 'group';
+  // Hue removes a room's or group's scenes with it, and takes a lamp that leaves out of them. Neither comes back.
+  const hueScenes = [...(home?.hueScenes ?? []), ...(home?.smartScenes ?? [])];
+  const goes = bridgeId ? hueScenes.filter((s) => (s.roomId ?? s.zoneId) === bridgeId).length : 0;
+  // A lamp moved into a room leaves the one it is in, so any room's scenes count there.
+  const leaving = room ? hueScenes.some((s) => !!s.roomId) : goes > 0;
   const why = !name.trim() ? 'Give it a name first.' : !room && !ids.length ? 'Tick at least one lamp.' : null;
   // The lamps it has now stand first, and stay there while you tick: a row never moves under a finger.
   const lamps = [...(home?.lights ?? [])].sort((a, b) => Number(start.lightIds.includes(b.id)) - Number(start.lightIds.includes(a.id)));
@@ -91,6 +98,7 @@ export function GroupForm({ title, start, room, roomId, onBack, onSave, onDelete
         </section>
         <section className="plate rooms-card">
           <h2 className="rooms-card-title" id={`${id}-lamps`}>Which lamps?</h2>
+          {leaving && <p className="rooms-why">A lamp that leaves a room or group also leaves its scenes from the Hue app.</p>}
           {lamps.length ? (
             <ul className="pick-list" aria-labelledby={`${id}-lamps`}>
               {lamps.map((light) => {
@@ -126,7 +134,8 @@ export function GroupForm({ title, start, room, roomId, onBack, onSave, onDelete
       {asking && onDelete && (
         <ConfirmDialog title={`Delete ${start.name}?`} confirmLabel="Yes, delete it" cancelLabel="Keep it" onCancel={() => setAsking(false)}
           onConfirm={() => { setAsking(false); void run(onDelete); }}>
-          Its lamps stay.
+          Its lamps stay.{goes === 1 && ' Its 1 scene from the Hue app is deleted too and can’t be brought back.'}
+          {goes > 1 && ` Its ${goes} scenes from the Hue app are deleted too and can’t be brought back.`}
         </ConfirmDialog>
       )}
     </RoomsFrame>
@@ -149,7 +158,7 @@ export function NewRoom({ onBack }: { onBack: () => void }) {
 }
 
 /** A room of the bridge: what it is called, what kind, which lamps; or away with it. */
-export function RoomEdit({ roomId, onBack }: { roomId: string; onBack: () => void }): ReactNode {
+export function RoomEdit({ roomId, onBack, onGone }: { roomId: string; onBack: () => void; onGone: () => void }): ReactNode {
   const store = useAppStore();
   const room = useApp((s) => s.home?.rooms.find((r) => r.id === roomId));
   // The form starts from the room as it was when it opened: a poll does not undo what is being typed.
@@ -165,7 +174,7 @@ export function RoomEdit({ roomId, onBack }: { roomId: string; onBack: () => voi
       }}
       onDelete={async () => {
         const ok = await store.rooms.deleteRoom(roomId);
-        if (ok) toRooms();
+        if (ok) onGone();
         return ok;
       }} />
   );

@@ -35,6 +35,8 @@ export type Light = {
   effects?: string[];
   /** The effect running now. */
   effect?: LightEffect | null;
+  /** Its effects take a colour, a white and a speed (the bridge's `effects_v2`); absent: the name only. */
+  effectColour?: boolean;
   /** 'sunrise' | 'sunset'. */
   timedEffects?: string[];
   /** What it does when the power comes back; absent: it can't be set. */

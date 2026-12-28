@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useRef } from 'react';
 import type { Light, GradientTarget, LightEffect, LightTarget, Room } from '../../../shared/contract';
 import { lightRgb, rgbToHex, xyToRgb, mirekToRgb } from '../lib/color';
 import { afterStepOut } from '../lib/home-history';
+import { REASONS } from '../lib/looks';
 import { useStore, type AppState, type Store } from '../state/store';
 import { lightWord } from './look/words';
 
@@ -82,17 +83,7 @@ export function describeLamp(v: LightView): string {
   return describeShown(v);
 }
 
-export const REASONS: Record<string, string> = {
-  unreachable: 'Not responding. Check that the lamp has power.',
-  timeout: "Didn't confirm in time. It may still change.",
-  rejected: 'The bridge refused the change.',
-  not_found: 'This light is no longer on the bridge.',
-  rate_limited: 'Hue is busy. Try again in a moment.',
-  busy: 'Hue is busy. Try again in a moment.',
-  unavailable: "Hue isn't answering right now. Try again.",
-  unauthorized: 'Hue needs to be connected again in Settings.',
-  offline: "You're offline. The change wasn't sent.",
-};
+export { REASONS };
 
 export function navigate(path: string) {
   if (afterStepOut(() => navigate(path))) return; // a panel on Home was closed this moment (lib/home-history.ts)

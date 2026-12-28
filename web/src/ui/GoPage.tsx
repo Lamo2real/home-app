@@ -1,11 +1,12 @@
 /**
- * A button's own page, `/go/<id>` (CONTRACT.md "v1.29 Shortcuts and links", docs/SHORTCUTS.md "The button's page"):
- * the mark, the button's light and its name. In a browser tab one key, "Turn on"; opened as the installed app it runs
- * at once. Nothing runs before the home is there.
+ * A button's own page, `/go/<id>` (CONTRACT.md "v1.29 Shortcuts and links", docs/SHORTCUTS.md "A button's own page"):
+ * the mark, the button's light and its name. In a browser tab one key, "Turn on" ("Turn off" for a button that turns
+ * lamps off); opened as the installed app it runs at once, and again each time the phone brings it back. Nothing runs
+ * before the home is there.
  */
 import { Check, Power, Undo2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { shortcutById } from '../lib/shortcuts';
+import { shortcutById, shortcutFacts } from '../lib/shortcuts';
 import { useInstall } from '../lib/install';
 import { BrandMark } from './BrandMark';
 import { useApp, useAppStore } from './context';
@@ -21,29 +22,68 @@ export function GoPage({ id }: { id: string }) {
   const [done, setDone] = useState<'done' | 'back' | 'failed' | null>(null);
   const [busy, setBusy] = useState(false);
   const ran = useRef(false);
-  useEffect(() => { if (prefsStatus !== 'ok') void store.prefs.load(); }, [prefsStatus, store]);
+  const running = useRef(false);
+  // Once: a read that failed is tried again by its own key, never round and round.
+  useEffect(() => { if (store.get().prefsStatus !== 'ok') void store.prefs.load(); }, [store]);
 
-  const ready = status === 'ready' && !!home && prefsStatus === 'ok';
+  const loaded = status === 'ready' && !!home;
+  const lost = loaded && prefsStatus === 'unavailable';
+  const ready = loaded && prefsStatus === 'ok';
   const button = ready ? shortcutById(prefs.shortcuts, id) : undefined;
+  const off = !!button && !shortcutFacts(button.action, { home: home!, zones: prefs.zones, scenes: store.scenes }).on;
 
-  const run = () => {
+  const run = (fresh = false) => {
+    if (running.current) return;
+    running.current = true;
     setBusy(true);
-    void store.runShortcut(id).then((ok) => { setBusy(false); setDone(ok ? 'done' : 'failed'); });
+    setDone(null);
+    void (fresh ? store.runShortcut(id, { fresh }) : store.runShortcut(id)).then((ok) => { running.current = false; setBusy(false); setDone(ok ? 'done' : 'failed'); });
   };
   useEffect(() => {
     if (installed && button && !ran.current) { ran.current = true; run(); }
   }, [installed, button]);
 
+  // A phone brings a Home Screen app back without loading it: that press on the icon runs the button again.
+  const again = useRef(() => {});
+  again.current = () => { if (installed && ran.current) run(true); };
+  useEffect(() => {
+    let away = document.visibilityState === 'hidden';
+    const seen = () => {
+      if (document.visibilityState === 'hidden') away = true;
+      else if (away) { away = false; again.current(); }
+    };
+    const shown = (e: PageTransitionEvent) => { if (e.persisted) { away = false; again.current(); } };
+    document.addEventListener('visibilitychange', seen);
+    window.addEventListener('pageshow', shown);
+    return () => { document.removeEventListener('visibilitychange', seen); window.removeEventListener('pageshow', shown); };
+  }, []);
+
+  // The icon added to the Home Screen takes the button's name, not "Lumen".
+  const name = button?.name;
+  useEffect(() => {
+    const meta = document.querySelector<HTMLMetaElement>('meta[name="apple-mobile-web-app-title"]');
+    const was = meta?.content;
+    document.title = name ?? 'Button, Lumen';
+    if (meta && name) meta.content = name;
+    return () => { document.title = 'Lumen'; if (meta && was !== undefined) meta.content = was; };
+  }, [name]);
+
+  const key = <><Power size={22} aria-hidden="true" /> {off ? 'Turn off' : 'Turn on'}</>;
   return (
     <div className="go-page">
       <BrandMark />
-      {!ready ? <p className="go-words" role="status">{status === 'unlinked' ? 'Your lamps are not linked yet.' : 'Getting your lamps…'}</p>
+      {lost ? (
+        <>
+          <p className="go-words" role="status">Lumen can’t reach this button just now.</p>
+          <button type="button" className="btn primary large go-key" onClick={() => void store.prefs.load()}>Try again</button>
+        </>
+      ) : !ready ? <p className="go-words" role="status">{status === 'unlinked' ? 'Your lamps are not linked yet.' : 'Getting your lamps…'}</p>
         : !button ? <h1 className="go-name">This button is gone.</h1> : (
           <>
-            <div className="go-face"><TileFace button={button} context={{ home, zones: prefs.zones, scenes: store.scenes }} /></div>
+            <div className="go-face"><TileFace button={button} context={{ home: home!, zones: prefs.zones, scenes: store.scenes }} /></div>
             <h1 className="sr-only">{button.name}</h1>
-            {done === null && !installed ? (
-              <button type="button" className="btn primary large go-key" disabled={busy} onClick={run}><Power size={22} aria-hidden="true" /> Turn on</button>
+            {done === null && !installed && !busy ? (
+              <button type="button" className="btn primary large go-key" onClick={() => run()}>{key}</button>
             ) : (
               <p className="go-words" role="status">
                 {done === 'back' ? 'Put back.' : done === 'failed' ? 'That did not work.' : done === 'done' ? <><Check size={24} aria-hidden="true" /> Done</> : 'One moment…'}
@@ -54,10 +94,11 @@ export function GoPage({ id }: { id: string }) {
                 <Undo2 size={20} aria-hidden="true" /> Undo
               </button>
             )}
-            {done === 'failed' && <button type="button" className="btn primary large go-key" onClick={run}>Try again</button>}
+            {installed && (done === 'done' || done === 'back') && <button type="button" className="btn large go-key" onClick={() => run(true)}>{key}</button>}
+            {done === 'failed' && <button type="button" className="btn primary large go-key" onClick={() => run(true)}>Try again</button>}
           </>
         )}
-      {(!installed ? done !== null || (ready && !button) : true) && <a className="btn large go-key" href="/">Open Lumen</a>}
+      {(installed || done !== null || lost || (ready && !button)) && <a className="btn large go-key" href="/">Open Lumen</a>}
     </div>
   );
 }

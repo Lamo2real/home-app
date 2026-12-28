@@ -25,6 +25,7 @@ import { importApiFor } from '../lib/layoutImport';
 import { cachedWindowViews, refreshWindowViews, subscribeWindowViews } from '../lib/window-views';
 import { CmField, DegField } from './plan/fields';
 import { sceneAim } from '../lib/scene-aim';
+import { isExtraScene } from '../lib/ready-scenes';
 import { activeScene, goesDark, intendedHome, nothingToDo } from '../lib/scenes';
 import { tourRooms } from '../lib/tour';
 import { liveView } from '../state/live';
@@ -715,6 +716,8 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
   const focusName = focusRoom ? layout.rooms.find((r) => r.id === focusRoom)?.name : null;
   const scenes = store.scenes;
   const active = useMemo(() => (home ? activeScene(scenes, intendedHome(home, pending), hueFocus) : null), [home, pending, scenes, hueFocus]);
+  // The shelf keeps the seven and the owner's own (SPEC 5); another ready-made one joins them while it is on.
+  const shelfScenes = useMemo(() => scenes.filter((s) => !isExtraScene(s.id) || s.id === active), [scenes, active]);
   const selectedLight = selection?.kind === 'light' ? selection.id : null;
 
   const notLinked = hueNotLinked({ mode, status, home });
@@ -750,13 +753,13 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
   // After three seconds in a room nobody waits any longer: what is there is shown, and the rest follow one by one.
   const [waited, setWaited] = useState<string | null>(null), standsIn = isWalking && visible ? focusRoom : null;
   useEffect(() => { setWaited(null); if (!standsIn) return; const t = setTimeout(() => setWaited(standsIn), 3000); return () => clearTimeout(t); }, [standsIn]);
-  const picturesComing = usePhotosComing(isWalking && visible ? scenes.filter((s) => !darkHere(s)).map((s) => photoName({ kind: 'scene', id: s.id })) : []) && waited !== standsIn;
+  const picturesComing = usePhotosComing(isWalking && visible ? shelfScenes.filter((s) => !darkHere(s)).map((s) => photoName({ kind: 'scene', id: s.id })) : []) && waited !== standsIn;
   useEffect(() => { preferPhoto(active ? photoName({ kind: 'scene', id: active }) : null); }, [active]);
   const scenesHere = !unlinkedFocus || !!walking;
   // Walking on a phone held upright the shelf is folded into one button, so the room fills the screen (docs/WALK.md "On a phone").
   const tallPhone = useTallPhone(), [shelfOpen, setShelfOpen] = useState(false), folds = isWalking && tallPhone, shelf = !folds || shelfOpen;
   // How many whole pictures the shelf has room for; it is measured again when a panel opens beside it.
-  const [cards, setCards] = useState(0), wrapWatch = useRef<ResizeObserver | null>(null), sceneCount = scenes.length;
+  const [cards, setCards] = useState(0), wrapWatch = useRef<ResizeObserver | null>(null), sceneCount = shelfScenes.length;
   const wrapEl = useRef<HTMLDivElement | null>(null);
   const measureShelf = () => { if (wrapEl.current) setCards(shelfCards(wrapEl.current.clientWidth, sceneCount, window.innerHeight)); };
   const measureRef = useRef(measureShelf);
@@ -773,6 +776,18 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
   }).current;
   // The scene highlight slides to the chosen scene and takes on its colour (docs/MOTION.md).
   const barShown = !selectedLight && !editMode && !notLinked && !noLamps && scenesHere;
+  // The owner's buttons over the shelf are kept free of the home too (--row-h, styles/home.css: none on a phone held
+  // sideways). Walking, moving things or with a panel open the camera is elsewhere, so what was told last stands.
+  const rowStands = !walking && !editMode && !selection && !focusRoom;
+  useEffect(() => {
+    const stage = hostRef.current?.parentElement;
+    if (!stage || !visible || !rowStands) return;
+    const tell = () => houseRef.current?.ui?.row?.(parseFloat(getComputedStyle(stage).getPropertyValue('--row-h')) || 0);
+    tell();
+    window.addEventListener('resize', tell);
+    return () => window.removeEventListener('resize', tell);
+  }, [visible, ready, rowStands, barShown, home]);
+
   const [sceneRef, sceneBox, sceneStill] = useIndicator<HTMLDivElement>(`${barShown && !intro && !touring}|${active}|${visible}|${shelf}|${cards}`);
   // The chosen scene is always wholly in sight: the row slides to it (docs/LOOK.md "The shelf").
   useEffect(() => {
@@ -785,7 +800,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
     const ro = new ResizeObserver(() => markMore(row));
     ro.observe(row);
     return () => ro.disconnect();
-  }, [barShown, active, visible, isWalking, scenes, shelf, cards]);
+  }, [barShown, active, visible, isWalking, shelfScenes, shelf, cards]);
   // The first time on Home: what to tap (docs/LOOK.md "Lamps"). Gone for good once a lamp was opened, or put away.
   const [hint, setHint] = useState(() => readItem(TAP_HINT) === null);
   const endHint = () => { setHint(false); writeItem(TAP_HINT, 'seen'); };
@@ -1079,14 +1094,16 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
               <div className="empty-note-actions">
                 <button className="btn primary" onClick={() => navigate('/plan/import')}>Use my own floor plan</button>
                 <button className="btn" onClick={() => navigate('/plan')}>Draw my floor plan</button>
+                <button className="btn" onClick={() => navigate('/settings/lights')}>Find new lamps</button>
               </div>
-              <span>No lamps on your bridge yet: in the Hue app, choose Add device, then Lights.</span>
+              <span>There are no lamps on your bridge yet.</span>
             </div>
           )}
           {!editMode && !notLinked && noLamps && !notDrawn && (
             <div className="empty-note glass" role="status">
               <strong>No lamps on your bridge yet</strong>
-              <span>In the Hue app, choose Add device, then Lights. Each lamp shows up here within a few seconds.</span>
+              <span>Screw a lamp in, switch it on, then press Find new lamps.</span>
+              <button className="btn primary" onClick={() => navigate('/settings/lights')}>Find new lamps</button>
             </div>
           )}
           {/* With no wall, or no room a lamp could be put in yet. */}
@@ -1120,11 +1137,11 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
           {!editMode && !notLinked && !noLamps && scenesHere && (
             <>
             {/* The owner's buttons stand over the shelf (docs/SHORTCUTS.md); walking has its own keys. */}
-            {!walking && <ShortcutTiles where="home" />}
+            {!walking && <ShortcutTiles where="home" active={visible && !touring && !intro} />}
             {shelf && <>
             {walking && !unlinkedFocus && <p className="scene-for plate near">For <span>{walkName}</span></p>}
             <nav className="scenebar plate near" aria-label="Scenes" data-paged={cards ? '' : undefined} style={cards ? { ['--cards' as string]: cards } : undefined}>
-              {(() => { const chip = (s: (typeof scenes)[number]) => (
+              {(() => { const chip = (s: (typeof shelfScenes)[number]) => (
                 <button key={s.id} className="scene-chip" aria-pressed={active === s.id} aria-disabled={idleHere(s) || undefined} aria-description={idleHere(s) ? 'There is no lamp for it in this room' : darkHere(s) ? 'The lights in this room go off' : undefined} onClick={() => {
                   if (idleHere(s)) return;
                   store.applyScene(s.id, hueFocus);
@@ -1141,11 +1158,11 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
               ); return <>
               <div className="scene-row" ref={sceneRef} onScroll={(e) => markMore(e.currentTarget)}>
               <Indicator className="scene-ind" box={sceneBox} still={sceneStill} />
-              {scenes.filter((s) => !cards || s.id !== 'off').map(chip)}
+              {shelfScenes.filter((s) => !cards || s.id !== 'off').map(chip)}
               </div>
               <SceneMore row={sceneRef} />
               {/* All off is the one needed most: where not all scenes fit, it has a place of its own and is always in sight. */}
-              {!!cards && scenes.filter((s) => s.id === 'off').map(chip)}
+              {!!cards && shelfScenes.filter((s) => s.id === 'off').map(chip)}
               </>; })()}
             </nav>
             </>}

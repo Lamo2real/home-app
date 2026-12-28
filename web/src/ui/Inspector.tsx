@@ -12,17 +12,19 @@ import { REASONS, navigate, useApp, useAppStore, useEscape, viewLight } from './
 import { Effects, EFFECTS } from './lamp/Effects';
 import { Stripes } from './lamp/Gradient';
 import { LampSettings } from './lamp/LampSettings';
+import { SceneColourRow, useSceneColours } from './lamp/SceneColours';
 import { UnreachableHelp } from './lamp/UnreachableHelp';
 import { nearestBead, placeWord } from './look/words';
 import { matchesNow } from './media';
 import { doneOnce, useIgnite } from './motion';
 import { ColourBeads } from './parts/ColourBeads';
 import { Opal, useGlow } from './parts/lamp';
+import { PageHead } from './lamp/PageHead';
 import { BrightBlock, Candle, WarmBlock, warmNote } from './parts/light-keys';
 import { NumberPad } from './parts/NumberPad';
 import { noteUndo } from './undo-note';
 
-type Page = 'bright' | 'warm' | 'effects' | 'stripes' | 'more' | 'help' | null;
+type Page = 'bright' | 'warm' | 'colour' | 'effects' | 'stripes' | 'more' | 'help' | null;
 
 /** How long "Blink it" waits before it can blink again: one blink at a time, never a flashing lamp. */
 export const BLINK_REST_MS = 3000;
@@ -72,6 +74,7 @@ export function Inspector({ lightId, onClose }: { lightId: string; onClose: () =
   };
   useEffect(() => keepPicked, []);
   useEffect(() => { keepPicked(); setRecent(recentColours()); }, [page]);
+  const offered = useSceneColours(view?.room?.id ?? null, lightId);
   const [blinked, setBlinked] = useState(false);
   const blinkTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(blinkTimer.current), []);
@@ -103,6 +106,12 @@ export function Inspector({ lightId, onClose }: { lightId: string; onClose: () =
     picked.current = { xy, timer: setTimeout(keepPicked, 1500) };
   };
   const stripesEnd = (k: number) => { warm(k); setPage(null); };
+  /** The colour or white of the moving light that runs; a drag on the wheel is paced like any other. */
+  const tintEffect = (tint: { xy: XY } | { mirek: number }) => {
+    if (!shown.effect) return;
+    set({ effect: { name: shown.effect.name, ...(shown.effect.speed === undefined ? {} : { speed: shown.effect.speed }), ...tint } });
+    say('has a new moving colour');
+  };
   const blink = () => {
     if (blinked) return;
     store.identify(light.id);
@@ -110,6 +119,24 @@ export function Inspector({ lightId, onClose }: { lightId: string; onClose: () =
     blinkTimer.current = setTimeout(() => setBlinked(false), BLINK_REST_MS);
   };
   const toggle = () => { store.toggleLight(light.id); say(`is ${shown.on ? 'off' : 'on'}`); };
+
+  const colours = () => (
+    <>
+      {recent.length > 0 && (
+        <div className="recent-colours" role="group" aria-label="Colours used before">
+          <p className="light-why">Used before</p>
+          {recent.map((xy) => (
+            <button type="button" key={`${xy.x},${xy.y}`} className="recent-colour" disabled={gone} aria-label={`${nearestBead(xy).name}, used before`}
+              aria-pressed={!!shown.xy && !shown.gradient && Math.hypot(shown.xy.x - xy.x, shown.xy.y - xy.y) < 0.02} onClick={() => colour(xy)}>
+              <Opal on glow={glow({ xy, brightness: 45 })} />
+            </button>
+          ))}
+        </div>
+      )}
+      <SceneColourRow offered={offered} value={shown.gradient ? null : shown.xy} disabled={gone} onPick={colour} />
+      <ColourBeads value={shown.gradient ? null : shown.xy} disabled={gone} onPick={colour} onWhite={warm} />
+    </>
+  );
 
   const body = () => {
     if (page === 'bright' || page === 'warm') {
@@ -121,14 +148,21 @@ export function Inspector({ lightId, onClose }: { lightId: string; onClose: () =
         />
       );
     }
+    if (page === 'colour') return <><PageHead title="Colour" name={light.name} onBack={() => setPage(null)} />{colours()}</>;
     if (page === 'effects') {
       return (
         <Effects
           name={light.name} effects={effects} running={shown.effect} disabled={gone} onBack={() => setPage(null)}
+          colour={light.effectColour && light.supports.color} warmth={light.effectColour && light.supports.ct} dims={light.supports.dimming}
           onPick={(name, speed) => {
-            store.setLamps({ [light.id]: { on: true, effect: { name, ...(speed === undefined ? {} : { speed }) } } });
+            // A new speed keeps the colour picked for the one running.
+            const now = shown.effect?.name === name ? shown.effect : undefined;
+            const tint = now?.xy ? { xy: now.xy } : now?.mirek !== undefined ? { mirek: now.mirek } : {};
+            store.setLamps({ [light.id]: { on: true, effect: { name, ...tint, ...(speed === undefined ? {} : { speed }) } } });
             say(name === 'no_effect' ? 'is still' : `shows ${EFFECTS.find(([id]) => id === name)![1]}`);
           }}
+          onColour={(xy) => tintEffect({ xy })}
+          onWhite={(k) => tintEffect({ mirek: kelvinToLampMirek(k, light.mirekRange) })}
         />
       );
     }
@@ -191,6 +225,12 @@ export function Inspector({ lightId, onClose }: { lightId: string; onClose: () =
           onKey={bright} onSlide={bright} onType={() => setPage('bright')}
         />
       )}
+      {/* A phone's sheet over Home is low: the colours are under its edge, so a key says they are there. */}
+      {light.supports.color && (
+        <button type="button" className="btn insp-colour" disabled={gone} onClick={() => setPage('colour')}>
+          <span className="insp-colour-dot" aria-hidden="true" /> Colour
+        </button>
+      )}
       {light.supports.ct && (
         <WarmBlock
           kelvin={kelvin} range={range} colour={coloured} disabled={gone}
@@ -203,18 +243,7 @@ export function Inspector({ lightId, onClose }: { lightId: string; onClose: () =
       {light.supports.color && (
         <div className="light-set">
           <h3 className="light-set-title">Colour</h3>
-          {recent.length > 0 && (
-            <div className="recent-colours" role="group" aria-label="Colours used before">
-              <p className="light-why">Used before</p>
-              {recent.map((xy) => (
-                <button type="button" key={`${xy.x},${xy.y}`} className="recent-colour" disabled={gone} aria-label={`${nearestBead(xy).name}, used before`}
-                  aria-pressed={!!shown.xy && !shown.gradient && Math.hypot(shown.xy.x - xy.x, shown.xy.y - xy.y) < 0.02} onClick={() => colour(xy)}>
-                  <Opal on glow={glow({ xy, brightness: 45 })} />
-                </button>
-              ))}
-            </div>
-          )}
-          <ColourBeads value={shown.gradient ? null : shown.xy} disabled={gone} onPick={colour} onWhite={warm} />
+          {colours()}
         </div>
       )}
 

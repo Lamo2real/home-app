@@ -31,6 +31,9 @@ test('switches and sensors: two taps from Home, and everything about one', async
   expect(await sideways(page)).toBeLessThanOrEqual(0);
   await page.screenshot({ path: `${SHOTS}/hue-devices-1-${info.project.name}.png` });
 
+  // Each row says it can be pressed, with the sign the Settings rows have.
+  await expect(rows.locator('.device-open .set-row-go')).toHaveCount(await rows.count());
+
   await screen.getByRole('button', { name: 'Sensors', exact: true }).click();
   await expect(rows).toHaveCount(2);
   const hall = screen.getByRole('switch', { name: 'Hall sensor on' });
@@ -43,6 +46,7 @@ test('switches and sensors: two taps from Home, and everything about one', async
   const sheet = page.locator('.device-sheet');
   await rows.filter({ hasText: 'Hall sensor' }).locator('.device-open').click();
   await expect(sheet).toContainText('How easily it notices?');
+  await expect(sheet).toContainText('Which lamps it switches, and when, is set in the Hue app.');
   await sheet.getByRole('button', { name: 'A lot' }).click();
   await expect(sheet.getByRole('button', { name: 'A lot' })).toHaveAttribute('aria-pressed', 'true');
   await sheet.getByLabel('Name').fill('Stairs sensor');

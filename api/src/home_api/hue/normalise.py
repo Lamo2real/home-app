@@ -290,6 +290,8 @@ def normalise(resources: dict[str, list[dict[str, Any]]], fetched_at: str) -> Ho
         offered, running = _effects(light)
         if offered:
             out["effects"], out["effect"] = offered, running
+            if _dict(light.get("effects_v2")):
+                out["effectColour"] = True
         if timed := _names(_dict(light.get("timed_effects")).get("effect_values")):
             out["timedEffects"] = timed
         if power := _power_up(light):

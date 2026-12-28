@@ -7,6 +7,7 @@ import type {
 } from '../../../shared/contract';
 import { findBuildings } from '../lib/building';
 import { deleteAccount, stopEmails } from '../lib/consent';
+import { powerUpInParts } from '../lib/power-up';
 import { API_TIMEOUT_MS, CHANGE_TIMEOUT_MS, COMMAND_TIMEOUT_MS, timed } from '../lib/timeout';
 import { errorCode, networkError, ProviderError, type Provider } from './types';
 
@@ -117,13 +118,17 @@ export class HueApiProvider implements Provider {
   deleteDevice(id: string) { return this.change('DELETE', `/hue/devices/${encodeURIComponent(id)}`); }
   setMotion(id: string, change: MotionChange) { return this.change('PUT', `/hue/devices/${encodeURIComponent(id)}/motion`, change); }
   installUpdate(id: string) { return this.change('POST', `/hue/devices/${encodeURIComponent(id)}/update`); }
-  async setPowerUp(lightIds: string[], powerUp: PowerUp) {
-    return (await this.request<{ results: CommandResult[] }>('PUT', '/hue/power-up', { lightIds, powerUp }, { limit: COMMAND_TIMEOUT_MS })).results;
+  /** At most 50 lamps a request, as for commands. */
+  setPowerUp(lightIds: string[], powerUp: PowerUp) {
+    const parts: [string[], PowerUp][] = [];
+    for (let i = 0; i < lightIds.length; i += MAX_COMMANDS_PER_REQUEST) parts.push([lightIds.slice(i, i + MAX_COMMANDS_PER_REQUEST), powerUp]);
+    return powerUpInParts(parts, async (ids, setting) =>
+      (await this.request<{ results: CommandResult[] }>('PUT', '/hue/power-up', { lightIds: ids, powerUp: setting }, { limit: COMMAND_TIMEOUT_MS })).results);
   }
   searchAccessories() { return this.change('POST', '/hue/search', { for: 'accessory' }); }
 
   createRoom(room: { name: string; archetype: RoomArchetype; lightIds?: string[] }) {
-    return this.request<{ id: string }>('POST', '/hue/rooms', room, { limit: COMMAND_TIMEOUT_MS });
+    return this.request<{ id: string; partial?: boolean }>('POST', '/hue/rooms', room, { limit: COMMAND_TIMEOUT_MS });
   }
   changeRoom(id: string, change: GroupChange) { return this.change('PUT', `/hue/rooms/${encodeURIComponent(id)}`, change); }
   deleteRoom(id: string) { return this.change('DELETE', `/hue/rooms/${encodeURIComponent(id)}`); }

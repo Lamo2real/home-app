@@ -12,13 +12,29 @@ On screen a shortcut is a **button**. Drawing: `docs/drawings/hue-w1.html`.
   "40 % · 2700 K", "Scene" or "Off". A button that still has the name it was given shows the room's name, for the line
   under it says the rest. Blue while the lamps are what it asks for (`buttonShows`, `lib/buttons.ts`).
 - **New button** last. The row scrolls sideways.
-- A computer's keys 1 to 9 press the first nine, while no field, dialog, panel or walk has the keyboard.
+- A computer's keys 1 to 9 press the first nine, on Home only, while no field, dialog, panel or walk has the keyboard.
+- As wide as the shelf, and the home in 3D stands clear of it (`ui.row`, engine/camera-fit.ts).
+- While the owner's buttons can't be read there is a **Try again** tile, and no built-in one stands in for them.
 - Not shown while walking, while things are moved, in the tour, the opening, on a phone held sideways, on a phone with a
   panel open, or on a window 700 px high or less with a panel open.
 
 With `where="scenes"` it is the Scenes page's section: every button (with **I'm leaving** and **I'm home**, which can be
 changed and moved, not deleted), **New button** and **Change** / **Done**. In Change each has Change, Delete (at once,
 with Undo), Earlier, Later and a **Show on Home** switch.
+
+A button says it is done only once it is: a press that is refused says nothing but the reason.
+
+## Changing a button
+
+Name, **Show on Home**, and **Change what it does** (`ui/room/ButtonDoes.tsx`): a light or a scene, which room, **Lights
+off**, **Use the light now**, how bright, how warm. No lamp changes until the button is pressed. A name Lumen gave follows
+the change; one you typed stays.
+
+## Put on my phone
+
+`ui/room/PhoneSteps.tsx`. In a phone's browser tab the button's address is a link, with the pictured steps. Inside the
+installed app or the desktop app it is never a link (it would open in the same window, switch the lamps and have no
+Share key): **Copy link**, then paste it in the phone's browser. A computer also shows a QR code for the phone's camera.
 
 ## The room's sheet
 
@@ -38,17 +54,24 @@ most), **Save**. At 50 buttons Save is greyed: "You have 50 buttons. Delete one 
 `ui/room/NewButton.tsx`: "Which room?" (each room's photograph, and Whole home), then that room's light, then Keep this.
 Six presses in all.
 
+From a scene: **More**, then **Make a button** (a Hue app scene has the key on its card), then **Save**. With a room
+picked on Scenes the button is for that room.
+
 ## Undo
 
 `ui/UndoBar.tsx`, one plate with `role="status"`: what changed, and **Undo**. Whoever changes something says it with
 `noteUndo` (`ui/undo-note.ts`); a lamp change nobody put into words reads "Lamps changed." It stays until the next
-change, another tab, or ten seconds, and waits behind a message. After Undo it reads "Put back." Phone: under the top
-bar. Computer: bottom middle, over the shelf.
+change, another tab, or ten seconds, and waits behind a message. After Undo it reads "Put back." Phone: on Home under
+the top bar; on the other pages at the bottom, above the tabs, where the page and a lamp's sheet get room to scroll
+their last keys above it. Computer: bottom middle, over the shelf. Away from Home it moves to the top when it would
+otherwise lie on the control just pressed.
 
 ## A button's own page
 
-`ui/GoPage.tsx` at `/go/<id>`. In a browser tab one key, **Turn on**. Opened as the installed app it runs at once and says
-"Done", with Undo and Open Lumen. An id that is gone: "This button is gone." Nothing runs before the home is loaded.
+`ui/GoPage.tsx` at `/go/<id>`. In a browser tab one key, **Turn on** (**Turn off** for a button that turns lamps off).
+Opened as the installed app it runs at once and says "Done", with Undo, the key again and Open Lumen; brought back by the
+phone without loading, it reads the lamps and runs again. The page and its Home Screen icon take the button's name. An
+id that is gone: "This button is gone." Buttons that can't be read: **Try again**. Nothing runs before the home is loaded.
 
 ## Room cards
 
@@ -70,4 +93,4 @@ marked "Group". **Open** goes to its screen.
 | Keep this room's light, from the open room | 2 |
 | A new button from nothing | 6 / 6 |
 
-Tests: `web/test/buttons`, `room-sheet`, `shortcut-tiles`, `undo-bar`, `go-page`; `web/e2e/hue-shortcuts.spec.ts`.
+Tests: `web/test/buttons`, `room-sheet`, `shortcut-tiles`, `phone-steps`, `undo-bar`, `go-page`; `web/e2e/hue-shortcuts.spec.ts`.

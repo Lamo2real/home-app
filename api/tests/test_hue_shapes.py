@@ -136,7 +136,7 @@ def light_resource(**extra: Any) -> dict[str, Any]:
 
 def test_normalise_gives_the_new_fields_only_where_the_lamp_has_them() -> None:
     plain = normalise({"light": [light_resource()]}, "t")["lights"][0]
-    assert not {"gradient", "effects", "timedEffects", "powerUp", "connectivity"} & set(plain)
+    assert not {"gradient", "effects", "effectColour", "timedEffects", "powerUp", "connectivity"} & set(plain)
     full = light_resource(
         gradient={"points": [{"color": {"xy": POINTS[0]}}], "mode": "random_pixelated", "points_capable": 9},
         effects_v2={
@@ -152,6 +152,9 @@ def test_normalise_gives_the_new_fields_only_where_the_lamp_has_them() -> None:
     assert lamp["gradient"]["mode"] == "random_pixelated"
     assert lamp["effects"] == ["candle", "fire"]
     assert lamp["effect"] == {"name": "fire", "speed": 0.25}
+    assert lamp["effectColour"] is True
+    old = normalise({"light": [light_resource(effects={"effect_values": ["candle"], "status": "no_effect"})]}, "t")
+    assert old["lights"][0]["effects"] == ["candle"] and "effectColour" not in old["lights"][0]
     assert lamp["timedEffects"] == ["sunrise", "sunset"]
     assert lamp["powerUp"] == {"preset": "custom", "on": "off"}
     assert lamp["connectivity"] == "connectivity_issue"

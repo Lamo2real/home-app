@@ -5,6 +5,7 @@
  */
 import { ArrowUpDown, ChevronLeft, ListChecks, Pencil } from 'lucide-react';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import type { GroupId, RoomSection } from '../../../../shared/contract';
 import { groupLamps, type Group } from '../../lib/groups';
 import { matchRooms } from '../../lib/placement';
@@ -22,9 +23,11 @@ import { RoomScenes } from '../parts/room-scenes';
 import { RoomSheet } from '../room/RoomSheet';
 import { HueSceneEditor } from '../scenes/HueSceneEditor';
 import { noteUndo } from '../undo-note';
+import { useCardStep, useDropCardStep } from '../use-card-step';
 import { Done, HiddenRooms, OrderList, PutInOrder } from './Order';
 import { NewRoom, RoomEdit } from './RoomEdit';
 import { NewGroup, ZoneEditor } from './ZoneEditor';
+import { toRooms } from './Frame';
 
 export const PART_NAMES: Record<RoomSection, string> = { scenes: 'Scenes', lamps: 'Lamps', switches: 'Switches', automations: 'Clock' };
 
@@ -47,6 +50,9 @@ function OneRoom({ groupId, onClose }: { groupId: GroupId; onClose: () => void }
   const selection = useApp((s) => s.selection);
   const [changing, setChanging] = useState(false);
   const group = useMemo(() => (home ? store.group(groupId) : undefined), [home, prefs, groupId, store]);
+  // "Change room" takes the screen: Back returns to the room, not to the list.
+  useDropCardStep();
+  useCardStep(changing && !!group, () => { setChanging(false); return false; });
   // A lamp's panel opened here does not follow to the list.
   useEffect(() => () => store.select(null), [store]);
 
@@ -65,16 +71,21 @@ function OneRoom({ groupId, onClose }: { groupId: GroupId; onClose: () => void }
   }
   if (changing) {
     const back = () => setChanging(false);
-    return group.kind === 'room' ? <RoomEdit roomId={group.id} onBack={back} /> : <ZoneEditor groupId={group.id} onBack={back} />;
+    // Deleted: the form's step of Back goes first, then the list (`navigate` waits for that step to be out).
+    const gone = () => { flushSync(back); queueMicrotask(toRooms); };
+    return group.kind === 'room' ? <RoomEdit roomId={group.id} onBack={back} onGone={gone} /> : <ZoneEditor groupId={group.id} onBack={back} onGone={gone} />;
   }
   return (
-    <div className="page room-page">
-      <div className="page-inner">
-        <Head group={group} onClose={onClose} onChange={() => setChanging(true)} />
-        <Parts group={group} />
+    <>
+      <div className="page room-page">
+        <div className="page-inner">
+          <Head group={group} onClose={onClose} onChange={() => setChanging(true)} />
+          <Parts group={group} />
+        </div>
       </div>
+      {/* Beside the page, not in it: in it, the panel would scroll away with the parts. */}
       {selection?.kind === 'light' && <Inspector key={selection.id} lightId={selection.id} onClose={() => store.select(null)} />}
-    </div>
+    </>
   );
 }
 

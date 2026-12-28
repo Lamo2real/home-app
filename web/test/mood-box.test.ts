@@ -6,7 +6,7 @@ import { MOOD_POLL_MS } from '../src/state/mood';
 import { ProviderError } from '../src/providers/types';
 import { NOT_CONNECTED_TEXT } from '../src/lib/mood';
 import { StoreContext } from '../src/ui/context';
-import { MoodBox } from '../src/ui/mood/MoodBox';
+import { MOOD_STILL_MS, MoodBox } from '../src/ui/mood/MoodBox';
 import { dropUndoNote, resetUndoNoteForTests, undoNote } from '../src/ui/undo-note';
 import { FakeHue, hueHome, memoryStorage } from './fake-provider';
 import { bootStore } from './helpers';
@@ -44,6 +44,11 @@ const type = (el: HTMLElement, value: string) => act(async () => {
 });
 
 describe('asking', () => {
+  it('says that an AI reads the words and the names, before anything is sent', async () => {
+    const { el } = await open();
+    expect(el.querySelector('.mood-ai')!.textContent).toBe('An AI reads your words and the names of your rooms and lamps.');
+  });
+
   it('asks for an example with one press, says Thinking, then shows the idea; no lamp changes until Try it', async () => {
     const p = new FakeHue();
     p.moodJobs = [answer()];
@@ -119,6 +124,25 @@ describe('asking', () => {
     expect(p.calls.saveAutomation).toBe(1);
   });
 
+  const timer = { id: 'mood-2', name: 'Timer', enabled: true, timeZone: 'UTC', targets: { groupIds: ['r1'], lightIds: [] }, kind: 'timer' as const, minutes: 20, flash: false, look: { kind: 'state' as const, state: { on: false } } };
+
+  it('starts a countdown with Start, shows it with its Stop and stops it', async () => {
+    const p = new FakeHue();
+    p.moodJobs = [answer({ groupId: 'r1', result: { say: 'Off soon.', scene: null, automation: timer } })];
+    const { el, s } = await open(p, 'r1');
+    await press(named(el, 'Sleepy'));
+    await wait();
+    expect([...el.querySelectorAll('.mood-keys button')].map((b) => b.textContent!.trim())).toEqual(['Start', 'No thanks']);
+    await press(named(el, 'Start'));
+    expect(p.calls.saveAutomation).toBe(1);
+    expect(p.calls.runAutomation).toBe(1);
+    expect(s.get().automations!.states.find((x) => x.id === 'mood-2')?.running).toBe(true);
+    expect(el.querySelector('[data-testid="clock-going"]')!.textContent).toContain('Living off');
+    await press(named(el, 'Stop'));
+    expect(p.calls.stopAutomation).toBe(1);
+    expect(el.querySelector('[data-testid="clock-going"]')).toBeNull();
+  });
+
   it('keeps the idea on screen when saving does not work', async () => {
     const p = new FakeHue();
     p.moodJobs = [answer()];
@@ -141,6 +165,25 @@ describe('asking', () => {
     expect(s.get().mood).toBeNull();
     expect(el.querySelector('.mood-answer')).toBeNull();
     expect(p.calls.saveScene ?? 0).toBe(0);
+  });
+});
+
+describe('a slow idea', () => {
+  it('says it is still thinking and can be stopped; the words and keys are free again', async () => {
+    const p = new FakeHue();
+    p.moodJobs = [answer({ status: 'running', result: null })];
+    const { el, s } = await open(p);
+    await press(named(el, 'Cosy'));
+    expect(el.querySelector('.mood-stop')).toBeNull();
+    await act(async () => { await vi.advanceTimersByTimeAsync(MOOD_STILL_MS + 100); });
+    expect(el.querySelector('.mood-status')!.textContent).toBe('Still thinking…');
+    await press(named(el, 'Stop'));
+    expect(s.get().mood).toBeNull();
+    expect(el.querySelector('.mood-status')!.textContent).toBe('');
+    expect(named(el, 'Cosy').disabled).toBe(false);
+    await press(named(el, 'Cosy'));
+    await wait();
+    expect(el.querySelector('.mood-status')!.textContent).toBe('Thinking…');
   });
 });
 

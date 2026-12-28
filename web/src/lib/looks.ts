@@ -64,6 +64,19 @@ export function planBack(before: ReadonlyMap<string, LightTarget>, home: HomeSta
   return { commands: compress(commands, home), expected };
 }
 
+/** Why a lamp did not do what was asked, by the code of its command's result, in plain words. */
+export const REASONS: Record<string, string> = {
+  unreachable: 'Not responding. Check that the lamp has power.',
+  timeout: "Didn't confirm in time. It may still change.",
+  rejected: 'The bridge refused the change.',
+  not_found: 'This light is no longer on the bridge.',
+  rate_limited: 'Hue is busy. Try again in a moment.',
+  busy: 'Hue is busy. Try again in a moment.',
+  unavailable: "Hue isn't answering right now. Try again.",
+  unauthorized: 'Hue needs to be connected again in Settings.',
+  offline: "You're offline. The change wasn't sent.",
+};
+
 // ---------- the scene an automation carries ----------
 
 /** A scene as it is now for these lamps, which the worker can run without knowing any scene. */

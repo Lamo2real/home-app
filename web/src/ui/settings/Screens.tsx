@@ -1,6 +1,6 @@
 import {
-  AlertTriangle, ChevronDown, ExternalLink, House, Lamp, LogIn, LogOut, Move, PencilRuler, RefreshCw,
-  ChevronRight, Download, KeyRound, Lightbulb, ListChecks, Mail, MailX, Palette, Plug, Trash2, Unlink, WifiOff, Sun,
+  AlarmClock, AlertTriangle, ChevronDown, ExternalLink, House, Lamp, LogIn, LogOut, Move, PencilRuler, RefreshCw,
+  ChevronRight, Download, KeyRound, Lightbulb, ListChecks, Mail, MailX, Palette, Plug, Trash2, Unlink, WifiOff, Sun, Star, ToggleRight,
 } from 'lucide-react';
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import { noteAccount } from '../../lib/account';
@@ -26,7 +26,7 @@ import { ConfirmDialog } from './ConfirmDialog';
 import { FindLamps } from './FindLamps';
 import { DemoAgain } from './DemoAgain';
 import { useHeading } from './headings';
-import { settingsPath } from './routes';
+import { roomPath, settingsPath } from './routes';
 import { DaylightSettingsCard } from './Daylight';
 import { SoundSettings } from './Sounds';
 
@@ -387,7 +387,10 @@ export function HomeScreen() {
       ) : !layout.rooms.length ? (
         <p className="set-help">Your floor plan has no rooms yet. Draw them first.</p>
       ) : !home!.rooms.length ? (
-        <p className="set-help">The Hue app has no rooms yet. In the Hue app, make your rooms and put your lamps in them. Then come back.</p>
+        <>
+          <p className="set-help">There are no rooms yet. Make a room and put your lamps in it, then come back here.</p>
+          <button type="button" className="btn" onClick={() => navigate(roomPath('new-room'))}>New room</button>
+        </>
       ) : (
         <div className="set-picks">
           {layout.rooms.map((lr) => {
@@ -640,6 +643,21 @@ export function HelpScreen() {
       q: 'Change all the lamps at once', Icon: Palette,
       a: 'Open Scenes and tap one. All the lamps change together. You can make your own scenes there too.',
       button: { label: 'Open Scenes', go: () => navigate('/scenes') },
+    },
+    {
+      q: 'One press for a room: my buttons', Icon: Star,
+      a: 'Open a room, set how bright and how warm, then press Keep this. It becomes a button on Home. You can also press New button. To change or delete a button, open Scenes and find My buttons.',
+      button: { label: 'Open Home', go: () => navigate('/') },
+    },
+    {
+      q: 'Lamps on or off at a time: the Clock', Icon: AlarmClock,
+      a: 'Open the Clock. Press Wake up, Go to sleep or Every day. To switch off later, pick a room under Lamps off in, then press how many minutes.',
+      button: { label: 'Open the Clock', go: () => navigate('/clock') },
+    },
+    {
+      q: 'Wall switches and sensors', Icon: ToggleRight,
+      a: 'Open Switches and sensors to see them, name them and check their batteries. You can turn a motion sensor on or off there. What a switch’s buttons do, and which lamps a sensor switches, is set in the Hue app.',
+      button: { label: 'Open Switches and sensors', go: () => navigate(settingsPath('devices')) },
     },
     {
       q: 'Show me my steps again', Icon: ListChecks,

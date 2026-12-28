@@ -3,6 +3,7 @@ every minute, before daylight (home_api/daylight/worker.py). Hue is asked only w
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable
 from functools import partial
 from typing import Any
@@ -17,7 +18,12 @@ from home_api.log import logger
 from home_api.models import Automation
 from home_api.services import Services
 
-DAILY_HUE_CALLS = 600  # a home's ceiling per UTC day
+# A home's Hue calls a UTC day (docs/HUE.md "Automations on the server" has the sums). A busy day is under 1000: the
+# day's light 300 to 400 (one look in five minutes), a half-hour fade of 20 lamps one by one about 130, a schedule or a
+# timer a few. Hue allows the whole app 50 000. The second number is kept for switching lamps off and for timers, so the
+# ceiling never leaves lamps on.
+DAILY_HUE_CALLS = 2000
+ENDING_HUE_CALLS = 1000
 HOME_SECONDS = 30.0  # do not start another home with less left
 
 
@@ -60,18 +66,27 @@ def _tick(svc: Services, port_factory: Callable[[], Port]) -> None:
     today = utc_day(now)
     entries = {k: Entry.from_json(v) for k, v in (state.get("entries") or {}).items()}
     port = port_factory()
-    engine = Engine(port, now, site_of(svc), svc.prefs.zones(), used=calls_today(state, today), limit=DAILY_HUE_CALLS)
+    engine = Engine(
+        port,
+        now,
+        site_of(svc),
+        svc.prefs.zones(),
+        used=calls_today(state, today),
+        limit=DAILY_HUE_CALLS,
+        reserve=ENDING_HUE_CALLS,
+    )
     touched: dict[str, tuple[float, Entry]] = {}
     finished: set[str] = set()
     for auto in automations:
         entry = entries.get(auto.id) or Entry()
-        before, stamp = entry.to_json(), entry.stamp
+        # As text: a step changes `run` in place, and that must be seen and kept.
+        before, stamp = json.dumps(entry.to_json()), entry.stamp
         try:  # one automation's trouble never stops the others
             engine.tick(auto, entry)
         except Exception as exc:
             logger.exception("automation failed", extra={"errorType": type(exc).__name__, "kind": auto.kind})
             continue
-        if entry.to_json() != before:
+        if json.dumps(entry.to_json()) != before:
             touched[auto.id] = (stamp, entry)
         if done_for_good(auto, entry):
             finished.add(auto.id)

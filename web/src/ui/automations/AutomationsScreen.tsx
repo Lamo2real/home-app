@@ -3,6 +3,7 @@
  * wake up, go to sleep and every day, a countdown, what is set, the daylight and what the Hue app made. A computer
  * has the form beside it all; a phone shows one or the other.
  */
+import { ranWords } from '../../lib/buttons';
 import { CalendarDays, ChevronRight, DoorOpen, House, Moon, Sunrise, Sunset } from 'lucide-react';
 import { useLayoutEffect, useRef, useState } from 'react';
 import {
@@ -14,6 +15,7 @@ import { allShortcuts } from '../../lib/shortcuts';
 import { navigate, useApp, useAppStore } from '../context';
 import { ConnectHue, NoLamps } from '../parts/empty';
 import { noteUndo } from '../undo-note';
+import { useDropCardStep } from '../use-card-step';
 import { BridgeList } from './BridgeList';
 import { Editor } from './Editor';
 import { AutomationRows } from './parts';
@@ -55,6 +57,7 @@ function Clock() {
   const [form, setForm] = useState<FormAutomation | null>(null);
   const [done, setDone] = useState('');
   const box = useRef<HTMLDivElement>(null);
+  useDropCardStep();
   // After Save the page is at its top again, where it says what was saved.
   useLayoutEffect(() => { if (done) box.current?.closest('.page')?.scrollTo?.({ top: 0 }); }, [done]);
 
@@ -71,8 +74,10 @@ function Clock() {
   };
 
   const press = async (id: 'leaving' | 'home') => {
-    const name = allShortcuts(prefs.shortcuts).find((s) => s.id === id)!.name;
-    if (await store.runShortcut(id)) noteUndo(id === 'leaving' ? 'All lamps are off.' : `${name} is on.`);
+    const button = allShortcuts(prefs.shortcuts).find((s) => s.id === id)!;
+    // What the button does may have been changed: the words are of that.
+    const words = home ? ranWords(button, { home, zones: prefs.zones, scenes: store.scenes }) : `${button.name} is on.`;
+    if (await store.runShortcut(id)) noteUndo(words);
   };
 
   const rows = automations?.automations.filter((a) => a.kind !== 'timer') ?? [];

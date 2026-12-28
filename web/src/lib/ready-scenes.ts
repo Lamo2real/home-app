@@ -48,6 +48,16 @@ export function readyMade(changes: HomePrefs['readyScenes'] = {}): ReadyMade[] {
   ];
 }
 
+const EXTRA_IDS: ReadonlySet<string> = new Set(EXTRA_SCENES.map((r) => r.scene.id));
+/** One of the ready-made scenes outside "Every day". Home's shelf shows one only while it is on. */
+export const isExtraScene = (id: string): boolean => EXTRA_IDS.has(id);
+
+/** Every scene there is to pick: "Every day", then the owner's own, then the other ready-made ones. */
+export function allScenes(changes: HomePrefs['readyScenes'], own: readonly AppScene[]): AppScene[] {
+  const made = readyMade(changes).map((r) => r.scene);
+  return [...made.filter((s) => !isExtraScene(s.id)), ...own, ...made.filter((s) => isExtraScene(s.id))];
+}
+
 const lampsIn = (home: HomeState, ids: string[]) => ids.map((id) => home.lights.find((l) => l.id === id)).filter((l): l is Light => !!l);
 
 /** What each lamp of a group (null or 'home': every lamp) would show in this scene, as it can do it. */

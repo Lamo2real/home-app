@@ -50,6 +50,28 @@ describe('the pretend home', () => {
     expect(home.hueScenes.find((s) => s.id === 'demo-hs-aurora')!.status).toBe('dynamic');
   });
 
+  it('stops what moves in a room once a lamp there gets another colour or is switched off', async () => {
+    const p = demo();
+    const state = async () => {
+      const home = await done(p.fetchHome());
+      return [home.hueScenes.find((s) => s.id === 'demo-hs-aurora')!.status, home.smartScenes![0]!.active];
+    };
+    const lamp = { type: 'light' as const, id: 'demo-living-tv' };
+    await done(p.recallHueScene('demo-hs-aurora', { action: 'dynamic_palette' }));
+    expect(await state()).toEqual(['dynamic', false]);
+    await done(p.setSmartScene('demo-natural', true));
+    expect(await state()).toEqual(['inactive', true]); // the timed scene takes over
+    await done(p.recallHueScene('demo-hs-aurora', { action: 'dynamic_palette' }));
+    expect(await state()).toEqual(['dynamic', false]); // and so does a scene
+    await done(p.send([{ target: lamp, brightness: 20 }, { target: lamp, alert: 'breathe' }]));
+    expect(await state()).toEqual(['dynamic', false]); // brightness and a blink leave it moving
+    await done(p.send([{ target: lamp, on: true, mirek: 366 }]));
+    expect(await state()).toEqual(['inactive', false]);
+    await done(p.recallHueScene('demo-hs-aurora', { action: 'dynamic_palette' }));
+    await done(p.send([{ target: lamp, on: false }]));
+    expect(await state()).toEqual(['inactive', false]);
+  });
+
   it('makes, changes and deletes rooms', async () => {
     const p = demo();
     const { id } = await done(p.createRoom({ name: 'Hobby', archetype: 'other', lightIds: ['demo-bath-ceiling'] }));

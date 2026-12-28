@@ -1200,6 +1200,7 @@ type Light = { /* …as before… */
   gradient?: { points: XY[]; mode: GradientMode; modes: GradientMode[]; maxPoints: number };       // B9, B10
   effects?: string[];           // the effects this lamp offers (B13), 'no_effect' not listed; absent: none
   effect?: LightEffect | null;  // the one running
+  effectColour?: boolean;       // its effects take `xy`, `mirek` and `speed` (`effects_v2`); absent: the name only (B14)
   timedEffects?: string[];      // 'sunrise' | 'sunset' (E2, E3)
   powerUp?: PowerUp;            // what it does when the power comes back (B19); absent: it can't be set
 };
@@ -1305,8 +1306,9 @@ Limits (`PREFS_LIMITS`; more is 400 `prefs_too_large`, a wrong value 400 `invali
 the sheet show the number that was typed. Ids that are not there any more are skipped, not errors.
 
 **Shortcuts and links.** `/go/<id>` (id: `^[A-Za-z0-9_-]{1,64}$`) is a page of the app for one shortcut (O3). Opened
-from a Home Screen icon (display mode standalone) it runs at once and shows Done and Undo; in a browser tab it shows
-one Turn on key, so a preview or a reload changes nothing. Two ids are always there: **`leaving`** ("I'm leaving",
+from a Home Screen icon (display mode standalone) it runs at once, and again when the phone brings it back, and shows
+Done and Undo; in a browser tab it shows one Turn on key (Turn off for a button that turns lamps off), so a preview or a
+reload changes nothing. Two ids are always there: **`leaving`** ("I'm leaving",
 every lamp off) and **`home`** ("I'm home", the ready-made Evening until the owner chooses another; a saved shortcut
 with that id replaces the default). They stand in for location automations, which a web app cannot run.
 
@@ -1352,13 +1354,19 @@ type BridgeAutomation = { id: string; name: string; enabled: boolean; status: st
 - A scene in a look is a copy of its settings, because the worker does not know the ready-made scenes. When the owner
   changes a mode, the app saves the automations that carry its `sceneId` again.
 - A sun time needs the layout's `site`: saving without one is 409 `no_site`.
-- **Running.** A `wake` or `sleep` uses the lamp's `sunrise`/`sunset` timed effect where it has one, else one step a
-  minute. A `day` automation never switches a lamp on or off: it sets the lamps that are on, and leaves one that
-  somebody else changed until the next slot, or until it was off and on again. A `timer` waits, then breathes once
-  (`flash`) and applies `look`. An event more than 10 minutes late is left out.
+- **Running.** A `wake` or `sleep` uses the lamp's `sunrise`/`sunset` timed effect where it has one, else one step
+  every five minutes, faded to over that time (a room that gets the same is one group command). A `day` automation never
+  switches a lamp on or off: it sets the lamps that are on, and leaves one that somebody else changed until the next
+  slot, or until it was off and on again (so the app offers no "Off" in its slots). A `timer` waits, then breathes once
+  (`flash`, never again on a second try) and applies `look`. An event more than 10 minutes late is left out; one with
+  `days: []` whose time was missed switches itself off, it does not run the next day.
 - The worker ticks every minute. It asks Hue only when something is due or running (a `day` automation: at its steps,
-  else at most every 5 minutes), never during a back-off (v1.6), and at most 600 times a home a UTC day. Daylight
-  (v1.7) behaves as before.
+  else at most every 5 minutes, all of a home's on the same tick; while the bridge does not answer, after 1, 5, 10, 20
+  and then every 30 minutes), never during a back-off (v1.6), and at most 2000 times a home a UTC day, with 1000 more
+  kept for switching off, a schedule's end and timers. Daylight (v1.7) behaves as before.
+- **Saving again.** A `PUT` that changes only `name`, or the colours of a `lights` look with the same `sceneId`, keeps
+  what is running. Any other change starts it afresh; lamps it switched on are still switched off by the new `end` or
+  `offAfterMin` (at the next tick when that time has passed).
 - **Play and stop (E5).** `run` does the first step itself, so the lamps answer at once: `wake`/`sleep` start the fade
   now, `schedule` applies its look, `day` the slot of this hour, `timer` starts counting. `stop` ends the fade, the
   sunrise or the countdown; it switches nothing off. A `timer` is started by `run` (the app saves it and runs it).
@@ -1403,7 +1411,8 @@ type MoodJob = {
 Sent to the model: the owner's words, the rooms' and lamps' names and what each lamp can do. Nothing else. The
 backend drops anything in the answer that names no lamp of the request or that a lamp cannot do. A `scene` has
 `builtIn: false` and an id `mood-…`. Jobs are kept one day. Daily limit (UTC): 20 for the first home, 5 for any other
-home, 100 for all together (429 `mood_daily_limit`); a job that fails before a model call is not counted.
+home, 80 for the other homes together, so the first home's 20 are always there and 100 is the most in all (429
+`mood_daily_limit`); a job that fails before a model call is not counted.
 
 ### HTTP API (§7), added
 
@@ -1421,7 +1430,7 @@ back-off without asking, 409 `hue_not_linked`, 502 `hue_unavailable` and 404 `no
 | PUT | `/api/hue/devices/{id}/motion` | `{ enabled?, sensitivity? }` | `{ ok: true }` | F10 |
 | POST | `/api/hue/devices/{id}/update` | | `{ ok: true }`: the install is asked for | C6 |
 | PUT | `/api/hue/power-up` | `{ lightIds: string[], powerUp: PowerUp }` (1..50) | `{ results: CommandResult[] }`; 409 `hue_power_unavailable` when none took it | B19 |
-| POST | `/api/hue/rooms` | `{ name, archetype, lightIds? }` (name 1..32) | 201 `{ id }` | A13 |
+| POST | `/api/hue/rooms` | `{ name, archetype, lightIds? }` (name 1..32) | 201 `{ id }`; `{ id, partial: true }` when the room was made but not all its lamps moved in | A13 |
 | PUT | `/api/hue/rooms/{id}` | `{ name?, archetype?, lightIds? }` | `{ ok: true }`; `lightIds` is the room's whole list | A14, A15, A17 |
 | DELETE | `/api/hue/rooms/{id}` | | `{ ok: true }` | A16 |
 | PUT | `/api/hue/zones/{id}` | `{ name?, archetype?, lightIds? }` | `{ ok: true }` | A14, A15 |
@@ -1448,13 +1457,17 @@ Changed, old bodies still right:
 - `POST /api/hue/search` takes an optional `for: 'accessory'` (a switch, sensor or module, C4): the same search, and
   the sentences say so.
 
-Room changes are one at a time in a home (409 `hue_room_busy`) and, as in v1.27, not all-or-nothing.
+Room changes are one at a time in a home (409 `hue_room_busy`) and, as in v1.27, not all-or-nothing. When a write has
+succeeded and a later one of the same change fails, the answer says so: `PUT /api/hue/rooms/{id}` is 409
+`hue_room_partly`, and `POST /api/hue/rooms` still gives the new room's `id`, with `partial: true`, so saving again
+changes that room instead of making a second one. The app reads the home again after a failed room write.
 
 ### Errors, added
 
 | Status | Code | Sentence |
 | --- | --- | --- |
 | 409 | `hue_room_unavailable` | "Lumen couldn't change that room. Do it in the Hue app." (v1.27's sentence stays for moving a new lamp) |
+| 409 | `hue_room_partly` | "Only part of this was saved. Check the room and press Save again." |
 | 409 | `hue_zone_unavailable` | "Lumen couldn't change that group of lamps. Do it in the Hue app." |
 | 409 | `hue_rename_unavailable` | "Lumen couldn't rename it. Rename it in the Hue app." |
 | 409 | `hue_delete_unavailable` | "Lumen couldn't remove it. Remove it in the Hue app." |
@@ -1472,4 +1485,4 @@ Room changes are one at a time in a home (409 `hue_room_busy`) and, as in v1.27,
 Under `HOME#<home>`, all removed with the person (v1.16): `PREFS` (`doc`, `version`); `AUTOMATIONS` (`doc`,
 `version`); `AUTOMATION#STATE` (the worker's memory, `lease`, the day's Hue calls); `MOODJOB#<id>` (`ttl` one day);
 `MOODUSER#<day>`. Besides: `AUTOHOMES`/`INDEX` (the homes besides the first with an automation on; turned off with the
-daylight worker when a person is turned off or stops the emails) and `MOODDAY#<day>` (`ttl`).
+daylight worker when a person is turned off or stops the emails) and `MOODDAY#<day>` (`ttl`; counts the homes besides the first).

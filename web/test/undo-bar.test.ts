@@ -50,3 +50,34 @@ it('speaks of a change nobody put into words', async () => {
   await act(async () => { s.setRoomOn('r1', true); });
   expect(words(el)).toBe('Lamps changed.');
 });
+
+it('gives the bar, and Undo, to a lamp change made after a note that has its own way back', async () => {
+  vi.useFakeTimers();
+  const s = await bootStore(new FakeHue());
+  const lamps = vi.spyOn(s, 'undoLamps');
+  const back = vi.fn();
+  const el = await bar(s);
+  await act(async () => noteUndo('Button saved.', back));
+  await act(async () => { vi.advanceTimersByTime(2000); s.setRoomOn('r1', true); });
+  expect(words(el)).toBe('Lamps changed.');
+  await press(named(el, 'Undo'));
+  expect(lamps).toHaveBeenCalled();
+  expect(back).not.toHaveBeenCalled();
+});
+
+it('stands at the top when it would otherwise lie on the control just pressed', async () => {
+  const s = await bootStore(new FakeHue());
+  const under = document.body.appendChild(document.createElement('button'));
+  const box = (top: number) => ({ top, bottom: top + 48, left: 0, right: 300 }) as DOMRect;
+  under.getBoundingClientRect = () => box(700);
+  const real = Element.prototype.getBoundingClientRect;
+  Element.prototype.getBoundingClientRect = function (this: Element) { return this.classList.contains('undo-bar') ? box(710) : real.call(this); };
+  try {
+    const el = await bar(s);
+    await act(async () => { under.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true })); noteUndo('Living is on.', () => {}); });
+    expect(el.querySelector('.undo-wrap')!.hasAttribute('data-up')).toBe(true);
+  } finally {
+    Element.prototype.getBoundingClientRect = real;
+    under.remove();
+  }
+});

@@ -10,10 +10,11 @@ from pydantic import ValidationError
 
 from home_api.automations.hue_port import HueAutomationPort
 from home_api.automations.model import needs_site
-from home_api.automations.run import Capped, Engine, Entry, state_of
+from home_api.automations.run import Capped, Engine, Entry, saved_again, state_of
 from home_api.daylight.worker import HueBusy, HueDown, NotLinked, site_of
 from home_api.errors import ApiError
 from home_api.hue.behaviours import BEHAVIOUR_TYPE, bridge_automations
+from home_api.hue.commands import BATCH_BUDGET
 from home_api.log import logger
 from home_api.models import AUTOMATION, AUTOMATIONS_MAX, Automation, BridgeAutomationOut, Site, dump
 from home_api.routes.common import first_error, home, json_body
@@ -47,7 +48,8 @@ def _remember(svc: Services, automation_id: str, entry: Entry | None) -> None:
 
 
 def _engine(svc: Services, site: Site | None) -> Engine:
-    return Engine(HueAutomationPort(svc), svc.clock.now(), site, svc.prefs.zones())
+    # The API Lambda ends after 15 s: what is not sent in the app's budget, the worker carries on.
+    return Engine(HueAutomationPort(svc, BATCH_BUDGET), svc.clock.now(), site, svc.prefs.zones())
 
 
 def _quietly_stop(svc: Services, auto: Automation) -> None:
@@ -99,8 +101,12 @@ def put_automation(automation_id: str) -> dict[str, Any]:
     if site is None and needs_site(auto):
         raise ApiError(409, "no_site", "Set your home's place first, so Lumen knows when the sun rises and sets.")
     old = next((a for a in svc.automations.load() if a.id == automation_id), None)
+    goes_on, entry = False, Entry()
     if old is not None:
-        _quietly_stop(svc, old)
+        before = _entry(svc.automations.state(), automation_id)
+        goes_on, entry = saved_again(old, auto, before, svc.clock.now(), site)
+        if not goes_on:
+            _quietly_stop(svc, old)
 
     def edit(current: list[Automation]) -> list[Automation]:
         if any(a.id == automation_id for a in current):
@@ -111,7 +117,8 @@ def put_automation(automation_id: str) -> dict[str, Any]:
 
     svc.automations.change(edit)
     now = svc.clock.now()
-    entry = Entry(since=now, stamp=now)
+    if old is None:
+        entry = Entry(since=now, stamp=now)
     _remember(svc, automation_id, entry)
     return {"automation": dump(auto), "state": state_of(auto, entry, now, site)}
 
