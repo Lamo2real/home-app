@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { drawPlain } from '../src/engine/light/no-card';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createStreet, createStreetSlowly, STREET_LIMIT, type Quality, type Street, type StreetSky } from '../src/engine/street';
+import { FRONT_ROOM } from '../src/engine/street/fronts';
 import { demoStreet } from '../src/engine/street/demo';
 import { passersBy } from '../src/engine/street/crowd';
 import { HIDDEN, pickLevels, type Kind } from '../src/engine/street/levels';
@@ -15,7 +16,7 @@ import { outlineSheet } from '../src/engine/street/crowd';
 import { beams, driving } from '../src/engine/street/traffic';
 import { CUT, grownTree, spraySheet } from '../src/engine/street/trees';
 import { GROUND_FILES, STREET_FILES } from '../src/engine/street/assets';
-import { readStreet, STREET_MAX, type P2, type StreetSpec } from '../src/lib/street-spec';
+import { readStreet, STREET_MAX, type FrontSign, type P2, type StreetFront, type StreetHouse, type StreetSpec } from '../src/lib/street-spec';
 import { isShipped, listed, serveShipped, shipped } from './street-files';
 
 const SKY: StreetSky = { direction: { x: 0.3, y: 0.8, z: 0.5 }, sunColor: '#fff3e2', sunIntensity: 2.8, hemiSky: '#dde6ec', hemiGround: '#5c4b3c', hemiIntensity: 1.1, lampGain: 0.55, exposure: 0.95 };
@@ -40,6 +41,17 @@ const CAMERAS: [number, number, number][] = [[0, 1.7, 0], [6, 12, 4], [-140, 1.7
 /** The engine as after a new visit: no mesh file is kept yet. */
 async function freshStreet() { vi.resetModules(); return import('../src/engine/street'); }
 
+/** Every front there may be, three on each of the nearest houses, and every sign. Made-up names. */
+function withFronts(h: StreetHouse, i: number): StreetHouse {
+  const each = STREET_MAX.fronts / 3;
+  if (i >= each) return h;
+  const signs = (n: number): FrontSign[] => Array.from({ length: n }, (_, k) => ({ text: `Shop ${i} ${k}`, font: 'bold', icon: 'none', how: (['board', 'box', 'blade', 'letters'] as const)[k % 4]!, color: '#f2e8cf', back: '#213a33', x: 0, z: 3, size: 0.2, wide: null, glow: 'face' }));
+  const fronts = [0, 1, 2].map((k): StreetFront => {
+    const a = h.outline[k * 16]!, b = h.outline[k * 16 + 1]!;
+    return { at: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], kind: (['shop', 'gym', 'garage'] as const)[k]!, trade: (['cafe', 'gym', 'empty'] as const)[k]!, width: 1, height: 2.4, sill: 0, panes: 3, transom: 0.5, frame: '#2b2e31', clad: '#27443a', leaf: 'glass', leafColor: '#8d9297', door: 0.5, film: null, awning: { color: '#8c3b32', stripe: '#e9dfc8', out: 1, drop: 0.4 }, lit: 0.8, warm: 3000, access: { how: 'both', side: 'right', z: 1.3, color: '#c9ccd0' }, signs: signs(i * 3 + k < STREET_MAX.signs / STREET_MAX.frontSigns ? STREET_MAX.frontSigns : 0) };
+  });
+  return { ...h, fronts };
+}
 /** A street filled up to every limit there is, with outlines as jagged as they may be. */
 function fullest(): StreetSpec {
   const spot = (i: number, n: number, reach: number): P2 => { const a = i * 2.399963, r = reach * Math.sqrt((i + 0.5) / n); return [Math.cos(a) * r, Math.sin(a) * r]; };
@@ -50,7 +62,7 @@ function fullest(): StreetSpec {
     streets: many(STREET_MAX.streets, (i) => { const [e, n] = spot(i, STREET_MAX.streets, 600); return { line: [[e, n], [e + 40, n + 12], [e + 80, n]] as P2[], width: 7, pavement: [2, 2] as [number, number], paving: 'asphalt' as const, lanes: true }; }),
     areas: many(STREET_MAX.areas, (i) => ({ ring: star(spot(i, 300, 500), 9), kind: 'grass' as const })), crossings: many(STREET_MAX.crossings, (i) => ({ at: spot(i, 120, 200), length: 40, width: 4, angle: i })),
     home: { outline: [[-10, -8], [10, -8], [10, 8], [-10, 8]], holes: [], top: 20, yard: [] },
-    houses: many(STREET_MAX.houses, (i) => ({ outline: star(spot(i + 3, 420, 330), 9), holes: many(STREET_MAX.holes, (h) => star([spot(i + 3, 420, 330)[0] + (h - 2.5) * 2, spot(i + 3, 420, 330)[1]], 0.95)), base: null, eaves: 190, roof: { kind: 'mansard' as const, top: 196, look: 'seam' as const, color: '#556066', ridge: null }, wall: { look: 'brick' as const, color: '#8a6153' }, windows: { style: 'cross' as const, floors: 60, ground: 3, bay: 1.4, width: 1, height: 1.6, frame: '#eeeeee' }, shops: true })),
+    houses: many(STREET_MAX.houses, (i) => ({ outline: star(spot(i + 3, 420, 330), 9), holes: many(STREET_MAX.holes, (h) => star([spot(i + 3, 420, 330)[0] + (h - 2.5) * 2, spot(i + 3, 420, 330)[1]], 0.95)), base: null, eaves: 190, roof: { kind: 'mansard' as const, top: 196, look: 'seam' as const, color: '#556066', ridge: null }, wall: { look: 'brick' as const, color: '#8a6153' }, windows: { style: 'cross' as const, floors: 60, ground: 3, bay: 1.4, width: 1, height: 1.6, frame: '#eeeeee' }, shops: true })).map(withFronts),
     far: many(STREET_MAX.far, (i) => ({ ring: star(spot(i, 2600, 1500), 20), base: 0, top: 30 })),
     trees: many(STREET_MAX.trees, (i) => ({ at: spot(i, 1400, 160), height: 14, crown: 4, kind: 'lime' as const })), lamps: many(STREET_MAX.lamps, (i) => ({ at: spot(i, 700, 180), height: 8, kind: (['wire', 'post', 'park'] as const)[i % 3]!, angle: i })),
     cars: many(STREET_MAX.cars, (i) => ({ at: spot(i, 700, 120), angle: i * 7, kind: 'estate' as const, color: '#334455' })), things: many(STREET_MAX.things, (i) => ({ at: spot(i, 1200, 90), angle: i, kind: (['bike', 'bench', 'stand', 'bin', 'signal', 'hedge', 'table', 'shelter', 'dome'] as const)[i % 9]! })), photos: [],
@@ -60,6 +72,17 @@ function fullest(): StreetSpec {
 describe('hard limits', () => {
   const full = readStreet(fullest());
   it('reads a street filled to every limit without losing anything', () => { expect(full.lost).toBe(0); });
+  it('has every front and sign there may be in the fullest street', () => {
+    const fronts = full.spec.houses.flatMap((h) => h.fronts ?? []);
+    expect(fronts).toHaveLength(STREET_MAX.fronts);
+    expect(fronts.flatMap((f) => f.signs)).toHaveLength(STREET_MAX.signs);
+  });
+  for (const quality of ['high', 'low'] as Quality[]) it(`keeps the fronts of the fullest street within their own room on ${quality}`, () => {
+    const s = createStreet({ spec: full.spec, sky: SKY, quality }), m = s.group.getObjectByName('street-fronts') as THREE.Mesh;
+    expect(m.geometry.index!.count / 3).toBeGreaterThan(0);
+    expect(m.geometry.index!.count / 3).toBeLessThanOrEqual(FRONT_ROOM[quality]);
+    s.dispose();
+  }, 60_000);
   for (const quality of ['high', 'low'] as Quality[]) for (const [name, spec] of [['the fullest street there may be', full.spec], ['the sample street', readStreet(demoStreet()).spec]] as const) {
     it(`${name} stays under ${STREET_LIMIT[quality]} triangles on ${quality}, wherever you stand, with every model loaded`, async () => {
       const s = createStreet({ spec, sky: SKY, quality });

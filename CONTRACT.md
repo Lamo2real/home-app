@@ -1493,3 +1493,93 @@ Under `HOME#<home>`, all removed with the person (v1.16): `PREFS` (`doc`, `versi
 `version`); `AUTOMATION#STATE` (the worker's memory, `lease`, the day's Hue calls); `MOODJOB#<id>` (`ttl` one day);
 `MOODUSER#<day>`. Besides: `AUTOHOMES`/`INDEX` (the homes besides the first with an automation on; turned off with the
 daylight worker when a person is turned off or stops the emails) and `MOODDAY#<day>` (`ttl`; counts the homes besides the first).
+
+## v1.30 (2026-12-28) — shop fronts, signs and small things on the street
+
+Specs: `docs/STREET.md` "Shop fronts and signs", `docs/BUILDING.md`. No HTTP or storage change: a place pack's `street`
+and `house` are opaque to the API (`shared/contract.ts` and `api/src/home_api/models.py` are unchanged). `StreetSpec`
+stays version 1: every new field is optional, and an older app leaves it out.
+
+`web/src/lib/street-spec.ts`, added:
+
+```ts
+type StreetHouse = { /* …as before… */ fronts?: StreetFront[] };
+type StreetThing = { /* …as before… */ row?: number; colors?: string[] };   // so many side by side, to the thing's right
+type ThingKind = /* …as before… */ | 'litter' | 'container' | 'wheelie' | 'reader' | 'planter' | 'flowers' | 'sandpit' | 'swing' | 'pergola';
+
+type StreetFront = {
+  at: [number, number];                      // its middle, on the house's wall: [east, north] metres
+  kind: 'shop' | 'gym' | 'window' | 'door' | 'garage' | 'gate';
+  trade: 'clothes' | 'books' | 'flowers' | 'bread' | 'office' | 'grocery' | 'cafe' | 'salon' | 'gym' | 'empty';
+  width: number; height: number; sill: number;   // the opening reaches from sill to sill + height over the pavement
+  panes: number;                             // side by side; a garage: sections one above another
+  transom: number | null;                    // a bar this far under the top
+  frame: string; clad: string | null;        // colour round the opening; null: the wall's own
+  leaf: 'glass' | 'wood' | 'steel' | 'slats'; leafColor: string;   // doors, garages, gates
+  door: number | null;                       // entrance within a shop: 0 left .. 1 right
+  film: { from: number; to: number; color: string; cover: number } | null;   // metres over the sill
+  awning: { color: string; stripe: string | null; out: number; drop: number } | null;
+  lit: number; warm: number;                 // light inside at night 0..1; kelvin
+  access: { how: 'code' | 'tag' | 'both'; side: 'left' | 'right'; z: number; color: string } | null;
+  signs: FrontSign[];
+};
+type FrontSign = {
+  text: string;                              // may be '' only with an icon
+  how: 'board' | 'letters' | 'box' | 'blade' | 'glass' | 'plate';
+  font: 'sans' | 'bold' | 'condensed' | 'serif' | 'slab' | 'script';
+  color: string; back: string | null;
+  icon: 'none' | 'cross' | 'cup' | 'barbell' | 'scissors' | 'leaf' | 'book' | 'bag' | 'arrow';
+  x: number;                                 // metres from the front's middle, to the right seen from outside
+  z: number;                                 // the letters' foot, metres over the pavement
+  size: number;                              // height of a capital, metres
+  wide: number | null;                       // board width; null: fits the text
+  glow: 'none' | 'face' | 'halo' | 'lamps';
+};
+```
+
+Limits, as `readStreet` holds them. A number outside its limits is brought inside; what is cut or left out is counted
+in `lost`. Colours are `#rrggbb`.
+
+| Field | Limit | If missing or wrong |
+| --- | --- | --- |
+| fronts | 16 a house, 240 a street, nearest kept; a house's first 64 are looked at | |
+| signs | 4 a front, 320 a street | |
+| `at` | within 1.5 m of the outline or a courtyard wall | front left out |
+| `kind` | the words above | front left out |
+| `width` / `height` / `sill` | 0.7..24 / 1.8..6 (window: 0.5..6) / 0..1.6 | shop, gym 4 / 2.9 / 0.4; window 1.3 / 1.5 / 1; door 1.2 / 2.4 / 0; garage 2.6 / 2.3 / 0; gate 3 / 2.8 / 0 |
+| `trade` | the words above | gym: `gym`, others: `empty` |
+| `panes` / `transom` | 1..12 / 0.2..1.5 | width / 1.8 rounded (garage: 4) / null |
+| `film` | 0..4 m, `from` < `to`, `cover` 0..1 (0.8) | null |
+| `awning` | `out` 0.4..2.5 (1.2), `drop` 0.1..1.2 (0.4) | null |
+| `lit` / `warm` | 0..1 / 2200..6500 | shop, gym 0.8, others 0.3 / 3000 |
+| `access` | `z` 0.9..1.6 (1.25), `side` (`right`) | `how` unknown: null |
+| sign `x` / `z` / `size` / `wide` | -12..12 / 0.3..12 / 0.04..1.2 / 0.2..24 | 0 / 0.1 m over the opening / 0.32 / null |
+| sign `how` / `font` / `icon` / `glow` | the words above | `board` / `sans` / `none` / `none` |
+| `row` / `colors` | 1..8 / 8 | 1 / the kind's own colour |
+
+A thing counts as `row` pieces toward the 1200.
+
+- **On the wall:** `at` is put on the nearest wall (`wallAt`). A front wider than its wall less 20 cm is made narrower,
+  then slid to lie on it; one whose wall has no room for 0.7 m is left out. Of two that overlap by more than 15 cm the
+  first stays.
+- **Height:** an opening ends at least 20 cm under `windows.ground` and under `eaves`. Signs may hang higher.
+- **A wall with fronts owns its ground floor:** nothing else is drawn there, so the data lists every ground-floor opening
+  that should show, plain windows too.
+- **Text:** control, format (direction marks too) and private-use characters are taken out, tabs and line breaks are a
+  space, spaces are joined, and 28 letters stay. Nothing left and no icon: the sign goes. A text is only ever drawn to a
+  canvas: never HTML, a link, a log line, a label or an error text. There is no field for a logo or a picture.
+- **Privacy:** signs are for businesses: no resident's name, no door code, no phone number. There is no field for a code,
+  and a keypad never shows digits. All of it stays in the place pack, behind sign-in (v1.22).
+
+The home's own building is not in the street, so what is on it is in the HouseSpec (`web/src/lib/house-spec.ts`,
+version 1). Added, optional, checked by `cleanHouse` like the rest of the file (what is wrong refuses the file):
+
+```ts
+type HouseFront = { /* …as before… */
+  signs?: { text: string; x: number; z: number; size: number; board?: string; letters: string }[];   // x: middle; board, letters: material names
+  access?: { how: 'code' | 'tag' | 'both'; x: number; z: number; body: string; keys: string }[];      // body, keys: material names
+};
+type HouseMaterial = { /* …as before… */ glow?: number };   // 0..1: how softly it is lit at night
+```
+
+At most 12 signs and 12 access units a body, texts cleaned as above, `size` 0.05..1.

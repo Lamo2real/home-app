@@ -13,6 +13,8 @@
  * `cleanHouse` checks a file before anything is built from it: it keeps only what is written here, within limits, and
  * says in plain words what is wrong with the rest.
  */
+import { cleanSign } from './sign-text';
+import { lettersWide, strokeLetters } from './stroke-letters';
 
 export const HOUSE_VERSION = 1;
 
@@ -35,6 +37,8 @@ export type HouseMaterial = {
   rough?: number;
   /** 0 .. 1, for bare metal. */
   metal?: number;
+  /** 0 .. 1: how softly it is lit at night, as a sign under a small lamp. */
+  glow?: number;
 };
 
 export const HOUSE_OPENINGS = ['window', 'shop', 'door', 'gate', 'garage', 'louvre'] as const;
@@ -107,7 +111,16 @@ export type HouseBalcony = {
   /** The wall behind a sunk balcony: x from the balcony's left end, z from its floor. */
   back?: HouseFace;
 };
-export type HouseFront = HouseFace & { edges: number[]; bays?: HouseBay[]; balconies?: HouseBalcony[] };
+/**
+ * A sign of the file's own (docs/BUILDING.md "Shops"): its words in raised letters, on a board when one is named. `x`:
+ * its middle; `z`: the letters' foot; `size`: a capital's height. `board`, `letters`: materials.
+ */
+export type HouseSign = { text: string; x: number; z: number; size: number; board?: string; letters: string };
+export const HOUSE_ACCESS = ['code', 'tag', 'both'] as const;
+/** A keypad or tag reader beside a door: `x`, `z` its middle. There is no field for a code, and there will be none. */
+export type HouseAccess = { how: (typeof HOUSE_ACCESS)[number]; x: number; z: number; body: string; keys: string };
+/** A front with `signs` has no word of the engine's own on its shops. */
+export type HouseFront = HouseFace & { edges: number[]; bays?: HouseBay[]; balconies?: HouseBalcony[]; signs?: HouseSign[]; access?: HouseAccess[] };
 /** A moulding along walls: its profile from the bottom up as [how far out, how high over z]. */
 export type HouseTrim = {
   z: number;
@@ -188,7 +201,19 @@ export type HouseSpec = {
   home: { body: number; floor?: number; windows?: { edge: number; x: HouseSpan }[]; seen?: HousePoint };
 };
 
-export const HOUSE_LIMITS = { points: 200, bodies: 8, materials: 32, windows: 32, openings: 3000, metres: 2000, list: 400 } as const;
+export const HOUSE_LIMITS = { points: 200, bodies: 8, materials: 32, windows: 32, openings: 3000, metres: 2000, list: 400, signs: 12, access: 12 } as const;
+
+/** A door panel's size, metres: across, up, and out of the wall. */
+export const ACCESS_SIZE = [0.12, 0.18, 0.04] as const;
+/** The wall a door panel takes. */
+export const accessBox = ({ x, z }: Pick<HouseAccess, 'x' | 'z'>): { x: HouseSpan; z: HouseSpan } => ({
+  x: [x - ACCESS_SIZE[0] / 2, x + ACCESS_SIZE[0] / 2], z: [z - ACCESS_SIZE[1] / 2, z + ACCESS_SIZE[1] / 2],
+});
+/** The wall a sign takes: its words, and with a board a quarter of a capital more all round. */
+export function signBox(g: Pick<HouseSign, 'text' | 'x' | 'z' | 'size' | 'board'>): { x: HouseSpan; z: HouseSpan } {
+  const pad = g.board === undefined ? 0 : g.size * 0.25, half = (lettersWide(strokeLetters(g.text)) * g.size) / 2 + pad;
+  return { x: [g.x - half, g.x + half], z: [g.z - pad, g.z + g.size + pad] };
+}
 
 // ---------- checking ----------
 
@@ -316,6 +341,10 @@ function readBody(v: unknown, at: string, names: Names, windows: Record<string, 
   const edgeList = (l: unknown, where: string) => list(l, where, edges.length).map((e, i) => edge(e, `${where}[${i}]`));
   const tally = (n: number, where: string) => { count.openings += n; if (count.openings > HOUSE_LIMITS.openings) wrong(where, `has too many windows (at most ${HOUSE_LIMITS.openings})`); };
 
+  // Signs and door panels are counted as they are drawn: a front's on each of its walls.
+  const fitted = { signs: 0, access: 0 };
+  const fit = (what: 'signs' | 'access', n: number, where: string) => { fitted[what] += n; if (fitted[what] > HOUSE_LIMITS[what]) wrong(where, `has too many ${what === 'signs' ? 'signs' : 'door panels'} (at most ${HOUSE_LIMITS[what]} a house)`); };
+
   const fronts = list(b.fronts, `${at}.fronts`, edges.length).map((f, i): HouseFront => {
     const w = `${at}.fronts[${i}]`, g = bag(f, w), own = face(g, w, names);
     const on = edgeList(g.edges, `${w}.edges`);
@@ -367,7 +396,23 @@ function readBody(v: unknown, at: string, names: Names, windows: Record<string, 
     apart(boxes, narrow, [foot, top], w);
     for (const y of balconies ?? []) if (y.x[0] < -1e-3 || y.x[1] > narrow + 1e-3) wrong(w, 'a balcony sticks out of its wall');
     tally(houseHoles(own, windows).length * on.length, w);
-    return tidy({ edges: on, ...own, bays, balconies });
+    const signs = maybe(g.signs, (l) => list(l, `${w}.signs`, HOUSE_LIMITS.signs).map((y, k): HouseSign => {
+      const q = `${w}.signs[${k}]`, o = bag(y, q), text = cleanSign(o.text);
+      if (!text) wrong(`${q}.text`, 'should be a few words');
+      return tidy<HouseSign>({
+        text, x: num(o.x, `${q}.x`, -M, M), z: num(o.z, `${q}.z`, -M, M), size: num(o.size, `${q}.size`, 0.05, 1),
+        board: maybe(o.board, (m) => names.material(m, `${q}.board`)), letters: names.material(o.letters, `${q}.letters`),
+      });
+    }));
+    const access = maybe(g.access, (l) => list(l, `${w}.access`, HOUSE_LIMITS.access).map((y, k): HouseAccess => {
+      const q = `${w}.access[${k}]`, o = bag(y, q);
+      return { how: word(o.how, `${q}.how`, HOUSE_ACCESS), x: num(o.x, `${q}.x`, -M, M), z: num(o.z, `${q}.z`, -M, M), body: names.material(o.body, `${q}.body`), keys: names.material(o.keys, `${q}.keys`) };
+    }));
+    // On the wall, and never on each other: they would flicker through one another.
+    apart([...(signs ?? []).map((s) => ({ ...signBox(s), what: 'a sign' })), ...(access ?? []).map((a) => ({ ...accessBox(a), what: 'a door panel' }))], narrow, [foot, top], w);
+    fit('signs', (signs?.length ?? 0) * on.length, w);
+    fit('access', (access?.length ?? 0) * on.length, w);
+    return tidy({ edges: on, ...own, bays, balconies, signs, access });
   });
   edges.forEach((_, i) => { if (!used.has(i)) wrong(`${at}.fronts`, `edge ${i} has no front`); });
 
@@ -447,6 +492,7 @@ export function cleanHouse(raw: unknown): { spec: HouseSpec; error: null } | { s
     const materials = named(v.materials, 'materials', HOUSE_LIMITS.materials, (m, at) => tidy<HouseMaterial>({
       kind: word(m.kind, `${at}.kind`, HOUSE_KINDS), colour: colour(m.colour, `${at}.colour`), joint: maybe(m.joint, (c) => colour(c, `${at}.joint`)),
       tile: maybe(m.tile, (t) => point(t, `${at}.tile`, 0.1, 50)), rough: maybe(m.rough, (r) => num(r, `${at}.rough`, 0.05, 1)), metal: maybe(m.metal, (r) => num(r, `${at}.metal`, 0, 1)),
+      glow: maybe(m.glow, (r) => num(r, `${at}.glow`, 0, 1)),
     }));
     const known = <T>(all: Record<string, T>, what: string) => (x: unknown, at: string): string => (typeof x === 'string' && Object.hasOwn(all, x) ? x : wrong(at, `there is no ${what} called ${String(x).slice(0, 40)}`));
     const material = known(materials, 'material');

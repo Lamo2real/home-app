@@ -2,11 +2,15 @@
  * The street around the home as data (docs/STREET.md "The format"): ground heights, streets and pavements, houses,
  * trees, lamps, parked cars, small things, blocks for the skyline and a photo of the ground. The engine
  * (engine/street) only draws what this file has checked: `readStreet` never lets a broken number, an outline without
- * an area or a list without an end through.
+ * an area or a list without an end through. Shop fronts and their signs: docs/STREET.md "Shop fronts and signs".
  *
  * Units: metres. `P2` is [east, north] of the home's pin. Heights are above the ground at the building's foot, so the
  * street needs no height above the sea. Angles are compass degrees: 0 north, 90 east.
  */
+
+import { cleanSign, SIGN_FONTS, SIGN_ICONS, type SignFont, type SignIcon, type SignWords } from './sign-text';
+
+export type { SignFont, SignIcon, SignWords };
 
 export const STREET_VERSION = 1;
 
@@ -39,6 +43,53 @@ export type StreetHouse = {
   windows: { style: WindowStyle; floors: number; /** Height of the ground floor. */ ground: number; /** Metres from window to window. */ bay: number; width: number; height: number; frame: string };
   /** Shop fronts on the ground floor. */
   shops: boolean;
+  /** What really is on the ground floor. A wall with fronts shows these and nothing else down there. */
+  fronts?: StreetFront[];
+};
+
+export type FrontKind = 'shop' | 'gym' | 'window' | 'door' | 'garage' | 'gate';
+export type FrontTrade = 'clothes' | 'books' | 'flowers' | 'bread' | 'office' | 'grocery' | 'cafe' | 'salon' | 'gym' | 'empty';
+export type SignHow = 'board' | 'letters' | 'box' | 'blade' | 'glass' | 'plate';
+export type SignGlow = 'none' | 'face' | 'halo' | 'lamps';
+/** `text` may be '' only with an icon. */
+export type FrontSign = SignWords & {
+  how: SignHow; color: string; back: string | null;
+  /** Metres from the front's middle, to the right seen from outside. */
+  x: number;
+  /** The letters' foot, metres over the pavement. */
+  z: number;
+  /** Height of a capital, metres. */
+  size: number;
+  /** The board's width; null: it fits the text. */
+  wide: number | null;
+  glow: SignGlow;
+};
+/** A keypad or tag reader beside an entrance. There is no field for a code, and there will be none. */
+export type FrontAccess = { how: 'code' | 'tag' | 'both'; side: 'left' | 'right'; z: number; color: string };
+export type StreetFront = {
+  /** Its middle, on the house's wall. */
+  at: P2;
+  kind: FrontKind; trade: FrontTrade;
+  /** The opening reaches from `sill` to `sill + height` over the pavement. */
+  width: number; height: number; sill: number;
+  /** Side by side; a garage: sections one above another. */
+  panes: number;
+  /** A bar this far under the top. */
+  transom: number | null;
+  /** The colour round the opening; `clad` null: the wall's own. */
+  frame: string; clad: string | null;
+  /** Of doors, garages and gates. */
+  leaf: 'glass' | 'wood' | 'steel' | 'slats';
+  leafColor: string;
+  /** The entrance within a shop: 0 left .. 1 right. */
+  door: number | null;
+  /** Frosted or coloured foil, metres over the sill. */
+  film: { from: number; to: number; color: string; cover: number } | null;
+  awning: { color: string; stripe: string | null; out: number; drop: number } | null;
+  /** Light inside at night, 0..1, and its colour in kelvin. */
+  lit: number; warm: number;
+  access: FrontAccess | null;
+  signs: FrontSign[];
 };
 /** A block for the skyline: walls from `base` to `top`, no windows of its own up close. */
 export type FarBlock = { ring: P2[]; base: number; top: number };
@@ -50,9 +101,11 @@ export type LampKind = 'wire' | 'post' | 'park';
 export type StreetLamp = { at: P2; height: number; kind: LampKind; angle: number };
 export type CarKind = 'estate' | 'hatch' | 'suv' | 'van';
 export type StreetCar = { at: P2; angle: number; kind: CarKind; color: string };
-export type ThingKind = 'bin' | 'bench' | 'bike' | 'stand' | 'sign' | 'box' | 'bollard' | 'signal' | 'hedge' | 'table' | 'shelter' | 'dome' | 'cafe' | 'walker' | 'person' | 'caller';
+export type ThingKind = 'bin' | 'bench' | 'bike' | 'stand' | 'sign' | 'box' | 'bollard' | 'signal' | 'hedge' | 'table' | 'shelter' | 'dome' | 'cafe' | 'walker' | 'person' | 'caller'
+  | 'litter' | 'container' | 'wheelie' | 'reader' | 'planter' | 'flowers' | 'sandpit' | 'swing' | 'pergola';
 /** `hedge`: 2.2 m of it, `table`: with its two benches, `shelter`: an open roof on posts, 3 m square, `dome`: a roof light over a cellar. */
-export type StreetThing = { at: P2; angle: number; kind: ThingKind };
+/** `row`: so many side by side, toward the thing's own right. `colors`: theirs, in that order. */
+export type StreetThing = { at: P2; angle: number; kind: ThingKind; row?: number; colors?: string[] };
 /** A photo from straight above. `turn`: degrees clockwise it has to turn for its top to point north. */
 export type StreetPhoto = { url: string; west: number; east: number; south: number; north: number; turn: number };
 
@@ -82,6 +135,8 @@ export type StreetSpec = {
 export const STREET_MAX = {
   bytes: 6_000_000, reach: 3000, grids: 4, gridSide: 401, streets: 700, areas: 300, crossings: 120, houses: 420, far: 2600,
   trees: 1400, lamps: 700, cars: 700, things: 1200, photos: 4, points: 90, holes: 6, credits: 12,
+  /** Of one house and of the whole street; `things` counts every piece of a row. */
+  houseFronts: 16, fronts: 240, frontSigns: 4, signs: 320, row: 8, colors: 8,
 } as const;
 
 export class StreetSpecError extends Error {
@@ -157,7 +212,7 @@ function streetOf(v: unknown): StreetLine | null {
 /** Storeys that fit under the eaves, when the data does not say. */
 export const floorsFor = (eaves: number, ground = 3.6): number => Math.max(1, 1 + Math.floor(Math.max(0, eaves - ground - 0.4) / 2.9));
 
-function houseOf(v: unknown): StreetHouse | null {
+function houseOf(v: unknown, lost: Lost): StreetHouse | null {
   if (!isObj(v)) return null;
   const outline = ring(v.outline, 6), eaves = num(v.eaves, 1.8, H);
   if (!outline || eaves === null) return null;
@@ -165,7 +220,7 @@ function houseOf(v: unknown): StreetHouse | null {
   const kind = oneOf(roof.kind, ['flat', 'pitched', 'hipped', 'mansard'] as const, 'flat');
   const ridge = points(roof.ridge, 2);
   const ground = within(win.ground, 2.2, 8, eaves < 8 ? Math.min(3, eaves) : 3.8);
-  return {
+  const house: StreetHouse = {
     outline, holes: holesOf(v.holes), base: num(v.base, -H, H), eaves,
     roof: { kind, top: within(roof.top, eaves, eaves + 40, eaves), look: oneOf(roof.look, ['seam', 'clay', 'felt'] as const, 'felt'), color: colour(roof.color, '#6b6f73'), ridge: ridge ? [ridge[0]!, ridge.at(-1)!] : null },
     wall: { look: oneOf(wall.look, ['plaster', 'brick', 'stone'] as const, 'plaster'), color: colour(wall.color, '#d8c9ac') },
@@ -175,7 +230,133 @@ function houseOf(v: unknown): StreetHouse | null {
     },
     shops: v.shops === true,
   };
+  const fronts = frontsOf(v.fronts, house, lost);
+  if (fronts.length) house.fronts = fronts;
+  return house;
 }
+
+// ---------- fronts
+
+/** A wall from `a` to `b`, the outside on its right: `along` runs to the right as seen from the street. `off`: how far the place was from it. */
+export type Wall = { a: P2; b: P2; length: number; along: number; off: number };
+/** The wall of a house, of its outline or a courtyard, that is nearest to a place. */
+export function wallAt(house: Pick<StreetHouse, 'outline' | 'holes'>, p: P2): Wall | null {
+  let best: Wall | null = null;
+  [house.outline, ...house.holes].forEach((r, hole) => r.forEach((from, i) => {
+    const to = r[(i + 1) % r.length]!, a = hole ? to : from, b = hole ? from : to, dx = b[0] - a[0], dy = b[1] - a[1], length = Math.hypot(dx, dy);
+    if (length < 0.05) return;
+    const along = Math.min(length, Math.max(0, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / length));
+    const off = Math.hypot(p[0] - a[0] - (dx * along) / length, p[1] - a[1] - (dy * along) / length);
+    if (!best || off < best.off) best = { a, b, length, along, off };
+  }));
+  return best;
+}
+
+const FRONT_KINDS = ['shop', 'gym', 'window', 'door', 'garage', 'gate'] as const;
+const TRADES = ['clothes', 'books', 'flowers', 'bread', 'office', 'grocery', 'cafe', 'salon', 'gym', 'empty'] as const;
+const LEAVES = ['glass', 'wood', 'steel', 'slats'] as const;
+const LEAF_COLOR = { glass: '#33383d', wood: '#6a4a32', steel: '#70767c', slats: '#8a8f94' } as const;
+const SIGN_HOW = ['board', 'letters', 'box', 'blade', 'glass', 'plate'] as const;
+const GLOWS = ['none', 'face', 'halo', 'lamps'] as const;
+/** Width, height, sill, and the least height, of each kind when the data does not say. */
+const SIZES: Record<FrontKind, readonly [number, number, number, number]> = {
+  shop: [4, 2.9, 0.4, 1.8], gym: [4, 2.9, 0.4, 1.8], window: [1.3, 1.5, 1, 0.5], door: [1.2, 2.4, 0, 1.8], garage: [2.6, 2.3, 0, 1.8], gate: [3, 2.8, 0, 1.8],
+};
+/** A front this far off every wall belongs to none; the least width; what stays of a wall beside it; how much two may lie over each other. */
+const OFF_M = 1.5, NARROW_M = 0.7, EDGE_M = 0.1, OVER_M = 0.15;
+/** A house lists no more than this: the rest is not even looked at. */
+const LOOKED = 64;
+
+type Lost = { n: number };
+/** A number kept inside its limits, or null. */
+const maybe = (v: unknown, lo: number, hi: number): number | null => (typeof v === 'number' && Number.isFinite(v) ? within(v, lo, hi, lo) : null);
+const mm = (v: number) => Math.round(v * 1000) / 1000;
+
+function signOf(v: unknown, over: number): FrontSign | null {
+  if (!isObj(v)) return null;
+  const text = cleanSign(v.text), icon = oneOf(v.icon, SIGN_ICONS, 'none');
+  if (!text && icon === 'none') return null;
+  return {
+    text, how: oneOf(v.how, SIGN_HOW, 'board'), font: oneOf(v.font, SIGN_FONTS, 'sans'), color: colour(v.color, '#26282b'), back: colour(v.back, '') || null, icon,
+    x: within(v.x, -12, 12, 0), z: within(v.z, 0.3, 12, over), size: within(v.size, 0.04, 1.2, 0.32), wide: maybe(v.wide, 0.2, 24), glow: oneOf(v.glow, GLOWS, 'none'),
+  };
+}
+
+type Placed = { front: StreetFront; wall: Wall };
+/** One front, put onto its wall: made narrower and lower where it would not fit. */
+function frontOf(v: unknown, house: StreetHouse, lost: Lost): Placed | null {
+  if (!isObj(v)) return null;
+  const kind = oneOf(v.kind, FRONT_KINDS, '' as FrontKind), p = point(v.at), wall = p && wallAt(house, p);
+  if (!kind || !p || !wall || wall.off > OFF_M) return null;
+  const [w0, h0, s0, least] = SIZES[kind], width = Math.min(within(v.width, NARROW_M, 24, w0), wall.length - 2 * EDGE_M);
+  // It ends under the windows of the first floor, and under the roof.
+  const top = mm(Math.min(house.windows.ground, house.eaves) - 0.2);
+  if (width < NARROW_M || top < least) return null;
+  let height = within(v.height, least, 6, h0), sill = within(v.sill, 0, 1.6, s0);
+  if (sill + height > top + 1e-9) { height = mm(Math.max(least, Math.min(height, top - sill))); sill = mm(Math.max(0, Math.min(sill, top - height))); }
+  const along = Math.min(wall.length - EDGE_M - width / 2, Math.max(EDGE_M + width / 2, wall.along)), k = along / wall.length;
+  const on: P2 = [wall.a[0] + (wall.b[0] - wall.a[0]) * k, wall.a[1] + (wall.b[1] - wall.a[1]) * k];
+  const leaf = oneOf(v.leaf, LEAVES, kind === 'door' ? 'wood' : kind === 'garage' || kind === 'gate' ? 'steel' : 'glass');
+  const film = isObj(v.film) ? v.film : null, from = film && maybe(film.from, 0, 4), to = film && maybe(film.to, 0, 4), awning = isObj(v.awning) ? v.awning : null, access = isObj(v.access) ? v.access : null;
+  const how = oneOf(access?.how, ['code', 'tag', 'both'] as const, '' as FrontAccess['how']), over = mm(sill + height + 0.1);
+  const signs: FrontSign[] = [];
+  for (const raw of list(v.signs)) {
+    const s = signs.length < STREET_MAX.frontSigns ? signOf(raw, over) : null;
+    if (s) signs.push(s); else lost.n++;
+  }
+  const front: StreetFront = {
+    // A place that is on the wall already stays to the last digit, so that reading twice changes nothing.
+    at: Math.hypot(on[0] - p[0], on[1] - p[1]) < 1e-6 ? p : on,
+    kind, trade: oneOf(v.trade, TRADES, kind === 'gym' ? 'gym' : 'empty'), width, height, sill,
+    panes: Math.round(within(v.panes, 1, 12, kind === 'garage' ? 4 : Math.min(12, Math.max(1, Math.round(width / 1.8))))),
+    transom: maybe(v.transom, 0.2, 1.5),
+    frame: colour(v.frame, kind === 'window' ? house.windows.frame : '#2e3236'), clad: colour(v.clad, '') || null,
+    leaf, leafColor: colour(v.leafColor, LEAF_COLOR[leaf]), door: maybe(v.door, 0, 1),
+    film: film && from !== null && to !== null && from < to ? { from, to, color: colour(film.color, '#e6ecee'), cover: within(film.cover, 0, 1, 0.8) } : null,
+    awning: awning ? { color: colour(awning.color, '#8c3b32'), stripe: colour(awning.stripe, '') || null, out: within(awning.out, 0.4, 2.5, 1.2), drop: within(awning.drop, 0.1, 1.2, 0.4) } : null,
+    lit: within(v.lit, 0, 1, kind === 'shop' || kind === 'gym' ? 0.8 : 0.3), warm: within(v.warm, 2200, 6500, 3000),
+    access: access && how ? { how, side: oneOf(access.side, ['left', 'right'] as const, 'right'), z: within(access.z, 0.9, 1.6, 1.25), color: colour(access.color, '#b9bdc1') } : null,
+    signs,
+  };
+  return { front, wall: { ...wall, along } };
+}
+
+const overlap = (a: Placed, b: Placed) => a.wall.a === b.wall.a && a.wall.b === b.wall.b
+  && Math.min(a.wall.along + a.front.width / 2, b.wall.along + b.front.width / 2) - Math.max(a.wall.along - a.front.width / 2, b.wall.along - b.front.width / 2) > OVER_M + 1e-9;
+
+/** A house's fronts, each on its wall. Of two over each other the first stays; of too many, the nearest to the home. */
+function frontsOf(v: unknown, house: StreetHouse, lost: Lost): StreetFront[] {
+  const raw = list(v), taken: Placed[] = [];
+  lost.n += Math.max(0, raw.length - LOOKED);
+  for (const x of raw.slice(0, LOOKED)) {
+    const it = frontOf(x, house, lost);
+    if (it && !taken.some((t) => overlap(t, it))) taken.push(it); else lost.n++;
+  }
+  const all = taken.map((t) => t.front);
+  if (all.length <= STREET_MAX.houseFronts) return all;
+  lost.n += all.length - STREET_MAX.houseFronts;
+  const keep = new Set([...all].sort((a, b) => far(a.at) - far(b.at)).slice(0, STREET_MAX.houseFronts));
+  return all.filter((f) => keep.has(f));
+}
+
+/** The street's own limits on fronts and signs: the farthest go first. */
+function capFronts(houses: StreetHouse[], lost: Lost): void {
+  const all = houses.flatMap((h) => h.fronts ?? []).sort((a, b) => far(a.at) - far(b.at)), keep = new Set(all.slice(0, STREET_MAX.fronts));
+  lost.n += all.length - keep.size;
+  let signs = 0;
+  for (const f of keep) {
+    const room = STREET_MAX.signs - signs;
+    if (f.signs.length > room) { lost.n += f.signs.length - room; f.signs.length = room; }
+    signs += f.signs.length;
+  }
+  for (const h of houses) {
+    if (!h.fronts) continue;
+    h.fronts = h.fronts.filter((f) => keep.has(f));
+    if (!h.fronts.length) delete h.fronts;
+  }
+}
+
+// ---------- the rest
 
 function farOf(v: unknown, grids: readonly HeightGrid[]): FarBlock | null {
   if (!isObj(v)) return null;
@@ -190,6 +371,21 @@ function photoOf(v: unknown): StreetPhoto | null {
   const W = 8000, west = num(v.west, -W, W), east = num(v.east, -W, W), south = num(v.south, -W, W), north = num(v.north, -W, W);
   if (west === null || east === null || south === null || north === null || east - west < 5 || north - south < 5) return null;
   return { url: v.url, west, east, south, north, turn: within(v.turn, -180, 180, 0) };
+}
+
+function thingOf(v: unknown): StreetThing | null {
+  if (!isObj(v)) return null;
+  const at = point(v.at), kind = oneOf(v.kind, THINGS, '' as ThingKind);
+  if (!at || !kind) return null;
+  const row = Math.round(within(v.row, 1, STREET_MAX.row, 1)), colors = list(v.colors).slice(0, STREET_MAX.colors).map((c) => colour(c, '')).filter(Boolean);
+  return { at, angle: angle(v.angle), kind, ...(row > 1 ? { row } : {}), ...(colors.length ? { colors } : {}) };
+}
+/** Every piece of a row counts: what comes after the last that fits is left out. */
+function inRows(things: StreetThing[], lost: Lost): StreetThing[] {
+  let pieces = 0;
+  const full = things.findIndex((t) => (pieces += t.row ?? 1) > STREET_MAX.things);
+  if (full >= 0) { lost.n += things.length - full; things.length = full; }
+  return things;
 }
 
 /** Runs a list through its check; what does not pass is left out and counted. */
@@ -232,17 +428,18 @@ export function readStreet(raw: unknown): { spec: StreetSpec; lost: number } {
     areas: each(raw.areas, M.areas, (v) => { const r = isObj(v) ? ring(v.ring, 1) : null; return r ? { ring: r, kind: oneOf((v as { kind: unknown }).kind, AREAS, 'gravel') } : null; }, lost),
     crossings: each(raw.crossings, M.crossings, (v) => { const p = isObj(v) ? point(v.at) : null; return p ? { at: p, length: within((v as { length: unknown }).length, 2, 40, 8), width: within((v as { width: unknown }).width, 1.5, 8, 3), angle: angle((v as { angle: unknown }).angle) } : null; }, lost),
     home: home?.outline ? { ...home, outline: home.outline } : null,
-    houses: each(nearest(raw.houses, firstOf('outline')), M.houses, houseOf, lost),
+    houses: each(nearest(raw.houses, firstOf('outline')), M.houses, (v) => houseOf(v, lost), lost),
     far: each(nearest(raw.far, firstOf('ring')), M.far, (v) => farOf(v, ground), lost),
     trees: each(nearest(raw.trees, at), M.trees, (v) => { const p = isObj(v) ? point(v.at) : null; return p ? { at: p, height: within((v as { height: unknown }).height, 0.4, 45, 9), crown: within((v as { crown: unknown }).crown, 0.2, 14, 3), kind: oneOf((v as { kind: unknown }).kind, ['lime', 'cherry', 'bush', 'pine'] as const, 'lime') } : null; }, lost),
     lamps: each(nearest(raw.lamps, at), M.lamps, (v) => { const p = isObj(v) ? point(v.at) : null; return p ? { at: p, height: within((v as { height: unknown }).height, 2, 20, 8), kind: oneOf((v as { kind: unknown }).kind, ['wire', 'post', 'park'] as const, 'post'), angle: angle((v as { angle: unknown }).angle) } : null; }, lost),
     cars: each(nearest(raw.cars, at), M.cars, (v) => { const p = isObj(v) ? point(v.at) : null; return p ? { at: p, angle: angle((v as { angle: unknown }).angle), kind: oneOf((v as { kind: unknown }).kind, ['estate', 'hatch', 'suv', 'van'] as const, 'estate'), color: colour((v as { color: unknown }).color, '#8c9196') } : null; }, lost),
-    things: each(nearest(raw.things, at), M.things, (v) => { const p = isObj(v) ? point(v.at) : null, k = isObj(v) ? oneOf(v.kind, THINGS, '' as ThingKind) : null; return p && k ? { at: p, angle: angle((v as { angle: unknown }).angle), kind: k } : null; }, lost),
+    things: inRows(each(nearest(raw.things, at), M.things, thingOf, lost), lost),
     photos: each(raw.photos, M.photos, photoOf, lost),
   };
+  capFronts(spec.houses, lost);
   return { spec, lost: lost.n };
 }
-const THINGS: readonly ThingKind[] = ['bin', 'bench', 'bike', 'stand', 'sign', 'box', 'bollard', 'signal', 'hedge', 'table', 'shelter', 'dome', 'cafe', 'walker', 'person', 'caller'];
+const THINGS: readonly ThingKind[] = ['bin', 'bench', 'bike', 'stand', 'sign', 'box', 'bollard', 'signal', 'hedge', 'table', 'shelter', 'dome', 'cafe', 'walker', 'person', 'caller', 'litter', 'container', 'wheelie', 'reader', 'planter', 'flowers', 'sandpit', 'swing', 'pergola'];
 
 /** The same from text, as a file or an answer of the server brings it. */
 export function parseStreet(text: string): { spec: StreetSpec; lost: number } {
@@ -308,7 +505,7 @@ export function moveStreet(s: StreetSpec, by: P2): StreetSpec {
     areas: s.areas.map((o) => ({ ...o, ring: along(o.ring, by) })),
     crossings: s.crossings.map(at),
     home: s.home && { ...s.home, outline: along(s.home.outline, by), holes: s.home.holes.map((h) => along(h, by)), yard: s.home.yard.map((y) => ({ ...y, outline: along(y.outline, by) })) },
-    houses: s.houses.map((o) => ({ ...o, outline: along(o.outline, by), holes: o.holes.map((h) => along(h, by)), roof: { ...o.roof, ridge: o.roof.ridge && (along(o.roof.ridge, by) as [P2, P2]) } })),
+    houses: s.houses.map((o) => ({ ...o, outline: along(o.outline, by), holes: o.holes.map((h) => along(h, by)), roof: { ...o.roof, ridge: o.roof.ridge && (along(o.roof.ridge, by) as [P2, P2]) }, ...(o.fronts ? { fronts: o.fronts.map(at) } : {}) })),
     far: s.far.map((o) => ({ ...o, ring: along(o.ring, by) })),
     trees: s.trees.map(at), lamps: s.lamps.map(at), cars: s.cars.map(at), things: s.things.map(at),
     photos: s.photos.map((p) => ({ ...p, west: p.west + by[0], east: p.east + by[0], south: p.south + by[1], north: p.north + by[1] })),

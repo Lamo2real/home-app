@@ -77,9 +77,9 @@ is flat.
 | `streets` | Middle line, width, pavements left and right, paving, painted lanes |
 | `areas`, `crossings` | Grass, gravel, setts, slabs, asphalt, rock, beds, water, car parks; zebra crossings. A later area lies over an earlier one |
 | `home` | The home's own house (and yard houses that belong to it): the street leaves its place free |
-| `houses` | Outline, courtyards, eaves, roof, wall, windows, shops |
+| `houses` | Outline, courtyards, eaves, roof, wall, windows, shops, and `fronts`: what really is on the ground floor (below, "Shop fronts and signs") |
 | `far` | Plain blocks for the skyline. A tower whose `base` is null stands on the street's own ground |
-| `trees`, `lamps`, `cars`, `things` | Place, size, kind, the way they face. Things: bin, bench, bike, stand, sign, box, bollard, signal, hedge (2.2 m a piece), table, shelter (3 m square), dome (a roof light in a yard), cafe (a table under a parasol), walker, person, caller (still people: walking, standing, on the phone) |
+| `trees`, `lamps`, `cars`, `things` | Place, size, kind, the way they face. Things: bin, bench, bike, stand, sign, box, bollard, signal, hedge (2.2 m a piece), table, shelter (3 m square), dome (a roof light in a yard), cafe (a table under a parasol), walker, person, caller (still people: walking, standing, on the phone), litter (a waste basket), container (a recycling bank), wheelie (a yard bin), reader (a tag reader on a post), planter, flowers (a clump), sandpit, swing, pergola. `row`: so many side by side, to the thing's own right; `colors`: theirs, in that order |
 | `photos` | Photos of the ground from straight above, with where their edges lie |
 | `credits`, `latitude` | Whom to thank; for the seasons |
 
@@ -89,7 +89,8 @@ is flat.
 - **`readStreet` checks everything** before the engine sees it: numbers inside their limits, outlines with an area and
   all turned the same way, colours only as `#rrggbb`, links only to this site, this device or `https`. One broken tree
   is left out and counted; it never costs the whole street. A street from a newer Lumen is refused.
-- **Its limits** are `STREET_MAX`. What is over them is cut off, the nearest kept.
+- **Its limits** are `STREET_MAX`. What is over them is cut off, the nearest kept. Every piece of a `row` counts as a
+  thing.
 
 ## Limits
 
@@ -217,6 +218,48 @@ On every size old windows sit 36 cm deep (`REVEAL`), their sides darker toward t
 They are all part of the one `bits`
 mesh, so they cost triangles but no draw calls.
 
+## Shop fronts and signs
+
+`fronts.ts`, `shop-glass.ts`, `sign-sheet.ts`, `lib/sign-text.ts`; the data is `StreetFront` and `FrontSign` in
+`lib/street-spec.ts` (CONTRACT.md v1.30). The home's own house has its own way of writing names (docs/BUILDING.md
+"Shops").
+
+**What it says.** A house may list `fronts`: shops, a gym, plain windows, doors, garages and gates, each at a place on a
+wall, with its width, height, panes, frame and colours. A shop says its trade (clothes, books, flowers, bread, office,
+grocery, café, salon, empty) and where its entrance is; an awning, frosted film on the glass, a code or tag panel
+beside the door and up to four signs are its own choice.
+
+- **A wall with fronts owns its ground floor.** It draws no window, sill, awning, rain pipe or shop pattern of its own
+  down there, and no bay window hangs over a front. So the data must list every ground-floor opening of that wall, the
+  plain windows too. A wall without fronts looks as before.
+- **Signs** are a board, letters alone, a lit box, a blade out from the wall, letters on the glass or a small plate, with
+  one of six kinds of lettering, a plain shape beside the words (cup, barbell, leaf, book and so on) and light at night
+  on their face, behind them or from small lamps over them. A text is at most 28 letters, is cleaned of everything that
+  cannot be seen, and is only ever drawn to a canvas: never HTML, a link, a log line or an error text.
+- **One sheet of letters** for the whole street, a distance field, so a name stays sharp from the window and does not
+  shimmer. The letters are the device's own fonts and nothing is downloaded, so a sign looks a little different from
+  one device to the next.
+- **A panel by a door** has a small light, keys with no digits, a field to hold a tag to, or both. There is no field for
+  a code, and none is ever drawn.
+- **Lit at night** by `lit` and `warm`: a lit front shows its room and lights the pavement before it, an unlit one does
+  not.
+
+**Privacy.** Signs are for businesses and plain notices such as "No parking". Never a resident's name, a door code, a
+phone number or a logo. A name is text only. Real names belong in the owner's private street file (docs/PLACE.md), never
+in this repository, where every name is made up. The street from the map reads no names, so it has no signs.
+
+**What it costs.** All panels, signs and keypads are one mesh with one material (`street-fronts`); what stands out
+(awnings, sign boxes, handles, ledges, panel housings) goes into the houses' own `bits` mesh.
+
+| | Computer | Phone |
+|---|---|---|
+| Triangles of all fronts and signs, at most | 24,000 | 8,000 |
+
+- One front takes at most 220 triangles within 60 m of the home, 60 up to 150 m and 12 beyond. Signs come first; an
+  awning with no room for all its stripes has wider ones.
+- At most 16 fronts a house and 240 a street, 320 signs a street; the farthest are left out first.
+- Without a graphics card nothing stands out (no awnings, boxes or handles) and a gym shows plain glass.
+
 ## Seen from outside
 
 `clear.ts`. In the building view a house that hides more than a tenth of the near walls of the home's own house goes, and
@@ -296,6 +339,13 @@ a roof (ridge, mansard or flat), a chimney and windows of its own size and spaci
 and bushes, furnished yards and a park with a pond, the same on every visit. By the home every street has a row of bicycle hoops between its parked cars. The yard inside the home's own block has a
 lawn with a tree, beds, a table, bikes and a lamp (`ownYard`), because back windows look down on it. No place in it is real.
 
+Across the back street, where the home's north windows look, stand a café with a striped awning (Puddle & Crumb), a book
+shop (Tinderleaf Books), a gym (Bramblewick Gym), a flower shop (Fernwhistle Flowers), a door and a garage with code
+panels and two plain windows, with two waste baskets and a row of four recycling banks on the pavement. Café tables
+stand before the café only, so no parasol hides another name. The yard has three yard bins, a small pergola with a
+planter and two rows of flowers along the wall (in winter the blooms are gone and brown clumps stay). The names are made
+up. The home's own house has a sign and a garage with a code panel of its own (docs/BUILDING.md "The demo house").
+
 ## Files
 
 - `web/public/assets/street/1/` and `ground/1/`: pictures (WebP) and models (`.pack`). A computer
@@ -308,5 +358,6 @@ lawn with a tree, beds, a table, bikes and a lamp (`ownYard`), because back wind
 
 ## Tests
 
-`street-spec`, `street-engine`, `street-osm`, `street-source`, `street-host`, `street-keep` and `engine-street` in `web/test`, and
-`web/e2e/street.spec.ts`. No test asks the real map: `web/e2e/test.ts` answers for it.
+`street-spec`, `street-engine`, `street-osm`, `street-source`, `street-host`, `street-keep`, `street-fronts`,
+`street-things`, `sign-sheet` and `engine-street` in `web/test`, and `web/e2e/street.spec.ts` (with a picture at night
+from the window across from the fronts). No test asks the real map: `web/e2e/test.ts` answers for it.

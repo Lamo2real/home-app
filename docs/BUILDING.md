@@ -295,15 +295,15 @@ European city house:
 |---|---|
 | `frame` | Where the outlines' zero lies and which way they point: on your plan, or on the map (metres east and north of the home's pin) |
 | `ground` | The pavement's height at the front door |
-| `materials` | Named surfaces: a kind (`plaster`, `render`, `brick`, `blocks`, `ashlar`, `rustic`, `granite`, `tiles`, `seam`, `felt`, `plain`), a colour, and for brick the joints' colour |
+| `materials` | Named surfaces: a kind (`plaster`, `render`, `brick`, `blocks`, `ashlar`, `rustic`, `granite`, `tiles`, `seam`, `felt`, `plain`), a colour, for brick the joints' colour, and `glow` (0 to 1) for one that is softly lit at night |
 | `windows` | Named openings: a window, shop, door, gate, garage or louvre, with its size, arch, sashes, bars, colour, the band round it and its sill; `flowers`: some of them have a box of flowers; `lamp`: a lamp on the wall over it |
 | `bodies` | The houses: a house on the street, its wings, one in the yard. Each has an outline, courtyards, the height of every floor, a front for every wall, mouldings, corner stones, rain pipes (`pipes`), a roof and what stands on it |
 | `home` | Which body your home is in, which windows are yours, and (`seen`) which way out to look at the house from at first. Your floor is the one saved in the app, never the file's |
 
 A **front** is bands of material from the foot up, panels over them, windows as grids (every x on every z), bay windows
 (square, slanted, pointed or round) and balconies (out from the wall or sunk into it, with bars, a metal sheet or a wall in
-front, a handrail over it and ends of their own make). Everything on a wall is placed as you see it standing in front of it: x
-from its left end, z up.
+front, a handrail over it and ends of their own make). A front may also have `signs` and `access` (below, "Shops").
+Everything on a wall is placed as you see it standing in front of it: x from its left end, z up.
 
 `cleanHouse` checks a file before anything is built from it, whoever wrote it: it keeps only what the format knows, within
 limits (`HOUSE_LIMITS`: 8 houses, 3,000 windows), and answers in plain words what is wrong with the rest ("a window at x 4.10
@@ -337,8 +337,10 @@ house of that size, not your house.
 the front house: ochre plaster with cream stone round the windows, cut blocks and shops at the bottom, an arched front door
 under an iron balcony, bay windows with copper tops, a red-brown sheet-metal roof with dormers (the wing's is dark grey). The demo home is behind it, on
 the third floor of a six-floor wing at the back of the yard. Its living side looks across the yard at the lower front house and the
-sky over it, and every window of the home has its opening in the wall, on every floor (a test holds that). It is nobody's
-real house.
+sky over it, and every window of the home has its opening in the wall, on every floor (a test holds that). On the back street, under the
+home, a name stands over the ground floor (Quillmoss Paper), with a garage and a code panel by it; you see them from
+the air with the home open. It is nobody's
+real house, and every name on it is made up.
 
 By day the walls in the shade are also lit by what the sunny ground and walls opposite send back (`setHouseBounce` in
 `house/material.ts`, set with every sky): less of it lower down in the yard, none at night, and none without a graphics card.
@@ -405,7 +407,15 @@ a pipe is in the way, is a painted board with one word on it in raised letters, 
 night. A cafe and a flower shop have an awning: a roller on the wall, cloth that hangs a little between its seams, a hem in scallops, a bar and two
 iron arms; under it the wall and the glass are in the shade. A house's first ten shops (`DRESSED`) have all of that, the rest of a very big one a
 simpler kind, so it stays within its triangles. Letters, boards and awnings are added to the house's own materials, when its spec has shop
-windows and room for them, so no spec changes. Without a graphics card there are neither.
+windows and room for them, so no spec changes: a house with shop windows has room for 26 materials of its own. Without a graphics card there are neither.
+
+**The file's own signs.** A front may give `signs`: the words, where their middle and foot are, a capital's height, the
+letters' material and, for a board behind them, its material. They are raised capitals made of lines, drawn on any
+device, and glow when the letters' material has `glow`. A front with signs has no word of the engine's own on its shops;
+the awnings stay. **`access`** is a code or tag panel beside a door or garage: `how` (code, tag or both), its middle, and
+the materials of the box and the keys. No key has a digit and there is no field for a code. At most 12 signs and 12
+panels a house, counted on every wall that shows them, and never one over another. Signs are for businesses only, never
+a resident's name, a code or a phone number.
 
 ### At night
 

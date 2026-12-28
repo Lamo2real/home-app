@@ -87,6 +87,65 @@ describe('checking a HouseSpec', () => {
   ])('says in plain words what is wrong: %s', (_, change, what) => { expect(said(change)).toMatch(what); });
 });
 
+describe('signs and door panels of the file\'s own', () => {
+  const sign = { text: 'Puddle & Crumb', x: 6, z: 2.6, size: 0.3, board: 'wall', letters: 'roof' };
+  const panel = { how: 'both', x: 3.5, z: 1.4, body: 'wall', keys: 'roof' };
+  const fitted = (): HouseSpec => { const s = plain(); Object.assign(s.bodies[0]!.fronts[0]!, { signs: [{ ...sign }], access: [{ ...panel }] }); s.materials.roof!.glow = 0.4; return s; };
+
+  it('keeps them as they are, and cleaning twice changes nothing', () => {
+    const s = fitted();
+    expect(cleanHouse(structuredClone(s))).toEqual({ spec: s, error: null });
+    // Without a board a sign has none, and its words are cleaned like every sign's.
+    const bare = plain();
+    Object.assign(bare.bodies[0]!.fronts[0]!, { signs: [{ ...sign, board: null, text: '  Tinder\u202eleaf\n Books ' }] });
+    const { board: _, ...rest } = sign;
+    const out = cleanHouse(bare).spec!;
+    expect(out.bodies[0]!.fronts[0]!.signs).toEqual([{ ...rest, text: 'Tinderleaf Books' }]);
+    expect(cleanHouse(structuredClone(out))).toEqual({ spec: out, error: null });
+    // A long one is cut.
+    Object.assign(bare.bodies[0]!.fronts[0]!, { signs: [{ ...sign, size: 0.1, text: 'a'.repeat(10_000) }] });
+    expect(cleanHouse(bare).spec!.bodies[0]!.fronts[0]!.signs![0]!.text).toHaveLength(28);
+  });
+
+  const signs = (l: unknown) => (s: Loose) => set(front(s), { signs: l });
+  const access = (l: unknown) => (s: Loose) => set(front(s), { access: l });
+  const many = (n: number) => Array.from({ length: n }, (_, i) => ({ text: 'A', x: 0.5 + (i % 12) * 0.7, z: 2.6, size: 0.2, letters: 'roof' }));
+  const panels = (n: number) => Array.from({ length: n }, (_, i) => ({ ...panel, x: 0.3 + i * 0.3, z: 2.6 }));
+
+  it.each<[string, (s: Loose) => unknown, RegExp]>([
+    ['signs that are no list', signs({}), /fronts\[0\]\.signs: should be a list/],
+    ['a sign that is no group', signs([3]), /signs\[0\]: should be a group of named values/],
+    ['a sign without words', signs([{ ...sign, text: undefined }]), /signs\[0\]\.text: should be a few words/],
+    ['a sign with only unseen ones', signs([{ ...sign, text: '\u200b \u202e' }]), /signs\[0\]\.text: should be a few words/],
+    ['a sign nowhere along', signs([{ ...sign, x: 'left' }]), /signs\[0\]\.x: should be a number/],
+    ['a sign nowhere up', signs([{ ...sign, z: Number.POSITIVE_INFINITY }]), /signs\[0\]\.z: should be a number/],
+    ['letters too small', signs([{ ...sign, size: 0.04 }]), /signs\[0\]\.size: should be a number from 0\.05 to 1/],
+    ['letters too big', signs([{ ...sign, size: 1.2 }]), /signs\[0\]\.size: should be a number from 0\.05 to 1/],
+    ['a board of no material', signs([{ ...sign, board: 'gold' }]), /signs\[0\]\.board: there is no material called gold/],
+    ['letters of no material', signs([{ ...sign, letters: undefined }]), /signs\[0\]\.letters: there is no material called/],
+    ['a sign past the wall\'s end', signs([{ ...sign, x: 9.5 }]), /a sign at x [\d.]+ sticks out of a wall 10\.00 m wide/],
+    ['a sign over the walls\' top', signs([{ ...sign, z: 5.8 }]), /a sign at z [\d.]+ sticks out of a wall from -0\.50 to 6\.00/],
+    ['two signs on each other', signs([sign, sign]), /a sign and a sign are on top of each other/],
+    ['more signs than a house has', signs(many(13)), /signs: is too long \(at most 12\)/],
+    ['more signs on all its walls together', (s) => set(s.bodies![0]!.fronts![1]!, { signs: many(5).map((g, i) => ({ ...g, x: 0.5 + i })) }), /has too many signs \(at most 12 a house\)/],
+    ['door panels that are no list', access('x'), /fronts\[0\]\.access: should be a list/],
+    ['a panel of no kind', access([{ ...panel, how: 'voice' }]), /access\[0\]\.how: should be one of code, tag, both/],
+    ['a panel nowhere along', access([{ ...panel, x: undefined }]), /access\[0\]\.x: should be a number/],
+    ['a panel nowhere up', access([{ ...panel, z: '1' }]), /access\[0\]\.z: should be a number/],
+    ['a body of no material', access([{ ...panel, body: 'gold' }]), /access\[0\]\.body: there is no material called gold/],
+    ['keys of no material', access([{ ...panel, keys: 7 }]), /access\[0\]\.keys: there is no material called 7/],
+    ['a panel past the wall\'s end', access([{ ...panel, x: 0 }]), /a door panel at x -0\.06 sticks out of a wall/],
+    ['a panel under the walls\' foot', access([{ ...panel, z: -0.45 }]), /a door panel at z -0\.54 sticks out/],
+    ['a panel on a sign', (s) => set(front(s), { signs: [sign], access: [{ ...panel, x: 6, z: 2.7 }] }), /a sign and a door panel are on top of each other|a door panel and a sign are on top of each other/],
+    ['more panels than a house has', (s) => set(s.bodies![0]!.fronts![1]!, { access: panels(5) }), /has too many door panels \(at most 12 a house\)/],
+    ['a light that is no share', (s) => set(s.materials!.wall!, { glow: 1.5 }), /materials\.wall\.glow: should be a number from 0 to 1/],
+  ])('says in plain words what is wrong: %s', (_, change, what) => { expect(said(change)).toMatch(what); });
+
+  it('never puts a sign\'s words into what it says', () => {
+    expect(said(signs([{ ...sign, text: 'Zibblewick', x: 9.9 }]))).not.toMatch(/Zibblewick/);
+  });
+});
+
 describe('a house\'s parts', () => {
   it('counts the outline\'s walls first, then the courtyard\'s, each with its outside on the right', () => {
     const e = houseEdges({ outline: [[-12, -22], [22, -22], [22, 4], [-12, 4]], holes: [[[0, -8], [12, -8], [12, -16], [0, -16]]] });

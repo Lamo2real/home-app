@@ -15,7 +15,7 @@ import { PAST } from '../light/shared';
 import { outside, type Quality, type StreetLight } from './light';
 import { hasKerb, readMap, toLine, type Area } from './maps';
 import { HIDDEN, pickLevels, type Kind } from './levels';
-import { airBike, bin, bollard, bush, cabinet, cafe, dome, farBike, farCafe, farCar, farPerson, hedge, lampStandIn, parkLamp, pine, post, ready, shelter, sign, signal, table, treeStandIn } from './shapes';
+import { TINT, airBike, bin, bollard, bush, cabinet, cafe, container, dome, farBike, farCafe, farCar, farPerson, flowers, hedge, lampStandIn, litter, parkLamp, pergola, pine, planter, post, reader, ready, sandpit, shelter, sign, signal, swing, table, treeStandIn, wheelie } from './shapes';
 import { CAR_COLOR, CAR_FRAGMENT_HEAD, CAR_LAST, CAR_SHAPE, CAR_VERTEX, CAR_VERTEX_HEAD, carMark } from './paint';
 import { Solid, chance } from './solid';
 import { driving } from './traffic';
@@ -33,8 +33,11 @@ const BODY: Record<CarKind, [number, number, number]> = { estate: [1.04, 0, 0], 
 /** How each is cut behind: a steep back, or (every other estate) a boot. See paint.ts `CAR_SHAPE`. */
 const TAIL: Record<CarKind, number> = { estate: -0.24, hatch: 0, suv: -0.12, van: -0.29 }, BOOT = 0.48;
 
-/** Sorts whose every piece brings a colour of its own. */
-const TINTED: ReadonlySet<string> = new Set(['car', 'bike', 'cafe', 'man', 'coat', 'pack', 'long', 'skirt']);
+/**
+ * Sorts whose every piece brings a colour of its own. Flower clumps do too, but theirs goes with them in `body`: they
+ * are drawn with the bushes' material, where a second kind of colour would be one more shader program.
+ */
+const TINTED: ReadonlySet<string> = new Set(['car', 'bike', 'cafe', 'man', 'coat', 'pack', 'long', 'skirt', 'litter', 'container', 'slot', 'wheelie', 'reader', 'planter', 'sandpit', 'swing', 'pergola']);
 const FARTHER: Record<Quality, number> = { high: 1, low: 0.62 };
 const tree = (name: 'lime' | 'cherry', q: Quality): Sort => ({ name, wood: true, looks: [
   { stand: treeStandIn, upTo: name === 'lime' ? 17 : 11, most: q === 'high' ? 3 : 1 },
@@ -43,6 +46,8 @@ const tree = (name: 'lime' | 'cherry', q: Quality): Sort => ({ name, wood: true,
 ] });
 const sorts = (q: Quality): Sort[] => {
   const f = FARTHER[q];
+  /** A small thing made by code: whole from near by (never more than so many), a few corners as far as it is seen. */
+  const small = (name: string, make: (far: boolean) => THREE.BufferGeometry, near: number, seen: number, wood = false): Sort => ({ name, wood, looks: [{ stand: () => make(false), upTo: near * f, most: q === 'high' ? 40 : 12 }, { stand: () => make(true), upTo: seen * f }] });
   return [
     tree('lime', q), tree('cherry', q),
     { name: 'bush', wood: true, looks: [{ stand: () => bush(150), upTo: 22 * f, most: 14 }, { stand: () => bush(56), upTo: 60 * f, most: 60 }, { stand: () => bush(28), upTo: 260 * f }] },
@@ -59,6 +64,8 @@ const sorts = (q: Quality): Sort[] => {
     { name: 'hedge', wood: true, looks: [{ stand: () => hedge(210), upTo: 18 * f, most: q === 'high' ? 14 : 5 }, { stand: () => hedge(120), upTo: 52 * f, most: q === 'high' ? 60 : 20 }, { stand: () => hedge(q === 'high' ? 96 : 0), upTo: 220 * f }] },
     { name: 'table', looks: [{ stand: table, upTo: 90 * f }] }, { name: 'shelter', looks: [{ stand: shelter, upTo: 260 * f }] }, { name: 'dome', looks: [{ stand: dome, upTo: 160 * f }] },
     { name: 'cafe', looks: [{ stand: cafe, upTo: q === 'high' ? 110 : 50 }, { stand: farCafe, upTo: 420 }] },
+    small('litter', litter, 28, 90), small('container', (far) => container(false, far), 45, 160), small('slot', (far) => container(true, far), 45, 160), small('wheelie', wheelie, 28, 90),
+    small('reader', reader, 22, 60), small('planter', planter, 30, 90), small('flowers', flowers, 22, 60, true), small('sandpit', sandpit, 45, 160), small('swing', swing, 60, 160), small('pergola', pergola, 60, 160),
     ...[...WALKING[q], ...STANDING[q]].map((p): Sort => { const stand = () => ready(farPerson(WALKING.high.includes(p))); return { name: p, looks: [...(q === 'high' ? [{ file: 'people', mesh: p, stand, upTo: 105, most: 9 }] : []), { file: 'people', mesh: `${p}-far`, stand, upTo: q === 'high' ? 120 : 100, most: q === 'high' ? 14 : 5 }, { stand: () => ready(farPerson(true)), upTo: SEEN_TO }] }; }),
   ];
 };
@@ -68,15 +75,35 @@ const SEEN_TO = 460;
 const WALKING: Record<Quality, readonly string[]> = { high: ['man', 'coat', 'pack'], low: ['man', 'coat'] }, STANDING: Record<Quality, readonly string[]> = { high: ['long', 'skirt'], low: ['long'] };
 /** How far each model's left foot stands in front of its hip, metres, and the steps of a walk people are caught in. */
 const STRIDE: Readonly<Record<string, number>> = { man: 0.2, coat: -0.16, pack: -0.12 }, STEPS = [1, -0.15, -1, 0.5, 0.05, -0.6] as const, WOMEN: ReadonlySet<string> = new Set(['coat', 'skirt']);
+/** Each kind of thing: its sort, and half how deep and half how wide the soft dark under it is, metres. */
+const THING: Record<ThingKind, readonly [string, number, number]> = { bin: ['bin', 0.4, 0.4], bench: ['bench', 0.5, 1.15], bike: ['bike', 0.85, 0.3], stand: ['stand', 0.12, 0.5], sign: ['sign', 0.14, 0.14], box: ['box', 0.32, 0.6], bollard: ['bollard', 0.12, 0.12], signal: ['signal', 0.18, 0.18], hedge: ['hedge', 0.5, 1.2], table: ['table', 0.95, 1.0], shelter: ['shelter', 1.75, 1.75], dome: ['dome', 0.75, 0.75], cafe: ['cafe', 1.1, 1.1], walker: ['man', 0.86, 0.72], person: ['long', 0.74, 0.74], caller: ['long', 0.74, 0.74],
+  litter: ['litter', 0.26, 0.24], container: ['container', 0.6, 0.6], wheelie: ['wheelie', 0.38, 0.3], reader: ['reader', 0.09, 0.09], planter: ['planter', 0.22, 0.5], flowers: ['flowers', 0.4, 0.4], sandpit: ['sandpit', 0.75, 0.75], swing: ['swing', 0.65, 1.2], pergola: ['pergola', 0.95, 1.25] };
+/** How wide one piece of a row is, metres, where that is not twice the half width above; and what lies between two. */
+const PIECE: Partial<Record<ThingKind, number>> = { bench: 1.7, hedge: 2.2, table: 1.8, shelter: 3, dome: 1.24, cafe: 2.66 }, ROW_GAP = 0.06;
+/** A thing's pieces: `row` of them side by side, from where it stands toward its own right. */
+function pieces(t: StreetThing): P2[] {
+  const step = (PIECE[t.kind] ?? 2 * THING[t.kind][2]) + ROW_GAP, a = (t.angle * Math.PI) / 180;
+  return Array.from({ length: t.row ?? 1 }, (_, k): P2 => [t.at[0] + Math.cos(a) * step * k, t.at[1] - Math.sin(a) * step * k]);
+}
+/** Under an open frame the sky comes in: the dark there is faint. */
+const AIRY: ReadonlySet<ThingKind> = new Set(['swing', 'pergola']), ROUND: ReadonlySet<ThingKind> = new Set(['litter', 'flowers']);
+/** A recycling container for paper takes it through a slot: such a lid is blue. Every other one has a round mouth. */
+const slotted = (c: THREE.Color) => c.b > c.r * 1.3 && c.b > c.g;
 /** A plain body that throws a shadow: its middle and half its size, x, y, z. */
 type Body = readonly [number, number, number, number, number, number];
-const BODIES: Partial<Record<ThingKind, readonly [Body, Body?]>> = {
+const BODIES: Partial<Record<ThingKind, readonly Body[]>> = {
   bin: [[0, 0.54, 0, -0.24, 0.42, 0.24]], bench: [[0, 0.42, 0, 0.85, 0.04, 0.24], [0, 0.66, -0.24, 0.85, 0.16, 0.03]], box: [[0, 0.65, 0, 0.46, 0.63, 0.2]], bollard: [[0, 0.43, 0, -0.055, 0.43, 0.055]],
   sign: [[0, 1.37, 0, 0.03, 1.37, 0.03], [0, 2.35, 0.03, 0.26, 0.32, 0.02]], signal: [[0, 1.65, 0, 0.055, 1.65, 0.055], [0, 2.72, 0.13, 0.15, 0.43, 0.1]], hedge: [[0, 0.58, 0, 1.12, 0.58, 0.33]], table: [[0, 0.71, 0, 0.9, 0.03, 0.38], [0, 0.42, 0, 0.9, 0.03, 0.74]],
   shelter: [[0, 2.5, 0, 1.51, 0.08, 1.51]], dome: [[0, 0.22, 0, 0.62, 0.22, 0.62]], cafe: [[0, 2.24, 0, -1.28, 0.2, 1.28], [0, 0.66, 0, -0.82, 0.12, 0.82]],
+  litter: [[0, 0.85, 0.02, -0.23, 0.34, 0.23], [0, 0.55, -0.21, -0.035, 0.55, 0.035]], container: [[0, 0.8, 0, 0.6, 0.8, 0.6]], wheelie: [[0, 0.55, 0, 0.29, 0.53, 0.33]], reader: [[0, 1.35, 0, 0.08, 0.14, 0.04], [0, 0.61, 0, 0.035, 0.61, 0.035]],
+  planter: [[0, 0.23, 0, 0.5, 0.23, 0.21], [0, 0.57, 0, 0.42, 0.11, 0.13]], flowers: [[0, 0.14, 0, -0.32, 0.14, 0.32]], sandpit: [[0, 0.12, 0, 0.75, 0.12, 0.75]],
+  // More than two bodies are thrown two at a time: a swing's beam and its ends, a pergola's beams, posts and rafters.
+  swing: [[0, 2.12, 0, 1.2, 0.05, 0.05], [-1.14, 1.06, 0, 0.05, 1.06, 0.24], [1.14, 1.06, 0, 0.05, 1.06, 0.24]],
+  pergola: [[0, 2.24, -0.75, 1.25, 0.06, 0.05], [0, 2.24, 0.75, 1.25, 0.06, 0.05], [-1.12, 1.11, -0.75, 0.055, 1.11, 0.055], [1.12, 1.11, -0.75, 0.055, 1.11, 0.055], [-1.12, 1.11, 0.75, 0.055, 1.11, 0.055], [1.12, 1.11, 0.75, 0.055, 1.11, 0.055], [-0.44, 2.34, 0, 0.03, 0.04, 0.95], [0.44, 2.34, 0, 0.03, 0.04, 0.95]],
 };
 /** What comes in more than one colour: bicycles, parasols, the coats and jumpers people wear. */
-const CLOTHES = ['#2b3442', '#5a2f2d', '#a3967f', '#46544a', '#74787e', '#b9b3a6', '#26282b', '#6f5641', '#4d5b70', '#50483f', '#5f6152', '#3a3f47', '#735457', '#8d877c'], COLOURS: Partial<Record<ThingKind, readonly string[]>> = { bike: ['#23372f', '#7d2722', '#2b4a68', '#c2c6c8', '#26272a', '#4c7a70', '#d6cdb8', '#a9762b'], cafe: ['#e9e2d2', '#e9e2d2', '#8e2f2a', '#3c5b4b', '#d9b36a'], walker: CLOTHES, person: CLOTHES, caller: CLOTHES }, PEOPLE: ReadonlySet<ThingKind> = new Set(['walker', 'person', 'caller']);
+const CLOTHES = ['#2b3442', '#5a2f2d', '#a3967f', '#46544a', '#74787e', '#b9b3a6', '#26282b', '#6f5641', '#4d5b70', '#50483f', '#5f6152', '#3a3f47', '#735457', '#8d877c'], COLOURS: Partial<Record<ThingKind, readonly string[]>> = { bike: ['#23372f', '#7d2722', '#2b4a68', '#c2c6c8', '#26272a', '#4c7a70', '#d6cdb8', '#a9762b'], cafe: ['#e9e2d2', '#e9e2d2', '#8e2f2a', '#3c5b4b', '#d9b36a'], walker: CLOTHES, person: CLOTHES, caller: CLOTHES,
+  litter: ['#2f4a3a'], container: ['#2f6b45'], wheelie: ['#3d4347'], reader: ['#5b6166'], planter: ['#8a5a41'], flowers: ['#c8496b'], sandpit: ['#9a7450'], swing: ['#9a7450'], pergola: ['#8d7459'] }, PEOPLE: ReadonlySet<ThingKind> = new Set(['walker', 'person', 'caller']);
 function none(): THREE.BufferGeometry { const g = new Solid({ tone: 4, look: 4 }).geometry(); g.setIndex([]); return g; }
 
 /**
@@ -94,6 +121,8 @@ const LEAVES: Record<Season, readonly [Rgb, Rgb, Rgb]> = {
   summer: [[1.03, 0.94, 1.12], [1.03, 0.95, 1.1], [1.03, 0.94, 1.12]], autumn: [[3.0, 1.45, 0.7], [3.3, 0.8, 0.8], [1.8, 0.95, 0.8]],
 };
 type Rgb = readonly [number, number, number];
+/** The leaf picture's green turned into the brown of a flower bed in winter. */
+const WITHERED: Rgb = [1.7, 0.74, 0.8];
 
 export type Crowd = THREE.LOD & { stats: () => number; still: number; load: (anisotropy: number) => Promise<void>; setSeason: (s: Season) => void; dispose: () => void; changed: () => void };
 
@@ -159,28 +188,29 @@ export function buildCrowd(spec: StreetSpec, light: StreetLight, quality: Qualit
     } else if (l.kind === 'park') { add('park', e, y(e, n), n, 0, [1, l.height / 3.6, 1], l.height); lit.push(items.length - 1); stands([items.at(-1)!.at], 0.3, l.height); cast(new THREE.Vector3(e, y(e, n), -n), 0, [0, l.height / 2, 0, 0.05, l.height / 2, 0.05], [0, l.height * 0.93, 0, -0.2, l.height * 0.06, 0.2]); }
     else { const w = (l.angle * Math.PI) / 180, pe = e - Math.sin(w) * 0.9, pn = n - Math.cos(w) * 0.9; add('post', e, y(pe, pn), n, facing(l.angle) - Math.PI / 2, [1, 1, 1], l.height, '#ffffff', [0, 0, 0, l.height]); lit.push(items.length - 1); stands([items.at(-1)!.at, new THREE.Vector3(pe, y(pe, pn), -pn)], 0.3, l.height + 0.4); blob(pe, pn, 0.3, 0.3, 0, 0.6); cast(new THREE.Vector3(e, y(pe, pn), -n), facing(l.angle) - Math.PI / 2, [-0.9, l.height / 2 + 0.3, 0, 0.055, l.height / 2 + 0.3, 0.055], [0, l.height + 0.1, 0, -0.26, 0.1, 0.26]); }
   });
-  const THING: Record<ThingKind, [string, number, number]> = { bin: ['bin', 0.4, 0.4], bench: ['bench', 0.5, 1.15], bike: ['bike', 0.85, 0.3], stand: ['stand', 0.12, 0.5], sign: ['sign', 0.14, 0.14], box: ['box', 0.32, 0.6], bollard: ['bollard', 0.12, 0.12], signal: ['signal', 0.18, 0.18], hedge: ['hedge', 0.5, 1.2], table: ['table', 0.95, 1.0], shelter: ['shelter', 1.75, 1.75], dome: ['dome', 0.75, 0.75], cafe: ['cafe', 1.1, 1.1], walker: ['man', 0.86, 0.72], person: ['long', 0.74, 0.74], caller: ['long', 0.74, 0.74] };
   // A machine without a graphics card keeps to what stood there before: no people, no cafés, nothing more to fetch.
   const life = (k: ThingKind) => k === 'cafe' || PEOPLE.has(k), all = drawsPlain() ? spec.things.filter((t) => !life(t.kind)) : [...spec.things, ...passersBy(spec)];
   const folk: { item: number; at: THREE.Vector3; turn: number; wide: number; tall: number; who: number; slope: [number, number] }[] = [], who = [...WALKING[quality], ...STANDING[quality]];
   // A bicycle's shadow is its outline too, kept a little smaller in the sheet so that its length fits.
   const bikes: typeof folk = [];
   let walkers = 0;
-  all.forEach((t, i) => {
-    const [e, n] = t.at, [first, l, w] = THING[t.kind], turn = facing(t.angle), own = COLOURS[t.kind], person = PEOPLE.has(t.kind);
+  all.forEach((t, i) => pieces(t).forEach(([e, n], k) => {
+    // The first of a row has the numbers its thing always had, so no colour or coat changes; each further one has its own.
+    const id = i + k * 4096, [first, l, w] = THING[t.kind], turn = facing(t.angle), own = COLOURS[t.kind], person = PEOPLE.has(t.kind);
     // Nobody is quite like the next: which of them, how tall and how broad.
-    const some = (t.kind === 'walker' ? WALKING : STANDING)[quality], step = t.kind === 'walker' ? walkers++ : 0, name = person ? some[(t.kind === 'walker' ? step + (step >> 2) : Math.floor(chance(i, 21) * some.length)) % some.length]! : first, tall = person ? 0.89 + 0.17 * chance(i, 6) : 1, wide = person ? tall * (0.95 + 0.1 * chance(i, 22)) : 1;
+    const some = (t.kind === 'walker' ? WALKING : STANDING)[quality], step = t.kind === 'walker' ? walkers++ : 0, name = person ? some[(t.kind === 'walker' ? step + (step >> 2) : Math.floor(chance(id, 21) * some.length)) % some.length]! : first, tall = person ? 0.89 + 0.17 * chance(id, 6) : 1, wide = person ? tall * (0.95 + 0.1 * chance(id, 22)) : 1;
     // Which step of the walk (never the same as the last one or the one before), and which hair: short, long, a knot, a hat.
-    const pose: Item['body'] = person ? [STRIDE[name] ?? 0, t.kind === 'walker' ? STEPS[step % STEPS.length]! : 1, (WOMEN.has(name) ? [0, 1, 2, 0, 0, 3] : [0, 0, 0, 3, 0, 1])[Math.floor(chance(i, 23) * 6)]! + 0.02 + 0.96 * chance(i, 24), WOMEN.has(name) ? -1.53 : -1.6] : [1, 0, 0, 0];
-    add(name, e, y(e, n), n, turn, [wide, tall, wide], t.kind === 'shelter' || t.kind === 'cafe' ? 3 : 1.6, own ? own[Math.floor(chance(i, 4) * own.length)] : '#ffffff', pose);
-    if (person) items.at(-1)!.color.multiplyScalar(0.8 + 0.4 * chance(i, 25));
+    const pose: Item['body'] = person ? [STRIDE[name] ?? 0, t.kind === 'walker' ? STEPS[step % STEPS.length]! : 1, (WOMEN.has(name) ? [0, 1, 2, 0, 0, 3] : [0, 0, 0, 3, 0, 1])[Math.floor(chance(id, 23) * 6)]! + 0.02 + 0.96 * chance(id, 24), WOMEN.has(name) ? -1.53 : -1.6] : [1, 0, 0, 0];
+    const hex = t.colors?.[k % t.colors.length] ?? (own ? own[Math.floor(chance(id, 4) * own.length)]! : '#ffffff'), c = new THREE.Color(hex);
+    add(t.kind === 'container' && slotted(c) ? 'slot' : name, e, y(e, n), n, turn, [wide, tall, wide], t.kind === 'shelter' || t.kind === 'cafe' || AIRY.has(t.kind) ? 3 : 1.6, hex, t.kind === 'flowers' ? [c.r, c.g, c.b, 0] : pose);
+    if (person) items.at(-1)!.color.multiplyScalar(0.8 + 0.4 * chance(id, 25));
     if (person) stands([items.at(-1)!.at], 0.3, 2); else standsLong(turn, l, w);
-    blob(e, n, l, w, turn, person ? 1 : 0.75, person ? 2 : 0);
+    blob(e, n, l, w, turn, person ? 1 : AIRY.has(t.kind) ? 0.25 : 0.75, person ? 2 : ROUND.has(t.kind) ? 1 : 0);
     const body = BODIES[t.kind];
-    if (body) cast(new THREE.Vector3(e, y(e, n), -n), turn, ...body);
+    if (body) for (let j = 0; j < body.length; j += 2) cast(new THREE.Vector3(e, y(e, n), -n), turn, body[j]!, body[j + 1]);
     if (rich && t.kind === 'bike' && Math.hypot(e, n) < 150) bikes.push({ item: items.length - 1, at: new THREE.Vector3(e, y(e, n), -n), turn, wide: 1 / BIKE_K, tall: 1 / BIKE_K, who: who.length, slope: [(groundAt(spec.ground, e + 1, n) - groundAt(spec.ground, e - 1, n)) / 2, (groundAt(spec.ground, e, n - 1) - groundAt(spec.ground, e, n + 1)) / 2] });
     if (person) folk.push({ item: items.length - 1, at: new THREE.Vector3(e, y(e, n), -n), turn, wide, tall, who: who.indexOf(name), slope: [(groundAt(spec.ground, e + 1, n) - groundAt(spec.ground, e - 1, n)) / 2, (groundAt(spec.ground, e, n - 1) - groundAt(spec.ground, e, n + 1)) / 2] });
-  });
+  }));
 
   // ---------- materials
   const lod = new THREE.LOD() as Crowd, drop: { dispose: () => void }[] = [];
@@ -210,6 +240,7 @@ ${rich ? CAR_SHAPE : ''}
     color: /* glsl */ `
   { ${rich ? 'stCoat = 0.0; stGlassy = 0.0; stThrough = 0.0;' : ''} stPane = 0.0; float kind = floor(vLook.z + 0.5); vec3 c = vTone; stMirror = 0.0; stGlow = vec3(0.0);
     if (kind == 1.0) { c *= vPaint; stMirror = 0.95; }
+    else if (kind == ${TINT}.0) c *= vPaint; // a bin, a planter, a frame of timber: its own colour, matte
     else if (kind == 2.0) { c = vec3(0.011, 0.0125, 0.0145); stMirror = 2.3; stPane = 1.0; } // a car's window: dark and without a colour of its own, with the sky in it
     else if (kind == 3.0) { stMirror = 0.8; }
     else if (kind == 4.0) { stMirror = 0.9; }
@@ -220,7 +251,7 @@ ${rich ? CAR_SHAPE : ''}
     else if (kind == 11.0) { float w = fract(dot(vPaint, vec3(13.1, 47.7, 91.3))); c *= w < 0.34 ? vec3(0.018, 0.012, 0.009) : w < 0.66 ? vec3(0.05, 0.028, 0.014) : w < 0.8 ? vec3(0.17, 0.115, 0.05) : w < 0.88 ? vec3(0.11, 0.035, 0.014) : vec3(0.2, 0.195, 0.19); }
     else if (kind == 12.0) { float w = fract(dot(vPaint, vec3(61.7, 23.9, 53.3))); c *= w < 0.5 ? vec3(0.58, 0.34, 0.24) : w < 0.75 ? vec3(0.44, 0.25, 0.16) : w < 0.9 ? vec3(0.24, 0.12, 0.07) : vec3(0.1, 0.05, 0.03); }
     else if (kind == 13.0) { float w = fract(dot(vPaint, vec3(83.1, 11.9, 41.3))); c *= w < 0.3 ? vec3(0.12, 0.055, 0.025) : w < 0.5 ? vec3(0.025) : w < 0.65 ? vec3(0.22, 0.05, 0.04) : w < 0.8 ? vec3(0.05, 0.09, 0.12) : vec3(0.3, 0.24, 0.15); } // a bag, a scarf
-    if (kind > 8.5 && kind < 13.5) c += stNight * vec3(0.02, 0.022, 0.026) * (1.0 - smoothstep(0.02, 0.1, max(c.r, max(c.g, c.b)))); // black cloth is a dark grey once a lamp falls on it
+    if (kind > 8.5 && kind < ${TINT}.5) c += stNight * vec3(0.02, 0.022, 0.026) * (1.0 - smoothstep(0.02, 0.1, max(c.r, max(c.g, c.b)))); // black cloth is a dark grey once a lamp falls on it
     ${rich ? CAR_COLOR : ''}
     c = mix(c, vec3(0.8, 0.83, 0.88), stSnow * smoothstep(0.55, 0.85, vStN.y) * (kind == 5.0 ? 0.0 : 0.93));
     stMirror *= 1.0 - 0.85 * stSnow * smoothstep(0.55, 0.85, vStN.y);
@@ -240,13 +271,14 @@ ${rich ? CAR_SHAPE : ''}
   // Every instanced draw brings its own colour; three only declares it for `vColor`, which is not wanted here.
   const seen = things.onBeforeCompile;
   things.onBeforeCompile = (s, r) => { seen(s, r); s.vertexShader = s.vertexShader.replace('attribute vec4 body;', 'attribute vec4 body;\n#ifndef USE_INSTANCING_COLOR\n#define instanceColor vec3(1.0)\n#endif\n'); };
-  const bark = { value: plain('#867a6f') }, leaf = { value: noLeaves() as THREE.Texture }, spray = { value: noLeaves() as THREE.Texture }, soft = { value: 0 }, bushTint = { value: new THREE.Color(1, 1, 1) }, leafTint = { value: new THREE.Color(1, 1, 1) }, cherryTint = { value: new THREE.Color(1, 1, 1) }, sheet = { value: plain('#000000') as THREE.Texture }, outlines = { value: plain('#000000') as THREE.Texture };
+  const bark = { value: plain('#867a6f') }, leaf = { value: noLeaves() as THREE.Texture }, spray = { value: noLeaves() as THREE.Texture }, soft = { value: 0 }, bushTint = { value: new THREE.Color(1, 1, 1) }, leafTint = { value: new THREE.Color(1, 1, 1) }, cherryTint = { value: new THREE.Color(1, 1, 1) }, flowerTint = { value: new THREE.Color(1, 1, 1) }, bloom = { value: 1 }, sheet = { value: plain('#000000') as THREE.Texture }, outlines = { value: plain('#000000') as THREE.Texture };
   // Where the picture has more than one point a pixel, a leaf's edge covers a part of them and is soft. The picture under it keeps its own alpha.
   const cut = () => new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, alphaToCoverage: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.ZeroFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneFactor });
   const isTree = (name: string) => name === 'lime' || name === 'cherry';
   const wood = (name: string) => outside(cut(), light, {
-    key: 'wood', rise: '(instanceMatrix * vec4(transformed, 1.0)).y - instanceMatrix[3].y', off: 0.3, uniforms: { stBark: bark, stLeaf: isTree(name) ? spray : leaf, stSoft: soft, stLeafTint: name === 'cherry' ? cherryTint : name === 'bush' || name === 'hedge' ? bushTint : leafTint, stCrown: { value: new THREE.Vector3(...(name === 'lime' || name === 'cherry' ? CROWN[name] : [0, 0, 0])) } },
+    key: 'wood', rise: '(instanceMatrix * vec4(transformed, 1.0)).y - instanceMatrix[3].y', off: 0.3, uniforms: { stBark: bark, stLeaf: isTree(name) ? spray : leaf, stSoft: soft, stBloom: bloom, stLeafTint: name === 'cherry' ? cherryTint : name === 'bush' || name === 'hedge' ? bushTint : name === 'flowers' ? flowerTint : leafTint, stCrown: { value: new THREE.Vector3(...(name === 'lime' || name === 'cherry' ? CROWN[name] : [0, 0, 0])) } },
     vertexHead: 'uniform vec3 stSunTo; uniform vec3 stCrown; varying float vSelf; attribute vec4 tone; attribute vec4 look; attribute vec4 body; attribute vec2 uv1x; varying vec3 vTone; varying float vKind; varying vec2 vLeafUv; varying float vTree;', vertex: /* glsl */ `vTone = tone.rgb; vKind = look.z; vLeafUv = uv1x; vTree = body.w; vSelf = 1.0;
+  if (look.z > ${TINT - 0.5}) vTone *= body.rgb; // a flower: its clump's own colour
   #ifdef USE_INSTANCING
   // How much of its own crown the sun has to come through before it gets here: the far side and the inside are darker, with no edge anywhere.
   if (stCrown.y > 0.0) {
@@ -255,10 +287,11 @@ ${rich ? CAR_SHAPE : ''}
     vSelf = 0.1 + 0.9 * exp(-((-b + sqrt(b * b - a * c)) / a) / (stCrown.y * 0.62));
   }
   #endif`,
-    fragmentHead: 'varying vec3 vTone; varying float vKind; varying vec2 vLeafUv; varying float vTree; varying float vSelf; uniform sampler2D stBark; uniform sampler2D stLeaf; uniform vec3 stLeafTint; uniform float stSoft; float stThin;\n// No two shrubs side by side are of one kind: a dark evergreen, a plain green, a grey-green, a yellow one.\nvec3 stShrub(float w) { return w < 0.28 ? vec3(0.62, 0.8, 0.72) : w < 0.56 ? vec3(1.0, 1.06, 0.9) : w < 0.8 ? vec3(1.3, 1.3, 1.75) : vec3(1.75, 1.5, 0.7); }',
+    fragmentHead: 'varying vec3 vTone; varying float vKind; varying vec2 vLeafUv; varying float vTree; varying float vSelf; uniform sampler2D stBark; uniform sampler2D stLeaf; uniform vec3 stLeafTint; uniform float stSoft; uniform float stBloom; float stThin;\n// No two shrubs side by side are of one kind: a dark evergreen, a plain green, a grey-green, a yellow one.\nvec3 stShrub(float w) { return w < 0.28 ? vec3(0.62, 0.8, 0.72) : w < 0.56 ? vec3(1.0, 1.06, 0.9) : w < 0.8 ? vec3(1.3, 1.3, 1.75) : vec3(1.75, 1.5, 0.7); }',
     color: /* glsl */ `
   { vec3 c = vTone; stThin = 0.0; vec2 dx = dFdx(vLeafUv), dy = dFdy(vLeafUv);
-    if (vKind > 6.5) { vec4 l = textureGrad(stLeaf, vLeafUv, dx, dy); 
+    if (vKind > ${TINT - 0.5}) { if (stBloom < 0.5) discard; stThin = 1.0; } // a bloom, gone in winter; light comes through it as through a leaf
+    else if (vKind > 6.5) { vec4 l = textureGrad(stLeaf, vLeafUv, dx, dy); 
       // A spray seen from its side would be a hard line: it goes instead.
       float a = l.a * smoothstep(0.04, 0.3, abs(dot(normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))), normalize(vViewPosition))));
       a = stSoft > 0.5 ? clamp((a - ${CUT}) / max(fwidth(a), 0.02) + 0.5, 0.0, 1.0) : step(${CUT}, a); if (a < 0.02) discard;
@@ -497,6 +530,9 @@ ${rich ? CAR_SHAPE : ''}
 
   // ---------- files
   let leafAsked = false, grown = false, gone = false, season: Season = seasonOf(new Date().getMonth() + 1, spec.latitude), asked = '', anis = 4;
+  /** Flower beds need no tree: their season is set straight away. In winter the blooms are gone and a brown clump stays. */
+  const flowering = () => { bloom.value = season === 'winter' ? 0 : 1; flowerTint.value.setRGB(...(season === 'winter' ? WITHERED : LEAVES[season][2])); };
+  flowering();
   const swap = (kind: number, j: number, g: THREE.BufferGeometry) => { const s = sets[kind]![j]!; dress(g, byKind[kind]!, !!list[kind]!.wood); s.mesh.geometry.dispose(); s.mesh.geometry = g; s.tris = (g.index?.count ?? 0) / 3; levels[kind]!.levels[j]!.tris = s.tris; stale = true; };
   const fetchMeshes = async (file: string, real: string) => { const p = await pack(real); if (gone) return; list.forEach((s, k) => { if (byKind[k]) s.looks.forEach((l, j) => { const m = l.file === file && l.mesh ? p.get(l.mesh) : undefined; if (m) swap(k, j, file === 'people' ? ready(geometryOf(m), true) : geometryOf(m)); }); }); };
   const outline = () => { if (!gone && shades.length) wear(outlines, outlineSheet([...who.map((n) => { const k = of(n); return sets[k]![list[k]!.looks.findIndex((l) => l.mesh?.endsWith('-far'))]!.mesh.geometry; }), ...(bikes.length ? [airBike().scale(BIKE_K, BIKE_K, BIKE_K)] : [])])); };
@@ -505,7 +541,7 @@ ${rich ? CAR_SHAPE : ''}
     const bare = season === 'winter', name = bare ? 'trees-bare' : 'trees-leaf';
     const [lime, cherry, bush] = LEAVES[season];
     leafTint.value.setRGB(...lime); cherryTint.value.setRGB(...cherry); bushTint.value.setRGB(...bush);
-    if ((byKind[of('bush')] || byKind[of('hedge')]) && !leafAsked) { leafAsked = true; wear(leaf, spraySheet()); }
+    if ((byKind[of('bush')] || byKind[of('hedge')] || byKind[of('flowers')]) && !leafAsked) { leafAsked = true; wear(leaf, spraySheet()); }
     if (!byKind[0] && !byKind[1]) return;
     if (asked === name) return;
     asked = name;
@@ -514,7 +550,7 @@ ${rich ? CAR_SHAPE : ''}
     wear(spray, spraySheet(bare));
     await tile(`${STREET_FILES}${name}-cards.webp`, true, anis).then((t) => { t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; if (asked === name) wear(sheet, t); else t.dispose(); }, () => {});
   };
-  lod.setSeason = (s) => { if (s === season) return; season = s; if (asked) void grow().then(wake); };
+  lod.setSeason = (s) => { if (s === season) return; season = s; flowering(); if (asked) void grow().then(wake); };
   lod.load = async (an) => {
     anis = an;
     await Promise.allSettled([
@@ -584,7 +620,8 @@ export function gardens(spec: StreetSpec): ((StreetTree | { kind: 'bench'; at: P
 /** A real street's data knows no people: a few walk on its pavements, clear of all that stands there. None where the data has its own. */
 export function passersBy(spec: StreetSpec): StreetThing[] {
   if (spec.things.some((t) => PEOPLE.has(t.kind))) return [];
-  const out: StreetThing[] = [], taken: { at: P2; r: number }[] = [...spec.things.map((t) => ({ at: t.at, r: t.kind === 'hedge' || t.kind === 'table' || t.kind === 'shelter' ? 2 : 1 })), ...spec.lamps.map((l) => ({ at: l.at, r: 0.9 })), ...spec.trees.map((t) => ({ at: t.at, r: t.kind === 'bush' ? t.crown + 0.4 : 0.9 })), ...spec.cars.map((c) => ({ at: c.at, r: 2.4 }))];
+  const big: ReadonlySet<ThingKind> = new Set(['hedge', 'table', 'shelter', 'sandpit', 'swing', 'pergola']);
+  const out: StreetThing[] = [], taken: { at: P2; r: number }[] = [...spec.things.flatMap((t) => pieces(t).map((at) => ({ at, r: big.has(t.kind) ? 2 : 1 }))), ...spec.lamps.map((l) => ({ at: l.at, r: 0.9 })), ...spec.trees.map((t) => ({ at: t.at, r: t.kind === 'bush' ? t.crown + 0.4 : 0.9 })), ...spec.cars.map((c) => ({ at: c.at, r: 2.4 }))];
   spec.streets.filter(hasKerb).forEach((s, si) => s.line.slice(1).forEach((b, i) => {
     const a = s.line[i]!, l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, ux = (b[0] - a[0]) / l, uy = (b[1] - a[1]) / l, way = (Math.atan2(ux, uy) * 180) / Math.PI;
     for (let t = 3, k = 0; t < l - 2 && out.length < 110; t += 5.5, k++) for (const e of [1, -1]) {
