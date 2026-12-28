@@ -96,6 +96,15 @@ describe('a wall with fronts', () => {
     expect(bays([{ kind: 'shop', width: 19 }])).toBe(0);
   });
 
+  it('keeps a name under the floor above where the pavement stands high on a slope', () => {
+    // The house's foot is 2 m under the pavement, so a sign at its usual height would lie over the first floor's windows.
+    const sign = { text: 'Tinderleaf Books', how: 'board', font: 'sans', color: '#eeeeee', back: '#222222', size: 0.28, z: 3.02 };
+    const s = made(read([house(-6, 12, [front(0, { signs: [sign] })], { base: -2, eaves: 14 })]));
+    const top = Math.max(...corners(mesh(s, 'street-fronts')!, 'frontId').map((c) => c.y));
+    expect(top).toBeLessThanOrEqual(-2 + 3.8 + 0.6 + 0.01);
+    s.dispose();
+  });
+
   it('goes with its house when that steps aside', () => {
     const s = made(read([house(-6, 12, [front(-3)]), house(10, 12, [front(16)])])), fronts = mesh(s, 'street-fronts')!;
     const houses = new Map(corners(mesh(s, 'street-walls-plaster')!, 'wallAt').map((c) => [c.at[3], c.x > 8]));
@@ -140,6 +149,13 @@ describe('the mesh of the fronts', () => {
     const s = made(spec);
     expect(mesh(s, 'street-bits')!.geometry.index!.count).toBeLessThan(bits);
     expect(compiled(mesh(s, 'street-fronts')!).fragmentShader).not.toContain('stGym');
+    s.dispose();
+  });
+
+  it('draws an office with a room behind its frosted glass, not a shop\'s shelves', () => {
+    const s = made(read([house(-6, 12, [front(0, { trade: 'office' })])]));
+    expect(TRADES[4]).toBe('office');
+    expect(compiled(mesh(s, 'street-fronts')!).fragmentShader).toContain('trade > 3.5 && trade < 4.5');
     s.dispose();
   });
 

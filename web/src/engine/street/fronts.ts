@@ -284,8 +284,8 @@ export class Fronts {
     const most = Math.max(0.2, how === 'blade' ? 1.6 : wall.length - 0.04);
     let size = sign.size, w = Math.min(most, board && sign.wide !== null ? sign.wide : (caps + pad) * size);
     if (caps * size > w) size = w / (caps + pad);
-    // Nothing hangs over the eaves.
-    const roof = Math.max(1, wall.base + wall.eaves - py);
+    // Nothing hangs over the eaves, or climbs the windows of the floor above: where the pavement stands high on a slope the name comes down.
+    const roof = Math.max(1, wall.base + Math.min(wall.eaves, wall.ground + 0.6) - py);
     if ((SIGN_ROW + 2 * edge) * size > roof) size = roof / (SIGN_ROW + 2 * edge);
     if (!board || sign.wide === null) w = Math.min(most, (caps + pad) * size);
     const h = (SIGN_ROW + 2 * edge) * size, z0 = Math.min(roof - h, Math.max(0, sign.z - (SIGN_PAD + edge) * size));
@@ -530,8 +530,8 @@ const FRONT_COLOR = (plain: boolean): string => /* glsl */ `
         vec3 lamp = r6.rgb * lit * mix(max(0.12, 0.34 * dot(day, vec3(0.333))) * step(kind, 1.5), kind < 1.5 ? 1.7 : 1.15, stNight) * stGlowK * wider;
         vec3 dir3 = vec3(vt.xy, vz), behind;
         bool goods = kind < 0.5 && trade < 7.5, gym = kind < 1.5 && (kind > 0.5 || (trade > 7.5 && trade < 8.5));
-        if (goods && trade > 5.5) {
-          // A cafe and a salon have no shelves round them: a room, with what stands in the window before it.
+        if (goods && (trade > 5.5 || (trade > 3.5 && trade < 4.5))) {
+          // An office, a cafe and a salon have no shelves round them: a room, with what stands in the window before it.
           vec3 room = stRoom(g, dir3, vec2(-hw - 0.5, 0.0), vec2(hw + 0.5, max(y1 + 0.35, 2.9)), s1, s2, s3, lamp, day * 0.2);
           float r = 0.42 / max(dir3.z, 0.1); vec2 o = g + dir3.xy * r; vec4 show = stShow(vec2(o.x + r6.a * 19.0, o.y - max(y0, 0.0) - 0.05), trade, r6.a * 19.0, wide);
           behind = mix(room, show.rgb * (day * 0.44 + lamp * 0.62), show.a * step(0.0, o.y - max(y0, 0.0) - 0.05));
