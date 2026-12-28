@@ -111,6 +111,13 @@ WORKER_RESERVE_SECONDS = 20.0
 # A model call is not started with less time than this left after the reserve: it could not finish.
 MIN_CALL_SECONDS = 20.0
 
+# A mood idea (mood/job.py) is a few words and a short answer: it has none of a room read's settings. All its tries
+# together end inside the 90 s the app waits (web/src/state/mood.ts), so the SDK does not try again on its own.
+MOOD_EFFORT: Final = "low"
+MOOD_MAX_OUTPUT_TOKENS = 12_000  # thinking included; a scene for MOOD_LAMPS_MAX lamps fits
+MOOD_SECONDS = 75.0
+MOOD_SDK_RETRIES = 0
+
 # Furniture kinds the engine draws (web/src/lib/catalog.ts FURNITURE_CATALOG). Keep in step with it.
 FurnitureKind = Literal[
     "sofa", "armchair", "coffee_table", "tv_console", "tv", "bookshelf",

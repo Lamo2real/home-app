@@ -1,6 +1,6 @@
 import {
-  AlertTriangle, ChevronDown, ExternalLink, House, Lamp, LogIn, LogOut, Move, PencilRuler, RefreshCw,
-  ChevronRight, Download, KeyRound, Lightbulb, ListChecks, Mail, MailX, Palette, Plug, Trash2, Unlink, WifiOff, Sun,
+  AlarmClock, AlertTriangle, ChevronDown, ExternalLink, House, Lamp, LogIn, LogOut, Move, PencilRuler, RefreshCw,
+  ChevronRight, Download, KeyRound, Lightbulb, ListChecks, Mail, MailX, Palette, Plug, Trash2, Unlink, WifiOff, Sun, Star, ToggleRight,
 } from 'lucide-react';
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import { noteAccount } from '../../lib/account';
@@ -643,6 +643,21 @@ export function HelpScreen() {
       q: 'Change all the lamps at once', Icon: Palette,
       a: 'Open Scenes and tap one. All the lamps change together. You can make your own scenes there too.',
       button: { label: 'Open Scenes', go: () => navigate('/scenes') },
+    },
+    {
+      q: 'One press for a room: my buttons', Icon: Star,
+      a: 'Open a room, set how bright and how warm, then press Keep this. It becomes a button on Home. You can also press New button. To change or delete a button, open Scenes and find My buttons.',
+      button: { label: 'Open Home', go: () => navigate('/') },
+    },
+    {
+      q: 'Lamps on or off at a time: the Clock', Icon: AlarmClock,
+      a: 'Open the Clock. Press Wake up, Go to sleep or Every day. To switch off later, pick a room under Lamps off in, then press how many minutes.',
+      button: { label: 'Open the Clock', go: () => navigate('/clock') },
+    },
+    {
+      q: 'Wall switches and sensors', Icon: ToggleRight,
+      a: 'Open Switches and sensors to see them, name them and check their batteries. You can turn a motion sensor on or off there. What a switch’s buttons do, and which lamps a sensor switches, is set in the Hue app.',
+      button: { label: 'Open Switches and sensors', go: () => navigate(settingsPath('devices')) },
     },
     {
       q: 'Show me my steps again', Icon: ListChecks,

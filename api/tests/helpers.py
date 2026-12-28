@@ -75,10 +75,12 @@ class Stub:
         self.answers = list(answers)
         self.calls: list[dict[str, Any]] = []
         self.timeouts: list[float] = []
+        self.retries: list[int] = []
         self.messages = self
 
-    def factory(self, timeout: float) -> Stub:
+    def factory(self, timeout: float, max_retries: int = 1) -> Stub:
         self.timeouts.append(timeout)
+        self.retries.append(max_retries)
         return self
 
     def create(self, **kwargs: Any) -> Message:

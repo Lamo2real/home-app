@@ -228,7 +228,8 @@ for an exact one (`ui/parts/light-keys.tsx`, `ui/parts/NumberPad.tsx`). The room
 words under the name say what the lamp says it is doing: "Waiting for the lamp" until it has answered.
 The switch stands in the row of the name on every screen; only a lamp that has not answered has words over it. Brightness stands between a small sun and a big one.
 Warmth is a word ("Warm white") on a dimmer between a candle and a snowflake (the sun means bright, on the dimmer over it). The exact kelvin, how high the lamp hangs and whether it
-answered are behind the small **Details**; on a small screen the panel scrolls to them. On a phone the sheet covers less than half of the screen.
+answered are behind the small **Details**; on a small screen the panel scrolls to them. On a phone the sheet covers less than half of the screen. There, on Home, a **Colour** key under the brightness
+opens the colours on their own page, and the name, switch and Close stay at the top while the panel scrolls.
 
 Over the beads: **Colours of <scene>**, those of the scene that is on in the lamp's room (a Hue app scene first), or
 else **From your scenes** (`ui/lamp/SceneColours.tsx`); several lamps picked at once have the same row. While a moving

@@ -28,6 +28,7 @@ export function TermsPage() {
           <li>Your home: your floor plan, rooms, lamps, scenes and settings.</li>
           <li>Where your home is, if you tell Lumen. It is for the sun and the weather.</li>
           <li>Pictures you add. The ones Lumen only needs to read are deleted after 30 days. Your floor plan picture and your room and window photos stay until you delete them.</li>
+          <li>What you type in Tell me a mood, and the idea you get back. They are deleted after about a day.</li>
           <li>A key to your Hue lights, if you connect them. Lumen never sees your Hue password.</li>
           <li>Notes of what Lumen did and what went wrong, to fix faults. They are deleted after 30 days.</li>
         </ul>
@@ -39,7 +40,7 @@ export function TermsPage() {
         <h2>Other companies that help</h2>
         <ul>
           <li><b>Amazon Web Services</b> runs Lumen’s computers, in Sweden, and sends the emails with your codes and passwords.</li>
-          <li><b>Claude</b>, an AI made by Anthropic and run by Amazon, reads your floor plan and photos when you ask Lumen to draw your home. This can happen outside the EU.</li>
+          <li><b>Claude</b>, an AI made by Anthropic and run by Amazon, reads your floor plan and photos when you ask Lumen to draw your home. When you use Tell me a mood, it reads the words you type, the names of your rooms and lamps, and what each lamp can do. This can happen outside the EU.</li>
           <li><b>Philips Hue</b> switches your lamps, if you connect them.</li>
           <li><b>Open-Meteo</b> tells the weather. It gets your place, rounded to about 1 kilometre.</li>
           <li><b>OpenStreetMap</b>, <b>Overpass</b> and <b>Esri</b> give the maps, the buildings and the pictures from above. They get the address you search for, the place you look at and where your home is.</li>

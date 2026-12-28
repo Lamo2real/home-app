@@ -5,7 +5,7 @@
 .device-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .device-row + .device-row { box-shadow: var(--sh-row); }
 .device-open {
-  flex: 1; min-width: 0; display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 12px; align-items: center;
+  flex: 1; min-width: 0; display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: 12px; align-items: center;
   min-height: 64px; padding: 8px 4px; text-align: left; border-radius: var(--r2); color: var(--ink);
 }
 .device-sign {

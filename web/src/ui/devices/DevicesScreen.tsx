@@ -2,6 +2,7 @@
  * Settings, Switches and sensors, at /settings/devices (docs/DEVICES.md): everything the bridge knows as a row, keys to
  * show one kind, a sensor's switch in its row, and the sheet of one. The rows and the loading are the room screen's too.
  */
+import { ChevronRight } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { Device } from '../../../../shared/contract';
 import { navigate, useApp, useAppStore } from '../context';
@@ -82,6 +83,7 @@ export function DeviceRows({ devices, onOpen }: { devices: readonly Device[]; on
                   </span>
                 ))}
               </span>
+              <ChevronRight className="set-row-go" size={20} aria-hidden="true" />
             </button>
             {d.motion && (
               <span className="device-toggle">

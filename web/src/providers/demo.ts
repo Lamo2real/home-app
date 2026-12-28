@@ -271,9 +271,23 @@ export class DemoProvider implements Provider {
           const l = this.home.lights.find((x) => x.id === id);
           if (l?.reachable) apply(l, c);
         }
+        // A new colour or white, or off, ends what moves there, as on a real bridge. Brightness and a blink do not.
+        if (c.on === false || c.mirek !== undefined || c.xy || c.gradient || c.effect) this.stopMoving(ids);
       });
     }
     return results;
+  }
+
+  /** Whether a scene's room or zone has one of these lamps. */
+  private covers(scene: { roomId?: string | null; zoneId?: string | null }, lampIds: string[]): boolean {
+    const group = [...this.home.rooms, ...(this.home.hueZones ?? [])].find((g) => g.id === (scene.roomId ?? scene.zoneId));
+    return !!group && lampIds.some((id) => group.lightIds.includes(id));
+  }
+
+  /** The Hue app's playing scenes and timed scenes of these lamps' rooms and zones are no longer on. */
+  private stopMoving(lampIds: string[]) {
+    for (const s of this.hueScenes) if (this.covers(s, lampIds)) s.status = 'inactive';
+    this.smartScenes = this.smartScenes.map((s) => (this.covers(s, lampIds) ? { ...s, active: false } : s));
   }
 
   private hueScene(id: string): HueSceneDetail {
@@ -291,8 +305,7 @@ export class DemoProvider implements Provider {
       if (!l?.reachable) continue;
       apply(l, toCommand({ type: 'light', id: lightId }, fitTarget(recall?.brightness !== undefined && t.on ? { ...t, brightness: recall.brightness } : t, l)));
     }
-    const room = scene.roomId ?? scene.zoneId;
-    for (const s of this.hueScenes) if ((s.roomId ?? s.zoneId) === room) s.status = 'inactive';
+    this.stopMoving(Object.keys(scene.lights));
     scene.status = recall?.action === 'dynamic_palette' || (!recall?.action && scene.autoDynamic) ? 'dynamic' : 'static';
     if (recall?.speed !== undefined) scene.speed = recall.speed;
   }
@@ -529,7 +542,9 @@ export class DemoProvider implements Provider {
 
   async setSmartScene(id: string, on: boolean) {
     await this.delay();
-    if (!this.smartScenes.some((s) => s.id === id)) throw gone('scene');
+    const smart = this.smartScenes.find((s) => s.id === id);
+    if (!smart) throw gone('scene');
+    if (on) this.stopMoving([...this.home.rooms, ...(this.home.hueZones ?? [])].find((g) => g.id === (smart.roomId ?? smart.zoneId))?.lightIds ?? []);
     this.smartScenes = this.smartScenes.map((s) => (s.id === id ? { ...s, active: on } : s));
   }
 

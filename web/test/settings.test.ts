@@ -412,10 +412,10 @@ describe('Settings list and screens', () => {
     expect(questions).toEqual([
       '1. I got an email from Lumen. What now?', 'The password in my email stopped working', '2. Connect your lights',
       '3. Make your rooms', '4. Say where you live', '5. Put Lumen on this device', 'Put my lamps where they really are',
-      'Change all the lamps at once', 'Show me my steps again', 'I see a home that is not mine', 'A lamp doesn’t turn on', 'How do I add a new bulb?', 'I’m offline',
+      'Change all the lamps at once', 'One press for a room: my buttons', 'Lamps on or off at a time: the Clock', 'Wall switches and sensors', 'Show me my steps again', 'I see a home that is not mine', 'A lamp doesn’t turn on', 'How do I add a new bulb?', 'I’m offline',
       'Is Lumen up to date?',
     ]);
-    expect(el.querySelectorAll('.help-card .btn')).toHaveLength(12); // the last is Check for updates
+    expect(el.querySelectorAll('.help-card .btn')).toHaveLength(15); // the last is Check for updates
     await act(async () => back.click());
     expect(location.pathname).toBe('/settings');
   });

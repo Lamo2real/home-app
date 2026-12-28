@@ -1411,7 +1411,8 @@ type MoodJob = {
 Sent to the model: the owner's words, the rooms' and lamps' names and what each lamp can do. Nothing else. The
 backend drops anything in the answer that names no lamp of the request or that a lamp cannot do. A `scene` has
 `builtIn: false` and an id `mood-…`. Jobs are kept one day. Daily limit (UTC): 20 for the first home, 5 for any other
-home, 100 for all together (429 `mood_daily_limit`); a job that fails before a model call is not counted.
+home, 80 for the other homes together, so the first home's 20 are always there and 100 is the most in all (429
+`mood_daily_limit`); a job that fails before a model call is not counted.
 
 ### HTTP API (§7), added
 
@@ -1484,4 +1485,4 @@ changes that room instead of making a second one. The app reads the home again a
 Under `HOME#<home>`, all removed with the person (v1.16): `PREFS` (`doc`, `version`); `AUTOMATIONS` (`doc`,
 `version`); `AUTOMATION#STATE` (the worker's memory, `lease`, the day's Hue calls); `MOODJOB#<id>` (`ttl` one day);
 `MOODUSER#<day>`. Besides: `AUTOHOMES`/`INDEX` (the homes besides the first with an automation on; turned off with the
-daylight worker when a person is turned off or stops the emails) and `MOODDAY#<day>` (`ttl`).
+daylight worker when a person is turned off or stops the emails) and `MOODDAY#<day>` (`ttl`; counts the homes besides the first).
