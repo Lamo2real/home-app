@@ -251,6 +251,8 @@ history, at the same address, with what is open written in it.
 - Forward opens again what was open. Coming back from another page or the tour, the room is open and the lamp and the
   walk are not. After a reload the whole home shows and the old steps are gone.
 - Outside is no step: it closes the room. The installed app on a computer has no Back key; every panel has its own.
+- A Clock form and Change room take their page's place, so each is one step too (`ui/back-step.ts`): Back closes the form
+  and the page stays.
 
 **The keyboard** (`useKeyboardPlace`). A panel opened with a key gets the keyboard. Closed, the keyboard goes back to the
 name, the mark or the line that opened it, as soon as that shows again. After Outside it is on Go inside, and the other

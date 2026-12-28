@@ -1,5 +1,6 @@
 /** Three scenes for one room or group, each with a small picture of the room in that light (docs/LOOK.md "Pages"). */
 import type { AppScene, Room } from '../../../../shared/contract';
+import { inOrder } from '../../lib/groups';
 import { photoName, usePhotosComing } from '../../lib/photo-store';
 import { activeIn } from '../../lib/ready-scenes';
 import { goesDark, intendedHome } from '../../lib/scenes';
@@ -30,10 +31,11 @@ export type RoomScenesProps = {
 export function RoomScenes({ room, planRoom, ask = true, many = false, always = false }: RoomScenesProps) {
   const store = useAppStore();
   const home = useApp((s) => s.home), pending = useApp((s) => s.pending), zones = useApp((s) => s.prefs.zones);
+  const order = useApp((s) => s.prefs.sceneOrder[room.id]); // Earlier and Later on the Scenes page (A20)
   const wide = useMediaQuery(PAIR_QUERY);
   const all = store.scenes;
   const can = home ? ['reading', 'evening', 'dinner', 'work', 'movie', 'night'].flatMap((id) => all.filter((s) => s.id === id && !goesDark(s, home, room.id))) : [];
-  const shown = can.slice(0, many && can.length >= 6 ? 6 : 3), of = (s: AppScene) => ({ kind: 'scene', id: s.id, room: planRoom ?? NOT_ON_PLAN, small: true }) as const;
+  const shown = inOrder(can, order, (s) => s.id).slice(0, many && can.length >= 6 ? 6 : 3), of = (s: AppScene) => ({ kind: 'scene', id: s.id, room: planRoom ?? NOT_ON_PLAN, small: true }) as const;
   const coming = usePhotosComing(shown.map((s) => photoName(of(s))));
   if (!(wide || always) || !home || !room.lightIds.length) return null;
   const active = activeIn(all, intendedHome(home, pending), room.id, zones); // a group of lamps too

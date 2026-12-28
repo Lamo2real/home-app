@@ -6,17 +6,24 @@ import type { GroupChange, HueSceneChange, HueSceneDetail, RoomArchetype } from 
 import { playSound } from '../lib/sound';
 import type { Host } from './host';
 
+/** A new room that was made without all its lamps (CONTRACT "v1.29 HTTP API"): it is there, so saving is not asked again. */
+export const PARTLY_MADE_TEXT = 'Only part of this was saved. Press Change room to check its lamps.';
+
 export class BridgeKeeper {
   constructor(private host: Host) {}
 
-  private async write<T>(run: () => Promise<T>): Promise<{ made: T } | null> {
+  private async write<T>(run: () => Promise<T>, partly?: (made: T) => string | null): Promise<{ made: T } | null> {
     try {
       const made = await run();
-      playSound('success');
+      const short = partly?.(made);
+      if (!short) playSound('success');
       await this.host.reread();
+      if (short) this.host.refused(short);
       return { made };
     } catch (e) {
       this.host.failed(e);
+      // A change of rooms is not all-or-nothing: what Hue has now is what is shown.
+      await this.host.reread();
       return null;
     }
   }
@@ -25,7 +32,7 @@ export class BridgeKeeper {
 
   /** The new room's id, or null. */
   async createRoom(room: { name: string; archetype: RoomArchetype; lightIds?: string[] }): Promise<string | null> {
-    return (await this.write(() => this.host.provider.createRoom(room)))?.made.id ?? null;
+    return (await this.write(() => this.host.provider.createRoom(room), (made) => (made.partial ? PARTLY_MADE_TEXT : null)))?.made.id ?? null;
   }
   changeRoom(id: string, change: GroupChange) { return this.ok(() => this.host.provider.changeRoom(id, change)); }
   deleteRoom(id: string) { return this.ok(() => this.host.provider.deleteRoom(id)); }

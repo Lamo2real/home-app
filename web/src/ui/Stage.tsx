@@ -1079,14 +1079,16 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
               <div className="empty-note-actions">
                 <button className="btn primary" onClick={() => navigate('/plan/import')}>Use my own floor plan</button>
                 <button className="btn" onClick={() => navigate('/plan')}>Draw my floor plan</button>
+                <button className="btn" onClick={() => navigate('/settings/lights')}>Find new lamps</button>
               </div>
-              <span>No lamps on your bridge yet: in the Hue app, choose Add device, then Lights.</span>
+              <span>There are no lamps on your bridge yet.</span>
             </div>
           )}
           {!editMode && !notLinked && noLamps && !notDrawn && (
             <div className="empty-note glass" role="status">
               <strong>No lamps on your bridge yet</strong>
-              <span>In the Hue app, choose Add device, then Lights. Each lamp shows up here within a few seconds.</span>
+              <span>Screw a lamp in, switch it on, then press Find new lamps.</span>
+              <button className="btn primary" onClick={() => navigate('/settings/lights')}>Find new lamps</button>
             </div>
           )}
           {/* With no wall, or no room a lamp could be put in yet. */}

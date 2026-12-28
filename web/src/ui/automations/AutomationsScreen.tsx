@@ -11,6 +11,7 @@ import {
 } from '../../lib/automations';
 import { listedGroups } from '../../lib/groups';
 import { allShortcuts } from '../../lib/shortcuts';
+import { useBackStep } from '../back-step';
 import { navigate, useApp, useAppStore } from '../context';
 import { ConnectHue, NoLamps } from '../parts/empty';
 import { noteUndo } from '../undo-note';
@@ -55,6 +56,7 @@ function Clock() {
   const [form, setForm] = useState<FormAutomation | null>(null);
   const [done, setDone] = useState('');
   const box = useRef<HTMLDivElement>(null);
+  useBackStep(!!form, () => setForm(null));
   // After Save the page is at its top again, where it says what was saved.
   useLayoutEffect(() => { if (done) box.current?.closest('.page')?.scrollTo?.({ top: 0 }); }, [done]);
 

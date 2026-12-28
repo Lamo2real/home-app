@@ -2,6 +2,7 @@
 import { AlarmClock, CircleCheck, Download, House, Lamp, LayoutGrid, PencilRuler, SlidersHorizontal } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { DOWNLOADS } from '../lib/downloads';
+import { listedGroups } from '../lib/groups';
 import { getAppLabel, noteInstalledSeen, useInstall } from '../lib/install';
 import { phoneGuide } from '../lib/phone-guide';
 import { playSound } from '../lib/sound';
@@ -196,7 +197,7 @@ function SideRooms() {
     <section className="side-section" aria-label="Rooms">
       <h2 className="side-title">Rooms</h2>
       <div className="side-list">
-        {home.rooms.map((r) => {
+        {listedGroups(home, state.prefs).filter((g) => g.kind === 'room').map((r) => {
           const views = r.lightIds.map((id) => viewLight(state, id)).filter((v) => !!v);
           const on = views.filter((v) => v.shown.on && v.light.reachable);
           // The room shows the colour of its first lamp that is on.

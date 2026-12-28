@@ -1421,7 +1421,7 @@ back-off without asking, 409 `hue_not_linked`, 502 `hue_unavailable` and 404 `no
 | PUT | `/api/hue/devices/{id}/motion` | `{ enabled?, sensitivity? }` | `{ ok: true }` | F10 |
 | POST | `/api/hue/devices/{id}/update` | | `{ ok: true }`: the install is asked for | C6 |
 | PUT | `/api/hue/power-up` | `{ lightIds: string[], powerUp: PowerUp }` (1..50) | `{ results: CommandResult[] }`; 409 `hue_power_unavailable` when none took it | B19 |
-| POST | `/api/hue/rooms` | `{ name, archetype, lightIds? }` (name 1..32) | 201 `{ id }` | A13 |
+| POST | `/api/hue/rooms` | `{ name, archetype, lightIds? }` (name 1..32) | 201 `{ id }`; `{ id, partial: true }` when the room was made but not all its lamps moved in | A13 |
 | PUT | `/api/hue/rooms/{id}` | `{ name?, archetype?, lightIds? }` | `{ ok: true }`; `lightIds` is the room's whole list | A14, A15, A17 |
 | DELETE | `/api/hue/rooms/{id}` | | `{ ok: true }` | A16 |
 | PUT | `/api/hue/zones/{id}` | `{ name?, archetype?, lightIds? }` | `{ ok: true }` | A14, A15 |
@@ -1448,13 +1448,17 @@ Changed, old bodies still right:
 - `POST /api/hue/search` takes an optional `for: 'accessory'` (a switch, sensor or module, C4): the same search, and
   the sentences say so.
 
-Room changes are one at a time in a home (409 `hue_room_busy`) and, as in v1.27, not all-or-nothing.
+Room changes are one at a time in a home (409 `hue_room_busy`) and, as in v1.27, not all-or-nothing. When a write has
+succeeded and a later one of the same change fails, the answer says so: `PUT /api/hue/rooms/{id}` is 409
+`hue_room_partly`, and `POST /api/hue/rooms` still gives the new room's `id`, with `partial: true`, so saving again
+changes that room instead of making a second one. The app reads the home again after a failed room write.
 
 ### Errors, added
 
 | Status | Code | Sentence |
 | --- | --- | --- |
 | 409 | `hue_room_unavailable` | "Lumen couldn't change that room. Do it in the Hue app." (v1.27's sentence stays for moving a new lamp) |
+| 409 | `hue_room_partly` | "Only part of this was saved. Check the room and press Save again." |
 | 409 | `hue_zone_unavailable` | "Lumen couldn't change that group of lamps. Do it in the Hue app." |
 | 409 | `hue_rename_unavailable` | "Lumen couldn't rename it. Rename it in the Hue app." |
 | 409 | `hue_delete_unavailable` | "Lumen couldn't remove it. Remove it in the Hue app." |

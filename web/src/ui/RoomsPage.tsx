@@ -3,7 +3,7 @@
  * person's own 3D home; or small cards. A search box above, and the keys for new rooms, order and what is hidden below.
  */
 import { ArrowUpDown, ChevronRight, EyeOff, Images, Plus, Power } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Room } from '../../../shared/contract';
 import { inOrder, listedGroups, type Group } from '../lib/groups';
 import { matchRooms } from '../lib/placement';
@@ -20,14 +20,21 @@ import { useGlow } from './parts/lamp';
 import { Photo } from './parts/Photo';
 import { LampRow, RoomDimmer, RoomWords, useRoomSum } from './parts/room';
 import { PAIR_QUERY, RoomScenes } from './parts/room-scenes';
-import { roomPath } from './settings/routes';
+import { roomOf, roomPath } from './settings/routes';
 import { Search } from './rooms/Search';
 import { noteUndo } from './undo-note';
 
 /** Small cards instead of big ones, kept on this device (CONTRACT "v1.29 Kept on the device only"). */
 export const COMPACT_KEY = 'lumen.home.compact';
 
+/** Where the list stood when a room was opened from it, to be there again on the way back. */
+let keptTop = 0;
+
 export function RoomsPage() {
+  const page = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => { if (keptTop && page.current) page.current.scrollTop = keptTop; }, []);
+  // Left for another tab, the list starts at its top again. The address has changed by the time the page goes.
+  useEffect(() => () => { if (!roomOf(location.pathname)) keptTop = 0; }, []);
   const home = useApp((s) => s.home);
   const status = useApp((s) => s.status);
   const selection = useApp((s) => s.selection);
@@ -50,8 +57,8 @@ export function RoomsPage() {
   const onCount = home?.lights.filter((l) => l.on && l.reachable).length ?? 0;
 
   const allOff = () => { store.applyScene('off'); noteUndo('All lamps are off.'); };
-  return (
-    <div className="page rooms-page">
+  return (<>
+    <div className="page rooms-page" ref={page} onScroll={(e) => { keptTop = e.currentTarget.scrollTop; }}>
       <div className="page-inner">
         <header className="page-head rooms-head">
           <div>
@@ -98,9 +105,10 @@ export function RoomsPage() {
           </>
         )}
       </div>
-      {selection?.kind === 'light' && <Inspector key={selection.id} lightId={selection.id} onClose={() => store.select(null)} />}
     </div>
-  );
+    {/* Beside the list, not in it: in it, the panel would scroll away with the rooms. */}
+    {selection?.kind === 'light' && <Inspector key={selection.id} lightId={selection.id} onClose={() => store.select(null)} />}
+  </>);
 }
 
 /** A card: a room, a group of lamps, or the lamps in no room. */

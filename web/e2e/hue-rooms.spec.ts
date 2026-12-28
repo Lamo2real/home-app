@@ -57,7 +57,14 @@ test('the Rooms page: cards, search, sizes and keys', async ({ page }, info) => 
   expect((await page.locator('.rooms-hit').first().boundingBox())!.height).toBeGreaterThanOrEqual(56);
   await shot(page, 'search', info.project.name);
   await page.locator('.rooms-hit', { hasText: 'Reading lamp' }).click();
-  await expect(page.locator('.page .inspector .insp-name')).toHaveText('Reading lamp');
+  await expect(page.locator('.page + .inspector .insp-name')).toHaveText('Reading lamp');
+  // The panel stays in its place however far the list is scrolled; on a phone it stands on the tab bar.
+  await page.locator('.rooms-page').evaluate((e) => { e.scrollTop = e.scrollHeight; });
+  await expect.poll(async () => {
+    const panel = (await page.locator('.page + .inspector').boundingBox())!;
+    const floor = phone ? (await page.locator('nav.tabbar').boundingBox())!.y : page.viewportSize()!.height;
+    return panel.y >= 0 && (phone ? Math.abs(panel.y + panel.height - floor) <= 1 : panel.y + panel.height <= floor);
+  }).toBe(true);
   await page.keyboard.press('Escape');
   await find.fill('kitch');
   await page.locator('.rooms-hit', { hasText: 'Room' }).first().click();

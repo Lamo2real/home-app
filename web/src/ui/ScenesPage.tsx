@@ -340,7 +340,7 @@ export function ScenesPage() {
 
         {status === 'unlinked' ? <ConnectHue what="and use scenes" />
           : !home ? <div className="empty">Loading your lights…</div>
-          : !hasLights && <NoLamps room={!!scope} />}
+          : !hasLights && <NoLamps roomId={scope} />}
 
         {badLink && <p className="notice warn" role="alert">That link does not work. Ask for a new one.</p>}
 

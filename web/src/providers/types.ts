@@ -55,7 +55,8 @@ export interface Provider {
   /** The search for lamps, for a switch, sensor or module; `lampSearch` says whether it is still looking. */
   searchAccessories(): Promise<void>;
 
-  createRoom(room: { name: string; archetype: RoomArchetype; lightIds?: string[] }): Promise<{ id: string }>;
+  /** `partial`: the room is made, and not all its lamps moved into it. */
+  createRoom(room: { name: string; archetype: RoomArchetype; lightIds?: string[] }): Promise<{ id: string; partial?: boolean }>;
   changeRoom(id: string, change: GroupChange): Promise<void>;
   deleteRoom(id: string): Promise<void>;
   changeZone(id: string, change: GroupChange): Promise<void>;
