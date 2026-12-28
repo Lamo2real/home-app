@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UI-HUE-W6 · Switches and sensors · Dimensional drawing and motion</title>
+<style>
+  :root { color-scheme: light; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 28px; background: #fff; color: #000; font-family: Arimo, Helvetica, Arial, sans-serif; }
+  .tb { border: 1.2px solid #000; border-radius: 16px; overflow: hidden; margin-bottom: 22px; }
+  .tb-row { display: grid; border-bottom: 0.8px solid #000; }
+  .tb-row:last-child { border-bottom: 0; }
+  .tb-id { grid-template-columns: 2.6fr repeat(5, 1fr); }
+  .tb-cell { padding: 10px 14px; border-right: 0.8px solid #000; }
+  .tb-cell:last-child { border-right: 0; }
+  .lab { font-size: 9.5px; letter-spacing: .08em; text-transform: uppercase; color: #555; margin-bottom: 4px; }
+  .val { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; }
+  .big { font-size: 24px; font-weight: 300; letter-spacing: .16em; text-transform: uppercase; }
+  .scope { font-size: 11px; color: #333; margin-top: 4px; text-transform: uppercase; letter-spacing: .05em; }
+  .tb-notes { padding: 12px 14px; }
+  .tb-notes ol { margin: 6px 0 0; padding-left: 18px; columns: 2 420px; column-gap: 40px; font-size: 11px; line-height: 1.55; }
+  .play { min-width: 160px; min-height: 48px; border: 1.2px solid #000; border-radius: 10px; background: #fff; color: #000; font: inherit; font-size: 12px; letter-spacing: .12em; text-transform: uppercase; }
+  .frame { overflow-x: auto; }
+  .frame svg { width: 100%; min-width: 1100px; display: block; }
+  svg text { font-family: Arimo, Helvetica, Arial, sans-serif; fill: #000; }
+  .sheet { fill: #fff; stroke: #000; stroke-width: 1.2; }
+  .objf { fill: #fff; stroke: #000; stroke-width: 1.6; }
+  .key { fill: #fff; stroke: #000; stroke-width: 1; }
+  .prim { fill: #444; stroke: #000; }
+  .hug { fill: #e4e4e4; stroke: #000; stroke-width: 0.9; }
+  .slot { fill: none; stroke: #000; stroke-width: 0.8; stroke-dasharray: 4 3; }
+  .dim { stroke: #000; stroke-width: 0.7; fill: none; }
+  .ext { stroke: #000; stroke-width: 0.55; fill: none; }
+  .dt { font-size: 11px; paint-order: stroke; stroke: #fff; stroke-width: 3px; stroke-linejoin: round; }
+  .sl { font-size: 9px; letter-spacing: .08em; text-transform: uppercase; fill: #222; }
+  .vt { font-size: 12px; letter-spacing: .12em; text-transform: uppercase; font-weight: 700; }
+  .vs { font-size: 9.5px; letter-spacing: .06em; text-transform: uppercase; fill: #444; }
+  .nt { font-size: 10.5px; }
+  svg text.on-prim { fill: #fff; font-weight: 700; }
+  /* motion: the sheet draws itself once; the film shows the app's own rise (380 ms, 8 px) */
+  .draw { stroke-dasharray: 1; stroke-dashoffset: 1; animation: draw 900ms cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+  .show { opacity: 0; animation: fade 380ms ease-out forwards; }
+  @keyframes draw { to { stroke-dashoffset: 0; } }
+  @keyframes fade { to { opacity: 1; } }
+  .film-scrim { fill: #000; opacity: 0; animation: scrim 9s infinite; }
+  .film-sheet { opacity: 0; animation: up 9s infinite cubic-bezier(0.22, 1, 0.36, 1); }
+  .film-ask { opacity: 0; animation: ask 9s infinite cubic-bezier(0.22, 1, 0.36, 1); }
+  .film-tap { opacity: 0; animation: tap 9s infinite; }
+  .film-tap2 { opacity: 0; animation: tap2 9s infinite; }
+  @keyframes scrim { 0%, 14% { opacity: 0; } 17%, 86% { opacity: .18; } 90%, 100% { opacity: 0; } }
+  @keyframes up { 0%, 14% { opacity: 0; transform: translateY(8px); } 18%, 86% { opacity: 1; transform: none; } 90%, 100% { opacity: 0; transform: translateY(8px); } }
+  @keyframes ask { 0%, 50% { opacity: 0; transform: translateY(8px); } 54%, 72% { opacity: 1; transform: none; } 76%, 100% { opacity: 0; transform: translateY(8px); } }
+  @keyframes tap { 0%, 8% { opacity: 0; } 9%, 13% { opacity: 1; } 15%, 100% { opacity: 0; } }
+  @keyframes tap2 { 0%, 42% { opacity: 0; } 43%, 48% { opacity: 1; } 50%, 100% { opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) {
+    .draw, .show { animation: none; stroke-dashoffset: 0; opacity: 1; }
+    .film-scrim, .film-sheet, .film-ask, .film-tap, .film-tap2 { animation: none; }
+    .film-scrim { opacity: .18; } .film-sheet { opacity: 1; }
+  }
+</style>
+</head>
+<body>
+
+<div class="tb">
+  <div class="tb-row tb-id">
+    <div class="tb-cell"><div class="big">Switches and sensors</div><div class="scope">Settings screen · rows · sheet of one · ask first · add one · a lamp tapped into another room</div></div>
+    <div class="tb-cell"><div class="lab">Dwg no.</div><div class="val">UI-HUE-W6</div></div>
+    <div class="tb-cell"><div class="lab">Rev</div><div class="val">A</div></div>
+    <div class="tb-cell"><div class="lab">Units</div><div class="val">CSS px</div></div>
+    <div class="tb-cell"><div class="lab">Scale</div><div class="val">1:1</div></div>
+    <div class="tb-cell"><div class="lab">Source</div><div class="val">ui/devices · FindLamps.tsx · ScanFlow.tsx · devices.css</div></div>
+  </div>
+  <div class="tb-row"><div class="tb-notes">
+    <div class="lab">Notes</div>
+    <ol>
+      <li>Measured on the rendered demo at 402 × 874. At 1512 × 982 the screen is 712 wide, the sheet 420.</li>
+      <li>Every control is at least T 48; filter keys T 48 in a tray of 56; large keys H 52.</li>
+      <li>A row is at least 64: 76 with three lines, 95 with four. A sensor row carries its switch and the word On or Off.</li>
+      <li>Order: switches, sensors, lamps, plugs, the bridge. The bridge is shown under All only.</li>
+      <li>Sheet: W = 100% − 2 × 20, at most 420; pad 22; stack 14; radius 20. A tall sheet starts at the top and the scrim scrolls.</li>
+      <li>Parts that a device does not send are not drawn. The bridge has no Name and no Remove.</li>
+      <li>Remove and Update ask first; the safe answer is the big one. The arrow is always the default arrow.</li>
+      <li>Motion: sheet and question rise 8 px in 380 ms, scrim fades in 220 ms; none under reduced motion. Nothing moves at rest.</li>
+    </ol>
+  </div></div>
+</div>
+
+<div class="frame"><svg id="s1" viewBox="0 0 1600 800" xmlns="http://www.w3.org/2000/svg" aria-label="Dimensional drawing of the list, the sheet and the different-room note"></svg></div>
+<p><button type="button" class="play" id="again">Play again</button></p>
+<div class="frame"><svg id="s2" viewBox="0 0 1600 700" xmlns="http://www.w3.org/2000/svg" aria-label="Motion: press a row, the sheet rises, press Remove, the question rises"></svg></div>
+
+<script>
+const NS = 'http://www.w3.org/2000/svg';
+let S, order = 0;
+function el(tag, a = {}, p = S) { const e = document.createElementNS(NS, tag); for (const k in a) e.setAttribute(k, a[k]); p.appendChild(e); return e; }
+function txt(x, y, s, cls = 'dt', a = {}, p = S) { const t = el('text', { x, y, class: cls, ...a }, p); t.textContent = s; return t; }
+/** A stroke that draws itself in, in the order made. Dashed ones only fade: their dashes are their meaning. */
+function stroke(e, cls) {
+  const delay = `${Math.min(order++ * 14, 2600)}ms`;
+  if (cls === 'slot') { e.classList.add('show'); e.style.animationDelay = delay; return e; }
+  e.setAttribute('pathLength', '1'); e.classList.add('draw'); e.style.animationDelay = delay; return e;
+}
+const line = (x1, y1, x2, y2, cls = 'ext', p = S) => stroke(el('line', { x1, y1, x2, y2, class: cls }, p), cls);
+const rect = (x, y, w, h, rx = 0, cls = 'objf', p = S, plain = false) => {
+  const e = el('rect', { x, y, width: w, height: h, rx, class: cls }, p); return plain ? e : stroke(e, cls);
+};
+const circ = (cx, cy, r, cls = 'key', p = S) => stroke(el('circle', { cx, cy, r, class: cls }, p), cls);
+function arrow(x1, y1, x2, y2) {
+  line(x1, y1, x2, y2, 'dim');
+  const a = Math.atan2(y2 - y1, x2 - x1);
+  for (const [x, y, d] of [[x1, y1, a], [x2, y2, a + Math.PI]]) {
+    el('path', { d: `M${x} ${y} L${x + 8 * Math.cos(d - 0.3)} ${y + 8 * Math.sin(d - 0.3)} L${x + 8 * Math.cos(d + 0.3)} ${y + 8 * Math.sin(d + 0.3)} Z`, fill: '#000' });
+  }
+}
+function dimH(x1, x2, y, from, label) { line(x1, from, x1, y - 5); line(x2, from, x2, y - 5); arrow(x1, y, x2, y); txt((x1 + x2) / 2, y - 4, label, 'dt', { 'text-anchor': 'middle' }); }
+function dimV(y1, y2, x, from, label) { line(from, y1, x - 5, y1); line(from, y2, x - 5, y2); arrow(x, y1, x, y2); txt(x - 5, (y1 + y2) / 2, label, 'dt', { 'text-anchor': 'middle', transform: `rotate(-90 ${x - 5} ${(y1 + y2) / 2})` }); }
+function view(x, y, title, sub) { txt(x, y, title, 'vt'); txt(x, y + 14, sub, 'vs'); }
+const label = (x, y, s, cls = 'sl', a = {}, p = S) => txt(x, y, s, cls, a, p);
+function key(x, y, w, h, words, primary = false, p = S, plain = false) {
+  rect(x, y, w, h, 10, primary ? 'prim' : 'key', p, plain);
+  label(x + w / 2, y + h / 2 + 3, words, primary ? 'sl on-prim' : 'sl', { 'text-anchor': 'middle' }, p);
+}
+function switchAt(x, y, on, p = S, plain = false) {
+  rect(x + 2, y + 7, 68, 34, 12, 'hug', p, plain);
+  rect(x + (on ? 35 : 5), y + 10, 32, 28, 9, 'key', p, plain);
+}
+/** One row of the list, 338 wide, as tall as its lines. */
+function row(x, y, name, lines, on, p = S, plain = false) {
+  const h = 16 + 21 + lines.length * 19.5;
+  const cy = y + h / 2;
+  if (plain) el('circle', { cx: x + 24, cy, r: 20, class: 'key' }, p); else circ(x + 24, cy, 20, 'key', p);
+  label(x + 24, cy + 3, 'sign', 'sl', { 'text-anchor': 'middle' }, p);
+  label(x + 56, y + 23, name, 'nt', { style: 'font-size:16px;font-weight:700' }, p);
+  lines.forEach((l, i) => label(x + 56, y + 43 + i * 19.5, l, 'nt', { style: 'font-size:13px' }, p));
+  if (on !== undefined) { switchAt(x + 266, cy - 32, on, p, plain); label(x + 302, cy + 30, on ? 'On' : 'Off', 'nt', { 'text-anchor': 'middle' }, p); }
+  return h;
+}
+/** The sheet of a sensor, 362 x 576, from its top left corner. */
+function sensorSheet(x, y, p = S, plain = false) {
+  rect(x, y, 362, 576, 20, 'objf', p, plain);
+  const X = x + 22, W = 318;
+  el('circle', { cx: X + 20, cy: y + 46, r: 20, class: 'key' }, p);
+  label(X + 52, y + 42, 'Hall sensor', 'nt', { style: 'font-size:20px;font-weight:700' }, p);
+  label(X + 52, y + 62, 'Sensor in Hallway', 'nt', {}, p);
+  rect(X + 284, y + 22, 48, 48, 10, 'slot', p, plain); label(X + 308, y + 50, 'Close', 'sl', { 'text-anchor': 'middle' }, p);
+  label(X, y + 99, '▭  Battery is fine', 'nt', { style: 'font-size:15px' }, p);
+  label(X, y + 148, 'This sensor is on', 'nt', { style: 'font-size:15px;font-weight:700' }, p); switchAt(X + 246, y + 120, true, p, plain);
+  label(X, y + 200, 'How easily it notices?', 'nt', { style: 'font-size:17px;font-weight:700' }, p);
+  ['A little', 'Normal', 'A lot'].forEach((w, i) => key(X + i * 108.7, y + 212, 100.7, 48, w, i === 1, p, plain));
+  label(X, y + 292, 'Name', 'nt', { style: 'font-size:17px;font-weight:700' }, p);
+  rect(X, y + 304, 244, 48, 10, 'hug', p, plain); label(X + 14, y + 332, 'Hall sensor', 'nt', { style: 'font-size:16px' }, p);
+  key(X + 252, y + 304, 66, 48, 'Save', true, p, plain);
+  label(X, y + 385, 'Software', 'nt', { style: 'font-size:17px;font-weight:700' }, p);
+  label(X, y + 412, 'Up to date.', 'nt', { style: 'font-size:15px' }, p);
+  rect(X - 6, y + 440, 75, 48, 10, 'slot', p, plain); label(X, y + 468, 'About it', 'nt', { style: 'font-weight:700' }, p);
+  key(X, y + 502, W, 52, 'Remove', false, p, plain);
+}
+
+// ---------- sheet 1 ----------
+S = document.getElementById('s1');
+rect(8, 8, 1584, 784, 14, 'sheet');
+
+view(100, 44, 'A · The list', '402 wide screen · content 338');
+{
+  const x = 100, y = 90;
+  rect(x, y, 338, 56, 14, 'hug');
+  ['All', 'Switches', 'Sensors', 'Lamps'].forEach((w, i) => key(x + 4 + i * 83.5, y + 4, 79.5, 48, w, i === 0));
+  let at = y + 68;
+  const rows = [['Hall dimmer', ['Switch · Hallway', 'Battery is fine']], ['Sofa dial', ['Switch · Living room', 'Battery is low']],
+    ['Bathroom sensor', ['Sensor · Bathroom', 'Battery is very low', 'Not answering'], false], ['Hall sensor', ['Sensor · Hallway', 'Battery is fine'], true],
+    ['Arc lamp', ['Lamp · Living room']]];
+  const tops = [];
+  for (const [name, lines, on] of rows) { tops.push(at); at += row(x, at, name, lines, on); line(x, at, x + 338, at, 'ext'); }
+  label(x, at + 34, 'New switch or sensor', 'nt', { style: 'font-size:17px;font-weight:700' });
+  label(x, at + 58, 'Put its battery in and hold it near the Hue Bridge.', 'nt');
+  key(x, at + 72, 238, 52, '+ Add a switch or sensor');
+  dimH(x, x + 338, y - 10, y, '338');
+  dimV(y, y + 56, x - 16, x, '56');
+  dimV(tops[0], tops[1], x - 16, x, '76');
+  dimV(tops[2], tops[3], x - 16, x, '95');
+  dimH(x + 266, x + 338, tops[2] + 6, tops[2] + 23, '72');
+  dimV(at + 72, at + 124, x - 16, x, '52');
+}
+
+view(580, 44, 'B · The sheet of one', 'A sensor · About it closed');
+{
+  const x = 580, y = 90;
+  sensorSheet(x, y);
+  dimH(x, x + 362, y - 10, y, '362');
+  dimH(x + 239.4, x + 340, y + 280, y + 260, '100.7');
+  dimH(x + 230.7, x + 239.4, y + 280, y + 260, '8');
+  dimV(y, y + 576, x - 16, x, '576');
+  dimV(y + 212, y + 260, x + 384, x + 340, '48');
+  dimV(y + 502, y + 554, x + 384, x + 340, '52');
+  dimV(y + 554, y + 576, x + 384, x + 340, '22');
+}
+
+view(1060, 44, 'C · A different room', 'After the tap on the Plan · 600 ms later');
+{
+  const x = 1060, y = 90;
+  rect(x, y, 362, 320, 20);
+  label(x + 22, y + 52, 'A different room', 'nt', { style: 'font-size:20px;font-weight:700' });
+  rect(x + 292, y + 22, 48, 48, 10, 'slot'); label(x + 316, y + 50, 'Close', 'sl', { 'text-anchor': 'middle' });
+  label(x + 22, y + 103, 'You put the lamp in the Living room.', 'nt', { style: 'font-size:17px;font-weight:700' });
+  label(x + 22, y + 136, 'But you picked the Office for it. It still goes on', 'nt', { style: 'font-size:14px' });
+  label(x + 22, y + 157, 'and off with the Office.', 'nt', { style: 'font-size:14px' });
+  key(x + 22, y + 180, 318, 52, 'Tap again in the Office', true);
+  key(x + 22, y + 246, 318, 52, 'Leave it there');
+  dimH(x, x + 362, y - 10, y, '362');
+  dimV(y + 180, y + 232, x + 384, x + 340, '52');
+  dimV(y + 232, y + 246, x + 410, x + 340, '14');
+  dimV(y, y + 320, x - 16, x, '320');
+  label(x, y + 360, 'Tap again: the tap is undone and the same lamp is ready to be tapped.', 'nt');
+  label(x, y + 378, 'Leave it there: the plan stays; its switch stays with the picked room.', 'nt');
+}
+
+// ---------- sheet 2: the film ----------
+function film() {
+  S = document.getElementById('s2');
+  S.textContent = '';
+  order = 0;
+  rect(8, 8, 1584, 684, 14, 'sheet');
+  view(60, 44, 'D · Motion', '9 s · press a row, the sheet rises · press Remove, it asks · keep it');
+  const phone = { x: 619, y: 62, w: 362, h: 612 };
+  rect(phone.x - 20, phone.y - 8, phone.w + 40, phone.h + 16, 34);
+  row(phone.x + 12, phone.y + 30, 'Hall dimmer', ['Switch · Hallway', 'Battery is fine']);
+  row(phone.x + 12, phone.y + 120, 'Hall sensor', ['Sensor · Hallway', 'Battery is fine'], true);
+  el('circle', { cx: phone.x + 140, cy: phone.y + 160, r: 26, fill: '#000', 'fill-opacity': '0.18', class: 'film-tap' });
+  el('rect', { x: phone.x - 20, y: phone.y - 8, width: phone.w + 40, height: phone.h + 16, rx: 34, class: 'film-scrim' });
+  const sheet = el('g', { class: 'film-sheet' });
+  sensorSheet(phone.x, phone.y + 18, sheet, true);
+  el('circle', { cx: phone.x + 181, cy: phone.y + 546, r: 26, fill: '#000', 'fill-opacity': '0.18', class: 'film-tap2' });
+  const ask = el('g', { class: 'film-ask' });
+  rect(phone.x, phone.y + 180, 362, 262, 20, 'objf', ask, true);
+  label(phone.x + 22, phone.y + 222, 'Remove Hall sensor?', 'nt', { style: 'font-size:20px;font-weight:700' }, ask);
+  label(phone.x + 22, phone.y + 256, 'Your Hue Bridge will forget it. To use it again,', 'nt', { style: 'font-size:14px' }, ask);
+  label(phone.x + 22, phone.y + 276, 'you have to add it again.', 'nt', { style: 'font-size:14px' }, ask);
+  key(phone.x + 22, phone.y + 298, 318, 56, 'Keep it', true, ask, true);
+  key(phone.x + 22, phone.y + 366, 318, 52, 'Yes, remove it', false, ask, true);
+}
+film();
+document.getElementById('again').addEventListener('click', film);
+</script>
+</body>
+</html>

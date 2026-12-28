@@ -1,0 +1,89 @@
+/*
+ * The Scenes page beyond the light modes (docs/MODES.md): More on a card, folders, finding, kinds of ready-made scene,
+ * scenes from a photo, spread by place or sent in a link, the Hue app's scenes and the plates they open. Nothing moves.
+ */
+
+/* ---------- More, on a card's photograph ---------- */
+.scene-grid .scene-menu-key.card-actions { width: auto; gap: 6px; padding: 0 12px 0 10px; font-size: var(--fs-s); }
+.scene-card[aria-pressed='true'] .scene-tick { right: auto; left: 18px; }
+
+/* ---------- find, and making from a photo or by place ---------- */
+.scene-tools { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 16px; }
+.scene-tools .btn { padding: 0 8px; white-space: normal; }
+.scene-tools > .light-why, .scene-find { grid-column: 1 / -1; }
+.scene-find { position: relative; display: block; }
+.scene-find > svg { position: absolute; left: 14px; top: 50%; translate: 0 -50%; color: var(--ink-2); pointer-events: none; }
+.scene-find .input { padding-left: 42px; }
+@media (min-width: 768px) {
+  .scene-tools { grid-template-columns: minmax(220px, 360px) auto auto; justify-content: start; }
+  .scene-tools > .light-why { grid-column: 1 / -1; }
+  .scene-find { grid-column: auto; }
+  .scene-tools .btn { padding: 0 16px; white-space: nowrap; }
+}
+
+/* ---------- choose one of a few ---------- */
+.scene-seg { width: 100%; }
+.scene-seg .seg { flex: 1 1 auto; padding: 0 8px; }
+.scene-seg .seg:disabled { opacity: 0.45; }
+.scene-kinds { width: fit-content; max-width: 100%; margin-bottom: 14px; }
+@media (max-width: 479px) { .scene-kinds { width: 100%; } .scene-kinds .seg { padding: 0 4px; min-width: 0; } }
+
+.scene-folders { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+
+/* ---------- a moving scene ---------- */
+.playing { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; margin-top: 16px; padding: 12px; }
+.playing-name { display: flex; align-items: center; gap: 10px; grid-column: 1 / -1; font-size: var(--fs-l); font-weight: 620; line-height: 1.3; }
+@media (min-width: 768px) { .playing { max-width: 640px; } }
+
+/* ---------- the Hue app's scenes ---------- */
+.hue-cell { display: grid; grid-template-rows: 1fr auto; gap: 8px; min-width: 0; }
+.hue-keys { display: flex; flex-wrap: wrap; gap: 8px; }
+.hue-keys .btn { flex: 1 1 auto; padding: 0 10px; }
+.hue-timed { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; max-width: 640px; min-height: var(--tap); margin-bottom: 14px; padding: 10px 12px; text-align: left; }
+.hue-timed-words { display: grid; gap: 2px; min-width: 0; }
+.hue-timed-words > span { font-size: var(--fs-s); color: var(--ink-2); }
+
+/* ---------- a plate of its own ---------- */
+.confirm-backdrop.scene-backdrop { place-items: stretch center; }
+.scene-sheet {
+  align-self: center; display: grid; grid-template-rows: auto minmax(0, 1fr); width: min(520px, 100%); max-height: 100%; overflow: hidden;
+  background: var(--mat-plate), var(--plate); color: var(--ink); border-radius: var(--r4); box-shadow: var(--sh-near); outline: none;
+  animation: rise var(--t-glide) var(--ease-out); /* up out of the page, as every dialog (docs/MOTION.md) */
+}
+@media (prefers-reduced-motion: reduce) { .scene-sheet { animation: none; } }
+.scene-sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px 8px 20px; }
+.scene-sheet-head h2 { min-width: 0; overflow-wrap: anywhere; }
+.scene-sheet-head .btn.icon { width: var(--tap); padding: 0; margin-right: -6px; }
+.scene-sheet-body { display: grid; align-content: start; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 4px 20px 20px; overflow-y: auto; overscroll-behavior: contain; }
+.scene-sheet-text { font-size: var(--fs-m); line-height: 1.45; }
+.scene-sheet-text:empty { display: none; }
+.scene-sheet-name { font-size: var(--fs-l); font-weight: 640; overflow-wrap: anywhere; }
+.scene-sheet-sub { margin-bottom: 8px; font-size: var(--fs-m); font-weight: 620; }
+.scene-sheet-keys { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; }
+.scene-menu { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.scene-menu .btn { min-height: 56px; justify-content: flex-start; padding: 6px 12px; white-space: normal; text-align: left; overflow-wrap: anywhere; }
+.scene-menu .btn:disabled { opacity: 0.45; }
+.scene-dots { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; padding: 6px 0; }
+.scene-dot { width: 48px; height: 48px; border-radius: 50%; box-shadow: 0 0 0 1px var(--rim), var(--h1); }
+.scene-folder-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+.scene-field { display: grid; gap: 6px; font-size: var(--fs-m); font-weight: 620; }
+
+.hue-lamps { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.hue-lamps > li { display: grid; gap: 4px; padding-top: 10px; box-shadow: var(--sh-row); }
+.hue-lamp-head { display: flex; align-items: center; gap: 10px; }
+.hue-lamp-name { flex: 1; min-width: 0; font-weight: 580; overflow-wrap: anywhere; }
+.hue-dot { display: grid; place-items: center; flex: none; width: var(--tap); height: var(--tap); border-radius: 50%; }
+.hue-dot > .opal { width: 36px; height: 36px; }
+.hue-dot[aria-expanded='true'] > .opal { outline: 3px solid var(--focus); outline-offset: 3px; }
+.hue-tint { display: grid; gap: 12px; padding: 8px 0; }
+.hue-auto { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: var(--tap); margin-top: 8px; text-align: left; }
+@media (forced-colors: active) {
+  .scene-sheet { border: 1px solid CanvasText; background: Canvas; }
+  .scene-dot, .hue-dot > .opal { forced-color-adjust: none; }
+}
+/* On a phone the plate comes up from below, as the scene editor does. */
+@media (max-width: 479px) {
+  .confirm-backdrop.scene-backdrop { padding: max(8px, var(--safe-t)) 0 0; place-items: end stretch; }
+  .scene-sheet { align-self: end; width: 100%; border-radius: var(--r4) var(--r4) 0 0; }
+  .scene-sheet-body { padding-bottom: max(20px, var(--safe-b)); }
+}

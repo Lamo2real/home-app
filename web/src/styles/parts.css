@@ -264,3 +264,47 @@
 /* Larger letters: a row is as high as its two lines, never squeezed over the next one; the list scrolls. */
 .side-list, .room-view .light-rows { grid-auto-rows: max-content; }
 @media (prefers-contrast: more) { .plate, .panel, .glass, .btn, .chip, .segmented, .value, .input { outline: 1px solid var(--ink-2); outline-offset: -1px; } }
+
+/* ---------- how bright, how warm (ui/parts/light-keys.tsx) ---------- */
+.light-set { display: grid; gap: 8px; min-width: 0; }
+.light-set-title { font-size: var(--fs-l); font-weight: 620; line-height: 1.3; }
+.light-keys { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.light-key.chip { flex-direction: column; gap: 2px; min-width: 0; min-height: 64px; padding: 6px 2px; overflow: hidden; }
+.light-key-pic { display: grid; place-items: center; height: 28px; }
+.light-key-pic .opal { display: grid; place-items: center; color: #3a2a18; }
+.light-key-pic .opal svg { width: 18px; height: 18px; }
+.light-key-word { font-size: var(--fs-m); }
+.light-key-num { font-size: var(--fs-s); font-weight: 500; color: var(--ink-2); }
+.light-key[aria-pressed='true'] .light-key-num { color: inherit; }
+.light-slide { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; }
+.value.light-value { grid-auto-flow: column; gap: 6px; min-width: 88px; min-height: var(--tap); color: var(--ink); }
+.value.light-value:disabled { opacity: 0.45; }
+.light-why { font-size: var(--fs-s); line-height: 1.4; color: var(--ink-2); }
+
+/* ---------- type a number (ui/parts/NumberPad.tsx) ---------- */
+.number-pad { display: grid; gap: 8px; min-width: 0; outline: none; }
+.number-head { display: flex; align-items: center; gap: 12px; }
+.number-title { font-size: var(--fs-l); font-weight: 620; line-height: 1.3; }
+.number-name { font-size: var(--fs-s); line-height: 1.35; color: var(--ink-2); }
+.number-value { display: flex; align-items: center; justify-content: center; gap: 12px; min-height: 40px; }
+.number-big { font-size: 2rem; font-weight: 650; line-height: 1.1; }
+.number-word { font-size: var(--fs-m); color: var(--ink-2); }
+.number-line { font-size: var(--fs-s); line-height: 1.4; text-align: center; color: var(--ink-2); }
+.number-line strong { color: var(--ink); }
+.number-steps, .number-keys { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.number-keys { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.number-keys .btn { min-height: 56px; padding: 0 4px; font-size: 1.25rem; }
+.number-keys .number-erase { font-size: var(--fs-m); gap: 6px; }
+
+/* ---------- colours with their names (ui/parts/ColourBeads.tsx) ---------- */
+.colours { display: grid; gap: 8px; min-width: 0; }
+.colour-beads { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.colour-bead { display: grid; justify-items: center; align-content: center; gap: 4px; min-width: 0; min-height: 64px; padding: 4px 0; border-radius: var(--r2); color: var(--ink); font-size: var(--fs-s); line-height: 1.2; text-align: center; }
+.colour-bead > .opal { width: 36px; height: 36px; }
+.colour-bead[aria-pressed='true'] > .opal { outline: 3px solid var(--focus); outline-offset: 3px; }
+.colour-bead:disabled { opacity: 0.45; }
+.colour-more { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.colour-more .btn { padding: 0 8px; }
+
+/* A room's scenes on a narrow screen (ui/parts/room-scenes.tsx): the picture over its name. */
+@media (max-width: 1179px) { .room-scenes[data-always] .chip { flex-direction: column; justify-content: center; gap: 4px; padding: 6px 4px; } }

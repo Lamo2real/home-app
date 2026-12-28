@@ -19,6 +19,8 @@ export type CameraView = { pos: THREE.Vector3; target: THREE.Vector3 };
 
 /** A phone held sideways (styles/home.css "a phone held sideways"): one row of keys, scenes by name, the sky at the right. */
 const LOW = 500;
+/** The buttons' row is kept free only while the home still has this much height, px: a short phone needs it for itself. */
+export const HOME_LEAST = 230;
 
 /**
  * Where the home has to fit, in canvas pixels: under the keys at the top and the sky row, above the shelf of scenes,
@@ -26,15 +28,18 @@ const LOW = 500;
  * `bar`: how far down the keys really reach, px, when that is known: on a narrow phone they can take a row more, and an
  * installed app keeps them clear of the camera hole. Below 0: a very small phone held sideways, where the keys stand at
  * both sides (styles/home.css) and the home has the whole height between them, down to one low row of scenes.
+ * `row`: the height of the owner's buttons over the shelf of scenes (docs/SHORTCUTS.md), and of a tip over them; 0 where
+ * there are none. On a screen too short for both (`HOME_LEAST`) the home keeps its size and the row lies over its foot.
  */
-export function fitInsets(w: number, h = Infinity, bar = 0) {
+export function fitInsets(w: number, h = Infinity, bar = 0, row = 0) {
   if (bar < 0) return { l: 112, r: 124, t: 26, b: 6 + 56 + 8 };
   const m = 24;
-  if (h <= LOW && w > h) return { l: m, r: 240 + 16 + m, t: Math.max(8 + 48, bar) + 8 + m, b: 8 + 60 + 8 + m };
+  if (h <= LOW && w > h) return { l: m, r: 240 + 16 + m, t: Math.max(8 + 48, bar) + 8 + m, b: 8 + 60 + 8 + row + m };
   const phone = w < 768;
   const top = Math.max(12 + 48 + (phone ? 8 + 60 : 0), bar) + 8 + 48 + 8; // the keys (two rows on a phone) and the sky row
   const bottom = phone ? 12 + 92 + 8 : 16 + 118 + 8; // the shelf of scenes and the space round it
-  return { l: m, r: m, t: top + m, b: bottom + m };
+  const spare = Math.max(0, h - (top + m) - (bottom + m) - HOME_LEAST);
+  return { l: m, r: m, t: top + m, b: bottom + Math.min(row, spare) + m };
 }
 
 /**
@@ -42,8 +47,8 @@ export function fitInsets(w: number, h = Infinity, bar = 0) {
  * screen. The taller the free space there, the straighter it stands and the more it is seen from above, so it fills the
  * height instead of leaving bare wall above and below. `near`: how much nearer than viewFor's first guess it may come.
  */
-export function homeStance(size: { x: number; z: number }, w: number, h: number, bar = 0) {
-  const portrait = w / h < 0.9, ins = fitInsets(w, h, bar);
+export function homeStance(size: { x: number; z: number }, w: number, h: number, bar = 0, row = 0) {
+  const portrait = w / h < 0.9, ins = fitInsets(w, h, bar, row);
   const tall = portrait ? THREE.MathUtils.clamp(((h - ins.t - ins.b) / Math.max(1, w - ins.l - ins.r) - 0.75) / 0.4, 0, 1) : 0;
   const turn = -0.62 + 0.32 * tall;
   return { portrait, azimuth: portrait === (size.x >= size.z) ? turn + Math.PI / 2 : turn, polar: portrait ? 0.78 - 0.16 * tall : 0.86, near: 1 - 0.4 * tall };
@@ -116,15 +121,15 @@ export function aimDown(polar: number, dist: number, fit: number, half: number):
 /** How much this is the view from the street, 0..1: from the air you may go as near as you like, down here the houses across the street would stand in the picture. */
 export const fromStreet = (polar: number): number => THREE.MathUtils.smoothstep(polar, 1, 1.09);
 /** Outside, what the bars leave free: under the keys and over the shelf of scenes, a little in from the sides. */
-export function outsideInsets(w: number, h = Infinity): FitInsets {
-  const ins = fitInsets(w, h);
+export function outsideInsets(w: number, h = Infinity, row = 0): FitInsets {
+  const ins = fitInsets(w, h, 0, row);
   return { l: 14, r: 14, t: Math.max(12, ins.t - 72), b: Math.max(12, ins.b - 10) };
 }
 
 /** From the air on a computer: room over the roof for the home's own sign; the lower shelf of scenes out here gives back that and more, so the building is as large as it can be whole. */
 const SIGN = 40, SHELF = 62;
-export function airInsets(w: number, h: number, polar: number): FitInsets {
-  const ins = outsideInsets(w, h), up = w < 768 || h <= LOW ? 0 : 1 - fromStreet(polar);
+export function airInsets(w: number, h: number, polar: number, row = 0): FitInsets {
+  const ins = outsideInsets(w, h, row), up = w < 768 || h <= LOW ? 0 : 1 - fromStreet(polar);
   return { ...ins, t: ins.t + SIGN * up, b: ins.b - SHELF * up };
 }
 
@@ -242,9 +247,9 @@ export function centreOn(
  */
 export function fitHome(
   camera: THREE.PerspectiveCamera, w: number, h: number,
-  center: THREE.Vector3, polar: number, azimuth: number, base: number, pts: THREE.Vector3[], bar = 0,
+  center: THREE.Vector3, polar: number, azimuth: number, base: number, pts: THREE.Vector3[], bar = 0, row = 0,
 ): { center: THREE.Vector3; dist: number } {
-  const ins = fitInsets(w, h, bar), dist = fitDistance(camera, w, h, center, polar, azimuth, base, pts, ins);
+  const ins = fitInsets(w, h, bar, row), dist = fitDistance(camera, w, h, center, polar, azimuth, base, pts, ins);
   if (dist <= base || w - ins.l - ins.r < 40 || h - ins.t - ins.b < 40) return { center, dist };
   if (h / 2 <= ins.t || h / 2 >= h - ins.b) {
     // The middle of the canvas is under a bar (the smallest phone, its keys on three rows): looking at the home's middle it

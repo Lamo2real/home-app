@@ -53,7 +53,7 @@ test('every page says its name, and Home has a main heading', async ({ page }, i
   await storeReady(page);
   await expect(page).toHaveTitle('Home, Lumen');
   await expect(page.getByRole('heading', { level: 1, name: 'Home' })).toHaveCount(1);
-  for (const name of ['Rooms', 'Plan', 'Scenes', 'Settings'] as const) {
+  for (const name of ['Rooms', 'Plan', 'Scenes', 'Clock', 'Settings'] as const) {
     await goTo(page, name, isPhone(info));
     await expect(page).toHaveTitle(`${name}, Lumen`);
     await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);

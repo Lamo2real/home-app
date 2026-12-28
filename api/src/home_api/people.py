@@ -151,9 +151,11 @@ def set_active(svc: Services, username: str, active: bool, caller: str) -> Perso
         # The rule of routes/consent.py: nobody's lamps are changed who can't open Lumen to stop it.
         may = HOUSEHOLD_GROUP in svc.admin.groups(username) or svc.consents.allowed(sub)
         theirs.daylight.register(may and theirs.daylight.get_settings().enabled)
+        theirs.automations.register(may and any(a.enabled for a in theirs.automations.load()))
     else:
         svc.accounts.block(sub)  # first: their token is still good for some minutes
         theirs.daylight.register(False)
+        theirs.automations.register(False)
         svc.admin.set_enabled(username, False)
     logger.info("person turned on" if active else "person turned off", extra={"sub": sub})
     return person(svc, username, caller)
@@ -184,6 +186,7 @@ def purge(svc: Services, sub: str) -> dict[str, int]:
         raise ApiError(403, "owner_protected", "The owner's home can't be deleted.")
     theirs = svc.for_home(sub)
     theirs.daylight.register(False)
+    theirs.automations.register(False)
     table = svc.settings.table_name
     pages = svc.ddb.get_paginator("query").paginate(
         TableName=table,

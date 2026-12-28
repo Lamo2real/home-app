@@ -56,7 +56,7 @@
   .room-print .photo { aspect-ratio: 1.5; } /* all of the picture: a lamp on the ceiling is at its very top */
   .room-panel { grid-template-rows: auto minmax(0, 1fr); }
   .room-panel[data-print='false'] { grid-template-rows: minmax(0, 1fr); }
-  .room-panel-body:has(> .room-scenes) { align-content: stretch; grid-template-rows: auto auto minmax(0, 1fr) auto; }
+  .room-panel-body:has(> .room-scenes) { align-content: stretch; grid-template-rows: auto auto minmax(0, 1fr) auto auto; }
   .room-panel-body > .light-rows { align-content: stretch; }
 }
 

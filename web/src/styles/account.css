@@ -186,6 +186,11 @@
   max-height: calc(100% - var(--below-bar) - var(--ctl-h) - 8px - 12px); overflow: auto; /* never over the sky key under the bar */
 }
 .main[data-home] .welcome { bottom: var(--above-scenes); max-height: calc(100% - var(--below-bar) - var(--ctl-h) - 8px - var(--above-scenes)); }
+/* Never over the keys of an open room. A wide screen: left of its panel and over the line that says whose scenes these are.
+   A phone: up over the picture, clear of the sheet. A tablet has no room for both, so the card steps aside. */
+@media (min-width: 1200px) { .main[data-home]:has(> .stage[data-panel]) :is(.welcome, .update-pop) { right: calc(var(--panel-w) + 2 * var(--gutter)); bottom: calc(var(--above-scenes) + 64px); } }
+@media (min-width: 768px) and (max-width: 1199px) { .main[data-home]:has(> .stage[data-panel]) .welcome { display: none; } }
+@media (max-width: 767px) { .main[data-home]:has(> .stage[data-panel]) .welcome { top: var(--below-bar); bottom: auto; } }
 .welcome-title { font-size: var(--fs-xl); font-weight: 700; line-height: 1.25; }
 .welcome-text { color: var(--ink-2); line-height: 1.5; }
 .welcome-steps .getapp-steps { grid-template-columns: 1fr; }

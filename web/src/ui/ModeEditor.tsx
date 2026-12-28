@@ -28,6 +28,11 @@ export type ModeEditorProps = {
   initial: ModeDraft;
   /** True when editing a saved mode: shows Duplicate and Delete. */
   saved: boolean;
+  /**
+   * A ready-made scene (docs/MODES.md "Ready-made"): its name stays, every lamp keeps a setting (no "Leave alone": the
+   * one it came with would show through), and it can't be copied or deleted here.
+   */
+  ready?: boolean;
   busy: boolean;
   /** A save that did not work, in plain words. */
   error?: string | null;
@@ -38,7 +43,7 @@ export type ModeEditorProps = {
   onClose: () => void;
 };
 
-export function ModeEditor({ home, initial, saved, busy, error, onSave, onTry, onDuplicate, onDelete, onClose }: ModeEditorProps) {
+export function ModeEditor({ home, initial, saved, ready = false, busy, error, onSave, onTry, onDuplicate, onDelete, onClose }: ModeEditorProps) {
   const [d, setD] = useState<ModeDraft>(initial);
   const titleId = useId();
   const nameId = useId();
@@ -58,7 +63,7 @@ export function ModeEditor({ home, initial, saved, busy, error, onSave, onTry, o
 
   useEffect(() => {
     const opener = dialogOpener();
-    nameRef.current?.focus();
+    (ready ? box.current?.querySelector<HTMLElement>('[aria-label="Close"]') : nameRef.current)?.focus();
     return () => { if (opener && document.contains(opener)) opener.focus(); };
   }, []);
 
@@ -104,7 +109,7 @@ export function ModeEditor({ home, initial, saved, busy, error, onSave, onTry, o
             <label className="pf-label" htmlFor={nameId}>Name</label>
             <input
               ref={nameRef} id={nameId} className="input mode-name" value={d.name} maxLength={MODE_LIMITS.nameMax}
-              placeholder="Cinema, reading, deep work…" autoComplete="off"
+              placeholder="Cinema, reading, deep work…" autoComplete="off" readOnly={ready}
               onChange={(e) => setD((x) => ({ ...x, name: e.target.value }))}
             />
           </div>
@@ -131,12 +136,12 @@ export function ModeEditor({ home, initial, saved, busy, error, onSave, onTry, o
               {home.rooms.map((room) => {
                 const rd = d.rooms[room.id];
                 return rd && (
-                  <GroupFields key={room.id} name={room.name} lampIds={room.lightIds} rd={rd} lights={lights}
+                  <GroupFields key={room.id} name={room.name} lampIds={room.lightIds} rd={rd} lights={lights} fixed={ready}
                     onChange={(patch) => setD((x) => ({ ...x, rooms: { ...x.rooms, [room.id]: { ...x.rooms[room.id]!, ...patch } } }))} />
                 );
               })}
               {Object.keys(d.loose.lamps).length > 0 && (
-                <GroupFields name="Lamps in no room" isRoom={false} lampIds={Object.keys(d.loose.lamps)} rd={d.loose} lights={lights}
+                <GroupFields name="Lamps in no room" isRoom={false} lampIds={Object.keys(d.loose.lamps)} rd={d.loose} lights={lights} fixed={ready}
                   onChange={(patch) => setD((x) => ({ ...x, loose: { ...x.loose, ...patch } }))} />
               )}
               {home.rooms.length === 0 && <li className="section-sub">Your lamps are not in any room yet, so use Whole home.</li>}
@@ -149,8 +154,8 @@ export function ModeEditor({ home, initial, saved, busy, error, onSave, onTry, o
           {error && !problem && <p className="mode-problem" role="alert">{error}</p>}
           <div className="mode-actions">
             <button type="button" className="btn" disabled={!hasTargets || busy} onClick={() => onTry(d)}><Play size={16} /> Try it</button>
-            {saved && <button type="button" className="btn" disabled={busy || !named} onClick={() => onDuplicate(d)}><Copy size={16} /> Duplicate</button>}
-            {saved && <button type="button" className="btn danger" disabled={busy} aria-label={`Delete ${initial.name}`} onClick={() => onDelete(d)}><Trash2 size={16} /> Delete</button>}
+            {saved && !ready && <button type="button" className="btn" disabled={busy || !named} onClick={() => onDuplicate(d)}><Copy size={16} /> Duplicate</button>}
+            {saved && !ready && <button type="button" className="btn danger" disabled={busy} aria-label={`Delete ${initial.name}`} onClick={() => onDelete(d)}><Trash2 size={16} /> Delete</button>}
             <button type="button" className="btn primary mode-save" disabled={!!problem || busy}
               onClick={() => onSave({ ...d, name: sceneFromDraft(d).name })}>{busy ? 'One moment…' : 'Save'}</button>
           </div>
@@ -168,14 +173,14 @@ export function ModeEditor({ home, initial, saved, busy, error, onSave, onTry, o
 }
 
 /** One room (or the lamps in no room): left alone, one setting for all, or each lamp its own. */
-function GroupFields({ name, isRoom = true, lampIds, rd, lights, onChange }: {
-  name: string; /** False for the lamps in no room. */ isRoom?: boolean; lampIds: string[]; rd: RoomDraft; lights: Map<string, Light>; onChange: (patch: Partial<RoomDraft>) => void;
+function GroupFields({ name, isRoom = true, lampIds, rd, lights, fixed = false, onChange }: {
+  name: string; /** False for the lamps in no room. */ isRoom?: boolean; lampIds: string[]; rd: RoomDraft; lights: Map<string, Light>; fixed?: boolean; onChange: (patch: Partial<RoomDraft>) => void;
 }) {
   return (
     <li className="mode-group" aria-label={name}>
       <h4 className="mode-room-name">{name}</h4>
       <div className="segmented mode-seg" role="group" aria-label={`${name}: how`}>
-        {(['skip', 'room', 'lamps'] as RoomUse[]).map((use) => (
+        {(['skip', 'room', 'lamps'] as RoomUse[]).filter((use) => !fixed || use !== 'skip').map((use) => (
           <button key={use} type="button" className="seg" aria-pressed={rd.use === use}
             disabled={use === 'lamps' && lampIds.length === 0} onClick={() => onChange({ use })}>
             {use === 'skip' ? 'Leave alone' : use === 'room' ? (isRoom ? 'Whole room' : 'All of them') : 'Each lamp'}
@@ -192,7 +197,7 @@ function GroupFields({ name, isRoom = true, lampIds, rd, lights, onChange }: {
             const setLamp = (nt: DraftTarget | null) => onChange({ lamps: { ...rd.lamps, [lid]: nt } });
             return (
               <li key={lid} className="mode-lamp">
-                <button type="button" className="mode-use" role="switch" aria-checked={!!t}
+                <button type="button" className="mode-use" role="switch" aria-checked={!!t} disabled={fixed && !!t}
                   aria-label={`Use ${l.name}`} onClick={() => setLamp(t ? null : { ...rd.room })}>
                   <span className="switch" aria-hidden="true" data-on={!!t} />
                   <span className="mode-lamp-name">{l.name}</span>
@@ -220,7 +225,8 @@ function TargetFields({ label, value, onChange, light }: { label: string; value:
   const set = (patch: Partial<DraftTarget>) => onChange(cleanTarget({ ...value, ...patch }));
   const noWarmth = !!light && !light.supports.ct;
   const noDim = !!light && !light.supports.dimming;
-  const glow = useGlow()({ xy: value.xy, mirek: 1e6 / value.kelvin, brightness: value.brightness });
+  const colour = value.xy ?? value.gradient?.points[0];
+  const glow = useGlow()({ xy: colour, mirek: 1e6 / value.kelvin, brightness: value.brightness });
   return (
     <div className="mode-target" data-on={value.on} style={glow}>
       <button type="button" className="mode-use" role="switch" aria-checked={value.on} aria-label={`${label}: on`}
@@ -241,19 +247,19 @@ function TargetFields({ label, value, onChange, light }: { label: string; value:
               onCommit={(b) => set({ brightness: b })} />
           </div>
           <div className="field">
-            <div className="field-head"><span>Warmth</span><output className="value">{value.xy ? 'Colour' : `${warmthWord(value.kelvin)} white`}</output></div>
+            <div className="field-head"><span>Warmth</span><output className="value">{colour ? 'Colour' : `${warmthWord(value.kelvin)} white`}</output></div>
             <div className="warm-row">
               <Candle />
               <input
                 className="slider" data-all type="range" min={KELVIN_MIN} max={KELVIN_MAX} step={50} value={value.kelvin} disabled={noWarmth}
-                aria-label={`${label}: warmth`} aria-valuetext={value.xy ? 'Colour' : `${warmthWord(value.kelvin)} white`}
+                aria-label={`${label}: warmth`} aria-valuetext={colour ? 'Colour' : `${warmthWord(value.kelvin)} white`}
                 style={{ ['--all' as string]: WARMTH_TRACK }}
-                onChange={(e) => set({ kelvin: Number(e.target.value), xy: undefined })}
+                onChange={(e) => set({ kelvin: Number(e.target.value), xy: undefined, gradient: undefined })}
               />
               <Snowflake className="warm-end" size={24} strokeWidth={1.9} aria-hidden="true" />
             </div>
           </div>
-          {(value.xy || noWarmth) && <p className="mode-hint">{value.xy ? 'A colour from the Hue app. Move Warmth to make it white.' : 'This lamp has one white only.'}</p>}
+          {(colour || noWarmth) && <p className="mode-hint">{colour ? 'This lamp has a colour. Move Warmth to make it white.' : 'This lamp has one white only.'}</p>}
           {!noWarmth && (
             <button type="button" className="btn insp-more mode-more" aria-expanded={details} aria-label={`${label}: details`} onClick={() => setDetails(!details)}>
               Details <ChevronDown size={16} strokeWidth={2.2} aria-hidden="true" />
@@ -262,7 +268,7 @@ function TargetFields({ label, value, onChange, light }: { label: string; value:
           {details && !noWarmth && (
             <div ref={exact} className="mode-exact">
               <IntField label="Exact warmth" unit="K" value={value.kelvin} min={KELVIN_MIN} max={KELVIN_MAX}
-                onCommit={(k) => set({ kelvin: k, xy: undefined })} />
+                onCommit={(k) => set({ kelvin: k, xy: undefined, gradient: undefined })} />
             </div>
           )}
         </>

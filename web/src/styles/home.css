@@ -386,8 +386,8 @@
 .stage[data-grouped] .tap-hint-far { display: inline; }
 /* One line just over the shelf, with a whole raised key to close it. */
 .scope-note.tap-hint { gap: 10px; padding: 4px 4px 4px 14px; font-size: var(--fs-s); font-weight: 600; margin-bottom: -2px; }
-/* No room for a tip on a very small or a low screen. */
-@media (max-height: 640px) { .tap-hint { display: none; } }
+/* No room for a tip on a very small or a low screen, nor on a small phone, where it lies on the home. */
+@media (max-height: 640px), (max-width: 767px) and (max-height: 700px) { .tap-hint { display: none; } }
 .scope-link { min-height: var(--tap); color: var(--link); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
 .empty-note { display: grid; gap: 8px; justify-items: start; max-width: 470px; padding: 18px 20px; font-size: var(--fs-m); color: var(--ink-2); line-height: 1.45; }
 .empty-note strong { font-size: var(--fs-l); font-weight: 650; color: var(--ink); }
@@ -490,14 +490,16 @@ body:has(.tod[data-open='true']) .sky-row { visibility: hidden; }
 .room-dim { display: flex; align-items: center; gap: 14px; }
 .room-dim .slider { flex: 1; min-width: 0; }
 /* The lamps' list keeps room for one switch, however large the letters (72 px at most): past that the whole plate scrolls. */
-.room-view { grid-template-rows: auto auto 1fr auto; }
+.inspector.room-view { display: flex; flex-direction: column; }
+.room-view > * { flex: none; }
+.room-view > .room-sheet { flex: 0 1 auto; }
 .room-view .insp-head { gap: 12px; }
-.room-view .light-rows { min-height: min(3.625rem, 72px); margin: 0 -6px; padding: 0 6px; overflow-y: auto; scrollbar-width: none; box-shadow: var(--sh-row); }
+.room-view .light-rows { min-height: min(3.625rem, 72px); margin: 0 -6px; padding: 0 6px; overflow-y: auto; scrollbar-width: none; box-shadow: var(--sh-row); align-content: start; }
 .room-view-foot { display: flex; gap: 10px; }
 .room-view-foot .room-show-walk { flex: 1; }
 
 @media (max-width: 767px) {
-  .inspector, .page .inspector {
+  .inspector, .page .inspector, .page + .inspector {
     left: 0; right: 0; top: auto; bottom: 0; width: auto; padding: 18px 16px 12px; gap: 8px; border-radius: 22px 22px 0 0;
     max-height: calc(100% - var(--safe-t) - 250px);
   }
@@ -507,11 +509,15 @@ body:has(.tod[data-open='true']) .sky-row { visibility: hidden; }
   .inspector .field { gap: 0; }
   .insp-place { padding-top: 8px; }
   .sheet-handle { display: block; justify-self: center; width: 40px; height: 5px; margin: -8px 0 0; border-radius: 3px; background: var(--slot-2); box-shadow: var(--cut); }
-  .page .inspector { max-height: calc(100% - var(--safe-t) - 80px); }
+  .page .inspector, .page + .inspector { max-height: calc(100% - var(--safe-t) - 80px); }
   /* While you arrange, the lamp you drag has to stand clear of the sheet: its place is what you are changing right here. */
   .inspector[data-arrange] .insp-place { display: none; }
-  .room-view { max-height: min(434px, calc(100% - var(--safe-t) - 300px)); gap: 10px; }
+  .room-view { max-height: min(58dvh, 480px); gap: 8px; }
   .room-view .light-row { min-height: 51px; }
+}
+/* A small upright phone: the plate is taller, so that Colour and Keep this stand over the Walk in key. */
+@media (max-width: 767px) and (min-height: 431px) and (max-height: 700px) {
+  .room-view { max-height: min(max(58dvh, 480px), calc(100% - 72px)); }
 }
 /* A very small phone held sideways has no height for a sheet: the panel stands at the right, the home beside it. */
 @media (max-width: 767px) and (max-height: 430px) and (orientation: landscape) {
@@ -533,3 +539,98 @@ body:has(.tod[data-open='true']) .sky-row { visibility: hidden; }
   background: var(--mat-plate); color: var(--ink-2); box-shadow: var(--edge), var(--h1); font-size: var(--fs-s); max-width: calc(100% - 2 * var(--gutter));
 }
 @media (max-width: 767px) { .building-credit { left: var(--gutter-p); } }
+
+/* ---------- the owner's buttons (docs/SHORTCUTS.md) ---------- */
+/* One low row over the shelf, 72 px: it scrolls sideways, and a tile's edge stays in sight where there are more. */
+.buttons-row {
+  display: flex; gap: 6px; height: 72px; width: fit-content; max-width: 100%; margin-bottom: -2px; padding: 6px; overflow-x: auto;
+  scrollbar-width: none; scroll-snap-type: x proximity; scroll-padding-inline: 6px; overscroll-behavior-x: contain;
+}
+.buttons-row::-webkit-scrollbar { display: none; }
+.tile {
+  position: relative; flex: none; display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto auto; align-content: center; align-items: center;
+  column-gap: 8px; width: 144px; height: 60px; padding: 4px 10px; border-radius: 9px; scroll-snap-align: start; text-align: left;
+  color: var(--ink); background: var(--mat-plate); box-shadow: var(--edge), var(--h1);
+}
+@media (hover: hover) { .tile:hover:not([aria-pressed='true'], :disabled, .tile-all) { background: var(--mat-lit); } }
+.tile:active:not(:disabled) { transform: translateY(1px); }
+.tile:disabled { opacity: 0.45; }
+.tile > .opal, .tile > .tile-off { grid-row: 1 / 3; width: 28px; height: 28px; }
+.tile-off { display: grid; place-items: center; border-radius: 50%; background: var(--groove); box-shadow: var(--cut); }
+.tile-name, .tile-line { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.3; }
+.tile-name { font-size: var(--fs-m); font-weight: 620; }
+.tile-line { font-size: var(--fs-s); color: var(--ink-2); }
+.tile-key { position: absolute; top: 2px; right: 6px; font-size: var(--fs-s); color: var(--ink-3); }
+.tile[aria-pressed='true']:not(.tile-all) { background: var(--mat-enamel); color: var(--on-enamel); box-shadow: var(--sh-enamel); }
+.tile[aria-pressed='true'] :is(.tile-line, .tile-key) { color: var(--on-enamel); }
+.tile-new, .tile-all { display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 2px; width: 96px; padding: 2px 6px; text-align: center; }
+.tile-all { gap: 0; }
+.tile-all .switch { height: 34px; }
+.tile-all .switch::before { inset: 2px; }
+.tile-all .switch::after { top: 3px; }
+.tile-all .tile-name, .tile-new .tile-name { font-size: var(--fs-s); }
+@media (max-width: 767px) {
+  .buttons-row { width: 100%; }
+  /* Wide enough for its own words: a name cut in half says nothing. */
+  .tile { width: max-content; min-width: 118px; max-width: 190px; padding: 4px 10px; column-gap: 8px; }
+  .tile-new, .tile-all { width: 96px; }
+  .tile-key { display: none; }
+}
+/* As wide as the shelf under it (on a phone, and beside a paged shelf, both take the whole width). The row asks for no
+   width of its own, so the shelf alone says how wide the two are. */
+@media (min-width: 768px) {
+  .stage:not([data-walk='true']) .scenebar-wrap:has(> .buttons-row):has(> .scenebar:not([data-paged])) { justify-content: center; grid-template-columns: fit-content(100%); & > .scenebar { justify-self: stretch; } }
+  .scenebar-wrap:has(> .scenebar) > .buttons-row { width: 0; min-width: 100%; }
+}
+/* What stands over the shelf stands over the row too. */
+:root .main[data-home]:has(.buttons-row), :root .stage:has(> .scenebar-wrap > .buttons-row) { --row-h: 80px; --above-scenes: calc(16px + var(--shelf-h) + 8px + var(--row-h)); }
+@media (max-width: 767px) { :root .main[data-home]:has(.buttons-row), :root .stage:has(> .scenebar-wrap > .buttons-row) { --above-scenes: calc(12px + var(--shelf-h) + 8px + var(--row-h)); } }
+/* A phone held sideways has no height for it, and a low tablet none beside a room's plate. */
+@media (max-height: 430px) and (orientation: landscape) { .buttons-row { display: none; } .stage.stage.stage, .main.main.main { --row-h: 0px; } }
+@media (min-width: 768px) and (max-height: 700px) { .stage[data-panel] .buttons-row { display: none; } .stage[data-panel][data-panel]:has(> .scenebar-wrap > .buttons-row) { --row-h: 0px; } }
+
+/* The Scenes page: the same tiles, wrapped. */
+.buttons-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(144px, 1fr)); gap: 8px; }
+.buttons-grid > .tile { width: auto; height: 64px; }
+.buttons-grid[data-editing] { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
+.tile-edit { display: grid; gap: 8px; padding: 10px; }
+.tile-edit-face, .keep-preview { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: 10px; min-height: var(--tap); }
+.tile-edit-face > :is(.opal, .tile-off), .keep-preview > :is(.opal, .tile-off) { grid-row: 1 / 3; width: 28px; height: 28px; }
+.tile-edit-keys { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.tile-edit-keys .btn { min-height: var(--tap); padding: 0 8px; }
+
+/* ---------- "Undo" after a change ---------- */
+.undo-wrap { position: absolute; z-index: 30; left: 0; right: 0; bottom: 16px; display: flex; justify-content: center; padding: 0 var(--gutter); pointer-events: none; }
+.main[data-home] .undo-wrap { bottom: var(--above-scenes); }
+/* Over the line that says whose scenes these are, too. */
+@media (min-width: 768px) { .main[data-home]:has(.scenebar-wrap > .scope-note) .undo-wrap { bottom: calc(var(--above-scenes) + 56px); } }
+.main[data-home]:has(.stage[data-panel]) .undo-wrap { right: calc(var(--panel-w) + var(--gutter)); }
+.undo-bar { display: flex; align-items: center; gap: 12px; max-width: 100%; padding: 6px 6px 6px 16px; pointer-events: auto; }
+.undo-words { min-width: 0; font-weight: 600; line-height: 1.3; }
+.undo-bar .btn { flex: none; min-height: var(--tap); }
+/* While it shows away from Home, what scrolls has room to bring its last keys above it. */
+.main:not([data-home]):has(> .undo-wrap > .undo-bar) .page { padding-bottom: 96px; }
+.main:not([data-home]):has(> .undo-wrap > .undo-bar) .inspector { padding-bottom: 88px; }
+/* Never on the control just used (ui/UndoBar.tsx): then it stands at the top. */
+.main:not([data-home]) .undo-wrap[data-up] { top: calc(var(--safe-t) + 8px); bottom: auto; }
+@media (max-width: 767px) {
+  /* Away from Home it stands at the bottom, over the tabs: at the top it lay on titles, switches and first keys. */
+  .undo-wrap { bottom: 8px; padding: 0 var(--gutter-p); }
+  .main[data-home] .undo-wrap { top: calc(var(--below-bar) + var(--ctl-h) + 8px); bottom: auto; }
+  .main[data-home]:has(.stage[data-panel]) .undo-wrap { top: var(--below-bar); right: 0; }
+}
+/* A lamp's sheet over a page keeps its top, so the room made for the bar under its last keys moves nothing. */
+@media (max-width: 767px) and (min-height: 431px) { .page ~ .inspector, .page .inspector { height: calc(100% - var(--safe-t) - 80px); } }
+
+/* ---------- a button's own page, /go/<id> ---------- */
+.go-page { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 18px; padding: calc(var(--safe-t) + 24px) var(--gutter) calc(var(--safe-b) + 24px); overflow: auto; text-align: center; }
+.go-page > * { flex: none; }
+.go-page .brand-mark { width: 56px; height: 56px; }
+.go-face { display: grid; justify-items: center; gap: 6px; max-width: 100%; }
+.go-face > .opal { width: 96px; height: 96px; margin-bottom: 8px; }
+.go-face > .tile-off { width: 96px; height: 96px; margin-bottom: 8px; & svg { width: 40px; height: 40px; } }
+.go-face > .tile-name { max-width: 100%; font-size: var(--fs-2xl); white-space: normal; }
+.go-face > .tile-line { font-size: var(--fs-l); }
+.go-name, .go-words { font-size: var(--fs-xl); font-weight: 650; }
+.go-words { display: flex; align-items: center; gap: 8px; }
+.go-page .btn.go-key { width: min(360px, 100%); min-height: 64px; font-size: var(--fs-l); text-decoration: none; justify-content: center; }

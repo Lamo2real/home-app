@@ -71,28 +71,31 @@ function stepOut(win: Window, by: number, stuck: () => void, then: () => void = 
 }
 
 const isCard = (state: unknown) => (state as { lumenCard?: boolean } | null)?.lumenCard === true;
-/** How many cards are over a page now. */
-let cards = 0;
+/** The cards over a page now, the top one last: a number pad over a plate, say. */
+const cards: symbol[] = [];
 
 /**
  * A card over a page is one step, at the same address: Back asks `back` instead of leaving the page. `back` says true when
- * the card stays (it asks a question first), and its step is put back. The returned function is for when the card is gone:
+ * the card stays (it asks a question first), and its step is put back. Of cards on top of each other only the top one is
+ * asked, and those under it keep the step. The returned function is for when the card is gone:
  * closed by its own key, its step is taken out.
  */
 export function cardStep(back: () => boolean, win: Window = window): () => void {
   const at = win.location.pathname;
+  const me = Symbol();
   const push = () => {
     try { if (!isCard(win.history.state)) win.history.pushState({ lumenCard: true }, ''); } catch { /* Back leaves the page, as before */ }
   };
   const onPop = (e: Event) => {
-    if (going || ours.has(e) || isCard(win.history.state) || win.location.pathname !== at) return;
-    if (back()) push();
+    if (going || ours.has(e) || cards[cards.length - 1] !== me || isCard(win.history.state) || win.location.pathname !== at) return;
+    if (back() || cards.length > 1) push();
   };
-  cards++;
+  cards.push(me);
   if (!afterStepOut(push)) push();
   win.addEventListener('popstate', onPop, true);
   return () => {
-    cards--;
+    const i = cards.indexOf(me);
+    if (i >= 0) cards.splice(i, 1);
     win.removeEventListener('popstate', onPop, true);
     // A moment later: a card that takes this one's place (a copy of a scene) keeps the step.
     queueMicrotask(() => dropCardStep(win));
@@ -101,7 +104,7 @@ export function cardStep(back: () => boolean, win: Window = window): () => void 
 
 /** A card's step with no card over the page (closed, or left from before a reload) is taken out, so no Back does nothing. */
 export function dropCardStep(win: Window = window): void {
-  if (!cards && !going && isCard(win.history.state)) stepOut(win, 1, () => win.history.replaceState(null, ''));
+  if (!cards.length && !going && isCard(win.history.state)) stepOut(win, 1, () => win.history.replaceState(null, ''));
 }
 
 const fromHome = (state: unknown) => (state as { lumenTour?: boolean } | null)?.lumenTour === true;

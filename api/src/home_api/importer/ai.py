@@ -22,7 +22,7 @@ import base64
 import json
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
-from typing import Any, Protocol
+from typing import Any, Literal, Protocol
 
 import anthropic
 from anthropic.types import (
@@ -63,16 +63,16 @@ class Client(Protocol):
     def messages(self) -> Messages: ...
 
 
-# Builds an SDK client for one call's timeout. Tests pass a stub with the same `messages.create`.
-ClientFactory = Callable[[float], Client]
+# Builds an SDK client for one call's timeout and SDK retries. Tests pass a stub with the same `messages.create`.
+ClientFactory = Callable[[float, int], Client]
 
 NOT_ENABLED = "The AI isn't switched on in AWS yet."
 TOO_SLOW = "The AI took too long. Try again."
 
 
-def default_client_factory(timeout: float) -> Client:
+def default_client_factory(timeout: float, max_retries: int = limits.SDK_MAX_RETRIES) -> Client:
     # Region and credentials come from the Lambda environment (AWS_REGION and the function's role).
-    return anthropic.AnthropicBedrock(timeout=timeout, max_retries=limits.SDK_MAX_RETRIES)
+    return anthropic.AnthropicBedrock(timeout=timeout, max_retries=max_retries)
 
 
 @dataclass
@@ -284,10 +284,15 @@ def read(
     time_left: Callable[[], float],
     captions: Sequence[str] | None = None,
     usage: Usage | None = None,
+    system: str = SYSTEM,
+    effort: Literal["low", "high"] = limits.EFFORT,
+    max_tokens: int = limits.MAX_OUTPUT_TOKENS,
+    sdk_retries: int = limits.SDK_MAX_RETRIES,
 ) -> ReadOutcome:
     """Ask until the answer validates: primary, primary, then escalation. Never raises for an AI problem.
     `captions[i]` goes as a text block just before image i (an empty one adds no block). `usage`: add this read's
-    tokens to it (the passes of one room read share one)."""
+    tokens to it (the passes of one room read share one). `system`, `effort`, `max_tokens`, `sdk_retries`: the mood
+    ideas have their own (mood/job.py). `models` is one try each."""
     usage = Usage() if usage is None else usage
     content: list[ContentBlockParam] = []
     for i, img in enumerate(images):
@@ -302,19 +307,19 @@ def read(
         remaining = time_left() - limits.WORKER_RESERVE_SECONDS
         if remaining < limits.MIN_CALL_SECONDS:
             return ReadOutcome(None, model, attempt - 1, usage, "ai_timeout", TOO_SLOW)
-        timeout = min(limits.CALL_TIMEOUT_SECONDS, remaining / (limits.SDK_MAX_RETRIES + 1))
+        timeout = min(limits.CALL_TIMEOUT_SECONDS, remaining / (sdk_retries + 1))
         note: list[ContentBlockParam] = [{"type": "text", "text": retry_note}] if retry_note else []
         messages: list[MessageParam] = [{"role": "user", "content": [*content, *note]}]
         try:
-            client = client_factory(timeout)
+            client = client_factory(timeout, sdk_retries)
             message = client.messages.create(
                 model=model,
-                max_tokens=limits.MAX_OUTPUT_TOKENS,
-                system=SYSTEM,
+                max_tokens=max_tokens,
+                system=system,
                 messages=messages,
                 tools=[tool],
                 tool_choice={"type": "auto"},  # forced tool use is refused on these models; the prompt asks for it
-                output_config={"effort": limits.EFFORT},
+                output_config={"effort": effort},
             )
         except (anthropic.APIStatusError, anthropic.APIConnectionError) as exc:
             # After the SDK's own retries (APITimeoutError is an APIConnectionError). Log the type and status only:

@@ -36,10 +36,12 @@ def _current() -> dict[str, str]:
 
 
 def apply(svc: Services, sub: str, subscribed: bool, how: str, version: str) -> None:
-    """Record the change and start or stop what runs for them (their daylight worker), like turning them off or on."""
+    """Record the change and start or stop what runs for them (their daylight and automations), like turning them off
+    or on."""
     svc.consents.record(sub, subscribed, how, version)
     theirs = svc.for_home(sub)
     theirs.daylight.register(subscribed and theirs.daylight.get_settings().enabled)
+    theirs.automations.register(subscribed and any(a.enabled for a in theirs.automations.load()))
     logger.info("consent changed", extra={"sub": sub, "subscribed": subscribed, "how": how})
 
 

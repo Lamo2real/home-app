@@ -136,8 +136,11 @@ declare global {
 /** The app's main navigation: the tab bar on a phone, the sidebar elsewhere. */
 export const tabs = (page: Page, phone: boolean) => (phone ? page.locator('nav.tabbar') : page.locator('aside.sidebar nav'));
 
-export async function goTo(page: Page, name: 'Home' | 'Rooms' | 'Plan' | 'Scenes' | 'Settings', phone: boolean) {
-  await tabs(page, phone).getByRole('button', { name }).click();
+/** A phone's bar has no Plan: it opens from the first row of Settings, "Draw my home". */
+export async function goTo(page: Page, name: 'Home' | 'Rooms' | 'Plan' | 'Scenes' | 'Clock' | 'Settings', phone: boolean) {
+  const viaSettings = phone && name === 'Plan';
+  await tabs(page, phone).getByRole('button', { name: viaSettings ? 'Settings' : name }).click();
+  if (viaSettings) await page.getByRole('navigation', { name: 'Settings' }).getByRole('button', { name: /^Draw my home/ }).click();
 }
 
 /** Waits until the store has loaded the home. */
@@ -213,7 +216,10 @@ export async function drawnAtRest(page: Page, ms = 500): Promise<number> {
   return (await look()).drawn;
 }
 
-/** Waits until an element stops moving: a sheet sliding up, or the plan panning above it. */
+/**
+ * Waits until an element stops moving: a sheet sliding up, or the plan panning above it. On CI's software GL a look
+ * can take seconds while the page draws, so there is time for two looks there.
+ */
 export async function stopsMoving(target: Locator) {
   let last = '';
   await expect.poll(async () => {
@@ -221,7 +227,7 @@ export async function stopsMoving(target: Locator) {
     const still = now === last && now !== 'null'; // an element not drawn yet is not still
     last = now;
     return still;
-  }, { timeout: 10_000, intervals: [100] }).toBe(true);
+  }, { timeout: process.env.CI ? 60_000 : 10_000, intervals: [100] }).toBe(true);
 }
 
 /** Width and height from a JPEG's SOF segment. */

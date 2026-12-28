@@ -1,4 +1,6 @@
-"""The daylight worker: `home_api.daylight.worker.handler`, run every 5 minutes by EventBridge (docs/DAYLIGHT.md).
+"""The daylight worker: `home_api.daylight.worker.handler`, run every minute by EventBridge (docs/DAYLIGHT.md). Each
+run first ticks the automations (home_api/automations/worker.py, docs/HUE.md "Automations on the server"), then, for
+a home whose last daylight run is 5 minutes old, daylight.
 
 Each run: read the settings and the evening's memory, work out how dark it is outside, and, only when a lamp is
 due a step, read the lamps (one Hue call at most) and send the steps. Between evenings it calls neither Hue nor
@@ -29,6 +31,7 @@ from home_api.services import Services, get_services
 HOME_SECONDS = 40.0  # do not start another home with less left (one home sends for at most 25 s)
 DAILY_HUE_CALLS = 400  # the worker's own ceiling per UTC day (Hue allows the whole app 50 000)
 ARM_SECONDS = 240.0  # it must be dark enough on two runs at least this far apart before the evening starts
+EVERY_SECONDS = 270.0  # the Lambda runs every minute; daylight keeps its 5 minutes (a little under, for drift)
 
 
 class HueBusy(Exception):
@@ -221,12 +224,20 @@ def _step(
     )
 
 
+def daylight_due(svc: Services) -> bool:
+    last = svc.daylight.get_state().last_run_at
+    return last is None or svc.clock.now() - last >= EVERY_SECONDS
+
+
 # Never log the event; it carries nothing but EventBridge's envelope anyway.
 @logger.inject_lambda_context(log_event=False, clear_state=True)
 def handler(event: dict[str, Any], context: LambdaContext) -> dict[str, Any]:
+    from home_api.automations import worker as automations
+    from home_api.automations.hue_port import HueAutomationPort
     from home_api.daylight.hue_port import HueLampsPort
 
     shared = get_services()
+    automations.tick(shared, context, HueAutomationPort)
     homes = shared.for_home(DEFAULT_HOME).daylight.homes()
     phases: dict[str, str] = {}
     for home in homes:
@@ -235,6 +246,9 @@ def handler(event: dict[str, Any], context: LambdaContext) -> dict[str, Any]:
             break
         svc = shared.for_home(home)
         try:  # one home's trouble never stops the others
+            if not daylight_due(svc):
+                phases[home] = "resting"
+                continue
             out = run_once(svc, partial(HueLampsPort, svc))
         except Exception as exc:
             logger.exception("daylight home failed", extra={"errorType": type(exc).__name__, "home": home})

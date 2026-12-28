@@ -15,6 +15,8 @@ import { floorUnder, type StepFloor } from '../lib/footsteps';
 import { OPEN, roomOfWalk, type Sight, type WalkWalls } from '../lib/walk-walls';
 import type { GroundPhoto } from '../lib/aerial';
 import { buildingHeights } from '../lib/building';
+import { seatHome } from '../lib/seat-home';
+import { housePoint, seatHouse } from '../lib/house-spec';
 import type { StreetSpec } from '../lib/street-spec';
 import type { Point } from '../lib/layout-edit';
 import { nightAt, nightOf, type ViewSlot } from '../lib/window-views';
@@ -427,7 +429,7 @@ export async function createHouse(
     room: (id) => model.layout.rooms.find((r) => r.id === id)?.polygon, goal: () => (poseTween?.out ? { pos: poseTween.p1, target: new THREE.Vector3(0, 0, -1).applyQuaternion(poseTween.q1).add(poseTween.p1), fov: poseTween.f1 }
       : cameraTween && { pos: cameraTween.p1, target: cameraTween.t1v }),
     taken: () => (tourRun ? 'tour' : walkState ? 'walk' : null), redraw: () => { anchorsDirty = true; requestRender(); },
-    steady: (c) => light.still?.steady(c), bar: (px) => setBar(px), lamp: (id) => showLamp(id), cutAway: (id) => homeCut.gone(id) || aloft(id), flying: () => !!cameraTween?.flight, low: () => (light.software ? squashed : homeCut.cuts), halt: () => { if (light.still?.running) light.still.stop(); },
+    steady: (c) => light.still?.steady(c), bar: (px) => keepClear(px, rowPx), row: (px) => keepClear(barTo, px), lamp: (id) => showLamp(id), cutAway: (id) => homeCut.gone(id) || aloft(id), flying: () => !!cameraTween?.flight, low: () => (light.software ? squashed : homeCut.cuts), halt: () => { if (light.still?.running) light.still.stop(); },
   });
   const controls = new SteadyOrbit(camera, canvas);
   controls.enableDamping = true;
@@ -631,6 +633,8 @@ export async function createHouse(
   let keptAt = '';
   /** Told once the simple picture has been drawn. */
   let simpleShown: (() => void) | null = null;
+  /** The first picture is worked on, or a frame will take it further. Out of sight none is booked: a wait for one is no work (setActive). */
+  const holding = () => !!hold && (active || (hold === 'building' && !simpleShown));
   /** What came while the first picture was being built (the photo of the ground, the street, the furniture): its shaders are still to be built. */
   let late = false;
   /** Has the shaders of all that shows built in the background; `all`: of the hidden home too. */
@@ -683,8 +687,9 @@ export async function createHouse(
         if (simple && !blueprint()) keepSimple(true); else renderer.clear();
         return more;
       };
-      // (While something moves in the simple picture, or a hand is on it, nothing is drawn with for the first time: it would stutter.)
-      const rests = () => !simple || swift || blueprint() || (atRest() && performance.now() - touchedAt > HAND_MS);
+      // (While something moves in the simple picture, or a hand is on it, nothing is drawn with for the first time: it would stutter.
+      // Out of sight nothing can, and no frame comes that would bring that picture to rest: it would ask every frame for good.)
+      const rests = () => !active || !simple || swift || blueprint() || (atRest() && performance.now() - touchedAt > HAND_MS);
       // The picture that comes, cut a little: what only the cut shows is drawn with too. Behind a simple picture there is time for
       // the way in or out as well: half open, and at its other end.
       const first: [number | null, boolean] = [building && fade === 1 ? 0.97 : null, false];
@@ -1183,11 +1188,18 @@ export async function createHouse(
     windowViews.setNight(nightOf(t), reducedMotion());
   }
 
+  const UP = new THREE.Vector3(0, 1, 0);
+  /** How far the building round the home was turned to stand square to it (lib/seat-home.ts): the sun turns with it. */
+  let seatTurn = 0;
+  let lastLive: LiveSky | null = null;
+
   function setLiveSky(p: LiveSky) {
     if (skyWaits()) { tourRun!.sky = () => setLiveSky(p); return; }
+    lastLive = p;
     const s = resolveLiveSky(p);
+    if (seatTurn) s.direction.applyAxisAngle(UP, -seatTurn * THREE.MathUtils.DEG2RAD);
     // Too little changed to see: the last picture stays, and nothing is drawn at all.
-    if (!light.live(s, model.layout.site?.northDeg ?? 0)) return;
+    if (!light.live(s, (model.layout.site?.northDeg ?? 0) + seatTurn)) return;
     creeping = light.creeping;
     applySky(s, 'live');
     windowViews.setNight(nightAt((Math.asin(Math.max(-1, Math.min(1, s.direction.y))) * 180) / Math.PI), reducedMotion());
@@ -1224,20 +1236,31 @@ export async function createHouse(
 
   // ---------- camera ----------
 
-  /** How far down the keys at the top reach, px (ui.bar), once the interface has said so. */
-  let barTo = 0;
-  function setBar(px: number) {
-    if (Math.abs(px - barTo) < 1) return;
-    // The keys took another row while the camera still stands where Home put it: framed again. Turned by hand, it stays.
-    const at = framed && view === 'home' && !tourRun && !walkState && !cameraTween && !fadeTween && camera.position.distanceTo(homeView().pos) < 0.01;
-    barTo = px;
-    if (at) { jumpTo(homeView()); anchorsDirty = true; requestRender(); }
+  /** How far down the keys at the top reach, px (ui.bar), and how high the owner's buttons stand over the shelf (ui.row). */
+  let barTo = 0, rowPx = 0;
+  function keepClear(bar: number, row: number) {
+    if (Math.abs(bar - barTo) < 1 && Math.abs(row - rowPx) < 1) return;
+    // The keys took another row while the camera still stands where Home put it, or is on its way there: framed again. Turned by hand, it stays.
+    const was = framed && view === 'home' && !tourRun && !walkState && !fadeTween ? homeView().pos : null;
+    barTo = bar;
+    rowPx = row;
+    if (!was) return;
+    if (cameraTween) {
+      if (cameraTween.p1.distanceTo(was) >= 0.01) return;
+      const v = homeView();
+      cameraTween.p1 = v.pos;
+      cameraTween.t1v = v.target;
+      if (cameraTween.flight) cameraTween.flight.b = poseOf(v);
+    } else if (camera.position.distanceTo(was) < 0.01) jumpTo(homeView());
+    else return;
+    anchorsDirty = true;
+    requestRender();
   }
 
   /** The home's own angles: portrait screens turn it so its long side runs up the screen. */
   function homeAngles() {
     const size = model.bounds.getSize(new THREE.Vector3());
-    return homeStance(size, canvas.clientWidth || el.clientWidth || camera.aspect, canvas.clientHeight || el.clientHeight || 1, barTo);
+    return homeStance(size, canvas.clientWidth || el.clientWidth || camera.aspect, canvas.clientHeight || el.clientHeight || 1, barTo, rowPx);
   }
 
   function homeView() {
@@ -1252,7 +1275,7 @@ export async function createHouse(
     if (bounds.isEmpty()) return v;
     const pts = boxCorners(bounds);
     for (const [, f] of views) pts.push(f.source.clone());
-    const { center: at, dist } = fitHome(ui.plain(), canvas.clientWidth || el.clientWidth, canvas.clientHeight || el.clientHeight, center, polar, azimuth, v.pos.distanceTo(center) * near, pts, barTo);
+    const { center: at, dist } = fitHome(ui.plain(), canvas.clientWidth || el.clientWidth, canvas.clientHeight || el.clientHeight, center, polar, azimuth, v.pos.distanceTo(center) * near, pts, barTo, rowPx);
     controls.maxDistance = Math.max(40, dist * 1.25); // a big home on a small phone may need to be further away
     return { pos: new THREE.Vector3().setFromSphericalCoords(dist, polar, azimuth).add(at), target: at.clone() };
   }
@@ -1322,7 +1345,7 @@ export async function createHouse(
   // ---------- the building around the home (docs/BUILDING.md) ----------
 
   let building: BuildingView | null = null;
-  let builtFrom: { building: HomeLayout['building']; rooms: HomeLayout['rooms']; north: number; house: HouseSpec | null; wall: number } | null = null;
+  let builtFrom: { building: HomeLayout['building']; rooms: HomeLayout['rooms']; north: number; house: HouseSpec | null; wall: number; seat: string; drawnNorth: number } | null = null;
   let houseSpec: HouseSpec | null = opts.house ?? null;
   let view: View = opts.layout.building && opts.startView !== 'home' ? 'building' : 'home';
   let fade = view === 'building' ? 1 : 0;
@@ -1447,7 +1470,7 @@ export async function createHouse(
   /** The building and what stands on its roofs between the bars, seen from this way. */
   function wholeFrom(polar: number, azimuth: number) {
     const w = canvas.clientWidth || el.clientWidth, h = canvas.clientHeight || el.clientHeight, b = building!, air = fromStreet(polar) < 1;
-    return fitUpright(ui.plain(), w, h, b.bounds.getCenter(new THREE.Vector3()), polar, azimuth, air ? [...b.corners, ...b.onTop.flat()] : b.corners, airInsets(w, h, polar));
+    return fitUpright(ui.plain(), w, h, b.bounds.getCenter(new THREE.Vector3()), polar, azimuth, air ? [...b.corners, ...b.onTop.flat()] : b.corners, airInsets(w, h, polar, rowPx));
   }
 
   /** The whole building on screen, from the home's own side (so its floor faces you), a little low so the walls show. */
@@ -1660,36 +1683,47 @@ export async function createHouse(
     controls.update();
   }
 
-  /** Brings the building in step with the layout: rebuilt when it, the rooms or north change. True when it was. */
+  /** Brings the building in step with the layout: rebuilt when it, the rooms, north or where it stands change. True when it was. */
   function syncBuilding(next: HomeLayout): boolean {
     const north = next.site?.northDeg ?? 0, wall = wallTop(next.walls);
-    if (builtFrom && builtFrom.wall === wall && builtFrom.building === next.building && builtFrom.rooms === next.rooms && builtFrom.north === north && builtFrom.house === houseSpec) return false;
+    // Drawn with its outside wall flush with the home's window wall (lib/seat-home.ts). With a house file that is used,
+    // by the file's walls, which go where the building goes; one drawn on the plan itself already says where they are.
+    const at = next.building && houseSpec ? seatHouse(houseSpec, next.building, north) : null;
+    const own = at ? houseSpec!.bodies[houseSpec!.home.body]! : null;
+    const shell = own && { footprint: own.outline.map((p) => housePoint(at!, p)), holes: (own.holes ?? []).map((r) => r.map((p) => housePoint(at!, p))) };
+    const seated = next.building && !(at && houseSpec!.frame.on === 'plan') ? seatHome(next.building, next.rooms, next.walls, shell) : null;
+    const stands = seated?.building ?? next.building, drawnNorth = north + (seated?.turn ?? 0), seat = `${drawnNorth} ${stands?.origin}`;
+    if (builtFrom && builtFrom.wall === wall && builtFrom.building === next.building && builtFrom.rooms === next.rooms && builtFrom.north === north && builtFrom.house === houseSpec && builtFrom.seat === seat) return false;
     // On the Plan or in Settings nobody sees it, and every step of a drag there changes the rooms: it is built once, when
     // Home shows again (setActive).
     if (!active && building && next.building) return false;
     const first = !builtFrom, had = !!builtFrom?.building;
     const before = building ? building.bounds.clone() : null;
     const swapped = had && !!next.building && builtFrom!.building!.osmId !== next.building.osmId;
-    builtFrom = { building: next.building, rooms: next.rooms, north, house: houseSpec, wall };
+    builtFrom = { building: next.building, rooms: next.rooms, north, house: houseSpec, wall, seat, drawnNorth };
+    const turned = drawnNorth - north, askew = turned !== seatTurn;
+    seatTurn = turned;
     const was = building;
     if (was) scene.remove(was.root);
     building = null;
-    if (next.building) {
-      building = new BuildingView(next.building, next.rooms, photoAnisotropy, north, { house: houseSpec, small: quality !== 'high', wall, onChange: requestRender, was });
+    if (stands) {
+      building = new BuildingView(stands, next.rooms, photoAnisotropy, drawnNorth, { house: houseSpec, small: quality !== 'high', wall, onChange: requestRender, was });
       // Cut open, what is left of the house and the street round it stay: the home stands in its own real house (docs/BUILDING.md).
       building.stays = true;
-      if (groundPhoto) building.setGround(groundPhoto, north);
+      if (groundPhoto) building.setGround(groundPhoto, drawnNorth);
       scene.add(building.root);
       fitFar();
     }
-    const heights = next.building ? buildingHeights(next.building) : null;
-    street.place(next.building ? { origin: next.building.origin, northDeg: north, ground: heights!.ground } : null,
+    const heights = stands ? buildingHeights(stands) : null;
+    street.place(stands ? { origin: stands.origin, northDeg: drawnNorth, ground: heights!.ground } : null,
       next.rooms.map((r) => (r.polygon ?? []).filter((p) => Number.isFinite(p[0]) && Number.isFinite(p[1])) as [number, number][]).filter((r) => r.length > 2),
-      next.building ? { footprint: next.building.footprint, holes: next.building.holes ?? [], top: heights!.top } : null);
+      stands ? { footprint: stands.footprint, holes: stands.holes ?? [], top: heights!.top } : null);
     streetLamps();
-    light.dress(groundPhoto, north);
+    light.dress(groundPhoto, drawnNorth);
     if (!first) { fitShadow(); renderer.shadowMap.needsUpdate = true; }
     was?.dispose();
+    // The sun is where the sky has it, seen from the house as it is drawn now.
+    if (askew && skyMode === 'live' && lastLive) setLiveSky(lastLive);
     // At creation the start view stands. Later, a building just chosen (Settings) shows whole on the Home tab,
     // unless you are walking or arranging inside; a building taken away while it showed lands you in the home.
     if (!first && !had && next.building && !walkState && !editMode && !tourRun) {
@@ -3779,7 +3813,8 @@ export async function createHouse(
   }
 
   let framed = false;
-  const ro = new ResizeObserver(() => {
+  /** Takes the canvas's size; the first time, the camera takes the start view. */
+  function fit() {
     const w = el.clientWidth;
     const h = el.clientHeight;
     if (!w || !h) return;
@@ -3796,7 +3831,8 @@ export async function createHouse(
     if (tourRun) reframeTour();
     anchorsDirty = true;
     requestRender();
-  });
+  }
+  const ro = new ResizeObserver(fit);
 
   // Moving the window to a screen with another pixel density (or zooming) changes
   // devicePixelRatio without resizing the element, so the observer above never hears of it.
@@ -3899,9 +3935,10 @@ export async function createHouse(
     },
     setGround(photo) {
       groundPhoto = photo;
-      building?.setGround(photo, model.layout.site?.northDeg ?? 0);
+      const north = builtFrom?.drawnNorth ?? model.layout.site?.northDeg ?? 0;
+      building?.setGround(photo, north);
       street.setPhotos(photo ? [photo].flat() : []);
-      light.dress(photo, model.layout.site?.northDeg ?? 0);
+      light.dress(photo, north);
       // A new photo shows the building again. It can arrive after the tour has begun, which hides it (applyFade).
       if (building && light.aside) building.root.visible = false;
       if (hold === 'building') late = true;
@@ -3921,6 +3958,9 @@ export async function createHouse(
     goInside: (roomId) => goInside(roomId),
     showBuilding,
     settleOutside(ms = SETTLE_MS) {
+      // The opening can start before the browser has reported the canvas's size (a slow device): it is read here then,
+      // or the settle was left out and only the fly-in played.
+      if (!framed) fit();
       if (view !== 'building' || !building || tourRun || walkState || editMode || reducedMotion() || !framed) return 0;
       // From a little further out and turned, as a presentation's first shot settles (docs/BUILDING.md "Opening Home").
       const end = buildingCamera();
@@ -4003,7 +4043,7 @@ export async function createHouse(
     get frames() { return frames; },
     get simple() { return simple; },
     get refining() { return !!light.still?.running && !asked; },
-    get drawing() { return raf !== 0 || !!tourRun?.warming || !!hold || roomsLoading() || street.stats.making || (view === 'building' && !tourRun && !!building?.picturesComing) || prewarming || !!walkWaits || walkRig.onTheWay || light.baking; },
+    get drawing() { return raf !== 0 || !!tourRun?.warming || holding() || roomsLoading() || street.stats.making || (view === 'building' && !tourRun && !!building?.picturesComing) || prewarming || !!walkWaits || walkRig.onTheWay || light.baking; },
     get light() {
       const { still, pace } = light;
       return { still: !still ? 'none' as const : still.running ? 'working' as const : still.done ? 'done' as const : still.resigned ? 'none' as const : 'waiting' as const, pictures: still?.n ?? 0, level: pace.level, exposure: renderer.toneMappingExposure, aside: light.aside };

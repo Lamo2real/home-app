@@ -6,6 +6,7 @@ import { readConfig, type BootConfig } from './lib/boot-config';
 import { needsTick, sendTick } from './lib/consent';
 import { importsForDemo } from './lib/import-store';
 import { startInstallCapture } from './lib/install';
+import { goId } from './lib/shortcuts';
 import { readInvite } from './lib/invite';
 import { forgetPhotos } from './lib/photo-store';
 import { keepFileDrops, keepOneArrow } from './lib/pointer';
@@ -28,6 +29,8 @@ import { ConfirmDialog } from './ui/settings/ConfirmDialog';
 import { FirstStop } from './ui/settings/routes';
 import './styles/app.css';
 
+// A button's own page (/go/<id>): without the manifest, a Home Screen icon made there keeps this address.
+if (goId(location.pathname)) document.querySelector('link[rel="manifest"]')?.remove();
 // Before anything async: the browser may offer its install dialog (beforeinstallprompt) right away.
 startInstallCapture();
 // The page's light (docs/LOOK.md "One light"), before the first paint: the sky picked last time, or day and night by the clock.

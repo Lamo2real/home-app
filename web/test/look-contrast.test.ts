@@ -50,6 +50,15 @@ it('the lamps light the wall after dark, and words can still be read on it with 
   for (const w of ['--wall', '--wall-2']) for (const ink of ['--ink', '--ink-2', '--ink-3', '--link', '--bad']) expect(ratio(colour(ink, null), lit(1, w)), `${ink} on ${w}`).toBeGreaterThanOrEqual(4.5);
 });
 
+it('a lit small card after dark: its words on the lamps’ fill, whatever colour the lamps are', () => {
+  const night = stylesheet('room-sheet').match(/:root\[data-light='night'\] \.room-card::before \{ background: color-mix\(in srgb, var\(--g-body, #f6c98a\) (\d+)%/)![1];
+  const fill = Number(night) / 100;
+  for (const plate of ['--plate', '--plate-2']) {
+    const under = colour(plate, null).map((v) => v * (1 - fill) + 255 * fill) as RGB; // the whitest a lamp gets
+    expect(ratio(colour('--ink', null), under), plate).toBeGreaterThanOrEqual(4.5);
+  }
+});
+
 describe('edges and marks, 3 to 1', () => {
   it.each([
     // The rim of everything cut out: fields, number windows, trays, dimmer slots.

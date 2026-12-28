@@ -223,6 +223,8 @@ const TOUCH = 400;
 const HANG = 480, GLASS = 1400;
 /** Its edge over the top of the outer wall, where its room has no other place: that costs this many, and as many again for what is out past it. A tighter plate in a large picture costs this many. */
 const EDGE = 160, LESS = 40;
+/** A name's edge can lie right on a line of the grid, and the camera comes back to a view a rounding error away: this much is no difference, so the same view names the same place. */
+const HAIR = 1e-6;
 /** What a kitchen and a bathroom are known by. In a small picture a name that would cover much of it stands beside the home instead. */
 const FITTED = new Set(['counter', 'island', 'fridge', 'sink', 'toilet', 'bathtub', 'shower', 'washing_machine']);
 const MOST = 0.7;
@@ -243,9 +245,9 @@ export function standNames(
   last: ReadonlyMap<string, { dx: number; dy: number; less?: boolean }> | null = null, strict = true,
 ): Map<string, Stand> {
   const { cell: CELL, cols, rows, l, t, at } = map, out = new Map<string, Stand>(), taken: Box[] = [];
-  const clear = (r: Box, hard = false) => r.l >= box.l && r.r <= box.r && r.t >= box.t && r.b <= box.b
-    && [...blocks, ...taken].every((k) => r.l >= k.r || r.r <= k.l || r.t >= k.b || r.b <= k.t)
-    && lamps.every((p) => (hard && p.soft) || Math.hypot(Math.max(r.l, Math.min(p.x, r.r)) - p.x, Math.max(r.t, Math.min(p.y, r.b)) - p.y) >= p.r);
+  const clear = (r: Box, hard = false) => r.l >= box.l - HAIR && r.r <= box.r + HAIR && r.t >= box.t - HAIR && r.b <= box.b + HAIR
+    && [...blocks, ...taken].every((k) => r.l >= k.r - HAIR || r.r <= k.l + HAIR || r.t >= k.b - HAIR || r.b <= k.t + HAIR)
+    && lamps.every((p) => (hard && p.soft) || Math.hypot(Math.max(r.l, Math.min(p.x, r.r)) - p.x, Math.max(r.t, Math.min(p.y, r.b)) - p.y) >= p.r - HAIR);
   /** How far a plate reaches over the marks it should keep off, each 0 .. 1. */
   const touches = (r: Box) => lamps.reduce((sum, p) => sum + (p.soft ? Math.max(0, 1 - Math.hypot(Math.max(r.l, Math.min(p.x, r.r)) - p.x, Math.max(r.t, Math.min(p.y, r.b)) - p.y) / p.r) : 0), 0);
   const rect = (x: number, y: number, n: Name, pad = 0): Box => ({ l: x - n.w / 2 - pad, r: x + n.w / 2 + pad, t: y - n.h / 2 - pad, b: y + n.h / 2 + pad });
@@ -262,7 +264,7 @@ export function standNames(
   /** How much of a name's plate lies over it, 0 .. 1. */
   const over = (r: Box, of = full) => {
     if (!of) return 0;
-    const at1 = (v: number, most: number) => Math.max(0, Math.min(most, Math.round(v / CELL))), q = cols + 1;
+    const at1 = (v: number, most: number) => Math.max(0, Math.min(most, Math.round(v / CELL + HAIR))), q = cols + 1;
     const i0 = at1(r.l - l, cols), i1 = at1(r.r - l, cols), j0 = at1(r.t - t, rows), j1 = at1(r.b - t, rows);
     return (of[j1 * q + i1]! - of[j0 * q + i1]! - of[j1 * q + i0]! + of[j0 * q + i0]!) / Math.max(1, (i1 - i0) * (j1 - j0));
   };
@@ -281,8 +283,8 @@ export function standNames(
     const own = (r: Box) => {
       // Every spot whose middle is in it: right to half a spot, which is the margin asked for below.
       const on = (v: number, most: number) => Math.max(0, Math.min(most, v));
-      const i0 = on(Math.ceil((r.l - l) / CELL - 0.5), cols), i1 = on(Math.floor((r.r - l) / CELL + 0.5), cols), j0 = on(Math.ceil((r.t - t) / CELL - 0.5), rows), j1 = on(Math.floor((r.b - t) / CELL + 0.5), rows);
-      if (whole && (r.l < l || r.t < t || r.r > l + cols * CELL || r.b > t + rows * CELL)) return false;
+      const i0 = on(Math.ceil((r.l - l) / CELL - 0.5 - HAIR), cols), i1 = on(Math.floor((r.r - l) / CELL + 0.5 + HAIR), cols), j0 = on(Math.ceil((r.t - t) / CELL - 0.5 - HAIR), rows), j1 = on(Math.floor((r.b - t) / CELL + 0.5 + HAIR), rows);
+      if (whole && (r.l < l - HAIR || r.t < t - HAIR || r.r > l + cols * CELL + HAIR || r.b > t + rows * CELL + HAIR)) return false;
       const q = cols + 1, sums = whole ? rest : others;
       return sums[j1 * q + i1]! - sums[j0 * q + i1]! - sums[j1 * q + i0]! + sums[j0 * q + i0]! === 0;
     };
@@ -315,7 +317,7 @@ export function standNames(
             const r = rect(x, y, k), cost = tight
               ? more + SMALL.far * d + SMALL.cover * (over(r) + 0.5 * over(r, known)) + SMALL.hang * over(r, hung) + SMALL.glass * over(r, glazed) + SMALL.top * over(r, tops) + SMALL.out * over(r, bare) + (rugs ? SMALL.rug * over(r, rugs) : 0) + (h ? TOUCH * touches(r) : 0)
               : more + d + COVER * (over(r) + (known ? over(r, known) : 0) + (high ? 2 * over(r, high) : 0)) + on(r) + (whole ? 0 : EDGE * (1 + over(r, bare))) + (h ? TOUCH * touches(r) : 0);
-            if (cost < far) { far = cost; best = { x, y, less: k !== n }; }
+            if (cost < far - HAIR) { far = cost; best = { x, y, less: k !== n }; }
           }
         }
       }

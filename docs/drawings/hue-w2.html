@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<!--
+  UI-HW-002. The Rooms page, a room's own screen, changing a room or a group of lamps, putting things in order, search.
+  Specs: docs/LOOK.md "Pages", docs/MOTION.md, CONTRACT.md v1.29.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UI-HW-002 · Rooms, room screen, change room, order, search · Dimensional drawing</title>
+<style>
+  :root { color-scheme: light; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 28px; background: #fff; color: #000; font-family: Arimo, Helvetica, Arial, sans-serif; }
+  .tb { border: 1.2px solid #000; border-radius: 16px; overflow: hidden; margin-bottom: 22px; }
+  .tb-row { display: grid; border-bottom: 0.8px solid #000; }
+  .tb-row:last-child { border-bottom: 0; }
+  .tb-id { grid-template-columns: 2.6fr repeat(5, 1fr); }
+  .tb-cell { padding: 10px 14px; border-right: 0.8px solid #000; }
+  .tb-cell:last-child { border-right: 0; }
+  .lab { font-size: 9.5px; letter-spacing: .08em; text-transform: uppercase; color: #555; margin-bottom: 4px; }
+  .val { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; }
+  .big { font-size: 24px; font-weight: 300; letter-spacing: .16em; text-transform: uppercase; }
+  .scope { font-size: 11px; color: #333; margin-top: 4px; text-transform: uppercase; letter-spacing: .05em; }
+  .tb-notes { padding: 12px 14px; }
+  .tb-notes ol { margin: 6px 0 0; padding-left: 18px; columns: 2; column-gap: 40px; font-size: 11px; line-height: 1.55; }
+  .tb-vars { grid-template-columns: repeat(7, 1fr); }
+  .tb-vars .tb-cell { font-size: 11px; }
+  .frame { overflow-x: auto; margin-bottom: 6px; }
+  .frame svg { width: 100%; min-width: 1100px; display: block; }
+  .foot { display: flex; justify-content: space-between; font-size: 10px; letter-spacing: .1em; text-transform: uppercase; color: #333; margin: 0 4px 26px; }
+  svg text { font-family: Arimo, Helvetica, Arial, sans-serif; fill: #000; }
+  .sheet { fill: #fff; stroke: #000; stroke-width: 1.2; }
+  .obj { fill: none; stroke: #000; stroke-width: 1.6; }
+  .thin { fill: none; stroke: #000; stroke-width: 0.8; }
+  .slot { fill: none; stroke: #000; stroke-width: 0.8; stroke-dasharray: 4 3; }
+  .hug { fill: #e4e4e4; stroke: #000; stroke-width: 0.9; }
+  .inset { fill: #f3f3f3; stroke: #000; stroke-width: 0.9; }
+  .ghost { fill: none; stroke: #888; stroke-width: 0.9; stroke-dasharray: 2 2; }
+  .dim { stroke: #000; stroke-width: 0.7; fill: none; }
+  .ext { stroke: #000; stroke-width: 0.55; fill: none; }
+  .dt { font-size: 11px; paint-order: stroke; stroke: #fff; stroke-width: 3px; stroke-linejoin: round; }
+  .sl { font-size: 10px; letter-spacing: .04em; fill: #222; }
+  .vt { font-size: 12px; letter-spacing: .12em; text-transform: uppercase; font-weight: 700; }
+  .vs { font-size: 9.5px; letter-spacing: .06em; text-transform: uppercase; fill: #444; }
+  .nt { font-size: 10.5px; }
+
+  /* ---------- the motion sheet: one 6 s loop ---------- */
+  .play { animation-duration: 6s; animation-iteration-count: infinite; animation-timing-function: ease-out; }
+  .m-press { animation-name: m-press; transform-box: fill-box; }
+  .m-cap { animation-name: m-cap; }
+  .m-page { animation-name: m-page; }
+  .m-up { animation-name: m-up; animation-timing-function: steps(1, end); }
+  .m-down { animation-name: m-down; animation-timing-function: steps(1, end); }
+  .m-head { animation-name: m-head; animation-timing-function: linear; }
+  /* 6 s loop: 1.67 % = 100 ms (a press), 3.67 % = 220 ms (a cap), 3.33 % = 200 ms (a page). */
+  @keyframes m-press { 0%, 10% { transform: translateY(0); } 11.67% { transform: translateY(3px); } 13.33%, 100% { transform: translateY(0); } }
+  @keyframes m-cap { 0%, 33% { transform: translateX(0); } 36.67%, 90% { transform: translateX(-24px); } 93.67%, 100% { transform: translateX(0); } }
+  @keyframes m-page { 0%, 60% { opacity: 1; } 60.01% { opacity: 0; } 63.33%, 100% { opacity: 1; } }
+  @keyframes m-up { 0% { transform: translateY(0); } 11.67%, 100% { transform: translateY(-56px); } }
+  @keyframes m-down { 0% { transform: translateY(0); } 11.67%, 100% { transform: translateY(56px); } }
+  @keyframes m-head { from { transform: translateX(0); } to { transform: translateX(1200px); } }
+  @media (prefers-reduced-motion: reduce) { .play { animation: none; } }
+</style>
+</head>
+<body>
+
+<div class="tb">
+  <div class="tb-row tb-id">
+    <div class="tb-cell"><div class="big">Rooms</div><div class="scope">Rooms page · search · one room · change a room or a group of lamps · order and hide</div></div>
+    <div class="tb-cell"><div class="lab">Dwg no.</div><div class="val">UI-HW-002</div></div>
+    <div class="tb-cell"><div class="lab">Rev</div><div class="val">A</div></div>
+    <div class="tb-cell"><div class="lab">Sheets</div><div class="val">4 · 4 is motion</div></div>
+    <div class="tb-cell"><div class="lab">Units</div><div class="val">CSS px</div></div>
+    <div class="tb-cell"><div class="lab">Source</div><div class="val">styles/rooms.css</div></div>
+  </div>
+  <div class="tb-row"><div class="tb-notes">
+    <div class="lab">Notes: (unless otherwise specified)</div>
+    <ol>
+      <li>Do not scale the drawing; use the codes and the numbers.</li>
+      <li>Views are at 402 (phone) and 1512 (computer). Text widths are never dimensioned; words shown are the words on screen.</li>
+      <li>Every key is at least T high and T wide. Gaps between keys are G.</li>
+      <li>HUG = sized by content · FLEX = takes what is left · FILL = as wide as its parent.</li>
+      <li>A part a room cannot have (no switches, say) is not drawn. A key that cannot be used is greyed, with the reason under it.</li>
+      <li>Only deleting asks first. Everything else can be put back with Undo.</li>
+      <li>The arrow is never changed. Every click has the one click sound.</li>
+      <li>Grayscale only. Line weight, dash and fill tell parts apart.</li>
+    </ol>
+  </div></div>
+  <div class="tb-row tb-vars">
+    <div class="tb-cell"><b>T</b> · key 48</div>
+    <div class="tb-cell"><b>G</b> · gap 8</div>
+    <div class="tb-cell"><b>H</b> · search, hit, foot key 56</div>
+    <div class="tb-cell"><b>K</b> · kind key 64</div>
+    <div class="tb-cell"><b>N</b> · narrow column 640</div>
+    <div class="tb-cell"><b>L</b> · light column 420</div>
+    <div class="tb-cell"><b>C</b> · column gap 24</div>
+  </div>
+</div>
+
+<div class="frame"><svg id="s1" viewBox="0 0 1700 1060" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="The Rooms page on a phone and on a computer"></svg></div>
+<div class="foot"><span>UI component reference</span><span>Rooms page | 1</span></div>
+<div class="frame"><svg id="s2" viewBox="0 0 1700 1060" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="One room on a phone and on a computer"></svg></div>
+<div class="foot"><span>UI component reference</span><span>One room | 2</span></div>
+<div class="frame"><svg id="s3" viewBox="0 0 1700 1060" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Change a room, put in order, search"></svg></div>
+<div class="foot"><span>UI component reference</span><span>Change, order, search | 3</span></div>
+<div class="frame"><svg id="s4" viewBox="0 0 1700 620" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="How these screens move"></svg></div>
+<div class="foot"><span>UI component reference</span><span>Motion | 4</span></div>
+
+<script>
+const NS = 'http://www.w3.org/2000/svg';
+let S, AR, uid = 0;
+function el(tag, a = {}, p = S) { const e = document.createElementNS(NS, tag); for (const k in a) e.setAttribute(k, a[k]); p.appendChild(e); return e; }
+function txt(x, y, s, cls = 'sl', a = {}, p = S) { const t = el('text', { x, y, class: cls, ...a }, p); t.textContent = s; return t; }
+function mid(x, y, s, cls = 'sl', p = S) { return txt(x, y, s, cls, { 'text-anchor': 'middle' }, p); }
+function line(x1, y1, x2, y2, cls = 'thin', a = {}, p = S) { return el('line', { x1, y1, x2, y2, class: cls, ...a }, p); }
+function rect(x, y, w, h, rx = 0, cls = 'obj', p = S) { return el('rect', { x, y, width: w, height: h, rx, class: cls }, p); }
+function circ(cx, cy, r, cls = 'thin', p = S) { return el('circle', { cx, cy, r, class: cls }, p); }
+function begin(id, h = 1060) {
+  S = document.getElementById(id); uid++; AR = 'ar' + uid;
+  const d = el('defs');
+  const m = el('marker', { id: AR, viewBox: '0 0 10 10', refX: 10, refY: 5, markerWidth: 7, markerHeight: 7, orient: 'auto-start-reverse', markerUnits: 'userSpaceOnUse' }, d);
+  el('path', { d: 'M0,1.6 L10,5 L0,8.4 z', fill: '#000' }, m);
+  rect(8, 8, 1684, h - 16, 14, 'sheet');
+}
+function arrows(x1, y1, x2, y2) { line(x1, y1, x2, y2, 'dim', { 'marker-start': `url(#${AR})`, 'marker-end': `url(#${AR})` }); }
+function dimH(x1, x2, y, from, label) {
+  for (const x of [x1, x2]) line(x, from, x, y + (y > from ? 5 : -5), 'ext');
+  arrows(x1, y, x2, y); mid((x1 + x2) / 2, y - 4, label, 'dt');
+}
+function dimV(y1, y2, x, from, label, side = 1) {
+  for (const y of [y1, y2]) line(from, y, x + (x > from ? 5 : -5), y, 'ext');
+  arrows(x, y1, x, y2);
+  txt(x + 6 * side, (y1 + y2) / 2 + 4, label, 'dt', { 'text-anchor': side > 0 ? 'start' : 'end' });
+}
+function view(x, y, title, sub) { txt(x, y, title, 'vt'); txt(x, y + 15, sub, 'vs'); }
+function key(x, y, w, h, label, cls = 'hug', p = S) { rect(x, y, w, h, 10, cls, p); mid(x + w / 2, y + h / 2 + 4, label, 'sl', p); }
+function sw(x, y, on = true, p = S) { rect(x, y, 66, 32, 10, 'inset', p); return rect(x + (on ? 36 : 4), y + 3, 26, 26, 8, 'hug', p); }
+function slider(x, y, w) { rect(x, y + 4, w, 14, 7, 'inset'); rect(x + w * 0.55 - 16, y - 8, 32, 38, 8, 'hug'); }
+function lampRow(x, y, w, name, sub, on = true) {
+  circ(x + 20, y + 24, 18); txt(x + 48, y + 21, name); txt(x + 48, y + 36, sub, 'vs'); sw(x + w - 66, y + 8, on);
+}
+
+/* ---------------- sheet 1: the Rooms page ---------------- */
+begin('s1');
+view(60, 46, 'View A · Rooms page, phone', '402 wide · scale 1:1');
+const P = 60, PW = 402;
+rect(P, 80, PW, 950, 24, 'obj');
+txt(P + 16, 122, 'Rooms', 'vt'); txt(P + 16, 138, '5 of 15 lights on'); key(P + PW - 112, 104, 96, 48, 'All off');
+rect(P + 16, 166, PW - 32, 56, 10, 'inset'); circ(P + 36, 193, 7); txt(P + 60, 198, 'Find a lamp, room or scene');
+rect(P + 16, 230, PW - 32, 56, 10, 'inset'); key(P + 20, 234, 183, 48, 'Big cards'); txt(P + 252, 262, 'Small cards');
+rect(P + 16, 306, PW - 32, 332, 18, 'obj');
+txt(P + 32, 342, 'Living room', 'vt'); txt(P + 32, 360, '4 of 4 on, 45 % bright'); sw(P + PW - 98, 326);
+slider(P + 32, 384, PW - 160); key(P + PW - 102, 376, 70, 36, '45 %', 'inset');
+lampRow(P + 32, 426, PW - 64, 'Ceiling', '45 %, warm white');
+rect(P + 32, 484, PW - 64, 86, 10, 'slot'); mid(P + PW / 2, 530, 'more lamps and the room’s scenes (HUG)');
+key(P + 32, 578, PW - 64, 48, 'Open: colour and warmth  ›');
+rect(P + 16, 650, PW - 32, 108, 18, 'obj'); txt(P + 32, 684, 'Reading spots', 'vt'); rect(P + 32, 694, 52, 20, 7, 'obj'); mid(P + 58, 708, 'Group'); txt(P + 92, 708, '1 of 2 on, 55 % bright'); sw(P + PW - 98, 670);
+mid(P + PW / 2, 744, 'a group of lamps is marked “Group”');
+['+  New room', '+  New group of lamps', '↑↓  Put in order', 'Hidden (1)'].forEach((t, i) => key(P + 16, 772 + i * 64, PW - 32, 56, t));
+dimH(P + 16, P + PW - 16, 1048, 1020, 'FILL = 402 − 2·16');
+dimV(166, 222, P + PW + 24, P + PW - 16, 'H');
+dimV(230, 286, P + PW + 24, P + PW - 16, 'H');
+dimV(578, 626, P + PW + 24, P + PW - 32, 'T');
+dimV(772, 828, P + PW + 24, P + PW - 16, 'H');
+dimV(828, 836, P + PW + 62, P + PW - 16, 'G');
+
+view(620, 46, 'View B · Rooms page, computer', '1512 × 982 · scale 2:3');
+const C0 = 620, CW = 1008;
+rect(C0, 80, CW, 655, 16, 'obj');
+rect(C0, 80, 192, 655, 16, 'inset'); mid(C0 + 96, 110, 'sidebar 288'); key(C0 + 10, 158, 172, 34, 'Rooms');
+const M = C0 + 230;
+txt(M, 122, 'Rooms', 'vt'); key(M + 660, 100, 70, 32, 'All off');
+rect(M, 150, 520, 37, 8, 'inset'); txt(M + 18, 173, 'Find a lamp, room or scene'); rect(M + 532, 150, 198, 37, 8, 'inset'); key(M + 535, 153, 96, 31, 'Big cards'); txt(M + 646, 173, 'Small cards');
+for (let i = 0; i < 3; i++) {
+  const x = M + i * 246;
+  rect(x, 204, 234, 380, 12, 'obj'); txt(x + 12, 228, ['Living room', 'Dining', 'Kitchen'][i], 'vt'); sw(x + 156, 236, i < 2);
+  rect(x + 12, 278, 210, 250, 8, 'slot'); mid(x + 117, 408, 'lamps and scenes');
+  key(x + 12, 540, 210, 32, 'Open: colour and warmth  ›');
+}
+key(M, 604, 110, 37, '+  New room'); key(M + 116, 604, 160, 37, '+  New group of lamps'); key(M + 282, 604, 120, 37, '↑↓  Put in order'); key(M + 408, 604, 90, 37, 'Hidden (1)');
+dimH(M, M + 520, 696, 641, 'search: FLEX, at least 18 rem');
+dimH(M + 532, M + 730, 142, 150, 'card size: HUG');
+dimV(604, 641, M + 530, M + 498, 'H');
+
+view(620, 780, 'View C · Which cards', 'the same page, the other size');
+rect(620, 808, 500, 210, 14, 'obj');
+for (let i = 0; i < 4; i++) { const x = 636 + (i % 2) * 238, y = 824 + Math.floor(i / 2) * 92; rect(x, y, 230, 84, 12, 'slot'); mid(x + 115, y + 46, 'small card: name and switch'); }
+txt(1150, 840, 'Small cards are the same cards as on Home.', 'nt');
+txt(1150, 860, 'The choice stays on this device.', 'nt');
+txt(1150, 880, 'Hidden rooms are not drawn. Their lamps still work.', 'nt');
+txt(1150, 900, 'Lamps in no room keep their own panel, in both sizes.', 'nt');
+
+/* ---------------- sheet 2: one room ---------------- */
+begin('s2');
+view(60, 46, 'View D · One room, phone', '402 wide · scale 1:1');
+rect(P, 80, PW, 950, 24, 'obj');
+key(P + 16, 98, 104, 48, '‹  Rooms');
+txt(P + 16, 184, 'Living room', 'vt'); txt(P + 16, 202, '4 of 4 on, 45 % bright'); sw(P + PW - 98, 172);
+key(P + 16, 220, PW - 32, 48, 'Change room');
+rect(P + 16, 284, PW - 32, 140, 14, 'slot'); mid(P + PW / 2, 350, 'Light: the room’s own sheet (HUG)'); mid(P + PW / 2, 366, 'brightness, warm to cool, colour');
+rect(P + 16, 436, PW - 32, 250, 14, 'obj'); txt(P + 32, 464, 'Scenes', 'vt');
+for (let i = 0; i < 3; i++) key(P + 32 + i * 118, 478, 110, 48, ['Relax', 'Read', 'Bright'][i]);
+txt(P + 32, 552, 'From the Hue app');
+for (let i = 0; i < 2; i++) { key(P + 32, 564 + i * 56, 260, 48, ['Sunset glow', 'Forest morning'][i]); key(P + 300, 564 + i * 56, 70, 48, 'Change'); }
+rect(P + 16, 698, PW - 32, 230, 14, 'obj'); txt(P + 32, 726, 'Lamps', 'vt');
+lampRow(P + 32, 736, PW - 64, 'Ceiling', '45 %, warm white');
+lampRow(P + 32, 792, PW - 64, 'Arc lamp', '45 %, warm white');
+key(P + 32, 860, 177, 48, '↑↓  Put lamps in order'); key(P + 217, 860, 153, 48, 'Pick several lamps');
+rect(P + 16, 940, PW - 32, 26, 8, 'slot'); mid(P + PW / 2, 957, 'Switches');
+rect(P + 16, 972, PW - 32, 26, 8, 'slot'); mid(P + PW / 2, 989, 'Clock');
+key(P + 16, 1004, PW - 32, 20, 'Move these parts', 'inset');
+dimV(98, 146, P + PW + 24, P + 120, 'T');
+dimV(220, 268, P + PW + 24, P + PW - 16, 'T');
+dimV(564, 612, P + PW + 24, P + PW - 32, 'T');
+dimV(612, 620, P + PW + 62, P + PW - 32, 'G');
+
+view(620, 46, 'View E · One room, computer (from 1024 wide)', 'scale 2:3 · two columns');
+rect(C0, 80, CW, 560, 16, 'obj'); rect(C0, 80, 192, 560, 16, 'inset'); mid(C0 + 96, 110, 'sidebar');
+key(M, 100, 70, 34, '‹ Rooms'); txt(M + 84, 114, 'Living room', 'vt'); txt(M + 84, 130, '4 of 4 on'); sw(M + 560, 102); key(M + 640, 100, 110, 34, 'Change room');
+rect(M, 156, 280, 440, 12, 'slot'); mid(M + 140, 376, 'Light');
+for (const [y, h, t] of [[156, 150, 'Scenes'], [316, 170, 'Lamps'], [496, 40, 'Switches'], [546, 40, 'Clock']]) { rect(M + 296, y, 454, h, 12, 'obj'); txt(M + 310, y + 24, t, 'vt'); }
+dimH(M, M + 280, 664, 596, 'L');
+dimH(M + 280, M + 296, 688, 596, 'C');
+dimH(M + 296, M + 750, 664, 586, 'FLEX');
+
+view(620, 726, 'View F · Move these parts', 'opened from the last key');
+rect(620, 754, 370, 276, 14, 'obj'); txt(636, 784, 'Move these parts', 'vt');
+['Scenes', 'Lamps', 'Switches', 'Clock'].forEach((t, i) => {
+  const y = 798 + i * 56; txt(636, y + 28, t); key(810, y + 4, 72, 48, '↑ Up', i ? 'hug' : 'ghost'); key(890, y + 4, 82, 48, '↓ Down', i < 3 ? 'hug' : 'ghost');
+});
+dimH(882, 890, 1042, 1018, 'G'); dimV(802, 850, 1012, 972, 'T');
+txt(1070, 790, 'The first Up and the last Down are greyed.', 'nt');
+txt(1070, 810, 'The order is the same for every room and is kept with the home.', 'nt');
+txt(1070, 830, 'With no light sheet the computer view is one column.', 'nt');
+txt(1070, 870, 'A group of lamps has the same screen; its key says “Change group”.', 'nt');
+txt(1070, 890, 'The whole home has no Change key.', 'nt');
+
+/* ---------------- sheet 3: change, order, search ---------------- */
+begin('s3');
+view(60, 46, 'View G · Change room', '402 wide · scale 1:1 · a new room or group is the same form');
+rect(P, 80, PW, 960, 24, 'obj');
+key(P + 16, 96, 104, 48, '‹  Back'); txt(P + 16, 172, 'Change room', 'vt');
+rect(P + 16, 186, PW - 32, 84, 14, 'obj'); txt(P + 32, 206, 'Name'); rect(P + 32, 214, PW - 64, 48, 10, 'inset'); txt(P + 46, 243, 'Living room');
+rect(P + 16, 280, PW - 32, 254, 14, 'obj'); txt(P + 32, 304, 'What kind?', 'vt');
+['Living room', 'Bedroom', 'Kitchen', 'Bathroom', 'Office', 'Hallway', 'Dining', 'Other'].forEach((t, i) => {
+  key(P + 32 + (i % 3) * 114.67, 316 + Math.floor(i / 3) * 72, 108.67, 64, t, i ? 'hug' : 'inset');
+});
+rect(P + 16, 544, PW - 32, 302, 14, 'obj'); txt(P + 32, 570, 'Which lamps?', 'vt');
+[['Ceiling', 'In this room', true], ['Desk lamp', 'Moves here from Office', true], ['Table pendant', 'In Dining', false], ['Porch light', 'Not answering', false]].forEach(([n, s, on], i) => {
+  const y = 586 + i * 62;
+  rect(P + 32, y, 48, 48, 10, on ? 'hug' : 'inset'); if (on) mid(P + 56, y + 30, '✓', 'vt');
+  txt(P + 92, y + 22, n); txt(P + 92, y + 38, s, 'vs');
+  key(P + PW - 132, y, 100, 48, 'Blink it', i === 3 ? 'ghost' : 'hug');
+});
+key(P + 16, 862, PW - 32, 56, '✓  Save', 'hug'); key(P + 16, 926, PW - 32, 48, 'Delete room', 'obj');
+rect(P + 30, 984, PW - 60, 48, 10, 'slot'); mid(P + PW / 2, 1004, 'asks: “Delete Living room? Its lamps stay.”'); mid(P + PW / 2, 1022, 'Keep it  ·  Yes, delete it');
+dimV(214, 262, P + PW + 24, P + PW - 32, 'T');
+dimV(316, 380, P + PW + 24, P + PW - 32, 'K');
+dimV(586, 634, P + PW + 24, P + PW - 32, 'T');
+dimH(P + 140.67, P + 146.67, 312, 316, 'G');
+
+view(560, 46, 'View H · Put in order', '402 wide · rooms, or the lamps of one room');
+rect(560, 80, PW, 560, 24, 'obj'); key(576, 96, 104, 48, '‹  Rooms'); txt(576, 172, 'Put in order', 'vt');
+rect(576, 188, PW - 32, 372, 14, 'obj');
+['Living room', 'Dining', 'Kitchen'].forEach((t, i) => {
+  const y = 196 + i * 120; txt(592, y + 24, t); txt(592, y + 40, ['4 lamps', '1 lamp', '2 lamps'][i], 'vs');
+  const w = (PW - 64 - 16) / 3;
+  key(592, y + 56, w, 48, '↑ Up', i ? 'hug' : 'ghost'); key(592 + w + 8, y + 56, w, 48, '↓ Down', i < 2 ? 'hug' : 'ghost'); key(592 + 2 * (w + 8), y + 56, w, 48, 'Hide');
+});
+key(576, 576, PW - 32, 48, '✓  Done');
+dimV(252, 300, 560 + PW + 24, 560 + PW - 32, 'T');
+txt(560, 668, 'Under 480 wide the three keys take their own line.', 'nt');
+txt(560, 686, 'Wider, they stand beside the name.', 'nt');
+txt(560, 704, '“Hidden” lists hidden rooms, each with Show.', 'nt');
+
+view(1090, 46, 'View I · Search', 'results take the place of the cards');
+rect(1090, 80, PW, 470, 24, 'obj');
+rect(1106, 100, PW - 32, 56, 10, 'inset'); circ(1126, 127, 7); txt(1150, 132, 'read'); key(1106 + PW - 32 - 52, 104, 48, 48, '×', 'ghost');
+rect(1106, 164, PW - 32, 240, 14, 'obj');
+[['Reading spots', 'Group, 2 lamps'], ['Reading lamp', 'Lamp in Living room'], ['Read', 'Scene']].forEach(([n, s], i) => {
+  const y = 172 + i * 56; circ(1132, y + 28, 11); txt(1156, y + 25, n); txt(1156, y + 41, s, 'vs'); txt(1106 + PW - 56, y + 32, '›', 'vt');
+  if (i) line(1122, y, 1106 + PW - 48, y, 'thin');
+});
+mid(1090 + PW / 2, 370, 'at most 20 rows');
+dimV(100, 156, 1090 + PW + 24, 1090 + PW - 16, 'H'); dimV(172, 228, 1090 + PW + 24, 1090 + PW - 16, 'H');
+txt(1090, 580, 'No match: “Nothing found. Try another word.”', 'nt');
+txt(1090, 598, 'Return opens the first row. Escape empties the box.', 'nt');
+txt(1090, 616, 'A lamp opens its own sheet; a room or group its screen.', 'nt');
+
+view(560, 760, 'View J · The narrow column', 'forms and lists on a computer');
+rect(560, 790, 1068, 240, 16, 'obj'); rect(560, 790, 192, 240, 16, 'inset'); mid(656, 915, 'sidebar');
+rect(860, 830, 427, 180, 12, 'slot'); mid(1073, 925, 'form or list');
+dimH(860, 1287, 815, 830, 'N (scale 2:3)');
+
+/* ---------------- sheet 4: motion ---------------- */
+begin('s4', 620);
+view(60, 46, 'View K · How these screens move', 'one 6 s loop · with Reduce Motion every state is instant and this sheet stands still');
+
+txt(60, 100, 'K1 · a key goes down under the finger, 100 ms; the row moves at once', 'nt');
+rect(60, 116, 370, 140, 14, 'obj');
+let g = el('g', { class: 'play m-up' }); txt(76, 214, 'Lamps', 'sl', {}, g);
+g = el('g', { class: 'play m-down' }); txt(76, 158, 'Scenes', 'sl', {}, g);
+line(76, 186, 414, 186);
+key(250, 128, 72, 48, '↑ Up', 'ghost');
+g = el('g', { class: 'play m-press' }); key(250, 196, 72, 48, '↑ Up', 'hug', g);
+key(330, 128, 82, 48, '↓ Down'); key(330, 196, 82, 48, '↓ Down', 'ghost');
+
+txt(470, 100, 'K2 · a switch’s cap slides in its slot, 220 ms', 'nt');
+rect(470, 116, 370, 140, 14, 'obj'); txt(486, 180, 'Living room', 'vt');
+rect(750, 164, 66, 32, 10, 'inset');
+g = el('g', { class: 'play m-cap' }); rect(786, 167, 26, 26, 8, 'hug', g);
+
+txt(880, 100, 'K3 · a new page comes up, 200 ms, opacity only', 'nt');
+rect(880, 116, 370, 140, 14, 'obj');
+g = el('g', { class: 'play m-page' }); key(896, 130, 104, 48, '‹  Rooms', 'hug', g); txt(896, 214, 'Change room', 'vt', {}, g); rect(896, 224, 338, 20, 8, 'inset', g);
+
+txt(1290, 100, 'K4 · nothing else moves', 'nt');
+['No spinner, no sweep, no loop.', 'Search rows are simply there.', 'At rest the screen draws 0 frames.'].forEach((s, i) => txt(1290, 140 + i * 20, s, 'nt'));
+
+view(60, 330, 'View L · The loop', 'when each of the three happens');
+const T0 = 260;
+['K1 key press', 'K2 switch cap', 'K3 page in'].forEach((n, i) => { const y = 380 + i * 48; txt(60, y + 16, n); line(T0, y + 22, T0 + 1200, y + 22); });
+rect(T0 + 0.10 * 1200, 386, 0.0333 * 1200, 16, 2, 'hug');
+rect(T0 + 0.33 * 1200, 434, 0.0367 * 1200, 16, 2, 'hug');
+rect(T0 + 0.90 * 1200, 434, 0.0367 * 1200, 16, 2, 'hug');
+rect(T0 + 0.60 * 1200, 482, 0.0333 * 1200, 16, 2, 'hug');
+for (let s = 0; s <= 6; s++) { const x = T0 + s * 200; line(x, 526, x, 534); mid(x, 550, s + ' s'); }
+g = el('g', { class: 'play m-head' }); line(T0, 368, T0, 526, 'dim', {}, g);
+</script>
+</body>
+</html>

@@ -13,6 +13,9 @@ dependencies = [
   # Room reads with many photos: the worker makes them smaller first, and the API makes thumbnails
   # (docs/ROOM-PHOTOS.md "Images for the read"). Binary manylinux_2_28 aarch64 wheels, see build.sh.
   "pillow>=13,<14",
+  # Time zones for automations (docs/HUE.md "Automations on the server"): `zoneinfo` falls back to this package where
+  # the Lambda runtime has no system zone files.
+  "tzdata>=2026.1",
 ]
 
 [dependency-groups]

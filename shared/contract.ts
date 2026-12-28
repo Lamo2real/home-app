@@ -27,9 +27,35 @@ export type Light = {
   supports: { dimming: boolean; ct: boolean; color: boolean };
   mirekRange: [number, number];
   reachable: boolean;
+  /** v1.29, all optional: the demo and older backends leave them out, and the app then offers nothing for them. */
+  deviceId?: string;
+  connectivity?: Connectivity;
+  gradient?: { points: XY[]; mode: GradientMode; modes: GradientMode[]; maxPoints: number };
+  /** The effects this lamp offers ('no_effect' not listed); absent: none. */
+  effects?: string[];
+  /** The effect running now. */
+  effect?: LightEffect | null;
+  /** Its effects take a colour, a white and a speed (the bridge's `effects_v2`); absent: the name only. */
+  effectColour?: boolean;
+  /** 'sunrise' | 'sunset'. */
+  timedEffects?: string[];
+  /** What it does when the power comes back; absent: it can't be set. */
+  powerUp?: PowerUp;
 };
 
-export type HueScene = { id: string; name: string; roomId: string | null };
+export type HueScene = {
+  id: string;
+  name: string;
+  roomId: string | null;
+  /** v1.29: set when the scene belongs to a Hue zone (roomId is then null). */
+  zoneId?: string | null;
+  /** v1.29: it has a palette that can play. */
+  dynamic?: boolean;
+  /** v1.29: 0..1. */
+  speed?: number;
+  autoDynamic?: boolean;
+  status?: 'inactive' | 'static' | 'dynamic';
+};
 
 export type HomeState = {
   source: 'hue' | 'demo';
@@ -48,6 +74,12 @@ export type HomeState = {
   staleSince?: string;
   /** With `stale` and a back-off: seconds until the backend asks Hue again. */
   retryInSeconds?: number;
+  /** v1.29: zones made in the Hue app, the same shape as a room. */
+  hueZones?: Room[];
+  /** v1.29: the grouped_light of bridge_home, every lamp in one command. */
+  allGroupedLightId?: string;
+  /** v1.29: the Hue app's timed scenes. */
+  smartScenes?: SmartScene[];
 };
 
 export type LightCommand = {
@@ -57,13 +89,26 @@ export type LightCommand = {
   mirek?: number;
   xy?: XY;
   transitionMs?: number;
+  /** v1.29, on a `light` only: 2..5 points. */
+  gradient?: GradientTarget;
+  /** v1.29, on a `light` only: name 'no_effect' stops it. */
+  effect?: LightEffect;
+  /** v1.29, on a `light` only: durationMs 1000..3_600_000, needed unless 'no_effect'. */
+  timedEffect?: { name: 'sunrise' | 'sunset' | 'no_effect'; durationMs?: number };
+  /** v1.29: one breath. Nothing Lumen sends repeats it. */
+  alert?: 'breathe';
 };
 
 export type CommandResult = { target: LightCommand['target']; ok: boolean; error?: string };
 
 export type TimeOfDay = 'sunrise' | 'afternoon' | 'sunset' | 'blue_hour' | 'night';
 
-export type LightTarget = { on: boolean; brightness?: number; mirek?: number; xy?: XY };
+export type LightTarget = {
+  on: boolean; brightness?: number; mirek?: number; xy?: XY;
+  /** v1.29 */
+  gradient?: GradientTarget;
+  effect?: LightEffect;
+};
 
 /**
  * v1.8 (docs/MODES.md): the owner's light modes are custom scenes (`builtIn: false`). The editor writes
@@ -81,6 +126,8 @@ export type AppScene = {
   archetypes?: Partial<Record<RoomArchetype, LightTarget>>;
   rooms?: Record<string, LightTarget>;
   lights?: Record<string, LightTarget>;
+  /** v1.29: the zone or room it was made for, which says where it is listed. */
+  groupId?: GroupId;
 };
 
 export type LayoutRoom = {
@@ -419,3 +466,146 @@ export const PLACE_LIMITS = {
   values: 1_000_000, depth: 24, number: Number.MAX_SAFE_INTEGER, text: 2000, field: 100,
   pictures: 60, pictureBytes: 10 * 1024 * 1024, pictureSide: 8192, picturePixels: 4096 * 4096,
 } as const;
+
+// ---------- v1.29: everything the Hue app does (CONTRACT.md "v1.29") ----------
+
+/** A Hue room id, a Hue zone id, a Lumen zone id (`z_<16 hex>`) or 'home' (every lamp). */
+export type GroupId = string;
+
+export type Connectivity = 'connected' | 'disconnected' | 'connectivity_issue' | 'unidirectional_incoming';
+
+/** Shown as Linear, Mirrored, Scattered, Segmented. */
+export type GradientMode = 'interpolated_palette' | 'interpolated_palette_mirrored' | 'random_pixelated' | 'segmented_palette';
+export type GradientTarget = { points: XY[]; mode?: GradientMode };
+
+/** `speed` 0..1; the strength of an effect is the lamp's brightness. */
+export type LightEffect = { name: string; xy?: XY; mirek?: number; speed?: number };
+
+/** What a lamp does when the power comes back; `on`, `brightness`, `mirek` and `xy` go with 'custom' only. */
+export type PowerUp = {
+  preset: 'safety' | 'powerfail' | 'last_on_state' | 'custom';
+  on?: 'on' | 'off' | 'toggle' | 'previous';
+  brightness?: number;
+  mirek?: number;
+  xy?: XY;
+};
+
+export type SmartScene = { id: string; name: string; roomId: string | null; zoneId: string | null; active: boolean };
+/** `GET /api/hue/scenes/{id}`. */
+export type HueSceneDetail = HueScene & { lights: Record<string, LightTarget>; palette: XY[] };
+/** `PUT /api/hue/scenes/{id}`: `lights` replaces the scene's whole list. */
+export type HueSceneChange = { name?: string; speed?: number; autoDynamic?: boolean; lights?: Record<string, LightTarget> };
+/** `POST /api/hue/scenes/{id}/recall`, all optional. */
+export type SceneRecall = { action?: 'active' | 'dynamic_palette' | 'static'; speed?: number; brightness?: number; transitionMs?: number };
+
+/** A scene as a link carries it: colours only, never an id. */
+export type SharedScene = { v: 1; name: string; swatch: string; targets: LightTarget[] };
+
+// Lumen's own data: order, hiding, zones, folders and shortcuts, one document per home.
+export type RoomSection = 'scenes' | 'lamps' | 'switches' | 'automations';
+export type LumenZone = { id: string; name: string; archetype: RoomArchetype; lightIds: string[] };
+export type ShortcutAction =
+  | { type: 'set'; groupId: GroupId; on: boolean; brightness?: number; kelvin?: number; xy?: XY }
+  | { type: 'scene'; sceneId: string; groupId?: GroupId }
+  | { type: 'hueScene'; sceneId: string };
+export type Shortcut = { id: string; name: string; pinned: boolean; action: ShortcutAction };
+/** The two shortcut ids that are always there: "I'm leaving" and "I'm home". */
+export const FIXED_SHORTCUTS = { leaving: 'leaving', home: 'home' } as const;
+export type SceneFolder = { id: string; name: string; sceneIds: string[] };
+/** A changed ready-made scene; removing it resets the scene. */
+export type ReadyScene = Pick<AppScene, 'default' | 'rooms' | 'lights'> & { swatch?: string };
+export type HomePrefs = {
+  version: number;
+  shortcuts: Shortcut[];
+  groupOrder: GroupId[];
+  hiddenGroups: GroupId[];
+  allSwitchHidden: boolean;
+  zones: LumenZone[];
+  sectionOrder: RoomSection[];
+  lightOrder: Record<GroupId, string[]>;
+  sceneOrder: Record<GroupId, string[]>;
+  sceneFolders: SceneFolder[];
+  readyScenes: Record<string, ReadyScene>;
+};
+export const PREFS_LIMITS = {
+  shortcuts: 50, zones: 40, zoneLights: 200, folders: 40, folderScenes: 200, entries: 500, nameMax: 40,
+} as const;
+
+// Automations.
+export type Weekday = 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun';
+/** `time` is 'HH:MM' in the automation's time zone; a sun time needs the layout's `site`. */
+export type TimeSpec = { at: 'clock'; time: string } | { at: 'sunrise' | 'sunset'; offsetMin: number };
+export type AutoTargets = { groupIds: GroupId[]; lightIds: string[] };
+export type AutoLook =
+  | { kind: 'state'; state: LightTarget }
+  | { kind: 'lights'; name: string; sceneId?: string; lights: Record<string, LightTarget> }
+  | { kind: 'hueScene'; sceneId: string };
+export type DaySlot = { time: TimeSpec; look: AutoLook; fadeMin: number };
+export type AutomationBase = { id: string; name: string; enabled: boolean; timeZone: string; targets: AutoTargets };
+/** `days: []` runs once, then switches itself off. */
+export type Automation = AutomationBase & (
+  | { kind: 'wake'; time: TimeSpec; days: Weekday[]; fadeMin: number; brightness: number; mirek?: number; offAfterMin?: number }
+  | { kind: 'sleep'; time: TimeSpec; days: Weekday[]; fadeMin: number; end: 'off' | 'nightlight' }
+  | { kind: 'schedule'; time: TimeSpec; days: Weekday[]; look: AutoLook; fadeMin: number; end?: TimeSpec }
+  | { kind: 'day'; days: Weekday[]; slots: DaySlot[] }
+  | { kind: 'timer'; minutes: number; flash: boolean; look: AutoLook }
+);
+export type AutomationState = {
+  id: string;
+  running: boolean;
+  nextAt: string | null;
+  endsAt: string | null;
+  lastRunAt: string | null;
+  lastError: string | null;
+};
+/** One made in the Hue app: switched and deleted here, never edited. */
+export type BridgeAutomation = { id: string; name: string; enabled: boolean; status: string | null };
+export type AutomationsResponse = { automations: Automation[]; states: AutomationState[]; bridge: BridgeAutomation[] };
+export type AutomationResponse = { automation: Automation; state: AutomationState };
+export const AUTOMATION_LIMITS = {
+  max: 40, nameMax: 40, fadeMaxMin: 60, offAfterMaxMin: 720, timerMaxMin: 720,
+  minSlots: 2, maxSlots: 10, groups: 50, lights: 200, offsetMaxMin: 180,
+} as const;
+
+// Devices.
+export type DeviceCategory = 'light' | 'plug' | 'switch' | 'sensor' | 'bridge' | 'other';
+export type Device = {
+  id: string;
+  name: string;
+  category: DeviceCategory;
+  archetype: string;
+  roomId: string | null;
+  lightIds: string[];
+  productName: string;
+  modelId: string;
+  manufacturer: string;
+  firmware: string;
+  /** Hue gives no serial number: this address is what there is. */
+  zigbeeAddress?: string;
+  connectivity?: Connectivity;
+  battery?: { level: number | null; state: 'normal' | 'low' | 'critical' | null };
+  motion?: { enabled: boolean; sensitivity: number | null; maxSensitivity: number | null };
+  buttons?: number;
+  update?: 'no_update' | 'update_pending' | 'ready_to_install' | 'installing' | 'unknown';
+};
+export type DevicesResponse = { devices: Device[]; fetchedAt: string; stale: boolean };
+/** `PUT /api/hue/devices/{id}`. */
+export type DeviceChange = { name?: string; archetype?: string };
+/** `PUT /api/hue/devices/{id}/motion`. */
+export type MotionChange = { enabled?: boolean; sensitivity?: number };
+/** `POST /api/hue/rooms` needs name and archetype; `PUT` of a room or zone takes any of the three. */
+export type GroupChange = { name?: string; archetype?: RoomArchetype; lightIds?: string[] };
+
+// Describe a mood (Claude on Amazon Bedrock). A proposal only: nothing is saved until the owner keeps it.
+export type MoodRequest = { text: string; groupId?: GroupId; timeZone: string };
+export type MoodResult = { say: string; scene: AppScene | null; automation: Automation | null };
+export type MoodJob = {
+  id: string;
+  status: 'queued' | 'running' | 'done' | 'failed';
+  createdAt: string;
+  text: string;
+  groupId: GroupId | null;
+  result: MoodResult | null;
+  error: { code: string; message: string } | null;
+};
+export const MOOD_LIMITS = { textMax: 300, sayMax: 200 } as const;

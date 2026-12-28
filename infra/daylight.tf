@@ -1,4 +1,5 @@
-# Lights follow the daylight (docs/DAYLIGHT.md): a small Lambda, from the API's zip, every 5 minutes.
+# Lights follow the daylight (docs/DAYLIGHT.md) and Lumen's automations (docs/HUE.md "Automations on the server"): a
+# small Lambda, from the API's zip, every minute. Daylight itself still runs every 5 minutes (the handler sees to it).
 # It reads the settings and the evening's memory from the table, the weather through the API's Open-Meteo
 # cache, and talks to Hue with the same tokens as the API (it may refresh the access token).
 # It visits the default home and every other home that has "follow the daylight" on (docs/PEOPLE.md).
@@ -84,7 +85,7 @@ resource "aws_lambda_function" "daylight" {
   depends_on = [aws_iam_role_policy.daylight]
 }
 
-# A missed run is simply the next run 5 minutes later: no retries, so a slow run is never repeated on top.
+# A missed run is simply the next run a minute later: no retries, so a slow run is never repeated on top.
 resource "aws_lambda_function_event_invoke_config" "daylight" {
   function_name                = aws_lambda_function.daylight.function_name
   maximum_retry_attempts       = 0
@@ -93,8 +94,8 @@ resource "aws_lambda_function_event_invoke_config" "daylight" {
 
 resource "aws_cloudwatch_event_rule" "daylight" {
   name                = local.daylight_function
-  description         = "Lights follow the daylight (docs/DAYLIGHT.md): one run every 5 minutes."
-  schedule_expression = "rate(5 minutes)"
+  description         = "Automations and daylight (docs/HUE.md, docs/DAYLIGHT.md): one run every minute."
+  schedule_expression = "rate(1 minute)"
 }
 
 resource "aws_cloudwatch_event_target" "daylight" {

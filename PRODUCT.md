@@ -35,8 +35,11 @@ Not a list of switches. The home is drawn where the lights really are, the light
 
 ## Capabilities and Constraints
 
-- Lights: on/off, brightness, colour temperature, colour (where the bulb supports it), per light, per room, whole home.
-- Scenes: built-in Reading, Work, Movie, Evening, Dinner, Night, plus Hue's own scenes per room. Scope per room or whole home.
+- Lights: on/off, brightness, colour temperature, colour (where the bulb supports it), per light, per room, zone, own group and whole home; an exact Kelvin and percent can be typed. Stripes, moving light, blink, and what a lamp does after a power cut, where the lamp has them.
+- Scenes: built-in Reading, Work, Movie, Evening, Dinner, Night and more ready-made ones, the owner's own, plus Hue's scenes. Scope per room, group or whole home.
+- Buttons (one press, with Undo), a Clock (wake up, go to sleep, every day, through the day, timers), rooms and groups, switches and sensors, and a mood described in words that the AI turns into a proposal (CONTRACT.md "v1.29", docs/SHORTCUTS.md, AUTOMATIONS.md, DEVICES.md, MOOD.md).
+- Words on screen are ones a child of 8 understands: "button", "group of lamps", "Clock"; never "automation", "zone" or "mirek".
+- Not possible or not built over Hue's cloud (security functions, entertainment sync, widgets, what a switch button does): docs/HUE.md. Writes that create or delete on a real bridge are unproven.
 - Time of day sets the model's atmosphere (sunrise, afternoon, sunset, blue hour, night).
 - Truthful state: a command is `pending` until Hue reports the matching state; `unreachable` when Hue says so.
 - Demo mode with simulated lights, used by tests and for trying the app without signing in.

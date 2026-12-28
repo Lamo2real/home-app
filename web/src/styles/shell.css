@@ -1,4 +1,4 @@
-/* The frame round every screen (docs/LOOK.md "The frame"): a side wall with keys on a computer, five keys below on a phone. */
+/* The frame round every screen (docs/LOOK.md "The frame"): a side wall with six keys on a computer, five keys below on a phone. */
 .shell { display: grid; height: 100%; grid-template-columns: 1fr; grid-template-rows: 1fr auto; }
 .main { position: relative; min-height: 0; min-width: 0; overflow: hidden; }
 
@@ -85,14 +85,18 @@
 .side-foot { display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 4px 8px 0; font-size: var(--fs-s); color: var(--ink-2); }
 .side-email { margin-left: auto; max-width: 130px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-3); }
 
-/* A phone held sideways: the side is five small keys, like the bar below when it is held upright. */
+/* A phone held sideways: the side is six small keys, like the bar below when it is held upright. */
 @media (min-width: 768px) and (max-height: 500px) {
   .shell { grid-template-columns: max(var(--sidebar), calc(5.5rem + env(safe-area-inset-left, 0px))) 1fr; }
   .sidebar { padding: calc(8px + var(--safe-t)) 6px 8px calc(6px + env(safe-area-inset-left, 0px)); }
   .main { padding-right: env(safe-area-inset-right, 0px); }
   .brand, .side-section, .side-getapp, .side-installed, .side-downloaded, .side-foot { display: none; }
-  .nav-item { flex-direction: column; justify-content: center; gap: 3px; min-height: 60px; padding: 0 2px; font-size: var(--fs-s); line-height: 1.2; }
+  .nav-item { flex-direction: column; justify-content: center; gap: 3px; min-height: 52px; padding: 0 2px; font-size: var(--fs-s); line-height: 1.2; }
 }
+
+/* A button's own page (/go/<id>): the whole screen, no tabs. */
+.shell[data-go] { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+.shell[data-go] > :is(.sidebar, .tabbar) { display: none; }
 
 /* ---------- how Lumen is connected ---------- */
 .status { display: inline-flex; align-items: center; gap: 9px; }

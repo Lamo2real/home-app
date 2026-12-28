@@ -1,10 +1,13 @@
 /** The real backend client (CONTRACT.md §7; docs/HUE.md "Being gentle"). */
 import type {
-  ApiError, AppScene, CommandResult, DaylightResponse, DaylightSettings, HomeLayout, HomeState, InstallCode,
-  LampIdentity, LampSearch, LightCommand, MeResponse, PeopleResponse, PersonResponse, Site, SkyResponse,
+  ApiError, AppScene, Automation, AutomationResponse, AutomationState, AutomationsResponse, CommandResult,
+  DaylightResponse, DaylightSettings, DeviceChange, DevicesResponse, GroupChange, HomeLayout, HomePrefs, HomeState,
+  HueSceneChange, HueSceneDetail, InstallCode, LampIdentity, LampSearch, LightCommand, MeResponse, MoodJob, MoodRequest,
+  MotionChange, PeopleResponse, PersonResponse, PowerUp, RoomArchetype, SceneRecall, Site, SkyResponse,
 } from '../../../shared/contract';
 import { findBuildings } from '../lib/building';
 import { deleteAccount, stopEmails } from '../lib/consent';
+import { powerUpInParts } from '../lib/power-up';
 import { API_TIMEOUT_MS, CHANGE_TIMEOUT_MS, COMMAND_TIMEOUT_MS, timed } from '../lib/timeout';
 import { errorCode, networkError, ProviderError, type Provider } from './types';
 
@@ -79,7 +82,7 @@ export class HueApiProvider implements Provider {
     return out;
   }
 
-  async recallHueScene(id: string) { await this.request('POST', `/hue/scenes/${encodeURIComponent(id)}/recall`, undefined, { limit: COMMAND_TIMEOUT_MS }); }
+  async recallHueScene(id: string, recall?: SceneRecall) { await this.request('POST', `/hue/scenes/${encodeURIComponent(id)}/recall`, recall, { limit: COMMAND_TIMEOUT_MS }); }
 
   async getLayout(): Promise<HomeLayout | null> {
     let layout: HomeLayout | null;
@@ -102,7 +105,54 @@ export class HueApiProvider implements Provider {
   }
   identifyLamp(mac: string) { return this.request<LampIdentity>('POST', '/hue/identify', { mac }); }
   lampSearch() { return this.request<LampSearch>('GET', '/hue/search'); }
-  async setLampRoom(lightId: string, roomId: string) { await this.request('PUT', `/hue/lights/${encodeURIComponent(lightId)}/room`, { roomId }); }
+  async setLampRoom(lightId: string, roomId: string | null) { await this.request('PUT', `/hue/lights/${encodeURIComponent(lightId)}/room`, { roomId }); }
+
+  /** A write whose answer says nothing more than that it worked. */
+  private async change(method: string, path: string, body?: unknown) { await this.request(method, path, body, { limit: COMMAND_TIMEOUT_MS }); }
+
+  getPrefs() { return this.request<HomePrefs>('GET', '/prefs'); }
+  savePrefs(prefs: HomePrefs) { return this.request<HomePrefs>('PUT', '/prefs', prefs, { outlive: true }); }
+
+  listDevices() { return this.request<DevicesResponse>('GET', '/devices'); }
+  changeDevice(id: string, change: DeviceChange) { return this.change('PUT', `/hue/devices/${encodeURIComponent(id)}`, change); }
+  deleteDevice(id: string) { return this.change('DELETE', `/hue/devices/${encodeURIComponent(id)}`); }
+  setMotion(id: string, change: MotionChange) { return this.change('PUT', `/hue/devices/${encodeURIComponent(id)}/motion`, change); }
+  installUpdate(id: string) { return this.change('POST', `/hue/devices/${encodeURIComponent(id)}/update`); }
+  /** At most 50 lamps a request, as for commands. */
+  setPowerUp(lightIds: string[], powerUp: PowerUp) {
+    const parts: [string[], PowerUp][] = [];
+    for (let i = 0; i < lightIds.length; i += MAX_COMMANDS_PER_REQUEST) parts.push([lightIds.slice(i, i + MAX_COMMANDS_PER_REQUEST), powerUp]);
+    return powerUpInParts(parts, async (ids, setting) =>
+      (await this.request<{ results: CommandResult[] }>('PUT', '/hue/power-up', { lightIds: ids, powerUp: setting }, { limit: COMMAND_TIMEOUT_MS })).results);
+  }
+  searchAccessories() { return this.change('POST', '/hue/search', { for: 'accessory' }); }
+
+  createRoom(room: { name: string; archetype: RoomArchetype; lightIds?: string[] }) {
+    return this.request<{ id: string; partial?: boolean }>('POST', '/hue/rooms', room, { limit: COMMAND_TIMEOUT_MS });
+  }
+  changeRoom(id: string, change: GroupChange) { return this.change('PUT', `/hue/rooms/${encodeURIComponent(id)}`, change); }
+  deleteRoom(id: string) { return this.change('DELETE', `/hue/rooms/${encodeURIComponent(id)}`); }
+  changeZone(id: string, change: GroupChange) { return this.change('PUT', `/hue/zones/${encodeURIComponent(id)}`, change); }
+  deleteZone(id: string) { return this.change('DELETE', `/hue/zones/${encodeURIComponent(id)}`); }
+
+  getHueScene(id: string) { return this.request<HueSceneDetail>('GET', `/hue/scenes/${encodeURIComponent(id)}`); }
+  changeHueScene(id: string, change: HueSceneChange) { return this.change('PUT', `/hue/scenes/${encodeURIComponent(id)}`, change); }
+  deleteHueScene(id: string) { return this.change('DELETE', `/hue/scenes/${encodeURIComponent(id)}`); }
+  setSmartScene(id: string, on: boolean) { return this.change('PUT', `/hue/smart-scenes/${encodeURIComponent(id)}`, { on }); }
+
+  setBridgeAutomation(id: string, enabled: boolean) { return this.change('PUT', `/hue/automations/${encodeURIComponent(id)}`, { enabled }); }
+  deleteBridgeAutomation(id: string) { return this.change('DELETE', `/hue/automations/${encodeURIComponent(id)}`); }
+  getAutomations() { return this.request<AutomationsResponse>('GET', '/automations'); }
+  saveAutomation(a: Automation) { return this.request<AutomationResponse>('PUT', `/automations/${encodeURIComponent(a.id)}`, a); }
+  async deleteAutomation(id: string) { await this.request('DELETE', `/automations/${encodeURIComponent(id)}`); }
+  private async playing(id: string, what: 'run' | 'stop') {
+    return (await this.request<{ state: AutomationState }>('POST', `/automations/${encodeURIComponent(id)}/${what}`, undefined, { limit: COMMAND_TIMEOUT_MS })).state;
+  }
+  runAutomation(id: string) { return this.playing(id, 'run'); }
+  stopAutomation(id: string) { return this.playing(id, 'stop'); }
+
+  async startMood(request: MoodRequest) { return (await this.request<{ job: MoodJob }>('POST', '/mood', request)).job; }
+  async getMood(id: string) { return (await this.request<{ job: MoodJob }>('GET', `/mood/${encodeURIComponent(id)}`)).job; }
 
   async getSky(): Promise<SkyResponse | null> {
     try { return await this.request<SkyResponse>('GET', '/sky'); }
