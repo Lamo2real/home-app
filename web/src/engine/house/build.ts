@@ -50,8 +50,8 @@ const NOOK = 1.5;
 const CONTACT = 0.012;
 /** At most so many cracks in one house. */
 const CRACKED = 80;
-/** A door of the plan: its middle (x, z) and the way its wall runs. */
-export type HouseWay = readonly [number, number, number, number];
+/** A door of the plan: its middle (x, z), the way its wall runs and half its width. */
+export type HouseWay = readonly [number, number, number, number, number?];
 
 /** What keeps daylight off the wall under it: a balcony, a sill. How far down, and how much of the light right below it. */
 type Over = { x0: number; x1: number; z: number; reach: number; k: number; side: number };
@@ -233,10 +233,12 @@ class Builder {
       const [x0, x1] = y.x;
       let before = 0;
       for (let x = x0 + 0.125; x < x1; x += 0.25) if (behind(x)) before++;
-      return before > 1 && !this.ways.some(([px, pz, dx, dz]) => {
+      return before > 1 && !this.ways.some(([px, pz, dx, dz, half = 0]) => {
         const u = (px - w.o[0]) * w.u[0] + (pz - w.o[1]) * w.u[1], out = (px - w.o[0]) * w.n[0] + (pz - w.o[1]) * w.n[1];
         // A door in a wall that runs along this one: a door between two rooms leads nowhere near a balcony.
-        return Math.abs(dx * w.u[0] + dz * w.u[1]) > 0.9 && u > x0 - 0.2 && u < x1 + 0.2 && Math.abs(out) < Math.max(1.2, (y.deep ?? 0) + 0.5);
+        // Its middle at the balcony, or, a wide one, half a metre of it at least.
+        const at = (u > x0 - 0.2 && u < x1 + 0.2) || (u + half > x0 + 0.5 && u - half < x1 - 0.5);
+        return at && Math.abs(dx * w.u[0] + dz * w.u[1]) > 0.9 && Math.abs(out) < Math.max(1.2, (y.deep ?? 0) + 0.5);
       });
     });
     if (!gone.length) return f;

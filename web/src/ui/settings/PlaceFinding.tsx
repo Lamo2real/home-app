@@ -10,7 +10,7 @@ import { drawsStreet } from '../../engine/light/no-card';
 import { floorWords, levelsOf, outlineSize, readStartView, type BuildingCandidate, type P2 } from '../../lib/building';
 import { centreOf, choiceNames, metresOff, PlaceFinder, type Finding } from '../../lib/place-auto';
 import { playSound } from '../../lib/sound';
-import { findStreet } from '../../lib/street-source';
+import { findStreet, packStreetFits } from '../../lib/street-source';
 import { sayStreetYes } from '../../lib/street-yes';
 import type { Store } from '../../state/store';
 import { navigate, useApp, useAppStore } from '../context';
@@ -40,7 +40,7 @@ export function finderFor(store: Store): PlaceFinder {
     street: async (building, site) => {
       const s = store.get(), who = s.me?.user.sub;
       // The sample home's street is made up, and a place file brings its own: the map is not asked.
-      if (s.mode === 'demo' || s.place?.street) return 'got';
+      if (s.mode === 'demo' || (s.place?.street && packStreetFits(s.place.street, building, site))) return 'got';
       if (!building.osmId || !drawsStreet()) return 'none';
       const street = await findStreet({ demo: false, mayAsk: true, building, site });
       if (!street || store.get().me?.user.sub !== who) return 'failed';

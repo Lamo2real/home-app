@@ -190,8 +190,10 @@ wall the home sits, and a move towards another wall puts it against that one.
 ## Your balcony
 
 A balcony right before the home's own rooms reads as the home's, on whatever floor it hangs. So it is drawn only when
-the plan has a door in the wall behind it (`house/build.ts` `yours`). Without one the whole column is left out and the
-windows stay. The neighbours' balconies stay.
+the plan has a door out to it (`house/build.ts` `yours`): one in a wall that runs along the facade, just behind it, with
+no room indoors on its far side (`build.ts` `doorWays`; a room drawn as a balcony counts as outdoors). A wide door
+needs only half a metre of itself at the balcony. Without one the whole column is left out and the windows stay; a
+door-high one becomes an ordinary window. The neighbours' balconies stay.
 
 ## Where the data comes from, and what is kept
 

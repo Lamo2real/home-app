@@ -463,18 +463,26 @@ export function wallTop(walls: Wall[]): number {
   return top;
 }
 
-/** Every door of a plan: its middle (x, z) and the way its wall runs (x, z, one metre of it). */
-export function doorWays(walls: Wall[]): [number, number, number, number][] {
+/** Rooms open to the sky: no roof over them. */
+const OPEN_AIR = new Set<LayoutRoom['archetype']>(['balcony']);
+
+/**
+ * Every door of a plan that may lead out: its middle (x, z), the way its wall runs (x, z, one metre of it) and half its
+ * width. A door with a room indoors on both sides of it, to a closet or the next room, leads nowhere outside.
+ */
+export function doorWays(walls: Wall[], rooms: LayoutRoom[] = []): [number, number, number, number, number][] {
+  const indoors = rooms.filter((r) => !OPEN_AIR.has(r.archetype) && r.polygon?.length >= 3);
+  const inside = (x: number, z: number) => indoors.some((r) => pointInPolygon([x, z], r.polygon));
   return walls.filter(drawableWall).flatMap((w) => {
-    const [dx, dz] = [w.b[0] - w.a[0], w.b[1] - w.a[1]], l = Math.hypot(dx, dz) || 1;
-    return (w.openings ?? []).filter((o) => o.kind === 'door' && finite(o.at)).map((o): [number, number, number, number] => [w.a[0] + (dx / l) * o.at, w.a[1] + (dz / l) * o.at, dx / l, dz / l]);
+    const [dx, dz] = [w.b[0] - w.a[0], w.b[1] - w.a[1]], l = Math.hypot(dx, dz) || 1, [ux, uz] = [dx / l, dz / l];
+    return (w.openings ?? []).filter((o) => o.kind === 'door' && finite(o.at) && finite(o.width))
+      .map((o): [number, number, number, number, number] => [w.a[0] + ux * o.at, w.a[1] + uz * o.at, ux, uz, o.width / 2])
+      .filter(([x, z]) => !(inside(x - uz * 0.3, z + ux * 0.3) && inside(x + uz * 0.3, z - ux * 0.3)));
   });
 }
 
 /** How thick the lid over a room is, m: as far as light would have to creep to get in under it. */
 const LID = 0.3;
-/** Rooms open to the sky: no roof over them. */
-const OPEN_AIR = new Set<LayoutRoom['archetype']>(['balcony']);
 
 /**
  * A shadow-only lid over every indoor room at the top of the walls. The model has no ceiling
