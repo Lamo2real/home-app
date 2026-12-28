@@ -4,7 +4,7 @@ import demoLayout from '../src/engine/demo-layout.json';
 import type { FixtureKind, Furniture, HomeLayout } from '../../shared/contract';
 import { chairsOff, clashes, clashWords, thingKey } from '../src/lib/clash';
 import { fit, freeSpot, newClashes, tidy } from '../src/lib/fit';
-import { addFixture, addFurniture, addOpening, addRoomRect, addWall, emptyLayout, moveFurniture, moveWall, resizeFurniture, validate, type Point } from '../src/lib/layout-edit';
+import { addFixture, addFurniture, addOpening, addRoomRect, addWall, emptyLayout, moveFurniture, moveWallCarry, resizeFurniture, validate, type Point } from '../src/lib/layout-edit';
 
 /** A 6 × 4 m room, its walls 0.2 thick: the floor runs from 0.1 to 5.9 and from 0.1 to 3.9. */
 function room(): HomeLayout {
@@ -121,10 +121,24 @@ describe('what a change may do', () => {
     expect(fit(out, moveFurniture(out, 'a', [3, -4]), 0.4).ok).toBe(true);
   });
 
-  it('refuses a wall moved into a piece', () => {
-    const l = base();
-    expect(fit(l, moveWall(l, 0, 0, 1.7), 0.4)).toMatchObject({ ok: false, words: 'The sofa is in the way. Move it first.' });
-    expect(fit(l, moveWall(l, 0, 0, -0.5), 0.4).ok).toBe(true);
+  it('lets a moved wall push furniture along, and refuses it when there is no room or the piece is locked', () => {
+    const l = base(), to = (dz: number, on = l) => moveWallCarry(on, 0, 0, dz);
+    const r = fit(l, to(1.7), 0.4);
+    expect(r.ok && r.words).toBe('Moved 2 things out of the wall’s way.');
+    expect(r.ok && found(r.layout)).toEqual([]);
+    expect(fit(l, to(3.2), 0.4)).toMatchObject({ ok: false, words: 'The sofa is in the way. Move it first.' });
+    const held = { ...l, furniture: l.furniture.map((f) => ({ ...f, locked: true })) };
+    expect(fit(held, to(1.7, held), 0.4)).toMatchObject({ ok: false, words: 'The sofa is in the way. Move it first.' });
+    expect(fit(l, to(1.7), 0)).toMatchObject({ ok: false });
+    expect(fit(l, to(-0.5), 0.4).ok).toBe(true);
+  });
+
+  it('does not let a wall be drawn right past a piece, which would leave it outside', () => {
+    const l = sofa(room(), [3, 0.7]);
+    const r = fit(l, moveWallCarry(l, 0, 0, 2), 0.4);
+    expect(r.ok && r.words).toBe('Moved the sofa out of the wall’s way.');
+    expect(r.ok && r.layout.furniture[0]!.position[2]).toBeGreaterThan(2.5);
+    expect(fit(l, moveWallCarry(l, 0, 0, 3.5), 0.4)).toMatchObject({ ok: false, words: 'The sofa is in the way. Move it first.' });
   });
 
   it('refuses a piece made bigger into a wall, and lets one already in a wall be brought out bit by bit', () => {

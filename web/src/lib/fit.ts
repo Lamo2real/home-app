@@ -11,6 +11,9 @@ import { pointInPolygon, roomAt, setFurnitureElevation, topAt, translate, type P
 /** How far the app moves something by itself to keep it out of a wall or another thing, m. */
 export const REACH = 0.4;
 
+/** How far a moved wall pushes what it runs into, m. */
+const PUSH = 2;
+
 /** A thing the app moves is left this close to flush, m: well inside what counts as touching. */
 const FLUSH = 0.002;
 
@@ -47,9 +50,15 @@ export function strays(l: HomeLayout): Clash[] {
  * What a change took from inside a room to outside all of them: the home's edge is a wall too. `copy`: what is new is a
  * copy the app places (paste, duplicate), so it has to land inside.
  */
-function carriedOut(before: HomeLayout, after: HomeLayout, copy: boolean): Clash[] {
+function carriedOut(before: HomeLayout, after: HomeLayout, copy: boolean, walls: boolean): Clash[] {
   const at = (l: HomeLayout, t: Thing) => (t.type === 'furniture' ? l.furniture : l.fixtures).find((x) => x.id === t.id)?.position;
-  return changed(before, after).flatMap((t) => {
+  const moved = changed(before, after), keys = new Set(moved.map(thingKey));
+  // A wall drawn right past something leaves it outside without its ever moving: its room is there, but no longer round it.
+  const left = walls ? strays(after).map((c) => c.a).filter((t) => {
+    const was = at(before, t), room = was && roomAt(before, [was[0], was[2]]);
+    return !keys.has(thingKey(t)) && !!room && after.rooms.some((r) => r.id === room.id);
+  }) : [];
+  return [...moved, ...left].flatMap((t) => {
     const was = at(before, t), now = at(after, t);
     if (!now || roomAt(after, [now[0], now[2]])) return [];
     if (was ? !roomAt(before, [was[0], was[2]]) : !(copy && after.rooms.length)) return [];
@@ -72,11 +81,11 @@ function wallDepths(l: HomeLayout, walls: readonly WallSolid[], t: Thing): Clash
  */
 export function newClashes(before: HomeLayout, after: HomeLayout, copy = false): Clash[] {
   if (before.walls === after.walls && before.furniture === after.furniture && before.fixtures === after.fixtures) return [];
-  const now = [...clashes(after), ...carriedOut(before, after, copy)];
+  const walls = wallsOf(before) !== wallsOf(after);
+  const now = [...clashes(after), ...carriedOut(before, after, copy, walls)];
   if (!now.length) return [];
   const was = new Map(clashes(before).map((c) => [clashKey(c), c.depth]));
   const moved = new Set(changed(before, after).map(thingKey));
-  const walls = wallsOf(before) !== wallsOf(after);
   const deeper = (c: Clash, old: number | undefined) => old === undefined || c.depth > old + 0.001;
   const solid = walls ? [] : wallSolids(after.walls);
   return now.flatMap((c) => {
@@ -162,8 +171,10 @@ export function freeSpot(l: HomeLayout, movers: readonly Thing[], reach: number,
   const before = new Map(bodies(from).map((b) => [thingKey(b.ref), b]));
   const lamp = (t: Thing) => (t.type === 'fixture' ? l.fixtures.find((x) => x.id === t.id) : undefined);
   const homes = mine.map((b) => {
-    const old = before.get(thingKey(b.ref));
-    const room = roomAt(l, [b.x, b.z]) ?? (old ? roomAt(from, [old.x, old.z]) : null);
+    const old = before.get(thingKey(b.ref)), was = old ? roomAt(from, [old.x, old.z]) : null;
+    // Not moved itself (a wall moved into it): the room it was in, as that room is now.
+    const still = !!old && old.x === b.x && old.z === b.z;
+    const room = (still && was ? l.rooms.find((r) => r.id === was.id) : null) ?? roomAt(l, [b.x, b.z]) ?? was;
     // Something new with no room yet goes into one (a wall light may be on an outside wall).
     return { b, polys: room ? [room.polygon] : lamp(b.ref)?.kind === 'wall' ? null : l.rooms.map((r) => r.polygon) };
   });
@@ -227,7 +238,7 @@ export type Fit =
 function refusal(l: HomeLayout, bad: readonly Clash[], moved: readonly Thing[]): { words: string; things: Thing[] } {
   const c = bad[0]!;
   const keys = new Set(moved.map(thingKey));
-  if (c.out) return { words: `The ${thingName(l, c.a)} can’t go outside your home.`, things: [c.a] };
+  if (c.out && keys.has(thingKey(c.a))) return { words: `The ${thingName(l, c.a)} can’t go outside your home.`, things: [c.a] };
   if (!c.b) {
     const name = thingName(l, c.a);
     if (!keys.has(thingKey(c.a))) return { words: `The ${name} is in the way. Move it first.`, things: [c.a] };
@@ -262,11 +273,35 @@ function hungOver(before: HomeLayout, after: HomeLayout, bad: readonly Clash[], 
   return { ok: true, layout: up, words: `Put the ${thingName(after, ref)} above ${otherName(after, ref, under[0]!.ref)}.` };
 }
 
+/**
+ * A wall moved into furniture or lamps pushes them along, each to the nearest clear spot in its room. Null when one is
+ * locked or has no such spot: the wall then stays.
+ */
+function pushed(before: HomeLayout, after: HomeLayout, bad: readonly Clash[]): Fit | null {
+  if (bad.some((c) => c.b)) return null;
+  const things = new Map(bad.map((c) => { const t = carrier(after, c.a); return [thingKey(t), t]; }));
+  let out = after;
+  for (const t of things.values()) {
+    const item = (t.type === 'furniture' ? out.furniture : out.fixtures).find((x) => x.id === t.id);
+    const off = item?.locked ? null : freeSpot(out, [t], PUSH, before);
+    if (!off) return null;
+    out = shift(out, [t], off);
+  }
+  if (newClashes(before, out).length) return null;
+  const [first] = things.values();
+  const what = things.size === 1 ? `the ${thingName(after, first!)}` : `${things.size} things`;
+  return { ok: true, layout: out, words: `Moved ${what} out of the wall’s way.` };
+}
+
 /** The change from `before` to `after` as it may be made: as it is, moved clear (within `reach` metres), or not at all. */
 export function fit(before: HomeLayout, after: HomeLayout, reach: number, { copy = false } = {}): Fit {
   const bad = newClashes(before, after, copy);
   if (!bad.length) return { ok: true, layout: after, words: null };
   const moved = changed(before, after);
+  if (reach > 0 && wallsOf(before) !== wallsOf(after)) {
+    const along = pushed(before, after, bad);
+    if (along) return along;
+  }
   if (reach > 0 && moved.length && wallsOf(before) === wallsOf(after)) {
     // A new one goes above what is under it; a copy goes beside the first, and only then above.
     const up = copy ? null : hungOver(before, after, bad, copy);
