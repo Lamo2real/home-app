@@ -305,6 +305,8 @@ test('walking in a low window with a mouse: every row of the settings card can b
   await page.getByRole('button', { name: 'More: walk settings' }).click();
   const card = page.getByRole('dialog', { name: 'Walk settings' });
   await expect(card).toBeVisible();
+  // The card fades in, and boxes() leaves out what is still fully faded: measured once it is there.
+  await expect.poll(async () => (await boxes(page, ['.walk-settings'])).length).toBe(1);
   const [box] = await boxes(page, ['.walk-settings']);
   expect(box!.t, 'the card starts inside the window').toBeGreaterThanOrEqual(0);
   expect(box!.b, 'and ends inside it').toBeLessThanOrEqual(320.5);
