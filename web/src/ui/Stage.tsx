@@ -212,6 +212,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
   const place = useApp((s) => s.place);
   const placeStatus = useApp((s) => s.placeStatus);
   const home = useApp((s) => s.home);
+  const prefsStatus = useApp((s) => s.prefsStatus);
   const pending = useApp((s) => s.pending);
   const failedLights = useApp((s) => s.failed);
   const selection = useApp((s) => s.selection);
@@ -786,7 +787,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
     tell();
     window.addEventListener('resize', tell);
     return () => window.removeEventListener('resize', tell);
-  }, [visible, ready, rowStands, barShown, home]);
+  }, [visible, ready, rowStands, barShown, home, prefsStatus]); // the row comes with the saved buttons, after the home
 
   const [sceneRef, sceneBox, sceneStill] = useIndicator<HTMLDivElement>(`${barShown && !intro && !touring}|${active}|${visible}|${shelf}|${cards}`);
   // The chosen scene is always wholly in sight: the row slides to it (docs/LOOK.md "The shelf").

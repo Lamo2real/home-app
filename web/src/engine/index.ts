@@ -1231,11 +1231,21 @@ export async function createHouse(
   let barTo = 0, rowPx = 0;
   function keepClear(bar: number, row: number) {
     if (Math.abs(bar - barTo) < 1 && Math.abs(row - rowPx) < 1) return;
-    // The keys took another row while the camera still stands where Home put it: framed again. Turned by hand, it stays.
-    const at = framed && view === 'home' && !tourRun && !walkState && !cameraTween && !fadeTween && camera.position.distanceTo(homeView().pos) < 0.01;
+    // The keys took another row while the camera still stands where Home put it, or is on its way there: framed again. Turned by hand, it stays.
+    const was = framed && view === 'home' && !tourRun && !walkState && !fadeTween ? homeView().pos : null;
     barTo = bar;
     rowPx = row;
-    if (at) { jumpTo(homeView()); anchorsDirty = true; requestRender(); }
+    if (!was) return;
+    if (cameraTween) {
+      if (cameraTween.p1.distanceTo(was) >= 0.01) return;
+      const v = homeView();
+      cameraTween.p1 = v.pos;
+      cameraTween.t1v = v.target;
+      if (cameraTween.flight) cameraTween.flight.b = poseOf(v);
+    } else if (camera.position.distanceTo(was) < 0.01) jumpTo(homeView());
+    else return;
+    anchorsDirty = true;
+    requestRender();
   }
 
   /** The home's own angles: portrait screens turn it so its long side runs up the screen. */
