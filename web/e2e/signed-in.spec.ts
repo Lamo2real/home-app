@@ -99,10 +99,11 @@ test('with many rooms the side list scrolls under its heading, not over it', asy
   expect((await list.boundingBox())!.y).toBeGreaterThanOrEqual(title.y + title.height - 4.5);
 });
 
-test('My home says the Hue app has no rooms instead of empty choices', async ({ page }) => {
+test('My home says there are no rooms instead of empty choices', async ({ page }) => {
   await api(page, (h) => { h.rooms = []; });
   await open(page, '/settings/home');
-  await expect(page.getByText('The Hue app has no rooms yet.')).toBeVisible();
+  await expect(page.getByText('There are no rooms yet.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'New room' })).toBeVisible();
   await expect(page.getByRole('combobox')).toHaveCount(0);
 });
 

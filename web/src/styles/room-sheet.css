@@ -94,11 +94,16 @@
 .room-card::before { content: ''; position: absolute; inset: 0 auto 0 0; width: var(--level); background: color-mix(in srgb, var(--g-body, #f6c98a) 45%, transparent); pointer-events: none; }
 .room-card > * { position: relative; }
 .room-card-body { grid-area: 1 / 1 / 3 / 3; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 8px 80px 8px 12px; text-align: left; color: var(--ink); touch-action: pan-y; border-radius: inherit; }
-.room-card-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-weight: 650; line-height: 1.2; }
+.room-card-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; font-weight: 650; line-height: 1.2; }
 .room-card-level { font-size: var(--fs-m); color: var(--ink-2); }
 .room-card-group { font-size: var(--fs-s); color: var(--ink-2); }
-.room-card > .switch { grid-area: 1 / 2; align-self: start; margin: 2px 4px 0 0; }
+/* At the card's right edge: the column is as wide as Open, and a switch at its left would lie on the name. */
+.room-card > .switch { grid-area: 1 / 2; align-self: start; justify-self: end; margin: 2px 4px 0 0; }
 .room-card > .room-card-open { grid-area: 2 / 2; justify-self: end; margin: 0 4px 4px 0; min-height: var(--tap); }
+
+/* After dark a weaker fill, and the small words in full ink: 4.5 to 1 whatever colour the lamps are. */
+:root[data-light='night'] .room-card::before { background: color-mix(in srgb, var(--g-body, #f6c98a) 25%, transparent); }
+:root[data-light='night'] .room-card[data-on='true'] :is(.room-card-level, .room-card-group) { color: var(--ink); }
 
 /* A phone on its side: too low for parts that scroll each on their own, so the whole plate scrolls as one. */
 @media (max-height: 460px) {

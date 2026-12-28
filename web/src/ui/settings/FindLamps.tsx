@@ -9,11 +9,12 @@ import type { Device, Light } from '../../../../shared/contract';
 import { lampCode, watchSearch } from '../../lib/find-lamps';
 import { playSound } from '../../lib/sound';
 import { errorCode, hasCode } from '../../providers/types';
-import { useApp, useAppStore, viewLight } from '../context';
+import { navigate, useApp, useAppStore, viewLight } from '../context';
 import { KIND } from '../devices/words';
 import { useGlow } from '../parts/lamp';
 import { LampMark } from '../parts/room';
 import { useHeading } from './headings';
+import { roomPath } from './routes';
 import '../../styles/my-lights.css';
 
 /** What a search that failed says, by the API's error code. `retry`: the press that starts it over. */
@@ -285,7 +286,12 @@ export function FoundLamp({ lamp, moving, onMoving, children }: {
             {rooms.map((r) => <button key={r.id} className="btn" disabled={moving} onClick={() => void choose(r.id)}>{r.name}</button>)}
           </div>
         </div>
-      ) : <p className="set-help">The Hue app has no rooms yet. Make one there and put the lamp in it.</p>}
+      ) : (
+        <>
+          <p className="set-help">There are no rooms yet. Press New room and tick this lamp.</p>
+          <button type="button" className="btn" onClick={() => navigate(roomPath('new-room'))}>New room</button>
+        </>
+      )}
       {failed && <p className="find-bad" role="alert">{failed}</p>}
       {children}
     </li>

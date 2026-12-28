@@ -8,7 +8,7 @@ import { ArrowLeft, ChevronLeft, ListChecks, Palette, Smartphone, Star } from 'l
 import { useEffect, useId, useState } from 'react';
 import type { GroupId } from '../../../../shared/contract';
 import { askedKelvin, askKelvin, changeWords, roomLight } from '../../lib/buttons';
-import { groupById, HOME_GROUP, type Group } from '../../lib/groups';
+import { groupById, HOME_GROUP, inOrder, type Group } from '../../lib/groups';
 import { planLook, type Look } from '../../lib/looks';
 import { matchRooms } from '../../lib/placement';
 import { playSound } from '../../lib/sound';
@@ -47,8 +47,10 @@ export function RoomSheet({ groupId, variant, hint, onSaved, name: given, lampId
   const layout = useApp((s) => s.layout);
   const group = useApp((s) => (s.home ? groupById(s.home, s.prefs, groupId) : undefined));
   const name = given ?? group?.name ?? 'This room';
+  const lightOrder = useApp((s) => s.prefs.lightOrder);
   const ids = lampIds ?? group?.lightIds ?? [];
-  const sum = useRoomSum(ids);
+  // The owner's order of this room's lamps (A20), here as on the Rooms page.
+  const sum = useRoomSum(inOrder(ids, lightOrder[groupId], (lamp) => lamp));
   const own = useRoomSum(group?.lightIds ?? ids);
   const isHome = groupId === HOME_GROUP;
   const key = group?.id ?? ids.join();

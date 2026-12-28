@@ -1570,7 +1570,7 @@ export class Store {
     const home = this.state.home;
     if (!home) return;
     const lamps = groupId ? this.group(groupId)?.lightIds : home.lights;
-    if (!lamps?.length) { this.refuse(() => this.say('There are no lamps to set yet. Add them in the Philips Hue app.')); return; }
+    if (!lamps?.length) { this.refuse(() => this.say(home.lights.length ? 'There are no lamps here yet. Add some in Rooms.' : 'There are no lamps yet. Find new lamps in Settings, My lights.')); return; }
     const { commands, expected } = planScene(scene, home, groupId, intendedHome(home, this.state.pending), this.state.prefs.zones);
     if (scene.timeOfDay && (!groupId || groupId === 'home')) this.set({ timeOfDay: scene.timeOfDay });
     this.remember(expected.keys());

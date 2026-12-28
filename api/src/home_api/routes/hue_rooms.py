@@ -24,6 +24,10 @@ def _room_refused() -> ApiError:
     return ApiError(409, "hue_room_unavailable", "Lumen couldn't change that room. Do it in the Hue app.")
 
 
+def _partly() -> ApiError:
+    return ApiError(409, "hue_room_partly", "Only part of this was saved. Check the room and press Save again.")
+
+
 def _zone_refused() -> ApiError:
     return ApiError(409, "hue_zone_unavailable", "Lumen couldn't change that group of lamps. Do it in the Hue app.")
 
@@ -45,10 +49,13 @@ class _Writes:
         self._sender = CommandSender(svc.hue, svc.clock)
         self._deadline = svc.clock.monotonic() + BATCH_BUDGET
         self.sent = False
+        self.done = 0  # the writes the bridge took
 
     def __call__(self, method: str, path: str, body: dict[str, Any] | None) -> list[dict[str, Any]]:
         self.sent = True
-        return write(self._svc, method, path, body, self._refusal, sender=self._sender, deadline=self._deadline)
+        data = write(self._svc, method, path, body, self._refusal, sender=self._sender, deadline=self._deadline)
+        self.done += 1
+        return data
 
 
 def _group(everything: list[dict[str, Any]], rtype: str, group_id: str) -> dict[str, Any]:
@@ -80,6 +87,7 @@ def create_room() -> Response[str]:
                 raise _no_lamp()
             free = groups.roomless(everything, devices)
             put = _Writes(svc, _room_refused())
+            partial = False
             try:
                 # Lamps in no room go in with the room itself; the others move once it exists, so a bridge that
                 # will not make rooms takes no lamp out of the one it is in.
@@ -96,15 +104,18 @@ def create_room() -> Response[str]:
                 if not room_id:
                     raise not_done(svc, HueApiError(502, "room"))
                 if len(free) != len(devices):
-                    for other, body in groups.leave_rooms(everything, devices, room_id):
-                        put("PUT", f"room/{other}", body)
-                    put("PUT", f"room/{room_id}", {"children": [{"rid": d, "rtype": "device"} for d in devices]})
+                    try:
+                        for other, body in groups.leave_rooms(everything, devices, room_id):
+                            put("PUT", f"room/{other}", body)
+                        put("PUT", f"room/{room_id}", {"children": [{"rid": d, "rtype": "device"} for d in devices]})
+                    except (ApiError, HueApiError):
+                        partial = True  # the room is made: its id goes back, so Save again does not make a second one
             finally:
                 if put.sent:
                     svc.hue_cache.mark_changed()
         except HueApiError as exc:
             raise not_done(svc, exc) from exc
-    return json_response(201, {"id": room_id})
+    return json_response(201, {"id": room_id, "partial": True} if partial else {"id": room_id})
 
 
 @router.put("/api/hue/rooms/<room_id>")
@@ -132,6 +143,10 @@ def change_room(room_id: str) -> dict[str, bool]:
                 for other, change in moves:
                     put("PUT", f"room/{other}", change)
                 put("PUT", f"room/{room_id}", body)
+            except ApiError as exc:
+                if put.done:
+                    raise _partly() from exc  # lamps have moved already: "couldn't change" would not be true
+                raise
             finally:
                 if put.sent:
                     svc.hue_cache.mark_changed()  # also after a half-done change: the app shows what Hue now says

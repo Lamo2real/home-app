@@ -27,15 +27,16 @@ import { noteUndo } from './undo-note';
 /** Small cards instead of big ones, kept on this device (CONTRACT "v1.29 Kept on the device only"). */
 export const COMPACT_KEY = 'lumen.home.compact';
 
-/** Where the list was scrolled to, so coming back from a room lands where you were. */
-let scrolled = 0;
+/** Where the list stood when a room was opened from it, to be there again on the way back. */
+let keptTop = 0;
 
 export function RoomsPage() {
   const page = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const el = page.current!;
-    el.scrollTop = scrolled;
-    return () => { scrolled = el.scrollTop; };
+    if (keptTop) el.scrollTop = keptTop;
+    // Left for another tab, the list starts at its top again. The address has changed by the time the page goes.
+    return () => { keptTop = /^\/rooms(\/|$)/.test(location.pathname) ? el.scrollTop : 0; };
   }, []);
   const home = useApp((s) => s.home);
   const status = useApp((s) => s.status);
@@ -59,7 +60,7 @@ export function RoomsPage() {
   const onCount = home?.lights.filter((l) => l.on && l.reachable).length ?? 0;
 
   const allOff = () => { store.applyScene('off'); noteUndo('All lamps are off.'); };
-  return (
+  return (<>
     <div className="page rooms-page" ref={page}>
       <div className="page-inner">
         <header className="page-head rooms-head">
@@ -107,9 +108,10 @@ export function RoomsPage() {
           </>
         )}
       </div>
-      {selection?.kind === 'light' && <Inspector key={selection.id} lightId={selection.id} onClose={() => store.select(null)} />}
     </div>
-  );
+    {/* Beside the list, not in it: in it, the panel would scroll away with the rooms. */}
+    {selection?.kind === 'light' && <Inspector key={selection.id} lightId={selection.id} onClose={() => store.select(null)} />}
+  </>);
 }
 
 /** A card: a room, a group of lamps, or the lamps in no room. */

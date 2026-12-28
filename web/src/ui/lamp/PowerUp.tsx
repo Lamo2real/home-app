@@ -31,12 +31,14 @@ export function PowerUpChoices({ light }: { light: Light }) {
   const shown = asked ?? light.powerUp!;
 
   const send = async (setting: PowerUpSetting, all: boolean) => {
-    const ids = all ? (store.get().home?.lights ?? []).filter((l) => l.powerUp).map((l) => l.id) : [light.id];
+    const lamps = all ? (store.get().home?.lights ?? []).filter((l) => l.powerUp) : [light];
+    const ids = lamps.map((l) => l.id);
+    const white = !!setting.xy && lamps.some((l) => !l.supports.color);
     setAsked(setting);
     setSaid('Saving…');
     const done = await store.devices.setPowerUp(ids, setting);
     setAsked(null);
-    setSaid(done ? (all ? 'Saved for all lamps.' : 'Saved.') : null);
+    setSaid(done ? (all ? `Saved for all lamps.${white ? ' Lamps with no colour use white.' : ''}` : 'Saved.') : null);
   };
 
   return (

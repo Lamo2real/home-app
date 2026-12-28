@@ -1,5 +1,6 @@
 /** Switches, sensors, lamps and the bridge as devices (CONTRACT.md "v1.29 Devices", docs/DEVICES.md). */
 import type { DeviceChange, MotionChange, PowerUp } from '../../../shared/contract';
+import { powerFor, powerUpInParts } from '../lib/power-up';
 import { playSound } from '../lib/sound';
 import type { Host } from './host';
 
@@ -47,7 +48,19 @@ export class DevicesKeeper {
   /** What the lamps do after a power cut. False when any lamp did not take it. */
   async setPowerUp(lightIds: string[], powerUp: PowerUp): Promise<boolean> {
     let all = true;
-    const done = await this.write(async () => { all = (await this.host.provider.setPowerUp(lightIds, powerUp)).every((r) => r.ok); });
+    // One request for each way the setting has to be said: a lamp without colour is not sent one.
+    const lamps = this.host.get().home?.lights ?? [];
+    const parts = new Map<string, [string[], PowerUp]>();
+    for (const id of lightIds) {
+      const lamp = lamps.find((l) => l.id === id);
+      const setting = lamp ? powerFor(powerUp, lamp) : powerUp;
+      const key = JSON.stringify(setting);
+      if (!parts.has(key)) parts.set(key, [[], setting]);
+      parts.get(key)![0].push(id);
+    }
+    const done = await this.write(async () => {
+      all = (await powerUpInParts([...parts.values()], (ids, setting) => this.host.provider.setPowerUp(ids, setting))).every((r) => r.ok);
+    });
     if (done && !all) this.host.refused(NOT_ALL_TEXT);
     return done && all;
   }

@@ -1,5 +1,6 @@
 /**
- * The browser's Back closes a form that took a screen's place, as it closes a scene's sheet (lib/home-history.ts).
+ * The browser's Back closes a form that took a screen's place (a Clock form, Change room), at the same address, as it
+ * closes a scene's sheet (lib/home-history.ts, docs/LOOK.md "A room on Home", "Back").
  */
 import { useEffect, useRef } from 'react';
 import { cardStep, dropCardStep } from '../lib/home-history';

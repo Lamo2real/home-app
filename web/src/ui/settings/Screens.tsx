@@ -26,7 +26,7 @@ import { ConfirmDialog } from './ConfirmDialog';
 import { FindLamps } from './FindLamps';
 import { DemoAgain } from './DemoAgain';
 import { useHeading } from './headings';
-import { settingsPath } from './routes';
+import { roomPath, settingsPath } from './routes';
 import { DaylightSettingsCard } from './Daylight';
 import { SoundSettings } from './Sounds';
 
@@ -387,7 +387,10 @@ export function HomeScreen() {
       ) : !layout.rooms.length ? (
         <p className="set-help">Your floor plan has no rooms yet. Draw them first.</p>
       ) : !home!.rooms.length ? (
-        <p className="set-help">The Hue app has no rooms yet. In the Hue app, make your rooms and put your lamps in them. Then come back.</p>
+        <>
+          <p className="set-help">There are no rooms yet. Make a room and put your lamps in it, then come back here.</p>
+          <button type="button" className="btn" onClick={() => navigate(roomPath('new-room'))}>New room</button>
+        </>
       ) : (
         <div className="set-picks">
           {layout.rooms.map((lr) => {
