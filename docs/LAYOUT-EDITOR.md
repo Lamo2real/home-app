@@ -503,15 +503,17 @@ order below; the table is updated as each one ships.
 
 Nothing stands inside a wall or inside another thing, and nothing is carried out of the home. The rules are in `web/src/lib/clash.ts` (what meets) and `web/src/lib/fit.ts` (what a change may do); the one place they are enforced is `store.editLayout` and `endLayoutGesture`.
 
-**What counts.** Every piece and lamp is a few solid boxes, as it is drawn. A wall is solid along its whole length, its doors and windows too. Meeting by 1 cm or less is touching, which is fine: flush against a wall or a neighbour.
+**What counts.** Every piece and lamp is a few solid boxes, as it is drawn. A wall is solid along its whole length, its doors and windows too. Meeting by 1 cm or less is touching, which is fine: flush against a wall or a neighbour (half the height for what is only a centimetre tall, a rug or a recessed light). A kitchen counter's cupboards count only where they are drawn, so a lamp may hang in front of a window over it.
 
 **What is allowed, because nothing is inside anything:** a lamp on a table top; a chair or desk chair tucked under a table or desk (they are a top on legs); anything on a rug (two rugs may not lie in each other); a wall light on a wall's face; a strip of tape along anything but through no wall.
 
+**A dining table's own chairs** (the ones it has while the plan has none at it) are drawn only where there is room: a table goes flush to a wall, and the chairs on that side are left out. They never stop a move and are never inside anything.
+
 **While you hold it** the thing is painted red over its real shape, on the Plan and in the 3D view, with the reason beside it. The red preview under a tool says the same before anything is placed.
 
-**Let go** somewhere it may not be, and it moves to the nearest clear spot within 40 cm (flush against what it was in), in the same room. With none that close, the change is not made: it goes back, a red note says what is in the way and the error sound plays. A copy or paste looks up to 3 m for a clear spot. An arrow key never moves a thing anywhere but where it points. A wall may not be moved into a piece: move the piece first.
+**Let go** somewhere it may not be, and it moves to the nearest clear spot within 40 cm (flush against what it was in), in the same room. With none that close, the change is not made: it goes back, a red note says what is in the way and the error sound plays. A copy or paste looks up to 3 m for a clear spot inside the home. A shelf, TV, mirror or other raised piece with its back to a wall slides along that wall and never comes off it; a new shelf, TV or mirror put over something lower goes above it. A lamp on a table stays on its table. An arrow key never moves a thing anywhere but where it points. A wall may not be moved into a piece: move the piece first. While something is held, the only keys are R (turn) and Esc.
 
-**A plan that already overlaps** (drawn before this rule, or from another device) still opens and can be edited. Those things are red, "To check" lists them, and **Move them out** moves them to the nearest clear spots as one undo step. Nothing moves until it is pressed. A change may make an old overlap smaller, never bigger.
+**A plan that already overlaps** (drawn before this rule, or from another device) still opens and can be edited. Those things are red, "To check" lists them, and **Move them out** moves them to the nearest clear spots as one undo step, leaving what is locked where it is. Nothing moves until it is pressed. A change may slide or shrink an old overlap, never make it deeper or push the thing into another wall.
 
 **Put there by the app.** Lamps placed for Hue rooms take a clear spot. Furniture read from room photos is moved up to 60 cm to a clear spot, else left out and counted.
 

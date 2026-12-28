@@ -477,7 +477,7 @@ export function PlanPage() {
   /** Puts a copy of what Copy kept on the plan, a step further out each time, and picks it. */
   const paste = useCallback((c: Clip, step: number) => {
     let added: ElementRef[] = [];
-    const ok = store.editLayout((l) => { const r = pasteClip(l, c, [0.3 * step, 0.3 * step]); added = r.refs; return r.layout; }, { reach: COPY_REACH });
+    const ok = store.editLayout((l) => { const r = pasteClip(l, c, [0.3 * step, 0.3 * step]); added = r.refs; return r.layout; }, { reach: COPY_REACH, copy: true });
     if (ok && added.length) { playSound('success'); pickGroup(added); }
     else playSound('error');
     return ok;
@@ -553,7 +553,7 @@ export function PlanPage() {
       return;
     }
     const id = newId(sel.type === 'furniture' ? 'fu' : 'fx');
-    if (store.editLayout((l) => duplicateElement(l, sel, id), { reach: COPY_REACH })) { playSound('success'); store.setPlanSelection({ type: sel.type, id }); }
+    if (store.editLayout((l) => duplicateElement(l, sel, id), { reach: COPY_REACH, copy: true })) { playSound('success'); store.setPlanSelection({ type: sel.type, id }); }
   }, [store, group, paste]);
 
   /** What the bar next to the selection and its menu ask for (docs/LAYOUT-EDITOR.md "The bar, the menu and the keys"). */
@@ -630,6 +630,8 @@ export function PlanPage() {
     const onKey = (e: KeyboardEvent) => {
       if (confirm || e.defaultPrevented || store.get().scanning) return;
       const mod = e.metaKey || e.ctrlKey;
+      // While something is held, only turning it and letting go: another change mid-drag would get past the check.
+      if (pressing.current && !['r', 'escape'].includes(e.key.toLowerCase())) { if (mod) e.preventDefault(); return; }
       const typing = isTyping(e.target);
       const key = e.key.toLowerCase();
       if (mod && key === 'z' && !typing) {

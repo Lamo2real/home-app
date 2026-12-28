@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import demoLayout from '../src/engine/demo-layout.json';
 import type { FixtureKind, Furniture, HomeLayout } from '../../shared/contract';
-import { clashes, clashWords, thingKey } from '../src/lib/clash';
+import { chairsOff, clashes, clashWords, thingKey } from '../src/lib/clash';
 import { fit, freeSpot, newClashes, tidy } from '../src/lib/fit';
 import { addFixture, addFurniture, addOpening, addRoomRect, addWall, emptyLayout, moveFurniture, moveWall, resizeFurniture, validate, type Point } from '../src/lib/layout-edit';
 
@@ -56,7 +56,7 @@ describe('two things', () => {
     const l = sofa(sofa(room(), [1.1, 2], 'a'), [2.9, 2], 'b');
     expect(found(l)).toEqual(['furniture:a furniture:b']);
     const [c] = clashes(l);
-    expect([clashWords(l, c!, c!.a), clashWords(l, c!, c!.b!)]).toEqual(['It overlaps the sofa.', 'It overlaps the sofa.']);
+    expect([clashWords(l, c!, c!.a), clashWords(l, c!, c!.b!)]).toEqual(['It overlaps another sofa.', 'It overlaps another sofa.']);
   });
 
   it('a lamp on a table, a rug under anything and a chair tucked under a table are fine', () => {
@@ -101,7 +101,7 @@ describe('what a change may do', () => {
   it('refuses what has no clear spot close by, and says what is in the way', () => {
     const l = base();
     const onTop = fit(l, moveFurniture(l, 'a', [4.5, 2]), 0.4);
-    expect(onTop).toMatchObject({ ok: false, words: 'The sofa can’t go there: the sofa is in the way.' });
+    expect(onTop).toMatchObject({ ok: false, words: 'The sofa can’t go there: another sofa is in the way.' });
     expect(fit(l, moveFurniture(l, 'a', [1.5, 0]), 0.3)).toMatchObject({ ok: false, words: 'The sofa can’t go inside a wall.' });
     expect(fit(l, moveFurniture(l, 'a', [1.5, 0.5]), 0)).toMatchObject({ ok: false });
   });
@@ -171,5 +171,75 @@ describe('a plan that already overlaps', () => {
 
   it('the example home has nothing inside a wall or anything else', () => {
     expect(clashes(demoLayout as unknown as HomeLayout)).toEqual([]);
+  });
+});
+
+describe('what three reviewers got past the first version', () => {
+  const top = (l: HomeLayout, id: string) => l.furniture.find((f) => f.id === id)!;
+
+  it('a rug and a recessed light are a centimetre tall and still count', () => {
+    expect(found(put(room(), 'rug', [0.1, 2], 'r'))).toEqual(['furniture:r wall']);
+    expect(found(lamp(room(), 'recessed', [0, 2], 'x'))).toEqual(['fixture:x wall']);
+    expect(found(lamp(lamp(room(), 'recessed', [3, 2], 'a'), 'recessed', [3, 2], 'b'))).toEqual(['fixture:a fixture:b']);
+  });
+
+  it('a shelf or a TV that meets something stays on its wall', () => {
+    // A tall bookshelf stands where the shelf is put: the shelf slides along the wall, its back still on it.
+    const l = put(room(), 'bookshelf', [2, 0.28], 'b', { size: [0.4, 2, 0.36] });
+    const r = fit(l, put(l, 'shelf', [2.55, 0.22], 's', { size: [0.8, 0.04, 0.24] }), 0.4);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(top(r.layout, 's').position[2]).toBeCloseTo(0.222, 2);
+    expect(found(r.layout)).toEqual([]);
+  });
+
+  it('a TV put over a sideboard goes above it', () => {
+    const l = put(room(), 'cabinet', [3, 0.33], 'c', { size: [1.2, 1, 0.46] });
+    const r = fit(l, put(l, 'tv', [3, 0.13], 'tv', { size: [1.4, 0.8, 0.06] }), 0.4);
+    expect(r.ok && r.words).toBe('Put the TV above the cabinet.');
+    expect(r.ok && found(r.layout)).toEqual([]);
+  });
+
+  it('a table goes flush to a wall, without the chairs that have no room', () => {
+    const l = put(room(), 'dining_table', [3, 0.55], 't', { size: [1.6, 0.75, 0.9] });
+    expect(found(l)).toEqual([]);
+    expect(chairsOff(l, top(l, 't'))).toEqual([0, 2, 4]);
+    // Nothing appears inside anything when the plan's own chair goes.
+    const seated = put(l, 'chair', [3, 1.2], 'ch');
+    expect(found({ ...seated, furniture: seated.furniture.filter((f) => f.id !== 'ch') })).toEqual([]);
+  });
+
+  it('a lamp on a narrow shelf stays on it, or is not put there', () => {
+    const l = put(room(), 'shelf', [3, 0.18], 's', { size: [0.8, 0.04, 0.16] });
+    const r = fit(l, lamp(l, 'table_lamp', [3, 0.18], 'f'), 0.4);
+    if (r.ok) expect(r.layout.fixtures[0]!.standsOn).toBe('s');
+    else expect(r.words).toContain('can’t go');
+  });
+
+  it('a copy is never put outside the home', () => {
+    const l = sofa(room(), [3, 3.3], 'a');
+    const r = fit(l, sofa(l, [3, 4.9], 'b'), 0.4, { copy: true });
+    expect(r).toMatchObject({ ok: false, words: 'The sofa can’t go outside your home.' });
+    expect(fit(l, sofa(l, [3, 4.9], 'b'), 0.4).ok).toBe(true);
+  });
+
+  it('an old overlap can be slid along, but not into a second wall', () => {
+    const sunk = sofa(room(), [3, 0.55], 'a');
+    expect(newClashes(sunk, moveFurniture(sunk, 'a', [2.8, 0.55]))).toEqual([]);
+    expect(newClashes(sunk, moveFurniture(sunk, 'a', [1.05, 0.55]))).toHaveLength(1);
+  });
+
+  it('a lamp’s colour is not a move', () => {
+    const l = lamp(room(), 'floor_lamp', [0.15, 2], 'f');
+    const painted = { ...l, fixtures: l.fixtures.map((f) => ({ ...f, shade: { ...f.shade, color: '#ff0000' } })) } as HomeLayout;
+    expect(newClashes(l, painted)).toEqual([]);
+  });
+
+  it('“Move them out” leaves what is locked where it is, and moves the other', () => {
+    let l = sofa(sofa(room(), [3, 2], 'a'), [3, 2.6], 'b');
+    l = { ...l, furniture: l.furniture.map((f) => (f.id === 'a' ? { ...f, locked: true } : f)) };
+    const t = tidy(l);
+    expect(top(t.layout, 'a').position).toEqual([3, 0, 2]);
+    expect(found(t.layout)).toEqual([]);
   });
 });

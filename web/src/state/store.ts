@@ -677,6 +677,9 @@ export class Store {
   /** When a request to each lamp last ended: the lamp gets its 4 seconds to report back from there. */
   private answeredAt = new Map<string, number>();
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
+  /** A drag is open (`editLayout`), and whether it now holds something where it may not be left. */
+  private dragged = false;
+  private holdSave = false;
   /** The save on its way, if any; `saveAgain` when the layout changed meanwhile. */
   private saving: Promise<void> | null = null;
   private saveAgain = false;
@@ -2081,7 +2084,7 @@ export class Store {
    * `reach` metres away, else the edit is not made and `planNote` says why. A drag passes through while it is held and
    * is judged when let go (`endLayoutGesture`). `trusted`: a whole plan put back or made by the app itself.
    */
-  editLayout(op: (layout: HomeLayout) => HomeLayout, opts: { coalesceKey?: string; dragging?: boolean; reach?: number; trusted?: boolean } = {}): boolean {
+  editLayout(op: (layout: HomeLayout) => HomeLayout, opts: { coalesceKey?: string; dragging?: boolean; reach?: number; trusted?: boolean; copy?: boolean } = {}): boolean {
     const current = this.state.layout;
     // A window drawn, or a door made a window, gets its id in the same step (docs/WINDOW-VIEWS.md "Window ids").
     const made = withWindowIds(op(current));
@@ -2090,34 +2093,43 @@ export class Store {
     let result = opts.dragging ? made : gatherLamps(current, made);
     let words: string | null = null;
     if (!opts.dragging && !opts.trusted) {
-      const judged = fit(current, result, opts.reach ?? REACH);
+      const judged = fit(current, result, opts.reach ?? REACH, { copy: opts.copy });
       if (!judged.ok) { this.notAllowed(judged.words, judged.things[0]); return false; }
       ({ layout: result, words } = judged);
     }
     this.anchorHistory();
     const next = result.version === current.version ? result : { ...result, version: current.version };
     this.history.push(next, opts.coalesceKey ?? null);
-    // A spot it may not be left in is not saved while the drag is still going.
-    this.applyLayout(next, !opts.dragging || !newClashes(this.history.beforeGesture ?? current, next).length);
+    if (opts.dragging) this.dragged = true;
+    // A spot it may not be left in is not saved while the drag is still going: no save goes out until it is judged.
+    this.holdSave = !!opts.dragging && newClashes(this.history.beforeGesture ?? current, next).length > 0;
+    this.applyLayout(next, !this.holdSave);
     if (words) this.note(words, null);
     return true;
   }
 
   /** Ends the current coalesced gesture: the next edit is its own undo step even with the same key. */
   endLayoutGesture() {
-    const before = this.history.beforeGesture, now = this.state.layout;
-    if (before && before !== now) {
-      const judged = fit(before, gatherLamps(before, now), REACH);
-      if (!judged.ok) {
-        // Let go where it may not be: the whole drag is taken back.
-        this.history.drop();
-        this.applyLayout({ ...this.history.present, version: now.version });
-        this.notAllowed(judged.words, judged.things[0]);
-        return;
+    const dragged = this.dragged;
+    this.dragged = this.holdSave = false;
+    // Only a drag passed through unjudged: keys and typed numbers were each judged as they came.
+    if (dragged) {
+      // What came from another device meanwhile is part of "before" too, so taking the drag back leaves it in place.
+      this.anchorHistory();
+      const before = this.history.beforeGesture, now = this.state.layout;
+      if (before && before !== now) {
+        const judged = fit(before, gatherLamps(before, now), REACH);
+        if (!judged.ok) {
+          // Let go where it may not be: the whole drag is taken back.
+          this.history.drop();
+          this.applyLayout({ ...this.history.present, version: now.version });
+          this.notAllowed(judged.words, judged.things[0]);
+          return;
+        }
+        if (judged.layout !== now) this.history.amend(judged.layout);
+        this.applyLayout(judged.layout);
+        if (judged.words) this.note(judged.words, null);
       }
-      if (judged.layout !== now) this.history.amend(judged.layout);
-      this.applyLayout(judged.layout);
-      if (judged.words) this.note(judged.words, null);
     }
     this.history.breakCoalescing();
   }
@@ -2268,6 +2280,8 @@ export class Store {
   private saveLayoutNow(): Promise<void> {
     if (this.saveTimer) { clearTimeout(this.saveTimer); this.saveTimer = null; }
     if (this.retryTimer) { clearTimeout(this.retryTimer); this.retryTimer = null; }
+    // `endLayoutGesture` queues the save once the drag is judged.
+    if (this.holdSave) return Promise.resolve();
     // Never over a copy that was not read, nor for somebody who signed out.
     if (!this.unsaved || (this.provider.kind === 'hue' && !this.ownLayout) || this.state.status === 'signed_out') return Promise.resolve();
     // A save on its way may take 30 s: what was changed meanwhile is kept on the device now, not after it.

@@ -244,6 +244,7 @@ const FURNITURE: Record<string, Make> = {
     if (a.ownChairs === false) return;
     const chairs = Math.max(2, Math.round(w / 0.6)), fit = fitTo('chair', 0.44, 0.86, 0.48);
     for (let i = 0; i < chairs; i++) for (const s of [-1, 1]) {
+      if (a.chairsOff?.includes(i * 2 + (s > 0 ? 1 : 0))) continue;
       const x = -w / 2 + (w / chairs) * (i + 0.5), z = s * (d / 2 + 0.22), model = fit && haveModel('chair') ? modelMeshes('chair', fit) : null;
       if (model) { model.position.set(x, 0, z); model.rotation.y = s > 0 ? Math.PI : 0; dress.solid.push(model); }
       else chair(k, 0.44, 0.82, 0.46, x, z, s > 0 ? -1 : 1);
