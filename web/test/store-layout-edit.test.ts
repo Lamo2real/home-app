@@ -2,11 +2,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Building, HomeLayout } from '../../shared/contract';
 import demoLayout from '../src/engine/demo-layout.json';
 import {
+  rotateFurniture,
   addFixture, addFurniture, addOpening, addRoomRect, addWall, deleteFixture, deleteFurniture, deleteRoom, deleteWall,
   emptyLayout, linkFixture, moveFixture, moveFurniture, moveWall, moveWallEnd, r6, renameLayout, roomAt, updateRoom, updateWall, validate,
   addShade, changeFixtureKind, fixtureProblems, removeShade, setFixtureArms, setFixtureLength, setFixtureRotation, updateShade,
 } from '../src/lib/layout-edit';
 import { defaultShade } from '../src/lib/catalog';
+import { newClashes } from '../src/lib/fit';
 import { NOT_SAVED_TEXT, rebaseLayout } from '../src/state/store';
 import { FakeHue, hueHome, light } from './fake-provider';
 import { bootStore } from './helpers';
@@ -109,12 +111,12 @@ describe('editLayout, undo and redo', () => {
     p.home = hueHome([]);
     const { s } = await booted(p);
     const start = sofa(s.get().layout).position;
-    for (let i = 1; i <= 10; i++) s.editLayout((l) => moveFurniture(l, 'living-sofa', [-2 + i / 10, -1]), { coalesceKey: 'drag-1' });
+    for (let i = 1; i <= 10; i++) s.editLayout((l) => moveFurniture(l, 'living-sofa', [-2 + i / 10, -1.6]), { coalesceKey: 'drag-1' });
     s.endLayoutGesture();
-    for (let i = 1; i <= 5; i++) s.editLayout((l) => moveFurniture(l, 'living-sofa', [0, -1 + i / 10]), { coalesceKey: 'drag-1' });
-    expect(sofa(s.get().layout).position).toEqual([0, 0, -0.5]);
+    for (let i = 1; i <= 5; i++) s.editLayout((l) => moveFurniture(l, 'living-sofa', [0, -1.6 + i / 10]), { coalesceKey: 'drag-1' });
+    expect(sofa(s.get().layout).position).toEqual([0, 0, -1.1]);
     s.undoLayout();
-    expect(sofa(s.get().layout).position).toEqual([-1, 0, -1]);
+    expect(sofa(s.get().layout).position).toEqual([-1, 0, -1.6]);
     s.undoLayout();
     expect(sofa(s.get().layout).position).toEqual(start);
     expect(s.get().layoutHistory.canUndo).toBe(false);
@@ -148,7 +150,7 @@ describe('editLayout, undo and redo', () => {
     const p = new FakeHue();
     p.home = hueHome([]);
     const { s } = await booted(p);
-    for (let i = 1; i <= 150; i++) s.editLayout((l) => moveFurniture(l, 'living-sofa', [-2, i / 100]));
+    for (let i = 1; i <= 150; i++) s.editLayout((l) => moveFurniture(l, 'living-sofa', [-2, -2 + i / 100]));
     let n = 0;
     while (s.undoLayout()) n++;
     expect(n).toBe(150);
@@ -160,7 +162,8 @@ describe('editLayout, undo and redo', () => {
     const { s } = await booted(p);
     const f = s.get().layout.fixtures.find((x) => x.id === 'f-living-arc')!;
     const bedroom = s.get().layout.rooms.find((r) => r.id !== f.roomId && r.polygon.length >= 3)!;
-    const [x, z] = bedroom.polygon.reduce(([ax, az], [px, pz]) => [ax + px / bedroom.polygon.length, az + pz / bedroom.polygon.length], [0, 0]);
+    // A clear bit of that room's floor: its middle is under the table, where a floor lamp can't go.
+    const [x, z] = [0.6, -1.4] as const;
     s.moveFixture(f.id, [x, f.position[1], z]);
     const moved = s.get().layout.fixtures.find((y) => y.id === f.id)!;
     expect(moved.position).toEqual([r6(x), f.position[1], r6(z)]);
@@ -267,6 +270,22 @@ describe('plan selection', () => {
     expect(s.get().planSelection).toBeNull();
     s.setPlanSelection(null);
     expect(s.get().planSelection).toBeNull();
+  });
+});
+
+describe('nothing overlaps, mid-drag too', () => {
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('a turn while a piece is held in a wall judges the drag first, so the piece is never left in the wall', async () => {
+    const { s } = await booted();
+    const was = sofa(s.get().layout).position;
+    s.editLayout((l) => moveFurniture(l, 'living-sofa', [was[0], -5]), { coalesceKey: 'drag-1', dragging: true });
+    // Half round, so its outline is the same: only the drag is at stake.
+    s.editLayout((l) => rotateFurniture(l, 'living-sofa', (sofa(l).rotation ?? 0) + 180));
+    s.endLayoutGesture();
+    expect(sofa(s.get().layout).position).toEqual(was);
+    expect(newClashes(demoLayout as unknown as HomeLayout, s.get().layout)).toEqual([]);
   });
 });
 

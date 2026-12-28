@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { HomeLayout, HomeState, Light } from '../../shared/contract';
 import demo from '../src/engine/demo-layout.json';
+import { clashes } from '../src/lib/clash';
+import { addRoomRect, emptyLayout } from '../src/lib/layout-edit';
 import { fixtureKindFor, matchRooms, placeLights, unlinkedCopy, unplacedLights } from '../src/lib/placement';
 
 const L = (id: string, roomId: string | null, archetype: string): Light => ({
@@ -66,3 +68,15 @@ describe('placement', () => {
     expect(unplacedLights(placeLights(base, home).layout, home)).toEqual([]);
   });
 });
+
+describe('lamps placed together', () => {
+  it('see each other: none is put inside one placed a moment before', () => {
+    let room = emptyLayout('Box');
+    room = addRoomRect(room, [0, 0], [3, 3], { id: 'r1' });
+    const lights = Array.from({ length: 6 }, (_, i) => ({ ...home.lights[0]!, id: `l${i}-aaaaaaaa`, roomId: null, archetype: 'floor_shade' }));
+    const { layout } = placeLights(room, { ...home, rooms: [], lights });
+    expect(layout.fixtures).toHaveLength(6);
+    expect(clashes(layout)).toEqual([]);
+  });
+});
+

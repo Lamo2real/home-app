@@ -22,7 +22,7 @@ export function OwnPlanControls({ store, compact }: { store: Store; compact?: bo
 
   const goBack = () => {
     if (!backup) return;
-    store.editLayout(() => ({ ...backup.layout, version: store.get().layout.version }));
+    store.editLayout(() => ({ ...backup.layout, version: store.get().layout.version }), { trusted: true });
     forgetBackup();
     playSound('success');
   };

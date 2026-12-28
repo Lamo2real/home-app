@@ -8,6 +8,8 @@ import { ARCHETYPES, catalogItem, fieldApplies, furnitureLabel, isFixtureKind, l
 import {
   addFixture, addFurniture, addOpening, addRoomPolygon, addWall, deleteFixture, deleteFurniture, emptyLayout, newId, restand, WALL_DEFAULTS, type FixtureProps, type Point,
 } from './layout-edit';
+import { clashes, thingKey } from './clash';
+import { tidy } from './fit';
 import type { Flag, PlanResult, ProposedFurniture, ProposedLamp, RoomResult } from './layoutImport';
 
 const m = (cm: number) => cm / 100;
@@ -136,6 +138,10 @@ export type FillMerge = { layout: HomeLayout; added: number; skipped: number };
  * them. Things the editor would refuse (an unknown kind, a size out of range) are skipped and counted.
  */
 export function applyRoomFill(base: HomeLayout, roomId: string, items: ReviewItem[], ids: { furniture?: () => string; fixture?: () => string } = {}): FillMerge {
+  return clearOfEachOther(base, addAccepted(base, roomId, items, ids));
+}
+
+function addAccepted(base: HomeLayout, roomId: string, items: ReviewItem[], ids: { furniture?: () => string; fixture?: () => string }): FillMerge {
   let l = base;
   let added = 0, skipped = 0;
   // Furniture first: a table lamp among them stands on its table.
@@ -159,6 +165,27 @@ export function applyRoomFill(base: HomeLayout, roomId: string, items: ReviewIte
     if (next === l) skipped++; else { l = next; added++; }
   }
   return { layout: l, added, skipped };
+}
+
+/** How far a thing read from photos is moved to keep it out of a wall or another thing, m. */
+const NUDGE_M = 0.6;
+
+/**
+ * Nothing read from photos ends inside a wall or inside another thing (lib/clash.ts): it is moved to the nearest clear
+ * spot, and left out (counted as skipped) where there is none close by.
+ */
+function clearOfEachOther(base: HomeLayout, fill: FillMerge): FillMerge {
+  const old = new Set([...base.furniture.map((f) => `furniture:${f.id}`), ...base.fixtures.map((f) => `fixture:${f.id}`)]);
+  const fresh = new Set([...fill.layout.furniture.map((f) => `furniture:${f.id}`), ...fill.layout.fixtures.map((f) => `fixture:${f.id}`)].filter((k) => !old.has(k)));
+  let { layout } = tidy(fill.layout, fresh, NUDGE_M), { added, skipped } = fill;
+  for (;;) {
+    const c = clashes(layout).find((x) => fresh.has(thingKey(x.a)) || (x.b && fresh.has(thingKey(x.b))));
+    if (!c) return { layout, added, skipped };
+    const t = c.b && fresh.has(thingKey(c.b)) ? c.b : c.a;
+    layout = t.type === 'furniture' ? deleteFurniture(layout, t.id) : deleteFixture(layout, t.id);
+    added--;
+    skipped++;
+  }
 }
 
 export type ReplaceMerge = FillMerge & {
@@ -193,10 +220,11 @@ export function replaceRoomFill(base: HomeLayout, roomId: string, items: ReviewI
     if (same) already++;
     return !same;
   });
-  const fill = applyRoomFill(l, roomId, fresh, ids);
-  // A kept lamp that stood on a table stands on the one read where it was.
-  const layout = linked.reduce((out, f) => (f.standsOn === undefined ? out : restand(out, f.id)), fill.layout);
-  return { ...fill, layout, removed, kept: linked.length, already };
+  const added = addAccepted(l, roomId, fresh, ids);
+  // A kept lamp that stood on a table stands on the one read where it was; only then is anything moved clear.
+  const stood = linked.reduce((out, f) => (f.standsOn === undefined ? out : restand(out, f.id)), added.layout);
+  const fill = clearOfEachOther(l, { ...added, layout: stood });
+  return { ...fill, removed, kept: linked.length, already };
 }
 
 /**

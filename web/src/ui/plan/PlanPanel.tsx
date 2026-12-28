@@ -142,9 +142,16 @@ function LayerRows(p: Props) {
   );
 }
 
-/** One edit from a field: the layout op gets the value; arrow-key steps share an undo step. */
+/**
+ * One edit from a field: the layout op gets the value; arrow-key steps share an undo step. False when the app refused
+ * or moved it and has said so, so the field says nothing of its own.
+ */
 const useCommit = (store: Store) =>
-  <T,>(op: (l: HomeLayout, v: T) => HomeLayout) => (v: T, o: CommitOpts = {}) => { store.editLayout((l) => op(l, v), o); };
+  <T,>(op: (l: HomeLayout, v: T) => HomeLayout) => (v: T, o: CommitOpts = {}) => {
+    const said = store.get().planNote?.n;
+    store.editLayout((l) => op(l, v), o);
+    return store.get().planNote?.n === said;
+  };
 
 function titleFor(layout: HomeLayout, sel: ElementRef | null, tool: Tool): { title: string; sub?: string } {
   if (sel) {

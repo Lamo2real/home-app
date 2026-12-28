@@ -53,7 +53,7 @@ type NumberFieldProps = {
   parse: (text: string) => Parsed;
   /** Value one step away from `base` (arrow keys, − and +; Shift: the big step). */
   step: (base: number, dir: 1 | -1, big: boolean) => number;
-  onCommit: (value: number, opts: CommitOpts) => void;
+  onCommit: (value: number, opts: CommitOpts) => unknown;
   disabled?: boolean;
   help?: string;
   /** Negative values allowed: the phone gets a keyboard with a minus key. */
@@ -109,7 +109,11 @@ function NumberField({ label, shown, unit, parse, step, onCommit, disabled, help
     asked.current = { value: p.value, note: p.note, before: shown };
     if (settleTimer.current) clearTimeout(settleTimer.current);
     settleTimer.current = setTimeout(settle, SETTLE_MS);
-    if (String(p.value) !== shown || opts.coalesceKey) onCommit(p.value, opts);
+    // `false`: it was refused or moved, and that has been said.
+    if ((String(p.value) !== shown || opts.coalesceKey) && onCommit(p.value, opts) === false) {
+      clearTimeout(settleTimer.current);
+      asked.current = null;
+    }
     return true;
   };
 
@@ -208,7 +212,7 @@ type CmProps = {
   min: number;
   max: number;
   /** Gets metres. */
-  onCommit: (metres: number, opts: CommitOpts) => void;
+  onCommit: (metres: number, opts: CommitOpts) => unknown;
   disabled?: boolean;
   help?: string;
   stepper?: boolean;
@@ -231,7 +235,7 @@ export function CmField({ label, value, min, max, onCommit, disabled, help, step
  * with `min`/`max` (a tilt, 0..90) a value outside is made the nearest end, and the steps stop there.
  */
 export function DegField({ label, value, onCommit, disabled, help, min, max }: {
-  label: string; value: number; onCommit: (deg: number, opts: CommitOpts) => void; disabled?: boolean; help?: string; min?: number; max?: number;
+  label: string; value: number; onCommit: (deg: number, opts: CommitOpts) => unknown; disabled?: boolean; help?: string; min?: number; max?: number;
 }) {
   const ranged = min !== undefined && max !== undefined;
   return (
@@ -276,7 +280,7 @@ export function IntField({ label, value, min, max, onCommit, disabled, help, uni
 }
 
 /** A compass angle 0..360 (north on the plan), one decimal. Steps 1°, Shift 15°, and wrap round. */
-export function NorthField({ label, value, onCommit, disabled, help }: { label: string; value: number; onCommit: (deg: number, opts: CommitOpts) => void; disabled?: boolean; help?: string }) {
+export function NorthField({ label, value, onCommit, disabled, help }: { label: string; value: number; onCommit: (deg: number, opts: CommitOpts) => unknown; disabled?: boolean; help?: string }) {
   return (
     <NumberField
       label={label} shown={fmtDeg(value)} unit="°" disabled={disabled} help={help}

@@ -1,6 +1,8 @@
 import {
   AppWindow, BrickWall, SquareDashedMousePointer, DoorOpen, Image as ImageIcon, Lamp, Magnet, MousePointer2, Redo2, Scan, Sofa, Square, Undo2,
 } from 'lucide-react';
+import { clashes, thingKey } from '../lib/clash';
+import { fit as judge } from '../lib/fit';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType } from 'react';
 import type { FurnitureCategory } from '../lib/catalog';
 import {
@@ -13,7 +15,7 @@ import { loadUnderlay, setUnderlayPrefs, useImportState } from '../lib/import-st
 import { importApiFor } from '../lib/layoutImport';
 import { roomPhotoCount } from '../lib/room-photos';
 import {
-  alignMany, allRefs, cleanRefs, copyRefs, deleteMany, distributeMany, pasteClip, similarRefs, translateMany, type AlignMode, type Clip,
+  alignMany, allRefs, cleanRefs, copyRefs, deleteMany, distributeMany, pasteClip, pasteOffsets, similarRefs, translateMany, type AlignMode, type Clip,
 } from '../lib/multi';
 import { playSound } from '../lib/sound';
 import { unplacedLights } from '../lib/placement';
@@ -90,10 +92,14 @@ const isTyping = (t: EventTarget | null) => {
   return !!el && (el.tagName === 'INPUT' || el.tagName === 'SELECT' || el.tagName === 'TEXTAREA' || el.isContentEditable);
 };
 
+/** A copy lands beside what it was copied from, or as far as this away to find a clear spot, m. */
+const COPY_REACH = 3;
+
 /** The Plan: every wall, opening, room, piece of furniture and lamp, by dragging and by exact centimetres. */
 export function PlanPage() {
   const store = useAppStore();
   const layout = useApp((s) => s.layout);
+  const planNote = useApp((s) => s.planNote);
   const home = useApp((s) => s.home);
   const selection = useApp((s) => s.planSelection);
   const history = useApp((s) => s.layoutHistory);
@@ -176,6 +182,9 @@ export function PlanPage() {
   const underlay = underlayImage && underlayPrefs.visible ? { ...underlayImage, opacity: underlayPrefs.opacity, offset: underlayPrefs.offset } : null;
 
   const warnings = useMemo(() => validate(layout), [layout]);
+  // How many pieces and lamps are inside a wall or each other: offered a fix, once nothing is being dragged.
+  const overlapping = useMemo(() => new Set(clashes(layout).flatMap((c) => (c.b ? [c.a, c.b] : [c.a])).map(thingKey)).size, [layout]);
+  const [held, setHeld] = useState(false);
   const lightNames = useMemo(() => new Map((home?.lights ?? []).map((l) => [l.id, l.name])), [home]);
   const onKey = (home?.lights ?? []).filter((l) => l.on).map((l) => l.id).join('|');
   const lightsOn = useMemo(() => new Set(onKey.split('|')), [onKey]);
@@ -281,6 +290,7 @@ export function PlanPage() {
   }, [sheetOpen, phone, revealSelection]);
   const onGesture = useCallback((active: boolean) => {
     pressing.current = active;
+    setHeld(active);
     setPlanGesture(active);
     if (active) return;
     if (openWaiting.current) {
@@ -468,7 +478,9 @@ export function PlanPage() {
   /** Puts a copy of what Copy kept on the plan, a step further out each time, and picks it. */
   const paste = useCallback((c: Clip, step: number) => {
     let added: ElementRef[] = [];
-    const ok = store.editLayout((l) => { const r = pasteClip(l, c, [0.3 * step, 0.3 * step]); added = r.refs; return r.layout; });
+    const now = store.get().layout, offsets = pasteOffsets(c, step);
+    const at = offsets.find((o) => judge(now, pasteClip(now, c, o).layout, COPY_REACH, { copy: true }).ok) ?? offsets[0]!;
+    const ok = store.editLayout((l) => { const r = pasteClip(l, c, at); added = r.refs; return r.layout; }, { reach: COPY_REACH, copy: true });
     if (ok && added.length) { playSound('success'); pickGroup(added); }
     else playSound('error');
     return ok;
@@ -544,7 +556,7 @@ export function PlanPage() {
       return;
     }
     const id = newId(sel.type === 'furniture' ? 'fu' : 'fx');
-    if (store.editLayout((l) => duplicateElement(l, sel, id))) { playSound('success'); store.setPlanSelection({ type: sel.type, id }); }
+    if (store.editLayout((l) => duplicateElement(l, sel, id), { reach: COPY_REACH, copy: true })) { playSound('success'); store.setPlanSelection({ type: sel.type, id }); }
   }, [store, group, paste]);
 
   /** What the bar next to the selection and its menu ask for (docs/LAYOUT-EDITOR.md "The bar, the menu and the keys"). */
@@ -621,6 +633,8 @@ export function PlanPage() {
     const onKey = (e: KeyboardEvent) => {
       if (confirm || e.defaultPrevented || store.get().scanning) return;
       const mod = e.metaKey || e.ctrlKey;
+      // While something is held, only turning it and letting go: another change mid-drag would get past the check.
+      if (pressing.current && !['r', 'escape'].includes(e.key.toLowerCase())) { if (mod) e.preventDefault(); return; }
       const typing = isTyping(e.target);
       const key = e.key.toLowerCase();
       if (mod && key === 'z' && !typing) {
@@ -658,7 +672,7 @@ export function PlanPage() {
         if (now - nudgeAt.current > 1000) store.endLayoutGesture();
         nudgeAt.current = now;
         if (!g2.length) { playSound('error'); return; }
-        store.editLayout((l) => translateMany(l, g2, d[0], d[1]), { coalesceKey: 'nudge-many' });
+        store.editLayout((l) => translateMany(l, g2, d[0], d[1]), { coalesceKey: 'nudge-many', reach: 0 });
         return;
       }
       const sel = store.get().planSelection;
@@ -689,7 +703,7 @@ export function PlanPage() {
       const now = performance.now();
       if (now - nudgeAt.current > 1000) store.endLayoutGesture();
       nudgeAt.current = now;
-      store.editLayout((l) => nudge(l, sel, dir, e.shiftKey ? 0.1 : 0.01), { coalesceKey: `nudge-${JSON.stringify(sel)}` });
+      store.editLayout((l) => nudge(l, sel, dir, e.shiftKey ? 0.1 : 0.01), { coalesceKey: `nudge-${JSON.stringify(sel)}`, reach: 0 });
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -805,7 +819,7 @@ export function PlanPage() {
       <PlanCanvas
         store={store} layout={layout} view={v} size={size} onView={userView} onSize={setSize}
         tool={tool} options={options} snapStep={snapStep} stick={stick} selection={selection} onSelect={select}
-        draft={draft} onDraft={setDraft} onCreated={onCreated} warnings={warnings} lightNames={lightNames} lightsOn={lightsOn}
+        draft={draft} onDraft={setDraft} onCreated={onCreated} warnings={warnings} lightNames={lightNames} lightsOn={lightsOn} note={planNote}
         onGesture={onGesture} onTool={setTool} underlay={underlay}
         onAlsoHere={setAlsoHere} onTouchTap={onTouchTap} wallKeep={wallKeep}
         onHueRooms={canMake && isBlank(layout) && !making ? () => void fromHueRooms() : undefined}
@@ -866,6 +880,12 @@ export function PlanPage() {
         )}
         {standNote && !goneNote && !drawing && (
           <div className="plan-drawing plan-stand-note glass" data-testid="stand-note"><span role="status">{standNote}</span></div>
+        )}
+        {overlapping > 0 && !drawing && !held && !goneNote && !standNote && (
+          <div className="plan-drawing plan-overlaps glass" data-testid="overlap-note">
+            <span role="status">{overlapping === 1 ? '1 thing is inside a wall or another thing.' : `${overlapping} things are inside walls or each other.`}</span>
+            <button className="btn small" onClick={() => store.tidyLayout()}>{overlapping === 1 ? 'Move it out' : 'Move them out'}</button>
+          </div>
         )}
         {drawing && (
           <div className="plan-drawing glass">

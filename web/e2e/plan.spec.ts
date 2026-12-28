@@ -97,8 +97,12 @@ test('add furniture from the catalogue, set exact size and rotation, drag it, un
   // Picking a piece brings the plan back into view (the phone's sheet steps down) and says what a tap does.
   await expect(page.locator('.plan-drawing')).toContainText('place the Bed');
   const a = await freeArea(page);
-  await page.mouse.click(a.cx, a.cy);
-  await expect.poll(async () => (await layout(page)).furniture.length).toBe(before + 1);
+  // The sample home has no spare floor for a bed, and a bed is refused where something stands: the furniture goes first,
+  // and the bed goes down where the coffee table was, in the middle of the living room.
+  const mid = (await page.locator('[data-hit="furniture"][data-id="living-coffee"]').first().boundingBox())!;
+  await page.evaluate(() => window.__lumenStore!.editLayout((l) => ({ ...l, furniture: [], fixtures: [] })));
+  await page.mouse.click(mid.x + mid.width / 2, mid.y + mid.height / 2);
+  await expect.poll(async () => (await layout(page)).furniture.length).toBe(1);
   const added = (await layout(page)).furniture.at(-1)!;
   expect(added.kind).toBe('bed');
 
@@ -298,6 +302,17 @@ test('pressing an unselected piece and dragging it moves it exactly as far as th
     return r.find((x) => x.box.bottom < canvas.bottom - 90 && x.box.width > 14 && x.box.height > 14 && free(x)) ?? null;
   });
   expect(pick).not.toBeNull();
+  // Alone on an empty floor, so nothing can stop it: what does stop a piece is plan-overlap.spec.ts.
+  await page.evaluate((id) => window.__lumenStore!.editLayout((l) => ({ ...l, walls: [], rooms: [], fixtures: [], furniture: l.furniture.filter((f) => f.id === id) })), pick!.id);
+  // The Plan frames an untouched floor anew when a card over it goes, as here, and one lone piece then fills the screen:
+  // that may come after the scale is read. So the plan is moved a little first, as by hand (the middle button pans).
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(done)))));
+  const floor = (await page.locator('.plan-svg').boundingBox())!;
+  await page.mouse.move(floor.x + floor.width / 2, floor.y + floor.height / 2);
+  await page.mouse.down({ button: 'middle' });
+  await page.mouse.move(floor.x + floor.width / 2 + 12, floor.y + floor.height / 2, { steps: 3 });
+  await page.mouse.up({ button: 'middle' });
+  pick!.box = await page.evaluate((id) => document.querySelector(`[data-hit="furniture"][data-id="${id}"]`)!.getBoundingClientRect().toJSON() as DOMRect, pick!.id);
   const scale0 = await page.evaluate(() => {
     const a = document.querySelector('.plan-scale-bar') as HTMLElement;
     return a.getBoundingClientRect().width;
@@ -595,30 +610,30 @@ test('a drag on a table moves it, the lamp on it too, also when the drag starts 
   const lamp = async () => (await layout(page)).fixtures[before]!;
   const coffee = async () => (await layout(page)).furniture.find((f) => f.id === 'living-coffee')!;
   const picked = () => page.evaluate(() => window.__lumenStore!.get().planSelection);
-  const drag = async () => {
+  const drag = async (way: -1 | 1) => {
     const from = await middle();
     await page.mouse.move(from.x, from.y);
     await page.mouse.down();
-    for (let i = 1; i <= 5; i++) await page.mouse.move(from.x - i * 8, from.y);
+    for (let i = 1; i <= 5; i++) await page.mouse.move(from.x + way * i * 8, from.y);
     await page.mouse.up();
   };
   /** The table went, at the size it was, and the lamp went the same way with it. */
-  const together = async () => {
+  const together = async (way: -1 | 1) => {
     const was = { table: await coffee(), lamp: await lamp() };
-    await drag();
+    await drag(way);
     const now = { table: await coffee(), lamp: await lamp() };
-    expect(now.table.position[0]).toBeLessThan(was.table.position[0] - 0.1);
+    expect((now.table.position[0] - was.table.position[0]) * way).toBeGreaterThan(0.1);
     expect(now.table.size).toEqual(was.table.size);
     expect(now.lamp.standsOn).toBe('living-coffee');
     expect(now.lamp.position[0] - was.lamp.position[0]).toBeCloseTo(now.table.position[0] - was.table.position[0], 5);
   };
 
   // Right after placing, the lamp is picked and lies over the middle of its table: the drag still moves the table.
-  await together();
+  await together(-1);
   expect(await picked()).toEqual({ type: 'furniture', id: 'living-coffee' });
   // With the table picked, the lamp is still seen on it, and a drag in its middle moves, never stretches.
   await expect(page.locator('.pl-lifted-lamp')).toHaveCount(1);
-  await together();
+  await together(1); // back again: further the same way would take it out of the home, which is refused
   await middle();
   await page.screenshot({ path: `${SHOTS}/table-picked-${info.project.name}.png` });
 
@@ -627,7 +642,7 @@ test('a drag on a table moves it, the lamp on it too, also when the drag starts 
   await page.mouse.click(spot.x, spot.y);
   await expect.poll(async () => (await picked())?.type).toBe('fixture');
   const was = { table: (await coffee()).position, lamp: (await lamp()).position };
-  await drag();
+  await drag(-1);
   expect((await coffee()).position).toEqual(was.table);
   expect((await lamp()).position[0]).toBeLessThan(was.lamp[0] - 0.1);
   expect(errors).toEqual([]);

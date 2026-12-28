@@ -85,6 +85,9 @@
 .pl-furn[data-selected='true'] { stroke: var(--plan-mark); fill: color-mix(in srgb, var(--plan-mark) 10%, transparent); }
 .pl-furn[data-warn='true'] { stroke: var(--plan-bad); stroke-dasharray: 4 3; }
 .pl-furn[data-lifted='true'] { stroke-width: 1.5; }
+/* Inside a wall or another thing (docs/LAYOUT-EDITOR.md "Nothing overlaps"): its real shape in red, over everything. */
+.pl-clash polygon { fill: color-mix(in srgb, var(--plan-bad) 48%, transparent); stroke: var(--plan-bad); stroke-width: 2; stroke-linejoin: round; }
+.pl-clash circle { fill: none; stroke: var(--plan-bad); stroke-width: 3; }
 .pl-furn-label { fill: var(--plan-label); font: 500 10.5px var(--font); pointer-events: none; paint-order: stroke; stroke: var(--plan-halo); stroke-width: 3px; stroke-linejoin: round; }
 /* Furniture drawings (lib/plan-look.ts furnitureSymbol): plain shapes, one thin detail line. */
 .pl-sy { stroke: var(--plan-line); stroke-width: 0.6; vector-effect: non-scaling-stroke; }
@@ -233,6 +236,7 @@
 .pl-draft-close { fill: color-mix(in srgb, var(--plan-mark) 20%, transparent); stroke: var(--plan-mark); stroke-width: 2; }
 .pl-draft-poly, .pl-draft-rect { fill: color-mix(in srgb, var(--plan-mark) 10%, transparent); stroke: var(--plan-mark); stroke-width: 1.5; stroke-dasharray: 6 4; }
 .pl-ghost { fill: color-mix(in srgb, var(--plan-mark) 12%, transparent); stroke: var(--plan-mark); stroke-width: 1.2; stroke-dasharray: 4 3; }
+.pl-ghost[data-ok='false'] { fill: color-mix(in srgb, var(--plan-bad) 40%, transparent); stroke: var(--plan-bad); stroke-width: 2.5; stroke-dasharray: none; }
 .pl-ghost-opening { stroke: color-mix(in srgb, var(--plan-mark) 65%, transparent); }
 .pl-cursor { fill: var(--plan-mark); }
 .pl-sel-wall { stroke: color-mix(in srgb, var(--plan-mark) 45%, transparent); stroke-linecap: butt; pointer-events: none; }
@@ -301,6 +305,9 @@
   position: absolute; left: 16px; right: 16px; margin-inline: auto; width: fit-content; bottom: 56px; z-index: 4; max-width: 440px;
   padding: 12px 16px; border-radius: var(--r3); text-align: center; animation: fade var(--t-state) var(--ease-out);
 }
+/* Why something may not go where it was let go: clear of the compass, and red. */
+.plan-why { right: 132px; }
+.plan-why[data-bad] { background: var(--mat-red); color: #fff; font-weight: 640; }
 .plan-size-edit { position: absolute; z-index: 6; padding: 14px; border-radius: var(--r3); display: grid; gap: 10px; }
 .plan-size-edit-actions { display: flex; justify-content: flex-end; }
 
@@ -538,6 +545,8 @@
   /* The open sheet covers up to 56 % of the drawing: the empty-plan card centres in what is left. */
   .plan[data-sheet='true'] .plan-empty { bottom: 56%; padding-bottom: 12px; }
   .plan[data-sheet='true'] .plan-hint { bottom: auto; top: calc(var(--plan-inset) + var(--plan-bar-h) + 54px + var(--safe-t)); }
+  /* With the note about overlaps up, the red reason stands under it. */
+  .plan[data-sheet='true']:has(.plan-overlaps) .plan-why { top: calc(var(--plan-inset) + var(--plan-bar-h) + 90px + var(--safe-t)); }
 
   /* Solid: the ruler and the words under it must never show through. */
   .plan-panel:has(.plan-lamp-picker) { max-height: 42%; }
@@ -590,7 +599,12 @@
   /* What the tool does next stands just under the home: never over its top wall, nor low where a finger draws. */
   .plan-drawing { top: auto; bottom: calc(var(--plan-sheet-collapsed) + var(--plan-inset) + 146px); }
   /* Said with the lamp's sheet open (on a table, off it): under the tools, where the sheet never covers it. */
-  .plan-drawing.plan-stand-note { top: calc(var(--plan-inset) + var(--plan-bar-h) + 6px + var(--safe-t)); bottom: auto; }
+  .plan-drawing.plan-stand-note, .plan[data-sheet='true'] .plan-drawing.plan-overlaps { top: calc(var(--plan-inset) + var(--plan-bar-h) + 6px + var(--safe-t)); bottom: auto; }
+  /* What already overlaps: under the home, beside the compass, in the ruler's place, so it hides nothing that is red. */
+  .plan:not([data-sheet='true']) .plan-drawing.plan-overlaps { bottom: calc(var(--plan-sheet-collapsed) + var(--plan-inset)); left: var(--plan-inset); right: 92px; transform: none; width: auto; max-width: none; }
+  .plan:not([data-sheet='true']) .plan-overlaps > span { flex-basis: 8em; }
+  .plan:not([data-sheet='true']):has(.plan-overlaps) .plan-scale { visibility: hidden; }
+  .plan:not([data-sheet='true']):has(.plan-overlaps) .plan-why { bottom: calc(var(--plan-sheet-collapsed) + var(--plan-inset) + 96px); }
 }
 .plan-room-key { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: var(--tap); min-width: 0; padding: 0 14px; border-radius: 11px; background: var(--mat-plate); box-shadow: var(--edge), var(--h1); color: var(--ink); font-weight: 600; text-align: left; }
 .plan-room-key > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

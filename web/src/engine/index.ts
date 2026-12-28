@@ -1041,6 +1041,7 @@ export async function createHouse(
     mirrors.forget();
     homeCut.clear(); // and whole
     const r = model.sync(next);
+    model.markBad(editMode);
     for (const id of tweens.keys()) if (r.fixtures.has(id) || !views.has(id)) tweens.delete(id);
     if (r.changed) { light.layoutChanged(model.layout, r.structure); findBacklights(model.layout); }
     if (r.structure) { fitShadow(); rebuildCeiling(); windowViews.setLayout(model.layout); rebuildGrid(); }
@@ -2606,6 +2607,7 @@ export async function createHouse(
         return p ? [p.x, p.z] : null;
       });
       if (!spot || !model.moveTo(dragging, spot.p[0], spot.p[1], spot.y)) return;
+      model.markBad(true, dragging);
       anchorsDirty = true;
       requestRender();
       return;
@@ -2614,6 +2616,7 @@ export async function createHouse(
     // No grab point from beginDrag: keep the item where it was relative to the first move.
     grab ??= { dx: obj.position.x - hit.x, dz: obj.position.z - hit.z };
     if (!model.moveTo(dragging, hit.x + grab.dx, hit.z + grab.dz)) return;
+    model.markBad(true, dragging);
     anchorsDirty = true;
     requestRender();
   }
@@ -2637,6 +2640,7 @@ export async function createHouse(
     const ref = finishDrag();
     if (!ref) return false;
     const done = model.commit(ref);
+    model.markBad(editMode);
     if (done) {
       renderer.shadowMap.needsUpdate = true;
       emit('move', { kind: ref.kind, id: ref.id, position: done.position, roomId: done.roomId });
@@ -2652,6 +2656,7 @@ export async function createHouse(
     const ref = finishDrag();
     if (!ref) return;
     model.revert(ref);
+    model.markBad(editMode);
     anchorsDirty = true;
     flushQueuedLayout();
     requestRender();
@@ -3906,6 +3911,8 @@ export async function createHouse(
       if (on) { leaveWalk(); goInside(undefined, true); }
       editMode = on;
       if (!on) { canvasDrag = null; endDrag(); }
+      model.markBad(on);
+      requestRender();
     },
     setActive(a) {
       active = a;

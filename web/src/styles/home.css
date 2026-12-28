@@ -382,6 +382,8 @@
 }
 .scope-note.wrap { padding: 10px 16px; max-width: 560px; }
 .arrange-note.scope-note { padding: 6px 6px 6px 16px; }
+.arrange-note.scope-note[data-bad], .why-line { background: var(--mat-red); color: #fff; font-weight: 640; }
+.why-line { margin: 0; padding: 10px 14px; border-radius: var(--r3); }
 .tap-hint-far, .stage[data-grouped] .tap-hint-near { display: none; }
 .stage[data-grouped] .tap-hint-far { display: inline; }
 /* One line just over the shelf, with a whole raised key to close it. */

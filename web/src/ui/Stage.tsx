@@ -2,6 +2,8 @@
  * Home: the 3D home and the few quiet parts round it (docs/LOOK.md "Home"): keys at the top, opal lamps on the lamps,
  * room names on small plates, the shelf of scenes. The engine draws the home; this file places the parts on it.
  */
+import { clashes } from '../lib/clash';
+import { useWhy } from './useWhy';
 import { Building2, Check, ChevronLeft, ChevronRight, ChevronUp, DoorOpen, Footprints, Hand, House as HouseIcon, Lamp as LampIcon, Lightbulb, LogOut, Play, X } from 'lucide-react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent as RPointerEvent, type RefObject } from 'react';
 import type { Fixture } from '../../../shared/contract';
@@ -225,6 +227,10 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
   const sky = useApp((s) => s.sky);
   const now = useApp((s) => s.now);
   const editMode = useApp((s) => s.editMode);
+  // While things are moved: why one was just refused, and whether anything overlaps already.
+  const why = useWhy(useApp((s) => s.planNote));
+  const moved = useApp((s) => s.layout);
+  const overlapping = useMemo(() => editMode && clashes(moved).length > 0, [editMode, moved]);
   const editModeRef = useRef(editMode);
   /** How far each lamp button was nudged off its lamp (px); kept while arranging. */
   const nudges = useRef(new Map<string, { dx: number; dy: number }>());
@@ -307,8 +313,11 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
           else if (room) store.setFocusRoom(room);
         });
         h.on('move', (e) => {
+          const said = store.get().planNote?.n;
           if (e.kind === 'fixture') store.moveFixture(e.id, e.position);
           else store.editLayout((l) => moveFurniture(l, e.id, [e.position[0], e.position[2]]));
+          // Refused (inside a wall or another thing): the view goes back to what the plan says.
+          if (store.get().planNote?.n !== said) h.setLayout(store.get().layout);
         });
         h.setState(s0().home, new Set(Object.keys(s0().pending)));
         setReady(true);
@@ -1048,8 +1057,9 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
         <div className="scenebar-wrap" ref={wrapRef}>
           {editMode ? (
             !piece && (
-              <p className="scope-note glass wrap arrange-note">
-                Drag things to where they really are.
+              <p className="scope-note glass wrap arrange-note" role="status" data-bad={why?.ref ? true : undefined}>
+                {why ? why.words : overlapping ? 'Red things are inside a wall or each other.' : 'Drag things to where they really are.'}
+                {overlapping && !why && <button className="btn" onClick={() => store.tidyLayout()}>Move them out</button>}
                 <button className="btn primary" onClick={() => store.setEditMode(false)} aria-label="Stop arranging">Done</button>
               </p>
             )
@@ -1226,11 +1236,18 @@ function SceneMore({ row }: { row: RefObject<HTMLDivElement | null> }) {
 function PieceSheet({ id, onClose }: { id: string; onClose: () => void }) {
   const store = useAppStore();
   const f = useApp((s) => s.layout.furniture.find((x) => x.id === id));
+  const why = useWhy(useApp((s) => s.planNote));
   useEscape(onClose);
   if (!f) return null;
   const size = furnitureSize(f);
   const max = LIMITS.size * 100;
-  const resize = (i: 0 | 1 | 2) => (v: number, o: { coalesceKey?: string }) => store.editLayout((l) => {
+  /** False when the app refused or moved it and has said so: the field then says nothing of its own. */
+  const edit = (op: Parameters<typeof store.editLayout>[0], o: { coalesceKey?: string }) => {
+    const said = store.get().planNote?.n;
+    store.editLayout(op, o);
+    return store.get().planNote?.n === said;
+  };
+  const resize = (i: 0 | 1 | 2) => (v: number, o: { coalesceKey?: string }) => edit((l) => {
     const cur = l.furniture.find((x) => x.id === id);
     if (!cur) return l;
     const s = [...furnitureSize(cur)] as [number, number, number];
@@ -1246,8 +1263,9 @@ function PieceSheet({ id, onClose }: { id: string; onClose: () => void }) {
         <CmField label="Width" value={size[0]} min={1} max={max} onCommit={resize(0)} />
         <CmField label="Depth" value={size[2]} min={1} max={max} onCommit={resize(2)} />
         <CmField label="Height" value={size[1]} min={1} max={max} onCommit={resize(1)} />
-        <DegField label="Turned" value={f.rotation ?? 0} onCommit={(v, o) => store.editLayout((l) => rotateFurniture(l, id, v), o)} />
+        <DegField label="Turned" value={f.rotation ?? 0} onCommit={(v, o) => edit((l) => rotateFurniture(l, id, v), o)} />
       </div>
+      {why && <p className="why-line" role="status">{why.words}</p>}
       <div className="insp-foot">
         <button className="btn" onClick={() => { store.setPlanSelection({ type: 'furniture', id }); navigate('/plan'); }}>Open in Plan</button>
         <button className="btn ghost" onClick={onClose}><X size={18} aria-hidden="true" /> Close</button>

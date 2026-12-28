@@ -244,6 +244,7 @@ const FURNITURE: Record<string, Make> = {
     if (a.ownChairs === false) return;
     const chairs = Math.max(2, Math.round(w / 0.6)), fit = fitTo('chair', 0.44, 0.86, 0.48);
     for (let i = 0; i < chairs; i++) for (const s of [-1, 1]) {
+      if (a.chairsOff?.includes(i * 2 + (s > 0 ? 1 : 0))) continue;
       const x = -w / 2 + (w / chairs) * (i + 0.5), z = s * (d / 2 + 0.22), model = fit && haveModel('chair') ? modelMeshes('chair', fit) : null;
       if (model) { model.position.set(x, 0, z); model.rotation.y = s > 0 ? Math.PI : 0; dress.solid.push(model); }
       else chair(k, 0.44, 0.82, 0.46, x, z, s > 0 ? -1 : 1);
@@ -598,9 +599,11 @@ function counter(k: Kit, w: number, h: number, d: number, a: Around, rnd: () => 
       dress.kit.add(M.small, new THREE.RingGeometry(r - 0.003, r, 40).rotateX(-Math.PI / 2).translate(c.hob + x, h + 0.0068, z), '#6b6c6e');
     }
     if (d > 0.5) pan(dress.kit, c.hob - 0.14, h + 0.006, 0.12);
-    // The hood: a slim steel box where the cupboards leave a gap.
-    k.box(M.trim, 0.598, 0.62, 0.3, c.hob, 1.58, -d / 2 + 0.15, 0.002, FRONT);
-    k.box(M.chrome, 0.598, 0.05, 0.34, c.hob, 1.53, -d / 2 + 0.17, 0.003);
+    // The hood: a slim steel box where the cupboards leave a gap, when nothing else is there.
+    if (c.hood) {
+      k.box(M.trim, 0.598, 0.62, 0.3, c.hob, 1.58, -d / 2 + 0.15, 0.002, FRONT);
+      k.box(M.chrome, 0.598, 0.05, 0.34, c.hob, 1.53, -d / 2 + 0.17, 0.003);
+    }
   }
   if (c.sink !== null) basin(k, c.sink, h, 0.03, wide, deep, dress, wall + 0.085, sunk === null);
   for (const [p, q] of c.cupboards) {

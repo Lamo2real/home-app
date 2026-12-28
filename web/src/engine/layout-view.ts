@@ -12,7 +12,9 @@ import { aroundOf } from './furniture/context';
 import { modelsHere } from './furniture/pieces';
 import { drawDressing } from './furniture/wall-dressing';
 import { dressingPlan } from './furniture/wall-plan';
-import { pointInPolygon, spotUnderRay, type Point } from '../lib/layout-edit';
+import { pointInPolygon, spotUnderRay, translate, type Point } from '../lib/layout-edit';
+import { bodies, clashes, thingKey } from '../lib/clash';
+import { strays } from '../lib/fit';
 import { registerMaterial } from './light/materials';
 
 /** Something in the model the owner can pick, drag and highlight. */
@@ -82,6 +84,8 @@ export class LayoutView {
   private readonly furnitureGroup = new THREE.Group();
   private readonly furniture = new Map<string, FurnitureEntry>();
   private readonly fixtureEntries = new Map<string, FixtureEntry>();
+  private readonly bad = new THREE.Group();
+  private readonly badPaint = new THREE.MeshBasicMaterial({ color: 0xd0291c, transparent: true, opacity: 0.55, depthWrite: false });
   private roofOn = false;
   private selected: EngineRef | null = null;
   private outline: THREE.Object3D | null = null;
@@ -92,6 +96,7 @@ export class LayoutView {
     this.root.name = 'layout';
     this.furnitureGroup.name = 'furniture';
     this.root.add(this.furnitureGroup);
+    this.root.add(this.bad);
     this.sync(layout);
   }
 
@@ -185,7 +190,11 @@ export class LayoutView {
       seenF.add(f.id);
       const key = fixtureKey(f, withLight, ceiling);
       const e = this.fixtureEntries.get(f.id);
-      if (e && e.key === key) return;
+      if (e && e.key === key) {
+        // A drop that was refused may have left it where a dragged piece carried it.
+        placeFixture(e.view, f.position[0], f.position[1], f.position[2]);
+        return;
+      }
       changedFixtures.add(f.id);
       // Everything that shapes the lamp (type, height, rotation, tilt, length, arms, heads, shade)
       // is in the key: a change to any of them rebuilds it; a move or a relink does not.
@@ -311,6 +320,37 @@ export class LayoutView {
     const e = this.fixtureEntries.get(ref.id);
     if (!e) return;
     placeFixture(e.view, ...e.view.fixture.position);
+  }
+
+  /**
+   * Paints red what is inside a wall or another thing, or outside the home (lib/clash.ts), while things are moved.
+   * `held` is the item under the pointer, judged where it is drawn now; null clears the paint.
+   */
+  markBad(on: boolean, held?: EngineRef | null) {
+    for (const m of this.bad.children.splice(0)) (m as THREE.Mesh).geometry.dispose();
+    if (!on) return;
+    let l = this.layout;
+    const obj = held ? this.objectFor(held) : null;
+    if (held && obj) {
+      const at = (held.kind === 'furniture' ? l.furniture : l.fixtures).find((x) => x.id === held.id)?.position;
+      if (at) l = translate(l, { type: held.kind, id: held.id }, obj.position.x - at[0], obj.position.z - at[2]);
+    }
+    const found = [...clashes(l), ...strays(l)];
+    if (!found.length) return;
+    const red = new Set(found.flatMap((c) => (c.b ? [thingKey(c.a), thingKey(c.b)] : [thingKey(c.a)])));
+    for (const b of bodies(l)) {
+      if (!red.has(thingKey(b.ref))) continue;
+      for (const s of b.solids) {
+        // A lamp's foot and a thin back are widened so the red is seen from above.
+        const mesh = new THREE.Mesh(new THREE.BoxGeometry(Math.max(0.12, 2 * s.hw) + 0.03, s.y1 - s.y0 + 0.03, Math.max(0.12, 2 * s.hd) + 0.03), this.badPaint);
+        mesh.position.set(s.x, (s.y0 + s.y1) / 2, s.z);
+        mesh.rotation.y = Math.atan2(s.s, s.c);
+        mesh.renderOrder = 10;
+        // Never picked, never a shadow.
+        mesh.raycast = () => {};
+        this.bad.add(mesh);
+      }
+    }
   }
 
   /** Outlines one item in the accent colour (null clears). Survives edits and rebuilds. */

@@ -38,6 +38,7 @@ import { BridgeKeeper } from './rooms';
 import { PlaceKeeper, type PlacePack, type PlaceState, type PlaceStep } from '../lib/place';
 import type { PlaceParcel } from '../lib/place-file';
 import { playSound } from '../lib/sound';
+import { fit, newClashes, REACH, tidy } from '../lib/fit';
 import { NO_SETUP, readSetup, type SetupKept, type StepId } from '../lib/setup';
 import { readItem, writeItem } from '../lib/storage';
 import { TIMEOUT_TEXT } from '../lib/timeout';
@@ -93,6 +94,8 @@ export type AppState = {
   scanning: boolean;
   /** A scanned lamp the Plan is to show (it has a place) or to place next, as `kind`. The Plan takes it, once. */
   lampForPlan: { lightId: string; kind?: FixtureKind } | null;
+  /** Said when a change to the plan was refused or moved so nothing ends inside a wall or another thing. `n` counts up. */
+  planNote: { words: string; ref: ElementRef | null; n: number } | null;
   layoutHistory: { canUndo: boolean; canRedo: boolean };
   /** A save of the floor plan did not work, and the server still does not have it: the Plan says so. */
   notSaved: boolean;
@@ -674,6 +677,9 @@ export class Store {
   /** When a request to each lamp last ended: the lamp gets its 4 seconds to report back from there. */
   private answeredAt = new Map<string, number>();
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
+  /** A drag is open (`editLayout`), and whether it now holds something where it may not be left. */
+  private dragged = false;
+  private holdSave = false;
   /** The save on its way, if any; `saveAgain` when the layout changed meanwhile. */
   private saving: Promise<void> | null = null;
   private saveAgain = false;
@@ -774,6 +780,7 @@ export class Store {
       planSelection: null,
       scanning: false,
       lampForPlan: null,
+      planNote: null,
       layoutHistory: { canUndo: false, canRedo: false },
       notSaved: false,
       lastSync: null,
@@ -1801,7 +1808,8 @@ export class Store {
     const done = this.editLayout((l) => {
       const placed = placeLights(l, home, only);
       return placed.changed ? { ...placed.layout, placeholder: false } : l;
-    });
+    // The app places these itself, in clear spots (lib/placement.ts): one crowded room must not refuse them all.
+    }, { trusted: true });
     return { done, elsewhere, into: this.state.layout.rooms[0]?.name ?? '' };
   }
 
@@ -1825,7 +1833,7 @@ export class Store {
         return made ? [] : [shape];
       });
       return placeLights({ ...l, fixtures }, moved, new Set([lightId])).layout;
-    });
+    }, { trusted: true });
   }
 
   /**
@@ -1852,7 +1860,7 @@ export class Store {
     return this.editLayout((l) => {
       const made = replaceable(l, home) ? roomsFromHue(home, { tall, name: l.name }) : null;
       return made ? { ...made, ...(l.site ? { site: l.site } : {}), ...(l.building ? { building: l.building } : {}) } : l;
-    });
+    }, { trusted: true });
   }
 
   private keepSetup(patch: Partial<SetupKept>) {
@@ -2071,30 +2079,82 @@ export class Store {
    * one undo step, or joins the previous one when both carry the same `coalesceKey` (use one
    * key per gesture, e.g. a drag, so the whole drag undoes at once). Saved like every layout
    * change. True when the layout changed.
+   *
+   * Nothing is left inside a wall or inside another thing (lib/fit.ts): what would be is moved to a clear spot at most
+   * `reach` metres away, else the edit is not made and `planNote` says why. A drag passes through while it is held and
+   * is judged when let go (`endLayoutGesture`). `trusted`: a whole plan put back or made by the app itself.
    */
-  editLayout(op: (layout: HomeLayout) => HomeLayout, opts: { coalesceKey?: string; dragging?: boolean } = {}): boolean {
+  editLayout(op: (layout: HomeLayout) => HomeLayout, opts: { coalesceKey?: string; dragging?: boolean; reach?: number; trusted?: boolean; copy?: boolean } = {}): boolean {
+    // Another change while something is held (R, a button under a second finger): the drag is judged first.
+    if (this.dragged && !opts.dragging && !opts.trusted) this.endLayoutGesture();
     const current = this.state.layout;
     // A window drawn, or a door made a window, gets its id in the same step (docs/WINDOW-VIEWS.md "Window ids").
     const made = withWindowIds(op(current));
     if (made === current) return false;
     // A table drawn or moved over a lamp on the floor takes it up, in the same step; a drag does when it ends.
-    const result = opts.dragging ? made : gatherLamps(current, made);
+    let result = opts.dragging ? made : gatherLamps(current, made);
+    let words: string | null = null;
+    if (!opts.dragging && !opts.trusted) {
+      const judged = fit(current, result, opts.reach ?? REACH, { copy: opts.copy });
+      if (!judged.ok) { this.notAllowed(judged.words, judged.things[0]); return false; }
+      ({ layout: result, words } = judged);
+    }
     this.anchorHistory();
     const next = result.version === current.version ? result : { ...result, version: current.version };
     this.history.push(next, opts.coalesceKey ?? null);
-    this.applyLayout(next);
+    if (opts.dragging) this.dragged = true;
+    // A spot it may not be left in is not saved while the drag is still going: no save goes out until it is judged.
+    this.holdSave = !!opts.dragging && newClashes(this.history.beforeGesture ?? current, next).length > 0;
+    this.applyLayout(next, !this.holdSave);
+    if (words) this.note(words, null);
     return true;
   }
 
   /** Ends the current coalesced gesture: the next edit is its own undo step even with the same key. */
   endLayoutGesture() {
-    const before = this.history.beforeGesture, now = this.state.layout;
-    const stood = before ? gatherLamps(before, now) : now;
-    if (stood !== now) {
-      this.history.amend(stood);
-      this.applyLayout(stood);
+    const dragged = this.dragged;
+    this.dragged = this.holdSave = false;
+    // Only a drag passed through unjudged: keys and typed numbers were each judged as they came.
+    if (dragged) {
+      // What came from another device meanwhile is part of "before" too, so taking the drag back leaves it in place.
+      this.anchorHistory();
+      const before = this.history.beforeGesture, now = this.state.layout;
+      if (before && before !== now) {
+        const judged = fit(before, gatherLamps(before, now), REACH);
+        if (!judged.ok) {
+          // Let go where it may not be: the whole drag is taken back.
+          this.history.drop();
+          this.applyLayout({ ...this.history.present, version: now.version });
+          this.notAllowed(judged.words, judged.things[0]);
+          return;
+        }
+        if (judged.layout !== now) this.history.amend(judged.layout);
+        this.applyLayout(judged.layout);
+        if (judged.words) this.note(judged.words, null);
+      }
     }
     this.history.breakCoalescing();
+  }
+
+  private note(words: string, ref: ElementRef | null) {
+    this.set({ planNote: { words, ref, n: (this.state.planNote?.n ?? 0) + 1 } });
+  }
+
+  private notAllowed(words: string, ref: ElementRef | undefined) {
+    this.note(words, ref ?? null);
+    playSound('error');
+  }
+
+  clearPlanNote() { this.set({ planNote: null }); }
+
+  /** "Move them out": what already overlaps goes to the nearest clear spots, as one step. */
+  tidyLayout() {
+    const { layout, moved, left } = tidy(this.state.layout);
+    if (moved) this.editLayout(() => layout, { trusted: true });
+    const done = moved === 1 ? 'Moved 1 thing to a clear spot.' : `Moved ${moved} things to clear spots.`;
+    const stuck = left.length === 1 ? '1 thing has no room. Move or remove it.' : `${left.length} things have no room. Move or remove them.`;
+    if (left.length) this.notAllowed(moved ? `${done} ${stuck}` : stuck, left[0]);
+    else if (moved) { this.note(done, null); playSound('success'); }
   }
 
   undoLayout(): boolean {
@@ -2122,7 +2182,7 @@ export class Store {
   /** "Start from an empty plan" (keeps the name, and where the home is). Undoable. */
   clearLayout() {
     const { name, site } = this.state.layout;
-    this.editLayout(() => (site ? { ...emptyLayout(name), site } : emptyLayout(name)));
+    this.editLayout(() => (site ? { ...emptyLayout(name), site } : emptyLayout(name)), { trusted: true });
   }
 
   /** "Restore the sample home": the demo apartment, without its demo Hue links when signed in to Hue. Undoable. */
@@ -2131,7 +2191,7 @@ export class Store {
     const layout = this.provider.kind === 'demo' ? sample : unlinkedCopy(sample);
     // The sample is a floor plan: the home stays where it is (and faces the way it did).
     const site = this.state.layout.site;
-    this.editLayout(() => ({ ...layout, placeholder: false, ...(site ? { site } : {}) }));
+    this.editLayout(() => ({ ...layout, placeholder: false, ...(site ? { site } : {}) }), { trusted: true });
   }
 
   openScan() { this.set({ scanning: true }); }
@@ -2152,10 +2212,10 @@ export class Store {
     this.set({ planSelection });
   }
 
-  private applyLayout(layout: HomeLayout) {
+  private applyLayout(layout: HomeLayout, save = true) {
     const sel = this.state.planSelection;
     // Queued first: whatever reacts to the new layout (Live's weather) sees a save on its way.
-    this.queueLayoutSave();
+    if (save) this.queueLayoutSave();
     this.set({
       layout,
       layoutHistory: { canUndo: this.history.canUndo, canRedo: this.history.canRedo },
@@ -2222,6 +2282,8 @@ export class Store {
   private saveLayoutNow(): Promise<void> {
     if (this.saveTimer) { clearTimeout(this.saveTimer); this.saveTimer = null; }
     if (this.retryTimer) { clearTimeout(this.retryTimer); this.retryTimer = null; }
+    // `endLayoutGesture` queues the save once the drag is judged.
+    if (this.holdSave) return Promise.resolve();
     // Never over a copy that was not read, nor for somebody who signed out.
     if (!this.unsaved || (this.provider.kind === 'hue' && !this.ownLayout) || this.state.status === 'signed_out') return Promise.resolve();
     // A save on its way may take 30 s: what was changed meanwhile is kept on the device now, not after it.
@@ -2237,6 +2299,8 @@ export class Store {
 
   private async sendLayout() {
     for (let clashes = 0; ; clashes++) {
+      // Something was picked up and held where it may not be left while this save was being sorted out.
+      if (this.holdSave) return;
       const sent = this.state.layout;
       // Noted before it goes: Lumen may be closed, or a later copy kept, while it is on its way.
       const { tried, copies } = this;
