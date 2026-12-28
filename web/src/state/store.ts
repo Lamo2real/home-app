@@ -7,15 +7,16 @@
 import { useRef, useSyncExternalStore } from 'react';
 import type {
   AppScene, AutomationsResponse, Building, CommandResult, Device, Fixture, FixtureKind, GroupId, HomeLayout, HomePrefs, HomeState,
-  Light, LightCommand, LightTarget, MeResponse, MoodJob, SceneRecall, Site, SkyResponse, TimeOfDay, Wall,
+  Light, LightCommand, LightTarget, MeResponse, MoodJob, SceneRecall, Site, SkyResponse, TimeOfDay, Wall, ReadyScene,
 } from '../../../shared/contract';
 import { cleanBuilding } from '../lib/building';
 import { fixtureKindForArchetype } from '../lib/catalog';
 import demoLayout from '../engine/demo-layout.json';
-import { fitTarget, intendedHome, matches, planScene, readyScenes, toCommand } from '../lib/scenes';
+import { allScenes } from '../lib/ready-scenes';
+import { fitTarget, intendedHome, matches, planScene, toCommand } from '../lib/scenes';
 import { compress, groupByGroupedLight, groupById, oneGroup, type Group } from '../lib/groups';
 import { lampState, planBack, planLook, REASONS, type Look } from '../lib/looks';
-import { emptyPrefs } from '../lib/prefs';
+import { emptyPrefs, setReadyScene } from '../lib/prefs';
 import { shortcutById, shortcutPlan } from '../lib/shortcuts';
 import { clamp } from '../lib/math';
 import { matchRooms, placeLights, unlinkedCopy } from '../lib/placement';
@@ -837,7 +838,21 @@ export class Store {
     this.set({ message });
   }
 
-  get scenes(): AppScene[] { return [...readyScenes(this.state.prefs.readyScenes), ...this.state.customScenes]; }
+  private sceneList: { ready: HomePrefs['readyScenes']; own: AppScene[]; all: AppScene[] } | null = null;
+  /** Every scene there is to pick (lib/ready-scenes.ts `allScenes`): the same list until one of them changes. */
+  get scenes(): AppScene[] {
+    const { prefs: { readyScenes: ready }, customScenes: own } = this.state;
+    if (this.sceneList?.ready !== ready || this.sceneList.own !== own) this.sceneList = { ready, own, all: allScenes(ready, own) };
+    return this.sceneList.all;
+  }
+
+  /** Changes a ready-made scene (null: as new). Automations that carry a copy of it are saved again, as for one of the owner's. */
+  async changeReadyScene(id: string, change: ReadyScene | null): Promise<boolean> {
+    const ok = await this.prefs.edit(setReadyScene(id, change));
+    const scene = ok ? this.scenes.find((s) => s.id === id) : undefined;
+    if (scene) void this.automations.sceneChanged(scene);
+    return ok;
+  }
 
   /** A room, Hue zone, Lumen zone or 'home'. */
   group(id: GroupId): Group | undefined { return this.state.home ? groupById(this.state.home, this.state.prefs, id) : undefined; }

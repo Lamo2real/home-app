@@ -1,10 +1,15 @@
 /**
  * Moving light: the lamp's own effects, played by the lamp itself (docs/LOOK.md "The lamp panel", CONTRACT.md "v1.29").
  * Only the ones known here to be gentle are offered: none of them flashes. A name not in this list is left out, so a
- * lamp that learns a new one shows nothing new. Sunrise and sunset are not here.
+ * lamp that learns a new one shows nothing new. Sunrise and sunset are not here. While one runs, a lamp that can
+ * (`Light.effectColour`) takes a colour or a white for it; How bright is how strong it is.
  */
 import { Ban, Flame, Gem, Sparkle, Sparkles, Star, Sun, Triangle, Wand2, Waves } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
+import type { LightEffect, XY } from '../../../../shared/contract';
+import { kelvinToContractMirek, mirekToShownKelvin } from '../../lib/color';
+import { WARM_KEYS } from '../../lib/shortcuts';
+import { ColourBeads } from '../parts/ColourBeads';
 import { Candle } from '../parts/light-keys';
 import { PageHead } from './PageHead';
 
@@ -29,14 +34,21 @@ export type EffectsProps = {
   /** What the lamp offers. */
   effects: readonly string[];
   /** What runs now, if anything. */
-  running?: { name: string; speed?: number } | null;
+  running?: LightEffect | null;
+  /** Its moving light takes a colour; a white. */
+  colour?: boolean;
+  warmth?: boolean;
+  /** The lamp can be dimmed. */
+  dims?: boolean;
+  onColour?: (xy: XY) => void;
+  onWhite?: (kelvin: number) => void;
   disabled?: boolean;
   /** `name` 'no_effect' stops it. */
   onPick: (name: string, speed?: number) => void;
   onBack: () => void;
 };
 
-export function Effects({ name, effects, running, disabled, onPick, onBack }: EffectsProps) {
+export function Effects({ name, effects, running, colour, warmth, dims, disabled, onColour, onWhite, onPick, onBack }: EffectsProps) {
   const on = running && running.name !== 'no_effect' ? running.name : null;
   const [speed, setSpeed] = useState<number>(() => (running?.speed !== undefined && running.speed < 0.35 ? SPEEDS[0][1] : SPEEDS[1][1]));
   return (
@@ -62,6 +74,26 @@ export function Effects({ name, effects, running, disabled, onPick, onBack }: Ef
         ))}
       </div>
       {!on && <p className="light-why" id="effect-speed-why">Pick a moving light first.</p>}
+      {on && dims && <p className="light-why">How bright also says how strong it is.</p>}
+      {on && warmth && (
+        <>
+          <h3 className="light-set-title" id="effect-warm">How warm?</h3>
+          <div className="lamp-pair" role="group" aria-labelledby="effect-warm">
+            {WARM_KEYS.map(([word, kelvin]) => (
+              <button key={word} type="button" className="chip" aria-label={`${word} ${kelvin} K`} disabled={disabled} onClick={() => onWhite?.(kelvin)}
+                aria-pressed={!running?.xy && running?.mirek !== undefined && Math.abs(mirekToShownKelvin(running.mirek) - mirekToShownKelvin(kelvinToContractMirek(kelvin))) <= 50}>
+                {word} <span className="num">{kelvin} K</span>
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+      {on && colour && (
+        <>
+          <h3 className="light-set-title">Colour</h3>
+          <ColourBeads value={running?.xy ?? null} disabled={disabled} onPick={(xy) => onColour?.(xy)} onWhite={(k) => onWhite?.(k)} />
+        </>
+      )}
     </>
   );
 }

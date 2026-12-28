@@ -17,6 +17,7 @@ import { NumberPad } from '../parts/NumberPad';
 import { LampMark } from '../parts/room';
 import { noteUndo } from '../undo-note';
 import { PageHead } from './PageHead';
+import { SceneColourRow, useSceneColours } from './SceneColours';
 
 export type MultiColourProps = {
   /** The lamps to pick from. */
@@ -59,6 +60,7 @@ export function MultiColour({ groupId, onClose }: MultiColourProps) {
   const [ticked, setTicked] = useState<string[]>([]);
   const [step, setStep] = useState<'pick' | 'set'>('pick');
   const [pad, setPad] = useState<'bright' | 'warm' | null>(null);
+  const offered = useSceneColours(groupId, groupId);
 
   const group = home ? groupById(home, prefs, groupId) : undefined;
   const lamps = home && group ? groupLamps(home, group, prefs) : [];
@@ -139,6 +141,7 @@ export function MultiColour({ groupId, onClose }: MultiColourProps) {
         />
         <div className="light-set">
           <h3 className="light-set-title">Colour</h3>
+          <SceneColourRow offered={offered} value={colour} disabled={!colours.length} onPick={(xy) => now({ xy })} />
           <ColourBeads value={colour} disabled={!colours.length} why={colours.length ? part(colours.length, 'can show colour') : WHITE_ONLY}
             onPick={(xy) => soon({ xy })} onWhite={(k) => now({ kelvin: k })} />
         </div>

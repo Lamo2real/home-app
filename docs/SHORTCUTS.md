@@ -54,6 +54,9 @@ most), **Save**. At 50 buttons Save is greyed: "You have 50 buttons. Delete one 
 `ui/room/NewButton.tsx`: "Which room?" (each room's photograph, and Whole home), then that room's light, then Keep this.
 Six presses in all.
 
+From a scene: **More**, then **Make a button** (a Hue app scene has the key on its card), then **Save**. With a room
+picked on Scenes the button is for that room.
+
 ## Undo
 
 `ui/UndoBar.tsx`, one plate with `role="status"`: what changed, and **Undo**. Whoever changes something says it with

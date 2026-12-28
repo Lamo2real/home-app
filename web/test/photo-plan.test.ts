@@ -7,6 +7,7 @@ import { inPicture } from '../src/lib/photo-spot';
 import { photoName, askedPhotos, forgetPhotos, onForget, photoShown, setPhoto } from '../src/lib/photo-store';
 import { PHOTO_BYTES, toDrop } from '../src/lib/photo-cache';
 import { skyStep } from '../src/lib/photo-sky';
+import { allScenes, readyMade } from '../src/lib/ready-scenes';
 import { hueHome, light } from './fake-provider';
 import { twoRooms } from './helpers';
 
@@ -54,6 +55,11 @@ describe('a room', () => {
 });
 
 describe('a scene', () => {
+  it('every ready-made one has its photograph, from the list the store hands the photo maker', () => {
+    const scenes = allScenes({}, []);
+    for (const { scene: s } of readyMade()) expect(photoSpec(`scene:${s.id}`, input({ scenes })), s.id).not.toBeNull();
+  });
+
   it('always shows after dark, in the living room, so scenes can be compared', () => {
     const s = photoSpec('scene:low', input())!;
     expect(s.roomId).toBe('a');

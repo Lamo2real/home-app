@@ -165,7 +165,7 @@ test('go to sleep, every day and through the day', async ({ page }, info) => {
   await page.getByRole('button', { name: 'Every day', exact: true }).first().click();
   const every = form(page, 'Every day');
   await expect(every.getByRole('button', { name: 'Evening' })).toHaveAttribute('aria-pressed', 'true');
-  await every.getByRole('button', { name: 'Sunset', exact: true }).click();
+  await every.getByRole('group', { name: 'When?' }).getByRole('button', { name: 'Sunset', exact: true }).click(); // a scene is called Sunset too
   await every.getByRole('button', { name: '15 minutes later' }).click();
   await expect(every).toContainText('15 min after sunset');
   await every.getByRole('button', { name: 'Off', exact: true }).click();

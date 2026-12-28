@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AppScene } from '../../shared/contract';
-import { EXTRA_SCENES, SCENE_KINDS, activeIn, readyMade, sceneTargets } from '../src/lib/ready-scenes';
+import { EXTRA_SCENES, SCENE_KINDS, activeIn, allScenes, isExtraScene, readyMade, sceneTargets } from '../src/lib/ready-scenes';
 import { BUILT_IN_SCENES, planScene } from '../src/lib/scenes';
 import { hueHome, light } from './fake-provider';
 
@@ -36,6 +36,15 @@ describe('ready-made scenes (docs/MODES.md "Ready-made")', () => {
     expect(changed.find((r) => r.scene.id === 'reading')!.scene).toMatchObject({ name: 'Reading', ...change });
     expect(changed.find((r) => r.scene.id === 'reading')!.scene.archetypes).toBeUndefined();
     expect(readyMade().find((r) => r.scene.id === 'ready-sea')!.scene.default).toMatchObject({ brightness: 50 });
+  });
+
+  it('every scene there is to pick: the seven, then the owner’s own, then the other ready-made ones, each as changed', () => {
+    const mine: AppScene = { id: 'm1', name: 'Mine', builtIn: false, swatch: '#ffffff', default: { on: true } };
+    const all = allScenes({ 'ready-sea': { swatch: '#000000', default: { on: true, brightness: 9 } } }, [mine]);
+    expect(all.map((s) => s.id)).toEqual([...BUILT_IN_SCENES.map((s) => s.id), 'm1', ...EXTRA_SCENES.map((r) => r.scene.id)]);
+    expect(all.find((s) => s.id === 'ready-sea')!.default).toEqual({ on: true, brightness: 9 });
+    expect(all.filter((s) => isExtraScene(s.id)).length).toBe(14);
+    expect(isExtraScene('evening')).toBe(false);
   });
 
   it('knows which scene a zone shows', () => {

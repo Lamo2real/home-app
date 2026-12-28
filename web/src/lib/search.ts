@@ -33,7 +33,9 @@ function rank(q: string, words: string[], name: string, sub: string): number | n
 
 const KINDS: readonly HitKind[] = ['room', 'group', 'lamp', 'scene'];
 const roomAt = (id: string) => ({ path: `/rooms/${id}` });
-const SCENES = { path: '/scenes' };
+/** The part of the address that names the scene the Scenes page opens on. */
+export const SCENE_PREFIX = '#scene=';
+const sceneAt = (id: string) => ({ path: `/scenes${SCENE_PREFIX}${encodeURIComponent(id)}` });
 
 export function search(query: string, { home, prefs, scenes }: SearchData, most = 20): Hit[] {
   const q = plain(query);
@@ -51,12 +53,12 @@ export function search(query: string, { home, prefs, scenes }: SearchData, most 
       const room = home.rooms.find((r) => r.lightIds.includes(l.id));
       return { kind: 'lamp', id: l.id, name: l.name, sub: room ? `Lamp in ${room.name}` : 'Lamp, not in a room', open: { lamp: l.id } };
     }),
-    ...scenes.map((s): Hit => ({ kind: 'scene', id: s.id, name: s.name, sub: 'Scene', open: SCENES })),
+    ...scenes.map((s): Hit => ({ kind: 'scene', id: s.id, name: s.name, sub: 'Scene', open: sceneAt(s.id) })),
     // A scene of the Hue app stands on its room's own screen.
     ...home.hueScenes.map((s): Hit => {
       const at = s.roomId ?? s.zoneId ?? null;
       const where = at ? nameOf.get(at) : undefined;
-      return { kind: 'scene', id: s.id, name: s.name, sub: where ? `Scene in ${where}` : 'Scene', open: at && where ? roomAt(at) : SCENES };
+      return { kind: 'scene', id: s.id, name: s.name, sub: where ? `Scene in ${where}` : 'Scene', open: at && where ? roomAt(at) : sceneAt(s.id) };
     }),
   ];
   return all

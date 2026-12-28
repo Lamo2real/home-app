@@ -230,6 +230,11 @@ The switch stands in the row of the name on every screen; only a lamp that has n
 Warmth is a word ("Warm white") on a dimmer between a candle and a snowflake (the sun means bright, on the dimmer over it). The exact kelvin, how high the lamp hangs and whether it
 answered are behind the small **Details**; on a small screen the panel scrolls to them. On a phone the sheet covers less than half of the screen.
 
+Over the beads: **Colours of <scene>**, those of the scene that is on in the lamp's room (a Hue app scene first), or
+else **From your scenes** (`ui/lamp/SceneColours.tsx`); several lamps picked at once have the same row. While a moving
+light runs, its page offers a warmth and a colour for it where the lamp can (`Light.effectColour`); How bright is how
+strong it is.
+
 ### A room on Home
 
 `ui/RoomView.tsx`, `ui/room/RoomSheet.tsx`. The camera goes to the room and a plate stands beside it: the room's switch,

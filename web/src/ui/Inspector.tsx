@@ -12,6 +12,7 @@ import { REASONS, navigate, useApp, useAppStore, useEscape, viewLight } from './
 import { Effects, EFFECTS } from './lamp/Effects';
 import { Stripes } from './lamp/Gradient';
 import { LampSettings } from './lamp/LampSettings';
+import { SceneColourRow, useSceneColours } from './lamp/SceneColours';
 import { UnreachableHelp } from './lamp/UnreachableHelp';
 import { nearestBead, placeWord } from './look/words';
 import { matchesNow } from './media';
@@ -72,6 +73,7 @@ export function Inspector({ lightId, onClose }: { lightId: string; onClose: () =
   };
   useEffect(() => keepPicked, []);
   useEffect(() => { keepPicked(); setRecent(recentColours()); }, [page]);
+  const offered = useSceneColours(view?.room?.id ?? null, lightId);
   const [blinked, setBlinked] = useState(false);
   const blinkTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(blinkTimer.current), []);
@@ -103,6 +105,12 @@ export function Inspector({ lightId, onClose }: { lightId: string; onClose: () =
     picked.current = { xy, timer: setTimeout(keepPicked, 1500) };
   };
   const stripesEnd = (k: number) => { warm(k); setPage(null); };
+  /** The colour or white of the moving light that runs; a drag on the wheel is paced like any other. */
+  const tintEffect = (tint: { xy: XY } | { mirek: number }) => {
+    if (!shown.effect) return;
+    set({ effect: { name: shown.effect.name, ...(shown.effect.speed === undefined ? {} : { speed: shown.effect.speed }), ...tint } });
+    say('has a new moving colour');
+  };
   const blink = () => {
     if (blinked) return;
     store.identify(light.id);
@@ -125,10 +133,16 @@ export function Inspector({ lightId, onClose }: { lightId: string; onClose: () =
       return (
         <Effects
           name={light.name} effects={effects} running={shown.effect} disabled={gone} onBack={() => setPage(null)}
+          colour={light.effectColour && light.supports.color} warmth={light.effectColour && light.supports.ct} dims={light.supports.dimming}
           onPick={(name, speed) => {
-            store.setLamps({ [light.id]: { on: true, effect: { name, ...(speed === undefined ? {} : { speed }) } } });
+            // A new speed keeps the colour picked for the one running.
+            const now = shown.effect?.name === name ? shown.effect : undefined;
+            const tint = now?.xy ? { xy: now.xy } : now?.mirek !== undefined ? { mirek: now.mirek } : {};
+            store.setLamps({ [light.id]: { on: true, effect: { name, ...tint, ...(speed === undefined ? {} : { speed }) } } });
             say(name === 'no_effect' ? 'is still' : `shows ${EFFECTS.find(([id]) => id === name)![1]}`);
           }}
+          onColour={(xy) => tintEffect({ xy })}
+          onWhite={(k) => tintEffect({ mirek: kelvinToLampMirek(k, light.mirekRange) })}
         />
       );
     }
@@ -214,6 +228,7 @@ export function Inspector({ lightId, onClose }: { lightId: string; onClose: () =
               ))}
             </div>
           )}
+          <SceneColourRow offered={offered} value={shown.gradient ? null : shown.xy} disabled={gone} onPick={colour} />
           <ColourBeads value={shown.gradient ? null : shown.xy} disabled={gone} onPick={colour} onWhite={warm} />
         </div>
       )}

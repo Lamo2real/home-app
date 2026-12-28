@@ -29,7 +29,7 @@ The **Scenes** tab:
 ## More
 
 Every card but **All off** has a **More** key. It opens a small plate with, in this order: **Change**, **Reset** (a
-ready-made scene that was changed), **Copy to a room**, **Move to folder**, **Earlier**, **Later**, **Mix it up**,
+ready-made scene that was changed), **Make a button**, **Copy to a room**, **Move to folder**, **Earlier**, **Later**, **Mix it up**,
 **Share**, **Delete** (your own scenes only). A key that can't be used is greyed and says why under the keys. Escape,
 the browser's Back, **Close** and a press beside the plate close it.
 
@@ -53,6 +53,10 @@ The seven first scenes are **Every day**. Fourteen more are in `web/src/lib/read
 every lamp: **Cosy** (Fireplace, Candle night, Cosy sofa, Sunset), **Day** (Morning, Bright day, Homework, Tidy up),
 **Night** (Sleepy, Story time), **Colours** (Sea, Forest, Party, Berry). **Keep this light** stands on Every day.
 
+All of them are offered wherever a scene is (`store.scenes`): the search (its row opens this page on the scene), the
+Clock, **Put a scene on this lamp** and buttons. Home's shelf keeps the seven and your own; one of the fourteen joins it
+while it is on. Changing one saves the automations that carry it again (`store.changeReadyScene`).
+
 ## From a photo
 
 **New from a photo** takes or picks a picture, reads up to five colours from a small copy of it
@@ -75,8 +79,8 @@ out of the address. Anything that is not a good scene is refused: "That link doe
 
 Shown with a linked bridge (and in the demo): each scene with its room or zone. Press it to use it. **Play** starts a
 moving one; while it moves a plate offers **Slow**, **Normal**, **Fast** and **Stop**. **Change** opens its own
-plate: name, each lamp on or off and how bright, how fast it moves and whether it starts moving by itself, **Save**
-and **Delete** (asks first). A scene that changes through the day has a switch. When the bridge will not take a
+plate: name, each lamp on or off, how bright, and (press its dot) which colour or warmth, how fast it moves and whether it starts moving by itself, **Save**
+and **Delete** (asks first). **Make a button** on its card makes a button of it. A scene that changes through the day has a switch. When the bridge will not take a
 change, the plate says so in the server's words.
 
 ## The editor
