@@ -545,6 +545,8 @@
   /* The open sheet covers up to 56 % of the drawing: the empty-plan card centres in what is left. */
   .plan[data-sheet='true'] .plan-empty { bottom: 56%; padding-bottom: 12px; }
   .plan[data-sheet='true'] .plan-hint { bottom: auto; top: calc(var(--plan-inset) + var(--plan-bar-h) + 54px + var(--safe-t)); }
+  /* With the note about overlaps up, the red reason stands under it. */
+  .plan[data-sheet='true']:has(.plan-overlaps) .plan-why { top: calc(var(--plan-inset) + var(--plan-bar-h) + 90px + var(--safe-t)); }
 
   /* Solid: the ruler and the words under it must never show through. */
   .plan-panel:has(.plan-lamp-picker) { max-height: 42%; }
@@ -597,7 +599,12 @@
   /* What the tool does next stands just under the home: never over its top wall, nor low where a finger draws. */
   .plan-drawing { top: auto; bottom: calc(var(--plan-sheet-collapsed) + var(--plan-inset) + 146px); }
   /* Said with the lamp's sheet open (on a table, off it): under the tools, where the sheet never covers it. */
-  .plan-drawing.plan-stand-note { top: calc(var(--plan-inset) + var(--plan-bar-h) + 6px + var(--safe-t)); bottom: auto; }
+  .plan-drawing.plan-stand-note, .plan[data-sheet='true'] .plan-drawing.plan-overlaps { top: calc(var(--plan-inset) + var(--plan-bar-h) + 6px + var(--safe-t)); bottom: auto; }
+  /* What already overlaps: under the home, beside the compass, in the ruler's place, so it hides nothing that is red. */
+  .plan:not([data-sheet='true']) .plan-drawing.plan-overlaps { bottom: calc(var(--plan-sheet-collapsed) + var(--plan-inset)); left: var(--plan-inset); right: 92px; transform: none; width: auto; max-width: none; }
+  .plan:not([data-sheet='true']) .plan-overlaps > span { flex-basis: 8em; }
+  .plan:not([data-sheet='true']):has(.plan-overlaps) .plan-scale { visibility: hidden; }
+  .plan:not([data-sheet='true']):has(.plan-overlaps) .plan-why { bottom: calc(var(--plan-sheet-collapsed) + var(--plan-inset) + 96px); }
 }
 .plan-room-key { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: var(--tap); min-width: 0; padding: 0 14px; border-radius: 11px; background: var(--mat-plate); box-shadow: var(--edge), var(--h1); color: var(--ink); font-weight: 600; text-align: left; }
 .plan-room-key > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
