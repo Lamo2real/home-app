@@ -101,10 +101,8 @@ def put_automation(automation_id: str) -> dict[str, Any]:
     if site is None and needs_site(auto):
         raise ApiError(409, "no_site", "Set your home's place first, so Lumen knows when the sun rises and sets.")
     old = next((a for a in svc.automations.load() if a.id == automation_id), None)
-    goes_on, entry = False, Entry()
     if old is not None:
-        before = _entry(svc.automations.state(), automation_id)
-        goes_on, entry = saved_again(old, auto, before, svc.clock.now(), site)
+        goes_on, _ = saved_again(old, auto, _entry(svc.automations.state(), automation_id), svc.clock.now(), site)
         if not goes_on:
             _quietly_stop(svc, old)
 
@@ -117,9 +115,16 @@ def put_automation(automation_id: str) -> dict[str, Any]:
 
     svc.automations.change(edit)
     now = svc.clock.now()
-    if old is None:
-        entry = Entry(since=now, stamp=now)
-    _remember(svc, automation_id, entry)
+    entry = Entry(since=now, stamp=now)
+
+    def remember(doc: dict[str, Any]) -> None:
+        nonlocal entry
+        # Worked out from what is there as it is written: the worker may have fired it since it was read above.
+        if old is not None:
+            entry = saved_again(old, auto, _entry(doc, automation_id), now, site)[1]
+        doc["entries"] = {**(doc.get("entries") or {}), automation_id: entry.to_json()}
+
+    svc.automations.update_state(remember)
     return {"automation": dump(auto), "state": state_of(auto, entry, now, site)}
 
 

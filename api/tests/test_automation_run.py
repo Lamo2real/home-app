@@ -591,6 +591,26 @@ def test_saving_listing_and_removing(svc: Services, clock: FakeClock) -> None:
     assert svc.automations.state()["entries"] == {}
 
 
+def test_a_save_keeps_what_the_worker_wrote_while_it_was_being_saved(
+    svc: Services, clock: FakeClock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert put("a1", body_of("wake"))[0] == 200
+    change = svc.automations.change
+
+    def change_as_the_worker_fires(edit: Any) -> Any:
+        result = change(edit)
+
+        def fired(doc: dict[str, Any]) -> None:
+            doc["entries"]["a1"]["fired"] = "2026-12-11"
+
+        svc.automations.update_state(fired)
+        return result
+
+    monkeypatch.setattr(svc.automations, "change", change_as_the_worker_fires)
+    assert put("a1", body_of("wake", name="Other words"))[0] == 200
+    assert svc.automations.state()["entries"]["a1"]["fired"] == "2026-12-11"
+
+
 def test_what_is_not_saved(svc: Services) -> None:
     status, answer = put("a1", body_of("sleep", time={"at": "sunset", "offsetMin": 0}))
     assert status == 409 and answer["error"]["code"] == "no_site"
