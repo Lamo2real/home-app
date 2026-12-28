@@ -1305,8 +1305,9 @@ Limits (`PREFS_LIMITS`; more is 400 `prefs_too_large`, a wrong value 400 `invali
 the sheet show the number that was typed. Ids that are not there any more are skipped, not errors.
 
 **Shortcuts and links.** `/go/<id>` (id: `^[A-Za-z0-9_-]{1,64}$`) is a page of the app for one shortcut (O3). Opened
-from a Home Screen icon (display mode standalone) it runs at once and shows Done and Undo; in a browser tab it shows
-one Turn on key, so a preview or a reload changes nothing. Two ids are always there: **`leaving`** ("I'm leaving",
+from a Home Screen icon (display mode standalone) it runs at once, and again when the phone brings it back, and shows
+Done and Undo; in a browser tab it shows one Turn on key (Turn off for a button that turns lamps off), so a preview or a
+reload changes nothing. Two ids are always there: **`leaving`** ("I'm leaving",
 every lamp off) and **`home`** ("I'm home", the ready-made Evening until the owner chooses another; a saved shortcut
 with that id replaces the default). They stand in for location automations, which a web app cannot run.
 

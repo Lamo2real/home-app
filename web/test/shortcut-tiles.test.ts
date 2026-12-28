@@ -72,3 +72,64 @@ it('on Scenes changes, orders and deletes them; a delete can be taken back', asy
   // The two that are always there can't be deleted.
   expect(named(el.querySelector('.tile-edit[aria-label="I’m home"]')!, 'Delete').disabled).toBe(true);
 });
+
+it('leaves the number keys alone while Home is not on the screen', async () => {
+  const s = await booted();
+  const run = vi.spyOn(s, 'runShortcut');
+  await draw(createElement(StoreContext.Provider, { value: s }, createElement(ShortcutTiles, { where: 'home', active: false })));
+  await key('1');
+  expect(run).not.toHaveBeenCalled();
+});
+
+it('says why the two built in cannot be deleted, and can put them on Home without moving them', async () => {
+  const s = await booted();
+  const el = await tiles(s, 'scenes');
+  await press(named(el, 'Change'));
+  const home = el.querySelector('.tile-edit[aria-label="I’m home"]')!;
+  const why = named(home, 'Delete').getAttribute('aria-describedby')!;
+  expect(document.getElementById(why)?.textContent).toBe('This one is always here.');
+  await press(home.querySelector('[role="switch"]')!);
+  expect(s.get().prefs.shortcuts.map((x) => [x.id, x.pinned])).toEqual([['a', true], ['leaving', false], ['home', true]]);
+});
+
+it('changes what a saved button does without touching a lamp', async () => {
+  const p = new FakeHue();
+  p.home = hueHome([light('l1', { on: true, brightness: 80 })]);
+  const s = await bootStore(p);
+  await s.prefs.load();
+  const el = await tiles(s, 'scenes');
+  await press(named(el, 'Change'));
+  await press(named(el.querySelector('.tile-edit[aria-label="I’m home"]')!, 'Change'));
+  const sheet = () => document.querySelector<HTMLElement>('[role="dialog"]')!;
+  await press(sheet().querySelector('.keep-does')!);
+  await press(named(sheet(), 'A light'));
+  await press(named(sheet(), /^Low/));
+  await press(named(sheet(), 'Save'));
+  expect(s.get().prefs.shortcuts.find((x) => x.id === 'home')).toEqual({
+    id: 'home', name: 'I’m home', pinned: false, action: { type: 'set', groupId: 'home', on: true, brightness: 40, kelvin: 2700 },
+  });
+  expect(p.calls.send ?? 0).toBe(0);
+});
+
+it('keeps the sheet’s keys after the pressed one has gone, and Back closes it', async () => {
+  const s = await booted();
+  await tiles(s, 'home');
+  const sheet = () => document.querySelector<HTMLElement>('[role="dialog"]');
+  const wait = () => act(async () => { await new Promise((r) => setTimeout(r, 10)); });
+  await press(named(document.body, 'New button'));
+  const room = named(sheet()!, 'Living');
+  room.focus();
+  await press(room);
+  await wait();
+  expect(sheet()!.contains(document.activeElement)).toBe(true);
+  await press(named(sheet()!, 'Other room'));
+  expect(sheet()!.textContent).toContain('Which room?');
+  (document.activeElement as HTMLElement).blur();
+  await act(async () => { document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
+  await wait();
+  expect(sheet()).toBeNull();
+  await press(named(document.body, 'New button'));
+  await act(async () => { history.back(); });
+  await wait();
+  expect(sheet()).toBeNull();
+});

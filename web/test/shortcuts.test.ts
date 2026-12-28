@@ -57,6 +57,15 @@ describe('shortcuts', () => {
     expect(actionFromGroup(h, [], 'r1')).toEqual({ type: 'set', groupId: 'r1', on: true, brightness: 33, kelvin: 2730 });
   });
 
+  it('keeps the warmth of the first lamp that has one, past a plug or a dim-only lamp', () => {
+    const h = hueHome([
+      light('plug', { on: true, mirek: null, supports: { dimming: false, ct: false, color: false } }),
+      light('dim', { on: true, brightness: 40, mirek: null, supports: { dimming: true, ct: false, color: false } }),
+      light('warm', { on: true, brightness: 40, mirek: 370 }),
+    ]);
+    expect(actionFromGroup(h, [], 'r1')).toEqual({ type: 'set', groupId: 'r1', on: true, brightness: 40, kelvin: 2700 });
+  });
+
   it('has a link of its own, and reads only a well-formed one', () => {
     const id = newShortcutId(1, 0.5);
     expect(goId(shortcutPath(id))).toBe(id);

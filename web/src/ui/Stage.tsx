@@ -773,6 +773,18 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
   }).current;
   // The scene highlight slides to the chosen scene and takes on its colour (docs/MOTION.md).
   const barShown = !selectedLight && !editMode && !notLinked && !noLamps && scenesHere;
+  // The owner's buttons over the shelf are kept free of the home too (--row-h, styles/home.css: none on a phone held
+  // sideways). Walking, moving things or with a panel open the camera is elsewhere, so what was told last stands.
+  const rowStands = !walking && !editMode && !selection && !focusRoom;
+  useEffect(() => {
+    const stage = hostRef.current?.parentElement;
+    if (!stage || !visible || !rowStands) return;
+    const tell = () => houseRef.current?.ui?.row?.(parseFloat(getComputedStyle(stage).getPropertyValue('--row-h')) || 0);
+    tell();
+    window.addEventListener('resize', tell);
+    return () => window.removeEventListener('resize', tell);
+  }, [visible, ready, rowStands, barShown, home]);
+
   const [sceneRef, sceneBox, sceneStill] = useIndicator<HTMLDivElement>(`${barShown && !intro && !touring}|${active}|${visible}|${shelf}|${cards}`);
   // The chosen scene is always wholly in sight: the row slides to it (docs/LOOK.md "The shelf").
   useEffect(() => {
@@ -1120,7 +1132,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
           {!editMode && !notLinked && !noLamps && scenesHere && (
             <>
             {/* The owner's buttons stand over the shelf (docs/SHORTCUTS.md); walking has its own keys. */}
-            {!walking && <ShortcutTiles where="home" />}
+            {!walking && <ShortcutTiles where="home" active={visible && !touring && !intro} />}
             {shelf && <>
             {walking && !unlinkedFocus && <p className="scene-for plate near">For <span>{walkName}</span></p>}
             <nav className="scenebar plate near" aria-label="Scenes" data-paged={cards ? '' : undefined} style={cards ? { ['--cards' as string]: cards } : undefined}>

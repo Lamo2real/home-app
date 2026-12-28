@@ -32,7 +32,7 @@ import { AutomationsKeeper } from './automations';
 import { DevicesKeeper } from './devices';
 import type { Host, LoadStatus } from './host';
 import { MoodKeeper } from './mood';
-import { PrefsKeeper } from './prefs';
+import { NOT_REACHED_TEXT, PrefsKeeper } from './prefs';
 import { BridgeKeeper } from './rooms';
 import { PlaceKeeper, type PlacePack, type PlaceState, type PlaceStep } from '../lib/place';
 import type { PlaceParcel } from '../lib/place-file';
@@ -1202,11 +1202,18 @@ export class Store {
     await this.refresh();
   }
 
+  /** True when what was asked was taken (nothing to send counts); false when it was not (`deliver`). */
   private async run(commands: LightCommand[], expected: Map<string, LightTarget>) {
-    if (!commands.length) return;
+    if (!commands.length) return true;
     this.dropSliders((id) => replaces(expected.get(id)));
     this.markPending(expected);
-    await this.deliver(commands, expected);
+    return this.deliver(commands, expected);
+  }
+
+  /** Every command taken. A refusal for lamps already known not to answer does not count while others were taken. */
+  private taken(results: CommandResult[]) {
+    const silent = (r: CommandResult) => this.lampsOf(r.target).every((id) => this.light(id)?.reachable === false);
+    return !results.length || (results.some((r) => r.ok) && results.every((r) => r.ok || silent(r)));
   }
 
   /**
@@ -1216,20 +1223,22 @@ export class Store {
   private async deliver(
     commands: LightCommand[], expected: Map<string, LightTarget>, at = Date.now(),
     retry?: (target: LightCommand['target'], reason: string | null) => boolean,
-  ) {
+  ): Promise<boolean> {
+    let late = false;
     this.supersede(commands);
     const lamps = new Set(expected.keys());
     for (const c of commands) for (const id of this.lampsOf(c.target)) lamps.add(id);
     try {
       const results = await this.inTurn(lamps, async (flight) => {
         if (!flight.commands.length) return []; // newer presses took all of it
-        if (Date.now() - at > STALE_PRESS_MS) { this.markFailed(flight.lamps, expected, 'timeout'); return []; }
+        if (Date.now() - at > STALE_PRESS_MS) { late = true; this.markFailed(flight.lamps, expected, 'timeout'); return []; }
         // Hue takes one group command at a time: the lamps of any other group go one by one.
         const out = oneGroup(flight.commands, this.state.home, true);
         if (out.some((c) => c.target.type === 'grouped_light')) this.groupSentAt = Date.now();
         return this.provider.send(out);
       }, commands);
       this.applyResults(results.filter((r) => r.ok || !retry?.(r.target, r.error ?? null)), expected);
+      return !late && this.taken(results);
     } catch (e) {
       const reason = sendFailureReason(e);
       const left = new Map(expected);
@@ -1237,6 +1246,7 @@ export class Store {
         if (retry?.(c.target, reason)) for (const id of this.lampsOf(c.target)) left.delete(id);
       }
       if (left.size || !expected.size) this.failSend(left, e);
+      return false;
     }
   }
 
@@ -1525,8 +1535,8 @@ export class Store {
     void this.run(commands, expected);
   }
 
-  /** `recall`: play a dynamic scene, stop it, or set its speed and brightness. */
-  async recallHueScene(id: string, recall?: SceneRecall) {
+  /** `recall`: play a dynamic scene, stop it, or set its speed and brightness. False when it was not done. */
+  async recallHueScene(id: string, recall?: SceneRecall): Promise<boolean> {
     playSound('success');
     // The scene decides about its lamps now: slider moves still waiting are dropped, and nothing asked before is expected.
     const home = this.state.home;
@@ -1534,7 +1544,9 @@ export class Store {
     const zone = scene?.zoneId ? home?.hueZones?.find((z) => z.id === scene.zoneId) : undefined;
     const inRoom = home?.lights.filter((l) => (zone ? zone.lightIds.includes(l.id) : l.roomId === (scene?.roomId ?? null))) ?? [];
     const lamps = new Set((inRoom.length ? inRoom : home?.lights ?? []).map((l) => l.id));
+    const before = this.lastChange;
     this.remember(lamps);
+    const made = this.lastChange === before ? null : this.lastChange;
     this.dropSliders((x) => lamps.has(x));
     this.set({ pending: Object.fromEntries(Object.entries(this.state.pending).filter(([x]) => !lamps.has(x))) });
     const at = Date.now();
@@ -1544,29 +1556,43 @@ export class Store {
         return recall ? this.provider.recallHueScene(id, recall) : this.provider.recallHueScene(id);
       });
       await this.reread();
+      return true;
     } catch (e) {
+      // Nothing changed, so there is nothing to take back.
+      if (made && this.lastChange === made) this.forgetUndo();
       // Something the owner just asked for did not happen: say so, not only the quiet "behind" note.
-      if (isRateLimited(e) && this.state.status === 'ready') { this.slowDown(); this.set({ hueBusy: true }); this.say('Hue is busy. Try that scene again in a moment.'); return; }
+      if (isRateLimited(e) && this.state.status === 'ready') { this.slowDown(); this.set({ hueBusy: true }); this.say('Hue is busy. Try that scene again in a moment.'); return false; }
       this.refuse(() => this.fail(e));
+      return false;
     }
   }
 
   // ---------- shortcuts ----------
 
-  /** One tap (O2, O3): what the shortcut says, on the lamps. False when nothing could be asked. */
-  async runShortcut(id: string): Promise<boolean> {
+  /**
+   * One tap (O2, O3): what the shortcut says, on the lamps. True once it was taken; false when it could not be asked or
+   * was refused. `fresh`: the page was brought back after a while, so the lamps are read again first.
+   */
+  async runShortcut(id: string, { fresh = false } = {}): Promise<boolean> {
     if (this.state.prefsStatus !== 'ok') await this.prefs.load();
+    // Never a built-in in place of the owner's own button that could not be read.
+    if (this.state.prefsStatus !== 'ok') { this.refuse(() => this.say(NOT_REACHED_TEXT)); return false; }
+    if (fresh) await this.reread();
     const home = this.state.home;
     if (!home || this.state.status !== 'ready') return false;
     const shortcut = shortcutById(this.state.prefs.shortcuts, id);
     if (!shortcut) { this.refuse(() => this.say('That button is not there any more.')); return false; }
     const plan = shortcutPlan(shortcut.action, { home, zones: this.state.prefs.zones, scenes: this.scenes }, intendedHome(home, this.state.pending));
     if (!plan) { this.refuse(() => this.say('What that button sets is not there any more.')); return false; }
-    if ('hueSceneId' in plan) { await this.recallHueScene(plan.hueSceneId); return true; }
+    if ('hueSceneId' in plan) return this.recallHueScene(plan.hueSceneId);
+    const before = this.lastChange;
     this.remember(plan.expected.keys());
+    const made = this.lastChange === before ? null : this.lastChange;
     playSound('success');
-    void this.run(plan.commands, plan.expected);
-    return true;
+    const ok = await this.run(plan.commands, plan.expected);
+    // Nothing of it took: there is nothing to take back.
+    if (!ok && made && this.lastChange === made && [...plan.expected.keys()].every((lamp) => this.state.failed[lamp])) this.forgetUndo();
+    return ok;
   }
 
   // ---------- undo of a lamp change (O4) ----------

@@ -28,6 +28,8 @@ export type UiHooks = {
   sight(): Sight | null;
   /** How far down the keys at the top of Home reach, px from the canvas's top: the home stands clear of them. */
   bar(px: number): void;
+  /** How much the owner's buttons over the shelf of scenes cover, px: the home stands clear of them too. */
+  row(px: number): void;
   /** The lamp whose panel is open (a fixture's id): by day its light is drawn stronger, so what the panel does can be seen. */
   lamp(id: string | null): void;
   /** Whether this lamp's own wall is cut away now, and the lamp with it: only its button says where it is. */
@@ -59,6 +61,7 @@ export function uiHooks(e: {
   taken: () => 'tour' | 'walk' | null;
   redraw: () => void;
   bar?: (px: number) => void;
+  row?: (px: number) => void;
   lamp?: (id: string | null) => void;
   /** The walls that are cut now: those on your side, and the one before that lamp (engine/home-cut.ts). */
   low?: () => ReadonlyMap<number, readonly [number, number] | 'all'>;
@@ -99,6 +102,7 @@ export function uiHooks(e: {
     get heading() { return e.heading(); },
     get moved() { return at; },
     bar: (px) => e.bar?.(px),
+    row: (px) => e.row?.(px),
     lamp: (id) => e.lamp?.(id),
     cutAway: (id) => e.cutAway?.(id) ?? false,
     flying: () => e.flying?.() ?? false,

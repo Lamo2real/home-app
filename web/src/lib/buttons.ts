@@ -3,12 +3,11 @@
  * now, a room's one brightness and one warmth, and the sentence of the Undo bar. Pure.
  */
 import type { AppScene, HomeState, Light, LumenZone, Shortcut, XY } from '../../../shared/contract';
-import { FIXED_SHORTCUTS } from '../../../shared/contract';
 import { kelvinToContractMirek, mirekToShownKelvin } from './color';
 import { allGroups, groupById, HOME_GROUP, HOME_GROUP_NAME } from './groups';
 import type { Look } from './looks';
 import { activeScene } from './scenes';
-import { shortcutFacts, shortcutName, type ShortcutContext, type ShortcutFacts } from './shortcuts';
+import { isFixed, shortcutFacts, shortcutName, type ShortcutContext, type ShortcutFacts } from './shortcuts';
 
 /** A lamp as it shows or will show (`viewLight`). */
 export type Shown = { light: Light; shown: { on: boolean; brightness: number; mirek: number | null; xy: XY | null } };
@@ -73,7 +72,7 @@ export function changeWords(name: string | null, look: Look, colourName?: string
   return `${who} on.`;
 }
 
-export const isFixed = (id: string) => id === FIXED_SHORTCUTS.leaving || id === FIXED_SHORTCUTS.home;
+export { isFixed };
 
 /** A tile's name: the room alone when the button still has the name it was given, for the line under it says the rest. */
 export function tileName(s: Shortcut, context: ShortcutContext): string {

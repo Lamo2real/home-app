@@ -2,7 +2,7 @@
  * A new button from nothing (docs/SHORTCUTS.md): "Which room?" (each room's photograph, and Whole home), then that
  * room's light (`RoomSheet variant="page"`), then Keep this. A plate of its own.
  */
-import { House } from 'lucide-react';
+import { ChevronLeft, House } from 'lucide-react';
 import { useState } from 'react';
 import { HOME_GROUP, HOME_GROUP_NAME, listedGroups } from '../../lib/groups';
 import { matchRooms } from '../../lib/placement';
@@ -44,7 +44,10 @@ export function NewButton({ onClose }: NewButtonProps) {
         </>
       ) : (
         <>
-          <h2 className="sheet-title">{group.name}</h2>
+          <div className="sheet-head new-head">
+            <button type="button" className="btn" onClick={() => setGroup(null)}><ChevronLeft size={20} aria-hidden="true" /> Other room</button>
+            <h2 className="sheet-title">{group.name}</h2>
+          </div>
           <RoomSheet groupId={group.id} variant="page" hint="Set the light, then press Keep this." onSaved={onClose} />
         </>
       )}
