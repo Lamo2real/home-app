@@ -16,7 +16,7 @@ import { planToEnu, readStartView } from '../lib/building';
 import type { HouseSpec } from '../lib/house-spec';
 import { readWalkWalls } from '../lib/walk-walls';
 import { readWalkCamera, rememberWalkCamera } from '../lib/third-person';
-import { setWalkActive } from '../lib/activity';
+import { setWalkActive, useQuestionUp } from '../lib/activity';
 import { enterTour } from '../lib/home-history';
 import { groupNear, signOff, spreadSpots, type Box } from '../lib/hotspots';
 import { hiddenBy, metrePx, homeOutline, seeRooms, spotOf, standNames, type Lamp, type Sight, type Stand } from '../lib/room-sight';
@@ -815,9 +815,11 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
   }, [barShown, active, visible, isWalking, shelfScenes, shelf, cards]);
   // The first time on Home: what to tap (docs/LOOK.md "Lamps"). Gone for good once a lamp was opened, or put away.
   const [hint, setHint] = useState(() => readItem(TAP_HINT) === null);
+  // One note at a time: the tip waits while Home asks something.
+  const asked = useQuestionUp();
   const endHint = () => { setHint(false); writeItem(TAP_HINT, 'seen'); };
   useEffect(() => { if (selectedLight && hint) endHint(); }, [selectedLight]);
-  const hinting = hint && !failed && !!home && view === 'home' && !marked && !intro && !focusRoom && !unplaced && !missing.shown && !noLamps && !notLinked && fixtures.length > 0;
+  const hinting = hint && !failed && !!home && view === 'home' && !marked && !intro && !focusRoom && !unplaced && !missing.shown && !noLamps && !notLinked && !asked && fixtures.length > 0;
   const walkName = walking ? layout.rooms.find((r) => r.id === (walking.roomId ?? focusRoom))?.name ?? 'Your home' : null;
   const lights = { home, pending, failed: failedLights };
   /** How many lamps are on in a room. */

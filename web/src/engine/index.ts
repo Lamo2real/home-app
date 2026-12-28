@@ -1693,7 +1693,7 @@ export async function createHouse(
     const own = at ? houseSpec!.bodies[houseSpec!.home.body]! : null;
     const shell = own && { footprint: own.outline.map((p) => housePoint(at!, p)), holes: (own.holes ?? []).map((r) => r.map((p) => housePoint(at!, p))) };
     const seated = next.building && !(at && houseSpec!.frame.on === 'plan') ? seatHome(next.building, next.rooms, next.walls, shell) : null;
-    const stands = seated?.building ?? next.building, drawnNorth = north + (seated?.turn ?? 0), ways = doorWays(next.walls), seat = `${drawnNorth} ${stands?.origin} ${ways}`;
+    const stands = seated?.building ?? next.building, drawnNorth = north + (seated?.turn ?? 0), ways = doorWays(next.walls, next.rooms), seat = `${drawnNorth} ${stands?.origin} ${ways}`;
     if (builtFrom && builtFrom.wall === wall && builtFrom.building === next.building && builtFrom.rooms === next.rooms && builtFrom.north === north && builtFrom.house === houseSpec && builtFrom.seat === seat) return false;
     // On the Plan or in Settings nobody sees it, and every step of a drag there changes the rooms: it is built once, when
     // Home shows again (setActive).
