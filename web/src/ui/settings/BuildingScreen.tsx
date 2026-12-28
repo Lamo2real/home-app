@@ -174,7 +174,7 @@ export function BuildingScreen() {
           {!ownHouse && <ColourPick value={draft.building.colour ?? null} onChange={setColour} />}
 
           <H className="section-title" id={`${id}-place`}>Put your home in its place</H>
-          <p className="set-help">Drag your home on the map, or use these buttons, until it sits where it really is in the building.</p>
+          <p className="set-help">Drag your home on the map, or use these buttons, until it sits where it really is in the building. On Home, your window wall always stands on the building’s outside wall.</p>
           <div className="bset-pad" role="group" aria-labelledby={`${id}-place`}>
             <button type="button" className="btn icon" aria-label="Move my home north" onClick={() => move(0, MOVE_STEP_M)}><ArrowUp size={18} /></button>
             <button type="button" className="btn icon" aria-label="Move my home west" onClick={() => move(-MOVE_STEP_M, 0)}><ArrowLeft size={18} /></button>

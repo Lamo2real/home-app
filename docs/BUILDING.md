@@ -170,6 +170,20 @@ Errors, in plain words, with Double Buzz: "Lumen couldn't reach the building map
 (network, timeout, a busy Overpass), and "No buildings were found right here. Check that the pin in Sun and weather
 sits on your building." (none within 60 m).
 
+## Against the outside wall
+
+A flat's windows are in the house's own walls, but the saved placement comes from a pin and is often some metres in,
+which drew the home as a box set back on the roof. So the 3D view stands it against the wall (`lib/seat-home.ts`):
+
+- The home's windows in outside walls say which way it looks. With no window drawn, its outside walls do.
+- The building is moved under the home until the window wall is flush with the outline's wall that faces the same way,
+  a courtyard's too. A corner flat gets both sides (the second only when it is within 6 m).
+- A building that stands askew (the compass was off) is turned to stand square, and north is drawn with it.
+- A home already within 35 cm is left where it is, and a place file drawn on the plan is never moved.
+
+It is only how the home is drawn: nothing saved changes. In **My building** the arrows still choose where along the
+wall the home sits, and a move towards another wall puts it against that one.
+
 ## Where the data comes from, and what is kept
 
 | What | From | When | Kept |

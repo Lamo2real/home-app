@@ -15,6 +15,7 @@ import { floorUnder, type StepFloor } from '../lib/footsteps';
 import { OPEN, roomOfWalk, type Sight, type WalkWalls } from '../lib/walk-walls';
 import type { GroundPhoto } from '../lib/aerial';
 import { buildingHeights } from '../lib/building';
+import { seatHome } from '../lib/seat-home';
 import type { StreetSpec } from '../lib/street-spec';
 import type { Point } from '../lib/layout-edit';
 import { nightAt, nightOf, type ViewSlot } from '../lib/window-views';
@@ -1336,7 +1337,7 @@ export async function createHouse(
   // ---------- the building around the home (docs/BUILDING.md) ----------
 
   let building: BuildingView | null = null;
-  let builtFrom: { building: HomeLayout['building']; rooms: HomeLayout['rooms']; north: number; house: HouseSpec | null; wall: number } | null = null;
+  let builtFrom: { building: HomeLayout['building']; rooms: HomeLayout['rooms']; north: number; house: HouseSpec | null; wall: number; seat: string; drawnNorth: number } | null = null;
   let houseSpec: HouseSpec | null = opts.house ?? null;
   let view: View = opts.layout.building && opts.startView !== 'home' ? 'building' : 'home';
   let fade = view === 'building' ? 1 : 0;
@@ -1674,34 +1675,38 @@ export async function createHouse(
     controls.update();
   }
 
-  /** Brings the building in step with the layout: rebuilt when it, the rooms or north change. True when it was. */
+  /** Brings the building in step with the layout: rebuilt when it, the rooms, north or where it stands change. True when it was. */
   function syncBuilding(next: HomeLayout): boolean {
     const north = next.site?.northDeg ?? 0, wall = wallTop(next.walls);
-    if (builtFrom && builtFrom.wall === wall && builtFrom.building === next.building && builtFrom.rooms === next.rooms && builtFrom.north === north && builtFrom.house === houseSpec) return false;
+    // Drawn with its outside wall flush with the home's window wall (lib/seat-home.ts); a house file drawn on the plan
+    // itself already says where its walls are.
+    const seated = next.building && houseSpec?.frame.on !== 'plan' ? seatHome(next.building, next.rooms, next.walls) : null;
+    const stands = seated?.building ?? next.building, drawnNorth = north + (seated?.turn ?? 0), seat = `${drawnNorth} ${stands?.origin}`;
+    if (builtFrom && builtFrom.wall === wall && builtFrom.building === next.building && builtFrom.rooms === next.rooms && builtFrom.north === north && builtFrom.house === houseSpec && builtFrom.seat === seat) return false;
     // On the Plan or in Settings nobody sees it, and every step of a drag there changes the rooms: it is built once, when
     // Home shows again (setActive).
     if (!active && building && next.building) return false;
     const first = !builtFrom, had = !!builtFrom?.building;
     const before = building ? building.bounds.clone() : null;
     const swapped = had && !!next.building && builtFrom!.building!.osmId !== next.building.osmId;
-    builtFrom = { building: next.building, rooms: next.rooms, north, house: houseSpec, wall };
+    builtFrom = { building: next.building, rooms: next.rooms, north, house: houseSpec, wall, seat, drawnNorth };
     const was = building;
     if (was) scene.remove(was.root);
     building = null;
-    if (next.building) {
-      building = new BuildingView(next.building, next.rooms, photoAnisotropy, north, { house: houseSpec, small: quality !== 'high', wall, onChange: requestRender, was });
+    if (stands) {
+      building = new BuildingView(stands, next.rooms, photoAnisotropy, drawnNorth, { house: houseSpec, small: quality !== 'high', wall, onChange: requestRender, was });
       // Cut open, what is left of the house and the street round it stay: the home stands in its own real house (docs/BUILDING.md).
       building.stays = true;
-      if (groundPhoto) building.setGround(groundPhoto, north);
+      if (groundPhoto) building.setGround(groundPhoto, drawnNorth);
       scene.add(building.root);
       fitFar();
     }
-    const heights = next.building ? buildingHeights(next.building) : null;
-    street.place(next.building ? { origin: next.building.origin, northDeg: north, ground: heights!.ground } : null,
+    const heights = stands ? buildingHeights(stands) : null;
+    street.place(stands ? { origin: stands.origin, northDeg: drawnNorth, ground: heights!.ground } : null,
       next.rooms.map((r) => (r.polygon ?? []).filter((p) => Number.isFinite(p[0]) && Number.isFinite(p[1])) as [number, number][]).filter((r) => r.length > 2),
-      next.building ? { footprint: next.building.footprint, holes: next.building.holes ?? [], top: heights!.top } : null);
+      stands ? { footprint: stands.footprint, holes: stands.holes ?? [], top: heights!.top } : null);
     streetLamps();
-    light.dress(groundPhoto, north);
+    light.dress(groundPhoto, drawnNorth);
     if (!first) { fitShadow(); renderer.shadowMap.needsUpdate = true; }
     was?.dispose();
     // At creation the start view stands. Later, a building just chosen (Settings) shows whole on the Home tab,
@@ -3913,9 +3918,10 @@ export async function createHouse(
     },
     setGround(photo) {
       groundPhoto = photo;
-      building?.setGround(photo, model.layout.site?.northDeg ?? 0);
+      const north = builtFrom?.drawnNorth ?? model.layout.site?.northDeg ?? 0;
+      building?.setGround(photo, north);
       street.setPhotos(photo ? [photo].flat() : []);
-      light.dress(photo, model.layout.site?.northDeg ?? 0);
+      light.dress(photo, north);
       // A new photo shows the building again. It can arrive after the tour has begun, which hides it (applyFade).
       if (building && light.aside) building.root.visible = false;
       if (hold === 'building') late = true;
