@@ -16,6 +16,8 @@ import { Opal, useGlow } from '../parts/lamp';
 import { noteUndo } from '../undo-note';
 
 const PICTURES = { Cosy: Sofa, Homework: BookOpen, Party: PartyPopper, Sleepy: Moon } as const;
+/** After this long it says it is still at it, and can be stopped. */
+export const MOOD_STILL_MS = 20_000;
 const NO_LAMPS_TEXT = 'There are no lamps there.';
 const FULL_TEXT = `You have ${MODE_LIMITS.maxModes} scenes. Delete one first.`;
 
@@ -32,6 +34,14 @@ export function MoodBox({ groupId }: { groupId?: GroupId }) {
   /** The countdown Start began: it is shown with its Stop. */
   const [counting, setCounting] = useState<string | null>(null);
   const [off, setOff] = useState(false);
+  const [still, setStill] = useState(false);
+  const asks = useRef(0);
+  const working = asking || job?.status === 'queued' || job?.status === 'running';
+  useEffect(() => {
+    if (!working) return;
+    const t = setTimeout(() => setStill(true), MOOD_STILL_MS);
+    return () => { clearTimeout(t); setStill(false); };
+  }, [working]);
   const here = useRef(true);
   useEffect(() => { here.current = true; return () => { here.current = false; }; }, []);
   if (!home) return null; // the page says why: still loading, or Hue is not connected
@@ -39,7 +49,7 @@ export function MoodBox({ groupId }: { groupId?: GroupId }) {
   const noLamps = !(groupId ? store.group(groupId)?.lightIds.length : home.lights.length);
   const notConnected = off || job?.error?.code === 'ai_not_connected';
   const why = notConnected ? NOT_CONNECTED_TEXT : noLamps ? NO_LAMPS_TEXT : null;
-  const busy = asking || job?.status === 'queued' || job?.status === 'running';
+  const busy = working;
   const done = !busy && job?.status === 'done' ? job : null;
 
   const ask = async (words: string) => {
@@ -48,8 +58,10 @@ export function MoodBox({ groupId }: { groupId?: GroupId }) {
     setKept('');
     setCounting(null);
     setAsking(true);
+    const n = ++asks.current;
     const got = await store.mood.ask(words.trim(), groupId);
-    if (!here.current) return;
+    // Stopped, and maybe asked again since: that one is not this one's to end.
+    if (!here.current || n !== asks.current) return;
     setAsking(false);
     // The store has said what went wrong; only "no AI" also stops the box.
     if (!got && store.get().message === NOT_CONNECTED_TEXT) setOff(true);
@@ -57,6 +69,8 @@ export function MoodBox({ groupId }: { groupId?: GroupId }) {
   };
   // Return in the field is Go.
   const onKey = (e: KeyboardEvent) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); void ask(text); } };
+
+  const stop = () => { asks.current++; store.mood.clear(); setAsking(false); };
 
   const scene = ideaScene(done);
   const automation = ideaAutomation(done);
@@ -114,7 +128,8 @@ export function MoodBox({ groupId }: { groupId?: GroupId }) {
         </div>
 
         {why && <p className="mood-why" id="mood-why">{why}</p>}
-        <p className="mood-status" role="status">{busy ? 'Thinking…' : kept}</p>
+        <p className="mood-status" role="status">{busy ? (still ? 'Still thinking…' : 'Thinking…') : kept}</p>
+        {busy && still && <button type="button" className="btn mood-stop" onClick={stop}><X size={18} aria-hidden="true" /> Stop</button>}
         {counting && <RunningTimers id={counting} />}
         {!busy && job?.status === 'failed' && !notConnected && <p className="mood-answer mood-say" role="alert">{job.error?.message || NO_IDEA_TEXT}</p>}
 

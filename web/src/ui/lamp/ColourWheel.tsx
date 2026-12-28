@@ -12,7 +12,10 @@ const SIZE = 240;
 export type ColourWheelProps = {
   value: XY | null;
   disabled?: boolean;
+  /** Called on every move of the hand or an arrow key: send it paced, as a slider (newest wins). */
   onPick: (xy: XY) => void;
+  /** The hand let go: one drag is one action. */
+  onDone?: () => void;
 };
 
 /** A place on the wheel: the hue round it (degrees, 0 at three o'clock, clockwise) and how strong, 0 in the middle. */
@@ -37,7 +40,7 @@ export function xySpot(xy: XY | null): Spot {
 /** A point of the square the wheel stands in (-1..1 both ways) as a place on the wheel. */
 export const pointSpot = (x: number, y: number): Spot => ({ h: (Math.atan2(y, x) * 180 / Math.PI + 360) % 360, s: Math.min(1, Math.hypot(x, y)) });
 
-export function ColourWheel({ value, disabled, onPick }: ColourWheelProps) {
+export function ColourWheel({ value, disabled, onPick, onDone }: ColourWheelProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [spot, setSpot] = useState<Spot>(() => xySpot(value));
   const held = useRef(false);
@@ -89,7 +92,7 @@ export function ColourWheel({ value, disabled, onPick }: ColourWheelProps) {
         onKeyDown={key}
         onPointerDown={(e) => { if (disabled) return; e.stopPropagation(); held.current = true; e.currentTarget.setPointerCapture?.(e.pointerId); at(e); }}
         onPointerMove={(e) => { if (held.current && !disabled) at(e); }}
-        onPointerUp={() => { held.current = false; }}
+        onPointerUp={() => { if (held.current) onDone?.(); held.current = false; }}
         onPointerCancel={() => { held.current = false; }}
       >
         <canvas ref={canvas} aria-hidden="true" />

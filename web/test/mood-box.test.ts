@@ -6,7 +6,7 @@ import { MOOD_POLL_MS } from '../src/state/mood';
 import { ProviderError } from '../src/providers/types';
 import { NOT_CONNECTED_TEXT } from '../src/lib/mood';
 import { StoreContext } from '../src/ui/context';
-import { MoodBox } from '../src/ui/mood/MoodBox';
+import { MOOD_STILL_MS, MoodBox } from '../src/ui/mood/MoodBox';
 import { dropUndoNote, resetUndoNoteForTests, undoNote } from '../src/ui/undo-note';
 import { FakeHue, hueHome, memoryStorage } from './fake-provider';
 import { bootStore } from './helpers';
@@ -160,6 +160,25 @@ describe('asking', () => {
     expect(s.get().mood).toBeNull();
     expect(el.querySelector('.mood-answer')).toBeNull();
     expect(p.calls.saveScene ?? 0).toBe(0);
+  });
+});
+
+describe('a slow idea', () => {
+  it('says it is still thinking and can be stopped; the words and keys are free again', async () => {
+    const p = new FakeHue();
+    p.moodJobs = [answer({ status: 'running', result: null })];
+    const { el, s } = await open(p);
+    await press(named(el, 'Cosy'));
+    expect(el.querySelector('.mood-stop')).toBeNull();
+    await act(async () => { await vi.advanceTimersByTimeAsync(MOOD_STILL_MS + 100); });
+    expect(el.querySelector('.mood-status')!.textContent).toBe('Still thinking…');
+    await press(named(el, 'Stop'));
+    expect(s.get().mood).toBeNull();
+    expect(el.querySelector('.mood-status')!.textContent).toBe('');
+    expect(named(el, 'Cosy').disabled).toBe(false);
+    await press(named(el, 'Cosy'));
+    await wait();
+    expect(el.querySelector('.mood-status')!.textContent).toBe('Thinking…');
   });
 });
 

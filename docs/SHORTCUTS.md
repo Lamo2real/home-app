@@ -42,8 +42,10 @@ Six presses in all.
 
 `ui/UndoBar.tsx`, one plate with `role="status"`: what changed, and **Undo**. Whoever changes something says it with
 `noteUndo` (`ui/undo-note.ts`); a lamp change nobody put into words reads "Lamps changed." It stays until the next
-change, another tab, or ten seconds, and waits behind a message. After Undo it reads "Put back." Phone: under the top
-bar. Computer: bottom middle, over the shelf.
+change, another tab, or ten seconds, and waits behind a message. After Undo it reads "Put back." Phone: on Home under
+the top bar; on the other pages at the bottom, above the tabs, where the page and a lamp's sheet get room to scroll
+their last keys above it. Computer: bottom middle, over the shelf. Away from Home it moves to the top when it would
+otherwise lie on the control just pressed.
 
 ## A button's own page
 
