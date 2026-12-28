@@ -14,7 +14,7 @@ import { listedGroups } from '../../lib/groups';
 import { allShortcuts } from '../../lib/shortcuts';
 import { navigate, useApp, useAppStore } from '../context';
 import { ConnectHue, NoLamps } from '../parts/empty';
-import { noteUndo } from '../undo-note';
+import { awaitNote, noteUndo } from '../undo-note';
 import { useDropCardStep } from '../use-card-step';
 import { BridgeList } from './BridgeList';
 import { Editor } from './Editor';
@@ -77,7 +77,10 @@ function Clock() {
     const button = allShortcuts(prefs.shortcuts).find((s) => s.id === id)!;
     // What the button does may have been changed: the words are of that.
     const words = home ? ranWords(button, { home, zones: prefs.zones, scenes: store.scenes }) : `${button.name} is on.`;
-    if (await store.runShortcut(id)) noteUndo(words);
+    const said = awaitNote();
+    try {
+      if (await store.runShortcut(id)) noteUndo(words);
+    } finally { said(); }
   };
 
   const rows = automations?.automations.filter((a) => a.kind !== 'timer') ?? [];
@@ -98,7 +101,7 @@ function Clock() {
               </button>
             ))}
           </div>
-          <Timer />
+          <Timer onStart={() => setDone('')} />
         </div>
         <div className="clock-right">
           {form ? (

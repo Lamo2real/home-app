@@ -56,8 +56,9 @@ export function GroupForm({ title, start, room, roomId, bridgeId = roomId, onBac
   // Hue removes a room's or group's scenes with it, and takes a lamp that leaves out of them. Neither comes back.
   const hueScenes = [...(home?.hueScenes ?? []), ...(home?.smartScenes ?? [])];
   const goes = bridgeId ? hueScenes.filter((s) => (s.roomId ?? s.zoneId) === bridgeId).length : 0;
-  // A lamp moved into a room leaves the one it is in, so any room's scenes count there.
-  const leaving = room ? hueScenes.some((s) => !!s.roomId) : goes > 0;
+  // A lamp moved into a room leaves the one it is in. In a new room that is only so once such a lamp is ticked.
+  const leaving = !room ? goes > 0 : roomId ? hueScenes.some((s) => !!s.roomId)
+    : !!home?.rooms.some((r) => r.lightIds.some((l) => ids.includes(l)) && hueScenes.some((s) => s.roomId === r.id));
   const why = !name.trim() ? 'Give it a name first.' : !room && !ids.length ? 'Tick at least one lamp.' : null;
   // The lamps it has now stand first, and stay there while you tick: a row never moves under a finger.
   const lamps = [...(home?.lights ?? [])].sort((a, b) => Number(start.lightIds.includes(b.id)) - Number(start.lightIds.includes(a.id)));
@@ -121,10 +122,13 @@ export function GroupForm({ title, start, room, roomId, bridgeId = roomId, onBac
             </ul>
           ) : <p className="rooms-none">There are no lamps yet.</p>}
         </section>
-        {why && <p className="rooms-why" id={`${id}-why`}>{why}</p>}
-        <button type="submit" className="btn primary large rooms-done" disabled={!!why || busy} aria-describedby={why ? `${id}-why` : undefined}>
-          <Check size={20} aria-hidden="true" /> {busy ? 'Saving…' : 'Save'}
-        </button>
+        {/* Stays in sight under a long list of lamps, with why it cannot be pressed. */}
+        <div className="rooms-save">
+          {why && <p className="rooms-why" id={`${id}-why`}>{why}</p>}
+          <button type="submit" className="btn primary large rooms-done" disabled={!!why || busy} aria-describedby={why ? `${id}-why` : undefined}>
+            <Check size={20} aria-hidden="true" /> {busy ? 'Saving…' : 'Save'}
+          </button>
+        </div>
         {onDelete && (
           <button type="button" className="btn danger large rooms-done" disabled={busy} onClick={() => setAsking(true)}>
             <Trash2 size={20} aria-hidden="true" /> Delete {what}

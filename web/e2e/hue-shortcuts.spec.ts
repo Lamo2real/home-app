@@ -303,3 +303,43 @@ test('with reduced motion nothing here moves', async ({ page }) => {
   }).map((e) => e.className));
   expect(moving).toEqual([]);
 });
+
+/** Wholly on the screen, with nothing lying over it: its middle and near its edges are its own. */
+const inReach = (key: Locator) => key.evaluate((e) => {
+  const r = e.getBoundingClientRect();
+  return r.top >= 0 && r.bottom <= innerHeight && [[0.5, 0.5], [0.5, 0.12], [0.5, 0.88], [0.12, 0.5], [0.88, 0.5]].every(([x, y]) => {
+    const at = document.elementFromPoint(r.left + r.width * x!, r.top + r.height * y!);
+    return !!at && (at === e || e.contains(at));
+  });
+});
+
+test('on a small phone the room’s keys, the lamp’s Colour key and Put on my phone are all in reach', async ({ page }, info) => {
+  test.skip(!isPhone(info), 'a phone screen');
+  await page.setViewportSize({ width: 375, height: 667 });
+  await start(page);
+  await expect(page.locator('.tap-hint')).toBeHidden();
+  await shot(page, info, 'small-home');
+  const c = counter();
+  await openRoom(page, c);
+  const plate = room(page, 'Living room');
+  for (const name of ['Colour', 'Keep this']) {
+    await expect.poll(() => inReach(plate.getByRole('button', { name, exact: true })), { message: name }).toBe(true);
+  }
+  await shot(page, info, 'small-room');
+  await c.tap(plate.getByRole('button', { name: /Low/ }));
+  await c.tap(plate.getByRole('button', { name: 'Colour', exact: true }));
+  // The page starts at its top: its first key is under its title, not scrolled away.
+  await expect.poll(() => plate.locator('.room-body').evaluateAll((els) => els.map((e) => e.scrollTop).reduce((a, b) => a + b, 0))).toBe(0);
+  await plate.getByRole('button', { name: 'Back', exact: true }).click();
+  await c.tap(plate.getByRole('button', { name: 'Keep this' }));
+  await plate.getByRole('button', { name: 'Save' }).click();
+  await expect.poll(() => inReach(plate.getByRole('button', { name: 'Put on my phone' }))).toBe(true);
+  await shot(page, info, 'small-kept');
+
+  // A lamp of the room, from its row.
+  await plate.locator('.light-row-btn', { hasText: 'Arc lamp' }).click();
+  const lampPanel = page.getByRole('dialog', { name: /controls$/ });
+  await stopsMoving(lampPanel);
+  await expect.poll(() => inReach(lampPanel.getByRole('button', { name: 'Colour', exact: true }))).toBe(true);
+  await shot(page, info, 'small-lamp');
+});

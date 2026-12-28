@@ -108,7 +108,7 @@ describe('the panel', () => {
 
 describe('moving light', () => {
   it('only the gentle effects the lamp has, and None; a speed once one runs', async () => {
-    await open();
+    await open(full({ effectColour: true }));  // only such a lamp takes a speed
     await press(key('Moving light'));
     expect([...el.querySelectorAll('.effect-tile')].map((b) => b.textContent)).toEqual(['None', 'Candle', 'Fireplace']);
     expect(el.textContent).not.toContain('strobe');
@@ -119,6 +119,15 @@ describe('moving light', () => {
     expect(sent.at(-1)!.effect).toEqual({ name: 'candle', speed: 0.2 });
     await tap('None');
     expect(sent.at(-1)!.effect).toEqual({ name: 'no_effect' });
+  });
+
+  it('a lamp that takes no speed has no Speed keys, and is sent the name only', async () => {
+    await open();
+    await press(key('Moving light'));
+    expect(el.textContent).not.toContain('Speed');
+    expect(el.textContent).not.toContain('Pick a moving light first.');
+    await tap('Candle');
+    expect(sent.at(-1)!.effect).toEqual({ name: 'candle' });
   });
 
   it('Esc goes back to the panel before it closes it', async () => {

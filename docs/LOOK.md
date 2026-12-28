@@ -258,7 +258,8 @@ history, at the same address, with what is open written in it.
   walk are not. After a reload the whole home shows and the old steps are gone.
 - Outside is no step: it closes the room. The installed app on a computer has no Back key; every panel has its own.
 - A Clock form and Change room take their page's place, so each is one step too (`ui/use-card-step.ts`): Back closes the
-  number pad first, then the form, and the page stays.
+  number pad first, then the form, and the page stays. Of cards on top of each other only the top one hears Back
+  (`cardStep`).
 
 **The keyboard** (`useKeyboardPlace`). A panel opened with a key gets the keyboard. Closed, the keyboard goes back to the
 name, the mark or the line that opened it, as soon as that shows again. After Outside it is on Go inside, and the other

@@ -66,7 +66,8 @@ export function Editor({ initial, bare, onClose, onSaved }: { initial: FormAutom
   const room = oneGroupOf(draft.targets);
   const where = whereWords(draft.targets, home, zones);
   const saved = automations?.automations.find((a) => a.id === draft.id);
-  const running = !!automations?.states.find((s) => s.id === draft.id)?.running;
+  const state = automations?.states.find((s) => s.id === draft.id);
+  const running = !!state?.running;
   const look = { home, zones, scenes: store.scenes, shortcuts: prefs.shortcuts };
   const tiles = draft.kind === 'schedule' || draft.kind === 'day' ? lookTiles(draft.targets, look) : [];
 
@@ -131,6 +132,8 @@ export function Editor({ initial, bare, onClose, onSaved }: { initial: FormAutom
             <button type="button" className="btn danger" onClick={() => setAsking(true)}><Trash2 size={18} aria-hidden="true" /> Delete</button>
           </div>
         )}
+        {/* What went wrong with a Play: the rows that say so stand behind this form. */}
+        {state?.lastError && <p className="clock-bad" role="status">{state.lastError}</p>}
       </div>
       {asking && saved && (
         <ConfirmDialog title={`Delete “${rowTitle(saved, home)}”?`} confirmLabel="Yes, delete it" cancelLabel="Keep it"

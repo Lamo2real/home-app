@@ -5,11 +5,11 @@
  * `page`: the light alone: the room's own screen, and a new button's room.
  */
 import { ArrowLeft, ChevronLeft, ListChecks, Palette, Smartphone, Star } from 'lucide-react';
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { GroupId } from '../../../../shared/contract';
 import { askedKelvin, askKelvin, changeWords, roomLight } from '../../lib/buttons';
 import { groupById, HOME_GROUP, inOrder, type Group } from '../../lib/groups';
-import { planLook, type Look } from '../../lib/looks';
+import { draggedGroup, planLook, type Look } from '../../lib/looks';
 import { matchRooms } from '../../lib/placement';
 import { playSound } from '../../lib/sound';
 import { useApp, useAppStore } from '../context';
@@ -79,6 +79,16 @@ export function RoomSheet({ groupId, variant, hint, onSaved, name: given, lampId
     return () => window.removeEventListener('keydown', on, true);
   }, [away]);
 
+  // A new page of the sheet starts at its top, however far down the key to it was.
+  const top = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const at = top.current;
+    if (!at) return;
+    at.scrollTop = 0;
+    const body = at.querySelector('.room-body');
+    if (body) body.scrollTop = 0;
+  }, [view]);
+
   if (!home) return null;
   const lamps = own.views.map((v) => v.light);
   const reach = lamps.filter((l) => l.reachable);
@@ -91,7 +101,9 @@ export function RoomSheet({ groupId, variant, hint, onSaved, name: given, lampId
     if (look.kelvin !== undefined) askKelvin(key, look.kelvin);
     if (group) store.setGroup(group.id, look, { slide });
     else {
-      const { expected } = planLook(store.get().home!, { id: '', kind: 'room', name, archetype: 'other', lightIds: ids } satisfies Group, look, 400);
+      const now = store.get().home!;
+      const own: Group = { id: '', kind: 'room', name, archetype: 'other', lightIds: ids };
+      const { expected } = planLook(now, slide ? draggedGroup(now, own, look) : own, look, 400);
       // One gesture for all of them, so that one Undo puts every lamp back.
       if (slide) for (const [lamp, target] of expected) store.adjustLight(lamp, target, `group:${key}`);
       else store.setLamps(Object.fromEntries(expected));
@@ -109,7 +121,7 @@ export function RoomSheet({ groupId, variant, hint, onSaved, name: given, lampId
   if (view === 'bright' || view === 'warm') {
     const bright = view === 'bright';
     return (
-      <div className="room-sheet" data-variant={variant} data-view={view}>
+      <div className="room-sheet" data-variant={variant} data-view={view} ref={top}>
         <NumberPad
           kind={bright ? 'bright' : 'warm'} value={bright ? light.brightness : light.kelvin} name={name}
           light={{ xy: light.xy, mirek: light.mirek, brightness: light.brightness }}
@@ -122,7 +134,7 @@ export function RoomSheet({ groupId, variant, hint, onSaved, name: given, lampId
   }
   if (view === 'keep') {
     return (
-      <div className="room-sheet" data-variant={variant} data-view={view}>
+      <div className="room-sheet" data-variant={variant} data-view={view} ref={top}>
         <KeepSheet groupId={groupId} onClose={() => setView('light')} onSaved={() => {
           const made = store.get().prefs.shortcuts.at(-1);
           if (made) setKept({ id: made.id, at: Date.now() });
@@ -133,7 +145,7 @@ export function RoomSheet({ groupId, variant, hint, onSaved, name: given, lampId
   }
   if (view === 'phone' && kept) {
     return (
-      <div className="room-sheet" data-variant={variant} data-view={view}>
+      <div className="room-sheet" data-variant={variant} data-view={view} ref={top}>
         {back('Put on my phone')}
         <PhoneSteps id={kept.id} />
       </div>
@@ -172,15 +184,17 @@ export function RoomSheet({ groupId, variant, hint, onSaved, name: given, lampId
             <button type="button" className="btn" disabled={!!whyColour} aria-describedby={whyColour ? `${id}-colour` : undefined} onClick={() => setView('colour')}>
               <Palette size={20} aria-hidden="true" /> Colour
             </button>
-            <button type="button" className="btn primary" disabled={!!whyKeep} aria-describedby={whyKeep ? `${id}-keep` : undefined} onClick={() => setView('keep')}>
-              <Star size={20} aria-hidden="true" /> Keep this
-            </button>
+            {/* That light was just kept: the same spot offers the next step, in sight on the smallest phone. */}
+            {justKept ? (
+              <button type="button" className="btn primary room-kept" onClick={() => setView('phone')}><Smartphone size={18} aria-hidden="true" /> Put on my phone</button>
+            ) : (
+              <button type="button" className="btn primary" disabled={!!whyKeep} aria-describedby={whyKeep ? `${id}-keep` : undefined} onClick={() => setView('keep')}>
+                <Star size={20} aria-hidden="true" /> Keep this
+              </button>
+            )}
           </div>
           {whyColour && <p className="light-why" id={`${id}-colour`}>Colour: {whyColour}</p>}
           {whyKeep && <p className="light-why" id={`${id}-keep`}>{whyKeep}</p>}
-          {justKept && (
-            <button type="button" className="btn room-kept" onClick={() => setView('phone')}><Smartphone size={18} aria-hidden="true" /> Put on my phone</button>
-          )}
         </>
       )}
     </div>
@@ -188,7 +202,7 @@ export function RoomSheet({ groupId, variant, hint, onSaved, name: given, lampId
 
   if (variant === 'page') {
     return (
-      <div className="room-sheet" data-variant={variant} data-view={view}>
+      <div className="room-sheet" data-variant={variant} data-view={view} ref={top}>
         {hint && <p className="room-hint">{hint}</p>}
         {section}
       </div>
@@ -196,7 +210,7 @@ export function RoomSheet({ groupId, variant, hint, onSaved, name: given, lampId
   }
   const anyOn = sum.lit.length > 0;
   return (
-    <div className="room-sheet" data-variant={variant} data-view={view}>
+    <div className="room-sheet" data-variant={variant} data-view={view} ref={top}>
       <div className="insp-head">
         <button className="btn icon" onClick={() => store.setFocusRoom(null)} aria-label="Back to the whole home" title="Back to the whole home (Esc)">
           <ArrowLeft size={20} aria-hidden="true" />

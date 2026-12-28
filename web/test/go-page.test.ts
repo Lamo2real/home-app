@@ -14,7 +14,7 @@ beforeEach(() => {
   vi.stubGlobal('matchMedia', () => ({ matches: false }));
   resetInstallForTests();
 });
-afterEach(async () => { await undraw(); resetInstallForTests(); vi.unstubAllGlobals(); });
+afterEach(async () => { await undraw(); resetInstallForTests(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 async function page(id: string) {
   const p = new FakeHue();
@@ -37,6 +37,14 @@ it('in a browser tab waits for Turn on', async () => {
   expect(el.textContent).toContain('Done');
   await press(named(el, 'Undo'));
   expect(el.textContent).toContain('Put back.');
+});
+
+it('in a phone’s browser tab says how to put the button on the Home Screen', async () => {
+  vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1');
+  resetInstallForTests();
+  const { el } = await page('a');
+  expect(el.textContent).toContain('Press Share.');
+  expect(el.textContent).toContain('Add to Home Screen.');
 });
 
 it('opened as the installed app runs at once', async () => {

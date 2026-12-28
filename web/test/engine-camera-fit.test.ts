@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { aimDown, airInsets, BASE_FOV, boxCorners, centreOn, fitDistance, fitHome, fitInsets, fitUpright, fromStreet, HOLD, holdWhole, homeStance, LOWEST, outsideInsets, roomBox, viewFor } from '../src/engine/camera-fit';
+import { aimDown, airInsets, BASE_FOV, boxCorners, centreOn, fitDistance, fitHome, fitInsets, fitUpright, fromStreet, HOLD, holdWhole, homeStance, LOWEST, outsideInsets, roomBox, viewFor, HOME_LEAST } from '../src/engine/camera-fit';
 
 describe('camera fit', () => {
   it('a room box is its middle and its longer side', () => {
@@ -68,6 +68,17 @@ describe('camera fit', () => {
       expect(outsideInsets(w!, h, 80).b).toBe(outsideInsets(w!, h).b + 80);
       expect(airInsets(w!, h!, 0.86, 80).b).toBe(airInsets(w!, h!, 0.86).b + 80);
     }
+  });
+
+  it('on a short phone keeps the home usable: the row lies over its foot instead of shrinking it', () => {
+    // A 375x667 phone less its tab bar.
+    const bare = fitInsets(375, 601), rowed = fitInsets(375, 601, 0, 80);
+    expect(601 - rowed.t - rowed.b).toBe(HOME_LEAST);
+    expect(rowed.b - bare.b).toBeLessThan(80);
+    // Too short even without the row: nothing more is taken.
+    expect(fitInsets(375, 540, 0, 80)).toEqual(fitInsets(375, 540));
+    // A tall phone keeps the whole row free.
+    expect(fitInsets(402, 808, 0, 80).b).toBe(fitInsets(402, 808).b + 80);
   });
 
   it('makes room for keys that take another row, and never less than for the usual ones', () => {

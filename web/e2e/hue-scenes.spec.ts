@@ -218,6 +218,14 @@ test('the Hue app’s scenes: play, how fast, stop, change, delete and the timed
   await editor.getByLabel('Name', { exact: true }).fill('Chill');
   await fits(page, editor.getByRole('button'));
   await page.screenshot({ path: `${SHOTS}/hue-scenes-editor-${info.project.name}.png`, animations: 'disabled' });
+  // The browser’s Back closes the number pad and leaves the plate.
+  await editor.getByRole('button', { name: /: colour$/ }).first().click();
+  await editor.getByRole('button', { name: /K, type a number$/ }).click();
+  const pad = editor.getByRole('heading', { name: 'How warm, exactly?' });
+  await expect(pad).toBeVisible();
+  await page.goBack();
+  await expect(pad).toHaveCount(0);
+  await expect(editor.getByLabel('Name', { exact: true })).toHaveValue('Chill');
   await editor.getByRole('button', { name: 'Save' }).click();
   await expect(editor).toHaveCount(0);
   await expect(hue.getByRole('button', { name: 'Change Chill' })).toBeVisible();

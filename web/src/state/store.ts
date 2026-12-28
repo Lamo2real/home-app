@@ -15,7 +15,7 @@ import demoLayout from '../engine/demo-layout.json';
 import { allScenes } from '../lib/ready-scenes';
 import { fitTarget, intendedHome, matches, planScene, toCommand } from '../lib/scenes';
 import { compress, groupByGroupedLight, groupById, oneGroup, type Group } from '../lib/groups';
-import { lampState, planBack, planLook, REASONS, type Look } from '../lib/looks';
+import { draggedGroup, lampState, planBack, planLook, REASONS, type Look } from '../lib/looks';
 import { emptyPrefs, setReadyScene } from '../lib/prefs';
 import { shortcutById, shortcutPlan } from '../lib/shortcuts';
 import { clamp } from '../lib/math';
@@ -1256,7 +1256,8 @@ export class Store {
     const reached = new Set(commands.flatMap((c) => this.lampsOf(c.target)));
     let again = false;
     for (const [id, target] of expected) {
-      if (!target.on || !replaces(target)) continue;
+      // A plain "on" takes the words along too: a lamp that only dims gets no other from a warmth or colour move.
+      if (!target.on) continue;
       let waiting: LightTarget | undefined;
       for (const q of this.sliderQueue.values()) {
         const later = q.expected.get(id);
@@ -1538,7 +1539,8 @@ export class Store {
     const home = this.state.home;
     const group = this.group(groupId);
     if (!home || !group) return;
-    const { commands, expected } = planLook(home, group, look, slide ? SLIDER_TRANSITION_MS : ROOM_TRANSITION_MS);
+    const meant = slide ? draggedGroup(home, group, look) : group;
+    const { commands, expected } = planLook(home, meant, look, slide ? SLIDER_TRANSITION_MS : ROOM_TRANSITION_MS);
     if (!commands.length) return;
     this.remember(expected.keys(), slide ? `group:${groupId}` : null);
     if (!slide) { playSound('success'); void this.run(commands, expected); return; }

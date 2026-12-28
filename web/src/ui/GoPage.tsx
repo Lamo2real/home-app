@@ -8,6 +8,7 @@ import { Check, Power, Undo2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { shortcutById, shortcutFacts } from '../lib/shortcuts';
 import { useInstall } from '../lib/install';
+import { HomeScreenSteps } from './room/PhoneSteps';
 import { BrandMark } from './BrandMark';
 import { useApp, useAppStore } from './context';
 import { TileFace } from './home/TileFace';
@@ -18,7 +19,8 @@ export function GoPage({ id }: { id: string }) {
   const home = useApp((s) => s.home);
   const prefs = useApp((s) => s.prefs);
   const prefsStatus = useApp((s) => s.prefsStatus);
-  const installed = useInstall().running;
+  const { running: installed, platform: { os } } = useInstall();
+  const phone = os === 'iphone' || os === 'ipad' || os === 'android';
   const [done, setDone] = useState<'done' | 'back' | 'failed' | null>(null);
   const [busy, setBusy] = useState(false);
   const ran = useRef(false);
@@ -98,6 +100,13 @@ export function GoPage({ id }: { id: string }) {
             {done === 'failed' && <button type="button" className="btn primary large go-key" onClick={() => run(true)}>Try again</button>}
           </>
         )}
+      {/* Come from “Put on my phone”, the steps it said are still needed here. */}
+      {!installed && phone && button && (
+        <div className="phone-steps go-steps">
+          <p>To keep this button on your Home Screen:</p>
+          <ol><HomeScreenSteps android={os === 'android'} share="Press Share." /></ol>
+        </div>
+      )}
       {(installed || done !== null || lost || (ready && !button)) && <a className="btn large go-key" href="/">Open Lumen</a>}
     </div>
   );

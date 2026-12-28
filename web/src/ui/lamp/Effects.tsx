@@ -2,7 +2,7 @@
  * Moving light: the lamp's own effects, played by the lamp itself (docs/LOOK.md "The lamp panel", CONTRACT.md "v1.29").
  * Only the ones known here to be gentle are offered: none of them flashes. A name not in this list is left out, so a
  * lamp that learns a new one shows nothing new. Sunrise and sunset are not here. While one runs, a lamp that can
- * (`Light.effectColour`) takes a colour or a white for it; How bright is how strong it is.
+ * (`Light.effectColour`) takes a speed, and a colour or a white for it; How bright is how strong it is.
  */
 import { Ban, Flame, Gem, Sparkle, Sparkles, Star, Sun, Triangle, Wand2, Waves } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
@@ -38,6 +38,8 @@ export type EffectsProps = {
   /** Its moving light takes a colour; a white. */
   colour?: boolean;
   warmth?: boolean;
+  /** It takes a speed: elsewhere the Speed keys would do nothing, so there are none. */
+  paced?: boolean;
   /** The lamp can be dimmed. */
   dims?: boolean;
   onColour?: (xy: XY) => void;
@@ -48,7 +50,7 @@ export type EffectsProps = {
   onBack: () => void;
 };
 
-export function Effects({ name, effects, running, colour, warmth, dims, disabled, onColour, onWhite, onPick, onBack }: EffectsProps) {
+export function Effects({ name, effects, running, colour, warmth, paced, dims, disabled, onColour, onWhite, onPick, onBack }: EffectsProps) {
   const on = running && running.name !== 'no_effect' ? running.name : null;
   const [speed, setSpeed] = useState<number>(() => (running?.speed !== undefined && running.speed < 0.35 ? SPEEDS[0][1] : SPEEDS[1][1]));
   return (
@@ -59,21 +61,25 @@ export function Effects({ name, effects, running, colour, warmth, dims, disabled
           <Ban size={24} aria-hidden="true" /><span>None</span>
         </button>
         {EFFECTS.filter(([id]) => effects.includes(id)).map(([id, word, picture]) => (
-          <button key={id} type="button" className="chip effect-tile" aria-pressed={on === id} disabled={disabled} onClick={() => onPick(id, speed)}>
+          <button key={id} type="button" className="chip effect-tile" aria-pressed={on === id} disabled={disabled} onClick={() => onPick(id, paced ? speed : undefined)}>
             {picture}<span>{word}</span>
           </button>
         ))}
       </div>
-      <h3 className="light-set-title" id="effect-speed">Speed</h3>
-      <div className="lamp-pair" role="group" aria-labelledby="effect-speed" aria-describedby={on ? undefined : 'effect-speed-why'}>
-        {SPEEDS.map(([word, value]) => (
-          <button key={word} type="button" className="chip" aria-pressed={!!on && speed === value} disabled={disabled || !on}
-            onClick={() => { setSpeed(value); if (on) onPick(on, value); }}>
-            {word}
-          </button>
-        ))}
-      </div>
-      {!on && <p className="light-why" id="effect-speed-why">Pick a moving light first.</p>}
+      {paced && (
+        <>
+          <h3 className="light-set-title" id="effect-speed">Speed</h3>
+          <div className="lamp-pair" role="group" aria-labelledby="effect-speed" aria-describedby={on ? undefined : 'effect-speed-why'}>
+            {SPEEDS.map(([word, value]) => (
+              <button key={word} type="button" className="chip" aria-pressed={!!on && speed === value} disabled={disabled || !on}
+                onClick={() => { setSpeed(value); if (on) onPick(on, value); }}>
+                {word}
+              </button>
+            ))}
+          </div>
+          {!on && <p className="light-why" id="effect-speed-why">Pick a moving light first.</p>}
+        </>
+      )}
       {on && dims && <p className="light-why">How bright also says how strong it is.</p>}
       {on && warmth && (
         <>

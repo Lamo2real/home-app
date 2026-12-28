@@ -257,3 +257,26 @@ test('Back closes a form and stays where you are; the Rooms list keeps its place
   await expect.poll(() => list.evaluate((e) => e.scrollTop)).toBeGreaterThan(was - 40);
   expect(errors).toEqual([]);
 });
+
+test('on a small phone a countdown shows where it was started, the “Saved” words go, and Back closes only the number pad', async ({ page }, info) => {
+  test.skip(!isPhone(info), 'a phone screen');
+  await page.setViewportSize({ width: 375, height: 667 });
+  await openDemo(page);
+  await clockTab(page, true).click();
+  await page.getByRole('button', { name: 'Wake up', exact: true }).click();
+  await form(page, 'Wake up').getByRole('button', { name: 'Save' }).click();
+  await expect(page.locator('.clock-done')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Other' }).click();
+  await expect(page.getByRole('heading', { name: 'How many minutes?' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Done' })).toBeInViewport({ ratio: 0.99 });
+  await shot(page, info.project.name, 'small-pad');
+  await page.goBack();
+  await expect(page.getByRole('heading', { name: 'How many minutes?' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '30 minutes' })).toBeVisible();
+
+  await page.getByRole('button', { name: '30 minutes' }).click();
+  await expect(page.getByTestId('clock-going')).toBeInViewport({ ratio: 0.99 });
+  await expect(page.locator('.clock-done')).toHaveCount(0);
+  await shot(page, info.project.name, 'small-timer');
+});

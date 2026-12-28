@@ -3,7 +3,7 @@ import { act, createElement } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { StoreContext } from '../src/ui/context';
 import { UNDO_MS, UndoBar } from '../src/ui/UndoBar';
-import { noteUndo, resetUndoNoteForTests } from '../src/ui/undo-note';
+import { awaitNote, noteUndo, resetUndoNoteForTests } from '../src/ui/undo-note';
 import { FakeHue, memoryStorage } from './fake-provider';
 import { bootStore } from './helpers';
 import { draw, named, press, undraw } from './react';
@@ -49,6 +49,16 @@ it('speaks of a change nobody put into words', async () => {
   const el = await bar(s);
   await act(async () => { s.setRoomOn('r1', true); });
   expect(words(el)).toBe('Lamps changed.');
+});
+
+it('makes up no words while a press is still on its way to its own', async () => {
+  const s = await bootStore(new FakeHue());
+  const el = await bar(s);
+  let said = () => {};
+  await act(async () => { said = awaitNote(); s.setRoomOn('r1', true); });
+  expect(words(el)).toBeNull();
+  await act(async () => { noteUndo('Living is on.'); said(); });
+  expect(words(el)).toBe('Living is on.');
 });
 
 it('gives the bar, and Undo, to a lamp change made after a note that has its own way back', async () => {

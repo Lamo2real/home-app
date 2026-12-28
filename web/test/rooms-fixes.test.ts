@@ -89,6 +89,17 @@ describe('before a delete', () => {
     expect(document.body.textContent).toContain('Its lamps stay. Its 2 scenes from the Hue app are deleted too and can’t be brought back.');
   });
 
+  it('a new room speaks of Hue scenes only once a ticked lamp would leave a room that has some', async () => {
+    p.home.hueScenes = [{ id: 's1', name: 'Relax', roomId: 'r1' }];
+    await act(async () => { await s.refresh(); });
+    await room('new-room');
+    expect(el.textContent).not.toContain('from the Hue app');
+    await press(named(el, 'Bedside'));  // Bedroom has no Hue scenes
+    expect(el.textContent).not.toContain('from the Hue app');
+    await press(named(el, 'Desk'));
+    expect(el.textContent).toContain('also leaves its scenes from the Hue app');
+  });
+
   it('a group of Lumen’s has no Hue scenes to lose', async () => {
     p.home.hueScenes = [{ id: 's1', name: 'Relax', roomId: 'r1' }];
     await act(async () => { await s.refresh(); });

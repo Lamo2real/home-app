@@ -28,6 +28,9 @@ it('in an iPhone’s browser tab links to the button’s page', async () => {
   const el = await on(IPHONE, false);
   expect(el.querySelector('a')!.getAttribute('href')).toBe('/go/a');
   expect(el.querySelector('.imp-qr')).toBeNull();
+  // Pressing it is the first step, before Share.
+  expect(el.querySelector('li')!.textContent).toMatch(/^Press the blue key:\s*Open my button$/);
+  expect(el.querySelector('li a')!.className).toContain('primary');
 });
 
 it('in the app on an iPhone copies the address for Safari, with nothing to press that opens it', async () => {

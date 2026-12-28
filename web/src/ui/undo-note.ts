@@ -15,10 +15,21 @@ export type UndoNote = {
 
 let note: UndoNote | null = null;
 const listeners = new Set<() => void>();
-const set = (next: UndoNote | null) => { note = next; for (const f of listeners) f(); };
+const set = (next: UndoNote | null) => { note = next; tell(); };
 
 export const noteUndo = (text: string, undo?: () => void) => set({ text, at: Date.now(), ...(undo ? { undo } : {}) });
+/** Presses on their way whose words come once they are taken. */
+let coming = 0;
+const tell = () => { for (const f of listeners) f(); };
+const subscribe = (f: () => void) => { listeners.add(f); return () => { listeners.delete(f); }; };
+/** For such a press: until the returned function is called, the bar makes up no words of its own. */
+export const awaitNote = (): (() => void) => {
+  coming++;
+  tell();
+  return () => { coming--; tell(); };
+};
+export const useNoteComing = (): boolean => useSyncExternalStore(subscribe, () => coming > 0);
 export const dropUndoNote = () => { if (note) set(null); };
 export const undoNote = () => note;
-export const useUndoNote = (): UndoNote | null => useSyncExternalStore((f) => { listeners.add(f); return () => { listeners.delete(f); }; }, undoNote);
-export const resetUndoNoteForTests = () => { note = null; listeners.clear(); };
+export const useUndoNote = (): UndoNote | null => useSyncExternalStore(subscribe, undoNote);
+export const resetUndoNoteForTests = () => { note = null; coming = 0; listeners.clear(); };

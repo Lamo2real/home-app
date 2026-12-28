@@ -75,8 +75,9 @@ export function clockWords(a: Automation): string {
   return capital(`${when}: lamps change`);
 }
 
-/** Said after Keep it. */
-export function keptWords(scene: boolean, automation: boolean): string {
+/** Said after Keep it. `timer`: a countdown was started; alone it says nothing, the countdown is there with its Stop. */
+export function keptWords(scene: boolean, automation: boolean, timer = false): string {
+  if (timer) return scene ? 'Kept. Find it in Your scenes. The countdown has started.' : '';
   if (scene && automation) return 'Kept. Find it in Your scenes and in the Clock.';
   return automation ? 'Kept. Find it in the Clock.' : 'Kept. Find it in Your scenes.';
 }

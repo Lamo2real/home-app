@@ -31,6 +31,17 @@ export function planLook(home: HomeState, group: Group, look: Look, transitionMs
   return { commands: compress(commands, home, [group]), expected };
 }
 
+/**
+ * Who a slider's look is for. Dragging the brightness of a group Hue has no command for (a Lumen group, a room not
+ * linked) goes lamp by lamp, to the lamps that can dim: a plug or an on and off lamp is not switched on by it.
+ */
+export function draggedGroup(home: HomeState, group: Group, look: Look): Group {
+  const brightnessOnly = look.brightness !== undefined && look.mirek === undefined && look.kelvin === undefined && !look.xy;
+  if (group.groupedLightId || !brightnessOnly) return group;
+  const dims = new Set(home.lights.filter((l) => l.supports.dimming).map((l) => l.id));
+  return { ...group, lightIds: group.lightIds.filter((id) => dims.has(id)) };
+}
+
 /** A lamp as it is now, or as it will be once `pending` lands: what Undo sends back. */
 export function lampState(l: Light, pending?: LightTarget): LightTarget {
   if (!(pending?.on ?? l.on)) return { on: false };

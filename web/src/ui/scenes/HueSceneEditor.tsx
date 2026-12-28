@@ -8,6 +8,7 @@ import { useEffect, useState } from 'react';
 import type { HueSceneChange, HueSceneDetail, Light, LightTarget } from '../../../../shared/contract';
 import { kelvinRange, kelvinToLampMirek, kelvinToRgb, mirekToShownKelvin, rgbToXy } from '../../lib/color';
 import { useApp, useAppStore } from '../context';
+import { useCardStep } from '../use-card-step';
 import { ColourBeads } from '../parts/ColourBeads';
 import { Opal, useGlow } from '../parts/lamp';
 import { WarmBlock, warmNote } from '../parts/light-keys';
@@ -51,6 +52,8 @@ export function HueSceneEditor({ sceneId, onClose }: HueSceneEditorProps) {
   const [picking, setPicking] = useState<string | null>(null);
   const [typing, setTyping] = useState<string | null>(null);
   const glow = useGlow();
+  // Back closes the number pad, not the whole plate.
+  useCardStep(!!typing, () => { setTyping(null); return false; });
   useEffect(() => {
     let off = false;
     void store.rooms.scene(sceneId).then((s) => { if (!off) { setWas(s); setD(s); } });

@@ -103,7 +103,7 @@ export function MoodBox({ groupId }: { groupId?: GroupId }) {
     if (!ok) return;
     store.mood.clear();
     setCounting(started);
-    setKept(keptWords(!!scene, !!automation && !timer));
+    setKept(keptWords(!!scene, !!automation && !timer, !!timer));
   };
 
   return (

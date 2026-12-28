@@ -1,10 +1,11 @@
 /** "Lamps off in": a room, then one press for 5 to 60 minutes (docs/AUTOMATIONS.md). */
 import { Square, Timer as TimerIcon } from 'lucide-react';
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { newAutomationId, oneGroupOf, roomChoices, runningWords, timerFor, TIMER_KEYS, hereZone } from '../../lib/automations';
 import { listedGroups } from '../../lib/groups';
 import { useApp, useAppStore } from '../context';
 import { NumberPad } from '../parts/NumberPad';
+import { useCardStep } from '../use-card-step';
 import { RoomChips } from './parts';
 
 /** The countdowns going now, each with Stop, and what went wrong with one. `groupId`: only that room's; `id`: only it. */
@@ -35,7 +36,8 @@ export function RunningTimers({ groupId, id }: { groupId?: string; id?: string }
   );
 }
 
-export function Timer() {
+/** `onStart`: a countdown was asked for. */
+export function Timer({ onStart }: { onStart?: () => void }) {
   const store = useAppStore();
   const home = useApp((s) => s.home)!;
   const prefs = useApp((s) => s.prefs);
@@ -46,21 +48,33 @@ export function Timer() {
   const rooms = roomChoices(listedGroups(home, prefs), home);
   const room = rooms.find((g) => g.id === picked) ?? rooms[0]!;
 
+  // Back closes the number pad, not the Clock.
+  useCardStep(typing, () => { setTyping(false); return false; });
+  // The pad is brought wholly into sight, and so is what a press started.
+  const box = useRef<HTMLElement>(null), going = useRef<HTMLDivElement>(null);
+  const [started, setStarted] = useState(0);
+  useLayoutEffect(() => { if (typing) box.current?.scrollIntoView?.({ block: 'nearest' }); }, [typing]);
+  useLayoutEffect(() => { if (started) going.current?.scrollIntoView?.({ block: 'nearest' }); }, [started]);
+
   const start = async (minutes: number) => {
     if (busy) return;
+    onStart?.();
     setBusy(true);
     const all = store.get().automations?.automations ?? [];
-    await store.automations.startTimer(timerFor(all, room.id, { id: newAutomationId(), timeZone: hereZone() }, minutes, flash, room.name));
+    const ok = await store.automations.startTimer(timerFor(all, room.id, { id: newAutomationId(), timeZone: hereZone() }, minutes, flash, room.name));
     setBusy(false);
+    if (ok) setStarted((n) => n + 1);
   };
 
   return (
-    <section className="clock-timer plate" aria-label="Lamps off in">
+    <section className="clock-timer plate" aria-label="Lamps off in" ref={box}>
       {typing ? (
         <NumberPad kind="minutes" value={15} name={room.name} onStep={() => {}} onDone={(n) => void start(n)} onBack={() => setTyping(false)} />
       ) : (
         <>
           <h2 className="section-title">Lamps off in</h2>
+          {/* Over the keys: what a press started shows where the eyes are, on the smallest phone too. */}
+          <div className="clock-now" ref={going}><RunningTimers /></div>
           <RoomChips rooms={rooms} value={room.id} onPick={setPicked} />
           <div className="clock-minutes" role="group" aria-label="How long?">
             {TIMER_KEYS.map((m) => (
@@ -73,7 +87,6 @@ export function Timer() {
           <button type="button" className="btn clock-toggle" role="switch" aria-checked={flash} onClick={() => setFlash(!flash)}>
             <span>One soft blink at the end</span><span className="switch" aria-hidden="true" data-on={flash} />
           </button>
-          <RunningTimers />
         </>
       )}
     </section>

@@ -13,7 +13,8 @@ On screen a shortcut is a **button**. Drawing: `docs/drawings/hue-w1.html`.
   under it says the rest. Blue while the lamps are what it asks for (`buttonShows`, `lib/buttons.ts`).
 - **New button** last. The row scrolls sideways.
 - A computer's keys 1 to 9 press the first nine, on Home only, while no field, dialog, panel or walk has the keyboard.
-- As wide as the shelf, and the home in 3D stands clear of it (`ui.row`, engine/camera-fit.ts).
+- As wide as the shelf, and the home in 3D stands clear of it (`ui.row`, engine/camera-fit.ts). On a screen too short
+  for both, the home keeps its size and the row lies over its foot (`HOME_LEAST`).
 - While the owner's buttons can't be read there is a **Try again** tile, and no built-in one stands in for them.
 - Not shown while walking, while things are moved, in the tour, the opening, on a phone held sideways, on a phone with a
   panel open, or on a window 700 px high or less with a panel open.
@@ -32,7 +33,9 @@ the change; one you typed stays.
 
 ## Put on my phone
 
-`ui/room/PhoneSteps.tsx`. In a phone's browser tab the button's address is a link, with the pictured steps. Inside the
+`ui/room/PhoneSteps.tsx`. In a phone's browser tab the first step is the key **Open my button**, then the pictured
+steps; the button's page says them again (`ui/GoPage.tsx`). Right after **Keep this**, that key's place holds **Put on
+my phone**. Inside the
 installed app or the desktop app it is never a link (it would open in the same window, switch the lamps and have no
 Share key): **Copy link**, then paste it in the phone's browser. A computer also shows a QR code for the phone's camera.
 
