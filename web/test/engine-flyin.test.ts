@@ -143,6 +143,22 @@ describe('the fly-in (docs/BUILDING.md "The fly-in")', () => {
     h.dispose();
   });
 
+  it('settles outside even when the browser has not yet reported the size, and the late report does not stop it', async () => {
+    let report = () => {};
+    vi.stubGlobal('ResizeObserver', class { constructor(cb: () => void) { report = cb; } observe() {} disconnect() {} });
+    const h = await house(layout, 'building');
+    expect(h.settleOutside(2000)).toBe(2000);
+    frame();
+    const at = () => camera().position.clone();
+    const early = at();
+    report();
+    frame();
+    // Still on its way: the report moved nothing to the end.
+    expect(at().distanceTo(early)).toBeGreaterThan(0);
+    expect(rafQueue.length).toBeGreaterThan(0);
+    h.dispose();
+  });
+
   it('never flies through a wall, and keeps the lamps and room names hidden until inside', async () => {
     const h = await house(layout, 'building');
     const anchors: Record<string, { visible: boolean }>[] = [];

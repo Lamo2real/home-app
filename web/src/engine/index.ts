@@ -3813,7 +3813,8 @@ export async function createHouse(
   }
 
   let framed = false;
-  const ro = new ResizeObserver(() => {
+  /** Takes the canvas's size; the first time, the camera takes the start view. */
+  function fit() {
     const w = el.clientWidth;
     const h = el.clientHeight;
     if (!w || !h) return;
@@ -3830,7 +3831,8 @@ export async function createHouse(
     if (tourRun) reframeTour();
     anchorsDirty = true;
     requestRender();
-  });
+  }
+  const ro = new ResizeObserver(fit);
 
   // Moving the window to a screen with another pixel density (or zooming) changes
   // devicePixelRatio without resizing the element, so the observer above never hears of it.
@@ -3956,6 +3958,9 @@ export async function createHouse(
     goInside: (roomId) => goInside(roomId),
     showBuilding,
     settleOutside(ms = SETTLE_MS) {
+      // The opening can start before the browser has reported the canvas's size (a slow device): it is read here then,
+      // or the settle was left out and only the fly-in played.
+      if (!framed) fit();
       if (view !== 'building' || !building || tourRun || walkState || editMode || reducedMotion() || !framed) return 0;
       // From a little further out and turned, as a presentation's first shot settles (docs/BUILDING.md "Opening Home").
       const end = buildingCamera();
