@@ -1,11 +1,12 @@
 /**
  * The owner's buttons as tiles (docs/SHORTCUTS.md).
- * `home`: the row above the shelf of scenes, "My buttons": All lamps first, the pinned buttons, New button; keys 1 to 9.
+ * `home`: the row above the shelf of scenes, "My buttons": All lamps first, the pinned buttons, New button; keys 1 to 9
+ * while Home is on the screen (`active`).
  * `scenes`: the Scenes page's section, with its own heading "My buttons": every button, New button, and Change / Done
  * with Change, Delete, Earlier and Later. It opens NewButton and KeepSheet itself, so a page only mounts it.
  */
-import { ArrowLeft, ArrowRight, Pencil, Plus, Trash2 } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowLeft, ArrowRight, Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { Shortcut } from '../../../../shared/contract';
 import { buttonShows, isFixed, ranWords } from '../../lib/buttons';
 import { removeShortcut, saveShortcut } from '../../lib/prefs';
@@ -16,19 +17,21 @@ import { useRoomSum } from '../parts/room';
 import { KeepSheet } from '../room/KeepSheet';
 import { NewButton } from '../room/NewButton';
 import { SheetOver } from '../room/SheetOver';
-import { noteUndo } from '../undo-note';
+import { noteUndo, undoNote } from '../undo-note';
 import { AllSwitch } from './AllSwitch';
 import { TileFace } from './TileFace';
 
-export type ShortcutTilesProps = { where: 'home' | 'scenes' };
+export type ShortcutTilesProps = { where: 'home' | 'scenes'; active?: boolean };
 
-export function ShortcutTiles({ where }: ShortcutTilesProps) {
+export function ShortcutTiles({ where, active = true }: ShortcutTilesProps) {
   const store = useAppStore();
   const home = useApp((s) => s.home);
   const prefs = useApp((s) => s.prefs);
   const prefsStatus = useApp((s) => s.prefsStatus);
   const scenes = store.scenes;
-  useEffect(() => { if (prefsStatus !== 'ok') void store.prefs.load(); }, [prefsStatus, store]);
+  // Once: a read that failed is tried again by its own tile, never round and round.
+  useEffect(() => { if (store.get().prefsStatus !== 'ok') void store.prefs.load(); }, [store]);
+  const kept = useId();
   const [adding, setAdding] = useState(false);
   const [changing, setChanging] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
@@ -36,17 +39,23 @@ export function ShortcutTiles({ where }: ShortcutTilesProps) {
   const views = useRoomSum(ids).views;
 
   const context: ShortcutContext | null = home ? { home, zones: prefs.zones, scenes } : null;
-  const all = allShortcuts(prefs.shortcuts);
+  // Never the two built in in place of the owner's own, which have not been read.
+  const all = prefsStatus === 'ok' ? allShortcuts(prefs.shortcuts) : [];
   const shown = where === 'home' ? all.filter((s) => s.pinned) : all;
 
   /** Runs a button and says what it did. */
   const press = (s: Shortcut) => {
     if (!context) return;
     const words = ranWords(s, context);
-    void store.runShortcut(s.id).then((ok) => { if (ok) noteUndo(words); });
+    const at = Date.now();
+    // Said once it is true, unless something newer has been said meanwhile.
+    void store.runShortcut(s.id).then((ok) => { if (ok && (undoNote()?.at ?? 0) <= at) noteUndo(words); });
   };
 
-  // 1 to 9 run the first nine, while no field, dialog, panel or walk has the keyboard.
+  // Home left: its sheets go with it.
+  useEffect(() => { if (!active) { setAdding(false); setChanging(null); } }, [active]);
+
+  // 1 to 9 run the first nine on Home, while no field, dialog, panel or walk has the keyboard.
   const run = useRef<(n: number) => boolean>(() => false);
   run.current = (n) => {
     const s = shown[n];
@@ -55,7 +64,7 @@ export function ShortcutTiles({ where }: ShortcutTilesProps) {
     return true;
   };
   useEffect(() => {
-    if (where !== 'home') return;
+    if (where !== 'home' || !active) return;
     const on = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey || e.repeat || e.defaultPrevented || !/^[1-9]$/.test(e.key)) return;
       if (typingNow() || walkingNow() || dialogOpenNow() || (e.target as Element | null)?.closest?.('.inspector, input, select, textarea')) return;
@@ -63,7 +72,7 @@ export function ShortcutTiles({ where }: ShortcutTilesProps) {
     };
     window.addEventListener('keydown', on);
     return () => window.removeEventListener('keydown', on);
-  }, [where]);
+  }, [where, active]);
 
   if (!context) return null;
 
@@ -77,6 +86,13 @@ export function ShortcutTiles({ where }: ShortcutTilesProps) {
     <button type="button" className="tile tile-new" onClick={() => setAdding(true)}>
       <Plus size={24} aria-hidden="true" />
       <span className="tile-name">New button</span>
+    </button>
+  );
+  const retry = prefsStatus === 'unavailable' && (
+    <button type="button" className="tile tile-new" onClick={() => void store.prefs.load()}>
+      <RotateCcw size={22} aria-hidden="true" />
+      <span className="tile-name">Try again</span>
+      <span className="sr-only">: your buttons did not load</span>
     </button>
   );
   const sheets = (
@@ -96,6 +112,7 @@ export function ShortcutTiles({ where }: ShortcutTilesProps) {
         <div className="buttons-row plate near" role="group" aria-label="My buttons">
           {!prefs.allSwitchHidden && <AllSwitch />}
           {shown.map(tile)}
+          {retry}
           {newKey}
         </div>
         {sheets}
@@ -129,21 +146,21 @@ export function ShortcutTiles({ where }: ShortcutTilesProps) {
             <div className="tile-edit-face"><TileFace button={s} context={context} /></div>
             <div className="tile-edit-keys">
               <button type="button" className="btn" onClick={() => setChanging(s.id)}><Pencil size={18} aria-hidden="true" /> Change</button>
-              <button type="button" className="btn danger" disabled={isFixed(s.id)} title={isFixed(s.id) ? 'This one is always here.' : undefined} onClick={() => remove(s)}>
+              <button type="button" className="btn danger" disabled={isFixed(s.id)} aria-describedby={isFixed(s.id) ? `${kept}-${s.id}` : undefined} onClick={() => remove(s)}>
                 <Trash2 size={18} aria-hidden="true" /> Delete
               </button>
               <button type="button" className="btn" disabled={i === 0} onClick={() => move(s, -1)}><ArrowLeft size={18} aria-hidden="true" /> Earlier</button>
               <button type="button" className="btn" disabled={i === shown.length - 1} onClick={() => move(s, 1)}><ArrowRight size={18} aria-hidden="true" /> Later</button>
             </div>
-            {!isFixed(s.id) && (
-              <div className="keep-show">
-                <span>Show on Home</span>
-                <button type="button" className="switch" role="switch" aria-checked={s.pinned} aria-label={`Show ${s.name} on Home`}
-                  onClick={() => void store.prefs.edit(saveShortcut({ ...s, pinned: !s.pinned }))} />
-              </div>
-            )}
+            {isFixed(s.id) && <p className="light-why" id={`${kept}-${s.id}`}>This one is always here.</p>}
+            <div className="keep-show">
+              <span>Show on Home</span>
+              <button type="button" className="switch" role="switch" aria-checked={s.pinned} aria-label={`Show ${s.name} on Home`}
+                onClick={() => void store.prefs.edit(saveShortcut({ ...s, pinned: !s.pinned }))} />
+            </div>
           </div>
         ) : tile(s, i)))}
+        {retry}
         {newKey}
         <button type="button" className="tile tile-new" aria-pressed={editing} onClick={() => setEditing(!editing)}>
           <Pencil size={22} aria-hidden="true" />

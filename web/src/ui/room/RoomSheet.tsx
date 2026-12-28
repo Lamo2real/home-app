@@ -24,7 +24,8 @@ import { NumberPad } from '../parts/NumberPad';
 import { LampRow, RoomWords, useRoomSum } from '../parts/room';
 import { RoomScenes } from '../parts/room-scenes';
 import { noteUndo, useUndoNote } from '../undo-note';
-import { KeepSheet, PhoneSteps } from './KeepSheet';
+import { KeepSheet } from './KeepSheet';
+import { PhoneSteps } from './PhoneSteps';
 
 export type RoomSheetProps = {
   groupId: GroupId;

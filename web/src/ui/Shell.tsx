@@ -89,7 +89,8 @@ export function Shell(props: { email?: string; onSignOut?: () => void; onSignIn?
 
   useEffect(() => { store.select(null); }, [current, store]);
   // Signed out again, the page is plain Lumen, as index.html has it.
-  useEffect(() => { document.title = pageTitle(path); return () => { document.title = 'Lumen'; }; }, [path]);
+  // A button's own page takes the button's name (ui/GoPage.tsx).
+  useEffect(() => { if (!goId(path)) document.title = pageTitle(path); return () => { document.title = 'Lumen'; }; }, [path]);
   // The highlight under the chosen tab slides from the old tab to the new one (docs/MOTION.md).
   const [navRef, navBox, navStill] = useIndicator<HTMLElement>(current);
   const [barRef, barBox, barStill] = useIndicator<HTMLElement>(barTab);

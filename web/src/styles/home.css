@@ -572,6 +572,12 @@ body:has(.tod[data-open='true']) .sky-row { visibility: hidden; }
   .tile-new, .tile-all { width: 96px; }
   .tile-key { display: none; }
 }
+/* As wide as the shelf under it (on a phone, and beside a paged shelf, both take the whole width). The row asks for no
+   width of its own, so the shelf alone says how wide the two are. */
+@media (min-width: 768px) {
+  .stage:not([data-walk='true']) .scenebar-wrap:has(> .buttons-row):has(> .scenebar:not([data-paged])) { justify-content: center; grid-template-columns: fit-content(100%); & > .scenebar { justify-self: stretch; } }
+  .scenebar-wrap:has(> .scenebar) > .buttons-row { width: 0; min-width: 100%; }
+}
 /* What stands over the shelf stands over the row too. */
 :root .main[data-home]:has(.buttons-row), :root .stage:has(> .scenebar-wrap > .buttons-row) { --row-h: 80px; --above-scenes: calc(16px + var(--shelf-h) + 8px + var(--row-h)); }
 @media (max-width: 767px) { :root .main[data-home]:has(.buttons-row), :root .stage:has(> .scenebar-wrap > .buttons-row) { --above-scenes: calc(12px + var(--shelf-h) + 8px + var(--row-h)); } }

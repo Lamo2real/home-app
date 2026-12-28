@@ -65,6 +65,9 @@
 .phone-steps { display: grid; gap: 8px; }
 .phone-steps p { margin: 0; }
 .phone-steps a { text-decoration: none; overflow-wrap: anywhere; }
+.phone-steps .imp-qr { width: min(200px, 100%); justify-self: center; }
+.phone-steps .input { min-width: 0; min-height: var(--tap); }
+.phone-steps p[role='status']:empty { display: none; }
 .phone-steps ol { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; counter-reset: step; }
 .phone-steps li { display: flex; align-items: center; gap: 10px; counter-increment: step; }
 .phone-steps li::before { content: counter(step); font-weight: 700; min-width: 1ch; }
@@ -75,7 +78,14 @@
 .sheet-box > * { flex: none; }
 .sheet-box > .sheet-title { min-height: var(--tap); display: flex; align-items: center; padding-right: 56px; }
 .sheet-close { position: absolute; top: 16px; right: 16px; }
-.sheet-box > .keep-sheet .sheet-head { padding-right: 56px; }
+.sheet-box > .keep-sheet .sheet-head, .sheet-box > .new-head { padding-right: 56px; }
+/* What a saved button does: keys that wrap, one thing under the other. */
+.btn.keep-does { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 56px; text-align: left; }
+.keep-does-words { display: grid; min-width: 0; }
+.button-does { display: grid; gap: 10px; min-width: 0; }
+.does-title { margin: 0; font-size: var(--fs-s); font-weight: 620; }
+.does-keys { display: flex; flex-wrap: wrap; gap: 8px; }
+.does-keys > :is(.chip, .btn) { display: inline-flex; align-items: center; gap: 6px; min-height: var(--tap); min-width: var(--tap); }
 @media (max-width: 767px) {
   .sheet-over { align-items: flex-end; padding: 0; }
   .sheet-box { width: 100%; max-height: calc(100% - var(--safe-t) - 24px); border-radius: 22px 22px 0 0; padding-bottom: calc(16px + var(--safe-b)); }

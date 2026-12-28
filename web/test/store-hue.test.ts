@@ -199,6 +199,18 @@ describe('shortcuts', () => {
     expect(await s.runShortcut('nope')).toBe(false);
     expect(s.get().message).toBe('That button is not there any more.');
   });
+
+  it('says no when the bridge did not do it', async () => {
+    const { p, s } = await setup((p) => {
+      p.prefs = saveShortcut({ id: 'hue', name: 'Relax', pinned: true, action: { type: 'hueScene', sceneId: 'hs' } })(p.prefs);
+      p.home.hueScenes = [{ id: 'hs', name: 'Relax', roomId: 'r1' }];
+    });
+    p.onRecall = () => { throw new ProviderError('hue_unavailable', 'Your Hue Bridge isn’t answering.', 502); };
+    expect(await s.runShortcut('hue')).toBe(false);
+    expect(s.get().lampUndo).toBeNull();
+    p.onSend = async () => { throw new ProviderError('hue_unavailable', 'Your Hue Bridge isn’t answering.', 502); };
+    expect(await s.runShortcut('leaving')).toBe(false);
+  });
 });
 
 describe('writes to the bridge, devices and automations', () => {

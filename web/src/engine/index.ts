@@ -427,7 +427,7 @@ export async function createHouse(
     room: (id) => model.layout.rooms.find((r) => r.id === id)?.polygon, goal: () => (poseTween?.out ? { pos: poseTween.p1, target: new THREE.Vector3(0, 0, -1).applyQuaternion(poseTween.q1).add(poseTween.p1), fov: poseTween.f1 }
       : cameraTween && { pos: cameraTween.p1, target: cameraTween.t1v }),
     taken: () => (tourRun ? 'tour' : walkState ? 'walk' : null), redraw: () => { anchorsDirty = true; requestRender(); },
-    steady: (c) => light.still?.steady(c), bar: (px) => setBar(px), lamp: (id) => showLamp(id), cutAway: (id) => homeCut.gone(id) || aloft(id), flying: () => !!cameraTween?.flight, low: () => (light.software ? squashed : homeCut.cuts), halt: () => { if (light.still?.running) light.still.stop(); },
+    steady: (c) => light.still?.steady(c), bar: (px) => keepClear(px, rowPx), row: (px) => keepClear(barTo, px), lamp: (id) => showLamp(id), cutAway: (id) => homeCut.gone(id) || aloft(id), flying: () => !!cameraTween?.flight, low: () => (light.software ? squashed : homeCut.cuts), halt: () => { if (light.still?.running) light.still.stop(); },
   });
   const controls = new SteadyOrbit(camera, canvas);
   controls.enableDamping = true;
@@ -1224,20 +1224,21 @@ export async function createHouse(
 
   // ---------- camera ----------
 
-  /** How far down the keys at the top reach, px (ui.bar), once the interface has said so. */
-  let barTo = 0;
-  function setBar(px: number) {
-    if (Math.abs(px - barTo) < 1) return;
+  /** How far down the keys at the top reach, px (ui.bar), and how high the owner's buttons stand over the shelf (ui.row). */
+  let barTo = 0, rowPx = 0;
+  function keepClear(bar: number, row: number) {
+    if (Math.abs(bar - barTo) < 1 && Math.abs(row - rowPx) < 1) return;
     // The keys took another row while the camera still stands where Home put it: framed again. Turned by hand, it stays.
     const at = framed && view === 'home' && !tourRun && !walkState && !cameraTween && !fadeTween && camera.position.distanceTo(homeView().pos) < 0.01;
-    barTo = px;
+    barTo = bar;
+    rowPx = row;
     if (at) { jumpTo(homeView()); anchorsDirty = true; requestRender(); }
   }
 
   /** The home's own angles: portrait screens turn it so its long side runs up the screen. */
   function homeAngles() {
     const size = model.bounds.getSize(new THREE.Vector3());
-    return homeStance(size, canvas.clientWidth || el.clientWidth || camera.aspect, canvas.clientHeight || el.clientHeight || 1, barTo);
+    return homeStance(size, canvas.clientWidth || el.clientWidth || camera.aspect, canvas.clientHeight || el.clientHeight || 1, barTo, rowPx);
   }
 
   function homeView() {
@@ -1252,7 +1253,7 @@ export async function createHouse(
     if (bounds.isEmpty()) return v;
     const pts = boxCorners(bounds);
     for (const [, f] of views) pts.push(f.source.clone());
-    const { center: at, dist } = fitHome(ui.plain(), canvas.clientWidth || el.clientWidth, canvas.clientHeight || el.clientHeight, center, polar, azimuth, v.pos.distanceTo(center) * near, pts, barTo);
+    const { center: at, dist } = fitHome(ui.plain(), canvas.clientWidth || el.clientWidth, canvas.clientHeight || el.clientHeight, center, polar, azimuth, v.pos.distanceTo(center) * near, pts, barTo, rowPx);
     controls.maxDistance = Math.max(40, dist * 1.25); // a big home on a small phone may need to be further away
     return { pos: new THREE.Vector3().setFromSphericalCoords(dist, polar, azimuth).add(at), target: at.clone() };
   }
@@ -1447,7 +1448,7 @@ export async function createHouse(
   /** The building and what stands on its roofs between the bars, seen from this way. */
   function wholeFrom(polar: number, azimuth: number) {
     const w = canvas.clientWidth || el.clientWidth, h = canvas.clientHeight || el.clientHeight, b = building!, air = fromStreet(polar) < 1;
-    return fitUpright(ui.plain(), w, h, b.bounds.getCenter(new THREE.Vector3()), polar, azimuth, air ? [...b.corners, ...b.onTop.flat()] : b.corners, airInsets(w, h, polar));
+    return fitUpright(ui.plain(), w, h, b.bounds.getCenter(new THREE.Vector3()), polar, azimuth, air ? [...b.corners, ...b.onTop.flat()] : b.corners, airInsets(w, h, polar, rowPx));
   }
 
   /** The whole building on screen, from the home's own side (so its floor faces you), a little low so the walls show. */
