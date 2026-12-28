@@ -77,6 +77,59 @@ describe('the home against its building', () => {
     expect(seatHome(demo.building!, demo.rooms, demo.walls)).toEqual({ building: demo.building, turn: 0 });
   });
 
+  it('is not turned by a cut-off corner of the building', () => {
+    const { rooms, walls } = flat();
+    for (const corner of [[[-3, 0], [-1.6, -1.4]], [[-4, 3], [-1, 0], [2, -3]]] as P2[][]) {
+      const from = block([...corner, [20, corner.at(-1)![1]], [20, 18], [corner[0]![0], 18]]);
+      const { building, turn } = seatHome(from, rooms, walls);
+      expect(turn).toBe(0);
+      expect(least(building)[0]).toBeCloseTo(-0.1, 2);
+    }
+  });
+
+  it('keeps to the straight fronts when the compass is off beside a cut-off corner', () => {
+    const { rooms, walls } = flat();
+    for (const [corner, off] of [[[[-0.5, 2.5], [2.5, -0.5]], -12], [[[-1, 3.2], [3.2, -1]], -15], [[[-4, 3], [-1, 0], [2, -3]], 20]] as [P2[], number][]) {
+      const from = block([...corner, [30, corner.at(-1)![1]], [30, 30], [corner[0]![0], 30]]);
+      expect(seatHome(turnBuilding(from, off, [3, 4]), rooms, walls).turn).toBeCloseTo(-off, 1);
+    }
+  });
+
+  it('is not tipped by one slanted wall inside the home', () => {
+    const skew = [room('a', [[0, 0], [8, 0], [8, 8], [2, 8]])];
+    const { building, turn } = seatHome(block(square(-10, -0.1, 20, 20)), skew, [wall([0, 0], [8, 0], [4])]);
+    expect(turn).toBe(0);
+    expect(building.footprint[0]).toEqual([-10, -0.1]);
+  });
+
+  it('measures by a house file\'s own walls when those are drawn, yard and all', () => {
+    const { rooms, walls } = flat(), from = block(square(-20, -10, 20, 18));
+    const file = { footprint: from.footprint, holes: [square(-12, -4, -0.1, 14)] };
+    expect(seatHome(from, rooms, walls, file).building).toBe(from);
+  });
+
+  it('keeps the first side flush when the other wall of the building is slanted', () => {
+    const { rooms, walls } = flat(true);
+    const { building, turn } = seatHome(block([[-3, -3], [20, -11.37], [20, 18], [-3, 18]]), rooms, walls);
+    expect(turn).toBe(0);
+    expect(least(building)[0]).toBeCloseTo(-0.1, 2);
+  });
+
+  it('is not turned by the windows in the slanted sides of a bay', () => {
+    const bay: P2[] = [[0, 0], [6, 0], [6, 8], [0, 8], [0, 6], [-0.8, 5.2], [-0.8, 3.8], [0, 3]];
+    const side = (a: P2, b: P2): Wall => ({ ...wall(a, b), openings: [{ id: `${a}`, at: Math.hypot(b[0] - a[0], b[1] - a[1]) / 2, width: 0.8, kind: 'window' }] });
+    const walls = [wall([0, 0], [0, 3], [1.5]), wall([0, 8], [0, 6], [1]), side([0, 3], [-0.8, 3.8]), side([-0.8, 5.2], [0, 6])];
+    const { building, turn } = seatHome(block(square(-3, -10, 20, 18)), [room('a', bay)], walls);
+    expect(turn).toBe(0);
+    expect(least(building)[0]).toBeCloseTo(-0.1, 2);
+  });
+
+  it('lets a balcony hang outside the wall', () => {
+    const { rooms, walls } = flat();
+    const balcony: LayoutRoom = { id: 'x', name: 'x', archetype: 'balcony', polygon: square(-1.5, 0, 0, 8) };
+    expect(least(seatHome(block(square(-7, -10, 20, 18)), [...rooms, balcony], walls).building)[0]).toBeCloseTo(-0.1, 2);
+  });
+
   it('does nothing without rooms', () => {
     const from = block(square(-3, -10, 20, 18));
     expect(seatHome(from, [], []).building).toBe(from);

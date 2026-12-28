@@ -16,6 +16,7 @@ import { OPEN, roomOfWalk, type Sight, type WalkWalls } from '../lib/walk-walls'
 import type { GroundPhoto } from '../lib/aerial';
 import { buildingHeights } from '../lib/building';
 import { seatHome } from '../lib/seat-home';
+import { housePoint, seatHouse } from '../lib/house-spec';
 import type { StreetSpec } from '../lib/street-spec';
 import type { Point } from '../lib/layout-edit';
 import { nightAt, nightOf, type ViewSlot } from '../lib/window-views';
@@ -1187,11 +1188,18 @@ export async function createHouse(
     windowViews.setNight(nightOf(t), reducedMotion());
   }
 
+  const UP = new THREE.Vector3(0, 1, 0);
+  /** How far the building round the home was turned to stand square to it (lib/seat-home.ts): the sun turns with it. */
+  let seatTurn = 0;
+  let lastLive: LiveSky | null = null;
+
   function setLiveSky(p: LiveSky) {
     if (skyWaits()) { tourRun!.sky = () => setLiveSky(p); return; }
+    lastLive = p;
     const s = resolveLiveSky(p);
+    if (seatTurn) s.direction.applyAxisAngle(UP, -seatTurn * THREE.MathUtils.DEG2RAD);
     // Too little changed to see: the last picture stays, and nothing is drawn at all.
-    if (!light.live(s, model.layout.site?.northDeg ?? 0)) return;
+    if (!light.live(s, (model.layout.site?.northDeg ?? 0) + seatTurn)) return;
     creeping = light.creeping;
     applySky(s, 'live');
     windowViews.setNight(nightAt((Math.asin(Math.max(-1, Math.min(1, s.direction.y))) * 180) / Math.PI), reducedMotion());
@@ -1678,9 +1686,12 @@ export async function createHouse(
   /** Brings the building in step with the layout: rebuilt when it, the rooms, north or where it stands change. True when it was. */
   function syncBuilding(next: HomeLayout): boolean {
     const north = next.site?.northDeg ?? 0, wall = wallTop(next.walls);
-    // Drawn with its outside wall flush with the home's window wall (lib/seat-home.ts); a house file drawn on the plan
-    // itself already says where its walls are.
-    const seated = next.building && houseSpec?.frame.on !== 'plan' ? seatHome(next.building, next.rooms, next.walls) : null;
+    // Drawn with its outside wall flush with the home's window wall (lib/seat-home.ts). With a house file that is used,
+    // by the file's walls, which go where the building goes; one drawn on the plan itself already says where they are.
+    const at = next.building && houseSpec ? seatHouse(houseSpec, next.building, north) : null;
+    const own = at ? houseSpec!.bodies[houseSpec!.home.body]! : null;
+    const shell = own && { footprint: own.outline.map((p) => housePoint(at!, p)), holes: (own.holes ?? []).map((r) => r.map((p) => housePoint(at!, p))) };
+    const seated = next.building && !(at && houseSpec!.frame.on === 'plan') ? seatHome(next.building, next.rooms, next.walls, shell) : null;
     const stands = seated?.building ?? next.building, drawnNorth = north + (seated?.turn ?? 0), seat = `${drawnNorth} ${stands?.origin}`;
     if (builtFrom && builtFrom.wall === wall && builtFrom.building === next.building && builtFrom.rooms === next.rooms && builtFrom.north === north && builtFrom.house === houseSpec && builtFrom.seat === seat) return false;
     // On the Plan or in Settings nobody sees it, and every step of a drag there changes the rooms: it is built once, when
@@ -1690,6 +1701,8 @@ export async function createHouse(
     const before = building ? building.bounds.clone() : null;
     const swapped = had && !!next.building && builtFrom!.building!.osmId !== next.building.osmId;
     builtFrom = { building: next.building, rooms: next.rooms, north, house: houseSpec, wall, seat, drawnNorth };
+    const turned = drawnNorth - north, askew = turned !== seatTurn;
+    seatTurn = turned;
     const was = building;
     if (was) scene.remove(was.root);
     building = null;
@@ -1709,6 +1722,8 @@ export async function createHouse(
     light.dress(groundPhoto, drawnNorth);
     if (!first) { fitShadow(); renderer.shadowMap.needsUpdate = true; }
     was?.dispose();
+    // The sun is where the sky has it, seen from the house as it is drawn now.
+    if (askew && skyMode === 'live' && lastLive) setLiveSky(lastLive);
     // At creation the start view stands. Later, a building just chosen (Settings) shows whole on the Home tab,
     // unless you are walking or arranging inside; a building taken away while it showed lands you in the home.
     if (!first && !had && next.building && !walkState && !editMode && !tourRun) {
