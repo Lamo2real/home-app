@@ -38,7 +38,10 @@ function changed(before: HomeLayout, after: HomeLayout): Thing[] {
 /** Every piece and lamp outside all rooms of a plan that has rooms, for the Plan to paint red. */
 export function strays(l: HomeLayout): Clash[] {
   if (!l.rooms.length) return [];
-  return [...l.furniture.map((x) => ({ type: 'furniture' as const, x })), ...l.fixtures.map((x) => ({ type: 'fixture' as const, x }))]
+  const walls = l.walls.map(lineOf);
+  /** A lamp on a wall's face may be on the outside of the house: a porch light. */
+  const porch = (x: Fixture) => x.kind === 'wall' && walls.some((w) => w.along(x.position[0], x.position[2]) && Math.abs(w.off(x.position[0], x.position[2])) <= w.half + 0.15);
+  return [...l.furniture.map((x) => ({ type: 'furniture' as const, x })), ...l.fixtures.filter((x) => !porch(x)).map((x) => ({ type: 'fixture' as const, x }))]
     .filter(({ x }) => !roomAt(l, [x.position[0], x.position[2]]))
     .map(({ type, x }) => ({ a: { type, id: x.id }, b: null, depth: 0, push: [0, 0] as [number, number], door: false, out: true }));
 }
@@ -460,11 +463,40 @@ function pushed(before: HomeLayout, after: HomeLayout, bad: readonly Clash[], ca
   return { ok: true, layout: done.layout, words: `Moved ${what} out of the wall’s way.` };
 }
 
+/** How far a lamp left in the air by a piece that was taken away may go for a clear bit of floor, m. */
+const FALL = 6;
+
+/**
+ * Lamps that stood on a piece now taken away find their own floor, each by itself. The piece always goes: a lamp there
+ * is no room for stays where it fell, red. Null when something else is in the way of the change.
+ */
+function fallen(before: HomeLayout, after: HomeLayout, bad: readonly Clash[]): Fit | null {
+  const left = new Set(after.furniture.map((f) => f.id));
+  const gone = new Set(before.furniture.filter((f) => !left.has(f.id)).map((f) => f.id));
+  if (!gone.size) return null;
+  const lamps: Thing[] = before.fixtures.filter((x) => x.standsOn && gone.has(x.standsOn) && after.fixtures.some((y) => y.id === x.id))
+    .map((x) => ({ type: 'fixture' as const, id: x.id }));
+  const keys = new Set(lamps.map(thingKey));
+  const of = (c: Clash, key: string) => thingKey(c.a) === key || (!!c.b && thingKey(c.b) === key);
+  if (!bad.every((c) => [...keys].some((k) => of(c, k)))) return null;
+  let out = after;
+  const moved: Thing[] = [];
+  for (const t of lamps) {
+    if (!newClashes(before, out).some((c) => of(c, thingKey(t)))) continue;
+    const off = freeSpot(out, [t], FALL, before);
+    if (off) { out = shift(out, [t], off); moved.push(t); }
+  }
+  const what = moved.length === 1 ? `the ${thingName(out, moved[0]!)}` : `${moved.length} lamps`;
+  return { ok: true, layout: out, words: moved.length ? `Moved ${what} to a clear spot.` : null };
+}
+
 /** The change from `before` to `after` as it may be made: as it is, moved clear (within `reach` metres), or not at all. */
 export function fit(before: HomeLayout, made: HomeLayout, reach: number, { copy = false } = {}): Fit {
   const { layout: after, carried } = !copy && before.walls !== made.walls ? carryMounted(before, made) : { layout: made, carried: new Map() as Carried };
   const bad = newClashes(before, after, copy);
   if (!bad.length) return { ok: true, layout: after, words: null };
+  const dropped = reach > 0 && !copy ? fallen(before, after, bad) : null;
+  if (dropped) return dropped;
   const moved = changed(before, after);
   // Only a wall already there pushes: one newly drawn or pasted is put somewhere else.
   if (reach > 0 && !copy && before.walls.length === after.walls.length && wallsOf(before) !== wallsOf(after)) {
@@ -504,14 +536,26 @@ function outOfWalls(l: HomeLayout, t: Thing, reach: number): Point | null {
       if (Math.hypot(...off) > reach) return null;
       const room = (dx: number, dz: number) => !l.rooms.length || !!roomAt(l, [mine.x + dx, mine.z + dz]);
       // Dead on a wall's middle line either side is as short: the one inside the home.
-      if (room(...off) || !room(-off[0], -off[1])) return off;
-      const other = slid(mine, [-off[0], -off[1]]);
-      return inWall(other, walls, FLUSH) ? off : [-off[0], -off[1]];
+      if (room(...off)) return off;
+      const back: Point = [-off[0], -off[1]];
+      if (room(...back) && !inWall(slid(mine, back), walls, FLUSH)) return back;
+      // Never from inside the home to outside it.
+      return room(0, 0) ? null : off;
     }
     const k = 1 + 0.001 / Math.max(0.001, Math.hypot(...c.push));
     off = [off[0] + c.push[0] * k, off[1] + c.push[1] * k];
   }
   return null;
+}
+
+/** `out` with the pieces and lamps named in `keys` as `l` has them, a piece's lamps with it. */
+function putBack(l: HomeLayout, out: HomeLayout, keys: ReadonlySet<string>): HomeLayout {
+  const was = <T extends { id: string }>(list: readonly T[], x: T) => list.find((y) => y.id === x.id) ?? x;
+  return {
+    ...out,
+    furniture: out.furniture.map((f) => (keys.has(`furniture:${f.id}`) ? was(l.furniture, f) : f)),
+    fixtures: out.fixtures.map((x) => (keys.has(`fixture:${x.id}`) || (x.standsOn && keys.has(`furniture:${x.standsOn}`)) ? was(l.fixtures, x) : x)),
+  };
 }
 
 /** A lamp on a table goes with its table. */
@@ -564,6 +608,13 @@ export function tidy(l: HomeLayout, among?: ReadonlySet<string>, reach = 1.5): {
       if (best) move(best.t, best.off);
       else stuck.add(clashKey(c));
     }
+  }
+  // What it left in something it was not in, or deeper in, goes back where it was: better as it was than worse.
+  for (;;) {
+    const worse = newClashes(l, out).flatMap((c) => (c.b ? [c.a, c.b] : [c.a])).map((t) => thingKey(carrier(out, t))).filter((k) => done.has(k));
+    if (!worse.length) break;
+    for (const k of worse) done.delete(k);
+    out = putBack(l, out, new Set(worse));
   }
   const left = new Map(clashes(out).flatMap((c) => (c.b ? [c.a, c.b] : [c.a])).map((t) => [thingKey(t), t]));
   return { layout: out, moved: done.size, left: [...left.values()] };

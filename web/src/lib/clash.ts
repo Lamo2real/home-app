@@ -5,7 +5,7 @@
  */
 import type { Fixture, Furniture, HomeLayout, Wall } from '../../../shared/contract';
 import { chandelierRadius, furnitureLabel, furnitureParts, furnitureSize, hasChairs, lampKind, resolveFixture, type FurniturePart } from './catalog';
-import { counterOf } from './counter';
+import { counterOf, local, round, without, type Counter, type Span } from './counter';
 
 /** This much sinks in unnoticed: rounding, and what a snapped drag leaves, m. */
 export const TOUCH = 0.01;
@@ -30,12 +30,12 @@ const box = (x: number, z: number, hw: number, hd: number, y0: number, y1: numbe
 const posts = (w: number, d: number, inset: number, half: number, y1: number) =>
   [-1, 1].flatMap((i) => [-1, 1].map((j) => box(i * (w / 2 - inset), j * (d / 2 - inset), half, half, 0, y1)));
 
-type Around = Pick<HomeLayout, 'furniture' | 'walls'>;
+type Around = Pick<HomeLayout, 'furniture' | 'walls'> & Partial<Pick<HomeLayout, 'fixtures'>>;
 
 /**
  * A piece's solid parts in its own frame. A table and a desk are a top on legs, so a chair goes under them (a table's own
- * chairs are only drawn where there is room, `chairsOff`); a chair is a seat and a back; a counter's cupboards hang only
- * where they are drawn. Everything else is what it is drawn as (catalog.furnitureParts).
+ * chairs are only drawn where there is room, `chairsOff`); a chair is a seat and a back; a counter's cupboards and hood
+ * hang only where there is room (`counterFor`). Everything else is what it is drawn as (catalog.furnitureParts).
  */
 function parts(f: Furniture, l: Around): Local[] {
   const [w, h, d] = furnitureSize(f).map(Math.abs) as [number, number, number];
@@ -49,14 +49,52 @@ function parts(f: Furniture, l: Around): Local[] {
       const seat = Math.min(h, 0.5);
       return [box(0, 0, w / 2, d / 2, 0, seat), box(0, -d / 2 + 0.04, w / 2, 0.04, seat, h)];
     }
-    case 'counter': {
-      const c = counterOf(f, l);
-      return [box(0, 0, w / 2, d / 2, 0, h),
-        ...c.cupboards.map(([p, q]) => box((p + q) / 2, -d / 2 + 0.17, (q - p) / 2, 0.17, 1.5, 2.2)),
-        ...(c.hob === null ? [] : [box(c.hob, -d / 2 + 0.17, 0.3, 0.17, 1.53, 2.2)])];
-    }
+    case 'counter': return [box(0, 0, w / 2, d / 2, 0, h), ...uppers(counterFor(f, l), d)];
     default: return furnitureParts(f);
   }
+}
+
+/** What hangs over a counter: its cupboards, and the hood over the hob. */
+const uppers = (c: Counter, depth: number): Local[] => [
+  ...c.cupboards.map(([p, q]) => box((p + q) / 2, -depth / 2 + 0.17, (q - p) / 2, 0.17, 1.5, 2.2)),
+  ...(c.hood && c.hob !== null ? [box(c.hob, -depth / 2 + 0.17, 0.3, 0.17, 1.53, 2.2)] : []),
+];
+
+/**
+ * A counter as it is drawn: a cupboard or a hood only where nothing else is, like a table's chairs. So they are never
+ * inside anything, and nothing is refused because they would be drawn anew (a window or another counter taken away).
+ * Where two counters' cupboards would meet, the first one's have the spot.
+ */
+export function counterFor(f: Furniture, l: Around): Counter {
+  const base = (o: Furniture) => {
+    const [w, h, d] = furnitureSize(o).map(Math.abs) as [number, number, number];
+    return box(0, 0, w / 2, d / 2, 0, h);
+  };
+  const place = (o: Furniture, local_: readonly Local[]) =>
+    body({ type: 'furniture', id: o.id }, [num(o.position[0]), num(o.position[2])], num(o.position[1]), num(o.rotation), local_).solids;
+  const taken: Solid[] = [
+    ...l.furniture.filter((o) => o.id !== f.id && o.kind !== 'rug').flatMap((o) => (o.kind === 'counter' ? place(o, [base(o)]) : furnitureBody(o, l).solids)),
+    ...(l.fixtures ?? []).filter((x) => x.kind !== 'strip').flatMap((x) => lampBody(x).solids),
+  ];
+  /** `o`'s cupboards and hood, without what would stand in something in `taken`. */
+  const clear = (o: Furniture): Counter => {
+    const c = counterOf(o, l), d = Math.abs(furnitureSize(o)[2]);
+    const cuts = (part: Local): Span[] => {
+      const [mine] = place(o, [part]);
+      return taken.filter((s) => meet(mine!, s)).map((s): Span => {
+        const xs = outline(s).map((p) => local(o, p)[0]);
+        return [Math.min(...xs), Math.max(...xs)];
+      });
+    };
+    const cupboards = c.cupboards.flatMap(([p, q]) => without([p, q], cuts(box((p + q) / 2, -d / 2 + 0.17, (q - p) / 2, 0.17, 1.5, 2.2))));
+    const hood = c.hob !== null && !cuts(box(c.hob, -d / 2 + 0.17, 0.3, 0.17, 1.53, 2.2)).length;
+    return { ...c, hood, cupboards: cupboards.map(([p, q]): Span => [round(p), round(q)]) };
+  };
+  for (const o of l.furniture) {
+    if (o.id === f.id) break;
+    if (o.kind === 'counter') taken.push(...place(o, uppers(clear(o), Math.abs(furnitureSize(o)[2]))));
+  }
+  return clear(f);
 }
 
 function body(ref: Thing, at: [number, number], y: number, degrees: number, local: readonly Local[], flat = false, strip = false): Body {
@@ -142,7 +180,8 @@ export function meet(a: Solid, b: Solid, flat = false, touch = TOUCH): { depth: 
     }
   }
   // A rug or a recessed light is a centimetre tall: how deep it is in something is how far across, not how far up.
-  return { depth: tall < 2 * TOUCH ? depth : Math.min(depth, tall), push };
+  const thin = Math.min(a.y1 - a.y0, b.y1 - b.y0) < 2 * TOUCH;
+  return { depth: thin ? depth : Math.min(depth, tall), push };
 }
 
 /** Every wall `a` is in, the deepest way into each. */

@@ -5,8 +5,8 @@
  */
 import type { Furniture, HomeLayout } from '../../../../shared/contract';
 import { furnitureSize, hasChairs, TOPS } from '../../lib/catalog';
-import { chairsOff } from '../../lib/clash';
-import { counterOf, local, round, windowsBehind, type Counter } from '../../lib/counter';
+import { chairsOff, counterFor } from '../../lib/clash';
+import { local, round, windowsBehind, type Counter } from '../../lib/counter';
 
 export { without, type Counter, type Span } from '../../lib/counter';
 
@@ -37,7 +37,7 @@ export function aroundOf(f: Furniture, layout: Pick<HomeLayout, 'furniture' | 'f
     const off = out.ownChairs ? chairsOff(layout, f) : [];
     if (off.length) out.chairsOff = off;
   }
-  if (f.kind === 'counter') out.counter = counterOf(f, layout);
+  if (f.kind === 'counter') out.counter = counterFor(f, layout);
   if (f.kind === 'chair') {
     const desk = layout.furniture.some((o) => {
       if (o.kind !== 'desk' || !o.position) return false;

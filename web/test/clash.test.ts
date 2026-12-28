@@ -2,9 +2,9 @@
 import { describe, expect, it } from 'vitest';
 import demoLayout from '../src/engine/demo-layout.json';
 import type { FixtureKind, Furniture, HomeLayout } from '../../shared/contract';
-import { chairsOff, clashes, clashWords, thingKey } from '../src/lib/clash';
+import { chairsOff, clashes, clashWords, counterFor, thingKey } from '../src/lib/clash';
 import { fit, freeSpot, newClashes, tidy } from '../src/lib/fit';
-import { addFixture, addFurniture, addOpening, addRoomRect, addWall, emptyLayout, moveFurniture, moveWallCarry, resizeFurniture, validate, type Point } from '../src/lib/layout-edit';
+import { addFixture, addFurniture, addOpening, addRoomRect, addWall, deleteFurniture, emptyLayout, moveFurniture, moveWallCarry, resizeFurniture, validate, type Point } from '../src/lib/layout-edit';
 
 /** A 6 × 4 m room, its walls 0.2 thick: the floor runs from 0.1 to 5.9 and from 0.1 to 3.9. */
 function room(): HomeLayout {
@@ -195,6 +195,35 @@ describe('what a change may do', () => {
     const r = fit(l, moveWallCarry(l, 3, 2, 0), 0.4);
     if (r.ok) for (const f of r.layout.furniture) expect(f.position[0]).toBeLessThan(2.9);
     else expect(r.words).toContain('in the way');
+  });
+
+  it('hangs a cupboard only where there is room, so nothing is refused for how cupboards are drawn', () => {
+    const l = put(room(), 'counter', [2, 0.4], 'k', { size: [2.4, 0.9, 0.6] });
+    const lamp = addFixture(l, 'pendant', [2, 0.3], { id: 'p', height: 1.9 });
+    const r = fit(l, lamp, 0.4);
+    expect(r.ok && r.layout.fixtures[0]!.position).toEqual(lamp.fixtures[0]!.position);
+    expect(found(lamp)).toEqual([]);
+    for (const [p, q] of counterFor(lamp.furniture[0]!, lamp).cupboards) expect(p >= 0 ? p : -q).toBeGreaterThan(0.03);
+  });
+
+  it('always takes a table away, and its lamp finds a clear bit of floor', () => {
+    let l = put(room(), 'desk', [3, 0.46], 'd', { size: [1.6, 0.75, 0.7] });
+    l = put(l, 'armchair', [3.3, 0.66], 'a', { size: [0.6, 0.45, 0.5] });
+    l = addFixture(l, 'table_lamp', [3.55, 0.6], { id: 't' });
+    expect(found(l)).toEqual([]);
+    const r = fit(l, deleteFurniture(l, 'd'), 0.4);
+    expect(r.ok && found(r.layout)).toEqual([]);
+    expect(r.ok && r.layout.furniture.map((f) => f.id)).toEqual(['a']);
+  });
+
+  it('leaves what Move them out can only make worse', () => {
+    let small = emptyLayout();
+    for (const [a, b] of [[[0, 0], [2.2, 0]], [[2.2, 0], [2.2, 2]], [[2.2, 2], [0, 2]], [[0, 2], [0, 0]]] as [Point, Point][]) small = addWall(small, a, b, { thickness: 0.2 });
+    let l = sofa(addRoomRect(small, [0, 0], [2.2, 2], { id: 'r' }), [1.1, 0.4], 'a');
+    l = sofa(l, [1.1, 1.4], 'b');
+    l = { ...l, furniture: l.furniture.map((f) => (f.id === 'b' ? { ...f, locked: true } : f)) };
+    const done = tidy(l);
+    expect(found(done.layout).filter((c) => !c.endsWith('wall'))).toEqual(found(l).filter((c) => !c.endsWith('wall')));
   });
 
   it('refuses a wall newly drawn through a piece; it moves nothing', () => {
