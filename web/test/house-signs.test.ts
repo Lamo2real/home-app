@@ -5,7 +5,7 @@ import { buildHouse, materialList, PIECES, type HouseMesh, type Piece } from '..
 import { DEMO_HOUSE } from '../src/engine/house/demo-house';
 import { houseUniforms } from '../src/engine/house/material';
 import type { HousePictures } from '../src/engine/house/pictures';
-import { houseMaterials, SHOPS, wordStrokes } from '../src/engine/house/shops';
+import { houseMaterials, shopGlows, SHOPS, wordStrokes } from '../src/engine/house/shops';
 import { drawPlain } from '../src/engine/light/no-card';
 import { cleanHouse, housePlace, signBox, type HouseAccess, type HouseSign, type HouseSpec } from '../src/lib/house-spec';
 import { lettersWide, strokeLetters } from '../src/lib/stroke-letters';
@@ -57,9 +57,24 @@ describe('the letters', () => {
     }
   });
 
-  it('draws a letter with accents as the one under them, and leaves a gap for what it does not have', () => {
-    expect(wordStrokes('Äpple', 0.3)).toEqual(wordStrokes('APPLE', 0.3));
-    expect(wordStrokes('Å’–É', 0.3)).toEqual(wordStrokes('A\'-E', 0.3));
+  it('keeps the ring and the dots of Å, Ä and Ö, on a lower letter inside the same box', () => {
+    for (const [marked, plain, marks] of [['Å', 'A', 1], ['Ä', 'A', 2], ['Ö', 'O', 2]] as const) {
+      for (const text of [marked, marked.toLowerCase(), marked.normalize('NFD')]) {
+        const [l] = strokeLetters(text), [under] = strokeLetters(plain);
+        expect(l!.wide, text).toBe(under!.wide);
+        expect(l!.lines.length, text).toBe(under!.lines.length + marks);
+        const high = (lines: number[][]) => lines.flatMap((line) => line.filter((_, i) => i % 2));
+        // The letter itself ends well under its mark, and nothing leaves the box.
+        const own = Math.max(...high(l!.lines.slice(0, -marks))), mark = Math.min(...high(l!.lines.slice(-marks)));
+        expect(mark - own, text).toBeGreaterThan(0.1);
+        for (const line of l!.lines) line.forEach((v, i) => { expect(v).toBeGreaterThanOrEqual(0); expect(v).toBeLessThanOrEqual(i % 2 ? 1 : l!.wide); });
+      }
+    }
+    expect(strokeLetters('smörgåsen')).toHaveLength(9);
+  });
+
+  it('leaves other accents off, and leaves a gap for what it does not have', () => {
+    expect(wordStrokes('Ép’–É', 0.3)).toEqual(wordStrokes('EP\'-E', 0.3));
     const [gap] = strokeLetters('☕');
     expect(gap!.lines).toEqual([]);
     expect(gap!.wide).toBeGreaterThan(0);
@@ -72,6 +87,15 @@ describe('the letters', () => {
     for (const { word } of SHOPS) expect(wordStrokes(word, 0.42).wide).toBeCloseTo(0.42 * (lettersWide(strokeLetters(word))), 9);
     // A letter is as wide as before: BOOKS is its five letters and the four gaps between.
     expect(wordStrokes('BOOKS', 1).wide).toBeCloseTo(0.55 + 0.58 + 0.58 + 0.56 + 0.55 + 4 * 0.24, 9);
+  });
+});
+
+describe('a sign with no letter that can be drawn', () => {
+  it('refuses the file, and says so without its words', () => {
+    const out = cleanHouse(house({ signs: [{ ...SIGN, text: 'Кафе Ø' }] }));
+    expect(out.spec).toBeNull();
+    expect(out.error).toMatch(/signs\[0\]\.text: has no letter that can be drawn/);
+    expect(out.error).not.toMatch(/Кафе/);
   });
 });
 
@@ -149,21 +173,32 @@ describe('a sign on the house', () => {
 });
 
 describe('a door panel', () => {
-  it('is a small box with twelve keys, a field for a tag, or both', () => {
+  it('is a box with a light, and twelve keys, a round field for a tag with a pale mark, or both', () => {
     const faces = (how: HouseAccess['how']) => {
       const s = house({ access: [{ ...PANEL, how }] }), m = build(s);
-      const body = corners(s, m, 'steel', 'below'), keys = corners(s, m, 'key', 'below');
-      expect(span(body.map((p) => p[0]))).toEqual([expect.closeTo(8.44, 6), expect.closeTo(8.56, 6)]);
+      const body = corners(s, m, 'steel', 'below'), keys = corners(s, m, 'key', 'below'), led = corners(s, m, '~led', 'below'), mark = corners(s, m, '~wave', 'below');
+      // Larger than a real one, or nobody would make it out.
+      expect(span(body.map((p) => p[0]))).toEqual([expect.closeTo(8.4, 6), expect.closeTo(8.6, 6)]);
       // Heights in the engine count from the home's floor.
       const zero = m.heights.zero;
-      expect(span(body.map((p) => p[1] + zero))).toEqual([expect.closeTo(1.31, 6), expect.closeTo(1.49, 6)]);
-      for (const [x, y] of keys) { expect(x).toBeGreaterThan(8.44); expect(x).toBeLessThan(8.56); expect(y + zero).toBeGreaterThan(1.31); expect(y + zero).toBeLessThan(1.49); }
-      return keys.length / 4;
+      expect(span(body.map((p) => p[1] + zero))).toEqual([expect.closeTo(1.24, 6), expect.closeTo(1.56, 6)]);
+      for (const [x, y] of [...keys, ...led, ...mark]) { expect(x).toBeGreaterThan(8.4); expect(x).toBeLessThan(8.6); expect(y + zero).toBeGreaterThan(1.24); expect(y + zero).toBeLessThan(1.56); }
+      expect(led).toHaveLength(4);
+      return { keys: keys.length, mark: mark.length / 4 };
     };
-    // The light, then: twelve keys; the field and three arcs of three pieces; all of it.
-    expect(faces('code')).toBe(13);
-    expect(faces('tag')).toBe(11);
-    expect(faces('both')).toBe(23);
+    // Twelve keys of four corners; a disc of sixteen; three arcs of three pieces.
+    expect(faces('code')).toEqual({ keys: 48, mark: 0 });
+    expect(faces('tag')).toEqual({ keys: 16, mark: 9 });
+    expect(faces('both')).toEqual({ keys: 64, mark: 9 });
+  });
+
+  it('has its light shine at night, and does without its own colours in a house that has no room for them', () => {
+    const s = house({ access: [PANEL] }), names = Object.keys(houseMaterials(s));
+    expect(shopGlows(names)[names.indexOf('~led')]).toBe(1);
+    for (let i = 0; Object.keys(s.materials).length < 32; i++) s.materials[`spare${i}`] = { kind: 'plain', colour: '#101010' };
+    expect(Object.keys(houseMaterials(s))).not.toContain('~led');
+    // The light is in the keys' material then.
+    expect(corners(s, build(s), 'key', 'below')).toHaveLength(68);
   });
 });
 

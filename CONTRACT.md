@@ -1562,9 +1562,14 @@ A thing counts as `row` pieces toward the 1200.
 - **On the wall:** `at` is put on the nearest wall (`wallAt`). A front wider than its wall less 20 cm is made narrower,
   then slid to lie on it; one whose wall has no room for 0.7 m is left out. Of two that overlap by more than 15 cm the
   first stays.
-- **Height:** an opening ends at least 20 cm under `windows.ground` and under `eaves`. Signs may hang higher.
-- **A wall with fronts owns its ground floor:** nothing else is drawn there, so the data lists every ground-floor opening
-  that should show, plain windows too.
+- **Height:** an opening ends at least 20 cm under `windows.ground` and under `eaves`. Signs may hang higher. Both are
+  over the pavement: where that stands high on a slope, what is drawn still ends by 60 cm over `windows.ground` and
+  under `eaves` (the sill goes down first, then the height; a front with less than its kind's least height left is not
+  drawn).
+- **A wall with fronts owns its ground floor:** it draws no window, sill, awning or shop pattern of its own there, and no
+  rain pipe where a front or its sign stands, so the data lists every ground-floor opening that should show, plain
+  windows too.
+- **Signs never overlap** on a wall: a later one moves over or under an earlier one, or is left out.
 - **Text:** control, format (direction marks too) and private-use characters are taken out, tabs and line breaks are a
   space, spaces are joined, and 28 letters stay. Nothing left and no icon: the sign goes. A text is only ever drawn to a
   canvas: never HTML, a link, a log line, a label or an error text. There is no field for a logo or a picture.
@@ -1582,4 +1587,6 @@ type HouseFront = { /* …as before… */
 type HouseMaterial = { /* …as before… */ glow?: number };   // 0..1: how softly it is lit at night
 ```
 
-At most 12 signs and 12 access units a body, texts cleaned as above, `size` 0.05..1.
+At most 12 signs and 12 access units a body, texts cleaned as above, `size` 0.05..1. A sign's text needs at least one
+character that can be drawn (A to Z, Å, Ä, Ö, digits, a few marks). A panel takes 0.2 by 0.32 m of its wall. With a
+house file in use, the street around it lies at the file's own `ground`.

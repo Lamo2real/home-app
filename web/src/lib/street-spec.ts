@@ -267,6 +267,9 @@ const OFF_M = 1.5, NARROW_M = 0.7, EDGE_M = 0.1, OVER_M = 0.15;
 /** A house lists no more than this: the rest is not even looked at. */
 const LOOKED = 64;
 
+/** The least height of each kind of front: one with less room than this is not there. */
+export const leastHeight = (kind: FrontKind): number => SIZES[kind][3];
+
 type Lost = { n: number };
 /** A number kept inside its limits, or null. */
 const maybe = (v: unknown, lo: number, hi: number): number | null => (typeof v === 'number' && Number.isFinite(v) ? within(v, lo, hi, lo) : null);

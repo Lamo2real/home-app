@@ -28,9 +28,10 @@ vec3 stRoom(vec2 o, vec3 d, vec2 lo2, vec2 hi2, float s1, float s2, float s3, ve
 /** A shop behind its window: shelves with goods, lights in rows, and what stands in the window itself, by its trade. `more`: branches for further trades (below). */
 export const shopGlass = (more = ''): string => /* glsl */ `
 vec3 stGoods(float n, float s) { vec3 a = mix(vec3(0.5, 0.44, 0.34), vec3(0.24, 0.3, 0.32), s); vec3 b = mix(vec3(0.42, 0.13, 0.09), vec3(0.62, 0.58, 0.5), step(0.35, n)); return mix(a, b, step(0.45, fract(n * 7.3))) * (0.6 + 0.6 * fract(n * 13.7)); }
-vec3 stShelves(vec2 p, float s, float px) {
-  float row = floor(p.y / 0.44), f = fract(p.y / 0.44), i = floor(p.x / 0.19 + stH2(vec2(row, s)) * 9.0), n = stH2(vec2(i + s * 31.0, row)), g = fract(p.x / 0.19 + stH2(vec2(row, s)) * 9.0);
-  vec3 c = mix(vec3(0.34, 0.31, 0.27), stGoods(n, s), step(f, 0.42 + 0.45 * n) * step(0.06, g) * step(0.12, n));
+// boxed: low wide boxes and jars, not a row of spines.
+vec3 stShelves(vec2 p, float s, float px, float boxed) {
+  float wide = mix(0.19, 0.36, boxed), row = floor(p.y / 0.44), f = fract(p.y / 0.44), i = floor(p.x / wide + stH2(vec2(row, s)) * 9.0), n = stH2(vec2(i + s * 31.0, row)), g = fract(p.x / wide + stH2(vec2(row, s)) * 9.0);
+  vec3 c = mix(vec3(0.34, 0.31, 0.27), stGoods(n, s), step(f, mix(0.42 + 0.45 * n, 0.22 + 0.3 * n, boxed)) * step(mix(0.06, 0.16, boxed), g) * step(0.12, n));
   c = mix(c, vec3(0.5, 0.46, 0.4), step(0.93, f));
   return mix(c, vec3(0.36, 0.31, 0.26), smoothstep(0.05, 0.2, px));
 }
@@ -71,7 +72,9 @@ vec3 stShop(vec2 o, vec3 d, float hw, float y0, float y1, float s1, float s2, fl
   vec3 lo = vec3(-hw - 0.5, 0.0, 0.0), hi = vec3(hw + 0.5, y1 + 0.35, 4.0 + 3.5 * s1), ro = vec3(o, 0.0), inv = 1.0 / (abs(d) + 1e-4) * sign(d + 1e-6), t3 = max((lo - ro) * inv, (hi - ro) * inv);
   float t = min(t3.x, min(t3.y, t3.z)); vec3 q = ro + d * t;
   float back = step(t3.z, min(t3.x, t3.y)), side = step(t3.x, min(t3.y, t3.z)), level = 1.0 - max(back, side), down = level * step(d.y, 0.0), p2 = px * (1.0 + t);
-  vec3 c = mix(vec3(0.6, 0.57, 0.52), stShelves(back > 0.5 ? q.xy : q.zy + 3.0, s2, p2), step(q.y, 2.3) * (1.0 - level) * mix(1.0, step(0.35, s3), side));
+  // A florist and a grocer (trades 2 and 5) keep no books at the back.
+  float boxed = max(step(1.5, trade) * step(trade, 2.5), step(4.5, trade) * step(trade, 5.5));
+  vec3 c = mix(vec3(0.6, 0.57, 0.52), stShelves(back > 0.5 ? q.xy : q.zy + 3.0, s2, p2, boxed), step(q.y, 2.3) * (1.0 - level) * mix(1.0, step(0.35, s3), side));
   c = mix(c, vec3(0.3, 0.27, 0.23), down); c = mix(c, vec3(0.72, 0.71, 0.68), level - down);
   float fall = 0.62 + 0.38 * smoothstep(0.0, 1.0, min(min(q.x - lo.x, hi.x - q.x) + 1e3 * side, q.z + 1e3 * back));
   c *= fall * (dayC * 0.5 / (1.2 + 0.8 * q.z * q.z) + lamp * (0.75 - 0.25 * step(0.5, s1)));

@@ -24,14 +24,22 @@ const OWN: Record<string, HouseMaterial> = {
   '~green': { kind: 'plain', colour: '#263f30', rough: 0.95 },
   '~cream': { kind: 'plain', colour: '#cfc3a6', rough: 0.95 },
 };
-/** How softly a shop's letters, their board and its cloth are lit at night: small lamps over the board, the window's light through the cloth. */
-const GLOWS: Record<string, number> = { '~letters': 0.5, '~board': 0.2, '~wine': 0.2, '~red': 0.12, '~green': 0.12, '~cream': 0.09 };
+/** What a door panel has of its own: its status light, and the pale mark on the field a tag is held to. */
+const PANELS: Record<string, HouseMaterial> = {
+  '~led': { kind: 'plain', colour: '#37d967', rough: 0.3 },
+  '~wave': { kind: 'plain', colour: '#dfe3e6', rough: 0.5 },
+};
+/** How softly a shop's letters, their board and its cloth are lit at night: small lamps over the board, the window's light through the cloth. A panel's light shines. */
+const GLOWS: Record<string, number> = { '~letters': 0.5, '~board': 0.2, '~wine': 0.2, '~red': 0.12, '~green': 0.12, '~cream': 0.09, '~led': 1, '~wave': 0.25 };
 /** The same for each of a house's materials, in their order: 0 for its own. */
 export const shopGlows = (names: string[]): number[] => names.map((n) => GLOWS[n] ?? 0);
-/** A house's materials, with those of its shops when it has any and there is room for them. */
+/** A house's materials, with those of its shops and its door panels when it has any and there is room for them. */
 export function houseMaterials(spec: HouseSpec): Record<string, HouseMaterial> {
-  const own = Object.keys(spec.materials).length + Object.keys(OWN).length <= HOUSE_LIMITS.materials && Object.values(spec.windows).some((w) => w.kind === 'shop');
-  return own ? { ...spec.materials, ...OWN } : spec.materials;
+  let all = spec.materials;
+  const add = (more: Record<string, HouseMaterial>) => { if (Object.keys(all).length + Object.keys(more).length <= HOUSE_LIMITS.materials) all = { ...all, ...more }; };
+  if (Object.values(spec.windows).some((w) => w.kind === 'shop')) add(OWN);
+  if (spec.bodies.some((b) => b.fronts.some((f) => f.access?.length))) add(PANELS);
+  return all;
 }
 
 /** So many shops of a house have raised letters and cloth in folds: the rest of a very big one are simpler. */

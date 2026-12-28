@@ -226,12 +226,19 @@ mesh, so they cost triangles but no draw calls.
 
 **What it says.** A house may list `fronts`: shops, a gym, plain windows, doors, garages and gates, each at a place on a
 wall, with its width, height, panes, frame and colours. A shop says its trade (clothes, books, flowers, bread, office,
-grocery, café, salon, empty) and where its entrance is; an awning, frosted film on the glass, a code or tag panel
+grocery, café, salon, empty; a florist and a grocer have boxes at the back, not shelves of books) and where its entrance is; an awning, frosted film on the glass, a code or tag panel
 beside the door and up to four signs are its own choice.
 
-- **A wall with fronts owns its ground floor.** It draws no window, sill, awning, rain pipe or shop pattern of its own
-  down there, and no bay window hangs over a front. So the data must list every ground-floor opening of that wall, the
-  plain windows too. A wall without fronts looks as before.
+- **A wall with fronts owns its ground floor.** It draws no window, sill, awning or shop pattern of its own
+  down there, no rain pipe where a front or its name stands, and no bay window hangs over a front. So the data must
+  list every ground-floor opening of that wall, the plain windows too. A wall without fronts looks as before, its shop
+  light on the pavement too.
+- **On a slope** a front stands on the highest of the pavement along it and reaches down to the lowest (the step, or the
+  colour round it). It still ends under the windows of the first floor and under the roof: the sill goes down first,
+  then the height. With less left than its kind needs it is not drawn, and a wall with none drawn keeps its own windows.
+- **Nothing lies over something else.** Two fronts that overlap a little are each cut half way. A sign that would lie
+  over another on the same wall goes over or under it, or is left out; beside a neighbour that has a name, a board
+  stays on its own side of the middle between them. An awning ends short of a sign that stands out across it.
 - **Signs** are a board, letters alone, a lit box, a blade out from the wall, letters on the glass or a small plate, with
   one of six kinds of lettering, a plain shape beside the words (cup, barbell, leaf, book and so on) and light at night
   on their face, behind them or from small lamps over them. A text is at most 28 letters, is cleaned of everything that

@@ -296,7 +296,7 @@ European city house:
 | Part | What it says |
 |---|---|
 | `frame` | Where the outlines' zero lies and which way they point: on your plan, or on the map (metres east and north of the home's pin) |
-| `ground` | The pavement's height at the front door |
+| `ground` | The pavement's height at the front door. A street around the house lies at this height, not at what the saved floors and floor height work out to |
 | `materials` | Named surfaces: a kind (`plaster`, `render`, `brick`, `blocks`, `ashlar`, `rustic`, `granite`, `tiles`, `seam`, `felt`, `plain`), a colour, for brick the joints' colour, and `glow` (0 to 1) for one that is softly lit at night |
 | `windows` | Named openings: a window, shop, door, gate, garage or louvre, with its size, arch, sashes, bars, colour, the band round it and its sill; `flowers`: some of them have a box of flowers; `lamp`: a lamp on the wall over it |
 | `bodies` | The houses: a house on the street, its wings, one in the yard. Each has an outline, courtyards, the height of every floor, a front for every wall, mouldings, corner stones, rain pipes (`pipes`), a roof and what stands on it |
@@ -414,9 +414,14 @@ windows and room for them, so no spec changes: a house with shop windows has roo
 **The file's own signs.** A front may give `signs`: the words, where their middle and foot are, a capital's height, the
 letters' material and, for a board behind them, its material. They are raised capitals made of lines, drawn on any
 device, and glow when the letters' material has `glow`. A front with signs has no word of the engine's own on its shops;
-the awnings stay. **`access`** is a code or tag panel beside a door or garage: `how` (code, tag or both), its middle, and
-the materials of the box and the keys. No key has a digit and there is no field for a code. At most 12 signs and 12
-panels a house, counted on every wall that shows them, and never one over another. Signs are for businesses only, never
+the awnings stay. The letters are A to Z with Å, Ä and Ö (drawn a little lower under their ring or dots), digits and a
+few marks; any other accent is left off, another character leaves a gap, and a text with nothing that can be drawn is
+refused. **`access`** is a code or tag panel beside a door or garage: `how` (code, tag or both), its middle, and
+the materials of the box and the keys. It is drawn larger than a real one (20 by 32 cm), with a green status light that
+shines at night and a pale wave mark on its round tag field, or nobody would make it out. No key has a digit and there
+is no field for a code. At most 12 signs and 12 panels a house, counted on every wall that shows them, and never one
+over another; they are not checked against windows and doors, so the file keeps them clear of those. A sign or panel
+that would reach over the home's floor or ceiling, where the house comes apart, is not drawn. Signs are for businesses only, never
 a resident's name, a code or a phone number.
 
 ### At night

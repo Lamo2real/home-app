@@ -1715,7 +1715,9 @@ export async function createHouse(
       scene.add(building.root);
       fitFar();
     }
-    const heights = stands ? buildingHeights(stands) : null;
+    // With the home's own house file the pavement is where that says it is, which need not be where so many floors of so
+    // much each would put it: else the house floats over the street, or is sunk into it.
+    const heights = stands ? (building?.ownHouse ? building.house.heights : buildingHeights(stands)) : null;
     street.place(stands ? { origin: stands.origin, northDeg: drawnNorth, ground: heights!.ground } : null,
       next.rooms.map((r) => (r.polygon ?? []).filter((p) => Number.isFinite(p[0]) && Number.isFinite(p[1])) as [number, number][]).filter((r) => r.length > 2),
       stands ? { footprint: stands.footprint, holes: stands.holes ?? [], top: heights!.top } : null);

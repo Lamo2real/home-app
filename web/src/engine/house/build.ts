@@ -542,28 +542,32 @@ class Builder {
   }
 
   /**
-   * A door panel: a small box on the wall with a light, and on its face three by four keys, a field to hold a tag to with a plain wave
-   * mark, or both. No key has a digit on it.
+   * A door panel: a small box on the wall with a status light, and on its face three by four keys, a round field to hold a tag to with a
+   * pale wave mark, or both. No key has a digit on it. A house with no room for the light's and the mark's materials has them in its keys'.
    */
   private panel(w: Wall, a: HouseAccess) {
     const box = accessBox(a), piece = this.whole(box.z);
     if (!piece) return;
     const s = this.solid[piece], [x0, x1] = box.x, [z0, z1] = box.z, out = ACCESS_SIZE[2], d = out + 0.002, key = this.m(a.keys), code = a.how !== 'tag', tag = a.how !== 'code';
+    const led = this.mats['~led'] === undefined ? key : this.m('~led'), mark = this.mats['~wave'] === undefined ? this.m(a.body) : this.m('~wave');
     s.before = this.before(w, a.x, piece);
     this.box(s, w, x0, x1, z0, z1, 0, out, this.m(a.body));
-    this.rect(s, w, a.x - 0.005, a.x + 0.005, z1 - 0.018, z1 - 0.01, d, key);
+    this.rect(s, w, a.x - 0.018, a.x + 0.018, z1 - 0.028, z1 - 0.012, d, led);
+    // Keys alone have the whole face, under a tag field only its lower half.
+    const high = tag ? 0.03 : 0.05, foot = tag ? 0.018 : 0.03;
     if (code) for (let row = 0; row < 4; row++) for (let col = 0; col < 3; col++) {
-      const x = a.x - 0.042 + col * 0.03, z = z0 + (tag ? 0.012 : 0.035) + row * 0.022;
-      this.rect(s, w, x, x + 0.024, z, z + 0.016, d, key, 0.8);
+      const x = a.x - 0.0775 + col * 0.055, z = z0 + foot + row * (high + (tag ? 0.006 : 0.014));
+      this.rect(s, w, x, x + 0.045, z, z + high, d, key, 0.8);
     }
     if (tag) {
-      const foot = z0 + (code ? 0.104 : 0.04), high = code ? 0.048 : 0.09, zm = foot + high / 2;
-      this.rect(s, w, a.x - 0.04, a.x + 0.04, foot, foot + high, d, key, 0.45);
+      const r = code ? 0.058 : 0.08, zm = z0 + (code ? 0.22 : 0.14);
+      const disc = Array.from({ length: 16 }, (_, i): HousePoint => [a.x + Math.cos((i / 16) * 2 * Math.PI) * r, zm + Math.sin((i / 16) * 2 * Math.PI) * r]);
+      s.face(disc.map(([x, z]) => w.at(x, z, d)), disc, key, 0.9, w.way(0, 0, 1));
       // Three short arcs, one outside the other.
       for (let ring = 1; ring <= 3; ring++) for (let i = 0; i < 3; i++) {
-        const at = (k: number, r: number): HousePoint => { const t = ((k / 3) * 2 - 1) * 0.85; return [a.x - 0.014 + Math.cos(t) * r, zm + Math.sin(t) * r]; }, r = ring * 0.0085;
-        const p = [at(i, r - 0.0018), at(i, r + 0.0018), at(i + 1, r + 0.0018), at(i + 1, r - 0.0018)];
-        s.face(p.map(([x, z]) => w.at(x, z, d + 0.001)), p, key, 1, w.way(0, 0, 1));
+        const at = (k: number, q: number): HousePoint => { const t = ((k / 3) * 2 - 1) * 0.85; return [a.x - 0.35 * r + Math.cos(t) * q, zm + Math.sin(t) * q]; }, q = ring * 0.34 * r, half = 0.06 * r;
+        const p = [at(i, q - half), at(i, q + half), at(i + 1, q + half), at(i + 1, q - half)];
+        s.face(p.map(([x, z]) => w.at(x, z, d + 0.001)), p, mark, 1, w.way(0, 0, 1));
       }
     }
     s.before = false;

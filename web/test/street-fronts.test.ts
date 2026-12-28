@@ -234,3 +234,104 @@ describe('the light on the pavement', () => {
     expect(at(-5, 23)).toBeGreaterThan(0.02);
   });
 });
+
+describe('fronts that have to share a wall, or stand on a slope', () => {
+  const sheet: SignSheet = { texture: new THREE.Texture(), place: (s) => ({ x: 0, y: 0, w: 0.1, h: 0.05, wide: 0.7 * s.text.length }), load: async () => {}, dispose: () => {} };
+  /** The fronts of the wall from [-6, 12] to [6, 12], of a house whose foot is at 0 and first floor at 3.8 m, on this pavement. */
+  function drawn(fronts: object[], pavement: (x: number) => number = () => 0) {
+    const listed = read([house(-6, 12, fronts)]).houses[0]!.fronts!;
+    const made = new Fronts('high', 10_000, listed.length, sheet), bits = new Solid({ tone: 4, who: 1 });
+    bits.always = [0];
+    const spans = made.wall({ house: 0, base: 0, a: [-6, 12], dir: [1, 0], out: [0, -1], length: 12, eaves: 12, ground: 3.8, ledge: null, pavement: (p) => pavement(p[0]) }, listed, bits);
+    const m = made.mesh(new StreetLight('high'), { stGone: { value: new THREE.Texture() } });
+    /** The flat pieces of one sort (0 a panel, 1 a sign): what each takes along the wall and up it. */
+    const quads = (part: number) => {
+      const all = m ? corners(m, 'frontId').filter((c) => c.at[1] === part) : [];
+      return Array.from({ length: all.length / 4 }, (_, i) => { const q = all.slice(i * 4, i * 4 + 4), x = q.map((c) => c.x), y = q.map((c) => c.y); return { x0: Math.min(...x), x1: Math.max(...x), y0: Math.min(...y), y1: Math.max(...y), z: q[0]!.z }; });
+    };
+    const cloth = () => (bits.triangles ? corners(new THREE.Mesh(bits.geometry()), 'tone').filter((c) => c.at[0]! > 0.2 && c.at[1]! < 0.01 && c.at[2]! < 0.01) : []);
+    return { spans, quads, cloth };
+  }
+  const board = (text: string, more: object = {}) => ({ text, how: 'board', size: 0.3, z: 3.1, ...more });
+  const overlapping = (q: { x0: number; x1: number; y0: number; y1: number }[]) => q.flatMap((a, i) => q.slice(i + 1).filter((b) => Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0) > 0.006 && Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0) > 0.006));
+
+  it('stands on the highest of the pavement along it, and reaches down to the lowest', () => {
+    // 10 cm up every metre: under this front from 0.35 m to 0.85 m over the house's foot.
+    const [panel] = drawn([front(0, { width: 5, sill: 0.3, height: 2.6, door: 0.5 })], (x) => 0.1 * (x + 6)).quads(0);
+    // The opening begins 30 cm over the highest of it.
+    expect(panel!.y1).toBeCloseTo(0.85 + 0.3 + 2.6, 5);
+    expect(panel!.y0).toBeCloseTo(0.35 - 0.3, 5);
+  });
+
+  it('ends under the windows of the floor above: the sill goes down first, then the height', () => {
+    const [panel] = drawn([front(0, { sill: 0.3, height: 2.6 })], () => 2).quads(0);
+    expect(panel!.y1).toBeCloseTo(3.8 + 0.6, 5);
+    // With less than a shop needs it is not there, and neither is its name.
+    const none = drawn([front(0, { signs: [board('Zibblewick')] })], () => 3);
+    expect(none.spans).toEqual([]);
+    expect([...none.quads(0), ...none.quads(1)]).toEqual([]);
+  });
+
+  it('leaves the wall its own windows when none of its fronts had room', () => {
+    const s = made(read([house(-6, 12, [front(0)], { base: -3, eaves: 15 })]));
+    const owned = corners(mesh(s, 'street-walls-plaster')!, 'door').filter((c) => Math.abs(c.z + 12) < 0.01 && c.at[1]! > 1.5);
+    expect(owned).toEqual([]);
+    expect(mesh(s, 'street-fronts')).toBeUndefined();
+    s.dispose();
+  });
+
+  it('cuts two that lie a little over each other half way, so that nothing flickers', () => {
+    const [a, b] = drawn([front(-1.2, { width: 2.54 }), front(1.2, { width: 2.54 })]).quads(0);
+    expect(a!.x1).toBeCloseTo(0, 5);
+    expect(b!.x0).toBeCloseTo(0, 5);
+  });
+
+  it('never lays one sign over another, on one front or from one to the next', () => {
+    const two = drawn([front(0, { width: 5, signs: [board('Puddle & Crumb'), board('Fernwhistle')] })]).quads(1);
+    expect(two).toHaveLength(2);
+    expect(overlapping(two)).toEqual([]);
+    // A long name stays on its own side of the middle between it and a neighbour with a name.
+    const near = drawn([front(-2, { width: 3, signs: [board('Tinderleaf Books and Paper')] }), front(1.3, { width: 3, signs: [board('Quillmoss')] })]).quads(1);
+    expect(near).toHaveLength(2);
+    expect(overlapping(near)).toEqual([]);
+    expect(near[0]!.x1).toBeLessThan(-0.3);
+    // No room over or under: that one is left out rather than drawn through the other.
+    const crowd = drawn([front(0, { width: 5, signs: ['One', 'Two', 'Three', 'Four'].map((t) => board(t, { size: 1.2 })) })]).quads(1);
+    expect(crowd.length).toBeGreaterThan(0);
+    expect(crowd.length).toBeLessThan(4);
+    expect(overlapping(crowd)).toEqual([]);
+  });
+
+  it('keeps the rain pipe off a name wider than its front', () => {
+    const at = drawn([front(-5.2, { kind: 'door', width: 1.1, signs: [board('Fernwhistle Flowers & Paper')] })]);
+    expect(at.spans).toHaveLength(1);
+    expect(at.spans[0]![1]).toBeGreaterThanOrEqual(Math.max(...at.quads(1).map((q) => q.x1 + 6)) - 1e-6);
+  });
+
+  it('ends an awning short of a sign that stands out across it', () => {
+    const awning = { color: '#ff0000', out: 1.2, drop: 0.4 }, blade = { text: '', icon: 'cup', how: 'blade', size: 0.34, z: 3, x: -1.45 };
+    const bare = drawn([front(0, { width: 3, awning })]).cloth(), cut = drawn([front(0, { width: 3, awning, signs: [blade] })]).cloth();
+    expect(Math.min(...bare.map((c) => c.x))).toBeCloseTo(-1.6, 5);
+    expect(Math.min(...cut.map((c) => c.x))).toBeCloseTo(-1.45 + 0.06, 5);
+    expect(Math.max(...cut.map((c) => c.x))).toBeCloseTo(1.6, 5);
+  });
+});
+
+describe('the shop light of a house with fronts on one wall', () => {
+  it('still falls before its other street walls, which show their own shops', () => {
+    const spec = read([house(-8, 16, [{ at: [0, 22], kind: 'door', width: 1.1, lit: 0 }], { shops: true })]), a = areaOf(50, 100), ground = groundMap(spec, a);
+    const m = lampMap(spec, a, heightMap(spec, a, ground, () => 0), ground).flat, at = (e: number, n: number) => m[Math.floor(n + 50) * a.cells + Math.floor(e + 50)]!;
+    expect(at(-5, 11)).toBeGreaterThan(0.02);
+    expect(at(0, 23)).toBeLessThan(0.02);
+  });
+});
+
+describe('the back of a shop', () => {
+  it('has boxes and jars at a florist\'s and a grocer\'s, not the spines of a bookshop', () => {
+    const s = made(read([house(-6, 12, [front(0, { trade: 'flowers' })])]));
+    const shader = compiled(mesh(s, 'street-fronts')!).fragmentShader;
+    expect([TRADES[2], TRADES[5]]).toEqual(['flowers', 'grocery']);
+    expect(shader).toContain('float boxed = max(step(1.5, trade) * step(trade, 2.5), step(4.5, trade) * step(trade, 5.5));');
+    s.dispose();
+  });
+});

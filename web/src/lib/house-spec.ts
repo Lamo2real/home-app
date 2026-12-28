@@ -203,8 +203,8 @@ export type HouseSpec = {
 
 export const HOUSE_LIMITS = { points: 200, bodies: 8, materials: 32, windows: 32, openings: 3000, metres: 2000, list: 400, signs: 12, access: 12 } as const;
 
-/** A door panel's size, metres: across, up, and out of the wall. */
-export const ACCESS_SIZE = [0.12, 0.18, 0.04] as const;
+/** A door panel's size, metres: across, up, and out of the wall. Drawn larger than a real one, or nobody would make it out. */
+export const ACCESS_SIZE = [0.2, 0.32, 0.04] as const;
 /** The wall a door panel takes. */
 export const accessBox = ({ x, z }: Pick<HouseAccess, 'x' | 'z'>): { x: HouseSpan; z: HouseSpan } => ({
   x: [x - ACCESS_SIZE[0] / 2, x + ACCESS_SIZE[0] / 2], z: [z - ACCESS_SIZE[1] / 2, z + ACCESS_SIZE[1] / 2],
@@ -399,6 +399,8 @@ function readBody(v: unknown, at: string, names: Names, windows: Record<string, 
     const signs = maybe(g.signs, (l) => list(l, `${w}.signs`, HOUSE_LIMITS.signs).map((y, k): HouseSign => {
       const q = `${w}.signs[${k}]`, o = bag(y, q), text = cleanSign(o.text);
       if (!text) wrong(`${q}.text`, 'should be a few words');
+      // A board with nothing on it, else (lib/stroke-letters.ts has Latin capitals and digits).
+      if (strokeLetters(text).every((l) => !l.lines.length)) wrong(`${q}.text`, 'has no letter that can be drawn');
       return tidy<HouseSign>({
         text, x: num(o.x, `${q}.x`, -M, M), z: num(o.z, `${q}.z`, -M, M), size: num(o.size, `${q}.size`, 0.05, 1),
         board: maybe(o.board, (m) => names.material(m, `${q}.board`)), letters: names.material(o.letters, `${q}.letters`),

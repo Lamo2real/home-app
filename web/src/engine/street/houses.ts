@@ -12,7 +12,7 @@ import { STREET_FILES, plain, setOf, tile } from './assets';
 import { FRONT_ROOM, Fronts } from './fronts';
 import { KERB_M } from './ground';
 import { outside, type Quality, type StreetLight } from './light';
-import { hasKerb, toLine } from './maps';
+import { hasKerb, streetWall } from './maps';
 import { ROOM, shopGlass } from './shop-glass';
 import { createSignSheet } from './sign-sheet';
 import { Solid, chance, linear } from './solid';
@@ -321,17 +321,19 @@ export function buildHouses(spec: StreetSpec, light: StreetLight, quality: Quali
         if (L < 0.05) continue;
         const dx = (b[0] - a[0]) / L, dy = (b[1] - a[1]) / L, nx = dy, ny = -dx, mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
         // A wall that touches the next house has no windows.
-        const touching = inAnother(mx + nx * 1.4, my + ny * 1.4, id, tops[id]!), road = r === 0 && !touching ? nearestRoad(kerbs, mx, my) : null;
-        const street = !!road && road.d < road.width / 2 + 9 && L > 5, bays = Math.floor((L - 0.7) / w.bay + 0.25), door = street && bays >= 3 && !(h.shops && L < 9) ? Math.floor(bays / 2) : street && bays >= 1 ? bays - 1 : -9;
+        const touching = inAnother(mx + nx * 1.4, my + ny * 1.4, id, tops[id]!);
+        const street = r === 0 && !touching && streetWall(kerbs, a, b), bays = Math.floor((L - 0.7) / w.bay + 0.25), door = street && bays >= 3 && !(h.shops && L < 9) ? Math.floor(bays / 2) : street && bays >= 1 ? bays - 1 : -9;
         const foot = Math.min(0, groundAt(spec.ground, a[0], a[1]) - base, groundAt(spec.ground, b[0], b[1]) - base) - 0.6, blank = touching || L < 2.4;
-        const fronted = mine.get(a), owned = fronted?.b === b;
+        const fronted = mine.get(a);
+        const covered = fronted?.b === b ? fronts.wall({ house: id, base, a, dir: [dx, dy], out: [nx, ny], length: L, eaves: h.eaves, ground: w.ground, ledge: dressed && street && w.floors > 2 ? base + w.ground - 0.08 : null, pavement }, fronted.list, bits) : [];
+        // A wall whose fronts all had no room (a steep slope) keeps its own row.
+        const owned = covered.length > 0;
         // 2 and 3: a wall that owns its ground floor, on the street or on a yard.
         const at = (p: P2, u: number, v: number) => S.corner(p[0], base + v, -p[1], nx, 0, -ny, [u, v, blank ? -L : L, id], [door, owned ? (street ? 2 : 3) : street ? 1 : 0]);
         const ha = top.at(a), hb = top.at(b), ridge = top.between(a, b);
         const v0 = at(a, 0, foot), v1 = at(b, L, foot), v2 = at(b, L, hb), v3 = at(a, 0, ha);
         S.tri(v0, v1, v2); S.tri(v0, v2, v3);
         if (ridge) { const p: P2 = [a[0] + dx * ridge.t * L, a[1] + dy * ridge.t * L]; const v4 = at(p, ridge.t * L, ridge.y); S.tri(v3, v2, v4); }
-        const covered = owned ? fronts.wall({ house: id, base, a, dir: [dx, dy], out: [nx, ny], length: L, eaves: h.eaves, ground: w.ground, ledge: dressed && street && w.floors > 2 ? base + w.ground - 0.08 : null, pavement }, fronted.list, bits) : [];
         if (!near || touching || !free()) continue;
         // ---- what stands out from the wall
         const stone = dressed ? stoneFace(tint, seed) : linear(h.wall.color, 1.06), wallTone = [...stone, 0.9], put = (from: number, to: number, y: number, hy: number, out: number, tone: number[], skip = 'k') => bits.box(mx + dx * ((from + to) / 2 - L / 2) + nx * out / 2, base + y, -(my + dy * ((from + to) / 2 - L / 2) + ny * out / 2), (to - from) / 2, hy, out / 2, dx, -dy, [onWall(tone, [nx, ny])], skip);
@@ -466,11 +468,6 @@ export function boundsOf(r: readonly P2[]): Box { const b: Box = [Infinity, Infi
 const within = (b: Box, x: number, y: number) => x >= b[0] && x <= b[2] && y >= b[1] && y <= b[3];
 export function inRing(r: readonly P2[], x: number, y: number): boolean { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const p = r[i]!, q = r[j]!; if (p[1] > y !== q[1] > y && x < ((q[0] - p[0]) * (y - p[1])) / (q[1] - p[1]) + p[0]) c = !c; } return c; }
 export const middle = (r: readonly P2[]): P2 => { const b = boundsOf(r); return [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2]; };
-function nearestRoad(roads: StreetSpec['streets'], x: number, y: number): { d: number; width: number } | null {
-  let best: { d: number; width: number } | null = null;
-  for (const r of roads) { const d = toLine(r.line, x, y).d; if (!best || d - r.width / 2 < best.d - best.width / 2) best = { d, width: r.width + 2 * Math.max(...r.pavement) }; }
-  return best;
-}
 /** The same house as a plain block: four walls, no courtyards. */
 function boxed(h: StreetHouse): StreetHouse {
   const { c, u, hl, hw } = longBox(h.outline), at = (s: number, t: number): P2 => [c[0] + u[0] * s * hl - u[1] * t * hw, c[1] + u[1] * s * hl + u[0] * t * hw];

@@ -196,6 +196,16 @@ function frontTint(kelvin: number): readonly number[] {
 }
 export type LampLight = { /** Light on the flat ground. */ flat: Float32Array; /** Light at 5 m up, as an arrow toward where it comes from (east, north). */ east: Float32Array; north: Float32Array };
 /** The street lamps' light, stopped by the houses. One lamp 8 m up gives 1 straight below it. */
+/** Whether a wall of a house's outline is on a street: a road with a kerb runs close by, and the wall is wide enough to show its shops there (houses.ts). */
+export function streetWall(kerbs: StreetSpec['streets'], a: P2, b: P2): boolean {
+  if (Math.hypot(b[0] - a[0], b[1] - a[1]) <= 5) return false;
+  const x = (a[0] + b[0]) / 2, y = (a[1] + b[1]) / 2;
+  // The road whose edge is nearest.
+  let best = Infinity, reach = 0;
+  for (const r of kerbs) { const d = toLine(r.line, x, y).d - r.width / 2; if (d < best) { best = d; reach = Math.max(...r.pavement) + 9; } }
+  return best < reach;
+}
+
 export function lampMap(spec: StreetSpec, a: Area, h: Float32Array, ground: Float32Array, /** The shops' light goes in here, red, green and blue apart, and not into `flat`. */ shops?: Float32Array): LampLight {
   const n = a.cells, flat = new Float32Array(n * n), east = new Float32Array(n * n), north = new Float32Array(n * n);
   for (const l of spec.lamps) {
@@ -250,9 +260,10 @@ export function lampMap(spec: StreetSpec, a: Area, h: Float32Array, ground: Floa
       if (shops) for (let q = 0; q < 3; q++) shops[o * 3 + q]! += e * tint[q]!; else flat[o]! += e;
     }
   };
-  const spill = (ring: readonly P2[], power: number) => {
+  const spill = (ring: readonly P2[], power: number, /** Which walls have shop windows; without it, all. */ lit?: (p: P2, q: P2) => boolean) => {
     for (let k = 0; k < ring.length; k++) {
       const p = ring[k]!, q = ring[(k + 1) % ring.length]!, l = Math.hypot(q[0] - p[0], q[1] - p[1]), many = Math.floor(l / 4);
+      if (lit && !lit(p, q)) continue;
       for (let m = 0; m < many; m++) for (const side of [1, -1]) {
         const tint = SHOP_LIGHT[Math.floor(4 * (Math.abs(Math.sin(k * 12.9898 + Math.floor(m / 2) * 78.233 + p[0]) * 43758.5453) % 1))]!;
         const t = (m + 0.5) / many;
@@ -260,7 +271,7 @@ export function lampMap(spec: StreetSpec, a: Area, h: Float32Array, ground: Floa
       }
     }
   };
-  // A house whose ground floor is listed: only before its lit fronts, as wide as each and in its own colour.
+  // A wall whose ground floor is listed: only before its lit fronts, as wide as each and in its own colour.
   const before = (house: StreetHouse, f: StreetFront) => {
     const wall = f.lit > 0 ? wallAt(house, f.at) : null;
     if (!wall) return;
@@ -271,7 +282,14 @@ export function lampMap(spec: StreetSpec, a: Area, h: Float32Array, ground: Floa
       pool(f.at[0] + dx * t + dy, f.at[1] + dy * t - dx, (0.5 * (f.lit / 0.8) * f.width) / (4 * many), frontTint(f.warm));
     }
   };
-  for (const o of spec.houses) if (o.fronts) for (const f of o.fronts) before(o, f); else if (o.shops) spill(o.outline, 0.5);
+  // A house with fronts draws its own shops on the street walls that have none, and only there.
+  const kerbs = spec.streets.filter(hasKerb);
+  for (const o of spec.houses) {
+    if (!o.fronts) { if (o.shops) spill(o.outline, 0.5); continue; }
+    const fronted = new Set<P2>();
+    for (const f of o.fronts) { before(o, f); const wall = wallAt(o, f.at); if (wall) fronted.add(wall.a); }
+    if (o.shops) spill(o.outline, 0.5, (p, q) => !fronted.has(p) && streetWall(kerbs, p, q));
+  }
   if (spec.home) spill(spec.home.outline, 0.36);
   return { flat, east, north };
 }

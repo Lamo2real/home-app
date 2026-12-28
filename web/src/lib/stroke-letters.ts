@@ -1,7 +1,7 @@
 /**
  * Letters as lines, for the words that stand out of the home's own house (docs/BUILDING.md "Shops"): capitals, digits
- * and a few marks, each in a box one high. A letter with accents is drawn as the letter under them; what is not here is
- * left as a gap. Numbers only: how wide a text is (the file's check, lib/house-spec.ts) and what is drawn
+ * and a few marks, each in a box one high. Å, Ä and Ö are letters of their own, drawn lower under their ring or dots;
+ * any other accent is left off; what is not here is left as a gap. Numbers only: how wide a text is (the file's check, lib/house-spec.ts) and what is drawn
  * (engine/house) come from the same list.
  */
 
@@ -65,9 +65,21 @@ const LETTERS: Record<string, StrokeLetter> = {
 const SAME: Record<string, string> = { '\u2018': "'", '\u2019': "'", '\u2010': '-', '\u2011': '-', '\u2013': '-', '\u2014': '-' };
 const GAP_LETTER: StrokeLetter = { wide: 0.3, lines: [] };
 
-/** A text's letters as they are drawn: capitals, without their accents; a gap for what is not in the list. */
+/** How much of its height a letter keeps under a ring or dots. */
+const UNDER_DOTS = 0.72, UNDER_RING = 0.62;
+/** The letter made lower, with a ring or two dots over it: as wide as before. */
+function marked(of: StrokeLetter, mark: '\u030a' | '\u0308'): StrokeLetter {
+  const low = mark === '\u0308' ? UNDER_DOTS : UNDER_RING, c = of.wide / 2;
+  const over = mark === '\u0308'
+    ? [-1, 1].map((k) => [c + k * 0.13, 0.92, c + k * 0.13, 1])
+    : [Array.from({ length: 9 }, (_, i) => [c + 0.11 * Math.cos((i * Math.PI) / 4), 0.89 + 0.11 * Math.sin((i * Math.PI) / 4)]).flat()];
+  return { wide: of.wide, lines: [...of.lines.map((line) => line.map((v, i) => (i % 2 ? v * low : v))), ...over] };
+}
+const MARKED: Record<string, StrokeLetter> = { 'A\u030a': marked(LETTERS.A!, '\u030a'), 'A\u0308': marked(LETTERS.A!, '\u0308'), 'O\u0308': marked(LETTERS.O!, '\u0308') };
+
+/** A text's letters as they are drawn: capitals, Å, Ä and Ö with their marks, other accents left off; a gap for what is not in the list. */
 export const strokeLetters = (text: string): StrokeLetter[] =>
-  Array.from(text.toUpperCase().normalize('NFD').replace(/\p{M}/gu, ''), (c) => LETTERS[SAME[c] ?? c] ?? GAP_LETTER);
+  (text.toUpperCase().normalize('NFD').match(/\P{M}\p{M}*/gu) ?? []).map((g) => MARKED[g.slice(0, 2)] ?? LETTERS[SAME[g[0]!] ?? g[0]!] ?? GAP_LETTER);
 
 /** How wide a text is, in capital heights. */
 export const lettersWide = (letters: readonly StrokeLetter[]): number => Math.max(0, letters.reduce((n, l) => n + l.wide + LETTER_GAP, -LETTER_GAP));

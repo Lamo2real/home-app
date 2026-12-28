@@ -6,7 +6,7 @@
  * numbers, a row a front and a row a sign. A sign's words come from the sign sheet and go nowhere else.
  */
 import * as THREE from 'three';
-import type { P2, FrontAccess, FrontSign, StreetFront } from '../../lib/street-spec';
+import { leastHeight, type P2, type FrontAccess, type FrontSign, type StreetFront } from '../../lib/street-spec';
 import { drawsPlain } from '../light/no-card';
 import { CLEAR } from './clear';
 import { outside, type Quality, type StreetLight } from './light';
@@ -58,7 +58,15 @@ export type FrontWall = {
   pavement: (p: P2) => number;
 };
 
-type Put = { f: StreetFront; s: number; w: number; py: number; height: number; mL: number; mR: number; mT: number; cap: number; near: boolean; dist: number };
+type Put = {
+  f: StreetFront; s: number; w: number; height: number; mL: number; mR: number; mT: number; cap: number; near: boolean; dist: number;
+  /** The pavement: at its highest along the opening, which stands on that, and how far under it at its lowest. */
+  py: number; foot: number;
+  /** How far along the wall its signs may reach, and the signs that stand on this wall already. */
+  room: readonly [number, number]; taken: Taken[];
+};
+/** The wall a flat sign takes: metres along it, and heights in the street. */
+type Taken = { u0: number; u1: number; y0: number; y1: number };
 
 export class Fronts {
   private readonly s = new Solid({ frontAt: 4, frontId: 4 });
@@ -84,24 +92,34 @@ export class Fronts {
   wall(at: FrontWall, fronts: readonly StreetFront[], bits: Solid): [number, number][] {
     const { a, dir, length: L } = at;
     const list = fronts.map((f) => ({ f, s: Math.min(L, Math.max(0, (f.at[0] - a[0]) * dir[0] + (f.at[1] - a[1]) * dir[1])) })).sort((m, n) => m.s - n.s);
-    const spans: [number, number][] = [];
+    const spans: [number, number][] = [], taken: Taken[] = [];
     list.forEach(({ f, s }, k) => {
       const w = Math.min(f.width, L), before = list[k - 1], after = list[k + 1];
-      // The colour round an opening goes no further than half way to the next one, and never off its wall.
-      const free = (gap: number, shared: boolean) => (f.clad ? Math.max(0, Math.min(0.18, shared ? gap / 2 : gap)) : 0);
-      const mL = free(before ? s - w / 2 - (before.s + Math.min(before.f.width, L) / 2) : s - w / 2, !!before);
-      const mR = free(after ? after.s - Math.min(after.f.width, L) / 2 - (s + w / 2) : L - s - w / 2, !!after);
-      const py = at.pavement(f.at);
-      // On a slope the pavement may stand well over the house's own ground: the opening still ends under the first floor.
-      const height = Math.min(f.height, Math.max(0.4, at.base + Math.min(at.ground, at.eaves) + 0.6 - py - f.sill));
+      const gapL = before ? s - w / 2 - (before.s + Math.min(before.f.width, L) / 2) : s - w / 2;
+      const gapR = after ? after.s - Math.min(after.f.width, L) / 2 - (s + w / 2) : L - s - w / 2;
+      // The colour round an opening goes no further than half way to the next one, and never off its wall. Two that lie
+      // a little over each other are each cut half way, or they would flicker through one another.
+      const margin = (gap: number, shared: boolean) => (shared && gap < 0 ? gap / 2 : f.clad ? Math.max(0, Math.min(0.18, shared ? gap / 2 : gap)) : 0);
+      const mL = margin(gapL, !!before), mR = margin(gapR, !!after), mT = f.clad ? 0.12 : 0;
+      // On a slope it stands on the highest of the pavement along it, or the ground would cover a part of it. It still
+      // ends under the windows of the first floor and under the roof: the sill goes down first, then the height, and
+      // with too little left it is not there at all.
+      const ground = [s - w / 2, s, s + w / 2].map((u) => at.pavement([a[0] + dir[0] * u, a[1] + dir[1] * u])), py = Math.max(...ground);
+      const room = at.base + Math.min(at.eaves, at.ground + 0.6) - py - mT;
+      const sill = Math.min(f.sill, Math.max(0, room - f.height)), height = Math.min(f.height, room - sill);
       const dist = Math.hypot(f.at[0], f.at[1]), cap = dist < NEAR_M ? ONE_FRONT.near : dist < FAR_M ? ONE_FRONT.mid : ONE_FRONT.far;
       const spare = this.room - this.triangles - Math.max(0, this.pending - 1) * KEEP;
       this.pending = Math.max(0, this.pending - 1);
       const allow = Math.min(cap, Math.max(spare, Math.min(KEEP, this.room - this.triangles)));
-      if (allow < 2) return;
-      const put: Put = { f, s, w, py, height, mL, mR, mT: f.clad ? 0.12 : 0, cap: allow, near: dist < NEAR_M, dist };
+      if (allow < 2 || height < leastHeight(f.kind) - 1e-9) return;
+      // Beside a neighbour that has a name too, this one's stays on its own side of the middle between them.
+      const signRoom = [before?.f.signs.length ? Math.max(0.02, s - w / 2 - gapL / 2 + 0.01) : 0.02, after?.f.signs.length ? Math.min(L - 0.02, s + w / 2 + gapR / 2 - 0.01) : L - 0.02] as const;
+      const put: Put = { f: sill === f.sill ? f : { ...f, sill }, s, w, py, foot: Math.min(...ground) - py, height, mL, mR, mT, cap: allow, near: dist < NEAR_M, dist, room: signRoom, taken };
+      const signs = taken.length;
       this.front(at, put, bits);
-      spans.push([s - w / 2 - mL, s + w / 2 + mR]);
+      // A name wider than its front keeps the rain pipe off it too.
+      const mine = taken.slice(signs);
+      spans.push([Math.min(s - w / 2 - mL, ...mine.map((t) => t.u0)), Math.max(s + w / 2 + mR, ...mine.map((t) => t.u1))]);
     });
     return spans;
   }
@@ -119,7 +137,7 @@ export class Fronts {
   }
 
   private front(wall: FrontWall, put: Put, bits: Solid): void {
-    const { a, dir, out, house } = wall, { f, s, w, py, height, mL, mR, mT } = put, plain = drawsPlain();
+    const { a, dir, out, house } = wall, { f, s, w, py, foot, height, mL, mR, mT } = put, plain = drawsPlain();
     let used = 0;
     const can = (n: number) => used + n <= put.cap;
     /** Runs a piece that goes into `bits`, when its triangles still fit. */
@@ -154,7 +172,7 @@ export class Fronts {
     ]);
 
     // ---- the panel: down past the pavement where the opening or the colour round it goes to the ground, for a slope
-    const u0 = s - w / 2 - mL, u1 = s + w / 2 + mR, top = f.sill + height + mT, low = f.clad || f.sill < 0.01 || entrance ? -0.3 : f.sill;
+    const u0 = s - w / 2 - mL, u1 = s + w / 2 + mR, top = f.sill + height + mT, low = f.clad || f.sill < 0.01 || entrance ? foot - 0.3 : f.sill;
     flat(u0, u1, low, top, OUT, row, 0, (u, v) => [u - s, v, w, height]);
 
     // ---- the signs' faces come first: with too little room the rest goes before them
@@ -224,7 +242,7 @@ export class Fronts {
     if (f.awning) {
       // A name over the opening stays readable: the cloth hangs under its board.
       const over = signs.filter((o) => o.how !== 'blade' && o.how !== 'glass' && o.z0 + o.h / 2 > f.sill + height).map((o) => o.z0 - 0.02);
-      this.awning(wall, put, bits, Math.max(f.sill + height - 0.45, Math.min(f.sill + height + 0.04, ...over)), put.cap - used - handles - ledge, solid);
+      this.awning(wall, put, bits, Math.max(f.sill + height - 0.45, Math.min(f.sill + height + 0.04, ...over)), signs.filter((o) => o.how === 'blade'), put.cap - used - handles - ledge, solid);
     }
     if (!put.near) return this.done(used);
     const metal = [...linear('#c9ccd0'), 0.3], dark = [...linear('#2a2d30'), 0.4], stone = [...linear('#8d8a83'), 0.85];
@@ -251,8 +269,14 @@ export class Fronts {
   private done(used: number): void { this.most = Math.max(this.most, used); }
 
   /** Cloth over the opening, in stripes where there is room for them. */
-  private awning(wall: FrontWall, { f, s, w, py }: Put, bits: Solid, /** Its upper edge, over the pavement. */ upper: number, allow: number, solid: (n: number, make: () => void) => boolean): void {
-    const aw = f.awning!, { a, dir, out } = wall, from = Math.max(0.02, s - w / 2 - 0.1), to = Math.min(wall.length - 0.02, s + w / 2 + 0.1);
+  private awning(wall: FrontWall, { f, s, w, py }: Put, bits: Solid, /** Its upper edge, over the pavement. */ upper: number, blades: readonly { u: number; z0: number; h: number }[], allow: number, solid: (n: number, make: () => void) => boolean): void {
+    const aw = f.awning!, { a, dir, out } = wall;
+    let from = Math.max(0.02, s - w / 2 - 0.1), to = Math.min(wall.length - 0.02, s + w / 2 + 0.1);
+    // The cloth ends short of a sign that stands out across it: of the two sides the longer one stays.
+    for (const b of blades) {
+      if (b.u <= from - 0.06 || b.u >= to + 0.06 || b.z0 >= upper || b.z0 + b.h <= upper - aw.drop - 0.17) continue;
+      if (b.u - from < to - b.u) from = b.u + 0.06; else to = b.u - 0.06;
+    }
     const fits = Math.floor((allow - 4) / 8);
     if (fits < 1 || to - from < 0.3) return;
     // With little room the stripes are wider, never gone; an odd number begins and ends in the awning's own colour.
@@ -275,21 +299,37 @@ export class Fronts {
     });
   }
 
-  /** Where a sign stands on its wall and how big its board is. Null: letters alone that the sheet has no room for. */
-  private layOut(wall: FrontWall, { s, py }: Put, sign: FrontSign) {
+  /**
+   * Where a sign stands on its wall and how big its board is. Null: letters alone that the sheet has no room for, or no
+   * free place for it: two on one wall never lie over each other.
+   */
+  private layOut(wall: FrontWall, { s, py, room, taken }: Put, sign: FrontSign) {
     const place = this.sheet?.place(sign) ?? null, how = sign.how, board = how !== 'letters' && how !== 'glass';
     if (!place && !board) return null;
+    // Nothing hangs over the eaves, or climbs the windows of the floor above: where the pavement stands high on a slope the name comes down.
+    const roof = wall.base + Math.min(wall.eaves, wall.ground + 0.6) - py;
+    if (roof < 0.25) return null;
     const caps = place?.wide ?? Math.max(2, 0.7 * sign.text.length), pad = !board ? 0 : how === 'plate' ? 0.15 : 0.4, edge = board ? 0.1 : 0;
     // A board narrower than its words, or than the wall allows, has them smaller.
-    const most = Math.max(0.2, how === 'blade' ? 1.6 : wall.length - 0.04);
+    const [lo, hi] = room, most = Math.max(0.2, how === 'blade' ? 1.6 : hi - lo);
     let size = sign.size, w = Math.min(most, board && sign.wide !== null ? sign.wide : (caps + pad) * size);
     if (caps * size > w) size = w / (caps + pad);
-    // Nothing hangs over the eaves, or climbs the windows of the floor above: where the pavement stands high on a slope the name comes down.
-    const roof = Math.max(1, wall.base + Math.min(wall.eaves, wall.ground + 0.6) - py);
     if ((SIGN_ROW + 2 * edge) * size > roof) size = roof / (SIGN_ROW + 2 * edge);
     if (!board || sign.wide === null) w = Math.min(most, (caps + pad) * size);
-    const h = (SIGN_ROW + 2 * edge) * size, z0 = Math.min(roof - h, Math.max(0, sign.z - (SIGN_PAD + edge) * size));
-    const u = how === 'blade' ? Math.min(wall.length - 0.05, Math.max(0.05, s + sign.x)) : Math.min(wall.length - w / 2 - 0.02, Math.max(w / 2 + 0.02, s + sign.x));
+    const h = (SIGN_ROW + 2 * edge) * size;
+    let z0 = Math.min(roof - h, Math.max(0, sign.z - (SIGN_PAD + edge) * size));
+    const u = how === 'blade' ? Math.min(wall.length - 0.05, Math.max(0.05, s + sign.x)) : Math.min(hi - w / 2, Math.max(lo + w / 2, s + sign.x));
+    if (how !== 'blade') {
+      const beside = taken.filter((t) => Math.min(u + w / 2, t.u1) - Math.max(u - w / 2, t.u0) > 0.005);
+      const free = (z: number) => z >= 0 && z <= roof - h + 1e-9 && beside.every((t) => Math.min(py + z + h, t.y1) - Math.max(py + z, t.y0) <= 0.005);
+      // Over or under what is there already, the nearest to where it wanted to be.
+      if (!free(z0)) {
+        const other = beside.flatMap((t) => [t.y1 - py + 0.02, t.y0 - py - h - 0.02]).filter(free).sort((m, n) => Math.abs(m - z0) - Math.abs(n - z0))[0];
+        if (other === undefined) return null;
+        z0 = other;
+      }
+      taken.push({ u0: u - w / 2, u1: u + w / 2, y0: py + z0, y1: py + z0 + h });
+    }
     const left = -(w / size - caps) / 2;
     return { sign, how, board, place: place && place.w > 0 ? place : null, caps, size, w, h, z0, u, left, right: left + w / size, bottom: -edge, top: SIGN_ROW + edge };
   }
