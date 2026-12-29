@@ -15,6 +15,9 @@ A pack is one JSON and its pictures:
 are opaque: their size, depth, texts and numbers are checked, and the code that draws them checks what they mean. A spec
 points at a picture by its name in `files`.
 
+A home with no street in its pack can ask the map instead. That yes is saved with the home, so it counts on every
+device (docs/STREET.md "From the map", CONTRACT v1.32); this file is not needed for it.
+
 ## The place file
 
 What the owner adds: one **.zip**, or on a computer a **folder**, with either

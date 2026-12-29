@@ -443,8 +443,9 @@ void hsSurface() {
     float corner = smoothstep(0.0, 0.4, close_); hsOpen *= 1.0 - 0.6 * corner; c *= 1.0 - 0.45 * corner;
   }
   #endif
-  // The photo from above on a flat roof (a material whose joint colour says so).
-  if (D.z > 0.5 && hsPhotoU.w > 0.5) c = texture(hsPhoto, vec2(dot(hsPhotoU.xyz, vec3(vHsP.xz, 1.0)), dot(hsPhotoV.xyz, vec3(vHsP.xz, 1.0)))).rgb * 0.9 * mix(vec3(1.0), tone, 0.35);
+  // The photo from above gives a flat roof (a material whose joint colour says so) its real colour, and no more: read
+  // very coarsely, so no blurred picture lies in the roof like in a box, and the roof's own felt stays on it.
+  if (D.z > 0.5 && hsPhotoU.w > 0.5) c = mix(c, textureGrad(hsPhoto, vec2(dot(hsPhotoU.xyz, vec3(vHsP.xz, 1.0)), dot(hsPhotoV.xyz, vec3(vHsP.xz, 1.0))), vec2(0.06, 0.0), vec2(0.0, 0.06)).rgb * mix(vec3(1.0), tone, 0.35), 0.45);
   // Pressed flat onto the cut: what little of the floors below stands over it.
   // An upright face has no top to press: it keeps its own colour, or its last millimetre is a dark hairline round the house.
   hsFlat = step(hsCut + 1e-3, vHsY) * hsLid * step(0.5, abs(vHsN.y));

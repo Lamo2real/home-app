@@ -1624,6 +1624,28 @@ house.on('walk',    ({ on: boolean, roomId: string | null, outside?: boolean }) 
 While outside: `view` stays `'building'`; there are no `aim` or `wall` events; the floor of a `step` is `'stone'`;
 `walk()`, `goInside()` and `showBuilding()` do nothing. `pos` is in plan metres, as inside.
 
+## v1.32 (2026-12-29) One yes to the street, on every device
+
+The yes to asking OpenStreetMap for the street round the home (`docs/STREET.md` "From the map") was kept on each device.
+It is now kept with the home, in the layout's `building` (§5, v1.13):
+
+```ts
+streetOk?: boolean;   // the owner's answer for this building (its osmId only)
+```
+
+- `true`: every device signed in to the home may ask the map by itself; no second question. `false`: the owner took it
+  back; no device asks, none offers it on Home, and each forgets the street it kept. Absent: never said.
+- It is set only by the owner: a press that said what is sent and to whom (**Show them** on Home, **Find the street**
+  in Settings, saving the home's place). One other way: a device that was given its yes before this version writes `true`
+  once, over the layout it has just read, only when that is saved on the server, is not the example plan and says nothing.
+  A newer copy refuses it (`version_conflict`). It never writes over a `false`.
+- It stays with the building: moving the pin, turning, a new colour or floor keep it; another `osmId` starts without it.
+  It is not an undo step. In a merge of two devices it is merged apart from the rest of the building.
+- HTTP: `PUT /api/layout` takes a boolean or nothing (`400 invalid_request` otherwise). An older server drops the field,
+  and an older app leaves it out of what it saves; a device that saw the home keep the answer then offers it once more.
+- A device's own yes counts only until the server was seen to keep an answer for that building. Before a device asks again by itself (ten minutes after a
+  map that did not answer) it reads the layout again, and stops when it says no or the building or the place changed.
+
 ## v1.33 (2026-12-29) Automatic lamps
 
 Spec: `docs/DAYLIGHT.md` "Automatic". "Lights follow the daylight" (v1.7) grows into **Automatic**: with `auto`, the

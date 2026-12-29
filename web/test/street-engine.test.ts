@@ -629,3 +629,16 @@ it('with no moon up one side of the houses is a little paler, and still nothing 
   expect(u.stSunTo.value.y).toBeLessThan(0);
   l.dispose();
 });
+
+describe('the ground past the near part (docs/STREET.md "Far away")', () => {
+  it('still has its streets and green as one flat mesh, and only where there are any', () => {
+    const made = (areas: unknown[], streets: unknown[]) => createStreet({ spec: readStreet({ v: 1, areas, streets }).spec, sky: SKY, quality: 'high' });
+    const s = made([{ kind: 'grass', ring: [[400, 400], [440, 400], [440, 440], [400, 440]] }], [{ line: [[-500, 20], [500, 20]], width: 7, pavement: [2, 2] }]);
+    const mesh = s.group.getObjectByName('street-beyond') as THREE.Mesh;
+    expect(mesh.geometry.getAttribute('position').count).toBeGreaterThan(8);
+    s.dispose();
+    const small = made([], []);
+    expect(small.group.getObjectByName('street-beyond')).toBeUndefined();
+    small.dispose();
+  });
+});

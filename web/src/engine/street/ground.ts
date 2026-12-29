@@ -2,7 +2,7 @@
  * The ground of the street (docs/STREET.md "The ground"): the carriageway, the pavement 12 cm over it, a granite kerb
  * between them, painted lines, drains and covers, and the plain ground further out. Where the road ends is a map of
  * distances, so its edge is a clean curve however close you stand. Up close the ground wears tiling pictures; from
- * high up it wears the photo from above, when there is one.
+ * high up, where there is a photo from above, it is green where the photo is. Past the near part lie flat streets and green.
  */
 import * as THREE from 'three';
 import type { GroundPhoto } from '../../lib/aerial';
@@ -223,14 +223,17 @@ export function* buildGround(spec: StreetSpec, light: StreetLight, quality: Qual
 varying float vStUp; uniform sampler2D stPhoto; uniform vec4 stPhotoAt; uniform vec2 stPhotoTurn; uniform sampler2D stWide; uniform vec4 stWideAt; uniform vec2 stWideTurn;
 vec2 stPhotoUv(vec2 g, vec4 at, vec2 t) { vec2 q = g - at.xy; return vec2(t.x * q.x - t.y * q.y, t.y * q.x + t.x * q.y) * at.zw + 0.5; }
 float stIn(vec2 uv) { vec2 e = min(uv, 1.0 - uv); return smoothstep(0.0, 0.12, min(e.x, e.y)); }
-// The ground seen from high up: the photo, sharp first, wide round it, faded into what lies there at its rim. Its cars
-// and shadows are painted on, so it only comes with height: nothing of it below 26 m, not even from a window. By night
-// those painted shadows would be holes between the lamps: the drawn ground takes over.
+// The ground seen from high up, told by the photo where something grows: only its green is taken, never the picture
+// itself, or every roof on it would lie painted flat on the ground beside its house. Only with height, and by day.
+vec3 stGreen(vec3 c, vec3 p, float share) {
+  float grows = smoothstep(0.0, 0.025, p.g - max(p.r, p.b)), dark = dot(p, vec3(0.3, 0.6, 0.1));
+  return mix(c, vec3(0.085, 0.11, 0.045) * (0.6 + 2.4 * min(dark, 0.3)), grows * share);
+}
 vec3 stFromAbove(vec3 c, vec2 g, float share) {
   float high = share * smoothstep(26.0, 70.0, vStUp) * (1.0 - stNight); vec2 a = stPhotoUv(g, stWideAt, stWideTurn), b = stPhotoUv(g, stPhotoAt, stPhotoTurn);
   vec3 w = texture2D(stWide, a).rgb, p = texture2D(stPhoto, b).rgb;
-  if (stWideAt.z > 0.0) c = mix(c, w, stIn(a) * high);
-  if (stPhotoAt.z > 0.0) c = mix(c, p, stIn(b) * high);
+  if (stWideAt.z > 0.0) c = stGreen(c, w, stIn(a) * high * 0.6);
+  if (stPhotoAt.z > 0.0) c = stGreen(c, p, stIn(b) * high * 0.6);
   return c;
 }
 `;
@@ -574,6 +577,40 @@ vec3 stMirrored(vec2 from, vec3 d) {
   outerMesh.name = 'street-outer';
   group.add(outerMesh);
 
+  // Past the near part the streets, parks and water still show, or the houses out there would stand on blank ground: one
+  // flat mesh, painted in the order it is laid (no depth of its own, so nothing in it flickers).
+  const beyond: Mesh = { p: [], n: [], a: [], i: [] };
+  const out = (e: number, n: number) => Math.max(Math.abs(e), Math.abs(n)) > half - 8;
+  const flat = (ring: readonly P2[], color: readonly [number, number, number]) => {
+    const f = fillRing2(ring), v = beyond.p.length / 3;
+    for (const [e, n] of ring) { beyond.p.push(e, y(e, n) - 0.05, -n); beyond.n.push(0, 1, 0); beyond.a.push(...color); }
+    for (const [a, b, c] of f) beyond.i.push(v + a!, v + b!, v + c!);
+  };
+  for (const a of spec.areas) if (a.ring.some(([e, n]) => out(e, n)) && a.kind !== 'bed') flat(a.ring, a.kind === 'water' ? [0.03, 0.05, 0.07] : a.kind === 'grass' ? [0.085, 0.105, 0.045] : [0.2, 0.19, 0.17]);
+  // Every pavement first and then every carriageway: no pavement cuts a street where two meet.
+  for (const pass of [0, 1]) for (const s of spec.streets) {
+    if (!hasKerb(s)) continue;
+    const w = s.width / 2 + (pass ? 0 : (s.pavement[0] + s.pavement[1]) / 2), color: [number, number, number] = pass ? [0.075, 0.078, 0.082] : [0.23, 0.22, 0.2];
+    for (let i = 0; i + 1 < s.line.length; i++) {
+      const a = s.line[i]!, b = s.line[i + 1]!, l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (l < 0.1) continue;
+      const ux = (b[0] - a[0]) / l, uy = (b[1] - a[1]) / l, pieces = Math.ceil(l / 40);
+      for (let k = 0; k < pieces; k++) {
+        const s0 = (l * k) / pieces, s1 = (l * (k + 1)) / pieces, at = (t: number, side: number): P2 => [a[0] + ux * t - uy * side, a[1] + uy * t + ux * side];
+        if (out(...at((s0 + s1) / 2, 0))) flat([at(s0, -w), at(s1, -w), at(s1, w), at(s0, w)], color);
+      }
+    }
+  }
+  const beyondMat = outside(new THREE.MeshStandardMaterial({ roughness: 0.95, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 }), light, {
+    key: 'beyond', off: 0.2, uniforms: {}, vertexHead: 'attribute vec3 tone; varying vec3 vTone;', vertex: 'vTone = tone;', fragmentHead: 'varying vec3 vTone;',
+    color: 'diffuseColor.rgb = mix(vTone * (0.85 + 0.3 * stNoise(vStP.xz * 0.4)) * (1.0 - 0.35 * stWet), vec3(0.74, 0.77, 0.82), 0.75 * stSnow);',
+    light: 'stOpen *= 0.8;',
+  });
+  const beyondMesh = new THREE.Mesh(mesh(beyond, 'tone', 3), beyondMat);
+  beyondMesh.name = 'street-beyond';
+  beyondMesh.renderOrder = 1;
+  if (beyond.i.length) group.add(beyondMesh);
+
   let gone = false;
   const take = (u: { value: THREE.Texture | null }, t: THREE.Texture | null) => { if (gone) { t?.dispose(); return; } u.value?.dispose(); u.value = t; };
   /** The sharpest photo lies in the middle, a wide one round it. */
@@ -588,7 +625,7 @@ vec3 stMirrored(vec2 from, vec3 d) {
   };
   return {
     group, roads: { map: road, area: fine },
-    triangles: (near.i.length + kerb.i.length + marks.i.length + wide.i.length) / 3,
+    triangles: (near.i.length + kerb.i.length + marks.i.length + wide.i.length + beyond.i.length) / 3,
     setPhotos(photos, anisotropy) {
       const sharp = [...photos].sort((a, b) => (a.east - a.west) / a.image.width - (b.east - b.west) / b.image.width);
       for (const i of [0, 1] as const) lay(i, sharp[i]?.image ?? null, sharp[i] ?? { west: 0, east: 1, south: 0, north: 1 }, anisotropy);
@@ -605,9 +642,11 @@ vec3 stMirrored(vec2 from, vec3 d) {
     dispose() {
       gone = true;
       for (const t of [kindTex, overTex, roadTex, own.stTiles.value, own.stBumps.value, own.stPhoto.value, own.stWide.value]) t?.dispose();
-      for (const o of [nearMesh, kerbMesh, markMesh, outerMesh]) { o.geometry.dispose(); (o.material as THREE.Material).dispose(); }
+      for (const o of [nearMesh, kerbMesh, markMesh, outerMesh, beyondMesh]) { o.geometry.dispose(); (o.material as THREE.Material).dispose(); }
     },
   };
 }
+
+const fillRing2 = (ring: readonly P2[]): number[][] => THREE.ShapeUtils.triangulateShape(ring.map(([e, n]) => new THREE.Vector2(e, n)), []);
 
 function halfOf(m: Float32Array): Uint16Array { const out = new Uint16Array(m.length); for (let i = 0; i < m.length; i++) out[i] = THREE.DataUtils.toHalfFloat(m[i]!); return out; }

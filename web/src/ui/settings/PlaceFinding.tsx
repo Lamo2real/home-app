@@ -10,8 +10,8 @@ import { drawsStreet } from '../../engine/light/no-card';
 import { floorWords, levelsOf, outlineSize, readStartView, type BuildingCandidate, type P2 } from '../../lib/building';
 import { centreOf, choiceNames, metresOff, PlaceFinder, type Finding } from '../../lib/place-auto';
 import { playSound } from '../../lib/sound';
-import { findStreet, packStreetFits } from '../../lib/street-source';
-import { sayStreetYes } from '../../lib/street-yes';
+import { askLater } from '../../lib/street-ask';
+import { findStreet, mapIsSilent, packStreetFits } from '../../lib/street-source';
 import type { Store } from '../../state/store';
 import { navigate, useApp, useAppStore } from '../context';
 import { useHeading } from './headings';
@@ -43,9 +43,13 @@ export function finderFor(store: Store): PlaceFinder {
       if (s.mode === 'demo' || (s.place?.street && packStreetFits(s.place.street, building, site))) return 'got';
       if (!building.osmId || !drawsStreet()) return 'none';
       const street = await findStreet({ demo: false, mayAsk: true, building, site });
-      if (!street || store.get().me?.user.sub !== who) return 'failed';
-      sayStreetYes(building.osmId);
-      return 'got';
+      if (store.get().me?.user.sub !== who) return 'failed';
+      const home = store.streetHome(building.osmId, site);
+      // The save was the yes: a map that did not answer is asked again later in this visit. A home that has the yes
+      // already is asked again by the view (ui/useStreet.ts).
+      if (!street && mapIsSilent()) { if (!store.get().layout.building?.streetOk) askLater({ building, site }, home); return 'failed'; }
+      home.kept();
+      return street ? 'got' : 'none';
     },
   });
   let was: Finding['step'] | undefined;
@@ -71,7 +75,7 @@ export function PlaceSends({ id }: { id: string }) {
     <p className="set-help" id={id} data-testid="place-sends">
       {demo
         ? 'When you save your home’s place, Lumen shows how it finds your building. In the demo the buildings are made up: nothing is sent to the map.'
-        : 'When you save your home’s place, Lumen also finds your building and the street around it. The two numbers of your place are sent to OpenStreetMap’s free map server (overpass-api.de), and the photo from above comes from Esri, which is asked for the area around your home. Your name and address are not sent to them.'}
+        : 'When you save your home’s place, Lumen also finds your building and the street around it. The two numbers of your place are sent to OpenStreetMap’s free map server (overpass-api.de), and the photo from above comes from Esri, which is asked for the area around your home. Your name and address are not sent to them. Your other devices then ask for the same street.'}
     </p>
   );
 }
@@ -236,7 +240,7 @@ export function PlaceFinding() {
         <p className="loc-done" role="status"><span>{
           finding.kept ? (demo ? 'Your made-up building and street are ready.' : 'Your building is still the one you saved.')
             : readStartView() === 'home' ? 'Your building is saved.' : 'Your home now opens on your building.'}</span></p>
-        {finding.street === 'failed' && <p className="notice warn"><AlertTriangle size={16} /><span>Lumen couldn’t get the street from the map just now. In ten minutes you can ask again in My building.</span></p>}
+        {finding.street === 'failed' && <p className="notice warn"><AlertTriangle size={16} /><span>Lumen couldn’t get the street from the map just now. Lumen will try again by itself in ten minutes.</span></p>}
         {!finding.kept && (
           <p className="set-help">
             Lumen put your rooms in your building, by the dot.{' '}

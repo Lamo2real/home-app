@@ -67,6 +67,12 @@ describe('the map is asked once', () => {
     expect(f).toHaveBeenCalledTimes(1); expect(again).toEqual(first);
     await findStreet(wish(), ask(f, 91 * 86400_000)); expect(f).toHaveBeenCalledTimes(2);
   });
+  it('and anew when it was kept by an app that read the map differently', async () => {
+    const f = map(); await findStreet(wish(), ask(f));
+    const kept = [...db.dbs.values()][0]!.get('street')!;
+    for (const [k, v] of [...kept]) { expect(k.startsWith('1|'), 'raise RULES with lib/street-osm.ts').toBe(false); kept.delete(k); kept.set(k.replace(/^\d+/, '1'), v); }
+    await findStreet(wish(), ask(f)); expect(f).toHaveBeenCalledTimes(2);
+  });
   it('and again only for another building', async () => {
     const f = map(); await findStreet(wish(), ask(f)); await findStreet(wish({ building: { ...MAPPED, osmId: 'way/2' } }), ask(f)); expect(f).toHaveBeenCalledTimes(2);
   });

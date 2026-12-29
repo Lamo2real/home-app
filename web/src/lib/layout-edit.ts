@@ -367,7 +367,16 @@ export function setBuilding(l: HomeLayout, building: Building | null, northDeg?:
   }
   if (!l.site) return l;
   const site = northDeg === undefined ? l.site : { ...l.site, northDeg: normalizeNorth(northDeg) };
-  return touch(l, { site, building: structuredClone(building) });
+  // The answer about the street (CONTRACT v1.32) goes with that building on the map: the one the home has now counts,
+  // not what a draft still holds, and another building is asked about anew.
+  const next = structuredClone(building), had = l.building?.osmId === next.osmId ? l.building?.streetOk : undefined;
+  if (had === undefined) delete next.streetOk; else next.streetOk = had;
+  return touch(l, { site, building: next });
+}
+
+/** `l` with the answer about the street round its building `osmId` (CONTRACT v1.32); `l` itself when nothing changes. */
+export function withStreetAnswer(l: HomeLayout, osmId: string, ok: boolean): HomeLayout {
+  return l.building?.osmId === osmId && l.building.streetOk !== ok ? { ...l, building: { ...l.building, streetOk: ok } } : l;
 }
 
 /** Which way is north on the plan (clockwise from plan up). Needs a site: without one, nothing changes. */

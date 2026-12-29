@@ -51,16 +51,25 @@ parks, trees, lamps, crossings, benches within 260 m, and only houses up to 700 
 - **When:** never by itself, only after a press that has said what is sent and to whom: saving your home's place
   (docs/BUILDING.md "Saving your place"), or **Find the street around my home** in Settings, My building. The button
   shows for a building from the map when no place pack brings a street,
-  and only on a device that draws streets (`drawsStreet` in `engine/light/no-card.ts`). The yes is
-  kept on this device (`lumen.streetYes`, `lib/street-yes.ts`) for that one building; another building is asked about
-  anew, and **Forget the street** takes the yes and the kept street away. Somebody else signing in clears both.
-- **On a second device:** the yes is not shared, so a computer that was never asked shows only the flat photo from
-  above. Home then offers **Show them** once, saying what is sent (`ui/StreetOffer.tsx`); **Not now** is remembered for
-  that building (`lumen.streetNo`). It waits while Home has something to say about the home itself, and the welcome
-  card waits for it. A device that draws without its graphics card draws no street, and Settings says so.
+  and only on a device that draws streets (`drawsStreet` in `engine/light/no-card.ts`).
+- **One yes for the home:** the yes is saved with the home's building (`streetOk`, CONTRACT v1.32), for that one
+  building on the map, so every device signed in to the home asks by itself, with no second question. Another building is
+  asked about anew. The device that pressed also remembers it (`lumen.streetYes`, `lib/street-yes.ts`). A yes given
+  before the home kept it is passed to the home once, only over a saved layout that says nothing and is not the example.
+- **Taken back:** **Forget the street** writes a no for the home. Every device then forgets the street it kept, asks no
+  more, and does not offer it on Home; the button in Settings stays. Somebody else signing in clears the device's memory.
+- **A home never asked:** Home offers **Show them** once, saying what is sent and that the houses then show on all your
+  devices (`ui/StreetOffer.tsx`); **Not now** is remembered on that device for that building (`lumen.streetNo`). It waits
+  while Home has something to say about the home itself, and the welcome card waits for it. A device that draws without
+  its graphics card draws no street, and Settings says so.
+- **The map does not answer:** Home says so in one line, and Lumen asks again by itself after ten minutes, for as long as
+  the visit lasts (`lib/street-ask.ts`, `ui/useStreet.ts`). Before it does, it reads the home again: a no, another
+  building or another place ends it. The wait also holds over a reload. A map that answers with no streets is an answer.
+- **A home that kept an answer and says nothing now** (its building was removed and saved again) is offered anew, also
+  on a device that once said yes.
 - **What goes out:** the home's place to five decimals, as the building search already sends it. No cookies, no name.
-- **What is kept:** shapes and kinds. Names, addresses and house numbers are never read into the street.
-- **How often:** once. The street is kept on this device (IndexedDB `lumen-street`) for 90 days and is forgotten when
+- **What is kept:** shapes and kinds, on each device (the home keeps only the yes). Names, addresses and house numbers are never read into the street.
+- **How often:** once per device. The street is kept on this device (IndexedDB `lumen-street`) for 90 days and is forgotten when
   somebody else signs in. After a "no" the server is left alone for ten minutes, and an old street is used if there is one.
 - **What the map does not know** is filled in by plain rules, the same on every visit: floors like the houses around,
   calm wall colours, windows by the kind of house, cars along the kerb away from crossings, lamps every 27 m when the
@@ -174,10 +183,10 @@ own building, or against the house next door, has no line. On a slope the foot o
 ground is not, so one end of it lies a little under the ground, cut off in one clean line.
 It has the grain of its stone chips, and all that years do to it is fine or has a sharp edge (`WORN`): long thin cracks filled with tar (seen from the pavement only: from the air they would be lines of a pen), squares cut out and closed again, a joint along the parking lane. No broad soft clouds or blots: they look like soot, and like the shadow of a house, which has to stay the darkest thing on a road. Dirt gathers by the kerb, covers lie every dozen metres, fine nets of hair cracks show from close by, and a row of small stones runs along the kerb on both sides. Dashes run in the middle of the road only. Every parked car has a place of its own at the kerb: a line across at both ends with a short foot (`spec.cars`), never a line along or under it. Hatches lie in the pavement. Where the road ends is a map of distances, so its edge stays a clean curve up close.
 
-Tiling pictures cover the ground near you. **A photo from above** takes over between 26 and 70 m over the street, when
-there is one: at street height a photo's painted cars and shadows would look wrong. A street without its own photo uses
-the one the building already has (docs/BUILDING.md). The photo was taken in daylight, so at night it is not laid on at
-all: its painted shadows would be holes between the lamps, and the drawn ground takes over.
+Tiling pictures cover the ground near you. **A photo from above**, when there is one, tells between 26 and 70 m over the
+street where something grows: there the ground turns green. The picture itself is never laid on the ground. A street without its own photo uses
+the one the building already has (docs/BUILDING.md). The photo was taken in daylight, so at night it is not read at
+all.
 
 **Seen from the air** the ground is not one tone. By day asphalt and paving are a cool grey of their own, or a low sun would make them sand; the shade on them is cooler than the sun beside it. A road was laid load by load, each another grey with a straight joint; wheels polish two paler tracks along every lane, with a darker one between them. A pavement lies in strips (`PAVED`): kerb, small stones, slabs where people walk, small stones again up to the houses. Its slabs are nearly one grey (the picture's own chequers are toned down), each stretch from another year, and where somebody dug the hole is closed with asphalt, among the slabs: along the kerb, and cut straight across the way, however the street at the home runs (`streetWay`). A machine without a graphics card leaves all of this out.
 
@@ -345,6 +354,19 @@ iron posts with a bell-shaped head, or are low ones for a park. One stands on th
 `far.ts`. The town up to the skyline is one mesh of blocks with a hint of roofs and windows. Near and tall ones come
 first when there is not room for all. The nearer long blocks are rows of houses (`buildRow`): every 15.5 m another one, with a height, a colour,
 a roof (ridge, mansard or flat), a chimney and windows of its own size and spacing. Other near blocks have slanted roofs with three chimneys each, on a phone too.
+
+**From high up the town stays a town.** The haze is measured as if you stood lower: from 60 m up, most of the height is taken off the distance (`light.ts`).
+
+**A street from the map** (`lib/street-osm.ts`):
+
+- Courtyard blocks, driving streets, parks, woods and water are asked for as far out as the houses (700 m), not only 260 m. What is sent is the same: the home's place, rounded as before. The answer is bigger (about 12 % for a made-up dense town), under the same 32 MB limit.
+- Past the near ground, streets, parks and water are one flat mesh (`ground.ts`, `street-beyond`, one draw).
+- A far block round a courtyard is built as its wings, so no roof covers the yard.
+- Past 700 m the town goes on to about 1 km by a rule: the blocks of the outer part are mirrored over the rim. These are not real houses. Where there are few houses, nothing is added.
+- Within 180 m, courtyards and open spots between houses get a patch of grass, a tree or two and here and there a hedge, since the map seldom says what grows there.
+- More green and water than a street holds (300 areas): the nearest stay.
+
+**The photo from above** is never laid on the ground as a picture: a roof on it would lie flat beside its house. Where the photo is green, the ground is green.
 
 ## Weather and seasons
 

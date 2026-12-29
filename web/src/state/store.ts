@@ -23,7 +23,7 @@ import { matchRooms, placeLights, unlinkedCopy } from '../lib/placement';
 import { replaceable, roomsFromHue, swapsHome } from '../lib/rooms-from-hue';
 import {
   cleanFixture, elementExists, emptyLayout, followPiece, gatherLamps, History, JOIN_TOLERANCE, moveFixture as moveLayoutFixture, normalizeNorth,
-  setBuilding, setFixtureHeight, setFixtureRotation, setSite, settleLamps, standLamp, updateRoom, validLatitude, validLongitude, wallMount, withWindowIds,
+  setBuilding, setFixtureHeight, setFixtureRotation, setSite, settleLamps, standLamp, updateRoom, validLatitude, validLongitude, wallMount, withStreetAnswer, withWindowIds,
   type ElementRef, type Point,
 } from '../lib/layout-edit';
 import type { Provider } from '../providers/types';
@@ -42,6 +42,7 @@ import { fit, newClashes, REACH, tidy } from '../lib/fit';
 import { NO_SETUP, readSetup, type SetupKept, type StepId } from '../lib/setup';
 import { readItem, writeItem } from '../lib/storage';
 import { TIMEOUT_TEXT } from '../lib/timeout';
+import { notePassed, noteServerAnswer, sayStreetYes, streetYes, wasPassed } from '../lib/street-yes';
 import { dropUnsent, forgetUnsent, keepUnsent, readUnsent, type Kept, type Unsent } from '../lib/unsent';
 
 /** 'hue_busy': Hue said "too many requests" before the home ever loaded; the app tries again by itself. */
@@ -542,6 +543,22 @@ function mergeWalls(base: Wall[] | undefined, local: Wall[], next: Wall[]): Wall
   return result;
 }
 
+const withoutAnswer = (b: Building | undefined) => b && { ...b, streetOk: undefined };
+
+/**
+ * The answer about the street (CONTRACT v1.32) is merged apart from the rest of the building, so saying it never puts an
+ * older building back: one said here since `base` counts, else the server's.
+ */
+function keepStreetAnswer(next: HomeLayout, base: HomeLayout | null, local: HomeLayout, fresh: HomeLayout): void {
+  const id = next.building?.osmId;
+  if (!next.building || !id) return;
+  const of = (l: HomeLayout | null) => (l?.building?.osmId === id ? l.building.streetOk : undefined);
+  const mine = of(local), ok = base && mine !== undefined && mine !== of(base) ? mine : of(fresh) ?? mine;
+  if (ok === next.building.streetOk) return;
+  next.building = { ...next.building };
+  if (ok === undefined) delete next.building.streetOk; else next.building.streetOk = ok;
+}
+
 /**
  * Re-applies what changed locally since `base` (the last copy the server had) onto `fresh`
  * (what the server has now), so a genuine conflict keeps both devices' edits: additions and
@@ -560,13 +577,14 @@ export function rebaseLayout(base: HomeLayout | null, local: HomeLayout, fresh: 
       if (local.site) next.site = structuredClone(local.site); else delete next.site;
     }
     // The building as a whole too: it is placed together with north (docs/BUILDING.md).
-    if (canon(local.building) !== canon(base.building)) {
+    if (canon(withoutAnswer(local.building)) !== canon(withoutAnswer(base.building))) {
       if (local.building) next.building = structuredClone(local.building); else delete next.building;
     }
   } else {
     if (local.site && !fresh.site) next.site = structuredClone(local.site);
     if (local.building && !fresh.building) next.building = structuredClone(local.building);
   }
+  keepStreetAnswer(next, base, local, fresh);
   next.walls = mergeWalls(base?.walls, local.walls, next.walls);
   next.furniture = mergeById(base?.furniture, local.furniture, next.furniture).items;
 
@@ -960,7 +978,10 @@ export class Store {
       if (unsent ? !loaded || print(initial) !== print(loaded) : hue && initial !== layout && (loaded || linked)) {
         this.queueLayoutSave();
         if (others.length) this.keepOnDevice(); // one copy that holds them all, in place of theirs
-      } else this.settled();
+      } else {
+        this.settled();
+        if (loaded) this.passStreetYes();
+      }
       if (!linked) {
         this.enterUnlinked(true);
         if (dropped) this.say(NOT_PUT_TEXT);
@@ -1045,6 +1066,9 @@ export class Store {
     // Another device may have changed the order or a shortcut meanwhile.
     if (visible && this.state.status === 'ready') { this.refreshNow(); this.schedule(); void this.prefs.load(); }
     else if (this.pollTimer) { clearTimeout(this.pollTimer); this.pollTimer = null; }
+    // The yes to the street may have been given on another device while this one was away.
+    const { building } = this.state.layout;
+    if (visible && this.state.status === 'ready' && building?.osmId && building.streetOk === undefined) void this.readStreetAnswer().catch(() => {});
     this.syncLive();
   }
 
@@ -1774,6 +1798,83 @@ export class Store {
     return changed;
   }
 
+  /**
+   * The owner's yes to asking the map for the street round this building, or its taking back (docs/STREET.md "From the
+   * map"): kept with the home, so every device has it (CONTRACT v1.32), and on this device. Never an undo step.
+   */
+  sayStreet(osmId: string, yes: boolean): void {
+    if (this.provider.kind === 'demo') return;
+    sayStreetYes(yes ? osmId : null);
+    notePassed(osmId);
+    this.answerStreet(osmId, yes);
+  }
+
+  private answerStreet(osmId: string, yes: boolean) {
+    if (withStreetAnswer(this.state.layout, osmId, yes) === this.state.layout) return;
+    this.anchorHistory();
+    this.history.map((step) => withStreetAnswer(step, osmId, yes));
+    this.applyLayout({ ...this.history.present, version: this.state.layout.version }, !this.holdSave);
+  }
+
+  /** What the press for the street needs of this home (lib/street-ask.ts). */
+  streetHome(osmId: string, site: { lat: number; lon: number }) {
+    return { kept: () => this.sayStreet(osmId, true), still: () => this.streetStill(osmId, site) };
+  }
+
+  /**
+   * Before the map is asked again by itself: whether the home, here and on the server just now, still wants the street
+   * round this building at this place. It throws when the server cannot be read.
+   */
+  async streetStill(osmId: string, site: { lat: number; lon: number }): Promise<boolean> {
+    const here = () => { const { building: b, site: s } = this.state.layout; return b?.osmId === osmId && b.streetOk !== false && s?.lat === site.lat && s.lon === site.lon; };
+    if (!here()) return false;
+    const fresh = await this.readStreetAnswer();
+    if (fresh && !this.unsaved && fresh.building?.osmId !== osmId) return false;
+    return here();
+  }
+
+  /** The answer another device gave since this one read the home is taken, unless something was said here meanwhile. */
+  private async readStreetAnswer(): Promise<HomeLayout | null> {
+    if (this.provider.kind !== 'hue') return null;
+    const fresh = await this.provider.getLayout();
+    noteServerAnswer(fresh);
+    const id = fresh?.building?.osmId, said = fresh?.building?.streetOk;
+    const of = (l: HomeLayout | null) => (l?.building && l.building.osmId === id ? l.building.streetOk : undefined);
+    if (!id || said === undefined || this.state.layout.building?.osmId !== id || said === of(this.state.layout) || of(this.state.layout) !== of(this.savedLayout)) return fresh;
+    if (!said) sayStreetYes(null);
+    this.anchorHistory();
+    this.history.map((step) => withStreetAnswer(step, id, said));
+    if (this.savedLayout) this.savedLayout = withStreetAnswer(this.savedLayout, id, said);
+    this.set({ layout: { ...this.history.present, version: this.state.layout.version } });
+    return fresh;
+  }
+
+  /**
+   * A yes this device was given before the home kept it goes to the home, once: over the copy the server just gave, and
+   * only that copy. Another device's newer one refuses it (the version), and the next visit looks again.
+   */
+  private passStreetYes() {
+    const { layout } = this.state, id = layout.building?.osmId;
+    if (this.provider.kind !== 'hue' || layout.placeholder || this.unsaved || this.saving || !id
+      || layout.building!.streetOk !== undefined || !streetYes(id) || wasPassed(id)) return;
+    const sent = withStreetAnswer(layout, id, true);
+    this.saving = this.provider.saveLayout(sent).then((saved) => {
+      notePassed(id);
+      noteServerAnswer(saved);
+      this.savedLayout = { ...sent, version: saved.version };
+      this.set({ layout: { ...this.state.layout, version: saved.version } });
+      // Said otherwise meanwhile (taken back): that stands.
+      if (this.state.layout.building?.streetOk === undefined) {
+        this.anchorHistory();
+        this.history.map((step) => withStreetAnswer(step, id, true));
+        this.set({ layout: { ...this.history.present, version: saved.version } });
+      }
+    }, (e: unknown) => { console.warn('Lumen: the yes to the street stays on this device for now', e); }).finally(() => {
+      this.saving = null;
+      if (this.saveAgain) { this.saveAgain = false; void this.saveLayoutNow(); }
+    });
+  }
+
   /** Whether north was set when the home's location was last forgotten (so Undo can bring it back). */
   private northBeforeForget = false;
 
@@ -2326,6 +2427,7 @@ export class Store {
       this.keepOnDevice();
       try {
         const saved = await this.provider.saveLayout(sent);
+        noteServerAnswer(saved);
         this.savedLayout = { ...sent, version: saved.version };
         const same = sameContent(sent, this.state.layout);
         this.set({ layout: { ...this.state.layout, version: saved.version } });
@@ -2387,6 +2489,7 @@ export class Store {
   /** The server's copy, checked. Null when it has none. */
   private async readLayout(): Promise<HomeLayout | null> {
     const loaded = await this.provider.getLayout();
+    noteServerAnswer(loaded);
     return loaded && settleLamps(withCleanBuilding(withCleanSite(loaded)));
   }
 
