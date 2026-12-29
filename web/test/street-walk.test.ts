@@ -227,3 +227,22 @@ describe('the sample street', () => {
     expect(w.stats.looked).toBeLessThan(w.stats.solids / 8);
   });
 });
+
+describe('the camera and a parked car', () => {
+  // Parked across the street, 2 m behind you as you look at your own wall.
+  const van = { at: [0, -9], angle: 90, kind: 'van' };
+  const s = walk({ cars: [van] }), road = -6;
+  it('passes over it, and does not come into your neck', () => {
+    const me: Point = [0, 7.2], near = s.near(me), rig = moveRig({ ...near.camera, solid: near.camera.solid.map((b) => ({ ...b, y0: b.y0 - s.height(...me), y1: b.y1 - s.height(...me) })) }, near.walk, ownEyes(me), me, 0, -0.14, { camera: 'third', aspect: 1.6, dt: 0.016, instant: true });
+    expect(rig.arm).toBeGreaterThan(2.5);
+  });
+  it('rides over its roof, comes down again beside it, and is no higher than the ground asks elsewhere', () => {
+    expect(s.floor(0, 9)).toBeGreaterThan(road + 2.3);
+    // Just past it, where the camera is when you stand close before the car, it still rides over the roof.
+    expect(s.floor(0, 9 - 0.95 - 1)).toBeGreaterThan(road + 2.3);
+    expect(s.floor(0, 9 - 0.95 - 2.8)).toBeCloseTo(s.height(0, 5.25) + 0.3);
+    expect(s.floor(20, 9)).toBeCloseTo(s.height(20, 9) + 0.3);
+    // No steps in it on the way down.
+    for (let z = 4; z < 9; z += 0.05) expect(Math.abs(s.floor(0, z + 0.05) - s.floor(0, z))).toBeLessThan(0.2);
+  });
+});

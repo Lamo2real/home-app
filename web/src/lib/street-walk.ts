@@ -11,7 +11,8 @@
 import { enuToPlan, planToEnu, type P2 } from './building';
 import { distance, pointInPolygon, type Point } from './layout-edit';
 import { BODY, GROWN, HANGS, KERB_M, THING, baseOf, hasKerb, pieces, toLine } from './street-sizes';
-import { groundAt, type StreetCar, type StreetSpec, type StreetThing, type ThingKind } from './street-spec';
+import { groundNet } from './street-ground';
+import { type StreetCar, type StreetSpec, type StreetThing, type ThingKind } from './street-spec';
 import type { Block, CameraWorld, Vec3 } from './third-person';
 import { isFree, pushOut, WALK, yawTowards, type Footprint, type Seg, type WalkWorld } from './walk';
 
@@ -32,11 +33,15 @@ export interface StreetWalkInput {
   middle: Point;
   /** How far from there you can walk, m. */
   radius: number;
+  /** How finely the ground is drawn (engine/street/ground.ts). */
+  quality?: 'high' | 'low';
 }
 
 export interface StreetWalk {
   /** Scene y of what you stand on. */
   height(x: number, z: number): number;
+  /** The lowest the camera behind you goes there: over the ground, and over the roof of a car. */
+  floor(x: number, z: number): number;
   /** What is round you. Camera blocks are in scene y. Cached; made anew once you are 3 m from where it was made. */
   near(at: Point): { walk: WalkWorld; camera: CameraWorld };
   /** Where you begin, and the way you face. Null: nowhere on the street is free. */
@@ -59,6 +64,12 @@ const LOW_M = 2.9;
 const HEAD_M = 2.2, LEASH = 1.5;
 /** How much of its width a crown or a parasol has as a block. */
 const SHARE = 0.9;
+/**
+ * A car holds the camera's arm only up to this high over the road, m: under your eyes, so the camera behind you passes
+ * over it rather than into your neck. Over a car, and for `BESIDE` m round it (the camera is often just past the car
+ * that stands behind you), it rides `ROOF` over its roof, then comes down (`SLOPE`).
+ */
+const CAR_ARM = 1.2, CAR_ROOF = 1.48, ROOF = 0.6, BESIDE = 1.1, SLOPE = 1.5, GROUND_M = 0.3;
 /** Half how wide and deep a person is: THING has the size of the soft dark under one, which is far wider. */
 const PERSON = 0.25;
 const PEOPLE: ReadonlySet<ThingKind> = new Set(['walker', 'person', 'caller']);
@@ -140,11 +151,15 @@ export function streetWalk(input: StreetWalkInput): StreetWalk {
       roads.add({ a, b, half }, Math.min(a[0], b[0]) - half, Math.min(a[1], b[1]) - half, Math.max(a[0], b[0]) + half, Math.max(a[1], b[1]) + half);
     });
   }
+  const net = groundNet(spec, input.quality ?? 'high');
   const height = (x: number, z: number): number => {
     const [e, n] = planToEnu([x, z], spot.northDeg, spot.origin);
     const road = roads.round(e, n, 0).some((r) => toSeg([e, n], r.a, r.b) < r.half);
-    return spot.ground + groundAt(spec.ground, e, n) + (road ? 0 : KERB_M);
+    return spot.ground + net.height(e, n) + (road ? 0 : KERB_M);
   };
+  const roofs = grid<{ box: Footprint; top: number }>();
+  const floor = (x: number, z: number): number =>
+    roofs.round(x, z, 3).reduce((y, r) => Math.max(y, r.top + ROOF - SLOPE * Math.max(0, toBox([x, z], r.box) - BESIDE)), height(x, z) + GROUND_M);
 
   const solids = grid<Solid>(), blocks = grid<Block>(), walls: Block[] = [];
   const seg = (a: Point, b: Point, r = 0.1): void => {
@@ -188,12 +203,13 @@ export function streetWalk(input: StreetWalkInput): StreetWalk {
   for (const area of spec.areas) if (area.kind === 'water') ring(area.ring.map((p) => toPlan(...p)), (a, b) => seg(a, b));
 
   /** Something that stands on the ground, if it is drawn: its footprint and, if it can hide you, how high it is. */
-  const stands = (at: Point, hw: number, hd: number, axis: Point, high: number | null): boolean => {
+  const stands = (at: Point, hw: number, hd: number, axis: Point, high: number | null, roof: number | null = null): boolean => {
     const ground = height(...at);
     if (hidden(at[0], at[1], Math.max(hw, hd), ground + 0.4)) return false;
     const b: Footprint = { c: at, hw, hd, cos: axis[0], sin: -axis[1] };
     solids.add({ box: b }, ...bounds(b));
     if (high !== null) block({ ...b, y0: ground, y1: ground + high });
+    if (roof !== null) roofs.add({ box: b, top: ground + roof }, ...bounds(b));
     return true;
   };
   /**
@@ -218,7 +234,7 @@ export function streetWalk(input: StreetWalkInput): StreetWalk {
   for (const c of input.cars) {
     const body = BODY[c.kind];
     // Width across the way it faces, length along it.
-    stands(toPlan(...c.at), 0.95, 2.3 * body[0], way(c.angle + 90), 1.5 + body[1]);
+    stands(toPlan(...c.at), 0.95, 2.3 * body[0], way(c.angle + 90), Math.min(CAR_ARM, 1.5 + body[1]), CAR_ROOF + body[1] + body[2]);
   }
   for (const t of spec.trees) {
     const at = toPlan(...t.at), half = t.kind === 'bush' ? t.crown : 0.35;
@@ -304,5 +320,5 @@ export function streetWalk(input: StreetWalkInput): StreetWalk {
     return null;
   };
 
-  return { height, near, start, stats, crosses: (a, b) => walls.some((k) => through(k, a, b)) };
+  return { height, floor, near, start, stats, crosses: (a, b) => walls.some((k) => through(k, a, b)) };
 }

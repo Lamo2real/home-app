@@ -6,6 +6,7 @@
  */
 import * as THREE from 'three';
 import type { GroundPhoto } from '../../lib/aerial';
+import { FINE, groundNet, RECESS, wallFoot } from '../../lib/street-ground';
 import { groundAt, ownHouses, type AreaKind, type P2, type StreetSpec } from '../../lib/street-spec';
 import { KERB_M } from '../../lib/street-sizes';
 import { drawsPlain } from '../light/no-card';
@@ -15,7 +16,7 @@ import { boundsOf } from './houses';
 import { outside, type Quality, type StreetLight } from './light';
 import { areaOf, contours, EDGE_RAMP, fillRing, hasKerb, readMap, roadMap, shareRing, simplify, toLine, type Area } from './maps';
 
-export { KERB_M };
+export { KERB_M, wallFoot };
 const LAYERS = ['asphalt', 'slabs', 'setts', 'gravel', 'grass'] as const;
 /** Metres one picture covers, its own mean colour, and the colour it should have here. */
 const TILE = { asphalt: [2.5, '#747473', '#5e5f60'], slabs: [1.8, '#908c85', '#a29d95'], setts: [1, '#8a8680', '#85817b'], gravel: [2, '#aeaaa1', '#a2998a'], grass: [1.4, '#5e6a3a', '#5b6146'] } as const;
@@ -46,11 +47,23 @@ const mesh = (m: Mesh, name: string, size: number): THREE.BufferGeometry => {
  * with asphalt, straight along the joints.
  */
 const PAVED = /* glsl */ `if (vLevel > 0.5 && stKerb < 7.0) {
-    float e = 0.02 + 0.5 * fwidth(stKerb), back = smoothstep(2.32 - e, 2.32 + e, stKerb) * (1.0 - smoothstep(5.4, 5.6, stKerb)), px = max(fwidth(stG.x), fwidth(stG.y));
+    float e = 0.02 + 0.5 * fwidth(stKerb), back = smoothstep(2.32 - e, 2.32 + e, stKerb) * (1.0 - smoothstep(5.4, 5.6, stKerb)), along_ = dot(stG, stAlong), px = fwidth(along_);
     float strip = stW[1] * back; stW[2] += strip; stW[1] -= strip;
-    vec2 at = stG / vec2(12.6, 10.8) + vec2(0.37, 0.61), id = floor(at), lo = floor((0.08 + 0.4 * vec2(stHash(id + 3.0), stHash(id + 8.0))) * vec2(42.0, 36.0)) * 0.3, size = vec2(1.2, 1.2) + floor(vec2(stHash(id + 14.0), stHash(id + 20.0)) * vec2(11.0, 9.0)) * 0.3, p = fract(at) * vec2(12.6, 10.8) - lo, in2 = min(p, size - p);
-    float dug = step(0.6, stHash(id + 31.0)) * smoothstep(-px, px, min(in2.x, in2.y)), from1 = stW[1] * dug, from2 = strip * dug; stW[1] -= from1; stW[2] -= from2; stW[0] += from1 + from2;
+    // A patch keeps to the slabs: along the kerb on one side and the other, and cut straight across the way. Along the world's own axes it would lie askew on a street that runs at another angle.
+    float u_ = along_ / 12.6 + 0.37, id = floor(u_), lo = floor((0.08 + 0.4 * stHash(vec2(id, 3.0))) * 42.0) * 0.3, len = 1.2 + floor(stHash(vec2(id, 14.0)) * 11.0) * 0.3, p = fract(u_) * 12.6 - lo;
+    float near_ = 0.72 + 0.3 * floor(stHash(vec2(id, 8.0)) * 3.0), far_ = min(2.32, near_ + 0.9 + 0.3 * floor(stHash(vec2(id, 20.0)) * 4.0));
+    float dug = step(0.6, stHash(vec2(id, 31.0))) * smoothstep(-px, px, min(p, len - p)) * smoothstep(-e, e, min(stKerb - near_, far_ - stKerb)), from1 = stW[1] * dug; stW[1] -= from1; stW[0] += from1;
   }`;
+
+/** Which way the street at the home runs, as a unit way on the ground: that of its piece of line nearest the home's pin; east without a street. */
+export function streetWay(spec: StreetSpec): [number, number] {
+  let best = Infinity, way: [number, number] = [1, 0];
+  for (const s of spec.streets.filter(hasKerb)) for (let i = 0; i + 1 < s.line.length; i++) {
+    const a = s.line[i]!, b = s.line[i + 1]!, l = Math.hypot(b[0] - a[0], b[1] - a[1]), d = toLine([a, b], 0, 0).d;
+    if (l > 0.5 && d < best) { best = d; way = [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; }
+  }
+  return way;
+}
 
 const WORN = /* glsl */ `{
       float chips = stNoise(stG * 29.0) - 0.5, grit = stNoise(stG * 11.0 + 3.0) - 0.5;
@@ -82,51 +95,7 @@ const WORN = /* glsl */ `{
       stC *= 1.0 + 0.16 * smoothstep(0.55, 0.8, along) * (1.0 - smoothstep(0.9, 1.5, along)) * stNoise(stG * vec2(0.8, 0.7) + 33.0);
     }`;
 
-/**
- * Along the walls of the home's own building the ground runs as one clean line, so a door, a gate or a wall stands on it
- * with no teeth and no dips: within `from` metres of a wall the height is that along the wall, read just outside it
- * every metre and smoothed; `to` metres out it is the ground's own again.
- */
-const FOOT = { from: 0.6, to: 3, out: 0.6, every: 1, smooth: 2 } as const;
-/** How fine the ground is cut near those walls, metres. */
-const FOOT_CUT: Record<Quality, number> = { high: 0.625, low: 1.25 };
-
-export function wallFoot(spec: StreetSpec): { distance: (e: number, n: number) => number; height: (e: number, n: number) => number } {
-  const y = (e: number, n: number) => groundAt(spec.ground, e, n);
-  const houses = ownHouses(spec);
-  const within = (p: P2) => houses.some((h) => inside(h.rings[0]!, p) && !h.rings.slice(1).some((r) => inside(r, p)));
-  const walls = houses.flatMap((h) => h.rings.flatMap((ring) => ring.flatMap((a, i) => {
-    const b = ring[(i + 1) % ring.length]!, l = Math.hypot(b[0] - a[0], b[1] - a[1]);
-    if (l < 0.05) return [];
-    const ux = (b[0] - a[0]) / l, un = (b[1] - a[1]) / l, side = within([(a[0] + b[0]) / 2 - un * 0.05, (a[1] + b[1]) / 2 + ux * 0.05]) ? -1 : 1;
-    const count = Math.max(1, Math.ceil(l / FOOT.every)), read = Array.from({ length: count + 1 }, (_, k) => y(a[0] + (ux * l * k) / count - un * side * FOOT.out, a[1] + (un * l * k) / count + ux * side * FOOT.out));
-    // As many to one side as to the other, so a slope stays the slope it is up to the wall's ends.
-    const heights = read.map((_, k) => { const w = Math.min(FOOT.smooth, k, count - k); let sum = 0; for (let j = k - w; j <= k + w; j++) sum += read[j]!; return sum / (2 * w + 1); });
-    return [{ a, ux, un, l, heights }];
-  })));
-  const nearest = (e: number, n: number) => {
-    let d = Infinity, wall = -1, along = 0;
-    walls.forEach((w, i) => {
-      const t = Math.max(0, Math.min(w.l, (e - w.a[0]) * w.ux + (n - w.a[1]) * w.un)), far = Math.hypot(e - w.a[0] - w.ux * t, n - w.a[1] - w.un * t);
-      if (far < d) { d = far; wall = i; along = t / w.l; }
-    });
-    return { d, wall, along };
-  };
-  return {
-    distance: (e, n) => nearest(e, n).d,
-    height(e, n) {
-      const { d, wall, along } = nearest(e, n), own = y(e, n);
-      if (d >= FOOT.to) return own;
-      const h = walls[wall]!.heights, at = along * (h.length - 1), k = Math.min(h.length - 2, Math.floor(at)), line = h[k]! + (h[k + 1]! - h[k]!) * (at - k);
-      const share = THREE.MathUtils.smoothstep(d, FOOT.from, FOOT.to);
-      return line + (own - line) * share;
-    },
-  };
-}
-
 export type Ground = { group: THREE.Group; triangles: number; load: (anisotropy: number) => Promise<void>; setPhotos: (photos: readonly GroundPhoto[], anisotropy: number) => void; dispose: () => void; roads: { map: Float32Array; area: Area } };
-
-const FINE: Record<Quality, [half: number, cells: number, grid: number]> = { high: [190, 760, 2.5], low: [150, 400, 5] };
 
 /** Built a piece at a time: whoever runs it may let the page draw in between. */
 export function* buildGround(spec: StreetSpec, light: StreetLight, quality: Quality): Generator<void, Ground> {
@@ -139,18 +108,9 @@ export function* buildGround(spec: StreetSpec, light: StreetLight, quality: Qual
   for (const o of ownHouses(spec)) fillRing(fine, o.rings, (i) => { covered[i] = 1; });
 
   // ---- the two levels
-  const near: Mesh = { p: [], n: [], a: [], i: [] }, n = Math.round((half * 2) / grid), at = new Map<number, number>();
-  // Near the home building's walls a cell is cut finer and follows `wallFoot`.
-  const foot = wallFoot(spec), cut = Math.max(1, Math.ceil(grid / FOOT_CUT[quality])), fineN = n * cut, step = grid / cut, cutCells = new Set<number>();
-  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) if (foot.distance(-half + (i + 0.5) * grid, -half + (j + 0.5) * grid) < FOOT.to + grid * 0.75) cutCells.add(j * n + i);
-  const whole = (i: number, j: number) => i >= 0 && j >= 0 && i < n && j < n && !cutCells.has(j * n + i);
-  /** The height at a corner of the fine net. On a side shared with a cell that is not cut it lies on that cell's straight side, or a slit would show. */
-  const high = (I: number, J: number): number => {
-    const e = -half + I * step, o = -half + J * step, ri = I % cut, rj = J % cut, i = Math.floor(I / cut), j = Math.floor(J / cut);
-    if (ri && !rj && (whole(i, j) || whole(i, j - 1))) { const a = foot.height(e - ri * step, o), b = foot.height(e - ri * step + grid, o); return a + ((b - a) * ri) / cut; }
-    if (rj && !ri && (whole(i, j) || whole(i - 1, j))) { const a = foot.height(e, o - rj * step), b = foot.height(e, o - rj * step + grid); return a + ((b - a) * rj) / cut; }
-    return foot.height(e, o);
-  };
+  const near: Mesh = { p: [], n: [], a: [], i: [] }, net = groundNet(spec, quality), n = net.n, at = new Map<number, number>();
+  // Near the home building's walls a cell is cut finer (lib/street-ground.ts, which walking goes by too).
+  const { foot, cut, step, isCut, high } = net, fineN = n * cut;
   const corner = (I: number, J: number, level: 0 | 1): number => {
     const k = ((J * (fineN + 1) + I) << 1) | level;
     let v = at.get(k);
@@ -171,9 +131,10 @@ export function* buildGround(spec: StreetSpec, light: StreetLight, quality: Qual
     }
   };
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-    if (hidden(-half + i * grid, -half + j * grid)) continue;
-    if (!cutCells.has(j * n + i)) squares(i * cut, j * cut, cut);
-    else for (let v = 0; v < cut; v++) for (let u = 0; u < cut; u++) squares(i * cut + u, j * cut + v, 1);
+    const under = hidden(-half + i * grid, -half + j * grid);
+    if (!isCut(i, j)) { if (!under) squares(i * cut, j * cut, cut); }
+    // Under the house it is still drawn a little way in: a garage or a gate set back in its wall would stand over a hole.
+    else for (let v = 0; v < cut; v++) for (let u = 0; u < cut; u++) if (!under || foot.distance(-half + (i * cut + u + 0.5) * step, -half + (j * cut + v + 0.5) * step) < RECESS) squares(i * cut + u, j * cut + v, 1);
   }
 
   yield;
@@ -253,7 +214,7 @@ export function* buildGround(spec: StreetSpec, light: StreetLight, quality: Qual
   const own = {
     stTiles: { value: plainLayers(LAYERS.map((k) => TILE[k][1])) as THREE.Texture }, stBumps: { value: plainLayers(LAYERS.map(() => null)) as THREE.Texture },
     stRoad: { value: roadTex }, stKinds: { value: kindTex }, stOver: { value: overTex }, stFine: { value: new THREE.Vector3(fine.x0, fine.y0, 1 / fine.size) },
-    stScale: { value: LAYERS.map((k) => 1 / TILE[k][0]) },
+    stScale: { value: LAYERS.map((k) => 1 / TILE[k][0]) }, stAlong: { value: new THREE.Vector2(...streetWay(spec)) },
     stTint: { value: LAYERS.map((k) => { const want = lin(TILE[k][2]), have = lin(TILE[k][1]); return new THREE.Vector3(want.r / have.r, want.g / have.g, want.b / have.b); }) },
     stPhoto: { value: null as THREE.Texture | null }, stPhotoAt: { value: new THREE.Vector4(0, 0, 0, 0) }, stPhotoTurn: { value: new THREE.Vector2(1, 0) },
     stWide: { value: null as THREE.Texture | null }, stWideAt: { value: new THREE.Vector4(0, 0, 0, 0) }, stWideTurn: { value: new THREE.Vector2(1, 0) },
@@ -279,7 +240,7 @@ vec3 stFromAbove(vec3 c, vec2 g, float share) {
     vertexHead: 'attribute float level; varying float vLevel; varying vec3 vStE; varying vec3 vStO; varying float vStUp; varying vec3 vStEye;',
     vertex: `vStEye = transpose(mat3(modelMatrix)) * ((modelMatrix * vec4(vStP, 1.0)).xyz - cameraPosition); vLevel = level; vStE = normalMatrix * vec3(1.0, 0.0, 0.0); vStO = normalMatrix * vec3(0.0, 0.0, -1.0); ${UP}`,
     fragmentHead: /* glsl */ `
-varying float vLevel; varying vec3 vStE; varying vec3 vStO; varying vec3 vStEye;
+varying float vLevel; varying vec3 vStE; varying vec3 vStO; varying vec3 vStEye; uniform vec2 stAlong;
 uniform highp sampler2DArray stTiles; uniform highp sampler2DArray stBumps; uniform sampler2D stRoad; uniform sampler2D stKinds; uniform sampler2D stOver; uniform vec3 stFine; uniform float stScale[5]; uniform vec3 stTint[5];
 ${PHOTO}
 // A thin line: d metres from its middle, half_ its half width. Thinner than a pixel it only grows fainter.

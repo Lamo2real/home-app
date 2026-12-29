@@ -143,7 +143,9 @@ export function WalkHud({ house, aim, coarse, stick, sheet, bigMap = false, onBi
   const words = outside
     ? coarse
       ? 'Drag to look around. Use the stick to walk.'
-      : `Move the mouse to look around. W A S D to walk, Shift to run. ${vKey} ${locks ? 'Esc frees the mouse; Esc again to leave.' : 'Esc to leave.'}`
+      : locks
+        ? `Move the mouse to look around. W A S D to walk, Shift to run. ${vKey} Esc frees the mouse; Esc again to leave.`
+        : `Move the mouse to look. Keep it near an edge to turn round. W A S D to walk, Shift to run. ${vKey} Esc to leave.`
     : coarse
     ? 'Drag to look around. Use the stick to walk. Tap a lamp to turn it on or off. Tap a wall to measure it.'
     : locks
@@ -181,7 +183,7 @@ export function WalkHud({ house, aim, coarse, stick, sheet, bigMap = false, onBi
   return (
     <>
       {/* Freed by Esc, the computer's own arrow is back: nothing else that looks like a pointer then. */}
-      {!freed && <div className="walk-dot" data-aim={!outside && !!aim && !near} data-arrow={arrow || undefined} aria-hidden="true">{arrow && <Arrow />}</div>}
+      {!freed && !outside && <div className="walk-dot" data-aim={!!aim && !near} data-arrow={arrow || undefined} aria-hidden="true">{arrow && <Arrow />}</div>}
       {/* Always there, so a screen reader hears each lamp as it comes under the dot. */}
       <div className="walk-aim-live" role="status" aria-live="polite">
         {!outside && aim && !card && (

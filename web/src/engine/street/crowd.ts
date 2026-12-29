@@ -7,6 +7,8 @@
 import * as THREE from 'three';
 import { groundAt, ownHouses, seasonOf, type CarKind, type P2, type Season, type StreetCar, type StreetLamp, type StreetSpec, type StreetThing, type StreetTree, type ThingKind } from '../../lib/street-spec';
 import { STREET_FILES, geometryOf, pack, plain, tile } from './assets';
+import { KEY_GLSL } from '../../lib/keypad';
+import { LOOK } from './pack';
 import { BODY, GROWN, KERB_M, THING, pieces } from '../../lib/street-sizes';
 import { keptOut } from './keep';
 import { drawsPlain } from '../light/no-card';
@@ -15,7 +17,7 @@ import { PAST } from '../light/shared';
 import { outside, type Quality, type StreetLight } from './light';
 import { hasKerb, readMap, toLine, type Area } from './maps';
 import { HIDDEN, pickLevels, type Kind } from './levels';
-import { TINT, airBike, bin, bollard, bush, cabinet, cafe, container, dome, farBike, farCafe, farCar, farPerson, flowers, hedge, lampStandIn, litter, parkLamp, pergola, pine, planter, post, reader, ready, sandpit, shelter, sign, signal, swing, table, treeStandIn, wheelie } from './shapes';
+import { READER_KEYS, TINT, airBike, bin, bollard, bush, cabinet, cafe, container, dome, farBike, farCafe, farCar, farPerson, flowers, hedge, lampStandIn, litter, parkLamp, pergola, pine, planter, post, reader, ready, sandpit, shelter, sign, signal, swing, table, treeStandIn, wheelie } from './shapes';
 import { CAR_COLOR, CAR_FRAGMENT_HEAD, CAR_LAST, CAR_SHAPE, CAR_VERTEX, CAR_VERTEX_HEAD, carMark } from './paint';
 import { Solid, chance } from './solid';
 import { driving } from './traffic';
@@ -222,8 +224,8 @@ ${rich ? CAR_SHAPE : ''}
   else if (abs(look.z - 8.0) < 0.5) { float ax = transformed.z > 0.0 ? 1.33 : -1.33; transformed.z += ax * (body.x - 1.0); }
   else { transformed.z *= body.x; transformed.y += body.z + max(0.0, transformed.y - 0.93) * body.y; }`;
   const things = outside(new THREE.MeshStandardMaterial(), light, {
-    key: 'things', rise: '1.2', off: 0.5, vertexHead: 'attribute vec4 tone; attribute vec4 look; attribute vec4 body; varying vec3 vTone; varying vec3 vLook; varying vec3 vPaint;' + (rich ? CAR_VERTEX_HEAD : ''), shape: bodyShape,
-    vertex: 'vTone = tone.rgb; vLook = look.xyz; vPaint = instanceColor; if (body.w < -0.5 && body.z >= 3.0 && abs(look.z - 11.0) < 0.5) vLook.z = 13.0;' + (rich ? CAR_VERTEX : ''), fragmentHead: 'varying vec3 vTone; varying vec3 vLook; varying vec3 vPaint; float stMirror; float stPane; vec3 stGlow;' + (rich ? CAR_FRAGMENT_HEAD : ''),
+    key: 'things', rise: '1.2', off: 0.5, vertexHead: 'attribute vec4 tone; attribute vec4 look; attribute vec4 body; varying vec3 vTone; varying vec3 vLook; varying vec3 vPaint; varying vec2 vKeyAt;' + (rich ? CAR_VERTEX_HEAD : ''), shape: bodyShape,
+    vertex: 'vTone = tone.rgb; vLook = look.xyz; vKeyAt = position.xy; vPaint = instanceColor; if (body.w < -0.5 && body.z >= 3.0 && abs(look.z - 11.0) < 0.5) vLook.z = 13.0;' + (rich ? CAR_VERTEX : ''), fragmentHead: 'varying vec3 vTone; varying vec3 vLook; varying vec3 vPaint; varying vec2 vKeyAt; float stMirror; float stPane; vec3 stGlow;' + KEY_GLSL + (rich ? CAR_FRAGMENT_HEAD : ''),
     color: /* glsl */ `
   { ${rich ? 'stCoat = 0.0; stGlassy = 0.0; stThrough = 0.0;' : ''} stPane = 0.0; float kind = floor(vLook.z + 0.5); vec3 c = vTone; stMirror = 0.0; stGlow = vec3(0.0);
     if (kind == 1.0) { c *= vPaint; stMirror = 0.95; }
@@ -238,12 +240,15 @@ ${rich ? CAR_SHAPE : ''}
     else if (kind == 11.0) { float w = fract(dot(vPaint, vec3(13.1, 47.7, 91.3))); c *= w < 0.34 ? vec3(0.018, 0.012, 0.009) : w < 0.66 ? vec3(0.05, 0.028, 0.014) : w < 0.8 ? vec3(0.17, 0.115, 0.05) : w < 0.88 ? vec3(0.11, 0.035, 0.014) : vec3(0.2, 0.195, 0.19); }
     else if (kind == 12.0) { float w = fract(dot(vPaint, vec3(61.7, 23.9, 53.3))); c *= w < 0.5 ? vec3(0.58, 0.34, 0.24) : w < 0.75 ? vec3(0.44, 0.25, 0.16) : w < 0.9 ? vec3(0.24, 0.12, 0.07) : vec3(0.1, 0.05, 0.03); }
     else if (kind == 13.0) { float w = fract(dot(vPaint, vec3(83.1, 11.9, 41.3))); c *= w < 0.3 ? vec3(0.12, 0.055, 0.025) : w < 0.5 ? vec3(0.025) : w < 0.65 ? vec3(0.22, 0.05, 0.04) : w < 0.8 ? vec3(0.05, 0.09, 0.12) : vec3(0.3, 0.24, 0.15); } // a bag, a scarf
+    else if (kind == ${LOOK.key}.0) { // a key of the post's pad, with its digit (shapes.ts, reader)
+      int at = int(vLook.y + 0.5); vec2 mid = vec2(float(at - (at / 3) * 3) * ${READER_KEYS.x[2].toFixed(3)} - ${READER_KEYS.x[2].toFixed(3)}, ${READER_KEYS.y.toFixed(3)} + float(3 - at / 3) * ${READER_KEYS.rise.toFixed(3)}), q = (vKeyAt - mid) / 0.015;
+      c = mix(c, vec3(0.012), stKeyMark(q, at, max(fwidth(q.x), fwidth(q.y)) * 0.7)); }
     if (kind > 8.5 && kind < ${TINT}.5) c += stNight * vec3(0.02, 0.022, 0.026) * (1.0 - smoothstep(0.02, 0.1, max(c.r, max(c.g, c.b)))); // black cloth is a dark grey once a lamp falls on it
     ${rich ? CAR_COLOR : ''}
     c = mix(c, vec3(0.8, 0.83, 0.88), stSnow * smoothstep(0.55, 0.85, vStN.y) * (kind == 5.0 ? 0.0 : 0.93));
     stMirror *= 1.0 - 0.85 * stSnow * smoothstep(0.55, 0.85, vStN.y);
     diffuseColor.rgb = c; }`,
-    rough: 'roughnessFactor = clamp(vLook.x / 255.0, 0.45, 1.0); metalnessFactor = vLook.y / 255.0 * 0.5 * (1.0 - stPane);', glow: /* glsl */ `
+    rough: 'roughnessFactor = clamp(vLook.x / 255.0, 0.45, 1.0); metalnessFactor = vLook.z > 14.5 ? 0.0 : vLook.y / 255.0 * 0.5 * (1.0 - stPane);', glow: /* glsl */ `
   // A lamp's milk glass: the bulb shines through its middle, the holder it hangs from is a shadow over that, and toward the rim the light falls off and grows warmer. No part of it is one flat white.
   if (vLook.z > 4.5 && vLook.z < 5.5) { vec3 g = normalize(normal); float k = clamp(abs(dot(g, normalize(vViewPosition))), 0.0, 1.0), bulb = 1.0 - smoothstep(0.12, 0.62, length(g.xy * vec2(1.35, 0.95) - vec2(0.0, -0.06)));
     float held = (1.0 - smoothstep(0.1, 0.2, abs(g.x))) * smoothstep(0.24, 0.42, g.y), under = smoothstep(0.72, 0.95, -vStN.y);

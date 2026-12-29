@@ -474,10 +474,12 @@ to add or see them (docs/WINDOW-VIEWS.md). Seen from behind, the windows of the 
 
 ## Outside
 
-Walk about on the street round your building, seen from behind, as you do inside.
+Walk about on the street round your building, seen from behind, as you do inside. You walk the street side: you can't go
+into a yard or through an archway, so doors, gates and code pads that face a courtyard cannot be walked up to.
 
 - **Getting out.** In the Outside view, once the 3D street stands (docs/STREET.md), a key says **Walk outside**. It is in
-  the middle, over the scenes and the credit. A device that draws no street has no key. Press it and you stand on the
+  the middle, over the scenes and the credit. It comes once the first picture is ready. On a short phone it waits while the
+install card or the update note is up. A device that draws no street has no key. Press it and you stand on the
   pavement in front of a door of your building, facing it (a door first, then a gate, then the garage, the one nearest the
   home's middle; never a door in a yard that no street reaches). With no way in that will do, you stand on the pavement by
   the nearest street, facing home.
@@ -488,19 +490,22 @@ Walk about on the street round your building, seen from behind, as you do inside
 - **What stops you.** Houses and your own building, water, parked cars, tree trunks, lamp posts, people, benches, bins and
   the other things on the street. Flower beds and a sandpit are flat: you walk over them. Low leaves and a cafe's parasol
   stop only the camera. What is not drawn because it would stand in your home is not there to stop you either.
-- **The ground.** You follow it up and down the hill, and step up from the road onto the pavement.
-- **How far.** About 95 m from home (65 m on a small or slow device). There you simply stop.
-- **The camera** never goes into a building. Against a wall, or with a parked car close behind you, it comes close; very
-  close, you are not drawn, as inside. Where a cherry's leaves or a parasol hang about your head it stays within about
+- **The ground.** You follow it as it is drawn, up and down the hill, and step up from the road onto the pavement.
+- **Code pads** have their digits, so you can read them from a metre off. Nothing is pressed.
+- **How far.** About 95 m from home (65 m on a phone or a slow device). There you simply stop.
+- **The camera** never goes into a building. Against a wall it comes close; very close, you are not drawn, as inside. A
+  parked car behind you does not pull it in: close by a parked car it rides just over its roof (higher by a van) and
+  looks down at you. Where a cherry's leaves or a parasol hang about your head it stays within about
   1.3 m behind you, so they don't hide you.
-- **On the screen** the top says **Outside**. There is no small map, no lamp to switch, no scenes and no wall to measure.
-  The credit line stays.
+- **On the screen** the top says **Outside**. There is no dot in the middle, no small map, no lamp to switch, no scenes and
+  no wall to measure. The credit line stays. A room pressed in the side bar takes you in to it.
 - **Back.** Esc (twice with a locked mouse) or **Leave** takes you to the Outside view, and the keyboard is on **Walk
   outside** again.
 - **Still is free.** While you stand and nothing changes, nothing is drawn. You cast no shadow from the sun out here; the
   soft shade at your feet goes with you.
 - The hint: phone "Drag to look around. Use the stick to walk."; computer "Move the mouse to look around. W A S D to walk,
-  Shift to run. V to see through your own eyes. Esc frees the mouse; Esc again to leave."
+  Shift to run. V to see through your own eyes. Esc frees the mouse; Esc again to leave." With a mouse that is not locked
+  it says "Move the mouse to look. Keep it near an edge to turn round.", as indoors.
 - **Not there, on purpose:** walking out through your own door from inside; going into a building, a yard or through an
   archway; pressing the code pad; cars or people that move; coming back outside after a reload.
 
@@ -510,7 +515,8 @@ The engine's part is `walkOutside`, `outsideReady` and the `outside` event (CONT
 
 - `web/src/lib/street-walk.ts`: walking outside, pure: what is solid, what the camera stays out of, what you stand on and
   where you begin (`web/test/street-walk.test.ts`). `web/src/lib/street-sizes.ts`: the sizes of the street's things, shared
-  with what draws them. `web/test/engine-walk-outside.test.ts` tests it in the engine, `web/e2e/outside.spec.ts` in the browser.
+  with what draws them; `web/src/lib/street-ground.ts`: the height of the ground, shared the same way; `web/src/lib/keypad.ts`:
+  what is on a code pad's keys. `web/test/engine-walk-outside.test.ts` tests it in the engine, `web/e2e/outside.spec.ts` in the browser.
 - `web/src/lib/walk.ts`: pure walking rules (where you start, how far a step goes, what is in the way, how far a
   locked mouse move turns: `lockedLook`, how fast the mouse at an edge turns: `edgeLook`). Tested in `web/test/walk.test.ts`.
 - `web/src/lib/third-person.ts`: walking seen from behind: how you speed up, turn and stride, where the camera may be, what

@@ -69,7 +69,7 @@ export class Shape {
   /** A flat round plate that looks to the south. */
   disc(x: number, y: number, z: number, r: number, c: Tone, n = 16, kind: number = LOOK.plain): this { const m = this.more(c, 0.6, kind), v: number[] = []; for (let i = 0; i < n; i++) { const w = (i / n) * Math.PI * 2; v.push(this.s.corner(x + Math.cos(w) * r, y + Math.sin(w) * r, z, 0, 0, 1, ...m)); } for (let i = 1; i + 1 < n; i++) this.s.tri(v[0]!, v[i]!, v[i + 1]!); return this; }
   /** A flat rectangle that looks to the south, `w` wide and `h` high. */
-  plate(x: number, y: number, z: number, w: number, h: number, c: Tone, rough = 0.7, kind: number = LOOK.plain): this { this.s.face([[x - w / 2, y - h / 2, z], [x + w / 2, y - h / 2, z], [x + w / 2, y + h / 2, z], [x - w / 2, y + h / 2, z]], ...this.more(c, rough, kind)); return this; }
+  plate(x: number, y: number, z: number, w: number, h: number, c: Tone, rough = 0.7, kind: number = LOOK.plain, note = 0): this { this.s.face([[x - w / 2, y - h / 2, z], [x + w / 2, y - h / 2, z], [x + w / 2, y + h / 2, z], [x - w / 2, y + h / 2, z]], ...this.more(c, rough, kind, note / 255)); return this; }
   /** A flat rectangle that looks up, `w` wide and `d` deep. */
   top(x: number, y: number, z: number, w: number, d: number, c: Tone, rough = 0.7, kind: number = LOOK.plain): this { this.s.face([[x - w / 2, y, z + d / 2], [x + w / 2, y, z + d / 2], [x + w / 2, y, z - d / 2], [x - w / 2, y, z - d / 2]], ...this.more(c, rough, kind)); return this; }
   /** A wheel: a drum that lies across, from `x0` to `x1`. */
@@ -340,13 +340,16 @@ export function wheelie(far = false): THREE.BufferGeometry {
   for (const k of [-1, 1]) s.wheel(k * 0.29 - 0.03, k * 0.29 + 0.03, 0.1, -0.24, 0.1, tyre).rod([k * 0.22, 1.02, -0.32], [k * 0.22, 1.05, -0.39], 0.016, DARK, 0.6);
   return s.rod([-0.25, 1.05, -0.39], [0.25, 1.05, -0.39], 0.018, DARK, 0.6).done();
 }
-/** A post with a keypad for a drive: twelve keys, a field for a tag with a wave on it, and a small green light. No digits are ever shown. */
+/** Where the keys of the post's pad are: the three across, the lowest row and from row to row, metres. */
+export const READER_KEYS = { x: [-0.036, 0, 0.036], y: 1.235, rise: 0.033 } as const;
+/** A post with a keypad for a drive: twelve keys with their digits, a field for a tag with a wave on it, and a small green light. */
 export function reader(far = false): THREE.BufferGeometry {
   const s = new Shape();
   if (far) return s.pole(0, 0, 1.2, 0, 0.045, 0.045, OWN_DIM, 3, 0.5, TINT, 0, false).pole(0, 1.2, 1.46, 0, 0.09, 0.09, OWN, 4, 0.5, TINT).done();
   s.box(0, 0.01, 0, 0.18, 0.02, 0.18, DARK, 0.8).box(0, 0.61, 0, 0.07, 1.2, 0.07, OWN_DIM, 0.5, TINT);
   s.box(0, 1.33, 0, 0.16, 0.26, 0.07, OWN, 0.5, TINT).box(0, 1.475, 0.01, 0.18, 0.03, 0.11, DARK, 0.5).plate(0, 1.325, 0.036, 0.13, 0.22, BLACK, 0.5);
-  for (let row = 0; row < 4; row++) for (const x of [-0.036, 0, 0.036]) s.plate(x, 1.235 + row * 0.033, 0.037, 0.027, 0.024, PALE, 0.5);
+  // Which key it is goes with each (the second number of its look, where the others have their metal): crowd.ts writes its digit.
+  for (let row = 0; row < 4; row++) for (const [col, x] of READER_KEYS.x.entries()) s.plate(x, READER_KEYS.y + row * READER_KEYS.rise, 0.037, 0.027, 0.024, PALE, 0.5, LOOK.key, (3 - row) * 3 + col);
   s.plate(-0.008, 1.395, 0.037, 0.082, 0.052, linear('#3c4449'), 0.4);
   for (let k = 0; k < 3; k++) s.plate(-0.022 + k * 0.014, 1.395, 0.038, 0.005, 0.014 + k * 0.012, PALE, 0.5);
   return s.plate(0.048, 1.42, 0.037, 0.012, 0.012, linear('#2ad08a'), 0.3, LOOK.head).done();

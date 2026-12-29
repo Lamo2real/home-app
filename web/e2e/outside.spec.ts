@@ -82,3 +82,24 @@ test('walk outside: the key, out on the pavement, a few steps, still, and back',
   await page.screenshot({ path: `${SHOTS}/outside-back-${info.project.name}.png` });
   expect(errors).toEqual([]);
 });
+
+test('walk outside: the install card stands over the key, not on it', async ({ page }, info) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.addInitScript(() => { localStorage.setItem('lumen.street', 'on'); localStorage.setItem('lumen.startView', 'building'); });
+  await page.goto('/?demo=1&nudge=1');
+  const out = page.getByRole('button', { name: 'Walk outside', exact: true }), card = page.getByTestId('welcome');
+  await expect(out).toBeVisible({ timeout: 120_000 });
+  await expect(card).toBeVisible({ timeout: 30_000 });
+  await expect.poll(async () => { const c = (await card.boundingBox())!, k = (await out.boundingBox())!; return c.y + c.height <= k.y + 0.5 || c.x >= k.x + k.width || c.x + c.width <= k.x; }).toBe(true);
+  await page.screenshot({ path: `${SHOTS}/outside-card-${info.project.name}.png` });
+
+  if (!isPhone(info)) return;
+
+  // A short phone: no room for both, so the card keeps its own place and the key waits for it.
+  await page.setViewportSize({ width: 320, height: 568 });
+  await expect(out).toBeHidden();
+  const key = page.locator('.walk-out');
+  await expect.poll(async () => { const c = (await card.boundingBox())!, k = (await key.boundingBox())!; return c.y + c.height > k.y; }).toBe(true);
+  await page.getByRole('button', { name: 'Not now' }).click();
+  await expect(out).toBeVisible();
+});

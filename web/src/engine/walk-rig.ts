@@ -61,10 +61,16 @@ const FEET: readonly Sole[] = [{ x: -0.115, z: -0.12, up: 0, turn: 0.3 }, { x: 0
 const LIFT = { rate: 12, there: 0.002 } as const;
 /** And the camera stays at least this far over the ground under it, m. */
 const OVER_GROUND = 0.3;
+/** The nearest the camera is taken to be when it tilts down for having been raised, m. */
+const RAISED_FROM = 1.5;
+/** Looking up this far, radians, that tilt is gone. */
+const UP_FREE = 0.6;
 
 /** The street you walk in outside (lib/street-walk.ts): the scene y of what you stand on, and what is round you, the camera's blocks in scene y. */
 export interface OutdoorPlace {
   height(x: number, z: number): number;
+  /** The lowest the camera behind you goes there; without it, a little over the ground. */
+  floor?(x: number, z: number): number;
   near(at: Point): { walk: WalkWorld; camera: CameraWorld };
 }
 
@@ -355,10 +361,21 @@ export class WalkRig {
   view(yaw: number, pitch: number): { pos: THREE.Vector3; q: THREE.Quaternion; fov: number } {
     const pos = new THREE.Vector3(...cameraAt(this.rig, yaw, pitch));
     // Up with you, and never into the ground, which may rise behind you.
-    if (this.out) pos.y = Math.max(pos.y + this.lift, this.out.height(pos.x, pos.z) + OVER_GROUND);
+    // (Over a parked car too, which holds the camera only so high; your own eyes are never moved by one.)
+    let down = 0;
+    if (this.out) {
+      const at = pos.y + this.lift;
+      pos.y = Math.max(at, (this.eyes === 'third' ? this.out.floor?.(pos.x, pos.z) : undefined) ?? this.out.height(pos.x, pos.z) + OVER_GROUND);
+      // Raised, it looks down by as much, so you stay where you were in the picture and the car's roof under it. The more
+      // you look up the less it does, and what looking up lowers by itself is not counted: or beside a van you could not.
+      if (this.eyes === 'third') {
+        const level = cameraAt(this.rig, yaw, Math.min(pitch, 0))[1] + this.lift;
+        down = Math.atan2(Math.max(0, pos.y - Math.max(at, level)), Math.max(RAISED_FROM, this.rig.arm)) * (1 - THREE.MathUtils.smoothstep(pitch, 0, UP_FREE));
+      }
+    }
     return {
       pos,
-      q: new THREE.Quaternion().setFromEuler(this.euler.set(pitch - this.rig.dip, yaw + this.rig.toe, 0)),
+      q: new THREE.Quaternion().setFromEuler(this.euler.set(pitch - this.rig.dip - down, yaw + this.rig.toe, 0)),
       fov: this.rig.lens,
     };
   }

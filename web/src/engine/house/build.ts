@@ -11,6 +11,7 @@ import {
 } from '../../lib/house-spec';
 import { pointInRing } from '../../lib/building';
 import { hash32, insideBy, outsideBy } from '../../lib/facade';
+import { KEY_LINES, KEY_STROKE } from '../../lib/keypad';
 import { KERB_M } from '../../lib/street-sizes';
 import { drawsPlain } from '../light/no-card';
 import { cutRound, hasLowRoof, lowBody } from './low-roof';
@@ -43,9 +44,12 @@ export type HouseMesh = {
 };
 
 
-type Hole = { x0: number; x1: number; z0: number; z1: number };
+/** `sunk`: how far below `z0` the wall is cut away too, for a way in whose step lies under its foot. */
+type Hole = { x0: number; x1: number; z0: number; z1: number; sunk?: number };
 /** A way in whose foot lies less than this over the house's ground opens on the street or the yard: it starts at the pavement, `KERB_M` up. */
 const STREET_DOOR = 1.5;
+/** How far under the foot of such a way in its doorstep lies, metres: under the paving, which runs a little over or under that foot, and still over the nominal ground. */
+const SUNK = 0.08;
 const EPS = 1e-4;
 /** How far out of an inner corner two walls take each other's daylight, metres. */
 const NOOK = 1.5;
@@ -199,11 +203,16 @@ class Builder {
   }
 
   /** The openings of a face as holes in it. */
-  private holesOf(face: HouseFace): (Hole & { window: string; up: number })[] {
+  private holesOf(face: HouseFace): (Hole & { window: string; up: number; sunk: number })[] {
     return houseHoles(face, this.spec.windows).map((h) => {
       // A door's foot is given by the street's ground, and the pavement lies a kerb over that: below it the door would be buried (docs/STREET.md "The ground").
-      const kind = this.spec.windows[h.window]!.kind, up = (kind === 'door' || kind === 'gate' || kind === 'garage') && h.z[0] - this.spec.ground < STREET_DOOR ? KERB_M : 0;
-      return { window: h.window, x0: h.x[0], x1: h.x[1], z0: h.z[0] + up, z1: h.z[1], up };
+      // Only as far as it needs: a door up a step or two stays where it is, and as tall as it is.
+      // One that stands under that ground is where the street runs downhill, and one number cannot say how far: it rises by the kerb and no more, or it would float, and be shorter than it is.
+      const kind = this.spec.windows[h.window]!.kind, low = h.z[0] - this.spec.ground, up = (kind === 'door' || kind === 'gate' || kind === 'garage') && low < STREET_DOOR ? Math.max(0, KERB_M - Math.max(0, low)) : 0;
+      // A way in at the pavement, raised onto it or given there, has its doorstep a little under its foot: on flat paving the two would lie in
+      // one plane and flicker. The wall below it stops at the step too, or it would stand across the way in like a low fence.
+      const way = kind === 'door' || kind === 'gate' || kind === 'garage', sunk = way && !this.spec.windows[h.window]!.sill && h.z[0] + up - this.spec.ground < KERB_M + EPS ? SUNK : 0;
+      return { window: h.window, x0: h.x[0], x1: h.x[1], z0: h.z[0] + up, z1: h.z[1], up, sunk };
     });
   }
 
@@ -303,13 +312,13 @@ class Builder {
       if (o.nooks?.[1] && xm > w.length - NOOK) l *= 0.68 + (0.32 * (w.length - x)) / NOOK;
       return l;
     };
-    const zs = cuts(z0, z1, [...holes.flatMap((h) => [h.z0, h.z1]), ...panels.flatMap((p) => p.z), ...face.walls.flatMap((b) => (b.to === undefined ? [] : [b.to])), ...this.band, ...(o.roofed ? [shadeZ] : []), ...over.flatMap((v) => [v.z, v.z - v.reach])]);
+    const zs = cuts(z0, z1, [...holes.flatMap((h) => [h.z0 - (h.sunk ?? 0), h.z0, h.z1]), ...panels.flatMap((p) => p.z), ...face.walls.flatMap((b) => (b.to === undefined ? [] : [b.to])), ...this.band, ...(o.roofed ? [shadeZ] : []), ...over.flatMap((v) => [v.z, v.z - v.reach])]);
     const materialAt = (x: number, z: number): number => {
       const p = panels.findLast((q) => x > q.x[0] && x < q.x[1] && z > q.z[0] && z < q.z[1]);
       return this.m(p ? p.material : (face.walls.find((b) => b.to === undefined || z < b.to) ?? face.walls.at(-1)!).material);
     };
     for (let j = 0; j < zs.length - 1; j++) {
-      const a = zs[j]!, b = zs[j + 1]!, zm = (a + b) / 2, piece = this.piece(zm), s = this.solid[piece], row = holes.filter((h) => zm > h.z0 && zm < h.z1);
+      const a = zs[j]!, b = zs[j + 1]!, zm = (a + b) / 2, piece = this.piece(zm), s = this.solid[piece], row = holes.filter((h) => zm > h.z0 - (h.sunk ?? 0) && zm < h.z1);
       const lo = dim, hi = dim * (o.roofed && b > z1 - EPS ? 0.6 : 1);
       for (let i = 0; i < xs.length - 1; i++) {
         const p = xs[i]!, q = xs[i + 1]!, xm = (p + q) / 2;
@@ -334,7 +343,7 @@ class Builder {
     if (!this.bare) for (const g of groups) this.shopFront(w, g.map((i) => wins[i]!), SHOPS[shops.get(g[0]!)!]!, [...holes, ...(o.before ?? [])], z1, o.named);
     for (const [i, h] of wins.entries()) {
       const wall = materialAt(h.x0 - 1e-3, (h.z0 + h.z1) / 2);
-      this.opening(w, h.window, h.x0, h.z0, wall, o.edge, dim, o.at, shops.get(i), h.up);
+      this.opening(w, h.window, h.x0, h.z0, wall, o.edge, dim, o.at, shops.get(i), h.up, h.sunk);
       if (o.stains && !this.bare) this.contact(w, h, wall, (x, z, xm, zm) => dim * light(x, z, xm, zm) * (o.roofed ? 1 - 0.4 * Math.max(0, (z - shadeZ) / 0.7) : 1), (x, z) => materialAt(x, z) === wall && x > 0 && x < w.length && z > z0);
     }
   }
@@ -432,7 +441,7 @@ class Builder {
   }
 
   /** One opening: the hole's sides, what fills it, its surround and sill. */
-  private opening(w: Wall, name: string, x: number, z: number, wall: number, edge?: number, dim = 1, along = x + this.spec.windows[name]!.width / 2, shop?: number, up = 0) {
+  private opening(w: Wall, name: string, x: number, z: number, wall: number, edge?: number, dim = 1, along = x + this.spec.windows[name]!.width / 2, shop?: number, up = 0, sunk = 0) {
     const whole = this.spec.windows[name]!, t = up ? { ...whole, height: whole.height - up } : whole, W = t.width, H = t.height, piece = this.piece(z + H / 2), s = this.solid[piece];
     const line = openingLine(t), deep = t.reveal ?? 0.12, inside = t.inside ? this.m(t.inside) : wall, round = t.surround, out = round ? round.out : 0, f = w.shift;
     const over = line.slice(1).concat([line[0]!]); // from the bottom right corner up, over and down
@@ -491,8 +500,16 @@ class Builder {
     // A shop's lies in the house's stone foot, as wide as the opening: an end of it beside the foot would be a dark speck.
     const past = t.kind === 'shop' ? 0 : round ? round.width * 0.6 : 0.05;
     if (e) this.box(s, w, x - past, x + W + past, z - e.height, z, -deep, e.out + out, this.m(e.material), { top: 0.02, ends: past > 0 });
-    else if (up || (t.kind !== 'door' && t.kind !== 'gate' && t.kind !== 'garage')) s.face([w.at(x, z, 0), w.at(x + W, z, 0), w.at(x + W, z, -deep), w.at(x, z, -deep)], [[x, 0], [x + W, 0], [x + W, deep], [x, deep]], inside, [0.9, 0.9, 0.6, 0.6].map((v) => v * dim * (up ? 0.55 : 1)), [0, 1, 0]); // a doorstep is worn and dirty
-    else if (deep > 0.02) this.rect(s, w, x, x + W, z - 0.02, z, -deep, inside, 0.5);
+    // The wall's own edge under it, a doorstep too: set back in a deep wall, a way in without one stands over nothing where the pavement lies lower than its foot.
+    // Where it is sunk (holesOf) the drawn ground runs up to the leaf, and the gap this leaves under the leaf and at the foot of both sides is closed.
+    else {
+      const y = z - sunk;
+      s.face([w.at(x, y, 0), w.at(x + W, y, 0), w.at(x + W, y, -deep), w.at(x, y, -deep)], [[x, 0], [x + W, 0], [x + W, deep], [x, deep]], inside, [0.9, 0.9, 0.6, 0.6].map((v) => v * dim * (up ? 0.55 : 1)), [0, 1, 0]); // a doorstep is worn and dirty
+      if (sunk) {
+        this.rect(s, w, x, x + W, y, z, -deep, inside, 0.5);
+        for (const [a, from, to, side] of [[x, -deep, out, 1], [x + W, out, -deep, -1]] as const) s.face([w.at(a, y, from), w.at(a, z, from), w.at(a, z, to), w.at(a, y, to)], [[0, 0], [0, sunk], [deep + out, sunk], [deep + out, 0]], inside, 0.5, w.way(side, 0, 0));
+      }
+    }
     if (!this.bare && t.flowers && e && !home && piece !== 'home' && (hash >>> 22) % 4 === 0) this.flowers(s, w, x + 0.06, x + W - 0.06, z, e.out + out, t.flowers, hash);
     // Every way in has a lamp over it (docs/BUILDING.md "At night"); not a door up on a balcony or a roof.
     if ((t.kind === 'door' || t.kind === 'gate' || t.kind === 'garage') && z - this.heights.zero - this.heights.ground < 1.6) {
@@ -552,6 +569,17 @@ class Builder {
   /** Which piece something from z0 to z1 is in; null when it reaches over the home's floor or ceiling, where the house comes apart. */
   private whole([z0, z1]: HouseSpan): 'below' | 'home' | 'above' | null { const piece = this.piece(z0 + EPS); return this.piece(z1 - EPS) === piece ? piece : null; }
 
+  /** A key's digit (lib/keypad.ts), `high` metres high round `x`, `z`: each of its lines a thin four-cornered strip. */
+  private digit(s: Solid, w: Wall, key: number, x: number, z: number, high: number, d: number, ink: number) {
+    const h = KEY_STROKE / 2;
+    for (const [a, b, c, e] of KEY_LINES[key]!) {
+      const n = Math.hypot(c - a, e - b), u = ((c - a) / n) * h, v = ((e - b) / n) * h;
+      // Each a little longer than its line, so two meet in a corner.
+      const p = [[a - u * 0.6 + v, b - v * 0.6 - u], [c + u * 0.6 + v, e + v * 0.6 - u], [c + u * 0.6 - v, e + v * 0.6 + u], [a - u * 0.6 - v, b - v * 0.6 + u]].map(([i, j]): HousePoint => [x + i! * high, z + j! * high]);
+      s.face(p.map(([i, j]) => w.at(i, j, d)), p.map(([i, j]) => [i + w.shift, j]), ink, 1, w.way(0, 0, 1));
+    }
+  }
+
   /** A sign of the file's own: its words in raised letters, on its board when it has one. */
   private sign(w: Wall, g: HouseSign) {
     const box = signBox(g), piece = this.whole(box.z);
@@ -565,14 +593,15 @@ class Builder {
   }
 
   /**
-   * A door panel: a small box on the wall with a status light, and on its face three by four keys, a round field to hold a tag to with a
-   * pale wave mark, or both. No key has a digit on it. A house with no room for their materials has the light in the keys' and the mark in the box's.
+   * A door panel: a small box on the wall with a status light, and on its face three by four keys with their digits, a round field to hold a
+   * tag to with a pale wave mark, or both. A house with no room for their materials has the light in the keys' and the mark in the box's.
    */
   private panel(w: Wall, a: HouseAccess) {
     const box = accessBox(a), piece = this.whole(box.z);
     if (!piece) return;
     const s = this.solid[piece], [x0, x1] = box.x, [z0, z1] = box.z, out = ACCESS_SIZE[2], d = out + 0.002, key = this.m(a.keys), code = a.how !== 'tag', tag = a.how !== 'code';
     const led = this.mats['~led'] === undefined ? key : this.m('~led'), mark = this.mats['~wave'] === undefined ? this.m(a.body) : this.m('~wave');
+    const ink = this.mats['~digit'] === undefined ? this.m(a.body) : this.m('~digit');
     s.before = this.before(w, a.x, piece);
     this.box(s, w, x0, x1, z0, z1, 0, out, this.m(a.body));
     this.rect(s, w, a.x - 0.018, a.x + 0.018, z1 - 0.028, z1 - 0.012, d, led);
@@ -581,6 +610,7 @@ class Builder {
     if (code) for (let row = 0; row < 4; row++) for (let col = 0; col < 3; col++) {
       const x = a.x - 0.0775 + col * 0.055, z = z0 + foot + row * (high + (tag ? 0.006 : 0.014));
       this.rect(s, w, x, x + 0.045, z, z + high, d, key, 0.8);
+      if (!this.bare) this.digit(s, w, (3 - row) * 3 + col, x + 0.0225, z + high / 2, high * 0.62, d + 0.001, ink);
     }
     if (tag) {
       const r = code ? 0.058 : 0.08, zm = z0 + (code ? 0.22 : 0.14);

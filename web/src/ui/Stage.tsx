@@ -870,13 +870,16 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
       const tops = under.map((e) => e.getBoundingClientRect()).filter((r) => r.height > 0).map((r) => r.top);
       // Never up into the keys at the top, however much is said over the shelf.
       if (tops.length) key.style.bottom = `min(${Math.round(stage.getBoundingClientRect().bottom - Math.min(...tops) + 8)}px, calc(100% - var(--below-bar) - 56px))`;
+      // What comes up over the page (the install card, the update note, Undo) stands over the key (styles/home.css).
+      stage.parentElement?.style.setProperty('--over-walk-out', `${Math.round(stage.getBoundingClientRect().bottom - key.getBoundingClientRect().top + 8)}px`);
       placeHomeButton(); // the Your home sign keeps off it
     };
     place();
-    if (typeof ResizeObserver !== 'function') return;
+    const gone = () => { stage.parentElement?.style.removeProperty('--over-walk-out'); };
+    if (typeof ResizeObserver !== 'function') return gone;
     const sizes = new ResizeObserver(place);
     for (const e of [stage, ...under]) sizes.observe(e);
-    return () => sizes.disconnect();
+    return () => { sizes.disconnect(); gone(); };
   }, [showsWalkOut, credit]);
   const canWalk = !!focusName && !failed && !editMode && !walking && !notDrawn;
   const canTour = !editMode && !failed && tourRooms(layout).length > 0;

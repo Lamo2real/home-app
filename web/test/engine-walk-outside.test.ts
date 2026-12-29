@@ -28,6 +28,13 @@ vi.mock('three', async (importOriginal) => {
   }
   return { ...real, WebGLRenderer: FakeRenderer };
 });
+/** The shaders of the first picture: built at once, unless a test holds them back. */
+let shaders: Promise<void> | null = null;
+vi.mock('../src/engine/compile-wait', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../src/engine/compile-wait')>();
+  // (The first picture's are those of the whole scene, asked for with a patience; a street's are built as ever.)
+  return { ...real, compileAndWait: (...args: Parameters<typeof real.compileAndWait>) => (shaders && args.length > 5 ? shaders.then(() => real.compileAndWait(...args)) : real.compileAndWait(...args)) };
+});
 const { createHouse } = await import('../src/engine');
 
 let now = 1000, queue: FrameRequestCallback[] = [];
@@ -94,6 +101,15 @@ describe('walking outside in the engine', () => {
     h.dispose();
   }, LIMIT);
 
+  it('goes in to a room pressed while you are out, and does not scope the Outside view to it', async () => {
+    const { h, said } = await outside();
+    const room = demoHomeLayout().rooms.find((r) => r.archetype === 'living_room')!.id;
+    h.focusRoom(room); settle();
+    expect(h.walking).toBe(false); expect(h.view).toBe('home');
+    expect(said.walk.at(-1)).toEqual({ on: false, roomId: null, outside: true });
+    h.dispose();
+  }, LIMIT);
+
   it('puts you on the street, walks with the keys on the ground there, and draws nothing while you stand', async () => {
     const { h, said } = await outside();
     expect(h.walking).toBe(true); expect(h.view).toBe('building'); expect(h.outsideReady).toBe(false); expect(said.outside).toEqual([true, false]);
@@ -153,6 +169,23 @@ describe('walking outside in the engine', () => {
     happen(h); settle();
     expect(h.walking).toBe(false); expect(h.view).toBe(view);
     expect(said.walk.at(-1)).toEqual({ on: false, roomId: null, outside: true });
+    h.dispose();
+  }, LIMIT);
+});
+
+describe('before the first picture is ready', () => {
+  it('cannot be done: there would be no street, no cars and nobody to see', async () => {
+    // As on a graphics card, whose shaders are built before the first picture: held back here until the test says.
+    const { HomeLight } = await import('../src/engine/light/home-light');
+    vi.spyOn(HomeLight.prototype, 'warms', 'get').mockReturnValue(true);
+    let built!: () => void;
+    shaders = new Promise<void>((r) => { built = r; });
+    const { h, said } = await house('building');
+    h.setStreet(spec); await stands(h);
+    expect(h.outsideReady).toBe(false); expect(h.walkOutside('touch')).toBe(false); expect(said.outside).toEqual([]);
+    built();
+    await vi.waitFor(() => { frame(400); expect(h.outsideReady).toBe(true); }, { timeout: 60_000 });
+    shaders = null;
     h.dispose();
   }, LIMIT);
 });

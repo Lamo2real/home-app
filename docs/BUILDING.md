@@ -384,7 +384,22 @@ All are free to use without conditions (CC0). Credits (also in `web/public/asset
 One flat pane fills each opening, and its shader draws the rest: the frame, sashes and bars, sharp at any distance; the
 glass; and **a room behind it** (one ray against a box: walls, floor, ceiling, furniture, a picture, a plant, curtains or a
 blind, a lamp). Every room is a little different, picked by a number of its own, and the same every time. A shop has shelves
-full of goods, a gate shows the passage and, past its end, the yard with the house across it, a door is a door. The glass mirrors the sky above, the houses across and
+full of goods, a gate shows the passage and, past its end, the yard with the house across it, a door is a door. A glazed
+way in (a door with a low bar across) has a rail at the lock, a steel pull and, behind the glass, **the stair hall**: a
+stone floor, a painted dado, post boxes on one wall, the stairs going up at the far end and a lamp overhead
+(`hwHall` in `material.ts`).
+
+**The door step.** The house file gives a door's foot by the street's ground, and the pavement lies a kerb (12 cm) over
+it. A door, gate or garage whose foot is under the pavement starts at the pavement, on a worn step, and its top stays
+where it was; one up a step or two is left as the file has it. The nominal ground is one number while a street slopes: a
+way in whose foot the file puts under it stands downhill, and rises by the kerb only, so it neither floats nor grows
+short. A way in at the pavement, raised onto it or given there, has the floor of its reveal 8 cm under its foot (`SUNK`):
+in one plane with the paving drawn under it the two would flicker, and on a slope a step close under the foot shows at
+the downhill corner. The wall below the opening stops at that floor, or it would stand across the way in. The gap this leaves under the leaf and at the foot of
+both sides is closed.
+
+**A sign box.** A panel of one plain colour, 1.5 m wide or more and 0.3 to 1.2 m high, is a sign's box with nothing
+written on it: it stands 8 cm out of the wall in a dark rim, made of two or more sheets (`signBoard` in `build.ts`). The glass mirrors the sky above, the houses across and
 the road below, softly. By day the rooms are dark, and the glass mirrors more the flatter you look along it; every pane hangs
 a hair its own way and has some of the sky in it, more near its top; looked down on from the air most show the dark street instead, and only a few still catch the sky.
 Some windows have a blind, plain or in slats, pulled down as far as it happens to be, some curtains, some nothing. Of the windows with two sashes about one in seven stands open (`OPEN`, `AJAR` in `mesh.ts`: the
@@ -418,8 +433,8 @@ the awnings stay. The letters are A to Z with Å, Ä and Ö (drawn a little lowe
 few marks; any other accent is left off, another character leaves a gap, and a text with nothing that can be drawn is
 refused. **`access`** is a code or tag panel beside a door or garage: `how` (code, tag or both), its middle, and
 the materials of the box and the keys. It is drawn larger than a real one (20 by 32 cm), with a green status light that
-shines at night and a pale wave mark on its round tag field, or nobody would make it out. No key has a digit and there
-is no field for a code. At most 12 signs and 12 panels a house, counted on every wall that shows them, and never one
+shines at night and a pale wave mark on its round tag field, or nobody would make it out. The keys carry 1 to 9, a star,
+0 and a hash in raised lines (`lib/keypad.ts`); there is no field for a code. At most 12 signs and 12 panels a house, counted on every wall that shows them, and never one
 over another; they are not checked against windows and doors, so the file keeps them clear of those. A sign or panel
 that would reach over the home's floor or ceiling, where the house comes apart, is not drawn. Signs are for businesses only, never
 a resident's name, a code or a phone number.

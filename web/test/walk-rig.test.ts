@@ -508,6 +508,30 @@ describe('walking outside, up and down the ground', () => {
     }
   });
 
+  it('puts the camera over what the street says it must be over, but never your own eyes', async () => {
+    const roof: OutdoorPlace = { ...street(false, () => 0), floor: () => 3 };
+    const { rig, go } = await outside(roof);
+    go(still);
+    expect(rig.view(east, rig.startPitch).pos.y).toBe(3);
+    // And looks down by as much as it was raised, so you stay in the picture.
+    const low = await outside({ ...roof, floor: () => -10 });
+    low.go(still);
+    const pitch = (r: typeof rig) => new THREE.Euler().setFromQuaternion(r.view(east, r.startPitch).q, 'YXZ').x;
+    expect(pitch(rig)).toBeLessThan(pitch(low.rig) - 0.1);
+    const eyes = new WalkRig('first', () => false, () => {});
+    eyes.enter(layout, world, [0, 0], east, eyes.startPitch, 1.25, true, roof);
+    expect(eyes.view(east, eyes.startPitch).pos.y).toBeLessThan(2);
+  });
+
+  it('lets you look up with a car or a van behind you: the more you look up, the more you see up', async () => {
+    for (const roof of [2.1, 2.6]) {
+      const { rig, go } = await outside({ ...street(false, () => 0), floor: () => roof });
+      const seen = [0, 0.15, 0.3, 0.45, 0.6, 0.9, 1.2].map((pitch) => { go(still, pitch); for (let i = 0; i < 120; i++) go(still, pitch); return new THREE.Euler().setFromQuaternion(rig.view(east, pitch).q, 'YXZ').x; });
+      seen.slice(1).forEach((p, i) => expect(p).toBeGreaterThan(seen[i]! + 0.05));
+      expect(seen[4]).toBeGreaterThan(0.5);
+    }
+  });
+
   it('stops the camera at a wall given in the scene\'s own heights, not at your feet\'s', async () => {
     const free = (await outside()).rig.arm, { rig } = await outside(street(true));
     expect(rig.arm).toBeLessThan(1);

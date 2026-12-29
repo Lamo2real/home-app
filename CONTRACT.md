@@ -1590,7 +1590,7 @@ A thing counts as `row` pieces toward the 1200.
   space, spaces are joined, and 28 letters stay. Nothing left and no icon: the sign goes. A text is only ever drawn to a
   canvas: never HTML, a link, a log line, a label or an error text. There is no field for a logo or a picture.
 - **Privacy:** signs are for businesses: no resident's name, no door code, no phone number. There is no field for a code,
-  and a keypad never shows digits. All of it stays in the place pack, behind sign-in (v1.22).
+  and a keypad's keys show only what every keypad shows (v1.31). All of it stays in the place pack, behind sign-in (v1.22).
 
 The home's own building is not in the street, so what is on it is in the HouseSpec (`web/src/lib/house-spec.ts`,
 version 1). Added, optional, checked by `cleanHouse` like the rest of the file (what is wrong refuses the file):
@@ -1609,7 +1609,8 @@ house file in use, the street around it lies at the file's own `ground`.
 
 ## v1.31 (2026-12-29) Walk outside
 
-Spec: `docs/WALK.md` "Outside". No data or HTTP change. Engine (§6), added:
+Spec: `docs/WALK.md` "Outside". No data or HTTP change. The keys of every code pad, on the street and on the home's own
+house, now carry 1 to 9, a star, 0 and a hash (`lib/keypad.ts`); there is still no field for a code. Engine (§6), added:
 
 ```ts
 house.walkOutside(by?: string): boolean;           // by: pointer type of the press, as walk(). False when it can't.

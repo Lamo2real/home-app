@@ -396,8 +396,9 @@ describe('walking outside, on the street', () => {
   const START = 'Move the mouse to look around. W A S D to walk, Shift to run. V to see through your own eyes.';
 
   it('the words are about looking and walking only, for a finger and for each kind of mouse', async () => {
+    // A mouse that is never locked turns you round at the edge of the view, and the words say so, as indoors.
     await draw({ outside: true });
-    expect(hint()).toBe(`${START} Esc to leave.`);
+    expect(hint()).toBe('Move the mouse to look. Keep it near an edge to turn round. W A S D to walk, Shift to run. V to see through your own eyes. Esc to leave.');
     house.walkMouse = { locked: true, supported: true, asking: false };
     await act(async () => house.say('walkmouse', house.walkMouse));
     expect(hint()).toBe(`${START} Esc frees the mouse; Esc again to leave.`);
@@ -408,8 +409,14 @@ describe('walking outside, on the street', () => {
     await draw({ outside: true, aim: LAMP, coarse: true });
     expect(el.querySelector('.walk-aim')).toBeNull();
     expect(button('Turn')).toBeUndefined();
-    expect(el.querySelector('.walk-dot')!.getAttribute('data-aim')).toBe('false');
+    // Nothing to aim at out here: no dot in the middle of the street.
+    expect(el.querySelector('.walk-dot')).toBeNull();
     expect(el.querySelector('.walk-stick')).not.toBeNull();
+  });
+  it('has no dot and no arrow in the middle with the mouse locked either', async () => {
+    house.walkMouse = { locked: true, supported: true, asking: false };
+    await draw({ outside: true });
+    expect(el.querySelector('.walk-dot')).toBeNull();
   });
   it('has no small map, and M does nothing to it', async () => {
     await draw({ outside: true });

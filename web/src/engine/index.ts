@@ -1345,8 +1345,10 @@ export async function createHouse(
   }
 
   function focusRoom(roomId: string | null, dur = 750) {
-    // The tour, or walking: only where the camera goes back to when it ends.
+    // The tour, or walking inside: only where the camera goes back to when it ends.
     if (tourRun) { tourRun.back = roomId; return; }
+    // A room pressed while out on the street: in from there.
+    if (walkState?.out) { if (roomId) { leaveWalk(true); goInside(roomId); } return; }
     if (walkState) { walkState.back = roomId; return; }
     // The whole building shows: a room is a reason to go inside; no room keeps the building.
     if (view === 'building') { if (roomId) goInside(roomId); return; }
@@ -1987,7 +1989,7 @@ export async function createHouse(
   let outsideReady = false;
   /** Whether `walkOutside` would work, short of finding a place to begin; said when it changes. */
   function tellOutside() {
-    const ready = !disposed && view === 'building' && !!building && !walkState && !editMode && !tourRun && !light.aside && street.walkable() !== null;
+    const ready = !disposed && view === 'building' && !hold && !!building && !walkState && !editMode && !tourRun && !light.aside && street.walkable() !== null;
     if (ready === outsideReady) return;
     outsideReady = ready;
     emit('outside', { ready });
@@ -2002,16 +2004,16 @@ export async function createHouse(
   }
 
   function walkOutside(by?: string): boolean {
-    if (disposed || editMode || dragging || tourRun || walkState || view !== 'building' || !building || light.aside) return false;
+    if (disposed || hold || editMode || dragging || tourRun || walkState || view !== 'building' || !building || light.aside) return false;
     const on = street.walkable();
     if (!on) return false;
     const walk = streetWalk({
       spec: on.spec, cars: on.cars, things: on.things, spot: on.spot, hidden: on.hidden,
-      house: { rings: building.house.rings, entrances: building.house.entrances }, middle: roomsMiddle(), radius: on.small ? REACH_OUT.small : REACH_OUT.big,
+      house: { rings: building.house.rings, entrances: building.house.entrances }, middle: roomsMiddle(), radius: on.small ? REACH_OUT.small : REACH_OUT.big, quality: on.small ? 'low' : 'high',
     });
     const start = walk.start();
     if (!start) return false;
-    const place: OutdoorPlace = { height: walk.height, near: walk.near };
+    const place: OutdoorPlace = { height: walk.height, floor: walk.floor, near: walk.near };
     endTween();
     controls.enabled = false;
     ui.move(null);
