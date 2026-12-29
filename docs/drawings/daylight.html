@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>UI-DL-001 · Daylight card · Dimensional drawing</title>
+<title>UI-DL-001 · Automatic lamps · Dimensional drawing</title>
 <style>
   :root { color-scheme: light; }
   * { box-sizing: border-box; }
@@ -58,10 +58,10 @@
 
 <div class="tb">
   <div class="tb-row tb-id">
-    <div class="tb-cell"><div class="big">Daylight card</div><div class="scope">Settings → Sun and weather · main switch row, status line, rooms list, brightness choice</div></div>
+    <div class="tb-cell"><div class="big">Automatic lamps</div><div class="scope">Settings → Sun and weather · main switch row, status line, rooms list, brightness choice</div></div>
     <div class="tb-cell"><div class="lab">Dwg no.</div><div class="val">UI-DL-001</div></div>
-    <div class="tb-cell"><div class="lab">Rev</div><div class="val">A</div></div>
-    <div class="tb-cell"><div class="lab">Sheets</div><div class="val">1</div></div>
+    <div class="tb-cell"><div class="lab">Rev</div><div class="val">B</div></div>
+    <div class="tb-cell"><div class="lab">Sheets</div><div class="val">2</div></div>
     <div class="tb-cell"><div class="lab">Units</div><div class="val">CSS px</div></div>
     <div class="tb-cell"><div class="lab">Scale</div><div class="val">As noted</div></div>
     <div class="tb-cell"><div class="lab">Source</div><div class="val">Rendered build · 402 &amp; 1512 vw</div></div>
@@ -92,6 +92,8 @@
 
 <div class="frame"><svg id="s1" viewBox="0 0 1700 1060" xmlns="http://www.w3.org/2000/svg"></svg></div>
 <div class="foot"><span>2026-12-14 | UI component reference</span><span>Daylight card, architecture | 1</span></div>
+<div class="frame"><svg id="s2" viewBox="0 0 1700 520" xmlns="http://www.w3.org/2000/svg"></svg></div>
+<div class="foot"><span>2026-12-29 | Sheet 1's rows, renamed and reordered as here</span><span>Automatic key and card order | 2</span></div>
 
 <script>
 const NS = 'http://www.w3.org/2000/svg';
@@ -494,6 +496,50 @@ title(PX, 48, 'Plan view · daylight card', 'Scale 0.9:1 · phone 370 · on · "
   txt(x, y + 253, 'A FAILED SAVE PUTS THE OLD STATE BACK.', 'sl');
   txt(x, y + 272, 'RELOADS THE STATUS EVERY 5 MIN.', 'sl');
 }
+
+/* ===== SHEET 2 · THE AUTOMATIC KEY (v1.33) ===== */
+function keySheet() {
+  const key = (x, y, w, on) => { rect(x, y, w, 48, 16, on ? 'hug' : 'objf'); xbox(x + 14, y + 14, 20, 20); slot(x + 42, y + 14, w - 56, 20, on ? 'ON' : 'OFF'); };
+  const say = (x, y, w, label) => { rect(x, y, w, 48, 16, 'objf'); slot(x + 16, y + 14, w - 32, 20, label); };
+  const chip = (x, y, w, label) => { rect(x, y, w, 48, 16, 'phantom'); txt(x + w / 2, y + 27, label, 'sl', { 'text-anchor': 'middle' }); };
+  title(30, 40, 'Automatic key · computer', 'Scale 1:1 · 1512 vw · its own line under the keys at the top, in every view (inside, outside, walking)');
+  let x = 60, y = 96;
+  chip(x, y, 134, 'FIRST KEY'); chip(x + 740, y, 140, 'NOW'); chip(x + 890, y, 100, 'TOUR');
+  key(x, y + 56, 134, true); say(x + 142, y + 56, 484, 'SENTENCE SLOT · FLEX ≤ MW · OPENS THE CARD');
+  line(x - 8, y + 80, x + 640, y + 80, 'cl');
+  dimH(x, x + 134, y + 130, y + 104, y + 104, 'KW', { below: true });
+  dimH(x + 134, x + 142, y + 130, y + 104, y + 104, 'G', { below: true, dy: 12 });
+  dimH(x + 142, x + 626, y + 130, y + 104, y + 104, 'SW · HUG ≤ MW 560', { below: true });
+  dimV(y + 48, y + 56, x - 20, x, x, 'G', { side: 'l' });
+  dimV(y + 56, y + 104, x - 20, null, x, 'T1', { side: 'l' });
+
+  title(30, 270, 'Phone', 'Scale 1:1 · 402 vw · short sentence; hidden while a panel is open');
+  x = 60; y = 310;
+  rect(x - 16, y - 16, 402, 140, 24, 'phantom');
+  chip(x, y, 76, 'STATE'); chip(x + 84, y, 60, 'OUT'); chip(x + 152, y, 50, 'MORE'); chip(x + 262, y, 108, 'NOW');
+  key(x, y + 56, 124, true); say(x + 132, y + 56, 130, 'SHORT');
+  dimH(x - 16, x, y + 140, y + 124, y + 124, 'M', { below: true });
+  dimH(x, x + 124, y + 140, y + 104, y + 104, 'KWp', { below: true });
+  dimH(x - 16, x + 386, y + 168, y + 124, y + 124, '402', { below: true });
+
+  title(560, 270, 'States', 'One press on, one press off');
+  x = 560; y = 300;
+  key(x, y, 134, false); txt(x + 390, y + 28, 'OFF · NO SENTENCE', 'sl');
+  key(x, y + 62, 134, true); say(x + 142, y + 62, 230, 'WHAT THE LAMPS DO NOW'); txt(x + 390, y + 90, 'ON · ENAMEL + TICK', 'sl');
+  key(x, y + 124, 134, false); say(x + 142, y + 124, 230, 'WHY NOT, IN ONE LINE'); txt(x + 390, y + 152, 'NO PLACE / NO HUE · PRESS SAVES NOTHING', 'sl');
+
+  title(1120, 40, 'Card order', 'Settings → Sun and weather → Automatic lamps (rows: sheet 1)');
+  ['TITLE · HELP · "THIS CHANGES YOUR REAL LAMPS"', '1 · SWITCH ROW · AUTOMATIC', '2 · SWITCH ROW · TURN LAMPS ON WHEN DARK',
+    'STATUS SLOT · SENTENCE AND TONIGHT', '3 · WHICH ROOMS? (1 OR 2 ON)', '3 · HOW BRIGHT? (1 OR 2 ON)', '4 · GIVE ALL LAMPS BACK (ONLY IF SOME ARE YOURS)',
+    '5 · RULES LINE', '6 · NORTH LINE + LINK ≥ T1'].forEach((l, i) => { rect(1120, 70 + i * 40, 320, 34, 10, i === 1 || i === 2 ? 'inset' : 'slot'); txt(1130, 91 + i * 40, l, 'sl'); });
+
+  table(1470, 40, 'Key line', [['T1', 'touch-min', '48'], ['KW', 'key · computer', '134'], ['KWp', 'key · phone', '124'], ['G', 'gap', '8'], ['M', 'gutter · phone', '12–16'], ['MW', 'sentence max', '560'], ['R', 'key radius', 'as other keys'], ['SW', 'sentence', 'HUG']], [34, 100, 76]);
+}
+
+S = document.getElementById('s2'); uid++; AR = 'ar' + uid;
+el('path', { d: 'M0,1.6 L10,5 L0,8.4 z', fill: '#000' }, el('marker', { id: AR, viewBox: '0 0 10 10', refX: 10, refY: 5, markerWidth: 7, markerHeight: 7, orient: 'auto-start-reverse', markerUnits: 'userSpaceOnUse' }, el('defs')));
+rect(8, 8, 1684, 504, 14, 'sheet');
+keySheet();
 </script>
 </body>
 </html>

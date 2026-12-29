@@ -245,7 +245,8 @@ test('a phone 375 wide: the key says Connect, the whole word', async ({ page }, 
   await page.getByRole('option', { name: /^Afternoon/ }).click();
   for (const width of [375, 393]) {
     await page.setViewportSize({ width, height: 667 });
-    const tops = await page.locator('.topbar .chip:visible').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().top));
+    // The Automatic key has a line of its own under this row (docs/DAYLIGHT.md).
+    const tops = await page.locator('.topbar .chip:not(.auto-line .chip):visible').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().top));
     expect(tops.length).toBe(3);
     expect(Math.max(...tops) - Math.min(...tops), `one row at ${width}`).toBeLessThan(8);
     expect(await whole(page.locator('.topbar .status').getByText('Connect', { exact: true })), `at ${width}`).toBe(true);

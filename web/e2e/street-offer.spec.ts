@@ -4,7 +4,7 @@
 import { readFileSync } from 'node:fs';
 import type { Building, HomeLayout } from '../../shared/contract';
 import { fromEnu, type P2 } from '../src/lib/building';
-import { homeFor, openHome, settled, SHOTS, signedIn, TILE } from './helpers';
+import { DAYLIGHT_OFF, homeFor, openHome, settled, SHOTS, signedIn, TILE } from './helpers';
 import { expect, test, type Page } from './test';
 
 const SAMPLE = JSON.parse(readFileSync(new URL('../src/engine/demo-layout.json', import.meta.url), 'utf8')) as HomeLayout;
@@ -28,7 +28,7 @@ async function stub(page: Page) {
   await page.route('**/api/home', (r) => r.fulfill({ json: homeFor(layout) }));
   await page.route('**/api/scenes', (r) => r.fulfill({ json: { scenes: [] } }));
   await page.route('**/api/sky', (r) => r.fulfill({ json: { cloudCover: 10, directRadiation: 500, diffuseRadiation: 90, isDay: true, condition: 'clear', fetchedAt: new Date().toISOString(), stale: false } }));
-  await page.route('**/api/daylight', (r) => r.fulfill({ status: 404, json: { error: { code: 'not_found', message: 'None.' } } }));
+  await page.route('**/api/daylight', (r) => r.fulfill({ json: DAYLIGHT_OFF }));
   await page.route('**/api/layout', (r) => r.fulfill({ json: layout }));
   await page.route('https://server.arcgisonline.com/**', (r) => (r.request().url().includes('/identify') ? r.fulfill({ json: { results: [] }, headers: open }) : r.fulfill({ body: TILE, contentType: 'image/png', headers: open })));
   await page.addInitScript(() => localStorage.setItem('lumen.street', 'on'));

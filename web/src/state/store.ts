@@ -63,6 +63,7 @@ export type AppState = {
   home: HomeState | null;
   pending: Record<string, Pending>;
   failed: Record<string, string>;  // lightId -> reason
+  handSet: Readonly<Record<string, number>>;  // lightId -> when it was last set from this screen (lib/daylight.ts)
   customScenes: AppScene[];
   /** v1.29: Lumen's own order, hiding, zones, folders and shortcuts (`store.prefs`). Empty until read. */
   prefs: HomePrefs;
@@ -778,6 +779,7 @@ export class Store {
       home: null,
       pending: {},
       failed: {},
+      handSet: {},
       customScenes: [],
       prefs: emptyPrefs(),
       prefsStatus: 'idle',
@@ -1203,7 +1205,13 @@ export class Store {
     const pending = { ...this.state.pending };
     const failed = { ...this.state.failed };
     const since = Date.now();
+    const handSet = { ...this.state.handSet };
     for (const [id, target] of expected) {
+      // A brightness, white, colour or effect asked for is the owner's; a plain switch off or on is not.
+      const was = this.light(id)?.brightness ?? 0;
+      if (!target.on) delete handSet[id];
+      else if (target.mirek !== undefined || target.xy || target.gradient || target.effect
+        || (target.brightness !== undefined && Math.abs(target.brightness - was) > 3)) handSet[id] = since;
       const before = pending[id]?.target;
       // Off keeps the brightness last asked for (never sent), so on again before the answer uses it, not the old report.
       // On keeps what was asked and this does not say (how bright, how warm): the screen never falls back to the old report.
@@ -1212,8 +1220,14 @@ export class Store {
       if (next !== target) expected.set(id, next); // a failed send is matched by this very object
       pending[id] = { target: next, since }; delete failed[id]; delete this.failedTargets[id];
     }
-    this.set({ pending, failed });
+    this.set({ pending, failed, handSet });
     this.schedule();
+  }
+
+  /** Automatic has these lamps again (all of them without `ids`). */
+  forgetHandSet(ids?: readonly string[]) {
+    const handSet = ids ? Object.fromEntries(Object.entries(this.state.handSet).filter(([id]) => !ids.includes(id))) : {};
+    this.set({ handSet });
   }
 
   /**
@@ -1648,7 +1662,11 @@ export class Store {
     this.remember(lamps);
     const made = this.lastChange === before ? null : this.lastChange;
     this.dropSliders((x) => lamps.has(x));
-    this.set({ pending: Object.fromEntries(Object.entries(this.state.pending).filter(([x]) => !lamps.has(x))) });
+    const set = Date.now();
+    this.set({
+      pending: Object.fromEntries(Object.entries(this.state.pending).filter(([x]) => !lamps.has(x))),
+      handSet: { ...this.state.handSet, ...Object.fromEntries([...lamps].map((x) => [x, set])) },
+    });
     const at = Date.now();
     try {
       await this.inTurn(lamps, () => {

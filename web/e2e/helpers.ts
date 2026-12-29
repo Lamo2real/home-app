@@ -371,3 +371,6 @@ export async function litLamp(page: Page, phone: boolean): Promise<Locator> {
   }
   return page.locator('.hotspot[data-on="true"]').filter({ visible: true }).first();
 }
+
+/** What `GET /api/daylight` answers for a home where nothing follows the day. Home reads it for the Automatic key. */
+export const DAYLIGHT_OFF = { settings: { enabled: false, roomIds: null, brightness: 70 }, status: { phase: 'off', level: 0, startsAt: null, darkAt: null, weather: 'live', handsOff: [], lastRunAt: null } };

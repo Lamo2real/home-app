@@ -117,6 +117,15 @@ def sun_elevation(ts: float, lat: float, lon: float) -> float:
     return elevation + _refraction(elevation)
 
 
+def sun_azimuth(ts: float, lat: float, lon: float) -> float:
+    """Compass bearing of the sun in degrees, clockwise from north, as `web/src/lib/sun.ts` works it out."""
+    declination, _ = _solar_coords(ts)
+    h = hour_angle(ts, lon) * RAD
+    phi, dec = lat * RAD, declination * RAD
+    from_south = math.atan2(math.sin(h), math.cos(h) * math.sin(phi) - math.tan(dec) * math.cos(phi))
+    return (from_south * DEG + 180) % 360
+
+
 # The sun's centre 0.833 degrees below the horizon: its top edge on it, refraction included (NOAA).
 SUNRISE_ZENITH = 90.833
 

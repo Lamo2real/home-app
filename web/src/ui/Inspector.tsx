@@ -11,6 +11,7 @@ import { rememberColour, recentColours } from '../lib/recent-colours';
 import { REASONS, navigate, useApp, useAppStore, useEscape, viewLight } from './context';
 import { Effects, EFFECTS } from './lamp/Effects';
 import { Stripes } from './lamp/Gradient';
+import { HeldNote } from './lamp/HeldNote';
 import { LampSettings } from './lamp/LampSettings';
 import { SceneColourRow, useSceneColours } from './lamp/SceneColours';
 import { UnreachableHelp } from './lamp/UnreachableHelp';
@@ -216,6 +217,7 @@ export function Inspector({ lightId, onClose }: { lightId: string; onClose: () =
           <span>{REASONS[view.reason ?? ''] ?? 'Something went wrong with this lamp.'}</span>
         </p>
       )}
+      <HeldNote lightId={light.id} />
       {gone && view.state !== 'failed' && <p className="notice warn" role="status"><AlertTriangle size={18} /><span>{lampTruth(false, false)}</span></p>}
       {gone && <button type="button" className="btn" onClick={() => setPage('help')}><HelpCircle size={18} aria-hidden="true" /> What can I do?</button>}
 

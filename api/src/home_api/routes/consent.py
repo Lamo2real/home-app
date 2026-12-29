@@ -40,7 +40,7 @@ def apply(svc: Services, sub: str, subscribed: bool, how: str, version: str) -> 
     or on."""
     svc.consents.record(sub, subscribed, how, version)
     theirs = svc.for_home(sub)
-    theirs.daylight.register(subscribed and theirs.daylight.get_settings().enabled)
+    theirs.daylight.register(subscribed and theirs.daylight.get_settings().active)
     theirs.automations.register(subscribed and any(a.enabled for a in theirs.automations.load()))
     logger.info("consent changed", extra={"sub": sub, "subscribed": subscribed, "how": how})
 

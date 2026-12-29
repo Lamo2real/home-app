@@ -21,8 +21,9 @@ SEND_BUDGET = 25.0  # seconds for one run's commands; the Lambda has 60
 
 
 class HueLampsPort:
-    def __init__(self, svc: Services) -> None:
+    def __init__(self, svc: Services, budget: float = SEND_BUDGET) -> None:
         self._svc = svc
+        self._budget = budget
         self.calls = 0
 
     def backing_off(self) -> bool:
@@ -30,7 +31,7 @@ class HueLampsPort:
         cache.sync()
         return cache.backing_off() is not None
 
-    def read(self, newer_than: float, with_rooms: bool) -> list[Lamp]:
+    def read(self, newer_than: float, with_rooms: bool, full: bool = False) -> list[Lamp]:
         svc = self._svc
         cache = svc.hue_cache
         try:
@@ -44,8 +45,11 @@ class HueLampsPort:
         light = entries.get("light")
         structure_missing = any(t not in entries for t in RESOURCE_TYPES if t != "light")
         cached_ok = light is not None and light.fetched > newer_than and now - light.fetched < FRESH_SECONDS
+        if full and cached_ok:  # Automatic also needs to hear which lamps have power again
+            power = entries.get("zigbee_connectivity")
+            cached_ok = power is not None and power.fetched > newer_than and now - power.fetched < FRESH_SECONDS
         if not cached_ok or structure_missing or with_rooms:
-            everything = with_rooms or structure_missing
+            everything = with_rooms or structure_missing or full
             try:
                 self.calls += 1
                 got = svc.hue.get_resources("" if everything else "light")
@@ -70,7 +74,9 @@ class HueLampsPort:
         if not commands:
             return []
         svc = self._svc
-        sender = CommandSender(svc.hue, svc.clock, budget=SEND_BUDGET)
+        lights = svc.hue_cache.mem.entries.get("light")
+        newer = [str(x["id"]) for x in (lights.data if lights else []) if x.get("effects_v2") and "id" in x]
+        sender = CommandSender(svc.hue, svc.clock, budget=self._budget, effects_v2=newer)
         try:
             results = sender.send([LightCommand.model_validate(c.to_contract()) for c in commands])
         except ApiError as exc:  # not linked, or the token refresh failed

@@ -113,9 +113,13 @@ test('the narrowest phones: the key that says how you are connected has its word
   expect(b.y + b.height).toBeLessThanOrEqual(k.y + k.height);
   expect(await word.evaluate((e) => e.scrollWidth <= e.clientWidth), 'the whole word').toBe(true);
   expect(Math.min(k.width, k.height)).toBeGreaterThanOrEqual(48);
-  const row = await page.locator('.topbar .chip:visible').evaluateAll((els) => els.map((e) => e.getBoundingClientRect()).map((r) => ({ top: r.top, right: r.right })));
+  // The Automatic key has a line of its own under this row (docs/DAYLIGHT.md), checked below.
+  const row = await page.locator('.topbar > :not(.auto-line).chip:visible, .topbar .views .chip:visible').evaluateAll((els) => els.map((e) => e.getBoundingClientRect()).map((r) => ({ top: r.top, right: r.right })));
   expect(row.length).toBeGreaterThanOrEqual(3);
   for (const r of row) { expect(Math.abs(r.top - k.y)).toBeLessThan(8); expect(r.right).toBeLessThanOrEqual(360); }
+  const auto = (await page.getByRole('switch', { name: 'Automatic lamps' }).boundingBox())!;
+  expect(auto.y).toBeGreaterThanOrEqual(k.y + k.height);
+  expect(auto.height).toBeGreaterThanOrEqual(48);
 });
 
 test('a small phone, upright and on its side: Details scrolls to what it opens', async ({ page }) => {

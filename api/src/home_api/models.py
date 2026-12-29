@@ -640,6 +640,20 @@ class CommandResult(TypedDict):
     error: NotRequired[str]
 
 
+def _time_zone(name: str) -> str:
+    """An IANA name `zoneinfo` knows. The pattern comes first: the name is used to open a file."""
+    if len(name) > 64 or not re.fullmatch(r"[A-Za-z][A-Za-z0-9_+\-]*(/[A-Za-z0-9_+\-]+)*", name):
+        raise ValueError("not a time zone")
+    try:
+        ZoneInfo(name)
+    except (ZoneInfoNotFoundError, ValueError, OSError) as exc:
+        raise ValueError("not a time zone") from exc
+    return name
+
+
+TimeZone = Annotated[str, AfterValidator(_time_zone)]
+
+
 # ---- /api/daylight (CONTRACT.md v1.7, docs/DAYLIGHT.md) -----------------------------------------------
 DaylightPhase = Literal["off", "no_site", "no_hue", "waiting", "following", "done", "too_light"]
 
@@ -650,9 +664,31 @@ class DaylightSettings(BaseModel):
     enabled: Annotated[bool, Field(strict=True)] = False
     room_ids: Annotated[list[Id], Field(max_length=100)] | None = None
     brightness: Annotated[int, Field(ge=20, le=100, strict=True)] = 70
+    auto: Annotated[bool, Field(strict=True)] = False  # v1.33: lamps that are on follow the day
+    time_zone: TimeZone | None = None  # v1.33
+
+    @property
+    def active(self) -> bool:
+        """The worker has something to do for this home."""
+        return self.enabled or self.auto
 
     def out(self) -> dict[str, Any]:
-        return {"enabled": self.enabled, "roomIds": self.room_ids, "brightness": self.brightness}
+        out: dict[str, Any] = {
+            "enabled": self.enabled,
+            "roomIds": self.room_ids,
+            "brightness": self.brightness,
+            "auto": self.auto,
+        }
+        if self.time_zone is not None:
+            out["timeZone"] = self.time_zone
+        return out
+
+
+class DaylightAuto(TypedDict):
+    brightness: int | None
+    mirek: int | None
+    sky: SkyCondition | None
+    following: int
 
 
 class DaylightStatus(TypedDict):
@@ -663,6 +699,7 @@ class DaylightStatus(TypedDict):
     weather: Literal["live", "clear_sky"]
     handsOff: list[str]
     lastRunAt: str | None
+    auto: NotRequired[DaylightAuto | None]  # v1.33
 
 
 class DaylightResponse(TypedDict):
@@ -809,20 +846,6 @@ AUTOMATIONS_MAX = 40
 FADE_MAX_MIN = 60
 AUTO_GROUPS_MAX = 50
 AUTO_LIGHTS_MAX = 200
-
-
-def _time_zone(name: str) -> str:
-    """An IANA name `zoneinfo` knows. The pattern comes first: the name is used to open a file."""
-    if len(name) > 64 or not re.fullmatch(r"[A-Za-z][A-Za-z0-9_+\-]*(/[A-Za-z0-9_+\-]+)*", name):
-        raise ValueError("not a time zone")
-    try:
-        ZoneInfo(name)
-    except (ZoneInfoNotFoundError, ValueError, OSError) as exc:
-        raise ValueError("not a time zone") from exc
-    return name
-
-
-TimeZone = Annotated[str, AfterValidator(_time_zone)]
 
 
 class ClockTime(_In):

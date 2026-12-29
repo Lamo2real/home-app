@@ -1,7 +1,7 @@
 /** The real backend client (CONTRACT.md §7; docs/HUE.md "Being gentle"). */
 import type {
   ApiError, AppScene, Automation, AutomationResponse, AutomationState, AutomationsResponse, CommandResult,
-  DaylightResponse, DaylightSettings, DeviceChange, DevicesResponse, GroupChange, HomeLayout, HomePrefs, HomeState,
+  DaylightResponse, DaylightPut, DeviceChange, DevicesResponse, GroupChange, HomeLayout, HomePrefs, HomeState,
   HueSceneChange, HueSceneDetail, InstallCode, LampIdentity, LampSearch, LightCommand, MeResponse, MoodJob, MoodRequest,
   MotionChange, PeopleResponse, PersonResponse, PowerUp, RoomArchetype, SceneRecall, Site, SkyResponse,
 } from '../../../shared/contract';
@@ -160,7 +160,7 @@ export class HueApiProvider implements Provider {
   }
 
   getDaylight() { return this.request<DaylightResponse>('GET', '/daylight'); }
-  saveDaylight(settings: DaylightSettings) { return this.request<DaylightResponse>('PUT', '/daylight', settings); }
+  saveDaylight(settings: DaylightPut) { return this.request<DaylightResponse>('PUT', '/daylight', settings); }
   findBuildings(site: Site) { return findBuildings(site); }
 
   async listPeople() { return (await this.request<PeopleResponse>('GET', '/users')).people; }

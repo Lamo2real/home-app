@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page, type Route, type TestInfo } from './test';
-import { BUZZ, clearSounds, emptyHome, isPhone, openPanel, recordSounds, roomPhotoStore, settled, SHOTS, signedIn, sounds, storeReady, type StubLastRead, TAP, watchErrors } from './helpers';
+import { DAYLIGHT_OFF, BUZZ, clearSounds, emptyHome, isPhone, openPanel, recordSounds, roomPhotoStore, settled, SHOTS, signedIn, sounds, storeReady, type StubLastRead, TAP, watchErrors } from './helpers';
 import { readFileSync } from 'node:fs';
 import type { HomeLayout } from '../../shared/contract';
 
@@ -63,7 +63,7 @@ async function deployed(page: Page, opts: { readsToday?: number } = {}): Promise
   await page.route('**/api/home', (r) => r.fulfill({ json: emptyHome() }));
   await page.route('**/api/scenes', (r) => r.fulfill({ json: { scenes: [] } }));
   await page.route('**/api/sky', (r) => r.fulfill({ status: 409, json: { error: { code: 'no_site', message: 'No site.' } } }));
-  await page.route('**/api/daylight**', (r) => r.fulfill({ status: 404, json: { error: { code: 'not_found', message: 'No.' } } }));
+  await page.route('**/api/daylight**', (r) => r.fulfill({ json: DAYLIGHT_OFF }));
   await page.route('**/api/layout', async (r) => {
     if (r.request().method() === 'PUT') { const b = r.request().postDataJSON() as HomeLayout; w.layout = { ...b, version: b.version + 1 }; }
     return r.fulfill({ json: w.layout });

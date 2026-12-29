@@ -1645,3 +1645,43 @@ streetOk?: boolean;   // the owner's answer for this building (its osmId only)
   and an older app leaves it out of what it saves; a device that saw the home keep the answer then offers it once more.
 - A device's own yes counts only until the server was seen to keep an answer for that building. Before a device asks again by itself (ten minutes after a
   map that did not answer) it reads the layout again, and stops when it says no or the building or the place changed.
+
+## v1.33 (2026-12-29) Automatic lamps
+
+Spec: `docs/DAYLIGHT.md` "Automatic". "Lights follow the daylight" (v1.7) grows into **Automatic**: with `auto`, the
+lamps that are on follow the day, up and down. `enabled` keeps its meaning (lamps come on when it gets dark). With
+`auto` false everything is as in v1.7. No new route.
+
+```ts
+type DaylightSettings = {
+  enabled: boolean; roomIds: string[] | null; brightness: number;
+  auto?: boolean;              // default false; always present in answers
+  timeZone?: string | null;    // IANA zone of the home, sent by the app; left out of answers while unset
+};
+type DaylightPut = DaylightSettings & {
+  takeBack?: boolean;          // never stored or returned
+  giveBack?: string;           // a light id: this one lamp follows again; never stored or returned
+};
+type DaylightAuto = {
+  brightness: number | null;   // median target of following lamps (else a typical room's), whole %
+  mirek: number | null;
+  sky: SkyCondition | null;    // null: no usable weather
+  following: number;           // lamps following now
+};
+type DaylightStatus = { /* v1.7 fields */ auto?: DaylightAuto | null };  // null when auto is off
+```
+
+- `GET /api/daylight` answers `DaylightResponse`; `PUT /api/daylight` takes `DaylightPut`. Without `auto` or
+  `timeZone` the stored values stay. `takeBack` is a boolean, `giveBack` a string of 1..64 characters; unknown
+  keys and bad values are 400 `invalid_request`.
+- A PUT that turns `auto` on, or says `takeBack` while it is on, sets the lamps within the request (Hue is called);
+  it answers 200 even when that fails, and the worker finishes it. A PUT with `giveBack` while `auto` is on does the
+  same for that lamp; while a worker run holds the lamps it answers 409 `busy`. No other GET or PUT calls Hue.
+- With `auto`: `handsOff` = the lamps set by hand; `phase` is `off` only when neither `enabled` nor `auto`;
+  `level` is how dark it is this evening (0 while the sun is rising) and `following`/`done` follow it.
+- With `auto` and `enabled`, a start that would fall outside 12:00..23:00 is not promised: `startsAt` is null and
+  `phase` `too_light`.
+- The worker never sends `on: false`; it turns lamps on only with `enabled`, at dusk, and never one the owner has
+  switched off that day, also across turning `auto` on or off. At most 1500 Hue calls per
+  home and UTC day with `auto` (400 without). A press takes a running effect off the lamps it sets
+  (`effect: { name: 'no_effect' }`).

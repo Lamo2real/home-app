@@ -256,7 +256,8 @@ calls Hue.
 
 Lumen's own automations are run by Lumen with PUT; nothing is made on the bridge (`api/src/home_api/automations/`). The
 daylight Lambda runs **every minute**: it ticks the automations, then runs daylight for a home whose last daylight run
-is 5 minutes old.
+is 5 minutes old. With Automatic on (docs/DAYLIGHT.md), what an automation, a scene, a light mode or the Hue app
+sets on a lamp counts as set by hand: Automatic leaves it until the lamp is off and on again, or 04:00.
 
 - `time` means: **wake up**, when the lamps are fully on (the fade ends then); **sleep** and **schedule**, when it
   starts. A sun time is worked out for the layout's site (`409 no_site` without one). A time saved after it passed does

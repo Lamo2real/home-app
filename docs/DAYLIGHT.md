@@ -6,24 +6,119 @@ hour later. Make it robust.
 
 ## What the owner sees
 
-Settings → **Sun and weather** → **Lights follow the daylight**:
+One thing, **Automatic** (CONTRACT v1.33). Lamps that are on follow the day, up and down: brightness and white
+change with the time of day, the sun, the weather and each room's windows.
 
-- One big switch: **"Turn my lights on when it gets dark"**. Off by default.
-- When it is on:
-  - **"Which rooms?"**: a switch for **Every room**, and one switch per Hue room when Every room is off.
-  - **"How bright when it is dark?"**: **A little** (40 %), **Medium** (70 %, the default), **Bright** (100 %).
-  - A status line in plain words, for example:
-    - "Today your lights start at about 15:40 and are all the way on by 16:25."
-    - "It's getting dark. Your lights are at 45 % and getting brighter."
-    - "Done for today. Your lights are all the way on."
-    - "It's too light for lamps today." (the sun does not go down far enough, e.g. midsummer up north)
-    - "Set where your home is first." (no location) / "Connect Hue first." (no bridge)
-    - Under it, when the weather cannot be reached: "No weather right now, so Lumen guesses a clear sky."
-  - The rules, in one line: "Lumen never turns a light off. If you change a light yourself, Lumen leaves it
-    alone until tomorrow evening."
-- Switches and choices are at least 48 px, play the success sound when saved, and use the default arrow cursor.
-- **Drawing:** `docs/drawings/daylight.html` (UI-DL-001: the card, its states, the switch row, room rows and
-  brightness choice; `daylight.png`) and the motion film `docs/drawings/daylight-motion.html`.
+- A key on **Home**, **"Automatic"**, one press on and one press off. It works inside, outside and while walking.
+  Beside it, when on, one sentence says what the lamps are doing ("Lamps follow the day: 62 %, warm white. Cloudy,
+  dark at about 15:20."; on an upright phone "62 %, warm white. 2 set by you"). Pressing it opens the card. Without
+  a home location or a linked bridge the key says what is missing and goes there. A save that fails says so on the
+  same line, and a slow one says "Saving…". On a small phone held sideways the key says "Auto" and has no sentence.
+- A press, and every change on the card, is saved over the settings as they are at that moment, so a change made on
+  another device is kept.
+- A lamp **set by you** says so in its own panel, with "Give it back to Automatic" (that one lamp). A lamp changed
+  on this screen is told as set by you at once, before the worker's next look.
+- Settings → **Sun and weather** → the card **Automatic lamps**:
+  - **"Automatic"** (`auto`): lamps that are on follow the day. Off by default.
+  - **"Turn lamps on when it gets dark"** (`enabled`): the evening ramp below. Off by default.
+  - **"Which rooms?"** and **"How bright?"** (A little 40 %, Medium 70 %, Bright 100 %), for both.
+  - The names of the lamps set by hand, and **"Give all lamps back to Automatic"**.
+  - Where north is, and (with Automatic on) that a Hue scene that changes through the day takes over its lamps.
+- Nothing starts after an update: `auto` is off until the owner presses the key. With `auto` off, "Turn lamps on
+  when it gets dark" behaves exactly as it always has.
+- The "Now" menu only changes the picture, never the lamps.
+
+## Automatic
+
+Code: `daylight/curve.py` (the curve), `rooms.py` (the floor plan's windows), `follow.py` (which lamps, by hand),
+`worker.py` (`_auto`). The first three are pure.
+
+### A press
+
+`PUT /api/daylight` that turns `auto` on (or says `takeBack`) stores `pressedAt` and runs one look inside the
+request (at most 7 s of sending; the API Lambda ends at 15). `giveBack: <light id>` does the same for one lamp: it
+is marked in `DAYLIGHT#AUTO` under the lease (409 `busy` if a run holds it) and taken up by that look. Every lamp that is on, reachable and in the chosen
+rooms is set in 3 s with no step limit, also a colour or effect lamp. What did not reach a lamp (Hue busy, another
+run busy, a refusal, the call cap) is finished by the worker within a minute; after 10 minutes the press is let go,
+so one lamp that keeps refusing does not keep it open. After that the worker looks every 5 minutes, app closed or
+not.
+
+### The curve
+
+- **Inputs**: the sun's elevation and bearing, the weather factor `k` (below) and the sunshine share `s` (direct /
+  (direct + diffuse) from the reading with the sun 5° up, else the clear-sky share times 1 − cloud), both smoothed
+  over 15 minutes; the local clock in the settings' `timeZone` (without one, solar time at the site).
+- **Light in a room**: from the outdoor light `G` (lux), its direct part `G·s` and the rest, each window gets
+  `V = 0.5·diffuse + 0.1·G` and the sun `S` by its bearing; `E = 0.25 · Σ area·(V + 0.3·S) / floor area`.
+- **Sun factor**: `d` runs from 0 (below 20 lux in the room) to 1 (above 300); `f = 1 − 0.65·d·(1 − level)`,
+  `level` being how dark it is outside (below). A sunny room by day gets 35 % of the choice, a dark one all of it.
+- **Late cap** on the share of the choice (local time): 100 % from 07:30 to 20:30, 40 % at 23:00, 15 % from 00:30
+  to 05:30, straight lines between.
+- **Brightness** = `top · min(f, late)`, never under 10 %.
+- **White** = the warmer of the sun's (370 mirek at 3 lux outside, 333 at sunset, 286 at 5°, 222 in full day) and the
+  hour's (454 mirek at night, 222 from 07:30 to 19:00, 370 at 21:00, 435 at 23:00). Cloud is darker, so warmer
+  earlier. Clamped to what the lamp can do.
+
+Medium (70 %), a 16 m² room with one 1.5 m² window, a made-up place at 59° N (north / south window):
+
+| Local | 21 Dec clear | 21 Dec overcast | 21 Jun clear | 21 Jun overcast |
+|---|---|---|---|---|
+| 07:00 | 55 % 2700 K | 55 % 2700 K | 25 / 34 % 3550 K | 34 % 3550 K |
+| 12:15 | 53 / 25 % 3700 K | 61 % 3400 K | 25 / 24 % 4400 K | 24 % 4250 K |
+| 14:30 | 68 / 50 % 3350 K | 70 % 3150 K | 25 / 24 % 4400 K | 24 % 4250 K |
+| 15:30 | 70 % 2950 K | 70 % 2900 K | 25 / 24 % 4400 K | 24 % 4200 K |
+| 20:00 | 70 % 2700 K | 70 % 2700 K | 25 / 37 % 3400 K | 38 % 3400 K |
+| 22:00 | 45 % 2500 K | 45 % 2500 K | 45 % 2500 K | 45 % 2500 K |
+| 23:00 | 28 % 2300 K | 28 % 2300 K | 28 % 2300 K | 28 % 2300 K |
+| 01:00 | 10 % 2200 K | 10 % 2200 K | 10 % 2200 K | 10 % 2200 K |
+
+### Rooms
+
+- A lamp's room: the plan lamp with its Hue id, else the plan room with its Hue room.
+- A window belongs to the room whose edge it is on, faces out of it, and is turned by the site's `northDeg`
+  (0 = the top of the plan is north). A window into another room does not count, unless that room is a balcony.
+  Its area runs from the sill (0.9 m) to the head (2.15 m, never above the wall).
+- With a building chosen, its own outline shades the direct sun (walls nearer than 2.5 m are ignored: that is the
+  home's own wall). Neighbour houses, trees and blinds are not known.
+- A lamp in no room, a plan with no windows, or the example plan: a typical room (1.5 m² of window on 16 m², no
+  direct sun). A room without a window on a plan that has windows is never dimmed for daylight.
+
+### By hand
+
+- A lamp that is on is set to the curve. One that is off is left off.
+- A change by someone else (another brightness or white, a colour, an effect: a scene, a light mode, an
+  automation, the Hue app, a slider) makes the lamp **set by you**: left alone.
+- A lamp turned off and on again as it was (a plain switch) follows at once; one that comes on differently (a
+  scene, also one with only another colour) is set by you. A lamp that was without power or signal and is back is
+  followed; one that was set by you and comes back just as it was stays yours.
+- A lamp set by you follows again when it is turned off and on (a look, every 5 minutes, has to see it off), on
+  "Give it back" or "Give all lamps back" (or the key off and on), or at 04:00.
+- With "Turn lamps on when it gets dark": after two looks found it dark, with the sun going down and no lower than
+  −12°, between 12:00 and 23:00, a lamp that is off comes on at 10 % and rises with the darkness towards your
+  choice, never above what the curve gives that hour. Once a day, and
+  not a lamp that was on after noon and then turned off. Plugs and on/off lamps come on half way and are not
+  followed. It never turns a lamp off.
+- Turning the key on or off in the evening does not undo your "off": lamps the evening ramp already had today are
+  not turned on by Automatic, and lamps Automatic saw on today are not turned on by the ramp.
+- Where it would only get dark enough after 23:00 (far north in summer), the card says it does not get dark enough
+  for lamps, as none will come on.
+- A lamp that is on at 04:00 is taken up at the night values (10 %, 2200 K). A night light you set yourself (10 % or
+  less, any colour) is not: it stays as you set it until it is turned off, so nobody is woken.
+
+### Small steps and the Hue sum
+
+- A lamp is sent something only for 5 points or 15 mirek (twice that against its last change, so passing clouds
+  do not make it flicker), at most 10 points and 30 mirek a look, with a 60 s fade.
+- One read a look (`GET resource` or the shared cache; the rooms are read again after an hour): at most 288 a day.
+  In a simulation (one lamp, 21 Dec, Mar and Jun, weather flipping each look or clear) a lamp got 28 to 42
+  commands a day: 15 lamps on all day are about 900.
+- Cap **1500** calls per home and UTC day; over 1000 the thresholds double. One home: the app's polling 14 400 +
+  automations 3 000 + 1 500 = 18 900 of 50 000. Legacy stays at 400. The shared 429 back-off and the 100 ms between
+  commands hold. With `auto` and `enabled` both off there is no Hue call.
+- Memory: `DAYLIGHT#AUTO` (per lamp: set by you, last sent, the reading while off; the press; the day's calls; what
+  is shown). The lease and `lastRunAt` stay on `DAYLIGHT#STATE`.
+
+The sections below describe the evening ramp with `auto` off, and the weather and darkness both use.
 
 ## How dark is it outside?
 
@@ -103,16 +198,18 @@ Hue allows 50 000 cloud calls a day and the app's own polling may use up to abou
 - A Lambda `home-app-daylight` (same zip as the API, handler `home_api.daylight.worker.handler`, 300 s
   timeout) runs every 5 minutes from an EventBridge rule. It has its own role: the table, the two Hue secrets
   (the access token refreshes itself), and its log group.
-- It visits the first home, then every other home with the setting on (docs/PEOPLE.md), at most 40 s each; one
+- It visits the first home, then every other home with `enabled` or `auto` on (docs/PEOPLE.md), at most 40 s each; one
   home failing does not stop the others.
 - DynamoDB items under the home's pk (`HOME#default` for the first home):
-  - `DAYLIGHT`: the settings (`DaylightSettings`, CONTRACT v1.7) as JSON in `doc`.
+  - `DAYLIGHT`: the settings (`DaylightSettings`, CONTRACT v1.7 and v1.33) as JSON in `doc`, and `pressedAt`.
+  - `DAYLIGHT#AUTO`: Automatic's memory (above).
   - `DAYLIGHT#STATE`: the evening's memory (evening key, armed time, smoothed weather factor, level, per-lamp
     last sent value or "owner", the day's Hue call count, last run), JSON in `doc`, and `lease` (epoch
     seconds): a run takes the lease with a conditional write, so two runs never act at once.
 - `GET /api/daylight` returns the settings and a status computed from the state and a forecast (the clear-sky
   model with the current weather factor, stepped forward 5 minutes at a time). `PUT /api/daylight` saves the
-  settings; turning it off or changing rooms forgets nothing about tonight's hand changes.
+  settings; turning it off or changing rooms forgets nothing about tonight's hand changes. Only a press of
+  Automatic calls Hue. A PUT without `auto` or `timeZone` keeps the stored ones.
 - Logs carry no coordinates, tokens or lamp names: only counts, the level and error types.
 
 ## Tests
@@ -125,8 +222,17 @@ Hue allows 50 000 cloud calls a day and the app's own polling may use up to abou
 - `api/tests/test_daylight_worker.py`: a whole evening against a fake lamp port and a fake clock (no Hue, no
   network): no calls between evenings, the call cap, back-off, lease, weather down, no site, not linked;
   and the `GET`/`PUT /api/daylight` routes.
-- `web/test/daylight.test.ts`: the status line, the room switches and the demo's guess.
-- `web/e2e/daylight.spec.ts`: the card in the demo: switch, rooms, brightness, 48 px targets, the arrow cursor.
+- `api/tests/test_daylight_curve.py`: the table above, cloud, the late cap, the sunshine share, the local day.
+- `api/tests/test_daylight_rooms.py`: window bearings and `northDeg`, inner windows and balconies, the building's
+  shade, which room a lamp is in, the fallbacks.
+- `api/tests/test_daylight_follow.py`: taking a lamp up, steps and hysteresis, by hand, plain off and on, a scene,
+  a power cut, a new day, a press, dusk once, never off.
+- `api/tests/test_daylight_worker.py` also: a whole day under 1500 calls, the cap, the first PUT sending at once
+  through the fake, a busy lease, a refusing lamp, an old app's PUT, dusk in Automatic.
+- `web/test/daylight.test.ts`: the status line, the room switches, the demo's guess, saving over fresh settings and
+  lamps changed a moment ago.
+- `web/e2e/daylight.spec.ts`: the Home key (phone and computer, walking, outside), a failed save, a lamp's panel,
+  and the card in the demo: switch, rooms, brightness, 48 px targets, the arrow cursor.
 - `infra/tests/main.tftest.hcl`: the rule's schedule, the target, and the role's permissions.
 - The worker's thin Hue glue (`daylight/hue_port.py`) has no automated test on purpose: no test may talk to
   Hue, mocked or not (docs/HUE.md). Hardware checklist, run by the owner:
@@ -136,8 +242,18 @@ Hue allows 50 000 cloud calls a day and the app's own polling may use up to abou
   4. Turn one lamp off: it stays off.
   5. CloudWatch (`/aws/lambda/home-app-daylight`) shows one line per run, with no coordinates.
 
+  And for Automatic:
+  1. Turn two lamps on and press Automatic: both change within seconds.
+  2. Over an hour around sunset they grow brighter and warmer in small steps.
+  3. Turn one up by hand: it stays. Turn it off and on: it follows again.
+  4. Start a scene: its lamps stay as the scene set them. "Give all lamps back" takes them.
+  5. A lamp with an effect running follows after a press (the effect stops).
+  6. Switch a lamp's power at the wall and back: it follows again.
+
 ## Status
 
 Built 2026-12-13: `api/src/home_api/daylight/` (`model.py`, `plan.py`, `store.py`, `worker.py`, `hue_port.py`,
 `status.py`), `api/src/home_api/routes/daylight.py`, `infra/daylight.tf`, `web/src/lib/daylight.ts`,
 `web/src/ui/settings/Daylight.tsx`. The demo has no worker: its status is a rough guess from today's sunset.
+
+Added 2026-12-29 (CONTRACT v1.33): Automatic, in `curve.py`, `rooms.py` and `follow.py`.
