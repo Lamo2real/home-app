@@ -542,6 +542,13 @@ body:has(.tod[data-open='true']) .sky-row { visibility: hidden; }
 }
 @media (max-width: 767px) { .building-credit { left: var(--gutter-p); } }
 
+/* ---------- Walk outside (docs/WALK.md "Outside") ---------- */
+/* In the middle, over the shelf and the credit; ui/Stage.tsx puts it just over whatever stands there. */
+.chip.walk-out {
+  position: absolute; left: 0; right: 0; bottom: calc(var(--above-scenes) + var(--credit-h, 28px) + 8px); z-index: 11;
+  width: max-content; max-width: calc(100% - 2 * var(--gutter)); min-height: 48px; margin-inline: auto; padding: 0 18px; justify-content: center; gap: 8px; cursor: default;
+}
+
 /* ---------- the owner's buttons (docs/SHORTCUTS.md) ---------- */
 /* One low row over the shelf, 72 px: it scrolls sideways, and a tile's edge stays in sight where there are more. */
 .buttons-row {

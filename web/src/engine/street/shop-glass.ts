@@ -49,7 +49,10 @@ vec4 stShow(vec2 p, float trade, float s, float px) {
     float row = floor(p.y / 0.4), at = p.x / 0.23 + stH2(vec2(row, s)) * 7.0; f = p.y - row * 0.4 - 0.05; n = stH2(vec2(floor(at), row + s * 13.0)); h = 0.2 + 0.09 * n; x = fract(at);
     c = mix(vec3(0.5, 0.12, 0.08), mix(vec3(0.62, 0.57, 0.46), mix(vec3(0.07, 0.17, 0.28), vec3(0.12, 0.27, 0.19), step(0.75, n)), step(0.5, n)), step(0.25, n));
     c = mix(c, vec3(0.7, 0.66, 0.56) - 0.5 * step(0.25, n) * (1.0 - step(0.5, n)), stSpan(x, 0.26, 0.74, px * 4.0) * stSpan(f, h * 0.62, h * 0.8, px));
-    a = step(row, 1.5) * step(0.14, n) * stSpan(x, 0.1, 0.88, px * 4.0) * stSpan(f, 0.0, h, px); float board = step(row, 1.5) * step(f, 0.0); c = mix(c, vec3(0.3, 0.2, 0.12), board); a = max(a, board);
+    a = step(row, 1.5) * step(0.14, n) * stSpan(x, 0.1, 0.88, px * 4.0) * stSpan(f, 0.0, h, px); // A book is a block: a shadow down its spine, the pale edge of its pages at the other side, lines of its name, and less light low down.
+    c *= (0.72 + 0.4 * clamp(f / h, 0.0, 1.0)) * (1.0 - 0.45 * stSpan(x, 0.1, 0.17, px * 4.0));
+    c = mix(c, vec3(0.72, 0.68, 0.56), stSpan(x, 0.83, 0.88, px * 4.0)); c = mix(c, vec3(0.78, 0.72, 0.55), stSpan(x, 0.3, 0.66, px * 4.0) * (stSpan(f, h * 0.45, h * 0.49, px) + stSpan(f, h * 0.22, h * 0.25, px)));
+    float board = step(row, 1.5) * step(f, 0.0); c = mix(c, vec3(0.3, 0.2, 0.12), board); a = max(a, board);
   } else if (trade < 3.0) { // flowers in pots and tins
     float k = floor(p.x / 0.44); n = stH2(vec2(k, s)); vec2 q = vec2((fract(p.x / 0.44) - 0.5) * 0.44, p.y); h = 0.15 + 0.16 * n; f = 0.12 + 0.13 * fract(n * 7.7);
     float rag = stNoise(p * 17.0 + n * 40.0), crown = 1.0 - smoothstep(0.86, 0.96 + px * 3.0, length((q - vec2(0.0, h + f * 0.75)) / vec2(f * 0.9, f * (1.0 + 0.9 * step(0.7, n)))) * (1.25 - 0.55 * rag)), pot = stSpan(q.x, -0.07 - 0.2 * q.y * 0.6, 0.07 + 0.2 * q.y * 0.6, px) * step(q.y, h);
@@ -61,10 +64,17 @@ vec4 stShow(vec2 p, float trade, float s, float px) {
     float loaf = 1.0 - smoothstep(0.85, 1.0 + px * 10.0, length(vec2(x / 0.078, (f - 0.045) / mix(0.04, 0.062, step(0.6, n)))));
     c = mix(vec3(0.42, 0.21, 0.07), mix(vec3(0.52, 0.32, 0.13), vec3(0.6, 0.47, 0.3), step(0.8, n)), step(0.4, n)) * (0.5 + 5.0 * clamp(f, 0.0, 0.1)); c = mix(vec3(0.45, 0.47, 0.46), c, loaf);
     a = step(row, 3.5) * max(loaf * step(0.12, n), 0.6 * step(f, 0.014));
-  }${more} else { // an office: a frosted band, and a notice
-    c = vec3(0.62, 0.65, 0.65); a = 0.62 * step(p.y, 0.95) + 0.3 * stSpan(p.y, 0.95, 0.99, px);
-    float k = floor(p.x / 1.9); n = stH2(vec2(k, s)); x = fract(p.x / 1.9) * 1.9; float sheet = step(0.45, n) * stSpan(x, 0.5, 0.92, px) * stSpan(p.y, 1.0, 1.59, px);
-    c = mix(c, mix(vec3(0.75, 0.74, 0.7), stGoods(n, tone), stSpan(x, 0.54, 0.88, px) * stSpan(p.y, 1.24, 1.55, px)), sheet); a = max(a, sheet);
+  }${more} else { // an office: desks with their screens and chairs, a plant, and frosted film up to the desks with thin clear lines in it
+    float k = floor(p.x / 1.7); n = stH2(vec2(k, s)); x = (fract(p.x / 1.7) - 0.5) * 1.7;
+    float screen = stSpan(x, -0.32, 0.2, px) * stSpan(p.y, 1.04, 1.37, px), stem = stSpan(x, -0.09, -0.03, px) * stSpan(p.y, 0.8, 1.04, px), desk = stSpan(x, -0.72, 0.42, px) * stSpan(p.y, 0.74, 0.8, px);
+    float chair = stSpan(x, 0.36, 0.72, px) * stSpan(p.y, 0.62, 1.18, px) * (1.0 - smoothstep(0.17 - px, 0.19 + px, length(vec2(x - 0.54, max(p.y - 1.0, 0.0))))), pot = stSpan(x, -0.66, -0.52, px) * stSpan(p.y, 0.8, 0.95, px);
+    float leaf = step(0.4, n) * (1.0 - smoothstep(0.13, 0.15 + px, length(vec2(x + 0.59, (p.y - 1.1) * 0.8)) * (1.45 - 0.9 * stNoise(p * 23.0 + s))));
+    c = vec3(0.4, 0.29, 0.18); c = mix(c, vec3(0.04), max(screen, stem)); c = mix(c, mix(vec3(0.11, 0.17, 0.24), vec3(0.26, 0.34, 0.42), smoothstep(1.06, 1.35, p.y + x * 0.3)), stSpan(x, -0.3, 0.18, px) * stSpan(p.y, 1.06, 1.35, px));
+    c = mix(c, stGoods(n, tone) * 0.45, chair); c = mix(c, vec3(0.34, 0.17, 0.1), pot); c = mix(c, vec3(0.05, 0.11, 0.035) * (0.6 + stNoise(p * 41.0)), leaf);
+    a = max(max(screen, stem), max(desk, max(chair, max(pot * step(0.4, n), leaf))));
+    float film = step(p.y, 0.95) * 0.66 * (1.0 - 0.6 * stSpan(abs(fract(p.y / 0.09) - 0.5), -1.0, 0.11, px / 0.09) * step(0.55, p.y));
+    film = max(film, 0.85 * stSpan(p.y, 0.95, 0.975, px));
+    c = mix(c, vec3(0.6, 0.64, 0.65) * (0.82 + 0.3 * stNoise(p * vec2(1.3, 2.1) + s)), film); a = film + clamp(a, 0.0, 1.0) * (1.0 - film);
   }
   return vec4(c, clamp(a, 0.0, 1.0));
 }

@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 import { groundAt, ownHouses, seasonOf, type CarKind, type P2, type Season, type StreetCar, type StreetLamp, type StreetSpec, type StreetThing, type StreetTree, type ThingKind } from '../../lib/street-spec';
 import { STREET_FILES, geometryOf, pack, plain, tile } from './assets';
-import { KERB_M } from './ground';
+import { BODY, GROWN, KERB_M, THING, pieces } from '../../lib/street-sizes';
 import { keptOut } from './keep';
 import { drawsPlain } from '../light/no-card';
 import { registerMaterial } from '../light/materials';
@@ -26,10 +26,6 @@ type Look = { file?: string; mesh?: string; stand: () => THREE.BufferGeometry; u
 type Sort = { name: string; looks: Look[]; wood?: boolean };
 type Item = { sort: number; m: THREE.Matrix4; at: THREE.Vector3; r: number; color: THREE.Color; body: [number, number, number, number]; /** Where it stands on the ground, for whether that is in your home: places, how far round each, how high it reaches. */ foot?: { at: THREE.Vector3[]; r: number; tall: number }; /** It grows on this house's plot, and is only to be seen when the house has stepped aside. */ plot?: number };
 
-/** Metres of the models as they are made: the lime 14.9 m high with a crown 4.2 m wide each way, the cherry 5.4 and 2.8. */
-const GROWN = { lime: [14.9, 4.2], cherry: [5.4, 2.8] } as const;
-/** Other bodies out of the one car model: length, how much taller over the belt line, how much higher it stands. */
-const BODY: Record<CarKind, [number, number, number]> = { estate: [1.04, 0, 0], hatch: [0.9, 0.06, 0], suv: [1.02, 0.2, 0.1], van: [1.06, 0.58, 0.07] };
 /** How each is cut behind: a steep back, or (every other estate) a boot. See paint.ts `CAR_SHAPE`. */
 const TAIL: Record<CarKind, number> = { estate: -0.24, hatch: 0, suv: -0.12, van: -0.29 }, BOOT = 0.48;
 
@@ -75,16 +71,6 @@ const SEEN_TO = 460;
 const WALKING: Record<Quality, readonly string[]> = { high: ['man', 'coat', 'pack'], low: ['man', 'coat'] }, STANDING: Record<Quality, readonly string[]> = { high: ['long', 'skirt'], low: ['long'] };
 /** How far each model's left foot stands in front of its hip, metres, and the steps of a walk people are caught in. */
 const STRIDE: Readonly<Record<string, number>> = { man: 0.2, coat: -0.16, pack: -0.12 }, STEPS = [1, -0.15, -1, 0.5, 0.05, -0.6] as const, WOMEN: ReadonlySet<string> = new Set(['coat', 'skirt']);
-/** Each kind of thing: its sort, and half how deep and half how wide the soft dark under it is, metres. */
-const THING: Record<ThingKind, readonly [string, number, number]> = { bin: ['bin', 0.4, 0.4], bench: ['bench', 0.5, 1.15], bike: ['bike', 0.85, 0.3], stand: ['stand', 0.12, 0.5], sign: ['sign', 0.14, 0.14], box: ['box', 0.32, 0.6], bollard: ['bollard', 0.12, 0.12], signal: ['signal', 0.18, 0.18], hedge: ['hedge', 0.5, 1.2], table: ['table', 0.95, 1.0], shelter: ['shelter', 1.75, 1.75], dome: ['dome', 0.75, 0.75], cafe: ['cafe', 1.1, 1.1], walker: ['man', 0.86, 0.72], person: ['long', 0.74, 0.74], caller: ['long', 0.74, 0.74],
-  litter: ['litter', 0.26, 0.24], container: ['container', 0.6, 0.6], wheelie: ['wheelie', 0.38, 0.3], reader: ['reader', 0.09, 0.09], planter: ['planter', 0.22, 0.5], flowers: ['flowers', 0.4, 0.4], sandpit: ['sandpit', 0.75, 0.75], swing: ['swing', 0.65, 1.2], pergola: ['pergola', 0.95, 1.25] };
-/** How wide one piece of a row is, metres, where that is not twice the half width above; and what lies between two. */
-const PIECE: Partial<Record<ThingKind, number>> = { bench: 1.7, hedge: 2.2, table: 1.8, shelter: 3, dome: 1.24, cafe: 2.66 }, ROW_GAP = 0.06;
-/** A thing's pieces: `row` of them side by side, from where it stands toward its own right. */
-function pieces(t: StreetThing): P2[] {
-  const step = (PIECE[t.kind] ?? 2 * THING[t.kind][2]) + ROW_GAP, a = (t.angle * Math.PI) / 180;
-  return Array.from({ length: t.row ?? 1 }, (_, k): P2 => [t.at[0] + Math.cos(a) * step * k, t.at[1] - Math.sin(a) * step * k]);
-}
 /** Under an open frame the sky comes in: the dark there is faint. */
 const AIRY: ReadonlySet<ThingKind> = new Set(['swing', 'pergola']), ROUND: ReadonlySet<ThingKind> = new Set(['litter', 'flowers']);
 /** A recycling container for paper takes it through a slot: such a lid is blue. Every other one has a round mouth. */
@@ -124,7 +110,7 @@ type Rgb = readonly [number, number, number];
 /** The leaf picture's green turned into the brown of a flower bed in winter. */
 const WITHERED: Rgb = [1.7, 0.74, 0.8];
 
-export type Crowd = THREE.LOD & { stats: () => number; still: number; load: (anisotropy: number) => Promise<void>; setSeason: (s: Season) => void; dispose: () => void; changed: () => void };
+export type Crowd = THREE.LOD & { /** Exactly the parked and passing cars and the small things that are drawn: what is in the way when you walk outside. */ walked: { cars: readonly StreetCar[]; things: readonly StreetThing[] }; stats: () => number; still: number; load: (anisotropy: number) => Promise<void>; setSeason: (s: Season) => void; dispose: () => void; changed: () => void };
 
 export function buildCrowd(spec: StreetSpec, light: StreetLight, quality: Quality, room: number, roads: { map: Float32Array; area: Area }, wake: () => void, away?: (house: number) => boolean): Crowd {
   const list = sorts(quality), of = (n: string) => list.findIndex((s) => s.name === n), items: Item[] = [], shadows: { at: THREE.Vector3; w: number; h: number; name: 'lime' | 'cherry'; slope: [number, number]; item: number }[] = [];
@@ -214,6 +200,7 @@ export function buildCrowd(spec: StreetSpec, light: StreetLight, quality: Qualit
 
   // ---------- materials
   const lod = new THREE.LOD() as Crowd, drop: { dispose: () => void }[] = [];
+  lod.walked = { cars: [...spec.cars, ...onTheirWay], things: all };
   const bodyShape = /* glsl */ `
   if (body.w < -0.5) {
     // Somebody: the one model stands in other steps of a walk (body.y: 1 its own stride, -1 the other foot in front, near 0 one foot passing the other),

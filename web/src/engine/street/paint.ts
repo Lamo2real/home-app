@@ -47,9 +47,9 @@ vec3 stCabin(vec3 p, vec3 d) {
   return min(t, s) < o ? (t < s ? seat : vec3(0.03)) : vec3(0.014);
 }
 // What a coat of lacquer or a pane sees that way: road, the row of houses with its windows and the edge of its roofs, sky.
-vec3 stRound(vec3 d, float open, float panes) {
+vec3 stRound(vec3 d, float open, float panes, float soft) {
   float flat_ = max(length(d.xz), 1e-3), up = d.y / flat_, way = atan(d.z, d.x) + (vStP.x + vStP.z) * 0.021, edge = sqrt(max(0.0, 1.0 / clamp(open, 0.12, 0.9) - 1.0));
-  float house = floor(way * 1.9), roof = edge * (0.72 + 0.2 * stHash(vec2(house, 3.0))) + 0.06, px = 0.07 + 0.12 * up;
+  float house = floor(way * 1.9), roof = edge * (0.72 + 0.2 * stHash(vec2(house, 3.0))) + 0.06, px = 0.07 + 0.12 * up + 0.16 * soft;
   vec3 sky = mix(stHaze * 1.05, stZenith, pow(clamp(d.y, 0.0, 1.0), 0.55));
   vec2 g = vec2(fract(way * 9.6), fract(up * 5.5 / max(edge, 0.3)));
   float pane = smoothstep(0.12, 0.45, g.x) * smoothstep(0.88, 0.55, g.x) * smoothstep(0.1, 0.42, g.y) * smoothstep(0.94, 0.62, g.y) * smoothstep(0.24, 0.1, px) * panes;
@@ -64,21 +64,23 @@ export const CAR_COLOR = /* glsl */ `
     if (vCar.w != 0.0) {
       vec3 q = vCar.xyz; float ax = abs(q.x), drives = step(vCar.w, 0.0), px = max(length(fwidth(q)) * 0.8, 1e-4), line = 0.0, flank = smoothstep(0.56, 0.64, ax);
       float own = fract(dot(vPaint, vec3(53.7, 17.3, 91.1)));
+      // An arm's length away a joint is a fine shadow; from further off it keeps the width that still shows as a line.
+      float close_ = 1.0 - smoothstep(0.002, 0.008, px), joint = mix(0.0055, 0.0028, close_);
       if (kind == 1.0) {
         stCoat = 1.0; stMirror = 1.0;
         float low = smoothstep(0.985, 0.32, q.y), rearDoor = mix(-0.93, -1.335, smoothstep(0.5, 0.98, q.y)), doors = step(0.315, q.y) * step(q.y, 0.985) * flank;
-        line = doors * max(stSeam(q.z - 0.842, 0.0055, px), max(stSeam(q.z + 0.265, 0.0055, px), stSeam(q.z - rearDoor, 0.0055, px)));
-        line = max(line, flank * step(rearDoor, q.z) * step(q.z, 0.842) * stSeam(q.y - 0.32, 0.006, px));
-        line = max(line, step(0.72, q.y) * step(0.96, q.z) * step(q.z, 2.03) * stSeam(ax - mix(0.756, 0.6, smoothstep(1.2, 2.0, q.z)), 0.0055, px));
-        line = max(line, step(1.9, q.z) * step(ax, 0.6) * stSeam(q.y - 0.75, 0.006, px));
-        line = max(line, step(q.z, -1.62) * step(0.52, q.y) * step(q.y, 0.985) * stSeam(ax - mix(0.6, 0.69, (q.y - 0.52) / 0.46), 0.0055, px));
-        line = max(line, step(q.z, -1.9) * step(ax, 0.6) * stSeam(q.y - 0.522, 0.0055, px));
+        line = doors * max(stSeam(q.z - 0.842, joint, px), max(stSeam(q.z + 0.265, joint, px), stSeam(q.z - rearDoor, joint, px)));
+        line = max(line, flank * step(rearDoor, q.z) * step(q.z, 0.842) * stSeam(q.y - 0.32, joint * 1.1, px));
+        line = max(line, step(0.72, q.y) * step(0.96, q.z) * step(q.z, 2.03) * stSeam(ax - mix(0.756, 0.6, smoothstep(1.2, 2.0, q.z)), joint, px));
+        line = max(line, step(1.9, q.z) * step(ax, 0.6) * stSeam(q.y - 0.75, joint * 1.1, px));
+        line = max(line, step(q.z, -1.62) * step(0.52, q.y) * step(q.y, 0.985) * stSeam(ax - mix(0.6, 0.69, (q.y - 0.52) / 0.46), joint, px));
+        line = max(line, step(q.z, -1.9) * step(ax, 0.6) * stSeam(q.y - 0.522, joint, px));
         // Handles, and the small door over the tank.
         float grip = flank * smoothstep(0.012 + px, 0.012, abs(q.y - 0.845)) * smoothstep(0.085 + px, 0.085, min(abs(q.z + 0.13), abs(q.z + 1.13)));
         c *= 0.86; c = mix(c, c * 0.35, grip * smoothstep(0.835, 0.85, q.y)); c = mix(c, vec3(0.5), grip * 0.5 * smoothstep(0.85, 0.84, q.y));
         // Less light finds the lower part of a door, and dust from the road does.
         c = mix(c, mix(c, vec3(0.11, 0.1, 0.09), 0.25), smoothstep(0.55, 0.28, q.y)) * mix(1.0, 0.6, smoothstep(0.62, 0.24, q.y));
-        c *= 1.0 - 0.93 * line; stCoat *= 1.0 - 0.9 * line;
+        c *= 1.0 - mix(0.93, 0.62, close_) * line; stCoat *= 1.0 - mix(0.9, 0.5, close_) * line;
       } else if (kind == 2.0) {
         stCoat = 0.0; stGlassy = 1.0; stMirror = 1.0; vec3 way = -normalize(vCarEye);
         c = stCabin(q, way);
@@ -113,7 +115,9 @@ export const CAR_COLOR = /* glsl */ `
 /** After the light is added up: lacquer and glass mirror the street in place of three's own light from all round. */
 export const CAR_LAST = /* glsl */ `
   if (vCar.w != 0.0) {
-    vec3 to = inverseTransformDirection(reflect(-geometryViewDir, geometryNormal), viewMatrix), up_ = inverseTransformDirection(geometryNormal, viewMatrix), in_ = stRound(to, stOpen, 1.0 - stCoat * smoothstep(0.35, 0.7, up_.y)); // on a roof or a bonnet the windows of a house would be blotches
+    // Close by, the houses' windows in a curved pane or panel are squares and blotches: there only their roofs and the sky are mirrored.
+    float near_ = 1.0 - smoothstep(0.003, 0.014, length(fwidth(vCar.xyz)));
+    vec3 to = inverseTransformDirection(reflect(-geometryViewDir, geometryNormal), viewMatrix), up_ = inverseTransformDirection(geometryNormal, viewMatrix), in_ = stRound(to, stOpen, (1.0 - stCoat * smoothstep(0.35, 0.7, up_.y)) * (1.0 - near_), near_); // on a roof or a bonnet the windows of a house would be blotches
     float graze = pow(1.0 - saturate(dot(geometryNormal, geometryViewDir)), 5.0), k = stGlassy * (0.085 + 0.9 * graze) + stCoat * (0.095 + 0.62 * graze);
     k *= 1.0 - 0.85 * stSnow * smoothstep(0.55, 0.85, vStN.y);
     // A pane is cool: it takes the houses' brown out of what it mirrors.

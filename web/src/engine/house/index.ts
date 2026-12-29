@@ -56,6 +56,8 @@ export class HouseModel {
   private nightsFrom: Parameters<typeof nightLights> | null = null;
   /** Where the lamp over each door hangs and how strong it is, the nearest to the home first. */
   readonly doors: { at: [number, number, number]; power: number }[] = [];
+  /** The ways in at street level, on the plan (x, z): a place just out of the wall, the way out of it, and what is there. Where a walk outside begins (docs/WALK.md "Outside"). */
+  readonly entrances: { at: [number, number]; n: [number, number]; kind: 'door' | 'gate' | 'garage' }[];
   private readonly meshes: { piece: Piece; mesh: THREE.Mesh }[] = [];
   private readonly walls: HouseMesh['walls'];
   /** The home's floor, the floors over it and the roof: the fly-in lifts them off as one piece. */
@@ -85,6 +87,7 @@ export class HouseModel {
     const front = o.rooms && o.wall && !drawsPlain() ? homeFront(built.solid.home, built.panes.home, built.walls, o.rooms) : null;
     if (o.rooms) clearRooms(built, o.rooms, o.wall || ROOM_HIGH);
     this.heights = built.heights;
+    this.entrances = built.doors.map((d) => ({ at: [d.at[0], d.at[2]], n: [d.n[0], d.n[2]], kind: d.kind }));
     this.rings = built.rings;
     this.onTop = built.onTop;
     this.walls = built.walls;

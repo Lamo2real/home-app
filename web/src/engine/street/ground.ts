@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import type { GroundPhoto } from '../../lib/aerial';
 import { groundAt, ownHouses, type AreaKind, type P2, type StreetSpec } from '../../lib/street-spec';
+import { KERB_M } from '../../lib/street-sizes';
 import { drawsPlain } from '../light/no-card';
 import { reliefZ } from '../pictures/squeeze';
 import { GROUND_FILES, layers, picture, plainLayers, setOf } from './assets';
@@ -14,7 +15,7 @@ import { boundsOf } from './houses';
 import { outside, type Quality, type StreetLight } from './light';
 import { areaOf, contours, EDGE_RAMP, fillRing, hasKerb, readMap, roadMap, shareRing, simplify, toLine, type Area } from './maps';
 
-export const KERB_M = 0.12;
+export { KERB_M };
 const LAYERS = ['asphalt', 'slabs', 'setts', 'gravel', 'grass'] as const;
 /** Metres one picture covers, its own mean colour, and the colour it should have here. */
 const TILE = { asphalt: [2.5, '#747473', '#5e5f60'], slabs: [1.8, '#908c85', '#a29d95'], setts: [1, '#8a8680', '#85817b'], gravel: [2, '#aeaaa1', '#a2998a'], grass: [1.4, '#5e6a3a', '#5b6146'] } as const;
@@ -81,6 +82,48 @@ const WORN = /* glsl */ `{
       stC *= 1.0 + 0.16 * smoothstep(0.55, 0.8, along) * (1.0 - smoothstep(0.9, 1.5, along)) * stNoise(stG * vec2(0.8, 0.7) + 33.0);
     }`;
 
+/**
+ * Along the walls of the home's own building the ground runs as one clean line, so a door, a gate or a wall stands on it
+ * with no teeth and no dips: within `from` metres of a wall the height is that along the wall, read just outside it
+ * every metre and smoothed; `to` metres out it is the ground's own again.
+ */
+const FOOT = { from: 0.6, to: 3, out: 0.6, every: 1, smooth: 2 } as const;
+/** How fine the ground is cut near those walls, metres. */
+const FOOT_CUT: Record<Quality, number> = { high: 0.625, low: 1.25 };
+
+export function wallFoot(spec: StreetSpec): { distance: (e: number, n: number) => number; height: (e: number, n: number) => number } {
+  const y = (e: number, n: number) => groundAt(spec.ground, e, n);
+  const houses = ownHouses(spec);
+  const within = (p: P2) => houses.some((h) => inside(h.rings[0]!, p) && !h.rings.slice(1).some((r) => inside(r, p)));
+  const walls = houses.flatMap((h) => h.rings.flatMap((ring) => ring.flatMap((a, i) => {
+    const b = ring[(i + 1) % ring.length]!, l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (l < 0.05) return [];
+    const ux = (b[0] - a[0]) / l, un = (b[1] - a[1]) / l, side = within([(a[0] + b[0]) / 2 - un * 0.05, (a[1] + b[1]) / 2 + ux * 0.05]) ? -1 : 1;
+    const count = Math.max(1, Math.ceil(l / FOOT.every)), read = Array.from({ length: count + 1 }, (_, k) => y(a[0] + (ux * l * k) / count - un * side * FOOT.out, a[1] + (un * l * k) / count + ux * side * FOOT.out));
+    // As many to one side as to the other, so a slope stays the slope it is up to the wall's ends.
+    const heights = read.map((_, k) => { const w = Math.min(FOOT.smooth, k, count - k); let sum = 0; for (let j = k - w; j <= k + w; j++) sum += read[j]!; return sum / (2 * w + 1); });
+    return [{ a, ux, un, l, heights }];
+  })));
+  const nearest = (e: number, n: number) => {
+    let d = Infinity, wall = -1, along = 0;
+    walls.forEach((w, i) => {
+      const t = Math.max(0, Math.min(w.l, (e - w.a[0]) * w.ux + (n - w.a[1]) * w.un)), far = Math.hypot(e - w.a[0] - w.ux * t, n - w.a[1] - w.un * t);
+      if (far < d) { d = far; wall = i; along = t / w.l; }
+    });
+    return { d, wall, along };
+  };
+  return {
+    distance: (e, n) => nearest(e, n).d,
+    height(e, n) {
+      const { d, wall, along } = nearest(e, n), own = y(e, n);
+      if (d >= FOOT.to) return own;
+      const h = walls[wall]!.heights, at = along * (h.length - 1), k = Math.min(h.length - 2, Math.floor(at)), line = h[k]! + (h[k + 1]! - h[k]!) * (at - k);
+      const share = THREE.MathUtils.smoothstep(d, FOOT.from, FOOT.to);
+      return line + (own - line) * share;
+    },
+  };
+}
+
 export type Ground = { group: THREE.Group; triangles: number; load: (anisotropy: number) => Promise<void>; setPhotos: (photos: readonly GroundPhoto[], anisotropy: number) => void; dispose: () => void; roads: { map: Float32Array; area: Area } };
 
 const FINE: Record<Quality, [half: number, cells: number, grid: number]> = { high: [190, 760, 2.5], low: [150, 400, 5] };
@@ -97,25 +140,40 @@ export function* buildGround(spec: StreetSpec, light: StreetLight, quality: Qual
 
   // ---- the two levels
   const near: Mesh = { p: [], n: [], a: [], i: [] }, n = Math.round((half * 2) / grid), at = new Map<number, number>();
-  const corner = (i: number, j: number, level: 0 | 1): number => {
-    const k = ((j * (n + 1) + i) << 1) | level;
+  // Near the home building's walls a cell is cut finer and follows `wallFoot`.
+  const foot = wallFoot(spec), cut = Math.max(1, Math.ceil(grid / FOOT_CUT[quality])), fineN = n * cut, step = grid / cut, cutCells = new Set<number>();
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) if (foot.distance(-half + (i + 0.5) * grid, -half + (j + 0.5) * grid) < FOOT.to + grid * 0.75) cutCells.add(j * n + i);
+  const whole = (i: number, j: number) => i >= 0 && j >= 0 && i < n && j < n && !cutCells.has(j * n + i);
+  /** The height at a corner of the fine net. On a side shared with a cell that is not cut it lies on that cell's straight side, or a slit would show. */
+  const high = (I: number, J: number): number => {
+    const e = -half + I * step, o = -half + J * step, ri = I % cut, rj = J % cut, i = Math.floor(I / cut), j = Math.floor(J / cut);
+    if (ri && !rj && (whole(i, j) || whole(i, j - 1))) { const a = foot.height(e - ri * step, o), b = foot.height(e - ri * step + grid, o); return a + ((b - a) * ri) / cut; }
+    if (rj && !ri && (whole(i, j) || whole(i - 1, j))) { const a = foot.height(e, o - rj * step), b = foot.height(e, o - rj * step + grid); return a + ((b - a) * rj) / cut; }
+    return foot.height(e, o);
+  };
+  const corner = (I: number, J: number, level: 0 | 1): number => {
+    const k = ((J * (fineN + 1) + I) << 1) | level;
     let v = at.get(k);
     if (v === undefined) {
-      const e = -half + i * grid, o = -half + j * grid;
+      const e = -half + I * step, o = -half + J * step;
       v = near.a.length; at.set(k, v);
-      near.p.push(e, y(e, o) + level * KERB_M, -o); near.n.push(...slope(e, o)); near.a.push(level);
+      near.p.push(e, high(I, J) + level * KERB_M, -o); near.n.push(...slope(e, o)); near.a.push(level);
     }
     return v;
   };
   const hidden = (e: number, o: number) => { for (let q = 0; q < 9; q++) { const c = Math.floor((e + (q % 3) * grid * 0.5 - fine.x0) / fine.cell), r = Math.floor((o + Math.floor(q / 3) * grid * 0.5 - fine.y0) / fine.cell); if (!covered[Math.min(cells - 1, r) * cells + Math.min(cells - 1, c)]) return false; } return true; };
-  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-    const e = -half + i * grid, o = -half + j * grid, d = readMap(road, fine, e + grid / 2, o + grid / 2), r = grid * 0.75;
-    if (hidden(e, o)) continue;
+  const squares = (I: number, J: number, wide: number) => {
+    const size = wide * step, d = readMap(road, fine, -half + I * step + size / 2, -half + J * step + size / 2), r = size * 0.75;
     for (const level of [0, 1] as const) {
       if (level ? d < -r : d > r + 0.1) continue;
-      const a = corner(i, j, level), b = corner(i + 1, j, level), c = corner(i + 1, j + 1, level), f = corner(i, j + 1, level);
+      const a = corner(I, J, level), b = corner(I + wide, J, level), c = corner(I + wide, J + wide, level), f = corner(I, J + wide, level);
       near.i.push(a, b, c, a, c, f);
     }
+  };
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    if (hidden(-half + i * grid, -half + j * grid)) continue;
+    if (!cutCells.has(j * n + i)) squares(i * cut, j * cut, cut);
+    else for (let v = 0; v < cut; v++) for (let u = 0; u < cut; u++) squares(i * cut + u, j * cut + v, 1);
   }
 
   yield;
@@ -265,6 +323,13 @@ vec3 stMirrored(vec2 from, vec3 d) {
     stC = mix(stC, textureGrad(stTiles, vec3(stG * sb, float(stB)), stDx * sb, stDy * sb).rgb * stTint[stB], mixB);
     vec3 stBumpB = textureGrad(stBumps, vec3(stG * sb, float(stB)), stDx * sb, stDy * sb).xyz * 2.0 - 1.0; ${reliefZ('stBumpB')}
     stBump = mix(stBump, stBumpB, mixB);
+  }
+  // Gravel within a few steps: single stones, trodden earth and a little moss, or a yard is one pale sheet.
+  if (vLevel > 0.5 && stW[3] > 0.02) {
+    float w_ = stW[3] * (1.0 - smoothstep(0.05, 0.2, stMetresA)), stones = stNoise(stG * 23.0) - 0.5, lumps = stNoise(stG * 6.5 + 12.0) - 0.5;
+    stC *= 1.0 + w_ * (0.6 * stones * (1.0 - smoothstep(0.012, 0.045, stMetresA)) + 0.4 * lumps);
+    stC = mix(stC, stC * vec3(0.74, 0.68, 0.58), w_ * smoothstep(0.52, 0.72, stNoise(stG * 0.55 + 70.0) + 0.3 * (stNoise(stG * 3.0) - 0.5)));
+    stC = mix(stC, vec3(0.055, 0.072, 0.028), 0.55 * w_ * smoothstep(0.66, 0.78, stNoise(stG * 0.8 + 31.0) + 0.4 * (stNoise(stG * 9.0) - 0.5)));
   }
   bool stRoadHere = vLevel < 0.5;
   // Old and new asphalt, oil where cars stand, dust along the kerb, slabs that were swapped one by one.
@@ -445,7 +510,7 @@ vec3 stMirrored(vec2 from, vec3 d) {
     const v = marks.a.length / 3;
     for (const [s, t] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) {
       const e = c[0] + (ux * s * l - uy * t * w) / 2, o = c[1] + (uy * s * l + ux * t * w) / 2;
-      marks.p.push(e, y(e, o) + up + 0.012, -o); marks.n.push(0, 1, 0); marks.a.push(s, t, kind);
+      marks.p.push(e, foot.height(e, o) + up + 0.012, -o); marks.n.push(0, 1, 0); marks.a.push(s, t, kind);
     }
     marks.i.push(v, v + 1, v + 2, v, v + 2, v + 3);
   };

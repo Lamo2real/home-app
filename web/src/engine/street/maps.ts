@@ -5,6 +5,7 @@
  *
  * All maps are squares with row 0 in the south and column 0 in the west, in the street's own metres.
  */
+import { hasKerb, toLine } from '../../lib/street-sizes';
 import { groundAt, ownHouses, wallAt, type P2, type StreetFront, type StreetHouse, type StreetSpec } from '../../lib/street-spec';
 
 export type Area = { x0: number; y0: number; size: number; cells: number; cell: number };
@@ -319,20 +320,7 @@ export function glowOf(a: Area, h: Float32Array, ground: Float32Array, flat: Flo
 
 // ---------- streets ----------
 
-/** The distance of a place to a line of points, and on which side it lies (+1 left of its way, -1 right). */
-export function toLine(line: readonly P2[], x: number, y: number): { d: number; side: number; t: number } {
-  let best = Infinity, side = 1, at = 0, run = 0;
-  for (let i = 0; i + 1 < line.length; i++) {
-    const p = line[i]!, q = line[i + 1]!, dx = q[0] - p[0], dy = q[1] - p[1], l2 = dx * dx + dy * dy || 1e-9;
-    const t = Math.min(1, Math.max(0, ((x - p[0]) * dx + (y - p[1]) * dy) / l2)), ox = x - p[0] - t * dx, oy = y - p[1] - t * dy, d = ox * ox + oy * oy;
-    if (d < best) { best = d; side = dx * oy - dy * ox >= 0 ? 1 : -1; at = run + t * Math.sqrt(l2); }
-    run += Math.sqrt(l2);
-  }
-  return { d: Math.sqrt(best), side, t: at };
-}
-
-/** A street with a kerb: cars drive on it. Paths are only a different paving. */
-export const hasKerb = (s: { width: number; paving: string; pavement: [number, number] }): boolean => s.width >= 3 && (s.paving === 'asphalt' || s.paving === 'setts') && (s.width >= 5 || s.pavement[0] + s.pavement[1] > 0);
+export { hasKerb, toLine };
 
 /** Exact distance (in cells) from every cell to the nearest one that is on. Two passes, columns then rows. */
 export function distances(on: Uint8Array, n: number): Float32Array {

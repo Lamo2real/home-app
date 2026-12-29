@@ -9,7 +9,7 @@ import { noCard, STREET_KEY } from '../light/no-card';
 import type { GroundPhoto } from '../../lib/aerial';
 import { enuToPlan, planToEnu, type P2 } from '../../lib/building';
 import { readItem } from '../../lib/storage';
-import { groundAt, type GroundWeather, type Season, type StreetSpec } from '../../lib/street-spec';
+import { groundAt, type GroundWeather, type Season, type StreetCar, type StreetSpec, type StreetThing } from '../../lib/street-spec';
 import { lt } from '../light/shared';
 import type { Quality, Street, StreetSky } from './index';
 import { KeepOut, type HomeSpace } from './keep';
@@ -147,12 +147,22 @@ export class StreetHost {
     if (this.spec && !this.spec.photos.length) this.street?.setPhotos(this.photos);
   }
 
-  /** The building is looked at from outside: houses in the way of it go (street/clear.ts). */
-  clearView(on: boolean): void {
-    if (on === this.clear) return;
+  /** What is there to walk among (lib/street-walk.ts); null unless the street stands, is shown and has its place. */
+  walkable(): { spec: StreetSpec; cars: readonly StreetCar[]; things: readonly StreetThing[]; spot: StreetSpot; hidden: (x: number, z: number, r: number, up: number) => boolean; small: boolean } | null {
+    const { street, spec, spot } = this;
+    if (!street || !spec || !spot || !this.root.visible) return null;
+    const { cars, things } = street.walked;
+    return { spec, cars, things, spot, hidden: this.hidden, small: this.quality === 'low' };
+  }
+
+  private readonly hidden = (x: number, z: number, r: number, up: number): boolean => this.keep.hits(x, z, r, up);
+
+  /** The building is looked at from outside: houses in the way of it go (street/clear.ts). `now`: at once, without coming back over time. */
+  clearView(on: boolean, now = false): void {
+    if (on === this.clear && !now) return;
     this.clear = on;
     this.keep.open(on);
-    this.street?.clearView(on, stillWished(), this.open);
+    this.street?.clearView(on, now || stillWished(), this.open);
     if (this.root.visible) this.o.wake();
   }
 

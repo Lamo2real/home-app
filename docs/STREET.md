@@ -14,6 +14,9 @@ It is a picture of the place, not a map: nothing on it can be tapped, and nothin
   piece at a time, so the page never stands still, and appears when it is ready. Nothing waits for it.
 - **What it replaces:** the building's own ground (the plate, the photo, the soft shadows) and the home's disc are
   hidden while a street stands, because the street brings its own ground.
+- **You can walk on it** (docs/WALK.md "Outside"): from the Outside view, on the ground and the pavements. Solid are the
+  houses, water, parked cars, tree trunks, lamp posts, people and the things that stand there; flower beds and sandpits
+  are not. Only what is drawn is solid (`walkable()` of `engine/street/in-home.ts` hands over those lists).
 - **The views out of the windows:** a window with the owner's own photos (docs/WINDOW-VIEWS.md) shows those; every
   other window shows the street.
 - **When something fails** there is simply no street, and the building stands on its own ground as before. A street

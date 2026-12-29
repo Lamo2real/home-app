@@ -11,6 +11,7 @@ import {
 } from '../../lib/house-spec';
 import { pointInRing } from '../../lib/building';
 import { hash32, insideBy, outsideBy } from '../../lib/facade';
+import { KERB_M } from '../../lib/street-sizes';
 import { drawsPlain } from '../light/no-card';
 import { cutRound, hasLowRoof, lowBody } from './low-roof';
 import { insetRing } from './rings';
@@ -32,8 +33,8 @@ export type HouseMesh = {
   tallest: number;
   /** What stands on the roofs, each as a box (x, y, z): the least and the most of it. */
   onTop: [V3, V3][];
-  /** The doors and gates at the foot of the walls: where the lamp over each hangs (x, y, z), its glass (also x, y, z), the way the wall faces (x, z) and how wide the opening is. */
-  doors: { at: V3; glass: V3; n: V3; wide: number }[];
+  /** The doors, gates and garage doors at the foot of the walls: where the lamp over each hangs (x, y, z), its glass (also x, y, z), the way the wall faces (x, z), how wide the opening is and which of them it is. Without a graphics card too, though no lamp is drawn then. */
+  doors: { at: V3; glass: V3; n: V3; wide: number; kind: 'door' | 'gate' | 'garage' }[];
   /**
    * The walls of the home's house and of what is built onto it, as [nx, nz, c] on the plan: outside is where nx x + nz z > c.
    * What belongs to one has its number (from 1) in every corner; the roof's boxes and chimneys, and a house apart, have 0.
@@ -43,6 +44,8 @@ export type HouseMesh = {
 
 
 type Hole = { x0: number; x1: number; z0: number; z1: number };
+/** A way in whose foot lies less than this over the house's ground opens on the street or the yard: it starts at the pavement, `KERB_M` up. */
+const STREET_DOOR = 1.5;
 const EPS = 1e-4;
 /** How far out of an inner corner two walls take each other's daylight, metres. */
 const NOOK = 1.5;
@@ -196,8 +199,12 @@ class Builder {
   }
 
   /** The openings of a face as holes in it. */
-  private holesOf(face: HouseFace): (Hole & { window: string })[] {
-    return houseHoles(face, this.spec.windows).map((h) => ({ window: h.window, x0: h.x[0], x1: h.x[1], z0: h.z[0], z1: h.z[1] }));
+  private holesOf(face: HouseFace): (Hole & { window: string; up: number })[] {
+    return houseHoles(face, this.spec.windows).map((h) => {
+      // A door's foot is given by the street's ground, and the pavement lies a kerb over that: below it the door would be buried (docs/STREET.md "The ground").
+      const kind = this.spec.windows[h.window]!.kind, up = (kind === 'door' || kind === 'gate' || kind === 'garage') && h.z[0] - this.spec.ground < STREET_DOOR ? KERB_M : 0;
+      return { window: h.window, x0: h.x[0], x1: h.x[1], z0: h.z[0] + up, z1: h.z[1], up };
+    });
   }
 
   /** Whether what stands on a wall, `x` along it, is right before the home's rooms: on its floor, on its house, near them. */
@@ -323,12 +330,28 @@ class Builder {
       this.cracks(w, wins, holes, bends, lit, materialAt, z0, o.edge ?? 99);
       drips.forEach((d, i) => this.tear(w, d, holes, lines, bends, lit, materialAt, z0, hash32(this.body, i, Math.round(d.x * 50))));
     }
+    for (const p of panels) this.signBoard(w, p);
     if (!this.bare) for (const g of groups) this.shopFront(w, g.map((i) => wins[i]!), SHOPS[shops.get(g[0]!)!]!, [...holes, ...(o.before ?? [])], z1, o.named);
     for (const [i, h] of wins.entries()) {
       const wall = materialAt(h.x0 - 1e-3, (h.z0 + h.z1) / 2);
-      this.opening(w, h.window, h.x0, h.z0, wall, o.edge, dim, o.at, shops.get(i));
+      this.opening(w, h.window, h.x0, h.z0, wall, o.edge, dim, o.at, shops.get(i), h.up);
       if (o.stains && !this.bare) this.contact(w, h, wall, (x, z, xm, zm) => dim * light(x, z, xm, zm) * (o.roofed ? 1 - 0.4 * Math.max(0, (z - shadeZ) / 0.7) : 1), (x, z) => materialAt(x, z) === wall && x > 0 && x < w.length && z > z0);
     }
+  }
+
+  /**
+   * A wide, low panel of one plain colour is a sign's box with nothing written on it: it stands out of the wall, in a dark rim, made of two or
+   * more sheets. Flat on the wall it would be a grey patch.
+   */
+  private signBoard(w: Wall, p: NonNullable<HouseFace['panels']>[number]) {
+    const [x0, x1] = p.x, [z0, z1] = p.z, out = 0.08, rim = 0.045;
+    if (this.bare || x1 - x0 < 1.5 || z1 - z0 < 0.3 || z1 - z0 > 1.2 || this.spec.materials[p.material]?.kind !== 'plain') return;
+    const zm = (z0 + z1) / 2, s = this.solid[this.piece(zm)], m = this.m(p.material), sheets = Math.max(2, Math.round((x1 - x0) / 1.3)), each = (x1 - x0) / sheets;
+    s.before = this.before(w, (x0 + x1) / 2, this.piece(zm));
+    this.box(s, w, x0, x1, z0, z1, 0, out, m);
+    for (const [a, b, c, d] of [[x0, x1, z0, z0 + rim], [x0, x1, z1 - rim, z1], [x0, x0 + rim, z0 + rim, z1 - rim], [x1 - rim, x1, z0 + rim, z1 - rim]] as const) this.rect(s, w, a, b, c, d, out + 0.003, m, 0.35);
+    for (let i = 1; i < sheets; i++) this.rect(s, w, x0 + i * each - 0.006, x0 + i * each + 0.006, z0 + rim, z1 - rim, out + 0.003, m, 0.6);
+    s.before = false;
   }
 
   /**
@@ -409,8 +432,8 @@ class Builder {
   }
 
   /** One opening: the hole's sides, what fills it, its surround and sill. */
-  private opening(w: Wall, name: string, x: number, z: number, wall: number, edge?: number, dim = 1, along = x + this.spec.windows[name]!.width / 2, shop?: number) {
-    const t = this.spec.windows[name]!, W = t.width, H = t.height, piece = this.piece(z + H / 2), s = this.solid[piece];
+  private opening(w: Wall, name: string, x: number, z: number, wall: number, edge?: number, dim = 1, along = x + this.spec.windows[name]!.width / 2, shop?: number, up = 0) {
+    const whole = this.spec.windows[name]!, t = up ? { ...whole, height: whole.height - up } : whole, W = t.width, H = t.height, piece = this.piece(z + H / 2), s = this.solid[piece];
     const line = openingLine(t), deep = t.reveal ?? 0.12, inside = t.inside ? this.m(t.inside) : wall, round = t.surround, out = round ? round.out : 0, f = w.shift;
     const over = line.slice(1).concat([line[0]!]); // from the bottom right corner up, over and down
     const before = s.before = this.before(w, x + W / 2, piece);
@@ -432,7 +455,7 @@ class Builder {
     }
     // What fills it.
     const my = this.spec.home, at = w.at(x + W / 2, z, 0), home = piece === 'home' && t.kind !== 'louvre' && this.body === my.body && (my.windows ? edge !== undefined && my.windows.some((h) => h.edge === edge && along > h.x[0] && along < h.x[1]) : !!this.mine?.(at[0], at[2]));
-    const hash = hash32(t.kind === 'louvre' ? 0 : this.seed++, this.body, Math.round(x * 8), Math.round(z * 8));
+    const hash = hash32(t.kind === 'louvre' ? 0 : this.seed++, this.body, Math.round(x * 8), Math.round((z - up) * 8));
     // Now and then somebody has a sash open. Its number says so to the shader (house/material.ts): OPEN and over, and AJAR for the sash itself.
     const ajar = !this.bare && t.kind === 'window' && t.parts === 2 && t.transom && piece !== 'home' && !home && W > 0.9 && (hash >>> 18) % 7 === 0, seed = (hash & ~255) | (shop !== undefined ? shop + SHOPS.length * ((hash & 255) % 48) : ajar ? OPEN + (hash % 12) : (hash & 255) % AJAR);
     if (ajar) this.sash(w, x, z, deep, t, { type: this.types[name]!, seed: AJAR, rank: 1, home, before }, piece, 1.15 + 0.5 * (((hash >>> 12) & 31) / 31));
@@ -468,13 +491,13 @@ class Builder {
     // A shop's lies in the house's stone foot, as wide as the opening: an end of it beside the foot would be a dark speck.
     const past = t.kind === 'shop' ? 0 : round ? round.width * 0.6 : 0.05;
     if (e) this.box(s, w, x - past, x + W + past, z - e.height, z, -deep, e.out + out, this.m(e.material), { top: 0.02, ends: past > 0 });
-    else if (t.kind !== 'door' && t.kind !== 'gate' && t.kind !== 'garage') s.face([w.at(x, z, 0), w.at(x + W, z, 0), w.at(x + W, z, -deep), w.at(x, z, -deep)], [[x, 0], [x + W, 0], [x + W, deep], [x, deep]], inside, [0.9 * dim, 0.9 * dim, 0.6 * dim, 0.6 * dim], [0, 1, 0]);
+    else if (up || (t.kind !== 'door' && t.kind !== 'gate' && t.kind !== 'garage')) s.face([w.at(x, z, 0), w.at(x + W, z, 0), w.at(x + W, z, -deep), w.at(x, z, -deep)], [[x, 0], [x + W, 0], [x + W, deep], [x, deep]], inside, [0.9, 0.9, 0.6, 0.6].map((v) => v * dim * (up ? 0.55 : 1)), [0, 1, 0]); // a doorstep is worn and dirty
     else if (deep > 0.02) this.rect(s, w, x, x + W, z - 0.02, z, -deep, inside, 0.5);
     if (!this.bare && t.flowers && e && !home && piece !== 'home' && (hash >>> 22) % 4 === 0) this.flowers(s, w, x + 0.06, x + W - 0.06, z, e.out + out, t.flowers, hash);
     // Every way in has a lamp over it (docs/BUILDING.md "At night"); not a door up on a balcony or a roof.
-    if (!this.bare && (t.kind === 'door' || t.kind === 'gate' || t.kind === 'garage') && z - this.heights.zero - this.heights.ground < 1.6) {
+    if ((t.kind === 'door' || t.kind === 'gate' || t.kind === 'garage') && z - this.heights.zero - this.heights.ground < 1.6) {
       const c = x + W / 2, y = z + H + 0.3;
-      this.doors.push({ at: w.at(c, y, 0.55), glass: w.at(c, y - 0.02, t.lamp ? 0.23 : 0.1), n: w.way(0, 0, 1), wide: W });
+      this.doors.push({ at: w.at(c, y, 0.55), glass: w.at(c, y - 0.02, t.lamp ? 0.23 : 0.1), n: w.way(0, 0, 1), wide: W, kind: t.kind });
     }
     if (t.lamp && !this.bare) {
       // An arm out of the wall, a shade like a plate, and the glass under it.

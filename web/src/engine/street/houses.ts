@@ -10,7 +10,7 @@ import { drawsPlain } from '../light/no-card';
 import { CLEAR, type Clearing } from './clear';
 import { STREET_FILES, plain, setOf, tile } from './assets';
 import { FRONT_ROOM, Fronts } from './fronts';
-import { KERB_M } from './ground';
+import { KERB_M, baseOf } from '../../lib/street-sizes';
 import { outside, type Quality, type StreetLight } from './light';
 import { hasKerb, streetWall } from './maps';
 import { ROOM, shopGlass } from './shop-glass';
@@ -26,13 +26,7 @@ const STYLES = ['cross', 'two', 'one', 'broad'] as const;
 const SKIN: Record<WallLook, { size: number; mean: string; file: string }> = { plaster: { size: 2, mean: '#e7e7e7', file: 'plaster' }, brick: { size: 1.8, mean: '#926b5b', file: 'brick' }, stone: { size: 2, mean: '#b3aea6', file: 'stone' } };
 const COVER: Record<RoofLook, { size: [number, number]; mean: string; file: string; rough: number }> = { seam: { size: [2.4, 2.4], mean: '#e7e7e7', file: 'seam', rough: 0.55 }, clay: { size: [1.9, 2.8], mean: '#915541', file: 'clay', rough: 0.85 }, felt: { size: [2.2, 2.2], mean: '#aaaaaa', file: 'felt', rough: 0.95 } };
 
-/** The ground a house stands on: what the data says, else the middle of the ground round it. */
-export function baseOf(spec: StreetSpec, h: StreetHouse): number {
-  if (h.base !== null) return h.base;
-  if (!spec.ground.length) return 0;
-  const all = h.outline.map((p) => groundAt(spec.ground, p[0], p[1])).sort((a, b) => a - b);
-  return all[all.length >> 1]!;
-}
+export { baseOf };
 
 const WALL_HEAD = /* glsl */ `
 flat varying vec4 vH0; flat varying vec4 vH1; flat varying vec4 vH2; flat varying vec4 vH3; varying vec4 vWall; flat varying vec2 vDoor; varying vec3 vStV; varying vec3 vStT; varying vec3 vStY;

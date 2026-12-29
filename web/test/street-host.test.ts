@@ -8,7 +8,7 @@ import { STREET_KEY, StreetHost } from '../src/engine/street/in-home';
 import { readStreet } from '../src/lib/street-spec';
 import { memoryStorage } from './fake-provider';
 
-type Made = Street & { o: StreetOptions; gone: boolean; skies: object[]; shown: unknown[] };
+type Made = Street & { o: StreetOptions; gone: boolean; skies: object[]; shown: unknown[]; cleared: unknown[][] };
 const made: Made[] = [];
 let fails = false, gate: Promise<void> | null = null;
 vi.mock('../src/engine/street/index', () => ({
@@ -16,8 +16,8 @@ vi.mock('../src/engine/street/index', () => ({
     if (gate) await gate;
     if (!(await rest())) return null;
     if (fails) throw new Error('no');
-    const s = { o, group: new THREE.Group(), dome: new THREE.Mesh(), gone: false, skies: [o.sky], shown: [], reach: 1700, triangles: () => 5, load: async () => {}, setQuality() {} } as unknown as Made;
-    s.setSky = (k) => { s.skies.push(k); }; s.setPhotos = (p) => { s.shown.push(p); }; s.clearView = () => {}; s.dispose = () => { s.gone = true; };
+    const s = { o, group: new THREE.Group(), dome: new THREE.Mesh(), gone: false, skies: [o.sky], shown: [], cleared: [], walked: { cars: o.spec.cars, things: o.spec.things }, reach: 1700, triangles: () => 5, load: async () => {}, setQuality() {} } as unknown as Made;
+    s.setSky = (k) => { s.skies.push(k); }; s.setPhotos = (p) => { s.shown.push(p); }; s.clearView = (...a: unknown[]) => { s.cleared.push(a.slice(0, 2)); }; s.dispose = () => { s.gone = true; };
     made.push(s);
     return s;
   },
@@ -73,6 +73,26 @@ describe('the street in the home’s scene', () => {
     const n = wake.mock.calls.length; h.setWeather({ ground: 'snow', season: 'winter' }); expect(wake.mock.calls.length).toBe(n);
     h.setSky({ ...SKY, sunIntensity: 0 }); expect(made[0]!.skies.at(-1)).toMatchObject({ sunIntensity: 0, ground: 'snow' });
     expect(made[0]!.dome.visible).toBe(false); // the home's own sky stands behind it
+  });
+  it('says what there is to walk among only while it stands and is shown', async () => {
+    const h = host(); expect(h.walkable()).toBeNull();
+    ready(h, town([], { cars: [{ at: [9, 9], angle: 0, kind: 'van' }], things: [{ at: [8, 8], kind: 'bin' }] }));
+    expect(h.walkable()).toBeNull(); // still being made
+    await done(h);
+    const w = h.walkable()!;
+    expect(w.cars).toBe(made[0]!.o.spec.cars); expect(w.things).toBe(made[0]!.o.spec.things); expect(w.spec).toBe(made[0]!.o.spec);
+    expect(w.spot).toBe(SPOT); expect(w.small).toBe(false); expect(w.hidden(0, 0, 1, 1)).toBe(false);
+    // What stands in your room is left out, so it is not solid either.
+    h.place(SPOT, [[[-3, -3], [3, -3], [3, 3], [-3, 3]]], { footprint: [], holes: [], top: 12 });
+    expect(h.walkable()!.hidden(0, 0, 0.3, 1)).toBe(true);
+    h.show(false); expect(h.walkable()).toBeNull();
+    h.show(true); h.place(null); expect(h.walkable()).toBeNull();
+    const low = ready(host(card('Apple GPU'), 'low')); await done(low); expect(low.walkable()!.small).toBe(true);
+  });
+  it('brings the houses back at once when asked to, and over time when not', async () => {
+    const h = ready(host()); await done(h);
+    h.clearView(true); h.clearView(false); h.clearView(true); h.clearView(false, true);
+    expect(made[0]!.cleared.slice(-4)).toEqual([[true, false], [false, false], [true, false], [false, true]]);
   });
   it('names no lamp head that is left out of your home', () => {
     const h = host(), lamp = (e: number, n: number, kind: 'park' | 'post') => ({ at: [e, n], height: 4, kind, angle: 0 });

@@ -3,7 +3,8 @@
  * the button that does it; the hint (and on a computer the note when the mouse is free); the one key, More, with whose
  * eyes you see through, how to walk and the walk's settings; the small map, your steps and a game controller; and the phone's
  * stick. And the card a tapped window opens (docs/WINDOW-VIEWS.md "Where to find it").
- * The engine does the walking; this only shows and forwards.
+ * The engine does the walking; this only shows and forwards. Outside, on the street, there is no lamp, map or wall
+ * (docs/WALK.md "Outside").
  */
 import { BrickWall, Eye, Footprints, Ellipsis, HelpCircle, Lightbulb, LightbulbOff, Map as MapIcon, Mountain, PersonStanding, X } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from 'react';
@@ -47,7 +48,7 @@ function Arrow() {
 /** How long the hint stays after walking in, ms. */
 const HINT_MS = 6000;
 
-export function WalkHud({ house, aim, coarse, stick, sheet, bigMap = false, onBigMap, room = 'your home' }: {
+export function WalkHud({ house, aim, coarse, stick, sheet, bigMap = false, onBigMap, room = 'your home', outside = false }: {
   /** The large map is open, from the small one in a phone's top row. */
   bigMap?: boolean;
   onBigMap?: () => void;
@@ -55,6 +56,8 @@ export function WalkHud({ house, aim, coarse, stick, sheet, bigMap = false, onBi
   house: House | null;
   /** The room you are in, by name. */
   room?: string;
+  /** You walk on the street: no lamp, no small map, no walls to open (docs/WALK.md "Outside"). */
+  outside?: boolean;
   /** The lamp under the dot: its name, whether it is (or is being turned) on, and whether Hue can reach it; null when none. */
   aim: { name: string; on: boolean; reachable: boolean; pending: boolean } | null;
   coarse: boolean;
@@ -114,10 +117,12 @@ export function WalkHud({ house, aim, coarse, stick, sheet, bigMap = false, onBi
   press.current = showMap;
   const mapShown = useRef(map);
   mapShown.current = map;
+  const onStreet = useRef(outside);
+  onStreet.current = outside;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as Element | null;
-      if (e.code !== 'KeyM' || e.repeat || e.metaKey || e.ctrlKey || e.altKey || t?.closest?.('input, textarea, select, [contenteditable], [role=listbox], [role=menu]')) return;
+      if (onStreet.current || e.code !== 'KeyM' || e.repeat || e.metaKey || e.ctrlKey || e.altKey || t?.closest?.('input, textarea, select, [contenteditable], [role=listbox], [role=menu]')) return;
       press.current(!mapShown.current);
     };
     window.addEventListener('keydown', onKey);
@@ -125,6 +130,7 @@ export function WalkHud({ house, aim, coarse, stick, sheet, bigMap = false, onBi
   }, []);
   const narrow = useMediaQuery('(max-width: 1040px)'); // the hint takes the map's place while it shows
   const pad = useWalkPad(house, (p) => {
+    if (outside && (p === 'use' || p === 'measure' || p === 'map')) return;
     if (p === 'use') { if (!scenesByPad('use')) house?.walkUse(); }
     else if (p === 'before' || p === 'after') scenesByPad(p);
     else if (p === 'measure') house?.walkMeasure();
@@ -134,7 +140,11 @@ export function WalkHud({ house, aim, coarse, stick, sheet, bigMap = false, onBi
     else if (!scenesByPad('off')) house?.leaveWalk();
   });
 
-  const words = coarse
+  const words = outside
+    ? coarse
+      ? 'Drag to look around. Use the stick to walk.'
+      : `Move the mouse to look around. W A S D to walk, Shift to run. ${vKey} ${locks ? 'Esc frees the mouse; Esc again to leave.' : 'Esc to leave.'}`
+    : coarse
     ? 'Drag to look around. Use the stick to walk. Tap a lamp to turn it on or off. Tap a wall to measure it.'
     : locks
       ? `Move the mouse to look around. W A S D to walk. Click a lamp under the arrow, or press E, to turn it on or off. Click a wall to measure it. ${vKey} Esc frees the mouse; Esc again to leave.`
@@ -171,10 +181,10 @@ export function WalkHud({ house, aim, coarse, stick, sheet, bigMap = false, onBi
   return (
     <>
       {/* Freed by Esc, the computer's own arrow is back: nothing else that looks like a pointer then. */}
-      {!freed && <div className="walk-dot" data-aim={!!aim && !near} data-arrow={arrow || undefined} aria-hidden="true">{arrow && <Arrow />}</div>}
+      {!freed && <div className="walk-dot" data-aim={!outside && !!aim && !near} data-arrow={arrow || undefined} aria-hidden="true">{arrow && <Arrow />}</div>}
       {/* Always there, so a screen reader hears each lamp as it comes under the dot. */}
       <div className="walk-aim-live" role="status" aria-live="polite">
-        {aim && !card && (
+        {!outside && aim && !card && (
           <p ref={named} className="walk-aim glass" data-pressed={pressed || undefined}>
             <span className="walk-aim-name">{aim.name}</span>
             <span className="walk-aim-state">
@@ -196,22 +206,22 @@ export function WalkHud({ house, aim, coarse, stick, sheet, bigMap = false, onBi
           <Ellipsis size={20} strokeWidth={2} aria-hidden="true" /><span className="chip-text">More</span>
         </button>
       )}
-      {bigMap ? <WalkMap key="big" house={house} here={room} onClose={onBigMap} /> : map && !((coarse || narrow) && hint) && <WalkMap house={house} here={room} />}
-      {coarse && stick && aim?.reachable && (
+      {!outside && (bigMap ? <WalkMap key="big" house={house} here={room} onClose={onBigMap} /> : map && !((coarse || narrow) && hint) && <WalkMap house={house} here={room} />)}
+      {!outside && coarse && stick && aim?.reachable && (
         // A lamp beside you is hard to hit with a finger: this one is by the right thumb.
         <button className="chip glass walk-hand" onClick={() => house?.walkUse()} aria-label={`Turn ${aim.on ? 'off' : 'on'} ${aim.name}`} data-on={aim.on}>
           {aim.on ? <LightbulbOff size={24} strokeWidth={1.7} aria-hidden="true" /> : <Lightbulb size={24} strokeWidth={1.7} aria-hidden="true" />}
           <span className="chip-text">{aim.on ? 'Turn off' : 'Turn on'}</span>
         </button>
       )}
-      {card && <WalkSettings house={house} onEyes={eyes} map={map} onMap={showMap} coarse={coarse} pad={pad} onClose={() => setSettings(false)}>
+      {card && <WalkSettings house={house} onEyes={eyes} map={map} onMap={showMap} coarse={coarse} pad={pad} outside={outside} onClose={() => setSettings(false)}>
           <button type="button" className="walk-row" aria-label={eyesName} title={`${eyesName}${coarse ? '' : ' (V)'}`} onClick={() => { setSettings(false); eyes(); }}>
             <EyesIcon size={20} strokeWidth={1.8} aria-hidden="true" />
-            <span className="walk-row-text"><span className="walk-row-name">{third ? 'My eyes' : 'From behind'}{!coarse && <kbd className="walk-key">V</kbd>}</span><span className="walk-row-state">{third ? 'See the room as you would see it.' : 'See yourself walk.'}</span></span>
+            <span className="walk-row-text"><span className="walk-row-name">{third ? 'My eyes' : 'From behind'}{!coarse && <kbd className="walk-key">V</kbd>}</span><span className="walk-row-state">{!third ? 'See yourself walk.' : outside ? 'See the street as you would see it.' : 'See the room as you would see it.'}</span></span>
           </button>
           <button type="button" className="walk-row" aria-label="How to walk around" onClick={() => { setSettings(false); setHint((n) => n + 1); }}>
             <HelpCircle size={20} strokeWidth={1.8} aria-hidden="true" />
-            <span className="walk-row-text"><span className="walk-row-name">How to walk</span><span className="walk-row-state">Look round, walk and tap.</span></span>
+            <span className="walk-row-text"><span className="walk-row-name">How to walk</span><span className="walk-row-state">{outside ? 'Look round and walk.' : 'Look round, walk and tap.'}</span></span>
           </button>
       </WalkSettings>}
       <p className="sr-only" role="status">{said}</p>
@@ -273,7 +283,7 @@ function Row({ icon, name, state, on, disabled, onToggle }: { icon: ReactNode; n
 }
 
 /** What belongs to walking alone, kept on this device. */
-function WalkSettings({ house, onEyes, map, onMap, coarse, pad, onClose, children }: { children?: ReactNode; house: House | null; onEyes: () => void; map: boolean; onMap: (on: boolean) => void; coarse: boolean; pad: boolean; onClose: () => void }) {
+function WalkSettings({ house, onEyes, map, onMap, coarse, pad, outside, onClose, children }: { outside: boolean; children?: ReactNode; house: House | null; onEyes: () => void; map: boolean; onMap: (on: boolean) => void; coarse: boolean; pad: boolean; onClose: () => void }) {
   const steps = useStepsOn(), { on: sounds, volume } = useSoundSettings(), silent = !sounds || !volume;
   const [walls, setWalls] = useState(() => house?.walkWalls ?? 'open'), open = walls === 'open';
   const first = useRef<HTMLButtonElement>(null), card = useRef<HTMLElement>(null);
@@ -314,11 +324,13 @@ function WalkSettings({ house, onEyes, map, onMap, coarse, pad, onClose, childre
         <button ref={first} className="btn ghost rp-close" onClick={onClose} aria-label="Close"><X size={18} aria-hidden="true" /></button>
       </div>
       {children}
+      {!outside && <>
       <Row icon={<MapIcon size={20} strokeWidth={1.8} aria-hidden="true" />} name={<>Small map{!coarse && <kbd className="walk-key">M</kbd>}</>} state="Where you are, and what is lit." on={map} onToggle={() => onMap(!map)} />
       <Row icon={<BrickWall size={20} strokeWidth={1.8} aria-hidden="true" />} name="Walls open for you" state="You see yourself in small rooms too." on={open}
         onToggle={() => { const w = open ? 'solid' : 'open'; setWalls(w); house?.setWalkWalls(w); rememberWalkWalls(w); }} />
+      </>}
       <Row icon={<Footprints size={20} strokeWidth={1.8} aria-hidden="true" />} name="Footsteps" state={silent ? 'All sounds are off in Settings.' : 'You hear each step.'} on={steps && !silent} disabled={silent} onToggle={() => setStepsOn(!steps)} />
-      {pad && <p className="walk-pad-help">Your controller: left stick walks, right stick looks. Press the left stick to run. <kbd className="walk-key">A</kbd> lamp, <kbd className="walk-key">X</kbd> measure a wall, <kbd className="walk-key">Y</kbd> change eyes, <kbd className="walk-key">LB</kbd> <kbd className="walk-key">RB</kbd> scenes, <kbd className="walk-key">Menu</kbd> leave.</p>}
+      {pad && <p className="walk-pad-help">Your controller: left stick walks, right stick looks. Press the left stick to run. {!outside && <><kbd className="walk-key">A</kbd> lamp, <kbd className="walk-key">X</kbd> measure a wall, </>}<kbd className="walk-key">Y</kbd> change eyes, {!outside && <><kbd className="walk-key">LB</kbd> <kbd className="walk-key">RB</kbd> scenes, </>}<kbd className="walk-key">Menu</kbd> leave.</p>}
     </section>
   );
 }
