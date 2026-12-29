@@ -7,7 +7,9 @@
 import * as THREE from 'three';
 import { groundAt, ownHouses, seasonOf, type CarKind, type P2, type Season, type StreetCar, type StreetLamp, type StreetSpec, type StreetThing, type StreetTree, type ThingKind } from '../../lib/street-spec';
 import { STREET_FILES, geometryOf, pack, plain, tile } from './assets';
-import { KERB_M } from './ground';
+import { KEY_GLSL } from '../../lib/keypad';
+import { LOOK } from './pack';
+import { BODY, GROWN, KERB_M, THING, pieces } from '../../lib/street-sizes';
 import { keptOut } from './keep';
 import { drawsPlain } from '../light/no-card';
 import { registerMaterial } from '../light/materials';
@@ -15,7 +17,7 @@ import { PAST } from '../light/shared';
 import { outside, type Quality, type StreetLight } from './light';
 import { hasKerb, readMap, toLine, type Area } from './maps';
 import { HIDDEN, pickLevels, type Kind } from './levels';
-import { TINT, airBike, bin, bollard, bush, cabinet, cafe, container, dome, farBike, farCafe, farCar, farPerson, flowers, hedge, lampStandIn, litter, parkLamp, pergola, pine, planter, post, reader, ready, sandpit, shelter, sign, signal, swing, table, treeStandIn, wheelie } from './shapes';
+import { READER_KEYS, TINT, airBike, bin, bollard, bush, cabinet, cafe, container, dome, farBike, farCafe, farCar, farPerson, flowers, hedge, lampStandIn, litter, parkLamp, pergola, pine, planter, post, reader, ready, sandpit, shelter, sign, signal, swing, table, treeStandIn, wheelie } from './shapes';
 import { CAR_COLOR, CAR_FRAGMENT_HEAD, CAR_LAST, CAR_SHAPE, CAR_VERTEX, CAR_VERTEX_HEAD, carMark } from './paint';
 import { Solid, chance } from './solid';
 import { driving } from './traffic';
@@ -26,10 +28,6 @@ type Look = { file?: string; mesh?: string; stand: () => THREE.BufferGeometry; u
 type Sort = { name: string; looks: Look[]; wood?: boolean };
 type Item = { sort: number; m: THREE.Matrix4; at: THREE.Vector3; r: number; color: THREE.Color; body: [number, number, number, number]; /** Where it stands on the ground, for whether that is in your home: places, how far round each, how high it reaches. */ foot?: { at: THREE.Vector3[]; r: number; tall: number }; /** It grows on this house's plot, and is only to be seen when the house has stepped aside. */ plot?: number };
 
-/** Metres of the models as they are made: the lime 14.9 m high with a crown 4.2 m wide each way, the cherry 5.4 and 2.8. */
-const GROWN = { lime: [14.9, 4.2], cherry: [5.4, 2.8] } as const;
-/** Other bodies out of the one car model: length, how much taller over the belt line, how much higher it stands. */
-const BODY: Record<CarKind, [number, number, number]> = { estate: [1.04, 0, 0], hatch: [0.9, 0.06, 0], suv: [1.02, 0.2, 0.1], van: [1.06, 0.58, 0.07] };
 /** How each is cut behind: a steep back, or (every other estate) a boot. See paint.ts `CAR_SHAPE`. */
 const TAIL: Record<CarKind, number> = { estate: -0.24, hatch: 0, suv: -0.12, van: -0.29 }, BOOT = 0.48;
 
@@ -75,16 +73,6 @@ const SEEN_TO = 460;
 const WALKING: Record<Quality, readonly string[]> = { high: ['man', 'coat', 'pack'], low: ['man', 'coat'] }, STANDING: Record<Quality, readonly string[]> = { high: ['long', 'skirt'], low: ['long'] };
 /** How far each model's left foot stands in front of its hip, metres, and the steps of a walk people are caught in. */
 const STRIDE: Readonly<Record<string, number>> = { man: 0.2, coat: -0.16, pack: -0.12 }, STEPS = [1, -0.15, -1, 0.5, 0.05, -0.6] as const, WOMEN: ReadonlySet<string> = new Set(['coat', 'skirt']);
-/** Each kind of thing: its sort, and half how deep and half how wide the soft dark under it is, metres. */
-const THING: Record<ThingKind, readonly [string, number, number]> = { bin: ['bin', 0.4, 0.4], bench: ['bench', 0.5, 1.15], bike: ['bike', 0.85, 0.3], stand: ['stand', 0.12, 0.5], sign: ['sign', 0.14, 0.14], box: ['box', 0.32, 0.6], bollard: ['bollard', 0.12, 0.12], signal: ['signal', 0.18, 0.18], hedge: ['hedge', 0.5, 1.2], table: ['table', 0.95, 1.0], shelter: ['shelter', 1.75, 1.75], dome: ['dome', 0.75, 0.75], cafe: ['cafe', 1.1, 1.1], walker: ['man', 0.86, 0.72], person: ['long', 0.74, 0.74], caller: ['long', 0.74, 0.74],
-  litter: ['litter', 0.26, 0.24], container: ['container', 0.6, 0.6], wheelie: ['wheelie', 0.38, 0.3], reader: ['reader', 0.09, 0.09], planter: ['planter', 0.22, 0.5], flowers: ['flowers', 0.4, 0.4], sandpit: ['sandpit', 0.75, 0.75], swing: ['swing', 0.65, 1.2], pergola: ['pergola', 0.95, 1.25] };
-/** How wide one piece of a row is, metres, where that is not twice the half width above; and what lies between two. */
-const PIECE: Partial<Record<ThingKind, number>> = { bench: 1.7, hedge: 2.2, table: 1.8, shelter: 3, dome: 1.24, cafe: 2.66 }, ROW_GAP = 0.06;
-/** A thing's pieces: `row` of them side by side, from where it stands toward its own right. */
-function pieces(t: StreetThing): P2[] {
-  const step = (PIECE[t.kind] ?? 2 * THING[t.kind][2]) + ROW_GAP, a = (t.angle * Math.PI) / 180;
-  return Array.from({ length: t.row ?? 1 }, (_, k): P2 => [t.at[0] + Math.cos(a) * step * k, t.at[1] - Math.sin(a) * step * k]);
-}
 /** Under an open frame the sky comes in: the dark there is faint. */
 const AIRY: ReadonlySet<ThingKind> = new Set(['swing', 'pergola']), ROUND: ReadonlySet<ThingKind> = new Set(['litter', 'flowers']);
 /** A recycling container for paper takes it through a slot: such a lid is blue. Every other one has a round mouth. */
@@ -124,7 +112,7 @@ type Rgb = readonly [number, number, number];
 /** The leaf picture's green turned into the brown of a flower bed in winter. */
 const WITHERED: Rgb = [1.7, 0.74, 0.8];
 
-export type Crowd = THREE.LOD & { stats: () => number; still: number; load: (anisotropy: number) => Promise<void>; setSeason: (s: Season) => void; dispose: () => void; changed: () => void };
+export type Crowd = THREE.LOD & { /** Exactly the parked and passing cars and the small things that are drawn: what is in the way when you walk outside. */ walked: { cars: readonly StreetCar[]; things: readonly StreetThing[] }; stats: () => number; still: number; load: (anisotropy: number) => Promise<void>; setSeason: (s: Season) => void; dispose: () => void; changed: () => void };
 
 export function buildCrowd(spec: StreetSpec, light: StreetLight, quality: Quality, room: number, roads: { map: Float32Array; area: Area }, wake: () => void, away?: (house: number) => boolean): Crowd {
   const list = sorts(quality), of = (n: string) => list.findIndex((s) => s.name === n), items: Item[] = [], shadows: { at: THREE.Vector3; w: number; h: number; name: 'lime' | 'cherry'; slope: [number, number]; item: number }[] = [];
@@ -214,6 +202,7 @@ export function buildCrowd(spec: StreetSpec, light: StreetLight, quality: Qualit
 
   // ---------- materials
   const lod = new THREE.LOD() as Crowd, drop: { dispose: () => void }[] = [];
+  lod.walked = { cars: [...spec.cars, ...onTheirWay], things: all };
   const bodyShape = /* glsl */ `
   if (body.w < -0.5) {
     // Somebody: the one model stands in other steps of a walk (body.y: 1 its own stride, -1 the other foot in front, near 0 one foot passing the other),
@@ -235,8 +224,8 @@ ${rich ? CAR_SHAPE : ''}
   else if (abs(look.z - 8.0) < 0.5) { float ax = transformed.z > 0.0 ? 1.33 : -1.33; transformed.z += ax * (body.x - 1.0); }
   else { transformed.z *= body.x; transformed.y += body.z + max(0.0, transformed.y - 0.93) * body.y; }`;
   const things = outside(new THREE.MeshStandardMaterial(), light, {
-    key: 'things', rise: '1.2', off: 0.5, vertexHead: 'attribute vec4 tone; attribute vec4 look; attribute vec4 body; varying vec3 vTone; varying vec3 vLook; varying vec3 vPaint;' + (rich ? CAR_VERTEX_HEAD : ''), shape: bodyShape,
-    vertex: 'vTone = tone.rgb; vLook = look.xyz; vPaint = instanceColor; if (body.w < -0.5 && body.z >= 3.0 && abs(look.z - 11.0) < 0.5) vLook.z = 13.0;' + (rich ? CAR_VERTEX : ''), fragmentHead: 'varying vec3 vTone; varying vec3 vLook; varying vec3 vPaint; float stMirror; float stPane; vec3 stGlow;' + (rich ? CAR_FRAGMENT_HEAD : ''),
+    key: 'things', rise: '1.2', off: 0.5, vertexHead: 'attribute vec4 tone; attribute vec4 look; attribute vec4 body; varying vec3 vTone; varying vec3 vLook; varying vec3 vPaint; varying vec2 vKeyAt;' + (rich ? CAR_VERTEX_HEAD : ''), shape: bodyShape,
+    vertex: 'vTone = tone.rgb; vLook = look.xyz; vKeyAt = position.xy; vPaint = instanceColor; if (body.w < -0.5 && body.z >= 3.0 && abs(look.z - 11.0) < 0.5) vLook.z = 13.0;' + (rich ? CAR_VERTEX : ''), fragmentHead: 'varying vec3 vTone; varying vec3 vLook; varying vec3 vPaint; varying vec2 vKeyAt; float stMirror; float stPane; vec3 stGlow;' + KEY_GLSL + (rich ? CAR_FRAGMENT_HEAD : ''),
     color: /* glsl */ `
   { ${rich ? 'stCoat = 0.0; stGlassy = 0.0; stThrough = 0.0;' : ''} stPane = 0.0; float kind = floor(vLook.z + 0.5); vec3 c = vTone; stMirror = 0.0; stGlow = vec3(0.0);
     if (kind == 1.0) { c *= vPaint; stMirror = 0.95; }
@@ -251,12 +240,15 @@ ${rich ? CAR_SHAPE : ''}
     else if (kind == 11.0) { float w = fract(dot(vPaint, vec3(13.1, 47.7, 91.3))); c *= w < 0.34 ? vec3(0.018, 0.012, 0.009) : w < 0.66 ? vec3(0.05, 0.028, 0.014) : w < 0.8 ? vec3(0.17, 0.115, 0.05) : w < 0.88 ? vec3(0.11, 0.035, 0.014) : vec3(0.2, 0.195, 0.19); }
     else if (kind == 12.0) { float w = fract(dot(vPaint, vec3(61.7, 23.9, 53.3))); c *= w < 0.5 ? vec3(0.58, 0.34, 0.24) : w < 0.75 ? vec3(0.44, 0.25, 0.16) : w < 0.9 ? vec3(0.24, 0.12, 0.07) : vec3(0.1, 0.05, 0.03); }
     else if (kind == 13.0) { float w = fract(dot(vPaint, vec3(83.1, 11.9, 41.3))); c *= w < 0.3 ? vec3(0.12, 0.055, 0.025) : w < 0.5 ? vec3(0.025) : w < 0.65 ? vec3(0.22, 0.05, 0.04) : w < 0.8 ? vec3(0.05, 0.09, 0.12) : vec3(0.3, 0.24, 0.15); } // a bag, a scarf
+    else if (kind == ${LOOK.key}.0) { // a key of the post's pad, with its digit (shapes.ts, reader)
+      int at = int(vLook.y + 0.5); vec2 mid = vec2(float(at - (at / 3) * 3) * ${READER_KEYS.x[2].toFixed(3)} - ${READER_KEYS.x[2].toFixed(3)}, ${READER_KEYS.y.toFixed(3)} + float(3 - at / 3) * ${READER_KEYS.rise.toFixed(3)}), q = (vKeyAt - mid) / 0.015;
+      c = mix(c, vec3(0.012), stKeyMark(q, at, max(fwidth(q.x), fwidth(q.y)) * 0.7)); }
     if (kind > 8.5 && kind < ${TINT}.5) c += stNight * vec3(0.02, 0.022, 0.026) * (1.0 - smoothstep(0.02, 0.1, max(c.r, max(c.g, c.b)))); // black cloth is a dark grey once a lamp falls on it
     ${rich ? CAR_COLOR : ''}
     c = mix(c, vec3(0.8, 0.83, 0.88), stSnow * smoothstep(0.55, 0.85, vStN.y) * (kind == 5.0 ? 0.0 : 0.93));
     stMirror *= 1.0 - 0.85 * stSnow * smoothstep(0.55, 0.85, vStN.y);
     diffuseColor.rgb = c; }`,
-    rough: 'roughnessFactor = clamp(vLook.x / 255.0, 0.45, 1.0); metalnessFactor = vLook.y / 255.0 * 0.5 * (1.0 - stPane);', glow: /* glsl */ `
+    rough: 'roughnessFactor = clamp(vLook.x / 255.0, 0.45, 1.0); metalnessFactor = vLook.z > 14.5 ? 0.0 : vLook.y / 255.0 * 0.5 * (1.0 - stPane);', glow: /* glsl */ `
   // A lamp's milk glass: the bulb shines through its middle, the holder it hangs from is a shadow over that, and toward the rim the light falls off and grows warmer. No part of it is one flat white.
   if (vLook.z > 4.5 && vLook.z < 5.5) { vec3 g = normalize(normal); float k = clamp(abs(dot(g, normalize(vViewPosition))), 0.0, 1.0), bulb = 1.0 - smoothstep(0.12, 0.62, length(g.xy * vec2(1.35, 0.95) - vec2(0.0, -0.06)));
     float held = (1.0 - smoothstep(0.1, 0.2, abs(g.x))) * smoothstep(0.24, 0.42, g.y), under = smoothstep(0.72, 0.95, -vStN.y);

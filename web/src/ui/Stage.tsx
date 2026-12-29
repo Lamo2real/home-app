@@ -172,6 +172,15 @@ function keepNoteHeight(note: HTMLElement | null) {
   return () => { sizes.disconnect(); stage.style.removeProperty('--note-h'); };
 }
 
+/** The credit says how high it is (--credit-h on the stage): walking outside, the stick stands over it (walk-play.css). */
+function keepCreditHeight(credit: HTMLElement | null) {
+  const stage = credit?.closest<HTMLElement>('.stage');
+  if (!credit || !stage || typeof ResizeObserver !== 'function') return;
+  const sizes = new ResizeObserver(() => stage.style.setProperty('--credit-h', `${credit.offsetHeight}px`));
+  sizes.observe(credit);
+  return () => { sizes.disconnect(); stage.style.removeProperty('--credit-h'); };
+}
+
 export function Stage({ visible, touring = false, onEngine }: { visible: boolean; touring?: boolean; onEngine?: (e: TourEngine) => void }) {
   const store = useAppStore();
   const quality = useRef<Quality>(lowEnd() ? 'low' : 'high').current;
@@ -188,8 +197,11 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
   const ignite = useIgnites(visible);
   /** The piece of furniture tapped while arranging: its sheet shows here, over the 3D home. */
   const [piece, setPiece] = useState<string | null>(null);
-  /** Walking inside a room (docs/WALK.md): the room you are in. */
-  const [walking, setWalking] = useState<{ roomId: string | null } | null>(null);
+  /** Walking (docs/WALK.md): the room you are in, or outside on the street. */
+  const [walking, setWalking] = useState<{ roomId: string | null; outside: boolean } | null>(null);
+  /** The engine can put you on the street ("Walk outside"); leaving puts the keyboard back on that key. */
+  const [outsideReady, setOutsideReady] = useState(false);
+  const walkOutRef = useRef<HTMLButtonElement>(null);
   /** Leaving puts the keyboard back on "Walk in", where it was: the room view's own, or the top bar's. */
   const walkInRef = useRef<HTMLButtonElement>(null);
   const showWalkRef = useRef<HTMLButtonElement>(null);
@@ -272,17 +284,19 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
         });
         h.on('walk', (e) => {
           walkingRef.current = e.on;
-          setWalking(e.on ? { roomId: e.roomId } : null);
+          setWalking(e.on ? { roomId: e.roomId, outside: !!e.outside } : null);
           if (!e.on) setMapOpen(false);
           setShelfOpen((open) => e.on && open); // folded again at the end of each walk, even when the next one starts at once
-          if (!e.on) { setAimId(null); setWindowTap(null); setWallPick(null); requestAnimationFrame(() => (showWalkRef.current ?? walkInRef.current)?.focus({ preventScroll: true })); return; }
-          // The Walk in button is gone: the keyboard goes to the page, so W A S D and Enter work at once.
+          if (!e.on) { setAimId(null); setWindowTap(null); setWallPick(null); requestAnimationFrame(() => (e.outside ? walkOutRef.current : showWalkRef.current ?? walkInRef.current)?.focus({ preventScroll: true })); return; }
+          // The Walk in (or Walk outside) button is gone: the keyboard goes to the page, so W A S D and Enter work at once.
           (document.activeElement as HTMLElement | null)?.blur?.();
           // Scenes follow you: they change the room you are standing in.
           if (e.roomId && store.get().focusRoom !== e.roomId) store.setFocusRoom(e.roomId);
           if (store.get().selection) store.select(null);
         });
         h.on('walkcamera', (e) => rememberWalkCamera(e.camera));
+        setOutsideReady(h.outsideReady);
+        h.on('outside', (e) => setOutsideReady(e.ready));
         h.on('aim', (e) => setAimId(e.fixtureId));
         h.on('wall', (e) => {
           const spot = h.walkSpot;
@@ -427,8 +441,8 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
   // Held back until this device's copy of the place pack is read: the map is not asked for a street the pack has.
   const placeStreet = useMemo(() => (place?.street ? { data: place.street, picture: (name: string) => store.placePicture(name) } : null), [place, store]);
   const streetCredits = useStreet(ready && (place || placeStatus !== 'loading') ? houseRef.current : null, { demo: mode === 'demo', layout, sky: liveOn ? sky : null, now, place: placeStreet });
-  // While walking, the views out of the windows are read again once their links may have run out.
-  const isWalking = !!walking;
+  // While walking inside, the views out of the windows are read again once their links may have run out.
+  const isWalking = !!walking && !walking.outside;
   useEffect(() => {
     if (!isWalking || !api) return;
     const read = () => { refreshWindowViews(api).catch((e) => console.warn('The window views did not load.', e)); };
@@ -480,6 +494,15 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
       const limit = (beside ? shelf.top - f.top : words.t) - 8 - home.offsetHeight / 2;
       if (limit > 0) y = Math.min(y, limit);
       if (beside) over.push(words); // nor does a step aside take it onto the credit
+    }
+    // Nor on the "Walk outside" key, which stands over the credit.
+    const out = stage?.querySelector<HTMLElement>(':scope > .walk-out');
+    if (frame && out) {
+      const f = frame.getBoundingClientRect(), k = out.getBoundingClientRect();
+      const key = { l: k.left - f.left, r: k.right - f.left, t: k.top - f.top, b: k.bottom - f.top };
+      const limit = key.t - 8 - home.offsetHeight / 2;
+      if (at.x + half > key.l - 4 && at.x - half < key.r + 4 && limit > 0) y = Math.min(y, limit);
+      over.push(key);
     }
     // It hides no chimney: up on a longer pole, or a little to the side, pole and foot with it.
     const off = houseRef.current?.ui?.flying?.() ? { dx: 0, y } : signOff({ x: at.x, y, w: home.offsetWidth, h: home.offsetHeight }, over, top);
@@ -767,7 +790,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
   useEffect(() => { setWaited(null); if (!standsIn) return; const t = setTimeout(() => setWaited(standsIn), 3000); return () => clearTimeout(t); }, [standsIn]);
   const picturesComing = usePhotosComing(isWalking && visible ? shelfScenes.filter((s) => !darkHere(s)).map((s) => photoName({ kind: 'scene', id: s.id })) : []) && waited !== standsIn;
   useEffect(() => { preferPhoto(active ? photoName({ kind: 'scene', id: active }) : null); }, [active]);
-  const scenesHere = !unlinkedFocus || !!walking;
+  const scenesHere = !unlinkedFocus || isWalking;
   // Walking on a phone held upright the shelf is folded into one button, so the room fills the screen (docs/WALK.md "On a phone").
   const tallPhone = useTallPhone(), [shelfOpen, setShelfOpen] = useState(false), folds = isWalking && tallPhone, shelf = !folds || shelfOpen;
   // How many whole pictures the shelf has room for; it is measured again when a panel opens beside it.
@@ -820,7 +843,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
   const endHint = () => { setHint(false); writeItem(TAP_HINT, 'seen'); };
   useEffect(() => { if (selectedLight && hint) endHint(); }, [selectedLight]);
   const hinting = hint && !failed && !!home && view === 'home' && !marked && !intro && !focusRoom && !unplaced && !missing.shown && !noLamps && !notLinked && !asked && fixtures.length > 0;
-  const walkName = walking ? layout.rooms.find((r) => r.id === (walking.roomId ?? focusRoom))?.name ?? 'Your home' : null;
+  const walkName = walking?.outside ? 'Outside' : walking ? layout.rooms.find((r) => r.id === (walking.roomId ?? focusRoom))?.name ?? 'Your home' : null;
   const lights = { home, pending, failed: failedLights };
   /** How many lamps are on in a room. */
   const litIn = (roomId: string) => (notLinked ? 0 : layout.fixtures.filter((f) => {
@@ -837,6 +860,27 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
   const credit = !layout.building ? ''
     : mode === 'demo' ? 'A made-up building (demo)'
     : [photoShown && IMAGERY_CREDIT, layout.building.osmId && OUTLINE_CREDIT, ...streetCredits].filter(Boolean).join(' · ');
+  // "Walk outside" stands over the shelf, what is said over it, and the credit (styles/home.css "Walk outside").
+  const showsWalkOut = inBuilding && outsideReady && !walking && !failed && !editMode && !touring && !intro && !selectedLight;
+  useLayoutEffect(() => {
+    const key = walkOutRef.current, stage = key?.parentElement;
+    if (!key || !stage) return;
+    const under = [...stage.querySelectorAll<HTMLElement>(':scope > .scenebar-wrap, :scope > .building-credit')];
+    const place = () => {
+      const tops = under.map((e) => e.getBoundingClientRect()).filter((r) => r.height > 0).map((r) => r.top);
+      // Never up into the keys at the top, however much is said over the shelf.
+      if (tops.length) key.style.bottom = `min(${Math.round(stage.getBoundingClientRect().bottom - Math.min(...tops) + 8)}px, calc(100% - var(--below-bar) - 56px))`;
+      // What comes up over the page (the install card, the update note, Undo) stands over the key (styles/home.css).
+      stage.parentElement?.style.setProperty('--over-walk-out', `${Math.round(stage.getBoundingClientRect().bottom - key.getBoundingClientRect().top + 8)}px`);
+      placeHomeButton(); // the Your home sign keeps off it
+    };
+    place();
+    const gone = () => { stage.parentElement?.style.removeProperty('--over-walk-out'); };
+    if (typeof ResizeObserver !== 'function') return gone;
+    const sizes = new ResizeObserver(place);
+    for (const e of [stage, ...under]) sizes.observe(e);
+    return () => { sizes.disconnect(); gone(); };
+  }, [showsWalkOut, credit]);
   const canWalk = !!focusName && !failed && !editMode && !walking && !notDrawn;
   const canTour = !editMode && !failed && tourRooms(layout).length > 0;
   /** The way into the home tour (docs/TOUR.md "What the owner sees"); the keyboard comes back here after it. */
@@ -895,7 +939,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
   };
 
   return (
-    <div className="stage" data-cinema={touring || intro || undefined} data-panel={!!(selectedLight || roomPlate || piece) || undefined} data-tod={sunView?.mood ?? timeOfDay} data-live={!!sunView} data-focus={!!focusRoom} data-walk={!!walking} data-shelf={folds ? (shelf ? 'open' : 'folded') : undefined} data-view={view} data-tour={touring || undefined} hidden={!visible} aria-label="Your home in 3D">
+    <div className="stage" data-cinema={touring || intro || undefined} data-panel={!!(selectedLight || roomPlate || piece) || undefined} data-tod={sunView?.mood ?? timeOfDay} data-live={!!sunView} data-focus={!!focusRoom} data-walk={!!walking} data-outside={walking?.outside || undefined} data-shelf={folds ? (shelf ? 'open' : 'folded') : undefined} data-view={view} data-tour={touring || undefined} hidden={!visible} aria-label="Your home in 3D">
       <div className="canvas-host" ref={hostRef} onAnimationEnd={(e) => { if ((e.target as Element).tagName === 'CANVAS') e.currentTarget.dataset.drawn = ''; }} />
       {failed && (
         <div className="stage-fallback">
@@ -981,11 +1025,11 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
           <>
             <div className="chip glass walk-room">
               <Footprints size={20} strokeWidth={1.8} aria-hidden="true" /><span className="chip-text" role="status">{walkName}</span>
-              {tallPhone && <WalkMini house={houseRef.current} here={walkName ?? ''} open={mapOpen} onOpen={() => setMapOpen(!mapOpen)} />}
+              {tallPhone && !walking.outside && <WalkMini house={houseRef.current} here={walkName ?? ''} open={mapOpen} onOpen={() => setMapOpen(!mapOpen)} />}
             </div>
             <span className="spacer" />
             <TimeOfDayMenu view={sunView} />
-            <button className="chip glass labelled walk-leave" onClick={() => houseRef.current?.leaveWalk()} aria-label="Leave and see the whole room" title="Leave (Esc)">
+            <button className="chip glass labelled walk-leave" onClick={() => houseRef.current?.leaveWalk()} aria-label={walking.outside ? 'Leave and go back to the outside view' : 'Leave and see the whole room'} title="Leave (Esc)">
               <LogOut size={20} strokeWidth={1.8} aria-hidden="true" /><span className="chip-text">Leave</span>
             </button>
           </>
@@ -1040,13 +1084,19 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
         </>}
       </div>
 
-      {walking && <WalkHud house={houseRef.current} aim={aim} coarse={coarse} stick={!wallPick} sheet={!!wallPick || !!windowTap} bigMap={mapOpen && tallPhone} onBigMap={() => setMapOpen(false)} room={walkName ?? undefined} />}
+      {walking && <WalkHud house={houseRef.current} aim={aim} coarse={coarse} stick={!wallPick} sheet={!!wallPick || !!windowTap} bigMap={mapOpen && tallPhone} onBigMap={() => setMapOpen(false)} room={walkName ?? undefined} outside={walking.outside} />}
       {walking && wallPick && (
         <WallSheet key={`${wallPick.wallIndex}:${wallPick.at.join(',')}`} pick={wallPick} onClose={() => setWallPick(null)} />
       )}
       {walking && windowTap && !wallPick && <WalkWindowCard id={windowTap} onClose={() => setWindowTap(null)} />}
 
-      {inBuilding && credit && !touring && <p className="building-credit">{credit}</p>}
+      {showsWalkOut && (
+        <button ref={walkOutRef} className="chip glass labelled walk-out" onClick={(e) => { houseRef.current?.walkOutside((e.nativeEvent as PointerEvent).pointerType); }}
+          title="Walk outside" aria-label="Walk outside">
+          <Footprints size={20} strokeWidth={1.8} aria-hidden="true" /><span className="chip-text">Walk outside</span>
+        </button>
+      )}
+      {inBuilding && credit && !touring && <p ref={keepCreditHeight} className="building-credit">{credit}</p>}
 
       {intro && houseRef.current && <HomeIntro house={houseRef.current} quality={quality} onDone={() => setIntro(false)} />}
       {roomPlate && (
@@ -1055,8 +1105,8 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
 
       {!touring && !intro && !roomShown && !selectedLight && !editMode && !walking && live && (sunView ? <SkyReadout view={sunView} /> : !site && <LivePrompt />)}
 
-      {/* A sheet over the 3D view (a lamp's, a wall's) takes the scene bar's place. */}
-      {!touring && !intro && !selectedLight && !(walking && wallPick) && (
+      {/* A sheet over the 3D view (a lamp's, a wall's) takes the scene bar's place. On the street there is none. */}
+      {!touring && !intro && !selectedLight && !walking?.outside && !(walking && wallPick) && (
         <div className="scenebar-wrap" ref={wrapRef}>
           {editMode ? (
             !piece && (

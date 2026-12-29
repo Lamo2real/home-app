@@ -8,8 +8,8 @@ import * as THREE from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { HomeLayout } from '../../shared/contract';
 import demo from '../src/engine/demo-layout.json';
-import { WalkRig } from '../src/engine/walk-rig';
-import { turnBetween, type Figure } from '../src/lib/third-person';
+import { WalkRig, type OutdoorPlace } from '../src/engine/walk-rig';
+import { turnBetween, type CameraWorld, type Figure } from '../src/lib/third-person';
 import { WALK, walkWorld, type WalkInput } from '../src/lib/walk';
 
 const skin = new THREE.MeshStandardMaterial(), hair = new THREE.MeshStandardMaterial({ alphaTest: 0.34 });
@@ -420,5 +420,142 @@ describe('your steps', () => {
     expect(Math.abs(all.length - gone / 0.7)).toBeLessThan(1.6); // a step of 0.7 m
     expect(feet(rig, 0.6, { forward: 0, right: 0 }).length).toBeLessThan(2);
     expect(feet(rig, 1, { forward: 0, right: 0 })).toEqual([]);
+  });
+});
+
+describe('walking outside, up and down the ground', () => {
+  /** A street that climbs 0.1 m for each metre east, from 4 m up at x = 0; `wall`: a block across the way behind you, in scene y. */
+  const hill = (x: number) => 4 + 0.1 * x;
+  function street(wall = false, height: OutdoorPlace['height'] = hill): OutdoorPlace {
+    const camera: CameraWorld = { solid: wall ? [{ c: [-1, 0], hw: 0.1, hd: 20, cos: 1, sin: 0, y0: 2, y1: 8 }] : [], top: Infinity, crowd: () => 0 };
+    const near = { walk: { segs: [], boxes: [], rooms: [] }, camera };
+    return { height, near: () => near };
+  }
+  const still: WalkInput = { forward: 0, right: 0 }, ahead: WalkInput = { forward: 1, right: 0 };
+  const east = -Math.PI / 2;
+  async function outside(place = street(), calm = false) {
+    const changed = vi.fn(), rig = new WalkRig('third', () => calm, changed);
+    rig.enter(layout, world, [0, 0], east, rig.startPitch, 1.25, true, place);
+    file.came();
+    await vi.waitFor(() => expect(changed).toHaveBeenCalled());
+    let now = 1000;
+    const tick = (sun: THREE.Vector3 | null = null, light?: () => [number, number, number]) => rig.tick(now += 16, sun, rig.view(east, rig.startPitch).pos, light);
+    const go = (input: WalkInput, pitch = rig.startPitch) => rig.step({ world, input, yaw: east, pitch, aspect: 1.25, dt: 1 / 60 });
+    return { rig, tick, go };
+  }
+
+  it('indoors everything is as it was: nothing is lifted, and no floor holds the camera but the rig\'s own', () => {
+    const { rig } = walkIn();
+    expect([rig.lift, rig.root.position.y]).toEqual([0, 0]);
+    expect(rig.view(0, rig.startPitch).pos.y).toBe(rig.figure!.eye[1]);
+    for (let i = 0; i < 30; i++) rig.step({ world, input: { forward: 1, right: 0 }, yaw: 0, pitch: -0.14, aspect: 1.25, dt: 1 / 60 });
+    expect(rig.lift).toBe(0);
+  });
+
+  it('you stand on the ground at once as you come out, the camera up there with you, and your shade at your feet', async () => {
+    const { rig, tick } = await outside();
+    expect(rig.lift).toBe(4);
+    for (let i = 0; i < 20; i++) tick();
+    expect(rig.figure!.shown).toBe(1);
+    const flat = new WalkRig('third', () => false, () => {});
+    flat.enter(layout, world, [0, 0], east, flat.startPitch, 1.25, true, street(false, () => 0));
+    const at = rig.view(east, rig.startPitch).pos, low = flat.view(east, flat.startPitch).pos;
+    expect(at.y).toBeCloseTo(low.y + 4, 6);
+    expect([at.x, at.z]).toEqual([low.x, low.z]);
+    expect(rig.figure!.eye[1]).toBeCloseTo(at.y, 6);
+    rig.root.updateMatrixWorld(true);
+    const shade = rig.root.children.find((o) => (o as THREE.Mesh).material instanceof THREE.MeshBasicMaterial)!;
+    expect(shade.getWorldPosition(new THREE.Vector3()).y).toBeCloseTo(4.018, 6);
+  });
+
+  it('follows the ground as you walk and comes to rest on it, asking for no more frames', async () => {
+    const { rig, go } = await outside();
+    let was = rig.lift;
+    for (let i = 0; i < 60; i++) {
+      expect(go(ahead).more).toBe(true);
+      expect(rig.lift).toBeGreaterThan(was);
+      expect(rig.lift).toBeLessThanOrEqual(hill(rig.pos[0]));
+      was = rig.lift;
+    }
+    let more = true;
+    for (let i = 0; i < 600 && more; i++) more = go(still).more;
+    expect(more).toBe(false);
+    expect(rig.lift).toBe(hill(rig.pos[0]));
+    expect(go(still).more).toBe(false);
+  });
+
+  it('asks for frames while only the ground under you still moves', async () => {
+    let up = 4;
+    const { rig, go } = await outside(street(false, () => up));
+    for (let i = 0; i < 600 && go(still).more; i++);
+    expect(go(still).more).toBe(false);
+    up = 4.2;
+    expect(go(still).more).toBe(true);
+    expect(rig.lift).toBeGreaterThan(4);
+    expect(rig.lift).toBeLessThan(4.2);
+    for (let i = 0; i < 120; i++) go(still);
+    expect([rig.lift, go(still).more]).toEqual([4.2, false]);
+  });
+
+  it('keeps the camera over the ground where it rises behind you', async () => {
+    const bank: OutdoorPlace['height'] = (x) => (x < -0.5 ? 9 : 4);
+    const { rig, go } = await outside(street(false, bank));
+    for (const pitch of [-0.5, 0, 0.6]) {
+      go(still, pitch);
+      const { pos } = rig.view(east, pitch);
+      expect(pos.x).toBeLessThan(-0.5);
+      expect(pos.y).toBeGreaterThanOrEqual(9.3 - 1e-9);
+    }
+  });
+
+  it('puts the camera over what the street says it must be over, but never your own eyes', async () => {
+    const roof: OutdoorPlace = { ...street(false, () => 0), floor: () => 3 };
+    const { rig, go } = await outside(roof);
+    go(still);
+    expect(rig.view(east, rig.startPitch).pos.y).toBe(3);
+    // And looks down by as much as it was raised, so you stay in the picture.
+    const low = await outside({ ...roof, floor: () => -10 });
+    low.go(still);
+    const pitch = (r: typeof rig) => new THREE.Euler().setFromQuaternion(r.view(east, r.startPitch).q, 'YXZ').x;
+    expect(pitch(rig)).toBeLessThan(pitch(low.rig) - 0.1);
+    const eyes = new WalkRig('first', () => false, () => {});
+    eyes.enter(layout, world, [0, 0], east, eyes.startPitch, 1.25, true, roof);
+    expect(eyes.view(east, eyes.startPitch).pos.y).toBeLessThan(2);
+  });
+
+  it('lets you look up with a car or a van behind you: the more you look up, the more you see up', async () => {
+    for (const roof of [2.1, 2.6]) {
+      const { rig, go } = await outside({ ...street(false, () => 0), floor: () => roof });
+      const seen = [0, 0.15, 0.3, 0.45, 0.6, 0.9, 1.2].map((pitch) => { go(still, pitch); for (let i = 0; i < 120; i++) go(still, pitch); return new THREE.Euler().setFromQuaternion(rig.view(east, pitch).q, 'YXZ').x; });
+      seen.slice(1).forEach((p, i) => expect(p).toBeGreaterThan(seen[i]! + 0.05));
+      expect(seen[4]).toBeGreaterThan(0.5);
+    }
+  });
+
+  it('stops the camera at a wall given in the scene\'s own heights, not at your feet\'s', async () => {
+    const free = (await outside()).rig.arm, { rig } = await outside(street(true));
+    expect(rig.arm).toBeLessThan(1);
+    expect(free).toBeGreaterThan(rig.arm + 0.5);
+  });
+
+  it('shows you up on the hill, throws no shadow into the home and asks neither sun nor room for light', async () => {
+    const { rig, tick } = await outside(), light = vi.fn((): [number, number, number] => [2, 6, 0]);
+    for (let i = 0; i < 20; i++) tick(new THREE.Vector3(0, 1, 1).normalize(), light);
+    expect([rig.figure!.shown, rig.root.visible, rig.casts, rig.castsNew]).toEqual([1, true, false, false]);
+    expect(light).not.toHaveBeenCalled();
+  });
+
+  it('leaving, the figure fades where it stood; gone at once or walking in again, you are down', async () => {
+    const { rig, tick } = await outside();
+    for (let i = 0; i < 20; i++) tick();
+    rig.leave();
+    expect(rig.lift).toBe(4);
+    for (let i = 0; i < 30; i++) tick();
+    expect([rig.root.visible, rig.lift]).toEqual([false, 4]);
+    rig.enter(layout, world, [-3, -0.1], east, rig.startPitch, 1.25);
+    expect(rig.lift).toBe(0);
+    rig.enter(layout, world, [0, 0], east, rig.startPitch, 1.25, true, street());
+    rig.leave(true);
+    expect([rig.lift, rig.view(east, 0).pos.y < 3]).toEqual([0, true]);
   });
 });

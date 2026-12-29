@@ -6,6 +6,9 @@
  * The engine (index.ts) asks for a step, takes the view and draws. Through your own eyes there is no figure, and walking
  * is lib/walk.ts `step`, as it was before there was one. The root goes in the scene but not in its pickable world, so no
  * ray ever meets the figure.
+ *
+ * Outside, on the street (docs/WALK.md "Outside"), the ground goes up and down. You and the camera are still worked out with
+ * your feet at 0; the whole rig is lifted to the ground under you (`lift`), and what stops the camera is lowered by as much.
  */
 import * as THREE from 'three';
 import type { HomeLayout } from '../../../shared/contract';
@@ -54,6 +57,22 @@ const OWN_PITCH = -0.11;
 const SHADE = { y: 0.018, off: 0.09, tall: 1.62, hips: 0.88, shoulders: 1.38, most: 1.7, dark: { lamp: 0.76, window: 0.74, sun: 0.5 }, soft: { lamp: 0.55, window: 1 } } as const;
 /** Where the middle of each shoe is when a figure does not say: to the right, ahead, m. */
 const FEET: readonly Sole[] = [{ x: -0.115, z: -0.12, up: 0, turn: 0.3 }, { x: 0.088, z: -0.06, up: 0, turn: -0.12 }];
+/** Outside: how fast you come up or down to the ground under you, part of the way left each second; and from how near you are there, m. */
+const LIFT = { rate: 12, there: 0.002 } as const;
+/** And the camera stays at least this far over the ground under it, m. */
+const OVER_GROUND = 0.3;
+/** The nearest the camera is taken to be when it tilts down for having been raised, m. */
+const RAISED_FROM = 1.5;
+/** Looking up this far, radians, that tilt is gone. */
+const UP_FREE = 0.6;
+
+/** The street you walk in outside (lib/street-walk.ts): the scene y of what you stand on, and what is round you, the camera's blocks in scene y. */
+export interface OutdoorPlace {
+  height(x: number, z: number): number;
+  /** The lowest the camera behind you goes there; without it, a little over the ground. */
+  floor?(x: number, z: number): number;
+  near(at: Point): { walk: WalkWorld; camera: CameraWorld };
+}
 
 const sameBody = (a: Figure, b: Figure | null) =>
   !!b && a.pos[0] === b.pos[0] && a.pos[1] === b.pos[1] && a.heading === b.heading && a.phase === b.phase && a.speed === b.speed && a.turn === b.turn;
@@ -130,6 +149,10 @@ export class WalkRig {
   private sunny = false;
   private layout: HomeLayout | null = null;
   private home: CameraWorld = { solid: [], top: Infinity };
+  /** The street, while you walk outside and until you walk in again: `home` is then what is round you there. */
+  private out: OutdoorPlace | null = null;
+  /** The street's camera blocks as last lowered to your feet, and from what and by how much. */
+  private lowered: { from: CameraWorld; by: number; to: CameraWorld } | null = null;
   private fig: Figure = standAt([0, 0], 0);
   private rig: Rig = ownEyes([0, 0]);
   private look: readonly [yaw: number, pitch: number] = [0, 0];
@@ -188,6 +211,21 @@ export class WalkRig {
   get onTheWay(): boolean { return this.on && this.eyes === 'third' && !this.ready && this.making > 0; }
   /** Where you stand. */
   get pos(): Point { return this.fig.pos; }
+  /** How high your feet are over the scene's 0, m: the ground under you outside, 0 indoors. */
+  get lift(): number { return this.root.position.y; }
+  private rise(y: number) {
+    if (y === this.root.position.y) return;
+    this.root.position.y = y;
+    this.root.updateMatrixWorld(true); // the figure works out its bones from where it stands in the scene
+  }
+
+  /** What stops the camera outside, round this place, as far under it as you are over 0. */
+  private outside(camera: CameraWorld): CameraWorld {
+    const by = this.lift;
+    if (this.lowered?.from !== camera || this.lowered.by !== by) this.lowered = { from: camera, by, to: { ...camera, solid: camera.solid.map((b) => ({ ...b, y0: b.y0 - by, y1: b.y1 - by })) } };
+    return this.lowered.to;
+  }
+
   /** How far up or down you look when you walk in. */
   get startPitch(): number { return this.eyes === 'third' ? THIRD.pitch : OWN_PITCH; }
 
@@ -209,12 +247,19 @@ export class WalkRig {
     return (pos, yaw, sure) => view(pos, yaw, sure ? camera(pos, yaw) : undefined);
   }
 
-  /** You stand here now, the camera already in its place. `fades`: the figure comes in softly, as when you walk in. */
-  enter(layout: HomeLayout, world: WalkWorld, pos: Point, yaw: number, pitch: number, aspect: number, fades = true) {
+  /** You stand here now, the camera already in its place. `fades`: the figure comes in softly, as when you walk in. `out`: you are outside, in this street, and `world` is not looked at. */
+  enter(layout: HomeLayout, world: WalkWorld, pos: Point, yaw: number, pitch: number, aspect: number, fades = true, out: OutdoorPlace | null = null) {
     const there = this.on && pos[0] === this.fig.pos[0] && pos[1] === this.fig.pos[1];
     this.on = true;
     this.layout = layout;
-    this.home = this.worldOf(layout);
+    this.out = out;
+    this.lowered = null;
+    this.rise(out ? out.height(pos[0], pos[1]) : 0);
+    if (out) {
+      const near = out.near(pos);
+      world = near.walk;
+      this.home = this.outside(near.camera);
+    } else this.home = this.worldOf(layout);
     this.fig = standAt(pos, yaw);
     this.look = [yaw, pitch];
     this.hold = this.hand = null;
@@ -252,7 +297,8 @@ export class WalkRig {
     this.on = false;
     this.hold = this.hand = null;
     this.cut = this.reduced();
-    if (now) { this.shown = 0; this.root.visible = false; }
+    // While it fades it stays where it stood, up on a hill too.
+    if (now) { this.shown = 0; this.root.visible = false; this.out = null; this.lowered = null; this.rise(0); }
   }
 
   /**
@@ -276,7 +322,7 @@ export class WalkRig {
 
   /** You and the camera, a moment on. `more`: something still moves. The way you look changes only while the camera changes over. */
   step(o: WalkStep): { yaw: number; pitch: number; more: boolean } {
-    const { world, input, dt, aspect } = o, calm = this.reduced(), was = this.fig.pos, before = this.eyes !== 'third' ? this.stride : standsStill(this.fig) ? setsOff(this.fig.phase) : this.fig.phase;
+    const { input, dt, aspect } = o, calm = this.reduced(), was = this.fig.pos, world = this.out ? this.out.near(was).walk : o.world, before = this.eyes !== 'third' ? this.stride : standsStill(this.fig) ? setsOff(this.fig.phase) : this.fig.phase;
     let { yaw, pitch } = o;
     if (this.eyes === 'third') this.fig = moveFigure(world, this.fig, input, yaw, dt, calm);
     else {
@@ -291,6 +337,13 @@ export class WalkRig {
     const half = (p: number) => Math.floor(p * 2) % 2;
     this.landed = gone && half(before) !== half(this.stride) ? (half(this.stride) as 0 | 1) : null;
     if (input.forward || input.right || yaw !== this.look[0] || pitch !== this.look[1]) { this.hold = null; this.held = undefined; }
+    let rising = false;
+    if (this.out) {
+      const to = this.out.height(...this.fig.pos), next = this.lift + (to - this.lift) * Math.min(1, dt * LIFT.rate), there = this.cut || Math.abs(to - next) < LIFT.there;
+      this.rise(there ? to : next);
+      rising = !there;
+      this.home = this.outside(this.out.near(this.fig.pos).camera);
+    }
     const move = () => { this.rig = moveRig(this.home, world, this.rig, this.fig.pos, yaw, pitch, { camera: this.eyes, aspect, dt, instant: this.cut, calm, vel: calm ? undefined : this.fig.vel, held: this.held }); };
     move();
     if (this.hold) {
@@ -301,14 +354,28 @@ export class WalkRig {
       if (this.rig.still || (this.holding += dt) > HOLD_FOR) this.hold = null;
     }
     this.look = [yaw, pitch];
-    return { yaw, pitch, more: !!this.hold || !this.rig.still || (this.eyes === 'third' && !standsStill(this.fig)) };
+    return { yaw, pitch, more: !!this.hold || rising || !this.rig.still || (this.eyes === 'third' && !standsStill(this.fig)) };
   }
 
   /** The camera now, for the way you look. */
   view(yaw: number, pitch: number): { pos: THREE.Vector3; q: THREE.Quaternion; fov: number } {
+    const pos = new THREE.Vector3(...cameraAt(this.rig, yaw, pitch));
+    // Up with you, and never into the ground, which may rise behind you.
+    // (Over a parked car too, which holds the camera only so high; your own eyes are never moved by one.)
+    let down = 0;
+    if (this.out) {
+      const at = pos.y + this.lift;
+      pos.y = Math.max(at, (this.eyes === 'third' ? this.out.floor?.(pos.x, pos.z) : undefined) ?? this.out.height(pos.x, pos.z) + OVER_GROUND);
+      // Raised, it looks down by as much, so you stay where you were in the picture and the car's roof under it. The more
+      // you look up the less it does, and what looking up lowers by itself is not counted: or beside a van you could not.
+      if (this.eyes === 'third') {
+        const level = cameraAt(this.rig, yaw, Math.min(pitch, 0))[1] + this.lift;
+        down = Math.atan2(Math.max(0, pos.y - Math.max(at, level)), Math.max(RAISED_FROM, this.rig.arm)) * (1 - THREE.MathUtils.smoothstep(pitch, 0, UP_FREE));
+      }
+    }
     return {
-      pos: new THREE.Vector3(...cameraAt(this.rig, yaw, pitch)),
-      q: new THREE.Quaternion().setFromEuler(this.euler.set(pitch - this.rig.dip, yaw + this.rig.toe, 0)),
+      pos,
+      q: new THREE.Quaternion().setFromEuler(this.euler.set(pitch - this.rig.dip - down, yaw + this.rig.toe, 0)),
       fov: this.rig.lens,
     };
   }
@@ -322,10 +389,10 @@ export class WalkRig {
 
   /** Something seen here is between the camera and you: aiming goes past it. */
   between(p: THREE.Vector3): boolean {
-    return this.rig.arm > 0 && inBetween(this.rig, this.look[0], this.look[1], [p.x, p.y, p.z]);
+    return this.rig.arm > 0 && inBetween(this.rig, this.look[0], this.look[1], [p.x, p.y - this.lift, p.z]);
   }
 
-  /** One drawn frame: the figure where you are now, its shade under it, coming or going. `sun`: where it shines from, if it does. `from`: where the picture is taken. `light`: where a room's light is, for who stands there. True while something still moves. */
+  /** One drawn frame: the figure where you are now, its shade under it, coming or going. `sun`: where it shines from, if it does. `from`: where the picture is taken. `light`: where a room's light is, for who stands there. Outside, `sun` and `light` are not looked at: the home's shadow is not drawn for you there. True while something still moves. */
   tick(now: number, sun: THREE.Vector3 | null, from: THREE.Vector3, light?: (x: number, z: number) => readonly [x: number, y: number, z: number, lamp?: boolean] | null): boolean {
     const cut = this.cut || this.due;
     this.due = cut && this.on && !this.ready;
@@ -334,7 +401,7 @@ export class WalkRig {
     if (!this.avatar || (!this.on && !this.shown)) { this.last = 0; return false; }
     const dt = this.last ? Math.min((now - this.last) / 1000, 0.1) : 0;
     const want = this.on && this.ready && this.rig.seen ? 1 : 0, was = this.shown;
-    const near = Math.hypot(from.x - this.fig.pos[0], from.y - WALK.eye, from.z - this.fig.pos[1]);
+    const near = Math.hypot(from.x - this.fig.pos[0], from.y - this.lift - WALK.eye, from.z - this.fig.pos[1]);
     this.shown = Math.min(cut ? want : was + THREE.MathUtils.clamp(want - was, -dt / FADE_S, dt / FADE_S), THREE.MathUtils.clamp((near - HEAD.all) / (HEAD.some - HEAD.all), 0, 1));
     this.root.visible = this.shown > 0;
     let moves = false;
@@ -351,7 +418,7 @@ export class WalkRig {
     }
     if (this.shown !== this.faded) this.fade();
     if (this.shown !== was || (this.root.visible && (moves || !sameBody(this.fig, this.drawn)))) {
-      const sunny = !!sun && this.shown > 0 && inSun(this.layout!, this.fig.pos, [sun.x, sun.y, sun.z]);
+      const sunny = !this.out && !!sun && this.shown > 0 && inSun(this.layout!, this.fig.pos, [sun.x, sun.y, sun.z]);
       this.castsNew = sunny || this.sunny; // once more when you step out of it
       this.sunny = sunny;
     }
@@ -359,7 +426,7 @@ export class WalkRig {
     if (this.root.visible) {
       this.shade.position.set(this.fig.pos[0], SHADE.y, this.fig.pos[1]);
       this.shade.rotation.y = this.fig.heading;
-      const [x, z] = this.fig.pos, at = light?.(x, z), c = Math.cos(this.fig.heading), s = Math.sin(this.fig.heading);
+      const [x, z] = this.fig.pos, at = this.out ? null : light?.(x, z), c = Math.cos(this.fig.heading), s = Math.sin(this.fig.heading);
       underFoot(this.shade, this.avatar.soles?.() ?? FEET, at ? [(at[0] - x) * c - (at[2] - z) * s, (at[0] - x) * s + (at[2] - z) * c, at[1]] : null, at?.[3] ? SHADE.dark.lamp : this.sunny ? SHADE.dark.sun : SHADE.dark.window, at?.[3] ? SHADE.soft.lamp : SHADE.soft.window);
     }
     this.drawn = this.fig;
@@ -371,7 +438,8 @@ export class WalkRig {
   get figure(): WalkFigure | null {
     if (!this.on) return null;
     const { pos, heading, speed, anim } = this.fig, { side, arm, up, toe, door, still } = this.rig;
-    return { camera: this.eyes, pos: [...pos], heading, speed, anim, eye: cameraAt(this.rig, ...this.look), side, arm, up, toe, door, shown: this.shown, still, person: !!this.avatar?.person };
+    const [ex, ey, ez] = cameraAt(this.rig, ...this.look);
+    return { camera: this.eyes, pos: [...pos], heading, speed, anim, eye: [ex, ey + this.lift, ez], side, arm, up, toe, door, shown: this.shown, still, person: !!this.avatar?.person };
   }
 
   dispose() {

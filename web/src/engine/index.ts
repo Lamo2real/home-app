@@ -7,8 +7,9 @@
 import * as THREE from 'three';
 import type { Furniture, HomeLayout, HomeState, Light, TimeOfDay, WindowViews } from '../../../shared/contract';
 import { lightRgb } from '../lib/color';
-import { cameraWorld, glideAt, glideBetween, glideLook, sameSide, THIRD, type Facing, type Glide, type WalkCamera } from '../lib/third-person';
+import { cameraWorld, glideAt, glideBetween, glideLook, sameSide, THIRD, type CameraWorld, type Facing, type Glide, type WalkCamera } from '../lib/third-person';
 import { canTouch, REACH } from '../lib/gait';
+import { streetWalk, type StreetWalk } from '../lib/street-walk';
 import { clampPitch, edgeLook, keysInput, lockedLook, pushOut, standAfter, startSpot, walkRoomAt, walkWorld, WALK, WALK_KEYS, type WalkInput, type WalkWorld } from '../lib/walk';
 import { lampBeside, lampsByDot, type Box, type Lamp } from '../lib/walk-aim';
 import { floorUnder, type StepFloor } from '../lib/footsteps';
@@ -61,7 +62,7 @@ import { outlook } from './sectors';
 import { onCeiling } from './furniture/lamps';
 import { HomeCut, wholeWalls, type Cuts } from './home-cut';
 import { CUT_SHARE } from '../lib/room-sight';
-import { PERSON_FILE, WalkRig, type WalkFigure } from './walk-rig';
+import { PERSON_FILE, WalkRig, type OutdoorPlace, type WalkFigure } from './walk-rig';
 import { StreetHost, type StreetWeather } from './street/in-home';
 import { WindowViewLayer } from './window-views';
 import { createStudio, type Outside, type Studio } from './photo/studio';
@@ -91,8 +92,10 @@ export type EngineEvents = {
   anchors: Record<string, Anchor>;
   /** A picture is on the screen. `simple`: in the plainer light of a first visit, until the full look is ready (docs/LIVE-SUN.md "A first visit"). */
   frame: { count: number; simple?: boolean };
-  /** Walking inside a room started, ended, or went into another room (docs/WALK.md). */
-  walk: { on: boolean; roomId: string | null };
+  /** Walking started, ended, or went into another room (docs/WALK.md). `outside`: it is the walk on the street, in no room. */
+  walk: { on: boolean; roomId: string | null; outside?: boolean };
+  /** `outsideReady` changed: whether you can walk outside now (docs/WALK.md "Outside"). */
+  outside: { ready: boolean };
   /** While walking: the lamp under the dot in the middle of the view; or, `near`, one beside you that your hand can reach. Enter and E switch it. */
   aim: { fixtureId: string | null; near?: boolean };
   /** While walking: a foot came down, on this floor. */
@@ -189,6 +192,14 @@ export type House = {
   walk(roomId: string, at?: { clientX: number; clientY: number }, by?: string): boolean;
   /** Back to the dollhouse view of the room you walked in (or the one focusRoom named since). */
   leaveWalk(): void;
+  /**
+   * Walk on the street round your building (docs/WALK.md "Outside"): from the Outside view, you stand before one of its
+   * doors. `by` as for `walk`. False when it can't. `leaveWalk` returns to the Outside view. Out there nothing is
+   * pressed, and `walk`, `goInside` and `showBuilding` do nothing.
+   */
+  walkOutside(by?: string): boolean;
+  /** The Outside view is up, the street stands, and `walkOutside` would work. The 'outside' event says when it changes. */
+  readonly outsideReady: boolean;
   /** The phone's stick: -1..1 forward and right; run when pushed all the way. */
   walkInput(input: WalkInput): void;
   /** Walking: switches the lamp with the line round it, as Enter does; and what a click on the wall or window under the dot does. For a button or a game controller. */
@@ -219,7 +230,7 @@ export type House = {
   /** Tests: windows with views, those drawn now, photos loaded, and how far from day (0) to night (1). */
   readonly windowViews: { windows: number; drawn: number; loaded: number; night: number };
   /** Where you stand while walking (plan metres; not where the camera is), which way you look, and the room; null when not walking. */
-  readonly walkSpot: { pos: [number, number]; yaw: number; pitch: number; roomId: string | null } | null;
+  readonly walkSpot: { pos: [number, number]; yaw: number; pitch: number; roomId: string | null; outside?: boolean } | null;
   /** The photo from above under the building (docs/BUILDING.md): one picture or layers of it; null takes it away. */
   setGround(photo: GroundPhoto | readonly GroundPhoto[] | null): void;
   /** What the home's house really looks like (lib/house-spec.ts); null: worked out from the building's outline. */
@@ -531,12 +542,12 @@ export async function createHouse(
     () => light.windowsHere(), () => [street.root, building?.root ?? null, light.sky.dome], () => [model.wallShadows, model.roof], () => world, farShapes);
   /** Everything that shines (docs/LIVE-SUN.md): the sky, the sun, the rooms' light, the building in it and the still view. */
   const light = new HomeLight({
-    renderer, scene, camera, sun, hemi, ground, world, model, high: quality === 'high', figure: walkRig.root, stands: () => { const f = walkRig.figure; return f?.camera === 'third' ? f.pos : null; },
+    renderer, scene, camera, sun, hemi, ground, world, model, high: quality === 'high', figure: walkRig.root, stands: () => { if (walkState?.out) return null; const f = walkRig.figure; return f?.camera === 'third' ? f.pos : null; },
     building: () => building, standing: () => (openForStill ? 0 : fade), facing: () => homeAngles().azimuth,
-    walkRoom: () => (walkState ? walkState.roomId : undefined), walkedInto: () => walkState?.back ?? null, gliding: () => !!poseTween, shutIn: () => ceiling,
+    walkRoom: () => (walkState && !walkState.out ? walkState.roomId : undefined), walkedInto: () => (walkState?.out ? null : walkState?.back ?? null), gliding: () => !!poseTween, shutIn: () => ceiling,
     relight: () => reapplyLamps(), refit: () => { fitShadow(); renderer.shadowMap.needsUpdate = true; },
     requestRender: () => requestRender(), resize: () => { resizeDue = true; }, reducedMotion,
-    skyMade: (sky) => { street.setSky(sky); setHouseBounce(sky); }, gone: () => walkOpen.gone(), low: () => homeCut.heights, quietly: () => { creeping = true; requestRender(); creeping = false; }, beforeStill: (i) => mirrors.before('light', walkState && walkRig.pos, i),
+    skyMade: (sky) => { street.setSky(sky); setHouseBounce(sky); }, gone: () => walkOpen.gone(), low: () => homeCut.heights, quietly: () => { creeping = true; requestRender(); creeping = false; }, beforeStill: (i) => mirrors.before('light', inRoom() ? walkRig.pos : null, i),
   }, opts.layout);
 
   // ---------- render on demand ----------
@@ -808,17 +819,18 @@ export async function createHouse(
     if (cameraTween?.clear && !tourRun && !walkState) overTheWalls();
     lookOut();
     showStreet();
+    tellOutside();
     hideSlab();
     // The views out of the windows show once you stand in the room, not while the camera glides there; only the
     // windows of the room you stand in, and of the one the camera behind you is in.
-    windowViews.root.visible = !!walkState && !poseTween;
-    windowViews.setRoom(walkState?.roomId ?? null, walkState && !poseTween ? walkRoomAt(walkState.world, [camera.position.x, camera.position.z]) : null);
+    windowViews.root.visible = inRoom() && !poseTween;
+    windowViews.setRoom(inRoom() ? walkState!.roomId : null, inRoom() && !poseTween ? walkRoomAt(walkState!.world, [camera.position.x, camera.position.z]) : null);
     if (windowViews.tick(now)) more = true;
     if (walkRig.tick(now, light.sunlit, camera.position, (x, z) => light.comesFrom(x, z))) more = true;
     if (openWalls(now)) more = true;
-    if (walkState && !poseTween) walkHide.update(model.layout, model, camera.position, walkOpen.open.walls); else walkHide.show();
+    if (inRoom() && !poseTween) walkHide.update(model.layout, model, camera.position, walkOpen.open.walls); else walkHide.show();
     outlook.camera = camera; // (the still view's pictures are taken with it too)
-    outlook.box = walkState && !poseTween && !tourRun && !light.software ? walkHide.outlook(model.layout, camera, walkOpen.open.walls) : null;
+    outlook.box = inRoom() && !poseTween && !tourRun && !light.software ? walkHide.outlook(model.layout, camera, walkOpen.open.walls) : null;
     hangLamps();
 
     for (const [id, tw] of tweens) {
@@ -834,7 +846,7 @@ export async function createHouse(
     fitFar();
     if (light.frame(now, currentSky.exposure)) more = true;
     // The camera stands in the next room, behind an open wall: over it is your room's ceiling and nothing else.
-    const past = light.over > 0 && walkState ? walkState.roomId : null;
+    const past = light.over > 0 && inRoom() ? walkState!.roomId : null;
     if (ceiling) trimOf(ceiling, past);
     walkOpen.beams(!past);
     if (hold || (walkWaits && walkState && !tourRun)) {
@@ -857,8 +869,9 @@ export async function createHouse(
       keepSimple();
     }
     if (figureWaits) { if (figureStep()) more = true; else { figureWaits(); figureWaits = null; } }
-    figureShadow.update(walkRig.castsNew, walkRig.casts, camera);
-    mirrors.before('screen', walkState && walkRig.pos);
+    // Outside you throw no shadow: when the home's is drawn again anyway, it is drawn without you, or you would stay in it.
+    figureShadow.update(walkRig.castsNew || (!!walkState?.out && renderer.shadowMap.needsUpdate), walkRig.casts, camera);
+    mirrors.before('screen', inRoom() ? walkRig.pos : null);
     drawHome();
     if (over > 0) { light.quick!.fade(over); more = true; }
     if (lampLine.draw(camera, now, reducedMotion())) more = true;
@@ -900,7 +913,7 @@ export async function createHouse(
     // What throws the walls' shadows for them is in the home's one shadow now (light/caster.ts): here it would only be drawn for nothing.
     const idle = !plain && !!twins?.visible && !twins.children[0]?.children.some((o) => o.castShadow);
     if (idle) twins.visible = false;
-    if (!plain && walkState && !poseTween) { camera.updateMatrixWorld(); walkHide.veil(model.walls, camera.position, walkOpen.open.walls, camera); }
+    if (!plain && inRoom() && !poseTween) { camera.updateMatrixWorld(); walkHide.veil(model.walls, camera.position, walkOpen.open.walls, camera); }
     if (!plain && !walkState && !poseTween && farShapes.far(camera, renderer.domElement.height, camera.position.distanceTo(model.bounds.getCenter(mid)))) farShapes.on();
     try { renderer.render(scene, camera); } finally {
       farShapes.off();
@@ -1046,14 +1059,14 @@ export async function createHouse(
     if (r.changed) { light.layoutChanged(model.layout, r.structure); findBacklights(model.layout); }
     if (r.structure) { fitShadow(); rebuildCeiling(); windowViews.setLayout(model.layout); rebuildGrid(); }
     if (tourRun && r.changed) retouchTour(r.structure);
-    if (walkState && r.changed) {
+    if (walkState && !walkState.out && r.changed) {
       // The plan changed under your feet (another device, undo; a floor lamp moved; the length of a wall you typed here).
       const was = walkState.world;
       walkState.world = walkWorld(model.layout);
       walkRig.setLayout(model.layout, standAfter(was, walkState.world, walkRig.pos, walkState.roomId));
       fullWalls();
     }
-    if (dressed && walkState) dressOpen(true);
+    if (dressed && inRoom()) dressOpen(true);
     if (r.structure || r.fixtures.size) renderer.shadowMap.needsUpdate = true;
     if (r.changed) {
       anchorsDirty = true;
@@ -1166,7 +1179,7 @@ export async function createHouse(
   function applySky(s: ResolvedSky, mode: SkyMode) {
     currentSky = s;
     skyMode = mode;
-    model.shadowRoof = mode === 'live' || !!walkState;
+    model.shadowRoof = mode === 'live' || inRoom();
     if (light.plain) tourSky(s);
     fitShadow();
     renderer.shadowMap.needsUpdate = true;
@@ -1332,8 +1345,10 @@ export async function createHouse(
   }
 
   function focusRoom(roomId: string | null, dur = 750) {
-    // The tour, or walking: only where the camera goes back to when it ends.
+    // The tour, or walking inside: only where the camera goes back to when it ends.
     if (tourRun) { tourRun.back = roomId; return; }
+    // A room pressed while out on the street: in from there.
+    if (walkState?.out) { if (roomId) { leaveWalk(true); goInside(roomId); } return; }
     if (walkState) { walkState.back = roomId; return; }
     // The whole building shows: a room is a reason to go inside; no room keeps the building.
     if (view === 'building') { if (roomId) goInside(roomId); return; }
@@ -1412,7 +1427,7 @@ export async function createHouse(
    * but for the wall right before your rooms (docs/BUILDING.md "Out of the windows"). From above it is cut open.
    */
   function lookOut() {
-    const out = !!walkState && !poseTween && !light.aside;
+    const out = inRoom() && !poseTween && !light.aside;
     if (out && building && !light.software) building.house.sunOn(renderer, light.sunOutside, smallScreen());
     if (!building || building.lookOut === out) return;
     building.lookOut = out;
@@ -1502,7 +1517,7 @@ export async function createHouse(
   function applyFade(s: number) {
     fade = s;
     light.surfaces.slice(s);
-    street.clearView(s > 0.5);
+    street.clearView(s > 0.5 && !walkState?.out);
     if (building) building.root.visible = !light.aside;
     const whole = !!building && (light.aside ? s >= 0.999 : building.hidesHome);
     showWorld(!whole);
@@ -1675,6 +1690,7 @@ export async function createHouse(
     if (view === v) return;
     view = v;
     emit('view', { view });
+    tellOutside();
   }
 
   function jumpTo(v: CameraView) {
@@ -1699,6 +1715,8 @@ export async function createHouse(
     // Home shows again (setActive).
     if (!active && building && next.building) return false;
     const first = !builtFrom, had = !!builtFrom?.building;
+    // Out on the street, and the street's place or your building is about to change under your feet.
+    if (!first && walkState?.out) leaveWalk(true);
     const before = building ? building.bounds.clone() : null;
     const swapped = had && !!next.building && builtFrom!.building!.osmId !== next.building.osmId;
     builtFrom = { building: next.building, rooms: next.rooms, north, house: houseSpec, wall, seat, drawnNorth };
@@ -1759,7 +1777,7 @@ export async function createHouse(
   }
 
   function goInside(roomId?: string, instant = false) {
-    if (view !== 'building' || !building || tourRun) return;
+    if (view !== 'building' || !building || tourRun || walkState?.out) return;
     setView('home');
     const to = (roomId ? roomView(roomId, 0.86, homeAngles().azimuth) : null) ?? homeView();
     if (instant) { fadeTween = null; applyFade(0); jumpTo(to); requestRender(); return; }
@@ -1823,6 +1841,8 @@ export async function createHouse(
     hover: { x: number; y: number } | null;
     /** How long you have stood still, s. */
     stood: number;
+    /** Outside on the street (docs/WALK.md "Outside"): what you walk among there, and which street it is. Null indoors. */
+    out: { walk: StreetWalk; place: OutdoorPlace; spec: StreetSpec } | null;
   };
   let walkState: WalkState | null = null;
   /** The camera on its way in to you, or `out` again over the home. */
@@ -1846,7 +1866,12 @@ export async function createHouse(
     anchorsDirty = true;
   }
 
-  function glideTo(p1: THREE.Vector3, q1: THREE.Quaternion, f1: number, dur: number, out: boolean, done?: () => void) {
+  /** Nothing to get over: outside, the glide goes straight (the home's walls are not in its way, the building's are asked about apart). */
+  const OPEN_AIR: CameraWorld = { solid: [], top: Infinity };
+  /** You walk in the home, not on the street. */
+  function inRoom() { return !!walkState && !walkState.out; }
+
+  function glideTo(p1: THREE.Vector3, q1: THREE.Quaternion, f1: number, dur: number, out: boolean, done?: () => void, world: CameraWorld = cameraWorld(model.layout)) {
     endTween();
     if (reducedMotion()) dur = 0;
     if (dur <= 0) {
@@ -1854,22 +1879,28 @@ export async function createHouse(
       poseTween = null; anchorsDirty = true; done?.(); requestRender(); return;
     }
     const here = [camera.position.toArray(), facingOf(camera.quaternion)] as const, there = [p1.toArray(), facingOf(q1)] as const;
-    const way = glideBetween(cameraWorld(model.layout), ...(out ? here : there), ...(out ? there : here));
+    const way = glideBetween(world, ...(out ? here : there), ...(out ? there : here));
     poseTween = { way, out, p1, q1, f0: camera.fov, f1, t0: performance.now(), dur, done };
     requestRender();
   }
 
   /** You stand here now; the camera glides to its place behind you, or into your eyes. */
   function glideToYou(ws: WalkState, pos: Point, dur: number) {
-    walkRig.enter(model.layout, ws.world, pos, ws.yaw, ws.pitch, camera.aspect);
+    walkRig.enter(model.layout, ws.world, pos, ws.yaw, ws.pitch, camera.aspect, true, ws.out?.place ?? null);
     const v = walkRig.view(ws.yaw, ws.pitch);
     ws.stood = OPEN.still; // what is in the way of the camera there opens while it is on its way
+    if (ws.out) {
+      // Through your own building it cuts.
+      const through = ws.out.walk.crosses(camera.position.toArray(), v.pos.toArray());
+      glideTo(v.pos, v.q, v.fov, through ? 0 : dur, false, requestRender, OPEN_AIR);
+      return;
+    }
     seeFrom(ws, v.pos, 0);
     glideTo(v.pos, v.q, v.fov, dur, false, requestRender); // one walking frame after: names the lamp under the dot
   }
 
   function emitWalk() {
-    emit('walk', { on: !!walkState, roomId: walkState?.roomId ?? null });
+    emit('walk', walkState?.out ? { on: true, roomId: null, outside: true } : { on: !!walkState, roomId: walkState?.roomId ?? null });
   }
 
   /** The floor point under a screen point, if the ray meets the floor. */
@@ -1925,7 +1956,7 @@ export async function createHouse(
     const s = startSpot(w, roomId, first ?? (at ? floorAt(at.clientX, at.clientY) : null), walkRig.behind(model.layout, w, camera.aspect), walkRig.picture(model.layout, w, camera.aspect));
     if (!s) return false;
     const back = walkState?.back ?? roomId, standing = beforeWalk();
-    walkState = { world: w, yaw: s.yaw, pitch: walkRig.startPitch, roomId: walkRoomAt(w, s.pos) ?? roomId, back, keys: new Set(), stick: { forward: 0, right: 0 }, last: 0, aim: null, near: false, thumb: coarsePointer(), hover: null, stood: 0 };
+    walkState = { world: w, yaw: s.yaw, pitch: walkRig.startPitch, roomId: walkRoomAt(w, s.pos) ?? roomId, back, keys: new Set(), stick: { forward: 0, right: 0 }, last: 0, aim: null, near: false, thumb: coarsePointer(), hover: null, stood: 0, out: null };
     ui.move(null); // a walk fills the whole picture: no step aside for a panel is left over in its first one
     controls.enabled = false;
     fullWalls();
@@ -1938,18 +1969,95 @@ export async function createHouse(
     glideToYou(walkState, s.pos, 900);
     waitForWalk(standing);
     emitWalk();
+    mouseIn(by);
+    return true;
+  }
+
+  /** Walking in or out to the street, with a press of this kind of pointer (none: a key). */
+  function mouseIn(by?: string) {
     // A computer walking in from a mouse click or a key: the mouse is locked to the view at once (in that same
     // gesture). A finger or a pen, even on a laptop with a touch screen, locks nothing.
     const ua = (navigator as Navigator & { userActivation?: { isActive: boolean } }).userActivation;
     if ((!by || by === 'mouse') && (!ua || ua.isActive)) lockMouse(!!ua);
     else emitMouse();
+  }
+
+  // ---------- walking outside (docs/WALK.md "Outside") ----------
+
+  /** How far from the middle of your rooms you can walk, m; less far on a small or slow device. */
+  const REACH_OUT = { big: 95, small: 65 } as const;
+  let outsideReady = false;
+  /** Whether `walkOutside` would work, short of finding a place to begin; said when it changes. */
+  function tellOutside() {
+    const ready = !disposed && view === 'building' && !hold && !!building && !walkState && !editMode && !tourRun && !light.aside && street.walkable() !== null;
+    if (ready === outsideReady) return;
+    outsideReady = ready;
+    emit('outside', { ready });
+  }
+
+  /** The middle of the rooms' box, plan; without rooms, of your part of the building. */
+  function roomsMiddle(): Point {
+    const pts = model.layout.rooms.flatMap((r) => r.polygon ?? []).filter((p) => Number.isFinite(p[0]) && Number.isFinite(p[1]));
+    if (!pts.length) return [building!.homeMiddle[0], building!.homeMiddle[1]];
+    const xs = pts.map((p) => p[0]), zs = pts.map((p) => p[1]);
+    return [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...zs) + Math.max(...zs)) / 2];
+  }
+
+  function walkOutside(by?: string): boolean {
+    if (disposed || hold || editMode || dragging || tourRun || walkState || view !== 'building' || !building || light.aside) return false;
+    const on = street.walkable();
+    if (!on) return false;
+    const walk = streetWalk({
+      spec: on.spec, cars: on.cars, things: on.things, spot: on.spot, hidden: on.hidden,
+      house: { rings: building.house.rings, entrances: building.house.entrances }, middle: roomsMiddle(), radius: on.small ? REACH_OUT.small : REACH_OUT.big, quality: on.small ? 'low' : 'high',
+    });
+    const start = walk.start();
+    if (!start) return false;
+    const place: OutdoorPlace = { height: walk.height, floor: walk.floor, near: walk.near };
+    endTween();
+    controls.enabled = false;
+    ui.move(null);
+    // Nothing waits for shaders here: a wait left from a walk indoors is over.
+    walkWaits = 0;
+    warmGen++;
+    walkState = { world: walk.near(start.pos).walk, yaw: start.yaw, pitch: walkRig.startPitch, roomId: '', back: '', keys: new Set(), stick: { forward: 0, right: 0 }, last: 0, aim: null, near: false, thumb: coarsePointer(), hover: null, stood: 0, out: { walk, place, spec: on.spec } };
+    openSight = null;
+    street.clearView(false, true); // every house stands while you are among them
+    updateGrid();
+    glideToYou(walkState, start.pos, 900);
+    emitWalk();
+    tellOutside();
+    mouseIn(by);
     return true;
   }
 
-  function leaveWalk() {
+  /** Back to the view of the building from the street. `atOnce`: no glide, because what comes next moves the camera itself. */
+  function leaveOutside(ws: WalkState, atOnce: boolean) {
+    walkHide.show();
+    walkRig.leave(true); // gone at once: left standing while it fades, its shadow would be drawn into the home's kept one
+    updateGrid();
+    lockPress = null;
+    freeMouse();
+    emitMouse();
+    street.clearView(true, true);
+    renderer.shadowMap.needsUpdate = true;
+    const v = buildingCamera();
+    const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(v.pos, v.target, camera.up));
+    const cut = atOnce || ws.out!.walk.crosses(camera.position.toArray(), v.pos.toArray());
+    glideTo(v.pos, q, BASE_FOV, cut ? 0 : 800, true, () => {
+      controls.target.copy(v.target);
+      controls.enabled = !dragging;
+      controls.update();
+    }, OPEN_AIR);
+    emit('walk', { on: false, roomId: null, outside: true });
+    tellOutside();
+  }
+
+  function leaveWalk(atOnce = false) {
     const ws = walkState;
     if (!ws) return;
     walkState = null;
+    if (ws.out) { leaveOutside(ws, atOnce); return; }
     walkHide.show(); // now, not with the next frame: a hidden view draws none, and photographs copy what they find
     walkRig.leave();
     updateGrid();
@@ -1976,7 +2084,7 @@ export async function createHouse(
   /** From behind you, or through your own eyes (docs/WALK.md "Seen from behind"). Still gliding in, it glides to the new place. */
   function setWalkCamera(c: WalkCamera) {
     if (c === walkRig.camera) return;
-    const ws = walkState, aim = ws && !poseTween ? firstSeen()?.point : null;
+    const ws = walkState, aim = ws && !ws.out && !poseTween ? firstSeen()?.point : null;
     walkRig.setCamera(c, aim ? [aim.x, aim.y, aim.z] : null);
     if (ws && poseTween) { ws.pitch = walkRig.startPitch; glideToYou(ws, walkRig.pos, 500); }
     emit('walkcamera', { camera: c });
@@ -2007,16 +2115,21 @@ export async function createHouse(
     ws.pitch = you.pitch;
     // Standing still for a moment opens the rest of what the camera has passed: seen from behind only, and at once with Reduce Motion.
     ws.stood = from[0] === walkRig.pos[0] && from[1] === walkRig.pos[1] ? (reducedMotion() ? OPEN.still : ws.stood + t) : 0;
-    const more = moving || you.more || (walkOpen.on && behindYou() && ws.stood < OPEN.still);
+    const more = moving || you.more || (!ws.out && walkOpen.on && behindYou() && ws.stood < OPEN.still);
     ws.last = more ? now : 0;
-    const room = roomOfWalk(model.layout, walkRig.pos, ws.yaw);
-    if (room && room !== ws.roomId) { ws.roomId = room; emitWalk(); }
-    if (walkRig.landed !== null) emit('step', { floor: floorUnder(model.layout, walkRoomAt(ws.world, walkRig.pos) ?? ws.roomId, walkRig.pos), run: !!input.run, left: walkRig.landed === 0 });
+    if (ws.out) {
+      ws.world = ws.out.place.near(walkRig.pos).walk;
+      openSight = null;
+    } else {
+      const room = roomOfWalk(model.layout, walkRig.pos, ws.yaw);
+      if (room && room !== ws.roomId) { ws.roomId = room; emitWalk(); }
+    }
+    if (walkRig.landed !== null) emit('step', { floor: ws.out ? 'stone' : floorUnder(model.layout, walkRoomAt(ws.world, walkRig.pos) ?? ws.roomId, walkRig.pos), run: !!input.run, left: walkRig.landed === 0 });
     const v = walkRig.view(ws.yaw, ws.pitch);
     camera.position.copy(v.pos);
     camera.quaternion.copy(v.q);
     setFov(v.fov);
-    seeFrom(ws, v.pos, dt);
+    if (!ws.out) seeFrom(ws, v.pos, dt);
     anchorsDirty = true;
     updateAim();
     return more;
@@ -2040,7 +2153,7 @@ export async function createHouse(
 
   /** Looks up what can open in the home as it is drawn now. `keep`: what is open stays so. */
   function dressOpen(keep = false) {
-    if (walkRig.walls !== 'open') return;
+    if (walkRig.walls !== 'open' || walkState?.out) return;
     walkOpen.dress(model.layout, { walls: model.walls, doors: ceiling?.getObjectByName('shut-doors') ?? null, objectFor: (ref) => model.objectFor(ref) }, keep);
     mirrors.forget(); farShapes.reset();
   }
@@ -2050,7 +2163,7 @@ export async function createHouse(
     if (!walkOpen.on) return false;
     const more = walkOpen.tick(openSight, now, reducedMotion(), camera);
     // The walk is over and all is shut: the plan's own meshes again.
-    if (!walkState && !poseTween && walkOpen.shut) walkOpen.undress();
+    if (!inRoom() && !poseTween && walkOpen.shut) walkOpen.undress();
     return more;
   }
 
@@ -2058,7 +2171,7 @@ export async function createHouse(
   function setWalkWalls(w: WalkWalls) {
     if (w === walkRig.walls) return;
     walkRig.walls = w;
-    if (walkState) {
+    if (walkState && !walkState.out) {
       walkRig.setLayout(model.layout, walkRig.pos);
       if (w === 'open') dressOpen(); else walkOpen.undress();
     }
@@ -2196,6 +2309,7 @@ export async function createHouse(
    * under it; furniture, floors, the ceiling and a wall's far side (which only the camera sees) are nothing.
    */
   function walkHit(clientX?: number, clientY?: number): WalkHit | null {
+    if (walkState?.out) return null; // on the street nothing is pressed, and the hidden home is not to be met by a ray
     const h = firstSeen(clientX, clientY);
     let o: THREE.Object3D | null = h?.object ?? null;
     while (o && !o.userData?.kind && !o.userData?.wall) o = o.parent;
@@ -2233,7 +2347,7 @@ export async function createHouse(
    */
   function updateAim(): boolean {
     const ws = walkState;
-    if (!ws) return false;
+    if (!ws || ws.out) return false;
     const hit = walkHit();
     let id = hit?.kind === 'fixture' ? hit.id : null, near = false;
     if (!id) {
@@ -2445,7 +2559,7 @@ export async function createHouse(
   /** What closes the home while you walk, and is there only then: the ceilings, and the doors that lead out of it. */
   function rebuildCeiling() {
     if (ceiling) { world.remove(ceiling); disposeObject(ceiling); ceiling = null; }
-    if (!walkState) return;
+    if (!inRoom()) return;
     ceiling = buildCeiling(model.layout.rooms, model.layout.walls, model.layout.fixtures);
     ceiling.add(buildShutDoors(model.layout));
     world.add(ceiling);
@@ -3558,6 +3672,7 @@ export async function createHouse(
   function tourStart(insets: TourInsets, o: TourStartOptions = {}) {
     if (disposed) return;
     if (tourRun) { tourRun.insets = { ...insets }; reframeTour(); requestRender(); return; }
+    if (walkState?.out) leaveWalk(true);
     const fromBuilding = o.from === 'building' && view === 'building' && !!building && !walkState && !editMode;
     if (walkState) leaveWalk();
     walkRig.leave(true); // nobody stands in the tour's picture
@@ -3910,8 +4025,9 @@ export async function createHouse(
     setEditMode(on) {
       // Not during the tour: kept for when it ends.
       if (tourRun) { tourRun.edit = on; return; }
-      if (on) { leaveWalk(); goInside(undefined, true); }
+      if (on) { leaveWalk(true); goInside(undefined, true); }
       editMode = on;
+      tellOutside();
       if (!on) { canvasDrag = null; endDrag(); }
       model.markBad(on);
       requestRender();
@@ -3939,6 +4055,7 @@ export async function createHouse(
     },
     resetView() {
       if (tourRun) { tourRun.back = null; return; }
+      if (walkState?.out) leaveWalk(true);
       if (walkState) { walkState.back = null; leaveWalk(); return; }
       flyTo(view === 'building' && building ? buildingCamera() : homeView());
     },
@@ -3961,7 +4078,12 @@ export async function createHouse(
       houseSpec = spec;
       if (syncBuilding(model.layout)) requestRender();
     },
-    setStreet: (spec) => { street.set(spec); streetLamps(); },
+    setStreet: (spec) => {
+      if (walkState?.out && spec !== walkState.out.spec) leaveWalk(true);
+      street.set(spec);
+      streetLamps();
+      tellOutside();
+    },
     setWeather: (w) => street.setWeather(w),
     get street() { return street.stats; },
     goInside: (roomId) => goInside(roomId),
@@ -3980,7 +4102,9 @@ export async function createHouse(
       return ms;
     },
     get view() { return view; },
-    walk, leaveWalk,
+    walk, leaveWalk: () => leaveWalk(),
+    walkOutside,
+    get outsideReady() { return outsideReady; },
     look: (dx, dy) => look(dx, dy),
     walkInput(input) {
       if (!walkState) return;
@@ -3998,7 +4122,7 @@ export async function createHouse(
           const { min, max } = m.geometry.boundingBox!;
           return [min.x, max.x].flatMap((x) => [min.y, max.y].flatMap((y) => [min.z, max.z].map((z) => new THREE.Vector3(x, y, z).applyMatrix4(m.matrixWorld))));
         })) : null,
-        you: side && boxOnView([-1, 1].flatMap((s) => [0.1, 1.78].map((y) => new THREE.Vector3(f!.pos[0] + side[0] * s, y, f!.pos[1] + side[1] * s)))),
+        you: side && boxOnView([-1, 1].flatMap((s) => [0.1, 1.78].map((y) => new THREE.Vector3(f!.pos[0] + side[0] * s, y + walkRig.lift, f!.pos[1] + side[1] * s)))),
       };
     },
     walkUse() { if (walkState?.aim && lightOf(walkState.aim)) switchLamp(walkState.aim); },
@@ -4028,8 +4152,10 @@ export async function createHouse(
       poseTween = null;
       walkState.yaw = yaw;
       walkState.pitch = clampPitch(pitch);
-      walkRig.enter(model.layout, walkState.world, pushOut(walkState.world, pos), yaw, walkState.pitch, camera.aspect, false);
-      walkState.roomId = roomOfWalk(model.layout, walkRig.pos, walkState.yaw) ?? walkState.roomId;
+      const { out } = walkState, world = out ? out.place.near(pos).walk : walkState.world;
+      walkRig.enter(model.layout, world, pushOut(world, pos), yaw, walkState.pitch, camera.aspect, false, out?.place ?? null);
+      if (out) walkState.world = out.place.near(walkRig.pos).walk;
+      else walkState.roomId = roomOfWalk(model.layout, walkRig.pos, walkState.yaw) ?? walkState.roomId;
       walkState.stood = OPEN.still;
       anchorsDirty = walkNews = true; // the page hears of it with the picture: its marks never stand in the new view over the old one
       requestRender();
@@ -4043,7 +4169,11 @@ export async function createHouse(
       get shot() { return tourRun?.shot ?? null; },
       viewOf: (shot) => shotView(shot),
     },
-    get walkSpot() { return walkState ? { pos: [...walkRig.pos] as [number, number], yaw: walkState.yaw, pitch: walkState.pitch, roomId: walkState.roomId } : null; },
+    get walkSpot() {
+      if (!walkState) return null;
+      const at = { pos: [...walkRig.pos] as [number, number], yaw: walkState.yaw, pitch: walkState.pitch };
+      return walkState.out ? { ...at, roomId: null, outside: true } : { ...at, roomId: walkState.roomId };
+    },
     on(event, fn) {
       const set = (listeners[event] ??= new Set() as never) as Set<typeof fn>;
       set.add(fn);
@@ -4062,6 +4192,7 @@ export async function createHouse(
     },
     dispose() {
       disposed = true;
+      walkState = null; // nobody is left to hear of it
       if (prewarmTimer) clearTimeout(prewarmTimer);
       if (raf) cancelAnimationFrame(raf);
       ro.disconnect();

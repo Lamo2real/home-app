@@ -7,6 +7,7 @@
  */
 import * as THREE from 'three';
 import { leastHeight, type P2, type FrontAccess, type FrontSign, type StreetFront } from '../../lib/street-spec';
+import { KEY_GLSL } from '../../lib/keypad';
 import { drawsPlain } from '../light/no-card';
 import { CLEAR } from './clear';
 import { outside, type Quality, type StreetLight } from './light';
@@ -353,7 +354,7 @@ export class Fronts {
       key: 'fronts', rise: 'max(frontId.w, 0.0)', off: 0.7, uniforms,
       vertexHead: CLEAR.vertexHead + 'attribute vec4 frontAt; attribute vec4 frontId; varying vec4 vFrAt; flat varying vec3 vFrId; varying vec3 vStV;',
       vertex: CLEAR.vertex('frontId.z') + 'vFrAt = frontAt; vFrId = frontId.xyz; vStV = transpose(mat3(modelMatrix)) * ((modelMatrix * vec4(vStP, 1.0)).xyz - cameraPosition);',
-      fragmentHead: CLEAR.fragmentHead + FRONT_HEAD + ROOM + shopGlass(MORE_TRADES) + (drawsPlain() ? '' : GYM),
+      fragmentHead: CLEAR.fragmentHead + FRONT_HEAD + KEY_GLSL + ROOM + shopGlass(MORE_TRADES) + (drawsPlain() ? '' : GYM),
       color: CLEAR.color + FRONT_COLOR(drawsPlain()), rough: 'roughnessFactor = stRough;', glow: 'totalEmissiveRadiance += stGlow;', light: 'stLit *= stSunK; stOpen *= stSkyK; stLamps *= stSkyK * (1.0 - stGlass);',
     }));
     m.name = 'street-fronts';
@@ -656,8 +657,10 @@ const FRONT_COLOR = (plain: boolean): string => /* glsl */ `
       vec2 cell = vec2(0.03, high / 4.0), k = (p - vec2(0.015, lo)) / cell, f_ = abs(fract(k) - 0.5) * cell;
       float on = step(0.0, k.x) * step(k.x, 3.0) * step(0.0, k.y) * step(k.y, 4.0);
       float key = stSpan(f_.x, -1.0, cell.x * 0.38, px) * stSpan(f_.y, -1.0, cell.y * 0.36, px);
-      float mark = stSpan(f_.x, -1.0, 0.0022, px) * stSpan(f_.y, -1.0, 0.0035, px);
-      vec3 keys = mix(col, mix(vec3(0.035, 0.037, 0.042), vec3(0.6), mark), key);
+      // Its digit: the rows are read from the top. Too small to read, it is a pale spot.
+      float high_ = cell.y * 0.56; int at = clamp(3 - int(floor(k.y)), 0, 3) * 3 + clamp(int(floor(k.x)), 0, 2);
+      float mark = stKeyMark((fract(k) - 0.5) * cell / high_, at, px / high_);
+      vec3 keys = mix(col, mix(vec3(0.035, 0.037, 0.042), vec3(0.75), mark), key);
       // Under one pixel a key they are one grey field, and nothing flickers.
       col = mix(col, mix(keys, mix(col, vec3(0.05), 0.5), smoothstep(cell.y * 0.3, cell.y * 0.8, px)), on);
     }

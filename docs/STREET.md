@@ -14,6 +14,9 @@ It is a picture of the place, not a map: nothing on it can be tapped, and nothin
   piece at a time, so the page never stands still, and appears when it is ready. Nothing waits for it.
 - **What it replaces:** the building's own ground (the plate, the photo, the soft shadows) and the home's disc are
   hidden while a street stands, because the street brings its own ground.
+- **You can walk on it** (docs/WALK.md "Outside"): from the Outside view, on the ground and the pavements. Solid are the
+  houses, water, parked cars, tree trunks, lamp posts, people and the things that stand there; flower beds and sandpits
+  are not. Only what is drawn is solid (`walkable()` of `engine/street/in-home.ts` hands over those lists).
 - **The views out of the windows:** a window with the owner's own photos (docs/WINDOW-VIEWS.md) shows those; every
   other window shows the street.
 - **When something fails** there is simply no street, and the building stands on its own ground as before. A street
@@ -162,14 +165,21 @@ exposure, and `air: 0` when it draws its own haze.
 ## The ground
 
 `ground.ts`. The carriageway, a pavement 12 cm above it and a granite kerb between them, with painted lines, drains and
-covers. It has the grain of its stone chips, and all that years do to it is fine or has a sharp edge (`WORN`): long thin cracks filled with tar (seen from the pavement only: from the air they would be lines of a pen), squares cut out and closed again, a joint along the parking lane. No broad soft clouds or blots: they look like soot, and like the shadow of a house, which has to stay the darkest thing on a road. Dirt gathers by the kerb, covers lie every dozen metres, fine nets of hair cracks show from close by, and a row of small stones runs along the kerb on both sides. Dashes run in the middle of the road only. Every parked car has a place of its own at the kerb: a line across at both ends with a short foot (`spec.cars`), never a line along or under it. Hatches lie in the pavement. Where the road ends is a map of distances, so its edge stays a clean curve up close.
+covers. **At your own building's walls** the ground runs as one clean line, read just outside each wall and smoothed, so a
+door, a gate or the wall itself stands on it with no teeth and no dips; it is the ground's own again 3 m out, and cut finer
+there (`web/src/lib/street-ground.ts`). Walking goes by the same height, so feet neither float nor sink. **Inside the
+building** it stays that line, and is drawn 2.5 m in (`RECESS`), so a garage or a gate set back in a deep wall stands on
+the pavement's own run, with no hole in front of it and no slope from under the house. A wall between two parts of your
+own building, or against the house next door, has no line. On a slope the foot of a wide garage door is level while the
+ground is not, so one end of it lies a little under the ground, cut off in one clean line.
+It has the grain of its stone chips, and all that years do to it is fine or has a sharp edge (`WORN`): long thin cracks filled with tar (seen from the pavement only: from the air they would be lines of a pen), squares cut out and closed again, a joint along the parking lane. No broad soft clouds or blots: they look like soot, and like the shadow of a house, which has to stay the darkest thing on a road. Dirt gathers by the kerb, covers lie every dozen metres, fine nets of hair cracks show from close by, and a row of small stones runs along the kerb on both sides. Dashes run in the middle of the road only. Every parked car has a place of its own at the kerb: a line across at both ends with a short foot (`spec.cars`), never a line along or under it. Hatches lie in the pavement. Where the road ends is a map of distances, so its edge stays a clean curve up close.
 
 Tiling pictures cover the ground near you. **A photo from above** takes over between 26 and 70 m over the street, when
 there is one: at street height a photo's painted cars and shadows would look wrong. A street without its own photo uses
 the one the building already has (docs/BUILDING.md). The photo was taken in daylight, so at night it is not laid on at
 all: its painted shadows would be holes between the lamps, and the drawn ground takes over.
 
-**Seen from the air** the ground is not one tone. By day asphalt and paving are a cool grey of their own, or a low sun would make them sand; the shade on them is cooler than the sun beside it. A road was laid load by load, each another grey with a straight joint; wheels polish two paler tracks along every lane, with a darker one between them. A pavement lies in strips (`PAVED`): kerb, small stones, slabs where people walk, small stones again up to the houses. Its slabs are nearly one grey (the picture's own chequers are toned down), each stretch from another year, and where somebody dug the hole is closed with asphalt, straight along the joints. A machine without a graphics card leaves all of this out.
+**Seen from the air** the ground is not one tone. By day asphalt and paving are a cool grey of their own, or a low sun would make them sand; the shade on them is cooler than the sun beside it. A road was laid load by load, each another grey with a straight joint; wheels polish two paler tracks along every lane, with a darker one between them. A pavement lies in strips (`PAVED`): kerb, small stones, slabs where people walk, small stones again up to the houses. Its slabs are nearly one grey (the picture's own chequers are toned down), each stretch from another year, and where somebody dug the hole is closed with asphalt, among the slabs: along the kerb, and cut straight across the way, however the street at the home runs (`streetWay`). A machine without a graphics card leaves all of this out.
 
 **A car park** (`parking`) is asphalt with painted bays. One area is one row: a rectangle as deep as a bay (2 to 7.5 m), which gets a line round it and one every 2.5 m or so along its longest side. Cars parked in it keep the headings the data gives them. A deeper area is plain asphalt.
 
@@ -248,8 +258,9 @@ beside the door and up to four signs are its own choice.
 - **One sheet of letters** for the whole street, a distance field, so a name stays sharp from the window and does not
   shimmer. The letters are the device's own fonts and nothing is downloaded, so a sign looks a little different from
   one device to the next.
-- **A panel by a door** has a small light, keys with no digits, a field to hold a tag to, or both. There is no field for
-  a code, and none is ever drawn.
+- **A panel by a door** has a small light, twelve keys, a field to hold a tag to, or both. The keys carry 1 to 9, a star,
+  0 and a hash, as every code pad does (`web/src/lib/keypad.ts`: lines worked out in the shader, sharp from a metre and
+  nothing to load; the post by a drive has the same). There is no field for a code, and none is ever drawn.
 - **Lit at night** by `lit` and `warm`: a lit front shows its room and lights the pavement before it, an unlit one does
   not.
 

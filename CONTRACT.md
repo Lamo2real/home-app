@@ -160,6 +160,20 @@ house.on('frame',   ({ count }) => {});               // tests: frames drawn so 
 house.dispose();
 ```
 
+Walking outside (v1.31, `docs/WALK.md` "Outside"):
+
+```ts
+house.walkOutside(by?: string): boolean;           // by: pointer type of the press, as walk(). False when it can't.
+readonly outsideReady: boolean;                    // the Outside view is up, the street stands, and walkOutside() would work
+house.leaveWalk(): void;                           // as before; outside it returns to the Outside view
+readonly walkSpot: { pos: [number, number]; yaw: number; pitch: number; roomId: string | null; outside?: boolean } | null;
+house.on('outside', ({ ready: boolean }) => {});   // sent when outsideReady changes
+house.on('walk',    ({ on: boolean, roomId: string | null, outside?: boolean }) => {});
+```
+
+While outside: `view` stays `'building'`; there are no `aim` or `wall` events; the floor of a `step` is `'stone'`;
+`walk()`, `goInside()` and `showBuilding()` do nothing. `pos` is in plan metres, as inside.
+
 Rules: the engine draws only while something changes (tween, drag, damping, resize). It never changes light state itself; gestures are reported and the app decides. A fixture without a `hueLightId` draws as an unlinked lamp.
 
 ## 7. HTTP API (backend)
@@ -1576,7 +1590,7 @@ A thing counts as `row` pieces toward the 1200.
   space, spaces are joined, and 28 letters stay. Nothing left and no icon: the sign goes. A text is only ever drawn to a
   canvas: never HTML, a link, a log line, a label or an error text. There is no field for a logo or a picture.
 - **Privacy:** signs are for businesses: no resident's name, no door code, no phone number. There is no field for a code,
-  and a keypad never shows digits. All of it stays in the place pack, behind sign-in (v1.22).
+  and a keypad's keys show only what every keypad shows (v1.31). All of it stays in the place pack, behind sign-in (v1.22).
 
 The home's own building is not in the street, so what is on it is in the HouseSpec (`web/src/lib/house-spec.ts`,
 version 1). Added, optional, checked by `cleanHouse` like the rest of the file (what is wrong refuses the file):
@@ -1592,3 +1606,20 @@ type HouseMaterial = { /* …as before… */ glow?: number };   // 0..1: how sof
 At most 12 signs and 12 access units a body, texts cleaned as above, `size` 0.05..1. A sign's text needs at least one
 character that can be drawn (A to Z, Å, Ä, Ö, digits, a few marks). A panel takes 0.2 by 0.32 m of its wall. With a
 house file in use, the street around it lies at the file's own `ground`.
+
+## v1.31 (2026-12-29) Walk outside
+
+Spec: `docs/WALK.md` "Outside". No data or HTTP change. The keys of every code pad, on the street and on the home's own
+house, now carry 1 to 9, a star, 0 and a hash (`lib/keypad.ts`); there is still no field for a code. Engine (§6), added:
+
+```ts
+house.walkOutside(by?: string): boolean;           // by: pointer type of the press, as walk(). False when it can't.
+readonly outsideReady: boolean;                    // the Outside view is up, the street stands, and walkOutside() would work
+house.leaveWalk(): void;                           // as before; outside it returns to the Outside view
+readonly walkSpot: { pos: [number, number]; yaw: number; pitch: number; roomId: string | null; outside?: boolean } | null;
+house.on('outside', ({ ready: boolean }) => {});   // sent when outsideReady changes
+house.on('walk',    ({ on: boolean, roomId: string | null, outside?: boolean }) => {});
+```
+
+While outside: `view` stays `'building'`; there are no `aim` or `wall` events; the floor of a `step` is `'stone'`;
+`walk()`, `goInside()` and `showBuilding()` do nothing. `pos` is in plan metres, as inside.

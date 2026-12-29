@@ -567,6 +567,32 @@ vec3 hwPassage(vec2 o, vec3 d, vec2 S, float deep, vec3 street, vec3 yard, vec3 
   vec3 out_ = yard * RECIPROCAL_PI * mix(vec3(0.19, 0.18, 0.165), wall, up) + vec3(1.0, 0.66, 0.36) * hsGain * 0.3 * some * pane * up;
   return mix(c, out_, back);
 }
+// The stair hall behind a glazed way in: a stone floor, a painted dado, post boxes on one wall, the stairs going up at the far end and a lamp
+// overhead. Seen by the ray d from o on the glass (x right, y up, z in).
+vec3 hwHall(vec2 o, vec3 d, vec2 S, vec3 day, vec3 lamp) {
+  vec3 lo = vec3(-0.35, 0.0, 0.0), hi = vec3(S.x + 0.35, max(S.y + 0.35, 2.8), 3.6);
+  vec3 ro = vec3(o.x, o.y, 0.0), inv = 1.0 / (abs(d) + 1e-4) * sign(d + 1e-6), t3 = max((lo - ro) * inv, (hi - ro) * inv);
+  float t = min(t3.x, min(t3.y, t3.z)); vec3 q = ro + d * t;
+  float back = step(t3.z, min(t3.x, t3.y)), side = (1.0 - back) * step(t3.x, t3.y), floor_ = (1.0 - back) * (1.0 - side) * step(d.y, 0.0), ceil_ = (1.0 - back) * (1.0 - side) * step(0.0, d.y);
+  vec3 alb = vec3(0.66, 0.62, 0.53);
+  alb = mix(alb, vec3(0.24, 0.3, 0.3), (1.0 - floor_) * (1.0 - ceil_) * step(q.y, 1.1));
+  alb *= 1.0 - 0.45 * (1.0 - floor_) * (1.0 - ceil_) * hwSpan(q.y, 1.1, 1.14, 0.012);
+  alb = mix(alb, mix(vec3(0.24, 0.23, 0.22), vec3(0.46, 0.44, 0.4), mod(floor(q.x / 0.3) + floor(q.z / 0.3), 2.0)), floor_);
+  alb = mix(alb, vec3(0.72), ceil_);
+  // Post boxes: a steel block of small doors, each with its slot.
+  float box_ = side * step(d.x, 0.0) * hwSpan(q.y, 0.95, 1.65, 0.01) * hwSpan(q.z, 0.7, 2.3, 0.01);
+  vec2 cell = fract(vec2(q.z / 0.32, q.y / 0.23));
+  alb = mix(alb, vec3(0.42, 0.44, 0.45) * (1.0 - 0.5 * (1.0 - hwSpan(cell.x, 0.05, 0.95, 0.03) * hwSpan(cell.y, 0.07, 0.93, 0.03))) * (1.0 - 0.7 * hwSpan(cell.x, 0.2, 0.8, 0.02) * hwSpan(cell.y, 0.72, 0.8, 0.02)), box_);
+  // The stairs: each step a pale tread over a darker face, a rail above them.
+  float from = q.x - (lo.x + 0.35 * (hi.x - lo.x)), rise = floor(max(from, 0.0) / 0.28) * 0.17 + 0.17, stair = back * step(0.0, from) * step(q.y, rise), tread = smoothstep(rise - 0.05, rise - 0.035, q.y);
+  alb = mix(alb, mix(vec3(0.2, 0.19, 0.18), vec3(0.6, 0.57, 0.52), tread), stair);
+  alb = mix(alb, vec3(0.05), back * step(0.0, from) * hwSpan(q.y - from * 0.607 - 1.0, -0.025, 0.025, 0.012));
+  float ao = 0.6 + 0.4 * smoothstep(0.0, 0.6, min(max(min(q.x - lo.x, hi.x - q.x), side * 9.0), max(min(q.y, hi.y - q.y), (floor_ + ceil_) * 9.0)));
+  float bulb = length(q - vec3(S.x * 0.5, hi.y, 1.7));
+  float disc = ceil_ * (1.0 - smoothstep(0.17, 0.2, length(q.xz - vec2(S.x * 0.5, 1.7))));
+  vec3 light_ = day * (0.5 + 1.1 / (1.0 + 0.35 * q.z * q.z)) + lamp * (0.35 + 1.4 / (0.8 + bulb * bulb));
+  return alb * RECIPROCAL_PI * ao * light_ + disc * (lamp * 0.9 + day * 0.35);
+}
 #ifdef LT_LIT
 // What the home's room behind a window has from its own lamps.
 vec3 hsOwnRoom(vec3 p, vec3 n) {
@@ -627,6 +653,20 @@ Hw hwLook() {
     paint = mix(paint, vec3(0.5, 0.36, 0.14), knob * fine); o.rough = mix(0.42, 0.3, knob);
     wood = 1.0 - lit_; edge = 0.0;
   }
+  // A glazed way in (a door with a low bar across): a rail across at the lock, a steel pull to open it by, and the stair hall behind.
+  float hall = step(1.5, kind) * step(kind, 2.5) * step(0.001, A.z) * step(A.z, 1.2);
+  if (hall > 0.5) {
+    float cw = S.x / A.y, hx = S.x * 0.5 + (mod(A.y, 2.0) > 0.5 ? cw * 0.5 - 0.17 : 0.11), x = p.x - hx;
+    float rail_ = hwSpan(p.y, 0.95, 1.04, a) * (1.0 - hwSpan(x, -0.1, 0.1, a));
+    float plate = hwSpan(x, -0.06, 0.06, a) * hwSpan(p.y, 0.72, 1.5, a);
+    float pull = hwSpan(x, -0.019, 0.019, a) * hwSpan(p.y, 0.8, 1.42, a), shade = hwSpan(x, 0.019, 0.045, a) * hwSpan(p.y, 0.77, 1.39, a) * fine;
+    float held = hwSpan(x, -0.03, 0.03, a) * (hwSpan(p.y, 0.84, 0.88, a) + hwSpan(p.y, 1.34, 1.38, a)), lock = 1.0 - hwIn(length(vec2(x, p.y - 0.76)) - 0.017, a);
+    paint = mix(paint, B.rgb * 0.75, plate);
+    paint = mix(paint, vec3(0.015), shade);
+    paint = mix(paint, vec3(0.42, 0.43, 0.44) * (0.55 + 0.75 * smoothstep(-0.019, 0.012, -x)), max(pull, held));
+    paint = mix(paint, vec3(0.5, 0.36, 0.14), lock);
+    wood = max(wood, max(rail_, max(plate, max(shade, pull)))); edge *= 1.0 - max(plate, pull); o.rough = mix(o.rough, 0.3, pull);
+  }
   float deep = kind > 0.5 ? mix(3.5, 6.0, r.x) : mix(3.2, 5.4, r.x), shop = step(0.5, kind) * step(kind, 1.5);
   if (kind > 2.5) {
     // A gate: iron bars in front of the passage to the yard.
@@ -671,7 +711,7 @@ Hw hwLook() {
   // A shop's lamps are on by day too, bright enough to be seen from the street; under an awning (a cafe, flowers) the sun only comes in low down.
   if (shop > 0.5) { float sells = mod(vHwInfo.y, ${SHOPS.length}.0); lamp += warm * dot(upE, vec3(0.3)) * 1.5 * (1.0 - hsLit); sunE *= 1.0 - step(0.5, sells) * step(sells, 2.5) * hwIn(p.y - (S.y - 0.85 - 1.05 * sunTo.y / max(-sunTo.z, 0.05)), 0.04); }
   vec3 ray = vec3(dot(V, T), V.y, vz);
-  vec3 inside = kind > 2.5 ? hwPassage(p, ray, S, 11.0, wallE, upE * 0.95 + sunE * max(0.0, sunW.y) * 0.3 + hsStreet(vHsP, vec3(0.0, 1.0, 0.0)) * 0.6, lamp) : shop > 0.5 ? hwShop(p, ray, S, r, mod(vHwInfo.y, ${SHOPS.length}.0), C.w, day, lamp, sunTo, sunE * 0.3, px) : hwRoom(p, ray, S, r, C.w, deep, day * mix(mix(0.72, 0.55, hsOut), 1.0, hsLit), lamp, sunTo, sunE * 0.3);
+  vec3 inside = kind > 2.5 ? hwPassage(p, ray, S, 11.0, wallE, upE * 0.95 + sunE * max(0.0, sunW.y) * 0.3 + hsStreet(vHsP, vec3(0.0, 1.0, 0.0)) * 0.6, lamp) : hall > 0.5 ? hwHall(p, ray, S, day, lamp) : shop > 0.5 ? hwShop(p, ray, S, r, mod(vHwInfo.y, ${SHOPS.length}.0), C.w, day, lamp, sunTo, sunE * 0.3, px) : hwRoom(p, ray, S, r, C.w, deep, day * mix(mix(0.72, 0.55, hsOut), 1.0, hsLit), lamp, sunTo, sunE * 0.3);
   // By lamplight a shop's goods and paint are warm, whatever their colour is by day.
   if (shop > 0.5) inside = mix(inside, dot(inside, vec3(0.2126, 0.7152, 0.0722)) * vec3(1.6, 1.12, 0.66), 0.25 * hsLit);
   // ---- cloth behind the glass: side curtains, a net over it all, or a blind pulled half down
@@ -704,6 +744,7 @@ Hw hwLook() {
   inside = mix(inside, day * vec3(0.05, 0.05, 0.047) + lamp * 0.02, swung); cloth *= 1.0 - swung;
   // By day a room over there is deep, and greyer than it is, but its back wall, its shelf and the curtains' edge can be told apart.
   inside = mix(inside, vec3(dot(inside, vec3(0.2126, 0.7152, 0.0722))) * vec3(0.94, 1.0, 1.07), 0.6 * hsOut * (1.0 - hsLit)) * (1.0 + 0.5 * hsOut * (1.0 - hsLit));
+  cloth *= 1.0 - hall; // nobody hangs curtains in a stair hall
   inside = mix(inside, behind * (1.0 + 0.25 * hsOut * (1.0 - hsLit)), cloth);
   // ---- what it mirrors: the sky, the houses across, the road. Two panes: more than one, and each hangs a hair its own way.
   float f = 0.04 + 0.96 * pow(1.0 - clamp(vz, 0.0, 1.0), 5.0), F = clamp(mix(0.13 + 0.87 * pow(1.0 - clamp(vz, 0.0, 1.0), 3.6), 4.0 * f / (1.0 + 3.0 * f), hsLit), 0.0, 0.94) * (kind > 2.5 ? 0.0 : 1.0);
@@ -745,6 +786,12 @@ Hw hwLook() {
   float under = 1.0 - mix(0.45, 0.7, yard) * (hwSpan(pane.x - sash, -0.01, 0.035, a) + 0.5 * smoothstep(S.y - 0.3, S.y - 0.05, p.y)) * fine;
   under *= 1.0 - 0.7 * yard * hwSpan(pane.x - sash, -0.01, 0.012, a) * fine; // the dark line of putty round each pane
   o.glow = glass * ((1.0 - F) * inside * under + F * mirror);
+  // No window at night is a hole cut in black paper: a dark one still shows the street's lamps low down and the sky above, on its curtains or its blind.
+  if (kind < 1.5 && hsLit > 0.02) {
+    vec2 at_ = p / S; float cur = step(r.y, 0.45) * step(0.28, abs(at_.x - 0.5)) * (0.8 + 0.2 * sin(p.x * 55.0) * fine), blind = step(0.7, r.y) * step(1.0 - 0.25 - 0.45 * r.w, at_.y);
+    vec3 dim = mix(vec3(0.0085, 0.0052, 0.0028), vec3(0.0032, 0.0042, 0.0072), smoothstep(0.0, 0.85, at_.y));
+    o.glow += glass * hsLit * (1.0 - on) * (1.0 - mine) * hsGain * dim * (0.65 + 0.7 * r.z) * (1.0 + 1.1 * max(cur, blind));
+  }
   o.colour = mix(mix(paint, paint * 0.5, edge), dye * cloth * 0.5 * (1.0 - F) * (1.0 - 0.86 * hsLit * (1.0 - hsOut)), glass);
   o.glass = glass; o.rough = mix(o.rough, 0.9, glass);
   // Set back in the wall: the lintel and the sides keep daylight off the frame and the glass.
@@ -1084,7 +1131,11 @@ void main() {
   vec2 p = vAt.xy, h = vAt.zw;
   float light;
   if (vKind > 1.5) { float r = length(p / h); light = 0.2 * pow(max(1.0 - r, 0.0), 2.5); }
-  else if (vKind > 0.5) light = 2.6;
+  // A lamp's glass: a dark frame and a bar down its middle round a warm pane that is brightest where the bulb is.
+  else if (vKind > 0.5) {
+    float pane = (1.0 - smoothstep(0.74, 0.86, abs(p.x))) * (1.0 - smoothstep(0.62, 0.8, abs(p.y))) * smoothstep(0.03, 0.08, abs(p.x));
+    light = 0.03 + pane * (0.16 + 0.75 * exp(-dot(p * vec2(1.5, 2.0), p * vec2(1.5, 2.0))));
+  }
   else {
     vec2 off = max(abs(p) - h, 0.0);
     if (off.x + off.y <= 0.0) discard;

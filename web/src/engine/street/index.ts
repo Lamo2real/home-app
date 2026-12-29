@@ -5,7 +5,7 @@
  */
 import * as THREE from 'three';
 import type { GroundPhoto } from '../../lib/aerial';
-import type { StreetSpec } from '../../lib/street-spec';
+import type { StreetCar, StreetSpec, StreetThing } from '../../lib/street-spec';
 import { Clearing, type RoomPoint } from './clear';
 import { buildCrowd } from './crowd';
 import { buildFar } from './far';
@@ -26,6 +26,8 @@ const FAR_SHARE: Record<Quality, number> = { high: 130_000, low: 30_000 };
 export type StreetOptions = { spec: StreetSpec; sky: StreetSky; quality: Quality; /** Called when a late picture or model has come. */ wake?: () => void; anisotropy?: number; /** Where nothing of it may show: your home. */ keep?: KeepOut };
 export type Street = {
   group: THREE.Group;
+  /** The cars and small things as drawn now. */
+  readonly walked: { cars: readonly StreetCar[]; things: readonly StreetThing[] };
   setSky: (sky: StreetSky) => void;
   setQuality: (quality: Quality) => void;
   /** Photos of the ground from above that are loaded already (lib/aerial.ts); none: the plain ground again. */
@@ -102,6 +104,7 @@ function* streetInPieces({ spec, sky, quality, wake = () => {}, anisotropy = 8, 
   light();
   return {
     group, dome, reach: 1700,
+    get walked() { return built.crowd.walked; },
     clearView(on, now2, open = null) { clear = on; instant = now2; rooms = open; built.clearing.set(clear, instant, rooms); },
     setSky(s) { now = { ...now, ...s }; light(); },
     setQuality(next) {

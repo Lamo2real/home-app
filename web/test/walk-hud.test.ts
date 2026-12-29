@@ -1,4 +1,4 @@
-/** What shows while you walk (docs/WALK.md "Lamps", "The small map", "Walk settings", "A game controller"; src/ui/Walk.tsx). */
+/** What shows while you walk (docs/WALK.md "Lamps", "The small map", "Walk settings", "A game controller"; src/ui/Walk.tsx), and outside on the street ("Outside"). */
 import { act, createElement, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -388,5 +388,66 @@ describe('a game controller', () => {
     expect(document.activeElement?.textContent).toBe('Movie');
     await act(async () => shelf.unmount());
     at.remove();
+  });
+});
+
+describe('walking outside, on the street', () => {
+  const hint = () => el.querySelector('.walk-hint')!.textContent;
+  const START = 'Move the mouse to look around. W A S D to walk, Shift to run. V to see through your own eyes.';
+
+  it('the words are about looking and walking only, for a finger and for each kind of mouse', async () => {
+    // A mouse that is never locked turns you round at the edge of the view, and the words say so, as indoors.
+    await draw({ outside: true });
+    expect(hint()).toBe('Move the mouse to look. Keep it near an edge to turn round. W A S D to walk, Shift to run. V to see through your own eyes. Esc to leave.');
+    house.walkMouse = { locked: true, supported: true, asking: false };
+    await act(async () => house.say('walkmouse', house.walkMouse));
+    expect(hint()).toBe(`${START} Esc frees the mouse; Esc again to leave.`);
+    await draw({ outside: true, coarse: true });
+    expect(hint()).toBe('Drag to look around. Use the stick to walk.');
+  });
+  it('names no lamp and has no button for one, even if the engine still says one', async () => {
+    await draw({ outside: true, aim: LAMP, coarse: true });
+    expect(el.querySelector('.walk-aim')).toBeNull();
+    expect(button('Turn')).toBeUndefined();
+    // Nothing to aim at out here: no dot in the middle of the street.
+    expect(el.querySelector('.walk-dot')).toBeNull();
+    expect(el.querySelector('.walk-stick')).not.toBeNull();
+  });
+  it('has no dot and no arrow in the middle with the mouse locked either', async () => {
+    house.walkMouse = { locked: true, supported: true, asking: false };
+    await draw({ outside: true });
+    expect(el.querySelector('.walk-dot')).toBeNull();
+  });
+  it('has no small map, and M does nothing to it', async () => {
+    await draw({ outside: true });
+    await pass(6100);
+    expect(map()).toBeNull();
+    await press('KeyM');
+    expect([map(), localStorage.getItem('lumen.walkMap')]).toEqual([null, null]);
+    await draw({ outside: true, bigMap: true });
+    expect(map()).toBeNull();
+  });
+  it('More has your eyes, the help and footsteps: no map and no walls', async () => {
+    await draw({ outside: true });
+    await pass(6100);
+    await click(button('More'));
+    expect([...el.querySelectorAll('[role=switch] .walk-row-name')].map((r) => r.textContent)).toEqual(['Footsteps']);
+    expect(el.querySelector('.walk-settings')!.textContent).toContain('See the street as you would see it.');
+    await click(button('How to walk around'));
+    expect(hint()).toContain('W A S D to walk');
+  });
+  it('on a controller, eyes, level and Menu work; the lamp, wall and map buttons do nothing', async () => {
+    let down: number[] = [];
+    Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: () => [{ connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, (_, i) => ({ pressed: down.includes(i), value: 0 })) }] });
+    const tap = async (b: number) => { down = [b]; await pass(PAD.every + 20); down = []; await pass(PAD.every + 20); };
+    try {
+      await draw({ outside: true, aim: LAMP });
+      await pass(PAD.every + 20);
+      for (const b of [0, 2, 8]) await tap(b);
+      expect([house.walkUse.mock.calls.length, house.walkMeasure.mock.calls.length, localStorage.getItem('lumen.walkMap')]).toEqual([0, 0, null]);
+      for (const b of [3, 11, 9]) await tap(b);
+      expect(house.setWalkCamera).toHaveBeenCalledWith('first');
+      expect([house.walkLevel.mock.calls.length, house.leaveWalk.mock.calls.length]).toEqual([1, 1]);
+    } finally { delete (navigator as { getGamepads?: unknown }).getGamepads; }
   });
 });

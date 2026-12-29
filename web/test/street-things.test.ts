@@ -74,10 +74,16 @@ describe('each new thing', () => {
       expect(round.y / round.x).toBeGreaterThan(0.8);
       expect(slot.y / slot.x).toBeLessThan(0.25);
     }
-    // The keys are pale squares on a dark face: 3 by 4, four corners each, and no digit on any.
+    // The keys are pale squares on a dark face: 3 by 4, four corners each, each told apart for its digit (crowd.ts).
     const g = reader(), p = g.getAttribute('position'), tone = g.getAttribute('tone'), keys = new Set<string>();
     for (let i = 0; i < p.count; i++) if (Math.abs(p.getZ(i) - 0.037) < 1e-4 && p.getY(i) < 1.36 && tone.getX(i) > 0.4) keys.add(`${p.getX(i).toFixed(3)},${p.getY(i).toFixed(3)}`);
     expect(keys.size).toBe(48);
+    // 1 2 3 along the top, * 0 # along the foot.
+    const look = g.getAttribute('look'), pads = new Map<number, [number, number]>();
+    for (let i = 0; i < p.count; i += 1) if (look.getZ(i) === LOOK.key) pads.set(look.getY(i), [p.getX(i), p.getY(i)]);
+    expect([...pads.keys()].sort((a, b) => a - b)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+    expect(pads.get(0)![1]).toBeGreaterThan(pads.get(9)![1]);
+    expect(pads.get(0)![0]).toBeLessThan(pads.get(2)![0]);
     expect(looks(planter())).toContain(LOOK.leaf);
     expect(looks(flowers()).filter((k) => k === TINT).length).toBe(24 * 4);
     expect(looks(flowers()).filter((k) => k === LOOK.leaf).length).toBe(22 * 4);

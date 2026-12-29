@@ -6,7 +6,9 @@
  */
 import * as THREE from 'three';
 import type { GroundPhoto } from '../../lib/aerial';
+import { FINE, groundNet, RECESS, wallFoot } from '../../lib/street-ground';
 import { groundAt, ownHouses, type AreaKind, type P2, type StreetSpec } from '../../lib/street-spec';
+import { KERB_M } from '../../lib/street-sizes';
 import { drawsPlain } from '../light/no-card';
 import { reliefZ } from '../pictures/squeeze';
 import { GROUND_FILES, layers, picture, plainLayers, setOf } from './assets';
@@ -14,7 +16,7 @@ import { boundsOf } from './houses';
 import { outside, type Quality, type StreetLight } from './light';
 import { areaOf, contours, EDGE_RAMP, fillRing, hasKerb, readMap, roadMap, shareRing, simplify, toLine, type Area } from './maps';
 
-export const KERB_M = 0.12;
+export { KERB_M, wallFoot };
 const LAYERS = ['asphalt', 'slabs', 'setts', 'gravel', 'grass'] as const;
 /** Metres one picture covers, its own mean colour, and the colour it should have here. */
 const TILE = { asphalt: [2.5, '#747473', '#5e5f60'], slabs: [1.8, '#908c85', '#a29d95'], setts: [1, '#8a8680', '#85817b'], gravel: [2, '#aeaaa1', '#a2998a'], grass: [1.4, '#5e6a3a', '#5b6146'] } as const;
@@ -45,11 +47,23 @@ const mesh = (m: Mesh, name: string, size: number): THREE.BufferGeometry => {
  * with asphalt, straight along the joints.
  */
 const PAVED = /* glsl */ `if (vLevel > 0.5 && stKerb < 7.0) {
-    float e = 0.02 + 0.5 * fwidth(stKerb), back = smoothstep(2.32 - e, 2.32 + e, stKerb) * (1.0 - smoothstep(5.4, 5.6, stKerb)), px = max(fwidth(stG.x), fwidth(stG.y));
+    float e = 0.02 + 0.5 * fwidth(stKerb), back = smoothstep(2.32 - e, 2.32 + e, stKerb) * (1.0 - smoothstep(5.4, 5.6, stKerb)), along_ = dot(stG, stAlong), px = fwidth(along_);
     float strip = stW[1] * back; stW[2] += strip; stW[1] -= strip;
-    vec2 at = stG / vec2(12.6, 10.8) + vec2(0.37, 0.61), id = floor(at), lo = floor((0.08 + 0.4 * vec2(stHash(id + 3.0), stHash(id + 8.0))) * vec2(42.0, 36.0)) * 0.3, size = vec2(1.2, 1.2) + floor(vec2(stHash(id + 14.0), stHash(id + 20.0)) * vec2(11.0, 9.0)) * 0.3, p = fract(at) * vec2(12.6, 10.8) - lo, in2 = min(p, size - p);
-    float dug = step(0.6, stHash(id + 31.0)) * smoothstep(-px, px, min(in2.x, in2.y)), from1 = stW[1] * dug, from2 = strip * dug; stW[1] -= from1; stW[2] -= from2; stW[0] += from1 + from2;
+    // A patch keeps to the slabs: along the kerb on one side and the other, and cut straight across the way. Along the world's own axes it would lie askew on a street that runs at another angle.
+    float u_ = along_ / 12.6 + 0.37, id = floor(u_), lo = floor((0.08 + 0.4 * stHash(vec2(id, 3.0))) * 42.0) * 0.3, len = 1.2 + floor(stHash(vec2(id, 14.0)) * 11.0) * 0.3, p = fract(u_) * 12.6 - lo;
+    float near_ = 0.72 + 0.3 * floor(stHash(vec2(id, 8.0)) * 3.0), far_ = min(2.32, near_ + 0.9 + 0.3 * floor(stHash(vec2(id, 20.0)) * 4.0));
+    float dug = step(0.6, stHash(vec2(id, 31.0))) * smoothstep(-px, px, min(p, len - p)) * smoothstep(-e, e, min(stKerb - near_, far_ - stKerb)), from1 = stW[1] * dug; stW[1] -= from1; stW[0] += from1;
   }`;
+
+/** Which way the street at the home runs, as a unit way on the ground: that of its piece of line nearest the home's pin; east without a street. */
+export function streetWay(spec: StreetSpec): [number, number] {
+  let best = Infinity, way: [number, number] = [1, 0];
+  for (const s of spec.streets.filter(hasKerb)) for (let i = 0; i + 1 < s.line.length; i++) {
+    const a = s.line[i]!, b = s.line[i + 1]!, l = Math.hypot(b[0] - a[0], b[1] - a[1]), d = toLine([a, b], 0, 0).d;
+    if (l > 0.5 && d < best) { best = d; way = [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; }
+  }
+  return way;
+}
 
 const WORN = /* glsl */ `{
       float chips = stNoise(stG * 29.0) - 0.5, grit = stNoise(stG * 11.0 + 3.0) - 0.5;
@@ -83,8 +97,6 @@ const WORN = /* glsl */ `{
 
 export type Ground = { group: THREE.Group; triangles: number; load: (anisotropy: number) => Promise<void>; setPhotos: (photos: readonly GroundPhoto[], anisotropy: number) => void; dispose: () => void; roads: { map: Float32Array; area: Area } };
 
-const FINE: Record<Quality, [half: number, cells: number, grid: number]> = { high: [190, 760, 2.5], low: [150, 400, 5] };
-
 /** Built a piece at a time: whoever runs it may let the page draw in between. */
 export function* buildGround(spec: StreetSpec, light: StreetLight, quality: Quality): Generator<void, Ground> {
   const group = new THREE.Group(), [half, cells, grid] = FINE[quality], fine = areaOf(half, cells), road = roadMap(spec, fine);
@@ -96,26 +108,33 @@ export function* buildGround(spec: StreetSpec, light: StreetLight, quality: Qual
   for (const o of ownHouses(spec)) fillRing(fine, o.rings, (i) => { covered[i] = 1; });
 
   // ---- the two levels
-  const near: Mesh = { p: [], n: [], a: [], i: [] }, n = Math.round((half * 2) / grid), at = new Map<number, number>();
-  const corner = (i: number, j: number, level: 0 | 1): number => {
-    const k = ((j * (n + 1) + i) << 1) | level;
+  const near: Mesh = { p: [], n: [], a: [], i: [] }, net = groundNet(spec, quality), n = net.n, at = new Map<number, number>();
+  // Near the home building's walls a cell is cut finer (lib/street-ground.ts, which walking goes by too).
+  const { foot, cut, step, isCut, high } = net, fineN = n * cut;
+  const corner = (I: number, J: number, level: 0 | 1): number => {
+    const k = ((J * (fineN + 1) + I) << 1) | level;
     let v = at.get(k);
     if (v === undefined) {
-      const e = -half + i * grid, o = -half + j * grid;
+      const e = -half + I * step, o = -half + J * step;
       v = near.a.length; at.set(k, v);
-      near.p.push(e, y(e, o) + level * KERB_M, -o); near.n.push(...slope(e, o)); near.a.push(level);
+      near.p.push(e, high(I, J) + level * KERB_M, -o); near.n.push(...slope(e, o)); near.a.push(level);
     }
     return v;
   };
   const hidden = (e: number, o: number) => { for (let q = 0; q < 9; q++) { const c = Math.floor((e + (q % 3) * grid * 0.5 - fine.x0) / fine.cell), r = Math.floor((o + Math.floor(q / 3) * grid * 0.5 - fine.y0) / fine.cell); if (!covered[Math.min(cells - 1, r) * cells + Math.min(cells - 1, c)]) return false; } return true; };
-  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-    const e = -half + i * grid, o = -half + j * grid, d = readMap(road, fine, e + grid / 2, o + grid / 2), r = grid * 0.75;
-    if (hidden(e, o)) continue;
+  const squares = (I: number, J: number, wide: number) => {
+    const size = wide * step, d = readMap(road, fine, -half + I * step + size / 2, -half + J * step + size / 2), r = size * 0.75;
     for (const level of [0, 1] as const) {
       if (level ? d < -r : d > r + 0.1) continue;
-      const a = corner(i, j, level), b = corner(i + 1, j, level), c = corner(i + 1, j + 1, level), f = corner(i, j + 1, level);
+      const a = corner(I, J, level), b = corner(I + wide, J, level), c = corner(I + wide, J + wide, level), f = corner(I, J + wide, level);
       near.i.push(a, b, c, a, c, f);
     }
+  };
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const under = hidden(-half + i * grid, -half + j * grid);
+    if (!isCut(i, j)) { if (!under) squares(i * cut, j * cut, cut); }
+    // Under the house it is still drawn a little way in: a garage or a gate set back in its wall would stand over a hole.
+    else for (let v = 0; v < cut; v++) for (let u = 0; u < cut; u++) if (!under || foot.distance(-half + (i * cut + u + 0.5) * step, -half + (j * cut + v + 0.5) * step) < RECESS) squares(i * cut + u, j * cut + v, 1);
   }
 
   yield;
@@ -195,7 +214,7 @@ export function* buildGround(spec: StreetSpec, light: StreetLight, quality: Qual
   const own = {
     stTiles: { value: plainLayers(LAYERS.map((k) => TILE[k][1])) as THREE.Texture }, stBumps: { value: plainLayers(LAYERS.map(() => null)) as THREE.Texture },
     stRoad: { value: roadTex }, stKinds: { value: kindTex }, stOver: { value: overTex }, stFine: { value: new THREE.Vector3(fine.x0, fine.y0, 1 / fine.size) },
-    stScale: { value: LAYERS.map((k) => 1 / TILE[k][0]) },
+    stScale: { value: LAYERS.map((k) => 1 / TILE[k][0]) }, stAlong: { value: new THREE.Vector2(...streetWay(spec)) },
     stTint: { value: LAYERS.map((k) => { const want = lin(TILE[k][2]), have = lin(TILE[k][1]); return new THREE.Vector3(want.r / have.r, want.g / have.g, want.b / have.b); }) },
     stPhoto: { value: null as THREE.Texture | null }, stPhotoAt: { value: new THREE.Vector4(0, 0, 0, 0) }, stPhotoTurn: { value: new THREE.Vector2(1, 0) },
     stWide: { value: null as THREE.Texture | null }, stWideAt: { value: new THREE.Vector4(0, 0, 0, 0) }, stWideTurn: { value: new THREE.Vector2(1, 0) },
@@ -221,7 +240,7 @@ vec3 stFromAbove(vec3 c, vec2 g, float share) {
     vertexHead: 'attribute float level; varying float vLevel; varying vec3 vStE; varying vec3 vStO; varying float vStUp; varying vec3 vStEye;',
     vertex: `vStEye = transpose(mat3(modelMatrix)) * ((modelMatrix * vec4(vStP, 1.0)).xyz - cameraPosition); vLevel = level; vStE = normalMatrix * vec3(1.0, 0.0, 0.0); vStO = normalMatrix * vec3(0.0, 0.0, -1.0); ${UP}`,
     fragmentHead: /* glsl */ `
-varying float vLevel; varying vec3 vStE; varying vec3 vStO; varying vec3 vStEye;
+varying float vLevel; varying vec3 vStE; varying vec3 vStO; varying vec3 vStEye; uniform vec2 stAlong;
 uniform highp sampler2DArray stTiles; uniform highp sampler2DArray stBumps; uniform sampler2D stRoad; uniform sampler2D stKinds; uniform sampler2D stOver; uniform vec3 stFine; uniform float stScale[5]; uniform vec3 stTint[5];
 ${PHOTO}
 // A thin line: d metres from its middle, half_ its half width. Thinner than a pixel it only grows fainter.
@@ -265,6 +284,13 @@ vec3 stMirrored(vec2 from, vec3 d) {
     stC = mix(stC, textureGrad(stTiles, vec3(stG * sb, float(stB)), stDx * sb, stDy * sb).rgb * stTint[stB], mixB);
     vec3 stBumpB = textureGrad(stBumps, vec3(stG * sb, float(stB)), stDx * sb, stDy * sb).xyz * 2.0 - 1.0; ${reliefZ('stBumpB')}
     stBump = mix(stBump, stBumpB, mixB);
+  }
+  // Gravel within a few steps: single stones, trodden earth and a little moss, or a yard is one pale sheet.
+  if (vLevel > 0.5 && stW[3] > 0.02) {
+    float w_ = stW[3] * (1.0 - smoothstep(0.05, 0.2, stMetresA)), stones = stNoise(stG * 23.0) - 0.5, lumps = stNoise(stG * 6.5 + 12.0) - 0.5;
+    stC *= 1.0 + w_ * (0.6 * stones * (1.0 - smoothstep(0.012, 0.045, stMetresA)) + 0.4 * lumps);
+    stC = mix(stC, stC * vec3(0.74, 0.68, 0.58), w_ * smoothstep(0.52, 0.72, stNoise(stG * 0.55 + 70.0) + 0.3 * (stNoise(stG * 3.0) - 0.5)));
+    stC = mix(stC, vec3(0.055, 0.072, 0.028), 0.55 * w_ * smoothstep(0.66, 0.78, stNoise(stG * 0.8 + 31.0) + 0.4 * (stNoise(stG * 9.0) - 0.5)));
   }
   bool stRoadHere = vLevel < 0.5;
   // Old and new asphalt, oil where cars stand, dust along the kerb, slabs that were swapped one by one.
@@ -445,7 +471,7 @@ vec3 stMirrored(vec2 from, vec3 d) {
     const v = marks.a.length / 3;
     for (const [s, t] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) {
       const e = c[0] + (ux * s * l - uy * t * w) / 2, o = c[1] + (uy * s * l + ux * t * w) / 2;
-      marks.p.push(e, y(e, o) + up + 0.012, -o); marks.n.push(0, 1, 0); marks.a.push(s, t, kind);
+      marks.p.push(e, foot.height(e, o) + up + 0.012, -o); marks.n.push(0, 1, 0); marks.a.push(s, t, kind);
     }
     marks.i.push(v, v + 1, v + 2, v, v + 2, v + 3);
   };

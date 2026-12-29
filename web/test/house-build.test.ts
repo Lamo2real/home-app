@@ -4,7 +4,9 @@ import { doorWays } from '../src/engine/build';
 import { autoHouse } from '../src/engine/house/auto';
 import { buildHouse, insetRing, onRoofs, openingLine, PIECES, roofRoom, type HouseMesh } from '../src/engine/house/build';
 import { DEMO_HOUSE } from '../src/engine/house/demo-house';
+import { HouseModel } from '../src/engine/house';
 import { AJAR, CRACKS, OPEN, TEAR, type Panes, type Solid } from '../src/engine/house/mesh';
+import { pointInRing } from '../src/lib/building';
 import { houseMaterials, shopGlows, SHOPS, shopsOf, sortOf, wordStrokes } from '../src/engine/house/shops';
 import { drawPlain } from '../src/engine/light/no-card';
 import { bayLine, cleanHouse, houseHoles, housePlace, type HousePoint, type HouseSpec } from '../src/lib/house-spec';
@@ -547,5 +549,105 @@ describe('doorWays', () => {
     expect(doorWays([wall(0)], [room(-4, 0)])).toEqual([[3, 0, 1, 0, 0.5]]);
     expect(doorWays([wall(0)], [room(-4, 0), room(0, 1.5, 'balcony')])).toHaveLength(1);
     expect(doorWays([wall(-1.2)], [room(-4, -1.2), room(-1.2, 0)])).toEqual([]);
+  });
+});
+
+describe('the ways in at the foot of the walls', () => {
+  const windows = { door: { kind: 'door' as const, width: 1, height: 2.1, reveal: 0.15 }, gate: { kind: 'gate' as const, width: 2.4, height: 2.4, reveal: 0.2 }, garage: { kind: 'garage' as const, width: 2.6, height: 2.2, reveal: 0.2 }, w: { kind: 'window' as const, width: 1.2, height: 1.4, reveal: 0.15 } };
+  const ways = () => plain({ fronts: [{ edges: [0], walls: [{ material: 'wall' }], windows: [{ window: 'door', x: [1.5], z: [0, 3] }, { window: 'gate', x: [4.5], z: [0] }, { window: 'garage', x: [8], z: [0] }, { window: 'w', x: [4.5], z: [3.5] }] }, { edges: [1, 2, 3], walls: [{ material: 'wall' }] }] });
+  const house = () => ({ ...ways(), windows });
+
+  it('are each named for what it is, out of the wall they are in; a door high up is none', () => {
+    const { doors } = build(house());
+    expect(doors.map((d) => d.kind).sort()).toEqual(['door', 'garage', 'gate']);
+    for (const d of doors) { expect(Math.hypot(d.n[0], d.n[2])).toBeCloseTo(1, 6); expect(d.n[1]).toBeCloseTo(0, 6); }
+  });
+
+  it('are on the plan for the house as drawn, without a graphics card too', () => {
+    const spec = house(), place = housePlace(spec);
+    const full = new HouseModel(spec, place), seen = full.entrances;
+    expect(seen.map((e) => e.kind).sort()).toEqual(['door', 'garage', 'gate']);
+    const mesh = build(spec);
+    expect(seen).toEqual(mesh.doors.map((d) => ({ at: [d.at[0], d.at[2]], n: [d.n[0], d.n[2]], kind: d.kind })));
+    // Just out of the wall it is in: 0.55 m from the house's outline, not inside it.
+    const ring = full.rings[0]!.outline;
+    for (const e of seen) {
+      expect(pointInRing(e.at, ring)).toBe(false);
+      expect(pointInRing([e.at[0] - e.n[0] * 0.6, e.at[1] - e.n[1] * 0.6], ring)).toBe(true);
+    }
+    full.dispose();
+    drawPlain(true);
+    try {
+      const bare = new HouseModel(spec, place);
+      expect(bare.entrances).toEqual(seen);
+      expect(bare.doors).toEqual([]); // no lamps are made for them
+      bare.dispose();
+    } finally { drawPlain(false); }
+  });
+});
+
+describe('ways in at the foot of a house', () => {
+  const windows: HouseSpec['windows'] = { d: { kind: 'door', width: 1, height: 2.2, reveal: 0.2 }, w: { kind: 'window', width: 1.2, height: 1.4, reveal: 0.15 } };
+  const front = (z: number): HouseSpec => ({ ...plain({ fronts: [{ edges: [0], walls: [{ material: 'wall' }], windows: [{ window: 'd', x: [5], z: [z] }] }, { edges: [1, 2, 3], walls: [{ material: 'wall' }] }] }), windows });
+  /** The lowest corner of what fills the front's opening, and whether a flat face is its step. */
+  const foot = (z: number) => {
+    const m = build(front(z)), panes = Object.values(m.panes).flatMap(ys);
+    const steps = Object.values(m.solid).flatMap((s) => [...triangles(s)]).filter((t) => t.said[1] > 0.9 && t.area > 0.05 && t.p.every((p) => Math.abs(p[1] - (z + 0.12 - 0.08 - 3)) < 1e-4 && p[0] > 4.4 && p[0] < 5.6));
+    // The builder's zero is the home's floor, 3 m up.
+    return { low: Math.min(...panes) + 3, top: Math.max(...panes) + 3, steps: steps.length };
+  };
+
+  it('start at the pavement, a kerb over the ground that is given, on a step just under it; their tops stay where they were', () => {
+    const f = foot(0);
+    expect(f.low).toBeCloseTo(0.12, 4);
+    expect(f.top).toBeCloseTo(2.2, 4);
+    expect(f.steps).toBeGreaterThan(0);
+  });
+
+  it('are raised only as far as the pavement: a door up a step keeps its foot and its height', () => {
+    const low = (z: number) => Math.min(...Object.values(build(front(z)).panes).flatMap(ys)) + 3;
+    expect(low(0.06)).toBeCloseTo(0.12, 4);
+    expect(low(0.6)).toBeCloseTo(0.6, 4);
+  });
+
+  it('rise by the kerb only where their foot is under the nominal ground, down a sloping street: they neither float nor grow short', () => {
+    // The builder's zero is the home's floor, 3 m up; the nominal ground here is 1 m over the foot of the walls.
+    const lowest = (z: number) => Math.min(...Object.values(build({ ...front(z), ground: 1 }).panes).flatMap(ys)) + 3;
+    expect(lowest(0.5)).toBeCloseTo(0.5 + 0.12, 4);
+    expect(lowest(0.95)).toBeCloseTo(0.95 + 0.12, 4);
+  });
+
+  it('never lay a floor in one plane with the pavement drawn under it, or the two would flicker', () => {
+    // Given at the ground, a little over it, at the pavement, and down a sloping street: the pavement at the door is a kerb over the foot that was given.
+    for (const [z, ground] of [[0, 0], [0.06, 0], [0.12, 0], [0.5, 1]] as const) {
+      const m = build({ ...front(z), ground }), paving = z + 0.12 - 3, foot = Math.min(...Object.values(m.panes).flatMap(ys));
+      const flat = Object.values(m.solid).flatMap((s) => [...triangles(s)]).filter((t) => t.said[1] > 0.9 && t.p.every((p) => p[0] > 4.4 && p[0] < 6.6 && Math.abs(p[1] - paving) < 0.3));
+      expect(flat.length).toBeGreaterThan(0);
+      for (const t of flat) for (const p of t.p) expect(Math.abs(p[1] - (ground > z ? paving : Math.max(z, 0.12) - 3))).toBeGreaterThan(0.03);
+      // The leaf's foot is over the step, and the gap between them is closed: under the leaf and at both sides.
+      const closing = Object.values(m.solid).flatMap((s) => [...triangles(s)]).filter((t) => Math.abs(t.said[1]) < 0.1 && t.p.every((p) => p[1] > foot - 0.081 && p[1] < foot + 1e-4));
+      expect(closing.length).toBeGreaterThanOrEqual(6);
+      // The wall below the way in stops at the step: nothing in front of the leaf stands up over it, like a low fence across the way in.
+      const depth = Object.values(m.panes).flatMap((p) => p.pos.filter((_, i) => i % 3 === 2))[0]!;
+      const fence = Object.values(m.solid).flatMap((s) => [...triangles(s)]).filter((t) => Math.abs(t.said[2]) > 0.9 && t.p.every((p) => p[0] > 4.499 && p[0] < 5.501) && t.p.some((p) => p[0] > 4.501) && Math.max(...t.p.map((p) => p[1])) > foot - 0.079 && Math.min(...t.p.map((p) => p[1])) < foot - 0.079 && t.p.some((p) => Math.abs(p[2] - depth) > 1e-3));
+      expect(fence).toEqual([]);
+    }
+  });
+
+  it('are left as they are high up', () => {
+    const f = foot(3);
+    expect(f.low).toBeCloseTo(3, 4);
+    expect(f.steps).toBe(0);
+  });
+
+  it('a wide, low panel of one plain colour stands out of the wall as a sign box', () => {
+    const spec = plain();
+    spec.materials.box = { kind: 'plain', colour: '#999999' };
+    const out = (material: string) => {
+      const s = structuredClone(spec);
+      s.bodies[0]!.fronts![0] = { edges: [0], walls: [{ material: 'wall' }], panels: [{ x: [2, 7], z: [2, 2.7], material }] };
+      return build(s).solid.below.pos.concat(build(s).solid.home.pos).filter((_, i) => i % 3 === 2);
+    };
+    expect(Math.max(...out('box'))).toBeGreaterThan(Math.max(...out('trim')) + 0.05);
   });
 });

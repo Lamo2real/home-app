@@ -1,4 +1,5 @@
 /** Signs and door panels on the home's own house, and the letters they are made of (docs/BUILDING.md "Shops"). Numbers only, no WebGL. */
+import { KEY_LINES } from '../src/lib/keypad';
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { buildHouse, materialList, PIECES, type HouseMesh, type Piece } from '../src/engine/house/build';
@@ -190,6 +191,22 @@ describe('a door panel', () => {
     expect(faces('code')).toEqual({ keys: 48, mark: 0 });
     expect(faces('tag')).toEqual({ keys: 16, mark: 9 });
     expect(faces('both')).toEqual({ keys: 64, mark: 9 });
+  });
+
+  it('writes 1 to 9, a star, 0 and a hash on its keys, each mark on its own key and just before it', () => {
+    const s = house({ access: [PANEL] }), m = build(s), keys = corners(s, m, 'key', 'below'), ink = corners(s, m, '~digit', 'below');
+    // Four corners a line of a mark.
+    expect(ink).toHaveLength(4 * KEY_LINES.flat().length);
+    const boxes = Array.from({ length: 12 }, (_, i) => { const q = keys.slice(i * 4, i * 4 + 4); return { x: span(q.map((p) => p[0])), y: span(q.map((p) => p[1])), z: q[0]![2] }; });
+    let at = 0;
+    for (let row = 0; row < 4; row++) for (let col = 0; col < 3; col++) {
+      // The keys are built from the bottom row up; the top row reads 1 2 3.
+      const n = KEY_LINES[(3 - row) * 3 + col]!.length * 4, mine = ink.slice(at, (at += n)), k = boxes[row * 3 + col]!;
+      for (const [x, y, z] of mine) {
+        expect(x).toBeGreaterThan(k.x[0]!); expect(x).toBeLessThan(k.x[1]!); expect(y).toBeGreaterThan(k.y[0]!); expect(y).toBeLessThan(k.y[1]!);
+        expect(Math.abs(z - k.z)).toBeGreaterThan(0.0005);
+      }
+    }
   });
 
   it('has its light shine at night, and does without its own colours in a house that has no room for them', () => {

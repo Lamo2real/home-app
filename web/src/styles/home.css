@@ -542,6 +542,18 @@ body:has(.tod[data-open='true']) .sky-row { visibility: hidden; }
 }
 @media (max-width: 767px) { .building-credit { left: var(--gutter-p); } }
 
+/* ---------- Walk outside (docs/WALK.md "Outside") ---------- */
+/* In the middle, over the shelf and the credit; ui/Stage.tsx puts it just over whatever stands there. */
+.chip.walk-out {
+  position: absolute; left: 0; right: 0; bottom: calc(var(--above-scenes) + var(--credit-h, 28px) + 8px); z-index: 11;
+  width: max-content; max-width: calc(100% - 2 * var(--gutter)); min-height: 48px; margin-inline: auto; padding: 0 18px; justify-content: center; gap: 8px; cursor: default;
+}
+/* The install card and the update note, and Undo on anything wider than a phone, stand over the key, never on it
+   (ui/Stage.tsx says where it ends). A short phone has no room for both: the key waits until the card is answered. */
+@media (max-width: 767px) and (min-height: 701px) { .main[data-home]:has(.walk-out) > :is(.welcome, .update-pop) { bottom: var(--over-walk-out, var(--above-scenes)); max-height: calc(100% - var(--below-bar) - var(--ctl-h) - 8px - var(--over-walk-out, var(--above-scenes))); } }
+@media (max-width: 767px) and (max-height: 700px) { .main[data-home]:has(> :is(.welcome, .update-pop)) .walk-out { visibility: hidden; } }
+@media (min-width: 768px) { .main[data-home]:has(.walk-out) > :is(.undo-wrap, .welcome, .update-pop) { bottom: var(--over-walk-out, var(--above-scenes)); } .main[data-home]:has(.walk-out) > .welcome { max-height: calc(100% - var(--below-bar) - var(--ctl-h) - 8px - var(--over-walk-out, var(--above-scenes))); } }
+
 /* ---------- the owner's buttons (docs/SHORTCUTS.md) ---------- */
 /* One low row over the shelf, 72 px: it scrolls sideways, and a tile's edge stays in sight where there are more. */
 .buttons-row {

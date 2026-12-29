@@ -247,3 +247,11 @@
   .walk-aim-live:has(~ .walk-hint) .walk-aim { opacity: 0; }
 }
 
+/* On the street (docs/WALK.md "Outside") there is no shelf: only the credit lies on the floor, and the stick stands over it. */
+.stage[data-walk='true'][data-outside] { --above-scenes: calc(12px + var(--credit-h, 28px)); }
+.stage[data-outside] .building-credit { bottom: 12px; }
+@media (max-width: 479px) {
+  /* More is at the foot, at the right: the credit ends before it, and the stick stands over both. */
+  .stage[data-walk='true'][data-outside] { --above-scenes: calc(12px + max(var(--tap), var(--credit-h, 28px))); }
+  .stage[data-outside] .building-credit { max-width: calc(100% - var(--more-w) - 2 * var(--gutter-p) - 8px); }
+}
