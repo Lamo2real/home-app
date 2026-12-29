@@ -210,7 +210,7 @@ test('leaving, the daylight row and the Hue app’s own', async ({ page }, info)
   await page.getByRole('alertdialog').getByRole('button', { name: 'Yes, delete it' }).click();
   await expect(hue).toHaveCount(0);
 
-  await page.getByRole('button', { name: /^Follow the daylight/ }).click();
+  await page.getByRole('button', { name: /^Automatic lamps/ }).click();
   await expect(page).toHaveURL(/\/settings\/sun$/);
 });
 

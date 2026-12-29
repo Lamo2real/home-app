@@ -36,11 +36,14 @@ class Lamp:
     ct: bool
     mirek_range: tuple[int, int]
     reachable: bool
+    effect: bool = False  # an effect is running (v1.33)
+    xy: tuple[float, float] | None = None  # the colour, for a lamp in colour mode (v1.33)
 
     @staticmethod
     def from_light(light: Mapping[str, Any]) -> Lamp:
         supports = light.get("supports") or {}
         rng = light.get("mirekRange") or [153, 500]
+        xy = light.get("xy")
         return Lamp(
             id=str(light["id"]),
             room_id=light.get("roomId"),
@@ -52,6 +55,8 @@ class Lamp:
             ct=bool(supports.get("ct")),
             mirek_range=(int(rng[0]), int(rng[1])),
             reachable=bool(light.get("reachable", True)),
+            effect=bool(light.get("effect")),
+            xy=(float(xy["x"]), float(xy["y"])) if xy else None,
         )
 
 
@@ -106,6 +111,7 @@ class Command:
     brightness: float | None
     mirek: int | None
     transition_ms: int
+    stop_effect: bool = False  # v1.33: a press takes a lamp back from its effect
 
     def to_contract(self) -> dict[str, Any]:
         out: dict[str, Any] = {"target": {"type": "light", "id": self.light_id}, "on": True}
@@ -114,6 +120,8 @@ class Command:
         if self.mirek is not None:
             out["mirek"] = self.mirek
         out["transitionMs"] = self.transition_ms
+        if self.stop_effect:
+            out["effect"] = {"name": "no_effect"}
         return out
 
 

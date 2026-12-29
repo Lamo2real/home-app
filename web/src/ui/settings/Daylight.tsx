@@ -1,20 +1,21 @@
-import { AlertTriangle, Sunset } from 'lucide-react';
-import { useCallback, useEffect, useId, useState } from 'react';
-import type { DaylightResponse, DaylightSettings } from '../../../../shared/contract';
+import { AlertTriangle, Sunset, SunMoon } from 'lucide-react';
+import { useEffect, useId, useRef, useState } from 'react';
+import type { DaylightPut, DaylightSettings } from '../../../../shared/contract';
 import {
-  BRIGHTNESS_CHOICES, DEFAULT_DAYLIGHT, brightnessChoice, daylightLine, roomOn, withEveryRoom, withRoom,
+  BRIGHTNESS_CHOICES, DEFAULT_DAYLIGHT, autoSentence, brightnessChoice, daylightLine, roomOn, saveOverFresh, sunIsDown,
+  takeCardAsk, whyNot, withEveryRoom, withRoom,
 } from '../../lib/daylight';
+import { northWords } from '../../lib/places';
 import { playSound } from '../../lib/sound';
 import { ProviderError } from '../../providers/types';
 import { useApp, useAppStore } from '../context';
+import { useDaylight } from '../useDaylight';
 import { useHeading } from './headings';
 
-const REFRESH_MS = 5 * 60_000;
-
 /**
- * Settings → Sun and weather → Lights follow the daylight (docs/DAYLIGHT.md "What the owner sees"): one big
- * switch, then which rooms and how bright, and a plain-words line about tonight. Every change saves at once
- * (`PUT /api/daylight`) with the success sound; the worker in AWS does the rest, with or without the app open.
+ * Settings → Sun and weather → Automatic lamps (docs/DAYLIGHT.md "What the owner sees"): lamps that are on follow
+ * the day, lamps may also come on when it gets dark, which rooms and how bright, in plain words. Every change saves
+ * at once (`PUT /api/daylight`) with the success sound; the worker in AWS does the rest, with or without the app open.
  */
 export function DaylightSettingsCard() {
   const H = useHeading();
@@ -23,39 +24,39 @@ export function DaylightSettingsCard() {
   const provider = store.provider;
   const home = useApp((s) => s.home);
   const rooms = home?.rooms ?? [];
-  // Where the home is, and the save that took it to the API: tonight is asked for again after either.
-  const placed = useApp((s) => `${s.layout.version}:${s.layout.site?.lat ?? ''},${s.layout.site?.lon ?? ''}`);
+  const site = useApp((s) => s.layout.site);
+  const unlinked = useApp((s) => s.status === 'unlinked');
   const id = useId();
-  const [data, setData] = useState<DaylightResponse | null>(null);
+  const { data, failed, take } = useDaylight();
   const [trouble, setTrouble] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
-  const load = useCallback(async () => {
-    try {
-      setData(await provider.getDaylight());
-      setTrouble(null);
-    } catch {
-      setTrouble("Couldn't load this just now. It tries again by itself.");
-    }
-  }, [provider]);
-
-  useEffect(() => {
-    void load();
-    const t = window.setInterval(() => void load(), REFRESH_MS);
-    return () => window.clearInterval(t);
-  }, [load, placed]);
-
   const settings = data?.settings ?? DEFAULT_DAYLIGHT;
-  const save = async (next: DaylightSettings) => {
+  const auto = !!settings.auto;
+  // Pressed the sentence on Home: this card, not the top of the screen.
+  const card = useRef<HTMLElement>(null);
+  const loaded = !!data;
+  useEffect(() => {
+    if (!loaded || !takeCardAsk()) return;
+    card.current?.scrollIntoView?.({ block: 'start' });
+    card.current?.focus({ preventScroll: true });
+  }, [loaded]);
+
+  const save = async (change: (now: DaylightSettings) => DaylightPut) => {
     const before = data;
-    if (data) setData({ ...data, settings: next });
+    const next = change(settings);
+    const { takeBack: _, giveBack: __, ...shown } = next;
+    if (data) take({ ...data, settings: shown });
     setSaving(true);
     try {
-      setData(await provider.saveDaylight(next));
+      take(await saveOverFresh(provider, change));
       setTrouble(null);
-      playSound('success');
+      // (The press was heard already: nothing more when the save is done.)
+      if (next.takeBack || (next.auto && !before?.settings.auto)) store.forgetHandSet();
+      // The lamps may have changed this very moment.
+      if (next.auto) void store.refresh();
     } catch (e) {
-      setData(before);
+      take(before);
       // Only a lost connection is the internet's fault; a refused save is not.
       setTrouble(e instanceof ProviderError && e.code === 'network'
         ? "Couldn't save that. Check your internet and try again."
@@ -68,49 +69,74 @@ export function DaylightSettingsCard() {
 
   const allRoomIds = rooms.map((r) => r.id);
   const every = settings.roomIds === null;
-  const line = data ? daylightLine(data.status, settings, { now: new Date() }) : null;
+  const now = new Date();
+  const why = data ? whyNot(data.status, unlinked) : null;
+  const says = data && auto && !why ? autoSentence(data.status, { now, night: !!site && sunIsDown(site, now) }) : null;
+  // What turning lamps on will do tonight; on its own, Automatic has nothing to say about it.
+  const line = data && (!auto || settings.enabled || why) ? daylightLine(data.status, settings, { now }) : null;
+  const problem = trouble ?? (failed ? "Couldn't load this just now. It tries again by itself." : null);
+  const held = (home?.lights ?? []).filter((l) => data?.status.handsOff.includes(l.id)).map((l) => l.name).join(', ');
+  const showWhere = () => document.getElementById('loc-h')?.scrollIntoView({ block: 'start' });
 
   return (
-    <section className="panel set-card set-toggle-card daylight-card" aria-labelledby={`${id}-h`} aria-busy={saving || undefined}>
-      <H className="section-title" id={`${id}-h`}>Lights follow the daylight</H>
+    <section
+      ref={card} tabIndex={-1} className="panel set-card set-toggle-card daylight-card" aria-labelledby={`${id}-h`}
+      aria-busy={saving || undefined}
+    >
+      <H className="section-title" id={`${id}-h`}>Automatic lamps</H>
       <p className="set-help">
-        When it gets dark outside, Lumen turns your lights on, a little at a time. On cloudy days they come on a bit earlier.
+        Lumen looks at the sun and the sky where you live, and sets how bright and how warm your lamps are.
       </p>
+      <p className="set-help">This changes your real lamps. The Now menu only changes the picture.</p>
+      {auto && <p className="set-help">A Hue scene that changes through the day takes over its lamps.</p>}
+
+      <button
+        type="button" className="toggle-row" role="switch" aria-checked={auto}
+        disabled={!data} onClick={() => void save((s) => ({ ...s, auto: !auto }))}
+      >
+        <SunMoon size={22} aria-hidden="true" />
+        <span className="toggle-row-text">
+          <span className="toggle-row-name">Automatic</span>
+          <span className="toggle-row-state">Lamps that are on follow the day.</span>
+        </span>
+        <span className="switch" aria-hidden="true" data-on={auto} />
+      </button>
 
       <button
         type="button" className="toggle-row" role="switch" aria-checked={settings.enabled}
-        disabled={!data} onClick={() => void save({ ...settings, enabled: !settings.enabled })}
+        disabled={!data} onClick={() => void save((s) => ({ ...s, enabled: !settings.enabled }))}
       >
         <Sunset size={22} aria-hidden="true" />
         <span className="toggle-row-text">
-          <span className="toggle-row-name">Turn my lights on when it gets dark</span>
+          <span className="toggle-row-name">Turn lamps on when it gets dark</span>
           <span className="toggle-row-state">{settings.enabled ? 'On' : 'Off'}</span>
         </span>
         <span className="switch" aria-hidden="true" data-on={settings.enabled} />
       </button>
 
-      {line && (
+      {(says || line) && (
         <div className="daylight-status" role="status">
-          <p>{line.text}</p>
-          {line.notes.map((n) => <p key={n} className="set-help">{n}</p>)}
+          {says && <p>{says.full}</p>}
+          {line && <p>{line.text}</p>}
+          {line?.notes.map((n) => <p key={n} className="set-help">{n}</p>)}
         </div>
       )}
 
-      {trouble && (
+      {problem && (
         <div className="notice warn problem" role="alert">
           <AlertTriangle size={16} />
-          <div><span>{trouble}</span></div>
+          <div><span>{problem}</span></div>
         </div>
       )}
 
-      {settings.enabled && (
+      {(auto || settings.enabled) && (
         <div className="daylight-more">
           <H2 className="set-label" id={`${id}-rooms`}>Which rooms?</H2>
           <ul className="daylight-rooms" aria-labelledby={`${id}-rooms`}>
             <li>
               <button
                 type="button" className="daylight-room" role="switch" aria-checked={every}
-                onClick={() => void save(withEveryRoom(settings, !every, allRoomIds))}
+                onClick={() => void save((s) => withEveryRoom(s, !every, allRoomIds))}
               >
                 <span>Every room</span>
                 <span className="switch" aria-hidden="true" data-on={every} />
@@ -122,7 +148,7 @@ export function DaylightSettingsCard() {
                 <li key={room.id}>
                   <button
                     type="button" className="daylight-room" role="switch" aria-checked={on}
-                    onClick={() => void save(withRoom(settings, room.id, !on, allRoomIds))}
+                    onClick={() => void save((s) => withRoom(s, room.id, !on, allRoomIds))}
                   >
                     <span>{room.name}</span>
                     <span className="switch" aria-hidden="true" data-on={on} />
@@ -137,16 +163,30 @@ export function DaylightSettingsCard() {
             {BRIGHTNESS_CHOICES.map((c) => (
               <button
                 key={c.value} type="button" className="seg" aria-pressed={brightnessChoice(settings.brightness) === c.value}
-                onClick={() => void save({ ...settings, brightness: c.value })}
+                onClick={() => void save((s) => ({ ...s, brightness: c.value }))}
               >{c.label}</button>
             ))}
           </div>
 
+          {auto && !!data?.status.handsOff.length && (
+            <>
+              {held && <p className="set-help">Set by you: {held}.</p>}
+              <button type="button" className="btn large" onClick={() => void save((s) => ({ ...s, takeBack: true }))}>
+                Give all lamps back to Automatic
+              </button>
+            </>
+          )}
           <p className="set-help">
-            Lumen never turns a light off. If you change a light yourself, Lumen leaves it alone until tomorrow evening.
+            {auto
+              ? 'Lumen never turns a lamp off. A lamp you change yourself stays yours until you turn it off for 5 minutes and on again, or until 4 in the morning. A dim night light you set stays as it is.'
+              : 'Lumen never turns a light off. If you change a light yourself, Lumen leaves it alone until tomorrow evening.'}
           </p>
         </div>
       )}
+      <p className="set-help">
+        {site ? `North is ${northWords(site.northDeg)} of your plan.` : 'North is the top of your plan unless you changed it.'}{' '}
+        <button type="button" className="scope-link" onClick={showWhere}>See where your home is</button>
+      </p>
     </section>
   );
 }

@@ -1,8 +1,9 @@
 """Daylight settings and the evening's memory in DynamoDB (docs/DAYLIGHT.md "How it runs").
 
 Items under the home's `HOME#<home>`:
-- `DAYLIGHT`        DaylightSettings as JSON in `doc`
+- `DAYLIGHT`        DaylightSettings as JSON in `doc`, and `pressedAt` (epoch seconds: the last press of Automatic)
 - `DAYLIGHT#STATE`  the worker's memory as JSON in `doc`, and `lease` (epoch seconds): a run holds it while it acts
+- `DAYLIGHT#AUTO`   Automatic's memory as JSON in `doc` (CONTRACT v1.33); written under the same lease
 """
 
 from __future__ import annotations
@@ -15,6 +16,7 @@ from botocore.exceptions import ClientError
 from pydantic import ValidationError
 
 from home_api.clock import Clock
+from home_api.daylight.follow import LampState
 from home_api.daylight.plan import Memory
 from home_api.homes import DEFAULT_HOME, Scope
 from home_api.models import DaylightSettings
@@ -25,7 +27,8 @@ if TYPE_CHECKING:
 
 SK_SETTINGS = "DAYLIGHT"
 SK_STATE = "DAYLIGHT#STATE"
-# The homes besides the default one with "follow the daylight" on: what the worker visits.
+SK_AUTO = "DAYLIGHT#AUTO"
+# The homes besides the default one with "follow the daylight" or Automatic on: what the worker visits.
 HOMES_KEY = {"pk": {"S": "DAYLIGHTHOMES"}, "sk": {"S": "INDEX"}}
 LEASE_SECONDS = 90.0  # longer than a run (Lambda timeout 60 s)
 
@@ -99,6 +102,89 @@ class State:
         )
 
 
+def _num(doc: dict[str, Any], key: str) -> float | None:
+    v = doc.get(key)
+    return float(v) if isinstance(v, int | float) and not isinstance(v, bool) else None
+
+
+@dataclass
+class AutoState:
+    """What Automatic remembers from look to look."""
+
+    day: int | None = None  # the local day, which begins at 04:00
+    taken_press: float | None = None  # the last press that reached every lamp
+    factor_log: float | None = None  # smoothed log10 weather factor
+    share: float | None = None  # smoothed sunshine share
+    weather_at: float | None = None
+    armed_at: float | None = None  # first look that found it dark enough for dusk
+    dusk_day: int | None = None  # the day dusk was confirmed
+    lamps: dict[str, LampState] = field(default_factory=dict)
+    calls_day: str = ""
+    calls: int = 0
+    last_command_at: float | None = None
+    last_full_read: float | None = None
+    shown_brightness: int | None = None
+    shown_mirek: int | None = None
+    shown_at: float | None = None
+
+    def held(self) -> list[str]:
+        return sorted(k for k, m in self.lamps.items() if m.held)
+
+    def following(self) -> int:
+        return sum(
+            1
+            for m in self.lamps.values()
+            if not m.held and not m.gone and m.last is not None and (m.last.brightness, m.last.mirek) != (None, None)
+        )
+
+    def to_json(self) -> dict[str, Any]:
+        return {
+            "day": self.day,
+            "takenPress": self.taken_press,
+            "factorLog": self.factor_log,
+            "share": self.share,
+            "weatherAt": self.weather_at,
+            "armedAt": self.armed_at,
+            "duskDay": self.dusk_day,
+            "lamps": {k: m.to_json() for k, m in self.lamps.items()},
+            "callsDay": self.calls_day,
+            "calls": self.calls,
+            "lastCommandAt": self.last_command_at,
+            "lastFullRead": self.last_full_read,
+            "shownBrightness": self.shown_brightness,
+            "shownMirek": self.shown_mirek,
+            "shownAt": self.shown_at,
+        }
+
+    @staticmethod
+    def from_json(doc: Any) -> AutoState:
+        if not isinstance(doc, dict):
+            return AutoState()
+
+        def whole(key: str) -> int | None:
+            v = _num(doc, key)
+            return None if v is None else int(v)
+
+        lamps = doc.get("lamps")
+        return AutoState(
+            day=whole("day"),
+            taken_press=_num(doc, "takenPress"),
+            factor_log=_num(doc, "factorLog"),
+            share=_num(doc, "share"),
+            weather_at=_num(doc, "weatherAt"),
+            armed_at=_num(doc, "armedAt"),
+            dusk_day=whole("duskDay"),
+            lamps={str(k): LampState.from_json(v) for k, v in lamps.items()} if isinstance(lamps, dict) else {},
+            calls_day=str(doc.get("callsDay") or ""),
+            calls=whole("calls") or 0,
+            last_command_at=_num(doc, "lastCommandAt"),
+            last_full_read=_num(doc, "lastFullRead"),
+            shown_brightness=whole("shownBrightness"),
+            shown_mirek=whole("shownMirek"),
+            shown_at=_num(doc, "shownAt"),
+        )
+
+
 class DaylightStore:
     def __init__(self, client: DynamoDBClient, table: str, clock: Clock, home: str | None = None) -> None:
         self._db = client
@@ -119,12 +205,41 @@ class DaylightStore:
         except (ValidationError, ValueError, KeyError):
             return DaylightSettings()  # a damaged item turns the feature off rather than failing
 
-    def put_settings(self, settings: DaylightSettings) -> None:
+    def put_settings(self, settings: DaylightSettings, pressed_at: float | None = None) -> None:
+        """Save. `pressed_at` marks a press of Automatic; without it the stored one stays."""
+        update = "SET #d = :doc"
+        values: dict[str, Any] = {":doc": {"S": json.dumps(settings.out(), separators=(",", ":"))}}
+        if pressed_at is not None:
+            update += ", pressedAt = :at"
+            values[":at"] = {"N": repr(float(pressed_at))}
+        self._db.update_item(
+            TableName=self._table,
+            Key=self._key(SK_SETTINGS),
+            UpdateExpression=update,
+            ExpressionAttributeNames={"#d": "doc"},
+            ExpressionAttributeValues=values,
+        )
+        self.register(settings.active)
+
+    def get_pressed_at(self) -> float | None:
+        item = self._db.get_item(TableName=self._table, Key=self._key(SK_SETTINGS), ConsistentRead=True).get("Item")
+        return float(item["pressedAt"]["N"]) if item and "pressedAt" in item else None
+
+    # ---- Automatic's memory ---------------------------------------------------------------------------
+    def get_auto(self) -> AutoState:
+        item = self._db.get_item(TableName=self._table, Key=self._key(SK_AUTO), ConsistentRead=True).get("Item")
+        if not item or "doc" not in item:
+            return AutoState()
+        try:
+            return AutoState.from_json(json.loads(item["doc"]["S"]))
+        except (ValueError, TypeError):
+            return AutoState()
+
+    def save_auto(self, state: AutoState) -> None:
         self._db.put_item(
             TableName=self._table,
-            Item={**self._key(SK_SETTINGS), "doc": {"S": json.dumps(settings.out(), separators=(",", ":"))}},
+            Item={**self._key(SK_AUTO), "doc": {"S": json.dumps(state.to_json(), separators=(",", ":"))}},
         )
-        self.register(settings.enabled)
 
     # ---- which homes the worker visits ------------------------------------------------------------------
     def homes(self) -> list[str]:

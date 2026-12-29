@@ -1,7 +1,7 @@
 /** The `Provider` interface the store talks to, and `ProviderError` for the API error shape (CONTRACT.md §7). */
 import type {
   AppScene, Automation, AutomationResponse, AutomationState, AutomationsResponse, CommandResult, Consent, DaylightResponse,
-  DaylightSettings, DeviceChange, DevicesResponse, GroupChange, HomeLayout, HomePrefs, HomeState, HueSceneChange,
+  DaylightPut, DeviceChange, DevicesResponse, GroupChange, HomeLayout, HomePrefs, HomeState, HueSceneChange,
   HueSceneDetail, InstallCode, LampIdentity, LampSearch, LightCommand, MeResponse, MoodJob, MoodRequest, MotionChange,
   PowerUp, RoomArchetype, SceneRecall, Site, Person, SkyResponse,
 } from '../../../shared/contract';
@@ -85,10 +85,10 @@ export interface Provider {
    * when the saved layout has no `site` yet (409 `no_site`). Throws ProviderError otherwise.
    */
   getSky(): Promise<SkyResponse | null>;
-  /** Lights follow the daylight (CONTRACT v1.7 `GET /api/daylight`): the settings and how tonight looks. */
+  /** Automatic lamps (CONTRACT v1.7, v1.33 `GET /api/daylight`): the settings and how today looks. */
   getDaylight(): Promise<DaylightResponse>;
   /** `PUT /api/daylight`. */
-  saveDaylight(settings: DaylightSettings): Promise<DaylightResponse>;
+  saveDaylight(settings: DaylightPut): Promise<DaylightResponse>;
   /**
    * The buildings the map knows around the site (docs/BUILDING.md): OpenStreetMap through Overpass, asked by the
    * browser directly; made-up ones in the demo. Throws BuildingSearchError when the map can't be reached.

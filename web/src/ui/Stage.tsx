@@ -53,6 +53,7 @@ import { SetupChip } from './setup/Checklist';
 import type { TourEngine } from './Tour';
 import { HomeIntro } from './HomeShow';
 import { MoreKey } from './MoreKey';
+import { AutoKey } from './AutoKey';
 import { RoomView } from './RoomView';
 import { ShortcutTiles } from './home/ShortcutTiles';
 import { noteUndo } from './undo-note';
@@ -519,7 +520,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
     const boxes = (what: string): Box[] => [...stage.querySelectorAll<HTMLElement>(what)]
       .map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0)
       .map((r) => ({ l: r.left - f.left - 4, r: r.right - f.left + 4, t: r.top - f.top - 4, b: r.bottom - f.top + 4 }));
-    const bars = boxes('.topbar > :not(.spacer):not(.views), .topbar .views > :not(.more), .more-key, .sky-row, .scenebar-wrap > *'), panel = boxes('.inspector')[0] ?? null;
+    const bars = boxes('.topbar > :not(.spacer):not(.views):not(.auto-line), .topbar .auto-line > *, .topbar .views > :not(.more), .more-key, .sky-row, .scenebar-wrap > *'), panel = boxes('.inspector')[0] ?? null;
     const box = { l: 8, t: 8, r: host.clientWidth - 8, b: host.clientHeight - 8 };
     // Lamps keep out of the bars that go all the way across: the keys at the top and the shelf below. Not out of an open
     // panel: what lies behind it stays there, or a phone's sheet would push half the home's lamps into one row.
@@ -719,7 +720,10 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
       if (rows <= 0) return;
       // A very small phone held sideways has its keys at both sides (home.css): only the first row counts as a bar.
       const sides = keysAtSides(bar);
-      houseRef.current?.ui.bar(sides ? -1 : high);
+      // The Automatic line under the keys is left out: the home stands where it did, and names and lamps step round it.
+      const line = bar.querySelector<HTMLElement>(':scope > .auto-line'), top = bar.firstElementChild as HTMLElement | null;
+      const extra = line && top && line.offsetHeight && line.offsetTop > top.offsetTop ? line.offsetHeight + 8 : 0;
+      houseRef.current?.ui.bar(sides ? -1 : high - extra);
       root.setProperty('--topbar-h', `${Math.round(12 + (sides ? 48 : rows))}px`);
       root.setProperty('--below-bar', 'calc(var(--safe-t) + var(--topbar-h) + 8px)');
     };
@@ -1082,6 +1086,8 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
           </>}
         </div>}
         </>}
+        {/* Its own line under the keys, in every view: lamps that follow the day (docs/DAYLIGHT.md). */}
+        <AutoKey visible={visible} />
       </div>
 
       {walking && <WalkHud house={houseRef.current} aim={aim} coarse={coarse} stick={!wallPick} sheet={!!wallPick || !!windowTap} bigMap={mapOpen && tallPhone} onBigMap={() => setMapOpen(false)} room={walkName ?? undefined} outside={walking.outside} />}

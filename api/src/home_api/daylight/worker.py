@@ -2,8 +2,11 @@
 run first ticks the automations (home_api/automations/worker.py, docs/HUE.md "Automations on the server"), then, for
 a home whose last daylight run is 5 minutes old, daylight.
 
-Each run: read the settings and the evening's memory, work out how dark it is outside, and, only when a lamp is
-due a step, read the lamps (one Hue call at most) and send the steps. Between evenings it calls neither Hue nor
+With Automatic on (CONTRACT v1.33) every run that is due reads the lamps and sets the ones that are on by the sun,
+the weather, the clock and their room's windows (`curve.py`, `rooms.py`, `follow.py`); the rest is the evening ramp.
+
+Each evening-ramp run: read the settings and the evening's memory, work out how dark it is outside, and, only when a
+lamp is due a step, read the lamps (one Hue call at most) and send the steps. Between evenings it calls neither Hue nor
 Open-Meteo. Hue is reached through a `LampsPort` (home_api/daylight/hue_port.py) so the tests never touch it.
 """
 
@@ -11,27 +14,32 @@ from __future__ import annotations
 
 import math
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import partial
+from statistics import median
 from typing import Any, Protocol
 
 from aws_lambda_powertools.utilities.typing import LambdaContext
 from pydantic import ValidationError
 
 from home_api.clock import utc_day
-from home_api.daylight import model
+from home_api.daylight import curve, follow, model, rooms
 from home_api.daylight.plan import Command, Lamp, decide, selected, step_due
-from home_api.daylight.store import State
+from home_api.daylight.store import AutoState, State
 from home_api.errors import ApiError
 from home_api.homes import DEFAULT_HOME
 from home_api.log import logger
-from home_api.models import Site
+from home_api.models import DaylightSettings, Site
 from home_api.services import Services, get_services
 
 HOME_SECONDS = 40.0  # do not start another home with less left (one home sends for at most 25 s)
 DAILY_HUE_CALLS = 400  # the worker's own ceiling per UTC day (Hue allows the whole app 50 000)
 ARM_SECONDS = 240.0  # it must be dark enough on two runs at least this far apart before the evening starts
 EVERY_SECONDS = 270.0  # the Lambda runs every minute; daylight keeps its 5 minutes (a little under, for drift)
+AUTO_DAILY_CALLS = 1500  # Automatic's ceiling per home and UTC day
+AUTO_COARSE_CALLS = 1000  # from here on only bigger changes are sent
+FULL_READ_SECONDS = 3600.0
+PRESS_SECONDS = 600.0  # a press is retried this long; a lamp that keeps refusing does not keep it open
 
 
 class HueBusy(Exception):
@@ -51,8 +59,9 @@ class LampsPort(Protocol):
 
     def backing_off(self) -> bool: ...
 
-    def read(self, newer_than: float, with_rooms: bool) -> list[Lamp]:
-        """The lamps now, from a reading newer than `newer_than` (epoch seconds). Raises HueBusy, HueDown, NotLinked."""
+    def read(self, newer_than: float, with_rooms: bool, full: bool = False) -> list[Lamp]:
+        """The lamps now, from a reading newer than `newer_than` (epoch seconds). `full`: whether each has power must
+        be that new too. Raises HueBusy, HueDown, NotLinked."""
         ...
 
     def send(self, commands: list[Command]) -> list[bool]:
@@ -99,7 +108,7 @@ def sky_reader(svc: Services) -> SkyReader:
 def run_once(svc: Services, port_factory: Callable[[], LampsPort], sky: SkyReader | None = None) -> Outcome:
     store = svc.daylight
     settings = store.get_settings()
-    if not settings.enabled:
+    if not settings.active:
         return Outcome("off")
     site = site_of(svc)
     if site is None:
@@ -109,15 +118,30 @@ def run_once(svc: Services, port_factory: Callable[[], LampsPort], sky: SkyReade
     if not store.take_lease():
         return Outcome("busy")
     state = store.get_state()
+    if settings.auto:
+        try:
+            return _auto(svc, settings, state, site, port_factory, sky or sky_reader(svc))
+        finally:
+            state.last_run_at = svc.clock.now()
+            store.save_state(state)  # gives the lease back
     key = model.evening_key(svc.clock.now(), site.lon)
     if state.evening != key:
         state = state.new_evening(key)
     try:
-        out = _step(svc, state, settings.brightness, settings.room_ids, site, port_factory, sky or sky_reader(svc))
+        used = _used_today(svc, settings, site)
+        reader = sky or sky_reader(svc)
+        out = _step(svc, state, settings.brightness, settings.room_ids, site, port_factory, reader, used)
     finally:
         state.last_run_at = svc.clock.now()
         store.save_state(state)
     return out
+
+
+def _used_today(svc: Services, settings: DaylightSettings, site: Site) -> set[str]:
+    """Lamps that were on today while Automatic was on. The evening ramp leaves them: one the owner has switched off
+    must not come back because the Automatic key was turned off."""
+    _, day = curve.local_time(svc.clock.now(), settings.time_zone, site.lon)
+    return {k for k, m in svc.daylight.get_auto().lamps.items() if day in (m.on_day, m.dusked)}
 
 
 def _step(
@@ -128,6 +152,7 @@ def _step(
     site: Site,
     port_factory: Callable[[], LampsPort],
     sky: SkyReader,
+    used: set[str],
 ) -> Outcome:
     now = svc.clock.now()
     lat, lon = site.lat, site.lon
@@ -178,7 +203,7 @@ def _step(
     try:
         lamps = port.read(state.last_command_at or 0.0, with_rooms=not state.rooms_read)
         state.rooms_read = True
-        plan = decide(lamps, state.lamps, level, float(top), room_ids)
+        plan = decide([x for x in lamps if x.id not in used], state.lamps, level, float(top), room_ids)
         commands = plan.commands[: max(0, DAILY_HUE_CALLS - state.calls - (port.calls - before))]
         oks = port.send(commands) if commands else []
     except HueBusy:
@@ -224,9 +249,184 @@ def _step(
     )
 
 
+# ---- Automatic (CONTRACT v1.33) -----------------------------------------------------------------------
+def look_at(
+    memory: AutoState, sky: Mapping[str, Any] | None, now: float, site: Site, time_zone: str | None
+) -> curve.Look:
+    """The world now, with the weather smoothed against what was remembered. Updates the memory's weather."""
+    elevation = model.sun_elevation(now, site.lat, site.lon)
+    weather = model.weather_factor(sky, now, elevation)
+    factor_log = model.smooth_factor(memory.factor_log, memory.weather_at, weather.factor, now)
+    share = curve.smooth_share(memory.share, memory.weather_at, curve.sun_share(sky, now, elevation), now)
+    memory.factor_log, memory.share, memory.weather_at = factor_log, share, now
+    hour, _ = curve.local_time(now, time_zone, site.lon)
+    return curve.Look(
+        elevation,
+        model.sun_azimuth(now, site.lat, site.lon),
+        model.outdoor_lux_log(elevation, factor_log),
+        share,
+        hour,
+    )
+
+
+def _dusk(memory: AutoState, look: curve.Look, now: float, lon: float, day: int) -> bool:
+    """May lamps that are off come on now? Dark enough on two looks, the sun going down, and not at night."""
+    fits = (
+        look.level > 0
+        and model.is_evening(now, lon)
+        and look.elevation >= model.START_MIN_ELEVATION
+        and 12 <= look.hour < 23
+    )
+    if not fits:
+        memory.armed_at = None
+        return False
+    if memory.dusk_day == day:
+        return True
+    if memory.armed_at is None or now - memory.armed_at > 3 * ARM_SECONDS:
+        memory.armed_at = now
+    elif now - memory.armed_at >= ARM_SECONDS:
+        memory.dusk_day = day
+        return True
+    return False
+
+
+def _show(memory: AutoState, targets: list[tuple[float | None, int | None]], now: float) -> None:
+    brightness = [b for b, _ in targets if b is not None]
+    mirek = [m for _, m in targets if m is not None]
+    if brightness:
+        memory.shown_brightness = round(median(brightness))
+    if mirek:
+        memory.shown_mirek = round(median(mirek))
+    memory.shown_at = now
+
+
+def _remember_ramp(memory: AutoState, evening: State, now: float, time_zone: str | None, lon: float) -> None:
+    """The lamps tonight's evening ramp already had are not turned on again: one switched off stays off."""
+    hour, day = curve.local_time(now, time_zone, lon)
+    tonight = model.is_evening(now, lon) or hour < curve.NIGHT_ENDS
+    if not tonight or evening.evening != model.evening_key(now, lon):
+        return
+    for light_id in evening.lamps:
+        memory.lamps[light_id] = replace(memory.lamps.get(light_id, follow.LampState()), dusked=day)
+
+
+def _auto(
+    svc: Services,
+    settings: DaylightSettings,
+    evening: State,
+    site: Site,
+    port_factory: Callable[[], LampsPort],
+    sky: SkyReader,
+) -> Outcome:
+    memory = svc.daylight.get_auto()
+    _remember_ramp(memory, evening, svc.clock.now(), settings.time_zone, site.lon)
+    try:
+        return _auto_look(svc, memory, settings, site, port_factory, sky)
+    finally:
+        svc.daylight.save_auto(memory)
+
+
+def _auto_look(
+    svc: Services,
+    memory: AutoState,
+    settings: DaylightSettings,
+    site: Site,
+    port_factory: Callable[[], LampsPort],
+    sky: SkyReader,
+) -> Outcome:
+    now = svc.clock.now()
+    today = utc_day(now)
+    if memory.calls_day != today:
+        memory.calls_day, memory.calls = today, 0
+    _, day = curve.local_time(now, settings.time_zone, site.lon)
+    if memory.day != day:
+        memory.day = day
+        memory.lamps = {k: m.new_day() for k, m in memory.lamps.items()}
+    press = svc.daylight.get_pressed_at()
+    if press is not None and (press == memory.taken_press or now - press >= PRESS_SECONDS):
+        memory.taken_press, press = press, None
+
+    look = look_at(memory, sky(site.lat, site.lon), now, site, settings.time_zone)
+    home = rooms.read(svc.store.get_layout(), site.north_deg)
+    top = float(settings.brightness)
+    level = look.level
+    dusk = settings.enabled and _dusk(memory, look, now, site.lon, day)
+
+    port = port_factory()
+    if port.backing_off():
+        return Outcome("auto", level, calls=memory.calls, extra={"reason": "hue_busy"})
+    if memory.calls + 1 > AUTO_DAILY_CALLS:
+        logger.warning("daylight call cap reached", extra={"calls": memory.calls})
+        return Outcome("auto", level, calls=memory.calls, extra={"reason": "cap"})
+    before = port.calls
+    with_rooms = memory.last_full_read is None or now - memory.last_full_read >= FULL_READ_SECONDS
+    try:
+        lamps = port.read(memory.last_command_at or 0.0, with_rooms=with_rooms, full=True)
+        if with_rooms:
+            memory.last_full_read = now
+        plan = follow.decide(
+            lamps,
+            memory.lamps,
+            follow.Look(
+                target=lambda lamp: curve.target(look, home.room_for(lamp.id, lamp.room_id), top),
+                top=top,
+                level=level,
+                day=day,
+                after_noon=look.hour >= 12 or look.hour < curve.NIGHT_ENDS,
+                dusk=dusk,
+                press=press,
+                coarse=memory.calls > AUTO_COARSE_CALLS,
+            ),
+            settings.room_ids,
+        )
+        commands = plan.commands[: max(0, AUTO_DAILY_CALLS - memory.calls - (port.calls - before))]
+        oks = port.send(commands) if commands else []
+    except HueBusy:
+        return Outcome("auto", level, calls=memory.calls, extra={"reason": "hue_busy"})
+    except HueDown as exc:
+        logger.warning("daylight hue failed", extra={"errorType": type(exc).__name__, "reason": str(exc)})
+        return Outcome("auto", level, calls=memory.calls, extra={"reason": "hue_down"})
+    except NotLinked:
+        return Outcome("no_hue", level)
+    finally:
+        memory.calls += port.calls - before
+
+    new = dict(plan.memory)
+    # What was refused, or cut by the cap, is remembered as before and tried at the next look.
+    lost = [c.light_id for c, ok in zip(commands, oks, strict=True) if not ok]
+    lost += [c.light_id for c in plan.commands[len(commands) :]]
+    for light_id in lost:
+        previous = memory.lamps.get(light_id)
+        if previous is None:
+            new.pop(light_id, None)
+        else:
+            new[light_id] = previous
+    memory.lamps = new
+    if commands:
+        memory.last_command_at = now
+    if press is not None and not lost:
+        memory.taken_press = press
+    _show(memory, plan.targets or [curve.target(look, rooms.TYPICAL, top)], now)
+    return Outcome(
+        "auto",
+        level,
+        sent=len(plan.commands) - len(lost),
+        failed=len(lost),
+        calls=memory.calls,
+        extra={"lamps": sum(1 for lamp in lamps if selected(lamp, settings.room_ids)), "handsOff": len(memory.held())},
+    )
+
+
 def daylight_due(svc: Services) -> bool:
     last = svc.daylight.get_state().last_run_at
-    return last is None or svc.clock.now() - last >= EVERY_SECONDS
+    now = svc.clock.now()
+    if last is None or now - last >= EVERY_SECONDS:
+        return True
+    # A press that has not reached every lamp yet (Hue busy, another run had the lease) is finished within a minute.
+    pressed = svc.daylight.get_pressed_at()
+    if pressed is None or now - pressed >= PRESS_SECONDS or not svc.daylight.get_settings().auto:
+        return False
+    return svc.daylight.get_auto().taken_press != pressed
 
 
 # Never log the event; it carries nothing but EventBridge's envelope anyway.

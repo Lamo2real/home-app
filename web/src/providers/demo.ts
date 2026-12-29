@@ -1,7 +1,7 @@
 /** The demo home and site: pretend lights with no backend, used by `?demo=1` (docs/INSTALL-AND-SETTINGS.md). */
 import type {
   AppScene, Automation, AutomationResponse, AutomationState, AutomationsResponse, AutoLook, BridgeAutomation, Building,
-  CommandResult, DaylightResponse, DaylightSettings, DaylightStatus, Device, DeviceChange, DevicesResponse, GroupChange,
+  CommandResult, DaylightPut, DaylightResponse, DaylightSettings, DaylightStatus, Device, DeviceChange, DevicesResponse, GroupChange,
   HomeLayout, HomePrefs, HomeState, HueSceneChange, HueSceneDetail, InstallCode, LampIdentity, LampSearch, Light,
   LightCommand, LightTarget, MeResponse, MoodJob, MoodRequest, MotionChange, PowerUp, Room, RoomArchetype, SceneRecall,
   Site, SkyResponse, Person, SmartScene,
@@ -9,7 +9,7 @@ import type {
 import { AUTOMATION_LIMITS, MOOD_LIMITS } from '../../../shared/contract';
 import demoLayout from '../engine/demo-layout.json';
 import { planToEnu, type BuildingCandidate, type P2 } from '../lib/building';
-import { DEFAULT_DAYLIGHT } from '../lib/daylight';
+import { DEFAULT_DAYLIGHT, demoAuto } from '../lib/daylight';
 import { targetLamps } from '../lib/looks';
 import { unlinkedCopy } from '../lib/placement';
 import { cleanPrefs, emptyPrefs, prefsFault } from '../lib/prefs';
@@ -159,6 +159,9 @@ export class DemoProvider implements Provider {
   private home: HomeState = demoHome(this.layout);
   private scenes: AppScene[] = [];
   private daylight: DaylightSettings = { ...DEFAULT_DAYLIGHT };
+  /** Automatic in the demo: what each lamp was last given, and the lamps changed since ("set by you"). */
+  private autoSent = new Map<string, string>();
+  private autoHeld = new Set<string>();
   private people: Person[] = demoPeople();
   private hueScenes: HueSceneDetail[] = demoHueScenes();
   private smartScenes: SmartScene[] = this.home.smartScenes ?? [];
@@ -216,6 +219,9 @@ export class DemoProvider implements Provider {
     this.layout = demoHomeLayout();
     this.home = demoHome(this.layout);
     this.scenes = [];
+    this.daylight = { ...DEFAULT_DAYLIGHT };
+    this.autoSent.clear();
+    this.autoHeld.clear();
     this.searchedAt = null;
     this.sought = null;
     this.scanned = null;
@@ -728,12 +734,48 @@ export class DemoProvider implements Provider {
 
   async getDaylight(): Promise<DaylightResponse> {
     await wait(30);
-    return { settings: structuredClone(this.daylight), status: demoDaylight(this.daylight, this.layout.site ?? null, new Date()) };
+    const site = this.layout.site ?? null;
+    const status = demoDaylight(this.daylight, site, new Date());
+    status.auto = this.daylight.auto && site ? this.follow(site, new Date()) : null;
+    status.handsOff = this.daylight.auto ? [...this.autoHeld] : [];
+    return { settings: structuredClone(this.daylight), status };
   }
 
-  async saveDaylight(settings: DaylightSettings): Promise<DaylightResponse> {
-    this.daylight = structuredClone(settings);
+  async saveDaylight({ takeBack, giveBack, ...settings }: DaylightPut): Promise<DaylightResponse> {
+    if (giveBack) {
+      this.autoSent.delete(giveBack);
+      this.autoHeld.delete(giveBack);
+    }
+    if (takeBack || (settings.auto && !this.daylight.auto) || settings.auto === false) {
+      this.autoSent.clear();
+      this.autoHeld.clear();
+    }
+    this.daylight = structuredClone({ ...this.daylight, ...settings });
     return this.getDaylight();
+  }
+
+  /**
+   * The demo's stand-in for the worker (docs/DAYLIGHT.md): lamps that are on take the day's brightness and white. A
+   * lamp changed since is left alone; one turned off and on again follows once more.
+   */
+  private follow(site: Site, now: Date): NonNullable<DaylightStatus['auto']> {
+    const target = demoAuto(site, now, this.daylight.brightness);
+    const look = (l: Light) => [l.brightness, l.colorMode, l.mirek, l.xy?.x, l.xy?.y].join();
+    let following = 0;
+    for (const l of this.home.lights) {
+      if (!l.on) { this.autoSent.delete(l.id); this.autoHeld.delete(l.id); continue; }
+      const inScope = this.daylight.roomIds === null || (!!l.roomId && this.daylight.roomIds.includes(l.roomId));
+      if (!inScope || !l.reachable || (!l.supports.dimming && !l.supports.ct)) continue;
+      const sent = this.autoSent.get(l.id);
+      if (sent !== undefined && sent !== look(l)) this.autoHeld.add(l.id);
+      if (this.autoHeld.has(l.id)) continue;
+      const [min, max] = l.mirekRange ?? [153, 500];
+      apply(l, { target: { type: 'light', id: l.id }, brightness: target.brightness, mirek: Math.min(max, Math.max(min, target.mirek)) });
+      if (l.effects) l.effect = null;
+      this.autoSent.set(l.id, look(l));
+      following++;
+    }
+    return { ...target, sky: demoSky(site, now).condition, following };
   }
 
   /** Tests: make a light stop answering. */
@@ -753,11 +795,11 @@ export function demoDaylight(settings: DaylightSettings, site: Site | null, now:
   };
   if (!site) return { ...status, phase: 'no_site' };
   const { sunset } = sunTimes(now, site.lat, site.lon);
-  if (!sunset) return { ...status, phase: settings.enabled ? 'too_light' : 'off' };
+  if (!sunset) return { ...status, phase: settings.enabled || settings.auto ? 'too_light' : 'off' };
   const start = sunset.getTime() - 20 * 60_000;
   const dark = sunset.getTime() + 60 * 60_000;
   const level = Math.min(1, Math.max(0, (now.getTime() - start) / (dark - start)));
-  const phase = !settings.enabled ? 'off' : level >= 1 ? 'done' : level > 0 ? 'following' : 'waiting';
+  const phase = !settings.enabled && !settings.auto ? 'off' : level >= 1 ? 'done' : level > 0 ? 'following' : 'waiting';
   return {
     ...status, phase, level: settings.enabled ? level : 0,
     startsAt: new Date(start).toISOString(), darkAt: new Date(dark).toISOString(),

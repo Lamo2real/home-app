@@ -303,6 +303,25 @@ export type DaylightSettings = {
   enabled: boolean;          // default false
   roomIds: string[] | null;  // Hue room ids (HomeState rooms); null = every room
   brightness: number;        // whole number 20..100: how bright the lamps get when it is fully dark. Default 70
+  /** v1.33: lamps that are ON follow the day, up and down ("Automatic"). Default false; always present in answers. */
+  auto?: boolean;
+  /** v1.33: IANA zone of the home, sent by the app. Absent or null: solar time at the site. */
+  timeZone?: string | null;
+};
+
+/** v1.33 `PUT /api/daylight`. `takeBack`: give the lamps set by hand back to Automatic; never stored or returned. */
+export type DaylightPut = DaylightSettings & {
+  takeBack?: boolean;
+  /** A light id: this one lamp set by the owner follows again. */
+  giveBack?: string;
+};
+
+/** v1.33: what Automatic is doing right now. */
+export type DaylightAuto = {
+  brightness: number | null;   // median target of following lamps (else a typical room's), whole %
+  mirek: number | null;
+  sky: SkyCondition | null;    // null: no usable weather
+  following: number;           // lamps following now
 };
 
 export type DaylightPhase = 'off' | 'no_site' | 'no_hue' | 'waiting' | 'following' | 'done' | 'too_light';
@@ -313,8 +332,9 @@ export type DaylightStatus = {
   startsAt: string | null;   // ISO 8601 UTC, by the forecast
   darkAt: string | null;     // ISO 8601 UTC, by the forecast
   weather: 'live' | 'clear_sky';
-  handsOff: string[];        // light ids left alone this evening because the owner changed them
+  handsOff: string[];        // light ids left alone this evening because the owner changed them; v1.33 with auto: held
   lastRunAt: string | null;
+  auto?: DaylightAuto | null; // v1.33: null when auto is off
 };
 
 export type DaylightResponse = { settings: DaylightSettings; status: DaylightStatus };

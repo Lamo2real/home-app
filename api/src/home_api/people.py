@@ -150,7 +150,7 @@ def set_active(svc: Services, username: str, active: bool, caller: str) -> Perso
         svc.accounts.unblock(sub)
         # The rule of routes/consent.py: nobody's lamps are changed who can't open Lumen to stop it.
         may = HOUSEHOLD_GROUP in svc.admin.groups(username) or svc.consents.allowed(sub)
-        theirs.daylight.register(may and theirs.daylight.get_settings().enabled)
+        theirs.daylight.register(may and theirs.daylight.get_settings().active)
         theirs.automations.register(may and any(a.enabled for a in theirs.automations.load()))
     else:
         svc.accounts.block(sub)  # first: their token is still good for some minutes

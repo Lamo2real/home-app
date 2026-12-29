@@ -1,24 +1,156 @@
-import { expect, test } from './test';
-import { goToSun, isPhone, recordSounds, SHOTS, sounds } from './helpers';
+import { expect, test, type Locator, type Page } from './test';
+import { emptyHome, goToSun, isPhone, recordSounds, settled, SHOTS, signedIn, sounds } from './helpers';
 
 /**
- * docs/DAYLIGHT.md "What the owner sees": Settings → Sun and weather → Lights follow the daylight, in the demo
- * (no sign-in, no API, no Hue). The demo home stands at a rounded city location, so the times are real.
+ * docs/DAYLIGHT.md "What the owner sees": the Automatic key on Home and Settings → Sun and weather → Automatic lamps,
+ * in the demo (no sign-in, no API, no Hue). The demo home stands at a rounded city location, so the times are real.
  */
 
 test.use({ locale: 'en-GB', timezoneId: 'Europe/Stockholm' });
 
-test('turn the daylight lights on, pick rooms and brightness', async ({ page }, info) => {
+/** A winter afternoon: the sun low, the lamps wanted. */
+const AFTERNOON = new Date('2026-12-13T12:00:00Z');
+
+const key = (page: Page) => page.getByRole('switch', { name: 'Automatic lamps' });
+const line = (page: Page) => page.locator('.auto-say');
+
+async function openHome(page: Page) {
+  await page.clock.setFixedTime(AFTERNOON);
+  await page.goto('/?demo=1');
+  await expect(page.getByRole('navigation', { name: 'Scenes' })).toBeVisible();
+  await page.waitForFunction(() => (window.__lumen?.frames() ?? 0) > 0);
+  await settled(page);
+}
+
+async function bigAndArrow(el: Locator) {
+  const box = (await el.boundingBox())!;
+  expect(box.height).toBeGreaterThanOrEqual(48);
+  expect(box.width).toBeGreaterThanOrEqual(48);
+  expect(await el.evaluate((e) => getComputedStyle(e).cursor)).toBe('default');
+}
+
+/** It has a line of its own: under the first key at the top, and wholly on the screen. */
+async function ownLine(page: Page) {
+  return page.evaluate(() => {
+    const first = document.querySelector('.topbar > *')!.getBoundingClientRect();
+    return [...document.querySelectorAll('.auto-line > *')].map((e) => e.getBoundingClientRect())
+      .every((r) => r.top >= first.bottom - 1 && r.left >= 0 && r.right <= window.innerWidth);
+  });
+}
+
+/** Everything the line under the keys must not lie on, and does not. */
+async function covered(page: Page) {
+  return page.evaluate(() => {
+    const boxes = (what: string) => [...document.querySelectorAll<HTMLElement>(what)].map((e) => ({ e, r: e.getBoundingClientRect() }))
+      .filter(({ e, r }) => r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== 'hidden' && !e.closest('[hidden]'));
+    const mine = boxes('.auto-line > *');
+    const others = boxes('.topbar > :not(.auto-line):not(.spacer):not(.views), .views > *, .room-tag-pill, .hotspot-dot, .sky-row > *, .scenebar-wrap > *, .walk-map-box, .walk-aim, .walk-hint, .walk-stick');
+    return mine.flatMap((a) => others.filter((b) => a.r.left < b.r.right - 1 && a.r.right > b.r.left + 1 && a.r.top < b.r.bottom - 1 && a.r.bottom > b.r.top + 1)
+      .map((b) => `${a.e.className} on ${b.e.className}`));
+  });
+}
+
+test('one press on, one press off, from Home', async ({ page }, info) => {
+  await recordSounds(page);
+  await openHome(page);
+  await expect(key(page)).toHaveAttribute('aria-checked', 'false');
+  await expect(key(page)).toHaveText('Automatic');
+  await expect(line(page)).toHaveCount(0);
+  await bigAndArrow(key(page));
+
+  await key(page).click();
+  await expect(key(page)).toHaveAttribute('aria-checked', 'true');
+  await expect(line(page)).toHaveText(isPhone(info)
+    ? /^\d+ %, (warm|soft|cool) white$/
+    : /^Lamps follow the day: \d+ %, (warm|soft|cool) white\. .+, dark at about \d\d:\d\d\.$/);
+  await bigAndArrow(line(page));
+  await expect.poll(() => sounds(page).then((s) => s.length)).toBeGreaterThan(0);
+  // The lamps that are on took the day's brightness.
+  await expect.poll(() => page.evaluate(() => {
+    const on = window.__lumenStore!.get().home!.lights.filter((l) => l.on && l.supports.dimming);
+    return new Set(on.map((l) => l.brightness)).size;
+  })).toBe(1);
+  await expect.poll(() => covered(page)).toEqual([]);
+  expect(await ownLine(page)).toBe(true);
+  await page.screenshot({ path: `${SHOTS}/auto-home-${info.project.name}.png` });
+  // After dark: the same key over a home lit by its own lamps.
+  await page.clock.setFixedTime(new Date('2026-12-13T19:00:00Z'));
+  await page.reload();
+  await page.waitForFunction(() => (window.__lumen?.frames() ?? 0) > 0);
+  await key(page).click();
+  await expect(line(page)).toBeVisible();
+  await settled(page);
+  await page.screenshot({ path: `${SHOTS}/auto-home-dark-${info.project.name}.png` });
+
+  await key(page).click();
+  await expect(key(page)).toHaveAttribute('aria-checked', 'false');
+  await expect(line(page)).toHaveCount(0);
+
+  // The sentence opens the card.
+  await key(page).click();
+  await line(page).click();
+  await expect(page).toHaveURL(/\/settings\/sun$/);
+  await expect(page.getByRole('region', { name: 'Automatic lamps' })).toBeVisible();
+});
+
+test('the key is there while walking and outside, and covers nothing', async ({ page }, info) => {
+  await openHome(page);
+  await key(page).click();
+  await expect(line(page)).toBeVisible();
+
+  await page.evaluate(() => window.__lumen!.house!.walk('living'));
+  await expect(page.getByRole('button', { name: 'Leave and see the whole room' })).toBeVisible();
+  await settled(page);
+  await expect(key(page)).toBeVisible();
+  await expect.poll(() => covered(page), { timeout: 20_000 }).toEqual([]);
+  expect(await ownLine(page)).toBe(true);
+  await page.screenshot({ path: `${SHOTS}/auto-walk-${info.project.name}.png` });
+  await key(page).click();
+  await expect(key(page)).toHaveAttribute('aria-checked', 'false');
+  await page.getByRole('button', { name: 'Leave and see the whole room' }).click();
+
+  await page.evaluate(() => window.__lumen!.house!.showBuilding());
+  await expect(page.locator('.stage')).toHaveAttribute('data-view', 'building');
+  await settled(page);
+  await expect(key(page)).toBeVisible();
+  await expect.poll(() => covered(page), { timeout: 20_000 }).toEqual([]);
+  await page.screenshot({ path: `${SHOTS}/auto-outside-${info.project.name}.png` });
+});
+
+test('with no place set, a press saves nothing and goes to set it', async ({ page }) => {
+  let saved = 0;
+  await signedIn(page);
+  await page.route('**/api/home', (r) => r.fulfill({ json: emptyHome() }));
+  await page.route('**/api/scenes', (r) => r.fulfill({ json: { scenes: [] } }));
+  await page.route('**/api/daylight', (r) => {
+    if (r.request().method() === 'PUT') saved++;
+    return r.fulfill({ json: {
+      settings: { enabled: false, roomIds: null, brightness: 70, auto: false },
+      status: { phase: 'no_site', level: 0, startsAt: null, darkAt: null, weather: 'clear_sky', handsOff: [], lastRunAt: null, auto: null },
+    } });
+  });
+  await page.goto('/');
+  await expect(line(page)).toHaveText('Set where your home is first.');
+  await bigAndArrow(key(page));
+  await key(page).click();
+  await expect(page).toHaveURL(/\/settings\/sun$/);
+  expect(saved).toBe(0);
+});
+
+test('the card: Automatic, turning lamps on, rooms and brightness', async ({ page }, info) => {
   const phone = isPhone(info);
   await page.clock.setFixedTime(new Date('2026-12-13T10:00:00Z'));
   await recordSounds(page);
   await page.goto('/');
   await goToSun(page, phone);
 
-  const card = page.getByRole('region', { name: 'Lights follow the daylight' });
+  const card = page.getByRole('region', { name: 'Automatic lamps' });
   await card.scrollIntoViewIfNeeded();
-  const main = card.getByRole('switch', { name: /Turn my lights on when it gets dark/ });
+  const auto = card.getByRole('switch', { name: /^Automatic/ });
+  const main = card.getByRole('switch', { name: /Turn lamps on when it gets dark/ });
+  await expect(auto).toHaveAttribute('aria-checked', 'false');
   await expect(main).toHaveAttribute('aria-checked', 'false');
+  await expect(card).toContainText('This changes your real lamps. The Now menu only changes the picture.');
   await expect(card.getByRole('status')).toHaveText(/Off\. Your lights stay just as you leave them\./);
   await expect(card.getByText('Which rooms?')).toHaveCount(0);
 
@@ -26,6 +158,14 @@ test('turn the daylight lights on, pick rooms and brightness', async ({ page }, 
   await expect(main).toHaveAttribute('aria-checked', 'true');
   await expect(card.getByRole('status')).toHaveText(/Today your lights start at about \d\d:\d\d and are all the way on by \d\d:\d\d\./);
   await expect.poll(() => sounds(page).then((s) => s.length)).toBeGreaterThan(0);
+  await expect(card).toContainText('Lumen never turns a light off.');
+  await main.click();
+
+  await auto.click();
+  await expect(auto).toHaveAttribute('aria-checked', 'true');
+  await expect(card.getByRole('status')).toContainText(/Lamps follow the day: \d+ %/);
+  await expect(card).toContainText('until 4 in the morning.');
+  await expect(card).toContainText(/North is (at|on) the [a-z ]+ of your plan\./);
 
   // Every room, then just one.
   const every = card.getByRole('switch', { name: 'Every room' });
@@ -44,19 +184,64 @@ test('turn the daylight lights on, pick rooms and brightness', async ({ page }, 
   await expect(card.getByRole('button', { name: 'Medium' })).toHaveAttribute('aria-pressed', 'true');
   await bright.click();
   await expect(bright).toHaveAttribute('aria-pressed', 'true');
-  await expect(card).toContainText('Lumen never turns a light off.');
 
   // Every control is a big target, with the default arrow cursor.
-  for (const el of [main, every, first, bright]) {
-    const box = (await el.boundingBox())!;
-    expect(box.height).toBeGreaterThanOrEqual(48);
-    expect(await el.evaluate((e) => getComputedStyle(e).cursor)).toBe('default');
-  }
-  await card.screenshot({ path: `${SHOTS}/daylight-${info.project.name}.png` });
+  for (const el of [auto, main, every, first, bright, card.getByRole('button', { name: 'See where your home is' })]) await bigAndArrow(el);
+  await auto.evaluate((e) => e.closest('section')!.scrollIntoView({ block: 'start' }));
+  await page.screenshot({ path: `${SHOTS}/daylight-${info.project.name}.png` });
+});
 
-  // Saved: still there after leaving and coming back.
+test('a lamp you set says so in its panel, and can be given back; the sentence opens the card', async ({ page }, info) => {
+  await openHome(page);
+  await key(page).click();
+  await expect(line(page)).toBeVisible();
+  const id = await page.evaluate(() => {
+    const s = window.__lumenStore!;
+    const l = s.get().home!.lights.find((x) => x.on && x.supports.dimming)!;
+    s.adjustLight(l.id, { brightness: 12 });
+    s.select({ kind: 'light', id: l.id });
+    return l.id;
+  });
+  const note = page.getByText('You set this lamp. Automatic leaves it alone.');
+  await expect(note).toBeVisible();
+  const back = page.getByRole('button', { name: 'Give it back to Automatic' });
+  await back.scrollIntoViewIfNeeded();
+  await bigAndArrow(back);
+  await back.click();
+  await expect(note).toHaveCount(0);
+  await expect.poll(() => page.evaluate((x) => window.__lumenStore!.get().home!.lights.find((l) => l.id === x)!.brightness, id)).not.toBe(12);
+
+  await page.evaluate(() => window.__lumenStore!.select(null));
+  await line(page).click();
+  const card = page.getByRole('region', { name: 'Automatic lamps' });
+  await expect(card).toBeFocused();
+  await expect(card.getByRole('heading', { name: 'Automatic lamps' })).toBeInViewport();
+  await page.screenshot({ path: `${SHOTS}/auto-card-${info.project.name}.png` });
+});
+
+test('a press keeps what another device saved, and a failed one says so', async ({ page }) => {
+  const settings = { enabled: false, roomIds: null as string[] | null, brightness: 70, auto: false };
+  const status = { phase: 'off', level: 0, startsAt: null, darkAt: null, weather: 'live', handsOff: [], lastRunAt: null, auto: null };
+  let put: Record<string, unknown> | null = null;
+  let fail = false;
+  await signedIn(page);
+  await page.route('**/api/home', (r) => r.fulfill({ json: emptyHome() }));
+  await page.route('**/api/scenes', (r) => r.fulfill({ json: { scenes: [] } }));
+  await page.route('**/api/daylight', (r) => {
+    if (r.request().method() !== 'PUT') return r.fulfill({ json: { settings, status } });
+    if (fail) return r.fulfill({ status: 500, json: { error: { code: 'internal', message: 'No.' } } });
+    put = r.request().postDataJSON() as Record<string, unknown>;
+    Object.assign(settings, put);
+    return r.fulfill({ json: { settings, status } });
+  });
   await page.goto('/');
-  await goToSun(page, phone);
-  // The demo keeps it in memory only for this page load, like a fresh session.
-  await expect(page.getByRole('region', { name: 'Lights follow the daylight' })).toBeVisible();
+  await expect(key(page)).toHaveAttribute('aria-checked', 'false');
+  settings.brightness = 40; // saved on another device after this screen looked
+  await key(page).click();
+  await expect(key(page)).toHaveAttribute('aria-checked', 'true');
+  await expect.poll(() => put).toMatchObject({ auto: true, brightness: 40 });
+  fail = true;
+  await key(page).click();
+  await expect(line(page)).toHaveText('Couldn’t save that. Try again.');
+  await expect(key(page)).toHaveAttribute('aria-checked', 'true');
 });

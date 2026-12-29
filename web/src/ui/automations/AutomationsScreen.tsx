@@ -1,6 +1,6 @@
 /**
  * The Clock tab, at /clock (`store.automations`, docs/AUTOMATIONS.md, docs/drawings/hue-w5.html): leaving and home,
- * wake up, go to sleep and every day, a countdown, what is set, the daylight and what the Hue app made. A computer
+ * wake up, go to sleep and every day, a countdown, what is set, the automatic lamps and what the Hue app made. A computer
  * has the form beside it all; a phone shows one or the other.
  */
 import { ranWords } from '../../lib/buttons';
@@ -125,8 +125,8 @@ function Clock() {
               <button type="button" className="btn clock-daylight" onClick={() => navigate('/settings/sun')}>
                 <span className="clock-sign"><Sunset size={22} aria-hidden="true" /></span>
                 <span className="clock-row-text">
-                  <span className="clock-row-name">Follow the daylight</span>
-                  <span className="clock-row-sub">Lamps come on when it gets dark</span>
+                  <span className="clock-row-name">Automatic lamps</span>
+                  <span className="clock-row-sub">Lamps follow the day</span>
                 </span>
                 <ChevronRight size={22} aria-hidden="true" />
               </button>
