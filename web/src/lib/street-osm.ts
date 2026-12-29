@@ -6,10 +6,10 @@
  */
 import { BuildingSearchError, joinRings, osmNumber, OVERPASS, pointInRing, toEnu, type P2 } from './building';
 import type { Site } from '../../../shared/contract';
-import { carColor, type AreaKind, type FarBlock, type Paving, type StreetArea, type StreetCar, type StreetHouse, type StreetLamp, type StreetLine, type StreetSpec, type StreetThing, type StreetTree } from './street-spec';
+import { carColor, STREET_MAX, type AreaKind, type FarBlock, type Paving, type StreetArea, type StreetCar, type StreetHouse, type StreetLamp, type StreetLine, type StreetSpec, type StreetThing, type StreetTree } from './street-spec';
 import { hash32 } from './facade';
 
-/** Everything on the street is asked for this far round the home, and only houses further out, for the skyline. */
+/** Everything on the street is asked for this far round the home; further out only houses, driving streets, parks, woods and water. */
 export const NEAR_M = 260, FAR_M = 700;
 /** Overpass's own limits for the question: seconds, bytes. */
 const SECONDS = 25, BYTES = 32 * 1024 * 1024;
@@ -20,7 +20,10 @@ type At = Pick<Site, 'lat' | 'lon'>;
 export function streetQuery(site: At): string {
   const here = `${site.lat.toFixed(5)},${site.lon.toFixed(5)}`, near = `(around:${NEAR_M},${here})`, far = `(around:${FAR_M},${here})`;
   return `[out:json][timeout:${SECONDS}][maxsize:${BYTES}];(`
-    + `way["building"]${far};relation["building"]["type"="multipolygon"]${near};`
+    + `way["building"]${far};relation["building"]["type"="multipolygon"]${far};`
+    // Further out the town still has its streets and its green, or its houses would stand on blank ground.
+    + `way["highway"~"^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|pedestrian)$"]${far};`
+    + `way["leisure"="park"]${far};way["landuse"~"^(forest|grass|cemetery)$"]${far};way["natural"~"^(wood|water)$"]${far};`
     + `way["highway"]["area"!="yes"]${near};`
     + `way["leisure"~"^(park|garden|pitch|playground)$"]${near};way["landuse"~"^(grass|forest|meadow|village_green|recreation_ground|cemetery)$"]${near};way["natural"~"^(wood|scrub|water|bare_rock|grassland)$"]${near};`
     + `node["natural"="tree"]${near};node["highway"="street_lamp"]${near};node["highway"="crossing"]${near};node["amenity"~"^(bench|waste_basket|bicycle_parking)$"]${near};way["barrier"="hedge"]${near};`
@@ -157,8 +160,9 @@ export function streetFromMap(body: unknown, site: At, home: { outline: P2[]; ho
     if (isHome(b)) continue;
     if (Math.hypot(...b.at) < NEAR_M) { houses.push(houseOf(b.e, b.ring, b.holes, usual, busy.some((s) => toLine(s.line, b.at).d < s.width / 2 + 18))); continue; }
     const h = houseOf(b.e, b.ring, [], usual, false);
-    if (size(b.ring) > 40) far.push({ ring: b.ring, base: 0, top: h.roof.kind === 'flat' ? h.eaves : r2((h.eaves + h.roof.top) / 2) });
+    if (size(b.ring) > 40) for (const ring of wings(b.ring, b.holes)) far.push({ ring, base: 0, top: h.roof.kind === 'flat' ? h.eaves : r2((h.eaves + h.roof.top) / 2) });
   }
+  skyline(far);
   const solid = [...houses.map((h) => h.outline), home.outline], built = (p: P2) => solid.some((r) => pointInRing(p, r));
 
   // ---- green, water, single trees
@@ -177,6 +181,8 @@ export function streetFromMap(body: unknown, site: At, home: { outline: P2[]; ho
     if (el.type === 'way' && t.barrier === 'hedge') onLine(el.line, 2.2, 1.1, (p, way) => things.push({ at: p, angle: way * DEG + 90, kind: 'hedge' }));
   }
 
+  yards(houses, streets, areas, trees, things, solid);
+
   // ---- along the kerb: parked cars, and lamps where the map has none
   const crossed = (p: P2, own: StreetLine, room: number) => roads.some((s) => s !== own && toLine(s.line, p).d < s.width / 2 + room) || crossings.some((z) => Math.hypot(z.at[0] - p[0], z.at[1] - p[1]) < 5);
   const noLamps = lamps.length < 4;
@@ -189,9 +195,86 @@ export function streetFromMap(body: unknown, site: At, home: { outline: P2[]; ho
     });
     if (noLamps) onLine(s.line, 27, 9, (p, way, k) => { const side = k % 2 ? 1 : -1, q = at(p, way, side * (s.width / 2 - 0.35)); if (!crossed(q, s, 3)) lamps.push({ at: q, height: 7.5, kind: 'post', angle: way * DEG - side * 90 }); });
   });
-  return { v: 1, credits: [MAP_CREDIT], latitude: Math.round(site.lat), ground: [], streets, areas, crossings, home: { outline: home.outline, holes: home.holes, top: home.top, yard: [] }, houses, far, trees, lamps, cars, things, photos: [] };
+  return { v: 1, credits: [MAP_CREDIT], latitude: Math.round(site.lat), ground: [], streets, areas: nearAreas(areas), crossings, home: { outline: home.outline, holes: home.holes, top: home.top, yard: [] }, houses, far, trees, lamps, cars, things, photos: [] };
 }
 function boxOf(r: readonly P2[]): [number, number, number, number] { return [Math.min(...r.map((p) => p[0])), Math.min(...r.map((p) => p[1])), Math.max(...r.map((p) => p[0])), Math.max(...r.map((p) => p[1]))]; }
+/**
+ * A block round a courtyard far away, as its wings: far blocks are drawn from one ring, and a ring alone would roof the
+ * yard over. One quad along each long side of the outline, as deep as the yard is away from it.
+ */
+function wings(ring: P2[], holes: P2[][]): P2[][] {
+  if (!holes.length) return [ring];
+  const out: P2[][] = [], inner = holes.flat(), turn = signed(ring) > 0 ? 1 : -1;
+  for (let i = 0; i < ring.length; i++) {
+    const a = ring[i]!, b = ring[(i + 1) % ring.length]!, l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (l < 8) continue;
+    const ux = (b[0] - a[0]) / l, uy = (b[1] - a[1]) / l, nx = -uy * turn, ny = ux * turn;
+    let deep = 14;
+    for (const q of inner) { const t = (q[0] - a[0]) * ux + (q[1] - a[1]) * uy, d = (q[0] - a[0]) * nx + (q[1] - a[1]) * ny; if (d > 3 && d < deep && t > -2 && t < l + 2) deep = d; }
+    // It stops short of the next wing, or two roofs would lie in each other.
+    const at = (t: number, d: number): P2 => [r2(a[0] + ux * t + nx * d), r2(a[1] + uy * t + ny * d)], cut = Math.min(deep, l / 3);
+    out.push([at(0, 0), at(l - cut, 0), at(l - cut, deep), at(0, deep)]);
+  }
+  return out.length ? out : [ring];
+}
+const signed = (r: readonly P2[]) => r.reduce((a, p, i) => { const q = r[(i + 1) % r.length]!; return a + p[0] * q[1] - q[0] * p[1]; }, 0) / 2;
+
+/**
+ * The map is asked for FAR_M round the home, and from high up one sees further. Past that the town goes on by a rule:
+ * the blocks of the outer part, mirrored over the rim (370..670 m to 730..1030 m). Not further: blocks out there stood
+ * alone in the haze, like things in the air. Nothing where there were none.
+ */
+function skyline(far: FarBlock[]): void {
+  if (far.length < 40) return;
+  for (const b of [...far]) {
+    const at = middle(b.ring), r = Math.hypot(...at);
+    if (r < 370 || r >= 670 || far.length >= STREET_MAX.far) continue;
+    const k = (2 * FAR_M - r) / r - 1;
+    far.push({ ...b, ring: b.ring.map((p): P2 => [r2(p[0] + at[0] * k), r2(p[1] + at[1] * k)]) });
+  }
+}
+
+/** More green and water than a street may hold: the nearest stay, in the order they are painted. */
+function nearAreas(areas: StreetArea[]): StreetArea[] {
+  if (areas.length <= STREET_MAX.areas) return areas;
+  const off = new Map(areas.map((a) => [a, pointInRing([0, 0], a.ring) ? 0 : Math.min(...a.ring.map((p) => Math.hypot(...p)))]));
+  const kept = new Set([...areas].sort((a, b) => off.get(a)! - off.get(b)!).slice(0, STREET_MAX.areas));
+  return areas.filter((a) => kept.has(a));
+}
+
+/** How far out open ground is given a lawn and trees, and on what grid it is looked for, metres. */
+const YARD_M = 180, YARD_STEP = 14;
+/**
+ * The map seldom says what grows in a yard: from high up it would be one blank sheet. Courtyards the map names as holes,
+ * and every other open spot between the houses, get a patch of grass with an uneven edge, a tree or two (evergreens
+ * among them, so a yard has something to it in winter) and here and there a hedge.
+ */
+function yards(houses: readonly StreetHouse[], streets: readonly StreetLine[], areas: StreetArea[], trees: StreetTree[], things: StreetThing[], solid: readonly P2[][]): void {
+  const taken = areas.map((a) => a.ring), lawns = areas.filter((a) => a.kind === 'grass').map((a) => a.ring), rings = solid.map((r) => [...r, r[0]!]);
+  const chance = (p: P2, k: number) => hash32(Math.round(p[0] * 10), Math.round(p[1] * 10), k) / 0x100000000;
+  const lawn = (p: P2, radius: number, lay: boolean) => {
+    const c = (k: number) => chance(p, k);
+    if (lay) {
+      areas.push({ kind: 'grass', ring: Array.from({ length: 14 }, (_, i): P2 => { const w = (i / 14) * Math.PI * 2, r = radius * (0.9 + 0.2 * Math.sin(2 * w + 7 * c(20)) + 0.1 * Math.sin(3 * w + 7 * c(21)) + 0.08 * c(22 + i)); return [r2(p[0] + Math.cos(w) * r), r2(p[1] + Math.sin(w) * r)]; }) });
+      if (c(40) < 0.35) things.push({ at: [r2(p[0]), r2(p[1] + radius * 0.5)], angle: Math.round(c(41) * 180), kind: 'hedge', row: 3 });
+    }
+    for (let k = 0; k < 2; k++) if (c(k) < 0.6) trees.push({ at: [r2(p[0] + (c(k + 2) - 0.5) * radius), r2(p[1] + (c(k + 4) - 0.5) * radius)], kind: c(k + 6) < 0.5 ? 'lime' : c(k + 6) < 0.6 ? 'cherry' : 'pine', height: r2(5 + 5 * c(k + 8)), crown: r2(1.8 + 1.4 * c(k + 10)) });
+  };
+  const open = (p: P2, room: number, free = true) => !solid.some((r) => pointInRing(p, r)) && !(free && taken.some((r) => pointInRing(p, r))) && rings.every((r) => toLine(r, p).d > room) && streets.every((s) => toLine(s.line, p).d > s.width / 2 + Math.max(...s.pavement) + 1.5);
+  // Nearest first, so what there is no room for is the furthest.
+  const spots: P2[] = [];
+  for (const h of houses) for (const hole of h.holes) { const at = middle(hole), r = Math.sqrt(size(hole) / Math.PI) - 3; if (r > 2 && Math.hypot(...at) < YARD_M) spots.push(at); }
+  const holes = spots.length;
+  for (let n = -YARD_M; n <= YARD_M; n += YARD_STEP) for (let e = -YARD_M; e <= YARD_M; e += YARD_STEP) if (Math.hypot(e, n) < YARD_M) spots.push([e + (chance([e, n], 50) - 0.5) * 9, n + (chance([e, n], 51) - 0.5) * 9]);
+  // Only among houses: the open fields round a lone house stay as the map has them.
+  const among = (p: P2) => rings.reduce((k, r) => k + (toLine(r, p).d < 40 ? 1 : 0), 0) >= 2;
+  spots.map((p, i) => ({ p, hole: i < holes })).sort((a, b) => Math.hypot(...a.p) - Math.hypot(...b.p)).forEach(({ p, hole }) => {
+    if (hole || (open(p, 5) && among(p))) lawn(p, hole ? 7 : 5 + 3 * chance(p, 52), true);
+    // A lawn the map has among the houses gets its trees too, but no second lawn.
+    else if (lawns.some((r) => pointInRing(p, r)) && open(p, 5, false) && among(p)) lawn(p, 5, false);
+  });
+}
+
 /** A lamp on the map says where it stands; which way its arm looks comes from the street next to it. */
 function lampAt(at: P2, streets: readonly StreetLine[], height: number | null, how: string): StreetLamp {
   let best = Infinity, arm = 0, road = false;

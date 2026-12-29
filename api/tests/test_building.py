@@ -114,3 +114,19 @@ def test_non_finite_numbers_are_rejected(svc: Services, bad: str) -> None:
     status, out, _ = call(event("PUT", "/api/layout", claims=USER, raw_body=raw))
     assert status == 400, out
     assert out["error"]["message"].startswith("building.levelHeight")
+
+
+@pytest.mark.parametrize("answer", [True, False])
+def test_the_answer_about_the_street_is_kept(svc: Services, answer: bool) -> None:
+    status, saved = put(building(streetOk=answer))
+    assert status == 200, saved
+    assert saved["building"]["streetOk"] is answer
+    status, got, _ = call(event("GET", "/api/layout", claims=USER))
+    assert (status, got["building"]["streetOk"]) == (200, answer)
+
+
+@pytest.mark.parametrize("bad", ["yes", 1, 0, "way/1"])
+def test_an_answer_about_the_street_that_is_not_one_is_rejected(svc: Services, bad: Any) -> None:
+    status, out = put(building(streetOk=bad))
+    assert status == 400, out
+    assert out["error"]["code"] == "invalid_request"

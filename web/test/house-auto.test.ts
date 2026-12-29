@@ -121,3 +121,10 @@ describe('a made-up house (docs/BUILDING.md "Without a HouseSpec")', () => {
     expect(balconies).toBeGreaterThan(0);
   });
 });
+
+describe('a flat roof from the map', () => {
+  it('has things standing on it, so it does not look like an open box', () => {
+    const spec = autoHouse({ footprint: [[0, 0], [30, 0], [30, 14], [0, 14]], levels: 6, levelHeight: 3, floor: 2, roof: 'flat', origin: [0, 0], osmId: 'way/1' });
+    expect(spec.bodies.some((b) => (b.things?.length ?? 0) > 0)).toBe(true);
+  });
+});

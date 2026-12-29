@@ -417,6 +417,8 @@ class Building(BaseModel):
     osm_id: Annotated[str, Field(pattern=r"^(way|relation)/\d{1,15}$")] | None = None
     # v1.26: the walls' colour as the owner said it.
     colour: Annotated[str, Field(pattern=r"^#[0-9a-f]{6}$")] | None = None
+    # v1.32: the owner's answer to asking the map for the street round this building.
+    street_ok: Annotated[bool, Field(strict=True)] | None = None
 
     @model_validator(mode="after")
     def _consistent(self) -> Building:

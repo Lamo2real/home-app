@@ -7,7 +7,7 @@ import { PLACE_DB } from './place';
 import { readItem, writeItem } from './storage';
 import { STREET_DB } from './street-source';
 import { stopAsking } from './street-ask';
-import { sayStreetYes, STREET_NO_KEY } from './street-yes';
+import { noteKept, notePassed, sayStreetYes, STREET_NO_KEY } from './street-yes';
 import { forgetUnsent } from './unsent';
 
 export const ACCOUNT_KEY = 'lumen.account';
@@ -23,6 +23,8 @@ export function forgetHome(): void {
   HOME.forEach((k) => writeItem(k, null));
   stopAsking();
   sayStreetYes(null);
+  notePassed(null);
+  noteKept(null);
   writeItem(STREET_NO_KEY, null);
   forgetUnsent();
   HOME_SESSION.forEach((k) => writeItem(k, null, 'session'));

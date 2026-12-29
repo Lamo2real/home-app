@@ -206,8 +206,7 @@ export function autoHouse(b: Building, toward: P2 = [0, 1]): HouseSpec {
   }
 
   const things: NonNullable<HouseSpec['bodies'][number]['things']> = [];
-  // A few chimneys and boxes on the roof's middle, well inside the walls. A real house's flat roof stays bare: its
-  // photo from above shows what really stands on it.
+  // A few chimneys, boxes and vents on the roof's middle, well inside the walls: a bare flat roof looks like an open box.
   const spots = (n: number, clear: number) => {
     const x0 = Math.min(...outline.map((p) => p[0])), x1 = Math.max(...outline.map((p) => p[0])), y0 = Math.min(...outline.map((p) => p[1])), y1 = Math.max(...outline.map((p) => p[1])), found: HousePoint[] = [];
     for (let k = 0; k < 90 && found.length < n; k++) {
@@ -217,7 +216,7 @@ export function autoHouse(b: Building, toward: P2 = [0, 1]): HouseSpec {
     }
     return found;
   };
-  if (!flat || !b.osmId) spots(small ? 1 : Math.min(8, 2 + Math.round(area / 160)), small ? 1.6 : 2.4).forEach((at, i) => things.push(
+  spots(small ? 1 : Math.min(8, 2 + Math.round(area / 160)), small ? 1.6 : 2.4).forEach((at, i) => things.push(
     old || small || !flat ? { kind: 'chimney', at, size: small ? [0.75, 0.6, 1.3] : [i % 2 ? 0.75 : 1.8, i % 2 ? 1.8 : 0.75, 1.35], material: 'chimney', cap: 'cap', pot: 'pot' }
       : i % 3 === 0 ? { kind: 'box', at, size: [2.6, 2.2, 1.9], material: 'wall', cap: 'cap' } : { kind: 'cowl', at, size: [0.55, 0.55, 0.9], material: 'cap' }));
 
