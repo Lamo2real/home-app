@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import type { HomeLayout, WindowView, WindowViewAngle, WindowViewTime } from '../../shared/contract';
-import { homeFor, isPhone, openPanel, recordSounds, settled, SHOTS, signedIn, sounds, storeReady, TAP, watchErrors } from './helpers';
+import { DAYLIGHT_OFF, homeFor, isPhone, openPanel, recordSounds, settled, SHOTS, signedIn, sounds, storeReady, TAP, watchErrors } from './helpers';
 import { expect, test, type Page, type TestInfo } from './test';
 
 /**
@@ -33,7 +33,7 @@ async function deployed(page: Page, seed: Kept[] = []): Promise<World> {
   await page.route('**/api/home', (r) => r.fulfill({ json: homeFor(w.layout) }));
   await page.route('**/api/scenes', (r) => r.fulfill({ json: { scenes: [] } }));
   await page.route('**/api/sky', (r) => r.fulfill({ status: 409, json: { error: { code: 'no_site', message: 'No site.' } } }));
-  await page.route('**/api/daylight**', (r) => r.fulfill({ status: 404, json: { error: { code: 'not_found', message: 'No.' } } }));
+  await page.route('**/api/daylight**', (r) => r.fulfill({ json: DAYLIGHT_OFF }));
   await page.route('**/api/layout', async (r) => {
     if (r.request().method() === 'PUT') { const b = r.request().postDataJSON() as HomeLayout; w.layout = { ...b, version: b.version + 1 }; }
     return r.fulfill({ json: w.layout });

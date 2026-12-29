@@ -5,7 +5,7 @@
 import { readFileSync } from 'node:fs';
 import type { Building, HomeLayout } from '../../shared/contract';
 import { fromEnu, planToEnu, type P2 } from '../src/lib/building';
-import { drawnAtRest, homeFor, isPhone, settled, SHOTS, signedIn, TILE } from './helpers';
+import { DAYLIGHT_OFF, drawnAtRest, homeFor, isPhone, settled, SHOTS, signedIn, TILE } from './helpers';
 import { expect, test, type Page } from './test';
 
 const SAMPLE = JSON.parse(readFileSync(new URL('../src/engine/demo-layout.json', import.meta.url), 'utf8')) as HomeLayout;
@@ -99,7 +99,7 @@ test('a home from the map: the map is asked only after a press in Settings, once
   await page.route('**/api/home', (r) => r.fulfill({ json: homeFor(layout) }));
   await page.route('**/api/scenes', (r) => r.fulfill({ json: { scenes: [] } }));
   await page.route('**/api/sky', (r) => r.fulfill({ json: { cloudCover: 100, directRadiation: 0, diffuseRadiation: 90, isDay: true, condition: 'snow', fetchedAt: new Date().toISOString(), stale: false } }));
-  await page.route('**/api/daylight', (r) => r.fulfill({ status: 404, json: { error: { code: 'not_found', message: 'None.' } } }));
+  await page.route('**/api/daylight', (r) => r.fulfill({ json: DAYLIGHT_OFF }));
   await page.route('**/api/layout', (r) => r.fulfill({ json: layout }));
   const open = { 'access-control-allow-origin': '*' };
   await page.route('https://overpass-api.de/api/interpreter', (r) => { asked.push(decodeURIComponent(r.request().postData() ?? '')); return r.fulfill({ json: map(), headers: open }); });
