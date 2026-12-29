@@ -229,6 +229,11 @@ export type Building = {
   origin: [number, number];        // the plan point where site.lat/lon is (the ground photo's pin)
   osmId?: string;                  // 'way/<id>' | 'relation/<id>'
   colour?: string;                 // v1.26: the walls' colour as the owner said it, '#rrggbb'
+  /**
+   * v1.32: the owner's answer to asking OpenStreetMap for the street round this building (this `osmId` only). true: every
+   * device signed in to the home may ask. false: taken back. Absent: never said.
+   */
+  streetOk?: boolean;
 };
 
 /** v1.4. lat/lon in degrees, WGS84, kept to 4 decimals. northDeg: clockwise angle (degrees) from plan "up" (-z) to true north; 0 = plan up is north. */

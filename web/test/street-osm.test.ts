@@ -77,3 +77,30 @@ describe('the map’s answer as a street', () => {
     for (const body of [null, {}, { elements: 'x' }, { elements: [] }, { elements: [null, 7, { type: 'way' }, { type: 'way', tags: { highway: 'residential' }, geometry: [{ lat: 'x' }] }] }]) expect(streetFromMap(body, SITE, HOME)).toBeNull();
   });
 });
+
+describe('the town far round (docs/STREET.md "Far away")', () => {
+  const block = (e: number, n: number, w: number) => ({ outer: box(e, n, w, w), inner: box(e + 12, n + 12, w - 24, w - 24) });
+  const court = (e: number, n: number, id: number) => { const b = block(e, n, 60); return { type: 'relation', id, tags: { type: 'multipolygon', building: 'apartments' }, members: [{ role: 'outer', geometry: ring(b.outer) }, { role: 'inner', geometry: ring(b.inner) }] }; };
+  const town = (elements: object[]) => streetFromMap({ elements: [road, ...elements] }, SITE, HOME)!;
+
+  it('asks for courtyard blocks, driving streets, parks, woods and water as far out as for houses', () => {
+    const q = streetQuery(SITE);
+    for (const what of ['relation["building"]["type"="multipolygon"]', 'way["leisure"="park"]', 'way["natural"~"^(wood|water)$"]', 'motorway|trunk']) expect(q.slice(q.indexOf(what)).match(/around:(\d+)/)![1], what).toBe(String(FAR_M));
+  });
+  it('builds a far courtyard block as its wings, so nothing roofs the yard over', () => {
+    const s = town([court(400, 400, 9)]);
+    expect(s.far).toHaveLength(4);
+    for (const f of s.far) expect(pointInRing([430, 430], f.ring)).toBe(false);
+  });
+  it('goes on past what was asked for, by the blocks of the outer part, and not round a lone house', () => {
+    const many = Array.from({ length: 60 }, (_, i) => ({ type: 'way', id: 100 + i, tags: { building: 'yes' }, geometry: ring(box(Math.cos(i) * (400 + i * 4), Math.sin(i) * (400 + i * 4))) }));
+    const s = town(many);
+    expect(s.far.length).toBeGreaterThan(60);
+    expect(Math.max(...s.far.map((f) => Math.hypot(...middle(f.ring))))).toBeGreaterThan(900);
+    expect(town(many.slice(0, 1)).far).toHaveLength(1);
+  });
+  it('gives a courtyard a lawn', () => {
+    const s = town([court(40, 40, 9)]);
+    expect(s.areas.some((a) => a.kind === 'grass' && pointInRing([70, 70], a.ring))).toBe(true);
+  });
+});

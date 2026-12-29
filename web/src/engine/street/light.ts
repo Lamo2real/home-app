@@ -390,9 +390,11 @@ export function outside(m: THREE.MeshStandardMaterial, light: StreetLight, p: Pa
     vec3 stIn = stSkyTo(stR, stOpen);
     reflectedLight.indirectSpecular += (${p.mirror}) * (0.04 + 0.96 * pow(1.0 - saturate(dot(geometryNormal, geometryViewDir)), 5.0)) * (${p.seen ?? 'stIn'})${p.road === undefined ? '' : ` * mix(${p.road.toFixed(2)}, 1.0, smoothstep(-0.55, -0.02, stR.y))`}; }` : ''}`)
       .replace('#include <tonemapping_fragment>', `
-  { float stD = length(vViewPosition) * stFar; gl_FragColor.rgb = mix(stHaze, gl_FragColor.rgb, exp(-stD * stD - stD * 0.12)); }
+  // From high up the air under you is thin: the town seen from far off stays a town and not a sheet of haze.
+  float stAway = max(length(vViewPosition) - 0.7 * max(cameraPosition.y - 60.0, 0.0), 0.0);
+  { float stD = stAway * stFar; gl_FragColor.rgb = mix(stHaze, gl_FragColor.rgb, exp(-stD * stD - stD * 0.12)); }
   #ifdef LT_LIT // from outside the town's own air lies between: past the home every street is paler and cooler than the one before it. Out of a room engine/light has it.
-  { float stOn = max(length(vViewPosition) - 145.0 - ${PAST}, 0.0), stBetween = 1.0 - exp(-stOn * mix(0.0005, 0.0018, stNight) * smoothstep(0.0, 120.0, stOn) * (1.0 - ltHome.w)); gl_FragColor.rgb = mix(gl_FragColor.rgb, stHaze * mix(vec3(0.93, 1.08, 1.24), vec3(0.95, 0.76, 0.58), stNight), stBetween); }
+  { float stOn = max(stAway - 145.0 - ${PAST}, 0.0), stBetween = 1.0 - exp(-stOn * mix(0.0005, 0.0018, stNight) * smoothstep(0.0, 120.0, stOn) * (1.0 - ltHome.w)); gl_FragColor.rgb = mix(gl_FragColor.rgb, stHaze * mix(vec3(0.93, 1.08, 1.24), vec3(0.95, 0.76, 0.58), stNight), stBetween); }
   #endif
   #include <tonemapping_fragment>`);
     f = f.replace('#include <color_fragment>', `#include <color_fragment>\n${p.color ?? ''}

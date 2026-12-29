@@ -1,12 +1,13 @@
 /**
  * Which street stands round the home (docs/STREET.md "Where it comes from"), best first: the one in the owner's place
  * pack; in the sample home its made-up one; for a building found on the map, what OpenStreetMap knows round it, but
- * only after the owner said yes (lib/street-yes.ts). That is asked for once and kept on this device, so the map is not
- * asked again on every visit. Nothing waits for a street, and no street is never an error: the building then stands on
+ * only after the owner said yes (lib/street-yes.ts). What the map said is kept on this device, so it is not asked
+ * again on every visit. Nothing waits for a street, and no street is never an error: the building then stands on
  * its own ground.
  */
 import type { Building, Site } from '../../../shared/contract';
 import { buildingHeights, planToEnu, type P2 } from './building';
+import { readItem, writeItem } from './storage';
 import { fitStreet, moveStreet, readStreet, type StreetSpec } from './street-spec';
 
 /** The street of the owner's place pack as it was sent, and how to open one of the pack's pictures by its name. */
@@ -50,24 +51,53 @@ async function withPictures(raw: unknown, open: PlaceStreet['picture']): Promise
 // ---------- the map, once ----------
 
 /** Raise it when lib/street-osm.ts reads the map differently: kept streets are then made anew. */
-const RULES = 1;
-const KEEP_MS = 90 * 24 * 3600_000, AGAIN_MS = 10 * 60_000;
+export const RULES = 2;
+const KEEP_MS = 90 * 24 * 3600_000;
+/** After a "no" the map is left alone this long. */
+export const AGAIN_MS = 10 * 60_000;
+/** When the map last did not answer: kept on the device too, so a reload does not ask at once. */
+const FAILED_KEY = 'lumen.streetFailed';
 let failedAt = -Infinity;
+const lastFailed = () => Math.max(failedAt, Number(readItem(FAILED_KEY)) || -Infinity);
+const noteFailed = (at: number) => { failedAt = at; writeItem(FAILED_KEY, String(at)); };
+
+/** Questions on their way, by what they ask: two who want the same street share one, and it stops when both leave. */
+type Flight = { answer: Promise<unknown>; stop: AbortController; waiting: number };
+const flying = new Map<string, Flight>();
+function askOnce(key: string, ask: (signal: AbortSignal) => Promise<unknown>, signal?: AbortSignal): Promise<unknown> {
+  const gone = () => new DOMException('Aborted', 'AbortError');
+  if (signal?.aborted) return Promise.reject(gone());
+  let found = flying.get(key);
+  if (!found) {
+    const stop = new AbortController();
+    const made: Flight = found = { stop, waiting: 0, answer: ask(stop.signal).finally(() => { if (flying.get(key) === made) flying.delete(key); }) };
+    flying.set(key, made);
+  }
+  const flight = found;
+  flight.waiting++;
+  return new Promise((done, fail) => {
+    const leave = () => { fail(gone()); if (--flight.waiting === 0) { flying.delete(key); flight.stop.abort(); } };
+    signal?.addEventListener('abort', leave, { once: true });
+    void flight.answer.then(done, fail).finally(() => signal?.removeEventListener('abort', leave));
+  });
+}
 
 async function fromMap(osmId: string, site: StreetWish['site'], home: { outline: P2[]; holes: P2[][]; top: number; osmId: string }, { fetch, signal, now = Date.now }: Ways): Promise<unknown> {
   const key = [RULES, osmId, site.lat.toFixed(5), site.lon.toFixed(5), home.top.toFixed(1)].join('|'), kept = await keptStreet(key);
   if (kept && now() - kept.at < KEEP_MS) return kept.street;
   // The map is a free service for everybody: after a "no" it is left alone for a while.
-  if (now() - failedAt < AGAIN_MS) return kept?.street ?? null;
-  try {
-    const { askMap, streetFromMap } = await import('./street-osm'), street = streetFromMap(await askMap(site, { fetch, signal }), site, home);
-    void keepStreet(key, { at: now(), street });
-    return street;
-  } catch (e) {
-    if ((e as Error)?.name === 'AbortError') throw e;
-    failedAt = now();
-    return kept?.street ?? null;
-  }
+  if (now() - lastFailed() < AGAIN_MS) return kept?.street ?? null;
+  return askOnce(key, async (stop) => {
+    try {
+      const { askMap, streetFromMap } = await import('./street-osm'), street = streetFromMap(await askMap(site, { fetch, signal: stop }), site, home);
+      void keepStreet(key, { at: now(), street });
+      return street;
+    } catch (e) {
+      if (stop.aborted || (e as Error)?.name === 'AbortError') throw e;
+      noteFailed(now());
+      return kept?.street ?? null;
+    }
+  }, signal);
 }
 
 /** Forgotten when somebody else signs in (lib/account.ts). */
@@ -106,4 +136,7 @@ const keepStreet = (key: string, v: Kept) => device('readwrite', (s) => { s.clea
 /** The owner took the yes back: what the map said goes too. */
 export const forgetStreet = () => device('readwrite', (s) => s.clear());
 
-export function resetStreetForTests(): void { failedAt = -Infinity; }
+/** Whether the last question to the map got no answer (a place with no street is an answer). */
+export const mapIsSilent = (now = Date.now()): boolean => now - lastFailed() < AGAIN_MS;
+
+export function resetStreetForTests(): void { failedAt = -Infinity; writeItem(FAILED_KEY, null); flying.clear(); }

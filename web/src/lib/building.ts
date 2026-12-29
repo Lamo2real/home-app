@@ -403,6 +403,7 @@ export function cleanBuilding(v: unknown): Building | undefined {
   if (o.osmId !== undefined) b.osmId = o.osmId as string;
   // A colour that isn't one is left out; the building stays.
   if (typeof o.colour === 'string' && /^#[0-9a-f]{6}$/.test(o.colour)) b.colour = o.colour;
+  if (typeof o.streetOk === 'boolean') b.streetOk = o.streetOk;
   return b;
 }
 

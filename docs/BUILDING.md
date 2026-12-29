@@ -200,7 +200,7 @@ door-high one becomes an ordinary window. The neighbours' balconies stay.
 | What | From | When | Kept |
 |---|---|---|---|
 | Building outlines, floors, height, roof shape, colour | OpenStreetMap, through the Overpass API (`overpass-api.de`, ODbL) | Only when **Find my building** is pressed, or your home's place is saved | The chosen outline, in plan metres, in the layout (below). Names and addresses from the map are never kept |
-| The street round the building (docs/STREET.md) | OpenStreetMap, the same server | Only after your home's place is saved, or **Find the street around my home** is pressed (and only when no place pack brings a street). The yes is kept on this device, for that building | On this device for 90 days, without names or addresses |
+| The street round the building (docs/STREET.md) | OpenStreetMap, the same server | Only after your home's place is saved, or **Find the street around my home** is pressed (and only when no place pack brings a street). The yes is kept with the home, for that building, so every device has it | On this device for 90 days, without names or addresses |
 | The photo from above | Esri World Imagery tiles (`server.arcgisonline.com`) | Settings map, and once per app start in the building view | Not by Lumen (the browser's own cache) |
 | How sharp Esri's photo is there | Esri's source table (`World_Imagery/MapServer/identify`, the same host) | Once per app start in the building view | Not kept |
 
@@ -262,8 +262,9 @@ Keeping things in step:
 - **The ground is lit like the house**, by the same sun, sky and street lamps, and the house's shadow falls on it.
 - **Grounded:** a contact shadow round the foot, 0.48 dark at the wall and gone 5.5 m out (`contactStrip`: bands of a
   strip, not a picture, so it is as sharp from 300 m as up close).
-- **A flat roof made from the map** wears the photo from above, when the sharpest layer that covers all of it is a real
-  photo: then what stands on it is what really stands there.
+- **A flat roof made from the map** takes only its colour from the photo from above, when the sharpest layer that covers
+  all of it is a real photo. The photo is read very coarsely and mixed with the roof's own felt, and chimneys and vents
+  stand on it, so no blurred picture lies in the roof.
 - **Credit:** Esri's credit and the outline's sit on a quiet, nearly solid plate at the bottom left, readable
   (4.5:1 or better) over any part of the photo.
 - **Your home button** stands over the roof. A thin stem comes down from it to the wall between the middle of your
