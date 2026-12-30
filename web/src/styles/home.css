@@ -640,6 +640,7 @@ body:has(.tod[data-open='true']) .sky-row { visibility: hidden; }
 .calm-rows .tod-row { min-height: 54px; padding-inline: 8px; }
 .calm-tods { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding-top: 12px; box-shadow: var(--sh-row); & h3 { grid-column: 1 / -1; font-size: var(--fs-m); font-weight: 620; } }
 .calm-tod { display: grid; justify-items: center; align-content: center; gap: 3px; min-height: 58px; border-radius: 12px; background: var(--groove); font-size: var(--fs-s); font-weight: 600; &[aria-pressed='true'] { background: var(--mat-enamel); color: var(--on-enamel); box-shadow: var(--sh-enamel); } }
+.calm-sheet .sky-row .scope-note { max-width: none; flex-wrap: wrap; }
 .calm-sheet .sky-row { position: static; display: grid; padding: 0; & .sky-card { position: static; width: auto; max-height: none; margin-top: 8px; padding: 12px; } }
 
 /* ---------- "Undo" after a change ---------- */

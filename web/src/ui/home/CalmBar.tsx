@@ -10,9 +10,10 @@ import type { LiveView } from '../../state/live';
 import { askForCard } from '../../lib/daylight';
 import { afterStepOut, dropCardStep } from '../../lib/home-history';
 import { AutoKey } from '../AutoKey';
-import { navigate, useAppStore } from '../context';
+import { liveSelected } from '../../state/store';
+import { navigate, useApp, useAppStore } from '../context';
 import { useSheetKeys } from '../room/SheetOver';
-import { SkyReadout } from '../SkyReadout';
+import { LivePrompt, SkyReadout } from '../SkyReadout';
 import { TimeOfDayKeys } from '../TimeOfDayMenu';
 import { GetAppRow } from '../Welcome';
 import { ShortcutTiles } from './ShortcutTiles';
@@ -43,6 +44,8 @@ export type CalmBarProps = {
 
 export function CalmBar(p: CalmBarProps) {
   const store = useAppStore();
+  /** Now is chosen and nobody has said where the home is: More says so, with the way there. */
+  const lost = useApp((s) => liveSelected(s) && !s.layout.site);
   const [open, setOpen] = useState<Open>(null);
   const scenesKey = useRef<HTMLButtonElement>(null);
   // The owner's buttons are read before the sheet asks for them.
@@ -92,7 +95,7 @@ export function CalmBar(p: CalmBarProps) {
             <GetAppRow row={row} />
           </div>
           <TimeOfDayKeys view={p.view} go={(what) => go(what)()} />
-          {p.view && <SkyReadout view={p.view} />}
+          {p.view ? <SkyReadout view={p.view} /> : lost && <LivePrompt />}
         </CalmSheet>
       )}
     </>

@@ -67,7 +67,7 @@ export async function scenes(page: Page): Promise<Locator> {
 
 /** Closes what a phone's bar opened; nothing where nothing is open. */
 export async function closeSheet(page: Page) {
-  const x = page.locator('.calm-sheet').getByRole('button', { name: 'Close' });
+  const x = page.locator('.calm-sheet-head').getByRole('button', { name: 'Close' });
   if (await x.isVisible()) await x.click();
   await expect(page.locator('.calm-sheet')).toHaveCount(0);
 }

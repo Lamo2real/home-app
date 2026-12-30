@@ -226,7 +226,7 @@
    is given the room of its widest letters (3.2 rem, a wide font) and 30 px of dot and air, so both know its width. */
 @media (max-width: 479px) {
   .main[data-home] > .toast.offline[data-small] { justify-content: center; min-width: calc(3.2rem + 30px); }
-  .main[data-home]:has(> .toast.offline[data-small]) .sky-row { padding-left: calc(var(--gutter-p) + 3.2rem + 32px); }
+  .main[data-home]:has(> .toast.offline[data-small]) .stage > .sky-row { padding-left: calc(var(--gutter-p) + 3.2rem + 32px); }
 }
 .main:has(> .plan) > .toast.offline { top: calc(10px + var(--plan-bar-h, 110px) + 8px + var(--safe-t)); }
 @media (min-width: 768px) { .main:has(> .plan) > .toast.offline { top: calc(14px + var(--plan-bar-h, 58px) + 66px + var(--safe-t)); } }
