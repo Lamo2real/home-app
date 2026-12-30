@@ -38,6 +38,8 @@ function Key({ visible, unlinked, sayAt }: Props & { unlinked: boolean }) {
   const [failed, setFailed] = useState(false);
   const [fresh, setFresh] = useState(0);
   useEffect(() => { if (!fresh) return; const t = setTimeout(() => setFresh(0), SAY_MS); return () => clearTimeout(t); }, [fresh]);
+  // On a phone the words lie over the top row: a failure goes again too.
+  useEffect(() => { if (!sayAt || !failed) return; const t = setTimeout(() => setFailed(false), SAY_MS); return () => clearTimeout(t); }, [sayAt, failed]);
 
   const on = pressed ?? !!data?.settings.auto;
   const why = data ? whyNot(data.status, unlinked) : null;

@@ -126,16 +126,16 @@ export function aimDown(polar: number, dist: number, fit: number, half: number):
 /** How much this is the view from the street, 0..1: from the air you may go as near as you like, down here the houses across the street would stand in the picture. */
 export const fromStreet = (polar: number): number => THREE.MathUtils.smoothstep(polar, 1, 1.09);
 /** Outside, what the bars leave free: under the keys and over the shelf of scenes, a little in from the sides. */
-export function outsideInsets(w: number, h = Infinity, row = 0): FitInsets {
+export function outsideInsets(w: number, h = Infinity, row = 0, bar = 0): FitInsets {
   const ins = fitInsets(w, h, 0, row);
-  if (w < 480 && h > w) return { l: 14, r: 14, t: ins.t - 10, b: ins.b - 10 };
+  if (w < 480 && h > w) return { l: 14, r: 14, t: Math.max(ins.t - 10, bar + 8), b: ins.b - 10 };
   return { l: 14, r: 14, t: Math.max(12, ins.t - 72), b: Math.max(12, ins.b - 10) };
 }
 
 /** From the air on a computer: room over the roof for the home's own sign; the lower shelf of scenes out here gives back that and more, so the building is as large as it can be whole. */
 const SIGN = 40, SHELF = 62;
-export function airInsets(w: number, h: number, polar: number, row = 0): FitInsets {
-  const ins = outsideInsets(w, h, row), up = w < 768 || h <= LOW ? 0 : 1 - fromStreet(polar);
+export function airInsets(w: number, h: number, polar: number, row = 0, bar = 0): FitInsets {
+  const ins = outsideInsets(w, h, row, bar), up = w < 768 || h <= LOW ? 0 : 1 - fromStreet(polar);
   return { ...ins, t: ins.t + SIGN * up, b: ins.b - SHELF * up };
 }
 

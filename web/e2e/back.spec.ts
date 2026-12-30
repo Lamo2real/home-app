@@ -322,3 +322,24 @@ test('high contrast mode leaves the colour beads their own colours', async ({ pa
   expect(looks.filter((l) => l === 'none')).toEqual([]);
   expect(new Set(looks).size).toBe(8);
 });
+
+test('on an upright phone Back closes what the bar opened, and a page opened from it leaves no dead step', async ({ page }, info) => {
+  test.skip(!isPhone(info), 'the bar is a phone\u2019s');
+  await page.goto('/rooms?demo=1');
+  await page.locator('nav.tabbar').getByRole('button', { name: 'Home' }).click();
+  await homeUp(page);
+  await page.locator('.calm-more').click();
+  await expect(page.locator('.calm-sheet')).toBeVisible();
+  await page.goBack();
+  await expect(page.locator('.calm-sheet')).toHaveCount(0);
+  await expect(page.locator('.calm-bar')).toBeVisible();
+  // To a page of its own and back: one Back each.
+  await page.locator('.calm-more').click();
+  await page.getByRole('button', { name: 'Settings for automatic lamps' }).click();
+  await expect(page).toHaveURL(/\/settings\/sun/);
+  await page.goBack();
+  await expect(page.locator('.calm-bar')).toBeVisible();
+  await expect(page.locator('.calm-sheet')).toHaveCount(0);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/rooms/);
+});

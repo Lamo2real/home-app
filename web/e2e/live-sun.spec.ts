@@ -125,11 +125,11 @@ for (const scene of [
     // The key says it in a few plain words on every screen; its card has the numbers.
     const calm = await openMore(page);
     await expect(readout(page)).toHaveText(scene.short);
+    await expect(page.locator('.sky-chip')).toHaveAttribute('data-sun', scene.sun);
     await page.locator('.sky-chip').click();
     await expect(page.locator('.sky-card-sub')).toHaveText(scene.text);
     await page.keyboard.press('Escape');
     await expect(page.locator('.sky-card')).toHaveCount(0);
-    await expect(page.locator('.sky-chip')).toHaveAttribute('data-sun', scene.sun);
     expect(api.skyCalls).toBeGreaterThanOrEqual(1);
     if (calm) await closeSheet(page);
     await liveDrawn(page);

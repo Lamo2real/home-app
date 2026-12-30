@@ -426,18 +426,24 @@ test('in a narrow window the keys on Home stay small and the sun line keeps off 
   }
 });
 
-test('opened on the building in the narrowest window, the home\'s sign is clear of the sun line', async ({ page }, info) => {
+test('opened on the building in the narrowest window, the home\'s sign is clear of the keys', async ({ page }, info) => {
   test.skip(isPhone(info), 'a computer window made narrow');
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.addInitScript(() => localStorage.setItem('lumen.startView', 'building'));
   await page.setViewportSize({ width: 320, height: 568 });
   await page.goto('/?demo=1');
   await expect(page.locator('.building-home')).toBeEnabled();
-  const sign = page.locator('.building-home .room-tag-pill'), sun = page.locator('.sky-chip');
-  await expect(sun).toBeVisible();
-  await page.waitForTimeout(1_000); // (the camera and the sun's line come to rest)
-  const a = (await sign.boundingBox())!, b = (await sun.boundingBox())!;
-  expect(a.y >= b.y + b.height || a.y + a.height <= b.y || a.x >= b.x + b.width || b.x >= a.x + a.width, JSON.stringify({ a, b })).toBe(true);
+  // So narrow, Home is the phone's: the sun's line is under More, and the sign keeps off the top row and the bar.
+  await expect(page.locator('.calm-bar')).toBeVisible();
+  await expect(page.locator('.sky-chip')).toHaveCount(0);
+  await page.waitForTimeout(1_000); // (the camera comes to rest)
+  const a = (await page.locator('.building-home .room-tag-pill').boundingBox())!;
+  const keys = await page.locator('.topbar .chip:visible, .calm-bar').all();
+  expect(keys.length).toBeGreaterThanOrEqual(2);
+  for (const key of keys) {
+    const b = (await key.boundingBox())!;
+    expect(a.y >= b.y + b.height || a.y + a.height <= b.y || a.x >= b.x + b.width || b.x >= a.x + a.width, JSON.stringify({ a, b })).toBe(true);
+  }
 });
 
 test('in a narrow window with wide letters no key on Home runs off the side', async ({ page }, info) => {

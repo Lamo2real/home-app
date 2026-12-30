@@ -534,7 +534,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
     const boxes = (what: string): Box[] => [...stage.querySelectorAll<HTMLElement>(what)]
       .map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0)
       .map((r) => ({ l: r.left - f.left - 4, r: r.right - f.left + 4, t: r.top - f.top - 4, b: r.bottom - f.top + 4 }));
-    const bars = boxes('.topbar > :not(.spacer):not(.views):not(.auto-line), .topbar .auto-line > *, .topbar .views > :not(.more), .more-key, .sky-row, .scenebar-wrap > :not(.tod-scrim, .calm-sheet)'), panel = boxes('.inspector')[0] ?? null;
+    const bars = boxes('.topbar > :not(.spacer):not(.views):not(.auto-line), .topbar .auto-line > *, .topbar .views > :not(.more), .more-key, :scope > .sky-row, .scenebar-wrap > :not(.tod-scrim, .calm-sheet)'), panel = boxes('.inspector')[0] ?? null;
     const box = { l: 8, t: 8, r: host.clientWidth - 8, b: host.clientHeight - 8 };
     // Lamps keep out of the bars that go all the way across: the keys at the top and the shelf below. Not out of an open
     // panel: what lies behind it stays there, or a phone's sheet would push half the home's lamps into one row.
@@ -542,7 +542,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
     const bar = stage.querySelector('.topbar')?.getBoundingClientRect();
     const top = bar && bar.height > 0 && !keysAtSides(stage.querySelector('.topbar')!) ? bar.bottom - f.top + 4 : 0;
     const low = bars.filter((b) => b.t > host.clientHeight * 0.4 && wide(b)).reduce((n, b) => Math.min(n, b.t), host.clientHeight);
-    roomFor.current = { at: performance.now(), blocks: panel ? [...bars, panel] : bars, panel, sun: boxes('.sky-chip')[0] ?? null, names: box, lamps: { l: 24, r: host.clientWidth - 24, t: Math.max(24, top + 24), b: Math.max(top + 60, low - 24) } };
+    roomFor.current = { at: performance.now(), blocks: panel ? [...bars, panel] : bars, panel, sun: boxes(':scope > .sky-row .sky-chip')[0] ?? null, names: box, lamps: { l: 24, r: host.clientWidth - 24, t: Math.max(24, top + 24), b: Math.max(top + 60, low - 24) } };
     return roomFor.current;
   }
 
@@ -812,7 +812,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
   // Walking on a phone held upright the shelf is folded into one button, so the room fills the screen (docs/WALK.md "On a phone").
   const tallPhone = useTallPhone(), [shelfOpen, setShelfOpen] = useState(false), folds = isWalking && tallPhone, shelf = !folds || shelfOpen;
   /** A phone held upright, not walking: one bar, and the rest behind its keys (ui/home/CalmBar.tsx). */
-  const calm = tallPhone && !isWalking && !editMode;
+  const calm = tallPhone && !walking && !editMode;
   // How many whole pictures the shelf has room for; it is measured again when a panel opens beside it.
   const [cards, setCards] = useState(0), wrapWatch = useRef<ResizeObserver | null>(null), sceneCount = shelfScenes.length;
   const wrapEl = useRef<HTMLDivElement | null>(null);

@@ -1473,7 +1473,7 @@ export async function createHouse(
     const polar = Math.min(controls.maxPolarAngle, Math.acos(THREE.MathUtils.clamp(at.y / Math.max(far, 1e-3), -1, 1))), low = fromStreet(polar);
     let down = aimDown(polar, far, outsideFit, (max.y - min.y) / 2);
     controls.minDistance = 4;
-    const azimuth = Math.atan2(at.x, at.z), key = [polar, azimuth, canvas.clientWidth || el.clientWidth, canvas.clientHeight || el.clientHeight].map((v) => v.toFixed(3)).join();
+    const azimuth = Math.atan2(at.x, at.z), key = [polar, azimuth, canvas.clientWidth || el.clientWidth, canvas.clientHeight || el.clientHeight, barTo, rowPx].map((v) => v.toFixed(3)).join();
     if (upright?.key !== key) upright = { key, fit: wholeFrom(polar, azimuth) };
     const fit = upright.fit;
     if (fit) {
@@ -1500,7 +1500,7 @@ export async function createHouse(
   /** The building and what stands on its roofs between the bars, seen from this way. */
   function wholeFrom(polar: number, azimuth: number) {
     const w = canvas.clientWidth || el.clientWidth, h = canvas.clientHeight || el.clientHeight, b = building!, air = fromStreet(polar) < 1;
-    return fitUpright(ui.plain(), w, h, b.bounds.getCenter(new THREE.Vector3()), polar, azimuth, air ? [...b.corners, ...b.onTop.flat()] : b.corners, airInsets(w, h, polar, rowPx));
+    return fitUpright(ui.plain(), w, h, b.bounds.getCenter(new THREE.Vector3()), polar, azimuth, air ? [...b.corners, ...b.onTop.flat()] : b.corners, airInsets(w, h, polar, rowPx, barTo));
   }
 
   /** The whole building on screen, from the home's own side (so its floor faces you), a little low so the walls show. */

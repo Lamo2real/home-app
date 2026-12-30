@@ -8,7 +8,7 @@ import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'rea
 import { flushSync } from 'react-dom';
 import type { LiveView } from '../../state/live';
 import { askForCard } from '../../lib/daylight';
-import { afterStepOut } from '../../lib/home-history';
+import { afterStepOut, dropCardStep } from '../../lib/home-history';
 import { AutoKey } from '../AutoKey';
 import { navigate, useAppStore } from '../context';
 import { useSheetKeys } from '../room/SheetOver';
@@ -50,7 +50,7 @@ export function CalmBar(p: CalmBarProps) {
   useEffect(() => { if (!p.visible) setOpen(null); }, [p.visible]);
   const close = () => setOpen(null);
   // Closed first, with its step for Back: what the row does may open a page of its own.
-  const go = (what: () => void) => () => { flushSync(close); if (!afterStepOut(what)) what(); };
+  const go = (what: () => void) => () => { flushSync(close); dropCardStep(); if (!afterStepOut(what)) what(); };
   const row: MenuRow = (Icon, name, says, label, act) => (
     <button type="button" className="tod-row" aria-label={label} onClick={go(act)}>
       <Icon className="tod-row-icon" size={22} strokeWidth={1.8} aria-hidden="true" />

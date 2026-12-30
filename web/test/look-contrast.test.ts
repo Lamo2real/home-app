@@ -93,7 +93,7 @@ it('the page is as tall as the phone says it is: taller, and one launch in ten o
   expect(stylesheet('base')).toContain('html, body, #root { height: 100%; }');
   // Only the page under the installed app is as tall as the screen (iOS gives the whole screen only then). What holds the app
   // is never given a height: it is held at the edges of what is really seen, so the tab bar is never cut off.
-  const own = '@media (display-mode: standalone) { html { min-height: 100lvh; } #root { position: fixed; inset: 0; height: auto; } }';
+  const own = '@media (display-mode: standalone) { html { min-height: 100lvh; } #root { position: fixed; inset: 0; height: auto; overflow: auto; overscroll-behavior: none; } }';
   expect(stylesheet('base')).toContain(own);
   for (const f of ['light', 'base', 'shell', 'app']) expect(stylesheet(f).replace(own, ''), f).not.toMatch(/\b(?:html|body|#root)\b[^{}]*\{[^}]*height:\s*\d+(?:l|s|d)?vh/);
 });

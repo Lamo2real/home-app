@@ -114,7 +114,12 @@ test('a phone’s time of day is six keys under More: Now first, one pressed, 48
   await tod('Now').click();
   await expect(pressed).toHaveText('Now');
   await sheet.locator('.sky-chip').click();
-  await expect(page.getByRole('dialog', { name: 'Live sky' })).toBeVisible();
+  const card = page.getByRole('dialog', { name: 'Live sky' });
+  await expect(card).toBeVisible();
+  // The card's own cross closes the card alone; then the sheet's.
+  await card.getByRole('button', { name: 'Close' }).click();
+  await expect(card).toHaveCount(0);
+  await expect(sheet).toBeVisible();
   await closeSheet(page);
 });
 
