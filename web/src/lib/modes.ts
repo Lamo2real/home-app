@@ -3,6 +3,7 @@
  * a draft the form edits, turned into an AppScene to save, and back again to edit; the suggestions; the
  * "use how my lights are now" capture. The store saves and applies; the page only draws this.
  */
+import { bulbsOf } from './bulbs';
 import type {
   AppScene, GradientMode, HomeLayout, HomeState, Light, LightEffect, LightTarget, ReadyScene, Room, SceneFolder, XY,
 } from '../../../shared/contract';
@@ -253,7 +254,7 @@ export function tvSideLights(layout: HomeLayout | null): string[] {
   for (const fx of layout.fixtures) {
     if (!fx.hueLightId) continue;
     const near = tvs.some((tv) => Math.hypot(tv.position[0] - fx.position[0], tv.position[2] - fx.position[2]) <= TV_SIDE_METRES);
-    if (near) out.add(fx.hueLightId);
+    if (near) for (const id of bulbsOf(fx)) out.add(id);
   }
   return [...out];
 }

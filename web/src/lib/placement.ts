@@ -1,4 +1,5 @@
 /** Matches Hue rooms and lights to the layout's rooms and lamps (docs/LIGHT-TYPES.md "Hue", CONTRACT.md §5). */
+import { bulbsOf } from './bulbs';
 import { furnitureBody, inWall, lampBody, together, wallSolids } from './clash';
 import type { Fixture, FixtureKind, HomeLayout, HomeState, LayoutRoom, Light, Room } from '../../../shared/contract';
 import { fixtureKindForArchetype, lampKind } from './catalog';
@@ -29,7 +30,7 @@ export function matchRooms(layout: HomeLayout, home: HomeState): Map<string, Lay
 
 /** The Hue lights no lamp on the plan shows, room by room in the Hue app's order, lamps with no room last. */
 export function unplacedLights(layout: HomeLayout, home: HomeState): Light[] {
-  const placed = new Set(layout.fixtures.map((f) => f.hueLightId));
+  const placed = new Set(layout.fixtures.flatMap(bulbsOf));
   const at = (l: Light) => { const i = home.rooms.findIndex((r) => r.id === l.roomId); return i < 0 ? home.rooms.length : i; };
   return home.lights.filter((l) => !placed.has(l.id)).sort((a, b) => at(a) - at(b));
 }
@@ -70,7 +71,7 @@ function freeSpot(room: LayoutRoom, taken: readonly Fixture[], clear: (p: Point)
  */
 export function asPlaced(layout: HomeLayout, f: Fixture): boolean {
   const room = layout.rooms.find((r) => r.id === f.roomId);
-  const set = [f.tilt, f.length, f.arms, f.heads, f.shade, f.group].some((v) => v !== undefined) || f.locked;
+  const set = [f.bulbs, f.tilt, f.length, f.arms, f.heads, f.shade, f.group].some((v) => v !== undefined) || f.locked;
   if (!room || !f.id.startsWith('f-') || set || f.position[1] !== lampKind(f.kind).height) return false;
   const is = (at: Point, rotation = 0) => f.position[0] === at[0] && f.position[2] === at[1] && (f.rotation ?? 0) === rotation;
   for (const radius of [wide, tight]) {
@@ -95,15 +96,18 @@ export function placeLights(
 ): { layout: HomeLayout; changed: boolean } {
   const next: HomeLayout = structuredClone(layout);
   const rooms = matchRooms(next, home);
-  const linked = new Set(next.fixtures.map((f) => f.hueLightId).filter(Boolean));
+  const linked = new Set(next.fixtures.flatMap(bulbsOf));
   const known = new Set(home.lights.map((l) => l.id));
   let changed = false;
 
   // Forget links to lights that no longer exist on the bridge.
   for (const f of next.fixtures) {
-    if (f.hueLightId && !known.has(f.hueLightId) && !f.hueLightId.startsWith('demo-')) {
-      delete f.hueLightId; changed = true;
-    }
+    const ids = bulbsOf(f);
+    const left = ids.filter((id) => known.has(id) || id.startsWith('demo-'));
+    if (left.length === ids.length) continue;
+    delete f.hueLightId; delete f.bulbs; changed = true;
+    if (left.length) f.hueLightId = left[0];
+    if (left.length > 1) f.bulbs = left.slice(1);
   }
 
   for (const light of home.lights) {
@@ -146,7 +150,7 @@ export function unlinkedCopy(layout: HomeLayout): HomeLayout {
   const next = structuredClone(layout);
   next.version = 0;
   next.name = 'My apartment';
-  for (const f of next.fixtures) delete f.hueLightId;
+  for (const f of next.fixtures) { delete f.hueLightId; delete f.bulbs; }
   for (const r of next.rooms) delete r.hueRoomId;
   return next;
 }

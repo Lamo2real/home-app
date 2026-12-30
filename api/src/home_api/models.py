@@ -314,6 +314,8 @@ class Fixture(_In):
     room_id: LayoutId
     position: Point3
     hue_light_id: LayoutId | None = None
+    # v1.34: the other Hue lights in this same lamp, beside hue_light_id.
+    bulbs: Annotated[list[LayoutId], Field(min_length=1, max_length=11)] | None = None
     rotation: Annotated[float, Field(ge=-360, le=360, allow_inf_nan=False)] | None = None
     tilt: Annotated[float, Field(ge=0, le=90, allow_inf_nan=False)] | None = None
     length: Annotated[float, Field(ge=0.1, le=20, allow_inf_nan=False)] | None = None
@@ -334,9 +336,14 @@ class Fixture(_In):
                     "{field} does not apply to a {kind} light",
                     {"field": field, "kind": self.kind},
                 )
-        for field in ("rotation", "tilt", "length", "arms", "heads"):
+        for field in ("rotation", "tilt", "length", "arms", "heads", "bulbs"):
             if field in self.model_fields_set and getattr(self, field) is None:
                 raise ValueError(f"{field} cannot be null")
+        if self.bulbs is not None:
+            if self.hue_light_id is None:
+                raise ValueError("bulbs need a hueLightId")
+            if len({self.hue_light_id, *self.bulbs}) != len(self.bulbs) + 1:
+                raise ValueError("bulbs must name each light once, and not the hueLightId")
         if self.length is not None:
             lo, hi = LENGTH_RANGE[self.kind]
             if not lo <= self.length <= hi:
@@ -456,6 +463,14 @@ class HomeLayout(_In):
         opening_ids = [o.id for w in self.walls for o in w.openings or [] if o.id]
         if len(set(opening_ids)) != len(opening_ids):
             raise ValueError("duplicate id in walls.openings")
+        return self
+
+    @model_validator(mode="after")
+    def _a_bulb_is_in_one_lamp(self) -> HomeLayout:
+        for lamp in self.fixtures:
+            for bulb in lamp.bulbs or []:
+                if any(o is not lamp and (bulb == o.hue_light_id or bulb in (o.bulbs or [])) for o in self.fixtures):
+                    raise ValueError(f"light {bulb!r} is in two lamps")
         return self
 
     def window_ids(self) -> set[str]:
@@ -666,6 +681,8 @@ class DaylightSettings(BaseModel):
     brightness: Annotated[int, Field(ge=20, le=100, strict=True)] = 70
     auto: Annotated[bool, Field(strict=True)] = False  # v1.33: lamps that are on follow the day
     time_zone: TimeZone | None = None  # v1.33
+    # v1.34: the lamps picked for Automatic. None: every lamp of room_ids.
+    light_ids: Annotated[list[Id], Field(max_length=200)] | None = None
 
     @property
     def active(self) -> bool:
@@ -681,6 +698,8 @@ class DaylightSettings(BaseModel):
         }
         if self.time_zone is not None:
             out["timeZone"] = self.time_zone
+        if self.light_ids is not None:
+            out["lightIds"] = self.light_ids
         return out
 
 

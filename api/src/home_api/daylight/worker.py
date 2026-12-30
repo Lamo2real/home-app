@@ -130,7 +130,9 @@ def run_once(svc: Services, port_factory: Callable[[], LampsPort], sky: SkyReade
     try:
         used = _used_today(svc, settings, site)
         reader = sky or sky_reader(svc)
-        out = _step(svc, state, settings.brightness, settings.room_ids, site, port_factory, reader, used)
+        out = _step(
+            svc, state, settings.brightness, settings.room_ids, settings.light_ids, site, port_factory, reader, used
+        )
     finally:
         state.last_run_at = svc.clock.now()
         store.save_state(state)
@@ -149,6 +151,7 @@ def _step(
     state: State,
     top: int,
     room_ids: list[str] | None,
+    light_ids: list[str] | None,
     site: Site,
     port_factory: Callable[[], LampsPort],
     sky: SkyReader,
@@ -203,7 +206,7 @@ def _step(
     try:
         lamps = port.read(state.last_command_at or 0.0, with_rooms=not state.rooms_read)
         state.rooms_read = True
-        plan = decide([x for x in lamps if x.id not in used], state.lamps, level, float(top), room_ids)
+        plan = decide([x for x in lamps if x.id not in used], state.lamps, level, float(top), room_ids, light_ids)
         commands = plan.commands[: max(0, DAILY_HUE_CALLS - state.calls - (port.calls - before))]
         oks = port.send(commands) if commands else []
     except HueBusy:
@@ -238,7 +241,7 @@ def _step(
         state.last_command_at = now
     if failed == 0:
         state.acted_level = level
-    in_scope = sum(1 for lamp in lamps if selected(lamp, room_ids))
+    in_scope = sum(1 for lamp in lamps if selected(lamp, room_ids, light_ids))
     return Outcome(
         "following" if level < 1 else "done",
         level,
@@ -378,6 +381,7 @@ def _auto_look(
                 coarse=memory.calls > AUTO_COARSE_CALLS,
             ),
             settings.room_ids,
+            settings.light_ids,
         )
         commands = plan.commands[: max(0, AUTO_DAILY_CALLS - memory.calls - (port.calls - before))]
         oks = port.send(commands) if commands else []
@@ -413,7 +417,10 @@ def _auto_look(
         sent=len(plan.commands) - len(lost),
         failed=len(lost),
         calls=memory.calls,
-        extra={"lamps": sum(1 for lamp in lamps if selected(lamp, settings.room_ids)), "handsOff": len(memory.held())},
+        extra={
+            "lamps": sum(1 for lamp in lamps if selected(lamp, settings.room_ids, settings.light_ids)),
+            "handsOff": len(memory.held()),
+        },
     )
 
 

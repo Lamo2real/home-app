@@ -84,3 +84,12 @@
   .colour-bead[aria-pressed='true'] > .opal, .recent-colour[aria-pressed='true'] > .opal { outline-color: Highlight; }
   .insp-colour-dot, .colour-wheel, .stripe-bar, .stripe-dot > span, .stripe-mini, .lamp-swatch { forced-color-adjust: none; }
 }
+
+/* One lamp, several bulbs: the line under the name, the key, and a row for each bulb. */
+.lamp-panel .insp-together { font-size: var(--fs-s); line-height: 1.35; color: var(--ink-2); }
+.lamp-panel .insp-bulbs { gap: 8px; min-height: var(--tap); }
+.bulb-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.bulb-row { display: grid; gap: 8px; padding: 10px; border-radius: var(--r2); box-shadow: 0 0 0 1px var(--rim); }
+.bulb-name { display: flex; align-items: center; gap: 10px; min-width: 0; overflow-wrap: anywhere; font-weight: 620; }
+.bulb-name > svg { flex: none; }
+.bulb-row .lamp-pair > .btn { gap: 7px; }

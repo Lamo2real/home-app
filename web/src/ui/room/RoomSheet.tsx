@@ -241,7 +241,7 @@ export function RoomSheet({ groupId, variant, hint, onSaved, name: given, lampId
         {view === 'several' ? <MultiColour groupId={groupId} onClose={() => setView('light')} /> : section}
         {view !== 'several' && rows && (
           <>
-            <div className="light-rows">{sum.views.map((v, i) => <LampRow key={v.light.id} v={v} index={i} />)}</div>
+            <div className="light-rows">{sum.rows.map((v, i) => <LampRow key={v.light.id} v={v} index={i} />)}</div>
             {group && sum.views.length > 1 && (
               <button type="button" className="btn" onClick={() => setView('several')}><ListChecks size={20} aria-hidden="true" /> Pick several lamps</button>
             )}

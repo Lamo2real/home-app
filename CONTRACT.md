@@ -1685,3 +1685,13 @@ type DaylightStatus = { /* v1.7 fields */ auto?: DaylightAuto | null };  // null
   switched off that day, also across turning `auto` on or off. At most 1500 Hue calls per
   home and UTC day with `auto` (400 without). A press takes a running effect off the lamps it sets
   (`effect: { name: 'no_effect' }`).
+
+## v1.34 (2026-12-30) One lamp, several bulbs; Automatic for the lamps you pick
+
+### HomeLayout (§5), added
+- `Fixture.bulbs?: string[]`: the other Hue lights in the same lamp, beside `hueLightId`. 1..11 ids, each once, never the fixture's own `hueLightId`, only on a fixture that has one, and never an explicit `null`. A bulb may not be another fixture's `hueLightId` or bulb. Refused like any other bad layout.
+
+### Daylight settings (v1.33), added
+- `DaylightSettings.lightIds?: string[] | null` (at most 200): the lamps the owner picked. With a list, only these lamps follow the day (`auto`) and only these are turned on when it gets dark (`enabled`); `roomIds` does not count then. An empty list: no lamp. Null or absent: the lamps of `roomIds`, as before. Returned only when set. A `PUT /api/daylight` that leaves it out keeps the stored list; `null` clears it.
+- The app turns neither switch on without a list: it asks for the lamps first. A home where one was on before keeps its rooms until the first tick writes the list.
+- Every bulb of a lamp takes the daylight of that lamp's room.

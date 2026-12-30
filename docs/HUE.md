@@ -190,6 +190,20 @@ the square code.
 - In the desktop app the camera is never asked for (macOS ends an app that has no words for it): it says to scan
   with a phone, and offers typing.
 
+## One lamp, several bulbs
+
+One lamp on the floor can hold two or more Hue bulbs, such as a floor lamp with two heads. Each bulb is its own Hue
+light. The layout says they are one lamp: `Fixture.hueLightId` is the first bulb and `Fixture.bulbs` the others
+(`shared/contract.ts`), at most 12 in all (`lib/bulbs.ts`). Nothing changes at Hue or on the bridge.
+
+- **Putting them together.** The lamp's panel has "Bulbs in this lamp", which asks "Is another bulb in the same
+  lamp?" and lists other lamps of the room. One press adds that bulb; it can be taken out again. Each is one undo step.
+- **Changing it.** How bright, how warm and colour go to every bulb of the lamp, whichever bulb was pressed
+  (`store.adjustLamp`). Each gets the nearest value it can do: a white bulb takes no colour. The panel says
+  "2 bulbs in this lamp. They change together."
+- **On and off.** If any of its bulbs is on, the press turns all of them off; else all come on (`store.toggleLamp`).
+- The commands are ordinary light commands, paced like any others ("Being gentle").
+
 ## Being gentle
 
 Commands go one at a time, at least 100 ms apart, and at least 1 s between two `grouped_light` commands: the bridge

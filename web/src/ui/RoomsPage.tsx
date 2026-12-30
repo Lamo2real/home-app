@@ -158,7 +158,7 @@ function RoomPanel({ room, wait, spare }: { room: Card; wait?: boolean; spare?: 
         </div>
         {real && sum.views.length > 0 && <RoomDimmer roomId={room.id} name={room.name} sum={sum} signs />}
         <div className="light-rows">
-          {sum.views.map((v, i) => <LampRow key={v.light.id} v={v} index={i} label={real ? `${v.light.name}, ${room.name}` : v.light.name} />)}
+          {sum.rows.map((v, i) => <LampRow key={v.light.id} v={v} index={i} label={real ? `${v.light.name}, ${room.name}` : v.light.name} />)}
         </div>
         {real && <RoomScenes room={room} planRoom={layoutRoomId} ask={!wait} many={!!spare} />}
         {real && (

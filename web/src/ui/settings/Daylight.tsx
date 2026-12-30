@@ -2,8 +2,8 @@ import { AlertTriangle, Sunset, SunMoon } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import type { DaylightPut, DaylightSettings } from '../../../../shared/contract';
 import {
-  BRIGHTNESS_CHOICES, DEFAULT_DAYLIGHT, autoSentence, brightnessChoice, daylightLine, roomOn, saveOverFresh, sunIsDown,
-  takeCardAsk, whyNot, withEveryRoom, withRoom,
+  BRIGHTNESS_CHOICES, DEFAULT_DAYLIGHT, NONE_PICKED, PICK_LINE, autoSentence, brightnessChoice, daylightLine, lampRows,
+  needsPick, picked, saveOverFresh, sunIsDown, takeCardAsk, takePickAsk, whyNot, type DaylightSwitch,
 } from '../../lib/daylight';
 import { northWords } from '../../lib/places';
 import { playSound } from '../../lib/sound';
@@ -11,6 +11,7 @@ import { ProviderError } from '../../providers/types';
 import { useApp, useAppStore } from '../context';
 import { useDaylight } from '../useDaylight';
 import { useHeading } from './headings';
+import { LampPick } from './LampPick';
 
 /**
  * Settings → Sun and weather → Automatic lamps (docs/DAYLIGHT.md "What the owner sees"): lamps that are on follow
@@ -25,11 +26,14 @@ export function DaylightSettingsCard() {
   const home = useApp((s) => s.home);
   const rooms = home?.rooms ?? [];
   const site = useApp((s) => s.layout.site);
+  const fixtures = useApp((s) => s.layout.fixtures);
   const unlinked = useApp((s) => s.status === 'unlinked');
   const id = useId();
   const { data, failed, take } = useDaylight();
   const [trouble, setTrouble] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  // The switch pressed with no lamp picked yet: it starts once there is one.
+  const [picking, setPicking] = useState<DaylightSwitch | null>(null);
 
   const settings = data?.settings ?? DEFAULT_DAYLIGHT;
   const auto = !!settings.auto;
@@ -37,7 +41,9 @@ export function DaylightSettingsCard() {
   const card = useRef<HTMLElement>(null);
   const loaded = !!data;
   useEffect(() => {
-    if (!loaded || !takeCardAsk()) return;
+    if (!loaded) return;
+    if (takePickAsk()) setPicking('auto');
+    if (!takeCardAsk()) return;
     card.current?.scrollIntoView?.({ block: 'start' });
     card.current?.focus({ preventScroll: true });
   }, [loaded]);
@@ -67,8 +73,6 @@ export function DaylightSettingsCard() {
     }
   };
 
-  const allRoomIds = rooms.map((r) => r.id);
-  const every = settings.roomIds === null;
   const now = new Date();
   const why = data ? whyNot(data.status, unlinked) : null;
   const says = data && auto && !why ? autoSentence(data.status, { now, night: !!site && sunIsDown(site, now) }) : null;
@@ -76,6 +80,17 @@ export function DaylightSettingsCard() {
   const line = data && (!auto || settings.enabled || why) ? daylightLine(data.status, settings, { now }) : null;
   const problem = trouble ?? (failed ? "Couldn't load this just now. It tries again by itself." : null);
   const held = (home?.lights ?? []).filter((l) => data?.status.handsOff.includes(l.id)).map((l) => l.name).join(', ');
+  const lights = home?.lights ?? [];
+  const lamps = auto || settings.enabled || !!picking;
+  const ticked = picked(settings, lights);
+  const waits = picking && !settings[picking] ? picking : null;
+  const hint = ticked.length ? null : waits ? PICK_LINE : settings.lightIds && (auto || settings.enabled) ? NONE_PICKED : null;
+  /** A switch of the card. One that was never told which lamps shows them first: nothing changes that was not picked. */
+  const press = (which: DaylightSwitch) => {
+    if (!settings[which] && needsPick(settings, which) && !(waits === which && ticked.length)) { setPicking(which); return; }
+    setPicking(null);
+    void save((s) => ({ ...s, [which]: !settings[which], ...(settings[which] ? {} : { lightIds: s.lightIds ?? ticked }) }));
+  };
   const showWhere = () => document.getElementById('loc-h')?.scrollIntoView({ block: 'start' });
 
   return (
@@ -92,7 +107,7 @@ export function DaylightSettingsCard() {
 
       <button
         type="button" className="toggle-row" role="switch" aria-checked={auto}
-        disabled={!data} onClick={() => void save((s) => ({ ...s, auto: !auto }))}
+        disabled={!data} onClick={() => press('auto')}
       >
         <SunMoon size={22} aria-hidden="true" />
         <span className="toggle-row-text">
@@ -104,7 +119,7 @@ export function DaylightSettingsCard() {
 
       <button
         type="button" className="toggle-row" role="switch" aria-checked={settings.enabled}
-        disabled={!data} onClick={() => void save((s) => ({ ...s, enabled: !settings.enabled }))}
+        disabled={!data} onClick={() => press('enabled')}
       >
         <Sunset size={22} aria-hidden="true" />
         <span className="toggle-row-text">
@@ -129,35 +144,25 @@ export function DaylightSettingsCard() {
         </div>
       )}
 
+      {hint && <p className="set-help" aria-live="polite">{hint}</p>}
+
+      {lamps && home && (
+        <div className="daylight-more">
+          <H2 className="set-label">Which lamps?</H2>
+          <LampPick
+            rooms={lampRows(rooms, lights, fixtures, settings.enabled || waits === 'enabled')} lights={lights} settings={settings}
+            onChange={(change) => void save(change)}
+          />
+          {waits && ticked.length > 0 && (
+            <button type="button" className="btn primary large" onClick={() => press(waits)}>
+              Start with {ticked.length === 1 ? 'this lamp' : 'these lamps'}
+            </button>
+          )}
+        </div>
+      )}
+
       {(auto || settings.enabled) && (
         <div className="daylight-more">
-          <H2 className="set-label" id={`${id}-rooms`}>Which rooms?</H2>
-          <ul className="daylight-rooms" aria-labelledby={`${id}-rooms`}>
-            <li>
-              <button
-                type="button" className="daylight-room" role="switch" aria-checked={every}
-                onClick={() => void save((s) => withEveryRoom(s, !every, allRoomIds))}
-              >
-                <span>Every room</span>
-                <span className="switch" aria-hidden="true" data-on={every} />
-              </button>
-            </li>
-            {!every && rooms.map((room) => {
-              const on = roomOn(settings, room.id);
-              return (
-                <li key={room.id}>
-                  <button
-                    type="button" className="daylight-room" role="switch" aria-checked={on}
-                    onClick={() => void save((s) => withRoom(s, room.id, !on, allRoomIds))}
-                  >
-                    <span>{room.name}</span>
-                    <span className="switch" aria-hidden="true" data-on={on} />
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-
           <H2 className="set-label" id={`${id}-bright`}>How bright when it is dark?</H2>
           <div className="segmented choice-seg" role="group" aria-labelledby={`${id}-bright`}>
             {BRIGHTNESS_CHOICES.map((c) => (

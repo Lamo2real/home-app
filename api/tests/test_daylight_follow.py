@@ -217,6 +217,14 @@ def test_only_the_chosen_rooms_and_each_lamp_within_its_reach() -> None:
     assert "b" not in house.memory
 
 
+def test_only_the_picked_lamps_even_at_dusk() -> None:
+    house = House(on("a", room="kitchen"), on("b", room="bathroom", on=False), on("c", on=False))
+    plan = decide(house.lamps.values(), {}, look(dusk=True, level=0.8), ["bathroom"], ["a", "c"])
+    assert sorted(x.light_id for x in plan.commands) == ["a", "c"]
+    assert "b" not in plan.memory
+    assert decide(house.lamps.values(), {}, look(dusk=True, level=0.8), None, []).commands == []
+
+
 def test_memory_survives_saving() -> None:
     house = House(on("a"), lamp("b", brightness=20.0, mirek=300))
     house.run()

@@ -3,12 +3,14 @@
  * which colour; blink, moving light, stripes and more. Its other pages take the panel's place, with Back. On a computer
  * it stands at the right and the home makes room; on a phone it comes up from below.
  */
-import { AlertTriangle, ChevronDown, Columns3, Ellipsis, Eye, HelpCircle, MapPin, Move, Sparkles, X } from 'lucide-react';
+import { AlertTriangle, ChevronDown, Columns3, Ellipsis, Eye, HelpCircle, Lightbulb, MapPin, Move, Sparkles, X } from 'lucide-react';
 import { useEffect, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
 import type { LightTarget, XY } from '../../../shared/contract';
+import { bulbsOf, lampOf } from '../lib/bulbs';
 import { kelvinRange, kelvinToLampMirek, kelvinToRgb, mirekToShownKelvin, rgbToXy } from '../lib/color';
 import { rememberColour, recentColours } from '../lib/recent-colours';
 import { REASONS, navigate, useApp, useAppStore, useEscape, viewLight } from './context';
+import { Bulbs } from './lamp/Bulbs';
 import { Effects, EFFECTS } from './lamp/Effects';
 import { Stripes } from './lamp/Gradient';
 import { HeldNote } from './lamp/HeldNote';
@@ -25,7 +27,7 @@ import { BrightBlock, Candle, WarmBlock, warmNote } from './parts/light-keys';
 import { NumberPad } from './parts/NumberPad';
 import { noteUndo } from './undo-note';
 
-type Page = 'bright' | 'warm' | 'colour' | 'effects' | 'stripes' | 'more' | 'help' | null;
+type Page = 'bright' | 'warm' | 'colour' | 'effects' | 'stripes' | 'more' | 'help' | 'bulbs' | null;
 
 /** How long "Blink it" waits before it can blink again: one blink at a time, never a flashing lamp. */
 export const BLINK_REST_MS = 3000;
@@ -37,7 +39,10 @@ export function Inspector({ lightId, onClose }: { lightId: string; onClose: () =
   const demo = useApp((s) => s.mode === 'demo');
   const glow = useGlow();
   // The lamp on the plan that shows this light: its place and height can be changed from here.
-  const fixture = useApp((s) => s.layout.fixtures.find((f) => f.hueLightId === lightId));
+  const fixture = useApp((s) => lampOf(s.layout.fixtures, lightId));
+  const home = useApp((s) => s.home);
+  const pending = useApp((s) => s.pending);
+  const failed = useApp((s) => s.failed);
   const [page, setPage] = useState<Page>(null);
   // A swipe down on the sheet (not on a control) closes it, as the handle on top suggests; scrolled down, it only scrolls.
   const swipe = useRef<{ y: number; id: number } | null>(null);
@@ -80,28 +85,56 @@ export function Inspector({ lightId, onClose }: { lightId: string; onClose: () =
   const blinkTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(blinkTimer.current), []);
 
-  const lit = !!view && view.shown.on && view.light.reachable;
+  // Every bulb of the lamp this light sits in; the switch and the sliders speak for all of them.
+  const bulbs = (fixture ? bulbsOf(fixture) : []).flatMap((id) => viewLight({ home, pending, failed }, id) ?? []);
+  const views = bulbs.length > 1 ? bulbs : view ? [view] : [];
+  const multi = views.length > 1;
+  const on = multi ? views.some((v) => v.shown.on && v.light.reachable) : !!view?.shown.on;
+  // The bulb a number is read from: the first one that answers and is on, else the first.
+  const leadOf = (can: 'dimming' | 'ct' | 'color') => {
+    const able = views.filter((v) => v.light.supports[can]);
+    return able.find((v) => v.light.reachable && v.shown.on) ?? able[0] ?? view;
+  };
+  const face = multi ? views.find((v) => v.light.reachable && v.shown.on) ?? view : view;
+  const lit = multi ? on : !!view && view.shown.on && view.light.reachable;
   const ignited = useIgnite(lit);
-  if (!view) return null;
+  if (!view || !face) return null;
   const { light, shown } = view;
   const gone = !light.reachable;
-  const range = kelvinRange(light.mirekRange);
-  const coloured = !!shown.xy || !!shown.gradient;
-  const kelvin = shown.mirek ? mirekToShownKelvin(shown.mirek) : 2700;
-  const own = glow({ ...shown, brightness: Math.max(1, shown.brightness) });
-  const waiting = view.state === 'pending';
+  const allGone = views.every((v) => !v.light.reachable);
+  const has = { dimming: views.some((v) => v.light.supports.dimming), ct: views.some((v) => v.light.supports.ct), color: views.some((v) => v.light.supports.color) };
+  const whites = views.filter((v) => v.light.supports.ct).map((v) => kelvinRange(v.light.mirekRange));
+  // The widest range any bulb has; each bulb is held to its own.
+  const range: [number, number] = multi && whites.length
+    ? [Math.min(...whites.map((w) => w[0])), Math.max(...whites.map((w) => w[1]))]
+    : kelvinRange(light.mirekRange);
+  const dim = leadOf('dimming')!.shown;
+  const white = leadOf('ct')!.shown;
+  const hue = leadOf('color')!.shown;
+  const coloured = !!white.xy || !!white.gradient;
+  const kelvin = white.mirek ? mirekToShownKelvin(white.mirek) : 2700;
+  const own = glow({ ...face.shown, brightness: Math.max(1, face.shown.brightness) });
+  const state = views.some((v) => v.state === 'pending') ? 'pending' : views.some((v) => v.state === 'failed') ? 'failed' : 'ok';
+  const reason = views.find((v) => v.state === 'failed')?.reason ?? '';
+  const waiting = state === 'pending';
   const effects = light.effects?.filter((e) => EFFECTS.some(([id]) => id === e)) ?? [];
 
   const say = (what: string) => noteUndo(`${light.name} ${what}.`);
   const set = (patch: Partial<LightTarget>) => store.adjustLight(light.id, patch);
-  const bright = (brightness: number) => { set({ brightness }); say(`is ${brightness} % bright`); };
+  const bright = (brightness: number) => {
+    if (multi) store.adjustLamp(light.id, { brightness });
+    else set({ brightness });
+    say(`is ${brightness} % bright`);
+  };
   const warm = (k: number) => {
     // A lamp with no whites of its own takes the colour of that white.
-    set(light.supports.ct ? { mirek: kelvinToLampMirek(k, light.mirekRange) } : { xy: rgbToXy(kelvinToRgb(k)) });
+    if (multi) store.adjustLamp(light.id, { kelvin: k });
+    else set(light.supports.ct ? { mirek: kelvinToLampMirek(k, light.mirekRange) } : { xy: rgbToXy(kelvinToRgb(k)) });
     say(`is ${k} K`);
   };
   const colour = (xy: XY) => {
-    set({ xy });
+    if (multi) store.adjustLamp(light.id, { xy });
+    else set({ xy });
     say(`is ${nearestBead(xy).name.toLowerCase()}`);
     if (picked.current) clearTimeout(picked.current.timer);
     picked.current = { xy, timer: setTimeout(keepPicked, 1500) };
@@ -113,13 +146,17 @@ export function Inspector({ lightId, onClose }: { lightId: string; onClose: () =
     set({ effect: { name: shown.effect.name, ...(shown.effect.speed === undefined ? {} : { speed: shown.effect.speed }), ...tint } });
     say('has a new moving colour');
   };
-  const blink = () => {
+  const blink = (id = light.id) => {
     if (blinked) return;
-    store.identify(light.id);
+    store.identify(id);
     setBlinked(true);
     blinkTimer.current = setTimeout(() => setBlinked(false), BLINK_REST_MS);
   };
-  const toggle = () => { store.toggleLight(light.id); say(`is ${shown.on ? 'off' : 'on'}`); };
+  const toggle = () => {
+    if (multi) store.toggleLamp(light.id);
+    else store.toggleLight(light.id);
+    say(`is ${on ? 'off' : 'on'}`);
+  };
 
   const colours = () => (
     <>
@@ -127,15 +164,15 @@ export function Inspector({ lightId, onClose }: { lightId: string; onClose: () =
         <div className="recent-colours" role="group" aria-label="Colours used before">
           <p className="light-why">Used before</p>
           {recent.map((xy) => (
-            <button type="button" key={`${xy.x},${xy.y}`} className="recent-colour" disabled={gone} aria-label={`${nearestBead(xy).name}, used before`}
-              aria-pressed={!!shown.xy && !shown.gradient && Math.hypot(shown.xy.x - xy.x, shown.xy.y - xy.y) < 0.02} onClick={() => colour(xy)}>
+            <button type="button" key={`${xy.x},${xy.y}`} className="recent-colour" disabled={allGone} aria-label={`${nearestBead(xy).name}, used before`}
+              aria-pressed={!!hue.xy && !hue.gradient && Math.hypot(hue.xy.x - xy.x, hue.xy.y - xy.y) < 0.02} onClick={() => colour(xy)}>
               <Opal on glow={glow({ xy, brightness: 45 })} />
             </button>
           ))}
         </div>
       )}
-      <SceneColourRow offered={offered} value={shown.gradient ? null : shown.xy} disabled={gone} onPick={colour} />
-      <ColourBeads value={shown.gradient ? null : shown.xy} disabled={gone} onPick={colour} onWhite={warm} />
+      <SceneColourRow offered={offered} value={hue.gradient ? null : hue.xy} disabled={allGone} onPick={colour} />
+      <ColourBeads value={hue.gradient ? null : hue.xy} disabled={allGone} onPick={colour} onWhite={warm} />
     </>
   );
 
@@ -143,8 +180,8 @@ export function Inspector({ lightId, onClose }: { lightId: string; onClose: () =
     if (page === 'bright' || page === 'warm') {
       return (
         <NumberPad
-          kind={page} name={light.name} value={page === 'bright' ? Math.max(1, shown.brightness) : kelvin}
-          light={{ xy: shown.xy, mirek: shown.mirek, brightness: shown.brightness }} range={page === 'warm' ? range : undefined}
+          kind={page} name={light.name} value={page === 'bright' ? Math.max(1, dim.brightness) : kelvin}
+          light={{ xy: face.shown.xy, mirek: face.shown.mirek, brightness: face.shown.brightness }} range={page === 'warm' ? range : undefined}
           onStep={page === 'bright' ? bright : warm} onDone={page === 'bright' ? bright : warm} onBack={() => setPage(null)}
         />
       );
@@ -183,6 +220,7 @@ export function Inspector({ lightId, onClose }: { lightId: string; onClose: () =
     }
     if (page === 'more') return <LampSettings light={light} onBack={() => setPage(null)} onForgotten={onClose} />;
     if (page === 'help') return <UnreachableHelp name={light.name} onBack={() => setPage(null)} />;
+    if (page === 'bulbs' && fixture) return <Bulbs fixtureId={fixture.id} light={light} blinking={blinked} onBlink={blink} onBack={() => setPage(null)} />;
     return main();
   };
 
@@ -196,53 +234,59 @@ export function Inspector({ lightId, onClose }: { lightId: string; onClose: () =
         <div className="insp-title">
           <h2 className="insp-name">{light.name}</h2>
           <p className="insp-sub">{view.room?.name ?? 'No room'}</p>
+          {multi && <p className="insp-together">{views.length} bulbs in this lamp. They change together.</p>}
         </div>
         <div className="insp-power">
           {/* What it does, once: the numbers stand at their sliders. The word stands by the switch. */}
-          <p className="state-line" data-state={view.state} aria-live="polite">
+          <p className="state-line" data-state={state} aria-live="polite">
             {waiting && <span className="spinner" aria-hidden="true" />}
-            {waiting ? 'Waiting for the lamp' : gone ? 'Not answering' : view.state === 'failed' ? 'Not confirmed' : shown.on ? 'On' : 'Off'}
+            {waiting ? 'Waiting for the lamp' : allGone ? 'Not answering' : state === 'failed' ? 'Not confirmed' : on ? 'On' : 'Off'}
           </p>
           <button
-            className="switch" role="switch" aria-checked={shown.on} aria-label={light.name} data-waiting={waiting || undefined} style={own}
-            onClick={toggle} disabled={gone}
+            className="switch" role="switch" aria-checked={on} aria-label={light.name} data-waiting={waiting || undefined} style={own}
+            onClick={toggle} disabled={allGone}
           />
         </div>
         <button className="btn icon insp-x" onClick={onClose} aria-label="Close" title="Close"><X size={20} aria-hidden="true" /></button>
       </div>
 
-      {view.state === 'failed' && (
+      {state === 'failed' && (
         <p className="notice warn" role="status">
           <AlertTriangle size={18} />
-          <span>{REASONS[view.reason ?? ''] ?? 'Something went wrong with this lamp.'}</span>
+          <span>{REASONS[reason] ?? 'Something went wrong with this lamp.'}</span>
         </p>
       )}
       <HeldNote lightId={light.id} />
-      {gone && view.state !== 'failed' && <p className="notice warn" role="status"><AlertTriangle size={18} /><span>{lampTruth(false, false)}</span></p>}
-      {gone && <button type="button" className="btn" onClick={() => setPage('help')}><HelpCircle size={18} aria-hidden="true" /> What can I do?</button>}
+      {allGone && state !== 'failed' && <p className="notice warn" role="status"><AlertTriangle size={18} /><span>{lampTruth(false, false)}</span></p>}
+      {allGone && <button type="button" className="btn" onClick={() => setPage('help')}><HelpCircle size={18} aria-hidden="true" /> What can I do?</button>}
 
-      {light.supports.dimming && (
+      {has.dimming && (
         <BrightBlock
-          value={shown.brightness} off={!shown.on} light={{ xy: shown.xy, mirek: shown.mirek }} disabled={gone}
+          value={dim.brightness} off={!on} light={{ xy: dim.xy, mirek: dim.mirek }} disabled={allGone}
           onKey={bright} onSlide={bright} onType={() => setPage('bright')}
         />
       )}
       {/* A phone's sheet over Home is low: the colours are under its edge, so a key says they are there. */}
-      {light.supports.color && (
-        <button type="button" className="btn insp-colour" disabled={gone} onClick={() => setPage('colour')}>
+      {has.color && (
+        <button type="button" className="btn insp-colour" disabled={allGone} onClick={() => setPage('colour')}>
           <span className="insp-colour-dot" aria-hidden="true" /> Colour
         </button>
       )}
-      {light.supports.ct && (
+      {has.ct && (
         <WarmBlock
-          kelvin={kelvin} range={range} colour={coloured} disabled={gone}
-          why={warmNote([light], true) ?? (light.supports.color ? null : 'This lamp only does white.')}
+          kelvin={kelvin} range={range} colour={coloured} disabled={allGone}
+          why={(multi ? null : warmNote([light], true)) ?? (has.color ? null : 'This lamp only does white.')}
           onKey={warm} onSlide={warm} onType={() => setPage('warm')}
         />
       )}
-      {!light.supports.dimming && !light.supports.ct && !light.supports.color && <p className="light-why">This lamp only switches on and off.</p>}
+      {!has.dimming && !has.ct && !has.color && <p className="light-why">This lamp only switches on and off.</p>}
+      {fixture && (
+        <button type="button" className="btn insp-bulbs" onClick={() => setPage('bulbs')}>
+          <Lightbulb size={18} aria-hidden="true" /> Bulbs in this lamp
+        </button>
+      )}
 
-      {light.supports.color && (
+      {has.color && (
         <div className="light-set">
           <h3 className="light-set-title">Colour</h3>
           {colours()}
@@ -252,7 +296,7 @@ export function Inspector({ lightId, onClose }: { lightId: string; onClose: () =
       {/* While you arrange, the lamp you drag has to stand clear of a phone's sheet: these keys wait (styles/lamp-panel.css). */}
       <div className="insp-place">
         {fixture && <span className="insp-height">{placeWord(Math.round(fixture.position[1] * 100))}</span>}
-        <button type="button" className="btn" disabled={gone} onClick={blink} aria-describedby={blinked ? 'blink-said' : undefined}>
+        <button type="button" className="btn" disabled={gone} onClick={() => blink()} aria-describedby={blinked ? 'blink-said' : undefined}>
           <Eye size={18} aria-hidden="true" /> Blink it
         </button>
         {effects.length > 0 && <button type="button" className="btn" disabled={gone} onClick={() => setPage('effects')}><Sparkles size={18} aria-hidden="true" /> Moving light</button>}
@@ -270,7 +314,7 @@ export function Inspector({ lightId, onClose }: { lightId: string; onClose: () =
       </div>
       {details && (
         <dl className="insp-details" ref={facts}>
-          {light.supports.ct && !coloured && <div><dt>Exact warmth</dt><dd className="num">{kelvin} K</dd></div>}
+          {has.ct && !coloured && <div><dt>Exact warmth</dt><dd className="num">{kelvin} K</dd></div>}
           {fixture && <div><dt>How high it is</dt><dd className="num">{Math.round(fixture.position[1] * 100)} cm</dd></div>}
           {(demo || light.reachable) && <div><dt>{demo ? 'Is it real?' : 'Did it work?'}</dt><dd>{lampTruth(demo, light.reachable)}</dd></div>}
         </dl>

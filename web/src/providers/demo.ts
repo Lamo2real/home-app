@@ -9,7 +9,7 @@ import type {
 import { AUTOMATION_LIMITS, MOOD_LIMITS } from '../../../shared/contract';
 import demoLayout from '../engine/demo-layout.json';
 import { planToEnu, type BuildingCandidate, type P2 } from '../lib/building';
-import { DEFAULT_DAYLIGHT, demoAuto } from '../lib/daylight';
+import { DEFAULT_DAYLIGHT, demoAuto, inScope } from '../lib/daylight';
 import { targetLamps } from '../lib/looks';
 import { unlinkedCopy } from '../lib/placement';
 import { cleanPrefs, emptyPrefs, prefsFault } from '../lib/prefs';
@@ -191,6 +191,8 @@ export class DemoProvider implements Provider {
     this.fresh = !!opts.fresh;
     this.linked = !this.fresh;
     if (!this.fresh) {
+      // The sample home begins with every lamp picked for Automatic.
+      this.daylight.lightIds = this.home.lights.map((l) => l.id);
       // The pretend bridge keeps all its lamps and rooms, whatever was changed on the plan.
       this.layout = kept(DEMO_LAYOUT_KEY, isLayout) ?? this.layout;
       this.scenes = kept(DEMO_SCENES_KEY, areScenes) ?? this.scenes;
@@ -219,7 +221,7 @@ export class DemoProvider implements Provider {
     this.layout = demoHomeLayout();
     this.home = demoHome(this.layout);
     this.scenes = [];
-    this.daylight = { ...DEFAULT_DAYLIGHT };
+    this.daylight = { ...DEFAULT_DAYLIGHT, lightIds: this.home.lights.map((l) => l.id) };
     this.autoSent.clear();
     this.autoHeld.clear();
     this.searchedAt = null;
@@ -764,8 +766,8 @@ export class DemoProvider implements Provider {
     let following = 0;
     for (const l of this.home.lights) {
       if (!l.on) { this.autoSent.delete(l.id); this.autoHeld.delete(l.id); continue; }
-      const inScope = this.daylight.roomIds === null || (!!l.roomId && this.daylight.roomIds.includes(l.roomId));
-      if (!inScope || !l.reachable || (!l.supports.dimming && !l.supports.ct)) continue;
+      if (!inScope(this.daylight, l)) { this.autoSent.delete(l.id); this.autoHeld.delete(l.id); continue; }
+      if (!l.reachable || (!l.supports.dimming && !l.supports.ct)) continue;
       const sent = this.autoSent.get(l.id);
       if (sent !== undefined && sent !== look(l)) this.autoHeld.add(l.id);
       if (this.autoHeld.has(l.id)) continue;

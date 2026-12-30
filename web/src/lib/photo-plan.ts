@@ -4,6 +4,7 @@
  * in the room you picked, or else each in the room it is made for (ROOM_OF). The key holds everything the picture depends on, so a photograph is made
  * once and only again when it would look different. Pure.
  */
+import { bulbsOf } from './bulbs';
 import type { AppScene, HomeLayout, HomeState, Light, LightTarget } from '../../../shared/contract';
 import { lightRgb } from './color';
 import { suggestionScene, SUGGESTIONS } from './modes';
@@ -40,7 +41,7 @@ export function hash(text: string): string {
 export function layoutKey(l: HomeLayout): string {
   return hash(JSON.stringify([
     l.rooms.map((r) => [r.id, r.archetype, r.polygon, r.floor]), l.walls.map((w) => [w.a, w.b, w.height, w.thickness, w.openings]),
-    l.fixtures.map((f) => [f.kind, f.roomId, f.position, f.hueLightId, f.rotation, f.tilt, f.length, f.arms, f.heads, f.shade]),
+    l.fixtures.map((f) => [f.kind, f.roomId, f.position, f.hueLightId, f.bulbs, f.rotation, f.tilt, f.length, f.arms, f.heads, f.shade]),
     l.furniture.map((f) => [f.kind, f.position, f.rotation, f.size]),
   ]));
 }
@@ -165,7 +166,7 @@ export function lampsInReach(l: HomeLayout, w: PhotoWorld, roomId: string, spot:
     if (!f.hueLightId) continue;
     const at = lampPoint(f, w.top), q = inPicture(spot, at);
     const open = (to: P3) => { const d = [to[0] - at[0], to[1] - at[1], to[2] - at[2]] as const, len = Math.hypot(...d); return len < 0.05 || cast(w, at, [d[0] / len, d[1] / len, d[2] / len], len + 1).t > len - 0.15; };
-    if (f.roomId === roomId || (q && Math.abs(q.u) < 1 && Math.abs(q.v) < 1 && open(spot.pos)) || seen.filter(open).length >= 3) out.add(f.hueLightId);
+    if (f.roomId === roomId || (q && Math.abs(q.u) < 1 && Math.abs(q.v) < 1 && open(spot.pos)) || seen.filter(open).length >= 3) for (const id of bulbsOf(f)) out.add(id);
   }
   return out;
 }
@@ -231,6 +232,6 @@ export function photoSpec(name: string, s: PlanInput): PhotoSpec | null {
   if (!roomId || !view) return null;
   for (const lid of [...lamps.keys()]) if (!view.reach.has(lid)) lamps.delete(lid);
   const lit = [...lamps].map(([lid, l]) => `${lid}=${l.level.toFixed(2)},${l.rgb.map((v) => v.toFixed(2)).join()}`).sort().join(';');
-  const own = new Set(s.layout.fixtures.filter((f) => f.roomId === roomId).map((f) => f.hueLightId));
+  const own = new Set(s.layout.fixtures.filter((f) => f.roomId === roomId).flatMap(bulbsOf));
   return { name, roomId, of, sky, lamps, lit: [...lamps.keys()].some((id) => own.has(id)) ? 1 : lamps.size ? 0.5 : 0, key: `${PHOTO_VERSION}.${s.size}.${layoutKey(s.layout)}.${hash(`${roomId}${mark(of)}|${sky.key}|${lit}`)}` };
 }

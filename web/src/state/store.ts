@@ -7,9 +7,11 @@
 import { useRef, useSyncExternalStore } from 'react';
 import type {
   AppScene, AutomationsResponse, Building, CommandResult, Device, Fixture, FixtureKind, GroupId, HomeLayout, HomePrefs, HomeState,
-  Light, LightCommand, LightTarget, MeResponse, MoodJob, SceneRecall, Site, SkyResponse, TimeOfDay, Wall, ReadyScene,
+  Light, LightCommand, LightTarget, MeResponse, MoodJob, SceneRecall, Site, SkyResponse, TimeOfDay, Wall, ReadyScene, XY,
 } from '../../../shared/contract';
 import { cleanBuilding } from '../lib/building';
+import { bulbsOf, lampOf } from '../lib/bulbs';
+import { kelvinToLampMirek, kelvinToRgb, rgbToXy } from '../lib/color';
 import { fixtureKindForArchetype } from '../lib/catalog';
 import demoLayout from '../engine/demo-layout.json';
 import { allScenes } from '../lib/ready-scenes';
@@ -22,7 +24,7 @@ import { clamp } from '../lib/math';
 import { matchRooms, placeLights, unlinkedCopy } from '../lib/placement';
 import { replaceable, roomsFromHue, swapsHome } from '../lib/rooms-from-hue';
 import {
-  cleanFixture, elementExists, emptyLayout, followPiece, gatherLamps, History, JOIN_TOLERANCE, moveFixture as moveLayoutFixture, normalizeNorth,
+  addBulb, cleanFixture, oneLampEach, removeBulb, elementExists, emptyLayout, followPiece, gatherLamps, History, JOIN_TOLERANCE, moveFixture as moveLayoutFixture, normalizeNorth,
   setBuilding, setFixtureHeight, setFixtureRotation, setSite, settleLamps, standLamp, updateRoom, validLatitude, validLongitude, wallMount, withStreetAnswer, withWindowIds,
   type ElementRef, type Point,
 } from '../lib/layout-edit';
@@ -612,7 +614,7 @@ export function rebaseLayout(base: HomeLayout | null, local: HomeLayout, fresh: 
   }
   // A kind changed on one device and a field set on the other can meet in one lamp: drop what its
   // kind does not use (or that is out of range), so the merged layout always saves (CONTRACT v1.5).
-  next.fixtures = fx.map(cleanFixture);
+  next.fixtures = oneLampEach(fx.map(cleanFixture));
 
   // Rooms: a Hue room linked here is unlinked from every other model room.
   const rooms = mergeById(base?.rooms, local.rooms, next.rooms);
@@ -1492,6 +1494,53 @@ export class Store {
     this.queueSlider({ type: 'light', id }, target, new Map([[id, target]]));
   }
 
+  /** The Hue lights of the lamp this one sits in that are known, the unreachable left out while another answers. */
+  private bulbsWith(lightId: string): Light[] {
+    const lamp = lampOf(this.state.layout.fixtures, lightId);
+    const all = (lamp ? bulbsOf(lamp) : [lightId]).flatMap((id) => this.light(id) ?? []);
+    const answering = all.filter((l) => l.reachable);
+    return answering.length ? answering : all;
+  }
+
+  /** One change for the whole lamp (docs/HUE.md "One lamp, several bulbs"): every bulb gets what it can do of it. */
+  adjustLamp(lightId: string, patch: { brightness?: number; kelvin?: number; xy?: XY }) {
+    const { brightness, kelvin, xy } = patch;
+    for (const l of this.bulbsWith(lightId)) {
+      const each: Partial<LightTarget> = {};
+      if (brightness !== undefined && l.supports.dimming) each.brightness = clamp(brightness, 1, 100);
+      if (kelvin !== undefined) {
+        if (l.supports.ct) each.mirek = kelvinToLampMirek(kelvin, l.mirekRange);
+        else if (l.supports.color) each.xy = rgbToXy(kelvinToRgb(kelvin)); // no whites of its own (Inspector.tsx)
+      }
+      if (xy && l.supports.color) each.xy = xy;
+      this.adjustLight(l.id, each, `lamp:${lightId}`);
+    }
+  }
+
+  /** The whole lamp's switch: any bulb on, all go off; else all come on. */
+  toggleLamp(lightId: string) {
+    const bulbs = this.bulbsWith(lightId);
+    if (!bulbs.some((l) => l.reachable)) { playSound('error'); return; }
+    const on = !bulbs.some((l) => this.intended(l.id)?.on);
+    const expected = new Map<string, LightTarget>();
+    for (const l of bulbs) {
+      const was = this.intended(l.id)?.brightness ?? l.brightness;
+      expected.set(l.id, on ? { on: true, brightness: Math.max(was, MIN_ON_BRIGHTNESS) } : { on: false, brightness: was });
+    }
+    this.remember(expected.keys());
+    playSound('success');
+    void this.run([...expected].map(([id, t]) => toCommand({ type: 'light', id }, t, TOGGLE_TRANSITION_MS)), expected);
+  }
+
+  /** Puts a Hue light into this lamp, as one undo step (lib/layout-edit.ts `addBulb`). */
+  addBulb(fixtureId: string, lightId: string): boolean {
+    return this.editLayout((l) => addBulb(l, fixtureId, lightId), { trusted: true });
+  }
+
+  removeBulb(fixtureId: string, lightId: string): boolean {
+    return this.editLayout((l) => removeBulb(l, fixtureId, lightId), { trusted: true });
+  }
+
   private queueSlider(target: LightCommand['target'], command: LightTarget, expected: Map<string, LightTarget>) {
     const key = `${target.type}:${target.id}`;
     this.sliderQueue.delete(key); // re-insert so the newest move is sent last
@@ -1943,7 +1992,8 @@ export class Store {
     const moved = { ...home, lights: home.lights.map((x) => (x.id === lightId ? { ...x, roomId: hueRoomId } : x)) };
     this.editLayout((l) => {
       const at = l.fixtures.find((f) => f.hueLightId === lightId);
-      if (!at || at.roomId === room.id) return l;
+      // A lamp with several bulbs stays: one of them changing its Hue room does not move it.
+      if (!at || at.bulbs || at.roomId === room.id) return l;
       // placeLights names the lamps it makes "f-<lamp>-...": only one of those is taken away.
       const made = at.id.startsWith(`f-${lightId.slice(0, 8)}-`);
       const fixtures = l.fixtures.flatMap((f) => {

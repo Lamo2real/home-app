@@ -220,14 +220,21 @@ def _command(lamp: Lamp, sent: Sent, ms: int, stop_effect: bool = False) -> Comm
     return Command(lamp.id, True, sent.brightness, sent.mirek, ms, stop_effect)
 
 
-def decide(lamps: Iterable[Lamp], memory: Mapping[str, LampState], look: Look, room_ids: Iterable[str] | None) -> Plan:
-    """Commands for this look. `memory` is not changed; lamps outside the chosen rooms are forgotten."""
+def decide(
+    lamps: Iterable[Lamp],
+    memory: Mapping[str, LampState],
+    look: Look,
+    room_ids: Iterable[str] | None,
+    light_ids: Iterable[str] | None = None,
+) -> Plan:
+    """Commands for this look. `memory` is not changed; lamps that are not picked are forgotten."""
     rooms = list(room_ids) if room_ids is not None else None
+    picked = set(light_ids) if light_ids is not None else None
     out: dict[str, LampState] = dict(memory)
     commands: list[Command] = []
     targets: list[tuple[float | None, int | None]] = []
     for lamp in lamps:
-        if not selected(lamp, rooms):
+        if not selected(lamp, rooms, picked):
             out.pop(lamp.id, None)
             continue
         mem = out.get(lamp.id, LampState())

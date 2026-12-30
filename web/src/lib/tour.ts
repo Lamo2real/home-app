@@ -13,6 +13,7 @@
  *
  * Units as everywhere (CONTRACT §1): metres on the plan (x, z), brightness 0..100, mirek 153..500.
  */
+import { bulbsOf } from './bulbs';
 import type { HomeLayout, HomeState, LayoutRoom, Light, LightTarget, Site, Wall } from '../../../shared/contract';
 import { clock } from '../state/live';
 import { lightRgb, mirekToRgb, mirekToShownKelvin, rgbToHex, xyToRgb, type RGB } from './color';
@@ -484,8 +485,8 @@ export function roomLights(layout: HomeLayout, home: HomeState | null | undefine
   const out: Light[] = [];
   const seen = new Set<string>();
   const add = (l: Light | undefined) => { if (l && !seen.has(l.id)) { seen.add(l.id); out.push(l); } };
-  for (const f of layout.fixtures) if (f.roomId === roomId && f.hueLightId) add(byId.get(f.hueLightId));
-  const placed = new Set(layout.fixtures.map((f) => f.hueLightId).filter((id): id is string => !!id));
+  for (const f of layout.fixtures) if (f.roomId === roomId) for (const id of bulbsOf(f)) add(byId.get(id));
+  const placed = new Set(layout.fixtures.flatMap(bulbsOf));
   for (const [hueId, lr] of matchRooms(layout, home)) {
     if (lr.id !== roomId) continue;
     const hue = home.rooms.find((r) => r.id === hueId);
@@ -781,7 +782,7 @@ export function tourFacts(layout: HomeLayout, home: HomeState | null | undefined
     const lights = roomLights(layout, home, room.id);
     for (const l of lights) inRooms.add(l.id);
     const placed = layout.fixtures.filter((f) => f.roomId === room.id).length;
-    const unplaced = lights.filter((l) => !layout.fixtures.some((f) => f.roomId === room.id && f.hueLightId === l.id)).length;
+    const unplaced = lights.filter((l) => !layout.fixtures.some((f) => f.roomId === room.id && bulbsOf(f).includes(l.id))).length;
     const box = planBox(room.polygon);
     const openings = roomOpenings(walls, box);
     return {

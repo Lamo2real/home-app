@@ -178,9 +178,10 @@ def read(layout: Mapping[str, Any] | None, north: float) -> Home:
                 windows[room_id].append(Window(size, bearing, origin, north, edges, height))
     rooms = {room_id: Room(tuple(windows[room_id]), area(ring)) for room_id, ring in polygons.items()}
     lamps = {
-        str(f["hueLightId"]): str(f.get("roomId"))
+        str(light): str(f.get("roomId"))
         for f in _dicts(layout.get("fixtures"))
         if f.get("hueLightId") and str(f.get("roomId")) in rooms
+        for light in (f["hueLightId"], *(f["bulbs"] if isinstance(f.get("bulbs"), list) else []))
     }
     hue_rooms: dict[str, str] = {}
     for room in _dicts(layout.get("rooms")):

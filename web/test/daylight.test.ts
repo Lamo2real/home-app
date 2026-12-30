@@ -1,9 +1,10 @@
 /** docs/DAYLIGHT.md "What the owner sees": the sentence beside the key, the status line, the room switches and the demo. */
 import { describe, expect, it } from 'vitest';
-import type { DaylightSettings, DaylightStatus } from '../../shared/contract';
+import type { DaylightSettings, DaylightStatus, Fixture, Light, Room } from '../../shared/contract';
+import { lampRows, needsPick, picked, withLamp } from '../src/lib/daylight';
 import {
-  BRIGHTNESS_CHOICES, DEFAULT_DAYLIGHT, autoSentence, brightnessChoice, colourWords, daylightLine, demoAuto, roomOn,
-  saveOverFresh, skyWords, whyNot, withEveryRoom, withMine, withRoom,
+  BRIGHTNESS_CHOICES, DEFAULT_DAYLIGHT, autoSentence, brightnessChoice, colourWords, daylightLine, demoAuto,
+  saveOverFresh, skyWords, whyNot, withMine,
 } from '../src/lib/daylight';
 import { DemoProvider, demoDaylight } from '../src/providers/demo';
 
@@ -54,27 +55,51 @@ describe('daylightLine', () => {
   });
 });
 
-describe('room switches', () => {
-  const all = ['r1', 'r2', 'r3'];
+describe('the lamps picked for Automatic', () => {
+  const off: DaylightSettings = { ...DEFAULT_DAYLIGHT };
+  const all = [{ id: 'a', roomId: 'r1' }, { id: 'b', roomId: 'r1' }, { id: 'c', roomId: 'bath' }];
 
-  it('every room is on while Every room is on', () => {
-    expect(roomOn(ON, 'anything')).toBe(true);
+  it('asks for a pick only while off with nothing picked', () => {
+    expect(needsPick(off)).toBe(true);
+    expect(needsPick({ ...off, lightIds: [] })).toBe(true);
+    expect(needsPick({ ...off, lightIds: ['a'] })).toBe(false);
+    expect(needsPick({ ...off, auto: true })).toBe(false);
+    expect(needsPick({ ...off, auto: true }, 'enabled')).toBe(true);
+    expect(needsPick({ ...off, enabled: true }, 'enabled')).toBe(false);
   });
 
-  it('turning one room off keeps the others', () => {
-    const next = withRoom(ON, 'r2', false, all);
-    expect(next.roomIds).toEqual(['r1', 'r3']);
-    expect(roomOn(next, 'r2')).toBe(false);
-    expect(withRoom(next, 'r2', true, all).roomIds).toEqual(['r1', 'r2', 'r3']);
+  it('ticks nothing until the owner does, and all where Automatic already ran', () => {
+    expect(picked(off, all)).toEqual([]);
+    expect(picked({ ...off, auto: true }, all)).toEqual(['a', 'b', 'c']);
+    expect(withLamp(off, ['c', 'b'], true, all).lightIds).toEqual(['b', 'c']);
+    expect(withLamp({ ...off, auto: true }, ['b'], false, all).lightIds).toEqual(['a', 'c']);
   });
 
-  it('drops rooms that are gone and keeps the home order', () => {
-    expect(withRoom({ ...ON, roomIds: ['old', 'r3'] }, 'r1', true, all).roomIds).toEqual(['r1', 'r3']);
+  it('adds no lamp of a room that was off when the first tick writes the list', () => {
+    const before = { ...off, auto: true, roomIds: ['r1'] };
+    expect(picked(before, all)).toEqual(['a', 'b']);
+    expect(withLamp(before, ['b'], false, all).lightIds).toEqual(['a']);
+    expect(withLamp({ ...off, enabled: true, roomIds: ['r1'] }, ['c'], true, all).lightIds).toEqual(['a', 'b', 'c']);
   });
 
-  it('Every room switches between all and a list', () => {
-    expect(withEveryRoom(ON, false, all).roomIds).toEqual(all);
-    expect(withEveryRoom({ ...ON, roomIds: ['r1'] }, true, all).roomIds).toBeNull();
+  it('forgets a picked lamp that is gone, and keeps the rest', () => {
+    expect(withLamp({ ...off, lightIds: ['gone', 'c'] }, ['a'], true, all).lightIds).toEqual(['a', 'c']);
+  });
+
+  it('shows the bulbs of one lamp as one row', () => {
+    const light = (id: string) => ({ id, name: id, roomId: 'r', supports: { dimming: true, ct: true, color: false } }) as Light;
+    const rows = lampRows(
+      [{ id: 'r', name: 'Bath' } as Room], ['a', 'b', 'c'].map(light), [{ hueLightId: 'a', bulbs: ['b'] } as Fixture],
+    );
+    expect(rows[0]!.lamps.map((l) => l.ids)).toEqual([['a', 'b'], ['c']]);
+  });
+
+  it('keeps the demo to the picked lamps', async () => {
+    const p = new DemoProvider([0, 0]);
+    const lamp = (await p.fetchHome()).lights.find((l) => l.on && l.supports.dimming)!;
+    const res = await p.saveDaylight({ ...DEFAULT_DAYLIGHT, auto: true, lightIds: [lamp.id] });
+    expect(res.settings.lightIds).toEqual([lamp.id]);
+    expect(res.status.auto!.following).toBe(1);
   });
 });
 

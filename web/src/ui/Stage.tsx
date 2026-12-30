@@ -18,6 +18,7 @@ import { readWalkWalls } from '../lib/walk-walls';
 import { readWalkCamera, rememberWalkCamera } from '../lib/third-person';
 import { setWalkActive, useQuestionUp } from '../lib/activity';
 import { enterTour } from '../lib/home-history';
+import { bulbsOf, lampOf } from '../lib/bulbs';
 import { groupNear, signOff, spreadSpots, type Box } from '../lib/hotspots';
 import { hiddenBy, metrePx, homeOutline, seeRooms, spotOf, standNames, type Lamp, type Sight, type Stand } from '../lib/room-sight';
 import { furnitureLabel, furnitureSize, resolveFixture } from '../lib/catalog';
@@ -150,6 +151,22 @@ let engine: typeof import('../engine/home') | null = null;
 const engineComes = import('../engine/home').then((m) => (engine = m));
 engineComes.catch(() => { /* said where it is waited for */ });
 
+const drawnOf = new WeakMap<AppState['layout'], AppState['layout']>();
+/**
+ * The home as the 3D view draws it: in a real home only the lamps with a bulb picked for them (docs/HUE.md "One lamp,
+ * several bulbs"). All of them while things are moved, in the demo, without Hue and in the example home. Kept for each
+ * plan, so the engine is handed the same one again.
+ */
+function shownLayout({ mode, status, layout, editMode }: Pick<AppState, 'mode' | 'status' | 'layout' | 'editMode'>): AppState['layout'] {
+  if (editMode || mode !== 'hue' || status === 'unlinked' || layout.placeholder) return layout;
+  let out = drawnOf.get(layout);
+  if (!out) {
+    const fixtures = layout.fixtures.filter((f) => f.hueLightId);
+    drawnOf.set(layout, out = fixtures.length === layout.fixtures.length ? layout : { ...layout, fixtures });
+  }
+  return out;
+}
+
 /** The house to build (docs/BUILDING.md): the owner's from the place pack, the demo's own, or null for a plain one. */
 function houseFor({ mode, layout, place }: Pick<AppState, 'mode' | 'layout' | 'place'>): HouseSpec | null {
   if (!engine) return null;
@@ -265,7 +282,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
     engineComes.then((m) => {
       came = true;
       if (cancelled) return null;
-      return m.createHouse(host, { layout: store.get().layout, timeOfDay: store.get().timeOfDay, quality, grid: false, startView: readStartView(), walkCamera: readWalkCamera(), walkWalls: readWalkWalls(), walkPerson: true, house: houseFor(store.get()) });
+      return m.createHouse(host, { layout: shownLayout(store.get()), timeOfDay: store.get().timeOfDay, quality, grid: false, startView: readStartView(), walkCamera: readWalkCamera(), walkWalls: readWalkWalls(), walkPerson: true, house: houseFor(store.get()) });
     })
       .then((h) => {
         if (!h) return;
@@ -309,7 +326,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
             // Walking: a tap on a window shows the way to its views; a tap or click on a lamp turns it on or off.
             if (e.kind === 'window') { setWallPick(null); setWindowTap(e.id); return; }
             const f = e.kind === 'fixture' ? s.layout.fixtures.find((x) => x.id === e.id) : null;
-            if (f?.hueLightId && !hueNotLinked(s)) store.toggleLight(f.hueLightId);
+            if (f?.hueLightId && !hueNotLinked(s)) store.toggleLamp(f.hueLightId);
             return;
           }
           if (e.kind === 'furniture') {
@@ -333,7 +350,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
           if (e.kind === 'fixture') store.moveFixture(e.id, e.position);
           else store.editLayout((l) => moveFurniture(l, e.id, [e.position[0], e.position[2]]));
           // Refused (inside a wall or another thing): the view goes back to what the plan says.
-          if (store.get().planNote?.n !== said) h.setLayout(store.get().layout);
+          if (store.get().planNote?.n !== said) h.setLayout(shownLayout(store.get()));
         });
         h.setState(s0().home, new Set(Object.keys(s0().pending)));
         setReady(true);
@@ -345,7 +362,8 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
     // The engine is made once, on mount.
   }, []);
 
-  useEffect(() => { houseRef.current?.setLayout(layout); }, [layout, ready]);
+  const drawnLayout = shownLayout({ mode, status, layout, editMode });
+  useEffect(() => { houseRef.current?.setLayout(drawnLayout); }, [drawnLayout, ready]);
   // Another home altogether (made from the Hue rooms, Undo of that, a floor plan brought in): the whole of it is framed
   // again once it is on screen, or the old home's camera would cut it off.
   const framedFor = useRef<Footprint | null>(null);
@@ -579,7 +597,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
     grouped.current = !arranging && !store.get().focusRoom && metre < (grouped.current ? NEAR_PX : FAR_PX);
     host.parentElement!.toggleAttribute('data-grouped', grouped.current);
     // With a lamp's panel open, the lamps of its room are there to go on to.
-    const sel = store.get().selection, picked = sel?.kind === 'light' ? plan.fixtures.find((f) => f.hueLightId === sel.id) : undefined;
+    const sel = store.get().selection, picked = sel?.kind === 'light' ? lampOf(plan.fixtures, sel.id) : undefined;
     // The marks at rest are small and stand beside their lamps: on a computer, and on a phone while a lamp's panel is open (docs/LOOK.md "Lamps").
     const quiet = !arranging && (!small || !!picked);
     host.parentElement!.toggleAttribute('data-quiet', quiet);
@@ -744,7 +762,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
   const glow = useGlow();
   // An open panel never covers the home: the home steps aside (docs/LOOK.md "The home makes room"). While you move
   // things it stands still, so a lamp never slips away from under your finger.
-  const selectedFixture = selection?.kind === 'light' ? layout.fixtures.find((f) => f.hueLightId === selection.id)?.id ?? null : null;
+  const selectedFixture = selection?.kind === 'light' ? lampOf(layout.fixtures, selection.id)?.id ?? null : null;
   useHomeMakesRoom(houseRef, hostRef, anchorsRef, {
     on: visible && ready && !touring && !intro && !walking, lamp: selection?.kind === 'light' && !editMode ? selectedFixture ?? '' : null, room: roomPlate, view,
     lampRoom: layout.fixtures.find((f) => f.id === selectedFixture)?.roomId ?? null,
@@ -849,14 +867,25 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
   const hinting = hint && !failed && !!home && view === 'home' && !marked && !intro && !focusRoom && !unplaced && !missing.shown && !noLamps && !notLinked && !asked && fixtures.length > 0;
   const walkName = walking?.outside ? 'Outside' : walking ? layout.rooms.find((r) => r.id === (walking.roomId ?? focusRoom))?.name ?? 'Your home' : null;
   const lights = { home, pending, failed: failedLights };
+  /** A lamp over all its bulbs: on when any is, showing the brightest one's light, under the first one's name. */
+  const lampView = (f: (typeof layout.fixtures)[number]) => {
+    const all = bulbsOf(f).flatMap((id) => viewLight(lights, id) ?? []);
+    const first = all[0];
+    if (!first) return null;
+    const lit = all.filter((v) => v.shown.on && v.light.reachable);
+    const best = lit.length ? lit.reduce((a, b) => (b.shown.brightness > a.shown.brightness ? b : a)) : first;
+    return {
+      name: all.length > 1 ? `${first.light.name}, ${all.length} bulbs` : first.light.name, label: first.light.name, room: first.room,
+      shown: best.shown, on: lit.length > 0, reachable: all.some((v) => v.light.reachable), state: all.find((v) => v.state !== 'ok')?.state ?? first.state,
+    };
+  };
   /** How many lamps are on in a room. */
   const litIn = (roomId: string) => (notLinked ? 0 : layout.fixtures.filter((f) => {
-    const v = f.roomId === roomId && f.hueLightId ? viewLight(lights, f.hueLightId) : null;
-    return !!v && v.shown.on && v.light.reachable;
+    return f.roomId === roomId && !!lampView(f)?.on;
   }).length);
   const aimFixture = walking && aimId ? layout.fixtures.find((f) => f.id === aimId) : null;
-  const aimView = aimFixture?.hueLightId && !notLinked ? viewLight(lights, aimFixture.hueLightId) : null;
-  const aim = aimView ? { name: aimView.light.name, on: aimView.shown.on, reachable: aimView.light.reachable, pending: aimView.state === 'pending' } : null;
+  const aimView = aimFixture && !notLinked ? lampView(aimFixture) : null;
+  const aim = aimView ? { name: aimView.name, on: aimView.on, reachable: aimView.reachable, pending: aimView.state === 'pending' } : null;
   const inBuilding = view === 'building';
   // The Your home button can mount after the engine's last anchors (a still camera sends no more): place it now.
   // The sun's line may come or grow after the camera came to rest: what stands in the way is read again.
@@ -979,9 +1008,10 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
         })}
 
         {fixtures.map((f) => {
-          const v = f.hueLightId ? viewLight(lights, f.hueLightId) : null;
+          const v = lampView(f);
+          const chosen = !!selectedLight && bulbsOf(f).includes(selectedLight);
           const dim = !!focusRoom && f.roomId !== focusRoom;
-          const on = !!v && v.shown.on && v.light.reachable;
+          const on = !!v?.on;
           const lit = ignite(f.id, on);
           return (
             <button
@@ -994,8 +1024,8 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
               data-dim={dim}
               data-near={(!!focusRoom && f.roomId === focusRoom && (switches || !selectedLight)) || undefined}
               data-edit={editMode}
-              aria-pressed={selectedLight === f.hueLightId && !!f.hueLightId}
-              aria-label={v ? `${v.light.name}, ${v.room?.name ?? ''}, ${on ? `on ${Math.round(v.shown.brightness)} %` : 'off'}` : 'Unlinked lamp'}
+              aria-pressed={chosen}
+              aria-label={v ? `${v.name}, ${v.room?.name ?? ''}, ${on ? `on ${Math.round(v.shown.brightness)} %` : 'off'}` : 'Unlinked lamp'}
               style={on ? glow(v!.shown) : undefined}
               onPointerDown={(e) => onHotDown(e, f.id)}
               onPointerMove={onHotMove}
@@ -1005,13 +1035,13 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
                 if (dragRef.current?.moved) return;
                 if (e.currentTarget.dataset.group && f.roomId) { store.setFocusRoom(f.roomId); return; }
                 const other = pressedMark(e, f.id);
-                if (other) { store.select(selectedLight === other ? null : { kind: 'light', id: other }); return; }
-                if (f.hueLightId) store.select(selectedLight === f.hueLightId ? null : { kind: 'light', id: f.hueLightId });
+                if (other) { store.select(lampOf(layout.fixtures, other)?.id === selectedFixture ? null : { kind: 'light', id: other }); return; }
+                if (f.hueLightId) store.select(chosen ? null : { kind: 'light', id: f.hueLightId });
               }}
             >
               {lit > 0 && <span key={lit} className="hotspot-bloom" aria-hidden="true" onAnimationEnd={doneOnce} />}
               <Opal className="hotspot-dot" on={on}><LampSign kind={f.kind} /></Opal>
-              {v && <span className="hotspot-label">{v.light.name}</span>}
+              {v && <span className="hotspot-label">{v.label}</span>}
             </button>
           );
         })}

@@ -216,6 +216,8 @@
 .daylight-rooms { list-style: none; margin: 0; padding: 0; }
 .daylight-rooms > li + li { box-shadow: var(--sh-row); }
 .daylight-room { grid-template-columns: minmax(0, 1fr) auto; min-height: 60px; padding: 6px 0; font-weight: 560; }
+.daylight-lamps { display: grid; gap: 12px; }
+.daylight-room-name { margin: 0; color: var(--ink-2); font-size: var(--fs-l); font-weight: 600; }
 .choice-seg { width: 100%; max-width: 440px; }
 .choice-seg .seg { flex: 1; }
 

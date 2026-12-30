@@ -1,4 +1,5 @@
 /** Home with the keys: the browser's Back, and where the keyboard stands (docs/LOOK.md "A room on Home"). */
+import { lampOf } from '../lib/bulbs';
 import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
 import type { House, View } from '../engine';
 import { homeHistory, type HomeHost } from '../lib/home-history';
@@ -111,7 +112,7 @@ export function useKeyboardPlace(host: RefObject<HTMLElement | null>, on: boolea
     const all = (what: string) => [...root.querySelectorAll<HTMLElement>(what)];
     /** The names are in the order of the rooms on the plan. */
     const nameOf = (room: string | null | undefined) => all('.room-tag:not(.building-home)')[store.get().layout.rooms.findIndex((r) => r.id === room)];
-    const fixture = (lamp: string) => store.get().layout.fixtures.find((f) => f.hueLightId === lamp);
+    const fixture = (lamp: string) => lampOf(store.get().layout.fixtures, lamp);
 
     if (view !== was.view) {
       if (gone) seek(() => all(view === 'building' ? '.go-inside, .view-key:not(.whole-building)' : '.whole-building, .more-key'));

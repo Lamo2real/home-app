@@ -5,7 +5,7 @@
  */
 import { Check, SunMoon } from 'lucide-react';
 import { useRef, useState } from 'react';
-import { askForCard, autoSentence, saveOverFresh, sunIsDown, whyNot } from '../lib/daylight';
+import { NONE_PICKED, askForCard, askForPick, autoSentence, needsPick, saveOverFresh, sunIsDown, whyNot } from '../lib/daylight';
 import { playSound } from '../lib/sound';
 import { navigate, useApp, useAppStore } from './context';
 import { useDaylight } from './useDaylight';
@@ -45,6 +45,12 @@ function Key({ visible, unlinked }: { visible: boolean; unlinked: boolean }) {
       // Something is missing: nothing is saved, and the press goes where it can be put right.
       const missing = auto ? whyNot((data ?? await provider.getDaylight()).status, unlinked) : null;
       if (missing) { navigate(missing.path); return; }
+      // No lamp was ever picked: nothing starts, and the card asks which.
+      if (auto && (!data || needsPick(data.settings)) && needsPick((await provider.getDaylight()).settings)) {
+        askForPick();
+        navigate('/settings/sun');
+        return;
+      }
       setPressed(auto);
       take(await saveOverFresh(provider, (now) => ({ ...now, auto })));
       store.forgetHandSet();
@@ -61,7 +67,8 @@ function Key({ visible, unlinked }: { visible: boolean; unlinked: boolean }) {
     }
   };
 
-  const sentence = says ? (short ? says.short : says.full) : null;
+  const none = on && !why && data?.settings.lightIds?.length === 0;
+  const sentence = none ? NONE_PICKED : says ? (short ? says.short : says.full) : null;
   const text = failed ? 'Couldn’t save that. Try again.' : slow ? 'Saving…' : why?.text ?? sentence;
   const open = () => {
     const path = why?.path ?? '/settings/sun';
@@ -81,8 +88,8 @@ function Key({ visible, unlinked }: { visible: boolean; unlinked: boolean }) {
       <span className="sr-only" role="status">{text}</span>
       {text && (
         <button
-          type="button" className="chip glass auto-say" title={plain ? text : says?.full}
-          aria-label={plain ? undefined : `Automatic lamps: ${says?.full} Show more`} onClick={open}
+          type="button" className="chip glass auto-say" title={plain || none ? text : says?.full}
+          aria-label={plain || none ? undefined : `Automatic lamps: ${says?.full} Show more`} onClick={open}
         >
           <span>{text}</span>
         </button>

@@ -3,10 +3,65 @@
  * the room switches and the demo's guess at the day. Pure, for the key, the Settings card and their tests. The
  * worker that changes real lamps lives in the API.
  */
-import type { DaylightPut, DaylightResponse, DaylightSettings, DaylightStatus, Light, Site, SkyCondition } from '../../../shared/contract';
+import type { DaylightPut, DaylightResponse, DaylightSettings, DaylightStatus, Fixture, Light, Room, Site, SkyCondition } from '../../../shared/contract';
+import { bulbsOf, lampOf } from './bulbs';
 import { sunPosition } from './sun';
 
 export const DEFAULT_DAYLIGHT: DaylightSettings = { enabled: false, roomIds: null, brightness: 70, auto: false };
+
+// ---------- the lamps picked for Automatic ----------
+
+export const PICK_LINE = 'Pick the lamps that may change by themselves.';
+export const NONE_PICKED = 'No lamp is picked, so Automatic changes nothing.';
+
+/** The two switches of the card: Automatic, and "Turn lamps on when it gets dark". */
+export type DaylightSwitch = 'auto' | 'enabled';
+
+/** Nothing was ever picked and this switch is off: it does not start until the owner picks a lamp. */
+export const needsPick = (s: DaylightSettings, which: DaylightSwitch = 'auto'): boolean => !s[which] && !s.lightIds?.length;
+
+type Placed = Pick<Light, 'id' | 'roomId'>;
+
+/** The ticked lamps (light ids). Already on with no list, from before there was one: the lamps of its rooms, as before. */
+export function picked(s: DaylightSettings, lights: readonly Placed[]): string[] {
+  return s.lightIds || s.auto || s.enabled ? lights.filter((l) => inScope(s, l)).map((l) => l.id) : [];
+}
+
+/** Tick or clear these lights (every bulb of one lamp together). Lights that are gone are dropped. */
+export function withLamp(s: DaylightSettings, ids: readonly string[], on: boolean, lights: readonly Placed[]): DaylightSettings {
+  const next = new Set(picked(s, lights));
+  for (const id of ids) if (on) next.add(id); else next.delete(id);
+  return { ...s, lightIds: lights.map((l) => l.id).filter((id) => next.has(id)) };
+}
+
+/** May Lumen change this light by itself? The picked lamps; with no list, the lamps of the chosen rooms. */
+export function inScope(s: DaylightSettings, light: Pick<Light, 'id' | 'roomId'>): boolean {
+  if (s.lightIds) return s.lightIds.includes(light.id);
+  return s.roomIds === null || (!!light.roomId && s.roomIds.includes(light.roomId));
+}
+
+export type LampRow = { key: string; name: string; ids: string[] };
+export type LampRoom = { id: string; name: string; lamps: LampRow[] };
+
+/**
+ * The lamps to pick from, room by room. The bulbs of one lamp on the plan are one row. `plugs`: also those that only
+ * switch on and off, which can come on when it gets dark but have no brightness or warmth to follow the day with.
+ */
+export function lampRows(rooms: readonly Room[], lights: readonly Light[], fixtures: readonly Fixture[], plugs = false): LampRoom[] {
+  const can = new Map(lights.filter((l) => plugs || l.supports.dimming || l.supports.ct).map((l) => [l.id, l]));
+  const seen = new Set<string>();
+  const out = new Map<string, LampRoom>(rooms.map((r) => [r.id, { id: r.id, name: r.name, lamps: [] }]));
+  const other: LampRoom = { id: '', name: 'Other lamps', lamps: [] };
+  for (const light of can.values()) {
+    if (seen.has(light.id)) continue;
+    const fixture = lampOf(fixtures, light.id);
+    const ids = (fixture ? bulbsOf(fixture) : [light.id]).filter((id) => can.has(id) && !seen.has(id));
+    for (const id of ids) seen.add(id);
+    const first = can.get(ids[0]!)!;
+    (out.get(first.roomId ?? '') ?? other).lamps.push({ key: first.id, name: first.name, ids });
+  }
+  return [...out.values(), other].filter((r) => r.lamps.length);
+}
 
 // ---------- the sentence beside the key ----------
 
@@ -80,12 +135,21 @@ export function withMine(
   const since = status.lastRunAt ? Date.parse(status.lastRunAt) : 0;
   const mine = lights
     .filter((l) => l.on && l.reachable && (l.supports.dimming || l.supports.ct))
-    .filter((l) => settings.roomIds === null || (!!l.roomId && settings.roomIds.includes(l.roomId)))
+    .filter((l) => inScope(settings, l))
     .filter((l) => (handSet[l.id] ?? 0) > since && !status.handsOff.includes(l.id))
     .map((l) => l.id);
   if (!mine.length) return data;
   const auto = { ...status.auto, following: Math.max(0, status.auto.following - mine.length) };
   return { settings, status: { ...status, handsOff: [...status.handsOff, ...mine], auto } };
+}
+
+let pickAsked = false;
+/** The key was pressed with no lamp picked: the card opens asking for them. */
+export function askForPick(): void { pickAsked = true; askForCard(); }
+export function takePickAsk(): boolean {
+  const asked = pickAsked;
+  pickAsked = false;
+  return asked;
 }
 
 let cardAsked = false;
@@ -140,25 +204,6 @@ export const BRIGHTNESS_CHOICES: readonly { label: string; value: number }[] = [
 /** The choice nearest a stored brightness (any 20..100 is valid in the contract). */
 export function brightnessChoice(value: number): number {
   return BRIGHTNESS_CHOICES.reduce((best, c) => (Math.abs(c.value - value) < Math.abs(best - value) ? c.value : best), 70);
-}
-
-/** Is this room's switch on? Every room is on while "Every room" is on. */
-export function roomOn(settings: DaylightSettings, roomId: string): boolean {
-  return settings.roomIds === null || settings.roomIds.includes(roomId);
-}
-
-/**
- * Flip one room. Turning one off while "Every room" is on keeps all the others, so nothing else changes.
- * The list stays in the order of `allRoomIds`, and rooms that no longer exist are dropped.
- */
-export function withRoom(settings: DaylightSettings, roomId: string, on: boolean, allRoomIds: readonly string[]): DaylightSettings {
-  const current = new Set(settings.roomIds ?? allRoomIds);
-  if (on) current.add(roomId); else current.delete(roomId);
-  return { ...settings, roomIds: allRoomIds.filter((id) => current.has(id)) };
-}
-
-export function withEveryRoom(settings: DaylightSettings, every: boolean, allRoomIds: readonly string[]): DaylightSettings {
-  return { ...settings, roomIds: every ? null : [...allRoomIds] };
 }
 
 type Clock = { now: Date; timeZone?: string };

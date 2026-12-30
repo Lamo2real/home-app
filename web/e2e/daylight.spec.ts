@@ -152,7 +152,7 @@ test('the card: Automatic, turning lamps on, rooms and brightness', async ({ pag
   await expect(main).toHaveAttribute('aria-checked', 'false');
   await expect(card).toContainText('This changes your real lamps. The Now menu only changes the picture.');
   await expect(card.getByRole('status')).toHaveText(/Off\. Your lights stay just as you leave them\./);
-  await expect(card.getByText('Which rooms?')).toHaveCount(0);
+  await expect(card.getByText('Which lamps?')).toHaveCount(0);
 
   await main.click();
   await expect(main).toHaveAttribute('aria-checked', 'true');
@@ -167,17 +167,19 @@ test('the card: Automatic, turning lamps on, rooms and brightness', async ({ pag
   await expect(card).toContainText('until 4 in the morning.');
   await expect(card).toContainText(/North is (at|on) the [a-z ]+ of your plan\./);
 
-  // Every room, then just one.
+  // The sample home begins with every lamp picked: none, then just one.
   const every = card.getByRole('switch', { name: 'Every room' });
   await expect(every).toHaveAttribute('aria-checked', 'true');
   await every.click();
   await expect(every).toHaveAttribute('aria-checked', 'false');
-  const roomSwitches = card.getByRole('list').getByRole('switch');
-  expect(await roomSwitches.count()).toBeGreaterThan(2);
-  const first = roomSwitches.nth(1);
-  await expect(first).toHaveAttribute('aria-checked', 'true');
+  await expect(card).toContainText('No lamp is picked, so Automatic changes nothing.');
+  const lampSwitches = card.getByRole('list').getByRole('switch');
+  expect(await lampSwitches.count()).toBeGreaterThan(2);
+  expect(await lampSwitches.evaluateAll((all) => all.filter((e) => e.getAttribute('aria-checked') === 'true').length)).toBe(0);
+  const first = card.getByRole('list').first().getByRole('switch').last();
   await first.click();
-  await expect(first).toHaveAttribute('aria-checked', 'false');
+  await expect(first).toHaveAttribute('aria-checked', 'true');
+  await expect(card).not.toContainText('No lamp is picked');
 
   // How bright.
   const bright = card.getByRole('button', { name: 'Bright' });
@@ -220,7 +222,7 @@ test('a lamp you set says so in its panel, and can be given back; the sentence o
 });
 
 test('a press keeps what another device saved, and a failed one says so', async ({ page }) => {
-  const settings = { enabled: false, roomIds: null as string[] | null, brightness: 70, auto: false };
+  const settings = { enabled: false, roomIds: null as string[] | null, brightness: 70, auto: false, lightIds: ['lamp-1'] };
   const status = { phase: 'off', level: 0, startsAt: null, darkAt: null, weather: 'live', handsOff: [], lastRunAt: null, auto: null };
   let put: Record<string, unknown> | null = null;
   let fail = false;
@@ -244,4 +246,39 @@ test('a press keeps what another device saved, and a failed one says so', async 
   await key(page).click();
   await expect(line(page)).toHaveText('Couldn’t save that. Try again.');
   await expect(key(page)).toHaveAttribute('aria-checked', 'true');
+});
+
+test('nothing starts until a lamp is picked, and then only that one', async ({ page }) => {
+  await page.goto('/?demo=1');
+  await expect(page.getByRole('navigation', { name: 'Scenes' })).toBeVisible();
+  // A home where no lamp was ever picked.
+  await page.evaluate(async () => {
+    const p = window.__lumenStore!.provider;
+    const { settings } = await p.getDaylight();
+    await p.saveDaylight({ ...settings, lightIds: null });
+  });
+  await page.reload();
+  await expect(key(page)).toHaveAttribute('aria-checked', 'false');
+  await page.evaluate(async () => {
+    const p = window.__lumenStore!.provider;
+    const { settings } = await p.getDaylight();
+    await p.saveDaylight({ ...settings, lightIds: null });
+  });
+  await key(page).click();
+  const card = page.getByRole('region', { name: 'Automatic lamps' });
+  await expect(card).toContainText('Pick the lamps that may change by themselves.');
+  await expect(card.getByRole('switch', { name: /^Automatic/ })).toHaveAttribute('aria-checked', 'false');
+  const lamps = card.getByRole('list').getByRole('switch');
+  expect(await lamps.evaluateAll((all) => all.filter((e) => e.getAttribute('aria-checked') === 'true').length)).toBe(0);
+  const one = card.getByRole('list').first().getByRole('switch').last();
+  await one.click();
+  await expect(one).toHaveAttribute('aria-checked', 'true');
+  const start = card.getByRole('button', { name: 'Start with this lamp' });
+  await bigAndArrow(start);
+  await start.click();
+  await expect(card.getByRole('switch', { name: /^Automatic/ })).toHaveAttribute('aria-checked', 'true');
+  await expect(start).toHaveCount(0);
+  const saved = await page.evaluate(async () => (await window.__lumenStore!.provider.getDaylight()).settings);
+  expect(saved.auto).toBe(true);
+  expect(saved.lightIds).toHaveLength(1);
 });
