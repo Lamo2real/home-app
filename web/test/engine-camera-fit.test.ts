@@ -78,6 +78,9 @@ describe('camera fit', () => {
     // Wider, or on its side: as it was.
     expect(fitInsets(480, 812).b).toBe(136);
     expect(outsideInsets(402, 812).t).toBeGreaterThanOrEqual(60);
+    // Outside too the building stands under the clock and the row, 122 px on an iPhone.
+    expect(outsideInsets(402, 874, 0, 122).t).toBeGreaterThanOrEqual(122);
+    expect(airInsets(402, 874, 0.8, 0, 122).t).toBeGreaterThanOrEqual(122);
   });
 
   it('in a short narrow window keeps the home usable: the row lies over its foot instead of shrinking it', () => {
@@ -123,8 +126,8 @@ describe('camera fit', () => {
     for (const [w, h] of [[375, 601], [320, 502], [786, 402]] as const) { const at = place(w, h); expect(at.dist, `${w}x${h}`).toBeLessThan(at.old * 0.97); }
   });
 
-  it('on the smallest phone with its keys on three rows the home fills what is left, not a dot far away', () => {
-    const w = 320, h = 502, bar = 184, ins = fitInsets(w, h, bar), mid = new THREE.Vector3(), st = homeStance({ x: 12, z: 8 }, w, h, bar), { polar, azimuth } = st;
+  it('on the smallest phone, installed, with its row under the clock the home fills what is left, not a dot far away', () => {
+    const w = 320, h = 502, bar = 122, ins = fitInsets(w, h, bar), mid = new THREE.Vector3(), st = homeStance({ x: 12, z: 8 }, w, h, bar), { polar, azimuth } = st;
     const pts = boxCorners(new THREE.Box3(new THREE.Vector3(-6, 0, -4), new THREE.Vector3(6, 2.6, 4))), camera = new THREE.PerspectiveCamera(BASE_FOV, w / h);
     // From the first guess the engine starts with (engine/index.ts homeView).
     const base = viewFor(w / h, mid, Math.hypot(12, 8) * 0.86, polar, azimuth).pos.distanceTo(mid) * st.near;
