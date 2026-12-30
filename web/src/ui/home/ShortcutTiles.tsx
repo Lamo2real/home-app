@@ -21,9 +21,9 @@ import { awaitNote, noteUndo, undoNote } from '../undo-note';
 import { AllSwitch } from './AllSwitch';
 import { TileFace } from './TileFace';
 
-export type ShortcutTilesProps = { where: 'home' | 'scenes'; active?: boolean };
+export type ShortcutTilesProps = { where: 'home' | 'scenes'; active?: boolean; /** On a phone: under the scenes, in the sheet (CalmBar.tsx). */ grid?: boolean };
 
-export function ShortcutTiles({ where, active = true }: ShortcutTilesProps) {
+export function ShortcutTiles({ where, active = true, grid }: ShortcutTilesProps) {
   const store = useAppStore();
   const home = useApp((s) => s.home);
   const prefs = useApp((s) => s.prefs);
@@ -110,7 +110,7 @@ export function ShortcutTiles({ where, active = true }: ShortcutTilesProps) {
   if (where === 'home') {
     return (
       <>
-        <div className="buttons-row plate near" role="group" aria-label="My buttons">
+        <div className={grid ? 'buttons-grid calm-buttons' : 'buttons-row plate near'} role="group" aria-label="My buttons">
           {!prefs.allSwitchHidden && <AllSwitch />}
           {shown.map(tile)}
           {retry}

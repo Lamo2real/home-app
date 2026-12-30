@@ -3,7 +3,7 @@
  * on Home"), in demo mode: the plate beside the room, what its switch, dimmer and lamps do, the next room, and back.
  */
 import { expect, test, type Page } from './test';
-import { isPhone, openHome, settled, SHOTS, stopsMoving, storeReady, watchErrors } from './helpers';
+import { homeUp, isPhone, openHome, settled, SHOTS, stopsMoving, storeReady, watchErrors } from './helpers';
 
 const view = (page: Page) => page.evaluate(() => window.__lumen?.house?.view ?? null);
 const opening = (page: Page) => page.locator('.stage[data-cinema]');
@@ -49,13 +49,13 @@ test('the opening: the whole building, then the camera flies in; once, and any k
   // The key came as it began and ended it: left alone it lasts longer than that (below).
   expect(first!.afterKey).not.toBeNull();
   expect(first!.afterKey!).toBeLessThan(3000);
-  await expect(page.getByRole('button', { name: /^Time of day:/ })).toBeVisible();
+  await homeUp(page);
   expect(await view(page)).toBe('home');
   // Once each time the app starts: coming back to Home does not play it again.
   await page.evaluate(() => { history.pushState({}, '', '/rooms?demo=1'); dispatchEvent(new PopStateEvent('popstate')); });
   await expect(page.locator('.page h1')).toBeVisible();
   await page.evaluate(() => { history.pushState({}, '', '/?demo=1'); dispatchEvent(new PopStateEvent('popstate')); });
-  await expect(page.getByRole('button', { name: /^Time of day:/ })).toBeVisible();
+  await homeUp(page);
   await expect(opening(page)).toHaveCount(0);
   expect(await openings(page)).toHaveLength(1);
 
@@ -73,7 +73,7 @@ test('the opening: the whole building, then the camera flies in; once, and any k
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.reload();
   await storeReady(page);
-  await expect(page.getByRole('button', { name: /^Time of day:/ })).toBeVisible();
+  await homeUp(page);
   await expect(opening(page)).toHaveCount(0);
 });
 

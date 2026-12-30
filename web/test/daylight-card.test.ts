@@ -22,6 +22,7 @@ afterEach(() => {
 
 async function failedSave(error: unknown) {
   const p = new FakeHue();
+  p.daylight.settings.lightIds = ['l1']; // a lamp is picked, so the press saves
   vi.spyOn(p, 'saveDaylight').mockRejectedValue(error);
   const s = new Store(p);
   s.setVisible(false);

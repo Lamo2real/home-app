@@ -60,14 +60,17 @@ Six presses in all.
 From a scene: **More**, then **Make a button** (a Hue app scene has the key on its card), then **Save**. With a room
 picked on Scenes the button is for that room.
 
+On a phone held upright the row is not on Home itself: it is under the scenes, in the sheet the bar's middle key opens (docs/LOOK.md "A calm Home").
+
 ## Undo
 
 `ui/UndoBar.tsx`, one plate with `role="status"`: what changed, and **Undo**. Whoever changes something says it with
 `noteUndo` (`ui/undo-note.ts`); a lamp change nobody put into words reads "Lamps changed." It stays until the next
-change, another tab, or ten seconds, and waits behind a message. After Undo it reads "Put back." Phone: on Home under
-the top bar; on the other pages at the bottom, above the tabs, where the page and a lamp's sheet get room to scroll
-their last keys above it. Computer: bottom middle, over the shelf. Away from Home it moves to the top when it would
-otherwise lie on the control just pressed.
+change, another tab, or ten seconds, and waits behind a message. After Undo it reads "Put back." It is a small key in a corner,
+never in the middle. Phone: on Home in the right corner of the top row, which is kept free; on the other pages in the right corner above the tabs, where the
+page and a lamp's sheet get room to scroll their last keys above it. A phone shows only **Undo**; the words are read aloud.
+Computer: bottom right, with the words, or bottom left while the install card or the update note is there. Away from Home it moves
+to the top when it would otherwise lie on the control just pressed.
 
 ## A button's own page
 

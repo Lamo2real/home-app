@@ -2,7 +2,7 @@
  * One lamp's panel (docs/LOOK.md "The lamp panel"): how bright, how warm, colour, blink, moving light, stripes, after a
  * power cut and help for a lamp that does not answer, each in as few presses as promised. Demo home only.
  */
-import { drawnAtRest, isPhone, SHOTS, settled, stopsMoving, storeReady, watchErrors } from './helpers';
+import { homeUp, drawnAtRest, isPhone, SHOTS, settled, stopsMoving, storeReady, watchErrors } from './helpers';
 import { expect, test, type Locator, type Page } from './test';
 
 const panel = (page: Page) => page.getByRole('dialog', { name: /controls$/ });
@@ -17,7 +17,7 @@ const lamp = (page: Page, id: string) => page.evaluate((x) => {
 async function living(page: Page) {
   await page.goto('/?demo=1');
   await storeReady(page);
-  await expect(page.getByRole('button', { name: /^Time of day:/ })).toBeVisible();
+  await homeUp(page);
   await page.evaluate(() => window.__lumenStore!.setFocusRoom('living'));
   await expect(page.getByRole('region', { name: 'Living room lights' })).toBeVisible();
   await settled(page);

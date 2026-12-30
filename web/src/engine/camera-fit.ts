@@ -31,10 +31,15 @@ export const HOME_LEAST = 230;
  * `row`: the height of the owner's buttons over the shelf of scenes (docs/SHORTCUTS.md), and of a tip over them; 0 where
  * there are none. On a screen too short for both (`HOME_LEAST`) the home keeps its size and the row lies over its foot.
  */
+/** The phone's one bar and the space round it, px (styles/home.css .calm-bar). */
+const CALM_BAR = 12 + 60 + 8;
+
 export function fitInsets(w: number, h = Infinity, bar = 0, row = 0) {
   if (bar < 0) return { l: 112, r: 124, t: 26, b: 6 + 56 + 8 };
   const m = 24;
   if (h <= LOW && w > h) return { l: m, r: 240 + 16 + m, t: Math.max(8 + 48, bar) + 8 + m, b: 8 + 60 + 8 + row + m };
+  // A phone held upright has one row at the top, mostly empty, and one low bar (ui/home/CalmBar.tsx).
+  if (w < 480 && h > w) return { l: m, r: m, t: Math.max(12 + 48, bar) + 8 + m, b: CALM_BAR + m };
   const phone = w < 768;
   const top = Math.max(12 + 48 + (phone ? 8 + 60 : 0), bar) + 8 + 48 + 8; // the keys (two rows on a phone) and the sky row
   const bottom = phone ? 12 + 92 + 8 : 16 + 118 + 8; // the shelf of scenes and the space round it
@@ -123,6 +128,7 @@ export const fromStreet = (polar: number): number => THREE.MathUtils.smoothstep(
 /** Outside, what the bars leave free: under the keys and over the shelf of scenes, a little in from the sides. */
 export function outsideInsets(w: number, h = Infinity, row = 0): FitInsets {
   const ins = fitInsets(w, h, 0, row);
+  if (w < 480 && h > w) return { l: 14, r: 14, t: ins.t - 10, b: ins.b - 10 };
   return { l: 14, r: 14, t: Math.max(12, ins.t - 72), b: Math.max(12, ins.b - 10) };
 }
 

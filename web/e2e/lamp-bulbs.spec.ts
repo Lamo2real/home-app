@@ -1,5 +1,5 @@
 /** One lamp with several bulbs (docs/HUE.md "One lamp, several bulbs"): put together, changed as one, taken apart. Demo home only. */
-import { settled, storeReady, watchErrors } from './helpers';
+import { homeUp, settled, storeReady, watchErrors } from './helpers';
 import { expect, test, type Page } from './test';
 
 const panel = (page: Page) => page.getByRole('dialog', { name: /controls$/ });
@@ -17,7 +17,7 @@ test('two bulbs in one lamp change together, and come apart again', async ({ pag
   const errors = watchErrors(page);
   await page.goto('/?demo=1');
   await storeReady(page);
-  await expect(page.getByRole('button', { name: /^Time of day:/ })).toBeVisible();
+  await homeUp(page);
   await page.evaluate(() => window.__lumenStore!.setFocusRoom('living'));
   await expect(page.getByRole('region', { name: 'Living room lights' })).toBeVisible();
   await settled(page);

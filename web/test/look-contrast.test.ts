@@ -91,7 +91,11 @@ it('nothing see-through and none of the old colours outside the tour', () => {
 
 it('the page is as tall as the phone says it is: taller, and one launch in ten of the installed app cut off the tab bar', () => {
   expect(stylesheet('base')).toContain('html, body, #root { height: 100%; }');
-  for (const f of ['light', 'base', 'shell', 'app']) expect(stylesheet(f), f).not.toMatch(/\b(?:html|body|#root)\b[^{}]*\{[^}]*height:\s*\d+(?:l|s|d)?vh/);
+  // Only the page under the installed app is as tall as the screen (iOS gives the whole screen only then). What holds the app
+  // is never given a height: it is held at the edges of what is really seen, so the tab bar is never cut off.
+  const own = '@media (display-mode: standalone) { html { min-height: 100lvh; } #root { position: fixed; inset: 0; height: auto; } }';
+  expect(stylesheet('base')).toContain(own);
+  for (const f of ['light', 'base', 'shell', 'app']) expect(stylesheet(f).replace(own, ''), f).not.toMatch(/\b(?:html|body|#root)\b[^{}]*\{[^}]*height:\s*\d+(?:l|s|d)?vh/);
 });
 
 it('nothing slides without end on the import pages, and a question is solid', () => {

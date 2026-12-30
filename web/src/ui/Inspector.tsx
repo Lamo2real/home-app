@@ -117,7 +117,11 @@ export function Inspector({ lightId, onClose }: { lightId: string; onClose: () =
   const state = views.some((v) => v.state === 'pending') ? 'pending' : views.some((v) => v.state === 'failed') ? 'failed' : 'ok';
   const reason = views.find((v) => v.state === 'failed')?.reason ?? '';
   const waiting = state === 'pending';
-  const effects = light.effects?.filter((e) => EFFECTS.some(([id]) => id === e)) ?? [];
+  // The bulbs with a moving light of their own; the page offers what any of them has, and shows the one that runs.
+  const movers = views.filter((v) => v.light.effects?.some((e) => EFFECTS.some(([id]) => id === e)));
+  const effects = EFFECTS.map(([id]) => id).filter((id) => movers.some((v) => v.light.effects!.includes(id)));
+  const running = (movers.find((v) => v.shown.effect && v.shown.effect.name !== 'no_effect') ?? movers[0])?.shown.effect;
+  const still = movers.every((v) => !v.light.reachable);
 
   const say = (what: string) => noteUndo(`${light.name} ${what}.`);
   const set = (patch: Partial<LightTarget>) => store.adjustLight(light.id, patch);
@@ -141,9 +145,13 @@ export function Inspector({ lightId, onClose }: { lightId: string; onClose: () =
   };
   const stripesEnd = (k: number) => { warm(k); setPage(null); };
   /** The colour or white of the moving light that runs; a drag on the wheel is paced like any other. */
-  const tintEffect = (tint: { xy: XY } | { mirek: number }) => {
-    if (!shown.effect) return;
-    set({ effect: { name: shown.effect.name, ...(shown.effect.speed === undefined ? {} : { speed: shown.effect.speed }), ...tint } });
+  const tintEffect = (tint: { xy: XY } | { kelvin: number }) => {
+    if (!running) return;
+    for (const { light: l, shown: { effect } } of movers) {
+      if (effect?.name !== running.name || !l.effectColour || !('xy' in tint ? l.supports.color : l.supports.ct)) continue;
+      const own = 'xy' in tint ? tint : { mirek: kelvinToLampMirek(tint.kelvin, l.mirekRange) };
+      store.adjustLight(l.id, { effect: { name: effect.name, ...(effect.speed === undefined ? {} : { speed: effect.speed }), ...own } }, `lamp:${light.id}`);
+    }
     say('has a new moving colour');
   };
   const blink = (id = light.id) => {
@@ -190,17 +198,21 @@ export function Inspector({ lightId, onClose }: { lightId: string; onClose: () =
     if (page === 'effects') {
       return (
         <Effects
-          name={light.name} effects={effects} running={shown.effect} disabled={gone} onBack={() => setPage(null)}
-          colour={light.effectColour && light.supports.color} warmth={light.effectColour && light.supports.ct} dims={light.supports.dimming} paced={light.effectColour}
+          name={light.name} effects={effects} running={running} disabled={still} onBack={() => setPage(null)}
+          colour={movers.some((v) => v.light.effectColour && v.light.supports.color)} warmth={movers.some((v) => v.light.effectColour && v.light.supports.ct)}
+          dims={movers.some((v) => v.light.supports.dimming)} paced={movers.some((v) => v.light.effectColour)}
           onPick={(name, speed) => {
-            // A new speed keeps the colour picked for the one running.
-            const now = shown.effect?.name === name ? shown.effect : undefined;
-            const tint = now?.xy ? { xy: now.xy } : now?.mirek !== undefined ? { mirek: now.mirek } : {};
-            store.setLamps({ [light.id]: { on: true, effect: { name, ...tint, ...(speed === undefined ? {} : { speed }) } } });
+            // Every bulb that has it, each as far as it can.
+            store.setLamps(Object.fromEntries(movers.filter((v) => name === 'no_effect' || v.light.effects!.includes(name)).map((v) => {
+              // A new speed keeps the colour picked for the one running.
+              const now = v.shown.effect?.name === name ? v.shown.effect : undefined;
+              const tint = now?.xy ? { xy: now.xy } : now?.mirek !== undefined ? { mirek: now.mirek } : {};
+              return [v.light.id, { on: true, effect: { name, ...tint, ...(speed === undefined || !v.light.effectColour ? {} : { speed }) } }];
+            })));
             say(name === 'no_effect' ? 'is still' : `shows ${EFFECTS.find(([id]) => id === name)![1]}`);
           }}
           onColour={(xy) => tintEffect({ xy })}
-          onWhite={(k) => tintEffect({ mirek: kelvinToLampMirek(k, light.mirekRange) })}
+          onWhite={(k) => tintEffect({ kelvin: k })}
         />
       );
     }
@@ -299,7 +311,7 @@ export function Inspector({ lightId, onClose }: { lightId: string; onClose: () =
         <button type="button" className="btn" disabled={gone} onClick={() => blink()} aria-describedby={blinked ? 'blink-said' : undefined}>
           <Eye size={18} aria-hidden="true" /> Blink it
         </button>
-        {effects.length > 0 && <button type="button" className="btn" disabled={gone} onClick={() => setPage('effects')}><Sparkles size={18} aria-hidden="true" /> Moving light</button>}
+        {effects.length > 0 && <button type="button" className="btn" disabled={still} onClick={() => setPage('effects')}><Sparkles size={18} aria-hidden="true" /> Moving light</button>}
         {light.gradient && <button type="button" className="btn" disabled={gone} onClick={() => setPage('stripes')}><Columns3 size={18} aria-hidden="true" /> Stripes</button>}
         <button type="button" className="btn" onClick={() => setPage('more')}><Ellipsis size={18} aria-hidden="true" /> More</button>
         {fixture && (

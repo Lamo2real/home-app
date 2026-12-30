@@ -51,6 +51,21 @@ describe('neatLayout', () => {
     expect(neatLayout(layout).layout).toBe(layout);
   });
 
+  it('never moves a locked wall or a locked room', () => {
+    const [first, ...rest] = crooked.walls;
+    const home: HomeLayout = { ...crooked, walls: [{ ...first!, locked: true }, ...rest], rooms: [{ ...crooked.rooms[0]!, locked: true }] };
+    const { layout, most } = neatLayout(home);
+    expect(most).toBeGreaterThan(0); // the others did move
+    expect(layout.walls[0]).toEqual(home.walls[0]);
+    expect(layout.rooms).toEqual(home.rooms);
+    expect(layout.walls.slice(1)).not.toEqual(rest);
+    // What meets the locked wall comes to it.
+    expect(layout.walls[1]!.a).toEqual(first!.b);
+    // All of it locked: the very same plan.
+    const all = { ...home, walls: home.walls.map((w) => ({ ...w, locked: true })) };
+    expect(neatLayout(all).layout).toBe(all);
+  });
+
   it('leaves a slanted wall slanted', () => {
     const home = flat([wall([0, 0], [4, 0]), wall([4, 0], [5, 2])], [[0, 0], [4, 0], [5, 2]]);
     expect(neatLayout(home).layout).toBe(home);

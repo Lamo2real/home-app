@@ -220,6 +220,17 @@ def test_only_the_chosen_rooms(svc: Services, clock: FakeClock) -> None:
     assert {c.light_id for c in port.sent} == {"a"}
 
 
+@pytest.mark.parametrize(("picked", "lit"), [(["a"], {"a"}), ([], set())])
+def test_the_evening_switch_keeps_to_the_picked_lamps(
+    svc: Services, clock: FakeClock, picked: list[str], lit: set[str]
+) -> None:
+    setup(svc, lightIds=picked, roomIds=["bedroom"])  # the picked lamps decide alone, not the rooms
+    port = FakeLamps([lamp("a", "kitchen"), lamp("b", "bedroom")])
+    evening(svc, clock, port, "2026-12-13T12:00:00", "2026-12-13T17:00:00")
+    assert {c.light_id for c in port.sent} == lit
+    assert port.lamps["b"].on is False
+
+
 def test_turned_off_does_nothing(svc: Services, clock: FakeClock) -> None:
     setup(svc, enabled=False)
     port = FakeLamps([lamp("a")])
