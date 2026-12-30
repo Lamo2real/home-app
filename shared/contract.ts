@@ -163,6 +163,8 @@ export type Fixture = {
   /** The mount point (docs/LIGHT-TYPES.md): ceiling point, wall-face point, floor/table-top point, strip start, track centre. */
   position: [number, number, number];
   hueLightId?: string;
+  /** v1.34: the other Hue lights in this same lamp, beside `hueLightId`: one lamp, one switch, one brightness. 1..11 ids, none of them another lamp's. */
+  bulbs?: string[];
   /** v1.28, table_lamp only: the id of the piece of furniture whose flat top it stands on. Absent: on nothing drawn. */
   standsOn?: string;
   // v1.5, all optional; absent means the kind's default. Only on the kinds named; the API refuses others.
@@ -312,6 +314,8 @@ export type DaylightSettings = {
   auto?: boolean;
   /** v1.33: IANA zone of the home, sent by the app. Absent or null: solar time at the site. */
   timeZone?: string | null;
+  /** v1.34: the lamps the owner picked for Automatic (Hue light ids): only these follow. Null or absent: every lamp of `roomIds`, as before. */
+  lightIds?: string[] | null;
 };
 
 /** v1.33 `PUT /api/daylight`. `takeBack`: give the lamps set by hand back to Automatic; never stored or returned. */

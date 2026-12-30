@@ -220,6 +220,17 @@ def test_only_the_chosen_rooms(svc: Services, clock: FakeClock) -> None:
     assert {c.light_id for c in port.sent} == {"a"}
 
 
+@pytest.mark.parametrize(("picked", "lit"), [(["a"], {"a"}), ([], set())])
+def test_the_evening_switch_keeps_to_the_picked_lamps(
+    svc: Services, clock: FakeClock, picked: list[str], lit: set[str]
+) -> None:
+    setup(svc, lightIds=picked, roomIds=["bedroom"])  # the picked lamps decide alone, not the rooms
+    port = FakeLamps([lamp("a", "kitchen"), lamp("b", "bedroom")])
+    evening(svc, clock, port, "2026-12-13T12:00:00", "2026-12-13T17:00:00")
+    assert {c.light_id for c in port.sent} == lit
+    assert port.lamps["b"].on is False
+
+
 def test_turned_off_does_nothing(svc: Services, clock: FakeClock) -> None:
     setup(svc, enabled=False)
     port = FakeLamps([lamp("a")])
@@ -603,3 +614,16 @@ def test_no_start_is_promised_that_automatic_will_not_make() -> None:
     assert (st["phase"], st["startsAt"]) == ("too_light", None)
     evening_only = DaylightSettings.model_validate({"enabled": True})
     assert status(evening_only, State(), site, True, None, ts("2026-06-21T14:00:00"))["startsAt"] is not None
+
+
+def test_the_picked_lamps_are_saved_and_kept_when_left_out(
+    svc: Services, clock: FakeClock, meteo: respx.MockRouter, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    meteo_ok(meteo)
+    clock.t = ts("2026-12-13T18:00:00")
+    setup(svc, enabled=False)
+    port = FakeLamps([on_lamp("a"), on_lamp("b")])
+    out = press(svc, monkeypatch, port, auto=True, lightIds=["a"])
+    assert out["settings"]["lightIds"] == ["a"] and out["status"]["auto"]["following"] == 1
+    assert press(svc, monkeypatch, port, auto=True)["settings"]["lightIds"] == ["a"]
+    assert "lightIds" not in press(svc, monkeypatch, port, auto=True, lightIds=None)["settings"]

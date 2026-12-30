@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import type { Furniture, HomeLayout, HomeState, Light, TimeOfDay, WindowViews } from '../../../shared/contract';
 import { lightRgb } from '../lib/color';
+import { bulbsOf } from '../lib/bulbs';
 import { cameraWorld, glideAt, glideBetween, glideLook, sameSide, THIRD, type CameraWorld, type Facing, type Glide, type WalkCamera } from '../lib/third-person';
 import { canTouch, REACH } from '../lib/gait';
 import { streetWalk, type StreetWalk } from '../lib/street-walk';
@@ -300,6 +301,19 @@ export const SKIES: Record<TimeOfDay, Sky> = {
 
 /** Shadow softness of the fixed moods (0 crisp .. 1 soft). */
 export const PRESET_SHADOW_SOFTNESS = 0.3;
+
+/**
+ * A lamp's light over all its bulbs (docs/HUE.md "One lamp, several bulbs"): on when any bulb is on and answers, as
+ * bright as the mean of those, in the colour of the brightest one. One bulb: that light, as it is.
+ */
+export function lampLight(fixture: Parameters<typeof bulbsOf>[0], byId: ReadonlyMap<string, Light>): Light | undefined {
+  const all = bulbsOf(fixture).map((id) => byId.get(id)).filter((l): l is Light => !!l);
+  if (all.length < 2) return all[0];
+  const lit = all.filter((l) => l.on && l.reachable);
+  if (!lit.length) return { ...(all.find((l) => l.reachable) ?? all[0]!), on: false };
+  const brightest = lit.reduce((a, b) => (b.brightness > a.brightness ? b : a));
+  return { ...brightest, brightness: lit.reduce((sum, l) => sum + l.brightness, 0) / lit.length };
+}
 
 /** A fixed mood as a resolved sky, so both modes go through one path. */
 export function presetSky(t: TimeOfDay): ResolvedSky {
@@ -1228,7 +1242,7 @@ export async function createHouse(
     let changed = instant;
     for (const [id, v] of views) {
       if (only && !only.has(id)) continue;
-      const l = v.fixture.hueLightId ? byId.get(v.fixture.hueLightId) : undefined;
+      const l = lampLight(v.fixture, byId);
       const on = !!l && l.on && l.reachable;
       const [r, g, b] = l ? lightRgb(l) : [1, 0.85, 0.7];
       const to = new THREE.Color().setRGB(r, g, b, THREE.SRGBColorSpace);
@@ -1459,7 +1473,7 @@ export async function createHouse(
     const polar = Math.min(controls.maxPolarAngle, Math.acos(THREE.MathUtils.clamp(at.y / Math.max(far, 1e-3), -1, 1))), low = fromStreet(polar);
     let down = aimDown(polar, far, outsideFit, (max.y - min.y) / 2);
     controls.minDistance = 4;
-    const azimuth = Math.atan2(at.x, at.z), key = [polar, azimuth, canvas.clientWidth || el.clientWidth, canvas.clientHeight || el.clientHeight].map((v) => v.toFixed(3)).join();
+    const azimuth = Math.atan2(at.x, at.z), key = [polar, azimuth, canvas.clientWidth || el.clientWidth, canvas.clientHeight || el.clientHeight, barTo, rowPx].map((v) => v.toFixed(3)).join();
     if (upright?.key !== key) upright = { key, fit: wholeFrom(polar, azimuth) };
     const fit = upright.fit;
     if (fit) {
@@ -1486,7 +1500,7 @@ export async function createHouse(
   /** The building and what stands on its roofs between the bars, seen from this way. */
   function wholeFrom(polar: number, azimuth: number) {
     const w = canvas.clientWidth || el.clientWidth, h = canvas.clientHeight || el.clientHeight, b = building!, air = fromStreet(polar) < 1;
-    return fitUpright(ui.plain(), w, h, b.bounds.getCenter(new THREE.Vector3()), polar, azimuth, air ? [...b.corners, ...b.onTop.flat()] : b.corners, airInsets(w, h, polar, rowPx));
+    return fitUpright(ui.plain(), w, h, b.bounds.getCenter(new THREE.Vector3()), polar, azimuth, air ? [...b.corners, ...b.onTop.flat()] : b.corners, airInsets(w, h, polar, rowPx, barTo));
   }
 
   /** The whole building on screen, from the home's own side (so its floor faces you), a little low so the walls show. */
@@ -2334,8 +2348,8 @@ export async function createHouse(
 
   /** The Hue light behind a lamp, as last told; none for a lamp that has none. */
   const lightOf = (id: string): Light | undefined => {
-    const hue = views.get(id)?.fixture.hueLightId;
-    return hue ? lastHome?.lights.find((l) => l.id === hue) : undefined;
+    const fixture = views.get(id)?.fixture;
+    return fixture && lastHome ? lampLight(fixture, new Map(lastHome.lights.map((l) => [l.id, l]))) : undefined;
   };
 
   /** The lamps in the room you stand in that can be switched, and where their light comes from. */

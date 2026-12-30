@@ -78,6 +78,8 @@ def put_daylight() -> DaylightResponse:
         body.setdefault("auto", before.auto)
         if "timeZone" not in body and "time_zone" not in body:
             body["timeZone"] = before.time_zone
+        if "lightIds" not in body and "light_ids" not in body:
+            body["lightIds"] = before.light_ids
     try:
         settings = DaylightSettings.model_validate(body)
     except ValidationError as exc:

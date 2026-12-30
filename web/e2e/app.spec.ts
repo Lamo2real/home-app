@@ -1,6 +1,6 @@
 import { expect, test, type Page } from './test';
 import { seeRooms } from '../src/lib/room-sight';
-import { drawnAtRest, goTo, isPhone, litLamp, settled, SHOTS, stopsMoving, tabs, viewKey, watchErrors } from './helpers';
+import { closeSheet, homeUp, drawnAtRest, goTo, scenes, isPhone, litLamp, settled, SHOTS, stopsMoving, tabs, viewKey, watchErrors } from './helpers';
 
 type Snapshot = { pending: number; failed: number; on: number; total: number };
 
@@ -35,9 +35,15 @@ async function lampsSettled(page: Page) {
   }
 }
 
+/** Presses a scene, and closes the sheet a phone has them in. */
+async function pickScene(page: Page, name: string) {
+  await (await scenes(page)).getByRole('button', { name }).click();
+  await closeSheet(page);
+}
+
 test.beforeEach(async ({ page }) => {
   await page.goto('/?demo=1');
-  await expect(page.getByRole('navigation', { name: 'Scenes' })).toBeVisible();
+  await homeUp(page);
   await page.waitForFunction(() => (window.__lumen?.frames() ?? 0) > 0);
 });
 
@@ -50,7 +56,7 @@ test('boots the demo home with no errors and no horizontal scroll', async ({ pag
   // He may set off right after that wait: only what goes wrong on the new page counts.
   page.once('framenavigated', () => { errors.length = 0; });
   await page.reload();
-  await expect(page.getByRole('navigation', { name: 'Scenes' })).toBeVisible();
+  await homeUp(page);
   await page.waitForTimeout(1200);
   expect(errors).toEqual([]);
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
@@ -74,10 +80,10 @@ test('navigation: tab bar on the phone, sidebar on desktop', async ({ page }, in
   }
 });
 
-test('every scene lands on every light', async ({ page }) => {
+test('every scene lands on every light', async ({ page }, info) => {
   const total = (await snapshot(page)).total;
   expect(total).toBeGreaterThan(10);
-  const chips = page.getByRole('navigation', { name: 'Scenes' }).locator('button.scene-chip'); // not the phone's More scenes arrow beside them
+  const chips = (await scenes(page)).locator('button.scene-chip');
   const names = await chips.allInnerTexts();
   expect(names.at(-1)).toContain('All off');
   for (const name of names) {
@@ -88,10 +94,11 @@ test('every scene lands on every light', async ({ page }) => {
     await expect(chips.filter({ hasText: name }).first()).toHaveAttribute('aria-pressed', 'true');
   }
   expect((await snapshot(page)).on).toBe(0); // last chip is All off
+  if (isPhone(info)) await expect(page.locator('.calm-sheet')).toBeVisible(); // a scene leaves its sheet open
 });
 
 test('tap a lamp: card opens, toggle shows pending, then the lamp confirms', async ({ page }, info) => {
-  await page.getByRole('button', { name: 'Evening' }).click();
+  await pickScene(page, 'Evening');
   await lampsSettled(page);
   const lamp = await litLamp(page, isPhone(info));
   await lamp.click();
@@ -178,7 +185,7 @@ test('Rooms, Scenes and Settings pages render at this size', async ({ page }, in
 
 test('room switch on the Rooms page turns the room off and back on', async ({ page }, info) => {
   const phone = isPhone(info);
-  await page.getByRole('button', { name: 'Evening' }).click();
+  await pickScene(page, 'Evening');
   await lampsSettled(page);
   await goTo(page, 'Rooms', phone);
   const sw = page.locator('main').getByRole('switch', { name: 'Kitchen', exact: true });

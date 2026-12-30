@@ -6,7 +6,7 @@
  * (worked out here by lib/tour.ts from the store's own layout and lamps). Screenshots go to web/review.
  */
 import { expect, test, type Page } from './test';
-import { drawnAtRest, isPhone, SHOTS, viewKey } from './helpers';
+import { homeUp, drawnAtRest, isPhone, SHOTS, viewKey } from './helpers';
 import type { HomeLayout, HomeState } from '../../shared/contract';
 import { tourFacts } from '../src/lib/tour';
 import { stepView } from '../src/lib/tour-play';
@@ -32,7 +32,7 @@ const counter = (page: Page) => page.locator('.tour-counter');
 
 async function openHome(page: Page) {
   await page.goto('/?demo=1');
-  await expect(page.getByRole('button', { name: /^Time of day:/ })).toBeVisible();
+  await homeUp(page);
   await page.waitForFunction(() => (window.__lumen?.frames() ?? 0) > 0 && !window.__lumen!.house!.drawing);
 }
 

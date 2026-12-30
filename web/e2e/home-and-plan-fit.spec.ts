@@ -1,5 +1,5 @@
 import { expect, test, type Page } from './test';
-import { isPhone, openPanel, openPlan, SHOTS, stopsMoving, storeReady, watchErrors } from './helpers';
+import { homeUp, isPhone, openPanel, openPlan, SHOTS, stopsMoving, storeReady, watchErrors } from './helpers';
 
 /**
  * Things that must fit on every screen: the lamp buttons on the 3D home, the room names on the Plan,
@@ -94,17 +94,30 @@ test('no bar covers a room’s name on any phone, upright or held sideways', asy
   }
 });
 
-test('the live-sky readout is never cut off', async ({ page }) => {
+test('the live-sky readout is never cut off', async ({ page }, info) => {
   await page.goto('/?demo=1');
+  await homeUp(page);
+  if (isPhone(info)) await page.getByRole('button', { name: 'More', exact: true }).click(); // it is in the sheet there
   const chip = page.locator('.sky-summary');
   await expect(chip).toBeVisible();
   const { sw, cw } = await chip.evaluate((e) => ({ sw: e.scrollWidth, cw: e.clientWidth }));
   expect(sw).toBeLessThanOrEqual(cw);
   const box = (await page.locator('.sky-chip').boundingBox())!;
   expect(box.height).toBeGreaterThanOrEqual(48);
-  // Its card ends above the shelf of scenes, and its last line can be read there.
   await page.locator('.sky-chip').click();
   const card = page.locator('.sky-card');
+  if (isPhone(info)) {
+    // Its card is part of the sheet, which scrolls to its last line.
+    await card.evaluate((e) => e.scrollIntoView({ block: 'end' }));
+    const [c, sheet] = [(await card.boundingBox())!, (await page.locator('.calm-sheet-body').boundingBox())!];
+    expect(c.y + c.height).toBeLessThanOrEqual(sheet.y + sheet.height + 1);
+    expect(c.x).toBeGreaterThanOrEqual(sheet.x);
+    expect(c.x + c.width).toBeLessThanOrEqual(sheet.x + sheet.width);
+    expect(await card.evaluate((e) => e.scrollHeight - e.clientHeight)).toBeLessThanOrEqual(0);
+    expect(c.height).toBeGreaterThan(200);
+    return;
+  }
+  // Its card ends above the shelf of scenes, and its last line can be read there.
   await card.evaluate((e) => { e.scrollTop = e.scrollHeight; });
   const [c, shelf] = [(await card.boundingBox())!, (await page.locator('.scenebar').boundingBox())!];
   expect(c.y + c.height).toBeLessThanOrEqual(shelf.y);
@@ -174,7 +187,7 @@ test('an empty plan says what to do on Home, and lamps not on the plan too', asy
     const b = (await note.getByRole('button', { name }).boundingBox())!;
     expect(b.height, name).toBeGreaterThanOrEqual(48);
   }
-  await expect(page.getByRole('navigation', { name: 'Scenes' })).toBeVisible(); // the lamps still work
+  await homeUp(page); // the lamps still work
   await page.screenshot({ path: `${SHOTS}/home-empty-${info.project.name}.png` });
 
   // The sidebar's room buttons say why they can't show a room.
@@ -413,18 +426,24 @@ test('in a narrow window the keys on Home stay small and the sun line keeps off 
   }
 });
 
-test('opened on the building in the narrowest window, the home\'s sign is clear of the sun line', async ({ page }, info) => {
+test('opened on the building in the narrowest window, the home\'s sign is clear of the keys', async ({ page }, info) => {
   test.skip(isPhone(info), 'a computer window made narrow');
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.addInitScript(() => localStorage.setItem('lumen.startView', 'building'));
   await page.setViewportSize({ width: 320, height: 568 });
   await page.goto('/?demo=1');
   await expect(page.locator('.building-home')).toBeEnabled();
-  const sign = page.locator('.building-home .room-tag-pill'), sun = page.locator('.sky-chip');
-  await expect(sun).toBeVisible();
-  await page.waitForTimeout(1_000); // (the camera and the sun's line come to rest)
-  const a = (await sign.boundingBox())!, b = (await sun.boundingBox())!;
-  expect(a.y >= b.y + b.height || a.y + a.height <= b.y || a.x >= b.x + b.width || b.x >= a.x + a.width, JSON.stringify({ a, b })).toBe(true);
+  // So narrow, Home is the phone's: the sun's line is under More, and the sign keeps off the top row and the bar.
+  await expect(page.locator('.calm-bar')).toBeVisible();
+  await expect(page.locator('.sky-chip')).toHaveCount(0);
+  await page.waitForTimeout(1_000); // (the camera comes to rest)
+  const a = (await page.locator('.building-home .room-tag-pill').boundingBox())!;
+  const keys = await page.locator('.topbar .chip:visible, .calm-bar').all();
+  expect(keys.length).toBeGreaterThanOrEqual(2);
+  for (const key of keys) {
+    const b = (await key.boundingBox())!;
+    expect(a.y >= b.y + b.height || a.y + a.height <= b.y || a.x >= b.x + b.width || b.x >= a.x + a.width, JSON.stringify({ a, b })).toBe(true);
+  }
 });
 
 test('in a narrow window with wide letters no key on Home runs off the side', async ({ page }, info) => {

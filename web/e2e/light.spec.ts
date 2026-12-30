@@ -6,7 +6,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from './test';
-import { isPhone, settled, SHOTS, watchErrors } from './helpers';
+import { homeUp, isPhone, settled, SHOTS, watchErrors } from './helpers';
 import { xyToRgb } from '../src/lib/color';
 
 /** The live site's header, as infra/site.tf writes it (its own addresses stand for "none here"). */
@@ -15,7 +15,7 @@ const CSP = [...readFileSync(new URL('../../infra/site.tf', import.meta.url), 'u
 
 async function openDemo(page: Page) {
   await page.goto('/?demo=1');
-  await expect(page.getByRole('button', { name: /^Time of day:/ })).toBeVisible();
+  await homeUp(page);
   await page.waitForFunction(() => (window.__lumen?.frames() ?? 0) > 0);
 }
 const frames = (page: Page) => page.evaluate(() => window.__lumen!.frames());

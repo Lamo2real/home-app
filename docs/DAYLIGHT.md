@@ -11,7 +11,8 @@ change with the time of day, the sun, the weather and each room's windows.
 
 - A key on **Home**, **"Automatic"**, one press on and one press off. It works inside, outside and while walking.
   Beside it, when on, one sentence says what the lamps are doing ("Lamps follow the day: 62 %, warm white. Cloudy,
-  dark at about 15:20."; on an upright phone "62 %, warm white. 2 set by you"). Pressing it opens the card. Without
+  dark at about 15:20."). Pressing it opens the card. On an upright phone the key is **Auto** in the bar
+  at the bottom, blue while on, and the sentence stands at the top for five seconds after the press; its card is under More, **Automatic lamps**. Without
   a home location or a linked bridge the key says what is missing and goes there. A save that fails says so on the
   same line, and a slow one says "Saving…". On a small phone held sideways the key says "Auto" and has no sentence.
 - A press, and every change on the card, is saved over the settings as they are at that moment, so a change made on
@@ -21,7 +22,7 @@ change with the time of day, the sun, the weather and each room's windows.
 - Settings → **Sun and weather** → the card **Automatic lamps**:
   - **"Automatic"** (`auto`): lamps that are on follow the day. Off by default.
   - **"Turn lamps on when it gets dark"** (`enabled`): the evening ramp below. Off by default.
-  - **"Which rooms?"** and **"How bright?"** (A little 40 %, Medium 70 %, Bright 100 %), for both.
+  - **"Which lamps?"** (`lightIds`), a switch for each lamp (on when any of its bulbs is picked; clearing takes them all out), and **"How bright?"** (A little 40 %, Medium 70 %, Bright 100 %), for both.
   - The names of the lamps set by hand, and **"Give all lamps back to Automatic"**.
   - Where north is, and (with Automatic on) that a Hue scene that changes through the day takes over its lamps.
 - Nothing starts after an update: `auto` is off until the owner presses the key. With `auto` off, "Turn lamps on
@@ -119,6 +120,10 @@ Medium (70 %), a 16 m² room with one 1.5 m² window, a made-up place at 59° N 
   is shown). The lease and `lastRunAt` stay on `DAYLIGHT#STATE`.
 
 The sections below describe the evening ramp with `auto` off, and the weather and darkness both use.
+
+### The lamps you pick
+
+With `lightIds` in the settings, only those lamps follow the day and only those are turned on when it gets dark. A lamp that is not picked (a bathroom lamp, say) is never touched. An empty list means no lamp. Neither switch starts without a list: the first press, on Home or on the card, asks "Pick the lamps that may change by themselves.", and **"Start with these lamps"** turns it on. A home where one of them was on before there was a list keeps the lamps of its rooms, ticked, until the first change writes the list. A newly picked lamp is taken up at the next look. Every bulb of a lamp with several bulbs takes the light of that lamp's room.
 
 ## How dark is it outside?
 

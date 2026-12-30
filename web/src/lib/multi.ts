@@ -192,7 +192,7 @@ export function pasteClip(l: HomeLayout, clip: Clip, offset: Point, makeId: (pre
   // A lamp on the plan shows one Hue light: the copy starts unlinked. One on a copied table stands on the copy.
   const fixtures = clip.fixtures.map((f) => {
     const c = { ...clone(f), id: makeId('fx'), roomId: roomIds.get(f.roomId) ?? f.roomId };
-    delete c.hueLightId;
+    delete c.hueLightId; delete c.bulbs;
     const on = f.standsOn === undefined ? undefined : pieceIds.get(f.standsOn);
     if (on) c.standsOn = on;
     return { lamp: c, along: !!on, rider: !!clip.riders?.includes(f.id) };

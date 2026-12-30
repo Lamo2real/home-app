@@ -28,6 +28,14 @@ describe('spread by place (docs/MODES.md "Spread by place")', () => {
     expect(got['off-plan']!.xy).toEqual({ x: 0.4, y: 0.3 });
   });
 
+  it('gives every bulb of one lamp the colour of its place', () => {
+    const l = layout();
+    l.fixtures[0]!.bulbs = ['left-2'];
+    const got = spreadLights(['left', 'left-2', 'right'], l, [A, B], 'across');
+    expect(got['left-2']).toEqual(got.left);
+    expect(got.left!.xy).toEqual(A);
+  });
+
   it('window to wall: the lamp nearest its room’s window gets the first colour', () => {
     const got = spreadLights(['left', 'mid', 'right'], layout(), [A, B], 'window');
     expect(got.mid!.xy).toEqual(A);

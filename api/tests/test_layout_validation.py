@@ -456,3 +456,34 @@ def test_non_finite_light_values_are_rejected(svc: Services, path: str) -> None:
     status, out, _ = call(event("PUT", "/api/layout", claims=USER, raw_body=raw))
     assert status == 400, out
     assert out["error"]["message"].startswith(f"fixtures.0.{path}")
+
+
+def _lamp_of(fixture_id: str, **fields: Any) -> dict[str, Any]:
+    return {"id": fixture_id, "kind": "pendant", "roomId": "r1", "position": [2, 2.1, 1.5], **fields}
+
+
+def test_one_lamp_with_several_bulbs_is_kept(svc: Services) -> None:
+    body = base()
+    body["fixtures"] = [_lamp_of("f1", hueLightId="l1", bulbs=[f"b{n}" for n in range(11)])]
+    status, out = put(body)
+    assert status == 200, out
+    assert out["fixtures"][0]["bulbs"] == body["fixtures"][0]["bulbs"]
+
+
+@pytest.mark.parametrize(
+    "lamps",
+    [
+        [{"hueLightId": "l1", "bulbs": None}],
+        [{"hueLightId": "l1", "bulbs": []}],
+        [{"hueLightId": "l1", "bulbs": [f"b{n}" for n in range(12)]}],
+        [{"hueLightId": "l1", "bulbs": ["b", "b"]}],
+        [{"hueLightId": "l1", "bulbs": ["l1"]}],
+        [{"bulbs": ["b"]}],
+        [{"hueLightId": "l1", "bulbs": ["l2"]}, {"hueLightId": "l2"}],
+        [{"hueLightId": "l1", "bulbs": ["b"]}, {"hueLightId": "l2", "bulbs": ["b"]}],
+    ],
+)
+def test_bulbs_that_do_not_fit_are_rejected(svc: Services, lamps: list[dict[str, Any]]) -> None:
+    body = base()
+    body["fixtures"] = [_lamp_of(f"f{n}", **fields) for n, fields in enumerate(lamps)]
+    assert_rejected(body)

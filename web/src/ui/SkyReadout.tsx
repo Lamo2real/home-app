@@ -47,11 +47,12 @@ export function SkyReadout({ view }: { view: LiveView }) {
 
   useEffect(() => {
     if (!open) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
+    const onKey = (e: KeyboardEvent) => { if (e.key !== 'Escape') return; e.preventDefault(); e.stopPropagation(); setOpen(false); };
     const onDown = (e: PointerEvent) => { if (!rowRef.current?.contains(e.target as Node)) setOpen(false); };
-    window.addEventListener('keydown', onKey);
+    // Before a sheet it stands in hears it (ui/room/SheetOver.tsx): one Esc closes one thing.
+    window.addEventListener('keydown', onKey, true);
     window.addEventListener('pointerdown', onDown);
-    return () => { window.removeEventListener('keydown', onKey); window.removeEventListener('pointerdown', onDown); };
+    return () => { window.removeEventListener('keydown', onKey, true); window.removeEventListener('pointerdown', onDown); };
   }, [open]);
 
   const note = weatherNote(sky, status, demo);

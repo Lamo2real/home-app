@@ -1,3 +1,4 @@
+import { lampOf } from '../lib/bulbs';
 import {
   AppWindow, BrickWall, SquareDashedMousePointer, DoorOpen, Image as ImageIcon, Lamp, Magnet, MousePointer2, Redo2, Scan, Sofa, Square, Undo2,
 } from 'lucide-react';
@@ -32,6 +33,7 @@ import { PHONE_QUERY, useMediaQuery } from './media';
 import { fixtureBounds } from './plan/lamps';
 import { NorthCompass } from './plan/NorthCompass';
 import { PlanPanel } from './plan/PlanPanel';
+import { NeatKey, NeatNote, useNeat } from './plan/NeatPlan';
 import { DEFAULT_SNAP, SNAP_STEPS, type Draft, type Tool, type ToolOptions } from './plan/types';
 import type { HomeLayout, Light } from '../../../shared/contract';
 import { frontDoors } from '../lib/plan-look';
@@ -103,6 +105,7 @@ export function PlanPage() {
   const home = useApp((s) => s.home);
   const selection = useApp((s) => s.planSelection);
   const history = useApp((s) => s.layoutHistory);
+  const { neat, press: makeNeat, close: closeNeat } = useNeat(store);
 
   const [tool, setToolState] = useState<Tool>('select');
   // Leaving the Plan mid-gesture must not leave pop-ups waiting forever.
@@ -400,7 +403,7 @@ export function PlanPage() {
     if (!lampForPlan) return;
     const { lightId, kind } = lampForPlan;
     store.setLampForPlan(null);
-    const placed = store.get().layout.fixtures.find((f) => f.hueLightId === lightId);
+    const placed = lampOf(store.get().layout.fixtures, lightId);
     if (placed || !kind) { setTool('select'); selectOne(placed ? { type: 'fixture', id: placed.id } : null); return; }
     setTool('lamp');
     setOptions((o) => ({ ...o, lampLight: lightId, lampKind: kind }));
@@ -842,6 +845,7 @@ export function PlanPage() {
           <button className="plan-tool" onClick={() => store.redoLayout()} disabled={!history.canRedo} title="Redo" aria-label="Redo">
             <Redo2 size={18} strokeWidth={1.8} /><span className="plan-tool-label">Redo</span>
           </button>
+          <NeatKey onPress={makeNeat} />
           <span className="plan-sep" aria-hidden="true" />
           <button className="plan-tool plan-magnet" ref={magnetRef} aria-haspopup="dialog" aria-expanded={magnet !== null} onClick={() => openMagnet(magnet === null)}
             aria-label={`Magnet: ${magnetSays}`} title="What things jump to while you drag them. Hold Alt (Option) to drag freely.">
@@ -875,13 +879,14 @@ export function PlanPage() {
           </div>
         )}
         <NorthCompass store={store} layout={layout} />
+        {neat && !goneNote && !standNote && !drawing && <NeatNote store={store} layout={layout} neat={neat} onClose={closeNeat} />}
         {goneNote && !drawing && (
           <div className="plan-drawing glass" data-testid="photos-gone-note"><span role="status">{goneNote}</span></div>
         )}
         {standNote && !goneNote && !drawing && (
           <div className="plan-drawing plan-stand-note glass" data-testid="stand-note"><span role="status">{standNote}</span></div>
         )}
-        {overlapping > 0 && !drawing && !held && !goneNote && !standNote && (
+        {overlapping > 0 && !drawing && !held && !goneNote && !standNote && !neat && (
           <div className="plan-drawing plan-overlaps glass" data-testid="overlap-note">
             <span role="status">{overlapping === 1 ? '1 thing is inside a wall or another thing.' : `${overlapping} things are inside walls or each other.`}</span>
             <button className="btn small" onClick={() => store.tidyLayout()}>{overlapping === 1 ? 'Move it out' : 'Move them out'}</button>

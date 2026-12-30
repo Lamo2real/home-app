@@ -2,6 +2,10 @@
 * { box-sizing: border-box; }
 html, body, #root { height: 100%; }
 html { background: var(--wall); }
+/* Installed on an iPhone the page loses the height of the clock at the bottom, unless what is on it is as tall as the screen.
+   So the page is, and the app itself is held at the four edges of what you really see: were that ever less, nothing of it
+   is cut off (docs/LOOK.md "Installed on an iPhone"). */
+@media (display-mode: standalone) { html { min-height: 100lvh; } #root { position: fixed; inset: 0; height: auto; overflow: auto; overscroll-behavior: none; } }
 body {
   margin: 0; background: var(--wall); color: var(--ink);
   font: 400 var(--fs-m)/1.45 var(--font);

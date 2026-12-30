@@ -34,7 +34,7 @@ export function WalkMap({ house, here, onClose }: { house: House | null; /** The
   const [large, setBig] = useState(false), big = large || !!onClose;
   const you = useYou(house, map);
 
-  const lamps = map.lamps.map((l) => { const v = viewLight({ home, pending, failed }, l.light); return { ...l, on: !!v?.shown.on && v.light.reachable }; });
+  const lamps = map.lamps.map((l) => ({ ...l, on: l.lights.some((id) => { const v = viewLight({ home, pending, failed }, id); return !!v?.shown.on && v.light.reachable; }) }));
   const lit = new Set(lamps.filter((l) => l.on).map((l) => l.roomId)), names = map.rooms.filter((r) => lit.has(r.id)).map((r) => r.name);
   const shape = map.tight, [x, y, w, h] = shape, unit = big ? w / 100 : w / 72;
   // Two rooms may have one name: the one you stand in is the one the engine says.

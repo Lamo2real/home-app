@@ -1,5 +1,5 @@
 import { expect, test, type Page, type Route } from './test';
-import { goTo, goToSun, homeFor, isPhone, openHome, settled, SHOTS, signedIn, TILE } from './helpers';
+import { closeSheet, goTo, goToSun, homeFor, isPhone, openHome, settled, SHOTS, signedIn, TILE } from './helpers';
 import { readFileSync } from 'node:fs';
 import type { HomeLayout, Site, SkyResponse } from '../../shared/contract';
 
@@ -58,7 +58,73 @@ const menu = (page: Page) => page.getByRole('listbox', { name: 'Time of day in t
 
 const cursorOf = (page: Page, selector: string) => page.locator(selector).first().evaluate((el) => getComputedStyle(el).cursor);
 
+test('a phone’s time of day is six keys under More: Now first, one pressed, 48 px, and what the sky does', async ({ page }, info) => {
+  test.skip(!isPhone(info), 'a phone held upright (docs/LOOK.md "A calm Home")');
+  await page.clock.setFixedTime(MIDDAY);
+  await linkedHome(page, { site: { lat: 45.1235, lon: 7.6543, northDeg: 180 } });
+  await openHome(page);
+  // Home itself has neither the pill nor the sky's key.
+  await expect(pill(page)).toHaveCount(0);
+  await expect(page.locator('.sky-chip')).toHaveCount(0);
+  const more = page.locator('.calm-more'), sheet = page.getByRole('dialog', { name: 'More' }), keys = page.locator('.calm-tod');
+  const tod = (name: string) => keys.filter({ hasText: name }), pressed = page.locator('.calm-tod[aria-pressed="true"]');
+  await expect(more).toHaveAttribute('aria-haspopup', 'dialog');
+  await expect(more).toHaveAttribute('aria-expanded', 'false');
+  await more.click();
+  await expect(more).toHaveAttribute('aria-expanded', 'true');
+  await expect(sheet.getByRole('group', { name: 'Time of day in the picture' })).toBeVisible();
+  await expect(keys).toHaveText(['Now', 'Sunrise', 'Afternoon', 'Sunset', 'Blue hour', 'Night']);
+  // Live (Now) is the default with a home location.
+  await expect(pressed).toHaveText('Now');
+  await sheet.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+  for (const k of await keys.all()) {
+    await k.scrollIntoViewIfNeeded();
+    const b = (await k.boundingBox())!;
+    expect(Math.min(b.width, b.height)).toBeGreaterThanOrEqual(47.5);
+    expect(b.x >= 0 && b.x + b.width <= page.viewportSize()!.width).toBe(true);
+  }
+  expect(await cursorOf(page, '.calm-tod')).toBe('default');
+  await expect(sheet.locator('.sky-summary')).toHaveText('Overcast · no direct sun');
+  await page.screenshot({ path: `${SHOTS}/timeofday-${info.project.name}-open.png`, animations: 'disabled' });
+
+  // A pick takes, and the sheet stays for another; the keyboard picks too, Escape closes and goes back to More.
+  await tod('Sunset').click();
+  await expect(pressed).toHaveText('Sunset');
+  await expect.poll(() => page.evaluate(() => window.__lumen?.house?.skyMode)).toBe('preset');
+  await tod('Blue hour').focus();
+  await page.keyboard.press('Enter');
+  await expect(pressed).toHaveText('Blue hour');
+  await expect(tod('Blue hour')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(sheet).toHaveCount(0);
+  await expect(more).toBeFocused();
+
+  // A tap beside it closes it, and only closes it.
+  await more.click();
+  await expect(pressed).toHaveText('Blue hour');
+  const top = (await sheet.boundingBox())!.y;
+  expect(top).toBeGreaterThan(40);
+  await page.mouse.click(page.viewportSize()!.width / 2, top / 2);
+  await expect(sheet).toHaveCount(0);
+  await expect(page.getByRole('dialog', { name: /controls$/ })).toHaveCount(0);
+  expect(await page.evaluate(() => window.__lumenStore!.get().selection)).toBeNull();
+
+  // Back to Now: Live again, and the sky's key opens the sky card.
+  await more.click();
+  await tod('Now').click();
+  await expect(pressed).toHaveText('Now');
+  await sheet.locator('.sky-chip').click();
+  const card = page.getByRole('dialog', { name: 'Live sky' });
+  await expect(card).toBeVisible();
+  // The card's own cross closes the card alone; then the sheet's.
+  await card.getByRole('button', { name: 'Close' }).click();
+  await expect(card).toHaveCount(0);
+  await expect(sheet).toBeVisible();
+  await closeSheet(page);
+});
+
 test('the time of day is one pill and a menu: Now first, a check on the choice, 48 px rows', async ({ page }, info) => {
+  test.skip(isPhone(info), 'a phone has keys under More instead (above)');
   await page.clock.setFixedTime(MIDDAY);
   await linkedHome(page, { site: { lat: 45.1235, lon: 7.6543, northDeg: 180 } });
   await openHome(page);
@@ -259,7 +325,10 @@ test('where is your home: search the address, pick, drag the pin, save; Live use
 
   // Home: Live is on, over the saved home.
   await goTo(page, 'Home', phone);
-  await expect(pill(page)).toHaveAccessibleName('Time of day: Now, the real sun and weather');
+  if (phone) {
+    await page.locator('.calm-more').click();
+    await expect(page.locator('.calm-tod[aria-pressed="true"]')).toHaveText('Now');
+  } else await expect(pill(page)).toHaveAccessibleName('Time of day: Now, the real sun and weather');
   await expect.poll(() => page.evaluate(() => window.__lumen?.house?.skyMode)).toBe('live');
   expect(await page.evaluate(() => window.__lumenStore!.get().layout.site)).toEqual(site);
   await expect(page.locator('.sky-chip .sky-summary')).toHaveText(/^Overcast · no direct sun$/);

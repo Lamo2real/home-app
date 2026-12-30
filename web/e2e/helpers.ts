@@ -54,10 +54,42 @@ export function homeFor(layout: HomeLayout): HomeState {
   };
 }
 
-/** Opens Home and waits for the time-of-day pill and the first 3D frame. */
+/** Home's keys are there: the shelf of scenes, or on a phone held upright its one bar (docs/LOOK.md "A calm Home"). */
+export const homeUp = (page: Page) => expect(page.locator('.scenebar, .calm-bar').first()).toBeVisible();
+
+/** The scenes: on the shelf, or in the sheet a phone's middle key opens. */
+export async function scenes(page: Page): Promise<Locator> {
+  await homeUp(page);
+  const closed = page.locator('.calm-scene[aria-expanded="false"]');
+  if (await closed.isVisible()) await closed.click();
+  return page.getByRole('navigation', { name: 'Scenes' });
+}
+
+/** Closes what a phone's bar opened; nothing where nothing is open. */
+export async function closeSheet(page: Page) {
+  const x = page.locator('.calm-sheet-head').getByRole('button', { name: 'Close' });
+  if (await x.isVisible()) await x.click();
+  await expect(page.locator('.calm-sheet')).toHaveCount(0);
+}
+
+/** Chooses the time of day in the picture: from the pill's list, or on a phone under More. */
+export async function pickTime(page: Page, name: 'Now' | 'Sunrise' | 'Afternoon' | 'Sunset' | 'Blue hour' | 'Night') {
+  await homeUp(page);
+  const more = page.locator('.calm-more');
+  if (await more.isVisible()) {
+    await more.click();
+    await page.locator('.calm-tod', { hasText: name }).click();
+    await closeSheet(page);
+  } else {
+    await page.getByRole('button', { name: /^Time of day:/ }).click();
+    await page.getByRole('option', { name: new RegExp(`^${name}`) }).click();
+  }
+}
+
+/** Opens Home and waits for its keys and the first 3D frame. */
 export async function openHome(page: Page) {
   await page.goto('/');
-  await expect(page.getByRole('button', { name: /^Time of day:/ })).toBeVisible();
+  await homeUp(page);
   await page.waitForFunction(() => (window.__lumen?.frames() ?? 0) > 0);
 }
 

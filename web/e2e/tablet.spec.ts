@@ -103,7 +103,7 @@ test('a low tablet window: the plate’s keys are whole and lie on no lamp, and 
   expect(gap.space).toBeGreaterThan(2);
 });
 
-test('the narrowest phones: the key that says how you are connected has its word under its dot, in one row with the others', async ({ page }) => {
+test('the narrowest phones: the key that says how you are connected has its word under its dot, the other keys in one low bar', async ({ page }) => {
   await open(page, 360, 640);
   const key = page.locator('.topbar .status'), k = (await key.boundingBox())!, word = key.getByText('Demo', { exact: true });
   await expect(word).toBeVisible();
@@ -113,13 +113,18 @@ test('the narrowest phones: the key that says how you are connected has its word
   expect(b.y + b.height).toBeLessThanOrEqual(k.y + k.height);
   expect(await word.evaluate((e) => e.scrollWidth <= e.clientWidth), 'the whole word').toBe(true);
   expect(Math.min(k.width, k.height)).toBeGreaterThanOrEqual(48);
-  // The Automatic key has a line of its own under this row (docs/DAYLIGHT.md), checked below.
-  const row = await page.locator('.topbar > :not(.auto-line).chip:visible, .topbar .views .chip:visible').evaluateAll((els) => els.map((e) => e.getBoundingClientRect()).map((r) => ({ top: r.top, right: r.right })));
-  expect(row.length).toBeGreaterThanOrEqual(3);
+  // Whatever else stands up here is in its row; a phone's own keys are the three in the low bar (docs/LOOK.md "A calm Home").
+  const row = await page.locator('.topbar .chip:visible').evaluateAll((els) => els.map((e) => e.getBoundingClientRect()).map((r) => ({ top: r.top, right: r.right })));
   for (const r of row) { expect(Math.abs(r.top - k.y)).toBeLessThan(8); expect(r.right).toBeLessThanOrEqual(360); }
-  const auto = (await page.getByRole('switch', { name: 'Automatic lamps' }).boundingBox())!;
-  expect(auto.y).toBeGreaterThanOrEqual(k.y + k.height);
-  expect(auto.height).toBeGreaterThanOrEqual(48);
+  const bar = page.getByRole('group', { name: 'Your home' }), keys = await bar.getByRole('button').or(bar.getByRole('switch')).all();
+  expect(keys).toHaveLength(3);
+  const boxes = await Promise.all(keys.map(async (e) => (await e.boundingBox())!));
+  for (const b of boxes) {
+    expect(Math.min(b.width, b.height)).toBeGreaterThanOrEqual(48);
+    expect(Math.abs(b.y - boxes[0]!.y)).toBeLessThan(2);
+    expect(b.x >= 0 && b.x + b.width <= 360 && b.y > k.y + k.height).toBe(true);
+  }
+  await expect(page.getByRole('switch', { name: 'Automatic lamps' })).toBeVisible();
 });
 
 test('a small phone, upright and on its side: Details scrolls to what it opens', async ({ page }) => {
@@ -252,12 +257,16 @@ test('letters twice as large, a tablet on its side: the room’s keys show witho
   await page.screenshot({ path: `${SHOTS}/tablet-letters-1024.png` });
 });
 
-test('outside on the narrowest phone, the sign “Your home” stands under the sun’s line', async ({ page }) => {
+test('outside on the narrowest phone, the sign “Your home” stands clear of the keys, and the sun’s line is under More', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('lumen.startView', 'building'));
   await open(page, 360, 640);
-  const sign = page.locator('.building-home'), sun = page.locator('.sky-chip');
+  const sign = page.locator('.building-home'), inside = page.getByRole('button', { name: /Go inside/ }).first(), bar = page.locator('.calm-bar');
   await expect(sign).toBeVisible();
-  await expect.poll(async () => (await box(sign)).t - (await box(sun)).b).toBeGreaterThanOrEqual(0);
+  await expect.poll(async () => (await box(sign)).t - (await box(inside)).b).toBeGreaterThanOrEqual(0);
+  expect((await box(sign)).b).toBeLessThanOrEqual((await box(bar)).t);
+  await expect(page.locator('.sky-chip')).toHaveCount(0);
+  await page.locator('.calm-more').click();
+  await expect(page.getByRole('dialog', { name: 'More' }).locator('.sky-chip')).toBeAttached();
 });
 
 test('the keyboard: a room closed after a lamp in it goes back to what opened the room', async ({ page }) => {

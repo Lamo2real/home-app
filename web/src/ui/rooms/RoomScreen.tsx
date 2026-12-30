@@ -215,7 +215,7 @@ function LampsPart({ group }: { group: Group }) {
   return (
     <>
       <div className="light-rows">
-        {sum.views.map((v, i) => <LampRow key={v.light.id} v={v} index={i} label={`${v.light.name}, ${group.name}`} />)}
+        {sum.rows.map((v, i) => <LampRow key={v.light.id} v={v} index={i} label={`${v.light.name}, ${group.name}`} />)}
       </div>
       {sum.views.length > 1 && (
         <div className="rooms-keys">

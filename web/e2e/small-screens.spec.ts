@@ -5,7 +5,7 @@
  * Demo home: nothing reaches Hue. Screenshots go to web/review.
  */
 import { expect, test, type Locator, type Page } from './test';
-import { isPhone, settled, SHOTS } from './helpers';
+import { homeUp, isPhone, settled, SHOTS } from './helpers';
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
@@ -232,7 +232,7 @@ test('the tour in a short wide window (1280 x 600): the card stands beside the h
 /** Stands in the living room, linked to no Hue room, with the dot on the reading lamp, so the lamp's key shows. */
 async function walkUnlinked(page: Page) {
   await page.goto('/?demo=1');
-  await expect(page.getByRole('navigation', { name: 'Scenes' })).toBeVisible();
+  await homeUp(page);
   await page.waitForFunction(() => (window.__lumen?.frames() ?? 0) > 0);
   await settled(page);
   await page.evaluate(() => window.__lumenStore!.linkRoom('living', 'no-such-hue-room'));
@@ -361,12 +361,17 @@ async function outside(page: Page, width: number, height: number) {
   await page.waitForFunction(() => !window.__lumen!.house!.drawing, undefined, { timeout: 30_000 });
 }
 
-/** The sign stands clear of the sun's line and of every key over the picture. */
+/** The sign stands clear of the sun's line and of every key over the picture. A phone held upright has the line under More. */
 async function signClear(page: Page, width: number, height: number) {
   await outside(page, width, height);
-  await expect(page.locator('.sky-chip')).toBeVisible();
-  const sign = '.building-home .room-tag-pill';
-  await expect.poll(async () => onEachOther(await boxes(page, [sign, '.sky-chip', '.topbar button', '.scenebar'])), { message: `at ${width} x ${height}` }).toEqual([]);
+  const calm = width < 480, sign = '.building-home .room-tag-pill';
+  if (calm) {
+    await expect(page.locator('.calm-bar')).toBeVisible();
+    await expect(page.locator('.sky-chip')).toHaveCount(0);
+    expect(await badKeys(page, '.calm-bar button, .topbar button'), `at ${width} x ${height}`).toEqual([]);
+  } else await expect(page.locator('.sky-chip')).toBeVisible();
+  const others = calm ? [sign, '.topbar button', '.calm-bar'] : [sign, '.sky-chip', '.topbar button', '.scenebar'];
+  await expect.poll(async () => onEachOther(await boxes(page, others)), { message: `at ${width} x ${height}` }).toEqual([]);
   await page.screenshot({ path: `${SHOTS}/small-outside-${width}x${height}.png` });
 }
 

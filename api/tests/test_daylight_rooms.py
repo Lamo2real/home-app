@@ -93,3 +93,14 @@ def test_the_own_building_shades_the_sun() -> None:
 def test_an_odd_plan_is_read_past() -> None:
     layout = plan(NORTH_WALL, {"a": "x", "b": [0, 0]}, rooms=[room("a", 0, 0), {"id": "bad", "polygon": [[1, 2]]}])
     assert list(rooms.read(layout, 0).rooms) == ["a"]
+
+
+def test_every_bulb_of_a_lamp_is_in_its_room() -> None:
+    home = rooms.read(
+        plan(
+            wall([0, 0], [4, 0], {"kind": "window", "at": 2, "width": 1}),
+            fixtures=[{"hueLightId": "l1", "bulbs": ["l2", "l3"], "roomId": "a"}],
+        ),
+        0,
+    )
+    assert home.lamps == {"l1": "a", "l2": "a", "l3": "a"}

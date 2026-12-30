@@ -6,8 +6,8 @@ import { PHONE_QUERY } from '../src/ui/media';
 import { roomOf, roomPath, SCREENS, screenFor, tabFor } from '../src/ui/settings/routes';
 import { SettingsPage } from '../src/ui/settings/SettingsPage';
 import { pageTitle, Shell } from '../src/ui/Shell';
-import { FakeHue, memoryStorage } from './fake-provider';
-import { bootStore } from './helpers';
+import { FakeHue, hueHome, light, memoryStorage } from './fake-provider';
+import { bootStore, twoRooms } from './helpers';
 import { draw, named, press, undraw } from './react';
 
 vi.mock('../src/ui/Stage', () => ({ Stage: () => null, hueNotLinked: () => false }));
@@ -32,6 +32,16 @@ describe('the tabs', () => {
     // The automations are the Clock tab now, not a row of Settings.
     expect(SCREENS.map((s) => s.id as string)).not.toContain('automations');
     expect(screenFor('/settings/automations')).toBeNull();
+  });
+
+  it('the rooms at the side count lamps, not bulbs', async () => {
+    const p = new FakeHue();
+    p.home = hueHome([light('one', { on: true }), light('two', { on: true })]);
+    const l = twoRooms();
+    p.stored = { ...l, placeholder: false, fixtures: [{ ...l.fixtures[0]!, bulbs: ['two'] }] };
+    const s = await bootStore(p);
+    const el = await draw(createElement(StoreContext.Provider, { value: s }, createElement(Shell, {})));
+    expect(words(el, '.side-room-meta')).toEqual(['1 on']);
   });
 
   it('a phone has five and lights Settings on the Plan; a computer has the Plan too', async () => {

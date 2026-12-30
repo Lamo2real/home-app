@@ -180,7 +180,10 @@ def _worth_sending(want: Sent, last: Sent, level: float) -> bool:
     return level >= 1.0 and (db > 0 or dm > 0)  # the last small step to the end of the ramp
 
 
-def selected(lamp: Lamp, room_ids: Iterable[str] | None) -> bool:
+def selected(lamp: Lamp, room_ids: Iterable[str] | None, light_ids: Iterable[str] | None = None) -> bool:
+    """`light_ids` (the lamps the owner picked), when given, decides alone."""
+    if light_ids is not None:
+        return lamp.id in set(light_ids)
     if room_ids is None:
         return True
     return lamp.room_id is not None and lamp.room_id in set(room_ids)
@@ -199,16 +202,18 @@ def decide(
     level: float,
     top: float,
     room_ids: Iterable[str] | None,
+    light_ids: Iterable[str] | None = None,
 ) -> Plan:
     """Commands for this run. `memory` is not changed; the new memory assumes every command works."""
     rooms = list(room_ids) if room_ids is not None else None
+    picked = set(light_ids) if light_ids is not None else None
     out = dict(memory)
     commands: list[Command] = []
     newly_owner: list[str] = []
     if level <= 0:
         return Plan([], out, [])
     for lamp in lamps:
-        if not selected(lamp, rooms) or not lamp.reachable:
+        if not selected(lamp, rooms, picked) or not lamp.reachable:
             continue
         mem = out.get(lamp.id)
         if mem is not None and mem.owner:

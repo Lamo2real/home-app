@@ -1,5 +1,5 @@
 import { expect, test, type Page } from './test';
-import { goTo, isPhone, settled, SHOTS, viewKey } from './helpers';
+import { closeSheet, homeUp, goTo, isPhone, scenes, settled, SHOTS, viewKey } from './helpers';
 
 // Back, the keyboard, Home without 3D (docs/LOOK.md "A room on Home") and high contrast's colour beads. Demo home: nothing reaches Hue.
 
@@ -13,7 +13,7 @@ async function open(page: Page) {
   await page.goto('/rooms?demo=1');
   await expect(page.getByRole('heading', { name: 'Rooms', level: 1 })).toBeVisible();
   await page.locator('nav.tabbar .tab, aside.sidebar .nav-item').filter({ hasText: 'Home', visible: true }).click();
-  await expect(page.getByRole('navigation', { name: 'Scenes' })).toBeVisible();
+  await homeUp(page);
   await page.waitForFunction(() => (window.__lumen?.frames() ?? 0) > 0);
   await settled(page);
 }
@@ -98,11 +98,11 @@ test('Outside closes the room and takes its step out, so Back goes to the page b
   await openRoom(page, 'kitchen');
   await expect.poll(() => steps(page)).toBe(1);
   if (isPhone(info)) {
-    // The room's plate takes the place of the keys for the view on a phone: it is closed first.
-    await expect(page.locator('.whole-building')).toBeHidden();
+    // The room's plate takes the place of the bar with its keys on a phone: it is closed first.
+    await expect(page.locator('.calm-bar')).toBeHidden();
     await room(page).getByRole('button', { name: 'Back to the whole home' }).click();
   }
-  await page.locator('.whole-building').click();
+  await (await viewKey(page, 'Show the whole building')).click();
   await expect.poll(() => steps(page)).toBe(0);
   await expect(room(page)).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Go inside your home' })).toBeVisible({ timeout: 30_000 });
@@ -141,10 +141,25 @@ test('the keyboard goes into a panel it opened, and back to what opened it', asy
   await expect(mark).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(name).toBeFocused();
+  const inside = page.getByRole('button', { name: 'Go inside your home' });
+  if (isPhone(info)) {
+    // Outside is under More: the keyboard goes into its sheet and comes back to More, outside and in again.
+    const more = page.locator('.calm-more');
+    await more.focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('dialog', { name: 'More' })).toBeFocused();
+    await (await viewKey(page, 'Show the whole building')).focus();
+    await page.keyboard.press('Enter');
+    await expect(more).toBeFocused();
+    await inside.focus({ timeout: 30_000 });
+    await page.keyboard.press('Enter');
+    await expect(inside).toHaveCount(0, { timeout: 30_000 });
+    await expect(more).toBeFocused();
+    return;
+  }
   // Outside: on to Go inside, and back.
   await page.locator('.whole-building').focus();
   await page.keyboard.press('Enter');
-  const inside = page.getByRole('button', { name: 'Go inside your home' });
   await expect(inside).toBeFocused({ timeout: 30_000 });
   await page.keyboard.press('Enter');
   await expect(page.locator('.whole-building')).toBeFocused({ timeout: 30_000 });
@@ -168,11 +183,20 @@ test('a browser with no 3D: one plain sentence and the way to Rooms, and no key 
   await page.goto('/?demo=1');
   const note = page.getByTestId('home-no-3d');
   await expect(note).toContainText('can’t show your home in 3D');
-  await expect(page.locator('.hotspot, .room-tag, .tap-hint, .whole-building, .view-switch, .more-key')).toHaveCount(0);
+  await expect(page.locator('.hotspot, .room-tag, .tap-hint, .whole-building, .view-switch')).toHaveCount(0);
   await expect(page.getByRole('button', { name: /Arrange lamps/ })).toHaveCount(0);
+  if (isPhone(info)) {
+    // More stays for what needs no 3D, with none of the keys for the view.
+    await page.locator('.calm-more').click();
+    await expect(page.getByRole('button', { name: 'Settings for automatic lamps' })).toBeVisible();
+    await expect(page.getByRole('button', { name: /whole home|whole building|Arrange lamps|tour of your home/ })).toHaveCount(0);
+    await closeSheet(page);
+  }
   // A room picked in the list beside it still aims the scenes; there is nothing to walk into.
   await openRoom(page, 'kitchen');
+  if (isPhone(info)) await scenes(page);
   await expect(page.getByText('Scenes change Kitchen only')).toBeVisible();
+  await closeSheet(page);
   await expect(page.getByRole('button', { name: /^Walk/ })).toHaveCount(0);
   await openRoom(page, null);
   const key = note.getByRole('button', { name: 'Open Rooms' }), box = (await key.boundingBox())!;
@@ -227,8 +251,19 @@ test('a new scene is not thrown away by Back: it asks, and an unchanged one just
   await expect(page).toHaveURL(/\/rooms/);
 });
 
-test('Back with the time of day open closes it, and the room stays', async ({ page }) => {
+test('Back with the time of day open closes it, and the room stays', async ({ page }, info) => {
   await open(page);
+  if (isPhone(info)) {
+    // The times are under More, which a room's plate stands in place of: Back closes the sheet and no more.
+    await page.locator('.calm-more').click();
+    await expect(page.locator('.calm-tod').first()).toBeVisible();
+    await page.goBack();
+    await expect(page.locator('.calm-sheet')).toHaveCount(0);
+    await expect(page).toHaveURL(/\/$/);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/rooms/);
+    return;
+  }
   await openRoom(page, 'kitchen');
   await expect.poll(() => steps(page)).toBe(1);
   const times = page.getByRole('listbox', { name: 'Time of day in the model' });
@@ -249,7 +284,7 @@ test('out of the tour, Back goes to the page before Home, not into the tour agai
   await expect(page.getByRole('button', { name: 'Leave the tour' })).toBeVisible({ timeout: 30_000 });
   await page.keyboard.press('Escape');
   await expect(page).toHaveURL(/\/$/);
-  await expect(page.getByRole('navigation', { name: 'Scenes' })).toBeVisible();
+  await homeUp(page);
   await page.goBack();
   await expect(page).toHaveURL(/\/rooms/);
 });
@@ -286,4 +321,25 @@ test('high contrast mode leaves the colour beads their own colours', async ({ pa
   const looks = await beads.evaluateAll((els) => els.map((e) => getComputedStyle(e).backgroundImage));
   expect(looks.filter((l) => l === 'none')).toEqual([]);
   expect(new Set(looks).size).toBe(8);
+});
+
+test('on an upright phone Back closes what the bar opened, and a page opened from it leaves no dead step', async ({ page }, info) => {
+  test.skip(!isPhone(info), 'the bar is a phone\u2019s');
+  await page.goto('/rooms?demo=1');
+  await page.locator('nav.tabbar').getByRole('button', { name: 'Home' }).click();
+  await homeUp(page);
+  await page.locator('.calm-more').click();
+  await expect(page.locator('.calm-sheet')).toBeVisible();
+  await page.goBack();
+  await expect(page.locator('.calm-sheet')).toHaveCount(0);
+  await expect(page.locator('.calm-bar')).toBeVisible();
+  // To a page of its own and back: one Back each.
+  await page.locator('.calm-more').click();
+  await page.getByRole('button', { name: 'Settings for automatic lamps' }).click();
+  await expect(page).toHaveURL(/\/settings\/sun/);
+  await page.goBack();
+  await expect(page.locator('.calm-bar')).toBeVisible();
+  await expect(page.locator('.calm-sheet')).toHaveCount(0);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/rooms/);
 });

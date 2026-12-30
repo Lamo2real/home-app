@@ -667,3 +667,11 @@
   .plan-panel-head > .plan-next .empty-note-actions { flex-wrap: nowrap; }
   .plan-panel-head > .plan-next .btn { flex: 1 1 0; min-width: 0; white-space: normal; line-height: 1.25; }
 }
+
+/* "Make it neat" and its plate (docs/LAYOUT-EDITOR.md "Make it neat"). */
+.plan-neat-note .btn { min-height: 48px; }
+@media (max-width: 767px) {
+  /* Its words go on two lines, so the second row of keys stays one row. */
+  .plan-neat .plan-tool-label { white-space: normal; text-align: center; line-height: 1.05; }
+  .plan-drawing.plan-neat-note { top: calc(var(--plan-inset) + var(--plan-bar-h) + 6px + var(--safe-t)); bottom: auto; }
+}

@@ -88,6 +88,8 @@ export { REASONS };
 export function navigate(path: string) {
   if (afterStepOut(() => navigate(path))) return; // a panel on Home was closed this moment (lib/home-history.ts)
   if (location.pathname === path) return;
-  history.pushState(null, '', path);
+  // A card's step (a sheet left by another door) is written over, so no Back does nothing.
+  const onCard = (history.state as { lumenCard?: boolean } | null)?.lumenCard === true;
+  history[onCard ? 'replaceState' : 'pushState'](null, '', path);
   window.dispatchEvent(new PopStateEvent('popstate'));
 }

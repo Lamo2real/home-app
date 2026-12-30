@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping
+from dataclasses import replace
 from typing import Any
 
 from home_api.clock import iso
@@ -36,6 +37,8 @@ def status(
         "lastRunAt": iso(state.last_run_at) if state.last_run_at else None,
     }
     if settings.auto and auto is not None:
+        if settings.light_ids is not None:  # a lamp un-picked since the last look is not counted
+            auto = replace(auto, lamps={k: m for k, m in auto.lamps.items() if k in settings.light_ids})
         out["handsOff"] = auto.held()
     out["auto"] = None
     if site is None:

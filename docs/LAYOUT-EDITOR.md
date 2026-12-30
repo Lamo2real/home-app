@@ -517,3 +517,15 @@ Nothing stands inside a wall or inside another thing, and nothing is carried out
 
 **Put there by the app.** Lamps placed for Hue rooms take a clear spot. Furniture read from room photos is moved up to 60 cm to a clear spot, else left out and counted.
 
+## Make it neat
+
+One key in the Plan's bar, on computer and phone: **Make it neat**. It tidies what was drawn by hand (near corners
+joined, near-straight walls made straight, things lined up; the rules are `web/src/lib/neat.ts`), as one undo step.
+
+A small plate then says what was done with real numbers, for example "4 corners joined, 2 walls made straight.
+Nothing moved more than 6 cm." It has **Keep it** and **Put it back**. Put it back shows only while the drawing has not
+changed since. A plan with nothing to do says "Your plan is already neat."
+
+To hold the drawing against the real rooms, the same plate has a key to one room's photos ("Check Kitchen with
+photos", docs/ROOM-PHOTOS.md): the first room with no photos seen on this device.
+

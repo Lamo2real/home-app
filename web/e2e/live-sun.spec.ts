@@ -1,5 +1,5 @@
 import { expect, test, type Page } from './test';
-import { goTo, goToSun, homeFor, isPhone, openHome, settled, SHOTS, signedIn, watchErrors } from './helpers';
+import { closeSheet, goTo, goToSun, homeFor, homeUp, isPhone, openHome, pickTime, settled, SHOTS, signedIn, watchErrors } from './helpers';
 import { readFileSync } from 'node:fs';
 import type { HomeLayout, Site, SkyResponse } from '../../shared/contract';
 
@@ -49,17 +49,25 @@ async function linkedHome(page: Page, opts: { site?: Site | null; sky?: Api['sky
   return api;
 }
 
-/** The time-of-day pill on Home (docs/TIME-AND-LOCATION.md §1). */
+/** The time-of-day pill on Home (docs/TIME-AND-LOCATION.md §1); a phone held upright has six keys under More instead. */
 const timePill = (page: Page) => page.getByRole('button', { name: /^Time of day:/ });
 type Choice = 'Now' | 'Sunrise' | 'Afternoon' | 'Sunset' | 'Blue hour' | 'Night';
-/** Opens the time-of-day menu and picks a row. */
-async function choose(page: Page, name: Choice) {
-  await timePill(page).click();
-  await page.getByRole('listbox', { name: 'Time of day in the model' }).getByRole('option', { name: new RegExp(`^${name}`) }).click();
+const choose = pickTime;
+/** Opens More where Home is a phone's (docs/LOOK.md "A calm Home"): the sky's key and the time of day are in it. True there. */
+async function openMore(page: Page) {
+  await homeUp(page);
+  const more = page.locator('.calm-more');
+  if (!(await more.isVisible())) return false;
+  if (await page.locator('.calm-sheet').count() === 0) await more.click();
+  await expect(page.getByRole('dialog', { name: 'More' })).toBeVisible();
+  return true;
 }
-/** The pill shows this choice. */
-const expectChoice = (page: Page, name: Choice) =>
-  expect(timePill(page)).toHaveAccessibleName(name === 'Now' ? 'Time of day: Now, the real sun and weather' : `Time of day: ${name}`);
+/** This choice is the one shown: on the pill, or the one pressed key under More. */
+async function expectChoice(page: Page, name: Choice) {
+  if (!(await openMore(page))) return expect(timePill(page)).toHaveAccessibleName(name === 'Now' ? 'Time of day: Now, the real sun and weather' : `Time of day: ${name}`);
+  await expect(page.locator('.calm-tod[aria-pressed="true"]')).toHaveText(name);
+  await closeSheet(page);
+}
 const readout = (page: Page) => page.locator('.sky-chip .sky-summary');
 
 /** Waits until the engine has drawn the Live sky and the view is still. */
@@ -115,13 +123,15 @@ for (const scene of [
     await openHome(page);
     await expectChoice(page, 'Now');
     // The key says it in a few plain words on every screen; its card has the numbers.
+    const calm = await openMore(page);
     await expect(readout(page)).toHaveText(scene.short);
+    await expect(page.locator('.sky-chip')).toHaveAttribute('data-sun', scene.sun);
     await page.locator('.sky-chip').click();
     await expect(page.locator('.sky-card-sub')).toHaveText(scene.text);
     await page.keyboard.press('Escape');
     await expect(page.locator('.sky-card')).toHaveCount(0);
-    await expect(page.locator('.sky-chip')).toHaveAttribute('data-sun', scene.sun);
     expect(api.skyCalls).toBeGreaterThanOrEqual(1);
+    if (calm) await closeSheet(page);
     await liveDrawn(page);
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     expect(overflow).toBeLessThanOrEqual(0);
@@ -141,6 +151,7 @@ for (const scene of [
     }
 
     // The card: sunrise, sunset, cloud, direct and diffuse light, when the weather was updated.
+    await openMore(page);
     await page.locator('.sky-chip').click();
     const card = page.getByRole('dialog', { name: 'Live sky' });
     await expect(card).toBeVisible();
@@ -161,6 +172,7 @@ test('the weather service down: the last reading stays, and the readout says so'
   await page.clock.setFixedTime(MIDDAY);
   await linkedHome(page, { site: SITE, sky: { ...CLEAR, stale: true } });
   await openHome(page);
+  await openMore(page);
   await expect(readout(page)).toHaveText(/^Sunny · sun/);
   await page.locator('.sky-chip').click();
   await expect(page.getByRole('dialog', { name: 'Live sky' })).toContainText('isn’t answering');
@@ -172,20 +184,35 @@ test('Live is the default once the home has a location, and the choice is rememb
   const api = await linkedHome(page, { site: null });
   await openHome(page);
   // No location: a fixed mood shows, Live is not on.
-  await expect(timePill(page)).not.toHaveAccessibleName(/Now/);
+  if (phone) {
+    await openMore(page);
+    await expect(page.locator('.calm-tod', { hasText: 'Now' })).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.locator('.calm-tod[aria-pressed="true"]')).toHaveCount(1);
+    await closeSheet(page);
+  } else await expect(timePill(page)).not.toHaveAccessibleName(/Now/);
   expect(await page.evaluate(() => window.__lumen?.house?.skyMode)).toBe('preset');
 
   // Now without a location: its row says so, and picking it goes to where the home is set.
-  await timePill(page).click();
-  await expect(page.getByRole('option', { name: /^Now/ })).toContainText('Set where your home is');
-  await page.getByRole('option', { name: /^Now/ }).click();
+  // A phone's key has no second line: it wears the pin, and Home says it in words (below).
+  if (phone) {
+    await openMore(page);
+    await expect(page.locator('.calm-tod', { hasText: 'Now' }).locator('.lucide-map-pin')).toBeVisible();
+    await page.locator('.calm-tod', { hasText: 'Now' }).click();
+    await expect(page.locator('.calm-sheet')).toHaveCount(0);
+  } else {
+    await timePill(page).click();
+    await expect(page.getByRole('option', { name: /^Now/ })).toContainText('Set where your home is');
+    await page.getByRole('option', { name: /^Now/ }).click();
+  }
   await expect(page).toHaveURL(/\/settings\/sun$/);
   await expect(page.getByRole('heading', { name: 'Sun and weather' })).toBeVisible();
 
   // Back on Home: one line pointing to Settings.
   await goTo(page, 'Home', phone);
   const prompt = page.getByRole('status').filter({ hasText: 'Live needs to know where the home is.' });
-  await expect(prompt).toBeVisible();
+  if (phone) await openMore(page);
+  await expect.soft(prompt).toBeVisible();
+  if (phone) await closeSheet(page);
   await expectChoice(page, 'Now');
   await settled(page);
   await shot(page, `${SHOTS}/live-${info.project.name}-no-location.png`);
@@ -195,15 +222,19 @@ test('Live is the default once the home has a location, and the choice is rememb
   await page.evaluate(() => localStorage.removeItem('lumen.sky'));
   await openHome(page);
   await expectChoice(page, 'Now');
+  await openMore(page);
   await expect(readout(page)).toHaveText(/^Sunny · sun/);
+  if (phone) await closeSheet(page);
 
   // A fixed mood picked is remembered on this device...
   await choose(page, 'Night');
+  await openMore(page);
   await expect(readout(page)).toHaveCount(0);
   await openHome(page);
   await expectChoice(page, 'Night');
   // ...and so is Live.
   await choose(page, 'Now');
+  await openMore(page);
   await expect(readout(page)).toBeVisible();
   await openHome(page);
   await expectChoice(page, 'Now');
@@ -255,6 +286,7 @@ test('Settings: the location from this device, only when asked for', async ({ pa
   // Home: Live is on (never chosen otherwise) and asks the API for the weather there.
   await goTo(page, 'Home', phone);
   await expectChoice(page, 'Now');
+  await openMore(page);
   await expect(readout(page)).toHaveText(/^Sunny · sun/);
   await expect.poll(() => api.skyCalls).toBeGreaterThanOrEqual(1);
 });

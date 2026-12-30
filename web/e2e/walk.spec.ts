@@ -1,5 +1,5 @@
 import { expect, test, type Page } from './test';
-import { drawnAtRest, isPhone, settled, SHOTS, stubPointerLock, viewKey } from './helpers';
+import { homeUp, drawnAtRest, isPhone, settled, SHOTS, stubPointerLock, viewKey } from './helpers';
 
 // Walking inside a room (docs/WALK.md): double-tap a room to stand in it, look and walk like a game, seen from behind
 // (as every walk starts) or through your own eyes, switch lamps from where you stand, and leave. Demo home: nothing
@@ -7,7 +7,7 @@ import { drawnAtRest, isPhone, settled, SHOTS, stubPointerLock, viewKey } from '
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/?demo=1');
-  await expect(page.getByRole('navigation', { name: 'Scenes' })).toBeVisible();
+  await homeUp(page);
   await page.waitForFunction(() => (window.__lumen?.frames() ?? 0) > 0);
   await settled(page);
 });
@@ -141,7 +141,7 @@ test('double-tap a room to stand in it; the top bar names it, the lamp buttons s
   expect((await figure(page)).camera).toBe('third'); // you see yourself
   // The scene bar stays, and scenes now change the room you stand in.
   await openScenes(page, phone);
-  await expect(page.getByRole('navigation', { name: 'Scenes' })).toBeVisible();
+  await homeUp(page);
   expect(await page.evaluate(() => window.__lumenStore!.get().focusRoom)).toBe('living');
   await settled(page);
   const f = await page.evaluate(() => window.__lumen!.frames());
@@ -156,7 +156,8 @@ test('a phone held upright: one row on top, one at the bottom, each button with 
   await page.clock.setFixedTime(new Date('2026-12-24T07:00:00Z'));
   await page.reload();
   await page.waitForFunction(() => (window.__lumen?.frames() ?? 0) > 0);
-  await expect(page.locator('.tod-weather')).toBeVisible();
+  // The weather is in: Home has no pill on such a phone, so it is the walk's pill that has the second picture.
+  await page.waitForFunction(() => !!window.__lumenStore!.get().sky);
   await settled(page);
   await page.evaluate(() => window.__lumen!.house!.walk('living'));
   await settled(page);
@@ -173,6 +174,10 @@ test('a phone held upright: one row on top, one at the bottom, each button with 
     expect(last.x + last.width).toBeCloseTo(wide - 12, 0);
   }
   await expect(page.locator('.walk-room')).toHaveText('Living room');
+  // Walking has its own keys: Home's bar is gone. The weather has its picture, put away to leave the name room.
+  await expect(page.locator('.calm-bar')).toHaveCount(0);
+  await expect(page.locator('.topbar .tod-weather')).toHaveCount(1);
+  await expect(page.locator('.topbar .tod-weather')).toBeHidden();
   // Not cut short, whatever the time of day beside it says.
   const cut = () => page.locator('.walk-room .chip-text').evaluate((e) => e.scrollWidth > e.clientWidth);
   expect(await cut(), 'Now').toBe(false);
@@ -474,7 +479,7 @@ test('in a room no Hue room is linked to, the scene bar stays and says scenes ch
   await expect(page.locator('.walk-room')).toHaveText('Living room');
   if (isPhone(info)) await expect(page.locator('.walk-scenes')).toContainText('Whole home');
   await openScenes(page, isPhone(info));
-  await expect(page.getByRole('navigation', { name: 'Scenes' })).toBeVisible();
+  await homeUp(page);
   await expect(page.locator('.scope-note')).toHaveText('Living room isn\'t linked to a Hue room yet, so scenes change the whole home.');
 });
 

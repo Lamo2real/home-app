@@ -7,6 +7,7 @@
  * The Plan puts a lamp in the room that is tapped, whatever room its switches know it in. When the two differ, the sheet
  * comes back and says so, with a way to tap again.
  */
+import { lampOf } from '../lib/bulbs';
 import { ChevronDown } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { FixtureKind } from '../../../shared/contract';
@@ -44,7 +45,7 @@ function waitForTap(store: Store, lightId: string, kind: FixtureKind) {
   let timer: ReturnType<typeof setTimeout> | null = null;
   const unsubscribe = store.subscribe(() => {
     const { layout, home } = store.get();
-    const placed = layout.fixtures.find((f) => f.hueLightId === lightId);
+    const placed = lampOf(layout.fixtures, lightId);
     if (!placed || !home || timer) return;
     unsubscribe();
     const picked = home.rooms.find((r) => r.id === home.lights.find((l) => l.id === lightId)?.roomId);
@@ -225,7 +226,7 @@ export function ScanFlow() {
         <div className="find-wait" role="status"><span className="spinner" aria-hidden="true" /><p>Looking for this lamp…</p></div>
       )}
       {step.at === 'known' && (() => {
-        const placed = layout.fixtures.some((f) => f.hueLightId === step.lightId);
+        const placed = !!lampOf(layout.fixtures, step.lightId);
         return (
           <>
             <p className="scan-name" role="status">This is {lamp(step.lightId)?.name ?? 'your lamp'}.</p>

@@ -13,6 +13,7 @@ import type {
   Building, Fixture, FixtureKind, Furniture, HomeLayout, LayoutRoom, Opening, RoomArchetype, Shade, Site, Wall,
 } from '../../../shared/contract';
 import { followSite, homeMiddle } from './building';
+import { bulbsOf, MAX_BULBS } from './bulbs';
 import {
   archetypeLabel, catalogItem, defaultFloor, defaultShade, FIXTURE_FIELDS, FIXTURE_RANGES, furnitureLabel, furnitureSize, isFixtureKind, lampKind, lengthRange,
   resolveFixture, SHADE_STYLES, TOPS, UNKNOWN_FURNITURE_SIZE, type FixtureField, type FloorKind,
@@ -1276,15 +1277,63 @@ export function addFixture(
   const f = stood.standsOn || opts.height === undefined ? stood : made;
   let fixtures = [...l.fixtures, f];
   if (opts.hueLightId) {
-    fixtures = fixtures.map((x) => (x.hueLightId === opts.hueLightId ? unlinked(x) : x));
+    fixtures = fixtures.map((x) => releaseLight(x, opts.hueLightId!));
     f.hueLightId = opts.hueLightId;
   }
   return touch(l, { fixtures });
 }
 
 function unlinked(f: Fixture): Fixture {
-  const { hueLightId: _drop, ...rest } = f;
+  const { hueLightId: _drop, bulbs: _bulbs, ...rest } = f;
   return rest;
+}
+
+/** The lamp with these Hue lights and no others, the first one first. */
+function withBulbs(f: Fixture, ids: readonly string[]): Fixture {
+  if (!ids.length) return unlinked(f);
+  const { bulbs: _drop, ...rest } = f;
+  return { ...rest, hueLightId: ids[0]!, ...(ids.length > 1 ? { bulbs: ids.slice(1) } : {}) };
+}
+
+/** The lamp without this Hue light; the same lamp when it did not hold it. */
+function releaseLight(f: Fixture, lightId: string): Fixture {
+  const ids = bulbsOf(f);
+  return ids.includes(lightId) ? withBulbs(f, ids.filter((x) => x !== lightId)) : f;
+}
+
+/** A light sits in one lamp only: a second place for it is dropped (first links win over bulbs). For merged plans. */
+export function oneLampEach(fixtures: readonly Fixture[]): Fixture[] {
+  const taken = new Set(fixtures.map((f) => f.hueLightId));
+  return fixtures.map((f) => {
+    if (!f.bulbs) return f;
+    const more = f.hueLightId ? bulbsOf(f).slice(1).filter((id) => !taken.has(id)) : [];
+    for (const id of more) taken.add(id);
+    return more.length === f.bulbs.length ? f : withBulbs(f, f.hueLightId ? [f.hueLightId, ...more] : []);
+  });
+}
+
+/**
+ * Puts the Hue light in this lamp too (docs/HUE.md "One lamp, several bulbs"). It leaves any other lamp; one left with no
+ * bulb in the same room is the same lamp drawn twice, so it goes from the plan.
+ */
+export function addBulb(l: HomeLayout, fixtureId: string, lightId: string): HomeLayout {
+  const lamp = l.fixtures.find((f) => f.id === fixtureId);
+  if (!lamp || !lightId) return l;
+  const ids = bulbsOf(lamp);
+  if (ids.includes(lightId) || ids.length >= MAX_BULBS) return l;
+  const fixtures = l.fixtures.flatMap((f) => {
+    if (f === lamp) return [withBulbs(f, [...ids, lightId])];
+    const left = releaseLight(f, lightId);
+    return left !== f && !left.hueLightId && f.roomId === lamp.roomId ? [] : [left];
+  });
+  return touch(l, { fixtures });
+}
+
+/** Takes the Hue light out of this lamp; the light itself stays on the bridge. */
+export function removeBulb(l: HomeLayout, fixtureId: string, lightId: string): HomeLayout {
+  const lamp = l.fixtures.find((f) => f.id === fixtureId);
+  if (!lamp || !bulbsOf(lamp).includes(lightId)) return l;
+  return touch(l, { fixtures: l.fixtures.map((f) => (f === lamp ? releaseLight(f, lightId) : f)) });
 }
 
 /** Moves on the floor plan, keeping its height; the room follows where it now stands. */
@@ -1497,6 +1546,10 @@ export function cleanFixture(f: Fixture): Fixture {
     next ??= { ...f };
     delete next.standsOn;
   }
+  if (f.bulbs !== undefined && (!f.hueLightId || !f.bulbs.length)) {
+    next ??= { ...f };
+    delete next.bulbs;
+  }
   return next ?? f;
 }
 
@@ -1534,9 +1587,8 @@ export function linkFixture(l: HomeLayout, id: string, hueLightId: string | null
   const f = l.fixtures.find((x) => x.id === id);
   if (!f || (f.hueLightId ?? null) === hueLightId) return l;
   const fixtures = l.fixtures.map((x) => {
-    if (x.id === id) return hueLightId ? { ...x, hueLightId } : unlinked(x);
-    if (hueLightId && x.hueLightId === hueLightId) return unlinked(x);
-    return x;
+    if (x.id === id) return hueLightId ? withBulbs(x, [...new Set([hueLightId, ...bulbsOf(x).slice(1)])]) : unlinked(x);
+    return hueLightId ? releaseLight(x, hueLightId) : x;
   });
   return touch(l, { fixtures });
 }
