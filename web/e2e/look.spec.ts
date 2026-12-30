@@ -4,7 +4,7 @@
  * (that is /tour's, tour.spec.ts), and one light for the whole page. Screenshots go to web/review.
  */
 import { expect, test, type Page } from './test';
-import { isPhone, litLamp, openHome, openPanel, openPlan, settled, SHOTS, storeReady, TILE, watchErrors } from './helpers';
+import { closeSheet, isPhone, litLamp, openHome, openPanel, openPlan, scenes, settled, SHOTS, storeReady, TILE, watchErrors } from './helpers';
 
 const SKIES = ['afternoon', 'sunset', 'night'] as const;
 const WALL = { afternoon: [220, 217, 211], night: [33, 33, 34] };
@@ -254,6 +254,15 @@ test('Home: the keys, the lamp panel, the room plate and the sky menu', async ({
   await openHome(page);
   await settled(page);
   await inEveryLight(page, 'home', tag(info), '#root');
+  // A phone's two sheets (docs/LOOK.md "A calm Home"), and the sky's card inside More.
+  if (isPhone(info)) {
+    await scenes(page);
+    await inEveryLight(page, 'sheet-scenes', tag(info), '.calm-sheet');
+    await closeSheet(page);
+    await page.locator('.calm-more').click();
+    await inEveryLight(page, 'sheet-more', tag(info), '.calm-sheet');
+    await closeSheet(page);
+  }
   await (await litLamp(page, isPhone(info))).click();
   await expect(page.getByRole('dialog')).toBeVisible();
   await settled(page);

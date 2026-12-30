@@ -156,7 +156,8 @@ test('a phone held upright: one row on top, one at the bottom, each button with 
   await page.clock.setFixedTime(new Date('2026-12-24T07:00:00Z'));
   await page.reload();
   await page.waitForFunction(() => (window.__lumen?.frames() ?? 0) > 0);
-  await expect(page.locator('.tod-weather')).toBeVisible();
+  // The weather is in: Home has no pill on such a phone, so it is the walk's pill that has the second picture.
+  await page.waitForFunction(() => !!window.__lumenStore!.get().sky);
   await settled(page);
   await page.evaluate(() => window.__lumen!.house!.walk('living'));
   await settled(page);
@@ -173,6 +174,10 @@ test('a phone held upright: one row on top, one at the bottom, each button with 
     expect(last.x + last.width).toBeCloseTo(wide - 12, 0);
   }
   await expect(page.locator('.walk-room')).toHaveText('Living room');
+  // Walking has its own keys: Home's bar is gone. The weather has its picture, put away to leave the name room.
+  await expect(page.locator('.calm-bar')).toHaveCount(0);
+  await expect(page.locator('.topbar .tod-weather')).toHaveCount(1);
+  await expect(page.locator('.topbar .tod-weather')).toBeHidden();
   // Not cut short, whatever the time of day beside it says.
   const cut = () => page.locator('.walk-room .chip-text').evaluate((e) => e.scrollWidth > e.clientWidth);
   expect(await cut(), 'Now').toBe(false);

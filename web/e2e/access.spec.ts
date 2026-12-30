@@ -4,7 +4,7 @@
  * every page says its name, and the tour can be read in a low window.
  */
 import { expect, test, type Locator, type Page, type TestInfo } from './test';
-import { goTo, isPhone, openPlan, settled, signedIn, storeReady } from './helpers';
+import { goTo, homeUp, isPhone, pickTime, openPlan, settled, signedIn, storeReady } from './helpers';
 
 const box = async (l: Locator) => { const b = (await l.boundingBox())!; return { l: b.x, t: b.y, r: b.x + b.width, b: b.y + b.height }; };
 type Box = Awaited<ReturnType<typeof box>>;
@@ -198,15 +198,14 @@ test('a small phone with no internet: the small word lies on no key', async ({ p
   await real(page);
   const note = page.locator('.toast.offline');
   await expect(note).toHaveText('Offline', { timeout: 20_000 });
-  await expect(page.locator('.sky-chip')).toBeVisible();
+  await homeUp(page);
   const word = await box(note);
-  for (const key of await page.locator('.sky-chip, .topbar .chip:visible').all()) expect(apart(word, await box(key))).toBe(true);
-  // With letters twice as large the line keeps clear of the word and no more, so it is not squeezed into a column.
+  const keys = () => page.locator('.calm-bar button:visible, .topbar .chip:visible').all();
+  expect((await keys()).length).toBeGreaterThanOrEqual(3);
+  for (const key of await keys()) expect(apart(word, await box(key))).toBe(true);
+  // With letters twice as large too.
   await page.evaluate(() => { document.documentElement.style.setProperty('font-size', '200%', 'important'); });
-  const big = await box(note);
-  const clear = await page.locator('.sky-row').evaluate((e) => e.getBoundingClientRect().left + parseFloat(getComputedStyle(e).paddingLeft));
-  expect(clear - big.r, 'room kept after the word').toBeGreaterThanOrEqual(0);
-  expect(clear - big.r, 'room kept after the word').toBeLessThanOrEqual(20);
+  await expect.poll(async () => { const big = await box(note); return (await Promise.all((await keys()).map(async (k) => apart(big, await box(k))))).every(Boolean); }).toBe(true);
 });
 
 test('My lights on a tablet on its side: every room’s switch is inside the window', async ({ page }, info) => {
@@ -241,14 +240,17 @@ test('a phone 375 wide: the key says Connect, the whole word', async ({ page }, 
   await page.getByRole('navigation', { name: 'Settings' }).getByRole('button', { name: /Getting started/ }).click();
   await page.getByRole('button', { name: 'Hide the reminder on Home' }).click();
   await goTo(page, 'Home', true);
-  await page.getByRole('button', { name: /^Time of day:/ }).click();
-  await page.getByRole('option', { name: /^Afternoon/ }).click();
+  await pickTime(page, 'Afternoon');
   for (const width of [375, 393]) {
     await page.setViewportSize({ width, height: 667 });
-    // The Automatic key has a line of its own under this row (docs/DAYLIGHT.md).
-    const tops = await page.locator('.topbar .chip:not(.auto-line .chip):visible').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().top));
-    expect(tops.length).toBe(3);
-    expect(Math.max(...tops) - Math.min(...tops), `one row at ${width}`).toBeLessThan(8);
+    // The top row has only how Lumen is connected; Auto and More are whole keys in the one bar.
+    const tops = await page.locator('.topbar .chip:visible').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().top));
+    expect(tops.length).toBe(1);
+    for (const key of await page.locator('.calm-bar button').all()) {
+      const k = await box(key);
+      expect(Math.min(k.r - k.l, k.b - k.t), `a key at ${width}`).toBeGreaterThanOrEqual(48);
+      expect(k.l >= 0 && k.r <= width, `on the screen at ${width}`).toBe(true);
+    }
     expect(await whole(page.locator('.topbar .status').getByText('Connect', { exact: true })), `at ${width}`).toBe(true);
   }
 });

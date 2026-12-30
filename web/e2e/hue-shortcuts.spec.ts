@@ -4,7 +4,7 @@
  * the last change is done.
  */
 import { expect, test, type Locator, type Page, type TestInfo } from './test';
-import { homeUp, drawnAtRest, goTo, isPhone, settled, SHOTS, stopsMoving, watchErrors } from './helpers';
+import { closeSheet, homeUp, drawnAtRest, goTo, isPhone, scenes, settled, SHOTS, stopsMoving, watchErrors } from './helpers';
 
 /** Every lamp of a room (or the home) as the pretend Hue has confirmed it: brightness, 0 when off. */
 const lamps = (page: Page, roomId?: string) => page.evaluate((id) => {
@@ -22,8 +22,15 @@ async function start(page: Page) {
   await page.goto('/?demo=1');
   await homeUp(page);
   await page.waitForFunction(() => (window.__lumen?.frames() ?? 0) > 0);
-  await expect(page.getByRole('group', { name: 'My buttons' })).toBeVisible();
   await settled(page);
+}
+
+/** The owner's buttons on Home: over the shelf, or on a phone under the scenes, in the sheet the bar's middle key opens. */
+async function openButtons(page: Page) {
+  await scenes(page);
+  await expect(buttons(page)).toBeVisible();
+  // The sheet slides up.
+  if (await page.locator('.calm-sheet').isVisible()) await stopsMoving(page.locator('.calm-sheet'));
 }
 
 /** Counts the presses of a job, and checks every key pressed is at least 48 px. */
@@ -57,15 +64,19 @@ async function openRoom(page: Page, c: ReturnType<typeof counter>) {
 
 test('all lamps off and on, a button, and Undo: one press each', async ({ page }, info) => {
   const errors = watchErrors(page);
+  const phone = isPhone(info);
   await start(page);
   await shot(page, info, 'home');
   const all = buttons(page).getByRole('switch', { name: 'All lamps' });
+  const off = counter();
+  // On a phone the scene's key comes first; the sheet then stays open for the next ones.
+  if (phone) await off.tap(page.locator('.calm-scene'));
+  await openButtons(page);
   await expect(all).toHaveAttribute('aria-checked', 'true');
 
-  const off = counter();
   await off.tap(all);
   await expect.poll(() => anyOn(page)).toBe(false);
-  expect(off.taps).toBe(1);
+  expect(off.taps).toBe(phone ? 2 : 1);
   await expect(bar(page)).toContainText('All lamps are off.');
   await shot(page, info, 'all-off');
 
@@ -90,14 +101,14 @@ test('all lamps off and on, a button, and Undo: one press each', async ({ page }
   expect(undo.taps).toBe(1);
   await expect(bar(page)).toHaveCount(0);
 
-  // The row is as wide as the shelf under it.
+  // The row is as wide as the shelf under it, or in a phone's sheet as the scenes over it.
   const wide = async (what: string) => (await page.locator(what).boundingBox())!;
-  const row = await wide('.buttons-row'), shelf = await wide('.scenebar');
+  const row = await wide(phone ? '.calm-buttons' : '.buttons-row'), shelf = await wide(phone ? '.calm-scenes' : '.scenebar');
   expect(Math.abs(row.width - shelf.width)).toBeLessThanOrEqual(1);
   expect(Math.abs(row.x - shelf.x)).toBeLessThanOrEqual(1);
 
   // A computer's number keys press the first nine, on Home only.
-  if (!isPhone(info)) {
+  if (!phone) {
     const before = await lamps(page);
     for (const tab of ['Clock', 'Rooms'] as const) {
       await goTo(page, tab, false);
@@ -153,12 +164,17 @@ test('a room to 40 % and 2700 K: three presses, and it is kept in two more', asy
   await keep.tap(plate.getByRole('button', { name: 'Save' }));
   await expect(bar(page)).toContainText('Button saved.');
   expect(keep.taps).toBe(2);
-  await expect(buttons(page).getByRole('button', { name: /Living room/ })).toHaveCount(isPhone(info) ? 0 : 2);
+  if (!isPhone(info)) await expect(buttons(page).getByRole('button', { name: /Living room/ })).toHaveCount(2);
   expect(await page.evaluate(() => window.__lumenStore!.get().prefs.shortcuts.at(-1)!.action)).toEqual({ type: 'set', groupId: 'living', on: true, brightness: 40, kelvin: 2700 });
   // And it can be put on the phone: three steps and its own page.
   await plate.getByRole('button', { name: 'Put on my phone' }).click();
   await expect(plate.locator('.phone-steps a')).toHaveAttribute('href', /^\/go\/s-/);
   await shot(page, info, 'phone-steps');
+  if (isPhone(info)) {
+    await page.evaluate(() => window.__lumenStore!.setFocusRoom(null));
+    await openButtons(page);
+    await expect(buttons(page).getByRole('button', { name: /Living room/ })).toHaveCount(2);
+  }
   expect(errors).toEqual([]);
 });
 
@@ -205,10 +221,12 @@ test('a room to a colour: three presses', async ({ page }, info) => {
   await expect(plate.getByRole('button', { name: 'Keep this' })).toBeVisible();
 });
 
-test('a new button from nothing: six presses', async ({ page }, info) => {
+test('a new button from nothing: six presses, and on a phone one to the buttons', async ({ page }, info) => {
   const errors = watchErrors(page);
   await start(page);
   const c = counter();
+  if (isPhone(info)) await c.tap(page.locator('.calm-scene'));
+  await openButtons(page);
   await c.tap(buttons(page).getByRole('button', { name: 'New button' }));
   const sheet = page.getByRole('dialog', { name: 'New button' });
   await expect(sheet.getByRole('heading', { name: 'Which room?' })).toBeVisible();
@@ -225,13 +243,14 @@ test('a new button from nothing: six presses', async ({ page }, info) => {
   await c.tap(sheet.getByRole('button', { name: 'Keep this' }));
   await c.tap(sheet.getByRole('button', { name: 'Save' }));
   await expect(sheet).toHaveCount(0);
-  expect(c.taps).toBe(6);
+  expect(c.taps).toBe(isPhone(info) ? 7 : 6);
   await expect(bar(page)).toContainText('Button saved.');
   await expect(buttons(page).getByRole('button', { name: /Kitchen/ })).toBeVisible();
   expect(await noSideScroll(page)).toBeLessThanOrEqual(0);
   // Undo takes the new button away again.
   await bar(page).getByRole('button', { name: 'Undo' }).click();
   await expect(buttons(page).getByRole('button', { name: /Kitchen/ })).toHaveCount(0);
+  if (isPhone(info)) await closeSheet(page);
   expect(errors).toEqual([]);
 });
 
@@ -254,7 +273,7 @@ test('a button’s own page: Turn on, Undo, and a button that is gone', async ({
   await page.getByRole('button', { name: 'Undo' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Put back.' })).toBeVisible();
   await page.getByRole('link', { name: 'Open Lumen' }).click();
-  await expect(page.getByRole('group', { name: 'My buttons' })).toBeVisible();
+  await openButtons(page);
   expect(errors).toEqual([]);
 });
 
@@ -294,9 +313,10 @@ test('in the installed app, “Put on my phone” switches nothing and has no li
 test('with reduced motion nothing here moves', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await start(page);
+  await openButtons(page);
   await buttons(page).getByRole('switch', { name: 'All lamps' }).click();
   await expect(bar(page)).toBeVisible();
-  const moving = await page.locator('.buttons-row, .buttons-row *, .undo-bar, .undo-bar *').evaluateAll((els) => els.filter((e) => {
+  const moving = await page.locator('.buttons-row, .buttons-row *, .calm-bar, .calm-bar *, .calm-sheet, .calm-sheet *, .undo-bar, .undo-bar *').evaluateAll((els) => els.filter((e) => {
     const s = getComputedStyle(e), after = getComputedStyle(e, '::after');
     const long = (d: string) => d.split(',').some((x) => parseFloat(x) > 0.02);
     return long(s.transitionDuration) || long(after.transitionDuration) || s.animationName !== 'none';
@@ -317,8 +337,14 @@ test('on a small phone the room’s keys, the lamp’s Colour key and Put on my 
   test.skip(!isPhone(info), 'a phone screen');
   await page.setViewportSize({ width: 375, height: 667 });
   await start(page);
-  await expect(page.locator('.tap-hint')).toBeHidden();
+  for (const key of ['.calm-auto', '.calm-scene', '.calm-more']) await expect.poll(() => inReach(page.locator(key)), { message: key }).toBe(true);
   await shot(page, info, 'small-home');
+  await openButtons(page);
+  const fresh = buttons(page).getByRole('button', { name: 'New button' });
+  await fresh.scrollIntoViewIfNeeded();
+  await expect.poll(() => inReach(fresh)).toBe(true);
+  await shot(page, info, 'small-sheet');
+  await closeSheet(page);
   const c = counter();
   await openRoom(page, c);
   const plate = room(page, 'Living room');

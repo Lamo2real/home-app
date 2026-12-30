@@ -1,5 +1,5 @@
 import { expect, test } from './test';
-import { homeUp, drawnAtRest, isPhone, settled, SHOTS, viewKey } from './helpers';
+import { closeSheet, homeUp, drawnAtRest, isPhone, scenes, settled, SHOTS, viewKey } from './helpers';
 import { placeWord } from '../src/ui/look/words';
 
 // The 3D home made plain (docs/LAYOUT-EDITOR.md "Easy editing"): buttons say what they do, a lamp's
@@ -23,14 +23,19 @@ test('the top bar buttons have words, and the home name opens the lights setting
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(overflow).toBeLessThanOrEqual(0);
   if (isPhone(info)) {
-    // The list under More is wholly on the screen, each row a full target; Escape closes it.
-    const list = (await page.locator('.more-list').boundingBox())!, wide = page.viewportSize()!.width;
+    // The sheet under More is wholly on the screen, each row and time of day a full target; Escape closes it.
+    const sheet = page.locator('.calm-sheet'), wide = page.viewportSize()!.width;
+    await sheet.evaluate((e) => Promise.all(e.getAnimations().map((x) => x.finished))); // it has slid up
+    const list = (await sheet.boundingBox())!;
     expect(list.x).toBeGreaterThanOrEqual(0);
     expect(list.x + list.width).toBeLessThanOrEqual(wide);
-    for (const row of await page.locator('.more-list button').all()) expect((await row.boundingBox())!.height).toBeGreaterThanOrEqual(48);
+    expect(list.y + list.height).toBeLessThanOrEqual(page.viewportSize()!.height);
+    const rows = await sheet.locator('.calm-rows button, .calm-tod').all();
+    expect(rows.length).toBeGreaterThanOrEqual(10);
+    for (const row of rows) expect((await row.boundingBox())!.height).toBeGreaterThanOrEqual(48);
     await page.keyboard.press('Escape');
   }
-  await expect(page.locator('.more-list')).toHaveCount(0);
+  await expect(page.locator('.calm-sheet')).toHaveCount(0);
   await page.locator('.topbar .chip.status').click();
   await expect(page).toHaveURL(/\/settings\/lights$/);
 });
@@ -49,36 +54,34 @@ test('a lamp’s sheet: the welcome card steps aside, and "Change where it is" o
   expect(await page.evaluate(() => window.__lumenStore!.get().planSelection)).toEqual({ type: 'fixture', id: f.id });
 });
 
-test('phone: the scene shelf shows whole pictures only, its arrow beside them; the lamp sheet leaves half of the home in sight', async ({ page }, info) => {
-  test.skip(!isPhone(info), 'a computer has room for every scene');
-  const row = page.locator('.scene-row'), more = page.locator('.scene-more');
-  const whole = () => row.evaluate((el) => {
-    const r = el.getBoundingClientRect(), seen = [...el.querySelectorAll('button')].map((b) => b.getBoundingClientRect()).filter((b) => b.right > r.left + 2 && b.left < r.right - 2);
-    return { n: seen.length, cut: seen.filter((b) => b.left < r.left - 1 || b.right > r.right + 1).length };
-  });
-  await expect.poll(whole).toEqual({ n: 3, cut: 0 });
-  const r = (await row.boundingBox())!, a = (await more.boundingBox())!;
-  expect(a.x).toBeGreaterThanOrEqual(r.x + r.width - 1);
-  expect(Math.min(a.width, a.height)).toBeGreaterThanOrEqual(48);
-  // All off has a place of its own at the end: in sight whichever scenes are shown, and never wrapped or cut.
-  const off = page.getByRole('navigation', { name: 'Scenes' }).getByRole('button', { name: 'All off' }), wide = page.viewportSize()!.width;
-  const inSight = async () => { const o = (await off.boundingBox())!; expect(o.x).toBeGreaterThanOrEqual(a.x + a.width - 1); expect(o.x + o.width).toBeLessThanOrEqual(wide); expect(Math.min(o.width, o.height)).toBeGreaterThanOrEqual(48); };
-  await inSight();
-  await expect(more).toHaveText('Next');
-  await more.click();
-  await expect.poll(() => row.evaluate((el) => el.scrollLeft)).toBeGreaterThan(100);
-  await expect.poll(whole).toEqual({ n: 3, cut: 0 });
-  await inSight();
+test('phone: every scene at once in its sheet, whole; the lamp sheet leaves half of the home in sight', async ({ page }, info) => {
+  test.skip(!isPhone(info), 'a computer has them on its shelf');
+  const list = await scenes(page), sheet = page.locator('.calm-sheet'), wide = page.viewportSize()!.width;
+  await sheet.evaluate((e) => Promise.all(e.getAnimations().map((x) => x.finished))); // it has slid up
+  const keys = list.locator('button.scene-chip');
+  expect(await keys.count()).toBeGreaterThan(3);
+  for (const key of await keys.all()) {
+    await expect(key).toBeInViewport({ ratio: 0.999 });
+    const b = (await key.boundingBox())!;
+    expect(b.x).toBeGreaterThanOrEqual(0);
+    expect(b.x + b.width).toBeLessThanOrEqual(wide);
+    expect(Math.min(b.width, b.height)).toBeGreaterThanOrEqual(48);
+  }
+  await expect(keys.last()).toContainText('All off');
+  // A scene leaves the sheet open, so several can be tried.
+  await list.getByRole('button', { name: 'Reading' }).click();
+  await expect(sheet).toBeVisible();
+  await closeSheet(page);
   const id = await page.evaluate(() => window.__lumenStore!.get().layout.fixtures.find((x) => x.hueLightId)!.hueLightId!);
   await page.evaluate((id) => window.__lumenStore!.select({ kind: 'light', id }), id);
-  const sheet = page.getByRole('dialog', { name: /controls$/ });
-  await expect(sheet).toBeVisible();
-  await expect.poll(async () => (await sheet.boundingBox())!.height).toBeLessThan(page.viewportSize()!.height / 2);
+  const panel = page.getByRole('dialog', { name: /controls$/ });
+  await expect(panel).toBeVisible();
+  await expect.poll(async () => (await panel.boundingBox())!.height).toBeLessThan(page.viewportSize()!.height / 2);
   // The lamp's own exact warmth, in words and figures, is there for who wants it, and out of the way until then. (The
   // warmth keys and their number window say their kelvin on the panel.)
-  await expect(sheet.locator('.insp-details')).toHaveCount(0);
-  await sheet.getByRole('button', { name: /Details/ }).click();
-  await expect(sheet.locator('.insp-details').getByText(/\d{4} K/)).toBeVisible();
+  await expect(panel.locator('.insp-details')).toHaveCount(0);
+  await panel.getByRole('button', { name: /Details/ }).click();
+  await expect(panel.locator('.insp-details').getByText(/\d{4} K/)).toBeVisible();
 });
 
 test('computer: a lamp’s mark at rest is a small bulb off its shade; it grows to the key under the pointer, for the keyboard and in the chosen room', async ({ page }, info) => {
@@ -100,15 +103,16 @@ test('computer: a lamp’s mark at rest is a small bulb off its shade; it grows 
   await expect.poll(() => page.locator('.hotspot[data-near] .opal').evaluateAll((els) => els.map((e) => (e as HTMLElement).offsetWidth))).toEqual([30, 30, 30, 30]);
 });
 
-test('with every lamp off, the scene bar shows All off as the one that is on', async ({ page }) => {
-  await page.getByRole('button', { name: 'All off' }).click();
+test('with every lamp off, the scenes show All off as the one that is on', async ({ page }) => {
+  const list = await scenes(page);
+  await list.getByRole('button', { name: 'All off' }).click();
   await expect.poll(() => page.evaluate(() => window.__lumenStore!.get().home!.lights.every((l) => !l.on)), { timeout: 15_000 }).toBe(true);
-  await expect(page.getByRole('navigation', { name: 'Scenes' }).getByRole('button', { name: 'All off' })).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.getByRole('navigation', { name: 'Scenes' }).locator('[aria-pressed="true"]')).toHaveCount(1);
+  await expect(list.getByRole('button', { name: 'All off' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(list.locator('[aria-pressed="true"]')).toHaveCount(1);
 });
 
 test('a tapped scene chip lights up at once, not when the lamps confirm', async ({ page }) => {
-  const bar = page.getByRole('navigation', { name: 'Scenes' });
+  const bar = await scenes(page);
   for (const name of ['Reading', 'Work', 'All off']) {
     await bar.getByRole('button', { name }).click();
     // Well before the demo bridge confirms: the chip already shows, and it is the only one.

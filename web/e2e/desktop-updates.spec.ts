@@ -1,8 +1,8 @@
 import { expect, test, type Page } from './test';
-import { homeUp, isPhone, openPanel, SHOTS, storeReady } from './helpers';
+import { closeSheet, homeUp, isPhone, openPanel, SHOTS, storeReady } from './helpers';
 
 /**
- * The desktop app downloads (docs/DESKTOP-APP.md), the welcome card and phone chip
+ * The desktop app downloads (docs/DESKTOP-APP.md), the welcome card and the phone's offer
  * (docs/INSTALL-AND-SETTINGS.md §3), the new-version pop-up (docs/UPDATES.md), and the phone Plan's
  * words. Screenshots for review in web/review.
  */
@@ -24,6 +24,17 @@ async function asDevice(page: Page, os: Desk) {
       get: () => ({ platform, mobile: false, brands: [{ brand: 'Google Chrome', version: '131' }] }), configurable: true,
     });
   }, UAS[os]);
+}
+
+/** No offer on Home: no chip, and on a phone held upright no row for it under More (docs/LOOK.md "A calm Home"). */
+async function noOffer(page: Page) {
+  await expect(page.locator('.getapp-chip')).toHaveCount(0);
+  const more = page.locator('.calm-more');
+  if (!(await more.isVisible())) return;
+  await more.click();
+  await expect(page.locator('.calm-sheet .tod-row').first()).toBeVisible();
+  await expect(page.locator('.calm-sheet').getByRole('button', { name: 'Get the app' })).toHaveCount(0);
+  await closeSheet(page);
 }
 
 /** Click a download link without leaving the page (the real file lives on GitHub). */
@@ -197,14 +208,14 @@ test('the other desktops have their own download too; phones keep their steps', 
   await expect(page.getByTestId('getapp-steps-android')).toContainText('Install');
 });
 
-// ---------- the welcome card and the phone chip ----------
+// ---------- the welcome card and the phone’s offer ----------
 
 test('the welcome card: off in tests by default, Not now, back after 3 days, at most 3 times', async ({ page }, info) => {
   await page.goto('/?demo=1');
   await homeUp(page);
   await page.waitForTimeout(800);
   await expect(page.getByTestId('welcome')).toHaveCount(0);
-  await expect(page.locator('.getapp-chip')).toHaveCount(0);
+  await noOffer(page);
 
   await page.goto('/?demo=1&nudge=1');
   const card = page.getByTestId('welcome');
@@ -246,17 +257,19 @@ test('the welcome card: off in tests by default, Not now, back after 3 days, at 
 test('installing hides the card and chip and says so; ?nonudge=1 turns them off', async ({ page }, info) => {
   await page.goto('/?demo=1&nudge=1');
   await expect(page.getByTestId('welcome')).toBeVisible();
+  // A phone held upright has no chip on Home: the offer is a row under More.
   if (isPhone(info)) {
-    const chip = page.locator('.getapp-chip');
-    await expect(chip).toBeVisible();
-    await expect(chip).toHaveText('Get the app');
-    expect(await chip.evaluate((e) => (e as HTMLElement).offsetHeight)).toBeGreaterThanOrEqual(48);
-  } else {
-    await expect(page.locator('.getapp-chip')).toBeHidden();
+    await page.locator('.calm-more').click();
+    const row = page.locator('.calm-sheet').getByRole('button', { name: 'Get the app' });
+    await expect(row).toBeVisible();
+    await expect(row.locator('.tod-row-name')).toHaveText('Get the app');
+    expect(await row.evaluate((e) => (e as HTMLElement).offsetHeight)).toBeGreaterThanOrEqual(48);
+    await closeSheet(page);
   }
+  await expect(page.locator('.getapp-chip')).toBeHidden();
   await page.evaluate(() => window.dispatchEvent(new Event('appinstalled')));
   await expect(page.getByTestId('welcome')).toHaveCount(0);
-  await expect(page.locator('.getapp-chip')).toHaveCount(0);
+  await noOffer(page);
   await expect(page.locator('.install-done')).toHaveText(isPhone(info)
     ? 'Lumen is installed. Open it from your Home Screen.' : 'Lumen is installed. Open it from your desktop.');
 
@@ -266,11 +279,12 @@ test('installing hides the card and chip and says so; ?nonudge=1 turns them off'
   await expect(fresh.getByTestId('welcome')).toHaveCount(0);
 });
 
-test('the phone chip opens Get the app', async ({ page }, info) => {
-  test.skip(!isPhone(info), 'the phone has no sidebar, so it gets a chip');
+test('the phone’s row under More opens Get the app', async ({ page }, info) => {
+  test.skip(!isPhone(info), 'the phone has no sidebar, so it gets a row under More');
   await page.goto('/?demo=1&nudge=1');
   await page.getByTestId('welcome').getByRole('button', { name: 'Not now' }).click();
-  await page.locator('.getapp-chip').click();
+  await page.locator('.calm-more').click();
+  await page.locator('.calm-sheet').getByRole('button', { name: 'Get the app' }).click();
   await expect(page).toHaveURL(/\/get-app$/);
 });
 
@@ -305,7 +319,7 @@ for (const how of ['user agent', 'window.__LUMEN_DESKTOP__'] as const) {
     await homeUp(page);
     await page.waitForTimeout(800);
     await expect(page.getByTestId('welcome')).toHaveCount(0);
-    await expect(page.locator('.getapp-chip')).toHaveCount(0);
+    await noOffer(page);
     await expect(page.locator('.side-getapp')).toHaveCount(0);
     await expect(page.getByTestId('side-downloaded')).toHaveCount(0);
 

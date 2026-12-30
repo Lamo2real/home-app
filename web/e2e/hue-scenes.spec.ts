@@ -1,5 +1,5 @@
 import { deflateSync } from 'node:zlib';
-import { goTo, isPhone, SHOTS, storeReady } from './helpers';
+import { closeSheet, goTo, isPhone, scenes, SHOTS, storeReady } from './helpers';
 import { expect, test, type Locator, type Page } from './test';
 
 /**
@@ -47,13 +47,16 @@ const lamps = (page: Page) => page.evaluate(() => window.__lumenStore!.get().hom
 const sheet = (page: Page) => page.getByRole('dialog');
 const card = (part: Locator, name: string) => part.locator('.scene-cell').filter({ has: part.page().locator('.scene-card-name', { hasText: new RegExp(`^${name}$`) }) }).locator('button.scene-card');
 
-test('a scene from Home: the whole home in one press, one room in two', async ({ page }, info) => {
+test('a scene from Home: the whole home in one press, one room in two; on a phone one press more', async ({ page }, info) => {
   await page.goto('/?demo=1');
   await storeReady(page);
   const shelf = page.getByRole('navigation', { name: 'Scenes' });
   const home = counted();
+  // A phone's bar: its middle key opens the scenes first (docs/LOOK.md "A calm Home").
+  if (isPhone(info)) await home.tap(page.locator('.calm-scene'));
+  else await scenes(page);
   await home.tap(shelf.getByRole('button', { name: 'Night light' }));
-  expect(home.taps()).toBe(1);
+  expect(home.taps()).toBe(isPhone(info) ? 2 : 1);
   await expect.poll(async () => (await lamps(page)).find((l) => l.id === 'demo-living-ceiling')!.on).toBe(false);
 
   // One room: its name, then the scene. On a phone the room's own sheet covers the shelf, so from there it is the Scenes page.
@@ -63,6 +66,10 @@ test('a scene from Home: the whole home in one press, one room in two', async ({
     await one.tap(shelf.getByRole('button', { name: 'Work' }));
     expect(one.taps()).toBe(2);
   } else {
+    // The sheet stays open to try another, and names the one that is on; it is closed before going on.
+    await expect(shelf.getByRole('button', { name: 'Night light' })).toHaveAttribute('aria-pressed', 'true');
+    await closeSheet(page);
+    await expect(page.locator('.calm-scene')).toHaveAccessibleName('Scenes: Night light is on');
     await one.tap(page.locator('nav.tabbar').getByRole('button', { name: 'Scenes' }));
     await one.tap(page.getByRole('group', { name: 'Apply scenes to' }).getByRole('button', { name: 'Kitchen' }));
     await one.tap(card(page.getByRole('region', { name: 'Ready-made' }), 'Work'));

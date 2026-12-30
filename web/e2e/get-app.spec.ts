@@ -1,5 +1,5 @@
 import { expect, test, type Page, type TestInfo } from './test';
-import { homeUp, isPhone, SHOTS } from './helpers';
+import { closeSheet, homeUp, isPhone, SHOTS } from './helpers';
 
 /** Get the app (docs/INSTALL-AND-SETTINGS.md §1). Screenshots for review in web/review. */
 
@@ -15,6 +15,17 @@ function expected(info: TestInfo): { device: string; line: RegExp; label: string
 test.beforeEach(async ({ page }) => {
   await page.route('https://api.github.com/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"tag_name":"desktop-latest"}' }));
 });
+
+/** No offer on Home: no chip, and on a phone held upright no row for it under More (docs/LOOK.md "A calm Home"). */
+async function noOffer(page: Page) {
+  await expect(page.locator('.getapp-chip')).toHaveCount(0);
+  const more = page.locator('.calm-more');
+  if (!(await more.isVisible())) return;
+  await more.click();
+  await expect(page.locator('.calm-sheet .tod-row').first()).toBeVisible();
+  await expect(page.locator('.calm-sheet').getByRole('button', { name: 'Get the app' })).toHaveCount(0);
+  await closeSheet(page);
+}
 
 async function openGetApp(page: Page) {
   await page.goto('/get-app?demo=1');
@@ -156,7 +167,7 @@ test('iPhone: "Yes, it\'s there" ends every offer for good, and "It\'s not there
   await yes.click();
   await expect(page.locator('.install-done')).toHaveText('Lumen is installed. Open it from your Home Screen.');
   await expect(card).toHaveCount(0);
-  await expect(page.locator('.getapp-chip')).toHaveCount(0);
+  await noOffer(page);
 
   // For good: after a reload too, and in Settings.
   await page.goto('/settings?demo=1&nudge=1');

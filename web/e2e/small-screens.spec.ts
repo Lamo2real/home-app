@@ -361,12 +361,17 @@ async function outside(page: Page, width: number, height: number) {
   await page.waitForFunction(() => !window.__lumen!.house!.drawing, undefined, { timeout: 30_000 });
 }
 
-/** The sign stands clear of the sun's line and of every key over the picture. */
+/** The sign stands clear of the sun's line and of every key over the picture. A phone held upright has the line under More. */
 async function signClear(page: Page, width: number, height: number) {
   await outside(page, width, height);
-  await expect(page.locator('.sky-chip')).toBeVisible();
-  const sign = '.building-home .room-tag-pill';
-  await expect.poll(async () => onEachOther(await boxes(page, [sign, '.sky-chip', '.topbar button', '.scenebar'])), { message: `at ${width} x ${height}` }).toEqual([]);
+  const calm = width < 480, sign = '.building-home .room-tag-pill';
+  if (calm) {
+    await expect(page.locator('.calm-bar')).toBeVisible();
+    await expect(page.locator('.sky-chip')).toHaveCount(0);
+    expect(await badKeys(page, '.calm-bar button, .topbar button'), `at ${width} x ${height}`).toEqual([]);
+  } else await expect(page.locator('.sky-chip')).toBeVisible();
+  const others = calm ? [sign, '.topbar button', '.calm-bar'] : [sign, '.sky-chip', '.topbar button', '.scenebar'];
+  await expect.poll(async () => onEachOther(await boxes(page, others)), { message: `at ${width} x ${height}` }).toEqual([]);
   await page.screenshot({ path: `${SHOTS}/small-outside-${width}x${height}.png` });
 }
 

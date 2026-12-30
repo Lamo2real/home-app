@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from './test';
-import { homeUp, BUZZ, clearSounds, goTo, isPhone, openPanel, recordSounds, sounds, storeReady, tabs, TAP } from './helpers';
+import { homeUp, BUZZ, clearSounds, closeSheet, scenes, goTo, isPhone, openPanel, recordSounds, sounds, storeReady, tabs, TAP } from './helpers';
 
 /** docs/SOUNDS-AND-CURSOR.md: one cursor that never changes, and the click sounds' setting. */
 
@@ -65,10 +65,22 @@ test.describe('the cursor is always the default arrow', () => {
       page.locator('.canvas-host canvas'),
       page.locator('.canvas-host'),
       nav.getByRole('button', { name: 'Rooms' }),
-      page.getByRole('navigation', { name: 'Scenes' }).getByRole('button').first(),
       page.locator('body'),
     ];
-    for (const l of samples) expect(await cursorOf(l.first()), await l.first().evaluate((e) => e.outerHTML.slice(0, 80))).toBe('default');
+    const arrow = async (l: Locator) => expect(await cursorOf(l.first()), await l.first().evaluate((e) => e.outerHTML.slice(0, 80))).toBe('default');
+    for (const l of samples) await arrow(l);
+    // The scene keys: on the shelf, or in the sheet a phone's middle key opens. Its bar and both sheets keep the arrow too.
+    await arrow((await scenes(page)).getByRole('button'));
+    expect(await odd(page)).toEqual([]);
+    await closeSheet(page);
+    if (await page.locator('.calm-bar').isVisible()) {
+      for (const key of ['.calm-auto', '.calm-scene', '.calm-more']) await arrow(page.locator(key));
+      await page.locator('.calm-more').click();
+      await arrow(page.locator('.calm-sheet .tod-row'));
+      await arrow(page.locator('.calm-tod'));
+      expect(await odd(page)).toEqual([]);
+      await closeSheet(page);
+    }
     // Hovering the 3D view (and while orbiting it) shows the arrow.
     const box = (await page.locator('.canvas-host canvas').boundingBox())!;
     const cx = box.x + box.width / 2, cy = box.y + box.height / 2;

@@ -5,7 +5,7 @@
 import { readFileSync } from 'node:fs';
 import type { HomeLayout } from '../../shared/contract';
 import { fromEnu, type P2 } from '../src/lib/building';
-import { homeUp, drawnAtRest, goTo, homeFor, isPhone, openHome, settled, SHOTS, signedIn, TILE, viewKey } from './helpers';
+import { homeUp, drawnAtRest, goTo, homeFor, isPhone, openHome, pickTime, settled, SHOTS, signedIn, TILE, viewKey } from './helpers';
 import { expect, test, type Page } from './test';
 
 const SAMPLE = JSON.parse(readFileSync(new URL('../src/engine/demo-layout.json', import.meta.url), 'utf8')) as HomeLayout;
@@ -84,9 +84,7 @@ test('zoomed out as far as you may, the ground fades away: never cut off in a ha
   await startOnBuilding(page);
   await openDemo(page);
   // By day, where a cut-off ground shows most (light photo against the sky).
-  await page.getByRole('button', { name: /^Time of day:/ }).click();
-  await page.getByText('Afternoon', { exact: true }).first().click();
-  await page.keyboard.press('Escape');
+  await pickTime(page, 'Afternoon');
   await settled(page);
   // Scroll the view out well past its limit (the wheel, as OrbitControls takes it).
   await page.evaluate(() => {
