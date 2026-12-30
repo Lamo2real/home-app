@@ -53,7 +53,6 @@ import { GetAppChip } from './Welcome';
 import { SetupChip } from './setup/Checklist';
 import type { TourEngine } from './Tour';
 import { HomeIntro } from './HomeShow';
-import { MoreKey } from './MoreKey';
 import { AutoKey } from './AutoKey';
 import { RoomView } from './RoomView';
 import { ShortcutTiles } from './home/ShortcutTiles';
@@ -79,8 +78,6 @@ declare global {
   interface Window { __lumen?: { frames: () => number; house: House | null } }
 }
 
-
-/** Kept once the tip about tapping lamps was seen. */
 
 /** A room's name in its smaller letters, next to the usual ones. */
 const LESS = 12 / 13;
@@ -1051,7 +1048,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
         ) : inBuilding ? (
           <>
             <SetupChip />
-            <GetAppChip />
+            {!calm && <GetAppChip />}
             <span className="spacer" />
             {!calm && <TimeOfDayMenu view={sunView} />}
             <div className="views">
@@ -1065,7 +1062,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
           </>
         ) : <>
         <SetupChip />
-        <GetAppChip />
+        {!calm && <GetAppChip />}
         {focusName && !roomShown && (
           <button className="chip glass focus-chip" onClick={() => store.setFocusRoom(null)} aria-label={`Leave ${focusName}`}>
             <span className="chip-text">{focusName}</span> <X size={18} aria-hidden="true" />
@@ -1079,10 +1076,9 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
             <Footprints size={20} strokeWidth={1.8} aria-hidden="true" /><span className="chip-text">Walk in</span>
           </button>
         )}
-        {/* The keys for the view itself; on a phone held upright they are two, in the one row there is. */}
+        {/* The keys for the view itself; a phone held upright has them under More (CalmBar), and these two while you move things. */}
         {!failed && !calm && <div className="views" data-fold={tallPhone || undefined}>
-          {canTour && !tallPhone && tourChip}
-          {tallPhone ? <MoreKey keyRef={tourRef} arranging={editMode} onArrange={arrange} onHome={wholeHome} onTour={canTour ? startTour : undefined} onBuilding={layout.building && !editMode ? wholeBuilding : undefined} /> : <>
+          {canTour && tourChip}
           <button
             className="chip glass labelled" aria-pressed={editMode} onClick={arrange}
             title={editMode ? 'Done arranging' : 'Arrange lamps and furniture'} aria-label={editMode ? 'Done arranging' : 'Arrange lamps and furniture'}
@@ -1094,7 +1090,6 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
               <HouseIcon size={20} strokeWidth={1.8} aria-hidden="true" /><span className="chip-text">All rooms</span>
             </button>
           ) : switches ? <div className="view-switch" role="group" aria-label="What you see">{viewKeys('view-key')}</div> : viewKeys('chip glass labelled')}
-          </>}
         </div>}
         </>}
         {/* Its own line under the keys, in every view: lamps that follow the day (docs/DAYLIGHT.md). */}

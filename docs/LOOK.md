@@ -120,9 +120,19 @@ need no internet, so there it says nothing.
 
 `home.css`, `ui/Stage.tsx`. The home is the picture. The keys round it are few and quiet: which home, the time of day,
 Tour, **Move things**, and one switch with two ends, **Inside** and **Outside**: the end you see is blue. Pressed again, Inside shows
-the whole home once more. A home with no building has **All rooms** in its place. Below is the shelf of scenes. A phone held upright has
-one row of keys: **Outside** goes out to the whole building, and Move things, All rooms and Tour are in a short list under **More** (three dots, the same key as while you walk)
-(`ui/MoreKey.tsx`). While you move things **Done** is a key of its own.
+the whole home once more. A home with no building has **All rooms** in its place. Below is the shelf of scenes.
+
+**A calm Home** (`ui/home/CalmBar.tsx`). A phone held upright shows the home and one low bar with three keys: **Auto** (the lamps
+follow the day; blue while on), the name of the scene that is on, and **More**. All else is one tap away, in a sheet from below:
+
+- The middle key opens the scenes, all of them at once, and under them the owner's buttons: All lamps, the pinned ones, New button.
+- **More** has Outside (or Go inside), All rooms, Move things, Tour, Automatic lamps, Get the app until it is there, the time of day as six keys, and what the sky does.
+- A scene leaves its sheet open, so several can be tried; a row under More closes it. A tap beside it, its cross, a swipe down, Esc and Back close it.
+- The row at the top is kept free of the home (`fitInsets`) and mostly empty: the connection only when something is wrong (or in the demo), Start here until the home is set up,
+  Go inside while outside, **Undo** in its right corner after a change, and for five seconds what Auto does.
+- While you move things there are Done and All rooms, and walking has its own keys (docs/WALK.md).
+
+There is no tip about what to tap, on any screen: the names and the lamps say it.
 
 The shelf has the same margin at both ends. Where not all scenes fit (a phone, a tablet, beside an open panel; `shelfCards` in
 `ui/Stage.tsx`) it shows whole cards only, as many as fit (three on a phone, two on a narrow one), and stops at the edge of a card.
@@ -185,8 +195,7 @@ round it (`FixtureView.middleDelta`, measured from the drawn parts).
 Two lamps close together: their buttons make room for each other to 48 px, the keys that are drawn only so far that none lies on
 the next (`MARK_GAP`), and a press on a key is always that lamp (`pressedMark` in `Stage.tsx`). While you move things every button stands on its lamp.
 On a phone, seen from far away (less than 44 px a metre), a room's name stands for its lamps, with a small lit bulb on it
-when some are on, and no keys lie on the home; come closer or go to the room, and each lamp has its button. The first time on Home one line says what to
-tap; it is gone for good once a lamp was opened or the line was put away.
+when some are on, and no keys lie on the home; come closer or go to the room, and each lamp has its button.
 
 A lamp fixed to the ceiling is not drawn when you look into the home from above: the ceiling is gone, and it would hang in
 mid-air. Its button says where it is, lit when it is on. It is there again when you walk, when its panel is open and while you
@@ -429,10 +438,12 @@ behind Details on a scene's card.
 
 ## Installed on an iPhone
 
-The page is as tall as iOS says it is (`height: 100%`). Do not make it `100lvh`: that was tried and taken back, because
-one launch in ten cut off the tab bar (`web/test/look-contrast.test.ts` keeps it out). What is
-left under the page then has the bar's own colour (the root's and the body's background, `shell.css`: iOS 27.2 takes the body's), so the bar goes down to the screen's
-edge however tall iOS says the page is, and nothing can be cut off. `web/e2e/installed-phone.spec.ts` looks at the pixels, with
+iOS 27 gives the installed app the whole screen only when the page is as tall as the screen; with `height: 100%` alone it takes the
+height of the clock away at the bottom, and the tab bar hung that far up. So the page under the app has `min-height: 100lvh`, and
+the app itself (`#root`) is held at the four edges of what is really seen (`position: fixed; inset: 0`, `base.css`). Never give `#root` a height
+in `lvh`: that was tried and taken back, because one launch in ten cut off the tab bar (`web/test/look-contrast.test.ts` keeps it out).
+Held at the edges it follows the screen, whatever iOS says; checked with 12 cold starts in the simulator. Should anything be left under it, it has
+the bar's own colour (the root's and the body's background, `shell.css`). `web/e2e/installed-phone.spec.ts` looks at the pixels, with
 a clock of 62 px and a swipe line of 34 px.
 
 ## Files

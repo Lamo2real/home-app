@@ -3,15 +3,22 @@
  * screen. Auto (ui/AutoKey.tsx) turns the lamps over to the day, the middle key says which scene is on and opens the
  * others, More opens everything else. What opens is one sheet from below: a tap beside it, its cross, Escape or Back closes it.
  */
-import { Building2, ChevronUp, DoorOpen, Ellipsis, Hand, House, Lightbulb, Play, SunMoon, X } from 'lucide-react';
+import { Building2, ChevronUp, DoorOpen, Ellipsis, Hand, House, Lightbulb, Play, SunMoon, X, type LucideIcon } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { flushSync } from 'react-dom';
 import type { LiveView } from '../../state/live';
 import { askForCard } from '../../lib/daylight';
+import { afterStepOut } from '../../lib/home-history';
 import { AutoKey } from '../AutoKey';
-import { navigate, useAppStore, useEscape } from '../context';
+import { navigate, useAppStore } from '../context';
+import { useSheetKeys } from '../room/SheetOver';
 import { SkyReadout } from '../SkyReadout';
 import { TimeOfDayKeys } from '../TimeOfDayMenu';
+import { GetAppRow } from '../Welcome';
 import { ShortcutTiles } from './ShortcutTiles';
+
+/** One line of the More sheet: its sign, its name, what it does, all of it read aloud, and the press. */
+export type MenuRow = (Icon: LucideIcon, name: string, says: string, label: string, act: () => void) => ReactNode;
 
 type Open = 'scenes' | 'more' | null;
 
@@ -41,12 +48,10 @@ export function CalmBar(p: CalmBarProps) {
   // The owner's buttons are read before the sheet asks for them.
   useEffect(() => { if (store.get().prefsStatus !== 'ok') void store.prefs.load(); }, [store]);
   useEffect(() => { if (!p.visible) setOpen(null); }, [p.visible]);
-  const close = () => {
-    (open === 'scenes' ? scenesKey : p.moreRef).current?.focus({ preventScroll: true });
-    setOpen(null);
-  };
-  const go = (what: () => void) => () => { close(); what(); };
-  const row = (Icon: typeof Hand, name: string, says: string, label: string, act: () => void) => (
+  const close = () => setOpen(null);
+  // Closed first, with its step for Back: what the row does may open a page of its own.
+  const go = (what: () => void) => () => { flushSync(close); if (!afterStepOut(what)) what(); };
+  const row: MenuRow = (Icon, name, says, label, act) => (
     <button type="button" className="tod-row" aria-label={label} onClick={go(act)}>
       <Icon className="tod-row-icon" size={22} strokeWidth={1.8} aria-hidden="true" />
       <span className="tod-row-text"><span className="tod-row-name">{name}</span><span className="tod-row-sub">{says}</span></span>
@@ -84,8 +89,9 @@ export function CalmBar(p: CalmBarProps) {
             {p.onArrange && row(Hand, 'Move things', 'Drag lamps and furniture', 'Arrange lamps and furniture', p.onArrange)}
             {p.onTour && row(Play, 'Tour', 'Lumen shows you round', 'Take a tour of your home', p.onTour)}
             {row(SunMoon, 'Automatic lamps', 'Choose how they follow the day', 'Settings for automatic lamps', () => { askForCard(); navigate('/settings/sun'); })}
+            <GetAppRow row={row} />
           </div>
-          <TimeOfDayKeys view={p.view} />
+          <TimeOfDayKeys view={p.view} go={(what) => go(what)()} />
           {p.view && <SkyReadout view={p.view} />}
         </CalmSheet>
       )}
@@ -94,13 +100,13 @@ export function CalmBar(p: CalmBarProps) {
 }
 
 function CalmSheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
-  useEscape(onClose);
-  const box = useRef<HTMLElement>(null), from = useRef<number | null>(null);
-  useEffect(() => { box.current?.focus({ preventScroll: true }); }, []);
+  const box = useRef<HTMLElement>(null), from = useRef<number | null>(null), close = useRef(onClose);
+  close.current = onClose;
+  useSheetKeys(box, close);
   return (
     <>
       <div className="tod-scrim" aria-hidden="true" onClick={onClose} />
-      <section ref={box} className="calm-sheet plate near" role="dialog" aria-label={title} tabIndex={-1}>
+      <section ref={box} className="calm-sheet plate near" role="dialog" aria-modal="true" aria-label={title} tabIndex={-1}>
         <header className="calm-sheet-head"
           onPointerDown={(e) => { from.current = e.clientY; }}
           onPointerUp={(e) => { if (from.current !== null && e.clientY - from.current > 40) onClose(); from.current = null; }}

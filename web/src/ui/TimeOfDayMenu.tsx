@@ -204,7 +204,7 @@ export function TimeOfDayMenu({ view }: { view: LiveView | null }) {
 }
 
 /** The same six choices as keys side by side, in the phone's More sheet (ui/home/CalmBar.tsx). */
-export function TimeOfDayKeys({ view }: { view: LiveView | null }) {
+export function TimeOfDayKeys({ view, go }: { view: LiveView | null; go: (what: () => void) => void }) {
   const store = useAppStore();
   const live = useApp(liveSelected);
   const timeOfDay = useApp((s) => s.timeOfDay);
@@ -217,7 +217,7 @@ export function TimeOfDayKeys({ view }: { view: LiveView | null }) {
   return (
     <section className="calm-tods" role="group" aria-labelledby={title}>
       <h3 id={title}>Time of day in the picture</h3>
-      {key('Now', LiveIcon, live, () => { store.setLive(); if (!site) navigate('/settings/sun'); })}
+      {key('Now', LiveIcon, live, () => { store.setLive(); if (!site) go(() => navigate('/settings/sun')); })}
       {MOODS.map((m) => key(m.label, m.Icon, !live && timeOfDay === m.id, () => store.setTimeOfDay(m.id)))}
     </section>
   );

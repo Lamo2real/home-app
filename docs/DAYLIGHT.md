@@ -11,7 +11,8 @@ change with the time of day, the sun, the weather and each room's windows.
 
 - A key on **Home**, **"Automatic"**, one press on and one press off. It works inside, outside and while walking.
   Beside it, when on, one sentence says what the lamps are doing ("Lamps follow the day: 62 %, warm white. Cloudy,
-  dark at about 15:20."; on an upright phone "62 %, warm white. 2 set by you"). Pressing it opens the card. Without
+  dark at about 15:20."). Pressing it opens the card. On an upright phone the key is **Auto** in the bar
+  at the bottom, blue while on, and the sentence stands at the top for five seconds after the press; its card is under More, **Automatic lamps**. Without
   a home location or a linked bridge the key says what is missing and goes there. A save that fails says so on the
   same line, and a slow one says "Saving…". On a small phone held sideways the key says "Auto" and has no sentence.
 - A press, and every change on the card, is saved over the settings as they are at that moment, so a change made on

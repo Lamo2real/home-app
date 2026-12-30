@@ -8,6 +8,7 @@ import { playSound } from '../lib/sound';
 import { readItem, sessionStore, writeItem } from '../lib/storage';
 import { useUpdate } from '../lib/update';
 import { navigate, useApp } from './context';
+import type { MenuRow } from './home/CalmBar';
 import { firstOpenSteps, menuSteps, Steps, stepsFor } from './GetApp';
 import { PhoneGuide } from './PhoneGuide';
 
@@ -122,6 +123,14 @@ export function GetAppChip() {
       <Download size={16} strokeWidth={1.8} aria-hidden="true" /><span className="chip-text">Get the app</span>
     </button>
   );
+}
+
+/** The same on a phone held upright: a row under More, so nothing more stands on Home (ui/home/CalmBar.tsx). */
+export function GetAppRow({ row }: { row: MenuRow }) {
+  const install = useInstall();
+  const disabled = useNudgesDisabled();
+  if (disabled || !offerWanted(install)) return null;
+  return row(Download, 'Get the app', 'Put Lumen on this phone', 'Get the app', () => navigate('/get-app'));
 }
 
 /** After a successful install: "Lumen is installed. Open it from your Home Screen." (the sound already played). */
