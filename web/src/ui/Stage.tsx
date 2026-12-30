@@ -16,7 +16,7 @@ import { planToEnu, readStartView } from '../lib/building';
 import type { HouseSpec } from '../lib/house-spec';
 import { readWalkWalls } from '../lib/walk-walls';
 import { readWalkCamera, rememberWalkCamera } from '../lib/third-person';
-import { setWalkActive, useQuestionUp } from '../lib/activity';
+import { setWalkActive } from '../lib/activity';
 import { enterTour } from '../lib/home-history';
 import { groupNear, signOff, spreadSpots, type Box } from '../lib/hotspots';
 import { hiddenBy, metrePx, homeOutline, seeRooms, spotOf, standNames, type Lamp, type Sight, type Stand } from '../lib/room-sight';
@@ -40,6 +40,7 @@ import { LampSign } from './parts/LampSign';
 import { doneOnce, Indicator, markMore, useIgnites, useIndicator } from './motion';
 import { Opal, useGlow } from './parts/lamp';
 import { DARK, Photo, SceneMark } from './parts/Photo';
+import { CalmBar } from './home/CalmBar';
 import { LivePrompt, SkyReadout } from './SkyReadout';
 import { TimeOfDayMenu } from './TimeOfDayMenu';
 import { useCoarsePointer, useTallPhone, WalkHud, WalkWindowCard } from './Walk';
@@ -58,7 +59,6 @@ import { RoomView } from './RoomView';
 import { ShortcutTiles } from './home/ShortcutTiles';
 import { noteUndo } from './undo-note';
 import { changeWords } from '../lib/buttons';
-import { readItem, writeItem } from '../lib/storage';
 import { useHomeMakesRoom } from './look/make-room';
 import { startPhotos } from './look/photos';
 import { EXAMPLE_AWAY, LampsNote, useMissingLamps } from './LampsNote';
@@ -81,7 +81,6 @@ declare global {
 
 
 /** Kept once the tip about tapping lamps was seen. */
-const TAP_HINT = 'lumen.home.hint';
 
 /** A room's name in its smaller letters, next to the usual ones. */
 const LESS = 12 / 13;
@@ -520,7 +519,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
     const boxes = (what: string): Box[] => [...stage.querySelectorAll<HTMLElement>(what)]
       .map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0)
       .map((r) => ({ l: r.left - f.left - 4, r: r.right - f.left + 4, t: r.top - f.top - 4, b: r.bottom - f.top + 4 }));
-    const bars = boxes('.topbar > :not(.spacer):not(.views):not(.auto-line), .topbar .auto-line > *, .topbar .views > :not(.more), .more-key, .sky-row, .scenebar-wrap > *'), panel = boxes('.inspector')[0] ?? null;
+    const bars = boxes('.topbar > :not(.spacer):not(.views):not(.auto-line), .topbar .auto-line > *, .topbar .views > :not(.more), .more-key, .sky-row, .scenebar-wrap > :not(.tod-scrim, .calm-sheet)'), panel = boxes('.inspector')[0] ?? null;
     const box = { l: 8, t: 8, r: host.clientWidth - 8, b: host.clientHeight - 8 };
     // Lamps keep out of the bars that go all the way across: the keys at the top and the shelf below. Not out of an open
     // panel: what lies behind it stays there, or a phone's sheet would push half the home's lamps into one row.
@@ -797,6 +796,8 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
   const scenesHere = !unlinkedFocus || isWalking;
   // Walking on a phone held upright the shelf is folded into one button, so the room fills the screen (docs/WALK.md "On a phone").
   const tallPhone = useTallPhone(), [shelfOpen, setShelfOpen] = useState(false), folds = isWalking && tallPhone, shelf = !folds || shelfOpen;
+  /** A phone held upright, not walking: one bar, and the rest behind its keys (ui/home/CalmBar.tsx). */
+  const calm = tallPhone && !isWalking && !editMode;
   // How many whole pictures the shelf has room for; it is measured again when a panel opens beside it.
   const [cards, setCards] = useState(0), wrapWatch = useRef<ResizeObserver | null>(null), sceneCount = shelfScenes.length;
   const wrapEl = useRef<HTMLDivElement | null>(null);
@@ -840,13 +841,6 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
     ro.observe(row);
     return () => ro.disconnect();
   }, [barShown, active, visible, isWalking, shelfScenes, shelf, cards]);
-  // The first time on Home: what to tap (docs/LOOK.md "Lamps"). Gone for good once a lamp was opened, or put away.
-  const [hint, setHint] = useState(() => readItem(TAP_HINT) === null);
-  // One note at a time: the tip waits while Home asks something.
-  const asked = useQuestionUp();
-  const endHint = () => { setHint(false); writeItem(TAP_HINT, 'seen'); };
-  useEffect(() => { if (selectedLight && hint) endHint(); }, [selectedLight]);
-  const hinting = hint && !failed && !!home && view === 'home' && !marked && !intro && !focusRoom && !unplaced && !missing.shown && !noLamps && !notLinked && !asked && fixtures.length > 0;
   const walkName = walking?.outside ? 'Outside' : walking ? layout.rooms.find((r) => r.id === (walking.roomId ?? focusRoom))?.name ?? 'Your home' : null;
   const lights = { home, pending, failed: failedLights };
   /** How many lamps are on in a room. */
@@ -942,8 +936,25 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
     setTimeout(() => { dragRef.current = null; }, 0);
   };
 
+  /** One scene as a key, on the shelf and in a phone's sheet. */
+  const sceneKey = (s: (typeof shelfScenes)[number]) => (
+      <button key={s.id} className="scene-chip" aria-pressed={active === s.id} aria-disabled={idleHere(s) || undefined} aria-description={idleHere(s) ? 'There is no lamp for it in this room' : darkHere(s) ? 'The lights in this room go off' : undefined} onClick={() => {
+        if (idleHere(s)) return;
+        store.applyScene(s.id, hueFocus);
+        const where = hueFocus ? focusName ?? null : null;
+        noteUndo(s.id === 'off' ? changeWords(where, { on: false }) : `${s.name} is on.`);
+      }}>
+        {darkHere(s)
+          // A scene that leaves this room dark: the room with its lamps off, which is the picture All off has already.
+          ? <Photo className="photo-mood" of={{ kind: 'scene', id: 'off' }} light={DARK} ask={visible} wait={picturesComing}><SceneMark scene={s} dark none={idleHere(s)} /></Photo>
+          : <Photo of={{ kind: 'scene', id: s.id }} aim={() => sceneAim(layout, s.id, focusRoom)} light={s.swatch} ask={visible} wait={picturesComing}><SceneMark scene={s} dark={false} /></Photo>}
+        {active === s.id && <span className="scene-tick" aria-hidden="true"><Check size={14} strokeWidth={3} /></span>}
+        <span className="scene-chip-name">{s.name}{walking && darkHere(s) && <span className="scene-chip-dark" aria-hidden="true">{idleHere(s) ? 'No lamp for it' : 'Lights go off'}</span>}</span>
+      </button>
+    );
+
   return (
-    <div className="stage" data-cinema={touring || intro || undefined} data-panel={!!(selectedLight || roomPlate || piece) || undefined} data-tod={sunView?.mood ?? timeOfDay} data-live={!!sunView} data-focus={!!focusRoom} data-walk={!!walking} data-outside={walking?.outside || undefined} data-shelf={folds ? (shelf ? 'open' : 'folded') : undefined} data-view={view} data-tour={touring || undefined} hidden={!visible} aria-label="Your home in 3D">
+    <div className="stage" data-calm={calm || undefined} data-cinema={touring || intro || undefined} data-panel={!!(selectedLight || roomPlate || piece) || undefined} data-tod={sunView?.mood ?? timeOfDay} data-live={!!sunView} data-focus={!!focusRoom} data-walk={!!walking} data-outside={walking?.outside || undefined} data-shelf={folds ? (shelf ? 'open' : 'folded') : undefined} data-view={view} data-tour={touring || undefined} hidden={!visible} aria-label="Your home in 3D">
       <div className="canvas-host" ref={hostRef} onAnimationEnd={(e) => { if ((e.target as Element).tagName === 'CANVAS') e.currentTarget.dataset.drawn = ''; }} />
       {failed && (
         <div className="stage-fallback">
@@ -1019,12 +1030,12 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
 
       <div className="topbar" ref={topbarRef} hidden={touring || intro}>
         {/* Looks like a button, so it is one: it opens the lights settings (how Lumen is connected). */}
-        <button className="chip glass status" data-tone={statusTone} title={statusFull} data-label={statusFull}
+        {(!calm || statusTone !== 'ok') && <button className="chip glass status" data-tone={statusTone} title={statusFull} data-label={statusFull}
           onClick={() => navigate('/settings/lights')}>
           <span className="status-dot" aria-hidden="true" />
           <span className="chip-text" aria-hidden={statusText !== statusFull || undefined}>{statusText}</span>
           {statusText !== statusFull && <span className="sr-only">{statusFull}</span>}
-        </button>
+        </button>}
         {walking ? (
           <>
             <div className="chip glass walk-room">
@@ -1042,9 +1053,9 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
             <SetupChip />
             <GetAppChip />
             <span className="spacer" />
-            <TimeOfDayMenu view={sunView} />
+            {!calm && <TimeOfDayMenu view={sunView} />}
             <div className="views">
-              {canTour && tourChip}
+              {canTour && !calm && tourChip}
               {switches ? <div className="view-switch" role="group" aria-label="What you see">{viewKeys('view-key')}</div> : (
                 <button className="chip glass labelled go-inside" onClick={() => houseRef.current?.goInside()} aria-label="Go inside your home">
                   <DoorOpen size={20} strokeWidth={1.8} aria-hidden="true" /><span className="chip-text">Go inside</span>
@@ -1061,7 +1072,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
           </button>
         )}
         <span className="spacer" />
-        <TimeOfDayMenu view={sunView} />
+        {!calm && <TimeOfDayMenu view={sunView} />}
         {canWalk && !roomShown && (
           <button ref={walkInRef} className="chip glass labelled walk-in" onClick={(e) => { if (focusRoom) houseRef.current?.walk(focusRoom, undefined, (e.nativeEvent as PointerEvent).pointerType); }}
             title={`Walk around ${focusName} (or double-tap a room)`} aria-label={`Walk around ${focusName}`}>
@@ -1069,7 +1080,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
           </button>
         )}
         {/* The keys for the view itself; on a phone held upright they are two, in the one row there is. */}
-        {!failed && <div className="views" data-fold={tallPhone || undefined}>
+        {!failed && !calm && <div className="views" data-fold={tallPhone || undefined}>
           {canTour && !tallPhone && tourChip}
           {tallPhone ? <MoreKey keyRef={tourRef} arranging={editMode} onArrange={arrange} onHome={wholeHome} onTour={canTour ? startTour : undefined} onBuilding={layout.building && !editMode ? wholeBuilding : undefined} /> : <>
           <button
@@ -1087,7 +1098,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
         </div>}
         </>}
         {/* Its own line under the keys, in every view: lamps that follow the day (docs/DAYLIGHT.md). */}
-        <AutoKey visible={visible} />
+        {!calm && <AutoKey visible={visible} />}
       </div>
 
       {walking && <WalkHud house={houseRef.current} aim={aim} coarse={coarse} stick={!wallPick} sheet={!!wallPick || !!windowTap} bigMap={mapOpen && tallPhone} onBigMap={() => setMapOpen(false)} room={walkName ?? undefined} outside={walking.outside} />}
@@ -1109,7 +1120,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
         <RoomView roomId={roomPlate} walkRef={showWalkRef} onWalk={(id, by) => { houseRef.current?.walk(id, undefined, by); }} />
       )}
 
-      {!touring && !intro && !roomShown && !selectedLight && !editMode && !walking && live && (sunView ? <SkyReadout view={sunView} /> : !site && <LivePrompt />)}
+      {!calm && !touring && !intro && !roomShown && !selectedLight && !editMode && !walking && live && (sunView ? <SkyReadout view={sunView} /> : !site && <LivePrompt />)}
 
       {/* A sheet over the 3D view (a lamp's, a wall's) takes the scene bar's place. On the street there is none. */}
       {!touring && !intro && !selectedLight && !walking?.outside && !(walking && wallPick) && (
@@ -1131,11 +1142,6 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
             </p>
           ) : focusName ? (
             <p ref={keepNoteHeight} className="scope-note glass">Scenes change {focusName} only <button onClick={() => store.setFocusRoom(null)} aria-label="Apply scenes to the whole home" className="btn icon ghost"><X size={18} aria-hidden="true" /></button></p>
-          ) : hinting ? (
-            <p className="scope-note glass tap-hint" role="status">
-              <span className="tap-hint-near">{coarse ? 'Tap' : 'Click'} a lamp to change its light</span><span className="tap-hint-far">Tap a room, then tap a lamp</span>
-              <button onClick={endHint} aria-label="Close this tip" className="btn icon"><X size={18} aria-hidden="true" /></button>
-            </p>
           ) : null}
           {!editMode && notLinked && (lampsLost ? (
             <div className="empty-note glass" role="status" data-testid="home-lamps-lost">
@@ -1207,36 +1213,26 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
               {unplaced && <button className="btn" onClick={() => navigate('/rooms')}>Use the lamp list</button>}
             </LampsNote>
           ))}
-          {!editMode && !notLinked && !noLamps && scenesHere && (
+          {calm && (
+            <CalmBar visible={visible && !touring && !intro} sayAt={topbarRef} moreRef={tourRef} scene={scenes.find((s) => s.id === active)?.name ?? null}
+              scenes={!notLinked && !noLamps && scenesHere ? () => shelfScenes.map(sceneKey) : null} view={sunView} outside={inBuilding}
+              onOutside={!failed && layout.building ? wholeBuilding : undefined} onInside={() => houseRef.current?.goInside()}
+              onHome={!failed && !inBuilding ? wholeHome : undefined} onArrange={!failed && !inBuilding ? arrange : undefined} onTour={canTour ? startTour : undefined} />
+          )}
+          {!calm && !editMode && !notLinked && !noLamps && scenesHere && (
             <>
             {/* The owner's buttons stand over the shelf (docs/SHORTCUTS.md); walking has its own keys. */}
             {!walking && <ShortcutTiles where="home" active={visible && !touring && !intro} />}
             {shelf && <>
             {walking && !unlinkedFocus && <p className="scene-for plate near">For <span>{walkName}</span></p>}
             <nav className="scenebar plate near" aria-label="Scenes" data-paged={cards ? '' : undefined} style={cards ? { ['--cards' as string]: cards } : undefined}>
-              {(() => { const chip = (s: (typeof shelfScenes)[number]) => (
-                <button key={s.id} className="scene-chip" aria-pressed={active === s.id} aria-disabled={idleHere(s) || undefined} aria-description={idleHere(s) ? 'There is no lamp for it in this room' : darkHere(s) ? 'The lights in this room go off' : undefined} onClick={() => {
-                  if (idleHere(s)) return;
-                  store.applyScene(s.id, hueFocus);
-                  const where = hueFocus ? focusName ?? null : null;
-                  noteUndo(s.id === 'off' ? changeWords(where, { on: false }) : `${s.name} is on.`);
-                }}>
-                  {darkHere(s)
-                    // A scene that leaves this room dark: the room with its lamps off, which is the picture All off has already.
-                    ? <Photo className="photo-mood" of={{ kind: 'scene', id: 'off' }} light={DARK} ask={visible} wait={picturesComing}><SceneMark scene={s} dark none={idleHere(s)} /></Photo>
-                    : <Photo of={{ kind: 'scene', id: s.id }} aim={() => sceneAim(layout, s.id, focusRoom)} light={s.swatch} ask={visible} wait={picturesComing}><SceneMark scene={s} dark={false} /></Photo>}
-                  {active === s.id && <span className="scene-tick" aria-hidden="true"><Check size={14} strokeWidth={3} /></span>}
-                  <span className="scene-chip-name">{s.name}{walking && darkHere(s) && <span className="scene-chip-dark" aria-hidden="true">{idleHere(s) ? 'No lamp for it' : 'Lights go off'}</span>}</span>
-                </button>
-              ); return <>
-              <div className="scene-row" ref={sceneRef} onScroll={(e) => markMore(e.currentTarget)}>
+                            <div className="scene-row" ref={sceneRef} onScroll={(e) => markMore(e.currentTarget)}>
               <Indicator className="scene-ind" box={sceneBox} still={sceneStill} />
-              {shelfScenes.filter((s) => !cards || s.id !== 'off').map(chip)}
+              {shelfScenes.filter((s) => !cards || s.id !== 'off').map(sceneKey)}
               </div>
               <SceneMore row={sceneRef} />
               {/* All off is the one needed most: where not all scenes fit, it has a place of its own and is always in sight. */}
-              {!!cards && shelfScenes.filter((s) => s.id === 'off').map(chip)}
-              </>; })()}
+              {!!cards && shelfScenes.filter((s) => s.id === 'off').map(sceneKey)}
             </nav>
             </>}
             {folds && (

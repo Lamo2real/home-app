@@ -1,5 +1,5 @@
 import { expect, test, type Page } from './test';
-import { isPhone, openPanel, openPlan, SHOTS, stopsMoving, storeReady, watchErrors } from './helpers';
+import { homeUp, isPhone, openPanel, openPlan, SHOTS, stopsMoving, storeReady, watchErrors } from './helpers';
 
 /**
  * Things that must fit on every screen: the lamp buttons on the 3D home, the room names on the Plan,
@@ -174,7 +174,7 @@ test('an empty plan says what to do on Home, and lamps not on the plan too', asy
     const b = (await note.getByRole('button', { name }).boundingBox())!;
     expect(b.height, name).toBeGreaterThanOrEqual(48);
   }
-  await expect(page.getByRole('navigation', { name: 'Scenes' })).toBeVisible(); // the lamps still work
+  await homeUp(page); // the lamps still work
   await page.screenshot({ path: `${SHOTS}/home-empty-${info.project.name}.png` });
 
   // The sidebar's room buttons say why they can't show a room.

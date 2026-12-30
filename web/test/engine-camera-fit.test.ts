@@ -63,27 +63,36 @@ describe('camera fit', () => {
   });
 
   it('keeps the row of the owner’s buttons free too, outside as well', () => {
-    for (const [w, h] of [[375, 667], [1280, 650]]) {
+    for (const [w, h] of [[560, 667], [1280, 650]]) {
       expect(fitInsets(w!, h, 0, 80).b).toBe(fitInsets(w!, h).b + 80);
       expect(outsideInsets(w!, h, 80).b).toBe(outsideInsets(w!, h).b + 80);
       expect(airInsets(w!, h!, 0.86, 80).b).toBe(airInsets(w!, h!, 0.86).b + 80);
     }
   });
 
-  it('on a short phone keeps the home usable: the row lies over its foot instead of shrinking it', () => {
-    // A 375x667 phone less its tab bar.
-    const bare = fitInsets(375, 601), rowed = fitInsets(375, 601, 0, 80);
+  it('a phone held upright has one row at the top and one low bar, and gives the rest to the home', () => {
+    expect(fitInsets(402, 812)).toEqual({ l: 24, r: 24, t: 92, b: 104 });
+    // The clock's height counts, and there is no row of buttons to make room for.
+    expect(fitInsets(402, 812, 122)).toEqual({ l: 24, r: 24, t: 154, b: 104 });
+    expect(fitInsets(402, 812, 0, 80)).toEqual(fitInsets(402, 812));
+    // Wider, or on its side: as it was.
+    expect(fitInsets(480, 812).b).toBe(136);
+    expect(outsideInsets(402, 812).t).toBeGreaterThanOrEqual(60);
+  });
+
+  it('in a short narrow window keeps the home usable: the row lies over its foot instead of shrinking it', () => {
+    const bare = fitInsets(560, 601), rowed = fitInsets(560, 601, 0, 80);
     expect(601 - rowed.t - rowed.b).toBe(HOME_LEAST);
     expect(rowed.b - bare.b).toBeLessThan(80);
     // Too short even without the row: nothing more is taken.
-    expect(fitInsets(375, 540, 0, 80)).toEqual(fitInsets(375, 540));
-    // A tall phone keeps the whole row free.
-    expect(fitInsets(402, 808, 0, 80).b).toBe(fitInsets(402, 808).b + 80);
+    expect(fitInsets(560, 540, 0, 80)).toEqual(fitInsets(560, 540));
+    // A tall one keeps the whole row free.
+    expect(fitInsets(560, 808, 0, 80).b).toBe(fitInsets(560, 808).b + 80);
   });
 
   it('makes room for keys that take another row, and never less than for the usual ones', () => {
-    expect(fitInsets(320, 502, 100)).toEqual(fitInsets(320, 502));
-    expect(fitInsets(320, 502, 184).t).toBe(fitInsets(320, 502).t + 56);
+    expect(fitInsets(320, 502, 50)).toEqual(fitInsets(320, 502));
+    expect(fitInsets(320, 502, 184).t).toBe(fitInsets(320, 502).t + 124);
     // The keys at both sides of a very small phone held sideways: nothing above the home, and the middle for it.
     expect(fitInsets(568, 268, -1)).toEqual({ l: 112, r: 124, t: 26, b: 70 });
     expect(fitInsets(786, 402, 90).t).toBe(fitInsets(786, 402).t + 34);
@@ -116,7 +125,6 @@ describe('camera fit', () => {
 
   it('on the smallest phone with its keys on three rows the home fills what is left, not a dot far away', () => {
     const w = 320, h = 502, bar = 184, ins = fitInsets(w, h, bar), mid = new THREE.Vector3(), st = homeStance({ x: 12, z: 8 }, w, h, bar), { polar, azimuth } = st;
-    expect(h / 2, 'the middle of the canvas is under the bars').toBeLessThan(ins.t);
     const pts = boxCorners(new THREE.Box3(new THREE.Vector3(-6, 0, -4), new THREE.Vector3(6, 2.6, 4))), camera = new THREE.PerspectiveCamera(BASE_FOV, w / h);
     // From the first guess the engine starts with (engine/index.ts homeView).
     const base = viewFor(w / h, mid, Math.hypot(12, 8) * 0.86, polar, azimuth).pos.distanceTo(mid) * st.near;
@@ -124,7 +132,9 @@ describe('camera fit', () => {
     camera.position.setFromSphericalCoords(at.dist, polar, azimuth).add(at.center); camera.lookAt(at.center); camera.updateMatrixWorld();
     const ys = pts.map((p) => (-p.clone().project(camera).y * 0.5 + 0.5) * h), top = Math.min(...ys), low = Math.max(...ys);
     expect(top).toBeGreaterThan(ins.t - 1); expect(low).toBeLessThan(h - ins.b + 1);
-    expect(low - top).toBeGreaterThan((h - ins.t - ins.b) * 0.9);
+    const xs = pts.map((p) => (p.clone().project(camera).x * 0.5 + 0.5) * w);
+    // As big as one of the two ways lets it be.
+    expect(Math.max((low - top) / (h - ins.t - ins.b), (Math.max(...xs) - Math.min(...xs)) / (w - ins.l - ins.r))).toBeGreaterThan(0.9);
   });
 
   it('moves back until every point is inside the free area, and never closer than the guess', () => {
@@ -185,12 +195,12 @@ describe('homeStance', () => {
   };
   it('on a tall phone the home fills the free height, much more than it did', () => {
     const now = fills(402, 790, homeStance(size, 402, 790)), old = fills(402, 790, { polar: 0.78, azimuth: -0.62 + Math.PI / 2, near: 1 });
-    expect(old.tall).toBeLessThan(0.66);
-    expect(now.tall).toBeGreaterThan(0.8);
+    expect(now.tall).toBeGreaterThan(old.tall * 1.15);
+    // As wide as the screen lets it be: that is what stops it now, no longer the bars.
     expect(now.wide).toBeGreaterThan(0.9);
   });
-  it('a short phone and a computer keep the view they had, and the long side runs up an upright screen', () => {
-    expect(homeStance(size, 375, 583)).toEqual({ portrait: true, azimuth: -0.62 + Math.PI / 2, polar: 0.78, near: 1 });
+  it('a low narrow window and a computer keep the view they had, and the long side runs up an upright screen', () => {
+    expect(homeStance(size, 560, 640)).toEqual({ portrait: true, azimuth: -0.62 + Math.PI / 2, polar: 0.78, near: 1 });
     expect(homeStance(size, 1512, 982)).toEqual({ portrait: false, azimuth: -0.62, polar: 0.86, near: 1 });
     expect(homeStance({ x: 7, z: 11 }, 402, 790).azimuth).toBeCloseTo(-0.3, 5);
   });

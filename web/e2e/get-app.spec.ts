@@ -1,5 +1,5 @@
 import { expect, test, type Page, type TestInfo } from './test';
-import { isPhone, SHOTS } from './helpers';
+import { homeUp, isPhone, SHOTS } from './helpers';
 
 /** Get the app (docs/INSTALL-AND-SETTINGS.md §1). Screenshots for review in web/review. */
 
@@ -119,7 +119,7 @@ test('the browser install dialog (Windows): a quiet second way next to the downl
 
 test('appinstalled hides the offer; a quiet note shows once', async ({ page }, info) => {
   await page.goto('/?demo=1');
-  await expect(page.getByRole('navigation', { name: 'Scenes' })).toBeVisible();
+  await homeUp(page);
   await page.evaluate(() => window.dispatchEvent(new Event('appinstalled')));
   expect(await page.evaluate(() => localStorage.getItem('lumen.installed'))).toBe('1');
   if (!isPhone(info)) {
@@ -128,7 +128,7 @@ test('appinstalled hides the offer; a quiet note shows once', async ({ page }, i
     await page.screenshot({ path: `${SHOTS}/getapp-${info.project.name}-installed-note.png` });
   }
   await page.reload();
-  await expect(page.getByRole('navigation', { name: 'Scenes' })).toBeVisible();
+  await homeUp(page);
   await expect(page.locator('.side-getapp')).toHaveCount(0);
   await expect(page.locator('.side-installed')).toHaveCount(0);
   // In the browser, the page itself says so instead of offering it again.

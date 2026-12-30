@@ -5,7 +5,7 @@
  * Demo home: nothing reaches Hue. Screenshots go to web/review.
  */
 import { expect, test, type Locator, type Page } from './test';
-import { isPhone, settled, SHOTS } from './helpers';
+import { homeUp, isPhone, settled, SHOTS } from './helpers';
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
@@ -232,7 +232,7 @@ test('the tour in a short wide window (1280 x 600): the card stands beside the h
 /** Stands in the living room, linked to no Hue room, with the dot on the reading lamp, so the lamp's key shows. */
 async function walkUnlinked(page: Page) {
   await page.goto('/?demo=1');
-  await expect(page.getByRole('navigation', { name: 'Scenes' })).toBeVisible();
+  await homeUp(page);
   await page.waitForFunction(() => (window.__lumen?.frames() ?? 0) > 0);
   await settled(page);
   await page.evaluate(() => window.__lumenStore!.linkRoom('living', 'no-such-hue-room'));

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from './test';
-import { goTo, isPhone, settled, SHOTS, viewKey } from './helpers';
+import { homeUp, goTo, isPhone, settled, SHOTS, viewKey } from './helpers';
 
 // Back, the keyboard, Home without 3D (docs/LOOK.md "A room on Home") and high contrast's colour beads. Demo home: nothing reaches Hue.
 
@@ -13,7 +13,7 @@ async function open(page: Page) {
   await page.goto('/rooms?demo=1');
   await expect(page.getByRole('heading', { name: 'Rooms', level: 1 })).toBeVisible();
   await page.locator('nav.tabbar .tab, aside.sidebar .nav-item').filter({ hasText: 'Home', visible: true }).click();
-  await expect(page.getByRole('navigation', { name: 'Scenes' })).toBeVisible();
+  await homeUp(page);
   await page.waitForFunction(() => (window.__lumen?.frames() ?? 0) > 0);
   await settled(page);
 }
@@ -249,7 +249,7 @@ test('out of the tour, Back goes to the page before Home, not into the tour agai
   await expect(page.getByRole('button', { name: 'Leave the tour' })).toBeVisible({ timeout: 30_000 });
   await page.keyboard.press('Escape');
   await expect(page).toHaveURL(/\/$/);
-  await expect(page.getByRole('navigation', { name: 'Scenes' })).toBeVisible();
+  await homeUp(page);
   await page.goBack();
   await expect(page).toHaveURL(/\/rooms/);
 });

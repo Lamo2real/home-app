@@ -1,6 +1,6 @@
 import { expect, test, type Page } from './test';
 import { seeRooms } from '../src/lib/room-sight';
-import { drawnAtRest, goTo, isPhone, litLamp, settled, SHOTS, stopsMoving, tabs, viewKey, watchErrors } from './helpers';
+import { homeUp, drawnAtRest, goTo, isPhone, litLamp, settled, SHOTS, stopsMoving, tabs, viewKey, watchErrors } from './helpers';
 
 type Snapshot = { pending: number; failed: number; on: number; total: number };
 
@@ -37,7 +37,7 @@ async function lampsSettled(page: Page) {
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/?demo=1');
-  await expect(page.getByRole('navigation', { name: 'Scenes' })).toBeVisible();
+  await homeUp(page);
   await page.waitForFunction(() => (window.__lumen?.frames() ?? 0) > 0);
 });
 
@@ -50,7 +50,7 @@ test('boots the demo home with no errors and no horizontal scroll', async ({ pag
   // He may set off right after that wait: only what goes wrong on the new page counts.
   page.once('framenavigated', () => { errors.length = 0; });
   await page.reload();
-  await expect(page.getByRole('navigation', { name: 'Scenes' })).toBeVisible();
+  await homeUp(page);
   await page.waitForTimeout(1200);
   expect(errors).toEqual([]);
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);

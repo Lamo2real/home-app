@@ -1,5 +1,5 @@
 import { expect, test, type Page } from './test';
-import { isPhone, openPanel, SHOTS, storeReady } from './helpers';
+import { homeUp, isPhone, openPanel, SHOTS, storeReady } from './helpers';
 
 /**
  * The desktop app downloads (docs/DESKTOP-APP.md), the welcome card and phone chip
@@ -201,7 +201,7 @@ test('the other desktops have their own download too; phones keep their steps', 
 
 test('the welcome card: off in tests by default, Not now, back after 3 days, at most 3 times', async ({ page }, info) => {
   await page.goto('/?demo=1');
-  await expect(page.getByRole('navigation', { name: 'Scenes' })).toBeVisible();
+  await homeUp(page);
   await page.waitForTimeout(800);
   await expect(page.getByTestId('welcome')).toHaveCount(0);
   await expect(page.locator('.getapp-chip')).toHaveCount(0);
@@ -227,7 +227,7 @@ test('the welcome card: off in tests by default, Not now, back after 3 days, at 
   expect(stored.count).toBe(1);
 
   await page.reload();
-  await expect(page.getByRole('navigation', { name: 'Scenes' })).toBeVisible();
+  await homeUp(page);
   await page.waitForTimeout(800);
   await expect(page.getByTestId('welcome')).toHaveCount(0);
 
@@ -238,7 +238,7 @@ test('the welcome card: off in tests by default, Not now, back after 3 days, at 
   // After the third Not now, never again.
   await page.evaluate(() => localStorage.setItem('lumen.install.nudge', JSON.stringify({ dismissedAt: Date.now() - 30 * 86400e3, count: 3 })));
   await page.reload();
-  await expect(page.getByRole('navigation', { name: 'Scenes' })).toBeVisible();
+  await homeUp(page);
   await page.waitForTimeout(800);
   await expect(page.getByTestId('welcome')).toHaveCount(0);
 });
@@ -262,7 +262,7 @@ test('installing hides the card and chip and says so; ?nonudge=1 turns them off'
 
   const fresh = await page.context().newPage();
   await fresh.goto('/?demo=1&nonudge=1');
-  await expect(fresh.getByRole('navigation', { name: 'Scenes' })).toBeVisible();
+  await homeUp(fresh);
   await expect(fresh.getByTestId('welcome')).toHaveCount(0);
 });
 
@@ -283,7 +283,7 @@ test('a download from the card stops the nudges', async ({ page }, info) => {
   await clickDownload(page, '[data-testid="welcome"] a.welcome-go');
   await expect(card).toContainText('More info');
   await page.reload();
-  await expect(page.getByRole('navigation', { name: 'Scenes' })).toBeVisible();
+  await homeUp(page);
   await page.waitForTimeout(800);
   await expect(page.getByTestId('welcome')).toHaveCount(0);
   await expect(page.getByTestId('side-downloaded')).toBeVisible();
@@ -302,7 +302,7 @@ for (const how of ['user agent', 'window.__LUMEN_DESKTOP__'] as const) {
       }
     }, how);
     await page.goto('/?demo=1&nudge=1');
-    await expect(page.getByRole('navigation', { name: 'Scenes' })).toBeVisible();
+    await homeUp(page);
     await page.waitForTimeout(800);
     await expect(page.getByTestId('welcome')).toHaveCount(0);
     await expect(page.locator('.getapp-chip')).toHaveCount(0);

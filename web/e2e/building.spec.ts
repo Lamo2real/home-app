@@ -5,7 +5,7 @@
 import { readFileSync } from 'node:fs';
 import type { HomeLayout } from '../../shared/contract';
 import { fromEnu, type P2 } from '../src/lib/building';
-import { drawnAtRest, goTo, homeFor, isPhone, openHome, settled, SHOTS, signedIn, TILE, viewKey } from './helpers';
+import { homeUp, drawnAtRest, goTo, homeFor, isPhone, openHome, settled, SHOTS, signedIn, TILE, viewKey } from './helpers';
 import { expect, test, type Page } from './test';
 
 const SAMPLE = JSON.parse(readFileSync(new URL('../src/engine/demo-layout.json', import.meta.url), 'utf8')) as HomeLayout;
@@ -29,7 +29,7 @@ async function startOnBuilding(page: Page) {
 
 async function openDemo(page: Page) {
   await page.goto('/?demo=1');
-  await expect(page.getByRole('button', { name: /^Time of day:/ })).toBeVisible();
+  await homeUp(page);
   await page.waitForFunction(() => (window.__lumen?.frames() ?? 0) > 0);
   await settled(page);
 }

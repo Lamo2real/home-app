@@ -1,7 +1,8 @@
 /**
  * "Undo" after a change (docs/SHORTCUTS.md "Undo"): the words from `useUndoNote()` (ui/undo-note.ts) and the store's lamp
  * undo (`AppState.lampUndo`, `store.undoLamps()`, `store.forgetUndo()`). Mounted once, by the Shell. It stays until the
- * next change, another tab, or ten seconds; it waits behind a message.
+ * next change, another tab, or ten seconds; it waits behind a message. It is a small key in a corner, never over the middle;
+ * on a phone its words are only read aloud: what changed is in sight.
  */
 import { Undo2 } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
@@ -80,10 +81,10 @@ export function UndoBar() {
   return (
     <div className="undo-wrap" role="status" ref={wrap}>
       {shown && !hidden && (
-        <div className="undo-bar plate near">
+        <div className="undo-bar plate near" data-back={back ? '' : undefined}>
           {/* A number never leaves its sign for the next line. */}
           <span className="undo-words">{shown.replace(/(\d) (%|K)/g, '$1\u00a0$2')}</span>
-          {!back && <button type="button" className="btn primary" onClick={undo}><Undo2 size={20} aria-hidden="true" /> Undo</button>}
+          {!back && <button type="button" className="btn ghost" onClick={undo}><Undo2 size={18} aria-hidden="true" /> Undo</button>}
         </div>
       )}
     </div>

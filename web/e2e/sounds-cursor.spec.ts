@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from './test';
-import { BUZZ, clearSounds, goTo, isPhone, openPanel, recordSounds, sounds, storeReady, tabs, TAP } from './helpers';
+import { homeUp, BUZZ, clearSounds, goTo, isPhone, openPanel, recordSounds, sounds, storeReady, tabs, TAP } from './helpers';
 
 /** docs/SOUNDS-AND-CURSOR.md: one cursor that never changes, and the click sounds' setting. */
 
@@ -58,7 +58,7 @@ test.describe('the cursor is always the default arrow', () => {
 
   test('buttons, rows, tabs, scene chips and the 3D view', async ({ page }, info) => {
     await page.goto('/?demo=1');
-    await expect(page.getByRole('navigation', { name: 'Scenes' })).toBeVisible();
+    await homeUp(page);
     await page.waitForFunction(() => (window.__lumen?.frames() ?? 0) > 0);
     const nav = tabs(page, isPhone(info));
     const samples: Locator[] = [

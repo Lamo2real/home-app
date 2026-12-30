@@ -5,14 +5,14 @@
  * cuts each shot in one frame; end() gives Home back. Screenshots of the 3D view alone go to web/review.
  */
 import { expect, test, type Page } from './test';
-import { drawnAtRest, SHOTS } from './helpers';
+import { homeUp, drawnAtRest, SHOTS } from './helpers';
 import type { TourEvent, TourShot } from '../src/engine';
 
 declare global { interface Window { __tourEvents?: TourEvent[] } }
 
 async function openDemo(page: Page) {
   await page.goto('/?demo=1');
-  await expect(page.getByRole('button', { name: /^Time of day:/ })).toBeVisible();
+  await homeUp(page);
   // The tour fills the window: the sidebar and the tab bar step aside (docs/TOUR.md "What the owner sees").
   await page.addStyleTag({ content: '.sidebar, .tabbar { display: none !important } .stage { position: fixed !important; inset: 0 !important; width: 100vw !important; height: 100dvh !important; margin: 0 !important; z-index: 5 }' });
   await page.waitForTimeout(100);

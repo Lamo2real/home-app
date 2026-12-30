@@ -1,5 +1,5 @@
 import { expect, test } from './test';
-import { drawnAtRest, isPhone, settled, SHOTS, viewKey } from './helpers';
+import { homeUp, drawnAtRest, isPhone, settled, SHOTS, viewKey } from './helpers';
 import { placeWord } from '../src/ui/look/words';
 
 // The 3D home made plain (docs/LAYOUT-EDITOR.md "Easy editing"): buttons say what they do, a lamp's
@@ -7,7 +7,7 @@ import { placeWord } from '../src/ui/look/words';
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/?demo=1&nudge=1');
-  await expect(page.getByRole('navigation', { name: 'Scenes' })).toBeVisible();
+  await homeUp(page);
   await page.waitForFunction(() => (window.__lumen?.frames() ?? 0) > 0);
 });
 

@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from './test';
-import { emptyHome, goToSun, isPhone, recordSounds, settled, SHOTS, signedIn, sounds } from './helpers';
+import { homeUp, emptyHome, goToSun, isPhone, recordSounds, settled, SHOTS, signedIn, sounds } from './helpers';
 
 /**
  * docs/DAYLIGHT.md "What the owner sees": the Automatic key on Home and Settings → Sun and weather → Automatic lamps,
@@ -17,7 +17,7 @@ const line = (page: Page) => page.locator('.auto-say');
 async function openHome(page: Page) {
   await page.clock.setFixedTime(AFTERNOON);
   await page.goto('/?demo=1');
-  await expect(page.getByRole('navigation', { name: 'Scenes' })).toBeVisible();
+  await homeUp(page);
   await page.waitForFunction(() => (window.__lumen?.frames() ?? 0) > 0);
   await settled(page);
 }

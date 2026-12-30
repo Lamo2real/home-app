@@ -4,7 +4,7 @@
  * the last change is done.
  */
 import { expect, test, type Locator, type Page, type TestInfo } from './test';
-import { drawnAtRest, goTo, isPhone, settled, SHOTS, stopsMoving, watchErrors } from './helpers';
+import { homeUp, drawnAtRest, goTo, isPhone, settled, SHOTS, stopsMoving, watchErrors } from './helpers';
 
 /** Every lamp of a room (or the home) as the pretend Hue has confirmed it: brightness, 0 when off. */
 const lamps = (page: Page, roomId?: string) => page.evaluate((id) => {
@@ -20,7 +20,7 @@ const anyOn = async (page: Page) => (await lamps(page)).some((b) => b > 0);
 /** The demo's home, ready for the job. */
 async function start(page: Page) {
   await page.goto('/?demo=1');
-  await expect(page.getByRole('button', { name: /^Time of day:/ })).toBeVisible();
+  await homeUp(page);
   await page.waitForFunction(() => (window.__lumen?.frames() ?? 0) > 0);
   await expect(page.getByRole('group', { name: 'My buttons' })).toBeVisible();
   await settled(page);

@@ -384,12 +384,6 @@
 .arrange-note.scope-note { padding: 6px 6px 6px 16px; }
 .arrange-note.scope-note[data-bad], .why-line { background: var(--mat-red); color: #fff; font-weight: 640; }
 .why-line { margin: 0; padding: 10px 14px; border-radius: var(--r3); }
-.tap-hint-far, .stage[data-grouped] .tap-hint-near { display: none; }
-.stage[data-grouped] .tap-hint-far { display: inline; }
-/* One line just over the shelf, with a whole raised key to close it. */
-.scope-note.tap-hint { gap: 10px; padding: 4px 4px 4px 14px; font-size: var(--fs-s); font-weight: 600; margin-bottom: -2px; }
-/* No room for a tip on a very small or a low screen, nor on a small phone, where it lies on the home. */
-@media (max-height: 640px), (max-width: 767px) and (max-height: 700px) { .tap-hint { display: none; } }
 .scope-link { min-height: var(--tap); color: var(--link); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
 .empty-note { display: grid; gap: 8px; justify-items: start; max-width: 470px; padding: 18px 20px; font-size: var(--fs-m); color: var(--ink-2); line-height: 1.45; }
 .empty-note strong { font-size: var(--fs-l); font-weight: 650; color: var(--ink); }
@@ -613,25 +607,63 @@ body:has(.tod[data-open='true']) .sky-row { visibility: hidden; }
 .tile-edit-keys { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .tile-edit-keys .btn { min-height: var(--tap); padding: 0 8px; }
 
+/* ---------- a phone held upright: one bar, and sheets (ui/home/CalmBar.tsx) ---------- */
+.stage[data-calm][data-calm][data-calm], .main[data-home]:has(> .stage[data-calm]) { --shelf-h: 60px; --row-h: 0px; --above-scenes: calc(12px + var(--shelf-h) + 8px); }
+/* The row at the top keeps its height with nothing in it, so the home never jumps. */
+.stage[data-calm] .topbar { min-height: calc(12px + var(--safe-t) + var(--tap)); flex-wrap: nowrap; & .views { flex: 0 0 auto; } }
+.main:has(.undo-bar) > .stage[data-calm] .topbar { padding-right: 116px; }
+.calm-bar { display: grid; grid-template-columns: 60px minmax(0, 1fr) 60px; gap: 6px; width: 100%; height: 60px; padding: 5px; border-radius: 18px; }
+.calm-key { display: grid; place-content: center; justify-items: center; gap: 1px; min-width: 0; min-height: var(--tap); border-radius: 13px; color: var(--ink); font-size: min(var(--fs-s), 16px); font-weight: 600; line-height: 1.2; transition: background-color var(--t-state), color var(--t-state); }
+.calm-key:active { background: var(--groove); }
+.calm-auto[aria-checked='true'] { background: var(--mat-enamel); color: var(--on-enamel); box-shadow: var(--sh-enamel); }
+.calm-key.calm-scene { display: flex; align-items: center; justify-content: center; gap: 9px; padding: 0 12px; background: var(--groove); font-size: var(--fs-m); }
+.calm-scene-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.calm-scene > svg:last-child { color: var(--ink-2); }
+.topbar .calm-say.chip { flex: 0 1 auto; min-width: 0; max-width: 100%; margin: 0; font-size: var(--fs-s); white-space: normal; line-height: 1.3; pointer-events: none; }
+.stage[data-calm] .scenebar-wrap:has(> .calm-sheet) { z-index: auto; }
+.calm-sheet {
+  position: absolute; z-index: 31; left: 0; right: 0; bottom: -12px; display: flex; flex-direction: column; max-height: min(66dvh, 560px); border-radius: 22px 22px 0 0; outline: none;
+  animation: sheet-in 0.3s var(--ease-glide) backwards;
+}
+.calm-sheet-head { position: relative; flex: none; display: flex; align-items: center; justify-content: space-between; min-height: 56px; padding: 6px 8px 0 18px; touch-action: none; & h2 { font-size: var(--fs-l); font-weight: 650; } & .sheet-handle { position: absolute; left: calc(50% - 20px); top: 8px; margin: 0; } & .btn { min-width: var(--tap); min-height: var(--tap); } }
+.calm-sheet-body { display: grid; align-content: start; gap: 14px; min-height: 0; padding: 4px 14px 16px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+.calm-scenes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.stage[data-calm] .calm-scenes .scene-chip { display: grid; align-content: start; gap: 4px; width: auto; min-width: 0; padding: 5px 5px 7px; & .photo { height: 60px; border-radius: 6px; } & .scene-chip-name { margin: 0; letter-spacing: 0; } }
+/* All off alone on the last line takes the whole of it, low. */
+.stage[data-calm] .calm-scenes .scene-chip:last-child:nth-child(3n + 1) { grid-column: 1 / -1; & .photo { height: 38px; } }
+.calm-scenes .scene-chip[aria-pressed='true'] { background: var(--mat-enamel); }
+.calm-buttons.buttons-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); padding-top: 14px; box-shadow: var(--sh-row); & > .tile { min-width: 0; max-width: none; width: auto; } }
+.calm-rows { display: grid; }
+.calm-rows .tod-row { min-height: 54px; padding-inline: 8px; }
+.calm-tods { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding-top: 12px; box-shadow: var(--sh-row); & h3 { grid-column: 1 / -1; font-size: var(--fs-m); font-weight: 620; } }
+.calm-tod { display: grid; justify-items: center; align-content: center; gap: 3px; min-height: 58px; border-radius: 12px; background: var(--groove); font-size: var(--fs-s); font-weight: 600; &[aria-pressed='true'] { background: var(--mat-enamel); color: var(--on-enamel); box-shadow: var(--sh-enamel); } }
+.calm-sheet .sky-row { position: static; display: grid; padding: 0; & .sky-card { position: static; width: auto; max-height: none; margin-top: 8px; padding: 12px; } }
+
 /* ---------- "Undo" after a change ---------- */
-.undo-wrap { position: absolute; z-index: 30; left: 0; right: 0; bottom: 16px; display: flex; justify-content: center; padding: 0 var(--gutter); pointer-events: none; }
+/* A small key in the corner: nothing in the middle, nothing over the home. */
+.undo-wrap { position: absolute; z-index: 30; left: 0; right: 0; bottom: 16px; display: flex; justify-content: flex-end; padding: 0 var(--gutter); pointer-events: none; }
 .main[data-home] .undo-wrap { bottom: var(--above-scenes); }
-/* Over the line that says whose scenes these are, too. */
-@media (min-width: 768px) { .main[data-home]:has(.scenebar-wrap > .scope-note) .undo-wrap { bottom: calc(var(--above-scenes) + 56px); } }
 .main[data-home]:has(.stage[data-panel]) .undo-wrap { right: calc(var(--panel-w) + var(--gutter)); }
-.undo-bar { display: flex; align-items: center; gap: 12px; max-width: 100%; padding: 6px 6px 6px 16px; pointer-events: auto; }
-.undo-words { min-width: 0; font-weight: 600; line-height: 1.3; }
-.undo-bar .btn { flex: none; min-height: var(--tap); }
+.undo-bar { display: flex; align-items: center; gap: 4px; max-width: 100%; padding: 2px 2px 2px 14px; font-size: var(--fs-s); pointer-events: auto; animation: calm-in var(--t-state) var(--ease-out) backwards; }
+@keyframes calm-in { from { opacity: 0; } }
+.undo-words { min-width: 0; font-weight: 560; line-height: 1.3; color: var(--ink-2); }
+.undo-bar[data-back] { min-height: var(--tap); padding-right: 14px; }
+.undo-bar .btn { flex: none; min-height: var(--tap); padding: 0 12px; gap: 7px; font-size: var(--fs-m); }
 /* While it shows away from Home, what scrolls has room to bring its last keys above it. */
 .main:not([data-home]):has(> .undo-wrap > .undo-bar) .page { padding-bottom: 96px; }
 .main:not([data-home]):has(> .undo-wrap > .undo-bar) .inspector { padding-bottom: 88px; }
 /* Never on the control just used (ui/UndoBar.tsx): then it stands at the top. */
 .main:not([data-home]) .undo-wrap[data-up] { top: calc(var(--safe-t) + 8px); bottom: auto; }
 @media (max-width: 767px) {
-  /* Away from Home it stands at the bottom, over the tabs: at the top it lay on titles, switches and first keys. */
   .undo-wrap { bottom: 8px; padding: 0 var(--gutter-p); }
-  .main[data-home] .undo-wrap { top: calc(var(--below-bar) + var(--ctl-h) + 8px); bottom: auto; }
-  .main[data-home]:has(.stage[data-panel]) .undo-wrap { top: var(--below-bar); right: 0; }
+  .main[data-home] .undo-wrap { top: var(--below-bar); bottom: auto; }
+  .main[data-home]:has(.stage[data-panel]) .undo-wrap { right: 0; }
+}
+@media (max-width: 479px) {
+  .undo-bar:not([data-back]) { padding: 0; }
+  .undo-bar:not([data-back]) .undo-words { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  /* On Home it stands in the row at the top, which is kept free. */
+  .main[data-home]:has(> .stage[data-calm]) .undo-wrap { top: calc(12px + var(--safe-t)); }
 }
 /* A lamp's sheet over a page keeps its top, so the room made for the bar under its last keys moves nothing. */
 @media (max-width: 767px) and (min-height: 431px) { .page ~ .inspector, .page .inspector { height: calc(100% - var(--safe-t) - 80px); } }
