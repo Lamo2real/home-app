@@ -14,6 +14,7 @@ const SQUARE = (2.5 * Math.PI) / 180;
 const LINE = 0.05;
 const REACH = 0.15;
 const TINY = 2e-6;
+const HAIR = 0.005;
 
 interface Steps { join: boolean; square: boolean; line: boolean }
 /** A straight wall in the home's own frame: it runs along axis `1 - k` and its line is coordinate `k`. */
@@ -36,7 +37,9 @@ function pass(l: HomeLayout, steps: Steps) {
   const turn = ([x, z]: Point): Point => [x * cos + z * sin, z * cos - x * sin];
   const back = ([u, v]: Point): Point => [u * cos - v * sin, u * sin + v * cos];
   // To the centimetre; a turned home keeps micrometres, or its straight walls would come out crooked.
-  const round = (p: Point): Point => (phi === 0 ? [r6(Math.round(p[0] * 100) / 100), r6(Math.round(p[1] * 100) / 100)] : [r6(p[0]), r6(p[1])]);
+  const cm = (v: number) => (phi === 0 ? r6(Math.round(v * 100) / 100) : v);
+  const round = (p: Point): Point => [r6(cm(p[0])), r6(cm(p[1]))];
+  const locked = (end: number) => !!l.walls[end >> 1]!.locked;
 
   const was: Point[] = l.walls.flatMap((w) => [turn(w.a), turn(w.b)]);
   const ends: Point[] = was.map((p) => [p[0], p[1]]);
@@ -54,11 +57,12 @@ function pass(l: HomeLayout, steps: Steps) {
   // One class per shared coordinate: k = 0 is a line up the plan, k = 1 a line across it.
   const same = [ends.map((_, i) => root(node, i)), ends.map((_, i) => root(node, i))] as const;
   const runs: Run[] = [];
-  l.walls.forEach((_, wi) => {
+  l.walls.forEach((w, wi) => {
     const a = was[2 * wi]!, b = was[2 * wi + 1]!;
     const du = Math.abs(b[0] - a[0]), dv = Math.abs(b[1] - a[1]);
     const off = Math.atan2(Math.min(du, dv), Math.max(du, dv));
-    if (off > SQUARE || (!steps.square && off > 1e-5)) return;
+    // A locked wall stays as it is: a crooked one is no line for others.
+    if (off > SQUARE || ((!steps.square || w.locked) && off > 1e-5)) return;
     const k = du >= dv ? 1 : 0, o = (1 - k) as 0 | 1;
     same[k][root(same[k], 2 * wi)] = root(same[k], 2 * wi + 1);
     runs.push({ wall: wi, k, was: (a[k] + b[k]) / 2, now: 0, from: Math.min(a[o], b[o]), to: Math.max(a[o], b[o]) });
@@ -69,7 +73,7 @@ function pass(l: HomeLayout, steps: Steps) {
       const gap = Math.abs(r.was - s.was);
       if (r.k !== s.k || gap >= LINE || Math.max(r.from, s.from) - Math.min(r.to, s.to) > JOIN) return;
       same[r.k][root(same[r.k], 2 * r.wall)] = root(same[r.k], 2 * s.wall);
-      if (gap > TINY) lined.add(r.wall).add(s.wall);
+      if (gap > TINY) for (const { wall } of [r, s]) if (!l.walls[wall]!.locked) lined.add(wall);
     }));
   }
   for (const k of [0, 1] as const) {
@@ -79,7 +83,9 @@ function pass(l: HomeLayout, steps: Steps) {
       groups.set(g, [...(groups.get(g) ?? []), i]);
     });
     for (const g of groups.values()) {
-      const value = mean(g.map((i) => was[i]![k]));
+      // What shares a line with a locked wall comes to the locked wall, exactly.
+      const held = g.filter(locked);
+      const value = held.length ? mean(held.map((i) => was[i]![k])) : cm(mean(g.map((i) => was[i]![k])));
       for (const i of g) ends[i]![k] = value;
     }
   }
@@ -93,17 +99,18 @@ function pass(l: HomeLayout, steps: Steps) {
       }
     });
   }
-  const final = ends.map((p) => round(back(p)));
+  const final = ends.map((p): Point => { const [x, z] = back(p); return [r6(x), r6(z)]; });
   // A locked wall stays exactly where it is, and what meets it comes to it (docs/LAYOUT-EDITOR.md "Layers, lock and groups").
   l.walls.forEach((w, wi) => {
     if (!w.locked) return;
     for (const [end, p] of [[2 * wi, w.a], [2 * wi + 1, w.b]] as const) {
       const at = root(node, end);
-      ends.forEach((_, i) => { if (root(node, i) === at && !l.walls[i >> 1]!.locked) final[i] = [p[0], p[1]]; });
+      ends.forEach((_, i) => { if (root(node, i) === at && !locked(i)) final[i] = [p[0], p[1]]; });
       final[end] = [p[0], p[1]];
     }
   });
-  for (const r of runs) r.now = turn(final[2 * r.wall]!)[r.k];
+  // Between two locked corners a wall can stay a little crooked: its middle is where it is, before and after.
+  for (const r of runs) r.now = locked(2 * r.wall) ? r.was : mean([0, 1].map((e) => turn(final[2 * r.wall + e]!)[r.k]));
 
   const walls = l.walls.map((w, wi) => {
     if (w.locked) return w;
@@ -152,9 +159,10 @@ function pass(l: HomeLayout, steps: Steps) {
       const gap = Math.abs(q[r.k]! - r.was) - (l.walls[r.wall]!.thickness ?? WALL_DEFAULTS.thickness) / 2 - half(r.k);
       if (gap > LINE || along < r.from || along > r.to || Math.abs(gap) >= best[r.k]!) continue;
       best[r.k] = Math.abs(gap);
-      // Flush stays flush: never left a hair inside the wall it stands against.
-      const off = q[r.k]! - r.was, side = Math.sign(off), moved = r.now - r.was;
-      d[r.k] = Math.abs(moved) < TINY ? 0 : r.now + side * (Math.abs(off) + Math.max(0, -gap)) - q[r.k]!;
+      // Flush stays flush: never left a hair inside the wall it stands against. More than a hair is meant (a wall lamp,
+      // a rug that reaches under the wall) and goes exactly as far as the wall.
+      const off = q[r.k]! - r.was, side = Math.sign(off), moved = r.now - r.was, hair = gap < 0 && gap > -HAIR ? -gap : 0;
+      d[r.k] = Math.abs(moved) < TINY ? 0 : moved + side * hair;
     }
     if (Math.abs(d[0]) < TINY && Math.abs(d[1]) < TINY) return p;
     const to = back([q[0] + d[0], q[1] + d[1]]);
@@ -167,7 +175,8 @@ function pass(l: HomeLayout, steps: Steps) {
   };
   const moved = new Map<string, Point>();
   const furniture = l.furniture.map((f) => {
-    if (f.locked) return f;
+    // A piece with a locked lamp on it stays under that lamp.
+    if (f.locked || l.fixtures.some((x) => x.locked && x.standsOn === f.id)) return f;
     const p: Point = [f.position[0], f.position[2]], to = follow(p, half(f));
     if (to === p) return f;
     moved.set(f.id, [to[0] - p[0], to[1] - p[1]]);
@@ -181,10 +190,15 @@ function pass(l: HomeLayout, steps: Steps) {
     return to === p ? x : { ...x, position: [to[0], x.position[1], to[1]] as typeof x.position };
   });
 
+  // Corners, not wall ends, and only where two ends were apart.
+  const corners = new Set<number>();
+  final.forEach((p, i) => final.forEach((q, j) => {
+    if (j < i && root(node, i) === root(node, j) && distance(was[i]!, was[j]!) > 0.002 && distance(p, q) < 0.001) corners.add(root(node, i));
+  }));
   const angle = (a: Point, b: Point) => Math.atan2(b[1] - a[1], b[0] - a[0]);
   return {
     layout: { ...l, walls, rooms, furniture, fixtures },
-    joined: was.filter((p, i) => distance(p, ends[i]!) > 0.002 && ends.some((q, j) => j !== i && distance(q, ends[i]!) < 0.001)).length,
+    joined: corners.size,
     straightened: runs.filter((r) => Math.abs(angle(walls[r.wall]!.a, walls[r.wall]!.b) - angle(l.walls[r.wall]!.a, l.walls[r.wall]!.b)) > 1e-5).length,
     linedUp: lined.size,
   };

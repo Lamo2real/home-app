@@ -3,6 +3,7 @@
  * from the left of the plan to the right, or from a window to the wall. Lamps and windows come from the floor plan. Pure.
  */
 import type { HomeLayout, LightTarget, XY } from '../../../shared/contract';
+import { bulbsOf } from './bulbs';
 
 export type Spread = 'across' | 'window';
 export const SPREAD_BRIGHTNESS = 70;
@@ -12,9 +13,9 @@ const ON_EDGE = 0.4;
 type Point = [number, number];
 type Spot = { x: number; z: number; roomId: string };
 
-/** Where each Hue lamp stands on the plan. */
+/** Where each Hue light stands on the plan: every bulb of a lamp where the lamp is. */
 export function lampSpots(layout: HomeLayout): Map<string, Spot> {
-  return new Map(layout.fixtures.flatMap((f) => (f.hueLightId ? [[f.hueLightId, { x: f.position[0], z: f.position[2], roomId: f.roomId }] as const] : [])));
+  return new Map(layout.fixtures.flatMap((f) => bulbsOf(f).map((id) => [id, { x: f.position[0], z: f.position[2], roomId: f.roomId }] as const)));
 }
 
 /** The middle of every window. */

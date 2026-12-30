@@ -3,6 +3,7 @@
  * SVG. Pure; ui/WalkMap.tsx draws it, and moves the arrow that is you.
  */
 import type { HomeLayout } from '../../../shared/contract';
+import { bulbsOf } from './bulbs';
 import type { Point } from './layout-edit';
 import { readItem, writeItem } from './storage';
 import { walkWorld } from './walk';
@@ -15,7 +16,7 @@ export type WalkMapShape = {
   rooms: { id: string; name: string; path: string }[];
   /** The walls, open where a door is. */
   walls: string;
-  lamps: { id: string; roomId: string; light: string; at: Point }[];
+  lamps: { id: string; roomId: string; /** Every bulb of the lamp. */ lights: string[]; at: Point }[];
 };
 
 const at = ([x, z]: Point) => `${+x.toFixed(2)} ${+z.toFixed(2)}`;
@@ -34,7 +35,7 @@ export function walkMapOf(layout: HomeLayout): WalkMapShape {
     box: [mid[0]! - side / 2, mid[1]! - side / 2, side, side].map((v) => +v.toFixed(2)) as WalkMapShape['box'],
     rooms: rooms.map((r) => ({ id: r.id, name: names.get(r.id) ?? '', path: `M${r.polygon.map(at).join('L')}Z` })),
     walls: segs.map((s) => `M${at(s.a)}L${at(s.b)}`).join(''),
-    lamps: layout.fixtures.flatMap((f) => (f.hueLightId ? [{ id: f.id, roomId: f.roomId, light: f.hueLightId, at: [f.position[0], f.position[2]] as Point }] : [])),
+    lamps: layout.fixtures.flatMap((f) => (f.hueLightId ? [{ id: f.id, roomId: f.roomId, lights: bulbsOf(f), at: [f.position[0], f.position[2]] as Point }] : [])),
   };
 }
 

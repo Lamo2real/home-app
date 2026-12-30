@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { HomeLayout } from '../../shared/contract';
 import demoLayout from '../src/engine/demo-layout.json';
-import { addFixture, addFurniture, addOpening, addRoomRect, addWall, emptyLayout, LIMITS, linkFixture, type ElementRef } from '../src/lib/layout-edit';
+import { addBulb, addFixture, addFurniture, addOpening, addRoomRect, addWall, emptyLayout, LIMITS, linkFixture, type ElementRef } from '../src/lib/layout-edit';
 import {
   alignMany, allRefs, boundsOf, cleanRefs, clipSize, copyRefs, deleteMany, distributeMany, pasteClip, refsInBox, similarRefs,
   toggleRef, translateMany, unionBounds,
@@ -105,10 +105,12 @@ describe('copy and paste', () => {
     expect(clip.furniture[0]!.position[0]).toBe(0.5);
   });
   it('a pasted lamp starts unlinked; a pasted room is "(copy)" and keeps no Hue room', () => {
-    let l = linkFixture(row(), 'x', 'hue-1');
+    let l = addBulb(linkFixture(row(), 'x', 'hue-1'), 'x', 'hue-2');
     l = { ...l, rooms: [{ ...l.rooms[0]!, hueRoomId: 'h' }] };
     const { layout } = pasteClip(l, copyRefs(l, [{ type: 'fixture', id: 'x' }, { type: 'room', id: 'r' }])!, [9, 0]);
     expect(layout.fixtures[1]!.hueLightId).toBeUndefined();
+    expect(layout.fixtures[1]!.bulbs).toBeUndefined();
+    expect(layout.fixtures[0]!.bulbs).toEqual(['hue-2']);
     expect(layout.rooms[1]!.name).toBe(`${l.rooms[0]!.name} (copy)`);
     expect(layout.rooms[1]!.hueRoomId).toBeUndefined();
     expect(layout.rooms[1]!.polygon[0]).toEqual([8, -1]);

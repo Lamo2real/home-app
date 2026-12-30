@@ -19,6 +19,7 @@ import { ImportPage } from './import/ImportPage';
 import { RoomPhotosPage } from './import/RoomPhotosPage';
 import { WindowViewsPage } from './import/WindowViewsPage';
 import { Opal, useGlow } from './parts/lamp';
+import { lampRows } from './parts/room';
 import { PlanPage } from './Plan';
 import { ScanFlow } from './ScanFlow';
 import { roomOf, screenFor, screenLabel, SETTINGS, tabFor } from './settings/routes';
@@ -213,7 +214,7 @@ function SideRooms() {
                 <Opal on={on.length > 0} glow={own} />
                 <span className="side-room-text">
                   <span className="side-room-name">{r.name}</span>
-                  <span className="side-room-meta num">{on.length ? `${on.length} on` : views.length ? 'Off' : 'No lamps yet'}</span>
+                  <span className="side-room-meta num">{on.length ? `${lampRows(views, state.layout.fixtures).rowsLit} on` : views.length ? 'Off' : 'No lamps yet'}</span>
                 </span>
               </button>
               {!layoutRoom && <span className="sr-only" id={`side-room-why-${r.id}`}>{r.name} isn’t on your floor plan yet. Match it in Settings, My home.</span>}

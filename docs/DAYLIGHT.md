@@ -22,7 +22,7 @@ change with the time of day, the sun, the weather and each room's windows.
 - Settings → **Sun and weather** → the card **Automatic lamps**:
   - **"Automatic"** (`auto`): lamps that are on follow the day. Off by default.
   - **"Turn lamps on when it gets dark"** (`enabled`): the evening ramp below. Off by default.
-  - **"Which lamps?"** (`lightIds`), a switch for each lamp, and **"How bright?"** (A little 40 %, Medium 70 %, Bright 100 %), for both.
+  - **"Which lamps?"** (`lightIds`), a switch for each lamp (on when any of its bulbs is picked; clearing takes them all out), and **"How bright?"** (A little 40 %, Medium 70 %, Bright 100 %), for both.
   - The names of the lamps set by hand, and **"Give all lamps back to Automatic"**.
   - Where north is, and (with Automatic on) that a Hue scene that changes through the day takes over its lamps.
 - Nothing starts after an update: `auto` is off until the owner presses the key. With `auto` off, "Turn lamps on

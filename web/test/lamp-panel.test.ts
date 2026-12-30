@@ -72,3 +72,30 @@ it('a moving light reaches every bulb that has it, whichever bulb is open, and N
   await tap('None');
   expect(last()).toEqual([['l1', { name: 'no_effect' }], ['l2', { name: 'no_effect' }]]);
 });
+
+it('a colour or a warmth for a moving light goes to the bulbs that run it and can take it, keeping their speed', async () => {
+  const all = { dimming: true, ct: true, color: true }, effects = ['no_effect', 'candle'];
+  const p = new FakeHue();
+  p.home = hueHome([
+    light('l1', { name: 'Plain', on: true, effects, effect: { name: 'candle' }, supports: all }),
+    light('l2', { name: 'Colour', on: true, effects, effect: { name: 'candle', speed: 0.2 }, effectColour: true, supports: all }),
+    light('l3', { name: 'White only', on: true, effects, effect: { name: 'candle', speed: 0.2 }, effectColour: true }),
+    light('l4', { name: 'Still', on: true, effects, effectColour: true, supports: all }),
+  ]);
+  const layout = structuredClone(demo) as unknown as HomeLayout;
+  layout.fixtures = [{ ...layout.fixtures[0]!, hueLightId: 'l1', bulbs: ['l2', 'l3', 'l4'] }];
+  p.stored = layout;
+  p.onSend = async (c) => { sent.push(...c); p.applyNow(c); return c.map((x) => ({ target: x.target, ok: true })); };
+  store = await bootStore(p);
+  el = await draw(createElement(StoreContext.Provider, { value: store }, createElement(Inspector, { lightId: 'l1', onClose: () => {} })));
+  const last = () => sent.splice(0).map((c) => [c.target.id, c.effect] as const).sort((a, b) => a[0].localeCompare(b[0]));
+
+  await tap('Moving light');
+  sent.length = 0;
+  await press(named(el, 'Red'));
+  await wait();
+  expect(last()).toEqual([['l2', { name: 'candle', speed: 0.2, xy: { x: 0.68, y: 0.31 } }]]);
+  await press(named(el, /2700 K$/));
+  await wait();
+  expect(last()).toEqual([['l2', { name: 'candle', speed: 0.2, mirek: 370 }], ['l3', { name: 'candle', speed: 0.2, mirek: 370 }]]);
+});

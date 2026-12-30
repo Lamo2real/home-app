@@ -11,6 +11,7 @@ import {
   FURNITURE_CATEGORIES, furnitureLabel, furnitureSize, LAMP_GROUPS, LAMP_KINDS, lampKind, lengthRange, resolveFixture, SHADE_STYLES,
   type FixtureField, type FloorKind, type FurnitureCategory,
 } from '../../lib/catalog';
+import { bulbsOf } from '../../lib/bulbs';
 import {
   addOpeningFitted, addShade, changeFixtureKind, distance, DOOR_DEFAULTS, insertVertex, isRectRoom, linkFixture, LIMITS, moveFixture, moveFurniture, moveVertex,
   removeShade, removeVertex, renameLayout, resizeFurniture, setNorth, roomArea, rotateFurniture, sameRef, setFixtureArms, setFixtureHeads,
@@ -723,7 +724,7 @@ function FixtureInspector(p: Props & { id: string }) {
   const id = f.id;
   const cur = (l: HomeLayout) => l.fixtures.find((x) => x.id === id)!;
   const lights = p.home?.lights ?? [];
-  const shownBy = new Map(p.layout.fixtures.filter((x) => x.hueLightId && x.id !== id).map((x) => [x.hueLightId!, x.id]));
+  const shownBy = new Map(p.layout.fixtures.filter((x) => x.id !== id).flatMap((x) => bulbsOf(x).map((light) => [light, x.id] as const)));
   const k = lampKind(f.kind);
   const r = resolveFixture(f);
   const uses = (field: FixtureField) => fieldApplies(f.kind, field);

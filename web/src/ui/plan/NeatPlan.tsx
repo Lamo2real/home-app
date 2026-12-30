@@ -28,7 +28,8 @@ export function neatWords(r: ReturnType<typeof neatLayout>): string {
     ...many(r.linedUp, 'wall lined up', 'walls lined up'),
     ...many(r.rooms, 'room fitted to its walls', 'rooms fitted to their walls'),
   ].join(', ');
-  const cm = Math.round(r.most * 100);
+  // Rounded up: what it says must be true.
+  const cm = Math.ceil(r.most * 100 - 1e-4);
   return `${done ? `${done}. ` : ''}Nothing moved more than ${Math.max(1, cm)} cm.`;
 }
 

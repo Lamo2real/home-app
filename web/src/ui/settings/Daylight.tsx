@@ -1,6 +1,6 @@
 import { AlertTriangle, Sunset, SunMoon } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
-import type { DaylightPut, DaylightSettings } from '../../../../shared/contract';
+import type { DaylightPut, DaylightResponse, DaylightSettings } from '../../../../shared/contract';
 import {
   BRIGHTNESS_CHOICES, DEFAULT_DAYLIGHT, NONE_PICKED, PICK_LINE, autoSentence, brightnessChoice, daylightLine, lampRows,
   needsPick, picked, saveOverFresh, sunIsDown, takeCardAsk, takePickAsk, whyNot, type DaylightSwitch,
@@ -48,28 +48,40 @@ export function DaylightSettingsCard() {
     card.current?.focus({ preventScroll: true });
   }, [loaded]);
 
+  // One save after another: each reads the settings and writes them back whole, so two at once would lose a tick.
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
+  const batch = useRef<{ left: number; bad: boolean; known: DaylightResponse | null }>({ left: 0, bad: false, known: null });
+
   const save = async (change: (now: DaylightSettings) => DaylightPut) => {
     const before = data;
+    const b = batch.current;
+    if (!b.left++) { b.bad = false; b.known = data; }
     const next = change(settings);
     const { takeBack: _, giveBack: __, ...shown } = next;
     if (data) take({ ...data, settings: shown });
     setSaving(true);
     try {
-      take(await saveOverFresh(provider, change));
-      setTrouble(null);
+      const job = queue.current.then(() => saveOverFresh(provider, change));
+      queue.current = job.catch(() => {});
+      b.known = await job;
       // (The press was heard already: nothing more when the save is done.)
       if (next.takeBack || (next.auto && !before?.settings.auto)) store.forgetHandSet();
       // The lamps may have changed this very moment.
       if (next.auto) void store.refresh();
     } catch (e) {
-      take(before);
+      b.bad = true;
       // Only a lost connection is the internet's fault; a refused save is not.
       setTrouble(e instanceof ProviderError && e.code === 'network'
         ? "Couldn't save that. Check your internet and try again."
         : "Couldn't save that. Try again.");
       playSound('error');
     } finally {
-      setSaving(false);
+      // Only the last answer is shown: an earlier one does not know the presses made since.
+      if (!--b.left) {
+        take(b.known);
+        if (!b.bad) setTrouble(null);
+        setSaving(false);
+      }
     }
   };
 
@@ -150,7 +162,7 @@ export function DaylightSettingsCard() {
         <div className="daylight-more">
           <H2 className="set-label">Which lamps?</H2>
           <LampPick
-            rooms={lampRows(rooms, lights, fixtures, settings.enabled || waits === 'enabled')} lights={lights} settings={settings}
+            rooms={lampRows(rooms, lights, fixtures, settings.enabled || waits === 'enabled')} lights={lights} fixtures={fixtures} settings={settings}
             onChange={(change) => void save(change)}
           />
           {waits && ticked.length > 0 && (

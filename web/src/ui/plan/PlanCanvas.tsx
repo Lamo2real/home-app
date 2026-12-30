@@ -1,4 +1,5 @@
 import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from 'react';
+import { bulbsOf } from '../../lib/bulbs';
 import { bodies, clashes, clashWords, outline, thingKey } from '../../lib/clash';
 import { fit, REACH, strays } from '../../lib/fit';
 import { useWhy } from '../useWhy';
@@ -1506,7 +1507,7 @@ export function PlanCanvas(p: Props) {
     const signAt = signs.get(f.id), press = signAt ? pressCircle(f, s, c, signAt) : { x: c[0], y: c[1], r: Math.max(15, symbolRadius(f, s) + 4) };
     return (
       <g key={f.id} className="pl-fixture" data-kind={f.kind} data-id={f.id}>
-        <FixtureSymbol f={f} view={view} linked={!!f.hueLightId} lit={!!f.hueLightId && p.lightsOn.has(f.hueLightId)} selected={selected} warn={isWarned({ type: 'fixture', id: f.id })} signAt={signAt} />
+        <FixtureSymbol f={f} view={view} linked={!!f.hueLightId} lit={bulbsOf(f).some((id) => p.lightsOn.has(id))} selected={selected} warn={isWarned({ type: 'fixture', id: f.id })} signAt={signAt} />
         {line ? (
           <line className="pl-hit" x1={line[0][0]} y1={line[0][1]} x2={line[1][0]} y2={line[1][1]} strokeWidth={22} strokeLinecap="round" data-hit="fixture" data-id={f.id}>
             <title>{title}</title>
@@ -1630,7 +1631,7 @@ export function PlanCanvas(p: Props) {
       for (const x of layout.fixtures.filter((q) => q.standsOn === f.id)) {
         overlay.push(
           <g key={`lift-${x.id}`} className="pl-lifted-lamp" pointerEvents="none">
-            <FixtureSymbol f={x} view={view} linked={!!x.hueLightId} lit={!!x.hueLightId && p.lightsOn.has(x.hueLightId)} selected={false} warn={false} signAt={signs.get(x.id)} />
+            <FixtureSymbol f={x} view={view} linked={!!x.hueLightId} lit={bulbsOf(x).some((id) => p.lightsOn.has(id))} selected={false} warn={false} signAt={signs.get(x.id)} />
           </g>,
         );
       }

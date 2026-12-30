@@ -17,6 +17,11 @@ describe('the small map', () => {
     for (const { at } of m.lamps) { expect(at[0]).toBeGreaterThan(x); expect(at[0]).toBeLessThan(x + w); expect(at[1]).toBeGreaterThan(y); expect(at[1]).toBeLessThan(y + h); }
     for (const r of m.rooms) expect(r.path).toMatch(/^M-?[\d.]+ -?[\d.]+(L-?[\d.]+ -?[\d.]+){3,}Z$/);
   });
+  it('knows every bulb of a lamp, so one that is on lights it', () => {
+    const l = structuredClone(layout), lamp = l.fixtures.find((f) => f.hueLightId)!;
+    lamp.bulbs = ['second'];
+    expect(walkMapOf(l).lamps.find((x) => x.id === lamp.id)!.lights).toEqual([lamp.hueLightId, 'second']);
+  });
   it('its walls are open where a door is', () => {
     const long = (l: HomeLayout) => [...walkMapOf(l).walls.matchAll(/M(\S+) (\S+)L(\S+) (\S+?)(?=M|$)/g)].reduce((n, [, a, b, c, d]) => n + Math.hypot(Number(c) - Number(a), Number(d) - Number(b)), 0);
     const shut: HomeLayout = { ...layout, walls: layout.walls.map((w) => ({ ...w, openings: w.openings?.filter((o) => o.kind !== 'door') })) };
