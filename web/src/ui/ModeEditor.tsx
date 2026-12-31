@@ -2,6 +2,8 @@
  * The light mode editor (docs/MODES.md "The editor"): name, which rooms and lamps take part, and for each
  * on or off, brightness and warmth. All the logic is in lib/modes.ts; this only draws the draft.
  */
+import { useApp } from './context';
+import { bulbsOf, lampName, lampOf } from '../lib/bulbs';
 import { ChevronDown, Copy, Lightbulb, Play, Snowflake, Trash2, X } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -176,6 +178,7 @@ export function ModeEditor({ home, initial, saved, ready = false, busy, error, o
 function GroupFields({ name, isRoom = true, lampIds, rd, lights, fixed = false, onChange }: {
   name: string; /** False for the lamps in no room. */ isRoom?: boolean; lampIds: string[]; rd: RoomDraft; lights: Map<string, Light>; fixed?: boolean; onChange: (patch: Partial<RoomDraft>) => void;
 }) {
+  const fixtures = useApp((s) => s.layout.fixtures);
   return (
     <li className="mode-group" aria-label={name}>
       <h4 className="mode-room-name">{name}</h4>
@@ -192,18 +195,21 @@ function GroupFields({ name, isRoom = true, lampIds, rd, lights, fixed = false, 
         <ul className="mode-lamps">
           {lampIds.map((lid) => {
             const l = lights.get(lid);
-            if (!l) return null;
+            // Lamps joined as one are one row, and get the same.
+            const lamp = lampOf(fixtures, lid), all = lamp ? bulbsOf(lamp).filter((id) => lampIds.includes(id)) : [lid];
+            if (!l || all[0] !== lid) return null;
+            const name = lampName(fixtures, l);
             const t = rd.lamps[lid] ?? null;
-            const setLamp = (nt: DraftTarget | null) => onChange({ lamps: { ...rd.lamps, [lid]: nt } });
+            const setLamp = (nt: DraftTarget | null) => onChange({ lamps: { ...rd.lamps, ...Object.fromEntries(all.map((id) => [id, nt])) } });
             return (
               <li key={lid} className="mode-lamp">
                 <button type="button" className="mode-use" role="switch" aria-checked={!!t} disabled={fixed && !!t}
-                  aria-label={`Use ${l.name}`} onClick={() => setLamp(t ? null : { ...rd.room })}>
+                  aria-label={`Use ${name}`} onClick={() => setLamp(t ? null : { ...rd.room })}>
                   <span className="switch" aria-hidden="true" data-on={!!t} />
-                  <span className="mode-lamp-name">{l.name}</span>
+                  <span className="mode-lamp-name">{name}</span>
                   {!t && <span className="mode-hint">Left alone</span>}
                 </button>
-                {t && <TargetFields label={l.name} value={t} light={l} onChange={setLamp} />}
+                {t && <TargetFields label={name} value={t} light={l} onChange={setLamp} />}
               </li>
             );
           })}
