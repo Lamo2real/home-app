@@ -706,9 +706,9 @@ class DayCycle(BaseModel):
     def _whole(self) -> DayCycle:
         if set(self.parts) != set(DAY_PARTS):
             raise ValueError("parts needs morning, day, evening and night")
-        hours = [int(t[:2]) + int(t[3:]) / 60 for t in (self.morning_at, self.night_at)]
-        awake = hours_from(hours[0], hours[1])
-        if awake < 4 or 24 - awake < 2:
+        morning, night = (int(t[:2]) * 60 + int(t[3:]) for t in (self.morning_at, self.night_at))
+        awake = (night - morning) % 1440  # whole minutes: exactly 4 hours is enough
+        if awake < 240 or 1440 - awake < 120:
             raise ValueError("morning and night are too close to each other")
         return self
 

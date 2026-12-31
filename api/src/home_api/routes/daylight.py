@@ -94,12 +94,17 @@ def put_daylight() -> DaylightResponse:
     off_at = settings.cycle.off_at if settings.cycle else None
     moved = off_at is not None and off_at != (before.cycle.off_at if before.cycle else None)
     now = svc.clock.now()
-    svc.daylight.put_settings(settings, pressed_at=now if pressed else None, off_saved=now if moved else None)
+    svc.daylight.put_settings(
+        settings,
+        pressed_at=now if pressed else None,
+        off_saved=now if moved else None,
+        cycle_saved=now if changed else None,
+    )
     if give_back is not None and settings.auto and not pressed:
         _give_back(svc, give_back)
     if pressed or changed or (give_back is not None and settings.auto):
         try:
-            out = run_once(svc, lambda: _port(svc), jump=changed)
+            out = run_once(svc, lambda: _port(svc))
             logger.info("daylight press", extra={"phase": out.phase, "sent": out.sent, "failed": out.failed})
         except Exception as exc:  # the settings are saved; the worker finishes the press within a minute
             logger.warning("daylight press failed", extra={"errorType": type(exc).__name__})

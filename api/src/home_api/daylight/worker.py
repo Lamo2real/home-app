@@ -86,7 +86,10 @@ class Outcome:
 
 
 def site_of(svc: Services) -> Site | None:
-    layout = svc.store.get_layout()
+    return site_in(svc.store.get_layout())
+
+
+def site_in(layout: Mapping[str, Any] | None) -> Site | None:
     raw = layout.get("site") if layout else None
     if raw is None:
         return None
@@ -106,10 +109,7 @@ def sky_reader(svc: Services) -> SkyReader:
     return read
 
 
-def run_once(
-    svc: Services, port_factory: Callable[[], LampsPort], sky: SkyReader | None = None, jump: bool = False
-) -> Outcome:
-    """One look. `jump`: My day was just changed, so the lamps that follow go straight there."""
+def run_once(svc: Services, port_factory: Callable[[], LampsPort], sky: SkyReader | None = None) -> Outcome:
     store = svc.daylight
     settings = store.get_settings()
     if not settings.active:
@@ -124,7 +124,7 @@ def run_once(
     state = store.get_state()
     if settings.auto:
         try:
-            return _auto(svc, settings, state, site, port_factory, sky or sky_reader(svc), jump)
+            return _auto(svc, settings, state, site, port_factory, sky or sky_reader(svc))
         finally:
             state.last_run_at = svc.clock.now()
             store.save_state(state)  # gives the lease back
@@ -316,7 +316,12 @@ def typical(settings: DaylightSettings, look: curve.Look, now: float, site: Site
     return cycle.target(settings.cycle, look, rooms.TYPICAL, "", noon)[:2]
 
 
-def _off_due(
+def _open(mark: float | None, taken: float | None, now: float) -> bool:
+    """A press or a change that has not reached every lamp yet, and is not too old to go on with."""
+    return mark is not None and mark != taken and now - mark < PRESS_SECONDS
+
+
+def off_due(
     settings: DaylightSettings, pressed: float | None, saved: float | None, now: float, site: Site
 ) -> int | None:
     if not settings.auto or settings.cycle is None or settings.cycle.off_at is None:
@@ -373,12 +378,11 @@ def _auto(
     site: Site,
     port_factory: Callable[[], LampsPort],
     sky: SkyReader,
-    jump: bool,
 ) -> Outcome:
     memory = svc.daylight.get_auto()
     _remember_ramp(memory, evening, svc.clock.now(), settings.time_zone, site.lon)
     try:
-        return _auto_look(svc, memory, settings, site, port_factory, sky, jump)
+        return _auto_look(svc, memory, settings, site, port_factory, sky)
     finally:
         svc.daylight.save_auto(memory)
 
@@ -390,7 +394,6 @@ def _auto_look(
     site: Site,
     port_factory: Callable[[], LampsPort],
     sky: SkyReader,
-    jump: bool,
 ) -> Outcome:
     now = svc.clock.now()
     today = utc_day(now)
@@ -400,8 +403,10 @@ def _auto_look(
     if memory.day != day:
         memory.day = day
         memory.lamps = {k: m.new_day() for k, m in memory.lamps.items()}
-    press, off_saved = svc.daylight.get_marks()
-    off = _off_due(settings, press, off_saved, now, site)
+    press, off_saved, cycle_saved = svc.daylight.get_marks()
+    off = off_due(settings, press, off_saved, now, site)
+    # My day was just changed: the lamps that follow go straight there, until it has reached them all.
+    jump = _open(cycle_saved, memory.taken_cycle, now)
     if press is not None and (press == memory.taken_press or now - press >= PRESS_SECONDS):
         memory.taken_press, press = press, None
 
@@ -463,6 +468,8 @@ def _auto_look(
         memory.last_command_at = now
     if press is not None and not lost:
         memory.taken_press = press
+    if jump and not lost:
+        memory.taken_cycle = cycle_saved
     if off is not None and not lost:
         memory.off_done = off
     _show(memory, plan.targets or [typical(settings, look, now, site)], now)
@@ -488,15 +495,16 @@ def daylight_due(svc: Services) -> bool:
     settings = svc.daylight.get_settings()
     if not settings.auto:
         return False
-    pressed, saved = svc.daylight.get_marks()
-    if pressed is not None and now - pressed < PRESS_SECONDS and svc.daylight.get_auto().taken_press != pressed:
+    pressed, saved, cycle_saved = svc.daylight.get_marks()
+    memory = svc.daylight.get_auto()
+    if _open(pressed, memory.taken_press, now) or _open(cycle_saved, memory.taken_cycle, now):
         return True
     # So is the off time.
     if settings.cycle is None or settings.cycle.off_at is None:
         return False
     site = site_of(svc)
-    off = _off_due(settings, pressed, saved, now, site) if site is not None else None
-    return off is not None and svc.daylight.get_auto().off_done != off
+    off = off_due(settings, pressed, saved, now, site) if site is not None else None
+    return off is not None and memory.off_done != off
 
 
 # Never log the event; it carries nothing but EventBridge's envelope anyway.

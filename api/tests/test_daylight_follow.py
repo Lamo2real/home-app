@@ -217,14 +217,14 @@ def test_only_the_chosen_rooms_and_each_lamp_within_its_reach() -> None:
     house = House(on("a", room="kitchen", mirek_range=(153, 280)), on("b", room="bedroom"))
     (cmd,) = house.run(rooms=["kitchen"])
     assert (cmd.light_id, cmd.mirek) == ("a", 280)
-    assert "b" not in house.memory
+    assert house.memory["b"].last is None
 
 
 def test_only_the_picked_lamps_even_at_dusk() -> None:
     house = House(on("a", room="kitchen"), on("b", room="bathroom", on=False), on("c", on=False))
     plan = decide(house.lamps.values(), {}, look(dusk=True, level=0.8), ["bathroom"], ["a", "c"])
     assert sorted(x.light_id for x in plan.commands) == ["a", "c"]
-    assert "b" not in plan.memory
+    assert plan.memory["b"].last is None
     assert decide(house.lamps.values(), {}, look(dusk=True, level=0.8), None, []).commands == []
 
 
@@ -346,3 +346,12 @@ def test_a_part_of_my_day_is_met_exactly() -> None:
     house.run(look(47, 300))
     assert house.run(look(50, 300)) == []
     assert sent(house.run(look(50, 300, settled=lambda _: True))) == [(50, 300)]
+
+
+def test_a_lamp_turned_off_by_hand_is_still_that_when_it_is_picked_again() -> None:
+    house = House(on("a", room="kitchen"))
+    house.run()
+    house.set(on=False)
+    house.run()
+    house.run(rooms=["bedroom"])
+    assert house.run(look(dusk=True), rooms=["kitchen"]) == []

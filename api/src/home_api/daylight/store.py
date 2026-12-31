@@ -2,7 +2,7 @@
 
 Items under the home's `HOME#<home>`:
 - `DAYLIGHT`        DaylightSettings as JSON in `doc`, `pressedAt` (epoch seconds: the last press of Automatic)
-                    and `offAtSaved` (epoch seconds: when the off time was last changed)
+                    `offAtSaved` and `cycleSaved` (epoch seconds: when the off time, and My day, last changed)
 - `DAYLIGHT#STATE`  the worker's memory as JSON in `doc`, and `lease` (epoch seconds): a run holds it while it acts
 - `DAYLIGHT#AUTO`   Automatic's memory as JSON in `doc` (CONTRACT v1.33); written under the same lease
 """
@@ -128,6 +128,7 @@ class AutoState:
     shown_mirek: int | None = None
     shown_at: float | None = None
     off_done: int | None = None  # the last off time that reached every lamp (v1.35)
+    taken_cycle: float | None = None  # the last change of My day that reached every lamp
 
     def held(self) -> list[str]:
         return sorted(k for k, m in self.lamps.items() if m.held)
@@ -157,6 +158,7 @@ class AutoState:
             "shownMirek": self.shown_mirek,
             "shownAt": self.shown_at,
             "offDone": self.off_done,
+            "takenCycle": self.taken_cycle,
         }
 
     @staticmethod
@@ -186,6 +188,7 @@ class AutoState:
             shown_mirek=whole("shownMirek"),
             shown_at=_num(doc, "shownAt"),
             off_done=whole("offDone"),
+            taken_cycle=_num(doc, "takenCycle"),
         )
 
 
@@ -210,9 +213,14 @@ class DaylightStore:
             return DaylightSettings()  # a damaged item turns the feature off rather than failing
 
     def put_settings(
-        self, settings: DaylightSettings, pressed_at: float | None = None, off_saved: float | None = None
+        self,
+        settings: DaylightSettings,
+        pressed_at: float | None = None,
+        off_saved: float | None = None,
+        cycle_saved: float | None = None,
     ) -> None:
-        """Save. `pressed_at` marks a press of Automatic, `off_saved` a new off time; else the stored ones stay."""
+        """Save. `pressed_at` marks a press of Automatic, `off_saved` a new off time, `cycle_saved` a changed My
+        day; else the stored ones stay."""
         update = "SET #d = :doc"
         values: dict[str, Any] = {":doc": {"S": json.dumps(settings.out(), separators=(",", ":"))}}
         if pressed_at is not None:
@@ -221,6 +229,9 @@ class DaylightStore:
         if off_saved is not None:
             update += ", offAtSaved = :off"
             values[":off"] = {"N": repr(float(off_saved))}
+        if cycle_saved is not None:
+            update += ", cycleSaved = :cycle"
+            values[":cycle"] = {"N": repr(float(cycle_saved))}
         self._db.update_item(
             TableName=self._table,
             Key=self._key(SK_SETTINGS),
@@ -233,14 +244,14 @@ class DaylightStore:
     def get_pressed_at(self) -> float | None:
         return self.get_marks()[0]
 
-    def get_marks(self) -> tuple[float | None, float | None]:
-        """When Automatic was last pressed, and when the off time was last changed."""
+    def get_marks(self) -> tuple[float | None, float | None, float | None]:
+        """When Automatic was last pressed, and when the off time and My day last changed."""
         item = self._db.get_item(TableName=self._table, Key=self._key(SK_SETTINGS), ConsistentRead=True).get("Item")
 
         def at(name: str) -> float | None:
             return float(item[name]["N"]) if item and name in item else None
 
-        return at("pressedAt"), at("offAtSaved")
+        return at("pressedAt"), at("offAtSaved"), at("cycleSaved")
 
     # ---- Automatic's memory ---------------------------------------------------------------------------
     def get_auto(self) -> AutoState:
@@ -301,6 +312,15 @@ class DaylightStore:
                 return False
             raise
         return True
+
+    def release_lease(self) -> None:
+        """Give the lease back with the memory as it was."""
+        self._db.update_item(
+            TableName=self._table,
+            Key=self._key(SK_STATE),
+            UpdateExpression="SET lease = :zero",
+            ExpressionAttributeValues={":zero": {"N": "0"}},
+        )
 
     def save_state(self, state: State) -> None:
         """Write the memory and give the lease back."""

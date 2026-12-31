@@ -160,7 +160,7 @@ export class HueApiProvider implements Provider {
   }
 
   getDaylight() { return this.request<DaylightResponse>('GET', '/daylight'); }
-  saveDaylight(settings: DaylightPut) { return this.request<DaylightResponse>('PUT', '/daylight', settings); }
+  saveDaylight(settings: DaylightPut, leaving = false) { return this.request<DaylightResponse>('PUT', '/daylight', settings, { outlive: leaving }); }
   findBuildings(site: Site) { return findBuildings(site); }
 
   async listPeople() { return (await this.request<PeopleResponse>('GET', '/users')).people; }

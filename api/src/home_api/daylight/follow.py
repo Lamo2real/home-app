@@ -282,7 +282,8 @@ def decide(
     room_ids: Iterable[str] | None,
     light_ids: Iterable[str] | None = None,
 ) -> Plan:
-    """Commands for this look. `memory` is not changed; lamps that are not picked are forgotten."""
+    """Commands for this look. `memory` is not changed; of a lamp that is not picked, only who
+    turned it off is remembered: picked again, it is still off by hand."""
     rooms = list(room_ids) if room_ids is not None else None
     picked = set(light_ids) if light_ids is not None else None
     out: dict[str, LampState] = dict(memory)
@@ -290,7 +291,8 @@ def decide(
     targets: list[tuple[float | None, int | None]] = []
     for lamp in lamps:
         if not selected(lamp, rooms, picked):
-            out.pop(lamp.id, None)
+            was = out.get(lamp.id, LampState())
+            out[lamp.id] = LampState(on=lamp.on, off_by_hand=not lamp.on and (was.off_by_hand or was.on))
             continue
         mem = out.get(lamp.id, LampState())
         if not lamp.reachable:

@@ -88,7 +88,8 @@ export interface Provider {
   /** Automatic lamps (CONTRACT v1.7, v1.33 `GET /api/daylight`): the settings and how today looks. */
   getDaylight(): Promise<DaylightResponse>;
   /** `PUT /api/daylight`. */
-  saveDaylight(settings: DaylightPut): Promise<DaylightResponse>;
+  /** `leaving`: the page is closing; the save goes on without it. */
+  saveDaylight(settings: DaylightPut, leaving?: boolean): Promise<DaylightResponse>;
   /**
    * The buildings the map knows around the site (docs/BUILDING.md): OpenStreetMap through Overpass, asked by the
    * browser directly; made-up ones in the demo. Throws BuildingSearchError when the map can't be reached.

@@ -12,12 +12,16 @@ from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 
+from botocore.exceptions import BotoCoreError, ClientError
+
 from home_api.clock import iso
-from home_api.daylight import follow, rooms, worker
+from home_api.daylight import curve, follow, rooms, worker
 from home_api.daylight.follow import LampState, Reading
 from home_api.daylight.plan import Lamp, Sent, selected
+from home_api.daylight.store import AutoState
 from home_api.hue.normalise import CORE_TYPES, normalise
-from home_api.models import CommandResult, DaylightSettings, LightCommand, Target
+from home_api.log import logger
+from home_api.models import XY, CommandResult, DaylightSettings, LightCommand, Target
 from home_api.services import Services
 
 LEASE_TRIES = 4
@@ -52,7 +56,8 @@ def _lit(mem: LampState, want: Sent, look: follow.Look) -> LampState:
         on_day=look.day if look.after_noon else mem.on_day,
         dusked=mem.dusked,
         press=mem.press,
-        off_day=mem.off_day,
+        # Switched on after the off time, before the worker came round: it stays on.
+        off_day=mem.off_day if look.off is None else look.off,
     )
 
 
@@ -111,16 +116,54 @@ def _on(
 
     parts: list[Part] = []
     left = list(ours)
-    if cmd.target.type == "grouped_light" and len(ours) > 1 and len(ours) == len(ids):
-        # All of the group: one command with the light most of them get, then the few that differ.
-        (brightness, mirek), _ = Counter(aims.values()).most_common(1)[0]
-        whole = Part(source, cmd.model_copy(update={"follow": None, "brightness": brightness, "mirek": mirek}))
-        for lamp in ours:
-            if aims[lamp.id] == (brightness, mirek):
-                add(whole, lamp)
-                left.remove(lamp)
-        parts.append(whole)
-    for lamp in left:
+    if cmd.target.type == "grouped_light" and len(ours) > 1:
+        # One command for all with the light most of them get, then the few that differ, and any other lamp of the group
+        # back to its own. A plug takes no light and a lamp without power hears nothing: neither stands in the way.
+        (brightness, mirek), most = Counter(aims.values()).most_common(1)[0]
+        lit = {x.id for x in ours}
+        others = [x for k in ids if k not in lit and (x := lamps.get(k)) and x.reachable and follow.follows(x)]
+        known = all(k in lamps for k in ids) and not any(x.effect for x in others)
+        if known and 1 + len(ours) - most + len(others) < len(ours):
+            whole = Part(source, cmd.model_copy(update={"follow": None, "brightness": brightness, "mirek": mirek}))
+            for lamp in ours:
+                if aims[lamp.id] == (brightness, mirek):
+                    add(whole, lamp)
+                    left.remove(lamp)
+                else:  # should its own command fail, this is what it was given, and the worker takes it from there
+                    given = follow.aim(lamp, brightness, mirek)
+                    whole.memory[lamp.id] = _lit(memory.get(lamp.id, LampState()), given, look)
+            parts.append(whole)
+            parts += [Part(source, _own(cmd, x)) for x in others]
+            return parts + _singly(source, cmd, left, aims, memory, look)
+    parts = _singly(source, cmd, left, aims, memory, look)
+    lit = {x.id for x in ours}
+    if cmd.target.type == "grouped_light" and any(k not in lit and not (k in lamps and lamps[k].on) for k in ids):
+        parts.append(Part(source, cmd))  # the lamps Automatic does not have; the others are on by now
+    return parts
+
+
+def _own(cmd: LightCommand, lamp: Lamp) -> LightCommand:
+    """On in the light it had: a lamp Automatic does not have, after its group's command."""
+    return LightCommand(
+        target=Target(type="light", id=lamp.id),
+        on=True,
+        brightness=max(1.0, lamp.brightness) if lamp.dimming else None,
+        mirek=lamp.mirek if lamp.color_mode == "ct" else None,
+        xy=XY(x=lamp.xy[0], y=lamp.xy[1]) if lamp.color_mode == "xy" and lamp.xy else None,
+        transition_ms=cmd.transition_ms,
+    )
+
+
+def _singly(
+    source: int,
+    cmd: LightCommand,
+    lamps: Sequence[Lamp],
+    aims: Mapping[str, tuple[float, int]],
+    memory: Mapping[str, LampState],
+    look: follow.Look,
+) -> list[Part]:
+    parts: list[Part] = []
+    for lamp in lamps:
         want = follow.aim(lamp, *aims[lamp.id])
         one = cmd.model_copy(
             update={
@@ -130,59 +173,123 @@ def _on(
                 "mirek": want.mirek,
             }
         )
-        part = Part(source, one)
-        add(part, lamp)
-        parts.append(part)
-    lit = {x.id for x in ours}
-    if cmd.target.type == "grouped_light" and any(k not in lit and not (k in lamps and lamps[k].on) for k in ids):
-        parts.append(Part(source, cmd))  # the lamps Automatic does not have; the others are on by now
+        mem = _lit(memory.get(lamp.id, LampState()), want, look)
+        parts.append(Part(source, one, {lamp.id: mem}, {lamp.id: want}))
     return parts
 
 
 def press(svc: Services, commands: list[LightCommand], send: Send) -> list[CommandResult]:
-    """Send the commands, as Automatic has them when it is on. Whatever is missing for that: as they are."""
+    """Send the commands, as Automatic has them when it is on. The lamps come first: a switch off goes out before
+    anything is read, and whatever goes wrong in what is remembered never fails a press."""
     if not concerns(commands):
         return send(commands)
-    settings = svc.daylight.get_settings()
-    site = worker.site_of(svc) if settings.auto else None
-    entries = svc.hue_cache.mem.entries
-    if site is not None:
-        svc.hue_cache.sync()
-    if site is None or any(t not in entries for t in CORE_TYPES if t != "bridge"):
-        return send(commands)
-    # Off goes to the lamps first, and is written down after: nothing in the light for now depends on it.
-    early = send(commands) if all(c.on is False for c in commands) else None
-    if not _lease(svc):
-        return early if early is not None else send(commands)
-    state = svc.daylight.get_state()
+    if all(c.on is False for c in commands):
+        results = send(commands)
+        _quietly(lambda: _remember_off(svc, commands, results))
+        return results
+    sent: list[list[CommandResult]] = []
+
+    def once(cmds: list[LightCommand]) -> list[CommandResult]:
+        sent.append([])  # from here on nothing is sent a second time
+        sent[-1] = send(cmds)
+        return sent[-1]
+
     try:
-        home = normalise({k: e.data for k, e in entries.items()}, iso(svc.clock.now()))
-        lamps = {str(x["id"]): Lamp.from_light(x) for x in home["lights"]}
-        groups = {
-            g["groupedLightId"]: g["lightIds"]
-            for g in [*home["rooms"], *home.get("hueZones", [])]
-            if "groupedLightId" in g
-        }
-        if every := home.get("allGroupedLightId"):
-            groups[every] = list(lamps)
+        return _press_on(svc, commands, once)
+    except (ClientError, BotoCoreError, ValueError, KeyError) as exc:
+        if sent:
+            raise
+        logger.warning("daylight switch failed", extra={"errorType": type(exc).__name__})
+        return send(commands)
+
+
+def _quietly(what: Callable[[], None]) -> None:
+    try:
+        what()
+    except Exception as exc:  # the lamps have done what was asked; the worker sees the rest at its next look
+        logger.warning("daylight switch not remembered", extra={"errorType": type(exc).__name__})
+
+
+def _press_on(svc: Services, commands: list[LightCommand], send: Send) -> list[CommandResult]:
+    settings = svc.daylight.get_settings()
+    if not settings.auto:
+        return send(commands)
+    layout = svc.store.get_layout()
+    site = worker.site_in(layout)
+    svc.hue_cache.sync()
+    home = _home(svc)
+    if site is None or home is None:
+        return send(commands)
+    if not _lease(svc):
+        return send([_as_it_was(c, settings) for c in commands])
+    try:
+        now = svc.clock.now()
         memory = svc.daylight.get_auto()
-        world = worker.world_now(memory, worker.sky_reader(svc), svc.clock.now(), site, settings.time_zone)
-        windows = rooms.read(svc.store.get_layout(), site.north_deg)
-        look = worker.lamp_look(settings, world, windows, svc.clock.now(), site)
-        parts = plan(commands, lamps, groups, memory.lamps, look, settings)
-        results = early if early is not None else send([p.command for p in parts])
-        for part, result in zip(parts, results, strict=True):
-            if result["ok"]:
-                memory.lamps.update(part.memory)
-        memory.last_command_at = svc.clock.now()
-        svc.daylight.save_auto(memory)
-        return _answers(commands, parts, results)
+        world = worker.world_now(memory, worker.sky_reader(svc), now, site, settings.time_zone)
+        look = worker.lamp_look(settings, world, rooms.read(layout, site.north_deg), now, site)
+        if settings.cycle is not None and settings.cycle.off_at is not None:
+            pressed, saved, _ = svc.daylight.get_marks()
+            look = replace(look, off=worker.off_due(settings, pressed, saved, now, site))
+        parts = plan(commands, *home, memory.lamps, look, settings)
+        results = send([p.command for p in parts])
+        _quietly(lambda: _keep(svc, memory, parts, results))
     finally:
-        svc.daylight.save_state(state)  # gives the lease back
+        _quietly(svc.daylight.release_lease)
+    return _answers(commands, parts, results)
 
 
-def _lease(svc: Services) -> bool:
-    for i in range(LEASE_TRIES):
+def _remember_off(svc: Services, commands: list[LightCommand], results: list[CommandResult]) -> None:
+    settings = svc.daylight.get_settings()
+    home = _home(svc) if settings.auto else None
+    if home is None or not _lease(svc, tries=1):  # busy: the worker sees it off, and by whose hand, by itself
+        return
+    try:
+        memory = svc.daylight.get_auto()
+        day = curve.local_time(svc.clock.now(), settings.time_zone, 0.0)[1]
+        look = follow.Look(lambda _: (0.0, 0), None, 0.0, day, False)
+        _keep(svc, memory, plan(commands, *home, memory.lamps, look, settings), results)
+    finally:
+        svc.daylight.release_lease()
+
+
+def _keep(svc: Services, memory: AutoState, parts: Sequence[Part], results: Sequence[CommandResult]) -> None:
+    for part, result in zip(parts, results, strict=True):
+        if result["ok"]:
+            memory.lamps.update(part.memory)
+    memory.last_command_at = svc.clock.now()
+    svc.daylight.save_auto(memory)
+
+
+def _as_it_was(cmd: LightCommand, settings: DaylightSettings) -> LightCommand:
+    """The worker is busy. On as it was when it went off: any other light would say somebody chose it, and the next look
+    gives it the light for now."""
+    if not _plain(cmd) or cmd.target.type != "light":
+        return cmd
+    if settings.light_ids is not None and cmd.target.id not in settings.light_ids:
+        return cmd
+    return cmd.model_copy(update={"brightness": None, "mirek": None})
+
+
+def _home(svc: Services) -> tuple[dict[str, Lamp], dict[str, Sequence[str]]] | None:
+    """The lamps and Hue's groups as last read; None before the first reading."""
+    entries = svc.hue_cache.mem.entries
+    if any(t not in entries for t in CORE_TYPES if t != "bridge"):
+        svc.hue_cache.sync()
+        entries = svc.hue_cache.mem.entries
+        if any(t not in entries for t in CORE_TYPES if t != "bridge"):
+            return None
+    home = normalise({k: e.data for k, e in entries.items()}, iso(svc.clock.now()))
+    lamps = {str(x["id"]): Lamp.from_light(x) for x in home["lights"]}
+    groups: dict[str, Sequence[str]] = {
+        g["groupedLightId"]: g["lightIds"] for g in [*home["rooms"], *home.get("hueZones", [])] if "groupedLightId" in g
+    }
+    if every := home.get("allGroupedLightId"):
+        groups[every] = list(lamps)
+    return lamps, groups
+
+
+def _lease(svc: Services, tries: int = LEASE_TRIES) -> bool:
+    for i in range(tries):
         if i:
             svc.clock.sleep(LEASE_WAIT)
         if svc.daylight.take_lease():

@@ -201,9 +201,8 @@ def test_a_room_of_followed_lamps_is_one_command_and_a_mixed_one_is_not() -> Non
     assert whole.command.target.type == "grouped_light" and whole.command.brightness == 70
     assert set(whole.memory) == {"a", "b"}
     own = Look(lambda x: (20, 454) if x.id == "b" else (70, 360), None, 1.0, 5, True)
-    assert [p.command.target.id for p in planned(on("g", "grouped_light"), [lamp("a"), lamp("b")], look=own)] in (
-        ["g", "b"], ["g", "a"],
-    )  # fmt: skip
+    each = planned(on("g", "grouped_light"), [lamp("a"), lamp("b")], look=own)
+    assert [(p.command.target.id, p.command.brightness) for p in each] == [("a", 70), ("b", 20)]
     mixed = planned(on("g", "grouped_light"), [lamp("a"), lamp("other")])
     assert [p.command.target.id for p in mixed] == ["a", "g"] and mixed[1].command.brightness is None
 
@@ -243,3 +242,71 @@ def test_the_worker_module_has_one_place_that_says_what_a_lamp_gets(svc: Service
     site = worker.site_of(svc)
     assert site is not None
     assert worker.typical(settings, at(1), ts("2026-12-13T00:00:00"), site) == (10, 454)
+
+
+def test_exactly_four_hours_awake_is_enough_at_every_time() -> None:
+    for m in range(0, 1440, 5):
+        hhmm = [f"{t // 60 % 24:02d}:{t % 60:02d}" for t in (m, m + 240)]
+        day(morningAt=hhmm[0], nightAt=hhmm[1])
+
+
+def test_one_lamp_without_power_or_a_plug_keeps_the_room_one_command() -> None:
+    settings = PICKED.model_copy(update={"light_ids": [*"abcdefgh"]})
+    lamps = {x: lamp(x) for x in "abcdefgh"}
+    lamps["c"] = lamp("c", reachable=False)
+    lamps["d"] = lamp("d", dimming=False, ct=False)
+    lamps["z"] = lamp("z", brightness=30.0, mirek=400, color_mode="ct")  # not picked
+    parts = switch.plan([on("g", "grouped_light")], lamps, {"g": list(lamps)}, {}, LOOK, settings)
+    assert [p.command.target.id for p in parts] == ["g", "z"]
+    assert (parts[1].command.brightness, parts[1].command.mirek) == (30, 400) and not parts[1].memory
+    assert "c" not in parts[0].memory
+
+
+def test_a_lamp_whose_own_command_fails_is_still_automatics() -> None:
+    own = Look(lambda x: (20, 454) if x.id == "b" else (70, 360), None, 1.0, 5, True)
+    settings = PICKED.model_copy(update={"light_ids": [*"abc"]})
+    lamps = {x: lamp(x) for x in "abc"}
+    whole, _ = switch.plan([on("g", "grouped_light")], lamps, {"g": [*"abc"]}, {}, own, settings)
+    assert whole.memory["b"].last == Sent(70, 360) and "b" not in whole.lights
+
+
+def test_switched_on_just_after_the_off_time_it_stays_on() -> None:
+    late = Look(lambda _: (10, 454), None, 1.0, 5, True, off=9)
+    (part,) = planned(on(), [lamp("a")], look=late)
+    assert part.memory["a"].off_day == 9
+
+
+def test_a_change_while_the_worker_is_busy_is_on_the_lamps_within_a_minute(svc: Services, clock: FakeClock) -> None:
+    my_home(svc, sunDims=False)
+    clock.t = ts("2026-12-13T18:00:00")
+    port = FakeLamps([lamp("a", on=True)])
+    run_once(svc, lambda: port, clear_sky)
+    parts = {**DAY["parts"], "evening": {"brightness": 10, "mirek": 370}}
+    new = svc.daylight.get_settings().model_copy(update={"cycle": day(parts=parts)})
+    svc.daylight.put_settings(new, cycle_saved=clock.now())
+    clock.advance(60)
+    assert daylight_due(svc)
+    run_once(svc, lambda: port, clear_sky)
+    assert port.lamps["a"].brightness == 10 and not daylight_due(svc)
+
+
+def test_busy_a_switch_on_says_no_light_of_its_own(svc: Services) -> None:
+    cmd = switch._as_it_was(on(brightness=30), PICKED)
+    assert cmd.on and cmd.brightness is None
+    assert switch._as_it_was(on("other", brightness=30), PICKED).brightness == 30
+
+
+def test_trouble_with_what_is_remembered_never_fails_a_press(svc: Services, monkeypatch: pytest.MonkeyPatch) -> None:
+    def broken(*_: Any, **__: Any) -> None:
+        raise ValueError("no database")
+
+    sent: list[list[LightCommand]] = []
+
+    def send(commands: list[LightCommand]) -> list[CommandResult]:
+        sent.append(commands)
+        return [{"target": {"type": "light", "id": "a"}, "ok": True} for _ in commands]
+
+    monkeypatch.setattr(svc.daylight, "get_settings", broken)
+    off = LightCommand.model_validate({"target": {"type": "light", "id": "a"}, "on": False})
+    assert switch.press(svc, [off], send)[0]["ok"] and switch.press(svc, [on()], send)[0]["ok"]
+    assert len(sent) == 2

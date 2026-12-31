@@ -11,7 +11,7 @@ import { DEFAULT_CYCLE, hhmmOf, lightAt, PART_NAMES, partLight, partNow, PARTS, 
 import { askForCard, askForPick, colourWords, DEFAULT_DAYLIGHT, lampRows, needsPick, picked } from '../../lib/daylight';
 import { daySky, firstOff, minutesOf, timeOf, typed, type Handle } from '../../lib/day-circle';
 import { TimeKeys } from '../automations/parts';
-import { navigate, useApp } from '../context';
+import { navigate, useApp, useAppStore } from '../context';
 import { Opal, useGlow } from '../parts/lamp';
 import { NumberPad } from '../parts/NumberPad';
 import { useDaylight, useDaylightSave } from '../useDaylight';
@@ -27,11 +27,13 @@ type Edit = { what: string; make: (c: DayCycle) => DayCycle };
 const cap = (s: string) => s[0]!.toUpperCase() + s.slice(1);
 
 /** One change being made: the screen shows it at once, and it is saved when the hand lets go or the keys rest. */
-function useEdit(save: (make: Edit['make']) => void) {
+function useEdit(save: (make: Edit['make']) => void, leave: (make: Edit['make']) => void) {
   const [edit, setEdit] = useState<Edit | null>(null);
   const now = useRef<Edit | null>(null), held = useRef(false), timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const saver = useRef(save);
   saver.current = save;
+  const leaver = useRef(leave);
+  leaver.current = leave;
   const drop = useCallback(() => { clearTimeout(timer.current); now.current = null; setEdit(null); }, []);
   const keep = useCallback(() => {
     held.current = false;
@@ -49,9 +51,11 @@ function useEdit(save: (make: Edit['make']) => void) {
   const hold = useCallback(() => { held.current = true; }, []);
   // Leaving the screen, or the app, saves what was not saved yet.
   useEffect(() => {
-    window.addEventListener('pagehide', keep);
-    return () => { window.removeEventListener('pagehide', keep); keep(); };
-  }, [keep]);
+    // A closing page has time for one request, not for reading the settings first.
+    const closing = () => { const e = now.current; drop(); if (e) leaver.current(e.make); };
+    window.addEventListener('pagehide', closing);
+    return () => { window.removeEventListener('pagehide', closing); keep(); };
+  }, [keep, drop]);
   return { edit, change, keep, hold, drop };
 }
 
@@ -70,6 +74,7 @@ function useNow(): Date {
 export function MyDay() {
   const H = useHeading();
   const id = useId();
+  const store = useAppStore();
   const { data, failed, take } = useDaylight();
   const { save, saving, trouble } = useDaylightSave(data, take);
   const site = useApp((s) => s.layout.site);
@@ -83,7 +88,9 @@ export function MyDay() {
   const whites = useMemo(() => `linear-gradient(90deg, ${Array.from({ length: 8 }, (_, i) => white(153 + (347 * i) / 7)).join(', ')})`, [white]);
 
   const saveCycle = (make: Edit['make']) => void save((s) => ({ ...s, cycle: make(s.cycle ?? DEFAULT_CYCLE) }));
-  const { edit, change, keep, hold, drop } = useEdit(saveCycle);
+  const { edit, change, keep, hold, drop } = useEdit(saveCycle, (make) => {
+    if (data) void store.provider.saveDaylight({ ...data.settings, cycle: make(data.settings.cycle ?? DEFAULT_CYCLE), timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }, true).catch(() => {});
+  });
   /** The part chosen; until one is, the one it is now. */
   const [chosen, setChosen] = useState<DayPart | null>(null);
   /** The lamp chosen (its row's key); null is every lamp. */
