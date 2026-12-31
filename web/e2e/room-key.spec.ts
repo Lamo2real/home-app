@@ -39,7 +39,13 @@ test('one press on the key at a room’s name turns the room off, and again on; 
   }
   await page.screenshot({ path: `${SHOTS}/room-key-${info.project.name}.png` });
 
-  await living.click();
+  // Held down it stays under the finger.
+  const box = (await living.boundingBox())!;
+  await page.mouse.move(box.x + 24, box.y + 24);
+  await page.mouse.down();
+  const held = (await living.boundingBox())!;
+  expect(Math.hypot(held.x - box.x, held.y - box.y)).toBeLessThan(2);
+  await page.mouse.up();
   await expect(living).toHaveAttribute('aria-checked', 'false');
   expect(await lit(page, 'Living room')).toBe(0);
   expect(await lit(page, 'Dining')).toBe(1); // no other room

@@ -19,8 +19,9 @@
   .leaflet-bar a:hover { background: var(--groove); }
 }
 
-/* Pressed: it gives way a little, at once. `scale` on its own, so a control's own move stays. */
-:is(button, summary, a[href], [role='button'], label:has(> input[type='file'], > input[type='checkbox'])):where(:not(:disabled, [aria-disabled='true'], .hotspot, .room-tag, .switch, .plan-tool)):active { scale: 0.975; }
+/* Pressed: it gives way a little, at once. `scale` on its own, so a control's own move stays. What stands on the home by
+   a move of its own (a lamp, a room's name, its light key) is left out: the move would shrink too, and it would slip away. */
+:is(button, summary, a[href], [role='button'], label:has(> input[type='file'], > input[type='checkbox'])):where(:not(:disabled, [aria-disabled='true'], .hotspot, .room-tag, .room-key, .switch, .plan-tool)):active { scale: 0.975; }
 :is(.nav-item, .side-room-btn, .set-row-btn, .toggle-row, .person-row, summary, .light-row-btn, .plan-list-btn):where(:not(:disabled)):active { scale: 0.985; background-color: var(--groove); }
 :is(.plan-tool, .plan-icon-btn, .leaflet-bar a):where(:not(:disabled)):active { scale: 0.94; }
 .slider:active:where(:not(:disabled))::-webkit-slider-thumb { outline: 3px solid var(--focus); }
