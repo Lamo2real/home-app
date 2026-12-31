@@ -3,6 +3,7 @@
  * then its scenes, lamps, switches and clock in the owner's order. The same address also carries the Rooms page's own
  * pages (`/rooms/new-room`, `new-group`, `order`, `hidden`), so Back works on each.
  */
+import { bulbsOf, lampName, lampOf } from '../../lib/bulbs';
 import { ArrowUpDown, ChevronLeft, ListChecks, Pencil } from 'lucide-react';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
@@ -198,6 +199,7 @@ function LampsPart({ group }: { group: Group }) {
   const store = useAppStore();
   const home = useApp((s) => s.home);
   const lightOrder = useApp((s) => s.prefs.lightOrder);
+  const fixtures = useApp((s) => s.layout.fixtures);
   const [mode, setMode] = useState<'list' | 'order' | 'several'>('list');
   const ids = home ? groupLamps(home, group, { lightOrder }).map((l) => l.id) : [];
   const sum: RoomSum = useRoomSum(ids);
@@ -206,8 +208,9 @@ function LampsPart({ group }: { group: Group }) {
   if (mode === 'order') {
     return (
       <>
-        <OrderList label="Lamps" items={sum.views.map((v) => ({ id: v.light.id, name: v.light.name }))}
-          onOrder={(next) => void store.prefs.edit(setLightOrder(group.id, next))} />
+        <OrderList label="Lamps" items={sum.rows.map((v) => ({ id: v.light.id, name: lampName(fixtures, v.light) }))}
+          // The other bulbs of a joined lamp go along behind its first.
+          onOrder={(next) => void store.prefs.edit(setLightOrder(group.id, next.flatMap((id) => { const f = lampOf(fixtures, id); return f ? bulbsOf(f).filter((x) => ids.includes(x)).sort((a, b) => Number(b === id) - Number(a === id)) : [id]; })))} />
         <Done onClick={() => setMode('list')} />
       </>
     );
@@ -215,7 +218,7 @@ function LampsPart({ group }: { group: Group }) {
   return (
     <>
       <div className="light-rows">
-        {sum.rows.map((v, i) => <LampRow key={v.light.id} v={v} index={i} label={`${v.light.name}, ${group.name}`} />)}
+        {sum.rows.map((v, i) => <LampRow key={v.light.id} v={v} index={i} label={`${lampName(fixtures, v.light)}, ${group.name}`} />)}
       </div>
       {sum.views.length > 1 && (
         <div className="rooms-keys">

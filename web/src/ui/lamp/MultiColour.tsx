@@ -1,8 +1,9 @@
 /**
  * Several lamps at once (`store.setLamps`, docs/LOOK.md "The lamp panel"): tick them, then how bright, how warm and a
- * colour for those. Content only: it takes the place of what is in the plate it was opened from.
+ * colour for those; or join them into one lamp (JoinLamps.tsx). Content only: it takes the place of what is in the plate
+ * it was opened from.
  */
-import { ArrowRight, Square, SquareCheck } from 'lucide-react';
+import { ArrowRight, Link2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { GroupId, Light, LightTarget, XY } from '../../../../shared/contract';
 import { kelvinToLampMirek, mirekToShownKelvin } from '../../lib/color';
@@ -11,12 +12,12 @@ import { runningEffect } from '../../lib/scenes';
 import { useApp, useAppStore, viewLight } from '../context';
 import { isBead, nearestBead } from '../look/words';
 import { ColourBeads } from '../parts/ColourBeads';
-import { useGlow } from '../parts/lamp';
 import { BrightBlock, WarmBlock, warmNote, WHITE_ONLY } from '../parts/light-keys';
 import { NumberPad } from '../parts/NumberPad';
-import { LampMark } from '../parts/room';
 import { noteUndo } from '../undo-note';
+import { JoinLamps } from './JoinLamps';
 import { PageHead } from './PageHead';
+import { picksOf, TickRow } from './TickRow';
 import { SceneColourRow, useSceneColours } from './SceneColours';
 
 export type MultiColourProps = {
@@ -56,22 +57,24 @@ export function MultiColour({ groupId, onClose }: MultiColourProps) {
   const prefs = useApp((s) => s.prefs);
   const pending = useApp((s) => s.pending);
   const failed = useApp((s) => s.failed);
-  const glow = useGlow();
+  const layout = useApp((s) => s.layout);
   const [ticked, setTicked] = useState<string[]>([]);
-  const [step, setStep] = useState<'pick' | 'set'>('pick');
+  const [step, setStep] = useState<'pick' | 'set' | 'join'>('pick');
   const [pad, setPad] = useState<'bright' | 'warm' | null>(null);
   const offered = useSceneColours(groupId, groupId);
 
   const group = home ? groupById(home, prefs, groupId) : undefined;
   const lamps = home && group ? groupLamps(home, group, prefs) : [];
-  const views = lamps.map((l) => viewLight({ home, pending, failed }, l.id)!);
-  const picked = views.filter((v) => ticked.includes(v.light.id) && v.light.reachable);
-  const n = picked.length;
+  // One row for each lamp: lamps joined as one are ticked, counted and set as one.
+  const picks = home ? picksOf(lamps.map((l) => l.id), (id) => viewLight({ home, pending, failed, layout }, id), layout.fixtures) : [];
+  const chosen = picks.filter((p) => ticked.includes(p.key) && p.reachable);
+  const picked = chosen.flatMap((p) => p.views).filter((v) => v.light.reachable);
+  const n = chosen.length;
 
   const send = (ask: Ask) => {
-    const now = store.get().home?.lights.filter((l) => ticked.includes(l.id)) ?? [];
+    const now = store.get().home?.lights.filter((l) => picked.some((v) => v.light.id === l.id)) ?? [];
     const targets = askTargets(now, ask);
-    const done = Object.keys(targets).length;
+    const done = chosen.filter((p) => p.ids.some((id) => targets[id])).length;
     if (!done) return;
     store.setLamps(targets);
     const what = ask.brightness !== undefined ? `${ask.brightness} % bright` : ask.kelvin !== undefined ? `${ask.kelvin} K` : nearestBead(ask.xy!).name.toLowerCase();
@@ -88,7 +91,7 @@ export function MultiColour({ groupId, onClose }: MultiColourProps) {
   useEffect(() => rest, []);
 
   // Esc goes back a step before the plate closes. The number pad has its own.
-  const back = () => (step === 'set' ? setStep('pick') : onClose());
+  const back = () => (step === 'pick' ? onClose() : setStep('pick'));
   const esc = useRef(back);
   esc.current = back;
   useEffect(() => {
@@ -124,14 +127,21 @@ export function MultiColour({ groupId, onClose }: MultiColourProps) {
     );
   }
 
+  if (step === 'join' && n > 1) {
+    return <JoinLamps groupId={groupId} lightIds={chosen.flatMap((p) => p.ids)} onClose={(done) => (done ? onClose() : setStep('pick'))} />;
+  }
+
   if (step === 'set' && n) {
-    const part = (able: number, can: string) => (able && able < n ? `Only ${able} of these ${count(n)} ${can}.` : null);
+    const part = (able: typeof picked, can: string) => {
+      const some = chosen.filter((p) => p.views.some((v) => able.includes(v))).length;
+      return some && some < n ? `Only ${some} of these ${count(n)} ${can}.` : null;
+    };
     return (
       <div className="lamp-multi">
-        <PageHead key="set" title={count(n)} name={picked.map((v) => v.light.name).join(', ')} onBack={back} />
+        <PageHead key="set" title={count(n)} name={chosen.map((p) => p.name).join(', ')} onBack={back} />
         <BrightBlock
           value={brightness || 1} off={!lit.length} mixed={spread(lit.map((v) => v.shown.brightness), 1)} light={{ xy: colour, mirek: picked[0]?.shown.mirek }}
-          disabled={!dims.length} why={dims.length ? part(dims.length, 'can get brighter') : 'These lamps only switch on and off.'}
+          disabled={!dims.length} why={dims.length ? part(dims, 'can get brighter') : 'These lamps only switch on and off.'}
           onKey={(v) => now({ brightness: v })} onSlide={(v) => soon({ brightness: v })} onType={() => setPad('bright')}
         />
         <WarmBlock
@@ -142,37 +152,30 @@ export function MultiColour({ groupId, onClose }: MultiColourProps) {
         <div className="light-set">
           <h3 className="light-set-title">Colour</h3>
           <SceneColourRow offered={offered} value={colour} disabled={!colours.length} onPick={(xy) => now({ xy })} />
-          <ColourBeads value={colour} disabled={!colours.length} why={colours.length ? part(colours.length, 'can show colour') : WHITE_ONLY}
+          <ColourBeads value={colour} disabled={!colours.length} why={colours.length ? part(colours, 'can show colour') : WHITE_ONLY}
             onPick={(xy) => soon({ xy })} onWhite={(k) => now({ kelvin: k })} />
         </div>
       </div>
     );
   }
 
-  const able = views.filter((v) => v.light.reachable).map((v) => v.light.id);
+  const able = picks.filter((p) => p.reachable).map((p) => p.key);
   const all = !!able.length && able.every((id) => ticked.includes(id));
   return (
     <div className="lamp-multi">
       <PageHead key="pick" title="Pick several lamps" name={group?.name ?? ''} onBack={back} />
       <button type="button" className="btn" disabled={!able.length} onClick={() => setTicked(all ? [] : able)}>{all ? 'Untick all' : 'Tick all'}</button>
       <div className="lamp-list">
-        {views.map((v) => {
-          const on = ticked.includes(v.light.id) && v.light.reachable;
-          const Box = on ? SquareCheck : Square;
-          return (
-            <button key={v.light.id} type="button" role="checkbox" aria-checked={on} className="btn lamp-choice lamp-tick" disabled={!v.light.reachable}
-              onClick={() => setTicked(on ? ticked.filter((id) => id !== v.light.id) : [...ticked, v.light.id])}>
-              <Box size={24} aria-hidden="true" />
-              <LampMark light={v.light} on={v.shown.on && v.light.reachable} glow={glow(v.shown)} />
-              <span>{v.light.name}{!v.light.reachable && <small> Not answering</small>}</span>
-            </button>
-          );
+        {picks.map((p) => {
+          const on = ticked.includes(p.key) && p.reachable;
+          return <TickRow key={p.key} pick={p} on={on} disabled={!p.reachable} onPress={() => setTicked(on ? ticked.filter((id) => id !== p.key) : [...ticked, p.key])} />;
         })}
       </div>
       <button type="button" className="btn primary" disabled={!n} onClick={() => setStep('set')}>
         {n ? `Next: set ${count(n)}` : 'Next'} <ArrowRight size={18} aria-hidden="true" />
       </button>
       {!n && <p className="light-why">Tick at least 1 lamp.</p>}
+      {n > 1 && <button type="button" className="btn" onClick={() => setStep('join')}><Link2 size={18} aria-hidden="true" /> Join them into one lamp</button>}
     </div>
   );
 }

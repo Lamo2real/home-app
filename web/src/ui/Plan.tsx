@@ -1,4 +1,4 @@
-import { lampOf } from '../lib/bulbs';
+import { lampName, lampOf } from '../lib/bulbs';
 import {
   AppWindow, BrickWall, SquareDashedMousePointer, DoorOpen, Image as ImageIcon, Lamp, Magnet, MousePointer2, Redo2, Scan, Sofa, Square, Undo2,
 } from 'lucide-react';
@@ -188,7 +188,7 @@ export function PlanPage() {
   // How many pieces and lamps are inside a wall or each other: offered a fix, once nothing is being dragged.
   const overlapping = useMemo(() => new Set(clashes(layout).flatMap((c) => (c.b ? [c.a, c.b] : [c.a])).map(thingKey)).size, [layout]);
   const [held, setHeld] = useState(false);
-  const lightNames = useMemo(() => new Map((home?.lights ?? []).map((l) => [l.id, l.name])), [home]);
+  const lightNames = useMemo(() => new Map((home?.lights ?? []).map((l) => [l.id, lampName(layout.fixtures, l)])), [home, layout.fixtures]);
   const onKey = (home?.lights ?? []).filter((l) => l.on).map((l) => l.id).join('|');
   const lightsOn = useMemo(() => new Set(onKey.split('|')), [onKey]);
 

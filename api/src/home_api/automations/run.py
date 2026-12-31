@@ -19,6 +19,7 @@ from home_api.automations.steps import (
     commands,
     differs,
     fit,
+    offs,
     progress,
     resolve,
     sleep_values,
@@ -64,6 +65,7 @@ MISSED = "Lumen couldn't do this in time, so it is switched off."
 PART = "Some lamps didn't change. Check they have power, then press Play now again."
 
 Look = StateLook | LightsLook | HueSceneLook
+Pairs = list[tuple[list[str], LightCommand]]  # commands, each with the lamps it covers
 
 
 class Capped(Exception):
@@ -107,6 +109,8 @@ class Entry:
     checked: float = 0.0
     fails: int = 0  # day: how often in a row the bridge did not answer
     retry: float = 0.0  # day: not asked again before this
+    # Saved again after it had begun: {"key": which start, "ids": the lamps switched off then}. Not a second time.
+    offed: dict[str, Any] | None = None
     last_run_at: float | None = None
     last_error: str | None = None
 
@@ -121,6 +125,7 @@ class Entry:
             "checked": self.checked,
             "fails": self.fails,
             "retry": self.retry,
+            "offed": self.offed,
             "lastRunAt": self.last_run_at,
             "lastError": self.last_error,
         }
@@ -129,7 +134,7 @@ class Entry:
     def from_json(doc: Any) -> Entry:
         if not isinstance(doc, dict):
             return Entry()
-        run, memory = doc.get("run"), doc.get("memory")
+        run, memory, offed = doc.get("run"), doc.get("memory"), doc.get("offed")
         return Entry(
             since=float(doc.get("since") or 0.0),
             stamp=float(doc.get("stamp") or 0.0),
@@ -140,6 +145,7 @@ class Entry:
             checked=float(doc.get("checked") or 0.0),
             fails=int(doc.get("fails") or 0),
             retry=float(doc.get("retry") or 0.0),
+            offed=dict(offed) if isinstance(offed, dict) else None,
             last_run_at=doc.get("lastRunAt"),
             last_error=doc.get("lastError"),
         )
@@ -171,7 +177,17 @@ def _whole(auto: Automation) -> dict[str, Any]:
     """Every setting but the name, those left out of the request too, so that two alike compare equal."""
     data = auto.model_dump(by_alias=True, mode="json")
     data.pop("name", None)
+    if not data["targets"].get("offLightIds"):
+        data["targets"].pop("offLightIds", None)
     return data
+
+
+def _offed(old: Automation, entry: Entry) -> dict[str, Any] | None:
+    """The lamps `old` has switched off at the start it is in, so that saving it again leaves them alone."""
+    begun = entry.slot if isinstance(old, DayAutomation) else (entry.run or {}).get("at")
+    if begun is None:
+        return entry.offed  # saved twice before a tick
+    return {"key": begun, "ids": old.targets.off_light_ids} if old.targets.off_light_ids else None
 
 
 def _without_colours(auto: Automation) -> dict[str, Any]:
@@ -205,7 +221,7 @@ def saved_again(old: Automation, new: Automation, entry: Entry, now: float, site
             kept.memory = {light_id: m for light_id, m in entry.memory.items() if m.get("hands")}
             kept.checked = 0.0
         return True, kept
-    fresh = Entry(since=now, stamp=now)
+    fresh = Entry(since=now, stamp=now, offed=_offed(old, entry))
     run = entry.run or {}
     if new.enabled and old.kind == new.kind and run.get("offAt") is not None and run.get("at") is not None:
         off_at = _off_at(new, run["at"], site)
@@ -348,17 +364,28 @@ class Engine:
     def _lamps(self, targets: AutoTargets) -> list[LightOut]:
         return resolve(self._read(), self.zones, targets)
 
-    def _send(self, pairs: list[tuple[list[str], LightCommand]], must: bool = True) -> set[str]:
-        """The lamps that took their command. None at all: `HueDown`, so the event is tried again, unless not `must`."""
-        if not pairs:
+    def _send(self, pairs: Pairs, must: bool = True, first: Pairs | None = None) -> set[str]:
+        """The lamps that took their command. None at all: `HueDown`, so the event is tried again, unless not `must`.
+        `first`: the lamps that go off. They are sent before the others, and one of them that answers does not make
+        up for `pairs` that all refused."""
+        first = first or []
+        every = [*first, *pairs]
+        if not every:
             return set()
-        self._ask(len(pairs))
-        oks = self.port.send([cmd for _, cmd in pairs])
-        if must and not any(oks):
+        self._ask(len(every))
+        oks = self.port.send([cmd for _, cmd in every])
+        if must and not any(oks[len(first) :] if pairs else oks):
             raise HueDown("commands failed")
-        taken = {light_id for (ids, _), ok in zip(pairs, oks, strict=True) if ok for light_id in ids}
-        self._unreached |= {light_id for ids, _ in pairs for light_id in ids} - taken
+        taken = {light_id for (ids, _), ok in zip(every, oks, strict=True) if ok for light_id in ids}
+        self._unreached |= {light_id for ids, _ in every for light_id in ids} - taken
         return taken
+
+    def _offs(self, auto: Automation, entry: Entry, key: float | str | None = None) -> Pairs:
+        """The commands for the lamps that go off as `auto` starts. `key`: which start this is (`Entry.offed`)."""
+        if not auto.targets.off_light_ids:
+            return []
+        was = entry.offed or {}
+        return offs(self._read(), auto.targets, was.get("ids", ()) if key is not None and was.get("key") == key else ())
 
     # ---- looks ----------------------------------------------------------------------------------------
     def _look_values(self, look: Look, lamps: list[LightOut]) -> dict[str, Values]:
@@ -368,23 +395,47 @@ class Engine:
         elif isinstance(look, LightsLook):
             wanted = {light_id: dump(target) for light_id, target in look.lights.items()}
         else:
-            with self._reading():
-                wanted = self.port.scene(look.scene_id)
+            wanted = self._scene(look) if lamps else {}
+        return self._fitted(wanted, lamps)
+
+    def _scene(self, look: HueSceneLook) -> dict[str, Values]:
+        with self._reading():
+            return self.port.scene(look.scene_id)
+
+    @staticmethod
+    def _fitted(wanted: dict[str, Values], lamps: list[LightOut]) -> dict[str, Values]:
         return {
             lamp["id"]: values
             for lamp in lamps
             if lamp["id"] in wanted and (values := fit(lamp, wanted[lamp["id"]])) is not None
         }
 
-    def _apply(self, look: Look, targets: AutoTargets, transition_ms: int) -> None:
+    def _apply(self, look: Look, targets: AutoTargets, transition_ms: int, first: Pairs) -> None:
+        """`first`: the commands for the lamps that go off (`_offs`)."""
         if isinstance(look, HueSceneLook):
-            self._ask(1)
-            if not self.port.recall(look.scene_id, transition_ms):
-                raise HueDown("scene refused")
-            return
+            wanted = self._part_of_scene(look, targets)
+            if wanted is None:
+                self._send([], must=False, first=first)
+                self._ask(1)
+                if not self.port.recall(look.scene_id, transition_ms):
+                    raise HueDown("scene refused")
+                return
+            values = self._fitted(wanted, self._lamps(targets))
+        else:
+            values = self._look_values(look, self._lamps(targets))
+        values = _unshown_first(values, self._lamps(targets))
+        self._send(commands(self._read(), targets, values, transition_ms), first=first)
+
+    def _part_of_scene(self, look: HueSceneLook, targets: AutoTargets) -> dict[str, Values] | None:
+        """None: the bridge may play the scene, as every lamp in it is meant. Else what it sets, to send lamp by lamp:
+        playing it would light lamps that are to go off or to be left alone."""
+        if not targets.light_ids and not targets.off_light_ids:
+            return None  # whole rooms: a scene is of one
         lamps = self._lamps(targets)
-        values = _unshown_first(self._look_values(look, lamps), lamps)
-        self._send(commands(self._read(), targets, values, transition_ms))
+        if not lamps:
+            return {}
+        wanted = self._scene(look)
+        return None if wanted.keys() <= {lamp["id"] for lamp in lamps} else wanted
 
     def _switch_off(self, targets: AutoTargets) -> None:
         values: dict[str, Values] = {lamp["id"]: {"on": False} for lamp in self._lamps(targets) if lamp["on"]}
@@ -446,8 +497,9 @@ class Engine:
             with self._spare():
                 self._start_sleep(auto, entry, at)
         else:
-            with self._spare(_turns_off(auto.look)):
-                self._apply(auto.look, auto.targets, auto.fade_min * 60_000 or DEFAULT_MS)
+            only_off = not auto.targets.group_ids and not auto.targets.light_ids
+            with self._spare(only_off or _turns_off(auto.look)):
+                self._apply(auto.look, auto.targets, auto.fade_min * 60_000 or DEFAULT_MS, self._offs(auto, entry, at))
             off_at = end_after(auto, at, self.site)
             entry.run = None if off_at is None else {"stage": "hold", "at": at, "offAt": off_at}
         self._did(entry)
@@ -469,7 +521,7 @@ class Engine:
                 plain[lamp["id"]] = fitted
         if plain:  # a whole room that gets the same is one group command
             pairs.extend(commands(self._read(), auto.targets, plain, DEFAULT_MS))
-        sent = self._send(pairs)
+        sent = self._send(pairs, first=self._offs(auto, entry, at))
         if fade_ms < 1000:
             entry.run = None if off_at is None else {"stage": "hold", "at": at, "offAt": off_at}
             return
@@ -480,7 +532,9 @@ class Engine:
                 fading[light_id]["still"] = True  # a plug: nothing to fade
             if light_id not in sent:
                 fading[light_id]["todo"] = True  # not reached in time: the next tick starts it
-        entry.run = {"stage": "fade", "at": at, "from": self.now, "to": end, "offAt": off_at, "lamps": fading}
+        entry.run = None  # it only switched lamps off
+        if fading:
+            entry.run = {"stage": "fade", "at": at, "from": self.now, "to": end, "offAt": off_at, "lamps": fading}
 
     def _start_sleep(self, auto: SleepAutomation, entry: Entry, at: float) -> None:
         end = max(self.now + 60.0, at + auto.fade_min * 60)
@@ -496,9 +550,11 @@ class Engine:
             fading[lamp["id"]] = {"fx": fx, "b": lamp["brightness"], "m": lamp["mirek"]}
             if not fx and not lamp["supports"]["dimming"] and not lamp["supports"]["ct"]:
                 fading[lamp["id"]]["still"] = True
-        if pairs:
+        first = self._offs(auto, entry, at)
+        if pairs or first:
             # Where other lamps are dimmed step by step, sunsets that all refuse do not hold those back.
-            sent = self._send(pairs, must=not any(not one["fx"] and not one.get("still") for one in fading.values()))
+            stepped = any(not one["fx"] and not one.get("still") for one in fading.values())
+            sent = self._send(pairs, must=not stepped, first=first)
             for light_id, one in fading.items():
                 if one["fx"] and light_id not in sent:
                     one["todo"] = True
@@ -635,7 +691,7 @@ class Engine:
             if breathe:
                 self._send(breathe)
                 self.port.sleep(BREATHE_SECONDS)
-        self._apply(auto.look, auto.targets, DEFAULT_MS)
+        self._apply(auto.look, auto.targets, DEFAULT_MS, self._offs(auto, Entry()))
 
     # ---- the day's light --------------------------------------------------------------------------------
     def _day_when_due(self, auto: DayAutomation, entry: Entry) -> None:
@@ -651,8 +707,9 @@ class Engine:
         entry.fails, entry.retry = 0, 0.0
 
     def _day(self, auto: DayAutomation, entry: Entry, any_day: bool = False) -> None:
-        """Set the lamps that are on to the step of this hour; never switch one on or off; leave one somebody else
-        changed until the next step, or until it was off and on again."""
+        """Set the lamps that are on to the step of this hour; never switch one on, or off but for those chosen to
+        go off as the step begins; leave one somebody else changed until the next step, or until it was off and on
+        again."""
         current = current_slot(auto, self.now, self.site, any_day)
         if current is None:
             entry.slot, entry.memory = None, {}
@@ -683,8 +740,9 @@ class Engine:
         transition = fade_ms if changed else DEFAULT_MS
         send = _unshown_first(send, lamps)
         # A group command only where every lamp of the group gets the same: one that is off is never in `send`.
-        taken = self._send(commands(self._read(), auto.targets, send, transition))
-        for light_id in taken:
+        first = self._offs(auto, entry, key) if changed else []
+        taken = self._send(commands(self._read(), auto.targets, send, transition), first=first)
+        for light_id in taken & send.keys():
             memory[light_id] = {
                 "slot": key,
                 "sent": send[light_id],
@@ -701,6 +759,7 @@ class Engine:
     # ---- play and stop --------------------------------------------------------------------------------
     def play(self, auto: Automation, entry: Entry) -> None:
         """Run: the first step now, so the lamps answer at once. Raises HueBusy, HueDown, NotLinked."""
+        entry.offed = None  # somebody asks for it: a start of its own
         if isinstance(auto, TimerAutomation):
             entry.run = {"stage": "timer", "to": self.now + auto.minutes * 60}
             self._did(entry)

@@ -4,7 +4,7 @@
  * `home`: on Home, inside RoomView's plate: head, the light, its lamps, and on a phone its scenes.
  * `page`: the light alone: the room's own screen, and a new button's room.
  */
-import { ArrowLeft, ChevronLeft, Flame, ListChecks, Palette, Smartphone, Star } from 'lucide-react';
+import { ArrowLeft, ChevronLeft, Flame, Link2, ListChecks, Palette, Smartphone, Star } from 'lucide-react';
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { GroupId } from '../../../../shared/contract';
 import { askedKelvin, askKelvin, changeWords, roomLight } from '../../lib/buttons';
@@ -15,6 +15,7 @@ import { playSound } from '../../lib/sound';
 import { useApp, useAppStore } from '../context';
 import { moveRoom } from '../../lib/moving-light';
 import { Effects, EFFECTS } from '../lamp/Effects';
+import { JoinLamps } from '../lamp/JoinLamps';
 import { MultiColour } from '../lamp/MultiColour';
 import { nearestBead } from '../look/words';
 import { useMediaQuery, PHONE_QUERY } from '../media';
@@ -42,7 +43,7 @@ export type RoomSheetProps = {
   lampIds?: string[];
 };
 
-type View = 'moving' | 'light' | 'bright' | 'warm' | 'colour' | 'keep' | 'phone' | 'several';
+type View = 'moving' | 'light' | 'bright' | 'warm' | 'colour' | 'keep' | 'phone' | 'several' | 'join';
 
 export function RoomSheet({ groupId, variant, hint, onSaved, name: given, lampIds }: RoomSheetProps) {
   const store = useAppStore();
@@ -74,7 +75,7 @@ export function RoomSheet({ groupId, variant, hint, onSaved, name: given, lampId
   }, [view, kept, said]);
 
   // Esc goes back to the light first, not out of the room.
-  const away = view === 'colour' || view === 'moving' || view === 'keep' || view === 'phone' || view === 'several';
+  const away = view === 'colour' || view === 'moving' || view === 'keep' || view === 'phone' || view === 'several' || view === 'join';
   useEffect(() => {
     if (!away) return;
     const on = (e: KeyboardEvent) => {
@@ -262,12 +263,16 @@ export function RoomSheet({ groupId, variant, hint, onSaved, name: given, lampId
       </div>
       <div className="room-body">
         {hint && <p className="room-hint">{hint}</p>}
-        {view === 'several' ? <MultiColour groupId={groupId} onClose={() => setView('light')} /> : section}
-        {view !== 'several' && rows && (
+        {view === 'several' ? <MultiColour groupId={groupId} onClose={() => setView('light')} />
+          : view === 'join' ? <JoinLamps groupId={groupId} onClose={() => setView('light')} /> : section}
+        {view !== 'several' && view !== 'join' && rows && (
           <>
             <div className="light-rows">{sum.rows.map((v, i) => <LampRow key={v.light.id} v={v} index={i} />)}</div>
-            {group && sum.views.length > 1 && (
-              <button type="button" className="btn" onClick={() => setView('several')}><ListChecks size={20} aria-hidden="true" /> Pick several lamps</button>
+            {group && sum.rows.length > 1 && (
+              <div className="room-lamp-keys">
+                <button type="button" className="btn" onClick={() => setView('several')}><ListChecks size={20} aria-hidden="true" /> Pick several lamps</button>
+                <button type="button" className="btn" onClick={() => setView('join')}><Link2 size={20} aria-hidden="true" /> Join lamps</button>
+              </div>
             )}
           </>
         )}

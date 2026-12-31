@@ -11,6 +11,7 @@ import demoLayout from '../engine/demo-layout.json';
 import { planToEnu, type BuildingCandidate, type P2 } from '../lib/building';
 import { hourOf, lightAt } from '../lib/cycle';
 import { DEFAULT_DAYLIGHT, demoAuto, inScope } from '../lib/daylight';
+import { goingOff, onlyFor, wholeGroups } from '../lib/automations';
 import { targetLamps } from '../lib/looks';
 import { unlinkedCopy } from '../lib/placement';
 import { cleanPrefs, emptyPrefs, prefsFault } from '../lib/prefs';
@@ -581,12 +582,15 @@ export class DemoProvider implements Provider {
 
   // ---------- automations ----------
 
-  private applyLook(a: Automation, look: AutoLook) {
-    if (look.kind === 'hueScene') { void this.recallHueScene(look.sceneId); return; }
-    const each: [string, LightTarget][] = look.kind === 'lights'
-      ? Object.entries(look.lights)
-      : targetLamps(a, this.home, this.prefs.zones).map((id) => [id, look.state]);
-    for (const [id, t] of each) {
+  /** `starts`: the lamps chosen to go off do so now, and never again while it runs. */
+  private applyLook(a: Automation, look: AutoLook, starts = false) {
+    const lamps = targetLamps(a, this.home, this.prefs.zones);
+    let each: Record<string, LightTarget> = starts ? goingOff(a.targets, this.home) : {};
+    if (look.kind === 'state') each = { ...each, ...Object.fromEntries(lamps.map((id) => [id, look.state])) };
+    else if (look.kind === 'lights') each = { ...each, ...onlyFor(lamps, look.lights) };
+    else if (wholeGroups(a.targets)) { void this.recallHueScene(look.sceneId); return; }
+    else each = { ...each, ...onlyFor(lamps, this.hueScenes.find((s) => s.id === look.sceneId)?.lights ?? {}) };
+    for (const [id, t] of Object.entries(each)) {
       const l = this.home.lights.find((x) => x.id === id);
       if (l?.reachable) apply(l, toCommand({ type: 'light', id }, fitTarget(t, l)));
     }
@@ -596,7 +600,7 @@ export class DemoProvider implements Provider {
   private finish(a: Automation) {
     if (a.kind === 'wake') this.applyLook(a, { kind: 'state', state: { on: true, brightness: a.brightness, ...(a.mirek ? { mirek: a.mirek } : {}) } });
     else if (a.kind === 'sleep') this.applyLook(a, { kind: 'state', state: a.end === 'off' ? { on: false } : { on: true, brightness: 1, mirek: 454 } });
-    else if (a.kind === 'timer') this.applyLook(a, a.look);
+    else if (a.kind === 'timer') this.applyLook(a, a.look, true);
   }
 
   private stateOf(a: Automation): AutomationState {
@@ -645,9 +649,10 @@ export class DemoProvider implements Provider {
     const a = this.automation(id);
     const now = Date.now();
     const minutes = a.kind === 'wake' || a.kind === 'sleep' ? a.fadeMin : a.kind === 'timer' ? a.minutes : 0;
-    if (a.kind === 'wake') this.applyLook(a, { kind: 'state', state: { on: true, brightness: 1, ...(a.mirek ? { mirek: a.mirek } : {}) } });
-    else if (a.kind === 'schedule') this.applyLook(a, a.look);
-    else if (a.kind === 'day') this.applyLook(a, a.slots[0]!.look);
+    if (a.kind === 'wake') this.applyLook(a, { kind: 'state', state: { on: true, brightness: 1, ...(a.mirek ? { mirek: a.mirek } : {}) } }, true);
+    else if (a.kind === 'sleep') this.applyLook(a, { kind: 'lights', name: '', lights: {} }, true);
+    else if (a.kind === 'schedule') this.applyLook(a, a.look, true);
+    else if (a.kind === 'day') this.applyLook(a, a.slots[0]!.look, true);
     this.states.set(id, {
       ...idleState(id), running: minutes > 0, lastRunAt: new Date(now).toISOString(),
       endsAt: minutes > 0 ? new Date(now + minutes * 60_000).toISOString() : null,

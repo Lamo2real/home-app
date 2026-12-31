@@ -13,7 +13,7 @@ import type {
   Building, Fixture, FixtureKind, Furniture, HomeLayout, LayoutRoom, Opening, RoomArchetype, Shade, Site, Wall,
 } from '../../../shared/contract';
 import { followSite, homeMiddle } from './building';
-import { bulbsOf, MAX_BULBS } from './bulbs';
+import { bulbsOf, joinedName, MAX_BULBS, NAME_MAX } from './bulbs';
 import {
   archetypeLabel, catalogItem, defaultFloor, defaultShade, FIXTURE_FIELDS, FIXTURE_RANGES, furnitureLabel, furnitureSize, isFixtureKind, lampKind, lengthRange,
   resolveFixture, SHADE_STYLES, TOPS, UNKNOWN_FURNITURE_SIZE, type FixtureField, type FloorKind,
@@ -1284,15 +1284,15 @@ export function addFixture(
 }
 
 function unlinked(f: Fixture): Fixture {
-  const { hueLightId: _drop, bulbs: _bulbs, ...rest } = f;
+  const { hueLightId: _drop, bulbs: _bulbs, name: _name, ...rest } = f;
   return rest;
 }
 
-/** The lamp with these Hue lights and no others, the first one first. */
+/** The lamp with these Hue lights and no others, the first one first. Its own name goes with the last bulb beside the first. */
 function withBulbs(f: Fixture, ids: readonly string[]): Fixture {
   if (!ids.length) return unlinked(f);
-  const { bulbs: _drop, ...rest } = f;
-  return { ...rest, hueLightId: ids[0]!, ...(ids.length > 1 ? { bulbs: ids.slice(1) } : {}) };
+  const { bulbs: _drop, name: _name, ...rest } = f, name = joinedName(f);
+  return { ...rest, hueLightId: ids[0]!, ...(ids.length > 1 ? { bulbs: ids.slice(1), ...(name ? { name } : {}) } : {}) };
 }
 
 /** The lamp without this Hue light; the same lamp when it did not hold it. */
@@ -1322,7 +1322,7 @@ export function addBulb(l: HomeLayout, fixtureId: string, lightId: string): Home
   const ids = bulbsOf(lamp);
   if (ids.includes(lightId) || ids.length >= MAX_BULBS) return l;
   const fixtures = l.fixtures.flatMap((f) => {
-    if (f === lamp) return [withBulbs(f, [...ids, lightId])];
+    if (f === lamp) return [headed(withBulbs(f, [...ids, lightId]), ids.length)];
     const left = releaseLight(f, lightId);
     return left !== f && !left.hueLightId && f.roomId === lamp.roomId ? [] : [left];
   });
@@ -1333,7 +1333,140 @@ export function addBulb(l: HomeLayout, fixtureId: string, lightId: string): Home
 export function removeBulb(l: HomeLayout, fixtureId: string, lightId: string): HomeLayout {
   const lamp = l.fixtures.find((f) => f.id === fixtureId);
   if (!lamp || !bulbsOf(lamp).includes(lightId)) return l;
-  return touch(l, { fixtures: l.fixtures.map((f) => (f === lamp ? releaseLight(f, lightId) : f)) });
+  const had = bulbsOf(lamp).length;
+  return touch(l, { fixtures: l.fixtures.map((f) => (f === lamp ? headed(releaseLight(f, lightId), had) : f)) });
+}
+
+// ---------- lamps joined as one ----------
+
+/** As many heads as a rail can have for so many lamps. */
+const headsFor = (lamps: number) => Math.min(FIXTURE_RANGES.heads[1], Math.max(FIXTURE_RANGES.heads[0], lamps));
+
+/** A rail that had one head for each of its `had` lamps still does, now that it holds one more or one less. */
+function headed(f: Fixture, had: number): Fixture {
+  const n = bulbsOf(f).length;
+  return f.kind === 'track' && had > 1 && n && f.heads === headsFor(had) ? { ...f, heads: headsFor(n) } : f;
+}
+
+/** A name as it is kept: no space round it, at most 60 characters. Empty: none. */
+export const cleanName = (name: unknown): string => (typeof name === 'string' ? [...name.trim()].slice(0, NAME_MAX).join('').trim() : '');
+
+/** Gives a joined lamp the owner's own name; an empty one takes it away. A lamp with one bulb has none. */
+export function nameFixture(l: HomeLayout, id: string, name: string): HomeLayout {
+  return setFixture(l, id, (f) => {
+    if (!f.bulbs?.length) return null;
+    const { name: _drop, ...rest } = f, own = cleanName(name);
+    return own ? { ...rest, name: own } : rest;
+  });
+}
+
+/** Rails and lamps keep this far from the outline of their room, metres. */
+const RAIL_CLEAR = 0.1;
+/** Between two spots of a rail nobody measured, metres. */
+const RAIL_STEP = 0.35;
+
+/**
+ * Where a rail for these lamps goes: along the line they stood in; where they stood in none, along the room's longer
+ * side. As long as they stood apart, half a gap past the outer ones, and never out of its room.
+ */
+function railFor(l: HomeLayout, roomId: string, stood: readonly Point[], heads: number): { at: Point; rotation: number; length: number } {
+  const room = l.rooms.find((r) => r.id === roomId), [lo, hi] = FIXTURE_RANGES.length.track;
+  const mean: Point = [stood.reduce((a, p) => a + p[0], 0) / stood.length, stood.reduce((a, p) => a + p[1], 0) / stood.length];
+  let xx = 0, zz = 0, xz = 0;
+  for (const [x, z] of stood) { xx += (x - mean[0]) ** 2; zz += (z - mean[1]) ** 2; xz += (x - mean[0]) * (z - mean[1]); }
+  let turn = Math.atan2(2 * xz, xx - zz) / 2;
+  // Nearly straight along a wall is meant to be straight.
+  const square = Math.round(turn / (Math.PI / 2)) * (Math.PI / 2);
+  if (Math.abs(turn - square) < 0.14) turn = square;
+  let way: Point = [Math.cos(turn), Math.sin(turn)];
+  const along = stood.map((p) => (p[0] - mean[0]) * way[0] + (p[1] - mean[1]) * way[1]);
+  const aside = Math.max(...stood.map((p) => Math.abs((p[1] - mean[1]) * way[0] - (p[0] - mean[0]) * way[1])));
+  const first = Math.min(...along), span = Math.max(...along) - first;
+  let at = mean, want = Math.max(0.6, heads * RAIL_STEP);
+  if (span >= lo && aside <= Math.max(0.15, span * 0.15)) {
+    at = [mean[0] + way[0] * (first + span / 2), mean[1] + way[1] * (first + span / 2)];
+    want = (span * stood.length) / (stood.length - 1);
+  } else if (room) {
+    const xs = room.polygon.map((p) => p[0]), zs = room.polygon.map((p) => p[1]);
+    way = Math.max(...xs) - Math.min(...xs) >= Math.max(...zs) - Math.min(...zs) ? [1, 0] : [0, 1];
+  }
+  want = Math.min(hi, Math.max(lo, want));
+  const inside = (c: Point, d: Point, length: number) => {
+    const half = length / 2 + RAIL_CLEAR, steps = Math.ceil(half / 0.1);
+    for (let i = -steps; i <= steps; i++) if (!pointInPolygon([c[0] + (d[0] * half * i) / steps, c[1] + (d[1] * half * i) / steps], room!.polygon)) return false;
+    return true;
+  };
+  let best = { at, way, length: want };
+  if (room) {
+    best = { at, way, length: 0 };
+    const across: Point = [-way[1], way[0]];
+    for (const c of [at, stood[0]!, polygonCentroid(room.polygon)]) {
+      for (const d of [way, across]) {
+        let length = want;
+        while (length >= lo && !inside(c, d, length)) length -= 0.1;
+        if (length >= lo && length > best.length + 0.05) best = { at: c, way: d, length };
+      }
+      if (best.length >= want * 0.7) break;
+    }
+    if (!best.length) best.length = lo;
+  }
+  return { at: best.at, rotation: normalizeDegrees(Math.round((Math.atan2(-best.way[1], best.way[0]) * 1800) / Math.PI) / 10), length: Math.round(best.length * 100) / 100 };
+}
+
+/**
+ * Joins these Hue lights into one lamp with a name (docs/HUE.md "One lamp, several bulbs"). The first of them that is on
+ * the plan is the lamp that stays (a locked one before the others); the lamps the others sat in let go of them, and one
+ * left with none goes from the plan. `kind` 'track': it becomes a rail with a spot for each, where they stood; a locked
+ * lamp stays as it is. The same layout when there are fewer than two lights, more than 12, or none is on the plan
+ * (lib/join-lamps.ts puts one there first).
+ */
+export function joinLamps(l: HomeLayout, lightIds: readonly string[], opts: { name: string; kind?: FixtureKind }): HomeLayout {
+  const ids = [...new Set(lightIds)], name = cleanName(opts.name);
+  if (ids.length < 2 || ids.length > MAX_BULBS) return l;
+  const holds = (f: Fixture) => bulbsOf(f).some((id) => ids.includes(id));
+  const placed = [...new Set(ids.flatMap((id) => l.fixtures.filter((f) => bulbsOf(f).includes(id))))];
+  const lamp = placed.find((f) => f.locked) ?? placed[0];
+  if (!lamp) return l;
+  // Bulbs of the lamp that stays and were not asked for go out of it.
+  const { name: _old, ...bare } = lamp;
+  let joined: Fixture = { ...withBulbs(bare, ids), ...(name ? { name } : {}) };
+  if (opts.kind && isFixtureKind(opts.kind) && !lamp.locked) {
+    if (opts.kind !== lamp.kind) joined = withFixtureKind(joined, opts.kind);
+    if (opts.kind === 'track') {
+      const heads = headsFor(ids.length);
+      const stood = [lamp, ...placed.filter((f) => f !== lamp && f.roomId === lamp.roomId)].map((f): Point => [f.position[0], f.position[2]]);
+      const rail = lamp.kind === 'track' && stood.length === 1 ? null : railFor(l, lamp.roomId, stood, heads);
+      joined = { ...joined, heads, ...(rail ? { rotation: rail.rotation, length: rail.length, position: [coord(rail.at[0]), joined.position[1], coord(rail.at[1])] } : {}) };
+    }
+  }
+  const fixtures = l.fixtures.flatMap((f) => {
+    if (f === lamp) return [joined];
+    if (!holds(f)) return [f];
+    const left = ids.reduce(releaseLight, f);
+    return left.hueLightId ? [headed(left, bulbsOf(f).length)] : [];
+  });
+  return touch(l, { fixtures });
+}
+
+/**
+ * Takes a joined lamp apart: a rail becomes a spot for each lamp, side by side where the rail was; any other lamp keeps
+ * its first light and lets go of the rest. `kindOf`: how each light alone is drawn.
+ */
+export function partLamps(l: HomeLayout, fixtureId: string, kindOf: (lightId: string) => FixtureKind = () => 'spot'): HomeLayout {
+  const lamp = l.fixtures.find((f) => f.id === fixtureId), ids = lamp ? bulbsOf(lamp) : [];
+  if (!lamp || ids.length < 2) return l;
+  if (lamp.kind !== 'track' || l.fixtures.length + ids.length - 1 > LIMITS.fixtures) {
+    return touch(l, { fixtures: l.fixtures.map((f) => (f === lamp ? withBulbs(f, ids.slice(0, 1)) : f)) });
+  }
+  const { length, rotation } = resolveFixture(lamp), way = lineDir(rotation), step = length / ids.length;
+  const spots = ids.map((id, i): Fixture => {
+    const t = step * (i + 0.5) - length / 2, own = kindOf(id);
+    const at: Point = [coord(lamp.position[0] + way[0] * t), coord(lamp.position[2] + way[1] * t)];
+    // A round ceiling lamp is wider than a spot: only where there is room for it.
+    const kind = own === 'recessed' || (own === 'ceiling' && step > 0.45) ? own : 'spot';
+    return { id: i ? newId('fx') : lamp.id, kind, roomId: roomIdFor(l, at, lamp.roomId), position: [at[0], lamp.position[1], at[1]], hueLightId: id };
+  });
+  return touch(l, { fixtures: l.fixtures.flatMap((f) => (f === lamp ? spots : [f])) });
 }
 
 /** Moves on the floor plan, keeping its height; the room follows where it now stands. */
@@ -1549,6 +1682,14 @@ export function cleanFixture(f: Fixture): Fixture {
   if (f.bulbs !== undefined && (!f.hueLightId || !f.bulbs.length)) {
     next ??= { ...f };
     delete next.bulbs;
+  }
+  if (f.name !== undefined) {
+    // Only lamps joined as one have a name of their own.
+    const name = (next ?? f).bulbs ? cleanName(f.name) : '';
+    if (name !== f.name) {
+      next ??= { ...f };
+      if (name) next.name = name; else delete next.name;
+    }
   }
   return next ?? f;
 }

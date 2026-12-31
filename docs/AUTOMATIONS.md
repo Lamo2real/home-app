@@ -33,10 +33,27 @@ Undo.
 
 | Form | Filled in | Asks |
 | --- | --- | --- |
-| Wake up (`WakeSleep.tsx`) | Bedroom (else the first room), 7:00, school days, 20 minutes | room, time, days, how slowly; More: the end light and "Off after" |
-| Go to sleep (`WakeSleep.tsx`) | Bedroom, 20:30, every day, 20 minutes, off | room, time, days, how slowly, off or night light |
-| Every day (`Schedule.tsx`) | the first room, 18:00, every day, Evening | room, a time or sunrise or sunset (moved by 15 minutes a press), days, what, how slowly, when to stop |
-| Change through the day (`DaySlots.tsx`) | Morning 7:00, Bright day 12:00, Evening 18:00, Sleepy 22:00 | 2 to 10 times, each with a light and how slowly |
+| Wake up (`WakeSleep.tsx`) | Bedroom (else the first room), 7:00, school days, 20 minutes | which lamps, time, days, how slowly; More: the end light and "Off after" |
+| Go to sleep (`WakeSleep.tsx`) | Bedroom, 20:30, every day, 20 minutes, off | which lamps, time, days, how slowly, off or night light |
+| Every day (`Schedule.tsx`) | the first room, 18:00, every day, Evening | which lamps, a time or sunrise or sunset (moved by 15 minutes a press), days, what, how slowly, when to stop |
+| Change through the day (`DaySlots.tsx`) | Morning 7:00, Bright day 12:00, Evening 18:00, Sleepy 22:00 | which lamps, 2 to 10 times, each with a light and how slowly |
+
+### Which lamps? (`WhichLamps.tsx`)
+
+- The rooms and zones are keys, and several can be pressed. **Whole home** puts the others out, and the other way round.
+  In a new form the room pressed is a guess, so the first key pressed takes its place; one room stays one press. On a
+  room's screen it is that room, no guess. A room with only some lamps chosen has a ringed key; pressing it takes the
+  room whole.
+- **Choose lamps** says what is chosen ("All 6 lamps in Hallway", "3 of 8 lamps, 2 go off") and opens the lamps by room.
+  Each is **On** (takes part), **Off** (goes off when it starts; in "Change through the day" at each time) or
+  **Leave it** (not touched), and a room has **All on**, **All off** and **Leave all**. Lamps joined as one are one row.
+- Saved is the smallest true thing (`chooseLamps`): a room with every lamp On is the room (`groupIds`), so a lamp added
+  to it later takes part. A room with exceptions is its lamps (`lightIds` and `offLightIds`); a lamp left alone is in
+  neither.
+- Rows say "Hallway, 2 lamps off". **Every day** may only switch off ("Off at 18:00"): it then asks for no light. The
+  other three need one lamp On. With nothing chosen Save is greyed and one line says why (`whyNoLamps`).
+- A scene of the Hue app is offered when all the lamps to light are in its room. With exceptions it is sent lamp by lamp.
+- **Lamps off in** keeps one room: a room has one countdown.
 
 Back closes the number pad, then the form (`ui/use-card-step.ts`), and the number pad of **Lamps off in** too; on a
 room's screen **Change room** too. In the
@@ -58,7 +75,7 @@ A sun time needs the home's place: without it Save is greyed with "Tell Lumen wh
 | The screens | `web/src/ui/automations/`, `web/src/styles/automations.css` |
 | In the demo | `web/src/providers/demo.ts`: kept on the device, and nothing runs by itself on a clock |
 | Server | `api/src/home_api/routes/automations.py`, `api/src/home_api/automations/`, `hue/behaviours.py` |
-| Browser tests | `web/e2e/hue-automations.spec.ts` |
+| Browser tests | `web/e2e/hue-automations.spec.ts`, `web/e2e/clock-lamps.spec.ts` |
 
 ## Not built
 

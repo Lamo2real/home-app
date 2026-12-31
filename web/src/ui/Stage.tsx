@@ -18,7 +18,7 @@ import { readWalkWalls } from '../lib/walk-walls';
 import { readWalkCamera, rememberWalkCamera } from '../lib/third-person';
 import { setWalkActive } from '../lib/activity';
 import { enterTour } from '../lib/home-history';
-import { bulbsOf, lampOf } from '../lib/bulbs';
+import { bulbsOf, joinedName, lampOf, manyWords } from '../lib/bulbs';
 import { groupNear, signOff, spreadSpots, type Box } from '../lib/hotspots';
 import { keepLast } from '../lib/keep-last';
 import { movingOf } from '../lib/moving-light';
@@ -884,15 +884,16 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
   }, [barShown, active, visible, isWalking, shelfScenes, shelf, cards]);
   const walkName = walking?.outside ? 'Outside' : walking ? layout.rooms.find((r) => r.id === (walking.roomId ?? focusRoom))?.name ?? 'Your home' : null;
   const lights = { home, pending, failed: failedLights };
-  /** A lamp over all its bulbs: on when any is, showing the brightest one's light, under the first one's name. */
+  /** A lamp over all its bulbs: on when any is, showing the brightest one's light, under its own name or the first one's. */
   const lampView = (f: (typeof layout.fixtures)[number]) => {
     const all = bulbsOf(f).flatMap((id) => viewLight(lights, id) ?? []);
     const first = all[0];
     if (!first) return null;
     const lit = all.filter((v) => v.shown.on && v.light.reachable);
+    const label = joinedName(f) ?? first.light.name;
     const best = lit.length ? lit.reduce((a, b) => (b.shown.brightness > a.shown.brightness ? b : a)) : first;
     return {
-      name: all.length > 1 ? `${first.light.name}, ${all.length} bulbs` : first.light.name, label: first.light.name, room: first.room,
+      name: all.length > 1 ? `${label}, ${manyWords(f, all.length)}` : label, label, room: first.room,
       shown: best.shown, on: lit.length > 0, reachable: all.some((v) => v.light.reachable), state: all.find((v) => v.state !== 'ok')?.state ?? first.state,
     };
   };

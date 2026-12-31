@@ -101,10 +101,11 @@ export function lookFromScene(scene: AppScene, home: HomeState, lightIds: readon
   return { kind: 'lights', name: scene.name, sceneId: scene.id, lights };
 }
 
-/** The lamps an automation is for: those of its groups and those named. */
-export function targetLamps(a: Automation, home: HomeState, zones: LumenZone[] = []): string[] {
+/** The lamps an automation lights: those of its groups and those named, without those that go off (`offLightIds`). */
+export function targetLamps(a: Pick<Automation, 'targets'>, home: HomeState, zones: LumenZone[] = []): string[] {
   const ids = new Set(a.targets.lightIds);
   for (const g of a.targets.groupIds) for (const id of groupById(home, { zones }, g)?.lightIds ?? []) ids.add(id);
+  for (const id of a.targets.offLightIds ?? []) ids.delete(id);
   return [...ids];
 }
 

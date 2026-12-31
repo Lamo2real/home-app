@@ -487,3 +487,19 @@ def test_bulbs_that_do_not_fit_are_rejected(svc: Services, lamps: list[dict[str,
     body = base()
     body["fixtures"] = [_lamp_of(f"f{n}", **fields) for n, fields in enumerate(lamps)]
     assert_rejected(body)
+
+
+@pytest.mark.parametrize("name", ["Ceiling spots", "x", "x" * 60])
+def test_a_joined_lamp_keeps_its_name(svc: Services, name: str) -> None:
+    body = base()
+    body["fixtures"] = [_lamp_of("f1", hueLightId="l1", bulbs=["l2"], name=name)]
+    status, out = put(body)
+    assert status == 200, out
+    assert out["fixtures"][0]["name"] == name
+
+
+@pytest.mark.parametrize("name", ["", "x" * 61, 7])
+def test_a_lamp_name_that_does_not_fit_is_rejected(svc: Services, name: Any) -> None:
+    body = base()
+    body["fixtures"] = [_lamp_of("f1", hueLightId="l1", bulbs=["l2"], name=name)]
+    assert assert_rejected(body).startswith("fixtures.0.name")

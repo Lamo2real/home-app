@@ -1,5 +1,6 @@
 /**
- * In a lamp's panel while Automatic leaves it alone (docs/DAYLIGHT.md "By hand"): says so, and gives this one lamp back.
+ * In a lamp's panel while Automatic leaves it alone (docs/DAYLIGHT.md "By hand"): says so, and gives this one lamp back,
+ * every light of it that is held.
  */
 import { useState } from 'react';
 import { saveOverFresh } from '../../lib/daylight';
@@ -7,21 +8,25 @@ import { playSound } from '../../lib/sound';
 import { useAppStore } from '../context';
 import { useDaylight } from '../useDaylight';
 
-export function HeldNote({ lightId }: { lightId: string }) {
+export function HeldNote({ lightIds }: { lightIds: readonly string[] }) {
   const store = useAppStore();
   const { data, take } = useDaylight();
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
-  if (!data?.settings.auto || !data.status.handsOff.includes(lightId)) return null;
+  const held = data?.settings.auto ? lightIds.filter((id) => data.status.handsOff.includes(id)) : [];
+  if (!held.length) return null;
 
   const giveBack = async () => {
     if (saving) return;
     setSaving(true);
     setFailed(false);
     try {
-      const next = await saveOverFresh(store.provider, (s) => ({ ...s, giveBack: lightId }));
-      store.forgetHandSet([lightId]);
-      take(next);
+      // The API gives back one light at a time.
+      for (const id of held) {
+        const next = await saveOverFresh(store.provider, (s) => ({ ...s, giveBack: id }));
+        store.forgetHandSet([id]);
+        take(next);
+      }
       void store.refresh();
     } catch {
       setFailed(true);

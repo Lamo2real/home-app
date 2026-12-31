@@ -11,7 +11,7 @@ import {
   FURNITURE_CATEGORIES, furnitureLabel, furnitureSize, LAMP_GROUPS, LAMP_KINDS, lampKind, lengthRange, resolveFixture, SHADE_STYLES,
   type FixtureField, type FloorKind, type FurnitureCategory,
 } from '../../lib/catalog';
-import { bulbsOf } from '../../lib/bulbs';
+import { bulbsOf, joinedName } from '../../lib/bulbs';
 import {
   addOpeningFitted, addShade, changeFixtureKind, distance, DOOR_DEFAULTS, insertVertex, isRectRoom, linkFixture, LIMITS, moveFixture, moveFurniture, moveVertex,
   removeShade, removeVertex, renameLayout, resizeFurniture, setNorth, roomArea, rotateFurniture, sameRef, setFixtureArms, setFixtureHeads,
@@ -193,7 +193,7 @@ function nameOf(l: HomeLayout, ref: ElementRef, lights?: { id: string; name: str
     case 'furniture': { const f = l.furniture.find((x) => x.id === ref.id); return f ? furnitureLabel(f.kind) : 'Furniture'; }
     case 'fixture': {
       const f = l.fixtures.find((x) => x.id === ref.id);
-      return f ? ((f.hueLightId && lights?.find((x) => x.id === f.hueLightId)?.name) || lampKind(f.kind).label) : 'Lamp';
+      return f ? ((joinedName(f) ?? (f.hueLightId && lights?.find((x) => x.id === f.hueLightId)?.name)) || lampKind(f.kind).label) : 'Lamp';
     }
     case 'wall': return 'Wall';
     case 'opening': return l.walls[ref.wall]?.openings?.[ref.index]?.kind === 'door' ? 'Door' : 'Window';
@@ -611,7 +611,7 @@ function RoomInspector(p: Props & { id: string }) {
             ))}
             {lamps.map((f) => (
               <li key={f.id}><button className="plan-list-btn" onClick={() => p.onSelect({ type: 'fixture', id: f.id })}>
-                <span>{(f.hueLightId && p.home?.lights.find((x) => x.id === f.hueLightId)?.name) || lampKind(f.kind).label}</span><span>Lamp</span>
+                <span>{(joinedName(f) ?? (f.hueLightId && p.home?.lights.find((x) => x.id === f.hueLightId)?.name)) || lampKind(f.kind).label}</span><span>Lamp</span>
               </button></li>
             ))}
           </ul>
@@ -1054,7 +1054,7 @@ function Overview(p: Props) {
             {l.fixtures.map((f) => (
               <li key={f.id}>
                 <button className="plan-list-btn" onClick={() => p.onSelect({ type: 'fixture', id: f.id })}>
-                  <span>{(f.hueLightId && p.home?.lights.find((x) => x.id === f.hueLightId)?.name) || lampKind(f.kind).label}</span>
+                  <span>{(joinedName(f) ?? (f.hueLightId && p.home?.lights.find((x) => x.id === f.hueLightId)?.name)) || lampKind(f.kind).label}</span>
                   <span>{roomName(l, f.roomId)}</span>
                 </button>
               </li>

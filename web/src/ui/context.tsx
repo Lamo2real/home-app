@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useRef } from 'react';
 import type { Light, GradientTarget, LightEffect, LightTarget, Room } from '../../../shared/contract';
+import { lampName } from '../lib/bulbs';
 import { lightRgb, rgbToHex, xyToRgb, mirekToRgb } from '../lib/color';
 import { afterStepOut } from '../lib/home-history';
 import { REASONS } from '../lib/looks';
@@ -31,6 +32,8 @@ export function useEscape(onClose: () => void): void {
 
 export type LightView = {
   light: Light;
+  /** What it is called where lamps are shown: the name of the joined lamp it is part of, else its own (lib/bulbs.ts). */
+  name: string;
   room: Room | undefined;
   /** What to show in controls: the pending target if any, else the bulb's report. */
   shown: {
@@ -43,7 +46,7 @@ export type LightView = {
   color: string;           // CSS colour of the light as shown
 };
 
-export function viewLight(s: Pick<AppState, 'home' | 'pending' | 'failed'>, id: string): LightView | null {
+export function viewLight(s: Pick<AppState, 'home' | 'pending' | 'failed'> & Partial<Pick<AppState, 'layout'>>, id: string): LightView | null {
   const light = s.home?.lights.find((l) => l.id === id);
   if (!light) return null;
   const p: LightTarget | undefined = s.pending[id]?.target;
@@ -61,6 +64,7 @@ export function viewLight(s: Pick<AppState, 'home' | 'pending' | 'failed'>, id: 
   const rgb = shown.xy ? xyToRgb(shown.xy) : shown.mirek ? mirekToRgb(shown.mirek) : lightRgb(light);
   return {
     light,
+    name: s.layout ? lampName(s.layout.fixtures, light) : light.name,
     room: s.home?.rooms.find((r) => r.id === light.roomId),
     shown,
     state: s.pending[id] ? 'pending' : s.failed[id] ? 'failed' : 'ok',

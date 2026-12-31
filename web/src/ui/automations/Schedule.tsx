@@ -1,12 +1,11 @@
-/** "Every day": a room, a time of day or the sun's, the days and the light it gets (docs/AUTOMATIONS.md). */
+/** "Every day": which lamps, a time of day or the sun's, the days and the light it gets (docs/AUTOMATIONS.md). */
 import { Power, SunMoon } from 'lucide-react';
-import type { CSSProperties } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import type { TimeSpec } from '../../../../shared/contract';
-import { sameLook, type LookTile, type Of } from '../../lib/automations';
-import type { Group } from '../../lib/groups';
+import { onlyOff, sameLook, type LookTile, type Of } from '../../lib/automations';
 import { navigate, useApp } from '../context';
 import { Opal, useGlow } from '../parts/lamp';
-import { Choices, DayChips, RoomChips, Step, TimeKeys, type AskPad } from './parts';
+import { Choices, DayChips, Step, TimeKeys, type AskPad } from './parts';
 
 /** Sunrise and sunset need to know where the home is (E7). */
 export function NeedSite() {
@@ -26,8 +25,8 @@ const SLOW = [{ value: 0, word: 'At once' }, { value: 1, word: '1 min' }, { valu
 
 const timeOfKind = (at: TimeSpec['at']): TimeSpec => (at === 'clock' ? { at, time: '18:00' } : { at, offsetMin: 0 });
 
-export function Schedule({ draft, rooms, room, onRoom, tiles, change, askPad, onThroughDay }: {
-  draft: Of<'schedule'>; rooms: readonly Group[]; room: string | null; onRoom: (id: string) => void; tiles: readonly LookTile[];
+export function Schedule({ draft, which, tiles, change, askPad, onThroughDay }: {
+  draft: Of<'schedule'>; which: ReactNode; tiles: readonly LookTile[];
   change: (patch: Partial<Of<'schedule'>>) => void; askPad: AskPad; onThroughDay: () => void;
 }) {
   const glow = useGlow();
@@ -45,7 +44,7 @@ export function Schedule({ draft, rooms, room, onRoom, tiles, change, askPad, on
   );
   return (
     <>
-      <Step n={1} title="Which room?"><RoomChips rooms={rooms} value={room} onPick={onRoom} /></Step>
+      <Step n={1} title="Which lamps?">{which}</Step>
       <Step n={2} title="When?">
         <Choices label="When?" className="clock-three" value={draft.time.at} items={WHEN}
           onPick={(at) => { if (at !== draft.time.at) change({ time: timeOfKind(at) }); }} />
@@ -53,26 +52,31 @@ export function Schedule({ draft, rooms, room, onRoom, tiles, change, askPad, on
         {draft.time.at !== 'clock' && !site && <NeedSite />}
       </Step>
       <Step n={3} title="Which days?"><DayChips days={draft.days} onPick={(days) => change({ days })} /></Step>
-      <Step n={4} title="What light?" help={picked ? undefined : 'Now: the light it has had.'}>
-        <div className="clock-tiles" role="group" aria-label="What light?">{tiles.filter((t) => !t.hue).map(tile)}</div>
-        {hue.length > 0 && (
-          <>
-            <h4 className="clock-step-title">From the Hue app</h4>
-            <div className="clock-tiles" role="group" aria-label="Scenes from the Hue app">{hue.map(tile)}</div>
-          </>
-        )}
-      </Step>
-      <Step n={5} title="How slowly?">
-        <Choices label="How slowly?" className="clock-four" value={draft.fadeMin} items={SLOW} onPick={(fadeMin) => change({ fadeMin })} />
-      </Step>
-      <Step n={6} title="Stop at">
-        <button type="button" className="btn clock-toggle" role="switch" aria-checked={!!draft.end}
-          onClick={() => change({ end: draft.end ? undefined : { at: 'clock', time: '23:00' } })}>
-          <span>Turn off later</span><span className="switch" aria-hidden="true" data-on={!!draft.end} />
-        </button>
-        {draft.end && <TimeKeys time={draft.end} name="Stop at" askPad={askPad} onChange={(end) => change({ end })} />}
-        {draft.end && draft.end.at !== 'clock' && !site && <NeedSite />}
-      </Step>
+      {/* Lamps that only go off need no light, and nothing to switch off later. */}
+      {!onlyOff(draft.targets) && (
+        <>
+          <Step n={4} title="What light?" help={picked ? undefined : 'Now: the light it has had.'}>
+            <div className="clock-tiles" role="group" aria-label="What light?">{tiles.filter((t) => !t.hue).map(tile)}</div>
+            {hue.length > 0 && (
+              <>
+                <h4 className="clock-step-title">From the Hue app</h4>
+                <div className="clock-tiles" role="group" aria-label="Scenes from the Hue app">{hue.map(tile)}</div>
+              </>
+            )}
+          </Step>
+          <Step n={5} title="How slowly?">
+            <Choices label="How slowly?" className="clock-four" value={draft.fadeMin} items={SLOW} onPick={(fadeMin) => change({ fadeMin })} />
+          </Step>
+          <Step n={6} title="Stop at">
+            <button type="button" className="btn clock-toggle" role="switch" aria-checked={!!draft.end}
+              onClick={() => change({ end: draft.end ? undefined : { at: 'clock', time: '23:00' } })}>
+              <span>Turn off later</span><span className="switch" aria-hidden="true" data-on={!!draft.end} />
+            </button>
+            {draft.end && <TimeKeys time={draft.end} name="Stop at" askPad={askPad} onChange={(end) => change({ end })} />}
+            {draft.end && draft.end.at !== 'clock' && !site && <NeedSite />}
+          </Step>
+        </>
+      )}
       <button type="button" className="btn clock-more" onClick={onThroughDay}><SunMoon size={20} aria-hidden="true" /> Change through the day</button>
     </>
   );

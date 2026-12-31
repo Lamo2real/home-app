@@ -13,12 +13,13 @@ export function RunningTimers({ groupId, id }: { groupId?: string; id?: string }
   const store = useAppStore();
   const home = useApp((s) => s.home)!;
   const zones = useApp((s) => s.prefs.zones);
+  const fixtures = useApp((s) => s.layout.fixtures);
   const all = useApp((s) => s.automations);
   return (
     <>
       {all?.automations.filter((a) => a.kind === 'timer' && (!groupId || oneGroupOf(a.targets) === groupId) && (!id || a.id === id)).map((a) => {
         const state = all.states.find((s) => s.id === a.id);
-        const words = state ? runningWords(a, state, home, zones) : null;
+        const words = state ? runningWords(a, state, home, zones, fixtures) : null;
         if (!words && !state?.lastError) return null;
         return (
           <div key={a.id} className="clock-going" data-testid="clock-going">
