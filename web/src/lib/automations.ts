@@ -338,6 +338,8 @@ export function firstRoom(choices: readonly Group[], kind: Kind): string {
 /** Other lamps: a scene's copy is taken again for them. */
 export function retarget<A extends Automation>(a: A, targets: AutoTargets, { home, zones, scenes }: Omit<LookSources, 'shortcuts'>): A {
   const next = { ...a, targets };
+  // It only switches off: there is nothing to stop later, and its question is not shown.
+  if (next.kind === 'schedule' && onlyOff(targets)) delete next.end;
   const lampIds = targetLamps(next, home, zones);
   /** The evening light, for a look these lamps cannot have. */
   const evening = (): AutoLook => {

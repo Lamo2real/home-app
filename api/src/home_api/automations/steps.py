@@ -101,7 +101,8 @@ def offs(home: HomeState, targets: AutoTargets, done: Collection[str] = ()) -> l
     """The commands that switch off the lamps of `off_light_ids` that are on, without those `done` already. One group
     command where a whole Hue room, zone or home is among them, the largest first."""
     away = {light_id for light_id in targets.off_light_ids or [] if light_id not in done}
-    left = [lamp["id"] for lamp in home["lights"] if lamp["on"] and lamp["id"] in away]
+    # (One without power is still told as on, and would refuse: nothing waits for it.)
+    left = [lamp["id"] for lamp in home["lights"] if lamp["on"] and lamp["reachable"] and lamp["id"] in away]
     if not left:
         return []
     groups = [(home.get("allGroupedLightId"), [lamp["id"] for lamp in home["lights"]])]

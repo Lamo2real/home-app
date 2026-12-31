@@ -199,7 +199,7 @@ function GroupFields({ name, isRoom = true, lampIds, rd, lights, fixed = false, 
             const lamp = lampOf(fixtures, lid), all = lamp ? bulbsOf(lamp).filter((id) => lampIds.includes(id)) : [lid];
             if (!l || all[0] !== lid) return null;
             const name = lampName(fixtures, l);
-            const t = rd.lamps[lid] ?? null;
+            const t = all.map((id) => rd.lamps[id]).find(Boolean) ?? null;
             const setLamp = (nt: DraftTarget | null) => onChange({ lamps: { ...rd.lamps, ...Object.fromEntries(all.map((id) => [id, nt])) } });
             return (
               <li key={lid} className="mode-lamp">

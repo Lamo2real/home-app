@@ -3,6 +3,7 @@
  * Save and Delete. A room is on the Hue Bridge; a group of lamps uses the same form (ZoneEditor.tsx). A bridge that
  * refuses says so in its own sentence, and the form stays.
  */
+import { bulbsOf, lampName, lampOf } from '../../lib/bulbs';
 import { Bath, BedDouble, Check, CookingPot, DoorOpen, Lightbulb, Monitor, Shapes, Sofa, Trash2, Utensils } from 'lucide-react';
 import { useId, useState, type ReactNode } from 'react';
 import type { GroupChange, Light, RoomArchetype } from '../../../../shared/contract';
@@ -61,9 +62,12 @@ export function GroupForm({ title, start, room, roomId, bridgeId = roomId, onBac
     : !!home?.rooms.some((r) => r.lightIds.some((l) => ids.includes(l)) && hueScenes.some((s) => s.roomId === r.id));
   const why = !name.trim() ? 'Give it a name first.' : !room && !ids.length ? 'Tick at least one lamp.' : null;
   // The lamps it has now stand first, and stay there while you tick: a row never moves under a finger.
-  const lamps = [...(home?.lights ?? [])].sort((a, b) => Number(start.lightIds.includes(b.id)) - Number(start.lightIds.includes(a.id)));
+  // (Lamps joined as one are one row: they go to a room together.)
+  const fixtures = useApp((x) => x.layout.fixtures);
+  const together = (id: string) => { const lamp = lampOf(fixtures, id); return lamp ? bulbsOf(lamp).filter((x) => home?.lights.some((l) => l.id === x)) : [id]; };
+  const lamps = (home?.lights ?? []).filter((l) => together(l.id)[0] === l.id).sort((a, b) => Number(start.lightIds.includes(b.id)) - Number(start.lightIds.includes(a.id)));
 
-  const tick = (light: string) => setIds((v) => (v.includes(light) ? v.filter((x) => x !== light) : [...v, light]));
+  const tick = (light: string) => { const all = together(light); setIds((v) => (v.includes(light) ? v.filter((x) => !all.includes(x)) : [...new Set([...v, ...all])])); };
   const run = async (job: () => Promise<boolean>) => {
     setBusy(true);
     if (!(await job())) setBusy(false);
@@ -106,14 +110,14 @@ export function GroupForm({ title, start, room, roomId, bridgeId = roomId, onBac
                 const on = ids.includes(light.id);
                 return (
                   <li key={light.id} className="pick-row">
-                    <button type="button" className="pick-lamp" role="checkbox" aria-checked={on} aria-label={light.name} aria-describedby={`${id}-at-${light.id}`} onClick={() => tick(light.id)}>
+                    <button type="button" className="pick-lamp" role="checkbox" aria-checked={on} aria-label={lampName(fixtures, light)} aria-describedby={`${id}-at-${light.id}`} onClick={() => tick(light.id)}>
                       <span className="pick-box" aria-hidden="true">{on && <Check size={24} strokeWidth={2.6} />}</span>
                       <span className="pick-text">
-                        <span className="pick-name">{light.name}</span>
+                        <span className="pick-name">{lampName(fixtures, light)}</span>
                         <span className="pick-sub" id={`${id}-at-${light.id}`}>{where(light, on)}{light.reachable ? '' : '. Not answering'}</span>
                       </span>
                     </button>
-                    <button type="button" className="btn pick-blink" aria-label={`Blink it, ${light.name}`} disabled={!light.reachable} onClick={() => store.identify(light.id)}>
+                    <button type="button" className="btn pick-blink" aria-label={`Blink it, ${lampName(fixtures, light)}`} disabled={!light.reachable} onClick={() => together(light.id).forEach((x) => store.identify(x))}>
                       <Lightbulb size={18} aria-hidden="true" /> Blink it
                     </button>
                   </li>

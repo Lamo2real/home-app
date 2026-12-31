@@ -641,6 +641,21 @@ def test_a_lamp_that_is_off_already_is_not_asked() -> None:
     assert [c["to"] for c in port.sent] == ["a"]
 
 
+def test_an_off_lamp_without_power_holds_nothing_up() -> None:
+    port = FakePort(lamp("a", on=False), lamp("b", reachable=False))
+    slots = [
+        {
+            "time": {"at": "clock", "time": at},
+            "look": {"kind": "state", "state": {"on": True, "brightness": b}},
+            "fadeMin": 0,
+        }
+        for at, b in (("12:00", 50), ("20:00", 20))
+    ]
+    entry = Entry()
+    engine(port, ts(3, 2, 12)).tick(make("day", slots=slots, targets=OFF_B), entry)
+    assert port.sent == [] and entry.last_error is None and entry.slot is not None
+
+
 def test_a_schedule_that_only_switches_off_whatever_its_look() -> None:
     only = {"groupIds": [], "lightIds": [], "offLightIds": ["a", "b"]}
     for look in ({"kind": "state", "state": {"on": True}}, {"kind": "hueScene", "sceneId": "s9"}):

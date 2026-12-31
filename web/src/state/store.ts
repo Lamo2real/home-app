@@ -21,7 +21,7 @@ import { draggedGroup, lampState, planBack, planLook, REASONS, type Look } from 
 import { emptyPrefs, setReadyScene } from '../lib/prefs';
 import { shortcutById, shortcutPlan } from '../lib/shortcuts';
 import { clamp } from '../lib/math';
-import { joinInPlan, partInPlan, whyNotJoin } from '../lib/join-lamps';
+import { backInRoom, joinInPlan, partInPlan, whyNotJoin } from '../lib/join-lamps';
 import { matchRooms, moveToRoom, placeLights, unlinkedCopy } from '../lib/placement';
 import { replaceable, roomsFromHue, swapsHome } from '../lib/rooms-from-hue';
 import {
@@ -1594,8 +1594,8 @@ export class Store {
   removeBulb(fixtureId: string, lightId: string): boolean {
     const home = this.state.home;
     return this.editLayout((l) => {
-      const out = removeBulb(l, fixtureId, lightId);
-      return home && out !== l ? placeLights(out, home, new Set([lightId])).layout : out;
+      const out = removeBulb(l, fixtureId, lightId), lamp = l.fixtures.find((f) => f.id === fixtureId);
+      return home && lamp && out !== l ? backInRoom(out, home, lamp, [lightId]) : out;
     }, { trusted: true });
   }
 

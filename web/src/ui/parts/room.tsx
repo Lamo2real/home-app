@@ -15,11 +15,15 @@ export type RoomSum = { views: LightView[]; lit: LightView[]; avg: number; away:
 
 /** One line for each lamp: the lights that sit in the same lamp on the plan are one, under the first of them here and, joined by the owner, the lamp's own name. */
 export function lampRows(views: readonly LightView[], fixtures: readonly Fixture[]): { rows: LightView[]; rowsLit: number } {
-  const lamps = new Map<string, { row: LightView; on: boolean }>();
+  const lamps = new Map<string, { row: LightView; face: number; on: boolean }>();
+  // A lamp is shown by a light of it that is on and answers, else one that answers, else its first.
+  const rank = (v: LightView) => (!v.light.reachable ? 0 : v.shown.on ? 2 : 1);
   for (const v of views) {
     const key = lampOf(fixtures, v.light.id)?.id ?? v.light.id, was = lamps.get(key), on = v.shown.on && v.light.reachable;
-    if (was) was.on ||= on;
-    else lamps.set(key, { row: v.name === v.light.name ? v : { ...v, light: { ...v.light, name: v.name } }, on });
+    if (was) {
+      was.on ||= on;
+      if (rank(v) > was.face) { was.face = rank(v); was.row = { ...v, light: { ...v.light, id: was.row.light.id, name: was.row.light.name } }; }
+    } else lamps.set(key, { row: v.name === v.light.name ? v : { ...v, light: { ...v.light, name: v.name } }, face: rank(v), on });
   }
   const all = [...lamps.values()];
   return { rows: all.map((l) => l.row), rowsLit: all.filter((l) => l.on).length };

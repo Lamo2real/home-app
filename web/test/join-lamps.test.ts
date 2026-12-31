@@ -56,6 +56,25 @@ describe('joining on the plan', () => {
     expect(only(joinInPlan(locked, home(), SPOTS, { name: 'Spots', kind: 'track' }))).toMatchObject({ id: 'fs3', kind: 'spot', position: locked.fixtures[2]!.position });
   });
 
+  it('taken apart in a room the plan has under another name, every lamp stays on the plan', () => {
+    const h = home();
+    h.rooms[0]!.name = 'Attic'; // no room of the plan shows it: the owner put these lamps in room A by hand
+    const l = plan(['s1', 's2', 's3']);
+    l.rooms[0]!.hueRoomId = undefined;
+    const one = joinInPlan(l, h, ['s1', 's2', 's3'], { name: 'Spots' }), f = only(one);
+    const apart = partInPlan(one, h, f.id);
+    expect(apart.fixtures.map((x) => x.hueLightId).sort()).toEqual(['s1', 's2', 's3']);
+    expect(apart.fixtures.every((x) => x.roomId === 'a')).toBe(true);
+  });
+
+  it('is shown by a light that is on and answers, not by a dead first one', () => {
+    const l = joinInPlan(plan(), home(), SPOTS, { name: 'Ceiling spots' });
+    const views = SPOTS.map((id, i) => { const li = spot(id, i ? {} : { reachable: false }); return viewLight({ home: { ...home(), lights: [li] }, pending: {}, failed: {} } as never, id)!; });
+    const { rows } = lampRows(views, l.fixtures);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.light).toMatchObject({ id: 's1', reachable: true });
+  });
+
   it('says why not: too few, too many, two rooms, or a room that is not on the plan', () => {
     const l = plan([]), h = home();
     expect(whyNotJoin(l, h, ['s1'])?.why).toBe('Tick at least 2 lamps.');

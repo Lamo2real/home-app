@@ -299,6 +299,13 @@ describe('which lamps', () => {
     expect(rowSub({ ...off, targets: set(of('hall'), ['door'], 'off') }, h, [], fixtures)).toBe('Hallway, 1 lamp off · every day');
   });
 
+  it('one that only switches off has no hour to stop at', () => {
+    const on = { ...newSchedule({ ...n, groupId: 'hall' }, { kind: 'state', state: { on: true } }), end: { at: 'sunset', offsetMin: 0 } as const };
+    const src = { home: h, zones: [], scenes: [] };
+    expect(retarget(on, { groupIds: ['hall'], lightIds: [] }, src).end).toBeDefined();
+    expect(retarget(on, { groupIds: [], lightIds: [], offLightIds: ['door'] }, src).end).toBeUndefined();
+  });
+
   it('says why it cannot be saved', () => {
     const wake = newWake({ ...n, groupId: 'hall' }), plan = newSchedule({ ...n, groupId: 'hall' }, { kind: 'state', state: { on: true } });
     const off = set(of(), ['door'], 'off');

@@ -2,10 +2,10 @@
  * Lamps joined as one (docs/HUE.md "One lamp, several bulbs", CONTRACT.md v1.36): which can be joined, what to call
  * them, and the plan with them joined or apart again. The plan's own edits are in lib/layout-edit.ts. Pure.
  */
-import type { FixtureKind, HomeLayout, HomeState, Light } from '../../../shared/contract';
+import type { Fixture, FixtureKind, HomeLayout, HomeState, Light } from '../../../shared/contract';
 import { bulbsOf, joinedName, lampOf, MAX_BULBS, NAME_MAX } from './bulbs';
 import { fit, newClashes, REACH } from './fit';
-import { joinLamps, partLamps } from './layout-edit';
+import { addFixture, joinLamps, partLamps, pointInPolygon } from './layout-edit';
 import { fixtureKindFor, placeable, placeLights } from './placement';
 
 const lightsOf = (home: HomeState, ids: readonly string[]): Light[] => {
@@ -83,5 +83,29 @@ export function partInPlan(layout: HomeLayout, home: HomeState, fixtureId: strin
   const lamp = layout.fixtures.find((f) => f.id === fixtureId), ids = lamp ? bulbsOf(lamp) : [];
   const byId = new Map(home.lights.map((l) => [l.id, l]));
   const apart = partLamps(layout, fixtureId, (id) => fixtureKindFor(byId.get(id)?.archetype ?? ''));
-  return apart === layout ? layout : placeLights(apart, home, new Set(ids)).layout;
+  return apart === layout ? layout : backInRoom(apart, home, lamp!, ids);
+}
+
+/**
+ * Lights let go of by `lamp`, lamps of their own on the plan: each in the room that shows its Hue room, and where the plan
+ * has none, beside where the lamp hung. None goes from the plan by being let go of.
+ */
+export function backInRoom(layout: HomeLayout, home: HomeState, lamp: Fixture, ids: readonly string[]): HomeLayout {
+  let l = placeLights(layout, home, new Set(ids)).layout;
+  const byId = new Map(home.lights.map((x) => [x.id, x]));
+  ids.filter((id) => byId.has(id) && !lampOf(l.fixtures, id)).forEach((id, i) => {
+    const near = beside(l, lamp, i + 1);
+    l = addFixture(l, fixtureKindFor(byId.get(id)!.archetype ?? ''), near, { hueLightId: id, roomId: lamp.roomId });
+  });
+  return l;
+}
+
+/** A spot of the lamp's own room, 40 cm further from it each time; the lamp's own spot where the room has none. */
+function beside(l: HomeLayout, lamp: Fixture, n: number): [number, number] {
+  const [x, , z] = lamp.position, room = l.rooms.find((r) => r.id === lamp.roomId);
+  for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1]] as const) {
+    const p: [number, number] = [x + dx * 0.4 * n, z + dz * 0.4 * n];
+    if (!room || pointInPolygon(p, room.polygon)) return p;
+  }
+  return [x, z];
 }

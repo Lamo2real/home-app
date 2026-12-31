@@ -372,7 +372,13 @@ class Engine:
         every = [*first, *pairs]
         if not every:
             return set()
-        self._ask(len(every))
+        try:
+            self._ask(len(every))
+        except Capped:
+            if first and pairs:  # the day's ceiling never keeps a lamp on: what goes off still does
+                with self._spare():
+                    self._send([], must=False, first=first)
+            raise
         oks = self.port.send([cmd for _, cmd in every])
         if must and not any(oks[len(first) :] if pairs else oks):
             raise HueDown("commands failed")
