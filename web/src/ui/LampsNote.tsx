@@ -82,7 +82,7 @@ export function LampsNote({ lamps, className, testId, children }: {
 }
 
 /** Kept with the lamps put away: this lamp is right where it is drawn, whatever Hue says. */
-const rightHere = (lightId: string) => `here:${lightId}`;
+export const rightHere = (lightId: string) => `here:${lightId}`;
 
 /** "the Living room", but "Anna’s room", "Room 2". */
 const the = (name: string) => (/['’]s\b|\d|^(the|my|our)\b/i.test(name) ? name : `the ${name}`);

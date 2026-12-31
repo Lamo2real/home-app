@@ -205,7 +205,9 @@ describe('a lamp tapped into another room than the one picked for it', () => {
     const store = await tapped(1);
     expect(sheet().textContent).toContain('You put the lamp in the A.');
     expect(sheet().textContent).toContain('But you picked the B for it. It still goes on and off with the B.');
+    const away = vi.spyOn(store, 'putAwayLamps');
     await press('Leave it there');
+    expect(away).toHaveBeenCalledWith(['here:fresh']); // Home does not ask about it again
     expect(sheet()).toBeNull();
     expect(rooms(store)).toEqual(['a']);
     // Said once: the next scan starts at the code.

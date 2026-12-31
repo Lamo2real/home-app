@@ -19,6 +19,7 @@ import { DEMO_NEW_QR } from '../providers/demo';
 import { errorCode, hasCode } from '../providers/types';
 import type { Store } from '../state/store';
 import { navigate, useApp, useAppStore } from './context';
+import { rightHere } from './LampsNote';
 import { LampIcon } from './plan/lamps';
 import { ScanLamp, ScanSheet, type ScanFound, type ScanItem, type ScanVerdict } from './ScanLamp';
 import { FoundLamp, searchTrouble, SearchWait } from './settings/FindLamps';
@@ -340,7 +341,7 @@ export function ScanFlow() {
           <p className="scan-name" role="status">You put the lamp in the {step.put}.</p>
           <p>But you picked the {step.picked} for it. It still goes on and off with the {step.picked}.</p>
           <button className="btn large primary" onClick={() => tapAgain(step)}>Tap again in the {step.picked}</button>
-          <button className="btn large" onClick={() => { const more = waiting(); if (more) setStep(more); else close(); }}>Leave it there</button>
+          <button className="btn large" onClick={() => { store.putAwayLamps([rightHere(step.lightId)]); const more = waiting(); if (more) setStep(more); else close(); }}>Leave it there</button>
         </>
       )}
       {step.at === 'kind' && (
