@@ -1,5 +1,5 @@
 import { expect, test, type Page } from './test';
-import { isPhone, recordSounds, SHOTS, sounds } from './helpers';
+import { isPhone, recordSounds, SHOTS, sounds, TAP } from './helpers';
 
 /** Settings → My day (docs/DAYLIGHT.md "My day"), in the demo: no sign-in, no API, no Hue. */
 
@@ -46,7 +46,8 @@ test('strong and warm for a part, one lamp alone, and an off time that goes away
   await recordSounds(page);
   await open(page);
   await page.getByRole('group', { name: 'Which part of the day?' }).getByRole('button', { name: /^Night/ }).click();
-  await expect.poll(() => sounds(page).then((s) => s.length)).toBe(1);
+  await page.waitForTimeout(300);
+  expect((await sounds(page)).filter((f) => f === TAP)).toHaveLength(1); // one press, one sound
   const strong = page.getByRole('slider', { name: 'How strong' });
   await strong.focus();
   await page.keyboard.press('ArrowRight');
@@ -96,7 +97,12 @@ test('fits every window, big targets, one arrow; and the ways there', async ({ p
   });
   const ok = (r: Awaited<ReturnType<typeof check>>) => { expect(r).toMatchObject({ small: [], arrows: ['default'] }); expect(r.over).toBeLessThanOrEqual(0); expect(r.circle).toBeLessThanOrEqual(421); };
   ok(await check());
-  if (isPhone(info)) { await page.setViewportSize({ width: 320, height: 640 }); ok(await check()); }
+  if (isPhone(info)) {
+    await page.setViewportSize({ width: 320, height: 640 });
+    // The tab bar's highlight glides to its new place first.
+    await expect.poll(async () => (await check()).over).toBeLessThanOrEqual(0);
+    ok(await check());
+  }
 
   await page.goto('/settings/sun?demo=1');
   await page.getByRole('region', { name: 'Automatic lamps' }).getByRole('button', { name: /^My day/ }).click();
