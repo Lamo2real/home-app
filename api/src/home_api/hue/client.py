@@ -13,6 +13,9 @@ from home_api.hue.tokens import TokenManager
 CLIP_PREFIX = "/route/clip/v2/resource"
 READ_TIMEOUT = 8.0
 CONNECT_TIMEOUT = 4.0
+# A whole read, token refresh included. The app and the API function both stop at 15 s (web/src/lib/timeout.ts,
+# infra/api.tf): Hue's silence must become an answer, or the last good snapshot, before that.
+READ_BUDGET = 10.0
 HUE_TIMEOUT = httpx.Timeout(READ_TIMEOUT, connect=CONNECT_TIMEOUT)
 
 
@@ -97,9 +100,12 @@ class HueClient:
             timeout=timeout if timeout is not None else httpx.USE_CLIENT_DEFAULT,
         )
 
-    def get_resources(self, rtype: str) -> list[dict[str, Any]]:
-        """One resource type, or every resource in ONE call when `rtype` is "" (GET /clip/v2/resource)."""
-        resp = self.request("GET", rtype)
+    def get_resources(self, rtype: str, *, deadline: float | None = None) -> list[dict[str, Any]]:
+        """One resource type, or every resource in ONE call when `rtype` is "" (GET /clip/v2/resource). Within
+        `READ_BUDGET`, or until `deadline` (a `clock.monotonic()` value)."""
+        if deadline is None:
+            deadline = self._clock.monotonic() + READ_BUDGET
+        resp = self.request("GET", rtype, deadline=deadline)
         name = rtype or "resource"
         if resp.status_code != 200:
             raise HueApiError(resp.status_code, name, retry_after(resp) if resp.status_code == 429 else None)

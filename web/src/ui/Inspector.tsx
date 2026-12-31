@@ -16,6 +16,7 @@ import { Stripes } from './lamp/Gradient';
 import { HeldNote } from './lamp/HeldNote';
 import { LampSettings } from './lamp/LampSettings';
 import { SceneColourRow, useSceneColours } from './lamp/SceneColours';
+import { WrongRoomNote, useWrongRooms } from './LampsNote';
 import { UnreachableHelp } from './lamp/UnreachableHelp';
 import { nearestBead, placeWord } from './look/words';
 import { matchesNow } from './media';
@@ -40,6 +41,7 @@ export function Inspector({ lightId, onClose }: { lightId: string; onClose: () =
   const glow = useGlow();
   // The lamp on the plan that shows this light: its place and height can be changed from here.
   const fixture = useApp((s) => lampOf(s.layout.fixtures, lightId));
+  const wrong = useWrongRooms().filter((m) => m.fixtureId === fixture?.id);
   const home = useApp((s) => s.home);
   const pending = useApp((s) => s.pending);
   const failed = useApp((s) => s.failed);
@@ -269,6 +271,7 @@ export function Inspector({ lightId, onClose }: { lightId: string; onClose: () =
         </p>
       )}
       <HeldNote lightId={light.id} />
+      <WrongRoomNote wrong={wrong} />
       {allGone && state !== 'failed' && <p className="notice warn" role="status"><AlertTriangle size={18} /><span>{lampTruth(false, false)}</span></p>}
       {allGone && <button type="button" className="btn" onClick={() => setPage('help')}><HelpCircle size={18} aria-hidden="true" /> What can I do?</button>}
 

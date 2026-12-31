@@ -157,6 +157,15 @@ the lamp you read by), the television, the desk, the lamp over the dinner table;
   chip steps out. An open panel stands at the right, as high as the screen, and the home moves over beside it.
 - A room's name is a small plate. Press it to go to the room.
 
+### A room's light key
+
+`look/places.ts` `keySides`, `Stage.tsx`. Every room with a lamp that answers has a small round key with a power sign at one end of its name:
+lit in its lamp's own light while any lamp there is on. One press turns the whole room off, or on; **Undo** takes it back.
+The name beside it still opens the room. The key is drawn 26 px wide and is 48 px to a finger, and those 48 px lie on no other key, no other name, no
+lamp's button and no panel: it stands at the right end, or the left where that is free. The name rather takes another place in its room than have no key (`fits` in
+`standNames`); only where neither end is free has the room none, and its switch is in its plate. While the home turns, a key
+stays at its end. It goes wherever the names go: not there outside, on a walk, on the tour, or while things are moved.
+
 ### A name stands in its own room
 
 `lib/room-sight.ts`. A room's floor is partly behind its walls, so the middle of the floor is often drawn over another
@@ -247,7 +256,7 @@ strong it is.
 
 ### A room on Home
 
-`ui/RoomView.tsx`, `ui/room/RoomSheet.tsx`. The camera goes to the room and a plate stands beside it: the room's switch,
+`ui/RoomView.tsx`, `ui/room/RoomSheet.tsx`. The camera goes to the room and a plate stands beside it: the room's switch at the very top, wide, with **On** or **Off** written in it,
 **How bright?**, **How warm?**, **Colour** and **Keep this**, its lamps, **Pick several lamps**, and at the foot the room
 before, **Walk in** and the room after. A phone's plate is at most 58 % of the screen high (480 px): the light is all there,
 the lamps and this room's scenes come by scrolling. On a computer the lamps scroll under the light. While a number is typed

@@ -62,6 +62,59 @@ export function placeNames(
   return out;
 }
 
+/** A room's light key: how far its cap stands out from the end of the name's plate and how far it lies over it, and how big the key is to a finger, px. */
+export const KEY_OUT = 22, KEY_TUCK = 4, KEY_TAP = 48;
+export type KeySide = 'left' | 'right';
+/** What a finger can press of the key at one end of a name; `r` is the name and its cap together. */
+const keyBox = (r: Box, side: KeySide): Box => {
+  const l = side === 'right' ? r.r - KEY_OUT - KEY_TUCK : r.l + KEY_OUT + KEY_TUCK - KEY_TAP, t = (r.t + r.b - KEY_TAP) / 2;
+  return { l, r: l + KEY_TAP, t, b: t + KEY_TAP };
+};
+const meet = (a: Box, b: Box) => a.l < b.r - 0.5 && a.r > b.l + 0.5 && a.t < b.b - 0.5 && a.b > b.t + 0.5;
+/** A lamp's button, px. */
+const lampBox = (p: { x: number; y: number }): Box => ({ l: p.x - 24, r: p.x + 24, t: p.y - 24, b: p.y + 24 });
+const SIDES = ['right', 'left'] as const;
+
+/** Whether a name standing at `r` has an end free for its key: clear of the lamps' buttons, the keys and panels and the names `taken`. */
+export function keyFits(r: Box, buttons: readonly { x: number; y: number }[], blocks: readonly Box[], taken: readonly Box[], box: Box): boolean {
+  return SIDES.some((s) => {
+    const k = keyBox(r, s);
+    return k.l >= box.l - 8 && k.r <= box.r + 8 && ![...blocks, ...taken].some((b) => meet(k, b)) && !buttons.some((p) => meet(k, lampBox(p)));
+  });
+}
+
+/** `keyFits` for a name about to stand at `r`, and that it takes the last free end from none of the names that stand already (`taken`, each with 4 px round it). */
+export function keysFit(r: Box, buttons: readonly { x: number; y: number }[], blocks: readonly Box[], taken: readonly Box[], box: Box): boolean {
+  return keyFits(r, buttons, blocks, taken, box) && taken.every((b) => {
+    const own = { l: b.l + 4, r: b.r - 4, t: b.t + 4, b: b.b - 4 }, rest = taken.filter((o) => o !== b);
+    return keyFits(own, buttons, blocks, [...rest, r], box) || !keyFits(own, buttons, blocks, rest, box);
+  });
+}
+
+/**
+ * At which end of its name each room's light key stands (docs/LOOK.md "A room's light key"): the right one, else the left,
+ * so that no key's 48 px lie on another key, another name, a lamp's button or a panel, and as many rooms as can be have
+ * one. A room left out has no free end from here. `x`: the middle of its 48 px.
+ */
+export function keySides(names: readonly (NameSize & { key: boolean })[], buttons: readonly { x: number; y: number }[], blocks: readonly Box[], box: Box): Map<string, { side: KeySide; x: number }> {
+  const rects = names.map((n) => ({ n, r: { l: n.x - n.w / 2, r: n.x + n.w / 2, t: n.y - n.h / 2, b: n.y + n.h / 2 } }));
+  const ways = rects.filter(({ n }) => n.key).map(({ n, r }) => ({
+    id: n.id,
+    free: SIDES.map((side) => ({ side, k: keyBox(r, side) })).filter(({ k }) => k.l >= box.l - 8 && k.r <= box.r + 8
+      && !blocks.some((b) => meet(k, b)) && !buttons.some((p) => meet(k, lampBox(p))) && !rects.some((o) => o.n !== n && meet(k, o.r))),
+  })).filter((w) => w.free.length);
+  type Pick = { id: string; side: KeySide; k: Box };
+  let best: Pick[] = [], looks = 0;
+  const go = (i: number, picked: Pick[]) => {
+    if (picked.length > best.length) best = [...picked];
+    if (i === ways.length || best.length === ways.length || picked.length + ways.length - i <= best.length || ++looks > 3000) return;
+    for (const f of ways[i]!.free) if (!picked.some((p) => meet(p.k, f.k))) go(i + 1, [...picked, { id: ways[i]!.id, ...f }]);
+    go(i + 1, picked);
+  };
+  go(0, []);
+  return new Map(best.map((p) => [p.id, { side: p.side, x: (p.k.l + p.k.r) / 2 }]));
+}
+
 /** The four places a small mark can take: right of its shade, left of it, over it, under it. */
 const WAYS = [[1, 0], [-1, 0], [0, -1], [0, 1]] as const;
 

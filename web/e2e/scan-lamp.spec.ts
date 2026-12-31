@@ -74,7 +74,13 @@ test('scan a lamp in the demo: add it, say it is a table lamp, tap a table, and 
   await page.screenshot({ path: `${SHOTS}/scan-1-${info.project.name}.png`, animations: 'disabled' });
 
   await photo(page, hue('02'));
-  await expect(sheet(page)).toContainText('This lamp is new to your bridge.');
+  await expect(sheet(page)).toContainText('Got it.');
+  await expect(sheet(page)).toHaveAttribute('data-state', 'got');
+  await expect(sheet(page).getByRole('listitem')).toHaveCount(1);
+  // The same one again: told, and still in the tray once.
+  await photo(page, hue('02'));
+  await expect(sheet(page).getByRole('alert')).toHaveText('You just scanned this one.');
+  await expect(sheet(page).getByRole('listitem')).toHaveCount(1);
   expect(await badly(page)).toEqual([]);
   await page.screenshot({ path: `${SHOTS}/scan-2-add-${info.project.name}.png` });
 
@@ -125,8 +131,9 @@ test('scan a lamp in the demo: add it, say it is a table lamp, tap a table, and 
   if (isPhone(info)) await openPanel(page);
   await page.locator('.plan-panel').getByRole('button', { name: 'Scan a lamp' }).click();
   await photo(page, hue('02'));
-  await expect(sheet(page)).toContainText('This is Scanned lamp.');
-  await expect(sheet(page)).toContainText('It is on your plan.');
+  await expect(sheet(page).getByRole('alert')).toHaveText('This lamp is already added.');
+  await expect(sheet(page)).toContainText('Scanned lamp is already added');
+  await expect(sheet(page).getByRole('button', { name: /^Add/ })).toHaveCount(0);
   await page.screenshot({ path: `${SHOTS}/scan-7-known-${info.project.name}.png` });
   await sheet(page).getByRole('button', { name: 'Show it on the plan' }).click();
   await expect(sheet(page)).toHaveCount(0);
@@ -142,7 +149,7 @@ test('a real picture of a code is read where the browser has no reader of its ow
   await storeReady(page);
   await page.getByRole('button', { name: 'Scan a lamp' }).click();
   await photo(page, hue('01'));
-  await expect(sheet(page)).toContainText('This is Arc lamp.', { timeout: 30_000 });
+  await expect(sheet(page)).toContainText('Arc lamp is already added', { timeout: 30_000 });
   await expect(sheet(page).getByRole('button', { name: 'Show it on the plan' })).toBeVisible();
   await page.screenshot({ path: `${SHOTS}/scan-library-${info.project.name}.png` });
   await page.keyboard.press('Escape');

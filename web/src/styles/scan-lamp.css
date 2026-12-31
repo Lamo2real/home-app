@@ -3,10 +3,76 @@
 .scan-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 /* The cross ends on the same edge as everything under it; its 48 px key reaches into the sheet's padding. */
 .scan-head > .btn { margin-right: -14px; }
-.scan-view { height: min(320px, 40vh); border-radius: var(--r2); overflow: hidden; background: var(--slot-2); }
-.scan-view video { display: block; width: 100%; height: 100%; object-fit: cover; }
-/* One key to a line, the same step apart as the rest of the sheet. */
-.scan-keys { display: flex; flex-direction: column; gap: 14px; }
+/*
+ * The scanner: the camera on top, and a plate of the wall's own plaster under it. The answer is light: the frame fills
+ * with it, and it falls on the edge of the plate below. Green: a new lamp. Amber: the home has it. Red: not a lamp's code.
+ */
+.confirm-backdrop.scan-back { padding: 0; place-items: stretch; }
+.scan-room { --aim: #fff6e8; --aim-fill: transparent; position: relative; display: flex; flex-direction: column; width: 100%; height: 100%; outline: none; background: #14110e; overflow: hidden; line-height: 1.45; }
+.scan-room[data-state='got'] { --aim: #5fd38b; --aim-fill: rgb(38 138 80 / 0.62); --led: var(--led-ok); }
+.scan-room[data-state='warn'] { --aim: #f5a83c; --aim-fill: rgb(190 112 14 / 0.62); --led: var(--led-warn); }
+.scan-room[data-state='no'] { --aim: #f07a62; --aim-fill: rgb(169 42 31 / 0.62); --led: var(--led-bad); }
+.scan-view { position: relative; flex: 1 1 0; min-height: 220px; overflow: hidden; margin-bottom: -22px; }
+.scan-view video, .scan-view canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.scan-view [hidden] { display: none; }
+.scan-aim { position: absolute; inset: var(--safe-t) 0 22px; margin: auto; width: min(56%, 230px); max-height: 72%; aspect-ratio: 1; pointer-events: none; }
+.scan-aim::before { content: ''; position: absolute; inset: 1.5%; border-radius: 20%; box-shadow: 0 0 0 100vmax rgb(20 17 14 / 0.38); }
+.scan-aim svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.scan-aim rect { fill: var(--aim-fill); }
+.scan-corners { stroke: var(--aim); stroke-width: 4; }
+.scan-mark { stroke: #fffaf2; stroke-width: 8; }
+/* Read: twice, and it stays lit until the camera looks on (GOT_MS in ui/ScanLamp.tsx). */
+.scan-room[data-state='got'] .scan-aim svg { animation: scan-blink 0.32s ease-in-out 2; }
+.scan-room[data-state='got'] .scan-aim { filter: drop-shadow(0 0 18px rgb(95 211 139 / 0.55)); }
+.scan-room:is([data-state='warn'], [data-state='no']) .scan-mark { animation: scan-mark 0.22s var(--ease-out) backwards; }
+@keyframes scan-blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.12; } }
+@keyframes scan-mark { from { opacity: 0; } }
+.scan-open { position: absolute; inset: var(--safe-t) 0 22px; width: max-content; height: max-content; margin: auto; }
+.scan-round { position: absolute; top: calc(var(--safe-t) + 10px); display: grid; place-items: center; width: 48px; height: 48px; padding: 0; border: 0; border-radius: 50%; background: rgb(20 17 14 / 0.6); color: #fff6e8; }
+.scan-leave { left: 12px; }
+.scan-torch { right: 12px; }
+.scan-torch[aria-pressed='true'] { background: #fff6e8; color: #14110e; }
+
+.scan-plate { position: relative; flex: none; display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-rows: max-content; align-content: start; gap: 14px; max-height: 68%; overflow-y: auto; padding: 22px 20px calc(18px + var(--safe-b)); border-radius: 22px 22px 0 0; background: var(--mat-plate); box-shadow: var(--edge), 0 -10px 30px rgb(0 0 0 / 0.28); }
+[data-plain] .scan-plate { flex: 1; max-height: none; padding-top: calc(var(--safe-t) + 20px); border-radius: 0; }
+/* The frame's light on the plate's edge. */
+.scan-plate::before { content: ''; position: absolute; inset: 0 0 auto; height: 72px; border-radius: inherit; background: radial-gradient(60% 100% at 50% 0, var(--aim), transparent); opacity: 0; transition: opacity 0.3s ease-out; pointer-events: none; }
+.scan-room:is([data-state='got'], [data-state='warn'], [data-state='no']) .scan-plate::before { opacity: 0.34; }
+.scan-plate > * { position: relative; margin: 0; }
+.scan-says { display: flex; align-items: center; gap: 10px; min-height: 24px; color: var(--ink-2); font-size: var(--fs-m); font-weight: 600; }
+.scan-says::before { content: ''; flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--led, var(--led-off)); }
+.scan-lead { color: var(--ink-2); }
+.scan-known { display: grid; gap: 12px; padding: 14px; border-radius: var(--r3); background: var(--slot); box-shadow: var(--cut); }
+.scan-known p { margin: 0; overflow-wrap: anywhere; }
+/* The lamps so far: each one lights up as it lands. */
+.scan-tray { display: flex; gap: 10px; margin: 0 -20px; padding: 2px 20px 6px; overflow-x: auto; list-style: none; scrollbar-width: none; }
+.scan-tile { position: relative; flex: none; display: grid; align-content: space-between; gap: 10px; width: 112px; min-height: 104px; padding: 14px 12px 12px; border-radius: var(--r3); background: var(--mat-plate); box-shadow: var(--sh-key); animation: scan-land 0.38s var(--ease-glide) backwards; }
+.scan-tile .opal { width: 36px; height: 36px; color: #4a3416; }
+.scan-tile[data-added] .opal { color: #fffaf2; }
+.scan-tile-name { font-weight: 650; }
+.scan-tile-sub { margin-top: -10px; color: var(--ink-2); font-size: var(--fs-s); }
+.scan-out { position: absolute; top: 0; right: 0; display: grid; place-items: center; width: 48px; height: 48px; padding: 0; border: 0; background: none; color: var(--on-enamel); }
+.scan-out span { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--mat-red); box-shadow: var(--h1); }
+@keyframes scan-land { from { opacity: 0; transform: translateY(-26px); } }
+.scan-ways { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.scan-ways > .btn { width: 100%; min-width: 0; }
+.scan-type-row { display: flex; gap: 10px; }
+.scan-type-row .input { flex: 1; min-width: 0; }
+.scan-plate > .scan-next { position: sticky; bottom: 0; z-index: 1; width: 100%; }
+@media (min-width: 640px) {
+  .confirm-backdrop.scan-back { padding: 24px; place-items: center; }
+  .scan-room { width: 460px; height: min(760px, 100%); border-radius: 24px; box-shadow: var(--h3); }
+  .scan-room[data-plain] { height: auto; }
+  [data-plain] .scan-plate { padding-top: 24px; }
+}
+/* A phone held sideways: the camera beside the plate. */
+@media (max-height: 500px) and (orientation: landscape) {
+  .confirm-backdrop.scan-back { padding: 0; place-items: stretch; }
+  .scan-room { flex-direction: row; width: 100%; height: 100%; border-radius: 0; }
+  .scan-view { margin: 0 -22px 0 0; }
+  .scan-plate { width: 50%; max-height: none; border-radius: 22px 0 0 22px; }
+}
+@media (prefers-reduced-motion: reduce) { .scan-aim svg, .scan-mark, .scan-tile { animation: none !important; } }
 .scan-type { display: grid; gap: 8px; }
 .scan-type .input { text-transform: uppercase; letter-spacing: 0.12em; }
 .scan-bad { color: var(--bad); }

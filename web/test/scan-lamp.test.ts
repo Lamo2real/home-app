@@ -3,7 +3,7 @@ import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetQrReadForTests } from '../src/lib/qr-read';
-import { ScanLamp } from '../src/ui/ScanLamp';
+import { GOT_MS, NOT_MS, ScanLamp, type ScanFound, type ScanItem, type ScanVerdict } from '../src/ui/ScanLamp';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -13,17 +13,18 @@ const HUE = `HUE:Z:${CODE} M:AABBCCDDEEFF0011 D:L3B A:1184`;
 let root: Root;
 let el: HTMLElement;
 let hidden = false;
-const onFound = vi.fn(), onClose = vi.fn();
+const onFound = vi.fn(async (_: ScanFound): Promise<ScanVerdict> => ({ state: 'new', says: 'Got it.' })), onClose = vi.fn(), onRemove = vi.fn(), onNext = vi.fn();
 const stopTrack = vi.fn();
 const getUserMedia = vi.fn(async () => ({ getTracks: () => [{ stop: stopTrack }] }));
 
 beforeEach(() => {
   vi.useFakeTimers();
   hidden = false;
-  for (const f of [onFound, onClose, stopTrack, getUserMedia]) f.mockClear();
+  for (const f of [onFound, onClose, onRemove, onNext, stopTrack, getUserMedia]) f.mockClear();
   Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden });
   Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia } });
   vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined);
+  vi.spyOn(HTMLMediaElement.prototype, 'pause').mockReturnValue(undefined);
   vi.spyOn(HTMLVideoElement.prototype, 'videoWidth', 'get').mockReturnValue(640);
   vi.spyOn(HTMLVideoElement.prototype, 'videoHeight', 'get').mockReturnValue(480);
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(
@@ -39,11 +40,11 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-async function open() {
+async function open(items: ScanItem[] = []) {
   el = document.createElement('div');
   document.body.append(el);
   root = createRoot(el);
-  await act(async () => { root.render(createElement(ScanLamp, { onFound, onClose })); });
+  await act(async () => { root.render(createElement(ScanLamp, { items, onFound, onClose, onRemove, onNext })); });
   await pass(0); // jsdom's own timer from focusing the sheet
 }
 const sheet = () => document.querySelector<HTMLElement>('.scan-lamp')!;
@@ -51,6 +52,7 @@ const button = (words: string) => [...sheet().querySelectorAll('button')].find((
 const press = (words: string) => act(async () => button(words)!.click());
 const pass = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
 const hide = (now: boolean) => act(async () => { hidden = now; document.dispatchEvent(new Event('visibilitychange')); });
+const state = () => sheet().getAttribute('data-state');
 const warning = () => sheet().querySelector('[role="alert"]')?.textContent;
 const photoInput = () => sheet().querySelector<HTMLInputElement>('input[type="file"]');
 
@@ -60,7 +62,7 @@ async function type(text: string) {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, text);
     input.dispatchEvent(new Event('input', { bubbles: true }));
   });
-  await press('Use this code');
+  await act(async () => sheet().querySelector<HTMLButtonElement>('.scan-type button[type="submit"]')!.click());
 }
 
 describe('typing the 6 characters', () => {
@@ -87,7 +89,7 @@ describe('typing the 6 characters', () => {
 });
 
 describe('the camera', () => {
-  it('starts only on a tap, reports the lamp once and stops', async () => {
+  it('on a computer starts only on a tap, and goes on looking after a lamp, which is told once', async () => {
     let seen: string | null = null;
     resetQrReadForTests(async () => seen);
     await open();
@@ -99,12 +101,43 @@ describe('the camera', () => {
     await pass(1000);
     expect(onFound).not.toHaveBeenCalled();
     seen = HUE;
-    await pass(1000);
-    expect(onFound).toHaveBeenCalledOnce();
+    await pass(200);
     expect(onFound).toHaveBeenCalledWith({ mac: 'aa:bb:cc:dd:ee:ff:00:11', code: CODE });
-    expect(stopTrack).toHaveBeenCalled();
-    expect(sheet().querySelector('video')).toBeNull();
-    expect(vi.getTimerCount()).toBe(0);
+    expect(state()).toBe('got');
+    await pass(GOT_MS);
+    expect(state()).toBe('look');
+    // Still in the picture: not told again, however long it is held there.
+    await pass(5000);
+    expect(onFound).toHaveBeenCalledOnce();
+    expect(stopTrack).not.toHaveBeenCalled();
+    // Taken away and shown again: that is a new scan.
+    seen = null;
+    await pass(1500);
+    seen = HUE;
+    await pass(300);
+    expect(onFound).toHaveBeenCalledTimes(2);
+  });
+
+  it('on a phone is on at once: the press on Scan a lamp was the press for it', async () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+    resetQrReadForTests(async () => null);
+    await open();
+    expect(getUserMedia).toHaveBeenCalledOnce();
+  });
+
+  it('says it in light when the home has the lamp, and reads nothing while it is said', async () => {
+    onFound.mockResolvedValueOnce({ state: 'added', says: 'This lamp is already added.' });
+    const read = vi.fn(async () => HUE);
+    resetQrReadForTests(read);
+    await open();
+    await press('Open the camera');
+    expect(state()).toBe('warn');
+    expect(warning()).toBe('This lamp is already added.');
+    const looks = read.mock.calls.length;
+    await pass(NOT_MS - 200);
+    expect(read.mock.calls.length).toBe(looks);
+    await pass(400);
+    expect(state()).toBe('look');
   });
 
   it('keeps looking past a Matter code or another one, saying so', async () => {
@@ -112,12 +145,36 @@ describe('the camera', () => {
     resetQrReadForTests(async () => seen);
     await open();
     await press('Open the camera');
+    expect(state()).toBe('no');
     expect(warning()).toContain('Matter');
     seen = 'https://example.com';
-    await pass(300);
+    await pass(NOT_MS + 300);
     expect(warning()).toContain('not a lamp’s code');
     expect(onFound).not.toHaveBeenCalled();
     expect(stopTrack).not.toHaveBeenCalled();
+  });
+
+  it('says how to hold it when nothing is read for a while, and has the phone’s light where there is one', async () => {
+    resetQrReadForTests(async () => null);
+    const applyConstraints = vi.fn(async () => {});
+    getUserMedia.mockResolvedValueOnce({ getTracks: () => [{ stop: stopTrack, getCapabilities: () => ({ torch: true }), applyConstraints }] } as never);
+    await open();
+    await press('Open the camera');
+    const lamp = sheet().querySelector<HTMLButtonElement>('.scan-torch')!;
+    await act(async () => lamp.click());
+    expect(applyConstraints).toHaveBeenCalledWith({ advanced: [{ torch: true }] });
+    expect(lamp.getAttribute('aria-pressed')).toBe('true');
+    await pass(7100);
+    expect(sheet().querySelector('.scan-says')!.textContent).toBe('A hand away, and hold still');
+  });
+
+  it('closed while an answer shows: no timer is left', async () => {
+    resetQrReadForTests(async () => HUE);
+    await open();
+    await press('Open the camera');
+    await act(async () => root.unmount());
+    await pass(0);
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   it('stops while the page is hidden, starts again on return, and stops on close', async () => {
@@ -151,8 +208,10 @@ describe('the camera', () => {
     await open();
     await press('Open the camera');
     expect(warning()).toContain('can’t use the camera');
+    await pass(NOT_MS);
     expect(button('Open the camera')).toBeDefined();
     expect(photoInput()).not.toBeNull();
+    await press('Type it');
     expect(sheet().querySelector('form')).not.toBeNull();
   });
 
@@ -175,6 +234,7 @@ describe('a photo', () => {
     resetQrReadForTests(async () => HUE);
     await open();
     await take();
+    expect(state()).toBe('got');
     expect(onFound).toHaveBeenCalledWith({ mac: 'aa:bb:cc:dd:ee:ff:00:11', code: CODE });
   });
 
@@ -184,6 +244,7 @@ describe('a photo', () => {
     await open();
     await take();
     expect(photoInput()!.disabled).toBe(true);
+    await press('Type it');
     await type('12');
     expect(photoInput()!.disabled).toBe(false);
     await act(async () => answer(HUE));
@@ -198,5 +259,18 @@ describe('a photo', () => {
     expect(warning()).toContain('No code found');
     expect(photoInput()).not.toBe(first);
     expect(onFound).not.toHaveBeenCalled();
+  });
+});
+
+describe('the tray', () => {
+  const what: ScanFound = { serial: '1A2B3C' };
+  it('shows each lamp, takes one out, and adds only those the home does not have', async () => {
+    resetQrReadForTests(async () => null);
+    await open([{ key: 'a', name: 'Lamp 1', what }, { key: 'b', name: 'Lamp 2', what }, { key: 'c', name: 'Lamp 3', what, added: true }]);
+    expect(sheet().querySelector('[data-added]')!.textContent).toContain('Already added');
+    await act(async () => sheet().querySelector<HTMLButtonElement>('[aria-label="Take out Lamp 2"]')!.click());
+    expect(onRemove).toHaveBeenCalledWith('b');
+    await press('Add 2 lamps');
+    expect(onNext).toHaveBeenCalledOnce();
   });
 });

@@ -8,7 +8,7 @@ import demoLayout from '../engine/demo-layout.json';
 import {
   addOpening, addRoomPolygon, addWall, emptyLayout, r6, wallLength, withWindowIds, type Point,
 } from './layout-edit';
-import { OTHER_ROOM, asPlaced, fixtureKindFor, placeLights, unplacedLights } from './placement';
+import { OTHER_ROOM, asPlaced, fixtureKindFor, placeable, placeLights, unplacedLights } from './placement';
 
 /** A room's size along the row, and across it, metres. */
 const ALONG = 4;
@@ -139,9 +139,10 @@ export function isSampleHome(layout: HomeLayout, home?: HomeState): boolean {
   });
   if (theirs) return false;
   if (!home) return true;
-  // None placed at all is a plan no lamp was ever put on, not one a lamp was taken off.
-  const missing = unplacedLights(layout, home).length;
-  return !missing || missing === home.lights.length;
+  // None placed at all is a plan no lamp was ever put on, not one a lamp was taken off. Lamps of a Hue room the example has
+  // no room for are never placed, so they say nothing.
+  const missing = placeable(layout, home, unplacedLights(layout, home)).length;
+  return !missing || missing === placeable(layout, home, home.lights).length;
 }
 
 /** A plan with nothing on it. */

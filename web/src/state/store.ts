@@ -21,7 +21,7 @@ import { draggedGroup, lampState, planBack, planLook, REASONS, type Look } from 
 import { emptyPrefs, setReadyScene } from '../lib/prefs';
 import { shortcutById, shortcutPlan } from '../lib/shortcuts';
 import { clamp } from '../lib/math';
-import { matchRooms, placeLights, unlinkedCopy } from '../lib/placement';
+import { matchRooms, moveToRoom, placeLights, unlinkedCopy } from '../lib/placement';
 import { replaceable, roomsFromHue, swapsHome } from '../lib/rooms-from-hue';
 import {
   addBulb, cleanFixture, oneLampEach, removeBulb, elementExists, emptyLayout, followPiece, gatherLamps, History, JOIN_TOLERANCE, moveFixture as moveLayoutFixture, normalizeNorth,
@@ -2005,20 +2005,27 @@ export class Store {
 
   /**
    * "Put them in their rooms": the one press that brings back a lamp the owner deleted or unlinked (placing by itself
-   * never does). One undo step. `elsewhere`: Hue rooms that are not on the plan, whose lamps went `into` another room.
+   * never does). One undo step. `missing`: Hue rooms that are not on the plan, whose lamps stay off it.
    */
-  putLampsInRooms(ids: readonly string[]): { done: boolean; elsewhere: string[]; into: string } {
+  putLampsInRooms(ids: readonly string[]): { done: boolean; missing: string[] } {
     const home = this.state.home;
-    if (!home) return { done: false, elsewhere: [], into: '' };
+    if (!home) return { done: false, missing: [] };
     const only = new Set(ids);
     const matched = matchRooms(this.state.layout, home);
-    const elsewhere = home.rooms.filter((r) => !matched.has(r.id) && home.lights.some((l) => l.roomId === r.id && only.has(l.id))).map((r) => r.name);
+    const missing = home.rooms.filter((r) => !matched.has(r.id) && home.lights.some((l) => l.roomId === r.id && only.has(l.id))).map((r) => r.name);
     const done = this.editLayout((l) => {
       const placed = placeLights(l, home, only);
       return placed.changed ? { ...placed.layout, placeholder: false } : l;
     // The app places these itself, in clear spots (lib/placement.ts): one crowded room must not refuse them all.
     }, { trusted: true });
-    return { done, elsewhere, into: this.state.layout.rooms[0]?.name ?? '' };
+    return { done, missing };
+  }
+
+  /** "Move it to the Living room": lamps drawn in the wrong room go into the right one, all in one undo step (lib/placement.ts `moveToRoom`). */
+  moveLampsToRooms(moves: readonly { fixtureId: string; roomId: string }[]): boolean {
+    const done = this.editLayout((l) => moves.reduce((now, m) => moveToRoom(now, m.fixtureId, m.roomId), l), { trusted: true });
+    playSound(done ? 'success' : 'error');
+    return done;
   }
 
   /**

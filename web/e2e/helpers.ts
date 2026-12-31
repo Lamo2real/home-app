@@ -406,3 +406,8 @@ export async function litLamp(page: Page, phone: boolean): Promise<Locator> {
 
 /** What `GET /api/daylight` answers for a home where nothing follows the day. Home reads it for the Automatic key. */
 export const DAYLIGHT_OFF = { settings: { enabled: false, roomIds: null, brightness: 70 }, status: { phase: 'off', level: 0, startsAt: null, darkAt: null, weather: 'live', handsOff: [], lastRunAt: null } };
+
+/** The living room becomes one that no Hue room shows: another name and no type (a link to a Hue room that is gone counts as none). */
+export const unlinkLiving = (page: Page) => page.evaluate(() => window.__lumenStore!.editLayout((l) => ({
+  ...l, rooms: l.rooms.map(({ hueRoomId: _gone, ...r }) => (r.id === 'living' ? { ...r, name: 'Living room 2', archetype: 'other' as const } : r)),
+}), { trusted: true }));

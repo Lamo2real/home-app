@@ -1157,7 +1157,8 @@ sign-in. Types: `InstallCode`, `LampIdentity`.
   `invalid_request`.
 - The install code is a secret. It is passed to the bridge and nowhere else: never logged, stored, put in a URL or
   repeated in an error.
-- `identify` only reads. It also marks the cached Hue lamps, devices and rooms as due when it finds one (v1.6), so a
+- `identify` only reads. A lamp in Lumen's own copy of the home is named without asking the bridge (2026-12-31); any
+  other is asked for in two small reads. It also marks the cached Hue lamps, devices and rooms as due when it finds one (v1.6), so a
   lamp just added in the Hue app shows on the next `GET /api/home`.
 - With `installCode` the API gives the bridge the code (`add_install_codes`) and then starts the search.
   `search_allow_default_link_key` is never sent. 409 `hue_code_refused`: the bridge has no search or does not offer

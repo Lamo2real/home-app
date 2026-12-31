@@ -51,9 +51,18 @@ again (`otherHome`), as after any change that moves or resizes the home a lot.
 
 Whenever a connected lamp has no place on a drawn plan, Home and the Plan say **"N lamps are not on
 your plan"** with **Put them in their rooms** (one undo step) and **Not now**, which puts the note
-away for those lamps on this device. A Hue room the plan does not have is named afterwards, with the
-room its lamps went into. With some lamps already placed, Home shows it as a slim bar, so the home
+away for those lamps on this device. A lamp only ever goes into the room that shows its Hue room (`matchRooms`: linked,
+else the same name, else the same type; "other" is no type, and a link to a Hue room that is gone counts for nothing). Where the plan has no such
+room the lamp stays off the plan, the room is named, and **Show where** picks the lamp so that one tap on the plan places
+it. It is never guessed into another room. A lamp in no Hue room goes into the first room that is no bathroom, toilet, hall or closet. With some lamps already placed, Home shows it as a slim bar, so the home
 stays in sight. Two devices placing the same lamp give one lamp, not two on one spot.
+
+**A lamp in the wrong room** (`misplaced` and `moveToRoom` in `lib/placement.ts`, `WrongRoomNote` in `ui/LampsNote.tsx`). A lamp
+already on the plan is never moved by itself. When the plan has it in another room than Hue, its panel says so, "This lamp
+is in the Toilet here, but Hue has it in the Living room.", with **Move it to the Living room** (one undo step) and **It is
+right here**, which ends the question for that lamp on this device. Home says it once too, in the slim bar, for all such
+lamps together. A table lamp, or a bare bulb nobody chose a shape for, goes onto a desk with no lamp on it, as a table lamp; any other
+goes to a free spot. When Hue's room is not on the plan, only a lamp in a bathroom, hall or the like is asked about, with **Show where it is**, which opens the Plan on it.
 
 The **Lamp tool** lists **Your lamps** first, with the first one without a place already picked: tap
 the plan where it is. The next is then picked and the tool stays on. **Scan a lamp** under the list finds a lamp
