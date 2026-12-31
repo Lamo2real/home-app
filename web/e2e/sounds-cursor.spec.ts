@@ -20,7 +20,7 @@ const odd = (page: Page) => page.evaluate(() => [...document.querySelectorAll('*
 test.describe('the cursor is always the default arrow', () => {
   test('on every page, text fields too', async ({ page }) => {
     test.slow();
-    for (const path of ['/', '/rooms', '/scenes', '/clock', '/plan', '/tour', ...['start', 'lights', 'home', 'sun', 'building', 'app', 'people', 'me', 'help', 'credits'].map((s) => `/settings/${s}`)]) {
+    for (const path of ['/', '/rooms', '/scenes', '/clock', '/plan', '/tour', ...['start', 'lights', 'home', 'sun', 'day', 'building', 'app', 'people', 'me', 'help', 'credits'].map((s) => `/settings/${s}`)]) {
       await page.goto(`${path}?demo=1`);
       await storeReady(page);
       await expect(page.locator('button').first()).toBeAttached();

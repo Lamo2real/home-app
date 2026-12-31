@@ -56,8 +56,9 @@ export function shares(c: DayCycle, hour: number, dark: number, noon: number): R
   const night = nightShare(c, hour);
   const morningAt = hourOf(c.morningAt);
   const up = hoursFrom(morningAt, hour);
-  // The morning is seen every day, also in summer: half an hour whole, then an hour on its way out.
-  const waking = clamp01(1.5 - up);
+  // The morning is seen every day, also in summer: night turns into it in the half hour before, then it is there for half
+  // an hour whole, then an hour on its way out.
+  const waking = up >= 23.5 ? 1 : clamp01(1.5 - up);
   const noonIn = hoursFrom(morningAt, noon);
   // Somebody who gets up after noon has evening, not morning, once it is dark.
   const late = noonIn > 12 ? 1 : clamp01((up - noonIn + 1) / 2);

@@ -14,6 +14,7 @@ from aws_lambda_powertools.event_handler import Response
 from aws_lambda_powertools.event_handler.router import APIGatewayHttpRouter
 
 from home_api.clock import iso
+from home_api.daylight import switch
 from home_api.errors import ApiError
 from home_api.homes import DEFAULT_HOME
 from home_api.hue import lamps, oauth
@@ -178,7 +179,7 @@ def commands() -> dict[str, Any]:
         return {"results": []}
     newer = _effects_v2(svc) if any(c.effect is not None for c in req.commands) else set()
     sender = CommandSender(svc.hue, svc.clock, effects_v2=newer)
-    results = sender.send(req.commands)
+    results = switch.press(svc, req.commands, sender.send)
     if any(r.get("error") == "rate_limited" for r in results):
         svc.hue_cache.rate_limited(sender.retry_after)  # polls stop asking Hue too, so the commands get through sooner
     if any(r["ok"] for r in results):

@@ -142,7 +142,7 @@ test('a small phone, upright and on its side: Details scrolls to what it opens',
 test('tablet: no key of any Settings screen ends past the window or its plate, upright and on its side', async ({ page }) => {
   for (const [w, h] of [[768, 1024], [820, 1180], [1024, 768]] as const) {
     await page.setViewportSize({ width: w, height: h });
-    for (const screen of ['lights', 'home', 'sun', 'building', 'app', 'people', 'me', 'help', 'credits']) {
+    for (const screen of ['lights', 'home', 'sun', 'day', 'building', 'app', 'people', 'me', 'help', 'credits']) {
       await page.goto(`/settings/${screen}?demo=1`);
       await expect(page.locator(`.set-screen[data-screen="${screen}"]`)).toBeVisible();
       await expect.poll(() => page.evaluate(() => {

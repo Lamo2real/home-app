@@ -1,17 +1,15 @@
-import { AlertTriangle, Sunset, SunMoon } from 'lucide-react';
+import { AlertTriangle, ChevronRight, Eclipse, Sunset, SunMoon } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
-import type { DaylightPut, DaylightResponse, DaylightSettings } from '../../../../shared/contract';
 import {
-  BRIGHTNESS_CHOICES, DEFAULT_DAYLIGHT, NONE_PICKED, PICK_LINE, autoSentence, brightnessChoice, daylightLine, lampRows,
-  needsPick, picked, saveOverFresh, sunIsDown, takeCardAsk, takePickAsk, whyNot, type DaylightSwitch,
+  BRIGHTNESS_CHOICES, DEFAULT_DAYLIGHT, NONE_PICKED, OFF_STAYS, PICK_LINE, autoSentence, brightnessChoice, daylightLine, lampRows,
+  needsPick, picked, sunIsDown, takeCardAsk, takePickAsk, whyNot, type DaylightSwitch,
 } from '../../lib/daylight';
 import { northWords } from '../../lib/places';
-import { playSound } from '../../lib/sound';
-import { ProviderError } from '../../providers/types';
-import { useApp, useAppStore } from '../context';
-import { useDaylight } from '../useDaylight';
+import { navigate, useApp } from '../context';
+import { useDaylight, useDaylightSave } from '../useDaylight';
 import { useHeading } from './headings';
 import { LampPick } from './LampPick';
+import { settingsPath } from './routes';
 
 /**
  * Settings → Sun and weather → Automatic lamps (docs/DAYLIGHT.md "What the owner sees"): lamps that are on follow
@@ -21,8 +19,6 @@ import { LampPick } from './LampPick';
 export function DaylightSettingsCard() {
   const H = useHeading();
   const H2 = useHeading(1);
-  const store = useAppStore();
-  const provider = store.provider;
   const home = useApp((s) => s.home);
   const rooms = home?.rooms ?? [];
   const site = useApp((s) => s.layout.site);
@@ -30,13 +26,15 @@ export function DaylightSettingsCard() {
   const unlinked = useApp((s) => s.status === 'unlinked');
   const id = useId();
   const { data, failed, take } = useDaylight();
-  const [trouble, setTrouble] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
+  const { save, saving, trouble } = useDaylightSave(data, take);
   // The switch pressed with no lamp picked yet: it starts once there is one.
   const [picking, setPicking] = useState<DaylightSwitch | null>(null);
 
   const settings = data?.settings ?? DEFAULT_DAYLIGHT;
   const auto = !!settings.auto;
+  // With a day of their own, Automatic's strength comes from it; without Automatic the choice here still counts.
+  const ownDay = auto && !!settings.cycle;
+  const offAt = auto ? settings.cycle?.offAt : null;
   // Pressed the sentence on Home: this card, not the top of the screen.
   const card = useRef<HTMLElement>(null);
   const loaded = !!data;
@@ -47,43 +45,6 @@ export function DaylightSettingsCard() {
     card.current?.scrollIntoView?.({ block: 'start' });
     card.current?.focus({ preventScroll: true });
   }, [loaded]);
-
-  // One save after another: each reads the settings and writes them back whole, so two at once would lose a tick.
-  const queue = useRef<Promise<unknown>>(Promise.resolve());
-  const batch = useRef<{ left: number; bad: boolean; known: DaylightResponse | null }>({ left: 0, bad: false, known: null });
-
-  const save = async (change: (now: DaylightSettings) => DaylightPut) => {
-    const before = data;
-    const b = batch.current;
-    if (!b.left++) { b.bad = false; b.known = data; }
-    const next = change(settings);
-    const { takeBack: _, giveBack: __, ...shown } = next;
-    if (data) take({ ...data, settings: shown });
-    setSaving(true);
-    try {
-      const job = queue.current.then(() => saveOverFresh(provider, change));
-      queue.current = job.catch(() => {});
-      b.known = await job;
-      // (The press was heard already: nothing more when the save is done.)
-      if (next.takeBack || (next.auto && !before?.settings.auto)) store.forgetHandSet();
-      // The lamps may have changed this very moment.
-      if (next.auto) void store.refresh();
-    } catch (e) {
-      b.bad = true;
-      // Only a lost connection is the internet's fault; a refused save is not.
-      setTrouble(e instanceof ProviderError && e.code === 'network'
-        ? "Couldn't save that. Check your internet and try again."
-        : "Couldn't save that. Try again.");
-      playSound('error');
-    } finally {
-      // Only the last answer is shown: an earlier one does not know the presses made since.
-      if (!--b.left) {
-        take(b.known);
-        if (!b.bad) setTrouble(null);
-        setSaving(false);
-      }
-    }
-  };
 
   const now = new Date();
   const why = data ? whyNot(data.status, unlinked) : null;
@@ -140,6 +101,18 @@ export function DaylightSettingsCard() {
         </span>
         <span className="switch" aria-hidden="true" data-on={settings.enabled} />
       </button>
+      {auto && (
+        <p className="set-help">A lamp you turned off yourself stays off. Only lamps that went off at your off time come on again.</p>
+      )}
+
+      <button type="button" className="toggle-row day-row" onClick={() => navigate(settingsPath('day'))}>
+        <Eclipse size={22} aria-hidden="true" />
+        <span className="toggle-row-text">
+          <span className="toggle-row-name">My day</span>
+          <span className="toggle-row-state">Choose how warm and how strong, through the day</span>
+        </span>
+        <ChevronRight size={20} aria-hidden="true" />
+      </button>
 
       {(says || line) && (
         <div className="daylight-status" role="status">
@@ -175,15 +148,19 @@ export function DaylightSettingsCard() {
 
       {(auto || settings.enabled) && (
         <div className="daylight-more">
-          <H2 className="set-label" id={`${id}-bright`}>How bright when it is dark?</H2>
-          <div className="segmented choice-seg" role="group" aria-labelledby={`${id}-bright`}>
-            {BRIGHTNESS_CHOICES.map((c) => (
-              <button
-                key={c.value} type="button" className="seg" aria-pressed={brightnessChoice(settings.brightness) === c.value}
-                onClick={() => void save((s) => ({ ...s, brightness: c.value }))}
-              >{c.label}</button>
-            ))}
-          </div>
+          {!ownDay && (
+            <>
+              <H2 className="set-label" id={`${id}-bright`}>How bright when it is dark?</H2>
+              <div className="segmented choice-seg" role="group" aria-labelledby={`${id}-bright`}>
+                {BRIGHTNESS_CHOICES.map((c) => (
+                  <button
+                    key={c.value} type="button" className="seg" aria-pressed={brightnessChoice(settings.brightness) === c.value}
+                    onClick={() => void save((s) => ({ ...s, brightness: c.value }))}
+                  >{c.label}</button>
+                ))}
+              </div>
+            </>
+          )}
 
           {auto && !!data?.status.handsOff.length && (
             <>
@@ -195,7 +172,7 @@ export function DaylightSettingsCard() {
           )}
           <p className="set-help">
             {auto
-              ? 'Lumen never turns a lamp off. A lamp you change yourself stays yours until you turn it off for 5 minutes and on again, or until 4 in the morning. A dim night light you set stays as it is.'
+              ? `${OFF_STAYS}${offAt ? ` At ${offAt} the lamps go off by themselves.` : ''} A lamp you change yourself stays yours until you turn it off for 5 minutes and on again, or until 4 in the morning. A dim night light you set stays as it is.`
               : 'Lumen never turns a light off. If you change a light yourself, Lumen leaves it alone until tomorrow evening.'}
           </p>
         </div>

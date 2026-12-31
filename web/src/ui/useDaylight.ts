@@ -1,11 +1,13 @@
 /**
  * `GET /api/daylight` for the Home key and the Settings card (docs/DAYLIGHT.md "What the owner sees"): asked when
  * shown, again every 5 minutes while the page is visible, once the home's place has changed, and a few seconds after a
- * lamp is changed here.
+ * lamp is changed here. `useDaylightSave` saves what the Settings card and My day change.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { DaylightResponse } from '../../../shared/contract';
-import { withMine } from '../lib/daylight';
+import type { DaylightPut, DaylightResponse, DaylightSettings } from '../../../shared/contract';
+import { DEFAULT_DAYLIGHT, saveOverFresh, withMine } from '../lib/daylight';
+import { playSound } from '../lib/sound';
+import { ProviderError } from '../providers/types';
 import { useApp, useAppStore } from './context';
 
 const REFRESH_MS = 5 * 60_000;
@@ -55,4 +57,53 @@ export function useDaylight(on = true) {
 
   const shown = useMemo(() => data && withMine(data, handSet, lights ?? []), [data, handSet, lights]);
   return { data: shown, failed, take };
+}
+
+/**
+ * Saves changes one after another: each reads the settings and writes them back whole, so two at once would lose one. What is
+ * chosen shows at once; a failure says so and shows what was there before.
+ */
+export function useDaylightSave(data: DaylightResponse | null, take: (next: DaylightResponse | null) => void) {
+  const store = useAppStore();
+  const [trouble, setTrouble] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
+  const batch = useRef<{ left: number; bad: boolean; known: DaylightResponse | null }>({ left: 0, bad: false, known: null });
+  // What is on the screen, also between two changes made in the same moment.
+  const shown = useRef(data);
+  shown.current = data;
+
+  const save = async (change: (now: DaylightSettings) => DaylightPut) => {
+    const before = shown.current;
+    const b = batch.current;
+    if (!b.left++) { b.bad = false; b.known = before; }
+    const next = change(before?.settings ?? DEFAULT_DAYLIGHT);
+    const { takeBack: _, giveBack: __, ...settings } = next;
+    if (before) take(shown.current = { ...before, settings });
+    setSaving(true);
+    try {
+      const job = queue.current.then(() => saveOverFresh(store.provider, change));
+      queue.current = job.catch(() => {});
+      b.known = await job;
+      // (The press was heard already: nothing more when the save is done.)
+      if (next.takeBack || (next.auto && !before?.settings.auto)) store.forgetHandSet();
+      // The lamps may have changed this very moment.
+      if (next.auto) void store.refresh();
+    } catch (e) {
+      b.bad = true;
+      // Only a lost connection is the internet's fault; a refused save is not.
+      setTrouble(e instanceof ProviderError && e.code === 'network'
+        ? "Couldn't save that. Check your internet and try again."
+        : "Couldn't save that. Try again.");
+      playSound('error');
+    } finally {
+      // Only the last answer is shown: an earlier one does not know the presses made since.
+      if (!--b.left) {
+        take(b.known);
+        if (!b.bad) setTrouble(null);
+        setSaving(false);
+      }
+    }
+  };
+  return { save, saving, trouble };
 }

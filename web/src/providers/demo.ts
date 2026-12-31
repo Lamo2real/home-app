@@ -1,7 +1,7 @@
 /** The demo home and site: pretend lights with no backend, used by `?demo=1` (docs/INSTALL-AND-SETTINGS.md). */
 import type {
   AppScene, Automation, AutomationResponse, AutomationState, AutomationsResponse, AutoLook, BridgeAutomation, Building,
-  CommandResult, DaylightPut, DaylightResponse, DaylightSettings, DaylightStatus, Device, DeviceChange, DevicesResponse, GroupChange,
+  CommandResult, DayCycle, DaylightPut, DaylightResponse, DaylightSettings, DaylightStatus, Device, DeviceChange, DevicesResponse, GroupChange,
   HomeLayout, HomePrefs, HomeState, HueSceneChange, HueSceneDetail, InstallCode, LampIdentity, LampSearch, Light,
   LightCommand, LightTarget, MeResponse, MoodJob, MoodRequest, MotionChange, PowerUp, Room, RoomArchetype, SceneRecall,
   Site, SkyResponse, Person, SmartScene,
@@ -9,6 +9,7 @@ import type {
 import { AUTOMATION_LIMITS, MOOD_LIMITS } from '../../../shared/contract';
 import demoLayout from '../engine/demo-layout.json';
 import { planToEnu, type BuildingCandidate, type P2 } from '../lib/building';
+import { hourOf, lightAt } from '../lib/cycle';
 import { DEFAULT_DAYLIGHT, demoAuto, inScope } from '../lib/daylight';
 import { targetLamps } from '../lib/looks';
 import { unlinkedCopy } from '../lib/placement';
@@ -140,6 +141,9 @@ function apply(l: Light, c: LightCommand) {
   if (c.timedEffect?.name === 'sunrise') l.on = true;
 }
 
+/** What a lamp shows, to tell whether somebody changed it since Automatic set it. */
+const look = (l: Light) => [l.brightness, l.colorMode, l.mirek, l.xy?.x, l.xy?.y].join();
+
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** Made-up people for Settings → People in the demo. Nobody is emailed. */
@@ -162,6 +166,9 @@ export class DemoProvider implements Provider {
   /** Automatic in the demo: what each lamp was last given, and the lamps changed since ("set by you"). */
   private autoSent = new Map<string, string>();
   private autoHeld = new Set<string>();
+  /** The cycle's off time counts from here (a save of the cycle, Automatic turned on), and the last time it was done. */
+  private offSince = 0;
+  private offDone = 0;
   private people: Person[] = demoPeople();
   private hueScenes: HueSceneDetail[] = demoHueScenes();
   private smartScenes: SmartScene[] = this.home.smartScenes ?? [];
@@ -224,6 +231,8 @@ export class DemoProvider implements Provider {
     this.daylight = { ...DEFAULT_DAYLIGHT, lightIds: this.home.lights.map((l) => l.id) };
     this.autoSent.clear();
     this.autoHeld.clear();
+    this.offSince = 0;
+    this.offDone = 0;
     this.searchedAt = null;
     this.sought = null;
     this.scanned = null;
@@ -269,18 +278,32 @@ export class DemoProvider implements Provider {
   }
 
   async send(commands: LightCommand[]): Promise<CommandResult[]> {
+    // An off time that has passed is done first: a lamp turned on after it stays on.
+    this.offTime(new Date());
     const results: CommandResult[] = [];
     for (const c of commands) {
       const ids = c.target.type === 'grouped_light' ? this.grouped(c.target.id) : [c.target.id];
       if (!ids.length) { results.push({ target: c.target, ok: false, error: 'not_found' }); continue; }
-      results.push({ target: c.target, ok: true });
+      const given = c.follow && c.on ? this.lightsNow(ids, new Date()) : {};
+      results.push({ target: c.target, ok: true, ...(Object.keys(given).length ? { lights: structuredClone(given) } : {}) });
       this.landed = Promise.all([this.landed, this.delay()]).then(() => {
         for (const id of ids) {
           const l = this.home.lights.find((x) => x.id === id);
-          if (l?.reachable) apply(l, c);
+          if (!l?.reachable) continue;
+          const now = given[id];
+          if (now) {
+            const { xy: _x, gradient: _g, effect: _e, ...rest } = c;
+            apply(l, { ...rest, brightness: now.brightness, mirek: now.mirek });
+            if (l.effects) l.effect = null;
+            this.autoSent.set(id, look(l));
+            this.autoHeld.delete(id);
+          } else {
+            apply(l, c);
+            if (c.on === false) { this.autoSent.delete(id); this.autoHeld.delete(id); }
+          }
         }
         // A new colour or white, or off, ends what moves there, as on a real bridge. Brightness and a blink do not.
-        if (c.on === false || c.mirek !== undefined || c.xy || c.gradient || c.effect) this.stopMoving(ids);
+        if (Object.keys(given).length || c.on === false || c.mirek !== undefined || c.xy || c.gradient || c.effect) this.stopMoving(ids);
       });
     }
     return results;
@@ -734,8 +757,54 @@ export class DemoProvider implements Provider {
     return demoBuildings(site);
   }
 
+  /** May Automatic set this lamp, and can it show the day? */
+  private automatic(l: Light): boolean {
+    return inScope(this.daylight, l) && l.reachable && (l.supports.dimming || l.supports.ct);
+  }
+
+  /** The light for now: the owner's cycle, else the demo's guess at the day. */
+  private dayLight(site: Site, now: Date, lightId?: string): { brightness: number; mirek: number } {
+    return this.daylight.cycle ? lightAt(this.daylight.cycle, site, now, lightId) : demoAuto(site, now, this.daylight.brightness);
+  }
+
+  /** What a plain switch on gives the lamps Automatic has, by light id (CONTRACT "v1.35"). */
+  private lightsNow(ids: string[], now: Date): NonNullable<CommandResult['lights']> {
+    const site = this.layout.site;
+    const out: NonNullable<CommandResult['lights']> = {};
+    if (!this.daylight.auto || !site) return out;
+    for (const l of this.home.lights) {
+      if (!ids.includes(l.id) || !this.automatic(l)) continue;
+      const t = this.dayLight(site, now, l.id);
+      const [min, max] = l.mirekRange ?? [153, 500];
+      out[l.id] = {
+        ...(l.supports.dimming ? { brightness: t.brightness } : {}),
+        ...(l.supports.ct ? { mirek: Math.min(max, Math.max(min, t.mirek)) } : {}),
+      };
+    }
+    return out;
+  }
+
+  /** The cycle's off time: once a day the picked lamps that are on go off. A time already passed waits for tomorrow. */
+  private offTime(now: Date) {
+    const at = this.daylight.cycle?.offAt;
+    if (!this.daylight.auto || !at) return;
+    const hour = hourOf(at);
+    const due = new Date(now);
+    due.setHours(Math.floor(hour), Math.round((hour % 1) * 60), 0, 0);
+    if (due > now) due.setDate(due.getDate() - 1);
+    if (due.getTime() <= this.offSince || due.getTime() <= this.offDone) return;
+    this.offDone = due.getTime();
+    for (const l of this.home.lights) {
+      if (!l.on || !l.reachable || !inScope(this.daylight, l)) continue;
+      l.on = false;
+      this.autoSent.delete(l.id);
+      this.autoHeld.delete(l.id);
+    }
+  }
+
   async getDaylight(): Promise<DaylightResponse> {
     await wait(30);
+    this.offTime(new Date());
     const site = this.layout.site ?? null;
     const status = demoDaylight(this.daylight, site, new Date());
     status.auto = this.daylight.auto && site ? this.follow(site, new Date()) : null;
@@ -752,7 +821,12 @@ export class DemoProvider implements Provider {
       this.autoSent.clear();
       this.autoHeld.clear();
     }
-    this.daylight = structuredClone({ ...this.daylight, ...settings });
+    const cycle: DayCycle | null | undefined = settings.cycle === undefined ? this.daylight.cycle : settings.cycle;
+    if ((settings.auto && !this.daylight.auto) || JSON.stringify(cycle ?? null) !== JSON.stringify(this.daylight.cycle ?? null)) {
+      this.offSince = Date.now();
+    }
+    this.daylight = structuredClone({ ...this.daylight, ...settings, cycle });
+    if (!cycle) delete this.daylight.cycle;
     return this.getDaylight();
   }
 
@@ -761,9 +835,7 @@ export class DemoProvider implements Provider {
    * lamp changed since is left alone; one turned off and on again follows once more.
    */
   private follow(site: Site, now: Date): NonNullable<DaylightStatus['auto']> {
-    const target = demoAuto(site, now, this.daylight.brightness);
-    const look = (l: Light) => [l.brightness, l.colorMode, l.mirek, l.xy?.x, l.xy?.y].join();
-    let following = 0;
+    const given: { brightness: number; mirek: number }[] = [];
     for (const l of this.home.lights) {
       if (!l.on) { this.autoSent.delete(l.id); this.autoHeld.delete(l.id); continue; }
       if (!inScope(this.daylight, l)) { this.autoSent.delete(l.id); this.autoHeld.delete(l.id); continue; }
@@ -771,13 +843,19 @@ export class DemoProvider implements Provider {
       const sent = this.autoSent.get(l.id);
       if (sent !== undefined && sent !== look(l)) this.autoHeld.add(l.id);
       if (this.autoHeld.has(l.id)) continue;
+      const target = this.dayLight(site, now, l.id);
       const [min, max] = l.mirekRange ?? [153, 500];
       apply(l, { target: { type: 'light', id: l.id }, brightness: target.brightness, mirek: Math.min(max, Math.max(min, target.mirek)) });
       if (l.effects) l.effect = null;
       this.autoSent.set(l.id, look(l));
-      following++;
+      given.push(target);
     }
-    return { ...target, sky: demoSky(site, now).condition, following };
+    const typical = this.dayLight(site, now);
+    const middle = (k: 'brightness' | 'mirek') => {
+      const all = given.map((g) => g[k]).sort((a, b) => a - b);
+      return all.length ? Math.round((all[(all.length - 1) >> 1]! + all[all.length >> 1]!) / 2) : typical[k];
+    };
+    return { brightness: middle('brightness'), mirek: middle('mirek'), sky: demoSky(site, now).condition, following: given.length };
   }
 
   /** Tests: make a light stop answering. */

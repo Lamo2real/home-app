@@ -1722,7 +1722,7 @@ type DaylightSettings = { /* v1.34 fields */ cycle?: DayCycle | null };
 - A PUT that changes `cycle` while `auto` is on sets the lamps that follow within the request, like a press, but leaves
   the lamps set by hand. A failure is still a 200.
 - `offAt` works while `auto` is on. Each picked lamp that is on goes off once, within 5 minutes; one turned on again
-  after that stays on. A time that had passed when the cycle was saved or `auto` was turned on waits for the next day.
+  after that stays on. A time that had passed when it was set, or when `auto` was turned on, waits for the next day.
 
 ### Commands (§3), added: `follow`
 

@@ -25,9 +25,46 @@ change with the time of day, the sun, the weather and each room's windows.
   - **"Which lamps?"** (`lightIds`), a switch for each lamp (on when any of its bulbs is picked; clearing takes them all out), and **"How bright?"** (A little 40 %, Medium 70 %, Bright 100 %), for both.
   - The names of the lamps set by hand, and **"Give all lamps back to Automatic"**.
   - Where north is, and (with Automatic on) that a Hue scene that changes through the day takes over its lamps.
+- **My day** (Settings → **My day**, also in this card and under More on a phone): the owner's own light, below. With
+  one, "How bright?" is not shown while Automatic is on.
+- **Off means off**: "A lamp you turn off stays off. Turn it on and it gets the light for that time." Below.
 - Nothing starts after an update: `auto` is off until the owner presses the key. With `auto` off, "Turn lamps on
   when it gets dark" behaves exactly as it always has.
 - The "Now" menu only changes the picture, never the lamps.
+
+## Off means off
+
+From the owner (2026-12-31): with Automatic on, a lamp they turn off must stay off, while the day goes on being counted;
+off at 07:00 and on at 16:00, it gets the light for 16:00.
+
+- **Off.** A lamp somebody turned off, in the app, in the Hue app or on the wall, is remembered (`off_by_hand` in
+  `follow.py`) until somebody turns it on. Automatic never does, at dusk either, that day or later. "Turn lamps on when
+  it gets dark" (with Automatic on) is therefore for lamps the off time turned off, and lamps never seen on.
+- **On, in the app.** The switch says `follow` (CONTRACT v1.35), and the API sends the lamp the light for now in the same
+  command (`daylight/switch.py`), so it never comes on in the morning's light first. It uses the weather of the worker's
+  last look: nobody waits for a new one. A room whose lamps get the same is still one command.
+- **On, anywhere else.** It comes on as it was, and the worker's next look, within 5 minutes, gives it the light for now.
+- **Speed.** Off is sent before anything is written down. On waits at most 0.8 s for the worker to finish a look, and
+  then goes out as it is.
+- **Never on by accident.** A step for a lamp that is on carries brightness and white and no `on`, so it cannot turn on a
+  lamp that was switched off that very moment.
+
+## My day
+
+`DaylightSettings.cycle` (CONTRACT v1.35), `daylight/cycle.py`, and the same sums under a clear sky in
+`web/src/lib/cycle.ts` for the 24-hour circle (`ui/settings/MyDay.tsx`, `DayCircle.tsx`). Without one, the built-in curve
+below decides.
+
+- **Four parts**, each with how strong and how warm: Morning, Day, Evening, Night. For all lamps, and for any lamp alone
+  ("Own light"). They are saved with the home and apply on every device.
+- **When.** Day comes with daylight and goes with it: `level` below, so the sun, the season and the clouds. Morning begins
+  at `morningAt` (night turns into it in the half hour before) and is there for half an hour whole, then for an hour on
+  its way out, also in summer. Evening is the dark after noon. Night comes over the hour before `nightAt`.
+- **Sunny rooms.** With `sunDims`, a room full of daylight gets less than its Day strength, by the light its windows let in
+  (north counts), as in the built-in curve. Off: exactly what was chosen.
+- **Lamps go off** (`offAt`, off at first): every picked lamp that is on goes off once, within a minute or two of the time.
+  One turned on after that stays on. It is tried again for half an hour when Hue was busy.
+- A change is on the lamps at once (those that follow; never one set by hand).
 
 ## Automatic
 
@@ -98,7 +135,8 @@ Medium (70 %), a 16 m² room with one 1.5 m² window, a made-up place at 59° N 
   −12°, between 12:00 and 23:00, a lamp that is off comes on at 10 % and rises with the darkness towards your
   choice, never above what the curve gives that hour. Once a day, and
   not a lamp that was on after noon and then turned off. Plugs and on/off lamps come on half way and are not
-  followed. It never turns a lamp off.
+  followed. It never turns a lamp off, but for the off time of My day.
+- With Automatic on, a lamp somebody turned off does not come on at dusk ("Off means off").
 - Turning the key on or off in the evening does not undo your "off": lamps the evening ramp already had today are
   not turned on by Automatic, and lamps Automatic saw on today are not turned on by the ramp.
 - Where it would only get dark enough after 23:00 (far north in summer), the card says it does not get dark enough
@@ -232,6 +270,8 @@ Hue allows 50 000 cloud calls a day and the app's own polling may use up to abou
   shade, which room a lamp is in, the fallbacks.
 - `api/tests/test_daylight_follow.py`: taking a lamp up, steps and hysteresis, by hand, plain off and on, a scene,
   a power cut, a new day, a press, dusk once, never off.
+- `api/tests/test_daylight_cycle.py`: the parts, the off time, saving, and a switch pressed in the app.
+- `web/test/cycle.test.ts`, `day-circle.test.ts`, `my-day.test.ts`, `store-follow.test.ts`; `web/e2e/my-day.spec.ts`.
 - `api/tests/test_daylight_worker.py` also: a whole day under 1500 calls, the cap, the first PUT sending at once
   through the fake, a busy lease, a refusing lamp, an old app's PUT, dusk in Automatic.
 - `web/test/daylight.test.ts`: the status line, the room switches, the demo's guess, saving over fresh settings and

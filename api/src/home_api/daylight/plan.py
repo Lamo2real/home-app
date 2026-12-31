@@ -107,14 +107,16 @@ class Memory:
 @dataclass(frozen=True)
 class Command:
     light_id: str
-    on: bool
+    on: bool | None  # None: the lamp is on; said only to switch, so a lamp turned off this moment stays off
     brightness: float | None
     mirek: int | None
     transition_ms: int
     stop_effect: bool = False  # v1.33: a press takes a lamp back from its effect
 
     def to_contract(self) -> dict[str, Any]:
-        out: dict[str, Any] = {"target": {"type": "light", "id": self.light_id}, "on": True}
+        out: dict[str, Any] = {"target": {"type": "light", "id": self.light_id}}
+        if self.on is not None:
+            out["on"] = self.on
         if self.brightness is not None:
             out["brightness"] = self.brightness
         if self.mirek is not None:
@@ -235,7 +237,7 @@ def decide(
             continue
         want = _desired(lamp, level, top, mem.last)
         if _worth_sending(want, mem.last, level):
-            commands.append(Command(lamp.id, True, want.brightness, want.mirek, TRANSITION_MS))
+            commands.append(Command(lamp.id, None, want.brightness, want.mirek, TRANSITION_MS))
             out[lamp.id] = Memory(last=want, prev=mem.last)
     return Plan(commands, out, newly_owner)
 

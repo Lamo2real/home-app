@@ -28,6 +28,7 @@ import { DemoAgain } from './DemoAgain';
 import { useHeading } from './headings';
 import { roomPath, settingsPath } from './routes';
 import { DaylightSettingsCard } from './Daylight';
+import { MyDay } from './MyDay';
 import { SoundSettings } from './Sounds';
 
 export type SettingsProps = { email?: string; onSignOut?: () => void; onSignIn?: () => void };
@@ -434,6 +435,13 @@ export function SunScreen() {
       {status === 'ready' || status === 'unlinked' ? <DaylightSettingsCard /> : null}
     </>
   );
+}
+
+// ---------- My day ----------
+
+export function DayScreen() {
+  const status = useApp((s) => s.status);
+  return status === 'ready' || status === 'unlinked' || status === 'hue_busy' ? <MyDay /> : <p className="set-help">Loading…</p>;
 }
 
 // ---------- Get the app ----------

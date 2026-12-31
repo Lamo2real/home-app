@@ -11,6 +11,9 @@ export const DEFAULT_DAYLIGHT: DaylightSettings = { enabled: false, roomIds: nul
 
 // ---------- the lamps picked for Automatic ----------
 
+/** What happens to a lamp turned off (docs/DAYLIGHT.md "Off means off"). */
+export const OFF_STAYS = 'A lamp you turn off stays off. Turn it on and it gets the light for that time.';
+
 export const PICK_LINE = 'Pick the lamps that may change by themselves.';
 export const NONE_PICKED = 'No lamp is picked, so Automatic changes nothing.';
 

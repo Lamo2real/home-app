@@ -23,7 +23,7 @@ from aws_lambda_powertools.utilities.typing import LambdaContext
 from pydantic import ValidationError
 
 from home_api.clock import utc_day
-from home_api.daylight import curve, follow, model, rooms
+from home_api.daylight import curve, cycle, follow, model, rooms
 from home_api.daylight.plan import Command, Lamp, decide, selected, step_due
 from home_api.daylight.store import AutoState, State
 from home_api.errors import ApiError
@@ -39,6 +39,7 @@ EVERY_SECONDS = 270.0  # the Lambda runs every minute; daylight keeps its 5 minu
 AUTO_DAILY_CALLS = 1500  # Automatic's ceiling per home and UTC day
 AUTO_COARSE_CALLS = 1000  # from here on only bigger changes are sent
 FULL_READ_SECONDS = 3600.0
+WEATHER_SECONDS = 1800.0  # the weather of the last look is good enough for a press of a switch
 PRESS_SECONDS = 600.0  # a press is retried this long; a lamp that keeps refusing does not keep it open
 
 
@@ -105,7 +106,10 @@ def sky_reader(svc: Services) -> SkyReader:
     return read
 
 
-def run_once(svc: Services, port_factory: Callable[[], LampsPort], sky: SkyReader | None = None) -> Outcome:
+def run_once(
+    svc: Services, port_factory: Callable[[], LampsPort], sky: SkyReader | None = None, jump: bool = False
+) -> Outcome:
+    """One look. `jump`: My day was just changed, so the lamps that follow go straight there."""
     store = svc.daylight
     settings = store.get_settings()
     if not settings.active:
@@ -120,7 +124,7 @@ def run_once(svc: Services, port_factory: Callable[[], LampsPort], sky: SkyReade
     state = store.get_state()
     if settings.auto:
         try:
-            return _auto(svc, settings, state, site, port_factory, sky or sky_reader(svc))
+            return _auto(svc, settings, state, site, port_factory, sky or sky_reader(svc), jump)
         finally:
             state.last_run_at = svc.clock.now()
             store.save_state(state)  # gives the lease back
@@ -272,6 +276,55 @@ def look_at(
     )
 
 
+def world_now(memory: AutoState, sky: SkyReader, now: float, site: Site, time_zone: str | None) -> curve.Look:
+    """The world for a press of a switch: with the weather of the worker's last look, so nobody waits for a new one."""
+    if memory.factor_log is None or memory.weather_at is None or not 0 <= now - memory.weather_at < WEATHER_SECONDS:
+        return look_at(memory, sky(site.lat, site.lon), now, site, time_zone)
+    elevation = model.sun_elevation(now, site.lat, site.lon)
+    return curve.Look(
+        elevation,
+        model.sun_azimuth(now, site.lat, site.lon),
+        model.outdoor_lux_log(elevation, memory.factor_log),
+        memory.share or 0.0,
+        curve.local_time(now, time_zone, site.lon)[0],
+    )
+
+
+def lamp_look(settings: DaylightSettings, look: curve.Look, home: rooms.Home, now: float, site: Site) -> follow.Look:
+    """What each lamp should be now: by the owner's day, or by the built-in curve."""
+    day = curve.local_time(now, settings.time_zone, site.lon)[1]
+    after_noon = look.hour >= 12 or look.hour < curve.NIGHT_ENDS
+    mine = settings.cycle
+    if mine is None:
+        top = float(settings.brightness)
+        return follow.Look(
+            lambda lamp: curve.target(look, home.room_for(lamp.id, lamp.room_id), top), top, look.level, day, after_noon
+        )
+    noon = cycle.noon_hour(look.hour, now, site.lon)
+
+    def aim(lamp: Lamp) -> tuple[float, int, bool]:
+        return cycle.target(mine, look, home.room_for(lamp.id, lamp.room_id), lamp.id, noon)
+
+    return follow.Look(lambda lamp: aim(lamp)[:2], None, look.level, day, after_noon, settled=lambda lamp: aim(lamp)[2])
+
+
+def typical(settings: DaylightSettings, look: curve.Look, now: float, site: Site) -> tuple[float, int]:
+    """What a lamp in an ordinary room gets."""
+    if settings.cycle is None:
+        return curve.target(look, rooms.TYPICAL, float(settings.brightness))
+    noon = cycle.noon_hour(look.hour, now, site.lon)
+    return cycle.target(settings.cycle, look, rooms.TYPICAL, "", noon)[:2]
+
+
+def _off_due(
+    settings: DaylightSettings, pressed: float | None, saved: float | None, now: float, site: Site
+) -> int | None:
+    if not settings.auto or settings.cycle is None or settings.cycle.off_at is None:
+        return None
+    since = max(pressed or 0.0, saved or 0.0)
+    return cycle.off_due(settings.cycle.off_at, now, settings.time_zone, site.lon, since)
+
+
 def _dusk(memory: AutoState, look: curve.Look, now: float, lon: float, day: int) -> bool:
     """May lamps that are off come on now? Dark enough on two looks, the sun going down, and not at night."""
     fits = (
@@ -320,11 +373,12 @@ def _auto(
     site: Site,
     port_factory: Callable[[], LampsPort],
     sky: SkyReader,
+    jump: bool,
 ) -> Outcome:
     memory = svc.daylight.get_auto()
     _remember_ramp(memory, evening, svc.clock.now(), settings.time_zone, site.lon)
     try:
-        return _auto_look(svc, memory, settings, site, port_factory, sky)
+        return _auto_look(svc, memory, settings, site, port_factory, sky, jump)
     finally:
         svc.daylight.save_auto(memory)
 
@@ -336,22 +390,23 @@ def _auto_look(
     site: Site,
     port_factory: Callable[[], LampsPort],
     sky: SkyReader,
+    jump: bool,
 ) -> Outcome:
     now = svc.clock.now()
     today = utc_day(now)
     if memory.calls_day != today:
         memory.calls_day, memory.calls = today, 0
-    _, day = curve.local_time(now, settings.time_zone, site.lon)
+    day = curve.local_time(now, settings.time_zone, site.lon)[1]
     if memory.day != day:
         memory.day = day
         memory.lamps = {k: m.new_day() for k, m in memory.lamps.items()}
-    press = svc.daylight.get_pressed_at()
+    press, off_saved = svc.daylight.get_marks()
+    off = _off_due(settings, press, off_saved, now, site)
     if press is not None and (press == memory.taken_press or now - press >= PRESS_SECONDS):
         memory.taken_press, press = press, None
 
     look = look_at(memory, sky(site.lat, site.lon), now, site, settings.time_zone)
     home = rooms.read(svc.store.get_layout(), site.north_deg)
-    top = float(settings.brightness)
     level = look.level
     dusk = settings.enabled and _dusk(memory, look, now, site.lon, day)
 
@@ -370,15 +425,13 @@ def _auto_look(
         plan = follow.decide(
             lamps,
             memory.lamps,
-            follow.Look(
-                target=lambda lamp: curve.target(look, home.room_for(lamp.id, lamp.room_id), top),
-                top=top,
-                level=level,
-                day=day,
-                after_noon=look.hour >= 12 or look.hour < curve.NIGHT_ENDS,
+            replace(
+                lamp_look(settings, look, home, now, site),
                 dusk=dusk,
                 press=press,
                 coarse=memory.calls > AUTO_COARSE_CALLS,
+                jump=jump,
+                off=off if off != memory.off_done else None,
             ),
             settings.room_ids,
             settings.light_ids,
@@ -410,7 +463,9 @@ def _auto_look(
         memory.last_command_at = now
     if press is not None and not lost:
         memory.taken_press = press
-    _show(memory, plan.targets or [curve.target(look, rooms.TYPICAL, top)], now)
+    if off is not None and not lost:
+        memory.off_done = off
+    _show(memory, plan.targets or [typical(settings, look, now, site)], now)
     return Outcome(
         "auto",
         level,
@@ -430,10 +485,18 @@ def daylight_due(svc: Services) -> bool:
     if last is None or now - last >= EVERY_SECONDS:
         return True
     # A press that has not reached every lamp yet (Hue busy, another run had the lease) is finished within a minute.
-    pressed = svc.daylight.get_pressed_at()
-    if pressed is None or now - pressed >= PRESS_SECONDS or not svc.daylight.get_settings().auto:
+    settings = svc.daylight.get_settings()
+    if not settings.auto:
         return False
-    return svc.daylight.get_auto().taken_press != pressed
+    pressed, saved = svc.daylight.get_marks()
+    if pressed is not None and now - pressed < PRESS_SECONDS and svc.daylight.get_auto().taken_press != pressed:
+        return True
+    # So is the off time.
+    if settings.cycle is None or settings.cycle.off_at is None:
+        return False
+    site = site_of(svc)
+    off = _off_due(settings, pressed, saved, now, site) if site is not None else None
+    return off is not None and svc.daylight.get_auto().off_done != off
 
 
 # Never log the event; it carries nothing but EventBridge's envelope anyway.

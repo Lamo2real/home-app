@@ -29,7 +29,7 @@ class House:
             old = self.lamps[c.light_id]
             self.lamps[c.light_id] = replace(
                 old,
-                on=True,
+                on=old.on if c.on is None else c.on,
                 brightness=c.brightness if c.brightness is not None else old.brightness,
                 mirek=c.mirek if c.mirek is not None else old.mirek,
                 color_mode="ct" if c.mirek is not None else old.color_mode,
@@ -54,7 +54,7 @@ def sent(commands: list[Command]) -> list[tuple[float | None, int | None]]:
 def test_a_lamp_that_is_on_is_taken_up_at_once() -> None:
     house = House(on())
     (cmd,) = house.run()
-    assert (cmd.brightness, cmd.mirek, cmd.transition_ms, cmd.on) == (50, 300, 3000, True)
+    assert (cmd.brightness, cmd.mirek, cmd.transition_ms, cmd.on) == (50, 300, 3000, None)
     assert house.run() == []  # nothing changed
 
 
@@ -84,10 +84,10 @@ def test_the_last_small_step_to_an_end_and_coarse_steps_on_a_busy_day() -> None:
     assert house.run(look(70, 300, coarse=True)) != []
 
 
-def test_it_never_turns_a_lamp_off_or_on_outside_dusk() -> None:
+def test_it_says_on_or_off_to_no_lamp_outside_dusk_and_the_off_time() -> None:
     house = House(lamp("a"), on("b"))
     commands = house.run() + house.run(look(10, 454))
-    assert {c.light_id for c in commands} == {"b"} and all(c.on for c in commands)
+    assert {c.light_id for c in commands} == {"b"} and all(c.on is None for c in commands)
 
 
 def test_changed_by_hand_is_held() -> None:
@@ -188,10 +188,10 @@ def test_dusk_turns_a_lamp_on_once_and_ramps_it() -> None:
     assert house.lamps["a"].brightness == 60 and not house.memory["a"].ramp
     house.set(on=False)
     assert house.run(look(dusk=True)) == [] == house.run(look(dusk=True))
-    assert house.run(look(dusk=True, day=2)) != []
+    assert house.run(look(dusk=True, day=2)) == []  # somebody turned it off: nor the next evening
 
 
-def test_a_lamp_turned_off_after_noon_stays_off_at_dusk() -> None:
+def test_a_lamp_somebody_turned_off_stays_off_at_dusk_whenever_that_was() -> None:
     house = House(on())
     house.run()
     house.set(on=False)
@@ -199,7 +199,10 @@ def test_a_lamp_turned_off_after_noon_stays_off_at_dusk() -> None:
     morning = House(on())
     morning.run(look(after_noon=False))
     morning.set(on=False)
-    assert morning.run(look(dusk=True)) != []
+    assert morning.run(look(dusk=True)) == []
+    morning.set(on=True)
+    morning.run()
+    assert not morning.memory["a"].off_by_hand  # on again: Automatic's as before
 
 
 def test_plugs_come_on_half_way_and_are_not_followed() -> None:
@@ -286,3 +289,60 @@ def test_one_lamp_given_back() -> None:
     assert house.held("b")
     assert not house.memory["a"].asked
     assert LampState.from_json(replace(house.memory["a"], asked=True).to_json()).asked
+
+
+def test_off_at_seven_and_on_at_four_is_the_light_for_four() -> None:
+    house = House(on())
+    house.run(look(60, 350, after_noon=False))
+    house.set(on=False)
+    for _ in range(5):
+        assert house.run(look(80, 230)) == []
+    house.set(on=True)  # as it was at seven
+    assert sent(house.run(look(70, 360))) == [(70, 360)]
+
+
+def test_the_off_time_turns_lamps_off_once_also_one_set_by_hand() -> None:
+    house = House(on("a"), on("b"), lamp("c"))
+    house.run()
+    house.set("b", brightness=95.0)
+    house.run()
+    off = house.run(look(off=7))
+    assert [(c.light_id, c.on, c.brightness) for c in off] == [("a", False, None), ("b", False, None)]
+    house.set("a", on=True)  # somebody is still up
+    house.set("c", on=True)
+    assert all(c.on is None for c in house.run(look(off=7)))
+    assert house.lamps["a"].on and house.lamps["c"].on
+
+
+def test_a_lamp_the_off_time_turned_off_comes_on_at_the_next_dusk_but_not_the_same_evening() -> None:
+    house = House(on())
+    house.run()
+    house.run(look(off=7))
+    assert house.run(look(dusk=True)) == []
+    (cmd,) = house.run(look(dusk=True, day=2))
+    assert cmd.on is True
+
+
+def test_the_memory_of_an_off_survives_being_stored() -> None:
+    house = House(on())
+    house.run()
+    house.set(on=False)
+    house.run()
+    kept = LampState.from_json(house.memory["a"].to_json())
+    assert kept.off_by_hand and kept == house.memory["a"]
+    assert LampState.from_json({"seen": {"brightness": 5}, "onDay": 3}).was_on()  # from before v1.35
+
+
+def test_my_day_just_changed_goes_straight_there_but_not_for_a_lamp_set_by_hand() -> None:
+    house = House(on("a"), on("b"))
+    house.run()
+    house.set("b", brightness=95.0)
+    house.run()
+    assert [(c.light_id, c.brightness, c.mirek) for c in house.run(look(90, 400, jump=True))] == [("a", 90, 400)]
+
+
+def test_a_part_of_my_day_is_met_exactly() -> None:
+    house = House(on())
+    house.run(look(47, 300))
+    assert house.run(look(50, 300)) == []
+    assert sent(house.run(look(50, 300, settled=lambda _: True))) == [(50, 300)]

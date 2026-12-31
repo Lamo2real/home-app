@@ -8,9 +8,9 @@ from dataclasses import replace
 from typing import Any
 
 from home_api.clock import iso
-from home_api.daylight import curve, model, rooms
+from home_api.daylight import curve, model
 from home_api.daylight.store import AutoState, State
-from home_api.daylight.worker import look_at
+from home_api.daylight.worker import look_at, typical
 from home_api.models import DaylightAuto, DaylightSettings, DaylightStatus, Site
 
 SHOWN_SECONDS = 900.0  # what a run worked out this recently is what the lamps are doing
@@ -95,7 +95,7 @@ def _automatic(
     fresh = memory.shown_at is not None and 0 <= now - memory.shown_at <= SHOWN_SECONDS
     look = look_at(memory, sky, now, site, settings.time_zone)
     if not fresh:
-        target, mirek = curve.target(look, rooms.TYPICAL, float(settings.brightness))
+        target, mirek = typical(settings, look, now, site)
         brightness = round(target)
     out: DaylightAuto = {
         "brightness": brightness,

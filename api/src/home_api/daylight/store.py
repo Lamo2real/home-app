@@ -1,7 +1,8 @@
 """Daylight settings and the evening's memory in DynamoDB (docs/DAYLIGHT.md "How it runs").
 
 Items under the home's `HOME#<home>`:
-- `DAYLIGHT`        DaylightSettings as JSON in `doc`, and `pressedAt` (epoch seconds: the last press of Automatic)
+- `DAYLIGHT`        DaylightSettings as JSON in `doc`, `pressedAt` (epoch seconds: the last press of Automatic)
+                    and `offAtSaved` (epoch seconds: when the off time was last changed)
 - `DAYLIGHT#STATE`  the worker's memory as JSON in `doc`, and `lease` (epoch seconds): a run holds it while it acts
 - `DAYLIGHT#AUTO`   Automatic's memory as JSON in `doc` (CONTRACT v1.33); written under the same lease
 """
@@ -126,6 +127,7 @@ class AutoState:
     shown_brightness: int | None = None
     shown_mirek: int | None = None
     shown_at: float | None = None
+    off_done: int | None = None  # the last off time that reached every lamp (v1.35)
 
     def held(self) -> list[str]:
         return sorted(k for k, m in self.lamps.items() if m.held)
@@ -154,6 +156,7 @@ class AutoState:
             "shownBrightness": self.shown_brightness,
             "shownMirek": self.shown_mirek,
             "shownAt": self.shown_at,
+            "offDone": self.off_done,
         }
 
     @staticmethod
@@ -182,6 +185,7 @@ class AutoState:
             shown_brightness=whole("shownBrightness"),
             shown_mirek=whole("shownMirek"),
             shown_at=_num(doc, "shownAt"),
+            off_done=whole("offDone"),
         )
 
 
@@ -205,13 +209,18 @@ class DaylightStore:
         except (ValidationError, ValueError, KeyError):
             return DaylightSettings()  # a damaged item turns the feature off rather than failing
 
-    def put_settings(self, settings: DaylightSettings, pressed_at: float | None = None) -> None:
-        """Save. `pressed_at` marks a press of Automatic; without it the stored one stays."""
+    def put_settings(
+        self, settings: DaylightSettings, pressed_at: float | None = None, off_saved: float | None = None
+    ) -> None:
+        """Save. `pressed_at` marks a press of Automatic, `off_saved` a new off time; else the stored ones stay."""
         update = "SET #d = :doc"
         values: dict[str, Any] = {":doc": {"S": json.dumps(settings.out(), separators=(",", ":"))}}
         if pressed_at is not None:
             update += ", pressedAt = :at"
             values[":at"] = {"N": repr(float(pressed_at))}
+        if off_saved is not None:
+            update += ", offAtSaved = :off"
+            values[":off"] = {"N": repr(float(off_saved))}
         self._db.update_item(
             TableName=self._table,
             Key=self._key(SK_SETTINGS),
@@ -222,8 +231,16 @@ class DaylightStore:
         self.register(settings.active)
 
     def get_pressed_at(self) -> float | None:
+        return self.get_marks()[0]
+
+    def get_marks(self) -> tuple[float | None, float | None]:
+        """When Automatic was last pressed, and when the off time was last changed."""
         item = self._db.get_item(TableName=self._table, Key=self._key(SK_SETTINGS), ConsistentRead=True).get("Item")
-        return float(item["pressedAt"]["N"]) if item and "pressedAt" in item else None
+
+        def at(name: str) -> float | None:
+            return float(item[name]["N"]) if item and name in item else None
+
+        return at("pressedAt"), at("offAtSaved")
 
     # ---- Automatic's memory ---------------------------------------------------------------------------
     def get_auto(self) -> AutoState:

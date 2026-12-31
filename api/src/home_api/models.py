@@ -104,6 +104,7 @@ class LightCommand(_In):
     effect: LightEffect | None = None
     timed_effect: TimedEffect | None = None
     alert: Literal["breathe"] | None = None  # one breath; nothing Lumen sends repeats it
+    follow: bool | None = None  # v1.35: a plain switch on; a lamp Automatic has gets the light for now
 
     @model_validator(mode="after")
     def _has_change(self) -> LightCommand:
@@ -653,6 +654,7 @@ class CommandResult(TypedDict):
     target: dict[str, str]
     ok: bool
     error: NotRequired[str]
+    lights: NotRequired[dict[str, dict[str, float]]]  # v1.35: what `follow` gave the lamps Automatic has
 
 
 def _time_zone(name: str) -> str:
@@ -673,6 +675,44 @@ TimeZone = Annotated[str, AfterValidator(_time_zone)]
 DaylightPhase = Literal["off", "no_site", "no_hue", "waiting", "following", "done", "too_light"]
 
 
+DayPart = Literal["morning", "day", "evening", "night"]
+DAY_PARTS: tuple[DayPart, ...] = ("morning", "day", "evening", "night")
+HourMinute = Annotated[str, Field(pattern=r"^([01][0-9]|2[0-3]):[0-5][0-9]$")]
+
+
+def hours_from(a: float, b: float) -> float:
+    """Hours forward round the clock from `a` to `b`."""
+    return (b - a) % 24
+
+
+class PartLight(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    brightness: Annotated[int, Field(ge=1, le=100, strict=True)]
+    mirek: Annotated[int, Field(ge=153, le=500, strict=True)]
+
+
+class DayCycle(BaseModel):
+    """v1.35: the owner's own day (docs/DAYLIGHT.md "My day")."""
+
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True, extra="forbid")
+    parts: dict[DayPart, PartLight]
+    lamps: Annotated[dict[Id, dict[DayPart, PartLight]], Field(max_length=200)] | None = None
+    morning_at: HourMinute
+    night_at: HourMinute
+    off_at: HourMinute | None = None
+    sun_dims: Annotated[bool, Field(strict=True)]
+
+    @model_validator(mode="after")
+    def _whole(self) -> DayCycle:
+        if set(self.parts) != set(DAY_PARTS):
+            raise ValueError("parts needs morning, day, evening and night")
+        hours = [int(t[:2]) + int(t[3:]) / 60 for t in (self.morning_at, self.night_at)]
+        awake = hours_from(hours[0], hours[1])
+        if awake < 4 or 24 - awake < 2:
+            raise ValueError("morning and night are too close to each other")
+        return self
+
+
 class DaylightSettings(BaseModel):
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True, extra="forbid")
 
@@ -683,6 +723,7 @@ class DaylightSettings(BaseModel):
     time_zone: TimeZone | None = None  # v1.33
     # v1.34: the lamps picked for Automatic. None: every lamp of room_ids.
     light_ids: Annotated[list[Id], Field(max_length=200)] | None = None
+    cycle: DayCycle | None = None  # v1.35
 
     @property
     def active(self) -> bool:
@@ -700,6 +741,8 @@ class DaylightSettings(BaseModel):
             out["timeZone"] = self.time_zone
         if self.light_ids is not None:
             out["lightIds"] = self.light_ids
+        if self.cycle is not None:
+            out["cycle"] = self.cycle.model_dump(by_alias=True, exclude_none=True)
         return out
 
 

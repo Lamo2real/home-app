@@ -1,0 +1,93 @@
+/*
+ * My day (docs/DAYLIGHT.md "My day", ui/settings/MyDay.tsx): a ring cut deep into the plate with the light of the whole day
+ * lying in it, and porcelain keys on it to move. Beside it on a computer, under it on a phone, the light of one part.
+ */
+.set-row-icon[data-screen='day'] { --own: #5a5f9c; }
+.toggle-row:is(.day-row, .day-sundims) { border-radius: 0; box-shadow: var(--sh-row); }
+.day-row > svg:last-child { color: var(--ink-2); }
+
+.my-day { container: my-day / inline-size; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.my-day p { margin: 0; }
+.day-say { display: grid; gap: 12px; justify-items: start; line-height: 1.45; }
+.day-cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; }
+.day-left, .day-right { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; align-content: start; min-width: 0; }
+.day-left { width: 100%; max-width: 420px; margin: 0 auto; }
+@container my-day (min-width: 600px) {
+  .day-cols { grid-template-columns: minmax(0, 0.9fr) minmax(0, 1fr); gap: 28px; align-items: start; }
+  .day-left { position: sticky; top: 0; }
+}
+
+/* ---------- the circle ---------- */
+.day-circle { position: relative; container: day-circle / inline-size; width: 100%; aspect-ratio: 1; user-select: none; -webkit-user-select: none; }
+.day-circle > svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.day-slot { fill: none; stroke: var(--channel); }
+.day-tick { stroke: var(--ink-3); stroke-width: 1.2; opacity: 0.7; }
+.day-part-line { fill: none; stroke: var(--link); stroke-width: 4; stroke-linecap: round; }
+.day-off-line { stroke: var(--ink-2); stroke-width: 2; }
+.day-sun-sign { color: var(--led-warn); }
+.day-now-edge { stroke: var(--plate); stroke-width: 9; stroke-linecap: round; }
+.day-now { stroke: var(--ink); stroke-width: 4; stroke-linecap: round; }
+.day-hour { position: absolute; translate: -50% -50%; font-size: var(--fs-s); line-height: 1; color: var(--ink-2); }
+.day-middle { position: absolute; inset: 0; display: grid; align-content: center; justify-items: center; gap: 2px; text-align: center; line-height: 1.25; pointer-events: none; }
+.day-big { font-size: clamp(1.875rem, 12cqw, 3rem); font-weight: 680; letter-spacing: -0.02em; line-height: 1.1; }
+.day-now-part { font-size: var(--fs-l); font-weight: 620; }
+.day-now-light { font-size: var(--fs-m); color: var(--ink-2); }
+
+/* A place for a finger, and the porcelain in it. */
+.day-knob { position: absolute; translate: -50% -50%; display: grid; place-items: center; width: max(48px, 13cqw); height: max(48px, 13cqw); border-radius: 50%; touch-action: none; }
+.day-knob > span {
+  display: grid; place-items: center; width: clamp(28px, 10cqw, 38px); aspect-ratio: 1; border-radius: 50%; color: #2a2119;
+  background: linear-gradient(180deg, var(--cap-1), var(--cap-2)); outline: 1px solid var(--cap-rim); box-shadow: inset 0 1px 0 var(--lit), var(--h1);
+}
+.day-knob svg { width: 58%; height: 58%; stroke-width: 2.2; }
+.day-knob:focus { outline: none; }
+.day-knob:focus-visible > span { outline: 3px solid var(--focus); outline-offset: 2px; }
+.day-knob:active > span { outline: 3px solid var(--focus); outline-offset: 0; }
+@media (hover: hover) { .day-knob:hover:not(:active, :focus-visible) > span { outline: 3px solid var(--point-ring); } }
+
+.day-sun { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 20px; font-size: var(--fs-m); color: var(--ink-2); }
+.day-sun > span { display: inline-flex; align-items: center; gap: 6px; }
+.day-sun svg { color: var(--led-warn); }
+.day-times { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.settings-page .btn.day-time { justify-content: flex-start; min-width: 0; min-height: 60px; padding: 6px 10px; text-align: left; }
+.day-time > span { display: grid; min-width: 0; }
+.day-time svg { flex: none; }
+.day-time-name { font-size: var(--fs-s); font-weight: 500; color: var(--ink-2); }
+.day-time-at { font-size: var(--fs-l); font-weight: 650; }
+
+/* ---------- the four parts, and the light of one ---------- */
+.day-parts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.day-part.chip { flex-direction: column; gap: 4px; min-width: 0; min-height: 88px; padding: 8px 2px; }
+.day-part-word { font-size: var(--fs-m); }
+.day-part-num { font-size: var(--fs-s); font-weight: 500; color: var(--ink-2); }
+.day-part[aria-pressed='true'] .day-part-num { color: inherit; }
+@container my-day (max-width: 300px) { .day-parts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+.day-light { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.day-light > .set-sub { margin: 4px 0 0; overflow-wrap: anywhere; }
+.day-slide { display: grid; gap: 2px; }
+.day-slide-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; font-size: var(--fs-m); font-weight: 600; }
+.day-slide-head output { color: var(--ink-2); }
+.day-ends { display: flex; justify-content: space-between; font-size: var(--fs-s); color: var(--ink-2); }
+
+.day-for, .day-off { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding-top: 6px; box-shadow: var(--sh-row); }
+.day-for > .btn { justify-self: start; }
+.day-chev { color: var(--ink-2); transition: rotate var(--t-state) var(--ease-out); }
+[aria-expanded='true'] > .day-chev { rotate: 180deg; }
+.day-lamps { display: grid; gap: 12px; }
+.day-lamps[hidden] { display: none; }
+.day-lamps > div { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 140px), 1fr)); gap: 8px; }
+.day-lamps .daylight-room-name { grid-column: 1 / -1; }
+.settings-page .day-lamp.chip { width: 100%; justify-content: space-between; text-align: left; flex-wrap: wrap; gap: 0 8px; white-space: normal; }
+.day-lamp > span { min-width: 0; overflow-wrap: anywhere; }
+.day-own { flex: none; font-size: var(--fs-s); font-weight: 500; opacity: 0.9; }
+.day-off > .clock-stepper { max-width: 360px; }
+.day-over { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; min-height: 48px; padding-top: 12px; box-shadow: var(--sh-row); }
+
+@media (prefers-reduced-motion: reduce) { .day-chev { transition: none; } }
+@media (forced-colors: active) {
+  .day-circle g { forced-color-adjust: none; }
+  .day-now, .day-tick, .day-off-line { stroke: CanvasText; }
+  .day-part-line { stroke: Highlight; }
+  .day-knob > span { border: 2px solid ButtonText; background: ButtonFace; color: ButtonText; }
+}
