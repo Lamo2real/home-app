@@ -1,7 +1,7 @@
-"""GET and PUT /api/daylight (CONTRACT.md v1.7 and v1.33, docs/DAYLIGHT.md).
+"""GET and PUT /api/daylight (CONTRACT.md v1.7, v1.33 and v1.35, docs/DAYLIGHT.md).
 
-Hue is called only by a PUT that is a press of Automatic (turned on, `takeBack`, or `giveBack` for one lamp): one
-worker run, so the lamps change within seconds.
+Hue is called only by a PUT that is a press of Automatic (turned on, `takeBack`, or `giveBack` for one lamp)
+or changes My day while Automatic is on: one worker run, so the lamps change within seconds.
 """
 
 from __future__ import annotations
@@ -80,6 +80,8 @@ def put_daylight() -> DaylightResponse:
             body["timeZone"] = before.time_zone
         if "lightIds" not in body and "light_ids" not in body:
             body["lightIds"] = before.light_ids
+        if "cycle" not in body and before.cycle is not None:
+            body["cycle"] = before.cycle.model_dump(by_alias=True)
     try:
         settings = DaylightSettings.model_validate(body)
     except ValidationError as exc:
@@ -88,10 +90,19 @@ def put_daylight() -> DaylightResponse:
         message = f"{loc}: {err.get('msg', 'invalid')}" if loc else "Invalid settings."
         raise ApiError(400, "invalid_request", message) from exc
     pressed = settings.auto and (not before.auto or take_back)
-    svc.daylight.put_settings(settings, pressed_at=svc.clock.now() if pressed else None)
+    changed = settings.auto and settings.cycle != before.cycle
+    off_at = settings.cycle.off_at if settings.cycle else None
+    moved = off_at is not None and off_at != (before.cycle.off_at if before.cycle else None)
+    now = svc.clock.now()
+    svc.daylight.put_settings(
+        settings,
+        pressed_at=now if pressed else None,
+        off_saved=now if moved else None,
+        cycle_saved=now if changed else None,
+    )
     if give_back is not None and settings.auto and not pressed:
         _give_back(svc, give_back)
-    if pressed or (give_back is not None and settings.auto):
+    if pressed or changed or (give_back is not None and settings.auto):
         try:
             out = run_once(svc, lambda: _port(svc))
             logger.info("daylight press", extra={"phase": out.phase, "sent": out.sent, "failed": out.failed})

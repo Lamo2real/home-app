@@ -3,7 +3,7 @@
  * screen. Auto (ui/AutoKey.tsx) turns the lamps over to the day, the middle key says which scene is on and opens the
  * others, More opens everything else. What opens is one sheet from below: a tap beside it, its cross, Escape or Back closes it.
  */
-import { Building2, ChevronUp, DoorOpen, Ellipsis, Hand, House, Lightbulb, Play, SunMoon, X, type LucideIcon } from 'lucide-react';
+import { Building2, ChevronUp, DoorOpen, Eclipse, Ellipsis, Hand, House, Lightbulb, Play, SunMoon, X, type LucideIcon } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { flushSync } from 'react-dom';
 import type { LiveView } from '../../state/live';
@@ -92,6 +92,7 @@ export function CalmBar(p: CalmBarProps) {
             {p.onArrange && row(Hand, 'Move things', 'Drag lamps and furniture', 'Arrange lamps and furniture', p.onArrange)}
             {p.onTour && row(Play, 'Tour', 'Lumen shows you round', 'Take a tour of your home', p.onTour)}
             {row(SunMoon, 'Automatic lamps', 'Choose how they follow the day', 'Settings for automatic lamps', () => { askForCard(); navigate('/settings/sun'); })}
+            {row(Eclipse, 'My day', 'How warm and how strong, hour by hour', 'My day: choose the light through the day', () => navigate('/settings/day'))}
             <GetAppRow row={row} />
           </div>
           <TimeOfDayKeys view={p.view} go={(what) => go(what)()} />

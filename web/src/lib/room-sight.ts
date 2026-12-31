@@ -204,8 +204,8 @@ export function metrePx(layout: HomeLayout, s: Sight): number {
   return Math.hypot(b[0] - a[0], b[1] - a[1]);
 }
 
-/** `less`: its size in smaller letters, for a room of a small picture that has no place for the usual ones. */
-export type Name = { id: string; w: number; h: number; less?: { w: number; h: number } };
+/** `less`: its size in smaller letters, for a room of a small picture that has no place for the usual ones. `key`: how much of its width is the light key at one end, px. */
+export type Name = { id: string; w: number; h: number; key?: number; less?: { w: number; h: number } };
 /** `tip`: the room it points at with a short line, where its name does not fit inside. */
 export type Stand = { x: number; y: number; tip: { x: number; y: number } | null; /** It stands there in its smaller letters. */ less?: boolean };
 /** `soft`: a name keeps off it where it can, but would rather cover it than leave its room. */
@@ -223,13 +223,15 @@ const TOUCH = 400;
 const HANG = 480, GLASS = 1400;
 /** Its edge over the top of the outer wall, where its room has no other place: that costs this many, and as many again for what is out past it. A tighter plate in a large picture costs this many. */
 const EDGE = 160, LESS = 40;
+/** A place where the room's light key would not fit beside its name (ui/look/places.ts `keyFits`) costs this many, and beside the home this many. */
+const KEYLESS = 5000, KEYLESS_OUT = 90;
 /** A name's edge can lie right on a line of the grid, and the camera comes back to a view a rounding error away: this much is no difference, so the same view names the same place. */
 const HAIR = 1e-6;
 /** What a kitchen and a bathroom are known by. In a small picture a name that would cover much of it stands beside the home instead. */
 const FITTED = new Set(['counter', 'island', 'fridge', 'sink', 'toilet', 'bathtub', 'shower', 'washing_machine']);
 const MOST = 0.7;
 /** In a small picture, where a name is as big as a bed: how much each of these counts, px. Furniture and windows most, the bare wall hardly, over the wall's top a little, out past the home more. */
-const SMALL = { cover: 2200, hang: 40, glass: 350, top: 60, out: 260, far: 0.6, less: 90, rug: 500 };
+const SMALL = { cover: 2200, hang: 40, glass: 350, top: 60, out: 2200, far: 0.6, less: 90, rug: 500 };
 /** What the other rooms are known by. */
 const KNOWN = new Set(['dining_table', 'bed', 'sofa', 'desk', 'coffee_table', 'mirror', 'tv']);
 
@@ -239,10 +241,12 @@ const KNOWN = new Set(['dining_table', 'bed', 'sofa', 'desk', 'coffee_table', 'm
  * middle of the floor you can see as it goes and off the furniture; where it does not fit, just outside the home with a line to its room; where no line
  * gets through, over its room and a little of the next. A room that can't be seen has no name.
  * `last`: where each name stood from its room's middle: kept while that still is a good place, so none jumps as the home turns.
+ * `fits`: whether what belongs to a name fits there too, among the names that stand already: rather there than elsewhere.
  */
 export function standNames(
   names: readonly Name[], map: RoomMap, outline: readonly (readonly [number, number])[], lamps: readonly Lamp[], blocks: readonly Box[], box: Box,
   last: ReadonlyMap<string, { dx: number; dy: number; less?: boolean }> | null = null, strict = true,
+  fits: (r: Box, name: Name, taken: readonly Box[]) => boolean = () => true,
 ): Map<string, Stand> {
   const { cell: CELL, cols, rows, l, t, at } = map, out = new Map<string, Stand>(), taken: Box[] = [];
   const clear = (r: Box, hard = false) => r.l >= box.l - HAIR && r.r <= box.r + HAIR && r.t >= box.t - HAIR && r.b <= box.b + HAIR
@@ -289,7 +293,9 @@ export function standNames(
       return sums[j1 * q + i1]! - sums[j0 * q + i1]! - sums[j1 * q + i0]! + sums[j0 * q + i0]! === 0;
     };
     let hard = false, size: Name = n;
-    const good = (x: number, y: number) => own(rect(x, y, size, tight || size === n ? CELL : CELL / 2)) && clear(rect(x, y, size), hard);
+    // With a key at either end, the middle of the words is on the room too.
+    const seenAt = (x: number, y: number) => at[Math.floor((y - t) / CELL) * cols + Math.floor((x - l) / CELL)] === id;
+    const good = (x: number, y: number) => (!n.key || (seenAt(x - n.key / 2, y) && seenAt(x + n.key / 2, y))) && own(rect(x, y, size, tight || size === n ? CELL : CELL / 2)) && clear(rect(x, y, size), hard);
     type Place = { x: number; y: number; less?: boolean };
     let best: Place | null = null, far = Infinity;
     const kept = last?.get(n.id), on = (r: Box) => (hung ? HANG * over(r, hung) : 0) + (glazed ? GLASS * over(r, glazed) : 0);
@@ -297,12 +303,13 @@ export function standNames(
     const small: Name | null = n.less ? { id: n.id, ...n.less } : null;
     for (const w of strict || tight ? [true, false] : [false]) {
       whole = w; hard = false;
-      // The top of an outer wall, over the street or the house behind, is the last place of all.
-      if (best) break;
+      // The top of an outer wall, over the street or the house behind, is the last place of all; but rather its edge there than no light key.
+      const got: Place | null = best;
+      if (got && (!n.key || fits(rect(got.x, got.y, got.less && small ? small : n), n, taken))) break;
       size = kept?.less && small ? small : n;
       if (kept && good(mid.x + kept.dx, mid.y + kept.dy)) { best = { x: mid.x + kept.dx, y: mid.y + kept.dy, less: size !== n }; break; }
       size = n;
-      if (good(mid.x, mid.y) && !over(rect(mid.x, mid.y, n)) && !on(rect(mid.x, mid.y, n))) { best = mid; break; }
+      if (good(mid.x, mid.y) && !over(rect(mid.x, mid.y, n)) && !on(rect(mid.x, mid.y, n)) && fits(rect(mid.x, mid.y, n), n, taken)) { best = mid; break; }
       const before: Place | null = best;
       for (const h of lamps.some((p) => p.soft) ? [false, true] : [false]) {
         hard = h;
@@ -317,7 +324,11 @@ export function standNames(
             const r = rect(x, y, k), cost = tight
               ? more + SMALL.far * d + SMALL.cover * (over(r) + 0.5 * over(r, known)) + SMALL.hang * over(r, hung) + SMALL.glass * over(r, glazed) + SMALL.top * over(r, tops) + SMALL.out * over(r, bare) + (rugs ? SMALL.rug * over(r, rugs) : 0) + (h ? TOUCH * touches(r) : 0)
               : more + d + COVER * (over(r) + (known ? over(r, known) : 0) + (high ? 2 * over(r, high) : 0)) + on(r) + (whole ? 0 : EDGE * (1 + over(r, bare))) + (h ? TOUCH * touches(r) : 0);
-            if (cost < far - HAIR) { far = cost; best = { x, y, less: k !== n }; }
+            if (cost < far - HAIR) {
+              const all = cost + (fits(r, n, taken) ? 0 : KEYLESS);
+              if (all >= far - HAIR) continue;
+              far = all; best = { x, y, less: k !== n };
+            }
           }
         }
       }
@@ -357,8 +368,8 @@ export function standNames(
     if (kept && was) best = { x: mid.x + kept.dx, y: mid.y + kept.dy, tip: was.tip };
     else for (let y = mid.y - LEAD; y <= mid.y + LEAD; y += 12) for (let x = mid.x - LEAD; x <= mid.x + LEAD; x += 12) {
       if (Math.hypot(x - mid.x, y - mid.y) > LEAD || !free(x, y)) continue;
-      const got = reach(x, y, far);
-      if (got) { far = got.cost; best = { x, y, tip: got.tip }; }
+      const more = fits(rect(x, y, n), n, taken) ? 0 : KEYLESS_OUT, got = reach(x, y, far - more);
+      if (got) { far = got.cost + more; best = { x, y, tip: got.tip }; }
     }
     if (best) { out.set(n.id, best); lines.push([best.x, best.y, best.tip!.x, best.tip!.y]); taken.push(rect(best.x, best.y, n, 4)); }
     return !!best;
@@ -378,7 +389,7 @@ export function standNames(
   }
   if (!most?.left.length) return out;
   // The names wholly on their rooms took the way of another's line: again, with edges over the outer walls.
-  if (strict) return standNames(names, map, outline, lamps, blocks, box, last, false);
+  if (strict) return standNames(names, map, outline, lamps, blocks, box, last, false, fits);
   // Still none: its plate stands with its middle on its own room, though its ends reach past the walls. A room with no
   // name could not be opened from far away.
   ({ lines } = most);

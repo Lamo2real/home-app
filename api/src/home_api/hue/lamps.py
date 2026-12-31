@@ -70,6 +70,15 @@ def said_no(resp: httpx.Response) -> bool:
         return False
 
 
+def lamp_at_address(client: HueClient, mac: str, deadline: float) -> str | None:
+    """The light at a Zigbee address, asked of the bridge in two small reads (the addresses, then the devices). The one
+    big read of everything can take a bridge longer than anyone waits."""
+    addresses = client.get_resources("zigbee_connectivity", deadline=deadline)
+    if not any(str(r.get("mac_address", "")).lower() == mac for r in addresses):
+        return None
+    return lamp_at([*addresses, *client.get_resources("device", deadline=deadline)], mac)
+
+
 def lamp_at(everything: list[dict[str, Any]], mac: str) -> str | None:
     """The light at a Zigbee address (lower case): `zigbee_connectivity` has the address and names the device, the
     device names its light. None when no lamp Hue knows has it."""

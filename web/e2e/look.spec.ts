@@ -69,6 +69,11 @@ async function faults(page: Page, root = 'body'): Promise<string[]> {
       const layers: C[][] = [];
       let base: C[] = [[255, 255, 255, 1]];
       for (const e of stack) {
+        // A switch that is on is lit by its ::before, which lies on its dark slot and under its word (styles/parts.css).
+        if (e.classList.contains('switch')) {
+          const lit = getComputedStyle(e, '::before'), glow = lit.content === 'none' || Number(lit.opacity) < 0.99 ? [] : stops(lit);
+          if (glow.length && glow.every((c) => c[3] >= 0.99)) { base = glow; break; }
+        }
         const s = getComputedStyle(e), bg = parse(s.backgroundColor), g = stops(s);
         if (bg && bg[3] >= 0.99) { base = [bg, ...g.map((c) => over(c, bg))]; break; }
         if (g.length && g.every((c) => c[3] >= 0.99)) { base = g; break; }

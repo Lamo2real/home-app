@@ -45,13 +45,14 @@ describe('lamps that are not on the plan', () => {
     expect((await bootStore(p)).get().lampsAway).toEqual(['l1', 'l2']);
   });
 
-  it('names the Hue rooms the plan does not have', async () => {
+  it('stay off the plan when their Hue room is not on it, and that room is named', async () => {
     const p = bridge();
     p.home.rooms[0] = { ...p.home.rooms[0]!, name: 'Loft', archetype: 'storage' };
     p.stored = own();
     const s = await bootStore(p);
     s.editLayout((l) => ({ ...l, fixtures: [] }));
-    expect(s.putLampsInRooms(['l1'])).toEqual({ done: true, elsewhere: ['Loft'], into: 'A' });
+    expect(s.putLampsInRooms(['l1'])).toEqual({ done: false, missing: ['Loft'] });
+    expect(linked(s.get().layout)).toEqual([]);
   });
 });
 

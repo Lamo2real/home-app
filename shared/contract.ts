@@ -97,9 +97,15 @@ export type LightCommand = {
   timedEffect?: { name: 'sunrise' | 'sunset' | 'no_effect'; durationMs?: number };
   /** v1.29: one breath. Nothing Lumen sends repeats it. */
   alert?: 'breathe';
+  /** v1.35, with `on: true`: a plain switch on. A lamp Automatic has comes on in the light for now. */
+  follow?: boolean;
 };
 
-export type CommandResult = { target: LightCommand['target']; ok: boolean; error?: string };
+export type CommandResult = {
+  target: LightCommand['target']; ok: boolean; error?: string;
+  /** v1.35: what `follow` gave the lamps Automatic has, by light id. */
+  lights?: Record<string, { brightness?: number; mirek?: number }>;
+};
 
 export type TimeOfDay = 'sunrise' | 'afternoon' | 'sunset' | 'blue_hour' | 'night';
 
@@ -316,6 +322,23 @@ export type DaylightSettings = {
   timeZone?: string | null;
   /** v1.34: the lamps the owner picked for Automatic (Hue light ids): only these follow. Null or absent: every lamp of `roomIds`, as before. */
   lightIds?: string[] | null;
+  /** v1.35: the owner's own day. Null or absent: Lumen's built-in curve and `brightness`. */
+  cycle?: DayCycle | null;
+};
+
+/** v1.35 (docs/DAYLIGHT.md "My day"). */
+export type DayPart = 'morning' | 'day' | 'evening' | 'night';
+export type PartLight = { brightness: number; mirek: number }; // whole 1..100, whole 153..500
+export type DayCycle = {
+  parts: Record<DayPart, PartLight>;
+  /** Light id -> its own light for some parts; the other parts are as `parts` says. At most 200. */
+  lamps?: Record<string, Partial<Record<DayPart, PartLight>>>;
+  morningAt: string;       // 'HH:MM', local time
+  nightAt: string;         // 'HH:MM', local time
+  /** 'HH:MM': picked lamps that are on go off. Null or absent: never. */
+  offAt?: string | null;
+  /** A room full of daylight gets less than its Day strength. */
+  sunDims: boolean;
 };
 
 /** v1.33 `PUT /api/daylight`. `takeBack`: give the lamps set by hand back to Automatic; never stored or returned. */

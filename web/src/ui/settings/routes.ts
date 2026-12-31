@@ -6,7 +6,7 @@
 import type { GroupId } from '../../../../shared/contract';
 
 
-export type ScreenId = 'start' | 'lights' | 'devices' | 'home' | 'sun' | 'building' | 'app' | 'people' | 'me' | 'emails' | 'help' | 'credits';
+export type ScreenId = 'start' | 'lights' | 'devices' | 'home' | 'sun' | 'day' | 'building' | 'app' | 'people' | 'me' | 'emails' | 'help' | 'credits';
 
 /** The rows of the Settings list, in order. */
 export const SCREENS: readonly { id: ScreenId; label: string }[] = [
@@ -15,6 +15,7 @@ export const SCREENS: readonly { id: ScreenId; label: string }[] = [
   { id: 'devices', label: 'Switches and sensors' },
   { id: 'home', label: 'My home' },
   { id: 'sun', label: 'Sun and weather' },
+  { id: 'day', label: 'My day' },
   { id: 'building', label: 'My building' },
   { id: 'app', label: 'Get the app' },
   { id: 'people', label: 'People' },

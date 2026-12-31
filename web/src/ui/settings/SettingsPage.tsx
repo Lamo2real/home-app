@@ -1,4 +1,4 @@
-import { ArrowLeft, Building2, ChevronRight, CircleHelp, Download, HeartHandshake, House, Lightbulb, ListChecks, MailX, PencilRuler, Sun, ToggleRight, UserRound, Users, type LucideIcon } from 'lucide-react';
+import { ArrowLeft, Building2, ChevronRight, CircleHelp, Download, Eclipse, HeartHandshake, House, Lightbulb, ListChecks, MailX, PencilRuler, Sun, ToggleRight, UserRound, Users, type LucideIcon } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { buildingStatus } from '../../lib/building';
 import { putOnLine, useInstall } from '../../lib/install';
@@ -6,7 +6,7 @@ import { areaName } from '../../lib/places';
 import type { Site } from '../../../../shared/contract';
 import { navigate, useApp } from '../context';
 import { PHONE_QUERY, SPLIT_QUERY, useMediaQuery } from '../media';
-import { AppScreen, HelpScreen, HomeScreen, LightsScreen, MeScreen, StatusText, StopEmailsScreen, SunScreen, useHasAccount, type SettingsProps, type Tone } from './Screens';
+import { AppScreen, DayScreen, HelpScreen, HomeScreen, LightsScreen, MeScreen, StatusText, StopEmailsScreen, SunScreen, useHasAccount, type SettingsProps, type Tone } from './Screens';
 import { DevicesScreen } from '../devices/DevicesScreen';
 import { BuildingScreen } from './BuildingScreen';
 import { CreditsScreen } from './Credits';
@@ -16,7 +16,7 @@ import { SubHeadingLevel } from './headings';
 import { SETTINGS, screenLabel, settingsPath, visibleScreens, type ScreenId } from './routes';
 
 const ICON: Record<ScreenId, LucideIcon> = {
-  start: ListChecks, lights: Lightbulb, devices: ToggleRight, home: House, sun: Sun, building: Building2, app: Download, people: Users, me: UserRound, emails: MailX, help: CircleHelp, credits: HeartHandshake,
+  start: ListChecks, lights: Lightbulb, devices: ToggleRight, home: House, sun: Sun, day: Eclipse, building: Building2, app: Download, people: Users, me: UserRound, emails: MailX, help: CircleHelp, credits: HeartHandshake,
 };
 
 /** With room for both: the list on the left, the chosen screen on the right. */
@@ -52,6 +52,7 @@ function useStatuses(setup: ReturnType<typeof useSetup>, email?: string): Record
     devices: { tone: 'info', text: 'Switches, sensors and lamps' },
     home: { tone: 'info', text: `${rooms} ${rooms === 1 ? 'room' : 'rooms'}` },
     sun: sunStatus(layout.site, northConfirmed),
+    day: { tone: 'info', text: 'Your light, hour by hour' },
     building: layout.building ? { tone: 'ok', text: buildingStatus(layout.building) } : { tone: 'warn', text: 'Not chosen yet' },
     app: downloaded ? { tone: 'ok', text: 'On this computer' } : { tone: 'info', text: putOnLine(platform) },
     people: { tone: 'info', text: 'Who can use Lumen' },
@@ -173,6 +174,7 @@ function Screen({ id, ...props }: SettingsProps & { id: ScreenId }) {
     case 'devices': return <DevicesScreen />;
     case 'home': return <HomeScreen />;
     case 'sun': return <SunScreen />;
+    case 'day': return <DayScreen />;
     case 'building': return <BuildingScreen />;
     case 'app': return <AppScreen />;
     case 'people': return <PeopleScreen />;

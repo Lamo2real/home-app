@@ -74,7 +74,7 @@ export function groupedAsHeard(c: LightCommand, l: Light): LightCommand {
 const LAMP_ONLY = ['gradient', 'effect', 'timedEffect', 'alert'] as const;
 
 const sameWords = (a: LightCommand, b: LightCommand) => a.on === b.on && a.brightness === b.brightness && a.mirek === b.mirek
-  && a.xy?.x === b.xy?.x && a.xy?.y === b.xy?.y && a.transitionMs === b.transitionMs;
+  && a.xy?.x === b.xy?.x && a.xy?.y === b.xy?.y && a.transitionMs === b.transitionMs && !a.follow === !b.follow;
 
 /** The one command for `groupedLightId` that means to every lamp what its own (`each`, in the lamps' order) means, or null. */
 function asOne(lamps: Light[], each: LightCommand[], groupedLightId: string): LightCommand | null {
@@ -87,7 +87,13 @@ function asOne(lamps: Light[], each: LightCommand[], groupedLightId: string): Li
 /** Lamp commands by lamp id; a later one for the same lamp adds to the earlier. */
 function byLamp(commands: readonly LightCommand[]): Map<string, LightCommand> {
   const out = new Map<string, LightCommand>();
-  for (const c of commands) if (c.target.type === 'light') out.set(c.target.id, { ...out.get(c.target.id), ...c });
+  for (const c of commands) {
+    if (c.target.type !== 'light') continue;
+    const all = { ...out.get(c.target.id), ...c };
+    // A later switch off, or a light asked for, ends an earlier plain "on" (`follow`).
+    if (!c.follow && (c.on === false || c.brightness !== undefined || c.mirek !== undefined || c.xy)) delete all.follow;
+    out.set(c.target.id, all);
+  }
   return out;
 }
 

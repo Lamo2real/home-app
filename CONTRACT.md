@@ -1157,7 +1157,8 @@ sign-in. Types: `InstallCode`, `LampIdentity`.
   `invalid_request`.
 - The install code is a secret. It is passed to the bridge and nowhere else: never logged, stored, put in a URL or
   repeated in an error.
-- `identify` only reads. It also marks the cached Hue lamps, devices and rooms as due when it finds one (v1.6), so a
+- `identify` only reads. A lamp in Lumen's own copy of the home is named without asking the bridge (2026-12-31); any
+  other is asked for in two small reads. It also marks the cached Hue lamps, devices and rooms as due when it finds one (v1.6), so a
   lamp just added in the Hue app shows on the next `GET /api/home`.
 - With `installCode` the API gives the bridge the code (`add_install_codes`) and then starts the search.
   `search_allow_default_link_key` is never sent. 409 `hue_code_refused`: the bridge has no search or does not offer
@@ -1695,3 +1696,43 @@ type DaylightStatus = { /* v1.7 fields */ auto?: DaylightAuto | null };  // null
 - `DaylightSettings.lightIds?: string[] | null` (at most 200): the lamps the owner picked. With a list, only these lamps follow the day (`auto`) and only these are turned on when it gets dark (`enabled`); `roomIds` does not count then. An empty list: no lamp. Null or absent: the lamps of `roomIds`, as before. Returned only when set. A `PUT /api/daylight` that leaves it out keeps the stored list; `null` clears it.
 - The app turns neither switch on without a list: it asks for the lamps first. A home where one was on before keeps its rooms until the first tick writes the list.
 - Every bulb of a lamp takes the daylight of that lamp's room.
+
+## v1.35 (2026-12-31) My day; a lamp you turn off stays off
+
+Spec: `docs/DAYLIGHT.md` "My day" and "Off means off". No new route.
+
+### Daylight settings, added: `cycle`
+
+```ts
+type DayPart = 'morning' | 'day' | 'evening' | 'night';
+type PartLight = { brightness: number; mirek: number };   // whole 1..100, whole 153..500
+type DayCycle = {
+  parts: Record<DayPart, PartLight>;                       // every lamp
+  lamps?: Record<string, Partial<Record<DayPart, PartLight>>>;  // light id -> its own light for some parts; at most 200
+  morningAt: string; nightAt: string;                      // 'HH:MM', local time in `timeZone`
+  offAt?: string | null;                                   // 'HH:MM': picked lamps that are on go off. Null or absent: never
+  sunDims: boolean;                                        // a room full of daylight gets less than its Day strength
+};
+type DaylightSettings = { /* v1.34 fields */ cycle?: DayCycle | null };
+```
+
+- With a cycle, `auto` takes brightness and white from it, not from `brightness` and the built-in curve. The sun and the
+  weather decide when Day begins and ends; `morningAt` and `nightAt` are the owner's.
+- From `morningAt` to `nightAt` at least 4 hours, from `nightAt` to `morningAt` at least 2 (round the clock); else 400.
+- Returned only when set. A PUT that leaves it out keeps the stored one; `null` clears it.
+- A PUT that changes `cycle` while `auto` is on sets the lamps that follow within the request, like a press, but leaves
+  the lamps set by hand. A failure is still a 200.
+- `offAt` works while `auto` is on. Each picked lamp that is on goes off once, within 5 minutes; one turned on again
+  after that stays on. A time that had passed when it was set, or when `auto` was turned on, waits for the next day.
+
+### Commands (§3), added: `follow`
+
+- `LightCommand.follow?: boolean`, with `on: true`: a plain switch on. A lamp Automatic has comes on in the light for
+  now, and `brightness` and `mirek` in the command are not used for it. For every other lamp `follow` changes nothing.
+- `CommandResult.lights?: Record<string, { brightness?: number; mirek?: number }>`: what those lamps were given.
+- Any command with `on: false` is the owner's: with `auto`, that lamp is not turned on again by Lumen at dusk until
+  somebody has turned it on. So is a lamp the worker sees go off. Only a lamp `offAt` turned off, or one never seen on,
+  comes on at dusk (`enabled`). With `auto` off, v1.7 is unchanged.
+- The worker says `on` only when it turns a lamp on or off. A step for a lamp that is on carries brightness and white
+  alone, so it cannot turn on a lamp switched off that very moment.
+- This replaces v1.33's "The worker never sends `on: false`": it does, at `offAt` only.

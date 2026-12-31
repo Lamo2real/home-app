@@ -4,8 +4,8 @@
  */
 import { clashes } from '../lib/clash';
 import { useWhy } from './useWhy';
-import { Building2, Check, ChevronLeft, ChevronRight, ChevronUp, DoorOpen, Footprints, Hand, House as HouseIcon, Lamp as LampIcon, Lightbulb, LogOut, Play, X } from 'lucide-react';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent as RPointerEvent, type RefObject } from 'react';
+import { Building2, Check, ChevronLeft, ChevronRight, ChevronUp, DoorOpen, Footprints, Hand, House as HouseIcon, Lamp as LampIcon, Lightbulb, LogOut, Play, Power, X } from 'lucide-react';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent as RPointerEvent, type RefObject } from 'react';
 import type { Fixture } from '../../../shared/contract';
 import type { Anchor, House, Quality, View } from '../engine';
 import { findImagerySource, IMAGERY_CREDIT, loadGroundPhoto, OUTLINE_CREDIT, photoLayers, photoZoom } from '../lib/aerial';
@@ -20,6 +20,7 @@ import { setWalkActive } from '../lib/activity';
 import { enterTour } from '../lib/home-history';
 import { bulbsOf, lampOf } from '../lib/bulbs';
 import { groupNear, signOff, spreadSpots, type Box } from '../lib/hotspots';
+import { keepLast } from '../lib/keep-last';
 import { hiddenBy, metrePx, homeOutline, seeRooms, spotOf, standNames, type Lamp, type Sight, type Stand } from '../lib/room-sight';
 import { furnitureLabel, furnitureSize, resolveFixture } from '../lib/catalog';
 import { LIMITS, moveFurniture, resizeFurniture, rotateFurniture } from '../lib/layout-edit';
@@ -36,7 +37,7 @@ import { liveActive, liveSelected, type AppState } from '../state/store';
 import { navigate, useApp, useAppStore, useEscape, viewLight } from './context';
 import { Inspector } from './Inspector';
 import { setHomeHeading } from './look/light';
-import { besideLamps, LAMP_CLEAR, placeNames, QUIET_CLEAR, signLamps, tagLamps, type MarkSpot } from './look/places';
+import { besideLamps, KEY_OUT, KEY_TAP, KEY_TUCK, keysFit, keySides, LAMP_CLEAR, placeNames, QUIET_CLEAR, signLamps, tagLamps, type MarkSpot } from './look/places';
 import { LampSign } from './parts/LampSign';
 import { doneOnce, Indicator, markMore, useIgnites, useIndicator } from './motion';
 import { Opal, useGlow } from './parts/lamp';
@@ -61,10 +62,10 @@ import { noteUndo } from './undo-note';
 import { changeWords } from '../lib/buttons';
 import { useHomeMakesRoom } from './look/make-room';
 import { startPhotos } from './look/photos';
-import { EXAMPLE_AWAY, LampsNote, useMissingLamps } from './LampsNote';
+import { EXAMPLE_AWAY, LampsNote, useMissingLamps, useWrongRooms, WrongRoomNote } from './LampsNote';
 import { photoName, preferPhoto, usePhotosComing } from '../lib/photo-store';
 import { useHomeSteps, useKeyboardPlace } from './home-keys';
-import { INTRO_KEY, introPlayed, shouldPlayIntro, showsRoom } from '../lib/home-show';
+import { INTRO_KEY, introPlayed, roomLampIds, shouldPlayIntro, showsRoom } from '../lib/home-show';
 
 /** Hue mode with no bridge to talk to: the model is only a picture, lamps and scenes do nothing. */
 export const hueNotLinked = (s: Pick<AppState, 'mode' | 'status' | 'home'>) => s.mode === 'hue' && (s.status === 'unlinked' || !s.home);
@@ -557,7 +558,12 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
   // Kept as the tour comes up, before the marks are placed again with its bars gone (a layout effect runs before that one).
   useLayoutEffect(() => { if (touring && sides.current.size) beforeTour.current = { sides: new Map(sides.current), moved: false }; }, [touring]);
   /** Each name's last step aside, px: kept while the home turns, so no name flickers from side to side. */
+  /** What was worked out for the last picture of the home, while nothing in it has moved. */
+  const roomsSeen = useRef(keepLast<ReturnType<typeof seeRooms>>()), stood = useRef(keepLast<Map<string, Stand>>());
   const steps = useRef(new Map<string, { dx: number; dy: number; less?: boolean }>());
+  /** Each room's light key, and the end of its name it stands at: kept while the home turns. */
+  const keyRefs = useRef(new Map<string, HTMLButtonElement>());
+  const keyEnds = useRef(new Map<string, 'left' | 'right'>());
   /** The anchors every name stands settled for. */
   const stoodAt = useRef<object | null>(null);
   const stillTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -612,7 +618,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
     const bare = (id: string) => arranging || id === picked?.id || (!quiet && lifted.has(id));
     const shades = new Map(mine.map((id) => [id, quiet ? shadePx(plan.fixtures.find((f) => f.id === id), seen[id]!.at, sight) : { half: 8, long: false }]));
     // Which room each spot of the picture shows: the marks and the names stand on their own.
-    const map = sight && !arranging && (quiet || !store.get().focusRoom) ? seeRooms(plan, sight, W, H) : null;
+    const map = sight && !arranging && (quiet || !store.get().focusRoom) ? roomsSeen.current(`${W},${H},${JSON.stringify(sight)}`, plan, () => seeRooms(plan, sight, W, H)) : null;
     const fixture = (id: string) => plan.fixtures.find((f) => f.id === id);
     const free = mine.filter((id) => !bare(id));
     const by: Map<string, Pick<MarkSpot, 'dx' | 'dy'> & Partial<MarkSpot>> | null = !quiet ? null : map
@@ -624,7 +630,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
     // The button lies over the lamp and its small mark both: either can be pressed.
     const spots = mine.map((id) => { const m = markOf(id), a = seen[id]!; const d = Math.hypot(a.x - m.x, a.y - m.y), k = d ? Math.min(0.5, REST / d) : 0; return quiet && !bare(id) ? { id, x: m.x + (a.x - m.x) * k, y: m.y + (a.y - m.y) * k } : { id, x: m.x, y: m.y }; });
     const spread = arranging ? null : spreadSpots(spots, 48, room.lamps, undefined, only);
-    const lamps: Lamp[] = [];
+    const lamps: Lamp[] = [], buttons: { x: number; y: number }[] = [];
     for (const id of ids) {
       if (id.startsWith('room:')) continue;
       const el = hotspotRefs.current.get(id)!, a = seen[id];
@@ -636,6 +642,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
       // Behind the open panel a lamp can't be seen or pressed, so the keyboard doesn't stop at it either. Never the picked one.
       const k = arranging || el.getAttribute('aria-pressed') === 'true' ? null : room.panel;
       const own = alone(id), shows = own && !within.has(id) && a.visible && !(k && at.x > k.l + 8 && at.x < k.r - 8 && at.y > k.t + 8 && at.y < k.b - 8);
+      if (shows) buttons.push(at);
       if (shows && quiet && id !== picked?.id) lamps.push({ x: m.x, y: m.y, r: QUIET_CLEAR }, { x: at.x, y: at.y, r: 15 }, { x: a.x, y: a.y, r: shades.get(id)?.half ?? 8 });
       else if (shows) lamps.push({ x: m.x, y: m.y, r: LAMP_CLEAR }, { x: a.x, y: a.y, r: lifted.has(id) ? LAMP_CLEAR : 8 });
       // From far away: no button, but a name keeps off a lamp that shines where it can.
@@ -671,9 +678,9 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
     }
     // Then the names: each on its own room as it is seen from here, or beside the home with a line to it (lib/room-sight.ts).
     const names = ids.filter((id) => id.startsWith('room:') && seen[id]).map((id) => {
-      const [w, h] = pillSize(hotspotRefs.current.get(id)!);
+      const [pill, h] = pillSize(hotspotRefs.current.get(id)!), key = pill && keyRefs.current.has(id.slice(5)) ? KEY_OUT : 0, w = pill + key;
       // In its smaller letters on a small screen (home.css [data-less]): 12 px instead of 13, with the same air round them. On a computer it looks the same and only stands a little nearer to a wall or a lamp.
-      return { id, x: seen[id]!.x, y: seen[id]!.y, w, h, less: small ? { w: Math.ceil((w - 12) * LESS) + 12, h: Math.ceil((h - 2) * LESS) + 2 } : { w: w - 8, h: h - 2 } };
+      return { id, x: seen[id]!.x, y: seen[id]!.y, w, h, key, less: small ? { w: Math.ceil((pill - 12) * LESS) + 12 + key, h: Math.ceil((h - 2) * LESS) + 2 } : { w: w - 8, h: h - 2 } };
     });
     const shown = names.filter((n) => seen[n.id]!.visible && n.w > 0);
     // The names of the picked lamp and of those in the chosen room stand beside their lamps; the rooms' names keep off them.
@@ -696,7 +703,10 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
     const last = settled ? null : steps.current;
     const placed = new Map<string, Stand>();
     if (sight && map && !chosen) {
-      const own = standNames(shown.map((n) => ({ ...n, id: n.id.slice(5) })), map, homeOutline(plan, sight), lamps, blocks, room.names, last);
+      const stand = () => standNames(shown.map((n) => ({ ...n, id: n.id.slice(5) })), map, homeOutline(plan, sight), lamps, blocks, room.names, last, true,
+        (r, n, taken) => !keyRefs.current.has(n.id) || keysFit(r, buttons, blocks, taken, room.names));
+      // At rest most drawings change nothing here (a poll, a lamp's light): the places found last are still right.
+      const own = settled ? stood.current(JSON.stringify([shown, lamps, blocks, room.names, buttons, [...keyRefs.current.keys()]]), map, stand) : stand();
       // In a flight a name with no room of its own yet would hang far off on a long line: it comes once the camera has landed.
       const flies = !settled && !!houseRef.current?.ui?.flying?.();
       for (const [id, p] of own) if (!flies || !p.tip) placed.set(`room:${id}`, p);
@@ -704,10 +714,24 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
       // The camera is too low to look into the rooms: beside the middle of each floor (ui/look/places.ts).
       for (const [id, p] of placeNames(shown, lamps, blocks, room.names)) if (p.clear) placed.set(id, { x: p.x, y: p.y, tip: null });
     }
+    // The light key at one end of each name; as the home turns it stays at the end it has.
+    const wide = (n: (typeof names)[number]) => (placed.get(n.id)?.less ? n.less.w : n.w);
+    if (settled) keyEnds.current = new Map([...keySides(shown.flatMap((n) => { const p = placed.get(n.id); return p ? [{ id: n.id, x: p.x, y: p.y, w: wide(n), h: n.h, key: !!n.key }] : []; }), buttons, blocks, room.names)].map(([id, k]) => [id, k.side]));
     for (const n of names) {
       const el = hotspotRefs.current.get(n.id)!, p = placed.get(n.id), id = n.id.slice(5), mid = map?.mid[map.ids.indexOf(id)];
       if (p && mid) steps.current.set(id, { dx: p.x - mid.x, dy: p.y - mid.y, less: p.less });
-      const at = p ?? n;
+      const mine = p ?? n, end = n.key ? keyEnds.current.get(n.id) : undefined, way = end === 'left' ? -1 : 1;
+      const at = { x: mine.x - (end ? (way * KEY_OUT) / 2 : 0), y: mine.y };
+      const key = keyRefs.current.get(id);
+      if (key) {
+        // Its 48 px begin just inside the plate's end (look/places.ts `keySides`).
+        const x = mine.x + way * (wide(n) / 2 - KEY_OUT - KEY_TUCK + KEY_TAP / 2);
+        key.toggleAttribute('data-settle', settled);
+        key.dataset.end = end ?? '';
+        key.style.transform = `translate3d(${settled ? Math.round(x) : x.toFixed(1)}px, ${settled ? Math.round(at.y) : at.y.toFixed(1)}px, 0) translate(-50%, -50%)`;
+        key.style.visibility = p && end ? '' : 'hidden';
+      }
+      if (end) el.dataset.end = end; else delete el.dataset.end;
       el.toggleAttribute('data-settle', settled);
       el.toggleAttribute('data-less', !!p?.less);
       // At rest on whole pixels, so its words are sharp; on the way in between, so it glides.
@@ -782,6 +806,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
   const unplaced = !!home && !notLinked && !noLamps && (notDrawn || !layout.fixtures.some((f) => f.hueLightId));
   // Some lamps or all of them have no place on the plan (docs/LAYOUT-EDITOR.md "Lamps that are not on the plan").
   const missing = useMissingLamps();
+  const wrong = useWrongRooms();
   /** Lights connected and still the example home on screen: Home says so once (docs/LAYOUT-EDITOR.md). */
   const connectedHome = useApp((s) => (s.mode === 'hue' ? s.status === 'ready' : !!store.provider.fresh && !!s.me?.hue.linked));
   const exampleAway = useApp((s) => s.lampsAway.includes(EXAMPLE_AWAY));
@@ -874,6 +899,20 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
   const litIn = (roomId: string) => (notLinked ? 0 : layout.fixtures.filter((f) => {
     return f.roomId === roomId && !!lampView(f)?.on;
   }).length);
+  /** A room's lamps as one, for the key at its name: those of its Hue room, or else the lamps that stand in it. Null with none that answers. */
+  const roomLight = (roomId: string) => {
+    if (notLinked || !home) return null;
+    const hue = store.hueRoomFor(roomId), ids = home.rooms.find((r) => r.id === hue)?.lightIds ?? [];
+    const own = ids.length ? ids : roomLampIds(layout, home, roomId);
+    const views = own.flatMap((id) => viewLight(lights, id) ?? []).filter((v) => v.light.reachable);
+    return views.length ? { hue: ids.length ? hue : null, ids: views.map((v) => v.light.id), lit: views.find((v) => v.shown.on) ?? null } : null;
+  };
+  const switchRoom = (name: string, room: NonNullable<ReturnType<typeof roomLight>>) => {
+    const on = !room.lit;
+    if (room.hue) store.setRoomOn(room.hue, on);
+    else store.setLamps(Object.fromEntries(room.ids.map((id) => [id, { on }])));
+    noteUndo(changeWords(name, { on }));
+  };
   const aimFixture = walking && aimId ? layout.fixtures.find((f) => f.id === aimId) : null;
   const aimView = aimFixture && !notLinked ? lampView(aimFixture) : null;
   const aim = aimView ? { name: aimView.name, on: aimView.on, reachable: aimView.reachable, pending: aimView.state === 'pending' } : null;
@@ -1003,15 +1042,27 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
 
       {!failed && <div className="overlay" hidden={!!walking || inBuilding || touring || intro}>
         {!editMode && layout.rooms.map((r) => {
-          const on = litIn(r.id);
+          const on = litIn(r.id), light = roomLight(r.id);
           return (
+          <Fragment key={r.id}>
           <button
-            key={r.id} className="room-tag" data-hidden={!!focusRoom} aria-description={on ? `${on} ${on === 1 ? 'lamp' : 'lamps'} on` : undefined}
+            className="room-tag" data-hidden={!!focusRoom} aria-description={on ? `${on} ${on === 1 ? 'lamp' : 'lamps'} on` : undefined}
             ref={(el) => { if (el) hotspotRefs.current.set(`room:${r.id}`, el); else hotspotRefs.current.delete(`room:${r.id}`); }}
             onClick={() => store.setFocusRoom(r.id)}
           >
-            <i className="lead" aria-hidden="true" /><span className="room-tag-pill">{on > 0 && <i className="tag-lit" aria-hidden="true"><Lightbulb size={12} strokeWidth={2.4} /></i>}{r.name}</span>
+            <i className="lead" aria-hidden="true" /><span className="room-tag-pill">{on > 0 && !light && <i className="tag-lit" aria-hidden="true"><Lightbulb size={12} strokeWidth={2.4} /></i>}{r.name}</span>
           </button>
+          {light && (
+            <button
+              type="button" className="room-key" role="switch" aria-checked={!!light.lit} aria-label={`${r.name} lights`} title={`${r.name}: ${light.lit ? 'turn off' : 'turn on'}`}
+              data-hidden={!!focusRoom} style={{ visibility: 'hidden' }}
+              ref={(el) => { if (el) keyRefs.current.set(r.id, el); else keyRefs.current.delete(r.id); }}
+              onClick={() => switchRoom(r.name, light)}
+            >
+              <Opal className="sign room-key-cap" on={!!light.lit} glow={light.lit ? glow(light.lit.shown) : undefined}><Power size={14} strokeWidth={2.6} /></Opal>
+            </button>
+          )}
+          </Fragment>
           );
         })}
 
@@ -1223,7 +1274,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
             </div>
           )}
           {/* One note at a time: nothing about the street while there is something to say about the home itself. */}
-          {ready && !failed && !editMode && !walking && !roomShown && !exampleHome && !unplaced && !notLinked && !noLamps && !missing.shown && <StreetOffer />}
+          {ready && !failed && !editMode && !walking && !roomShown && !exampleHome && !unplaced && !notLinked && !noLamps && !missing.shown && !wrong.length && <StreetOffer />}
           {!editMode && !walking && (exampleHome ? (
             <div className="empty-note lamps-bar glass" role="status" data-testid="home-example">
               <strong>This is an example home.</strong>
@@ -1238,6 +1289,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
               {unplaced && <button className="btn" onClick={() => navigate('/rooms')}>Use the lamp list</button>}
             </LampsNote>
           ))}
+          {!editMode && !walking && !roomShown && !inBuilding && !notLinked && !exampleHome && !missing.shown && <WrongRoomNote wrong={wrong} onHome />}
           {calm && (
             <CalmBar visible={visible && !touring && !intro} sayAt={topbarRef} moreRef={tourRef} scene={scenes.find((s) => s.id === active)?.name ?? null}
               scenes={!notLinked && !noLamps && scenesHere ? () => shelfScenes.map(sceneKey) : null} view={sunView} outside={inBuilding}

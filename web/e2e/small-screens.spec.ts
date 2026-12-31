@@ -5,7 +5,7 @@
  * Demo home: nothing reaches Hue. Screenshots go to web/review.
  */
 import { expect, test, type Locator, type Page } from './test';
-import { homeUp, isPhone, settled, SHOTS } from './helpers';
+import { homeUp, isPhone, settled, SHOTS, unlinkLiving } from './helpers';
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
@@ -235,7 +235,7 @@ async function walkUnlinked(page: Page) {
   await homeUp(page);
   await page.waitForFunction(() => (window.__lumen?.frames() ?? 0) > 0);
   await settled(page);
-  await page.evaluate(() => window.__lumenStore!.linkRoom('living', 'no-such-hue-room'));
+  await unlinkLiving(page);
   await page.evaluate(() => window.__lumen!.house!.walk('living', undefined, 'touch'));
   await expect(page.locator('.walk-room')).toContainText('Living room');
   await page.evaluate(() => {
@@ -283,7 +283,7 @@ test('walking in a narrow window with a mouse: the line about scenes lies on nei
   await page.goto('/?demo=1');
   await page.waitForFunction(() => (window.__lumen?.frames() ?? 0) > 0);
   await settled(page);
-  await page.evaluate(() => window.__lumenStore!.linkRoom('living', 'no-such-hue-room'));
+  await unlinkLiving(page);
   await page.evaluate(() => window.__lumen!.house!.walk('living'));
   await expect(page.locator('.walk-room')).toContainText('Living room');
   await expect(page.locator('.walk-hint')).toHaveCount(0, { timeout: 30_000 });

@@ -14,10 +14,11 @@ from aws_lambda_powertools.event_handler import Response
 from aws_lambda_powertools.event_handler.router import APIGatewayHttpRouter
 
 from home_api.clock import iso
+from home_api.daylight import switch
 from home_api.errors import ApiError
 from home_api.homes import DEFAULT_HOME
 from home_api.hue import lamps, oauth
-from home_api.hue.client import HueApiError, retry_after
+from home_api.hue.client import READ_BUDGET, HueApiError, retry_after
 from home_api.hue.commands import BATCH_BUDGET, CommandSender
 from home_api.hue.normalise import CORE_TYPES, RESOURCE_TYPES, normalise
 from home_api.log import logger
@@ -178,7 +179,7 @@ def commands() -> dict[str, Any]:
         return {"results": []}
     newer = _effects_v2(svc) if any(c.effect is not None for c in req.commands) else set()
     sender = CommandSender(svc.hue, svc.clock, effects_v2=newer)
-    results = sender.send(req.commands)
+    results = switch.press(svc, req.commands, sender.send)
     if any(r.get("error") == "rate_limited" for r in results):
         svc.hue_cache.rate_limited(sender.retry_after)  # polls stop asking Hue too, so the commands get through sooner
     if any(r["ok"] for r in results):
@@ -274,12 +275,19 @@ def search() -> dict[str, Any]:
 @router.post("/api/hue/identify")
 def identify() -> dict[str, Any]:
     """Which lamp has a scanned QR code's Zigbee address (CONTRACT.md v1.28). Reads only, so it works whether or not
-    the bridge takes install codes."""
+    the bridge takes install codes. A lamp Lumen knows is named without asking the bridge, also while it is slow."""
     svc = my_home(router)
     req = parse_body(router, IdentifyRequest)
+    deadline = svc.clock.monotonic() + READ_BUDGET  # a refresh of the link counts too
+    svc.tokens.credentials()  # 409 hue_not_linked first
+    svc.hue_cache.freshen(RESOURCE_TYPES)
+    entries = svc.hue_cache.mem.entries
+    known = [x for rtype in ("zigbee_connectivity", "device") if rtype in entries for x in entries[rtype].data]
+    if (light_id := lamps.lamp_at(known, req.mac)) is not None:
+        return {"lightId": light_id}
     not_busy(svc)
     try:
-        light_id = lamps.lamp_at(svc.hue.get_resources(""), req.mac)
+        light_id = lamps.lamp_at_address(svc.hue, req.mac, deadline)
     except HueApiError as exc:
         raise not_done(svc, exc) from exc
     if light_id is not None:

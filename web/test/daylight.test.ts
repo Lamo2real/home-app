@@ -1,6 +1,8 @@
 /** docs/DAYLIGHT.md "What the owner sees": the sentence beside the key, the status line, the room switches and the demo. */
-import { describe, expect, it } from 'vitest';
-import type { DaylightSettings, DaylightStatus, Fixture, Light, Room } from '../../shared/contract';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { DayCycle, DaylightSettings, DaylightStatus, Fixture, Light, Room } from '../../shared/contract';
+import { DEFAULT_CYCLE, withPart } from '../src/lib/cycle';
+import { OFF_STAYS } from '../src/lib/daylight';
 import { lampRows, needsPick, picked, withLamp } from '../src/lib/daylight';
 import {
   BRIGHTNESS_CHOICES, DEFAULT_DAYLIGHT, autoSentence, brightnessChoice, colourWords, daylightLine, demoAuto,
@@ -208,6 +210,88 @@ describe('Automatic in the demo', () => {
 
     const off = await p.saveDaylight({ ...back.settings, auto: false });
     expect(off.status.auto).toBeNull();
+  });
+});
+
+describe('My day in the demo', () => {
+  beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date(2026, 11, 13, 16)); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  const landed = () => new Promise((r) => setTimeout(r, 20));
+  const flat = (brightness: number): DayCycle => {
+    const l = { brightness, mirek: 300 };
+    return { ...DEFAULT_CYCLE, parts: { morning: l, day: l, evening: l, night: l }, sunDims: false };
+  };
+  const setUp = async (cycle: DayCycle) => {
+    const p = new DemoProvider([0, 0]);
+    const data = await p.saveDaylight({ ...DEFAULT_DAYLIGHT, auto: true, cycle });
+    const lamps = async () => (await p.fetchHome()).lights;
+    const lit = (await lamps()).filter((l) => l.on && l.supports.dimming);
+    const lamp = async (id: string) => (await lamps()).find((l) => l.id === id)!;
+    return { p, data, lamps, lamp, a: lit[0]!.id, b: lit[1]!.id };
+  };
+  const off = (id: string) => ({ target: { type: 'light' as const, id }, on: false });
+  const on = (id: string) => ({ target: { type: 'light' as const, id }, on: true, brightness: 99, follow: true });
+
+  it('gives each lamp the light of its part, its own where it has one, and keeps the cycle until cleared', async () => {
+    const { p, data, lamp, a, b } = await setUp(flat(44));
+    expect(data.status.auto).toMatchObject({ brightness: 44, mirek: 300 });
+    const next = withPart(withPart(withPart(withPart(flat(44), 'day', { brightness: 12, mirek: 400 }, [a]),
+      'evening', { brightness: 12, mirek: 400 }, [a]), 'night', { brightness: 12, mirek: 400 }, [a]), 'morning', { brightness: 12, mirek: 400 }, [a]);
+    await p.saveDaylight({ ...DEFAULT_DAYLIGHT, auto: true, cycle: next });
+    expect((await lamp(a)).brightness).toBe(12);
+    expect((await lamp(b)).brightness).toBe(44);
+    const kept = await p.saveDaylight({ ...DEFAULT_DAYLIGHT, auto: true });
+    expect(kept.settings.cycle).toEqual(next);
+    const cleared = await p.saveDaylight({ ...DEFAULT_DAYLIGHT, auto: true, cycle: null });
+    expect('cycle' in cleared.settings).toBe(false);
+  });
+
+  it('turns a lamp on in the light for now and follows it, and never holds it for that', async () => {
+    const { p, lamp, a } = await setUp(flat(44));
+    await p.send([off(a)]);
+    await landed();
+    const [result] = await p.send([on(a)]);
+    expect(result!.lights![a]!.brightness).toBe(44);
+    await landed();
+    expect(await lamp(a)).toMatchObject({ on: true, brightness: 44 });
+    expect((await p.getDaylight()).status.handsOff).toEqual([]);
+    const [second] = await p.send([off(a), on(a)]).then((r) => r.slice(1));
+    expect(second!.lights![a]!.brightness).toBe(44);
+    await landed();
+    expect((await p.getDaylight()).status.handsOff).toEqual([]);
+  });
+
+  it('changes the lamps that follow when the cycle changes, not the ones set by hand', async () => {
+    const { p, lamp, a, b } = await setUp(flat(44));
+    await p.send([{ target: { type: 'light', id: a }, brightness: 33 }]);
+    await landed();
+    await p.saveDaylight({ ...DEFAULT_DAYLIGHT, auto: true, cycle: flat(50) });
+    expect((await lamp(a)).brightness).toBe(33);
+    expect((await lamp(b)).brightness).toBe(50);
+  });
+
+  it('turns the lamps off at the off time once, not for a time already passed, and leaves one turned on after', async () => {
+    const { p, lamps, lamp, a, b } = await setUp({ ...flat(44), offAt: '15:00' });
+    expect((await lamp(a)).on).toBe(true);
+    vi.setSystemTime(new Date(2026, 11, 14, 15, 1));
+    await p.getDaylight();
+    expect((await lamps()).filter((l) => l.on && [a, b].includes(l.id))).toEqual([]);
+    await p.send([on(a)]);
+    await landed();
+    await p.getDaylight();
+    expect((await lamp(a)).on).toBe(true);
+    // Nobody looked at the next off time before this press: it is done first, and the press stands.
+    vi.setSystemTime(new Date(2026, 11, 15, 18));
+    await p.send([on(b)]);
+    await landed();
+    await p.getDaylight();
+    expect((await lamp(a)).on).toBe(false);
+    expect((await lamp(b)).on).toBe(true);
+  });
+
+  it('has the sentence about lamps turned off', () => {
+    expect(OFF_STAYS).toBe('A lamp you turn off stays off. Turn it on and it gets the light for that time.');
   });
 });
 

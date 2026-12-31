@@ -21,7 +21,7 @@ import { draggedGroup, lampState, planBack, planLook, REASONS, type Look } from 
 import { emptyPrefs, setReadyScene } from '../lib/prefs';
 import { shortcutById, shortcutPlan } from '../lib/shortcuts';
 import { clamp } from '../lib/math';
-import { matchRooms, placeLights, unlinkedCopy } from '../lib/placement';
+import { matchRooms, moveToRoom, placeLights, unlinkedCopy } from '../lib/placement';
 import { replaceable, roomsFromHue, swapsHome } from '../lib/rooms-from-hue';
 import {
   addBulb, cleanFixture, oneLampEach, removeBulb, elementExists, emptyLayout, followPiece, gatherLamps, History, JOIN_TOLERANCE, moveFixture as moveLayoutFixture, normalizeNorth,
@@ -327,6 +327,13 @@ function withKept(newer: LightTarget, older: LightTarget | undefined): LightTarg
   }
   return Object.keys(more).length ? { ...newer, ...more } : newer;
 }
+
+/** A plain switch on (CONTRACT.md "v1.35"): a lamp Automatic has comes on in the light for now. */
+const asFollow = (c: LightCommand): LightCommand => (c.on ? { ...c, follow: true } : c);
+/** Says "on" and nothing about how bright or what colour. */
+const bareOn = (t: object) => (t as { on?: boolean }).on === true && Object.values(t).filter((v) => v !== undefined).length === 1;
+/** Does a slider move ask for a light of its own? */
+const wantsLight = (t: LightTarget) => t.brightness !== undefined || t.mirek !== undefined || !!t.xy || !!t.gradient || !!t.effect;
 
 /**
  * Why a whole send failed, as a per-lamp reason (the request never reached the bridge,
@@ -1203,7 +1210,8 @@ export class Store {
 
   // ---------- commands ----------
 
-  private markPending(expected: Map<string, LightTarget>) {
+  /** `followed`: lamps switched on plainly (`follow`), which is not setting them by hand. */
+  private markPending(expected: Map<string, LightTarget>, followed: ReadonlySet<string> = new Set()) {
     const pending = { ...this.state.pending };
     const failed = { ...this.state.failed };
     const since = Date.now();
@@ -1211,7 +1219,7 @@ export class Store {
     for (const [id, target] of expected) {
       // A brightness, white, colour or effect asked for is the owner's; a plain switch off or on is not.
       const was = this.light(id)?.brightness ?? 0;
-      if (!target.on) delete handSet[id];
+      if (!target.on || followed.has(id)) delete handSet[id];
       else if (target.mirek !== undefined || target.xy || target.gradient || target.effect
         || (target.brightness !== undefined && Math.abs(target.brightness - was) > 3)) handSet[id] = since;
       const before = pending[id]?.target;
@@ -1253,11 +1261,30 @@ export class Store {
   /** Per-command results: a refused command fails its lights at once, with the bridge's reason. */
   private applyResults(results: CommandResult[], expected: Map<string, LightTarget>) {
     for (const r of results) {
-      if (r.ok) continue;
+      if (r.ok) { if (r.lights) this.showGiven(r.lights, expected); continue; }
       const ids = r.target.type === 'light' ? [r.target.id]
         : this.lampsOfGroup(r.target.id);
       this.markFailed(ids, expected, r.error ?? 'rejected');
     }
+  }
+
+  /** What `follow` gave these lamps (CONTRACT.md "v1.35") is shown at once, unless something newer was asked. */
+  private showGiven(lights: NonNullable<CommandResult['lights']>, expected: Map<string, LightTarget>) {
+    const pending = { ...this.state.pending };
+    for (const [id, given] of Object.entries(lights)) {
+      const sent = expected.get(id);
+      const p = pending[id];
+      if (!sent?.on || p?.target !== sent) continue;
+      const target: LightTarget = { on: true, ...given };
+      expected.set(id, target);
+      pending[id] = { target, since: p.since };
+    }
+    this.set({ pending });
+  }
+
+  /** The lamps these commands switch on plainly (`follow`). */
+  private followed(commands: LightCommand[]): Set<string> {
+    return new Set(commands.filter((c) => c.follow).flatMap((c) => this.lampsOf(c.target)));
   }
 
   /** The whole request failed: its lights fail with why (offline, busy...), and the owner is told. */
@@ -1289,7 +1316,7 @@ export class Store {
     if (!commands.length) return true;
     const all = this.withWaiting(commands, expected);
     this.dropSliders((id) => replaces(expected.get(id)));
-    this.markPending(expected);
+    this.markPending(expected, this.followed(all));
     return (await this.deliver(all, expected)).ok;
   }
 
@@ -1301,6 +1328,7 @@ export class Store {
     const home = this.state.home;
     if (!home || !this.sliderQueue.size) return commands;
     const reached = new Set(commands.flatMap((c) => this.lampsOf(c.target)));
+    const follow = this.followed(commands);
     let again = false;
     for (const [id, target] of expected) {
       // A plain "on" takes the words along too: a lamp that only dims gets no other from a warmth or colour move.
@@ -1311,13 +1339,18 @@ export class Store {
         if (later) waiting = waiting ? withKept(later, waiting) : later;
       }
       if (!waiting) continue;
+      // A light still waiting to be sent is the one wanted: the lamp is not given the light for now instead.
+      if (wantsLight(waiting) && follow.delete(id)) again = true;
       const more = withKept(target, waiting);
       if (more !== target) expected.set(id, more);
       // A lamp left out as already there is only there on screen: its move has not gone.
       if (more !== target || !reached.has(id)) again = true;
     }
     if (!again) return commands;
-    return compress([...expected].map(([id, t]) => toCommand({ type: 'light', id }, t, commands[0]!.transitionMs)), home);
+    return compress([...expected].map(([id, t]) => {
+      const c = toCommand({ type: 'light', id }, t, commands[0]!.transitionMs);
+      return follow.has(id) ? asFollow(c) : c;
+    }), home);
   }
 
   /** Every command taken. A refusal for lamps already known not to answer does not count while others were taken. */
@@ -1468,7 +1501,7 @@ export class Store {
     const next: LightTarget = t.on ? { on: false, brightness: was } : { on: true, brightness: Math.max(was ?? 0, MIN_ON_BRIGHTNESS) };
     this.remember([id]);
     playSound('success'); // sent and accepted locally; the bridge's confirmation plays nothing
-    void this.run([toCommand({ type: 'light', id }, next, TOGGLE_TRANSITION_MS)], new Map([[id, next]]));
+    void this.run([asFollow(toCommand({ type: 'light', id }, next, TOGGLE_TRANSITION_MS))], new Map([[id, next]]));
   }
 
   /**
@@ -1529,7 +1562,7 @@ export class Store {
     }
     this.remember(expected.keys());
     playSound('success');
-    void this.run([...expected].map(([id, t]) => toCommand({ type: 'light', id }, t, TOGGLE_TRANSITION_MS)), expected);
+    void this.run([...expected].map(([id, t]) => asFollow(toCommand({ type: 'light', id }, t, TOGGLE_TRANSITION_MS))), expected);
   }
 
   /** Puts a Hue light into this lamp, as one undo step (lib/layout-edit.ts `addBulb`). */
@@ -1609,9 +1642,9 @@ export class Store {
       const prev = this.intended(id);
       expected.set(id, on ? { on: true, brightness: Math.max(prev?.brightness ?? this.light(id)?.brightness ?? 0, MIN_ON_BRIGHTNESS) } : { on: false });
     }
-    const commands = group.groupedLightId
+    const commands = (group.groupedLightId
       ? [toCommand({ type: 'grouped_light', id: group.groupedLightId }, on ? { on: true } : { on: false }, ROOM_TRANSITION_MS)]
-      : [...expected].map(([id, t]) => toCommand({ type: 'light', id }, t, ROOM_TRANSITION_MS));
+      : [...expected].map(([id, t]) => toCommand({ type: 'light', id }, t, ROOM_TRANSITION_MS))).map(asFollow);
     // Grouped "on" keeps each bulb's last brightness; expect only on/off.
     for (const [id, t] of expected) expected.set(id, { on: t.on });
     if (!commands.length) return;
@@ -1634,7 +1667,9 @@ export class Store {
     const group = this.group(groupId);
     if (!home || !group) return;
     const meant = slide ? draggedGroup(home, group, look) : group;
-    const { commands, expected } = planLook(home, meant, look, slide ? SLIDER_TRANSITION_MS : ROOM_TRANSITION_MS);
+    const plan = planLook(home, meant, look, slide ? SLIDER_TRANSITION_MS : ROOM_TRANSITION_MS);
+    const { expected } = plan;
+    const commands = bareOn(look) ? plan.commands.map(asFollow) : plan.commands;
     if (!commands.length) return;
     this.remember(expected.keys(), slide ? `group:${groupId}` : null);
     if (!slide) { playSound('success'); void this.run(commands, expected); return; }
@@ -1660,7 +1695,10 @@ export class Store {
     if (!expected.size) return;
     this.remember(expected.keys());
     playSound('success');
-    void this.run(compress([...expected].map(([id, t]) => toCommand({ type: 'light', id }, t, ROOM_TRANSITION_MS)), home), expected);
+    const commands = [...expected].map(([id, t]) => toCommand({ type: 'light', id }, t, ROOM_TRANSITION_MS));
+    // Follow only when the press says "on" and nothing else, to every lamp of it.
+    const plain = Object.values(targets).every(bareOn);
+    void this.run(compress(plain ? commands.map(asFollow) : commands, home), expected);
   }
 
   /** The lamp breathes once, so the owner sees which one it is (never repeated). */
@@ -1756,7 +1794,9 @@ export class Store {
     this.remember(plan.expected.keys());
     const made = this.lastChange === before ? null : this.lastChange;
     playSound('success');
-    const ok = await this.run(plan.commands, plan.expected);
+    const a = shortcut.action;
+    const plain = a.type === 'set' && bareOn({ on: a.on, brightness: a.brightness, kelvin: a.kelvin, xy: a.xy });
+    const ok = await this.run(plain ? plan.commands.map(asFollow) : plan.commands, plan.expected);
     // Nothing of it took: there is nothing to take back.
     if (!ok && made && this.lastChange === made && [...plan.expected.keys()].every((lamp) => this.state.failed[lamp])) this.forgetUndo();
     return ok;
@@ -1965,20 +2005,27 @@ export class Store {
 
   /**
    * "Put them in their rooms": the one press that brings back a lamp the owner deleted or unlinked (placing by itself
-   * never does). One undo step. `elsewhere`: Hue rooms that are not on the plan, whose lamps went `into` another room.
+   * never does). One undo step. `missing`: Hue rooms that are not on the plan, whose lamps stay off it.
    */
-  putLampsInRooms(ids: readonly string[]): { done: boolean; elsewhere: string[]; into: string } {
+  putLampsInRooms(ids: readonly string[]): { done: boolean; missing: string[] } {
     const home = this.state.home;
-    if (!home) return { done: false, elsewhere: [], into: '' };
+    if (!home) return { done: false, missing: [] };
     const only = new Set(ids);
     const matched = matchRooms(this.state.layout, home);
-    const elsewhere = home.rooms.filter((r) => !matched.has(r.id) && home.lights.some((l) => l.roomId === r.id && only.has(l.id))).map((r) => r.name);
+    const missing = home.rooms.filter((r) => !matched.has(r.id) && home.lights.some((l) => l.roomId === r.id && only.has(l.id))).map((r) => r.name);
     const done = this.editLayout((l) => {
       const placed = placeLights(l, home, only);
       return placed.changed ? { ...placed.layout, placeholder: false } : l;
     // The app places these itself, in clear spots (lib/placement.ts): one crowded room must not refuse them all.
     }, { trusted: true });
-    return { done, elsewhere, into: this.state.layout.rooms[0]?.name ?? '' };
+    return { done, missing };
+  }
+
+  /** "Move it to the Living room": lamps drawn in the wrong room go into the right one, all in one undo step (lib/placement.ts `moveToRoom`). */
+  moveLampsToRooms(moves: readonly { fixtureId: string; roomId: string }[]): boolean {
+    const done = this.editLayout((l) => moves.reduce((now, m) => moveToRoom(now, m.fixtureId, m.roomId), l), { trusted: true });
+    playSound(done ? 'success' : 'error');
+    return done;
   }
 
   /**

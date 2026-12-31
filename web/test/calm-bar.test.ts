@@ -49,7 +49,7 @@ it('More has the ways to look, the time of day and Automatic; a row closes it an
   const onOutside = vi.fn(), onArrange = vi.fn(), onHome = vi.fn(), onTour = vi.fn();
   const el = await bar({ onOutside, onArrange, onHome, onTour });
   await press(el.querySelector('.calm-more')!);
-  expect(names(el, '.calm-rows .tod-row-name')).toEqual(['Outside', 'All rooms', 'Move things', 'Tour', 'Automatic lamps', 'Get the app']);
+  expect(names(el, '.calm-rows .tod-row-name')).toEqual(['Outside', 'All rooms', 'Move things', 'Tour', 'Automatic lamps', 'My day', 'Get the app']);
   expect(names(el, '.calm-tod')).toEqual(['Now', 'Sunrise', 'Afternoon', 'Sunset', 'Blue hour', 'Night']);
   await press(el.querySelector('.calm-rows .tod-row')!);
   expect(el.querySelector('.calm-sheet')).toBeNull();

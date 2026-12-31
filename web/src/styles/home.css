@@ -213,9 +213,23 @@
 .building-home:disabled { opacity: 0; pointer-events: none; }
 @media (prefers-reduced-motion: reduce) { .building-home { transition: none; } }
 /* A phone: names step aside while a panel is open. */
-@media (max-width: 767px) { .stage[data-panel] .room-tag { display: none; } .room-tag-pill { max-width: 128px; padding: 1px 6px; border-radius: 6px; font-size: var(--fs-s); } }
+@media (max-width: 767px) { .stage[data-panel] :is(.room-tag, .room-key) { display: none; } .room-tag-pill { max-width: 128px; padding: 1px 6px; border-radius: 6px; font-size: var(--fs-s); } }
 /* In a room with no place for the usual ones, smaller letters (Stage.tsx LESS), on a plate with the same air round them. */
 .stage[data-grouped] .room-tag[data-less] .room-tag-pill { font-size: 0.75rem; }
+
+/* The cap lies over that end of the plate: the words step aside by as much as they get at the other end. */
+.room-tag[data-end='right'] .room-tag-pill { padding-left: 5px; padding-right: 11px; }
+.room-tag[data-end='left'] .room-tag-pill { padding-left: 11px; padding-right: 5px; }
+@media (max-width: 767px) { .room-tag[data-end='right'] .room-tag-pill { padding-left: 4px; padding-right: 8px; } .room-tag[data-end='left'] .room-tag-pill { padding-left: 8px; padding-right: 4px; } }
+/* The room's light key at one end of its name: a small lamp with a power sign, lit while a lamp there is on. 48 px to a finger. */
+.room-key { position: absolute; left: 0; top: 0; display: grid; align-items: center; justify-items: start; width: var(--tap); height: var(--tap); pointer-events: auto; border-radius: 50%; }
+.room-key[data-end='left'] { justify-items: end; }
+.room-key[data-settle] { transition: transform var(--t-state) var(--ease-out); }
+.room-key[data-hidden='true'] { display: none; }
+.room-key .room-key-cap { width: 26px; height: 26px; }
+.room-key:active .room-key-cap { scale: 0.94; }
+.room-key:focus-visible { outline: none; }
+.room-key:focus-visible .room-key-cap { outline: 3px solid var(--focus); outline-offset: 2px; }
 
 /* ---------- the shelf of scenes ---------- */
 .scenebar-wrap {
@@ -704,6 +718,10 @@ body:has(.tod[data-open='true']) .sky-row { visibility: hidden; }
 .topbar .auto-key { flex: none; }
 .held-note { display: flex; flex-direction: column; gap: 8px; }
 .held-note > p { margin: 0; }
+/* A lamp drawn in another room than Hue has it in (ui/LampsNote.tsx). */
+.wrong-room { display: grid; gap: 4px; padding: 10px 12px; border-radius: 12px; background: var(--groove); }
+:is(.wrong-room, .lamps-bar) > p { margin: 0; font-weight: 600; line-height: 1.35; color: var(--ink); }
+.wrong-room .btn { flex: 1 1 auto; min-height: var(--tap); }
 .topbar .auto-key[aria-checked='true'] { background: var(--mat-enamel); color: var(--on-enamel); box-shadow: inset calc(var(--lx) * -1px) 1px 0 var(--enamel-lit), var(--h2); }
 .topbar .auto-say { flex: 0 1 auto; min-width: 0; max-width: 560px; justify-content: flex-start; padding-block: 4px; text-align: left; white-space: normal; line-height: 1.3; font-size: var(--fs-s); }
 @media (max-width: 767px) { .stage[data-panel] .auto-line { display: none; } }

@@ -41,6 +41,7 @@ class FakeLamps:
         self.busy = False
         self.fail_read: Exception | None = None
         self.refuse: set[str] = set()
+        self.may_turn_off = False
 
     def backing_off(self) -> bool:
         return self.busy
@@ -56,7 +57,8 @@ class FakeLamps:
         oks: list[bool] = []
         for cmd in commands:
             self.calls += 1
-            assert cmd.on, "the worker must never turn a lamp off"
+            assert cmd.on is not False or self.may_turn_off, "only the off time turns a lamp off"
+            assert cmd.on or self.lamps[cmd.light_id].on, "a lamp that is off hears nothing but on"
             if cmd.light_id in self.refuse:
                 oks.append(False)
                 continue
@@ -64,7 +66,7 @@ class FakeLamps:
             lamp = self.lamps[cmd.light_id]
             self.lamps[cmd.light_id] = replace(
                 lamp,
-                on=True,
+                on=lamp.on if cmd.on is None else cmd.on,
                 brightness=cmd.brightness if cmd.brightness is not None else lamp.brightness,
                 mirek=cmd.mirek if cmd.mirek is not None else lamp.mirek,
                 color_mode="ct" if cmd.mirek is not None else lamp.color_mode,

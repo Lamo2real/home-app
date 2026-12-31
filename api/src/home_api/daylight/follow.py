@@ -1,7 +1,7 @@
 """Which lamps Automatic sets, and which are set by the owner (docs/DAYLIGHT.md "Automatic", "By hand").
 
-Pure: the lamps as Hue reports them and what was remembered in; commands and the new memory out. It never sends
-`on: false`, and it turns a lamp on only at dusk.
+Pure: the lamps as Hue reports them and what was remembered in; commands and the new memory out. It turns a lamp on only
+at dusk, never one somebody turned off (v1.35 "Off means off"), and off only at the owner's off time.
 """
 
 from __future__ import annotations
@@ -25,6 +25,7 @@ from home_api.daylight.plan import (
 )
 
 ADOPT_MS = 3_000
+OFF_MS = 5_000
 BRIGHTNESS_STEP = 5.0  # a smaller change is not worth a command
 MIREK_STEP = 15
 END_STEP = 2.0  # the last small step to 10 % or to the top
@@ -68,6 +69,7 @@ class Reading:
 @dataclass(frozen=True)
 class LampState:
     held: bool = False  # set by the owner
+    on: bool = False  # it was on at the last look
     overnight: bool = False  # set by the owner before 04:00: the next look gives it back, or leaves a night light
     last: Sent | None = None
     prev: Sent | None = None
@@ -81,15 +83,21 @@ class LampState:
     up_b: int = 0  # which way the last change went
     up_m: int = 0
     press: float | None = None  # the last press that reached it
+    slept: bool = False  # off because of the off time, not by hand
+    off_by_hand: bool = False  # somebody turned it off: only somebody turns it on again
+    off_day: int | None = None  # the off time that has been done for it
 
     def to_json(self) -> dict[str, Any]:
         out: dict[str, Any] = {}
         for name, flag in (
             ("held", self.held),
+            ("on", self.on),
             ("overnight", self.overnight),
             ("gone", self.gone),
             ("ramp", self.ramp),
             ("asked", self.asked),
+            ("slept", self.slept),
+            ("offByHand", self.off_by_hand),
         ):
             if flag:
                 out[name] = True
@@ -99,7 +107,8 @@ class LampState:
         for name, reading in (("seen", self.seen), ("lost", self.lost)):
             if reading is not None:
                 out[name] = reading.to_json()
-        for name, value in (("onDay", self.on_day), ("dusked", self.dusked), ("press", self.press)):
+        days = (("onDay", self.on_day), ("dusked", self.dusked), ("press", self.press), ("offDay", self.off_day))
+        for name, value in days:
             if value is not None:
                 out[name] = value
         if self.up_b:
@@ -121,6 +130,7 @@ class LampState:
         press = doc.get("press")
         return LampState(
             held=bool(doc.get("held")),
+            on=bool(doc.get("on")),
             overnight=bool(doc.get("overnight")),
             last=sent.last,
             prev=sent.prev,
@@ -134,6 +144,33 @@ class LampState:
             up_b=whole("upB") or 0,
             up_m=whole("upM") or 0,
             press=float(press) if isinstance(press, int | float) else None,
+            slept=bool(doc.get("slept")),
+            off_by_hand=bool(doc.get("offByHand")),
+            off_day=whole("offDay"),
+        )
+
+    def was_on(self) -> bool:
+        """It was on at the last look, or (from before v1.35) has been on some afternoon."""
+        return self.on or self.on_day is not None or self.last is not None or self.held or self.press is not None
+
+    def turned_off(self, seen: Reading, day: int) -> LampState:
+        """Off now. By whom is remembered: by the off time (`slept`), else by hand if it was ever seen on."""
+        return replace(
+            self,
+            held=False,
+            on=False,
+            overnight=False,
+            last=None,
+            prev=None,
+            ramp=False,
+            up_b=0,
+            up_m=0,
+            gone=False,
+            lost=None,
+            asked=False,
+            seen=seen,
+            off_by_hand=self.off_by_hand or (not self.slept and self.was_on()),
+            dusked=day if self.on_day == day else self.dusked,
         )
 
     def new_day(self) -> LampState:
@@ -146,13 +183,16 @@ class Look:
     """This look, as far as the lamps are concerned."""
 
     target: Callable[[Lamp], tuple[float, int]]  # brightness and mirek for a lamp, by its room
-    top: float
+    top: float | None  # the owner's "How bright?"; None: My day says it lamp by lamp
     level: float  # how dark it is outside, 0..1
     day: int
     after_noon: bool
     dusk: bool = False  # lamps that are off may come on now
     press: float | None = None  # a press that has not reached every lamp yet
     coarse: bool = False  # many calls today: double the thresholds
+    settled: Callable[[Lamp], bool] = lambda _: False  # My day: one part alone decides, so go all the way there
+    jump: bool = False  # My day was just changed: no small steps
+    off: int | None = None  # the off time that is due (`cycle.off_due`)
 
 
 @dataclass(frozen=True)
@@ -169,7 +209,13 @@ def follows(lamp: Lamp) -> bool:
 def _want(lamp: Lamp, look: Look, ramp: bool) -> Sent:
     brightness, mirek = look.target(lamp)
     if ramp:  # at dusk it comes up with the darkness, and never above what the hour allows
-        brightness = min(brightness, round(MIN_BRIGHTNESS + (look.top - MIN_BRIGHTNESS) * look.level))
+        top = max(MIN_BRIGHTNESS, brightness if look.top is None else look.top)
+        brightness = min(brightness, round(MIN_BRIGHTNESS + (top - MIN_BRIGHTNESS) * look.level))
+    return aim(lamp, brightness, mirek)
+
+
+def aim(lamp: Lamp, brightness: float, mirek: int) -> Sent:
+    """What the lamp can do of it."""
     lo, hi = lamp.mirek_range
     return Sent(float(brightness) if lamp.dimming else None, min(max(mirek, lo), hi) if lamp.ct else None)
 
@@ -196,7 +242,7 @@ def _as_before(lamp: Lamp, seen: Reading) -> bool:
     return True
 
 
-def _step(want: Sent, mem: LampState, look: Look) -> Sent | None:
+def _step(want: Sent, mem: LampState, look: Look, settled: bool = False) -> Sent | None:
     """What to send a lamp that is following, or None when it is near enough."""
     assert mem.last is not None
     last = mem.last
@@ -205,8 +251,10 @@ def _step(want: Sent, mem: LampState, look: Look) -> Sent | None:
     dm = want.mirek - last.mirek if want.mirek is not None and last.mirek is not None else 0
     th_b = BRIGHTNESS_STEP * double * (2 if db and mem.up_b and _sign(db) != mem.up_b else 1)
     th_m = MIREK_STEP * double * (2 if dm and mem.up_m and _sign(dm) != mem.up_m else 1)
-    end = want.brightness in (MIN_BRIGHTNESS, look.top) and abs(db) >= END_STEP * double
-    if not (abs(db) >= th_b or abs(dm) >= th_m or end):
+    end = (settled or want.brightness in (MIN_BRIGHTNESS, look.top)) and abs(db) >= END_STEP * double
+    if look.jump:
+        return want if db or dm else None
+    if not (abs(db) >= th_b or abs(dm) >= th_m or end or (settled and abs(dm) >= MIREK_TOLERANCE * double)):
         return None
     brightness, mirek = want.brightness, want.mirek
     if brightness is not None and last.brightness is not None:
@@ -217,7 +265,14 @@ def _step(want: Sent, mem: LampState, look: Look) -> Sent | None:
 
 
 def _command(lamp: Lamp, sent: Sent, ms: int, stop_effect: bool = False) -> Command:
-    return Command(lamp.id, True, sent.brightness, sent.mirek, ms, stop_effect)
+    return Command(lamp.id, None if lamp.on else True, sent.brightness, sent.mirek, ms, stop_effect)
+
+
+def _go_off(lamp: Lamp, mem: LampState, look: Look) -> tuple[Command, LampState]:
+    """The owner's off time: once a day, whoever set the lamp. Turned on again after it, it stays on."""
+    asleep = replace(mem, slept=True, off_by_hand=False).turned_off(Reading.of(lamp), look.day)
+    dusked = look.day if look.after_noon else asleep.dusked  # not on again the same evening
+    return Command(lamp.id, False, None, None, OFF_MS), replace(asleep, off_day=look.off, dusked=dusked)
 
 
 def decide(
@@ -227,7 +282,8 @@ def decide(
     room_ids: Iterable[str] | None,
     light_ids: Iterable[str] | None = None,
 ) -> Plan:
-    """Commands for this look. `memory` is not changed; lamps that are not picked are forgotten."""
+    """Commands for this look. `memory` is not changed; of a lamp that is not picked, only who
+    turned it off is remembered: picked again, it is still off by hand."""
     rooms = list(room_ids) if room_ids is not None else None
     picked = set(light_ids) if light_ids is not None else None
     out: dict[str, LampState] = dict(memory)
@@ -235,7 +291,8 @@ def decide(
     targets: list[tuple[float | None, int | None]] = []
     for lamp in lamps:
         if not selected(lamp, rooms, picked):
-            out.pop(lamp.id, None)
+            was = out.get(lamp.id, LampState())
+            out[lamp.id] = LampState(on=lamp.on, off_by_hand=not lamp.on and (was.off_by_hand or was.on))
             continue
         mem = out.get(lamp.id, LampState())
         if not lamp.reachable:
@@ -246,30 +303,34 @@ def decide(
             mem = replace(mem, overnight=False, held=_night_light(lamp))
         if not lamp.on:
             out[lamp.id] = off = replace(
-                mem,
-                held=False,
-                overnight=False,
-                last=None,
-                prev=None,
-                ramp=False,
-                up_b=0,
-                up_m=0,
-                gone=False,
-                lost=None,
-                asked=False,
-                seen=Reading.of(lamp),
-                dusked=look.day if mem.on_day == look.day else mem.dusked,
+                mem.turned_off(Reading.of(lamp), look.day), off_day=mem.off_day if look.off is None else look.off
             )
-            if not look.dusk or off.dusked == look.day or (not follows(lamp) and look.level < ON_OFF_LEVEL):
+            stays = off.off_by_hand or off.dusked == look.day
+            if not look.dusk or stays or (not follows(lamp) and look.level < ON_OFF_LEVEL):
                 continue
             want = _want(lamp, look, ramp=look.level < 1)
             commands.append(_command(lamp, want, TRANSITION_MS))
-            out[lamp.id] = replace(off, last=want, seen=None, dusked=look.day, ramp=look.level < 1)
+            out[lamp.id] = replace(
+                off, on=True, last=want, seen=None, slept=False, dusked=look.day, ramp=look.level < 1
+            )
             if follows(lamp):
                 targets.append((want.brightness, want.mirek))
             continue
 
-        now_on = replace(mem, seen=None, gone=False, lost=None, on_day=look.day if look.after_noon else mem.on_day)
+        if look.off is not None and mem.off_day != look.off:
+            command, out[lamp.id] = _go_off(lamp, mem, look)
+            commands.append(command)
+            continue
+        now_on = replace(
+            mem,
+            on=True,
+            seen=None,
+            gone=False,
+            lost=None,
+            slept=False,
+            off_by_hand=False,
+            on_day=look.day if look.after_noon else mem.on_day,
+        )
         out[lamp.id] = now_on
         if not follows(lamp):
             continue
@@ -299,7 +360,7 @@ def decide(
                 now_on, held=False, asked=False, last=want, prev=None, ramp=False, up_b=0, up_m=0, press=look.press
             )
             continue
-        sent = _step(want, now_on, look)
+        sent = _step(want, now_on, look, look.settled(lamp))
         if sent is None:
             out[lamp.id] = replace(now_on, ramp=ramp)
             continue

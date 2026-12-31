@@ -6,7 +6,7 @@ import { addFixture } from '../src/lib/layout-edit';
 import { resetQrReadForTests } from '../src/lib/qr-read';
 import { ProviderError } from '../src/providers/types';
 import { StoreContext, useApp } from '../src/ui/context';
-import { ELSEWHERE_MS, resetScanFlowForTests, ScanFlow } from '../src/ui/ScanFlow';
+import { ASK_MS, ELSEWHERE_MS, resetScanFlowForTests, ScanFlow } from '../src/ui/ScanFlow';
 import { FakeHue, hueHome, light, memoryStorage } from './fake-provider';
 import { bootStore, twoRooms } from './helpers';
 
@@ -52,13 +52,121 @@ async function photo() {
 }
 
 describe('after the code', () => {
-  it('names a lamp Hue has, and writes nothing', async () => {
+  it('names a lamp the home has, and will not add it', async () => {
     const p = new FakeHue();
     p.addresses['00:00:00:00:00:00:00:aa'] = 'l1';
     await open(p);
     await photo();
-    expect(sheet().textContent).toContain(`This is ${light('l1').name}.`);
+    expect(sheet().getAttribute('data-state')).toBe('warn');
+    expect(sheet().textContent).toContain('This lamp is already added.');
+    expect(sheet().textContent).toContain(`${light('l1').name} is already added`);
+    expect(sheet().querySelector('.scan-tile')).toBeNull();
+    expect(sheet().querySelector('.scan-next')).toBeNull();
     expect(p.calls.searchLamps).toBeUndefined();
+  });
+
+  it('a code scanned twice is in the tray once, and the bridge was asked about it once', async () => {
+    const p = new FakeHue();
+    await open(p);
+    await photo();
+    await photo();
+    expect(sheet().textContent).toContain('You just scanned this one.');
+    expect(sheet().querySelectorAll('.scan-tile')).toHaveLength(1);
+    expect(p.calls.identifyLamp).toBe(1);
+  });
+
+  it('a slow bridge holds nobody up: the lamp goes in the tray, and is taken off the list when the home had it', async () => {
+    const p = new FakeHue();
+    let answer!: (r: { lightId: string }) => void;
+    vi.spyOn(p, 'identifyLamp').mockImplementation(() => new Promise((ok) => { answer = ok; }));
+    await open(p);
+    await photo();
+    await act(async () => { await new Promise((ok) => setTimeout(ok, ASK_MS + 20)); });
+    expect(sheet().querySelector('.scan-next')!.textContent).toBe('Add this lamp');
+    await act(async () => answer({ lightId: 'l1' }));
+    expect(sheet().querySelector('.scan-tile')!.textContent).toContain('Already added');
+    expect(sheet().querySelector('.scan-next')).toBeNull();
+  });
+
+  it('asks once more by itself when the bridge was slow, and never blames it for a slow answer', async () => {
+    const p = new FakeHue();
+    p.addresses['00:00:00:00:00:00:00:aa'] = 'l1';
+    vi.spyOn(p, 'identifyLamp').mockRejectedValueOnce(new ProviderError('timeout', 'slow'));
+    await open(p);
+    await photo();
+    expect(sheet().textContent).toContain(`${light('l1').name} is already added`);
+    p.onSearch = async () => { throw new ProviderError('timeout', 'slow'); };
+    p.addresses = {};
+    await act(async () => root.unmount());
+    el.remove();
+    await open(p);
+    await photo();
+    await press('Add this lamp');
+    expect(sheet().textContent).toContain('The answer took too long. Wait a moment, then press Try again.');
+    expect(sheet().textContent).not.toContain('Bridge');
+  });
+
+  it('refused, then added in the Hue app: the next scan knows it', async () => {
+    const p = new FakeHue();
+    p.onSearch = async () => { throw new ProviderError('hue_code_refused', 'no', 409); };
+    await open(p);
+    await photo();
+    await press('Add this lamp');
+    p.addresses['00:00:00:00:00:00:00:aa'] = 'l1';
+    await press('Scan again');
+    await photo();
+    expect(sheet().textContent).toContain(`${light('l1').name} is already added`);
+  });
+
+  it('Add pressed before a slow bridge has answered: a lamp the home has is still never given to it', async () => {
+    const p = new FakeHue();
+    let answer!: (r: { lightId: string }) => void;
+    vi.spyOn(p, 'identifyLamp').mockImplementation(() => new Promise((ok) => { answer = ok; }));
+    await open(p);
+    await photo();
+    await act(async () => { await new Promise((ok) => setTimeout(ok, ASK_MS + 20)); });
+    await press('Add this lamp');
+    expect(p.calls.searchLamps).toBeUndefined();
+    await act(async () => { answer({ lightId: 'l1' }); await new Promise((ok) => setTimeout(ok, 0)); });
+    expect(p.calls.searchLamps).toBeUndefined();
+    expect(sheet().textContent).toContain(`${light('l1').name} is already added`);
+  });
+
+  it('closed with a found lamp still waiting: the next scan starts at the camera', async () => {
+    const p = new FakeHue();
+    const store = await open(p);
+    await photo();
+    vi.useFakeTimers();
+    await press('Add this lamp');
+    p.home = hueHome([...p.home.lights, light('one')]);
+    p.addresses['00:00:00:00:00:00:00:aa'] = 'one';
+    await act(async () => { await vi.advanceTimersByTimeAsync(6000); });
+    expect(sheet().textContent).toContain('Found your new lamp.');
+    await act(async () => sheet().querySelector<HTMLButtonElement>('[aria-label="Close"]')!.click());
+    await act(async () => root.render(createElement(StoreContext.Provider, { value: store }, createElement(ScanFlow, { key: 'next' }))));
+    expect(sheet().textContent).toContain('The square code is on the lamp or its box.');
+  });
+
+  it('adds several, one code after another, and comes back for the next one after each place', async () => {
+    const p = new FakeHue();
+    const store = await open(p);
+    await photo();
+    resetQrReadForTests(async () => HUE.replace('00AA', '00BB'));
+    await photo();
+    vi.useFakeTimers();
+    await press('Add 2 lamps');
+    expect(p.codes).toHaveLength(2);
+    p.home = hueHome([...p.home.lights, light('one'), light('two')]);
+    p.addresses['00:00:00:00:00:00:00:aa'] = 'one';
+    p.addresses['00:00:00:00:00:00:00:bb'] = 'two';
+    await act(async () => { await vi.advanceTimersByTimeAsync(6000); });
+    expect(sheet().textContent).toContain('Found 2 new lamps.');
+    await press('Place this one');
+    await press('Table');
+    expect(store.get().lampForPlan).toEqual({ lightId: 'one', kind: 'table_lamp' });
+    await act(async () => store.editLayout((l) => addFixture(l, 'table_lamp', [1, 1.5], { hueLightId: 'one' })));
+    await act(async () => { await vi.advanceTimersByTimeAsync(ELSEWHERE_MS); });
+    expect(store.get().scanning).toBe(true);
   });
 
   it('asks the bridge only on the press, and says what to do when it will not take the code', async () => {
@@ -138,7 +246,9 @@ describe('a lamp tapped into another room than the one picked for it', () => {
     const store = await tapped(1);
     expect(sheet().textContent).toContain('You put the lamp in the A.');
     expect(sheet().textContent).toContain('But you picked the B for it. It still goes on and off with the B.');
+    const away = vi.spyOn(store, 'putAwayLamps');
     await press('Leave it there');
+    expect(away).toHaveBeenCalledWith(['here:fresh']); // Home does not ask about it again
     expect(sheet()).toBeNull();
     expect(rooms(store)).toEqual(['a']);
     // Said once: the next scan starts at the code.

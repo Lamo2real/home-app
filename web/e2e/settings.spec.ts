@@ -11,6 +11,7 @@ const ROWS = [
   { id: 'devices', name: 'Switches and sensors' },
   { id: 'home', name: 'My home' },
   { id: 'sun', name: 'Sun and weather' },
+  { id: 'day', name: 'My day' },
   { id: 'building', name: 'My building' },
   { id: 'app', name: 'Get the app' },
   { id: 'people', name: 'People' }, // the owner's row; the demo shows it too
