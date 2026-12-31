@@ -26,7 +26,9 @@ test('a room plays a candle and a fire, its name carries a flame, and None stops
   await expect(tiles.getByRole('button', { name: 'Candle', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await page.screenshot({ path: `${SHOTS}/moving-room-${info.project.name}.png` });
   await tiles.getByRole('button', { name: 'Fireplace', exact: true }).click();
-  await expect.poll(() => effects(page)).toEqual(['fire']);
+  // Two lamps of the demo's living room can only be a candle: they play one beside it.
+  await expect.poll(async () => (await effects(page)).sort()).toEqual(['candle', 'fire']);
+  await expect(tiles.getByRole('button', { name: 'Fireplace', exact: true })).toHaveAttribute('aria-pressed', 'true');
 
   await page.evaluate(() => window.__lumenStore!.setFocusRoom(null));
   await expect(page.locator('.room-tag', { hasText: 'Living room' }).locator('.tag-fire')).toHaveCount(1);

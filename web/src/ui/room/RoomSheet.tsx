@@ -13,7 +13,7 @@ import { draggedGroup, planLook, type Look } from '../../lib/looks';
 import { matchRooms } from '../../lib/placement';
 import { playSound } from '../../lib/sound';
 import { useApp, useAppStore } from '../context';
-import { moveTargets } from '../../lib/moving-light';
+import { moveRoom } from '../../lib/moving-light';
 import { Effects, EFFECTS } from '../lamp/Effects';
 import { MultiColour } from '../lamp/MultiColour';
 import { nearestBead } from '../look/words';
@@ -143,14 +143,16 @@ export function RoomSheet({ groupId, variant, hint, onSaved, name: given, lampId
   const movers = own.views.filter((v) => v.light.reachable && v.light.effects?.some((e) => EFFECTS.some(([id]) => id === e)));
   if (view === 'moving') {
     const names = EFFECTS.map(([id]) => id).filter((id) => movers.some((v) => v.light.effects!.includes(id)));
-    const playing = movers.filter((v) => v.shown.on).map((v) => v.shown.effect).find((e) => e && e.name !== 'no_effect') ?? null;
+    // (A candle may stand beside a fire: then it is the fire that was asked for.)
+    const plays = movers.filter((v) => v.shown.on).flatMap((v) => (v.shown.effect && v.shown.effect.name !== 'no_effect' ? [v.shown.effect] : []));
+    const playing = plays.find((e) => e.name !== 'candle') ?? plays[0] ?? null;
     const still = own.views.length - movers.length;
     return (
       <div className="room-sheet" data-variant={variant} data-view={view} ref={top}>
         <Effects name={name} effects={names} running={playing} paced={movers.some((v) => v.light.effectColour)} dims={movers.some((v) => v.light.supports.dimming)}
           onBack={() => setView('light')}
           onPick={(what, speed) => {
-            store.setLamps(moveTargets(movers.map((v) => ({ light: v.light, effect: v.shown.effect })), what, speed));
+            store.setLamps(moveRoom(movers.map((v) => ({ light: v.light, effect: v.shown.effect })), what, speed));
             noteUndo(what === 'no_effect' ? `${name} is still.` : `${EFFECTS.find(([id]) => id === what)![1]} in ${isHome ? 'the whole home' : name}.`);
           }} />
         {still > 0 && <p className="light-why">{still === 1 ? '1 lamp here can’t move its light.' : `${still} lamps here can’t move their light.`} It stays as it is.</p>}

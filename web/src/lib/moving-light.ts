@@ -67,6 +67,17 @@ const clamp = (v: number) => Math.min(1, Math.max(0, v));
 export const canMove = (l: Pick<Light, 'effects'>, known: readonly string[]) => !!l.effects?.some((e) => known.includes(e));
 
 /**
+ * The same for a whole room: a lamp that cannot play it does not go on with something else. By a fire it plays a candle
+ * when it can; else it stands still.
+ */
+export function moveRoom(lamps: readonly { light: Light; effect?: LightEffect | null }[], name: string, speed?: number): Record<string, LightTarget> {
+  const cannot = name === 'no_effect' ? [] : lamps.filter(({ light }) => light.effects?.length && !light.effects.includes(name));
+  const beside = name === 'fire' ? moveTargets(cannot, 'candle', speed) : {};
+  const stop = moveTargets(cannot.filter(({ light, effect }) => !beside[light.id] && !!effect && effect.name !== 'no_effect'), 'no_effect');
+  return { ...stop, ...beside, ...moveTargets(lamps, name, speed) };
+}
+
+/**
  * What to send so these lamps play `name` ('no_effect': stand still), each as far as it can. One that already plays it
  * keeps the colour picked for it.
  */

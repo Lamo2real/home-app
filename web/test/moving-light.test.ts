@@ -1,6 +1,6 @@
 /** Moving light (docs/LIVE-SUN.md "Moving light"): how a candle and a fire move, never as a flash, and what is sent for one. */
 import { describe, expect, it } from 'vitest';
-import { beat, moveTargets, movingOf, tinted, type MovingLook } from '../src/lib/moving-light';
+import { beat, moveRoom, moveTargets, movingOf, tinted, type MovingLook } from '../src/lib/moving-light';
 import { EXTRA_SCENES, canPlay } from '../src/lib/ready-scenes';
 import { planScene } from '../src/lib/scenes';
 import { hueHome, light } from './fake-provider';
@@ -51,6 +51,14 @@ describe('what plays', () => {
     expect(Object.keys(moveTargets(now, 'candle', 0.5))).toEqual(['a', 'b']);
     expect(moveTargets(now, 'candle', 0.5).b).toEqual({ on: true, effect: { name: 'candle' } });
     expect(Object.keys(moveTargets(now, 'no_effect'))).toEqual(['a', 'b']);
+  });
+
+  it('a lamp that cannot play the room\'s fire plays a candle beside it, and for anything else stops', () => {
+    const all = { ...light('a'), effects: ['candle', 'fire', 'prism'] }, few = { ...light('b'), effects: ['candle'] };
+    const now = [{ light: all, effect: { name: 'candle' } }, { light: few, effect: { name: 'candle' } }];
+    expect(moveRoom(now, 'fire')).toEqual({ a: { on: true, effect: { name: 'fire' } }, b: { on: true, effect: { name: 'candle' } } });
+    expect(moveRoom(now, 'prism').b).toEqual({ on: true, effect: { name: 'no_effect' } });
+    expect(moveRoom([now[0]!, { light: few }], 'prism').b).toBeUndefined();
   });
 
   it('the scenes Fireplace and Candle night move where a lamp can, and are a still warm white where it cannot', () => {
