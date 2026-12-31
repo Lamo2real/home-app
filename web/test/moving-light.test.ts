@@ -1,6 +1,7 @@
 /** Moving light (docs/LIVE-SUN.md "Moving light"): how a candle and a fire move, never as a flash, and what is sent for one. */
 import { describe, expect, it } from 'vitest';
-import { beat, moveRoom, moveTargets, movingOf, tinted, type MovingLook } from '../src/lib/moving-light';
+import { lampState } from '../src/lib/looks';
+import { beat, moveRoom, moveTargets, movingOf, movingRgb, tinted, type MovingLook } from '../src/lib/moving-light';
 import { EXTRA_SCENES, canPlay } from '../src/lib/ready-scenes';
 import { planScene } from '../src/lib/scenes';
 import { hueHome, light } from './fake-provider';
@@ -55,10 +56,24 @@ describe('what plays', () => {
 
   it('a lamp that cannot play the room\'s fire plays a candle beside it, and for anything else stops', () => {
     const all = { ...light('a'), effects: ['candle', 'fire', 'prism'] }, few = { ...light('b'), effects: ['candle'] };
-    const now = [{ light: all, effect: { name: 'candle' } }, { light: few, effect: { name: 'candle' } }];
+    const now = [{ light: all, on: true, effect: { name: 'candle' } }, { light: few, on: true, effect: { name: 'candle' } }];
     expect(moveRoom(now, 'fire')).toEqual({ a: { on: true, effect: { name: 'fire' } }, b: { on: true, effect: { name: 'candle' } } });
     expect(moveRoom(now, 'prism').b).toEqual({ on: true, effect: { name: 'no_effect' } });
-    expect(moveRoom([now[0]!, { light: few }], 'prism').b).toBeUndefined();
+    expect(moveRoom([now[0]!, { light: few, on: true }], 'prism').b).toBeUndefined();
+  });
+
+  it('None and another speed switch no lamp on', () => {
+    const l = (id: string) => ({ ...light(id), effects: ['candle', 'fire'], effectColour: true });
+    const room = [{ light: l('a'), on: true, effect: { name: 'fire' } }, { light: l('b'), on: false, effect: null }, { light: l('c'), on: true, effect: null }];
+    expect(Object.keys(moveRoom(room, 'no_effect'))).toEqual(['a']);
+    expect(Object.keys(moveRoom(room, 'fire', 0.2))).toEqual(['a', 'c']);
+    expect(Object.keys(moveRoom(room, 'candle', 0.5))).toEqual(['a', 'b', 'c']);
+  });
+
+  it('Undo gives a candle back without a white, which would stop it', () => {
+    expect(lampState({ ...light('a'), on: true, brightness: 40, mirek: 400, effect: { name: 'candle' } })).toEqual({ on: true, brightness: 40, effect: { name: 'candle' } });
+    expect(movingRgb({ name: 'fire' })![0]).toBe(1);
+    expect(movingRgb({ name: 'no_effect' })).toBeNull();
   });
 
   it('the scenes Fireplace and Candle night move where a lamp can, and are a still warm white where it cannot', () => {

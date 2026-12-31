@@ -3,6 +3,7 @@
  * moves in the 3D home, and what to send for it. Pure. A real lamp plays its effect by itself; this is its picture.
  */
 import type { Light, LightEffect, LightTarget } from '../../../shared/contract';
+import { lightRgb } from './color';
 
 export type Rgb = readonly [number, number, number];
 /** Two pictures of the same home are mixed: the light at its highest, and at its lowest. sRGB, 0..1. */
@@ -33,6 +34,14 @@ export function movingOf(l: Pick<Light, 'on' | 'reachable' | 'effect'>): { look:
   const name = l.on && l.reachable ? l.effect?.name : undefined, look = name ? LOOKS[name] : undefined;
   return look ? { look, speed: l.effect?.speed ?? 0.5 } : null;
 }
+
+/** The colour a lamp shows at its highest while it plays this; null: nothing Lumen has a picture for. */
+export function movingRgb(e: LightEffect | null | undefined): Rgb | null {
+  const look = e ? LOOKS[e.name] : undefined;
+  return look ? tintOf(e!) ?? look.high : null;
+}
+/** The colour or the white picked for an effect. */
+export const tintOf = (e: LightEffect): Rgb | null => (e.xy ? lightRgb({ colorMode: 'xy', xy: e.xy, mirek: null }) : e.mirek !== undefined ? lightRgb({ colorMode: 'ct', xy: null, mirek: e.mirek }) : null);
 
 /** An effect with a colour of its own chosen moves between that colour and a deeper one. */
 export function tinted(look: MovingLook, tint: Rgb | null): MovingLook {
@@ -68,9 +77,12 @@ export const canMove = (l: Pick<Light, 'effects'>, known: readonly string[]) => 
 
 /**
  * The same for a whole room: a lamp that cannot play it does not go on with something else. By a fire it plays a candle
- * when it can; else it stands still.
+ * when it can; else it stands still. Stopping, or another speed for what plays already, is for lamps that are on: none is
+ * switched on by it.
  */
-export function moveRoom(lamps: readonly { light: Light; effect?: LightEffect | null }[], name: string, speed?: number): Record<string, LightTarget> {
+export function moveRoom(all: readonly { light: Light; on: boolean; effect?: LightEffect | null }[], name: string, speed?: number): Record<string, LightTarget> {
+  const plays = (l: { on: boolean; effect?: LightEffect | null }) => l.on && !!l.effect && l.effect.name !== 'no_effect';
+  const lamps = name === 'no_effect' ? all.filter(plays) : all.some((l) => plays(l) && l.effect!.name === name) ? all.filter((l) => l.on) : all;
   const cannot = name === 'no_effect' ? [] : lamps.filter(({ light }) => light.effects?.length && !light.effects.includes(name));
   const beside = name === 'fire' ? moveTargets(cannot, 'candle', speed) : {};
   const stop = moveTargets(cannot.filter(({ light, effect }) => !beside[light.id] && !!effect && effect.name !== 'no_effect'), 'no_effect');
