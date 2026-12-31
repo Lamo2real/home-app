@@ -171,6 +171,8 @@ export type Fixture = {
   hueLightId?: string;
   /** v1.34: the other Hue lights in this same lamp, beside `hueLightId`: one lamp, one switch, one brightness. 1..11 ids, none of them another lamp's. */
   bulbs?: string[];
+  /** v1.36: the owner's own name for a lamp of several bulbs, 1..60 characters; absent: the first light's name. */
+  name?: string;
   /** v1.28, table_lamp only: the id of the piece of furniture whose flat top it stands on. Absent: on nothing drawn. */
   standsOn?: string;
   // v1.5, all optional; absent means the kind's default. Only on the kinds named; the API refuses others.
@@ -587,7 +589,11 @@ export const PREFS_LIMITS = {
 export type Weekday = 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun';
 /** `time` is 'HH:MM' in the automation's time zone; a sun time needs the layout's `site`. */
 export type TimeSpec = { at: 'clock'; time: string } | { at: 'sunrise' | 'sunset'; offsetMin: number };
-export type AutoTargets = { groupIds: GroupId[]; lightIds: string[] };
+export type AutoTargets = {
+  groupIds: GroupId[]; lightIds: string[];
+  /** v1.36: lamps that go off when it starts, and that it never lights. At most 200. */
+  offLightIds?: string[];
+};
 export type AutoLook =
   | { kind: 'state'; state: LightTarget }
   | { kind: 'lights'; name: string; sceneId?: string; lights: Record<string, LightTarget> }

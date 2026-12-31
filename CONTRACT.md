@@ -1736,3 +1736,26 @@ type DaylightSettings = { /* v1.34 fields */ cycle?: DayCycle | null };
 - The worker says `on` only when it turns a lamp on or off. A step for a lamp that is on carries brightness and white
   alone, so it cannot turn on a lamp switched off that very moment.
 - This replaces v1.33's "The worker never sends `on: false`": it does, at `offAt` only.
+
+## v1.36 (2026-12-31) Which lamps, in the Clock; lamps joined as one
+
+### Automations (v1.29), added: `targets.offLightIds`
+
+```ts
+type AutoTargets = {
+  groupIds: GroupId[]; lightIds: string[];
+  offLightIds?: string[];   // at most 200: lamps that go off when it starts
+};
+```
+
+- `groupIds` may hold several rooms and zones, and `lightIds` single lamps, as before. The app now asks for them.
+- A lamp in `offLightIds` is never one the automation lights, also when its room is in `groupIds`: it is switched off when
+  the automation starts (a `wake`: when it begins to get light; a `day`: at each of its times), if it is on. Nothing else
+  of the automation reaches it: no fade, no end, no "Off after".
+- `groupIds` and `lightIds` may both be empty only when `offLightIds` is not: then the automation only switches off.
+- Absent or empty: nothing. Returned only when not empty. An id that is not there any more is left out when it runs.
+
+### Lamps joined as one
+
+- A joined lamp is a `Fixture` with `hueLightId` and `bulbs` (v1.34), at most 12 lights. Added: `Fixture.name?: string`, 1..60
+  characters, the owner's own name for it; absent: the first light's name.
