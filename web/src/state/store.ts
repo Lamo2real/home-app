@@ -16,15 +16,16 @@ import { fixtureKindForArchetype } from '../lib/catalog';
 import demoLayout from '../engine/demo-layout.json';
 import { allScenes } from '../lib/ready-scenes';
 import { fitTarget, intendedHome, matches, planScene, toCommand } from '../lib/scenes';
-import { compress, groupByGroupedLight, groupById, oneGroup, type Group } from '../lib/groups';
+import { allGroups, compress, groupByGroupedLight, groupById, oneGroup, type Group } from '../lib/groups';
 import { draggedGroup, lampState, planBack, planLook, REASONS, type Look } from '../lib/looks';
 import { emptyPrefs, setReadyScene } from '../lib/prefs';
 import { shortcutById, shortcutPlan } from '../lib/shortcuts';
 import { clamp } from '../lib/math';
+import { backInRoom, joinInPlan, partInPlan, whyNotJoin } from '../lib/join-lamps';
 import { matchRooms, moveToRoom, placeLights, unlinkedCopy } from '../lib/placement';
 import { replaceable, roomsFromHue, swapsHome } from '../lib/rooms-from-hue';
 import {
-  addBulb, cleanFixture, oneLampEach, removeBulb, elementExists, emptyLayout, followPiece, gatherLamps, History, JOIN_TOLERANCE, moveFixture as moveLayoutFixture, normalizeNorth,
+  addBulb, cleanFixture, nameFixture, oneLampEach, removeBulb, elementExists, emptyLayout, followPiece, gatherLamps, History, JOIN_TOLERANCE, moveFixture as moveLayoutFixture, normalizeNorth,
   setBuilding, setFixtureHeight, setFixtureRotation, setSite, settleLamps, standLamp, updateRoom, validLatitude, validLongitude, wallMount, withStreetAnswer, withWindowIds,
   type ElementRef, type Point,
 } from '../lib/layout-edit';
@@ -1535,9 +1536,26 @@ export class Store {
     return answering.length ? answering : all;
   }
 
+  /**
+   * The Hue room or zone with exactly the lights of this lamp, all of them answering: then one command says it to all at
+   * the same moment. Without one the lights are told one after another (docs/HUE.md "Being gentle").
+   */
+  private lampGroup(lightId: string): Group | undefined {
+    const home = this.state.home, lamp = lampOf(this.state.layout.fixtures, lightId);
+    if (!home || !lamp?.bulbs?.length) return undefined;
+    const ids = bulbsOf(lamp);
+    if (!ids.every((id) => this.light(id)?.reachable)) return undefined;
+    return allGroups(home).find((g) => g.kind !== 'home' && !!g.groupedLightId && g.lightIds.length === ids.length && ids.every((id) => g.lightIds.includes(id)));
+  }
+
   /** One change for the whole lamp (docs/HUE.md "One lamp, several bulbs"): every bulb gets what it can do of it. */
   adjustLamp(lightId: string, patch: { brightness?: number; kelvin?: number; xy?: XY }) {
     const { brightness, kelvin, xy } = patch;
+    const group = this.lampGroup(lightId);
+    if (group && this.bulbsWith(lightId).every(({ supports: s }) => (brightness === undefined || s.dimming) && (kelvin === undefined || s.ct) && (!xy || s.color))) {
+      this.setGroup(group.id, { ...patch, ...(brightness === undefined ? {} : { brightness: clamp(brightness, 1, 100) }) }, { slide: true });
+      return;
+    }
     for (const l of this.bulbsWith(lightId)) {
       const each: Partial<LightTarget> = {};
       if (brightness !== undefined && l.supports.dimming) each.brightness = clamp(brightness, 1, 100);
@@ -1555,6 +1573,8 @@ export class Store {
     const bulbs = this.bulbsWith(lightId);
     if (!bulbs.some((l) => l.reachable)) { playSound('error'); return; }
     const on = !bulbs.some((l) => this.intended(l.id)?.on);
+    const group = this.lampGroup(lightId);
+    if (group) { this.setRoomOn(group.id, on); return; }
     const expected = new Map<string, LightTarget>();
     for (const l of bulbs) {
       const was = this.intended(l.id)?.brightness ?? l.brightness;
@@ -1570,8 +1590,36 @@ export class Store {
     return this.editLayout((l) => addBulb(l, fixtureId, lightId), { trusted: true });
   }
 
+  /** Takes it out again: a lamp of its own, in its room where the plan has it. */
   removeBulb(fixtureId: string, lightId: string): boolean {
-    return this.editLayout((l) => removeBulb(l, fixtureId, lightId), { trusted: true });
+    const home = this.state.home;
+    return this.editLayout((l) => {
+      const out = removeBulb(l, fixtureId, lightId), lamp = l.fixtures.find((f) => f.id === fixtureId);
+      return home && lamp && out !== l ? backInRoom(out, home, lamp, [lightId]) : out;
+    }, { trusted: true });
+  }
+
+  /**
+   * Joins these lights into one lamp with a name, as one undo step, on the plan or not (lib/join-lamps.ts). `kind`
+   * 'track': drawn as a rail with a spot for each. Null when it is done, else why not, in plain words.
+   */
+  joinLamps(lightIds: readonly string[], opts: { name: string; kind?: FixtureKind }): string | null {
+    const home = this.state.home;
+    if (!home) return NOT_REACHED_TEXT;
+    const no = whyNotJoin(this.state.layout, home, lightIds);
+    if (no) return no.why;
+    return this.editLayout((l) => joinInPlan(l, home, lightIds, opts), { trusted: true }) ? null : 'These lamps are one lamp already.';
+  }
+
+  /** Takes a joined lamp apart: every light is a lamp of its own again. One undo step. */
+  partLamps(fixtureId: string): boolean {
+    const home = this.state.home;
+    return !!home && this.editLayout((l) => partInPlan(l, home, fixtureId), { trusted: true });
+  }
+
+  /** The owner's own name for a joined lamp; an empty one takes it away. */
+  nameLamp(fixtureId: string, name: string): boolean {
+    return this.editLayout((l) => nameFixture(l, fixtureId, name), { trusted: true });
   }
 
   private queueSlider(target: LightCommand['target'], command: LightTarget, expected: Map<string, LightTarget>) {

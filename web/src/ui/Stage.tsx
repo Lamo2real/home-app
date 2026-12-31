@@ -4,7 +4,7 @@
  */
 import { clashes } from '../lib/clash';
 import { useWhy } from './useWhy';
-import { Building2, Check, ChevronLeft, ChevronRight, ChevronUp, DoorOpen, Footprints, Hand, House as HouseIcon, Lamp as LampIcon, Lightbulb, LogOut, Play, Power, X } from 'lucide-react';
+import { Building2, Check, ChevronLeft, ChevronRight, ChevronUp, DoorOpen, Flame, Footprints, Hand, House as HouseIcon, Lamp as LampIcon, Lightbulb, LogOut, Play, Power, X } from 'lucide-react';
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent as RPointerEvent, type RefObject } from 'react';
 import type { Fixture } from '../../../shared/contract';
 import type { Anchor, House, Quality, View } from '../engine';
@@ -18,9 +18,10 @@ import { readWalkWalls } from '../lib/walk-walls';
 import { readWalkCamera, rememberWalkCamera } from '../lib/third-person';
 import { setWalkActive } from '../lib/activity';
 import { enterTour } from '../lib/home-history';
-import { bulbsOf, lampOf } from '../lib/bulbs';
+import { bulbsOf, joinedName, lampOf, manyWords } from '../lib/bulbs';
 import { groupNear, signOff, spreadSpots, type Box } from '../lib/hotspots';
 import { keepLast } from '../lib/keep-last';
+import { movingOf } from '../lib/moving-light';
 import { hiddenBy, metrePx, homeOutline, seeRooms, spotOf, standNames, type Lamp, type Sight, type Stand } from '../lib/room-sight';
 import { furnitureLabel, furnitureSize, resolveFixture } from '../lib/catalog';
 import { LIMITS, moveFurniture, resizeFurniture, rotateFurniture } from '../lib/layout-edit';
@@ -29,7 +30,7 @@ import { importApiFor } from '../lib/layoutImport';
 import { cachedWindowViews, refreshWindowViews, subscribeWindowViews } from '../lib/window-views';
 import { CmField, DegField } from './plan/fields';
 import { sceneAim } from '../lib/scene-aim';
-import { isExtraScene } from '../lib/ready-scenes';
+import { canPlay, isExtraScene } from '../lib/ready-scenes';
 import { activeScene, goesDark, intendedHome, nothingToDo } from '../lib/scenes';
 import { tourRooms } from '../lib/tour';
 import { liveView } from '../state/live';
@@ -377,7 +378,9 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
   // The real house from the place pack; the demo's is made up (docs/BUILDING.md "The demo house").
   const houseSpec = useMemo(() => houseFor({ mode, layout, place }), [mode, layout.building, place, ready]);
   useEffect(() => { houseRef.current?.setHouse(houseSpec); }, [houseSpec, ready]);
-  useEffect(() => { houseRef.current?.setState(home, new Set(Object.keys(pending))); }, [home, pending, ready]);
+  // The home follows a press at once, as the keys do; the ring on a lamp says it has not answered yet, and one that refuses goes back.
+  const meant = useMemo(() => (home ? intendedHome(home, pending) : home), [home, pending]);
+  useEffect(() => { houseRef.current?.setState(meant, new Set(Object.keys(pending))); }, [meant, pending, ready]);
   // Live: the real sun and weather, one step (one frame) each time the store's sun clock moves.
   const sunView = useMemo(() => (liveOn && site ? liveView(site, sky, new Date(now)) : null), [liveOn, site, sky, now]);
   useEffect(() => {
@@ -792,9 +795,15 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
   const hueFocus = focusRoom ? store.hueRoomFor(focusRoom) : null;
   const focusName = focusRoom ? layout.rooms.find((r) => r.id === focusRoom)?.name : null;
   const scenes = store.scenes;
-  const active = useMemo(() => (home ? activeScene(scenes, intendedHome(home, pending), hueFocus) : null), [home, pending, scenes, hueFocus]);
+  const active = useMemo(() => (home ? activeScene(scenes, meant!, hueFocus) : null), [home, pending, scenes, hueFocus]);
   // The shelf keeps the seven and the owner's own (SPEC 5); another ready-made one joins them while it is on.
-  const shelfScenes = useMemo(() => scenes.filter((s) => !isExtraScene(s.id) || s.id === active), [scenes, active]);
+  // Fireplace and Candle night stand there where a lamp can play them, before "All off", which ends the row.
+  // Not on a screen too low for the row's pictures (`shelfCards`): there they would push "All off" out of sight. A room and the Scenes page have them.
+  const low = useMediaQuery('(max-height: 500px)'), plays = !low && !!home?.lights.some((l) => l.effects?.length);
+  const shelfScenes = useMemo(() => {
+    const lamps = plays ? store.get().home?.lights ?? [] : [], moving = scenes.filter((s) => canPlay(s.id, lamps));
+    return scenes.flatMap((s) => (s.id === 'off' ? [...moving, s] : moving.includes(s) || (isExtraScene(s.id) && s.id !== active) ? [] : [s]));
+  }, [scenes, active, plays, store]);
   const selectedLight = selection?.kind === 'light' ? selection.id : null;
 
   const notLinked = hueNotLinked({ mode, status, home });
@@ -826,7 +835,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
   /** In the room picked, or where you stand, this scene leaves every lamp off. */
   const darkHere = (s: (typeof scenes)[number]) => !!home && !!hueFocus && s.id !== 'off' && goesDark(s, home, hueFocus);
   /** It has no lamp here and it is dark already, so its key could do nothing: it lies pressed in and says so. */
-  const idleHere = (s: (typeof scenes)[number]) => !!home && !!hueFocus && nothingToDo(s, intendedHome(home, pending), hueFocus);
+  const idleHere = (s: (typeof scenes)[number]) => !!home && !!hueFocus && nothingToDo(s, meant!, hueFocus);
   // Their pictures wait for each other and come in together, the chosen one made first; where none can be taken nothing waits.
   // After three seconds in a room nobody waits any longer: what is there is shown, and the rest follow one by one.
   const [waited, setWaited] = useState<string | null>(null), standsIn = isWalking && visible ? focusRoom : null;
@@ -883,15 +892,16 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
   }, [barShown, active, visible, isWalking, shelfScenes, shelf, cards]);
   const walkName = walking?.outside ? 'Outside' : walking ? layout.rooms.find((r) => r.id === (walking.roomId ?? focusRoom))?.name ?? 'Your home' : null;
   const lights = { home, pending, failed: failedLights };
-  /** A lamp over all its bulbs: on when any is, showing the brightest one's light, under the first one's name. */
+  /** A lamp over all its bulbs: on when any is, showing the brightest one's light, under its own name or the first one's. */
   const lampView = (f: (typeof layout.fixtures)[number]) => {
     const all = bulbsOf(f).flatMap((id) => viewLight(lights, id) ?? []);
     const first = all[0];
     if (!first) return null;
     const lit = all.filter((v) => v.shown.on && v.light.reachable);
+    const label = joinedName(f) ?? first.light.name;
     const best = lit.length ? lit.reduce((a, b) => (b.shown.brightness > a.shown.brightness ? b : a)) : first;
     return {
-      name: all.length > 1 ? `${first.light.name}, ${all.length} bulbs` : first.light.name, label: first.light.name, room: first.room,
+      name: all.length > 1 ? `${label}, ${manyWords(f, all.length)}` : label, label, room: first.room,
       shown: best.shown, on: lit.length > 0, reachable: all.some((v) => v.light.reachable), state: all.find((v) => v.state !== 'ok')?.state ?? first.state,
     };
   };
@@ -1018,6 +1028,12 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
       </button>
     );
 
+  /** The rooms of the plan where a lamp plays a candle or a fire: their names carry a small flame. */
+  const burning = new Set(fixtures.filter((f) => bulbsOf(f).some((id) => {
+    const l = home?.lights.find((x) => x.id === id), way = l && movingOf(l)?.look.way;
+    return way === 'flame' || way === 'embers';
+  })).map((f) => f.roomId));
+
   return (
     <div className="stage" data-calm={calm || undefined} data-cinema={touring || intro || undefined} data-panel={!!(selectedLight || roomPlate || piece) || undefined} data-tod={sunView?.mood ?? timeOfDay} data-live={!!sunView} data-focus={!!focusRoom} data-walk={!!walking} data-outside={walking?.outside || undefined} data-shelf={folds ? (shelf ? 'open' : 'folded') : undefined} data-view={view} data-tour={touring || undefined} hidden={!visible} aria-label="Your home in 3D">
       <div className="canvas-host" ref={hostRef} onAnimationEnd={(e) => { if ((e.target as Element).tagName === 'CANVAS') e.currentTarget.dataset.drawn = ''; }} />
@@ -1042,15 +1058,15 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
 
       {!failed && <div className="overlay" hidden={!!walking || inBuilding || touring || intro}>
         {!editMode && layout.rooms.map((r) => {
-          const on = litIn(r.id), light = roomLight(r.id);
+          const on = litIn(r.id), light = roomLight(r.id), fire = burning.has(r.id);
           return (
           <Fragment key={r.id}>
           <button
-            className="room-tag" data-hidden={!!focusRoom} aria-description={on ? `${on} ${on === 1 ? 'lamp' : 'lamps'} on` : undefined}
+            className="room-tag" data-hidden={!!focusRoom} aria-description={on ? `${on} ${on === 1 ? 'lamp' : 'lamps'} on${fire ? ', moving like a flame' : ''}` : undefined}
             ref={(el) => { if (el) hotspotRefs.current.set(`room:${r.id}`, el); else hotspotRefs.current.delete(`room:${r.id}`); }}
             onClick={() => store.setFocusRoom(r.id)}
           >
-            <i className="lead" aria-hidden="true" /><span className="room-tag-pill">{on > 0 && !light && <i className="tag-lit" aria-hidden="true"><Lightbulb size={12} strokeWidth={2.4} /></i>}{r.name}</span>
+            <i className="lead" aria-hidden="true" /><span className="room-tag-pill">{fire && <i className="tag-fire" aria-hidden="true"><Flame size={14} strokeWidth={2.4} /></i>}{on > 0 && !light && <i className="tag-lit" aria-hidden="true"><Lightbulb size={12} strokeWidth={2.4} /></i>}{r.name}</span>
           </button>
           {light && (
             <button
@@ -1072,6 +1088,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
           const dim = !!focusRoom && f.roomId !== focusRoom;
           const on = !!v?.on;
           const lit = ignite(f.id, on);
+          const plays = v ? movingOf({ on, reachable: v.reachable, effect: v.shown.effect }) : null, flames = plays?.look.way === 'flame' || plays?.look.way === 'embers';
           return (
             <button
               key={f.id}
@@ -1099,7 +1116,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
               }}
             >
               {lit > 0 && <span key={lit} className="hotspot-bloom" aria-hidden="true" onAnimationEnd={doneOnce} />}
-              <Opal className="hotspot-dot" on={on}><LampSign kind={f.kind} /></Opal>
+              <Opal className={`hotspot-dot${plays ? ' moves' : ''}`} on={on}>{flames ? <Flame size={18} strokeWidth={2.4} aria-hidden="true" data-sign="flame" /> : <LampSign kind={f.kind} />}</Opal>
               {v && <span className="hotspot-label">{v.label}</span>}
             </button>
           );

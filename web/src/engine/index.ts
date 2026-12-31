@@ -7,6 +7,10 @@
 import * as THREE from 'three';
 import type { Furniture, HomeLayout, HomeState, Light, TimeOfDay, WindowViews } from '../../../shared/contract';
 import { lightRgb } from '../lib/color';
+import { beat, movingOf, tinted, tintOf } from '../lib/moving-light';
+import type { FixtureView } from './build';
+import { Flame, type Spark } from './light/flame';
+import type { StillView } from './light/still';
 import { bulbsOf } from '../lib/bulbs';
 import { cameraWorld, glideAt, glideBetween, glideLook, sameSide, THIRD, type CameraWorld, type Facing, type Glide, type WalkCamera } from '../lib/third-person';
 import { canTouch, REACH } from '../lib/gait';
@@ -270,6 +274,8 @@ export type House = {
   readonly photos: Studio;
   on<K extends keyof EngineEvents>(event: K, fn: Handler<K>): () => void;
   readonly frames: number;
+  /** A candle or a fire plays: pictures come all the time, though nothing in the home moves (light/flame.ts). */
+  readonly playing: boolean;
   /** Tests: the simple first picture still stands (docs/LIVE-SUN.md "A first visit"). */
   readonly simple: boolean;
   /** Nothing moves: the picture that stands is only getting finer. */
@@ -757,9 +763,95 @@ export async function createHouse(
     }
   }
 
+  // ---------- moving light (light/flame.ts, docs/LIVE-SUN.md "Moving light") ----------
+  const flame = new Flame(renderer);
+  /** The fine pair being made behind the one that plays: first with the lamps at their highest, then at their lowest. */
+  let fine: { high: THREE.FramebufferTexture | null } | null = null;
+  const players = () => [...views].filter(([, v]) => v.moving && (v.userIntensity ?? 0) > 0);
+  const flames = () => !light.aside && !light.software && !tourRun && world.visible && view !== 'building' && !walkState?.out && !editMode && !reducedMotion() && players().length > 0;
+  /** The picture being made has the playing lamps at their lowest. */
+  let sunk = false;
+  function lampAsItIs(id: string, v: FixtureView) {
+    const look = sunk ? v.moving?.look : undefined;
+    applyLamp(id, look ? new THREE.Color().setRGB(...look.low, THREE.SRGBColorSpace) : v.userColor!, v.userIntensity! * (look ? look.floor : 1));
+  }
+  /** The playing lamps at their highest or lowest, and all the light in the rooms that comes of it. */
+  function pose(low: boolean, now: number) {
+    sunk = low;
+    for (const [id, v] of players()) lampAsItIs(id, v);
+    light.steady = true;
+    try { light.frame(now, currentSky.exposure); } finally { light.steady = false; }
+  }
+  const beatOf = (v: { moving?: FixtureView['moving'] }, now: number) => { const m = v.moving!; return beat(m.look.way, now / 1000, m.seed, m.speed); };
+  const sparkAt = new THREE.Vector3();
+  function sparks(now: number): Spark[] {
+    return players().map(([, v]) => {
+      sparkAt.copy(v.source).project(camera);
+      const ahead = sparkAt.z < 1;
+      return { x: ahead ? sparkAt.x / 2 + 0.5 : 0.5, y: ahead ? sparkAt.y / 2 + 0.5 : -0.5, level: beatOf(v, now) };
+    });
+  }
+  /** While the view moves the home is drawn anyway: the lamps themselves go up and down, and are put back after the picture. */
+  function flicker(now: number): () => void {
+    const back: (() => void)[] = [];
+    if (flames()) for (const [, v] of players()) {
+      const { floor } = v.moving!.look, k = floor + (1 - floor) * beatOf(v, now);
+      if (v.light) { const l = v.light, was = l.intensity; l.intensity = was * k; back.push(() => { l.intensity = was; }); }
+      for (const m of [...v.emitters, ...v.shades]) { const was = m.emissiveIntensity; m.emissiveIntensity = was * Math.sqrt(k); back.push(() => { m.emissiveIntensity = was; }); }
+    }
+    return () => back.forEach((f) => f());
+  }
+  /** The view has come to rest: two plain pictures play at once, and the fine ones are made behind them. */
+  function kindle(now: number) {
+    drawHome();
+    const high = flame.shot();
+    pose(true, now); drawHome();
+    const low = flame.shot();
+    pose(false, now);
+    flame.show(high, low, now);
+    flame.draw(now, sparks(now));
+    refine(false);
+  }
+  function refine(again: boolean) {
+    fine?.high?.dispose(); fine = null;
+    const { still } = light;
+    if (!still) return;
+    still.silent = true;
+    still.begin(again);
+    if (still.running) fine = { high: null };
+  }
+  /** One of the fine pictures is finished. */
+  function refined(still: StillView, now: number) {
+    if (!fine || !still.redraw()) { fine = null; return; }
+    const shot = flame.shot();
+    if (!fine.high) { fine.high = shot; pose(true, now); still.begin(true); if (!still.running) { pose(false, now); shot.dispose(); fine = null; } return; }
+    pose(false, now);
+    flame.show(fine.high, shot, now);
+    fine = null;
+  }
+  function snuff() {
+    if (!flame.playing) return;
+    // Its last picture may be the one with the lamps at their lowest: nobody gets that one back.
+    light.still?.drop();
+    fine?.high?.dispose(); fine = null; sunk = false;
+    flame.stop();
+    for (const [id, v] of players()) if (!tweens.has(id)) lampAsItIs(id, v);
+    if (light.still) light.still.silent = false;
+  }
+
   function frame(now: number) {
     raf = 0;
     const still = light.still;
+    // Reduce Motion came on, say: the home is drawn as it is at rest.
+    if (flame.playing && !flames()) asked = true;
+    if (flame.playing && (!asked || (quiet && atRest() && (still?.done || fine)))) {
+      const shown = still?.shown;
+      if (asked) { asked = quiet = false; pose(false, now); light.frame(now, currentSky.exposure); refine(true); } // Live's sun crept on
+      if (still?.running) { still.step(); if (still.done) { refined(still, now); if (!fine) planWarmWalk(); } }
+      if (flame.draw(now, sparks(now), still?.shown !== shown)) { frames++; emit('frame', { count: frames }); }
+      if (!raf) raf = requestAnimationFrame(frame);
+      return;
+    }
     if (still?.running && !asked) {
       // Nothing moved since the last frame: a few pictures more of the still view (a frame counts once it is on the screen).
       const { shown } = still, more = still.step();
@@ -788,6 +880,7 @@ export async function createHouse(
         if (still.running) { if (!raf) raf = requestAnimationFrame(frame); return; }
       }
     }
+    snuff();
     still?.drop();
     if (waits) { simpleShown?.(); simpleShown = null; return; }
     let more = false;
@@ -886,7 +979,8 @@ export async function createHouse(
     // Outside you throw no shadow: when the home's is drawn again anyway, it is drawn without you, or you would stay in it.
     figureShadow.update(walkRig.castsNew || (!!walkState?.out && renderer.shadowMap.needsUpdate), walkRig.casts, camera);
     mirrors.before('screen', inRoom() ? walkRig.pos : null);
-    drawHome();
+    const steady = flicker(now);
+    try { drawHome(); } finally { steady(); }
     if (over > 0) { light.quick!.fade(over); more = true; }
     if (lampLine.draw(camera, now, reducedMotion())) more = true;
     frames++;
@@ -906,7 +1000,9 @@ export async function createHouse(
     if (more) { if (!light.aside) light.pace.frame(now); requestRender(); return; }
     light.pace.rest();
     if (!walkState) figureShadow.rest();
+    if (!asked && active && atRest() && !prewarming && !simple && flames()) { kindle(now); if (!raf) raf = requestAnimationFrame(frame); return; }
     if (still && !asked && !light.aside && active && atRest() && !prewarming) {
+      still.silent = false;
       still.begin();
       if (still.running && !raf) raf = requestAnimationFrame(frame);
     }
@@ -1172,7 +1268,7 @@ export async function createHouse(
   function reapplyLamps() {
     for (const [id, v] of views) {
       if (tweens.has(id) || !v.userColor || v.userIntensity === undefined) continue;
-      applyLamp(id, v.userColor, v.userIntensity);
+      lampAsItIs(id, v);
     }
   }
 
@@ -1244,7 +1340,14 @@ export async function createHouse(
       if (only && !only.has(id)) continue;
       const l = lampLight(v.fixture, byId);
       const on = !!l && l.on && l.reachable;
-      const [r, g, b] = l ? lightRgb(l) : [1, 0.85, 0.7];
+      const plays = l ? movingOf(l) : null, e = l?.effect;
+      const look = plays && tinted(plays.look, tintOf(e!));
+      const key = plays ? JSON.stringify(e) : '';
+      if (key !== (v.moving?.key ?? '')) {
+        v.moving = look ? { key, look, speed: plays!.speed, seed: [...id].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 997, 7) / 10 } : undefined;
+        changed = true;
+      }
+      const [r, g, b] = look ? look.high : l ? lightRgb(l) : [1, 0.85, 0.7];
       const to = new THREE.Color().setRGB(r, g, b, THREE.SRGBColorSpace);
       const toI = on ? Math.max(0.04, l!.brightness / 100) : 0;
       const cur = tweens.get(id);
@@ -1259,6 +1362,7 @@ export async function createHouse(
       changed = true;
     }
     if (walkState && !poseTween && updateAim()) changed = true; // a lamp Hue has lost, or found again
+    light.glowing = [...views.values()].some((v) => v.moving && (v.moving.look.way === 'flame' || v.moving.look.way === 'embers'));
     if (changed) requestRender();
   }
 
@@ -1933,6 +2037,7 @@ export async function createHouse(
   let walkWaits = 0, walkShows = 0;
   /** The picture that stands before a walk, to be put back: the finished one, or a copy. Null: this walk waits for nothing. */
   function beforeWalk(): (() => void) | null {
+    snuff();
     const { still, quick } = light;
     if (!light.warms || light.aside || hold || simple || walkOpen.warm || walkState || !quick) return null;
     if (still?.done) return () => void still.redraw();
@@ -2221,7 +2326,7 @@ export async function createHouse(
   }
 
   /** At rest at home or standing still on a walk: a frame nobody sees may take a moment. */
-  const walkRests = () => !disposed && active && !raf && !tourRun && !dragging && !editMode && !poseTween && !cameraTween && !fadeTween && world.visible && framed;
+  const walkRests = () => !disposed && active && (!raf || (flame.playing && !fine && !asked)) && !tourRun && !dragging && !editMode && !poseTween && !cameraTween && !fadeTween && world.visible && framed;
 
   /**
    * The first time a wall fades its shader would be built in the middle of the picture, a quarter of a second or more, and
@@ -2253,6 +2358,7 @@ export async function createHouse(
       try { draw(); } finally { walkRig.wear(false); walkOpen.wear(false); undress(); }
     };
     const putBack = () => {
+      if (flame.playing) { const now = performance.now(); flame.draw(now, sparks(now), true); return; }
       if (!light.still?.redraw()) { mirrors.before('screen', walkState && walkRig.pos); renderer.render(scene, camera); } // the finished picture stays finished
       lampLine.draw(camera, performance.now(), true); // and so does the line round the lamp you mean
     };
@@ -3989,6 +4095,7 @@ export async function createHouse(
   const onContextLost = (e: Event) => {
     e.preventDefault();
     if (raf) { cancelAnimationFrame(raf); raf = 0; }
+    snuff();
     light.contextLost();
   };
   const onContextRestored = () => {
@@ -4049,11 +4156,11 @@ export async function createHouse(
     setActive(a) {
       active = a;
       if (a) syncBuilding(model.layout);
-      if (!a) { clearKeys(); light.still?.away(); }
+      if (!a) { clearKeys(); snuff(); light.still?.away(); }
       if (!a && raf) { cancelAnimationFrame(raf); raf = 0; }
       if (!a) return;
       // Nothing changed while it was hidden: the finished picture once more, nothing is worked out again. The lamp buttons may be new: they hear where they go.
-      if (!asked && !anchorsDirty && !tourRun && light.still?.redraw()) { emit('anchors', computeAnchors()); return; }
+      if (!asked && !anchorsDirty && !tourRun && !flames() && light.still?.redraw()) { emit('anchors', computeAnchors()); return; }
       // Shadows too: a context restored while hidden comes back with empty shadow maps.
       renderer.shadowMap.needsUpdate = true; anchorsDirty = true; requestRender();
     },
@@ -4194,6 +4301,7 @@ export async function createHouse(
       return () => set.delete(fn);
     },
     get frames() { return frames; },
+    get playing() { return flame.playing; },
     get simple() { return simple; },
     get refining() { return !!light.still?.running && !asked; },
     get drawing() { return raf !== 0 || !!tourRun?.warming || holding() || roomsLoading() || street.stats.making || (view === 'building' && !tourRun && !!building?.picturesComing) || prewarming || !!walkWaits || walkRig.onTheWay || light.baking; },
@@ -4227,6 +4335,7 @@ export async function createHouse(
       canvas.removeEventListener('webglcontextlost', onContextLost);
       canvas.removeEventListener('webglcontextrestored', onContextRestored);
       stopRooms(rooms);
+      flame.dispose();
       light.dispose();
       mirrors.free();
       model.dispose();

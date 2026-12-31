@@ -12,8 +12,8 @@
 
 /* Typing a number or keeping a button: the plate is for that alone, as tall as it needs, and the keys to other rooms
    step aside until it is done. */
-.room-view > .room-sheet:not([data-view='light'], [data-view='colour'], [data-view='several']) { overflow-y: auto; scrollbar-width: none; }
-.room-view:has(.room-sheet:is([data-view='bright'], [data-view='warm'], [data-view='keep'], [data-view='phone'])) > .room-view-foot { display: none; }
+.room-view > .room-sheet:not([data-view='light'], [data-view='colour'], [data-view='several'], [data-view='join']) { overflow-y: auto; scrollbar-width: none; }
+.room-view:has(.room-sheet:is([data-view='bright'], [data-view='warm'], [data-view='keep'], [data-view='phone'], [data-view='join'])) > .room-view-foot { display: none; }
 @media (max-width: 767px) and (min-height: 431px) {
   .inspector.room-view:has(.room-sheet:is([data-view='bright'], [data-view='warm'])) { max-height: min(calc(100% - var(--safe-t) - 80px), 640px); }
 }
@@ -124,3 +124,16 @@
   .room-view .room-body { flex: none; overflow: visible; }
   .stage > .room-view .room-body :is(.room-light, .light-rows) { flex: none; min-height: 0; overflow: visible; }
 }
+
+.room-moving { width: 100%; min-height: var(--tap); }
+
+/* Under a room's lamps: several at once, or joined as one (docs/HUE.md "One lamp, several bulbs"). */
+.room-lamp-keys { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; }
+.room-lamp-keys > .btn { min-height: var(--tap); padding: 4px 8px; line-height: 1.2; white-space: normal; }
+.join-row { display: grid; grid-template-columns: minmax(0, 1fr) var(--tap); gap: 8px; align-items: stretch; }
+.join-row > .btn.icon { width: var(--tap); height: auto; min-height: var(--tap); }
+.lamp-tick small { display: block; }
+.join-name { width: 100%; min-width: 0; min-height: var(--tap); }
+/* However long the list, the key that joins them stays in sight. */
+.join-go { position: sticky; bottom: 0; z-index: 1; }
+.many-lamps { white-space: nowrap; }

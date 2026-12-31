@@ -1,17 +1,15 @@
 /** "Wake up" and "Go to sleep": four or five questions, already answered (docs/AUTOMATIONS.md). */
 import { ChevronDown, ChevronUp, MoonStar, Power } from 'lucide-react';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { clockText, shiftTime, type Of } from '../../lib/automations';
 import { kelvinToContractMirek, mirekToShownKelvin } from '../../lib/color';
-import type { Group } from '../../lib/groups';
 import { BrightBlock, WarmBlock } from '../parts/light-keys';
-import { Choices, DayChips, RoomChips, Step, TimeKeys, type AskPad } from './parts';
+import { Choices, DayChips, Step, TimeKeys, type AskPad } from './parts';
 
 export type WakeSleepProps = {
   draft: Of<'wake'> | Of<'sleep'>;
-  rooms: readonly Group[];
-  room: string | null;
-  onRoom: (id: string) => void;
+  /** "Which lamps?" (WhichLamps.tsx). */
+  which: ReactNode;
   change: (patch: Partial<Of<'wake'>> | Partial<Of<'sleep'>>) => void;
   askPad: AskPad;
 };
@@ -19,7 +17,7 @@ export type WakeSleepProps = {
 const SLOW = [10, 20, 30].map((m) => ({ value: m, word: `${m} minutes` }));
 const OFF_AFTER = [{ value: 0, word: 'Never' }, { value: 30, word: '30 min' }, { value: 60, word: '1 hour' }, { value: 120, word: '2 hours' }];
 
-export function WakeSleep({ draft, rooms, room, onRoom, change, askPad }: WakeSleepProps) {
+export function WakeSleep({ draft, which, change, askPad }: WakeSleepProps) {
   const [more, setMore] = useState(false);
   const wake = draft.kind === 'wake';
   const clock = draft.time.at === 'clock' ? draft.time.time : null;
@@ -28,7 +26,7 @@ export function WakeSleep({ draft, rooms, room, onRoom, change, askPad }: WakeSl
     : `It starts to get darker at ${clockText(clock)}. At ${clockText(shiftTime(clock, draft.fadeMin))} it is ${draft.end === 'off' ? 'off' : 'a night light'}.`;
   return (
     <>
-      <Step n={1} title="Which room?"><RoomChips rooms={rooms} value={room} onPick={onRoom} /></Step>
+      <Step n={1} title="Which lamps?">{which}</Step>
       <Step n={2} title="What time?" help={say}>
         <TimeKeys time={draft.time} name={wake ? 'Wake up' : 'Go to sleep'} askPad={askPad} onChange={(time) => change({ time })} />
       </Step>

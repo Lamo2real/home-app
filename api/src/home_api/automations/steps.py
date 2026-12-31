@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import math
+from collections.abc import Collection
 from typing import Any
 
 from home_api.models import AutoTargets, HomeState, LightCommand, LightOut, RoomOut
@@ -13,6 +14,7 @@ WAKE_FROM_MIREK = 454  # warm, at the start of a wake up
 WAKE_TO_MIREK = 370  # ~2700 K, when the owner chose no white
 NIGHTLIGHT: dict[str, Any] = {"brightness": 5.0, "mirek": 454}
 HOME_GROUP = "home"
+OFF_MS = 400  # how long a lamp of `off_light_ids` takes to go off
 
 Values = dict[str, Any]  # a LightTarget as plain data: on, brightness, mirek, xy, gradient, effect
 
@@ -78,8 +80,8 @@ def _groups(home: HomeState) -> dict[str, RoomOut]:
 
 
 def resolve(home: HomeState, zones: dict[str, list[str]], targets: AutoTargets) -> list[LightOut]:
-    """The lamps meant, once each: Hue rooms and zones, Lumen zones, 'home', and lamps by id. What is not there any
-    more is skipped."""
+    """The lamps meant, once each: Hue rooms and zones, Lumen zones, 'home', and lamps by id, without those that go
+    off (`off_light_ids`). What is not there any more is skipped."""
     lamps = {lamp["id"]: lamp for lamp in home["lights"]}
     groups = _groups(home)
     wanted: list[str] = []
@@ -91,7 +93,27 @@ def resolve(home: HomeState, zones: dict[str, list[str]], targets: AutoTargets) 
         else:
             wanted.extend(zones.get(group_id, []))
     wanted.extend(targets.light_ids)
-    return [lamps[i] for i in dict.fromkeys(wanted) if i in lamps]
+    away = set(targets.off_light_ids or [])
+    return [lamps[i] for i in dict.fromkeys(wanted) if i in lamps and i not in away]
+
+
+def offs(home: HomeState, targets: AutoTargets, done: Collection[str] = ()) -> list[tuple[list[str], LightCommand]]:
+    """The commands that switch off the lamps of `off_light_ids` that are on, without those `done` already. One group
+    command where a whole Hue room, zone or home is among them, the largest first."""
+    away = {light_id for light_id in targets.off_light_ids or [] if light_id not in done}
+    # (One without power is still told as on, and would refuse: nothing waits for it.)
+    left = [lamp["id"] for lamp in home["lights"] if lamp["on"] and lamp["reachable"] and lamp["id"] in away]
+    if not left:
+        return []
+    groups = [(home.get("allGroupedLightId"), [lamp["id"] for lamp in home["lights"]])]
+    groups += [(group.get("groupedLightId"), group["lightIds"]) for group in _groups(home).values()]
+    out: list[tuple[list[str], LightCommand]] = []
+    for grouped_id, members in sorted(groups, key=lambda group: -len(group[1])):
+        lit = [light_id for light_id in left if light_id in members]
+        if grouped_id and len(lit) > 1 and away.issuperset(members):
+            out.append((lit, command(grouped_id, {"on": False}, OFF_MS, group=True)))
+            left = [light_id for light_id in left if light_id not in lit]
+    return out + [([light_id], command(light_id, {"on": False}, OFF_MS)) for light_id in left]
 
 
 def commands(

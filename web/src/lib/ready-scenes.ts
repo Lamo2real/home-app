@@ -22,10 +22,16 @@ const colour = (kind: SceneKind, id: string, name: string, brightness: number, x
   scene: { id: `ready-${id}`, name, builtIn: true, swatch: rgbToHex(xyToRgb(xy)), default: { on: true, brightness, xy } },
 });
 
+/** The lamp plays it by itself; one that cannot shows the still, warm white (lib/scenes.ts `ending`). */
+const moving = (effect: string, id: string, name: string, brightness: number, kelvin: number, about: string): ReadyMade => {
+  const made = white('Cosy', id, name, brightness, kelvin, about);
+  return { ...made, scene: { ...made.scene, default: { ...made.scene.default!, effect: { name: effect } } } };
+};
+
 // The colours are those of the beads (ui/look/words.ts), so a scene and a colour picked by hand match.
 export const EXTRA_SCENES: readonly ReadyMade[] = [
-  white('Cosy', 'fire', 'Fireplace', 45, 2000, 'Orange, like a fire'),
-  white('Cosy', 'candle', 'Candle night', 20, 2200, 'Small, like candles'),
+  moving('fire', 'fire', 'Fireplace', 60, 2000, 'Moves like a real fire'),
+  moving('candle', 'candle', 'Candle night', 40, 2200, 'Flickers like candles'),
   white('Cosy', 'sofa', 'Cosy sofa', 35, 2700, 'Soft and warm'),
   colour('Cosy', 'sunset', 'Sunset', 50, { x: 0.56, y: 0.4 }, 'Orange, like the sky'),
   white('Day', 'morning', 'Morning', 70, 3500, 'A gentle start'),
@@ -49,6 +55,9 @@ export function readyMade(changes: HomePrefs['readyScenes'] = {}): ReadyMade[] {
 }
 
 const EXTRA_IDS: ReadonlySet<string> = new Set(EXTRA_SCENES.map((r) => r.scene.id));
+/** The two that move: they stand on Home's shelf beside "Every day", where a lamp can play them. */
+export const MOVING_SCENES: Readonly<Record<string, string>> = { 'ready-fire': 'fire', 'ready-candle': 'candle' };
+export const canPlay = (sceneId: string, lights: readonly Light[]): boolean => !!MOVING_SCENES[sceneId] && lights.some((l) => l.effects?.includes(MOVING_SCENES[sceneId]!));
 /** One of the ready-made scenes outside "Every day". Home's shelf shows one only while it is on. */
 export const isExtraScene = (id: string): boolean => EXTRA_IDS.has(id);
 

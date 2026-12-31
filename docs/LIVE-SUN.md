@@ -416,3 +416,24 @@ For the street, the building, the rooms and the figure: `web/src/engine/light/in
 
 A `ShaderMaterial` must end with three's `tonemapping_fragment` and `colorspace_fragment`, and lights itself from
 `skyState()`. At most 16 textures reach any one shader: the light itself uses up to five of them.
+
+## Moving light
+
+From the owner (2026-12-31): candle and fire "wherever it might be", and extremely clear in the 3D home, like a game.
+
+- **Where.** One lamp: its panel, **Moving light**. A room or a group: **Candle, fire and more** on its plate
+  (`ui/room/RoomSheet.tsx`). The whole home or a room: the scenes **Fireplace** and **Candle night**
+  (`lib/ready-scenes.ts` `MOVING_SCENES`), which also stand on Home's shelf when a lamp can play them. A lamp that cannot
+  gets their still, warm white. The lamp plays its effect by itself; nothing is sent again and again.
+- **What you see** (`lib/moving-light.ts`): each effect has a highest and a lowest light and a way to move. A flame's
+  colours are those of a glowing body, 2700 K down to 2000 K. Every lamp has a beat of its own. Large swings come less
+  than three times a second: nothing flashes.
+- **How** (`engine/light/flame.ts`). The home is not drawn again and again. When the view stands still two pictures are
+  taken, the lamps at their highest and at their lowest, and mixed about thirty times a second in one flat pass, near each
+  lamp by its own beat. It starts at once with two plain pictures; two still views are made behind it, with all their
+  shadows, and come in over them. While the view moves the lamps themselves go up and down.
+- **The eye** (`home-light.ts` `glowing`, `steady`): by a fire the picture is hardly turned towards white and the dark of
+  the room stays dark. It does not adapt to a flame that sinks, or nothing would be seen of it.
+- **At rest.** Nothing plays, the page is hidden, the building is seen from outside, there is no graphics card, or Reduce
+  Motion is on: no picture is drawn, and the lamps stand at their highest. Moving the view gives both pictures back.
+- On Home the lamp's mark and its room's name carry a small flame.

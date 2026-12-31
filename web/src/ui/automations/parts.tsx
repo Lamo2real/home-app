@@ -99,13 +99,14 @@ export function AutomationRows({ items, states, onOpen, label }: {
   const store = useAppStore();
   const home = useApp((s) => s.home)!;
   const zones = useApp((s) => s.prefs.zones);
+  const fixtures = useApp((s) => s.layout.fixtures);
   return (
     <ul className="clock-rows" aria-label={label}>
       {items.map((a) => {
         const state = states.find((s) => s.id === a.id);
         const Icon = KIND_ICON[a.kind];
-        const title = rowTitle(a, home), sub = rowSub(a, home, zones);
-        const running = state ? runningWords(a, state, home, zones) : null;
+        const title = rowTitle(a, home), sub = rowSub(a, home, zones, fixtures);
+        const running = state ? runningWords(a, state, home, zones, fixtures) : null;
         return (
           <li key={a.id} className="clock-row" data-off={!a.enabled || undefined} data-testid={`clock-row-${a.id}`}>
             <button type="button" className="btn clock-row-open" aria-label={`Change ${title}, ${sub}`} onClick={() => onOpen(a)}>

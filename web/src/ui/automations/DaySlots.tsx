@@ -1,20 +1,20 @@
 /** "Change through the day": two to ten times, each with a light and how slowly it comes (docs/AUTOMATIONS.md). */
 import { Plus, Trash2 } from 'lucide-react';
+import type { ReactNode } from 'react';
 import type { DaySlot, TimeSpec } from '../../../../shared/contract';
 import { AUTOMATION_LIMITS } from '../../../../shared/contract';
 import {
   addSlot, atWords, clockText, DAY_LIGHTS, lightsNothing, lookWords, sameLook, toMinutes, fromMinutes, type LookTile, type Of,
 } from '../../lib/automations';
-import type { Group } from '../../lib/groups';
 import { useApp } from '../context';
 import { NeedSite } from './Schedule';
-import { DayChips, RoomChips, Step, type AskPad } from './parts';
+import { DayChips, Step, type AskPad } from './parts';
 
 const FADES = [{ value: 0, word: 'At once' }, { value: 1, word: '1 minute' }, { value: 10, word: '10 minutes' }, { value: 30, word: '30 minutes' }];
 const WHEN = [{ value: 'clock', word: 'At a time' }, { value: 'sunrise', word: 'At sunrise' }, { value: 'sunset', word: 'At sunset' }];
 
-export function DaySlots({ draft, rooms, room, onRoom, tiles, change, askPad }: {
-  draft: Of<'day'>; rooms: readonly Group[]; room: string | null; onRoom: (id: string) => void; tiles: readonly LookTile[];
+export function DaySlots({ draft, which, tiles, change, askPad }: {
+  draft: Of<'day'>; which: ReactNode; tiles: readonly LookTile[];
   change: (patch: Partial<Of<'day'>>) => void; askPad: AskPad;
 }) {
   const home = useApp((s) => s.home)!;
@@ -29,7 +29,7 @@ export function DaySlots({ draft, rooms, room, onRoom, tiles, change, askPad }: 
   const when = (i: number, at: string) => set(i, { time: (at === 'clock' ? { at, time: '12:00' } : { at, offsetMin: 0 }) as TimeSpec });
   return (
     <>
-      <Step n={1} title="Which room?"><RoomChips rooms={rooms} value={room} onPick={onRoom} /></Step>
+      <Step n={1} title="Which lamps?">{which}</Step>
       <Step n={2} title="Which days?"><DayChips once={false} days={draft.days} onPick={(days) => change({ days })} /></Step>
       <Step n={3} title="The times" help="Only lamps that are on change.">
         <ol className="clock-slots">

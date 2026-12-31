@@ -1,3 +1,4 @@
+import { lampName } from '../../lib/bulbs';
 import {
   AlarmClock, AlertTriangle, ChevronDown, ExternalLink, House, Lamp, LogIn, LogOut, Move, PencilRuler, RefreshCw,
   ChevronRight, Download, KeyRound, Lightbulb, ListChecks, Mail, MailX, Palette, Plug, Trash2, Unlink, WifiOff, Sun, Star, ToggleRight,
@@ -118,6 +119,7 @@ type LampsRoom = { id: string; name: string; lightIds: string[] };
 function RoomNow({ room, open, onOpen }: { room: LampsRoom; open: boolean; onOpen: () => void }) {
   const store = useAppStore();
   const sum = useRoomSum(room.lightIds);
+  const fixtures = useApp((s) => s.layout.fixtures);
   const glow = useGlow();
   const id = useId(), anyOn = sum.lit.length > 0;
   return (
@@ -130,23 +132,23 @@ function RoomNow({ room, open, onOpen }: { room: LampsRoom; open: boolean; onOpe
             <span className="light-row-meta num"><RoomWords sum={sum} /></span>
           </span>
           <span className="lamps-now-signs">
-            {sum.views.slice(0, 5).map((v) => <LampMark key={v.light.id} light={v.light} on={v.shown.on && v.light.reachable} glow={glow(v.shown)} />)}
-            {sum.views.length > 5 && <span className="num">+{sum.views.length - 5}</span>}
+            {sum.rows.slice(0, 5).map((v) => <LampMark key={v.light.id} light={v.light} on={v.shown.on && v.light.reachable} glow={glow(v.shown)} />)}
+            {sum.rows.length > 5 && <span className="num">+{sum.rows.length - 5}</span>}
           </span>
         </button>
         {room.id && <button className="switch" role="switch" aria-checked={anyOn} aria-label={`All lamps in ${room.name}`} style={sum.lit[0] ? glow(sum.lit[0].shown) : undefined}
           onClick={() => store.setRoomOn(room.id, !anyOn)} />}
       </div>
       <ul id={id} hidden={!open}>
-        {open && sum.views.map((v) => (
+        {open && sum.rows.map((v) => (
           <li key={v.light.id}>
             <LampMark light={v.light} on={v.shown.on && v.light.reachable} glow={glow(v.shown)} />
             <span className="light-row-text">
-              <span className="light-row-name">{v.light.name}</span>
+              <span className="light-row-name">{lampName(fixtures, v.light)}</span>
               <span className="light-row-meta num" data-state={v.light.reachable ? v.state : 'failed'}>{describeLamp(v)}</span>
             </span>
-            <button className="switch" role="switch" aria-checked={v.shown.on} aria-label={`${v.light.name}, ${room.name}`} style={glow(v.shown)}
-              data-waiting={v.state === 'pending' || undefined} disabled={!v.light.reachable} onClick={() => store.toggleLight(v.light.id)} />
+            <button className="switch" role="switch" aria-checked={v.shown.on} aria-label={`${lampName(fixtures, v.light)}, ${room.name}`} style={glow(v.shown)}
+              data-waiting={v.state === 'pending' || undefined} disabled={!v.light.reachable} onClick={() => store.toggleLamp(v.light.id)} />
           </li>
         ))}
       </ul>

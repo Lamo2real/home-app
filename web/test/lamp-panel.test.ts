@@ -28,7 +28,8 @@ afterEach(async () => { await undraw(); store.setVisible(false); vi.restoreAllMo
 
 it('adds a second bulb, and then both change together', async () => {
   const p = new FakeHue();
-  p.home = hueHome([light('l1', { name: 'Ceiling A', on: false, brightness: 30 }), light('l2', { name: 'Ceiling B', on: true, brightness: 60 })]);
+  p.home = hueHome([light('l1', { name: 'Ceiling A', on: false, brightness: 30 }), light('l2', { name: 'Ceiling B', on: true, brightness: 60 }), light('l3', { name: 'Ceiling C' })]);
+  // (A third lamp in the room: with these two alone the room's one command would say it, join-lamps.test.ts.)
   const layout = structuredClone(demo) as unknown as HomeLayout;
   const first = layout.fixtures[0]!;
   layout.fixtures = [{ ...first, hueLightId: 'l1' }];

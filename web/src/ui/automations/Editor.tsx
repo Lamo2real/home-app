@@ -4,9 +4,10 @@
  */
 import { Check, ChevronLeft, Eye, Play, Square, Trash2 } from 'lucide-react';
 import { useLayoutEffect, useRef, useState } from 'react';
+import type { AutoTargets } from '../../../../shared/contract';
 import {
-  autoName, endLight, lookTiles, needsSun, oneGroupOf, retarget, roomChoices, rowTitle, whereWords, newDay, newAutomationId,
-  firstRoom, slotNow, type FormAutomation,
+  autoName, endLight, goingOff, lookTiles, needsSun, onlyFor, onlyOff, retarget, roomChoices, rowTitle, whereWords, wholeGroups, whyNoLamps,
+  newDay, newAutomationId, slotNow, type FormAutomation,
 } from '../../lib/automations';
 import { listedGroups } from '../../lib/groups';
 import { targetLamps } from '../../lib/looks';
@@ -19,6 +20,7 @@ import { DaySlots } from './DaySlots';
 import { KIND_ICON, type AskPad } from './parts';
 import { Schedule } from './Schedule';
 import { WakeSleep } from './WakeSleep';
+import { WhichLamps } from './WhichLamps';
 
 const TITLE = { wake: 'Wake up', sleep: 'Go to sleep', schedule: 'Every day', day: 'Change through the day' };
 
@@ -29,12 +31,14 @@ export function Editor({ initial, bare, onClose, onSaved }: { initial: FormAutom
   const prefs = useApp((s) => s.prefs);
   const automations = useApp((s) => s.automations);
   const site = useApp((s) => !!s.layout.site);
+  const fixtures = useApp((s) => s.layout.fixtures);
   useApp((s) => s.customScenes); // the light tiles follow a scene saved meanwhile
   const [draft, setDraft] = useState<FormAutomation>(initial);
   const [pad, setPad] = useState<Parameters<AskPad>[0] | null>(null);
   const [asking, setAsking] = useState(false);
   const [saving, setSaving] = useState(false);
   const [tried, setTried] = useState('');
+  const [picked, setPicked] = useState(false); // which lamps, by the owner
   const box = useRef<HTMLDivElement>(null);
   useEscape(() => { if (!asking) onClose(); });
   // Back closes the number pad first, then the form.
@@ -63,8 +67,7 @@ export function Editor({ initial, bare, onClose, onSaved }: { initial: FormAutom
 
   const zones = prefs.zones;
   const rooms = roomChoices(listedGroups(home, prefs), home);
-  const room = oneGroupOf(draft.targets);
-  const where = whereWords(draft.targets, home, zones);
+  const where = whereWords(draft.targets, home, zones, fixtures);
   const saved = automations?.automations.find((a) => a.id === draft.id);
   const state = automations?.states.find((s) => s.id === draft.id);
   const running = !!state?.running;
@@ -72,36 +75,45 @@ export function Editor({ initial, bare, onClose, onSaved }: { initial: FormAutom
   const tiles = draft.kind === 'schedule' || draft.kind === 'day' ? lookTiles(draft.targets, look) : [];
 
   const change = (patch: object) => { setTried(''); setDraft((d) => ({ ...d, ...patch }) as FormAutomation); };
-  const onRoom = (id: string) => { setTried(''); setDraft((d) => retarget(d, { groupIds: [id], lightIds: [] }, look)); };
+  const onLamps = (targets: AutoTargets) => { setTried(''); setPicked(true); setDraft((d) => retarget(d, targets, look)); };
   const askPad: AskPad = (p) => { at.current = page()?.scrollTop ?? 0; setPad(p); };
 
-  const noLamps = !targetLamps(draft, home, zones).length;
-  const why = noLamps ? 'There are no lamps there yet. Pick another room.'
-    : needsSun(draft) && !site ? 'Tell Lumen where you live first, or pick a time.' : null;
+  const noLamps = whyNoLamps(draft, home, zones);
+  const why = noLamps ?? (needsSun(draft) && !site ? 'Tell Lumen where you live first, or pick a time.' : null);
 
   const save = async () => {
     setSaving(true);
     // A name the owner or the AI gave stays; one made here follows the room.
-    const ours = !initial.name || initial.name === autoName(initial, whereWords(initial.targets, home, zones));
+    const ours = !initial.name || initial.name === autoName(initial, whereWords(initial.targets, home, zones, fixtures));
     const next: FormAutomation = ours ? { ...draft, name: autoName(draft, where) } : draft;
     const ok = await store.automations.save(next);
     setSaving(false);
     if (ok) onSaved(next);
   };
 
+  /** A Hue scene: played on the bridge for a whole room, else sent to the chosen lamps only. */
+  const tryScene = async (sceneId: string, off: ReturnType<typeof goingOff>) => {
+    if (wholeGroups(draft.targets)) { void store.recallHueScene(sceneId); return; }
+    const scene = await store.provider.getHueScene(sceneId).catch(() => null);
+    store.setLamps({ ...off, ...onlyFor(targetLamps(draft, home, zones), scene?.lights ?? {}) });
+  };
   const tryIt = () => {
-    const light = endLight(draft, home, zones, new Date());
-    if (light) store.setLamps(light);
+    const off = goingOff(draft.targets, home);
+    const light = onlyOff(draft.targets) ? {} : endLight(draft, home, zones, new Date());
+    if (light) store.setLamps({ ...off, ...light });
     else {
       const now = draft.kind === 'schedule' ? draft.look : draft.kind === 'day' ? slotNow(draft.slots, new Date()).look : null;
-      if (now?.kind === 'hueScene') void store.recallHueScene(now.sceneId);
+      if (now?.kind === 'hueScene') void tryScene(now.sceneId, off);
     }
     noteUndo(`Trying the light in ${where}.`);
     setTried(`Look: the lamps in ${where} changed.`);
   };
 
   const Icon = KIND_ICON[draft.kind];
-  const step = { rooms, room, onRoom, askPad };
+  const which = (
+    <WhichLamps kind={draft.kind} targets={draft.targets} guess={!saved && !bare && !picked} rooms={rooms} home={home} zones={zones} fixtures={fixtures} onChange={onLamps} />
+  );
+  const step = { which, askPad };
   return (
     <div className={bare ? 'clock-form' : 'clock-form plate'} ref={box} tabIndex={-1} role="region" aria-label={TITLE[draft.kind]}>
       {pad && <NumberPad kind={pad.kind} value={pad.value} name={pad.name} onStep={pad.set} onDone={pad.set} onBack={() => setPad(null)} />}
@@ -113,11 +125,10 @@ export function Editor({ initial, bare, onClose, onSaved }: { initial: FormAutom
         </div>
         {draft.kind === 'wake' || draft.kind === 'sleep' ? <WakeSleep {...step} draft={draft} change={change} />
           : draft.kind === 'schedule' ? (
-            <Schedule {...step} draft={draft} tiles={tiles} change={change} onThroughDay={() => setDraft(newDay({
-              id: newAutomationId(), timeZone: draft.timeZone, groupId: room ?? firstRoom(rooms, 'day'),
-            }))} />
+            <Schedule {...step} draft={draft} tiles={tiles} change={change}
+              onThroughDay={() => setDraft({ ...newDay({ id: newAutomationId(), timeZone: draft.timeZone, groupId: '' }), targets: draft.targets })} />
           ) : <DaySlots {...step} draft={draft} tiles={tiles} change={change} />}
-        <button type="button" className="btn large clock-wide" disabled={noLamps} onClick={tryIt}><Eye size={20} aria-hidden="true" /> Try it</button>
+        <button type="button" className="btn large clock-wide" disabled={!!noLamps} onClick={tryIt}><Eye size={20} aria-hidden="true" /> Try it</button>
         <p className="clock-say" role="status">{tried}</p>
         {why && <p className="clock-bad" id="clock-why">{why}</p>}
         <div className="clock-save">

@@ -2,14 +2,16 @@
 // it is drawn (src/ui/automations/, docs/drawings/hue-w5.html).
 import { act, createElement, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Automation, HomeState } from '../../shared/contract';
+import type { Automation, AutoTargets, Fixture, HomeState } from '../../shared/contract';
 import { AUTOMATION_LIMITS } from '../../shared/contract';
 import {
-  addSlot, atWords, autoName, clockText, daysWords, endLight, firstRoom, fromMinutes, inRoomsTimer, lightsNothing, lookTiles, lookWords, movedOffset,
+  addSlot, atWords, autoName, choiceOf, chooseLamps, chooseRooms, chosenWords, clockText, daysWords, endLight, firstRoom, fromMinutes, goingOff,
+  groupPressed, inRoomsTimer, onlyOff, pressGroup, whyNoLamps, lightsNothing, lookTiles, lookWords, movedOffset,
   needsSun, newAutomationId, newDay, newSchedule, newSleep, newWake, oneGroupOf, retarget, roomChoices, rowSub, rowTitle,
   runningWords, shiftTime, slotNow, sunWords, timerFor, touches, whereWords, NIGHT_LIGHT,
 } from '../src/lib/automations';
-import { listedGroups } from '../src/lib/groups';
+import { allGroups, listedGroups } from '../src/lib/groups';
+import { targetLamps, withScene } from '../src/lib/looks';
 import { DemoProvider } from '../src/providers/demo';
 import { AutomationsScreen } from '../src/ui/automations/AutomationsScreen';
 import { RoomAutomations } from '../src/ui/automations/RoomAutomations';
@@ -214,6 +216,166 @@ describe('the Hue app’s own scenes', () => {
     const first = timerFor([], 'r-bed', n, 10, false, 'Bedroom');
     expect(inRoomsTimer([first], { ...first, id: 'mood-1' }).id).toBe(first.id);
     expect(inRoomsTimer([first], { ...first, id: 'mood-1', targets: { groupIds: ['r-office'], lightIds: [] } }).id).toBe('mood-1');
+  });
+});
+
+describe('which lamps', () => {
+  // A made-up home: a hallway with a row of six spots joined as one lamp, a kitchen, and a room of one lamp.
+  const lamp = (id: string, name: string, roomId: string, on = true) => ({ id, name, roomId, on, supports: { dimming: true, ct: true, color: false }, mirekRange: [153, 500], reachable: true });
+  const spots = ['s1', 's2', 's3', 's4', 's5', 's6'];
+  const h = {
+    lights: [...spots.map((id, i) => lamp(id, `Spot ${i + 1}`, 'hall')), lamp('door', 'Door lamp', 'hall'), lamp('mirror', 'Mirror', 'hall', false),
+      lamp('k1', 'Ceiling', 'kitchen'), lamp('k2', 'Counter', 'kitchen'), lamp('b1', 'Ceiling', 'bath')],
+    rooms: [
+      { id: 'hall', name: 'Hallway', archetype: 'hallway', lightIds: [...spots, 'door', 'mirror'] },
+      { id: 'kitchen', name: 'Kitchen', archetype: 'kitchen', lightIds: ['k1', 'k2'] },
+      { id: 'bath', name: 'Bathroom', archetype: 'bathroom', lightIds: ['b1'] },
+    ],
+    hueZones: [], hueScenes: [
+      { id: 'hs-hall', name: 'Glow', roomId: 'hall' }, { id: 'hs-kitchen', name: 'Cook', roomId: 'kitchen' },
+    ],
+  } as unknown as HomeState;
+  const fixtures = [{ id: 'f1', hueLightId: 's1', bulbs: spots.slice(1), name: 'Row of spots' }, { id: 'f2', hueLightId: 'door' }] as unknown as Fixture[];
+  const of = (...groupIds: string[]): AutoTargets => ({ groupIds, lightIds: [] });
+  const set = (t: AutoTargets, ids: string[], c: 'on' | 'off' | 'leave') => chooseLamps(t, ids, c, h, []);
+  const words = (t: AutoTargets) => [chosenWords(t, h, [], fixtures), whereWords(t, h, [], fixtures)];
+
+  it('presses several rooms, and the whole home puts them out and the other way round', () => {
+    const two = pressGroup(of('hall'), 'kitchen', h, []);
+    expect(two).toEqual(of('hall', 'kitchen'));
+    expect(pressGroup(two, 'hall', h, [])).toEqual(of('kitchen'));
+    expect(pressGroup(two, 'home', h, [])).toEqual(of('home'));
+    expect(pressGroup(of('home'), 'bath', h, [])).toEqual(of('bath'));
+    expect(pressGroup(of('home'), 'home', h, [])).toEqual(of());
+    // A room pressed is taken whole, whatever was chosen in it; the other rooms keep theirs.
+    expect(pressGroup({ groupIds: [], lightIds: ['door', 'k1'], offLightIds: ['s1', 'k2'] }, 'hall', h, [])).toEqual({ groupIds: ['hall'], lightIds: ['k1'], offLightIds: ['k2'] });
+  });
+
+  it('keeps a whole room as the room, one with exceptions as its lamps', () => {
+    const off = set(of('hall', 'kitchen'), ['door'], 'off');
+    expect(off).toEqual({ groupIds: ['kitchen'], lightIds: [...spots, 'mirror'], offLightIds: ['door'] });
+    expect(set(off, ['mirror'], 'leave')).toEqual({ groupIds: ['kitchen'], lightIds: spots, offLightIds: ['door'] });
+    expect(set(off, ['door'], 'on')).toEqual(of('kitchen', 'hall')); // as it was: a new lamp takes part again
+    expect(set(of(), ['k1', 'k2'], 'on')).toEqual(of('kitchen'));
+    expect(set(of('home'), ['door'], 'leave')).toEqual({ groupIds: ['kitchen', 'bath'], lightIds: [...spots, 'mirror'] });
+    expect(set(set(of('home'), ['door'], 'leave'), ['door'], 'on')).toEqual(of('home'));
+    expect(set(of('kitchen'), ['k1', 'k2'], 'leave')).toEqual(of());
+    // A room nobody touched here stays as it was saved.
+    expect(set({ groupIds: [], lightIds: ['b1'] }, ['k1'], 'on')).toEqual({ groupIds: [], lightIds: ['b1', 'k1'] });
+  });
+
+  it('reads back what was saved, by the rules of the server: off wins over its room', () => {
+    const t: AutoTargets = { groupIds: ['hall'], lightIds: ['k1'], offLightIds: ['door'] };
+    expect(targetLamps({ targets: t }, h)).toEqual(['k1', ...spots, 'mirror']);
+    expect(['door', 'mirror', 'k1', 'k2'].map((id) => choiceOf(t, [id], h, []))).toEqual(['off', 'on', 'on', 'leave']);
+    expect(choiceOf({ groupIds: [], lightIds: ['s1'] }, spots, h, [])).toBeNull(); // the bulbs of one lamp do not agree
+    const group = (id: string) => allGroups(h).find((g) => g.id === id)!;
+    expect(['hall', 'kitchen', 'bath', 'home'].map((id) => groupPressed(t, group(id)))).toEqual(['mixed', 'mixed', false, false]);
+    expect(groupPressed(of('hall'), group('hall'))).toBe(true);
+  });
+
+  it('lists the lamps room by room, lamps joined as one in one row under their own name', () => {
+    const listed = allGroups(h).filter((g) => g.id === 'kitchen' || g.id === 'hall').reverse();
+    const rooms = chooseRooms(of('hall'), h, [], fixtures, listed);
+    expect(rooms.map((r) => r.name)).toEqual(['Kitchen', 'Hallway']); // the owner's order, without the hidden bathroom
+    expect(rooms[1]!.lamps.map((l) => l.name)).toEqual(['Row of spots', 'Door lamp', 'Mirror']);
+    expect(rooms[1]!.lamps[0]!.ids).toEqual(spots);
+    expect(chooseRooms(of('home'), h, [], fixtures, listed).map((r) => r.name)).toContain('Bathroom');
+  });
+
+  it('says what is chosen in short words, lamps joined as one counted once', () => {
+    expect(words(of('hall'))).toEqual(['All 3 lamps in Hallway', 'Hallway']);
+    expect(words(of('bath'))).toEqual(['1 lamp in Bathroom', 'Bathroom']);
+    expect(words(of('hall', 'kitchen'))).toEqual(['All 5 lamps in Hallway and Kitchen', 'Hallway and Kitchen']);
+    expect(words(of('home'))).toEqual(['All 6 lamps', 'Whole home']);
+    expect(words(set(of('hall'), ['door', 'mirror'], 'off'))).toEqual(['1 of 3 lamps, 2 go off', 'Hallway, 2 lamps off']);
+    expect(words(set(of('hall'), ['door'], 'leave'))).toEqual(['2 of 3 lamps', '2 lamps in Hallway']);
+    expect(words(set(of('hall'), ['k1', 'k2'], 'off'))).toEqual(['3 of 5 lamps, 2 go off', 'Hallway, Kitchen off']);
+    expect(words(set(of(), ['door'], 'off'))).toEqual(['1 lamp goes off', 'Door lamp']);
+    expect(words(set(of(), spots, 'on'))).toEqual(['1 of 3 lamps', 'Row of spots']);
+    expect(words(of())).toEqual(['No lamps yet', 'No lamps']);
+    const off = newSchedule({ ...n, groupId: 'hall' }, { kind: 'state', state: { on: true } });
+    expect(rowTitle({ ...off, targets: set(of(), ['k1', 'k2'], 'off') }, h)).toBe('Off at 18:00');
+    expect(rowSub({ ...off, targets: set(of('hall'), ['door'], 'off') }, h, [], fixtures)).toBe('Hallway, 1 lamp off · every day');
+  });
+
+  it('one that only switches off has no hour to stop at', () => {
+    const on = { ...newSchedule({ ...n, groupId: 'hall' }, { kind: 'state', state: { on: true } }), end: { at: 'sunset', offsetMin: 0 } as const };
+    const src = { home: h, zones: [], scenes: [] };
+    expect(retarget(on, { groupIds: ['hall'], lightIds: [] }, src).end).toBeDefined();
+    expect(retarget(on, { groupIds: [], lightIds: [], offLightIds: ['door'] }, src).end).toBeUndefined();
+  });
+
+  it('says why it cannot be saved', () => {
+    const wake = newWake({ ...n, groupId: 'hall' }), plan = newSchedule({ ...n, groupId: 'hall' }, { kind: 'state', state: { on: true } });
+    const off = set(of(), ['door'], 'off');
+    expect(onlyOff(off)).toBe(true);
+    expect(whyNoLamps(wake, h, [])).toBeNull();
+    expect(whyNoLamps({ ...wake, targets: of() }, h, [])).toBe('Pick a room or a lamp first.');
+    expect(whyNoLamps({ ...wake, targets: of('gone') }, h, [])).toBe('There are no lamps there yet. Pick another room.');
+    expect(whyNoLamps({ ...wake, targets: off }, h, [])).toBe('Set one lamp to On, so it can wake you.');
+    expect(whyNoLamps({ ...plan, targets: off }, h, [])).toBeNull(); // it only switches off
+  });
+
+  it('gives no light to a lamp that goes off or is left alone, also with a scene', () => {
+    const src = { home: h, zones: [], scenes: [{ id: 'evening', name: 'Evening', builtIn: true, swatch: '#fff', default: { on: true, brightness: 40 } }] as never, shortcuts: [] };
+    const look = { kind: 'lights' as const, name: 'Mine', lights: { door: { on: true }, mirror: { on: true }, k1: { on: true } } };
+    const t = set(of('hall'), ['door'], 'off');
+    const a = retarget(newSchedule({ ...n, groupId: 'hall' }, look), t, src);
+    expect(Object.keys(endLight(a, h, [], new Date())!)).toEqual(['mirror']);
+    expect(goingOff(set(t, ['mirror'], 'off'), h)).toEqual({ door: { on: false } }); // the mirror lamp is off already
+    const evening = retarget({ ...a, look: { ...look, sceneId: 'evening' } }, t, src);
+    expect(evening.look.kind === 'lights' && 'door' in evening.look.lights).toBe(false);
+    const again = withScene(evening, { ...(src.scenes[0] as object), default: { on: true, brightness: 20 } } as never, h)!;
+    expect(again.kind === 'schedule' && again.look.kind === 'lights' && 'door' in again.look.lights).toBe(false);
+    // With nothing to light the scene waits; one that sets none of the lamps becomes the evening light.
+    expect(retarget(evening, set(of(), ['door'], 'off'), src).look).toEqual(evening.look);
+    const only = { id: 'mine', name: 'Mine', builtIn: false, swatch: '#fff', targets: {} };
+    const gone = retarget({ ...a, look: { ...look, sceneId: 'mine' } }, of('bath'), { ...src, scenes: [only, ...src.scenes as never[]] as never }).look;
+    expect(gone).toMatchObject({ kind: 'lights', sceneId: 'evening', lights: { b1: { on: true } } });
+  });
+
+  it('offers a Hue scene only for lamps of its own room, with or without exceptions', () => {
+    const names = (t: AutoTargets) => lookTiles(t, { home: h, zones: [], scenes: [], shortcuts: [] }).filter((x) => x.hue).map((x) => x.name);
+    expect(names(of('hall'))).toEqual(['Glow']);
+    expect(names(set(of('hall'), ['door'], 'off'))).toEqual(['Glow']);
+    expect(names(of('hall', 'kitchen'))).toEqual([]);
+    expect(names(set(of(), ['door'], 'off'))).toEqual([]);
+  });
+
+  it('is chosen in a form, saved, and opened again as it was', async () => {
+    const s = await demo();
+    const el = await draw(at(s, createElement(AutomationsScreen)));
+    await settle();
+    await press(named(el, 'Every day'));
+    const form = () => el.querySelector('.clock-form')!;
+    await press(named(form(), 'Bedroom')); // in place of the room the form guessed
+    await press(named(el, 'Choose lamps'));
+    const lamp = (name: string) => el.querySelector<HTMLElement>(`[role="group"][aria-label="${name}"]`)!;
+    await press(named(lamp('Bedside left, Bedroom'), 'Off'));
+    await press(named(lamp('Bedside right, Bedroom'), 'Leave it'));
+    expect(el.querySelector('.clock-choose')!.textContent).toContain('1 of 3 lamps, 1 goes off');
+    await press(named(el, 'Save'));
+    await settle();
+    const saved = s.get().automations!.automations.find((a) => a.targets.offLightIds)!;
+    expect(saved).toMatchObject({ name: 'Every day in Ceiling in Bedroom', targets: { groupIds: [], lightIds: ['demo-bedroom-ceiling'], offLightIds: ['demo-bedroom-left'] } });
+    await press(named(el, /^Change Evening at 18:00, Ceiling in Bedroom, 1 lamp off/));
+    expect(named(form(), 'Bedroom').getAttribute('aria-pressed')).toBe('mixed');
+    await press(named(el, 'Choose lamps'));
+    expect(['Ceiling, Bedroom', 'Bedside left, Bedroom', 'Bedside right, Bedroom'].map((x) => lamp(x).querySelector('[aria-pressed="true"]')!.textContent))
+      .toEqual(['On', 'Off', 'Leave it']);
+    await press(named(lamp('All in Bedroom'), 'Leave all'));
+    expect(el.textContent).toContain('Pick a room or a lamp first.');
+    expect(named(el, 'Save').disabled).toBe(true);
+  });
+
+  it('goes off in the demo as it starts, and not again', async () => {
+    const s = await demo();
+    const on = (id: string) => s.get().home!.lights.find((l) => l.id === id)!.on;
+    const sleep = { ...newSleep({ ...n, groupId: 'living' }), targets: { groupIds: ['living'], lightIds: [], offLightIds: ['demo-living-arc'] } };
+    expect(on('demo-living-arc')).toBe(true);
+    await act(async () => { await s.automations.save(sleep); await s.automations.run(sleep.id); });
+    expect([on('demo-living-arc'), on('demo-living-ceiling')]).toEqual([false, true]);
   });
 });
 

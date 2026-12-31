@@ -206,6 +206,55 @@ def test_a_whole_room_with_one_state_is_one_group_command() -> None:
     assert [c.target.type for _, c in two] == ["light", "light"]
 
 
+def two_rooms() -> Any:
+    """Kitchen a, b, c and hall d, e, all on."""
+    state = home(*[lamp(i) for i in "abcde"])
+    state["rooms"] = [
+        {"id": "kitchen", "name": "K", "archetype": "other", "lightIds": ["a", "b", "c"], "groupedLightId": "gk"},
+        {"id": "hall", "name": "H", "archetype": "other", "lightIds": ["d", "e"], "groupedLightId": "gh"},
+    ]
+    return state
+
+
+def off_targets(*off: str, groups: tuple[str, ...] = ("home",)) -> AutoTargets:
+    return AutoTargets(group_ids=list(groups), light_ids=[], off_light_ids=list(off))
+
+
+def test_a_lamp_that_goes_off_is_never_one_of_the_lamps_meant() -> None:
+    state = two_rooms()
+    assert [x["id"] for x in steps.resolve(state, {}, off_targets("b", "gone"))] == ["a", "c", "d", "e"]
+    named = AutoTargets(group_ids=[], light_ids=["a", "b"], off_light_ids=["b"])
+    assert [x["id"] for x in steps.resolve(state, {}, named)] == ["a"]
+    # Its room is no group command any more; the other room still is.
+    targets = off_targets("b", groups=("kitchen", "hall"))
+    values = {x["id"]: {"on": True} for x in steps.resolve(state, {}, targets)}
+    sent = steps.commands(state, targets, values, 400)
+    assert [(ids, c.target.id) for ids, c in sent] == [(["d", "e"], "gh"), (["a"], "a"), (["c"], "c")]
+
+
+def test_lamps_go_off_with_the_fewest_commands_and_only_when_they_are_on() -> None:
+    def sent(state: Any, targets: AutoTargets, done: tuple[str, ...] = ()) -> list[tuple[list[str], str]]:
+        return [(ids, cmd.target.id) for ids, cmd in steps.offs(state, targets, done)]
+
+    state = two_rooms()
+    assert sent(state, off_targets()) == [] and sent(state, off_targets("gone")) == []
+    assert sent(state, off_targets("a", "d")) == [(["a"], "a"), (["d"], "d")]
+    assert sent(state, off_targets("a", "d", "e")) == [(["d", "e"], "gh"), (["a"], "a")]
+    assert sent(state, off_targets(*"abcde")) == [(list("abcde"), "all")]
+    assert sent(state, off_targets("a", "d", "e"), done=("d",)) == [(["a"], "a"), (["e"], "e")]
+    state["lights"][3]["on"] = False
+    assert sent(state, off_targets("d", "e")) == [(["e"], "e")]  # one lamp left on: its own command
+    state["lights"][4]["on"] = False
+    assert sent(state, off_targets("d", "e")) == []
+
+
+def test_only_lamps_that_go_off_is_enough_to_save() -> None:
+    only = make("schedule", targets={"groupIds": [], "lightIds": [], "offLightIds": ["a"]})
+    assert only.targets.off_light_ids == ["a"]
+    with pytest.raises(ValidationError):
+        make("schedule", targets={"groupIds": [], "lightIds": [], "offLightIds": []})
+
+
 def test_a_long_fade_and_a_change_somebody_else_made() -> None:
     assert steps.command("a", {"on": True}, 1_800_000).transition_ms == 1_800_000
     sent = {"brightness": 50, "mirek": 300}

@@ -35,6 +35,13 @@ MAX_STORED_BYTES = 390_000
 TRIES = 4
 
 
+def _tidy(auto: Automation) -> Automation:
+    """An empty `offLightIds` means nothing: neither stored nor sent back."""
+    if not auto.targets.off_light_ids:
+        auto.targets.model_fields_set.discard("off_light_ids")
+    return auto
+
+
 class AutomationStore:
     def __init__(self, client: DynamoDBClient, table: str, clock: Clock, home: str | None = None) -> None:
         self._db = client
@@ -87,7 +94,7 @@ class AutomationStore:
         for _ in range(TRIES):
             doc, version = self._read(SK_LIST, "version")
             after = edit([AUTOMATION.validate_python(item) for item in doc or []])
-            if self._write(SK_LIST, "version", [dump(a) for a in after], version):
+            if self._write(SK_LIST, "version", [dump(_tidy(a)) for a in after], version):
                 self.register(any(a.enabled for a in after))
                 return after
         raise ApiError(409, "version_conflict", "Your Clock was changed somewhere else. Try again.")

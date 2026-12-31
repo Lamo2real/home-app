@@ -1,5 +1,5 @@
 /** Home with the keys: the browser's Back, and where the keyboard stands (docs/LOOK.md "A room on Home"). */
-import { lampOf } from '../lib/bulbs';
+import { lampName, lampOf } from '../lib/bulbs';
 import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
 import type { House, View } from '../engine';
 import { homeHistory, type HomeHost } from '../lib/home-history';
@@ -122,7 +122,7 @@ export function useKeyboardPlace(host: RefObject<HTMLElement | null>, on: boolea
     if (was.panel?.lamp && !panel?.lamp) {
       // The lamp's panel is closed: back to its line in the room, or its mark on the home.
       if (!gone) return;
-      const id = was.panel.lamp, opener = from.current.lamp, f = fixture(id), name = store.get().home?.lights.find((l) => l.id === id)?.name;
+      const id = was.panel.lamp, opener = from.current.lamp, f = fixture(id), own = store.get().home?.lights.find((l) => l.id === id), name = own && lampName(store.get().layout.fixtures, own);
       seek(() => [opener, plate ? all('.room-view .light-row-btn').find((b) => b.querySelector('.light-row-name')?.textContent === name) : null, !plate && f ? all('.hotspot').find((b) => b.dataset.fixture === f.id) : null],
         () => [plate, nameOf(f?.roomId), ...all('.whole-building, .more-key')]);
     } else if (panel) {

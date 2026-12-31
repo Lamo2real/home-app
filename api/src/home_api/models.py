@@ -317,6 +317,7 @@ class Fixture(_In):
     hue_light_id: LayoutId | None = None
     # v1.34: the other Hue lights in this same lamp, beside hue_light_id.
     bulbs: Annotated[list[LayoutId], Field(min_length=1, max_length=11)] | None = None
+    name: Annotated[str, Field(min_length=1, max_length=60)] | None = None  # v1.36
     rotation: Annotated[float, Field(ge=-360, le=360, allow_inf_nan=False)] | None = None
     tilt: Annotated[float, Field(ge=0, le=90, allow_inf_nan=False)] | None = None
     length: Annotated[float, Field(ge=0.1, le=20, allow_inf_nan=False)] | None = None
@@ -926,10 +927,11 @@ TimeSpec = Annotated[ClockTime | SunTime, Field(discriminator="at")]
 class AutoTargets(_In):
     group_ids: Annotated[list[Id], Field(max_length=AUTO_GROUPS_MAX)]
     light_ids: Annotated[list[Id], Field(max_length=AUTO_LIGHTS_MAX)]
+    off_light_ids: Annotated[list[Id], Field(max_length=AUTO_LIGHTS_MAX)] | None = None  # v1.36: these go off
 
     @model_validator(mode="after")
     def _something(self) -> AutoTargets:
-        if not self.group_ids and not self.light_ids:
+        if not self.group_ids and not self.light_ids and not self.off_light_ids:
             raise ValueError("choose a room or a lamp")
         return self
 

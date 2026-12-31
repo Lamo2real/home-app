@@ -106,7 +106,7 @@ function Clock() {
         <div className="clock-right">
           {form ? (
             <Editor key={form.id} initial={form} onClose={() => setForm(null)}
-              onSaved={(a) => { setForm(null); setDone(`Saved: ${rowTitle(a, home)}, ${rowSub(a, home, prefs.zones)}.`); }} />
+              onSaved={(a) => { setForm(null); setDone(`Saved: ${rowTitle(a, home)}, ${rowSub(a, home, prefs.zones, store.get().layout.fixtures)}.`); }} />
           ) : (
             <>
               <section className="clock-set" aria-label="Already set">

@@ -4,7 +4,7 @@
  * worker that changes real lamps lives in the API.
  */
 import type { DaylightPut, DaylightResponse, DaylightSettings, DaylightStatus, Fixture, Light, Room, Site, SkyCondition } from '../../../shared/contract';
-import { bulbsOf, lampOf } from './bulbs';
+import { bulbsOf, lampName, lampOf } from './bulbs';
 import { sunPosition } from './sun';
 
 export const DEFAULT_DAYLIGHT: DaylightSettings = { enabled: false, roomIds: null, brightness: 70, auto: false };
@@ -61,7 +61,7 @@ export function lampRows(rooms: readonly Room[], lights: readonly Light[], fixtu
     const ids = (fixture ? bulbsOf(fixture) : [light.id]).filter((id) => can.has(id) && !seen.has(id));
     for (const id of ids) seen.add(id);
     const first = can.get(ids[0]!)!;
-    (out.get(first.roomId ?? '') ?? other).lamps.push({ key: first.id, name: first.name, ids });
+    (out.get(first.roomId ?? '') ?? other).lamps.push({ key: first.id, name: lampName(fixtures, first), ids });
   }
   return [...out.values(), other].filter((r) => r.lamps.length);
 }

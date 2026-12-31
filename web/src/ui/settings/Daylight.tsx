@@ -4,6 +4,7 @@ import {
   BRIGHTNESS_CHOICES, DEFAULT_DAYLIGHT, NONE_PICKED, OFF_STAYS, PICK_LINE, autoSentence, brightnessChoice, daylightLine, lampRows,
   needsPick, picked, sunIsDown, takeCardAsk, takePickAsk, whyNot, type DaylightSwitch,
 } from '../../lib/daylight';
+import { lampName } from '../../lib/bulbs';
 import { northWords } from '../../lib/places';
 import { navigate, useApp } from '../context';
 import { useDaylight, useDaylightSave } from '../useDaylight';
@@ -52,7 +53,7 @@ export function DaylightSettingsCard() {
   // What turning lamps on will do tonight; on its own, Automatic has nothing to say about it.
   const line = data && (!auto || settings.enabled || why) ? daylightLine(data.status, settings, { now }) : null;
   const problem = trouble ?? (failed ? "Couldn't load this just now. It tries again by itself." : null);
-  const held = (home?.lights ?? []).filter((l) => data?.status.handsOff.includes(l.id)).map((l) => l.name).join(', ');
+  const held = [...new Set((home?.lights ?? []).filter((l) => data?.status.handsOff.includes(l.id)).map((l) => lampName(fixtures, l)))].join(', ');
   const lights = home?.lights ?? [];
   const lamps = auto || settings.enabled || !!picking;
   const ticked = picked(settings, lights);

@@ -143,6 +143,8 @@ export class StillView {
   shown = 0;
   running = false;
   done = false;
+  /** Another picture is on the screen meanwhile (light/flame.ts): nothing is shown until the last one. */
+  silent = false;
   private ready = false;
   /** Its shaders have been drawn with, one after another (warm.ts). */
   private warmed = false;
@@ -455,7 +457,7 @@ export class StillView {
     // left aimed at the sum everything after it (a tour, a lamp, the tablet turned) was drawn where nobody sees it.
     renderer.setRenderTarget(null);
     const last = this.n >= this.total;
-    if (last || !this.h.reducedMotion()) this.draw(this.n, last ? 1 : smoothstep(this.total * 0.12, this.total * 0.9, this.n));
+    if (last || !(this.silent || this.h.reducedMotion())) this.draw(this.n, last ? 1 : smoothstep(this.total * 0.12, this.total * 0.9, this.n));
     if (last) this.keep();
     this.sendOff();
     return true;

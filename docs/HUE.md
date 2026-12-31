@@ -216,10 +216,23 @@ light. The layout says they are one lamp: `Fixture.hueLightId` is the first bulb
 - **Changing it.** How bright, how warm and colour go to every bulb of the lamp, whichever bulb was pressed
   (`store.adjustLamp`). Each gets the nearest value it can do: a white bulb takes no colour. The panel says
   "2 bulbs in this lamp. They change together."
+- **Joining lamps.** Several lamps, such as a rail of six spots, become one: "Join lamps" on a room's plate, beside "Pick
+  several lamps", or "Join them into one lamp" there once two are ticked (`ui/lamp/JoinLamps.tsx`). Tick them (the eye
+  blinks one), press "Join them", keep or change the name offered ("Ceiling spots"), Done. 2 to 12 lamps of one Hue room.
+  It is one undo step (`store.joinLamps`, `lib/join-lamps.ts`). The name is `Fixture.name` (1 to 60 characters), shown
+  wherever the lamp is, with "6 lamps in one". Only a lamp with two lights or more has one.
+- **On the plan.** The first of them that is on the plan stays; the others' lamps go. With none on it, one is put in the
+  room that shows their Hue room; without such a room the app says so and joins nothing. Ceiling lamps and spots can
+  become a rail with a spot for each (at most 8 are drawn), along the line they stood in, or else along the room's longer
+  side. A locked lamp is not moved and does not become a rail.
+- **Apart again.** The panel's "Lamps in this one" has "Take apart" (`store.partLamps`) and "Take it out" for one. A rail
+  comes apart into spots side by side where it was; others go back into their room.
 - **Moving light.** The panel offers every moving light that any of its bulbs has, and a press reaches every bulb that
   has it, whichever bulb was pressed. "None" stops them all.
 - **On and off.** If any of its bulbs is on, the press turns all of them off; else all come on (`store.toggleLamp`).
-- The commands are ordinary light commands, paced like any others ("Being gentle").
+- Where a Hue room or zone has exactly these lights, one group command switches or dims them all at the same moment.
+  Otherwise the commands go in one request and are paced like any others ("Being gentle"), so the lights follow one
+  another, about 100 ms apart. Lumen makes no zone on the bridge for them.
 
 ## Being gentle
 
@@ -300,6 +313,10 @@ sets on a lamp counts as set by hand: Automatic leaves it until the lamp is off 
 - The day's light never switches a lamp on or off. It looks at its steps and every 5 minutes; a lamp somebody else
   changed is left alone until the next step, or until it was off and on again.
 - A timer counts to the minute (it may ring up to a minute late), breathes once and applies its look.
+- Lamps chosen to go off (`offLightIds`, v1.36) are left out of everything above. They are switched off once, as it
+  starts (a day: at each of its times; a timer: when it is up), only those that are on, a whole room or zone of them as
+  one group command. Steps, ends, Stop and saving again under way leave them alone. A Hue scene that would light one of
+  them, or a lamp not chosen, is sent lamp by lamp in place of being played.
 - Play runs the first step at once; Stop ends a fade, sunrise or countdown and switches nothing off. A press has the
   app's 10 s to send (the API Lambda ends at 15); lamps of a fade not reached in that are started by the next tick. A
   schedule or day that did not reach every lamp says so, and pressing again starts with those.

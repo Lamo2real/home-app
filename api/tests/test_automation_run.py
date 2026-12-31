@@ -608,6 +608,167 @@ def test_new_colours_for_the_days_light_leave_the_hand_changed_lamps() -> None:
     assert saved_again(day(50), renamed, entry, ts(3, 2, 12, 1), None)[1].memory == memory
 
 
+# ---- lamps that go off when it starts (CONTRACT.md v1.36) -----------------------------------------------------------
+OFF_B: dict[str, Any] = {"groupIds": ["home"], "lightIds": [], "offLightIds": ["b"]}
+
+
+def shown(port: FakePort) -> dict[str, bool]:
+    return {x["id"]: x["on"] for x in port.state["lights"]}
+
+
+def switch(port: FakePort, light_id: str, on: bool) -> None:
+    next(x for x in port.state["lights"] if x["id"] == light_id)["on"] = on
+
+
+def test_a_schedule_switches_the_chosen_lamps_off_once_and_its_end_leaves_them_alone() -> None:
+    port = FakePort(lamp("a", on=False), lamp("b"), lamp("c", on=False))
+    schedule, entry = make("schedule", targets=OFF_B, end={"at": "clock", "time": "19:00"}, fadeMin=5), Entry()
+    engine(port, ts(3, 2, 18)).tick(schedule, entry)
+    assert port.sent == [
+        {"to": "b", "on": False, "transitionMs": 400},
+        {"to": "a", "on": True, "transitionMs": 300_000},
+        {"to": "c", "on": True, "transitionMs": 300_000},
+    ]
+    switch(port, "b", True)  # somebody wants it after all
+    engine(port, ts(3, 2, 18, 5)).tick(schedule, entry)
+    engine(port, ts(3, 2, 19)).tick(schedule, entry)
+    assert shown(port) == {"a": False, "b": True, "c": False}
+
+
+def test_a_lamp_that_is_off_already_is_not_asked() -> None:
+    port = FakePort(lamp("a", on=False), lamp("b", on=False))
+    engine(port, ts(3, 2, 18)).tick(make("schedule", targets=OFF_B), Entry())
+    assert [c["to"] for c in port.sent] == ["a"]
+
+
+def test_an_off_lamp_without_power_holds_nothing_up() -> None:
+    port = FakePort(lamp("a", on=False), lamp("b", reachable=False))
+    slots = [
+        {
+            "time": {"at": "clock", "time": at},
+            "look": {"kind": "state", "state": {"on": True, "brightness": b}},
+            "fadeMin": 0,
+        }
+        for at, b in (("12:00", 50), ("20:00", 20))
+    ]
+    entry = Entry()
+    engine(port, ts(3, 2, 12)).tick(make("day", slots=slots, targets=OFF_B), entry)
+    assert port.sent == [] and entry.last_error is None and entry.slot is not None
+
+
+def test_a_schedule_that_only_switches_off_whatever_its_look() -> None:
+    only = {"groupIds": [], "lightIds": [], "offLightIds": ["a", "b"]}
+    for look in ({"kind": "state", "state": {"on": True}}, {"kind": "hueScene", "sceneId": "s9"}):
+        port, entry = FakePort(lamp("a"), lamp("b"), lamp("c")), Entry()
+        # It may use what is kept for switching off: the ceiling never leaves a lamp on.
+        engine(port, ts(3, 2, 18), used=600, limit=600, reserve=10).tick(
+            make("schedule", targets=only, look=look), entry
+        )
+        assert shown(port) == {"a": False, "b": False, "c": True} and port.recalled == []
+        assert entry.last_error is None and entry.fired == "2026-03-02"
+
+
+def test_a_wake_up_switches_them_off_as_it_begins_and_never_again() -> None:
+    port = FakePort(lamp("a", on=False), lamp("b"))
+    wake, entry = make("wake", targets=OFF_B, offAfterMin=60), Entry()
+    engine(port, ts(3, 2, 6, 30)).tick(wake, entry)
+    assert [c["to"] for c in port.sent] == ["b", "a"] and shown(port) == {"a": True, "b": False}
+    assert entry.run is not None and list(entry.run["lamps"]) == ["a"]
+    switch(port, "b", True)
+    for hour, minute in ((6, 45), (7, 0), (8, 0)):
+        engine(port, ts(3, 2, hour, minute)).tick(wake, entry)
+    assert shown(port) == {"a": False, "b": True} and [c["to"] for c in port.sent].count("b") == 1
+
+
+def test_going_to_sleep_switches_them_off_at_once_and_stop_leaves_them() -> None:
+    port = FakePort(lamp("a", timedEffects=["sunset"]), lamp("b"))
+    sleep, entry = make("sleep", targets=OFF_B), Entry()
+    engine(port, ts(3, 2, 23)).tick(sleep, entry)
+    assert port.sent[0] == {"to": "b", "on": False, "transitionMs": 400} and port.sent[1]["to"] == "a"
+    switch(port, "b", True)
+    port.sent.clear()
+    engine(port, ts(3, 2, 23, 5)).stop(sleep, entry)
+    assert [c["to"] for c in port.sent] == ["a"]
+    # With no lamp on to dim, the others still go off.
+    port, entry = FakePort(lamp("a", on=False), lamp("b")), Entry()
+    engine(port, ts(3, 2, 23)).tick(sleep, entry)
+    assert shown(port) == {"a": False, "b": False} and entry.run is None
+
+
+def test_the_day_switches_them_off_at_each_of_its_times_only() -> None:
+    port = FakePort(lamp("a"), lamp("b"))
+    day, entry = make("day", targets=OFF_B), Entry()
+    engine(port, ts(3, 2, 12)).tick(day, entry)
+    assert shown(port)["b"] is False and "b" not in entry.memory
+    switch(port, "b", True)
+    engine(port, ts(3, 2, 12, 6)).tick(day, entry)  # its look every five minutes
+    assert shown(port)["b"] is True
+    engine(port, ts(3, 2, 20)).tick(day, entry)
+    assert shown(port)["b"] is False
+
+
+@pytest.mark.parametrize(
+    ("kind", "change", "start", "later"),
+    [
+        ("wake", {"brightness": 40}, ts(3, 2, 6, 30), ts(3, 2, 6, 41)),
+        ("day", {"days": ["mon"]}, ts(3, 2, 12), ts(3, 2, 12, 2)),
+    ],
+)
+def test_saving_again_under_way_does_not_switch_them_off_twice(
+    kind: str, change: dict[str, Any], start: float, later: float
+) -> None:
+    port = FakePort(lamp("a"), lamp("b"), lamp("c"))
+    old, entry = make(kind, targets=OFF_B), Entry()
+    engine(port, start).tick(old, entry)
+    switch(port, "b", True)
+    new = make(kind, targets={**OFF_B, "offLightIds": ["b", "c"]}, **change)
+    _, saved = saved_again(old, new, entry, later - 60, None)
+    _, saved = saved_again(new, new.model_copy(update={"days": ["mon", "tue"]}), saved, later - 30, None)
+    saved = Entry.from_json(saved.to_json())
+    engine(port, later).tick(new, saved)
+    assert shown(port)["b"] is True and shown(port)["c"] is False  # the newly chosen one does go off
+    engine(port, later).play(new, saved)  # somebody presses Play: a start of its own
+    assert shown(port)["b"] is False
+
+
+def test_a_lamp_that_went_off_does_not_make_up_for_the_lights_that_all_refused() -> None:
+    class Deaf(FakePort):
+        def send(self, commands: list[LightCommand]) -> list[bool]:
+            super().send([c for c in commands if c.on is False])
+            return [c.on is False for c in commands]
+
+    entry = Entry()
+    engine(Deaf(lamp("a", on=False), lamp("b")), ts(3, 2, 18)).tick(make("schedule", targets=OFF_B), entry)
+    assert entry.last_error == DOWN and entry.fired is None  # tried again at the next tick
+
+
+def test_a_hue_scene_is_sent_lamp_by_lamp_when_it_would_light_a_lamp_that_is_not_meant() -> None:
+    look = {"kind": "hueScene", "sceneId": "s9"}  # it sets lamp a
+
+    def played(targets: dict[str, Any]) -> FakePort:
+        port = FakePort(lamp("a", on=False), lamp("b"))
+        engine(port, ts(3, 2, 18)).tick(make("schedule", look=look, targets=targets), Entry())
+        return port
+
+    whole = played(OFF_B)
+    assert whole.recalled == [("s9", 400)] and [c["to"] for c in whole.sent] == ["b"]
+    without = played({"groupIds": ["home"], "lightIds": [], "offLightIds": ["a"]})
+    assert without.recalled == [] and without.sent == []
+    left_alone = played({"groupIds": [], "lightIds": ["b"]})
+    assert left_alone.recalled == [] and shown(left_alone)["a"] is False
+
+
+def test_a_timer_switches_them_off_when_it_is_up() -> None:
+    port = FakePort(lamp("a"), lamp("b"))
+    look = {"kind": "state", "state": {"on": True, "brightness": 20}}
+    timer, entry = make("timer", targets=OFF_B, look=look), Entry()
+    engine(port, ts(3, 2, 12)).play(timer, entry)
+    assert port.sent == []
+    engine(port, ts(3, 2, 12, 5)).tick(timer, entry)
+    assert [(c["to"], c.get("alert")) for c in port.sent] == [("a", "breathe"), ("b", None), ("a", None)]
+    assert shown(port) == {"a": True, "b": False}
+
+
 # ---- the worker and the routes ----------------------------------------------------------------------------------
 def put(automation_id: str, body: Any) -> tuple[int, Any]:
     status, answer, _ = call(event("PUT", f"/api/automations/{automation_id}", body=body, claims=USER))
@@ -628,6 +789,15 @@ def test_saving_listing_and_removing(svc: Services, clock: FakeClock) -> None:
     status, _, _ = call(event("DELETE", "/api/automations/a1", claims=USER))
     assert status == 200 and svc.automations.load() == []
     assert svc.automations.state()["entries"] == {}
+
+
+def test_lamps_that_go_off_are_kept_and_an_empty_list_is_not_sent_back(svc: Services) -> None:
+    _, saved = put("a1", body_of("schedule", targets=OFF_B))
+    assert saved["automation"]["targets"] == OFF_B
+    _, saved = put("a1", body_of("schedule", targets={**OFF_B, "offLightIds": []}))
+    assert saved["automation"]["targets"] == {"groupIds": ["home"], "lightIds": []}
+    _, listed, _ = call(event("GET", "/api/automations", claims=USER))
+    assert "offLightIds" not in listed["automations"][0]["targets"]
 
 
 def test_a_save_keeps_what_the_worker_wrote_while_it_was_being_saved(
