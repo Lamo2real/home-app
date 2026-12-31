@@ -1,5 +1,5 @@
 import { expect, test, type Page } from './test';
-import { homeUp, drawnAtRest, isPhone, settled, SHOTS, stubPointerLock, viewKey } from './helpers';
+import { homeUp, drawnAtRest, isPhone, settled, SHOTS, stubPointerLock, viewKey, unlinkLiving } from './helpers';
 
 // Walking inside a room (docs/WALK.md): double-tap a room to stand in it, look and walk like a game, seen from behind
 // (as every walk starts) or through your own eyes, switch lamps from where you stand, and leave. Demo home: nothing
@@ -474,13 +474,13 @@ test('a lamp Hue can\'t reach says so under the dot, and Enter leaves it alone',
 });
 
 test('in a room no Hue room is linked to, the scene bar stays and says scenes change the whole home', async ({ page }, info) => {
-  await page.evaluate(() => window.__lumenStore!.linkRoom('living', 'no-such-hue-room'));
+  await unlinkLiving(page);
   await page.evaluate(() => window.__lumen!.house!.walk('living'));
-  await expect(page.locator('.walk-room')).toHaveText('Living room');
+  await expect(page.locator('.walk-room')).toHaveText('Living room 2');
   if (isPhone(info)) await expect(page.locator('.walk-scenes')).toContainText('Whole home');
   await openScenes(page, isPhone(info));
   await homeUp(page);
-  await expect(page.locator('.scope-note')).toHaveText('Living room isn\'t linked to a Hue room yet, so scenes change the whole home.');
+  await expect(page.locator('.scope-note')).toHaveText('Living room 2 isn\'t linked to a Hue room yet, so scenes change the whole home.');
 });
 
 test('keys walk only when they are meant to: not in the time-of-day menu, and Cmd lets go of them', async ({ page }, info) => {

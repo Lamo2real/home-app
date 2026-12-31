@@ -26,7 +26,9 @@ export function searchTrouble(code: string, retry = 'press Find new lamps again'
     case 'hue_rate_limited': return `Hue is busy. Wait a minute, then ${retry}.`;
     case 'hue_not_linked': return 'Your lights are not connected any more. Connect them again first.';
     case 'network': return `No connection. Check your internet, then ${retry}.`;
-    default: return `Your Hue Bridge didn’t answer. Check it has power, then ${retry}.`;
+    case 'hue_unavailable': return `Your Hue Bridge didn’t answer. Check it has power and internet, then ${retry}.`;
+    // Nobody said the bridge is at fault.
+    default: return `The answer took too long. Wait a moment, then ${retry}.`;
   }
 }
 

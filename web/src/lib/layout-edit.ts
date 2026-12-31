@@ -854,7 +854,7 @@ function toPiece(f: Furniture, [px, pz]: Point): Point {
 }
 
 /** The other way: a place in the piece's own frame, on the plan. */
-function fromPiece(f: Furniture, [x, z]: Point): Point {
+export function fromPiece(f: Furniture, [x, z]: Point): Point {
   const t = ((f.rotation ?? 0) * Math.PI) / 180;
   return pt([f.position[0] + x * Math.cos(t) + z * Math.sin(t), f.position[2] - x * Math.sin(t) + z * Math.cos(t)]);
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LAMP_CLEAR, placeNames, QUIET_CLEAR, TAG_OFF, tagLamps, type NameSize, type Placed } from '../src/ui/look/places';
+import { KEY_TAP, keysFit, keySides, LAMP_CLEAR, placeNames, QUIET_CLEAR, TAG_OFF, tagLamps, type NameSize, type Placed } from '../src/ui/look/places';
 
 /** Names never cover a lamp (docs/LOOK.md "Names never cover a lamp"). */
 const BOX = { l: 8, t: 8, r: 394, b: 700 };
@@ -65,5 +65,35 @@ describe('tagLamps', () => {
   });
   it('says when no side is free', () => {
     expect(tagLamps([lamp('a', 200, 300)], [], [{ l: 0, r: 402, t: 0, b: 700 }], BOX).get('a')!.clear).toBe(false);
+  });
+});
+
+describe('keySides', () => {
+  const at = (id: string, x: number, y: number, w = 90) => ({ id, x, y, w, h: 20, key: true });
+  const wide = { l: 8, t: 8, r: 392, b: 792 };
+
+  it('stands right of the name, and left where a lamp, a panel or the edge is in the way', () => {
+    expect(keySides([at('a', 200, 300)], [], [], wide).get('a')?.side).toBe('right');
+    expect(keySides([at('a', 200, 300)], [{ x: 262, y: 310 }], [], wide).get('a')?.side).toBe('left');
+    expect(keySides([at('a', 200, 300)], [], [{ l: 250, r: 392, t: 0, b: 800 }], wide).get('a')?.side).toBe('left');
+    expect(keySides([at('a', 350, 300)], [], [], wide).get('a')?.side).toBe('left');
+    expect(keySides([{ ...at('a', 200, 300), key: false }], [], [], wide).size).toBe(0);
+  });
+
+  it('two names closer than a finger have their keys at different ends, and none lies on another', () => {
+    const names = [at('a', 200, 300), at('b', 200, 336), at('c', 200, 390)], got = keySides(names, [], [], wide);
+    expect(got.size).toBe(3);
+    expect(got.get('a')!.side).not.toBe(got.get('b')!.side);
+    for (const m of names) for (const n of names) if (m !== n) expect(Math.abs(got.get(m.id)!.x - got.get(n.id)!.x) >= KEY_TAP - 0.5 || Math.abs(m.y - n.y) >= KEY_TAP - 0.5).toBe(true);
+  });
+
+  it('a name does not take the last free end from one that stands already', () => {
+    const first = { l: 151, r: 249, t: 286, b: 314 }, lamp = [{ x: 138, y: 300 }]; // its left end has a lamp
+    expect(keysFit({ l: 262, r: 352, t: 300, b: 320 }, lamp, [], [first], wide)).toBe(false);
+    expect(keysFit({ l: 262, r: 352, t: 360, b: 380 }, lamp, [], [first], wide)).toBe(true);
+  });
+
+  it('leaves a room without one rather than lay it on a lamp', () => {
+    expect(keySides([at('a', 200, 300)], [{ x: 262, y: 300 }, { x: 138, y: 300 }], [], wide).size).toBe(0);
   });
 });

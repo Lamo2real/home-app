@@ -66,6 +66,11 @@
 .switch:is([aria-checked='true'], [data-on='true'])::after { transform: translateX(30px); }
 /* After dark one light for every cap, on or off: the room's, from above. */
 :root[data-light='night'] .switch:not([data-waiting])::after { background: linear-gradient(180deg, var(--cap-1), var(--cap-2)); }
+/* A room's own, at the top of its plate: wider, with its word in the slot beside the cap. */
+.switch.worded { width: 100px; }
+.switch.worded:is([aria-checked='true'], [data-on='true'])::after { transform: translateX(58px); }
+.switch-word { position: absolute; top: 0; bottom: 0; right: 14px; display: grid; place-items: center; font-size: var(--fs-m); font-weight: 650; color: #f3ebe0; }
+.switch[aria-checked='true'] > .switch-word { right: auto; left: 17px; color: #3a2a18; }
 .switch:active:not(:disabled)::after { scale: 0.97; }
 .switch:disabled { opacity: 0.45; }
 /* Asked, waiting: a still ring on the cap, the light behind it not yet sure. */

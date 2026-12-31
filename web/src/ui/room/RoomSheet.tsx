@@ -227,13 +227,13 @@ export function RoomSheet({ groupId, variant, hint, onSaved, name: given, lampId
           <p className="insp-sub num"><RoomWords sum={sum} /></p>
         </div>
         {sum.views.length > 0 && (
-          <button className="switch" role="switch" aria-checked={anyOn} aria-label={`All of ${name}`} style={sum.lit[0] ? glow(sum.lit[0].shown) : undefined}
+          <button className="switch worded" role="switch" aria-checked={anyOn} aria-label={`All of ${name}`} style={sum.lit[0] ? glow(sum.lit[0].shown) : undefined}
             data-wave={wave || undefined} onClick={() => {
               startWave(true);
               if (group) store.setRoomOn(group.id, !anyOn);
               else apply({ on: !anyOn });
               noteUndo(changeWords(name, { on: !anyOn }));
-            }} />
+            }}><span className="switch-word" aria-hidden="true">{anyOn ? 'On' : 'Off'}</span></button>
         )}
       </div>
       <div className="room-body">

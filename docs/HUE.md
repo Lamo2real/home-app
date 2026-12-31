@@ -157,12 +157,19 @@ code, add the bulb in the Hue app and note which message showed (CloudWatch has 
 **Scan a lamp** stands next to **Find new lamps** in My lights and under **Your lamps** in the Plan's Lamp tool. It
 goes from the lamp's code to its place (`ui/ScanFlow.tsx`):
 
-1. **The code.** A lamp Hue already has is named ("This is Arc lamp."): **Show it on the plan** picks it there, where
-   its type can be changed or it can be moved; a lamp with no place goes on to step 3. An unknown one offers **Add
-   this lamp**. Only that press writes to the bridge.
-2. **Adding.** The search of "Finding new lamps", with the code's install code (or the typed 6 characters): the same
-   wait, then the lamp with its switch and its room. A bridge that refuses the code, or cannot search: "Add it in the
-   Hue app, then scan it again. Lumen will know which one it is." There is no "Try again": it would be refused again.
+1. **The codes.** As many lamps as you like, one after another. Each code is looked up at once (`found` in
+   `ui/ScanFlow.tsx`), and the answer is light in the frame, on the edge of the plate below it, and one plain sentence:
+   - **Green, a tick, two blinks:** a new lamp. It lands in the tray, lit, and can be taken out again.
+   - **Amber, "!":** "This lamp is already added." with its name, its room and **Show it on the plan** (or **Place it on
+     the plan**). It is never added again. The same for a code scanned a moment ago: "You just scanned this one."
+   - **Red, a cross:** not a lamp's code, or a Matter code.
+
+   A bridge that takes longer than 0.9 s (`ASK_MS`) holds nobody up: the lamp goes in the tray, and its tile turns to
+   "Already added" when the answer says so. Nothing is written to the bridge until **Add 2 lamps**.
+2. **Adding.** The codes are given to the bridge one after another, then one search as in "Finding new lamps" finds them
+   all. Lamps that did not turn up are counted. When the bridge refuses every code, or cannot search: "Add it in the Hue
+   app, then scan it again. Lumen will know which one it is." There is no "Try again": it would be refused again. Lamps
+   found together are placed one at a time: the sheet comes back for the next after each tap.
 3. **What is it?** Big pictures: Ceiling, Hanging, Wall, Floor, Table, Strip, and the other types under **More**.
 4. **Place it.** The Plan opens with that lamp and type picked: one tap places it, and the tool goes back to Select. A
    table lamp tapped on a table stands on it (docs/LAYOUT-EDITOR.md "On the table").
@@ -181,8 +188,16 @@ Zigbee address. Z is its install code, a secret: never logged, stored or put in 
 committed. A Matter code (`MT:`) can't be used with a Hue Bridge. The 6 characters printed on a lamp are not in
 the square code.
 
-- The camera starts only on a tap, asks for the back camera, and stops when a lamp's code is read, when the sheet
-  closes and when the page is hidden (it starts again on return). The address is not changed while it is on.
+- On a phone the camera is on at once (the press on Scan a lamp was the press for it); a computer's waits for one. It
+  asks for the back camera, stops when the sheet closes and when the page is hidden, and starts again on return. The
+  address is not changed while it is on.
+- **The frame.** Four round corners show where the code goes. The middle square of the picture is read, every 120 ms, and
+  nothing is read while an answer shows. A code still held there is told once. After 7 seconds with nothing it says how to
+  hold the phone. The phone's own light is a key in the corner where the camera has one. A photo is shown in the frame too.
+- **A slow bridge.** A lamp Lumen already knows is named from its own copy, without asking the bridge. Any other is asked
+  for in two small reads. The API ends every read of Hue within 10 s (`READ_BUDGET`), before the app and the function
+  give up at 15, so a slow bridge gives the last known home and not an error. The app asks once more by itself, and only
+  says the bridge did not answer when that is what the API said.
 - "Take a photo" and typing the 6 characters are beside it. A refused or missing camera leaves both.
 - The reader is `lib/qr-read.ts`: the browser's `BarcodeDetector`. Where there is none (iPhone, Safari, Firefox),
   the `qr` library reads it in a worker (`lib/qr-library.ts`), so the camera picture stays smooth. Nothing is

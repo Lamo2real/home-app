@@ -39,10 +39,14 @@ test('every lamp button on the 3D home is on screen and none sits on another', a
     await page.goto('/?demo=1');
     await hotspotsSettled(page);
     if (isPhone(info)) {
-      // From far away a room's name stands for its lamps, with a light on it when some are on. Gone to a room, each lamp is there.
+      // From far away a room's name stands for its lamps, with its light key lit when some are on. Gone to a room, each lamp is there.
       expect(await hotspotCentres(page)).toEqual([]);
-      await expect(page.locator('.room-tag', { hasText: 'Living room' }).locator('.tag-lit')).toBeVisible();
-      await expect(page.locator('.room-tag', { hasText: 'Kitchen' }).locator('.tag-lit')).toHaveCount(0);
+      for (const [name, on] of [['Living room', 'true'], ['Kitchen', 'false']] as const) {
+        const key = page.getByRole('switch', { name: `${name} lights`, exact: true });
+        await expect(key).toBeVisible();
+        await expect(key).toHaveAttribute('aria-checked', on);
+        await expect(key.locator('.opal')).toHaveAttribute('data-on', on);
+      }
       await page.locator('.room-tag', { hasText: 'Living room' }).click();
       await stopsMoving(page.getByRole('region', { name: 'Living room lights' }));
       await hotspotsSettled(page);
