@@ -124,7 +124,7 @@ export function startPhotos(store: Store, house: House, quality: Quality, after?
   const quiet = () => {
     const now = performance.now();
     // Standing in a room, the picture only gets finer: the small ones of the shelf are made in between, not after it.
-    if (house.frames !== frames) { frames = house.frames; if (!(house.walking && house.refining)) lastFrame = now; }
+    if (house.frames !== frames) { frames = house.frames; if (!(house.walking && house.refining) && !house.playing) lastFrame = now; }
     // The tour is one film: what a photograph is made with would be built in the middle of it.
     return !held && !house.tour?.running && document.visibilityState === 'visible' && now - lastTouch > REST_MS && now - lastFrame > REST_MS;
   };

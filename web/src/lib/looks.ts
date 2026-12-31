@@ -51,11 +51,12 @@ export function lampState(l: Light, pending?: LightTarget): LightTarget {
   const gradient = pending?.gradient ?? (!asked && l.gradient?.points.length ? { points: l.gradient.points, mode: l.gradient.mode } : undefined);
   const xy = pending?.xy ?? (pending?.mirek === undefined && l.colorMode === 'xy' ? l.xy ?? undefined : undefined);
   const mirek = pending?.mirek ?? l.mirek ?? undefined;
+  const effect = pending?.effect ?? l.effect;
+  // What moves has its own colours: a white sent with it would only stop it (lib/scenes.ts).
+  if (effect && effect.name !== 'no_effect') { out.effect = effect; return out; }
   if (gradient) out.gradient = gradient;
   else if (xy) out.xy = xy;
   else if (mirek !== undefined && l.supports.ct) out.mirek = mirek;
-  const effect = pending?.effect ?? l.effect;
-  if (effect && effect.name !== 'no_effect') out.effect = effect;
   return out;
 }
 

@@ -378,7 +378,9 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
   // The real house from the place pack; the demo's is made up (docs/BUILDING.md "The demo house").
   const houseSpec = useMemo(() => houseFor({ mode, layout, place }), [mode, layout.building, place, ready]);
   useEffect(() => { houseRef.current?.setHouse(houseSpec); }, [houseSpec, ready]);
-  useEffect(() => { houseRef.current?.setState(home, new Set(Object.keys(pending))); }, [home, pending, ready]);
+  // The home follows a press at once, as the keys do; the ring on a lamp says it has not answered yet, and one that refuses goes back.
+  const meant = useMemo(() => (home ? intendedHome(home, pending) : home), [home, pending]);
+  useEffect(() => { houseRef.current?.setState(meant, new Set(Object.keys(pending))); }, [meant, pending, ready]);
   // Live: the real sun and weather, one step (one frame) each time the store's sun clock moves.
   const sunView = useMemo(() => (liveOn && site ? liveView(site, sky, new Date(now)) : null), [liveOn, site, sky, now]);
   useEffect(() => {
@@ -793,9 +795,14 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
   const hueFocus = focusRoom ? store.hueRoomFor(focusRoom) : null;
   const focusName = focusRoom ? layout.rooms.find((r) => r.id === focusRoom)?.name : null;
   const scenes = store.scenes;
-  const active = useMemo(() => (home ? activeScene(scenes, intendedHome(home, pending), hueFocus) : null), [home, pending, scenes, hueFocus]);
+  const active = useMemo(() => (home ? activeScene(scenes, meant!, hueFocus) : null), [home, pending, scenes, hueFocus]);
   // The shelf keeps the seven and the owner's own (SPEC 5); another ready-made one joins them while it is on.
-  const shelfScenes = useMemo(() => scenes.filter((s) => !isExtraScene(s.id) || s.id === active || canPlay(s.id, home?.lights ?? [])), [scenes, active, home]);
+  // Fireplace and Candle night stand there where a lamp can play them, before "All off", which ends the row.
+  const plays = !!home?.lights.some((l) => l.effects?.length);
+  const shelfScenes = useMemo(() => {
+    const lamps = plays ? store.get().home?.lights ?? [] : [], moving = scenes.filter((s) => canPlay(s.id, lamps));
+    return scenes.flatMap((s) => (s.id === 'off' ? [...moving, s] : moving.includes(s) || (isExtraScene(s.id) && s.id !== active) ? [] : [s]));
+  }, [scenes, active, plays, store]);
   const selectedLight = selection?.kind === 'light' ? selection.id : null;
 
   const notLinked = hueNotLinked({ mode, status, home });
@@ -827,7 +834,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
   /** In the room picked, or where you stand, this scene leaves every lamp off. */
   const darkHere = (s: (typeof scenes)[number]) => !!home && !!hueFocus && s.id !== 'off' && goesDark(s, home, hueFocus);
   /** It has no lamp here and it is dark already, so its key could do nothing: it lies pressed in and says so. */
-  const idleHere = (s: (typeof scenes)[number]) => !!home && !!hueFocus && nothingToDo(s, intendedHome(home, pending), hueFocus);
+  const idleHere = (s: (typeof scenes)[number]) => !!home && !!hueFocus && nothingToDo(s, meant!, hueFocus);
   // Their pictures wait for each other and come in together, the chosen one made first; where none can be taken nothing waits.
   // After three seconds in a room nobody waits any longer: what is there is shown, and the rest follow one by one.
   const [waited, setWaited] = useState<string | null>(null), standsIn = isWalking && visible ? focusRoom : null;

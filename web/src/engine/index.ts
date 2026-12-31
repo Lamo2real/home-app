@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 import type { Furniture, HomeLayout, HomeState, Light, TimeOfDay, WindowViews } from '../../../shared/contract';
 import { lightRgb } from '../lib/color';
-import { beat, movingOf, tinted, type Rgb as Lit } from '../lib/moving-light';
+import { beat, movingOf, tinted, tintOf } from '../lib/moving-light';
 import type { FixtureView } from './build';
 import { Flame, type Spark } from './light/flame';
 import type { StillView } from './light/still';
@@ -274,6 +274,8 @@ export type House = {
   readonly photos: Studio;
   on<K extends keyof EngineEvents>(event: K, fn: Handler<K>): () => void;
   readonly frames: number;
+  /** A candle or a fire plays: pictures come all the time, though nothing in the home moves (light/flame.ts). */
+  readonly playing: boolean;
   /** Tests: the simple first picture still stands (docs/LIVE-SUN.md "A first visit"). */
   readonly simple: boolean;
   /** Nothing moves: the picture that stands is only getting finer. */
@@ -829,6 +831,8 @@ export async function createHouse(
   }
   function snuff() {
     if (!flame.playing) return;
+    // Its last picture may be the one with the lamps at their lowest: nobody gets that one back.
+    light.still?.drop();
     fine?.high?.dispose(); fine = null; sunk = false;
     flame.stop();
     for (const [id, v] of players()) if (!tweens.has(id)) lampAsItIs(id, v);
@@ -838,10 +842,12 @@ export async function createHouse(
   function frame(now: number) {
     raf = 0;
     const still = light.still;
-    if (flame.playing && (!asked || (quiet && atRest())) && flames()) {
-      if (asked) { asked = quiet = false; pose(false, now); light.frame(now, currentSky.exposure); refine(true); } // Live's sun crept on
+    // Reduce Motion came on, say: the home is drawn as it is at rest.
+    if (flame.playing && !flames()) asked = true;
+    if (flame.playing && (!asked || (quiet && atRest() && (still?.done || fine)))) {
       const shown = still?.shown;
-      if (still?.running) { still.step(); if (still.done) refined(still, now); }
+      if (asked) { asked = quiet = false; pose(false, now); light.frame(now, currentSky.exposure); refine(true); } // Live's sun crept on
+      if (still?.running) { still.step(); if (still.done) { refined(still, now); if (!fine) planWarmWalk(); } }
       if (flame.draw(now, sparks(now), still?.shown !== shown)) { frames++; emit('frame', { count: frames }); }
       if (!raf) raf = requestAnimationFrame(frame);
       return;
@@ -1335,7 +1341,7 @@ export async function createHouse(
       const l = lampLight(v.fixture, byId);
       const on = !!l && l.on && l.reachable;
       const plays = l ? movingOf(l) : null, e = l?.effect;
-      const look = plays && tinted(plays.look, e?.xy ? lightRgb({ colorMode: 'xy', xy: e.xy, mirek: null }) as Lit : e?.mirek !== undefined ? lightRgb({ colorMode: 'ct', xy: null, mirek: e.mirek }) as Lit : null);
+      const look = plays && tinted(plays.look, tintOf(e!));
       const key = plays ? JSON.stringify(e) : '';
       if (key !== (v.moving?.key ?? '')) {
         v.moving = look ? { key, look, speed: plays!.speed, seed: [...id].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 997, 7) / 10 } : undefined;
@@ -2031,6 +2037,7 @@ export async function createHouse(
   let walkWaits = 0, walkShows = 0;
   /** The picture that stands before a walk, to be put back: the finished one, or a copy. Null: this walk waits for nothing. */
   function beforeWalk(): (() => void) | null {
+    snuff();
     const { still, quick } = light;
     if (!light.warms || light.aside || hold || simple || walkOpen.warm || walkState || !quick) return null;
     if (still?.done) return () => void still.redraw();
@@ -2319,7 +2326,7 @@ export async function createHouse(
   }
 
   /** At rest at home or standing still on a walk: a frame nobody sees may take a moment. */
-  const walkRests = () => !disposed && active && !raf && !tourRun && !dragging && !editMode && !poseTween && !cameraTween && !fadeTween && world.visible && framed;
+  const walkRests = () => !disposed && active && (!raf || (flame.playing && !fine && !asked)) && !tourRun && !dragging && !editMode && !poseTween && !cameraTween && !fadeTween && world.visible && framed;
 
   /**
    * The first time a wall fades its shader would be built in the middle of the picture, a quarter of a second or more, and
@@ -2351,6 +2358,7 @@ export async function createHouse(
       try { draw(); } finally { walkRig.wear(false); walkOpen.wear(false); undress(); }
     };
     const putBack = () => {
+      if (flame.playing) { const now = performance.now(); flame.draw(now, sparks(now), true); return; }
       if (!light.still?.redraw()) { mirrors.before('screen', walkState && walkRig.pos); renderer.render(scene, camera); } // the finished picture stays finished
       lampLine.draw(camera, performance.now(), true); // and so does the line round the lamp you mean
     };
@@ -4293,6 +4301,7 @@ export async function createHouse(
       return () => set.delete(fn);
     },
     get frames() { return frames; },
+    get playing() { return flame.playing; },
     get simple() { return simple; },
     get refining() { return !!light.still?.running && !asked; },
     get drawing() { return raf !== 0 || !!tourRun?.warming || holding() || roomsLoading() || street.stats.making || (view === 'building' && !tourRun && !!building?.picturesComing) || prewarming || !!walkWaits || walkRig.onTheWay || light.baking; },

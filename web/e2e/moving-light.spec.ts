@@ -4,7 +4,7 @@ import { expect, test, type Page } from './test';
 /** Candle and fire (docs/LIVE-SUN.md "Moving light"): from a room and as a scene, seen in the 3D home, and gone again. */
 const effects = (page: Page) => page.evaluate(() => {
   const h = window.__lumenStore!.get().home!, ids = h.rooms.find((r) => r.name === 'Living room')!.lightIds;
-  return [...new Set(h.lights.filter((l) => ids.includes(l.id) && l.effect && l.effect.name !== 'no_effect').map((l) => l.effect!.name))];
+  return [...new Set(h.lights.filter((l) => ids.includes(l.id) && l.on && l.effect && l.effect.name !== 'no_effect').map((l) => l.effect!.name))];
 });
 
 test('a room plays a candle and a fire, its name carries a flame, and None stops it', async ({ page }, info) => {
@@ -36,9 +36,13 @@ test('a room plays a candle and a fire, its name carries a flame, and None stops
   await page.screenshot({ path: `${SHOTS}/moving-home-${info.project.name}.png` });
 
   await page.evaluate(() => window.__lumenStore!.setFocusRoom('living'));
+  // A lamp that is off stays off when the others stop.
+  await page.evaluate(() => { const s = window.__lumenStore!, h = s.get().home!; s.toggleLight(h.rooms.find((r) => r.name === 'Living room')!.lightIds[0]!); });
+  await expect.poll(() => page.evaluate(() => { const h = window.__lumenStore!.get().home!, ids = h.rooms.find((r) => r.name === 'Living room')!.lightIds; return h.lights.find((l) => l.id === ids[0])!.on; })).toBe(false);
   await sheet.getByRole('button', { name: 'Candle, fire and more' }).click();
   await tiles.getByRole('button', { name: 'None', exact: true }).click();
   await expect.poll(() => effects(page)).toEqual([]);
+  expect(await page.evaluate(() => { const h = window.__lumenStore!.get().home!, ids = h.rooms.find((r) => r.name === 'Living room')!.lightIds; return h.lights.find((l) => l.id === ids[0])!.on; })).toBe(false);
   await page.evaluate(() => window.__lumenStore!.setFocusRoom(null));
   await expect(page.locator('.tag-fire')).toHaveCount(0);
   // Nothing plays: the picture stands still again and nothing is drawn.

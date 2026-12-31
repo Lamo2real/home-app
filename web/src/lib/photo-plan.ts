@@ -7,6 +7,7 @@
 import { bulbsOf } from './bulbs';
 import type { AppScene, HomeLayout, HomeState, Light, LightTarget } from '../../../shared/contract';
 import { lightRgb } from './color';
+import { movingRgb } from './moving-light';
 import { suggestionScene, SUGGESTIONS } from './modes';
 import { cast, lampPoint, photoWorld, sees, type P3, type PhotoWorld, type RGB3 } from './photo-rays';
 import { skyStep, type SkyIn } from './photo-sky';
@@ -172,7 +173,12 @@ export function lampsInReach(l: HomeLayout, w: PhotoWorld, roomId: string, spot:
 }
 
 const shown = (l: Pick<Light, 'colorMode' | 'mirek' | 'xy'>, brightness: number): LampShown => ({ rgb: lightRgb(l).map(decode) as unknown as RGB3, level: Math.round(brightness) / 100 });
-const asLight = (t: LightTarget, l: Light): LampShown => shown({ colorMode: t.xy ? 'xy' : 'ct', xy: t.xy ?? null, mirek: t.mirek ?? (t.xy ? null : l.mirek) }, t.brightness ?? (l.on ? l.brightness : 100));
+/** (What moves is photographed at its highest.) */
+const asLight = (t: LightTarget, l: Light): LampShown => {
+  const level = t.brightness ?? (l.on ? l.brightness : 100), moving = movingRgb(t.effect);
+  return moving ? { rgb: moving.map(decode) as unknown as RGB3, level: Math.round(level) / 100 } : still(t, l, level);
+};
+const still = (t: LightTarget, l: Light, level: number): LampShown => shown({ colorMode: t.xy ? 'xy' : 'ct', xy: t.xy ?? null, mirek: t.mirek ?? (t.xy ? null : l.mirek) }, level);
 
 export type PlanInput = {
   layout: HomeLayout; home: HomeState; scenes: readonly AppScene[]; sky: SkyIn & { /** A mood you picked, not the real sky. */ fixed?: boolean };

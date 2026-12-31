@@ -152,7 +152,7 @@ export function RoomSheet({ groupId, variant, hint, onSaved, name: given, lampId
         <Effects name={name} effects={names} running={playing} paced={movers.some((v) => v.light.effectColour)} dims={movers.some((v) => v.light.supports.dimming)}
           onBack={() => setView('light')}
           onPick={(what, speed) => {
-            store.setLamps(moveRoom(movers.map((v) => ({ light: v.light, effect: v.shown.effect })), what, speed));
+            store.setLamps(moveRoom(movers.map((v) => ({ light: v.light, on: v.shown.on, effect: v.shown.effect })), what, speed));
             noteUndo(what === 'no_effect' ? `${name} is still.` : `${EFFECTS.find(([id]) => id === what)![1]} in ${isHome ? 'the whole home' : name}.`);
           }} />
         {still > 0 && <p className="light-why">{still === 1 ? '1 lamp here can’t move its light.' : `${still} lamps here can’t move their light.`} It stays as it is.</p>}
