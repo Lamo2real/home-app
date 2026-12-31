@@ -25,7 +25,7 @@ describe('ready-made scenes (docs/MODES.md "Ready-made")', () => {
       expect(scene.id).toMatch(/^ready-[a-z]+$/);
       expect(scene.rooms ?? scene.lights ?? scene.archetypes).toBeUndefined();
     }
-    expect(EXTRA_SCENES.find((r) => r.scene.id === 'ready-fire')!.scene.default).toEqual({ on: true, brightness: 45, mirek: 500 });
+    expect(EXTRA_SCENES.find((r) => r.scene.id === 'ready-fire')!.scene.default).toEqual({ on: true, brightness: 60, mirek: 500, effect: { name: 'fire' } });
     expect(EXTRA_SCENES.find((r) => r.scene.id === 'ready-sea')!.scene.default).toEqual({ on: true, brightness: 50, xy: { x: 0.17, y: 0.32 } });
   });
 

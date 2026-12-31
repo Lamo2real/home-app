@@ -4,7 +4,7 @@
  */
 import { clashes } from '../lib/clash';
 import { useWhy } from './useWhy';
-import { Building2, Check, ChevronLeft, ChevronRight, ChevronUp, DoorOpen, Footprints, Hand, House as HouseIcon, Lamp as LampIcon, Lightbulb, LogOut, Play, Power, X } from 'lucide-react';
+import { Building2, Check, ChevronLeft, ChevronRight, ChevronUp, DoorOpen, Flame, Footprints, Hand, House as HouseIcon, Lamp as LampIcon, Lightbulb, LogOut, Play, Power, X } from 'lucide-react';
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent as RPointerEvent, type RefObject } from 'react';
 import type { Fixture } from '../../../shared/contract';
 import type { Anchor, House, Quality, View } from '../engine';
@@ -21,6 +21,7 @@ import { enterTour } from '../lib/home-history';
 import { bulbsOf, lampOf } from '../lib/bulbs';
 import { groupNear, signOff, spreadSpots, type Box } from '../lib/hotspots';
 import { keepLast } from '../lib/keep-last';
+import { movingOf } from '../lib/moving-light';
 import { hiddenBy, metrePx, homeOutline, seeRooms, spotOf, standNames, type Lamp, type Sight, type Stand } from '../lib/room-sight';
 import { furnitureLabel, furnitureSize, resolveFixture } from '../lib/catalog';
 import { LIMITS, moveFurniture, resizeFurniture, rotateFurniture } from '../lib/layout-edit';
@@ -29,7 +30,7 @@ import { importApiFor } from '../lib/layoutImport';
 import { cachedWindowViews, refreshWindowViews, subscribeWindowViews } from '../lib/window-views';
 import { CmField, DegField } from './plan/fields';
 import { sceneAim } from '../lib/scene-aim';
-import { isExtraScene } from '../lib/ready-scenes';
+import { canPlay, isExtraScene } from '../lib/ready-scenes';
 import { activeScene, goesDark, intendedHome, nothingToDo } from '../lib/scenes';
 import { tourRooms } from '../lib/tour';
 import { liveView } from '../state/live';
@@ -794,7 +795,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
   const scenes = store.scenes;
   const active = useMemo(() => (home ? activeScene(scenes, intendedHome(home, pending), hueFocus) : null), [home, pending, scenes, hueFocus]);
   // The shelf keeps the seven and the owner's own (SPEC 5); another ready-made one joins them while it is on.
-  const shelfScenes = useMemo(() => scenes.filter((s) => !isExtraScene(s.id) || s.id === active), [scenes, active]);
+  const shelfScenes = useMemo(() => scenes.filter((s) => !isExtraScene(s.id) || s.id === active || canPlay(s.id, home?.lights ?? [])), [scenes, active, home]);
   const selectedLight = selection?.kind === 'light' ? selection.id : null;
 
   const notLinked = hueNotLinked({ mode, status, home });
@@ -1018,6 +1019,12 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
       </button>
     );
 
+  /** The rooms of the plan where a lamp plays a candle or a fire: their names carry a small flame. */
+  const burning = new Set(fixtures.filter((f) => bulbsOf(f).some((id) => {
+    const l = home?.lights.find((x) => x.id === id), way = l && movingOf(l)?.look.way;
+    return way === 'flame' || way === 'embers';
+  })).map((f) => f.roomId));
+
   return (
     <div className="stage" data-calm={calm || undefined} data-cinema={touring || intro || undefined} data-panel={!!(selectedLight || roomPlate || piece) || undefined} data-tod={sunView?.mood ?? timeOfDay} data-live={!!sunView} data-focus={!!focusRoom} data-walk={!!walking} data-outside={walking?.outside || undefined} data-shelf={folds ? (shelf ? 'open' : 'folded') : undefined} data-view={view} data-tour={touring || undefined} hidden={!visible} aria-label="Your home in 3D">
       <div className="canvas-host" ref={hostRef} onAnimationEnd={(e) => { if ((e.target as Element).tagName === 'CANVAS') e.currentTarget.dataset.drawn = ''; }} />
@@ -1042,15 +1049,15 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
 
       {!failed && <div className="overlay" hidden={!!walking || inBuilding || touring || intro}>
         {!editMode && layout.rooms.map((r) => {
-          const on = litIn(r.id), light = roomLight(r.id);
+          const on = litIn(r.id), light = roomLight(r.id), fire = burning.has(r.id);
           return (
           <Fragment key={r.id}>
           <button
-            className="room-tag" data-hidden={!!focusRoom} aria-description={on ? `${on} ${on === 1 ? 'lamp' : 'lamps'} on` : undefined}
+            className="room-tag" data-hidden={!!focusRoom} aria-description={on ? `${on} ${on === 1 ? 'lamp' : 'lamps'} on${fire ? ', moving like a flame' : ''}` : undefined}
             ref={(el) => { if (el) hotspotRefs.current.set(`room:${r.id}`, el); else hotspotRefs.current.delete(`room:${r.id}`); }}
             onClick={() => store.setFocusRoom(r.id)}
           >
-            <i className="lead" aria-hidden="true" /><span className="room-tag-pill">{on > 0 && !light && <i className="tag-lit" aria-hidden="true"><Lightbulb size={12} strokeWidth={2.4} /></i>}{r.name}</span>
+            <i className="lead" aria-hidden="true" /><span className="room-tag-pill">{fire && <i className="tag-fire" aria-hidden="true"><Flame size={14} strokeWidth={2.4} /></i>}{on > 0 && !light && <i className="tag-lit" aria-hidden="true"><Lightbulb size={12} strokeWidth={2.4} /></i>}{r.name}</span>
           </button>
           {light && (
             <button
@@ -1072,6 +1079,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
           const dim = !!focusRoom && f.roomId !== focusRoom;
           const on = !!v?.on;
           const lit = ignite(f.id, on);
+          const plays = v ? movingOf({ on, reachable: v.reachable, effect: v.shown.effect }) : null, flames = plays?.look.way === 'flame' || plays?.look.way === 'embers';
           return (
             <button
               key={f.id}
@@ -1099,7 +1107,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
               }}
             >
               {lit > 0 && <span key={lit} className="hotspot-bloom" aria-hidden="true" onAnimationEnd={doneOnce} />}
-              <Opal className="hotspot-dot" on={on}><LampSign kind={f.kind} /></Opal>
+              <Opal className={`hotspot-dot${plays ? ' moves' : ''}`} on={on}>{flames ? <Flame size={18} strokeWidth={2.4} aria-hidden="true" data-sign="flame" /> : <LampSign kind={f.kind} />}</Opal>
               {v && <span className="hotspot-label">{v.label}</span>}
             </button>
           );

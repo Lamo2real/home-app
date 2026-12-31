@@ -2,6 +2,7 @@
  * The meshes of the 3D home: floors, walls with their openings, ceilings, furniture, lamps and the shadow-only
  * stand-ins (CONTRACT.md §5 HomeLayout; docs/LIGHT-TYPES.md, docs/LIVE-SUN.md, docs/WALK.md).
  */
+import type { MovingLook } from '../lib/moving-light';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Fixture, Furniture, HomeLayout, LayoutRoom, Shade, Wall } from '../../../shared/contract';
@@ -990,6 +991,8 @@ export type FixtureView = {
   /** Last intensity asked of the lamp (0..1); the engine's tween bookkeeping. */
   userIntensity?: number;
   userColor?: THREE.Color;
+  /** It plays a moving light (lib/moving-light.ts): `key` says which. */
+  moving?: { key: string; look: MovingLook; speed: number; seed: number };
 };
 
 /** A round glow lying on the floor at (x, y, z) of the lamp's frame, 1 x 1 m before scaling. */

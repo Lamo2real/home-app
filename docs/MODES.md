@@ -50,7 +50,7 @@ it or deletes it (its scenes stay). A scene is in one folder at most. Folders ar
 ## Ready-made
 
 The seven first scenes are **Every day**. Fourteen more are in `web/src/lib/ready-scenes.ts`, each one setting for
-every lamp: **Cosy** (Fireplace, Candle night, Cosy sofa, Sunset), **Day** (Morning, Bright day, Homework, Tidy up),
+every lamp: **Cosy** (Fireplace and Candle night, which move where a lamp can play them and stand on Home's shelf then, Cosy sofa, Sunset), **Day** (Morning, Bright day, Homework, Tidy up),
 **Night** (Sleepy, Story time), **Colours** (Sea, Forest, Party, Berry). **Keep this light** stands on Every day.
 
 All of them are offered wherever a scene is (`store.scenes`): the search (its row opens this page on the scene), the

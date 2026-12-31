@@ -124,3 +124,5 @@
   .room-view .room-body { flex: none; overflow: visible; }
   .stage > .room-view .room-body :is(.room-light, .light-rows) { flex: none; min-height: 0; overflow: visible; }
 }
+
+.room-moving { width: 100%; min-height: var(--tap); }

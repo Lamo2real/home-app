@@ -4,7 +4,7 @@
  * `home`: on Home, inside RoomView's plate: head, the light, its lamps, and on a phone its scenes.
  * `page`: the light alone: the room's own screen, and a new button's room.
  */
-import { ArrowLeft, ChevronLeft, ListChecks, Palette, Smartphone, Star } from 'lucide-react';
+import { ArrowLeft, ChevronLeft, Flame, ListChecks, Palette, Smartphone, Star } from 'lucide-react';
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { GroupId } from '../../../../shared/contract';
 import { askedKelvin, askKelvin, changeWords, roomLight } from '../../lib/buttons';
@@ -13,6 +13,8 @@ import { draggedGroup, planLook, type Look } from '../../lib/looks';
 import { matchRooms } from '../../lib/placement';
 import { playSound } from '../../lib/sound';
 import { useApp, useAppStore } from '../context';
+import { moveTargets } from '../../lib/moving-light';
+import { Effects, EFFECTS } from '../lamp/Effects';
 import { MultiColour } from '../lamp/MultiColour';
 import { nearestBead } from '../look/words';
 import { useMediaQuery, PHONE_QUERY } from '../media';
@@ -40,7 +42,7 @@ export type RoomSheetProps = {
   lampIds?: string[];
 };
 
-type View = 'light' | 'bright' | 'warm' | 'colour' | 'keep' | 'phone' | 'several';
+type View = 'moving' | 'light' | 'bright' | 'warm' | 'colour' | 'keep' | 'phone' | 'several';
 
 export function RoomSheet({ groupId, variant, hint, onSaved, name: given, lampIds }: RoomSheetProps) {
   const store = useAppStore();
@@ -72,7 +74,7 @@ export function RoomSheet({ groupId, variant, hint, onSaved, name: given, lampId
   }, [view, kept, said]);
 
   // Esc goes back to the light first, not out of the room.
-  const away = view === 'colour' || view === 'keep' || view === 'phone' || view === 'several';
+  const away = view === 'colour' || view === 'moving' || view === 'keep' || view === 'phone' || view === 'several';
   useEffect(() => {
     if (!away) return;
     const on = (e: KeyboardEvent) => {
@@ -138,6 +140,23 @@ export function RoomSheet({ groupId, variant, hint, onSaved, name: given, lampId
       </div>
     );
   }
+  const movers = own.views.filter((v) => v.light.reachable && v.light.effects?.some((e) => EFFECTS.some(([id]) => id === e)));
+  if (view === 'moving') {
+    const names = EFFECTS.map(([id]) => id).filter((id) => movers.some((v) => v.light.effects!.includes(id)));
+    const playing = movers.filter((v) => v.shown.on).map((v) => v.shown.effect).find((e) => e && e.name !== 'no_effect') ?? null;
+    const still = own.views.length - movers.length;
+    return (
+      <div className="room-sheet" data-variant={variant} data-view={view} ref={top}>
+        <Effects name={name} effects={names} running={playing} paced={movers.some((v) => v.light.effectColour)} dims={movers.some((v) => v.light.supports.dimming)}
+          onBack={() => setView('light')}
+          onPick={(what, speed) => {
+            store.setLamps(moveTargets(movers.map((v) => ({ light: v.light, effect: v.shown.effect })), what, speed));
+            noteUndo(what === 'no_effect' ? `${name} is still.` : `${EFFECTS.find(([id]) => id === what)![1]} in ${isHome ? 'the whole home' : name}.`);
+          }} />
+        {still > 0 && <p className="light-why">{still === 1 ? '1 lamp here can’t move its light.' : `${still} lamps here can’t move their light.`} It stays as it is.</p>}
+      </div>
+    );
+  }
   if (view === 'keep') {
     return (
       <div className="room-sheet" data-variant={variant} data-view={view} ref={top}>
@@ -200,6 +219,9 @@ export function RoomSheet({ groupId, variant, hint, onSaved, name: given, lampId
               </button>
             )}
           </div>
+          {movers.length > 0 && (
+            <button type="button" className="btn room-moving" onClick={() => setView('moving')}><Flame size={20} aria-hidden="true" /> Candle, fire and more</button>
+          )}
           {whyColour && <p className="light-why" id={`${id}-colour`}>Colour: {whyColour}</p>}
           {whyKeep && <p className="light-why" id={`${id}-keep`}>{whyKeep}</p>}
         </>

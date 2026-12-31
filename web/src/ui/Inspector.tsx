@@ -11,6 +11,7 @@ import { kelvinRange, kelvinToLampMirek, kelvinToRgb, mirekToShownKelvin, rgbToX
 import { rememberColour, recentColours } from '../lib/recent-colours';
 import { REASONS, navigate, useApp, useAppStore, useEscape, viewLight } from './context';
 import { Bulbs } from './lamp/Bulbs';
+import { moveTargets } from '../lib/moving-light';
 import { Effects, EFFECTS } from './lamp/Effects';
 import { Stripes } from './lamp/Gradient';
 import { HeldNote } from './lamp/HeldNote';
@@ -205,12 +206,7 @@ export function Inspector({ lightId, onClose }: { lightId: string; onClose: () =
           dims={movers.some((v) => v.light.supports.dimming)} paced={movers.some((v) => v.light.effectColour)}
           onPick={(name, speed) => {
             // Every bulb that has it, each as far as it can.
-            store.setLamps(Object.fromEntries(movers.filter((v) => name === 'no_effect' || v.light.effects!.includes(name)).map((v) => {
-              // A new speed keeps the colour picked for the one running.
-              const now = v.shown.effect?.name === name ? v.shown.effect : undefined;
-              const tint = now?.xy ? { xy: now.xy } : now?.mirek !== undefined ? { mirek: now.mirek } : {};
-              return [v.light.id, { on: true, effect: { name, ...tint, ...(speed === undefined || !v.light.effectColour ? {} : { speed }) } }];
-            })));
+            store.setLamps(moveTargets(movers.map((v) => ({ light: v.light, effect: v.shown.effect })), name, speed));
             say(name === 'no_effect' ? 'is still' : `shows ${EFFECTS.find(([id]) => id === name)![1]}`);
           }}
           onColour={(xy) => tintEffect({ xy })}

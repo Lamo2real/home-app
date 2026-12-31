@@ -146,6 +146,8 @@ function planAll(scene: AppScene, home: HomeState, groupId: GroupId | null, zone
 
   const ending = (l: Light, t: LightTarget): LightTarget => {
     const fitted = fitTarget(t, l);
+    // What moves has its own colours: a white sent with it would only stop it again.
+    if (fitted.effect && fitted.effect.name !== 'no_effect') { delete fitted.mirek; delete fitted.xy; }
     // A scene without an effect ends the one running.
     return fitted.on && !fitted.effect && runningEffect(l) ? { ...fitted, effect: { name: 'no_effect' } } : fitted;
   };

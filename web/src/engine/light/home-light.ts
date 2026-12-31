@@ -85,6 +85,12 @@ const CREEP = { turn: 0.5, light: 0.012 } as const;
 const QUIET = { turn: 1.5, light: 0.05 } as const;
 /** How fast the picture's exposure follows a door opened or a lamp lit, per second. */
 const EYE = 9;
+/** By a fire the eye gets used to its colour only so much of the way. */
+const GLOW_ADAPT = 0.3;
+/** And standing beside it the picture's own white balance counts this much. */
+const GLOW_WHITE = 0.35;
+/** What the fire does not reach is dark: so much is left of the least light a room is seen with. */
+const GLOW_LEAST = 0.25;
 /**
  * The least light a room is seen with, in the picture: at night as moonlight leaves it, by day as the light that finds its
  * way through the home into a hall with no window. And the colour of that light at night.
@@ -472,6 +478,10 @@ export class HomeLight {
 
   /** A lamp got another colour or strength. */
   lampsChanged() { this.light = null; }
+  /** Only a candle or a fire sank (light/flame.ts): the eye stays as wide and as used to the light as it is, or nothing would be seen of it. */
+  steady = false;
+  /** A lamp plays a candle or a fire: the eye takes its glow for what it is, and hardly makes white of it. */
+  glowing = false;
 
   /** The building or the photo under it changed. */
   dress(photos: GroundPhoto | readonly GroundPhoto[] | null, northDeg: number) {
@@ -592,7 +602,8 @@ export class HomeLight {
     put('ltHome', -0.4, top + 0.1, 1, k); // the walls' dark tops lie just over the rooms
     put('ltPlan', b.min.x, b.min.z, b.max.x, b.max.z);
     // The sky inside the open home, seen with the lamps' own white balance: it stays the sky's colour.
-    const look: Rgb = [0, 1, 2].map((i) => mix(m.home.wb[i]!, m.walk.wb[i]!)) as Rgb;
+    // (By a fire you stand in its own colour: the picture is not turned towards white for it.)
+    const look: Rgb = [0, 1, 2].map((i) => Math.pow(mix(m.home.wb[i]!, m.walk.wb[i]!), this.glowing ? 1 - (1 - GLOW_WHITE) * k : 1)) as Rgb;
     // With Live's roof on, less of it gets in, so the sun's patches on the floor stand out from the shade round them.
     const wb = this.eye ?? look, lid = model.roof?.visible ? 1 - 0.25 * smoothstep(0, 2, m.sunE) : 1;
     // At night its own blue is taken out as well: beside warm lamps white tiles would be violet.
@@ -617,7 +628,7 @@ export class HomeLight {
     // The light in the room you stand in, or in the whole open home: what comes round has its colour already.
     const sum: Rgb = [0, 0, 0], rooms = this.rooms.list, at = this.here();
     rooms.forEach((r, i) => { const w = r === at ? 1 : 1 - k; for (let q = 0; q < 3; q++) sum[q]! += w * this.light!.own[i]![q]!; });
-    const adapted = adaptTo(sum, m.home.adapt + (m.walk.adapt - m.home.adapt) * k);
+    const adapted = adaptTo(sum, (m.home.adapt + (m.walk.adapt - m.home.adapt) * k) * (this.glowing ? GLOW_ADAPT : 1));
     const { r, g, b: blue } = this.sky.wallSky, clean = balance([r, g, blue].map((v) => v / Math.max(1e-6, lum([r, g, blue]))) as Rgb, DAY_WHITE * day * k * smoothstep(0, 0.2, 1 - r / Math.max(1e-6, blue)));
     // Used to lamplight, the eye takes its green for grey: skin and wool under a warm lamp are never olive.
     const lampy = k * (1 - day) * smoothstep(0, 0.12, adapted[2] / Math.max(1e-6, adapted[0]) - 1);
@@ -626,14 +637,15 @@ export class HomeLight {
     // In a dark room the eye opens up, never all the way: dark stays dark, but you see where you are.
     const here = at ? rooms.indexOf(at) : -1, round = here < 0 ? null : this.light.round[here]!;
     const open = round ? Math.pow(Math.min(3, Math.max(1 + (at?.tiled ? TILED_WIDE : DAY_WIDE) * day, Math.pow((0.2 + 0.15 * day) / Math.max(1e-6, lum(round) * this.exposure(m, k)), 0.6))), k) * (1 + ACROSS_WIDE * skims) : 1;
-    const eye = wb.map((v, i) => v + (want[i]! - v) * ease) as Rgb;
-    this.wide += (open - this.wide) * ease;
+    const held = this.steady && !!this.eye, gives = held ? 0 : ease;
+    const eye = wb.map((v, i) => v + (want[i]! - v) * gives) as Rgb;
+    this.wide += (open - this.wide) * gives;
     const into = share, hold = at ? 1 + (SUN_ACROSS + (SHADE_ACROSS - SUN_ACROSS) * into - 1) * smoothstep(2, 6, m.sunE) : 1;
     this.held += (hold - this.held) * ease;
     // Settled only once the sky's light was worked out with this same white balance: else one more frame.
     const still = k === target && Math.max(...eye.map((v, i) => Math.abs(v - want[i]!))) < 0.004 && Math.max(...eye.map((v, i) => Math.abs(v / wb[i]! - 1))) < 0.01 && Math.abs(this.wide / open - 1) < 0.01 && Math.abs(this.held / hold - 1) < 0.01;
-    this.eye = still ? want : eye;
-    if (still) { this.wide = open; this.held = hold; }
+    this.eye = still && !held ? want : eye;
+    if (still && !held) { this.wide = open; this.held = hold; }
     if (k > 0) {
       if (this.glassFor !== here) { this.glassFor = here; reflect(this.things, this.rooms, model.fixtures.values(), here, this.light.round); }
       reflectYou(this.h.stands?.() ?? [camera.position.x, camera.position.z]);
@@ -658,11 +670,11 @@ export class HomeLight {
     });
     put('ltDay', pane[0] * glass, pane[1] * glass, pane[2] * glass, seenNow.length);
     const least = LEAST_ABOVE * Math.pow(LEAST.night / LEAST_ABOVE, k);
-    this.lift((least * Math.pow(LEAST.day / least, day)) / e, day);
+    this.lift((least * Math.pow(LEAST.day / least, day) * (this.glowing ? 1 - (1 - GLOW_LEAST) * k * (1 - day) : 1)) / e, day);
     const lampsOn = round ? smoothstep(0.3, 1, (lum(round) * e) / LEAST.night) : 0, moon = (m.moonIn ?? 1) * Math.pow(MOON_IN * Math.pow(MOON_ROOMS, 1 - k) * (1 + (MOON_LAMPS - 1) * lampsOn * k), 1 - day), sheen = SHEEN.day * day + (1 + (SHEEN.lamps - 1) * lampsOn) * (1 - day);
     put('ltMoonIn', ...(this.eye.map((v, i) => moon * Math.pow(Math.max(0.05, v), day - 1) * Math.pow(MOON_ABOVE[i]!, (1 - day) * (1 - k))) as Rgb), 1 + (sheen - 1) * k);
     this.patches(at, here, k * day * Math.min(m.sunE, PATCH_BACK / Math.max(1e-3, e)));
-    if (still && k === 1 && here >= 0) {
+    if (still && !held && k === 1 && here >= 0) {
       // The windows at their true share: a dark room's are drawn stronger so near and far can be told apart (`WINDOW_KEY.dark`), and would hide what comes in by its door.
       // The sun's patches have their own light back up (`ltBounce`): not a second time here.
       const share = windowKey(day) / windowKey(day, this.dark);
@@ -696,7 +708,7 @@ export class HomeLight {
     this.light!.round.slice(0, MAX_ROOMS).forEach((round, i) => {
       // Seen from above, what only the night sky lights (it is not warm in the picture) is as grey as the night outside: the eye, used to warm lamps, would make it a bright blue.
       const only = (1 - day) * (1 - this.shut) * (1 - smoothstep(1.1, 1.6, (round[0] * this.eye![0]) / Math.max(1e-6, round[2] * this.eye![2]))), night = cool.map((v, q) => v / Math.max(0.05, this.eye![q]!)) as Rgb;
-      const plain = this.eye!.map((v) => 1 / Math.max(0.05, v)) as Rgb, white = ROUND_WHITE * evening * whiteOf(round).share;
+      const plain = this.eye!.map((v) => 1 / Math.max(0.05, v)) as Rgb, white = this.glowing ? 0 : ROUND_WHITE * evening * whiteOf(round).share;
       const c = mix3(mix3(round, night.map((v) => (v * lum(round)) / lum(night)) as Rgb, only), plain.map((v) => (v * lum(round)) / lum(plain)) as Rgb, white);
       const r = this.rooms?.list[i], floor = least * (r?.tiled ? WHITE_TILES : r?.windows.length ? 1 + (WINDOWED - 1) * day : 1);
       const own = r?.windows.length ? 1 + ((r.tiled ? ROUND_TILED : ROUND_DAY) - 1) * day * this.shut : 1, warm = [1 - 0.05 * day, 1, 1 + 0.09 * day];
