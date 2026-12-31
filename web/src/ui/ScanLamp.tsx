@@ -295,8 +295,8 @@ export function ScanLamp({ items, onFound, onRemove, onNext, onClose, pretend, c
     } catch {
       trouble = 'That photo doesn’t open here. Take it again, or type the 6 characters.';
     }
-    if (mine !== attempt.current) return;
     setReading(false);
+    if (mine !== attempt.current) return;
     // The answer stands over the photo itself.
     const to = shot.current, side = Math.min(canvas.width, canvas.height);
     if (to) to.getContext('2d')?.drawImage(canvas, (canvas.width - side) / 2, (canvas.height - side) / 2, side, side, 0, 0, to.width, to.height);
@@ -309,7 +309,8 @@ export function ScanLamp({ items, onFound, onRemove, onNext, onClose, pretend, c
     e.preventDefault();
     const serial = lampCode(typed);
     setReading(false);
-    if (!serial) { attempt.current++; setBad(true); playSound('error'); return; }
+    // A photo still being read is dropped; a lamp being looked up is not.
+    if (!serial) { if (reading) attempt.current++; setBad(true); playSound('error'); return; }
     setTyped('');
     void lookUp({ serial });
   };

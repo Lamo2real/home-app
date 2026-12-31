@@ -11,7 +11,7 @@ from typing import Any
 from home_api.errors import ApiError
 from home_api.hue import lamps
 from home_api.hue.cache import Backoff
-from home_api.hue.client import HueApiError, retry_after
+from home_api.hue.client import READ_BUDGET, HueApiError, retry_after
 from home_api.hue.commands import BATCH_BUDGET, CommandSender
 from home_api.hue.normalise import CORE_TYPES, RESOURCE_TYPES, normalise
 from home_api.log import logger
@@ -53,7 +53,9 @@ def hue_failure(svc: Services, exc: HueApiError) -> ApiError:
     )
 
 
-def _fetch(svc: Services, rtypes: list[str]) -> tuple[dict[str, list[dict[str, Any]]], list[HueApiError]]:
+def _fetch(
+    svc: Services, rtypes: list[str], deadline: float
+) -> tuple[dict[str, list[dict[str, Any]]], list[HueApiError]]:
     """Fetch `rtypes` from Hue without bursts: the Hue cloud answers 429 to several calls at once.
 
     More than one type due: ONE call to `resource`, split by type (Hue counts every call against a daily
@@ -64,7 +66,7 @@ def _fetch(svc: Services, rtypes: list[str]) -> tuple[dict[str, list[dict[str, A
     errors: list[HueApiError] = []
     if len(rtypes) > 1:
         try:
-            everything = svc.hue.get_resources("")
+            everything = svc.hue.get_resources("", deadline=deadline)
         except HueApiError as exc:
             return got, [exc]
         for rtype in rtypes:
@@ -72,7 +74,7 @@ def _fetch(svc: Services, rtypes: list[str]) -> tuple[dict[str, list[dict[str, A
         return got, errors
     for rtype in rtypes:
         try:
-            got[rtype] = svc.hue.get_resources(rtype)
+            got[rtype] = svc.hue.get_resources(rtype, deadline=deadline)
         except HueApiError as exc:
             if rtype not in CORE_TYPES and exc.status in lamps.NOT_OFFERED:
                 got[rtype] = []
@@ -114,6 +116,7 @@ def snapshot(svc: Services, types: tuple[str, ...], required: tuple[str, ...] | 
     """
     required = required or types
     cache = svc.hue_cache
+    deadline = svc.clock.monotonic() + READ_BUDGET  # a refresh of the link counts too
     svc.tokens.credentials()  # 409 hue_not_linked before any fan-out; refreshes once, not once a type
     cache.freshen(types)  # another container may have changed a lamp, fetched already or started a back-off
     due = cache.due(types)
@@ -121,7 +124,7 @@ def snapshot(svc: Services, types: tuple[str, ...], required: tuple[str, ...] | 
     failure: HueApiError | None = None
     if due and backoff is None:
         fetched_at = svc.clock.now()
-        got, errors = _fetch(svc, due)
+        got, errors = _fetch(svc, due, deadline)
         for rtype, data in got.items():
             cache.save(rtype, data, fetched_at)
         if errors:

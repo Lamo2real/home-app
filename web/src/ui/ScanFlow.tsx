@@ -44,6 +44,13 @@ let rest: string[] = [];
 /** The sheet comes back a moment after the tap: the lamp is seen where it went first, and the tap cannot close it. */
 export const ELSEWHERE_MS = 600;
 
+/** Those placed or gone meanwhile are left out. */
+function stillWaiting(store: Store): string[] {
+  const { layout, home } = store.get();
+  rest = rest.filter((id) => !lampOf(layout.fixtures, id) && home?.lights.some((x) => x.id === id));
+  return rest;
+}
+
 function waitForTap(store: Store, lightId: string, kind: FixtureKind) {
   stopWaiting?.();
   let timer: ReturnType<typeof setTimeout> | null = null;
@@ -55,7 +62,7 @@ function waitForTap(store: Store, lightId: string, kind: FixtureKind) {
     const picked = home.rooms.find((r) => r.id === home.lights.find((l) => l.id === lightId)?.roomId);
     const put = layout.rooms.find((r) => r.id === placed.roomId);
     if (!picked || !put || matchRooms(layout, home).get(picked.id)?.id === put.id) {
-      if (rest.length) timer = setTimeout(() => store.openScan(), ELSEWHERE_MS);
+      if (stillWaiting(store).length) timer = setTimeout(() => { if (stillWaiting(store).length) store.openScan(); }, ELSEWHERE_MS);
       return;
     }
     timer = setTimeout(() => {
@@ -88,12 +95,8 @@ const MORE: [FixtureKind, string][] = LAMP_KINDS.filter((k) => !MAIN.some(([m]) 
 
 export function ScanFlow() {
   const store = useAppStore();
-  /** The next of the lamps found together, those placed or gone left out. */
-  const waiting = (): Step | null => {
-    const { layout: l, home: h } = store.get();
-    rest = rest.filter((id) => !lampOf(l.fixtures, id) && h?.lights.some((x) => x.id === id));
-    return rest.length ? { at: 'found', ids: rest, missing: 0 } : null;
-  };
+  /** The next of the lamps found together. */
+  const waiting = (): Step | null => (stillWaiting(store).length ? { at: 'found', ids: rest, missing: 0 } : null);
   const home = useApp((s) => s.home);
   const layout = useApp((s) => s.layout);
   const demo = useApp((s) => s.mode === 'demo');
@@ -108,7 +111,8 @@ export function ScanFlow() {
   const keep = (next: readonly ScanItem[]) => { tray.current = next; setItems(next); };
   const [known, setKnown] = useState<string | null>(null);
   const count = useRef(0);
-  /** Each address is asked for once: the answer to a code scanned again is there at once. */
+  /** The look-ups on their way: an address is asked for once at a time. An answer is not kept, for the lamp may be added in
+   *  the Hue app, or taken out of it, before its code is scanned again. */
   const asked = useRef(new Map<string, Promise<string | null>>());
   /** Goes up with every new ask and on close: an older answer is then ignored. */
   const run = useRef(0);
@@ -123,6 +127,8 @@ export function ScanFlow() {
   }, [store]);
 
   const close = () => store.closeScan();
+  /** Closed by the person: what still waited for a place waits on the Plan, and the next scan starts at the camera. */
+  const leave = () => { rest = []; close(); };
   const lamp = (id: string) => home?.lights.find((l) => l.id === id);
   const has = (id: string) => !!store.get().home?.lights.some((l) => l.id === id);
   /** Brings a lamp Hue has into the home. A poll already on its way was asked before it was there: one more after it. */
@@ -135,15 +141,16 @@ export function ScanFlow() {
     setStep({ at: 'trouble', code: errorCode(e) ?? 'unknown', retry });
   };
 
-  /** Which lamp has this address? Reads only. A failure is forgotten, so the next scan asks again. */
+  /** Which lamp has this address? Reads only. */
   const who = (mac: string) => {
     let answer = asked.current.get(mac);
     if (!answer) {
       const ask = () => store.provider.identifyLamp(mac).then((r) => r.lightId);
       // Once more by itself: a bridge that was slow a moment ago has mostly woken up.
       answer = ask().catch((e: unknown) => { if (passing(errorCode(e))) return ask(); throw e; });
-      answer.catch(() => asked.current.delete(mac));
       asked.current.set(mac, answer);
+      const over = () => { asked.current.delete(mac); };
+      answer.then(over, over);
     }
     return answer;
   };
@@ -176,7 +183,8 @@ export function ScanFlow() {
     }
     if (tray.current.some((i) => i.key === key)) return twice;
     keep([...tray.current, { key, name: `Lamp ${++count.current}`, what }]);
-    return { state: 'new', says: 'Got it. Scan the next one, or press Add.' };
+    // Only a scanned code says which lamp it is: the bridge cannot look a typed one up.
+    return { state: 'new', says: 'mac' in what ? 'Got it. Scan the next one, or press Add.' : 'Got it. Lumen can’t see from typed characters if it is already added.' };
   };
 
   /** The one press that writes: the bridge is asked to look for these lamps, one code after another. */
@@ -188,6 +196,15 @@ export function ScanFlow() {
     let refused = 0;
     for (const { key, what } of tray.current.filter((i) => !i.added)) {
       try {
+        // Asked again just before: a lamp the home has is never given to the bridge, however quick the press was.
+        const has = 'mac' in what ? await who(what.mac) : null;
+        if (mine !== run.current) return;
+        if (has) {
+          keep(tray.current.map((i) => (i.key === key ? { ...i, added: true } : i)));
+          await arrived(has);
+          setKnown(has);
+          continue;
+        }
         await store.provider.searchLamps('serial' in what ? what.serial : what);
         left.set(key, what);
       } catch (e) {
@@ -198,7 +215,7 @@ export function ScanFlow() {
       }
       if (mine !== run.current) return;
     }
-    if (!left.size) { playSound('error'); setStep({ at: 'refused' }); return; }
+    if (!left.size) { playSound('error'); setStep({ at: refused ? 'refused' : 'scan' }); return; }
     const turnedUp = () => (store.get().home?.lights ?? []).filter((l) => !before.current.has(l.id)).map((l) => l.id);
     const here = new Set<string>();
     /** Which of the lamps this search was for are here now. A typed code says nothing of the lamp: any new one is it. */
@@ -206,7 +223,7 @@ export function ScanFlow() {
       for (const [key, what] of [...left]) {
         if (!('mac' in what)) continue;
         const { lightId } = await store.provider.identifyLamp(what.mac);
-        if (lightId !== null && await arrived(lightId)) { here.add(lightId); left.delete(key); }
+        if (lightId !== null && !before.current.has(lightId) && await arrived(lightId)) { here.add(lightId); left.delete(key); }
       }
       const others = turnedUp().filter((id) => !here.has(id));
       const typed = [...left].filter(([, what]) => 'serial' in what);
@@ -268,7 +285,7 @@ export function ScanFlow() {
     const room = home?.rooms.find((r) => r.id === light?.roomId)?.name;
     const placed = !!known && !!lampOf(layout.fixtures, known);
     return (
-      <ScanLamp items={items} onFound={found} onClose={close} onNext={() => void add()} pretend={demo ? DEMO_NEW_QR : undefined}
+      <ScanLamp items={items} onFound={found} onClose={leave} onNext={() => void add()} pretend={demo ? DEMO_NEW_QR : undefined}
         onRemove={(key) => keep(tray.current.filter((i) => i.key !== key))}>
         {light && (
           <div className="scan-known">
@@ -297,11 +314,11 @@ export function ScanFlow() {
   );
 
   return (
-    <ScanSheet title={title} onClose={close}>
+    <ScanSheet title={title} onClose={leave}>
       {step.at === 'searching' && <SearchWait />}
       {step.at === 'none' && (
         <>
-          <p className="notice warn" role="alert">No new lamp yet. Screw it in, switch it on near the Hue Bridge and try again.</p>
+          <p className="notice warn" role="alert">No new lamp yet. Screw it in, switch it on near the Hue Bridge and try again. Or it is already added: look in My lights.</p>
           <p>Or add it in the <b>Hue app</b>, then scan it again.</p>
           {addKey}
           {scanKey}

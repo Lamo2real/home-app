@@ -251,6 +251,19 @@ describe('a photo', () => {
     expect(onFound).not.toHaveBeenCalled();
   });
 
+  it('is free again when the camera read the code first', async () => {
+    let answer!: (text: string) => void, first = true;
+    resetQrReadForTests(async () => { if (first) { first = false; return new Promise<string>((r) => { answer = r; }); } return HUE; });
+    await open();
+    await take();
+    expect(photoInput()!.disabled).toBe(true);
+    await press('Open the camera');
+    await pass(200);
+    expect(onFound).toHaveBeenCalledOnce();
+    await act(async () => answer(HUE));
+    expect(photoInput()!.disabled).toBe(false);
+  });
+
   it('with no code says what to do, and takes a fresh input for the next one', async () => {
     resetQrReadForTests(async () => null);
     await open();

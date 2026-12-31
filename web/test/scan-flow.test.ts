@@ -106,6 +106,47 @@ describe('after the code', () => {
     expect(sheet().textContent).not.toContain('Bridge');
   });
 
+  it('refused, then added in the Hue app: the next scan knows it', async () => {
+    const p = new FakeHue();
+    p.onSearch = async () => { throw new ProviderError('hue_code_refused', 'no', 409); };
+    await open(p);
+    await photo();
+    await press('Add this lamp');
+    p.addresses['00:00:00:00:00:00:00:aa'] = 'l1';
+    await press('Scan again');
+    await photo();
+    expect(sheet().textContent).toContain(`${light('l1').name} is already added`);
+  });
+
+  it('Add pressed before a slow bridge has answered: a lamp the home has is still never given to it', async () => {
+    const p = new FakeHue();
+    let answer!: (r: { lightId: string }) => void;
+    vi.spyOn(p, 'identifyLamp').mockImplementation(() => new Promise((ok) => { answer = ok; }));
+    await open(p);
+    await photo();
+    await act(async () => { await new Promise((ok) => setTimeout(ok, ASK_MS + 20)); });
+    await press('Add this lamp');
+    expect(p.calls.searchLamps).toBeUndefined();
+    await act(async () => { answer({ lightId: 'l1' }); await new Promise((ok) => setTimeout(ok, 0)); });
+    expect(p.calls.searchLamps).toBeUndefined();
+    expect(sheet().textContent).toContain(`${light('l1').name} is already added`);
+  });
+
+  it('closed with a found lamp still waiting: the next scan starts at the camera', async () => {
+    const p = new FakeHue();
+    const store = await open(p);
+    await photo();
+    vi.useFakeTimers();
+    await press('Add this lamp');
+    p.home = hueHome([...p.home.lights, light('one')]);
+    p.addresses['00:00:00:00:00:00:00:aa'] = 'one';
+    await act(async () => { await vi.advanceTimersByTimeAsync(6000); });
+    expect(sheet().textContent).toContain('Found your new lamp.');
+    await act(async () => sheet().querySelector<HTMLButtonElement>('[aria-label="Close"]')!.click());
+    await act(async () => root.render(createElement(StoreContext.Provider, { value: store }, createElement(ScanFlow, { key: 'next' }))));
+    expect(sheet().textContent).toContain('The square code is on the lamp or its box.');
+  });
+
   it('adds several, one code after another, and comes back for the next one after each place', async () => {
     const p = new FakeHue();
     const store = await open(p);

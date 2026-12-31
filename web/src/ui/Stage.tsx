@@ -20,6 +20,7 @@ import { setWalkActive } from '../lib/activity';
 import { enterTour } from '../lib/home-history';
 import { bulbsOf, lampOf } from '../lib/bulbs';
 import { groupNear, signOff, spreadSpots, type Box } from '../lib/hotspots';
+import { keepLast } from '../lib/keep-last';
 import { hiddenBy, metrePx, homeOutline, seeRooms, spotOf, standNames, type Lamp, type Sight, type Stand } from '../lib/room-sight';
 import { furnitureLabel, furnitureSize, resolveFixture } from '../lib/catalog';
 import { LIMITS, moveFurniture, resizeFurniture, rotateFurniture } from '../lib/layout-edit';
@@ -557,6 +558,8 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
   // Kept as the tour comes up, before the marks are placed again with its bars gone (a layout effect runs before that one).
   useLayoutEffect(() => { if (touring && sides.current.size) beforeTour.current = { sides: new Map(sides.current), moved: false }; }, [touring]);
   /** Each name's last step aside, px: kept while the home turns, so no name flickers from side to side. */
+  /** What was worked out for the last picture of the home, while nothing in it has moved. */
+  const roomsSeen = useRef(keepLast<ReturnType<typeof seeRooms>>()), stood = useRef(keepLast<Map<string, Stand>>());
   const steps = useRef(new Map<string, { dx: number; dy: number; less?: boolean }>());
   /** Each room's light key, and the end of its name it stands at: kept while the home turns. */
   const keyRefs = useRef(new Map<string, HTMLButtonElement>());
@@ -615,7 +618,7 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
     const bare = (id: string) => arranging || id === picked?.id || (!quiet && lifted.has(id));
     const shades = new Map(mine.map((id) => [id, quiet ? shadePx(plan.fixtures.find((f) => f.id === id), seen[id]!.at, sight) : { half: 8, long: false }]));
     // Which room each spot of the picture shows: the marks and the names stand on their own.
-    const map = sight && !arranging && (quiet || !store.get().focusRoom) ? seeRooms(plan, sight, W, H) : null;
+    const map = sight && !arranging && (quiet || !store.get().focusRoom) ? roomsSeen.current(`${W},${H},${JSON.stringify(sight)}`, plan, () => seeRooms(plan, sight, W, H)) : null;
     const fixture = (id: string) => plan.fixtures.find((f) => f.id === id);
     const free = mine.filter((id) => !bare(id));
     const by: Map<string, Pick<MarkSpot, 'dx' | 'dy'> & Partial<MarkSpot>> | null = !quiet ? null : map
@@ -700,8 +703,10 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
     const last = settled ? null : steps.current;
     const placed = new Map<string, Stand>();
     if (sight && map && !chosen) {
-      const own = standNames(shown.map((n) => ({ ...n, id: n.id.slice(5) })), map, homeOutline(plan, sight), lamps, blocks, room.names, last, true,
+      const stand = () => standNames(shown.map((n) => ({ ...n, id: n.id.slice(5) })), map, homeOutline(plan, sight), lamps, blocks, room.names, last, true,
         (r, n, taken) => !keyRefs.current.has(n.id) || keysFit(r, buttons, blocks, taken, room.names));
+      // At rest most drawings change nothing here (a poll, a lamp's light): the places found last are still right.
+      const own = settled ? stood.current(JSON.stringify([shown, lamps, blocks, room.names, buttons, [...keyRefs.current.keys()]]), map, stand) : stand();
       // In a flight a name with no room of its own yet would hang far off on a long line: it comes once the camera has landed.
       const flies = !settled && !!houseRef.current?.ui?.flying?.();
       for (const [id, p] of own) if (!flies || !p.tip) placed.set(`room:${id}`, p);

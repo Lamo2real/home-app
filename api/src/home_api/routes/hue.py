@@ -278,6 +278,7 @@ def identify() -> dict[str, Any]:
     the bridge takes install codes. A lamp Lumen knows is named without asking the bridge, also while it is slow."""
     svc = my_home(router)
     req = parse_body(router, IdentifyRequest)
+    deadline = svc.clock.monotonic() + READ_BUDGET  # a refresh of the link counts too
     svc.tokens.credentials()  # 409 hue_not_linked first
     svc.hue_cache.freshen(RESOURCE_TYPES)
     entries = svc.hue_cache.mem.entries
@@ -286,7 +287,7 @@ def identify() -> dict[str, Any]:
         return {"lightId": light_id}
     not_busy(svc)
     try:
-        light_id = lamps.lamp_at_address(svc.hue, req.mac, svc.clock.monotonic() + READ_BUDGET)
+        light_id = lamps.lamp_at_address(svc.hue, req.mac, deadline)
     except HueApiError as exc:
         raise not_done(svc, exc) from exc
     if light_id is not None:
