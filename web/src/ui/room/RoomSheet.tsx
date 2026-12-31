@@ -222,7 +222,8 @@ export function RoomSheet({ groupId, variant, hint, onSaved, name: given, lampId
               </button>
             )}
           </div>
-          {movers.length > 0 && (
+          {/* (Not while a button is made: a button keeps how bright and how warm, not what moves.) */}
+          {movers.length > 0 && !onSaved && (
             <button type="button" className="btn room-moving" onClick={() => setView('moving')}><Flame size={20} aria-hidden="true" /> Candle, fire and more</button>
           )}
           {whyColour && <p className="light-why" id={`${id}-colour`}>Colour: {whyColour}</p>}
