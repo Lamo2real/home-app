@@ -798,7 +798,8 @@ export function Stage({ visible, touring = false, onEngine }: { visible: boolean
   const active = useMemo(() => (home ? activeScene(scenes, meant!, hueFocus) : null), [home, pending, scenes, hueFocus]);
   // The shelf keeps the seven and the owner's own (SPEC 5); another ready-made one joins them while it is on.
   // Fireplace and Candle night stand there where a lamp can play them, before "All off", which ends the row.
-  const plays = !!home?.lights.some((l) => l.effects?.length);
+  // Not on a screen too low for the row's pictures (`shelfCards`): there they would push "All off" out of sight. A room and the Scenes page have them.
+  const low = useMediaQuery('(max-height: 500px)'), plays = !low && !!home?.lights.some((l) => l.effects?.length);
   const shelfScenes = useMemo(() => {
     const lamps = plays ? store.get().home?.lights ?? [] : [], moving = scenes.filter((s) => canPlay(s.id, lamps));
     return scenes.flatMap((s) => (s.id === 'off' ? [...moving, s] : moving.includes(s) || (isExtraScene(s.id) && s.id !== active) ? [] : [s]));
